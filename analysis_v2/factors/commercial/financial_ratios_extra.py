@@ -9,6 +9,7 @@
 
 ✅ 已使用真实数据源 (非Mock)
 """
+
 from __future__ import annotations
 
 import pandas as pd
@@ -36,7 +37,9 @@ class LongDebtToAssetRatioFactor(FactorBase):
     }
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        balance = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
         if balance.empty:
             return pd.Series(dtype=float)
 
@@ -57,11 +60,15 @@ class LongDebtToAssetRatioFactor(FactorBase):
 # ============================================================================
 #  2. 长期负债 / 营运资本
 # ============================================================================
-@FactorRegistry.register("long_debt_to_working_capital_ratio", aliases=["长期负债与营运资本比"])
+@FactorRegistry.register(
+    "long_debt_to_working_capital_ratio", aliases=["长期负债与营运资本比"]
+)
 class LongDebtToWorkingCapitalRatioFactor(FactorBase):
     name = "long_debt_to_working_capital_ratio"
     category = "financial"
-    description = "长期负债/营运资本 = long_term_debt / (current_assets - current_liabilities)"
+    description = (
+        "长期负债/营运资本 = long_term_debt / (current_assets - current_liabilities)"
+    )
     detail = {
         "数据来源": "资产负债表: long_term_debt(长期借款), current_assets(流动资产合计), current_liabilities(流动负债合计)",
         "构造/计算方法": "长期负债 / 营运资本 = long_term_debt / (current_assets - current_liabilities)",
@@ -72,7 +79,9 @@ class LongDebtToWorkingCapitalRatioFactor(FactorBase):
     }
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        balance = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
         if balance.empty:
             return pd.Series(dtype=float)
 
@@ -110,7 +119,9 @@ class SuperQuickRatioFactor(FactorBase):
     }
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        balance = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
         if balance.empty:
             return pd.Series(dtype=float)
 
@@ -152,11 +163,16 @@ class CashEarningsToPriceRatioFactor(FactorBase):
     }
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        cashflow = self.data_source.get_financial(symbol, table="cashflow", period="quarterly")
+        cashflow = self.data_source.get_financial(
+            symbol, table="cashflow", period="quarterly"
+        )
         if cashflow.empty:
             return pd.Series(dtype=float)
 
-        ocf = _col(cashflow, ["operating_cash_flow", "operating_cf", "经营活动产生的现金流量净额"])
+        ocf = _col(
+            cashflow,
+            ["operating_cash_flow", "operating_cf", "经营活动产生的现金流量净额"],
+        )
         if ocf is None:
             return pd.Series(dtype=float)
 
@@ -196,12 +212,19 @@ class NetOperateCashFlowToTotalLiabilityFactor(FactorBase):
     }
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
-        cashflow = self.data_source.get_financial(symbol, table="cashflow", period="quarterly")
+        balance = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
+        cashflow = self.data_source.get_financial(
+            symbol, table="cashflow", period="quarterly"
+        )
         if balance.empty or cashflow.empty:
             return pd.Series(dtype=float)
 
-        ocf = _col(cashflow, ["operating_cash_flow", "operating_cf", "经营活动产生的现金流量净额"])
+        ocf = _col(
+            cashflow,
+            ["operating_cash_flow", "operating_cf", "经营活动产生的现金流量净额"],
+        )
         tl = _col(balance, ["total_liabilities", "负债合计"])
         if ocf is None or tl is None:
             return pd.Series(dtype=float)
@@ -236,12 +259,19 @@ class NetOperateCashFlowToTotalCurrentLiabilityFactor(FactorBase):
     }
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
-        cashflow = self.data_source.get_financial(symbol, table="cashflow", period="quarterly")
+        balance = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
+        cashflow = self.data_source.get_financial(
+            symbol, table="cashflow", period="quarterly"
+        )
         if balance.empty or cashflow.empty:
             return pd.Series(dtype=float)
 
-        ocf = _col(cashflow, ["operating_cash_flow", "operating_cf", "经营活动产生的现金流量净额"])
+        ocf = _col(
+            cashflow,
+            ["operating_cash_flow", "operating_cf", "经营活动产生的现金流量净额"],
+        )
         cl = _col(balance, ["current_liabilities", "流动负债合计", "流动负债"])
         if ocf is None or cl is None:
             return pd.Series(dtype=float)
@@ -276,12 +306,19 @@ class NetOperateCashFlowToNetDebtFactor(FactorBase):
     }
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
-        cashflow = self.data_source.get_financial(symbol, table="cashflow", period="quarterly")
+        balance = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
+        cashflow = self.data_source.get_financial(
+            symbol, table="cashflow", period="quarterly"
+        )
         if balance.empty or cashflow.empty:
             return pd.Series(dtype=float)
 
-        ocf = _col(cashflow, ["operating_cash_flow", "operating_cf", "经营活动产生的现金流量净额"])
+        ocf = _col(
+            cashflow,
+            ["operating_cash_flow", "operating_cf", "经营活动产生的现金流量净额"],
+        )
         tl = _col(balance, ["total_liabilities", "负债合计"])
         cash = _col(balance, ["cash_equivalents", "货币资金"])
         if any(x is None for x in [ocf, tl, cash]):
@@ -318,12 +355,19 @@ class NetOperatingCashFlowCoverageFactor(FactorBase):
     }
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
-        cashflow = self.data_source.get_financial(symbol, table="cashflow", period="quarterly")
+        balance = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
+        cashflow = self.data_source.get_financial(
+            symbol, table="cashflow", period="quarterly"
+        )
         if balance.empty or cashflow.empty:
             return pd.Series(dtype=float)
 
-        ocf = _col(cashflow, ["operating_cash_flow", "operating_cf", "经营活动产生的现金流量净额"])
+        ocf = _col(
+            cashflow,
+            ["operating_cash_flow", "operating_cf", "经营活动产生的现金流量净额"],
+        )
         tl = _col(balance, ["total_liabilities", "负债合计"])
         if ocf is None or tl is None:
             return pd.Series(dtype=float)
@@ -355,8 +399,12 @@ class InventoryTurnoverRateFactor(FactorBase):
     }
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income = self.data_source.get_financial(symbol, table="income", period="quarterly")
-        balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        income = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
+        balance = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
         if income.empty or balance.empty:
             return pd.Series(dtype=float)
 
@@ -395,12 +443,18 @@ class AssetTurnoverTTMFactor(FactorBase):
     }
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income = self.data_source.get_financial(symbol, table="income", period="quarterly")
-        balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        income = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
+        balance = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
         if income.empty or balance.empty:
             return pd.Series(dtype=float)
 
-        revenue = _col(income, ["operating_revenue", "total_revenue", "营业收入", "营业总收入"])
+        revenue = _col(
+            income, ["operating_revenue", "total_revenue", "营业收入", "营业总收入"]
+        )
         ta = _col(balance, ["total_assets", "资产总计"])
         if revenue is None or ta is None:
             return pd.Series(dtype=float)
@@ -435,7 +489,9 @@ class CurrentRatioFactor(FactorBase):
     }
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        balance = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
         if balance.empty:
             return pd.Series(dtype=float)
 
@@ -471,7 +527,9 @@ class QuickRatioFactor(FactorBase):
     }
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        balance = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
         if balance.empty:
             return pd.Series(dtype=float)
 
@@ -509,12 +567,18 @@ class RoeTTMFactor(FactorBase):
     }
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income = self.data_source.get_financial(symbol, table="income", period="quarterly")
-        balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        income = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
+        balance = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
         if income.empty or balance.empty:
             return pd.Series(dtype=float)
 
-        np_parent = _col(income, ["net_profit_parent", "归属于母公司股东的净利润", "归母净利润"])
+        np_parent = _col(
+            income, ["net_profit_parent", "归属于母公司股东的净利润", "归母净利润"]
+        )
         te = _col(balance, ["total_equity", "股东权益合计", "所有者权益合计"])
         if np_parent is None or te is None:
             return pd.Series(dtype=float)
@@ -551,12 +615,18 @@ class RoaTTMFactor(FactorBase):
     }
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income = self.data_source.get_financial(symbol, table="income", period="quarterly")
-        balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        income = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
+        balance = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
         if income.empty or balance.empty:
             return pd.Series(dtype=float)
 
-        np_parent = _col(income, ["net_profit_parent", "归属于母公司股东的净利润", "归母净利润"])
+        np_parent = _col(
+            income, ["net_profit_parent", "归属于母公司股东的净利润", "归母净利润"]
+        )
         ta = _col(balance, ["total_assets", "资产总计"])
         if np_parent is None or ta is None:
             return pd.Series(dtype=float)
@@ -593,8 +663,12 @@ class RoicTTMFactor(FactorBase):
     }
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income = self.data_source.get_financial(symbol, table="income", period="quarterly")
-        balance = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        income = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
+        balance = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
         if income.empty or balance.empty:
             return pd.Series(dtype=float)
 
@@ -605,7 +679,11 @@ class RoicTTMFactor(FactorBase):
         if any(x is None for x in [op, tl, cash, te]):
             return pd.Series(dtype=float)
 
-        common = op.index.intersection(tl.index).intersection(cash.index).intersection(te.index)
+        common = (
+            op.index.intersection(tl.index)
+            .intersection(cash.index)
+            .intersection(te.index)
+        )
         if len(common) == 0:
             return pd.Series(dtype=float)
 

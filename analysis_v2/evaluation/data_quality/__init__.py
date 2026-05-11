@@ -8,6 +8,7 @@ Submodules:
     report      — Markdown report writers
     symbols     — Symbol utilities
 """
+
 from __future__ import annotations
 
 from .comparator import (

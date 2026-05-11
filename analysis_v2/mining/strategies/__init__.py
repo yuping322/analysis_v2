@@ -1,4 +1,5 @@
 """Strategies module — pre-built trading strategy templates."""
+
 from __future__ import annotations
 
 from .base import BaseStrategy

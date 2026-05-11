@@ -23,6 +23,7 @@ from analysis_v2.core.types import BacktestResult
 
 try:
     import vectorbt as vbt
+
     VECTORBT_AVAILABLE = True
 except ImportError:
     VECTORBT_AVAILABLE = False
@@ -58,7 +59,9 @@ def read_strategy_csvs(
     if all_factors:
         factor_df = pd.concat(all_factors, ignore_index=True)
         factor_df["date"] = pd.to_datetime(factor_df["date"])
-        factor_wide = factor_df.pivot(index="date", columns="stock_id", values="prediction")
+        factor_wide = factor_df.pivot(
+            index="date", columns="stock_id", values="prediction"
+        )
     else:
         factor_wide = pd.DataFrame()
 
@@ -71,7 +74,10 @@ class DirectSignalGenerator:
         self._exits = exits
 
     def generate(
-        self, factor_wide: pd.DataFrame, n_quantiles: int, direction: str,
+        self,
+        factor_wide: pd.DataFrame,
+        n_quantiles: int,
+        direction: str,
     ) -> tuple[pd.DataFrame, pd.DataFrame | None]:
         ents = self._entries.reindex_like(factor_wide).fillna(False)
         if self._exits is not None:
@@ -98,15 +104,21 @@ class SparseSignalGenerator:  # implements SignalGenerator protocol
         n_quantiles: int,
         direction: str,
     ) -> tuple[pd.DataFrame, pd.DataFrame | None]:
-        entries = pd.DataFrame(False, index=factor_wide.index, columns=factor_wide.columns)
-        exits = pd.DataFrame(False, index=factor_wide.index, columns=factor_wide.columns)
+        entries = pd.DataFrame(
+            False, index=factor_wide.index, columns=factor_wide.columns
+        )
+        exits = pd.DataFrame(
+            False, index=factor_wide.index, columns=factor_wide.columns
+        )
 
         if direction != "long":
             return entries, None
 
         if self.signal_mask.shape[1] == 1:
             signal_series = self.signal_mask.iloc[:, 0]
-            signal_dates = signal_series.index[signal_series].intersection(factor_wide.index)
+            signal_dates = signal_series.index[signal_series].intersection(
+                factor_wide.index
+            )
         else:
             common_cols = self.signal_mask.columns.intersection(factor_wide.columns)
             if not len(common_cols):
@@ -181,7 +193,14 @@ def run_sparse_backtest(
     factor_wide = prepare_factor_wide(factor)
 
     if close.empty or factor_wide.empty:
-        return BacktestResult(total_return=0.0, annual_return=0.0, sharpe_ratio=0.0, max_drawdown=0.0, win_rate=0.0, equity_curve=[])
+        return BacktestResult(
+            total_return=0.0,
+            annual_return=0.0,
+            sharpe_ratio=0.0,
+            max_drawdown=0.0,
+            win_rate=0.0,
+            equity_curve=[],
+        )
 
     close, factor_wide = align_data(close, factor_wide)
 
@@ -190,9 +209,20 @@ def run_sparse_backtest(
         signal_mask = pd.DataFrame(False, index=factor_wide.index, columns=["signal"])
         signal_mask.loc[signal_dates] = True
 
-    signal_any = signal_mask.any(axis=None) if isinstance(signal_mask, pd.DataFrame) else signal_mask.any()
+    signal_any = (
+        signal_mask.any(axis=None)
+        if isinstance(signal_mask, pd.DataFrame)
+        else signal_mask.any()
+    )
     if not signal_any:
-        return BacktestResult(total_return=0.0, annual_return=0.0, sharpe_ratio=0.0, max_drawdown=0.0, win_rate=0.0, equity_curve=[])
+        return BacktestResult(
+            total_return=0.0,
+            annual_return=0.0,
+            sharpe_ratio=0.0,
+            max_drawdown=0.0,
+            win_rate=0.0,
+            equity_curve=[],
+        )
 
     signal_generator = SparseSignalGenerator(
         signal_mask=signal_mask,
@@ -322,14 +352,27 @@ def csv_signal_backtest(
     weekly_dates = weekly_dates[1:]
 
     if not weekly_returns:
-        return BacktestResult(total_return=0.0, annual_return=0.0, sharpe_ratio=0.0, max_drawdown=0.0, win_rate=0.0, equity_curve=[])
+        return BacktestResult(
+            total_return=0.0,
+            annual_return=0.0,
+            sharpe_ratio=0.0,
+            max_drawdown=0.0,
+            win_rate=0.0,
+            equity_curve=[],
+        )
 
     total_return = (weekly_equity[-1] / initial_capital) - 1 if weekly_equity else 0.0
     n_weeks = len(weekly_returns)
-    annual_return = (1 + total_return) ** (52 / n_weeks) - 1 if total_return > -1 else -1.0
+    annual_return = (
+        (1 + total_return) ** (52 / n_weeks) - 1 if total_return > -1 else -1.0
+    )
 
     ret_series = pd.Series(weekly_returns)
-    sharpe = float(np.sqrt(52) * ret_series.mean() / ret_series.std()) if ret_series.std() > 0 else 0.0
+    sharpe = (
+        float(np.sqrt(52) * ret_series.mean() / ret_series.std())
+        if ret_series.std() > 0
+        else 0.0
+    )
 
     eq_series = pd.Series(weekly_equity)
     dd = eq_series / eq_series.cummax() - 1
@@ -355,6 +398,7 @@ def csv_signal_backtest(
 @dataclass
 class HoldingRecord:
     """A single stock holding within a daily backtest."""
+
     entry_date: pd.Timestamp
     exit_date: pd.Timestamp
     stock: str
@@ -365,6 +409,7 @@ class HoldingRecord:
 @dataclass
 class PortfolioState:
     """Portfolio state within a daily backtest."""
+
     cash: float
     holdings: list[HoldingRecord] = field(default_factory=list)
     _lock: threading.Lock = field(default_factory=threading.Lock)
@@ -606,13 +651,23 @@ def daily_hold_backtest(
 
     n_days = max(len(daily_rets), 1)
     total_return = float((equity_arr[-1] / equity_arr[0]) - 1)
-    annual_return = (1 + total_return) ** (252 / n_days) - 1 if total_return > -1 else -1.0
-    sharpe = float(np.sqrt(252) * daily_rets.mean() / daily_rets.std()) if daily_rets.std() > 0 else 0.0
+    annual_return = (
+        (1 + total_return) ** (252 / n_days) - 1 if total_return > -1 else -1.0
+    )
+    sharpe = (
+        float(np.sqrt(252) * daily_rets.mean() / daily_rets.std())
+        if daily_rets.std() > 0
+        else 0.0
+    )
 
     cummax = np.maximum.accumulate(equity_arr)
     dd = equity_arr / cummax - 1
     max_dd = float(dd.min())
-    calmar = annual_return / abs(max_dd) if abs(max_dd) > 1e-10 else (1000.0 if annual_return > 0 else 0.0)
+    calmar = (
+        annual_return / abs(max_dd)
+        if abs(max_dd) > 1e-10
+        else (1000.0 if annual_return > 0 else 0.0)
+    )
     volatility = float(daily_rets.std() * np.sqrt(252))
 
     batch_arr = np.array(all_batch_returns) if all_batch_returns else np.zeros(1)
@@ -634,7 +689,8 @@ def daily_hold_backtest(
     if benchmark is not None:
         common = daily_rets.index.intersection(benchmark.index)
         bm = calculate_benchmark_comparison(
-            daily_rets[common], benchmark[common],
+            daily_rets[common],
+            benchmark[common],
             risk_free_rate=risk_free_rate,
         )
         result.alpha = bm.alpha

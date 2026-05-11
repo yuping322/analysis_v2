@@ -11,6 +11,7 @@
     cd autoresearch_ml_joinquant_factor_v2
     python3 v3/scripts/visualize_comparison.py
 """
+
 from __future__ import annotations
 
 import matplotlib.pyplot as plt
@@ -62,13 +63,23 @@ def plot_cumulative_returns(baseline_df, rolling_df, output_path):
 
     if baseline_df is not None:
         baseline_df["cumulative"] = (1 + baseline_df["net_return"]).cumprod()
-        ax.plot(baseline_df["trade_date"], baseline_df["cumulative"],
-                label="当前基线（有未来信息）", linewidth=2, alpha=0.8)
+        ax.plot(
+            baseline_df["trade_date"],
+            baseline_df["cumulative"],
+            label="当前基线（有未来信息）",
+            linewidth=2,
+            alpha=0.8,
+        )
 
     if rolling_df is not None:
         rolling_df["cumulative"] = (1 + rolling_df["net_return"]).cumprod()
-        ax.plot(rolling_df["trade_date"], rolling_df["cumulative"],
-                label="滚动回测（严格 OOS）", linewidth=2, alpha=0.8)
+        ax.plot(
+            rolling_df["trade_date"],
+            rolling_df["cumulative"],
+            label="滚动回测（严格 OOS）",
+            linewidth=2,
+            alpha=0.8,
+        )
 
     ax.set_xlabel("日期", fontsize=12)
     ax.set_ylabel("累计收益", fontsize=12)
@@ -87,23 +98,43 @@ def plot_turnover_comparison(baseline_df, rolling_df, output_path):
     fig, ax = plt.subplots(figsize=(12, 6))
 
     if baseline_df is not None:
-        ax.plot(baseline_df["trade_date"], baseline_df["turnover"] * 100,
-                label="当前基线", linewidth=1.5, alpha=0.7)
+        ax.plot(
+            baseline_df["trade_date"],
+            baseline_df["turnover"] * 100,
+            label="当前基线",
+            linewidth=1.5,
+            alpha=0.7,
+        )
 
     if rolling_df is not None:
-        ax.plot(rolling_df["trade_date"], rolling_df["turnover"] * 100,
-                label="滚动回测", linewidth=1.5, alpha=0.7)
+        ax.plot(
+            rolling_df["trade_date"],
+            rolling_df["turnover"] * 100,
+            label="滚动回测",
+            linewidth=1.5,
+            alpha=0.7,
+        )
 
     # 添加均值线
     if baseline_df is not None:
         base_mean = baseline_df["turnover"].mean() * 100
-        ax.axhline(base_mean, color="C0", linestyle="--", alpha=0.5,
-                   label=f"当前基线均值: {base_mean:.1f}%")
+        ax.axhline(
+            base_mean,
+            color="C0",
+            linestyle="--",
+            alpha=0.5,
+            label=f"当前基线均值: {base_mean:.1f}%",
+        )
 
     if rolling_df is not None:
         roll_mean = rolling_df["turnover"].mean() * 100
-        ax.axhline(roll_mean, color="C1", linestyle="--", alpha=0.5,
-                   label=f"滚动回测均值: {roll_mean:.1f}%")
+        ax.axhline(
+            roll_mean,
+            color="C1",
+            linestyle="--",
+            alpha=0.5,
+            label=f"滚动回测均值: {roll_mean:.1f}%",
+        )
 
     ax.set_xlabel("日期", fontsize=12)
     ax.set_ylabel("日换手率 (%)", fontsize=12)
@@ -129,14 +160,16 @@ def plot_drawdown_comparison(baseline_df, rolling_df, output_path):
 
     if baseline_df is not None:
         dd = compute_drawdown(baseline_df)
-        ax.fill_between(baseline_df["trade_date"], dd * 100, 0,
-                        alpha=0.3, label="当前基线")
+        ax.fill_between(
+            baseline_df["trade_date"], dd * 100, 0, alpha=0.3, label="当前基线"
+        )
         ax.plot(baseline_df["trade_date"], dd * 100, linewidth=1.5, alpha=0.8)
 
     if rolling_df is not None:
         dd = compute_drawdown(rolling_df)
-        ax.fill_between(rolling_df["trade_date"], dd * 100, 0,
-                        alpha=0.3, label="滚动回测")
+        ax.fill_between(
+            rolling_df["trade_date"], dd * 100, 0, alpha=0.3, label="滚动回测"
+        )
         ax.plot(rolling_df["trade_date"], dd * 100, linewidth=1.5, alpha=0.8)
 
     ax.set_xlabel("日期", fontsize=12)
@@ -153,13 +186,14 @@ def plot_drawdown_comparison(baseline_df, rolling_df, output_path):
 
 def plot_metrics_comparison(baseline_df, rolling_df, output_path):
     """绘制关键指标对比柱状图。"""
+
     def compute_metrics(df):
         cumulative = (1 + df["net_return"]).cumprod()
         total_return = cumulative.iloc[-1] - 1
         n_days = len(df)
         annual_return = (1 + total_return) ** (252 / n_days) - 1
 
-        sharpe = df["net_return"].mean() / df["net_return"].std() * (252 ** 0.5)
+        sharpe = df["net_return"].mean() / df["net_return"].std() * (252**0.5)
 
         running_max = cumulative.expanding().max()
         drawdown = (cumulative - running_max) / running_max
@@ -227,28 +261,24 @@ def main():
     print("\n生成图表...")
 
     plot_cumulative_returns(
-        baseline_df, rolling_df,
-        out_dir / "1_cumulative_returns.png"
+        baseline_df, rolling_df, out_dir / "1_cumulative_returns.png"
     )
 
     plot_turnover_comparison(
-        baseline_df, rolling_df,
-        out_dir / "2_turnover_comparison.png"
+        baseline_df, rolling_df, out_dir / "2_turnover_comparison.png"
     )
 
     plot_drawdown_comparison(
-        baseline_df, rolling_df,
-        out_dir / "3_drawdown_comparison.png"
+        baseline_df, rolling_df, out_dir / "3_drawdown_comparison.png"
     )
 
     plot_metrics_comparison(
-        baseline_df, rolling_df,
-        out_dir / "4_metrics_comparison.png"
+        baseline_df, rolling_df, out_dir / "4_metrics_comparison.png"
     )
 
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print("✅ 图表生成完成！")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
     print(f"\n输出目录：{out_dir}")
     print("  1. 累计收益曲线：1_cumulative_returns.png")
     print("  2. 换手率对比：2_turnover_comparison.png")

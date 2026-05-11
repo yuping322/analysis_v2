@@ -15,7 +15,9 @@ class StructureEvolution:
     max_weight_trend: float = 0.0
     effective_n_trend: float = 0.0
     turnover_decomposition: pd.DataFrame = field(default_factory=lambda: pd.DataFrame())
-    holding_duration_distribution: dict[str, int] = field(default_factory=lambda: {"short": 0, "medium": 0, "long": 0})
+    holding_duration_distribution: dict[str, int] = field(
+        default_factory=lambda: {"short": 0, "medium": 0, "long": 0}
+    )
     hhi_slope_pvalue: float = 1.0
 
 
@@ -25,6 +27,7 @@ def _linear_trend(series: pd.Series) -> tuple[float, float]:
     if len(series) < 5:
         return 0.0, 1.0
     from scipy import stats as scipy_stats
+
     x = np.arange(len(series))
     y = series.values
     slope, intercept, r_value, p_value, std_err = scipy_stats.linregress(x, y)
@@ -89,7 +92,7 @@ def calculate_structure_evolution(
         if total > 0:
             normed = [w / total for w in weights]
             max_w.append(max(normed))
-            hhi = sum(w ** 2 for w in normed)
+            hhi = sum(w**2 for w in normed)
             eff_n.append(1.0 / hhi if hhi > 0 else 1.0)
         else:
             max_w.append(0.0)
@@ -108,6 +111,7 @@ def calculate_structure_evolution(
             if code:
                 pass  # placeholder for full round-trip analysis
         from analysis_v2.backtesting.trade_analyzer import rebuild_round_trips
+
         trips = rebuild_round_trips(trade_log)
         for trip in trips:
             if trip.holding_days <= 5:
@@ -162,6 +166,8 @@ def _decompose_turnover(
     for code, to in sorted_stocks[:top_n]:
         pct = to / total
         cum_pct += pct
-        records.append({"code": code, "turnover": to, "pct": pct, "cumulative_pct": cum_pct})
+        records.append(
+            {"code": code, "turnover": to, "pct": pct, "cumulative_pct": cum_pct}
+        )
 
     return pd.DataFrame(records)

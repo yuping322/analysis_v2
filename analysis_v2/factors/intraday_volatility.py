@@ -6,6 +6,7 @@
 分位数波动率（QuantileVolatility）和间歇性指标（Intermittency）等因子。
 基于 5 分钟收益率计算。
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -106,7 +107,10 @@ class BiPowerVariationFactor(FactorBase):
             return pd.Series(dtype=float)
 
         abs_returns = returns.abs()
-        bv = float(np.sqrt(np.pi / 2) * np.sum(abs_returns.iloc[1:].values * abs_returns.iloc[:-1].values))
+        bv = float(
+            np.sqrt(np.pi / 2)
+            * np.sum(abs_returns.iloc[1:].values * abs_returns.iloc[:-1].values)
+        )
         return pd.Series([bv], index=[pd.Timestamp(date_str)])
 
 
@@ -158,7 +162,10 @@ class JumpIndicatorFactor(FactorBase):
         rv = float(np.sum(returns**2))
 
         abs_returns = returns.abs()
-        bv = float(np.sqrt(np.pi / 2) * np.sum(abs_returns.iloc[1:].values * abs_returns.iloc[:-1].values))
+        bv = float(
+            np.sqrt(np.pi / 2)
+            * np.sum(abs_returns.iloc[1:].values * abs_returns.iloc[:-1].values)
+        )
 
         jump = max(rv - bv, 0.0)
         return pd.Series([jump], index=[pd.Timestamp(date_str)])
@@ -215,7 +222,10 @@ class JumpRatioFactor(FactorBase):
             return pd.Series([0.0], index=[pd.Timestamp(date_str)])
 
         abs_returns = returns.abs()
-        bv = float(np.sqrt(np.pi / 2) * np.sum(abs_returns.iloc[1:].values * abs_returns.iloc[:-1].values))
+        bv = float(
+            np.sqrt(np.pi / 2)
+            * np.sum(abs_returns.iloc[1:].values * abs_returns.iloc[:-1].values)
+        )
 
         jump = max(rv - bv, 0.0)
         jump_ratio = jump / rv

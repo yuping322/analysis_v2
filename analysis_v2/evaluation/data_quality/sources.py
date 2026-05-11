@@ -18,36 +18,42 @@ def _list_available_adapters() -> dict[str, Callable[[], Any]]:
 
     try:
         from analysis_v2.data.akshare_adapter import AKShareDataSource
+
         registry["akshare"] = lambda: AKShareDataSource()
     except Exception as e:
         logger.debug("akshare not available: %s", e)
 
     try:
         from analysis_v2.data.eastmoney_adapter import EastMoneyDataSource
+
         registry["eastmoney"] = lambda: EastMoneyDataSource()
     except Exception as e:
         logger.debug("eastmoney not available: %s", e)
 
     try:
         from analysis_v2.data.baostock_adapter import BaoStockDataSource
+
         registry["baostock"] = lambda: BaoStockDataSource()
     except Exception as e:
         logger.debug("baostock not available: %s", e)
 
     try:
         from analysis_v2.data.tushare_adapter import TushareDataSource
+
         registry["tushare"] = lambda: TushareDataSource()
     except Exception as e:
         logger.debug("tushare not available: %s", e)
 
     try:
         from analysis_v2.data.lixinger_adapter import LixingerDataSource
+
         registry["lixinger"] = lambda: LixingerDataSource()
     except Exception as e:
         logger.debug("lixinger not available: %s", e)
 
     try:
         from analysis_v2.data.efinance_adapter import EFinanceDataSource
+
         registry["efinance"] = lambda: EFinanceDataSource()
     except Exception as e:
         logger.debug("efinance not available: %s", e)
@@ -79,10 +85,16 @@ def create_source(name: str):
 
 class FetchResult:
     """Result from a single source fetch attempt."""
+
     __slots__ = ("data", "elapsed", "error", "source")
 
-    def __init__(self, source: str, data: pd.DataFrame | None,
-                 error: str | None = None, elapsed: float = 0.0):
+    def __init__(
+        self,
+        source: str,
+        data: pd.DataFrame | None,
+        error: str | None = None,
+        elapsed: float = 0.0,
+    ):
         self.source = source
         self.data = data
         self.error = error
@@ -119,7 +131,10 @@ def fetch_from_sources(
                     return None, "Not implemented"
                 except ValueError as e:
                     err_str = str(e)
-                    if "truth value" in err_str.lower() or "ambiguous" in err_str.lower():
+                    if (
+                        "truth value" in err_str.lower()
+                        or "ambiguous" in err_str.lower()
+                    ):
                         return None, f"DataFrameTruthError: {e}"
                     return None, f"{type(e).__name__}: {e}"
                 except Exception as e:
@@ -133,21 +148,24 @@ def fetch_from_sources(
                 inner_fut.cancel()
                 inner.shutdown(wait=False)
                 elapsed = time.monotonic() - t0
-                return src_name, FetchResult(src_name, None,
-                                             f"Timeout ({per_source_timeout}s)", elapsed)
+                return src_name, FetchResult(
+                    src_name, None, f"Timeout ({per_source_timeout}s)", elapsed
+                )
 
             inner.shutdown(wait=False)
             elapsed = time.monotonic() - t0
             if err_msg:
                 return src_name, FetchResult(src_name, None, err_msg, elapsed)
             if data is None or (isinstance(data, pd.DataFrame) and data.empty):
-                return src_name, FetchResult(src_name, data or pd.DataFrame(),
-                                             "Empty result", elapsed)
+                return src_name, FetchResult(
+                    src_name, data or pd.DataFrame(), "Empty result", elapsed
+                )
             return src_name, FetchResult(src_name, data, elapsed=elapsed)
         except Exception as e:
             elapsed = time.monotonic() - t0
-            return src_name, FetchResult(src_name, None,
-                                         f"Internal: {type(e).__name__}: {e}", elapsed)
+            return src_name, FetchResult(
+                src_name, None, f"Internal: {type(e).__name__}: {e}", elapsed
+            )
 
     max_workers = min(len(sources), 4)
     with ThreadPoolExecutor(max_workers=max_workers) as pool:
@@ -159,7 +177,9 @@ def fetch_from_sources(
                     _, result = fut.result()
                     results[src_name] = result
                 except Exception as e:
-                    results[src_name] = FetchResult(src_name, None, f"Executor error: {e}")
+                    results[src_name] = FetchResult(
+                        src_name, None, f"Executor error: {e}"
+                    )
             for fut in fut_map:
                 if not fut.done():
                     fut.cancel()

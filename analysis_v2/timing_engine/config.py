@@ -3,6 +3,7 @@
 
 定义调度时间、信号子集、自选股、共振对等运行时配置。
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -11,36 +12,40 @@ from dataclasses import dataclass
 # 调度时间配置
 # =========================================================================
 
+
 @dataclass
 class ScheduleConfig:
     """调度时间配置"""
-    pre_market_time: str = "09:00"          # 盘前扫描时间
-    intraday_interval_minutes: int = 5      # 盘中扫描间隔（分钟）
-    after_hours_time: str = "15:30"         # 盘后汇总时间
-    market_open_time: str = "09:30"         # 开盘时间
-    market_close_time: str = "15:00"        # 收盘时间
-    check_interval_seconds: int = 10        # 调度循环检查间隔（秒）
+
+    pre_market_time: str = "09:00"  # 盘前扫描时间
+    intraday_interval_minutes: int = 5  # 盘中扫描间隔（分钟）
+    after_hours_time: str = "15:30"  # 盘后汇总时间
+    market_open_time: str = "09:30"  # 开盘时间
+    market_close_time: str = "15:00"  # 收盘时间
+    check_interval_seconds: int = 10  # 调度循环检查间隔（秒）
     enable_pre_market: bool = True
     enable_intraday: bool = True
     enable_after_hours: bool = True
-    enable_realtime_bars: bool = False      # 启用实时K线驱动（禁用定时器盘中介入）
+    enable_realtime_bars: bool = False  # 启用实时K线驱动（禁用定时器盘中介入）
 
 
 # =========================================================================
 # 实时模式连接配置
 # =========================================================================
 
+
 @dataclass
 class LiveConfig:
     """实时模式连接配置"""
-    bestip: bool = False                    # mootdx 自动选择最优服务器（默认关闭，避免卡死）
-    timeout: int = 8                        # 连接超时（秒）
-    multithread: bool = True                # 线程安全模式（heartbeat 需要为 True）
+
+    bestip: bool = False  # mootdx 自动选择最优服务器（默认关闭，避免卡死）
+    timeout: int = 8  # 连接超时（秒）
+    multithread: bool = True  # 线程安全模式（heartbeat 需要为 True）
     server_host: str | None = "110.41.147.114"  # 固定服务器IP (深圳双线主站1)
-    server_port: int = 7709                 # 固定服务器端口
-    check_interval_seconds: int = 10        # 主循环检查间隔（秒）
-    enable_pre_market: bool = True          # 启动时执行盘前扫描
-    enable_after_hours: bool = True         # 收盘后执行盘后汇总
+    server_port: int = 7709  # 固定服务器端口
+    check_interval_seconds: int = 10  # 主循环检查间隔（秒）
+    enable_pre_market: bool = True  # 启动时执行盘前扫描
+    enable_after_hours: bool = True  # 收盘后执行盘后汇总
 
 
 # =========================================================================
@@ -64,10 +69,10 @@ DEFAULT_WATCHLIST: tuple[str, ...] = (
 # =========================================================================
 
 # 交易时段（分钟从 00:00 起算）
-MARKET_OPEN: int = 9 * 60 + 30       # 09:30
+MARKET_OPEN: int = 9 * 60 + 30  # 09:30
 MARKET_MORNING_CLOSE: int = 11 * 60 + 30  # 11:30
-MARKET_AFTERNOON_OPEN: int = 13 * 60      # 13:00
-MARKET_CLOSE: int = 15 * 60               # 15:00
+MARKET_AFTERNOON_OPEN: int = 13 * 60  # 13:00
+MARKET_CLOSE: int = 15 * 60  # 15:00
 
 
 # =========================================================================
@@ -77,48 +82,102 @@ MARKET_CLOSE: int = 15 * 60               # 15:00
 # 盘前扫描 - 跑全量信号（排除事件类、基本面类需财报的）
 PRE_MARKET_SIGNALS: tuple[str, ...] = (
     # ── 均线交叉 ──
-    "ma_cross", "ema_cross", "macd_cross", "vmacd_cross",
+    "ma_cross",
+    "ema_cross",
+    "macd_cross",
+    "vmacd_cross",
     # ── 趋势 ──
-    "adx_trend", "dmi_cross", "sar_reversal", "super_trend",
-    "aroon_signal", "donchian", "trix_signal", "ichimoku",
+    "adx_trend",
+    "dmi_cross",
+    "sar_reversal",
+    "super_trend",
+    "aroon_signal",
+    "donchian",
+    "trix_signal",
+    "ichimoku",
     # ── 突破 ──
-    "breakout", "boll_breakout", "volume_breakout", "new_high_low",
+    "breakout",
+    "boll_breakout",
+    "volume_breakout",
+    "new_high_low",
     # ── 背离 ──
-    "rsi_divergence", "macd_divergence",
+    "rsi_divergence",
+    "macd_divergence",
     # ── 超买超卖 ──
-    "rsi_signal", "bias_extreme", "kdj_signal", "cci_signal", "wr_signal",
+    "rsi_signal",
+    "bias_extreme",
+    "kdj_signal",
+    "cci_signal",
+    "wr_signal",
     # ── 成交量 ──
-    "obv_divergence", "mfi_extreme", "volume_climax",
-    "chaikin_mf", "volume_ratio", "turnover_burst",
+    "obv_divergence",
+    "mfi_extreme",
+    "volume_climax",
+    "chaikin_mf",
+    "volume_ratio",
+    "turnover_burst",
     # ── 金叉死叉 ──
-    "golden_cross", "death_cross",
+    "golden_cross",
+    "death_cross",
     # ── K线形态 ──
-    "doji", "hammer", "engulfing", "morning_star", "evening_star",
-    "hanging_man", "shooting_star", "harami",
+    "doji",
+    "hammer",
+    "engulfing",
+    "morning_star",
+    "evening_star",
+    "hanging_man",
+    "shooting_star",
+    "harami",
     "piercing_line",
-    "gap_up", "gap_down",
-    "three_rising_candles", "three_falling_candles", "bullish_candle",
+    "gap_up",
+    "gap_down",
+    "three_rising_candles",
+    "three_falling_candles",
+    "bullish_candle",
     # ── 支撑阻力 ──
-    "support_bounce", "resistance_break", "pivot_points",
-    "fibonacci", "round_number",
+    "support_bounce",
+    "resistance_break",
+    "pivot_points",
+    "fibonacci",
+    "round_number",
     # ── 波动率 ──
-    "vol_regime", "relative_vol", "vol_breakout", "tail_risk",
+    "vol_regime",
+    "relative_vol",
+    "vol_breakout",
+    "tail_risk",
     # ── 市场宽度 ──
-    "adl_divergence", "mcclellan", "above_ma_ratio", "nhl_ratio",
+    "adl_divergence",
+    "mcclellan",
+    "above_ma_ratio",
+    "nhl_ratio",
     "breadth_thrust",
     # ── 市场情绪 ──
-    "crowding_ratio", "gisi", "rsrs",
+    "crowding_ratio",
+    "gisi",
+    "rsrs",
     # ── 多周期 ──
-    "mtf_ma_cross", "mtf_rsi", "mtf_macd", "mtf_boll",
+    "mtf_ma_cross",
+    "mtf_rsi",
+    "mtf_macd",
+    "mtf_boll",
 )
 
 # 盘中选择的快速信号子集（计算快，适合高频）
 INTRADAY_SIGNALS: tuple[str, ...] = (
-    "ma_cross", "ema_cross", "macd_cross", "rsi_signal",
-    "sar_reversal", "super_trend", "volume_breakout",
-    "volume_climax", "boll_breakout",
+    "ma_cross",
+    "ema_cross",
+    "macd_cross",
+    "rsi_signal",
+    "sar_reversal",
+    "super_trend",
+    "volume_breakout",
+    "volume_climax",
+    "boll_breakout",
     "trix_signal",
-    "mtf_ma_cross", "mtf_rsi", "mtf_macd", "mtf_boll",
+    "mtf_ma_cross",
+    "mtf_rsi",
+    "mtf_macd",
+    "mtf_boll",
 )
 
 
@@ -127,11 +186,21 @@ INTRADAY_SIGNALS: tuple[str, ...] = (
 # =========================================================================
 
 MINUTE_SIGNALS: tuple[str, ...] = (
-    "vwap", "intraday_momentum", "volume_profile", "intraday_breakout", "intraday_mtf",
-    "minute_ma_cross", "minute_rsi", "minute_macd",
-    "minute_bollinger_breakout", "minute_volume_breakout",
-    "intraday_opening_gap", "intraday_volume_spike",
-    "intraday_time_pattern", "intraday_pullback", "intraday_liquidity",
+    "vwap",
+    "intraday_momentum",
+    "volume_profile",
+    "intraday_breakout",
+    "intraday_mtf",
+    "minute_ma_cross",
+    "minute_rsi",
+    "minute_macd",
+    "minute_bollinger_breakout",
+    "minute_volume_breakout",
+    "intraday_opening_gap",
+    "intraday_volume_spike",
+    "intraday_time_pattern",
+    "intraday_pullback",
+    "intraday_liquidity",
 )
 
 # 分钟共振信号对

@@ -188,7 +188,9 @@ def read_single_factor(
     factor = FactorRegistry.get(factor_name)
     if factor is None:
         logger.error("Factor '%s' not found", factor_name)
-        similar = [f for f in FactorRegistry.list_factors() if factor_name.lower() in f.lower()]
+        similar = [
+            f for f in FactorRegistry.list_factors() if factor_name.lower() in f.lower()
+        ]
         if similar:
             logger.info("Similar factors: %s", similar)
         return pd.DataFrame()
@@ -223,7 +225,7 @@ def read_factors_by_api(
     count: int | None = None,
     winsorize: bool = False,
     standardize: bool = False,
-) -> "FactorResult":
+) -> FactorResult:
     """通过 FactorAPI 批量查询因子
 
     这是最高层的 API，支持链式调用和后处理。

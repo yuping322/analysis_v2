@@ -5,6 +5,7 @@
 
 需要设置环境变量 ANALYSIS_LIXINGER_TOKEN 或在 analysis_v2/core/config.py 中配置 LIXINGER_TOKEN。
 """
+
 from __future__ import annotations
 
 import json
@@ -36,6 +37,7 @@ logger = logging.getLogger(__name__)
 # LixingerClient - Singleton API 客户端
 # ===========================================================================
 
+
 class LixingerClient:
     """理杏仁 API 客户端（单例模式）
 
@@ -60,11 +62,13 @@ class LixingerClient:
             return self._token
         # 尝试从环境变量重新读取
         import os
+
         token = os.getenv("ANALYSIS_LIXINGER_TOKEN", "")
         if not token:
             token = os.getenv("LIXINGER_TOKEN", "")
         if not token:
             from ..core.config import LIXINGER_TOKEN
+
             token = LIXINGER_TOKEN
         self._token = token
         return self._token
@@ -143,11 +147,15 @@ class LixingerClient:
             try:
                 return idx, self.query_api(api_suffix, params, timeout)
             except Exception as e:
-                logger.warning("Lixinger batch query %s[%d] failed: %s", api_suffix, idx, e)
+                logger.warning(
+                    "Lixinger batch query %s[%d] failed: %s", api_suffix, idx, e
+                )
                 return idx, {"code": -1, "data": []}
 
         with ThreadPoolExecutor(max_workers=max_workers) as executor:
-            futures = {executor.submit(_query, i, p): i for i, p in enumerate(params_list)}
+            futures = {
+                executor.submit(_query, i, p): i for i, p in enumerate(params_list)
+            }
             for future in as_completed(futures):
                 idx, result = future.result()
                 results[idx] = result
@@ -159,6 +167,7 @@ class LixingerClient:
 # LixingerDataSource - 数据源实现
 # ===========================================================================
 
+
 class LixingerDataSource(AbstractDataSource):
     """理杏仁数据源实现
 
@@ -168,11 +177,17 @@ class LixingerDataSource(AbstractDataSource):
     # ---- 财务指标定义 ----
     # 注意：部分指标对某些股票不可用（如 q.bs.c.t 现金、q.bs.te.t 股东权益）
     _BALANCE_METRICS = [
-        "q.bs.ta.t", "q.bs.te.t", "q.bs.tl.t",
+        "q.bs.ta.t",
+        "q.bs.te.t",
+        "q.bs.tl.t",
     ]
     _INCOME_METRICS = [
-        "q.ps.toi.t", "q.ps.toc.t", "q.ps.oc.t", "q.ps.op.t",
-        "q.ps.np.t", "q.ps.tp.t",
+        "q.ps.toi.t",
+        "q.ps.toc.t",
+        "q.ps.oc.t",
+        "q.ps.op.t",
+        "q.ps.np.t",
+        "q.ps.tp.t",
     ]
     _CASHFLOW_METRICS = [
         "q.cf.oncf.t",
@@ -254,7 +269,9 @@ class LixingerDataSource(AbstractDataSource):
             return symbol.split(".", maxsplit=1)[0]
         return symbol
 
-    def _set_datetime_index(self, df: pd.DataFrame, date_col: str = "date") -> pd.DataFrame:
+    def _set_datetime_index(
+        self, df: pd.DataFrame, date_col: str = "date"
+    ) -> pd.DataFrame:
         if df is None or df.empty:
             return pd.DataFrame()
         df = df.copy()
@@ -276,8 +293,12 @@ class LixingerDataSource(AbstractDataSource):
             if resp.get("code") != 1:
                 err = resp.get("error", {})
                 msg = err.get("message", "") if isinstance(err, dict) else str(err)
-                logger.warning("Lixinger API %s returned code=%s: %s",
-                              api_suffix, resp.get("code"), msg or "no data")
+                logger.warning(
+                    "Lixinger API %s returned code=%s: %s",
+                    api_suffix,
+                    resp.get("code"),
+                    msg or "no data",
+                )
             return resp
         except Exception as e:
             logger.warning("Lixinger API %s failed: %s", api_suffix, e)
@@ -285,7 +306,9 @@ class LixingerDataSource(AbstractDataSource):
 
     def _batch_query_ds(self, api_suffix: str, params_list: list[dict]) -> list[dict]:
         """LixingerDataSource 的并发批量查询代理"""
-        return self._client.batch_query(api_suffix, params_list, max_workers=self._max_workers)
+        return self._client.batch_query(
+            api_suffix, params_list, max_workers=self._max_workers
+        )
 
     # =========================================================================
     # 1. 行情数据
@@ -302,12 +325,16 @@ class LixingerDataSource(AbstractDataSource):
         self._require_available()
         if isinstance(symbol, list):
             result = {}
+
             def _fetch(s):
                 try:
-                    return s, self.get_stock_daily(s, start_date, end_date, count, adjust)
+                    return s, self.get_stock_daily(
+                        s, start_date, end_date, count, adjust
+                    )
                 except Exception as e:
                     logger.error("get_stock_daily_batch failed for %s: %s", s, e)
                     return s, pd.DataFrame()
+
             with ThreadPoolExecutor(max_workers=self._max_workers) as executor:
                 futures = {executor.submit(_fetch, s): s for s in symbol}
                 for future in as_completed(futures):
@@ -351,13 +378,17 @@ class LixingerDataSource(AbstractDataSource):
                 "volume": "volume",
                 "amount": "amount",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
 
             if "date" not in df.columns:
                 return pd.DataFrame()
 
             df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume", "amount"])
+            df = self._to_numeric_cols(
+                df, ["open", "high", "low", "close", "volume", "amount"]
+            )
 
             if count is not None:
                 df = df.tail(count)
@@ -402,13 +433,15 @@ class LixingerDataSource(AbstractDataSource):
         self._require_available()
         if isinstance(symbol, list):
             if start_date is not None:
-                return self._get_valuation_batch_concurrent(symbol, start_date, end_date)
+                return self._get_valuation_batch_concurrent(
+                    symbol, start_date, end_date
+                )
             result = {}
             batch_size = 100
             codes = [self._normalize_symbol(s) for s in symbol]
             for i in range(0, len(codes), batch_size):
-                batch = codes[i:i+batch_size]
-                batch_symbols = symbol[i:i+batch_size]
+                batch = codes[i : i + batch_size]
+                batch_symbols = symbol[i : i + batch_size]
                 params = {"stockCodes": batch, "metricsList": self._VALUATION_METRICS}
                 if start_date:
                     params["startDate"] = start_date
@@ -429,25 +462,57 @@ class LixingerDataSource(AbstractDataSource):
                     try:
                         result[s] = df[df["stockCode"] == self._normalize_symbol(s)]
                         if not result[s].empty:
-                            result[s] = result[s].drop(columns=["stockCode"], errors="ignore")
-                            col_map = {"date":"date","pe_ttm":"pe_ratio","pb":"pb_ratio","ps_ttm":"ps_ratio","pcf_ttm":"pcf_ratio","mc":"market_cap","cmc":"circulating_market_cap"}
-                            result[s] = result[s].rename(columns={k:v for k,v in col_map.items() if k in result[s].columns})
+                            result[s] = result[s].drop(
+                                columns=["stockCode"], errors="ignore"
+                            )
+                            col_map = {
+                                "date": "date",
+                                "pe_ttm": "pe_ratio",
+                                "pb": "pb_ratio",
+                                "ps_ttm": "ps_ratio",
+                                "pcf_ttm": "pcf_ratio",
+                                "mc": "market_cap",
+                                "cmc": "circulating_market_cap",
+                            }
+                            result[s] = result[s].rename(
+                                columns={
+                                    k: v
+                                    for k, v in col_map.items()
+                                    if k in result[s].columns
+                                }
+                            )
                             if "date" not in result[s].columns:
                                 result[s] = pd.DataFrame()
                             else:
                                 result[s] = self._set_datetime_index(result[s], "date")
                                 if not result[s].empty:
                                     result[s].index = result[s].index.normalize()
-                                result[s] = self._to_numeric_cols(result[s], ["pe_ratio","pb_ratio","ps_ratio","pcf_ratio","market_cap","circulating_market_cap"])
+                                result[s] = self._to_numeric_cols(
+                                    result[s],
+                                    [
+                                        "pe_ratio",
+                                        "pb_ratio",
+                                        "ps_ratio",
+                                        "pcf_ratio",
+                                        "market_cap",
+                                        "circulating_market_cap",
+                                    ],
+                                )
                                 if start_date:
-                                    result[s] = result[s][result[s].index >= pd.Timestamp(start_date)]
+                                    result[s] = result[s][
+                                        result[s].index >= pd.Timestamp(start_date)
+                                    ]
                                 if end_date:
-                                    result[s] = result[s][result[s].index <= pd.Timestamp(end_date)]
+                                    result[s] = result[s][
+                                        result[s].index <= pd.Timestamp(end_date)
+                                    ]
                                 result[s] = result[s].sort_index()
                         else:
                             result[s] = pd.DataFrame()
                     except Exception as e:
-                        logger.error("get_valuation_batch parse failed for %s: %s", s, e)
+                        logger.error(
+                            "get_valuation_batch parse failed for %s: %s", s, e
+                        )
                         result[s] = pd.DataFrame()
             return result
         try:
@@ -482,7 +547,9 @@ class LixingerDataSource(AbstractDataSource):
                 "mc": "market_cap",
                 "cmc": "circulating_market_cap",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
 
             if "date" not in df.columns:
                 return pd.DataFrame()
@@ -490,7 +557,17 @@ class LixingerDataSource(AbstractDataSource):
             df = self._set_datetime_index(df, "date")
             if not df.empty:
                 df.index = df.index.normalize()
-            df = self._to_numeric_cols(df, ["pe_ratio", "pb_ratio", "ps_ratio", "pcf_ratio", "market_cap", "circulating_market_cap"])
+            df = self._to_numeric_cols(
+                df,
+                [
+                    "pe_ratio",
+                    "pb_ratio",
+                    "ps_ratio",
+                    "pcf_ratio",
+                    "market_cap",
+                    "circulating_market_cap",
+                ],
+            )
 
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
@@ -567,7 +644,9 @@ class LixingerDataSource(AbstractDataSource):
                 elif col == "pb.mcw" or col == "pb":
                     col_map[col] = "pb"
 
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
 
             if "date" not in df.columns:
                 return pd.DataFrame()
@@ -626,7 +705,11 @@ class LixingerDataSource(AbstractDataSource):
         for i in range(0, len(codes), batch_size):
             batch_codes = codes[i : i + batch_size]
             batch_symbols = symbols[i : i + batch_size]
-            params = {"stockCodes": batch_codes, "metricsList": metrics, "date": "latest"}
+            params = {
+                "stockCodes": batch_codes,
+                "metricsList": metrics,
+                "date": "latest",
+            }
 
             resp = self._query("cn/company/fs/non_financial", params)
             if resp.get("code") != 1:
@@ -662,7 +745,9 @@ class LixingerDataSource(AbstractDataSource):
 
         return result
 
-    def _process_financial_group(self, df: pd.DataFrame, period: ReportPeriod) -> pd.DataFrame:
+    def _process_financial_group(
+        self, df: pd.DataFrame, period: ReportPeriod
+    ) -> pd.DataFrame:
         """处理单个股票的财务数据分组"""
         sub = df.copy()
         sub = self._set_datetime_index(sub, "date")
@@ -670,7 +755,22 @@ class LixingerDataSource(AbstractDataSource):
             sub = sub[sub.index.month == 12]
         elif period == "ttm":
             sub = sub.tail(4)
-        numeric_only = [c for c in sub.columns if c not in {"symbol", "date", "currency", "reportType", "fsTableType", "areaCode", "market", "standardDate", "reportDate"}]
+        numeric_only = [
+            c
+            for c in sub.columns
+            if c
+            not in {
+                "symbol",
+                "date",
+                "currency",
+                "reportType",
+                "fsTableType",
+                "areaCode",
+                "market",
+                "standardDate",
+                "reportDate",
+            }
+        ]
         sub = self._to_numeric_cols(sub, numeric_only)
         return sub.sort_index()
 
@@ -685,7 +785,22 @@ class LixingerDataSource(AbstractDataSource):
             code = self._normalize_symbol(symbol)
 
             # 理杏仁 fundamental/non_financial 支持的公司收益率等指标
-            metrics = ["ey", "dyr", "pe_ttm", "pb", "roe", "roa", "gross_profit_margin", "net_profit_margin", "debt_to_asset", "current_ratio", "quick_ratio", "asset_turnover", "inventory_turnover", "receivables_turnover"]
+            metrics = [
+                "ey",
+                "dyr",
+                "pe_ttm",
+                "pb",
+                "roe",
+                "roa",
+                "gross_profit_margin",
+                "net_profit_margin",
+                "debt_to_asset",
+                "current_ratio",
+                "quick_ratio",
+                "asset_turnover",
+                "inventory_turnover",
+                "receivables_turnover",
+            ]
             params = {
                 "stockCodes": [code],
                 "metricsList": metrics,
@@ -719,7 +834,9 @@ class LixingerDataSource(AbstractDataSource):
                 "inventory_turnover": "inventory_turnover",
                 "receivables_turnover": "receivables_turnover",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
 
             if "date" not in df.columns:
                 return pd.DataFrame()
@@ -766,7 +883,9 @@ class LixingerDataSource(AbstractDataSource):
                 "bonusSharesFromProfit": "stock_dividend",
                 "bonusSharesFromCapitalReserve": "stock_split",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
 
             # 增加 ex_date 别名（与 date 相同）
             if "date" in df.columns:
@@ -778,7 +897,9 @@ class LixingerDataSource(AbstractDataSource):
             df = df.dropna(subset=["date"])
             df = self._set_datetime_index(df, "date")
             df = df[~df.index.duplicated(keep="last")]
-            df = self._to_numeric_cols(df, ["cash_dividend", "stock_dividend", "stock_split"])
+            df = self._to_numeric_cols(
+                df, ["cash_dividend", "stock_dividend", "stock_split"]
+            )
 
             return df.sort_index()
         except Exception as e:
@@ -821,14 +942,26 @@ class LixingerDataSource(AbstractDataSource):
 
             df = pd.json_normalize(data)
 
-            col_map = {"date": "date", "open": "open", "high": "high", "low": "low", "close": "close", "volume": "volume", "amount": "amount"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            col_map = {
+                "date": "date",
+                "open": "open",
+                "high": "high",
+                "low": "low",
+                "close": "close",
+                "volume": "volume",
+                "amount": "amount",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
 
             if "date" not in df.columns:
                 return pd.DataFrame()
 
             df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume", "amount"])
+            df = self._to_numeric_cols(
+                df, ["open", "high", "low", "close", "volume", "amount"]
+            )
 
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
@@ -914,14 +1047,33 @@ class LixingerDataSource(AbstractDataSource):
                         if "name" in item:
                             name = item["name"]
                             # 使用 source 过滤申万行业
-                            if (level == "sw_l1" and item.get("source") == "sw") or item.get("source") == "sw_2021":
+                            if (
+                                level == "sw_l1" and item.get("source") == "sw"
+                            ) or item.get("source") == "sw_2021":
                                 industry = item["name"]
                                 break
-                    return {"symbol": symbol, "industry": industry, "industry_code": None, "name": name}
-                return {"symbol": symbol, "industry": None, "industry_code": None, "name": None}
+                    return {
+                        "symbol": symbol,
+                        "industry": industry,
+                        "industry_code": None,
+                        "name": name,
+                    }
+                return {
+                    "symbol": symbol,
+                    "industry": None,
+                    "industry_code": None,
+                    "name": None,
+                }
             except Exception as e:
-                logger.warning("get_industry_classification failed for %s: %s", symbol, e)
-                return {"symbol": symbol, "industry": None, "industry_code": None, "name": None}
+                logger.warning(
+                    "get_industry_classification failed for %s: %s", symbol, e
+                )
+                return {
+                    "symbol": symbol,
+                    "industry": None,
+                    "industry_code": None,
+                    "name": None,
+                }
 
         with ThreadPoolExecutor(max_workers=self._max_workers) as executor:
             futures = {executor.submit(_fetch, s): s for s in symbols}
@@ -943,13 +1095,26 @@ class LixingerDataSource(AbstractDataSource):
         try:
             # 利率 API 必须同时传 startDate 和 endDate
             if not start_date:
-                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime(
+                    "%Y-%m-%d"
+                )
             if not end_date:
                 end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
 
             params = {
                 "areaCode": "cn",
-                "metricsList": ["rmb_bdirofi_d", "rmb_bdirofi_y1", "rmb_bdirofi_y3", "rmb_bdirofi_y5", "rmb_bdirofi_y10", "lpr_y1", "lpr_y5", "shibor_on", "shibor_m3", "shibor_y1"],
+                "metricsList": [
+                    "rmb_bdirofi_d",
+                    "rmb_bdirofi_y1",
+                    "rmb_bdirofi_y3",
+                    "rmb_bdirofi_y5",
+                    "rmb_bdirofi_y10",
+                    "lpr_y1",
+                    "lpr_y5",
+                    "shibor_on",
+                    "shibor_m3",
+                    "shibor_y1",
+                ],
                 "startDate": start_date,
                 "endDate": end_date,
             }
@@ -985,13 +1150,27 @@ class LixingerDataSource(AbstractDataSource):
                     if key in col:
                         col_map[col] = col_name
 
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
 
             if "date" not in df.columns:
                 return pd.DataFrame()
 
             df = self._set_datetime_index(df, "date")
-            yield_cols = [c for c in ["deposit_1y", "deposit_3y", "deposit_5y", "lpr_1y", "lpr_5y", "shibor_on", "shibor_1y"] if c in df.columns]
+            yield_cols = [
+                c
+                for c in [
+                    "deposit_1y",
+                    "deposit_3y",
+                    "deposit_5y",
+                    "lpr_1y",
+                    "lpr_5y",
+                    "shibor_on",
+                    "shibor_1y",
+                ]
+                if c in df.columns
+            ]
             df = self._to_numeric_cols(df, yield_cols)
 
             return df
@@ -1021,7 +1200,9 @@ class LixingerDataSource(AbstractDataSource):
         try:
             # 理杏仁没有直接的北向资金每日净流入，用沪深港通互联互通数据代替
             if not start_date:
-                start_date = (pd.Timestamp.today() - pd.Timedelta(days=365)).strftime("%Y-%m-%d")
+                start_date = (pd.Timestamp.today() - pd.Timedelta(days=365)).strftime(
+                    "%Y-%m-%d"
+                )
 
             params = {"stockCode": "000300", "startDate": start_date}
             if end_date:
@@ -1042,7 +1223,9 @@ class LixingerDataSource(AbstractDataSource):
                 "shareholdingsMoney": "net_inflow",
                 "shareholdingsMoneyToMarketCap": "hold_ratio",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
 
             if "date" not in df.columns:
                 return pd.DataFrame()
@@ -1066,7 +1249,9 @@ class LixingerDataSource(AbstractDataSource):
         start_date: str | None = None,
         end_date: str | None = None,
     ) -> pd.DataFrame:
-        logger.warning("Lixinger does not support north money holdings for individual stocks")
+        logger.warning(
+            "Lixinger does not support north money holdings for individual stocks"
+        )
         return pd.DataFrame()
 
     # =========================================================================
@@ -1084,10 +1269,17 @@ class LixingerDataSource(AbstractDataSource):
             if not end_date:
                 end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
             if not start_date:
-                start_date = (pd.Timestamp(end_date) - pd.Timedelta(days=365)).strftime("%Y-%m-%d")
+                start_date = (pd.Timestamp(end_date) - pd.Timedelta(days=365)).strftime(
+                    "%Y-%m-%d"
+                )
 
             # 用沪深300指数 K 线日期推导交易日
-            params = {"stockCode": "000300", "type": "normal", "startDate": start_date, "endDate": end_date}
+            params = {
+                "stockCode": "000300",
+                "type": "normal",
+                "startDate": start_date,
+                "endDate": end_date,
+            }
             resp = self._query("cn/index/candlestick", params)
             if resp.get("code") != 1:
                 return pd.DatetimeIndex([])
@@ -1142,7 +1334,9 @@ class LixingerDataSource(AbstractDataSource):
                 code = item.get("stockCode", "")
                 info = {
                     "name": item.get("stockName") or item.get("name") or None,
-                    "industry": item.get("industryName") or item.get("industry") or None,
+                    "industry": item.get("industryName")
+                    or item.get("industry")
+                    or None,
                     "list_date": item.get("ipoDate") or item.get("listDate") or None,
                     "delist_date": item.get("delistedDate") or None,
                     "special_name": item.get("specialTreatment") or None,
@@ -1169,13 +1363,17 @@ class LixingerDataSource(AbstractDataSource):
             code = self._normalize_symbol(symbol)
 
             if not start_date:
-                start_date = (pd.Timestamp.today() - pd.Timedelta(days=90)).strftime("%Y-%m-%d")
+                start_date = (pd.Timestamp.today() - pd.Timedelta(days=90)).strftime(
+                    "%Y-%m-%d"
+                )
             if not end_date:
                 end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
 
             params = {"stockCode": code, "startDate": start_date, "endDate": end_date}
 
-            resp = self._query("cn/company/margin-trading-and-securities-lending", params)
+            resp = self._query(
+                "cn/company/margin-trading-and-securities-lending", params
+            )
             if resp.get("code") != 1:
                 return pd.DataFrame()
 
@@ -1198,16 +1396,26 @@ class LixingerDataSource(AbstractDataSource):
                 "securitiesMargin": "short_margin",
                 "financingSecuritiesBalance": "margin_securities_balance",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
 
             if "date" not in df.columns:
                 return pd.DataFrame()
 
             df = self._set_datetime_index(df, "date")
-            num_cols = ["margin_buy", "margin_repay", "margin_balance",
-                        "short_sell_volume", "short_repay_volume", "short_sell_amount",
-                        "short_repay_amount", "short_balance", "short_margin",
-                        "margin_securities_balance"]
+            num_cols = [
+                "margin_buy",
+                "margin_repay",
+                "margin_balance",
+                "short_sell_volume",
+                "short_repay_volume",
+                "short_sell_amount",
+                "short_repay_amount",
+                "short_balance",
+                "short_margin",
+                "margin_securities_balance",
+            ]
             df = self._to_numeric_cols(df, [c for c in num_cols if c in df.columns])
 
             if start_date:
@@ -1245,7 +1453,9 @@ class LixingerDataSource(AbstractDataSource):
                 params["startDate"] = start_date
             else:
                 # 默认取近一年数据
-                start_date = (pd.Timestamp.today() - pd.Timedelta(days=365)).strftime("%Y-%m-%d")
+                start_date = (pd.Timestamp.today() - pd.Timedelta(days=365)).strftime(
+                    "%Y-%m-%d"
+                )
                 params["startDate"] = start_date
             if end_date:
                 params["endDate"] = end_date
@@ -1265,13 +1475,17 @@ class LixingerDataSource(AbstractDataSource):
                 "total": "num_shareholders",
                 "shareholdersNumberChangeRate": "num_shareholders_change",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
 
             if "date" not in df.columns:
                 return pd.DataFrame()
 
             df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["num_shareholders", "num_shareholders_change"])
+            df = self._to_numeric_cols(
+                df, ["num_shareholders", "num_shareholders_change"]
+            )
 
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
@@ -1318,7 +1532,16 @@ class LixingerDataSource(AbstractDataSource):
                 },
                 "shibor": {
                     "api": "macro/interest-rates",
-                    "metrics": ["shibor_on", "shibor_1w", "shibor_2w", "shibor_1m", "shibor_m3", "shibor_6m", "shibor_9m", "shibor_y1"],
+                    "metrics": [
+                        "shibor_on",
+                        "shibor_1w",
+                        "shibor_2w",
+                        "shibor_1m",
+                        "shibor_m3",
+                        "shibor_6m",
+                        "shibor_9m",
+                        "shibor_y1",
+                    ],
                 },
             }
             config = macro_configs.get(indicator_type.lower())
@@ -1328,7 +1551,9 @@ class LixingerDataSource(AbstractDataSource):
 
             # 宏观 API 必须同时传 startDate 和 endDate
             if not start_date:
-                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime(
+                    "%Y-%m-%d"
+                )
             if not end_date:
                 end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
 
@@ -1412,13 +1637,19 @@ class LixingerDataSource(AbstractDataSource):
                 "mm_sh_nba_d240": "mm_sh_nba_d240",
                 "mm_sh_nba_ys": "mm_sh_nba_ys",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
 
             if "date" not in df.columns:
                 return pd.DataFrame()
 
             df = self._set_datetime_index(df, "date")
-            numeric_cols = [c for c in col_map.values() if c in df.columns and c != "symbol" and c != "date"]
+            numeric_cols = [
+                c
+                for c in col_map.values()
+                if c in df.columns and c != "symbol" and c != "date"
+            ]
             df = self._to_numeric_cols(df, numeric_cols)
 
             if start_date:
@@ -1467,17 +1698,23 @@ class LixingerDataSource(AbstractDataSource):
                 "totalSellAmount": "total_sell_amount",
                 "totalNetPurchaseAmount": "total_net_purchase_amount",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
 
             if "date" not in df.columns:
                 return pd.DataFrame()
 
             df = self._set_datetime_index(df, "date")
             numeric_cols = [
-                "institution_buy_count", "institution_sell_count",
-                "institution_buy_amount", "institution_sell_amount",
+                "institution_buy_count",
+                "institution_sell_count",
+                "institution_buy_amount",
+                "institution_sell_amount",
                 "institution_net_purchase_amount",
-                "total_buy_amount", "total_sell_amount", "total_net_purchase_amount",
+                "total_buy_amount",
+                "total_sell_amount",
+                "total_net_purchase_amount",
             ]
             df = self._to_numeric_cols(df, [c for c in numeric_cols if c in df.columns])
 
@@ -1507,24 +1744,28 @@ class LixingerDataSource(AbstractDataSource):
             result_frames = []
             if buy_list:
                 buy_df = pd.DataFrame(buy_list)
-                buy_df = buy_df.rename(columns={
-                    "branchName": "branch_name",
-                    "buyAmount": "buy_amount",
-                    "sellAmount": "sell_amount",
-                    "isInstitution": "is_institution",
-                })
+                buy_df = buy_df.rename(
+                    columns={
+                        "branchName": "branch_name",
+                        "buyAmount": "buy_amount",
+                        "sellAmount": "sell_amount",
+                        "isInstitution": "is_institution",
+                    }
+                )
                 buy_df["direction"] = "buy"
                 buy_df = self._set_datetime_index(buy_df, "date")
                 buy_df = self._to_numeric_cols(buy_df, ["buy_amount", "sell_amount"])
                 result_frames.append(buy_df)
             if sell_list:
                 sell_df = pd.DataFrame(sell_list)
-                sell_df = sell_df.rename(columns={
-                    "branchName": "branch_name",
-                    "buyAmount": "buy_amount",
-                    "sellAmount": "sell_amount",
-                    "isInstitution": "is_institution",
-                })
+                sell_df = sell_df.rename(
+                    columns={
+                        "branchName": "branch_name",
+                        "buyAmount": "buy_amount",
+                        "sellAmount": "sell_amount",
+                        "isInstitution": "is_institution",
+                    }
+                )
                 sell_df["direction"] = "sell"
                 sell_df = self._set_datetime_index(sell_df, "date")
                 sell_df = self._to_numeric_cols(sell_df, ["buy_amount", "sell_amount"])
@@ -1533,12 +1774,18 @@ class LixingerDataSource(AbstractDataSource):
             if not result_frames:
                 return df
 
-            return pd.concat(result_frames, ignore_index=False) if len(result_frames) > 1 else result_frames[0]
+            return (
+                pd.concat(result_frames, ignore_index=False)
+                if len(result_frames) > 1
+                else result_frames[0]
+            )
         except Exception as e:
             logger.error("get_dragon_tiger_list failed for %s: %s", date, e)
             return pd.DataFrame()
 
-    def get_dragon_tiger_summary(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_dragon_tiger_summary(
+        self, symbol, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         """获取个股龙虎榜统计数据
 
         Args:
@@ -1584,17 +1831,23 @@ class LixingerDataSource(AbstractDataSource):
                 "totalSellAmount": "total_sell_amount",
                 "totalNetPurchaseAmount": "total_net_purchase_amount",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
 
             if "date" not in df.columns:
                 return pd.DataFrame()
 
             df = self._set_datetime_index(df, "date")
             numeric_cols = [
-                "institution_buy_count", "institution_sell_count",
-                "institution_buy_amount", "institution_sell_amount",
+                "institution_buy_count",
+                "institution_sell_count",
+                "institution_buy_amount",
+                "institution_sell_amount",
                 "institution_net_purchase_amount",
-                "total_buy_amount", "total_sell_amount", "total_net_purchase_amount",
+                "total_buy_amount",
+                "total_sell_amount",
+                "total_net_purchase_amount",
             ]
             df = self._to_numeric_cols(df, [c for c in numeric_cols if c in df.columns])
 
@@ -1623,8 +1876,12 @@ class LixingerDataSource(AbstractDataSource):
                 - change_pct: 涨跌幅
                 - limit_count: 连板数
         """
-        logger.warning("get_limit_up_pool requires stock universe - Lixinger API does not support bulk stock list")
-        return pd.DataFrame(columns=["symbol", "name", "close", "change_pct", "limit_count", "reason"])
+        logger.warning(
+            "get_limit_up_pool requires stock universe - Lixinger API does not support bulk stock list"
+        )
+        return pd.DataFrame(
+            columns=["symbol", "name", "close", "change_pct", "limit_count", "reason"]
+        )
 
     def get_limit_down_pool(self, date) -> pd.DataFrame:
         """获取指定日期的跌停股池
@@ -1641,8 +1898,12 @@ class LixingerDataSource(AbstractDataSource):
                 - change_pct: 涨跌幅
                 - limit_count: 连板数
         """
-        logger.warning("get_limit_down_pool requires stock universe - Lixinger API does not support bulk stock list")
-        return pd.DataFrame(columns=["symbol", "name", "close", "change_pct", "limit_count", "reason"])
+        logger.warning(
+            "get_limit_down_pool requires stock universe - Lixinger API does not support bulk stock list"
+        )
+        return pd.DataFrame(
+            columns=["symbol", "name", "close", "change_pct", "limit_count", "reason"]
+        )
 
     def get_limit_stats(self, start_date=None, end_date=None) -> pd.DataFrame:
         """获取涨跌停统计数据
@@ -1659,8 +1920,18 @@ class LixingerDataSource(AbstractDataSource):
                 - limit_up_amount: 涨停总额
                 - limit_down_amount: 跌停总额
         """
-        logger.warning("get_limit_stats requires stock universe - Lixinger API does not support bulk stock list")
-        return pd.DataFrame(columns=["date", "limit_up_count", "limit_down_count", "limit_up_amount", "limit_down_amount"])
+        logger.warning(
+            "get_limit_stats requires stock universe - Lixinger API does not support bulk stock list"
+        )
+        return pd.DataFrame(
+            columns=[
+                "date",
+                "limit_up_count",
+                "limit_down_count",
+                "limit_up_amount",
+                "limit_down_amount",
+            ]
+        )
 
     def get_limit_list(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
         """获取个股涨跌停历史列表
@@ -1681,11 +1952,17 @@ class LixingerDataSource(AbstractDataSource):
         """
         self._require_available()
         try:
-            df = self.get_stock_daily(symbol, start_date=start_date, end_date=end_date, adjust="qfq")
+            df = self.get_stock_daily(
+                symbol, start_date=start_date, end_date=end_date, adjust="qfq"
+            )
             if df.empty:
                 return pd.DataFrame()
 
-            if "close" not in df.columns or "high" not in df.columns or "low" not in df.columns:
+            if (
+                "close" not in df.columns
+                or "high" not in df.columns
+                or "low" not in df.columns
+            ):
                 return pd.DataFrame()
 
             prev_close = df["close"].shift(1)
@@ -1696,15 +1973,30 @@ class LixingerDataSource(AbstractDataSource):
                 (df["close"] == df["low"]) & (df["change_pct"] <= -9.9),
             ]
             choices = ["涨停", "跌停"]
-            df["limit_type"] = pd.Series(np.select(conditions, choices, default="正常"), index=df.index)
+            df["limit_type"] = pd.Series(
+                np.select(conditions, choices, default="正常"), index=df.index
+            )
 
             limit_df = df[df["limit_type"] != "正常"].copy()
             if limit_df.empty:
-                return pd.DataFrame(columns=["date", "symbol", "close", "change_pct", "high", "low", "limit_type", "limit_count"])
+                return pd.DataFrame(
+                    columns=[
+                        "date",
+                        "symbol",
+                        "close",
+                        "change_pct",
+                        "high",
+                        "low",
+                        "limit_type",
+                        "limit_count",
+                    ]
+                )
 
             limit_df["symbol"] = self._normalize_symbol(symbol)
 
-            result = limit_df.reset_index()[["date", "symbol", "close", "change_pct", "high", "low", "limit_type"]].copy()
+            result = limit_df.reset_index()[
+                ["date", "symbol", "close", "change_pct", "high", "low", "limit_type"]
+            ].copy()
             result = result.rename(columns={"date": "date"})
 
             return result
@@ -1742,7 +2034,9 @@ class LixingerDataSource(AbstractDataSource):
                 "sellBranch": "seller_broker",
                 "discountRate": "premium_rate",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
 
             if "date" not in df.columns:
                 return pd.DataFrame()
@@ -1790,7 +2084,9 @@ class LixingerDataSource(AbstractDataSource):
                 "sellBranch": "sell_branch",
                 "discountRate": "discount_rate",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
 
             if "date" not in df.columns:
                 return pd.DataFrame()
@@ -1809,8 +2105,14 @@ class LixingerDataSource(AbstractDataSource):
         try:
             code = self._normalize_symbol(symbol)
             _today = pd.Timestamp.today().strftime("%Y-%m-%d")
-            _ten_years_ago = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
-            params = {"stockCode": code, "startDate": start_date or _ten_years_ago, "endDate": end_date or _today}
+            _ten_years_ago = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime(
+                "%Y-%m-%d"
+            )
+            params = {
+                "stockCode": code,
+                "startDate": start_date or _ten_years_ago,
+                "endDate": end_date or _today,
+            }
 
             resp = self._query("cn/company/pledge", params)
             if resp.get("code") != 1:
@@ -1838,14 +2140,20 @@ class LixingerDataSource(AbstractDataSource):
                 "isPledgeRepurchaseTransactions": "is_repurchase",
                 "accumulatedPledgePercentageOfTotalEquity": "total_pledge_ratio",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
 
             if "announce_date" not in df.columns:
                 return pd.DataFrame()
 
             df = self._set_datetime_index(df, "announce_date")
-            num_cols = ["pledge_shares", "pledge_ratio", "discharge_amount",
-                        "total_pledge_ratio"]
+            num_cols = [
+                "pledge_shares",
+                "pledge_ratio",
+                "discharge_amount",
+                "total_pledge_ratio",
+            ]
             df = self._to_numeric_cols(df, [c for c in num_cols if c in df.columns])
 
             if start_date:
@@ -1858,14 +2166,18 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_equity_pledge failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_restricted_release(self, symbol: str | None = None, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_restricted_release(
+        self, symbol: str | None = None, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             if not symbol:
                 return pd.DataFrame()
             code = self._normalize_symbol(symbol)
             if not start_date:
-                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime(
+                    "%Y-%m-%d"
+                )
             params = {
                 "stockCode": code,
                 "startDate": start_date,
@@ -1898,7 +2210,9 @@ class LixingerDataSource(AbstractDataSource):
                 "capitalization": "release_shares",
                 "outstandingSharesAChangeRatio": "release_ratio",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
 
             if "release_date" not in df.columns:
                 return pd.DataFrame()
@@ -1931,8 +2245,11 @@ class LixingerDataSource(AbstractDataSource):
                 # fs/non_financial supports up to 100 stockCodes per call
                 batch_size = 100
                 for i in range(0, len(codes), batch_size):
-                    batch = codes[i:i+batch_size]
-                    params = {"stockCodes": batch, "metricsList": ["q.bs.g.t", "q.bs.ta.t", "q.bs.tl.t"]}
+                    batch = codes[i : i + batch_size]
+                    params = {
+                        "stockCodes": batch,
+                        "metricsList": ["q.bs.g.t", "q.bs.ta.t", "q.bs.tl.t"],
+                    }
                     if start_date:
                         params["startDate"] = start_date
                     if end_date:
@@ -1950,7 +2267,13 @@ class LixingerDataSource(AbstractDataSource):
                             "q.bs.ta.t": "total_assets",
                             "q.bs.tl.t": "total_liabilities",
                         }
-                        batch_df = batch_df.rename(columns={k: v for k, v in col_map.items() if k in batch_df.columns})
+                        batch_df = batch_df.rename(
+                            columns={
+                                k: v
+                                for k, v in col_map.items()
+                                if k in batch_df.columns
+                            }
+                        )
                         dfs.append(batch_df)
 
                 if not dfs:
@@ -1959,7 +2282,9 @@ class LixingerDataSource(AbstractDataSource):
                 if "date" not in df.columns:
                     return pd.DataFrame()
                 df = self._set_datetime_index(df, "date")
-                df = self._to_numeric_cols(df, ["goodwill", "total_assets", "total_liabilities"])
+                df = self._to_numeric_cols(
+                    df, ["goodwill", "total_assets", "total_liabilities"]
+                )
                 if start_date:
                     df = df[df.index >= pd.Timestamp(start_date)]
                 if end_date:
@@ -1995,7 +2320,9 @@ class LixingerDataSource(AbstractDataSource):
                 "q.bs.ta.t": "total_assets",
                 "q.bs.tl.t": "total_liabilities",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
 
             if "date" not in df.columns:
                 return pd.DataFrame()
@@ -2014,12 +2341,16 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_goodwill_data failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_repurchase_data(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_repurchase_data(
+        self, symbol, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             code = self._normalize_symbol(symbol)
             if not start_date:
-                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime(
+                    "%Y-%m-%d"
+                )
             if not end_date:
                 end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
 
@@ -2047,7 +2378,9 @@ class LixingerDataSource(AbstractDataSource):
                 "linkType": "link_type",
                 "types": "announcement_types",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
 
             if "date" not in df.columns:
                 return pd.DataFrame()
@@ -2058,12 +2391,16 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_repurchase_data failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_performance_forecast(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_performance_forecast(
+        self, symbol, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             code = self._normalize_symbol(symbol)
             if not start_date:
-                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime(
+                    "%Y-%m-%d"
+                )
             if not end_date:
                 end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
 
@@ -2091,7 +2428,9 @@ class LixingerDataSource(AbstractDataSource):
                 "linkType": "link_type",
                 "types": "announcement_types",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
 
             if "date" not in df.columns:
                 return pd.DataFrame()
@@ -2102,12 +2441,16 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_performance_forecast failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_performance_express(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_performance_express(
+        self, symbol, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             code = self._normalize_symbol(symbol)
             if not start_date:
-                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime(
+                    "%Y-%m-%d"
+                )
             if not end_date:
                 end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
 
@@ -2135,7 +2478,9 @@ class LixingerDataSource(AbstractDataSource):
                 "linkType": "link_type",
                 "types": "announcement_types",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
 
             if "date" not in df.columns:
                 return pd.DataFrame()
@@ -2146,26 +2491,112 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_performance_express failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_institutional_research(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_institutional_research(
+        self, symbol, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         logger.warning("Lixinger does not support institutional research data")
         return pd.DataFrame()
 
     def get_concept_list(self) -> pd.DataFrame:
         known_concept_indices = [
-            "884032", "884034", "884035", "884036", "884037", "884038", "884039",
-            "884040", "884041", "884042", "884043", "884044", "884045", "884046",
-            "884047", "884048", "884049", "884050", "884051", "884052", "884053",
-            "884054", "884055", "884056", "884057", "884058", "884059", "884060",
-            "884061", "884062", "884063", "884064", "884065", "884066", "884067",
-            "884068", "884069", "884070", "884071", "884072", "884073", "884074",
-            "884075", "884076", "884077", "884078", "884079", "884080", "884081",
-            "884082", "884083", "884084", "884085", "884086", "884087", "884088",
-            "884089", "884090", "884091", "884092", "884093", "884094", "884095",
-            "884096", "884097", "884098", "884099", "884100", "884101", "884102",
-            "884103", "884104", "884105", "884106", "884107", "884108", "884109",
-            "884110", "884111", "884112", "884113", "884114", "884115", "884116",
-            "884117", "884118", "884119", "884120", "884121", "884122", "884123",
-            "884124", "884125", "884126", "884127", "884128", "884129", "884130",
+            "884032",
+            "884034",
+            "884035",
+            "884036",
+            "884037",
+            "884038",
+            "884039",
+            "884040",
+            "884041",
+            "884042",
+            "884043",
+            "884044",
+            "884045",
+            "884046",
+            "884047",
+            "884048",
+            "884049",
+            "884050",
+            "884051",
+            "884052",
+            "884053",
+            "884054",
+            "884055",
+            "884056",
+            "884057",
+            "884058",
+            "884059",
+            "884060",
+            "884061",
+            "884062",
+            "884063",
+            "884064",
+            "884065",
+            "884066",
+            "884067",
+            "884068",
+            "884069",
+            "884070",
+            "884071",
+            "884072",
+            "884073",
+            "884074",
+            "884075",
+            "884076",
+            "884077",
+            "884078",
+            "884079",
+            "884080",
+            "884081",
+            "884082",
+            "884083",
+            "884084",
+            "884085",
+            "884086",
+            "884087",
+            "884088",
+            "884089",
+            "884090",
+            "884091",
+            "884092",
+            "884093",
+            "884094",
+            "884095",
+            "884096",
+            "884097",
+            "884098",
+            "884099",
+            "884100",
+            "884101",
+            "884102",
+            "884103",
+            "884104",
+            "884105",
+            "884106",
+            "884107",
+            "884108",
+            "884109",
+            "884110",
+            "884111",
+            "884112",
+            "884113",
+            "884114",
+            "884115",
+            "884116",
+            "884117",
+            "884118",
+            "884119",
+            "884120",
+            "884121",
+            "884122",
+            "884123",
+            "884124",
+            "884125",
+            "884126",
+            "884127",
+            "884128",
+            "884129",
+            "884130",
         ]
         self._require_available()
         try:
@@ -2173,14 +2604,18 @@ class LixingerDataSource(AbstractDataSource):
             all_concepts = []
             for i in range(0, len(known_concept_indices), batch_size):
                 batch = known_concept_indices[i : i + batch_size]
-                resp = self._query("cn/index/constituents", {"stockCodes": batch, "date": "latest"})
+                resp = self._query(
+                    "cn/index/constituents", {"stockCodes": batch, "date": "latest"}
+                )
                 if resp.get("code") != 1:
                     continue
                 data = resp.get("data", [])
                 for item in data:
                     stock_code = item.get("stockCode", "")
                     if stock_code:
-                        all_concepts.append({"concept_code": stock_code, "concept_name": stock_code})
+                        all_concepts.append(
+                            {"concept_code": stock_code, "concept_name": stock_code}
+                        )
             return pd.DataFrame(all_concepts)
         except Exception as e:
             logger.error("get_concept_list failed: %s", e)
@@ -2210,7 +2645,11 @@ class LixingerDataSource(AbstractDataSource):
                             "areaCode": "area_code",
                             "market": "market",
                         }
-                        df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+                        df = df.rename(
+                            columns={
+                                k: v for k, v in col_map.items() if k in df.columns
+                            }
+                        )
                         return df
 
             return pd.DataFrame()
@@ -2293,13 +2732,17 @@ class LixingerDataSource(AbstractDataSource):
                 "exchange": "exchange",
                 "inceptionDate": "inception_date",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             return df
         except Exception as e:
             logger.error("get_etf_list failed: %s", e)
             return pd.DataFrame()
 
-    def get_etf_hist(self, symbol, start_date=None, end_date=None, count=None) -> pd.DataFrame:
+    def get_etf_hist(
+        self, symbol, start_date=None, end_date=None, count=None
+    ) -> pd.DataFrame:
         """ETF历史行情 - 使用 cn/fund/candlestick API"""
         self._require_available()
         try:
@@ -2325,11 +2768,15 @@ class LixingerDataSource(AbstractDataSource):
                 "amount": "amount",
                 "change": "change_pct",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" not in df.columns:
                 return pd.DataFrame()
             df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume", "amount"])
+            df = self._to_numeric_cols(
+                df, ["open", "high", "low", "close", "volume", "amount"]
+            )
             return df
         except Exception as e:
             logger.error("get_etf_hist failed for %s: %s", symbol, e)
@@ -2350,7 +2797,9 @@ class LixingerDataSource(AbstractDataSource):
                 return pd.DataFrame()
             df = pd.json_normalize(data)
             col_map = {"date": "date", "netValue": "nav"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" not in df.columns:
                 return pd.DataFrame()
             df = self._set_datetime_index(df, "date")
@@ -2364,7 +2813,9 @@ class LixingerDataSource(AbstractDataSource):
         """可转债列表 - 理杏仁不支持，返回空DataFrame"""
         return pd.DataFrame()
 
-    def get_convert_bond_hist(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_convert_bond_hist(
+        self, symbol, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         """可转债历史 - 理杏仁不支持，返回空DataFrame"""
         return pd.DataFrame()
 
@@ -2388,7 +2839,9 @@ class LixingerDataSource(AbstractDataSource):
                 "marketCap": "market_cap",
                 "netValueRatio": "ratio",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" not in df.columns:
                 return pd.DataFrame()
             df = self._set_datetime_index(df, "date")
@@ -2416,7 +2869,9 @@ class LixingerDataSource(AbstractDataSource):
                 "exchange": "exchange",
                 "inceptionDate": "inception_date",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             return df
         except Exception as e:
             logger.error("get_lof_list failed: %s", e)
@@ -2426,7 +2881,9 @@ class LixingerDataSource(AbstractDataSource):
         self._require_available()
         try:
             if not start_date:
-                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime(
+                    "%Y-%m-%d"
+                )
             if not end_date:
                 end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
 
@@ -2454,7 +2911,9 @@ class LixingerDataSource(AbstractDataSource):
                 if "cpi" in col.lower():
                     col_map[col] = "cpi"
 
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             df = self._set_datetime_index(df, "date")
             if "cpi" in df.columns:
                 df = self._to_numeric_cols(df, ["cpi"])
@@ -2468,7 +2927,9 @@ class LixingerDataSource(AbstractDataSource):
         self._require_available()
         try:
             if not start_date:
-                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime(
+                    "%Y-%m-%d"
+                )
             if not end_date:
                 end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
 
@@ -2496,7 +2957,9 @@ class LixingerDataSource(AbstractDataSource):
                 if "ppi" in col.lower():
                     col_map[col] = "ppi"
 
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             df = self._set_datetime_index(df, "date")
             if "ppi" in df.columns:
                 df = self._to_numeric_cols(df, ["ppi"])
@@ -2510,7 +2973,9 @@ class LixingerDataSource(AbstractDataSource):
         self._require_available()
         try:
             if not start_date:
-                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime(
+                    "%Y-%m-%d"
+                )
             if not end_date:
                 end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
 
@@ -2542,9 +3007,15 @@ class LixingerDataSource(AbstractDataSource):
                 elif "c_pmi" in col.lower():
                     col_map[col] = "composite_pmi"
 
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             df = self._set_datetime_index(df, "date")
-            pmi_cols = [c for c in ["manufacturing_pmi", "non_manufacturing_pmi", "composite_pmi"] if c in df.columns]
+            pmi_cols = [
+                c
+                for c in ["manufacturing_pmi", "non_manufacturing_pmi", "composite_pmi"]
+                if c in df.columns
+            ]
             if pmi_cols:
                 df = self._to_numeric_cols(df, pmi_cols)
 
@@ -2557,7 +3028,9 @@ class LixingerDataSource(AbstractDataSource):
         self._require_available()
         try:
             if not start_date:
-                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime(
+                    "%Y-%m-%d"
+                )
             if not end_date:
                 end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
 
@@ -2585,7 +3058,9 @@ class LixingerDataSource(AbstractDataSource):
                 if "m2" in col.lower():
                     col_map[col] = "m2"
 
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             df = self._set_datetime_index(df, "date")
             if "m2" in df.columns:
                 df = self._to_numeric_cols(df, ["m2"])
@@ -2599,7 +3074,9 @@ class LixingerDataSource(AbstractDataSource):
         self._require_available()
         try:
             if not start_date:
-                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime(
+                    "%Y-%m-%d"
+                )
             if not end_date:
                 end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
 
@@ -2627,7 +3104,9 @@ class LixingerDataSource(AbstractDataSource):
                 if "gdp" in col.lower():
                     col_map[col] = "gdp"
 
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             df = self._set_datetime_index(df, "date")
             if "gdp" in df.columns:
                 df = self._to_numeric_cols(df, ["gdp"])
@@ -2641,7 +3120,9 @@ class LixingerDataSource(AbstractDataSource):
         self._require_available()
         try:
             if not start_date:
-                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime(
+                    "%Y-%m-%d"
+                )
             if not end_date:
                 end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
 
@@ -2669,7 +3150,9 @@ class LixingerDataSource(AbstractDataSource):
                 if "sge_pm_cny" in col.lower():
                     col_map[col] = "gold_price_cny"
 
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             df = self._set_datetime_index(df, "date")
             if "gold_price_cny" in df.columns:
                 df = self._to_numeric_cols(df, ["gold_price_cny"])
@@ -2683,7 +3166,9 @@ class LixingerDataSource(AbstractDataSource):
         self._require_available()
         try:
             if not start_date:
-                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime(
+                    "%Y-%m-%d"
+                )
             if not end_date:
                 end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
 
@@ -2713,9 +3198,13 @@ class LixingerDataSource(AbstractDataSource):
                 elif "brent_co_sp" in col.lower():
                     col_map[col] = "brent_crude_oil"
 
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             df = self._set_datetime_index(df, "date")
-            oil_cols = [c for c in ["wti_crude_oil", "brent_crude_oil"] if c in df.columns]
+            oil_cols = [
+                c for c in ["wti_crude_oil", "brent_crude_oil"] if c in df.columns
+            ]
             if oil_cols:
                 df = self._to_numeric_cols(df, oil_cols)
 
@@ -2728,13 +3217,24 @@ class LixingerDataSource(AbstractDataSource):
         self._require_available()
         try:
             if not start_date:
-                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime(
+                    "%Y-%m-%d"
+                )
             if not end_date:
                 end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
 
             params = {
                 "areaCode": "cn",
-                "metricsList": ["shibor_on", "shibor_w1", "shibor_w2", "shibor_m1", "shibor_m3", "shibor_m6", "shibor_m9", "shibor_y1"],
+                "metricsList": [
+                    "shibor_on",
+                    "shibor_w1",
+                    "shibor_w2",
+                    "shibor_m1",
+                    "shibor_m3",
+                    "shibor_m6",
+                    "shibor_m9",
+                    "shibor_y1",
+                ],
                 "startDate": start_date,
                 "endDate": end_date,
             }
@@ -2765,13 +3265,28 @@ class LixingerDataSource(AbstractDataSource):
                     if key in col:
                         col_map[col] = col_name
 
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
 
             if "date" not in df.columns:
                 return pd.DataFrame()
 
             df = self._set_datetime_index(df, "date")
-            shibor_cols = [c for c in ["shibor_on", "shibor_1w", "shibor_2w", "shibor_1m", "shibor_3m", "shibor_6m", "shibor_9m", "shibor_1y"] if c in df.columns]
+            shibor_cols = [
+                c
+                for c in [
+                    "shibor_on",
+                    "shibor_1w",
+                    "shibor_2w",
+                    "shibor_1m",
+                    "shibor_3m",
+                    "shibor_6m",
+                    "shibor_9m",
+                    "shibor_1y",
+                ]
+                if c in df.columns
+            ]
             df = self._to_numeric_cols(df, shibor_cols)
 
             return df
@@ -2783,13 +3298,25 @@ class LixingerDataSource(AbstractDataSource):
         self._require_available()
         try:
             if not start_date:
-                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime(
+                    "%Y-%m-%d"
+                )
             if not end_date:
                 end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
 
             params = {
                 "areaCode": "cn",
-                "metricsList": ["m.sf.t", "m.sf_rmbl.t", "m.sf_fl.t", "m.sf_el.t", "m.sf_tl.t", "m.sf_ubc.t", "m.sf_nf_cb.t", "m.sf_gb.t", "m.sf_nfef_dsm.t"],
+                "metricsList": [
+                    "m.sf.t",
+                    "m.sf_rmbl.t",
+                    "m.sf_fl.t",
+                    "m.sf_el.t",
+                    "m.sf_tl.t",
+                    "m.sf_ubc.t",
+                    "m.sf_nf_cb.t",
+                    "m.sf_gb.t",
+                    "m.sf_nfef_dsm.t",
+                ],
                 "startDate": start_date,
                 "endDate": end_date,
             }
@@ -2821,7 +3348,9 @@ class LixingerDataSource(AbstractDataSource):
                     if key in col:
                         col_map[col] = col_name
 
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
 
             if "date" not in df.columns:
                 return pd.DataFrame()
@@ -2839,13 +3368,22 @@ class LixingerDataSource(AbstractDataSource):
         self._require_available()
         try:
             if not start_date:
-                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime(
+                    "%Y-%m-%d"
+                )
             if not end_date:
                 end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
 
             params = {
                 "areaCode": "cn",
-                "metricsList": ["m.tiae_rmb.t", "m.te_rmb.t", "m.ti_rmb.t", "m.tiae_usd.t", "m.te_usd.t", "m.ti_usd.t"],
+                "metricsList": [
+                    "m.tiae_rmb.t",
+                    "m.te_rmb.t",
+                    "m.ti_rmb.t",
+                    "m.tiae_usd.t",
+                    "m.te_usd.t",
+                    "m.ti_usd.t",
+                ],
                 "startDate": start_date,
                 "endDate": end_date,
             }
@@ -2874,7 +3412,9 @@ class LixingerDataSource(AbstractDataSource):
                     if key in col:
                         col_map[col] = col_name
 
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
 
             if "date" not in df.columns:
                 return pd.DataFrame()
@@ -2888,11 +3428,15 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_foreign_trade failed: %s", e)
             return pd.DataFrame()
 
-    def get_currency_exchange_rate(self, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_currency_exchange_rate(
+        self, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             if not start_date:
-                start_date = (pd.Timestamp.today() - pd.Timedelta(days=365)).strftime("%Y-%m-%d")
+                start_date = (pd.Timestamp.today() - pd.Timedelta(days=365)).strftime(
+                    "%Y-%m-%d"
+                )
             if not end_date:
                 end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
 
@@ -2918,7 +3462,9 @@ class LixingerDataSource(AbstractDataSource):
                 if "usdToCny" in col.lower() or "usd_cny" in col.lower():
                     col_map[col] = "usd_cny"
 
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
 
             if "date" not in df.columns:
                 return pd.DataFrame()
@@ -2932,14 +3478,18 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_currency_exchange_rate failed: %s", e)
             return pd.DataFrame()
 
-    def get_macro_series(self, indicators, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_macro_series(
+        self, indicators, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             if not indicators:
                 return pd.DataFrame()
 
             if not start_date:
-                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime(
+                    "%Y-%m-%d"
+                )
             if not end_date:
                 end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
 
@@ -2948,18 +3498,32 @@ class LixingerDataSource(AbstractDataSource):
                 "ppi": {"api": "macro/price-index", "metrics": ["m.ppi.t"]},
                 "gdp": {"api": "macro/gdp", "metrics": ["gdp"]},
                 "money_supply": {"api": "macro/money-supply", "metrics": ["m.m2.t"]},
-                "social_financing": {"api": "macro/social-financing", "metrics": ["m.sf.t"]},
-                "shibor": {"api": "macro/interest-rates", "metrics": ["shibor_on", "shibor_m3", "shibor_y1"]},
+                "social_financing": {
+                    "api": "macro/social-financing",
+                    "metrics": ["m.sf.t"],
+                },
+                "shibor": {
+                    "api": "macro/interest-rates",
+                    "metrics": ["shibor_on", "shibor_m3", "shibor_y1"],
+                },
                 "lpr": {"api": "macro/interest-rates", "metrics": ["lpr_y1", "lpr_y5"]},
-                "deposit_rate": {"api": "macro/interest-rates", "metrics": ["rmb_bdirofi_y1"]},
-                "loan_rate": {"api": "macro/interest-rates", "metrics": ["rmb_blrofi_wy1"]},
+                "deposit_rate": {
+                    "api": "macro/interest-rates",
+                    "metrics": ["rmb_bdirofi_y1"],
+                },
+                "loan_rate": {
+                    "api": "macro/interest-rates",
+                    "metrics": ["rmb_blrofi_wy1"],
+                },
             }
 
             dfs = []
             for indicator in indicators:
                 config = macro_configs.get(indicator.lower())
                 if not config:
-                    logger.warning("Unsupported macro indicator in get_macro_series: %s", indicator)
+                    logger.warning(
+                        "Unsupported macro indicator in get_macro_series: %s", indicator
+                    )
                     continue
 
                 params = {
@@ -2983,7 +3547,9 @@ class LixingerDataSource(AbstractDataSource):
 
                 for col in df.columns:
                     if col != "date" and not col.startswith(indicator.lower()):
-                        df = df.rename(columns={col: f"{indicator.lower()}_{col.split('.')[-1]}"})
+                        df = df.rename(
+                            columns={col: f"{indicator.lower()}_{col.split('.')[-1]}"}
+                        )
 
                 df = self._set_datetime_index(df, "date")
                 dfs.append(df)
@@ -3000,7 +3566,9 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_macro_series failed: %s", e)
             return pd.DataFrame()
 
-    def get_top_shareholders(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_top_shareholders(
+        self, symbol, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             code = self._normalize_symbol(symbol)
@@ -3028,7 +3596,9 @@ class LixingerDataSource(AbstractDataSource):
                 "capitalization": "total_capital",
                 "proportionOfCapitalization": "holding_ratio",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
 
             # Add rank column if not present
             if "holding_shares" in df.columns and "rank" not in df.columns:
@@ -3039,7 +3609,9 @@ class LixingerDataSource(AbstractDataSource):
                 return pd.DataFrame()
 
             df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["holding_shares", "total_capital", "holding_ratio", "rank"])
+            df = self._to_numeric_cols(
+                df, ["holding_shares", "total_capital", "holding_ratio", "rank"]
+            )
 
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
@@ -3051,7 +3623,9 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_top_shareholders failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_top10_float_shareholders(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_top10_float_shareholders(
+        self, symbol, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             code = self._normalize_symbol(symbol)
@@ -3079,13 +3653,17 @@ class LixingerDataSource(AbstractDataSource):
                 "outstandingSharesA": "float_shares",
                 "proportionOfOutstandingSharesA": "float_proportion",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
 
             if "date" not in df.columns:
                 return pd.DataFrame()
 
             df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["holdings", "float_shares", "float_proportion"])
+            df = self._to_numeric_cols(
+                df, ["holdings", "float_shares", "float_proportion"]
+            )
 
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
@@ -3097,7 +3675,9 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_top10_float_shareholders failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_institution_holdings(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_institution_holdings(
+        self, symbol, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             code = self._normalize_symbol(symbol)
@@ -3128,13 +3708,25 @@ class LixingerDataSource(AbstractDataSource):
                 "outstandingSharesA": "float_shares",
                 "proportionOfCapitalization": "holding_ratio",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
 
             if "date" not in df.columns:
                 return pd.DataFrame()
 
             df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["holding_shares", "market_cap", "market_cap_rank", "net_value_ratio", "float_shares", "holding_ratio"])
+            df = self._to_numeric_cols(
+                df,
+                [
+                    "holding_shares",
+                    "market_cap",
+                    "market_cap_rank",
+                    "net_value_ratio",
+                    "float_shares",
+                    "holding_ratio",
+                ],
+            )
 
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
@@ -3146,7 +3738,9 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_institution_holdings failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_shareholder_changes(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_shareholder_changes(
+        self, symbol, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             code = self._normalize_symbol(symbol)
@@ -3178,13 +3772,27 @@ class LixingerDataSource(AbstractDataSource):
                 "sharesHeldAfterChange": "proportion_after_change",
                 "sharesChangeAmount": "change_amount",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
 
             if "announce_date" not in df.columns:
                 return pd.DataFrame()
 
             df = self._set_datetime_index(df, "announce_date")
-            df = self._to_numeric_cols(df, ["change_shares", "change_ratio", "price_min", "price_max", "avg_price", "after_shares", "proportion_after_change", "change_amount"])
+            df = self._to_numeric_cols(
+                df,
+                [
+                    "change_shares",
+                    "change_ratio",
+                    "price_min",
+                    "price_max",
+                    "avg_price",
+                    "after_shares",
+                    "proportion_after_change",
+                    "change_amount",
+                ],
+            )
 
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
@@ -3215,7 +3823,9 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_company_profile failed: %s", e)
             return pd.DataFrame()
 
-    def get_operating_data(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_operating_data(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             code = self._normalize_symbol(symbol)
@@ -3238,7 +3848,9 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_operating_data failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_measures(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_measures(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             code = self._normalize_symbol(symbol)
@@ -3261,7 +3873,9 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_measures failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_company_inquiry(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_company_inquiry(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             code = self._normalize_symbol(symbol)
@@ -3284,7 +3898,9 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_company_inquiry failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_company_suppliers(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_company_suppliers(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             code = self._normalize_symbol(symbol)
@@ -3307,7 +3923,9 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_company_suppliers failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_company_customers(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_company_customers(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             code = self._normalize_symbol(symbol)
@@ -3330,7 +3948,9 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_company_customers failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_company_allotment(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_company_allotment(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             code = self._normalize_symbol(symbol)
@@ -3346,11 +3966,21 @@ class LixingerDataSource(AbstractDataSource):
             if not data:
                 return pd.DataFrame()
             df = pd.json_normalize(data)
-            col_map = {"date": "date", "exDate": "ex_date", "allotmentRatio": "allotment_ratio", "allotmentPrice": "allotment_price", "allotmentShares": "allotment_shares"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            col_map = {
+                "date": "date",
+                "exDate": "ex_date",
+                "allotmentRatio": "allotment_ratio",
+                "allotmentPrice": "allotment_price",
+                "allotmentShares": "allotment_shares",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" in df.columns:
                 df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["allotment_ratio", "allotment_price", "allotment_shares"])
+            df = self._to_numeric_cols(
+                df, ["allotment_ratio", "allotment_price", "allotment_shares"]
+            )
             return df.sort_index() if not df.empty else df
         except Exception as e:
             logger.error("get_company_allotment failed for %s: %s", symbol, e)
@@ -3370,14 +4000,23 @@ class LixingerDataSource(AbstractDataSource):
             if not data:
                 return pd.DataFrame()
             df = pd.json_normalize(data)
-            col_map = {"name": "index_name", "areaCode": "area_code", "stockCode": "index_code", "source": "source"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            col_map = {
+                "name": "index_name",
+                "areaCode": "area_code",
+                "stockCode": "index_code",
+                "source": "source",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             return df
         except Exception as e:
             logger.error("get_company_indices failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_company_mutual_market(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_company_mutual_market(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             code = self._normalize_symbol(symbol)
@@ -3387,7 +4026,9 @@ class LixingerDataSource(AbstractDataSource):
             if end_date:
                 params["endDate"] = end_date
             if not start_date:
-                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=365)).strftime("%Y-%m-%d")
+                params["startDate"] = (
+                    pd.Timestamp.today() - pd.Timedelta(days=365)
+                ).strftime("%Y-%m-%d")
             resp = self._query("cn/company/mutual-market", params)
             if resp.get("code") != 1:
                 return pd.DataFrame()
@@ -3395,8 +4036,14 @@ class LixingerDataSource(AbstractDataSource):
             if not data:
                 return pd.DataFrame()
             df = pd.json_normalize(data)
-            col_map = {"date": "date", "shareholdings": "hold_shares", "shareholdingsMoney": "hold_amount"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            col_map = {
+                "date": "date",
+                "shareholdings": "hold_shares",
+                "shareholdingsMoney": "hold_amount",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" in df.columns:
                 df = self._set_datetime_index(df, "date")
             df = self._to_numeric_cols(df, ["hold_shares", "hold_amount"])
@@ -3405,7 +4052,9 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_company_mutual_market failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_operation_revenue_constitution(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_operation_revenue_constitution(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             code = self._normalize_symbol(symbol)
@@ -3425,10 +4074,14 @@ class LixingerDataSource(AbstractDataSource):
                 df = self._set_datetime_index(df, "date")
             return df
         except Exception as e:
-            logger.error("get_operation_revenue_constitution failed for %s: %s", symbol, e)
+            logger.error(
+                "get_operation_revenue_constitution failed for %s: %s", symbol, e
+            )
             return pd.DataFrame()
 
-    def get_senior_executive_shares_change(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_senior_executive_shares_change(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             code = self._normalize_symbol(symbol)
@@ -3444,17 +4097,28 @@ class LixingerDataSource(AbstractDataSource):
             if not data:
                 return pd.DataFrame()
             df = pd.json_normalize(data)
-            col_map = {"date": "change_date", "name": "executive_name", "changeAmount": "change_shares", "changeReason": "change_reason"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            col_map = {
+                "date": "change_date",
+                "name": "executive_name",
+                "changeAmount": "change_shares",
+                "changeReason": "change_reason",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "change_date" in df.columns:
                 df = self._set_datetime_index(df, "change_date")
             df = self._to_numeric_cols(df, ["change_shares"])
             return df.sort_index() if not df.empty else df
         except Exception as e:
-            logger.error("get_senior_executive_shares_change failed for %s: %s", symbol, e)
+            logger.error(
+                "get_senior_executive_shares_change failed for %s: %s", symbol, e
+            )
             return pd.DataFrame()
 
-    def get_fund_collection_shareholders(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_fund_collection_shareholders(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             code = self._normalize_symbol(symbol)
@@ -3470,14 +4134,24 @@ class LixingerDataSource(AbstractDataSource):
             if not data:
                 return pd.DataFrame()
             df = pd.json_normalize(data)
-            col_map = {"date": "date", "marketCap": "market_cap", "name": "fund_company_name", "holdings": "holdings", "fundCollectionCode": "fund_collection_code"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            col_map = {
+                "date": "date",
+                "marketCap": "market_cap",
+                "name": "fund_company_name",
+                "holdings": "holdings",
+                "fundCollectionCode": "fund_collection_code",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" in df.columns:
                 df = self._set_datetime_index(df, "date")
             df = self._to_numeric_cols(df, ["market_cap", "holdings"])
             return df.sort_index() if not df.empty else df
         except Exception as e:
-            logger.error("get_fund_collection_shareholders failed for %s: %s", symbol, e)
+            logger.error(
+                "get_fund_collection_shareholders failed for %s: %s", symbol, e
+            )
             return pd.DataFrame()
 
     def get_company_hot_tr_dri(self, symbols: list[str]) -> pd.DataFrame:
@@ -3493,18 +4167,34 @@ class LixingerDataSource(AbstractDataSource):
                 return pd.DataFrame()
             df = pd.json_normalize(data)
             col_map = {
-                "stockCode": "symbol", "last_data_date": "date", "p_r": "return",
-                "cagr_p_r_fys": "return_ytd", "cagr_p_r_d7": "return_7d", "cagr_p_r_d14": "return_14d",
-                "cagr_p_r_d30": "return_30d", "cagr_p_r_d60": "return_60d", "cagr_p_r_d90": "return_90d",
-                "cagr_p_r_y1": "return_1y", "cagr_p_r_y3": "return_3y", "cagr_p_r_y5": "return_5y",
-                "cagr_p_r_y10": "return_10y", "cagr_p_r_y20": "return_20y",
-                "cagr_p_r_fs": "return_since_ipo", "p_r_fs": "total_return_since_ipo",
+                "stockCode": "symbol",
+                "last_data_date": "date",
+                "p_r": "return",
+                "cagr_p_r_fys": "return_ytd",
+                "cagr_p_r_d7": "return_7d",
+                "cagr_p_r_d14": "return_14d",
+                "cagr_p_r_d30": "return_30d",
+                "cagr_p_r_d60": "return_60d",
+                "cagr_p_r_d90": "return_90d",
+                "cagr_p_r_y1": "return_1y",
+                "cagr_p_r_y3": "return_3y",
+                "cagr_p_r_y5": "return_5y",
+                "cagr_p_r_y10": "return_10y",
+                "cagr_p_r_y20": "return_20y",
+                "cagr_p_r_fs": "return_since_ipo",
+                "p_r_fs": "total_return_since_ipo",
                 "period_date": "period_date",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" in df.columns:
                 df = self._set_datetime_index(df, "date")
-            num_cols = [c for c in col_map.values() if c not in ("symbol", "date", "period_date")]
+            num_cols = [
+                c
+                for c in col_map.values()
+                if c not in ("symbol", "date", "period_date")
+            ]
             df = self._to_numeric_cols(df, [c for c in num_cols if c in df.columns])
             return df.sort_index() if not df.empty else df
         except Exception as e:
@@ -3515,7 +4205,9 @@ class LixingerDataSource(AbstractDataSource):
     # 8. cn/fund 扩展 API
     # =========================================================================
 
-    def get_fund_announcement(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_fund_announcement(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"stockCode": symbol}
@@ -3524,7 +4216,9 @@ class LixingerDataSource(AbstractDataSource):
             if end_date:
                 params["endDate"] = end_date
             if not start_date:
-                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                params["startDate"] = (
+                    pd.Timestamp.today() - pd.Timedelta(days=3650)
+                ).strftime("%Y-%m-%d")
             resp = self._query("cn/fund/announcement", params)
             if resp.get("code") != 1:
                 return pd.DataFrame()
@@ -3532,8 +4226,16 @@ class LixingerDataSource(AbstractDataSource):
             if not data:
                 return pd.DataFrame()
             df = pd.DataFrame(data)
-            col_map = {"date": "date", "linkText": "title", "linkUrl": "url", "linkType": "link_type", "types": "types"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            col_map = {
+                "date": "date",
+                "linkText": "title",
+                "linkUrl": "url",
+                "linkType": "link_type",
+                "types": "types",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" in df.columns:
                 df = self._set_datetime_index(df, "date")
             return df.sort_index() if not df.empty else df
@@ -3541,7 +4243,9 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_fund_announcement failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_fund_asset_combination(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_fund_asset_combination(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"stockCode": symbol}
@@ -3550,7 +4254,9 @@ class LixingerDataSource(AbstractDataSource):
             if end_date:
                 params["endDate"] = end_date
             if not start_date:
-                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                params["startDate"] = (
+                    pd.Timestamp.today() - pd.Timedelta(days=3650)
+                ).strftime("%Y-%m-%d")
             resp = self._query("cn/fund/asset-combination", params)
             if resp.get("code") != 1:
                 return pd.DataFrame()
@@ -3565,7 +4271,9 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_fund_asset_combination failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_fund_asset_industry_combination(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_fund_asset_industry_combination(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"stockCode": symbol}
@@ -3574,7 +4282,9 @@ class LixingerDataSource(AbstractDataSource):
             if end_date:
                 params["endDate"] = end_date
             if not start_date:
-                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                params["startDate"] = (
+                    pd.Timestamp.today() - pd.Timedelta(days=3650)
+                ).strftime("%Y-%m-%d")
             resp = self._query("cn/fund/asset-industry-combination", params)
             if resp.get("code") != 1:
                 return pd.DataFrame()
@@ -3586,10 +4296,14 @@ class LixingerDataSource(AbstractDataSource):
                 df = self._set_datetime_index(df, "date")
             return df
         except Exception as e:
-            logger.error("get_fund_asset_industry_combination failed for %s: %s", symbol, e)
+            logger.error(
+                "get_fund_asset_industry_combination failed for %s: %s", symbol, e
+            )
             return pd.DataFrame()
 
-    def get_fund_dividend(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_fund_dividend(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"stockCode": symbol}
@@ -3598,7 +4312,9 @@ class LixingerDataSource(AbstractDataSource):
             if end_date:
                 params["endDate"] = end_date
             if not start_date:
-                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                params["startDate"] = (
+                    pd.Timestamp.today() - pd.Timedelta(days=3650)
+                ).strftime("%Y-%m-%d")
             resp = self._query("cn/fund/dividend", params)
             if resp.get("code") != 1:
                 return pd.DataFrame()
@@ -3607,7 +4323,9 @@ class LixingerDataSource(AbstractDataSource):
                 return pd.DataFrame()
             df = pd.json_normalize(data)
             col_map = {"date": "date", "exDate": "ex_date", "dividend": "dividend"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" in df.columns:
                 df = self._set_datetime_index(df, "date")
             df = self._to_numeric_cols(df, ["dividend"])
@@ -3616,7 +4334,13 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_fund_dividend failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_fund_drawdown(self, symbol: str, start_date: str | None = None, end_date: str | None = None, granularity: str = "y1") -> pd.DataFrame:
+    def get_fund_drawdown(
+        self,
+        symbol: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        granularity: str = "y1",
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"stockCode": symbol, "granularity": granularity}
@@ -3625,7 +4349,9 @@ class LixingerDataSource(AbstractDataSource):
             if end_date:
                 params["endDate"] = end_date
             if not start_date:
-                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                params["startDate"] = (
+                    pd.Timestamp.today() - pd.Timedelta(days=3650)
+                ).strftime("%Y-%m-%d")
             resp = self._query("cn/fund/drawdown", params)
             if resp.get("code") != 1:
                 return pd.DataFrame()
@@ -3634,7 +4360,9 @@ class LixingerDataSource(AbstractDataSource):
                 return pd.DataFrame()
             df = pd.json_normalize(data)
             col_map = {"date": "date", "value": "drawdown"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" in df.columns:
                 df = self._set_datetime_index(df, "date")
             df = self._to_numeric_cols(df, ["drawdown"])
@@ -3643,7 +4371,9 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_fund_drawdown failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_fund_exchange_traded_close_price(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_fund_exchange_traded_close_price(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"stockCode": symbol}
@@ -3652,7 +4382,9 @@ class LixingerDataSource(AbstractDataSource):
             if end_date:
                 params["endDate"] = end_date
             if not start_date:
-                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                params["startDate"] = (
+                    pd.Timestamp.today() - pd.Timedelta(days=3650)
+                ).strftime("%Y-%m-%d")
             resp = self._query("cn/fund/exchange-traded-close-price", params)
             if resp.get("code") != 1:
                 return pd.DataFrame()
@@ -3660,17 +4392,29 @@ class LixingerDataSource(AbstractDataSource):
             if not data:
                 return pd.DataFrame()
             df = pd.json_normalize(data)
-            col_map = {"date": "date", "open": "open", "close": "close", "low": "low", "high": "high"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            col_map = {
+                "date": "date",
+                "open": "open",
+                "close": "close",
+                "low": "low",
+                "high": "high",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" in df.columns:
                 df = self._set_datetime_index(df, "date")
             df = self._to_numeric_cols(df, ["open", "close", "low", "high"])
             return df.sort_index() if not df.empty else df
         except Exception as e:
-            logger.error("get_fund_exchange_traded_close_price failed for %s: %s", symbol, e)
+            logger.error(
+                "get_fund_exchange_traded_close_price failed for %s: %s", symbol, e
+            )
             return pd.DataFrame()
 
-    def get_fund_fees(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_fund_fees(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"stockCode": symbol}
@@ -3679,7 +4423,9 @@ class LixingerDataSource(AbstractDataSource):
             if end_date:
                 params["endDate"] = end_date
             if not start_date:
-                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                params["startDate"] = (
+                    pd.Timestamp.today() - pd.Timedelta(days=3650)
+                ).strftime("%Y-%m-%d")
             resp = self._query("cn/fund/fees", params)
             if resp.get("code") != 1:
                 return pd.DataFrame()
@@ -3687,11 +4433,24 @@ class LixingerDataSource(AbstractDataSource):
             if not data:
                 return pd.DataFrame()
             df = pd.json_normalize(data)
-            col_map = {"date": "date", "m_f_r": "management_fee_ratio", "m_f": "management_fee", "c_f_r": "custodian_fee_ratio", "c_f": "custodian_fee"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            col_map = {
+                "date": "date",
+                "m_f_r": "management_fee_ratio",
+                "m_f": "management_fee",
+                "c_f_r": "custodian_fee_ratio",
+                "c_f": "custodian_fee",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" in df.columns:
                 df = self._set_datetime_index(df, "date")
-            num_cols = ["management_fee_ratio", "management_fee", "custodian_fee_ratio", "custodian_fee"]
+            num_cols = [
+                "management_fee_ratio",
+                "management_fee",
+                "custodian_fee_ratio",
+                "custodian_fee",
+            ]
             df = self._to_numeric_cols(df, [c for c in num_cols if c in df.columns])
             return df.sort_index() if not df.empty else df
         except Exception as e:
@@ -3701,7 +4460,9 @@ class LixingerDataSource(AbstractDataSource):
     def get_fund_hot_f_nlacan(self, symbols: list[str]) -> pd.DataFrame:
         self._require_available()
         try:
-            resp = self._query("cn/fund/hot/f_nlacan", {"stockCodes": [str(s) for s in symbols[:100]]})
+            resp = self._query(
+                "cn/fund/hot/f_nlacan", {"stockCodes": [str(s) for s in symbols[:100]]}
+            )
             if resp.get("code") != 1:
                 return pd.DataFrame()
             data = resp.get("data", [])
@@ -3709,14 +4470,27 @@ class LixingerDataSource(AbstractDataSource):
                 return pd.DataFrame()
             df = pd.json_normalize(data)
             col_map = {
-                "stockCode": "symbol", "f_c_d": "price_date", "f_c_c": "close", "f_c_cr": "close_change_pct",
-                "f_c_a": "amount", "f_nv_eicpd": "nav_estimate_date", "f_nv_esnv": "nav_estimate_prev",
-                "f_nv_esvd": "nav_estimate_prev_date", "f_nv_eicpcr": "nav_estimate_index_change",
-                "f_nv_env": "nav_estimate", "f_nv_d": "nav_date", "f_nv": "nav", "f_nv_cr": "nav_change_pct",
-                "f_pnv_pr": "premium_rate", "f_pnv_pr_avg_d5": "premium_avg_5d",
-                "f_pnv_pr_avg_d10": "premium_avg_10d", "f_pnv_pr_avg_d20": "premium_avg_20d",
+                "stockCode": "symbol",
+                "f_c_d": "price_date",
+                "f_c_c": "close",
+                "f_c_cr": "close_change_pct",
+                "f_c_a": "amount",
+                "f_nv_eicpd": "nav_estimate_date",
+                "f_nv_esnv": "nav_estimate_prev",
+                "f_nv_esvd": "nav_estimate_prev_date",
+                "f_nv_eicpcr": "nav_estimate_index_change",
+                "f_nv_env": "nav_estimate",
+                "f_nv_d": "nav_date",
+                "f_nv": "nav",
+                "f_nv_cr": "nav_change_pct",
+                "f_pnv_pr": "premium_rate",
+                "f_pnv_pr_avg_d5": "premium_avg_5d",
+                "f_pnv_pr_avg_d10": "premium_avg_10d",
+                "f_pnv_pr_avg_d20": "premium_avg_20d",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             return df
         except Exception as e:
             logger.error("get_fund_hot_f_nlacan failed: %s", e)
@@ -3725,7 +4499,9 @@ class LixingerDataSource(AbstractDataSource):
     def get_fund_manager(self, symbols: list[str]) -> pd.DataFrame:
         self._require_available()
         try:
-            resp = self._query("cn/fund/manager", {"stockCodes": [str(s) for s in symbols[:100]]})
+            resp = self._query(
+                "cn/fund/manager", {"stockCodes": [str(s) for s in symbols[:100]]}
+            )
             if resp.get("code") != 1:
                 return pd.DataFrame()
             data = resp.get("data", [])
@@ -3737,7 +4513,9 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_fund_manager failed: %s", e)
             return pd.DataFrame()
 
-    def get_fund_net_value_of_dividend_reinvestment(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_fund_net_value_of_dividend_reinvestment(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"stockCode": symbol}
@@ -3746,7 +4524,9 @@ class LixingerDataSource(AbstractDataSource):
             if end_date:
                 params["endDate"] = end_date
             if not start_date:
-                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                params["startDate"] = (
+                    pd.Timestamp.today() - pd.Timedelta(days=3650)
+                ).strftime("%Y-%m-%d")
             resp = self._query("cn/fund/net-value-of-dividend-reinvestment", params)
             if resp.get("code") != 1:
                 return pd.DataFrame()
@@ -3755,19 +4535,27 @@ class LixingerDataSource(AbstractDataSource):
                 return pd.DataFrame()
             df = pd.json_normalize(data)
             col_map = {"date": "date", "netValue": "nav_dividend_reinvest"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" in df.columns:
                 df = self._set_datetime_index(df, "date")
             df = self._to_numeric_cols(df, ["nav_dividend_reinvest"])
             return df.sort_index() if not df.empty else df
         except Exception as e:
-            logger.error("get_fund_net_value_of_dividend_reinvestment failed for %s: %s", symbol, e)
+            logger.error(
+                "get_fund_net_value_of_dividend_reinvestment failed for %s: %s",
+                symbol,
+                e,
+            )
             return pd.DataFrame()
 
     def get_fund_profile(self, symbols: list[str]) -> pd.DataFrame:
         self._require_available()
         try:
-            resp = self._query("cn/fund/profile", {"stockCodes": [str(s) for s in symbols[:100]]})
+            resp = self._query(
+                "cn/fund/profile", {"stockCodes": [str(s) for s in symbols[:100]]}
+            )
             if resp.get("code") != 1:
                 return pd.DataFrame()
             data = resp.get("data", [])
@@ -3775,21 +4563,32 @@ class LixingerDataSource(AbstractDataSource):
                 return pd.DataFrame()
             df = pd.json_normalize(data)
             col_map = {
-                "date": "date", "c_name": "custodian", "e_t_short_name": "short_name",
-                "f_c_name": "fund_company", "inception_date": "inception_date",
-                "op_mode": "operating_mode", "m_stock_code": "main_code",
-                "investment_o": "investment_objective", "investment_s": "investment_strategy",
-                "p_c_benchmark": "benchmark", "risk_r_c": "risk_return",
-                "ipo_date": "listing_date", "s_f_stock_codes": "sub_fund_codes",
+                "date": "date",
+                "c_name": "custodian",
+                "e_t_short_name": "short_name",
+                "f_c_name": "fund_company",
+                "inception_date": "inception_date",
+                "op_mode": "operating_mode",
+                "m_stock_code": "main_code",
+                "investment_o": "investment_objective",
+                "investment_s": "investment_strategy",
+                "p_c_benchmark": "benchmark",
+                "risk_r_c": "risk_return",
+                "ipo_date": "listing_date",
+                "s_f_stock_codes": "sub_fund_codes",
                 "feeder_funds": "feeder_funds",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             return df
         except Exception as e:
             logger.error("get_fund_profile failed: %s", e)
             return pd.DataFrame()
 
-    def get_fund_shareholders_structure(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_fund_shareholders_structure(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"stockCode": symbol}
@@ -3798,7 +4597,9 @@ class LixingerDataSource(AbstractDataSource):
             if end_date:
                 params["endDate"] = end_date
             if not start_date:
-                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                params["startDate"] = (
+                    pd.Timestamp.today() - pd.Timedelta(days=3650)
+                ).strftime("%Y-%m-%d")
             resp = self._query("cn/fund/shareholders-structure", params)
             if resp.get("code") != 1:
                 return pd.DataFrame()
@@ -3807,12 +4608,19 @@ class LixingerDataSource(AbstractDataSource):
                 return pd.DataFrame()
             df = pd.json_normalize(data)
             col_map = {
-                "date": "date", "h_a": "holder_count", "h_s_a": "avg_share_per_holder",
-                "ins_h_s": "institution_shares", "ins_h_s_r": "institution_ratio",
-                "ind_h_s": "individual_shares", "ind_h_s_r": "individual_ratio",
-                "f_f_s": "feeder_fund_shares", "f_f_s_r": "feeder_fund_ratio",
+                "date": "date",
+                "h_a": "holder_count",
+                "h_s_a": "avg_share_per_holder",
+                "ins_h_s": "institution_shares",
+                "ins_h_s_r": "institution_ratio",
+                "ind_h_s": "individual_shares",
+                "ind_h_s_r": "individual_ratio",
+                "f_f_s": "feeder_fund_shares",
+                "f_f_s_r": "feeder_fund_ratio",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" in df.columns:
                 df = self._set_datetime_index(df, "date")
             num_cols = [c for c in col_map.values() if c != "date"]
@@ -3822,7 +4630,9 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_fund_shareholders_structure failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_fund_shares(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_fund_shares(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"stockCode": symbol}
@@ -3831,7 +4641,9 @@ class LixingerDataSource(AbstractDataSource):
             if end_date:
                 params["endDate"] = end_date
             if not start_date:
-                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                params["startDate"] = (
+                    pd.Timestamp.today() - pd.Timedelta(days=3650)
+                ).strftime("%Y-%m-%d")
             resp = self._query("cn/fund/shares", params)
             if resp.get("code") != 1:
                 return pd.DataFrame()
@@ -3839,17 +4651,30 @@ class LixingerDataSource(AbstractDataSource):
             if not data:
                 return pd.DataFrame()
             df = pd.json_normalize(data)
-            col_map = {"date": "date", "s": "total_shares", "as": "total_asset_scale", "et_shares": "etf_shares", "et_as": "etf_asset_scale"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            col_map = {
+                "date": "date",
+                "s": "total_shares",
+                "as": "total_asset_scale",
+                "et_shares": "etf_shares",
+                "et_as": "etf_asset_scale",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" in df.columns:
                 df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["total_shares", "total_asset_scale", "etf_shares", "etf_asset_scale"])
+            df = self._to_numeric_cols(
+                df,
+                ["total_shares", "total_asset_scale", "etf_shares", "etf_asset_scale"],
+            )
             return df.sort_index() if not df.empty else df
         except Exception as e:
             logger.error("get_fund_shares failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_fund_split(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_fund_split(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"stockCode": symbol}
@@ -3858,7 +4683,9 @@ class LixingerDataSource(AbstractDataSource):
             if end_date:
                 params["endDate"] = end_date
             if not start_date:
-                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                params["startDate"] = (
+                    pd.Timestamp.today() - pd.Timedelta(days=3650)
+                ).strftime("%Y-%m-%d")
             resp = self._query("cn/fund/split", params)
             if resp.get("code") != 1:
                 return pd.DataFrame()
@@ -3867,7 +4694,9 @@ class LixingerDataSource(AbstractDataSource):
                 return pd.DataFrame()
             df = pd.json_normalize(data)
             col_map = {"date": "date", "splitRatio": "split_ratio"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" in df.columns:
                 df = self._set_datetime_index(df, "date")
             df = self._to_numeric_cols(df, ["split_ratio"])
@@ -3876,7 +4705,9 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_fund_split failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_fund_total_net_value(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_fund_total_net_value(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"stockCode": symbol}
@@ -3885,7 +4716,9 @@ class LixingerDataSource(AbstractDataSource):
             if end_date:
                 params["endDate"] = end_date
             if not start_date:
-                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                params["startDate"] = (
+                    pd.Timestamp.today() - pd.Timedelta(days=3650)
+                ).strftime("%Y-%m-%d")
             resp = self._query("cn/fund/total-net-value", params)
             if resp.get("code") != 1:
                 return pd.DataFrame()
@@ -3894,7 +4727,9 @@ class LixingerDataSource(AbstractDataSource):
                 return pd.DataFrame()
             df = pd.json_normalize(data)
             col_map = {"date": "date", "totalNetValue": "total_net_value"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" in df.columns:
                 df = self._set_datetime_index(df, "date")
             df = self._to_numeric_cols(df, ["total_net_value"])
@@ -3903,7 +4738,9 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_fund_total_net_value failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_fund_turnover_rate(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_fund_turnover_rate(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"stockCode": symbol}
@@ -3912,7 +4749,9 @@ class LixingerDataSource(AbstractDataSource):
             if end_date:
                 params["endDate"] = end_date
             if not start_date:
-                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                params["startDate"] = (
+                    pd.Timestamp.today() - pd.Timedelta(days=3650)
+                ).strftime("%Y-%m-%d")
             resp = self._query("cn/fund/turnover-rate", params)
             if resp.get("code") != 1:
                 return pd.DataFrame()
@@ -3921,7 +4760,9 @@ class LixingerDataSource(AbstractDataSource):
                 return pd.DataFrame()
             df = pd.json_normalize(data)
             col_map = {"date": "date", "value": "turnover_rate"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" in df.columns:
                 df = self._set_datetime_index(df, "date")
             df = self._to_numeric_cols(df, ["turnover_rate"])
@@ -3943,14 +4784,25 @@ class LixingerDataSource(AbstractDataSource):
             if not data:
                 return pd.DataFrame()
             df = pd.json_normalize(data)
-            col_map = {"name": "name", "stockCode": "code", "inceptionDate": "inception_date", "fundsNum": "fund_count", "assetScale": "asset_scale", "fundCollectionType": "type"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            col_map = {
+                "name": "name",
+                "stockCode": "code",
+                "inceptionDate": "inception_date",
+                "fundsNum": "fund_count",
+                "assetScale": "asset_scale",
+                "fundCollectionType": "type",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             return df
         except Exception as e:
             logger.error("get_fund_company failed: %s", e)
             return pd.DataFrame()
 
-    def get_fund_company_asset_scale(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_fund_company_asset_scale(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"stockCode": symbol}
@@ -3959,7 +4811,9 @@ class LixingerDataSource(AbstractDataSource):
             if end_date:
                 params["endDate"] = end_date
             if not start_date:
-                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                params["startDate"] = (
+                    pd.Timestamp.today() - pd.Timedelta(days=3650)
+                ).strftime("%Y-%m-%d")
             resp = self._query("cn/fund-company/asset-scale", params)
             if resp.get("code") != 1:
                 return pd.DataFrame()
@@ -3967,11 +4821,21 @@ class LixingerDataSource(AbstractDataSource):
             if not data:
                 return pd.DataFrame()
             df = pd.json_normalize(data)
-            col_map = {"date": "date", "equityAssetScale": "equity_scale", "hybridAssetScale": "hybrid_scale", "qdiiAssetScale": "qdii_scale", "bondAssetScale": "bond_scale"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            col_map = {
+                "date": "date",
+                "equityAssetScale": "equity_scale",
+                "hybridAssetScale": "hybrid_scale",
+                "qdiiAssetScale": "qdii_scale",
+                "bondAssetScale": "bond_scale",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" in df.columns:
                 df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["equity_scale", "hybrid_scale", "qdii_scale", "bond_scale"])
+            df = self._to_numeric_cols(
+                df, ["equity_scale", "hybrid_scale", "qdii_scale", "bond_scale"]
+            )
             return df.sort_index() if not df.empty else df
         except Exception as e:
             logger.error("get_fund_company_asset_scale failed for %s: %s", symbol, e)
@@ -3980,7 +4844,10 @@ class LixingerDataSource(AbstractDataSource):
     def get_fund_company_fund_list(self, symbols: list[str]) -> pd.DataFrame:
         self._require_available()
         try:
-            resp = self._query("cn/fund-company/fund-list", {"stockCodes": [str(s) for s in symbols[:100]]})
+            resp = self._query(
+                "cn/fund-company/fund-list",
+                {"stockCodes": [str(s) for s in symbols[:100]]},
+            )
             if resp.get("code") != 1:
                 return pd.DataFrame()
             data = resp.get("data", [])
@@ -3994,7 +4861,10 @@ class LixingerDataSource(AbstractDataSource):
     def get_fund_company_fund_manager_list(self, symbols: list[str]) -> pd.DataFrame:
         self._require_available()
         try:
-            resp = self._query("cn/fund-company/fund-manager-list", {"stockCodes": [str(s) for s in symbols[:100]]})
+            resp = self._query(
+                "cn/fund-company/fund-manager-list",
+                {"stockCodes": [str(s) for s in symbols[:100]]},
+            )
             if resp.get("code") != 1:
                 return pd.DataFrame()
             data = resp.get("data", [])
@@ -4008,7 +4878,10 @@ class LixingerDataSource(AbstractDataSource):
     def get_fund_company_hot_fc_as(self, symbols: list[str]) -> pd.DataFrame:
         self._require_available()
         try:
-            resp = self._query("cn/fund-company/hot/fc_as", {"stockCodes": [str(s) for s in symbols[:100]]})
+            resp = self._query(
+                "cn/fund-company/hot/fc_as",
+                {"stockCodes": [str(s) for s in symbols[:100]]},
+            )
             if resp.get("code") != 1:
                 return pd.DataFrame()
             data = resp.get("data", [])
@@ -4016,17 +4889,30 @@ class LixingerDataSource(AbstractDataSource):
                 return pd.DataFrame()
             df = pd.json_normalize(data)
             col_map = {
-                "stockCode": "symbol", "fc_as_d": "date", "fc_as": "total_asset_scale",
-                "fc_nb_as": "non_bond_scale", "fc_h_as": "hybrid_scale",
-                "fc_e_as": "equity_scale", "fc_q_as": "qdii_scale", "fc_b_as": "bond_scale",
+                "stockCode": "symbol",
+                "fc_as_d": "date",
+                "fc_as": "total_asset_scale",
+                "fc_nb_as": "non_bond_scale",
+                "fc_h_as": "hybrid_scale",
+                "fc_e_as": "equity_scale",
+                "fc_q_as": "qdii_scale",
+                "fc_b_as": "bond_scale",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             return df
         except Exception as e:
             logger.error("get_fund_company_hot_fc_as failed: %s", e)
             return pd.DataFrame()
 
-    def get_fund_company_shareholdings(self, symbol: str, market: str = "a", start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_fund_company_shareholdings(
+        self,
+        symbol: str,
+        market: str = "a",
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"stockCode": symbol, "market": market}
@@ -4035,7 +4921,9 @@ class LixingerDataSource(AbstractDataSource):
             if end_date:
                 params["endDate"] = end_date
             if not start_date:
-                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                params["startDate"] = (
+                    pd.Timestamp.today() - pd.Timedelta(days=3650)
+                ).strftime("%Y-%m-%d")
             resp = self._query("cn/fund-company/shareholdings", params)
             if resp.get("code") != 1:
                 return pd.DataFrame()
@@ -4043,8 +4931,15 @@ class LixingerDataSource(AbstractDataSource):
             if not data:
                 return pd.DataFrame()
             df = pd.json_normalize(data)
-            col_map = {"date": "date", "holdings": "holdings", "marketCap": "market_cap", "stockCode": "symbol"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            col_map = {
+                "date": "date",
+                "holdings": "holdings",
+                "marketCap": "market_cap",
+                "stockCode": "symbol",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" in df.columns:
                 df = self._set_datetime_index(df, "date")
             df = self._to_numeric_cols(df, ["holdings", "market_cap"])
@@ -4053,7 +4948,9 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_fund_company_shareholdings failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_fund_manager_info(self, stock_codes: list[str] | None = None) -> pd.DataFrame:
+    def get_fund_manager_info(
+        self, stock_codes: list[str] | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {}
@@ -4066,8 +4963,16 @@ class LixingerDataSource(AbstractDataSource):
             if not data:
                 return pd.DataFrame()
             df = pd.json_normalize(data)
-            col_map = {"name": "name", "birthYear": "birth_year", "resume": "resume", "stockCode": "code", "gender": "gender"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            col_map = {
+                "name": "name",
+                "birthYear": "birth_year",
+                "resume": "resume",
+                "stockCode": "code",
+                "gender": "gender",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             return df
         except Exception as e:
             logger.error("get_fund_manager_info failed: %s", e)
@@ -4076,7 +4981,10 @@ class LixingerDataSource(AbstractDataSource):
     def get_fund_manager_hot_fmp(self, symbols: list[str]) -> pd.DataFrame:
         self._require_available()
         try:
-            resp = self._query("cn/fund-manager/hot/fmp", {"stockCodes": [str(s) for s in symbols[:100]]})
+            resp = self._query(
+                "cn/fund-manager/hot/fmp",
+                {"stockCodes": [str(s) for s in symbols[:100]]},
+            )
             if resp.get("code") != 1:
                 return pd.DataFrame()
             data = resp.get("data", [])
@@ -4084,15 +4992,30 @@ class LixingerDataSource(AbstractDataSource):
                 return pd.DataFrame()
             df = pd.json_normalize(data)
             col_map = {
-                "stockCode": "symbol", "fm_p_r_d": "date", "fm_p_r_fys": "return_ytd",
-                "fm_p_r_m1": "return_1m", "fm_p_r_m3": "return_3m", "fm_p_r_m6": "return_6m",
-                "fm_p_r_y1": "return_1y", "fm_p_r_y3": "return_3y", "fm_p_r_y5": "return_5y",
-                "fm_p_r_y10": "return_10y", "fm_cagr_p_r_fs": "return_cagr",
-                "fm_p_r_fys_rp": "rank_ytd", "fm_p_r_m1_rp": "rank_1m", "fm_p_r_m3_rp": "rank_3m",
-                "fm_p_r_m6_rp": "rank_6m", "fm_p_r_y1_rp": "rank_1y", "fm_p_r_y3_rp": "rank_3y",
-                "fm_p_r_y5_rp": "rank_5y", "fm_p_r_y10_rp": "rank_10y", "fm_cagr_p_r_fs_rp": "rank_cagr",
+                "stockCode": "symbol",
+                "fm_p_r_d": "date",
+                "fm_p_r_fys": "return_ytd",
+                "fm_p_r_m1": "return_1m",
+                "fm_p_r_m3": "return_3m",
+                "fm_p_r_m6": "return_6m",
+                "fm_p_r_y1": "return_1y",
+                "fm_p_r_y3": "return_3y",
+                "fm_p_r_y5": "return_5y",
+                "fm_p_r_y10": "return_10y",
+                "fm_cagr_p_r_fs": "return_cagr",
+                "fm_p_r_fys_rp": "rank_ytd",
+                "fm_p_r_m1_rp": "rank_1m",
+                "fm_p_r_m3_rp": "rank_3m",
+                "fm_p_r_m6_rp": "rank_6m",
+                "fm_p_r_y1_rp": "rank_1y",
+                "fm_p_r_y3_rp": "rank_3y",
+                "fm_p_r_y5_rp": "rank_5y",
+                "fm_p_r_y10_rp": "rank_10y",
+                "fm_cagr_p_r_fs_rp": "rank_cagr",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             return df
         except Exception as e:
             logger.error("get_fund_manager_hot_fmp failed: %s", e)
@@ -4101,7 +5024,10 @@ class LixingerDataSource(AbstractDataSource):
     def get_fund_manager_management_funds(self, symbols: list[str]) -> pd.DataFrame:
         self._require_available()
         try:
-            resp = self._query("cn/fund-manager/management-funds", {"stockCodes": [str(s) for s in symbols[:100]]})
+            resp = self._query(
+                "cn/fund-manager/management-funds",
+                {"stockCodes": [str(s) for s in symbols[:100]]},
+            )
             if resp.get("code") != 1:
                 return pd.DataFrame()
             data = resp.get("data", [])
@@ -4112,7 +5038,9 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_fund_manager_management_funds failed: %s", e)
             return pd.DataFrame()
 
-    def get_fund_manager_profit_ratio(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_fund_manager_profit_ratio(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"stockCode": symbol}
@@ -4121,7 +5049,9 @@ class LixingerDataSource(AbstractDataSource):
             if end_date:
                 params["endDate"] = end_date
             if not start_date:
-                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                params["startDate"] = (
+                    pd.Timestamp.today() - pd.Timedelta(days=3650)
+                ).strftime("%Y-%m-%d")
             resp = self._query("cn/fund-manager/profit-ratio", params)
             if resp.get("code") != 1:
                 return pd.DataFrame()
@@ -4130,7 +5060,9 @@ class LixingerDataSource(AbstractDataSource):
                 return pd.DataFrame()
             df = pd.json_normalize(data)
             col_map = {"date": "date", "startDate": "start_date", "value": "value"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" in df.columns:
                 df = self._set_datetime_index(df, "date")
             df = self._to_numeric_cols(df, ["value"])
@@ -4139,7 +5071,9 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_fund_manager_profit_ratio failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_fund_manager_shareholdings(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_fund_manager_shareholdings(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"stockCode": symbol}
@@ -4148,7 +5082,9 @@ class LixingerDataSource(AbstractDataSource):
             if end_date:
                 params["endDate"] = end_date
             if not start_date:
-                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                params["startDate"] = (
+                    pd.Timestamp.today() - pd.Timedelta(days=3650)
+                ).strftime("%Y-%m-%d")
             resp = self._query("cn/fund-manager/shareholdings", params)
             if resp.get("code") != 1:
                 return pd.DataFrame()
@@ -4156,8 +5092,16 @@ class LixingerDataSource(AbstractDataSource):
             if not data:
                 return pd.DataFrame()
             df = pd.json_normalize(data)
-            col_map = {"date": "date", "marketCap": "market_cap", "holdings": "holdings", "holdingsToCcRatio": "holdings_ratio", "stockCode": "symbol"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            col_map = {
+                "date": "date",
+                "marketCap": "market_cap",
+                "holdings": "holdings",
+                "holdingsToCcRatio": "holdings_ratio",
+                "stockCode": "symbol",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" in df.columns:
                 df = self._set_datetime_index(df, "date")
             df = self._to_numeric_cols(df, ["market_cap", "holdings", "holdings_ratio"])
@@ -4178,20 +5122,31 @@ class LixingerDataSource(AbstractDataSource):
                 return pd.DataFrame()
             df = pd.json_normalize(data)
             col_map = {
-                "stockCode": "symbol", "last_data_date": "date", "cpc": "change_pct",
-                "mm_sha": "hold_amount", "mm_sha_mc_r": "hold_market_cap_ratio",
-                "mm_sh_nba_q1": "net_buy_q1", "mm_sh_nba_q2": "net_buy_q2",
-                "mm_sh_nba_q3": "net_buy_q3", "mm_sh_nba_q4": "net_buy_q4",
-                "mm_sha_mc_rc_q1": "hold_change_q1", "mm_sha_mc_rc_q2": "hold_change_q2",
-                "mm_sha_mc_rc_q3": "hold_change_q3", "mm_sha_mc_rc_q4": "hold_change_q4",
+                "stockCode": "symbol",
+                "last_data_date": "date",
+                "cpc": "change_pct",
+                "mm_sha": "hold_amount",
+                "mm_sha_mc_r": "hold_market_cap_ratio",
+                "mm_sh_nba_q1": "net_buy_q1",
+                "mm_sh_nba_q2": "net_buy_q2",
+                "mm_sh_nba_q3": "net_buy_q3",
+                "mm_sh_nba_q4": "net_buy_q4",
+                "mm_sha_mc_rc_q1": "hold_change_q1",
+                "mm_sha_mc_rc_q2": "hold_change_q2",
+                "mm_sha_mc_rc_q3": "hold_change_q3",
+                "mm_sha_mc_rc_q4": "hold_change_q4",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             return df
         except Exception as e:
             logger.error("get_index_hot_mm_ha failed: %s", e)
             return pd.DataFrame()
 
-    def get_index_constituent_weightings(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_index_constituent_weightings(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             code = self._normalize_symbol(symbol)
@@ -4201,7 +5156,9 @@ class LixingerDataSource(AbstractDataSource):
             if end_date:
                 params["endDate"] = end_date
             if not start_date:
-                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                params["startDate"] = (
+                    pd.Timestamp.today() - pd.Timedelta(days=3650)
+                ).strftime("%Y-%m-%d")
             resp = self._query("cn/index/constituent-weightings", params)
             if resp.get("code") != 1:
                 return pd.DataFrame()
@@ -4210,16 +5167,26 @@ class LixingerDataSource(AbstractDataSource):
                 return pd.DataFrame()
             df = pd.json_normalize(data)
             col_map = {"date": "date", "stockCode": "symbol", "weighting": "weight"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" in df.columns:
                 df = self._set_datetime_index(df, "date")
             df = self._to_numeric_cols(df, ["weight"])
             return df.sort_index() if not df.empty else df
         except Exception as e:
-            logger.error("get_index_constituent_weightings failed for %s: %s", symbol, e)
+            logger.error(
+                "get_index_constituent_weightings failed for %s: %s", symbol, e
+            )
             return pd.DataFrame()
 
-    def get_index_drawdown(self, symbol: str, start_date: str | None = None, end_date: str | None = None, granularity: str = "y") -> pd.DataFrame:
+    def get_index_drawdown(
+        self,
+        symbol: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        granularity: str = "y",
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             code = self._normalize_symbol(symbol)
@@ -4229,7 +5196,9 @@ class LixingerDataSource(AbstractDataSource):
             if end_date:
                 params["endDate"] = end_date
             if not start_date:
-                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                params["startDate"] = (
+                    pd.Timestamp.today() - pd.Timedelta(days=3650)
+                ).strftime("%Y-%m-%d")
             resp = self._query("cn/index/drawdown", params)
             if resp.get("code") != 1:
                 return pd.DataFrame()
@@ -4238,7 +5207,9 @@ class LixingerDataSource(AbstractDataSource):
                 return pd.DataFrame()
             df = pd.json_normalize(data)
             col_map = {"date": "date", "value": "drawdown"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" in df.columns:
                 df = self._set_datetime_index(df, "date")
             df = self._to_numeric_cols(df, ["drawdown"])
@@ -4258,14 +5229,25 @@ class LixingerDataSource(AbstractDataSource):
             if not data:
                 return pd.DataFrame()
             df = pd.json_normalize(data)
-            col_map = {"name": "name", "stockCode": "symbol", "shortName": "short_name", "areaCode": "area_code", "market": "market", "exchange": "exchange"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            col_map = {
+                "name": "name",
+                "stockCode": "symbol",
+                "shortName": "short_name",
+                "areaCode": "area_code",
+                "market": "market",
+                "exchange": "exchange",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             return df
         except Exception as e:
             logger.error("get_index_tracking_fund failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_index_margin_trading(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_index_margin_trading(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             code = self._normalize_symbol(symbol)
@@ -4275,7 +5257,9 @@ class LixingerDataSource(AbstractDataSource):
             if end_date:
                 params["endDate"] = end_date
             if not start_date:
-                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=90)).strftime("%Y-%m-%d")
+                params["startDate"] = (
+                    pd.Timestamp.today() - pd.Timedelta(days=90)
+                ).strftime("%Y-%m-%d")
             resp = self._query("cn/index/margin-trading-and-securities-lending", params)
             if resp.get("code") != 1:
                 return pd.DataFrame()
@@ -4284,19 +5268,37 @@ class LixingerDataSource(AbstractDataSource):
                 return pd.DataFrame()
             df = pd.json_normalize(data)
             col_map = {
-                "date": "date", "financingBalance": "margin_balance", "securitiesBalance": "short_balance",
-                "financingBalanceToMarketCap": "margin_market_cap_ratio", "securitiesBalanceToMarketCap": "short_market_cap_ratio",
+                "date": "date",
+                "financingBalance": "margin_balance",
+                "securitiesBalance": "short_balance",
+                "financingBalanceToMarketCap": "margin_market_cap_ratio",
+                "securitiesBalanceToMarketCap": "short_market_cap_ratio",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" in df.columns:
                 df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["margin_balance", "short_balance", "margin_market_cap_ratio", "short_market_cap_ratio"])
+            df = self._to_numeric_cols(
+                df,
+                [
+                    "margin_balance",
+                    "short_balance",
+                    "margin_market_cap_ratio",
+                    "short_market_cap_ratio",
+                ],
+            )
             return df.sort_index() if not df.empty else df
         except Exception as e:
             logger.error("get_index_margin_trading failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_industry_info(self, source: str = "sw_2021", level: str | None = "one", stock_codes: list[str] | None = None) -> pd.DataFrame:
+    def get_industry_info(
+        self,
+        source: str = "sw_2021",
+        level: str | None = "one",
+        stock_codes: list[str] | None = None,
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"source": source}
@@ -4311,14 +5313,28 @@ class LixingerDataSource(AbstractDataSource):
             if not data:
                 return pd.DataFrame()
             df = pd.json_normalize(data)
-            col_map = {"stockCode": "code", "name": "name", "launchDate": "launch_date", "areaCode": "area_code", "market": "market", "fsTableType": "fs_table_type", "level": "level", "source": "source", "currency": "currency"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            col_map = {
+                "stockCode": "code",
+                "name": "name",
+                "launchDate": "launch_date",
+                "areaCode": "area_code",
+                "market": "market",
+                "fsTableType": "fs_table_type",
+                "level": "level",
+                "source": "source",
+                "currency": "currency",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             return df
         except Exception as e:
             logger.error("get_industry_info failed: %s", e)
             return pd.DataFrame()
 
-    def get_industry_constituents_sw_2021(self, stock_codes: list[str] | None = None, date: str = "latest") -> pd.DataFrame:
+    def get_industry_constituents_sw_2021(
+        self, stock_codes: list[str] | None = None, date: str = "latest"
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"date": date}
@@ -4335,7 +5351,14 @@ class LixingerDataSource(AbstractDataSource):
                 idx_code = item.get("stockCode", "")
                 for c in item.get("constituents", []):
                     if isinstance(c, dict):
-                        results.append({"index_code": idx_code, "symbol": c.get("stockCode", ""), "area_code": c.get("areaCode", ""), "market": c.get("market", "")})
+                        results.append(
+                            {
+                                "index_code": idx_code,
+                                "symbol": c.get("stockCode", ""),
+                                "area_code": c.get("areaCode", ""),
+                                "market": c.get("market", ""),
+                            }
+                        )
             if not results:
                 return pd.DataFrame()
             return pd.DataFrame(results)
@@ -4343,10 +5366,20 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_industry_constituents_sw_2021 failed: %s", e)
             return pd.DataFrame()
 
-    def get_industry_fs_sw_2021_hybrid(self, stock_codes: list[str], metrics_list: list[str], date: str | None = None, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_industry_fs_sw_2021_hybrid(
+        self,
+        stock_codes: list[str],
+        metrics_list: list[str],
+        date: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
         self._require_available()
         try:
-            params = {"stockCodes": stock_codes[:1] if start_date else stock_codes[:100], "metricsList": metrics_list}
+            params = {
+                "stockCodes": stock_codes[:1] if start_date else stock_codes[:100],
+                "metricsList": metrics_list,
+            }
             if date:
                 params["date"] = date
             if start_date:
@@ -4367,10 +5400,20 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_industry_fs_sw_2021_hybrid failed: %s", e)
             return pd.DataFrame()
 
-    def get_industry_fundamental_sw_2021(self, stock_codes: list[str], metrics_list: list[str], date: str | None = None, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_industry_fundamental_sw_2021(
+        self,
+        stock_codes: list[str],
+        metrics_list: list[str],
+        date: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
         self._require_available()
         try:
-            params = {"stockCodes": stock_codes[:1] if start_date else stock_codes[:100], "metricsList": metrics_list}
+            params = {
+                "stockCodes": stock_codes[:1] if start_date else stock_codes[:100],
+                "metricsList": metrics_list,
+            }
             if date:
                 params["date"] = date
             if start_date:
@@ -4394,7 +5437,9 @@ class LixingerDataSource(AbstractDataSource):
     def get_industry_hot_mm_ha_sw_2021(self, stock_codes: list[str]) -> pd.DataFrame:
         self._require_available()
         try:
-            resp = self._query("cn/industry/hot/mm_ha/sw_2021", {"stockCodes": stock_codes[:100]})
+            resp = self._query(
+                "cn/industry/hot/mm_ha/sw_2021", {"stockCodes": stock_codes[:100]}
+            )
             if resp.get("code") != 1:
                 return pd.DataFrame()
             data = resp.get("data", [])
@@ -4402,19 +5447,30 @@ class LixingerDataSource(AbstractDataSource):
                 return pd.DataFrame()
             df = pd.json_normalize(data)
             col_map = {
-                "stockCode": "symbol", "last_data_date": "date", "mm_sha": "hold_amount",
-                "mm_sha_mc_r": "hold_market_cap_ratio", "mm_sh_nba_q1": "net_buy_q1",
-                "mm_sh_nba_q2": "net_buy_q2", "mm_sh_nba_q3": "net_buy_q3", "mm_sh_nba_q4": "net_buy_q4",
-                "mm_sha_mc_rc_q1": "hold_change_q1", "mm_sha_mc_rc_q2": "hold_change_q2",
-                "mm_sha_mc_rc_q3": "hold_change_q3", "mm_sha_mc_rc_q4": "hold_change_q4",
+                "stockCode": "symbol",
+                "last_data_date": "date",
+                "mm_sha": "hold_amount",
+                "mm_sha_mc_r": "hold_market_cap_ratio",
+                "mm_sh_nba_q1": "net_buy_q1",
+                "mm_sh_nba_q2": "net_buy_q2",
+                "mm_sh_nba_q3": "net_buy_q3",
+                "mm_sh_nba_q4": "net_buy_q4",
+                "mm_sha_mc_rc_q1": "hold_change_q1",
+                "mm_sha_mc_rc_q2": "hold_change_q2",
+                "mm_sha_mc_rc_q3": "hold_change_q3",
+                "mm_sha_mc_rc_q4": "hold_change_q4",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             return df
         except Exception as e:
             logger.error("get_industry_hot_mm_ha_sw_2021 failed: %s", e)
             return pd.DataFrame()
 
-    def get_industry_margin_trading_sw_2021(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_industry_margin_trading_sw_2021(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"stockCode": symbol}
@@ -4423,25 +5479,49 @@ class LixingerDataSource(AbstractDataSource):
             if end_date:
                 params["endDate"] = end_date
             if not start_date:
-                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=90)).strftime("%Y-%m-%d")
-            resp = self._query("cn/industry/margin-trading-and-securities-lending/sw_2021", params)
+                params["startDate"] = (
+                    pd.Timestamp.today() - pd.Timedelta(days=90)
+                ).strftime("%Y-%m-%d")
+            resp = self._query(
+                "cn/industry/margin-trading-and-securities-lending/sw_2021", params
+            )
             if resp.get("code") != 1:
                 return pd.DataFrame()
             data = resp.get("data", [])
             if not data:
                 return pd.DataFrame()
             df = pd.json_normalize(data)
-            col_map = {"date": "date", "financingBalance": "margin_balance", "securitiesBalance": "short_balance", "financingBalanceToMarketCap": "margin_market_cap_ratio", "securitiesBalanceToMarketCap": "short_market_cap_ratio"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            col_map = {
+                "date": "date",
+                "financingBalance": "margin_balance",
+                "securitiesBalance": "short_balance",
+                "financingBalanceToMarketCap": "margin_market_cap_ratio",
+                "securitiesBalanceToMarketCap": "short_market_cap_ratio",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" in df.columns:
                 df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["margin_balance", "short_balance", "margin_market_cap_ratio", "short_market_cap_ratio"])
+            df = self._to_numeric_cols(
+                df,
+                [
+                    "margin_balance",
+                    "short_balance",
+                    "margin_market_cap_ratio",
+                    "short_market_cap_ratio",
+                ],
+            )
             return df.sort_index() if not df.empty else df
         except Exception as e:
-            logger.error("get_industry_margin_trading_sw_2021 failed for %s: %s", symbol, e)
+            logger.error(
+                "get_industry_margin_trading_sw_2021 failed for %s: %s", symbol, e
+            )
             return pd.DataFrame()
 
-    def get_industry_mutual_market_sw_2021(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_industry_mutual_market_sw_2021(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"stockCode": symbol}
@@ -4450,7 +5530,9 @@ class LixingerDataSource(AbstractDataSource):
             if end_date:
                 params["endDate"] = end_date
             if not start_date:
-                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=365)).strftime("%Y-%m-%d")
+                params["startDate"] = (
+                    pd.Timestamp.today() - pd.Timedelta(days=365)
+                ).strftime("%Y-%m-%d")
             resp = self._query("cn/industry/mutual-market/sw_2021", params)
             if resp.get("code") != 1:
                 return pd.DataFrame()
@@ -4458,21 +5540,31 @@ class LixingerDataSource(AbstractDataSource):
             if not data:
                 return pd.DataFrame()
             df = pd.json_normalize(data)
-            col_map = {"date": "date", "shareholdingsMoney": "hold_amount", "shareholdingsMoneyToMarketCap": "hold_amount_ratio"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            col_map = {
+                "date": "date",
+                "shareholdingsMoney": "hold_amount",
+                "shareholdingsMoneyToMarketCap": "hold_amount_ratio",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" in df.columns:
                 df = self._set_datetime_index(df, "date")
             df = self._to_numeric_cols(df, ["hold_amount", "hold_amount_ratio"])
             return df.sort_index() if not df.empty else df
         except Exception as e:
-            logger.error("get_industry_mutual_market_sw_2021 failed for %s: %s", symbol, e)
+            logger.error(
+                "get_industry_mutual_market_sw_2021 failed for %s: %s", symbol, e
+            )
             return pd.DataFrame()
 
     # =========================================================================
     # 9. hk/company API
     # =========================================================================
 
-    def get_hk_stock_info(self, stock_codes: list[str] | None = None, page_index: int = 0) -> pd.DataFrame:
+    def get_hk_stock_info(
+        self, stock_codes: list[str] | None = None, page_index: int = 0
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"pageIndex": page_index}
@@ -4485,14 +5577,33 @@ class LixingerDataSource(AbstractDataSource):
             if not data:
                 return pd.DataFrame()
             df = pd.json_normalize(data)
-            col_map = {"name": "name", "stockCode": "symbol", "areaCode": "area_code", "market": "market", "exchange": "exchange", "fsTableType": "fs_table_type", "ipoDate": "list_date", "delistedDate": "delist_date", "sharesPerLot": "shares_per_lot", "stockCodeA": "a_share_code"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            col_map = {
+                "name": "name",
+                "stockCode": "symbol",
+                "areaCode": "area_code",
+                "market": "market",
+                "exchange": "exchange",
+                "fsTableType": "fs_table_type",
+                "ipoDate": "list_date",
+                "delistedDate": "delist_date",
+                "sharesPerLot": "shares_per_lot",
+                "stockCodeA": "a_share_code",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             return df
         except Exception as e:
             logger.error("get_hk_stock_info failed: %s", e)
             return pd.DataFrame()
 
-    def get_hk_daily(self, symbol: str, start_date: str | None = None, end_date: str | None = None, adjust: str = "lxr_fc_rights") -> pd.DataFrame:
+    def get_hk_daily(
+        self,
+        symbol: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        adjust: str = "lxr_fc_rights",
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"stockCode": symbol, "type": adjust}
@@ -4507,17 +5618,43 @@ class LixingerDataSource(AbstractDataSource):
             if not data:
                 return pd.DataFrame()
             df = pd.json_normalize(data)
-            col_map = {"date": "date", "open": "open", "close": "close", "high": "high", "low": "low", "volume": "volume", "amount": "amount", "change": "change_pct", "to_r": "turnover_rate"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            col_map = {
+                "date": "date",
+                "open": "open",
+                "close": "close",
+                "high": "high",
+                "low": "low",
+                "volume": "volume",
+                "amount": "amount",
+                "change": "change_pct",
+                "to_r": "turnover_rate",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" in df.columns:
                 df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["open", "close", "high", "low", "volume", "amount", "change_pct", "turnover_rate"])
+            df = self._to_numeric_cols(
+                df,
+                [
+                    "open",
+                    "close",
+                    "high",
+                    "low",
+                    "volume",
+                    "amount",
+                    "change_pct",
+                    "turnover_rate",
+                ],
+            )
             return df.sort_index() if not df.empty else df
         except Exception as e:
             logger.error("get_hk_daily failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_hk_dividend(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_hk_dividend(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"stockCode": symbol}
@@ -4526,7 +5663,9 @@ class LixingerDataSource(AbstractDataSource):
             if end_date:
                 params["endDate"] = end_date
             if not start_date:
-                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                params["startDate"] = (
+                    pd.Timestamp.today() - pd.Timedelta(days=3650)
+                ).strftime("%Y-%m-%d")
             resp = self._query("hk/company/dividend", params)
             if resp.get("code") != 1:
                 return pd.DataFrame()
@@ -4535,14 +5674,31 @@ class LixingerDataSource(AbstractDataSource):
                 return pd.DataFrame()
             df = pd.json_normalize(data)
             col_map = {
-                "date": "date", "content": "content", "bonusSharesFromProfit": "stock_dividend",
-                "bonusSharesFromCapitalReserve": "stock_split", "dividend": "cash_dividend",
-                "currency": "currency", "dividendAmount": "dividend_amount_hkd",
-                "annualNetProfit": "annual_net_profit", "annualNetProfitDividendRatio": "dividend_ratio",
-                "registerDate": "register_date", "exDate": "ex_date", "paymentDate": "payment_date", "fsEndDate": "fs_end_date",
+                "date": "date",
+                "content": "content",
+                "bonusSharesFromProfit": "stock_dividend",
+                "bonusSharesFromCapitalReserve": "stock_split",
+                "dividend": "cash_dividend",
+                "currency": "currency",
+                "dividendAmount": "dividend_amount_hkd",
+                "annualNetProfit": "annual_net_profit",
+                "annualNetProfitDividendRatio": "dividend_ratio",
+                "registerDate": "register_date",
+                "exDate": "ex_date",
+                "paymentDate": "payment_date",
+                "fsEndDate": "fs_end_date",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
-            num_cols = ["stock_dividend", "stock_split", "cash_dividend", "dividend_amount_hkd", "annual_net_profit", "dividend_ratio"]
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
+            num_cols = [
+                "stock_dividend",
+                "stock_split",
+                "cash_dividend",
+                "dividend_amount_hkd",
+                "annual_net_profit",
+                "dividend_ratio",
+            ]
             if "date" in df.columns:
                 df = self._set_datetime_index(df, "date")
             df = self._to_numeric_cols(df, [c for c in num_cols if c in df.columns])
@@ -4551,7 +5707,9 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_hk_dividend failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_hk_allotment(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_hk_allotment(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"stockCode": symbol}
@@ -4560,7 +5718,9 @@ class LixingerDataSource(AbstractDataSource):
             if end_date:
                 params["endDate"] = end_date
             if not start_date:
-                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                params["startDate"] = (
+                    pd.Timestamp.today() - pd.Timedelta(days=3650)
+                ).strftime("%Y-%m-%d")
             resp = self._query("hk/company/allotment", params)
             if resp.get("code") != 1:
                 return pd.DataFrame()
@@ -4568,17 +5728,30 @@ class LixingerDataSource(AbstractDataSource):
             if not data:
                 return pd.DataFrame()
             df = pd.json_normalize(data)
-            col_map = {"date": "date", "exDate": "ex_date", "currency": "currency", "allotmentRatio": "allotment_ratio", "allotmentPrice": "allotment_price", "allotmentShares": "allotment_shares"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            col_map = {
+                "date": "date",
+                "exDate": "ex_date",
+                "currency": "currency",
+                "allotmentRatio": "allotment_ratio",
+                "allotmentPrice": "allotment_price",
+                "allotmentShares": "allotment_shares",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" in df.columns:
                 df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["allotment_ratio", "allotment_price", "allotment_shares"])
+            df = self._to_numeric_cols(
+                df, ["allotment_ratio", "allotment_price", "allotment_shares"]
+            )
             return df.sort_index() if not df.empty else df
         except Exception as e:
             logger.error("get_hk_allotment failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_hk_announcement(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_hk_announcement(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"stockCode": symbol}
@@ -4587,7 +5760,9 @@ class LixingerDataSource(AbstractDataSource):
             if end_date:
                 params["endDate"] = end_date
             if not start_date:
-                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                params["startDate"] = (
+                    pd.Timestamp.today() - pd.Timedelta(days=3650)
+                ).strftime("%Y-%m-%d")
             resp = self._query("hk/company/announcement", params)
             if resp.get("code") != 1:
                 return pd.DataFrame()
@@ -4595,8 +5770,16 @@ class LixingerDataSource(AbstractDataSource):
             if not data:
                 return pd.DataFrame()
             df = pd.DataFrame(data)
-            col_map = {"date": "date", "linkText": "title", "linkUrl": "url", "linkType": "link_type", "types": "types"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            col_map = {
+                "date": "date",
+                "linkText": "title",
+                "linkUrl": "url",
+                "linkType": "link_type",
+                "types": "types",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" in df.columns:
                 df = self._set_datetime_index(df, "date")
             return df.sort_index() if not df.empty else df
@@ -4604,7 +5787,9 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_hk_announcement failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_hk_employee(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_hk_employee(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"stockCode": symbol}
@@ -4613,7 +5798,9 @@ class LixingerDataSource(AbstractDataSource):
             if end_date:
                 params["endDate"] = end_date
             if not start_date:
-                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                params["startDate"] = (
+                    pd.Timestamp.today() - pd.Timedelta(days=3650)
+                ).strftime("%Y-%m-%d")
             resp = self._query("hk/company/employee", params)
             if resp.get("code") != 1:
                 return pd.DataFrame()
@@ -4628,7 +5815,9 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_hk_employee failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_hk_equity_change(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_hk_equity_change(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"stockCode": symbol}
@@ -4637,7 +5826,9 @@ class LixingerDataSource(AbstractDataSource):
             if end_date:
                 params["endDate"] = end_date
             if not start_date:
-                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                params["startDate"] = (
+                    pd.Timestamp.today() - pd.Timedelta(days=3650)
+                ).strftime("%Y-%m-%d")
             resp = self._query("hk/company/equity-change", params)
             if resp.get("code") != 1:
                 return pd.DataFrame()
@@ -4645,8 +5836,14 @@ class LixingerDataSource(AbstractDataSource):
             if not data:
                 return pd.DataFrame()
             df = pd.json_normalize(data)
-            col_map = {"date": "date", "capitalization": "total_shares", "capitalizationH": "h_shares"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            col_map = {
+                "date": "date",
+                "capitalization": "total_shares",
+                "capitalizationH": "h_shares",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" in df.columns:
                 df = self._set_datetime_index(df, "date")
             df = self._to_numeric_cols(df, ["total_shares", "h_shares"])
@@ -4655,10 +5852,20 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_hk_equity_change failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_hk_fs_non_financial(self, stock_codes: list[str], metrics_list: list[str], date: str | None = None, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_hk_fs_non_financial(
+        self,
+        stock_codes: list[str],
+        metrics_list: list[str],
+        date: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
         self._require_available()
         try:
-            params = {"stockCodes": stock_codes[:1] if start_date else stock_codes[:100], "metricsList": metrics_list}
+            params = {
+                "stockCodes": stock_codes[:1] if start_date else stock_codes[:100],
+                "metricsList": metrics_list,
+            }
             if date:
                 params["date"] = date
             if start_date:
@@ -4679,10 +5886,20 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_hk_fs_non_financial failed: %s", e)
             return pd.DataFrame()
 
-    def get_hk_fundamental_non_financial(self, stock_codes: list[str], metrics_list: list[str], date: str | None = None, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_hk_fundamental_non_financial(
+        self,
+        stock_codes: list[str],
+        metrics_list: list[str],
+        date: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
         self._require_available()
         try:
-            params = {"stockCodes": stock_codes[:1] if start_date else stock_codes[:100], "metricsList": metrics_list}
+            params = {
+                "stockCodes": stock_codes[:1] if start_date else stock_codes[:100],
+                "metricsList": metrics_list,
+            }
             if date:
                 params["date"] = date
             if start_date:
@@ -4706,7 +5923,9 @@ class LixingerDataSource(AbstractDataSource):
     def get_hk_company_hot_tr_dri(self, symbols: list[str]) -> pd.DataFrame:
         self._require_available()
         try:
-            resp = self._query("hk/company/hot/tr_dri", {"stockCodes": [str(s) for s in symbols[:100]]})
+            resp = self._query(
+                "hk/company/hot/tr_dri", {"stockCodes": [str(s) for s in symbols[:100]]}
+            )
             if resp.get("code") != 1:
                 return pd.DataFrame()
             data = resp.get("data", [])
@@ -4714,21 +5933,33 @@ class LixingerDataSource(AbstractDataSource):
                 return pd.DataFrame()
             df = pd.json_normalize(data)
             col_map = {
-                "stockCode": "symbol", "last_data_date": "date", "p_r": "return",
-                "cagr_p_r_fys": "return_ytd", "cagr_p_r_d7": "return_7d",
-                "cagr_p_r_d14": "return_14d", "cagr_p_r_d30": "return_30d",
-                "cagr_p_r_d60": "return_60d", "cagr_p_r_d90": "return_90d",
-                "cagr_p_r_y1": "return_1y", "cagr_p_r_y3": "return_3y",
-                "cagr_p_r_y5": "return_5y", "cagr_p_r_y10": "return_10y",
-                "cagr_p_r_fs": "return_since_ipo", "period_date": "period_date",
+                "stockCode": "symbol",
+                "last_data_date": "date",
+                "p_r": "return",
+                "cagr_p_r_fys": "return_ytd",
+                "cagr_p_r_d7": "return_7d",
+                "cagr_p_r_d14": "return_14d",
+                "cagr_p_r_d30": "return_30d",
+                "cagr_p_r_d60": "return_60d",
+                "cagr_p_r_d90": "return_90d",
+                "cagr_p_r_y1": "return_1y",
+                "cagr_p_r_y3": "return_3y",
+                "cagr_p_r_y5": "return_5y",
+                "cagr_p_r_y10": "return_10y",
+                "cagr_p_r_fs": "return_since_ipo",
+                "period_date": "period_date",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             return df
         except Exception as e:
             logger.error("get_hk_company_hot_tr_dri failed: %s", e)
             return pd.DataFrame()
 
-    def get_hk_company_indices(self, symbol: str, date: str | None = None) -> pd.DataFrame:
+    def get_hk_company_indices(
+        self, symbol: str, date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"stockCode": symbol}
@@ -4741,14 +5972,23 @@ class LixingerDataSource(AbstractDataSource):
             if not data:
                 return pd.DataFrame()
             df = pd.json_normalize(data)
-            col_map = {"name": "index_name", "areaCode": "area_code", "stockCode": "index_code", "source": "source"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            col_map = {
+                "name": "index_name",
+                "areaCode": "area_code",
+                "stockCode": "index_code",
+                "source": "source",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             return df
         except Exception as e:
             logger.error("get_hk_company_indices failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_hk_company_industries(self, symbol: str, date: str | None = None) -> pd.DataFrame:
+    def get_hk_company_industries(
+        self, symbol: str, date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"stockCode": symbol}
@@ -4761,8 +6001,15 @@ class LixingerDataSource(AbstractDataSource):
             if not data:
                 return pd.DataFrame()
             df = pd.json_normalize(data)
-            col_map = {"name": "industry_name", "areaCode": "area_code", "stockCode": "industry_code", "source": "source"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            col_map = {
+                "name": "industry_name",
+                "areaCode": "area_code",
+                "stockCode": "industry_code",
+                "source": "source",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             return df
         except Exception as e:
             logger.error("get_hk_company_industries failed for %s: %s", symbol, e)
@@ -4782,7 +6029,9 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_hk_latest_shareholders failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_hk_mutual_market(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_hk_mutual_market(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"stockCode": symbol}
@@ -4791,7 +6040,9 @@ class LixingerDataSource(AbstractDataSource):
             if end_date:
                 params["endDate"] = end_date
             if not start_date:
-                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=365)).strftime("%Y-%m-%d")
+                params["startDate"] = (
+                    pd.Timestamp.today() - pd.Timedelta(days=365)
+                ).strftime("%Y-%m-%d")
             resp = self._query("hk/company/mutual-market", params)
             if resp.get("code") != 1:
                 return pd.DataFrame()
@@ -4800,13 +6051,17 @@ class LixingerDataSource(AbstractDataSource):
                 return pd.DataFrame()
             df = pd.json_normalize(data)
             col_map = {"shareholdings": "holdings"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             return df
         except Exception as e:
             logger.error("get_hk_mutual_market failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_hk_operation_revenue_constitution(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_hk_operation_revenue_constitution(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"stockCode": symbol}
@@ -4815,7 +6070,9 @@ class LixingerDataSource(AbstractDataSource):
             if end_date:
                 params["endDate"] = end_date
             if not start_date:
-                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                params["startDate"] = (
+                    pd.Timestamp.today() - pd.Timedelta(days=3650)
+                ).strftime("%Y-%m-%d")
             resp = self._query("hk/company/operation-revenue-constitution", params)
             if resp.get("code") != 1:
                 return pd.DataFrame()
@@ -4827,13 +6084,17 @@ class LixingerDataSource(AbstractDataSource):
                 df = self._set_datetime_index(df, "date")
             return df
         except Exception as e:
-            logger.error("get_hk_operation_revenue_constitution failed for %s: %s", symbol, e)
+            logger.error(
+                "get_hk_operation_revenue_constitution failed for %s: %s", symbol, e
+            )
             return pd.DataFrame()
 
     def get_hk_company_profile(self, symbols: list[str]) -> pd.DataFrame:
         self._require_available()
         try:
-            resp = self._query("hk/company/profile", {"stockCodes": [str(s) for s in symbols[:100]]})
+            resp = self._query(
+                "hk/company/profile", {"stockCodes": [str(s) for s in symbols[:100]]}
+            )
             if resp.get("code") != 1:
                 return pd.DataFrame()
             data = resp.get("data", [])
@@ -4841,21 +6102,32 @@ class LixingerDataSource(AbstractDataSource):
                 return pd.DataFrame()
             df = pd.json_normalize(data)
             col_map = {
-                "stockCode": "symbol", "listingDate": "listing_date", "chairman": "chairman",
-                "classAdescription": "class_a_desc", "classBdescription": "class_b_desc",
-                "capitalStructureClassA": "capital_a", "capitalStructureClassB": "capital_b",
-                "fiscalYearEnd": "fiscal_year_end", "summary": "summary",
-                "listingCategory": "listing_category", "registrar": "registrar",
-                "website": "website", "registeredAddress": "registered_address",
+                "stockCode": "symbol",
+                "listingDate": "listing_date",
+                "chairman": "chairman",
+                "classAdescription": "class_a_desc",
+                "classBdescription": "class_b_desc",
+                "capitalStructureClassA": "capital_a",
+                "capitalStructureClassB": "capital_b",
+                "fiscalYearEnd": "fiscal_year_end",
+                "summary": "summary",
+                "listingCategory": "listing_category",
+                "registrar": "registrar",
+                "website": "website",
+                "registeredAddress": "registered_address",
                 "officeAddress": "office_address",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             return df
         except Exception as e:
             logger.error("get_hk_company_profile failed: %s", e)
             return pd.DataFrame()
 
-    def get_hk_repurchase(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_hk_repurchase(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"stockCode": symbol}
@@ -4864,7 +6136,9 @@ class LixingerDataSource(AbstractDataSource):
             if end_date:
                 params["endDate"] = end_date
             if not start_date:
-                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                params["startDate"] = (
+                    pd.Timestamp.today() - pd.Timedelta(days=3650)
+                ).strftime("%Y-%m-%d")
             resp = self._query("hk/company/repurchase", params)
             if resp.get("code") != 1:
                 return pd.DataFrame()
@@ -4873,22 +6147,42 @@ class LixingerDataSource(AbstractDataSource):
                 return pd.DataFrame()
             df = pd.json_normalize(data)
             col_map = {
-                "methodOfRepurchase": "method", "highestPrice": "highest_price",
-                "lowestPrice": "lowest_price", "avgPrice": "avg_price", "num": "shares",
-                "totalPaid": "total_amount", "numPurchasedInYearSinceResolution": "year_total_shares",
+                "methodOfRepurchase": "method",
+                "highestPrice": "highest_price",
+                "lowestPrice": "lowest_price",
+                "avgPrice": "avg_price",
+                "num": "shares",
+                "totalPaid": "total_amount",
+                "numPurchasedInYearSinceResolution": "year_total_shares",
                 "ratioPurchasedSinceResolution": "ratio_shares",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" in df.columns:
                 df = self._set_datetime_index(df, "date")
-            num_cols = ["highest_price", "lowest_price", "avg_price", "shares", "total_amount", "year_total_shares", "ratio_shares"]
+            num_cols = [
+                "highest_price",
+                "lowest_price",
+                "avg_price",
+                "shares",
+                "total_amount",
+                "year_total_shares",
+                "ratio_shares",
+            ]
             df = self._to_numeric_cols(df, [c for c in num_cols if c in df.columns])
             return df.sort_index() if not df.empty else df
         except Exception as e:
             logger.error("get_hk_repurchase failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_hk_shareholders_equity_change(self, date: str | None = None, start_date: str | None = None, end_date: str | None = None, symbol: str | None = None) -> pd.DataFrame:
+    def get_hk_shareholders_equity_change(
+        self,
+        date: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        symbol: str | None = None,
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {}
@@ -4911,7 +6205,9 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_hk_shareholders_equity_change failed: %s", e)
             return pd.DataFrame()
 
-    def get_hk_short_selling(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_hk_short_selling(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"stockCode": symbol}
@@ -4920,7 +6216,9 @@ class LixingerDataSource(AbstractDataSource):
             if end_date:
                 params["endDate"] = end_date
             if not start_date:
-                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                params["startDate"] = (
+                    pd.Timestamp.today() - pd.Timedelta(days=3650)
+                ).strftime("%Y-%m-%d")
             resp = self._query("hk/company/short-selling", params)
             if resp.get("code") != 1:
                 return pd.DataFrame()
@@ -4928,8 +6226,14 @@ class LixingerDataSource(AbstractDataSource):
             if not data:
                 return pd.DataFrame()
             df = pd.json_normalize(data)
-            col_map = {"date": "date", "shares": "short_shares", "shareMoney": "short_amount"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            col_map = {
+                "date": "date",
+                "shares": "short_shares",
+                "shareMoney": "short_amount",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" in df.columns:
                 df = self._set_datetime_index(df, "date")
             df = self._to_numeric_cols(df, ["short_shares", "short_amount"])
@@ -4938,7 +6242,9 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_hk_short_selling failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_hk_split(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_hk_split(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"stockCode": symbol}
@@ -4947,7 +6253,9 @@ class LixingerDataSource(AbstractDataSource):
             if end_date:
                 params["endDate"] = end_date
             if not start_date:
-                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                params["startDate"] = (
+                    pd.Timestamp.today() - pd.Timedelta(days=3650)
+                ).strftime("%Y-%m-%d")
             resp = self._query("hk/company/split", params)
             if resp.get("code") != 1:
                 return pd.DataFrame()
@@ -4955,8 +6263,15 @@ class LixingerDataSource(AbstractDataSource):
             if not data:
                 return pd.DataFrame()
             df = pd.json_normalize(data)
-            col_map = {"date": "date", "exDate": "ex_date", "content": "content", "splitRatio": "split_ratio"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            col_map = {
+                "date": "date",
+                "exDate": "ex_date",
+                "content": "content",
+                "splitRatio": "split_ratio",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" in df.columns:
                 df = self._set_datetime_index(df, "date")
             df = self._to_numeric_cols(df, ["split_ratio"])
@@ -4965,7 +6280,9 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_hk_split failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_hk_fund_collection_shareholders(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_hk_fund_collection_shareholders(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"stockCode": symbol}
@@ -4974,7 +6291,9 @@ class LixingerDataSource(AbstractDataSource):
             if end_date:
                 params["endDate"] = end_date
             if not start_date:
-                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                params["startDate"] = (
+                    pd.Timestamp.today() - pd.Timedelta(days=3650)
+                ).strftime("%Y-%m-%d")
             resp = self._query("hk/company/fund-collection-shareholders", params)
             if resp.get("code") != 1:
                 return pd.DataFrame()
@@ -4982,17 +6301,29 @@ class LixingerDataSource(AbstractDataSource):
             if not data:
                 return pd.DataFrame()
             df = pd.json_normalize(data)
-            col_map = {"date": "date", "marketCap": "market_cap", "name": "name", "holdings": "holdings", "fundCollectionCode": "fund_collection_code"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            col_map = {
+                "date": "date",
+                "marketCap": "market_cap",
+                "name": "name",
+                "holdings": "holdings",
+                "fundCollectionCode": "fund_collection_code",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" in df.columns:
                 df = self._set_datetime_index(df, "date")
             df = self._to_numeric_cols(df, ["market_cap", "holdings"])
             return df.sort_index() if not df.empty else df
         except Exception as e:
-            logger.error("get_hk_fund_collection_shareholders failed for %s: %s", symbol, e)
+            logger.error(
+                "get_hk_fund_collection_shareholders failed for %s: %s", symbol, e
+            )
             return pd.DataFrame()
 
-    def get_hk_fund_shareholders(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_hk_fund_shareholders(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"stockCode": symbol}
@@ -5001,7 +6332,9 @@ class LixingerDataSource(AbstractDataSource):
             if end_date:
                 params["endDate"] = end_date
             if not start_date:
-                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                params["startDate"] = (
+                    pd.Timestamp.today() - pd.Timedelta(days=3650)
+                ).strftime("%Y-%m-%d")
             resp = self._query("hk/company/fund-shareholders", params)
             if resp.get("code") != 1:
                 return pd.DataFrame()
@@ -5009,11 +6342,22 @@ class LixingerDataSource(AbstractDataSource):
             if not data:
                 return pd.DataFrame()
             df = pd.json_normalize(data)
-            col_map = {"date": "date", "fundCode": "fund_code", "marketCap": "market_cap", "marketCapRank": "market_cap_rank", "holdings": "holdings", "netValueRatio": "net_value_ratio"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            col_map = {
+                "date": "date",
+                "fundCode": "fund_code",
+                "marketCap": "market_cap",
+                "marketCapRank": "market_cap_rank",
+                "holdings": "holdings",
+                "netValueRatio": "net_value_ratio",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" in df.columns:
                 df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["market_cap", "market_cap_rank", "holdings", "net_value_ratio"])
+            df = self._to_numeric_cols(
+                df, ["market_cap", "market_cap_rank", "holdings", "net_value_ratio"]
+            )
             return df.sort_index() if not df.empty else df
         except Exception as e:
             logger.error("get_hk_fund_shareholders failed for %s: %s", symbol, e)
@@ -5036,14 +6380,34 @@ class LixingerDataSource(AbstractDataSource):
             if not data:
                 return pd.DataFrame()
             df = pd.json_normalize(data)
-            col_map = {"name": "name", "stockCode": "code", "areaCode": "area_code", "market": "market", "fsTableType": "fs_table_type", "source": "source", "currency": "currency", "series": "series", "launchDate": "launch_date", "rebalancingFrequency": "rebalancing_freq", "caculationMethod": "calc_method"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            col_map = {
+                "name": "name",
+                "stockCode": "code",
+                "areaCode": "area_code",
+                "market": "market",
+                "fsTableType": "fs_table_type",
+                "source": "source",
+                "currency": "currency",
+                "series": "series",
+                "launchDate": "launch_date",
+                "rebalancingFrequency": "rebalancing_freq",
+                "caculationMethod": "calc_method",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             return df
         except Exception as e:
             logger.error("get_hk_index_info failed: %s", e)
             return pd.DataFrame()
 
-    def get_hk_index_daily(self, symbol: str, start_date: str | None = None, end_date: str | None = None, price_type: str = "normal") -> pd.DataFrame:
+    def get_hk_index_daily(
+        self,
+        symbol: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        price_type: str = "normal",
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"stockCode": symbol, "type": price_type}
@@ -5058,17 +6422,32 @@ class LixingerDataSource(AbstractDataSource):
             if not data:
                 return pd.DataFrame()
             df = pd.json_normalize(data)
-            col_map = {"date": "date", "open": "open", "close": "close", "high": "high", "low": "low", "volume": "volume", "amount": "amount", "change": "change_pct"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            col_map = {
+                "date": "date",
+                "open": "open",
+                "close": "close",
+                "high": "high",
+                "low": "low",
+                "volume": "volume",
+                "amount": "amount",
+                "change": "change_pct",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" in df.columns:
                 df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["open", "close", "high", "low", "volume", "amount", "change_pct"])
+            df = self._to_numeric_cols(
+                df, ["open", "close", "high", "low", "volume", "amount", "change_pct"]
+            )
             return df.sort_index() if not df.empty else df
         except Exception as e:
             logger.error("get_hk_index_daily failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_hk_index_constituents(self, stock_codes: list[str] | None = None, date: str = "latest") -> pd.DataFrame:
+    def get_hk_index_constituents(
+        self, stock_codes: list[str] | None = None, date: str = "latest"
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"date": date}
@@ -5085,7 +6464,14 @@ class LixingerDataSource(AbstractDataSource):
                 idx_code = item.get("stockCode", "")
                 for c in item.get("constituents", []):
                     if isinstance(c, dict):
-                        results.append({"index_code": idx_code, "symbol": c.get("stockCode", ""), "area_code": c.get("areaCode", ""), "market": c.get("market", "")})
+                        results.append(
+                            {
+                                "index_code": idx_code,
+                                "symbol": c.get("stockCode", ""),
+                                "area_code": c.get("areaCode", ""),
+                                "market": c.get("market", ""),
+                            }
+                        )
             if not results:
                 return pd.DataFrame()
             return pd.DataFrame(results)
@@ -5093,7 +6479,13 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_hk_index_constituents failed: %s", e)
             return pd.DataFrame()
 
-    def get_hk_index_drawdown(self, symbol: str, start_date: str | None = None, end_date: str | None = None, granularity: str = "y") -> pd.DataFrame:
+    def get_hk_index_drawdown(
+        self,
+        symbol: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        granularity: str = "y",
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"stockCode": symbol, "granularity": granularity}
@@ -5102,7 +6494,9 @@ class LixingerDataSource(AbstractDataSource):
             if end_date:
                 params["endDate"] = end_date
             if not start_date:
-                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                params["startDate"] = (
+                    pd.Timestamp.today() - pd.Timedelta(days=3650)
+                ).strftime("%Y-%m-%d")
             resp = self._query("hk/index/drawdown", params)
             if resp.get("code") != 1:
                 return pd.DataFrame()
@@ -5111,7 +6505,9 @@ class LixingerDataSource(AbstractDataSource):
                 return pd.DataFrame()
             df = pd.json_normalize(data)
             col_map = {"date": "date", "value": "drawdown"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" in df.columns:
                 df = self._set_datetime_index(df, "date")
             df = self._to_numeric_cols(df, ["drawdown"])
@@ -5120,10 +6516,20 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_hk_index_drawdown failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_hk_index_fs_hybrid(self, stock_codes: list[str], metrics_list: list[str], date: str | None = None, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_hk_index_fs_hybrid(
+        self,
+        stock_codes: list[str],
+        metrics_list: list[str],
+        date: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
         self._require_available()
         try:
-            params = {"stockCodes": stock_codes[:1] if start_date else stock_codes[:100], "metricsList": metrics_list}
+            params = {
+                "stockCodes": stock_codes[:1] if start_date else stock_codes[:100],
+                "metricsList": metrics_list,
+            }
             if date:
                 params["date"] = date
             if start_date:
@@ -5144,10 +6550,20 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_hk_index_fs_hybrid failed: %s", e)
             return pd.DataFrame()
 
-    def get_hk_index_fundamental(self, stock_codes: list[str], metrics_list: list[str], date: str | None = None, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_hk_index_fundamental(
+        self,
+        stock_codes: list[str],
+        metrics_list: list[str],
+        date: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
         self._require_available()
         try:
-            params = {"stockCodes": stock_codes[:1] if start_date else stock_codes[:100], "metricsList": metrics_list}
+            params = {
+                "stockCodes": stock_codes[:1] if start_date else stock_codes[:100],
+                "metricsList": metrics_list,
+            }
             if date:
                 params["date"] = date
             if start_date:
@@ -5168,7 +6584,9 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_hk_index_fundamental failed: %s", e)
             return pd.DataFrame()
 
-    def get_hk_index_mutual_market(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_hk_index_mutual_market(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"stockCode": symbol}
@@ -5177,7 +6595,9 @@ class LixingerDataSource(AbstractDataSource):
             if end_date:
                 params["endDate"] = end_date
             if not start_date:
-                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=365)).strftime("%Y-%m-%d")
+                params["startDate"] = (
+                    pd.Timestamp.today() - pd.Timedelta(days=365)
+                ).strftime("%Y-%m-%d")
             resp = self._query("hk/index/mutual-market", params)
             if resp.get("code") != 1:
                 return pd.DataFrame()
@@ -5185,8 +6605,14 @@ class LixingerDataSource(AbstractDataSource):
             if not data:
                 return pd.DataFrame()
             df = pd.json_normalize(data)
-            col_map = {"date": "date", "shareholdingsMoney": "hold_amount", "shareholdingsMoneyToMarketCap": "hold_amount_ratio"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            col_map = {
+                "date": "date",
+                "shareholdingsMoney": "hold_amount",
+                "shareholdingsMoneyToMarketCap": "hold_amount_ratio",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" in df.columns:
                 df = self._set_datetime_index(df, "date")
             df = self._to_numeric_cols(df, ["hold_amount", "hold_amount_ratio"])
@@ -5205,14 +6631,28 @@ class LixingerDataSource(AbstractDataSource):
             if not data:
                 return pd.DataFrame()
             df = pd.json_normalize(data)
-            col_map = {"name": "name", "stockCode": "symbol", "shortName": "short_name", "areaCode": "area_code", "market": "market", "exchange": "exchange"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            col_map = {
+                "name": "name",
+                "stockCode": "symbol",
+                "shortName": "short_name",
+                "areaCode": "area_code",
+                "market": "market",
+                "exchange": "exchange",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             return df
         except Exception as e:
             logger.error("get_hk_index_tracking_fund failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_hk_industry_info(self, source: str = "hsi", level: str | None = "one", stock_codes: list[str] | None = None) -> pd.DataFrame:
+    def get_hk_industry_info(
+        self,
+        source: str = "hsi",
+        level: str | None = "one",
+        stock_codes: list[str] | None = None,
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"source": source}
@@ -5227,14 +6667,28 @@ class LixingerDataSource(AbstractDataSource):
             if not data:
                 return pd.DataFrame()
             df = pd.json_normalize(data)
-            col_map = {"stockCode": "code", "name": "name", "launchDate": "launch_date", "areaCode": "area_code", "market": "market", "fsTableType": "fs_table_type", "level": "level", "source": "source", "currency": "currency"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            col_map = {
+                "stockCode": "code",
+                "name": "name",
+                "launchDate": "launch_date",
+                "areaCode": "area_code",
+                "market": "market",
+                "fsTableType": "fs_table_type",
+                "level": "level",
+                "source": "source",
+                "currency": "currency",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             return df
         except Exception as e:
             logger.error("get_hk_industry_info failed: %s", e)
             return pd.DataFrame()
 
-    def get_hk_industry_constituents_hsi(self, stock_codes: list[str] | None = None, date: str = "latest") -> pd.DataFrame:
+    def get_hk_industry_constituents_hsi(
+        self, stock_codes: list[str] | None = None, date: str = "latest"
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"date": date}
@@ -5251,7 +6705,14 @@ class LixingerDataSource(AbstractDataSource):
                 idx_code = item.get("stockCode", "")
                 for c in item.get("constituents", []):
                     if isinstance(c, dict):
-                        results.append({"index_code": idx_code, "symbol": c.get("stockCode", ""), "area_code": c.get("areaCode", ""), "market": c.get("market", "")})
+                        results.append(
+                            {
+                                "index_code": idx_code,
+                                "symbol": c.get("stockCode", ""),
+                                "area_code": c.get("areaCode", ""),
+                                "market": c.get("market", ""),
+                            }
+                        )
             if not results:
                 return pd.DataFrame()
             return pd.DataFrame(results)
@@ -5259,10 +6720,20 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_hk_industry_constituents_hsi failed: %s", e)
             return pd.DataFrame()
 
-    def get_hk_industry_fs_hsi_hybrid(self, stock_codes: list[str], metrics_list: list[str], date: str | None = None, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_hk_industry_fs_hsi_hybrid(
+        self,
+        stock_codes: list[str],
+        metrics_list: list[str],
+        date: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
         self._require_available()
         try:
-            params = {"stockCodes": stock_codes[:1] if start_date else stock_codes[:100], "metricsList": metrics_list}
+            params = {
+                "stockCodes": stock_codes[:1] if start_date else stock_codes[:100],
+                "metricsList": metrics_list,
+            }
             if date:
                 params["date"] = date
             if start_date:
@@ -5283,10 +6754,20 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_hk_industry_fs_hsi_hybrid failed: %s", e)
             return pd.DataFrame()
 
-    def get_hk_industry_fundamental_hsi(self, stock_codes: list[str], metrics_list: list[str], date: str | None = None, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_hk_industry_fundamental_hsi(
+        self,
+        stock_codes: list[str],
+        metrics_list: list[str],
+        date: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
         self._require_available()
         try:
-            params = {"stockCodes": stock_codes[:1] if start_date else stock_codes[:100], "metricsList": metrics_list}
+            params = {
+                "stockCodes": stock_codes[:1] if start_date else stock_codes[:100],
+                "metricsList": metrics_list,
+            }
             if date:
                 params["date"] = date
             if start_date:
@@ -5310,7 +6791,9 @@ class LixingerDataSource(AbstractDataSource):
     def get_hk_industry_hot_mm_ah_hsi(self, stock_codes: list[str]) -> pd.DataFrame:
         self._require_available()
         try:
-            resp = self._query("hk/industry/hot/mm_ah/hsi", {"stockCodes": stock_codes[:100]})
+            resp = self._query(
+                "hk/industry/hot/mm_ah/hsi", {"stockCodes": stock_codes[:100]}
+            )
             if resp.get("code") != 1:
                 return pd.DataFrame()
             data = resp.get("data", [])
@@ -5318,23 +6801,36 @@ class LixingerDataSource(AbstractDataSource):
                 return pd.DataFrame()
             df = pd.json_normalize(data)
             col_map = {
-                "stockCode": "symbol", "last_data_date": "date", "mm_sha": "hold_amount",
-                "mm_sha_mc_r": "hold_market_cap_ratio", "mm_sh_nba_d1": "net_buy_d1",
-                "mm_sh_nba_d5": "net_buy_d5", "mm_sh_nba_d20": "net_buy_d20",
-                "mm_sh_nba_d60": "net_buy_d60", "mm_sh_nba_d120": "net_buy_d120",
-                "mm_sh_nba_d240": "net_buy_d240", "mm_sh_nba_ys": "net_buy_ytd",
-                "mm_sha_mc_rc_d1": "hold_change_d1", "mm_sha_mc_rc_d5": "hold_change_d5",
-                "mm_sha_mc_rc_d20": "hold_change_d20", "mm_sha_mc_rc_d60": "hold_change_d60",
-                "mm_sha_mc_rc_d120": "hold_change_d120", "mm_sha_mc_rc_d240": "hold_change_d240",
+                "stockCode": "symbol",
+                "last_data_date": "date",
+                "mm_sha": "hold_amount",
+                "mm_sha_mc_r": "hold_market_cap_ratio",
+                "mm_sh_nba_d1": "net_buy_d1",
+                "mm_sh_nba_d5": "net_buy_d5",
+                "mm_sh_nba_d20": "net_buy_d20",
+                "mm_sh_nba_d60": "net_buy_d60",
+                "mm_sh_nba_d120": "net_buy_d120",
+                "mm_sh_nba_d240": "net_buy_d240",
+                "mm_sh_nba_ys": "net_buy_ytd",
+                "mm_sha_mc_rc_d1": "hold_change_d1",
+                "mm_sha_mc_rc_d5": "hold_change_d5",
+                "mm_sha_mc_rc_d20": "hold_change_d20",
+                "mm_sha_mc_rc_d60": "hold_change_d60",
+                "mm_sha_mc_rc_d120": "hold_change_d120",
+                "mm_sha_mc_rc_d240": "hold_change_d240",
                 "mm_sha_mc_rc_ys": "hold_change_ytd",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             return df
         except Exception as e:
             logger.error("get_hk_industry_hot_mm_ah_hsi failed: %s", e)
             return pd.DataFrame()
 
-    def get_hk_industry_mutual_market_hsi(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_hk_industry_mutual_market_hsi(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"stockCode": symbol}
@@ -5343,7 +6839,9 @@ class LixingerDataSource(AbstractDataSource):
             if end_date:
                 params["endDate"] = end_date
             if not start_date:
-                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=365)).strftime("%Y-%m-%d")
+                params["startDate"] = (
+                    pd.Timestamp.today() - pd.Timedelta(days=365)
+                ).strftime("%Y-%m-%d")
             resp = self._query("hk/industry/mutual-market/hsi", params)
             if resp.get("code") != 1:
                 return pd.DataFrame()
@@ -5351,26 +6849,48 @@ class LixingerDataSource(AbstractDataSource):
             if not data:
                 return pd.DataFrame()
             df = pd.json_normalize(data)
-            col_map = {"date": "date", "shareholdingsMoney": "hold_amount", "shareholdingsMoneyToMarketCap": "hold_amount_ratio"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            col_map = {
+                "date": "date",
+                "shareholdingsMoney": "hold_amount",
+                "shareholdingsMoneyToMarketCap": "hold_amount_ratio",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" in df.columns:
                 df = self._set_datetime_index(df, "date")
             df = self._to_numeric_cols(df, ["hold_amount", "hold_amount_ratio"])
             return df.sort_index() if not df.empty else df
         except Exception as e:
-            logger.error("get_hk_industry_mutual_market_hsi failed for %s: %s", symbol, e)
+            logger.error(
+                "get_hk_industry_mutual_market_hsi failed for %s: %s", symbol, e
+            )
             return pd.DataFrame()
 
     # =========================================================================
     # 11. macro 扩展 API
     # =========================================================================
 
-    def _macro_query(self, api_suffix: str, area_code: str, metrics_list: list[str], start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def _macro_query(
+        self,
+        api_suffix: str,
+        area_code: str,
+        metrics_list: list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
         if not start_date:
-            start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+            start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime(
+                "%Y-%m-%d"
+            )
         if not end_date:
             end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
-        params = {"areaCode": area_code, "metricsList": metrics_list, "startDate": start_date, "endDate": end_date}
+        params = {
+            "areaCode": area_code,
+            "metricsList": metrics_list,
+            "startDate": start_date,
+            "endDate": end_date,
+        }
         resp = self._query(api_suffix, params)
         if resp.get("code") != 1:
             return pd.DataFrame()
@@ -5384,86 +6904,168 @@ class LixingerDataSource(AbstractDataSource):
         df = self._to_numeric_cols(df, numeric_cols)
         return df.sort_index() if not df.empty else df
 
-    def get_bop(self, start_date=None, end_date=None, metrics_list: list[str] | None = None) -> pd.DataFrame:
+    def get_bop(
+        self, start_date=None, end_date=None, metrics_list: list[str] | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
-            return self._macro_query("macro/bop", "cn", metrics_list or ["m.bop_cura.t"], start_date, end_date)
+            return self._macro_query(
+                "macro/bop",
+                "cn",
+                metrics_list or ["m.bop_cura.t"],
+                start_date,
+                end_date,
+            )
         except Exception as e:
             logger.error("get_bop failed: %s", e)
             return pd.DataFrame()
 
-    def get_central_bank_balance_sheet(self, start_date=None, end_date=None, metrics_list: list[str] | None = None) -> pd.DataFrame:
+    def get_central_bank_balance_sheet(
+        self, start_date=None, end_date=None, metrics_list: list[str] | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
-            return self._macro_query("macro/central-bank-balance-sheet", "cn", metrics_list or ["m.t_a.t"], start_date, end_date)
+            return self._macro_query(
+                "macro/central-bank-balance-sheet",
+                "cn",
+                metrics_list or ["m.t_a.t"],
+                start_date,
+                end_date,
+            )
         except Exception as e:
             logger.error("get_central_bank_balance_sheet failed: %s", e)
             return pd.DataFrame()
 
-    def get_credit_securities_account(self, start_date=None, end_date=None, metrics_list: list[str] | None = None) -> pd.DataFrame:
+    def get_credit_securities_account(
+        self, start_date=None, end_date=None, metrics_list: list[str] | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
-            return self._macro_query("macro/credit-securities-account", "cn", metrics_list or ["ncsa"], start_date, end_date)
+            return self._macro_query(
+                "macro/credit-securities-account",
+                "cn",
+                metrics_list or ["ncsa"],
+                start_date,
+                end_date,
+            )
         except Exception as e:
             logger.error("get_credit_securities_account failed: %s", e)
             return pd.DataFrame()
 
-    def get_domestic_debt_securities(self, start_date=None, end_date=None, metrics_list: list[str] | None = None) -> pd.DataFrame:
+    def get_domestic_debt_securities(
+        self, start_date=None, end_date=None, metrics_list: list[str] | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
-            return self._macro_query("macro/domestic-debt-securities", "cn", metrics_list or ["m.gs_i.t"], start_date, end_date)
+            return self._macro_query(
+                "macro/domestic-debt-securities",
+                "cn",
+                metrics_list or ["m.gs_i.t"],
+                start_date,
+                end_date,
+            )
         except Exception as e:
             logger.error("get_domestic_debt_securities failed: %s", e)
             return pd.DataFrame()
 
-    def get_domestic_trade(self, start_date=None, end_date=None, metrics_list: list[str] | None = None) -> pd.DataFrame:
+    def get_domestic_trade(
+        self, start_date=None, end_date=None, metrics_list: list[str] | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
-            return self._macro_query("macro/domestic-trade", "cn", metrics_list or ["m.src.t"], start_date, end_date)
+            return self._macro_query(
+                "macro/domestic-trade",
+                "cn",
+                metrics_list or ["m.src.t"],
+                start_date,
+                end_date,
+            )
         except Exception as e:
             logger.error("get_domestic_trade failed: %s", e)
             return pd.DataFrame()
 
-    def get_energy(self, start_date=None, end_date=None, metrics_list: list[str] | None = None) -> pd.DataFrame:
+    def get_energy(
+        self, start_date=None, end_date=None, metrics_list: list[str] | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
-            return self._macro_query("macro/energy", "cn", metrics_list or ["m.ep.t"], start_date, end_date)
+            return self._macro_query(
+                "macro/energy", "cn", metrics_list or ["m.ep.t"], start_date, end_date
+            )
         except Exception as e:
             logger.error("get_energy failed: %s", e)
             return pd.DataFrame()
 
-    def get_foreign_assets(self, start_date=None, end_date=None, metrics_list: list[str] | None = None) -> pd.DataFrame:
+    def get_foreign_assets(
+        self, start_date=None, end_date=None, metrics_list: list[str] | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
-            return self._macro_query("macro/foreign-assets", "cn", metrics_list or ["m.f_e.t"], start_date, end_date)
+            return self._macro_query(
+                "macro/foreign-assets",
+                "cn",
+                metrics_list or ["m.f_e.t"],
+                start_date,
+                end_date,
+            )
         except Exception as e:
             logger.error("get_foreign_assets failed: %s", e)
             return pd.DataFrame()
 
-    def get_industrialization(self, start_date=None, end_date=None, metrics_list: list[str] | None = None) -> pd.DataFrame:
+    def get_industrialization(
+        self, start_date=None, end_date=None, metrics_list: list[str] | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
-            return self._macro_query("macro/industrialization", "cn", metrics_list or ["m.adsietp.t"], start_date, end_date)
+            return self._macro_query(
+                "macro/industrialization",
+                "cn",
+                metrics_list or ["m.adsietp.t"],
+                start_date,
+                end_date,
+            )
         except Exception as e:
             logger.error("get_industrialization failed: %s", e)
             return pd.DataFrame()
 
-    def get_investment_in_fixed_assets(self, start_date=None, end_date=None, metrics_list: list[str] | None = None) -> pd.DataFrame:
+    def get_investment_in_fixed_assets(
+        self, start_date=None, end_date=None, metrics_list: list[str] | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
-            return self._macro_query("macro/investment-in-fixed-assets", "cn", metrics_list or ["m.fai_ef.t"], start_date, end_date)
+            return self._macro_query(
+                "macro/investment-in-fixed-assets",
+                "cn",
+                metrics_list or ["m.fai_ef.t"],
+                start_date,
+                end_date,
+            )
         except Exception as e:
             logger.error("get_investment_in_fixed_assets failed: %s", e)
             return pd.DataFrame()
 
-    def get_investor(self, start_date=None, end_date=None, granularity: str = "m", metrics_list: list[str] | None = None) -> pd.DataFrame:
+    def get_investor(
+        self,
+        start_date=None,
+        end_date=None,
+        granularity: str = "m",
+        metrics_list: list[str] | None = None,
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             if not start_date:
-                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime(
+                    "%Y-%m-%d"
+                )
             if not end_date:
                 end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
-            params = {"areaCode": "cn", "metricsList": metrics_list or ["ni"], "startDate": start_date, "endDate": end_date, "granularity": granularity}
+            params = {
+                "areaCode": "cn",
+                "metricsList": metrics_list or ["ni"],
+                "startDate": start_date,
+                "endDate": end_date,
+                "granularity": granularity,
+            }
             resp = self._query("macro/investor", params)
             if resp.get("code") != 1:
                 return pd.DataFrame()
@@ -5478,18 +7080,38 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_investor failed: %s", e)
             return pd.DataFrame()
 
-    def get_leverage_ratio(self, start_date=None, end_date=None, metrics_list: list[str] | None = None) -> pd.DataFrame:
+    def get_leverage_ratio(
+        self, start_date=None, end_date=None, metrics_list: list[str] | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
-            return self._macro_query("macro/leverage-ratio", "cn", metrics_list or ["lr_h"], start_date, end_date)
+            return self._macro_query(
+                "macro/leverage-ratio",
+                "cn",
+                metrics_list or ["lr_h"],
+                start_date,
+                end_date,
+            )
         except Exception as e:
             logger.error("get_leverage_ratio failed: %s", e)
             return pd.DataFrame()
 
-    def get_national_debt(self, area_code: str = "cn", start_date=None, end_date=None, metrics_list: list[str] | None = None) -> pd.DataFrame:
+    def get_national_debt(
+        self,
+        area_code: str = "cn",
+        start_date=None,
+        end_date=None,
+        metrics_list: list[str] | None = None,
+    ) -> pd.DataFrame:
         self._require_available()
         try:
-            return self._macro_query("macro/national-debt", area_code, metrics_list or ["tcm_y10"], start_date, end_date)
+            return self._macro_query(
+                "macro/national-debt",
+                area_code,
+                metrics_list or ["tcm_y10"],
+                start_date,
+                end_date,
+            )
         except Exception as e:
             logger.error("get_national_debt failed: %s", e)
             return pd.DataFrame()
@@ -5497,31 +7119,57 @@ class LixingerDataSource(AbstractDataSource):
     def get_natural_gas(self, start_date=None, end_date=None) -> pd.DataFrame:
         self._require_available()
         try:
-            return self._macro_query("macro/natural-gas", "us", ["hh_ng_sp"], start_date, end_date)
+            return self._macro_query(
+                "macro/natural-gas", "us", ["hh_ng_sp"], start_date, end_date
+            )
         except Exception as e:
             logger.error("get_natural_gas failed: %s", e)
             return pd.DataFrame()
 
-    def get_non_ferrous_metals(self, start_date=None, end_date=None, metrics_list: list[str] | None = None) -> pd.DataFrame:
+    def get_non_ferrous_metals(
+        self, start_date=None, end_date=None, metrics_list: list[str] | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
-            return self._macro_query("macro/non-ferrous-metals", "us", metrics_list or ["l_cu_p"], start_date, end_date)
+            return self._macro_query(
+                "macro/non-ferrous-metals",
+                "us",
+                metrics_list or ["l_cu_p"],
+                start_date,
+                end_date,
+            )
         except Exception as e:
             logger.error("get_non_ferrous_metals failed: %s", e)
             return pd.DataFrame()
 
-    def get_official_reserve_assets(self, start_date=None, end_date=None, metrics_list: list[str] | None = None) -> pd.DataFrame:
+    def get_official_reserve_assets(
+        self, start_date=None, end_date=None, metrics_list: list[str] | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
-            return self._macro_query("macro/official-reserve-assets", "cn", metrics_list or ["m.ora.t"], start_date, end_date)
+            return self._macro_query(
+                "macro/official-reserve-assets",
+                "cn",
+                metrics_list or ["m.ora.t"],
+                start_date,
+                end_date,
+            )
         except Exception as e:
             logger.error("get_official_reserve_assets failed: %s", e)
             return pd.DataFrame()
 
-    def get_petroleum(self, start_date=None, end_date=None, metrics_list: list[str] | None = None) -> pd.DataFrame:
+    def get_petroleum(
+        self, start_date=None, end_date=None, metrics_list: list[str] | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
-            return self._macro_query("macro/petroleum", "us", metrics_list or ["y.w_petaol_sto.t"], start_date, end_date)
+            return self._macro_query(
+                "macro/petroleum",
+                "us",
+                metrics_list or ["y.w_petaol_sto.t"],
+                start_date,
+                end_date,
+            )
         except Exception as e:
             logger.error("get_petroleum failed: %s", e)
             return pd.DataFrame()
@@ -5529,47 +7177,89 @@ class LixingerDataSource(AbstractDataSource):
     def get_platinum_price(self, start_date=None, end_date=None) -> pd.DataFrame:
         self._require_available()
         try:
-            return self._macro_query("macro/platinum-price", "us", ["pl_usd"], start_date, end_date)
+            return self._macro_query(
+                "macro/platinum-price", "us", ["pl_usd"], start_date, end_date
+            )
         except Exception as e:
             logger.error("get_platinum_price failed: %s", e)
             return pd.DataFrame()
 
-    def get_population(self, start_date=None, end_date=None, metrics_list: list[str] | None = None) -> pd.DataFrame:
+    def get_population(
+        self, start_date=None, end_date=None, metrics_list: list[str] | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
-            return self._macro_query("macro/population", "cn", metrics_list or ["y.tp.t"], start_date, end_date)
+            return self._macro_query(
+                "macro/population",
+                "cn",
+                metrics_list or ["y.tp.t"],
+                start_date,
+                end_date,
+            )
         except Exception as e:
             logger.error("get_population failed: %s", e)
             return pd.DataFrame()
 
-    def get_real_estate(self, start_date=None, end_date=None, metrics_list: list[str] | None = None) -> pd.DataFrame:
+    def get_real_estate(
+        self, start_date=None, end_date=None, metrics_list: list[str] | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
-            return self._macro_query("macro/real-estate", "cn", metrics_list or ["m.rei.t"], start_date, end_date)
+            return self._macro_query(
+                "macro/real-estate",
+                "cn",
+                metrics_list or ["m.rei.t"],
+                start_date,
+                end_date,
+            )
         except Exception as e:
             logger.error("get_real_estate failed: %s", e)
             return pd.DataFrame()
 
-    def get_required_reserves(self, start_date=None, end_date=None, metrics_list: list[str] | None = None) -> pd.DataFrame:
+    def get_required_reserves(
+        self, start_date=None, end_date=None, metrics_list: list[str] | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
-            return self._macro_query("macro/required-reserves", "cn", metrics_list or ["lfi_drr"], start_date, end_date)
+            return self._macro_query(
+                "macro/required-reserves",
+                "cn",
+                metrics_list or ["lfi_drr"],
+                start_date,
+                end_date,
+            )
         except Exception as e:
             logger.error("get_required_reserves failed: %s", e)
             return pd.DataFrame()
 
-    def get_rmb_deposits(self, start_date=None, end_date=None, metrics_list: list[str] | None = None) -> pd.DataFrame:
+    def get_rmb_deposits(
+        self, start_date=None, end_date=None, metrics_list: list[str] | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
-            return self._macro_query("macro/rmb-deposits", "cn", metrics_list or ["m.rmb_d.t"], start_date, end_date)
+            return self._macro_query(
+                "macro/rmb-deposits",
+                "cn",
+                metrics_list or ["m.rmb_d.t"],
+                start_date,
+                end_date,
+            )
         except Exception as e:
             logger.error("get_rmb_deposits failed: %s", e)
             return pd.DataFrame()
 
-    def get_rmb_loans(self, start_date=None, end_date=None, metrics_list: list[str] | None = None) -> pd.DataFrame:
+    def get_rmb_loans(
+        self, start_date=None, end_date=None, metrics_list: list[str] | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
-            return self._macro_query("macro/rmb-loans", "cn", metrics_list or ["m.rmb_l.t"], start_date, end_date)
+            return self._macro_query(
+                "macro/rmb-loans",
+                "cn",
+                metrics_list or ["m.rmb_l.t"],
+                start_date,
+                end_date,
+            )
         except Exception as e:
             logger.error("get_rmb_loans failed: %s", e)
             return pd.DataFrame()
@@ -5578,10 +7268,14 @@ class LixingerDataSource(AbstractDataSource):
         self._require_available()
         try:
             if not start_date:
-                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime(
+                    "%Y-%m-%d"
+                )
             if not end_date:
                 end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
-            resp = self._query("macro/rmbidx", {"startDate": start_date, "endDate": end_date})
+            resp = self._query(
+                "macro/rmbidx", {"startDate": start_date, "endDate": end_date}
+            )
             if resp.get("code") != 1:
                 return pd.DataFrame()
             data = resp.get("data", [])
@@ -5598,23 +7292,41 @@ class LixingerDataSource(AbstractDataSource):
     def get_silver_price(self, start_date=None, end_date=None) -> pd.DataFrame:
         self._require_available()
         try:
-            return self._macro_query("macro/silver-price", "us", ["si_eur"], start_date, end_date)
+            return self._macro_query(
+                "macro/silver-price", "us", ["si_eur"], start_date, end_date
+            )
         except Exception as e:
             logger.error("get_silver_price failed: %s", e)
             return pd.DataFrame()
 
-    def get_stamp_duty(self, start_date=None, end_date=None, metrics_list: list[str] | None = None) -> pd.DataFrame:
+    def get_stamp_duty(
+        self, start_date=None, end_date=None, metrics_list: list[str] | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
-            return self._macro_query("macro/stamp-duty", "cn", metrics_list or ["sdsha"], start_date, end_date)
+            return self._macro_query(
+                "macro/stamp-duty",
+                "cn",
+                metrics_list or ["sdsha"],
+                start_date,
+                end_date,
+            )
         except Exception as e:
             logger.error("get_stamp_duty failed: %s", e)
             return pd.DataFrame()
 
-    def get_traffic_transportation(self, start_date=None, end_date=None, metrics_list: list[str] | None = None) -> pd.DataFrame:
+    def get_traffic_transportation(
+        self, start_date=None, end_date=None, metrics_list: list[str] | None = None
+    ) -> pd.DataFrame:
         self._require_available()
         try:
-            return self._macro_query("macro/traffic-transportation", "cn", metrics_list or ["m.rfv.t"], start_date, end_date)
+            return self._macro_query(
+                "macro/traffic-transportation",
+                "cn",
+                metrics_list or ["m.rfv.t"],
+                start_date,
+                end_date,
+            )
         except Exception as e:
             logger.error("get_traffic_transportation failed: %s", e)
             return pd.DataFrame()
@@ -5623,10 +7335,14 @@ class LixingerDataSource(AbstractDataSource):
         self._require_available()
         try:
             if not start_date:
-                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                start_date = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime(
+                    "%Y-%m-%d"
+                )
             if not end_date:
                 end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
-            resp = self._query("macro/usdx", {"startDate": start_date, "endDate": end_date})
+            resp = self._query(
+                "macro/usdx", {"startDate": start_date, "endDate": end_date}
+            )
             if resp.get("code") != 1:
                 return pd.DataFrame()
             data = resp.get("data", [])
@@ -5657,14 +7373,34 @@ class LixingerDataSource(AbstractDataSource):
             if not data:
                 return pd.DataFrame()
             df = pd.json_normalize(data)
-            col_map = {"name": "name", "stockCode": "code", "areaCode": "area_code", "market": "market", "fsTableType": "fs_table_type", "source": "source", "currency": "currency", "series": "series", "launchDate": "launch_date", "rebalancingFrequency": "rebalancing_freq", "caculationMethod": "calc_method"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            col_map = {
+                "name": "name",
+                "stockCode": "code",
+                "areaCode": "area_code",
+                "market": "market",
+                "fsTableType": "fs_table_type",
+                "source": "source",
+                "currency": "currency",
+                "series": "series",
+                "launchDate": "launch_date",
+                "rebalancingFrequency": "rebalancing_freq",
+                "caculationMethod": "calc_method",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             return df
         except Exception as e:
             logger.error("get_us_index_info failed: %s", e)
             return pd.DataFrame()
 
-    def get_us_index_daily(self, symbol: str, start_date: str | None = None, end_date: str | None = None, price_type: str = "normal") -> pd.DataFrame:
+    def get_us_index_daily(
+        self,
+        symbol: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        price_type: str = "normal",
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"stockCode": symbol, "type": price_type}
@@ -5679,17 +7415,32 @@ class LixingerDataSource(AbstractDataSource):
             if not data:
                 return pd.DataFrame()
             df = pd.json_normalize(data)
-            col_map = {"date": "date", "open": "open", "close": "close", "high": "high", "low": "low", "volume": "volume", "amount": "amount", "change": "change_pct"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            col_map = {
+                "date": "date",
+                "open": "open",
+                "close": "close",
+                "high": "high",
+                "low": "low",
+                "volume": "volume",
+                "amount": "amount",
+                "change": "change_pct",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" in df.columns:
                 df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["open", "close", "high", "low", "volume", "amount", "change_pct"])
+            df = self._to_numeric_cols(
+                df, ["open", "close", "high", "low", "volume", "amount", "change_pct"]
+            )
             return df.sort_index() if not df.empty else df
         except Exception as e:
             logger.error("get_us_index_daily failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_us_index_constituents(self, stock_codes: list[str] | None = None, date: str = "latest") -> pd.DataFrame:
+    def get_us_index_constituents(
+        self, stock_codes: list[str] | None = None, date: str = "latest"
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"date": date}
@@ -5706,7 +7457,14 @@ class LixingerDataSource(AbstractDataSource):
                 idx_code = item.get("stockCode", "")
                 for c in item.get("constituents", []):
                     if isinstance(c, dict):
-                        results.append({"index_code": idx_code, "symbol": c.get("stockCode", ""), "area_code": c.get("areaCode", ""), "market": c.get("market", "")})
+                        results.append(
+                            {
+                                "index_code": idx_code,
+                                "symbol": c.get("stockCode", ""),
+                                "area_code": c.get("areaCode", ""),
+                                "market": c.get("market", ""),
+                            }
+                        )
             if not results:
                 return pd.DataFrame()
             return pd.DataFrame(results)
@@ -5714,7 +7472,13 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_us_index_constituents failed: %s", e)
             return pd.DataFrame()
 
-    def get_us_index_drawdown(self, symbol: str, start_date: str | None = None, end_date: str | None = None, granularity: str = "y") -> pd.DataFrame:
+    def get_us_index_drawdown(
+        self,
+        symbol: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        granularity: str = "y",
+    ) -> pd.DataFrame:
         self._require_available()
         try:
             params = {"stockCode": symbol, "granularity": granularity}
@@ -5723,7 +7487,9 @@ class LixingerDataSource(AbstractDataSource):
             if end_date:
                 params["endDate"] = end_date
             if not start_date:
-                params["startDate"] = (pd.Timestamp.today() - pd.Timedelta(days=3650)).strftime("%Y-%m-%d")
+                params["startDate"] = (
+                    pd.Timestamp.today() - pd.Timedelta(days=3650)
+                ).strftime("%Y-%m-%d")
             resp = self._query("us/index/drawdown", params)
             if resp.get("code") != 1:
                 return pd.DataFrame()
@@ -5732,7 +7498,9 @@ class LixingerDataSource(AbstractDataSource):
                 return pd.DataFrame()
             df = pd.json_normalize(data)
             col_map = {"date": "date", "value": "drawdown"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" in df.columns:
                 df = self._set_datetime_index(df, "date")
             df = self._to_numeric_cols(df, ["drawdown"])
@@ -5741,10 +7509,20 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_us_index_drawdown failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_us_index_fs_non_financial(self, stock_codes: list[str], metrics_list: list[str], date: str | None = None, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_us_index_fs_non_financial(
+        self,
+        stock_codes: list[str],
+        metrics_list: list[str],
+        date: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
         self._require_available()
         try:
-            params = {"stockCodes": stock_codes[:1] if start_date else stock_codes[:100], "metricsList": metrics_list}
+            params = {
+                "stockCodes": stock_codes[:1] if start_date else stock_codes[:100],
+                "metricsList": metrics_list,
+            }
             if date:
                 params["date"] = date
             if start_date:
@@ -5765,10 +7543,20 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_us_index_fs_non_financial failed: %s", e)
             return pd.DataFrame()
 
-    def get_us_index_fundamental(self, stock_codes: list[str], metrics_list: list[str], date: str | None = None, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_us_index_fundamental(
+        self,
+        stock_codes: list[str],
+        metrics_list: list[str],
+        date: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
         self._require_available()
         try:
-            params = {"stockCodes": stock_codes[:1] if start_date else stock_codes[:100], "metricsList": metrics_list}
+            params = {
+                "stockCodes": stock_codes[:1] if start_date else stock_codes[:100],
+                "metricsList": metrics_list,
+            }
             if date:
                 params["date"] = date
             if start_date:
@@ -5800,13 +7588,25 @@ class LixingerDataSource(AbstractDataSource):
                 return pd.DataFrame()
             df = pd.json_normalize(data)
             col_map = {
-                "stockCode": "symbol", "last_data_date": "date", "cpc": "change_pct",
-                "cpc_fys": "change_ytd", "cpc_w1": "change_1w", "cpc_w2": "change_2w",
-                "cpc_m1": "change_1m", "cpc_m3": "change_3m", "cpc_m6": "change_6m",
-                "cpc_y1": "change_1y", "cp_cac_y2": "cagr_2y", "cp_cac_y3": "cagr_3y",
-                "cp_cac_y5": "cagr_5y", "cp_cac_y10": "cagr_10y", "cp_cac_fs": "cagr_since_launch",
+                "stockCode": "symbol",
+                "last_data_date": "date",
+                "cpc": "change_pct",
+                "cpc_fys": "change_ytd",
+                "cpc_w1": "change_1w",
+                "cpc_w2": "change_2w",
+                "cpc_m1": "change_1m",
+                "cpc_m3": "change_3m",
+                "cpc_m6": "change_6m",
+                "cpc_y1": "change_1y",
+                "cp_cac_y2": "cagr_2y",
+                "cp_cac_y3": "cagr_3y",
+                "cp_cac_y5": "cagr_5y",
+                "cp_cac_y10": "cagr_10y",
+                "cp_cac_fs": "cagr_since_launch",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             return df
         except Exception as e:
             logger.error("get_us_index_hot_cp failed: %s", e)
@@ -5815,7 +7615,9 @@ class LixingerDataSource(AbstractDataSource):
     def get_us_index_hot_ifet_sni(self, stock_codes: list[str]) -> pd.DataFrame:
         self._require_available()
         try:
-            resp = self._query("us/index/hot/ifet_sni", {"stockCodes": stock_codes[:100]})
+            resp = self._query(
+                "us/index/hot/ifet_sni", {"stockCodes": stock_codes[:100]}
+            )
             if resp.get("code") != 1:
                 return pd.DataFrame()
             data = resp.get("data", [])
@@ -5823,14 +7625,23 @@ class LixingerDataSource(AbstractDataSource):
                 return pd.DataFrame()
             df = pd.json_normalize(data)
             col_map = {
-                "stockCode": "symbol", "last_data_date": "date", "cpc": "change_pct",
-                "ifet_as": "fund_asset_scale", "ifet_sni_ytd": "net_inflow_d1",
-                "ifet_sni_w1": "net_inflow_w1", "ifet_sni_w2": "net_inflow_w2",
-                "ifet_ssni_m1": "net_inflow_m1", "ifet_sni_m3": "net_inflow_m3",
-                "ifet_sni_m6": "net_inflow_m6", "ifet_sni_y1": "net_inflow_y1",
-                "ifet_sni_y2": "net_inflow_y2", "ifet_sni_fys": "net_inflow_ytd",
+                "stockCode": "symbol",
+                "last_data_date": "date",
+                "cpc": "change_pct",
+                "ifet_as": "fund_asset_scale",
+                "ifet_sni_ytd": "net_inflow_d1",
+                "ifet_sni_w1": "net_inflow_w1",
+                "ifet_sni_w2": "net_inflow_w2",
+                "ifet_ssni_m1": "net_inflow_m1",
+                "ifet_sni_m3": "net_inflow_m3",
+                "ifet_sni_m6": "net_inflow_m6",
+                "ifet_sni_y1": "net_inflow_y1",
+                "ifet_sni_y2": "net_inflow_y2",
+                "ifet_sni_fys": "net_inflow_ytd",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             return df
         except Exception as e:
             logger.error("get_us_index_hot_ifet_sni failed: %s", e)
@@ -5846,16 +7657,25 @@ class LixingerDataSource(AbstractDataSource):
             if not data:
                 return pd.DataFrame()
             df = pd.json_normalize(data)
-            col_map = {"name": "name", "stockCode": "symbol", "shortName": "short_name", "areaCode": "area_code", "market": "market", "exchange": "exchange"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            col_map = {
+                "name": "name",
+                "stockCode": "symbol",
+                "shortName": "short_name",
+                "areaCode": "area_code",
+                "market": "market",
+                "exchange": "exchange",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             return df
         except Exception as e:
             logger.error("get_us_index_tracking_fund failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
 
-
 def init_lixinger_data_source() -> None:
     """初始化理杏仁数据源"""
     from .abstract_data_source import DataSourceContext
+
     DataSourceContext.set_data_source(LixingerDataSource())

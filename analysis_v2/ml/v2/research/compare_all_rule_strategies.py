@@ -16,6 +16,7 @@
         --data data_cache/ml_data/factors_weekly \
         --out data_cache/temp/research/all_strategies_15years.csv
 """
+
 from __future__ import annotations
 
 import argparse
@@ -55,9 +56,12 @@ PRED_N = 50
 MIN_POOL_SIZE = 50
 
 
-def load_historical_data(data_path: str, date_start: str = None, date_end: str = None) -> pd.DataFrame:
+def load_historical_data(
+    data_path: str, date_start: str = None, date_end: str = None
+) -> pd.DataFrame:
     """加载历史训练数据"""
     from v2.data.pit_panel import load_dataframe
+
     logger.info(f"加载历史数据: {data_path}")
 
     df = load_dataframe(data_path)
@@ -76,13 +80,19 @@ def load_historical_data(data_path: str, date_start: str = None, date_end: str =
     bad = []
     for d, g in df.groupby("date"):
         valid = g["pchg"].dropna()
-        if len(valid) == 0 or (valid == -1.0).sum() > len(valid) * 0.5 or np.isinf(valid).any():
+        if (
+            len(valid) == 0
+            or (valid == -1.0).sum() > len(valid) * 0.5
+            or np.isinf(valid).any()
+        ):
             bad.append(d)
     if bad:
         logger.warning(f"过滤 {len(bad)} 个异常周")
         df = df[~df["date"].isin(bad)]
 
-    logger.info(f"加载数据: {len(df)} 行, {df['date'].nunique()} 周, {df['stock_id'].nunique()} 只股票")
+    logger.info(
+        f"加载数据: {len(df)} 行, {df['date'].nunique()} 周, {df['stock_id'].nunique()} 只股票"
+    )
     logger.info(f"日期范围: {df['date'].min()} 至 {df['date'].max()}")
 
     return df
@@ -92,8 +102,13 @@ def generate_ml_predictions(panel: pd.DataFrame) -> pd.DataFrame:
     """生成ML模型的预测（简化版）"""
     logger.info("生成ML模型预测（简化版）...")
 
-    key_factors = ["eps_ttm", "roe_ttm", "operating_revenue_growth_rate",
-                   "Rank1M", "MAC60"]
+    key_factors = [
+        "eps_ttm",
+        "roe_ttm",
+        "operating_revenue_growth_rate",
+        "Rank1M",
+        "MAC60",
+    ]
 
     available_factors = [f for f in key_factors if f in panel.columns]
 
@@ -121,7 +136,9 @@ def generate_ml_predictions(panel: pd.DataFrame) -> pd.DataFrame:
     return result
 
 
-def simulate_strategy_a_smallcap5(panel: pd.DataFrame, ml_pred: pd.DataFrame) -> pd.Series:
+def simulate_strategy_a_smallcap5(
+    panel: pd.DataFrame, ml_pred: pd.DataFrame
+) -> pd.Series:
     """策略A: Top10% → EPS>0.5 → 最小市值前5"""
     logger.info(f"模拟策略A: Top10% → EPS>{EPS_MIN} → 最小市值前{SMALLCAP_N}...")
 
@@ -134,7 +151,7 @@ def simulate_strategy_a_smallcap5(panel: pd.DataFrame, ml_pred: pd.DataFrame) ->
     merged = panel[required_cols].merge(
         ml_pred[["date", "stock_id", "ml_prediction"]],
         on=["date", "stock_id"],
-        how="inner"
+        how="inner",
     )
 
     returns = []
@@ -156,7 +173,9 @@ def simulate_strategy_a_smallcap5(panel: pd.DataFrame, ml_pred: pd.DataFrame) ->
             holdings.append(0)
             continue
 
-        selected = stage2.nsmallest(min(SMALLCAP_N, len(stage2)), "circulating_market_cap")
+        selected = stage2.nsmallest(
+            min(SMALLCAP_N, len(stage2)), "circulating_market_cap"
+        )
         ret = selected["pchg"].mean()
         returns.append(ret)
         holdings.append(len(selected))
@@ -178,7 +197,7 @@ def simulate_strategy_b_pred50(panel: pd.DataFrame, ml_pred: pd.DataFrame) -> pd
     merged = panel[required_cols].merge(
         ml_pred[["date", "stock_id", "ml_prediction"]],
         on=["date", "stock_id"],
-        how="inner"
+        how="inner",
     )
 
     returns = []
@@ -218,7 +237,9 @@ def load_rule_strategies() -> list[Strategy]:
         config = yaml.safe_load(f)
 
     aliases = load_aliases(_HERE.parent / "rule_library/configs/column_aliases.yaml")
-    base = load_base_filters(_HERE.parent / "rule_library/configs/small_cap_base.yaml", aliases)
+    base = load_base_filters(
+        _HERE.parent / "rule_library/configs/small_cap_base.yaml", aliases
+    )
 
     strategies = []
     for strat_config in config["strategies"]:
@@ -243,7 +264,7 @@ def load_rule_strategies() -> list[Strategy]:
             sort_by = Rule(
                 op="sort",
                 column=sort_dict["column"],
-                params={"ascending": sort_dict.get("ascending", False)}
+                params={"ascending": sort_dict.get("ascending", False)},
             )
 
         strategy = Strategy(
@@ -339,8 +360,9 @@ def calculate_metrics(returns: pd.Series, bench_returns: pd.Series, name: str) -
     }
 
 
-def run_comparison_for_period(panel: pd.DataFrame, date_start: str, date_end: str,
-                               period_name: str) -> list[dict]:
+def run_comparison_for_period(
+    panel: pd.DataFrame, date_start: str, date_end: str, period_name: str
+) -> list[dict]:
     """在指定时期运行对比"""
 
     logger.info("\n" + "=" * 100)
@@ -348,8 +370,8 @@ def run_comparison_for_period(panel: pd.DataFrame, date_start: str, date_end: st
     logger.info("=" * 100)
 
     df_period = panel[
-        (panel["date"] >= pd.to_datetime(date_start)) &
-        (panel["date"] <= pd.to_datetime(date_end))
+        (panel["date"] >= pd.to_datetime(date_start))
+        & (panel["date"] <= pd.to_datetime(date_end))
     ].copy()
 
     if len(df_period) == 0:
@@ -367,21 +389,27 @@ def run_comparison_for_period(panel: pd.DataFrame, date_start: str, date_end: st
     results = []
 
     # 基准
-    bench_metrics = calculate_metrics(bench_returns, bench_returns, "基准（小票池平均）")
+    bench_metrics = calculate_metrics(
+        bench_returns, bench_returns, "基准（小票池平均）"
+    )
     bench_metrics["period"] = period_name
     results.append(bench_metrics)
 
     # ML策略1: Top50
     logger.info("\n策略1: ML+10%市值过滤+50")
     strategy_b_returns = simulate_strategy_b_pred50(df_period, ml_pred)
-    strategy_b_metrics = calculate_metrics(strategy_b_returns, bench_returns, "ML+10%市值过滤+50")
+    strategy_b_metrics = calculate_metrics(
+        strategy_b_returns, bench_returns, "ML+10%市值过滤+50"
+    )
     strategy_b_metrics["period"] = period_name
     results.append(strategy_b_metrics)
 
     # ML策略2: 小市值前5
     logger.info("\n策略2: ML+10%市值过滤+小市值前5")
     strategy_a_returns = simulate_strategy_a_smallcap5(df_period, ml_pred)
-    strategy_a_metrics = calculate_metrics(strategy_a_returns, bench_returns, "ML+10%市值过滤+小市值前5")
+    strategy_a_metrics = calculate_metrics(
+        strategy_a_returns, bench_returns, "ML+10%市值过滤+小市值前5"
+    )
     strategy_a_metrics["period"] = period_name
     results.append(strategy_a_metrics)
 
@@ -409,24 +437,30 @@ def generate_comparison_report(all_results: list[dict], output_path: Path):
     periods = df["period"].unique()
 
     for period in periods:
-        logger.info(f"\n{'='*100}")
+        logger.info(f"\n{'=' * 100}")
         logger.info(f"时期: {period}")
-        logger.info(f"{'='*100}")
+        logger.info(f"{'=' * 100}")
 
         df_period = df[df["period"] == period].sort_values("sharpe", ascending=False)
 
-        print(f"\n{'策略':<40} | {'年化收益':<10} | {'Sortino':<8} | {'最大回撤':<10} | "
-              f"{'超额收益':<10} | {'胜率':<8}")
+        print(
+            f"\n{'策略':<40} | {'年化收益':<10} | {'Sortino':<8} | {'最大回撤':<10} | "
+            f"{'超额收益':<10} | {'胜率':<8}"
+        )
         print("-" * 115)
 
         for _, row in df_period.iterrows():
-            print(f"{row['name']:<40} | {row['ann_return']*100:>9.2f}% | "
-                  f"{row['sortino']:>8.2f} | {row['max_drawdown']*100:>9.2f}% | "
-                  f"{row['excess_ann']*100:>9.2f}% | {row['win_rate']*100:>7.2f}%")
+            print(
+                f"{row['name']:<40} | {row['ann_return'] * 100:>9.2f}% | "
+                f"{row['sortino']:>8.2f} | {row['max_drawdown'] * 100:>9.2f}% | "
+                f"{row['excess_ann'] * 100:>9.2f}% | {row['win_rate'] * 100:>7.2f}%"
+            )
 
         best_idx = df_period["sharpe"].idxmax()
         best = df_period.loc[best_idx]
-        print(f"\n最优策略: {best['name']} (Sharpe={best['sharpe']:.2f}, 年化={best['ann_return']*100:.2f}%)")
+        print(
+            f"\n最优策略: {best['name']} (Sharpe={best['sharpe']:.2f}, 年化={best['ann_return'] * 100:.2f}%)"
+        )
 
     # 保存CSV
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -451,10 +485,13 @@ def generate_comparison_report(all_results: list[dict], output_path: Path):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("--data", required=True, help="历史训练数据CSV文件")
-    parser.add_argument("--out", default="data_cache/temp/research/all_strategies_15years.csv")
+    parser.add_argument(
+        "--out", default="data_cache/temp/research/all_strategies_15years.csv"
+    )
 
     args = parser.parse_args()
 
@@ -473,9 +510,7 @@ def main():
     all_results = []
 
     for period_name, start_date, end_date in periods:
-        results = run_comparison_for_period(
-            panel, start_date, end_date, period_name
-        )
+        results = run_comparison_for_period(panel, start_date, end_date, period_name)
         all_results.extend(results)
 
     # 生成报告

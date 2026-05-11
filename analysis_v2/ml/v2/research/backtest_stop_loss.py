@@ -15,6 +15,7 @@
         --data data_cache/ml_data/factors_weekly \
         --out data_cache/temp/research/stop_loss_backtest.csv
 """
+
 from __future__ import annotations
 
 import argparse
@@ -39,6 +40,7 @@ logger = logging.getLogger("stop_loss")
 
 def load_data(data_path: str) -> pd.DataFrame:
     from v2.data.pit_panel import load_dataframe
+
     logger.info(f"加载数据: {data_path}")
     df = load_dataframe(data_path)
     if "Unnamed: 0" in df.columns:
@@ -47,7 +49,11 @@ def load_data(data_path: str) -> pd.DataFrame:
     bad = []
     for d, g in df.groupby("date"):
         valid = g["pchg"].dropna()
-        if len(valid) == 0 or (valid == -1.0).sum() > len(valid) * 0.5 or np.isinf(valid).any():
+        if (
+            len(valid) == 0
+            or (valid == -1.0).sum() > len(valid) * 0.5
+            or np.isinf(valid).any()
+        ):
             bad.append(d)
     if bad:
         df = df[~df["date"].isin(bad)]
@@ -61,24 +67,27 @@ def simulate_weekly_rebalance(panel: pd.DataFrame, n_stocks: int) -> pd.Series:
     for date in dates:
         df_date = panel[panel["date"] == date]
         df_valid = df_date[
-            df_date["circulating_market_cap"].notna() &
-            (df_date["circulating_market_cap"] > 0)
+            df_date["circulating_market_cap"].notna()
+            & (df_date["circulating_market_cap"] > 0)
         ]
         if len(df_valid) == 0:
             returns.append(0.0)
             continue
-        selected = df_valid.nsmallest(min(n_stocks, len(df_valid)), "circulating_market_cap")
+        selected = df_valid.nsmallest(
+            min(n_stocks, len(df_valid)), "circulating_market_cap"
+        )
         returns.append(selected["pchg"].mean())
     return pd.Series(returns, index=dates)
 
 
-def simulate_stop_loss(panel: pd.DataFrame, n_stocks: int,
-                       stop_loss_threshold: float) -> tuple:
+def simulate_stop_loss(
+    panel: pd.DataFrame, n_stocks: int, stop_loss_threshold: float
+) -> tuple:
     """
     止损策略：
     - 本周跌幅 < -threshold → 卖出换新
     - 其他 → 继续持有（不管涨多少都不卖）
-    
+
     stop_loss_threshold: 正数，如0.05表示跌超5%才换
     """
     dates = sorted(panel["date"].unique())
@@ -89,9 +98,9 @@ def simulate_stop_loss(panel: pd.DataFrame, n_stocks: int,
     for i, date in enumerate(dates):
         df_date = panel[panel["date"] == date]
         df_valid = df_date[
-            df_date["circulating_market_cap"].notna() &
-            (df_date["circulating_market_cap"] > 0) &
-            df_date["pchg"].notna()
+            df_date["circulating_market_cap"].notna()
+            & (df_date["circulating_market_cap"] > 0)
+            & df_date["pchg"].notna()
         ].copy()
 
         if len(df_valid) == 0:
@@ -101,7 +110,9 @@ def simulate_stop_loss(panel: pd.DataFrame, n_stocks: int,
 
         # 第一周：买入最小市值前N支
         if len(holdings) == 0:
-            selected = df_valid.nsmallest(min(n_stocks, len(df_valid)), "circulating_market_cap")
+            selected = df_valid.nsmallest(
+                min(n_stocks, len(df_valid)), "circulating_market_cap"
+            )
             holdings = set(selected["stock_id"].tolist())
             returns.append(selected["pchg"].mean())
             turnover_counts.append(len(holdings))
@@ -115,7 +126,9 @@ def simulate_stop_loss(panel: pd.DataFrame, n_stocks: int,
         returns.append(ret)
 
         # 找出触发止损的股票（跌幅超过阈值）
-        losers = set(held_df[held_df["pchg"] < -stop_loss_threshold]["stock_id"].tolist())
+        losers = set(
+            held_df[held_df["pchg"] < -stop_loss_threshold]["stock_id"].tolist()
+        )
         survivors = holdings - losers
 
         n_to_buy = len(losers)
@@ -123,7 +136,9 @@ def simulate_stop_loss(panel: pd.DataFrame, n_stocks: int,
 
         if n_to_buy > 0:
             not_held = df_valid[~df_valid["stock_id"].isin(survivors)]
-            new_stocks = not_held.nsmallest(min(n_to_buy, len(not_held)), "circulating_market_cap")
+            new_stocks = not_held.nsmallest(
+                min(n_to_buy, len(not_held)), "circulating_market_cap"
+            )
             new_holdings = survivors | set(new_stocks["stock_id"].tolist())
         else:
             new_holdings = survivors
@@ -133,7 +148,7 @@ def simulate_stop_loss(panel: pd.DataFrame, n_stocks: int,
             not_held = df_valid[~df_valid["stock_id"].isin(new_holdings)]
             extra = not_held.nsmallest(
                 min(n_stocks - len(new_holdings), len(not_held)),
-                "circulating_market_cap"
+                "circulating_market_cap",
             )
             new_holdings = new_holdings | set(extra["stock_id"].tolist())
 
@@ -179,10 +194,13 @@ def calculate_metrics(returns: pd.Series, bench_returns: pd.Series, name: str) -
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("--data", required=True)
-    parser.add_argument("--out", default="data_cache/temp/research/stop_loss_backtest.csv")
+    parser.add_argument(
+        "--out", default="data_cache/temp/research/stop_loss_backtest.csv"
+    )
     args = parser.parse_args()
 
     panel = load_data(args.data)
@@ -195,9 +213,9 @@ def main():
     all_results = []
 
     for n in sizes:
-        logger.info(f"\n{'='*80}")
+        logger.info(f"\n{'=' * 80}")
         logger.info(f"持仓数量: {n}支")
-        logger.info(f"{'='*80}")
+        logger.info(f"{'=' * 80}")
 
         # 基准：纯周调仓
         weekly_ret = simulate_weekly_rebalance(panel, n)
@@ -209,18 +227,22 @@ def main():
         all_results.append(m_base)
 
         print(f"\n持仓{n}支 — 不同止损阈值对比")
-        print(f"{'止损阈值':<12} | {'年化收益':>9} | {'Sortino':>8} | {'最大回撤':>9} | "
-              f"{'超额收益':>9} | {'胜率':>7} | {'周换手率':>8} | {'vs基准':>9}")
+        print(
+            f"{'止损阈值':<12} | {'年化收益':>9} | {'Sortino':>8} | {'最大回撤':>9} | "
+            f"{'超额收益':>9} | {'胜率':>7} | {'周换手率':>8} | {'vs基准':>9}"
+        )
         print("-" * 105)
 
         base_ann = m_base["ann_return"]
-        print(f"{'周调仓(基准)':<12} | {m_base['ann_return']*100:>8.2f}% | "
-              f"{m_base['sortino']:>8.2f} | {m_base['max_drawdown']*100:>8.2f}% | "
-              f"{m_base['excess_ann']*100:>8.2f}% | {m_base['win_rate']*100:>6.2f}% | "
-              f"{'100%':>8} | {'—':>9}")
+        print(
+            f"{'周调仓(基准)':<12} | {m_base['ann_return'] * 100:>8.2f}% | "
+            f"{m_base['sortino']:>8.2f} | {m_base['max_drawdown'] * 100:>8.2f}% | "
+            f"{m_base['excess_ann'] * 100:>8.2f}% | {m_base['win_rate'] * 100:>6.2f}% | "
+            f"{'100%':>8} | {'—':>9}"
+        )
 
         for thr in thresholds:
-            label = f"止损{thr*100:.0f}%" if thr > 0 else "止损0%(跌即换)"
+            label = f"止损{thr * 100:.0f}%" if thr > 0 else "止损0%(跌即换)"
             ret_series, avg_to = simulate_stop_loss(panel, n, thr)
             m = calculate_metrics(ret_series, bench_returns, label)
             m["n_target"] = n
@@ -231,10 +253,12 @@ def main():
 
             diff = m["ann_return"] - base_ann
             sign = "+" if diff >= 0 else ""
-            print(f"{label:<12} | {m['ann_return']*100:>8.2f}% | "
-                  f"{m['sortino']:>8.2f} | {m['max_drawdown']*100:>8.2f}% | "
-                  f"{m['excess_ann']*100:>8.2f}% | {m['win_rate']*100:>6.2f}% | "
-                  f"{avg_to/n*100:>7.0f}% | {sign}{diff*100:>8.2f}%")
+            print(
+                f"{label:<12} | {m['ann_return'] * 100:>8.2f}% | "
+                f"{m['sortino']:>8.2f} | {m['max_drawdown'] * 100:>8.2f}% | "
+                f"{m['excess_ann'] * 100:>8.2f}% | {m['win_rate'] * 100:>6.2f}% | "
+                f"{avg_to / n * 100:>7.0f}% | {sign}{diff * 100:>8.2f}%"
+            )
 
     # 保存
     out_path = Path(args.out)

@@ -12,6 +12,7 @@
     - 对缺失的列填 NaN 并 cast 到正确类型
     - 写回清洗后的文件
 """
+
 from __future__ import annotations
 
 import logging
@@ -24,7 +25,7 @@ import pandas as pd
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 logger = logging.getLogger(__name__)
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 DATA_CACHE = PROJECT_ROOT / "data_cache" / "market_data" / "quarterly"
 
 # 从 quarterly.py schema 提取的标准列（按字母序）
@@ -129,7 +130,9 @@ def _cast_schema(df: pd.DataFrame, schema: dict[str, str]) -> pd.DataFrame:
     result = df.copy()
     for col, dtype in schema.items():
         if col not in result.columns:
-            result[col] = pd.NA if dtype == "string" else pd.NaT if dtype == "date" else pd.NA
+            result[col] = (
+                pd.NA if dtype == "string" else pd.NaT if dtype == "date" else pd.NA
+            )
         try:
             result[col] = result[col].astype(dtype)
         except (ValueError, TypeError):
@@ -172,7 +175,9 @@ def cleanup_table(table_name: str, dry_run: bool = True) -> dict[str, Any]:
             original_cols = set(df.columns)
 
             # Identify columns to drop
-            cols_to_drop = [c for c in original_cols if not _is_valid_col(c, standard_cols)]
+            cols_to_drop = [
+                c for c in original_cols if not _is_valid_col(c, standard_cols)
+            ]
             cols_missing = standard_cols - original_cols
 
             if not cols_to_drop and not cols_missing:
@@ -205,15 +210,19 @@ def cleanup_table(table_name: str, dry_run: bool = True) -> dict[str, Any]:
                 # Estimate: assume similar size (just fewer columns)
                 total_bytes_after += size_before
 
-            partition_details.append({
-                "partition": part_dir.name,
-                "file": fp.name,
-                "cols_removed": len(cols_to_drop),
-                "cols_dropped": sorted(cols_to_drop)[:10],  # first 10
-                "size_before": size_before,
-            })
+            partition_details.append(
+                {
+                    "partition": part_dir.name,
+                    "file": fp.name,
+                    "cols_removed": len(cols_to_drop),
+                    "cols_dropped": sorted(cols_to_drop)[:10],  # first 10
+                    "size_before": size_before,
+                }
+            )
 
-    status = "CLEAN" if total_cols_removed == 0 else ("DRY_RUN" if dry_run else "CLEANED")
+    status = (
+        "CLEAN" if total_cols_removed == 0 else ("DRY_RUN" if dry_run else "CLEANED")
+    )
 
     logger.info(
         "%s: %d files, %d cols removed (%.1f MB → %.1f MB) %s",
@@ -239,11 +248,20 @@ def cleanup_table(table_name: str, dry_run: bool = True) -> dict[str, Any]:
 def main():
     import argparse
 
-    parser = argparse.ArgumentParser(description="Cleanup quarterly financial parquet schemas")
-    parser.add_argument("--table", choices=list(STANDARD_SCHEMAS.keys()) + ["all"], default="all",
-                        help="Table to clean (default: all)")
-    parser.add_argument("--no-dry-run", action="store_true",
-                        help="Actually write cleaned files (default: dry-run)")
+    parser = argparse.ArgumentParser(
+        description="Cleanup quarterly financial parquet schemas"
+    )
+    parser.add_argument(
+        "--table",
+        choices=list(STANDARD_SCHEMAS.keys()) + ["all"],
+        default="all",
+        help="Table to clean (default: all)",
+    )
+    parser.add_argument(
+        "--no-dry-run",
+        action="store_true",
+        help="Actually write cleaned files (default: dry-run)",
+    )
     args = parser.parse_args()
 
     tables = list(STANDARD_SCHEMAS.keys()) if args.table == "all" else [args.table]
@@ -264,8 +282,10 @@ def main():
     logger.info("=== 汇总 ===")
     for r in results:
         status_icon = "✅" if r.get("cols_removed", 0) == 0 else "⚠️"
-        logger.info(f"  {status_icon} {r['table']}: {r.get('cols_removed', 0)} 列冗余, "
-                    f"{r.get('files', 0)} 文件, {r.get('bytes_before', 0)/1e6:.1f} MB")
+        logger.info(
+            f"  {status_icon} {r['table']}: {r.get('cols_removed', 0)} 列冗余, "
+            f"{r.get('files', 0)} 文件, {r.get('bytes_before', 0) / 1e6:.1f} MB"
+        )
 
     total_removed = sum(r.get("cols_removed", 0) for r in results)
     logger.info(f"\n总计移除冗余列: {total_removed}")

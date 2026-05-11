@@ -8,6 +8,7 @@
 
 消除 train.py 和 rolling_backtest.py 中的重复代码。
 """
+
 from __future__ import annotations
 
 import logging
@@ -47,7 +48,8 @@ def load_factor_panel(
     start_c, end_c = start.replace("-", ""), end.replace("-", "")
     files = sorted(Path(factors_dir).rglob("factors_*.csv"))
     files = [
-        f for f in files
+        f
+        for f in files
         if start_c <= f.stem.replace("factors_", "") <= end_c
         and f.stat().st_size > 1000
     ]
@@ -58,8 +60,14 @@ def load_factor_panel(
     logger.info("加载 %d 个文件（%s ~ %s）", len(files), files[0].stem, files[-1].stem)
 
     # 基础列 + 多周期收益列
-    base_cols = ["instrument", "trade_date", "is_suspended", "is_st",
-                 "is_limit", "future_return_1d"]
+    base_cols = [
+        "instrument",
+        "trade_date",
+        "is_suspended",
+        "is_st",
+        "is_limit",
+        "future_return_1d",
+    ]
 
     if include_multi_horizon:
         for h in [3, 5, 10]:
@@ -81,8 +89,12 @@ def load_factor_panel(
     panel = pd.concat(dfs, ignore_index=True)
     panel["trade_date"] = pd.to_datetime(panel["trade_date"])
     panel = panel.sort_values(["trade_date", "instrument"]).reset_index(drop=True)
-    logger.info("面板 shape=%s，交易日=%d，股票=%d",
-                panel.shape, panel["trade_date"].nunique(), panel["instrument"].nunique())
+    logger.info(
+        "面板 shape=%s，交易日=%d，股票=%d",
+        panel.shape,
+        panel["trade_date"].nunique(),
+        panel["instrument"].nunique(),
+    )
     return panel
 
 
@@ -190,7 +202,9 @@ def _winsorize_cross_section(
         if valid_mad.any():
             lower = median - multiplier * mad
             upper = median + multiplier * mad
-            X[:, valid_mad] = np.clip(X[:, valid_mad], lower[valid_mad], upper[valid_mad])
+            X[:, valid_mad] = np.clip(
+                X[:, valid_mad], lower[valid_mad], upper[valid_mad]
+            )
         factor_arr[mask] = X
 
     result[valid_cols] = factor_arr
@@ -281,11 +295,6 @@ def build_multi_horizon_labels(
 
         # 标签变换
         if label_type == "rank":
-            out[label_col] = out.groupby(date_col)[returns.name if hasattr(returns, 'name') else return_col].transform(
-                lambda s: s.rank(pct=True) - 0.5
-            ) if return_col in out.columns else out.groupby(date_col)[return_col].transform(
-                lambda s: s.rank(pct=True) - 0.5
-            )
             out[label_col] = out.groupby(date_col)[return_col].transform(
                 lambda s: s.rank(pct=True) - 0.5
             )

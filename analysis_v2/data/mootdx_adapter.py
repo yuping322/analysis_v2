@@ -14,6 +14,7 @@
 
 mootdx 文档: https://github.com/mootdx/mootdx
 """
+
 from __future__ import annotations
 
 import logging
@@ -80,8 +81,13 @@ class MootdxClient:
     管理 mootdx 连接实例。
     """
 
-    def __init__(self, bestip: bool = True, timeout: int = 15, multithread: bool = True,
-                 server: tuple | None = None):
+    def __init__(
+        self,
+        bestip: bool = True,
+        timeout: int = 15,
+        multithread: bool = True,
+        server: tuple | None = None,
+    ):
         self._client = None
         self._bestip = bestip
         self._server = server
@@ -188,7 +194,12 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
         self._poll_stop = threading.Event()
         self._poll_workers: list[threading.Thread] = []
         for i in range(self._max_poll_workers):
-            t = threading.Thread(target=self._poll_worker_loop, args=(i,), daemon=True, name=f"poll-worker-{i}")
+            t = threading.Thread(
+                target=self._poll_worker_loop,
+                args=(i,),
+                daemon=True,
+                name=f"poll-worker-{i}",
+            )
             t.start()
             self._poll_workers.append(t)
 
@@ -211,7 +222,9 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
             raise RuntimeError("mootdx 客户端为 None")
         return client
 
-    def _set_datetime_index(self, df: pd.DataFrame, date_col: str = "date") -> pd.DataFrame:
+    def _set_datetime_index(
+        self, df: pd.DataFrame, date_col: str = "date"
+    ) -> pd.DataFrame:
         if df is None or df.empty:
             return pd.DataFrame()
         df = df.copy()
@@ -246,7 +259,11 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
         if "vol" in df.columns and "volume" not in df.columns:
             df = df.rename(columns={"vol": "volume"})
 
-        keep_cols = [c for c in ["open", "high", "low", "close", "volume", "amount"] if c in df.columns]
+        keep_cols = [
+            c
+            for c in ["open", "high", "low", "close", "volume", "amount"]
+            if c in df.columns
+        ]
         if not keep_cols:
             return pd.DataFrame()
         df = pd.DataFrame(df[keep_cols])
@@ -412,7 +429,9 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
     ) -> pd.DataFrame | dict[str, pd.DataFrame]:
         raise NotImplementedError("mootdx does not support valuation data")
 
-    def get_index_valuation(self, index_symbol: str, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_index_valuation(
+        self, index_symbol: str, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         raise NotImplementedError("mootdx does not support index valuation data")
 
     # =====================================================================
@@ -422,7 +441,9 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
     def get_financial(self, symbol, table, period="quarterly") -> pd.DataFrame:
         raise NotImplementedError("mootdx does not support financial data")
 
-    def get_finance_indicators(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_finance_indicators(
+        self, symbol, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         raise NotImplementedError("mootdx does not support financial indicators")
 
     def get_dividend(self, symbol) -> pd.DataFrame:
@@ -482,11 +503,12 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
 
         return pd.DataFrame(df)
 
-
     def get_index_components(self, index_symbol: str, date: str) -> list[str]:
         raise NotImplementedError("mootdx does not support index components")
 
-    def get_industry_daily(self, industry_name, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_industry_daily(
+        self, industry_name, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         raise NotImplementedError("mootdx does not support industry data")
 
     def get_industry_list(self, level="sw_l1") -> list[str]:
@@ -517,7 +539,9 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
     def get_bond_yield(self, start_date=None, end_date=None) -> pd.DataFrame:
         raise NotImplementedError("mootdx does not support bond yield")
 
-    def get_macro_indicator(self, indicator_type, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_macro_indicator(
+        self, indicator_type, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         raise NotImplementedError("mootdx does not support macro indicators")
 
     def get_cpi_data(self, start_date=None, end_date=None) -> pd.DataFrame:
@@ -550,10 +574,14 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
     def get_foreign_trade(self, start_date=None, end_date=None) -> pd.DataFrame:
         raise NotImplementedError("mootdx does not support foreign trade data")
 
-    def get_currency_exchange_rate(self, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_currency_exchange_rate(
+        self, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         raise NotImplementedError("mootdx does not support exchange rate data")
 
-    def get_macro_series(self, indicators, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_macro_series(
+        self, indicators, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         raise NotImplementedError("mootdx does not support macro series data")
 
     # =====================================================================
@@ -566,13 +594,19 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
     def get_north_money(self, start_date=None, end_date=None) -> pd.DataFrame:
         raise NotImplementedError("mootdx does not support northbound money data")
 
-    def get_north_money_holdings(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_north_money_holdings(
+        self, symbol, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         raise NotImplementedError("mootdx does not support northbound holdings data")
 
-    def get_analyst_forecast(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_analyst_forecast(
+        self, symbol, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         raise NotImplementedError("mootdx does not support analyst forecast data")
 
-    def get_shareholder_data(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_shareholder_data(
+        self, symbol, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         raise NotImplementedError("mootdx does not support shareholder data")
 
     # =====================================================================
@@ -633,7 +667,9 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
     def get_ah_premium(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
         raise NotImplementedError("mootdx does not support AH premium data")
 
-    def get_margin_trading(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_margin_trading(
+        self, symbol, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         raise NotImplementedError("mootdx does not support margin trading data")
 
     # =====================================================================
@@ -643,7 +679,9 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
     def get_dragon_tiger_list(self, date) -> pd.DataFrame:
         raise NotImplementedError("mootdx does not support dragon tiger list")
 
-    def get_dragon_tiger_summary(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_dragon_tiger_summary(
+        self, symbol, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         raise NotImplementedError("mootdx does not support dragon tiger summary")
 
     def get_limit_up_pool(self, date) -> pd.DataFrame:
@@ -671,22 +709,32 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
     def get_equity_pledge(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
         raise NotImplementedError("mootdx does not support equity pledge data")
 
-    def get_restricted_release(self, symbol=None, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_restricted_release(
+        self, symbol=None, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         raise NotImplementedError("mootdx does not support restricted release data")
 
     def get_goodwill_data(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
         raise NotImplementedError("mootdx does not support goodwill data")
 
-    def get_repurchase_data(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_repurchase_data(
+        self, symbol, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         raise NotImplementedError("mootdx does not support repurchase data")
 
-    def get_performance_forecast(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_performance_forecast(
+        self, symbol, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         raise NotImplementedError("mootdx does not support performance forecast")
 
-    def get_performance_express(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_performance_express(
+        self, symbol, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         raise NotImplementedError("mootdx does not support performance express")
 
-    def get_institutional_research(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_institutional_research(
+        self, symbol, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         raise NotImplementedError("mootdx does not support institutional research")
 
     # =====================================================================
@@ -715,7 +763,9 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
     def get_etf_list(self) -> pd.DataFrame:
         raise NotImplementedError("mootdx does not support ETF list")
 
-    def get_etf_hist(self, symbol, start_date=None, end_date=None, count=None) -> pd.DataFrame:
+    def get_etf_hist(
+        self, symbol, start_date=None, end_date=None, count=None
+    ) -> pd.DataFrame:
         raise NotImplementedError("mootdx does not support ETF history")
 
     def get_fund_nav(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
@@ -724,7 +774,9 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
     def get_convert_bond_list(self) -> pd.DataFrame:
         raise NotImplementedError("mootdx does not support convertible bond list")
 
-    def get_convert_bond_hist(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_convert_bond_hist(
+        self, symbol, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         raise NotImplementedError("mootdx does not support convertible bond history")
 
     def get_fund_portfolio(self, fund_code) -> pd.DataFrame:
@@ -737,16 +789,24 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
     # 12. 股东数据 (ShareholderMixin) - 不支持
     # =====================================================================
 
-    def get_top_shareholders(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_top_shareholders(
+        self, symbol, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         raise NotImplementedError("mootdx does not support top shareholders")
 
-    def get_top10_float_shareholders(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_top10_float_shareholders(
+        self, symbol, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         raise NotImplementedError("mootdx does not support top10 float shareholders")
 
-    def get_institution_holdings(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_institution_holdings(
+        self, symbol, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         raise NotImplementedError("mootdx does not support institution holdings")
 
-    def get_shareholder_changes(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_shareholder_changes(
+        self, symbol, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         raise NotImplementedError("mootdx does not support shareholder changes")
 
     # =====================================================================
@@ -797,7 +857,9 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
             logger.error("mootdx get_quotes failed: %s", e)
             return pd.DataFrame()
 
-    def get_realtime_ticks(self, symbol: str, date: str, start: int = 0, offset: int = 100) -> pd.DataFrame:
+    def get_realtime_ticks(
+        self, symbol: str, date: str, start: int = 0, offset: int = 100
+    ) -> pd.DataFrame:
         """获取历史分笔成交数据
 
         Args:
@@ -844,7 +906,9 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
         t = now.hour * 100 + now.minute
         return (925 <= t <= 1130) or (1300 <= t <= 1505)
 
-    def poll_transactions(self, symbol: str, start: int = 0, offset: int = 50) -> pd.DataFrame:
+    def poll_transactions(
+        self, symbol: str, start: int = 0, offset: int = 50
+    ) -> pd.DataFrame:
         """获取最新逐笔成交（供后台轮询线程使用）
 
         Args:
@@ -860,7 +924,9 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
         market = _get_market_code(code)
 
         try:
-            result = client.transaction(symbol=code, market=market, start=start, offset=offset)
+            result = client.transaction(
+                symbol=code, market=market, start=start, offset=offset
+            )
             if result is None:
                 return pd.DataFrame()
             if isinstance(result, (list, tuple)):
@@ -993,7 +1059,7 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
                 self._poll_stop.wait(1)
                 continue
 
-            chunk = all_symbols[worker_id::self._max_poll_workers]
+            chunk = all_symbols[worker_id :: self._max_poll_workers]
             for code in chunk:
                 if self._poll_stop.is_set():
                     return

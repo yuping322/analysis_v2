@@ -2,15 +2,13 @@
 Tests to verify concurrency issues in the codebase.
 Run with: pytest tests/test_concurrency_issues.py -v
 """
-import threading
-import time
-import tempfile
-import shutil
-from pathlib import Path
-from concurrent.futures import ThreadPoolExecutor, as_completed
-import pandas as pd
-import numpy as np
 
+import tempfile
+import threading
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
 import pytest
 
 
@@ -32,12 +30,14 @@ class TestQlibRandomSeedGlobalState:
                     factor_set="Alpha158",
                 )
                 after = np.random.random()
-                results.append({
-                    "before": before,
-                    "after": after,
-                    "changed": before != after,
-                    "success": not result.empty
-                })
+                results.append(
+                    {
+                        "before": before,
+                        "after": after,
+                        "changed": before != after,
+                        "success": not result.empty,
+                    }
+                )
             except Exception as e:
                 results.append({"error": str(e)})
 
@@ -53,8 +53,9 @@ class TestQlibRandomSeedGlobalState:
 
         if results and "error" not in results[0]:
             random_changes = [r["changed"] for r in results]
-            assert any(random_changes), \
+            assert any(random_changes), (
                 "Expected random state to be modified by np.random.seed(42) call"
+            )
 
 
 class TestFactorCacheThreadSafety:
@@ -97,10 +98,11 @@ class TestSignalDetectorThreadSafety:
 
     def test_concurrent_register_unregister(self):
         """Verify that concurrent register/unregister causes RuntimeError."""
-        from analysis_v2.signals import SignalDetector, SignalBase
+        from analysis_v2.signals import SignalBase, SignalDetector
 
         class DummySignal(SignalBase):
             name = "dummy"
+
             def detect(self, symbol, end_date=None):
                 return pd.DataFrame()
 
@@ -142,8 +144,14 @@ class TestSignalDetectorThreadSafety:
         for t in threads:
             t.join()
 
-        runtime_errors = [e for e in errors if "dictionary changed size" in str(e) or "RuntimeError" in str(e)]
-        assert len(runtime_errors) == 0, f"Thread safety issue detected: {runtime_errors[:3]}"
+        runtime_errors = [
+            e
+            for e in errors
+            if "dictionary changed size" in str(e) or "RuntimeError" in str(e)
+        ]
+        assert len(runtime_errors) == 0, (
+            f"Thread safety issue detected: {runtime_errors[:3]}"
+        )
 
 
 class TestBarBuilderThreadSafety:
@@ -151,7 +159,7 @@ class TestBarBuilderThreadSafety:
 
     def test_concurrent_tick_processing(self):
         """Verify that concurrent tick processing causes race conditions."""
-        from analysis_v2.timing_engine import TickEvent, BarBuilder
+        from analysis_v2.timing_engine import BarBuilder, TickEvent
 
         builder = BarBuilder(freqs=["1min", "5min"])
         errors = []
@@ -188,8 +196,8 @@ class TestSessionDataSourceCacheThreadSafety:
 
     def test_concurrent_cache_access(self):
         """Verify that concurrent cache access causes issues."""
-        from analysis_v2.data.session_cache import SessionDataSource
         from analysis_v2.data.mock_adapter import MockDataSource
+        from analysis_v2.data.session_cache import SessionDataSource
 
         base_ds = MockDataSource()
         symbols = [f"00000{i}.SZ" for i in range(5)]
@@ -227,7 +235,10 @@ class TestPortfolioStateThreadSafety:
 
     def test_concurrent_allocation(self):
         """Verify that concurrent allocate() calls cause data corruption."""
-        from analysis_v2.backtesting.sparse_signal import EqualWeightAllocator, PortfolioState
+        from analysis_v2.backtesting.sparse_signal import (
+            EqualWeightAllocator,
+            PortfolioState,
+        )
 
         allocator = EqualWeightAllocator()
         initial_cash = 100000.0
@@ -264,8 +275,9 @@ class TestPortfolioStateThreadSafety:
 
         expected_cash = 0.0  # All cash should be spent by the first successful thread
         actual_cash = portfolio.cash
-        assert abs(actual_cash - expected_cash) < 0.01, \
+        assert abs(actual_cash - expected_cash) < 0.01, (
             f"Cash inconsistency detected: expected {expected_cash}, got {actual_cash}"
+        )
 
 
 class TestDataSourceContextGlobalState:
@@ -273,79 +285,221 @@ class TestDataSourceContextGlobalState:
 
     def test_concurrent_set_get_data_source(self):
         """Verify that concurrent set/get causes race conditions."""
-        from analysis_v2.data.abstract_data_source import DataSourceContext, AbstractDataSource
+        from analysis_v2.data.abstract_data_source import (
+            AbstractDataSource,
+            DataSourceContext,
+        )
 
         class DummyDataSource(AbstractDataSource):
-            def __init__(self): pass
-            def get_stock_daily(self, symbol, **kwargs): return pd.DataFrame()
-            def get_stock_minute(self, *args, **kwargs): pass
-            def get_call_auction(self, *args, **kwargs): pass
-            def get_valuation(self, *args, **kwargs): pass
-            def get_index_valuation(self, *args, **kwargs): pass
-            def get_financial(self, *args, **kwargs): pass
-            def get_finance_indicators(self, *args, **kwargs): pass
-            def get_dividend(self, *args, **kwargs): pass
-            def get_index_daily(self, *args, **kwargs): pass
-            def get_index_components(self, *args, **kwargs): pass
-            def get_industry_daily(self, *args, **kwargs): pass
-            def get_industry_list(self, *args, **kwargs): pass
-            def get_industry_classification(self, *args, **kwargs): pass
-            def get_bond_yield(self, *args, **kwargs): pass
-            def get_market_spot(self, *args, **kwargs): pass
-            def get_macro_indicator(self, *args, **kwargs): pass
-            def get_cpi_data(self, *args, **kwargs): pass
-            def get_ppi_data(self, *args, **kwargs): pass
-            def get_pmi_index(self, *args, **kwargs): pass
-            def get_gdp(self, *args, **kwargs): pass
-            def get_foreign_trade(self, *args, **kwargs): pass
-            def get_m2_supply(self, *args, **kwargs): pass
-            def get_social_financing(self, *args, **kwargs): pass
-            def get_shibor_rate(self, *args, **kwargs): pass
-            def get_gold_price(self, *args, **kwargs): pass
-            def get_crude_oil(self, *args, **kwargs): pass
-            def get_currency_exchange_rate(self, *args, **kwargs): pass
-            def get_macro_series(self, *args, **kwargs): pass
-            def get_money_flow(self, *args, **kwargs): pass
-            def get_north_money(self, *args, **kwargs): pass
-            def get_north_money_holdings(self, *args, **kwargs): pass
-            def get_analyst_forecast(self, *args, **kwargs): pass
-            def get_shareholder_data(self, *args, **kwargs): pass
-            def get_dragon_tiger_list(self, *args, **kwargs): pass
-            def get_dragon_tiger_summary(self, *args, **kwargs): pass
-            def get_limit_up_pool(self, *args, **kwargs): pass
-            def get_limit_down_pool(self, *args, **kwargs): pass
-            def get_limit_stats(self, *args, **kwargs): pass
-            def get_limit_list(self, *args, **kwargs): pass
-            def get_block_deal(self, *args, **kwargs): pass
-            def get_block_deal_summary(self, *args, **kwargs): pass
-            def get_equity_pledge(self, *args, **kwargs): pass
-            def get_restricted_release(self, *args, **kwargs): pass
-            def get_goodwill_data(self, *args, **kwargs): pass
-            def get_repurchase_data(self, *args, **kwargs): pass
-            def get_performance_forecast(self, *args, **kwargs): pass
-            def get_performance_express(self, *args, **kwargs): pass
-            def get_institutional_research(self, *args, **kwargs): pass
-            def get_concept_list(self, *args, **kwargs): pass
-            def get_concept_constituents(self, *args, **kwargs): pass
-            def get_stock_industry(self, *args, **kwargs): pass
-            def get_name_history(self, *args, **kwargs): pass
-            def get_st_stocks(self, *args, **kwargs): pass
-            def get_etf_list(self, *args, **kwargs): pass
-            def get_etf_hist(self, *args, **kwargs): pass
-            def get_fund_nav(self, *args, **kwargs): pass
-            def get_convert_bond_list(self, *args, **kwargs): pass
-            def get_convert_bond_hist(self, *args, **kwargs): pass
-            def get_fund_portfolio(self, *args, **kwargs): pass
-            def get_lof_list(self, *args, **kwargs): pass
-            def get_top_shareholders(self, *args, **kwargs): pass
-            def get_top10_float_shareholders(self, *args, **kwargs): pass
-            def get_institution_holdings(self, *args, **kwargs): pass
-            def get_shareholder_changes(self, *args, **kwargs): pass
-            def get_trading_calendar(self, *args, **kwargs): pass
-            def get_stock_info(self, *args, **kwargs): pass
-            def get_ah_premium(self, *args, **kwargs): pass
-            def get_margin_trading(self, *args, **kwargs): pass
-            def is_available(self, *args, **kwargs): return True
+            def __init__(self):
+                pass
+
+            def get_stock_daily(self, symbol, **kwargs):
+                return pd.DataFrame()
+
+            def get_stock_minute(self, *args, **kwargs):
+                pass
+
+            def get_call_auction(self, *args, **kwargs):
+                pass
+
+            def get_valuation(self, *args, **kwargs):
+                pass
+
+            def get_index_valuation(self, *args, **kwargs):
+                pass
+
+            def get_financial(self, *args, **kwargs):
+                pass
+
+            def get_finance_indicators(self, *args, **kwargs):
+                pass
+
+            def get_dividend(self, *args, **kwargs):
+                pass
+
+            def get_index_daily(self, *args, **kwargs):
+                pass
+
+            def get_index_components(self, *args, **kwargs):
+                pass
+
+            def get_industry_daily(self, *args, **kwargs):
+                pass
+
+            def get_industry_list(self, *args, **kwargs):
+                pass
+
+            def get_industry_classification(self, *args, **kwargs):
+                pass
+
+            def get_bond_yield(self, *args, **kwargs):
+                pass
+
+            def get_market_spot(self, *args, **kwargs):
+                pass
+
+            def get_macro_indicator(self, *args, **kwargs):
+                pass
+
+            def get_cpi_data(self, *args, **kwargs):
+                pass
+
+            def get_ppi_data(self, *args, **kwargs):
+                pass
+
+            def get_pmi_index(self, *args, **kwargs):
+                pass
+
+            def get_gdp(self, *args, **kwargs):
+                pass
+
+            def get_foreign_trade(self, *args, **kwargs):
+                pass
+
+            def get_m2_supply(self, *args, **kwargs):
+                pass
+
+            def get_social_financing(self, *args, **kwargs):
+                pass
+
+            def get_shibor_rate(self, *args, **kwargs):
+                pass
+
+            def get_gold_price(self, *args, **kwargs):
+                pass
+
+            def get_crude_oil(self, *args, **kwargs):
+                pass
+
+            def get_currency_exchange_rate(self, *args, **kwargs):
+                pass
+
+            def get_macro_series(self, *args, **kwargs):
+                pass
+
+            def get_money_flow(self, *args, **kwargs):
+                pass
+
+            def get_north_money(self, *args, **kwargs):
+                pass
+
+            def get_north_money_holdings(self, *args, **kwargs):
+                pass
+
+            def get_analyst_forecast(self, *args, **kwargs):
+                pass
+
+            def get_shareholder_data(self, *args, **kwargs):
+                pass
+
+            def get_dragon_tiger_list(self, *args, **kwargs):
+                pass
+
+            def get_dragon_tiger_summary(self, *args, **kwargs):
+                pass
+
+            def get_limit_up_pool(self, *args, **kwargs):
+                pass
+
+            def get_limit_down_pool(self, *args, **kwargs):
+                pass
+
+            def get_limit_stats(self, *args, **kwargs):
+                pass
+
+            def get_limit_list(self, *args, **kwargs):
+                pass
+
+            def get_block_deal(self, *args, **kwargs):
+                pass
+
+            def get_block_deal_summary(self, *args, **kwargs):
+                pass
+
+            def get_equity_pledge(self, *args, **kwargs):
+                pass
+
+            def get_restricted_release(self, *args, **kwargs):
+                pass
+
+            def get_goodwill_data(self, *args, **kwargs):
+                pass
+
+            def get_repurchase_data(self, *args, **kwargs):
+                pass
+
+            def get_performance_forecast(self, *args, **kwargs):
+                pass
+
+            def get_performance_express(self, *args, **kwargs):
+                pass
+
+            def get_institutional_research(self, *args, **kwargs):
+                pass
+
+            def get_concept_list(self, *args, **kwargs):
+                pass
+
+            def get_concept_constituents(self, *args, **kwargs):
+                pass
+
+            def get_stock_industry(self, *args, **kwargs):
+                pass
+
+            def get_name_history(self, *args, **kwargs):
+                pass
+
+            def get_st_stocks(self, *args, **kwargs):
+                pass
+
+            def get_etf_list(self, *args, **kwargs):
+                pass
+
+            def get_etf_hist(self, *args, **kwargs):
+                pass
+
+            def get_fund_nav(self, *args, **kwargs):
+                pass
+
+            def get_convert_bond_list(self, *args, **kwargs):
+                pass
+
+            def get_convert_bond_hist(self, *args, **kwargs):
+                pass
+
+            def get_fund_portfolio(self, *args, **kwargs):
+                pass
+
+            def get_lof_list(self, *args, **kwargs):
+                pass
+
+            def get_top_shareholders(self, *args, **kwargs):
+                pass
+
+            def get_top10_float_shareholders(self, *args, **kwargs):
+                pass
+
+            def get_institution_holdings(self, *args, **kwargs):
+                pass
+
+            def get_shareholder_changes(self, *args, **kwargs):
+                pass
+
+            def get_trading_calendar(self, *args, **kwargs):
+                pass
+
+            def get_stock_info(self, *args, **kwargs):
+                pass
+
+            def get_ah_premium(self, *args, **kwargs):
+                pass
+
+            def get_margin_trading(self, *args, **kwargs):
+                pass
+
+            def is_available(self, *args, **kwargs):
+                return True
 
         errors = []
 
@@ -356,7 +510,9 @@ class TestDataSourceContextGlobalState:
                     DataSourceContext.set_data_source(ds)
                     retrieved = DataSourceContext.get_data_source()
                     if retrieved is not ds:
-                        errors.append(f"thread_{thread_id}: data source mismatch at iter {i}. Got {type(retrieved)}, expected {type(ds)}")
+                        errors.append(
+                            f"thread_{thread_id}: data source mismatch at iter {i}. Got {type(retrieved)}, expected {type(ds)}"
+                        )
             except Exception as e:
                 errors.append(f"thread_{thread_id}: {e}")
 
@@ -413,8 +569,14 @@ class TestChampionRegistryThreadSafety:
             for t in threads:
                 t.join()
 
-            file_errors = [e for e in errors if "json" in str(e).lower() or "corrupt" in str(e).lower()]
-            assert len(file_errors) == 0, f"ChampionRegistry file corruption: {file_errors[:3]}"
+            file_errors = [
+                e
+                for e in errors
+                if "json" in str(e).lower() or "corrupt" in str(e).lower()
+            ]
+            assert len(file_errors) == 0, (
+                f"ChampionRegistry file corruption: {file_errors[:3]}"
+            )
 
 
 class TestVROCCalculationError:
@@ -438,9 +600,13 @@ class TestVROCCalculationError:
         vroc6_broken = compute_vroc_broken(test_data, 6)
         vroc6_fixed = compute_vroc_fixed(test_data, 6)
 
-        assert vroc6_fixed.index[5] == 5, "Index 5 should be the first valid index for shift(5)"
+        assert vroc6_fixed.index[5] == 5, (
+            "Index 5 should be the first valid index for shift(5)"
+        )
 
-        assert not pd.isna(vroc6_fixed.iloc[5]), "VROC6 with shift(5) should have value at index 5"
+        assert not pd.isna(vroc6_fixed.iloc[5]), (
+            "VROC6 with shift(5) should have value at index 5"
+        )
 
 
 class TestDEAPGlobalCreatorContamination:
@@ -449,8 +615,9 @@ class TestDEAPGlobalCreatorContamination:
     def test_multiple_genetic_miners_interference(self):
         """Verify multiple GeneticMiner instances share DEAP global state."""
         try:
-            from deap import base, creator, tools
             import random
+
+            from deap import base, creator, tools
 
             has_fitness_before = hasattr(creator, "FitnessMax")
             has_individual_before = hasattr(creator, "Individual")
@@ -480,8 +647,12 @@ class TestDEAPGlobalCreatorContamination:
             has_fitness_after = hasattr(creator, "FitnessMax")
             has_individual_after = hasattr(creator, "Individual")
 
-            assert has_fitness_before == has_fitness_after and has_individual_before == has_individual_after, \
+            assert (
+                has_fitness_before == has_fitness_after
+                and has_individual_before == has_individual_after
+            ), (
                 "DEAP global creator state should not change when creating GeneticMiner instances"
+            )
 
         except ImportError:
             pytest.skip("DEAP not installed")
@@ -514,7 +685,9 @@ class TestOutputBusHandlerListThreadSafety:
             def subscribe_work(thread_id):
                 try:
                     for i in range(10):
-                        new_handler = SQLiteHandler(str(db_path.parent / f"test_{thread_id}_{i}.db"))
+                        new_handler = SQLiteHandler(
+                            str(db_path.parent / f"test_{thread_id}_{i}.db")
+                        )
                         bus.subscribe(new_handler)
                 except Exception as e:
                     errors.append(f"subscribe_{thread_id}: {e}")
@@ -530,8 +703,14 @@ class TestOutputBusHandlerListThreadSafety:
             for t in threads:
                 t.join()
 
-            runtime_errors = [e for e in errors if "dictionary changed size" in str(e) or "RuntimeError" in str(e)]
-            assert len(runtime_errors) == 0, f"OutputBus thread safety issue: {runtime_errors[:3]}"
+            runtime_errors = [
+                e
+                for e in errors
+                if "dictionary changed size" in str(e) or "RuntimeError" in str(e)
+            ]
+            assert len(runtime_errors) == 0, (
+                f"OutputBus thread safety issue: {runtime_errors[:3]}"
+            )
 
 
 if __name__ == "__main__":

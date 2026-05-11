@@ -34,10 +34,11 @@ logger = logging.getLogger(__name__)
 # Task 4.1: WalkForwardSplitter — Outer loop
 # ---------------------------------------------------------------------------
 
+
 @dataclass
 class WalkForwardSplit:
     """A single walk-forward split containing train/test/embargo date ranges.
-    
+
     Attributes
     ----------
     train_dates : list
@@ -47,6 +48,7 @@ class WalkForwardSplit:
     embargo_dates : list
         Dates excluded between train end and test start (embargo period).
     """
+
     train_dates: list
     test_dates: list
     embargo_dates: list = field(default_factory=list)
@@ -60,7 +62,7 @@ class WalkForwardSplit:
 
 class WalkForwardSplitter:
     """Generate walk-forward splits with embargo for outer loop validation.
-    
+
     Parameters
     ----------
     min_train_periods : int, default=260
@@ -75,7 +77,7 @@ class WalkForwardSplitter:
     embargo : int, default=1
         Number of periods to exclude between train end and test start.
         Prevents label overlap leakage.
-        
+
     Notes
     -----
     - All periods are in weeks for the current project (weekly rebalancing).
@@ -107,22 +109,25 @@ class WalkForwardSplitter:
         logger.debug(
             "WalkForwardSplitter initialized: min_train=%d, test_block=%d, "
             "step=%d, embargo=%d",
-            min_train_periods, test_block, step, embargo,
+            min_train_periods,
+            test_block,
+            step,
+            embargo,
         )
 
     def split(self, dates: Sequence) -> list[WalkForwardSplit]:
         """Generate walk-forward splits from a sorted list of dates.
-        
+
         Parameters
         ----------
         dates : Sequence
             Sorted list/array of unique dates (datetime or comparable).
-            
+
         Returns
         -------
         list[WalkForwardSplit]
             List of walk-forward splits, each containing train/test/embargo dates.
-            
+
         Raises
         ------
         ValueError
@@ -161,18 +166,19 @@ class WalkForwardSplitter:
                 logger.debug(
                     "WalkForwardSplitter.split: reached end of data at train_end_idx=%d, "
                     "generated %d splits",
-                    train_end_idx, len(splits),
+                    train_end_idx,
+                    len(splits),
                 )
                 break
 
             # Extract date ranges
-            train_dates = dates_sorted[:train_end_idx + 1]
+            train_dates = dates_sorted[: train_end_idx + 1]
             embargo_dates = (
-                dates_sorted[embargo_start_idx:embargo_end_idx + 1]
+                dates_sorted[embargo_start_idx : embargo_end_idx + 1]
                 if self.embargo > 0
                 else []
             )
-            test_dates = dates_sorted[test_start_idx:test_end_idx + 1]
+            test_dates = dates_sorted[test_start_idx : test_end_idx + 1]
 
             split = WalkForwardSplit(
                 train_dates=train_dates,
@@ -185,9 +191,13 @@ class WalkForwardSplitter:
                 "WalkForwardSplitter.split: created split %d, train=%d dates [%s to %s], "
                 "embargo=%d dates, test=%d dates [%s to %s]",
                 len(splits),
-                len(train_dates), train_dates[0], train_dates[-1],
+                len(train_dates),
+                train_dates[0],
+                train_dates[-1],
                 len(embargo_dates),
-                len(test_dates), test_dates[0], test_dates[-1],
+                len(test_dates),
+                test_dates[0],
+                test_dates[-1],
             )
 
             # Advance by step
@@ -195,7 +205,8 @@ class WalkForwardSplitter:
 
         logger.info(
             "WalkForwardSplitter.split: generated %d splits from %d dates",
-            len(splits), n_dates,
+            len(splits),
+            n_dates,
         )
 
         return splits
@@ -205,12 +216,13 @@ class WalkForwardSplitter:
 # Task 4.2: InnerLoopTuner — Hyperparameter selection inside outer-train
 # ---------------------------------------------------------------------------
 
+
 class InnerLoopTuner:
     """Hyperparameter selection using inner loop cross-validation.
-    
+
     Runs inside each outer-train window to select best hyperparameters without
     using outer-test information.
-    
+
     Parameters
     ----------
     validation_block : int, default=13
@@ -233,7 +245,9 @@ class InnerLoopTuner:
         if validation_block < 1:
             raise ValueError(f"validation_block must be >= 1, got {validation_block}")
         if window_type not in ("expanding", "rolling"):
-            raise ValueError(f"window_type must be 'expanding' or 'rolling', got {window_type}")
+            raise ValueError(
+                f"window_type must be 'expanding' or 'rolling', got {window_type}"
+            )
         if min_inner_train < 1:
             raise ValueError(f"min_inner_train must be >= 1, got {min_inner_train}")
 
@@ -244,7 +258,9 @@ class InnerLoopTuner:
         logger.debug(
             "InnerLoopTuner initialized: validation_block=%d, window_type=%s, "
             "min_inner_train=%d",
-            validation_block, window_type, min_inner_train,
+            validation_block,
+            window_type,
+            min_inner_train,
         )
 
     def tune(
@@ -255,7 +271,7 @@ class InnerLoopTuner:
         score_fn: Callable,
     ) -> dict[str, Any]:
         """Select best hyperparameters using inner loop CV.
-        
+
         Parameters
         ----------
         dates : Sequence
@@ -269,12 +285,12 @@ class InnerLoopTuner:
         score_fn : Callable
             Function that takes (model, val_dates) and returns a score (higher is better).
             Signature: score_fn(model, val_dates) -> float
-            
+
         Returns
         -------
         dict[str, Any]
             Best hyperparameters found by inner loop CV.
-            
+
         Raises
         ------
         ValueError
@@ -301,7 +317,8 @@ class InnerLoopTuner:
 
         logger.info(
             "InnerLoopTuner.tune: generated %d inner splits from %d dates",
-            len(inner_splits), n_dates,
+            len(inner_splits),
+            n_dates,
         )
 
         # Generate all parameter combinations
@@ -332,7 +349,8 @@ class InnerLoopTuner:
                 except Exception as e:  # pylint: disable=broad-except
                     logger.warning(
                         "InnerLoopTuner.tune: error evaluating params %s on split: %s",
-                        params, e,
+                        params,
+                        e,
                     )
                     continue
 
@@ -347,7 +365,9 @@ class InnerLoopTuner:
 
             logger.debug(
                 "InnerLoopTuner.tune: params=%s, avg_score=%.6f (from %d folds)",
-                params, avg_score, len(scores),
+                params,
+                avg_score,
+                len(scores),
             )
 
             if avg_score > best_score:
@@ -356,7 +376,8 @@ class InnerLoopTuner:
 
         logger.info(
             "InnerLoopTuner.tune: best params=%s, best_score=%.6f",
-            best_params, best_score,
+            best_params,
+            best_score,
         )
 
         return best_params
@@ -381,13 +402,13 @@ class InnerLoopTuner:
                 break
 
             if self.window_type == "expanding":
-                train_dates = dates[:train_end_idx + 1]
+                train_dates = dates[: train_end_idx + 1]
             else:
                 # Rolling: keep train window size fixed
                 train_start_idx = max(0, train_end_idx - self.min_inner_train + 1)
-                train_dates = dates[train_start_idx:train_end_idx + 1]
+                train_dates = dates[train_start_idx : train_end_idx + 1]
 
-            val_dates = dates[val_start_idx:val_end_idx + 1]
+            val_dates = dates[val_start_idx : val_end_idx + 1]
 
             split = WalkForwardSplit(
                 train_dates=train_dates,
@@ -402,7 +423,9 @@ class InnerLoopTuner:
         return splits
 
     @staticmethod
-    def _generate_param_combinations(param_grid: dict[str, list]) -> list[dict[str, Any]]:
+    def _generate_param_combinations(
+        param_grid: dict[str, list],
+    ) -> list[dict[str, Any]]:
         """Generate all combinations of parameters from grid."""
         keys = list(param_grid.keys())
         values = [param_grid[k] for k in keys]
@@ -428,18 +451,19 @@ class InnerLoopTuner:
 # Task 4.3: smooth_hyperparams — Exponential smoothing of hyperparameters
 # ---------------------------------------------------------------------------
 
+
 def smooth_hyperparams(
     current_params: dict[str, float],
     prev_params: dict[str, float] | None,
     alpha: float = 0.3,
 ) -> dict[str, float]:
     """Apply exponential smoothing to hyperparameters across windows.
-    
+
     Formula: θ_t = alpha * θ_t_star + (1 - alpha) * θ_{t-1}
-    
+
     This prevents hyperparameters from jumping wildly between consecutive windows,
     improving stability and reducing overfitting to recent data.
-    
+
     Parameters
     ----------
     current_params : dict[str, float]
@@ -452,12 +476,12 @@ def smooth_hyperparams(
         - alpha=1.0: no smoothing (use current_params as-is).
         - alpha=0.0: full smoothing (use prev_params as-is).
         - alpha=0.3: 30% current + 70% previous (recommended default).
-        
+
     Returns
     -------
     dict[str, float]
         Smoothed hyperparameters (θ_t).
-        
+
     Notes
     -----
     - Only numeric parameters are smoothed. Non-numeric parameters (e.g., strings)
@@ -493,7 +517,11 @@ def smooth_hyperparams(
             logger.debug(
                 "smooth_hyperparams: param '%s': current=%.6f, prev=%.6f, "
                 "smoothed=%.6f (alpha=%.2f)",
-                key, current_val, prev_val, smoothed_val, alpha,
+                key,
+                current_val,
+                prev_val,
+                smoothed_val,
+                alpha,
             )
         else:
             # Non-numeric, use current value
@@ -510,12 +538,13 @@ def smooth_hyperparams(
 # Task 4.4: OOFPredictor — Ensures each (date, stock) has exactly one OOF prediction
 # ---------------------------------------------------------------------------
 
+
 class OOFPredictor:
     """Ensures each (date, stock) has exactly one out-of-fold (OOF) prediction.
-    
+
     Uses WalkForwardSplitter to generate splits, fits model on train, predicts on test,
     and assembles predictions into a single Series indexed by (date, stock_id).
-    
+
     Parameters
     ----------
     splitter : WalkForwardSplitter
@@ -533,7 +562,7 @@ class OOFPredictor:
         **model_kwargs,
     ) -> pd.Series:
         """Generate OOF predictions for all (date, stock) pairs.
-        
+
         Parameters
         ----------
         df : pd.DataFrame
@@ -545,13 +574,13 @@ class OOFPredictor:
             Signature: model_fn(train_df, **kwargs) -> model
         **model_kwargs
             Additional keyword arguments passed to model_fn.
-            
+
         Returns
         -------
         pd.Series
             OOF predictions indexed by (date, stock_id).
             Each (date, stock) pair appears exactly once.
-            
+
         Raises
         ------
         ValueError
@@ -570,7 +599,8 @@ class OOFPredictor:
 
         logger.info(
             "OOFPredictor.predict: generated %d splits from %d dates",
-            len(splits), len(dates),
+            len(splits),
+            len(dates),
         )
 
         # Collect predictions
@@ -579,7 +609,10 @@ class OOFPredictor:
         for i, split in enumerate(splits):
             logger.debug(
                 "OOFPredictor.predict: processing split %d/%d, train=%d dates, test=%d dates",
-                i + 1, len(splits), len(split.train_dates), len(split.test_dates),
+                i + 1,
+                len(splits),
+                len(split.train_dates),
+                len(split.test_dates),
             )
 
             # Extract train and test data
@@ -619,12 +652,14 @@ class OOFPredictor:
 
                 logger.debug(
                     "OOFPredictor.predict: split %d generated %d predictions",
-                    i + 1, len(pred_series),
+                    i + 1,
+                    len(pred_series),
                 )
             except Exception as e:  # pylint: disable=broad-except
                 logger.error(
                     "OOFPredictor.predict: error processing split %d: %s",
-                    i + 1, e,
+                    i + 1,
+                    e,
                 )
                 continue
 
@@ -658,11 +693,12 @@ class OOFPredictor:
 # Task 4.5: FinalHoldoutPartition — Freeze last 52-104 weeks
 # ---------------------------------------------------------------------------
 
+
 class FinalHoldoutPartition:
     """Freeze last 52-104 weeks for final validation.
-    
+
     Tracks access count and warns if accessed more than once to prevent data snooping.
-    
+
     Parameters
     ----------
     holdout_periods : int, default=52
@@ -685,17 +721,17 @@ class FinalHoldoutPartition:
 
     def get_holdout_data(self, df: pd.DataFrame) -> pd.DataFrame:
         """Get holdout slice and increment access counter.
-        
+
         Parameters
         ----------
         df : pd.DataFrame
             Panel data with 'date' column, sorted by date.
-            
+
         Returns
         -------
         pd.DataFrame
             Holdout slice (last holdout_periods dates).
-            
+
         Warns
         -----
         UserWarning
@@ -723,29 +759,32 @@ class FinalHoldoutPartition:
             logger.warning(
                 "FinalHoldoutPartition.get_holdout_data: insufficient dates (%d < %d), "
                 "returning all data",
-                len(dates), self.holdout_periods,
+                len(dates),
+                self.holdout_periods,
             )
             return df
 
-        holdout_dates = dates[-self.holdout_periods:]
+        holdout_dates = dates[-self.holdout_periods :]
         holdout_df = df[df["date"].isin(holdout_dates)]
 
         logger.info(
             "FinalHoldoutPartition.get_holdout_data: returning %d rows from %d dates "
             "(access_count=%d)",
-            len(holdout_df), len(holdout_dates), self._access_count,
+            len(holdout_df),
+            len(holdout_dates),
+            self._access_count,
         )
 
         return holdout_df
 
     def get_research_data(self, df: pd.DataFrame) -> pd.DataFrame:
         """Get non-holdout slice (research OOS + train).
-        
+
         Parameters
         ----------
         df : pd.DataFrame
             Panel data with 'date' column, sorted by date.
-            
+
         Returns
         -------
         pd.DataFrame
@@ -757,16 +796,18 @@ class FinalHoldoutPartition:
             logger.warning(
                 "FinalHoldoutPartition.get_research_data: insufficient dates (%d < %d), "
                 "returning empty DataFrame",
-                len(dates), self.holdout_periods,
+                len(dates),
+                self.holdout_periods,
             )
             return df.iloc[:0]
 
-        research_dates = dates[:-self.holdout_periods]
+        research_dates = dates[: -self.holdout_periods]
         research_df = df[df["date"].isin(research_dates)]
 
         logger.info(
             "FinalHoldoutPartition.get_research_data: returning %d rows from %d dates",
-            len(research_df), len(research_dates),
+            len(research_df),
+            len(research_dates),
         )
 
         return research_df

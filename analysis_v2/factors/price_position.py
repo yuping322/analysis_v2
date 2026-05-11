@@ -3,6 +3,7 @@
 
 价格在历史区间中的相对位置
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -33,7 +34,9 @@ class Percentile20Factor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
 
@@ -68,7 +71,9 @@ class Percentile60Factor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
 
@@ -101,7 +106,9 @@ class DistanceToHigh20Factor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
 
@@ -130,7 +137,9 @@ class DistanceToLow20Factor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
 
@@ -162,11 +171,14 @@ class BreakoutStrength20Factor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
 
         from ..indicators import atr
+
         prev_high_20 = df["high"].shift(1).rolling(window=20).max()
         atr_val = atr(df["high"], df["low"], df["close"], 14)
         result = (df["close"] - prev_high_20) / (atr_val + 1e-12)
@@ -194,7 +206,9 @@ class MaxDrawdown20Factor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
 

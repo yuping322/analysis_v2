@@ -4,6 +4,7 @@
 验证 Bug 4 修复：walk_forward_cv 中的按日截面 IC 均值计算
 应与 metrics_daily.compute_ic_series 在相同数据上的结果一致（误差 < 1e-6）
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -23,13 +24,15 @@ def test_ic_calculation_consistency():
     data = []
     for date in dates:
         for inst in instruments:
-            data.append({
-                "trade_date": date,
-                "instrument": inst,
-                "label": np.random.randn(),
-                "y_pred": np.random.randn(),
-                "future_return_1d": np.random.randn() * 0.02,
-            })
+            data.append(
+                {
+                    "trade_date": date,
+                    "instrument": inst,
+                    "label": np.random.randn(),
+                    "y_pred": np.random.randn(),
+                    "future_return_1d": np.random.randn() * 0.02,
+                }
+            )
 
     df = pd.DataFrame(data)
 
@@ -60,16 +63,21 @@ def test_ic_calculation_consistency():
     # 为了验证计算逻辑一致性，我们需要用相同的列
     # 重新计算方法 2，使用 label 作为 return_col
     market_df_label = df[["trade_date", "instrument", "label"]].copy()
-    ic_series_label = compute_ic_series(score_df, market_df_label, score_col="ml_score", return_col="label")
-    ic_method2_label = float(ic_series_label.mean()) if len(ic_series_label) > 0 else 0.0
+    ic_series_label = compute_ic_series(
+        score_df, market_df_label, score_col="ml_score", return_col="label"
+    )
+    ic_method2_label = (
+        float(ic_series_label.mean()) if len(ic_series_label) > 0 else 0.0
+    )
 
     print("\n使用相同列验证：")
     print(f"方法 1 (walk_forward_cv 逻辑): IC = {ic_method1:.8f}")
     print(f"方法 2 (compute_ic_series):   IC = {ic_method2_label:.8f}")
     print(f"差异: {abs(ic_method1 - ic_method2_label):.2e}")
 
-    assert abs(ic_method1 - ic_method2_label) < 1e-6, \
+    assert abs(ic_method1 - ic_method2_label) < 1e-6, (
         f"IC 计算不一致：方法 1 = {ic_method1:.8f}, 方法 2 = {ic_method2_label:.8f}"
+    )
 
     print("\n✓ 测试通过：IC 计算方法一致（误差 < 1e-6）")
 
@@ -89,12 +97,14 @@ def test_ic_calculation_with_missing_data():
             # 随机插入一些 NaN
             label = np.random.randn() if np.random.rand() > 0.1 else np.nan
             y_pred = np.random.randn() if np.random.rand() > 0.1 else np.nan
-            data.append({
-                "trade_date": date,
-                "instrument": inst,
-                "label": label,
-                "y_pred": y_pred,
-            })
+            data.append(
+                {
+                    "trade_date": date,
+                    "instrument": inst,
+                    "label": label,
+                    "y_pred": y_pred,
+                }
+            )
 
     df = pd.DataFrame(data)
 
@@ -114,7 +124,9 @@ def test_ic_calculation_with_missing_data():
     market_df = df[["trade_date", "instrument", "label"]].copy()
     market_df = market_df.rename(columns={"label": "future_return_1d"})
 
-    ic_series = compute_ic_series(score_df, market_df, score_col="ml_score", return_col="future_return_1d")
+    ic_series = compute_ic_series(
+        score_df, market_df, score_col="ml_score", return_col="future_return_1d"
+    )
     ic_method2 = float(ic_series.mean()) if len(ic_series) > 0 else 0.0
 
     print("\n有缺失数据的情况：")
@@ -122,8 +134,9 @@ def test_ic_calculation_with_missing_data():
     print(f"方法 2 (compute_ic_series):   IC = {ic_method2:.8f}")
     print(f"差异: {abs(ic_method1 - ic_method2):.2e}")
 
-    assert abs(ic_method1 - ic_method2) < 1e-6, \
+    assert abs(ic_method1 - ic_method2) < 1e-6, (
         f"IC 计算不一致（有缺失数据）：方法 1 = {ic_method1:.8f}, 方法 2 = {ic_method2:.8f}"
+    )
 
     print("✓ 测试通过：有缺失数据时 IC 计算方法一致（误差 < 1e-6）")
 

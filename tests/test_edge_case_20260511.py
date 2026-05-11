@@ -12,14 +12,18 @@ Run with:
     python -m pytest tests/test_edge_case_20260511.py -v
 """
 
+# Import indicators directly to avoid triggering analysis_v2 package __init__
+# which has heavy dependencies (duckdb, etc.) not needed for indicator logic
+import importlib.util
+
 import numpy as np
 import pandas as pd
 import pytest
 
-# Import indicators directly to avoid triggering analysis_v2 package __init__
-# which has heavy dependencies (duckdb, etc.) not needed for indicator logic
-import importlib.util
-_spec = importlib.util.spec_from_file_location("_ind", "/sessions/nice-quirky-cannon/mnt/analysis_v2/analysis_v2/indicators/indicators.py")
+_spec = importlib.util.spec_from_file_location(
+    "_ind",
+    "/sessions/nice-quirky-cannon/mnt/analysis_v2/analysis_v2/indicators/indicators.py",
+)
 _ind = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_ind)
 
@@ -64,6 +68,7 @@ def _df_from_ohlcv(**kwargs):
 # Test 1: Non-standard / malformed index handling
 # ============================================================================
 
+
 class TestDuplicateIndexHandling:
     """Expose crashes or silent corruption when index contains duplicate labels."""
 
@@ -79,8 +84,16 @@ class TestDuplicateIndexHandling:
     def test_ma_on_non_monotonic_index(self):
         """Non-monotonic (out-of-order) datetime index may break rolling windows."""
         values = list(range(10, 61, 10))
-        dates = pd.to_datetime(["2023-01-05", "2023-01-02", "2023-01-03",
-                                "2023-01-01", "2023-01-04", "2023-01-06"])
+        dates = pd.to_datetime(
+            [
+                "2023-01-05",
+                "2023-01-02",
+                "2023-01-03",
+                "2023-01-01",
+                "2023-01-04",
+                "2023-01-06",
+            ]
+        )
         s = _s(values, index=dates)
         result = ma(s, 3)
         assert isinstance(result, pd.Series)
@@ -130,6 +143,7 @@ class TestIndexBoundaryConditions:
 # Test 2: Type pollution - wrong types in numeric columns
 # ============================================================================
 
+
 class TestTypePollutionInOHLCV:
     """Expose crashes when OHLCV columns contain wrong types."""
 
@@ -137,11 +151,11 @@ class TestTypePollutionInOHLCV:
         """Build a minimal OHLCV DataFrame overriding specified columns."""
         n = 20
         defaults = {
-            "open":   [100.0] * n,
-            "high":   [105.0] * n,
-            "low":    [95.0]  * n,
-            "close":  [100.0] * n,
-            "volume": [1e6]   * n,
+            "open": [100.0] * n,
+            "high": [105.0] * n,
+            "low": [95.0] * n,
+            "close": [100.0] * n,
+            "volume": [1e6] * n,
         }
         if close is not None:
             defaults["close"] = close
@@ -224,6 +238,7 @@ class TestTypePollutionInOHLCV:
 # Test 3: Extreme value handling - inf, 1e308, 1e-308, and overflow
 # ============================================================================
 
+
 class TestExtremeValuesPropagation:
     """Expose numerical overflow / underflow when inputs approach float limits."""
 
@@ -233,8 +248,9 @@ class TestExtremeValuesPropagation:
         s = _s(close_max)
         result = ma(s, 5)
         assert result.iloc[0] is not np.nan
-        assert np.isinf(result).any() or (result == 1e308).all(), \
+        assert np.isinf(result).any() or (result == 1e308).all(), (
             "1e308 input should propagate as-is (not inf)"
+        )
 
     def test_close_at_smallest_float(self):
         """Close price at 1e-308 (subnormal) - may underflow to 0."""
@@ -252,11 +268,40 @@ class TestExtremeValuesPropagation:
 
     def test_var_95_on_extreme_returns(self):
         """VaR on extreme returns (1e10 magnitude) - quantile may be NaN."""
-        prices = _s([1.0, 1e10, 1.0, 1e10, 1.0, 1e10,
-                    1.0, 1e10, 1.0, 1e10, 1.0, 1e10,
-                    1.0, 1e10, 1.0, 1e10, 1.0, 1e10,
-                    1.0, 1e10, 1.0, 1e10, 1.0, 1e10,
-                    1.0, 1e10, 1.0, 1e10, 1.0, 1e10])
+        prices = _s(
+            [
+                1.0,
+                1e10,
+                1.0,
+                1e10,
+                1.0,
+                1e10,
+                1.0,
+                1e10,
+                1.0,
+                1e10,
+                1.0,
+                1e10,
+                1.0,
+                1e10,
+                1.0,
+                1e10,
+                1.0,
+                1e10,
+                1.0,
+                1e10,
+                1.0,
+                1e10,
+                1.0,
+                1e10,
+                1.0,
+                1e10,
+                1.0,
+                1e10,
+                1.0,
+                1e10,
+            ]
+        )
         result = var_95(prices, window=10)
         assert isinstance(result, pd.Series)
 
@@ -335,15 +380,36 @@ class TestExtremeValuesPropagation:
 # Test 4: Concatenated extreme + normal data (overflow propagation)
 # ============================================================================
 
+
 class TestMixedMagnitudeData:
     """Large magnitude differences in a single series - cumulative error exposure."""
 
     def test_obv_with_extreme_price_changes(self):
         """OBV when prices jump between 1e-10 and 1e10 - accumulation may overflow."""
-        close = _s([1e-10, 1e10, 1e-10, 1e10, 1e-10, 1e10,
-                    1e-10, 1e10, 1e-10, 1e10, 1e-10, 1e10,
-                    1e-10, 1e10, 1e-10, 1e10, 1e-10, 1e10,
-                    1e-10, 1e10])
+        close = _s(
+            [
+                1e-10,
+                1e10,
+                1e-10,
+                1e10,
+                1e-10,
+                1e10,
+                1e-10,
+                1e10,
+                1e-10,
+                1e10,
+                1e-10,
+                1e10,
+                1e-10,
+                1e10,
+                1e-10,
+                1e10,
+                1e-10,
+                1e10,
+                1e-10,
+                1e10,
+            ]
+        )
         volume = _s([1e6] * 20)
         result = obv(close, volume)
         assert isinstance(result, pd.Series)
@@ -371,6 +437,7 @@ class TestMixedMagnitudeData:
 # Test 5: Data structure corruption scenarios
 # ============================================================================
 
+
 class TestDataFrameMissingColumns:
     """Missing required columns in OHLCV DataFrame - should raise KeyError."""
 
@@ -378,8 +445,12 @@ class TestDataFrameMissingColumns:
         """MFI without 'high' column - KeyError expected."""
         high = pd.Series([105.0] * 20)
         with pytest.raises(KeyError):
-            mfi(high, pd.Series([95.0] * 20), pd.Series([100.0] * 20),
-                pd.Series([1e6] * 20))
+            mfi(
+                high,
+                pd.Series([95.0] * 20),
+                pd.Series([100.0] * 20),
+                pd.Series([1e6] * 20),
+            )
 
     def test_atr_missing_low_column(self):
         """ATR without 'low' column - KeyError expected."""
@@ -391,6 +462,7 @@ class TestDataFrameMissingColumns:
 # ============================================================================
 # Test 6: Cross-indicator interaction (cascading NaN/inf)
 # ============================================================================
+
 
 class TestIndicatorChaining:
     """What happens when indicator output feeds into another indicator?"""
@@ -414,6 +486,7 @@ class TestIndicatorChaining:
 # ============================================================================
 # Test 7: Parameter boundary values
 # ============================================================================
+
 
 class TestParameterBoundaryValues:
     """Parameter values at exact limits - may expose off-by-one or zero-division."""
@@ -465,17 +538,20 @@ class TestParameterBoundaryValues:
 # Test 8: Time-zone and date format oddities
 # ============================================================================
 
+
 class TestDatetimeIndexOddities:
     """Non-standard datetime index formats and time zones."""
 
     def test_index_with_mixed_timezone(self):
         """Index with mixed timezone awareness - may cause alignment issues."""
-        dates = pd.to_datetime([
-            "2023-01-01 00:00:00+08:00",
-            "2023-01-02 00:00:00+00:00",
-            "2023-01-03 00:00:00+08:00",
-            "2023-01-04 00:00:00+00:00",
-        ])
+        dates = pd.to_datetime(
+            [
+                "2023-01-01 00:00:00+08:00",
+                "2023-01-02 00:00:00+00:00",
+                "2023-01-03 00:00:00+08:00",
+                "2023-01-04 00:00:00+00:00",
+            ]
+        )
         s = _s([100.0, 101.0, 102.0, 103.0], index=dates)
         result = ma(s, 2)
         assert isinstance(result, pd.Series)
@@ -483,9 +559,13 @@ class TestDatetimeIndexOddities:
     def test_naive_vs_aware_datetime_index(self):
         """Naive and aware datetime index - pandas aligns by position for rolling."""
         dates_naive = pd.to_datetime(["2023-01-01", "2023-01-02", "2023-01-03"])
-        dates_aware = pd.to_datetime(["2023-01-01 00:00:00+08:00",
-                                      "2023-01-02 00:00:00+08:00",
-                                      "2023-01-03 00:00:00+08:00"])
+        dates_aware = pd.to_datetime(
+            [
+                "2023-01-01 00:00:00+08:00",
+                "2023-01-02 00:00:00+08:00",
+                "2023-01-03 00:00:00+08:00",
+            ]
+        )
         s1 = _s([100.0, 101.0, 102.0], index=dates_naive)
         s2 = _s([100.0, 101.0, 102.0], index=dates_aware)
         result1 = ma(s1, 2)
@@ -498,12 +578,14 @@ class TestDatetimeIndexOddities:
 # Test 9: Memory / performance - large but not infinite loops
 # ============================================================================
 
+
 class TestMemoryAndPerformanceEdgeCases:
     """Large inputs that should complete in reasonable time."""
 
     def test_ma_on_large_series_10k(self):
         """MA on 10,000 element series - should complete quickly, no OOM."""
         import time
+
         large = _s(list(range(10000)))
         start = time.time()
         result = ma(large, 20)

@@ -22,6 +22,7 @@
         end_date="2024-06-30",
     )
 """
+
 from __future__ import annotations
 
 import logging
@@ -109,9 +110,7 @@ class SignalStrengthFactor(FactorBase):
         if hasattr(signal_instance, "description") and signal_instance.description:
             self.description = f"[信号因子] {signal_instance.description}"
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         """
         计算该股在 end_date 附近的信号强度时序
 
@@ -148,64 +147,89 @@ class SignalStrengthFactor(FactorBase):
 
 _SIGNAL_FACTOR_DEFS = [
     # ═══════ 交叉信号 ═══════
-    (MACrossSignal,   {"fast": 5, "slow": 20, "ma_type": "sma"},
-     "signal_ma_cross", 1),
-    (EMACrossSignal,  {"fast": 12, "slow": 26},
-     "signal_ema_cross", 1),
-    (MACDSignal,      {"fast": 12, "slow": 26, "signal_period": 9},
-     "signal_macd_cross", 1),
-    (RSISignal,       {"window": 14, "overbought": 70, "oversold": 30},
-     "signal_rsi_ob_os", -1),  # 超卖(buy)是正面→但超买(sell)才是卖出信号
+    (MACrossSignal, {"fast": 5, "slow": 20, "ma_type": "sma"}, "signal_ma_cross", 1),
+    (EMACrossSignal, {"fast": 12, "slow": 26}, "signal_ema_cross", 1),
+    (MACDSignal, {"fast": 12, "slow": 26, "signal_period": 9}, "signal_macd_cross", 1),
+    (
+        RSISignal,
+        {"window": 14, "overbought": 70, "oversold": 30},
+        "signal_rsi_ob_os",
+        -1,
+    ),  # 超卖(buy)是正面→但超买(sell)才是卖出信号
     # ═══════ 突破信号 ═══════
-    (BreakoutSignal,  {"window": 20},
-     "signal_breakout", 1),
-    (BollingerBreakoutSignal, {"window": 20, "num_std": 2.0},
-     "signal_boll_break", 1),
-    (VolumeBreakoutSignal, {"window": 20, "multiplier": 2.0, "direction": "both"},
-     "signal_vol_breakout", 1),
+    (BreakoutSignal, {"window": 20}, "signal_breakout", 1),
+    (BollingerBreakoutSignal, {"window": 20, "num_std": 2.0}, "signal_boll_break", 1),
+    (
+        VolumeBreakoutSignal,
+        {"window": 20, "multiplier": 2.0, "direction": "both"},
+        "signal_vol_breakout",
+        1,
+    ),
     # ═══════ 形态信号 ═══════
-    (GoldenCrossSignal, {"fast": 5, "slow": 20, "ma_type": "ema"},
-     "signal_golden_cross", 1),
+    (
+        GoldenCrossSignal,
+        {"fast": 5, "slow": 20, "ma_type": "ema"},
+        "signal_golden_cross",
+        1,
+    ),
     # ═══════ 极值信号 ═══════
-    (BIASExtremeSignal, {"window": 6, "overbought": 5, "oversold": -5},
-     "signal_bias_extreme", -1),
-    (KDJSignal,         {"n": 9, "m1": 3, "m2": 3, "overbought": 80, "oversold": 20},
-     "signal_kdj_ob_os", -1),
-    (WRSignal,          {"window": 14, "overbought": -20, "oversold": -80},
-     "signal_wr_ob_os", -1),
-    (CCISignal,         {"window": 14, "overbought": 100, "oversold": -100},
-     "signal_cci_ob_os", -1),
+    (
+        BIASExtremeSignal,
+        {"window": 6, "overbought": 5, "oversold": -5},
+        "signal_bias_extreme",
+        -1,
+    ),
+    (
+        KDJSignal,
+        {"n": 9, "m1": 3, "m2": 3, "overbought": 80, "oversold": 20},
+        "signal_kdj_ob_os",
+        -1,
+    ),
+    (
+        WRSignal,
+        {"window": 14, "overbought": -20, "oversold": -80},
+        "signal_wr_ob_os",
+        -1,
+    ),
+    (
+        CCISignal,
+        {"window": 14, "overbought": 100, "oversold": -100},
+        "signal_cci_ob_os",
+        -1,
+    ),
     # ═══════ 背离信号 ═══════
-    (RSIDivergenceSignal,  {"window": 14, "lookback": 30},
-     "signal_rsi_diverg", 1),
-    (MACDDivergenceSignal, {"lookback": 30},
-     "signal_macd_diverg", 1),
+    (RSIDivergenceSignal, {"window": 14, "lookback": 30}, "signal_rsi_diverg", 1),
+    (MACDDivergenceSignal, {"lookback": 30}, "signal_macd_diverg", 1),
     # ═══════ 成交量信号 ═══════
-    (OBVDivergenceSignal, {"window": 14, "lookback": 30},
-     "signal_obv_diverg", 1),
-    (MFIExtremeSignal,    {"window": 14, "overbought": 80, "oversold": 20},
-     "signal_mfi_extreme", -1),
+    (OBVDivergenceSignal, {"window": 14, "lookback": 30}, "signal_obv_diverg", 1),
+    (
+        MFIExtremeSignal,
+        {"window": 14, "overbought": 80, "oversold": 20},
+        "signal_mfi_extreme",
+        -1,
+    ),
     # ═══════ 趋势信号 ═══════
-    (ADXTrendSignal,   {"window": 14, "trend_threshold": 25},
-     "signal_adx_trend", 1),
-    (SuperTrendSignal, {"atr_window": 10, "multiplier": 3.0},
-     "signal_supertrend", 1),
-    (AroonSignal,      {"window": 25, "upper": 70, "lower": 30},
-     "signal_aroon", 1),
+    (ADXTrendSignal, {"window": 14, "trend_threshold": 25}, "signal_adx_trend", 1),
+    (SuperTrendSignal, {"atr_window": 10, "multiplier": 3.0}, "signal_supertrend", 1),
+    (AroonSignal, {"window": 25, "upper": 70, "lower": 30}, "signal_aroon", 1),
     # ═══════ 支撑阻力信号 ═══════
-    (SupportBounceSignal,   {"window": 20, "tolerance": 0.02},
-     "signal_support_bounce", 1),
-    (ResistanceBreakSignal, {"window": 20, "vol_confirm": True},
-     "signal_resist_break", 1),
+    (
+        SupportBounceSignal,
+        {"window": 20, "tolerance": 0.02},
+        "signal_support_bounce",
+        1,
+    ),
+    (
+        ResistanceBreakSignal,
+        {"window": 20, "vol_confirm": True},
+        "signal_resist_break",
+        1,
+    ),
     # ═══════ 多周期信号 ═══════
-    (MTFCrossSignal,     {"fast": 5, "slow": 20},
-     "signal_mtf_cross", 1),
-    (MTFRSISignal,       {"window": 14},
-     "signal_mtf_rsi", -1),
-    (MTFMACDSignal,      {"fast": 12, "slow": 26, "signal": 9},
-     "signal_mtf_macd", 1),
-    (MTFBollingerSignal, {"window": 20, "num_std": 2.0},
-     "signal_mtf_boll", 1),
+    (MTFCrossSignal, {"fast": 5, "slow": 20}, "signal_mtf_cross", 1),
+    (MTFRSISignal, {"window": 14}, "signal_mtf_rsi", -1),
+    (MTFMACDSignal, {"fast": 12, "slow": 26, "signal": 9}, "signal_mtf_macd", 1),
+    (MTFBollingerSignal, {"window": 20, "num_std": 2.0}, "signal_mtf_boll", 1),
 ]
 
 

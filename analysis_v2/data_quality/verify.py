@@ -1,4 +1,5 @@
 """数据质量验证 — 缓存覆盖率分析 + API 交叉验证"""
+
 from __future__ import annotations
 
 import logging
@@ -24,27 +25,66 @@ TABLE_LABELS = {"income": "利润表", "balance": "资产负债表", "cashflow":
 
 ALL_FIELDS = {
     "income": [
-        "total_revenue", "operating_revenue", "total_operating_cost", "operating_cost",
-        "sale_expense", "admin_expense", "financial_expense", "research_expense",
-        "operating_profit", "total_profit", "income_tax_expense",
-        "net_profit", "net_profit_parent", "adjusted_net_profit", "minority_interest",
-        "eps", "diluted_eps", "asset_impairment_loss", "invest_income",
-        "non_operating_income", "non_operating_expense",
-        "interest_expense", "interest_income", "fair_value_change_income",
+        "total_revenue",
+        "operating_revenue",
+        "total_operating_cost",
+        "operating_cost",
+        "sale_expense",
+        "admin_expense",
+        "financial_expense",
+        "research_expense",
+        "operating_profit",
+        "total_profit",
+        "income_tax_expense",
+        "net_profit",
+        "net_profit_parent",
+        "adjusted_net_profit",
+        "minority_interest",
+        "eps",
+        "diluted_eps",
+        "asset_impairment_loss",
+        "invest_income",
+        "non_operating_income",
+        "non_operating_expense",
+        "interest_expense",
+        "interest_income",
+        "fair_value_change_income",
     ],
     "balance": [
-        "total_assets", "total_current_assets", "total_non_current_assets",
-        "total_liabilities", "total_current_liabilities", "total_non_current_liabilities",
-        "total_equity", "equity_parent", "current_assets", "current_liabilities",
-        "cash_equivalents", "notes_receivable", "accounts_receivable", "inventory",
-        "prepayments", "fixed_assets", "construction_in_progress", "intangible_assets",
-        "long_term_debt", "short_term_loan", "bonds_payable", "total_shares",
-        "capital_reserve", "surplus_reserve", "undistributed_profit",
+        "total_assets",
+        "total_current_assets",
+        "total_non_current_assets",
+        "total_liabilities",
+        "total_current_liabilities",
+        "total_non_current_liabilities",
+        "total_equity",
+        "equity_parent",
+        "current_assets",
+        "current_liabilities",
+        "cash_equivalents",
+        "notes_receivable",
+        "accounts_receivable",
+        "inventory",
+        "prepayments",
+        "fixed_assets",
+        "construction_in_progress",
+        "intangible_assets",
+        "long_term_debt",
+        "short_term_loan",
+        "bonds_payable",
+        "total_shares",
+        "capital_reserve",
+        "surplus_reserve",
+        "undistributed_profit",
     ],
     "cashflow": [
-        "operating_cf", "investing_cf", "financing_cf",
-        "goods_service_cash", "net_increase_cash",
-        "employee_cash", "tax_cash",
+        "operating_cf",
+        "investing_cf",
+        "financing_cf",
+        "goods_service_cash",
+        "net_increase_cash",
+        "employee_cash",
+        "tax_cash",
     ],
 }
 
@@ -105,12 +145,17 @@ class CacheSource:
         return result
 
 
-def cross_validate_api(symbols: list[str], tables: list[str], tolerance: float = 0.05) -> dict[str, Any]:
+def cross_validate_api(
+    symbols: list[str], tables: list[str], tolerance: float = 0.05
+) -> dict[str, Any]:
     from analysis_v2.data.akshare_adapter import AKShareDataSource
     from analysis_v2.data.eastmoney_adapter import EastMoneyDataSource
 
     sources = {}
-    for name, cls in [("AKShare", AKShareDataSource), ("EastMoney", EastMoneyDataSource)]:
+    for name, cls in [
+        ("AKShare", AKShareDataSource),
+        ("EastMoney", EastMoneyDataSource),
+    ]:
         try:
             sources[name] = cls()
         except Exception as e:
@@ -130,7 +175,9 @@ def cross_validate_api(symbols: list[str], tables: list[str], tolerance: float =
                 try:
                     df = ds.get_financial(symbol, table, "quarterly")
                     if df is not None and not df.empty:
-                        std_fields = [c for c in ALL_FIELDS.get(table, []) if c in df.columns]
+                        std_fields = [
+                            c for c in ALL_FIELDS.get(table, []) if c in df.columns
+                        ]
                         valid[src_name] = (df, std_fields)
                 except Exception:
                     pass
@@ -163,19 +210,25 @@ def cross_validate_api(symbols: list[str], tables: list[str], tolerance: float =
                     field_agreement[field] = []
                 field_agreement[field].append(agree / total if total > 0 else 0)
                 for i, s1 in enumerate(src_list):
-                    for s2 in src_list[i + 1:]:
+                    for s2 in src_list[i + 1 :]:
                         pk = f"{s1}|{s2}"
                         if pk not in source_pairs:
                             source_pairs[pk] = []
                         v1, v2 = values[s1], values[s2]
                         if max(abs(v1), abs(v2)) != 0:
                             source_pairs[pk].append(
-                                1.0 if abs(v1 - v2) / max(abs(v1), abs(v2)) <= tolerance else 0.0
+                                1.0
+                                if abs(v1 - v2) / max(abs(v1), abs(v2)) <= tolerance
+                                else 0.0
                             )
 
     return {
-        "field_agreement": {f: round(sum(r) / len(r) * 100, 1) for f, r in field_agreement.items()},
-        "source_pairs": {p: round(sum(r) / len(r) * 100, 1) for p, r in source_pairs.items()},
+        "field_agreement": {
+            f: round(sum(r) / len(r) * 100, 1) for f, r in field_agreement.items()
+        },
+        "source_pairs": {
+            p: round(sum(r) / len(r) * 100, 1) for p, r in source_pairs.items()
+        },
     }
 
 
@@ -202,7 +255,7 @@ def run_verify_data_quality(
     logger.info("缓存中共 %d 个唯一符号", len(master_symbols))
 
     random.seed(42)
-    sampled = master_symbols[:min(sample_symbols, len(master_symbols))]
+    sampled = master_symbols[: min(sample_symbols, len(master_symbols))]
     random.shuffle(sampled)
     logger.info("采样 %d 只", len(sampled))
 
@@ -211,7 +264,9 @@ def run_verify_data_quality(
     for table in tables:
         detail = coverage_report.get(table, {})
         field_coverage_detail[table] = detail.get("fields", {})
-        avg = sum(detail.get("fields", {}).values()) / max(len(detail.get("fields", {})), 1)
+        avg = sum(detail.get("fields", {}).values()) / max(
+            len(detail.get("fields", {})), 1
+        )
         coverage_summary[table] = round(avg, 1)
 
     low_cov_count = 0
@@ -252,6 +307,7 @@ def run_verify_data_quality(
 
     if output:
         import json
+
         with open(output, "w", encoding="utf-8") as f:
             json.dump(result, f, ensure_ascii=False, indent=2)
         logger.info("报告已保存至: %s", output)
@@ -263,8 +319,10 @@ def run_verify_data_quality(
 # Factor cleaning verification — compare own vs commercial with data cleaning
 # ══════════════════════════════════════════════════════════════════════════════
 
+
 def _load_our_factors(date: str) -> pd.DataFrame:
     from ..core.config import FACTOR_CACHE_DIR
+
     fp = FACTOR_CACHE_DIR / date[:4] / date / "factors.parquet"
     df = pd.read_parquet(fp)
     df = df.drop_duplicates(subset="symbol", keep="first")
@@ -274,11 +332,18 @@ def _load_our_factors(date: str) -> pd.DataFrame:
 
 def _load_commercial_factors(date: str) -> pd.DataFrame:
     from ..core.config import CACHE_DIR
+
     ds = date.replace("-", "")
     fp = CACHE_DIR / "ml_data" / "factors" / date[:4] / f"factors_{ds}.csv"
     df = pd.read_csv(fp)
-    df["symbol"] = df["instrument"].str.replace(".XSHE", ".SZ").str.replace(".XSHG", ".SH")
-    df = df.drop_duplicates(subset="symbol", keep="first").set_index("symbol").sort_index()
+    df["symbol"] = (
+        df["instrument"].str.replace(".XSHE", ".SZ").str.replace(".XSHG", ".SH")
+    )
+    df = (
+        df.drop_duplicates(subset="symbol", keep="first")
+        .set_index("symbol")
+        .sort_index()
+    )
     return df
 
 
@@ -302,20 +367,34 @@ def _clean_commercial_factors(df: pd.DataFrame) -> pd.DataFrame:
 
     bad = pd.Series(False, index=d.index)
     if "operating_cost_ttm" in d.columns and "operating_revenue_ttm" in d.columns:
-        bad |= (d["operating_cost_ttm"] == 0) & d["operating_revenue_ttm"].notna() & (d["operating_revenue_ttm"] > 0)
+        bad |= (
+            (d["operating_cost_ttm"] == 0)
+            & d["operating_revenue_ttm"].notna()
+            & (d["operating_revenue_ttm"] > 0)
+        )
     if "net_profit_ttm" in d.columns and "operating_revenue_ttm" in d.columns:
-        bad |= d["net_profit_ttm"].notna() & d["operating_revenue_ttm"].notna() & (d["net_profit_ttm"] > d["operating_revenue_ttm"] * 2)
+        bad |= (
+            d["net_profit_ttm"].notna()
+            & d["operating_revenue_ttm"].notna()
+            & (d["net_profit_ttm"] > d["operating_revenue_ttm"] * 2)
+        )
     for c in [c for c in d.columns if "growth_rate" in c.lower()]:
         bad |= pd.to_numeric(d[c], errors="coerce").abs() > 100
     if "gross_profit_ttm" in d.columns and "operating_revenue_ttm" in d.columns:
-        bad |= (d["gross_profit_ttm"] == 0) & d["operating_revenue_ttm"].notna() & (d["operating_revenue_ttm"] > 0)
+        bad |= (
+            (d["gross_profit_ttm"] == 0)
+            & d["operating_revenue_ttm"].notna()
+            & (d["operating_revenue_ttm"] > 0)
+        )
     if bad.any():
         logger.info("Filtered %d bad commercial rows", bad.sum())
         d = d[~bad]
     return d
 
 
-def run_factor_cleaning_verification(date: str = "2026-04-29", clean: bool = True) -> dict:
+def run_factor_cleaning_verification(
+    date: str = "2026-04-29", clean: bool = True
+) -> dict:
     """Verify factor quality by comparing own-computed vs commercial data.
 
     Applies data cleaning to both sides, computes Pearson/Spearman correlation
@@ -333,19 +412,46 @@ def run_factor_cleaning_verification(date: str = "2026-04-29", clean: bool = Tru
     dict with per-factor correlation results grouped by category.
     """
     own = _clean_own_factors(_load_our_factors(date))
-    comm = _clean_commercial_factors(_load_commercial_factors(date)) if clean else _load_commercial_factors(date)
+    comm = (
+        _clean_commercial_factors(_load_commercial_factors(date))
+        if clean
+        else _load_commercial_factors(date)
+    )
 
     common = own.index.intersection(comm.index)
     own = own.loc[common]
     comm = comm.loc[common]
 
-    factor_cols = sorted(set(own.columns) & set(comm.columns) -
-                         {"symbol", "date", "instrument", "trade_date", "is_suspended", "is_st", "risk_flag", "is_limit"})
+    factor_cols = sorted(
+        set(own.columns)
+        & set(comm.columns)
+        - {
+            "symbol",
+            "date",
+            "instrument",
+            "trade_date",
+            "is_suspended",
+            "is_st",
+            "risk_flag",
+            "is_limit",
+        }
+    )
 
     ttm_cols = [c for c in factor_cols if "_ttm" in c.lower()]
-    growth_cols = [c for c in factor_cols if "growth" in c.lower() or "_yoy" in c.lower()]
-    ratio_cols = [c for c in factor_cols if any(k in c.lower() for k in ["_ratio", "_margin", "_per_share"]) or c in ("eps_ttm",)]
-    other_cols = [c for c in factor_cols if c not in ttm_cols and c not in growth_cols and c not in ratio_cols]
+    growth_cols = [
+        c for c in factor_cols if "growth" in c.lower() or "_yoy" in c.lower()
+    ]
+    ratio_cols = [
+        c
+        for c in factor_cols
+        if any(k in c.lower() for k in ["_ratio", "_margin", "_per_share"])
+        or c in ("eps_ttm",)
+    ]
+    other_cols = [
+        c
+        for c in factor_cols
+        if c not in ttm_cols and c not in growth_cols and c not in ratio_cols
+    ]
 
     def _compute_group(cols, group_name: str) -> list[dict]:
         results = []
@@ -358,8 +464,24 @@ def run_factor_cleaning_verification(date: str = "2026-04-29", clean: bool = Tru
                 continue
             pearson = float(a[m].corr(b[m]))
             spearman = float(a[m].rank().corr(b[m].rank()))
-            status = "PASS" if pearson > 0.99 else "WARN" if pearson > 0.90 else "FAIL" if pearson > 0.5 else "BAD"
-            results.append({"factor": col, "n": n, "pearson": round(pearson, 4), "spearman": round(spearman, 4), "status": status})
+            status = (
+                "PASS"
+                if pearson > 0.99
+                else "WARN"
+                if pearson > 0.90
+                else "FAIL"
+                if pearson > 0.5
+                else "BAD"
+            )
+            results.append(
+                {
+                    "factor": col,
+                    "n": n,
+                    "pearson": round(pearson, 4),
+                    "spearman": round(spearman, 4),
+                    "status": status,
+                }
+            )
         return results
 
     groups = {
@@ -387,6 +509,11 @@ def run_factor_cleaning_verification(date: str = "2026-04-29", clean: bool = Tru
         },
     }
 
-    logger.info("Factor cleaning verification for %s: %d factors, %d PASS / %d FAIL",
-                date, len(all_results), result["summary"]["n_pass"], result["summary"]["n_fail"])
+    logger.info(
+        "Factor cleaning verification for %s: %d factors, %d PASS / %d FAIL",
+        date,
+        len(all_results),
+        result["summary"]["n_pass"],
+        result["summary"]["n_fail"],
+    )
     return result

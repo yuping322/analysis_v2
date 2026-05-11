@@ -14,6 +14,7 @@
     from analysis_v2.factors import compute_factor
     result = compute_factor("north_net_inflow", "000001.XSHE")
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -33,11 +34,12 @@ def _check_data_freshness(df: pd.DataFrame, factor_name: str) -> None:
     latest_date = df.index.max()
     if latest_date <= STALE_DATA_DATE:
         import warnings
+
         warnings.warn(
             f"{factor_name}: 北向资金数据已停更于 {STALE_DATA_DATE.date()}，"
             f"最新数据日期为 {latest_date.date()}。如需最新数据，请使用 jk2bt 或其他商业数据源。",
             UserWarning,
-            stacklevel=4
+            stacklevel=4,
         )
 
 
@@ -102,7 +104,9 @@ class NorthFlowRatioFactor(FactorBase):
             # When end_date is None, get_stock_daily returns current data (2026) which
             # doesn't overlap with north_df (2017-2024), causing all NaN values
             ohlcv_end_date = end_date or north_df.index.max()
-            ohlcv_df = self.data_source.get_stock_daily(symbol, end_date=ohlcv_end_date, count=ohlcv_count, adjust="qfq")
+            ohlcv_df = self.data_source.get_stock_daily(
+                symbol, end_date=ohlcv_end_date, count=ohlcv_count, adjust="qfq"
+            )
             if ohlcv_df.empty:
                 return pd.Series(dtype=float)
 

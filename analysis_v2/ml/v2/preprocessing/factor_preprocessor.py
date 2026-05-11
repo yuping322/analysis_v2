@@ -287,7 +287,9 @@ def impute_factors(
                     industry_medians = np.nanmedian(X_ind, axis=0)
                     nan_mask_ind = np.isnan(X_ind)
                     if nan_mask_ind.any():
-                        valid_fill = ~np.isnan(np.take(industry_medians, np.where(nan_mask_ind)[1]))
+                        valid_fill = ~np.isnan(
+                            np.take(industry_medians, np.where(nan_mask_ind)[1])
+                        )
                         if valid_fill.any():
                             rows, cols = np.where(nan_mask_ind)
                             rows = rows[valid_fill]

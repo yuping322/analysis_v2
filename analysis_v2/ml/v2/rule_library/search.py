@@ -2,6 +2,7 @@
 把 SearchSpace 展开成 Strategy 列表。
 超过 max_combinations 时做随机采样。
 """
+
 from __future__ import annotations
 
 import itertools
@@ -10,8 +11,7 @@ import random
 from .schema import Rule, SearchSpace, Strategy
 
 
-def expand_search_space(sp: SearchSpace,
-                        name_prefix: str = "S") -> list[Strategy]:
+def expand_search_space(sp: SearchSpace, name_prefix: str = "S") -> list[Strategy]:
     # 每个 filter slot 的候选集（含 None 表示跳过）
     slot_iters = [ch.variants for ch in sp.filter_choices] or [[None]]
     sort_iters = sp.sort_keys or [None]
@@ -41,20 +41,24 @@ def expand_search_space(sp: SearchSpace,
             else:
                 label_bits.append(f"{ch.name}={v.describe()}")
         if sort_rule is not None:
-            label_bits.append(f"sort={sort_rule.column}:{'asc' if sort_rule.params.get('ascending') else 'desc'}")
+            label_bits.append(
+                f"sort={sort_rule.column}:{'asc' if sort_rule.params.get('ascending') else 'desc'}"
+            )
         label_bits.append(f"N={n}")
         if s1 is not None:
             label_bits.append(f"stage1={s1}")
 
-        strategies.append(Strategy(
-            name=f"{name_prefix}{idx:04d}",
-            hard_filters=list(sp.base_filters),
-            soft_filters=soft_filters,
-            sort_by=sort_rule,
-            n_stocks=int(n),
-            rebalance_weeks=sp.rebalance_weeks,
-            stage1_top_pct=s1,
-            meta={"label": " | ".join(label_bits)},
-        ))
+        strategies.append(
+            Strategy(
+                name=f"{name_prefix}{idx:04d}",
+                hard_filters=list(sp.base_filters),
+                soft_filters=soft_filters,
+                sort_by=sort_rule,
+                n_stocks=int(n),
+                rebalance_weeks=sp.rebalance_weeks,
+                stage1_top_pct=s1,
+                meta={"label": " | ".join(label_bits)},
+            )
+        )
 
     return strategies

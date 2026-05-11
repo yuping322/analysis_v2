@@ -18,7 +18,6 @@ from pathlib import Path
 
 import duckdb
 import pandas as pd
-import pyarrow.parquet as pq
 
 from ..config import FILE_LOCK_TIMEOUT, MERGE_LOCK_TIMEOUT
 from ..lock import FileLock
@@ -92,7 +91,9 @@ class FactorStore:
         tmp_path = date_dir / f"_tmp_{pid}_{category}.parquet"
 
         atomic_path = tmp_path.with_suffix(".parquet.atomic")
-        data.to_parquet(atomic_path, engine="pyarrow", compression="snappy", index=False)
+        data.to_parquet(
+            atomic_path, engine="pyarrow", compression="snappy", index=False
+        )
         os.replace(atomic_path, tmp_path)
 
         done_path = date_dir / f"_done_{pid}_{category}"
@@ -149,7 +150,9 @@ class FactorStore:
                 if age > STALE_THRESHOLD:
                     logger.warning(
                         "Stale temp file (%.0fs old) without .done marker, "
-                        "treating as crashed-process residual: %s", age, tf
+                        "treating as crashed-process residual: %s",
+                        age,
+                        tf,
                     )
                     done_files.append(tf)
                 else:
@@ -157,7 +160,8 @@ class FactorStore:
                     logger.warning(
                         "Temp file %s has no .done marker (age=%.0fs). "
                         "Sub-process may still be running, skipping.",
-                        tf, age,
+                        tf,
+                        age,
                     )
 
         if pids:
@@ -169,13 +173,17 @@ class FactorStore:
                 logger.error(
                     "Merge for %s/%s: PIDs %s have no temp files. "
                     "Data from these sub-processes will be LOST.",
-                    date, category, sorted(completely_missing),
+                    date,
+                    category,
+                    sorted(completely_missing),
                 )
             if missing_pids:
                 logger.error(
                     "Merge for %s/%s: PIDs %s missing .done markers. "
                     "Data from these sub-processes will be LOST.",
-                    date, category, missing_pids,
+                    date,
+                    category,
+                    missing_pids,
                 )
 
         if not done_files:
@@ -213,13 +221,22 @@ class FactorStore:
                 # Validate the output file is readable
                 try:
                     safe_target_validate = _escape_sql_str(str(target_path))
-                    conn.execute(f"SELECT COUNT(*) FROM read_parquet('{safe_target_validate}')").fetchone()
+                    conn.execute(
+                        f"SELECT COUNT(*) FROM read_parquet('{safe_target_validate}')"
+                    ).fetchone()
                 except Exception as ve:
-                    logger.error("Merge output validation failed for %s/%s: %s is corrupted", date, category, target_path)
+                    logger.error(
+                        "Merge output validation failed for %s/%s: %s is corrupted",
+                        date,
+                        category,
+                        target_path,
+                    )
                     target_path.unlink(missing_ok=True)
                     if bak_path.exists():
                         os.replace(str(bak_path), str(target_path))
-                    raise RuntimeError(f"Merge produced corrupted output: {target_path}") from ve
+                    raise RuntimeError(
+                        f"Merge produced corrupted output: {target_path}"
+                    ) from ve
             except Exception as e:
                 logger.error("Merge failed for %s/%s: %s", date, category, e)
                 # 删除可能损坏的目标文件，恢复备份
@@ -248,11 +265,15 @@ class FactorStore:
 
     # ── 单进程写入 ──────────────────────────────────────────────
 
-    def merge_and_write(self, date: str, new_data: pd.DataFrame,
-                        meta: dict | None = None,
-                        on: list[str] | None = None,
-                        preserve_old: list[str] | None = None,
-                        force: bool = False) -> tuple[pd.DataFrame, Path]:
+    def merge_and_write(
+        self,
+        date: str,
+        new_data: pd.DataFrame,
+        meta: dict | None = None,
+        on: list[str] | None = None,
+        preserve_old: list[str] | None = None,
+        force: bool = False,
+    ) -> tuple[pd.DataFrame, Path]:
         """原子 merge + write：锁内读已有 → outer merge → 写入。
 
         整流程在一个文件锁内完成，消除读-改-写竞态。
@@ -283,13 +304,24 @@ class FactorStore:
                 try:
                     old_df = pd.read_parquet(existing_path)
                 except Exception as e:
-                    logger.error("[%s] Failed to read existing parquet (may be corrupted): %s", date, e)
-                    corrupted_path = date_dir / f"factors.corrupted.{int(time.time())}.parquet"
+                    logger.error(
+                        "[%s] Failed to read existing parquet (may be corrupted): %s",
+                        date,
+                        e,
+                    )
+                    corrupted_path = (
+                        date_dir / f"factors.corrupted.{int(time.time())}.parquet"
+                    )
                     os.replace(str(existing_path), str(corrupted_path))
-                    logger.warning("[%s] Renamed corrupted file to %s, will overwrite with new data", date, corrupted_path)
+                    logger.warning(
+                        "[%s] Renamed corrupted file to %s, will overwrite with new data",
+                        date,
+                        corrupted_path,
+                    )
                     old_df = pd.DataFrame(columns=preserve_old or ["date", "symbol"])
-                merged = old_df.merge(new_data, on=on, how="outer",
-                                      suffixes=("_old", ""))
+                merged = old_df.merge(
+                    new_data, on=on, how="outer", suffixes=("_old", "")
+                )
                 # 遍历 old_df 的列，保留不在 new_data 中的旧列
                 for col in old_df.columns:
                     if col in preserve_old:
@@ -323,14 +355,21 @@ class FactorStore:
             meta["date"] = date
             meta["computed_at"] = datetime.now().isoformat()
             meta["row_count"] = len(data)
-            factor_columns = [c for c in data.columns if c not in ("date", "symbol") and not c.startswith("raw_")]
+            factor_columns = [
+                c
+                for c in data.columns
+                if c not in ("date", "symbol") and not c.startswith("raw_")
+            ]
             meta["factor_count"] = len(factor_columns)
-            meta["raw_data_columns"] = len([c for c in data.columns if c.startswith("raw_")])
+            meta["raw_data_columns"] = len(
+                [c for c in data.columns if c.startswith("raw_")]
+            )
             meta["columns"] = list(data.columns)
             meta["version"] = "2.0.0"
 
             if factor_columns:
                 import hashlib
+
                 col_str = "|".join(sorted(factor_columns))
                 meta["columns_hash"] = hashlib.md5(col_str.encode()).hexdigest()[:16]
 
@@ -342,7 +381,9 @@ class FactorStore:
 
         logger.info(
             "merge_and_write: %s (%d rows, %d factors)",
-            target, len(data), meta["factor_count"],
+            target,
+            len(data),
+            meta["factor_count"],
         )
         return data, target
 
@@ -355,8 +396,9 @@ class FactorStore:
         _, path = self.merge_and_write(date, data, meta=meta)
         return path
 
-    def _write_impl(self, date_dir: Path, date: str, data: pd.DataFrame,
-                    meta: dict | None = None) -> Path:
+    def _write_impl(
+        self, date_dir: Path, date: str, data: pd.DataFrame, meta: dict | None = None
+    ) -> Path:
         lock_path = date_dir / "_write_factors.lock"
         with FileLock(lock_path, timeout=FILE_LOCK_TIMEOUT):
             target = date_dir / "factors.parquet"
@@ -370,15 +412,22 @@ class FactorStore:
             meta["date"] = date
             meta["computed_at"] = datetime.now().isoformat()
             meta["row_count"] = len(data)
-            factor_columns = [c for c in data.columns if c not in ("date", "symbol") and not c.startswith("raw_")]
+            factor_columns = [
+                c
+                for c in data.columns
+                if c not in ("date", "symbol") and not c.startswith("raw_")
+            ]
             meta["factor_count"] = len(factor_columns)
-            meta["raw_data_columns"] = len([c for c in data.columns if c.startswith("raw_")])
+            meta["raw_data_columns"] = len(
+                [c for c in data.columns if c.startswith("raw_")]
+            )
             meta["columns"] = list(data.columns)
             meta["version"] = "2.0.0"
 
             # 添加简化的列哈希（用于检测变化）
             if factor_columns:
                 import hashlib
+
                 col_str = "|".join(sorted(factor_columns))
                 meta["columns_hash"] = hashlib.md5(col_str.encode()).hexdigest()[:16]
 
@@ -418,14 +467,23 @@ class FactorStore:
                 "row_count": len(data),
                 "columns": list(data.columns),
             }
-            factor_columns = [c for c in data.columns if c not in ("date", "symbol") and not c.startswith("raw_")]
+            factor_columns = [
+                c
+                for c in data.columns
+                if c not in ("date", "symbol") and not c.startswith("raw_")
+            ]
             full_meta["factor_count"] = len(factor_columns)
-            full_meta["raw_data_columns"] = len([c for c in data.columns if c.startswith("raw_")])
+            full_meta["raw_data_columns"] = len(
+                [c for c in data.columns if c.startswith("raw_")]
+            )
             full_meta["version"] = "2.0.0"
             if factor_columns:
                 import hashlib
+
                 col_str = "|".join(sorted(factor_columns))
-                full_meta["columns_hash"] = hashlib.md5(col_str.encode()).hexdigest()[:16]
+                full_meta["columns_hash"] = hashlib.md5(col_str.encode()).hexdigest()[
+                    :16
+                ]
             if meta:
                 full_meta.update(meta)
 
@@ -454,7 +512,9 @@ class FactorStore:
         conn = self._get_connection()
         safe_path = _escape_sql_str(str(parquet_path))
         safe_cols = (
-            ", ".join(f'"{str(f).replace(chr(34), chr(34)+chr(34))}"' for f in factors)
+            ", ".join(
+                f'"{str(f).replace(chr(34), chr(34) + chr(34))}"' for f in factors
+            )
             if factors
             else "*"
         )
@@ -539,7 +599,11 @@ class FactorStore:
             return False
         meta = self.read_meta(date)
         if meta is None:
-            logger.warning("is_ready(%s/%s): parquet exists but no _meta.json, marking not ready", date, category)
+            logger.warning(
+                "is_ready(%s/%s): parquet exists but no _meta.json, marking not ready",
+                date,
+                category,
+            )
             return False
         return meta.get("status") != "failed"
 
@@ -589,7 +653,9 @@ class FactorStore:
             f.stem for f in date_dir.glob("*.parquet") if not f.stem.startswith("_")
         )
 
-    def cleanup_temps(self, date: str | None = None, max_age_seconds: float = 300.0) -> int:
+    def cleanup_temps(
+        self, date: str | None = None, max_age_seconds: float = 300.0
+    ) -> int:
         """清理残留的临时文件
 
         Args:
@@ -631,7 +697,9 @@ class FactorStore:
                     except OSError:
                         pass
         if count:
-            logger.info("Cleaned up %d temp files (max_age=%.0fs)", count, max_age_seconds)
+            logger.info(
+                "Cleaned up %d temp files (max_age=%.0fs)", count, max_age_seconds
+            )
         return count
 
     def delete(self, date: str) -> bool:

@@ -296,14 +296,14 @@ ANALYST_FORECAST_MERGE = TableMergeConfig(
 # 注册表
 # ---------------------------------------------------------------------------
 TABLE_MERGE_CONFIGS: dict[str, TableMergeConfig] = {
-    "stock_valuation":    STOCK_VALUATION_MERGE,
-    "finance_indicators":  FINANCE_INDICATORS_MERGE,
-    "bond_yield":          BOND_YIELD_MERGE,
-    "stock_daily":         STOCK_DAILY_MERGE,
-    "north_holdings":      NORTH_HOLDINGS_MERGE,
-    "north_money":         NORTH_MONEY_MERGE,
-    "shareholder":         SHAREHOLDER_MERGE,
-    "analyst_forecast":    ANALYST_FORECAST_MERGE,
+    "stock_valuation": STOCK_VALUATION_MERGE,
+    "finance_indicators": FINANCE_INDICATORS_MERGE,
+    "bond_yield": BOND_YIELD_MERGE,
+    "stock_daily": STOCK_DAILY_MERGE,
+    "north_holdings": NORTH_HOLDINGS_MERGE,
+    "north_money": NORTH_MONEY_MERGE,
+    "shareholder": SHAREHOLDER_MERGE,
+    "analyst_forecast": ANALYST_FORECAST_MERGE,
 }
 
 
@@ -315,4 +315,3 @@ def get_merge_config(table_name: str) -> TableMergeConfig | None:
 def list_merge_tables() -> list[str]:
     """返回所有已配置 merge 的表名（按优先级排序）。"""
     return list(TABLE_MERGE_CONFIGS.keys())
-

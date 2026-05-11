@@ -11,6 +11,7 @@ API 端点参考:
 开发环境: http://localhost:3000
 生产环境: https://newsnow.busiyi.world
 """
+
 from __future__ import annotations
 
 import json
@@ -90,16 +91,18 @@ class NewsNowDataSource(NewsMixin):
                 continue
             if self._is_disabled(cfg):
                 continue
-            rows.append({
-                "source_id": sid,
-                "name": cfg.get("name", sid),
-                "column": cfg.get("column", "china"),
-                "type": cfg.get("type", ""),
-                "interval": cfg.get("interval", 600000),
-                "home": cfg.get("home", ""),
-                "title": cfg.get("title", ""),
-                "desc": cfg.get("desc", ""),
-            })
+            rows.append(
+                {
+                    "source_id": sid,
+                    "name": cfg.get("name", sid),
+                    "column": cfg.get("column", "china"),
+                    "type": cfg.get("type", ""),
+                    "interval": cfg.get("interval", 600000),
+                    "home": cfg.get("home", ""),
+                    "title": cfg.get("title", ""),
+                    "desc": cfg.get("desc", ""),
+                }
+            )
         self._sources_cache = pd.DataFrame(rows)
         return self._sources_cache
 
@@ -160,14 +163,16 @@ class NewsNowDataSource(NewsMixin):
                         except (ValueError, TypeError):
                             pub_date = pd.NaT
 
-                records.append({
-                    "id": str(item.get("id", "")),
-                    "title": item.get("title", ""),
-                    "url": item.get("url", ""),
-                    "mobile_url": item.get("mobileUrl", ""),
-                    "pub_date": pub_date,
-                    "extra": json.dumps(item.get("extra", {}), ensure_ascii=False),
-                })
+                records.append(
+                    {
+                        "id": str(item.get("id", "")),
+                        "title": item.get("title", ""),
+                        "url": item.get("url", ""),
+                        "mobile_url": item.get("mobileUrl", ""),
+                        "pub_date": pub_date,
+                        "extra": json.dumps(item.get("extra", {}), ensure_ascii=False),
+                    }
+                )
 
             return pd.DataFrame(records)
 
@@ -198,7 +203,9 @@ class NewsNowDataSource(NewsMixin):
         return pd.DataFrame()
 
 
-def create_newsnow_data_source(base_url: str = "http://localhost:3000") -> NewsNowDataSource:
+def create_newsnow_data_source(
+    base_url: str = "http://localhost:3000",
+) -> NewsNowDataSource:
     """
     创建 NewsNow 数据源实例
 

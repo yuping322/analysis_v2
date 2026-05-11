@@ -1,6 +1,7 @@
 """
 质量因子模块 (Quality Style)
 """
+
 from __future__ import annotations
 
 import logging
@@ -18,14 +19,20 @@ def _calc_ttm(series: pd.Series) -> pd.Series:
     """计算TTM：使用核心工具类的去累计逻辑"""
     return calc_ttm(series)
 
+
 def _calc_avg_q(series: pd.Series, window: int = 4) -> pd.Series:
     """计算AvgQ：过去4个季度平均"""
-    if series is None or series.empty: return series
+    if series is None or series.empty:
+        return series
     return series.rolling(window=window, min_periods=window).mean()
 
-def _apply_filter(result: pd.Series, end_date: str | None = None, **kwargs) -> pd.Series:
+
+def _apply_filter(
+    result: pd.Series, end_date: str | None = None, **kwargs
+) -> pd.Series:
     """应用 end_date 和 count 过滤"""
-    if result.empty: return result
+    if result.empty:
+        return result
     if end_date:
         result = result[result.index <= pd.Timestamp(end_date)]
     count = kwargs.get("count")
@@ -33,48 +40,94 @@ def _apply_filter(result: pd.Series, end_date: str | None = None, **kwargs) -> p
         result = result.tail(count)
     return result
 
+
 def _get_col(df: pd.DataFrame, candidates: list[str]) -> pd.Series | None:
-    if df is None or df.empty: return None
+    if df is None or df.empty:
+        return None
     for col in candidates:
-        if col in df.columns: return df[col].astype(float)
+        if col in df.columns:
+            return df[col].astype(float)
     return None
 
+
 _KNOWN_INCOME_EN_COLS = {
-    "total_revenue", "operating_revenue", "operating_profit", "net_profit",
-    "total_profit", "operating_cost", "sale_expense", "admin_expense",
-    "financial_expense", "interest_expense", "asset_impairment_loss",
-    "income_tax_expense", "eps", "adjusted_net_profit",
-    "net_profit_parent", "invest_income_associates",
-    "net_operate_income", "operating_tax", "interest_income",
-    "non_operating_income", "non_operating_expense", "diluted_eps",
-    "fair_value_change_income", "invest_income", "operate_net_income",
+    "total_revenue",
+    "operating_revenue",
+    "operating_profit",
+    "net_profit",
+    "total_profit",
+    "operating_cost",
+    "sale_expense",
+    "admin_expense",
+    "financial_expense",
+    "interest_expense",
+    "asset_impairment_loss",
+    "income_tax_expense",
+    "eps",
+    "adjusted_net_profit",
+    "net_profit_parent",
+    "invest_income_associates",
+    "net_operate_income",
+    "operating_tax",
+    "interest_income",
+    "non_operating_income",
+    "non_operating_expense",
+    "diluted_eps",
+    "fair_value_change_income",
+    "invest_income",
+    "operate_net_income",
     "total_shares",
 }
 
 _KNOWN_BALANCE_EN_COLS = {
-    "total_assets", "total_liabilities", "total_equity",
-    "current_assets", "current_liabilities", "inventory",
-    "accounts_receivable", "accounts_payable",
-    "long_term_debt", "fixed_assets", "cash_equivalents",
-    "notes_payable", "notes_receivable", "advance_receipts",
-    "contract_liability", "non_current_liabilities",
-    "non_current_assets", "prepayments", "bonds_payable",
-    "equity_parent", "capital_reserve", "surplus_reserve",
-    "undistributed_profit", "total_shares",
+    "total_assets",
+    "total_liabilities",
+    "total_equity",
+    "current_assets",
+    "current_liabilities",
+    "inventory",
+    "accounts_receivable",
+    "accounts_payable",
+    "long_term_debt",
+    "fixed_assets",
+    "cash_equivalents",
+    "notes_payable",
+    "notes_receivable",
+    "advance_receipts",
+    "contract_liability",
+    "non_current_liabilities",
+    "non_current_assets",
+    "prepayments",
+    "bonds_payable",
+    "equity_parent",
+    "capital_reserve",
+    "surplus_reserve",
+    "undistributed_profit",
+    "total_shares",
 }
 
+
 def _normalize_income(df: pd.DataFrame) -> pd.DataFrame:
-    if df is None or df.empty: return pd.DataFrame()
+    if df is None or df.empty:
+        return pd.DataFrame()
     df = df.copy()
     field_map = {
-        "净利润": "net_profit", "归属于母公司股东的净利润": "net_profit_parent",
-        "净利润(归属母公司股东的净利润)": "net_profit_parent", "归母净利润": "net_profit_parent",
-        "营业总收入": "total_revenue", "营业收入": "operating_revenue",
-        "营业利润": "operating_profit", "营业成本": "operating_cost",
-        "利润总额": "total_profit", "销售费用": "sale_expense",
-        "管理费用": "admin_expense", "财务费用": "financial_expense",
-        "利息支出": "interest_expense", "资产减值损失": "asset_impairment_loss",
-        "所得税费用": "income_tax_expense", "每股收益": "eps",
+        "净利润": "net_profit",
+        "归属于母公司股东的净利润": "net_profit_parent",
+        "净利润(归属母公司股东的净利润)": "net_profit_parent",
+        "归母净利润": "net_profit_parent",
+        "营业总收入": "total_revenue",
+        "营业收入": "operating_revenue",
+        "营业利润": "operating_profit",
+        "营业成本": "operating_cost",
+        "利润总额": "total_profit",
+        "销售费用": "sale_expense",
+        "管理费用": "admin_expense",
+        "财务费用": "financial_expense",
+        "利息支出": "interest_expense",
+        "资产减值损失": "asset_impairment_loss",
+        "所得税费用": "income_tax_expense",
+        "每股收益": "eps",
         "扣除非经常性损益后的净利润": "adjusted_net_profit",
         "投资收益": "invest_income_associates",
         "营业净收益": "net_operate_income",
@@ -88,30 +141,50 @@ def _normalize_income(df: pd.DataFrame) -> pd.DataFrame:
             else:
                 df[new] = mapped
     for col in _KNOWN_INCOME_EN_COLS:
-        if col in df.columns and col not in df.columns.intersection(set(field_map.values())):
+        if col in df.columns and col not in df.columns.intersection(
+            set(field_map.values())
+        ):
             df[col] = pd.to_numeric(df[col], errors="coerce")
-    for col in ["interest_expense", "income_tax_expense", "sale_expense", "admin_expense",
-                 "financial_expense", "non_operating_income", "non_operating_expense",
-                 "asset_impairment_loss", "fair_value_change_income"]:
+    for col in [
+        "interest_expense",
+        "income_tax_expense",
+        "sale_expense",
+        "admin_expense",
+        "financial_expense",
+        "non_operating_income",
+        "non_operating_expense",
+        "asset_impairment_loss",
+        "fair_value_change_income",
+    ]:
         if col in df.columns:
             df[col] = df[col].fillna(0)
     return df.sort_index()
 
+
 def _normalize_balance(df: pd.DataFrame) -> pd.DataFrame:
-    if df is None or df.empty: return pd.DataFrame()
+    if df is None or df.empty:
+        return pd.DataFrame()
     df = df.copy()
     field_map = {
-        "资产总计": "total_assets", "负债合计": "total_liabilities",
-        "股东权益合计": "total_equity", "流动资产合计": "current_assets",
+        "资产总计": "total_assets",
+        "负债合计": "total_liabilities",
+        "股东权益合计": "total_equity",
+        "流动资产合计": "current_assets",
         "流动负债合计": "current_liabilities",
         "存货": "inventory",
-        "应收账款": "accounts_receivable", "应付账款": "accounts_payable",
-        "长期借款": "long_term_debt", "固定资产": "fixed_assets",
-        "货币资金": "cash_equivalents", "应付票据": "notes_payable",
-        "应收票据": "notes_receivable", "预收账款": "advance_receipts",
-        "合同负债": "contract_liability", "非流动负债合计": "non_current_liabilities",
+        "应收账款": "accounts_receivable",
+        "应付账款": "accounts_payable",
+        "长期借款": "long_term_debt",
+        "固定资产": "fixed_assets",
+        "货币资金": "cash_equivalents",
+        "应付票据": "notes_payable",
+        "应收票据": "notes_receivable",
+        "预收账款": "advance_receipts",
+        "合同负债": "contract_liability",
+        "非流动负债合计": "non_current_liabilities",
         "非流动资产合计": "non_current_assets",
-        "预付账款": "prepayments", "应付债券": "bonds_payable",
+        "预付账款": "prepayments",
+        "应付债券": "bonds_payable",
     }
     for old, new in field_map.items():
         if old in df.columns:
@@ -121,9 +194,12 @@ def _normalize_balance(df: pd.DataFrame) -> pd.DataFrame:
             else:
                 df[new] = mapped
     for col in _KNOWN_BALANCE_EN_COLS:
-        if col in df.columns and col not in df.columns.intersection(set(field_map.values())):
+        if col in df.columns and col not in df.columns.intersection(
+            set(field_map.values())
+        ):
             df[col] = pd.to_numeric(df[col], errors="coerce")
     return df.sort_index()
+
 
 _SQ_CASHFLOW_MAP = {
     "operating_cf": "net_operate_cash_flow",
@@ -132,22 +208,28 @@ _SQ_CASHFLOW_MAP = {
     "goods_service_cash": "goods_service_cash",
 }
 
+
 def _normalize_cashflow(df: pd.DataFrame) -> pd.DataFrame:
-    if df is None or df.empty: return pd.DataFrame()
+    if df is None or df.empty:
+        return pd.DataFrame()
     df = df.copy()
     field_map = {
         "经营活动产生的现金流量净额": "net_operate_cash_flow",
-        "销售商品、提供劳务收到的现金": "goods_service_cash"
+        "销售商品、提供劳务收到的现金": "goods_service_cash",
     }
     for old, new in field_map.items():
-        if old in df.columns: df[new] = pd.to_numeric(df[old], errors="coerce")
+        if old in df.columns:
+            df[new] = pd.to_numeric(df[old], errors="coerce")
     for en_col, norm_col in _SQ_CASHFLOW_MAP.items():
         if en_col in df.columns and norm_col not in df.columns:
             df[norm_col] = pd.to_numeric(df[en_col], errors="coerce")
     return df.sort_index()
 
+
 def _get_revenue(income: pd.DataFrame) -> pd.Series | None:
-    return _get_col(income, ["total_revenue", "operating_revenue", "营业总收入", "营业收入"])
+    return _get_col(
+        income, ["total_revenue", "operating_revenue", "营业总收入", "营业收入"]
+    )
 
 
 @FactorRegistry.register(
@@ -193,6 +275,7 @@ class ACCAFactor(FactorBase):
 # 资产结构类 (37-45)
 # ============================================================================
 
+
 # 注意: 商业版 DEGM 在 commercial/financial_ratios_3.py, 使用 finance_indicators 单期毛利率
 # 此版本使用 TTM 毛利率，注册为 degm_ttm 以避免冲突
 @FactorRegistry.register(
@@ -218,7 +301,9 @@ class DEGMFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
         income = _normalize_income(income_raw)
 
         if income.empty:
@@ -246,6 +331,7 @@ class DEGMFactor(FactorBase):
         result = gm_ratio - 1
         result = result.clip(lower=-10, upper=10)
         return _apply_filter(result, end_date, **kwargs)
+
 
 @FactorRegistry.register(
     "degm_ttm_8y",
@@ -281,9 +367,12 @@ class DEGM8YFactor(FactorBase):
             return pd.Series(dtype=float)
 
         one_plus_degm = 1 + degm
-        cumulative_product = one_plus_degm.rolling(window=8, min_periods=4).apply(lambda x: np.prod(x), raw=True)
+        cumulative_product = one_plus_degm.rolling(window=8, min_periods=4).apply(
+            lambda x: np.prod(x), raw=True
+        )
         result = cumulative_product ** (1.0 / 8) - 1
         return _apply_filter(result, end_date, **kwargs)
+
 
 @FactorRegistry.register(
     "DSRI",
@@ -292,7 +381,9 @@ class DEGM8YFactor(FactorBase):
 class DSRIFactor(FactorBase):
     name = "DSRI"
     category = "quality"
-    description = "应收账款指数 = 本期应收账款占营业收入比例 / 上期应收账款占营业收入比例"
+    description = (
+        "应收账款指数 = 本期应收账款占营业收入比例 / 上期应收账款占营业收入比例"
+    )
     detail = (
         "数据来源：从 self.data_source 获取利润表 (table='income') 和资产负债表 (table='balance') 季度数据\n"
         "构造/计算方法：\n"
@@ -307,8 +398,12 @@ class DSRIFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
-        balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
         income = _normalize_income(income_raw)
         balance = _normalize_balance(balance_raw)
 
@@ -331,6 +426,7 @@ class DSRIFactor(FactorBase):
         ar_ratio_prev = ar_ratio.shift(4)
         result = safe_divide(ar_ratio, ar_ratio_prev)
         return _apply_filter(result, end_date, **kwargs)
+
 
 @FactorRegistry.register(
     "GMI",
@@ -356,7 +452,9 @@ class GMIFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
         income = _normalize_income(income_raw)
 
         if income.empty:
@@ -378,6 +476,7 @@ class GMIFactor(FactorBase):
         gross_margin_prev = gross_margin.shift(4)
         result = safe_divide(gross_margin_prev, gross_margin)
         return _apply_filter(result, end_date, **kwargs)
+
 
 @FactorRegistry.register(
     "LVGI",
@@ -401,12 +500,17 @@ class LVGIFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
         balance = _normalize_balance(balance_raw)
 
         if balance.empty:
             return pd.Series(dtype=float)
-        if "total_liabilities" not in balance.columns or "total_assets" not in balance.columns:
+        if (
+            "total_liabilities" not in balance.columns
+            or "total_assets" not in balance.columns
+        ):
             return pd.Series(dtype=float)
 
         total_liab = balance["total_liabilities"].astype(float)
@@ -416,6 +520,7 @@ class LVGIFactor(FactorBase):
         dar_prev = dar.shift(4)
         result = safe_divide(dar, dar_prev)
         return _apply_filter(result, end_date, **kwargs)
+
 
 @FactorRegistry.register(
     "MLEV",
@@ -439,23 +544,30 @@ class MLEVFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
         balance = _normalize_balance(balance_raw)
 
         if balance.empty:
             return pd.Series(dtype=float)
 
-        non_current_liab = balance.get("non_current_liabilities", pd.Series(np.nan, index=balance.index)).astype(float)
+        non_current_liab = balance.get(
+            "non_current_liabilities", pd.Series(np.nan, index=balance.index)
+        ).astype(float)
 
         valuation = self.data_source.get_valuation(symbol)
         if valuation.empty or "market_cap" not in valuation.columns:
             return pd.Series(dtype=float)
         market_cap = valuation["market_cap"].astype(float)
 
-        market_cap_aligned = market_cap.reindex(non_current_liab.index, method="ffill").astype(float)
+        market_cap_aligned = market_cap.reindex(
+            non_current_liab.index, method="ffill"
+        ).astype(float)
         denominator = non_current_liab + market_cap_aligned
         result = safe_divide(non_current_liab, denominator)
         return _apply_filter(result, end_date, **kwargs)
+
 
 @FactorRegistry.register("OperatingCycle")
 class OperatingCycleFactor(FactorBase):
@@ -489,10 +601,16 @@ class OperatingCycleFactor(FactorBase):
             return pd.Series(dtype=float)
 
         if ar_days.empty:
-            logger.debug("OperatingCycle: account_receivable_turnover_days为空, 仅返回inventory_turnover_days, symbol=%s", symbol)
+            logger.debug(
+                "OperatingCycle: account_receivable_turnover_days为空, 仅返回inventory_turnover_days, symbol=%s",
+                symbol,
+            )
             return _apply_filter(inv_days, end_date, **kwargs)
         if inv_days.empty:
-            logger.debug("OperatingCycle: inventory_turnover_days为空, 仅返回account_receivable_turnover_days, symbol=%s", symbol)
+            logger.debug(
+                "OperatingCycle: inventory_turnover_days为空, 仅返回account_receivable_turnover_days, symbol=%s",
+                symbol,
+            )
             return _apply_filter(ar_days, end_date, **kwargs)
 
         common_idx = ar_days.index.intersection(inv_days.index)
@@ -502,11 +620,14 @@ class OperatingCycleFactor(FactorBase):
         result = ar_days.loc[common_idx] + inv_days.loc[common_idx]
         return _apply_filter(result, end_date, **kwargs)
 
+
 @FactorRegistry.register("ROAEBITTTM")
 class ROAEBITTTMFactor(FactorBase):
     name = "ROAEBITTTM"
     category = "quality"
-    description = "总资产报酬率 = (利润总额(TTM) + 利息支出(TTM)) / 总资产在过去12个月的平均"
+    description = (
+        "总资产报酬率 = (利润总额(TTM) + 利息支出(TTM)) / 总资产在过去12个月的平均"
+    )
     detail = (
         "数据来源：从 self.data_source 获取利润表 (table='income') 和资产负债表 (table='balance') 季度数据\n"
         "构造/计算方法：\n"
@@ -522,8 +643,12 @@ class ROAEBITTTMFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
-        balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
         income = _normalize_income(income_raw)
         balance = _normalize_balance(balance_raw)
 
@@ -533,11 +658,17 @@ class ROAEBITTTMFactor(FactorBase):
             return pd.Series(dtype=float)
 
         total_profit = income["total_profit"].astype(float)
-        interest_exp = income.get("interest_expense", pd.Series(0.0, index=income.index)).astype(float)
+        interest_exp = income.get(
+            "interest_expense", pd.Series(0.0, index=income.index)
+        ).astype(float)
 
-        total_assets = balance.get("total_assets", pd.Series(np.nan, index=balance.index)).astype(float)
+        total_assets = balance.get(
+            "total_assets", pd.Series(np.nan, index=balance.index)
+        ).astype(float)
 
-        common_idx = total_profit.index.intersection(interest_exp.index).intersection(total_assets.index)
+        common_idx = total_profit.index.intersection(interest_exp.index).intersection(
+            total_assets.index
+        )
         if len(common_idx) < 4:
             return pd.Series(dtype=float)
 
@@ -554,6 +685,7 @@ class ROAEBITTTMFactor(FactorBase):
 # ============================================================================
 # 现金流类 (28-36)
 # ============================================================================
+
 
 @FactorRegistry.register(
     "SGAI",
@@ -578,7 +710,9 @@ class SGAIFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
         income = _normalize_income(income_raw)
 
         if income.empty:
@@ -588,8 +722,12 @@ class SGAIFactor(FactorBase):
         if revenue is None:
             return pd.Series(dtype=float)
 
-        sale_exp = income.get("sale_expense", pd.Series(0.0, index=income.index)).astype(float)
-        admin_exp = income.get("admin_expense", pd.Series(0.0, index=income.index)).astype(float)
+        sale_exp = income.get(
+            "sale_expense", pd.Series(0.0, index=income.index)
+        ).astype(float)
+        admin_exp = income.get(
+            "admin_expense", pd.Series(0.0, index=income.index)
+        ).astype(float)
 
         sga = sale_exp + admin_exp
         common_idx = revenue.index.intersection(sga.index)
@@ -603,6 +741,7 @@ class SGAIFactor(FactorBase):
         sga_ratio_prev = sga_ratio.shift(4)
         result = safe_divide(sga_ratio, sga_ratio_prev)
         return _apply_filter(result, end_date, **kwargs)
+
 
 @FactorRegistry.register(
     "SGI",
@@ -626,7 +765,9 @@ class SGIFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
         income = _normalize_income(income_raw)
 
         if income.empty:
@@ -639,6 +780,7 @@ class SGIFactor(FactorBase):
         revenue_prev = revenue.shift(4)
         result = safe_divide(revenue, revenue_prev)
         return _apply_filter(result, end_date, **kwargs)
+
 
 @FactorRegistry.register(
     "account_receivable_turnover_days",
@@ -668,6 +810,7 @@ class AccountReceivableTurnoverDaysFactor(FactorBase):
         result = safe_divide(360, rate)
         return _apply_filter(result, end_date, **kwargs)
 
+
 @FactorRegistry.register(
     "account_receivable_turnover_rate",
     aliases=["account_receivable_turnover_rate"],
@@ -675,7 +818,9 @@ class AccountReceivableTurnoverDaysFactor(FactorBase):
 class AccountReceivableTurnoverRateFactor(FactorBase):
     name = "account_receivable_turnover_rate"
     category = "quality"
-    description = "应收账款周转率 = TTM(营业收入) / AvgQ(应收账款+应收票据+预收账款, 4, 0)"
+    description = (
+        "应收账款周转率 = TTM(营业收入) / AvgQ(应收账款+应收票据+预收账款, 4, 0)"
+    )
     detail = (
         "数据来源：从 self.data_source 获取利润表 (table='income') 和资产负债表 (table='balance') 季度数据\n"
         "构造/计算方法：\n"
@@ -691,8 +836,12 @@ class AccountReceivableTurnoverRateFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
-        balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
         income = _normalize_income(income_raw)
         balance = _normalize_balance(balance_raw)
 
@@ -709,18 +858,39 @@ class AccountReceivableTurnoverRateFactor(FactorBase):
         has_cl = "contract_liability" in balance.columns
 
         if not has_ar and not has_nr and not has_adv and not has_cl:
-            logger.debug("account_receivable_turnover_rate: 无应收/预收相关字段, symbol=%s", symbol)
+            logger.debug(
+                "account_receivable_turnover_rate: 无应收/预收相关字段, symbol=%s",
+                symbol,
+            )
             return pd.Series(dtype=float)
 
-        ar = balance["accounts_receivable"].astype(float) if has_ar else pd.Series(0.0, index=balance.index)
-        nr = balance["notes_receivable"].astype(float) if has_nr else pd.Series(0.0, index=balance.index)
-        adv = balance["advance_receipts"].astype(float) if has_adv else pd.Series(0.0, index=balance.index)
-        cl = balance["contract_liability"].astype(float) if has_cl else pd.Series(0.0, index=balance.index)
+        ar = (
+            balance["accounts_receivable"].astype(float)
+            if has_ar
+            else pd.Series(0.0, index=balance.index)
+        )
+        nr = (
+            balance["notes_receivable"].astype(float)
+            if has_nr
+            else pd.Series(0.0, index=balance.index)
+        )
+        adv = (
+            balance["advance_receipts"].astype(float)
+            if has_adv
+            else pd.Series(0.0, index=balance.index)
+        )
+        cl = (
+            balance["contract_liability"].astype(float)
+            if has_cl
+            else pd.Series(0.0, index=balance.index)
+        )
 
         total_ar = ar + nr + adv + cl
 
         if (total_ar == 0).all():
-            logger.debug("account_receivable_turnover_rate: 应收账款合计全为0, symbol=%s", symbol)
+            logger.debug(
+                "account_receivable_turnover_rate: 应收账款合计全为0, symbol=%s", symbol
+            )
             return pd.Series(dtype=float)
 
         common_idx = revenue.index.intersection(total_ar.index)
@@ -734,6 +904,7 @@ class AccountReceivableTurnoverRateFactor(FactorBase):
         avg_ar = _calc_avg_q(total_ar)
         result = safe_divide(ttm_revenue, avg_ar)
         return _apply_filter(result, end_date, **kwargs)
+
 
 @FactorRegistry.register(
     "quality_accounts_payable_turnover_days",
@@ -763,6 +934,7 @@ class QualityAccountsPayableTurnoverDaysFactor(FactorBase):
         result = safe_divide(360, rate)
         return _apply_filter(result, end_date, **kwargs)
 
+
 @FactorRegistry.register(
     "accounts_payable_turnover_rate",
     aliases=["accounts_payable_turnover_rate", "应付账款周转率"],
@@ -770,7 +942,9 @@ class QualityAccountsPayableTurnoverDaysFactor(FactorBase):
 class AccountsPayableTurnoverRateFactor(FactorBase):
     name = "accounts_payable_turnover_rate"
     category = "quality"
-    description = "应付账款周转率 = TTM(营业成本) / AvgQ(应付账款+应付票据+预付款项, 4, 0)"
+    description = (
+        "应付账款周转率 = TTM(营业成本) / AvgQ(应付账款+应付票据+预付款项, 4, 0)"
+    )
     detail = (
         "数据来源：从 self.data_source 获取利润表 (table='income') 和资产负债表 (table='balance') 季度数据\n"
         "构造/计算方法：\n"
@@ -786,8 +960,12 @@ class AccountsPayableTurnoverRateFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
-        balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
         income = _normalize_income(income_raw)
         balance = _normalize_balance(balance_raw)
 
@@ -803,17 +981,33 @@ class AccountsPayableTurnoverRateFactor(FactorBase):
         has_prep = "prepayments" in balance.columns
 
         if not has_ap and not has_npay and not has_prep:
-            logger.debug("accounts_payable_turnover_rate: 无应付/预付相关字段, symbol=%s", symbol)
+            logger.debug(
+                "accounts_payable_turnover_rate: 无应付/预付相关字段, symbol=%s", symbol
+            )
             return pd.Series(dtype=float)
 
-        ap = balance["accounts_payable"].astype(float) if has_ap else pd.Series(0.0, index=balance.index)
-        npay = balance["notes_payable"].astype(float) if has_npay else pd.Series(0.0, index=balance.index)
-        prep = balance["prepayments"].astype(float) if has_prep else pd.Series(0.0, index=balance.index)
+        ap = (
+            balance["accounts_payable"].astype(float)
+            if has_ap
+            else pd.Series(0.0, index=balance.index)
+        )
+        npay = (
+            balance["notes_payable"].astype(float)
+            if has_npay
+            else pd.Series(0.0, index=balance.index)
+        )
+        prep = (
+            balance["prepayments"].astype(float)
+            if has_prep
+            else pd.Series(0.0, index=balance.index)
+        )
 
         total_ap = ap + npay + prep
 
         if (total_ap == 0).all():
-            logger.debug("accounts_payable_turnover_rate: 应付账款合计全为0, symbol=%s", symbol)
+            logger.debug(
+                "accounts_payable_turnover_rate: 应付账款合计全为0, symbol=%s", symbol
+            )
             return pd.Series(dtype=float)
 
         common_idx = cost.index.intersection(total_ap.index)
@@ -827,6 +1021,7 @@ class AccountsPayableTurnoverRateFactor(FactorBase):
         avg_ap = _calc_avg_q(total_ap)
         result = safe_divide(ttm_cost, avg_ap)
         return _apply_filter(result, end_date, **kwargs)
+
 
 @FactorRegistry.register(
     "adjusted_profit_to_total_profit",
@@ -850,7 +1045,9 @@ class AdjustedProfitToTotalProfitFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
         income = _normalize_income(income_raw)
 
         if income.empty:
@@ -859,10 +1056,13 @@ class AdjustedProfitToTotalProfitFactor(FactorBase):
             return pd.Series(dtype=float)
 
         total_profit = income["total_profit"].astype(float)
-        adjusted_profit = income.get("adjusted_net_profit", pd.Series(np.nan, index=income.index)).astype(float)
+        adjusted_profit = income.get(
+            "adjusted_net_profit", pd.Series(np.nan, index=income.index)
+        ).astype(float)
 
         result = safe_divide(adjusted_profit, total_profit)
         return _apply_filter(result, end_date, **kwargs)
+
 
 @FactorRegistry.register(
     "admin_expense_rate",
@@ -886,7 +1086,9 @@ class AdminExpenseRateFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
         income = _normalize_income(income_raw)
 
         if income.empty:
@@ -911,6 +1113,7 @@ class AdminExpenseRateFactor(FactorBase):
         result = safe_divide(ttm_admin, ttm_revenue)
         return _apply_filter(result, end_date, **kwargs)
 
+
 @FactorRegistry.register(
     "cash_rate_of_sales",
     aliases=["cash_rate_of_sales", "经营活动产生的现金流量净额与营业收入之比"],
@@ -933,8 +1136,12 @@ class CashRateOfSalesFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        cashflow_raw = self.data_source.get_financial(symbol, table="cashflow", period="quarterly")
-        income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        cashflow_raw = self.data_source.get_financial(
+            symbol, table="cashflow", period="quarterly"
+        )
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
         cashflow = _normalize_cashflow(cashflow_raw)
         income = _normalize_income(income_raw)
 
@@ -961,6 +1168,7 @@ class CashRateOfSalesFactor(FactorBase):
         result = safe_divide(ttm_nocf, ttm_revenue)
         return _apply_filter(result, end_date, **kwargs)
 
+
 @FactorRegistry.register(
     "cash_to_current_liability",
     aliases=["cash_to_current_liability", "现金比率"],
@@ -983,7 +1191,9 @@ class CashToCurrentLiabilityFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
         balance = _normalize_balance(balance_raw)
 
         if balance.empty:
@@ -991,7 +1201,9 @@ class CashToCurrentLiabilityFactor(FactorBase):
         if "current_liabilities" not in balance.columns:
             return pd.Series(dtype=float)
 
-        cash_eq = balance.get("cash_equivalents", pd.Series(np.nan, index=balance.index)).astype(float)
+        cash_eq = balance.get(
+            "cash_equivalents", pd.Series(np.nan, index=balance.index)
+        ).astype(float)
         current_liab = balance["current_liabilities"].astype(float)
 
         common_idx = cash_eq.index.intersection(current_liab.index)
@@ -1004,6 +1216,7 @@ class CashToCurrentLiabilityFactor(FactorBase):
         avg_cl = _calc_avg_q(current_liab)
         result = safe_divide(cash_eq, avg_cl)
         return _apply_filter(result, end_date, **kwargs)
+
 
 @FactorRegistry.register(
     "cfo_to_ev",
@@ -1027,8 +1240,12 @@ class CFOToEVFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        cashflow_raw = self.data_source.get_financial(symbol, table="cashflow", period="quarterly")
-        balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        cashflow_raw = self.data_source.get_financial(
+            symbol, table="cashflow", period="quarterly"
+        )
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
         cashflow = _normalize_cashflow(cashflow_raw)
         balance = _normalize_balance(balance_raw)
 
@@ -1039,15 +1256,21 @@ class CFOToEVFactor(FactorBase):
 
         nocf = cashflow["net_operate_cash_flow"].astype(float)
 
-        total_liab = balance.get("total_liabilities", pd.Series(np.nan, index=balance.index)).astype(float)
-        monetary = balance.get("monetary_fund", pd.Series(0.0, index=balance.index)).astype(float)
+        total_liab = balance.get(
+            "total_liabilities", pd.Series(np.nan, index=balance.index)
+        ).astype(float)
+        monetary = balance.get(
+            "monetary_fund", pd.Series(0.0, index=balance.index)
+        ).astype(float)
 
         valuation = self.data_source.get_valuation(symbol)
         if valuation.empty or "market_cap" not in valuation.columns:
             return pd.Series(dtype=float)
         market_cap = valuation["market_cap"].astype(float)
 
-        common_idx = nocf.index.intersection(total_liab.index).intersection(monetary.index)
+        common_idx = nocf.index.intersection(total_liab.index).intersection(
+            monetary.index
+        )
         if len(common_idx) < 4:
             return pd.Series(dtype=float)
 
@@ -1062,6 +1285,7 @@ class CFOToEVFactor(FactorBase):
 
         result = safe_divide(ttm_nocf, ev)
         return _apply_filter(result, end_date, **kwargs)
+
 
 @FactorRegistry.register(
     "current_asset_turnover_rate",
@@ -1085,8 +1309,12 @@ class CurrentAssetTurnoverRateFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
-        balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
         income = _normalize_income(income_raw)
         balance = _normalize_balance(balance_raw)
 
@@ -1110,6 +1338,7 @@ class CurrentAssetTurnoverRateFactor(FactorBase):
         result = safe_divide(ttm_revenue, avg_ca)
         return _apply_filter(result, end_date, **kwargs)
 
+
 @FactorRegistry.register(
     "current_ratio",
     aliases=["current_ratio", "流动比率"],
@@ -1132,12 +1361,17 @@ class CurrentRatioFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
         balance = _normalize_balance(balance_raw)
         if balance.empty:
             return pd.Series(dtype=float)
 
-        if "current_assets" not in balance.columns or "current_liabilities" not in balance.columns:
+        if (
+            "current_assets" not in balance.columns
+            or "current_liabilities" not in balance.columns
+        ):
             return pd.Series(dtype=float)
 
         ratio = safe_divide(
@@ -1153,6 +1387,7 @@ class CurrentRatioFactor(FactorBase):
             ratio = ratio.tail(count)
 
         return ratio
+
 
 @FactorRegistry.register(
     "debt_to_asset_ratio",
@@ -1176,10 +1411,16 @@ class DebtToAssetRatioQualityFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
         balance = _normalize_balance(balance_raw)
 
-        if balance.empty or "total_liabilities" not in balance.columns or "total_assets" not in balance.columns:
+        if (
+            balance.empty
+            or "total_liabilities" not in balance.columns
+            or "total_assets" not in balance.columns
+        ):
             return pd.Series(dtype=float)
 
         total_liab = balance["total_liabilities"].astype(float)
@@ -1187,6 +1428,7 @@ class DebtToAssetRatioQualityFactor(FactorBase):
 
         result = safe_divide(total_liab, total_assets)
         return _apply_filter(result, end_date, **kwargs)
+
 
 @FactorRegistry.register(
     "debt_to_equity_ratio",
@@ -1217,7 +1459,9 @@ class DebtToEquityRatioFactor(FactorBase):
         if "total_liabilities" not in df.columns or "total_equity" not in df.columns:
             return pd.Series(dtype=float)
 
-        ratio = safe_divide(df["total_liabilities"].astype(float), df["total_equity"].astype(float))
+        ratio = safe_divide(
+            df["total_liabilities"].astype(float), df["total_equity"].astype(float)
+        )
 
         if end_date:
             ratio = ratio[ratio.index <= pd.Timestamp(end_date)]
@@ -1227,6 +1471,7 @@ class DebtToEquityRatioFactor(FactorBase):
             ratio = ratio.tail(count)
 
         return ratio
+
 
 @FactorRegistry.register(
     "debt_to_tangible_equity_ratio",
@@ -1250,16 +1495,24 @@ class DebtToTangibleEquityRatioFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
         balance = _normalize_balance(balance_raw)
 
         if balance.empty or "total_liabilities" not in balance.columns:
             return pd.Series(dtype=float)
 
         total_liab = balance["total_liabilities"].astype(float)
-        total_equity = balance.get("total_equity", pd.Series(np.nan, index=balance.index)).astype(float)
-        intangible_assets = balance.get("intangible_assets", pd.Series(0.0, index=balance.index)).astype(float)
-        goodwill = balance.get("goodwill", pd.Series(0.0, index=balance.index)).astype(float)
+        total_equity = balance.get(
+            "total_equity", pd.Series(np.nan, index=balance.index)
+        ).astype(float)
+        intangible_assets = balance.get(
+            "intangible_assets", pd.Series(0.0, index=balance.index)
+        ).astype(float)
+        goodwill = balance.get("goodwill", pd.Series(0.0, index=balance.index)).astype(
+            float
+        )
 
         tangible_equity = total_equity - intangible_assets - goodwill
         result = safe_divide(total_liab, tangible_equity)
@@ -1269,6 +1522,7 @@ class DebtToTangibleEquityRatioFactor(FactorBase):
 # ============================================================================
 # 其他质量指标 (49-67)
 # ============================================================================
+
 
 @FactorRegistry.register(
     "equity_ratio",
@@ -1299,7 +1553,9 @@ class EquityToAssetRatioFactor(FactorBase):
         if "total_equity" not in df.columns or "total_assets" not in df.columns:
             return pd.Series(dtype=float)
 
-        ratio = safe_divide(df["total_equity"].astype(float), df["total_assets"].astype(float))
+        ratio = safe_divide(
+            df["total_equity"].astype(float), df["total_assets"].astype(float)
+        )
 
         if end_date:
             ratio = ratio[ratio.index <= pd.Timestamp(end_date)]
@@ -1309,6 +1565,7 @@ class EquityToAssetRatioFactor(FactorBase):
             ratio = ratio.tail(count)
 
         return ratio
+
 
 @FactorRegistry.register(
     "equity_to_fixed_asset_ratio",
@@ -1332,20 +1589,29 @@ class EquityToFixedAssetRatioFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
         balance = _normalize_balance(balance_raw)
 
         if balance.empty or "total_equity" not in balance.columns:
             return pd.Series(dtype=float)
 
         total_equity = balance["total_equity"].astype(float)
-        fa = balance.get("fixed_assets", pd.Series(0.0, index=balance.index)).astype(float)
-        em = balance.get("engineering_materials", pd.Series(0.0, index=balance.index)).astype(float)
-        cip = balance.get("construction_in_progress", pd.Series(0.0, index=balance.index)).astype(float)
+        fa = balance.get("fixed_assets", pd.Series(0.0, index=balance.index)).astype(
+            float
+        )
+        em = balance.get(
+            "engineering_materials", pd.Series(0.0, index=balance.index)
+        ).astype(float)
+        cip = balance.get(
+            "construction_in_progress", pd.Series(0.0, index=balance.index)
+        ).astype(float)
 
         fixed_total = fa + em + cip
         result = safe_divide(total_equity, fixed_total)
         return _apply_filter(result, end_date, **kwargs)
+
 
 @FactorRegistry.register(
     "equity_turnover_rate",
@@ -1369,8 +1635,12 @@ class EquityTurnoverRateFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
-        balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
         income = _normalize_income(income_raw)
         balance = _normalize_balance(balance_raw)
 
@@ -1398,6 +1668,7 @@ class EquityTurnoverRateFactor(FactorBase):
 # 利润率类 (12-22)
 # ============================================================================
 
+
 @FactorRegistry.register(
     "financial_expense_rate",
     aliases=["financial_expense_rate", "财务费用与营业总收入之比"],
@@ -1420,7 +1691,9 @@ class FinancialExpenseRateFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
         income = _normalize_income(income_raw)
 
         if income.empty:
@@ -1444,6 +1717,7 @@ class FinancialExpenseRateFactor(FactorBase):
         ttm_revenue = _calc_ttm(revenue)
         result = safe_divide(ttm_fin, ttm_revenue)
         return _apply_filter(result, end_date, **kwargs)
+
 
 @FactorRegistry.register(
     "financial_liability_ratio",
@@ -1475,8 +1749,12 @@ class FinancialLiabilityFactor(FactorBase):
             return pd.Series(dtype=float)
 
         total_assets = df["total_assets"].astype(float)
-        total_liab = df.get("total_liabilities", pd.Series(np.nan, index=df.index)).astype(float)
-        accounts_payable = df.get("accounts_payable", pd.Series(0.0, index=df.index)).astype(float)
+        total_liab = df.get(
+            "total_liabilities", pd.Series(np.nan, index=df.index)
+        ).astype(float)
+        accounts_payable = df.get(
+            "accounts_payable", pd.Series(0.0, index=df.index)
+        ).astype(float)
 
         financial_liab = total_liab - accounts_payable
         ratio = safe_divide(financial_liab, total_assets)
@@ -1489,6 +1767,7 @@ class FinancialLiabilityFactor(FactorBase):
             ratio = ratio.tail(count)
 
         return ratio
+
 
 @FactorRegistry.register(
     "fixed_asset_ratio",
@@ -1512,20 +1791,29 @@ class FixedAssetRatioFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
         balance = _normalize_balance(balance_raw)
 
         if balance.empty or "total_assets" not in balance.columns:
             return pd.Series(dtype=float)
 
         total_assets = balance["total_assets"].astype(float)
-        fa = balance.get("fixed_assets", pd.Series(0.0, index=balance.index)).astype(float)
-        em = balance.get("engineering_materials", pd.Series(0.0, index=balance.index)).astype(float)
-        cip = balance.get("construction_in_progress", pd.Series(0.0, index=balance.index)).astype(float)
+        fa = balance.get("fixed_assets", pd.Series(0.0, index=balance.index)).astype(
+            float
+        )
+        em = balance.get(
+            "engineering_materials", pd.Series(0.0, index=balance.index)
+        ).astype(float)
+        cip = balance.get(
+            "construction_in_progress", pd.Series(0.0, index=balance.index)
+        ).astype(float)
 
         fixed_total = fa + em + cip
         result = safe_divide(fixed_total, total_assets)
         return _apply_filter(result, end_date, **kwargs)
+
 
 @FactorRegistry.register(
     "fixed_assets_turnover_rate",
@@ -1550,8 +1838,12 @@ class FixedAssetsTurnoverRateFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
-        balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
         income = _normalize_income(income_raw)
         balance = _normalize_balance(balance_raw)
 
@@ -1562,9 +1854,15 @@ class FixedAssetsTurnoverRateFactor(FactorBase):
         if revenue is None:
             return pd.Series(dtype=float)
 
-        fa = balance.get("fixed_assets", pd.Series(0.0, index=balance.index)).astype(float)
-        em = balance.get("engineering_materials", pd.Series(0.0, index=balance.index)).astype(float)
-        cip = balance.get("construction_in_progress", pd.Series(0.0, index=balance.index)).astype(float)
+        fa = balance.get("fixed_assets", pd.Series(0.0, index=balance.index)).astype(
+            float
+        )
+        em = balance.get(
+            "engineering_materials", pd.Series(0.0, index=balance.index)
+        ).astype(float)
+        cip = balance.get(
+            "construction_in_progress", pd.Series(0.0, index=balance.index)
+        ).astype(float)
 
         fixed_total = fa + em + cip
 
@@ -1579,6 +1877,7 @@ class FixedAssetsTurnoverRateFactor(FactorBase):
         avg_fixed = _calc_avg_q(fixed_total)
         result = safe_divide(ttm_revenue, avg_fixed)
         return _apply_filter(result, end_date, **kwargs)
+
 
 @FactorRegistry.register(
     "goods_service_cash_to_operating_revenue_ttm",
@@ -1602,8 +1901,12 @@ class GoodsServiceCashToOperatingRevenueTTMFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        cashflow_raw = self.data_source.get_financial(symbol, table="cashflow", period="quarterly")
-        income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        cashflow_raw = self.data_source.get_financial(
+            symbol, table="cashflow", period="quarterly"
+        )
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
         cashflow = _normalize_cashflow(cashflow_raw)
         income = _normalize_income(income_raw)
 
@@ -1630,6 +1933,7 @@ class GoodsServiceCashToOperatingRevenueTTMFactor(FactorBase):
         result = safe_divide(ttm_gsc, ttm_revenue)
         return _apply_filter(result, end_date, **kwargs)
 
+
 @FactorRegistry.register(
     "gross_income_ratio_ttm",
     aliases=["销售毛利率TTM"],
@@ -1652,7 +1956,9 @@ class GrossIncomeRatioTTMQualityFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
         income = _normalize_income(income_raw)
 
         if income.empty:
@@ -1674,6 +1980,7 @@ class GrossIncomeRatioTTMQualityFactor(FactorBase):
         ttm_cost = _calc_ttm(cost)
         result = safe_divide(ttm_revenue - ttm_cost, ttm_revenue)
         return _apply_filter(result, end_date, **kwargs)
+
 
 @FactorRegistry.register(
     "intangible_asset_ratio",
@@ -1697,8 +2004,12 @@ class IntangibleAssetRatioFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
-        income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
         balance = _normalize_balance(balance_raw)
         income = _normalize_income(income_raw)
 
@@ -1706,7 +2017,9 @@ class IntangibleAssetRatioFactor(FactorBase):
             return pd.Series(dtype=float)
 
         total_assets = balance["total_assets"].astype(float)
-        ia = balance.get("intangible_assets", pd.Series(0.0, index=balance.index)).astype(float)
+        ia = balance.get(
+            "intangible_assets", pd.Series(0.0, index=balance.index)
+        ).astype(float)
         gw = balance.get("goodwill", pd.Series(0.0, index=balance.index)).astype(float)
 
         rd = pd.Series(0.0, index=balance.index)
@@ -1716,6 +2029,7 @@ class IntangibleAssetRatioFactor(FactorBase):
         intangible_total = ia + gw + rd
         result = safe_divide(intangible_total, total_assets)
         return _apply_filter(result, end_date, **kwargs)
+
 
 @FactorRegistry.register(
     "inventory_turnover_days",
@@ -1745,6 +2059,7 @@ class InventoryTurnoverDaysFactor(FactorBase):
         result = safe_divide(365, rate)
         return _apply_filter(result, end_date, **kwargs)
 
+
 @FactorRegistry.register(
     "inventory_turnover_rate",
     aliases=["inventory_turnover_rate"],
@@ -1767,15 +2082,22 @@ class InventoryTurnoverRateFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
-        balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
         income = _normalize_income(income_raw)
         balance = _normalize_balance(balance_raw)
 
         if income.empty or balance.empty:
             return pd.Series(dtype=float)
         if "operating_cost" not in income.columns or "inventory" not in balance.columns:
-            logger.debug("inventory_turnover_rate: 缺少operating_cost或inventory字段, symbol=%s", symbol)
+            logger.debug(
+                "inventory_turnover_rate: 缺少operating_cost或inventory字段, symbol=%s",
+                symbol,
+            )
             return pd.Series(dtype=float)
 
         cost = income["operating_cost"].astype(float)
@@ -1791,6 +2113,7 @@ class InventoryTurnoverRateFactor(FactorBase):
         ttm_cost = _calc_ttm(cost)
         result = safe_divide(ttm_cost, inventory)
         return _apply_filter(result, end_date, **kwargs)
+
 
 @FactorRegistry.register(
     "invest_income_associates_to_total_profit",
@@ -1814,7 +2137,9 @@ class InvestIncomeAssociatesToTotalProfitFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
         income = _normalize_income(income_raw)
 
         if income.empty:
@@ -1823,10 +2148,13 @@ class InvestIncomeAssociatesToTotalProfitFactor(FactorBase):
             return pd.Series(dtype=float)
 
         total_profit = income["total_profit"].astype(float)
-        invest_income = income.get("invest_income_associates", pd.Series(np.nan, index=income.index)).astype(float)
+        invest_income = income.get(
+            "invest_income_associates", pd.Series(np.nan, index=income.index)
+        ).astype(float)
 
         result = safe_divide(invest_income, total_profit)
         return _apply_filter(result, end_date, **kwargs)
+
 
 @FactorRegistry.register(
     "leverage_quality",
@@ -1857,7 +2185,9 @@ class LeverageQualityFactor(FactorBase):
         if "total_assets" not in df.columns or "total_equity" not in df.columns:
             return pd.Series(dtype=float)
 
-        ratio = safe_divide(df["total_assets"].astype(float), df["total_equity"].astype(float))
+        ratio = safe_divide(
+            df["total_assets"].astype(float), df["total_equity"].astype(float)
+        )
 
         if end_date:
             ratio = ratio[ratio.index <= pd.Timestamp(end_date)]
@@ -1867,6 +2197,7 @@ class LeverageQualityFactor(FactorBase):
             ratio = ratio.tail(count)
 
         return ratio
+
 
 @FactorRegistry.register("liquidity")
 class LiquidityFactor(FactorBase):
@@ -1892,6 +2223,7 @@ class LiquidityFactor(FactorBase):
             return pd.Series(dtype=float)
         return factor.compute(symbol, end_date=end_date, **kwargs)
 
+
 @FactorRegistry.register(
     "long_debt_to_asset_ratio",
     aliases=["long_debt_to_asset_ratio", "长期借款与资产总计之比"],
@@ -1914,17 +2246,22 @@ class LongDebtToAssetRatioFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
         balance = _normalize_balance(balance_raw)
 
         if balance.empty or "total_assets" not in balance.columns:
             return pd.Series(dtype=float)
 
         total_assets = balance["total_assets"].astype(float)
-        long_term_debt = balance.get("long_term_debt", pd.Series(np.nan, index=balance.index)).astype(float)
+        long_term_debt = balance.get(
+            "long_term_debt", pd.Series(np.nan, index=balance.index)
+        ).astype(float)
 
         result = safe_divide(long_term_debt, total_assets)
         return _apply_filter(result, end_date, **kwargs)
+
 
 @FactorRegistry.register(
     "long_debt_to_working_capital_ratio",
@@ -1933,7 +2270,9 @@ class LongDebtToAssetRatioFactor(FactorBase):
 class LongDebtToWorkingCapitalRatioFactor(FactorBase):
     name = "long_debt_to_working_capital_ratio"
     category = "quality"
-    description = "长期负债与营运资金比率 = 非流动负债合计 / (流动资产合计 - 流动负债合计)"
+    description = (
+        "长期负债与营运资金比率 = 非流动负债合计 / (流动资产合计 - 流动负债合计)"
+    )
     detail = (
         "数据来源：从 self.data_source 获取资产负债表季度数据 (table='balance', period='quarterly')\n"
         "构造/计算方法：\n"
@@ -1948,17 +2287,24 @@ class LongDebtToWorkingCapitalRatioFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
         balance = _normalize_balance(balance_raw)
 
         if balance.empty:
             return pd.Series(dtype=float)
-        if "current_assets" not in balance.columns or "current_liabilities" not in balance.columns:
+        if (
+            "current_assets" not in balance.columns
+            or "current_liabilities" not in balance.columns
+        ):
             return pd.Series(dtype=float)
 
         current_assets = balance["current_assets"].astype(float)
         current_liabilities = balance["current_liabilities"].astype(float)
-        non_current_liab = balance.get("non_current_liabilities", pd.Series(np.nan, index=balance.index)).astype(float)
+        non_current_liab = balance.get(
+            "non_current_liabilities", pd.Series(np.nan, index=balance.index)
+        ).astype(float)
 
         working_capital = current_assets - current_liabilities
         result = safe_divide(non_current_liab, working_capital)
@@ -1968,6 +2314,7 @@ class LongDebtToWorkingCapitalRatioFactor(FactorBase):
 # ============================================================================
 # 杠杆类 (46-48)
 # ============================================================================
+
 
 @FactorRegistry.register(
     "long_term_debt_ratio",
@@ -2019,6 +2366,7 @@ class LongTermDebtRatioFactor(FactorBase):
 
         return ratio
 
+
 @FactorRegistry.register(
     "long_term_debt_to_asset_ratio",
     aliases=["long_term_debt_to_asset_ratio"],
@@ -2041,17 +2389,22 @@ class LongTermDebtToAssetRatioQualityFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
         balance = _normalize_balance(balance_raw)
 
         if balance.empty or "total_assets" not in balance.columns:
             return pd.Series(dtype=float)
 
         total_assets = balance["total_assets"].astype(float)
-        non_current_liab = balance.get("non_current_liabilities", pd.Series(np.nan, index=balance.index)).astype(float)
+        non_current_liab = balance.get(
+            "non_current_liabilities", pd.Series(np.nan, index=balance.index)
+        ).astype(float)
 
         result = safe_divide(non_current_liab, total_assets)
         return _apply_filter(result, end_date, **kwargs)
+
 
 @FactorRegistry.register(
     "margin_stability",
@@ -2077,7 +2430,9 @@ class MarginStabilityFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
         income = _normalize_income(income_raw)
 
         if income.empty:
@@ -2103,6 +2458,7 @@ class MarginStabilityFactor(FactorBase):
         std_gm = gm.rolling(window=32, min_periods=16).std()
         result = safe_divide(mean_gm, std_gm)
         return _apply_filter(result, end_date, **kwargs)
+
 
 @FactorRegistry.register(
     "maximum_margin",
@@ -2140,7 +2496,9 @@ class MaximumMarginFactor(FactorBase):
         if len(common_idx) == 0:
             return pd.Series(dtype=float)
 
-        result = pd.DataFrame({"ms": ms.loc[common_idx], "degm_8y": degm_8y.loc[common_idx]}).max(axis=1)
+        result = pd.DataFrame(
+            {"ms": ms.loc[common_idx], "degm_8y": degm_8y.loc[common_idx]}
+        ).max(axis=1)
         return _apply_filter(result, end_date, **kwargs)
 
 
@@ -2169,6 +2527,7 @@ class MaximumMarginFactor(FactorBase):
 #         result = safe_divide(total_equity, equity_prev) - 1
 #         return _apply_filter(result, end_date, **kwargs)
 
+
 @FactorRegistry.register(
     "net_non_operating_income_to_total_profit",
     aliases=["net_non_operating_income_to_total_profit"],
@@ -2191,7 +2550,9 @@ class NetNonOperatingIncomeToTotalProfitFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
         income = _normalize_income(income_raw)
 
         if income.empty:
@@ -2200,12 +2561,17 @@ class NetNonOperatingIncomeToTotalProfitFactor(FactorBase):
             return pd.Series(dtype=float)
 
         total_profit = income["total_profit"].astype(float)
-        noi = income.get("non_operating_income", pd.Series(0.0, index=income.index)).astype(float)
-        noe = income.get("non_operating_expense", pd.Series(0.0, index=income.index)).astype(float)
+        noi = income.get(
+            "non_operating_income", pd.Series(0.0, index=income.index)
+        ).astype(float)
+        noe = income.get(
+            "non_operating_expense", pd.Series(0.0, index=income.index)
+        ).astype(float)
 
         net_noi = noi - noe
         result = safe_divide(net_noi, total_profit)
         return _apply_filter(result, end_date, **kwargs)
+
 
 @FactorRegistry.register(
     "net_operate_cash_flow_to_asset",
@@ -2229,14 +2595,21 @@ class NetOperateCashFlowToAssetFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        cashflow_raw = self.data_source.get_financial(symbol, table="cashflow", period="quarterly")
-        balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        cashflow_raw = self.data_source.get_financial(
+            symbol, table="cashflow", period="quarterly"
+        )
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
         cashflow = _normalize_cashflow(cashflow_raw)
         balance = _normalize_balance(balance_raw)
 
         if cashflow.empty or balance.empty:
             return pd.Series(dtype=float)
-        if "net_operate_cash_flow" not in cashflow.columns or "total_assets" not in balance.columns:
+        if (
+            "net_operate_cash_flow" not in cashflow.columns
+            or "total_assets" not in balance.columns
+        ):
             return pd.Series(dtype=float)
 
         nocf = cashflow["net_operate_cash_flow"].astype(float)
@@ -2252,6 +2625,7 @@ class NetOperateCashFlowToAssetFactor(FactorBase):
         ttm_nocf = _calc_ttm(nocf)
         result = safe_divide(ttm_nocf, total_assets)
         return _apply_filter(result, end_date, **kwargs)
+
 
 @FactorRegistry.register(
     "net_operate_cash_flow_to_net_debt",
@@ -2275,8 +2649,12 @@ class NetOperateCashFlowToNetDebtFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        cashflow_raw = self.data_source.get_financial(symbol, table="cashflow", period="quarterly")
-        balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        cashflow_raw = self.data_source.get_financial(
+            symbol, table="cashflow", period="quarterly"
+        )
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
         cashflow = _normalize_cashflow(cashflow_raw)
         balance = _normalize_balance(balance_raw)
 
@@ -2286,8 +2664,12 @@ class NetOperateCashFlowToNetDebtFactor(FactorBase):
             return pd.Series(dtype=float)
 
         nocf = cashflow["net_operate_cash_flow"].astype(float)
-        total_liab = balance.get("total_liabilities", pd.Series(np.nan, index=balance.index)).astype(float)
-        monetary = balance.get("monetary_fund", pd.Series(0.0, index=balance.index)).astype(float)
+        total_liab = balance.get(
+            "total_liabilities", pd.Series(np.nan, index=balance.index)
+        ).astype(float)
+        monetary = balance.get(
+            "monetary_fund", pd.Series(0.0, index=balance.index)
+        ).astype(float)
 
         net_debt = total_liab - monetary
 
@@ -2300,6 +2682,7 @@ class NetOperateCashFlowToNetDebtFactor(FactorBase):
 
         result = safe_divide(nocf, net_debt)
         return _apply_filter(result, end_date, **kwargs)
+
 
 @FactorRegistry.register(
     "net_operate_cash_flow_to_operate_income",
@@ -2323,8 +2706,12 @@ class NetOperateCashFlowToOperateIncomeFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        cashflow_raw = self.data_source.get_financial(symbol, table="cashflow", period="quarterly")
-        income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        cashflow_raw = self.data_source.get_financial(
+            symbol, table="cashflow", period="quarterly"
+        )
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
         cashflow = _normalize_cashflow(cashflow_raw)
         income = _normalize_income(income_raw)
 
@@ -2334,7 +2721,9 @@ class NetOperateCashFlowToOperateIncomeFactor(FactorBase):
             return pd.Series(dtype=float)
 
         nocf = cashflow["net_operate_cash_flow"].astype(float)
-        net_operate_income = income.get("net_operate_income", pd.Series(np.nan, index=income.index)).astype(float)
+        net_operate_income = income.get(
+            "net_operate_income", pd.Series(np.nan, index=income.index)
+        ).astype(float)
 
         common_idx = nocf.index.intersection(net_operate_income.index)
         if len(common_idx) == 0:
@@ -2345,6 +2734,7 @@ class NetOperateCashFlowToOperateIncomeFactor(FactorBase):
 
         result = safe_divide(nocf, net_operate_income)
         return _apply_filter(result, end_date, **kwargs)
+
 
 @FactorRegistry.register(
     "net_operate_cash_flow_to_total_current_liability",
@@ -2368,14 +2758,21 @@ class NetOperateCashFlowToTotalCurrentLiabilityFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        cashflow_raw = self.data_source.get_financial(symbol, table="cashflow", period="quarterly")
-        balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        cashflow_raw = self.data_source.get_financial(
+            symbol, table="cashflow", period="quarterly"
+        )
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
         cashflow = _normalize_cashflow(cashflow_raw)
         balance = _normalize_balance(balance_raw)
 
         if cashflow.empty or balance.empty:
             return pd.Series(dtype=float)
-        if "net_operate_cash_flow" not in cashflow.columns or "current_liabilities" not in balance.columns:
+        if (
+            "net_operate_cash_flow" not in cashflow.columns
+            or "current_liabilities" not in balance.columns
+        ):
             return pd.Series(dtype=float)
 
         nocf = cashflow["net_operate_cash_flow"].astype(float)
@@ -2391,6 +2788,7 @@ class NetOperateCashFlowToTotalCurrentLiabilityFactor(FactorBase):
         ttm_nocf = _calc_ttm(nocf)
         result = safe_divide(ttm_nocf, current_liab)
         return _apply_filter(result, end_date, **kwargs)
+
 
 @FactorRegistry.register(
     "net_operate_cash_flow_to_total_liability",
@@ -2414,14 +2812,21 @@ class NetOperateCashFlowToTotalLiabilityFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        cashflow_raw = self.data_source.get_financial(symbol, table="cashflow", period="quarterly")
-        balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        cashflow_raw = self.data_source.get_financial(
+            symbol, table="cashflow", period="quarterly"
+        )
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
         cashflow = _normalize_cashflow(cashflow_raw)
         balance = _normalize_balance(balance_raw)
 
         if cashflow.empty or balance.empty:
             return pd.Series(dtype=float)
-        if "net_operate_cash_flow" not in cashflow.columns or "total_liabilities" not in balance.columns:
+        if (
+            "net_operate_cash_flow" not in cashflow.columns
+            or "total_liabilities" not in balance.columns
+        ):
             return pd.Series(dtype=float)
 
         nocf = cashflow["net_operate_cash_flow"].astype(float)
@@ -2437,6 +2842,7 @@ class NetOperateCashFlowToTotalLiabilityFactor(FactorBase):
         result = safe_divide(nocf, total_liab)
         return _apply_filter(result, end_date, **kwargs)
 
+
 @FactorRegistry.register(
     "net_operating_cash_flow_coverage",
     aliases=["net_operating_cash_flow_coverage", "净利润现金含量"],
@@ -2444,7 +2850,9 @@ class NetOperateCashFlowToTotalLiabilityFactor(FactorBase):
 class NetOperatingCashFlowCoverageFactor(FactorBase):
     name = "net_operating_cash_flow_coverage"
     category = "quality"
-    description = "净利润现金含量 = 经营活动产生的现金流量净额 / 归属于母公司所有者的净利润"
+    description = (
+        "净利润现金含量 = 经营活动产生的现金流量净额 / 归属于母公司所有者的净利润"
+    )
     detail = (
         "数据来源：从 self.data_source 获取现金流量表 (table='cashflow') 和利润表 (table='income') 季度数据\n"
         "构造/计算方法：\n"
@@ -2459,14 +2867,21 @@ class NetOperatingCashFlowCoverageFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        cashflow_raw = self.data_source.get_financial(symbol, table="cashflow", period="quarterly")
-        income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        cashflow_raw = self.data_source.get_financial(
+            symbol, table="cashflow", period="quarterly"
+        )
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
         cashflow = _normalize_cashflow(cashflow_raw)
         income = _normalize_income(income_raw)
 
         if cashflow.empty or income.empty:
             return pd.Series(dtype=float)
-        if "net_operate_cash_flow" not in cashflow.columns or "net_profit_parent" not in income.columns:
+        if (
+            "net_operate_cash_flow" not in cashflow.columns
+            or "net_profit_parent" not in income.columns
+        ):
             return pd.Series(dtype=float)
 
         nocf = cashflow["net_operate_cash_flow"].astype(float)
@@ -2481,6 +2896,7 @@ class NetOperatingCashFlowCoverageFactor(FactorBase):
 
         result = safe_divide(nocf, net_profit_parent)
         return _apply_filter(result, end_date, **kwargs)
+
 
 @FactorRegistry.register(
     "net_profit_ratio",
@@ -2504,7 +2920,9 @@ class NetProfitRatioQualityFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
         income = _normalize_income(income_raw)
 
         if income.empty:
@@ -2529,6 +2947,7 @@ class NetProfitRatioQualityFactor(FactorBase):
         result = safe_divide(ttm_profit, ttm_revenue)
         return _apply_filter(result, end_date, **kwargs)
 
+
 @FactorRegistry.register(
     "non_current_asset_ratio",
     aliases=["non_current_asset_ratio", "非流动资产比率"],
@@ -2551,17 +2970,22 @@ class NonCurrentAssetRatioFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
         balance = _normalize_balance(balance_raw)
 
         if balance.empty or "total_assets" not in balance.columns:
             return pd.Series(dtype=float)
 
         total_assets = balance["total_assets"].astype(float)
-        nca = balance.get("non_current_assets", pd.Series(np.nan, index=balance.index)).astype(float)
+        nca = balance.get(
+            "non_current_assets", pd.Series(np.nan, index=balance.index)
+        ).astype(float)
 
         result = safe_divide(nca, total_assets)
         return _apply_filter(result, end_date, **kwargs)
+
 
 @FactorRegistry.register(
     "operating_cost_to_operating_revenue_ratio",
@@ -2585,7 +3009,9 @@ class OperatingCostToOperatingRevenueRatioFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
         income = _normalize_income(income_raw)
 
         if income.empty:
@@ -2610,9 +3036,14 @@ class OperatingCostToOperatingRevenueRatioFactor(FactorBase):
         result = safe_divide(ttm_cost, ttm_revenue)
         return _apply_filter(result, end_date, **kwargs)
 
+
 @FactorRegistry.register(
     "operating_profit_growth_rate",
-    aliases=["operating_profit_growth_rate", "operating_profit_growth", "营业利润增长率"],
+    aliases=[
+        "operating_profit_growth_rate",
+        "operating_profit_growth",
+        "营业利润增长率",
+    ],
 )
 class OperatingProfitGrowthRateFactor(FactorBase):
     name = "operating_profit_growth_rate"
@@ -2632,7 +3063,9 @@ class OperatingProfitGrowthRateFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
         income = _normalize_income(income_raw)
 
         if income.empty:
@@ -2648,6 +3081,7 @@ class OperatingProfitGrowthRateFactor(FactorBase):
         ttm_op_last_year = ttm_op.shift(4)
         result = safe_divide(ttm_op, ttm_op_last_year) - 1
         return _apply_filter(result, end_date, **kwargs)
+
 
 @FactorRegistry.register(
     "operating_profit_ratio",
@@ -2671,7 +3105,9 @@ class OperatingProfitRatioFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
         income = _normalize_income(income_raw)
 
         if income.empty:
@@ -2695,6 +3131,7 @@ class OperatingProfitRatioFactor(FactorBase):
         ttm_revenue = _calc_ttm(revenue)
         result = safe_divide(ttm_op, ttm_revenue)
         return _apply_filter(result, end_date, **kwargs)
+
 
 @FactorRegistry.register(
     "operating_profit_to_operating_revenue",
@@ -2718,7 +3155,9 @@ class OperatingProfitToOperatingRevenueFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
         income = _normalize_income(income_raw)
 
         if income.empty:
@@ -2743,6 +3182,7 @@ class OperatingProfitToOperatingRevenueFactor(FactorBase):
         result = safe_divide(ttm_op, ttm_revenue)
         return _apply_filter(result, end_date, **kwargs)
 
+
 @FactorRegistry.register(
     "operating_profit_to_total_profit",
     aliases=["operating_profit_to_total_profit"],
@@ -2765,7 +3205,9 @@ class OperatingProfitToTotalProfitFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
         income = _normalize_income(income_raw)
 
         if income.empty:
@@ -2774,10 +3216,13 @@ class OperatingProfitToTotalProfitFactor(FactorBase):
             return pd.Series(dtype=float)
 
         total_profit = income["total_profit"].astype(float)
-        net_operate_income = income.get("net_operate_income", pd.Series(np.nan, index=income.index)).astype(float)
+        net_operate_income = income.get(
+            "net_operate_income", pd.Series(np.nan, index=income.index)
+        ).astype(float)
 
         result = safe_divide(net_operate_income, total_profit)
         return _apply_filter(result, end_date, **kwargs)
+
 
 @FactorRegistry.register(
     "operating_tax_to_operating_revenue_ratio_ttm",
@@ -2801,7 +3246,9 @@ class OperatingTaxToOperatingRevenueRatioTTMFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
         income = _normalize_income(income_raw)
 
         if income.empty:
@@ -2826,6 +3273,7 @@ class OperatingTaxToOperatingRevenueRatioTTMFactor(FactorBase):
         result = safe_divide(ttm_tax, ttm_revenue)
         return _apply_filter(result, end_date, **kwargs)
 
+
 @FactorRegistry.register(
     "profit_margin_ttm",
     aliases=["profit_margin_ttm", "销售利润率TTM"],
@@ -2848,7 +3296,9 @@ class ProfitMarginTTMFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
         income = _normalize_income(income_raw)
 
         if income.empty:
@@ -2875,6 +3325,7 @@ class ProfitMarginTTMFactor(FactorBase):
 # ============================================================================
 # 回报率类 (23-27)
 # ============================================================================
+
 
 @FactorRegistry.register(
     "quick_ratio",
@@ -2921,6 +3372,7 @@ class QuickRatioFactor(FactorBase):
             ratio = ratio.tail(count)
 
         return ratio
+
 
 # (已删除) rnoa_ttm 与 financials.py 的 rnoa_ttm 同名但公式不同。financials.py 使用直接法（NOA = total_assets - current_liab）更可靠，保留该版本
 # @FactorRegistry.register(
@@ -2971,6 +3423,7 @@ class QuickRatioFactor(FactorBase):
 #         result = profit_margin * asset_turnover
 #         return _apply_filter(result, end_date, **kwargs)
 
+
 @FactorRegistry.register(
     "roa_ttm_eop",
     aliases=["roa_ttm_eop", "资产回报率TTM(期末)"],
@@ -2993,8 +3446,12 @@ class ROATTMQualityFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
-        balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
         income = _normalize_income(income_raw)
         balance = _normalize_balance(balance_raw)
 
@@ -3017,6 +3474,7 @@ class ROATTMQualityFactor(FactorBase):
         result = safe_divide(ttm_profit, total_assets)
         return _apply_filter(result, end_date, **kwargs)
 
+
 @FactorRegistry.register(
     "roa_ttm_8y",
     aliases=["roa_ttm_8y", "长期资产回报率TTM"],
@@ -3024,7 +3482,9 @@ class ROATTMQualityFactor(FactorBase):
 class ROATTM8YFactor(FactorBase):
     name = "roa_ttm_8y"
     category = "quality"
-    description = "长期资产回报率TTM = 8年(1+roa_ttm)的乘积 ^ (1/8) - 1，至少要有近4年数据"
+    description = (
+        "长期资产回报率TTM = 8年(1+roa_ttm)的乘积 ^ (1/8) - 1，至少要有近4年数据"
+    )
     detail = (
         "数据来源：依赖 FactorRegistry 中的 roa_ttm 因子\n"
         "构造/计算方法：\n"
@@ -3057,9 +3517,12 @@ class ROATTM8YFactor(FactorBase):
             return pd.Series(dtype=float)
 
         one_plus_roa = 1 + roa
-        cumulative_product = one_plus_roa.rolling(window=32, min_periods=16).apply(lambda x: np.nanprod(x), raw=True)
+        cumulative_product = one_plus_roa.rolling(window=32, min_periods=16).apply(
+            lambda x: np.nanprod(x), raw=True
+        )
         result = cumulative_product ** (1.0 / 8) - 1
         return _apply_filter(result, end_date, **kwargs)
+
 
 @FactorRegistry.register(
     "roe_ttm",
@@ -3083,8 +3546,12 @@ class ROETTMQualityFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
-        balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
         income = _normalize_income(income_raw)
         balance = _normalize_balance(balance_raw)
 
@@ -3108,6 +3575,7 @@ class ROETTMQualityFactor(FactorBase):
         result = safe_divide(ttm_profit, avg_equity)
         return _apply_filter(result, end_date, **kwargs)
 
+
 @FactorRegistry.register(
     "roe_ttm_8y",
     aliases=["roe_ttm_8y", "长期权益回报率TTM"],
@@ -3115,7 +3583,9 @@ class ROETTMQualityFactor(FactorBase):
 class ROETTM8YFactor(FactorBase):
     name = "roe_ttm_8y"
     category = "quality"
-    description = "长期权益回报率TTM = 8年(1+roe_ttm)的累乘 ^ (1/8) - 1，至少要有近4年数据"
+    description = (
+        "长期权益回报率TTM = 8年(1+roe_ttm)的累乘 ^ (1/8) - 1，至少要有近4年数据"
+    )
     detail = (
         "数据来源：依赖 FactorRegistry 中的 roe_ttm 因子\n"
         "构造/计算方法：\n"
@@ -3148,9 +3618,12 @@ class ROETTM8YFactor(FactorBase):
             return pd.Series(dtype=float)
 
         one_plus_roe = 1 + roe
-        cumulative_product = one_plus_roe.rolling(window=32, min_periods=16).apply(lambda x: np.nanprod(x), raw=True)
+        cumulative_product = one_plus_roe.rolling(window=32, min_periods=16).apply(
+            lambda x: np.nanprod(x), raw=True
+        )
         result = cumulative_product ** (1.0 / 8) - 1
         return _apply_filter(result, end_date, **kwargs)
+
 
 @FactorRegistry.register(
     "quality_roic_ttm",
@@ -3177,8 +3650,12 @@ class ROICTTMQualityFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
-        balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
         income = _normalize_income(income_raw)
         balance = _normalize_balance(balance_raw)
 
@@ -3189,25 +3666,53 @@ class ROICTTMQualityFactor(FactorBase):
 
         net_profit_parent = income["net_profit_parent"].astype(float)
 
-        equity = balance.get("total_equity", pd.Series(np.nan, index=balance.index)).astype(float)
-        total_liab = balance.get("total_liabilities", pd.Series(np.nan, index=balance.index)).astype(float)
+        equity = balance.get(
+            "total_equity", pd.Series(np.nan, index=balance.index)
+        ).astype(float)
+        total_liab = balance.get(
+            "total_liabilities", pd.Series(np.nan, index=balance.index)
+        ).astype(float)
 
-        ap = balance.get("accounts_payable", pd.Series(0.0, index=balance.index)).astype(float)
-        adv = balance.get("advance_receipts", pd.Series(0.0, index=balance.index)).astype(float)
-        emp_pay = balance.get("employee_payables", pd.Series(0.0, index=balance.index)).astype(float)
-        tax_pay = balance.get("tax_payables", pd.Series(0.0, index=balance.index)).astype(float)
-        other_pay = balance.get("other_payables", pd.Series(0.0, index=balance.index)).astype(float)
-        def_inc = balance.get("deferred_income", pd.Series(0.0, index=balance.index)).astype(float)
-        other_cl = balance.get("other_current_liabilities", pd.Series(0.0, index=balance.index)).astype(float)
+        ap = balance.get(
+            "accounts_payable", pd.Series(0.0, index=balance.index)
+        ).astype(float)
+        adv = balance.get(
+            "advance_receipts", pd.Series(0.0, index=balance.index)
+        ).astype(float)
+        emp_pay = balance.get(
+            "employee_payables", pd.Series(0.0, index=balance.index)
+        ).astype(float)
+        tax_pay = balance.get(
+            "tax_payables", pd.Series(0.0, index=balance.index)
+        ).astype(float)
+        other_pay = balance.get(
+            "other_payables", pd.Series(0.0, index=balance.index)
+        ).astype(float)
+        def_inc = balance.get(
+            "deferred_income", pd.Series(0.0, index=balance.index)
+        ).astype(float)
+        other_cl = balance.get(
+            "other_current_liabilities", pd.Series(0.0, index=balance.index)
+        ).astype(float)
 
-        non_current_liab = balance.get("non_current_liabilities", pd.Series(np.nan, index=balance.index)).astype(float)
-        long_term_debt = balance.get("long_term_debt", pd.Series(0.0, index=balance.index)).astype(float)
-        bonds_payable = balance.get("bonds_payable", pd.Series(0.0, index=balance.index)).astype(float)
+        non_current_liab = balance.get(
+            "non_current_liabilities", pd.Series(np.nan, index=balance.index)
+        ).astype(float)
+        long_term_debt = balance.get(
+            "long_term_debt", pd.Series(0.0, index=balance.index)
+        ).astype(float)
+        bonds_payable = balance.get(
+            "bonds_payable", pd.Series(0.0, index=balance.index)
+        ).astype(float)
 
-        interest_free_current = ap + adv + emp_pay + tax_pay + other_pay + def_inc + other_cl
+        interest_free_current = (
+            ap + adv + emp_pay + tax_pay + other_pay + def_inc + other_cl
+        )
         interest_free_non_current = non_current_liab - long_term_debt - bonds_payable
 
-        invested_capital = equity + total_liab - interest_free_current - interest_free_non_current
+        invested_capital = (
+            equity + total_liab - interest_free_current - interest_free_non_current
+        )
 
         common_idx = net_profit_parent.index.intersection(invested_capital.index)
         if len(common_idx) < 4:
@@ -3220,6 +3725,7 @@ class ROICTTMQualityFactor(FactorBase):
         avg_ic = _calc_avg_q(invested_capital)
         result = safe_divide(ttm_profit, avg_ic)
         return _apply_filter(result, end_date, **kwargs)
+
 
 @FactorRegistry.register(
     "sale_expense_to_operating_revenue",
@@ -3243,7 +3749,9 @@ class SaleExpenseToOperatingRevenueFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
         income = _normalize_income(income_raw)
 
         if income.empty:
@@ -3267,6 +3775,7 @@ class SaleExpenseToOperatingRevenueFactor(FactorBase):
         ttm_revenue = _calc_ttm(revenue)
         result = safe_divide(ttm_sale, ttm_revenue)
         return _apply_filter(result, end_date, **kwargs)
+
 
 # (已删除) super_quick_ratio 与 quick_ratio 完全重复（公式相同），统一使用 quick_ratio
 # @FactorRegistry.register(
@@ -3307,6 +3816,7 @@ class SaleExpenseToOperatingRevenueFactor(FactorBase):
 #
 #         return ratio
 
+
 @FactorRegistry.register(
     "total_asset_turnover_rate",
     aliases=["asset_turnover"],
@@ -3329,8 +3839,12 @@ class TotalAssetTurnoverRateFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
-        balance_raw = self.data_source.get_financial(symbol, table="balance", period="quarterly")
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
         income = _normalize_income(income_raw)
         balance = _normalize_balance(balance_raw)
 
@@ -3352,6 +3866,7 @@ class TotalAssetTurnoverRateFactor(FactorBase):
         ttm_revenue = _calc_ttm(revenue)
         result = safe_divide(ttm_revenue, total_assets)
         return _apply_filter(result, end_date, **kwargs)
+
 
 @FactorRegistry.register(
     "total_profit_to_cost_ratio",
@@ -3376,7 +3891,9 @@ class TotalProfitToCostRatioFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(symbol, table="income", period="quarterly")
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
         income = _normalize_income(income_raw)
 
         if income.empty:
@@ -3385,10 +3902,18 @@ class TotalProfitToCostRatioFactor(FactorBase):
             return pd.Series(dtype=float)
 
         total_profit = income["total_profit"].astype(float)
-        op_cost = income.get("operating_cost", pd.Series(0.0, index=income.index)).astype(float)
-        fin_exp = income.get("financial_expense", pd.Series(0.0, index=income.index)).astype(float)
-        sale_exp = income.get("sale_expense", pd.Series(0.0, index=income.index)).astype(float)
-        admin_exp = income.get("admin_expense", pd.Series(0.0, index=income.index)).astype(float)
+        op_cost = income.get(
+            "operating_cost", pd.Series(0.0, index=income.index)
+        ).astype(float)
+        fin_exp = income.get(
+            "financial_expense", pd.Series(0.0, index=income.index)
+        ).astype(float)
+        sale_exp = income.get(
+            "sale_expense", pd.Series(0.0, index=income.index)
+        ).astype(float)
+        admin_exp = income.get(
+            "admin_expense", pd.Series(0.0, index=income.index)
+        ).astype(float)
 
         total_cost = op_cost + fin_exp + sale_exp + admin_exp
         result = safe_divide(total_profit, total_cost)

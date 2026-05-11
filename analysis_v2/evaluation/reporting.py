@@ -20,16 +20,21 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+
 # ── 中文/Unicode 字体检测 ──────────────────────────────────────────
 def _setup_cjk_font():
     """尝试设置支持 CJK 的 matplotlib 字体"""
     import platform
+
     system = platform.system()
     font_candidates = []
     if system == "Darwin":  # macOS
         font_candidates = [
-            "PingFang SC", "Heiti SC", "STHeiti",
-            "Apple LiGothic", "Apple SD Gothic Neo",
+            "PingFang SC",
+            "Heiti SC",
+            "STHeiti",
+            "Apple LiGothic",
+            "Apple SD Gothic Neo",
         ]
     elif system == "Windows":
         font_candidates = ["Microsoft YaHei", "SimHei", "SimSun"]
@@ -44,6 +49,7 @@ def _setup_cjk_font():
         except Exception:
             continue
 
+
 _setup_cjk_font()
 matplotlib.rcParams["axes.unicode_minus"] = False
 
@@ -51,6 +57,7 @@ DECIMAL_TO_BPS = 10000
 
 
 # ── IC 图表 ─────────────────────────────────────────────────────────
+
 
 def plot_ic_timeseries(
     ic_series: pd.Series,
@@ -72,7 +79,8 @@ def plot_ic_timeseries(
     ax.axhline(0.0, linestyle="-", color="black", lw=1, alpha=0.8)
     ax.legend(["IC", f"{rolling_window}d MA"], loc="upper right")
     ax.text(
-        0.05, 0.95,
+        0.05,
+        0.95,
         f"Mean {ic_series.mean():.4f}\nStd {ic_series.std():.4f}",
         fontsize=12,
         bbox={"facecolor": "white", "alpha": 1, "pad": 5},
@@ -101,7 +109,8 @@ def plot_ic_distribution(
     ax.set_xlabel("IC")
     ax.axvline(ic_clean.mean(), color="w", linestyle="dashed", linewidth=2)
     ax.text(
-        0.05, 0.95,
+        0.05,
+        0.95,
         f"Mean {ic_clean.mean():.4f}\nStd {ic_clean.std():.4f}",
         fontsize=12,
         bbox={"facecolor": "white", "alpha": 1, "pad": 5},
@@ -141,7 +150,9 @@ def plot_monthly_ic_heatmap(
     ic_df = pd.DataFrame({"ic": ic_series})
     ic_df["year"] = ic_df.index.year
     ic_df["month"] = ic_df.index.month
-    pivot = ic_df.pivot_table(values="ic", index="year", columns="month", aggfunc="mean")
+    pivot = ic_df.pivot_table(
+        values="ic", index="year", columns="month", aggfunc="mean"
+    )
 
     im = ax.imshow(pivot.values, aspect="auto", cmap="RdYlGn", vmin=-0.1, vmax=0.1)
     ax.set_xticks(range(len(pivot.columns)))
@@ -154,6 +165,7 @@ def plot_monthly_ic_heatmap(
 
 
 # ── 分组收益图表 ────────────────────────────────────────────────────
+
 
 def plot_quantile_returns_bar(
     q_returns: dict[str, float],
@@ -179,7 +191,9 @@ def plot_quantile_returns_bar(
             bar.get_x() + bar.get_width() / 2,
             bar.get_height() + max(values) * 0.02,
             f"{v:.1f}",
-            ha="center", va="bottom", fontsize=9,
+            ha="center",
+            va="bottom",
+            fontsize=9,
         )
     return ax
 
@@ -244,17 +258,20 @@ def plot_decay_curve(
 
 # ── 信息表 ──────────────────────────────────────────────────────────
 
+
 def plot_information_table(
     ic_series: pd.Series,
     return_df: bool = False,
 ) -> pd.DataFrame | None:
     """IC 统计表 (alphalens plot_information_table)"""
     ic_t = pd.DataFrame({"IC": ic_series.dropna()})
-    summary = pd.DataFrame({
-        "IC Mean": [ic_t["IC"].mean()],
-        "IC Std": [ic_t["IC"].std()],
-        "Risk-Adjusted IC (IR)": [ic_t["IC"].mean() / ic_t["IC"].std()],
-    })
+    summary = pd.DataFrame(
+        {
+            "IC Mean": [ic_t["IC"].mean()],
+            "IC Std": [ic_t["IC"].std()],
+            "Risk-Adjusted IC (IR)": [ic_t["IC"].mean() / ic_t["IC"].std()],
+        }
+    )
     t_stat, p_val = stats.ttest_1samp(ic_t["IC"], 0)
     summary["t-stat(IC)"] = t_stat
     summary["p-value(IC)"] = p_val
@@ -264,6 +281,7 @@ def plot_information_table(
 
 
 # ── 综合 Tear Sheet ─────────────────────────────────────────────────
+
 
 def create_tear_sheet(
     qg_result: QualityGateResult,
@@ -291,30 +309,80 @@ def create_tear_sheet(
         plot_ic_timeseries(ic.rolling_ic, ax=axes[0, 0], title="Rank IC Time Series")
         plot_ic_distribution(ic.rolling_ic, ax=axes[0, 1], title="IC Distribution")
     else:
-        axes[0, 0].text(0.5, 0.5, "No IC data", ha="center", va="center", transform=axes[0, 0].transAxes)
-        axes[0, 1].text(0.5, 0.5, "No IC data", ha="center", va="center", transform=axes[0, 1].transAxes)
+        axes[0, 0].text(
+            0.5,
+            0.5,
+            "No IC data",
+            ha="center",
+            va="center",
+            transform=axes[0, 0].transAxes,
+        )
+        axes[0, 1].text(
+            0.5,
+            0.5,
+            "No IC data",
+            ha="center",
+            va="center",
+            transform=axes[0, 1].transAxes,
+        )
 
     # Row 2: Group Returns
     if grp.q_returns:
-        plot_quantile_returns_bar(grp.q_returns, ax=axes[1, 0], title="Mean Return by Quantile")
+        plot_quantile_returns_bar(
+            grp.q_returns, ax=axes[1, 0], title="Mean Return by Quantile"
+        )
     else:
-        axes[1, 0].text(0.5, 0.5, "No group return data", ha="center", va="center", transform=axes[1, 0].transAxes)
+        axes[1, 0].text(
+            0.5,
+            0.5,
+            "No group return data",
+            ha="center",
+            va="center",
+            transform=axes[1, 0].transAxes,
+        )
 
     if grp.cumulative_returns is not None:
-        plot_cumulative_returns(grp.cumulative_returns, ax=axes[1, 1], title="Cumulative Spread (Long-Short)")
+        plot_cumulative_returns(
+            grp.cumulative_returns,
+            ax=axes[1, 1],
+            title="Cumulative Spread (Long-Short)",
+        )
     else:
-        axes[1, 1].text(0.5, 0.5, "No cumulative data", ha="center", va="center", transform=axes[1, 1].transAxes)
+        axes[1, 1].text(
+            0.5,
+            0.5,
+            "No cumulative data",
+            ha="center",
+            va="center",
+            transform=axes[1, 1].transAxes,
+        )
 
     # Row 3: Decay + Monthly IC
     if ic.ic_by_period:
         plot_decay_curve(ic.ic_by_period, ax=axes[2, 0], title="IC Decay by Period")
     else:
-        axes[2, 0].text(0.5, 0.5, "No decay data", ha="center", va="center", transform=axes[2, 0].transAxes)
+        axes[2, 0].text(
+            0.5,
+            0.5,
+            "No decay data",
+            ha="center",
+            va="center",
+            transform=axes[2, 0].transAxes,
+        )
 
     if ic.monthly_ic is not None:
-        plot_monthly_ic_heatmap(ic.rolling_ic, ax=axes[2, 1], title="Monthly IC Heatmap")
+        plot_monthly_ic_heatmap(
+            ic.rolling_ic, ax=axes[2, 1], title="Monthly IC Heatmap"
+        )
     else:
-        axes[2, 1].text(0.5, 0.5, "No monthly IC data", ha="center", va="center", transform=axes[2, 1].transAxes)
+        axes[2, 1].text(
+            0.5,
+            0.5,
+            "No monthly IC data",
+            ha="center",
+            va="center",
+            transform=axes[2, 1].transAxes,
+        )
 
     fig.tight_layout(rect=[0, 0, 1, 0.95])
 
@@ -334,19 +402,23 @@ def create_summary_table(qg_result: QualityGateResult) -> pd.DataFrame:
     stb = qg_result.stability_analysis
     cap = qg_result.capacity_analysis
 
-    return pd.DataFrame([{
-        "status": qg_result.status,
-        "score": qg_result.score,
-        "ic_mean": round(ic.ic_mean, 4),
-        "ic_std": round(ic.ic_std, 4),
-        "ic_ir": round(ic.ic_ir, 4),
-        "ic_positive": round(ic.ic_positive_ratio, 4),
-        "ic_half_life": round(ic.ic_half_life, 1),
-        "spread": round(grp.spread_return, 6),
-        "spread_ann": round(grp.annualized_spread, 4),
-        "monotonicity": round(grp.monotonicity, 4),
-        "max_drawdown": round(grp.max_drawdown, 6),
-        "roll_ic_mean": round(stb.rolling_ic_mean, 4),
-        "turnover": round(stb.turnover_ratio, 4),
-        "coverage": round(cap.coverage_ratio, 4),
-    }])
+    return pd.DataFrame(
+        [
+            {
+                "status": qg_result.status,
+                "score": qg_result.score,
+                "ic_mean": round(ic.ic_mean, 4),
+                "ic_std": round(ic.ic_std, 4),
+                "ic_ir": round(ic.ic_ir, 4),
+                "ic_positive": round(ic.ic_positive_ratio, 4),
+                "ic_half_life": round(ic.ic_half_life, 1),
+                "spread": round(grp.spread_return, 6),
+                "spread_ann": round(grp.annualized_spread, 4),
+                "monotonicity": round(grp.monotonicity, 4),
+                "max_drawdown": round(grp.max_drawdown, 6),
+                "roll_ic_mean": round(stb.rolling_ic_mean, 4),
+                "turnover": round(stb.turnover_ratio, 4),
+                "coverage": round(cap.coverage_ratio, 4),
+            }
+        ]
+    )

@@ -25,6 +25,7 @@
         --values 0.1,0.2,0.3,0.4,0.5,0.6,0.8,1.0 \
         --out output/research/stability_EPS.csv
 """
+
 from __future__ import annotations
 
 import argparse
@@ -90,7 +91,11 @@ def load_panel(data_path: str, date_start: str = None, date_end: str = None):
     bad = []
     for d, g in panel.groupby("date"):
         valid = g["pchg"].dropna()
-        if len(valid) == 0 or (valid == -1.0).sum() > len(valid) * 0.5 or np.isinf(valid).any():
+        if (
+            len(valid) == 0
+            or (valid == -1.0).sum() > len(valid) * 0.5
+            or np.isinf(valid).any()
+        ):
             bad.append(d)
     if bad:
         panel = panel[~panel["date"].isin(bad)]
@@ -111,10 +116,10 @@ def analyze_parameter_sensitivity(
     # 解析列名
     real_column = aliases.get(param_name, param_name)
 
-    logger.info(f"\n{'='*80}")
+    logger.info(f"\n{'=' * 80}")
     logger.info(f"参数敏感性分析: {param_name} ({real_column})")
     logger.info(f"测试值: {param_values}")
-    logger.info(f"{'='*80}")
+    logger.info(f"{'=' * 80}")
 
     results = []
     for value in param_values:
@@ -131,8 +136,11 @@ def analyze_parameter_sensitivity(
                 soft_filters.append(Rule(op=cond["op"], column=col, params=params))
 
         # 添加排序
-        sort_rule = Rule(op="sort", column=aliases.get("近一月动量", "Rank1M"),
-                        params={"ascending": False})
+        sort_rule = Rule(
+            op="sort",
+            column=aliases.get("近一月动量", "Rank1M"),
+            params={"ascending": False},
+        )
 
         strategy = Strategy(
             name=f"{param_name}_{value:.3f}",
@@ -163,7 +171,7 @@ def analyze_parameter_sensitivity(
             "composite_score": result.composite_score,
         }
 
-        logger.info(f"  年化收益: {row['ann_return']*100:.2f}%")
+        logger.info(f"  年化收益: {row['ann_return'] * 100:.2f}%")
         logger.info(f"  Sortino: {row['sortino']:.2f}")
         logger.info(f"  平均持仓: {row['avg_holdings']:.1f}只")
         logger.info(f"  综合得分: {row['composite_score']:.2f}")
@@ -239,7 +247,9 @@ def plot_sensitivity(df: pd.DataFrame, param_name: str, output_path: Path):
 
     # 综合得分
     ax4 = axes[1, 1]
-    ax4.plot(df["param_value"], df["composite_score"], "o-", linewidth=2, color="purple")
+    ax4.plot(
+        df["param_value"], df["composite_score"], "o-", linewidth=2, color="purple"
+    )
     ax4.axhline(y=0, color="r", linestyle="--", alpha=0.3)
     ax4.set_xlabel(f"{param_name} 阈值", fontproperties="SimHei")
     ax4.set_ylabel("综合得分", fontproperties="SimHei")
@@ -255,8 +265,9 @@ def plot_sensitivity(df: pd.DataFrame, param_name: str, output_path: Path):
     plt.close()
 
 
-def generate_stability_report(df: pd.DataFrame, stability_band: dict,
-                              param_name: str, output_path: Path):
+def generate_stability_report(
+    df: pd.DataFrame, stability_band: dict, param_name: str, output_path: Path
+):
     """生成稳定带分析报告"""
 
     logger.info("\n" + "=" * 80)
@@ -264,23 +275,29 @@ def generate_stability_report(df: pd.DataFrame, stability_band: dict,
     logger.info("=" * 80)
 
     # 打印结果表格
-    print(f"\n{'阈值':<10} | {'年化收益':<10} | {'Sortino':<8} | {'最大回撤':<10} | "
-          f"{'平均持仓':<10} | {'综合得分':<10}")
+    print(
+        f"\n{'阈值':<10} | {'年化收益':<10} | {'Sortino':<8} | {'最大回撤':<10} | "
+        f"{'平均持仓':<10} | {'综合得分':<10}"
+    )
     print("-" * 80)
 
     for _, row in df.iterrows():
-        print(f"{row['param_value']:<10.3f} | {row['ann_return']*100:>9.2f}% | "
-              f"{row['sortino']:>8.2f} | {row['max_drawdown']*100:>9.2f}% | "
-              f"{row['avg_holdings']:>9.1f}只 | {row['composite_score']:>10.2f}")
+        print(
+            f"{row['param_value']:<10.3f} | {row['ann_return'] * 100:>9.2f}% | "
+            f"{row['sortino']:>8.2f} | {row['max_drawdown'] * 100:>9.2f}% | "
+            f"{row['avg_holdings']:>9.1f}只 | {row['composite_score']:>10.2f}"
+        )
 
     print("-" * 80)
 
     # 稳定带分析
     if stability_band["has_stability_band"]:
         print("\n✅ 发现稳定带:")
-        print(f"  参数范围: {stability_band['min_value']:.3f} - {stability_band['max_value']:.3f}")
+        print(
+            f"  参数范围: {stability_band['min_value']:.3f} - {stability_band['max_value']:.3f}"
+        )
         print(f"  最优值: {stability_band['optimal_value']:.3f}")
-        print(f"  稳定带内平均年化收益: {stability_band['avg_return']*100:.2f}%")
+        print(f"  稳定带内平均年化收益: {stability_band['avg_return'] * 100:.2f}%")
         print(f"  稳定带内平均Sortino: {stability_band['avg_sortino']:.2f}")
         print(f"  稳定带内平均持仓: {stability_band['avg_holdings']:.1f}只")
         print(f"  有效参数值数量: {stability_band['n_good_values']}/{len(df)}")
@@ -303,9 +320,11 @@ def generate_stability_report(df: pd.DataFrame, stability_band: dict,
 
         if stability_band["has_stability_band"]:
             f.write("稳定带分析:\n")
-            f.write(f"  参数范围: {stability_band['min_value']:.3f} - {stability_band['max_value']:.3f}\n")
+            f.write(
+                f"  参数范围: {stability_band['min_value']:.3f} - {stability_band['max_value']:.3f}\n"
+            )
             f.write(f"  最优值: {stability_band['optimal_value']:.3f}\n")
-            f.write(f"  平均年化收益: {stability_band['avg_return']*100:.2f}%\n")
+            f.write(f"  平均年化收益: {stability_band['avg_return'] * 100:.2f}%\n")
             f.write(f"  平均Sortino: {stability_band['avg_sortino']:.2f}\n")
             f.write(f"  有效参数值: {stability_band['n_good_values']}/{len(df)}\n")
         else:
@@ -315,10 +334,13 @@ def generate_stability_report(df: pd.DataFrame, stability_band: dict,
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("--data", required=True, help="周频数据目录")
-    parser.add_argument("--param", required=True, help="参数名（如'毛利率'、'ROE'、'EPS'）")
+    parser.add_argument(
+        "--param", required=True, help="参数名（如'毛利率'、'ROE'、'EPS'）"
+    )
     parser.add_argument("--values", required=True, help="参数值列表，逗号分隔")
     parser.add_argument("--fixed", default=None, help="固定条件JSON（可选）")
     parser.add_argument("--date-start", default="2024-01-01")
@@ -329,7 +351,9 @@ def main():
 
     # 加载配置
     aliases = load_aliases(_HERE.parent / "rule_library/configs/column_aliases.yaml")
-    base = load_base_filters(_HERE.parent / "rule_library/configs/small_cap_base.yaml", aliases)
+    base = load_base_filters(
+        _HERE.parent / "rule_library/configs/small_cap_base.yaml", aliases
+    )
 
     # 解析参数值
     param_values = [float(v.strip()) for v in args.values.split(",")]
@@ -338,6 +362,7 @@ def main():
     fixed_conditions = None
     if args.fixed:
         import json
+
         fixed_conditions = json.loads(args.fixed)
 
     # 加载数据

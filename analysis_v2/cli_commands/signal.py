@@ -1,4 +1,5 @@
 """Signal detection subcommands — extracted from timing.py."""
+
 from __future__ import annotations
 
 import argparse
@@ -17,16 +18,26 @@ def _cmd_list(args: argparse.Namespace) -> int:
 
     names = SignalRegistry.list_all()
     if args.category:
-        names = [n for n in names if getattr(SignalRegistry.get(n), "signal_type", "") == args.category]
+        names = [
+            n
+            for n in names
+            if getattr(SignalRegistry.get(n), "signal_type", "") == args.category
+        ]
 
     if args.json:
         import json
+
         out = []
         for name in names:
             cls = SignalRegistry.get(name)
-            out.append({"name": name, "type": getattr(cls, "signal_type", ""),
-                        "description": getattr(cls, "description", ""),
-                        "timeframe": getattr(cls, "timeframe", "daily")})
+            out.append(
+                {
+                    "name": name,
+                    "type": getattr(cls, "signal_type", ""),
+                    "description": getattr(cls, "description", ""),
+                    "timeframe": getattr(cls, "timeframe", "daily"),
+                }
+            )
         print(json.dumps(out, indent=2, ensure_ascii=False))
     else:
         if not names:
@@ -35,9 +46,14 @@ def _cmd_list(args: argparse.Namespace) -> int:
         rows = []
         for name in names:
             cls = SignalRegistry.get(name)
-            rows.append({"name": name, "type": getattr(cls, "signal_type", ""),
-                          "timeframe": getattr(cls, "timeframe", "daily"),
-                          "description": getattr(cls, "description", "")})
+            rows.append(
+                {
+                    "name": name,
+                    "type": getattr(cls, "signal_type", ""),
+                    "timeframe": getattr(cls, "timeframe", "daily"),
+                    "description": getattr(cls, "description", ""),
+                }
+            )
         print(f"\nAvailable signals ({len(rows)}):")
         _print_table(pd.DataFrame(rows))
     return 0
@@ -54,9 +70,11 @@ def _cmd_detect(args: argparse.Namespace) -> int:
 
     if hasattr(args, "timeout") and args.timeout:
         from analysis_v2.data.router import set_default_timeout
+
         set_default_timeout(float(args.timeout))
 
     import time
+
     start = time.time()
     try:
         signal = signal_cls(data_source=None)
@@ -64,7 +82,9 @@ def _cmd_detect(args: argparse.Namespace) -> int:
         elapsed = time.time() - start
         logger.info("Signal detect took %.1fs", elapsed)
     except Exception as e:
-        logger.error("Signal detection failed for %s on %s: %s", args.name, args.symbol, e)
+        logger.error(
+            "Signal detection failed for %s on %s: %s", args.name, args.symbol, e
+        )
         print(f"Error detecting {args.name} on {args.symbol}: {e}")
         return 1
 
@@ -81,7 +101,13 @@ def _cmd_detect(args: argparse.Namespace) -> int:
 def _cmd_scan(args: argparse.Namespace) -> int:
     from analysis_v2.signals.base import SignalDetector, SignalRegistry
 
-    symbols = [s.strip() for s in args.symbols.split(",")] if args.symbols else [args.symbol] if args.symbol else []
+    symbols = (
+        [s.strip() for s in args.symbols.split(",")]
+        if args.symbols
+        else [args.symbol]
+        if args.symbol
+        else []
+    )
 
     if not symbols:
         print("Error: --symbol or --symbols required")
@@ -89,6 +115,7 @@ def _cmd_scan(args: argparse.Namespace) -> int:
 
     if hasattr(args, "timeout") and args.timeout:
         from analysis_v2.data.router import set_default_timeout
+
         set_default_timeout(float(args.timeout))
 
     if args.category:
@@ -110,6 +137,7 @@ def _cmd_scan(args: argparse.Namespace) -> int:
     print(f"Scanning {len(symbols)} symbol(s) with {len(names)} signal(s)...")
 
     import time
+
     start = time.time()
     try:
         detector = SignalDetector.from_registry(names, data_source=None)
@@ -122,6 +150,7 @@ def _cmd_scan(args: argparse.Namespace) -> int:
 
     if args.json:
         import json
+
         all_results = {}
         total_symbols = len(symbols)
         for i, sym in enumerate(symbols):
@@ -129,8 +158,13 @@ def _cmd_scan(args: argparse.Namespace) -> int:
                 sym_start = time.time()
                 result = detector.detect_all(sym, args.end)
                 sym_elapsed = time.time() - sym_start
-                print(f"  [{i+1}/{total_symbols}] {sym} scanned in {sym_elapsed:.1f}s", file=sys.stderr)
-                all_results[sym] = result.to_dict(orient="records") if not result.empty else []
+                print(
+                    f"  [{i + 1}/{total_symbols}] {sym} scanned in {sym_elapsed:.1f}s",
+                    file=sys.stderr,
+                )
+                all_results[sym] = (
+                    result.to_dict(orient="records") if not result.empty else []
+                )
             except Exception as e:
                 logger.warning("Scan failed for %s: %s", sym, e)
                 all_results[sym] = {"error": str(e)}
@@ -138,7 +172,7 @@ def _cmd_scan(args: argparse.Namespace) -> int:
     else:
         total_symbols = len(symbols)
         for i, sym in enumerate(symbols):
-            print(f"\n[{i+1}/{total_symbols}] Scanning signals for {sym} ...")
+            print(f"\n[{i + 1}/{total_symbols}] Scanning signals for {sym} ...")
             try:
                 sym_start = time.time()
                 result = detector.detect_all(sym, args.end)

@@ -41,7 +41,11 @@ def calculate_alpha_beta(
     daily_rf = risk_free_rate / annual_trading_days
     y_excess = y - daily_rf
     x_excess = x - daily_rf
-    beta = np.cov(x_excess, y_excess)[0, 1] / np.var(x_excess) if np.var(x_excess) > 0 else 0.0
+    beta = (
+        np.cov(x_excess, y_excess)[0, 1] / np.var(x_excess)
+        if np.var(x_excess) > 0
+        else 0.0
+    )
     alpha_daily = np.mean(y_excess) - beta * np.mean(x_excess)
     alpha_annual = (1 + alpha_daily) ** annual_trading_days - 1
     return alpha_annual, beta
@@ -110,10 +114,16 @@ def calculate_treynor_ratio(
     risk_free_rate: float = 0.03,
 ) -> float:
     """Treynor ratio = (annualized return - risk-free rate) / beta."""
-    _, beta = calculate_alpha_beta(strategy_returns, benchmark_returns, annual_trading_days, risk_free_rate)
+    _, beta = calculate_alpha_beta(
+        strategy_returns, benchmark_returns, annual_trading_days, risk_free_rate
+    )
     if beta <= 0:
         return 0.0
-    annual_return = float((1 + strategy_returns.dropna()).prod() ** (annual_trading_days / len(strategy_returns.dropna())) - 1)
+    annual_return = float(
+        (1 + strategy_returns.dropna()).prod()
+        ** (annual_trading_days / len(strategy_returns.dropna()))
+        - 1
+    )
     excess = annual_return - risk_free_rate
     return excess / beta if beta > 0 else 0.0
 
@@ -163,15 +173,32 @@ def calculate_benchmark_comparison(
     rolling_window: int = 60,
 ) -> BenchmarkComparison:
     """One-stop benchmark comparison."""
-    alpha, beta = calculate_alpha_beta(strategy_returns, benchmark_returns, annual_trading_days, risk_free_rate)
-    ir, te = calculate_information_ratio(strategy_returns, benchmark_returns, annual_trading_days)
+    alpha, beta = calculate_alpha_beta(
+        strategy_returns, benchmark_returns, annual_trading_days, risk_free_rate
+    )
+    ir, te = calculate_information_ratio(
+        strategy_returns, benchmark_returns, annual_trading_days
+    )
     up_cap, down_cap = calculate_capture_ratios(strategy_returns, benchmark_returns)
-    treynor = calculate_treynor_ratio(strategy_returns, benchmark_returns, annual_trading_days, risk_free_rate)
+    treynor = calculate_treynor_ratio(
+        strategy_returns, benchmark_returns, annual_trading_days, risk_free_rate
+    )
     rel_dd = calculate_relative_drawdown(strategy_returns, benchmark_returns)
-    roll_beta = calculate_rolling_beta(strategy_returns, benchmark_returns, rolling_window)
-    beta_stab = float(roll_beta.dropna().std()) if roll_beta.dropna().shape[0] > 5 else 0.0
+    roll_beta = calculate_rolling_beta(
+        strategy_returns, benchmark_returns, rolling_window
+    )
+    beta_stab = (
+        float(roll_beta.dropna().std()) if roll_beta.dropna().shape[0] > 5 else 0.0
+    )
     return BenchmarkComparison(
-        alpha=alpha, beta=beta, information_ratio=ir, tracking_error=te,
-        up_capture=up_cap, down_capture=down_cap, treynor_ratio=treynor,
-        relative_drawdown=rel_dd, rolling_beta=roll_beta, beta_stability=beta_stab,
+        alpha=alpha,
+        beta=beta,
+        information_ratio=ir,
+        tracking_error=te,
+        up_capture=up_cap,
+        down_capture=down_cap,
+        treynor_ratio=treynor,
+        relative_drawdown=rel_dd,
+        rolling_beta=roll_beta,
+        beta_stability=beta_stab,
     )

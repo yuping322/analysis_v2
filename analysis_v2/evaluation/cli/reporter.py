@@ -21,7 +21,9 @@ class ReportGenerator:
     接收 EvaluationEngine 产出的 DataFrame，输出各种格式。
     """
 
-    def __init__(self, output_dir: str | Path, filename_prefix: str = "factor_evaluation"):
+    def __init__(
+        self, output_dir: str | Path, filename_prefix: str = "factor_evaluation"
+    ):
         self.output_dir = Path(output_dir)
         self.output_dir.mkdir(parents=True, exist_ok=True)
         self.filename_prefix = filename_prefix
@@ -64,9 +66,18 @@ class ReportGenerator:
         if results_df.empty:
             raise ValueError("No results to save")
 
-        summary_cols = ["factor", "status", "grade", "total_score",
-                        "ic_mean", "ic_ir", "ann_spread", "monotonicity",
-                        "coverage", "degradation"]
+        summary_cols = [
+            "factor",
+            "status",
+            "grade",
+            "total_score",
+            "ic_mean",
+            "ic_ir",
+            "ann_spread",
+            "monotonicity",
+            "coverage",
+            "degradation",
+        ]
         available = [c for c in summary_cols if c in results_df.columns]
 
         # 构建结构化输出
@@ -88,22 +99,36 @@ class ReportGenerator:
                 "mean": float(results_df["total_score"].mean()),
                 "std": float(results_df["total_score"].std()),
             }
-            output["summary"]["top_10"] = results_df.head(10)[available].to_dict(orient="records") if available else []
-            output["summary"]["bottom_10"] = results_df.tail(10)[available].to_dict(orient="records") if available else []
+            output["summary"]["top_10"] = (
+                results_df.head(10)[available].to_dict(orient="records")
+                if available
+                else []
+            )
+            output["summary"]["bottom_10"] = (
+                results_df.tail(10)[available].to_dict(orient="records")
+                if available
+                else []
+            )
 
         # 等级分布
         if "grade" in results_df.columns:
             grade_dist = results_df["grade"].value_counts().to_dict()
-            output["distributions"]["grade"] = {str(k): int(v) for k, v in grade_dist.items()}
+            output["distributions"]["grade"] = {
+                str(k): int(v) for k, v in grade_dist.items()
+            }
 
         # 状态分布
         if "status" in results_df.columns:
             status_dist = results_df["status"].value_counts().to_dict()
-            output["distributions"]["status"] = {str(k): int(v) for k, v in status_dist.items()}
+            output["distributions"]["status"] = {
+                str(k): int(v) for k, v in status_dist.items()
+            }
 
         # 过拟合
         if "is_overfitted" in results_df.columns:
-            output["summary"]["overfitted_count"] = int(results_df["is_overfitted"].sum())
+            output["summary"]["overfitted_count"] = int(
+                results_df["is_overfitted"].sum()
+            )
 
         path = self.output_dir / (filename or f"{self.filename_prefix}_results.json")
         with open(path, "w") as f:
@@ -151,8 +176,7 @@ class ReportGenerator:
         table_rows = ""
         for _, row in results_df.head(200).iterrows():
             cells = "".join(
-                f"<td>{_fmt_cell(row.get(k, ''))}</td>"
-                for k, _ in available_cols
+                f"<td>{_fmt_cell(row.get(k, ''))}</td>" for k, _ in available_cols
             )
             table_rows += f"<tr>{cells}</tr>\n"
 
@@ -272,15 +296,30 @@ document.querySelectorAll('.tab').forEach(tab => {{
         pd.set_option("display.width", 280)
         pd.set_option("display.float_format", lambda x: f"{x:.4f}")
 
-        summary_cols = ["factor", "status", "grade", "total_score",
-                        "ic_mean", "ic_ir", "ic_pos_ratio", "ann_spread",
-                        "monotonicity", "ic_half_life", "coverage", "degradation"]
+        summary_cols = [
+            "factor",
+            "status",
+            "grade",
+            "total_score",
+            "ic_mean",
+            "ic_ir",
+            "ic_pos_ratio",
+            "ann_spread",
+            "monotonicity",
+            "ic_half_life",
+            "coverage",
+            "degradation",
+        ]
         available = [c for c in summary_cols if c in results_df.columns]
 
         print("\n" + "=" * 120)
         print("RANKED SUMMARY")
         print("=" * 120)
-        print(results_df[available].to_string(index=True) if available else results_df.to_string())
+        print(
+            results_df[available].to_string(index=True)
+            if available
+            else results_df.to_string()
+        )
 
         print("\n" + "=" * 120)
         print("AGGREGATE STATISTICS")
@@ -289,12 +328,16 @@ document.querySelectorAll('.tab').forEach(tab => {{
         print(f"Total runtime:          {runtime:.0f}s")
 
         if "total_score" in results_df.columns:
-            print(f"Score range:            {results_df['total_score'].min():.1f} ~ "
-                  f"{results_df['total_score'].max():.1f} "
-                  f"(mean: {results_df['total_score'].mean():.1f})")
+            print(
+                f"Score range:            {results_df['total_score'].min():.1f} ~ "
+                f"{results_df['total_score'].max():.1f} "
+                f"(mean: {results_df['total_score'].mean():.1f})"
+            )
         if "ic_ir" in results_df.columns:
             pos = (results_df["ic_ir"] > 0).sum()
-            print(f"IC IR > 0:              {pos}/{len(results_df)} ({pos/len(results_df)*100:.0f}%)")
+            print(
+                f"IC IR > 0:              {pos}/{len(results_df)} ({pos / len(results_df) * 100:.0f}%)"
+            )
         if "grade" in results_df.columns:
             print("Grade distribution:")
             for g, c in results_df["grade"].value_counts().items():
@@ -304,7 +347,9 @@ document.querySelectorAll('.tab').forEach(tab => {{
             for s, c in results_df["status"].value_counts().items():
                 print(f"  {s}: {c}")
         if "is_overfitted" in results_df.columns:
-            print(f"Overfitted:             {results_df['is_overfitted'].sum()}/{len(results_df)}")
+            print(
+                f"Overfitted:             {results_df['is_overfitted'].sum()}/{len(results_df)}"
+            )
 
         if "total_score" in results_df.columns and len(results_df) >= 10:
             print("\n" + "=" * 120)
@@ -349,7 +394,11 @@ document.querySelectorAll('.tab').forEach(tab => {{
         if "ic_mean" in df.columns and "ic_ir" in df.columns:
             ic_means = df["ic_mean"].dropna().tolist()
             ic_irs = df["ic_ir"].dropna().tolist()
-            names = df["factor"].tolist() if "factor" in df.columns else list(range(len(ic_means)))
+            names = (
+                df["factor"].tolist()
+                if "factor" in df.columns
+                else list(range(len(ic_means)))
+            )
             # 确保长度一致
             min_len = min(len(ic_means), len(ic_irs), len(names))
             charts += f"""
@@ -415,6 +464,7 @@ document.querySelectorAll('.tab').forEach(tab => {{
 
 
 # ── 辅助函数 ──────────────────────────────────────────────────────
+
 
 def _fmt_cell(val: Any) -> str:
     """格式化单元格值"""

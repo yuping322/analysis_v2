@@ -60,7 +60,11 @@ def compare_results(
         ret = return_series.get(name, pd.Series(dtype=float))
 
         equity_dates = bt.equity_dates or None
-        equity = pd.Series(bt.equity_curve, index=equity_dates) if bt.equity_curve else pd.Series(dtype=float)
+        equity = (
+            pd.Series(bt.equity_curve, index=equity_dates)
+            if bt.equity_curve
+            else pd.Series(dtype=float)
+        )
 
         sortino = _compute_sortino(ret)
         metrics = {
@@ -73,12 +77,14 @@ def compare_results(
             "volatility": bt.volatility,
         }
 
-        strategies.append(StrategyResult(
-            name=name,
-            daily_returns=ret,
-            metrics=metrics,
-            equity_curve=equity,
-        ))
+        strategies.append(
+            StrategyResult(
+                name=name,
+                daily_returns=ret,
+                metrics=metrics,
+                equity_curve=equity,
+            )
+        )
 
     # Pairwise t-tests
     pairwise_t_tests: dict[tuple[str, str], dict] = {}
@@ -92,7 +98,9 @@ def compare_results(
             r2_c = r2.loc[common]
             if len(common) < 3:
                 pairwise_t_tests[(s1.name, s2.name)] = {
-                    "t_stat": 0.0, "p_value": 1.0, "mean_diff": 0.0,
+                    "t_stat": 0.0,
+                    "p_value": 1.0,
+                    "mean_diff": 0.0,
                 }
                 continue
             t_stat, p_value = stats.ttest_ind(r1_c.values, r2_c.values, equal_var=False)
@@ -128,7 +136,15 @@ def compare_results(
 
     # Best by metric
     best_by_metric: dict[str, str] = {}
-    for metric in ["sharpe", "calmar", "sortino", "max_dd", "win_rate", "total_return", "volatility"]:
+    for metric in [
+        "sharpe",
+        "calmar",
+        "sortino",
+        "max_dd",
+        "win_rate",
+        "total_return",
+        "volatility",
+    ]:
         if metric == "max_dd" or metric == "volatility":
             best = min(strategies, key=lambda s: s.metrics.get(metric, 0))
         else:
@@ -136,9 +152,7 @@ def compare_results(
         best_by_metric[metric] = best.name
 
     # Correlation matrix
-    all_returns = pd.DataFrame({
-        s.name: s.daily_returns for s in strategies
-    })
+    all_returns = pd.DataFrame({s.name: s.daily_returns for s in strategies})
     correlation_matrix = all_returns.corr(min_periods=1)
 
     return ComparisonResult(
@@ -156,8 +170,12 @@ def run_comparison_report(comparison: ComparisonResult) -> str:
 
     # Performance summary
     lines.append("## Performance Summary\n")
-    lines.append("| Strategy | Sharpe | Calmar | Sortino | Max DD | Win Rate | Total Return | Volatility |")
-    lines.append("|----------|--------|--------|---------|--------|----------|--------------|------------|")
+    lines.append(
+        "| Strategy | Sharpe | Calmar | Sortino | Max DD | Win Rate | Total Return | Volatility |"
+    )
+    lines.append(
+        "|----------|--------|--------|---------|--------|----------|--------------|------------|"
+    )
     for s in comparison.strategies:
         m = s.metrics
         lines.append(

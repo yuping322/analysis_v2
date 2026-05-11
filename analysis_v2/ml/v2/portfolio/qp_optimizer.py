@@ -90,13 +90,20 @@ class QPOptimizer:
         """
         try:
             import cvxpy as cp
+
             return self._optimize_cvxpy(
-                alpha, tradable_mask, covariance, prev_weights,
-                sector_map, benchmark_sector_weights, cp
+                alpha,
+                tradable_mask,
+                covariance,
+                prev_weights,
+                sector_map,
+                benchmark_sector_weights,
+                cp,
             )
         except ImportError:
             logger.warning("cvxpy 未安装，退化为 TopNEqualWeightOptimizer")
             from .optimizer import TopNEqualWeightOptimizer
+
             fallback = TopNEqualWeightOptimizer(
                 max_single_weight=self.max_single_weight,
                 max_turnover=self.max_turnover,
@@ -105,6 +112,7 @@ class QPOptimizer:
         except Exception as e:
             logger.error("QP 优化失败：%s，退化为等权", e)
             from .optimizer import TopNEqualWeightOptimizer
+
             fallback = TopNEqualWeightOptimizer(
                 max_single_weight=self.max_single_weight,
                 max_turnover=self.max_turnover,
@@ -128,7 +136,9 @@ class QPOptimizer:
         n = len(stocks)
 
         alpha_arr = alpha.values.astype(float)
-        tradable_arr = tradable_mask.reindex(stocks, fill_value=False).values.astype(bool)
+        tradable_arr = tradable_mask.reindex(stocks, fill_value=False).values.astype(
+            bool
+        )
 
         if covariance is None:
             Sigma = np.eye(n)
@@ -166,9 +176,7 @@ class QPOptimizer:
 
         # Turnover constraint
         if prev_weights is not None:
-            constraints.append(
-                cp.norm1(w - w_prev) / 2 <= self.max_turnover
-            )
+            constraints.append(cp.norm1(w - w_prev) / 2 <= self.max_turnover)
 
         # Solve
         prob = cp.Problem(objective, constraints)
@@ -177,6 +185,7 @@ class QPOptimizer:
         if w.value is None:
             logger.warning("QP 求解失败（status=%s），退化为等权", prob.status)
             from .optimizer import TopNEqualWeightOptimizer
+
             fallback = TopNEqualWeightOptimizer(
                 max_single_weight=self.max_single_weight,
                 max_turnover=self.max_turnover,

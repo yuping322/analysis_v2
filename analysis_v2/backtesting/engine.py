@@ -72,7 +72,9 @@ def single_factor_backtest(
     signal_generator: SignalGenerator | None = None,
 ) -> BacktestResult:
     if not VECTORBT_AVAILABLE:
-        raise ImportError("vectorbt not installed. Run: pip install analysis_v2[backtesting]")
+        raise ImportError(
+            "vectorbt not installed. Run: pip install analysis_v2[backtesting]"
+        )
 
     if ohlcv.empty or (isinstance(factor, pd.Series) and factor.empty):
         return _empty_result("empty input")
@@ -109,27 +111,44 @@ def single_factor_backtest(
         # Fallback: fill column-wise NaN with that column's median and retry.
         # This handles factors that are NaN-heavy on some dates due to rolling windows.
         filled = factor_wide.fillna(factor_wide.median())
-        if not (filled == factor_wide).all(axis=None):
+        if not filled.equals(factor_wide):
             sig2 = gen.generate(filled, n_quantiles, direction)
             if len(sig2) >= 2:
                 long_entries2 = sig2[0]
                 if long_entries2.values.any():
-                    long_exits = sig2[1] if len(sig2) > 1 else None
+                    long_exits2 = sig2[1] if len(sig2) > 1 else None
+                    short_entries2 = sig2[2] if len(sig2) > 2 else None
+                    short_exits2 = sig2[3] if len(sig2) > 3 else None
                     long_entries = long_entries2
+                    long_exits = long_exits2
+                    short_entries = short_entries2
+                    short_exits = short_exits2
                     logger.info("Retry with column-median-filled factor succeeded")
         if not long_entries.values.any():
             return _empty_result("no entries generated")
 
-    pf = _build_portfolio(close, long_entries, long_exits, short_entries, short_exits,
-                          initial_capital, commission, slippage, size)
+    pf = _build_portfolio(
+        close,
+        long_entries,
+        long_exits,
+        short_entries,
+        short_exits,
+        initial_capital,
+        commission,
+        slippage,
+        size,
+    )
 
     equity = pf.value()
     if isinstance(equity, pd.DataFrame):
         equity = equity.sum(axis=1)
 
     import warnings
+
     with warnings.catch_warnings():
-        warnings.filterwarnings("ignore", category=UserWarning, message=".*multiple columns.*")
+        warnings.filterwarnings(
+            "ignore", category=UserWarning, message=".*multiple columns.*"
+        )
         stats = pf.stats()
 
     returns = pf.returns()
@@ -137,15 +156,27 @@ def single_factor_backtest(
         returns = returns.sum(axis=1)
 
     core_metrics = _extract_core_metrics(stats, returns)
-    trade_analysis_result = _compute_trade_analysis(pf, commission, initial_capital, core_metrics["total_return"])
-    bm_result = _compute_benchmark_comparison(core_metrics["ret_series"], benchmark, risk_free_rate, rolling_window)
+    trade_analysis_result = _compute_trade_analysis(
+        pf, commission, initial_capital, core_metrics["total_return"]
+    )
+    bm_result = _compute_benchmark_comparison(
+        core_metrics["ret_series"], benchmark, risk_free_rate, rolling_window
+    )
     pb = calculate_period_breakdown(core_metrics["ret_series"])
     rm = calculate_rolling_metrics(core_metrics["ret_series"], window=rolling_window)
-    sig = _compute_statistical_tests(core_metrics["ret_series"], benchmark, bootstrap_samples, risk_free_rate)
-    alerts = _compute_monitoring(monitor, factor_name, core_metrics["ret_series"], trade_analysis_result)
+    sig = _compute_statistical_tests(
+        core_metrics["ret_series"], benchmark, bootstrap_samples, risk_free_rate
+    )
+    alerts = _compute_monitoring(
+        monitor, factor_name, core_metrics["ret_series"], trade_analysis_result
+    )
 
     equity_list = equity.tolist() if hasattr(equity, "tolist") else list(equity)
-    equity_dates = [str(d.date()) if hasattr(d, "date") else str(d) for d in equity.index] if hasattr(equity, "index") else []
+    equity_dates = (
+        [str(d.date()) if hasattr(d, "date") else str(d) for d in equity.index]
+        if hasattr(equity, "index")
+        else []
+    )
 
     result = BacktestResult(
         monitoring_alerts=alerts,
@@ -158,8 +189,10 @@ def single_factor_backtest(
         trades=core_metrics["trades_count"],
         volatility=core_metrics["volatility"],
         calmar_ratio=core_metrics["calmar"],
-        metrics={k: float(v) for k, v in stats.items() if isinstance(v, (int, float))} if hasattr(stats, "items") else {},
-        backtest_id=hash(f"{factor_name}_{datetime.now().isoformat()}") % 10 ** 16,
+        metrics={k: float(v) for k, v in stats.items() if isinstance(v, (int, float))}
+        if hasattr(stats, "items")
+        else {},
+        backtest_id=hash(f"{factor_name}_{datetime.now().isoformat()}") % 10**16,
         timestamp=datetime.now().isoformat(timespec="seconds"),
         run_config={
             "initial_capital": initial_capital,
@@ -182,8 +215,12 @@ def single_factor_backtest(
     result.down_capture = bm_result.down_capture
     result.treynor_ratio = bm_result.treynor_ratio
     result.relative_drawdown = bm_result.relative_drawdown
-    result.monthly_returns = pb.monthly_returns.to_dict() if not pb.monthly_returns.empty else {}
-    result.yearly_returns = pb.yearly_returns.to_dict() if not pb.yearly_returns.empty else {}
+    result.monthly_returns = (
+        pb.monthly_returns.to_dict() if not pb.monthly_returns.empty else {}
+    )
+    result.yearly_returns = (
+        pb.yearly_returns.to_dict() if not pb.yearly_returns.empty else {}
+    )
     result.monthly_win_rate = pb.monthly_win_rate
     result.best_month = list(pb.best_month) if pb.best_month[0] else ("", 0.0)
     result.worst_month = list(pb.worst_month) if pb.worst_month[0] else ("", 0.0)
@@ -191,8 +228,14 @@ def single_factor_backtest(
     result.rolling_volatility = rm.rolling_volatility.dropna().tolist()
     result.rolling_drawdown = rm.rolling_drawdown.dropna().tolist()
     result.rolling_win_rate = rm.rolling_win_rate.dropna().tolist()
-    result.rolling_dates = [str(d.date()) for d in rm.rolling_sharpe.dropna().index] if hasattr(rm.rolling_sharpe, "index") else []
-    result.trade_analysis = trade_analysis_result.to_dict() if trade_analysis_result else {}
+    result.rolling_dates = (
+        [str(d.date()) for d in rm.rolling_sharpe.dropna().index]
+        if hasattr(rm.rolling_sharpe, "index")
+        else []
+    )
+    result.trade_analysis = (
+        trade_analysis_result.to_dict() if trade_analysis_result else {}
+    )
     result.sharpe_ci_lower = sig.sharpe_ci[0] if sig else 0.0
     result.sharpe_ci_upper = sig.sharpe_ci[1] if sig else 0.0
     result.annual_return_ci_lower = sig.annual_return_ci[0] if sig else 0.0
@@ -242,7 +285,9 @@ def _build_portfolio(
     )
 
 
-def _extract_core_metrics(stats: pd.Series, returns: pd.Series | pd.DataFrame) -> dict[str, Any]:
+def _extract_core_metrics(
+    stats: pd.Series, returns: pd.Series | pd.DataFrame
+) -> dict[str, Any]:
     total_return = _safe_stat(stats, "Total Return [%]", 0.0) / 100.0
     sharpe = _safe_stat(stats, "Sharpe Ratio", 0.0)
     max_dd = _safe_stat(stats, "Max Drawdown [%]", 0.0) / 100.0
@@ -294,12 +339,17 @@ def _compute_trade_analysis(
                         action="BUY" if t.get("Size", 0) > 0 else "SELL",
                         size=abs(int(t.get("Size", 0))),
                         price=float(t.get("Entry Price", t.get("Exit Price", 0.0))),
-                        value=float(abs(int(t.get("Size", 0))) * t.get("Entry Price", t.get("Exit Price", 0.0))),
+                        value=float(
+                            abs(int(t.get("Size", 0)))
+                            * t.get("Entry Price", t.get("Exit Price", 0.0))
+                        ),
                     )
                 )
             round_trips = rebuild_round_trips(trade_log)
             trade_log_dicts = [t.to_dict() for t in trade_log]
-            total_commission = sum(float(t.get("value", 0)) for t in trade_log_dicts) * commission
+            total_commission = (
+                sum(float(t.get("value", 0)) for t in trade_log_dicts) * commission
+            )
             return analyze_trades(
                 trade_log=trade_log_dicts,
                 round_trips=round_trips,
@@ -321,7 +371,12 @@ def _compute_benchmark_comparison(
     from .risk_benchmark import BenchmarkComparison
 
     if benchmark is not None:
-        bm = calculate_benchmark_comparison(ret_series, benchmark, risk_free_rate=risk_free_rate, rolling_window=rolling_window)
+        bm = calculate_benchmark_comparison(
+            ret_series,
+            benchmark,
+            risk_free_rate=risk_free_rate,
+            rolling_window=rolling_window,
+        )
         alpha = bm.alpha
         beta = bm.beta
         ir = bm.information_ratio
@@ -332,8 +387,13 @@ def _compute_benchmark_comparison(
         rel_dd = bm.relative_drawdown
 
     return BenchmarkComparison(
-        alpha=alpha, beta=beta, information_ratio=ir, tracking_error=te,
-        up_capture=up_cap, down_capture=down_cap, treynor_ratio=treynor,
+        alpha=alpha,
+        beta=beta,
+        information_ratio=ir,
+        tracking_error=te,
+        up_capture=up_cap,
+        down_capture=down_cap,
+        treynor_ratio=treynor,
         relative_drawdown=rel_dd,
     )
 
@@ -347,8 +407,10 @@ def _compute_statistical_tests(
     if len(ret_series) >= 20:
         bm_returns = benchmark.dropna() if benchmark is not None else None
         return calculate_significance(
-            ret_series, benchmark_returns=bm_returns,
-            n_bootstrap=bootstrap_samples, risk_free_rate=risk_free_rate,
+            ret_series,
+            benchmark_returns=bm_returns,
+            n_bootstrap=bootstrap_samples,
+            risk_free_rate=risk_free_rate,
         )
     return None
 
@@ -382,6 +444,10 @@ def _compute_monitoring(
 
 def _empty_result(reason: str = "") -> BacktestResult:
     return BacktestResult(
-        total_return=0.0, annual_return=0.0, sharpe_ratio=0.0,
-        max_drawdown=0.0, win_rate=0.0, equity_curve=[],
+        total_return=0.0,
+        annual_return=0.0,
+        sharpe_ratio=0.0,
+        max_drawdown=0.0,
+        win_rate=0.0,
+        equity_curve=[],
     )

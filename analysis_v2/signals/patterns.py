@@ -3,6 +3,7 @@ K线形态信号
 
 检测常见K线形态事件：金叉/死叉、跳空、三连阳/阴等
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -15,9 +16,9 @@ from .base import SignalBase
 class GoldenCrossSignal(SignalBase):
     """
     金叉信号
-    
+
     短期均线上穿长期均线
-    
+
     使用示例:
         signal = GoldenCrossSignal(fast=5, slow=20)
         result = signal.detect("000001.SZ")
@@ -28,20 +29,28 @@ class GoldenCrossSignal(SignalBase):
     description = "金叉信号（短期均线上穿长期均线）"
     param_grid = {"fast": [5, 10, 15], "slow": [20, 30, 50], "ma_type": ["sma", "ema"]}
 
-    def __init__(self, fast: int = 5, slow: int = 20, ma_type: str = "ema", data_source=None):
+    def __init__(
+        self, fast: int = 5, slow: int = 20, ma_type: str = "ema", data_source=None
+    ):
         super().__init__(data_source)
         self.fast = fast
         self.slow = slow
         self.ma_type = ma_type
 
     def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=self.slow + 10)
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=self.slow + 10
+        )
 
         if df.empty or len(df) < self.slow:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         if "close" not in df.columns:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         close = df["close"]
         if self.ma_type == "ema":
@@ -57,18 +66,20 @@ class GoldenCrossSignal(SignalBase):
         for i in range(len(df)):
             date = df.index[i] if "date" not in df.columns else df["date"].iloc[i]
             if buy_signals.iloc[i]:
-                signals.append({
-                    "date": date,
-                    "type": "golden_cross",
-                    "direction": "buy",
-                    "strength": 1.0,
-                    "metadata": {
-                        "fast_period": self.fast,
-                        "slow_period": self.slow,
-                        "fast_value": fast_line.iloc[i],
-                        "slow_value": slow_line.iloc[i]
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "golden_cross",
+                        "direction": "buy",
+                        "strength": 1.0,
+                        "metadata": {
+                            "fast_period": self.fast,
+                            "slow_period": self.slow,
+                            "fast_value": fast_line.iloc[i],
+                            "slow_value": slow_line.iloc[i],
+                        },
                     }
-                })
+                )
 
         return pd.DataFrame(signals)
 
@@ -76,9 +87,9 @@ class GoldenCrossSignal(SignalBase):
 class DeathCrossSignal(SignalBase):
     """
     死叉信号
-    
+
     短期均线下穿长期均线
-    
+
     使用示例:
         signal = DeathCrossSignal(fast=5, slow=20)
         result = signal.detect("000001.SZ")
@@ -89,20 +100,28 @@ class DeathCrossSignal(SignalBase):
     description = "死叉信号（短期均线下穿长期均线）"
     param_grid = {"fast": [5, 10, 15], "slow": [20, 30, 50], "ma_type": ["sma", "ema"]}
 
-    def __init__(self, fast: int = 5, slow: int = 20, ma_type: str = "ema", data_source=None):
+    def __init__(
+        self, fast: int = 5, slow: int = 20, ma_type: str = "ema", data_source=None
+    ):
         super().__init__(data_source)
         self.fast = fast
         self.slow = slow
         self.ma_type = ma_type
 
     def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=self.slow + 10)
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=self.slow + 10
+        )
 
         if df.empty or len(df) < self.slow:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         if "close" not in df.columns:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         close = df["close"]
         if self.ma_type == "ema":
@@ -118,18 +137,20 @@ class DeathCrossSignal(SignalBase):
         for i in range(len(df)):
             date = df.index[i] if "date" not in df.columns else df["date"].iloc[i]
             if sell_signals.iloc[i]:
-                signals.append({
-                    "date": date,
-                    "type": "death_cross",
-                    "direction": "sell",
-                    "strength": 1.0,
-                    "metadata": {
-                        "fast_period": self.fast,
-                        "slow_period": self.slow,
-                        "fast_value": fast_line.iloc[i],
-                        "slow_value": slow_line.iloc[i]
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "death_cross",
+                        "direction": "sell",
+                        "strength": 1.0,
+                        "metadata": {
+                            "fast_period": self.fast,
+                            "slow_period": self.slow,
+                            "fast_value": fast_line.iloc[i],
+                            "slow_value": slow_line.iloc[i],
+                        },
                     }
-                })
+                )
 
         return pd.DataFrame(signals)
 
@@ -137,9 +158,9 @@ class DeathCrossSignal(SignalBase):
 class GapUpSignal(SignalBase):
     """
     向上跳空信号
-    
+
     今日最低价 > 昨日最高价
-    
+
     使用示例:
         signal = GapUpSignal()
         result = signal.detect("000001.SZ")
@@ -156,12 +177,16 @@ class GapUpSignal(SignalBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=60)
 
         if df.empty or len(df) < 2:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         needed = ["high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         prev_high = df["high"].shift(1)
         gap_up = df["low"] > prev_high
@@ -176,17 +201,19 @@ class GapUpSignal(SignalBase):
                 strength = min(gap_pct / 0.02, 1.0)
                 if pd.isna(strength):
                     continue
-                signals.append({
-                    "date": date,
-                    "type": "gap_up",
-                    "direction": "buy",
-                    "strength": strength,
-                    "metadata": {
-                        "gap_pct": gap_pct,
-                        "prev_high": prev_high.iloc[i],
-                        "today_low": df["low"].iloc[i]
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "gap_up",
+                        "direction": "buy",
+                        "strength": strength,
+                        "metadata": {
+                            "gap_pct": gap_pct,
+                            "prev_high": prev_high.iloc[i],
+                            "today_low": df["low"].iloc[i],
+                        },
                     }
-                })
+                )
 
         return pd.DataFrame(signals)
 
@@ -194,9 +221,9 @@ class GapUpSignal(SignalBase):
 class GapDownSignal(SignalBase):
     """
     向下跳空信号
-    
+
     今日最高价 < 昨日最低价
-    
+
     使用示例:
         signal = GapDownSignal()
         result = signal.detect("000001.SZ")
@@ -213,12 +240,16 @@ class GapDownSignal(SignalBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=60)
 
         if df.empty or len(df) < 2:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         needed = ["high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         prev_low = df["low"].shift(1)
         gap_down = df["high"] < prev_low
@@ -231,17 +262,19 @@ class GapDownSignal(SignalBase):
                 strength = min(gap_pct / 0.02, 1.0)
                 if pd.isna(strength):
                     continue
-                signals.append({
-                    "date": date,
-                    "type": "gap_down",
-                    "direction": "sell",
-                    "strength": strength,
-                    "metadata": {
-                        "gap_pct": gap_pct,
-                        "prev_low": prev_low.iloc[i],
-                        "today_high": df["high"].iloc[i]
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "gap_down",
+                        "direction": "sell",
+                        "strength": strength,
+                        "metadata": {
+                            "gap_pct": gap_pct,
+                            "prev_low": prev_low.iloc[i],
+                            "today_high": df["high"].iloc[i],
+                        },
                     }
-                })
+                )
 
         return pd.DataFrame(signals)
 
@@ -249,9 +282,9 @@ class GapDownSignal(SignalBase):
 class ThreeRisingCandlesSignal(SignalBase):
     """
     三连阳信号
-    
+
     连续3日收阳
-    
+
     使用示例:
         signal = ThreeRisingCandlesSignal()
         result = signal.detect("000001.SZ")
@@ -269,12 +302,16 @@ class ThreeRisingCandlesSignal(SignalBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=60)
 
         if df.empty or len(df) < 3:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         needed = ["close", "open", "high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         bullish = df["close"] > df["open"]
         if self.min_body_ratio > 0:
@@ -290,20 +327,26 @@ class ThreeRisingCandlesSignal(SignalBase):
         for i in range(2, len(df)):
             date = df.index[i] if "date" not in df.columns else df["date"].iloc[i]
             if three_rising.iloc[i]:
-                cum_return = df["close"].iloc[i] / df["close"].iloc[i-2] - 1
-                signals.append({
-                    "date": date,
-                    "type": "three_rising_candles",
-                    "direction": "buy",
-                    "strength": min(abs(cum_return) / 0.05, 1.0),
-                    "metadata": {
-                        "cum_return": cum_return,
-                        "body_ratios": [
-                            abs(df["close"].iloc[i-j] - df["open"].iloc[i-j]) / max(df["high"].iloc[i-j] - df["low"].iloc[i-j], 1e-12)
-                            for j in range(3)
-                        ]
+                cum_return = df["close"].iloc[i] / df["close"].iloc[i - 2] - 1
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "three_rising_candles",
+                        "direction": "buy",
+                        "strength": min(abs(cum_return) / 0.05, 1.0),
+                        "metadata": {
+                            "cum_return": cum_return,
+                            "body_ratios": [
+                                abs(df["close"].iloc[i - j] - df["open"].iloc[i - j])
+                                / max(
+                                    df["high"].iloc[i - j] - df["low"].iloc[i - j],
+                                    1e-12,
+                                )
+                                for j in range(3)
+                            ],
+                        },
                     }
-                })
+                )
 
         return pd.DataFrame(signals)
 
@@ -311,9 +354,9 @@ class ThreeRisingCandlesSignal(SignalBase):
 class ThreeFallingCandlesSignal(SignalBase):
     """
     三连阴信号
-    
+
     连续3日收阴
-    
+
     使用示例:
         signal = ThreeFallingCandlesSignal()
         result = signal.detect("000001.SZ")
@@ -331,12 +374,16 @@ class ThreeFallingCandlesSignal(SignalBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=60)
 
         if df.empty or len(df) < 3:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         needed = ["close", "open", "high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         bearish = df["close"] < df["open"]
         if self.min_body_ratio > 0:
@@ -352,20 +399,26 @@ class ThreeFallingCandlesSignal(SignalBase):
         for i in range(2, len(df)):
             date = df.index[i] if "date" not in df.columns else df["date"].iloc[i]
             if three_falling.iloc[i]:
-                cum_return = df["close"].iloc[i] / df["close"].iloc[i-2] - 1
-                signals.append({
-                    "date": date,
-                    "type": "three_falling_candles",
-                    "direction": "sell",
-                    "strength": min(abs(cum_return) / 0.05, 1.0),
-                    "metadata": {
-                        "cum_return": cum_return,
-                        "body_ratios": [
-                            abs(df["close"].iloc[i-j] - df["open"].iloc[i-j]) / max(df["high"].iloc[i-j] - df["low"].iloc[i-j], 1e-12)
-                            for j in range(3)
-                        ]
+                cum_return = df["close"].iloc[i] / df["close"].iloc[i - 2] - 1
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "three_falling_candles",
+                        "direction": "sell",
+                        "strength": min(abs(cum_return) / 0.05, 1.0),
+                        "metadata": {
+                            "cum_return": cum_return,
+                            "body_ratios": [
+                                abs(df["close"].iloc[i - j] - df["open"].iloc[i - j])
+                                / max(
+                                    df["high"].iloc[i - j] - df["low"].iloc[i - j],
+                                    1e-12,
+                                )
+                                for j in range(3)
+                            ],
+                        },
                     }
-                })
+                )
 
         return pd.DataFrame(signals)
 
@@ -373,9 +426,9 @@ class ThreeFallingCandlesSignal(SignalBase):
 class BullishCandleSignal(SignalBase):
     """
     阳线信号
-    
+
     检测单日是否为阳线（收盘 > 开盘）
-    
+
     使用示例:
         signal = BullishCandleSignal(min_body_ratio=0.5)
         result = signal.detect("000001.SZ")
@@ -393,12 +446,16 @@ class BullishCandleSignal(SignalBase):
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=60)
 
         if df.empty:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         needed = ["close", "open", "high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         bullish = df["close"] > df["open"]
 
@@ -415,17 +472,19 @@ class BullishCandleSignal(SignalBase):
             if bullish.iloc[i]:
                 body = df["close"].iloc[i] - df["open"].iloc[i]
                 amplitude = df["high"].iloc[i] - df["low"].iloc[i]
-                signals.append({
-                    "date": date,
-                    "type": "bullish_candle",
-                    "direction": "buy",
-                    "strength": min(body / max(amplitude, 1e-12), 1.0),
-                    "metadata": {
-                        "open": df["open"].iloc[i],
-                        "close": df["close"].iloc[i],
-                        "body": body,
-                        "amplitude": amplitude
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "bullish_candle",
+                        "direction": "buy",
+                        "strength": min(body / max(amplitude, 1e-12), 1.0),
+                        "metadata": {
+                            "open": df["open"].iloc[i],
+                            "close": df["close"].iloc[i],
+                            "body": body,
+                            "amplitude": amplitude,
+                        },
                     }
-                })
+                )
 
         return pd.DataFrame(signals)

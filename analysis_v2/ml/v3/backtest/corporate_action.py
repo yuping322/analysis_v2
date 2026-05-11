@@ -1,4 +1,5 @@
 """企业行为处理：分红、送转、拆并股等事件对收益和仓位的影响。"""
+
 from __future__ import annotations
 
 import pandas as pd

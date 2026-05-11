@@ -1,4 +1,5 @@
 """统一表达式求值器 — 支持 Python 语法和 MyLanguage 语法两种前端。"""
+
 from __future__ import annotations
 
 import ast
@@ -38,7 +39,9 @@ class _SafeNumpyNamespace:
 _safe_np = _SafeNumpyNamespace()
 
 
-def build_context(df: pd.DataFrame, extra_funcs: dict[str, Any] | None = None) -> dict[str, Any]:
+def build_context(
+    df: pd.DataFrame, extra_funcs: dict[str, Any] | None = None
+) -> dict[str, Any]:
     """构建表达式求值的上下文环境。
 
     Args:

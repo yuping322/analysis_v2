@@ -9,6 +9,7 @@
 - 破净占比
 - 创新高/新低比例
 """
+
 from __future__ import annotations
 
 import logging
@@ -138,14 +139,18 @@ def compute_gisi(
             end_date=end_date,
         )
         if index_df is None or index_df.empty:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         index_df = index_df.sort_index()
         index_df["return"] = index_df["close"].pct_change(fill_method=None)
 
         industries = data_source.get_industry_list(level="sw_l1")
         if not industries:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         industry_returns = {}
         for industry_name in industries[:10]:
@@ -160,11 +165,17 @@ def compute_gisi(
                     ind_df["return"] = ind_df["close"].pct_change(pct_window)
                     industry_returns[industry_name] = ind_df["return"]
             except Exception as e:
-                logger.debug("compute_gisi: industry data fetch failed for %s: %s", industry_name, e)
+                logger.debug(
+                    "compute_gisi: industry data fetch failed for %s: %s",
+                    industry_name,
+                    e,
+                )
                 continue
 
         if len(industry_returns) < 5:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         returns_df = pd.DataFrame(industry_returns)
         returns_df = returns_df.dropna()
@@ -191,7 +202,9 @@ def compute_gisi(
                     betas.append(beta)
                     recent_returns.append(recent_return)
                 except Exception as e:
-                    logger.debug("compute_gisi: beta calculation failed for %s: %s", col, e)
+                    logger.debug(
+                        "compute_gisi: beta calculation failed for %s: %s", col, e
+                    )
                     continue
 
             if len(betas) >= 5:
@@ -315,9 +328,19 @@ def compute_graham_index(
 
     # 处理 pe 为 NaN、None 或近零的情况
     if pe is None or np.isnan(pe) or np.abs(pe) < 1e-12:
-        return {"graham_index": 0.0, "pe": pe, "bond_rate": bond_rate, "description": "PE数据无效，无法计算"}
+        return {
+            "graham_index": 0.0,
+            "pe": pe,
+            "bond_rate": bond_rate,
+            "description": "PE数据无效，无法计算",
+        }
     if bond_rate == 0:
-        return {"graham_index": 0.0, "pe": pe, "bond_rate": 0.0, "description": "国债收益率为0，无法计算"}
+        return {
+            "graham_index": 0.0,
+            "pe": pe,
+            "bond_rate": 0.0,
+            "description": "国债收益率为0，无法计算",
+        }
 
     inv_pe = safe_divide(1.0, pe, fill_value=0.0)
     graham_index = safe_divide(inv_pe, bond_rate, fill_value=0.0)
@@ -441,7 +464,9 @@ def compute_new_high_ratio(
                         new_high_count += 1
                     total_count += 1
             except Exception as e:
-                logger.debug("compute_new_high_ratio: history fetch failed for %s: %s", symbol, e)
+                logger.debug(
+                    "compute_new_high_ratio: history fetch failed for %s: %s", symbol, e
+                )
                 continue
 
         if total_count > 0:
@@ -520,21 +545,25 @@ class CrowdingRatioSignal(SignalBase):
         signals = []
 
         if crowding > 60:
-            signals.append({
-                "date": date,
-                "type": "crowded",
-                "direction": "sell",
-                "strength": safe_divide(crowding - 60, 40),
-                "metadata": {"crowding_ratio": crowding},
-            })
+            signals.append(
+                {
+                    "date": date,
+                    "type": "crowded",
+                    "direction": "sell",
+                    "strength": safe_divide(crowding - 60, 40),
+                    "metadata": {"crowding_ratio": crowding},
+                }
+            )
         elif crowding < 40:
-            signals.append({
-                "date": date,
-                "type": "dispersed",
-                "direction": "buy",
-                "strength": safe_divide(40 - crowding, 40),
-                "metadata": {"crowding_ratio": crowding},
-            })
+            signals.append(
+                {
+                    "date": date,
+                    "type": "dispersed",
+                    "direction": "buy",
+                    "strength": safe_divide(40 - crowding, 40),
+                    "metadata": {"crowding_ratio": crowding},
+                }
+            )
 
         return pd.DataFrame(signals)
 
@@ -573,18 +602,22 @@ class GISISignal(SignalBase):
         )
 
         if result.empty:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         signals = []
         for _, row in result.iterrows():
             if row["signal"] != 0:
-                signals.append({
-                    "date": row["date"],
-                    "type": "gisi_signal",
-                    "direction": "buy" if row["signal"] > 0 else "sell",
-                    "strength": abs(row["gisi"]),
-                    "metadata": {"gisi": row["gisi"]},
-                })
+                signals.append(
+                    {
+                        "date": row["date"],
+                        "type": "gisi_signal",
+                        "direction": "buy" if row["signal"] > 0 else "sell",
+                        "strength": abs(row["gisi"]),
+                        "metadata": {"gisi": row["gisi"]},
+                    }
+                )
 
         return pd.DataFrame(signals)
 
@@ -617,29 +650,47 @@ class FedModelSignal(SignalBase):
         signals = []
 
         if fed_value > 0.05:
-            signals.append({
-                "date": date,
-                "type": "very_attractive",
-                "direction": "buy",
-                "strength": min(1.0, safe_divide(fed_value, 0.1)),
-                "metadata": {"fed_value": fed_value, "pe": result.get("pe"), "bond_rate": result.get("bond_rate")},
-            })
+            signals.append(
+                {
+                    "date": date,
+                    "type": "very_attractive",
+                    "direction": "buy",
+                    "strength": min(1.0, safe_divide(fed_value, 0.1)),
+                    "metadata": {
+                        "fed_value": fed_value,
+                        "pe": result.get("pe"),
+                        "bond_rate": result.get("bond_rate"),
+                    },
+                }
+            )
         elif fed_value > 0:
-            signals.append({
-                "date": date,
-                "type": "stocks_better",
-                "direction": "buy",
-                "strength": safe_divide(fed_value, 0.05),
-                "metadata": {"fed_value": fed_value, "pe": result.get("pe"), "bond_rate": result.get("bond_rate")},
-            })
+            signals.append(
+                {
+                    "date": date,
+                    "type": "stocks_better",
+                    "direction": "buy",
+                    "strength": safe_divide(fed_value, 0.05),
+                    "metadata": {
+                        "fed_value": fed_value,
+                        "pe": result.get("pe"),
+                        "bond_rate": result.get("bond_rate"),
+                    },
+                }
+            )
         else:
-            signals.append({
-                "date": date,
-                "type": "bonds_better",
-                "direction": "sell",
-                "strength": min(1.0, safe_divide(-fed_value, 0.05)),
-                "metadata": {"fed_value": fed_value, "pe": result.get("pe"), "bond_rate": result.get("bond_rate")},
-            })
+            signals.append(
+                {
+                    "date": date,
+                    "type": "bonds_better",
+                    "direction": "sell",
+                    "strength": min(1.0, safe_divide(-fed_value, 0.05)),
+                    "metadata": {
+                        "fed_value": fed_value,
+                        "pe": result.get("pe"),
+                        "bond_rate": result.get("bond_rate"),
+                    },
+                }
+            )
 
         return pd.DataFrame(signals)
 
@@ -672,29 +723,35 @@ class GrahamIndexSignal(SignalBase):
         signals = []
 
         if graham > 1.5:
-            signals.append({
-                "date": date,
-                "type": "undervalued",
-                "direction": "buy",
-                "strength": min(1.0, safe_divide(graham - 1.5, 1.0)),
-                "metadata": {"graham_index": graham},
-            })
+            signals.append(
+                {
+                    "date": date,
+                    "type": "undervalued",
+                    "direction": "buy",
+                    "strength": min(1.0, safe_divide(graham - 1.5, 1.0)),
+                    "metadata": {"graham_index": graham},
+                }
+            )
         elif graham > 1:
-            signals.append({
-                "date": date,
-                "type": "fair",
-                "direction": "hold",
-                "strength": 0.5,
-                "metadata": {"graham_index": graham},
-            })
+            signals.append(
+                {
+                    "date": date,
+                    "type": "fair",
+                    "direction": "hold",
+                    "strength": 0.5,
+                    "metadata": {"graham_index": graham},
+                }
+            )
         elif graham > 0:
-            signals.append({
-                "date": date,
-                "type": "overvalued",
-                "direction": "sell",
-                "strength": min(1.0, safe_divide(1 - graham, 1.0)),
-                "metadata": {"graham_index": graham},
-            })
+            signals.append(
+                {
+                    "date": date,
+                    "type": "overvalued",
+                    "direction": "sell",
+                    "strength": min(1.0, safe_divide(1 - graham, 1.0)),
+                    "metadata": {"graham_index": graham},
+                }
+            )
 
         return pd.DataFrame(signals)
 
@@ -719,21 +776,31 @@ class BelowNetRatioSignal(SignalBase):
         signals = []
 
         if ratio > 10:
-            signals.append({
-                "date": date,
-                "type": "extremely_pessimistic",
-                "direction": "buy",
-                "strength": min(1.0, safe_divide(ratio - 10, 20)),
-                "metadata": {"below_net_ratio": ratio, "below_net_count": result.get("below_net_count")},
-            })
+            signals.append(
+                {
+                    "date": date,
+                    "type": "extremely_pessimistic",
+                    "direction": "buy",
+                    "strength": min(1.0, safe_divide(ratio - 10, 20)),
+                    "metadata": {
+                        "below_net_ratio": ratio,
+                        "below_net_count": result.get("below_net_count"),
+                    },
+                }
+            )
         elif ratio > 5:
-            signals.append({
-                "date": date,
-                "type": "pessimistic",
-                "direction": "buy",
-                "strength": safe_divide(ratio - 5, 5),
-                "metadata": {"below_net_ratio": ratio, "below_net_count": result.get("below_net_count")},
-            })
+            signals.append(
+                {
+                    "date": date,
+                    "type": "pessimistic",
+                    "direction": "buy",
+                    "strength": safe_divide(ratio - 5, 5),
+                    "metadata": {
+                        "below_net_ratio": ratio,
+                        "below_net_count": result.get("below_net_count"),
+                    },
+                }
+            )
 
         return pd.DataFrame(signals)
 
@@ -766,21 +833,31 @@ class NewHighRatioSignal(SignalBase):
         signals = []
 
         if ratio > 5:
-            signals.append({
-                "date": date,
-                "type": "strong_market",
-                "direction": "buy",
-                "strength": min(1.0, safe_divide(ratio - 5, 10)),
-                "metadata": {"new_high_ratio": ratio, "new_high_count": result.get("new_high_count")},
-            })
+            signals.append(
+                {
+                    "date": date,
+                    "type": "strong_market",
+                    "direction": "buy",
+                    "strength": min(1.0, safe_divide(ratio - 5, 10)),
+                    "metadata": {
+                        "new_high_ratio": ratio,
+                        "new_high_count": result.get("new_high_count"),
+                    },
+                }
+            )
         elif ratio < 1:
-            signals.append({
-                "date": date,
-                "type": "weak_market",
-                "direction": "sell",
-                "strength": safe_divide(1 - ratio, 1),
-                "metadata": {"new_high_ratio": ratio, "new_high_count": result.get("new_high_count")},
-            })
+            signals.append(
+                {
+                    "date": date,
+                    "type": "weak_market",
+                    "direction": "sell",
+                    "strength": safe_divide(1 - ratio, 1),
+                    "metadata": {
+                        "new_high_ratio": ratio,
+                        "new_high_count": result.get("new_high_count"),
+                    },
+                }
+            )
 
         return pd.DataFrame(signals)
 

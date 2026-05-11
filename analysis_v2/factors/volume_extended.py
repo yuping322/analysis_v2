@@ -4,6 +4,7 @@
 成交量Z值、量比等成交量形态因子。
 提供成交量的标准化和相对度量，用于捕捉量能异常与量价配合信号。
 """
+
 from __future__ import annotations
 
 import pandas as pd
@@ -33,7 +34,9 @@ class VolumeZScore20Factor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
 
@@ -63,7 +66,9 @@ class VolumeMARatioFactor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
 

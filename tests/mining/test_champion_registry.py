@@ -1,4 +1,5 @@
 """Tests for champion registry."""
+
 import tempfile
 
 from analysis_v2.mining.champion_registry import (
@@ -23,7 +24,8 @@ def test_champion_registry_register_and_get():
     with tempfile.TemporaryDirectory() as tmp:
         registry = ChampionRegistry(storage_path=tmp)
         champion = registry.register(
-            name="test_stock", expression="close * 2",
+            name="test_stock",
+            expression="close * 2",
             metrics={"ic_mean": 0.05},
         )
         assert champion.expression == "close * 2"

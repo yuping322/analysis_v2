@@ -62,7 +62,6 @@ def align_data(
     return close, factor
 
 
-
 extract_close_from_ohlcv = prepare_close
 
 

@@ -1,6 +1,7 @@
 """
 风险/动量补充因子 — raw_beta, relative_strength, maximum_margin
 """
+
 from __future__ import annotations
 
 import numpy as np

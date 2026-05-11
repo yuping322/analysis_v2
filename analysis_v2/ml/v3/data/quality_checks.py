@@ -2,6 +2,7 @@
 
 每个交易日入库后执行，不通过则阻断后续流程。
 """
+
 from __future__ import annotations
 
 import logging
@@ -141,7 +142,9 @@ def run_quality_checks(
             all_passed = False
             logger.error("QC 检查异常 [%s]: %s", name, e)
 
-    result = QCResult(passed=all_passed if strict else True, checks=checks, messages=messages)
+    result = QCResult(
+        passed=all_passed if strict else True, checks=checks, messages=messages
+    )
     if not all_passed:
         logger.warning("数据质量检查存在问题，详见 messages")
     return result

@@ -11,6 +11,7 @@
         output_dir="data_cache/temp/v3/backtest",
     )
 """
+
 from __future__ import annotations
 
 import json
@@ -48,24 +49,24 @@ logger = logging.getLogger(__name__)
 
 def select_oos_model(model_dir: Path, backtest_start: str) -> Path:
     """选择 train_end 严格早于 backtest_start 的最新模型（OOS 模型选择）。
-    
+
     参数
     ----
     model_dir : Path
         模型目录路径
     backtest_start : str
         回测开始日期（YYYY-MM-DD 或 YYYYMMDD 格式）
-    
+
     返回
     ----
     Path
         满足 OOS 条件的最新模型文件路径
-    
+
     异常
     ----
     FileNotFoundError
         当没有满足 OOS 条件的模型时抛出，并提供训练建议
-    
+
     示例
     ----
     >>> model_path = select_oos_model(Path("data_cache/temp/v3/models"), "2025-01-01")
@@ -157,6 +158,7 @@ def run_backtest_daily(
         evaluation_report / ic_series 的完整回测结果。
     """
     import time
+
     start_time = time.time()
 
     cfg = config or DEFAULT_DAILY_CONFIG
@@ -164,6 +166,7 @@ def run_backtest_daily(
 
     if run_id is None:
         from datetime import datetime
+
         run_id = datetime.now().strftime("%Y%m%d_%H%M%S")
 
     logger.info("开始回测 run_id=%s，数据 shape=%s", run_id, df.shape)
@@ -174,9 +177,7 @@ def run_backtest_daily(
 
     # ── Step 1.5: 信号平滑（EMA）──────────────────────────────────────────────
     score_df = smooth_signal_ema(
-        score_df,
-        halflife=cfg.ema_halflife,
-        score_col="ml_score"
+        score_df, halflife=cfg.ema_halflife, score_col="ml_score"
     )
     smoothed_col = "ml_score_smoothed"
     logger.info("EMA 信号平滑完成，halflife=%d", cfg.ema_halflife)
@@ -245,7 +246,9 @@ def run_backtest_daily(
     if output_dir:
         output_dir_path = Path(output_dir)
         output_dir_path.mkdir(parents=True, exist_ok=True)
-        position_manager.save_state(str(output_dir_path / f"position_state_{run_id}.json"))
+        position_manager.save_state(
+            str(output_dir_path / f"position_state_{run_id}.json")
+        )
 
     # ── Step 4: 回测 ──────────────────────────────────────────────────────────
     performance = run_daily_backtest(
@@ -280,6 +283,7 @@ def run_backtest_daily(
     if enable_advanced_analytics:
         try:
             from analysis_v2.ml.bridge_backtest import compute_advanced_analytics
+
             advanced_analytics = compute_advanced_analytics(
                 performance=performance,
                 benchmark_returns=benchmark_returns,

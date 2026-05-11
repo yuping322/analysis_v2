@@ -1,4 +1,5 @@
 """Strategy parameter search (3-layer: enumeration, random, forward selection)."""
+
 from __future__ import annotations
 
 import itertools
@@ -84,10 +85,9 @@ def random_search(
             name: _sample_from_distribution(name, param_distributions[name], rng)
             for name in param_names
         }
-        instance = strategy_class(**{
-            k: v for k, v in params.items()
-            if k in [p for p in param_names]
-        })
+        instance = strategy_class(
+            **{k: v for k, v in params.items() if k in [p for p in param_names]}
+        )
         try:
             result = backtest_fn(instance, data, config)
             score = getattr(result, config.scoring_metric, 0.0)
@@ -105,12 +105,14 @@ def random_search(
                 best_score = score
                 best_params = params
         except Exception:
-            all_trials.append({
-                "trial": trial_idx,
-                "params": params,
-                "score": -float("inf"),
-                "rejected": True,
-            })
+            all_trials.append(
+                {
+                    "trial": trial_idx,
+                    "params": params,
+                    "score": -float("inf"),
+                    "rejected": True,
+                }
+            )
 
     elapsed = time.time() - start
 
@@ -154,12 +156,14 @@ def forward_selection(
                 score = getattr(result, config.scoring_metric, 0.0)
                 max_dd = getattr(result, "max_drawdown", 0.0)
                 reject = max_dd < config.max_drawdown_limit
-                all_trials.append({
-                    "params": trial_params,
-                    "score": score,
-                    "max_drawdown": max_dd,
-                    "rejected": reject,
-                })
+                all_trials.append(
+                    {
+                        "params": trial_params,
+                        "score": score,
+                        "max_drawdown": max_dd,
+                        "rejected": reject,
+                    }
+                )
                 if not reject and score > best_score_param:
                     best_score_param = score
                     best_val = val
@@ -167,11 +171,13 @@ def forward_selection(
                     best_score_global = score
                     best_params_global = dict(trial_params)
             except Exception:
-                all_trials.append({
-                    "params": trial_params,
-                    "score": -float("inf"),
-                    "rejected": True,
-                })
+                all_trials.append(
+                    {
+                        "params": trial_params,
+                        "score": -float("inf"),
+                        "rejected": True,
+                    }
+                )
 
         current_params[param_name] = best_val
 

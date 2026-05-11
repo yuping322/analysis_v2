@@ -4,6 +4,7 @@
 这些因子通过 FactorRegistry 注册，会在 import 时自动注册。
 注意：MAC/ATR 比值因子已在 commercial_bridge.py 中注册，此处不再重复。
 """
+
 import logging
 
 logger = logging.getLogger(__name__)

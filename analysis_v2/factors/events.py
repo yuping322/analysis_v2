@@ -10,6 +10,7 @@
 - 与市值、行业混在一起时，部分因子可能隐含规模或板块暴露，横截面建模时按需中性化；
 - 具体口径（字段单位、复权、报告期）以各因子 detail 与 data_source 实现为准。
 """
+
 from __future__ import annotations
 
 import pandas as pd
@@ -17,7 +18,9 @@ import pandas as pd
 from .base import FactorBase, FactorRegistry
 
 
-@FactorRegistry.register("shareholder_count_change", aliases=["shareholder_count_change", "股东人数变化"])
+@FactorRegistry.register(
+    "shareholder_count_change", aliases=["shareholder_count_change", "股东人数变化"]
+)
 class ShareholderCountChangeFactor(FactorBase):
     """股东人数变化因子：人数减少通常被视为筹码趋于集中，利好价格。"""
 
@@ -53,7 +56,9 @@ class ShareholderCountChangeFactor(FactorBase):
         return result
 
 
-@FactorRegistry.register("dividend_yield_trailing", aliases=["dividend_yield_trailing", "股息率"])
+@FactorRegistry.register(
+    "dividend_yield_trailing", aliases=["dividend_yield_trailing", "股息率"]
+)
 class DividendYieldTrailingFactor(FactorBase):
     """滚动股息率因子：过去12个月分红额 / 当前市值。"""
 
@@ -89,7 +94,9 @@ class DividendYieldTrailingFactor(FactorBase):
         # 计算滚动分红额
         cash_div = div_df["cash_dividend"]
         # Forward-fill the dividend series to handle sparse data, then compute rolling
-        cash_div_daily = cash_div.reindex(pd.date_range(cash_div.index.min(), cash_div.index.max(), freq="B")).fillna(0)
+        cash_div_daily = cash_div.reindex(
+            pd.date_range(cash_div.index.min(), cash_div.index.max(), freq="B")
+        ).fillna(0)
         trailing_div = cash_div_daily.rolling(window="365D").sum()
 
         # 对齐市值日期

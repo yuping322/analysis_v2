@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 class PortfolioTuner:
     """
     Portfolio construction tuner
-    
+
     Tests different weighting schemes and construction methods
     """
 
@@ -35,14 +35,14 @@ class PortfolioTuner:
     ) -> pd.DataFrame:
         """
         Test different portfolio sizes
-        
+
         Parameters
         ----------
         predictions_df : pd.DataFrame
             Predictions data
         sizes : list[int]
             Portfolio sizes to test
-        
+
         Returns
         -------
         pd.DataFrame
@@ -51,9 +51,9 @@ class PortfolioTuner:
         if sizes is None:
             sizes = [30, 40, 50, 60, 80, 100]
 
-        logger.info("\n" + "="*80)
+        logger.info("\n" + "=" * 80)
         logger.info("Testing Portfolio Sizes")
-        logger.info("="*80)
+        logger.info("=" * 80)
 
         results = []
 

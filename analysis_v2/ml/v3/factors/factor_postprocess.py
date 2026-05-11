@@ -3,6 +3,7 @@
 复制自 v2/preprocessing/factor_preprocessor.py 的核心逻辑，
 适配 v3 列名标准（trade_date / instrument）。
 """
+
 from __future__ import annotations
 
 import logging
@@ -38,7 +39,9 @@ def winsorize_cross_section(
         if valid_mad.any():
             lower = median - mad_multiplier * mad
             upper = median + mad_multiplier * mad
-            X[:, valid_mad] = np.clip(X[:, valid_mad], lower[valid_mad], upper[valid_mad])
+            X[:, valid_mad] = np.clip(
+                X[:, valid_mad], lower[valid_mad], upper[valid_mad]
+            )
         factor_arr[mask] = X
 
     result[factor_cols] = factor_arr
@@ -184,7 +187,7 @@ def preprocess_factors(
 def orthogonalize_factors(
     df: pd.DataFrame,
     factor_cols: list[str],
-    n_components: int | float = 0.95,
+    n_components: float = 0.95,
     date_col: str = "trade_date",
     instrument_col: str = "instrument",
 ) -> pd.DataFrame:
@@ -247,11 +250,13 @@ def orthogonalize_factors(
             for i, pc in enumerate(pcs):
                 result.loc[mask, pc] = X_pca[:, i]
 
-            pca_results.append({
-                "date": unique_dates[d],
-                "n_components": n_pcs,
-                "explained_variance_ratio": pca.explained_variance_ratio_.tolist(),
-            })
+            pca_results.append(
+                {
+                    "date": unique_dates[d],
+                    "n_components": n_pcs,
+                    "explained_variance_ratio": pca.explained_variance_ratio_.tolist(),
+                }
+            )
 
         except Exception as e:
             logger.warning(f"PCA 失败 (date={unique_dates[d]}): {e}")
@@ -259,7 +264,9 @@ def orthogonalize_factors(
     # 删除原始因子列，保留 PC 列
     if pc_columns:
         result = result.drop(columns=valid_cols)
-        logger.info(f"PCA 正交化完成：{len(valid_cols)} → {len(set(pc_columns))} 个主成分")
+        logger.info(
+            f"PCA 正交化完成：{len(valid_cols)} → {len(set(pc_columns))} 个主成分"
+        )
 
     return result
 
@@ -313,7 +320,9 @@ def neutralize_cross_section(
         has_controls = False
         if industry_col in sub_df.columns:
             # 行业 dummy 变量
-            industry_dummies = pd.get_dummies(sub_df[industry_col], prefix="ind", drop_first=True)
+            industry_dummies = pd.get_dummies(
+                sub_df[industry_col], prefix="ind", drop_first=True
+            )
             has_controls = True
 
         if size_col and size_col in sub_df.columns:
@@ -353,7 +362,7 @@ def neutralize_cross_section(
 def preprocess_with_pca(
     df: pd.DataFrame,
     factor_cols: list[str],
-    n_components: int | float = 0.95,
+    n_components: float = 0.95,
     date_col: str = "trade_date",
     instrument_col: str = "instrument",
 ) -> pd.DataFrame:
@@ -380,9 +389,13 @@ def preprocess_with_pca(
         PCA 后的数据框
     """
     # 先预处理
-    out = preprocess_factors(df, factor_cols, winsor=True, impute=True, standardize="rank")
+    out = preprocess_factors(
+        df, factor_cols, winsor=True, impute=True, standardize="rank"
+    )
 
     # 再正交化
-    out = orthogonalize_factors(out, factor_cols, n_components, date_col, instrument_col)
+    out = orthogonalize_factors(
+        out, factor_cols, n_components, date_col, instrument_col
+    )
 
     return out

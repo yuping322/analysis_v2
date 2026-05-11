@@ -35,13 +35,22 @@ from scipy.spatial.distance import squareform
 
 logger = logging.getLogger(__name__)
 
-_OUT_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "data_cache", "temp", "evaluation", "factor_pool_scan")
+_OUT_DIR = os.path.join(
+    os.path.dirname(__file__),
+    "..",
+    "..",
+    "data_cache",
+    "temp",
+    "evaluation",
+    "factor_pool_scan",
+)
 ALL_IC_CSV = os.path.join(_OUT_DIR, "all_factors_ic.csv")
 
 
 # ---------------------------------------------------------------------------
 # Correlation
 # ---------------------------------------------------------------------------
+
 
 def compute_correlation(
     panels: dict[str, pd.DataFrame],
@@ -82,7 +91,9 @@ def compute_correlation(
     corr_sum = np.zeros((n, n))
     for d in range(n_dates):
         x = np.array([rm[d] for rm in rank_mats])
-        x_std = (x - x.mean(axis=1, keepdims=True)) / (x.std(axis=1, keepdims=True) + 1e-10)
+        x_std = (x - x.mean(axis=1, keepdims=True)) / (
+            x.std(axis=1, keepdims=True) + 1e-10
+        )
         corr_sum += x_std @ x_std.T / (x.shape[1] - 1)
 
     corr = corr_sum / n_dates
@@ -95,6 +106,7 @@ def compute_correlation(
 # ---------------------------------------------------------------------------
 # Clustering
 # ---------------------------------------------------------------------------
+
 
 def cluster_factors(
     names: list[str],
@@ -129,6 +141,7 @@ def cluster_factors(
 # ---------------------------------------------------------------------------
 # Single composite evaluation
 # ---------------------------------------------------------------------------
+
 
 def fast_ic_eval_single(
     panel: pd.DataFrame,
@@ -180,19 +193,40 @@ def fast_ic_eval_single(
         spr_ann = spr_mean * 252
         spr_se = spread.std(ddof=1) / np.sqrt(len(spread))
         spr_t = float(spr_mean / spr_se) if spr_se > 1e-10 else 0.0
-        max_dd = float((1 + spread).cumprod().div((1 + spread).cumprod().cummax()).sub(1).min())
+        max_dd = float(
+            (1 + spread).cumprod().div((1 + spread).cumprod().cummax()).sub(1).min()
+        )
     except Exception:
         spr_mean = spr_ann = spr_t = max_dd = 0.0
 
-    roll_ic_std = float(rank_ic.rolling(60).std().mean()) if len(rank_ic) >= 60 else float(rank_ic.std(ddof=1))
+    roll_ic_std = (
+        float(rank_ic.rolling(60).std().mean())
+        if len(rank_ic) >= 60
+        else float(rank_ic.std(ddof=1))
+    )
     pos_mean = f.abs().mean(axis=1).mean()
-    turnover = float(f.diff().abs().mean(axis=1).mean() / pos_mean) if pos_mean > 1e-10 else 0.0
-    score = min(100, max(0, abs(ic_mean) * 200 * 0.35 + abs(ic_ir) / 0.3 * 100 * 0.30
-                         + abs(spr_mean) * 10000 * 0.20 + max(0, 100 - roll_ic_std * 200) * 0.15))
+    turnover = (
+        float(f.diff().abs().mean(axis=1).mean() / pos_mean)
+        if pos_mean > 1e-10
+        else 0.0
+    )
+    score = min(
+        100,
+        max(
+            0,
+            abs(ic_mean) * 200 * 0.35
+            + abs(ic_ir) / 0.3 * 100 * 0.30
+            + abs(spr_mean) * 10000 * 0.20
+            + max(0, 100 - roll_ic_std * 200) * 0.15,
+        ),
+    )
 
     return {
-        "combination": name_str, "k": k, "weight_scheme": scheme,
-        "ic_mean": round(ic_mean, 6), "ic_ir": round(ic_ir, 6),
+        "combination": name_str,
+        "k": k,
+        "weight_scheme": scheme,
+        "ic_mean": round(ic_mean, 6),
+        "ic_ir": round(ic_ir, 6),
         "ic_pos_ratio": round(ic_pos, 4),
         "ic_pvalue": round(ic_sig, 6),
         "spread_return": round(spr_mean, 8),
@@ -201,7 +235,8 @@ def fast_ic_eval_single(
         "max_drawdown": round(max_dd, 6),
         "ic_decay": round(ic_decay, 6),
         "turnover": round(turnover, 4),
-        "n_dates": len(rank_ic), "n_stocks": f.shape[1],
+        "n_dates": len(rank_ic),
+        "n_stocks": f.shape[1],
         "score": round(score, 4),
     }
 
@@ -209,6 +244,7 @@ def fast_ic_eval_single(
 # ---------------------------------------------------------------------------
 # Composite panel building
 # ---------------------------------------------------------------------------
+
 
 def build_composite(
     combo: Sequence[str],
@@ -297,7 +333,9 @@ def run_enumeration(
                 tasks.append((list(combo), scheme, k))
 
     total = len(tasks)
-    logger.info(f"Enumeration: {total} combos (k={min_k}~{max_k}, 3 schemes, {len(selected_factors)} factors)")
+    logger.info(
+        f"Enumeration: {total} combos (k={min_k}~{max_k}, 3 schemes, {len(selected_factors)} factors)"
+    )
 
     results = []
     t_start = time.time()
@@ -319,7 +357,9 @@ def run_enumeration(
             if i % 2000 == 0 or i == total or i == 1:
                 pct = i / total * 100
                 rate = i / (time.time() - t_start)
-                logger.info(f"  [{i}/{total}] {pct:.0f}% ({rate:.0f}/s, {len(results)} OK)")
+                logger.info(
+                    f"  [{i}/{total}] {pct:.0f}% ({rate:.0f}/s, {len(results)} OK)"
+                )
     else:
         with ProcessPoolExecutor(
             max_workers=n_workers,
@@ -334,7 +374,9 @@ def run_enumeration(
                 if i % 2000 == 0 or i == total or i == 1:
                     pct = i / total * 100
                     rate = i / (time.time() - t_start)
-                    logger.info(f"  [{i}/{total}] {pct:.0f}% ({rate:.0f}/s, {len(results)} OK)")
+                    logger.info(
+                        f"  [{i}/{total}] {pct:.0f}% ({rate:.0f}/s, {len(results)} OK)"
+                    )
 
     df = pd.DataFrame(results)
     if len(df) > 0:
@@ -348,6 +390,7 @@ def run_enumeration(
 # ---------------------------------------------------------------------------
 # Factor panels loading
 # ---------------------------------------------------------------------------
+
 
 def load_panels(cache_dir, start, end):
     """Load factor panels (compatible with legacy format)."""
@@ -363,7 +406,18 @@ def load_panels(cache_dir, start, end):
             f = os.path.join(d, fname)
             if os.path.exists(f):
                 date_str = d.split("date=")[1]
-                df = pd.read_parquet(f, columns=["symbol", "open", "high", "low", "close", "volume", "amount"])
+                df = pd.read_parquet(
+                    f,
+                    columns=[
+                        "symbol",
+                        "open",
+                        "high",
+                        "low",
+                        "close",
+                        "volume",
+                        "amount",
+                    ],
+                )
                 df["date"] = date_str
                 dfs.append(df)
                 break
@@ -374,17 +428,30 @@ def load_panels(cache_dir, start, end):
     vdfs = []
     for d in vdirs:
         date_str = d.split("date=")[1]
-        for fname in ("data.parquet", "part_0000.parquet", "part_0001.parquet", "part_0002.parquet", "part_0003.parquet", "part_0004.parquet"):
+        for fname in (
+            "data.parquet",
+            "part_0000.parquet",
+            "part_0001.parquet",
+            "part_0002.parquet",
+            "part_0003.parquet",
+            "part_0004.parquet",
+        ):
             fpath = os.path.join(d, fname)
             if os.path.exists(fpath):
-                df = pd.read_parquet(fpath, columns=["symbol", "pe_ratio", "market_cap"])
+                df = pd.read_parquet(
+                    fpath, columns=["symbol", "pe_ratio", "market_cap"]
+                )
                 df["date"] = date_str
                 vdfs.append(df)
                 break
     val = pd.concat(vdfs, ignore_index=True) if vdfs else None
 
     def pivot(df, col):
-        return df.pivot_table(index="date", columns="symbol", values=col).sort_index().astype(float)
+        return (
+            df.pivot_table(index="date", columns="symbol", values=col)
+            .sort_index()
+            .astype(float)
+        )
 
     c = pivot(ohlcv, "close")
     o = pivot(ohlcv, "open")
@@ -404,8 +471,16 @@ def load_panels(cache_dir, start, end):
     a = a[top]
     rets = rets[top]
 
-    pe = pivot(val, "pe_ratio").reindex(index=c.index, columns=c.columns) if val is not None and "pe_ratio" in val.columns else None
-    mc = pivot(val, "market_cap").reindex(index=c.index, columns=c.columns) if val is not None and "market_cap" in val.columns else None
+    pe = (
+        pivot(val, "pe_ratio").reindex(index=c.index, columns=c.columns)
+        if val is not None and "pe_ratio" in val.columns
+        else None
+    )
+    mc = (
+        pivot(val, "market_cap").reindex(index=c.index, columns=c.columns)
+        if val is not None and "market_cap" in val.columns
+        else None
+    )
 
     panels = {}
 
@@ -447,7 +522,10 @@ def load_panels(cache_dir, start, end):
         reg(f"amount_ma_{w}", a.rolling(w).mean())
 
     for w in [5, 10, 20, 60, 120]:
-        reg(f"volatility_{w}", rets.rolling(w, min_periods=max(5, w // 4)).std().fillna(0))
+        reg(
+            f"volatility_{w}",
+            rets.rolling(w, min_periods=max(5, w // 4)).std().fillna(0),
+        )
     reg("atr_14", (h - l).rolling(14).mean().fillna(0))
     reg("atr_6", (h - l).rolling(6).mean().fillna(0))
 
@@ -479,7 +557,14 @@ def load_panels(cache_dir, start, end):
     pos_mf = raw_mf.where(rets > 0, 0).rolling(14).sum()
     neg_mf = raw_mf.where(rets < 0, 0).rolling(14).sum()
     reg("mfi_14", (100 - 100 / (1 + safe_div(pos_mf, neg_mf))).fillna(50))
-    reg("cmf_20", ((tp - tp.rolling(20).mean()) * v).rolling(20).sum().div(v.rolling(20).sum().replace(0, np.nan)).fillna(0))
+    reg(
+        "cmf_20",
+        ((tp - tp.rolling(20).mean()) * v)
+        .rolling(20)
+        .sum()
+        .div(v.rolling(20).sum().replace(0, np.nan))
+        .fillna(0),
+    )
 
     obv = (v * np.sign(rets.fillna(0))).cumsum()
     reg("obv", obv)
@@ -504,15 +589,31 @@ def load_panels(cache_dir, start, end):
     mad_tp = tp2.rolling(20).apply(lambda x: np.abs(x - x.mean()).mean(), raw=True)
     reg("cci_20", safe_div(tp2 - sma_tp, 0.015 * mad_tp))
 
-    reg("corr_cv_20", np.log(c / c.shift(1)).rolling(20).corr(np.log(v / v.shift(1)).fillna(0)))
-    reg("corr_cv_60", np.log(c / c.shift(1)).rolling(60).corr(np.log(v / v.shift(1)).fillna(0)))
+    reg(
+        "corr_cv_20",
+        np.log(c / c.shift(1)).rolling(20).corr(np.log(v / v.shift(1)).fillna(0)),
+    )
+    reg(
+        "corr_cv_60",
+        np.log(c / c.shift(1)).rolling(60).corr(np.log(v / v.shift(1)).fillna(0)),
+    )
 
     for w in [20, 60, 120]:
         reg(f"sharpe_{w}", safe_div(rets.rolling(w).mean(), rets.rolling(w).std()))
 
     def aroon(c, w):
-        up = c.rolling(w).apply(lambda x: (w - 1 - x.values.argmax()) / (w - 1) * 100 if len(x) == w else np.nan, raw=False)
-        dn = c.rolling(w).apply(lambda x: (w - 1 - x.values.argmin()) / (w - 1) * 100 if len(x) == w else np.nan, raw=False)
+        up = c.rolling(w).apply(
+            lambda x: (w - 1 - x.values.argmax()) / (w - 1) * 100
+            if len(x) == w
+            else np.nan,
+            raw=False,
+        )
+        dn = c.rolling(w).apply(
+            lambda x: (w - 1 - x.values.argmin()) / (w - 1) * 100
+            if len(x) == w
+            else np.nan,
+            raw=False,
+        )
         return up, dn
 
     for w in [14, 25]:
@@ -558,18 +659,43 @@ def load_panels(cache_dir, start, end):
             except Exception:
                 pass
         if fdfs:
-            fdf = pd.concat(fdfs, ignore_index=True).drop_duplicates(subset=["date", "symbol"])
+            fdf = pd.concat(fdfs, ignore_index=True).drop_duplicates(
+                subset=["date", "symbol"]
+            )
             raw_cols = {"date", "symbol"} | {
-                c for c in fdf.columns if c.startswith("raw_")
-                or c in (
-                    "agriculture_forestry_fishery", "mining", "chemical", "steel",
-                    "nonferrous_metals", "electronics", "automobile", "household_appliances",
-                    "food_beverage", "textile_apparel", "light_manufacturing",
-                    "pharmaceutical_biotech", "utilities", "transportation", "real_estate",
-                    "retail_trade", "social_services", "banking", "nonbank_finance",
-                    "building_materials", "building_decoration", "power_equipment",
-                    "national_defense", "computer", "media", "communications",
-                    "machinery", "environmental_protection",
+                c
+                for c in fdf.columns
+                if c.startswith("raw_")
+                or c
+                in (
+                    "agriculture_forestry_fishery",
+                    "mining",
+                    "chemical",
+                    "steel",
+                    "nonferrous_metals",
+                    "electronics",
+                    "automobile",
+                    "household_appliances",
+                    "food_beverage",
+                    "textile_apparel",
+                    "light_manufacturing",
+                    "pharmaceutical_biotech",
+                    "utilities",
+                    "transportation",
+                    "real_estate",
+                    "retail_trade",
+                    "social_services",
+                    "banking",
+                    "nonbank_finance",
+                    "building_materials",
+                    "building_decoration",
+                    "power_equipment",
+                    "national_defense",
+                    "computer",
+                    "media",
+                    "communications",
+                    "machinery",
+                    "environmental_protection",
                 )
             }
             cached_cols = [c for c in fdf.columns if c not in raw_cols]
@@ -588,6 +714,7 @@ def load_panels(cache_dir, start, end):
 # ---------------------------------------------------------------------------
 # End-to-end composite research workflow
 # ---------------------------------------------------------------------------
+
 
 def run_composite_research(
     cache_dir: str = "data_cache",
@@ -631,15 +758,24 @@ def run_composite_research(
     cluster_map = {}
     for cl in sorted(set(clusters)):
         members = [names[i] for i in range(len(names)) if clusters[i] == cl]
-        members.sort(key=lambda x: abs(float(ev[ev.factor == x].ic_ir.values[0])), reverse=True)
+        members.sort(
+            key=lambda x: abs(float(ev[ev.factor == x].ic_ir.values[0])), reverse=True
+        )
         cluster_map[cl] = members
     selected = sorted([cluster_map[cl][0] for cl in cluster_map])
     logger.info(f"Selected {len(selected)} factors (1 per cluster, {n_clusters} total)")
 
-    sel_df = pd.DataFrame({
-        "factor": selected,
-        "cluster": [cl for cl in sorted(cluster_map) for _ in cluster_map[cl] if _ in selected]
-    })
+    sel_df = pd.DataFrame(
+        {
+            "factor": selected,
+            "cluster": [
+                cl
+                for cl in sorted(cluster_map)
+                for _ in cluster_map[cl]
+                if _ in selected
+            ],
+        }
+    )
     sel_df.to_csv(f"{OUT}/selected_factors.csv", index=False)
     logger.info(f"Saved selected factors to {OUT}/selected_factors.csv")
 
@@ -653,9 +789,11 @@ def run_composite_research(
     logger.info("Pre-computing z-score panels...")
 
     def xz(dfx):
-        return dfx.subtract(dfx.mean(axis=1), axis=0).div(
-            dfx.std(axis=1).replace(0, np.nan), axis=0
-        ).fillna(0)
+        return (
+            dfx.subtract(dfx.mean(axis=1), axis=0)
+            .div(dfx.std(axis=1).replace(0, np.nan), axis=0)
+            .fillna(0)
+        )
 
     base2 = Path(cache_dir) / "market_data" / "daily"
     sdirs = sorted(glob.glob(str(base2 / "stock_daily" / f"date=[{start[0]}]*")))
@@ -669,11 +807,18 @@ def run_composite_research(
                 _df["date"] = d.split("date=")[1]
                 dfs.append(_df)
                 break
-    c_panel = pd.concat(dfs, ignore_index=True).pivot_table(
-        index="date", columns="symbol", values="close"
-    ).sort_index().astype(float) if dfs else None
+    c_panel = (
+        pd.concat(dfs, ignore_index=True)
+        .pivot_table(index="date", columns="symbol", values="close")
+        .sort_index()
+        .astype(float)
+        if dfs
+        else None
+    )
     if c_panel is None or c_panel.empty:
-        logger.warning("No stock_daily data available for z-score computation, skipping")
+        logger.warning(
+            "No stock_daily data available for z-score computation, skipping"
+        )
         return None, sel_df
     rets1 = c_panel.pct_change().shift(-1)
     avg_c = c_panel.mean().sort_values(ascending=False)
@@ -698,23 +843,40 @@ def run_composite_research(
         }
 
     pickle.dump(
-        {"zscore_panels": zscore_panels, "weights": weights, "selected": selected, "rets": rets1},
+        {
+            "zscore_panels": zscore_panels,
+            "weights": weights,
+            "selected": selected,
+            "rets": rets1,
+        },
         open(f"{OUT}/composite_data.pkl", "wb"),
         protocol=4,
     )
-    logger.info(f"Saved composite data ({len(selected)} factors, {rets1.shape[1]} stocks)")
+    logger.info(
+        f"Saved composite data ({len(selected)} factors, {rets1.shape[1]} stocks)"
+    )
 
     results_df = run_enumeration(selected, zscore_panels, weights, rets1, max_k=max_k)
 
     if results_df is not None and len(results_df) > 0:
         results_df.to_csv(f"{OUT}/expanded_composite_results.csv", index=False)
         results_df.head(100).to_csv(f"{OUT}/expanded_composite_top100.csv", index=False)
-        best_by_k = results_df.loc[results_df.groupby(["k", "weight_scheme"])["score"].idxmax()]
+        best_by_k = results_df.loc[
+            results_df.groupby(["k", "weight_scheme"])["score"].idxmax()
+        ]
         best_by_k.to_csv(f"{OUT}/expanded_composite_best_by_k.csv", index=False)
 
         cols = [
-            "combination", "k", "weight_scheme", "ic_mean", "ic_ir",
-            "ic_pos_ratio", "annualized_spread", "spread_t_stat", "turnover", "score",
+            "combination",
+            "k",
+            "weight_scheme",
+            "ic_mean",
+            "ic_ir",
+            "ic_pos_ratio",
+            "annualized_spread",
+            "spread_t_stat",
+            "turnover",
+            "score",
         ]
         pd.set_option("display.max_columns", 20)
         pd.set_option("display.width", 250)

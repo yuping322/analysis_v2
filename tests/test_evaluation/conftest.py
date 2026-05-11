@@ -10,7 +10,9 @@ def _make_panel(n_dates=100, n_symbols=50, seed=42):
     np.random.seed(seed)
     dates = pd.date_range("2024-01-01", periods=n_dates, freq="D")
     symbols = [f"S{i:04d}" for i in range(n_symbols)]
-    return pd.DataFrame(np.random.randn(n_dates, n_symbols), index=dates, columns=symbols)
+    return pd.DataFrame(
+        np.random.randn(n_dates, n_symbols), index=dates, columns=symbols
+    )
 
 
 @pytest.fixture

@@ -6,6 +6,7 @@
 验证所有约束（T+1 执行延迟、换手上限、最小持有期、OOS 模型选择等）
 在端到端场景中正确执行。
 """
+
 from __future__ import annotations
 
 import json
@@ -32,13 +33,14 @@ from analysis_v2.ml.v3.pipelines.run_backtest_daily import (
 
 # ── 辅助函数：生成合成数据 ────────────────────────────────────────────────────
 
+
 def generate_synthetic_panel(
     n_dates: int = 20,
     n_stocks: int = 100,
     seed: int = 42,
 ) -> pd.DataFrame:
     """生成合成的日频面板数据，用于端到端测试。
-    
+
     参数
     ----
     n_dates : int
@@ -47,7 +49,7 @@ def generate_synthetic_panel(
         股票数量
     seed : int
         随机种子（固定以保证可重复性）
-    
+
     返回
     ----
     pd.DataFrame
@@ -74,20 +76,22 @@ def generate_synthetic_panel(
             is_suspended = 1 if np.random.rand() < 0.03 else 0
             is_limit = 1 if np.random.rand() < 0.02 else 0
 
-            rows.append({
-                "trade_date": date,
-                "instrument": inst,
-                "close": 10.0 + np.random.randn(),
-                "volume": max(0, 1000000 + np.random.randn() * 100000),
-                "is_st": is_st,
-                "is_suspended": is_suspended,
-                "is_limit": is_limit,
-                "risk_flag": 0,
-                "future_return_1d": future_return_1d,
-                "feat_1": feat_1,
-                "feat_2": feat_2,
-                "feat_3": feat_3,
-            })
+            rows.append(
+                {
+                    "trade_date": date,
+                    "instrument": inst,
+                    "close": 10.0 + np.random.randn(),
+                    "volume": max(0, 1000000 + np.random.randn() * 100000),
+                    "is_st": is_st,
+                    "is_suspended": is_suspended,
+                    "is_limit": is_limit,
+                    "risk_flag": 0,
+                    "future_return_1d": future_return_1d,
+                    "feat_1": feat_1,
+                    "feat_2": feat_2,
+                    "feat_3": feat_3,
+                }
+            )
 
     return pd.DataFrame(rows)
 
@@ -98,7 +102,7 @@ def create_synthetic_model(
     model_dir: Path,
 ) -> tuple[Path, dict]:
     """创建一个合成的训练模型文件（用于测试）。
-    
+
     参数
     ----
     feature_cols : list[str]
@@ -107,7 +111,7 @@ def create_synthetic_model(
         训练截止日期 YYYY-MM-DD
     model_dir : Path
         模型保存目录
-    
+
     返回
     ----
     (model_path, metadata)
@@ -157,11 +161,12 @@ def create_synthetic_model(
 
 # ── 11.1: 完整 pipeline 端到端测试 ────────────────────────────────────────────
 
+
 def test_full_pipeline_with_constraints():
     """端到端测试：运行完整 run_backtest_daily pipeline，验证所有约束生效。
-    
+
     **Validates: Bugfix Requirements 2.2, 2.3, 2.4, 2.5**
-    
+
     测试内容：
     1. 日均换手率 <= turnover_cap_daily
     2. gross_return 序列与 T+1 收益对齐
@@ -200,7 +205,9 @@ def test_full_pipeline_with_constraints():
         f"上限 {config.turnover_cap_daily:.2%} + 容差 {tolerance:.2%}"
     )
 
-    print(f"✓ 换手约束验证通过：平均换手率={avg_turnover:.2%} <= {config.turnover_cap_daily:.2%}")
+    print(
+        f"✓ 换手约束验证通过：平均换手率={avg_turnover:.2%} <= {config.turnover_cap_daily:.2%}"
+    )
 
     # ── 验证 2: T+1 收益对齐 ──────────────────────────────────────────────────
     # 检查 performance 中的 gross_return 是否与 T+1 收益对齐
@@ -215,7 +222,9 @@ def test_full_pipeline_with_constraints():
         f"预期 {expected_output_dates}（输入 {n_input_dates} - 延迟 {config.execution_lag_days}）"
     )
 
-    print(f"✓ T+1 延迟验证通过：输出日期数={n_output_dates} <= 预期={expected_output_dates}")
+    print(
+        f"✓ T+1 延迟验证通过：输出日期数={n_output_dates} <= 预期={expected_output_dates}"
+    )
 
     # ── 验证 3: 报告包含 ic_analysis ──────────────────────────────────────────
     evaluation_report = result["evaluation_report"]
@@ -226,9 +235,11 @@ def test_full_pipeline_with_constraints():
     assert "icir" in ic_analysis, "ic_analysis 缺少 icir 字段"
     assert "positive_ic_rate" in ic_analysis, "ic_analysis 缺少 positive_ic_rate 字段"
 
-    print(f"✓ IC 分析验证通过：mean_ic={ic_analysis['mean_ic']:.4f}, "
-          f"icir={ic_analysis['icir']:.4f}, "
-          f"positive_ic_rate={ic_analysis['positive_ic_rate']:.2%}")
+    print(
+        f"✓ IC 分析验证通过：mean_ic={ic_analysis['mean_ic']:.4f}, "
+        f"icir={ic_analysis['icir']:.4f}, "
+        f"positive_ic_rate={ic_analysis['positive_ic_rate']:.2%}"
+    )
 
     # ── 验证 4: 配置参数正确传递 ──────────────────────────────────────────────
     result_config = result["config"]
@@ -243,11 +254,12 @@ def test_full_pipeline_with_constraints():
 
 # ── 11.2: OOS 模型选择测试 ────────────────────────────────────────────────────
 
+
 def test_oos_model_selection_rejects_future_models():
     """测试 OOS 模型选择逻辑：拒绝 train_end >= backtest_start 的模型。
-    
+
     **Validates: Bugfix Requirements 2.1**
-    
+
     场景：
     - 创建两个模型：一个 train_end=2024-12-31（OOS），一个 train_end=2025-12-31（非 OOS）
     - 回测 backtest_start=2025-01-01
@@ -299,11 +311,12 @@ def test_oos_model_selection_rejects_future_models():
 
 # ── 11.3: 实盘预测器测试 ──────────────────────────────────────────────────────
 
+
 def test_live_predictor_filters_untradable_stocks():
     """测试 v3/live/predictor.py 正确过滤不可交易股票。
-    
+
     **Validates: Bugfix Requirements 3.2**
-    
+
     场景：
     - 创建合成因子文件，包含 ST、停牌、涨跌停股票
     - 运行 predictor 的过滤和选股逻辑
@@ -335,19 +348,21 @@ def test_live_predictor_filters_untradable_stocks():
             is_suspended = 1 if 10 <= i < 20 else 0
             is_limit = 1 if 20 <= i < 30 else 0
 
-            rows.append({
-                "instrument": inst,
-                "trade_date": "2025-01-15",
-                "is_st": is_st,
-                "is_suspended": is_suspended,
-                "is_limit": is_limit,
-                "feat_1": np.random.randn(),
-                "feat_2": np.random.randn(),
-                "feat_3": np.random.randn(),
-                "close": 10.0,
-                "volume": 1000000.0,
-                "circulating_market_cap": 1e9,
-            })
+            rows.append(
+                {
+                    "instrument": inst,
+                    "trade_date": "2025-01-15",
+                    "is_st": is_st,
+                    "is_suspended": is_suspended,
+                    "is_limit": is_limit,
+                    "feat_1": np.random.randn(),
+                    "feat_2": np.random.randn(),
+                    "feat_3": np.random.randn(),
+                    "close": 10.0,
+                    "volume": 1000000.0,
+                    "circulating_market_cap": 1e9,
+                }
+            )
 
         df = pd.DataFrame(rows)
 
@@ -388,7 +403,9 @@ def test_live_predictor_filters_untradable_stocks():
         top_k = 20
         selected_df = select_top_k(score_df, tradable_df, top_k=top_k)
 
-        assert len(selected_df) == top_k, f"选股数量错误：预期 {top_k}，实际 {len(selected_df)}"
+        assert len(selected_df) == top_k, (
+            f"选股数量错误：预期 {top_k}，实际 {len(selected_df)}"
+        )
 
         # 验证：选股结果不包含 ST/停牌/涨跌停股票
         selected_instruments = set(selected_df["instrument"])
@@ -397,7 +414,9 @@ def test_live_predictor_filters_untradable_stocks():
         limit_instruments = set(df[df["is_limit"] == 1]["instrument"])
 
         assert not (selected_instruments & st_instruments), "选股结果包含 ST 股票"
-        assert not (selected_instruments & suspended_instruments), "选股结果包含停牌股票"
+        assert not (selected_instruments & suspended_instruments), (
+            "选股结果包含停牌股票"
+        )
         assert not (selected_instruments & limit_instruments), "选股结果包含涨跌停股票"
 
         print(f"✓ 选股验证通过：Top {top_k} 不包含 ST/停牌/涨跌停股票")

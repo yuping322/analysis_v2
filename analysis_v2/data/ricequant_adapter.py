@@ -12,6 +12,7 @@
     ANALYSIS_RICEQUANT_CLI_PATH    # ricequant_data_cli.js 路径
     ANALYSIS_RICEQUANT_NOTEBOOK_URL  # Notebook URL (可选)
 """
+
 from __future__ import annotations
 
 import json
@@ -40,9 +41,12 @@ def _get_cli_path() -> Path:
     if cli_path and os.path.exists(cli_path):
         return Path(cli_path)
 
-    skill_dir = os.path.dirname(os.path.dirname(os.path.dirname(
-        os.path.abspath(__file__))))
-    default_cli = os.path.join(skill_dir, "webcli", "data_source", "ricequant", "ricequant_data_cli.js")
+    skill_dir = os.path.dirname(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    )
+    default_cli = os.path.join(
+        skill_dir, "webcli", "data_source", "ricequant", "ricequant_data_cli.js"
+    )
     if os.path.exists(default_cli):
         return Path(default_cli)
 
@@ -73,6 +77,7 @@ def _run_cli(function: str, args: dict) -> dict:
     try:
         result = subprocess.run(
             cmd,
+            check=False,
             capture_output=True,
             text=True,
             timeout=180,

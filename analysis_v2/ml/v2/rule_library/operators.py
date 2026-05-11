@@ -8,6 +8,7 @@
 YAML 里通过 op 字段的字符串引用，loader 负责把字符串映射到这些函数。
 新增操作符只需在本文件加函数并放进 FILTER_OPS / SORT_OPS。
 """
+
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -16,6 +17,7 @@ import numpy as np
 import pandas as pd
 
 # ---------- filter ops ----------
+
 
 def op_gt(s: pd.Series, value: float) -> pd.Series:
     return s > value
@@ -41,8 +43,9 @@ def op_ne(s: pd.Series, value) -> pd.Series:
     return s != value
 
 
-def op_between(s: pd.Series, low: float, high: float,
-               inclusive: str = "both") -> pd.Series:
+def op_between(
+    s: pd.Series, low: float, high: float, inclusive: str = "both"
+) -> pd.Series:
     return s.between(low, high, inclusive=inclusive)
 
 
@@ -103,14 +106,14 @@ FILTER_OPS: dict[str, Callable] = {
 
 # ---------- sort ops ----------
 
-def sort_by_column(df: pd.DataFrame, column: str,
-                   ascending: bool = False, n: int = None) -> pd.DataFrame:
+
+def sort_by_column(
+    df: pd.DataFrame, column: str, ascending: bool = False, n: int = None
+) -> pd.DataFrame:
     """
     按单列排序并可选截取前 n 行。NaN 始终放在末尾。
     """
-    ordered = df.sort_values(
-        column, ascending=ascending, na_position="last"
-    )
+    ordered = df.sort_values(column, ascending=ascending, na_position="last")
     if n is not None:
         ordered = ordered.head(n)
     return ordered
@@ -131,7 +134,6 @@ def is_sort_op(op: str) -> bool:
 
 def apply_filter_op(op: str, series: pd.Series, params: dict) -> pd.Series:
     if op not in FILTER_OPS:
-        raise ValueError(f"Unknown filter op: {op!r}. "
-                         f"Available: {sorted(FILTER_OPS)}")
+        raise ValueError(f"Unknown filter op: {op!r}. Available: {sorted(FILTER_OPS)}")
     mask = FILTER_OPS[op](series, **params)
     return mask.fillna(False)

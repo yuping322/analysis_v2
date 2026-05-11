@@ -16,7 +16,13 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-from ..core.ic_core import cross_sectional_ic, ic_decay, ic_half_life
+from ..core.ic_core import (
+    cross_sectional_ic,
+    ic_confidence_interval,
+    ic_decay,
+    ic_half_life,
+    ic_newey_west_tstat,
+)
 from .types import (
     CapacityResult,
     GroupReturnResult,
@@ -30,6 +36,7 @@ logger = logging.getLogger(__name__)
 
 # ── Module-level functions (alphalens-compatible copies) ─────────────
 
+
 def _quantile_row(
     row: pd.Series,
     quantiles: int,
@@ -40,11 +47,17 @@ def _quantile_row(
     if len(x) < quantiles:
         return pd.Series(index=row.index, dtype=float)
     if zero_aware:
-        pos = pd.qcut(x[x >= 0], quantiles // 2, labels=False, duplicates="drop") + quantiles // 2 + 1
+        pos = (
+            pd.qcut(x[x >= 0], quantiles // 2, labels=False, duplicates="drop")
+            + quantiles // 2
+            + 1
+        )
         neg = pd.qcut(x[x < 0], quantiles // 2, labels=False, duplicates="drop") + 1
         q = pd.concat([pos, neg]).sort_index()
     else:
-        q = pd.Series(pd.qcut(x, quantiles, labels=False, duplicates="drop") + 1, index=x.index)
+        q = pd.Series(
+            pd.qcut(x, quantiles, labels=False, duplicates="drop") + 1, index=x.index
+        )
     result = pd.Series(index=row.index, dtype=float)
     result[q.index] = q.values
     return result
@@ -63,7 +76,10 @@ def quantize_factor(
     """
     if zero_aware:
         return factor_data.apply(
-            _quantile_row, axis=1, quantiles=quantiles, zero_aware=zero_aware,
+            _quantile_row,
+            axis=1,
+            quantiles=quantiles,
+            zero_aware=zero_aware,
         )
     # 向量化实现，避免逐行 Python 循环 O(n²)
     ranks = factor_data.rank(axis=1, pct=True)
@@ -91,9 +107,11 @@ def quantile_turnover(
         return 0 if pd.isna(xs) or not isinstance(xs, set) else len(xs)
 
     new_names = pd.Series(
-        [a - b if isinstance(a, set) and isinstance(b, set) else set()
-         for a, b in zip(quant_names, name_shifted, strict=False)],
-        index=quant_names.index
+        [
+            a - b if isinstance(a, set) and isinstance(b, set) else set()
+            for a, b in zip(quant_names, name_shifted, strict=False)
+        ],
+        index=quant_names.index,
     ).dropna()
 
     quant_turnover = new_names.apply(f) / quant_names.apply(f)
@@ -125,12 +143,14 @@ def compute_mean_returns_spread(
     """
     计算分位数收益多空利差。
     """
-    mean_return_difference = mean_returns.loc[upper_quant] - mean_returns.loc[lower_quant]
+    mean_return_difference = (
+        mean_returns.loc[upper_quant] - mean_returns.loc[lower_quant]
+    )
     if std_err is None:
         return mean_return_difference, None
     std1 = std_err.loc[upper_quant]
     std2 = std_err.loc[lower_quant]
-    joint_std_err = np.sqrt(std1 ** 2 + std2 ** 2)
+    joint_std_err = np.sqrt(std1**2 + std2**2)
     return mean_return_difference, joint_std_err
 
 
@@ -190,15 +210,28 @@ class QualityGate:
         recommendations: list[str] = []
 
         periods = self.config.get("periods", [1])
-        primary_returns = returns_panel[periods[0]] if isinstance(returns_panel, dict) else returns_panel
+        primary_returns = (
+            returns_panel[periods[0]]
+            if isinstance(returns_panel, dict)
+            else returns_panel
+        )
 
         ic_result = self._analyze_ic(factor_panel, primary_returns, returns_panel)
         group_result = self._analyze_group_returns(factor_panel, primary_returns)
-        stability_result = self._analyze_stability(factor_panel, primary_returns, ic_result)
+        stability_result = self._analyze_stability(
+            factor_panel, primary_returns, ic_result
+        )
         capacity_result = self._analyze_capacity(factor_panel)
-        score = self._calculate_score(ic_result, group_result, stability_result, capacity_result)
+        score = self._calculate_score(
+            ic_result, group_result, stability_result, capacity_result
+        )
         status = self._determine_status(
-            ic_result, group_result, stability_result, capacity_result, warnings, recommendations
+            ic_result,
+            group_result,
+            stability_result,
+            capacity_result,
+            warnings,
+            recommendations,
         )
 
         return QualityGateResult(
@@ -222,12 +255,18 @@ class QualityGate:
         fp_index = factor_panel.index
         rp_index = primary_returns.index
 
-        if isinstance(fp_index, pd.DatetimeIndex) and isinstance(rp_index, pd.DatetimeIndex):
+        if isinstance(fp_index, pd.DatetimeIndex) and isinstance(
+            rp_index, pd.DatetimeIndex
+        ):
             if fp_index.tz is not None and rp_index.tz is None:
                 rp_index = rp_index.tz_localize(fp_index.tz)
             elif fp_index.tz is None and rp_index.tz is not None:
                 fp_index = fp_index.tz_localize(rp_index.tz)
-            elif fp_index.tz is not None and rp_index.tz is not None and fp_index.tz != rp_index.tz:
+            elif (
+                fp_index.tz is not None
+                and rp_index.tz is not None
+                and fp_index.tz != rp_index.tz
+            ):
                 fp_index = fp_index.tz_convert(rp_index.tz)
 
         common_dates = fp_index.intersection(rp_index)
@@ -250,6 +289,9 @@ class QualityGate:
 
         ic_decay_val = ic_decay(valid_ic)
         hl = ic_half_life(valid_ic)
+
+        ci_lower, ci_upper = ic_confidence_interval(valid_ic)
+        nw_t_stat, nw_p_value = ic_newey_west_tstat(valid_ic)
 
         ic_by_period = {self.config["periods"][0]: ic_mean}
         monthly_ic = None
@@ -283,24 +325,32 @@ class QualityGate:
             t_stat=t_stat,
             ic_by_period=ic_by_period,
             ic_half_life=hl,
+            ic_ci_lower=ci_lower,
+            ic_ci_upper=ci_upper,
+            ic_nw_t_stat=nw_t_stat,
+            ic_nw_p_value=nw_p_value,
             monthly_ic=monthly_ic,
         )
 
     def _analyze_group_returns(
-        self,
-        factor_panel: pd.DataFrame,
-        returns_panel: pd.DataFrame
+        self, factor_panel: pd.DataFrame, returns_panel: pd.DataFrame
     ) -> GroupReturnResult:
         """分组收益分析（含 Q1-Q5、单调性、多空累积，向量化实现）"""
         fp_index = factor_panel.index
         rp_index = returns_panel.index
 
-        if isinstance(fp_index, pd.DatetimeIndex) and isinstance(rp_index, pd.DatetimeIndex):
+        if isinstance(fp_index, pd.DatetimeIndex) and isinstance(
+            rp_index, pd.DatetimeIndex
+        ):
             if fp_index.tz is not None and rp_index.tz is None:
                 rp_index = rp_index.tz_localize(fp_index.tz)
             elif fp_index.tz is None and rp_index.tz is not None:
                 fp_index = fp_index.tz_localize(rp_index.tz)
-            elif fp_index.tz is not None and rp_index.tz is not None and fp_index.tz != rp_index.tz:
+            elif (
+                fp_index.tz is not None
+                and rp_index.tz is not None
+                and fp_index.tz != rp_index.tz
+            ):
                 fp_index = fp_index.tz_convert(rp_index.tz)
 
         common_dates = fp_index.intersection(rp_index)
@@ -329,7 +379,9 @@ class QualityGate:
                 q = pd.Series([groups_n // 2 + 1] * len(x), index=x.index)
             return q
 
-        merged["quantile"] = merged.groupby(level="date")["factor_value"].transform(assign_quantiles)
+        merged["quantile"] = merged.groupby(level="date")["factor_value"].transform(
+            assign_quantiles
+        )
         merged = merged.dropna(subset=["quantile"])
 
         if merged.empty:
@@ -349,8 +401,16 @@ class QualityGate:
 
         ss_array = np.array(spread_series_list)
 
-        q1_return = float(grp_returns.xs(1, level="quantile").mean()) if 1 in grp_returns.index.get_level_values("quantile") else 0.0
-        q5_return = float(grp_returns.xs(groups_n, level="quantile").mean()) if groups_n in grp_returns.index.get_level_values("quantile") else 0.0
+        q1_return = (
+            float(grp_returns.xs(1, level="quantile").mean())
+            if 1 in grp_returns.index.get_level_values("quantile")
+            else 0.0
+        )
+        q5_return = (
+            float(grp_returns.xs(groups_n, level="quantile").mean())
+            if groups_n in grp_returns.index.get_level_values("quantile")
+            else 0.0
+        )
         spread_return = q5_return - q1_return
 
         spread_t_stat = stats.ttest_1samp(ss_array, 0)[0] if len(ss_array) > 1 else 0
@@ -367,7 +427,11 @@ class QualityGate:
 
         mean_by_q = np.array([q_returns[f"Q{g}"] for g in range(1, groups_n + 1)])
         try:
-            monotonicity = float(stats.spearmanr(mean_by_q, np.arange(1, groups_n + 1))[0]) if len(mean_by_q) >= 2 else 0.0
+            monotonicity = (
+                float(stats.spearmanr(mean_by_q, np.arange(1, groups_n + 1))[0])
+                if len(mean_by_q) >= 2
+                else 0.0
+            )
         except Exception:
             monotonicity = 0.0
         if np.isnan(monotonicity):
@@ -375,7 +439,7 @@ class QualityGate:
 
         cum_series = pd.Series(
             np.cumprod(1 + ss_array),
-            index=common_dates[:len(ss_array)],
+            index=common_dates[: len(ss_array)],
             name="spread_cum",
         )
 
@@ -430,7 +494,9 @@ class QualityGate:
 
         avg_adv = self.config["avg_adv"]
         factor_range = factor_values.quantile(0.95) - factor_values.quantile(0.05)
-        adv_based_capacity = avg_adv * abs(factor_range) * 100 if factor_range != 0 else 0
+        adv_based_capacity = (
+            avg_adv * abs(factor_range) * 100 if factor_range != 0 else 0
+        )
         dollar_capacity = adv_based_capacity * 30
         position_limit = adv_based_capacity * 0.1
         turnover_capacity = dollar_capacity / 10
@@ -464,9 +530,14 @@ class QualityGate:
             return 0
 
         # 月度季节性
-        monthly_means = factor_panel.groupby(factor_panel.index.month).mean().mean(axis=1)
-        return monthly_means.std() / monthly_means.abs().mean() if monthly_means.abs().mean() > 0 else 0
-
+        monthly_means = (
+            factor_panel.groupby(factor_panel.index.month).mean().mean(axis=1)
+        )
+        return (
+            monthly_means.std() / monthly_means.abs().mean()
+            if monthly_means.abs().mean() > 0
+            else 0
+        )
 
     def _calculate_turnover_ratio(self, factor_panel: pd.DataFrame) -> float:
         """计算因子换手率"""
@@ -481,13 +552,12 @@ class QualityGate:
         avg_value = factor_panel.abs().mean().mean()
         return avg_change / avg_value if avg_value > 0 else 0
 
-
     def _calculate_score(
         self,
         ic_result: ICResult,
         group_result: GroupReturnResult,
         stability_result: StabilityResult,
-        capacity_result: CapacityResult
+        capacity_result: CapacityResult,
     ) -> float:
         """计算综合得分 (0-100)"""
         score = 0
@@ -497,7 +567,9 @@ class QualityGate:
         score += ic_score * 0.4
 
         # 分组收益得分 (30%)
-        spread_score = min(100, max(0, group_result.spread_return * 10000))  # 转换为百分比
+        spread_score = min(
+            100, max(0, group_result.spread_return * 10000)
+        )  # 转换为百分比
         score += spread_score * 0.3
 
         # 稳定性得分 (20%)
@@ -505,7 +577,9 @@ class QualityGate:
         score += stability_score * 0.2
 
         # 容量得分 (10%)
-        capacity_score = min(100, max(0, capacity_result.adv_based_capacity / 1000000 * 10))
+        capacity_score = min(
+            100, max(0, capacity_result.adv_based_capacity / 1000000 * 10)
+        )
         score += capacity_score * 0.1
 
         return score
@@ -517,7 +591,7 @@ class QualityGate:
         stability_result: StabilityResult,
         capacity_result: CapacityResult,
         warnings: list[str],
-        recommendations: list[str]
+        recommendations: list[str],
     ) -> str:
         """确定检验状态"""
         status = "PASSED"
@@ -529,7 +603,9 @@ class QualityGate:
 
         if ic_result.ic_significance > 0.05 or ic_result.t_stat < 0:
             if ic_result.t_stat < 0:
-                warnings.append(f"IC方向错误 (t={ic_result.t_stat:.2f}, p={ic_result.ic_significance:.3f})")
+                warnings.append(
+                    f"IC方向错误 (t={ic_result.t_stat:.2f}, p={ic_result.ic_significance:.3f})"
+                )
             else:
                 warnings.append(f"IC不显著 (p={ic_result.ic_significance:.3f})")
             status = "FAILED"
@@ -560,9 +636,7 @@ class QualityGate:
         return status
 
     def apply_fdr_correction(
-        self,
-        gate_results: list[QualityGateResult],
-        alpha: float | None = None
+        self, gate_results: list[QualityGateResult], alpha: float | None = None
     ) -> list[QualityGateResult]:
         """
         对多个因子的检验结果做 FDR (Benjamini-Hochberg) 校正，控制假阳性。
@@ -607,7 +681,9 @@ class QualityGate:
             if not rej and result.status == "PASSED":
                 new_status = "WARNING"
                 result.warnings.append(f"FDR 校正未通过 (adjusted p={fdr_p:.4f})")
-                result.recommendations.append("多重比较后不再显著，考虑降低因子数量或提高阈值")
+                result.recommendations.append(
+                    "多重比较后不再显著，考虑降低因子数量或提高阈值"
+                )
 
             updated[idx] = QualityGateResult(
                 status=new_status,
@@ -620,4 +696,3 @@ class QualityGate:
                 recommendations=result.recommendations,
             )
         return updated
-

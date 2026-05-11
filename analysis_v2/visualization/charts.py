@@ -1,4 +1,5 @@
 """Factor analysis visualization charts."""
+
 from __future__ import annotations
 
 import matplotlib.pyplot as plt
@@ -14,11 +15,24 @@ def plot_ic_timeseries(
 ) -> plt.Figure:
     """Plot daily IC values with rolling mean and std bands."""
     fig, ax = plt.subplots(figsize=figsize)
-    ax.plot(ic_series.index, ic_series.values, label="Daily IC", color="steelblue", linewidth=0.8)
+    ax.plot(
+        ic_series.index,
+        ic_series.values,
+        label="Daily IC",
+        color="steelblue",
+        linewidth=0.8,
+    )
 
     rolling_mean = ic_series.rolling(20).mean()
     rolling_std = ic_series.rolling(20).std()
-    ax.plot(ic_series.index, rolling_mean, label="20d Rolling Mean", color="coral", linestyle="--", linewidth=1.2)
+    ax.plot(
+        ic_series.index,
+        rolling_mean,
+        label="20d Rolling Mean",
+        color="coral",
+        linestyle="--",
+        linewidth=1.2,
+    )
     ax.fill_between(
         ic_series.index,
         rolling_mean - rolling_std,
@@ -56,7 +70,9 @@ def plot_ic_decay(
     values = list(ic_decay.values())
     colors = ["#2ecc71" if v >= 0 else "#e74c3c" for v in values]
 
-    bars = ax.bar(periods, values, color=colors, width=0.6, edgecolor="gray", linewidth=0.5)
+    bars = ax.bar(
+        periods, values, color=colors, width=0.6, edgecolor="gray", linewidth=0.5
+    )
     ax.axhline(y=0, color="gray", linestyle="-", linewidth=0.7)
 
     for bar, val in zip(bars, values):
@@ -90,8 +106,18 @@ def plot_group_returns(
     if quantile_labels is None:
         quantile_labels = [f"Q{i + 1}" for i in range(n)]
 
-    colors = ["#3498db" if i == 0 else "#e74c3c" if i == n - 1 else "#95a5a6" for i in range(n)]
-    bars = ax.bar(quantile_labels, group_returns, color=colors, width=0.6, edgecolor="gray", linewidth=0.5)
+    colors = [
+        "#3498db" if i == 0 else "#e74c3c" if i == n - 1 else "#95a5a6"
+        for i in range(n)
+    ]
+    bars = ax.bar(
+        quantile_labels,
+        group_returns,
+        color=colors,
+        width=0.6,
+        edgecolor="gray",
+        linewidth=0.5,
+    )
 
     for bar, val in zip(bars, group_returns):
         ax.text(
@@ -137,7 +163,9 @@ def plot_correlation_heatmap(
         for j in range(n):
             val = corr_matrix.values[i, j]
             color = "white" if abs(val) > 0.5 else "black"
-            ax.text(j, i, f"{val:.2f}", ha="center", va="center", fontsize=8, color=color)
+            ax.text(
+                j, i, f"{val:.2f}", ha="center", va="center", fontsize=8, color=color
+            )
 
     ax.set_xticks(range(n))
     ax.set_yticks(range(n))
@@ -154,7 +182,14 @@ def plot_factor_radar(
     figsize: tuple = (8, 8),
 ) -> plt.Figure:
     """Radar chart for multi-dimensional factor scoring."""
-    dimensions = ["IC_mean", "IC_IR", "IC_positive_ratio", "Sharpe", "Calmar", "Stability"]
+    dimensions = [
+        "IC_mean",
+        "IC_IR",
+        "IC_positive_ratio",
+        "Sharpe",
+        "Calmar",
+        "Stability",
+    ]
     values = [scores.get(d, 0.0) for d in dimensions]
     values = [min(max(v, 0), 100) for v in values]
 
@@ -184,9 +219,13 @@ def plot_equity_curve(
     figsize: tuple = (12, 6),
 ) -> plt.Figure:
     """Line chart of cumulative returns with optional benchmark and drawdown shading."""
-    fig, (ax1, ax2) = plt.subplots(2, 1, figsize=figsize, gridspec_kw={"height_ratios": [3, 1]})
+    fig, (ax1, ax2) = plt.subplots(
+        2, 1, figsize=figsize, gridspec_kw={"height_ratios": [3, 1]}
+    )
 
-    ax1.plot(equity.index, equity.values, label="Strategy", color="#2ecc71", linewidth=1.2)
+    ax1.plot(
+        equity.index, equity.values, label="Strategy", color="#2ecc71", linewidth=1.2
+    )
     if benchmark is not None:
         common_idx = equity.index.intersection(benchmark.index)
         ax1.plot(
@@ -199,7 +238,9 @@ def plot_equity_curve(
         )
 
     init_val = equity.iloc[0]
-    total_return = (equity.iloc[-1] / init_val) - 1 if len(equity) > 1 and init_val != 0 else 0.0
+    total_return = (
+        (equity.iloc[-1] / init_val) - 1 if len(equity) > 1 and init_val != 0 else 0.0
+    )
     running_max = equity.expanding().max()
     safe_max = running_max.replace(0, pd.NA)
     drawdown = (equity - running_max) / safe_max
@@ -235,7 +276,9 @@ def plot_rolling_metrics(
     rolling_sharpe = returns.rolling(window).apply(
         lambda x: x.mean() / x.std() if x.std() != 0 else 0.0
     )
-    axes[0].plot(rolling_sharpe.index, rolling_sharpe.values, color="#3498db", linewidth=0.8)
+    axes[0].plot(
+        rolling_sharpe.index, rolling_sharpe.values, color="#3498db", linewidth=0.8
+    )
     axes[0].axhline(y=0, color="gray", linestyle="-", linewidth=0.5)
     axes[0].set_ylabel(f"Rolling Sharpe ({window}d)")
     axes[0].grid(True, alpha=0.3)
@@ -275,13 +318,29 @@ def plot_ic_distribution(
     fig, ax = plt.subplots(figsize=figsize)
     values = ic_series.dropna()
 
-    ax.hist(values, bins=50, density=True, alpha=0.6, color="#3498db", edgecolor="white", linewidth=0.5)
+    ax.hist(
+        values,
+        bins=50,
+        density=True,
+        alpha=0.6,
+        color="#3498db",
+        edgecolor="white",
+        linewidth=0.5,
+    )
 
     mu, sigma = values.mean(), values.std()
     x = np.linspace(values.min(), values.max(), 200)
-    ax.plot(x, stats.norm.pdf(x, mu, sigma), color="#e74c3c", linewidth=2, label="Fitted Normal")
+    ax.plot(
+        x,
+        stats.norm.pdf(x, mu, sigma),
+        color="#e74c3c",
+        linewidth=2,
+        label="Fitted Normal",
+    )
 
-    ax.axvline(mu, color="#e74c3c", linestyle="--", linewidth=1.2, label=f"Mean: {mu:.4f}")
+    ax.axvline(
+        mu, color="#e74c3c", linestyle="--", linewidth=1.2, label=f"Mean: {mu:.4f}"
+    )
     ax.axvline(0, color="gray", linestyle="-", linewidth=0.8, label="Zero")
 
     skewness = values.skew()
@@ -386,8 +445,12 @@ def plot_monthly_distribution(
     for (label, daily_rets), color in zip(daily_rets_dict.items(), colors):
         monthly = daily_rets.resample("ME").apply(lambda x: (1 + x).prod() - 1) * 100
         ax.hist(
-            monthly.values, bins=8, alpha=0.4,
-            label=label, color=color, edgecolor="black",
+            monthly.values,
+            bins=8,
+            alpha=0.4,
+            label=label,
+            color=color,
+            edgecolor="black",
         )
 
     ax.set_title(title, fontsize=14)
@@ -427,8 +490,11 @@ def plot_metrics_comparison_bar(
         ax = axes[idx]
         values = [metrics[label].get(key, 0) for label in labels]
         bars = ax.bar(
-            range(len(labels)), values,
-            color=colors[:len(labels)], alpha=0.7, edgecolor="black",
+            range(len(labels)),
+            values,
+            color=colors[: len(labels)],
+            alpha=0.7,
+            edgecolor="black",
         )
         ax.set_title(name, fontsize=12)
         ax.set_xticks(range(len(labels)))
@@ -440,7 +506,9 @@ def plot_metrics_comparison_bar(
                 bar.get_x() + bar.get_width() / 2.0,
                 bar.get_height(),
                 fmt(val),
-                ha="center", va="bottom", fontsize=8,
+                ha="center",
+                va="bottom",
+                fontsize=8,
             )
 
     for idx in range(n_metrics, len(axes)):
@@ -493,7 +561,8 @@ def plot_monthly_returns_bar(
     ax.set_xticks(range(len(monthly)))
     ax.set_xticklabels(
         [d.strftime("%Y-%m") for d in monthly.index],
-        rotation=45, ha="right",
+        rotation=45,
+        ha="right",
     )
     ax.axhline(0, color="black", linestyle="-", linewidth=0.5)
     ax.grid(True, alpha=0.3, axis="y")

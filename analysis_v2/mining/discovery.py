@@ -1,4 +1,5 @@
 """Batch factor discovery with regime-awareness and correlation dedup."""
+
 from __future__ import annotations
 
 import logging
@@ -35,8 +36,12 @@ def compute_factor_values(
 
     Supports simple column arithmetic and rolling operations.
     """
-    safe_ops = {"+": lambda a, b: a + b, "-": lambda a, b: a - b,
-                "*": lambda a, b: a * b, "/": lambda a, b: a / b}
+    safe_ops = {
+        "+": lambda a, b: a + b,
+        "-": lambda a, b: a - b,
+        "*": lambda a, b: a * b,
+        "/": lambda a, b: a / b,
+    }
 
     results: dict[str, pd.Series] = {}
     for symbol, df in stock_data.items():
@@ -55,8 +60,14 @@ def _eval_expression(
     safe_ops: dict[str, Any],
 ) -> pd.Series | None:
     safe_builtins: dict[str, Any] = {
-        "abs": abs, "log": np.log, "sqrt": np.sqrt, "exp": np.exp,
-        "sign": np.sign, "max": max, "min": min, "sum": sum,
+        "abs": abs,
+        "log": np.log,
+        "sqrt": np.sqrt,
+        "exp": np.exp,
+        "sign": np.sign,
+        "max": max,
+        "min": min,
+        "sum": sum,
     }
     for col in df.columns:
         safe_builtins[col] = df[col]
@@ -150,7 +161,9 @@ def discover_recent_factors(
             continue
 
         ic_series = evaluate_ic(factor_vals, stock_data)
-        ic_window = ic_series.loc[start:end] if not ic_series.empty else pd.Series(dtype=float)
+        ic_window = (
+            ic_series.loc[start:end] if not ic_series.empty else pd.Series(dtype=float)
+        )
         if len(ic_window) < 5:
             continue
 
@@ -159,25 +172,33 @@ def discover_recent_factors(
         ic_ir = mean_ic / (std_ic + 1e-8)
 
         # Regime bonus: +0.02 if factor performs well in current regime
-        regime_ic = ic_window.loc[regime.loc[ic_window.index] == current_regime] if not regime.empty else ic_window
+        regime_ic = (
+            ic_window.loc[regime.loc[ic_window.index] == current_regime]
+            if not regime.empty
+            else ic_window
+        )
         regime_mean = float(regime_ic.mean()) if len(regime_ic) > 0 else 0.0
-        regime_bonus = 0.02 if regime_mean > mean_ic else -0.02 if regime_mean < 0 else 0.0
+        regime_bonus = (
+            0.02 if regime_mean > mean_ic else -0.02 if regime_mean < 0 else 0.0
+        )
 
         positive_ratio = float((ic_window > 0).mean())
         composite = mean_ic * 0.3 + ic_ir * 0.3 + positive_ratio * 0.2 + regime_bonus
 
-        results.append({
-            "name": name,
-            "expression": expr,
-            "mean_ic": mean_ic,
-            "ic_std": std_ic,
-            "ic_ir": ic_ir,
-            "positive_ratio": positive_ratio,
-            "regime_mean_ic": regime_mean,
-            "regime": str(current_regime),
-            "composite_score": composite,
-            "n_days": len(ic_window),
-        })
+        results.append(
+            {
+                "name": name,
+                "expression": expr,
+                "mean_ic": mean_ic,
+                "ic_std": std_ic,
+                "ic_ir": ic_ir,
+                "positive_ratio": positive_ratio,
+                "regime_mean_ic": regime_mean,
+                "regime": str(current_regime),
+                "composite_score": composite,
+                "n_days": len(ic_window),
+            }
+        )
 
     results.sort(key=lambda r: r["composite_score"], reverse=True)
     return results
@@ -214,7 +235,11 @@ def dedup_by_correlation(
             selected.append(factor)
             continue
         ic_series = factor_values.get(name)
-        if ic_series is None or not isinstance(ic_series, pd.Series) or ic_series.dropna().empty:
+        if (
+            ic_series is None
+            or not isinstance(ic_series, pd.Series)
+            or ic_series.dropna().empty
+        ):
             selected.append(factor)
             continue
 

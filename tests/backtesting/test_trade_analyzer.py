@@ -1,10 +1,10 @@
 """Tests for trade analysis."""
+
 import pandas as pd
 
 from analysis_v2.backtesting.trade_analyzer import (
     RoundTrip,
     TradeAnalysisResult,
-    analyze_trades,
     rebuild_round_trips,
 )
 
@@ -38,8 +38,20 @@ def test_rebuild_round_trips_empty():
 def test_rebuild_round_trips_short_cover():
     """SELL 100 shares → shorts dict; BUY 100 shares → cover with real PnL."""
     log = [
-        {"code": "AAPL", "date": "2024-01-01", "action": "SELL", "price": 100.0, "size": 100},
-        {"code": "AAPL", "date": "2024-01-11", "action": "BUY", "price": 90.0, "size": 100},
+        {
+            "code": "AAPL",
+            "date": "2024-01-01",
+            "action": "SELL",
+            "price": 100.0,
+            "size": 100,
+        },
+        {
+            "code": "AAPL",
+            "date": "2024-01-11",
+            "action": "BUY",
+            "price": 90.0,
+            "size": 100,
+        },
     ]
     trips = rebuild_round_trips(log)
     assert len(trips) == 1
@@ -47,18 +59,30 @@ def test_rebuild_round_trips_short_cover():
     assert t.code == "AAPL"
     assert t.buy_date.strftime("%Y-%m-%d") == "2024-01-01"
     assert t.sell_date.strftime("%Y-%m-%d") == "2024-01-11"
-    assert t.buy_price == 100.0   # short sell price
+    assert t.buy_price == 100.0  # short sell price
     assert t.sell_price == 90.0  # cover price
     assert t.pnl == (100.0 - 90.0) * 100  # short PnL = sell - cover
-    assert t.pnl > 0              # price went down = short profit
+    assert t.pnl > 0  # price went down = short profit
     assert t.holding_days == 10
 
 
 def test_rebuild_round_trips_short_partial_cover():
     """Partial short cover: SELL 100, BUY 60 → 60 covered, 40 still open."""
     log = [
-        {"code": "AAPL", "date": "2024-01-01", "action": "SELL", "price": 100.0, "size": 100},
-        {"code": "AAPL", "date": "2024-01-11", "action": "BUY", "price": 90.0, "size": 60},
+        {
+            "code": "AAPL",
+            "date": "2024-01-01",
+            "action": "SELL",
+            "price": 100.0,
+            "size": 100,
+        },
+        {
+            "code": "AAPL",
+            "date": "2024-01-11",
+            "action": "BUY",
+            "price": 90.0,
+            "size": 60,
+        },
     ]
     trips = rebuild_round_trips(log)
     # 60 shares covered with real PnL
@@ -75,9 +99,27 @@ def test_rebuild_round_trips_short_partial_cover():
 def test_rebuild_round_trips_short_multiple():
     """Multiple shorts: SELL 50 @ 100, SELL 50 @ 105; BUY 80 @ 95 → FIFO cover."""
     log = [
-        {"code": "AAPL", "date": "2024-01-01", "action": "SELL", "price": 100.0, "size": 50},
-        {"code": "AAPL", "date": "2024-01-05", "action": "SELL", "price": 105.0, "size": 50},
-        {"code": "AAPL", "date": "2024-01-11", "action": "BUY", "price": 95.0, "size": 80},
+        {
+            "code": "AAPL",
+            "date": "2024-01-01",
+            "action": "SELL",
+            "price": 100.0,
+            "size": 50,
+        },
+        {
+            "code": "AAPL",
+            "date": "2024-01-05",
+            "action": "SELL",
+            "price": 105.0,
+            "size": 50,
+        },
+        {
+            "code": "AAPL",
+            "date": "2024-01-11",
+            "action": "BUY",
+            "price": 95.0,
+            "size": 80,
+        },
     ]
     trips = rebuild_round_trips(log)
     # FIFO: first 50 cover old short @ 100, next 30 cover short @ 105
@@ -93,7 +135,13 @@ def test_rebuild_round_trips_short_multiple():
 def test_rebuild_round_trips_uncovered_short():
     """Uncovered short: SELL but no BUY → zero PnL."""
     log = [
-        {"code": "AAPL", "date": "2024-01-01", "action": "SELL", "price": 100.0, "size": 50},
+        {
+            "code": "AAPL",
+            "date": "2024-01-01",
+            "action": "SELL",
+            "price": 100.0,
+            "size": 50,
+        },
     ]
     trips = rebuild_round_trips(log)
     assert len(trips) == 1
@@ -106,9 +154,27 @@ def test_rebuild_round_trips_uncovered_short():
 def test_rebuild_round_trips_long_then_short():
     """Long first, then short: BUY 100 → SELL 150 → shorts 50."""
     log = [
-        {"code": "AAPL", "date": "2024-01-01", "action": "BUY", "price": 100.0, "size": 100},
-        {"code": "AAPL", "date": "2024-01-05", "action": "SELL", "price": 110.0, "size": 150},
-        {"code": "AAPL", "date": "2024-01-11", "action": "BUY", "price": 105.0, "size": 50},
+        {
+            "code": "AAPL",
+            "date": "2024-01-01",
+            "action": "BUY",
+            "price": 100.0,
+            "size": 100,
+        },
+        {
+            "code": "AAPL",
+            "date": "2024-01-05",
+            "action": "SELL",
+            "price": 110.0,
+            "size": 150,
+        },
+        {
+            "code": "AAPL",
+            "date": "2024-01-11",
+            "action": "BUY",
+            "price": 105.0,
+            "size": 50,
+        },
     ]
     trips = rebuild_round_trips(log)
     # Long round-trip: BUY 100 @ 100, SELL 100 @ 110

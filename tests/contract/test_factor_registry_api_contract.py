@@ -6,7 +6,7 @@ Validates:
 - Alias resolution thread safety
 - compute_batch and compute_factors_batch return type consistency
 """
-import threading
+
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
@@ -38,7 +38,7 @@ class TestFactorRegistryGetContract:
 
     def test_get_with_case_insensitive_alias(self):
         """Aliases should be resolved case-insensitively."""
-        from analysis_v2.factors.base import FactorRegistry, FactorBase
+        from analysis_v2.factors.base import FactorBase, FactorRegistry
 
         FactorRegistry.clear()
 
@@ -65,12 +65,14 @@ class TestFactorRegistryThreadSafety:
 
     def test_alias_resolution_concurrent(self):
         """Multiple threads resolving aliases concurrently should not conflict."""
-        from analysis_v2.factors.base import FactorRegistry, FactorBase
+        from analysis_v2.factors.base import FactorBase, FactorRegistry
 
         FactorRegistry.clear()
 
         # Register factor with multiple aliases
-        @FactorRegistry.register("concurrent_factor", aliases=["CF_ALIAS1", "cf_alias2"])
+        @FactorRegistry.register(
+            "concurrent_factor", aliases=["CF_ALIAS1", "cf_alias2"]
+        )
         class DummyFactor(FactorBase):
             name = "concurrent_factor"
             category = "test"
@@ -96,7 +98,9 @@ class TestFactorRegistryThreadSafety:
                 pass  # Just ensure all complete
 
         assert len(errors) == 0, f"Errors during concurrent alias resolution: {errors}"
-        assert all(v == "concurrent_factor" for v in results.values()), f"Wrong results: {results}"
+        assert all(v == "concurrent_factor" for v in results.values()), (
+            f"Wrong results: {results}"
+        )
 
         FactorRegistry.clear()
 
@@ -106,7 +110,7 @@ class TestFactorRegistryComputeBatchContract:
 
     def test_compute_batch_returns_dataframe(self):
         """compute_batch must return pd.DataFrame even on error."""
-        from analysis_v2.factors.base import FactorRegistry, FactorBase
+        from analysis_v2.factors.base import FactorBase, FactorRegistry
 
         FactorRegistry.clear()
 
@@ -123,7 +127,9 @@ class TestFactorRegistryComputeBatchContract:
         # compute_batch should return DataFrame (possibly empty)
         result = FactorRegistry.compute_batch("failing_factor", ["000001.SZ"])
 
-        assert isinstance(result, pd.DataFrame), f"Expected DataFrame, got {type(result)}"
+        assert isinstance(result, pd.DataFrame), (
+            f"Expected DataFrame, got {type(result)}"
+        )
 
         FactorRegistry.clear()
 
@@ -133,7 +139,7 @@ class TestFactorRegistryRegisterDecorator:
 
     def test_register_decorator_preserves_class(self):
         """Decorator mode should return the original class, not an instance."""
-        from analysis_v2.factors.base import FactorRegistry, FactorBase
+        from analysis_v2.factors.base import FactorBase, FactorRegistry
 
         FactorRegistry.clear()
 

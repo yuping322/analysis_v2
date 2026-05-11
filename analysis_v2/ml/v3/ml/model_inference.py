@@ -1,4 +1,5 @@
 """ML 截面打分（推理）：支持真实 ML 模型和简单等权基线。"""
+
 from __future__ import annotations
 
 import logging
@@ -65,9 +66,8 @@ def score_cross_section(
 
 def _equal_weight_score(df: pd.DataFrame, feature_cols: list[str]) -> pd.Series:
     """等权 rank 均值打分：对每个截面，各因子 rank 后取均值。"""
-    ranked = (
-        df.groupby("trade_date")[feature_cols]
-        .transform(lambda s: s.rank(pct=True))
+    ranked = df.groupby("trade_date")[feature_cols].transform(
+        lambda s: s.rank(pct=True)
     )
     return ranked.mean(axis=1)
 
@@ -109,7 +109,6 @@ def score_with_family_weights(
         family_score = np.zeros(len(df))
         for factor in available:
             # 按截面（trade_date）分组 rank，与 v2 predictor 保持一致
-            col_filled = df[factor].fillna(df.groupby("trade_date")[factor].transform("median"))
             cross_rank = df.groupby("trade_date")[factor].transform(
                 lambda s: s.fillna(s.median()).rank(pct=True)
             )
@@ -131,6 +130,7 @@ def load_model_and_score(
 ) -> pd.DataFrame:
     """加载已保存的模型并打分。"""
     from analysis_v2.ml.v3.ml.model_training import load_model
+
     result = load_model(model_path)
     return score_cross_section(df, feature_cols, model=result.model)
 

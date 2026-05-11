@@ -8,6 +8,7 @@
 
 所有指标函数都是纯函数，给定相同输入必定返回相同输出。
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -316,7 +317,7 @@ def atr(
     tr2 = abs(high - close.shift(1))
     tr3 = abs(low - close.shift(1))
     tr = pd.concat([tr1, tr2, tr3], axis=1).max(axis=1)
-    atr_val = tr.ewm(alpha=1/window, adjust=False, min_periods=window).mean()
+    atr_val = tr.ewm(alpha=1 / window, adjust=False, min_periods=window).mean()
     return atr_val
 
 
@@ -405,7 +406,12 @@ def mfi(
     Returns:
         MFI序列 (0-100)
     """
-    if high.isna().all() or low.isna().all() or close.isna().all() or volume.isna().all():
+    if (
+        high.isna().all()
+        or low.isna().all()
+        or close.isna().all()
+        or volume.isna().all()
+    ):
         return pd.Series(np.nan, index=close.index)
 
     tp = (high + low + close) / 3
@@ -413,8 +419,12 @@ def mfi(
 
     tp_prev = tp.shift(1)
     direction_unknown = tp.isna() | tp_prev.isna()
-    positive_mf = mf.where((tp > tp_prev) & ~direction_unknown, 0).rolling(window=window).sum()
-    negative_mf = mf.where((tp < tp_prev) & ~direction_unknown, 0).rolling(window=window).sum()
+    positive_mf = (
+        mf.where((tp > tp_prev) & ~direction_unknown, 0).rolling(window=window).sum()
+    )
+    negative_mf = (
+        mf.where((tp < tp_prev) & ~direction_unknown, 0).rolling(window=window).sum()
+    )
 
     ratio = np.where(
         negative_mf == 0,
@@ -519,7 +529,9 @@ def roc(close: pd.Series, window: int = 12) -> pd.Series:
     """
     close_shifted = close.shift(window)
     with np.errstate(divide="ignore", invalid="ignore"):
-        roc_value = np.where(close_shifted == 0, np.nan, (close - close_shifted) / close_shifted * 100)
+        roc_value = np.where(
+            close_shifted == 0, np.nan, (close - close_shifted) / close_shifted * 100
+        )
     return pd.Series(roc_value, index=close.index)
 
 
@@ -566,7 +578,9 @@ def adx(
     smoothed_minus_dm = minus_dm.ewm(alpha=1 / window, adjust=False).mean()
 
     plus_di_arr = np.where(smoothed_tr == 0, 0.0, 100 * smoothed_plus_dm / smoothed_tr)
-    minus_di_arr = np.where(smoothed_tr == 0, 0.0, 100 * smoothed_minus_dm / smoothed_tr)
+    minus_di_arr = np.where(
+        smoothed_tr == 0, 0.0, 100 * smoothed_minus_dm / smoothed_tr
+    )
 
     plus_di = pd.Series(plus_di_arr, index=smoothed_tr.index)
     minus_di = pd.Series(minus_di_arr, index=smoothed_tr.index)
@@ -824,7 +838,7 @@ def sortino_ratio(
     returns = close.pct_change()
     mean_ret = returns.rolling(window=window, min_periods=window).mean()
     downside = returns.clip(upper=0)
-    dd_sq_sum = (downside ** 2).rolling(window=window, min_periods=2).sum()
+    dd_sq_sum = (downside**2).rolling(window=window, min_periods=2).sum()
     neg_count = (returns < 0).rolling(window=window, min_periods=2).sum()
     dd = np.sqrt(dd_sq_sum / neg_count.replace(0, np.nan))
     dd = dd.replace(0, np.nan)
@@ -854,8 +868,10 @@ def atr_norm(
         ATR标准化序列
     """
     atr_val = atr(high, low, close, window)
-    return (atr_val / close.replace(0, np.nan)).clip(lower=0, upper=1).replace(
-        [np.inf, -np.inf], np.nan
+    return (
+        (atr_val / close.replace(0, np.nan))
+        .clip(lower=0, upper=1)
+        .replace([np.inf, -np.inf], np.nan)
     )
 
 
@@ -874,10 +890,10 @@ def kama(close: pd.Series, window: int = 20) -> pd.Series:
     n = len(c)
     if n < window:
         return pd.Series(np.nan, index=close.index)
-    change = np.abs(c[window:] - c[:n - window])
+    change = np.abs(c[window:] - c[: n - window])
     abs_diff = np.abs(np.diff(c, prepend=c[0]))
     volatility = np.cumsum(abs_diff)
-    vol_diff = volatility[window:] - volatility[:n - window]
+    vol_diff = volatility[window:] - volatility[: n - window]
     er = change / (vol_diff + 1e-12)
     fast_sc = 2.0 / 3.0
     slow_sc = 2.0 / 31.0
@@ -886,23 +902,35 @@ def kama(close: pd.Series, window: int = 20) -> pd.Series:
     kama_arr = np.full(n, np.nan)
     kama_arr[window - 1] = c[window - 1]
     for i in range(window, n):
-        kama_arr[i] = kama_arr[i - 1] + smoothing_sq[i - window] * (c[i] - kama_arr[i - 1])
+        kama_arr[i] = kama_arr[i - 1] + smoothing_sq[i - window] * (
+            c[i] - kama_arr[i - 1]
+        )
     return pd.Series(kama_arr, index=close.index)
 
 
 def parkinson_vol(high: pd.Series, low: pd.Series, window: int = 20) -> pd.Series:
     """Parkinson波动率估计"""
     log_hl = np.log(high / low.replace(0, np.nan))
-    return np.sqrt(1 / (4 * np.log(2))) * log_hl.rolling(window, min_periods=1).std() * np.sqrt(252)
+    return (
+        np.sqrt(1 / (4 * np.log(2)))
+        * log_hl.rolling(window, min_periods=1).std()
+        * np.sqrt(252)
+    )
 
 
-def garman_klass_vol(open_: pd.Series, high: pd.Series, low: pd.Series, close: pd.Series, window: int = 20) -> pd.Series:
+def garman_klass_vol(
+    open_: pd.Series,
+    high: pd.Series,
+    low: pd.Series,
+    close: pd.Series,
+    window: int = 20,
+) -> pd.Series:
     """Garman-Klass波动率估计"""
     log_hl = np.log(high / low.replace(0, np.nan))
     log_ho = np.log(high / open_.replace(0, np.nan))
     log_lo = np.log(low / open_.replace(0, np.nan))
     log_co = np.log(close / open_.replace(0, np.nan))
-    gk = 0.5 * log_hl ** 2 - (2 * np.log(2) - 1) * log_co ** 2
+    gk = 0.5 * log_hl**2 - (2 * np.log(2) - 1) * log_co**2
     return np.sqrt(gk.rolling(window, min_periods=1).mean()) * np.sqrt(252)
 
 
@@ -923,24 +951,32 @@ def kurtosis(close: pd.Series, window: int = 20) -> pd.Series:
     return close.pct_change(fill_method=None).rolling(window, min_periods=1).kurt()
 
 
-def body_ratio(open_: pd.Series, high: pd.Series, low: pd.Series, close: pd.Series) -> pd.Series:
+def body_ratio(
+    open_: pd.Series, high: pd.Series, low: pd.Series, close: pd.Series
+) -> pd.Series:
     """K线实体占比 = (close - open) / (high - low)"""
     return (close - open_) / (high - low).replace(0, np.nan)
 
 
-def upper_shadow_ratio(high: pd.Series, low: pd.Series, open_: pd.Series, close: pd.Series) -> pd.Series:
+def upper_shadow_ratio(
+    high: pd.Series, low: pd.Series, open_: pd.Series, close: pd.Series
+) -> pd.Series:
     """上影线占比"""
     body_high = pd.concat([open_, close], axis=1).max(axis=1)
     return (high - body_high) / (high - low).replace(0, np.nan)
 
 
-def lower_shadow_ratio(low: pd.Series, high: pd.Series, open_: pd.Series, close: pd.Series) -> pd.Series:
+def lower_shadow_ratio(
+    low: pd.Series, high: pd.Series, open_: pd.Series, close: pd.Series
+) -> pd.Series:
     """下影线占比"""
     body_low = pd.concat([open_, close], axis=1).min(axis=1)
     return (body_low - low) / (high - low).replace(0, np.nan)
 
 
-def close_location_value(high: pd.Series, low: pd.Series, close: pd.Series) -> pd.Series:
+def close_location_value(
+    high: pd.Series, low: pd.Series, close: pd.Series
+) -> pd.Series:
     """收盘价在K线中的位置 (0-1)"""
     return (close - low) / (high - low).replace(0, np.nan)
 
@@ -955,7 +991,9 @@ def close_open_ratio(close: pd.Series, open_: pd.Series) -> pd.Series:
     return close / open_.replace(0, np.nan)
 
 
-def ma_multi_align(close: pd.Series, windows: tuple[int, ...] = (5, 10, 20, 60)) -> pd.Series:
+def ma_multi_align(
+    close: pd.Series, windows: tuple[int, ...] = (5, 10, 20, 60)
+) -> pd.Series:
     """均线多头排列得分：∑(ma_short > ma_long)，全部排列=1"""
     mas = {w: ma(close, w) for w in windows}
     align = pd.Series(1.0, index=close.index)
@@ -970,15 +1008,20 @@ def force_index(close: pd.Series, volume: pd.Series) -> pd.Series:
     return (close - close.shift(1)) * volume
 
 
-def cmf_20(high: pd.Series, low: pd.Series, close: pd.Series, volume: pd.Series) -> pd.Series:
+def cmf_20(
+    high: pd.Series, low: pd.Series, close: pd.Series, volume: pd.Series
+) -> pd.Series:
     """Chaikin Money Flow (20日)"""
     mfm = ((close - low) - (high - close)) / (high - low).replace(0, np.nan)
     mfv = mfm * volume
-    return mfv.rolling(20, min_periods=1).sum() / volume.rolling(20, min_periods=1).sum()
+    return (
+        mfv.rolling(20, min_periods=1).sum() / volume.rolling(20, min_periods=1).sum()
+    )
 
 
 def percentile_rank(close: pd.Series, window: int = 20) -> pd.Series:
     """价格在窗口中的百分位排名"""
+
     def _pr(x):
         if len(x) < 2:
             return np.nan

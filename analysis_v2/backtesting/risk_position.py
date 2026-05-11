@@ -52,7 +52,6 @@ def volatility_target_position(
     window: int = 20,
     end_date: str | None = None,
 ) -> float:
-
     vol_data = compute_volatility_summary(symbol, window=window, end_date=end_date)
     current_vol = vol_data["volatility"]
 
@@ -83,7 +82,9 @@ def atr_position_size(
         }
 
     current_price = df["close"].iloc[-1]
-    stop_loss_data = compute_atr_stop_loss(symbol, multiplier=atr_multiplier, end_date=end_date)
+    stop_loss_data = compute_atr_stop_loss(
+        symbol, multiplier=atr_multiplier, end_date=end_date
+    )
     stop_loss = stop_loss_data["stop_loss_price"]
 
     max_loss = total_capital * risk_per_trade

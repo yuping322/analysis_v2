@@ -3,6 +3,7 @@
 
 检测价格与指标之间的背离
 """
+
 from __future__ import annotations
 
 import pandas as pd
@@ -16,11 +17,11 @@ def _find_local_extrema(
 ) -> tuple[pd.Series, pd.Series]:
     """
     找局部极值点（向量化实现）
-    
+
     Args:
         series: 数据序列
         window: 判断窗口
-    
+
     Returns:
         (局部高点, 局部低点) 布尔序列
     """
@@ -34,8 +35,16 @@ def _find_local_extrema(
 
     # For a point to be a local high, it must equal rolling_max AND be strictly greater than neighbors
     # Using shift to compare with neighbors ensures monotonic series don't get false positives
-    local_high = (series == rolling_max) & (series > series.shift(1)) & (series >= series.shift(-1))
-    local_low = (series == rolling_min) & (series < series.shift(1)) & (series <= series.shift(-1))
+    local_high = (
+        (series == rolling_max)
+        & (series > series.shift(1))
+        & (series >= series.shift(-1))
+    )
+    local_low = (
+        (series == rolling_min)
+        & (series < series.shift(1))
+        & (series <= series.shift(-1))
+    )
 
     local_high.iloc[:window] = False
     local_low.iloc[:window] = False
@@ -77,7 +86,9 @@ class RSIDivergenceSignal(SignalBase):
             )
 
         if "close" not in df.columns:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         close = df["close"]
         rsi_value = rsi(close, self.window)
@@ -101,7 +112,9 @@ class RSIDivergenceSignal(SignalBase):
             ):
                 # 基于价格与 RSI 背离幅度动态计算信号强度
                 _price_pct = close.loc[last_high_idx] / close.loc[prev_high_idx] - 1
-                _rsi_pct = (rsi_value.loc[last_high_idx] - rsi_value.loc[prev_high_idx]) / 100
+                _rsi_pct = (
+                    rsi_value.loc[last_high_idx] - rsi_value.loc[prev_high_idx]
+                ) / 100
                 _strength = min(abs(_price_pct - _rsi_pct) * 5, 1.0)
                 signals.append(
                     {
@@ -132,7 +145,9 @@ class RSIDivergenceSignal(SignalBase):
                 and rsi_value.loc[last_low_idx] > rsi_value.loc[prev_low_idx]
             ):
                 _price_pct = close.loc[last_low_idx] / close.loc[prev_low_idx] - 1
-                _rsi_pct = (rsi_value.loc[last_low_idx] - rsi_value.loc[prev_low_idx]) / 100
+                _rsi_pct = (
+                    rsi_value.loc[last_low_idx] - rsi_value.loc[prev_low_idx]
+                ) / 100
                 _strength = min(abs(_price_pct - _rsi_pct) * 5, 1.0)
                 signals.append(
                     {
@@ -189,7 +204,9 @@ class MACDDivergenceSignal(SignalBase):
             )
 
         if "close" not in df.columns:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         close = df["close"]
         dif, dea, hist = macd(close)
@@ -211,7 +228,9 @@ class MACDDivergenceSignal(SignalBase):
                 and hist.loc[last_high_idx] < hist.loc[prev_high_idx]
             ):
                 _price_pct = close.loc[last_high_idx] / close.loc[prev_high_idx] - 1
-                _hist_diff = (hist.loc[last_high_idx] - hist.loc[prev_high_idx]) / max(abs(hist.loc[prev_high_idx]), 1e-8)
+                _hist_diff = (hist.loc[last_high_idx] - hist.loc[prev_high_idx]) / max(
+                    abs(hist.loc[prev_high_idx]), 1e-8
+                )
                 _strength = min(abs(_price_pct - _hist_diff), 1.0)
                 signals.append(
                     {
@@ -239,7 +258,9 @@ class MACDDivergenceSignal(SignalBase):
                 and hist.loc[last_low_idx] > hist.loc[prev_low_idx]
             ):
                 _price_pct = close.loc[last_low_idx] / close.loc[prev_low_idx] - 1
-                _hist_diff = (hist.loc[last_low_idx] - hist.loc[prev_low_idx]) / max(abs(hist.loc[prev_low_idx]), 1e-8)
+                _hist_diff = (hist.loc[last_low_idx] - hist.loc[prev_low_idx]) / max(
+                    abs(hist.loc[prev_low_idx]), 1e-8
+                )
                 _strength = min(abs(_price_pct - _hist_diff), 1.0)
                 signals.append(
                     {

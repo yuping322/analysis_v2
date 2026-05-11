@@ -17,6 +17,7 @@ Demo flow:
     5. RealtimeSignalRunner bridges to signal detection
     6. Print statistics
 """
+
 from __future__ import annotations
 
 import logging
@@ -52,9 +53,11 @@ def run_demo(mode: str = "auto", duration: int = 30):
 
     def on_bar(bar):
         stats["bar_count"] += 1
-        print(f"  📊 BAR {bar.symbol} {bar.freq}: "
-              f"O={bar.open:.2f} H={bar.high:.2f} L={bar.low:.2f} "
-              f"C={bar.close:.2f} V={bar.volume}")
+        print(
+            f"  📊 BAR {bar.symbol} {bar.freq}: "
+            f"O={bar.open:.2f} H={bar.high:.2f} L={bar.low:.2f} "
+            f"C={bar.close:.2f} V={bar.volume}"
+        )
 
     bar_builder.on_bar_completed = on_bar
 
@@ -91,15 +94,15 @@ def run_demo(mode: str = "auto", duration: int = 30):
         time.sleep(1)
         if i % 5 == 0:
             tc = tick_buffer.tick_counts
-            print(f"   [{i+1}s] ticks: {tc}")
+            print(f"   [{i + 1}s] ticks: {tc}")
 
     # --- Cleanup ---
     ds.unsubscribe()
     bar_builder.flush()
 
-    print(f"\n{'='*50}")
+    print(f"\n{'=' * 50}")
     print("📊 DEMO RESULTS")
-    print(f"{'='*50}")
+    print(f"{'=' * 50}")
     print(f"   Total ticks: {stats['tick_count']}")
     print(f"   Total bars:  {stats['bar_count']}")
     print(f"   Duration:    {time.time() - stats['start_time']:.1f}s")
@@ -112,7 +115,7 @@ def run_demo(mode: str = "auto", duration: int = 30):
     DataSourceContext.set_data_source(hybrid)
     print("   HybridDataSource set as global source ✅")
 
-    print(f"\n{'='*50}")
+    print(f"\n{'=' * 50}")
     print("🏁 Demo complete!")
     return stats
 
@@ -146,21 +149,25 @@ def _run_simulation(bar_builder, tick_buffer, duration=10):
 
         if i % 5 == 0:
             tc = {s: tick_count // len(symbols) for s in symbols}
-            print(f"   [{i//2}s] ticks: ~{tc}")
+            print(f"   [{i // 2}s] ticks: ~{tc}")
 
     bar_builder.flush()
 
-    print(f"\n{'='*50}")
+    print(f"\n{'=' * 50}")
     print("📊 SIMULATION RESULTS")
-    print(f"{'='*50}")
+    print(f"{'=' * 50}")
     print(f"   Total ticks generated: {tick_count}")
-    print(f"{'='*50}")
+    print(f"{'=' * 50}")
     print("🏁 Demo complete!")
-    return {"tick_count": tick_count, "bar_count": len(bar_builder._bars) if hasattr(bar_builder, "_bars") else 0}
+    return {
+        "tick_count": tick_count,
+        "bar_count": len(bar_builder._bars) if hasattr(bar_builder, "_bars") else 0,
+    }
 
 
-def replay_history(symbol: str = "000001", date: str = "20260428",
-                   max_ticks: int = 800) -> dict:
+def replay_history(
+    symbol: str = "000001", date: str = "20260428", max_ticks: int = 800
+) -> dict:
     """用通达信真实历史逐笔数据回放仿真。
 
     从 mootdx 获取指定股票、指定日期的历史逐笔成交数据，
@@ -180,7 +187,9 @@ def replay_history(symbol: str = "000001", date: str = "20260428",
     from .types import TickEvent
 
     ds = DataSourceContext.create_realtime_source(
-        bestip=False, timeout=8, multithread=False,
+        bestip=False,
+        timeout=8,
+        multithread=False,
         server=("110.41.147.114", 7709),
     )
     if not ds.is_available():
@@ -244,10 +253,19 @@ def replay_history(symbol: str = "000001", date: str = "20260428",
             tick_count += 1
 
             # 通过管道
-            buf.append(code, pd.DataFrame([{
-                "price": tick.price, "vol": tick.volume,
-                "amount": tick.amount, "time": h * 10000 + m * 100,
-            }]))
+            buf.append(
+                code,
+                pd.DataFrame(
+                    [
+                        {
+                            "price": tick.price,
+                            "vol": tick.volume,
+                            "amount": tick.amount,
+                            "time": h * 10000 + m * 100,
+                        }
+                    ]
+                ),
+            )
             bb.on_tick(tick)
 
         except (ValueError, TypeError, KeyError):
@@ -256,9 +274,9 @@ def replay_history(symbol: str = "000001", date: str = "20260428",
     bb.flush()
 
     # 统计
-    print(f"\n{'='*50}")
+    print(f"\n{'=' * 50}")
     print(f"📊 回放结果 — {symbol} {date}")
-    print(f"{'='*50}")
+    print(f"{'=' * 50}")
     print(f"   总 tick 数:     {tick_count}")
     print(f"   缓冲区 tick 数: {sum(buf.tick_counts.values())}")
     print(f"   生成 bar 数:    {len(bars)}")
@@ -268,11 +286,13 @@ def replay_history(symbol: str = "000001", date: str = "20260428",
     if bars:
         print("\n   最近 3 个 bar:")
         for b in bars[-3:]:
-            print(f"     {b.timestamp.strftime('%H:%M')} {b.freq:4s} "
-                  f"O={b.open:.2f} H={b.high:.2f} L={b.low:.2f} "
-                  f"C={b.close:.2f} V={b.volume}")
+            print(
+                f"     {b.timestamp.strftime('%H:%M')} {b.freq:4s} "
+                f"O={b.open:.2f} H={b.high:.2f} L={b.low:.2f} "
+                f"C={b.close:.2f} V={b.volume}"
+            )
 
-    print(f"\n{'='*50}")
+    print(f"\n{'=' * 50}")
     print("🏁 回放完成!")
     return {
         "tick_count": tick_count,
@@ -287,6 +307,7 @@ def _patch_trading_calendar():
     import pandas as pd
 
     from ..data import DataSourceContext
+
     try:
         ds = DataSourceContext.get_data_source()
         ds.get_trading_calendar = lambda **kw: pd.DatetimeIndex([])
@@ -298,15 +319,14 @@ def _patch_trading_calendar():
         pass
 
 
-def _verify_one(symbol: str, date: str, max_ticks: int,
-                silent: bool = False) -> dict:
+def _verify_one(symbol: str, date: str, max_ticks: int, silent: bool = False) -> dict:
     """单只股票验证（静默模式用于并行）。"""
     import time
 
     from .replay_verifier import ReplayVerifier
 
     if not silent:
-        print(f"\n{'='*60}\n  [{symbol}]\n{'='*60}")
+        print(f"\n{'=' * 60}\n  [{symbol}]\n{'=' * 60}")
 
     verifier = ReplayVerifier(symbol=symbol, date=date, max_ticks=max_ticks)
     try:
@@ -318,16 +338,20 @@ def _verify_one(symbol: str, date: str, max_ticks: int,
         bl_m = len(bl.minute_signals) if bl else 0
         bl_d = len(bl.daily_signals) if bl else 0
         if not silent:
-            print(f"     Baseline 完成: {bl_m} 个分钟信号, {bl_d} 个日线信号 "
-                  f"({time.time()-t0:.1f}s)")
+            print(
+                f"     Baseline 完成: {bl_m} 个分钟信号, {bl_d} 个日线信号 "
+                f"({time.time() - t0:.1f}s)"
+            )
 
         if not silent:
             print("\n🔄  阶段二: 增量回放...")
         t0 = time.time()
         verifier.run_replay()
         if not silent:
-            print(f"     回放完成: {len(verifier._bar_timeline)} 根 bar "
-                  f"({time.time()-t0:.1f}s)")
+            print(
+                f"     回放完成: {len(verifier._bar_timeline)} 根 bar "
+                f"({time.time() - t0:.1f}s)"
+            )
 
         if not silent:
             print("\n⚖️   阶段三: 对比验证...")
@@ -339,14 +363,23 @@ def _verify_one(symbol: str, date: str, max_ticks: int,
         if not silent:
             print(f"  ❌ 验证失败: {type(e).__name__}: {e}")
         verifier.close()
-        return {"symbol": symbol, "date": date, "ticks": max_ticks,
-                "baseline_count": 0, "replay_count": 0,
-                "matched": 0, "mismatched": 0,
-                "missing_in_baseline": 0, "missing_in_replay": 0}
+        return {
+            "symbol": symbol,
+            "date": date,
+            "ticks": max_ticks,
+            "baseline_count": 0,
+            "replay_count": 0,
+            "matched": 0,
+            "mismatched": 0,
+            "missing_in_baseline": 0,
+            "missing_in_replay": 0,
+        }
 
     verifier.close()
     return {
-        "symbol": symbol, "date": date, "ticks": max_ticks,
+        "symbol": symbol,
+        "date": date,
+        "ticks": max_ticks,
         "baseline_count": report.baseline_count,
         "replay_count": report.replay_count,
         "matched": report.matched,
@@ -356,8 +389,9 @@ def _verify_one(symbol: str, date: str, max_ticks: int,
     }
 
 
-def verify_replay(symbol: str = "000001", date: str = "20260428",
-                  max_ticks: int = 800) -> dict:
+def verify_replay(
+    symbol: str = "000001", date: str = "20260428", max_ticks: int = 800
+) -> dict:
     """回放逐笔成交数据，运行增量信号检测，并与数据库基线对比验证。
 
     Usage:
@@ -368,12 +402,13 @@ def verify_replay(symbol: str = "000001", date: str = "20260428",
     """
     _patch_trading_calendar()
     print(f"\n🔍 实时因子验证: {symbol} {date} (max_ticks={max_ticks})")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
     return _verify_one(symbol, date, max_ticks, silent=False)
 
 
-def batch_verify(symbols_str: str = "watchlist", date: str = "20260428",
-                 max_ticks: int = 800) -> list:
+def batch_verify(
+    symbols_str: str = "watchlist", date: str = "20260428", max_ticks: int = 800
+) -> list:
     """批量验证多只股票，每只输出独立对比报告 + 逐bar时间线 + 汇总表格。
     超过 8 只自动启用 4 线程并行加速。
 
@@ -397,7 +432,7 @@ def batch_verify(symbols_str: str = "watchlist", date: str = "20260428",
         symbols = [s.strip() for s in symbols_str.split(",") if s.strip()]
 
     print(f"\n🔍 批量实时因子验证: {len(symbols)} 只股票, {date}")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
 
     all_stats = []
     for symbol in symbols:
@@ -405,13 +440,17 @@ def batch_verify(symbols_str: str = "watchlist", date: str = "20260428",
         all_stats.append(s)
 
     # ── 汇总表格 ──
-    print(f"\n{'='*72}")
+    print(f"\n{'=' * 72}")
     print(f"  📊 批量验证汇总 ({len(symbols)} stocks)")
-    print(f"{'='*72}")
-    hdr = (f"  {'Symbol':<8} {'Baseline':>8} {'Replay':>8} {'Match':>8} "
-           f"{'Mismatch':>8} {'BL Only':>8} {'RP Only':>8}")
-    sep = (f"  {'-'*6:<8} {'-'*6:>8} {'-'*6:>8} {'-'*6:>8} "
-           f"{'-'*6:>8} {'-'*6:>8} {'-'*6:>8}")
+    print(f"{'=' * 72}")
+    hdr = (
+        f"  {'Symbol':<8} {'Baseline':>8} {'Replay':>8} {'Match':>8} "
+        f"{'Mismatch':>8} {'BL Only':>8} {'RP Only':>8}"
+    )
+    sep = (
+        f"  {'-' * 6:<8} {'-' * 6:>8} {'-' * 6:>8} {'-' * 6:>8} "
+        f"{'-' * 6:>8} {'-' * 6:>8} {'-' * 6:>8}"
+    )
     print(hdr)
     print(sep)
 
@@ -423,20 +462,28 @@ def batch_verify(symbols_str: str = "watchlist", date: str = "20260428",
         mm = s.get("mismatched", 0)
         blo = s.get("missing_in_replay", 0)
         rpo = s.get("missing_in_baseline", 0)
-        t_bl += bl; t_rp += rp; t_m += m
-        t_mm += mm; t_blo += blo; t_rpo += rpo
+        t_bl += bl
+        t_rp += rp
+        t_m += m
+        t_mm += mm
+        t_blo += blo
+        t_rpo += rpo
         print(f"  {s['symbol']:<8} {bl:>8} {rp:>8} {m:>8} {mm:>8} {blo:>8} {rpo:>8}")
 
     print(sep)
-    print(f"  {'TOTAL':<8} {t_bl:>8} {t_rp:>8} {t_m:>8} {t_mm:>8} {t_blo:>8} {t_rpo:>8}")
-    print(f"{'='*72}")
+    print(
+        f"  {'TOTAL':<8} {t_bl:>8} {t_rp:>8} {t_m:>8} {t_mm:>8} {t_blo:>8} {t_rpo:>8}"
+    )
+    print(f"{'=' * 72}")
 
     return all_stats
 
 
-def multi_day_batch_verify(symbols_str: str = "watchlist",
-                           start_date: str = "20260424",
-                           end_date: str = "20260430") -> None:
+def multi_day_batch_verify(
+    symbols_str: str = "watchlist",
+    start_date: str = "20260424",
+    end_date: str = "20260430",
+) -> None:
     """多日批量验证：对指定日期范围内每个交易日运行信号检测，
     产出日间一致性分析报告（含信号密度、重复触发率、方向比等质量指标）。
 
@@ -455,8 +502,10 @@ def multi_day_batch_verify(symbols_str: str = "watchlist",
 
     dates = generate_calendar_dates(start_date, end_date)
 
-    print(f"\n🔍 多日批量信号验证: {len(symbols)} 只股票, {len(dates)} 天 "
-          f"({start_date} → {end_date})")
+    print(
+        f"\n🔍 多日批量信号验证: {len(symbols)} 只股票, {len(dates)} 天 "
+        f"({start_date} → {end_date})"
+    )
     print(f"{'=' * 60}")
 
     mv = MultiDayVerifier(symbols=symbols, dates=dates)
@@ -476,10 +525,12 @@ if __name__ == "__main__":
 
         # Detect date range "20260424-20260430"
         from .multi_day_verifier import detect_date_range
+
         dr = detect_date_range(date_arg) if "-" in date_arg else None
         if dr:
-            multi_day_batch_verify(symbols_str=symbols_str,
-                                   start_date=dr[0], end_date=dr[1])
+            multi_day_batch_verify(
+                symbols_str=symbols_str, start_date=dr[0], end_date=dr[1]
+            )
         elif "," in symbols_str or symbols_str.lower() == "watchlist":
             batch_verify(symbols_str=symbols_str, date=date_arg, max_ticks=max_ticks)
         else:
@@ -490,11 +541,16 @@ if __name__ == "__main__":
         replay_history(symbol=symbol, date=date)
     elif mode == "calibrate":
         from .calibrate_pipeline import run_pipeline
+
         days = int(sys.argv[2]) if len(sys.argv) > 2 else 20
-        run_pipeline(symbol=sys.argv[3] if len(sys.argv) > 3 else "000001",
-                     days=days, quick="--quick" in sys.argv)
+        run_pipeline(
+            symbol=sys.argv[3] if len(sys.argv) > 3 else "000001",
+            days=days,
+            quick="--quick" in sys.argv,
+        )
     elif mode == "calibrate-quick":
         from .calibrate_pipeline import run_pipeline
+
         run_pipeline(days=5, quick=True)
     else:
         duration = int(sys.argv[2]) if len(sys.argv) > 2 else 30

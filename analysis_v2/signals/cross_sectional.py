@@ -8,6 +8,7 @@
 - 北向资金信号
 - 机构调研信号
 """
+
 from __future__ import annotations
 
 import logging
@@ -21,7 +22,9 @@ from .base import SignalBase
 logger = logging.getLogger(__name__)
 
 
-_EMPTY_SIGNAL = pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+_EMPTY_SIGNAL = pd.DataFrame(
+    columns=["date", "type", "direction", "strength", "metadata"]
+)
 
 
 def _normalize_date(date: str | None) -> str:
@@ -71,7 +74,10 @@ class IndustryMomentumSignal(SignalBase):
                         end_date=end_date,
                     )
                     if df is not None and len(df) >= self.window:
-                        ret = df["close"].iloc[-1] / df["close"].iloc[-self.window - 1] - 1
+                        ret = (
+                            df["close"].iloc[-1] / df["close"].iloc[-self.window - 1]
+                            - 1
+                        )
                         returns[industry] = ret
                 except Exception:
                     continue
@@ -92,22 +98,26 @@ class IndustryMomentumSignal(SignalBase):
             for industry, ret in ret_series.items():
                 if ret >= threshold:
                     strength = safe_divide(ret - median_ret, max_ret, fill_value=0.0)
-                    signals.append({
-                        "date": end_date,
-                        "type": "momentum_leader",
-                        "direction": "buy",
-                        "strength": min(1.0, abs(strength)),
-                        "metadata": {"industry": industry, "return": ret},
-                    })
+                    signals.append(
+                        {
+                            "date": end_date,
+                            "type": "momentum_leader",
+                            "direction": "buy",
+                            "strength": min(1.0, abs(strength)),
+                            "metadata": {"industry": industry, "return": ret},
+                        }
+                    )
                 elif ret <= low_threshold:
                     strength = safe_divide(median_ret - ret, max_abs, fill_value=0.0)
-                    signals.append({
-                        "date": end_date,
-                        "type": "momentum_laggard",
-                        "direction": "sell",
-                        "strength": min(1.0, abs(strength)),
-                        "metadata": {"industry": industry, "return": ret},
-                    })
+                    signals.append(
+                        {
+                            "date": end_date,
+                            "type": "momentum_laggard",
+                            "direction": "sell",
+                            "strength": min(1.0, abs(strength)),
+                            "metadata": {"industry": industry, "return": ret},
+                        }
+                    )
 
             return pd.DataFrame(signals)
 
@@ -156,7 +166,12 @@ class SectorRelativeSignal(SignalBase):
                 end_date=end_date,
             )
 
-            if stock_df is None or ind_df is None or len(stock_df) < self.window or len(ind_df) < self.window:
+            if (
+                stock_df is None
+                or ind_df is None
+                or len(stock_df) < self.window
+                or len(ind_df) < self.window
+            ):
                 return _EMPTY_SIGNAL
 
             stock_ret = stock_df["close"].iloc[-1] / stock_df["close"].iloc[0] - 1
@@ -165,21 +180,35 @@ class SectorRelativeSignal(SignalBase):
 
             signals = []
             if alpha > 0.1:
-                signals.append({
-                    "date": end_date,
-                    "type": "stock_alpha",
-                    "direction": "buy",
-                    "strength": min(1.0, safe_divide(alpha, 0.3, fill_value=0.0)),
-                    "metadata": {"stock_return": stock_ret, "industry_return": ind_ret, "alpha": alpha, "industry": industry},
-                })
+                signals.append(
+                    {
+                        "date": end_date,
+                        "type": "stock_alpha",
+                        "direction": "buy",
+                        "strength": min(1.0, safe_divide(alpha, 0.3, fill_value=0.0)),
+                        "metadata": {
+                            "stock_return": stock_ret,
+                            "industry_return": ind_ret,
+                            "alpha": alpha,
+                            "industry": industry,
+                        },
+                    }
+                )
             elif alpha < -0.1:
-                signals.append({
-                    "date": end_date,
-                    "type": "stock_alpha",
-                    "direction": "sell",
-                    "strength": min(1.0, safe_divide(-alpha, 0.3, fill_value=0.0)),
-                    "metadata": {"stock_return": stock_ret, "industry_return": ind_ret, "alpha": alpha, "industry": industry},
-                })
+                signals.append(
+                    {
+                        "date": end_date,
+                        "type": "stock_alpha",
+                        "direction": "sell",
+                        "strength": min(1.0, safe_divide(-alpha, 0.3, fill_value=0.0)),
+                        "metadata": {
+                            "stock_return": stock_ret,
+                            "industry_return": ind_ret,
+                            "alpha": alpha,
+                            "industry": industry,
+                        },
+                    }
+                )
 
             return pd.DataFrame(signals)
 
@@ -234,37 +263,56 @@ class LimitUpDownSignal(SignalBase):
             consecutive_up = 0
             if stock_df is not None and len(stock_df) > 1:
                 for i in range(len(stock_df) - 1, 0, -1):
-                    if stock_df["close"].iloc[i] >= stock_df["close"].iloc[i - 1] * 1.095:
+                    if (
+                        stock_df["close"].iloc[i]
+                        >= stock_df["close"].iloc[i - 1] * 1.095
+                    ):
                         consecutive_up += 1
                     else:
                         break
 
             signals = []
             if in_up_pool and consecutive_up >= self.consecutive_limit:
-                signals.append({
-                    "date": end_date,
-                    "type": "limit_exhaustion",
-                    "direction": "sell",
-                    "strength": min(1.0, safe_divide(consecutive_up, 10, fill_value=0.0)),
-                    "metadata": {"consecutive_up": consecutive_up, "in_up_pool": True},
-                })
+                signals.append(
+                    {
+                        "date": end_date,
+                        "type": "limit_exhaustion",
+                        "direction": "sell",
+                        "strength": min(
+                            1.0, safe_divide(consecutive_up, 10, fill_value=0.0)
+                        ),
+                        "metadata": {
+                            "consecutive_up": consecutive_up,
+                            "in_up_pool": True,
+                        },
+                    }
+                )
             elif not in_up_pool and consecutive_up >= self.consecutive_limit:
-                signals.append({
-                    "date": end_date,
-                    "type": "weak_limit_signal",
-                    "direction": "weak_signal",
-                    "strength": min(1.0, safe_divide(consecutive_up, 10, fill_value=0.0)),
-                    "metadata": {"consecutive_up": consecutive_up, "in_up_pool": False},
-                })
+                signals.append(
+                    {
+                        "date": end_date,
+                        "type": "weak_limit_signal",
+                        "direction": "weak_signal",
+                        "strength": min(
+                            1.0, safe_divide(consecutive_up, 10, fill_value=0.0)
+                        ),
+                        "metadata": {
+                            "consecutive_up": consecutive_up,
+                            "in_up_pool": False,
+                        },
+                    }
+                )
 
             if in_down_pool:
-                signals.append({
-                    "date": end_date,
-                    "type": "limit_down",
-                    "direction": "sell",
-                    "strength": 1.0,
-                    "metadata": {"in_down_pool": True},
-                })
+                signals.append(
+                    {
+                        "date": end_date,
+                        "type": "limit_down",
+                        "direction": "sell",
+                        "strength": 1.0,
+                        "metadata": {"in_down_pool": True},
+                    }
+                )
 
             if signals:
                 return pd.DataFrame(signals)
@@ -310,27 +358,47 @@ class NorthFlowSignal(SignalBase):
             if len(recent) < 5:
                 return _EMPTY_SIGNAL
 
-            net_col = "net_inflow" if "net_inflow" in recent.columns else "north_net_inflow"
+            net_col = (
+                "net_inflow" if "net_inflow" in recent.columns else "north_net_inflow"
+            )
             total_net = recent[net_col].sum()
-            recent_trend = recent[net_col].iloc[-5:].mean() - recent[net_col].iloc[:5].mean()
+            recent_trend = (
+                recent[net_col].iloc[-5:].mean() - recent[net_col].iloc[:5].mean()
+            )
 
             signals = []
             if total_net > self.threshold and recent_trend > 0:
-                signals.append({
-                    "date": end_date,
-                    "type": "north_bullish",
-                    "direction": "buy",
-                    "strength": min(1.0, safe_divide(total_net, self.threshold * 5, fill_value=0.0)),
-                    "metadata": {"total_net_inflow": total_net, "trend": recent_trend},
-                })
+                signals.append(
+                    {
+                        "date": end_date,
+                        "type": "north_bullish",
+                        "direction": "buy",
+                        "strength": min(
+                            1.0,
+                            safe_divide(total_net, self.threshold * 5, fill_value=0.0),
+                        ),
+                        "metadata": {
+                            "total_net_inflow": total_net,
+                            "trend": recent_trend,
+                        },
+                    }
+                )
             elif total_net < -self.threshold:
-                signals.append({
-                    "date": end_date,
-                    "type": "north_bearish",
-                    "direction": "sell",
-                    "strength": min(1.0, safe_divide(-total_net, self.threshold * 5, fill_value=0.0)),
-                    "metadata": {"total_net_inflow": total_net, "trend": recent_trend},
-                })
+                signals.append(
+                    {
+                        "date": end_date,
+                        "type": "north_bearish",
+                        "direction": "sell",
+                        "strength": min(
+                            1.0,
+                            safe_divide(-total_net, self.threshold * 5, fill_value=0.0),
+                        ),
+                        "metadata": {
+                            "total_net_inflow": total_net,
+                            "trend": recent_trend,
+                        },
+                    }
+                )
 
             return pd.DataFrame(signals)
 
@@ -375,13 +443,25 @@ class InstitutionalFlowSignal(SignalBase):
 
             signals = []
             if recent_visits > self.visit_count:
-                signals.append({
-                    "date": end_date,
-                    "type": "institutional_attention",
-                    "direction": "buy",
-                    "strength": min(1.0, safe_divide(recent_visits - self.visit_count, self.visit_count * 2, fill_value=0.0)),
-                    "metadata": {"visit_count": recent_visits, "threshold": self.visit_count},
-                })
+                signals.append(
+                    {
+                        "date": end_date,
+                        "type": "institutional_attention",
+                        "direction": "buy",
+                        "strength": min(
+                            1.0,
+                            safe_divide(
+                                recent_visits - self.visit_count,
+                                self.visit_count * 2,
+                                fill_value=0.0,
+                            ),
+                        ),
+                        "metadata": {
+                            "visit_count": recent_visits,
+                            "threshold": self.visit_count,
+                        },
+                    }
+                )
 
             return pd.DataFrame(signals)
 

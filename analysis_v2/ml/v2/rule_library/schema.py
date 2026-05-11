@@ -1,6 +1,7 @@
 """
 规则库数据结构。所有字段都能从 YAML 映射过来。
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -14,6 +15,7 @@ class Rule:
     （允许中文别名，在 loader 中会解析到真实 CSV 列），
     params 是其他参数（value / low / high / pct / ascending…）。
     """
+
     op: str
     column: str = ""
     params: dict[str, Any] = field(default_factory=dict)
@@ -40,6 +42,7 @@ class Strategy:
       stage1_top_pct  — 两阶段选股时的第一阶段比例；None 表示单阶段。
       stage1_sort     — 第一阶段排序键（默认按 prediction，若无则按第一个 soft_filter）。
     """
+
     name: str
     hard_filters: list[Rule] = field(default_factory=list)
     soft_filters: list[Rule] = field(default_factory=list)
@@ -70,6 +73,7 @@ class Strategy:
 @dataclass
 class FilterChoice:
     """搜索空间里一个"过滤槽"，可以从若干备选规则里选一个（或空)。"""
+
     name: str
     variants: list[Rule | None]  # 允许含 None 表示"跳过"
 
@@ -86,6 +90,7 @@ class SearchSpace:
       max_combinations — 最多展开多少条策略（超过则随机采样）。
       rebalance_weeks  — 调仓周期（固定，不参与搜索）。
     """
+
     base_filters: list[Rule] = field(default_factory=list)
     filter_choices: list[FilterChoice] = field(default_factory=list)
     sort_keys: list[Rule] = field(default_factory=list)

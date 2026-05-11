@@ -1,4 +1,5 @@
 """Backtest results export module."""
+
 from __future__ import annotations
 
 import json
@@ -21,26 +22,34 @@ def export_to_parquet(result: BacktestResult, path: str) -> None:
 def export_to_json(result: BacktestResult, path: str) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(result.to_dict(), indent=2, ensure_ascii=False), encoding="utf-8")
+    path.write_text(
+        json.dumps(result.to_dict(), indent=2, ensure_ascii=False), encoding="utf-8"
+    )
 
 
 def export_to_markdown(result: BacktestResult, path: str | None = None) -> str:
     from analysis_v2.visualization.markdown_report import MarkdownReportGenerator
+
     equity = pd.Series(result.equity_curve)
     returns = equity.pct_change().dropna()
     var_95 = float(returns.quantile(0.05)) if len(returns) >= 2 else 0.0
-    cvar_95 = float(returns[returns <= var_95].mean()) if len(returns[returns <= var_95]) > 0 else 0.0
+    cvar_95 = (
+        float(returns[returns <= var_95].mean())
+        if len(returns[returns <= var_95]) > 0
+        else 0.0
+    )
     skew = float(returns.skew()) if len(returns) >= 3 else 0.0
     kurt = float(returns.kurtosis()) if len(returns) >= 4 else 0.0
     gen = MarkdownReportGenerator(result)
-    md = (gen
-          .add_overview()
-          .add_benchmark_comparison()
-          .add_risk_metrics()
-          .add_var_metrics(var_95, cvar_95, skew, kurt)
-          .add_period_breakdown()
-          .add_trade_analysis()
-          .generate())
+    md = (
+        gen.add_overview()
+        .add_benchmark_comparison()
+        .add_risk_metrics()
+        .add_var_metrics(var_95, cvar_95, skew, kurt)
+        .add_period_breakdown()
+        .add_trade_analysis()
+        .generate()
+    )
     if path:
         p = Path(path)
         p.parent.mkdir(parents=True, exist_ok=True)
@@ -48,7 +57,9 @@ def export_to_markdown(result: BacktestResult, path: str | None = None) -> str:
     return md
 
 
-def export_comparison_to_markdown(results: dict[str, BacktestResult], path: str | None = None) -> str:
+def export_comparison_to_markdown(
+    results: dict[str, BacktestResult], path: str | None = None
+) -> str:
     names = list(results.keys())
     lines: list[str] = []
     lines.append("# Strategy Comparison Report")
@@ -88,9 +99,11 @@ def export_comparison_to_markdown(results: dict[str, BacktestResult], path: str 
     lines.append("")
     lines.append("| Metric | " + " | ".join(names) + " |")
     lines.append("|--------|" + "--------|" * len(names))
-    for label, attr, fmt in [("Sharpe CI Lower", "sharpe_ci_lower", "{:.3f}"),
-                               ("Sharpe CI Upper", "sharpe_ci_upper", "{:.3f}"),
-                               ("p-value", "return_p_value", "{:.4f}")]:
+    for label, attr, fmt in [
+        ("Sharpe CI Lower", "sharpe_ci_lower", "{:.3f}"),
+        ("Sharpe CI Upper", "sharpe_ci_upper", "{:.3f}"),
+        ("p-value", "return_p_value", "{:.4f}"),
+    ]:
         row = f"| {label} |"
         for name in names:
             val = getattr(results[name], attr, 0)

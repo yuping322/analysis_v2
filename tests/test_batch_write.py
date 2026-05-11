@@ -8,6 +8,7 @@
 运行:
     pytest tests/test_batch_write.py -v -o addopts=""
 """
+
 import os
 import sys
 from datetime import datetime, timedelta
@@ -33,45 +34,101 @@ def daterange(days: int = 5):
 
 WORKFLOW_TABLES = {
     # daily.py 核心行情
-    "stock_daily":      {"symbol": S, "start_date": daterange(5)[0], "end_date": daterange(5)[1]},
-    "stock_valuation":  {"symbol": S, "start_date": daterange(5)[0], "end_date": daterange(5)[1]},
-    "index_daily":      {"symbol": "000001.SH", "start_date": daterange(5)[0], "end_date": daterange(5)[1]},
-    "money_flow":       {"symbol": S, "start_date": daterange(5)[0], "end_date": daterange(5)[1]},
-    "north_money":      {"start_date": daterange(5)[0], "end_date": daterange(5)[1]},
-    "margin_trading":   {"symbol": S, "start_date": daterange(5)[0], "end_date": daterange(5)[1]},
-    "market_spot":      {"date": daterange(1)[1]},
-    "cpi_data":         {"start_date": daterange(180)[0], "end_date": daterange(180)[1]},
-    "ppi_data":         {"start_date": daterange(180)[0], "end_date": daterange(180)[1]},
-    "pmi_index":        {"start_date": daterange(180)[0], "end_date": daterange(180)[1]},
-    "gdp_data":         {},
-    "shibor_rate":      {"start_date": daterange(30)[0], "end_date": daterange(30)[1]},
-    "macro_indicator":  {"indicator_type": "shibor", "start_date": daterange(30)[0], "end_date": daterange(30)[1]},
-    "macro_series":     {"indicators": ["shibor"], "start_date": daterange(30)[0], "end_date": daterange(30)[1]},
-    "industry_daily":   {"industry_name": "银行", "start_date": daterange(5)[0], "end_date": daterange(5)[1]},
-    "industry":         {"symbols": [S, "000002.SZ"], "level": "sw_l1"},
+    "stock_daily": {
+        "symbol": S,
+        "start_date": daterange(5)[0],
+        "end_date": daterange(5)[1],
+    },
+    "stock_valuation": {
+        "symbol": S,
+        "start_date": daterange(5)[0],
+        "end_date": daterange(5)[1],
+    },
+    "index_daily": {
+        "symbol": "000001.SH",
+        "start_date": daterange(5)[0],
+        "end_date": daterange(5)[1],
+    },
+    "money_flow": {
+        "symbol": S,
+        "start_date": daterange(5)[0],
+        "end_date": daterange(5)[1],
+    },
+    "north_money": {"start_date": daterange(5)[0], "end_date": daterange(5)[1]},
+    "margin_trading": {
+        "symbol": S,
+        "start_date": daterange(5)[0],
+        "end_date": daterange(5)[1],
+    },
+    "market_spot": {"date": daterange(1)[1]},
+    "cpi_data": {"start_date": daterange(180)[0], "end_date": daterange(180)[1]},
+    "ppi_data": {"start_date": daterange(180)[0], "end_date": daterange(180)[1]},
+    "pmi_index": {"start_date": daterange(180)[0], "end_date": daterange(180)[1]},
+    "gdp_data": {},
+    "shibor_rate": {"start_date": daterange(30)[0], "end_date": daterange(30)[1]},
+    "macro_indicator": {
+        "indicator_type": "shibor",
+        "start_date": daterange(30)[0],
+        "end_date": daterange(30)[1],
+    },
+    "macro_series": {
+        "indicators": ["shibor"],
+        "start_date": daterange(30)[0],
+        "end_date": daterange(30)[1],
+    },
+    "industry_daily": {
+        "industry_name": "银行",
+        "start_date": daterange(5)[0],
+        "end_date": daterange(5)[1],
+    },
+    "industry": {"symbols": [S, "000002.SZ"], "level": "sw_l1"},
     # 涨跌停 / 龙虎榜
-    "limit_up_pool":    {"date": daterange(1)[1], "pool_type": "today"},
-    "limit_down_pool":  {"date": daterange(1)[1]},
-    "limit_stats":      {"start_date": daterange(10)[0], "end_date": daterange(10)[1]},
-    "limit_data":       {"symbol": S, "start_date": daterange(30)[0], "end_date": daterange(30)[1]},
+    "limit_up_pool": {"date": daterange(1)[1], "pool_type": "today"},
+    "limit_down_pool": {"date": daterange(1)[1]},
+    "limit_stats": {"start_date": daterange(10)[0], "end_date": daterange(10)[1]},
+    "limit_data": {
+        "symbol": S,
+        "start_date": daterange(30)[0],
+        "end_date": daterange(30)[1],
+    },
     # meta.py 基础数据
-    "concept_list":     {},
+    "concept_list": {},
     "convert_bond_list": {},
-    "dividend":         {"symbol": S},
-    "etf_list":         {},
-    "lof_list":         {},
-    "name_history":     {"symbol": S},
+    "dividend": {"symbol": S},
+    "etf_list": {},
+    "lof_list": {},
+    "name_history": {"symbol": S},
     # 财务数据
-    "finance_indicators": {"symbol": S, "start_date": daterange(365)[0], "end_date": daterange(365)[1]},
-    "financial_income":   {"symbol": S, "table": "income", "period": "quarterly"},
-    "financial_balance":  {"symbol": S, "table": "balance", "period": "quarterly"},
+    "finance_indicators": {
+        "symbol": S,
+        "start_date": daterange(365)[0],
+        "end_date": daterange(365)[1],
+    },
+    "financial_income": {"symbol": S, "table": "income", "period": "quarterly"},
+    "financial_balance": {"symbol": S, "table": "balance", "period": "quarterly"},
     "financial_cashflow": {"symbol": S, "table": "cashflow", "period": "quarterly"},
-    "goodwill":           {"symbol": S, "start_date": daterange(365)[0], "end_date": daterange(365)[1]},
-    "top_shareholders":   {"symbol": S, "start_date": daterange(365)[0], "end_date": daterange(365)[1]},
+    "goodwill": {
+        "symbol": S,
+        "start_date": daterange(365)[0],
+        "end_date": daterange(365)[1],
+    },
+    "top_shareholders": {
+        "symbol": S,
+        "start_date": daterange(365)[0],
+        "end_date": daterange(365)[1],
+    },
     # 基金
-    "etf_hist":         {"symbol": "510300.SH", "start_date": daterange(5)[0], "end_date": daterange(5)[1]},
-    "fund_nav":         {"symbol": "510300.SH", "start_date": daterange(5)[0], "end_date": daterange(5)[1]},
-    "fund_portfolio":   {"fund_code": "510300.SH"},
+    "etf_hist": {
+        "symbol": "510300.SH",
+        "start_date": daterange(5)[0],
+        "end_date": daterange(5)[1],
+    },
+    "fund_nav": {
+        "symbol": "510300.SH",
+        "start_date": daterange(5)[0],
+        "end_date": daterange(5)[1],
+    },
+    "fund_portfolio": {"fund_code": "510300.SH"},
 }
 
 
@@ -120,12 +177,14 @@ def test_table_workflow(table_name, params):
 
     assert isinstance(raw, pd.DataFrame), f"{method_name} returned {type(raw)}"
     if raw.empty:
-        pytest.skip(f"{method_name} returned empty DataFrame (no data available for test period)")
+        pytest.skip(
+            f"{method_name} returned empty DataFrame (no data available for test period)"
+        )
 
     normalizer = DataNormalizer()
     try:
         df = normalizer.normalize(table_name, raw, context)
-    except Exception as e:
+    except Exception:
         df = raw
 
     assert isinstance(df, pd.DataFrame), "normalize must return DataFrame"

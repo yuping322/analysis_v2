@@ -3,6 +3,7 @@
 
 效率比率、KAMA偏离、均线排列等
 """
+
 from __future__ import annotations
 
 import logging
@@ -39,7 +40,9 @@ class EfficiencyRatio20Factor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
 
@@ -73,7 +76,9 @@ class KAMARatio20Factor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
 
@@ -104,11 +109,14 @@ class MAMultiAlignFactor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
 
         from ..indicators import ma
+
         ma5 = ma(df["close"], 5)
         ma10 = ma(df["close"], 10)
         ma20 = ma(df["close"], 20)
@@ -127,12 +135,12 @@ def _kama_numba(close_arr: np.ndarray, period: int) -> np.ndarray:
     n = len(close_arr)
     kama = np.full(n, np.nan)
 
-    change = np.abs(close_arr[period:] - close_arr[:n-period])
+    change = np.abs(close_arr[period:] - close_arr[: n - period])
 
     volatility = np.zeros(n)
     for i in range(1, n):
-        volatility[i] = volatility[i-1] + np.abs(close_arr[i] - close_arr[i-1])
-    vol_diff = volatility[period:] - volatility[:n-period]
+        volatility[i] = volatility[i - 1] + np.abs(close_arr[i] - close_arr[i - 1])
+    vol_diff = volatility[period:] - volatility[: n - period]
 
     er = change / (vol_diff + 1e-12)
     fast_sc = 2.0 / 3.0
@@ -142,7 +150,7 @@ def _kama_numba(close_arr: np.ndarray, period: int) -> np.ndarray:
 
     kama[period - 1] = close_arr[period - 1]
     for i in range(period, n):
-        kama[i] = kama[i-1] + smoothing_sq[i-period] * (close_arr[i] - kama[i-1])
+        kama[i] = kama[i - 1] + smoothing_sq[i - period] * (close_arr[i] - kama[i - 1])
 
     return kama
 
@@ -152,12 +160,15 @@ def _kama(close: pd.Series, period: int = 20) -> pd.Series:
     Kaufman Adaptive Moving Average (numba accelerated)
     """
     import logging
+
     logger = logging.getLogger(__name__)
 
     try:
         result = _kama_numba(close.values.astype(float), period)
         if not isinstance(result, np.ndarray) or result.size == 0:
-            logger.debug("KAMA: numba returned invalid result, using pure Python fallback")
+            logger.debug(
+                "KAMA: numba returned invalid result, using pure Python fallback"
+            )
             result = _kama_python(close.values, period)
     except Exception as e:
         logger.debug("KAMA: numba unavailable: %s, using pure Python fallback", e)
@@ -173,12 +184,12 @@ def _kama_python(close: np.ndarray, period: int) -> np.ndarray:
     n = len(close)
     kama = np.full(n, np.nan)
 
-    change = np.abs(close[period:] - close[:n-period])
+    change = np.abs(close[period:] - close[: n - period])
 
     volatility = np.zeros(n)
     for i in range(1, n):
-        volatility[i] = volatility[i-1] + np.abs(close[i] - close[i-1])
-    vol_diff = volatility[period:] - volatility[:n-period]
+        volatility[i] = volatility[i - 1] + np.abs(close[i] - close[i - 1])
+    vol_diff = volatility[period:] - volatility[: n - period]
 
     er = change / (vol_diff + 1e-12)
     fast_sc = 2.0 / 3.0
@@ -188,6 +199,6 @@ def _kama_python(close: np.ndarray, period: int) -> np.ndarray:
 
     kama[period - 1] = close[period - 1]
     for i in range(period, n):
-        kama[i] = kama[i-1] + smoothing_sq[i-period] * (close[i] - kama[i-1])
+        kama[i] = kama[i - 1] + smoothing_sq[i - period] * (close[i] - kama[i - 1])
 
     return kama

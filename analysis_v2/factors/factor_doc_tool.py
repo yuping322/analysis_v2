@@ -12,7 +12,7 @@ FACTORS_DIR = Path(__file__).parent
 def parse_file(file_path: Path) -> tuple[str | None, list[dict]]:
     """
     解析一个因子文件，提取模块文档字符串和所有因子信息
-    
+
     Returns:
         (module_docstring, [factor_info_dict, ...])
     """
@@ -45,10 +45,16 @@ def parse_file(file_path: Path) -> tuple[str | None, list[dict]]:
                         if decorator.func.id == "register":
                             is_registered = True
                             break
-                    elif isinstance(decorator.func, ast.Attribute) and decorator.func.attr == "register":
+                    elif (
+                        isinstance(decorator.func, ast.Attribute)
+                        and decorator.func.attr == "register"
+                    ):
                         is_registered = True
                         break
-                elif isinstance(decorator, ast.Attribute) and decorator.attr == "register":
+                elif (
+                    isinstance(decorator, ast.Attribute)
+                    and decorator.attr == "register"
+                ):
                     is_registered = True
                     break
 
@@ -70,11 +76,17 @@ def parse_file(file_path: Path) -> tuple[str | None, list[dict]]:
                 if isinstance(item, ast.Assign):
                     for target in item.targets:
                         if isinstance(target, ast.Name):
-                            if target.id == "name" and isinstance(item.value, ast.Constant):
+                            if target.id == "name" and isinstance(
+                                item.value, ast.Constant
+                            ):
                                 factor_info["name"] = item.value.value
-                            elif target.id == "category" and isinstance(item.value, ast.Constant):
+                            elif target.id == "category" and isinstance(
+                                item.value, ast.Constant
+                            ):
                                 factor_info["category"] = item.value.value
-                            elif target.id == "description" and isinstance(item.value, ast.Constant):
+                            elif target.id == "description" and isinstance(
+                                item.value, ast.Constant
+                            ):
                                 factor_info["description"] = item.value.value
                             elif target.id == "detail":
                                 factor_info["has_detail"] = True
@@ -203,7 +215,9 @@ def main():
     parser = argparse.ArgumentParser(description="因子详情管理工具")
     parser.add_argument("files", nargs="*", help="要处理的文件")
     parser.add_argument("--list", "-l", action="store_true", help="列出所有因子信息")
-    parser.add_argument("--generate", "-g", action="store_true", help="生成 detail 草稿")
+    parser.add_argument(
+        "--generate", "-g", action="store_true", help="生成 detail 草稿"
+    )
 
     args = parser.parse_args()
 
@@ -212,18 +226,32 @@ def main():
         py_files = sorted(FACTORS_DIR.glob("*.py"))
         # 过滤掉非因子文件
         exclude_files = {
-            "base.py", "factory.py", "pipeline.py",
-            "batch_compute.py", "preprocess.py", "processors.py",
-            "constants.py", "task_plan.py", "factor_doc_tool.py",
+            "base.py",
+            "factory.py",
+            "pipeline.py",
+            "batch_compute.py",
+            "preprocess.py",
+            "processors.py",
+            "constants.py",
+            "task_plan.py",
+            "factor_doc_tool.py",
         }
-        args.files = [f for f in py_files if f.name not in exclude_files and not f.name.startswith("run_")]
+        args.files = [
+            f
+            for f in py_files
+            if f.name not in exclude_files and not f.name.startswith("run_")
+        ]
     else:
-        args.files = [Path(f) if Path(f).is_absolute() else FACTORS_DIR / f for f in args.files]
+        args.files = [
+            Path(f) if Path(f).is_absolute() else FACTORS_DIR / f for f in args.files
+        ]
 
     if args.list:
-        print("="*120)
-        print(f"{'文件':&lt;30} {'因子名':&lt;30} {'类别':&lt;15} {'有detail?':&lt;10} {'描述'}")
-        print("="*120)
+        print("=" * 120)
+        print(
+            f"{'文件':&lt;30} {'因子名':&lt;30} {'类别':&lt;15} {'有detail?':&lt;10} {'描述'}"
+        )
+        print("=" * 120)
 
         total = 0
         with_detail = 0
@@ -247,8 +275,10 @@ def main():
             except Exception as e:
                 print(f"Error parsing {file_path}: {e}")
 
-        print("="*120)
-        print(f"总计: {total} 个因子, 已有 detail: {with_detail} 个, 待添加: {total - with_detail} 个")
+        print("=" * 120)
+        print(
+            f"总计: {total} 个因子, 已有 detail: {with_detail} 个, 待添加: {total - with_detail} 个"
+        )
 
     elif args.generate:
         print("开始生成 detail 草稿...")
@@ -269,4 +299,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

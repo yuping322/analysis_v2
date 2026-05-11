@@ -6,6 +6,7 @@
 3. 与商业 CSV 对比报告
 4. 跨日期回测验证
 """
+
 from __future__ import annotations
 
 import concurrent.futures
@@ -18,6 +19,7 @@ import duckdb
 import numpy as np
 import pandas as pd
 
+from analysis_v2.core.cache.store import FactorStore
 from analysis_v2.factors.batch_compute import (
     compute_atr,
     compute_atr_norm,
@@ -64,17 +66,21 @@ from analysis_v2.factors.batch_compute import (
     compute_zscore,
 )
 
-from analysis_v2.core.cache.store import FactorStore
-
 _proj_root = Path(__file__).resolve().parents[2]
-STOCK_DAILY_DIR = Path(os.environ.get("ANALYSIS_STOCK_DAILY_DIR",
-    str(_proj_root / "data_cache" / "market_data" / "daily" / "stock_daily")))
+STOCK_DAILY_DIR = Path(
+    os.environ.get(
+        "ANALYSIS_STOCK_DAILY_DIR",
+        str(_proj_root / "data_cache" / "market_data" / "daily" / "stock_daily"),
+    )
+)
 
 
 def get_parquet_files(lookback_start: str, date: str) -> list[str]:
     """Get all parquet files in date range [lookback_start, date]."""
     all_dates = sorted(os.listdir(STOCK_DAILY_DIR))
-    target_dates = [d for d in all_dates if d >= f"date={lookback_start}" and d <= f"date={date}"]
+    target_dates = [
+        d for d in all_dates if d >= f"date={lookback_start}" and d <= f"date={date}"
+    ]
     files = []
     for d in target_dates:
         files.extend(glob.glob(f"{STOCK_DAILY_DIR}/{d}/*.parquet"))
@@ -83,8 +89,10 @@ def get_parquet_files(lookback_start: str, date: str) -> list[str]:
 
 def get_all_symbols(all_files: list[str], date: str) -> list[str]:
     conn = duckdb.connect()
-    file_list = ", ".join(f"'{f.replace(chr(39), chr(39)+chr(39))}'" for f in all_files)
-    date_escaped = date.replace(chr(39), chr(39)+chr(39))
+    file_list = ", ".join(
+        f"'{f.replace(chr(39), chr(39) + chr(39))}'" for f in all_files
+    )
+    date_escaped = date.replace(chr(39), chr(39) + chr(39))
     syms = conn.execute(f"""
         SELECT DISTINCT symbol FROM read_parquet([{file_list}])
         WHERE date = '{date_escaped}'::DATE
@@ -99,8 +107,12 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
     t0 = time.time()
 
     conn = duckdb.connect()
-    file_list = ", ".join(f"'{f.replace(chr(39), chr(39)+chr(39))}'" for f in all_files)
-    sym_str = ", ".join(f"'{s.replace(chr(39), chr(39)+chr(39))}'" for s in batch_symbols)
+    file_list = ", ".join(
+        f"'{f.replace(chr(39), chr(39) + chr(39))}'" for f in all_files
+    )
+    sym_str = ", ".join(
+        f"'{s.replace(chr(39), chr(39) + chr(39))}'" for s in batch_symbols
+    )
     daily = conn.execute(f"""
         SELECT * FROM read_parquet([{file_list}])
         WHERE symbol IN ({sym_str})
@@ -111,7 +123,7 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
     t1 = time.time()
     n_syms = daily.symbol.nunique()
     n_rows = len(daily)
-    print(f"  [Batch {batch_id}] Read {n_syms} symbols, {n_rows} rows ({t1-t0:.2f}s)")
+    print(f"  [Batch {batch_id}] Read {n_syms} symbols, {n_rows} rows ({t1 - t0:.2f}s)")
 
     if daily.empty:
         return pd.DataFrame()
@@ -263,9 +275,11 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
         )
 
     # DAVOL
-    tr_ma_120 = daily.groupby("symbol")["_tr"].transform(
-        lambda x: x.rolling(120, min_periods=1).mean()
-    ).replace(0, np.nan)
+    tr_ma_120 = (
+        daily.groupby("symbol")["_tr"]
+        .transform(lambda x: x.rolling(120, min_periods=1).mean())
+        .replace(0, np.nan)
+    )
     for w in [5, 10, 20]:
         cols[f"davol_{w}"] = cols[f"vol_{w}"] / tr_ma_120
 
@@ -277,21 +291,30 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
 
     # VROC
     for w in [6, 12]:
-        shifted = daily.groupby("symbol")["_tr"].transform(lambda x, ww=w: x.shift(ww-1))
+        shifted = daily.groupby("symbol")["_tr"].transform(
+            lambda x, ww=w: x.shift(ww - 1)
+        )
         shifted = shifted.replace(0, np.nan)
         cols[f"vroc_{w}"] = (daily["_tr"] - shifted) / shifted * 100
 
     # VEMA
     def _vol_ema(group, span):
         return group.ewm(span=span, adjust=False).mean()
+
     for w in [5, 10, 12, 26]:
         cols[f"vema_{w}"] = daily.groupby("symbol")["volume"].transform(
             lambda x, ww=w: _vol_ema(x, ww)
         )
 
     # VOSC
-    v12_tr = daily.groupby("symbol")["_tr"].transform(lambda x: x.ewm(span=12, adjust=False).mean())
-    v26_tr = daily.groupby("symbol")["_tr"].transform(lambda x: x.ewm(span=26, adjust=False).mean()).replace(0, np.nan)
+    v12_tr = daily.groupby("symbol")["_tr"].transform(
+        lambda x: x.ewm(span=12, adjust=False).mean()
+    )
+    v26_tr = (
+        daily.groupby("symbol")["_tr"]
+        .transform(lambda x: x.ewm(span=26, adjust=False).mean())
+        .replace(0, np.nan)
+    )
     cols["vosc"] = (v12_tr - v26_tr) / v26_tr * 100
 
     # TVMA / TVSTD
@@ -331,6 +354,7 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
         br_den = lc.rolling(26, min_periods=1).sum().replace(0, np.nan)
         br = br_num / br_den * 100
         return pd.DataFrame({"ar": ar, "br": br, "arbr": ar - br})
+
     arb = daily.groupby("symbol", group_keys=False).apply(_ar_br, include_groups=False)
     cols["ar"] = arb["ar"]
     cols["br"] = arb["br"]
@@ -344,8 +368,12 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
     # VR
     daily["_vr_up"] = daily["volume"].where(daily["close"].diff() > 0, 0)
     daily["_vr_down"] = daily["volume"].where(daily["close"].diff() < 0, 0)
-    vup = daily.groupby("symbol")["_vr_up"].transform(lambda x: x.rolling(26, min_periods=1).sum())
-    vdn = daily.groupby("symbol")["_vr_down"].transform(lambda x: x.rolling(26, min_periods=1).sum())
+    vup = daily.groupby("symbol")["_vr_up"].transform(
+        lambda x: x.rolling(26, min_periods=1).sum()
+    )
+    vdn = daily.groupby("symbol")["_vr_down"].transform(
+        lambda x: x.rolling(26, min_periods=1).sum()
+    )
     cols["vr"] = vup / vdn.replace(0, np.nan) * 100
     del daily["_vr_up"], daily["_vr_down"]
 
@@ -353,14 +381,25 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
     def _wvad(g):
         cr = (g["close"] - g["open"]) / (g["high"] - g["low"]).replace(0, np.nan)
         wvad = (cr * g["volume"]).rolling(6, min_periods=1).sum()
-        return pd.DataFrame({"wvad": wvad, "mawvad": wvad.rolling(6, min_periods=1).mean()})
+        return pd.DataFrame(
+            {"wvad": wvad, "mawvad": wvad.rolling(6, min_periods=1).mean()}
+        )
+
     wv = daily.groupby("symbol", group_keys=False).apply(_wvad, include_groups=False)
     cols["wvad"] = wv["wvad"]
     cols["mawvad"] = wv["mawvad"]
 
     # VDIFF / VDEA / VMACD
-    vema12 = cols["vema_12"].copy() if "vema_12" in cols else pd.Series(np.nan, index=daily.index)
-    vema26 = cols["vema_26"].copy() if "vema_26" in cols else pd.Series(np.nan, index=daily.index)
+    vema12 = (
+        cols["vema_12"].copy()
+        if "vema_12" in cols
+        else pd.Series(np.nan, index=daily.index)
+    )
+    vema26 = (
+        cols["vema_26"].copy()
+        if "vema_26" in cols
+        else pd.Series(np.nan, index=daily.index)
+    )
     vdiff = vema12 - vema26
     cols["vdiff"] = vdiff
     cols["vdea"] = vdiff.groupby(daily["symbol"]).transform(
@@ -369,21 +408,25 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
     cols["vmacd"] = vdiff - cols["vdea"]
 
     # Amount Ratio / Volume Ratio
-    cols["amount_ratio"] = daily["amount"] / daily.groupby("symbol")["amount"].transform(
-        lambda x: x.rolling(5, min_periods=1).mean()
-    ).replace(0, np.nan)
+    cols["amount_ratio"] = daily["amount"] / daily.groupby("symbol")[
+        "amount"
+    ].transform(lambda x: x.rolling(5, min_periods=1).mean()).replace(0, np.nan)
     cols["vol_ratio"] = daily["volume"] / daily.groupby("symbol")["volume"].transform(
         lambda x: x.rolling(5, min_periods=1).mean()
     ).replace(0, np.nan)
 
     # Bear/Bull Power (normalized by close)
-    ema13 = daily.groupby("symbol")["close"].transform(lambda x: x.ewm(span=13, adjust=False).mean())
+    ema13 = daily.groupby("symbol")["close"].transform(
+        lambda x: x.ewm(span=13, adjust=False).mean()
+    )
     cols["bull_power"] = (daily["high"] - ema13) / daily["close"].replace(0, np.nan)
     cols["bear_power"] = (daily["low"] - ema13) / daily["close"].replace(0, np.nan)
 
     # CR20 (standard CR formula with midpoint)
-    prev_mid = (daily.groupby("symbol")["high"].transform(lambda x: x.shift(1))
-                + daily.groupby("symbol")["low"].transform(lambda x: x.shift(1))) / 2
+    prev_mid = (
+        daily.groupby("symbol")["high"].transform(lambda x: x.shift(1))
+        + daily.groupby("symbol")["low"].transform(lambda x: x.shift(1))
+    ) / 2
     rise = (daily["high"] - prev_mid).clip(lower=0)
     fall = (prev_mid - daily["low"]).clip(lower=0)
     rise_sum = rise.groupby(daily["symbol"]).transform(lambda x: x.rolling(20).sum())
@@ -395,18 +438,24 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
 
     # TRIX
     for w in [5, 10]:
+
         def _trix_transform(col, ww=w):
             e1 = col.ewm(span=ww, adjust=False).mean()
             e2 = e1.ewm(span=ww, adjust=False).mean()
             e3 = e2.ewm(span=ww, adjust=False).mean()
             return (e3 - e3.shift(1)) / e3.shift(1) * 100
+
         cols[f"trix_{w}"] = daily.groupby("symbol")["close"].transform(_trix_transform)
 
     # Price 1M / 3M / 1Y (C/SMA-1, matching commercial)
     for d, name in [(21, "price_1m"), (63, "price_3m")]:
-        sma = daily.groupby("symbol")["close"].transform(lambda x, dd=d: x.rolling(dd, min_periods=dd).mean())
+        sma = daily.groupby("symbol")["close"].transform(
+            lambda x, dd=d: x.rolling(dd, min_periods=dd).mean()
+        )
         cols[name] = daily["close"] / sma - 1
-    sma_250 = daily.groupby("symbol")["close"].transform(lambda x: x.rolling(250, min_periods=250).mean())
+    sma_250 = daily.groupby("symbol")["close"].transform(
+        lambda x: x.rolling(250, min_periods=250).mean()
+    )
     cols["price_1y"] = daily["close"] / sma_250 - 1
 
     # Single Day VPT
@@ -430,17 +479,29 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
 
     # MACDC and Mass
     try:
-        ema12 = daily.groupby("symbol")["close"].transform(lambda x: x.ewm(span=12, adjust=False).mean())
-        ema26 = daily.groupby("symbol")["close"].transform(lambda x: x.ewm(span=26, adjust=False).mean())
+        ema12 = daily.groupby("symbol")["close"].transform(
+            lambda x: x.ewm(span=12, adjust=False).mean()
+        )
+        ema26 = daily.groupby("symbol")["close"].transform(
+            lambda x: x.ewm(span=26, adjust=False).mean()
+        )
         dif = ema12 - ema26
-        dea = dif.groupby(daily["symbol"]).transform(lambda x: x.ewm(span=9, adjust=False).mean())
+        dea = dif.groupby(daily["symbol"]).transform(
+            lambda x: x.ewm(span=9, adjust=False).mean()
+        )
         cols["macdc"] = (dif - dea) * 2 / daily["close"]
         hl = daily["high"] - daily["low"]
         hl_grp = hl.groupby(daily["symbol"])
         ema1 = hl_grp.transform(lambda x: x.ewm(span=9, adjust=False).mean())
-        ema2 = ema1.groupby(daily["symbol"]).transform(lambda x: x.ewm(span=9, adjust=False).mean()).replace(0, np.nan)
-        cols["mass"] = (ema1 / ema2).groupby(daily["symbol"]).transform(
-            lambda x: x.rolling(25, min_periods=1).sum()
+        ema2 = (
+            ema1.groupby(daily["symbol"])
+            .transform(lambda x: x.ewm(span=9, adjust=False).mean())
+            .replace(0, np.nan)
+        )
+        cols["mass"] = (
+            (ema1 / ema2)
+            .groupby(daily["symbol"])
+            .transform(lambda x: x.rolling(25, min_periods=1).sum())
         )
     except Exception as e:
         print(f"  [Batch {batch_id}] MACD/Mass section failed: {e}")
@@ -451,21 +512,36 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
         grp_w = _ret.groupby(daily["symbol"])
         cols[f"sharpe_ratio_{w}"] = grp_w.transform(
             lambda x, ww=w: (
-                x.rolling(ww, min_periods=2).mean() /
-                x.rolling(ww, min_periods=2).std().replace(0, np.nan)
-            ) * np.sqrt(252)
+                x.rolling(ww, min_periods=2).mean()
+                / x.rolling(ww, min_periods=2).std().replace(0, np.nan)
+            )
+            * np.sqrt(252)
         )
-        cols[f"variance_{w}"] = grp_w.transform(lambda x, ww=w: x.rolling(ww, min_periods=2).var())
-        cols[f"skewness_{w}"] = grp_w.transform(lambda x, ww=w: x.rolling(ww, min_periods=5).skew())
-        cols[f"kurtosis_{w}"] = grp_w.transform(lambda x, ww=w: x.rolling(ww, min_periods=5).kurt())
+        cols[f"variance_{w}"] = grp_w.transform(
+            lambda x, ww=w: x.rolling(ww, min_periods=2).var()
+        )
+        cols[f"skewness_{w}"] = grp_w.transform(
+            lambda x, ww=w: x.rolling(ww, min_periods=5).skew()
+        )
+        cols[f"kurtosis_{w}"] = grp_w.transform(
+            lambda x, ww=w: x.rolling(ww, min_periods=5).kurt()
+        )
 
     # Momentum (Barra: lag=21, halflife=126)
-    _log_ret = daily.groupby("symbol")["close"].transform(lambda x: np.log(x / x.shift(1)))
+    _log_ret = daily.groupby("symbol")["close"].transform(
+        lambda x: np.log(x / x.shift(1))
+    )
     _lagged_ret = _log_ret.groupby(daily["symbol"]).transform(lambda x: x.shift(21))
-    cols["momentum"] = _lagged_ret.groupby(daily["symbol"]).transform(lambda x: x.ewm(halflife=126).mean())
+    cols["momentum"] = _lagged_ret.groupby(daily["symbol"]).transform(
+        lambda x: x.ewm(halflife=126).mean()
+    )
 
     # Cumulative Range = mean((H-L)/prev_close, 120)
-    prev_close = daily.groupby("symbol")["close"].transform(lambda x: x.shift(1)).replace(0, np.nan)
+    prev_close = (
+        daily.groupby("symbol")["close"]
+        .transform(lambda x: x.shift(1))
+        .replace(0, np.nan)
+    )
     daily_range = (daily["high"] - daily["low"]) / prev_close
     cols["cumulative_range"] = daily_range.groupby(daily["symbol"]).transform(
         lambda x: x.rolling(120, min_periods=1).mean()
@@ -487,6 +563,7 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
     # Aroon
     try:
         from analysis_v2.factors.batch_compute import compute_aroon
+
         aroon_df = compute_aroon(daily, window=25)
         if aroon_df is not None and not aroon_df.empty:
             for col in aroon_df.columns:
@@ -530,8 +607,14 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
 
     # Candlestick
     cs_df = compute_candlestick(daily)
-    for col in ["body_ratio", "upper_shadow_ratio", "lower_shadow_ratio",
-                 "close_location_value", "high_low_ratio", "close_open_ratio"]:
+    for col in [
+        "body_ratio",
+        "upper_shadow_ratio",
+        "lower_shadow_ratio",
+        "close_location_value",
+        "high_low_ratio",
+        "close_open_ratio",
+    ]:
         if col in cs_df.columns:
             cols[col] = cs_df[col]
 
@@ -574,7 +657,9 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
     if "vwap_20" in vwap_df.columns:
         cols["vwap"] = vwap_df["vwap_20"]
         cols["vwma_20"] = vwap_df["vwap_20"]
-        cols["price_vwma_ratio"] = daily["close"] / vwap_df["vwap_20"].replace(0, np.nan)
+        cols["price_vwma_ratio"] = daily["close"] / vwap_df["vwap_20"].replace(
+            0, np.nan
+        )
     obv_df = compute_obv_slope(daily)
     if "obv_slope" in obv_df.columns:
         cols["obv_slope"] = obv_df["obv_slope"]
@@ -627,7 +712,11 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
             cols[f"bias_{w}"] = bias_df[f"bias_{w}"]
 
     # Turnover-based averages
-    for w, name in [(20, "average_turnover_20d"), (60, "average_turnover_60d"), (120, "average_turnover_120d")]:
+    for w, name in [
+        (20, "average_turnover_20d"),
+        (60, "average_turnover_60d"),
+        (120, "average_turnover_120d"),
+    ]:
         cols[name] = daily.groupby("symbol")["_tr"].transform(
             lambda x, ww=w: x.rolling(ww, min_periods=1).mean()
         )
@@ -649,10 +738,18 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
         cols[f"MAC{w}"] = ma_val / daily["close"]
 
     # BBIC = BBI/close = (MA3+MA6+MA12+MA24)/4/close (commercial standard)
-    ma3 = daily.groupby("symbol")["close"].transform(lambda x: x.rolling(3, min_periods=3).mean())
-    ma6 = daily.groupby("symbol")["close"].transform(lambda x: x.rolling(6, min_periods=6).mean())
-    ma12 = daily.groupby("symbol")["close"].transform(lambda x: x.rolling(12, min_periods=12).mean())
-    ma24 = daily.groupby("symbol")["close"].transform(lambda x: x.rolling(24, min_periods=24).mean())
+    ma3 = daily.groupby("symbol")["close"].transform(
+        lambda x: x.rolling(3, min_periods=3).mean()
+    )
+    ma6 = daily.groupby("symbol")["close"].transform(
+        lambda x: x.rolling(6, min_periods=6).mean()
+    )
+    ma12 = daily.groupby("symbol")["close"].transform(
+        lambda x: x.rolling(12, min_periods=12).mean()
+    )
+    ma24 = daily.groupby("symbol")["close"].transform(
+        lambda x: x.rolling(24, min_periods=24).mean()
+    )
     bbi = (ma3 + ma6 + ma12 + ma24) / 4
     cols["BBIC"] = bbi / daily["close"]
 
@@ -672,43 +769,84 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
 
     # ── Alias mapping ──
     _ALIAS_MAP = {
-        "vol_5": "VOL5", "vol_10": "VOL10", "vol_20": "VOL20",
-        "vol_60": "VOL60", "vol_120": "VOL120", "vol_240": "VOL240",
-        "davol_5": "DAVOL5", "davol_10": "DAVOL10", "davol_20": "DAVOL20",
-        "vroc_6": "VROC6", "vroc_12": "VROC12",
-        "vstd_10": "VSTD10", "vstd_20": "VSTD20",
-        "vema_5": "VEMA5", "vema_10": "VEMA10", "vema_12": "VEMA12", "vema_26": "VEMA26",
+        "vol_5": "VOL5",
+        "vol_10": "VOL10",
+        "vol_20": "VOL20",
+        "vol_60": "VOL60",
+        "vol_120": "VOL120",
+        "vol_240": "VOL240",
+        "davol_5": "DAVOL5",
+        "davol_10": "DAVOL10",
+        "davol_20": "DAVOL20",
+        "vroc_6": "VROC6",
+        "vroc_12": "VROC12",
+        "vstd_10": "VSTD10",
+        "vstd_20": "VSTD20",
+        "vema_5": "VEMA5",
+        "vema_10": "VEMA10",
+        "vema_12": "VEMA12",
+        "vema_26": "VEMA26",
         "vosc": "VOSC",
-        "tvma_6": "TVMA6", "tvma_20": "TVMA20",
-        "tvstd_6": "TVSTD6", "tvstd_20": "TVSTD20",
-        "trix_5": "TRIX5", "trix_10": "TRIX10",
-        "mass": "MASS", "psy": "PSY", "vr": "VR",
-        "price_1m": "Price1M", "price_3m": "Price3M", "price_1y": "Price1Y",
-        "variance_20": "Variance20", "variance_60": "Variance60", "variance_120": "Variance120",
-        "skewness_20": "Skewness20", "skewness_60": "Skewness60", "skewness_120": "Skewness120",
-        "kurtosis_20": "Kurtosis20", "kurtosis_60": "Kurtosis60", "kurtosis_120": "Kurtosis120",
+        "tvma_6": "TVMA6",
+        "tvma_20": "TVMA20",
+        "tvstd_6": "TVSTD6",
+        "tvstd_20": "TVSTD20",
+        "trix_5": "TRIX5",
+        "trix_10": "TRIX10",
+        "mass": "MASS",
+        "psy": "PSY",
+        "vr": "VR",
+        "price_1m": "Price1M",
+        "price_3m": "Price3M",
+        "price_1y": "Price1Y",
+        "variance_20": "Variance20",
+        "variance_60": "Variance60",
+        "variance_120": "Variance120",
+        "skewness_20": "Skewness20",
+        "skewness_60": "Skewness60",
+        "skewness_120": "Skewness120",
+        "kurtosis_20": "Kurtosis20",
+        "kurtosis_60": "Kurtosis60",
+        "kurtosis_120": "Kurtosis120",
         "emac_5": "EMA5",
-        "emac_10": "EMAC10", "emac_12": "EMAC12",
-        "emac_20": "EMAC20", "emac_26": "EMAC26",
-        "emac_60": "EMAC60", "emac_120": "EMAC120",
+        "emac_10": "EMAC10",
+        "emac_12": "EMAC12",
+        "emac_20": "EMAC20",
+        "emac_26": "EMAC26",
+        "emac_60": "EMAC60",
+        "emac_120": "EMAC120",
         "single_day_vpt": "single_day_VPT",
         "single_day_vpt_6": "single_day_VPT_6",
         "single_day_vpt_12": "single_day_VPT_12",
         "volume_1m": "Volume1M",
-        "bias_5": "BIAS5", "bias_10": "BIAS10",
-        "bias_20": "BIAS20", "bias_60": "BIAS60",
-        "roc_6": "ROC6", "roc_12": "ROC12",
-        "roc_20": "ROC20", "roc_60": "ROC60", "roc_120": "ROC120",
-        "cci_10": "CCI10", "cci_15": "CCI15",
-        "cci_20": "CCI20", "cci_88": "CCI88",
+        "bias_5": "BIAS5",
+        "bias_10": "BIAS10",
+        "bias_20": "BIAS20",
+        "bias_60": "BIAS60",
+        "roc_6": "ROC6",
+        "roc_12": "ROC12",
+        "roc_20": "ROC20",
+        "roc_60": "ROC60",
+        "roc_120": "ROC120",
+        "cci_10": "CCI10",
+        "cci_15": "CCI15",
+        "cci_20": "CCI20",
+        "cci_88": "CCI88",
         "aroon_up_25": "aroon_up_25",
         "aroon_down_25": "aroon_down_25",
         "macdc": "MACDC",
         "roc_10": "ROC10",
-        "bias_6": "BIAS6", "bias_12": "BIAS12", "bias_24": "BIAS24",
-        "ar": "AR", "br": "BR", "arbr": "ARBR",
-        "wvad": "WVAD", "mawvad": "MAWVAD",
-        "vmacd": "VMACD", "vdea": "VDEA", "vdiff": "VDIFF",
+        "bias_6": "BIAS6",
+        "bias_12": "BIAS12",
+        "bias_24": "BIAS24",
+        "ar": "AR",
+        "br": "BR",
+        "arbr": "ARBR",
+        "wvad": "WVAD",
+        "mawvad": "MAWVAD",
+        "vmacd": "VMACD",
+        "vdea": "VDEA",
+        "vdiff": "VDIFF",
         "cr_20": "CR20",
     }
 
@@ -718,8 +856,12 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
 
     boll_mid = cols.get("boll")
     if boll_mid is not None:
-        cols["boll_up_ratio"] = cols.get("boll_up", boll_mid) / daily["close"].replace(0, np.nan)
-        cols["boll_down_ratio"] = cols.get("boll_down", boll_mid) / daily["close"].replace(0, np.nan)
+        cols["boll_up_ratio"] = cols.get("boll_up", boll_mid) / daily["close"].replace(
+            0, np.nan
+        )
+        cols["boll_down_ratio"] = cols.get("boll_down", boll_mid) / daily[
+            "close"
+        ].replace(0, np.nan)
 
     result = pd.DataFrame(cols)
     result["date"] = pd.to_datetime(result["date"]).dt.strftime("%Y-%m-%d")
@@ -727,7 +869,9 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
 
     t2 = time.time()
     n_cols = len([c for c in cols if c not in ("date", "symbol")])
-    print(f"  [Batch {batch_id}] Computed {n_cols} factors for {len(result)} symbols ({t2-t1:.2f}s compute, {t2-t0:.2f}s total)")
+    print(
+        f"  [Batch {batch_id}] Computed {n_cols} factors for {len(result)} symbols ({t2 - t1:.2f}s compute, {t2 - t0:.2f}s total)"
+    )
 
     return result
 
@@ -736,6 +880,7 @@ def compute_batch_factors(batch_symbols, batch_id, all_files, date):
     """Compute ALL factors for a batch of symbols (stdout suppressed in worker)."""
     import contextlib
     import io
+
     with contextlib.redirect_stdout(io.StringIO()):
         return _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date)
 
@@ -766,8 +911,10 @@ def run_compute_and_compare(
     all_symbols = get_all_symbols(all_files, date)
     print(f"Symbols: {len(all_symbols)}")
 
-    batches = [all_symbols[i:i+symbols_per_batch]
-               for i in range(0, len(all_symbols), symbols_per_batch)]
+    batches = [
+        all_symbols[i : i + symbols_per_batch]
+        for i in range(0, len(all_symbols), symbols_per_batch)
+    ]
     n_batches = len(batches)
     print(f"Batches: {n_batches} × ~{symbols_per_batch} symbols, {n_workers} workers")
 
@@ -785,13 +932,21 @@ def run_compute_and_compare(
             except Exception as e:
                 print(f"  [Batch {batch_id}] FAILED: {e}")
                 import traceback
+
                 traceback.print_exc()
 
-    all_dfs = [batch_results[i] for i in sorted(batch_results.keys())
-               if i in batch_results and not batch_results[i].empty]
+    all_dfs = [
+        batch_results[i]
+        for i in sorted(batch_results.keys())
+        if i in batch_results and not batch_results[i].empty
+    ]
     if not all_dfs:
         print("ERROR: No batch results!")
-        return {"result_df": pd.DataFrame(), "comparison_df": pd.DataFrame(), "metrics": {}}
+        return {
+            "result_df": pd.DataFrame(),
+            "comparison_df": pd.DataFrame(),
+            "metrics": {},
+        }
 
     full_result = pd.concat(all_dfs, ignore_index=True)
 
@@ -802,16 +957,25 @@ def run_compute_and_compare(
     if save:
         store = FactorStore(project_root / "data_cache" / "factors")
         merged, output_path = store.merge_and_write(date, full_result, force=False)
-        print(f"Saved {len(full_result)} rows × {len(full_result.columns)} cols → {output_path}")
+        print(
+            f"Saved {len(full_result)} rows × {len(full_result.columns)} cols → {output_path}"
+        )
 
     comparison_df = pd.DataFrame()
     if compare:
-        commercial_csv = project_root / "data_cache" / "ml_data" / "factors" / date[:4] / f'factors_{date.replace("-", "")}.csv'
+        commercial_csv = (
+            project_root
+            / "data_cache"
+            / "ml_data"
+            / "factors"
+            / date[:4]
+            / f"factors_{date.replace('-', '')}.csv"
+        )
         if commercial_csv.exists():
             comparison_df = compare_with_commercial(full_result, str(commercial_csv))
 
     elapsed = time.time() - t_start
-    print(f"Total: {elapsed:.1f}s ({elapsed/60:.1f} min)")
+    print(f"Total: {elapsed:.1f}s ({elapsed / 60:.1f} min)")
 
     metrics = {
         "date": date,
@@ -821,16 +985,23 @@ def run_compute_and_compare(
         "result_rows": len(full_result),
         "result_cols": len(full_result.columns),
     }
-    return {"result_df": full_result, "comparison_df": comparison_df, "metrics": metrics}
+    return {
+        "result_df": full_result,
+        "comparison_df": comparison_df,
+        "metrics": metrics,
+    }
 
 
 def compare_with_commercial(our_df: pd.DataFrame, commercial_csv: str) -> pd.DataFrame:
     """Compare self-calculated factors with commercial platform data."""
     import warnings
+
     warnings.filterwarnings("ignore", category=FutureWarning)
 
     comm = pd.read_csv(commercial_csv)
-    comm["symbol"] = comm["instrument"].str.replace(".XSHE", ".SZ").str.replace(".XSHG", ".SH")
+    comm["symbol"] = (
+        comm["instrument"].str.replace(".XSHE", ".SZ").str.replace(".XSHG", ".SH")
+    )
 
     # ── Clean BigQuant commercial data ──
     bad_mask = pd.Series(False, index=comm.index)
@@ -839,31 +1010,48 @@ def compare_with_commercial(our_df: pd.DataFrame, commercial_csv: str) -> pd.Dat
             continue
         comm[c] = pd.to_numeric(comm[c], errors="coerce")
     if "operating_cost_ttm" in comm.columns and "operating_revenue_ttm" in comm.columns:
-        bad_mask |= ((comm["operating_cost_ttm"] == 0) &
-                     comm["operating_revenue_ttm"].notna() &
-                     (comm["operating_revenue_ttm"] > 0))
+        bad_mask |= (
+            (comm["operating_cost_ttm"] == 0)
+            & comm["operating_revenue_ttm"].notna()
+            & (comm["operating_revenue_ttm"] > 0)
+        )
     if "net_profit_ttm" in comm.columns and "operating_revenue_ttm" in comm.columns:
-        bad_mask |= (comm["net_profit_ttm"].notna() &
-                     comm["operating_revenue_ttm"].notna() &
-                     (comm["net_profit_ttm"] > comm["operating_revenue_ttm"] * 2))
+        bad_mask |= (
+            comm["net_profit_ttm"].notna()
+            & comm["operating_revenue_ttm"].notna()
+            & (comm["net_profit_ttm"] > comm["operating_revenue_ttm"] * 2)
+        )
     for gr_col in [c for c in comm.columns if "growth_rate" in c.lower()]:
-        bad_mask |= (pd.to_numeric(comm[gr_col], errors="coerce").abs() > 100)
+        bad_mask |= pd.to_numeric(comm[gr_col], errors="coerce").abs() > 100
     if "gross_profit_ttm" in comm.columns and "operating_revenue_ttm" in comm.columns:
-        bad_mask |= ((comm["gross_profit_ttm"] == 0) &
-                     comm["operating_revenue_ttm"].notna() &
-                     (comm["operating_revenue_ttm"] > 0))
+        bad_mask |= (
+            (comm["gross_profit_ttm"] == 0)
+            & comm["operating_revenue_ttm"].notna()
+            & (comm["operating_revenue_ttm"] > 0)
+        )
 
     n_bad = bad_mask.sum()
     if n_bad > 0:
         comm = comm[~bad_mask]
 
-    our = our_df.drop_duplicates(subset=["symbol"], keep="first").set_index("symbol").sort_index()
-    comm = comm.drop_duplicates(subset=["symbol"], keep="first").set_index("symbol").sort_index()
+    our = (
+        our_df.drop_duplicates(subset=["symbol"], keep="first")
+        .set_index("symbol")
+        .sort_index()
+    )
+    comm = (
+        comm.drop_duplicates(subset=["symbol"], keep="first")
+        .set_index("symbol")
+        .sort_index()
+    )
     common = our.index.intersection(comm.index)
     our = our.loc[common]
     comm = comm.loc[common]
 
-    common_cols = sorted(set(our.columns) & set(comm.columns) - {"date", "symbol", "instrument", "trade_date"})
+    common_cols = sorted(
+        set(our.columns)
+        & set(comm.columns) - {"date", "symbol", "instrument", "trade_date"}
+    )
 
     results = []
     for col in common_cols:
@@ -872,30 +1060,60 @@ def compare_with_commercial(our_df: pd.DataFrame, commercial_csv: str) -> pd.Dat
         mask = o.notna() & c.notna()
         n = mask.sum()
         if n < 5:
-            results.append({"factor": col, "n": n, "corr": None, "spearman": None, "mean_diff": None, "status": "N/A"})
+            results.append(
+                {
+                    "factor": col,
+                    "n": n,
+                    "corr": None,
+                    "spearman": None,
+                    "mean_diff": None,
+                    "status": "N/A",
+                }
+            )
             continue
         corr = o[mask].corr(c[mask])
         spearman = o[mask].rank().corr(c[mask].rank())
         mean_diff = (o[mask] - c[mask]).abs().mean()
         status = "OK" if corr > 0.99 else "DIFF" if corr > 0.9 else "BAD"
-        results.append({"factor": col, "n": n, "corr": round(corr, 6),
-                        "spearman": round(spearman, 6),
-                        "mean_diff": round(mean_diff, 6), "status": status})
+        results.append(
+            {
+                "factor": col,
+                "n": n,
+                "corr": round(corr, 6),
+                "spearman": round(spearman, 6),
+                "mean_diff": round(mean_diff, 6),
+                "status": status,
+            }
+        )
 
-    results_df = pd.DataFrame(results).sort_values("corr", ascending=False, na_position="last")
+    results_df = pd.DataFrame(results).sort_values(
+        "corr", ascending=False, na_position="last"
+    )
 
     oks = (results_df["status"] == "OK").sum()
     diffs = (results_df["status"] == "DIFF").sum()
     bads = (results_df["status"] == "BAD").sum()
     nas = (results_df["status"] == "N/A").sum()
 
-    print(f'\n{"="*90}')
+    print(f"\n{'=' * 90}")
     print(f"Comparison: {len(common)} symbols, {len(common_cols)} factors")
-    print(f'{"="*90}')
+    print(f"{'=' * 90}")
     for _, r in results_df.iterrows():
-        emoji = "✅" if r["status"] == "OK" else "⚠️" if r["status"] == "DIFF" else "❌" if r["status"] == "BAD" else "❓"
-        corr_str = f'{r["corr"]:>10.6f}' if r["corr"] is not None else "      N/A"
-        diff_str = f'{r["mean_diff"]:>12.6f}' if r["mean_diff"] is not None else "         N/A"
-        print(f'  {emoji} {r["factor"]:35s} n={r["n"]:>5d}  corr={corr_str}  mean_diff={diff_str}')
+        emoji = (
+            "✅"
+            if r["status"] == "OK"
+            else "⚠️"
+            if r["status"] == "DIFF"
+            else "❌"
+            if r["status"] == "BAD"
+            else "❓"
+        )
+        corr_str = f"{r['corr']:>10.6f}" if r["corr"] is not None else "      N/A"
+        diff_str = (
+            f"{r['mean_diff']:>12.6f}" if r["mean_diff"] is not None else "         N/A"
+        )
+        print(
+            f"  {emoji} {r['factor']:35s} n={r['n']:>5d}  corr={corr_str}  mean_diff={diff_str}"
+        )
     print(f"\nSummary: OK={oks}, DIFF={diffs}, BAD={bads}, N/A={nas}")
     return results_df

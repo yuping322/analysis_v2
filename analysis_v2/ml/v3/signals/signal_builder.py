@@ -1,4 +1,5 @@
 """信号构建：从 ML 打分生成候选信号，支持信号平滑和持仓衰减。"""
+
 from __future__ import annotations
 
 import logging
@@ -33,9 +34,8 @@ def smooth_signal_ema(
     out = score_df.copy().sort_values(["instrument", "trade_date"])
     alpha = 1 - np.exp(-np.log(2) / halflife)
 
-    out[f"{score_col}_smoothed"] = (
-        out.groupby("instrument")[score_col]
-        .transform(lambda s: s.ewm(alpha=alpha, adjust=False).mean())
+    out[f"{score_col}_smoothed"] = out.groupby("instrument")[score_col].transform(
+        lambda s: s.ewm(alpha=alpha, adjust=False).mean()
     )
     logger.debug("EMA 平滑完成：halflife=%d，alpha=%.4f", halflife, alpha)
     return out.sort_values(["trade_date", "instrument"]).reset_index(drop=True)
@@ -73,7 +73,9 @@ def apply_holding_decay(
     out = score_df.copy()
     holding_mask = out[instrument_col].isin(current_holdings)
     out.loc[holding_mask, score_col] = out.loc[holding_mask, score_col] * decay_factor
-    logger.debug("持仓衰减：持仓=%d支，decay_factor=%.2f", holding_mask.sum(), decay_factor)
+    logger.debug(
+        "持仓衰减：持仓=%d支，decay_factor=%.2f", holding_mask.sum(), decay_factor
+    )
     return out
 
 
@@ -127,4 +129,6 @@ def build_candidate_signal(
         merged["in_top_pct"].sum(),
         len(candidates),
     )
-    return candidates[["trade_date", "instrument", score_col, "score_rank", "pass_flag"]]
+    return candidates[
+        ["trade_date", "instrument", score_col, "score_rank", "pass_flag"]
+    ]

@@ -53,13 +53,17 @@ def analyze_signal_frequency(
         signals_per_month = pd.Series(dtype=float)
         signals_per_year_series = pd.Series(dtype=float)
 
-    monthly_counts = {
-        str(k): int(v) for k, v in signals_per_month.items()
-    } if not signals_per_month.empty else {}
+    monthly_counts = (
+        {str(k): int(v) for k, v in signals_per_month.items()}
+        if not signals_per_month.empty
+        else {}
+    )
 
-    yearly_counts = {
-        str(k): int(v) for k, v in signals_per_year_series.items()
-    } if not signals_per_year_series.empty else {}
+    yearly_counts = (
+        {str(k): int(v) for k, v in signals_per_year_series.items()}
+        if not signals_per_year_series.empty
+        else {}
+    )
 
     return {
         "total_signals": total_signals,
@@ -79,7 +83,9 @@ def compare_signal_days_ic(
     factor_wide: pd.DataFrame,
     forward_returns: pd.DataFrame,
 ) -> dict:
-    common_idx = signal_mask.index.intersection(factor_wide.index).intersection(forward_returns.index)
+    common_idx = signal_mask.index.intersection(factor_wide.index).intersection(
+        forward_returns.index
+    )
     cols = factor_wide.columns.intersection(forward_returns.columns)
 
     fw = factor_wide.loc[common_idx, cols]
@@ -140,7 +146,9 @@ def compare_signal_days_ic(
     ic_std_signal = float(ic_on_signal_days.std(ddof=1))
     ic_std_non_signal = float(ic_on_non_signal_days.std(ddof=1))
     ic_ir_signal = ic_mean_signal / ic_std_signal if ic_std_signal > 0 else 0.0
-    ic_ir_non_signal = ic_mean_non_signal / ic_std_non_signal if ic_std_non_signal > 0 else 0.0
+    ic_ir_non_signal = (
+        ic_mean_non_signal / ic_std_non_signal if ic_std_non_signal > 0 else 0.0
+    )
 
     t_stat, p_value = stats.ttest_ind(
         ic_on_signal_days.dropna().values,
@@ -169,7 +177,9 @@ def decompose_signal_timing(
 ) -> dict:
     signal_active = signal_mask.any(axis=1)
 
-    common_idx = signal_active.index.intersection(market_returns.index).intersection(strategy_returns.index)
+    common_idx = signal_active.index.intersection(market_returns.index).intersection(
+        strategy_returns.index
+    )
     signal_active = signal_active[common_idx]
     mr = market_returns[common_idx]
     sr = strategy_returns[common_idx]
@@ -177,8 +187,12 @@ def decompose_signal_timing(
     mr_signal = mr[signal_active]
     mr_non_signal = mr[~signal_active]
 
-    market_return_in_signal = float(mr_signal.mean()) * 252 if len(mr_signal) > 0 else 0.0
-    market_return_in_non_signal = float(mr_non_signal.mean()) * 252 if len(mr_non_signal) > 0 else 0.0
+    market_return_in_signal = (
+        float(mr_signal.mean()) * 252 if len(mr_signal) > 0 else 0.0
+    )
+    market_return_in_non_signal = (
+        float(mr_non_signal.mean()) * 252 if len(mr_non_signal) > 0 else 0.0
+    )
 
     strategy_return = float(sr.mean()) * 252
     market_return = float(mr.mean()) * 252
@@ -190,7 +204,9 @@ def decompose_signal_timing(
     selection_return = strategy_return - passive_return
     total_excess_return = strategy_return - market_return
 
-    timing_ratio = timing_return / total_excess_return if abs(total_excess_return) > 1e-10 else 0.0
+    timing_ratio = (
+        timing_return / total_excess_return if abs(total_excess_return) > 1e-10 else 0.0
+    )
 
     return {
         "timing_return": timing_return,
@@ -229,7 +245,9 @@ def analyze_sparse_backtest(
 
     timing_decomposition = None
     if market_returns is not None and strategy_returns is not None:
-        timing_decomposition = decompose_signal_timing(signal_mask, market_returns, strategy_returns)
+        timing_decomposition = decompose_signal_timing(
+            signal_mask, market_returns, strategy_returns
+        )
 
     return SparseBacktestAnalysis(
         frequency=frequency,

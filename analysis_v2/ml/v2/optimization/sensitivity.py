@@ -29,6 +29,7 @@ logger = logging.getLogger(__name__)
 @dataclass
 class ParameterRange:
     """Parameter range for sensitivity analysis"""
+
     name: str
     values: list[Any]
     description: str = ""
@@ -37,7 +38,7 @@ class ParameterRange:
 class SensitivityAnalyzer:
     """
     Parameter sensitivity analyzer
-    
+
     Tests each parameter independently while keeping others fixed
     """
 
@@ -55,27 +56,27 @@ class SensitivityAnalyzer:
             ParameterRange(
                 name="n_stocks",
                 values=[30, 40, 50, 60, 80, 100],
-                description="Number of stocks in portfolio"
+                description="Number of stocks in portfolio",
             ),
             ParameterRange(
                 name="max_single_weight",
                 values=[0.02, 0.025, 0.03, 0.04, 0.05],
-                description="Maximum weight per stock"
+                description="Maximum weight per stock",
             ),
             ParameterRange(
                 name="max_turnover",
                 values=[0.2, 0.25, 0.3, 0.35, 0.4],
-                description="Maximum portfolio turnover"
+                description="Maximum portfolio turnover",
             ),
             ParameterRange(
                 name="max_single_family_weight",
                 values=[0.3, 0.35, 0.4, 0.45, 0.5],
-                description="Maximum weight per factor family"
+                description="Maximum weight per factor family",
             ),
             ParameterRange(
                 name="weight_smoothing_halflife",
                 values=[2, 3, 4, 5, 6, 8],
-                description="Weight smoothing half-life"
+                description="Weight smoothing half-life",
             ),
         ]
 
@@ -86,28 +87,30 @@ class SensitivityAnalyzer:
     ) -> list[dict[str, Any]]:
         """
         Run sensitivity analysis for a single parameter
-        
+
         Parameters
         ----------
         param_range : ParameterRange
             Parameter to scan
         predictions_df : pd.DataFrame
             Predictions data
-        
+
         Returns
         -------
         List[Dict[str, Any]]
             Results for each parameter value
         """
-        logger.info(f"\n{'='*80}")
+        logger.info(f"\n{'=' * 80}")
         logger.info(f"Scanning parameter: {param_range.name}")
         logger.info(f"Values: {param_range.values}")
-        logger.info(f"{'='*80}")
+        logger.info(f"{'=' * 80}")
 
         results = []
 
         for i, param_value in enumerate(param_range.values):
-            logger.info(f"\n[{i+1}/{len(param_range.values)}] Testing {param_range.name} = {param_value}")
+            logger.info(
+                f"\n[{i + 1}/{len(param_range.values)}] Testing {param_range.name} = {param_value}"
+            )
 
             try:
                 # For now, we test on existing predictions
@@ -120,7 +123,11 @@ class SensitivityAnalyzer:
                 # are full portfolio construction parameters — their sensitivity
                 # should be evaluated via a complete backtest pipeline, not via
                 # this simplified IC/metrics simulation.
-                n_stocks = param_value if param_range.name == "n_stocks" else self.config.n_stocks
+                n_stocks = (
+                    param_value
+                    if param_range.name == "n_stocks"
+                    else self.config.n_stocks
+                )
 
                 portfolio_kwargs = {"n_stocks": n_stocks}
                 if param_range.name == "max_single_weight":
@@ -158,7 +165,9 @@ class SensitivityAnalyzer:
 
                 logger.info(f"  IC Mean: {ic_mean:.4f}")
                 logger.info(f"  IC IR: {ic_ir:.4f}")
-                logger.info(f"  Annual Return: {portfolio_metrics['annual_return']:.2f}%")
+                logger.info(
+                    f"  Annual Return: {portfolio_metrics['annual_return']:.2f}%"
+                )
                 logger.info(f"  Sharpe: {portfolio_metrics['sharpe']:.2f}")
 
             except Exception as e:
@@ -173,20 +182,20 @@ class SensitivityAnalyzer:
     ) -> pd.DataFrame:
         """
         Run sensitivity analysis for all parameters
-        
+
         Parameters
         ----------
         predictions_path : str | Path
             Path to predictions CSV
-        
+
         Returns
         -------
         pd.DataFrame
             All results
         """
-        logger.info("\n" + "="*80)
+        logger.info("\n" + "=" * 80)
         logger.info("Starting Parameter Sensitivity Analysis")
-        logger.info("="*80)
+        logger.info("=" * 80)
 
         # Load predictions and merge with actual returns
         predictions_df = load_predictions(
@@ -196,11 +205,15 @@ class SensitivityAnalyzer:
         )
 
         if len(predictions_df) == 0:
-            logger.error(f"No data found for validation year {self.config.validation_year}")
+            logger.error(
+                f"No data found for validation year {self.config.validation_year}"
+            )
             logger.error("Please check that you have data for this year")
             return pd.DataFrame()
 
-        logger.info(f"Loaded {len(predictions_df)} predictions for {self.config.validation_year}")
+        logger.info(
+            f"Loaded {len(predictions_df)} predictions for {self.config.validation_year}"
+        )
 
         # Check if pchg column exists
         if "pchg" not in predictions_df.columns:
@@ -237,20 +250,20 @@ class SensitivityAnalyzer:
     def analyze_results(self, df_results: pd.DataFrame) -> dict[str, Any]:
         """
         Analyze sensitivity results
-        
+
         Parameters
         ----------
         df_results : pd.DataFrame
             Results from run_all_scans
-        
+
         Returns
         -------
         Dict[str, Any]
             Analysis summary
         """
-        logger.info("\n" + "="*80)
+        logger.info("\n" + "=" * 80)
         logger.info("Analyzing Sensitivity Results")
-        logger.info("="*80)
+        logger.info("=" * 80)
 
         analysis = {}
 
@@ -284,7 +297,9 @@ class SensitivityAnalyzer:
             logger.info(f"  IC CV: {ic_cv:.4f}")
             logger.info(f"  Best Value: {best_value}")
             logger.info(f"  Best IC IR: {best_ic_ir:.4f}")
-            logger.info(f"  Sensitivity Score: {analysis[param_name]['sensitivity_score']:.4f}")
+            logger.info(
+                f"  Sensitivity Score: {analysis[param_name]['sensitivity_score']:.4f}"
+            )
 
         # Save analysis
         save_results(
@@ -298,7 +313,7 @@ class SensitivityAnalyzer:
     def generate_plots(self, df_results: pd.DataFrame):
         """
         Generate sensitivity plots
-        
+
         Parameters
         ----------
         df_results : pd.DataFrame
@@ -315,31 +330,60 @@ class SensitivityAnalyzer:
             df_param = df_results[df_results["param_name"] == param_name]
 
             fig, axes = plt.subplots(2, 2, figsize=(14, 10))
-            fig.suptitle(f"Sensitivity Analysis: {param_name}", fontsize=16, fontweight="bold")
+            fig.suptitle(
+                f"Sensitivity Analysis: {param_name}", fontsize=16, fontweight="bold"
+            )
 
             # IC Mean
-            axes[0, 0].plot(df_param["param_value"], df_param["ic_mean"], "o-", linewidth=2, markersize=8)
+            axes[0, 0].plot(
+                df_param["param_value"],
+                df_param["ic_mean"],
+                "o-",
+                linewidth=2,
+                markersize=8,
+            )
             axes[0, 0].set_xlabel(param_name)
             axes[0, 0].set_ylabel("IC Mean")
             axes[0, 0].set_title("IC Mean vs Parameter Value")
             axes[0, 0].grid(True, alpha=0.3)
 
             # IC IR
-            axes[0, 1].plot(df_param["param_value"], df_param["ic_ir"], "o-", linewidth=2, markersize=8, color="orange")
+            axes[0, 1].plot(
+                df_param["param_value"],
+                df_param["ic_ir"],
+                "o-",
+                linewidth=2,
+                markersize=8,
+                color="orange",
+            )
             axes[0, 1].set_xlabel(param_name)
             axes[0, 1].set_ylabel("IC IR")
             axes[0, 1].set_title("IC Information Ratio vs Parameter Value")
             axes[0, 1].grid(True, alpha=0.3)
 
             # Annual Return
-            axes[1, 0].plot(df_param["param_value"], df_param["annual_return"], "o-", linewidth=2, markersize=8, color="green")
+            axes[1, 0].plot(
+                df_param["param_value"],
+                df_param["annual_return"],
+                "o-",
+                linewidth=2,
+                markersize=8,
+                color="green",
+            )
             axes[1, 0].set_xlabel(param_name)
             axes[1, 0].set_ylabel("Annual Return (%)")
             axes[1, 0].set_title("Annual Return vs Parameter Value")
             axes[1, 0].grid(True, alpha=0.3)
 
             # Sharpe Ratio
-            axes[1, 1].plot(df_param["param_value"], df_param["sharpe"], "o-", linewidth=2, markersize=8, color="red")
+            axes[1, 1].plot(
+                df_param["param_value"],
+                df_param["sharpe"],
+                "o-",
+                linewidth=2,
+                markersize=8,
+                color="red",
+            )
             axes[1, 1].set_xlabel(param_name)
             axes[1, 1].set_ylabel("Sharpe Ratio")
             axes[1, 1].set_title("Sharpe Ratio vs Parameter Value")
@@ -358,7 +402,7 @@ class SensitivityAnalyzer:
     def generate_report(self, df_results: pd.DataFrame, analysis: dict[str, Any]):
         """
         Generate text report
-        
+
         Parameters
         ----------
         df_results : pd.DataFrame
@@ -369,9 +413,9 @@ class SensitivityAnalyzer:
         logger.info("\nGenerating sensitivity report...")
 
         report_lines = []
-        report_lines.append("="*80)
+        report_lines.append("=" * 80)
         report_lines.append("Parameter Sensitivity Analysis Report")
-        report_lines.append("="*80)
+        report_lines.append("=" * 80)
         report_lines.append("")
         report_lines.append(f"Validation Year: {self.config.validation_year}")
         report_lines.append(f"Number of Parameters Tested: {len(analysis)}")
@@ -379,14 +423,14 @@ class SensitivityAnalyzer:
 
         # Sort by sensitivity
         sorted_params = sorted(
-            analysis.items(),
-            key=lambda x: x[1]["sensitivity_score"],
-            reverse=True
+            analysis.items(), key=lambda x: x[1]["sensitivity_score"], reverse=True
         )
 
         report_lines.append("【Parameter Sensitivity Ranking】")
         report_lines.append("")
-        report_lines.append("Rank | Parameter                      | Sensitivity | IC CV    | Best Value")
+        report_lines.append(
+            "Rank | Parameter                      | Sensitivity | IC CV    | Best Value"
+        )
         report_lines.append("-" * 80)
 
         for rank, (param_name, metrics) in enumerate(sorted_params, 1):
@@ -400,7 +444,13 @@ class SensitivityAnalyzer:
         report_lines.append("")
 
         for param_name, metrics in sorted_params:
-            sensitivity_level = "High" if metrics["sensitivity_score"] > 0.1 else "Medium" if metrics["sensitivity_score"] > 0.05 else "Low"
+            sensitivity_level = (
+                "High"
+                if metrics["sensitivity_score"] > 0.1
+                else "Medium"
+                if metrics["sensitivity_score"] > 0.05
+                else "Low"
+            )
 
             report_lines.append(f"\n{param_name}:")
             report_lines.append(f"  Sensitivity: {sensitivity_level}")
@@ -417,15 +467,19 @@ class SensitivityAnalyzer:
         high_sensitivity = [p for p, m in sorted_params if m["sensitivity_score"] > 0.1]
         low_sensitivity = [p for p, m in sorted_params if m["sensitivity_score"] < 0.05]
 
-        report_lines.append(f"High Sensitivity Parameters (optimize carefully): {', '.join(high_sensitivity) if high_sensitivity else 'None'}")
-        report_lines.append(f"Low Sensitivity Parameters (can fix): {', '.join(low_sensitivity) if low_sensitivity else 'None'}")
+        report_lines.append(
+            f"High Sensitivity Parameters (optimize carefully): {', '.join(high_sensitivity) if high_sensitivity else 'None'}"
+        )
+        report_lines.append(
+            f"Low Sensitivity Parameters (can fix): {', '.join(low_sensitivity) if low_sensitivity else 'None'}"
+        )
         report_lines.append("")
         report_lines.append("Suggested Optimization Priority:")
         for rank, (param_name, _) in enumerate(sorted_params[:5], 1):
             report_lines.append(f"  {rank}. {param_name}")
 
         report_lines.append("")
-        report_lines.append("="*80)
+        report_lines.append("=" * 80)
 
         # Save report
         report_path = self.output_dir / "sensitivity_report.txt"

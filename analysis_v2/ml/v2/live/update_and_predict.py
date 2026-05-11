@@ -37,18 +37,22 @@ logger = logging.getLogger(__name__)
 BASE_DIR = Path(__file__).parent.parent.parent
 PROJECT_ROOT = BASE_DIR.parent.parent
 CACHE_DIR = PROJECT_ROOT / "data_cache"
-DATA_DIR = BASE_DIR / "data" / "weekly_factors"       # symlink → data_cache/ml_data/factors_weekly
+DATA_DIR = (
+    BASE_DIR / "data" / "weekly_factors"
+)  # symlink → data_cache/ml_data/factors_weekly
 OUTPUT_DIR = CACHE_DIR / "ml" / "output" / "live"
 SNAPSHOT_PATH = BASE_DIR / "output" / "phase2" / "run_snapshot_phase2.json"
 DUCKDB_PATH = Path(os.environ.get("ANALYSIS_DUCKDB_PATH", "data/market.duckdb"))
-DUCKDB_UPDATE_SCRIPT = Path(os.environ.get("ANALYSIS_DUCKDB_UPDATE_SCRIPT", "code/duckdb_update.py"))
+DUCKDB_UPDATE_SCRIPT = Path(
+    os.environ.get("ANALYSIS_DUCKDB_UPDATE_SCRIPT", "code/duckdb_update.py")
+)
 
 
 def print_header(text: str):
     """打印带颜色的标题"""
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print(f"  {text}")
-    print(f"{'='*60}\n")
+    print(f"{'=' * 60}\n")
 
 
 def print_step(step: int, text: str):
@@ -89,8 +93,10 @@ def check_dependencies(local: bool = False) -> bool:
     try:
         import numpy
         import pandas
+
         if not local:
             import duckdb
+
             logger.info("✓ Python 依赖完整 (pandas, numpy, duckdb)")
         else:
             logger.info("✓ Python 依赖完整 (pandas, numpy)")
@@ -120,14 +126,16 @@ def find_latest_data_date() -> str:
     return date_str
 
 
-def calculate_date_range(latest_date_str: str, start_date: str = None) -> tuple[str, str]:
+def calculate_date_range(
+    latest_date_str: str, start_date: str = None
+) -> tuple[str, str]:
     """
     计算需要下载的日期范围
-    
+
     Args:
         latest_date_str: 最新数据日期，格式 YYYYMMDD
         start_date: 指定的开始日期，格式 YYYY-MM-DD（可选）
-    
+
     Returns:
         (start_date, end_date) 格式 YYYY-MM-DD
     """
@@ -174,6 +182,7 @@ def update_duckdb() -> bool:
         # 查询更新后的最新日期
         try:
             import duckdb
+
             conn = duckdb.connect(str(DUCKDB_PATH), read_only=True)
             result = conn.execute("SELECT MAX(date) FROM daily_data").fetchone()
             latest_date = result[0]
@@ -202,6 +211,7 @@ def download_weekly_data_local(start_date: str, end_date: str) -> bool:
 
     try:
         from analysis_v2.ml.shared.downloader import download_weekly
+
         stats = download_weekly(start_date, end_date)
         if stats.get("ok", 0) > 0 or stats.get("skip", 0) > 0:
             logger.info("✓ 数据下载完成: %s", stats)
@@ -216,18 +226,20 @@ def download_weekly_data_local(start_date: str, end_date: str) -> bool:
 def download_weekly_data(start_date: str, end_date: str) -> bool:
     """
     下载周因子数据
-    
+
     Args:
         start_date: 开始日期，格式 YYYY-MM-DD
         end_date: 结束日期，格式 YYYY-MM-DD
-    
+
     Returns:
         是否成功
     """
     print_step(4, "下载新的周因子数据")
 
     logger.info(f"日期范围: {start_date} 到 {end_date}")
-    logger.info("命令: python -m v2.data_download.download_factors_with_price weekly ...")
+    logger.info(
+        "命令: python -m v2.data_download.download_factors_with_price weekly ..."
+    )
     print()
 
     try:

@@ -134,13 +134,15 @@ def sensitivity_analysis(
             rets = base_returns_fn(**kwargs)
             if isinstance(rets, pd.Series):
                 m = calculate_metrics(rets)
-                records.append({
-                    param_name: val,
-                    "sharpe_ratio": m.sharpe_ratio,
-                    "annual_return": m.annual_return,
-                    "volatility": m.volatility,
-                    "max_drawdown": m.max_drawdown,
-                })
+                records.append(
+                    {
+                        param_name: val,
+                        "sharpe_ratio": m.sharpe_ratio,
+                        "annual_return": m.annual_return,
+                        "volatility": m.volatility,
+                        "max_drawdown": m.max_drawdown,
+                    }
+                )
         except Exception:
             records.append({param_name: val, "sharpe_ratio": None})
     return pd.DataFrame(records)
@@ -158,18 +160,28 @@ def calculate_significance(
     """One-stop statistical significance computation."""
     rets = returns.dropna()
     if len(rets) < 5:
-        return SignificanceResult(bootstrap_samples=n_bootstrap, confidence_level=confidence_level)
+        return SignificanceResult(
+            bootstrap_samples=n_bootstrap, confidence_level=confidence_level
+        )
 
-    sharpe_ci = bootstrap_sharpe_ci(rets, n_bootstrap, confidence_level, annual_trading_days, risk_free_rate, seed)
-    ann_ci = bootstrap_annual_return_ci(rets, n_bootstrap, confidence_level, annual_trading_days, seed)
+    sharpe_ci = bootstrap_sharpe_ci(
+        rets, n_bootstrap, confidence_level, annual_trading_days, risk_free_rate, seed
+    )
+    ann_ci = bootstrap_annual_return_ci(
+        rets, n_bootstrap, confidence_level, annual_trading_days, seed
+    )
 
     t_stat, p_val = 0.0, 1.0
     if benchmark_returns is not None and len(benchmark_returns.dropna()) >= 3:
         t_stat, p_val = t_test_against_benchmark(rets, benchmark_returns)
 
     return SignificanceResult(
-        sharpe_ci=sharpe_ci, annual_return_ci=ann_ci,
-        sharpe_t_stat=t_stat, sharpe_p_value=p_val,
-        return_t_stat=t_stat, return_p_value=p_val,
-        bootstrap_samples=n_bootstrap, confidence_level=confidence_level,
+        sharpe_ci=sharpe_ci,
+        annual_return_ci=ann_ci,
+        sharpe_t_stat=t_stat,
+        sharpe_p_value=p_val,
+        return_t_stat=t_stat,
+        return_p_value=p_val,
+        bootstrap_samples=n_bootstrap,
+        confidence_level=confidence_level,
     )

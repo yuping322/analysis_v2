@@ -18,8 +18,16 @@ def _find_local_extrema(
     rolling_max = series.rolling(window=window, min_periods=window).max()
     rolling_min = series.rolling(window=window, min_periods=window).min()
 
-    local_high = (series == rolling_max) & (series > series.shift(1)) & (series >= series.shift(-1))
-    local_low = (series == rolling_min) & (series < series.shift(1)) & (series <= series.shift(-1))
+    local_high = (
+        (series == rolling_max)
+        & (series > series.shift(1))
+        & (series >= series.shift(-1))
+    )
+    local_low = (
+        (series == rolling_min)
+        & (series < series.shift(1))
+        & (series <= series.shift(-1))
+    )
 
     local_high.iloc[:window] = False
     local_low.iloc[:window] = False
@@ -43,12 +51,16 @@ class OBVDivergenceSignal(SignalBase):
         )
 
         if df.empty:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         needed = ["close", "volume"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         close = df["close"]
         volume = df["volume"]
@@ -68,21 +80,29 @@ class OBVDivergenceSignal(SignalBase):
                 and obv_value.loc[last_high_idx] <= obv_value.loc[prev_high_idx]
             ):
                 _price_pct = close.loc[last_high_idx] / close.loc[prev_high_idx] - 1
-                _obv_pct = (obv_value.loc[last_high_idx] - obv_value.loc[prev_high_idx]) / max(abs(obv_value.loc[prev_high_idx]), 1e-8)
+                _obv_pct = (
+                    obv_value.loc[last_high_idx] - obv_value.loc[prev_high_idx]
+                ) / max(abs(obv_value.loc[prev_high_idx]), 1e-8)
                 _strength = min(abs(_price_pct - _obv_pct) * 5, 1.0)
-                date = last_high_idx if "date" not in df.columns else df["date"].loc[last_high_idx]
-                signals.append({
-                    "date": date,
-                    "type": "obv_top_divergence",
-                    "direction": "sell",
-                    "strength": _strength,
-                    "metadata": {
-                        "price_high_1": close.loc[prev_high_idx],
-                        "price_high_2": close.loc[last_high_idx],
-                        "obv_high_1": obv_value.loc[prev_high_idx],
-                        "obv_high_2": obv_value.loc[last_high_idx],
-                    },
-                })
+                date = (
+                    last_high_idx
+                    if "date" not in df.columns
+                    else df["date"].loc[last_high_idx]
+                )
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "obv_top_divergence",
+                        "direction": "sell",
+                        "strength": _strength,
+                        "metadata": {
+                            "price_high_1": close.loc[prev_high_idx],
+                            "price_high_2": close.loc[last_high_idx],
+                            "obv_high_1": obv_value.loc[prev_high_idx],
+                            "obv_high_2": obv_value.loc[last_high_idx],
+                        },
+                    }
+                )
 
         low_indices = price_low[price_low].index
         if len(low_indices) >= 2:
@@ -93,21 +113,29 @@ class OBVDivergenceSignal(SignalBase):
                 and obv_value.loc[last_low_idx] >= obv_value.loc[prev_low_idx]
             ):
                 _price_pct = close.loc[last_low_idx] / close.loc[prev_low_idx] - 1
-                _obv_pct = (obv_value.loc[last_low_idx] - obv_value.loc[prev_low_idx]) / max(abs(obv_value.loc[prev_low_idx]), 1e-8)
+                _obv_pct = (
+                    obv_value.loc[last_low_idx] - obv_value.loc[prev_low_idx]
+                ) / max(abs(obv_value.loc[prev_low_idx]), 1e-8)
                 _strength = min(abs(_price_pct - _obv_pct) * 5, 1.0)
-                date = last_low_idx if "date" not in df.columns else df["date"].loc[last_low_idx]
-                signals.append({
-                    "date": date,
-                    "type": "obv_bottom_divergence",
-                    "direction": "buy",
-                    "strength": _strength,
-                    "metadata": {
-                        "price_low_1": close.loc[prev_low_idx],
-                        "price_low_2": close.loc[last_low_idx],
-                        "obv_low_1": obv_value.loc[prev_low_idx],
-                        "obv_low_2": obv_value.loc[last_low_idx],
-                    },
-                })
+                date = (
+                    last_low_idx
+                    if "date" not in df.columns
+                    else df["date"].loc[last_low_idx]
+                )
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "obv_bottom_divergence",
+                        "direction": "buy",
+                        "strength": _strength,
+                        "metadata": {
+                            "price_low_1": close.loc[prev_low_idx],
+                            "price_low_2": close.loc[last_low_idx],
+                            "obv_low_1": obv_value.loc[prev_low_idx],
+                            "obv_low_2": obv_value.loc[last_low_idx],
+                        },
+                    }
+                )
 
         if signals:
             result = pd.DataFrame(signals)
@@ -138,12 +166,16 @@ class MFIExtremeSignal(SignalBase):
         )
 
         if df.empty:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         needed = ["close", "volume", "high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         mfi_value = mfi(df["high"], df["low"], df["close"], df["volume"], self.window)
 
@@ -156,23 +188,29 @@ class MFIExtremeSignal(SignalBase):
                 continue
 
             if mfi_val >= self.overbought:
-                strength = min((mfi_val - self.overbought) / (100 - self.overbought), 1.0)
-                signals.append({
-                    "date": date,
-                    "type": "mfi_overbought",
-                    "direction": "sell",
-                    "strength": strength,
-                    "metadata": {"mfi": mfi_val},
-                })
+                strength = min(
+                    (mfi_val - self.overbought) / (100 - self.overbought), 1.0
+                )
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "mfi_overbought",
+                        "direction": "sell",
+                        "strength": strength,
+                        "metadata": {"mfi": mfi_val},
+                    }
+                )
             elif mfi_val <= self.oversold:
                 strength = min((self.oversold - mfi_val) / self.oversold, 1.0)
-                signals.append({
-                    "date": date,
-                    "type": "mfi_oversold",
-                    "direction": "buy",
-                    "strength": strength,
-                    "metadata": {"mfi": mfi_val},
-                })
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "mfi_oversold",
+                        "direction": "buy",
+                        "strength": strength,
+                        "metadata": {"mfi": mfi_val},
+                    }
+                )
 
         if signals:
             result = pd.DataFrame(signals)
@@ -196,12 +234,16 @@ class CMFSignal(SignalBase):
         )
 
         if df.empty:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         needed = ["close", "volume", "high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         high = df["high"]
         low = df["low"]
@@ -212,7 +254,10 @@ class CMFSignal(SignalBase):
         mfm = np.where(hl != 0, ((close - low) - (high - close)) / hl, 0)
         mfm = pd.Series(mfm, index=close.index)
         mfv = mfm * volume
-        cmf = mfv.rolling(window=self.window).sum() / volume.rolling(window=self.window).sum()
+        cmf = (
+            mfv.rolling(window=self.window).sum()
+            / volume.rolling(window=self.window).sum()
+        )
 
         zero = pd.Series(0.0, index=cmf.index)
         buy_cross = cross_up(cmf, zero)
@@ -229,37 +274,45 @@ class CMFSignal(SignalBase):
                 continue
 
             if buy_cross.iloc[i]:
-                signals.append({
-                    "date": date,
-                    "type": "cmf_cross_above_zero",
-                    "direction": "buy",
-                    "strength": 1.0,
-                    "metadata": {"cmf": cmf_val, "window": self.window},
-                })
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "cmf_cross_above_zero",
+                        "direction": "buy",
+                        "strength": 1.0,
+                        "metadata": {"cmf": cmf_val, "window": self.window},
+                    }
+                )
             elif sell_cross.iloc[i]:
-                signals.append({
-                    "date": date,
-                    "type": "cmf_cross_below_zero",
-                    "direction": "sell",
-                    "strength": 1.0,
-                    "metadata": {"cmf": cmf_val, "window": self.window},
-                })
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "cmf_cross_below_zero",
+                        "direction": "sell",
+                        "strength": 1.0,
+                        "metadata": {"cmf": cmf_val, "window": self.window},
+                    }
+                )
             elif cmf_val > self.threshold and prev_cmf.iloc[i] <= self.threshold:
-                signals.append({
-                    "date": date,
-                    "type": "cmf_above_threshold",
-                    "direction": "buy",
-                    "strength": min(cmf_val / (self.threshold * 2), 1.0),
-                    "metadata": {"cmf": cmf_val, "window": self.window},
-                })
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "cmf_above_threshold",
+                        "direction": "buy",
+                        "strength": min(cmf_val / (self.threshold * 2), 1.0),
+                        "metadata": {"cmf": cmf_val, "window": self.window},
+                    }
+                )
             elif cmf_val < -self.threshold and prev_cmf.iloc[i] >= -self.threshold:
-                signals.append({
-                    "date": date,
-                    "type": "cmf_below_threshold",
-                    "direction": "sell",
-                    "strength": min(abs(cmf_val) / (self.threshold * 2), 1.0),
-                    "metadata": {"cmf": cmf_val, "window": self.window},
-                })
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "cmf_below_threshold",
+                        "direction": "sell",
+                        "strength": min(abs(cmf_val) / (self.threshold * 2), 1.0),
+                        "metadata": {"cmf": cmf_val, "window": self.window},
+                    }
+                )
 
         if signals:
             result = pd.DataFrame(signals)
@@ -282,12 +335,16 @@ class VolumePriceTrendSignal(SignalBase):
         )
 
         if df.empty:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         needed = ["close", "volume"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         close = df["close"]
         volume = df["volume"]
@@ -308,21 +365,25 @@ class VolumePriceTrendSignal(SignalBase):
             date = df.index[i] if "date" not in df.columns else df["date"].iloc[i]
 
             if buy_signals.iloc[i]:
-                signals.append({
-                    "date": date,
-                    "type": "vpt_cross_up",
-                    "direction": "buy",
-                    "strength": 1.0,
-                    "metadata": {"vpt": vpt.iloc[i], "vpt_ma": vpt_ma.iloc[i]},
-                })
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "vpt_cross_up",
+                        "direction": "buy",
+                        "strength": 1.0,
+                        "metadata": {"vpt": vpt.iloc[i], "vpt_ma": vpt_ma.iloc[i]},
+                    }
+                )
             elif sell_signals.iloc[i]:
-                signals.append({
-                    "date": date,
-                    "type": "vpt_cross_down",
-                    "direction": "sell",
-                    "strength": 1.0,
-                    "metadata": {"vpt": vpt.iloc[i], "vpt_ma": vpt_ma.iloc[i]},
-                })
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "vpt_cross_down",
+                        "direction": "sell",
+                        "strength": 1.0,
+                        "metadata": {"vpt": vpt.iloc[i], "vpt_ma": vpt_ma.iloc[i]},
+                    }
+                )
 
         high_indices = price_high[price_high].index
         if len(high_indices) >= 2:
@@ -333,19 +394,25 @@ class VolumePriceTrendSignal(SignalBase):
                 and vpt.loc[last_high_idx] <= vpt.loc[prev_high_idx]
             ):
                 _strength = 0.8
-                date = last_high_idx if "date" not in df.columns else df["date"].loc[last_high_idx]
-                signals.append({
-                    "date": date,
-                    "type": "vpt_top_divergence",
-                    "direction": "sell",
-                    "strength": _strength,
-                    "metadata": {
-                        "price_high_1": close.loc[prev_high_idx],
-                        "price_high_2": close.loc[last_high_idx],
-                        "vpt_high_1": vpt.loc[prev_high_idx],
-                        "vpt_high_2": vpt.loc[last_high_idx],
-                    },
-                })
+                date = (
+                    last_high_idx
+                    if "date" not in df.columns
+                    else df["date"].loc[last_high_idx]
+                )
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "vpt_top_divergence",
+                        "direction": "sell",
+                        "strength": _strength,
+                        "metadata": {
+                            "price_high_1": close.loc[prev_high_idx],
+                            "price_high_2": close.loc[last_high_idx],
+                            "vpt_high_1": vpt.loc[prev_high_idx],
+                            "vpt_high_2": vpt.loc[last_high_idx],
+                        },
+                    }
+                )
 
         low_indices = price_low[price_low].index
         if len(low_indices) >= 2:
@@ -356,19 +423,25 @@ class VolumePriceTrendSignal(SignalBase):
                 and vpt.loc[last_low_idx] >= vpt.loc[prev_low_idx]
             ):
                 _strength = 0.8
-                date = last_low_idx if "date" not in df.columns else df["date"].loc[last_low_idx]
-                signals.append({
-                    "date": date,
-                    "type": "vpt_bottom_divergence",
-                    "direction": "buy",
-                    "strength": _strength,
-                    "metadata": {
-                        "price_low_1": close.loc[prev_low_idx],
-                        "price_low_2": close.loc[last_low_idx],
-                        "vpt_low_1": vpt.loc[prev_low_idx],
-                        "vpt_low_2": vpt.loc[last_low_idx],
-                    },
-                })
+                date = (
+                    last_low_idx
+                    if "date" not in df.columns
+                    else df["date"].loc[last_low_idx]
+                )
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "vpt_bottom_divergence",
+                        "direction": "buy",
+                        "strength": _strength,
+                        "metadata": {
+                            "price_low_1": close.loc[prev_low_idx],
+                            "price_low_2": close.loc[last_low_idx],
+                            "vpt_low_1": vpt.loc[prev_low_idx],
+                            "vpt_low_2": vpt.loc[last_low_idx],
+                        },
+                    }
+                )
 
         if signals:
             result = pd.DataFrame(signals)
@@ -391,12 +464,16 @@ class AccumDistSignal(SignalBase):
         )
 
         if df.empty:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         needed = ["close", "volume", "high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         high = df["high"]
         low = df["low"]
@@ -422,21 +499,29 @@ class AccumDistSignal(SignalBase):
                 and ad.loc[last_high_idx] <= ad.loc[prev_high_idx]
             ):
                 _price_pct = close.loc[last_high_idx] / close.loc[prev_high_idx] - 1
-                _ad_diff = (ad.loc[last_high_idx] - ad.loc[prev_high_idx]) / max(abs(ad.loc[prev_high_idx]), 1e-8)
+                _ad_diff = (ad.loc[last_high_idx] - ad.loc[prev_high_idx]) / max(
+                    abs(ad.loc[prev_high_idx]), 1e-8
+                )
                 _strength = min(abs(_price_pct - _ad_diff) * 5, 1.0)
-                date = last_high_idx if "date" not in df.columns else df["date"].loc[last_high_idx]
-                signals.append({
-                    "date": date,
-                    "type": "acc_dist_top_divergence",
-                    "direction": "sell",
-                    "strength": _strength,
-                    "metadata": {
-                        "price_high_1": close.loc[prev_high_idx],
-                        "price_high_2": close.loc[last_high_idx],
-                        "ad_high_1": ad.loc[prev_high_idx],
-                        "ad_high_2": ad.loc[last_high_idx],
-                    },
-                })
+                date = (
+                    last_high_idx
+                    if "date" not in df.columns
+                    else df["date"].loc[last_high_idx]
+                )
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "acc_dist_top_divergence",
+                        "direction": "sell",
+                        "strength": _strength,
+                        "metadata": {
+                            "price_high_1": close.loc[prev_high_idx],
+                            "price_high_2": close.loc[last_high_idx],
+                            "ad_high_1": ad.loc[prev_high_idx],
+                            "ad_high_2": ad.loc[last_high_idx],
+                        },
+                    }
+                )
 
         low_indices = price_low[price_low].index
         if len(low_indices) >= 2:
@@ -447,21 +532,29 @@ class AccumDistSignal(SignalBase):
                 and ad.loc[last_low_idx] >= ad.loc[prev_low_idx]
             ):
                 _price_pct = close.loc[last_low_idx] / close.loc[prev_low_idx] - 1
-                _ad_diff = (ad.loc[last_low_idx] - ad.loc[prev_low_idx]) / max(abs(ad.loc[prev_low_idx]), 1e-8)
+                _ad_diff = (ad.loc[last_low_idx] - ad.loc[prev_low_idx]) / max(
+                    abs(ad.loc[prev_low_idx]), 1e-8
+                )
                 _strength = min(abs(_price_pct - _ad_diff) * 5, 1.0)
-                date = last_low_idx if "date" not in df.columns else df["date"].loc[last_low_idx]
-                signals.append({
-                    "date": date,
-                    "type": "acc_dist_bottom_divergence",
-                    "direction": "buy",
-                    "strength": _strength,
-                    "metadata": {
-                        "price_low_1": close.loc[prev_low_idx],
-                        "price_low_2": close.loc[last_low_idx],
-                        "ad_low_1": ad.loc[prev_low_idx],
-                        "ad_low_2": ad.loc[last_low_idx],
-                    },
-                })
+                date = (
+                    last_low_idx
+                    if "date" not in df.columns
+                    else df["date"].loc[last_low_idx]
+                )
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "acc_dist_bottom_divergence",
+                        "direction": "buy",
+                        "strength": _strength,
+                        "metadata": {
+                            "price_low_1": close.loc[prev_low_idx],
+                            "price_low_2": close.loc[last_low_idx],
+                            "ad_low_1": ad.loc[prev_low_idx],
+                            "ad_low_2": ad.loc[last_low_idx],
+                        },
+                    }
+                )
 
         if signals:
             result = pd.DataFrame(signals)
@@ -485,12 +578,16 @@ class VolumeClimaxSignal(SignalBase):
         )
 
         if df.empty:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         needed = ["close", "volume", "open"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         volume = df["volume"]
         close = df["close"]
@@ -510,21 +607,33 @@ class VolumeClimaxSignal(SignalBase):
             if ratio > self.vol_mult:
                 strength = min((ratio - 1) / self.vol_mult, 1.0)
                 if close.iloc[i] > open_p.iloc[i]:
-                    signals.append({
-                        "date": date,
-                        "type": "volume_climax_buy",
-                        "direction": "buy",
-                        "strength": strength,
-                        "metadata": {"vol_ratio": ratio, "volume": volume.iloc[i], "avg_volume": avg_volume.iloc[i]},
-                    })
+                    signals.append(
+                        {
+                            "date": date,
+                            "type": "volume_climax_buy",
+                            "direction": "buy",
+                            "strength": strength,
+                            "metadata": {
+                                "vol_ratio": ratio,
+                                "volume": volume.iloc[i],
+                                "avg_volume": avg_volume.iloc[i],
+                            },
+                        }
+                    )
                 else:
-                    signals.append({
-                        "date": date,
-                        "type": "volume_climax_sell",
-                        "direction": "sell",
-                        "strength": strength,
-                        "metadata": {"vol_ratio": ratio, "volume": volume.iloc[i], "avg_volume": avg_volume.iloc[i]},
-                    })
+                    signals.append(
+                        {
+                            "date": date,
+                            "type": "volume_climax_sell",
+                            "direction": "sell",
+                            "strength": strength,
+                            "metadata": {
+                                "vol_ratio": ratio,
+                                "volume": volume.iloc[i],
+                                "avg_volume": avg_volume.iloc[i],
+                            },
+                        }
+                    )
 
         if signals:
             result = pd.DataFrame(signals)
@@ -555,12 +664,16 @@ class VolumeRatioSignal(SignalBase):
         )
 
         if df.empty:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         needed = ["close", "volume"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         volume = df["volume"]
         vol_ma = volume.rolling(window=self.ma_window).mean()
@@ -575,21 +688,33 @@ class VolumeRatioSignal(SignalBase):
                 continue
 
             if ratio_val > self.upper:
-                signals.append({
-                    "date": date,
-                    "type": "volume_surge",
-                    "direction": "sell",
-                    "strength": min((ratio_val - self.upper) / self.upper, 1.0),
-                    "metadata": {"ratio": ratio_val, "volume": volume.iloc[i], "vol_ma": vol_ma.iloc[i]},
-                })
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "volume_surge",
+                        "direction": "sell",
+                        "strength": min((ratio_val - self.upper) / self.upper, 1.0),
+                        "metadata": {
+                            "ratio": ratio_val,
+                            "volume": volume.iloc[i],
+                            "vol_ma": vol_ma.iloc[i],
+                        },
+                    }
+                )
             elif ratio_val < self.lower:
-                signals.append({
-                    "date": date,
-                    "type": "volume_shrink",
-                    "direction": "buy",
-                    "strength": min((self.lower - ratio_val) / self.lower, 1.0),
-                    "metadata": {"ratio": ratio_val, "volume": volume.iloc[i], "vol_ma": vol_ma.iloc[i]},
-                })
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "volume_shrink",
+                        "direction": "buy",
+                        "strength": min((self.lower - ratio_val) / self.lower, 1.0),
+                        "metadata": {
+                            "ratio": ratio_val,
+                            "volume": volume.iloc[i],
+                            "vol_ma": vol_ma.iloc[i],
+                        },
+                    }
+                )
 
         if signals:
             result = pd.DataFrame(signals)
@@ -613,12 +738,16 @@ class TurnoverAnomalySignal(SignalBase):
         )
 
         if df.empty:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         needed = ["close", "volume"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         volume = df["volume"]
         close = df["close"]
@@ -645,29 +774,33 @@ class TurnoverAnomalySignal(SignalBase):
                 ratio = t_val / t_ma_val
                 strength = min((ratio - self.factor) / self.factor, 1.0)
                 if close.iloc[i] > open_p.iloc[i]:
-                    signals.append({
-                        "date": date,
-                        "type": "turnover_burst_buy",
-                        "direction": "buy",
-                        "strength": strength,
-                        "metadata": {
-                            "turnover": t_val,
-                            "turnover_ma": t_ma_val,
-                            "burst_factor": ratio,
-                        },
-                    })
+                    signals.append(
+                        {
+                            "date": date,
+                            "type": "turnover_burst_buy",
+                            "direction": "buy",
+                            "strength": strength,
+                            "metadata": {
+                                "turnover": t_val,
+                                "turnover_ma": t_ma_val,
+                                "burst_factor": ratio,
+                            },
+                        }
+                    )
                 else:
-                    signals.append({
-                        "date": date,
-                        "type": "turnover_burst_sell",
-                        "direction": "sell",
-                        "strength": strength,
-                        "metadata": {
-                            "turnover": t_val,
-                            "turnover_ma": t_ma_val,
-                            "burst_factor": ratio,
-                        },
-                    })
+                    signals.append(
+                        {
+                            "date": date,
+                            "type": "turnover_burst_sell",
+                            "direction": "sell",
+                            "strength": strength,
+                            "metadata": {
+                                "turnover": t_val,
+                                "turnover_ma": t_ma_val,
+                                "burst_factor": ratio,
+                            },
+                        }
+                    )
 
         if signals:
             result = pd.DataFrame(signals)

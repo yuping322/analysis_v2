@@ -6,6 +6,7 @@ Core changes vs GeneticMiner:
   3. 70% bias toward single-factor transforms: abs(x), log(x), zscore(x), sqrt(x), rank(x)
   4. Penalizes expressions referencing 3+ different factor columns
 """
+
 from __future__ import annotations
 
 import logging
@@ -20,6 +21,7 @@ from analysis_v2.core.types import MiningResult
 
 try:
     from deap import base, creator, tools
+
     DEAP_AVAILABLE = True
 except ImportError:
     DEAP_AVAILABLE = False
@@ -33,13 +35,32 @@ WINDOW_OPTIONS = [5, 10, 20, 60]
 MAX_NODES_PENALTY = 50
 
 
-def _safe_log(x): return np.log(x.abs().clip(lower=1e-12))
-def _safe_sqrt(x): return np.sqrt(x.clip(lower=0))
-def _safe_rank(x): return x.rank(pct=True)
-def _safe_zscore(x): return (x - x.mean()) / (x.std() + 1e-12)
-def _safe_sma(x, w): return x.rolling(w, min_periods=w // 2).mean()
-def _safe_ema(x, w): return x.ewm(span=w, min_periods=w // 2).mean()
-def _safe_std(x, w): return x.rolling(w, min_periods=w // 2).std()
+def _safe_log(x):
+    return np.log(x.abs().clip(lower=1e-12))
+
+
+def _safe_sqrt(x):
+    return np.sqrt(x.clip(lower=0))
+
+
+def _safe_rank(x):
+    return x.rank(pct=True)
+
+
+def _safe_zscore(x):
+    return (x - x.mean()) / (x.std() + 1e-12)
+
+
+def _safe_sma(x, w):
+    return x.rolling(w, min_periods=w // 2).mean()
+
+
+def _safe_ema(x, w):
+    return x.ewm(span=w, min_periods=w // 2).mean()
+
+
+def _safe_std(x, w):
+    return x.rolling(w, min_periods=w // 2).std()
 
 
 def count_nodes(expr: str) -> int:
@@ -49,8 +70,11 @@ def count_nodes(expr: str) -> int:
 def expr_depth(expr: str) -> int:
     d = m = 0
     for ch in expr:
-        if ch == "(": d += 1; m = max(m, d)
-        elif ch == ")": d -= 1
+        if ch == "(":
+            d += 1
+            m = max(m, d)
+        elif ch == ")":
+            d -= 1
     return m
 
 
@@ -125,7 +149,9 @@ class RobustGeneticMiner:
 
         self.toolbox = base.Toolbox()
         self.toolbox.register("individual", self._random_individual)
-        self.toolbox.register("population", tools.initRepeat, list, self.toolbox.individual)
+        self.toolbox.register(
+            "population", tools.initRepeat, list, self.toolbox.individual
+        )
         self.toolbox.register("mate", self._crossover)
         self.toolbox.register("mutate", self._mutate, indpb=0.2)
         self.toolbox.register("select", tools.selTournament, tournsize=3)
@@ -169,8 +195,16 @@ class RobustGeneticMiner:
         safe = {"np": np, "pd": pd}
         for c in data.columns:
             safe[c] = data[c]
-        safe.update(log=_safe_log, sqrt=_safe_sqrt, abs=np.abs, rank=_safe_rank,
-                     zscore=_safe_zscore, sma=_safe_sma, ema=_safe_ema, std=_safe_std)
+        safe.update(
+            log=_safe_log,
+            sqrt=_safe_sqrt,
+            abs=np.abs,
+            rank=_safe_rank,
+            zscore=_safe_zscore,
+            sma=_safe_sma,
+            ema=_safe_ema,
+            std=_safe_std,
+        )
         try:
             r = eval(expr, {"__builtins__": {}}, safe)
             if isinstance(r, pd.Series):
@@ -181,7 +215,9 @@ class RobustGeneticMiner:
         except Exception:
             return None
 
-    def _eval_on_period(self, expr: str, data: pd.DataFrame, returns: pd.Series | None) -> tuple:
+    def _eval_on_period(
+        self, expr: str, data: pd.DataFrame, returns: pd.Series | None
+    ) -> tuple:
         """Evaluate on one period. Returns (ic_mean, ic_ir, ic_pos_ratio) or (None,None,None)."""
         fv = self._compute_expr(expr, data)
         if fv is None or fv.dropna().shape[0] < 20:
@@ -276,7 +312,9 @@ class RobustGeneticMiner:
         individual.n_periods_valid = len(valid_periods)
         individual.all_positive = all_positive
         individual.multi_factor_penalty = multi_factor_penalty
-        individual.period_ic_irs = [round(p[1], 4) if p[1] is not None else 0 for p in period_results]
+        individual.period_ic_irs = [
+            round(p[1], 4) if p[1] is not None else 0 for p in period_results
+        ]
 
         return (max(composite, -1e-6),)
 
@@ -344,11 +382,15 @@ class RobustGeneticMiner:
 
             gen_best = max(range(len(pop)), key=lambda i: pop[i].fitness.values[0])
             gen_fit = float(pop[gen_best].fitness.values[0])
-            best_per_gen.append({
-                "generation": gen, "expression": pop[gen_best][0],
-                "fitness": gen_fit, "diversity": diversity,
-                "n_unique": unique,
-            })
+            best_per_gen.append(
+                {
+                    "generation": gen,
+                    "expression": pop[gen_best][0],
+                    "fitness": gen_fit,
+                    "diversity": diversity,
+                    "n_unique": unique,
+                }
+            )
 
             if gen_fit > best_fit + 1e-8:
                 best_fit = gen_fit
@@ -366,9 +408,9 @@ class RobustGeneticMiner:
 
             for i in range(1, len(offspring), 2):
                 if random.random() < self.cx_prob:
-                    o1, o2 = self.toolbox.mate(offspring[i-1], offspring[i])
-                    offspring[i-1], offspring[i] = o1, o2
-                    del offspring[i-1].fitness.values
+                    o1, o2 = self.toolbox.mate(offspring[i - 1], offspring[i])
+                    offspring[i - 1], offspring[i] = o1, o2
+                    del offspring[i - 1].fitness.values
                     del offspring[i].fitness.values
 
             for i in range(len(offspring)):
@@ -382,7 +424,9 @@ class RobustGeneticMiner:
 
             if diversity < 0.2:
                 n_inject = max(1, int(self.population_size * 0.1))
-                idxs = random.sample(range(len(offspring)), min(n_inject, len(offspring)))
+                idxs = random.sample(
+                    range(len(offspring)), min(n_inject, len(offspring))
+                )
                 for idx in idxs:
                     new_ind = self.toolbox.individual()
                     new_ind.fitness.values = self.toolbox.evaluate(new_ind)
@@ -399,19 +443,37 @@ class RobustGeneticMiner:
         best_factors = []
         for i, ind in enumerate(hof):
             extra = {}
-            for attr in ["ic_mean", "ic_ir", "ic_positive_ratio", "complexity", "depth",
-                         "n_periods_valid", "all_positive", "multi_factor_penalty", "period_ic_irs"]:
+            for attr in [
+                "ic_mean",
+                "ic_ir",
+                "ic_positive_ratio",
+                "complexity",
+                "depth",
+                "n_periods_valid",
+                "all_positive",
+                "multi_factor_penalty",
+                "period_ic_irs",
+            ]:
                 if hasattr(ind, attr):
                     extra[attr] = getattr(ind, attr)
-            best_factors.append({
-                "rank": i + 1,
-                "expression": ind[0],
-                "fitness": float(ind.fitness.values[0]),
-                **extra,
-            })
+            best_factors.append(
+                {
+                    "rank": i + 1,
+                    "expression": ind[0],
+                    "fitness": float(ind.fitness.values[0]),
+                    **extra,
+                }
+            )
 
         # Sort: first by all_positive, then by n_periods_valid, then by fitness
-        best_factors.sort(key=lambda f: (f.get("all_positive", False), f.get("n_periods_valid", 0), f["fitness"]), reverse=True)
+        best_factors.sort(
+            key=lambda f: (
+                f.get("all_positive", False),
+                f.get("n_periods_valid", 0),
+                f["fitness"],
+            ),
+            reverse=True,
+        )
 
         return MiningResult(
             best_factors=best_factors,

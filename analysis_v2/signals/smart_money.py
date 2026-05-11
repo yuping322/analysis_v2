@@ -9,6 +9,7 @@
 - 机构持仓信号
 - 股东增减持信号
 """
+
 from __future__ import annotations
 
 import logging
@@ -23,7 +24,9 @@ from .base import SignalBase
 logger = logging.getLogger(__name__)
 
 
-_EMPTY_SIGNAL = pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+_EMPTY_SIGNAL = pd.DataFrame(
+    columns=["date", "type", "direction", "strength", "metadata"]
+)
 
 
 def _normalize_date(date: str | None) -> str:
@@ -83,21 +86,29 @@ class DragonTigerSignal(SignalBase):
 
             signals = []
             if net_amount > 0 and seat_type == "institutional":
-                signals.append({
-                    "date": end_date,
-                    "type": "smart_money_buying",
-                    "direction": "buy",
-                    "strength": min(1.0, safe_divide(abs(net_amount), 1e8, fill_value=0.0)),
-                    "metadata": {"net_amount": net_amount, "seat_type": seat_type},
-                })
+                signals.append(
+                    {
+                        "date": end_date,
+                        "type": "smart_money_buying",
+                        "direction": "buy",
+                        "strength": min(
+                            1.0, safe_divide(abs(net_amount), 1e8, fill_value=0.0)
+                        ),
+                        "metadata": {"net_amount": net_amount, "seat_type": seat_type},
+                    }
+                )
             elif net_amount < 0:
-                signals.append({
-                    "date": end_date,
-                    "type": "smart_money_selling",
-                    "direction": "sell",
-                    "strength": min(1.0, safe_divide(abs(net_amount), 1e8, fill_value=0.0)),
-                    "metadata": {"net_amount": net_amount, "seat_type": seat_type},
-                })
+                signals.append(
+                    {
+                        "date": end_date,
+                        "type": "smart_money_selling",
+                        "direction": "sell",
+                        "strength": min(
+                            1.0, safe_divide(abs(net_amount), 1e8, fill_value=0.0)
+                        ),
+                        "metadata": {"net_amount": net_amount, "seat_type": seat_type},
+                    }
+                )
 
             return pd.DataFrame(signals)
 
@@ -146,21 +157,35 @@ class BlockDealSignal(SignalBase):
                 amount = row.get("amount", 0)
 
                 if premium_discount > self.premium:
-                    signals.append({
-                        "date": str(row.get("date", end_date))[:10],
-                        "type": "block_accumulation",
-                        "direction": "buy",
-                        "strength": min(1.0, safe_divide(premium_discount, 0.2, fill_value=0.0)),
-                        "metadata": {"premium_discount": premium_discount, "amount": amount},
-                    })
+                    signals.append(
+                        {
+                            "date": str(row.get("date", end_date))[:10],
+                            "type": "block_accumulation",
+                            "direction": "buy",
+                            "strength": min(
+                                1.0, safe_divide(premium_discount, 0.2, fill_value=0.0)
+                            ),
+                            "metadata": {
+                                "premium_discount": premium_discount,
+                                "amount": amount,
+                            },
+                        }
+                    )
                 elif premium_discount < -self.discount:
-                    signals.append({
-                        "date": str(row.get("date", end_date))[:10],
-                        "type": "block_dumping",
-                        "direction": "sell",
-                        "strength": min(1.0, safe_divide(-premium_discount, 0.2, fill_value=0.0)),
-                        "metadata": {"premium_discount": premium_discount, "amount": amount},
-                    })
+                    signals.append(
+                        {
+                            "date": str(row.get("date", end_date))[:10],
+                            "type": "block_dumping",
+                            "direction": "sell",
+                            "strength": min(
+                                1.0, safe_divide(-premium_discount, 0.2, fill_value=0.0)
+                            ),
+                            "metadata": {
+                                "premium_discount": premium_discount,
+                                "amount": amount,
+                            },
+                        }
+                    )
 
             return pd.DataFrame(signals)
 
@@ -209,10 +234,19 @@ class MarginBalanceSignal(SignalBase):
             if stock_df is None or len(stock_df) < 2:
                 return _EMPTY_SIGNAL
 
-            net_buy_col = "fin_net_buy" if "fin_net_buy" in margin_df.columns else "margin_net_buy"
+            net_buy_col = (
+                "fin_net_buy"
+                if "fin_net_buy" in margin_df.columns
+                else "margin_net_buy"
+            )
             if net_buy_col not in margin_df.columns:
-                if "margin_buy" in margin_df.columns and "margin_repay" in margin_df.columns:
-                    margin_df["margin_net_buy"] = margin_df["margin_buy"] - margin_df["margin_repay"]
+                if (
+                    "margin_buy" in margin_df.columns
+                    and "margin_repay" in margin_df.columns
+                ):
+                    margin_df["margin_net_buy"] = (
+                        margin_df["margin_buy"] - margin_df["margin_repay"]
+                    )
                     net_buy_col = "margin_net_buy"
                 else:
                     return _EMPTY_SIGNAL
@@ -223,21 +257,41 @@ class MarginBalanceSignal(SignalBase):
 
             signals = []
             if margin_trend > 0 and close_trend > 0:
-                signals.append({
-                    "date": end_date,
-                    "type": "leveraged_buying",
-                    "direction": "buy",
-                    "strength": min(1.0, safe_divide(margin_trend, abs(margin_trend) + 1e8, fill_value=0.0)),
-                    "metadata": {"margin_net_buy_change": margin_trend, "close_change": close_trend},
-                })
+                signals.append(
+                    {
+                        "date": end_date,
+                        "type": "leveraged_buying",
+                        "direction": "buy",
+                        "strength": min(
+                            1.0,
+                            safe_divide(
+                                margin_trend, abs(margin_trend) + 1e8, fill_value=0.0
+                            ),
+                        ),
+                        "metadata": {
+                            "margin_net_buy_change": margin_trend,
+                            "close_change": close_trend,
+                        },
+                    }
+                )
             elif margin_trend < 0 and close_trend < 0:
-                signals.append({
-                    "date": end_date,
-                    "type": "deleveraging",
-                    "direction": "sell",
-                    "strength": min(1.0, safe_divide(-margin_trend, abs(margin_trend) + 1e8, fill_value=0.0)),
-                    "metadata": {"margin_net_buy_change": margin_trend, "close_change": close_trend},
-                })
+                signals.append(
+                    {
+                        "date": end_date,
+                        "type": "deleveraging",
+                        "direction": "sell",
+                        "strength": min(
+                            1.0,
+                            safe_divide(
+                                -margin_trend, abs(margin_trend) + 1e8, fill_value=0.0
+                            ),
+                        ),
+                        "metadata": {
+                            "margin_net_buy_change": margin_trend,
+                            "close_change": close_trend,
+                        },
+                    }
+                )
 
             return pd.DataFrame(signals)
 
@@ -280,7 +334,9 @@ class NorthFlowStockSignal(SignalBase):
                     )
                     if df is not None and not df.empty:
                         latest = df.iloc[-1]
-                        ratio = latest.get("hold_ratio", latest.get("holding_ratio", np.nan))
+                        ratio = latest.get(
+                            "hold_ratio", latest.get("holding_ratio", np.nan)
+                        )
                         if pd.notna(ratio):
                             records.append({"date": d, "ratio": ratio})
                 except Exception:
@@ -296,21 +352,43 @@ class NorthFlowStockSignal(SignalBase):
 
             signals = []
             if ratio_change > self.holding_chg:
-                signals.append({
-                    "date": end_date,
-                    "type": "north_buying",
-                    "direction": "buy",
-                    "strength": min(1.0, safe_divide(ratio_change, self.holding_chg * 3, fill_value=0.0)),
-                    "metadata": {"holding_ratio_change": ratio_change, "first_ratio": first_ratio, "last_ratio": last_ratio},
-                })
+                signals.append(
+                    {
+                        "date": end_date,
+                        "type": "north_buying",
+                        "direction": "buy",
+                        "strength": min(
+                            1.0,
+                            safe_divide(
+                                ratio_change, self.holding_chg * 3, fill_value=0.0
+                            ),
+                        ),
+                        "metadata": {
+                            "holding_ratio_change": ratio_change,
+                            "first_ratio": first_ratio,
+                            "last_ratio": last_ratio,
+                        },
+                    }
+                )
             elif ratio_change < -self.holding_chg:
-                signals.append({
-                    "date": end_date,
-                    "type": "north_selling",
-                    "direction": "sell",
-                    "strength": min(1.0, safe_divide(-ratio_change, self.holding_chg * 3, fill_value=0.0)),
-                    "metadata": {"holding_ratio_change": ratio_change, "first_ratio": first_ratio, "last_ratio": last_ratio},
-                })
+                signals.append(
+                    {
+                        "date": end_date,
+                        "type": "north_selling",
+                        "direction": "sell",
+                        "strength": min(
+                            1.0,
+                            safe_divide(
+                                -ratio_change, self.holding_chg * 3, fill_value=0.0
+                            ),
+                        ),
+                        "metadata": {
+                            "holding_ratio_change": ratio_change,
+                            "first_ratio": first_ratio,
+                            "last_ratio": last_ratio,
+                        },
+                    }
+                )
 
             return pd.DataFrame(signals)
 
@@ -354,27 +432,60 @@ class InstitutionalHoldingSignal(SignalBase):
             if "change_shares" in holding_df.columns:
                 total_change = holding_df["change_shares"].sum()
             elif "holding_ratio" in holding_df.columns and len(holding_df) >= 2:
-                total_change = holding_df["holding_ratio"].iloc[-1] - holding_df["holding_ratio"].iloc[0]
+                total_change = (
+                    holding_df["holding_ratio"].iloc[-1]
+                    - holding_df["holding_ratio"].iloc[0]
+                )
             else:
                 return _EMPTY_SIGNAL
 
             signals = []
-            if total_change > 0 and safe_divide(abs(total_change), abs(total_change) + 1, fill_value=0.0) > self.qoq_chg:
-                signals.append({
-                    "date": end_date,
-                    "type": "inst_accumulation",
-                    "direction": "buy",
-                    "strength": min(1.0, safe_divide(abs(total_change), abs(total_change) + 1e6, fill_value=0.0)),
-                    "metadata": {"total_change": total_change},
-                })
-            elif total_change < 0 and safe_divide(abs(total_change), abs(total_change) + 1, fill_value=0.0) > self.qoq_chg:
-                signals.append({
-                    "date": end_date,
-                    "type": "inst_reduction",
-                    "direction": "sell",
-                    "strength": min(1.0, safe_divide(abs(total_change), abs(total_change) + 1e6, fill_value=0.0)),
-                    "metadata": {"total_change": total_change},
-                })
+            if (
+                total_change > 0
+                and safe_divide(
+                    abs(total_change), abs(total_change) + 1, fill_value=0.0
+                )
+                > self.qoq_chg
+            ):
+                signals.append(
+                    {
+                        "date": end_date,
+                        "type": "inst_accumulation",
+                        "direction": "buy",
+                        "strength": min(
+                            1.0,
+                            safe_divide(
+                                abs(total_change),
+                                abs(total_change) + 1e6,
+                                fill_value=0.0,
+                            ),
+                        ),
+                        "metadata": {"total_change": total_change},
+                    }
+                )
+            elif (
+                total_change < 0
+                and safe_divide(
+                    abs(total_change), abs(total_change) + 1, fill_value=0.0
+                )
+                > self.qoq_chg
+            ):
+                signals.append(
+                    {
+                        "date": end_date,
+                        "type": "inst_reduction",
+                        "direction": "sell",
+                        "strength": min(
+                            1.0,
+                            safe_divide(
+                                abs(total_change),
+                                abs(total_change) + 1e6,
+                                fill_value=0.0,
+                            ),
+                        ),
+                        "metadata": {"total_change": total_change},
+                    }
+                )
 
             return pd.DataFrame(signals)
 
@@ -422,21 +533,41 @@ class InsiderTradeSignal(SignalBase):
                 date_val = str(row.get("date", end_date))[:10]
 
                 if change_type == "increase" and abs(change_shares) >= self.amount:
-                    signals.append({
-                        "date": date_val,
-                        "type": "insider_buying",
-                        "direction": "buy",
-                        "strength": min(1.0, safe_divide(abs(change_shares), self.amount * 5, fill_value=0.0)),
-                        "metadata": {"change_shares": change_shares, "change_type": change_type},
-                    })
+                    signals.append(
+                        {
+                            "date": date_val,
+                            "type": "insider_buying",
+                            "direction": "buy",
+                            "strength": min(
+                                1.0,
+                                safe_divide(
+                                    abs(change_shares), self.amount * 5, fill_value=0.0
+                                ),
+                            ),
+                            "metadata": {
+                                "change_shares": change_shares,
+                                "change_type": change_type,
+                            },
+                        }
+                    )
                 elif change_type == "decrease" and abs(change_shares) >= self.amount:
-                    signals.append({
-                        "date": date_val,
-                        "type": "insider_selling",
-                        "direction": "sell",
-                        "strength": min(1.0, safe_divide(abs(change_shares), self.amount * 5, fill_value=0.0)),
-                        "metadata": {"change_shares": change_shares, "change_type": change_type},
-                    })
+                    signals.append(
+                        {
+                            "date": date_val,
+                            "type": "insider_selling",
+                            "direction": "sell",
+                            "strength": min(
+                                1.0,
+                                safe_divide(
+                                    abs(change_shares), self.amount * 5, fill_value=0.0
+                                ),
+                            ),
+                            "metadata": {
+                                "change_shares": change_shares,
+                                "change_type": change_type,
+                            },
+                        }
+                    )
 
             return pd.DataFrame(signals)
 

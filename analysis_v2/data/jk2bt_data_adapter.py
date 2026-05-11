@@ -9,6 +9,7 @@
 - 将 jk2bt.data 的各种 API 映射到统一接口
 - 处理数据格式标准化（列名、日期、单位）
 """
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -59,7 +60,9 @@ class Jk2btDataAdapter(AbstractDataSource):
     def _require_available(self):
         """检查数据源是否可用，不可用则抛出异常"""
         if not self._available:
-            raise RuntimeError("jk2bt.data is not available (ImportError during initialization)")
+            raise RuntimeError(
+                "jk2bt.data is not available (ImportError during initialization)"
+            )
 
     # ==================== 1. 行情数据 ====================
 
@@ -1108,7 +1111,10 @@ class Jk2btDataAdapter(AbstractDataSource):
         return pd.DataFrame()
 
     def get_restricted_release(
-        self, symbol: str | None = None, start_date: str | None = None, end_date: str | None = None
+        self,
+        symbol: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         return pd.DataFrame()
 

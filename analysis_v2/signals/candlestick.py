@@ -1,6 +1,7 @@
 """
 K线形态信号
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -14,7 +15,12 @@ class DojiSignal(SignalBase):
     signal_type = "candlestick"
     description = "十字星形态"
 
-    def __init__(self, body_ratio: float = 0.1, shadow_ratio_imbalance: float = 2.0, data_source=None):
+    def __init__(
+        self,
+        body_ratio: float = 0.1,
+        shadow_ratio_imbalance: float = 2.0,
+        data_source=None,
+    ):
         super().__init__(data_source)
         self.body_ratio = body_ratio
         self.shadow_ratio_imbalance = shadow_ratio_imbalance
@@ -22,12 +28,16 @@ class DojiSignal(SignalBase):
     def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=60)
         if df.empty or len(df) < 2:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         needed = ["close", "open", "high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         body = abs(df["close"] - df["open"])
         amplitude = df["high"] - df["low"]
@@ -45,22 +55,37 @@ class DojiSignal(SignalBase):
             if pd.isna(amplitude.iloc[i]) or amplitude.iloc[i] == 0:
                 continue
 
-            if upper_shadow.iloc[i] > lower_shadow.iloc[i] * self.shadow_ratio_imbalance:
+            if (
+                upper_shadow.iloc[i]
+                > lower_shadow.iloc[i] * self.shadow_ratio_imbalance
+            ):
                 direction, sig_type = "sell", "gravestone_doji"
                 strength = min(upper_shadow.iloc[i] / amplitude.iloc[i] * 2, 1.0)
-            elif lower_shadow.iloc[i] > upper_shadow.iloc[i] * self.shadow_ratio_imbalance:
+            elif (
+                lower_shadow.iloc[i]
+                > upper_shadow.iloc[i] * self.shadow_ratio_imbalance
+            ):
                 direction, sig_type = "buy", "dragonfly_doji"
                 strength = min(lower_shadow.iloc[i] / amplitude.iloc[i] * 2, 1.0)
             else:
                 direction, sig_type = "hold", "neutral_doji"
                 strength = 0.3
 
-            signals.append({
-                "date": date, "type": sig_type, "direction": direction,
-                "strength": strength,
-                "metadata": {"body_ratio": float(body.iloc[i] / amplitude.iloc[i]) if amplitude.iloc[i] != 0 else 0,
-                             "upper_shadow": upper_shadow.iloc[i], "lower_shadow": lower_shadow.iloc[i]}
-            })
+            signals.append(
+                {
+                    "date": date,
+                    "type": sig_type,
+                    "direction": direction,
+                    "strength": strength,
+                    "metadata": {
+                        "body_ratio": float(body.iloc[i] / amplitude.iloc[i])
+                        if amplitude.iloc[i] != 0
+                        else 0,
+                        "upper_shadow": upper_shadow.iloc[i],
+                        "lower_shadow": lower_shadow.iloc[i],
+                    },
+                }
+            )
 
         return pd.DataFrame(signals)
 
@@ -70,7 +95,13 @@ class HammerSignal(SignalBase):
     signal_type = "candlestick"
     description = "锤头线（底部反转）"
 
-    def __init__(self, body_ratio: float = 0.3, lower_shadow_mult: float = 2.0, downtrend_window: int = 5, data_source=None):
+    def __init__(
+        self,
+        body_ratio: float = 0.3,
+        lower_shadow_mult: float = 2.0,
+        downtrend_window: int = 5,
+        data_source=None,
+    ):
         super().__init__(data_source)
         self.body_ratio = body_ratio
         self.lower_shadow_mult = lower_shadow_mult
@@ -79,12 +110,16 @@ class HammerSignal(SignalBase):
     def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=60)
         if df.empty or len(df) < self.downtrend_window + 1:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         needed = ["close", "open", "high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         body = abs(df["close"] - df["open"])
         amplitude = (df["high"] - df["low"]).replace(0, np.nan)
@@ -109,12 +144,20 @@ class HammerSignal(SignalBase):
             if upper_shadow.iloc[i] > lower_shadow.iloc[i] * 0.5:
                 continue
 
-            signals.append({
-                "date": date, "type": "hammer", "direction": "buy",
-                "strength": min(abs(prior_returns.iloc[i]) * 5, 1.0),
-                "metadata": {"body_ratio": body_ratio_val, "lower_shadow": lower_shadow.iloc[i],
-                             "amplitude": amplitude.iloc[i], "prior_return": prior_returns.iloc[i]}
-            })
+            signals.append(
+                {
+                    "date": date,
+                    "type": "hammer",
+                    "direction": "buy",
+                    "strength": min(abs(prior_returns.iloc[i]) * 5, 1.0),
+                    "metadata": {
+                        "body_ratio": body_ratio_val,
+                        "lower_shadow": lower_shadow.iloc[i],
+                        "amplitude": amplitude.iloc[i],
+                        "prior_return": prior_returns.iloc[i],
+                    },
+                }
+            )
 
         return pd.DataFrame(signals)
 
@@ -124,7 +167,13 @@ class HangingManSignal(SignalBase):
     signal_type = "candlestick"
     description = "吊颈线（顶部反转）"
 
-    def __init__(self, body_ratio: float = 0.3, lower_shadow_mult: float = 2.0, uptrend_window: int = 5, data_source=None):
+    def __init__(
+        self,
+        body_ratio: float = 0.3,
+        lower_shadow_mult: float = 2.0,
+        uptrend_window: int = 5,
+        data_source=None,
+    ):
         super().__init__(data_source)
         self.body_ratio = body_ratio
         self.lower_shadow_mult = lower_shadow_mult
@@ -133,12 +182,16 @@ class HangingManSignal(SignalBase):
     def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=60)
         if df.empty or len(df) < self.uptrend_window + 1:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         needed = ["close", "open", "high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         body = abs(df["close"] - df["open"])
         amplitude = (df["high"] - df["low"]).replace(0, np.nan)
@@ -163,12 +216,20 @@ class HangingManSignal(SignalBase):
             if upper_shadow.iloc[i] > lower_shadow.iloc[i] * 0.5:
                 continue
 
-            signals.append({
-                "date": date, "type": "hanging_man", "direction": "sell",
-                "strength": min(prior_returns.iloc[i] * 5, 1.0),
-                "metadata": {"body_ratio": body_ratio_val, "lower_shadow": lower_shadow.iloc[i],
-                             "upper_shadow": upper_shadow.iloc[i], "prior_return": prior_returns.iloc[i]}
-            })
+            signals.append(
+                {
+                    "date": date,
+                    "type": "hanging_man",
+                    "direction": "sell",
+                    "strength": min(prior_returns.iloc[i] * 5, 1.0),
+                    "metadata": {
+                        "body_ratio": body_ratio_val,
+                        "lower_shadow": lower_shadow.iloc[i],
+                        "upper_shadow": upper_shadow.iloc[i],
+                        "prior_return": prior_returns.iloc[i],
+                    },
+                }
+            )
 
         return pd.DataFrame(signals)
 
@@ -178,7 +239,13 @@ class ShootingStarSignal(SignalBase):
     signal_type = "candlestick"
     description = "射击之星（顶部反转）"
 
-    def __init__(self, body_ratio: float = 0.3, upper_shadow_mult: float = 2.0, uptrend_window: int = 5, data_source=None):
+    def __init__(
+        self,
+        body_ratio: float = 0.3,
+        upper_shadow_mult: float = 2.0,
+        uptrend_window: int = 5,
+        data_source=None,
+    ):
         super().__init__(data_source)
         self.body_ratio = body_ratio
         self.upper_shadow_mult = upper_shadow_mult
@@ -187,12 +254,16 @@ class ShootingStarSignal(SignalBase):
     def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=60)
         if df.empty or len(df) < self.uptrend_window + 1:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         needed = ["close", "open", "high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         body = abs(df["close"] - df["open"])
         amplitude = (df["high"] - df["low"]).replace(0, np.nan)
@@ -217,12 +288,20 @@ class ShootingStarSignal(SignalBase):
             if lower_shadow.iloc[i] > upper_shadow.iloc[i] * 0.5:
                 continue
 
-            signals.append({
-                "date": date, "type": "shooting_star", "direction": "sell",
-                "strength": min(prior_returns.iloc[i] * 5, 1.0),
-                "metadata": {"body_ratio": body_ratio_val, "upper_shadow": upper_shadow.iloc[i],
-                             "open": df["open"].iloc[i], "close": df["close"].iloc[i]}
-            })
+            signals.append(
+                {
+                    "date": date,
+                    "type": "shooting_star",
+                    "direction": "sell",
+                    "strength": min(prior_returns.iloc[i] * 5, 1.0),
+                    "metadata": {
+                        "body_ratio": body_ratio_val,
+                        "upper_shadow": upper_shadow.iloc[i],
+                        "open": df["open"].iloc[i],
+                        "close": df["close"].iloc[i],
+                    },
+                }
+            )
 
         return pd.DataFrame(signals)
 
@@ -232,7 +311,13 @@ class InvertedHammerSignal(SignalBase):
     signal_type = "candlestick"
     description = "倒锤头（底部反转）"
 
-    def __init__(self, body_ratio: float = 0.3, upper_shadow_mult: float = 2.0, downtrend_window: int = 5, data_source=None):
+    def __init__(
+        self,
+        body_ratio: float = 0.3,
+        upper_shadow_mult: float = 2.0,
+        downtrend_window: int = 5,
+        data_source=None,
+    ):
         super().__init__(data_source)
         self.body_ratio = body_ratio
         self.upper_shadow_mult = upper_shadow_mult
@@ -241,12 +326,16 @@ class InvertedHammerSignal(SignalBase):
     def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=60)
         if df.empty or len(df) < self.downtrend_window + 1:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         needed = ["close", "open", "high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         body = abs(df["close"] - df["open"])
         amplitude = (df["high"] - df["low"]).replace(0, np.nan)
@@ -271,12 +360,19 @@ class InvertedHammerSignal(SignalBase):
             if lower_shadow.iloc[i] > upper_shadow.iloc[i] * 0.5:
                 continue
 
-            signals.append({
-                "date": date, "type": "inverted_hammer", "direction": "buy",
-                "strength": min(abs(prior_returns.iloc[i]) * 5, 1.0),
-                "metadata": {"body_ratio": body_ratio_val, "upper_shadow": upper_shadow.iloc[i],
-                             "prior_return": prior_returns.iloc[i]}
-            })
+            signals.append(
+                {
+                    "date": date,
+                    "type": "inverted_hammer",
+                    "direction": "buy",
+                    "strength": min(abs(prior_returns.iloc[i]) * 5, 1.0),
+                    "metadata": {
+                        "body_ratio": body_ratio_val,
+                        "upper_shadow": upper_shadow.iloc[i],
+                        "prior_return": prior_returns.iloc[i],
+                    },
+                }
+            )
 
         return pd.DataFrame(signals)
 
@@ -293,12 +389,16 @@ class EngulfingSignal(SignalBase):
     def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=60)
         if df.empty or len(df) < 2:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         needed = ["close", "open", "high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         prev_body = abs(df["close"].shift(1) - df["open"].shift(1))
         curr_body = abs(df["close"] - df["open"])
@@ -325,20 +425,50 @@ class EngulfingSignal(SignalBase):
             if curr_body_val < prev_body_val * self.min_ratio:
                 continue
 
-            if prev_bullish and curr_close < curr_open and curr_open > prev_close and curr_close < prev_open:
-                signals.append({
-                    "date": date, "type": "bearish_engulfing", "direction": "sell",
-                    "strength": min(curr_body_val / prev_body_val * 0.5, 1.0) if prev_body_val != 0 else 0.0,
-                    "metadata": {"prev_open": prev_open, "prev_close": prev_close,
-                                 "curr_open": curr_open, "curr_close": curr_close}
-                })
-            elif not prev_bullish and curr_close > curr_open and curr_open < prev_close and curr_close > prev_open:
-                signals.append({
-                    "date": date, "type": "bullish_engulfing", "direction": "buy",
-                    "strength": min(curr_body_val / prev_body_val * 0.5, 1.0) if prev_body_val != 0 else 0.0,
-                    "metadata": {"prev_open": prev_open, "prev_close": prev_close,
-                                 "curr_open": curr_open, "curr_close": curr_close}
-                })
+            if (
+                prev_bullish
+                and curr_close < curr_open
+                and curr_open > prev_close
+                and curr_close < prev_open
+            ):
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "bearish_engulfing",
+                        "direction": "sell",
+                        "strength": min(curr_body_val / prev_body_val * 0.5, 1.0)
+                        if prev_body_val != 0
+                        else 0.0,
+                        "metadata": {
+                            "prev_open": prev_open,
+                            "prev_close": prev_close,
+                            "curr_open": curr_open,
+                            "curr_close": curr_close,
+                        },
+                    }
+                )
+            elif (
+                not prev_bullish
+                and curr_close > curr_open
+                and curr_open < prev_close
+                and curr_close > prev_open
+            ):
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "bullish_engulfing",
+                        "direction": "buy",
+                        "strength": min(curr_body_val / prev_body_val * 0.5, 1.0)
+                        if prev_body_val != 0
+                        else 0.0,
+                        "metadata": {
+                            "prev_open": prev_open,
+                            "prev_close": prev_close,
+                            "curr_open": curr_open,
+                            "curr_close": curr_close,
+                        },
+                    }
+                )
 
         return pd.DataFrame(signals)
 
@@ -355,12 +485,16 @@ class HaramiSignal(SignalBase):
     def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=60)
         if df.empty or len(df) < 2:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         needed = ["close", "open"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         signals = []
         for i in range(1, len(df)):
@@ -377,7 +511,9 @@ class HaramiSignal(SignalBase):
 
             if curr_body > prev_body / self.min_prior_body:
                 continue
-            if curr_open <= min(prev_open, prev_close) or curr_close >= max(prev_open, prev_close):
+            if curr_open <= min(prev_open, prev_close) or curr_close >= max(
+                prev_open, prev_close
+            ):
                 continue
             if curr_close <= curr_open:
                 continue
@@ -385,19 +521,35 @@ class HaramiSignal(SignalBase):
             prev_bullish = prev_close > prev_open
 
             if prev_bullish:
-                signals.append({
-                    "date": date, "type": "bearish_harami", "direction": "sell",
-                    "strength": 0.6,
-                    "metadata": {"prev_open": prev_open, "prev_close": prev_close,
-                                 "curr_open": curr_open, "curr_close": curr_close}
-                })
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "bearish_harami",
+                        "direction": "sell",
+                        "strength": 0.6,
+                        "metadata": {
+                            "prev_open": prev_open,
+                            "prev_close": prev_close,
+                            "curr_open": curr_open,
+                            "curr_close": curr_close,
+                        },
+                    }
+                )
             else:
-                signals.append({
-                    "date": date, "type": "bullish_harami", "direction": "buy",
-                    "strength": 0.6,
-                    "metadata": {"prev_open": prev_open, "prev_close": prev_close,
-                                 "curr_open": curr_open, "curr_close": curr_close}
-                })
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "bullish_harami",
+                        "direction": "buy",
+                        "strength": 0.6,
+                        "metadata": {
+                            "prev_open": prev_open,
+                            "prev_close": prev_close,
+                            "curr_open": curr_open,
+                            "curr_close": curr_close,
+                        },
+                    }
+                )
 
         return pd.DataFrame(signals)
 
@@ -407,7 +559,9 @@ class MorningStarSignal(SignalBase):
     signal_type = "candlestick"
     description = "晨星形态"
 
-    def __init__(self, gap_ratio: float = 0.0, penetration: float = 0.5, data_source=None):
+    def __init__(
+        self, gap_ratio: float = 0.0, penetration: float = 0.5, data_source=None
+    ):
         super().__init__(data_source)
         self.gap_ratio = gap_ratio
         self.penetration = penetration
@@ -415,12 +569,16 @@ class MorningStarSignal(SignalBase):
     def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=60)
         if df.empty or len(df) < 3:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         needed = ["close", "open"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         signals = []
         for i in range(2, len(df)):
@@ -444,14 +602,24 @@ class MorningStarSignal(SignalBase):
             if c3_close <= mid_day1:
                 continue
 
-            strength = min((c3_close - mid_day1) / max(abs(c1_close - c1_open), 1e-12), 1.0)
+            strength = min(
+                (c3_close - mid_day1) / max(abs(c1_close - c1_open), 1e-12), 1.0
+            )
             if pd.isna(strength):
                 continue
-            signals.append({
-                "date": date, "type": "morning_star", "direction": "buy",
-                "strength": strength,
-                "metadata": {"day1_close": c1_close, "day2_close": c2_close, "day3_close": c3_close}
-            })
+            signals.append(
+                {
+                    "date": date,
+                    "type": "morning_star",
+                    "direction": "buy",
+                    "strength": strength,
+                    "metadata": {
+                        "day1_close": c1_close,
+                        "day2_close": c2_close,
+                        "day3_close": c3_close,
+                    },
+                }
+            )
 
         return pd.DataFrame(signals)
 
@@ -461,7 +629,9 @@ class EveningStarSignal(SignalBase):
     signal_type = "candlestick"
     description = "暮星形态"
 
-    def __init__(self, gap_ratio: float = 0.0, penetration: float = 0.5, data_source=None):
+    def __init__(
+        self, gap_ratio: float = 0.0, penetration: float = 0.5, data_source=None
+    ):
         super().__init__(data_source)
         self.gap_ratio = gap_ratio
         self.penetration = penetration
@@ -469,12 +639,16 @@ class EveningStarSignal(SignalBase):
     def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=60)
         if df.empty or len(df) < 3:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         needed = ["close", "open"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         signals = []
         for i in range(2, len(df)):
@@ -498,14 +672,24 @@ class EveningStarSignal(SignalBase):
             if c3_close >= mid_day1:
                 continue
 
-            strength = min((mid_day1 - c3_close) / max(abs(c1_close - c1_open), 1e-12), 1.0)
+            strength = min(
+                (mid_day1 - c3_close) / max(abs(c1_close - c1_open), 1e-12), 1.0
+            )
             if pd.isna(strength):
                 continue
-            signals.append({
-                "date": date, "type": "evening_star", "direction": "sell",
-                "strength": strength,
-                "metadata": {"day1_close": c1_close, "day2_close": c2_close, "day3_close": c3_close}
-            })
+            signals.append(
+                {
+                    "date": date,
+                    "type": "evening_star",
+                    "direction": "sell",
+                    "strength": strength,
+                    "metadata": {
+                        "day1_close": c1_close,
+                        "day2_close": c2_close,
+                        "day3_close": c3_close,
+                    },
+                }
+            )
 
         return pd.DataFrame(signals)
 
@@ -522,12 +706,16 @@ class PiercingLineSignal(SignalBase):
     def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=60)
         if df.empty or len(df) < 2:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         needed = ["close", "open"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         signals = []
         for i in range(1, len(df)):
@@ -547,11 +735,20 @@ class PiercingLineSignal(SignalBase):
             strength = min((d2_close - mid) / max(abs(d1_close - d1_open), 1e-12), 1.0)
             if pd.isna(strength):
                 continue
-            signals.append({
-                "date": date, "type": "piercing_line", "direction": "buy",
-                "strength": strength,
-                "metadata": {"d1_open": d1_open, "d1_close": d1_close, "d2_open": d2_open, "d2_close": d2_close}
-            })
+            signals.append(
+                {
+                    "date": date,
+                    "type": "piercing_line",
+                    "direction": "buy",
+                    "strength": strength,
+                    "metadata": {
+                        "d1_open": d1_open,
+                        "d1_close": d1_close,
+                        "d2_open": d2_open,
+                        "d2_close": d2_close,
+                    },
+                }
+            )
 
         return pd.DataFrame(signals)
 
@@ -568,12 +765,16 @@ class DarkCloudCoverSignal(SignalBase):
     def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=60)
         if df.empty or len(df) < 2:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         needed = ["close", "open"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         signals = []
         for i in range(1, len(df)):
@@ -593,11 +794,20 @@ class DarkCloudCoverSignal(SignalBase):
             strength = min((mid - d2_close) / max(abs(d1_close - d1_open), 1e-12), 1.0)
             if pd.isna(strength):
                 continue
-            signals.append({
-                "date": date, "type": "dark_cloud_cover", "direction": "sell",
-                "strength": strength,
-                "metadata": {"d1_open": d1_open, "d1_close": d1_close, "d2_open": d2_open, "d2_close": d2_close}
-            })
+            signals.append(
+                {
+                    "date": date,
+                    "type": "dark_cloud_cover",
+                    "direction": "sell",
+                    "strength": strength,
+                    "metadata": {
+                        "d1_open": d1_open,
+                        "d1_close": d1_close,
+                        "d2_open": d2_open,
+                        "d2_close": d2_close,
+                    },
+                }
+            )
 
         return pd.DataFrame(signals)
 
@@ -614,12 +824,16 @@ class ThreeWhiteBlackSignal(SignalBase):
     def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=60)
         if df.empty or len(df) < 3:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         needed = ["close", "open", "high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         bullish = df["close"] > df["open"]
         bearish = df["close"] < df["open"]
@@ -639,18 +853,26 @@ class ThreeWhiteBlackSignal(SignalBase):
             date = df.index[i] if "date" not in df.columns else df["date"].iloc[i]
             if three_white.iloc[i]:
                 cum_return = df["close"].iloc[i] / df["close"].iloc[i - 2] - 1
-                signals.append({
-                    "date": date, "type": "three_white_soldiers", "direction": "buy",
-                    "strength": min(abs(cum_return) / 0.05, 1.0),
-                    "metadata": {"cum_return": cum_return}
-                })
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "three_white_soldiers",
+                        "direction": "buy",
+                        "strength": min(abs(cum_return) / 0.05, 1.0),
+                        "metadata": {"cum_return": cum_return},
+                    }
+                )
             elif three_black.iloc[i]:
                 cum_return = df["close"].iloc[i] / df["close"].iloc[i - 2] - 1
-                signals.append({
-                    "date": date, "type": "three_black_crows", "direction": "sell",
-                    "strength": min(abs(cum_return) / 0.05, 1.0),
-                    "metadata": {"cum_return": cum_return}
-                })
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "three_black_crows",
+                        "direction": "sell",
+                        "strength": min(abs(cum_return) / 0.05, 1.0),
+                        "metadata": {"cum_return": cum_return},
+                    }
+                )
 
         return pd.DataFrame(signals)
 

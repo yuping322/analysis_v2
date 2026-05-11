@@ -28,6 +28,7 @@ from v2.data.pit_panel import (
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 def _make_df(
     n_stocks: int,
     n_dates: int,
@@ -89,6 +90,7 @@ def _make_df(
 # Tests: Input validation
 # ---------------------------------------------------------------------------
 
+
 class TestInputValidation:
     def test_missing_stock_id_raises(self):
         df = pd.DataFrame({"date": pd.to_datetime(["2020-01-01"]), "pchg": [0.01]})
@@ -104,6 +106,7 @@ class TestInputValidation:
 # ---------------------------------------------------------------------------
 # Tests: Empty DataFrame
 # ---------------------------------------------------------------------------
+
 
 class TestEmptyDataFrame:
     def test_empty_df_returns_safe_report(self):
@@ -132,6 +135,7 @@ class TestEmptyDataFrame:
 # Tests: No delisted stocks
 # ---------------------------------------------------------------------------
 
+
 class TestNoDelistedStocks:
     def test_all_active_low_risk(self):
         df = _make_df(n_stocks=10, n_dates=5)
@@ -150,15 +154,14 @@ class TestNoDelistedStocks:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             check_survivorship_bias(df)
-        survivorship_warnings = [
-            w for w in caught if "存活偏差" in str(w.message)
-        ]
+        survivorship_warnings = [w for w in caught if "存活偏差" in str(w.message)]
         assert len(survivorship_warnings) == 0
 
 
 # ---------------------------------------------------------------------------
 # Tests: Some delisted stocks
 # ---------------------------------------------------------------------------
+
 
 class TestSomeDelistedStocks:
     def test_delisted_stocks_identified(self):
@@ -231,6 +234,7 @@ class TestSomeDelistedStocks:
 # Tests: Risk level thresholds
 # ---------------------------------------------------------------------------
 
+
 class TestRiskLevels:
     def test_low_risk_below_5pct(self):
         # 1 delisted out of 30 = 3.3% < 5%
@@ -260,7 +264,8 @@ class TestRiskLevels:
             warnings.simplefilter("always")
             check_survivorship_bias(df)
         survivorship_warnings = [
-            w for w in caught
+            w
+            for w in caught
             if issubclass(w.category, UserWarning) and "存活偏差警告" in str(w.message)
         ]
         assert len(survivorship_warnings) >= 1
@@ -272,7 +277,8 @@ class TestRiskLevels:
             warnings.simplefilter("always")
             check_survivorship_bias(df)
         survivorship_warnings = [
-            w for w in caught
+            w
+            for w in caught
             if issubclass(w.category, UserWarning) and "存活偏差警告" in str(w.message)
         ]
         assert len(survivorship_warnings) == 0
@@ -289,6 +295,7 @@ class TestRiskLevels:
 # ---------------------------------------------------------------------------
 # Tests: IC comparison
 # ---------------------------------------------------------------------------
+
 
 class TestICComparison:
     def test_ic_comparison_skipped_when_no_pchg(self):
@@ -353,13 +360,15 @@ class TestICComparison:
                     pchg = -factor_val * 0.5 + rng.normal(0, 0.01)
                 else:
                     pchg = factor_val * 0.5 + rng.normal(0, 0.01)
-                rows.append({
-                    "stock_id": sid,
-                    "date": date,
-                    "pchg": pchg,
-                    "factor_a": factor_val,
-                    "factor_b": rng.normal(0, 1),
-                })
+                rows.append(
+                    {
+                        "stock_id": sid,
+                        "date": date,
+                        "pchg": pchg,
+                        "factor_a": factor_val,
+                        "factor_b": rng.normal(0, 1),
+                    }
+                )
 
         df = pd.DataFrame(rows)
         df["date"] = pd.to_datetime(df["date"])
@@ -373,7 +382,8 @@ class TestICComparison:
         if report["ic_comparison_feasible"] and report["ic_diff_pct"] is not None:
             if report["ic_diff_pct"] > 5.0:
                 ic_warnings = [
-                    w for w in caught
+                    w
+                    for w in caught
                     if issubclass(w.category, UserWarning)
                     and "IC 差异警告" in str(w.message)
                 ]
@@ -383,6 +393,7 @@ class TestICComparison:
 # ---------------------------------------------------------------------------
 # Tests: Message content
 # ---------------------------------------------------------------------------
+
 
 class TestMessageContent:
     def test_message_is_string(self):
@@ -394,18 +405,23 @@ class TestMessageContent:
     def test_message_contains_risk_level(self):
         df = _make_df(n_stocks=10, n_dates=4)
         report = check_survivorship_bias(df)
-        assert "LOW" in report["message"].upper() or "MEDIUM" in report["message"].upper() or "HIGH" in report["message"].upper()
+        assert (
+            "LOW" in report["message"].upper()
+            or "MEDIUM" in report["message"].upper()
+            or "HIGH" in report["message"].upper()
+        )
 
     def test_message_contains_stock_counts(self):
         df = _make_df(n_stocks=10, n_dates=4, delisted_stocks=["stock_000"])
         report = check_survivorship_bias(df)
         assert "10" in report["message"]  # total stocks
-        assert "9" in report["message"]   # active stocks
+        assert "9" in report["message"]  # active stocks
 
 
 # ---------------------------------------------------------------------------
 # Tests: Consistency invariants
 # ---------------------------------------------------------------------------
+
 
 class TestConsistencyInvariants:
     def test_active_plus_delisted_equals_total(self):
@@ -421,7 +437,10 @@ class TestConsistencyInvariants:
         delisted = ["stock_000", "stock_001"]
         df = _make_df(n_stocks=15, n_dates=4, delisted_stocks=delisted)
         report = check_survivorship_bias(df)
-        assert len(report["potentially_delisted_stocks"]) == report["n_potentially_delisted"]
+        assert (
+            len(report["potentially_delisted_stocks"])
+            == report["n_potentially_delisted"]
+        )
 
     def test_pct_last_returns_captured_in_range(self):
         delisted = ["stock_000", "stock_001"]
@@ -458,4 +477,6 @@ class TestConsistencyInvariants:
         assert report1["n_total_stocks"] == report2["n_total_stocks"]
         assert report1["n_potentially_delisted"] == report2["n_potentially_delisted"]
         assert report1["survivorship_bias_risk"] == report2["survivorship_bias_risk"]
-        assert report1["pct_last_returns_captured"] == report2["pct_last_returns_captured"]
+        assert (
+            report1["pct_last_returns_captured"] == report2["pct_last_returns_captured"]
+        )

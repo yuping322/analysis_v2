@@ -23,14 +23,19 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 # Sub-configs
 # ---------------------------------------------------------------------------
 
+
 class DataConfig(BaseModel):
     """数据路径配置"""
+
     factor_dir: str = str(PROJECT_ROOT / "data_cache" / "factors")
-    market_dir: str = str(PROJECT_ROOT / "data_cache" / "market_data" / "daily" / "stock_daily")
+    market_dir: str = str(
+        PROJECT_ROOT / "data_cache" / "market_data" / "daily" / "stock_daily"
+    )
 
 
 class EvalConfig(BaseModel):
     """评估参数"""
+
     periods: list[int] = Field(default_factory=lambda: [1, 5, 10, 20])
     min_dates: int = 30
     min_stocks: int = 10
@@ -41,22 +46,28 @@ class EvalConfig(BaseModel):
 
 class ScoringConfig(BaseModel):
     """评分权重与阈值"""
-    weights: dict[str, float] = Field(default_factory=lambda: {
-        "ic": 0.35,
-        "ir": 0.30,
-        "spread": 0.20,
-        "stability": 0.15,
-    })
-    thresholds: dict[int, dict[str, float]] = Field(default_factory=lambda: {
-        1:  {"ic": 0.03, "ir": 0.8,  "ret": 0.15, "mono": 0.85, "turn": 0.60},
-        5:  {"ic": 0.05, "ir": 1.0,  "ret": 0.12, "mono": 0.85, "turn": 0.40},
-        10: {"ic": 0.05, "ir": 1.0,  "ret": 0.10, "mono": 0.80, "turn": 0.30},
-        20: {"ic": 0.04, "ir": 0.8,  "ret": 0.08, "mono": 0.75, "turn": 0.25},
-    })
+
+    weights: dict[str, float] = Field(
+        default_factory=lambda: {
+            "ic": 0.35,
+            "ir": 0.30,
+            "spread": 0.20,
+            "stability": 0.15,
+        }
+    )
+    thresholds: dict[int, dict[str, float]] = Field(
+        default_factory=lambda: {
+            1: {"ic": 0.03, "ir": 0.8, "ret": 0.15, "mono": 0.85, "turn": 0.60},
+            5: {"ic": 0.05, "ir": 1.0, "ret": 0.12, "mono": 0.85, "turn": 0.40},
+            10: {"ic": 0.05, "ir": 1.0, "ret": 0.10, "mono": 0.80, "turn": 0.30},
+            20: {"ic": 0.04, "ir": 0.8, "ret": 0.08, "mono": 0.75, "turn": 0.25},
+        }
+    )
 
 
 class OutputConfig(BaseModel):
     """输出配置"""
+
     directory: str = str(PROJECT_ROOT / "evaluation_results")
     formats: list[str] = Field(default_factory=lambda: ["csv"])
     filename_prefix: str = "factor_evaluation"
@@ -64,6 +75,7 @@ class OutputConfig(BaseModel):
 
 class ParallelConfig(BaseModel):
     """并行配置"""
+
     workers: str | int = "auto"  # "auto" = cpu_count - 1
     batch_size: int = 50
 
@@ -77,8 +89,10 @@ class ParallelConfig(BaseModel):
 # Top-level config
 # ---------------------------------------------------------------------------
 
+
 class EvaluationConfig(BaseModel):
     """完整的因子评估配置"""
+
     data: DataConfig = Field(default_factory=DataConfig)
     evaluation: EvalConfig = Field(default_factory=EvalConfig)
     scoring: ScoringConfig = Field(default_factory=ScoringConfig)
@@ -113,7 +127,9 @@ class EvaluationConfig(BaseModel):
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
         with open(path, "w") as f:
-            yaml.dump(self.model_dump(), f, default_flow_style=False, allow_unicode=True)
+            yaml.dump(
+                self.model_dump(), f, default_flow_style=False, allow_unicode=True
+            )
 
     def merge_cli(self, args: Any) -> EvaluationConfig:
         """

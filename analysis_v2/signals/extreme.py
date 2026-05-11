@@ -3,6 +3,7 @@
 
 检测指标触及极值区域的信号
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -47,10 +48,14 @@ class BIASExtremeSignal(SignalBase):
         )
 
         if df.empty:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         if "close" not in df.columns:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         bias_value = bias(df["close"], self.window)
 
@@ -127,12 +132,16 @@ class KDJSignal(SignalBase):
         )
 
         if df.empty:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         needed = ["close", "high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         k, d, j = kdj(df["high"], df["low"], df["close"], self.n, self.m1, self.m2)
 
@@ -244,7 +253,11 @@ class WRSignal(SignalBase):
     name = "wr_signal"
     signal_type = "extreme"
     description = "威廉指标超买超卖信号"
-    param_grid = {"window": [6, 14, 20], "overbought": [-10, -20], "oversold": [-80, -90]}
+    param_grid = {
+        "window": [6, 14, 20],
+        "overbought": [-10, -20],
+        "oversold": [-80, -90],
+    }
 
     def __init__(
         self,
@@ -265,12 +278,16 @@ class WRSignal(SignalBase):
         )
 
         if df.empty:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         needed = ["close", "high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         wr_value = wr(df["high"], df["low"], df["close"], self.window)
 
@@ -331,7 +348,11 @@ class CCISignal(SignalBase):
     name = "cci_signal"
     signal_type = "extreme"
     description = "CCI顺势指标信号"
-    param_grid = {"window": [10, 14, 20], "overbought": [100, 150], "oversold": [-100, -150]}
+    param_grid = {
+        "window": [10, 14, 20],
+        "overbought": [100, 150],
+        "oversold": [-100, -150],
+    }
 
     def __init__(
         self,
@@ -352,12 +373,16 @@ class CCISignal(SignalBase):
         )
 
         if df.empty:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         needed = ["close", "high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         cci_value = cci(df["high"], df["low"], df["close"], self.window)
 

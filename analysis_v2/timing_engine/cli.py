@@ -6,6 +6,7 @@
   replay    回放验证
   calibrate 一键校准模式
 """
+
 from __future__ import annotations
 
 import argparse
@@ -35,66 +36,129 @@ def parse_args(argv=None):
         prog="python -m analysis_v2.timing_engine",
         description="实时择时引擎",
     )
-    parser.add_argument("--mode", required=True,
-                        choices=["once", "scan", "replay", "calibrate"],
-                        help="运行模式")
-    parser.add_argument("--symbols", default=None,
-                        help="逗号分隔的股票代码 (e.g. 600519.SH,000858.SZ)")
-    parser.add_argument("--symbol", default=None,
-                        help="单只股票代码 (cross / replay 模式)")
-    parser.add_argument("--date", default=None,
-                        help="日期 (YYYY-MM-DD), 默认今天")
-    parser.add_argument("--scan-type", default="pre_market",
-                        choices=["pre_market", "minute", "daily", "cross"],
-                        help="once 模式下的扫描类型")
-    parser.add_argument("--trigger", default="timer",
-                        choices=["timer", "realtime"],
-                        help="scan 模式的触发方式")
-    parser.add_argument("--positions", default=None,
-                        help='逗号分隔的持仓 "symbol:entry_price:quantity"')
-    parser.add_argument("--pairs", default=None,
-                        help='逗号分隔的共振对 "signal_a+signal_b"')
-    parser.add_argument("--json", action="store_true", dest="json_output",
-                        help="JSON输出")
-    parser.add_argument("--sqlite", default=None,
-                        help="SQLite 数据库路径 (持久化到本地数据库)")
-    parser.add_argument("--config", default=None,
-                        help="引擎配置文件 (calibrate 模式生成)")
+    parser.add_argument(
+        "--mode",
+        required=True,
+        choices=["once", "scan", "replay", "calibrate"],
+        help="运行模式",
+    )
+    parser.add_argument(
+        "--symbols", default=None, help="逗号分隔的股票代码 (e.g. 600519.SH,000858.SZ)"
+    )
+    parser.add_argument(
+        "--symbol", default=None, help="单只股票代码 (cross / replay 模式)"
+    )
+    parser.add_argument("--date", default=None, help="日期 (YYYY-MM-DD), 默认今天")
+    parser.add_argument(
+        "--scan-type",
+        default="pre_market",
+        choices=["pre_market", "minute", "daily", "cross"],
+        help="once 模式下的扫描类型",
+    )
+    parser.add_argument(
+        "--trigger",
+        default="timer",
+        choices=["timer", "realtime"],
+        help="scan 模式的触发方式",
+    )
+    parser.add_argument(
+        "--positions", default=None, help='逗号分隔的持仓 "symbol:entry_price:quantity"'
+    )
+    parser.add_argument(
+        "--pairs", default=None, help='逗号分隔的共振对 "signal_a+signal_b"'
+    )
+    parser.add_argument(
+        "--json", action="store_true", dest="json_output", help="JSON输出"
+    )
+    parser.add_argument(
+        "--sqlite", default=None, help="SQLite 数据库路径 (持久化到本地数据库)"
+    )
+    parser.add_argument(
+        "--config", default=None, help="引擎配置文件 (calibrate 模式生成)"
+    )
     # 实时/连接相关
-    parser.add_argument("--realtime-server", default=None, dest="realtime_server",
-                        help="通达信服务器IP (默认: 自动选择最佳)")
-    parser.add_argument("--realtime-port", type=int, default=7709, dest="realtime_port",
-                        help="通达信服务器端口 (默认: 7709)")
-    parser.add_argument("--no-bestip", action="store_true", dest="no_bestip",
-                        help="禁用自动选服，使用固定服务器")
-    parser.add_argument("--realtime-timeout", type=int, default=15, dest="realtime_timeout",
-                        help="连接超时秒数 (默认: 15)")
-    parser.add_argument("--no-pre-market", action="store_true", dest="no_pre_market",
-                        help="                scan 模式下跳过盘前扫描")
-    parser.add_argument("--no-after-hours", action="store_true", dest="no_after_hours",
-                        help="                scan 模式下跳过盘后汇总")
+    parser.add_argument(
+        "--realtime-server",
+        default=None,
+        dest="realtime_server",
+        help="通达信服务器IP (默认: 自动选择最佳)",
+    )
+    parser.add_argument(
+        "--realtime-port",
+        type=int,
+        default=7709,
+        dest="realtime_port",
+        help="通达信服务器端口 (默认: 7709)",
+    )
+    parser.add_argument(
+        "--no-bestip",
+        action="store_true",
+        dest="no_bestip",
+        help="禁用自动选服，使用固定服务器",
+    )
+    parser.add_argument(
+        "--realtime-timeout",
+        type=int,
+        default=15,
+        dest="realtime_timeout",
+        help="连接超时秒数 (默认: 15)",
+    )
+    parser.add_argument(
+        "--no-pre-market",
+        action="store_true",
+        dest="no_pre_market",
+        help="                scan 模式下跳过盘前扫描",
+    )
+    parser.add_argument(
+        "--no-after-hours",
+        action="store_true",
+        dest="no_after_hours",
+        help="                scan 模式下跳过盘后汇总",
+    )
     # 动态选股
-    parser.add_argument("--stock-filter", action="store_true", dest="stock_filter",
-                        help="启用动态选股过滤")
-    parser.add_argument("--min-volume", type=float, default=None, dest="min_volume",
-                        help="最小日均成交额（元）")
-    parser.add_argument("--max-volatility", type=float, default=None, dest="max_volatility",
-                        help="最大日波动率")
-    parser.add_argument("--regime", default=None,
-                        choices=["trending", "ranging", "volatile", "quiet"],
-                        help="市场状态，按此过滤信号")
+    parser.add_argument(
+        "--stock-filter",
+        action="store_true",
+        dest="stock_filter",
+        help="启用动态选股过滤",
+    )
+    parser.add_argument(
+        "--min-volume",
+        type=float,
+        default=None,
+        dest="min_volume",
+        help="最小日均成交额（元）",
+    )
+    parser.add_argument(
+        "--max-volatility",
+        type=float,
+        default=None,
+        dest="max_volatility",
+        help="最大日波动率",
+    )
+    parser.add_argument(
+        "--regime",
+        default=None,
+        choices=["trending", "ranging", "volatile", "quiet"],
+        help="市场状态，按此过滤信号",
+    )
     # 校准模式
-    parser.add_argument("--days", type=int, default=20,
-                        help="calibrate 模式的训练天数")
-    parser.add_argument("--output", default=None,
-                        help="calibrate 模式的输出目录")
-    parser.add_argument("--bars-file", default=None,
-                        help="calibrate 模式: 本地 CSV 历史日线数据 (columns: date,close,open,high,low,volume,amount)")
-    parser.add_argument("--events-file", default=None,
-                        help="calibrate 模式: 预计算的信号事件 CSV (columns: date,signal_name,direction,strength)")
+    parser.add_argument("--days", type=int, default=20, help="calibrate 模式的训练天数")
+    parser.add_argument("--output", default=None, help="calibrate 模式的输出目录")
+    parser.add_argument(
+        "--bars-file",
+        default=None,
+        help="calibrate 模式: 本地 CSV 历史日线数据 (columns: date,close,open,high,low,volume,amount)",
+    )
+    parser.add_argument(
+        "--events-file",
+        default=None,
+        help="calibrate 模式: 预计算的信号事件 CSV (columns: date,signal_name,direction,strength)",
+    )
     # 回放
-    parser.add_argument("--max-ticks", type=int, default=800, dest="max_ticks",
-                        help="回放最大逐笔条数")
+    parser.add_argument(
+        "--max-ticks", type=int, default=800, dest="max_ticks", help="回放最大逐笔条数"
+    )
     return parser.parse_args(argv)
 
 
@@ -114,14 +178,19 @@ def _parse_positions(positions_str):
             continue
         parts = token.split(":")
         if len(parts) != 3:
-            print(f"[WARN] 忽略无效持仓格式: {token} (需 symbol:price:qty)", file=sys.stderr)
+            print(
+                f"[WARN] 忽略无效持仓格式: {token} (需 symbol:price:qty)",
+                file=sys.stderr,
+            )
             continue
         try:
-            positions.append(Position(
-                symbol=parts[0].strip(),
-                entry_price=float(parts[1]),
-                quantity=float(parts[2]),
-            ))
+            positions.append(
+                Position(
+                    symbol=parts[0].strip(),
+                    entry_price=float(parts[1]),
+                    quantity=float(parts[2]),
+                )
+            )
         except ValueError:
             print(f"[WARN] 忽略无效价格/数量: {token}", file=sys.stderr)
     return positions
@@ -135,9 +204,18 @@ def _parse_pairs(pairs_str):
             continue
         parts = token.split("+")
         if len(parts) != 2:
-            print(f"[WARN] 忽略无效共振对: {token} (需 signal_a+signal_b)", file=sys.stderr)
+            print(
+                f"[WARN] 忽略无效共振对: {token} (需 signal_a+signal_b)",
+                file=sys.stderr,
+            )
             continue
-        pairs.append((parts[0].strip(), parts[1].strip(), f"{parts[0].strip()}+{parts[1].strip()}"))
+        pairs.append(
+            (
+                parts[0].strip(),
+                parts[1].strip(),
+                f"{parts[0].strip()}+{parts[1].strip()}",
+            )
+        )
     return pairs
 
 
@@ -159,10 +237,12 @@ def _load_config_path(args):
     cal_dir = getattr(args, "output", None) or default_cal_dir
     try:
         import glob
+
         pattern = os.path.join(cal_dir, "*_timing_config_*.json")
         files = sorted(glob.glob(pattern), reverse=True)
         if files:
             import logging
+
             logging.getLogger(__name__).info("Auto-detected config: %s", files[0])
             print(f"\n  📄 配置文件: {files[0]}\n")
             return files[0]
@@ -177,6 +257,7 @@ def _apply_stock_filter(args, symbols):
         return symbols
     try:
         from .stock_filter import StockFilter
+
         sf = StockFilter()
         filtered = sf.filter(
             symbols,
@@ -193,6 +274,7 @@ def _apply_stock_filter(args, symbols):
 
 
 # ── once 模式 ───────────────────────────────────────────
+
 
 def run_once(args):
     symbols = _parse_symbols(args)
@@ -211,11 +293,25 @@ def run_once(args):
         results = engine.scan_pre_market(scan_date)
         for sym, sr in results.items():
             from .output import OutputEvent
-            output.emit(OutputEvent(type="scan", symbol=sym, timestamp=sr.timestamp, scan_result=sr))
-        output.emit(OutputEvent(type="summary", symbol="", timestamp="", extra={
-            "decisions": {sym: sr.daily_decision for sym, sr in results.items()},
-            "summaries": {sym: sr.daily_summary for sym, sr in results.items()},
-        }))
+
+            output.emit(
+                OutputEvent(
+                    type="scan", symbol=sym, timestamp=sr.timestamp, scan_result=sr
+                )
+            )
+        output.emit(
+            OutputEvent(
+                type="summary",
+                symbol="",
+                timestamp="",
+                extra={
+                    "decisions": {
+                        sym: sr.daily_decision for sym, sr in results.items()
+                    },
+                    "summaries": {sym: sr.daily_summary for sym, sr in results.items()},
+                },
+            )
+        )
 
     elif args.scan_type == "cross":
         target = args.symbol or symbols[0]
@@ -223,6 +319,7 @@ def run_once(args):
         results = engine.run_cross_validate(target, pairs=pairs, date=scan_date)
         for r in results:
             from .formatter import OutputFormatter
+
             print(OutputFormatter.format_resonance(r))
 
     else:  # minute / daily
@@ -236,10 +333,16 @@ def run_once(args):
                 regime=args.regime,
             )
             from .output import OutputEvent
-            output.emit(OutputEvent(type="scan", symbol=symbol, timestamp=sr.timestamp, scan_result=sr))
+
+            output.emit(
+                OutputEvent(
+                    type="scan", symbol=symbol, timestamp=sr.timestamp, scan_result=sr
+                )
+            )
 
 
 # ── scan 模式 ──────────────────────────────────────────
+
 
 def run_scan(args):
     symbols = _parse_symbols(args)
@@ -285,7 +388,9 @@ def run_scan(args):
     runner = EngineRunner(engine, trigger, output)
 
     ts = datetime.datetime.now()
-    trigger_label = {"realtime": "通达信实时", "timer": "定时轮询"}.get(args.trigger, args.trigger)
+    trigger_label = {"realtime": "通达信实时", "timer": "定时轮询"}.get(
+        args.trigger, args.trigger
+    )
     print()
     print("=" * 54)
     print("  实时择时引擎 v2")
@@ -301,6 +406,7 @@ def run_scan(args):
 
 # ── replay 模式 ─────────────────────────────────────────
 
+
 def run_replay(args):
     symbol = args.symbol or "000001.SZ"
     date_str = (args.date or date.today().isoformat()).replace("-", "")
@@ -315,21 +421,31 @@ def run_replay(args):
 
     if args.json_output:
         import json
-        print(json.dumps({
-            "symbol": report.symbol, "date": report.date,
-            "baseline_count": report.baseline_count,
-            "replay_count": report.replay_count,
-            "matched": report.matched, "mismatched": report.mismatched,
-            "missing_in_baseline": report.missing_in_baseline,
-            "missing_in_replay": report.missing_in_replay,
-        }, ensure_ascii=False, indent=2))
+
+        print(
+            json.dumps(
+                {
+                    "symbol": report.symbol,
+                    "date": report.date,
+                    "baseline_count": report.baseline_count,
+                    "replay_count": report.replay_count,
+                    "matched": report.matched,
+                    "mismatched": report.mismatched,
+                    "missing_in_baseline": report.missing_in_baseline,
+                    "missing_in_replay": report.missing_in_replay,
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
 
 
 # ── calibrate 模式 ─────────────────────────────────────
 
+
 def run_calibrate(args):
     """一键校准 → 生成引擎配置文件。
-    
+
     支持三种数据获取方式（按优先级）:
       1. --bars-file + --events-file: 完全离线，直接读本地 CSV
       2. --bars-file only: 本地 CSV 提供 bars，信号事件通过引擎扫描
@@ -346,6 +462,7 @@ def run_calibrate(args):
     import os
 
     import pandas as pd
+
     os.makedirs(output_dir, exist_ok=True)
 
     from .config import MINUTE_SIGNALS, PRE_MARKET_SIGNALS
@@ -364,7 +481,8 @@ def run_calibrate(args):
         print(f"  从 {args.events_file} 加载 {len(ev_df)} 条信号事件")
         for _, row in ev_df.iterrows():
             validator.add_event(
-                str(row["signal_name"]), str(row["direction"]),
+                str(row["signal_name"]),
+                str(row["direction"]),
                 float(row["strength"]),
                 datetime.datetime.strptime(str(row["date"])[:10], "%Y-%m-%d"),
                 0,
@@ -375,20 +493,26 @@ def run_calibrate(args):
     # ── 通过引擎在线扫描 ──────────────────────────────
     else:
         from ..data.abstract_data_source import DataSourceContext
+
         try:
             ds = DataSourceContext.get_data_source()
         except RuntimeError:
             from ..data.router import AutoDataSource
+
             ds = AutoDataSource()
             DataSourceContext.set_data_source(ds)
 
         from .engine import TimingEngine
+
         engine = TimingEngine(watchlist=[target])
 
         from ..core.utils import trading_days
+
         scan_date = args.date or date.today().isoformat()
         end_compact = scan_date.replace("-", "")
-        start_compact = (datetime.datetime.now() - datetime.timedelta(days=days * 2)).strftime("%Y%m%d")
+        start_compact = (
+            datetime.datetime.now() - datetime.timedelta(days=days * 2)
+        ).strftime("%Y%m%d")
         dates = trading_days(start=start_compact, end=end_compact)[-days:]
 
         for dt in dates:
@@ -397,8 +521,9 @@ def run_calibrate(args):
                 sr = engine.scan(target, date=iso, run_daily=True)
                 if sr.daily_signals:
                     for sig in sr.daily_signals:
-                        validator.add_event(sig.signal_name, sig.direction,
-                                            sig.strength, iso, 0)
+                        validator.add_event(
+                            sig.signal_name, sig.direction, sig.strength, iso, 0
+                        )
                         total_events += 1
             except Exception:
                 continue
@@ -408,7 +533,10 @@ def run_calibrate(args):
     bars = []
     if args.bars_file:
         bf = pd.read_csv(args.bars_file)
-        time_col = next((c for c in ["date", "time", "timestamp", "datetime"] if c in bf.columns), None)
+        time_col = next(
+            (c for c in ["date", "time", "timestamp", "datetime"] if c in bf.columns),
+            None,
+        )
         if time_col:
             bars = [
                 {
@@ -424,12 +552,17 @@ def run_calibrate(args):
         bars_data = ds.get_stock_daily(target, count=days + 20)
         if isinstance(bars_data, pd.DataFrame) and not bars_data.empty:
             bars = [
-                {"time": pd.Timestamp(
-                    row.get("date", row.get("datetime", row.name))
-                ).to_pydatetime() if not isinstance(
-                    row.get("date", row.get("datetime", row.name)), datetime.datetime
-                ) else row.get("date", row.get("datetime", row.name)),
-                 "close": float(row["close"])}
+                {
+                    "time": pd.Timestamp(
+                        row.get("date", row.get("datetime", row.name))
+                    ).to_pydatetime()
+                    if not isinstance(
+                        row.get("date", row.get("datetime", row.name)),
+                        datetime.datetime,
+                    )
+                    else row.get("date", row.get("datetime", row.name)),
+                    "close": float(row["close"]),
+                }
                 for _, row in bars_data.iterrows()
             ]
         print(f"  下载 {len(bars)} 根 bar")
@@ -494,7 +627,9 @@ def run_calibrate(args):
         json.dump(config, f, indent=2, ensure_ascii=False)
     print(f"\n  ✅ 引擎配置已生成: {config_file}")
     print("  📖 使用方式:")
-    print(f"     python -m analysis_v2.timing_engine once --symbol {target} --config {config_file}")
+    print(
+        f"     python -m analysis_v2.timing_engine once --symbol {target} --config {config_file}"
+    )
     print("     python -m analysis_v2.timing_engine scan")
     print("\n  💡 离线场景:")
     print(f"     在有网络的机器上扫一次 → 把 {output_dir}/ 目录拷贝过来")

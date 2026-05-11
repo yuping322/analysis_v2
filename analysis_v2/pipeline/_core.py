@@ -1,4 +1,5 @@
 """Pipeline core — Task, Stage, PipelineResult dataclasses."""
+
 from __future__ import annotations
 
 import subprocess
@@ -45,14 +46,15 @@ class Task:
         """Execute the task as a subprocess."""
         import os
 
-        env = (self.env or os.environ.copy())
+        env = self.env or os.environ.copy()
         env.setdefault("PYTHONUTF8", "1")
         env.setdefault("PYTHONIOENCODING", "utf-8")
         t0 = time.perf_counter()
         try:
             proc = subprocess.run(
                 self.argv,
-                check=False, cwd=str(cwd or self.cwd or Path.cwd()),
+                check=False,
+                cwd=str(cwd or self.cwd or Path.cwd()),
                 capture_output=True,
                 text=True,
                 env=env,
@@ -72,7 +74,9 @@ class Task:
                 return str(x)
 
             stdout = _txt(getattr(e, "stdout", None))
-            stderr = _txt(getattr(e, "stderr", None)) + f"\n[timeout after {self.timeout}s]"
+            stderr = (
+                _txt(getattr(e, "stderr", None)) + f"\n[timeout after {self.timeout}s]"
+            )
         elapsed = time.perf_counter() - t0
         out = stdout + (("\n--- stderr ---\n" + stderr) if stderr else "")
         MAX_OUT = 12000

@@ -7,7 +7,8 @@ def test_binary_combination_generates_expressions():
     gen = FactorGenerator()
     exprs = gen.generate_binary_combinations(
         ["close", "volume", "high"],
-        max_depth=2, max_combinations=20,
+        max_depth=2,
+        max_combinations=20,
     )
     assert len(exprs) > 0
     assert len(exprs) <= 20
@@ -41,7 +42,8 @@ def test_max_combinations_limit():
     gen = FactorGenerator()
     exprs = gen.generate_binary_combinations(
         ["close", "volume", "high", "low", "open"],
-        max_depth=1, max_combinations=5,
+        max_depth=1,
+        max_combinations=5,
     )
     assert len(exprs) <= 5
 

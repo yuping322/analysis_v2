@@ -51,7 +51,9 @@ def cmd_evaluate(args: argparse.Namespace) -> int:
 
     logger.info("Found %d factors to evaluate", len(factor_names))
     if not factor_names:
-        logger.error("No factors found. Check data_cache path: %s", config.data.factor_dir)
+        logger.error(
+            "No factors found. Check data_cache path: %s", config.data.factor_dir
+        )
         return 1
 
     # 打印类别分布

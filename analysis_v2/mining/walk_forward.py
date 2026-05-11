@@ -31,21 +31,52 @@ BASELINE_FACTORS = [
 
 def build_panel(start: str, end: str, symbols: int = 500) -> pd.DataFrame:
     from analysis_v2.mining.factor_panel import build_factor_panel
-    return build_factor_panel(start, end, max_symbols=symbols, return_horizon=1,
-                               winsorize=True, standardize=True)
+
+    return build_factor_panel(
+        start,
+        end,
+        max_symbols=symbols,
+        return_horizon=1,
+        winsorize=True,
+        standardize=True,
+    )
 
 
 def _expr_is_safe(expr: str) -> bool:
     import ast
+
     _ALLOWED = {
-        ast.Expression, ast.BinOp, ast.UnaryOp, ast.BoolOp, ast.Compare,
-        ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Pow, ast.Mod,
-        ast.USub, ast.UAdd, ast.Not, ast.Invert,
-        ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt, ast.GtE,
-        ast.And, ast.Or,
-        ast.Name, ast.Constant, ast.Load,
-        ast.Call, ast.Subscript, ast.Slice,
-        ast.Tuple, ast.List,
+        ast.Expression,
+        ast.BinOp,
+        ast.UnaryOp,
+        ast.BoolOp,
+        ast.Compare,
+        ast.Add,
+        ast.Sub,
+        ast.Mult,
+        ast.Div,
+        ast.Pow,
+        ast.Mod,
+        ast.USub,
+        ast.UAdd,
+        ast.Not,
+        ast.Invert,
+        ast.Eq,
+        ast.NotEq,
+        ast.Lt,
+        ast.LtE,
+        ast.Gt,
+        ast.GtE,
+        ast.And,
+        ast.Or,
+        ast.Name,
+        ast.Constant,
+        ast.Load,
+        ast.Call,
+        ast.Subscript,
+        ast.Slice,
+        ast.Tuple,
+        ast.List,
     }
     if hasattr(ast, "Index"):
         _ALLOWED.add(ast.Index)
@@ -69,24 +100,32 @@ def compute_expr(expr: str, panel: pd.DataFrame) -> pd.Series:
     safe_dict = {}
     for col in panel.columns:
         safe_dict[col] = panel[col]
-    safe_dict.update({
-        "log": lambda x: np.log(x.abs().clip(lower=1e-12)),
-        "sqrt": lambda x: np.sqrt(x.clip(lower=0)),
-        "abs": np.abs,
-        "rank": lambda x: x.rank(pct=True),
-        "zscore": lambda x: (x - x.mean()) / (x.std() + 1e-12),
-        "sma": lambda x, w: x.rolling(w, min_periods=w // 2).mean(),
-        "ema": lambda x, w: x.ewm(span=w, min_periods=w // 2).mean(),
-        "std": lambda x, w: x.rolling(w, min_periods=w // 2).std(),
-    })
+    safe_dict.update(
+        {
+            "log": lambda x: np.log(x.abs().clip(lower=1e-12)),
+            "sqrt": lambda x: np.sqrt(x.clip(lower=0)),
+            "abs": np.abs,
+            "rank": lambda x: x.rank(pct=True),
+            "zscore": lambda x: (x - x.mean()) / (x.std() + 1e-12),
+            "sma": lambda x, w: x.rolling(w, min_periods=w // 2).mean(),
+            "ema": lambda x, w: x.ewm(span=w, min_periods=w // 2).mean(),
+            "std": lambda x, w: x.rolling(w, min_periods=w // 2).std(),
+        }
+    )
     try:
         result = eval(expr, {"__builtins__": {}}, safe_dict)
-        return result.replace([np.inf, -np.inf], np.nan) if isinstance(result, pd.Series) else pd.Series(result, index=panel.index)
+        return (
+            result.replace([np.inf, -np.inf], np.nan)
+            if isinstance(result, pd.Series)
+            else pd.Series(result, index=panel.index)
+        )
     except Exception:
         return pd.Series(np.nan, index=panel.index)
 
 
-def run_quantile_backtest(factor_wide: pd.DataFrame, close_wide: pd.DataFrame, direction: str = "both") -> dict:
+def run_quantile_backtest(
+    factor_wide: pd.DataFrame, close_wide: pd.DataFrame, direction: str = "both"
+) -> dict:
     dr = close_wide.pct_change().shift(-1)
     weights = pd.DataFrame(0.0, index=factor_wide.index, columns=factor_wide.columns)
     for date in factor_wide.index:
@@ -111,15 +150,21 @@ def run_quantile_backtest(factor_wide: pd.DataFrame, close_wide: pd.DataFrame, d
     md = float(((cum / cum.cummax()) - 1).min())
     cr = float(ar / (abs(md) + 1e-10))
     wr = float((ret > 0).mean() * 100)
-    return {"total_return": round(tr * 100, 2), "annual_return": round(ar * 100, 2),
-            "sharpe": round(sr, 3), "max_drawdown": round(md * 100, 2), "win_rate": round(wr, 1), "calmar": round(cr, 2)}
+    return {
+        "total_return": round(tr * 100, 2),
+        "annual_return": round(ar * 100, 2),
+        "sharpe": round(sr, 3),
+        "max_drawdown": round(md * 100, 2),
+        "win_rate": round(wr, 1),
+        "calmar": round(cr, 2),
+    }
 
 
 def print_table(rows: list[dict], cols: list[str], caption: str = "") -> None:
     print(f"\n  {caption}")
     header = "  ".join(f"{c:>12}" for c in cols)
     print(f"  {'':>20} {header}")
-    print(f"  {'─'*20} {'─'*len(header)}")
+    print(f"  {'─' * 20} {'─' * len(header)}")
     for r in rows:
         vals = "  ".join(f"{r.get(c, '')!s:>12}" for c in cols)
         print(f"  {r.get('name', ''):<20} {vals}")
@@ -153,7 +198,9 @@ def run_walk_forward(
 
     print("=" * 80)
     print("  WALK-FORWARD VALIDATION")
-    print(f"  Training:  {train_period[0]}~{train_period[1]}  →  GA discovers factor expressions")
+    print(
+        f"  Training:  {train_period[0]}~{train_period[1]}  →  GA discovers factor expressions"
+    )
     print(f"  OOS-1:     {oos1_period[0]}~{oos1_period[1]}  →  test unseen data")
     print(f"  OOS-2:     {oos2_period[0]}~{oos2_period[1]}  →  test unseen data")
     print("=" * 80)
@@ -162,9 +209,15 @@ def run_walk_forward(
     random.seed(42)
     panel_train = build_panel(*train_period, symbols=symbols)
     base_factors = [c for c in panel_train.columns if c != "returns"]
-    miner = GeneticMiner(base_factors=base_factors, data=panel_train, return_column="returns",
-                         population_size=80, n_generations=25, max_depth=6,
-                         eval_sample_ratio=0.3)
+    miner = GeneticMiner(
+        base_factors=base_factors,
+        data=panel_train,
+        return_column="returns",
+        population_size=80,
+        n_generations=25,
+        max_depth=6,
+        eval_sample_ratio=0.3,
+    )
     result = miner.run()
 
     champion_exprs = []
@@ -178,7 +231,7 @@ def run_walk_forward(
 
     print(f"  Found {len(champion_exprs)} champion expressions:")
     for i, expr in enumerate(champion_exprs):
-        print(f"    {i+1}. {expr}")
+        print(f"    {i + 1}. {expr}")
     print()
 
     print("[2/4] Building panels for all periods...")
@@ -202,7 +255,9 @@ def run_walk_forward(
         ).fetchdf()
         conn.close()
         cdf["date"] = pd.to_datetime(cdf["date"])
-        cp = cdf.pivot_table(index="date", columns="symbol", values="close", aggfunc="last")
+        cp = cdf.pivot_table(
+            index="date", columns="symbol", values="close", aggfunc="last"
+        )
         cp.index = pd.DatetimeIndex(cp.index.values.astype("datetime64[ns]"))
         syms = set(panels[label].index.get_level_values("symbol").unique())
         cp = cp[[c for c in cp.columns if c in syms]]
@@ -231,19 +286,27 @@ def run_walk_forward(
             cols = [c for c in fw.columns if c in close.columns]
             bt = run_quantile_backtest(fw.loc[idx, cols], close.loc[idx, cols])
             short = expr[:25] + "..." if len(expr) > 28 else expr
-            all_rows.append({"period": label, "name": f"GA#{ci+1} {short}", "type": "GA", **bt})
+            all_rows.append(
+                {"period": label, "name": f"GA#{ci + 1} {short}", "type": "GA", **bt}
+            )
 
     print("\n[4/4] Results")
     for label in ["TRAIN (IS)", "OOS-1", "OOS-2"]:
         rows = [r for r in all_rows if r["period"] == label]
-        print_table(rows, ["annual_return", "sharpe", "max_drawdown", "calmar"], caption=f"── {label} ──")
+        print_table(
+            rows,
+            ["annual_return", "sharpe", "max_drawdown", "calmar"],
+            caption=f"── {label} ──",
+        )
 
     # Overfitting check
-    print(f"\n{'='*80}")
+    print(f"\n{'=' * 80}")
     print("  OVERFITTING CHECK — Sharpe Ratio: IS vs OOS")
-    print(f"{'='*80}")
-    print(f"  {'Factor':<30} {'IS Sharpe':<12} {'OOS-1':<12} {'OOS-2':<12} {'Decay%':<10}")
-    print(f"  {'─'*30} {'─'*12} {'─'*12} {'─'*12} {'─'*10}")
+    print(f"{'=' * 80}")
+    print(
+        f"  {'Factor':<30} {'IS Sharpe':<12} {'OOS-1':<12} {'OOS-2':<12} {'Decay%':<10}"
+    )
+    print(f"  {'─' * 30} {'─' * 12} {'─' * 12} {'─' * 12} {'─' * 10}")
 
     for row in all_rows:
         if row["period"] != "TRAIN (IS)":
@@ -251,18 +314,24 @@ def run_walk_forward(
         name = row["name"]
         is_s = row.get("sharpe", 0) or 0
 
-        oos1_row = next((r for r in all_rows if r["period"] == "OOS-1" and r["name"] == name), {})
-        oos2_row = next((r for r in all_rows if r["period"] == "OOS-2" and r["name"] == name), {})
+        oos1_row = next(
+            (r for r in all_rows if r["period"] == "OOS-1" and r["name"] == name), {}
+        )
+        oos2_row = next(
+            (r for r in all_rows if r["period"] == "OOS-2" and r["name"] == name), {}
+        )
         oos1_s = oos1_row.get("sharpe", 0) or 0
         oos2_s = oos2_row.get("sharpe", 0) or 0
 
         avg_oos = (oos1_s + oos2_s) / 2
         decay = ((avg_oos - is_s) / abs(is_s) * 100) if abs(is_s) > 0.01 else 0
-        print(f"  {name:<30} {is_s:<12.3f} {oos1_s:<12.3f} {oos2_s:<12.3f} {decay:<+9.1f}%")
+        print(
+            f"  {name:<30} {is_s:<12.3f} {oos1_s:<12.3f} {oos2_s:<12.3f} {decay:<+9.1f}%"
+        )
 
-    print(f"\n{'─'*80}")
+    print(f"\n{'─' * 80}")
     print("  DIAGNOSIS")
-    print(f"{'─'*80}")
+    print(f"{'─' * 80}")
 
     ga_decays = []
     for row in all_rows:
@@ -270,8 +339,22 @@ def run_walk_forward(
             continue
         name = row["name"]
         is_s = row.get("sharpe", 0) or 0
-        oos1_s = next((r.get("sharpe", 0) or 0 for r in all_rows if r["period"] == "OOS-1" and r["name"] == name), 0)
-        oos2_s = next((r.get("sharpe", 0) or 0 for r in all_rows if r["period"] == "OOS-2" and r["name"] == name), 0)
+        oos1_s = next(
+            (
+                r.get("sharpe", 0) or 0
+                for r in all_rows
+                if r["period"] == "OOS-1" and r["name"] == name
+            ),
+            0,
+        )
+        oos2_s = next(
+            (
+                r.get("sharpe", 0) or 0
+                for r in all_rows
+                if r["period"] == "OOS-2" and r["name"] == name
+            ),
+            0,
+        )
         avg_oos = (oos1_s + oos2_s) / 2
         if abs(is_s) > 0.01:
             ga_decays.append((name, is_s, avg_oos))
@@ -282,19 +365,37 @@ def run_walk_forward(
             continue
         name = row["name"]
         is_s = row.get("sharpe", 0) or 0
-        oos1_s = next((r.get("sharpe", 0) or 0 for r in all_rows if r["period"] == "OOS-1" and r["name"] == name), 0)
-        oos2_s = next((r.get("sharpe", 0) or 0 for r in all_rows if r["period"] == "OOS-2" and r["name"] == name), 0)
+        oos1_s = next(
+            (
+                r.get("sharpe", 0) or 0
+                for r in all_rows
+                if r["period"] == "OOS-1" and r["name"] == name
+            ),
+            0,
+        )
+        oos2_s = next(
+            (
+                r.get("sharpe", 0) or 0
+                for r in all_rows
+                if r["period"] == "OOS-2" and r["name"] == name
+            ),
+            0,
+        )
         avg_oos = (oos1_s + oos2_s) / 2
         if abs(is_s) > 0.01:
             bl_decays.append((name, is_s, avg_oos))
 
     diagnosis = {}
     if ga_decays:
-        avg_ga_decay = np.mean([(s_is - s_oos) / abs(s_is) * 100 for _, s_is, s_oos in ga_decays])
+        avg_ga_decay = np.mean(
+            [(s_is - s_oos) / abs(s_is) * 100 for _, s_is, s_oos in ga_decays]
+        )
         print(f"\n  GA factors:      avg Sharpe decay = {avg_ga_decay:+.1f}% IS→OOS")
         diagnosis["ga_avg_sharpe_decay_pct"] = round(float(avg_ga_decay), 2)
     if bl_decays:
-        avg_bl_decay = np.mean([(s_is - s_oos) / abs(s_is) * 100 for _, s_is, s_oos in bl_decays])
+        avg_bl_decay = np.mean(
+            [(s_is - s_oos) / abs(s_is) * 100 for _, s_is, s_oos in bl_decays]
+        )
         print(f"  Baseline factors: avg Sharpe decay = {avg_bl_decay:+.1f}% IS→OOS")
         diagnosis["baseline_avg_sharpe_decay_pct"] = round(float(avg_bl_decay), 2)
 

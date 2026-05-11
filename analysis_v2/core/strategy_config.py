@@ -9,6 +9,7 @@ Each strategy is a StrategyConfig dataclass describing:
 - Watchlist
 - Vote thresholds
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field

@@ -1,4 +1,5 @@
 """Pre-built strategy templates."""
+
 from __future__ import annotations
 
 from collections.abc import Callable

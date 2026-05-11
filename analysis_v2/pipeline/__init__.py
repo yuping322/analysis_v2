@@ -1,4 +1,5 @@
 """Pipeline — formal task orchestration layer."""
+
 from __future__ import annotations
 
 from ._core import PipelineResult, Stage, StageResult, StageStatus, Task, TaskResult

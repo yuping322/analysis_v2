@@ -4,19 +4,17 @@
 
 import pytest
 
-from analysis_v2.signals import SignalBase
 import analysis_v2.signals as signals_module
+from analysis_v2.signals import SignalBase
 
 ALL_SIGNAL_CLASSES = []
-for name in getattr(signals_module, '__all__', []):
+for name in getattr(signals_module, "__all__", []):
     cls = getattr(signals_module, name)
     if isinstance(cls, type) and issubclass(cls, SignalBase) and cls is not SignalBase:
         ALL_SIGNAL_CLASSES.append((name, cls))
 
 
-
 class TestSignalAttributes:
-
     def test_all_have_name(self):
         for name, cls in ALL_SIGNAL_CLASSES:
             assert hasattr(cls, "name"), f"{name}: missing 'name' attribute"
@@ -48,8 +46,9 @@ class TestSignalAttributes:
         for name, cls in ALL_SIGNAL_CLASSES:
             n = cls.name
             assert n.islower(), f"{name}: name '{n}' is not lowercase"
-            assert all(c.islower() or c.isdigit() or c == "_" for c in n), \
+            assert all(c.islower() or c.isdigit() or c == "_" for c in n), (
                 f"{name}: name '{n}' has invalid characters"
+            )
 
     def test_name_uniqueness(self):
         names = [cls.name for _, cls in ALL_SIGNAL_CLASSES]
@@ -68,16 +67,19 @@ class TestSignalAttributes:
             if getattr(cls.detect, "__isabstractmethod__", False):
                 pytest.fail(f"{name}: detect() is still abstract")
 
-    @pytest.mark.parametrize("category,expected_types", [
-        ("cross", ["cross"]),
-        ("breakthrough", ["breakthrough"]),
-        ("divergence", ["divergence"]),
-        ("extreme", ["extreme"]),
-        ("pattern", ["pattern", "cross"]),
-        ("regime", ["regime"]),
-        ("timing", ["timing"]),  # RSRS
-        ("sentiment", ["sentiment"]),
-    ])
+    @pytest.mark.parametrize(
+        "category,expected_types",
+        [
+            ("cross", ["cross"]),
+            ("breakthrough", ["breakthrough"]),
+            ("divergence", ["divergence"]),
+            ("extreme", ["extreme"]),
+            ("pattern", ["pattern", "cross"]),
+            ("regime", ["regime"]),
+            ("timing", ["timing"]),  # RSRS
+            ("sentiment", ["sentiment"]),
+        ],
+    )
     def test_signal_type_categories(self, category, expected_types):
         mismatched = []
         for name, cls in ALL_SIGNAL_CLASSES:

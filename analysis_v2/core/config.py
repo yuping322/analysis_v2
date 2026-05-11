@@ -15,6 +15,7 @@
          ANALYSIS_LOG_LEVEL=DEBUG
          ANALYSIS_DUCKDB_THREADS=8
 """
+
 from __future__ import annotations
 
 import os
@@ -28,9 +29,11 @@ load_dotenv(PROJECT_ROOT / ".env", override=True)
 
 ENV_PREFIX = "ANALYSIS_"
 
+
 def get_env(name: str, default: Any) -> Any:
     """从环境变量读取配置，自动添加前缀"""
     return os.getenv(f"{ENV_PREFIX}{name}", default)
+
 
 # =====================================================================
 # 0. 环境配置
@@ -89,15 +92,15 @@ DEFAULT_BENCHMARK_INDEX = "000300.SH"
 
 # 主要指数列表
 INDICES = [
-    "000300.SH",   # 沪深300
-    "000016.SH",   # 上证50
-    "000905.SH",   # 中证500
-    "000852.SH",   # 中证1000
-    "399006.SZ",   # 创业板指
-    "000001.SH",   # 上证指数
-    "399001.SZ",   # 深证成指
-    "000688.SH",   # 科创50
-    "399673.SZ",   # 创业板50
+    "000300.SH",  # 沪深300
+    "000016.SH",  # 上证50
+    "000905.SH",  # 中证500
+    "000852.SH",  # 中证1000
+    "399006.SZ",  # 创业板指
+    "000001.SH",  # 上证指数
+    "399001.SZ",  # 深证成指
+    "000688.SH",  # 科创50
+    "399673.SZ",  # 创业板50
 ]
 
 # 指数代码映射（universe -> index code）
@@ -215,7 +218,9 @@ WINSORIZE_FIRST = True
 # Qlib 支持（Python < 3.13）
 import sys
 
-QLIB_ENABLED = sys.version_info < (3, 13) and get_env("QLIB_ENABLED", "true").lower() == "true"
+QLIB_ENABLED = (
+    sys.version_info < (3, 13) and get_env("QLIB_ENABLED", "true").lower() == "true"
+)
 
 # =====================================================================
 # 11. 商业数据源配置 (jk2bt)
@@ -306,9 +311,16 @@ DEFAULT_POOL_END = get_env("DEFAULT_POOL_END", "2026-04-30")
 
 # 默认测试股票列表（用于子Agent并行计算）
 DEFAULT_TEST_STOCKS = [
-    "002001.SZ", "002003.SZ", "002004.SZ", "002006.SZ",
-    "002007.SZ", "002008.SZ", "002009.SZ", "002010.SZ",
-    "002011.SZ", "002012.SZ",
+    "002001.SZ",
+    "002003.SZ",
+    "002004.SZ",
+    "002006.SZ",
+    "002007.SZ",
+    "002008.SZ",
+    "002009.SZ",
+    "002010.SZ",
+    "002011.SZ",
+    "002012.SZ",
 ]
 
 # 默认因子校验/审计日期（通常是最近交易日）
@@ -333,50 +345,91 @@ DEFAULT_COMPUTE_DATE = get_env("DEFAULT_COMPUTE_DATE", "2024-06-03")
 
 __all__ = [
     # 环境
-    "ENV", "IS_DEV", "IS_PROD",
+    "ENV",
+    "IS_DEV",
+    "IS_PROD",
     # 路径
-    "PROJECT_ROOT", "CACHE_DIR", "FACTOR_CACHE_DIR", "MARKET_DATA_DIR",
-    "LOG_DIR", "TEMP_DIR", "OUTPUT_DIR", "EVALUATION_DIR",
+    "PROJECT_ROOT",
+    "CACHE_DIR",
+    "FACTOR_CACHE_DIR",
+    "MARKET_DATA_DIR",
+    "LOG_DIR",
+    "TEMP_DIR",
+    "OUTPUT_DIR",
+    "EVALUATION_DIR",
     "ALL_SYMBOLS_FILE",
     # 交易日历
-    "TRADING_DAYS_PER_YEAR", "TRADING_DAYS_PER_MONTH", "TRADING_DAYS_PER_QUARTER",
+    "TRADING_DAYS_PER_YEAR",
+    "TRADING_DAYS_PER_MONTH",
+    "TRADING_DAYS_PER_QUARTER",
     "TIMEZONE",
     # 指数与标的
-    "DEFAULT_BENCHMARK_INDEX", "INDICES", "INDEX_MAP", "INDEX_NAME_MAP",
+    "DEFAULT_BENCHMARK_INDEX",
+    "INDICES",
+    "INDEX_MAP",
+    "INDEX_NAME_MAP",
     # 数据源
-    "DEFAULT_DATA_SOURCE", "DEFAULT_ADJUST_TYPE", "DEFAULT_INDUSTRY_LEVEL",
+    "DEFAULT_DATA_SOURCE",
+    "DEFAULT_ADJUST_TYPE",
+    "DEFAULT_INDUSTRY_LEVEL",
     "TUSHARE_TOKEN",
     # API 配置
-    "API_CONNECT_TIMEOUT", "API_READ_TIMEOUT", "API_REQUEST_TIMEOUT",
-    "API_RETRY_MAX_ATTEMPTS", "API_RETRY_DELAY",
-    "API_RATE_LIMIT_DELAY", "API_BATCH_SIZE",
+    "API_CONNECT_TIMEOUT",
+    "API_READ_TIMEOUT",
+    "API_REQUEST_TIMEOUT",
+    "API_RETRY_MAX_ATTEMPTS",
+    "API_RETRY_DELAY",
+    "API_RATE_LIMIT_DELAY",
+    "API_BATCH_SIZE",
     # DuckDB
-    "DUCKDB_THREADS", "DUCKDB_MEMORY", "DUCKDB_DATABASE_MODE",
+    "DUCKDB_THREADS",
+    "DUCKDB_MEMORY",
+    "DUCKDB_DATABASE_MODE",
     # 文件锁
-    "FILE_LOCK_TIMEOUT", "MERGE_LOCK_TIMEOUT",
+    "FILE_LOCK_TIMEOUT",
+    "MERGE_LOCK_TIMEOUT",
     # 缓存
-    "DATA_CACHE_MAX_ITEMS", "DATA_CACHE_TTL_SECONDS",
+    "DATA_CACHE_MAX_ITEMS",
+    "DATA_CACHE_TTL_SECONDS",
     # 日志
-    "LOG_LEVEL", "LOG_FORMAT", "LOG_DATE_FORMAT", "LOG_TO_CONSOLE", "LOG_TO_FILE",
-    "LOG_MAX_BYTES", "LOG_BACKUP_COUNT",
+    "LOG_LEVEL",
+    "LOG_FORMAT",
+    "LOG_DATE_FORMAT",
+    "LOG_TO_CONSOLE",
+    "LOG_TO_FILE",
+    "LOG_MAX_BYTES",
+    "LOG_BACKUP_COUNT",
     # Feature Flags
-    "WINSORIZE_FIRST", "QLIB_ENABLED",
+    "WINSORIZE_FIRST",
+    "QLIB_ENABLED",
     # 商业数据源
-    "JK2BT_API_KEY", "JK2BT_DATA_LICENSE",
+    "JK2BT_API_KEY",
+    "JK2BT_DATA_LICENSE",
     "LIXINGER_TOKEN",
     "AI_GEN_OUTPUT_DIR",
     "TUSHARE_TOKEN",
     "TICKFLOW_API_KEY",
     # Mootdx
-    "MOOTDX_BESTIP", "MOOTDX_TIMEOUT",
+    "MOOTDX_BESTIP",
+    "MOOTDX_TIMEOUT",
     # Daily Job
-    "LOOKBACK_DAYS", "DEFAULT_COUNT", "FACTOR_FALLBACK_COUNT", "MAX_FETCH_COUNT", "MAX_WORKERS",
+    "LOOKBACK_DAYS",
+    "DEFAULT_COUNT",
+    "FACTOR_FALLBACK_COUNT",
+    "MAX_FETCH_COUNT",
+    "MAX_WORKERS",
     # 默认时间
-    "DEFAULT_EARLIEST_DATE", "DEFAULT_EARLIEST_DATE_YMD",
-    "DEFAULT_RECOMPUTE_START", "DEFAULT_RECOMPUTE_END",
+    "DEFAULT_EARLIEST_DATE",
+    "DEFAULT_EARLIEST_DATE_YMD",
+    "DEFAULT_RECOMPUTE_START",
+    "DEFAULT_RECOMPUTE_END",
     "DEFAULT_BACKTEST_END",
-    "DEFAULT_POOL_START", "DEFAULT_POOL_END",
-    "DEFAULT_VERIFY_DATE", "DEFAULT_LOOKBACK_DATE",
-    "DEFAULT_BATCH_BACKFILL_START", "DEFAULT_BATCH_BACKFILL_END",
-    "DEFAULT_FUND_PORTFOLIO_YEAR", "DEFAULT_COMPUTE_DATE",
+    "DEFAULT_POOL_START",
+    "DEFAULT_POOL_END",
+    "DEFAULT_VERIFY_DATE",
+    "DEFAULT_LOOKBACK_DATE",
+    "DEFAULT_BATCH_BACKFILL_START",
+    "DEFAULT_BATCH_BACKFILL_END",
+    "DEFAULT_FUND_PORTFOLIO_YEAR",
+    "DEFAULT_COMPUTE_DATE",
 ]

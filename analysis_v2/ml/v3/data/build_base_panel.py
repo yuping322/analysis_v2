@@ -6,6 +6,7 @@
   - 未来收益标签（future_return_1d / future_return_5d）
   - 市值分层标签
 """
+
 from __future__ import annotations
 
 import logging
@@ -15,13 +16,15 @@ import pandas as pd
 logger = logging.getLogger(__name__)
 
 # 涨跌停识别阈值
-_LIMIT_UP_THRESHOLD = 0.099    # 普通股 ~10%
+_LIMIT_UP_THRESHOLD = 0.099  # 普通股 ~10%
 _LIMIT_DOWN_THRESHOLD = -0.099
-_LIMIT_UP_20 = 0.195           # 科创板/创业板 ~20%
+_LIMIT_UP_20 = 0.195  # 科创板/创业板 ~20%
 _LIMIT_DOWN_20 = -0.195
 
 
-def build_tradable_mask(df: pd.DataFrame, new_stock_cooldown_days: int = 60) -> pd.Series:
+def build_tradable_mask(
+    df: pd.DataFrame, new_stock_cooldown_days: int = 60
+) -> pd.Series:
     """构建可交易掩码，True 表示可交易。
 
     过滤规则（按优先级）：
@@ -76,7 +79,11 @@ def build_tradable_mask(df: pd.DataFrame, new_stock_cooldown_days: int = 60) -> 
         days_since = (df["trade_date"] - first_date).dt.days
         new_stock_mask = days_since < new_stock_cooldown_days
         mask &= ~new_stock_mask
-        logger.info("新股冷启动过滤 (%d天): 过滤 %d 行", new_stock_cooldown_days, new_stock_mask.sum())
+        logger.info(
+            "新股冷启动过滤 (%d天): 过滤 %d 行",
+            new_stock_cooldown_days,
+            new_stock_mask.sum(),
+        )
 
     # 5. 退市整理期
     for col in ("is_delisting", "delisting"):
@@ -88,7 +95,9 @@ def build_tradable_mask(df: pd.DataFrame, new_stock_cooldown_days: int = 60) -> 
 
     logger.info(
         "可交易掩码完成：总=%d，可交易=%d (%.1f%%)",
-        n, mask.sum(), 100.0 * mask.sum() / n,
+        n,
+        mask.sum(),
+        100.0 * mask.sum() / n,
     )
     return mask
 
@@ -126,11 +135,12 @@ def build_future_returns(
         if col_name in out.columns:
             logger.info("future_return_%dd 已存在，跳过构建。", h)
             continue
-        out[col_name] = (
-            out.groupby("instrument")["close"]
-            .transform(lambda s: s.shift(-h) / s - 1)
+        out[col_name] = out.groupby("instrument")["close"].transform(
+            lambda s: s.shift(-h) / s - 1
         )
-        logger.info("构建 %s 完成，非空率=%.1f%%", col_name, out[col_name].notna().mean() * 100)
+        logger.info(
+            "构建 %s 完成，非空率=%.1f%%", col_name, out[col_name].notna().mean() * 100
+        )
 
     return out.sort_values(["trade_date", "instrument"]).reset_index(drop=True)
 
@@ -142,11 +152,14 @@ def add_market_cap_tier(df: pd.DataFrame, n_tiers: int = 5) -> pd.DataFrame:
         return df.copy()
 
     out = df.copy()
-    mcap_col = "circulating_market_cap" if "circulating_market_cap" in out.columns else "market_cap"
+    mcap_col = (
+        "circulating_market_cap"
+        if "circulating_market_cap" in out.columns
+        else "market_cap"
+    )
 
-    out["market_cap_tier"] = (
-        out.groupby("trade_date")[mcap_col]
-        .transform(lambda s: pd.qcut(s, n_tiers, labels=False, duplicates="drop") + 1)
+    out["market_cap_tier"] = out.groupby("trade_date")[mcap_col].transform(
+        lambda s: pd.qcut(s, n_tiers, labels=False, duplicates="drop") + 1
     )
     return out
 

@@ -6,6 +6,7 @@ Validates:
 - get_index_components handles empty/None date parameter
 - Abstract method implementations don't violate return types
 """
+
 import pytest
 
 
@@ -77,7 +78,9 @@ class TestGetIndexComponentsDateValidation:
 
         try:
             result = ds.get_index_components("000300.XSHG", "")
-            assert isinstance(result, list), f"Expected list, got {type(result).__name__}"
+            assert isinstance(result, list), (
+                f"Expected list, got {type(result).__name__}"
+            )
         except Exception as e:
             assert "date" in str(e).lower() or "empty" in str(e).lower(), (
                 f"Empty date should raise descriptive error, got: {e}"
@@ -90,8 +93,8 @@ class TestAdapterAbstractMethodCompleteness:
     def test_akshare_all_required_methods_present(self):
         """AKShare must implement all required abstract methods."""
         import inspect
-        from analysis_v2.data.abstract_data_source import AbstractDataSource
 
+        from analysis_v2.data.abstract_data_source import AbstractDataSource
         from analysis_v2.data.akshare_adapter import AKShareDataSource
 
         required_abstracts = []
@@ -161,8 +164,15 @@ class TestExpressionFactorExpressionValidation:
         )
 
         import pandas as pd
+
         df = pd.DataFrame(
-            {"open": [1.0], "high": [2.0], "low": [0.5], "close": [1.5], "volume": [1000.0]},
+            {
+                "open": [1.0],
+                "high": [2.0],
+                "low": [0.5],
+                "close": [1.5],
+                "volume": [1000.0],
+            },
             index=pd.date_range("2026-01-01", periods=1),
         )
 

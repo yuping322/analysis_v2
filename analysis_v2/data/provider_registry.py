@@ -19,7 +19,9 @@ def discover_methods(provider: Any) -> set[str]:
     """自动发现 provider 实现了哪些 get_* 方法。"""
     methods = set()
     for attr_name in dir(provider):
-        if attr_name.startswith("get_") and callable(getattr(provider, attr_name, None)):
+        if attr_name.startswith("get_") and callable(
+            getattr(provider, attr_name, None)
+        ):
             methods.add(attr_name)
     return methods
 

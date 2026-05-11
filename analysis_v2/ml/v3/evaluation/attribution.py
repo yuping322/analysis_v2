@@ -1,4 +1,5 @@
 """归因分析：收益来源分解（行业/市值/因子/规则）。"""
+
 from __future__ import annotations
 
 import logging
@@ -116,8 +117,11 @@ def attribute_rule_alpha_loss(
         各规则的 alpha 损耗分析。
     """
     merged = df.merge(rule_df, on=["trade_date", "instrument"], how="left")
-    merged = merged.merge(score_df[["trade_date", "instrument", "ml_score"]],
-                          on=["trade_date", "instrument"], how="left")
+    merged = merged.merge(
+        score_df[["trade_date", "instrument", "ml_score"]],
+        on=["trade_date", "instrument"],
+        how="left",
+    )
 
     overall_alpha = float(merged[return_col].mean())
     kept_alpha = float(merged.loc[merged["pass_flag"] == 1, return_col].mean())
@@ -133,7 +137,9 @@ def attribute_rule_alpha_loss(
             "n_blocked": int(reason_mask.sum()),
             "block_rate": float(reason_mask.mean()),
             "blocked_alpha": float(merged.loc[reason_mask, return_col].mean()),
-            "alpha_loss": float(merged.loc[reason_mask, return_col].mean() - overall_alpha),
+            "alpha_loss": float(
+                merged.loc[reason_mask, return_col].mean() - overall_alpha
+            ),
         }
 
     return {

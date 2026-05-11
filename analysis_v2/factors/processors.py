@@ -3,6 +3,7 @@
 
 统一使用 preprocess.py 中的函数，消除重复实现。
 """
+
 from __future__ import annotations
 
 import logging
@@ -57,9 +58,7 @@ class CrossSectionalProcessor:
             method: 标准化方法
             winsorize_first: 是否先去极值
         """
-        return standardize_cross_section(
-            df, method=method, winsorize=winsorize_first
-        )
+        return standardize_cross_section(df, method=method, winsorize=winsorize_first)
 
     @staticmethod
     def neutralize(

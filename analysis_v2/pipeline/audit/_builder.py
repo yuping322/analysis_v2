@@ -1,4 +1,5 @@
 """Audit stage builder — assembles preflight / parallel / dependents stages."""
+
 from __future__ import annotations
 
 import sys
@@ -31,6 +32,7 @@ def _task(task_id: str, argv: list[str], timeout: int = 600) -> Task:
 
 # ─── command definitions ─────────────────────────────────────
 
+
 def _preflight_tasks(
     opts: AuditOptions,
 ) -> list[Task]:
@@ -41,12 +43,18 @@ def _preflight_tasks(
             "00_preflight_backtest",
             _py()
             + [
-                "backtest", "run",
-                "--factor", "rsi_14",
-                "--symbols", "600000.SH",
-                "--start", "2025-01-01",
-                "--end", "2025-03-01",
-                "--output-dir", bt_dir,
+                "backtest",
+                "run",
+                "--factor",
+                "rsi_14",
+                "--symbols",
+                "600000.SH",
+                "--start",
+                "2025-01-01",
+                "--end",
+                "2025-03-01",
+                "--output-dir",
+                bt_dir,
             ],
         ),
     ]
@@ -58,132 +66,262 @@ def _parallel_tasks(
     """Phase 1 — bulk of audit jobs, run concurrently."""
     py = _py()
     tasks: list[Task] = [
-        _task("data_meta_list_sources",     py + ["data", "meta", "list-sources"]),
-        _task("data_meta_list_providers",   py + ["data", "meta", "list-providers"]),
+        _task("data_meta_list_sources", py + ["data", "meta", "list-sources"]),
+        _task("data_meta_list_providers", py + ["data", "meta", "list-providers"]),
         _task(
             "data_fetch_daily",
-            py + [
-                "data", "fetch", "--type", "daily",
-                "--symbols", "600000.SH",
-                "--start", "2025-01-02", "--end", "2025-01-20",
+            py
+            + [
+                "data",
+                "fetch",
+                "--type",
+                "daily",
+                "--symbols",
+                "600000.SH",
+                "--start",
+                "2025-01-02",
+                "--end",
+                "2025-01-20",
             ],
         ),
-        _task("data_qa_quality",   py + ["data", "qa", "quality",    "--samples", "2"]),
-        _task("data_qa_validate",  py + ["data", "qa", "validate",   "--mode", "daily"]),
+        _task("data_qa_quality", py + ["data", "qa", "quality", "--samples", "2"]),
+        _task("data_qa_validate", py + ["data", "qa", "validate", "--mode", "daily"]),
         _task(
             "data_qa_compare",
             py + ["data", "qa", "compare", "--symbol", "600000.SH", "--count", "5"],
         ),
-        _task("data_qa_scan",      py + ["data", "qa", "scan",       "--latest-only"]),
-        _task("factor_list_categories", py + ["factor", "list",     "--categories"]),
-        _task("factor_list_status",      py + ["factor", "list",     "--status"]),
-        _task("factor_compute_expr_functions", py + ["factor", "compute", "expr", "functions"]),
+        _task("data_qa_scan", py + ["data", "qa", "scan", "--latest-only"]),
+        _task("factor_list_categories", py + ["factor", "list", "--categories"]),
+        _task("factor_list_status", py + ["factor", "list", "--status"]),
+        _task(
+            "factor_compute_expr_functions",
+            py + ["factor", "compute", "expr", "functions"],
+        ),
         _task(
             "factor_compute_expr_compile",
-            py + ["factor", "compute", "expr", "compile", "MA(CLOSE,5) / MA(CLOSE,10) - 1"],
+            py
+            + [
+                "factor",
+                "compute",
+                "expr",
+                "compile",
+                "MA(CLOSE,5) / MA(CLOSE,10) - 1",
+            ],
         ),
         _task(
             "factor_compute_api",
-            py + [
-                "factor", "compute", "api",
-                "--symbols", "600000.SH", "--factors", "rsi_14",
-                "--start", "2025-01-01", "--end", "2025-01-28",
+            py
+            + [
+                "factor",
+                "compute",
+                "api",
+                "--symbols",
+                "600000.SH",
+                "--factors",
+                "rsi_14",
+                "--start",
+                "2025-01-01",
+                "--end",
+                "2025-01-28",
             ],
         ),
         _task(
             "factor_compute_series",
-            py + [
-                "factor", "compute", "series",
-                "--name", "rsi_14", "--symbol", "600000.SH",
-                "--end", "2025-05-05", "--count", "5",
+            py
+            + [
+                "factor",
+                "compute",
+                "series",
+                "--name",
+                "rsi_14",
+                "--symbol",
+                "600000.SH",
+                "--end",
+                "2025-05-05",
+                "--count",
+                "5",
             ],
         ),
         _task(
             "factor_eval_ic",
-            py + [
-                "factor", "eval", "ic",
-                "--factors", "rsi_14",
-                "--start", "2025-05-01", "--end", "2025-05-10", "--quick",
+            py
+            + [
+                "factor",
+                "eval",
+                "ic",
+                "--factors",
+                "rsi_14",
+                "--start",
+                "2025-05-01",
+                "--end",
+                "2025-05-10",
+                "--quick",
             ],
         ),
         _task(
             "factor_eval_validate",
-            py + [
-                "factor", "eval", "validate",
-                "--check-type", "mapping", "--mode", "mock", "--date", "2024-01-15",
+            py
+            + [
+                "factor",
+                "eval",
+                "validate",
+                "--check-type",
+                "mapping",
+                "--mode",
+                "mock",
+                "--date",
+                "2024-01-15",
             ],
         ),
         _task("factor_eval_diff", py + ["factor", "eval", "diff", "--all"]),
         _task(
             "factor_compute_backfill_dryrun",
-            py + [
-                "factor", "compute", "backfill",
-                "--mode", "raw", "--dry-run",
-                "--start", "2025-01-01", "--end", "2025-01-10",
+            py
+            + [
+                "factor",
+                "compute",
+                "backfill",
+                "--mode",
+                "raw",
+                "--dry-run",
+                "--start",
+                "2025-01-01",
+                "--end",
+                "2025-01-10",
             ],
         ),
-        _task("signal_list",   py + ["signal", "list",    "--json"]),
+        _task("signal_list", py + ["signal", "list", "--json"]),
         _task(
             "signal_detect",
-            py + ["signal", "detect", "--name", "rsi_signal",
-                   "--symbol", "600000.SH", "--end", "2025-05-05"],
+            py
+            + [
+                "signal",
+                "detect",
+                "--name",
+                "rsi_signal",
+                "--symbol",
+                "600000.SH",
+                "--end",
+                "2025-05-05",
+            ],
         ),
         _task(
             "signal_scan",
-            py + ["signal", "scan", "--symbol", "600000.SH",
-                   "--name", "rsi_signal", "--end", "2025-05-05"],
+            py
+            + [
+                "signal",
+                "scan",
+                "--symbol",
+                "600000.SH",
+                "--name",
+                "rsi_signal",
+                "--end",
+                "2025-05-05",
+            ],
         ),
         _task(
             "backtest_batch",
-            py + [
-                "backtest", "batch",
-                "--factors", "rsi_14,ma_5",
-                "--symbols", "600000.SH",
-                "--start", "2025-01-01", "--end", "2025-03-01",
+            py
+            + [
+                "backtest",
+                "batch",
+                "--factors",
+                "rsi_14,ma_5",
+                "--symbols",
+                "600000.SH",
+                "--start",
+                "2025-01-01",
+                "--end",
+                "2025-03-01",
             ],
         ),
         _task(
             "backtest_compare",
-            py + [
-                "backtest", "compare",
-                "--factor1", "rsi_14", "--factor2", "ma_5",
-                "--symbols", "600000.SH",
-                "--start", "2025-01-01", "--end", "2025-03-01",
+            py
+            + [
+                "backtest",
+                "compare",
+                "--factor1",
+                "rsi_14",
+                "--factor2",
+                "ma_5",
+                "--symbols",
+                "600000.SH",
+                "--start",
+                "2025-01-01",
+                "--end",
+                "2025-03-01",
             ],
         ),
         _task(
             "backtest_walk_forward",
-            py + [
-                "backtest", "walk-forward",
-                "--factor", "rsi_14", "--symbols", "600000.SH",
-                "--train", "30", "--test", "10",
-                "--start", "2025-01-01", "--end", "2025-03-01",
+            py
+            + [
+                "backtest",
+                "walk-forward",
+                "--factor",
+                "rsi_14",
+                "--symbols",
+                "600000.SH",
+                "--train",
+                "30",
+                "--test",
+                "10",
+                "--start",
+                "2025-01-01",
+                "--end",
+                "2025-03-01",
             ],
         ),
         _task("backtest_strategy_list", py + ["backtest", "strategy", "--list"]),
         _task(
             "timing_calibrate_quick",
-            py + [
-                "timing", "calibrate",
-                "--symbol", "600000.SH", "--quick",
-                "--output", "data_cache/temp/calibration",
+            py
+            + [
+                "timing",
+                "calibrate",
+                "--symbol",
+                "600000.SH",
+                "--quick",
+                "--output",
+                "data_cache/temp/calibration",
             ],
         ),
         _task(
             "timing_replay",
-            py + ["timing", "replay", "--symbol", "600000.SH",
-                   "--date", "2025-01-02", "--max-ticks", "50"],
+            py
+            + [
+                "timing",
+                "replay",
+                "--symbol",
+                "600000.SH",
+                "--date",
+                "2025-01-02",
+                "--max-ticks",
+                "50",
+            ],
         ),
-        _task("research_champions",     py + ["research", "champions",    "--top", "5"]),
-        _task("research_dedup",         py + ["research", "dedup",        "--threshold", "0.8", "--date", "2025-01-15"]),
-        _task("research_explore_dryrun", py + ["research", "explore",    "--dry-run"]),
-        _task("research_champions_sync",  py + ["research", "champions-sync"]),
+        _task("research_champions", py + ["research", "champions", "--top", "5"]),
+        _task(
+            "research_dedup",
+            py + ["research", "dedup", "--threshold", "0.8", "--date", "2025-01-15"],
+        ),
+        _task("research_explore_dryrun", py + ["research", "explore", "--dry-run"]),
+        _task("research_champions_sync", py + ["research", "champions-sync"]),
         _task(
             "research_tear_sheet",
-            py + [
-                "research", "tear-sheet", "--factor", "rsi_14",
-                "--start", "2025-01-01", "--end", "2025-03-01",
-                "--output", "data_cache/temp/cli_audit_tearsheet.md",
+            py
+            + [
+                "research",
+                "tear-sheet",
+                "--factor",
+                "rsi_14",
+                "--start",
+                "2025-01-01",
+                "--end",
+                "2025-03-01",
+                "--output",
+                "data_cache/temp/cli_audit_tearsheet.md",
             ],
         ),
     ]
@@ -193,107 +331,218 @@ def _parallel_tasks(
 
     # heavy
     if opts.include_heavy:
-        tasks.extend([
-            _task(
-                "heavy_factor_eval_compare",
-                py + [
-                    "factor", "eval", "compare", "2025-01-15",
-                    "--batch-size", "50", "--workers", "2",
-                    "--no-save", "--no-compare",
-                ],
-            ),
-            _task(
-                "heavy_factor_compute_run",
-                py + ["factor", "compute", "run",
-                      "--date", "2025-01-15", "--symbols", "600000.SH", "--fast"],
-            ),
-            _task(
-                "heavy_factor_compute_pool",
-                py + [
-                    "factor", "compute", "pool",
-                    "--start", "2025-01-02", "--end", "2025-01-10",
-                    "--min-dates", "3", "--min-stocks", "20",
-                ],
-            ),
-            _task(
-                "heavy_factor_compute_recompute",
-                py + [
-                    "factor", "compute", "recompute",
-                    "--start-date", "2025-01-10", "--end-date", "2025-01-12",
-                    "--max-symbols", "3", "--limit-dates", "2",
-                ],
-            ),
-            _task(
-                "heavy_factor_compute_composite",
-                py + [
-                    "factor", "compute", "composite",
-                    "--start", "2025-01-02", "--end", "2025-01-08", "--max-factors", "8",
-                ],
-            ),
-            _task(
-                "heavy_research_mine",
-                py + [
-                    "research", "mine",
-                    "--population", "8", "--generations", "1", "--top", "2",
-                    "--start", "2025-01-01", "--end", "2025-02-01",
-                ],
-            ),
-            _task(
-                "heavy_research_champion_mine",
-                py + [
-                    "research", "champion-mine",
-                    "--symbols", "30", "--population", "8", "--generations", "1", "--top-k", "2",
-                    "--start", "2025-01-01", "--end", "2025-02-01",
-                    "--output", "/tmp/champion_mine_audit",
-                ],
-            ),
-            _task(
-                "heavy_research_weekly",
-                py + ["research", "weekly", "--start", "2025-01-02", "--end", "2025-01-15"],
-            ),
-            _task(
-                "heavy_research_ml",
-                py + [
-                    "research", "ml",
-                    "--train-end", "2024-06-30", "--test-end", "2024-08-30",
-                    "--n-estimators", "20", "--max-depth", "3",
-                ],
-            ),
-            _task(
-                "heavy_research_full_run",
-                py + [
-                    "research", "full-run",
-                    "--start", "2025-01-02", "--end", "2025-01-12",
-                    "--train-end", "2025-01-08", "--test-end", "2025-01-12",
-                    "--ignore-errors",
-                ],
-            ),
-            _task("heavy_research_validate", py + ["research", "validate"]),
-        ])
+        tasks.extend(
+            [
+                _task(
+                    "heavy_factor_eval_compare",
+                    py
+                    + [
+                        "factor",
+                        "eval",
+                        "compare",
+                        "2025-01-15",
+                        "--batch-size",
+                        "50",
+                        "--workers",
+                        "2",
+                        "--no-save",
+                        "--no-compare",
+                    ],
+                ),
+                _task(
+                    "heavy_factor_compute_run",
+                    py
+                    + [
+                        "factor",
+                        "compute",
+                        "run",
+                        "--date",
+                        "2025-01-15",
+                        "--symbols",
+                        "600000.SH",
+                        "--fast",
+                    ],
+                ),
+                _task(
+                    "heavy_factor_compute_pool",
+                    py
+                    + [
+                        "factor",
+                        "compute",
+                        "pool",
+                        "--start",
+                        "2025-01-02",
+                        "--end",
+                        "2025-01-10",
+                        "--min-dates",
+                        "3",
+                        "--min-stocks",
+                        "20",
+                    ],
+                ),
+                _task(
+                    "heavy_factor_compute_recompute",
+                    py
+                    + [
+                        "factor",
+                        "compute",
+                        "recompute",
+                        "--start-date",
+                        "2025-01-10",
+                        "--end-date",
+                        "2025-01-12",
+                        "--max-symbols",
+                        "3",
+                        "--limit-dates",
+                        "2",
+                    ],
+                ),
+                _task(
+                    "heavy_factor_compute_composite",
+                    py
+                    + [
+                        "factor",
+                        "compute",
+                        "composite",
+                        "--start",
+                        "2025-01-02",
+                        "--end",
+                        "2025-01-08",
+                        "--max-factors",
+                        "8",
+                    ],
+                ),
+                _task(
+                    "heavy_research_mine",
+                    py
+                    + [
+                        "research",
+                        "mine",
+                        "--population",
+                        "8",
+                        "--generations",
+                        "1",
+                        "--top",
+                        "2",
+                        "--start",
+                        "2025-01-01",
+                        "--end",
+                        "2025-02-01",
+                    ],
+                ),
+                _task(
+                    "heavy_research_champion_mine",
+                    py
+                    + [
+                        "research",
+                        "champion-mine",
+                        "--symbols",
+                        "30",
+                        "--population",
+                        "8",
+                        "--generations",
+                        "1",
+                        "--top-k",
+                        "2",
+                        "--start",
+                        "2025-01-01",
+                        "--end",
+                        "2025-02-01",
+                        "--output",
+                        "/tmp/champion_mine_audit",
+                    ],
+                ),
+                _task(
+                    "heavy_research_weekly",
+                    py
+                    + [
+                        "research",
+                        "weekly",
+                        "--start",
+                        "2025-01-02",
+                        "--end",
+                        "2025-01-15",
+                    ],
+                ),
+                _task(
+                    "heavy_research_ml",
+                    py
+                    + [
+                        "research",
+                        "ml",
+                        "--train-end",
+                        "2024-06-30",
+                        "--test-end",
+                        "2024-08-30",
+                        "--n-estimators",
+                        "20",
+                        "--max-depth",
+                        "3",
+                    ],
+                ),
+                _task(
+                    "heavy_research_full_run",
+                    py
+                    + [
+                        "research",
+                        "full-run",
+                        "--start",
+                        "2025-01-02",
+                        "--end",
+                        "2025-01-12",
+                        "--train-end",
+                        "2025-01-08",
+                        "--test-end",
+                        "2025-01-12",
+                        "--ignore-errors",
+                    ],
+                ),
+                _task("heavy_research_validate", py + ["research", "validate"]),
+            ]
+        )
 
     # slow
     if opts.include_slow:
-        tasks.extend([
-            _task(
-                "data_qa_spot_check",
-                py + ["data", "qa", "spot-check", "--mode", "quick", "--samples", "2"],
-            ),
-            _task("factor_eval_stability", py + ["factor", "eval", "stability"]),
-            _task(
-                "timing_scan",
-                py + [
-                    "timing", "scan", "--symbol", "600000.SH",
-                    "--scan-type", "pre_market", "--date", "2025-01-02",
-                ],
-            ),
-            _task("research_ensemble", py + ["research", "ensemble"]),
-        ])
+        tasks.extend(
+            [
+                _task(
+                    "data_qa_spot_check",
+                    py
+                    + ["data", "qa", "spot-check", "--mode", "quick", "--samples", "2"],
+                ),
+                _task("factor_eval_stability", py + ["factor", "eval", "stability"]),
+                _task(
+                    "timing_scan",
+                    py
+                    + [
+                        "timing",
+                        "scan",
+                        "--symbol",
+                        "600000.SH",
+                        "--scan-type",
+                        "pre_market",
+                        "--date",
+                        "2025-01-02",
+                    ],
+                ),
+                _task("research_ensemble", py + ["research", "ensemble"]),
+            ]
+        )
 
     if opts.include_full_compare:
         tasks.append(
             _task(
                 "factor_eval_full",
-                py + ["factor", "eval", "full", "--date", "2025-01-15", "--tolerance", "0.02"],
+                py
+                + [
+                    "factor",
+                    "eval",
+                    "full",
+                    "--date",
+                    "2025-01-15",
+                    "--tolerance",
+                    "0.02",
+                ],
             ),
         )
 
@@ -308,42 +557,67 @@ def _dependents_tasks(
     bt_ret = "data_cache/temp/backtest/rsi_14_returns.csv"
     bt_json = "data_cache/temp/backtest/rsi_14_result.json"
     return [
-        _task("backtest_risk_drawdown",    py + ["backtest", "risk", "drawdown",    "--returns", bt_ret]),
-        _task("backtest_risk_volatility",  py + ["backtest", "risk", "volatility",  "--returns", bt_ret]),
-        _task("backtest_optimize",         py + ["backtest", "optimize",          "--method", "risk_parity", "--returns", bt_ret]),
+        _task(
+            "backtest_risk_drawdown",
+            py + ["backtest", "risk", "drawdown", "--returns", bt_ret],
+        ),
+        _task(
+            "backtest_risk_volatility",
+            py + ["backtest", "risk", "volatility", "--returns", bt_ret],
+        ),
+        _task(
+            "backtest_optimize",
+            py
+            + ["backtest", "optimize", "--method", "risk_parity", "--returns", bt_ret],
+        ),
         _task(
             "viz_equity_curve",
-            py + [
-                "viz", "chart", "equity-curve",
-                "--input", bt_json,
-                "--output", "data_cache/temp/cli_audit_equity.png",
-                "--factor", "rsi_14",
+            py
+            + [
+                "viz",
+                "chart",
+                "equity-curve",
+                "--input",
+                bt_json,
+                "--output",
+                "data_cache/temp/cli_audit_equity.png",
+                "--factor",
+                "rsi_14",
             ],
         ),
         _task(
             "research_report",
-            py + [
-                "research", "report",
-                "--input", bt_json,
-                "--output", "data_cache/temp/cli_audit_backtest_report.md",
+            py
+            + [
+                "research",
+                "report",
+                "--input",
+                bt_json,
+                "--output",
+                "data_cache/temp/cli_audit_backtest_report.md",
                 "--overview",
             ],
         ),
         _task(
             "timing_golden",
-            py + [
-                "timing", "golden",
-                "--input", "data_cache/temp/calibration/pipeline_result.json",
-                "--output", "data_cache/temp/cli_audit_golden_config.json",
+            py
+            + [
+                "timing",
+                "golden",
+                "--input",
+                "data_cache/temp/calibration/pipeline_result.json",
+                "--output",
+                "data_cache/temp/cli_audit_golden_config.json",
             ],
         ),
         # shell command via bash
         Task(
             id="backtest_analyze_holdings",
             argv=[
-                "bash", "-lc",
+                "bash",
+                "-lc",
                 f"cd {REPO_ROOT} && "
-                f'HOLD={REPO_ROOT / "data_cache/temp/holdings_cli_audit.csv"}; '
+                f"HOLD={REPO_ROOT / 'data_cache/temp/holdings_cli_audit.csv'}; "
                 f'mkdir -p "$(dirname "$HOLD")" && '
                 f'echo "symbol,weight\\n600000.SH,1.0" > "$HOLD" && '
                 f'{sys.executable} -m analysis_v2.cli backtest analyze --holdings "$HOLD"',
@@ -353,6 +627,7 @@ def _dependents_tasks(
 
 
 # ─── builder ─────────────────────────────────────────────────
+
 
 class AuditStageBuilder:
     """Builds the 3-stage audit pipeline from AuditOptions."""

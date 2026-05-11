@@ -1,4 +1,5 @@
 """Risk decomposition and stress testing — decompose portfolio risk and run scenario analysis."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -50,7 +51,11 @@ def decompose_risk(
     if port_vol < 1e-12:
         contributions = dict.fromkeys(assets, 0.0)
         contributions_pct = dict.fromkeys(assets, 0.0)
-        return RiskDecomposition(total_risk=0.0, risk_contributions=contributions, risk_contribution_pct=contributions_pct)
+        return RiskDecomposition(
+            total_risk=0.0,
+            risk_contributions=contributions,
+            risk_contribution_pct=contributions_pct,
+        )
 
     mrc = Sigma @ w / port_vol
     rc = w * mrc
@@ -143,13 +148,15 @@ def run_stress_test(
     for scenario_name, scenario_returns in scenarios.items():
         assets = list(set(weights) & set(scenario_returns.columns))
         if not assets:
-            results.append(StressTestResult(
-                scenario_name=scenario_name,
-                portfolio_return=0.0,
-                max_drawdown=0.0,
-                var_95=0.0,
-                cvar_95=0.0,
-            ))
+            results.append(
+                StressTestResult(
+                    scenario_name=scenario_name,
+                    portfolio_return=0.0,
+                    max_drawdown=0.0,
+                    var_95=0.0,
+                    cvar_95=0.0,
+                )
+            )
             continue
 
         w_arr = np.array([weights[a] for a in assets])
@@ -163,15 +170,21 @@ def run_stress_test(
         max_dd = float(drawdowns.min())
 
         var_95 = float(np.percentile(port_returns, 5))
-        cvar_95 = float(port_returns[port_returns <= var_95].mean()) if np.any(port_returns <= var_95) else var_95
+        cvar_95 = (
+            float(port_returns[port_returns <= var_95].mean())
+            if np.any(port_returns <= var_95)
+            else var_95
+        )
 
-        results.append(StressTestResult(
-            scenario_name=scenario_name,
-            portfolio_return=port_mean,
-            max_drawdown=max_dd,
-            var_95=var_95,
-            cvar_95=cvar_95,
-        ))
+        results.append(
+            StressTestResult(
+                scenario_name=scenario_name,
+                portfolio_return=port_mean,
+                max_drawdown=max_dd,
+                var_95=var_95,
+                cvar_95=cvar_95,
+            )
+        )
 
     return results
 
@@ -207,7 +220,11 @@ def monte_carlo_var(
 
     alpha = 1.0 - confidence
     var = float(np.percentile(port_returns, alpha * 100))
-    cvar = float(port_returns[port_returns <= var].mean()) if np.any(port_returns <= var) else var
+    cvar = (
+        float(port_returns[port_returns <= var].mean())
+        if np.any(port_returns <= var)
+        else var
+    )
 
     return {
         "var": var,

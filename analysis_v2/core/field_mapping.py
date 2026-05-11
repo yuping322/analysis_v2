@@ -12,8 +12,8 @@
   - amount: 成交额(万元)，需要 * 10000 转换为元
   - volume: 通过 amount / close 推算
 """
-from __future__ import annotations
 
+from __future__ import annotations
 
 STANDARD_COLUMNS = [
     "date",
@@ -88,7 +88,9 @@ def require_columns(df: pd.DataFrame, *required: str) -> None:
     df_cols = get_df_column_set(df)
     missing = [col for col in required if col.lower() not in df_cols]
     if missing:
-        raise KeyError(f"Missing required columns: {missing}, available: {list(df.columns)}")
+        raise KeyError(
+            f"Missing required columns: {missing}, available: {list(df.columns)}"
+        )
 
 
 def get_missing_columns(df: pd.DataFrame, required: list[str]) -> list[str]:

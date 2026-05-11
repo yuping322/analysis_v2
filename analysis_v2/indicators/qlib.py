@@ -22,6 +22,7 @@ Qlib Alpha158/360 因子提取器
         ohlcv=df, factor_set='Alpha158'
     )
 """
+
 from __future__ import annotations
 
 import logging
@@ -46,6 +47,7 @@ if _QLIB_PYTHON_SUPPORTED:
     try:
         import qlib
         from qlib.utils import init_instance_by_config
+
         QLIB_AVAILABLE = True
     except ImportError:
         qlib = None
@@ -150,7 +152,9 @@ def _extract_factors(
     """
     import multiprocessing
 
-    warnings.filterwarnings("ignore", category=UserWarning, module="multiprocessing.resource_tracker")
+    warnings.filterwarnings(
+        "ignore", category=UserWarning, module="multiprocessing.resource_tracker"
+    )
 
     qlib.init(provider_uri=str(qlib_data_dir), region="cn")
 
@@ -252,7 +256,9 @@ class QlibFactorExtractor:
             raise ImportError("pyqlib 未安装，请执行: pip install pyqlib")
 
         if factor_set not in cls.SUPPORTED_SETS:
-            raise ValueError(f"不支持的因子集: {factor_set}，可选: {list(cls.SUPPORTED_SETS.keys())}")
+            raise ValueError(
+                f"不支持的因子集: {factor_set}，可选: {list(cls.SUPPORTED_SETS.keys())}"
+            )
 
         tmpdir = tempfile.mkdtemp(prefix="qlib_extract_", dir=TEMP_DIR)
         try:
@@ -311,7 +317,9 @@ class QlibFactorExtractor:
             raise ImportError("pyqlib 未安装，请执行: pip install pyqlib")
 
         if factor_set not in cls.SUPPORTED_SETS:
-            raise ValueError(f"不支持的因子集: {factor_set}，可选: {list(cls.SUPPORTED_SETS.keys())}")
+            raise ValueError(
+                f"不支持的因子集: {factor_set}，可选: {list(cls.SUPPORTED_SETS.keys())}"
+            )
 
         tmpdir = tempfile.mkdtemp(prefix="qlib_extract_", dir=TEMP_DIR)
         try:
@@ -324,7 +332,9 @@ class QlibFactorExtractor:
             state = np.random.get_state()
             np.random.seed(42)
             try:
-                factors_df = _extract_factors(qlib_dir, factor_set, start_date, end_date)
+                factors_df = _extract_factors(
+                    qlib_dir, factor_set, start_date, end_date
+                )
             finally:
                 np.random.set_state(state)
 

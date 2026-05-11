@@ -3,6 +3,7 @@
 
 对数收益率、涨跌幅、变化率、反转等
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -35,7 +36,9 @@ class LogReturn1Factor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
 
@@ -68,7 +71,9 @@ class LogReturn5Factor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
 
@@ -101,7 +106,9 @@ class PriceChange1Factor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
 
@@ -131,7 +138,9 @@ class PriceChange5Factor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
 
@@ -161,7 +170,9 @@ class Reversal10Factor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
 
@@ -192,7 +203,9 @@ class MomentumAccelerationFactor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
 
@@ -224,7 +237,9 @@ class PriceMomentumStrengthFactor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
 

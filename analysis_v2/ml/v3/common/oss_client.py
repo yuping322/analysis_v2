@@ -3,6 +3,7 @@ v3 OSS 客户端
 
 独立的 OSS bucket 初始化，从 .env 读取配置，不依赖 v2 模块。
 """
+
 from __future__ import annotations
 
 import logging
@@ -17,7 +18,7 @@ logger = logging.getLogger(__name__)
 def _load_oss_credentials() -> tuple[str | None, str | None, str, str]:
     """
     从 .env 文件加载 OSS 凭证。
-    
+
     Returns:
         tuple: (access_key_id, access_key_secret, endpoint, bucket_name)
     """
@@ -38,6 +39,7 @@ def _load_oss_credentials() -> tuple[str | None, str | None, str, str]:
     if env_file and env_file.exists():
         try:
             from dotenv import load_dotenv
+
             load_dotenv(env_file, override=True)
             logger.info(f"已从 .env 文件加载 OSS 配置: {env_file}")
         except ImportError:
@@ -57,7 +59,7 @@ def _load_oss_credentials() -> tuple[str | None, str | None, str, str]:
 def _init_bucket() -> oss2.Bucket | None:
     """
     初始化 OSS Bucket 实例。
-    
+
     Returns:
         oss2.Bucket 实例，如果凭证未配置则返回 None
     """
@@ -84,10 +86,10 @@ _bucket: oss2.Bucket | None = None
 def get_bucket() -> oss2.Bucket:
     """
     获取 OSS Bucket 实例（单例模式）。
-    
+
     Returns:
         oss2.Bucket 实例
-        
+
     Raises:
         RuntimeError: 如果 OSS 凭证未配置
     """

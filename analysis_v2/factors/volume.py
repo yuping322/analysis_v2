@@ -37,7 +37,9 @@ class VOL5Factor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
         series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
@@ -66,7 +68,9 @@ class VOL10Factor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
         series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
@@ -95,7 +99,9 @@ class VOL20Factor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
         series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
@@ -124,7 +130,9 @@ class VOL60Factor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
         series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
@@ -153,7 +161,9 @@ class VOL120Factor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
         series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
@@ -183,7 +193,9 @@ class VOL240Factor(FactorBase):
         count = kwargs.get("count")
         # 需要额外获取240天数据用于warmup
         fetch_count = max(count + 240, 490) if count else 490
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
         series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
@@ -212,7 +224,9 @@ class DAVOL5Factor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
         series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
@@ -242,7 +256,9 @@ class DAVOL10Factor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
         series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
@@ -272,7 +288,9 @@ class DAVOL20Factor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
         series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
@@ -302,7 +320,9 @@ class VSTD10Factor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
         result = df["volume"].rolling(window=10).std()
@@ -330,7 +350,9 @@ class VSTD20Factor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
         result = df["volume"].rolling(window=20).std()
@@ -358,7 +380,9 @@ class VROC6Factor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
         series6 = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
@@ -387,7 +411,9 @@ class VROC12Factor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
         series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
@@ -416,7 +442,9 @@ class VEMA5Factor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
         series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
@@ -445,7 +473,9 @@ class VEMA10Factor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
         series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
@@ -474,7 +504,9 @@ class VEMA12Factor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
         series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
@@ -503,7 +535,9 @@ class VEMA26Factor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
         series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
@@ -532,7 +566,9 @@ class VOSCFactor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
         series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
@@ -564,7 +600,9 @@ class TVMA6Factor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
         money = _get_money_series(df, self.data_source, symbol, end_date, kwargs)
@@ -595,7 +633,9 @@ class TVMA20Factor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
         money = _get_money_series(df, self.data_source, symbol, end_date, kwargs)
@@ -626,7 +666,9 @@ class TVSTD6Factor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
         money = _get_money_series(df, self.data_source, symbol, end_date, kwargs)
@@ -657,7 +699,9 @@ class TVSTD20Factor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
         money = _get_money_series(df, self.data_source, symbol, end_date, kwargs)
@@ -688,7 +732,9 @@ class MoneyFlow20Factor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
         money = _get_money_series(df, self.data_source, symbol, end_date, kwargs)

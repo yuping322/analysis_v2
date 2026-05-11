@@ -30,8 +30,9 @@ _FACTOR_PANELS: dict[str, pd.DataFrame] | None = None
 _CONFIG_DICT: dict[str, Any] | None = None
 
 
-def _init_worker(close_path: str, factor_panels: dict[str, pd.DataFrame],
-                config_dict: dict[str, Any]) -> None:
+def _init_worker(
+    close_path: str, factor_panels: dict[str, pd.DataFrame], config_dict: dict[str, Any]
+) -> None:
     """初始化多进程 Worker — close_panel 通过 parquet 路径传递，避免 pickle"""
     global _CLOSE_PANEL, _FACTOR_PANELS, _CONFIG_DICT
     _CLOSE_PANEL = pd.read_parquet(close_path)
@@ -75,7 +76,10 @@ def _evaluate_single(
     common_dates = factor_panel.index.intersection(close_panel.index)
     common_stocks = factor_panel.columns.intersection(close_panel.columns)
 
-    if len(common_dates) < config.evaluation.min_dates or len(common_stocks) < config.evaluation.min_stocks:
+    if (
+        len(common_dates) < config.evaluation.min_dates
+        or len(common_stocks) < config.evaluation.min_stocks
+    ):
         return None
 
     fp_aligned = factor_panel.loc[common_dates, common_stocks]
@@ -84,7 +88,8 @@ def _evaluate_single(
     try:
         evaluator = Evaluator(config=config.get_evaluator_config())
         result = evaluator.evaluate(
-            fp_aligned, cp_aligned,
+            fp_aligned,
+            cp_aligned,
             factor_name=factor_name,
             periods=list(config.evaluation.periods),
         )
@@ -188,6 +193,7 @@ class EvaluationEngine:
         # 1. 发现因子
         if factor_names is None:
             from .discovery import FactorDiscovery
+
             discovery = FactorDiscovery(self.config.data.factor_dir)
             factor_names = discovery.get_all_factor_names()
             logger.info("Discovered %d factors", len(factor_names))
@@ -204,7 +210,9 @@ class EvaluationEngine:
 
         logger.info("Loading %d factor panels ...", len(factor_names))
         factor_panels = self.loader.load_factor_panels(
-            factor_names, start_date=start, end_date=end,
+            factor_names,
+            start_date=start,
+            end_date=end,
         )
         logger.info("Loaded %d factor panels", len(factor_panels))
 
@@ -214,7 +222,9 @@ class EvaluationEngine:
 
         n_workers = self.config.parallel.effective_workers()
         if n_workers > 1 and len(valid_factors) > 1:
-            results = self._run_parallel(factor_panels, close_panel, valid_factors, n_workers)
+            results = self._run_parallel(
+                factor_panels, close_panel, valid_factors, n_workers
+            )
         else:
             results = self._run_sequential(factor_panels, close_panel, valid_factors)
         # 重置全局变量，释放内存
@@ -232,8 +242,12 @@ class EvaluationEngine:
             df = df.sort_values("total_score", ascending=False).reset_index(drop=True)
 
         load_time = time.time() - t_start
-        logger.info("Evaluation complete: %d/%d factors evaluated in %.0fs",
-                     len(df), len(valid_factors), load_time)
+        logger.info(
+            "Evaluation complete: %d/%d factors evaluated in %.0fs",
+            len(df),
+            len(valid_factors),
+            load_time,
+        )
         return df
 
     def run_quick(
@@ -259,7 +273,9 @@ class EvaluationEngine:
         end = getattr(self.config.data, "end_date", None)
 
         close_panel = self.loader.load_close_panel(start_date=start, end_date=end)
-        factor_panels = self.loader.load_factor_panels(factor_names, start_date=start, end_date=end)
+        factor_panels = self.loader.load_factor_panels(
+            factor_names, start_date=start, end_date=end
+        )
 
         evaluator = Evaluator(config=self.config.get_evaluator_config())
 
@@ -270,7 +286,8 @@ class EvaluationEngine:
                 continue
 
             aligned = DataLoader.align_panels(
-                fp, close_panel,
+                fp,
+                close_panel,
                 min_dates=self.config.evaluation.min_dates,
                 min_stocks=self.config.evaluation.min_stocks,
             )
@@ -281,18 +298,21 @@ class EvaluationEngine:
             try:
                 rp = build_returns_panel(cp_a, periods=[1])
                 qg = evaluator._quality_gate.validate_factor(
-                    fp_a, rp,
+                    fp_a,
+                    rp,
                     factor_name=fname,
                 )
-                rows.append({
-                    "factor": fname,
-                    "ic_mean": qg.ic_analysis.ic_mean,
-                    "ic_ir": qg.ic_analysis.ic_ir,
-                    "spread_ret": qg.group_analysis.spread_return,
-                    "ann_spread": qg.group_analysis.annualized_spread,
-                    "monotonicity": qg.group_analysis.monotonicity,
-                    "n_dates": len(fp_a),
-                })
+                rows.append(
+                    {
+                        "factor": fname,
+                        "ic_mean": qg.ic_analysis.ic_mean,
+                        "ic_ir": qg.ic_analysis.ic_ir,
+                        "spread_ret": qg.group_analysis.spread_return,
+                        "ann_spread": qg.group_analysis.annualized_spread,
+                        "monotonicity": qg.group_analysis.monotonicity,
+                        "n_dates": len(fp_a),
+                    }
+                )
             except Exception as e:
                 logger.debug("Quick score failed for %s: %s", fname, e)
                 continue

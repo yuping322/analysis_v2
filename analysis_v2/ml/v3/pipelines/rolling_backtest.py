@@ -12,6 +12,7 @@
     cd autoresearch_ml_joinquant_factor_v2
     python3 v3/pipelines/rolling_backtest.py --start 2024-01-01 --end 2026-04-30
 """
+
 from __future__ import annotations
 
 import argparse
@@ -39,7 +40,9 @@ from analysis_v2.ml.v3.signals.signal_builder import (
     smooth_signal_ema,
 )
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger("rolling_backtest")
 
 FACTORS_DIR = str(CACHE_DIR / "ml_data" / "factors")
@@ -49,24 +52,38 @@ OUTPUT_DIR = str(CACHE_DIR / "temp" / "v3" / "rolling_backtest")
 
 # ── CLI ───────────────────────────────────────────────────────────────────────
 
+
 def parse_args():
     p = argparse.ArgumentParser(description="滚动训练回测框架")
     p.add_argument("--start", default="2024-01-01", help="回测起始日期")
     p.add_argument("--end", default="2026-04-30", help="回测结束日期")
     p.add_argument("--train-window-months", type=int, default=24, help="训练窗口（月）")
     p.add_argument("--gap-months", type=int, default=1, help="训练/测试间隔（月）")
-    p.add_argument("--retrain-freq", default="M", choices=["M", "Q"], help="重训频率（M=月，Q=季）")
-    p.add_argument("--model-type", default="ridge", choices=["ridge", "gbm", "lightgbm"], help="模型类型")
+    p.add_argument(
+        "--retrain-freq", default="M", choices=["M", "Q"], help="重训频率（M=月，Q=季）"
+    )
+    p.add_argument(
+        "--model-type",
+        default="ridge",
+        choices=["ridge", "gbm", "lightgbm"],
+        help="模型类型",
+    )
     p.add_argument("--top-k", type=int, default=50, help="持仓数量")
     p.add_argument("--ema-halflife", type=int, default=3, help="EMA 半衰期（天）")
     p.add_argument("--min-holding-days", type=int, default=5, help="最小持有期（天）")
     p.add_argument("--turnover-cap", type=float, default=0.3, help="日换手上限")
-    p.add_argument("--label-horizon", type=int, default=1, choices=[1, 3, 5, 10],
-                   help="标签周期（天），默认 1")
+    p.add_argument(
+        "--label-horizon",
+        type=int,
+        default=1,
+        choices=[1, 3, 5, 10],
+        help="标签周期（天），默认 1",
+    )
     return p.parse_args()
 
 
 # ── 数据加载 ──────────────────────────────────────────────────────────────────
+
 
 def load_panel(
     start: str,
@@ -77,17 +94,29 @@ def load_panel(
     """加载天级 CSV 面板。"""
     start_c, end_c = start.replace("-", ""), end.replace("-", "")
     files = sorted(Path(factors_dir).rglob("factors_*.csv"))
-    files = [f for f in files
-             if start_c <= f.stem.replace("factors_", "") <= end_c
-             and f.stat().st_size > 1000]
+    files = [
+        f
+        for f in files
+        if start_c <= f.stem.replace("factors_", "") <= end_c
+        and f.stat().st_size > 1000
+    ]
 
     if not files:
         raise FileNotFoundError(f"无 CSV 文件：{factors_dir} ({start} ~ {end})")
 
     logger.info("加载 %d 个文件（%s ~ %s）", len(files), files[0].stem, files[-1].stem)
 
-    base_cols = ["instrument", "trade_date", "is_suspended", "is_st",
-                 "is_limit", "future_return_1d", "close", "volume", "risk_flag"]
+    base_cols = [
+        "instrument",
+        "trade_date",
+        "is_suspended",
+        "is_st",
+        "is_limit",
+        "future_return_1d",
+        "close",
+        "volume",
+        "risk_flag",
+    ]
     # 多周期收益列
     for h in [3, 5, 10]:
         base_cols.append(f"future_return_{h}d")
@@ -104,14 +133,21 @@ def load_panel(
     panel = pd.concat(dfs, ignore_index=True)
     panel["trade_date"] = pd.to_datetime(panel["trade_date"])
     panel = panel.sort_values(["trade_date", "instrument"]).reset_index(drop=True)
-    logger.info("面板 shape=%s，交易日=%d，股票=%d",
-                panel.shape, panel["trade_date"].nunique(), panel["instrument"].nunique())
+    logger.info(
+        "面板 shape=%s，交易日=%d，股票=%d",
+        panel.shape,
+        panel["trade_date"].nunique(),
+        panel["instrument"].nunique(),
+    )
     return panel
 
 
 # ── 特征预处理 ────────────────────────────────────────────────────────────────
 
-def preprocess(df: pd.DataFrame, factor_cols: list[str], horizon: int = 1) -> pd.DataFrame:
+
+def preprocess(
+    df: pd.DataFrame, factor_cols: list[str], horizon: int = 1
+) -> pd.DataFrame:
     """截面去极值（MAD）+ rank 标准化，过滤不可交易行。
 
     Args:
@@ -146,6 +182,7 @@ def preprocess(df: pd.DataFrame, factor_cols: list[str], horizon: int = 1) -> pd
 
 # ── 滚动因子筛选 ──────────────────────────────────────────────────────────────
 
+
 def select_factors_rolling(
     train_df: pd.DataFrame,
     all_factors: list[str],
@@ -153,9 +190,9 @@ def select_factors_rolling(
     ic_ir_threshold: float = 0.05,
 ) -> tuple[list[str], list[str]]:
     """滚动因子筛选：只用训练窗内最近 N 个月的 IC/ICIR 来选因子。
-    
+
     IC/ICIR 计算委托给 evaluation/ic_core。
-    
+
     返回：(good_factors, neg_factors)
     """
     # 只用最近 lookback_months 的数据
@@ -186,13 +223,15 @@ def select_factors_rolling(
         ic_std = float(ic_series.dropna().std())
         ic_ir = ic_mean / ic_std if ic_std > 0 else 0
 
-        ic_results.append({
-            "factor": factor,
-            "ic_mean": ic_mean,
-            "ic_ir": ic_ir,
-            "ic_std": ic_std,
-            "n_days": len(ic_series.dropna()),
-        })
+        ic_results.append(
+            {
+                "factor": factor,
+                "ic_mean": ic_mean,
+                "ic_ir": ic_ir,
+                "ic_std": ic_std,
+                "n_days": len(ic_series.dropna()),
+            }
+        )
 
     ic_df = pd.DataFrame(ic_results)
 
@@ -202,13 +241,17 @@ def select_factors_rolling(
 
     logger.info(
         "滚动因子筛选：%d → %d 个因子（|ICIR|>%.2f），其中 %d 个负向",
-        len(all_factors), len(good_factors), ic_ir_threshold, len(neg_factors)
+        len(all_factors),
+        len(good_factors),
+        ic_ir_threshold,
+        len(neg_factors),
     )
 
     return good_factors, neg_factors
 
 
 # ── 训练模型 ──────────────────────────────────────────────────────────────────
+
 
 def train_model_fold(
     train_df: pd.DataFrame,
@@ -221,9 +264,11 @@ def train_model_fold(
 
     if model_type == "ridge":
         from sklearn.linear_model import Ridge
+
         model = Ridge(alpha=1.0)
     elif model_type == "lightgbm":
         import lightgbm as lgb
+
         model = lgb.LGBMRegressor(
             n_estimators=300,
             learning_rate=0.05,
@@ -240,6 +285,7 @@ def train_model_fold(
         )
     else:
         from sklearn.ensemble import GradientBoostingRegressor
+
         model = GradientBoostingRegressor(
             n_estimators=100,
             max_depth=4,
@@ -253,6 +299,7 @@ def train_model_fold(
 
 
 # ── 计算截面 IC ──────────────────────────────────────────────────────────────
+
 
 def compute_cross_sectional_ic(
     score_df: pd.DataFrame,
@@ -279,16 +326,20 @@ def compute_cross_sectional_ic(
 
 # ── 主回测流程 ────────────────────────────────────────────────────────────────
 
+
 def main():
     args = parse_args()
 
     # 加载因子列表
     from analysis_v2.ml.v3.common.factor_config import get_all_factors
+
     all_factors = get_all_factors()
     logger.info("因子数量：%d", len(all_factors))
 
     # 加载全量数据（需要包含训练窗口）
-    train_start = pd.Timestamp(args.start) - pd.DateOffset(months=args.train_window_months + args.gap_months)
+    train_start = pd.Timestamp(args.start) - pd.DateOffset(
+        months=args.train_window_months + args.gap_months
+    )
     logger.info("加载数据：%s ~ %s（含训练窗口）", train_start.date(), args.end)
     panel = load_panel(train_start.strftime("%Y-%m-%d"), args.end, all_factors)
 
@@ -326,21 +377,24 @@ def main():
 
         logger.info(
             "\n[Fold %d/%d] 训练：%s ~ %s，Gap：%s ~ %s，测试：%s ~ %s",
-            i + 1, len(test_dates),
-            train_start_fold.date(), train_end.date(),
-            train_end.date(), test_start.date(),
-            test_start.date(), test_end.date(),
+            i + 1,
+            len(test_dates),
+            train_start_fold.date(),
+            train_end.date(),
+            train_end.date(),
+            test_start.date(),
+            test_start.date(),
+            test_end.date(),
         )
 
         # 提取训练/测试数据
         train_df = panel[
-            (panel["trade_date"] >= train_start_fold) &
-            (panel["trade_date"] < train_end)
+            (panel["trade_date"] >= train_start_fold)
+            & (panel["trade_date"] < train_end)
         ].copy()
 
         test_df = panel[
-            (panel["trade_date"] >= test_start) &
-            (panel["trade_date"] <= test_end)
+            (panel["trade_date"] >= test_start) & (panel["trade_date"] <= test_end)
         ].copy()
 
         if len(train_df) < 1000 or len(test_df) < 100:
@@ -367,7 +421,12 @@ def main():
                 test_df[col] = -test_df[col]
 
         # 训练模型
-        logger.info("训练模型：%s，样本数=%d，因子数=%d", args.model_type, len(train_df), len(good_factors))
+        logger.info(
+            "训练模型：%s，样本数=%d，因子数=%d",
+            args.model_type,
+            len(train_df),
+            len(good_factors),
+        )
         t0 = time.time()
         model = train_model_fold(train_df, good_factors, model_type=args.model_type)
         logger.info("训练完成，耗时=%.1fs", time.time() - t0)
@@ -379,7 +438,9 @@ def main():
         score_df = score_cross_section(test_df, good_factors, model)
 
         # EMA 平滑
-        score_df = smooth_signal_ema(score_df, halflife=config.ema_halflife, score_col="ml_score")
+        score_df = smooth_signal_ema(
+            score_df, halflife=config.ema_halflife, score_col="ml_score"
+        )
         smoothed_col = "ml_score_smoothed"
 
         # 规则过滤
@@ -401,14 +462,16 @@ def main():
             # 持仓衰减
             current_holdings = set(position_manager.get_current_weights()["instrument"])
             day_score = apply_holding_decay(
-                day_score, current_holdings,
-                decay_factor=0.95, score_col=smoothed_col
+                day_score, current_holdings, decay_factor=0.95, score_col=smoothed_col
             )
 
             # 组合构建
             day_weights = build_long_only_portfolio(
-                day_score, day_rule, top_k=config.top_k,
-                max_weight=config.max_position_weight, score_col=smoothed_col
+                day_score,
+                day_rule,
+                top_k=config.top_k,
+                max_weight=config.max_position_weight,
+                score_col=smoothed_col,
             )
 
             # 应用持仓约束（最小持有期 + 换手上限）
@@ -432,28 +495,37 @@ def main():
         all_weights.append(fold_weights_df)
 
         # 计算截面 IC
-        ic_series = compute_cross_sectional_ic(score_df, test_df, score_col=smoothed_col)
+        ic_series = compute_cross_sectional_ic(
+            score_df, test_df, score_col=smoothed_col
+        )
         all_ic_series.append(ic_series)
 
         logger.info(
             "Fold %d 完成：测试日=%d，IC均值=%.4f，IC>0比率=%.1f%%",
-            i + 1, len(ic_series), ic_series.mean(), (ic_series > 0).mean() * 100
+            i + 1,
+            len(ic_series),
+            ic_series.mean(),
+            (ic_series > 0).mean() * 100,
         )
 
-        all_results.append({
-            "fold": i + 1,
-            "train_start": str(train_start_fold.date()),
-            "train_end": str(train_end.date()),
-            "test_start": str(test_start.date()),
-            "test_end": str(test_end.date()),
-            "label_horizon": args.label_horizon,
-            "n_factors": len(good_factors),
-            "n_test_days": len(ic_series),
-            "ic_mean": float(ic_series.mean()),
-            "ic_std": float(ic_series.std()),
-            "ic_ir": float(ic_series.mean() / ic_series.std()) if ic_series.std() > 0 else 0,
-            "ic_positive_rate": float((ic_series > 0).mean()),
-        })
+        all_results.append(
+            {
+                "fold": i + 1,
+                "train_start": str(train_start_fold.date()),
+                "train_end": str(train_end.date()),
+                "test_start": str(test_start.date()),
+                "test_end": str(test_end.date()),
+                "label_horizon": args.label_horizon,
+                "n_factors": len(good_factors),
+                "n_test_days": len(ic_series),
+                "ic_mean": float(ic_series.mean()),
+                "ic_std": float(ic_series.std()),
+                "ic_ir": float(ic_series.mean() / ic_series.std())
+                if ic_series.std() > 0
+                else 0,
+                "ic_positive_rate": float((ic_series > 0).mean()),
+            }
+        )
 
     # 拼接所有权重（处理空fold情况）
     if all_weights:
@@ -463,7 +535,9 @@ def main():
         logger.warning("无有效fold，跳过回测")
         # 创建空的权重和performance DataFrame
         weights = pd.DataFrame(columns=["trade_date", "instrument", "weight"])
-        performance = pd.DataFrame(columns=["trade_date", "portfolio_return", "cumulative_return"])
+        performance = pd.DataFrame(
+            columns=["trade_date", "portfolio_return", "cumulative_return"]
+        )
         metrics = {}
         ic_series_all = pd.Series(dtype=float)
 
@@ -479,17 +553,17 @@ def main():
             "folds": all_results,
             "overall_metrics": metrics,
             "ic_stats": {},
-            "warning": "无有效fold，所有数据被跳过"
+            "warning": "无有效fold，所有数据被跳过",
         }
 
         summary_path = out_dir / f"rolling_summary_{run_id}.json"
         with open(summary_path, "w") as f:
             json.dump(summary, f, indent=2, ensure_ascii=False, default=str)
 
-        print(f"\n{'='*80}")
+        print(f"\n{'=' * 80}")
         print("警告：无有效fold，所有数据被跳过")
         print(f"结果已保存：{summary_path}")
-        print(f"{'='*80}\n")
+        print(f"{'=' * 80}\n")
         return
 
     # 拼接IC序列
@@ -534,7 +608,9 @@ def main():
         "ic_stats": {
             "mean": float(ic_series_all.mean()),
             "std": float(ic_series_all.std()),
-            "ir": float(ic_series_all.mean() / ic_series_all.std()) if ic_series_all.std() > 0 else 0,
+            "ir": float(ic_series_all.mean() / ic_series_all.std())
+            if ic_series_all.std() > 0
+            else 0,
             "positive_rate": float((ic_series_all > 0).mean()),
         },
     }
@@ -549,30 +625,34 @@ def main():
     ic_series_all.to_csv(out_dir / f"rolling_ic_series_{run_id}.csv")
 
     # 打印摘要
-    print(f"\n{'='*80}")
+    print(f"\n{'=' * 80}")
     print(f"滚动回测完成：{len(all_results)} 折")
-    print(f"{'='*80}")
+    print(f"{'=' * 80}")
     print("\n整体指标：")
-    print(f"  年化收益：{metrics.get('ann_return', 0)*100:.2f}%")
+    print(f"  年化收益：{metrics.get('ann_return', 0) * 100:.2f}%")
     print(f"  Sharpe：{metrics.get('sharpe', 0):.2f}")
-    print(f"  最大回撤：{metrics.get('max_drawdown', 0)*100:.2f}%")
-    avg_turnover = performance["turnover"].mean() if "turnover" in performance.columns else 0
-    print(f"  日均换手：{avg_turnover*100:.2f}%")
+    print(f"  最大回撤：{metrics.get('max_drawdown', 0) * 100:.2f}%")
+    avg_turnover = (
+        performance["turnover"].mean() if "turnover" in performance.columns else 0
+    )
+    print(f"  日均换手：{avg_turnover * 100:.2f}%")
     print("\nIC 统计：")
     print(f"  均值：{summary['ic_stats']['mean']:.4f}")
     print(f"  标准差：{summary['ic_stats']['std']:.4f}")
     print(f"  ICIR：{summary['ic_stats']['ir']:.2f}")
-    print(f"  正比率：{summary['ic_stats']['positive_rate']*100:.1f}%")
+    print(f"  正比率：{summary['ic_stats']['positive_rate'] * 100:.1f}%")
     print("\n各折 IC：")
     for r in all_results:
-        print(f"  Fold {r['fold']}: IC={r['ic_mean']:+.4f} (IR={r['ic_ir']:.2f}, "
-              f"正比率={r['ic_positive_rate']*100:.0f}%, 测试日={r['n_test_days']})")
+        print(
+            f"  Fold {r['fold']}: IC={r['ic_mean']:+.4f} (IR={r['ic_ir']:.2f}, "
+            f"正比率={r['ic_positive_rate'] * 100:.0f}%, 测试日={r['n_test_days']})"
+        )
     print(f"\n结果已保存：{out_dir}")
     print(f"  摘要：{summary_path.name}")
     print(f"  净值：rolling_performance_{run_id}.csv")
     print(f"  权重：rolling_weights_{run_id}.csv")
     print(f"  IC序列：rolling_ic_series_{run_id}.csv")
-    print(f"{'='*80}\n")
+    print(f"{'=' * 80}\n")
 
 
 if __name__ == "__main__":

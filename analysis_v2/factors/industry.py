@@ -192,7 +192,11 @@ def compute_industry_factors(
         return pd.DataFrame(result_data)
 
     if "symbol" not in industry_data.columns or "industry" not in industry_data.columns:
-        if len(industry_data.columns) >= 2 and industry_data.columns[0] in ("symbol", "code", "stock_code"):
+        if len(industry_data.columns) >= 2 and industry_data.columns[0] in (
+            "symbol",
+            "code",
+            "stock_code",
+        ):
             industry_data = industry_data.iloc[:, :2].copy()
             industry_data.columns = ["symbol", "industry"]
         else:

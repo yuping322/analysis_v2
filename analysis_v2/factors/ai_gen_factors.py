@@ -21,6 +21,7 @@ AI-Gen 插件因子桥接层
   ai_earn_surprise, ai_earn_undertraded,
   ai_earn_continuation, ai_earn_grade_id
 """
+
 from __future__ import annotations
 
 import logging
@@ -37,6 +38,7 @@ logger = logging.getLogger(__name__)
 
 # ── 配置 ──────────────────────────────────────────────────────────────────
 
+
 def _resolve_output_dir() -> str:
     env = os.getenv("ANALYSIS_AI_GEN_DIR", "")
     if env:
@@ -51,8 +53,12 @@ def _resolve_output_dir() -> str:
     fallback = Path(PROJECT_ROOT) / "data_cache" / "ai_gen_plugin_data"
     if fallback.exists():
         return str(fallback)
-    logger.warning("AI_GEN_OUTPUT_DIR not configured and no plugin data found at %s", fallback)
-    logger.warning("Set env ANALYSIS_AI_GEN_DIR to the directory containing {date}/{plugin}.csv files")
+    logger.warning(
+        "AI_GEN_OUTPUT_DIR not configured and no plugin data found at %s", fallback
+    )
+    logger.warning(
+        "Set env ANALYSIS_AI_GEN_DIR to the directory containing {date}/{plugin}.csv files"
+    )
     return str(fallback)
 
 
@@ -63,38 +69,108 @@ AI_GEN_OUTPUT_DIR = _resolve_output_dir()
 
 FACTOR_MAP: dict[str, tuple] = {
     # ── 估值 ──
-    "ai_val_upside_pct":         ("valuation",         "upside_pct",           "valuation", "上涨空间百分比"),
-    "ai_val_confidence":         ("valuation",         "valuation_confidence", "valuation", "估值置信度"),
+    "ai_val_upside_pct": ("valuation", "upside_pct", "valuation", "上涨空间百分比"),
+    "ai_val_confidence": (
+        "valuation",
+        "valuation_confidence",
+        "valuation",
+        "估值置信度",
+    ),
     # ── 市场状态 ──
-    "ai_reg_state_id":           ("regime_lab",        "market_state_id",      "regime",    "市场状态编码"),
-    "ai_reg_confidence":         ("regime_lab",        "state_confidence",     "regime",    "市场状态置信度"),
-    "ai_reg_liquidity_prob":     ("regime_lab",        "liquidity_prob",       "regime",    "流动性驱动概率"),
-    "ai_reg_earnings_prob":      ("regime_lab",        "earnings_prob",        "regime",    "盈利驱动概率"),
-    "ai_reg_riskoff_prob":       ("regime_lab",        "risk_off_prob",        "regime",    "避险概率"),
-    "ai_reg_policy_prob":        ("regime_lab",        "policy_prob",          "regime",    "政策主导概率"),
-    "ai_reg_shock_prob":         ("regime_lab",        "shock_prob",           "regime",    "冲击过渡概率"),
+    "ai_reg_state_id": ("regime_lab", "market_state_id", "regime", "市场状态编码"),
+    "ai_reg_confidence": ("regime_lab", "state_confidence", "regime", "市场状态置信度"),
+    "ai_reg_liquidity_prob": (
+        "regime_lab",
+        "liquidity_prob",
+        "regime",
+        "流动性驱动概率",
+    ),
+    "ai_reg_earnings_prob": ("regime_lab", "earnings_prob", "regime", "盈利驱动概率"),
+    "ai_reg_riskoff_prob": ("regime_lab", "risk_off_prob", "regime", "避险概率"),
+    "ai_reg_policy_prob": ("regime_lab", "policy_prob", "regime", "政策主导概率"),
+    "ai_reg_shock_prob": ("regime_lab", "shock_prob", "regime", "冲击过渡概率"),
     # ── 业绩预期差 ──
-    "ai_earn_surprise":          ("earnings_gap",      "surprise_fy0",          "earnings",  "业绩超预期幅度"),
-    "ai_earn_undertraded":       ("earnings_gap",      "undertraded_score",     "earnings",  "未充分交易得分"),
-    "ai_earn_continuation":      ("earnings_gap",      "continuation_score",    "earnings",  "延续概率得分"),
-    "ai_earn_grade_id":          ("earnings_gap",      "continuation_grade_id", "earnings",  "预期差等级编码"),
+    "ai_earn_surprise": ("earnings_gap", "surprise_fy0", "earnings", "业绩超预期幅度"),
+    "ai_earn_undertraded": (
+        "earnings_gap",
+        "undertraded_score",
+        "earnings",
+        "未充分交易得分",
+    ),
+    "ai_earn_continuation": (
+        "earnings_gap",
+        "continuation_score",
+        "earnings",
+        "延续概率得分",
+    ),
+    "ai_earn_grade_id": (
+        "earnings_gap",
+        "continuation_grade_id",
+        "earnings",
+        "预期差等级编码",
+    ),
     # ── 财务鉴证 ──
-    "ai_foren_fragility":        ("forensics",         "fragility_score",       "forensics", "财务脆弱性总分"),
-    "ai_foren_band_id":          ("forensics",         "fragility_band_id",     "forensics", "风险档位编码"),
-    "ai_foren_fq":               ("forensics",         "fq_score",              "forensics", "财务质量子维度"),
-    "ai_foren_gv":               ("forensics",         "gv_score",              "forensics", "治理子维度"),
-    "ai_foren_receivables_risk": ("forensics",         "receivables_risk",       "forensics", "应收款风险"),
-    "ai_foren_ocf_risk":         ("forensics",         "ocf_ni_risk",           "forensics", "现金流风险"),
-    "ai_foren_goodwill_risk":    ("forensics",         "goodwill_risk",          "forensics", "商誉风险"),
-    "ai_foren_pledge_risk":      ("forensics",         "pledge_risk",            "forensics", "质押风险"),
+    "ai_foren_fragility": (
+        "forensics",
+        "fragility_score",
+        "forensics",
+        "财务脆弱性总分",
+    ),
+    "ai_foren_band_id": ("forensics", "fragility_band_id", "forensics", "风险档位编码"),
+    "ai_foren_fq": ("forensics", "fq_score", "forensics", "财务质量子维度"),
+    "ai_foren_gv": ("forensics", "gv_score", "forensics", "治理子维度"),
+    "ai_foren_receivables_risk": (
+        "forensics",
+        "receivables_risk",
+        "forensics",
+        "应收款风险",
+    ),
+    "ai_foren_ocf_risk": ("forensics", "ocf_ni_risk", "forensics", "现金流风险"),
+    "ai_foren_goodwill_risk": ("forensics", "goodwill_risk", "forensics", "商誉风险"),
+    "ai_foren_pledge_risk": ("forensics", "pledge_risk", "forensics", "质押风险"),
     # ── 资金微观结构 ──
-    "ai_flow_quality":           ("flow_microstructure","flow_quality_score",   "flow",      "资金流质量"),
-    "ai_flow_regime_id":         ("flow_microstructure","flow_regime_id",       "flow",      "资金状态编码"),
-    "ai_flow_source_quality":    ("flow_microstructure","source_quality",       "flow",      "资金来源质量"),
-    "ai_flow_stability":         ("flow_microstructure","stability_score",      "flow",      "资金稳定性"),
-    "ai_flow_structure_health":  ("flow_microstructure","structure_health",     "flow",      "结构健康度"),
-    "ai_flow_crowding_risk":     ("flow_microstructure","crowding_risk",        "flow",      "拥挤风险"),
-    "ai_flow_fragility_risk":    ("flow_microstructure","fragility_risk",       "flow",      "脆弱性风险"),
+    "ai_flow_quality": (
+        "flow_microstructure",
+        "flow_quality_score",
+        "flow",
+        "资金流质量",
+    ),
+    "ai_flow_regime_id": (
+        "flow_microstructure",
+        "flow_regime_id",
+        "flow",
+        "资金状态编码",
+    ),
+    "ai_flow_source_quality": (
+        "flow_microstructure",
+        "source_quality",
+        "flow",
+        "资金来源质量",
+    ),
+    "ai_flow_stability": (
+        "flow_microstructure",
+        "stability_score",
+        "flow",
+        "资金稳定性",
+    ),
+    "ai_flow_structure_health": (
+        "flow_microstructure",
+        "structure_health",
+        "flow",
+        "结构健康度",
+    ),
+    "ai_flow_crowding_risk": (
+        "flow_microstructure",
+        "crowding_risk",
+        "flow",
+        "拥挤风险",
+    ),
+    "ai_flow_fragility_risk": (
+        "flow_microstructure",
+        "fragility_risk",
+        "flow",
+        "脆弱性风险",
+    ),
 }
 
 # ── 导出列表（供 ML 配置使用） ────────────────────────────────────────────
@@ -120,6 +196,7 @@ AI_GEN_SPARSE_FACTORS: list[str] = [
 ]
 
 # ── FactorBase 实现 ───────────────────────────────────────────────────────
+
 
 class AiGenFactor(FactorBase):
     """AI-Gen 插件因子 — 从预生成的 CSV 文件读取值。
@@ -147,8 +224,14 @@ class AiGenFactor(FactorBase):
 
     error_policy: ClassVar[str] = "tolerant"
 
-    def __init__(self, name: str, csv_basename: str, csv_column: str,
-                 sub_category: str = "", description_suffix: str = ""):
+    def __init__(
+        self,
+        name: str,
+        csv_basename: str,
+        csv_column: str,
+        sub_category: str = "",
+        description_suffix: str = "",
+    ):
         self.name = name
         self._csv_basename = csv_basename
         self._csv_column = csv_column
@@ -183,7 +266,11 @@ class AiGenFactor(FactorBase):
         try:
             df = pd.read_csv(csv_path, dtype={"symbol": str})
             if "symbol" not in df.columns:
-                logger.warning("CSV %s missing 'symbol' column (has: %s)", csv_path, list(df.columns))
+                logger.warning(
+                    "CSV %s missing 'symbol' column (has: %s)",
+                    csv_path,
+                    list(df.columns),
+                )
                 return None
             df = df.set_index("symbol")
             self._csv_cache[cache_key] = df
@@ -202,7 +289,9 @@ class AiGenFactor(FactorBase):
             return pd.Series(dtype=float)
         return result[symbol]
 
-    def compute_batch(self, symbols: list[str], end_date=None, **kwargs) -> pd.DataFrame:
+    def compute_batch(
+        self, symbols: list[str], end_date=None, **kwargs
+    ) -> pd.DataFrame:
         if end_date is None:
             start_date = kwargs.get("start_date")
             if start_date is not None:
@@ -254,7 +343,9 @@ class AiGenFactor(FactorBase):
     def clear_cache(cls):
         cls._csv_cache.clear()
 
+
 # ── 自动注册 ──────────────────────────────────────────────────────────────
+
 
 def register_ai_gen_factors():
     for factor_name, (basename, col, sub_cat, desc) in FACTOR_MAP.items():
@@ -265,6 +356,7 @@ def register_ai_gen_factors():
         except Exception:
             logger.warning("Failed to register factor %s", factor_name, exc_info=True)
 
+
 def unregister_ai_gen_factors():
     for name in FACTOR_MAP:
         try:
@@ -272,5 +364,6 @@ def unregister_ai_gen_factors():
         except Exception:
             pass
     AiGenFactor.clear_cache()
+
 
 register_ai_gen_factors()

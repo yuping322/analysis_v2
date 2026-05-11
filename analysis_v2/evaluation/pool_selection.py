@@ -38,7 +38,11 @@ def score_pool(
     weights: dict[str, float] | None = None,
 ) -> pd.Series:
     if weights is None:
-        weights = {col: 1.0 / len(factor_scores.columns) for col in factor_scores.columns} if len(factor_scores.columns) > 0 else {}
+        weights = (
+            {col: 1.0 / len(factor_scores.columns) for col in factor_scores.columns}
+            if len(factor_scores.columns) > 0
+            else {}
+        )
 
     weight_s = pd.Series(weights)
     common = [c for c in factor_scores.columns if c in weight_s.index]
@@ -70,8 +74,7 @@ def coverage_filter(
     qualified: list[str] = []
     for stock in all_stocks:
         count = sum(
-            1 for v in available.values()
-            if stock in v.index and pd.notna(v.get(stock))
+            1 for v in available.values() if stock in v.index and pd.notna(v.get(stock))
         )
         if count >= min_required:
             qualified.append(stock)
@@ -104,7 +107,10 @@ def select_top_n(
         if config.diversity_constraint and stock_industries is not None:
             ind = stock_industries.get(stock)
             if ind is not None:
-                if config.max_per_industry is not None and industry_count.get(ind, 0) >= config.max_per_industry:
+                if (
+                    config.max_per_industry is not None
+                    and industry_count.get(ind, 0) >= config.max_per_industry
+                ):
                     continue
                 industry_count[ind] = industry_count.get(ind, 0) + 1
 

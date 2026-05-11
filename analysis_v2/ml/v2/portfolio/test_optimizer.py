@@ -5,6 +5,7 @@ PBT P8: Turnover bounded — Σ|w_i[t] - w_i[t-1]| / 2 ≤ max_turnover
 
 **Validates: Requirements 7.1, 7.2, 7.3, 7.4**
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -20,6 +21,7 @@ from v2.portfolio.optimizer import (
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
 
 def _make_alpha(n: int, seed: int = 0) -> pd.Series:
     rng = np.random.default_rng(seed)
@@ -45,6 +47,7 @@ def _make_weights(n: int, seed: int = 0) -> pd.Series:
 # ---------------------------------------------------------------------------
 # Unit tests — task 7.1: TopNEqualWeightOptimizer basics
 # ---------------------------------------------------------------------------
+
 
 class TestTopNEqualWeightOptimizerBasics:
     """Unit tests for basic optimizer behaviour (task 7.1)."""
@@ -153,6 +156,7 @@ class TestTopNEqualWeightOptimizerBasics:
 # Unit tests — task 7.2: Turnover constraint
 # ---------------------------------------------------------------------------
 
+
 class TestTurnoverConstraint:
     """Unit tests for turnover constraint (task 7.2)."""
 
@@ -226,6 +230,7 @@ class TestTurnoverConstraint:
 # Unit tests — task 7.3: Non-tradable freeze
 # ---------------------------------------------------------------------------
 
+
 class TestNonTradableFreeze:
     """Unit tests for non-tradable freeze (task 7.3)."""
 
@@ -289,6 +294,7 @@ class TestNonTradableFreeze:
 # PBT P7: Weight validity
 # **Validates: Requirements 7.4**
 # ---------------------------------------------------------------------------
+
 
 def _st_stock_universe(min_n: int = 5, max_n: int = 80):
     """Strategy: generate a stock universe size."""
@@ -465,7 +471,11 @@ class TestP7WeightValidityPBT:
 
         # Ratios should be equal (all scaled by same renorm factor)
         # Only check when there are at least 2 non-tradable stocks
-        if frozen_prev.sum() > 1e-8 and frozen_new.sum() > 1e-8 and len(non_tradable_idx) >= 2:
+        if (
+            frozen_prev.sum() > 1e-8
+            and frozen_new.sum() > 1e-8
+            and len(non_tradable_idx) >= 2
+        ):
             ratios = frozen_new / (frozen_prev + 1e-12)
             ratio_std = ratios.std()
             assert ratio_std < 1e-6, (
@@ -477,6 +487,7 @@ class TestP7WeightValidityPBT:
 # PBT P8: Turnover bounded
 # **Validates: Requirements 7.4**
 # ---------------------------------------------------------------------------
+
 
 class TestP8TurnoverBoundedPBT:
     """PBT P8: Turnover bounded.

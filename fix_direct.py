@@ -8,9 +8,13 @@ Strategy:
 2. Compute all 3 adjust types
 3. Write directly to data.parquet with pyarrow
 """
+
 from __future__ import annotations
 
-import warnings, sys, os, logging, time
+import logging
+import sys
+import time
+import warnings
 from datetime import datetime
 from pathlib import Path
 
@@ -18,10 +22,9 @@ sys.path.insert(0, "/Users/fengzhi/Downloads/git2/analysis_v2")
 warnings.filterwarnings("ignore", category=FutureWarning, module="tushare")
 
 import pandas as pd
-import numpy as np
-import tushare as ts
 import pyarrow as pa
 import pyarrow.parquet as pq
+import tushare as ts
 
 logging.basicConfig(
     level=logging.INFO,
@@ -32,8 +35,19 @@ logger = logging.getLogger(__name__)
 
 STORE_DIR = "/Users/fengzhi/Downloads/git2/analysis_v2/data_cache/market_data"
 ADJUST_TYPES = ("qfq", "hfq", "none")
-SCHEMA_COLS = ['symbol', 'date', 'open', 'high', 'low', 'close', 'volume',
-               'amount', 'turnover_rate', 'adjust', '_source']
+SCHEMA_COLS = [
+    "symbol",
+    "date",
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "amount",
+    "turnover_rate",
+    "adjust",
+    "_source",
+]
 
 
 def load_symbols() -> list[str]:
@@ -46,6 +60,7 @@ def load_symbols() -> list[str]:
 
 def _init_pro():
     from analysis_v2.core.config import TUSHARE_TOKEN
+
     if not TUSHARE_TOKEN:
         raise RuntimeError("TUSHARE_TOKEN not found")
     ts.set_token(TUSHARE_TOKEN)
@@ -93,7 +108,7 @@ def get_trading_days(pro_obj, start_date: str, end_date: str) -> list[str]:
     start = _normalize_date(start_date)
     end = _normalize_date(end_date)
     try:
-        df = pro_obj.query("trade_cal", exchange='SSE', start_date=start, end_date=end)
+        df = pro_obj.query("trade_cal", exchange="SSE", start_date=start, end_date=end)
         if df is not None and not df.empty:
             trading = df[df["is_open"] == 1]["cal_date"]
             # cal_date is in YYYYMMDD format as string
@@ -107,8 +122,9 @@ def get_trading_days(pro_obj, start_date: str, end_date: str) -> list[str]:
     return []
 
 
-def fix_date_direct(target_date: str, symbols: list[str], pro_obj,
-                    latest_adj_df: pd.DataFrame | None) -> dict:
+def fix_date_direct(
+    target_date: str, symbols: list[str], pro_obj, latest_adj_df: pd.DataFrame | None
+) -> dict:
     """Fix one date: fetch, compute 3 adjusts, write directly to parquet."""
     t0 = time.time()
     symbol_set = set(symbols)
@@ -139,7 +155,9 @@ def fix_date_direct(target_date: str, symbols: list[str], pro_obj,
                             result[col] = result[col] * af
                 elif adj_type == "qfq":
                     if latest_adj_df is not None and not latest_adj_df.empty:
-                        latest_map = dict(zip(latest_adj_df["ts_code"], latest_adj_df["adj_factor"]))
+                        latest_map = dict(
+                            zip(latest_adj_df["ts_code"], latest_adj_df["adj_factor"])
+                        )
                         latest_af = result["ts_code"].map(latest_map).fillna(1.0)
                     else:
                         latest_af = af
@@ -186,12 +204,22 @@ def fix_date_direct(target_date: str, symbols: list[str], pro_obj,
     nan_count = verify["adjust"].isna().sum()
     col_count = len(verify.columns)
     total_rows = len(verify)
-    logger.info("  %s: %d rows, %d cols, NaN=%d, dist=%s (%.0fs)",
-                target_date, total_rows, col_count, nan_count, adj_dist, t1 - t0)
+    logger.info(
+        "  %s: %d rows, %d cols, NaN=%d, dist=%s (%.0fs)",
+        target_date,
+        total_rows,
+        col_count,
+        nan_count,
+        adj_dist,
+        t1 - t0,
+    )
     return {
-        "date": target_date, "result": "ok",
-        "rows": total_rows, "columns": col_count,
-        "nan_adjust": nan_count, "adjusts": adj_dist,
+        "date": target_date,
+        "result": "ok",
+        "rows": total_rows,
+        "columns": col_count,
+        "nan_adjust": nan_count,
+        "adjusts": adj_dist,
         "elapsed_s": t1 - t0,
     }
 
@@ -213,14 +241,39 @@ if __name__ == "__main__":
     logger.info("\n%s", "=" * 60)
     logger.info("FIX 1: 33 NaN adjust partitions in 2026 Q1")
     q1_nan = [
-        "2026-01-05", "2026-01-06", "2026-01-07", "2026-01-08",
-        "2026-01-12", "2026-01-13", "2026-01-14",
-        "2026-01-20", "2026-01-21", "2026-01-22", "2026-01-23",
-        "2026-01-26", "2026-01-27", "2026-01-28", "2026-01-29", "2026-01-30",
-        "2026-02-02", "2026-02-03", "2026-02-04", "2026-02-05", "2026-02-06",
-        "2026-02-10", "2026-02-11", "2026-02-12", "2026-02-13",
-        "2026-02-24", "2026-02-25", "2026-02-26", "2026-02-27",
-        "2026-03-02", "2026-03-03", "2026-03-04", "2026-03-05",
+        "2026-01-05",
+        "2026-01-06",
+        "2026-01-07",
+        "2026-01-08",
+        "2026-01-12",
+        "2026-01-13",
+        "2026-01-14",
+        "2026-01-20",
+        "2026-01-21",
+        "2026-01-22",
+        "2026-01-23",
+        "2026-01-26",
+        "2026-01-27",
+        "2026-01-28",
+        "2026-01-29",
+        "2026-01-30",
+        "2026-02-02",
+        "2026-02-03",
+        "2026-02-04",
+        "2026-02-05",
+        "2026-02-06",
+        "2026-02-10",
+        "2026-02-11",
+        "2026-02-12",
+        "2026-02-13",
+        "2026-02-24",
+        "2026-02-25",
+        "2026-02-26",
+        "2026-02-27",
+        "2026-03-02",
+        "2026-03-03",
+        "2026-03-04",
+        "2026-03-05",
     ]
     for dt in q1_nan:
         all_results.append(fix_date_direct(dt, symbols, pro_obj, latest_adj_df))

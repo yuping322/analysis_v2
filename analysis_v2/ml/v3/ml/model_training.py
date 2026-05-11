@@ -6,6 +6,7 @@
   3. 模型训练与验证
   4. 模型序列化保存
 """
+
 from __future__ import annotations
 
 import json
@@ -25,7 +26,7 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class TrainingConfig:
-    model_type: str = "lightgbm"       # "lightgbm" | "xgboost" | "linear"
+    model_type: str = "lightgbm"  # "lightgbm" | "xgboost" | "linear"
     n_estimators: int = 200
     learning_rate: float = 0.05
     max_depth: int = 6
@@ -38,9 +39,9 @@ class TrainingConfig:
     random_state: int = 42
     # 时序交叉验证
     n_splits: int = 5
-    train_window_months: int = 24      # 训练窗口（月）
-    val_window_months: int = 3         # 验证窗口（月）
-    gap_months: int = 1                # 训练/验证间隔（防止数据泄漏）
+    train_window_months: int = 24  # 训练窗口（月）
+    val_window_months: int = 3  # 验证窗口（月）
+    gap_months: int = 1  # 训练/验证间隔（防止数据泄漏）
     # 标签
     label_col: str = "label_1d"
     # 特征
@@ -71,6 +72,7 @@ class TrainingResult:
 def _build_lgbm_model(config: TrainingConfig) -> Any:
     try:
         import lightgbm as lgb
+
         return lgb.LGBMRegressor(
             n_estimators=config.n_estimators,
             learning_rate=config.learning_rate,
@@ -93,6 +95,7 @@ def _build_lgbm_model(config: TrainingConfig) -> Any:
 def _build_xgb_model(config: TrainingConfig) -> Any:
     try:
         import xgboost as xgb
+
         return xgb.XGBRegressor(
             n_estimators=config.n_estimators,
             learning_rate=config.learning_rate,
@@ -112,11 +115,13 @@ def _build_xgb_model(config: TrainingConfig) -> Any:
 
 def _build_linear_model(config: TrainingConfig) -> Any:
     from sklearn.linear_model import Ridge
+
     return Ridge(alpha=config.reg_lambda, random_state=config.random_state)
 
 
 def _build_gbm_model(config: TrainingConfig) -> Any:
     from sklearn.ensemble import GradientBoostingRegressor
+
     return GradientBoostingRegressor(
         n_estimators=config.n_estimators,
         learning_rate=config.learning_rate,
@@ -149,6 +154,7 @@ def _compute_ic(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     保留供外部调用兼容，内部 time_series_cv 已改为 daily-mean 方式。
     """
     from scipy.stats import spearmanr
+
     valid = ~(np.isnan(y_true) | np.isnan(y_pred))
     if valid.sum() < 5:
         return 0.0
@@ -220,16 +226,23 @@ def time_series_cv(
             )
             ic = float(daily_ic.dropna().mean()) if len(daily_ic.dropna()) > 0 else 0.0
 
-            cv_metrics.append({
-                "fold": fold,
-                "train_size": len(train_valid),
-                "val_size": len(val_valid),
-                "ic": ic,
-                "train_end": str(train_dates[-1]),
-                "val_end": str(val_dates[-1]),
-            })
-            logger.info("Fold %d: IC=%.4f (daily-mean), train=%d, val=%d",
-                        fold, ic, len(train_valid), len(val_valid))
+            cv_metrics.append(
+                {
+                    "fold": fold,
+                    "train_size": len(train_valid),
+                    "val_size": len(val_valid),
+                    "ic": ic,
+                    "train_end": str(train_dates[-1]),
+                    "val_end": str(val_dates[-1]),
+                }
+            )
+            logger.info(
+                "Fold %d: IC=%.4f (daily-mean), train=%d, val=%d",
+                fold,
+                ic,
+                len(train_valid),
+                len(val_valid),
+            )
         except Exception as e:
             logger.warning("Fold %d 训练失败：%s", fold, e)
 
@@ -266,9 +279,16 @@ def train_model(
     if config is None:
         config = TrainingConfig(feature_cols=feature_cols, label_col=label_col)
     else:
-        config = TrainingConfig(**{**asdict(config), "feature_cols": feature_cols, "label_col": label_col})
+        config = TrainingConfig(
+            **{**asdict(config), "feature_cols": feature_cols, "label_col": label_col}
+        )
 
-    logger.info("开始训练：model=%s，features=%d，label=%s", config.model_type, len(feature_cols), label_col)
+    logger.info(
+        "开始训练：model=%s，features=%d，label=%s",
+        config.model_type,
+        len(feature_cols),
+        label_col,
+    )
 
     # 交叉验证
     cv_metrics = time_series_cv(df, config)

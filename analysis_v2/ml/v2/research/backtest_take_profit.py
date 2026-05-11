@@ -15,6 +15,7 @@
         --data data_cache/ml_data/factors_weekly \
         --out data_cache/temp/research/take_profit_backtest.csv
 """
+
 from __future__ import annotations
 
 import argparse
@@ -39,6 +40,7 @@ logger = logging.getLogger("take_profit")
 
 def load_data(data_path: str) -> pd.DataFrame:
     from v2.data.pit_panel import load_dataframe
+
     logger.info(f"加载数据: {data_path}")
     df = load_dataframe(data_path)
     if "Unnamed: 0" in df.columns:
@@ -47,7 +49,11 @@ def load_data(data_path: str) -> pd.DataFrame:
     bad = []
     for d, g in df.groupby("date"):
         valid = g["pchg"].dropna()
-        if len(valid) == 0 or (valid == -1.0).sum() > len(valid) * 0.5 or np.isinf(valid).any():
+        if (
+            len(valid) == 0
+            or (valid == -1.0).sum() > len(valid) * 0.5
+            or np.isinf(valid).any()
+        ):
             bad.append(d)
     if bad:
         df = df[~df["date"].isin(bad)]
@@ -61,26 +67,29 @@ def simulate_weekly_rebalance(panel: pd.DataFrame, n_stocks: int) -> pd.Series:
     for date in dates:
         df_date = panel[panel["date"] == date]
         df_valid = df_date[
-            df_date["circulating_market_cap"].notna() &
-            (df_date["circulating_market_cap"] > 0)
+            df_date["circulating_market_cap"].notna()
+            & (df_date["circulating_market_cap"] > 0)
         ]
         if len(df_valid) == 0:
             returns.append(0.0)
             continue
-        selected = df_valid.nsmallest(min(n_stocks, len(df_valid)), "circulating_market_cap")
+        selected = df_valid.nsmallest(
+            min(n_stocks, len(df_valid)), "circulating_market_cap"
+        )
         returns.append(selected["pchg"].mean())
     return pd.Series(returns, index=dates)
 
 
-def simulate_take_profit(panel: pd.DataFrame, n_stocks: int,
-                         take_profit_threshold: float) -> tuple:
+def simulate_take_profit(
+    panel: pd.DataFrame, n_stocks: int, take_profit_threshold: float
+) -> tuple:
     """
     止盈换仓策略：
     - 累计涨幅 > threshold → 卖出止盈，换入新的最小市值股票
     - 其他 → 继续持有
-    
+
     take_profit_threshold: 正数，如0.20表示涨超20%就止盈
-    
+
     Returns:
         (weekly_returns, avg_turnover, take_profit_count)
     """
@@ -93,9 +102,9 @@ def simulate_take_profit(panel: pd.DataFrame, n_stocks: int,
     for i, date in enumerate(dates):
         df_date = panel[panel["date"] == date]
         df_valid = df_date[
-            df_date["circulating_market_cap"].notna() &
-            (df_date["circulating_market_cap"] > 0) &
-            df_date["pchg"].notna()
+            df_date["circulating_market_cap"].notna()
+            & (df_date["circulating_market_cap"] > 0)
+            & df_date["pchg"].notna()
         ].copy()
 
         if len(df_valid) == 0:
@@ -105,7 +114,9 @@ def simulate_take_profit(panel: pd.DataFrame, n_stocks: int,
 
         # 第一周：买入最小市值前N支
         if len(holdings) == 0:
-            selected = df_valid.nsmallest(min(n_stocks, len(df_valid)), "circulating_market_cap")
+            selected = df_valid.nsmallest(
+                min(n_stocks, len(df_valid)), "circulating_market_cap"
+            )
             for stock_id in selected["stock_id"]:
                 holdings[stock_id] = 0.0  # 初始累计收益为0
             returns.append(selected["pchg"].mean())
@@ -149,7 +160,9 @@ def simulate_take_profit(panel: pd.DataFrame, n_stocks: int,
         if n_to_buy > 0:
             # 从当前最小市值股票中，排除已持有的，选新股票
             not_held = df_valid[~df_valid["stock_id"].isin(new_holdings.keys())]
-            new_stocks = not_held.nsmallest(min(n_to_buy, len(not_held)), "circulating_market_cap")
+            new_stocks = not_held.nsmallest(
+                min(n_to_buy, len(not_held)), "circulating_market_cap"
+            )
             for stock_id in new_stocks["stock_id"]:
                 new_holdings[stock_id] = 0.0  # 新买入，累计收益为0
 
@@ -195,10 +208,13 @@ def calculate_metrics(returns: pd.Series, bench_returns: pd.Series, name: str) -
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("--data", required=True)
-    parser.add_argument("--out", default="data_cache/temp/research/take_profit_backtest.csv")
+    parser.add_argument(
+        "--out", default="data_cache/temp/research/take_profit_backtest.csv"
+    )
     args = parser.parse_args()
 
     panel = load_data(args.data)
@@ -211,9 +227,9 @@ def main():
     all_results = []
 
     for n in sizes:
-        logger.info(f"\n{'='*90}")
+        logger.info(f"\n{'=' * 90}")
         logger.info(f"持仓数量: {n}支")
-        logger.info(f"{'='*90}")
+        logger.info(f"{'=' * 90}")
 
         # 基准：纯周调仓
         weekly_ret = simulate_weekly_rebalance(panel, n)
@@ -226,18 +242,22 @@ def main():
         all_results.append(m_base)
 
         print(f"\n持仓{n}支 — 不同止盈阈值对比")
-        print(f"{'止盈阈值':<15} | {'年化收益':>9} | {'Sortino':>8} | {'最大回撤':>9} | "
-              f"{'超额收益':>9} | {'胜率':>7} | {'周换手率':>8} | {'止盈次数':>8} | {'vs基准':>9}")
+        print(
+            f"{'止盈阈值':<15} | {'年化收益':>9} | {'Sortino':>8} | {'最大回撤':>9} | "
+            f"{'超额收益':>9} | {'胜率':>7} | {'周换手率':>8} | {'止盈次数':>8} | {'vs基准':>9}"
+        )
         print("-" * 120)
 
         base_ann = m_base["ann_return"]
-        print(f"{'周调仓(基准)':<15} | {m_base['ann_return']*100:>8.2f}% | "
-              f"{m_base['sortino']:>8.2f} | {m_base['max_drawdown']*100:>8.2f}% | "
-              f"{m_base['excess_ann']*100:>8.2f}% | {m_base['win_rate']*100:>6.2f}% | "
-              f"{'100%':>8} | {'—':>8} | {'—':>9}")
+        print(
+            f"{'周调仓(基准)':<15} | {m_base['ann_return'] * 100:>8.2f}% | "
+            f"{m_base['sortino']:>8.2f} | {m_base['max_drawdown'] * 100:>8.2f}% | "
+            f"{m_base['excess_ann'] * 100:>8.2f}% | {m_base['win_rate'] * 100:>6.2f}% | "
+            f"{'100%':>8} | {'—':>8} | {'—':>9}"
+        )
 
         for thr in thresholds:
-            label = f"止盈{thr*100:.0f}%"
+            label = f"止盈{thr * 100:.0f}%"
             ret_series, avg_to, tp_count = simulate_take_profit(panel, n, thr)
             m = calculate_metrics(ret_series, bench_returns, label)
             m["n_target"] = n
@@ -249,10 +269,12 @@ def main():
 
             diff = m["ann_return"] - base_ann
             sign = "+" if diff >= 0 else ""
-            print(f"{label:<15} | {m['ann_return']*100:>8.2f}% | "
-                  f"{m['sortino']:>8.2f} | {m['max_drawdown']*100:>8.2f}% | "
-                  f"{m['excess_ann']*100:>8.2f}% | {m['win_rate']*100:>6.2f}% | "
-                  f"{avg_to/n*100:>7.0f}% | {tp_count:>8} | {sign}{diff*100:>8.2f}%")
+            print(
+                f"{label:<15} | {m['ann_return'] * 100:>8.2f}% | "
+                f"{m['sortino']:>8.2f} | {m['max_drawdown'] * 100:>8.2f}% | "
+                f"{m['excess_ann'] * 100:>8.2f}% | {m['win_rate'] * 100:>6.2f}% | "
+                f"{avg_to / n * 100:>7.0f}% | {tp_count:>8} | {sign}{diff * 100:>8.2f}%"
+            )
 
     # 保存
     out_path = Path(args.out)

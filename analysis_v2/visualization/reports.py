@@ -1,4 +1,5 @@
 """Tear sheet and report generation for factor analysis."""
+
 from __future__ import annotations
 
 import base64
@@ -55,11 +56,11 @@ class FactorTearSheet:
         for k, v in self.metrics.get("ic_decay", {}).items():
             ic_decay_data[int(k)] = v
         if isinstance(ic_decay_data.get(1), (float, int)):
-            charts["ic_decay"] = self._fig_to_b64(
-                plot_ic_decay(ic_decay_data)
-            )
+            charts["ic_decay"] = self._fig_to_b64(plot_ic_decay(ic_decay_data))
         charts["ic_timeseries"] = self._fig_to_b64(plot_ic_timeseries(self.ic_series))
-        charts["group_returns"] = self._fig_to_b64(plot_group_returns(self.group_returns))
+        charts["group_returns"] = self._fig_to_b64(
+            plot_group_returns(self.group_returns)
+        )
         if self.equity_curve is not None:
             charts["equity_curve"] = self._fig_to_b64(
                 plot_equity_curve(self.equity_curve)
@@ -142,11 +143,13 @@ class FactorTearSheet:
             if isinstance(v, (int, float)):
                 lines.append(f"| {k} | {v:.4f} |")
 
-        lines.extend([
-            "",
-            "## Key Metrics",
-            "",
-        ])
+        lines.extend(
+            [
+                "",
+                "## Key Metrics",
+                "",
+            ]
+        )
         ic_mean = self.metrics.get("ic_mean", 0)
         ic_ir = self.metrics.get("ic_ir", 0)
         sharpe = self.metrics.get("sharpe_ratio", 0)
@@ -154,20 +157,28 @@ class FactorTearSheet:
         lines.append(f"- **IC IR:** {ic_ir:.4f}")
         lines.append(f"- **Sharpe Ratio:** {sharpe:.4f}")
 
-        lines.extend([
-            "",
-            "## Interpretation",
-            "",
-        ])
+        lines.extend(
+            [
+                "",
+                "## Interpretation",
+                "",
+            ]
+        )
         if ic_mean > 0.02:
-            lines.append("- The factor shows a **strong positive IC**, indicating good predictive power.")
+            lines.append(
+                "- The factor shows a **strong positive IC**, indicating good predictive power."
+            )
         elif ic_mean > 0:
             lines.append("- The factor shows a **weak positive IC**.")
         else:
-            lines.append("- The factor shows a **negative IC**, consider inverting the signal.")
+            lines.append(
+                "- The factor shows a **negative IC**, consider inverting the signal."
+            )
 
         if ic_ir > 0.5:
-            lines.append("- High IC IR suggests the predictive signal is **consistent** over time.")
+            lines.append(
+                "- High IC IR suggests the predictive signal is **consistent** over time."
+            )
         else:
             lines.append("- Low IC IR suggests the predictive signal is **noisy**.")
 
@@ -175,9 +186,13 @@ class FactorTearSheet:
         if len(q_returns) >= 5:
             spread = q_returns[-1] - q_returns[0]
             if spread > 0:
-                lines.append(f"- The **Q5 - Q1 spread** is positive ({spread:.4f}), indicating good monotonicity.")
+                lines.append(
+                    f"- The **Q5 - Q1 spread** is positive ({spread:.4f}), indicating good monotonicity."
+                )
             else:
-                lines.append(f"- The **Q5 - Q1 spread** is negative ({spread:.4f}), the factor may lack monotonicity.")
+                lines.append(
+                    f"- The **Q5 - Q1 spread** is negative ({spread:.4f}), the factor may lack monotonicity."
+                )
 
         md = "\n".join(lines)
         if output_path:
@@ -213,44 +228,52 @@ def generate_mining_report(mining_result: MiningResult) -> str:
         else:
             lines.append(f"- **{k}:** {v}")
 
-    lines.extend([
-        "",
-        "## Evolution Progress",
-        "",
-        "| Generation | Max Fitness | Avg Fitness |",
-        "| ---------- | ----------- | ----------- |",
-    ])
+    lines.extend(
+        [
+            "",
+            "## Evolution Progress",
+            "",
+            "| Generation | Max Fitness | Avg Fitness |",
+            "| ---------- | ----------- | ----------- |",
+        ]
+    )
     for gen_idx, fits in enumerate(mining_result.fitness_history):
         if fits:
             lines.append(f"| {gen_idx} | {max(fits):.6f} | {np.mean(fits):.6f} |")
 
-    lines.extend([
-        "",
-        "## Top-10 Discovered Factors",
-        "",
-        "| Rank | Expression | Fitness |",
-        "| ---- | ---------- | ------- |",
-    ])
+    lines.extend(
+        [
+            "",
+            "## Top-10 Discovered Factors",
+            "",
+            "| Rank | Expression | Fitness |",
+            "| ---- | ---------- | ------- |",
+        ]
+    )
     for i, factor in enumerate(mining_result.best_factors[:10]):
         expr = factor.get("expression", factor.get("expr", "N/A"))
         fitness = factor.get("fitness", factor.get("score", 0))
         lines.append(f"| {i + 1} | `{expr}` | {fitness:.6f} |")
 
     if "diversity" in stats:
-        lines.extend([
-            "",
-            "## Diversity Trend",
-            "",
-            f"Diversity metric: {stats['diversity']:.4f}",
-        ])
+        lines.extend(
+            [
+                "",
+                "## Diversity Trend",
+                "",
+                f"Diversity metric: {stats['diversity']:.4f}",
+            ]
+        )
 
     if "early_stop_generation" in stats:
-        lines.extend([
-            "",
-            "## Early Stopping",
-            "",
-            f"Training stopped early at generation {stats['early_stop_generation']} due to convergence.",
-        ])
+        lines.extend(
+            [
+                "",
+                "## Early Stopping",
+                "",
+                f"Training stopped early at generation {stats['early_stop_generation']} due to convergence.",
+            ]
+        )
 
     lines.append(f"\n**Elapsed time:** {mining_result.elapsed_seconds:.2f}s")
     return "\n".join(lines)
@@ -263,8 +286,13 @@ def generate_comparison_report(
     """Generate a comparison Markdown report for multiple backtest results."""
     if metric_names is None:
         metric_names = [
-            "total_return", "annual_return", "sharpe_ratio", "max_drawdown",
-            "calmar_ratio", "win_rate", "volatility",
+            "total_return",
+            "annual_return",
+            "sharpe_ratio",
+            "max_drawdown",
+            "calmar_ratio",
+            "win_rate",
+            "volatility",
         ]
 
     rows = []
@@ -292,8 +320,16 @@ def generate_comparison_report(
 
     rankings = {}
     for metric in metric_names:
-        best_val = df[metric].max() if metric not in ("max_drawdown", "volatility") else df[metric].min()
-        rankings[metric] = df[metric].idxmax() if metric not in ("max_drawdown", "volatility") else df[metric].idxmin()
+        best_val = (
+            df[metric].max()
+            if metric not in ("max_drawdown", "volatility")
+            else df[metric].min()
+        )
+        rankings[metric] = (
+            df[metric].idxmax()
+            if metric not in ("max_drawdown", "volatility")
+            else df[metric].idxmin()
+        )
 
     for strategy, row in df.iterrows():
         parts = [f"| {strategy}"]
@@ -305,20 +341,26 @@ def generate_comparison_report(
         parts.append("|")
         lines.append(" ".join(parts))
 
-    lines.extend([
-        "",
-        "## Rankings",
-        "",
-    ])
+    lines.extend(
+        [
+            "",
+            "## Rankings",
+            "",
+        ]
+    )
     for metric in metric_names:
-        lines.append(f"- **Best {metric}:** {rankings[metric]} ({df[metric].max() if metric not in ('max_drawdown', 'volatility') else df[metric].min():.4f})")
+        lines.append(
+            f"- **Best {metric}:** {rankings[metric]} ({df[metric].max() if metric not in ('max_drawdown', 'volatility') else df[metric].min():.4f})"
+        )
 
     overall = df.mean(axis=1).sort_values(ascending=False)
-    lines.extend([
-        "",
-        "## Overall Rank",
-        "",
-    ])
+    lines.extend(
+        [
+            "",
+            "## Overall Rank",
+            "",
+        ]
+    )
     for rank, (strategy, _) in enumerate(overall.items(), 1):
         lines.append(f"{rank}. {strategy}")
 
@@ -371,17 +413,21 @@ def generate_full_report(
             equity_curve = pd.Series(ec)
         elif isinstance(ec, pd.Series):
             equity_curve = ec
-        metrics.update({
-            "total_return": backtest_result.total_return,
-            "annual_return": backtest_result.annual_return,
-            "sharpe_ratio": backtest_result.sharpe_ratio,
-            "max_drawdown": backtest_result.max_drawdown,
-            "calmar_ratio": backtest_result.calmar_ratio,
-            "win_rate": backtest_result.win_rate,
-            "volatility": backtest_result.volatility,
-        })
+        metrics.update(
+            {
+                "total_return": backtest_result.total_return,
+                "annual_return": backtest_result.annual_return,
+                "sharpe_ratio": backtest_result.sharpe_ratio,
+                "max_drawdown": backtest_result.max_drawdown,
+                "calmar_ratio": backtest_result.calmar_ratio,
+                "win_rate": backtest_result.win_rate,
+                "volatility": backtest_result.volatility,
+            }
+        )
 
-    sheet = FactorTearSheet(factor_name, ic_series, group_returns, metrics, equity_curve)
+    sheet = FactorTearSheet(
+        factor_name, ic_series, group_returns, metrics, equity_curve
+    )
 
     output_path = str(Path(output_dir) / f"{factor_name}_report.html")
     sheet.save(output_path, format="html")
@@ -465,21 +511,70 @@ tr:hover {{ background:#f8f9fa; }}
             return "<p>无数据</p>"
         labels = list(metrics.keys())
         metric_defs = [
-            ("total_return", "总收益", lambda x: f"{x:+.2%}", lambda x: "positive" if x > 0 else "negative"),
-            ("annual_return", "年化收益", lambda x: f"{x:+.2%}", lambda x: "positive" if x > 0 else "negative"),
-            ("sharpe", "Sharpe", lambda x: f"{x:.2f}", lambda x: "positive" if x > 1 else "neutral"),
-            ("sortino", "Sortino", lambda x: f"{x:.2f}", lambda x: "positive" if x > 1 else "neutral"),
+            (
+                "total_return",
+                "总收益",
+                lambda x: f"{x:+.2%}",
+                lambda x: "positive" if x > 0 else "negative",
+            ),
+            (
+                "annual_return",
+                "年化收益",
+                lambda x: f"{x:+.2%}",
+                lambda x: "positive" if x > 0 else "negative",
+            ),
+            (
+                "sharpe",
+                "Sharpe",
+                lambda x: f"{x:.2f}",
+                lambda x: "positive" if x > 1 else "neutral",
+            ),
+            (
+                "sortino",
+                "Sortino",
+                lambda x: f"{x:.2f}",
+                lambda x: "positive" if x > 1 else "neutral",
+            ),
             ("max_drawdown", "最大回撤", lambda x: f"{x:.2%}", lambda x: "negative"),
             ("volatility", "波动率", lambda x: f"{x:.2%}", lambda x: "neutral"),
-            ("calmar", "Calmar", lambda x: f"{x:.2f}", lambda x: "positive" if x > 1 else "neutral"),
-            ("win_rate", "胜率", lambda x: f"{x:.1%}", lambda x: "positive" if x > 0.5 else "neutral"),
-            ("profit_factor", "盈亏比", lambda x: f"{x:.2f}", lambda x: "positive" if x > 1 else "neutral"),
+            (
+                "calmar",
+                "Calmar",
+                lambda x: f"{x:.2f}",
+                lambda x: "positive" if x > 1 else "neutral",
+            ),
+            (
+                "win_rate",
+                "胜率",
+                lambda x: f"{x:.1%}",
+                lambda x: "positive" if x > 0.5 else "neutral",
+            ),
+            (
+                "profit_factor",
+                "盈亏比",
+                lambda x: f"{x:.2f}",
+                lambda x: "positive" if x > 1 else "neutral",
+            ),
             ("trades", "交易次数", lambda x: f"{x}", lambda x: "neutral"),
             ("beta", "Beta", lambda x: f"{x:.2f}", lambda x: "neutral"),
-            ("alpha", "Alpha", lambda x: f"{x:+.2%}", lambda x: "positive" if x > 0 else "negative"),
-            ("info_ratio", "信息比率", lambda x: f"{x:.2f}", lambda x: "positive" if x > 0.5 else "neutral"),
+            (
+                "alpha",
+                "Alpha",
+                lambda x: f"{x:+.2%}",
+                lambda x: "positive" if x > 0 else "negative",
+            ),
+            (
+                "info_ratio",
+                "信息比率",
+                lambda x: f"{x:.2f}",
+                lambda x: "positive" if x > 0.5 else "neutral",
+            ),
         ]
-        html = "<table><tr><th>指标</th>" + "".join(f"<th>{label}</th>" for label in labels) + "</tr>"
+        html = (
+            "<table><tr><th>指标</th>"
+            + "".join(f"<th>{label}</th>" for label in labels)
+            + "</tr>"
+        )
         for key, name, fmt, style_fn in metric_defs:
             html += f"<tr><td><strong>{name}</strong></td>"
             for label in labels:
@@ -548,23 +643,46 @@ class ExcelReporter:
             data.append(row)
         df = pd.DataFrame(data)
         priority_cols = [
-            "策略", "total_return", "annual_return", "sharpe", "sortino",
-            "calmar", "max_drawdown", "volatility", "win_rate", "profit_factor",
-            "trades", "beta", "alpha", "info_ratio", "correlation",
-            "benchmark_return", "excess_return",
+            "策略",
+            "total_return",
+            "annual_return",
+            "sharpe",
+            "sortino",
+            "calmar",
+            "max_drawdown",
+            "volatility",
+            "win_rate",
+            "profit_factor",
+            "trades",
+            "beta",
+            "alpha",
+            "info_ratio",
+            "correlation",
+            "benchmark_return",
+            "excess_return",
         ]
         cols = [c for c in priority_cols if c in df.columns]
         cols += [c for c in df.columns if c not in priority_cols]
         df = df[cols]
         rename_map = {
-            "total_return": "总收益", "annual_return": "年化收益",
-            "sharpe": "Sharpe", "sortino": "Sortino", "calmar": "Calmar",
-            "max_drawdown": "最大回撤", "volatility": "波动率",
-            "win_rate": "胜率", "profit_factor": "盈亏比",
-            "trades": "交易次数", "avg_trade_return": "平均收益",
-            "std_trade_return": "收益标准差", "avg_monthly_trades": "月均交易",
-            "beta": "Beta", "alpha": "Alpha", "info_ratio": "信息比率",
-            "correlation": "相关系数", "benchmark_return": "基准收益",
+            "total_return": "总收益",
+            "annual_return": "年化收益",
+            "sharpe": "Sharpe",
+            "sortino": "Sortino",
+            "calmar": "Calmar",
+            "max_drawdown": "最大回撤",
+            "volatility": "波动率",
+            "win_rate": "胜率",
+            "profit_factor": "盈亏比",
+            "trades": "交易次数",
+            "avg_trade_return": "平均收益",
+            "std_trade_return": "收益标准差",
+            "avg_monthly_trades": "月均交易",
+            "beta": "Beta",
+            "alpha": "Alpha",
+            "info_ratio": "信息比率",
+            "correlation": "相关系数",
+            "benchmark_return": "基准收益",
             "excess_return": "超额收益",
         }
         df = df.rename(columns={k: v for k, v in rename_map.items() if k in df.columns})
@@ -614,12 +732,16 @@ class ExcelReporter:
         for label, r in results.items():
             holdings = r.get("daily_holdings", [])
             if holdings:
-                holdings_data.append({
-                    "策略": label,
-                    "平均持仓": float(np.mean(holdings)),
-                    "最大持仓": int(np.max(holdings)),
-                    "最小持仓": int(np.min(holdings)),
-                    "中位数持仓": float(np.median(holdings)),
-                })
+                holdings_data.append(
+                    {
+                        "策略": label,
+                        "平均持仓": float(np.mean(holdings)),
+                        "最大持仓": int(np.max(holdings)),
+                        "最小持仓": int(np.min(holdings)),
+                        "中位数持仓": float(np.median(holdings)),
+                    }
+                )
         if holdings_data:
-            pd.DataFrame(holdings_data).to_excel(writer, sheet_name="持仓统计", index=False)
+            pd.DataFrame(holdings_data).to_excel(
+                writer, sheet_name="持仓统计", index=False
+            )

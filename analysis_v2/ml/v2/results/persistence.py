@@ -247,6 +247,7 @@ def save_run_snapshot(
     for pkg in ["pandas", "numpy", "sklearn", "scipy"]:
         try:
             import importlib
+
             mod = importlib.import_module(pkg)
             package_versions[pkg] = getattr(mod, "__version__", "unknown")
         except ImportError:
@@ -256,8 +257,10 @@ def save_run_snapshot(
     git_commit = None
     try:
         import subprocess
+
         result = subprocess.run(
             ["git", "rev-parse", "--short", "HEAD"],
+            check=False,
             capture_output=True,
             text=True,
             timeout=5,

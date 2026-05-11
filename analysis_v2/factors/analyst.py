@@ -1,6 +1,7 @@
 """
 分析师一致预期因子
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -9,7 +10,9 @@ import pandas as pd
 from .base import FactorBase, FactorRegistry
 
 
-@FactorRegistry.register("analyst_eps_growth", aliases=["analyst_eps_growth", "预期EPS增长"])
+@FactorRegistry.register(
+    "analyst_eps_growth", aliases=["analyst_eps_growth", "预期EPS增长"]
+)
 class AnalystEpsGrowthFactor(FactorBase):
     """分析师一致预期 EPS 增长率因子"""
 
@@ -61,11 +64,17 @@ class AnalystEpsGrowthFactor(FactorBase):
         else:
             growth = (eps2 - eps1) / eps1_abs
 
-        ref_date_norm = pd.Timestamp(end_date).normalize() if end_date else pd.Timestamp.now().normalize()
+        ref_date_norm = (
+            pd.Timestamp(end_date).normalize()
+            if end_date
+            else pd.Timestamp.now().normalize()
+        )
         return pd.Series([growth], index=[ref_date_norm])
 
 
-@FactorRegistry.register("analyst_consensus_strength", aliases=["analyst_consensus_strength", "预期一致度"])
+@FactorRegistry.register(
+    "analyst_consensus_strength", aliases=["analyst_consensus_strength", "预期一致度"]
+)
 class AnalystConsensusStrengthFactor(FactorBase):
     """分析师预测一致度因子 (1 - (Max-Min)/Mean)"""
 
@@ -115,5 +124,9 @@ class AnalystConsensusStrengthFactor(FactorBase):
         else:
             strength = np.nan
 
-        ref_date_norm = pd.Timestamp(end_date).normalize() if end_date else pd.Timestamp.now().normalize()
+        ref_date_norm = (
+            pd.Timestamp(end_date).normalize()
+            if end_date
+            else pd.Timestamp.now().normalize()
+        )
         return pd.Series([strength], index=[ref_date_norm])

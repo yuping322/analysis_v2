@@ -17,7 +17,6 @@ logger = logging.getLogger(__name__)
 
 class LockTimeoutError(Exception):
     """Raised when file lock acquisition times out."""
-    pass
 
 
 class FileLock:
@@ -36,6 +35,7 @@ class FileLock:
             try:
                 if self._is_windows:
                     import msvcrt
+
                     try:
                         self._lock_file = open(self.lock_path, "w")
                         msvcrt.locking(self._lock_file.fileno(), msvcrt.LK_NBLCK, 1)
@@ -48,6 +48,7 @@ class FileLock:
                         self._lock_file = None
                 else:
                     import fcntl
+
                     try:
                         self._lock_file = open(self.lock_path, "w")
                         fcntl.flock(self._lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -72,12 +73,14 @@ class FileLock:
         if self._lock_file:
             if self._is_windows:
                 import msvcrt
+
                 try:
                     msvcrt.locking(self._lock_file.fileno(), msvcrt.LK_UNLCK, 1)
                 except OSError:
                     pass
             else:
                 import fcntl
+
                 try:
                     fcntl.flock(self._lock_file.fileno(), fcntl.LOCK_UN)
                 except OSError:
@@ -91,7 +94,9 @@ class FileLock:
 
     def __enter__(self):
         if not self.acquire():
-            raise LockTimeoutError(f"Failed to acquire lock: {self.lock_path} (timeout={self.timeout}s)")
+            raise LockTimeoutError(
+                f"Failed to acquire lock: {self.lock_path} (timeout={self.timeout}s)"
+            )
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb):

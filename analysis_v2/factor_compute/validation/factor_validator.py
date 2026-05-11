@@ -1,4 +1,5 @@
 """Factor validation — check factor integrity on random samples."""
+
 from __future__ import annotations
 
 import logging
@@ -24,7 +25,7 @@ def _normalize_factor_name(name: str) -> list[str]:
         letters = re.match(r"^([A-Za-z]+)", name)
         if letters:
             prefix = letters.group(1)
-            suffix = name[len(prefix):]
+            suffix = name[len(prefix) :]
             if suffix and suffix.isdigit():
                 # VROC12 -> vroc_12
                 candidates.append(f"{prefix.lower()}_{suffix}")
@@ -49,8 +50,9 @@ def _find_factor_in_columns(factor_name: str, columns: set) -> str | None:
     return None
 
 
-def run_validation(random_count: int = 20, date_count: int = 3,
-                   date: str | None = None) -> str:
+def run_validation(
+    random_count: int = 20, date_count: int = 3, date: str | None = None
+) -> str:
     """Validate random factors on random or specified dates.
 
     Checks:
@@ -77,14 +79,20 @@ def run_validation(random_count: int = 20, date_count: int = 3,
     for name in all_factors:
         f = FactorRegistry.get(name)
         has_expr = hasattr(f, "expression") and f.expression
-        has_method = hasattr(f, "compute") and callable(f.compute) and type(f).__name__ != "ExpressionFactor"
+        has_method = (
+            hasattr(f, "compute")
+            and callable(f.compute)
+            and type(f).__name__ != "ExpressionFactor"
+        )
         if has_expr:
             n_expr += 1
         elif has_method:
             n_method += 1
         else:
             n_nodef += 1
-    report_lines.append(f"  Expression-defined: {n_expr} | Compute-method: {n_method} | No definition: {n_nodef}")
+    report_lines.append(
+        f"  Expression-defined: {n_expr} | Compute-method: {n_method} | No definition: {n_nodef}"
+    )
 
     # 2. Check cached data
     report_lines.append("")
@@ -97,9 +105,13 @@ def run_validation(random_count: int = 20, date_count: int = 3,
 
     # 3. Sample validation
     if date:
-        report_lines.append(f"--- Sample Validation (date={date}, random_factors={random_count}) ---")
+        report_lines.append(
+            f"--- Sample Validation (date={date}, random_factors={random_count}) ---"
+        )
     else:
-        report_lines.append(f"--- Sample Validation (random_factors={random_count}, random_dates={date_count}) ---")
+        report_lines.append(
+            f"--- Sample Validation (random_factors={random_count}, random_dates={date_count}) ---"
+        )
 
     if not all_dates and not date:
         report_lines.append("  SKIP: no cached dates available")
@@ -109,7 +121,9 @@ def run_validation(random_count: int = 20, date_count: int = 3,
         if date in all_dates:
             sample_dates = [date]
         else:
-            report_lines.append(f"  WARNING: requested date {date} not in cache, falling back to random dates")
+            report_lines.append(
+                f"  WARNING: requested date {date} not in cache, falling back to random dates"
+            )
             sample_dates = random.sample(all_dates, min(date_count, len(all_dates)))
     else:
         sample_dates = random.sample(all_dates, min(date_count, len(all_dates)))
@@ -147,12 +161,16 @@ def run_validation(random_count: int = 20, date_count: int = 3,
                     issues += 1
                     date_issues += 1
                 elif col.abs().max() > 1e12:
-                    report_lines.append(f"    {fname} (col={matched_col}): extreme max={col.max():.2e}")
+                    report_lines.append(
+                        f"    {fname} (col={matched_col}): extreme max={col.max():.2e}"
+                    )
                     issues += 1
                     date_issues += 1
 
             if date_issues == 0:
-                report_lines.append(f"    OK — {n_check}/{len(cached_factors)} cached factors sampled, all valid")
+                report_lines.append(
+                    f"    OK — {n_check}/{len(cached_factors)} cached factors sampled, all valid"
+                )
         except FileNotFoundError:
             report_lines.append("    MISSING — cache file not found")
             issues += 1

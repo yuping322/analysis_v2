@@ -1,4 +1,5 @@
 """Backtesting metrics calculation."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -41,18 +42,26 @@ def calculate_metrics(
     returns = returns.dropna()
     if len(returns) == 0:
         m = BacktestMetrics()
-        _populate_position_fields(m, weights_history, portfolio_weights, benchmark_weights, trades)
+        _populate_position_fields(
+            m, weights_history, portfolio_weights, benchmark_weights, trades
+        )
         return m
 
     total_return = float((1 + returns).prod() - 1)
     n_days = len(returns)
-    annual_return = (1 + total_return) ** (annual_trading_days / n_days) - 1 if n_days > 0 else 0.0
+    annual_return = (
+        (1 + total_return) ** (annual_trading_days / n_days) - 1 if n_days > 0 else 0.0
+    )
 
     volatility = float(returns.std() * np.sqrt(annual_trading_days))
 
     daily_rf = risk_free_rate / annual_trading_days
     excess = returns - daily_rf
-    sharpe = float(excess.mean() * annual_trading_days / volatility) if volatility > 0 else 0.0
+    sharpe = (
+        float(excess.mean() * annual_trading_days / volatility)
+        if volatility > 0
+        else 0.0
+    )
 
     equity = (1 + returns).cumprod()
     peak = equity.cummax()
@@ -65,11 +74,23 @@ def calculate_metrics(
     win_rate = float((returns > 0).mean())
 
     downside = returns[returns < 0]
-    downside_std = float(downside.std() * np.sqrt(annual_trading_days)) if len(downside) > 0 else 0.0
-    sortino = float((annual_return - risk_free_rate) / downside_std) if downside_std > 0 else 0.0
+    downside_std = (
+        float(downside.std() * np.sqrt(annual_trading_days))
+        if len(downside) > 0
+        else 0.0
+    )
+    sortino = (
+        float((annual_return - risk_free_rate) / downside_std)
+        if downside_std > 0
+        else 0.0
+    )
 
     var_95 = float(returns.quantile(0.05))
-    cvar_95 = float(returns[returns <= var_95].mean()) if len(returns[returns <= var_95]) > 0 else 0.0
+    cvar_95 = (
+        float(returns[returns <= var_95].mean())
+        if len(returns[returns <= var_95]) > 0
+        else 0.0
+    )
 
     m = BacktestMetrics(
         total_return=total_return,
@@ -83,7 +104,9 @@ def calculate_metrics(
         var_95=var_95,
         cvar_95=cvar_95,
     )
-    _populate_position_fields(m, weights_history, portfolio_weights, benchmark_weights, trades)
+    _populate_position_fields(
+        m, weights_history, portfolio_weights, benchmark_weights, trades
+    )
     return m
 
 
@@ -99,7 +122,9 @@ def _populate_position_fields(
     if portfolio_weights is not None and not portfolio_weights.empty:
         m.avg_concentration = calculate_concentration(portfolio_weights)
         if benchmark_weights is not None and not benchmark_weights.empty:
-            m.avg_active_share = calculate_active_share(portfolio_weights, benchmark_weights)
+            m.avg_active_share = calculate_active_share(
+                portfolio_weights, benchmark_weights
+            )
     if trades is not None:
         m.avg_holding_period = calculate_holding_period(trades)
 
@@ -113,7 +138,9 @@ def calculate_turnover(weights_history: pd.DataFrame) -> float:
     return float(turnovers.mean()) if not turnovers.empty else 0.0
 
 
-def calculate_active_share(portfolio_weights: pd.Series, benchmark_weights: pd.Series) -> float:
+def calculate_active_share(
+    portfolio_weights: pd.Series, benchmark_weights: pd.Series
+) -> float:
     combined = portfolio_weights.index.union(benchmark_weights.index)
     p = portfolio_weights.reindex(combined, fill_value=0.0)
     b = benchmark_weights.reindex(combined, fill_value=0.0)
@@ -177,28 +204,40 @@ def calculate_period_breakdown(
 ) -> PeriodBreakdown:
     if returns.empty:
         return PeriodBreakdown(
-            monthly_returns=pd.DataFrame(), yearly_returns=pd.Series(),
-            monthly_win_rate=0.0, yearly_win_rate=0.0,
-            best_month=("", 0.0), worst_month=("", 0.0),
-            best_year=("", 0.0), worst_year=("", 0.0),
+            monthly_returns=pd.DataFrame(),
+            yearly_returns=pd.Series(),
+            monthly_win_rate=0.0,
+            yearly_win_rate=0.0,
+            best_month=("", 0.0),
+            worst_month=("", 0.0),
+            best_year=("", 0.0),
+            worst_year=("", 0.0),
         )
     if isinstance(returns, pd.DataFrame):
         returns = returns.iloc[:, 0]
     if not isinstance(returns.index, pd.DatetimeIndex):
         return PeriodBreakdown(
-            monthly_returns=pd.DataFrame(), yearly_returns=pd.Series(),
-            monthly_win_rate=0.0, yearly_win_rate=0.0,
-            best_month=("", 0.0), worst_month=("", 0.0),
-            best_year=("", 0.0), worst_year=("", 0.0),
+            monthly_returns=pd.DataFrame(),
+            yearly_returns=pd.Series(),
+            monthly_win_rate=0.0,
+            yearly_win_rate=0.0,
+            best_month=("", 0.0),
+            worst_month=("", 0.0),
+            best_year=("", 0.0),
+            worst_year=("", 0.0),
         )
-    monthly = (1 + returns).groupby([returns.index.year, returns.index.month]).prod() - 1
+    monthly = (1 + returns).groupby(
+        [returns.index.year, returns.index.month]
+    ).prod() - 1
     monthly.name = "return"
     monthly.index.names = ["year", "month"]
     heatmap = monthly.unstack(level="month")
+
     def _format_month(m):
         if isinstance(m, tuple):
             return f"{int(m[-1]):02d}"
         return f"{int(m):02d}"
+
     heatmap.columns = [_format_month(m) for m in heatmap.columns]
 
     yearly = (1 + returns).groupby(returns.index.year).prod() - 1
@@ -211,17 +250,34 @@ def calculate_period_breakdown(
         if isinstance(idx, tuple):
             return f"{idx[0]}-{idx[1]:02d}"
         return str(idx)
-    best_m = (_format_best_month(monthly.idxmax()), float(monthly.max())) if len(monthly) > 0 else ("", 0.0)
-    worst_m = (_format_best_month(monthly.idxmin()), float(monthly.min())) if len(monthly) > 0 else ("", 0.0)
 
-    best_y = (str(yearly.idxmax()), float(yearly.max())) if len(yearly) > 0 else ("", 0.0)
-    worst_y = (str(yearly.idxmin()), float(yearly.min())) if len(yearly) > 0 else ("", 0.0)
+    best_m = (
+        (_format_best_month(monthly.idxmax()), float(monthly.max()))
+        if len(monthly) > 0
+        else ("", 0.0)
+    )
+    worst_m = (
+        (_format_best_month(monthly.idxmin()), float(monthly.min()))
+        if len(monthly) > 0
+        else ("", 0.0)
+    )
+
+    best_y = (
+        (str(yearly.idxmax()), float(yearly.max())) if len(yearly) > 0 else ("", 0.0)
+    )
+    worst_y = (
+        (str(yearly.idxmin()), float(yearly.min())) if len(yearly) > 0 else ("", 0.0)
+    )
 
     return PeriodBreakdown(
-        monthly_returns=heatmap, yearly_returns=yearly,
-        monthly_win_rate=monthly_win, yearly_win_rate=yearly_win,
-        best_month=best_m, worst_month=worst_m,
-        best_year=best_y, worst_year=worst_y,
+        monthly_returns=heatmap,
+        yearly_returns=yearly,
+        monthly_win_rate=monthly_win,
+        yearly_win_rate=yearly_win,
+        best_month=best_m,
+        worst_month=worst_m,
+        best_year=best_y,
+        worst_year=worst_y,
     )
 
 
@@ -234,8 +290,10 @@ def calculate_rolling_metrics(
     if returns.empty or len(returns) < window:
         empty = pd.Series(dtype=float)
         return RollingMetrics(
-            rolling_sharpe=empty, rolling_volatility=empty,
-            rolling_drawdown=empty, rolling_win_rate=empty,
+            rolling_sharpe=empty,
+            rolling_volatility=empty,
+            rolling_drawdown=empty,
+            rolling_win_rate=empty,
             window=window,
         )
 
@@ -251,7 +309,9 @@ def calculate_rolling_metrics(
     roll_win = returns.rolling(window).apply(lambda x: float((x > 0).mean()), raw=True)
 
     return RollingMetrics(
-        rolling_sharpe=roll_sharpe, rolling_volatility=roll_vol,
-        rolling_drawdown=roll_dd, rolling_win_rate=roll_win,
+        rolling_sharpe=roll_sharpe,
+        rolling_volatility=roll_vol,
+        rolling_drawdown=roll_dd,
+        rolling_win_rate=roll_win,
         window=window,
     )

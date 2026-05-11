@@ -104,7 +104,9 @@ def screen_factors_with_quality_gate(
 
     logger.info(
         "QualityGate 筛选: %d → %d 个因子通过 (neg=%d)",
-        len(factor_names), len(good_factors), len(neg_factors),
+        len(factor_names),
+        len(good_factors),
+        len(neg_factors),
     )
     return good_factors, neg_factors, gate_results
 
@@ -125,25 +127,27 @@ def cache_factor_quality_gate(
 
     rows = []
     for name, r in results.items():
-        rows.append({
-            "factor": name,
-            "score": r.score,
-            "status": r.status,
-            "ic_mean": r.ic_analysis.ic_mean,
-            "ic_std": r.ic_analysis.ic_std,
-            "ic_ir": r.ic_analysis.ic_ir,
-            "ic_positive_ratio": r.ic_analysis.ic_positive_ratio,
-            "ic_significance": r.ic_analysis.ic_significance,
-            "ic_half_life": r.ic_analysis.ic_half_life,
-            "ic_decay": r.ic_analysis.ic_decay,
-            "spread_return": r.group_analysis.spread_return,
-            "monotonicity": r.group_analysis.monotonicity,
-            "seasonality_score": r.stability_analysis.seasonality_score,
-            "turnover_ratio": r.stability_analysis.turnover_ratio,
-            "coverage_ratio": r.capacity_analysis.coverage_ratio,
-            "warnings": "; ".join(r.warnings),
-            "is_neg": name in neg,
-        })
+        rows.append(
+            {
+                "factor": name,
+                "score": r.score,
+                "status": r.status,
+                "ic_mean": r.ic_analysis.ic_mean,
+                "ic_std": r.ic_analysis.ic_std,
+                "ic_ir": r.ic_analysis.ic_ir,
+                "ic_positive_ratio": r.ic_analysis.ic_positive_ratio,
+                "ic_significance": r.ic_analysis.ic_significance,
+                "ic_half_life": r.ic_analysis.ic_half_life,
+                "ic_decay": r.ic_analysis.ic_decay,
+                "spread_return": r.group_analysis.spread_return,
+                "monotonicity": r.group_analysis.monotonicity,
+                "seasonality_score": r.stability_analysis.seasonality_score,
+                "turnover_ratio": r.stability_analysis.turnover_ratio,
+                "coverage_ratio": r.capacity_analysis.coverage_ratio,
+                "warnings": "; ".join(r.warnings),
+                "is_neg": name in neg,
+            }
+        )
 
     pd.DataFrame(rows).to_csv(output_path, index=False)
     logger.info("QualityGate 结果已缓存到 %s (%d 个因子)", output_path, len(rows))

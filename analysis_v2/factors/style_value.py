@@ -18,6 +18,7 @@
 - get_valuation() → pe_ratio, pb_ratio, ps_ratio, pcf_ratio, market_cap, circulating_market_cap
 - get_stock_daily() → OHLCV + turnover_rate
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -153,7 +154,9 @@ class MarketCapFactor(FactorBase):
         return series
 
 
-@FactorRegistry.register("circulating_market_cap", aliases=["circulating_market_cap", "CMCAP", "流通市值"])
+@FactorRegistry.register(
+    "circulating_market_cap", aliases=["circulating_market_cap", "CMCAP", "流通市值"]
+)
 class CirculatingMarketCapFactor(FactorBase):
     name = "circulating_market_cap"
     category = "valuation"
@@ -333,7 +336,9 @@ class PCFRatioFactor(FactorBase):
         return series
 
 
-@FactorRegistry.register("turnover_ratio", aliases=["turnover_ratio", "turnover", "换手率"])
+@FactorRegistry.register(
+    "turnover_ratio", aliases=["turnover_ratio", "turnover", "换手率"]
+)
 class TurnoverRatioFactor(FactorBase):
     name = "turnover_ratio"
     category = "valuation"
@@ -349,9 +354,13 @@ class TurnoverRatioFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = count if count is not None and count > 0 else FACTOR_FALLBACK_COUNT
+        fetch_count = (
+            count if count is not None and count > 0 else FACTOR_FALLBACK_COUNT
+        )
 
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
 
@@ -385,10 +394,14 @@ class CapitalizationFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = count if count is not None and count > 0 else FACTOR_FALLBACK_COUNT
+        fetch_count = (
+            count if count is not None and count > 0 else FACTOR_FALLBACK_COUNT
+        )
 
         val_df = self.data_source.get_valuation(symbol, end_date=end_date)
-        daily_df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="none")
+        daily_df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="none"
+        )
 
         if val_df.empty or daily_df.empty:
             return pd.Series(dtype=float)
@@ -436,15 +449,22 @@ class CirculatingCapFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = count if count is not None and count > 0 else FACTOR_FALLBACK_COUNT
+        fetch_count = (
+            count if count is not None and count > 0 else FACTOR_FALLBACK_COUNT
+        )
 
         val_df = self.data_source.get_valuation(symbol, end_date=end_date)
-        daily_df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="none")
+        daily_df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="none"
+        )
 
         if val_df.empty or daily_df.empty:
             return pd.Series(dtype=float)
 
-        if "circulating_market_cap" not in val_df.columns or "close" not in daily_df.columns:
+        if (
+            "circulating_market_cap" not in val_df.columns
+            or "close" not in daily_df.columns
+        ):
             return pd.Series(dtype=float)
 
         _validate_valuation_data(val_df, symbol)
@@ -471,7 +491,10 @@ class CirculatingCapFactor(FactorBase):
         return cap
 
 
-@FactorRegistry.register("natural_log_of_market_cap", aliases=["natural_log_of_market_cap", "ln_market_cap", "市值对数"])
+@FactorRegistry.register(
+    "natural_log_of_market_cap",
+    aliases=["natural_log_of_market_cap", "ln_market_cap", "市值对数"],
+)
 class NaturalLogOfMarketCapFactor(FactorBase):
     name = "natural_log_of_market_cap"
     category = "valuation"
@@ -522,7 +545,7 @@ class CubeOfSizeFactor(FactorBase):
         valid = series > 0
         result = pd.Series(dtype=float, index=series.index)
         ln_mc = np.log(series[valid])
-        result[valid] = ln_mc ** 3  # raw cube; cross-sectional orthogonalization
+        result[valid] = ln_mc**3  # raw cube; cross-sectional orthogonalization
         # is applied in FactorComputer._compute_size_derived_factors()
         result[~valid] = np.nan
 

@@ -6,6 +6,7 @@ Validates:
 - Return types are consistent
 - Critical error types are correct
 """
+
 import inspect
 from typing import Any, Union, get_args, get_origin
 
@@ -39,9 +40,15 @@ def get_all_data_source_adapters():
 
     for module_name, class_name in modules_to_check:
         try:
-            module = __import__(f"analysis_v2.data.{module_name}", fromlist=[class_name])
+            module = __import__(
+                f"analysis_v2.data.{module_name}", fromlist=[class_name]
+            )
             cls = getattr(module, class_name, None)
-            if cls and issubclass(cls, AbstractDataSource) and cls is not AbstractDataSource:
+            if (
+                cls
+                and issubclass(cls, AbstractDataSource)
+                and cls is not AbstractDataSource
+            ):
                 adapters.append(cls)
         except (ImportError, AttributeError):
             continue
@@ -53,6 +60,7 @@ def get_all_data_source_adapters():
 def get_all_abstract_methods():
     """Get all abstract method names from AbstractDataSource."""
     from analysis_v2.data.abstract_data_source import AbstractDataSource
+
     abstract_methods = []
     for name, member in inspect.getmembers(AbstractDataSource, inspect.isfunction):
         if getattr(member, "__isabstractmethod__", False):
@@ -134,10 +142,14 @@ class TestDataSourceReturnTypes:
         if origin is Union:
             args = get_args(return_annotation)
             has_df = pd.DataFrame in args or any(
-                pd.DataFrame in get_args(a) if get_origin(a) is Union else a == pd.DataFrame
+                pd.DataFrame in get_args(a)
+                if get_origin(a) is Union
+                else a == pd.DataFrame
                 for a in args
             )
-            assert has_df, f"get_stock_daily should return DataFrame, got {return_annotation}"
+            assert has_df, (
+                f"get_stock_daily should return DataFrame, got {return_annotation}"
+            )
 
     def test_get_valuation_returns_dataframe(self):
         """get_valuation must return pd.DataFrame."""
@@ -152,7 +164,9 @@ class TestDataSourceReturnTypes:
         if origin is Union:
             args = get_args(return_annotation)
             has_df = pd.DataFrame in args
-            assert has_df, f"get_valuation should return DataFrame, got {return_annotation}"
+            assert has_df, (
+                f"get_valuation should return DataFrame, got {return_annotation}"
+            )
 
     def test_get_index_components_returns_list(self):
         """get_index_components must return List[str]."""
@@ -166,9 +180,13 @@ class TestDataSourceReturnTypes:
         origin = get_origin(return_annotation)
         if origin is Union:
             args = get_args(return_annotation)
-            has_list = list in [get_origin(a) for a in args if get_origin(a) is not None]
+            has_list = list in [
+                get_origin(a) for a in args if get_origin(a) is not None
+            ]
             has_str = str in args
-            assert has_list and has_str, f"get_index_components should return List[str], got {return_annotation}"
+            assert has_list and has_str, (
+                f"get_index_components should return List[str], got {return_annotation}"
+            )
 
 
 class TestDataSourceCriticalMethods:
@@ -179,14 +197,22 @@ class TestDataSourceCriticalMethods:
         from analysis_v2.data.abstract_data_source import AbstractDataSource
 
         required = [
-            "get_stock_daily", "get_valuation", "get_financial",
-            "get_index_daily", "get_index_components", "get_trading_calendar",
-            "get_stock_info", "get_market_spot", "get_industry_list",
-            "get_concept_list"
+            "get_stock_daily",
+            "get_valuation",
+            "get_financial",
+            "get_index_daily",
+            "get_index_components",
+            "get_trading_calendar",
+            "get_stock_info",
+            "get_market_spot",
+            "get_industry_list",
+            "get_concept_list",
         ]
 
         for method in required:
-            assert hasattr(AbstractDataSource, method), f"Missing required method: {method}"
+            assert hasattr(AbstractDataSource, method), (
+                f"Missing required method: {method}"
+            )
 
     def test_get_index_components_date_required(self):
         """get_index_components date parameter must be required (no default)."""

@@ -1,4 +1,5 @@
 """Walk-forward validation module."""
+
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -75,25 +76,27 @@ def walk_forward_backtest(
         train_result = backtest_fn(train_data, train_factor, **kwargs)
         test_result = backtest_fn(test_data, test_factor, **kwargs)
 
-        window_results.append({
-            "window_idx": i,
-            "train_start": train_start,
-            "train_end": train_end,
-            "test_start": test_start,
-            "test_end": test_end,
-            "in_sample_metrics": {
-                "total_return": train_result.total_return,
-                "sharpe_ratio": train_result.sharpe_ratio,
-                "max_drawdown": train_result.max_drawdown,
-                "volatility": train_result.volatility,
-            },
-            "out_of_sample_metrics": {
-                "total_return": test_result.total_return,
-                "sharpe_ratio": test_result.sharpe_ratio,
-                "max_drawdown": test_result.max_drawdown,
-                "volatility": test_result.volatility,
-            },
-        })
+        window_results.append(
+            {
+                "window_idx": i,
+                "train_start": train_start,
+                "train_end": train_end,
+                "test_start": test_start,
+                "test_end": test_end,
+                "in_sample_metrics": {
+                    "total_return": train_result.total_return,
+                    "sharpe_ratio": train_result.sharpe_ratio,
+                    "max_drawdown": train_result.max_drawdown,
+                    "volatility": train_result.volatility,
+                },
+                "out_of_sample_metrics": {
+                    "total_return": test_result.total_return,
+                    "sharpe_ratio": test_result.sharpe_ratio,
+                    "max_drawdown": test_result.max_drawdown,
+                    "volatility": test_result.volatility,
+                },
+            }
+        )
 
         oos_sharpes.append(test_result.sharpe_ratio)
         oos_returns.append(test_result.total_return)
@@ -139,7 +142,9 @@ def walk_forward_validation_report(result: WalkForwardResult) -> str:
             lines.append("")
             lines.append("| | Value |")
             lines.append("|--------|-------|")
-            lines.append(f"| Train Range | {wr['train_start']} \u2013 {wr['train_end']} |")
+            lines.append(
+                f"| Train Range | {wr['train_start']} \u2013 {wr['train_end']} |"
+            )
             lines.append(f"| Test Range | {wr['test_start']} \u2013 {wr['test_end']} |")
             lines.append("")
             lines.append("#### In-Sample")

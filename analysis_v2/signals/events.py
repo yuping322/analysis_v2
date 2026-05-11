@@ -9,6 +9,7 @@
 - EquityPledgeSignal: 股权质押风险
 - CorpActionSignal: 公司行为（ST/改名）
 """
+
 from __future__ import annotations
 
 import logging
@@ -27,7 +28,9 @@ class EarningsCalendarSignal(SignalBase):
     signal_type = "event"
     description = "财报日历效应信号"
 
-    def __init__(self, pre_window=10, post_window=5, lookback_days=90, data_source=None):
+    def __init__(
+        self, pre_window=10, post_window=5, lookback_days=90, data_source=None
+    ):
         super().__init__(data_source)
         self.pre_window = pre_window
         self.post_window = post_window
@@ -47,7 +50,9 @@ class EarningsCalendarSignal(SignalBase):
             if not earnings_date or earnings_date == "nan":
                 return _EMPTY
 
-            daily = self.data_source.get_stock_daily(symbol, end_date=earnings_date, count=self.lookback_days)
+            daily = self.data_source.get_stock_daily(
+                symbol, end_date=earnings_date, count=self.lookback_days
+            )
             if daily is None or daily.empty or len(daily) < 20:
                 return _EMPTY
 
@@ -57,30 +62,39 @@ class EarningsCalendarSignal(SignalBase):
 
             pre_idx = daily.index.get_loc(daily.index[-1]) - 1
             pre_start = max(0, pre_idx - self.pre_window)
-            pre_day = daily.iloc[pre_start:pre_idx + 1]
+            pre_day = daily.iloc[pre_start : pre_idx + 1]
             if len(pre_day) >= 5:
                 last_ma5 = pre_day["ma5"].iloc[-1]
                 last_ma20 = pre_day["ma20"].iloc[-1]
                 if last_ma5 > last_ma20:
-                    signals.append({
-                        "date": earnings_date,
-                        "type": "pre_earnings_momentum",
-                        "direction": "buy",
-                        "strength": min(1.0, (last_ma5 / last_ma20 - 1) * 10),
-                        "metadata": {"ma5": float(last_ma5), "ma20": float(last_ma20)},
-                    })
+                    signals.append(
+                        {
+                            "date": earnings_date,
+                            "type": "pre_earnings_momentum",
+                            "direction": "buy",
+                            "strength": min(1.0, (last_ma5 / last_ma20 - 1) * 10),
+                            "metadata": {
+                                "ma5": float(last_ma5),
+                                "ma20": float(last_ma20),
+                            },
+                        }
+                    )
 
             close_today = daily["close"].iloc[-1]
-            close_yesterday = daily["close"].iloc[-2] if len(daily) >= 2 else close_today
+            close_yesterday = (
+                daily["close"].iloc[-2] if len(daily) >= 2 else close_today
+            )
             gap_pct = (close_today - close_yesterday) / close_yesterday
             if gap_pct > 0.02:
-                signals.append({
-                    "date": earnings_date,
-                    "type": "post_earnings_momentum",
-                    "direction": "buy",
-                    "strength": min(1.0, gap_pct / 0.05),
-                    "metadata": {"gap_pct": float(gap_pct)},
-                })
+                signals.append(
+                    {
+                        "date": earnings_date,
+                        "type": "post_earnings_momentum",
+                        "direction": "buy",
+                        "strength": min(1.0, gap_pct / 0.05),
+                        "metadata": {"gap_pct": float(gap_pct)},
+                    }
+                )
 
         except Exception as e:
             logger.warning("EarningsCalendarSignal detect failed for %s: %s", symbol, e)
@@ -118,7 +132,9 @@ class DividendExDateSignal(SignalBase):
             if cash_div <= 0:
                 return _EMPTY
 
-            daily = self.data_source.get_stock_daily(symbol, end_date=ex_date_str, count=self.window)
+            daily = self.data_source.get_stock_daily(
+                symbol, end_date=ex_date_str, count=self.window
+            )
             if daily is None or daily.empty:
                 return _EMPTY
 
@@ -139,34 +155,51 @@ class DividendExDateSignal(SignalBase):
 
             days_from_end = len(daily_dates) - 1 - ex_idx
             if days_from_end <= 10 and div_yield > self.min_yield:
-                signals.append({
-                    "date": ex_date_str,
-                    "type": "ex_date_anticipation",
-                    "direction": "buy",
-                    "strength": min(1.0, (div_yield - self.min_yield) / 0.05),
-                    "metadata": {"dividend_yield": float(div_yield), "cash_dividend": float(cash_div)},
-                })
+                signals.append(
+                    {
+                        "date": ex_date_str,
+                        "type": "ex_date_anticipation",
+                        "direction": "buy",
+                        "strength": min(1.0, (div_yield - self.min_yield) / 0.05),
+                        "metadata": {
+                            "dividend_yield": float(div_yield),
+                            "cash_dividend": float(cash_div),
+                        },
+                    }
+                )
 
             if len(daily_dates) > ex_idx + 1 and daily_dates[ex_idx + 1] == ex_date_str:
                 on_ex_close = float(daily["close"].iloc[ex_idx + 1])
                 expected_open = close_before - cash_div
                 diff_pct = (on_ex_close - expected_open) / expected_open
                 if diff_pct > 0:
-                    signals.append({
-                        "date": ex_date_str,
-                        "type": "fill_right",
-                        "direction": "buy",
-                        "strength": min(1.0, diff_pct / 0.03),
-                        "metadata": {"prev_close": float(close_before), "expected_open": float(expected_open), "actual_close": float(on_ex_close)},
-                    })
+                    signals.append(
+                        {
+                            "date": ex_date_str,
+                            "type": "fill_right",
+                            "direction": "buy",
+                            "strength": min(1.0, diff_pct / 0.03),
+                            "metadata": {
+                                "prev_close": float(close_before),
+                                "expected_open": float(expected_open),
+                                "actual_close": float(on_ex_close),
+                            },
+                        }
+                    )
                 else:
-                    signals.append({
-                        "date": ex_date_str,
-                        "type": "exhaust_right",
-                        "direction": "sell",
-                        "strength": min(1.0, abs(diff_pct) / 0.03),
-                        "metadata": {"prev_close": float(close_before), "expected_open": float(expected_open), "actual_close": float(on_ex_close)},
-                    })
+                    signals.append(
+                        {
+                            "date": ex_date_str,
+                            "type": "exhaust_right",
+                            "direction": "sell",
+                            "strength": min(1.0, abs(diff_pct) / 0.03),
+                            "metadata": {
+                                "prev_close": float(close_before),
+                                "expected_open": float(expected_open),
+                                "actual_close": float(on_ex_close),
+                            },
+                        }
+                    )
 
         except Exception as e:
             logger.warning("DividendExDateSignal detect failed for %s: %s", symbol, e)
@@ -188,7 +221,11 @@ class RestrictedUnlockSignal(SignalBase):
         signals = []
         try:
             release_df = self.data_source.get_restricted_release()
-            if release_df is None or release_df.empty or "symbol" not in release_df.columns:
+            if (
+                release_df is None
+                or release_df.empty
+                or "symbol" not in release_df.columns
+            ):
                 return _EMPTY
 
             symbol_releases = release_df[release_df["symbol"] == symbol]
@@ -207,29 +244,38 @@ class RestrictedUnlockSignal(SignalBase):
 
             near_high_boost = 1.0
             try:
-                daily = self.data_source.get_stock_daily(symbol, end_date=release_date_str, count=30)
+                daily = self.data_source.get_stock_daily(
+                    symbol, end_date=release_date_str, count=30
+                )
                 if daily is not None and not daily.empty and len(daily) >= 20:
                     daily = daily.sort_index()
                     close = daily["close"]
                     recent_high = close.iloc[-20:].max()
                     current_close = close.iloc[-1]
-                    if recent_high > 0 and (recent_high - current_close) / recent_high < 0.02:
+                    if (
+                        recent_high > 0
+                        and (recent_high - current_close) / recent_high < 0.02
+                    ):
                         near_high_boost = 1.5
             except Exception:
                 logger.warning("events: near_high computation failed")
 
             if ratio > threshold:
-                signals.append({
-                    "date": release_date_str,
-                    "type": "unlock_pressure",
-                    "direction": "sell",
-                    "strength": min(1.0, (ratio / threshold) * 0.8 * near_high_boost),
-                    "metadata": {
-                        "released_shares": float(released_shares),
-                        "total_shares": float(total_shares),
-                        "ratio_pct": float(ratio),
-                    },
-                })
+                signals.append(
+                    {
+                        "date": release_date_str,
+                        "type": "unlock_pressure",
+                        "direction": "sell",
+                        "strength": min(
+                            1.0, (ratio / threshold) * 0.8 * near_high_boost
+                        ),
+                        "metadata": {
+                            "released_shares": float(released_shares),
+                            "total_shares": float(total_shares),
+                            "ratio_pct": float(ratio),
+                        },
+                    }
+                )
 
         except Exception as e:
             logger.warning("RestrictedUnlockSignal detect failed for %s: %s", symbol, e)
@@ -265,13 +311,18 @@ class ShareRepurchaseSignal(SignalBase):
                 strength = min(1.0, progress_ratio * 0.7)
                 if buy_amount > 10_000_000:
                     strength = min(1.0, strength + 0.2)
-                signals.append({
-                    "date": announce_date,
-                    "type": "management_confidence",
-                    "direction": "buy",
-                    "strength": strength,
-                    "metadata": {"progress_ratio": float(progress_ratio), "buy_amount": float(buy_amount)},
-                })
+                signals.append(
+                    {
+                        "date": announce_date,
+                        "type": "management_confidence",
+                        "direction": "buy",
+                        "strength": strength,
+                        "metadata": {
+                            "progress_ratio": float(progress_ratio),
+                            "buy_amount": float(buy_amount),
+                        },
+                    }
+                )
 
         except Exception as e:
             logger.warning("ShareRepurchaseSignal detect failed for %s: %s", symbol, e)
@@ -304,21 +355,27 @@ class EquityPledgeSignal(SignalBase):
 
             daily = None
             try:
-                daily = self.data_source.get_stock_daily(symbol, end_date=signal_date, count=120)
+                daily = self.data_source.get_stock_daily(
+                    symbol, end_date=signal_date, count=120
+                )
             except Exception:
                 pass
 
             if pledge_ratio > self.pledge_pct:
-                strength = min(1.0, (pledge_ratio - self.pledge_pct) / (1 - self.pledge_pct))
+                strength = min(
+                    1.0, (pledge_ratio - self.pledge_pct) / (1 - self.pledge_pct)
+                )
                 metadata = {"pledge_ratio": float(pledge_ratio)}
 
-                signals.append({
-                    "date": signal_date,
-                    "type": "high_pledge_risk",
-                    "direction": "sell",
-                    "strength": strength,
-                    "metadata": metadata,
-                })
+                signals.append(
+                    {
+                        "date": signal_date,
+                        "type": "high_pledge_risk",
+                        "direction": "sell",
+                        "strength": strength,
+                        "metadata": metadata,
+                    }
+                )
 
                 if daily is not None and not daily.empty and len(daily) >= 60:
                     daily = daily.sort_index()
@@ -326,17 +383,23 @@ class EquityPledgeSignal(SignalBase):
                     estimated_pledge_price = avg_price_60d * 0.6
                     current_price = daily["close"].iloc[-1]
                     if estimated_pledge_price > 0:
-                        drop_from_pledge = (estimated_pledge_price - current_price) / estimated_pledge_price
-                        metadata["estimated_pledge_price"] = float(estimated_pledge_price)
+                        drop_from_pledge = (
+                            estimated_pledge_price - current_price
+                        ) / estimated_pledge_price
+                        metadata["estimated_pledge_price"] = float(
+                            estimated_pledge_price
+                        )
                         metadata["drop_from_pledge_pct"] = float(drop_from_pledge)
                         if drop_from_pledge > self.warning_drop:
-                            signals.append({
-                                "date": signal_date,
-                                "type": "liquidation_risk",
-                                "direction": "sell",
-                                "strength": min(1.0, drop_from_pledge / 0.5),
-                                "metadata": dict(metadata),
-                            })
+                            signals.append(
+                                {
+                                    "date": signal_date,
+                                    "type": "liquidation_risk",
+                                    "direction": "sell",
+                                    "strength": min(1.0, drop_from_pledge / 0.5),
+                                    "metadata": dict(metadata),
+                                }
+                            )
 
         except Exception as e:
             logger.warning("EquityPledgeSignal detect failed for %s: %s", symbol, e)
@@ -367,26 +430,30 @@ class CorpActionSignal(SignalBase):
             has_st = "ST" in st_status.upper() or "ST" in name.upper()
 
             if has_st:
-                signals.append({
-                    "date": signal_date,
-                    "type": "st_warning",
-                    "direction": "sell",
-                    "strength": 0.8,
-                    "metadata": {"st_status": st_status, "name": name},
-                })
+                signals.append(
+                    {
+                        "date": signal_date,
+                        "type": "st_warning",
+                        "direction": "sell",
+                        "strength": 0.8,
+                        "metadata": {"st_status": st_status, "name": name},
+                    }
+                )
                 return pd.DataFrame(signals)
 
             st_list = self.data_source.get_st_stocks()
             is_st_now = symbol in st_list if st_list else False
 
             if not has_st and not is_st_now:
-                signals.append({
-                    "date": signal_date,
-                    "type": "st_removal_recovery",
-                    "direction": "buy",
-                    "strength": 0.6,
-                    "metadata": {"name": name, "st_status": st_status},
-                })
+                signals.append(
+                    {
+                        "date": signal_date,
+                        "type": "st_removal_recovery",
+                        "direction": "buy",
+                        "strength": 0.6,
+                        "metadata": {"name": name, "st_status": st_status},
+                    }
+                )
 
             try:
                 name_history = self.data_source.get_name_history(symbol)
@@ -394,13 +461,18 @@ class CorpActionSignal(SignalBase):
                     name_history = name_history.sort_index()
                     prev_name = str(name_history.iloc[-1].get("name", ""))
                     if prev_name and prev_name != name:
-                        signals.append({
-                            "date": signal_date,
-                            "type": "concept_speculation",
-                            "direction": "buy",
-                            "strength": 0.5,
-                            "metadata": {"new_name": name, "previous_name": prev_name},
-                        })
+                        signals.append(
+                            {
+                                "date": signal_date,
+                                "type": "concept_speculation",
+                                "direction": "buy",
+                                "strength": 0.5,
+                                "metadata": {
+                                    "new_name": name,
+                                    "previous_name": prev_name,
+                                },
+                            }
+                        )
             except Exception:
                 pass
 

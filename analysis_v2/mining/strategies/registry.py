@@ -1,4 +1,5 @@
 """Strategy registry for discovery, versioning, and lifecycle management."""
+
 from __future__ import annotations
 
 import threading
@@ -31,6 +32,7 @@ def _resolve_strategy_class(fq_name: str) -> type[BaseStrategy]:
 
     mod_name, cls_name = fq_name.rsplit(".", 1)
     import importlib
+
     mod = importlib.import_module(mod_name)
     cls = getattr(mod, cls_name)
     _STRATEGY_CLASS_CACHE[fq_name] = cls
@@ -63,19 +65,24 @@ class StrategyRegistry:
                 if resolved_name not in self._entries:
                     self._entries[resolved_name] = {}
                 self._entries[resolved_name][version] = metadata
-                if version not in self._defaults or self._defaults[resolved_name] < version:
+                if (
+                    version not in self._defaults
+                    or self._defaults[resolved_name] < version
+                ):
                     self._defaults[resolved_name] = version
                 return resolved_name
 
-            if isinstance(cls_or_instance, type) and issubclass(cls_or_instance, BaseStrategy):
+            if isinstance(cls_or_instance, type) and issubclass(
+                cls_or_instance, BaseStrategy
+            ):
                 resolved_name = name or cls_or_instance.__name__
-                strategy_class = f"{cls_or_instance.__module__}.{cls_or_instance.__qualname__}"
+                strategy_class = (
+                    f"{cls_or_instance.__module__}.{cls_or_instance.__qualname__}"
+                )
                 version = "1.0.0"
             elif isinstance(cls_or_instance, BaseStrategy):
                 resolved_name = name or type(cls_or_instance).__name__
-                strategy_class = (
-                    f"{type(cls_or_instance).__module__}.{type(cls_or_instance).__qualname__}"
-                )
+                strategy_class = f"{type(cls_or_instance).__module__}.{type(cls_or_instance).__qualname__}"
                 version = "1.0.0"
             else:
                 raise TypeError(

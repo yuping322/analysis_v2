@@ -1,4 +1,5 @@
 """L4 Cross-family synthesis — tasks 6.1-6.4"""
+
 from __future__ import annotations
 
 import numpy as np

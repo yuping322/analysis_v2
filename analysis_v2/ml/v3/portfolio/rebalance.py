@@ -1,4 +1,5 @@
 """日频调仓计划：生成调仓指令，支持换手上限和最小持有期约束。"""
+
 from __future__ import annotations
 
 import logging
@@ -41,12 +42,23 @@ def generate_rebalance_plan(
         plan["execute_weight"] = plan["weight"]
         plan["action"] = "buy"
         plan = plan.rename(columns={"weight": "target_weight"})
-        return plan[["trade_date", "instrument", "target_weight", "current_weight",
-                      "weight_change", "execute_weight", "action"]]
+        return plan[
+            [
+                "trade_date",
+                "instrument",
+                "target_weight",
+                "current_weight",
+                "weight_change",
+                "execute_weight",
+                "action",
+            ]
+        ]
 
     # 合并目标与当前权重
     plan = target_weights.rename(columns={"weight": "target_weight"}).merge(
-        current_weights.rename(columns={"weight": "current_weight"})[["instrument", "current_weight"]],
+        current_weights.rename(columns={"weight": "current_weight"})[
+            ["instrument", "current_weight"]
+        ],
         on="instrument",
         how="outer",
     )
@@ -70,10 +82,14 @@ def generate_rebalance_plan(
         plan["weight_change"] = plan["weight_change"] * scale
         logger.info(
             "换手上限约束：原始换手=%.1f%%，上限=%.1f%%，缩放=%.2f",
-            total_turnover * 100, turnover_cap * 100, scale,
+            total_turnover * 100,
+            turnover_cap * 100,
+            scale,
         )
 
-    plan["execute_weight"] = (plan["current_weight"] + plan["weight_change"]).clip(lower=0.0)
+    plan["execute_weight"] = (plan["current_weight"] + plan["weight_change"]).clip(
+        lower=0.0
+    )
 
     # 重新归一化
     total_w = plan["execute_weight"].sum()
@@ -84,7 +100,9 @@ def generate_rebalance_plan(
     plan["action"] = "hold"
     plan.loc[plan["weight_change"] > min_weight_change, "action"] = "buy"
     plan.loc[plan["weight_change"] < -min_weight_change, "action"] = "sell"
-    plan.loc[(plan["current_weight"] > 0) & (plan["execute_weight"] == 0), "action"] = "close"
+    plan.loc[(plan["current_weight"] > 0) & (plan["execute_weight"] == 0), "action"] = (
+        "close"
+    )
 
     logger.info(
         "调仓计划：买入=%d，卖出=%d，持有=%d，平仓=%d",
@@ -93,8 +111,17 @@ def generate_rebalance_plan(
         (plan["action"] == "hold").sum(),
         (plan["action"] == "close").sum(),
     )
-    return plan[["trade_date", "instrument", "target_weight", "current_weight",
-                 "weight_change", "execute_weight", "action"]]
+    return plan[
+        [
+            "trade_date",
+            "instrument",
+            "target_weight",
+            "current_weight",
+            "weight_change",
+            "execute_weight",
+            "action",
+        ]
+    ]
 
 
 def apply_min_holding_period(
@@ -130,10 +157,14 @@ def apply_min_holding_period(
     # 找出持有不足 min_holding_days 天的股票
     holding_history = holding_history.copy()
     holding_history["entry_date"] = pd.to_datetime(holding_history["entry_date"])
-    holding_history["days_held"] = (current_date - holding_history["entry_date"]).dt.days
+    holding_history["days_held"] = (
+        current_date - holding_history["entry_date"]
+    ).dt.days
 
     locked_stocks = set(
-        holding_history[holding_history["days_held"] < min_holding_days]["instrument"].tolist()
+        holding_history[holding_history["days_held"] < min_holding_days][
+            "instrument"
+        ].tolist()
     )
 
     if not locked_stocks:
@@ -146,21 +177,27 @@ def apply_min_holding_period(
     # 恢复被移除的锁定股票
     if locked_missing:
         trade_date = out["trade_date"].iloc[0]
-        extra_rows = pd.DataFrame({
-            "trade_date": trade_date,
-            "instrument": list(locked_missing),
-            "weight": 0.0,
-        })
+        extra_rows = pd.DataFrame(
+            {
+                "trade_date": trade_date,
+                "instrument": list(locked_missing),
+                "weight": 0.0,
+            }
+        )
         out = pd.concat([out, extra_rows], ignore_index=True)
 
     # 给锁定股票分配最小权重（不为 0）
     min_weight = 1.0 / max(len(out), 1)
-    out.loc[out["instrument"].isin(locked_stocks) & (out["weight"] == 0), "weight"] = min_weight
+    out.loc[out["instrument"].isin(locked_stocks) & (out["weight"] == 0), "weight"] = (
+        min_weight
+    )
 
     # 重新归一化
     total_w = out["weight"].sum()
     if total_w > 0:
         out["weight"] = out["weight"] / total_w
 
-    logger.info("最小持有期约束：锁定 %d 支股票（%d 天）", len(locked_stocks), min_holding_days)
+    logger.info(
+        "最小持有期约束：锁定 %d 支股票（%d 天）", len(locked_stocks), min_holding_days
+    )
     return out

@@ -7,9 +7,9 @@ Validates:
 - Return type annotations are consistent
 - Optional mixin methods don't break adapters
 """
+
 import inspect
 
-import pandas as pd
 import pytest
 
 
@@ -62,7 +62,9 @@ class TestDataSourceRequiredMethods:
                 # If it's the same as abstract, it's not implemented
                 try:
                     sig = inspect.signature(impl)
-                    abstract_sig = inspect.signature(getattr(AbstractDataSource, method))
+                    abstract_sig = inspect.signature(
+                        getattr(AbstractDataSource, method)
+                    )
                     # If signatures match exactly, likely just inherited
                     if sig == abstract_sig:
                         # Check if it's truly implemented or just NotImplementedError
@@ -109,7 +111,6 @@ class TestDataSourceGetIndexComponentsContract:
         If date has a default value, callers may accidentally get current
         constituents instead of historical constituents.
         """
-        from analysis_v2.data.abstract_data_source import AbstractDataSource
 
         module = __import__(f"analysis_v2.data.{module_name}", fromlist=[class_name])
         cls = getattr(module, class_name, None)
@@ -125,7 +126,9 @@ class TestDataSourceGetIndexComponentsContract:
         sig = inspect.signature(method)
         params = dict(sig.parameters)
 
-        assert "date" in params, f"{class_name} get_index_components missing 'date' parameter"
+        assert "date" in params, (
+            f"{class_name} get_index_components missing 'date' parameter"
+        )
 
         date_param = params["date"]
         assert date_param.default is inspect.Parameter.empty, (
@@ -161,9 +164,9 @@ class TestDataSourceReturnTypeAnnotations:
         )
 
         # Verify it returns list[str], not something like list[StockInfo]
-        assert "list[str]" in str(return_annotation) or "List[str]" in str(return_annotation), (
-            f"get_index_components should return list[str], got {return_annotation}"
-        )
+        assert "list[str]" in str(return_annotation) or "List[str]" in str(
+            return_annotation
+        ), f"get_index_components should return list[str], got {return_annotation}"
 
     def test_get_trading_calendar_returns_datetimeindex(self):
         """get_trading_calendar must return DatetimeIndex."""

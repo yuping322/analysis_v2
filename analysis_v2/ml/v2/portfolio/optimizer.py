@@ -2,6 +2,7 @@
 
 **Validates: Requirements 7.1, 7.2, 7.3**
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -45,9 +46,7 @@ class TopNEqualWeightOptimizer:
                 f"max_single_weight must be in (0, 1], got {max_single_weight}"
             )
         if not (0 < max_turnover <= 2):
-            raise ValueError(
-                f"max_turnover must be in (0, 2], got {max_turnover}"
-            )
+            raise ValueError(f"max_turnover must be in (0, 2], got {max_turnover}")
 
         self.n_stocks = n_stocks
         self.max_single_weight = max_single_weight
@@ -116,9 +115,7 @@ class TopNEqualWeightOptimizer:
         top_stocks = tradable_alpha.nlargest(top_n).index
 
         # ---- equal weight within budget, capped at max_single_weight -
-        weights = self._assign_equal_capped(
-            weights, top_stocks, tradable_budget
-        )
+        weights = self._assign_equal_capped(weights, top_stocks, tradable_budget)
 
         # ---- renormalize first so turnover is computed on final weights ----
         weights = self._renorm(weights)

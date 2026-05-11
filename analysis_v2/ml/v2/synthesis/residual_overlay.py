@@ -79,10 +79,14 @@ class ResidualGBDTOverlay:
         r_residual = y_train.loc[common_idx] - alpha_linear_train.loc[common_idx]
 
         X_aligned = X_train.loc[common_idx].fillna(0)
-        valid_mask = np.isfinite(r_residual.values) & np.isfinite(X_aligned.values).all(axis=1)
+        valid_mask = np.isfinite(r_residual.values) & np.isfinite(X_aligned.values).all(
+            axis=1
+        )
 
         if valid_mask.sum() < 50:
-            logger.warning("ResidualGBDTOverlay: 有效训练样本不足（%d），跳过", valid_mask.sum())
+            logger.warning(
+                "ResidualGBDTOverlay: 有效训练样本不足（%d），跳过", valid_mask.sum()
+            )
             return self
 
         self._model = GradientBoostingRegressor(
@@ -144,8 +148,12 @@ class ResidualGBDTOverlay:
         bool
             是否满足准入条件。
         """
-        ir_improvement = (oof_ir_with_overlay - oof_ir_baseline) / max(abs(oof_ir_baseline), 1e-8)
-        turnover_increase = (turnover_with_overlay - turnover_baseline) / max(turnover_baseline, 1e-8)
+        ir_improvement = (oof_ir_with_overlay - oof_ir_baseline) / max(
+            abs(oof_ir_baseline), 1e-8
+        )
+        turnover_increase = (turnover_with_overlay - turnover_baseline) / max(
+            turnover_baseline, 1e-8
+        )
 
         passes = (
             ir_improvement > 0.05

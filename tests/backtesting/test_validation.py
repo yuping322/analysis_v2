@@ -1,4 +1,5 @@
 """Tests for backtest validation."""
+
 import pandas as pd
 
 from analysis_v2.backtesting.validation import BacktestValidator, ValidationError

@@ -8,6 +8,7 @@ from .config import MINUTE_SIGNALS, PRE_MARKET_SIGNALS
 
 logger = logging.getLogger(__name__)
 
+
 @dataclass
 class SignalSlot:
     name: str
@@ -83,8 +84,15 @@ class SignalSelector:
                 w = 0.3
             else:
                 w = 1.0
-            return SignalSlot(name=name, hit_rate=hr, n_events=n,
-                              optimal_percentile=pct, sharpe=s, tier=tier, weight=w)
+            return SignalSlot(
+                name=name,
+                hit_rate=hr,
+                n_events=n,
+                optimal_percentile=pct,
+                sharpe=s,
+                tier=tier,
+                weight=w,
+            )
 
         return GoldenSignals(
             minute=[_build_slot(n) for n in minute_names],
@@ -94,11 +102,11 @@ class SignalSelector:
     @staticmethod
     def print_golden(gs: GoldenSignals) -> None:
         lines = [
-            f"\n{'='*70}",
+            f"\n{'=' * 70}",
             "  Golden Signal List",
-            f"{'='*70}",
+            f"{'=' * 70}",
             f"  {'信号名':<28s} {'级别':>10s} {'命中率':>8s} {'事件数':>8s} {'权重':>6s}",
-            f"  {'-'*26:<28s} {'-'*8:>10s} {'-'*6:>8s} {'-'*6:>8s} {'-'*4:>6s}",
+            f"  {'-' * 26:<28s} {'-' * 8:>10s} {'-' * 6:>8s} {'-' * 6:>8s} {'-' * 4:>6s}",
         ]
         for sig in gs.minute + gs.daily:
             lines.append(
@@ -107,5 +115,5 @@ class SignalSelector:
         active = [s.name for s in gs.minute if s.is_active]
         lines.append("")
         lines.append(f"  Active minute signals ({len(active)}): {', '.join(active)}")
-        lines.append(f"{'='*70}")
+        lines.append(f"{'=' * 70}")
         print("\n".join(lines))

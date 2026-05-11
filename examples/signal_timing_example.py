@@ -5,6 +5,7 @@
 Usage:
     python examples/signal_timing_example.py
 """
+
 import logging
 import sys
 from pathlib import Path
@@ -46,8 +47,13 @@ def step1_list_signals():
 
     # 展示一些常用信号
     common_signals = [
-        "golden_cross", "death_cross", "macd_cross", "rsi_signal",
-        "volume_breakout", "breakout", "super_trend"
+        "golden_cross",
+        "death_cross",
+        "macd_cross",
+        "rsi_signal",
+        "volume_breakout",
+        "breakout",
+        "super_trend",
     ]
 
     print("\n常用信号示例:")
@@ -101,7 +107,13 @@ def step3_scan_multiple_signals():
     logger.info("=" * 60)
 
     symbols = ["000001.SZ", "000002.SZ", "600519.SH"]
-    signals_to_scan = ["golden_cross", "death_cross", "macd_cross", "rsi_signal", "volume_breakout"]
+    signals_to_scan = [
+        "golden_cross",
+        "death_cross",
+        "macd_cross",
+        "rsi_signal",
+        "volume_breakout",
+    ]
 
     logger.info(f"扫描 {len(symbols)} 只股票，{len(signals_to_scan)} 个信号...")
 
@@ -159,11 +171,15 @@ def step4_timing_engine_scan():
 
             if scan_result.daily_decision:
                 dec = scan_result.daily_decision
-                print(f"日线决策: {dec.direction.upper()} (置信度 {dec.confidence:.1%})")
+                print(
+                    f"日线决策: {dec.direction.upper()} (置信度 {dec.confidence:.1%})"
+                )
 
             if scan_result.daily_summary:
                 sum_ = scan_result.daily_summary
-                print(f"信号统计: 买{sum_.buy_count}, 卖{sum_.sell_count}, 持有{sum_.hold_count}")
+                print(
+                    f"信号统计: 买{sum_.buy_count}, 卖{sum_.sell_count}, 持有{sum_.hold_count}"
+                )
 
             results.append((symbol, scan_result))
 
@@ -187,11 +203,17 @@ def step5_voting_analysis():
         print(f"  {name:30s}: {weight:.2f}")
 
     print("\n投票阈值配置:")
-    print(f"  多头阈值倍数 (bullish_multiplier): {vote_thresholds.bullish_multiplier:.2f}")
-    print(f"  空头阈值倍数 (bearish_multiplier): {vote_thresholds.bearish_multiplier:.2f}")
+    print(
+        f"  多头阈值倍数 (bullish_multiplier): {vote_thresholds.bullish_multiplier:.2f}"
+    )
+    print(
+        f"  空头阈值倍数 (bearish_multiplier): {vote_thresholds.bearish_multiplier:.2f}"
+    )
     print(f"  最小买入信号数 (min_buy_signals): {vote_thresholds.min_buy_signals}")
     print(f"  最小卖出信号数 (min_sell_signals): {vote_thresholds.min_sell_signals}")
-    print(f"  信号强度阈值 (strength_threshold): {vote_thresholds.strength_threshold:.2f}")
+    print(
+        f"  信号强度阈值 (strength_threshold): {vote_thresholds.strength_threshold:.2f}"
+    )
 
 
 def step6_resonance_detection():

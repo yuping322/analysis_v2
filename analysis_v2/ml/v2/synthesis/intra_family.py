@@ -1,4 +1,5 @@
 """L3 Intra-family synthesis — tasks 5.1-5.4"""
+
 from __future__ import annotations
 
 import numpy as np
@@ -114,7 +115,9 @@ def ridge_family_score(
     pd.Series
         OOF ridge predictions, indexed by (date, stock_id).
     """
-    missing = [c for c in ["date", "stock_id", label_col] + factor_cols if c not in df.columns]
+    missing = [
+        c for c in ["date", "stock_id", label_col] + factor_cols if c not in df.columns
+    ]
     if missing:
         raise ValueError(f"Missing columns: {missing}")
 
@@ -169,7 +172,9 @@ def ridge_family_score(
     if not all_preds:
         return equal_rank_score(df, factor_cols)
 
-    index = pd.MultiIndex.from_tuples(list(all_preds.keys()), names=["date", "stock_id"])
+    index = pd.MultiIndex.from_tuples(
+        list(all_preds.keys()), names=["date", "stock_id"]
+    )
     return pd.Series(list(all_preds.values()), index=index, name="ridge_family_score")
 
 
@@ -238,7 +243,7 @@ def pc1_score_with_sign_anchor(
         # PCA via SVD
         try:
             U, S_vals, Vt = np.linalg.svd(X_norm, full_matrices=False)
-            eigenvalues = S_vals ** 2 / max(len(cross_section) - 1, 1)
+            eigenvalues = S_vals**2 / max(len(cross_section) - 1, 1)
             pc1_scores = U[:, 0] * S_vals[0]
         except np.linalg.LinAlgError:
             continue
@@ -261,9 +266,9 @@ def pc1_score_with_sign_anchor(
 
             if len(common_stocks) >= 5:
                 prev_vals = np.array([prev_pc1_scores[s] for s in common_stocks])
-                curr_vals = np.array([
-                    pc1_scores[stocks.index(s)] for s in common_stocks
-                ])
+                curr_vals = np.array(
+                    [pc1_scores[stocks.index(s)] for s in common_stocks]
+                )
 
                 cross_corr = np.corrcoef(prev_vals, curr_vals)[0, 1]
 
@@ -305,7 +310,9 @@ def pc1_score_with_sign_anchor(
     if not all_scores:
         return equal_rank_score(df, factor_cols)
 
-    index = pd.MultiIndex.from_tuples(list(all_scores.keys()), names=["date", "stock_id"])
+    index = pd.MultiIndex.from_tuples(
+        list(all_scores.keys()), names=["date", "stock_id"]
+    )
     return pd.Series(list(all_scores.values()), index=index, name="pc1_score")
 
 
@@ -337,8 +344,7 @@ def stack_family_scores_oof(
     """
     # Align all scores on common index
     common_idx = (
-        eq_score.index
-        .intersection(ridge_score.index)
+        eq_score.index.intersection(ridge_score.index)
         .intersection(pc1_score.index)
         .intersection(label.index)
     )
@@ -346,11 +352,13 @@ def stack_family_scores_oof(
     if len(common_idx) == 0:
         return eq_score  # Fallback to equal-rank
 
-    X = np.column_stack([
-        eq_score.loc[common_idx].values,
-        ridge_score.loc[common_idx].values,
-        pc1_score.loc[common_idx].values,
-    ])
+    X = np.column_stack(
+        [
+            eq_score.loc[common_idx].values,
+            ridge_score.loc[common_idx].values,
+            pc1_score.loc[common_idx].values,
+        ]
+    )
     y = label.loc[common_idx].values
 
     # Handle NaN

@@ -16,6 +16,7 @@ from v2.data.pit_panel import (
 # 测试辅助函数
 # ---------------------------------------------------------------------------
 
+
 def _make_df(
     stocks: list[str],
     dates: list[str],
@@ -40,6 +41,7 @@ def _make_df(
 # ---------------------------------------------------------------------------
 # _count_trading_days_since_listing 测试
 # ---------------------------------------------------------------------------
+
 
 class TestCountTradingDaysSinceListing:
     """测试 _count_trading_days_since_listing() 辅助函数。"""
@@ -93,8 +95,13 @@ class TestCountTradingDaysSinceListing:
         """所有交易日数应 >= 0。"""
         df = _make_df(
             stocks=["A", "B", "C", "A", "B"],
-            dates=["2020-01-01", "2020-01-08", "2020-01-15",
-                   "2020-01-08", "2020-01-15"],
+            dates=[
+                "2020-01-01",
+                "2020-01-08",
+                "2020-01-15",
+                "2020-01-08",
+                "2020-01-15",
+            ],
         )
         result = _count_trading_days_since_listing(df)
         assert (result >= 0).all()
@@ -103,20 +110,29 @@ class TestCountTradingDaysSinceListing:
         """每只股票首次出现时，交易日数应为 0。"""
         df = _make_df(
             stocks=["A", "B", "C", "A", "B", "C"],
-            dates=["2020-01-01", "2020-01-08", "2020-01-15",
-                   "2020-01-08", "2020-01-15", "2020-01-22"],
+            dates=[
+                "2020-01-01",
+                "2020-01-08",
+                "2020-01-15",
+                "2020-01-08",
+                "2020-01-15",
+                "2020-01-22",
+            ],
         )
         result = _count_trading_days_since_listing(df)
         # 每只股票首次出现的行
         # 每只股票首次出现的行
         first_rows = df.groupby("stock_id")["date"].apply(lambda g: g.index[0])
         for idx in first_rows:
-            assert result[idx] == 0, f"股票首次出现时交易日数应为 0，但得到 {result[idx]}"
+            assert result[idx] == 0, (
+                f"股票首次出现时交易日数应为 0，但得到 {result[idx]}"
+            )
 
 
 # ---------------------------------------------------------------------------
 # compute_tradable_mask 测试
 # ---------------------------------------------------------------------------
+
 
 class TestComputeTradableMask:
     """测试 compute_tradable_mask() 主函数。"""
@@ -186,6 +202,7 @@ class TestComputeTradableMask:
             pchg=[0.01, 0.02],
         )
         import logging
+
         with caplog.at_level(logging.WARNING):
             result = compute_tradable_mask(df, new_stock_cooldown_days=0)
         assert "ST过滤" in caplog.text
@@ -226,6 +243,7 @@ class TestComputeTradableMask:
             pchg=[0.01],
         )
         import logging
+
         with caplog.at_level(logging.WARNING):
             result = compute_tradable_mask(df, new_stock_cooldown_days=0)
         assert "停牌过滤" in caplog.text
@@ -242,7 +260,7 @@ class TestComputeTradableMask:
             pchg=[0.10, 0.02, -0.10],
             extra_cols={
                 "high": [11.0, 10.5, 9.0],
-                "low":  [11.0, 10.0, 9.0],  # A 和 C 是一字板
+                "low": [11.0, 10.0, 9.0],  # A 和 C 是一字板
             },
         )
         result = compute_tradable_mask(df, new_stock_cooldown_days=0)
@@ -278,7 +296,10 @@ class TestComputeTradableMask:
             pchg=[0.10, 0.10],  # 两者 pchg 都在涨停
             extra_cols={
                 "high": [11.0, 11.0],
-                "low":  [10.5, 11.0],  # A: high != low（非一字板），B: high == low（一字板）
+                "low": [
+                    10.5,
+                    11.0,
+                ],  # A: high != low（非一字板），B: high == low（一字板）
             },
         )
         result = compute_tradable_mask(df, new_stock_cooldown_days=0)
@@ -313,7 +334,11 @@ class TestComputeTradableMask:
     def test_new_stock_cooldown_default_60(self):
         """默认 cooldown=60，前 60 个截面应被过滤。"""
         # 构造 65 个截面日期
-        dates = pd.date_range("2020-01-01", periods=65, freq="W").strftime("%Y-%m-%d").tolist()
+        dates = (
+            pd.date_range("2020-01-01", periods=65, freq="W")
+            .strftime("%Y-%m-%d")
+            .tolist()
+        )
         df = _make_df(
             stocks=["A"] * 65,
             dates=dates,
@@ -370,6 +395,7 @@ class TestComputeTradableMask:
             pchg=[0.01],
         )
         import logging
+
         with caplog.at_level(logging.WARNING):
             result = compute_tradable_mask(df, new_stock_cooldown_days=0)
         assert "退市整理过滤" in caplog.text

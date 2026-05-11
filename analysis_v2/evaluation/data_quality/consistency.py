@@ -34,8 +34,9 @@ def check_historical_consistency(
             start = (ad_dt - timedelta(days=lookback)).strftime("%Y-%m-%d")
             end = ad_dt.strftime("%Y-%m-%d")
 
-            fr = fetch_from_sources(sources, config.method, sym,
-                                    start_date=start, end_date=end)
+            fr = fetch_from_sources(
+                sources, config.method, sym, start_date=start, end_date=end
+            )
             summary = compare_sources(fr, config, symbol=sym)
 
             has_data = False
@@ -49,11 +50,13 @@ def check_historical_consistency(
                         has_data = True
                         break
 
-            sym_results.append({
-                "anchor_date": ad,
-                "summary": summary,
-                "has_data": has_data,
-            })
+            sym_results.append(
+                {
+                    "anchor_date": ad,
+                    "summary": summary,
+                    "has_data": has_data,
+                }
+            )
         results[sym] = sym_results
     return {"results": results, "anchor_dates": dates, "method": method}
 
@@ -65,19 +68,23 @@ def check_timeseries_correlation(
     end_date: str | None = None,
     count: int = 60,
 ) -> dict[str, Any]:
-    fr = fetch_from_sources(sources, method, symbol,
-                            end_date=end_date, count=count)
+    fr = fetch_from_sources(sources, method, symbol, end_date=end_date, count=count)
     aligned = align_dataframes(fr)
     source_names = list(aligned.keys())
 
     correlations = {}
-    for sa, sb in [(source_names[i], source_names[j])
-                   for i in range(len(source_names))
-                   for j in range(i + 1, len(source_names))]:
+    for sa, sb in [
+        (source_names[i], source_names[j])
+        for i in range(len(source_names))
+        for j in range(i + 1, len(source_names))
+    ]:
         df_a, df_b = aligned[sa], aligned[sb]
-        merged = df_a.merge(df_b, on=_find_date_col(df_a) or "date",
-                            suffixes=(f"_{sa}", f"_{sb}"),
-                            how="inner")
+        merged = df_a.merge(
+            df_b,
+            on=_find_date_col(df_a) or "date",
+            suffixes=(f"_{sa}", f"_{sb}"),
+            how="inner",
+        )
         close_a = f"close_{sa}"
         close_b = f"close_{sb}"
         if close_a in merged.columns and close_b in merged.columns:

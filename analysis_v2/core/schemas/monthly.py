@@ -1,4 +1,5 @@
 """周频/月频表"""
+
 from __future__ import annotations
 
 from .base import TABLES, CacheTable

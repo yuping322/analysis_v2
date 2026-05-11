@@ -57,12 +57,15 @@ logger = logging.getLogger(__name__)
 # 默认缓存目录，延迟解析以避免循环导入
 _DEFAULT_CACHE_DIR = None
 
+
 def _get_default_cache_dir():
     global _DEFAULT_CACHE_DIR
     if _DEFAULT_CACHE_DIR is None:
         from ...core.config import FACTOR_CACHE_DIR
+
         _DEFAULT_CACHE_DIR = FACTOR_CACHE_DIR
     return _DEFAULT_CACHE_DIR
+
 
 # 多输出因子映射: 注册名 -> 缓存中的实际列名列表
 MULTI_OUTPUT_MAP: dict[str, list[str]] = {
@@ -191,8 +194,13 @@ class CachedFactorAPI:
                 filled[name] = df
 
         import datetime
-        dates = [d.strftime("%Y-%m-%d") if isinstance(d, (pd.Timestamp, datetime.date)) else str(d)
-                 for d in cal]
+
+        dates = [
+            d.strftime("%Y-%m-%d")
+            if isinstance(d, (pd.Timestamp, datetime.date))
+            else str(d)
+            for d in cal
+        ]
         return FactorResult(
             data=filled,
             securities=result.securities,
@@ -267,13 +275,15 @@ class CachedFactorAPI:
     def get_all_factors(self) -> pd.DataFrame:
         """返回缓存中所有可用因子信息"""
         factors = self.list_factors()
-        return pd.DataFrame({
-            "factor": factors,
-            "factor_intro": [""] * len(factors),
-            "factor_detail": [""] * len(factors),
-            "category": [""] * len(factors),
-            "category_intro": [""] * len(factors),
-        })
+        return pd.DataFrame(
+            {
+                "factor": factors,
+                "factor_intro": [""] * len(factors),
+                "factor_detail": [""] * len(factors),
+                "category": [""] * len(factors),
+                "category_intro": [""] * len(factors),
+            }
+        )
 
     def get_factor_kanban_values(
         self,
@@ -376,7 +386,9 @@ class CachedQueryBuilder:
     # ── 预处理链 ──────────────────────────────────────────────────
 
     def winsorize(self, scale: float = 3.0, axis: int = 0) -> CachedQueryBuilder:
-        self._preprocess_steps.append(_PreprocessStep("winsorize", scale=scale, axis=axis))
+        self._preprocess_steps.append(
+            _PreprocessStep("winsorize", scale=scale, axis=axis)
+        )
         return self
 
     def standardize(self, method: str = "zscore") -> CachedQueryBuilder:
@@ -384,7 +396,9 @@ class CachedQueryBuilder:
         return self
 
     def filter_nan(self, threshold: float = 0.5) -> CachedQueryBuilder:
-        self._preprocess_steps.append(_PreprocessStep("filter_nan", threshold=threshold))
+        self._preprocess_steps.append(
+            _PreprocessStep("filter_nan", threshold=threshold)
+        )
         return self
 
     # ── 执行 ──────────────────────────────────────────────────────
@@ -517,7 +531,9 @@ class CachedQueryBuilder:
 
         return data
 
-    def _apply_preprocess(self, data: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
+    def _apply_preprocess(
+        self, data: dict[str, pd.DataFrame]
+    ) -> dict[str, pd.DataFrame]:
         """应用预处理"""
         for step in self._preprocess_steps:
             if step.name == "winsorize":
@@ -528,7 +544,11 @@ class CachedQueryBuilder:
             elif step.name == "standardize":
                 method = step.kwargs.get("method", "zscore")
                 for name, df in data.items():
-                    data[name] = df.apply(lambda col: standardize_series(col, winsorize=False, method=method))
+                    data[name] = df.apply(
+                        lambda col: standardize_series(
+                            col, winsorize=False, method=method
+                        )
+                    )
 
             elif step.name == "filter_nan":
                 threshold = step.kwargs.get("threshold", 0.5)

@@ -81,14 +81,14 @@ def load_phase_data(
 ) -> pd.DataFrame:
     """
     Load and filter data for specific years
-    
+
     Parameters
     ----------
     csv_path : str | Path
         Path to CSV file
     years : List[int] | None
         Years to filter (None = all years)
-    
+
     Returns
     -------
     pd.DataFrame
@@ -119,7 +119,7 @@ def load_predictions(
 ) -> pd.DataFrame:
     """
     Load OOF predictions and optionally merge with actual returns
-    
+
     Parameters
     ----------
     predictions_path : str | Path
@@ -130,7 +130,7 @@ def load_predictions(
         Whether to merge with actual returns from CSV
     csv_path : str | Path | None
         Path to CSV with actual returns (if merge_actuals=True)
-    
+
     Returns
     -------
     pd.DataFrame
@@ -165,7 +165,9 @@ def load_predictions(
             df = df.merge(df_actual, on=["date", "stock_id"], how="left")
             logger.info(f"Merged {len(df)} rows with actual returns")
         else:
-            logger.warning(f"CSV file not found: {csv_path}, cannot merge actual returns")
+            logger.warning(
+                f"CSV file not found: {csv_path}, cannot merge actual returns"
+            )
 
     return df
 
@@ -176,14 +178,14 @@ def calculate_ic_metrics(
 ) -> dict[str, float]:
     """
     Calculate IC metrics
-    
+
     Parameters
     ----------
     predictions : pd.Series
         Predicted values
     actuals : pd.Series
         Actual values
-    
+
     Returns
     -------
     Dict[str, float]
@@ -236,7 +238,7 @@ def calculate_ic_series(
 ) -> pd.Series:
     """
     Calculate IC time series by date
-    
+
     Parameters
     ----------
     df : pd.DataFrame
@@ -245,7 +247,7 @@ def calculate_ic_series(
         Prediction column name
     actual_col : str
         Actual column name
-    
+
     Returns
     -------
     pd.Series
@@ -297,6 +299,7 @@ def calculate_portfolio_metrics(
     are NOT used by this simplified simulation (top-N by prediction score).
     Full portfolio construction sensitivity requires a complete backtest.
     """
+
     # Simulate top-N portfolio
     def simulate_top_n(group):
         top_n = group.nlargest(n_stocks, pred_col)
@@ -358,7 +361,7 @@ def save_results(
 ):
     """
     Save results to file
-    
+
     Parameters
     ----------
     results : Dict[str, Any]

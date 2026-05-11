@@ -11,6 +11,7 @@ Main functions:
 - factor_risk_analysis: Factor risk decomposition
 - compute_style_factor_returns_real: Fama-MacBeth cross-sectional regression
 """
+
 from __future__ import annotations
 
 import logging
@@ -872,9 +873,7 @@ class SharpeRatio20RiskFactor(FactorBase):
         "使用场景/局限：短期风险调整收益评估，用于动量策略和风险评价"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -911,9 +910,7 @@ class SharpeRatio60RiskFactor(FactorBase):
         "使用场景/局限：中期风险调整收益评估，比20日更平滑"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -950,9 +947,7 @@ class SharpeRatio120RiskFactor(FactorBase):
         "使用场景/局限：长期风险调整收益评估，用于基金绩效评价"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -992,9 +987,7 @@ class Variance20RiskFactor(FactorBase):
         "使用场景/局限：用于短期风险度量和波动率分析"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -1025,9 +1018,7 @@ class Variance60RiskFactor(FactorBase):
         "使用场景/局限：用于中期风险度量和波动率分析"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -1058,9 +1049,7 @@ class Variance120RiskFactor(FactorBase):
         "使用场景/局限：用于长期风险度量和波动率分析"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -1093,9 +1082,7 @@ class Skewness20RiskFactor(FactorBase):
         "使用场景/局限：用于分析收益分布特征和尾部风险"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -1125,9 +1112,7 @@ class Skewness60RiskFactor(FactorBase):
         "使用场景/局限：用于中期收益分布特征分析"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -1157,9 +1142,7 @@ class Skewness120RiskFactor(FactorBase):
         "使用场景/局限：用于长期收益分布特征分析"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -1192,9 +1175,7 @@ class Kurtosis20RiskFactor(FactorBase):
         "使用场景/局限：用于分析极端收益风险（尾部风险）"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -1224,9 +1205,7 @@ class Kurtosis60RiskFactor(FactorBase):
         "使用场景/局限：用于中期尾部风险分析"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -1256,9 +1235,7 @@ class Kurtosis120RiskFactor(FactorBase):
         "使用场景/局限：用于长期尾部风险分析"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(

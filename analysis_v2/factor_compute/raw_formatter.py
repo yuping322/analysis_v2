@@ -1,4 +1,5 @@
 """将原始数据展开为 raw_ 前缀列，附加到因子结果中"""
+
 from __future__ import annotations
 
 import logging
@@ -23,23 +24,35 @@ def format_raw_data(date: str, symbols: list[str]) -> pd.DataFrame:
         if FLATTEN_CONFIG.get("valuation", {}).get("enabled"):
             _format_valuation(row, ds, symbol, date, FLATTEN_CONFIG["valuation"])
         if FLATTEN_CONFIG.get("finance_indicators", {}).get("enabled"):
-            _format_finance_indicators(row, ds, symbol, date, FLATTEN_CONFIG["finance_indicators"])
+            _format_finance_indicators(
+                row, ds, symbol, date, FLATTEN_CONFIG["finance_indicators"]
+            )
         if FLATTEN_CONFIG.get("money_flow", {}).get("enabled"):
             _format_money_flow(row, ds, symbol, date, FLATTEN_CONFIG["money_flow"])
         if FLATTEN_CONFIG.get("north_holdings", {}).get("enabled"):
-            _format_north_holdings(row, ds, symbol, date, FLATTEN_CONFIG["north_holdings"])
+            _format_north_holdings(
+                row, ds, symbol, date, FLATTEN_CONFIG["north_holdings"]
+            )
         if FLATTEN_CONFIG.get("industry", {}).get("enabled"):
             _format_industry(row, ds, symbol, date, FLATTEN_CONFIG["industry"])
         if FLATTEN_CONFIG.get("shareholder", {}).get("enabled"):
             _format_shareholder(row, ds, symbol, date, FLATTEN_CONFIG["shareholder"])
         if FLATTEN_CONFIG.get("analyst_forecast", {}).get("enabled"):
-            _format_analyst_forecast(row, ds, symbol, date, FLATTEN_CONFIG["analyst_forecast"])
+            _format_analyst_forecast(
+                row, ds, symbol, date, FLATTEN_CONFIG["analyst_forecast"]
+            )
         if FLATTEN_CONFIG.get("financial_income", {}).get("enabled"):
-            _format_financial_income(row, ds, symbol, date, FLATTEN_CONFIG["financial_income"])
+            _format_financial_income(
+                row, ds, symbol, date, FLATTEN_CONFIG["financial_income"]
+            )
         if FLATTEN_CONFIG.get("financial_balance", {}).get("enabled"):
-            _format_financial_balance(row, ds, symbol, date, FLATTEN_CONFIG["financial_balance"])
+            _format_financial_balance(
+                row, ds, symbol, date, FLATTEN_CONFIG["financial_balance"]
+            )
         if FLATTEN_CONFIG.get("financial_cashflow", {}).get("enabled"):
-            _format_financial_cashflow(row, ds, symbol, date, FLATTEN_CONFIG["financial_cashflow"])
+            _format_financial_cashflow(
+                row, ds, symbol, date, FLATTEN_CONFIG["financial_cashflow"]
+            )
 
         rows.append(row)
 
@@ -87,7 +100,9 @@ def _format_finance_indicators(row, ds, symbol, date, cfg):
         else:
             logger.debug("raw_finance_indicators: no data for %s on %s", symbol, date)
     except Exception as e:
-        logger.warning("raw_finance_indicators failed for %s on %s: %s", symbol, date, e)
+        logger.warning(
+            "raw_finance_indicators failed for %s on %s: %s", symbol, date, e
+        )
 
 
 def _format_money_flow(row, ds, symbol, date, cfg):

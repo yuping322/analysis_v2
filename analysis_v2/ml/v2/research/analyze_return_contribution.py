@@ -12,6 +12,7 @@
         --data data_cache/ml_data/factors_weekly \
         --out data_cache/temp/research/return_contribution_analysis.csv
 """
+
 from __future__ import annotations
 
 import argparse
@@ -37,6 +38,7 @@ logger = logging.getLogger("return_contribution")
 
 def load_historical_data(data_path: str) -> pd.DataFrame:
     from v2.data.pit_panel import load_dataframe
+
     logger.info(f"加载历史数据: {data_path}")
     df = load_dataframe(data_path)
 
@@ -51,13 +53,19 @@ def load_historical_data(data_path: str) -> pd.DataFrame:
     bad = []
     for d, g in df.groupby("date"):
         valid = g["pchg"].dropna()
-        if len(valid) == 0 or (valid == -1.0).sum() > len(valid) * 0.5 or np.isinf(valid).any():
+        if (
+            len(valid) == 0
+            or (valid == -1.0).sum() > len(valid) * 0.5
+            or np.isinf(valid).any()
+        ):
             bad.append(d)
     if bad:
         logger.warning(f"过滤 {len(bad)} 个异常周")
         df = df[~df["date"].isin(bad)]
 
-    logger.info(f"加载数据: {len(df)} 行, {df['date'].nunique()} 周, {df['stock_id'].nunique()} 只股票")
+    logger.info(
+        f"加载数据: {len(df)} 行, {df['date'].nunique()} 周, {df['stock_id'].nunique()} 只股票"
+    )
     logger.info(f"日期范围: {df['date'].min()} 至 {df['date'].max()}")
 
     return df
@@ -74,16 +82,19 @@ def calculate_gini_coefficient(values: np.ndarray) -> float:
 
     # 计算基尼系数
     cumsum = np.cumsum(sorted_values)
-    gini = (2 * np.sum((np.arange(1, n + 1)) * sorted_values)) / (n * cumsum[-1]) - (n + 1) / n
+    gini = (2 * np.sum((np.arange(1, n + 1)) * sorted_values)) / (n * cumsum[-1]) - (
+        n + 1
+    ) / n
 
     return gini
 
 
-def analyze_strategy_contribution(panel: pd.DataFrame, n_stocks: int,
-                                   strategy_name: str) -> dict:
+def analyze_strategy_contribution(
+    panel: pd.DataFrame, n_stocks: int, strategy_name: str
+) -> dict:
     """
     分析简单规则策略中每支股票的收益贡献
-    
+
     Returns:
         Dict包含：
         - stock_contributions: 每支股票的累计收益贡献
@@ -102,15 +113,17 @@ def analyze_strategy_contribution(panel: pd.DataFrame, n_stocks: int,
 
         # 过滤掉市值为空或异常的股票
         df_valid = df_date[
-            (df_date["circulating_market_cap"].notna()) &
-            (df_date["circulating_market_cap"] > 0)
+            (df_date["circulating_market_cap"].notna())
+            & (df_date["circulating_market_cap"] > 0)
         ]
 
         if len(df_valid) == 0:
             continue
 
         # 选择最小市值的N支股票
-        selected = df_valid.nsmallest(min(n_stocks, len(df_valid)), "circulating_market_cap")
+        selected = df_valid.nsmallest(
+            min(n_stocks, len(df_valid)), "circulating_market_cap"
+        )
 
         # 记录每支股票的收益
         for _, row in selected.iterrows():
@@ -128,13 +141,13 @@ def analyze_strategy_contribution(panel: pd.DataFrame, n_stocks: int,
             "cum_return": cum_return,
             "n_weeks": len(returns),
             "avg_weekly_return": np.mean(returns),
-            "total_contribution": cum_return * len(returns)  # 简化的贡献度计算
+            "total_contribution": cum_return * len(returns),  # 简化的贡献度计算
         }
 
     # 按累计收益排序
-    sorted_stocks = sorted(stock_contributions.items(),
-                          key=lambda x: x[1]["cum_return"],
-                          reverse=True)
+    sorted_stocks = sorted(
+        stock_contributions.items(), key=lambda x: x[1]["cum_return"], reverse=True
+    )
 
     # 计算总收益
     total_return = sum([v["cum_return"] for v in stock_contributions.values()])
@@ -144,27 +157,37 @@ def analyze_strategy_contribution(panel: pd.DataFrame, n_stocks: int,
     for top_n in [1, 3, 5, 10, 20]:
         if len(sorted_stocks) >= top_n:
             top_return = sum([v[1]["cum_return"] for v in sorted_stocks[:top_n]])
-            top_contributions[f"top_{top_n}"] = top_return / total_return if total_return != 0 else 0
+            top_contributions[f"top_{top_n}"] = (
+                top_return / total_return if total_return != 0 else 0
+            )
 
     # 计算基尼系数
     cum_returns = np.array([v["cum_return"] for v in stock_contributions.values()])
     gini = calculate_gini_coefficient(cum_returns)
 
     # 计算正负收益股票比例
-    positive_stocks = sum([1 for v in stock_contributions.values() if v["cum_return"] > 0])
-    positive_ratio = positive_stocks / len(stock_contributions) if len(stock_contributions) > 0 else 0
+    positive_stocks = sum(
+        [1 for v in stock_contributions.values() if v["cum_return"] > 0]
+    )
+    positive_ratio = (
+        positive_stocks / len(stock_contributions)
+        if len(stock_contributions) > 0
+        else 0
+    )
 
     # 输出统计信息
     logger.info(f"  总股票数: {len(stock_contributions)}")
-    logger.info(f"  正收益股票: {positive_stocks} ({positive_ratio*100:.1f}%)")
+    logger.info(f"  正收益股票: {positive_stocks} ({positive_ratio * 100:.1f}%)")
     logger.info(f"  基尼系数: {gini:.4f}")
 
     if len(sorted_stocks) > 0:
         logger.info("\n  Top 10 贡献股票:")
         for i, (stock_id, contrib) in enumerate(sorted_stocks[:10], 1):
             pct = contrib["cum_return"] / total_return * 100 if total_return != 0 else 0
-            logger.info(f"    {i}. {stock_id}: 累计收益={contrib['cum_return']*100:.2f}%, "
-                       f"贡献占比={pct:.2f}%, 持有周数={contrib['n_weeks']}")
+            logger.info(
+                f"    {i}. {stock_id}: 累计收益={contrib['cum_return'] * 100:.2f}%, "
+                f"贡献占比={pct:.2f}%, 持有周数={contrib['n_weeks']}"
+            )
 
     return {
         "strategy_name": strategy_name,
@@ -174,15 +197,20 @@ def analyze_strategy_contribution(panel: pd.DataFrame, n_stocks: int,
         "gini_coefficient": gini,
         "positive_ratio": positive_ratio,
         **top_contributions,
-        "top_10_stocks": sorted_stocks[:10] if len(sorted_stocks) >= 10 else sorted_stocks
+        "top_10_stocks": sorted_stocks[:10]
+        if len(sorted_stocks) >= 10
+        else sorted_stocks,
     }
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("--data", required=True, help="历史训练数据CSV文件")
-    parser.add_argument("--out", default="data_cache/temp/research/return_contribution_analysis.csv")
+    parser.add_argument(
+        "--out", default="data_cache/temp/research/return_contribution_analysis.csv"
+    )
 
     args = parser.parse_args()
 
@@ -208,16 +236,20 @@ def main():
     logger.info("收益贡献度对比分析")
     logger.info("=" * 100)
 
-    print(f"\n{'策略':<30} | {'实际股票数':<10} | {'基尼系数':<10} | {'正收益比例':<10} | "
-          f"{'Top1贡献':<10} | {'Top5贡献':<10} | {'Top10贡献':<10}")
+    print(
+        f"\n{'策略':<30} | {'实际股票数':<10} | {'基尼系数':<10} | {'正收益比例':<10} | "
+        f"{'Top1贡献':<10} | {'Top5贡献':<10} | {'Top10贡献':<10}"
+    )
     print("-" * 120)
 
     for result in results:
-        print(f"{result['strategy_name']:<30} | {result['n_stocks_actual']:<10} | "
-              f"{result['gini_coefficient']:<10.4f} | {result['positive_ratio']*100:<9.1f}% | "
-              f"{result.get('top_1', 0)*100:<9.1f}% | "
-              f"{result.get('top_5', 0)*100:<9.1f}% | "
-              f"{result.get('top_10', 0)*100:<9.1f}%")
+        print(
+            f"{result['strategy_name']:<30} | {result['n_stocks_actual']:<10} | "
+            f"{result['gini_coefficient']:<10.4f} | {result['positive_ratio'] * 100:<9.1f}% | "
+            f"{result.get('top_1', 0) * 100:<9.1f}% | "
+            f"{result.get('top_5', 0) * 100:<9.1f}% | "
+            f"{result.get('top_10', 0) * 100:<9.1f}%"
+        )
 
     # 保存详细结果
     output_path = Path(args.out)
@@ -226,19 +258,21 @@ def main():
     # 保存汇总数据
     summary_data = []
     for result in results:
-        summary_data.append({
-            "strategy_name": result["strategy_name"],
-            "n_stocks_target": result["n_stocks_target"],
-            "n_stocks_actual": result["n_stocks_actual"],
-            "total_return": result["total_return"],
-            "gini_coefficient": result["gini_coefficient"],
-            "positive_ratio": result["positive_ratio"],
-            "top_1_contribution": result.get("top_1", 0),
-            "top_3_contribution": result.get("top_3", 0),
-            "top_5_contribution": result.get("top_5", 0),
-            "top_10_contribution": result.get("top_10", 0),
-            "top_20_contribution": result.get("top_20", 0),
-        })
+        summary_data.append(
+            {
+                "strategy_name": result["strategy_name"],
+                "n_stocks_target": result["n_stocks_target"],
+                "n_stocks_actual": result["n_stocks_actual"],
+                "total_return": result["total_return"],
+                "gini_coefficient": result["gini_coefficient"],
+                "positive_ratio": result["positive_ratio"],
+                "top_1_contribution": result.get("top_1", 0),
+                "top_3_contribution": result.get("top_3", 0),
+                "top_5_contribution": result.get("top_5", 0),
+                "top_10_contribution": result.get("top_10", 0),
+                "top_20_contribution": result.get("top_20", 0),
+            }
+        )
 
     df_summary = pd.DataFrame(summary_data)
     df_summary.to_csv(output_path, index=False, encoding="utf-8-sig")
@@ -256,16 +290,22 @@ def main():
             f.write("-" * 100 + "\n")
             f.write(f"实际股票数: {result['n_stocks_actual']}\n")
             f.write(f"基尼系数: {result['gini_coefficient']:.4f}\n")
-            f.write(f"正收益股票比例: {result['positive_ratio']*100:.1f}%\n\n")
+            f.write(f"正收益股票比例: {result['positive_ratio'] * 100:.1f}%\n\n")
 
             f.write("Top 10 贡献股票:\n")
             for i, (stock_id, contrib) in enumerate(result["top_10_stocks"], 1):
-                pct = contrib["cum_return"] / result["total_return"] * 100 if result["total_return"] != 0 else 0
-                f.write(f"  {i:2d}. {stock_id}: "
-                       f"累计收益={contrib['cum_return']*100:>8.2f}%, "
-                       f"贡献占比={pct:>6.2f}%, "
-                       f"持有周数={contrib['n_weeks']:>4d}, "
-                       f"周均收益={contrib['avg_weekly_return']*100:>6.2f}%\n")
+                pct = (
+                    contrib["cum_return"] / result["total_return"] * 100
+                    if result["total_return"] != 0
+                    else 0
+                )
+                f.write(
+                    f"  {i:2d}. {stock_id}: "
+                    f"累计收益={contrib['cum_return'] * 100:>8.2f}%, "
+                    f"贡献占比={pct:>6.2f}%, "
+                    f"持有周数={contrib['n_weeks']:>4d}, "
+                    f"周均收益={contrib['avg_weekly_return'] * 100:>6.2f}%\n"
+                )
             f.write("\n")
 
     logger.info(f"详细结果已保存: {detail_path}")
@@ -280,19 +320,23 @@ def main():
         f.write("| 策略 | 实际股票数 | 基尼系数 | Top1贡献 | Top5贡献 | Top10贡献 |\n")
         f.write("|------|-----------|---------|---------|---------|----------|\n")
         for result in results:
-            f.write(f"| {result['strategy_name']} | {result['n_stocks_actual']} | "
-                   f"{result['gini_coefficient']:.4f} | "
-                   f"{result.get('top_1', 0)*100:.1f}% | "
-                   f"{result.get('top_5', 0)*100:.1f}% | "
-                   f"{result.get('top_10', 0)*100:.1f}% |\n")
+            f.write(
+                f"| {result['strategy_name']} | {result['n_stocks_actual']} | "
+                f"{result['gini_coefficient']:.4f} | "
+                f"{result.get('top_1', 0) * 100:.1f}% | "
+                f"{result.get('top_5', 0) * 100:.1f}% | "
+                f"{result.get('top_10', 0) * 100:.1f}% |\n"
+            )
 
         f.write("\n### 2. 正负收益分布\n\n")
         f.write("| 策略 | 正收益股票比例 | 负收益股票比例 |\n")
         f.write("|------|--------------|---------------|\n")
         for result in results:
-            f.write(f"| {result['strategy_name']} | "
-                   f"{result['positive_ratio']*100:.1f}% | "
-                   f"{(1-result['positive_ratio'])*100:.1f}% |\n")
+            f.write(
+                f"| {result['strategy_name']} | "
+                f"{result['positive_ratio'] * 100:.1f}% | "
+                f"{(1 - result['positive_ratio']) * 100:.1f}% |\n"
+            )
 
         f.write("\n### 3. 关键洞察\n\n")
         f.write("#### 基尼系数解读\n")
@@ -309,19 +353,25 @@ def main():
             f.write(f"### {result['strategy_name']}\n\n")
             f.write(f"- **实际股票数**: {result['n_stocks_actual']}\n")
             f.write(f"- **基尼系数**: {result['gini_coefficient']:.4f}\n")
-            f.write(f"- **正收益股票比例**: {result['positive_ratio']*100:.1f}%\n")
-            f.write(f"- **Top1贡献**: {result.get('top_1', 0)*100:.1f}%\n")
-            f.write(f"- **Top5贡献**: {result.get('top_5', 0)*100:.1f}%\n")
-            f.write(f"- **Top10贡献**: {result.get('top_10', 0)*100:.1f}%\n\n")
+            f.write(f"- **正收益股票比例**: {result['positive_ratio'] * 100:.1f}%\n")
+            f.write(f"- **Top1贡献**: {result.get('top_1', 0) * 100:.1f}%\n")
+            f.write(f"- **Top5贡献**: {result.get('top_5', 0) * 100:.1f}%\n")
+            f.write(f"- **Top10贡献**: {result.get('top_10', 0) * 100:.1f}%\n\n")
 
             f.write("**Top 10 贡献股票**:\n\n")
             f.write("| 排名 | 股票代码 | 累计收益 | 贡献占比 | 持有周数 | 周均收益 |\n")
             f.write("|------|---------|---------|---------|---------|----------|\n")
             for i, (stock_id, contrib) in enumerate(result["top_10_stocks"], 1):
-                pct = contrib["cum_return"] / result["total_return"] * 100 if result["total_return"] != 0 else 0
-                f.write(f"| {i} | {stock_id} | {contrib['cum_return']*100:.2f}% | "
-                       f"{pct:.2f}% | {contrib['n_weeks']} | "
-                       f"{contrib['avg_weekly_return']*100:.2f}% |\n")
+                pct = (
+                    contrib["cum_return"] / result["total_return"] * 100
+                    if result["total_return"] != 0
+                    else 0
+                )
+                f.write(
+                    f"| {i} | {stock_id} | {contrib['cum_return'] * 100:.2f}% | "
+                    f"{pct:.2f}% | {contrib['n_weeks']} | "
+                    f"{contrib['avg_weekly_return'] * 100:.2f}% |\n"
+                )
             f.write("\n")
 
     logger.info(f"分析报告已保存: {report_path}")

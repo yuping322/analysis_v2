@@ -1,6 +1,7 @@
 """
 Fast factor pool evaluation — vectorised computation & rank-IC assessment.
 """
+
 from __future__ import annotations
 
 import glob
@@ -28,23 +29,51 @@ def load_raw_data(cache_dir, start, end):
             f = os.path.join(d, fname)
             if os.path.exists(f):
                 date_str = d.split("date=")[1]
-                df = pd.read_parquet(f, columns=["symbol","open","high","low","close","volume","amount"])
+                df = pd.read_parquet(
+                    f,
+                    columns=[
+                        "symbol",
+                        "open",
+                        "high",
+                        "low",
+                        "close",
+                        "volume",
+                        "amount",
+                    ],
+                )
                 df["date"] = date_str
                 dfs.append(df)
                 break
     ohlcv = pd.concat(dfs, ignore_index=True) if dfs else None
     if ohlcv is not None:
-        logger.info(f"OHLCV: {len(ohlcv)} rows, {ohlcv['symbol'].nunique()} syms, {ohlcv['date'].nunique()} days ({time.time()-t0:.1f}s)")
+        logger.info(
+            f"OHLCV: {len(ohlcv)} rows, {ohlcv['symbol'].nunique()} syms, {ohlcv['date'].nunique()} days ({time.time() - t0:.1f}s)"
+        )
 
     vdirs = sorted(glob.glob(str(base / "stock_valuation" / "date=*")))
     vdirs = [d for d in vdirs if start <= d.split("date=")[1] <= end]
     vdfs = []
     for d in vdirs:
         date_str = d.split("date=")[1]
-        for fname in ("data.parquet", "part_0000.parquet", "part_0001.parquet", "part_0002.parquet", "part_0003.parquet", "part_0004.parquet"):
+        for fname in (
+            "data.parquet",
+            "part_0000.parquet",
+            "part_0001.parquet",
+            "part_0002.parquet",
+            "part_0003.parquet",
+            "part_0004.parquet",
+        ):
             fpath = os.path.join(d, fname)
             if os.path.exists(fpath):
-                df = pd.read_parquet(fpath, columns=["symbol","pe_ratio","market_cap","circulating_market_cap"])
+                df = pd.read_parquet(
+                    fpath,
+                    columns=[
+                        "symbol",
+                        "pe_ratio",
+                        "market_cap",
+                        "circulating_market_cap",
+                    ],
+                )
                 df["date"] = date_str
                 vdfs.append(df)
                 break
@@ -52,7 +81,11 @@ def load_raw_data(cache_dir, start, end):
     logger.info(f"Valuation: {len(val) if val is not None else 0} rows")
 
     def pivot(df, col):
-        return df.pivot_table(index="date", columns="symbol", values=col).sort_index().astype(float)
+        return (
+            df.pivot_table(index="date", columns="symbol", values=col)
+            .sort_index()
+            .astype(float)
+        )
 
     c = pivot(ohlcv, "close")
     o = pivot(ohlcv, "open")
@@ -62,7 +95,14 @@ def load_raw_data(cache_dir, start, end):
     a = pivot(ohlcv, "amount")
 
     avg_close = c.mean().sort_values(ascending=False)
-    top = avg_close.head(800).index.intersection(o.columns).intersection(h.columns).intersection(l.columns).intersection(v.columns).intersection(a.columns)
+    top = (
+        avg_close.head(800)
+        .index.intersection(o.columns)
+        .intersection(h.columns)
+        .intersection(l.columns)
+        .intersection(v.columns)
+        .intersection(a.columns)
+    )
     c, o, h, l, v, a = [x[x.columns.intersection(top)] for x in [c, o, h, l, v, a]]
 
     rets = c.pct_change().shift(-1)
@@ -70,10 +110,24 @@ def load_raw_data(cache_dir, start, end):
     pe = None
     mc = None
     if val is not None:
-        pe = pivot(val, "pe_ratio")[c.columns.intersection(pivot(val, "pe_ratio").columns)] if "pe_ratio" in val.columns else None
-        mc = pivot(val, "market_cap")[c.columns.intersection(pivot(val, "market_cap").columns)] if "market_cap" in val.columns else None
+        pe = (
+            pivot(val, "pe_ratio")[
+                c.columns.intersection(pivot(val, "pe_ratio").columns)
+            ]
+            if "pe_ratio" in val.columns
+            else None
+        )
+        mc = (
+            pivot(val, "market_cap")[
+                c.columns.intersection(pivot(val, "market_cap").columns)
+            ]
+            if "market_cap" in val.columns
+            else None
+        )
 
-    logger.info(f"Aligned: {len(c)} days x{c.shape[1]} stocks ({time.time()-t0:.1f}s)")
+    logger.info(
+        f"Aligned: {len(c)} days x{c.shape[1]} stocks ({time.time() - t0:.1f}s)"
+    )
     return c, o, h, l, v, a, rets, pe, mc
 
 
@@ -84,7 +138,8 @@ def make_factors(c, o, h, l, v, a, pe, mc):
     panels = {}
 
     def reg(name, panel):
-        if panel is None: return
+        if panel is None:
+            return
         if not isinstance(panel, pd.DataFrame):
             panel = panel.to_frame()
         panel = panel.reindex(index=c.index, columns=c.columns).fillna(0)
@@ -120,13 +175,18 @@ def make_factors(c, o, h, l, v, a, pe, mc):
         reg(f"amount_ma_{w}", a.rolling(w).mean())
 
     for w in [5, 10, 20, 60, 120]:
-        reg(f"volatility_{w}", rets.rolling(w, min_periods=max(5, w//4)).std().fillna(0))
+        reg(
+            f"volatility_{w}",
+            rets.rolling(w, min_periods=max(5, w // 4)).std().fillna(0),
+        )
     tr1 = h.values - l.values
     tr2 = np.abs(h.values - c.shift(1).values)
     tr3 = np.abs(l.values - c.shift(1).values)
-    tr = pd.DataFrame(np.maximum(np.maximum(tr1, tr2), tr3), index=h.index, columns=h.columns)
-    reg("atr_14", tr.ewm(alpha=1/14, adjust=False).mean().fillna(0))
-    reg("atr_6", tr.ewm(alpha=1/6, adjust=False).mean().fillna(0))
+    tr = pd.DataFrame(
+        np.maximum(np.maximum(tr1, tr2), tr3), index=h.index, columns=h.columns
+    )
+    reg("atr_14", tr.ewm(alpha=1 / 14, adjust=False).mean().fillna(0))
+    reg("atr_6", tr.ewm(alpha=1 / 6, adjust=False).mean().fillna(0))
 
     for w in [3, 5, 10, 20, 60, 120]:
         reg(f"momentum_{w}", c.pct_change(w).fillna(0))
@@ -143,7 +203,8 @@ def make_factors(c, o, h, l, v, a, pe, mc):
         rsv = safe_div(c - ll, hh - ll) * 100
         k = rsv.ewm(com=2).mean().fillna(50)
         d = k.ewm(com=2).mean().fillna(50)
-        reg(f"kdj_k_{name}", k); reg(f"kdj_d_{name}", d)
+        reg(f"kdj_k_{name}", k)
+        reg(f"kdj_d_{name}", d)
         reg(f"kdj_j_{name}", (3 * k - 2 * d).fillna(50))
 
     for w in [20, 60]:
@@ -154,25 +215,35 @@ def make_factors(c, o, h, l, v, a, pe, mc):
         reg(f"boll_lower_{w}", ma - 2 * std)
 
     e12, e26 = c.ewm(span=12).mean(), c.ewm(span=26).mean()
-    dif = e12 - e26; dea = dif.ewm(span=9).mean()
-    reg("macd_dif", dif); reg("macd_dea", dea)
+    dif = e12 - e26
+    dea = dif.ewm(span=9).mean()
+    reg("macd_dif", dif)
+    reg("macd_dea", dea)
     reg("macd_hist", (2 * (dif - dea)))
 
     reg("vwap", safe_div(a, v))
     reg("volume_ratio", safe_div(v, v.rolling(5).mean()))
     reg("amount_ratio", safe_div(a, a.rolling(5).mean()))
     for w in [60, 120]:
-        reg(f"dvol_{w}", safe_div(a, a.rolling(w, min_periods=max(10, w//6)).mean()))
+        reg(f"dvol_{w}", safe_div(a, a.rolling(w, min_periods=max(10, w // 6)).mean()))
 
     tp = (h + l + c) / 3
     raw_mf = tp * v
     pos_mf = raw_mf.where(rets > 0, 0).rolling(14).sum()
     neg_mf = raw_mf.where(rets < 0, 0).rolling(14).sum()
     reg("mfi_14", (100 - 100 / (1 + safe_div(pos_mf, neg_mf))).fillna(50))
-    reg("cmf_20", ((tp - tp.rolling(20).mean()) * v).rolling(20).sum().div(v.rolling(20).sum().replace(0, np.nan)).fillna(0))
+    reg(
+        "cmf_20",
+        ((tp - tp.rolling(20).mean()) * v)
+        .rolling(20)
+        .sum()
+        .div(v.rolling(20).sum().replace(0, np.nan))
+        .fillna(0),
+    )
 
     obv = (v * np.sign(rets.fillna(0))).cumsum()
-    reg("obv", obv); reg("obv_ma_20", obv.rolling(20).mean())
+    reg("obv", obv)
+    reg("obv_ma_20", obv.rolling(20).mean())
 
     hl = h - l
     hl_s = hl.replace(0, np.nan)
@@ -187,8 +258,8 @@ def make_factors(c, o, h, l, v, a, pe, mc):
         reg(f"return_{w}", c.pct_change(w))
 
     for w in [20, 60, 120]:
-        reg(f"skew_{w}", rets.rolling(w, min_periods=max(10, w//3)).skew())
-        reg(f"kurt_{w}", rets.rolling(w, min_periods=max(10, w//3)).kurt())
+        reg(f"skew_{w}", rets.rolling(w, min_periods=max(10, w // 3)).skew())
+        reg(f"kurt_{w}", rets.rolling(w, min_periods=max(10, w // 3)).kurt())
 
     for w in [20, 60]:
         trend = (c - c.shift(w)).abs()
@@ -208,23 +279,39 @@ def make_factors(c, o, h, l, v, a, pe, mc):
         reg(f"sharpe_{w}", safe_div(rets.rolling(w).mean(), rets.rolling(w).std()))
 
     def aroon(high, low, w):
-        up = high.rolling(w).apply(lambda x: (w - 1 - x.values.argmax()) / (w - 1) * 100 if len(x) == w else np.nan, raw=False)
-        dn = low.rolling(w).apply(lambda x: (w - 1 - x.values.argmin()) / (w - 1) * 100 if len(x) == w else np.nan, raw=False)
+        up = high.rolling(w).apply(
+            lambda x: (w - 1 - x.values.argmax()) / (w - 1) * 100
+            if len(x) == w
+            else np.nan,
+            raw=False,
+        )
+        dn = low.rolling(w).apply(
+            lambda x: (w - 1 - x.values.argmin()) / (w - 1) * 100
+            if len(x) == w
+            else np.nan,
+            raw=False,
+        )
         return up, dn
+
     for w in [14, 25]:
         au, ad = aroon(c, c, w)
-        reg(f"aroon_up_{w}", au); reg(f"aroon_down_{w}", ad)
+        reg(f"aroon_up_{w}", au)
+        reg(f"aroon_down_{w}", ad)
         reg(f"aroon_osc_{w}", (au - ad).fillna(0))
 
-    t1 = c.ewm(span=12).mean(); t2 = t1.ewm(span=12).mean(); t3 = t2.ewm(span=12).mean()
+    t1 = c.ewm(span=12).mean()
+    t2 = t1.ewm(span=12).mean()
+    t3 = t2.ewm(span=12).mean()
     reg("trix", t3.pct_change())
 
     for w in [14, 20]:
-        hh = h.rolling(w).max(); ll = l.rolling(w).min()
+        hh = h.rolling(w).max()
+        ll = l.rolling(w).min()
         reg(f"williams_r_{w}", safe_div(hh - c, hh - ll) * -100)
 
     for w in [20, 60, 120]:
-        hh = c.rolling(w).max(); ll = c.rolling(w).min()
+        hh = c.rolling(w).max()
+        ll = c.rolling(w).min()
         reg(f"dist_high_{w}", safe_div(hh - c, c))
         reg(f"dist_low_{w}", safe_div(c - ll, ll))
 
@@ -236,7 +323,7 @@ def make_factors(c, o, h, l, v, a, pe, mc):
         reg("pe_inv", (1.0 / pe.replace([np.inf, -np.inf, 0], np.nan)).fillna(0))
         reg("pe_log", np.log(pe.replace(0, np.nan).clip(lower=1)).fillna(0))
 
-    logger.info(f"Built {len(panels)} factor panels ({time.time()-t0:.1f}s)")
+    logger.info(f"Built {len(panels)} factor panels ({time.time() - t0:.1f}s)")
     return panels
 
 
@@ -274,39 +361,70 @@ def fast_ic_eval(panels, rets, min_dates=20, min_stocks=50):
             spread = (q5_ret - q1_ret).dropna()
             spr_mean = float(spread.mean())
             spr_ann = spr_mean * 252
-            spr_t = float(spread.mean() / (spread.std(ddof=1) / np.sqrt(len(spread)))) if len(spread) > 1 and spread.std() > 1e-10 else 0.0
-            max_dd = float((1 + spread).cumprod().div((1 + spread).cumprod().cummax()).sub(1).min())
+            spr_t = (
+                float(spread.mean() / (spread.std(ddof=1) / np.sqrt(len(spread))))
+                if len(spread) > 1 and spread.std() > 1e-10
+                else 0.0
+            )
+            max_dd = float(
+                (1 + spread).cumprod().div((1 + spread).cumprod().cummax()).sub(1).min()
+            )
         except Exception:
             spr_mean = spr_ann = spr_t = max_dd = 0.0
 
-        roll_ic_std = float(rank_ic.rolling(60).std().mean()) if len(rank_ic) >= 60 else float(rank_ic.std())
+        roll_ic_std = (
+            float(rank_ic.rolling(60).std().mean())
+            if len(rank_ic) >= 60
+            else float(rank_ic.std())
+        )
 
         pos_mean = f.abs().mean(axis=1).mean()
-        turnover = float(f.diff().abs().mean(axis=1).mean() / pos_mean) if pos_mean > 1e-10 else 0.0
+        turnover = (
+            float(f.diff().abs().mean(axis=1).mean() / pos_mean)
+            if pos_mean > 1e-10
+            else 0.0
+        )
 
-        score = min(100, max(0,
-            abs(ic_mean) * 200 * 0.35 +
-            abs(ic_ir) / 0.3 * 100 * 0.30 +
-            abs(spr_mean) * 10000 * 0.20 +
-            max(0, 100 - roll_ic_std * 200) * 0.15
-        ))
+        score = min(
+            100,
+            max(
+                0,
+                abs(ic_mean) * 200 * 0.35
+                + abs(ic_ir) / 0.3 * 100 * 0.30
+                + abs(spr_mean) * 10000 * 0.20
+                + max(0, 100 - roll_ic_std * 200) * 0.15,
+            ),
+        )
 
-        records.append({
-            "factor": name, "n_dates": len(rank_ic), "n_stocks": f.shape[1],
-            "ic_mean": ic_mean, "ic_std": ic_std, "ic_ir": ic_ir,
-            "ic_pos_ratio": ic_pos, "ic_pvalue": round(ic_pval, 6),
-            "ic_decay": ic_decay, "spread_return": spr_mean,
-            "annualized_spread": spr_ann, "spread_t_stat": spr_t,
-            "max_drawdown": max_dd, "turnover": turnover, "score": score,
-        })
+        records.append(
+            {
+                "factor": name,
+                "n_dates": len(rank_ic),
+                "n_stocks": f.shape[1],
+                "ic_mean": ic_mean,
+                "ic_std": ic_std,
+                "ic_ir": ic_ir,
+                "ic_pos_ratio": ic_pos,
+                "ic_pvalue": round(ic_pval, 6),
+                "ic_decay": ic_decay,
+                "spread_return": spr_mean,
+                "annualized_spread": spr_ann,
+                "spread_t_stat": spr_t,
+                "max_drawdown": max_dd,
+                "turnover": turnover,
+                "score": score,
+            }
+        )
 
         if (idx + 1) % 50 == 0:
-            logger.info(f"  [{idx+1}/{len(names)}] {name}: IC={ic_mean:.4f} IR={ic_ir:.4f} ({time.time()-t0:.0f}s)")
+            logger.info(
+                f"  [{idx + 1}/{len(names)}] {name}: IC={ic_mean:.4f} IR={ic_ir:.4f} ({time.time() - t0:.0f}s)"
+            )
 
     df = pd.DataFrame(records)
     if len(df) > 0:
         df = df.sort_values("score", ascending=False).reset_index(drop=True)
-    logger.info(f"Evaluated {len(df)} factors ({time.time()-t0:.1f}s total)")
+    logger.info(f"Evaluated {len(df)} factors ({time.time() - t0:.1f}s total)")
     return df
 
 
@@ -331,7 +449,9 @@ def _load_cached_factors(cache_dir, c, panels, start_date=None, end_date=None):
                 filtered_fp.append(f)
         all_fp = filtered_fp
 
-    logger.info(f"Found {len(all_fp)} cached factor files (date-filtered to {start_date}~{end_date})")
+    logger.info(
+        f"Found {len(all_fp)} cached factor files (date-filtered to {start_date}~{end_date})"
+    )
     fdfs = []
     for f in sorted(all_fp):
         try:
@@ -339,11 +459,51 @@ def _load_cached_factors(cache_dir, c, panels, start_date=None, end_date=None):
         except Exception:
             pass
     if fdfs:
-        fdf = pd.concat(fdfs, ignore_index=True).drop_duplicates(subset=["date","symbol"])
+        fdf = pd.concat(fdfs, ignore_index=True).drop_duplicates(
+            subset=["date", "symbol"]
+        )
         if start_date and end_date:
             fdf["date"] = pd.to_datetime(fdf["date"])
-            fdf = fdf[(fdf["date"] >= pd.to_datetime(start_date)) & (fdf["date"] <= pd.to_datetime(end_date))]
-        raw_cols = {"date","symbol"} | {c for c in fdf.columns if c.startswith("raw_") or c in ("agriculture_forestry_fishery","mining","chemical","steel","nonferrous_metals","electronics","automobile","household_appliances","food_beverage","textile_apparel","light_manufacturing","pharmaceutical_biotech","utilities","transportation","real_estate","retail_trade","social_services","banking","nonbank_finance","building_materials","building_decoration","power_equipment","national_defense","computer","media","communications","machinery","environmental_protection")}
+            fdf = fdf[
+                (fdf["date"] >= pd.to_datetime(start_date))
+                & (fdf["date"] <= pd.to_datetime(end_date))
+            ]
+        raw_cols = {"date", "symbol"} | {
+            c
+            for c in fdf.columns
+            if c.startswith("raw_")
+            or c
+            in (
+                "agriculture_forestry_fishery",
+                "mining",
+                "chemical",
+                "steel",
+                "nonferrous_metals",
+                "electronics",
+                "automobile",
+                "household_appliances",
+                "food_beverage",
+                "textile_apparel",
+                "light_manufacturing",
+                "pharmaceutical_biotech",
+                "utilities",
+                "transportation",
+                "real_estate",
+                "retail_trade",
+                "social_services",
+                "banking",
+                "nonbank_finance",
+                "building_materials",
+                "building_decoration",
+                "power_equipment",
+                "national_defense",
+                "computer",
+                "media",
+                "communications",
+                "machinery",
+                "environmental_protection",
+            )
+        }
         cached_cols = [c for c in fdf.columns if c not in raw_cols]
         for col in cached_cols:
             if col not in panels:
@@ -362,7 +522,11 @@ def run_factor_pool(
     min_dates: int = 20,
     min_stocks: int = 50,
 ) -> pd.DataFrame:
-    out_dir = Path(__file__).resolve().parent.parent.parent / "evaluation_results" / "factor_pool_scan"
+    out_dir = (
+        Path(__file__).resolve().parent.parent.parent
+        / "evaluation_results"
+        / "factor_pool_scan"
+    )
     os.makedirs(out_dir, exist_ok=True)
 
     logger.info("Loading raw data...")

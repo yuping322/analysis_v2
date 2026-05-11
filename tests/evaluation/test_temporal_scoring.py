@@ -1,4 +1,5 @@
 """Tests for temporal scoring."""
+
 import numpy as np
 import pandas as pd
 
@@ -20,7 +21,13 @@ def test_temporal_score_config():
 
 def test_factor_score():
     s = pd.Series([1, 2, 3])
-    fs = FactorScore(factor_name="momentum", raw_values=s, normalized_values=s, scores=s, score_components={"norm": s})
+    fs = FactorScore(
+        factor_name="momentum",
+        raw_values=s,
+        normalized_values=s,
+        scores=s,
+        score_components={"norm": s},
+    )
     assert fs.factor_name == "momentum"
     assert len(fs.raw_values) == 3
 

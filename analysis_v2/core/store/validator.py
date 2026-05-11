@@ -84,7 +84,9 @@ class SchemaValidator:
                 )
         return errors
 
-    def validate_and_cast(self, df: pd.DataFrame, primary_key: list[str] | None = None) -> pd.DataFrame:
+    def validate_and_cast(
+        self, df: pd.DataFrame, primary_key: list[str] | None = None
+    ) -> pd.DataFrame:
         errors = self.validate(df)
         if errors:
             raise SchemaValidationError(self.table, errors)
@@ -111,9 +113,13 @@ class SchemaValidator:
         if target_type in ("string",):
             return series.astype(str).astype(object)
         if target_type in ("int64", "int32"):
-            return pd.to_numeric(series, errors="coerce").astype("Int64" if target_type == "int64" else "Int32")
+            return pd.to_numeric(series, errors="coerce").astype(
+                "Int64" if target_type == "int64" else "Int32"
+            )
         if target_type in ("float64", "float32"):
-            return pd.to_numeric(series, errors="coerce").astype("float64" if target_type == "float64" else "float32")
+            return pd.to_numeric(series, errors="coerce").astype(
+                "float64" if target_type == "float64" else "float32"
+            )
         if target_type in ("date", "date64"):
             return pd.to_datetime(series)
         if target_type in ("timestamp", "datetime"):
@@ -167,7 +173,9 @@ def infer_schema(df: pd.DataFrame) -> dict[str, str]:
     return schema
 
 
-def normalize_date_columns(df: pd.DataFrame, columns: list[str] | None = None) -> pd.DataFrame:
+def normalize_date_columns(
+    df: pd.DataFrame, columns: list[str] | None = None
+) -> pd.DataFrame:
     result = df.copy()
     cols = columns if columns is not None else result.columns.tolist()
     for col in cols:

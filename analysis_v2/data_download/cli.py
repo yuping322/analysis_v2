@@ -19,6 +19,7 @@
     python -m analysis_v2.data_download.cli --verify
     python -m analysis_v2.data_download.cli --fill-gaps
 """
+
 from __future__ import annotations
 
 import argparse
@@ -35,6 +36,7 @@ def _get_default_symbols_for_backfill():
     """获取backfill模式下的默认股票列表（商业900支）"""
     try:
         from analysis_v2.core.symbols import get_commercial_symbols
+
         return get_commercial_symbols()[:900]
     except Exception:
         return DEFAULT_SYMBOLS
@@ -46,17 +48,34 @@ def main():
     parser.add_argument("--start", type=str, help="开始日期 YYYY-MM-DD（范围模式）")
     parser.add_argument("--end", type=str, help="结束日期 YYYY-MM-DD（范围模式）")
     parser.add_argument("--backfill", action="store_true", help="全量回填模式")
-    parser.add_argument("--years", type=int, default=BACKFILL_YEARS, help=f"回填年数（默认{BACKFILL_YEARS}年）")
+    parser.add_argument(
+        "--years",
+        type=int,
+        default=BACKFILL_YEARS,
+        help=f"回填年数（默认{BACKFILL_YEARS}年）",
+    )
     parser.add_argument("--table", action="append", help="只处理指定表")
     parser.add_argument("--force", action="store_true", help="强制刷新（忽略缓存）")
-    parser.add_argument("--symbols", type=str, nargs="*", help="股票代码列表，默认全市场")
+    parser.add_argument(
+        "--symbols", type=str, nargs="*", help="股票代码列表，默认全市场"
+    )
     parser.add_argument("--verbose", action="store_true", help="详细日志")
-    parser.add_argument("--clean", action="store_true", help="清理垃圾数据（part残留/错位数据/过期锁）")
-    parser.add_argument("--migrate", action="store_true", help="迁移旧 flat 格式 → 新分区格式")
-    parser.add_argument("--dry-run", action="store_true", help="预览模式（配合 --clean / --migrate）")
+    parser.add_argument(
+        "--clean", action="store_true", help="清理垃圾数据（part残留/错位数据/过期锁）"
+    )
+    parser.add_argument(
+        "--migrate", action="store_true", help="迁移旧 flat 格式 → 新分区格式"
+    )
+    parser.add_argument(
+        "--dry-run", action="store_true", help="预览模式（配合 --clean / --migrate）"
+    )
     parser.add_argument("--verify", action="store_true", help="校验本地 symbol 完整性")
-    parser.add_argument("--fill-gaps", action="store_true", help="补充缺失的 symbol 数据")
-    parser.add_argument("--days", type=int, default=5, help="最近 N 天（配合 --verify / --fill-gaps）")
+    parser.add_argument(
+        "--fill-gaps", action="store_true", help="补充缺失的 symbol 数据"
+    )
+    parser.add_argument(
+        "--days", type=int, default=5, help="最近 N 天（配合 --verify / --fill-gaps）"
+    )
     parser.add_argument(
         "--merge",
         action="store_true",
@@ -74,8 +93,8 @@ def main():
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     )
 
-    from analysis_v2.data.router import AutoDataSource
     from analysis_v2.data.abstract_data_source import DataSourceContext
+    from analysis_v2.data.router import AutoDataSource
 
     def _shutdown(signum, frame):
         logging.warning("Received signal %d, shutting down...", signum)
@@ -111,11 +130,18 @@ def main():
             tables = args.table
             results = fetcher.verify_completeness(tables=tables, days=args.days)
             for r in results:
-                status = "OK" if r["missing_count"] == 0 else f"MISSING {r['missing_count']}"
+                status = (
+                    "OK" if r["missing_count"] == 0 else f"MISSING {r['missing_count']}"
+                )
                 logger = logging.getLogger(__name__)
-                logger.info("  %s %s: %d/%d symbols [%s]",
-                            r["table"], r["date"],
-                            r["total_local"], r["total_full"], status)
+                logger.info(
+                    "  %s %s: %d/%d symbols [%s]",
+                    r["table"],
+                    r["date"],
+                    r["total_local"],
+                    r["total_full"],
+                    status,
+                )
                 if r["missing_count"] > 0 and r["missing_count"] <= 10:
                     logger.info("    missing: %s", r["missing_symbols"])
             return
@@ -127,31 +153,49 @@ def main():
             for d, info in sorted(report.items()):
                 logging.getLogger(__name__).info(
                     "  %s: filled=%d, failed=%d",
-                    d, info["filled"], info["failed"],
+                    d,
+                    info["filled"],
+                    info["failed"],
                 )
             return
 
         if not args.symbols:
             symbols = _get_default_symbols_for_backfill()
             if args.backfill:
-                logging.info("Using commercial 900 symbols for backfill (override with --symbols)")
+                logging.info(
+                    "Using commercial 900 symbols for backfill (override with --symbols)"
+                )
         else:
             symbols = args.symbols
         start_time = time.time()
         tables = args.table or None
 
         if args.backfill:
-            logging.info("=== Backfill mode: years=%d, tables=%s ===", args.years, tables or "all")
+            logging.info(
+                "=== Backfill mode: years=%d, tables=%s ===",
+                args.years,
+                tables or "all",
+            )
             fetcher.backfill(symbols, years=args.years, tables=tables, force=args.force)
         elif args.date:
             logging.info("=== Daily fetch mode: date=%s ===", args.date)
-            success = fetcher.fetch_daily(args.date, symbols, force=args.force, tables=tables)
+            success = fetcher.fetch_daily(
+                args.date, symbols, force=args.force, tables=tables
+            )
             if not success:
                 logging.error("Daily fetch failed for %s", args.date)
                 sys.exit(1)
         elif args.start or args.end:
-            logging.info("=== Range fetch mode: start=%s, end=%s ===", args.start, args.end)
-            success = fetcher.fetch(symbols, start_date=args.start, end_date=args.end, tables=tables, force=args.force)
+            logging.info(
+                "=== Range fetch mode: start=%s, end=%s ===", args.start, args.end
+            )
+            success = fetcher.fetch(
+                symbols,
+                start_date=args.start,
+                end_date=args.end,
+                tables=tables,
+                force=args.force,
+            )
             if not success:
                 logging.error("Range fetch failed")
                 sys.exit(1)

@@ -11,6 +11,7 @@ v3 ML 复合因子训练入口
     python -m analysis_v2.ml.v3.pipelines.train_composite_22 --model-type linear
     python -m analysis_v2.ml.v3.pipelines.train_composite_22 --n-estimators 500 --learning-rate 0.01
 """
+
 from __future__ import annotations
 
 import argparse
@@ -28,11 +29,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent.parent.pare
 from analysis_v2.ml.v3.common.preprocessing import preprocess_for_training
 from analysis_v2.ml.v3.ml.model_training import TrainingConfig, train_model
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger("train_composite_22")
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent.parent
-COMPOSITE_DATA = PROJECT_ROOT / "data_cache" / "temp" / "evaluation" / "factor_pool_scan" / "composite_data.pkl"
+COMPOSITE_DATA = (
+    PROJECT_ROOT
+    / "data_cache"
+    / "temp"
+    / "evaluation"
+    / "factor_pool_scan"
+    / "composite_data.pkl"
+)
 OUT_DIR = PROJECT_ROOT / "data_cache" / "temp" / "evaluation" / "factor_pool_scan"
 MODEL_DIR = PROJECT_ROOT / "data_cache" / "temp" / "v3" / "models" / "composite_22"
 MODEL_DIR.mkdir(parents=True, exist_ok=True)
@@ -42,8 +52,8 @@ def load_composite_data():
     """从研究流水线加载 22 因子数据"""
     data = pickle.load(open(COMPOSITE_DATA, "rb"))
     zscore_panels = data["zscore_panels"]  # {name: date×symbol DataFrame}
-    selected = data["selected"]            # [factor names]
-    rets = data["rets"]                     # date×symbol forward returns
+    selected = data["selected"]  # [factor names]
+    rets = data["rets"]  # date×symbol forward returns
     weights = data["weights"]
     return zscore_panels, selected, rets, weights
 
@@ -65,13 +75,20 @@ def build_training_data(zscore_panels, selected, rets):
                 continue
             row = {"trade_date": date, "instrument": sym}
             for fn in factor_names:
-                val = zscore_panels[fn].loc[date, sym] if date in zscore_panels[fn].index and sym in zscore_panels[fn].columns else np.nan
+                val = (
+                    zscore_panels[fn].loc[date, sym]
+                    if date in zscore_panels[fn].index
+                    and sym in zscore_panels[fn].columns
+                    else np.nan
+                )
                 row[fn] = val
             row["future_return_1d"] = r[sym]
             records.append(row)
 
     df = pd.DataFrame(records)
-    logger.info(f"Built training data: {len(df)} rows, {df['trade_date'].nunique()} dates, {df['instrument'].nunique()} stocks ({datetime.now()-tick})")
+    logger.info(
+        f"Built training data: {len(df)} rows, {df['trade_date'].nunique()} dates, {df['instrument'].nunique()} stocks ({datetime.now() - tick})"
+    )
     return df
 
 
@@ -89,20 +106,36 @@ def compute_linear_baseline(df, factor_names, label_col):
     ew_ic_ir = ew_ic / (np.std(ic_values, ddof=1) + 1e-10)
     ew_pos = np.mean([ic > 0 for ic in ic_values])
 
-    return {"ic_mean": round(ew_ic, 4), "ic_ir": round(ew_ic_ir, 4), "ic_pos": round(ew_pos, 4)}
+    return {
+        "ic_mean": round(ew_ic, 4),
+        "ic_ir": round(ew_ic_ir, 4),
+        "ic_pos": round(ew_pos, 4),
+    }
 
 
 def main():
     parser = argparse.ArgumentParser(description="v3 ML Composite 22 Training")
-    parser.add_argument("--model-type", default="linear", choices=["linear", "gbm", "lightgbm"],
-                        help="Model type (linear/ridge, gbm/GradientBoosting, or lightgbm)")
+    parser.add_argument(
+        "--model-type",
+        default="linear",
+        choices=["linear", "gbm", "lightgbm"],
+        help="Model type (linear/ridge, gbm/GradientBoosting, or lightgbm)",
+    )
     parser.add_argument("--n-estimators", type=int, default=300)
     parser.add_argument("--learning-rate", type=float, default=0.01)
     parser.add_argument("--max-depth", type=int, default=4)
-    parser.add_argument("--train-end", type=str, default="2026-01-31",
-                        help="End of training period (YYYY-MM-DD)")
-    parser.add_argument("--test-end", type=str, default="2026-04-30",
-                        help="End of test period (YYYY-MM-DD)")
+    parser.add_argument(
+        "--train-end",
+        type=str,
+        default="2026-01-31",
+        help="End of training period (YYYY-MM-DD)",
+    )
+    parser.add_argument(
+        "--test-end",
+        type=str,
+        default="2026-04-30",
+        help="End of test period (YYYY-MM-DD)",
+    )
     args = parser.parse_args()
 
     # 1. Load data
@@ -121,28 +154,43 @@ def main():
     train_df = df[df["trade_date"].isin(train_dates)].copy()
     test_df = df[df["trade_date"].isin(test_dates)].copy()
 
-    logger.info(f"Train: {train_dates[0]}~{train_dates[-1]} ({len(train_dates)}d, {len(train_df)} samples)")
-    logger.info(f"Test:  {test_dates[0]}~{test_dates[-1]} ({len(test_dates)}d, {len(test_df)} samples)")
+    logger.info(
+        f"Train: {train_dates[0]}~{train_dates[-1]} ({len(train_dates)}d, {len(train_df)} samples)"
+    )
+    logger.info(
+        f"Test:  {test_dates[0]}~{test_dates[-1]} ({len(test_dates)}d, {len(test_df)} samples)"
+    )
 
     # 4. Build label: rank-standardize future_return_1d
     def rank_standardize(series):
         return series.rank(pct=True) - 0.5
 
-    train_df["label_1d"] = train_df.groupby("trade_date")["future_return_1d"].transform(rank_standardize)
-    test_df["label_1d"] = test_df.groupby("trade_date")["future_return_1d"].transform(rank_standardize)
+    train_df["label_1d"] = train_df.groupby("trade_date")["future_return_1d"].transform(
+        rank_standardize
+    )
+    test_df["label_1d"] = test_df.groupby("trade_date")["future_return_1d"].transform(
+        rank_standardize
+    )
 
     # 5. Preprocess features via v3 preprocessing
     logger.info("Preprocessing features (rank-standardize)...")
     train_preproc, schema = preprocess_for_training(train_df, factor_names)
-    test_preproc = preprocess_for_training(test_df, factor_names, neg_factors=schema.neg_factors)[0]
+    test_preproc = preprocess_for_training(
+        test_df, factor_names, neg_factors=schema.neg_factors
+    )[0]
 
     # Merge label back (preprocessing drops non-feature columns)
-    train_preproc = train_preproc.merge(train_df[["trade_date", "instrument", "label_1d"]], on=["trade_date", "instrument"])
-    test_preproc = test_preproc.merge(test_df[["trade_date", "instrument", "label_1d"]], on=["trade_date", "instrument"])
+    train_preproc = train_preproc.merge(
+        train_df[["trade_date", "instrument", "label_1d"]],
+        on=["trade_date", "instrument"],
+    )
+    test_preproc = test_preproc.merge(
+        test_df[["trade_date", "instrument", "label_1d"]],
+        on=["trade_date", "instrument"],
+    )
 
     # The preprocessed columns get _preprocessed suffix
     feature_cols_pp = [f"{f}_preprocessed" for f in factor_names]
-
 
     # 6. Train via v3 model_training
     model_type_map = {"linear": "linear", "gbm": "gbm", "lightgbm": "lightgbm"}
@@ -156,9 +204,16 @@ def main():
         label_col="label_1d",
     )
 
-    logger.info(f"Training {args.model_type.upper()} with {len(factor_names)} features...")
-    result = train_model(train_preproc, feature_cols_pp, "label_1d", config,
-                         save_path=str(MODEL_DIR / f"model_{args.model_type}_{args.train_end}.pkl"))
+    logger.info(
+        f"Training {args.model_type.upper()} with {len(factor_names)} features..."
+    )
+    result = train_model(
+        train_preproc,
+        feature_cols_pp,
+        "label_1d",
+        config,
+        save_path=str(MODEL_DIR / f"model_{args.model_type}_{args.train_end}.pkl"),
+    )
 
     # 7. Evaluate on test set
     logger.info("Evaluating on test set...")
@@ -173,6 +228,7 @@ def main():
         yp_vals = y_pred[mask.values]
         if len(yt) > 10:
             from scipy.stats import spearmanr
+
             ic, _ = spearmanr(yt, yp_vals)
             ic_values.append(ic)
 
@@ -185,24 +241,30 @@ def main():
     baseline = compute_linear_baseline(test_df, factor_names, "label_1d")
 
     # 9. Print results
-    print(f"\n{'='*70}")
+    print(f"\n{'=' * 70}")
     print(f"RESULTS — {args.model_type.upper()} on {len(test_dates)} test days")
-    print(f"{'='*70}")
+    print(f"{'=' * 70}")
     print(f"{'Method':<30} {'IC_mean':>8} {'IC_IR':>8} {'IC_pos':>8}")
-    print(f"{'-'*60}")
-    print(f"{f'v3 {args.model_type.upper()} (22 factors)':<30} {test_ic_mean:>8.4f} {test_ic_ir:>8.4f} {test_ic_pos:>7.1%}")
-    print(f"{'EW Linear (22 factors)':<30} {baseline['ic_mean']:>8.4f} {baseline['ic_ir']:>8.4f} {baseline['ic_pos']:>7.1%}")
+    print(f"{'-' * 60}")
+    print(
+        f"{f'v3 {args.model_type.upper()} (22 factors)':<30} {test_ic_mean:>8.4f} {test_ic_ir:>8.4f} {test_ic_pos:>7.1%}"
+    )
+    print(
+        f"{'EW Linear (22 factors)':<30} {baseline['ic_mean']:>8.4f} {baseline['ic_ir']:>8.4f} {baseline['ic_pos']:>7.1%}"
+    )
 
     # CV summary
     cv = result.cv_metrics
     if cv:
         cv_ics = [m["ic"] for m in cv]
-        print(f"{'5-fold CV (avg)':<30} {np.mean(cv_ics):>8.4f} {np.mean(cv_ics)/np.std(cv_ics):>8.4f} {'':>8}")
+        print(
+            f"{'5-fold CV (avg)':<30} {np.mean(cv_ics):>8.4f} {np.mean(cv_ics) / np.std(cv_ics):>8.4f} {'':>8}"
+        )
 
     print("\nFeature importance (top 10):")
     imp = sorted(result.feature_importance.items(), key=lambda x: -x[1])[:10]
     for name, val in imp:
-        print(f"  {name.replace('_preprocessed',''):20s} {val:.4f}")
+        print(f"  {name.replace('_preprocessed', ''):20s} {val:.4f}")
 
     # 10. Save test results
     summary = {
@@ -216,7 +278,9 @@ def main():
         "linear_ew_ic_mean": baseline["ic_mean"],
         "linear_ew_ic_ir": baseline["ic_ir"],
         "cv_metrics": cv,
-        "feature_importance": dict(sorted(result.feature_importance.items(), key=lambda x: -x[1])[:22]),
+        "feature_importance": dict(
+            sorted(result.feature_importance.items(), key=lambda x: -x[1])[:22]
+        ),
     }
     json_path = OUT_DIR / f"ml_v3_{args.model_type}_results.json"
     json_path.parent.mkdir(parents=True, exist_ok=True)

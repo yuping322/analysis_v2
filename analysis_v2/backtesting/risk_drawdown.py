@@ -20,23 +20,31 @@ def compute_drawdown(prices: pd.Series) -> pd.Series:
 
 def compute_max_drawdown(prices: pd.Series) -> DrawdownResult:
     if prices.empty:
-        return DrawdownResult(max_drawdown=0.0, start_date=None, end_date=None, recovery_days=0)
+        return DrawdownResult(
+            max_drawdown=0.0, start_date=None, end_date=None, recovery_days=0
+        )
 
     if not prices.index.is_unique:
         raise ValueError("Found non-unique values in index")
 
     drawdown = compute_drawdown(prices)
     if drawdown.empty:
-        return DrawdownResult(max_drawdown=0.0, start_date=None, end_date=None, recovery_days=0)
+        return DrawdownResult(
+            max_drawdown=0.0, start_date=None, end_date=None, recovery_days=0
+        )
 
     max_dd = drawdown.max()
     if max_dd == 0 or pd.isna(max_dd):
-        return DrawdownResult(max_drawdown=0.0, start_date=None, end_date=None, recovery_days=0)
+        return DrawdownResult(
+            max_drawdown=0.0, start_date=None, end_date=None, recovery_days=0
+        )
 
     try:
         end_idx = drawdown.idxmax()
     except ValueError:
-        return DrawdownResult(max_drawdown=0.0, start_date=None, end_date=None, recovery_days=0)
+        return DrawdownResult(
+            max_drawdown=0.0, start_date=None, end_date=None, recovery_days=0
+        )
 
     end_loc = prices.index.get_loc(end_idx)
     if isinstance(end_loc, (slice, np.ndarray)):
@@ -45,8 +53,8 @@ def compute_max_drawdown(prices: pd.Series) -> DrawdownResult:
     start_idx = cummax_until_end.idxmax()
 
     if end_loc < len(prices) - 1:
-        recovery_mask = prices.iloc[end_loc + 1:] >= cummax_until_end.iloc[end_loc]
-        recovery_idx = prices.iloc[end_loc + 1:][recovery_mask]
+        recovery_mask = prices.iloc[end_loc + 1 :] >= cummax_until_end.iloc[end_loc]
+        recovery_idx = prices.iloc[end_loc + 1 :][recovery_mask]
         if len(recovery_idx) > 0:
             if isinstance(prices.index, pd.DatetimeIndex):
                 recovery_days = (recovery_idx.index[0] - end_idx).days
@@ -57,12 +65,21 @@ def compute_max_drawdown(prices: pd.Series) -> DrawdownResult:
     else:
         recovery_days = 0
 
-    return DrawdownResult(max_drawdown=max_dd, start_date=start_idx, end_date=end_idx, recovery_days=recovery_days)
+    return DrawdownResult(
+        max_drawdown=max_dd,
+        start_date=start_idx,
+        end_date=end_idx,
+        recovery_days=recovery_days,
+    )
 
 
 def compute_recovery_time(prices: pd.Series) -> dict:
     if len(prices) == 0:
-        return {"max_recovery_days": 0, "current_recovery_days": 0, "in_drawdown": False}
+        return {
+            "max_recovery_days": 0,
+            "current_recovery_days": 0,
+            "in_drawdown": False,
+        }
 
     drawdown = compute_drawdown(prices)
     cummax = prices.cummax()
@@ -127,13 +144,23 @@ def monitor_drawdown_from_prices(
     threshold: float = 0.1,
 ) -> dict:
     if prices.empty:
-        return {"current_drawdown": np.nan, "max_drawdown": np.nan, "exceeds_threshold": False, "alert": False}
+        return {
+            "current_drawdown": np.nan,
+            "max_drawdown": np.nan,
+            "exceeds_threshold": False,
+            "alert": False,
+        }
 
     drawdown = compute_drawdown(prices)
     current_dd = drawdown.iloc[-1]
     max_dd = drawdown.max()
 
-    return {"current_drawdown": current_dd, "max_drawdown": max_dd, "exceeds_threshold": current_dd > threshold, "alert": current_dd > threshold}
+    return {
+        "current_drawdown": current_dd,
+        "max_drawdown": max_dd,
+        "exceeds_threshold": current_dd > threshold,
+        "alert": current_dd > threshold,
+    }
 
 
 def calculate_ulcer_index(
@@ -143,7 +170,7 @@ def calculate_ulcer_index(
     if prices.empty or len(prices) < 2:
         return 0.0
     dd = compute_drawdown(prices)
-    dd_sq = dd ** 2
+    dd_sq = dd**2
     window = min(window, len(dd_sq))
     mean_sq = dd_sq.rolling(window).mean().dropna()
     if mean_sq.empty:
@@ -158,7 +185,7 @@ def calculate_ulcer_index_series(
     if prices.empty or len(prices) < window:
         return pd.Series(dtype=float)
     dd = compute_drawdown(prices)
-    ui = dd.rolling(window).apply(lambda x: float(np.sqrt(np.mean(x ** 2))), raw=True)
+    ui = dd.rolling(window).apply(lambda x: float(np.sqrt(np.mean(x**2))), raw=True)
     return ui
 
 
@@ -170,7 +197,13 @@ def monitor_drawdown(
     df = get_stock_daily(symbol, end_date=end_date, count=250)
 
     if df.empty:
-        return {"symbol": symbol, "current_drawdown": np.nan, "max_drawdown": np.nan, "exceeds_threshold": False, "alert": False}
+        return {
+            "symbol": symbol,
+            "current_drawdown": np.nan,
+            "max_drawdown": np.nan,
+            "exceeds_threshold": False,
+            "alert": False,
+        }
 
     result = monitor_drawdown_from_prices(df["close"], threshold=threshold)
     result["symbol"] = symbol

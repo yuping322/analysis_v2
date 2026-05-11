@@ -12,14 +12,21 @@ class MultiSignalConfirmSignal(SignalBase):
     signal_type = "composite"
     description = "多信号确认信号"
 
-    def __init__(self, signal_list: list[tuple[SignalBase, str]] | None = None, min_agree: int = 2, data_source=None):
+    def __init__(
+        self,
+        signal_list: list[tuple[SignalBase, str]] | None = None,
+        min_agree: int = 2,
+        data_source=None,
+    ):
         super().__init__(data_source)
         self.signal_list = signal_list or []
         self.min_agree = min_agree
 
     def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         if not self.signal_list:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
         all_results = []
         for sig, name in self.signal_list:
             try:
@@ -30,10 +37,14 @@ class MultiSignalConfirmSignal(SignalBase):
             except Exception:
                 continue
         if not all_results:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
         combined = pd.concat(all_results, ignore_index=True)
         if combined.empty or "date" not in combined.columns:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
         combined["date"] = pd.to_datetime(combined["date"])
         signals = []
         for date_val, group in combined.groupby("date"):
@@ -42,23 +53,29 @@ class MultiSignalConfirmSignal(SignalBase):
             sell_count = direction_counts.get("sell", 0)
             total = len(group)
             if buy_count >= self.min_agree:
-                signals.append({
-                    "date": date_val,
-                    "type": "multi_confirm_buy",
-                    "direction": "buy",
-                    "strength": buy_count / total,
-                    "metadata": {"agree_count": buy_count, "total_signals": total},
-                })
+                signals.append(
+                    {
+                        "date": date_val,
+                        "type": "multi_confirm_buy",
+                        "direction": "buy",
+                        "strength": buy_count / total,
+                        "metadata": {"agree_count": buy_count, "total_signals": total},
+                    }
+                )
             elif sell_count >= self.min_agree:
-                signals.append({
-                    "date": date_val,
-                    "type": "multi_confirm_sell",
-                    "direction": "sell",
-                    "strength": sell_count / total,
-                    "metadata": {"agree_count": sell_count, "total_signals": total},
-                })
+                signals.append(
+                    {
+                        "date": date_val,
+                        "type": "multi_confirm_sell",
+                        "direction": "sell",
+                        "strength": sell_count / total,
+                        "metadata": {"agree_count": sell_count, "total_signals": total},
+                    }
+                )
         if not signals:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
         return pd.DataFrame(signals)
 
 
@@ -67,8 +84,13 @@ class FactorScoreSignal(SignalBase):
     signal_type = "composite"
     description = "因子打分信号"
 
-    def __init__(self, factor_names: list[str] | None = None, weights: dict[str, float] | None = None,
-                 zscore_lookback: int = 252, data_source=None):
+    def __init__(
+        self,
+        factor_names: list[str] | None = None,
+        weights: dict[str, float] | None = None,
+        zscore_lookback: int = 252,
+        data_source=None,
+    ):
         super().__init__(data_source)
         self.factor_names = factor_names or []
         self.weights = weights or {}
@@ -77,7 +99,11 @@ class FactorScoreSignal(SignalBase):
     def _compute_factors(self, df: pd.DataFrame) -> dict[str, pd.Series]:
         factors = {}
         close = df["close"]
-        volume = df["volume"] if "volume" in df.columns else pd.Series(np.nan, index=close.index)
+        volume = (
+            df["volume"]
+            if "volume" in df.columns
+            else pd.Series(np.nan, index=close.index)
+        )
         factors["ma_ratio"] = close / ma(close, 20)
         factors["ema_ratio"] = close / ema(close, 20)
         try:
@@ -92,6 +118,7 @@ class FactorScoreSignal(SignalBase):
     def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         try:
             from ..factors.api.core import FactorAPI
+
             api = FactorAPI(self.data_source)
             factors = {}
             for name in self.factor_names:
@@ -102,21 +129,35 @@ class FactorScoreSignal(SignalBase):
                 except Exception:
                     continue
             if not factors:
-                df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=self.zscore_lookback + 20)
+                df = self.data_source.get_stock_daily(
+                    symbol, end_date=end_date, count=self.zscore_lookback + 20
+                )
                 if df.empty:
-                    return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+                    return pd.DataFrame(
+                        columns=["date", "type", "direction", "strength", "metadata"]
+                    )
                 factors = self._compute_factors(df)
         except ImportError:
-            df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=self.zscore_lookback + 20)
+            df = self.data_source.get_stock_daily(
+                symbol, end_date=end_date, count=self.zscore_lookback + 20
+            )
             if df.empty:
-                return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+                return pd.DataFrame(
+                    columns=["date", "type", "direction", "strength", "metadata"]
+                )
             factors = self._compute_factors(df)
         if not factors:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
         factor_names = self.factor_names or list(factors.keys())
         if not factor_names:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
-        weights = self.weights or {name: 1.0 / len(factor_names) for name in factor_names}
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
+        weights = self.weights or {
+            name: 1.0 / len(factor_names) for name in factor_names
+        }
         total_score = None
         date_index = None
         for name in factor_names:
@@ -141,7 +182,9 @@ class FactorScoreSignal(SignalBase):
             else:
                 total_score = total_score.add(f_z * w, fill_value=0)
         if total_score is None or total_score.empty:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
         signals = []
         for i in range(len(total_score)):
             score = total_score.iloc[i]
@@ -149,23 +192,29 @@ class FactorScoreSignal(SignalBase):
                 continue
             d = total_score.index[i] if hasattr(total_score, "index") else i
             if score > 1.0:
-                signals.append({
-                    "date": d,
-                    "type": "factor_score_buy",
-                    "direction": "buy",
-                    "strength": min((score - 1.0) / 2.0, 1.0),
-                    "metadata": {"total_score": score, "factors": factor_names},
-                })
+                signals.append(
+                    {
+                        "date": d,
+                        "type": "factor_score_buy",
+                        "direction": "buy",
+                        "strength": min((score - 1.0) / 2.0, 1.0),
+                        "metadata": {"total_score": score, "factors": factor_names},
+                    }
+                )
             elif score < -1.0:
-                signals.append({
-                    "date": d,
-                    "type": "factor_score_sell",
-                    "direction": "sell",
-                    "strength": min(abs(score + 1.0) / 2.0, 1.0),
-                    "metadata": {"total_score": score, "factors": factor_names},
-                })
+                signals.append(
+                    {
+                        "date": d,
+                        "type": "factor_score_sell",
+                        "direction": "sell",
+                        "strength": min(abs(score + 1.0) / 2.0, 1.0),
+                        "metadata": {"total_score": score, "factors": factor_names},
+                    }
+                )
         if not signals:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
         return pd.DataFrame(signals)
 
 
@@ -174,37 +223,54 @@ class RegimeConditionalSignal(SignalBase):
     signal_type = "composite"
     description = "市场状态条件信号"
 
-    def __init__(self, up_signal: SignalBase | None = None, down_signal: SignalBase | None = None,
-                 regime_window: int = 60, data_source=None):
+    def __init__(
+        self,
+        up_signal: SignalBase | None = None,
+        down_signal: SignalBase | None = None,
+        regime_window: int = 60,
+        data_source=None,
+    ):
         super().__init__(data_source)
         self.up_signal = up_signal
         self.down_signal = down_signal
         self.regime_window = regime_window
 
     def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=self.regime_window + 200)
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=self.regime_window + 200
+        )
         if df.empty:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
         close = df["close"]
         ma200 = ma(close, 200)
         if ma200.empty or pd.isna(ma200.iloc[-1]):
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
         is_bull = close.iloc[-1] > ma200.iloc[-1]
         if is_bull and self.up_signal is not None:
             result = self.up_signal.detect(symbol, end_date)
             if not result.empty:
                 result["metadata"] = result["metadata"].apply(
-                    lambda m: {**m, "regime": "bull"} if isinstance(m, dict) else {"regime": "bull"}
+                    lambda m: {**m, "regime": "bull"}
+                    if isinstance(m, dict)
+                    else {"regime": "bull"}
                 )
             return result
         if not is_bull and self.down_signal is not None:
             result = self.down_signal.detect(symbol, end_date)
             if not result.empty:
                 result["metadata"] = result["metadata"].apply(
-                    lambda m: {**m, "regime": "bear"} if isinstance(m, dict) else {"regime": "bear"}
+                    lambda m: {**m, "regime": "bear"}
+                    if isinstance(m, dict)
+                    else {"regime": "bear"}
                 )
             return result
-        return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+        return pd.DataFrame(
+            columns=["date", "type", "direction", "strength", "metadata"]
+        )
 
 
 class RiskBudgetSignal(SignalBase):
@@ -218,38 +284,68 @@ class RiskBudgetSignal(SignalBase):
         self.lookback = lookback
 
     def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=self.lookback + 10)
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=self.lookback + 10
+        )
         if df.empty:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
         close = df["close"]
         ret = close.pct_change().dropna()
         if len(ret) < self.lookback:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
         recent_ret = ret.tail(self.lookback)
         daily_vol = recent_ret.std()
         annualized_vol = daily_vol * np.sqrt(252)
         if annualized_vol == 0:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
         risk_budget = self.target_vol / annualized_vol
         strength = abs(risk_budget - 1.0)
         strength = min(strength, 1.0)
         if risk_budget < 0.5:
-            return pd.DataFrame([{
-                "date": df.index[-1] if "date" not in df.columns else df["date"].iloc[-1],
-                "type": "risk_reduce",
-                "direction": "sell",
-                "strength": strength,
-                "metadata": {"risk_budget": risk_budget, "annualized_vol": annualized_vol, "target_vol": self.target_vol},
-            }])
+            return pd.DataFrame(
+                [
+                    {
+                        "date": df.index[-1]
+                        if "date" not in df.columns
+                        else df["date"].iloc[-1],
+                        "type": "risk_reduce",
+                        "direction": "sell",
+                        "strength": strength,
+                        "metadata": {
+                            "risk_budget": risk_budget,
+                            "annualized_vol": annualized_vol,
+                            "target_vol": self.target_vol,
+                        },
+                    }
+                ]
+            )
         if risk_budget > 1.5:
-            return pd.DataFrame([{
-                "date": df.index[-1] if "date" not in df.columns else df["date"].iloc[-1],
-                "type": "risk_add",
-                "direction": "buy",
-                "strength": strength,
-                "metadata": {"risk_budget": risk_budget, "annualized_vol": annualized_vol, "target_vol": self.target_vol},
-            }])
-        return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                [
+                    {
+                        "date": df.index[-1]
+                        if "date" not in df.columns
+                        else df["date"].iloc[-1],
+                        "type": "risk_add",
+                        "direction": "buy",
+                        "strength": strength,
+                        "metadata": {
+                            "risk_budget": risk_budget,
+                            "annualized_vol": annualized_vol,
+                            "target_vol": self.target_vol,
+                        },
+                    }
+                ]
+            )
+        return pd.DataFrame(
+            columns=["date", "type", "direction", "strength", "metadata"]
+        )
 
 
 class EnsembleSignal(SignalBase):
@@ -257,8 +353,13 @@ class EnsembleSignal(SignalBase):
     signal_type = "composite"
     description = "集成信号"
 
-    def __init__(self, signals: list[tuple[SignalBase, str]] | None = None,
-                 method: str = "vote", weights: dict[str, float] | None = None, data_source=None):
+    def __init__(
+        self,
+        signals: list[tuple[SignalBase, str]] | None = None,
+        method: str = "vote",
+        weights: dict[str, float] | None = None,
+        data_source=None,
+    ):
         super().__init__(data_source)
         self.signals = signals or []
         self.method = method
@@ -266,7 +367,9 @@ class EnsembleSignal(SignalBase):
 
     def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         if not self.signals:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
         all_results = []
         for sig, name in self.signals:
             try:
@@ -277,10 +380,14 @@ class EnsembleSignal(SignalBase):
             except Exception:
                 continue
         if not all_results:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
         combined = pd.concat(all_results, ignore_index=True)
         if combined.empty or "date" not in combined.columns:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
         combined["date"] = pd.to_datetime(combined["date"])
         signals = []
         for date_val, group in combined.groupby("date"):
@@ -302,39 +409,65 @@ class EnsembleSignal(SignalBase):
                 if total_weight == 0:
                     continue
                 if weighted_buy > weighted_sell:
-                    signals.append({
+                    signals.append(
+                        {
+                            "date": date_val,
+                            "type": "ensemble_buy",
+                            "direction": "buy",
+                            "strength": weighted_buy / total_weight,
+                            "metadata": {
+                                "method": "weighted",
+                                "buy_weight": weighted_buy,
+                                "sell_weight": weighted_sell,
+                            },
+                        }
+                    )
+                elif weighted_sell > weighted_buy:
+                    signals.append(
+                        {
+                            "date": date_val,
+                            "type": "ensemble_sell",
+                            "direction": "sell",
+                            "strength": weighted_sell / total_weight,
+                            "metadata": {
+                                "method": "weighted",
+                                "buy_weight": weighted_buy,
+                                "sell_weight": weighted_sell,
+                            },
+                        }
+                    )
+            elif buy_count > sell_count:
+                signals.append(
+                    {
                         "date": date_val,
                         "type": "ensemble_buy",
                         "direction": "buy",
-                        "strength": weighted_buy / total_weight,
-                        "metadata": {"method": "weighted", "buy_weight": weighted_buy, "sell_weight": weighted_sell},
-                    })
-                elif weighted_sell > weighted_buy:
-                    signals.append({
+                        "strength": buy_count / total,
+                        "metadata": {
+                            "method": "vote",
+                            "buy": int(buy_count),
+                            "sell": int(sell_count),
+                        },
+                    }
+                )
+            elif sell_count > buy_count:
+                signals.append(
+                    {
                         "date": date_val,
                         "type": "ensemble_sell",
                         "direction": "sell",
-                        "strength": weighted_sell / total_weight,
-                        "metadata": {"method": "weighted", "buy_weight": weighted_buy, "sell_weight": weighted_sell},
-                    })
-            elif buy_count > sell_count:
-                signals.append({
-                    "date": date_val,
-                    "type": "ensemble_buy",
-                    "direction": "buy",
-                    "strength": buy_count / total,
-                    "metadata": {"method": "vote", "buy": int(buy_count), "sell": int(sell_count)},
-                })
-            elif sell_count > buy_count:
-                signals.append({
-                    "date": date_val,
-                    "type": "ensemble_sell",
-                    "direction": "sell",
-                    "strength": sell_count / total,
-                    "metadata": {"method": "vote", "buy": int(buy_count), "sell": int(sell_count)},
-                })
+                        "strength": sell_count / total,
+                        "metadata": {
+                            "method": "vote",
+                            "buy": int(buy_count),
+                            "sell": int(sell_count),
+                        },
+                    }
+                )
         if not signals:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
         return pd.DataFrame(signals)
 
 

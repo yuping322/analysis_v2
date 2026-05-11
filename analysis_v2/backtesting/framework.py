@@ -1,4 +1,5 @@
 """High-level backtest framework combining signal loading, execution, and reporting."""
+
 from __future__ import annotations
 
 import logging
@@ -240,7 +241,9 @@ class BacktestFramework:
             print("No results")
             return
         print("\n" + "=" * 80)
-        print(f"{'策略':<15} {'总收益':<10} {'年化':<10} {'Sharpe':<8} {'回撤':<10} {'胜率':<8} {'交易':<6}")
+        print(
+            f"{'策略':<15} {'总收益':<10} {'年化':<10} {'Sharpe':<8} {'回撤':<10} {'胜率':<8} {'交易':<6}"
+        )
         print("-" * 80)
         for label, m in self.metrics.items():
             print(
@@ -274,7 +277,9 @@ class BacktestFramework:
         return {
             "equity": np.array(result.equity_curve),
             "dates": pd.to_datetime(result.equity_dates),
-            "daily_rets": self._compute_daily_rets(result.equity_curve, result.equity_dates),
+            "daily_rets": self._compute_daily_rets(
+                result.equity_curve, result.equity_dates
+            ),
             "daily_holdings": [],
             "batch_returns": [],
             "trades": result.trades,
@@ -292,17 +297,31 @@ class BacktestFramework:
         n_days = max(len(daily_rets), 1)
 
         total_return = float((eq[-1] / eq[0]) - 1)
-        annual_return = (1 + total_return) ** (252 / n_days) - 1 if total_return > -1 else -1.0
-        sharpe = float(np.sqrt(252) * daily_rets.mean() / daily_rets.std()) if daily_rets.std() > 0 else 0.0
+        annual_return = (
+            (1 + total_return) ** (252 / n_days) - 1 if total_return > -1 else -1.0
+        )
+        sharpe = (
+            float(np.sqrt(252) * daily_rets.mean() / daily_rets.std())
+            if daily_rets.std() > 0
+            else 0.0
+        )
 
         cummax = np.maximum.accumulate(eq)
         dd = eq / cummax - 1
         max_dd = float(dd.min())
-        calmar = annual_return / abs(max_dd) if abs(max_dd) > 1e-10 else (1000.0 if annual_return > 0 else 0.0)
+        calmar = (
+            annual_return / abs(max_dd)
+            if abs(max_dd) > 1e-10
+            else (1000.0 if annual_return > 0 else 0.0)
+        )
         volatility = float(daily_rets.std() * np.sqrt(252))
 
         downside = daily_rets[daily_rets < 0]
-        sortino = float(np.sqrt(252) * daily_rets.mean() / downside.std()) if len(downside) > 1 and downside.std() > 0 else 0.0
+        sortino = (
+            float(np.sqrt(252) * daily_rets.mean() / downside.std())
+            if len(downside) > 1 and downside.std() > 0
+            else 0.0
+        )
 
         return {
             "total_return": total_return,
@@ -333,7 +352,8 @@ class BacktestFramework:
 
         try:
             p = plot_equity_curves_multi(
-                equity_dict, dates_dict,
+                equity_dict,
+                dates_dict,
                 title="Portfolio Value Comparison",
                 figsize=(12, 6),
             )
@@ -346,7 +366,8 @@ class BacktestFramework:
 
         try:
             p = plot_cumulative_returns_comparison(
-                equity_dict, dates_dict,
+                equity_dict,
+                dates_dict,
                 title="Cumulative Return Comparison",
                 figsize=(12, 6),
             )
@@ -358,7 +379,9 @@ class BacktestFramework:
             logger.warning("Cumulative returns chart failed: %s", e)
 
         try:
-            holdings_dict = {label: r.get("daily_holdings", []) for label, r in self.results.items()}
+            holdings_dict = {
+                label: r.get("daily_holdings", []) for label, r in self.results.items()
+            }
             p = plot_holdings_count(holdings_dict, dates_dict, figsize=(12, 5))
             path = output / f"{prefix}holdings.png"
             p.savefig(path, dpi=150, bbox_inches="tight")
@@ -389,7 +412,9 @@ class BacktestFramework:
             safe = label.replace(" ", "_").replace("/", "_")
             try:
                 p = plot_drawdown_curve(
-                    result["equity"], result["dates"], label=label,
+                    result["equity"],
+                    result["dates"],
+                    label=label,
                     title=f"Drawdown - {label}",
                 )
                 path = output / f"{prefix}drawdown_{safe}.png"
@@ -401,7 +426,8 @@ class BacktestFramework:
 
             try:
                 p = plot_monthly_returns_bar(
-                    result["daily_rets"], label=label,
+                    result["daily_rets"],
+                    label=label,
                     title=f"Monthly Return - {label}",
                 )
                 path = output / f"{prefix}monthly_{safe}.png"

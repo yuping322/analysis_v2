@@ -1,4 +1,5 @@
 """数据采集配置 — 控制 Fetcher 行为"""
+
 from __future__ import annotations
 
 from ..core.config import (

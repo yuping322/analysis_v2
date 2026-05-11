@@ -159,5 +159,7 @@ class RealtimeSignalRunner:
             self._latest_bars.clear()
         else:
             prefix = f"{symbol}_"
-            self._history = {k: v for k, v in self._history.items() if not k.startswith(prefix)}
+            self._history = {
+                k: v for k, v in self._history.items() if not k.startswith(prefix)
+            }
             self._latest_bars.pop(symbol, None)

@@ -1,9 +1,9 @@
 """
 测试 Batch 扩展
 """
+
 import numpy as np
 import pandas as pd
-
 from analysis_factors.new_factors.batch_extension import (
     BATCH_ALIAS_MAP,
     BATCH_EXTRA_FACTORS,
@@ -23,14 +23,17 @@ class TestBatchExtension:
         for sym in symbols:
             close = np.cumsum(np.random.normal(0, 1, n)) + 20
             for i, d in enumerate(dates):
-                rows.append({
-                    "date": d, "symbol": sym,
-                    "close": close[i],
-                    "high": close[i] + abs(np.random.normal(0, 0.5)),
-                    "low": close[i] - abs(np.random.normal(0, 0.5)),
-                    "volume": np.random.randint(1e6, 1e7),
-                    "amount": np.random.uniform(1e7, 1e8),
-                })
+                rows.append(
+                    {
+                        "date": d,
+                        "symbol": sym,
+                        "close": close[i],
+                        "high": close[i] + abs(np.random.normal(0, 0.5)),
+                        "low": close[i] - abs(np.random.normal(0, 0.5)),
+                        "volume": np.random.randint(1e6, 1e7),
+                        "amount": np.random.uniform(1e7, 1e8),
+                    }
+                )
 
         self.daily = pd.DataFrame(rows)
 

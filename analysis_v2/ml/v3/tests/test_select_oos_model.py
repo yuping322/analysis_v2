@@ -1,4 +1,5 @@
 """Unit tests for select_oos_model function."""
+
 from __future__ import annotations
 
 import json
@@ -42,11 +43,14 @@ def test_select_oos_model_rejects_future_models():
 
         json_path = model_path.with_suffix(".json")
         with open(json_path, "w") as f:
-            json.dump({
-                "model_type": "ridge",
-                "train_end": future_train_end,
-                "train_start": "2024-01-01",
-            }, f)
+            json.dump(
+                {
+                    "model_type": "ridge",
+                    "train_end": future_train_end,
+                    "train_start": "2024-01-01",
+                },
+                f,
+            )
 
         # 尝试选择 OOS 模型，应该抛出异常
         with pytest.raises(FileNotFoundError) as exc_info:

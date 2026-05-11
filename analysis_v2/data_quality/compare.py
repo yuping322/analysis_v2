@@ -21,7 +21,14 @@ DEFAULT_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "validatio
 
 
 def _color(val: str, color: str) -> str:
-    codes = {"red": "31", "green": "32", "yellow": "33", "blue": "34", "cyan": "36", "bold": "1"}
+    codes = {
+        "red": "31",
+        "green": "32",
+        "yellow": "33",
+        "blue": "34",
+        "cyan": "36",
+        "bold": "1",
+    }
     c = codes.get(color, "0")
     return f"\033[{c}m{val}\033[0m"
 
@@ -40,7 +47,11 @@ def print_summary(summaries: list[ComparisonSummary]):
         print(f"    通过率: {_color(f'{rate:.2%}', color)}  ({passed}/{total})")
 
         for src, res in s.source_results.items():
-            status = _color("✓", "green") if res.data is not None and not res.data.empty else _color("✗", "red")
+            status = (
+                _color("✓", "green")
+                if res.data is not None and not res.data.empty
+                else _color("✗", "red")
+            )
             elapsed = f"{res.elapsed:.2f}s" if res.elapsed else "-"
             err = f" — {res.error}" if res.error else ""
             print(f"    {status} {src} ({elapsed}){err}")
@@ -49,7 +60,9 @@ def print_summary(summaries: list[ComparisonSummary]):
         if bad:
             print(f"    {_color(f'差异项: {len(bad)}', 'yellow')}")
             for d in bad[:10]:
-                print(f"      {d.date} | {d.field_label}: {d.source_a}={d.value_a:.4f} vs {d.source_b}={d.value_b:.4f} ({d.rel_diff:.2%})")
+                print(
+                    f"      {d.date} | {d.field_label}: {d.source_a}={d.value_a:.4f} vs {d.source_b}={d.value_b:.4f} ({d.rel_diff:.2%})"
+                )
             if len(bad) > 10:
                 print(f"      ... 另有 {len(bad) - 10} 项")
         else:
@@ -59,15 +72,38 @@ def print_summary(summaries: list[ComparisonSummary]):
 def write_csv(summaries: list[ComparisonSummary], path: str):
     with open(path, "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
-        writer.writerow(["symbol", "data_type", "source_a", "source_b", "date", "field",
-                         "value_a", "value_b", "abs_diff", "rel_diff", "within_tolerance"])
+        writer.writerow(
+            [
+                "symbol",
+                "data_type",
+                "source_a",
+                "source_b",
+                "date",
+                "field",
+                "value_a",
+                "value_b",
+                "abs_diff",
+                "rel_diff",
+                "within_tolerance",
+            ]
+        )
         for s in summaries:
             for d in s.discrepancies:
-                writer.writerow([
-                    d.symbol, s.config.label, d.source_a, d.source_b, d.date,
-                    d.field, d.value_a, d.value_b, d.abs_diff, d.rel_diff,
-                    d.within_tolerance,
-                ])
+                writer.writerow(
+                    [
+                        d.symbol,
+                        s.config.label,
+                        d.source_a,
+                        d.source_b,
+                        d.date,
+                        d.field,
+                        d.value_a,
+                        d.value_b,
+                        d.abs_diff,
+                        d.rel_diff,
+                        d.within_tolerance,
+                    ]
+                )
 
 
 def run_compare(
@@ -95,14 +131,22 @@ def run_compare(
     print(f"时间范围: {start_date or '?'} ~ {end_date or '?'}")
 
     for i, sym in enumerate(symbols):
-        print(f"\n[{i+1}/{len(symbols)}] 正在比对 {sym} ...", end=" ", flush=True)
+        print(f"\n[{i + 1}/{len(symbols)}] 正在比对 {sym} ...", end=" ", flush=True)
 
         kwargs = {}
         if config.method == "get_stock_daily":
-            kwargs = {"start_date": start_date, "end_date": end_date,
-                      "count": count, "adjust": adjust}
-        elif config.method in ("get_valuation", "get_finance_indicators",
-                               "get_money_flow", "get_index_daily"):
+            kwargs = {
+                "start_date": start_date,
+                "end_date": end_date,
+                "count": count,
+                "adjust": adjust,
+            }
+        elif config.method in (
+            "get_valuation",
+            "get_finance_indicators",
+            "get_money_flow",
+            "get_index_daily",
+        ):
             kwargs = {"start_date": start_date, "end_date": end_date}
 
         results = fetch_from_sources(sources, config.method, sym, **kwargs)
@@ -110,7 +154,9 @@ def run_compare(
         summaries.append(summary)
         rate = summary.pass_rate
         color = "green" if rate >= 0.99 else ("yellow" if rate >= 0.95 else "red")
-        print(f"通过率: {_color(f'{rate:.2%}', color)} ({summary.passed_checks}/{summary.total_checks})")
+        print(
+            f"通过率: {_color(f'{rate:.2%}', color)} ({summary.passed_checks}/{summary.total_checks})"
+        )
 
     return summaries
 
@@ -140,6 +186,7 @@ def compare_sources_cli(
             return []
         method_name = config_ctor().method
         from analysis_v2.data.router import _METHOD_PRIORITY
+
         preferred = _METHOD_PRIORITY.get(method_name, [])
         src_list = [s for s in preferred if s in all_sources]
         if not src_list:

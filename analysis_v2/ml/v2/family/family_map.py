@@ -61,7 +61,6 @@ FAMILY_MAP: dict[str, list[str]] = {
         "operating_profit_per_share_ttm",
         "operating_revenue_per_share_ttm",
     ],
-
     # ------------------------------------------------------------------ emotion (36)
     # 情绪/量价指标
     "emotion": [
@@ -102,7 +101,6 @@ FAMILY_MAP: dict[str, list[str]] = {
         "money_flow_20",
         "turnover_volatility",
     ],
-
     # ------------------------------------------------------------------ growth (9)
     # 成长指标
     "growth": [
@@ -116,7 +114,6 @@ FAMILY_MAP: dict[str, list[str]] = {
         "sales_growth",
         "total_asset_growth_rate",
     ],
-
     # ------------------------------------------------------------------ momentum (34)
     # 动量指标
     "momentum": [
@@ -155,7 +152,6 @@ FAMILY_MAP: dict[str, list[str]] = {
         "single_day_VPT_12",
         "long_term_predicted_earnings_growth",
     ],
-
     # ------------------------------------------------------------------ pershare (15)
     # 每股指标
     "pershare": [
@@ -175,7 +171,6 @@ FAMILY_MAP: dict[str, list[str]] = {
         "short_term_predicted_earnings_growth",
         "total_profit_growth_rate",
     ],
-
     # ------------------------------------------------------------------ quality (71)
     # 质量指标：盈利质量、运营效率、偿债能力
     "quality": [
@@ -251,7 +246,6 @@ FAMILY_MAP: dict[str, list[str]] = {
         "margin_stability",
         "maximum_margin",
     ],
-
     # ------------------------------------------------------------------ risk (12)
     # 风险指标
     "risk": [
@@ -268,7 +262,6 @@ FAMILY_MAP: dict[str, list[str]] = {
         "Variance120",
         "historical_sigma",
     ],
-
     # ------------------------------------------------------------------ style (29)
     # 风格因子（Barra 类）
     # market_leverage 已移至 quality 家族，避免跨家族重复
@@ -303,7 +296,6 @@ FAMILY_MAP: dict[str, list[str]] = {
         "OperateNetIncome",
         "OperatingCycle",
     ],
-
     # ------------------------------------------------------------------ technical (17)
     # 技术指标
     "technical": [
@@ -332,6 +324,7 @@ FAMILY_MAP: dict[str, list[str]] = {
 # 去重：确保每个因子只属于一个家族（按家族顺序优先）
 # ---------------------------------------------------------------------------
 
+
 def _deduplicate_family_map(raw_map: dict[str, list[str]]) -> dict[str, list[str]]:
     """去除跨家族重复因子，保留第一次出现的家族归属。"""
     seen: set[str] = set()
@@ -353,9 +346,7 @@ FAMILY_MAP = _deduplicate_family_map(FAMILY_MAP)
 # ---------------------------------------------------------------------------
 
 FACTOR_TO_FAMILY: dict[str, str] = {
-    factor: family
-    for family, factors in FAMILY_MAP.items()
-    for factor in factors
+    factor: family for family, factors in FAMILY_MAP.items() for factor in factors
 }
 
 # ---------------------------------------------------------------------------
@@ -363,9 +354,7 @@ FACTOR_TO_FAMILY: dict[str, str] = {
 # ---------------------------------------------------------------------------
 
 ALL_FACTORS: list[str] = [
-    factor
-    for factors in FAMILY_MAP.values()
-    for factor in factors
+    factor for factors in FAMILY_MAP.values() for factor in factors
 ]
 
 # ---------------------------------------------------------------------------
@@ -416,7 +405,9 @@ def validate_family_map() -> dict:
         for factor in factors:
             if factor in seen:
                 overlaps.append(factor)
-                errors.append(f"因子 '{factor}' 同时出现在 '{seen[factor]}' 和 '{family}'")
+                errors.append(
+                    f"因子 '{factor}' 同时出现在 '{seen[factor]}' 和 '{family}'"
+                )
             else:
                 seen[factor] = family
 

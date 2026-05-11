@@ -1,13 +1,14 @@
 """Champion factor registry — persistence, versioning, and comparison."""
+
 from __future__ import annotations
 
 import json
 import logging
 import os
+import threading
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-import threading
 from typing import Any
 
 from analysis_v2.core.types import MiningResult
@@ -167,21 +168,36 @@ class ChampionRegistry:
             }
 
         return {
-            "champion1": {"name": c1.name, "version": c1.version, "status": c1.status, "generation": c1.generation},
-            "champion2": {"name": c2.name, "version": c2.version, "status": c2.status, "generation": c2.generation},
+            "champion1": {
+                "name": c1.name,
+                "version": c1.version,
+                "status": c1.status,
+                "generation": c1.generation,
+            },
+            "champion2": {
+                "name": c2.name,
+                "version": c2.version,
+                "status": c2.status,
+                "generation": c2.generation,
+            },
             "metrics": metric_comparison,
             "summary": {
-                "winner": name1 if sum(
-                    1 for m in metric_comparison.values()
+                "winner": name1
+                if sum(
+                    1
+                    for m in metric_comparison.values()
                     if isinstance(m.get(name1), (int, float))
                     and isinstance(m.get(name2), (int, float))
                     and m[name1] > m[name2]
-                ) >= sum(
-                    1 for m in metric_comparison.values()
+                )
+                >= sum(
+                    1
+                    for m in metric_comparison.values()
                     if isinstance(m.get(name1), (int, float))
                     and isinstance(m.get(name2), (int, float))
                     and m[name2] > m[name1]
-                ) else name2,
+                )
+                else name2,
             },
         }
 
@@ -229,7 +245,9 @@ class ChampionRegistry:
 
     def _load(self) -> None:
         if not self._registry_file.exists():
-            logger.info("No champion registry found at %s, starting fresh", self._registry_file)
+            logger.info(
+                "No champion registry found at %s, starting fresh", self._registry_file
+            )
             return
         try:
             data = json.loads(self._registry_file.read_text(encoding="utf-8"))

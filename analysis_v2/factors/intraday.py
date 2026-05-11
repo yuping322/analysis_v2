@@ -4,6 +4,7 @@
 包含已实现波动率（RealizedVolatility）与日内收益率偏度（IntradaySkewness）等基础高频特征因子。
 基于 5 分钟分时数据计算。
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -13,7 +14,9 @@ from .base import FactorBase, FactorRegistry
 from .intraday_utils import ensure_numeric
 
 
-@FactorRegistry.register("realized_volatility", aliases=["realized_vol", "已实现波动率"])
+@FactorRegistry.register(
+    "realized_volatility", aliases=["realized_vol", "已实现波动率"]
+)
 class RealizedVolatilityFactor(FactorBase):
     """已实现波动率因子：基于日内 5 分钟收益率平方和计算。"""
 

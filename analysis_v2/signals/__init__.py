@@ -3,6 +3,7 @@ Signals 模块 - 信号检测
 
 信号是择时用的离散值，如金叉、死叉、突破、背离等。
 """
+
 from __future__ import annotations
 
 from .base import SignalBase, SignalDetector, SignalRegistry

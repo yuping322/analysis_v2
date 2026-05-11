@@ -8,6 +8,7 @@
     tracker.done()
     tracker.flush("logs/runs/run_001/metrics.jsonl")   # 写入 JSON Lines
 """
+
 from __future__ import annotations
 
 import json
@@ -53,24 +54,28 @@ class ComputeTracker:
 
     # ── 生命周期 ──────────────────────────────────────────────────
 
-    def start(self, total_dates: int) -> "ComputeTracker":
+    def start(self, total_dates: int) -> ComputeTracker:
         self._total_dates = total_dates
         self._run_start = _time.time()
-        self._emit({
-            "type": "run_start",
-            "total_dates": total_dates,
-        })
+        self._emit(
+            {
+                "type": "run_start",
+                "total_dates": total_dates,
+            }
+        )
         self.log.info("=" * 70)
         self.log.info("  开始计算 %d 个日期", total_dates)
         self.log.info("=" * 70)
         return self
 
-    def done(self) -> "ComputeTracker":
+    def done(self) -> ComputeTracker:
         elapsed = _time.time() - self._run_start
-        self._emit({
-            "type": "run_done",
-            "total_elapsed_s": round(elapsed, 1),
-        })
+        self._emit(
+            {
+                "type": "run_done",
+                "total_elapsed_s": round(elapsed, 1),
+            }
+        )
         self.log.info("=" * 70)
         self.log.info("  全部完成  total=%s", TOTAL_FMT.format(elapsed, elapsed / 60))
         self.log.info("=" * 70)
@@ -79,96 +84,118 @@ class ComputeTracker:
     # ── 批次 ──────────────────────────────────────────────────────
 
     def batch_start(
-        self, index: int, total: int, symbols: int,
-    ) -> "ComputeTracker":
+        self,
+        index: int,
+        total: int,
+        symbols: int,
+    ) -> ComputeTracker:
         self._batch_index = index
         self._total_batches = total
         self._batch_symbols = symbols
         self._batch_start = _time.time()
         self.log.info(
             "Batch %d/%d   %d symbols",
-            index, total, symbols,
+            index,
+            total,
+            symbols,
         )
         return self
 
-    def batch_done(self) -> "ComputeTracker":
+    def batch_done(self) -> ComputeTracker:
         elapsed = _time.time() - self._batch_start
-        self._emit({
-            "type": "batch_done",
-            "batch_index": self._batch_index,
-            "total_batches": self._total_batches,
-            "symbols": self._batch_symbols,
-            "elapsed_s": round(elapsed, 1),
-        })
+        self._emit(
+            {
+                "type": "batch_done",
+                "batch_index": self._batch_index,
+                "total_batches": self._total_batches,
+                "symbols": self._batch_symbols,
+                "elapsed_s": round(elapsed, 1),
+            }
+        )
         self.log.info(
             "  Batch %d/%d done %s",
-            self._batch_index, self._total_batches,
+            self._batch_index,
+            self._total_batches,
             TOTAL_FMT.format(elapsed, elapsed / 60),
         )
         return self
 
     # ── 日期 ──────────────────────────────────────────────────────
 
-    def date_start(self, date: str, index: int) -> "ComputeTracker":
+    def date_start(self, date: str, index: int) -> ComputeTracker:
         self._date_start = _time.time()
         self.log.info("[%d/%d] %s 开始", index, self._total_dates, date)
         return self
 
     def date_done(
-        self, date: str, *,
+        self,
+        date: str,
+        *,
         factors: int = 0,
         rows: int = 0,
         errors: int = 0,
         elapsed: float | None = None,
-    ) -> "ComputeTracker":
+    ) -> ComputeTracker:
         if elapsed is None:
             elapsed = _time.time() - self._date_start
-        self._emit({
-            "type": "date_done",
-            "date": date,
-            "factors": factors,
-            "rows": rows,
-            "errors": errors,
-            "elapsed_s": round(elapsed, 1),
-        })
+        self._emit(
+            {
+                "type": "date_done",
+                "date": date,
+                "factors": factors,
+                "rows": rows,
+                "errors": errors,
+                "elapsed_s": round(elapsed, 1),
+            }
+        )
         status = "" if errors == 0 else f"  errs={errors}"
         self.log.info(
             "[done] %s  factors=%d rows=%d%s  elapsed=%.0fs",
-            date, factors, rows, status, elapsed,
+            date,
+            factors,
+            rows,
+            status,
+            elapsed,
         )
         return self
 
-    def date_skip(self, date: str, reason: str = "") -> "ComputeTracker":
-        self._emit({
-            "type": "date_skip",
-            "date": date,
-            "reason": reason,
-        })
+    def date_skip(self, date: str, reason: str = "") -> ComputeTracker:
+        self._emit(
+            {
+                "type": "date_skip",
+                "date": date,
+                "reason": reason,
+            }
+        )
         self.log.info("[skip] %s  %s", date, reason)
         return self
 
-    def date_fail(self, date: str, error: str) -> "ComputeTracker":
+    def date_fail(self, date: str, error: str) -> ComputeTracker:
         self.log.error("[FAIL] %s  %s", date, error)
         return self
 
     # ── 因子 ──────────────────────────────────────────────────────
 
     def factor_phase(
-        self, phase: str, count: int, elapsed: float | None = None,
-    ) -> "ComputeTracker":
+        self,
+        phase: str,
+        count: int,
+        elapsed: float | None = None,
+    ) -> ComputeTracker:
         elapsed_str = "" if elapsed is None else f"  {elapsed:.1f}s"
         self.log.info("  [%s] %d factors%s", phase, count, elapsed_str)
         return self
 
     # ── 序列化 ────────────────────────────────────────────────────
 
-    def flush(self, path: str | Path) -> "ComputeTracker":
+    def flush(self, path: str | Path) -> ComputeTracker:
         """将收集的指标写入 JSON Lines 文件。"""
         p = Path(path)
         p.parent.mkdir(parents=True, exist_ok=True)
         with open(p, "w", encoding="utf-8") as f:
-            for rec in self._records:
-                f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+            f.writelines(
+                json.dumps(rec, ensure_ascii=False) + "\n" for rec in self._records
+            )
         self.log.debug("metrics flushed: %d records → %s", len(self._records), p)
         return self
 

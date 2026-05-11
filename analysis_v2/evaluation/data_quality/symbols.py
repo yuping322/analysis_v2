@@ -14,6 +14,7 @@ logger = logging.getLogger(__name__)
 def get_index_constituents(index_symbol: str, date: str) -> list[str]:
     try:
         from analysis_v2.data import DataSourceContext
+
         ds = DataSourceContext.get_data_source()
         comps = ds.get_index_components(index_symbol, date)
         if isinstance(comps, pd.DataFrame) and "symbol" in comps.columns:
@@ -29,6 +30,7 @@ def get_all_stock_symbols() -> list[str]:
     symbols = set()
     try:
         from analysis_v2.core.config import MARKET_DATA_DIR
+
         daily_dir = Path(MARKET_DATA_DIR) / "daily" / "stock_daily"
         if daily_dir.exists():
             for p in daily_dir.glob("date=*/*.parquet"):

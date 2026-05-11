@@ -25,6 +25,7 @@ logger = logging.getLogger(__name__)
 @dataclass
 class FrequencyConfig:
     """Configuration for frequency alignment"""
+
     source: str
     base_frequency: str  # 'D', 'H', 'T' (minutes), etc.
     calendar: str  # Exchange calendar name
@@ -38,6 +39,7 @@ class FrequencyConfig:
 @dataclass
 class AlignmentResult:
     """Result of frequency alignment operation"""
+
     aligned_df: pd.DataFrame
     fill_statistics: dict[str, Any]
     gaps_filled: int
@@ -71,7 +73,9 @@ class FrequencyAligner:
         for config in configs.values():
             if config.calendar not in self.calendars:
                 try:
-                    self.calendars[config.calendar] = xcals.get_calendar(config.calendar)
+                    self.calendars[config.calendar] = xcals.get_calendar(
+                        config.calendar
+                    )
                 except Exception as e:
                     logger.warning(f"Failed to load calendar {config.calendar}: {e}")
                     # Fallback to NYSE calendar
@@ -95,17 +99,13 @@ class FrequencyAligner:
                 forward_fill_limit=settings.get("forward_fill_limit"),
                 adaptive_fill=settings.get("adaptive_fill", True),
                 cross_market_alignment=settings.get("cross_market_alignment", False),
-                comment=settings.get("comment", "")
+                comment=settings.get("comment", ""),
             )
 
         return cls(configs)
 
     def align_to_trading_calendar(
-        self,
-        df: pd.DataFrame,
-        source: str,
-        start_date: date,
-        end_date: date
+        self, df: pd.DataFrame, source: str, start_date: date, end_date: date
     ) -> pd.DataFrame:
         """
         Align data to trading calendar dates
@@ -122,19 +122,24 @@ class FrequencyAligner:
         config = self.configs.get(source)
         if not config:
             logger.warning(f"No config for {source}, using defaults")
-            config = FrequencyConfig(source=source, base_frequency="D", calendar="XNYS", timezone="UTC")
+            config = FrequencyConfig(
+                source=source, base_frequency="D", calendar="XNYS", timezone="UTC"
+            )
 
         calendar = self.calendars[config.calendar]
 
         # Get trading days in range
         trading_days = calendar.sessions_in_range(
-            pd.Timestamp(start_date),
-            pd.Timestamp(end_date)
+            pd.Timestamp(start_date), pd.Timestamp(end_date)
         )
 
         # Convert to target timezone
         target_tz = pytz.timezone(config.timezone)
-        trading_days = trading_days.tz_convert(target_tz) if trading_days.tz else trading_days.tz_localize(target_tz)
+        trading_days = (
+            trading_days.tz_convert(target_tz)
+            if trading_days.tz
+            else trading_days.tz_localize(target_tz)
+        )
 
         # Ensure df has datetime index
         df = df.copy()
@@ -153,7 +158,9 @@ class FrequencyAligner:
             df.index = df.index.tz_localize("UTC")
 
         # Convert to trading day starts (market open)
-        trading_day_starts = trading_days.normalize()  # Set to midnight in target timezone
+        trading_day_starts = (
+            trading_days.normalize()
+        )  # Set to midnight in target timezone
 
         # Reindex to trading days
         aligned_df = df.reindex(trading_day_starts, method=None)  # No fill yet
@@ -161,10 +168,7 @@ class FrequencyAligner:
         return aligned_df
 
     def adaptive_forward_fill(
-        self,
-        df: pd.DataFrame,
-        source: str,
-        max_gap_days: int | None = None
+        self, df: pd.DataFrame, source: str, max_gap_days: int | None = None
     ) -> tuple[pd.DataFrame, dict[str, Any]]:
         """
         Apply adaptive forward fill based on data characteristics
@@ -185,7 +189,7 @@ class FrequencyAligner:
             "total_na_before": df.isna().sum().sum(),
             "gaps_filled": 0,
             "max_gap_filled": 0,
-            "fill_method": "adaptive_ffill"
+            "fill_method": "adaptive_ffill",
         }
 
         # Detect gaps
@@ -218,7 +222,7 @@ class FrequencyAligner:
         self,
         dataframes: dict[str, pd.DataFrame],
         target_date: date,
-        tolerance_hours: int = 24
+        tolerance_hours: int = 24,
     ) -> pd.DataFrame:
         """
         Unify dates across multiple data sources for cross-sectional analysis
@@ -233,7 +237,9 @@ class FrequencyAligner:
         """
         unified_data = {}
 
-        target_datetime = self.utc.localize(datetime.combine(target_date, datetime.min.time()))
+        target_datetime = self.utc.localize(
+            datetime.combine(target_date, datetime.min.time())
+        )
 
         for source, df in dataframes.items():
             # Find closest date within tolerance
@@ -244,7 +250,9 @@ class FrequencyAligner:
                 if time_diffs[closest_idx] <= timedelta(hours=tolerance_hours):
                     unified_data[source] = df.loc[closest_idx]
                 else:
-                    logger.warning(f"No {source} data within {tolerance_hours}h of {target_date}")
+                    logger.warning(
+                        f"No {source} data within {tolerance_hours}h of {target_date}"
+                    )
 
         # Combine into single row
         if unified_data:
@@ -254,10 +262,7 @@ class FrequencyAligner:
         return pd.DataFrame()
 
     def handle_cross_market_timezones(
-        self,
-        df: pd.DataFrame,
-        source: str,
-        target_timezone: str = "UTC"
+        self, df: pd.DataFrame, source: str, target_timezone: str = "UTC"
     ) -> pd.DataFrame:
         """
         Handle timezone conversion for cross-market data
@@ -297,7 +302,7 @@ class FrequencyAligner:
         dataframes: dict[str, pd.DataFrame],
         start_date: date,
         end_date: date,
-        target_frequency: str = "D"
+        target_frequency: str = "D",
     ) -> tuple[pd.DataFrame, dict[str, AlignmentResult]]:
         """
         Align multiple data sources to common frequency and calendar
@@ -318,10 +323,14 @@ class FrequencyAligner:
         for source, df in dataframes.items():
             try:
                 # Align to trading calendar
-                calendar_aligned = self.align_to_trading_calendar(df, source, start_date, end_date)
+                calendar_aligned = self.align_to_trading_calendar(
+                    df, source, start_date, end_date
+                )
 
                 # Apply forward fill
-                filled_df, fill_stats = self.adaptive_forward_fill(calendar_aligned, source)
+                filled_df, fill_stats = self.adaptive_forward_fill(
+                    calendar_aligned, source
+                )
 
                 # Handle cross-market timezones
                 if self.configs[source].cross_market_alignment:
@@ -334,7 +343,7 @@ class FrequencyAligner:
                     fill_statistics=fill_stats,
                     gaps_filled=fill_stats["gaps_filled"],
                     total_gaps=fill_stats.get("total_gaps", 0),
-                    success=True
+                    success=True,
                 )
 
             except Exception as e:
@@ -344,7 +353,7 @@ class FrequencyAligner:
                     fill_statistics={},
                     gaps_filled=0,
                     total_gaps=0,
-                    success=False
+                    success=False,
                 )
 
         # Create unified panel
@@ -363,7 +372,9 @@ class FrequencyAligner:
                 reindexed = df.reindex(all_dates)
                 # Flatten to single level if needed
                 if isinstance(reindexed.columns, pd.MultiIndex):
-                    reindexed.columns = [f"{source}_{col[1]}" for col in reindexed.columns]
+                    reindexed.columns = [
+                        f"{source}_{col[1]}" for col in reindexed.columns
+                    ]
                 else:
                     reindexed.columns = [f"{source}_{col}" for col in reindexed.columns]
                 panel_data.update(reindexed.to_dict("series"))
@@ -389,7 +400,7 @@ class VWAPAligner:
         data: pd.DataFrame,
         value_column: str = "price",
         timestamp_column: str = "timestamp",
-        volume_column: str = "volume"
+        volume_column: str = "volume",
     ) -> pd.DataFrame:
         if data.empty:
             return pd.DataFrame()
@@ -421,7 +432,7 @@ class LastValueAligner:
     def align_to_daily(
         data: pd.DataFrame,
         value_column: str = "value",
-        timestamp_column: str = "timestamp"
+        timestamp_column: str = "timestamp",
     ) -> pd.DataFrame:
         if data.empty:
             return pd.DataFrame()
@@ -431,9 +442,7 @@ class LastValueAligner:
         df["date"] = df[timestamp_column].dt.date
 
         daily: pd.DataFrame = (
-            df.groupby("date")
-            .last()
-            .reset_index()[["date", value_column]]
+            df.groupby("date").last().reset_index()[["date", value_column]]
         )
         daily["date"] = pd.to_datetime(daily["date"])
         return daily
@@ -449,7 +458,7 @@ DEFAULT_FREQUENCY_CONFIGS = {
         forward_fill_limit=5,
         adaptive_fill=True,
         cross_market_alignment=True,
-        comment="US equity daily prices"
+        comment="US equity daily prices",
     ),
     "futures_prices": FrequencyConfig(
         source="futures_prices",
@@ -459,7 +468,7 @@ DEFAULT_FREQUENCY_CONFIGS = {
         forward_fill_limit=24,
         adaptive_fill=True,
         cross_market_alignment=True,
-        comment="Futures hourly data"
+        comment="Futures hourly data",
     ),
     "macro_indicators": FrequencyConfig(
         source="macro_indicators",
@@ -469,7 +478,7 @@ DEFAULT_FREQUENCY_CONFIGS = {
         forward_fill_limit=30,
         adaptive_fill=False,
         cross_market_alignment=False,
-        comment="Macro data with longer lags"
+        comment="Macro data with longer lags",
     ),
     "news_sentiment": FrequencyConfig(
         source="news_sentiment",
@@ -479,6 +488,6 @@ DEFAULT_FREQUENCY_CONFIGS = {
         forward_fill_limit=1,
         adaptive_fill=True,
         cross_market_alignment=False,
-        comment="High-frequency news data"
-    )
+        comment="High-frequency news data",
+    ),
 }

@@ -7,6 +7,7 @@ v3 天级 ML 模型实盘预测器
   python -m v3.live.predictor --file path/to/file.csv
   python -m v3.live.predictor --top_k 30             # 自定义选股数量
 """
+
 from __future__ import annotations
 
 import argparse
@@ -30,6 +31,7 @@ OUTPUT_DIR = BASE_DIR / "output" / "v3" / "live"
 
 
 # ── 3.3: 加载最新模型 ─────────────────────────────────────────────────────────
+
 
 def load_latest_model(
     model_dir: Path = MODELS_DIR,
@@ -72,9 +74,7 @@ def load_latest_model(
             candidates.append((train_end, pkl_path, meta))
 
     if not candidates:
-        raise FileNotFoundError(
-            f"未找到有效的模型元数据文件（.json）: {model_dir}"
-        )
+        raise FileNotFoundError(f"未找到有效的模型元数据文件（.json）: {model_dir}")
 
     if require_train_end_before is not None:
         cut = pd.Timestamp(require_train_end_before)
@@ -90,7 +90,9 @@ def load_latest_model(
     candidates.sort(key=lambda x: x[0], reverse=True)
     latest_train_end, latest_pkl, latest_meta = candidates[0]
 
-    logger.info(f"加载最新模型: {latest_pkl.name} (train_end={latest_train_end.date()})")
+    logger.info(
+        f"加载最新模型: {latest_pkl.name} (train_end={latest_train_end.date()})"
+    )
 
     # 加载模型
     with open(latest_pkl, "rb") as f:
@@ -114,20 +116,21 @@ def load_latest_model(
 
 # ── 3.4: 加载当日因子数据 ─────────────────────────────────────────────────────
 
+
 def load_today_factors(
     date_str: str | None = None,
     factors_dir: Path = FACTORS_DIR,
 ) -> tuple[pd.DataFrame, str]:
     """
     从 data/factors/{year}/factors_{YYYYMMDD}.csv 加载当日因子数据。
-    
+
     参数
     ----
     date_str : str | None
         日期字符串 YYYYMMDD，若为 None 则自动找最新文件
     factors_dir : Path
         因子数据根目录
-    
+
     返回
     ----
     (df: pd.DataFrame, date_str: str)
@@ -175,6 +178,7 @@ def load_today_factors(
 
 # ── 3.5: ML 打分 ──────────────────────────────────────────────────────────────
 
+
 def score_today(
     df: pd.DataFrame,
     model,
@@ -183,7 +187,7 @@ def score_today(
 ) -> pd.DataFrame:
     """
     对当日截面做 rank 标准化后用模型打分。
-    
+
     参数
     ----
     df : pd.DataFrame
@@ -194,7 +198,7 @@ def score_today(
         模型使用的因子列
     neg_factors : list[str]
         负向因子列表（需要取反）
-    
+
     返回
     ----
     pd.DataFrame
@@ -229,7 +233,7 @@ def score_today(
         df=df,
         schema=schema,
         trade_date_col="trade_date" if "trade_date" in df.columns else "date",
-        instrument_col="instrument"
+        instrument_col="instrument",
     )
 
     # 提取特征矩阵
@@ -246,7 +250,9 @@ def score_today(
         raise
 
     # 计算排名和百分位
-    score_df["score_rank"] = score_df["ml_score"].rank(method="first", ascending=False).astype(int)
+    score_df["score_rank"] = (
+        score_df["ml_score"].rank(method="first", ascending=False).astype(int)
+    )
     score_df["score_pct"] = score_df["ml_score"].rank(pct=True)
 
     return score_df[["instrument", "ml_score", "score_rank", "score_pct"]]
@@ -254,21 +260,22 @@ def score_today(
 
 # ── 3.6: 规则过滤（使用统一规则注册器）──────────────────────────────────────────
 
+
 def apply_hard_rules(df: pd.DataFrame) -> pd.DataFrame:
     """
     过滤不可交易的股票（使用与回测相同的规则注册器）。
-    
+
     过滤规则：
     - is_st=1: ST/*ST 股票
     - is_suspended=1: 停牌股票
     - volume <= 0: 无成交量
     - risk_flag=1: 风险标志（与回测一致）
-    
+
     参数
     ----
     df : pd.DataFrame
         原始数据框
-    
+
     返回
     ----
     pd.DataFrame
@@ -294,7 +301,7 @@ def apply_hard_rules(df: pd.DataFrame) -> pd.DataFrame:
     total_filtered = original_count - len(filtered_df)
     logger.info(
         f"规则过滤完成: {original_count} → {len(filtered_df)} 支股票 "
-        f"(过滤 {total_filtered} 支, {total_filtered/original_count*100:.1f}%)"
+        f"(过滤 {total_filtered} 支, {total_filtered / original_count * 100:.1f}%)"
     )
 
     # 打印过滤原因统计
@@ -308,6 +315,7 @@ def apply_hard_rules(df: pd.DataFrame) -> pd.DataFrame:
 
 # ── 3.7: 选股 Top K ───────────────────────────────────────────────────────────
 
+
 def select_top_k(
     score_df: pd.DataFrame,
     tradable_df: pd.DataFrame,
@@ -315,7 +323,7 @@ def select_top_k(
 ) -> pd.DataFrame:
     """
     从通过硬规则的股票中取 ML 打分前 top_k 支。
-    
+
     参数
     ----
     score_df : pd.DataFrame
@@ -324,11 +332,11 @@ def select_top_k(
         通过硬规则过滤的股票数据（含价格、市值等字段）
     top_k : int
         选股数量
-    
+
     返回
     ----
     pd.DataFrame
-        选股结果，含 rank, instrument, ml_score, score_pct, 
+        选股结果，含 rank, instrument, ml_score, score_pct,
         circulating_market_cap_亿, price_no_fq 等字段
     """
     # 合并打分和原始数据
@@ -354,6 +362,7 @@ def select_top_k(
 
 # ── 3.8: 输出和摘要 ───────────────────────────────────────────────────────────
 
+
 def save_output(
     selected_df: pd.DataFrame,
     date_str: str,
@@ -362,7 +371,7 @@ def save_output(
 ) -> Path:
     """
     保存选股结果到 CSV。
-    
+
     参数
     ----
     selected_df : pd.DataFrame
@@ -373,7 +382,7 @@ def save_output(
         输出目录
     top_k : int
         选股数量（用于文件命名）
-    
+
     返回
     ----
     Path
@@ -395,7 +404,7 @@ def print_summary(
 ):
     """
     终端打印选股摘要。
-    
+
     参数
     ----
     selected_df : pd.DataFrame
@@ -442,11 +451,16 @@ def print_summary(
     display_cols = [c for c in display_cols if c in selected_df.columns]
 
     # 打印表格
-    print(selected_df[display_cols].to_string(index=False, float_format=lambda x: f"{x:.3f}"))
+    print(
+        selected_df[display_cols].to_string(
+            index=False, float_format=lambda x: f"{x:.3f}"
+        )
+    )
     print(f"\n{sep}\n")
 
 
 # ── 3.9: 主函数 CLI ───────────────────────────────────────────────────────────
+
 
 def main():
     """命令行入口。"""

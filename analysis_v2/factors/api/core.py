@@ -179,13 +179,17 @@ class FactorAPI:
             factor_instance = FactorRegistry.get(factor_name)
             if factor_instance is None:
                 continue
-            records.append({
-                "factor": factor_name,
-                "factor_intro": factor_instance.description,
-                "factor_detail": getattr(factor_instance, "detail", "") or "",
-                "category": factor_instance.category,
-                "category_intro": category_intro_map.get(factor_instance.category, factor_instance.category),
-            })
+            records.append(
+                {
+                    "factor": factor_name,
+                    "factor_intro": factor_instance.description,
+                    "factor_detail": getattr(factor_instance, "detail", "") or "",
+                    "category": factor_instance.category,
+                    "category_intro": category_intro_map.get(
+                        factor_instance.category, factor_instance.category
+                    ),
+                }
+            )
 
         return pd.DataFrame(records)
 
@@ -239,7 +243,12 @@ class FactorAPI:
                     elif isinstance(calc_result, (int, float)):
                         result.loc[symbol, factor_name] = calc_result
                 except Exception as e:
-                    logger.warning("get_factor_kanban_values: factor '%s' compute failed for %s: %s", factor_name, symbol, e)
+                    logger.warning(
+                        "get_factor_kanban_values: factor '%s' compute failed for %s: %s",
+                        factor_name,
+                        symbol,
+                        e,
+                    )
                     continue
 
         return result
@@ -278,8 +287,10 @@ class FactorAPI:
         if len(trading_calendar) > count:
             trading_calendar = trading_calendar[-count:]
 
-        dates = [d.strftime("%Y-%m-%d") if hasattr(d, "strftime") else str(d)[:10]
-                for d in trading_calendar]
+        dates = [
+            d.strftime("%Y-%m-%d") if hasattr(d, "strftime") else str(d)[:10]
+            for d in trading_calendar
+        ]
 
         factor_instance = FactorRegistry.get(factor)
         if factor_instance is None:
@@ -312,7 +323,11 @@ class FactorAPI:
                     if not prices.empty and "close" in prices.columns:
                         for period in periods:
                             if len(prices) > period:
-                                ret = prices["close"].iloc[-1] / prices["close"].iloc[-period - 1] - 1
+                                ret = (
+                                    prices["close"].iloc[-1]
+                                    / prices["close"].iloc[-period - 1]
+                                    - 1
+                                )
                                 returns[period][symbol] = ret
             except Exception as e:
                 logger.warning("get_factor_stats: compute failed for %s: %s", symbol, e)
@@ -320,7 +335,9 @@ class FactorAPI:
 
         result_frames = []
         for period in periods:
-            valid_stocks = [s for s in stocks if s in factor_values and s in returns[period]]
+            valid_stocks = [
+                s for s in stocks if s in factor_values and s in returns[period]
+            ]
             if not valid_stocks:
                 continue
 
@@ -337,7 +354,7 @@ class FactorAPI:
                 end_idx = start_idx + q_size if i < 4 else n
                 q_stocks = fv_sorted.index[start_idx:end_idx]
                 q_returns = ret[q_stocks].mean()
-                q_data[f"Q{i+1}"] = q_returns
+                q_data[f"Q{i + 1}"] = q_returns
 
             result_frames.append(pd.DataFrame(q_data, index=[period]))
 

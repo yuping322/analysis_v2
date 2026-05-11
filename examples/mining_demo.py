@@ -15,6 +15,7 @@
   - seed 是因子组合的"原料", 不是随机种子
   - 新发现因子注册后可像其他 1000+ 因子一样使用
 """
+
 import json
 import logging
 import sys
@@ -30,22 +31,23 @@ import pandas as pd
 
 # ── 典型 seed 因子 （用户可按需调整）─────────────────────────────
 SEED_FACTORS = [
-    "market_cap",           # 市值
-    "pe_ratio",             # 市盈率
-    "pb_ratio",             # 市净率
-    "ma_10",                # 10日均线
-    "ema_12",               # 12日指数均线
-    "rsi_14",               # RSI
-    "bias_10",              # 10日乖离率
-    "roc_12",               # 12日变动率
-    "vol_ma_20",            # 20日均量
-    "amount_ma_10",         # 10日均额
+    "market_cap",  # 市值
+    "pe_ratio",  # 市盈率
+    "pb_ratio",  # 市净率
+    "ma_10",  # 10日均线
+    "ema_12",  # 12日指数均线
+    "rsi_14",  # RSI
+    "bias_10",  # 10日乖离率
+    "roc_12",  # 12日变动率
+    "vol_ma_20",  # 20日均量
+    "amount_ma_10",  # 10日均额
 ]
 
 
 # ═══════════════════════════════════════════════════════════════════════════
 # STEP 1: 构建精简面板 (只含 seed + returns)
 # ═══════════════════════════════════════════════════════════════════════════
+
 
 def step1_build_panel():
     """
@@ -82,13 +84,16 @@ def step1_build_panel():
 
     n_sym = panel.index.get_level_values("symbol").nunique()
     n_dates = panel.index.get_level_values("date").nunique()
-    print(f"      精简面板: {panel.shape[0]}行, {n_sym}股, {n_dates}天, {len(available_seed)}个因子")
+    print(
+        f"      精简面板: {panel.shape[0]}行, {n_sym}股, {n_dates}天, {len(available_seed)}个因子"
+    )
     return panel, available_seed
 
 
 # ═══════════════════════════════════════════════════════════════════════════
 # STEP 2: 生成组合表达式
 # ═══════════════════════════════════════════════════════════════════════════
+
 
 def step2_generate(panel, seed):
     """
@@ -120,6 +125,7 @@ def step2_generate(panel, seed):
 # STEP 3: 评估候选表达式
 # ═══════════════════════════════════════════════════════════════════════════
 
+
 def step3_evaluate(panel, seed, expressions):
     """
     用截面 IC 评估每个候选, 然后做相关性去重。
@@ -132,25 +138,33 @@ def step3_evaluate(panel, seed, expressions):
     from analysis_v2.core.ic_core import cross_sectional_ic, ic_ir, ic_mean
 
     # returns 面板: MultiIndex (date, symbol) → date × symbol
-    ret = panel["returns"].groupby(level=["date", "symbol"]).first().unstack(level="symbol")
+    ret = (
+        panel["returns"]
+        .groupby(level=["date", "symbol"])
+        .first()
+        .unstack(level="symbol")
+    )
 
     # eval 上下文
     safe = {}
     for col in panel.columns:
         safe[col] = panel[col]
-    safe.update({
-        "np": np, "pd": pd,
-        "abs": abs,
-        "log": lambda x: np.log(np.abs(x).replace(0, np.nan).clip(lower=1e-12)),
-        "sqrt": lambda x: np.sqrt(x.clip(lower=0)),
-        "rank": lambda x: x.rank(pct=True),
-        "zscore": lambda x: (x - x.mean()) / (x.std() + 1e-12),
-        "sma": lambda s, w: s.rolling(w, min_periods=1).mean(),
-        "ema": lambda s, w: s.ewm(span=w, min_periods=1).mean(),
-        "std": lambda s, w: s.rolling(w, min_periods=1).std(),
-        "SMA": lambda s, w: s.rolling(w, min_periods=1).mean(),
-        "EMA": lambda s, w: s.ewm(span=w, min_periods=1).mean(),
-    })
+    safe.update(
+        {
+            "np": np,
+            "pd": pd,
+            "abs": abs,
+            "log": lambda x: np.log(np.abs(x).replace(0, np.nan).clip(lower=1e-12)),
+            "sqrt": lambda x: np.sqrt(x.clip(lower=0)),
+            "rank": lambda x: x.rank(pct=True),
+            "zscore": lambda x: (x - x.mean()) / (x.std() + 1e-12),
+            "sma": lambda s, w: s.rolling(w, min_periods=1).mean(),
+            "ema": lambda s, w: s.ewm(span=w, min_periods=1).mean(),
+            "std": lambda s, w: s.rolling(w, min_periods=1).std(),
+            "SMA": lambda s, w: s.rolling(w, min_periods=1).mean(),
+            "EMA": lambda s, w: s.ewm(span=w, min_periods=1).mean(),
+        }
+    )
 
     results = []
     for expr in expressions:
@@ -163,27 +177,33 @@ def step3_evaluate(panel, seed, expressions):
             ic = cross_sectional_ic(fw, ret, min_stocks=5).dropna()
             if len(ic) < 3:
                 continue
-            results.append({
-                "expression": expr,
-                "ic_mean": round(ic_mean(ic), 4),
-                "ic_ir": round(ic_ir(ic), 4),
-            })
+            results.append(
+                {
+                    "expression": expr,
+                    "ic_mean": round(ic_mean(ic), 4),
+                    "ic_ir": round(ic_ir(ic), 4),
+                }
+            )
         except Exception:
             continue
 
     results.sort(key=lambda x: abs(x["ic_ir"]), reverse=True)
     print(f"[3/5] 评估: {len(expressions)}候选 → {len(results)}有效, Top5:")
     for r in results[:5]:
-        print(f"      IC_IR={r['ic_ir']:+6.4f}  IC={r['ic_mean']:+6.4f}  {r['expression']}")
+        print(
+            f"      IC_IR={r['ic_ir']:+6.4f}  IC={r['ic_mean']:+6.4f}  {r['expression']}"
+        )
 
     # IC 相关性去重 (>0.7 的冗余丢弃)
     keep, kept_ics = [], []
     for r in results:
-        val = safe.get(r["expression"].split("(")[0] if "(" in r["expression"] else None)
+        val = safe.get(
+            r["expression"].split("(")[0] if "(" in r["expression"] else None
+        )
         # 重新计算因子值用于去重
         try:
             val = eval(r["expression"], {"__builtins__": {}}, safe)
-            fw = val.groupby(level=["date","symbol"]).first().unstack(level="symbol")
+            fw = val.groupby(level=["date", "symbol"]).first().unstack(level="symbol")
             fw = fw.ffill().bfill().fillna(0)
             ic = cross_sectional_ic(fw, ret, min_stocks=5).dropna()
             redundant = False
@@ -208,6 +228,7 @@ def step3_evaluate(panel, seed, expressions):
 # STEP 4: 注册到 FactorRegistry
 # ═══════════════════════════════════════════════════════════════════════════
 
+
 def step4_register(candidates):
     """
     注册最佳候选到 FactorRegistry, 使之:
@@ -228,7 +249,7 @@ def step4_register(candidates):
     best = candidates[:5]
     registered = []
     for i, r in enumerate(best):
-        name = f"seed_champion_{i+1}"
+        name = f"seed_champion_{i + 1}"
         expr = r["expression"]
         deps = resolve_dependencies(expr)
 
@@ -259,6 +280,7 @@ def step4_register(candidates):
 # STEP 5: 验证
 # ═══════════════════════════════════════════════════════════════════════════
 
+
 def step5_verify(names):
     from analysis_v2.factors.base import FactorRegistry
 
@@ -273,10 +295,13 @@ def step5_verify(names):
         print(f"      验证 {len(names)} 个冠军可通过 FactorRegistry.get() 检索...")
         for name in names[:3]:
             factor = FactorRegistry.get(name)
-            print(f"        {name:<20} {'✓ 可检索' if factor else '✗ 未找到'}  category={getattr(factor, 'category', '?')}")
+            print(
+                f"        {name:<20} {'✓ 可检索' if factor else '✗ 未找到'}  category={getattr(factor, 'category', '?')}"
+            )
 
     # 5c. 动态因子列表包含冠军
     from analysis_v2.factor_compute.config import get_dynamic_factors
+
     dynamic = get_dynamic_factors(exclude_categories={"intraday"})
     found = [n for n in names if n in dynamic]
     print(f"      get_dynamic_factors() 包含 {len(found)}/{len(names)} 个冠军 ✓")
@@ -290,7 +315,8 @@ def step5_verify(names):
         "registered_champions": names,
     }
     (out_dir / "mining_champions_report.json").write_text(
-        json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8",
+        json.dumps(report, indent=2, ensure_ascii=False),
+        encoding="utf-8",
     )
     print(f"      报告: {out_dir / 'mining_champions_report.json'}")
 
@@ -298,6 +324,7 @@ def step5_verify(names):
 # ═══════════════════════════════════════════════════════════════════════════
 # MAIN
 # ═══════════════════════════════════════════════════════════════════════════
+
 
 def main():
     print("研究挖掘完整示例 — 精简流程 (仅 Seed)")
@@ -309,7 +336,7 @@ def main():
     registered = step4_register(candidates)
     step5_verify(registered)
 
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print(f"完成。共发现 {len(registered)} 个冠军因子")
     print(f"Seed 因子 ({len(seed)} 个): {seed}")
     print("使用:")

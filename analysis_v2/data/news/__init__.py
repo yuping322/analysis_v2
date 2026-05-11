@@ -8,6 +8,7 @@ News 新闻数据模块
     sentiment_scorer       — 基于词典的中文金融新闻情感评分
     news_sentiment_pipeline — 完整 Pipeline: 拉取 → 实体链接 → 情感评分 → 聚合 → 标准化
 """
+
 from __future__ import annotations
 
 from .entity_linking import link_news_to_stocks, name_to_code_direct, stock_name_to_code

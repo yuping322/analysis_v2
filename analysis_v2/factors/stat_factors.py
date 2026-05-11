@@ -1,4 +1,3 @@
-
 """
 简单的因子统计脚本
 """
@@ -56,9 +55,11 @@ def main():
     factors_with_detail = 0
     file_stats = {}
 
-    print("="*120)
-    print("%-30s %-30s %-15s %-10s %s" % ("文件", "因子名", "类别", "有detail?", "描述"))
-    print("="*120)
+    print("=" * 120)
+    print(
+        "%-30s %-30s %-15s %-10s %s" % ("文件", "因子名", "类别", "有detail?", "描述")
+    )
+    print("=" * 120)
 
     for filename in files_to_check:
         filepath = join(FACTORS_DIR, filename)
@@ -74,13 +75,13 @@ def main():
 
         # 查找所有 class 定义
         class_pattern = re.compile(
-            r'class\s+(\w+Factor)\s*\([^)]*\):\s*'
-            r'(?:\"\"\"[\s\S]*?\"\"\"|\'\'\'[\s\S]*?\'\'\')?\s*'
+            r"class\s+(\w+Factor)\s*\([^)]*\):\s*"
+            r"(?:\"\"\"[\s\S]*?\"\"\"|\'\'\'[\s\S]*?\'\'\')?\s*"
             r'(name\s*=\s*[\'"]([^\'"]+)[\'"])?\s*'
             r'(category\s*=\s*[\'"]([^\'"]+)[\'"])?\s*'
             r'(description\s*=\s*[\'"]([^\'"]+)[\'"])?\s*'
-            r'(detail\s*=)?',
-            re.MULTILINE
+            r"(detail\s*=)?",
+            re.MULTILINE,
         )
 
         # 简单的逐行扫描更可靠
@@ -92,7 +93,9 @@ def main():
             line = lines[i]
 
             # 检查是否是 Factor 类定义
-            if re.match(r"^@FactorRegistry\.register", line) or re.match(r"^class\s+\w+.*Factor", line):
+            if re.match(r"^@FactorRegistry\.register", line) or re.match(
+                r"^class\s+\w+.*Factor", line
+            ):
                 # 收集这个类的信息
                 factor_name = ""
                 category = ""
@@ -103,7 +106,10 @@ def main():
                 j = i
                 while j >= 0 and j > i - 10:
                     dec_line = lines[j]
-                    m = re.search(r'@FactorRegistry\.register\s*\(\s*[\'"]([^\'"]+)[\'"]', dec_line)
+                    m = re.search(
+                        r'@FactorRegistry\.register\s*\(\s*[\'"]([^\'"]+)[\'"]',
+                        dec_line,
+                    )
                     if m:
                         factor_name = m.group(1)
                         break
@@ -120,12 +126,16 @@ def main():
                             factor_name = m.group(1)
 
                     if not category:
-                        m = re.search(r'^\s*category\s*=\s*[\'"]([^\'"]+)[\'"]', attr_line)
+                        m = re.search(
+                            r'^\s*category\s*=\s*[\'"]([^\'"]+)[\'"]', attr_line
+                        )
                         if m:
                             category = m.group(1)
 
                     if not description:
-                        m = re.search(r'^\s*description\s*=\s*[\'"]([^\'"]+)[\'"]', attr_line)
+                        m = re.search(
+                            r'^\s*description\s*=\s*[\'"]([^\'"]+)[\'"]', attr_line
+                        )
                         if m:
                             description = m.group(1)
 
@@ -133,7 +143,9 @@ def main():
                         has_detail = True
 
                     # 遇到下一个类或装饰器就停止
-                    if j > i + 5 and (re.match(r"^class\s+", attr_line) or re.match(r"^@", attr_line)):
+                    if j > i + 5 and (
+                        re.match(r"^class\s+", attr_line) or re.match(r"^@", attr_line)
+                    ):
                         break
 
                     j += 1
@@ -145,13 +157,18 @@ def main():
                         factors_with_detail += 1
                         file_detail += 1
 
-                    print("%-30s %-30s %-15s %-10s %s" % (
-                        filename,
-                        factor_name,
-                        category,
-                        "✓" if has_detail else "✗",
-                        (description[:50] + "...") if len(description) > 50 else description
-                    ))
+                    print(
+                        "%-30s %-30s %-15s %-10s %s"
+                        % (
+                            filename,
+                            factor_name,
+                            category,
+                            "✓" if has_detail else "✗",
+                            (description[:50] + "...")
+                            if len(description) > 50
+                            else description,
+                        )
+                    )
 
                 # 跳到类结束位置
                 i = j
@@ -161,10 +178,11 @@ def main():
         if file_factors > 0:
             file_stats[filename] = (file_factors, file_detail)
 
-    print("="*120)
-    print("总计: %d 个因子, 已有 detail: %d 个, 待添加: %d 个" % (
-        total_factors, factors_with_detail, total_factors - factors_with_detail
-    ))
+    print("=" * 120)
+    print(
+        "总计: %d 个因子, 已有 detail: %d 个, 待添加: %d 个"
+        % (total_factors, factors_with_detail, total_factors - factors_with_detail)
+    )
     print("\n按文件统计:")
     for filename, (total, has_detail) in sorted(file_stats.items()):
         print("  %-30s: %3d 个因子, %3d 个已有 detail" % (filename, total, has_detail))
@@ -172,4 +190,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

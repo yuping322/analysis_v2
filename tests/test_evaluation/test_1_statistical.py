@@ -21,8 +21,12 @@ class TestICCorrectness:
         dates = pd.date_range("2024-01-01", periods=n_dates, freq="D")
         symbols = [f"S{i:04d}" for i in range(n_stocks)]
 
-        factor = pd.DataFrame(np.random.randn(n_dates, n_stocks), index=dates, columns=symbols)
-        returns = pd.DataFrame(np.random.randn(n_dates, n_stocks), index=dates, columns=symbols)
+        factor = pd.DataFrame(
+            np.random.randn(n_dates, n_stocks), index=dates, columns=symbols
+        )
+        returns = pd.DataFrame(
+            np.random.randn(n_dates, n_stocks), index=dates, columns=symbols
+        )
 
         qg = QualityGate(config={"min_periods": 10})
         ic_result = qg._analyze_ic(factor, returns)
@@ -98,18 +102,24 @@ class TestGroupReturnCorrectness:
         dates = pd.date_range("2024-01-01", periods=3, freq="D")
         symbols = [f"S{i}" for i in range(10)]
 
-        factor_data = np.array([
-            [10, 9, 8, 7, 6, 5, 4, 3, 2, 1],
-            [10, 9, 8, 7, 6, 5, 4, 3, 2, 1],
-            [10, 9, 8, 7, 6, 5, 4, 3, 2, 1],
-        ], dtype=float)
+        factor_data = np.array(
+            [
+                [10, 9, 8, 7, 6, 5, 4, 3, 2, 1],
+                [10, 9, 8, 7, 6, 5, 4, 3, 2, 1],
+                [10, 9, 8, 7, 6, 5, 4, 3, 2, 1],
+            ],
+            dtype=float,
+        )
         factor = pd.DataFrame(factor_data, index=dates, columns=symbols)
 
-        returns_data = np.array([
-            [0.09, 0.07, 0.05, 0.03, 0.01, -0.01, -0.03, -0.05, -0.07, -0.09],
-            [0.08, 0.06, 0.04, 0.02, 0.00, -0.02, -0.04, -0.06, -0.08, -0.10],
-            [0.10, 0.08, 0.06, 0.04, 0.02, 0.00, -0.02, -0.04, -0.06, -0.08],
-        ], dtype=float)
+        returns_data = np.array(
+            [
+                [0.09, 0.07, 0.05, 0.03, 0.01, -0.01, -0.03, -0.05, -0.07, -0.09],
+                [0.08, 0.06, 0.04, 0.02, 0.00, -0.02, -0.04, -0.06, -0.08, -0.10],
+                [0.10, 0.08, 0.06, 0.04, 0.02, 0.00, -0.02, -0.04, -0.06, -0.08],
+            ],
+            dtype=float,
+        )
         returns = pd.DataFrame(returns_data, index=dates, columns=symbols)
 
         qg = QualityGate(config={"min_periods": 2, "groups": 5})
@@ -161,7 +171,9 @@ class TestTStatCorrectness:
         dates = pd.date_range("2024-01-01", periods=n_dates, freq="D")
         symbols = [f"S{i:04d}" for i in range(n_stocks)]
 
-        factor = pd.DataFrame(np.random.randn(n_dates, n_stocks), index=dates, columns=symbols)
+        factor = pd.DataFrame(
+            np.random.randn(n_dates, n_stocks), index=dates, columns=symbols
+        )
         noise = np.random.randn(n_dates, n_stocks) * 0.1
         returns = 0.5 * factor + noise
 
@@ -182,7 +194,9 @@ class TestTStatCorrectness:
             n = len(ranked)
             q1_idx = ranked.nsmallest(n // groups).index
             q5_idx = ranked.nlargest(n // groups).index
-            spread_series.append(r_row.reindex(q5_idx).mean() - r_row.reindex(q1_idx).mean())
+            spread_series.append(
+                r_row.reindex(q5_idx).mean() - r_row.reindex(q1_idx).mean()
+            )
 
         manual_t = stats.ttest_1samp(spread_series, 0)[0]
 
@@ -201,8 +215,12 @@ class TestICDecayCorrectness:
         dates = pd.date_range("2024-01-01", periods=n_dates, freq="D")
         symbols = [f"S{i:04d}" for i in range(n_stocks)]
 
-        factor = pd.DataFrame(np.random.randn(n_dates, n_stocks), index=dates, columns=symbols)
-        returns = pd.DataFrame(np.random.randn(n_dates, n_stocks), index=dates, columns=symbols)
+        factor = pd.DataFrame(
+            np.random.randn(n_dates, n_stocks), index=dates, columns=symbols
+        )
+        returns = pd.DataFrame(
+            np.random.randn(n_dates, n_stocks), index=dates, columns=symbols
+        )
 
         qg = QualityGate(config={"min_periods": 30})
         ic_result = qg._analyze_ic(factor, returns)
@@ -230,8 +248,11 @@ class TestSeasonalityCorrectness:
 
         np.random.seed(42)
         base = np.random.randn(len(dates), 20) * 0.1
-        seasonal_effect = np.where((month == 1) | (month == 2), 1.0,
-                                    np.where((month >= 7) & (month <= 8), -1.0, 0.0))
+        seasonal_effect = np.where(
+            (month == 1) | (month == 2),
+            1.0,
+            np.where((month >= 7) & (month <= 8), -1.0, 0.0),
+        )
         factor_data = base + seasonal_effect[:, None] * 0.5
         factor = pd.DataFrame(factor_data, index=dates, columns=symbols)
 

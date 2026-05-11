@@ -1,10 +1,11 @@
 """测试自建因子 + pipeline 流程"""
 
 import logging
-from analysis_v2.ml.v2.pipeline import PipelineConfig, WeakFactorPipelineV2
-from analysis_v2.ml.v2.data.pit_panel import load_self_factor
 
-logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s')
+from analysis_v2.ml.v2.data.pit_panel import load_self_factor
+from analysis_v2.ml.v2.pipeline import PipelineConfig, WeakFactorPipelineV2
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
 print("=" * 60)
 print("测试 1: load_self_factor")
@@ -12,7 +13,7 @@ print("=" * 60)
 
 config = PipelineConfig()
 df = load_self_factor(
-    path='data_cache/factors/2026',
+    path="data_cache/factors/2026",
     col_mapping=None,
     date_dir_format=True,
 )

@@ -1,4 +1,5 @@
 """Viz domain — charts only. Report/tear-sheet moved to research domain."""
+
 from __future__ import annotations
 
 import argparse
@@ -19,14 +20,19 @@ def _cmd_chart(args: argparse.Namespace) -> int:
     )
 
     chart_map = {
-        "equity-curve": plot_equity_curve, "ic": plot_ic_timeseries,
-        "ic-distribution": plot_ic_distribution, "radar": plot_factor_radar,
-        "correlation": plot_correlation_heatmap, "group-returns": plot_group_returns,
+        "equity-curve": plot_equity_curve,
+        "ic": plot_ic_timeseries,
+        "ic-distribution": plot_ic_distribution,
+        "radar": plot_factor_radar,
+        "correlation": plot_correlation_heatmap,
+        "group-returns": plot_group_returns,
         "rolling": plot_rolling_metrics,
     }
     plot_func = chart_map.get(args.type)
     if plot_func is None:
-        print(f"Unknown chart type: {args.type}. Choices: {', '.join(chart_map.keys())}")
+        print(
+            f"Unknown chart type: {args.type}. Choices: {', '.join(chart_map.keys())}"
+        )
         return 1
 
     try:
@@ -34,6 +40,7 @@ def _cmd_chart(args: argparse.Namespace) -> int:
 
         import matplotlib
         import pandas as pd
+
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
 
@@ -51,32 +58,42 @@ def _cmd_chart(args: argparse.Namespace) -> int:
                 equity_dates = raw.get("equity_dates", [])
                 benchmark_returns = raw.get("benchmark_returns", [])
                 if not equity_curve or not equity_dates:
-                    print("Error: equity_curve or equity_dates is empty in the input file")
+                    print(
+                        "Error: equity_curve or equity_dates is empty in the input file"
+                    )
                     return 1
                 equity = pd.Series(equity_curve, index=pd.to_datetime(equity_dates))
                 benchmark = None
                 if benchmark_returns:
-                    benchmark = pd.Series(benchmark_returns, index=pd.to_datetime(equity_dates[:len(benchmark_returns)]))
+                    benchmark = pd.Series(
+                        benchmark_returns,
+                        index=pd.to_datetime(equity_dates[: len(benchmark_returns)]),
+                    )
                 data = (equity, benchmark)
             else:
                 data = pd.read_json(args.input)
         elif args.input.endswith(".parquet"):
             data = pd.read_parquet(args.input)
         else:
-            print(f"Error: unsupported file format for --input (expected .csv, .json, or .parquet): {args.input}")
+            print(
+                f"Error: unsupported file format for --input (expected .csv, .json, or .parquet): {args.input}"
+            )
             return 1
         if args.output:
             output = args.output
         else:
             import os
             from pathlib import Path
+
             proj_root = Path(__file__).parent.parent.parent
             cache_dir = proj_root / "data_cache" / "temp" / "reports"
             os.makedirs(cache_dir, exist_ok=True)
             output = str(cache_dir / f"chart_{args.type}.html")
         if args.type == "equity-curve":
             equity, benchmark = data
-            fig = plot_func(equity, benchmark=benchmark, title=args.title or "Equity Curve")
+            fig = plot_func(
+                equity, benchmark=benchmark, title=args.title or "Equity Curve"
+            )
         else:
             fig = plot_func(data, title=args.title or f"{args.type} Chart")
         fig.savefig(output, bbox_inches="tight")
@@ -95,8 +112,18 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     sub = p.add_subparsers(dest="action", required=True)
 
     pc = sub.add_parser("chart", help="生成图表")
-    pc.add_argument("type", choices=["equity-curve", "ic", "ic-distribution", "radar",
-                                      "correlation", "group-returns", "rolling"])
+    pc.add_argument(
+        "type",
+        choices=[
+            "equity-curve",
+            "ic",
+            "ic-distribution",
+            "radar",
+            "correlation",
+            "group-returns",
+            "rolling",
+        ],
+    )
     pc.add_argument("--factor", type=str)
     pc.add_argument("--input", type=str, required=True)
     pc.add_argument("--output", type=str)

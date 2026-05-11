@@ -1,4 +1,5 @@
 """Factor panel builder — build GA-ready factor panel from parquet cache."""
+
 from __future__ import annotations
 
 import logging
@@ -52,7 +53,9 @@ def build_factor_panel(
     # ── Step 1: Read all factor parquet files for the date range ──────
     logger.info(
         "Reading factor data from %s to %s from %s",
-        start_date, end_date, cache_root,
+        start_date,
+        end_date,
+        cache_root,
     )
 
     factor_dfs = []
@@ -84,9 +87,7 @@ def build_factor_panel(
                 logger.warning("Failed to read %s: %s", parquet_path, e)
 
     if not factor_dfs:
-        raise ValueError(
-            f"No factor data found between {start_date} and {end_date}"
-        )
+        raise ValueError(f"No factor data found between {start_date} and {end_date}")
 
     # ── Step 2: Select columns with sufficient coverage ───────────────
     n_dates = len(factor_dfs)
@@ -97,29 +98,32 @@ def build_factor_panel(
 
     # Keep columns present in at least 80% of dates (strict intersection too aggressive)
     coverage_threshold = max(0.8 * n_dates, 2)
-    selected_cols = {
-        c for c, cnt in col_coverage.items()
-        if cnt >= coverage_threshold
-    }
+    selected_cols = {c for c, cnt in col_coverage.items() if cnt >= coverage_threshold}
     selected_cols -= FACTORS_TO_EXCLUDE
 
     if not selected_cols:
-        raise ValueError("No factor columns meet coverage threshold "
-                         f"{coverage_threshold:.0f}/{n_dates} dates")
+        raise ValueError(
+            "No factor columns meet coverage threshold "
+            f"{coverage_threshold:.0f}/{n_dates} dates"
+        )
 
     lost = set(col_coverage) - selected_cols - FACTORS_TO_EXCLUDE
     if lost:
         logger.warning(
             "Dropped %d columns below 80%% coverage threshold: %s",
-            len(lost), sorted(lost)[:10],
+            len(lost),
+            sorted(lost)[:10],
         )
 
     factor_names = sorted(selected_cols)
     logger.info(
         "Selected %d factor columns (threshold: %.0f/%d dates, "
         "%d/%d unique columns kept)",
-        len(factor_names), coverage_threshold, n_dates,
-        len(selected_cols), len(col_coverage),
+        len(factor_names),
+        coverage_threshold,
+        n_dates,
+        len(selected_cols),
+        len(col_coverage),
     )
 
     # ── Step 3: Concatenate all dates, filling missing columns with NaN ─
@@ -136,13 +140,18 @@ def build_factor_panel(
     del factor_dfs
 
     # ── Step 4: Add forward returns from market data ──────────────────
-    panel = _add_forward_returns(panel, cache_root, start_date, end_date, return_horizon)
+    panel = _add_forward_returns(
+        panel, cache_root, start_date, end_date, return_horizon
+    )
 
     # ── Step 5: Set MultiIndex ────────────────────────────────────────
     panel = panel.set_index(["date", "symbol"]).sort_index()
 
     # ── Step 6: Limit symbols if requested ────────────────────────────
-    if max_symbols is not None and max_symbols < panel.index.get_level_values("symbol").nunique():
+    if (
+        max_symbols is not None
+        and max_symbols < panel.index.get_level_values("symbol").nunique()
+    ):
         if "market_cap" in panel.columns:
             median_cap = (
                 panel["market_cap"]
@@ -155,7 +164,9 @@ def build_factor_panel(
             logger.info("Limited to top %d symbols by market_cap", max_symbols)
         else:
             symbols = panel.index.get_level_values("symbol").unique()
-            chosen = set(np.random.choice(symbols, min(max_symbols, len(symbols)), replace=False))
+            chosen = set(
+                np.random.choice(symbols, min(max_symbols, len(symbols)), replace=False)
+            )
             panel = panel.loc[panel.index.get_level_values("symbol").isin(chosen)]
             logger.info("Randomly sampled %d symbols", max_symbols)
 
@@ -172,7 +183,11 @@ def build_factor_panel(
     for col in factor_only:
         null_ratio = panel[col].isna().mean()
         if null_ratio > 0.3:
-            logger.warning("  Column '%s' has %.0f%% NaN, consider excluding", col, null_ratio * 100)
+            logger.warning(
+                "  Column '%s' has %.0f%% NaN, consider excluding",
+                col,
+                null_ratio * 100,
+            )
     logger.info(
         "Final panel shape: %s, symbols: %d, dates: %d",
         panel.shape,
@@ -206,7 +221,8 @@ def _add_forward_returns(
     try:
         year_dirs = sorted(market_base.iterdir())
         filtered_dirs = [
-            d for d in year_dirs
+            d
+            for d in year_dirs
             if d.is_dir() and start_date <= d.name.replace("date=", "") <= fetch_end
         ]
 
@@ -227,7 +243,9 @@ def _add_forward_returns(
             return panel
 
         conn = duckdb.connect()
-        path_list = ", ".join(f"'{p.replace(chr(39), chr(39)+chr(39))}'" for p in paths)
+        path_list = ", ".join(
+            f"'{p.replace(chr(39), chr(39) + chr(39))}'" for p in paths
+        )
         close_df = conn.execute(
             f"SELECT symbol, date, close FROM read_parquet([{path_list}], union_by_name=true) "
             f"WHERE close IS NOT NULL ORDER BY symbol, date"
@@ -242,9 +260,7 @@ def _add_forward_returns(
         close_df["date"] = pd.to_datetime(close_df["date"])
 
         close_df.sort_values(["symbol", "date"], inplace=True)
-        close_df["close_fwd"] = (
-            close_df.groupby("symbol")["close"].shift(-horizon)
-        )
+        close_df["close_fwd"] = close_df.groupby("symbol")["close"].shift(-horizon)
         close_df["returns"] = close_df["close_fwd"] / close_df["close"] - 1.0
         close_df.replace([np.inf, -np.inf], np.nan, inplace=True)
 
@@ -266,7 +282,11 @@ def _find_market_data_dir(cache_root: Path) -> Path | None:
         cache_root.parent / "market_data" / "daily" / "stock_daily",
         cache_root.parents[1] / "data_cache" / "market_data" / "daily" / "stock_daily",
         cache_root.parents[2] / "data_cache" / "market_data" / "daily" / "stock_daily",
-        Path(__file__).resolve().parent.parent.parent / "data_cache" / "market_data" / "daily" / "stock_daily",
+        Path(__file__).resolve().parent.parent.parent
+        / "data_cache"
+        / "market_data"
+        / "daily"
+        / "stock_daily",
     ]
     for p in candidates:
         if p.exists():

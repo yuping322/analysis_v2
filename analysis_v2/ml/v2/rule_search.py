@@ -66,9 +66,10 @@ logger = logging.getLogger("rule_search")
 
 # ---------- 数据加载 ----------
 
-def _load_weekly_dir(data_dir: Path,
-                     date_start: str | None = None,
-                     date_end: str | None = None) -> pd.DataFrame:
+
+def _load_weekly_dir(
+    data_dir: Path, date_start: str | None = None, date_end: str | None = None
+) -> pd.DataFrame:
     files = sorted(glob.glob(str(data_dir / "factors_*_all.csv")))
     if not files:
         raise FileNotFoundError(f"No factors_*.csv in {data_dir}")
@@ -99,20 +100,29 @@ def _load_weekly_dir(data_dir: Path,
     bad = []
     for d, g in panel.groupby("date"):
         valid = g["pchg"].dropna()
-        if len(valid) == 0 or (valid == -1.0).sum() > len(valid) * 0.5 or np.isinf(valid).any():
+        if (
+            len(valid) == 0
+            or (valid == -1.0).sum() > len(valid) * 0.5
+            or np.isinf(valid).any()
+        ):
             bad.append(d)
     if bad:
-        logger.warning("Dropping %d anomaly weeks: %s",
-                       len(bad), [str(d.date()) for d in bad[:6]])
+        logger.warning(
+            "Dropping %d anomaly weeks: %s", len(bad), [str(d.date()) for d in bad[:6]]
+        )
         panel = panel[~panel["date"].isin(bad)]
-    logger.info("Loaded panel: %d rows, %d weeks, %d stocks",
-                len(panel), panel["date"].nunique(), panel["stock_id"].nunique())
+    logger.info(
+        "Loaded panel: %d rows, %d weeks, %d stocks",
+        len(panel),
+        panel["date"].nunique(),
+        panel["stock_id"].nunique(),
+    )
     return panel
 
 
-def load_panel(data_arg: str,
-               date_start: str | None = None,
-               date_end: str | None = None) -> pd.DataFrame:
+def load_panel(
+    data_arg: str, date_start: str | None = None, date_end: str | None = None
+) -> pd.DataFrame:
     p = Path(data_arg)
     if p.is_dir():
         return _load_weekly_dir(p, date_start, date_end)
@@ -128,6 +138,7 @@ def load_panel(data_arg: str,
 
 # ---------- 结果扁平化 ----------
 
+
 def _flatten_result(r: BacktestResult, rank: int = 0) -> dict:
     s = r.strategy
     row = {
@@ -139,7 +150,9 @@ def _flatten_result(r: BacktestResult, rank: int = 0) -> dict:
         "n_hard": len(s.hard_filters),
         "n_soft": len(s.soft_filters),
         "sort_col": s.sort_by.column if s.sort_by else "",
-        "sort_asc": bool(s.sort_by.params.get("ascending", False)) if s.sort_by else False,
+        "sort_asc": bool(s.sort_by.params.get("ascending", False))
+        if s.sort_by
+        else False,
         "avg_holdings": round(r.avg_holdings, 2),
         "fill_rate": round(r.fill_rate, 3),
         "weeks_in_market": round(r.weeks_in_market_ratio, 3),
@@ -147,19 +160,20 @@ def _flatten_result(r: BacktestResult, rank: int = 0) -> dict:
         "failure_reason": r.failure_reason,
         "composite_score": round(r.composite_score, 4),
     }
-    row.update({k: (round(v, 4) if isinstance(v, float) else v)
-                for k, v in r.metrics.items()})
+    row.update(
+        {k: (round(v, 4) if isinstance(v, float) else v) for k, v in r.metrics.items()}
+    )
     # 策略签名，方便复现
     row["signature"] = s.signature()
     return row
 
 
-def _sort_and_save(results: list[BacktestResult], out_path: Path,
-                   topk: int | None = None) -> pd.DataFrame:
+def _sort_and_save(
+    results: list[BacktestResult], out_path: Path, topk: int | None = None
+) -> pd.DataFrame:
     # 按 composite_score 降序
     results_sorted = sorted(results, key=lambda r: r.composite_score, reverse=True)
-    rows = [_flatten_result(r, rank=i + 1)
-            for i, r in enumerate(results_sorted)]
+    rows = [_flatten_result(r, rank=i + 1) for i, r in enumerate(results_sorted)]
     df = pd.DataFrame(rows)
     if topk and topk < len(df):
         df = df.head(topk)
@@ -170,6 +184,7 @@ def _sort_and_save(results: list[BacktestResult], out_path: Path,
 
 
 # ---------- 三种模式 ----------
+
 
 def cmd_candidates(args):
     aliases = load_aliases(args.aliases) if args.aliases else {}
@@ -182,21 +197,27 @@ def cmd_candidates(args):
     for i, s in enumerate(strategies, 1):
         t0 = time.time()
         r = run_backtest(
-            panel, s,
+            panel,
+            s,
             periods_per_year=args.ppy,
             cost_bps_per_turn=args.cost_bps,
             min_weeks=args.min_weeks,
             hard_dd_limit=args.hard_dd_limit,
         )
-        logger.info("[%d/%d] %-40s  score=%.3f  sortino=%.2f  ir=%.2f  "
-                    "ann=%.2f%%  mdd=%.2f%%  nw=%d  (%.1fs)",
-                    i, len(strategies), s.name,
-                    r.composite_score,
-                    r.metrics.get("sortino", 0),
-                    r.metrics.get("ir", 0),
-                    r.metrics.get("ann_return", 0) * 100,
-                    r.metrics.get("max_drawdown", 0) * 100,
-                    r.n_weeks, time.time() - t0)
+        logger.info(
+            "[%d/%d] %-40s  score=%.3f  sortino=%.2f  ir=%.2f  "
+            "ann=%.2f%%  mdd=%.2f%%  nw=%d  (%.1fs)",
+            i,
+            len(strategies),
+            s.name,
+            r.composite_score,
+            r.metrics.get("sortino", 0),
+            r.metrics.get("ir", 0),
+            r.metrics.get("ann_return", 0) * 100,
+            r.metrics.get("max_drawdown", 0) * 100,
+            r.n_weeks,
+            time.time() - t0,
+        )
         results.append(r)
 
     _sort_and_save(results, Path(args.out), args.topk)
@@ -209,13 +230,18 @@ def cmd_grid(args):
     strategies = expand_search_space(sp)
     panel = load_panel(args.data, args.date_start, args.date_end)
 
-    logger.info("Expanded %d strategies (seed=%d, cap=%d)",
-                len(strategies), sp.random_seed, sp.max_combinations)
+    logger.info(
+        "Expanded %d strategies (seed=%d, cap=%d)",
+        len(strategies),
+        sp.random_seed,
+        sp.max_combinations,
+    )
     results: list[BacktestResult] = []
     t_start = time.time()
     for i, s in enumerate(strategies, 1):
         r = run_backtest(
-            panel, s,
+            panel,
+            s,
             periods_per_year=args.ppy,
             cost_bps_per_turn=args.cost_bps,
             min_weeks=args.min_weeks,
@@ -224,10 +250,13 @@ def cmd_grid(args):
         results.append(r)
         if i % args.log_every == 0 or i == len(strategies):
             eta = (time.time() - t_start) / i * (len(strategies) - i)
-            logger.info("Grid %d/%d   best_score_so_far=%.3f   ETA %.1fs",
-                        i, len(strategies),
-                        max((x.composite_score for x in results), default=0),
-                        eta)
+            logger.info(
+                "Grid %d/%d   best_score_so_far=%.3f   ETA %.1fs",
+                i,
+                len(strategies),
+                max((x.composite_score for x in results), default=0),
+                eta,
+            )
 
     _sort_and_save(results, Path(args.out), args.topk)
 
@@ -236,10 +265,12 @@ def cmd_single(args):
     aliases = load_aliases(args.aliases) if args.aliases else {}
     base = load_base_filters(args.base, aliases) if args.base else []
     from v2.rule_library.loader import load_strategy
+
     s = load_strategy(args.strategy, aliases, base)
     panel = load_panel(args.data, args.date_start, args.date_end)
     r = run_backtest(
-        panel, s,
+        panel,
+        s,
         periods_per_year=args.ppy,
         cost_bps_per_turn=args.cost_bps,
         min_weeks=args.min_weeks,
@@ -261,47 +292,53 @@ def cmd_single(args):
 
 # ---------- arg parsing ----------
 
+
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description=__doc__,
-                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     sub = p.add_subparsers(dest="cmd", required=True)
 
     def _common(sp):
-        sp.add_argument("--data", required=True,
-                        help="周频因子数据目录或 parquet 文件")
-        sp.add_argument("--aliases",
-                        default=str(_HERE / "rule_library/configs/column_aliases.yaml"))
-        sp.add_argument("--base",
-                        default=str(_HERE / "rule_library/configs/small_cap_base.yaml"))
+        sp.add_argument("--data", required=True, help="周频因子数据目录或 parquet 文件")
+        sp.add_argument(
+            "--aliases", default=str(_HERE / "rule_library/configs/column_aliases.yaml")
+        )
+        sp.add_argument(
+            "--base", default=str(_HERE / "rule_library/configs/small_cap_base.yaml")
+        )
         sp.add_argument("--date-start", default=None)
         sp.add_argument("--date-end", default=None)
-        sp.add_argument("--ppy", type=int, default=52,
-                        help="每年周期数（周频=52，月频=12）")
-        sp.add_argument("--cost-bps", type=float, default=0.0,
-                        help="每次全换仓成本（bps）")
+        sp.add_argument(
+            "--ppy", type=int, default=52, help="每年周期数（周频=52，月频=12）"
+        )
+        sp.add_argument(
+            "--cost-bps", type=float, default=0.0, help="每次全换仓成本（bps）"
+        )
         sp.add_argument("--min-weeks", type=int, default=20)
         sp.add_argument("--hard-dd-limit", type=float, default=0.35)
         sp.add_argument("--topk", type=int, default=None)
 
     sp_c = sub.add_parser("candidates", help="跑 candidates.yaml")
     _common(sp_c)
-    sp_c.add_argument("--strategies",
-                      default=str(_HERE / "rule_library/configs/candidates.yaml"))
+    sp_c.add_argument(
+        "--strategies", default=str(_HERE / "rule_library/configs/candidates.yaml")
+    )
     sp_c.add_argument("--out", default="data_cache/temp/rule_search/candidates.csv")
     sp_c.set_defaults(func=cmd_candidates)
 
     sp_g = sub.add_parser("grid", help="跑 search_space.yaml 展开的网格")
     _common(sp_g)
-    sp_g.add_argument("--search",
-                      default=str(_HERE / "rule_library/configs/search_space.yaml"))
+    sp_g.add_argument(
+        "--search", default=str(_HERE / "rule_library/configs/search_space.yaml")
+    )
     sp_g.add_argument("--out", default="data_cache/temp/rule_search/grid.csv")
     sp_g.add_argument("--log-every", type=int, default=25)
     sp_g.set_defaults(func=cmd_grid)
 
     sp_s = sub.add_parser("single", help="跑单个策略 YAML")
     _common(sp_s)
-    sp_s.add_argument("--strategy", required=True,
-                      help="单独的 strategy YAML 文件")
+    sp_s.add_argument("--strategy", required=True, help="单独的 strategy YAML 文件")
     sp_s.add_argument("--out", default=None)
     sp_s.set_defaults(func=cmd_single)
 

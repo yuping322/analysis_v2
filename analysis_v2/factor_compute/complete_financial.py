@@ -1,4 +1,5 @@
 """补齐财务/风险因子 — 走 FactorRegistry individual path 计算并合并到 parquet"""
+
 from __future__ import annotations
 
 import concurrent.futures
@@ -17,8 +18,10 @@ logger = logging.getLogger(__name__)
 
 GROUPS = {
     "cashflow": [
-        "cash_earnings_to_price_ratio", "cash_rate_of_sales",
-        "cashflow_per_share_ttm", "cfo_to_ev",
+        "cash_earnings_to_price_ratio",
+        "cash_rate_of_sales",
+        "cashflow_per_share_ttm",
+        "cfo_to_ev",
         "goods_sale_and_service_render_cash_ttm",
         "goods_service_cash_to_operating_revenue_ttm",
         "net_operate_cash_flow_to_asset",
@@ -31,58 +34,91 @@ GROUPS = {
         "net_operate_cash_flow_per_share",
     ],
     "balance_sheet": [
-        "super_quick_ratio", "total_operating_cost_ttm",
-        "asset_turnover_ttm", "roe_ttm", "roa_ttm", "roic_ttm",
-        "quick_ratio", "current_ratio",
-        "long_debt_to_asset_ratio", "long_debt_to_working_capital_ratio",
+        "super_quick_ratio",
+        "total_operating_cost_ttm",
+        "asset_turnover_ttm",
+        "roe_ttm",
+        "roa_ttm",
+        "roic_ttm",
+        "quick_ratio",
+        "current_ratio",
+        "long_debt_to_asset_ratio",
+        "long_debt_to_working_capital_ratio",
         "inventory_turnover_rate",
-        "non_current_asset_ratio", "operating_profit_to_total_profit",
+        "non_current_asset_ratio",
+        "operating_profit_to_total_profit",
         "total_asset_growth_rate",
         "total_operating_revenue_per_share",
         "total_operating_revenue_per_share_ttm",
         "operating_cost_to_operating_revenue_ratio",
         "net_profit_to_total_operate_revenue_ttm",
-        "total_profit_to_cost_ratio", "sales_to_price_ratio",
-        "administration_expense_ttm", "admin_expense_rate",
-        "financial_expense_ttm", "financial_expense_rate",
-        "sale_expense_ttm", "sale_expense_to_operating_revenue",
-        "operating_cost_ttm", "gross_profit_ttm",
-        "operating_profit_ttm", "operating_revenue_ttm",
-        "total_operating_revenue_ttm", "total_profit_ttm",
-        "net_profit_ttm", "profit_margin_ttm",
-        "non_operating_net_profit_ttm", "asset_impairment_loss_ttm",
-        "value_change_profit_ttm", "net_interest_expense",
+        "total_profit_to_cost_ratio",
+        "sales_to_price_ratio",
+        "administration_expense_ttm",
+        "admin_expense_rate",
+        "financial_expense_ttm",
+        "financial_expense_rate",
+        "sale_expense_ttm",
+        "sale_expense_to_operating_revenue",
+        "operating_cost_ttm",
+        "gross_profit_ttm",
+        "operating_profit_ttm",
+        "operating_revenue_ttm",
+        "total_operating_revenue_ttm",
+        "total_profit_ttm",
+        "net_profit_ttm",
+        "profit_margin_ttm",
+        "non_operating_net_profit_ttm",
+        "asset_impairment_loss_ttm",
+        "value_change_profit_ttm",
+        "net_interest_expense",
         "operating_profit_to_operating_revenue",
-        "operating_profit_growth_rate", "sales_growth",
-        "total_profit_growth_rate", "net_profit_growth_rate",
+        "operating_profit_growth_rate",
+        "sales_growth",
+        "total_profit_growth_rate",
+        "net_profit_growth_rate",
         "operating_revenue_growth_rate",
         "net_operating_cash_flow_coverage",
         "interest_carry_current_liability",
         "interest_free_current_liability",
         "operating_liability",
-        "accounts_payable_turnover_days", "accounts_payable_turnover_rate",
-        "equity_turnover_rate", "fixed_assets_turnover_rate",
-        "current_asset_turnover_rate", "inventory_turnover_days",
-        "surplus_reserve_fund_per_share", "capital_reserve_fund_per_share",
-        "retained_profit_per_share", "retained_earnings_per_share",
-        "net_asset_per_share", "operating_profit_per_share",
+        "accounts_payable_turnover_days",
+        "accounts_payable_turnover_rate",
+        "equity_turnover_rate",
+        "fixed_assets_turnover_rate",
+        "current_asset_turnover_rate",
+        "inventory_turnover_days",
+        "surplus_reserve_fund_per_share",
+        "capital_reserve_fund_per_share",
+        "retained_profit_per_share",
+        "retained_earnings_per_share",
+        "net_asset_per_share",
+        "operating_profit_per_share",
         "operating_profit_per_share_ttm",
         "operating_revenue_per_share",
         "operating_revenue_per_share_ttm",
-        "eps_ttm", "np_parent_company_owners_ttm",
-        "non_recurring_gain_loss", "adjusted_profit_to_total_profit",
+        "eps_ttm",
+        "np_parent_company_owners_ttm",
+        "non_recurring_gain_loss",
+        "adjusted_profit_to_total_profit",
         "invest_income_associates_to_total_profit",
         "net_operating_cash_flow_coverage",
-        "net_finance_cash_flow_ttm", "net_invest_cash_flow_ttm",
+        "net_finance_cash_flow_ttm",
+        "net_invest_cash_flow_ttm",
         "financing_cash_growth_rate",
-        "net_debt", "net_working_capital",
-        "financial_assets", "financial_liability",
+        "net_debt",
+        "net_working_capital",
+        "financial_assets",
+        "financial_liability",
         "operating_assets",
         "intangible_asset_ratio",
-        "retained_earnings", "debt_to_equity_ratio",
+        "retained_earnings",
+        "debt_to_equity_ratio",
         "debt_to_tangible_equity_ratio",
-        "equity_to_fixed_asset_ratio", "fixed_asset_ratio",
-        "cash_to_current_liability", "cash_and_equivalents_per_share",
+        "equity_to_fixed_asset_ratio",
+        "fixed_asset_ratio",
+        "cash_to_current_liability",
+        "cash_and_equivalents_per_share",
     ],
     "risk": ["raw_beta", "relative_strength", "maximum_margin"],
     "long_term": ["roe_ttm_8y", "roa_ttm_8y", "margin_stability", "DEGM", "DEGM_8y"],
@@ -158,7 +194,9 @@ def complete_date(date_str: str, workers: int = 2, dry_run: bool = False):
             to_compute.append(f)
 
     if not to_compute:
-        logger.info("All %d factors already have data. Nothing to do.", len(ALL_FACTORS))
+        logger.info(
+            "All %d factors already have data. Nothing to do.", len(ALL_FACTORS)
+        )
         return 0, 0, 0
 
     logger.info("Factors to compute: %d/%d", len(to_compute), len(ALL_FACTORS))
@@ -176,7 +214,11 @@ def complete_date(date_str: str, workers: int = 2, dry_run: bool = False):
     logger.info("Symbols: %d", len(symbols))
 
     if dry_run:
-        logger.info("[DRY RUN] Would compute %d factors for %d symbols", len(valid_factors), len(symbols))
+        logger.info(
+            "[DRY RUN] Would compute %d factors for %d symbols",
+            len(valid_factors),
+            len(symbols),
+        )
         return len(valid_factors), 0, 0
 
     all_results = {}
@@ -195,7 +237,9 @@ def complete_date(date_str: str, workers: int = 2, dry_run: bool = False):
             elapsed = time.time() - t0
             if valid > 0:
                 all_results[name] = df
-                logger.info("[%5.0fs] %s: %d/%d valid", elapsed, name, valid, len(symbols))
+                logger.info(
+                    "[%5.0fs] %s: %d/%d valid", elapsed, name, valid, len(symbols)
+                )
             elif valid == -1:
                 n_error += 1
                 logger.warning("[%5.0fs] %s: ERROR", elapsed, name)
@@ -215,9 +259,18 @@ def complete_date(date_str: str, workers: int = 2, dry_run: bool = False):
 
     new_df = store.read(date_str, "factors")
     ok = sum(1 for c in ALL_FACTORS if c in new_df.columns and new_df[c].notna().any())
-    still_nan = sum(1 for c in ALL_FACTORS if c in new_df.columns and new_df[c].isna().all())
+    still_nan = sum(
+        1 for c in ALL_FACTORS if c in new_df.columns and new_df[c].isna().all()
+    )
     missing = sum(1 for c in ALL_FACTORS if c not in new_df.columns)
-    logger.info("Date %s: %d ok, %d still-nan, %d missing (%ds)", date_str, ok, still_nan, missing, elapsed)
+    logger.info(
+        "Date %s: %d ok, %d still-nan, %d missing (%ds)",
+        date_str,
+        ok,
+        still_nan,
+        missing,
+        elapsed,
+    )
     return ok, n_error, n_empty
 
 
@@ -239,67 +292,129 @@ def run_complete_financial(
         total_empty += n_empty
 
     total_elapsed = time.time() - t_start
-    logger.info("Summary: %d dates processed, valid: %d, errors: %d, empty: %d, time: %ds",
-                len(dates), total_ok, total_error, total_empty, total_elapsed)
-    return {"dates": len(dates), "ok": total_ok, "errors": total_error, "empty": total_empty}
+    logger.info(
+        "Summary: %d dates processed, valid: %d, errors: %d, empty: %d, time: %ds",
+        len(dates),
+        total_ok,
+        total_error,
+        total_empty,
+        total_elapsed,
+    )
+    return {
+        "dates": len(dates),
+        "ok": total_ok,
+        "errors": total_error,
+        "empty": total_empty,
+    }
 
 
 # ══════════════════════════════════════════════════════════════════════════════
 # Financial factor backfill — check missing cols in existing parquet
 # ══════════════════════════════════════════════════════════════════════════════
 
+
 def _detect_financial_factors() -> list[str]:
     """Return list of financial factor names by keyword matching."""
     from ..factors.base import FactorRegistry as _FR
+
     keywords = [
-        "_ttm", "_growth", "_growth_rate", "_yoy",
-        "_margin", "_ratio", "_turnover",
-        "eps_", "ebit", "ebitda",
-        "profit_margin", "gross_income", "cash_rate",
-        "_per_share", "roe_ttm", "roa_ttm", "roic_ttm",
-        "operating_", "sale_expense", "admin_",
-        "np_parent_company_owners", "total_profit",
-        "operating_profit_ttm", "operating_cost",
-        "financial_assets", "interest_",
-        "goods_service", "goods_sale",
-        "value_change", "asset_impairment",
-        "net_invest_cash", "net_finance_cash",
-        "net_operate_cash", "net_working",
-        "non_operating", "administration_expense",
-        "retained_profit", "surplus_reserve",
-        "capital_reserve", "cash_and_equivalents",
-        "fixed_asset_ratio", "intangible_asset_ratio",
+        "_ttm",
+        "_growth",
+        "_growth_rate",
+        "_yoy",
+        "_margin",
+        "_ratio",
+        "_turnover",
+        "eps_",
+        "ebit",
+        "ebitda",
+        "profit_margin",
+        "gross_income",
+        "cash_rate",
+        "_per_share",
+        "roe_ttm",
+        "roa_ttm",
+        "roic_ttm",
+        "operating_",
+        "sale_expense",
+        "admin_",
+        "np_parent_company_owners",
+        "total_profit",
+        "operating_profit_ttm",
+        "operating_cost",
+        "financial_assets",
+        "interest_",
+        "goods_service",
+        "goods_sale",
+        "value_change",
+        "asset_impairment",
+        "net_invest_cash",
+        "net_finance_cash",
+        "net_operate_cash",
+        "net_working",
+        "non_operating",
+        "administration_expense",
+        "retained_profit",
+        "surplus_reserve",
+        "capital_reserve",
+        "cash_and_equivalents",
+        "fixed_asset_ratio",
+        "intangible_asset_ratio",
         "non_current_asset_ratio",
-        "account_receivable", "accounts_payable",
+        "account_receivable",
+        "accounts_payable",
         "inventory_turnover",
-        "current_ratio", "quick_ratio", "super_quick_ratio",
-        "debt_to_", "equity_to_", "sales_to_",
-        "cash_flow_to_", "cfo_to_", "earnings_to_",
-        "book_to_", "earnings_yield",
-        "long_debt", "long_term_debt",
-        "adjusted_profit", "non_recurring",
-        "net_debt", "financial_liability",
-        "book_leverage", "market_leverage",
-        "DEGM", "DSRI", "GMI", "LVGI", "MLEV", "SGI", "SGAI",
+        "current_ratio",
+        "quick_ratio",
+        "super_quick_ratio",
+        "debt_to_",
+        "equity_to_",
+        "sales_to_",
+        "cash_flow_to_",
+        "cfo_to_",
+        "earnings_to_",
+        "book_to_",
+        "earnings_yield",
+        "long_debt",
+        "long_term_debt",
+        "adjusted_profit",
+        "non_recurring",
+        "net_debt",
+        "financial_liability",
+        "book_leverage",
+        "market_leverage",
+        "DEGM",
+        "DSRI",
+        "GMI",
+        "LVGI",
+        "MLEV",
+        "SGI",
+        "SGAI",
     ]
     skip = {"macd", "kdj", "boll", "adx", "atr"}
-    result = sorted(set(
-        f for f in _FR.list_factors()
-        if any(kw in f.lower() for kw in keywords)
-        and _FR.get(f) is not None
-        and _FR.get(f).category != "intraday"
-    ) - skip)
+    result = sorted(
+        set(
+            f
+            for f in _FR.list_factors()
+            if any(kw in f.lower() for kw in keywords)
+            and _FR.get(f) is not None
+            and _FR.get(f).category != "intraday"
+        )
+        - skip
+    )
     return result
 
 
 def _check_missing_factor_cols(date: str, factor_set: set) -> list[str]:
     """Return factors that are missing or all-NaN in the existing parquet."""
     from ..core.config import CACHE_DIR as _CF
+
     fp = _CF / "factors" / date[:4] / date / "factors.parquet"
     if not fp.exists():
         return list(factor_set)
     try:
         import pyarrow.parquet as pq
+
         existing_cols = set(pq.read_schema(str(fp)).names)
     except Exception:
         return list(factor_set)
@@ -353,8 +468,11 @@ def backfill_missing_financial(
         dates = [date_filter]
     else:
         factor_dir = _CF / "factors"
-        dates = sorted(d for d in os.listdir(factor_dir)
-                       if (factor_dir / d[:4] / d / "factors.parquet").exists())
+        dates = sorted(
+            d
+            for d in os.listdir(factor_dir)
+            if (factor_dir / d[:4] / d / "factors.parquet").exists()
+        )
 
     logger.info("Dates to process: %d", len(dates))
 
@@ -373,10 +491,13 @@ def backfill_missing_financial(
                 continue
 
             results = FactorRegistry.compute_factors_batch(
-                names=missing, symbols=symbols,
-                end_date=date, count=lookback_days,
+                names=missing,
+                symbols=symbols,
+                end_date=date,
+                count=lookback_days,
             )
             from ..factor_compute.computer import FactorComputer as _FC
+
             computer = _FC(postprocess={})
             merged = computer._merge_results(results, date, symbols)
 
@@ -385,9 +506,13 @@ def backfill_missing_financial(
                 continue
 
             store = FactorStore(_CF / "factors")
-            store.merge_and_write(date, merged, {"factor_count": len(merged.columns) - 2})
+            store.merge_and_write(
+                date, merged, {"factor_count": len(merged.columns) - 2}
+            )
             ok += 1
-            logger.info("[%d/%d] %s: OK %d factors", idx + 1, len(dates), date, len(missing))
+            logger.info(
+                "[%d/%d] %s: OK %d factors", idx + 1, len(dates), date, len(missing)
+            )
         except Exception as e:
             fail += 1
             logger.warning("[%d/%d] %s: FAILED %s", idx + 1, len(dates), date, e)
@@ -400,13 +525,16 @@ def backfill_missing_financial(
 # Vectorized financial factor computation — per-stock TTM/growth/ratio
 # ══════════════════════════════════════════════════════════════════════════════
 
+
 def _safe_divide(a, b):
     from ..core.utils import safe_divide as _sd
+
     return _sd(a, b)
 
 
 def _ttm_sum(series):
     from ..core.utils import calc_ttm
+
     return calc_ttm(series)
 
 
@@ -428,14 +556,18 @@ def _compute_stock_financial_factors(sym, session) -> dict:
     if inc is None or inc.empty:
         return result
 
-    rev = _try_col(inc, ["operating_revenue", "total_revenue", "营业收入", "营业总收入"])
+    rev = _try_col(
+        inc, ["operating_revenue", "total_revenue", "营业收入", "营业总收入"]
+    )
     op_rev = _try_col(inc, ["operating_revenue", "营业收入"])
     total_rev = _try_col(inc, ["total_revenue", "营业总收入"])
     op_cost = _try_col(inc, ["operating_cost", "营业成本"])
     net_profit = _try_col(inc, ["net_profit", "净利润"])
     total_profit = _try_col(inc, ["total_profit", "利润总额"])
     op_profit = _try_col(inc, ["operating_profit", "营业利润"])
-    np_parent = _try_col(inc, ["net_profit_parent", "归属于母公司股东的净利润", "归母净利润"])
+    np_parent = _try_col(
+        inc, ["net_profit_parent", "归属于母公司股东的净利润", "归母净利润"]
+    )
     sale_exp = _try_col(inc, ["sale_expense", "销售费用"])
     admin_exp = _try_col(inc, ["admin_expense", "管理费用"])
     fin_exp = _try_col(inc, ["financial_expense", "财务费用"])
@@ -452,9 +584,13 @@ def _compute_stock_financial_factors(sym, session) -> dict:
     bal_ok = bal is not None and not bal.empty
     total_assets = _try_col(bal, ["total_assets", "资产总计"]) if bal_ok else None
     total_liab = _try_col(bal, ["total_liabilities", "负债合计"]) if bal_ok else None
-    total_equity = _try_col(bal, ["total_equity", "股东权益合计", "净资产"]) if bal_ok else None
+    total_equity = (
+        _try_col(bal, ["total_equity", "股东权益合计", "净资产"]) if bal_ok else None
+    )
     cur_assets = _try_col(bal, ["current_assets", "流动资产合计"]) if bal_ok else None
-    cur_liab = _try_col(bal, ["current_liabilities", "流动负债合计"]) if bal_ok else None
+    cur_liab = (
+        _try_col(bal, ["current_liabilities", "流动负债合计"]) if bal_ok else None
+    )
 
     def _last(s):
         if s is None or s.empty:
@@ -531,7 +667,9 @@ def _compute_stock_financial_factors(sym, session) -> dict:
         np_ttm = _ttm_sum(np_parent)
         idx = np_ttm.index.intersection(total_shares_col.index)
         if len(idx) > 0:
-            result["eps_ttm"] = _last(_safe_divide(np_ttm.loc[idx], total_shares_col.loc[idx]))
+            result["eps_ttm"] = _last(
+                _safe_divide(np_ttm.loc[idx], total_shares_col.loc[idx])
+            )
 
     # Growth
     if op_rev is not None:
@@ -561,7 +699,9 @@ def _compute_stock_financial_factors(sym, session) -> dict:
         result["current_ratio"] = _ratio_last(cur_assets, cur_liab)
     if total_shares_col is not None:
         if np_parent is not None:
-            result["operating_profit_per_share_ttm"] = _ratio_last(np_parent, total_shares_col)
+            result["operating_profit_per_share_ttm"] = _ratio_last(
+                np_parent, total_shares_col
+            )
 
     return result
 
@@ -617,7 +757,12 @@ def run_vectorized_financial(
     logger.info("Dates: %d", len(dates))
 
     if dry_run:
-        return {"dates_processed": len(dates), "symbols_with_data": 0, "total_factors": 0, "total_values": 0}
+        return {
+            "dates_processed": len(dates),
+            "symbols_with_data": 0,
+            "total_factors": 0,
+            "total_values": 0,
+        }
 
     store = _FStore(_CF / "factors")
     total_symbols = 0
@@ -638,14 +783,26 @@ def run_vectorized_financial(
                 pass
 
         elapsed = time.time() - t0
-        logger.info("[%d/%d] %s: %d/%d symbols (%.0fs)", idx + 1, len(dates), dt, len(rows), len(symbols), elapsed)
+        logger.info(
+            "[%d/%d] %s: %d/%d symbols (%.0fs)",
+            idx + 1,
+            len(dates),
+            dt,
+            len(rows),
+            len(symbols),
+            elapsed,
+        )
 
         if not rows:
             continue
 
         new_df = pd.DataFrame(rows)
         n_factors = len([c for c in new_df.columns if c not in ("date", "symbol")])
-        n_vals = sum(new_df[c].notna().sum() for c in new_df.columns if c not in ("date", "symbol"))
+        n_vals = sum(
+            new_df[c].notna().sum()
+            for c in new_df.columns
+            if c not in ("date", "symbol")
+        )
 
         store.merge_and_write(dt, new_df, {"factor_count": n_factors})
 

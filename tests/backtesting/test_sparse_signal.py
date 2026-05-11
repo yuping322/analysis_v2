@@ -26,12 +26,17 @@ def _make_ohlcv(n_stocks=10, n_days=500, seed=42):
             low = close * (1 - abs(rng.normal(0, 0.005)))
             open_ = low + rng.uniform(0, 1) * (high - low)
             volume = rng.integers(100000, 10000000)
-            records.append({
-                "date": d, "symbol": sym,
-                "open": round(open_, 2), "high": round(high, 2),
-                "low": round(low, 2), "close": round(close, 2),
-                "volume": int(volume),
-            })
+            records.append(
+                {
+                    "date": d,
+                    "symbol": sym,
+                    "open": round(open_, 2),
+                    "high": round(high, 2),
+                    "low": round(low, 2),
+                    "close": round(close, 2),
+                    "volume": int(volume),
+                }
+            )
             price = close
     return pd.DataFrame(records).set_index(["date", "symbol"])
 
@@ -40,7 +45,9 @@ def _make_factor_wide(n_stocks=10, n_days=500, seed=99):
     rng = np.random.default_rng(seed)
     symbols = [f"S{i:04d}" for i in range(n_stocks)]
     dates = pd.bdate_range("2022-01-03", periods=n_days)
-    return pd.DataFrame(rng.normal(0, 1, size=(n_days, n_stocks)), index=dates, columns=symbols)
+    return pd.DataFrame(
+        rng.normal(0, 1, size=(n_days, n_stocks)), index=dates, columns=symbols
+    )
 
 
 def _make_signal_mask(n_days=500, signal_interval=20):

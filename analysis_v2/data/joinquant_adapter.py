@@ -17,6 +17,7 @@
     ANALYSIS_JOINQUANT_USERNAME=xxx         # 本地模式账号
     ANALYSIS_JOINQUANT_PASSWORD=xxx         # 本地模式密码
 """
+
 from __future__ import annotations
 
 import logging

@@ -1,4 +1,5 @@
 """Portfolio analysis — exposure analysis, concentration metrics, and weight optimization."""
+
 from __future__ import annotations
 
 import numpy as np
@@ -70,7 +71,11 @@ def calculate_factor_exposure(
             continue
         aligned_w = weights[common]
         aligned_v = values[common]
-        exposure = float((aligned_w * aligned_v).sum() / total_weight) if total_weight > 0 else 0.0
+        exposure = (
+            float((aligned_w * aligned_v).sum() / total_weight)
+            if total_weight > 0
+            else 0.0
+        )
         exposures[factor_name] = exposure
 
     return exposures
@@ -129,7 +134,7 @@ def calculate_concentration(weights: dict[str, float]) -> dict[str, float]:
         Dict with top1, top3, top5 concentration and HHI index
     """
     sorted_w = sorted(weights.values(), reverse=True)
-    hhi = sum(w ** 2 for w in sorted_w)
+    hhi = sum(w**2 for w in sorted_w)
 
     return {
         "top1": sorted_w[0] if sorted_w else 0.0,
@@ -201,9 +206,11 @@ def calculate_diversification_metrics(
         return {"hhi": 0.0, "entropy": 0.0, "gini": 0.0, "effective_n": 0.0}
 
     weight_dict = weights_series.to_dict()
-    hhi = sum(w ** 2 for w in weight_dict.values()) / (total ** 2)
+    hhi = sum(w**2 for w in weight_dict.values()) / (total**2)
 
-    concentration = calculate_concentration({k: v / total for k, v in weight_dict.items()})
+    concentration = calculate_concentration(
+        {k: v / total for k, v in weight_dict.items()}
+    )
     entropy = calculate_shannon_entropy(weight_dict)
     gini = calculate_gini_coefficient(weight_dict)
 

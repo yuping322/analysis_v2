@@ -16,6 +16,7 @@
     ANALYSIS_THSQUANT_SESSION_FILE   # Session 文件路径
     ANALYSIS_THSQUANT_EXECUTOR_PATH   # thsquant-api-executor.js 路径
 """
+
 from __future__ import annotations
 
 import json
@@ -40,26 +41,20 @@ logger = logging.getLogger(__name__)
 # 默认路径
 DEFAULT_EXECUTOR_PATH = os.environ.get(
     "ANALYSIS_THSQUANT_EXECUTOR_PATH",
-    os.path.join(os.path.dirname(__file__), "thsquant-api-executor.js")
+    os.path.join(os.path.dirname(__file__), "thsquant-api-executor.js"),
 )
 DEFAULT_SESSION_FILE = os.environ.get(
     "ANALYSIS_THSQUANT_SESSION_FILE",
-    os.path.join(os.path.dirname(__file__), ".sessions", "thsquant.json")
+    os.path.join(os.path.dirname(__file__), ".sessions", "thsquant.json"),
 )
 
 
 def _get_executor_path() -> str:
-    return os.environ.get(
-        "ANALYSIS_THSQUANT_EXECUTOR_PATH",
-        DEFAULT_EXECUTOR_PATH
-    )
+    return os.environ.get("ANALYSIS_THSQUANT_EXECUTOR_PATH", DEFAULT_EXECUTOR_PATH)
 
 
 def _get_session_file() -> str:
-    return os.environ.get(
-        "ANALYSIS_THSQUANT_SESSION_FILE",
-        DEFAULT_SESSION_FILE
-    )
+    return os.environ.get("ANALYSIS_THSQUANT_SESSION_FILE", DEFAULT_SESSION_FILE)
 
 
 def _run_executor(func_name: str, params: list[Any] | None = None) -> dict:
@@ -82,18 +77,16 @@ def _run_executor(func_name: str, params: list[Any] | None = None) -> dict:
     if params:
         if len(params) == 1:
             # 单个参数直接传递
-            cmd.append(json.dumps(params[0]) if isinstance(params[0], dict) else str(params[0]))
+            cmd.append(
+                json.dumps(params[0]) if isinstance(params[0], dict) else str(params[0])
+            )
         else:
             # 多个参数用 JSON 数组
             cmd.append(json.dumps(params))
 
     try:
         result = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            timeout=60,
-            env=env
+            cmd, check=False, capture_output=True, text=True, timeout=60, env=env
         )
 
         if result.returncode != 0:
@@ -156,11 +149,13 @@ class THSQuantDataSource(AbstractDataSource):
         """检查 THSQuant 是否可用"""
         try:
             import subprocess
+
             result = subprocess.run(
                 ["node", "--version"],
+                check=False,
                 capture_output=True,
                 text=True,
-                timeout=5
+                timeout=5,
             )
             return result.returncode == 0
         except Exception:
@@ -192,7 +187,9 @@ class THSQuantDataSource(AbstractDataSource):
         result = self._call_api("getStrategyInfo", [algo_id])
         return result.get("info", {})
 
-    def create_strategy(self, name: str, code: str = "", stock_market: str = "STOCK") -> dict:
+    def create_strategy(
+        self, name: str, code: str = "", stock_market: str = "STOCK"
+    ) -> dict:
         """创建策略"""
         return self._call_api("createStrategy", [name, code, stock_market])
 
@@ -231,7 +228,9 @@ class THSQuantDataSource(AbstractDataSource):
 
     def wait_for_backtest(self, backtest_id: str, max_wait_ms: int = 300000) -> dict:
         """等待回测完成"""
-        return self._call_api("waitForBacktest", [backtest_id, {"maxWait": max_wait_ms}])
+        return self._call_api(
+            "waitForBacktest", [backtest_id, {"maxWait": max_wait_ms}]
+        )
 
     # ─── 回测结果 ────────────────────────────────────────────
 
@@ -279,16 +278,18 @@ class THSQuantDataSource(AbstractDataSource):
         records = []
         for trade in trades:
             date = trade.get("trade_date", "")
-            records.append({
-                "date": date.split(" ")[0] if " " in date else date,
-                "symbol": trade.get("asset_code"),
-                "name": trade.get("stock_name"),
-                "operation": trade.get("operation_type"),
-                "price": trade.get("trade_price"),
-                "amount": trade.get("trade_amount"),
-                "value": trade.get("trade_value"),
-                "commission": trade.get("commissions", 0),
-            })
+            records.append(
+                {
+                    "date": date.split(" ")[0] if " " in date else date,
+                    "symbol": trade.get("asset_code"),
+                    "name": trade.get("stock_name"),
+                    "operation": trade.get("operation_type"),
+                    "price": trade.get("trade_price"),
+                    "amount": trade.get("trade_amount"),
+                    "value": trade.get("trade_value"),
+                    "commission": trade.get("commissions", 0),
+                }
+            )
 
         df = pd.DataFrame(records)
         if not df.empty and "date" in df.columns:
@@ -304,12 +305,14 @@ class THSQuantDataSource(AbstractDataSource):
         records = []
         for day in daily_gains:
             date = day.get("position_date", "")
-            records.append({
-                "date": date.split("T")[0] if "T" in date else date,
-                "total_asset": day.get("total_asset_value"),
-                "cash": day.get("ending_cash"),
-                "pnl": day.get("profit_and_loss"),
-            })
+            records.append(
+                {
+                    "date": date.split("T")[0] if "T" in date else date,
+                    "total_asset": day.get("total_asset_value"),
+                    "cash": day.get("ending_cash"),
+                    "pnl": day.get("profit_and_loss"),
+                }
+            )
 
         df = pd.DataFrame(records)
         if not df.empty and "date" in df.columns:
@@ -329,7 +332,9 @@ class THSQuantDataSource(AbstractDataSource):
     ) -> pd.DataFrame | dict[str, pd.DataFrame]:
         if isinstance(symbol, list):
             return {}
-        logger.warning("THSQuant does not support arbitrary historical daily data. Use get_daily_position_gains() for backtest period data.")
+        logger.warning(
+            "THSQuant does not support arbitrary historical daily data. Use get_daily_position_gains() for backtest period data."
+        )
         return pd.DataFrame()
 
     def get_stock_minute(

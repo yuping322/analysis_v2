@@ -6,6 +6,7 @@
 日内高低点比（HighLowRatio）和开盘相对位置（OpenToHighLow）等因子。
 基于 5 分钟级别的分时数据计算。
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -65,13 +66,17 @@ class ReturnAutocorrFactor(FactorBase):
         return pd.Series([autocorr], index=[pd.Timestamp(date_str)])
 
 
-@FactorRegistry.register("abs_return_autocorr", aliases=["abs_ret_ac1", "绝对收益自相关"])
+@FactorRegistry.register(
+    "abs_return_autocorr", aliases=["abs_ret_ac1", "绝对收益自相关"]
+)
 class AbsReturnAutocorrFactor(FactorBase):
     """绝对收益率滞后1阶自相关系数，衡量波动率持续性。"""
 
     name = "abs_return_autocorr"
     category = "intraday"
-    description = "绝对收益率滞后1阶自相关系数 (Lag-1 Autocorrelation of Absolute Returns)"
+    description = (
+        "绝对收益率滞后1阶自相关系数 (Lag-1 Autocorrelation of Absolute Returns)"
+    )
     detail = (
         "数据来源：基于 AKShare 获取的 5 分钟 K 线数据（get_stock_minute），"
         "使用 close 价格序列。\n"
@@ -121,7 +126,9 @@ class VolatilityClusteringFactor(FactorBase):
 
     name = "volatility_clustering"
     category = "intraday"
-    description = "平方收益率滞后1阶自相关系数 (Lag-1 Autocorrelation of Squared Returns)"
+    description = (
+        "平方收益率滞后1阶自相关系数 (Lag-1 Autocorrelation of Squared Returns)"
+    )
     detail = (
         "数据来源：基于 AKShare 获取的 5 分钟 K 线数据（get_stock_minute），"
         "使用 close 价格序列。\n"
@@ -154,7 +161,7 @@ class VolatilityClusteringFactor(FactorBase):
         df = ensure_numeric(df)
         df = df.sort_index()
         returns = df["close"].pct_change(fill_method=None).dropna()
-        squared_returns = returns ** 2
+        squared_returns = returns**2
         if len(squared_returns) < 3:
             return pd.Series(dtype=float)
 
@@ -232,7 +239,9 @@ class HalfLifeFactor(FactorBase):
         return pd.Series([half_life], index=[pd.Timestamp(date_str)])
 
 
-@FactorRegistry.register("intraday_high_low_ratio", aliases=["intraday_hl_ratio", "日内高低点比"])
+@FactorRegistry.register(
+    "intraday_high_low_ratio", aliases=["intraday_hl_ratio", "日内高低点比"]
+)
 class HighLowRatioFactor(FactorBase):
     """日内最高价与最低价之比，衡量日内波动幅度扩张程度。"""
 
@@ -286,7 +295,9 @@ class OpenToHighLowFactor(FactorBase):
 
     name = "open_to_high_low"
     category = "intraday"
-    description = "开盘价在日内波动区间中的相对位置 (Open Position Within Intraday Range)"
+    description = (
+        "开盘价在日内波动区间中的相对位置 (Open Position Within Intraday Range)"
+    )
     detail = (
         "数据来源：基于 AKShare 获取的 5 分钟 K 线数据（get_stock_minute），"
         "使用 open、high 和 low 列。\n"
@@ -316,7 +327,12 @@ class OpenToHighLowFactor(FactorBase):
     ) -> pd.Series:
         date_str = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
         df = self.data_source.get_stock_minute(symbol, date=date_str, freq="5min")
-        if df.empty or "open" not in df.columns or "high" not in df.columns or "low" not in df.columns:
+        if (
+            df.empty
+            or "open" not in df.columns
+            or "high" not in df.columns
+            or "low" not in df.columns
+        ):
             return pd.Series(dtype=float)
 
         df = ensure_numeric(df)
@@ -326,7 +342,12 @@ class OpenToHighLowFactor(FactorBase):
         min_low = df["low"].min()
 
         range_val = max_high - min_low
-        if range_val == 0 or np.isnan(open_price) or np.isnan(max_high) or np.isnan(min_low):
+        if (
+            range_val == 0
+            or np.isnan(open_price)
+            or np.isnan(max_high)
+            or np.isnan(min_low)
+        ):
             return pd.Series([0.5], index=[pd.Timestamp(date_str)])
 
         position = (open_price - min_low) / range_val

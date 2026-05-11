@@ -19,10 +19,8 @@ logging.basicConfig(
 logger = logging.getLogger("example.custom_factor")
 
 
-
-
-
 # ── 步骤 1: 定义因子计算函数 ──────────────────────────────────────
+
 
 def price_momentum(close: pd.Series, window: int = 10) -> pd.Series:
     """价格动量因子：当前价格相对于 N 日前的涨跌幅
@@ -69,6 +67,7 @@ def dual_momentum(close: pd.Series, short: int = 5, long: int = 20) -> pd.Series
 
 # ── 步骤 2: 注册因子 ──────────────────────────────────────────────
 
+
 def register_factors():
     """将自定义函数注册为因子"""
     from analysis_v2.factors import FactorRegistry
@@ -106,6 +105,7 @@ def register_factors():
 
 # ── 步骤 3: 查询因子结果 ──────────────────────────────────────────
 
+
 def query_single_factor(factor_name: str, symbol: str, count: int = 30):
     """查询单个因子"""
     from analysis_v2.factors import FactorRegistry
@@ -116,17 +116,16 @@ def query_single_factor(factor_name: str, symbol: str, count: int = 30):
         return None
 
     logger.info(
-        "Computing factor: %s | symbol: %s | count: %d",
-        factor_name, symbol, count
+        "Computing factor: %s | symbol: %s | count: %d", factor_name, symbol, count
     )
 
     result = factor.compute(symbol=symbol, count=count)
 
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print(f"Factor: {factor_name}")
     print(f"Category: {factor.category}")
     print(f"Description: {factor.description}")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
     print(f"\nLast 10 values:\n{result.tail(10)}")
     print(f"\nStatistics:\n{result.describe()}")
 
@@ -145,9 +144,9 @@ def query_multiple_factors(symbols: list, factors: list, count: int = 30):
         count=count,
     )
 
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print("Batch Query Result")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
 
     df_wide = result.to_wide()
     if not df_wide.empty:
@@ -173,6 +172,7 @@ def list_custom_factors():
 
 # ── 主流程 ─────────────────────────────────────────────────────────
 
+
 def main() -> int:
     # 注册自定义因子（数据源在导入 analysis_v2.data 时自动初始化）
     register_factors()
@@ -190,7 +190,11 @@ def main() -> int:
     try:
         query_multiple_factors(
             symbols=["000001.SZ", "000002.SZ"],
-            factors=["fengzhi_price_momentum_10", "volume_ratio_5", "dual_momentum_5_20"],
+            factors=[
+                "fengzhi_price_momentum_10",
+                "volume_ratio_5",
+                "dual_momentum_5_20",
+            ],
             count=30,
         )
     except Exception as e:

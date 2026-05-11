@@ -3,20 +3,20 @@
 Results are saved individually to data_cache/temp/ga_batch/{name}.json.
 Champions are all registered to data_cache/temp/champions/.
 """
+
 from __future__ import annotations
 
 import json
 import logging
-from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
 from analysis_v2.mining.explore.config import (
-    ExploreConfig,
-    TEMP_GA_OUTPUT_DIR,
     DEFAULT_EXPERIMENTS_2026,
+    TEMP_GA_OUTPUT_DIR,
+    ExploreConfig,
 )
-from analysis_v2.mining.explore.runner import run_one_exploration, ExplorationResult
+from analysis_v2.mining.explore.runner import run_one_exploration
 
 logger = logging.getLogger(__name__)
 
@@ -46,24 +46,37 @@ def run_batch(
         logger.info("Experiment: %s", cfg.name)
         logger.info("  Period: %s → %s", cfg.start_date, cfg.end_date)
         logger.info("  Factors: %s", cfg.factors if cfg.factors else "auto")
-        logger.info("  GA: pop=%d, gens=%d, depth=%d", cfg.population_size, cfg.n_generations, cfg.max_depth)
+        logger.info(
+            "  GA: pop=%d, gens=%d, depth=%d",
+            cfg.population_size,
+            cfg.n_generations,
+            cfg.max_depth,
+        )
         logger.info("=" * 60)
 
         if dry_run:
-            print(f"[dry-run] Would run: {cfg.name} ({cfg.start_date} → {cfg.end_date})")
+            print(
+                f"[dry-run] Would run: {cfg.name} ({cfg.start_date} → {cfg.end_date})"
+            )
             continue
 
         result = run_one_exploration(cfg)
-        results["experiments"].append({
-            "name": cfg.name,
-            "status": "success" if not result.error else "failed",
-            "elapsed": round(result.elapsed_seconds, 1),
-            "top_fitness": result.best_factors[0]["fitness"] if result.best_factors else 0,
-            "top_ic_ir": result.best_factors[0]["ic_ir"] if result.best_factors else 0,
-            "output": str(result.output_path),
-            "champions": result.champions_registered,
-            "error": result.error,
-        })
+        results["experiments"].append(
+            {
+                "name": cfg.name,
+                "status": "success" if not result.error else "failed",
+                "elapsed": round(result.elapsed_seconds, 1),
+                "top_fitness": result.best_factors[0]["fitness"]
+                if result.best_factors
+                else 0,
+                "top_ic_ir": result.best_factors[0]["ic_ir"]
+                if result.best_factors
+                else 0,
+                "output": str(result.output_path),
+                "champions": result.champions_registered,
+                "error": result.error,
+            }
+        )
 
         if result.error:
             results["n_failed"] += 1
@@ -74,8 +87,12 @@ def run_batch(
             print(f"  [{cfg.name}] {result.summary()}")
             print(f"{'=' * 60}\n")
 
-    results["n_success"] = len([e for e in results["experiments"] if e["status"] == "success"])
-    results["n_failed"] = len([e for e in results["experiments"] if e["status"] == "failed"])
+    results["n_success"] = len(
+        [e for e in results["experiments"] if e["status"] == "success"]
+    )
+    results["n_failed"] = len(
+        [e for e in results["experiments"] if e["status"] == "failed"]
+    )
 
     return results
 
@@ -88,17 +105,23 @@ def list_results(dir_path: str | Path | None = None) -> list[dict[str, Any]]:
         try:
             with open(f, encoding="utf-8") as fh:
                 data = json.load(fh)
-            results.append({
-                "file": f.name,
-                "experiment": data.get("experiment", f.stem),
-                "elapsed": data.get("elapsed_seconds", 0),
-                "top_fitness": data["best_factors"][0]["fitness"] if data.get("best_factors") else 0,
-                "top_ic_ir": data["best_factors"][0]["ic_ir"] if data.get("best_factors") else 0,
-                "n_generations": data.get("n_generations_run", 0),
-                "early_stopped": data.get("early_stopped", False),
-                "champions": data.get("champions_registered", 0),
-                "error": data.get("error"),
-            })
+            results.append(
+                {
+                    "file": f.name,
+                    "experiment": data.get("experiment", f.stem),
+                    "elapsed": data.get("elapsed_seconds", 0),
+                    "top_fitness": data["best_factors"][0]["fitness"]
+                    if data.get("best_factors")
+                    else 0,
+                    "top_ic_ir": data["best_factors"][0]["ic_ir"]
+                    if data.get("best_factors")
+                    else 0,
+                    "n_generations": data.get("n_generations_run", 0),
+                    "early_stopped": data.get("early_stopped", False),
+                    "champions": data.get("champions_registered", 0),
+                    "error": data.get("error"),
+                }
+            )
         except Exception as e:
             results.append({"file": f.name, "error": str(e)})
     return results
@@ -115,6 +138,7 @@ def clear_temp(dir_path: str | Path | None = None) -> dict[str, Any]:
 
 
 # ── Quick-start batch configs for 2026 data ─────────────────────────────
+
 
 def get_2026_q1_batch() -> list[ExploreConfig]:
     """Return a curated set of 2026 Q1 exploration experiments."""

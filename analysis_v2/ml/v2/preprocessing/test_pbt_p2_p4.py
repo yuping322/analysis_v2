@@ -101,6 +101,7 @@ def _make_panel(
 # **Validates: Requirements 2.3 — P2**
 # ===========================================================================
 
+
 class TestP2StandardizationIdempotency:
     """P2：对已标准化数据再次标准化，结果不变（数值精度范围内）。
 
@@ -146,11 +147,13 @@ class TestP2StandardizationIdempotency:
     def test_rank_idempotency_with_ties(self):
         """含并列值时的幂等性。"""
         n = 20
-        df = pd.DataFrame({
-            "date": ["2020-01-01"] * n,
-            "stock_id": [f"S{i}" for i in range(n)],
-            "factor1": [float(i % 5) for i in range(n)],  # 有并列值
-        })
+        df = pd.DataFrame(
+            {
+                "date": ["2020-01-01"] * n,
+                "stock_id": [f"S{i}" for i in range(n)],
+                "factor1": [float(i % 5) for i in range(n)],  # 有并列值
+            }
+        )
         df_rank1, _ = standardize_factors(df, ["factor1"])
         df_rank2, _ = standardize_factors(df_rank1, ["factor1"])
         np.testing.assert_allclose(
@@ -174,11 +177,13 @@ class TestP2StandardizationIdempotency:
         对任意截面值，rank 标准化两次 = 一次（数值精度范围内）。
         """
         n = len(values)
-        df = pd.DataFrame({
-            "date": ["2020-01-01"] * n,
-            "stock_id": [f"S{i}" for i in range(n)],
-            "factor1": values,
-        })
+        df = pd.DataFrame(
+            {
+                "date": ["2020-01-01"] * n,
+                "stock_id": [f"S{i}" for i in range(n)],
+                "factor1": values,
+            }
+        )
         df_rank1, _ = standardize_factors(df, ["factor1"])
         df_rank2, _ = standardize_factors(df_rank1, ["factor1"])
         np.testing.assert_allclose(
@@ -194,6 +199,7 @@ class TestP2StandardizationIdempotency:
 # **Validates: Requirements 2.1 — P3**
 # ===========================================================================
 
+
 class TestP3WinsorizationBoundedness:
     """P3：去极值后，所有截面满足 max(|x - median|) ≤ 5 * MAD + eps。
 
@@ -202,11 +208,13 @@ class TestP3WinsorizationBoundedness:
 
     def test_boundedness_basic(self):
         """基础有界性：极端值被截断到 median ± 5*MAD。"""
-        df = pd.DataFrame({
-            "date": ["2020-01-01"] * 5,
-            "stock_id": list("ABCDE"),
-            "factor1": [1.0, 2.0, 3.0, 4.0, 1000.0],
-        })
+        df = pd.DataFrame(
+            {
+                "date": ["2020-01-01"] * 5,
+                "stock_id": list("ABCDE"),
+                "factor1": [1.0, 2.0, 3.0, 4.0, 1000.0],
+            }
+        )
         result = winsorize_cross_section(df, ["factor1"])
         valid = result["factor1"].dropna()
         median = valid.median()
@@ -216,11 +224,13 @@ class TestP3WinsorizationBoundedness:
 
     def test_boundedness_lower_outlier(self):
         """下方极端值也满足有界性。"""
-        df = pd.DataFrame({
-            "date": ["2020-01-01"] * 5,
-            "stock_id": list("ABCDE"),
-            "factor1": [-1000.0, 1.0, 2.0, 3.0, 4.0],
-        })
+        df = pd.DataFrame(
+            {
+                "date": ["2020-01-01"] * 5,
+                "stock_id": list("ABCDE"),
+                "factor1": [-1000.0, 1.0, 2.0, 3.0, 4.0],
+            }
+        )
         result = winsorize_cross_section(df, ["factor1"])
         valid = result["factor1"].dropna()
         median = valid.median()
@@ -249,16 +259,18 @@ class TestP3WinsorizationBoundedness:
                 continue
             max_dev = (cross - median).abs().max()
             assert max_dev <= 5 * mad + eps, (
-                f"Date {date}: max deviation {max_dev} > 5*MAD+eps={5*mad+eps}"
+                f"Date {date}: max deviation {max_dev} > 5*MAD+eps={5 * mad + eps}"
             )
 
     def test_boundedness_mad_zero_no_clip(self):
         """MAD=0 时（所有值相同），不做截断，有界性自动满足。"""
-        df = pd.DataFrame({
-            "date": ["2020-01-01"] * 5,
-            "stock_id": list("ABCDE"),
-            "factor1": [3.0, 3.0, 3.0, 3.0, 3.0],
-        })
+        df = pd.DataFrame(
+            {
+                "date": ["2020-01-01"] * 5,
+                "stock_id": list("ABCDE"),
+                "factor1": [3.0, 3.0, 3.0, 3.0, 3.0],
+            }
+        )
         result = winsorize_cross_section(df, ["factor1"])
         # 所有值相同，MAD=0，不截断
         assert (result["factor1"] == 3.0).all()
@@ -286,11 +298,13 @@ class TestP3WinsorizationBoundedness:
             all_values.append(1e6 * (1 if np.random.random() > 0.5 else -1))
 
         total_n = len(all_values)
-        df = pd.DataFrame({
-            "date": ["2020-01-01"] * total_n,
-            "stock_id": [f"S{i}" for i in range(total_n)],
-            "factor1": all_values,
-        })
+        df = pd.DataFrame(
+            {
+                "date": ["2020-01-01"] * total_n,
+                "stock_id": [f"S{i}" for i in range(total_n)],
+                "factor1": all_values,
+            }
+        )
 
         result = winsorize_cross_section(df, ["factor1"])
         valid = result["factor1"].dropna()
@@ -308,7 +322,7 @@ class TestP3WinsorizationBoundedness:
         eps = 1e-8
         max_dev = (valid - median).abs().max()
         assert max_dev <= 5 * mad + eps, (
-            f"Boundedness violated: max_dev={max_dev}, 5*MAD+eps={5*mad+eps}"
+            f"Boundedness violated: max_dev={max_dev}, 5*MAD+eps={5 * mad + eps}"
         )
 
 
@@ -316,6 +330,7 @@ class TestP3WinsorizationBoundedness:
 # P4 — 中性化残差正交性（Neutralization Residual Orthogonality）
 # **Validates: Requirements 2.4, 16 — P4**
 # ===========================================================================
+
 
 class TestP4NeutralizationOrthogonality:
     """P4：中性化后，因子残差与所有风险暴露的截面相关性绝对值 < 0.05。
@@ -335,17 +350,19 @@ class TestP4NeutralizationOrthogonality:
         dates = [f"2020-{m:02d}-01" for m in range(1, n_dates + 1)]
         for date in dates:
             for i in range(n):
-                rows.append({
-                    "date": date,
-                    "stock_id": f"S{i:03d}",
-                    "industry": _INDUSTRIES[i % len(_INDUSTRIES)],
-                    "ln_float_mcap": rng.standard_normal(),
-                    "beta": rng.standard_normal(),
-                    "residual_vol": abs(rng.standard_normal()) + 0.01,
-                    "liquidity": abs(rng.standard_normal()) + 0.01,
-                    "float_mcap": abs(rng.standard_normal()) + 1.0,
-                    "factor1": rng.standard_normal(),
-                })
+                rows.append(
+                    {
+                        "date": date,
+                        "stock_id": f"S{i:03d}",
+                        "industry": _INDUSTRIES[i % len(_INDUSTRIES)],
+                        "ln_float_mcap": rng.standard_normal(),
+                        "beta": rng.standard_normal(),
+                        "residual_vol": abs(rng.standard_normal()) + 0.01,
+                        "liquidity": abs(rng.standard_normal()) + 0.01,
+                        "float_mcap": abs(rng.standard_normal()) + 1.0,
+                        "factor1": rng.standard_normal(),
+                    }
+                )
         return pd.DataFrame(rows)
 
     def test_orthogonality_ln_mcap(self):
@@ -388,18 +405,20 @@ class TestP4NeutralizationOrthogonality:
         """多因子中性化后，每个因子与所有暴露的相关性均 < 0.05。"""
         rng = np.random.default_rng(99)
         n = 80
-        df = pd.DataFrame({
-            "date": ["2020-01-01"] * n,
-            "stock_id": [f"S{i:03d}" for i in range(n)],
-            "industry": [_INDUSTRIES[i % len(_INDUSTRIES)] for i in range(n)],
-            "ln_float_mcap": rng.standard_normal(n),
-            "beta": rng.standard_normal(n),
-            "residual_vol": abs(rng.standard_normal(n)) + 0.01,
-            "liquidity": abs(rng.standard_normal(n)) + 0.01,
-            "float_mcap": abs(rng.standard_normal(n)) + 1.0,
-            "f1": rng.standard_normal(n),
-            "f2": rng.standard_normal(n),
-        })
+        df = pd.DataFrame(
+            {
+                "date": ["2020-01-01"] * n,
+                "stock_id": [f"S{i:03d}" for i in range(n)],
+                "industry": [_INDUSTRIES[i % len(_INDUSTRIES)] for i in range(n)],
+                "ln_float_mcap": rng.standard_normal(n),
+                "beta": rng.standard_normal(n),
+                "residual_vol": abs(rng.standard_normal(n)) + 0.01,
+                "liquidity": abs(rng.standard_normal(n)) + 0.01,
+                "float_mcap": abs(rng.standard_normal(n)) + 1.0,
+                "f1": rng.standard_normal(n),
+                "f2": rng.standard_normal(n),
+            }
+        )
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             result = neutralize_factors(df, ["f1", "f2"])
@@ -408,9 +427,7 @@ class TestP4NeutralizationOrthogonality:
         for factor in ["f1", "f2"]:
             for exp_col in exposure_cols:
                 corr = abs(result[factor].corr(df[exp_col]))
-                assert corr < 0.05, (
-                    f"|corr({factor}, {exp_col})| = {corr:.4f} >= 0.05"
-                )
+                assert corr < 0.05, f"|corr({factor}, {exp_col})| = {corr:.4f} >= 0.05"
 
     def test_orthogonality_multiple_dates(self):
         """多日期：每个截面的残差与暴露相关性均 < 0.05。"""
@@ -438,11 +455,13 @@ class TestP4NeutralizationOrthogonality:
 
     def test_orthogonality_no_exposures(self):
         """无暴露列时，中性化退化为截距回归（去均值），不报错。"""
-        df = pd.DataFrame({
-            "date": ["2020-01-01"] * 20,
-            "stock_id": [f"S{i}" for i in range(20)],
-            "factor1": np.random.default_rng(0).standard_normal(20),
-        })
+        df = pd.DataFrame(
+            {
+                "date": ["2020-01-01"] * 20,
+                "stock_id": [f"S{i}" for i in range(20)],
+                "factor1": np.random.default_rng(0).standard_normal(20),
+            }
+        )
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             result = neutralize_factors(df, ["factor1"])
@@ -453,17 +472,19 @@ class TestP4NeutralizationOrthogonality:
         """含 NaN 的行不参与回归，其残差为 NaN，不影响有效行的正交性。"""
         rng = np.random.default_rng(7)
         n = 60
-        df = pd.DataFrame({
-            "date": ["2020-01-01"] * n,
-            "stock_id": [f"S{i:03d}" for i in range(n)],
-            "industry": [_INDUSTRIES[i % len(_INDUSTRIES)] for i in range(n)],
-            "ln_float_mcap": rng.standard_normal(n),
-            "beta": rng.standard_normal(n),
-            "residual_vol": abs(rng.standard_normal(n)) + 0.01,
-            "liquidity": abs(rng.standard_normal(n)) + 0.01,
-            "float_mcap": abs(rng.standard_normal(n)) + 1.0,
-            "factor1": rng.standard_normal(n),
-        })
+        df = pd.DataFrame(
+            {
+                "date": ["2020-01-01"] * n,
+                "stock_id": [f"S{i:03d}" for i in range(n)],
+                "industry": [_INDUSTRIES[i % len(_INDUSTRIES)] for i in range(n)],
+                "ln_float_mcap": rng.standard_normal(n),
+                "beta": rng.standard_normal(n),
+                "residual_vol": abs(rng.standard_normal(n)) + 0.01,
+                "liquidity": abs(rng.standard_normal(n)) + 0.01,
+                "float_mcap": abs(rng.standard_normal(n)) + 1.0,
+                "factor1": rng.standard_normal(n),
+            }
+        )
         # 引入 NaN
         df.loc[0, "factor1"] = np.nan
         df.loc[1, "ln_float_mcap"] = np.nan
@@ -507,17 +528,19 @@ class TestP4NeutralizationOrthogonality:
         单元测试（n=80）验证实际业务场景下 < 0.05 的严格要求。
         """
         rng = np.random.default_rng(seed)
-        df = pd.DataFrame({
-            "date": ["2020-01-01"] * n,
-            "stock_id": [f"S{i:03d}" for i in range(n)],
-            "industry": [_INDUSTRIES[i % len(_INDUSTRIES)] for i in range(n)],
-            "ln_float_mcap": rng.standard_normal(n),
-            "beta": rng.standard_normal(n),
-            "residual_vol": abs(rng.standard_normal(n)) + 0.01,
-            "liquidity": abs(rng.standard_normal(n)) + 0.01,
-            "float_mcap": abs(rng.standard_normal(n)) + 1.0,
-            "factor1": rng.standard_normal(n),
-        })
+        df = pd.DataFrame(
+            {
+                "date": ["2020-01-01"] * n,
+                "stock_id": [f"S{i:03d}" for i in range(n)],
+                "industry": [_INDUSTRIES[i % len(_INDUSTRIES)] for i in range(n)],
+                "ln_float_mcap": rng.standard_normal(n),
+                "beta": rng.standard_normal(n),
+                "residual_vol": abs(rng.standard_normal(n)) + 0.01,
+                "liquidity": abs(rng.standard_normal(n)) + 0.01,
+                "float_mcap": abs(rng.standard_normal(n)) + 1.0,
+                "factor1": rng.standard_normal(n),
+            }
+        )
 
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
@@ -544,6 +567,7 @@ class TestP4NeutralizationOrthogonality:
 # ===========================================================================
 # Cross-reference tests (P2 cross-reference from test_standardize.py)
 # ===========================================================================
+
 
 class TestP2CrossReference:
     """P2 幂等性交叉验证：与 test_standardize.py 中的 P2 测试互补。

@@ -3,6 +3,7 @@
 预计算 ~80+ 列组（VOL/BIAS/ROC/CCI/MACD/ATR 等），然后遍历
 指定日期范围的所有 factors.parquet，添加/覆盖缺失列。
 """
+
 from __future__ import annotations
 
 import glob
@@ -14,7 +15,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from ..core.cache.store import _escape_sql_str, FactorStore
+from ..core.cache.store import FactorStore, _escape_sql_str
 from ..core.config import CACHE_DIR, FACTOR_CACHE_DIR, LOOKBACK_DAYS
 
 logger = logging.getLogger(__name__)
@@ -37,7 +38,9 @@ def _precompute_batch_columns(
     t_total = time.time()
 
     base = str(CACHE_DIR / "market_data" / "daily" / "stock_daily")
-    start = (pd.Timestamp(dates[0]) - pd.Timedelta(days=LOOKBACK_DAYS)).strftime("%Y-%m-%d")
+    start = (pd.Timestamp(dates[0]) - pd.Timedelta(days=LOOKBACK_DAYS)).strftime(
+        "%Y-%m-%d"
+    )
     end = dates[-1]
 
     all_parts = sorted(glob.glob(f"{base}/date=*"))
@@ -54,7 +57,9 @@ def _precompute_batch_columns(
                 logger.warning("Skipping corrupt parquet %s: %s", dt, e)
                 skipped_corrupt += 1
                 continue
-            seg["date"] = pd.to_datetime(seg["date"], errors="coerce").dt.strftime("%Y-%m-%d")
+            seg["date"] = pd.to_datetime(seg["date"], errors="coerce").dt.strftime(
+                "%Y-%m-%d"
+            )
             seg = seg[seg["adjust"] == "qfq"] if "adjust" in seg.columns else seg
             if symbols:
                 seg = seg[seg["symbol"].isin(symbols)]
@@ -70,18 +75,34 @@ def _precompute_batch_columns(
     for col in ["open", "high", "low", "close", "volume", "amount", "turnover_rate"]:
         if col not in daily.columns:
             daily[col] = np.nan
-    logger.info("OHLCV: %d rows, %d days [%.1fs]", len(daily), daily["date"].nunique(), time.time() - t0)
+    logger.info(
+        "OHLCV: %d rows, %d days [%.1fs]",
+        len(daily),
+        daily["date"].nunique(),
+        time.time() - t0,
+    )
 
     t1 = time.time()
     g_close = daily["close"].groupby(daily["symbol"])
     g_vol = daily["volume"].groupby(daily["symbol"])
-    daily["_tr_proxy"] = daily["turnover_rate"] if "turnover_rate" in daily.columns else np.nan
+    daily["_tr_proxy"] = (
+        daily["turnover_rate"] if "turnover_rate" in daily.columns else np.nan
+    )
     if "turnover" in daily.columns:
         t_mask = daily["_tr_proxy"].isna() & daily["turnover"].notna()
         daily.loc[t_mask, "_tr_proxy"] = daily.loc[t_mask, "turnover"] * 100
     if "outstanding_share" in daily.columns:
-        os_mask = daily["_tr_proxy"].isna() & daily["outstanding_share"].notna() & daily["volume"].notna()
-        daily.loc[os_mask, "_tr_proxy"] = daily.loc[os_mask, "volume"] * 100 / daily.loc[os_mask, "outstanding_share"] * 100
+        os_mask = (
+            daily["_tr_proxy"].isna()
+            & daily["outstanding_share"].notna()
+            & daily["volume"].notna()
+        )
+        daily.loc[os_mask, "_tr_proxy"] = (
+            daily.loc[os_mask, "volume"]
+            * 100
+            / daily.loc[os_mask, "outstanding_share"]
+            * 100
+        )
     fallback_mask = daily["_tr_proxy"].isna()
     if fallback_mask.any():
         daily.loc[fallback_mask, "_tr_proxy"] = daily.loc[fallback_mask, "volume"]
@@ -97,13 +118,17 @@ def _precompute_batch_columns(
     C = {}
 
     for w in [5, 10, 20, 60, 120, 240]:
-        C[f"VOL{w}"] = g_tr.transform(lambda x, ww=w: x.rolling(ww, min_periods=ww).mean()).values
-    logger.info("  VOL [%.1fs]", time.time() - t1); t1 = time.time()
+        C[f"VOL{w}"] = g_tr.transform(
+            lambda x, ww=w: x.rolling(ww, min_periods=ww).mean()
+        ).values
+    logger.info("  VOL [%.1fs]", time.time() - t1)
+    t1 = time.time()
 
     _v120 = C["VOL120"]
     for w in [5, 10, 20]:
         C[f"DAVOL{w}"] = C[f"VOL{w}"] / np.where(_v120 != 0, _v120, np.nan)
-    logger.info("  DAVOL [%.1fs]", time.time() - t1); t1 = time.time()
+    logger.info("  DAVOL [%.1fs]", time.time() - t1)
+    t1 = time.time()
 
     vol_shares_arr = daily["volume_shares"].values
     tr_arr = daily["_tr_proxy"].values
@@ -111,66 +136,102 @@ def _precompute_batch_columns(
         shifted = g_tr.transform(lambda x, ww=w: x.shift(ww - 1)).values
         denom = np.where(np.abs(shifted) > 1e-12, shifted, np.nan)
         C[f"VROC{w}"] = (tr_arr - shifted) / denom * 100
-    logger.info("  VROC [%.1fs]", time.time() - t1); t1 = time.time()
+    logger.info("  VROC [%.1fs]", time.time() - t1)
+    t1 = time.time()
 
     for w in [10, 20]:
-        C[f"VSTD{w}"] = g_tr.transform(lambda x, ww=w: x.rolling(ww, min_periods=w).std(ddof=0)).values
-    logger.info("  VSTD [%.1fs]", time.time() - t1); t1 = time.time()
+        C[f"VSTD{w}"] = g_tr.transform(
+            lambda x, ww=w: x.rolling(ww, min_periods=w).std(ddof=0)
+        ).values
+    logger.info("  VSTD [%.1fs]", time.time() - t1)
+    t1 = time.time()
 
     for w in [5, 10, 12, 26]:
-        C[f"VEMA{w}"] = g_tr.transform(lambda x, ww=w: x.ewm(span=ww, adjust=False).mean()).values
-    logger.info("  VEMA [%.1fs]", time.time() - t1); t1 = time.time()
+        C[f"VEMA{w}"] = g_tr.transform(
+            lambda x, ww=w: x.ewm(span=ww, adjust=False).mean()
+        ).values
+    logger.info("  VEMA [%.1fs]", time.time() - t1)
+    t1 = time.time()
 
     v12 = g_tr.transform(lambda x: x.ewm(span=12, adjust=False).mean())
-    v26_target = g_tr.transform(lambda x: x.ewm(span=26, adjust=False).mean()).replace(0, np.nan)
+    v26_target = g_tr.transform(lambda x: x.ewm(span=26, adjust=False).mean()).replace(
+        0, np.nan
+    )
     C["VOSC"] = ((v12 - v26_target) / v26_target * 100).values
-    logger.info("  VOSC [%.1fs]", time.time() - t1); t1 = time.time()
+    logger.info("  VOSC [%.1fs]", time.time() - t1)
+    t1 = time.time()
 
     for w in [6, 20]:
-        C[f"TVMA{w}"] = g_amt.transform(lambda x, ww=w: x.rolling(ww, min_periods=w).mean()).values
-        C[f"TVSTD{w}"] = g_amt.transform(lambda x, ww=w: x.rolling(ww, min_periods=w).std(ddof=0)).values
-    logger.info("  TVMA/TVSTD [%.1fs]", time.time() - t1); t1 = time.time()
+        C[f"TVMA{w}"] = g_amt.transform(
+            lambda x, ww=w: x.rolling(ww, min_periods=w).mean()
+        ).values
+        C[f"TVSTD{w}"] = g_amt.transform(
+            lambda x, ww=w: x.rolling(ww, min_periods=w).std(ddof=0)
+        ).values
+    logger.info("  TVMA/TVSTD [%.1fs]", time.time() - t1)
+    t1 = time.time()
 
     for w in [5, 10, 20, 60]:
-        sma = g_close.transform(lambda x, ww=w: x.rolling(ww, min_periods=w).mean()).replace(0, np.nan)
+        sma = g_close.transform(
+            lambda x, ww=w: x.rolling(ww, min_periods=w).mean()
+        ).replace(0, np.nan)
         C[f"BIAS{w}"] = ((daily["close"] - sma) / sma * 100).values
-    logger.info("  BIAS [%.1fs]", time.time() - t1); t1 = time.time()
+    logger.info("  BIAS [%.1fs]", time.time() - t1)
+    t1 = time.time()
 
     for w in [6, 12, 20, 60, 120]:
         shifted = g_close.transform(lambda x, ww=w: x.shift(ww)).replace(0, np.nan)
         C[f"ROC{w}"] = ((daily["close"] - shifted) / shifted * 100).values
-    logger.info("  ROC [%.1fs]", time.time() - t1); t1 = time.time()
+    logger.info("  ROC [%.1fs]", time.time() - t1)
+    t1 = time.time()
 
     for w in [5, 10, 20, 60, 120]:
         sma = g_close.transform(lambda x, ww=w: x.rolling(ww, min_periods=w).mean())
         C[f"MAC{w}"] = (sma / daily["close"]).values
-    logger.info("  MAC [%.1fs]", time.time() - t1); t1 = time.time()
+    logger.info("  MAC [%.1fs]", time.time() - t1)
+    t1 = time.time()
 
     for d, name in [(21, "Price1M"), (63, "Price3M")]:
         sma = g_close.transform(lambda x, dd=d: x.rolling(dd, min_periods=dd).mean())
         C[name] = (daily["close"] / sma - 1).values
     shifted252 = g_close.transform(lambda x: x.shift(252))
     C["Price1Y"] = ((daily["close"] - shifted252) / shifted252 * 100).values
-    logger.info("  Price [%.1fs]", time.time() - t1); t1 = time.time()
+    logger.info("  Price [%.1fs]", time.time() - t1)
+    t1 = time.time()
 
-    C["Volume1M"] = g_vol_shares.transform(lambda x: x.rolling(21, min_periods=1).sum()).values
-    logger.info("  Volume1M [%.1fs]", time.time() - t1); t1 = time.time()
+    C["Volume1M"] = g_vol_shares.transform(
+        lambda x: x.rolling(21, min_periods=1).sum()
+    ).values
+    logger.info("  Volume1M [%.1fs]", time.time() - t1)
+    t1 = time.time()
 
     pc = g_close.transform(lambda x: x.pct_change().fillna(0))
     vpt = pc * daily["volume_shares"]
     C["single_day_VPT"] = vpt.values
-    C["single_day_VPT_6"] = vpt.groupby(daily["symbol"]).transform(lambda x: x.rolling(6, min_periods=1).mean()).values
-    C["single_day_VPT_12"] = vpt.groupby(daily["symbol"]).transform(lambda x: x.rolling(12, min_periods=1).mean()).values
-    logger.info("  VPT [%.1fs]", time.time() - t1); t1 = time.time()
+    C["single_day_VPT_6"] = (
+        vpt.groupby(daily["symbol"])
+        .transform(lambda x: x.rolling(6, min_periods=1).mean())
+        .values
+    )
+    C["single_day_VPT_12"] = (
+        vpt.groupby(daily["symbol"])
+        .transform(lambda x: x.rolling(12, min_periods=1).mean())
+        .values
+    )
+    logger.info("  VPT [%.1fs]", time.time() - t1)
+    t1 = time.time()
 
     vema12_s = g_tr.transform(lambda x: x.ewm(span=12, adjust=False).mean())
     vema26_s = g_tr.transform(lambda x: x.ewm(span=26, adjust=False).mean())
     vdiff_s = vema12_s - vema26_s
-    vdea_s = vdiff_s.groupby(daily["symbol"]).transform(lambda x: x.ewm(span=9, adjust=False).mean())
+    vdea_s = vdiff_s.groupby(daily["symbol"]).transform(
+        lambda x: x.ewm(span=9, adjust=False).mean()
+    )
     C["VDIFF"] = vdiff_s.values
     C["VDEA"] = vdea_s.values
     C["VMACD"] = (vdiff_s - vdea_s).values
-    logger.info("  VDIFF/VDEA/VMACD [%.1fs]", time.time() - t1); t1 = time.time()
+    logger.info("  VDIFF/VDEA/VMACD [%.1fs]", time.time() - t1)
+    t1 = time.time()
 
     def _arb(g):
         ho = (g["high"] - g["open"]).rolling(26, min_periods=1).sum()
@@ -178,7 +239,11 @@ def _precompute_batch_columns(
         ar = ho / ol * 100
         hc = (g["high"] - g["close"].shift(1)).clip(lower=0)
         lc = (g["close"].shift(1) - g["low"]).clip(lower=0)
-        br = hc.rolling(26, min_periods=1).sum() / lc.rolling(26, min_periods=1).sum().replace(0, np.nan) * 100
+        br = (
+            hc.rolling(26, min_periods=1).sum()
+            / lc.rolling(26, min_periods=1).sum().replace(0, np.nan)
+            * 100
+        )
         return pd.DataFrame({"ar": ar, "br": br, "arbr": ar - br}, index=g.index)
 
     arb = daily.groupby("symbol", group_keys=False).apply(_arb, include_groups=False)
@@ -186,37 +251,67 @@ def _precompute_batch_columns(
     C["BR"] = arb["br"].values
     C["ARBR"] = arb["arbr"].values
 
-    psy = g_close.transform(lambda x: x.diff().gt(0).rolling(12, min_periods=1).sum() / 12 * 100)
+    psy = g_close.transform(
+        lambda x: x.diff().gt(0).rolling(12, min_periods=1).sum() / 12 * 100
+    )
     C["PSY"] = psy.values
-    logger.info("  PSY [%.1fs]", time.time() - t1); t1 = time.time()
+    logger.info("  PSY [%.1fs]", time.time() - t1)
+    t1 = time.time()
 
     cl_diff = daily["close"].diff()
-    vup = daily["volume"].where(cl_diff > 0, 0).groupby(daily["symbol"]).transform(lambda x: x.rolling(26, min_periods=1).sum())
-    vdn = daily["volume"].where(cl_diff < 0, 0).groupby(daily["symbol"]).transform(lambda x: x.rolling(26, min_periods=1).sum()).replace(0, np.nan)
+    vup = (
+        daily["volume"]
+        .where(cl_diff > 0, 0)
+        .groupby(daily["symbol"])
+        .transform(lambda x: x.rolling(26, min_periods=1).sum())
+    )
+    vdn = (
+        daily["volume"]
+        .where(cl_diff < 0, 0)
+        .groupby(daily["symbol"])
+        .transform(lambda x: x.rolling(26, min_periods=1).sum())
+        .replace(0, np.nan)
+    )
     C["VR"] = (vup / vdn * 100).values
-    logger.info("  VR [%.1fs]", time.time() - t1); t1 = time.time()
+    logger.info("  VR [%.1fs]", time.time() - t1)
+    t1 = time.time()
 
     hl = daily["high"] - daily["low"]
     hl_grp = hl.groupby(daily["symbol"])
     ema1_s = hl_grp.transform(lambda x: x.ewm(span=9, adjust=False).mean())
-    ema2_s = ema1_s.groupby(daily["symbol"]).transform(lambda x: x.ewm(span=9, adjust=False).mean()).replace(0, np.nan)
-    C["MASS"] = (ema1_s / ema2_s).groupby(daily["symbol"]).transform(lambda x: x.rolling(25, min_periods=1).sum()).values
-    logger.info("  MASS [%.1fs]", time.time() - t1); t1 = time.time()
+    ema2_s = (
+        ema1_s.groupby(daily["symbol"])
+        .transform(lambda x: x.ewm(span=9, adjust=False).mean())
+        .replace(0, np.nan)
+    )
+    C["MASS"] = (
+        (ema1_s / ema2_s)
+        .groupby(daily["symbol"])
+        .transform(lambda x: x.rolling(25, min_periods=1).sum())
+        .values
+    )
+    logger.info("  MASS [%.1fs]", time.time() - t1)
+    t1 = time.time()
 
     def _wvad(g):
         cr = (g["close"] - g["open"]) / (g["high"] - g["low"]).replace(0, np.nan)
         wvad = (cr * g["volume_shares"]).rolling(6, min_periods=1).sum()
-        return pd.DataFrame({"wvad": wvad, "mawvad": wvad.rolling(6, min_periods=1).mean()}, index=g.index)
+        return pd.DataFrame(
+            {"wvad": wvad, "mawvad": wvad.rolling(6, min_periods=1).mean()},
+            index=g.index,
+        )
 
     wv = daily.groupby("symbol", group_keys=False).apply(_wvad, include_groups=False)
     C["WVAD"] = wv["wvad"].values
     C["MAWVAD"] = wv["mawvad"].values
-    logger.info("  WVAD [%.1fs]", time.time() - t1); t1 = time.time()
+    logger.info("  WVAD [%.1fs]", time.time() - t1)
+    t1 = time.time()
 
     ema13 = g_close.transform(lambda x: x.ewm(span=13, adjust=False).mean())
     C["bear_power"] = ((daily["low"] - ema13) / daily["close"]).values
     C["bull_power"] = ((daily["high"] - ema13) / daily["close"]).values
-    logger.info("  Bear/Bull [%.1fs]", time.time() - t1); t1 = time.time()
+    logger.info("  Bear/Bull [%.1fs]", time.time() - t1)
+    t1 = time.time()
 
     close_arr = daily["close"].values
     sma20 = g_close.transform(lambda x: x.rolling(20, min_periods=1).mean())
@@ -228,73 +323,114 @@ def _precompute_batch_columns(
     ma12_b = g_close.transform(lambda x: x.rolling(12, min_periods=12).mean())
     ma24_b = g_close.transform(lambda x: x.rolling(24, min_periods=24).mean())
     C["BBIC"] = ((ma3_b + ma6_b + ma12_b + ma24_b) / 4 / daily["close"]).values
-    logger.info("  Bollinger [%.1fs]", time.time() - t1); t1 = time.time()
+    logger.info("  Bollinger [%.1fs]", time.time() - t1)
+    t1 = time.time()
 
-    prev_mid = (g_high.transform(lambda x: x.shift(1)) + g_low.transform(lambda x: x.shift(1))) / 2
+    prev_mid = (
+        g_high.transform(lambda x: x.shift(1)) + g_low.transform(lambda x: x.shift(1))
+    ) / 2
     rise_s = (daily["high"] - prev_mid).clip(lower=0)
     fall_s = (prev_mid - daily["low"]).clip(lower=0)
-    cr = rise_s.groupby(daily["symbol"]).transform(lambda x: x.rolling(20).sum()) / fall_s.groupby(daily["symbol"]).transform(lambda x: x.rolling(20).sum()).replace(0, np.nan) * 100
+    cr = (
+        rise_s.groupby(daily["symbol"]).transform(lambda x: x.rolling(20).sum())
+        / fall_s.groupby(daily["symbol"])
+        .transform(lambda x: x.rolling(20).sum())
+        .replace(0, np.nan)
+        * 100
+    )
     C["CR20"] = cr.values
-    logger.info("  CR20 [%.1fs]", time.time() - t1); t1 = time.time()
+    logger.info("  CR20 [%.1fs]", time.time() - t1)
+    t1 = time.time()
 
     ema12_s = g_close.transform(lambda x: x.ewm(span=12, adjust=False).mean())
     ema26_s = g_close.transform(lambda x: x.ewm(span=26, adjust=False).mean())
     dif_s = ema12_s - ema26_s
-    dea_s = dif_s.groupby(daily["symbol"]).transform(lambda x: x.ewm(span=9, adjust=False).mean())
+    dea_s = dif_s.groupby(daily["symbol"]).transform(
+        lambda x: x.ewm(span=9, adjust=False).mean()
+    )
     C["MACDC"] = ((dif_s - dea_s) * 2 / daily["close"].replace(0, np.nan)).values
 
     for w in [5, 10, 12, 20, 26, 60, 120]:
         ema = g_close.transform(lambda x, ww=w: x.ewm(span=ww, adjust=False).mean())
         C[f"EMAC{w}"] = (ema / daily["close"]).values
-    logger.info("  MACDC/EMAC [%.1fs]", time.time() - t1); t1 = time.time()
+    logger.info("  MACDC/EMAC [%.1fs]", time.time() - t1)
+    t1 = time.time()
 
     def _atr_all(g):
         hh, ll, cc = g["high"], g["low"], g["close"]
         pc = cc.shift(1)
-        tr = pd.concat([(hh - ll).abs(), (hh - pc).abs(), (ll - pc).abs()], axis=1).max(axis=1)
+        tr = pd.concat([(hh - ll).abs(), (hh - pc).abs(), (ll - pc).abs()], axis=1).max(
+            axis=1
+        )
         atr6 = tr.ewm(alpha=1 / 6, adjust=False, min_periods=6).mean()
         atr14 = tr.ewm(alpha=1 / 14, adjust=False, min_periods=14).mean()
         return pd.DataFrame({"a6": atr6, "a14": atr14}, index=g.index)
 
-    atr = daily.groupby("symbol", group_keys=False).apply(_atr_all, include_groups=False)
+    atr = daily.groupby("symbol", group_keys=False).apply(
+        _atr_all, include_groups=False
+    )
     C["ATR6"] = atr["a6"].values
     C["ATR14"] = atr["a14"].values
     C["ATR6_raw"] = atr["a6"].values
     C["ATR14_raw"] = atr["a14"].values
-    logger.info("  ATR [%.1fs]", time.time() - t1); t1 = time.time()
+    logger.info("  ATR [%.1fs]", time.time() - t1)
+    t1 = time.time()
 
     ret = g_close.transform(lambda x: x.pct_change())
     rf = 0.03 / 252
     for w in [20, 60, 120]:
         rw = ret.groupby(daily["symbol"])
-        C[f"Variance{w}"] = rw.transform(lambda x, ww=w: x.rolling(ww, min_periods=2).var() * 252).values
-        C[f"Skewness{w}"] = rw.transform(lambda x, ww=w: x.rolling(ww, min_periods=5).skew()).values
-        C[f"Kurtosis{w}"] = rw.transform(lambda x, ww=w: x.rolling(ww, min_periods=5).kurt()).values
+        C[f"Variance{w}"] = rw.transform(
+            lambda x, ww=w: x.rolling(ww, min_periods=2).var() * 252
+        ).values
+        C[f"Skewness{w}"] = rw.transform(
+            lambda x, ww=w: x.rolling(ww, min_periods=5).skew()
+        ).values
+        C[f"Kurtosis{w}"] = rw.transform(
+            lambda x, ww=w: x.rolling(ww, min_periods=5).kurt()
+        ).values
         mn = rw.transform(lambda x, ww=w: x.rolling(ww, min_periods=2).mean())
-        sd = rw.transform(lambda x, ww=w: x.rolling(ww, min_periods=2).std()).replace(0, np.nan)
+        sd = rw.transform(lambda x, ww=w: x.rolling(ww, min_periods=2).std()).replace(
+            0, np.nan
+        )
         C[f"sharpe_ratio_{w}"] = ((mn - rf) / sd * np.sqrt(252)).values
-    logger.info("  Statistics [%.1fs]", time.time() - t1); t1 = time.time()
+    logger.info("  Statistics [%.1fs]", time.time() - t1)
+    t1 = time.time()
 
     shifted126 = g_close.transform(lambda x: x.shift(126))
     C["momentum"] = ((daily["close"] - shifted126) / shifted126).values
-    logger.info("  Momentum [%.1fs]", time.time() - t1); t1 = time.time()
+    logger.info("  Momentum [%.1fs]", time.time() - t1)
+    t1 = time.time()
 
     prev_c = g_close.transform(lambda x: x.shift(1)).replace(0, np.nan)
     dr = (daily["high"] - daily["low"]) / prev_c
-    C["cumulative_range"] = dr.groupby(daily["symbol"]).transform(lambda x: x.rolling(20, min_periods=1).mean()).values
-    logger.info("  Cumulative Range [%.1fs]", time.time() - t1); t1 = time.time()
+    C["cumulative_range"] = (
+        dr.groupby(daily["symbol"])
+        .transform(lambda x: x.rolling(20, min_periods=1).mean())
+        .values
+    )
+    logger.info("  Cumulative Range [%.1fs]", time.time() - t1)
+    t1 = time.time()
 
     def _hist_sig(x):
         return x.pct_change().rolling(126, min_periods=2).std() * np.sqrt(252)
+
     C["historical_sigma"] = g_close.transform(_hist_sig).values
-    logger.info("  Historical Sigma [%.1fs]", time.time() - t1); t1 = time.time()
+    logger.info("  Historical Sigma [%.1fs]", time.time() - t1)
+    t1 = time.time()
 
-    C["fifty_two_week_close_rank"] = 1 - g_close.transform(
-        lambda x: x.rolling(252, min_periods=1).rank(pct=True)
+    C["fifty_two_week_close_rank"] = (
+        1
+        - g_close.transform(
+            lambda x: x.rolling(252, min_periods=1).rank(pct=True)
+        ).values
+    )
+    logger.info("  52wk rank [%.1fs]", time.time() - t1)
+    t1 = time.time()
+
+    C["money_flow_20"] = g_amt.transform(
+        lambda x: x.rolling(20, min_periods=1).sum()
     ).values
-    logger.info("  52wk rank [%.1fs]", time.time() - t1); t1 = time.time()
-
-    C["money_flow_20"] = g_amt.transform(lambda x: x.rolling(20, min_periods=1).sum()).values
 
     C["close"] = daily["close"].values
     C["open"] = daily["open"].values
@@ -303,27 +439,40 @@ def _precompute_batch_columns(
     C["volume"] = daily["volume_shares"].values
     C["amount"] = daily["amount"].values
 
-    C["average_share_turnover_annual"] = g_tr.transform(lambda x: x.rolling(252, min_periods=1).mean()).values
-    C["share_turnover_monthly"] = g_tr.transform(lambda x: x.rolling(21, min_periods=1).mean()).values
-    C["turnover_volatility"] = g_tr.transform(lambda x: x.rolling(20, min_periods=2).std()).values
-    logger.info("  Turnover/MoneyFlow [%.1fs]", time.time() - t1); t1 = time.time()
+    C["average_share_turnover_annual"] = g_tr.transform(
+        lambda x: x.rolling(252, min_periods=1).mean()
+    ).values
+    C["share_turnover_monthly"] = g_tr.transform(
+        lambda x: x.rolling(21, min_periods=1).mean()
+    ).values
+    C["turnover_volatility"] = g_tr.transform(
+        lambda x: x.rolling(20, min_periods=2).std()
+    ).values
+    logger.info("  Turnover/MoneyFlow [%.1fs]", time.time() - t1)
+    t1 = time.time()
 
     tp = (daily["high"] + daily["low"] + daily["close"]) / 3
     tp_g = tp.groupby(daily["symbol"])
     for w in [10, 15, 20, 88]:
+
         def _cci(x, ww=w):
             sma = x.rolling(ww, min_periods=ww).mean()
+
             def _mad(y):
                 center = y.mean()
                 return np.abs(y - center).mean()
+
             mad = x.rolling(ww, min_periods=ww).apply(_mad, raw=True)
             denom = 0.015 * mad.replace(0, np.nan)
             return (x - sma) / denom
+
         C[f"CCI{w}"] = tp_g.transform(_cci).values
-    logger.info("  CCI [%.1fs]", time.time() - t1); t1 = time.time()
+    logger.info("  CCI [%.1fs]", time.time() - t1)
+    t1 = time.time()
 
     for w in [6, 12, 24]:
         c_g = daily["close"].groupby(daily["symbol"])
+
         def _plrc_norm(x, ww=w):
             def _norm_slope(y):
                 if len(y) < ww:
@@ -334,11 +483,15 @@ def _precompute_batch_columns(
                 y_norm = y / my
                 t = np.arange(len(y_norm))
                 return np.polyfit(t, y_norm, 1)[0]
+
             return x.rolling(ww, min_periods=ww).apply(_norm_slope, raw=True)
+
         C[f"PLRC{w}"] = c_g.transform(_plrc_norm).values
-    logger.info("  PLRC [%.1fs]", time.time() - t1); t1 = time.time()
+    logger.info("  PLRC [%.1fs]", time.time() - t1)
+    t1 = time.time()
 
     for w in [25]:
+
         def _aroon_group(g):
             h = g["high"].values
             l = g["low"].values
@@ -346,15 +499,21 @@ def _precompute_batch_columns(
             up = np.full(n, np.nan)
             dn = np.full(n, np.nan)
             for i in range(w - 1, n):
-                up[i] = (w - (w - 1 - np.argmax(h[i - w + 1:i + 1]))) / w * 100
-                dn[i] = (w - (w - 1 - np.argmin(l[i - w + 1:i + 1]))) / w * 100
+                up[i] = (w - (w - 1 - np.argmax(h[i - w + 1 : i + 1]))) / w * 100
+                dn[i] = (w - (w - 1 - np.argmin(l[i - w + 1 : i + 1]))) / w * 100
             return pd.DataFrame({"arron_up": up, "arron_down": dn}, index=g.index)
-        ar = daily.groupby("symbol", group_keys=False).apply(_aroon_group, include_groups=False)
+
+        ar = daily.groupby("symbol", group_keys=False).apply(
+            _aroon_group, include_groups=False
+        )
         C["arron_up_25"] = ar["arron_up"].values
         C["arron_down_25"] = ar["arron_down"].values
-    logger.info("  Aroon [%.1fs]", time.time() - t1); t1 = time.time()
+    logger.info("  Aroon [%.1fs]", time.time() - t1)
+    t1 = time.time()
 
-    logger.info("Pre-computation done! %d column groups [%.1fs]", len(C), time.time() - t_total)
+    logger.info(
+        "Pre-computation done! %d column groups [%.1fs]", len(C), time.time() - t_total
+    )
     return daily, C
 
 
@@ -374,7 +533,9 @@ def backfill_date(
     our_cols = set(df.columns) - {"date", "symbol"}
     target_mask = daily["date"] == date_str
     data = {"date": date_str, "symbol": daily.loc[target_mask, "symbol"].values}
-    data.update({col_name: col_vals[target_mask.values] for col_name, col_vals in C.items()})
+    data.update(
+        {col_name: col_vals[target_mask.values] for col_name, col_vals in C.items()}
+    )
     res = pd.DataFrame(data)
 
     added_alias = 0
@@ -411,8 +572,15 @@ def backfill_date(
         df, _ = store.merge_and_write(date_str, df, force=False)
 
     final_cols = set(df.columns) - {"date", "symbol"}
-    logger.info("Date %s: +%d alias, +%d batch, %d overwritten, %d total cols [%.1fs]",
-                date_str, added_alias, added_batch, overwritten, len(final_cols), time.time() - t1)
+    logger.info(
+        "Date %s: +%d alias, +%d batch, %d overwritten, %d total cols [%.1fs]",
+        date_str,
+        added_alias,
+        added_batch,
+        overwritten,
+        len(final_cols),
+        time.time() - t1,
+    )
     return {
         "date": date_str,
         "status": "ok",
@@ -486,12 +654,18 @@ def run_sequential_backfill(
 
     if symbols is None:
         symbols = _get_commercial_symbols()
-    core_f = [f for f in _FactorRegistry.list_factors() if _FactorRegistry.get(f).category != "intraday"]
+    core_f = [
+        f
+        for f in _FactorRegistry.list_factors()
+        if _FactorRegistry.get(f).category != "intraday"
+    ]
 
     if dates is None:
         con = duckdb.connect()
         try:
-            path_glob = str(_BACKFILL_CACHE_DIR / "market_data" / "daily" / "stock_daily" / "**")
+            path_glob = str(
+                _BACKFILL_CACHE_DIR / "market_data" / "daily" / "stock_daily" / "**"
+            )
             dates_raw = con.execute(
                 "SELECT DISTINCT date::VARCHAR FROM '{}' WHERE date >= '{}' ORDER BY date".format(
                     _escape_sql_str(path_glob + "/*.parquet"),
@@ -548,10 +722,24 @@ def run_sequential_backfill(
             computer = _FactorComputer(factor_names=core_f, postprocess=_POSTPROCESS)
             result = computer.compute(date, symbols, retries=retries)
             raw_df = _format_raw_data(date, symbols)
-            combined = result.df.merge(raw_df, on=["date", "symbol"], how="left") if not raw_df.empty else result.df
-            store.merge_and_write(date, combined, {"factor_count": len(combined.columns) - 2})
+            combined = (
+                result.df.merge(raw_df, on=["date", "symbol"], how="left")
+                if not raw_df.empty
+                else result.df
+            )
+            store.merge_and_write(
+                date, combined, {"factor_count": len(combined.columns) - 2}
+            )
             elapsed = time.time() - t0
-            logger.info("[%d/%d] %s: %.0fs %drows %dcols", idx + 1, len(todo), date, elapsed, len(combined), len(combined.columns) - 2)
+            logger.info(
+                "[%d/%d] %s: %.0fs %drows %dcols",
+                idx + 1,
+                len(todo),
+                date,
+                elapsed,
+                len(combined),
+                len(combined.columns) - 2,
+            )
             processed += 1
         except Exception as e:
             elapsed = time.time() - t0
@@ -559,8 +747,19 @@ def run_sequential_backfill(
             failed += 1
 
     total_elapsed = time.time() - t_all
-    logger.info("Sequential backfill done: %d processed, %d skipped, %d failed in %.0fs", processed, skipped, failed, total_elapsed)
-    return {"processed": processed, "skipped": skipped, "failed": failed, "total_time": total_elapsed}
+    logger.info(
+        "Sequential backfill done: %d processed, %d skipped, %d failed in %.0fs",
+        processed,
+        skipped,
+        failed,
+        total_elapsed,
+    )
+    return {
+        "processed": processed,
+        "skipped": skipped,
+        "failed": failed,
+        "total_time": total_elapsed,
+    }
 
 
 def run_batch_backfill(
@@ -607,21 +806,28 @@ def run_batch_backfill(
     from .runner import get_commercial_symbols as _get_commercial_symbols
 
     symbols = _get_commercial_symbols()
-    sym_batches = [symbols[i:i + batch_size] for i in range(0, len(symbols), batch_size)]
+    sym_batches = [
+        symbols[i : i + batch_size] for i in range(0, len(symbols), batch_size)
+    ]
 
     start_date = _require_iso_date(start_date, "start_date")
     end_date = _require_iso_date(end_date, "end_date")
 
     con = duckdb.connect()
     try:
-        path_glob = str(_BATCH_CACHE_DIR / "market_data" / "daily" / "stock_daily" / "**")
-        dates = [r[0] for r in con.execute(
-            "SELECT DISTINCT date::VARCHAR FROM '{}' WHERE date >= '{}' AND date <= '{}' ORDER BY date".format(
-                _escape_sql_str(path_glob + "/*.parquet"),
-                _escape_sql_str(start_date),
-                _escape_sql_str(end_date),
-            )
-        ).fetchall()]
+        path_glob = str(
+            _BATCH_CACHE_DIR / "market_data" / "daily" / "stock_daily" / "**"
+        )
+        dates = [
+            r[0]
+            for r in con.execute(
+                "SELECT DISTINCT date::VARCHAR FROM '{}' WHERE date >= '{}' AND date <= '{}' ORDER BY date".format(
+                    _escape_sql_str(path_glob + "/*.parquet"),
+                    _escape_sql_str(start_date),
+                    _escape_sql_str(end_date),
+                )
+            ).fetchall()
+        ]
     finally:
         con.close()
 
@@ -632,7 +838,13 @@ def run_batch_backfill(
             try:
                 cols = set(pq.read_schema(str(fp)).names)
                 has_raw = any(c.startswith("raw_") for c in cols)
-                f_cols = len([c for c in cols if c not in ("date", "symbol") and not c.startswith("raw_")])
+                f_cols = len(
+                    [
+                        c
+                        for c in cols
+                        if c not in ("date", "symbol") and not c.startswith("raw_")
+                    ]
+                )
                 if has_raw and f_cols >= 600:
                     continue
             except Exception:
@@ -640,13 +852,26 @@ def run_batch_backfill(
         todo.append(d)
 
     if dry_run:
-        logger.info("[DRY RUN] Batch backfill: %d dates (%s ~ %s), %d symbol batches",
-                     len(todo), todo[0] if todo else "N/A", todo[-1] if todo else "N/A",
-                     (len(symbols) + batch_size - 1) // batch_size)
-        return {"dates": len(todo), "batches": (len(symbols) + batch_size - 1) // batch_size, "total_time": 0}
+        logger.info(
+            "[DRY RUN] Batch backfill: %d dates (%s ~ %s), %d symbol batches",
+            len(todo),
+            todo[0] if todo else "N/A",
+            todo[-1] if todo else "N/A",
+            (len(symbols) + batch_size - 1) // batch_size,
+        )
+        return {
+            "dates": len(todo),
+            "batches": (len(symbols) + batch_size - 1) // batch_size,
+            "total_time": 0,
+        }
 
-    all_factors = [f for f in _FactorRegistry.list_factors()
-                   if not f.startswith("alpha") and not f.startswith("ai_") and not f.startswith("qlib_alpha")]
+    all_factors = [
+        f
+        for f in _FactorRegistry.list_factors()
+        if not f.startswith("alpha")
+        and not f.startswith("ai_")
+        and not f.startswith("qlib_alpha")
+    ]
 
     base_ds = _init_data_source(str(_BATCH_CACHE_DIR / "market_data"))
     store = _FactorStore(FACTOR_CACHE_DIR)
@@ -661,22 +886,55 @@ def run_batch_backfill(
         for i, date in enumerate(todo):
             date_t0 = time.time()
             try:
-                computer = _FactorComputer(factor_names=all_factors, postprocess=_POSTPROCESS)
+                computer = _FactorComputer(
+                    factor_names=all_factors, postprocess=_POSTPROCESS
+                )
                 result = computer.compute(date, syms, retries=retries)
                 if result.df.empty:
                     continue
                 raw_df = _format_raw_data(date, syms)
-                combined = result.df.merge(raw_df, on=["date", "symbol"], how="left") if not raw_df.empty else result.df
-                merged, _ = store.merge_and_write(date, combined, force=False,
-                                                   on=["date", "symbol"], preserve_old=["date", "symbol"])
+                combined = (
+                    result.df.merge(raw_df, on=["date", "symbol"], how="left")
+                    if not raw_df.empty
+                    else result.df
+                )
+                merged, _ = store.merge_and_write(
+                    date,
+                    combined,
+                    force=False,
+                    on=["date", "symbol"],
+                    preserve_old=["date", "symbol"],
+                )
                 elapsed = time.time() - date_t0
-                n_factor = len([c for c in merged.columns if c not in ("date", "symbol") and not c.startswith("raw_")])
-                logger.info("[b%d][%d/%d] %s: %drows, %dfactors, %.0fs", bi + 1, i + 1, len(todo), date, len(merged), n_factor, elapsed)
+                n_factor = len(
+                    [
+                        c
+                        for c in merged.columns
+                        if c not in ("date", "symbol") and not c.startswith("raw_")
+                    ]
+                )
+                logger.info(
+                    "[b%d][%d/%d] %s: %drows, %dfactors, %.0fs",
+                    bi + 1,
+                    i + 1,
+                    len(todo),
+                    date,
+                    len(merged),
+                    n_factor,
+                    elapsed,
+                )
             except Exception as e:
-                logger.warning("[b%d][%d/%d] %s: ERROR %s", bi + 1, i + 1, len(todo), date, e)
+                logger.warning(
+                    "[b%d][%d/%d] %s: ERROR %s", bi + 1, i + 1, len(todo), date, e
+                )
 
         _DataSourceContext.set_data_source(base_ds)
 
     total = time.time() - t_all
-    logger.info("Batch backfill done: %d dates x %d batches in %.0fs", len(todo), len(sym_batches), total)
+    logger.info(
+        "Batch backfill done: %d dates x %d batches in %.0fs",
+        len(todo),
+        len(sym_batches),
+        total,
+    )
     return {"dates": len(todo), "batches": len(sym_batches), "total_time": total}

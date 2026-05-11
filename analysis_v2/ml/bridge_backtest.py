@@ -105,9 +105,7 @@ def compute_significance_analysis(
     if benchmark_returns is not None:
         try:
             # 对齐日期
-            aligned = pd.concat(
-                [returns, benchmark_returns], axis=1, join="inner"
-            )
+            aligned = pd.concat([returns, benchmark_returns], axis=1, join="inner")
             aligned.columns = ["strategy", "benchmark"]
             t_result = t_test_against_benchmark(
                 strategy_returns=aligned["strategy"].values,
@@ -153,9 +151,7 @@ def compute_monte_carlo_var(
             last_date = weights["trade_date"].max()
             last_w = weights[weights["trade_date"] == last_date]
             if len(last_w) > 0:
-                weights_dict = dict(
-                    zip(last_w["instrument"], last_w["weight"])
-                )
+                weights_dict = dict(zip(last_w["instrument"], last_w["weight"]))
 
         var, cvar = monte_carlo_var(
             weights=weights_dict or None,
@@ -264,9 +260,7 @@ def compute_advanced_analytics(
     )
 
     # 2. Monte Carlo VaR
-    result["monte_carlo_var"] = compute_monte_carlo_var(
-        performance, weights
-    )
+    result["monte_carlo_var"] = compute_monte_carlo_var(performance, weights)
 
     # 3. 交易分析
     result["trade_analysis"] = compute_trade_analysis(trade_log)
@@ -332,8 +326,15 @@ def export_v3_to_markdown(
     ]
 
     # 基础指标
-    for key in ["ann_return", "sharpe", "sortino", "max_drawdown",
-                "calmar", "win_rate", "information_ratio"]:
+    for key in [
+        "ann_return",
+        "sharpe",
+        "sortino",
+        "max_drawdown",
+        "calmar",
+        "win_rate",
+        "information_ratio",
+    ]:
         val = eval_report.get("metrics", {}).get(key, eval_report.get(key, "N/A"))
         md_lines.append(f"| {key} | {val} |")
 
@@ -378,6 +379,7 @@ def export_v3_to_markdown(
 
     if output_path:
         from pathlib import Path
+
         Path(output_path).write_text(result, encoding="utf-8")
         logger.info("Markdown 报告已保存: %s", output_path)
 

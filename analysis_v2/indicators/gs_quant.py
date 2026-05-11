@@ -9,6 +9,7 @@ GS-Quant 风格因子计算函数
 2. 返回计算结果，不负责数据存储
 3. 依赖 scipy, statsmodels（可选依赖）
 """
+
 from __future__ import annotations
 
 import logging
@@ -21,6 +22,7 @@ logger = logging.getLogger(__name__)
 try:
     from scipy import stats as scipy_stats
     from statsmodels.tsa.stattools import acf, adfuller, pacf
+
     HAS_STATSMODELS = True
 except ImportError:
     scipy_stats = None
@@ -65,8 +67,9 @@ def gs_rolling_log_returns(prices: pd.Series, window: int = 20) -> pd.Series:
     return np.log(prices / prices.shift(1)).rolling(window=window).mean()
 
 
-def gs_sharpe_ratio(returns: pd.Series, risk_free_rate: float = 0.02,
-                    annualization_factor: int = 252) -> float:
+def gs_sharpe_ratio(
+    returns: pd.Series, risk_free_rate: float = 0.02, annualization_factor: int = 252
+) -> float:
     """夏普比率"""
     excess = returns - risk_free_rate / annualization_factor
     if len(excess) < 2:
@@ -76,14 +79,15 @@ def gs_sharpe_ratio(returns: pd.Series, risk_free_rate: float = 0.02,
     return np.sqrt(annualization_factor) * excess.mean() / excess.std()
 
 
-def gs_sortino_ratio(returns: pd.Series, risk_free_rate: float = 0.02,
-                     annualization_factor: int = 252) -> float:
+def gs_sortino_ratio(
+    returns: pd.Series, risk_free_rate: float = 0.02, annualization_factor: int = 252
+) -> float:
     """索提诺比率"""
     excess = returns - risk_free_rate / annualization_factor
     downside = excess[excess < 0]
     if len(downside) < 2:
         return np.nan
-    dd = np.sqrt(np.mean(downside ** 2))
+    dd = np.sqrt(np.mean(downside**2))
     if dd == 0:
         return np.nan
     return np.sqrt(annualization_factor) * excess.mean() / dd
@@ -97,8 +101,9 @@ def gs_information_ratio(returns: pd.Series, benchmark_returns: pd.Series) -> fl
     return active.mean() / active.std()
 
 
-def gs_treynor_ratio(returns: pd.Series, beta: float,
-                     risk_free_rate: float = 0.02) -> float:
+def gs_treynor_ratio(
+    returns: pd.Series, beta: float, risk_free_rate: float = 0.02
+) -> float:
     """特雷诺比率"""
     if beta == 0:
         return np.nan
@@ -145,20 +150,25 @@ def gs_es_historical(returns: pd.Series, alpha: float = 0.95) -> float:
     return -tail.mean() if len(tail) > 0 else 0.0
 
 
-def gs_volatility(prices: pd.Series, window: int = 20,
-                  annualization_factor: int = 252) -> pd.Series:
+def gs_volatility(
+    prices: pd.Series, window: int = 20, annualization_factor: int = 252
+) -> pd.Series:
     """波动率序列"""
-    return prices.pct_change(fill_method=None).rolling(window=window).std() * np.sqrt(annualization_factor)
+    return prices.pct_change(fill_method=None).rolling(window=window).std() * np.sqrt(
+        annualization_factor
+    )
 
 
-def gs_rolling_volatility(prices: pd.Series, window: int = 20,
-                          annualization_factor: int = 252) -> pd.Series:
+def gs_rolling_volatility(
+    prices: pd.Series, window: int = 20, annualization_factor: int = 252
+) -> pd.Series:
     """滚动波动率（同 gs_volatility）"""
     return gs_volatility(prices, window, annualization_factor)
 
 
-def gs_downside_deviation(returns: pd.Series, threshold: float = 0.0,
-                          window: int = 20) -> pd.Series:
+def gs_downside_deviation(
+    returns: pd.Series, threshold: float = 0.0, window: int = 20
+) -> pd.Series:
     """下行偏差序列"""
     r = returns - threshold
     downside = np.where(r < 0, r, 0.0)
@@ -166,8 +176,12 @@ def gs_downside_deviation(returns: pd.Series, threshold: float = 0.0,
     return downside.pow(2).rolling(window=window).mean().pow(0.5)
 
 
-def gs_rolling_sharpe(returns: pd.Series, window: int = 60,
-                      annualization_factor: int = 252, threshold: float = 0.0) -> pd.Series:
+def gs_rolling_sharpe(
+    returns: pd.Series,
+    window: int = 60,
+    annualization_factor: int = 252,
+    threshold: float = 0.0,
+) -> pd.Series:
     """滚动 Sharpe"""
     er = returns - threshold
     mu = er.rolling(window=window).mean()
@@ -175,8 +189,12 @@ def gs_rolling_sharpe(returns: pd.Series, window: int = 60,
     return np.sqrt(annualization_factor) * (mu / sd)
 
 
-def gs_rolling_sortino(returns: pd.Series, window: int = 60,
-                       annualization_factor: int = 252, threshold: float = 0.0) -> pd.Series:
+def gs_rolling_sortino(
+    returns: pd.Series,
+    window: int = 60,
+    annualization_factor: int = 252,
+    threshold: float = 0.0,
+) -> pd.Series:
     """滚动 Sortino"""
     er = returns - threshold
     mu = er.rolling(window=window).mean()
@@ -184,8 +202,9 @@ def gs_rolling_sortino(returns: pd.Series, window: int = 60,
     return np.sqrt(annualization_factor) * (mu / dd)
 
 
-def gs_tracking_error(port_returns: pd.Series, bench_returns: pd.Series,
-                      window: int = 60) -> pd.Series:
+def gs_tracking_error(
+    port_returns: pd.Series, bench_returns: pd.Series, window: int = 60
+) -> pd.Series:
     """跟踪误差序列"""
     return (port_returns - bench_returns).rolling(window=window).std()
 

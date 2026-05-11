@@ -51,20 +51,31 @@ class FactorDiscovery:
                 "n_dates", "n_stocks_avg", "category"
             ]
         """
-        parquet_files = sorted(glob.glob(str(self.factor_dir / "*" / "*" / "factors.parquet")))
+        parquet_files = sorted(
+            glob.glob(str(self.factor_dir / "*" / "*" / "factors.parquet"))
+        )
         if not parquet_files:
             logger.warning("No factor parquet files found in %s", self.factor_dir)
-            return pd.DataFrame(columns=["factor_name", "first_date", "last_date",
-                                          "n_dates", "n_stocks_avg", "category"])
+            return pd.DataFrame(
+                columns=[
+                    "factor_name",
+                    "first_date",
+                    "last_date",
+                    "n_dates",
+                    "n_stocks_avg",
+                    "category",
+                ]
+            )
 
         # 采样扫描 (只读列名 + 前1行，最快方式)
         records: dict[str, dict[str, any]] = {}
-        sampled = parquet_files[::self.sample_step]
+        sampled = parquet_files[:: self.sample_step]
 
         for fp in sampled:
             try:
                 date_str = self._extract_date(fp)
                 import pyarrow.parquet as pq
+
                 cols = pq.read_schema(fp).names
                 cols = [c for c in cols if c not in META_COLUMNS]
             except Exception:
@@ -86,11 +97,12 @@ class FactorDiscovery:
                     rec["n_dates"] += 1
 
         # 如果采样不够密集，补充扫描尾部(最新)文件确保全量发现
-        tail_files = parquet_files[-self.sample_step:]
+        tail_files = parquet_files[-self.sample_step :]
         for fp in tail_files:
             try:
                 date_str = self._extract_date(fp)
                 import pyarrow.parquet as pq
+
                 cols = pq.read_schema(fp).names
                 cols = [c for c in cols if c not in META_COLUMNS]
             except Exception:
@@ -109,14 +121,24 @@ class FactorDiscovery:
 
         if not records:
             logger.warning("No factors discovered in %s", self.factor_dir)
-            self._index = pd.DataFrame(columns=["factor_name", "first_date", "last_date",
-                                                  "n_dates", "category"])
+            self._index = pd.DataFrame(
+                columns=[
+                    "factor_name",
+                    "first_date",
+                    "last_date",
+                    "n_dates",
+                    "category",
+                ]
+            )
             return self._index
 
         self._index = pd.DataFrame(list(records.values()))
         self._index = self._index.sort_values("factor_name").reset_index(drop=True)
-        logger.info("Factor index built: %d factors found in %d categories",
-                     len(self._index), self._index["category"].nunique())
+        logger.info(
+            "Factor index built: %d factors found in %d categories",
+            len(self._index),
+            self._index["category"].nunique(),
+        )
         return self._index
 
     # ── 查询 ──────────────────────────────────────────────────────
@@ -210,50 +232,130 @@ class FactorDiscovery:
             return "qlib_alpha"
         if factor_name.startswith("raw_"):
             return "raw"
-        if factor_name in ("pe_ratio", "pb_ratio", "ps_ratio", "pcf_ratio",
-                           "market_cap", "circulating_market_cap",
-                           "natural_log_of_market_cap", "cube_of_size",
-                           "cash_flow_to_price_ratio", "sales_to_price_ratio",
-                           "capitalization", "circulating_cap"):
+        if factor_name in (
+            "pe_ratio",
+            "pb_ratio",
+            "ps_ratio",
+            "pcf_ratio",
+            "market_cap",
+            "circulating_market_cap",
+            "natural_log_of_market_cap",
+            "cube_of_size",
+            "cash_flow_to_price_ratio",
+            "sales_to_price_ratio",
+            "capitalization",
+            "circulating_cap",
+        ):
             return "fundamental"
-        if any(factor_name.startswith(p) for p in (
-            "ma_", "ema_", "macd_", "rsi_", "boll_", "vol_", "atr_",
-            "kdj_", "aroon_", "vwap", "roc_", "bias_", "momentum_",
-            "emac_", "macdc_", "cci_", "cr_", "trix_", "ar", "br", "psy",
-            "vr_", "wvad", "vmacd", "mass", "bbic", "plrc_", "vpt_",
-            "price_1", "price_3", "volume_1",
-        )):
+        if any(
+            factor_name.startswith(p)
+            for p in (
+                "ma_",
+                "ema_",
+                "macd_",
+                "rsi_",
+                "boll_",
+                "vol_",
+                "atr_",
+                "kdj_",
+                "aroon_",
+                "vwap",
+                "roc_",
+                "bias_",
+                "momentum_",
+                "emac_",
+                "macdc_",
+                "cci_",
+                "cr_",
+                "trix_",
+                "ar",
+                "br",
+                "psy",
+                "vr_",
+                "wvad",
+                "vmacd",
+                "mass",
+                "bbic",
+                "plrc_",
+                "vpt_",
+                "price_1",
+                "price_3",
+                "volume_1",
+            )
+        ):
             return "tech"
         if factor_name.startswith("north_"):
             return "north_flow"
-        if any(factor_name.startswith(p) for p in (
-            "sharpe_", "variance_", "skewness_", "kurtosis_",
-            "vol_", "davol_", "vstd_", "vroc_", "tvma_", "tvstd_",
-            "downside_", "var_", "parkinson_", "garman_",
-        )):
+        if any(
+            factor_name.startswith(p)
+            for p in (
+                "sharpe_",
+                "variance_",
+                "skewness_",
+                "kurtosis_",
+                "vol_",
+                "davol_",
+                "vstd_",
+                "vroc_",
+                "tvma_",
+                "tvstd_",
+                "downside_",
+                "var_",
+                "parkinson_",
+                "garman_",
+            )
+        ):
             return "risk"
         if factor_name.startswith("money_flow_"):
             return "money_flow"
-        if factor_name.startswith("zscore") or factor_name in ("score", "combined_factor", "factor_momentum"):
+        if factor_name.startswith("zscore") or factor_name in (
+            "score",
+            "combined_factor",
+            "factor_momentum",
+        ):
             return "composite"
-        if factor_name.endswith("_ratio") or factor_name in ("body_ratio", "close_location_value",
-                                                              "high_low_ratio", "close_open_ratio"):
+        if factor_name.endswith("_ratio") or factor_name in (
+            "body_ratio",
+            "close_location_value",
+            "high_low_ratio",
+            "close_open_ratio",
+        ):
             return "pattern"
-        if any(factor_name.startswith(p) for p in (
-            "log_return_", "price_change_", "reversal_",
-        )):
+        if any(
+            factor_name.startswith(p)
+            for p in (
+                "log_return_",
+                "price_change_",
+                "reversal_",
+            )
+        ):
             return "momentum"
-        if factor_name in ("percentile_20", "percentile_60", "distance_to_high_20",
-                           "distance_to_low_20", "breakout_strength_20",
-                           "max_drawdown_20", "volume_zscore_20",
-                           "volume_ma_ratio", "efficiency_ratio_20",
-                           "kama_ratio_20", "ma_multi_align"):
+        if factor_name in (
+            "percentile_20",
+            "percentile_60",
+            "distance_to_high_20",
+            "distance_to_low_20",
+            "breakout_strength_20",
+            "max_drawdown_20",
+            "volume_zscore_20",
+            "volume_ma_ratio",
+            "efficiency_ratio_20",
+            "kama_ratio_20",
+            "ma_multi_align",
+        ):
             return "tech"
-        if factor_name.startswith("cmf_") or factor_name.startswith("force_index") or \
-           factor_name.startswith("obv_") or factor_name.startswith("vwma_"):
+        if (
+            factor_name.startswith("cmf_")
+            or factor_name.startswith("force_index")
+            or factor_name.startswith("obv_")
+            or factor_name.startswith("vwma_")
+        ):
             return "money_flow"
-        if factor_name.endswith("_lag0") or factor_name.endswith("_lag1") or \
-           factor_name.endswith("_lag2"):
+        if (
+            factor_name.endswith("_lag0")
+            or factor_name.endswith("_lag1")
+            or factor_name.endswith("_lag2")
+        ):
             # raw_* already caught above; these are in the raw category
             return "raw"
         return "other"
@@ -268,10 +370,14 @@ class FactorDiscovery:
         """打印类别分布统计"""
         if self._index is None:
             self.build_factor_index()
-        summary = self._index.groupby("category").agg(
-            count=("factor_name", "count"),
-            earliest=("first_date", "min"),
-            latest=("last_date", "max"),
-        ).reset_index()
+        summary = (
+            self._index.groupby("category")
+            .agg(
+                count=("factor_name", "count"),
+                earliest=("first_date", "min"),
+                latest=("last_date", "max"),
+            )
+            .reset_index()
+        )
         summary = summary.sort_values("count", ascending=False)
         return summary

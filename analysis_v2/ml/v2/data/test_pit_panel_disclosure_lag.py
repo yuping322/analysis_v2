@@ -20,6 +20,7 @@ from v2.data.pit_panel import (
 # 测试辅助函数
 # ---------------------------------------------------------------------------
 
+
 def _make_df(
     stocks: list[str],
     dates: list[str],
@@ -48,6 +49,7 @@ def _make_df(
 # ---------------------------------------------------------------------------
 # _check_disclosure_lag_status 测试
 # ---------------------------------------------------------------------------
+
 
 class TestCheckDisclosureLagStatus:
     """测试 _check_disclosure_lag_status() 诊断函数。"""
@@ -116,12 +118,14 @@ class TestCheckDisclosureLagStatus:
 
     def test_no_financial_cols_no_disclosure_returns_low_risk(self):
         """无披露日字段且无财务因子时，风险等级应为 low（无需校验）。"""
-        df = pd.DataFrame({
-            "stock_id": ["A"],
-            "date": pd.to_datetime(["2020-01-01"]),
-            "pchg": [0.01],
-            "momentum_score": [0.5],  # 非财务类因子
-        })
+        df = pd.DataFrame(
+            {
+                "stock_id": ["A"],
+                "date": pd.to_datetime(["2020-01-01"]),
+                "pchg": [0.01],
+                "momentum_score": [0.5],  # 非财务类因子
+            }
+        )
         result = _check_disclosure_lag_status(df)
         assert result["has_disclosure_col"] is False
         assert result["risk_level"] == "low"
@@ -159,6 +163,7 @@ class TestCheckDisclosureLagStatus:
 # ---------------------------------------------------------------------------
 # apply_disclosure_lag 路径 B（无披露日字段）测试
 # ---------------------------------------------------------------------------
+
 
 class TestApplyDisclosureLagPathB:
     """测试 apply_disclosure_lag() 路径 B：无披露日字段。"""
@@ -219,12 +224,14 @@ class TestApplyDisclosureLagPathB:
 
     def test_no_warning_when_no_financial_cols(self):
         """无财务类因子列时，即使无披露日字段，也不应发出警告（无需校验）。"""
-        df = pd.DataFrame({
-            "stock_id": ["A"],
-            "date": pd.to_datetime(["2020-01-01"]),
-            "pchg": [0.01],
-            "momentum_score": [0.5],
-        })
+        df = pd.DataFrame(
+            {
+                "stock_id": ["A"],
+                "date": pd.to_datetime(["2020-01-01"]),
+                "pchg": [0.01],
+                "momentum_score": [0.5],
+            }
+        )
         # 传入空的 financial_cols
         with warnings.catch_warnings(record=True) as warning_list:
             warnings.simplefilter("always")
@@ -245,6 +252,7 @@ class TestApplyDisclosureLagPathB:
 # ---------------------------------------------------------------------------
 # apply_disclosure_lag 路径 A（有披露日字段）测试
 # ---------------------------------------------------------------------------
+
 
 class TestApplyDisclosureLagPathA:
     """测试 apply_disclosure_lag() 路径 A：有披露日字段，按实际披露日对齐。"""
@@ -276,7 +284,9 @@ class TestApplyDisclosureLagPathA:
         )
         fin_cols = _infer_financial_cols(df)
         result = apply_disclosure_lag(df, fin_cols)
-        assert pd.isna(result.loc[0, "roa_ttm"]), "披露日晚于截面日期时，财务因子应为 NaN"
+        assert pd.isna(result.loc[0, "roa_ttm"]), (
+            "披露日晚于截面日期时，财务因子应为 NaN"
+        )
 
     def test_past_disclosure_keeps_value(self):
         """披露日早于或等于截面日期时，财务因子应保留原值。"""
@@ -289,7 +299,9 @@ class TestApplyDisclosureLagPathA:
         )
         fin_cols = _infer_financial_cols(df)
         result = apply_disclosure_lag(df, fin_cols)
-        assert result.loc[0, "roa_ttm"] == pytest.approx(0.1), "披露日早于截面日期时，财务因子应保留原值"
+        assert result.loc[0, "roa_ttm"] == pytest.approx(0.1), (
+            "披露日早于截面日期时，财务因子应保留原值"
+        )
 
     def test_same_day_disclosure_keeps_value(self):
         """披露日等于截面日期时，财务因子应保留原值（当天可得）。"""
@@ -302,7 +314,9 @@ class TestApplyDisclosureLagPathA:
         )
         fin_cols = _infer_financial_cols(df)
         result = apply_disclosure_lag(df, fin_cols)
-        assert result.loc[0, "roa_ttm"] == pytest.approx(0.1), "披露日等于截面日期时，财务因子应保留原值"
+        assert result.loc[0, "roa_ttm"] == pytest.approx(0.1), (
+            "披露日等于截面日期时，财务因子应保留原值"
+        )
 
     def test_mixed_rows_partial_nan(self):
         """部分行披露日晚于截面日期，部分行早于，应分别处理。"""
@@ -326,8 +340,12 @@ class TestApplyDisclosureLagPathA:
         c_row = result[result["stock_id"] == "C"].iloc[0]
 
         assert pd.isna(a_row["roa_ttm"]), "A: 披露日晚于截面日期，应为 NaN"
-        assert b_row["roa_ttm"] == pytest.approx(0.2), "B: 披露日早于截面日期，应保留原值"
-        assert c_row["roa_ttm"] == pytest.approx(0.3), "C: 披露日等于截面日期，应保留原值"
+        assert b_row["roa_ttm"] == pytest.approx(0.2), (
+            "B: 披露日早于截面日期，应保留原值"
+        )
+        assert c_row["roa_ttm"] == pytest.approx(0.3), (
+            "C: 披露日等于截面日期，应保留原值"
+        )
 
     def test_non_financial_cols_not_affected(self):
         """非财务类因子列（如 pchg）不应被时滞校验影响。"""
@@ -348,14 +366,20 @@ class TestApplyDisclosureLagPathA:
         df = _make_df(
             stocks=["A"],
             dates=["2020-03-31"],
-            financial_vals={"roa_ttm": [0.1], "roe_ttm": [0.2], "net_profit_ttm": [1000.0]},
+            financial_vals={
+                "roa_ttm": [0.1],
+                "roe_ttm": [0.2],
+                "net_profit_ttm": [1000.0],
+            },
             disclosure_col="ann_date",
             disclosure_dates=["2020-04-30"],
         )
         fin_cols = _infer_financial_cols(df)
         result = apply_disclosure_lag(df, fin_cols)
         for col in fin_cols:
-            assert pd.isna(result.loc[0, col]), f"列 {col} 应为 NaN（披露日晚于截面日期）"
+            assert pd.isna(result.loc[0, col]), (
+                f"列 {col} 应为 NaN（披露日晚于截面日期）"
+            )
 
     def test_returns_copy_not_inplace(self):
         """路径 A 应返回新的 DataFrame，不修改原始 df。"""
@@ -426,13 +450,15 @@ class TestApplyDisclosureLagPathA:
         截面日期为 3月31日时，财务因子应为 NaN（尚未披露）。
         截面日期为 5月1日时，财务因子应可见（已披露）。
         """
-        df = pd.DataFrame({
-            "stock_id": ["A", "A"],
-            "date": pd.to_datetime(["2020-03-31", "2020-05-01"]),
-            "pchg": [0.01, 0.02],
-            "roa_ttm": [0.1, 0.1],  # 同一报告期的财务数据
-            "ann_date": pd.to_datetime(["2020-04-30", "2020-04-30"]),  # 4月30日披露
-        })
+        df = pd.DataFrame(
+            {
+                "stock_id": ["A", "A"],
+                "date": pd.to_datetime(["2020-03-31", "2020-05-01"]),
+                "pchg": [0.01, 0.02],
+                "roa_ttm": [0.1, 0.1],  # 同一报告期的财务数据
+                "ann_date": pd.to_datetime(["2020-04-30", "2020-04-30"]),  # 4月30日披露
+            }
+        )
         df = df.sort_values(["date", "stock_id"]).reset_index(drop=True)
         fin_cols = _infer_financial_cols(df)
         result = apply_disclosure_lag(df, fin_cols)
@@ -443,4 +469,6 @@ class TestApplyDisclosureLagPathA:
 
         # 5月1日截面：披露日(4月30日) < 截面日期(5月1日) → 保留原值
         row_may = result[result["date"] == pd.Timestamp("2020-05-01")].iloc[0]
-        assert row_may["roa_ttm"] == pytest.approx(0.1), "5月1日截面：财务因子已披露，应保留原值"
+        assert row_may["roa_ttm"] == pytest.approx(0.1), (
+            "5月1日截面：财务因子已披露，应保留原值"
+        )

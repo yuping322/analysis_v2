@@ -12,6 +12,7 @@ v2 的 snapshot 文件（output/phase2/run_snapshot_phase2.json）仅作为数�
 - 如需更新因子列表，直接修改本文件的 FACTOR_FAMILY_MAP 即可
 - v2 的 snapshot 文件仍然存在，但 v3 代码不再依赖它
 """
+
 from __future__ import annotations
 
 # v3 因子家族映射表
@@ -331,7 +332,7 @@ FACTOR_FAMILY_MAP: dict[str, list[str]] = {
 def get_all_factors() -> list[str]:
     """
     获取所有因子列表（去重）。
-    
+
     Returns:
         list[str]: 所有因子名称列表
     """
@@ -341,13 +342,13 @@ def get_all_factors() -> list[str]:
 def get_factors_by_family(family: str) -> list[str]:
     """
     获取指定家族的因子列表。
-    
+
     Args:
         family: 因子家族名称（如 "basics", "momentum" 等）
-    
+
     Returns:
         list[str]: 该家族的因子列表
-    
+
     Raises:
         KeyError: 如果家族名称不存在
     """
@@ -357,7 +358,7 @@ def get_factors_by_family(family: str) -> list[str]:
 def get_family_names() -> list[str]:
     """
     获取所有因子家族名称。
-    
+
     Returns:
         list[str]: 因子家族名称列表
     """

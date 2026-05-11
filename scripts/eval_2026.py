@@ -15,11 +15,11 @@ import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
-import pandas as pd
 import numpy as np
-from tqdm import tqdm
+import pandas as pd
 from scipy import stats as sp_stats
 from scipy.stats import spearmanr
+from tqdm import tqdm
 
 # ── paths ──────────────────────────────────────────────────────────────────
 
@@ -44,14 +44,24 @@ OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 # ── meta columns to exclude from factors ────────────────────────────────────
 
 META_COLS = {
-    "date", "symbol",
-    "__fragment_index", "__batch_index", "__last_in_fragment", "__filename",
+    "date",
+    "symbol",
+    "__fragment_index",
+    "__batch_index",
+    "__last_in_fragment",
+    "__filename",
     # Also exclude price/OHLC columns used for close panel
-    "close", "open", "high", "low", "volume", "amount",
+    "close",
+    "open",
+    "high",
+    "low",
+    "volume",
+    "amount",
 }
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+
 
 def discover_factors_from_loaded_data(df: pd.DataFrame) -> list[str]:
     """从已加载数据框的列中识别因子，排除元数据和价格列"""
@@ -122,8 +132,12 @@ def load_all_data(
     )
     close_panel.index = pd.to_datetime(close_panel.index)
     close_panel = close_panel.sort_index().sort_index(axis=1)
-    logger.info("Close panel: %s (dates=%d, stocks=%d)",
-                close_panel.shape, close_panel.shape[0], close_panel.shape[1])
+    logger.info(
+        "Close panel: %s (dates=%d, stocks=%d)",
+        close_panel.shape,
+        close_panel.shape[0],
+        close_panel.shape[1],
+    )
 
     factor_names = discover_factors_from_loaded_data(all_data)
     return all_data, close_panel, factor_names
@@ -232,7 +246,11 @@ def evaluate_single(
         q5_ret = mean_returns_list[-1]
         spread_ret = q5_ret - q1_ret
         ann_spread = spread_ret * np.sqrt(252)
-        spread_t = ann_spread / (np.sqrt(252) * ic_std / np.sqrt(len(valid_ic))) if ic_std > 0 else 0.0
+        spread_t = (
+            ann_spread / (np.sqrt(252) * ic_std / np.sqrt(len(valid_ic)))
+            if ic_std > 0
+            else 0.0
+        )
 
         # Monotonicity
         mono_vals = []
@@ -251,7 +269,7 @@ def evaluate_single(
         roll_ic_vals = []
         window = min(60, len(valid_ic))
         for i in range(window, len(valid_ic) + 1):
-            roll_ic_vals.append(valid_ic.iloc[i - window:i].mean())
+            roll_ic_vals.append(valid_ic.iloc[i - window : i].mean())
         roll_ic_mean = float(np.mean(roll_ic_vals)) if roll_ic_vals else 0.0
         roll_ic_std = float(np.std(roll_ic_vals)) if roll_ic_vals else 0.0
 
@@ -277,7 +295,9 @@ def evaluate_single(
         score += min(25, max(0, ic_ir * 25))
         score += min(25, max(0, ann_spread * 200))
         score += min(25, max(0, monotonicity * 25))
-        grade = "A" if score >= 80 else "B" if score >= 60 else "C" if score >= 40 else "D"
+        grade = (
+            "A" if score >= 80 else "B" if score >= 60 else "C" if score >= 40 else "D"
+        )
 
         return {
             "factor": fname,
@@ -340,7 +360,9 @@ def main() -> int:
             del panels[fname]
             valid_factors.remove(fname)
 
-    logger.info("Evaluating %d factors with %d workers...", len(valid_factors), args.workers)
+    logger.info(
+        "Evaluating %d factors with %d workers...", len(valid_factors), args.workers
+    )
 
     results = []
     if args.workers > 1 and len(valid_factors) > 1:
@@ -349,7 +371,9 @@ def main() -> int:
                 executor.submit(evaluate_single, f, panels[f], close_panel): f
                 for f in valid_factors
             }
-            for fut in tqdm(as_completed(futures), total=len(futures), desc="Evaluating"):
+            for fut in tqdm(
+                as_completed(futures), total=len(futures), desc="Evaluating"
+            ):
                 r = fut.result()
                 if r:
                     results.append(r)
@@ -367,14 +391,20 @@ def main() -> int:
     if "total_score" in df.columns:
         df = df.sort_values("total_score", ascending=False).reset_index(drop=True)
 
-    output_name = args.output or f"2026_factor_evaluation_{pd.Timestamp.now().strftime('%Y%m%d_%H%M%S')}.csv"
+    output_name = (
+        args.output
+        or f"2026_factor_evaluation_{pd.Timestamp.now().strftime('%Y%m%d_%H%M%S')}.csv"
+    )
     output_path = OUTPUT_DIR / output_name
     df.to_csv(output_path, index=False)
 
     elapsed = time.time() - t_start
     logger.info(
         "Done: %d/%d factors evaluated in %.0fs → %s",
-        len(df), len(valid_factors), elapsed, output_path,
+        len(df),
+        len(valid_factors),
+        elapsed,
+        output_path,
     )
 
     print("\n=== Top 20 Factors (by total_score) ===")

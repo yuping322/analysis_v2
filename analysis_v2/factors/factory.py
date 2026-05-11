@@ -38,16 +38,17 @@ from .base import FactorBase, FactorRegistry
 # ── 列提取映射 ──────────────────────────────────────────────────
 
 _COLS: dict[str, Callable[[pd.DataFrame], pd.Series]] = {
-    "close":  lambda df: df["close"],
-    "open":   lambda df: df["open"],
-    "high":   lambda df: df["high"],
-    "low":    lambda df: df["low"],
+    "close": lambda df: df["close"],
+    "open": lambda df: df["open"],
+    "high": lambda df: df["high"],
+    "low": lambda df: df["low"],
     "volume": lambda df: df["volume"],
     "amount": lambda df: df["amount"],
 }
 
 
 # ── 通用因子类 ──────────────────────────────────────────────────
+
 
 class IndicatorFactor(FactorBase):
     """将任意可调用对象包装为因子。"""
@@ -93,7 +94,9 @@ class IndicatorFactor(FactorBase):
             fetch_count = max(count + 50, self._default_count or DEFAULT_COUNT)
         else:
             fetch_count = self._default_count or DEFAULT_COUNT
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count)
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count
+        )
         if df.empty:
             return pd.Series(dtype=float)
 
@@ -120,7 +123,9 @@ class IndicatorFactor(FactorBase):
                 result = result.tail(target_count)
             return result
         if isinstance(result, tuple):
-            df_result = pd.DataFrame(dict(zip(self._output_names, result)), index=df.index)
+            df_result = pd.DataFrame(
+                dict(zip(self._output_names, result)), index=df.index
+            )
             if len(df_result) > target_count:
                 df_result = df_result.tail(target_count)
             return df_result
@@ -136,6 +141,7 @@ class IndicatorFactor(FactorBase):
 
 
 # ── 注册装饰器 / 函数 ──────────────────────────────────────────
+
 
 def register_factor(
     name: str,
@@ -153,7 +159,8 @@ def register_factor(
     将任意函数注册为因子。
     """
     return FactorRegistry.register(
-        name, func,
+        name,
+        func,
         inputs=inputs,
         params=params,
         output_names=output_names,
@@ -165,6 +172,7 @@ def register_factor(
 
 
 # ── 工厂函数 ────────────────────────────────────────────────────
+
 
 def create_factor(
     name: str | None = None,
@@ -222,12 +230,17 @@ def create_factor(
     # 3. 自定义函数
     if func is not None:
         return _create_custom_factor(
-            name, func, inputs, params, output_names, category, description, default_count
+            name,
+            func,
+            inputs,
+            params,
+            output_names,
+            category,
+            description,
+            default_count,
         )
 
-    raise ValueError(
-        "必须提供已注册 name、talib_ 前缀 name、或 func 参数"
-    )
+    raise ValueError("必须提供已注册 name、talib_ 前缀 name、或 func 参数")
 
 
 def _create_talib_factor(
@@ -288,6 +301,7 @@ def _create_custom_factor(
     n = len(sig.parameters)
 
     if n == 1:
+
         def wrapper(df, **kw):
             return func(df, **kw)
 
@@ -319,14 +333,27 @@ def _create_custom_factor(
 
 _HL_ONLY = {"AROON", "AROONOSC", "MEDPRICE", "MIDPRICE", "MINUS_DM", "PLUS_DM"}
 _HLC = {
-    "ADX", "ADXR", "DX", "PLUS_DI", "MINUS_DI",
-    "WILLR", "CCI", "TYPPRICE", "WCLPRICE", "ACCBANDS",
-    "TRANGE", "ATR", "NATR", "STOCH", "STOCHF",
+    "ADX",
+    "ADXR",
+    "DX",
+    "PLUS_DI",
+    "MINUS_DI",
+    "WILLR",
+    "CCI",
+    "TYPPRICE",
+    "WCLPRICE",
+    "ACCBANDS",
+    "TRANGE",
+    "ATR",
+    "NATR",
+    "STOCH",
+    "STOCHF",
 }
 _HLCV = {"MFI", "AD", "ADOSC"}
 _OHLC = {"AVGPRICE"}
 _OC = {"IMI"}
 _CV = {"OBV"}
+
 
 def _infer_talib_inputs(func_name: str) -> list[str]:
     """根据 talib 函数名推断需要的 OHLCV 列。"""
@@ -347,6 +374,7 @@ def _infer_talib_inputs(func_name: str) -> list[str]:
 
 
 # ── 批量注册 ────────────────────────────────────────────────────
+
 
 def register_all_talib(
     category: str = "talib",

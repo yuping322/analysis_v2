@@ -31,7 +31,9 @@ from analysis_v2.core.ic_core import cross_sectional_ic
 logger = logging.getLogger(__name__)
 
 
-def load_data(data_path: str) -> tuple[pd.DataFrame, dict, list[str], pd.DataFrame, dict[str, pd.DataFrame]]:
+def load_data(
+    data_path: str,
+) -> tuple[pd.DataFrame, dict, list[str], pd.DataFrame, dict[str, pd.DataFrame]]:
     """Load composite_data.pkl produced by cluster_and_composite.py.
 
     Returns:

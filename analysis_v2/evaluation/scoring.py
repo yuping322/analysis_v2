@@ -22,14 +22,50 @@ logger = logging.getLogger(__name__)
 # ── 动态阈值表 (sbt factor_old/factor.py) ──────────────────────────
 # 不同持有期的评分阈值 (period_days → 各指标阈值)
 DYNAMIC_THRESHOLDS = {
-    1:  {"ic": 0.03, "ir": 0.8,  "ret": 0.15, "mono": 0.85, "turn": 0.60,
-         "tau": 8,   "sharpe": 1.0, "net_ir": 0.2, "cap": 3},
-    5:  {"ic": 0.05, "ir": 1.0,  "ret": 0.12, "mono": 0.85, "turn": 0.40,
-         "tau": 10,  "sharpe": 0.8, "net_ir": 0.3, "cap": 5},
-    10: {"ic": 0.05, "ir": 1.0,  "ret": 0.10, "mono": 0.80, "turn": 0.30,
-         "tau": 12,  "sharpe": 0.8, "net_ir": 0.3, "cap": 5},
-    20: {"ic": 0.04, "ir": 0.8,  "ret": 0.08, "mono": 0.75, "turn": 0.25,
-         "tau": 15,  "sharpe": 0.7, "net_ir": 0.3, "cap": 5},
+    1: {
+        "ic": 0.03,
+        "ir": 0.8,
+        "ret": 0.15,
+        "mono": 0.85,
+        "turn": 0.60,
+        "tau": 8,
+        "sharpe": 1.0,
+        "net_ir": 0.2,
+        "cap": 3,
+    },
+    5: {
+        "ic": 0.05,
+        "ir": 1.0,
+        "ret": 0.12,
+        "mono": 0.85,
+        "turn": 0.40,
+        "tau": 10,
+        "sharpe": 0.8,
+        "net_ir": 0.3,
+        "cap": 5,
+    },
+    10: {
+        "ic": 0.05,
+        "ir": 1.0,
+        "ret": 0.10,
+        "mono": 0.80,
+        "turn": 0.30,
+        "tau": 12,
+        "sharpe": 0.8,
+        "net_ir": 0.3,
+        "cap": 5,
+    },
+    20: {
+        "ic": 0.04,
+        "ir": 0.8,
+        "ret": 0.08,
+        "mono": 0.75,
+        "turn": 0.25,
+        "tau": 15,
+        "sharpe": 0.7,
+        "net_ir": 0.3,
+        "cap": 5,
+    },
 }
 
 DEFAULT_WEIGHTS = {
@@ -41,9 +77,14 @@ DEFAULT_WEIGHTS = {
 }
 
 GRADE_THRESHOLDS = [
-    (90, "A"), (80, "A-"),
-    (70, "B+"), (60, "B"), (50, "B-"),
-    (40, "C+"), (30, "C"), (20, "C-"),
+    (90, "A"),
+    (80, "A-"),
+    (70, "B+"),
+    (60, "B"),
+    (50, "B-"),
+    (40, "C+"),
+    (30, "C"),
+    (20, "C-"),
 ]
 
 
@@ -99,17 +140,25 @@ class FactorScorer:
 
         wh = self.thresholds.get(period, self.thresholds[5])
 
-        ic_ir_score = min(100, max(0, abs(ic.ic_ir) / wh["ir"] * 100)) if wh["ir"] > 0 else 0
-        spread_score = min(100, max(0, abs(grp.annualized_spread) / wh["ret"] * 100)) if wh["ret"] > 0 else 0
+        ic_ir_score = (
+            min(100, max(0, abs(ic.ic_ir) / wh["ir"] * 100)) if wh["ir"] > 0 else 0
+        )
+        spread_score = (
+            min(100, max(0, abs(grp.annualized_spread) / wh["ret"] * 100))
+            if wh["ret"] > 0
+            else 0
+        )
         stability_score = min(100, max(0, 100 - stb.rolling_ic_std * 200))
         capacity_score = min(100, max(0, cap.coverage_ratio * 100))
 
         total = (
-            self.weights.get("ic", DEFAULT_WEIGHTS["ic"]) * min(100, abs(ic.ic_mean) * 200) +
-            self.weights.get("ir", DEFAULT_WEIGHTS["ir"]) * ic_ir_score +
-            self.weights.get("spread", DEFAULT_WEIGHTS["spread"]) * spread_score +
-            self.weights.get("stability", DEFAULT_WEIGHTS["stability"]) * stability_score +
-            self.weights.get("capacity", DEFAULT_WEIGHTS["capacity"]) * capacity_score
+            self.weights.get("ic", DEFAULT_WEIGHTS["ic"])
+            * min(100, abs(ic.ic_mean) * 200)
+            + self.weights.get("ir", DEFAULT_WEIGHTS["ir"]) * ic_ir_score
+            + self.weights.get("spread", DEFAULT_WEIGHTS["spread"]) * spread_score
+            + self.weights.get("stability", DEFAULT_WEIGHTS["stability"])
+            * stability_score
+            + self.weights.get("capacity", DEFAULT_WEIGHTS["capacity"]) * capacity_score
         )
 
         grade = get_grade(total)
@@ -148,17 +197,30 @@ class FactorScorer:
             scores.append(s)
 
         if not scores:
-            return pd.DataFrame(columns=["factor_name", "total_score", "grade", "ic", "ir", "spread", "stability", "capacity"])
+            return pd.DataFrame(
+                columns=[
+                    "factor_name",
+                    "total_score",
+                    "grade",
+                    "ic",
+                    "ir",
+                    "spread",
+                    "stability",
+                    "capacity",
+                ]
+            )
 
-        df = pd.DataFrame([
-            {
-                "factor_name": s.factor_name,
-                "total_score": s.total_score,
-                "grade": s.grade,
-                **s.dimension_scores,
-            }
-            for s in scores
-        ])
+        df = pd.DataFrame(
+            [
+                {
+                    "factor_name": s.factor_name,
+                    "total_score": s.total_score,
+                    "grade": s.grade,
+                    **s.dimension_scores,
+                }
+                for s in scores
+            ]
+        )
         df = df.sort_values("total_score", ascending=False).reset_index(drop=True)
         df.index = df.index + 1
         df.index.name = "rank"

@@ -33,7 +33,9 @@ class SignalAccumulator:
       3. 返回所有活跃信号（强度已衰减）
     """
 
-    def __init__(self, window: int = 3, decay: float = 0.5, expire_strength: float = 0.1):
+    def __init__(
+        self, window: int = 3, decay: float = 0.5, expire_strength: float = 0.1
+    ):
         """
         Args:
             window: 信号最大存活周期数
@@ -80,21 +82,27 @@ class SignalAccumulator:
                     del self._signals[key]
                     del self._ages[key]
                     continue
-                decayed = sig.strength * (self._decay ** age)
+                decayed = sig.strength * (self._decay**age)
                 if decayed < self._expire_strength:
                     del self._signals[key]
                     del self._ages[key]
-                    logger.debug("Signal expired: %s strength=%.3f age=%d", key, decayed, age)
+                    logger.debug(
+                        "Signal expired: %s strength=%.3f age=%d", key, decayed, age
+                    )
                     continue
-                result.append(SignalResult(
-                    symbol=sig.symbol,
-                    signal_name=sig.signal_name,
-                    signal_type=sig.signal_type,
-                    direction=sig.direction,
-                    strength=decayed,
-                    date=sig.date,
-                    metadata=dict(sig.metadata, original_strength=sig.strength, age=age),
-                ))
+                result.append(
+                    SignalResult(
+                        symbol=sig.symbol,
+                        signal_name=sig.signal_name,
+                        signal_type=sig.signal_type,
+                        direction=sig.direction,
+                        strength=decayed,
+                        date=sig.date,
+                        metadata=dict(
+                            sig.metadata, original_strength=sig.strength, age=age
+                        ),
+                    )
+                )
 
         return result
 

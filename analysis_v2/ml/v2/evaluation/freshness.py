@@ -17,15 +17,15 @@ logger = logging.getLogger(__name__)
 
 # 各家族的特征衰减时间常数（天）
 DEFAULT_TAU = {
-    "basics": 90,      # 季报，约 90 天
-    "emotion": 7,      # 情绪指标，约 1 周
-    "growth": 90,      # 季报
-    "momentum": 30,    # 动量，约 1 个月
-    "pershare": 90,    # 季报
-    "quality": 90,     # 季报
-    "risk": 30,        # 风险指标，约 1 个月
-    "style": 30,       # 风格因子
-    "technical": 7,    # 技术指标，约 1 周
+    "basics": 90,  # 季报，约 90 天
+    "emotion": 7,  # 情绪指标，约 1 周
+    "growth": 90,  # 季报
+    "momentum": 30,  # 动量，约 1 个月
+    "pershare": 90,  # 季报
+    "quality": 90,  # 季报
+    "risk": 30,  # 风险指标，约 1 个月
+    "style": 30,  # 风格因子
+    "technical": 7,  # 技术指标，约 1 周
 }
 
 

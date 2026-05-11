@@ -53,9 +53,7 @@ def compute_effective_dimension(corr_matrix: np.ndarray) -> float:
         raise ValueError(f"相关矩阵必须是二维数组，实际维度: {corr_matrix.ndim}")
 
     if corr_matrix.shape[0] != corr_matrix.shape[1]:
-        raise ValueError(
-            f"相关矩阵必须是方阵，实际形状: {corr_matrix.shape}"
-        )
+        raise ValueError(f"相关矩阵必须是方阵，实际形状: {corr_matrix.shape}")
 
     if not np.isfinite(corr_matrix).all():
         raise ValueError("相关矩阵包含 NaN 或 Inf")
@@ -241,9 +239,7 @@ def detect_redundant_pairs(
         for j in range(i + 1, n):
             corr = corr_matrix.iloc[i, j]
             if not np.isnan(corr) and abs(corr) > threshold:
-                redundant_pairs.append(
-                    (factor_cols[i], factor_cols[j], float(corr))
-                )
+                redundant_pairs.append((factor_cols[i], factor_cols[j], float(corr)))
 
     # 按相关性绝对值从高到低排序
     redundant_pairs.sort(key=lambda x: abs(x[2]), reverse=True)
@@ -302,9 +298,7 @@ class FactorAdmissionManager:
     )
     retirement_streak_threshold: int = 5  # 连续负贡献窗口数阈值
 
-    def add_to_shadow_pool(
-        self, factor_name: str, decay_speed: DecaySpeed
-    ) -> None:
+    def add_to_shadow_pool(self, factor_name: str, decay_speed: DecaySpeed) -> None:
         """将新因子加入影子池。
 
         参数
@@ -328,9 +322,7 @@ class FactorAdmissionManager:
             stage="shadow_pool",
         )
 
-    def update(
-        self, date: int, oof_ic_contribution: dict[str, float]
-    ) -> None:
+    def update(self, date: int, oof_ic_contribution: dict[str, float]) -> None:
         """更新因子状态（每个再平衡窗口调用一次）。
 
         参数

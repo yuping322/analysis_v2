@@ -1,4 +1,5 @@
 """Genetic algorithm factor mining engine — DEAP-based factor discovery."""
+
 from __future__ import annotations
 
 import logging
@@ -16,6 +17,7 @@ logger = logging.getLogger(__name__)
 
 try:
     from deap import base, creator, tools
+
     DEAP_AVAILABLE = True
 except ImportError:
     DEAP_AVAILABLE = False
@@ -111,7 +113,9 @@ class GeneticMiner:
         eval_sample_ratio: float = 1.0,
     ):
         if not DEAP_AVAILABLE:
-            raise ImportError("DEAP not installed. Run: pip install analysis_v2[mining]")
+            raise ImportError(
+                "DEAP not installed. Run: pip install analysis_v2[mining]"
+            )
 
         self.base_factors = base_factors
         self.data = data
@@ -123,7 +127,9 @@ class GeneticMiner:
         self.max_depth = max_depth
         self.early_stop_patience = early_stop_patience
         self.eval_sample_ratio = eval_sample_ratio
-        self.return_values = data[return_column] if return_column in data.columns else None
+        self.return_values = (
+            data[return_column] if return_column in data.columns else None
+        )
         self._returns_panel = None
         if self.return_values is not None and self._is_multi_stock():
             try:
@@ -145,7 +151,9 @@ class GeneticMiner:
 
         self.toolbox = base.Toolbox()
         self.toolbox.register("individual", self._random_individual)
-        self.toolbox.register("population", tools.initRepeat, list, self.toolbox.individual)
+        self.toolbox.register(
+            "population", tools.initRepeat, list, self.toolbox.individual
+        )
         self.toolbox.register("mate", self._crossover)
         self.toolbox.register("mutate", self._mutate, indpb=0.2)
         self.toolbox.register("select", tools.selTournament, tournsize=3)
@@ -178,7 +186,11 @@ class GeneticMiner:
             window = random.choice(WINDOW_OPTIONS)
             return creator.Individual([f"{op}({var}, {window})"])
 
-        var1, var2 = random.sample(var_names, 2) if len(var_names) >= 2 else (var_names[0], var_names[0])
+        var1, var2 = (
+            random.sample(var_names, 2)
+            if len(var_names) >= 2
+            else (var_names[0], var_names[0])
+        )
         op = random.choice(BINARY_OPS)
         return creator.Individual([f"({var1} {op} {var2})"])
 
@@ -198,7 +210,9 @@ class GeneticMiner:
         idx = random.sample(list(range(n_total)), n_sample)
         return self.data.iloc[idx].sort_index()
 
-    def _compute_expr(self, expr: str, data: pd.DataFrame | None = None) -> pd.Series | None:
+    def _compute_expr(
+        self, expr: str, data: pd.DataFrame | None = None
+    ) -> pd.Series | None:
         data = data if data is not None else self.data
         safe_dict = {"np": np, "pd": pd}
         for col in data.columns:
@@ -229,7 +243,11 @@ class GeneticMiner:
         try:
             if self.eval_sample_ratio < 1.0:
                 data = self._sample_data()
-                return_values = data[self.return_column] if self.return_column in data.columns else None
+                return_values = (
+                    data[self.return_column]
+                    if self.return_column in data.columns
+                    else None
+                )
             else:
                 data = self.data
                 return_values = self.return_values
@@ -283,7 +301,9 @@ class GeneticMiner:
             individual.complexity = n_nodes
             individual.depth = depth
 
-            composite = self._composite_score(ic_mean_val, ic_ir_val, ic_pos_ratio, complexity_penalty)
+            composite = self._composite_score(
+                ic_mean_val, ic_ir_val, ic_pos_ratio, complexity_penalty
+            )
             return (max(composite, -1e-6),)
         except Exception:
             individual.ic_mean = 0.0
@@ -294,7 +314,11 @@ class GeneticMiner:
             return (0.0,)
 
     def _composite_score(
-        self, ic_mean_val: float, ic_ir_val: float, ic_pos_ratio: float, complexity_penalty: float
+        self,
+        ic_mean_val: float,
+        ic_ir_val: float,
+        ic_pos_ratio: float,
+        complexity_penalty: float,
     ) -> float:
         score = (
             COMPOSITE_WEIGHTS["ic_ir"] * abs(ic_ir_val)
@@ -304,12 +328,20 @@ class GeneticMiner:
         )
         if not pd.isna(score):
             return score
-        logger.debug("Composite score NaN for ic_mean=%.4f ic_ir=%.4f ic_pos=%.3f penalty=%.3f",
-                     ic_mean_val, ic_ir_val, ic_pos_ratio, complexity_penalty)
+        logger.debug(
+            "Composite score NaN for ic_mean=%.4f ic_ir=%.4f ic_pos=%.3f penalty=%.3f",
+            ic_mean_val,
+            ic_ir_val,
+            ic_pos_ratio,
+            complexity_penalty,
+        )
         return -1e-6
 
     def _evaluate_multi_stock(
-        self, factor_values: pd.Series, data: pd.DataFrame, return_values: pd.Series | None
+        self,
+        factor_values: pd.Series,
+        data: pd.DataFrame,
+        return_values: pd.Series | None,
     ) -> tuple[float, float, float] | tuple[None, None, None]:
         if return_values is None:
             return None, None, None
@@ -348,10 +380,12 @@ class GeneticMiner:
         if return_values is None:
             return None, None, None
 
-        aligned = pd.DataFrame({
-            "factor": factor_values,
-            "return": return_values,
-        }).dropna()
+        aligned = pd.DataFrame(
+            {
+                "factor": factor_values,
+                "return": return_values,
+            }
+        ).dropna()
 
         if len(aligned) < IC_ROLLING_WINDOW + 5:
             return None, None, None
@@ -384,13 +418,13 @@ class GeneticMiner:
                 depth = 1
                 i = start
                 while i < len(expr) and depth > 0:
-                    if expr[i] == '(':
+                    if expr[i] == "(":
                         depth += 1
-                    elif expr[i] == ')':
+                    elif expr[i] == ")":
                         depth -= 1
                     i += 1
                 if depth == 0:
-                    parts.add(expr[m.start():i])
+                    parts.add(expr[m.start() : i])
         return list(parts)
 
     def _crossover(self, ind1, ind2):
@@ -480,15 +514,19 @@ class GeneticMiner:
             diversity = unique_exprs / len(population) if population else 0
             diversity_history.append(diversity)
 
-            gen_best_idx = max(range(len(population)), key=lambda i: population[i].fitness.values[0])
+            gen_best_idx = max(
+                range(len(population)), key=lambda i: population[i].fitness.values[0]
+            )
             gen_best_fit = float(population[gen_best_idx].fitness.values[0])
-            best_per_gen.append({
-                "generation": gen,
-                "expression": population[gen_best_idx][0],
-                "fitness": gen_best_fit,
-                "diversity": diversity,
-                "n_unique": unique_exprs,
-            })
+            best_per_gen.append(
+                {
+                    "generation": gen,
+                    "expression": population[gen_best_idx][0],
+                    "fitness": gen_best_fit,
+                    "diversity": diversity,
+                    "n_unique": unique_exprs,
+                }
+            )
 
             if gen_best_fit > best_fitness + 1e-8:
                 best_fitness = gen_best_fit
@@ -524,7 +562,9 @@ class GeneticMiner:
 
             if diversity < 0.2:
                 n_inject = max(1, int(self.population_size * 0.1))
-                indices = random.sample(range(len(offspring)), min(n_inject, len(offspring)))
+                indices = random.sample(
+                    range(len(offspring)), min(n_inject, len(offspring))
+                )
                 for idx in indices:
                     new_ind = self.toolbox.individual()
                     new_ind.fitness.values = self.toolbox.evaluate(new_ind)

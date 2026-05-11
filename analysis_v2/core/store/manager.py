@@ -32,7 +32,9 @@ class StoreManager:
 
     # ====== Write ======
 
-    def write(self, table: str, data: pd.DataFrame, partition_value: str | None = None) -> Path | None:
+    def write(
+        self, table: str, data: pd.DataFrame, partition_value: str | None = None
+    ) -> Path | None:
         if data.empty:
             logger.debug("Empty DataFrame for table=%s, skipping write", table)
             return None
@@ -55,7 +57,12 @@ class StoreManager:
             )
 
             if schema_def.partition_by and partition_value:
-                partition_path = self._partition.raw_partition_path(table, schema_def.storage_layer, schema_def.partition_by, partition_value)
+                partition_path = self._partition.raw_partition_path(
+                    table,
+                    schema_def.storage_layer,
+                    schema_def.partition_by,
+                    partition_value,
+                )
                 if partition_path.exists():
                     target_name = self._partition.generate_filename(partition_value)
                     for old_file in partition_path.glob("part_*.parquet"):
@@ -66,12 +73,18 @@ class StoreManager:
                         except OSError:
                             logger.warning("清理旧文件失败: %s", old_file)
                 self._partition.write_partition_parquet(
-                    table, schema_def.storage_layer, schema_def.partition_by,
-                    partition_value, df=data, primary_key=schema_def.primary_key,
+                    table,
+                    schema_def.storage_layer,
+                    schema_def.partition_by,
+                    partition_value,
+                    df=data,
+                    primary_key=schema_def.primary_key,
                 )
 
         self._invalidate_cache(table)
-        logger.info("Wrote %d rows to table=%s partition=%s", len(data), table, partition_value)
+        logger.info(
+            "Wrote %d rows to table=%s partition=%s", len(data), table, partition_value
+        )
         return file_path
 
     def write_meta(self, table: str, data: pd.DataFrame) -> Path:
@@ -89,8 +102,7 @@ class StoreManager:
         self._invalidate_cache(table)
         return file_path
 
-    def upsert_write(self, table: str, data: pd.DataFrame,
-                     partition_value: str) -> int:
+    def upsert_write(self, table: str, data: pd.DataFrame, partition_value: str) -> int:
         """原子 upsert：读已有分区 → 拼新数据 → 去重 → 写回。全流程在锁内。
 
         Returns:
@@ -137,8 +149,11 @@ class StoreManager:
             total = len(merged)
 
             partition_path = self._partition.raw_partition_path(
-                table, schema_def.storage_layer,
-                schema_def.partition_by, partition_value)
+                table,
+                schema_def.storage_layer,
+                schema_def.partition_by,
+                partition_value,
+            )
             if partition_path.exists():
                 target_name = self._partition.generate_filename(partition_value)
                 for old_file in partition_path.glob("part_*.parquet"):
@@ -150,7 +165,9 @@ class StoreManager:
                         logger.debug("Failed to clean old part file: %s", old_file)
 
         self._invalidate_cache(table)
-        logger.info("Upsert %d rows to table=%s partition=%s", total, table, partition_value)
+        logger.info(
+            "Upsert %d rows to table=%s partition=%s", total, table, partition_value
+        )
         return total
 
     def upsert_write_meta(self, table: str, data: pd.DataFrame) -> int:
@@ -204,10 +221,14 @@ class StoreManager:
 
     # ====== Read ======
 
-    def read(self, table: str, where: dict[str, Any] | None = None,
-             columns: list[str] | None = None,
-             order_by: list[str] | None = None,
-             limit: int | None = None) -> pd.DataFrame:
+    def read(
+        self,
+        table: str,
+        where: dict[str, Any] | None = None,
+        columns: list[str] | None = None,
+        order_by: list[str] | None = None,
+        limit: int | None = None,
+    ) -> pd.DataFrame:
         schema_def = self._get_table_meta(table)
         if schema_def is None:
             raise ValueError(f"Unknown table: {table}")
@@ -216,7 +237,11 @@ class StoreManager:
         cached = self._cache.get(cache_key)
         if cached is not None:
             logger.debug("Cache hit for table=%s", table)
-            return cached.copy() if isinstance(cached, pd.DataFrame) else pd.DataFrame(cached)
+            return (
+                cached.copy()
+                if isinstance(cached, pd.DataFrame)
+                else pd.DataFrame(cached)
+            )
 
         df = self._engine.query(
             table=table,
@@ -232,13 +257,21 @@ class StoreManager:
             self._cache.put(cache_key, df.copy())
         return df if df is not None else pd.DataFrame()
 
-    def query(self, table: str, where: dict[str, Any] | None = None,
-              columns: list[str] | None = None,
-              order_by: list[str] | None = None,
-              limit: int | None = None) -> pd.DataFrame:
-        return self.read(table, where=where, columns=columns, order_by=order_by, limit=limit)
+    def query(
+        self,
+        table: str,
+        where: dict[str, Any] | None = None,
+        columns: list[str] | None = None,
+        order_by: list[str] | None = None,
+        limit: int | None = None,
+    ) -> pd.DataFrame:
+        return self.read(
+            table, where=where, columns=columns, order_by=order_by, limit=limit
+        )
 
-    def distinct(self, table: str, column: str, partition_value: str | None = None) -> list[str]:
+    def distinct(
+        self, table: str, column: str, partition_value: str | None = None
+    ) -> list[str]:
         """获取表中某列的去重值列表（用于校验 symbol 完整性）。"""
         schema_def = self._get_table_meta(table)
         if schema_def is None:
@@ -258,8 +291,8 @@ class StoreManager:
         if schema_def is None:
             return False
         files = self._partition.list_partition_files(
-            table, schema_def.storage_layer,
-            schema_def.partition_by, partition_value)
+            table, schema_def.storage_layer, schema_def.partition_by, partition_value
+        )
         return len(files) > 0
 
     def exists(self, table: str, where: dict[str, Any] | None = None) -> bool:
@@ -267,19 +300,26 @@ class StoreManager:
         if schema_def is None:
             return False
         return self._engine.exists(
-            table, schema_def.storage_layer,
-            partition_by=schema_def.partition_by, where=where)
+            table,
+            schema_def.storage_layer,
+            partition_by=schema_def.partition_by,
+            where=where,
+        )
 
     # ====== Metadata & TTL ======
 
     def latest_partition_value(self, table: str) -> str | None:
         schema_def = self._get_table_meta(table)
-        values = self._partition.list_all_partitions(table, schema_def.storage_layer, schema_def.partition_by)
+        values = self._partition.list_all_partitions(
+            table, schema_def.storage_layer, schema_def.partition_by
+        )
         return values[-1] if values else None
 
     def last_modified(self, table: str) -> float | None:
         schema_def = self._get_table_meta(table)
-        files = self._partition.list_partition_files(table, schema_def.storage_layer, None)
+        files = self._partition.list_partition_files(
+            table, schema_def.storage_layer, None
+        )
         if not files:
             return None
         return max(f.stat().st_mtime for f in files)
@@ -287,7 +327,10 @@ class StoreManager:
     def partition_modified_time(self, table: str, partition_value: str) -> float | None:
         schema_def = self._get_table_meta(table)
         return self._partition.partition_modified_time(
-            table, schema_def.storage_layer, schema_def.partition_by, partition_value,
+            table,
+            schema_def.storage_layer,
+            schema_def.partition_by,
+            partition_value,
         )
 
     # ====== Stats ======
@@ -297,12 +340,14 @@ class StoreManager:
         if schema_def is None:
             return {"name": table, "error": "unknown_table"}
         partitions = self._partition.list_all_partitions(
-            table, schema_def.storage_layer, schema_def.partition_by)
+            table, schema_def.storage_layer, schema_def.partition_by
+        )
         total_files = 0
         total_size = 0
         for pv in partitions:
             files = self._partition.list_partition_files(
-                table, schema_def.storage_layer, schema_def.partition_by, pv)
+                table, schema_def.storage_layer, schema_def.partition_by, pv
+            )
             total_files += len(files)
             total_size += sum(f.stat().st_size for f in files)
         return {
@@ -320,16 +365,25 @@ class StoreManager:
 
     # ====== Cache ======
 
-    def _make_cache_key(self, table: str, where: dict | None,
-                        columns: list[str] | None, order_by: list[str] | None,
-                        limit: int | None) -> str:
-        raw = json.dumps({
-            "table": table,
-            "where": where,
-            "columns": columns,
-            "order_by": order_by,
-            "limit": limit,
-        }, sort_keys=True, default=str)
+    def _make_cache_key(
+        self,
+        table: str,
+        where: dict | None,
+        columns: list[str] | None,
+        order_by: list[str] | None,
+        limit: int | None,
+    ) -> str:
+        raw = json.dumps(
+            {
+                "table": table,
+                "where": where,
+                "columns": columns,
+                "order_by": order_by,
+                "limit": limit,
+            },
+            sort_keys=True,
+            default=str,
+        )
         h = hashlib.md5(raw.encode()).hexdigest()[:16]
         return f"{CACHE_KEY_VERSION}:{table}:{h}"
 
@@ -347,7 +401,9 @@ class StoreManager:
             meta = self._table_registry.get_or_none(table)
             if meta:
                 return meta
-        raise ValueError(f"Unknown table: {table}. Provide table_registry to StoreManager.")
+        raise ValueError(
+            f"Unknown table: {table}. Provide table_registry to StoreManager."
+        )
 
 
 __all__ = ["StoreManager"]

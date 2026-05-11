@@ -34,13 +34,15 @@ class ConcreteSignal(SignalBase):
     def detect(self, symbol, end_date=None):
         if self._return_df is not None:
             return self._return_df
-        return pd.DataFrame({
-            "date": pd.to_datetime(["2024-01-01", "2024-01-02"]),
-            "type": ["buy", "sell"],
-            "direction": [1, -1],
-            "strength": [0.8, 0.6],
-            "metadata": [{}, {}],
-        })
+        return pd.DataFrame(
+            {
+                "date": pd.to_datetime(["2024-01-01", "2024-01-02"]),
+                "type": ["buy", "sell"],
+                "direction": [1, -1],
+                "strength": [0.8, 0.6],
+                "metadata": [{}, {}],
+            }
+        )
 
 
 class AnotherSignal(SignalBase):
@@ -57,13 +59,15 @@ class AnotherSignal(SignalBase):
     def detect(self, symbol, end_date=None):
         if self._return_df is not None:
             return self._return_df
-        return pd.DataFrame({
-            "date": pd.to_datetime(["2024-01-03"]),
-            "type": ["hold"],
-            "direction": [0],
-            "strength": [0.5],
-            "metadata": [{}],
-        })
+        return pd.DataFrame(
+            {
+                "date": pd.to_datetime(["2024-01-03"]),
+                "type": ["hold"],
+                "direction": [0],
+                "strength": [0.5],
+                "metadata": [{}],
+            }
+        )
 
 
 class FailingSignal(SignalBase):
@@ -90,6 +94,7 @@ class TestSignalBaseAbstractEnforcement:
 
     def test_cannot_instantiate_without_detect(self):
         """A subclass that does not implement detect cannot be instantiated."""
+
         class IncompleteSignal(SignalBase):
             name = "incomplete"
             signal_type = "test"
@@ -240,6 +245,7 @@ class TestSignalDetectorRegistration:
 
     def test_register_empty_name_signal(self):
         """A signal with empty name should still be registerable (edge case)."""
+
         class EmptyNameSignal(SignalBase):
             name = ""
             signal_type = "test"
@@ -330,13 +336,15 @@ class TestSignalDetectorDetect:
 
     def test_detect_returns_correct_dataframe(self):
         """detect() should return the exact DataFrame from the signal."""
-        expected_df = pd.DataFrame({
-            "date": pd.to_datetime(["2024-06-01"]),
-            "type": ["buy"],
-            "direction": [1],
-            "strength": [0.9],
-            "metadata": [{"key": "value"}],
-        })
+        expected_df = pd.DataFrame(
+            {
+                "date": pd.to_datetime(["2024-06-01"]),
+                "type": ["buy"],
+                "direction": [1],
+                "strength": [0.9],
+                "metadata": [{"key": "value"}],
+            }
+        )
         detector = SignalDetector()
         detector.register(ConcreteSignal(return_df=expected_df))
         result = detector.detect("test_signal", "000001.SZ")
@@ -549,13 +557,15 @@ class TestSignalDetectorDetectAll:
 
             def detect(self, symbol, end_date=None):
                 call_order.append("ordered_2")
-                return pd.DataFrame({
-                    "date": pd.to_datetime(["2024-01-01"]),
-                    "type": ["buy"],
-                    "direction": [1],
-                    "strength": [0.5],
-                    "metadata": [{}],
-                })
+                return pd.DataFrame(
+                    {
+                        "date": pd.to_datetime(["2024-01-01"]),
+                        "type": ["buy"],
+                        "direction": [1],
+                        "strength": [0.5],
+                        "metadata": [{}],
+                    }
+                )
 
         detector = SignalDetector()
         detector.register(OrderedSignal1())
@@ -673,6 +683,7 @@ class TestSignalDetectorEdgeCases:
 
     def test_signal_with_very_long_name(self):
         """Signal with a very long name should still work."""
+
         class LongNameSignal(SignalBase):
             name = "a" * 1000
             signal_type = "test"
@@ -689,13 +700,15 @@ class TestSignalDetectorEdgeCases:
 
     def test_detect_all_preserves_row_order_per_signal(self):
         """Rows from each signal should maintain their original order."""
-        df_ordered = pd.DataFrame({
-            "date": pd.to_datetime(["2024-01-01", "2024-01-02", "2024-01-03"]),
-            "type": ["buy", "hold", "sell"],
-            "direction": [1, 0, -1],
-            "strength": [0.9, 0.5, 0.7],
-            "metadata": [{}, {}, {}],
-        })
+        df_ordered = pd.DataFrame(
+            {
+                "date": pd.to_datetime(["2024-01-01", "2024-01-02", "2024-01-03"]),
+                "type": ["buy", "hold", "sell"],
+                "direction": [1, 0, -1],
+                "strength": [0.9, 0.5, 0.7],
+                "metadata": [{}, {}, {}],
+            }
+        )
         detector = SignalDetector()
         detector.register(ConcreteSignal(return_df=df_ordered))
         result = detector.detect_all("000001.SZ")
@@ -780,26 +793,31 @@ class TestSignalDetectorIntegration:
 
     def test_full_workflow_detect_all_with_mixed_results(self):
         """detect_all with signals returning different result sizes."""
-        df_large = pd.DataFrame({
-            "date": pd.to_datetime([f"2024-01-{i:02d}" for i in range(1, 11)]),
-            "type": ["buy"] * 5 + ["sell"] * 5,
-            "direction": [1] * 5 + [-1] * 5,
-            "strength": [0.5] * 10,
-            "metadata": [{}] * 10,
-        })
-        df_small = pd.DataFrame({
-            "date": pd.to_datetime(["2024-01-15"]),
-            "type": ["hold"],
-            "direction": [0],
-            "strength": [0.3],
-            "metadata": [{}],
-        })
+        df_large = pd.DataFrame(
+            {
+                "date": pd.to_datetime([f"2024-01-{i:02d}" for i in range(1, 11)]),
+                "type": ["buy"] * 5 + ["sell"] * 5,
+                "direction": [1] * 5 + [-1] * 5,
+                "strength": [0.5] * 10,
+                "metadata": [{}] * 10,
+            }
+        )
+        df_small = pd.DataFrame(
+            {
+                "date": pd.to_datetime(["2024-01-15"]),
+                "type": ["hold"],
+                "direction": [0],
+                "strength": [0.3],
+                "metadata": [{}],
+            }
+        )
         df_empty = pd.DataFrame()
 
         class LargeSignal(SignalBase):
             name = "large_signal"
             signal_type = "test"
             description = "Large result signal"
+
             def detect(self, symbol, end_date=None):
                 return df_large
 
@@ -807,6 +825,7 @@ class TestSignalDetectorIntegration:
             name = "empty_signal2"
             signal_type = "test"
             description = "Empty result signal"
+
             def detect(self, symbol, end_date=None):
                 return df_empty
 
@@ -841,25 +860,52 @@ class TestSignalDetectorIntegration:
             name = "first"
             signal_type = "test"
             description = "First"
+
             def detect(self, symbol, end_date=None):
                 order.append("first")
-                return pd.DataFrame({"date": pd.to_datetime(["2024-01-01"]), "type": ["buy"], "direction": [1], "strength": [0.5], "metadata": [{}]})
+                return pd.DataFrame(
+                    {
+                        "date": pd.to_datetime(["2024-01-01"]),
+                        "type": ["buy"],
+                        "direction": [1],
+                        "strength": [0.5],
+                        "metadata": [{}],
+                    }
+                )
 
         class SecondSignal(SignalBase):
             name = "second"
             signal_type = "test"
             description = "Second"
+
             def detect(self, symbol, end_date=None):
                 order.append("second")
-                return pd.DataFrame({"date": pd.to_datetime(["2024-01-01"]), "type": ["buy"], "direction": [1], "strength": [0.5], "metadata": [{}]})
+                return pd.DataFrame(
+                    {
+                        "date": pd.to_datetime(["2024-01-01"]),
+                        "type": ["buy"],
+                        "direction": [1],
+                        "strength": [0.5],
+                        "metadata": [{}],
+                    }
+                )
 
         class ThirdSignal(SignalBase):
             name = "third"
             signal_type = "test"
             description = "Third"
+
             def detect(self, symbol, end_date=None):
                 order.append("third")
-                return pd.DataFrame({"date": pd.to_datetime(["2024-01-01"]), "type": ["buy"], "direction": [1], "strength": [0.5], "metadata": [{}]})
+                return pd.DataFrame(
+                    {
+                        "date": pd.to_datetime(["2024-01-01"]),
+                        "type": ["buy"],
+                        "direction": [1],
+                        "strength": [0.5],
+                        "metadata": [{}],
+                    }
+                )
 
         detector = SignalDetector()
         detector.register(FirstSignal())

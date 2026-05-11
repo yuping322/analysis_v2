@@ -35,6 +35,12 @@ from typing import Any
 import pandas as pd
 
 from ..core.config import INDICES
+from ..core.schemas import (
+    TABLES,
+    get_provider_method,
+    get_table_schema,
+    list_tables,
+)
 from ..core.store import StoreManager
 from ..data.abstract_data_source import DataSourceContext
 from .config import (
@@ -51,12 +57,6 @@ from .config import (
     INDUSTRY_LEVEL,
 )
 from .normalizers import DataNormalizer
-from ..core.schemas import (
-    TABLES,
-    get_provider_method,
-    get_table_schema,
-    list_tables,
-)
 
 logger = logging.getLogger(__name__)
 
@@ -74,6 +74,7 @@ def _rate_limit():
         if wait > 0:
             time.sleep(wait)
         _rate_last = time.time()
+
 
 _ALL_TABLES = frozenset(list_tables())
 
@@ -168,15 +169,21 @@ class DataFetcher:
 
         symbols_file = ALL_SYMBOLS_FILE
         if symbols_file.exists():
-            symbols = [line.strip() for line in symbols_file.read_text().splitlines()
-                       if line.strip() and not line.startswith("#")]
+            symbols = [
+                line.strip()
+                for line in symbols_file.read_text().splitlines()
+                if line.strip() and not line.startswith("#")
+            ]
             if symbols:
                 return sorted(symbols)
 
         from ..core.symbols import get_commercial_symbols
+
         return get_commercial_symbols()
 
-    def get_local_symbols(self, table: str, partition_value: str | None = None) -> list[str]:
+    def get_local_symbols(
+        self, table: str, partition_value: str | None = None
+    ) -> list[str]:
         """获取本地 parquet 中已有 symbol 列表。"""
         schema_def = get_table_schema(table)
         if schema_def is None:
@@ -184,13 +191,16 @@ class DataFetcher:
         if "symbol" not in schema_def.schema:
             return []
         try:
-            return self._manager.distinct(table, "symbol", partition_value=partition_value)
+            return self._manager.distinct(
+                table, "symbol", partition_value=partition_value
+            )
         except Exception as e:
             logger.debug("Failed to get local symbols for %s: %s", table, e)
             return []
 
-    def find_missing_symbols(self, table: str, dates: list[str],
-                             full_symbols: list[str] | None = None) -> dict[str, list[str]]:
+    def find_missing_symbols(
+        self, table: str, dates: list[str], full_symbols: list[str] | None = None
+    ) -> dict[str, list[str]]:
         """对比全集 vs 本地已有，返回每个日期缺失的 symbol。
 
         Returns:
@@ -215,9 +225,12 @@ class DataFetcher:
 
         return missing
 
-    def fill_gaps(self, dates: list[str] | None = None,
-                  tables: list[str] | None = None,
-                  max_missing_per_date: int = 0) -> dict[str, dict]:
+    def fill_gaps(
+        self,
+        dates: list[str] | None = None,
+        tables: list[str] | None = None,
+        max_missing_per_date: int = 0,
+    ) -> dict[str, dict]:
         """补充缺失的股票数据：只下载缺失 symbol，追加到已有分区。
 
         Args:
@@ -235,7 +248,8 @@ class DataFetcher:
         if tables is None:
             all_tables = sorted(set(_table_handlers.keys()) | set(list_tables()))
             tables = [
-                t for t in all_tables
+                t
+                for t in all_tables
                 if t in _table_handlers
                 and get_table_schema(t) is not None
                 and get_table_schema(t).partition_by is not None
@@ -265,12 +279,18 @@ class DataFetcher:
                     continue
 
                 if max_missing_per_date > 0 and len(missed) > max_missing_per_date:
-                    logger.info("  %s %s: %d symbols missing (capped at %d)",
-                                table, d, len(missed), max_missing_per_date)
+                    logger.info(
+                        "  %s %s: %d symbols missing (capped at %d)",
+                        table,
+                        d,
+                        len(missed),
+                        max_missing_per_date,
+                    )
                     missed = missed[:max_missing_per_date]
 
-                logger.info("  %s %s: filling %d missing symbols ...",
-                            table, d, len(missed))
+                logger.info(
+                    "  %s %s: filling %d missing symbols ...", table, d, len(missed)
+                )
 
                 ok = self.fetch(
                     symbols=missed,
@@ -292,8 +312,9 @@ class DataFetcher:
 
         return report
 
-    def verify_completeness(self, tables: list[str] | None = None,
-                            days: int = 5) -> list[dict]:
+    def verify_completeness(
+        self, tables: list[str] | None = None, days: int = 5
+    ) -> list[dict]:
         """检查最近 N 天本地 symbol 完整性，返回摘要。
 
         Returns:
@@ -304,7 +325,8 @@ class DataFetcher:
         if tables is None:
             all_tables = sorted(set(_table_handlers.keys()) | set(list_tables()))
             tables = [
-                t for t in all_tables
+                t
+                for t in all_tables
                 if t in _table_handlers
                 and get_table_schema(t) is not None
                 and get_table_schema(t).partition_by is not None
@@ -315,7 +337,8 @@ class DataFetcher:
         for t in tables:
             schema_def = get_table_schema(t)
             pvs = self._manager._partition.list_all_partitions(
-                t, schema_def.storage_layer, schema_def.partition_by)
+                t, schema_def.storage_layer, schema_def.partition_by
+            )
             candidates.update(pvs)
         dates = sorted(candidates)[-days:]
 
@@ -326,26 +349,32 @@ class DataFetcher:
                 full_set = set(full_symbols)
                 local_set = set(local)
                 diff = sorted(full_set - local_set)
-                results.append({
-                    "table": table,
-                    "date": d,
-                    "total_full": len(full_symbols),
-                    "total_local": len(local),
-                    "missing_count": len(diff),
-                    "missing_symbols": diff[:10],
-                })
+                results.append(
+                    {
+                        "table": table,
+                        "date": d,
+                        "total_full": len(full_symbols),
+                        "total_local": len(local),
+                        "missing_count": len(diff),
+                        "missing_symbols": diff[:10],
+                    }
+                )
 
         return results
 
     def _date_range_to_count(
-        self, start_date: datetime | None, end_date: datetime,
+        self,
+        start_date: datetime | None,
+        end_date: datetime,
     ) -> int:
         """日期范围估算交易日数（API count 参数）。"""
         if start_date is None:
             return DEFAULT_COUNT_FALLBACK
         delta = end_date - start_date
         years = delta.days / 365.25
-        return max(DEFAULT_COUNT_FALLBACK, int(years * FETCH_TRADING_DAYS_PER_YEAR + 100))
+        return max(
+            DEFAULT_COUNT_FALLBACK, int(years * FETCH_TRADING_DAYS_PER_YEAR + 100)
+        )
 
     def _flatten_symbol_dict(
         self, data: dict[str, pd.DataFrame], table_name: str
@@ -357,15 +386,14 @@ class DataFetcher:
                 continue
             flat = df.reset_index()
             idx_col = df.index.name
-            # Work around pandas 3.x: reset_index() fails with "cannot insert X, already exists"
-            # when df.index.name == 'date' and 'date' is already a column (common for time-indexed data)
-            if idx_col and idx_col in flat.columns:
-                # date already present as column (from reset_index or pre-existing) — drop the index copy
-                if idx_col != "index":
+            if idx_col:
+                # Named index — drop the index copy if its name clashes with an existing column
+                if idx_col in flat.columns:
                     flat.drop(columns=[idx_col], inplace=True)
-                else:
-                    # "index" col from unnamed index — keep it if no 'date' elsewhere
-                    pass
+            # Unnamed index: reset_index() creates 'index' column
+            # Rename to 'date' for downstream compatibility
+            elif "date" not in flat.columns and "index" in flat.columns:
+                flat.rename(columns={"index": "date"}, inplace=True)
             flat["symbol"] = sym
             frames.append(flat)
         if not frames:
@@ -376,15 +404,21 @@ class DataFetcher:
     def _fetch_stock_daily(self, ctx: FetchContext) -> int:
         needed = self._needed_stock_daily_adjusts(ctx)
         if not needed:
-            logger.info("stock_daily %s: all 3 adjust types (qfq/hfq/none) already cached, skip", ctx.end_date_str)
+            logger.info(
+                "stock_daily %s: all 3 adjust types (qfq/hfq/none) already cached, skip",
+                ctx.end_date_str,
+            )
             return 0
         total = 0
         for adj in needed:
             all_frames = []
             for i in range(0, len(ctx.symbols), 30):
-                batch = ctx.symbols[i:i + 30]
+                batch = ctx.symbols[i : i + 30]
                 raw = self._ds.get_stock_daily(
-                    batch, start_date=ctx.start_date_str, end_date=ctx.end_date_str, adjust=adj,
+                    batch,
+                    start_date=ctx.start_date_str,
+                    end_date=ctx.end_date_str,
+                    adjust=adj,
                 )
                 if raw is None:
                     continue
@@ -418,7 +452,9 @@ class DataFetcher:
                 total += len(combined)
             logger.info("  stock_daily adjust=%s: %d rows", adj, len(combined))
         if total:
-            logger.info("  stock_daily: total %d rows (adjust=%s)", total, ",".join(needed))
+            logger.info(
+                "  stock_daily: total %d rows (adjust=%s)", total, ",".join(needed)
+            )
         return total
 
     def _needed_stock_daily_adjusts(self, ctx: FetchContext) -> list[str]:
@@ -488,9 +524,7 @@ class DataFetcher:
         total = 0
         count = self._date_range_to_count(ctx.start_date, ctx.end_date)
         for idx in INDICES:
-            df = self._ds.get_index_daily(
-                idx, end_date=ctx.end_date_str, count=count
-            )
+            df = self._ds.get_index_daily(idx, end_date=ctx.end_date_str, count=count)
             if df is not None and not df.empty:
                 normalized = self._normalizer.normalize(
                     "index_daily", df, {"index_code": idx}
@@ -542,7 +576,9 @@ class DataFetcher:
         return self._fetch_and_store(
             "money_flow",
             lambda s, sd, ed: self._ds.get_money_flow(
-                s, start_date=sd, end_date=ed,
+                s,
+                start_date=sd,
+                end_date=ed,
             ),
             ctx.symbols,
             start_date=ctx.start_date,
@@ -554,7 +590,9 @@ class DataFetcher:
         if self._should_skip("north_money", ctx):
             return 0
         try:
-            df = self._ds.get_north_money(start_date=ctx.start_date_str, end_date=ctx.end_date_str)
+            df = self._ds.get_north_money(
+                start_date=ctx.start_date_str, end_date=ctx.end_date_str
+            )
         except TypeError:
             df = self._ds.get_north_money()
         if df is not None and not df.empty:
@@ -577,7 +615,9 @@ class DataFetcher:
                 south_df = south_df[
                     [c for c in ["date", "south_net_inflow"] if c in south_df.columns]
                 ]
-                df = df[[c for c in df.columns if c not in ("buy_amount", "sell_amount")]]
+                df = df[
+                    [c for c in df.columns if c not in ("buy_amount", "sell_amount")]
+                ]
                 df = pd.merge(df, south_df, on="date", how="outer")
             elif "south_net_inflow" not in df.columns:
                 df["south_net_inflow"] = 0.0
@@ -610,7 +650,11 @@ class DataFetcher:
                     )
                     if ctx.is_single_day:
                         target_date = pd.Timestamp(ctx.end_date.date())
-                        df = df[df["date"] == target_date] if "date" in df.columns else df
+                        df = (
+                            df[df["date"] == target_date]
+                            if "date" in df.columns
+                            else df
+                        )
                     if not df.empty:
                         try:
                             if isinstance(df.index, pd.DatetimeIndex):
@@ -620,7 +664,8 @@ class DataFetcher:
                         except (TypeError, ValueError) as ex:
                             logger.debug(
                                 "  north_holdings %s: could not compare latest index: %s",
-                                sym, ex,
+                                sym,
+                                ex,
                             )
                         self._upsert_write("north_holdings", df)
                         total += len(df)
@@ -639,7 +684,8 @@ class DataFetcher:
                     "  north_holdings: latest data is %d days stale (%s). "
                     "East Money free API stopped updating individual north-bound holdings "
                     "after 2024-08-16. Set TUSHARE_TOKEN for current data via tushare.hk_hold.",
-                    days_stale, latest_date.date() if hasattr(latest_date, "date") else latest_date,
+                    days_stale,
+                    latest_date.date() if hasattr(latest_date, "date") else latest_date,
                 )
         else:
             logger.warning("  north_holdings: no data retrieved for any symbol")
@@ -700,7 +746,11 @@ class DataFetcher:
             df = df.reset_index()
             if ctx.is_single_day:
                 target_date = ctx.end_date
-                df = df[df["date"].dt.date == target_date.date()] if "date" in df.columns else df
+                df = (
+                    df[df["date"].dt.date == target_date.date()]
+                    if "date" in df.columns
+                    else df
+                )
             if not df.empty:
                 yield_cols = {"yield_1y", "yield_5y", "yield_10y", "yield_30y"}
                 missing = yield_cols - set(df.columns)
@@ -788,7 +838,11 @@ class DataFetcher:
         """
         schema_def = get_table_schema(table_name)
         if max_workers == 0:
-            max_workers = schema_def.fetch_workers if schema_def and schema_def.concurrent_fetch else 1
+            max_workers = (
+                schema_def.fetch_workers
+                if schema_def and schema_def.concurrent_fetch
+                else 1
+            )
         if batch_size == 0:
             batch_size = schema_def.fetch_batch_size if schema_def else 500
 
@@ -808,9 +862,15 @@ class DataFetcher:
 
         if max_workers > 1 and len(symbols) > 1:
             return self._fetch_and_store_concurrent(
-                table_name, fetch_fn, symbols, context_key,
-                start_date, end_date, context_data,
-                max_workers, batch_size,
+                table_name,
+                fetch_fn,
+                symbols,
+                context_key,
+                start_date,
+                end_date,
+                context_data,
+                max_workers,
+                batch_size,
             )
 
         total = 0
@@ -868,15 +928,20 @@ class DataFetcher:
 
         logger.info(
             "  %s: concurrent fetch %d symbols (workers=%d, batch=%d)",
-            table_name, len(symbols), max_workers, batch_size,
+            table_name,
+            len(symbols),
+            max_workers,
+            batch_size,
         )
 
         for batch_start in range(0, len(symbols), batch_size):
-            batch = symbols[batch_start:batch_start + batch_size]
+            batch = symbols[batch_start : batch_start + batch_size]
             with ThreadPoolExecutor(max_workers=max_workers) as pool:
                 future_map = {}
                 for sym in batch:
-                    future = pool.submit(_fetch_single, fetch_fn, sym, start_date, end_date)
+                    future = pool.submit(
+                        _fetch_single, fetch_fn, sym, start_date, end_date
+                    )
                     future_map[future] = sym
 
                 for future in as_completed(future_map):
@@ -884,11 +949,15 @@ class DataFetcher:
                     try:
                         raw = future.result(timeout=_TIMEOUT)
                         if raw is not None and not raw.empty:
-                            df = self._normalizer.normalize(table_name, raw, {context_key: sym})
+                            df = self._normalizer.normalize(
+                                table_name, raw, {context_key: sym}
+                            )
                             if not df.empty:
                                 all_rows.append(df)
                     except TimeoutError:
-                        logger.debug("  %s: %s timed out after %ds", table_name, sym, _TIMEOUT)
+                        logger.debug(
+                            "  %s: %s timed out after %ds", table_name, sym, _TIMEOUT
+                        )
                         failed += 1
                     except Exception as e:
                         logger.debug("  %s: %s failed: %s", table_name, sym, e)
@@ -899,7 +968,11 @@ class DataFetcher:
             total_rows = sum(len(r) for r in all_rows)
             logger.info(
                 "  %s: [%d/%d] %d rows, %.0fs (%.1f sym/s)%s",
-                table_name, done, len(symbols), total_rows, elapsed,
+                table_name,
+                done,
+                len(symbols),
+                total_rows,
+                elapsed,
                 done / elapsed if elapsed > 0 else 0,
                 f", {failed} failed" if failed else "",
             )
@@ -916,7 +989,12 @@ class DataFetcher:
         elapsed = time.time() - t0
         logger.info(
             "  %s: DONE — %d rows (%d symbols) in %.0fs",
-            table_name, len(combined), combined[context_key].nunique() if context_key in combined.columns else len(symbols), elapsed,
+            table_name,
+            len(combined),
+            combined[context_key].nunique()
+            if context_key in combined.columns
+            else len(symbols),
+            elapsed,
         )
         return len(combined)
 
@@ -924,7 +1002,9 @@ class DataFetcher:
     def _fetch_finance_indicators(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
             "finance_indicators",
-            lambda s, sd, ed: self._ds.get_finance_indicators(s, start_date=sd, end_date=ed),
+            lambda s, sd, ed: self._ds.get_finance_indicators(
+                s, start_date=sd, end_date=ed
+            ),
             ctx.symbols,
             start_date=ctx.start_date,
             end_date=ctx.end_date,
@@ -957,29 +1037,44 @@ class DataFetcher:
     @register_handler("dividend")
     def _fetch_dividend(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
-            "dividend", lambda s, sd, ed: self._ds.get_dividend(s), ctx.symbols,
-            start_date=ctx.start_date, end_date=ctx.end_date,
+            "dividend",
+            lambda s, sd, ed: self._ds.get_dividend(s),
+            ctx.symbols,
+            start_date=ctx.start_date,
+            end_date=ctx.end_date,
         )
 
     @register_handler("shareholder")
     def _fetch_shareholder(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
-            "shareholder", lambda s, sd, ed: self._ds.get_shareholder_data(s, start_date=sd, end_date=ed), ctx.symbols,
-            start_date=ctx.start_date, end_date=ctx.end_date,
+            "shareholder",
+            lambda s, sd, ed: self._ds.get_shareholder_data(
+                s, start_date=sd, end_date=ed
+            ),
+            ctx.symbols,
+            start_date=ctx.start_date,
+            end_date=ctx.end_date,
         )
 
     @register_handler("analyst_forecast")
     def _fetch_analyst_forecast(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
-            "analyst_forecast", lambda s, sd, ed: self._ds.get_analyst_forecast(s, start_date=sd, end_date=ed), ctx.symbols,
-            start_date=ctx.start_date, end_date=ctx.end_date,
+            "analyst_forecast",
+            lambda s, sd, ed: self._ds.get_analyst_forecast(
+                s, start_date=sd, end_date=ed
+            ),
+            ctx.symbols,
+            start_date=ctx.start_date,
+            end_date=ctx.end_date,
         )
 
     @register_handler("margin_trading")
     def _fetch_margin_trading(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
             "margin_trading",
-            lambda s, sd, ed: self._ds.get_margin_trading(s, start_date=sd, end_date=ed),
+            lambda s, sd, ed: self._ds.get_margin_trading(
+                s, start_date=sd, end_date=ed
+            ),
             ctx.symbols,
             start_date=ctx.start_date,
             end_date=ctx.end_date,
@@ -995,7 +1090,9 @@ class DataFetcher:
             if ctx.is_single_day:
                 dates = [pd.Timestamp(ctx.end_date_str)]
             else:
-                start_ts = pd.Timestamp(ctx.start_date) if ctx.start_date else pd.Timestamp.min
+                start_ts = (
+                    pd.Timestamp(ctx.start_date) if ctx.start_date else pd.Timestamp.min
+                )
                 end_ts = pd.Timestamp(ctx.end_date_str)
                 dates = [d for d in calendar if start_ts <= d <= end_ts]
             dates = sorted(dates, reverse=True)
@@ -1005,7 +1102,9 @@ class DataFetcher:
                 date_str = dt.strftime("%Y-%m-%d")
                 if not ctx.force:
                     schema = get_table_schema("limit_data")
-                    if schema.partition_by and self._manager.has_partition("limit_data", date_str):
+                    if schema.partition_by and self._manager.has_partition(
+                        "limit_data", date_str
+                    ):
                         continue
                 date_strs.append(date_str)
             if not date_strs:
@@ -1022,9 +1121,13 @@ class DataFetcher:
                     try:
                         total += future.result()
                     except Exception as e:
-                        logger.debug("  limit_data %s failed: %s", future_map[future], e)
+                        logger.debug(
+                            "  limit_data %s failed: %s", future_map[future], e
+                        )
             if total:
-                logger.info("  limit_data: stored %d rows (%d dates)", total, len(date_strs))
+                logger.info(
+                    "  limit_data: stored %d rows (%d dates)", total, len(date_strs)
+                )
             return total
         except Exception as e:
             logger.warning("  limit_data handler failed: %s", e)
@@ -1051,7 +1154,9 @@ class DataFetcher:
             if ctx.is_single_day:
                 dates = [pd.Timestamp(ctx.end_date_str)]
             else:
-                start_ts = pd.Timestamp(ctx.start_date) if ctx.start_date else pd.Timestamp.min
+                start_ts = (
+                    pd.Timestamp(ctx.start_date) if ctx.start_date else pd.Timestamp.min
+                )
                 end_ts = pd.Timestamp(ctx.end_date_str)
                 dates = [d for d in calendar if start_ts <= d <= end_ts]
             dates = sorted(dates, reverse=True)
@@ -1068,7 +1173,9 @@ class DataFetcher:
                 except Exception as e:
                     logger.debug("  limit_up_pool %s: %s", date_str, e)
             if total:
-                logger.info("  limit_up_pool: stored %d rows (%d dates)", total, len(dates))
+                logger.info(
+                    "  limit_up_pool: stored %d rows (%d dates)", total, len(dates)
+                )
             return total
         except Exception as e:
             logger.warning("  limit_up_pool handler failed: %s", e)
@@ -1084,7 +1191,9 @@ class DataFetcher:
             if ctx.is_single_day:
                 dates = [pd.Timestamp(ctx.end_date_str)]
             else:
-                start_ts = pd.Timestamp(ctx.start_date) if ctx.start_date else pd.Timestamp.min
+                start_ts = (
+                    pd.Timestamp(ctx.start_date) if ctx.start_date else pd.Timestamp.min
+                )
                 end_ts = pd.Timestamp(ctx.end_date_str)
                 dates = [d for d in calendar if start_ts <= d <= end_ts]
             dates = sorted(dates, reverse=True)
@@ -1101,7 +1210,9 @@ class DataFetcher:
                 except Exception as e:
                     logger.debug("  limit_down_pool %s: %s", date_str, e)
             if total:
-                logger.info("  limit_down_pool: stored %d rows (%d dates)", total, len(dates))
+                logger.info(
+                    "  limit_down_pool: stored %d rows (%d dates)", total, len(dates)
+                )
             return total
         except Exception as e:
             logger.warning("  limit_down_pool handler failed: %s", e)
@@ -1117,7 +1228,9 @@ class DataFetcher:
             if ctx.is_single_day:
                 dates = [pd.Timestamp(ctx.end_date_str)]
             else:
-                start_ts = pd.Timestamp(ctx.start_date) if ctx.start_date else pd.Timestamp.min
+                start_ts = (
+                    pd.Timestamp(ctx.start_date) if ctx.start_date else pd.Timestamp.min
+                )
                 end_ts = pd.Timestamp(ctx.end_date_str)
                 dates = [d for d in calendar if start_ts <= d <= end_ts]
             dates = sorted(dates, reverse=True)
@@ -1129,7 +1242,9 @@ class DataFetcher:
                     try:
                         raw = self._ds.get_call_auction(sym, date_str)
                         if raw is not None and not raw.empty:
-                            df = self._normalizer.normalize("call_auction", raw, {"symbol": sym, "date": date_str})
+                            df = self._normalizer.normalize(
+                                "call_auction", raw, {"symbol": sym, "date": date_str}
+                            )
                             self._upsert_write("call_auction", df)
                             total += len(df)
                     except Exception as e:
@@ -1183,8 +1298,11 @@ class DataFetcher:
     @register_handler("block_trade")
     def _fetch_block_trade(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
-            "block_trade", lambda s, sd, ed: self._ds.get_block_deal(s, start_date=sd, end_date=ed), None,
-            start_date=ctx.start_date, end_date=ctx.end_date,
+            "block_trade",
+            lambda s, sd, ed: self._ds.get_block_deal(s, start_date=sd, end_date=ed),
+            None,
+            start_date=ctx.start_date,
+            end_date=ctx.end_date,
         )
 
     @register_handler("dragon_tiger")
@@ -1197,7 +1315,9 @@ class DataFetcher:
             if ctx.is_single_day:
                 dates = [pd.Timestamp(ctx.end_date_str)]
             else:
-                start_ts = pd.Timestamp(ctx.start_date) if ctx.start_date else pd.Timestamp.min
+                start_ts = (
+                    pd.Timestamp(ctx.start_date) if ctx.start_date else pd.Timestamp.min
+                )
                 end_ts = pd.Timestamp(ctx.end_date_str)
                 dates = [d for d in calendar if start_ts <= d <= end_ts]
             dates = sorted(dates, reverse=True)
@@ -1207,7 +1327,9 @@ class DataFetcher:
                 date_str = dt.strftime("%Y-%m-%d")
                 if not ctx.force:
                     schema = get_table_schema("dragon_tiger")
-                    if schema.partition_by and self._manager.has_partition("dragon_tiger", date_str):
+                    if schema.partition_by and self._manager.has_partition(
+                        "dragon_tiger", date_str
+                    ):
                         continue
                 date_strs.append(date_str)
             if not date_strs:
@@ -1223,9 +1345,13 @@ class DataFetcher:
                     try:
                         total += future.result()
                     except Exception as e:
-                        logger.debug("  dragon_tiger %s failed: %s", future_map[future], e)
+                        logger.debug(
+                            "  dragon_tiger %s failed: %s", future_map[future], e
+                        )
             if total:
-                logger.info("  dragon_tiger: stored %d rows (%d dates)", total, len(date_strs))
+                logger.info(
+                    "  dragon_tiger: stored %d rows (%d dates)", total, len(date_strs)
+                )
             return total
         except Exception as e:
             logger.warning("  dragon_tiger fetch failed: %s", e)
@@ -1252,7 +1378,9 @@ class DataFetcher:
             if ctx.is_single_day:
                 dates = [pd.Timestamp(ctx.end_date_str)]
             else:
-                start_ts = pd.Timestamp(ctx.start_date) if ctx.start_date else pd.Timestamp.min
+                start_ts = (
+                    pd.Timestamp(ctx.start_date) if ctx.start_date else pd.Timestamp.min
+                )
                 end_ts = pd.Timestamp(ctx.end_date_str)
                 dates = [d for d in calendar if start_ts <= d <= end_ts]
             dates = sorted(dates, reverse=True)
@@ -1262,7 +1390,9 @@ class DataFetcher:
                 date_str = dt.strftime("%Y-%m-%d")
                 if not ctx.force:
                     schema = get_table_schema("dragon_tiger_detail")
-                    if schema.partition_by and self._manager.has_partition("dragon_tiger_detail", date_str):
+                    if schema.partition_by and self._manager.has_partition(
+                        "dragon_tiger_detail", date_str
+                    ):
                         continue
                 date_strs.append(date_str)
             if not date_strs:
@@ -1274,7 +1404,14 @@ class DataFetcher:
                     dt_list = self._ds.get_dragon_tiger_list(date_str)
                     if dt_list is None or dt_list.empty:
                         continue
-                    sym_col = next((c for c in ["code", "symbol", "代码", "CODE"] if c in dt_list.columns), None)
+                    sym_col = next(
+                        (
+                            c
+                            for c in ["code", "symbol", "代码", "CODE"]
+                            if c in dt_list.columns
+                        ),
+                        None,
+                    )
                     if not sym_col:
                         continue
                     syms = [str(s) for s in dt_list[sym_col].dropna().tolist()]
@@ -1285,15 +1422,27 @@ class DataFetcher:
                     with ThreadPoolExecutor(max_workers=min(4, len(syms))) as pool:
                         future_map = {}
                         for sym in syms:
-                            future = pool.submit(self._fetch_dragon_tiger_detail_single, sym, date_str, date_str)
+                            future = pool.submit(
+                                self._fetch_dragon_tiger_detail_single,
+                                sym,
+                                date_str,
+                                date_str,
+                            )
                             future_map[future] = sym
                         for future in as_completed(future_map):
                             try:
                                 total += future.result()
                             except Exception as e:
-                                logger.debug("  dragon_tiger_detail %s %s failed: %s", future_map[future], date_str, e)
+                                logger.debug(
+                                    "  dragon_tiger_detail %s %s failed: %s",
+                                    future_map[future],
+                                    date_str,
+                                    e,
+                                )
                 except Exception as e:
-                    logger.debug("  dragon_tiger_detail %s symbol scan failed: %s", date_str, e)
+                    logger.debug(
+                        "  dragon_tiger_detail %s symbol scan failed: %s", date_str, e
+                    )
             if total:
                 logger.info("  dragon_tiger_detail: stored %d rows", total)
             return total
@@ -1301,11 +1450,17 @@ class DataFetcher:
             logger.warning("  dragon_tiger_detail fetch failed: %s", e)
             return 0
 
-    def _fetch_dragon_tiger_detail_single(self, symbol: str, start_date: str | None, end_date: str) -> int:
+    def _fetch_dragon_tiger_detail_single(
+        self, symbol: str, start_date: str | None, end_date: str
+    ) -> int:
         try:
-            raw = self._ds.get_dragon_tiger_summary(symbol, start_date=start_date, end_date=end_date)
+            raw = self._ds.get_dragon_tiger_summary(
+                symbol, start_date=start_date, end_date=end_date
+            )
             if raw is not None and not raw.empty:
-                df = self._normalizer.normalize("dragon_tiger_detail", raw, {"symbol": symbol})
+                df = self._normalizer.normalize(
+                    "dragon_tiger_detail", raw, {"symbol": symbol}
+                )
                 self._upsert_write("dragon_tiger_detail", df)
                 return len(df)
         except Exception as e:
@@ -1315,36 +1470,54 @@ class DataFetcher:
     @register_handler("equity_pledge")
     def _fetch_equity_pledge(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
-            "equity_pledge", lambda s, sd, ed: self._ds.get_equity_pledge(s, start_date=sd, end_date=ed), ctx.symbols,
-            start_date=ctx.start_date, end_date=ctx.end_date,
+            "equity_pledge",
+            lambda s, sd, ed: self._ds.get_equity_pledge(s, start_date=sd, end_date=ed),
+            ctx.symbols,
+            start_date=ctx.start_date,
+            end_date=ctx.end_date,
         )
 
     @register_handler("restricted_release")
     def _fetch_restricted_release(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
-            "restricted_release", lambda s, sd, ed: self._ds.get_restricted_release(s, start_date=sd, end_date=ed), ctx.symbols,
-            start_date=ctx.start_date, end_date=ctx.end_date,
+            "restricted_release",
+            lambda s, sd, ed: self._ds.get_restricted_release(
+                s, start_date=sd, end_date=ed
+            ),
+            ctx.symbols,
+            start_date=ctx.start_date,
+            end_date=ctx.end_date,
         )
 
     @register_handler("goodwill")
     def _fetch_goodwill(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
-            "goodwill", lambda s, sd, ed: self._ds.get_goodwill_data(s, start_date=sd, end_date=ed), ctx.symbols,
-            start_date=ctx.start_date, end_date=ctx.end_date,
+            "goodwill",
+            lambda s, sd, ed: self._ds.get_goodwill_data(s, start_date=sd, end_date=ed),
+            ctx.symbols,
+            start_date=ctx.start_date,
+            end_date=ctx.end_date,
         )
 
     @register_handler("repurchase")
     def _fetch_repurchase(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
-            "repurchase", lambda s, sd, ed: self._ds.get_repurchase_data(s, start_date=sd, end_date=ed), None,
-            start_date=ctx.start_date, end_date=ctx.end_date,
+            "repurchase",
+            lambda s, sd, ed: self._ds.get_repurchase_data(
+                s, start_date=sd, end_date=ed
+            ),
+            None,
+            start_date=ctx.start_date,
+            end_date=ctx.end_date,
         )
 
     @register_handler("performance_forecast")
     def _fetch_performance_forecast(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
             "performance_forecast",
-            lambda s, sd, ed: self._ds.get_performance_forecast(s, start_date=sd, end_date=ed),
+            lambda s, sd, ed: self._ds.get_performance_forecast(
+                s, start_date=sd, end_date=ed
+            ),
             ctx.symbols,
             start_date=ctx.start_date,
             end_date=ctx.end_date,
@@ -1354,7 +1527,9 @@ class DataFetcher:
     def _fetch_performance_express(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
             "performance_express",
-            lambda s, sd, ed: self._ds.get_performance_express(s, start_date=sd, end_date=ed),
+            lambda s, sd, ed: self._ds.get_performance_express(
+                s, start_date=sd, end_date=ed
+            ),
             ctx.symbols,
             start_date=ctx.start_date,
             end_date=ctx.end_date,
@@ -1365,7 +1540,9 @@ class DataFetcher:
         try:
             return self._fetch_and_store(
                 "institutional_research",
-                lambda s, sd, ed: self._ds.get_institutional_research(s, start_date=sd, end_date=ed),
+                lambda s, sd, ed: self._ds.get_institutional_research(
+                    s, start_date=sd, end_date=ed
+                ),
                 None,
                 start_date=ctx.start_date,
                 end_date=ctx.end_date,
@@ -1417,7 +1594,9 @@ class DataFetcher:
     def _fetch_concept_member(self, ctx: FetchContext) -> int:
         existing_concepts = self._manager.read("concept_list")
         if existing_concepts is None or existing_concepts.empty:
-            logger.info("  concept_member: no concept_list found, fetching concept_list first")
+            logger.info(
+                "  concept_member: no concept_list found, fetching concept_list first"
+            )
             self._fetch_concept_list(ctx)
             existing_concepts = self._manager.read("concept_list")
             if existing_concepts is None or existing_concepts.empty:
@@ -1425,7 +1604,9 @@ class DataFetcher:
                 return 0
         try:
             concept_col = (
-                "concept_code" if "concept_code" in existing_concepts.columns else existing_concepts.columns[0]
+                "concept_code"
+                if "concept_code" in existing_concepts.columns
+                else existing_concepts.columns[0]
             )
             codes = existing_concepts[concept_col].dropna().tolist()
             total = 0
@@ -1467,7 +1648,11 @@ class DataFetcher:
             raw = self._ds.get_st_stocks()
             if raw is None:
                 return 0
-            st_list = raw if isinstance(raw, list) else (raw.tolist() if hasattr(raw, "tolist") else [])
+            st_list = (
+                raw
+                if isinstance(raw, list)
+                else (raw.tolist() if hasattr(raw, "tolist") else [])
+            )
             if st_list:
                 today = datetime.now().date()
                 rows = []
@@ -1487,14 +1672,20 @@ class DataFetcher:
     @register_handler("top_shareholders")
     def _fetch_top_shareholders(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
-            "top_shareholders", lambda s, sd, ed: self._ds.get_top_shareholders(s, start_date=sd, end_date=ed), ctx.symbols
+            "top_shareholders",
+            lambda s, sd, ed: self._ds.get_top_shareholders(
+                s, start_date=sd, end_date=ed
+            ),
+            ctx.symbols,
         )
 
     @register_handler("institution_holdings")
     def _fetch_institution_holdings(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
             "institution_holdings",
-            lambda s, sd, ed: self._ds.get_institution_holdings(s, start_date=sd, end_date=ed),
+            lambda s, sd, ed: self._ds.get_institution_holdings(
+                s, start_date=sd, end_date=ed
+            ),
             ctx.symbols,
             start_date=ctx.start_date,
             end_date=ctx.end_date,
@@ -1564,7 +1755,9 @@ class DataFetcher:
     def _fetch_shareholder_changes(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
             "shareholder_changes",
-            lambda s, sd, ed: self._ds.get_shareholder_changes(s, start_date=sd, end_date=ed),
+            lambda s, sd, ed: self._ds.get_shareholder_changes(
+                s, start_date=sd, end_date=ed
+            ),
             ctx.symbols,
             start_date=ctx.start_date,
             end_date=ctx.end_date,
@@ -1583,7 +1776,11 @@ class DataFetcher:
             df = df.reset_index()
             if ctx.is_single_day:
                 target_date = ctx.end_date
-                df = df[df["date"].dt.date == target_date.date()] if "date" in df.columns else df
+                df = (
+                    df[df["date"].dt.date == target_date.date()]
+                    if "date" in df.columns
+                    else df
+                )
             if not df.empty:
                 self._upsert_write("market_spot", df)
                 return len(df)
@@ -1603,6 +1800,7 @@ class DataFetcher:
             return None
 
         import inspect as _inspect
+
         sig = _inspect.signature(method)
         params = set(sig.parameters.keys())
 
@@ -1621,7 +1819,7 @@ class DataFetcher:
                         table_name,
                         lambda s, sd, ed: method(
                             symbol=s,
-                            **{k: v for k, v in kwargs.items() if k != "symbol"}
+                            **{k: v for k, v in kwargs.items() if k != "symbol"},
                         ),
                         ctx.symbols,
                         start_date=ctx.start_date_str,
@@ -1688,9 +1886,11 @@ class DataFetcher:
 
         all_tables = set(_table_handlers.keys()) | set(list_tables())
         target_tables = tables or sorted(all_tables)
+
         # 验证表名：检查是否有 handler（注册的或自动生成的）
         def _has_handler(name: str) -> bool:
             return self._get_handler(name) is not None
+
         invalid_tables = [t for t in target_tables if not _has_handler(t)]
         if invalid_tables:
             logger.warning("Unknown tables: %s (skipped)", invalid_tables)
@@ -1759,7 +1959,13 @@ class DataFetcher:
             max_workers=BACKFILL_MAX_WORKERS,
         )
 
-    def fetch_daily(self, date: str, symbols: list[str], force: bool = False, tables: list[str] | None = None) -> bool:
+    def fetch_daily(
+        self,
+        date: str,
+        symbols: list[str],
+        force: bool = False,
+        tables: list[str] | None = None,
+    ) -> bool:
         """旧接口：每日增量（兼容）。"""
         return self.fetch(
             symbols=symbols,
@@ -1802,13 +2008,17 @@ class DataFetcher:
         # 获取交易日历
         try:
             calendar_df = self._ds.get_trading_calendar()
-            calendar = sorted(pd.DatetimeIndex(calendar_df)) if calendar_df is not None else []
+            calendar = (
+                sorted(pd.DatetimeIndex(calendar_df)) if calendar_df is not None else []
+            )
         except Exception:
             logger.warning("Failed to get trading calendar, using weekdays")
             calendar = None
 
         if calendar:
-            trading_days = {d.strftime("%Y-%m-%d") for d in calendar if d <= pd.Timestamp(yesterday)}
+            trading_days = {
+                d.strftime("%Y-%m-%d") for d in calendar if d <= pd.Timestamp(yesterday)
+            }
         else:
             trading_days = None
 
@@ -1817,7 +2027,8 @@ class DataFetcher:
 
         # ─── Pass 1: 日频分区表 → 填充缺失日期 ─────────────────
         daily_partitioned = [
-            t for t in all_tables
+            t
+            for t in all_tables
             if t in _table_handlers
             and get_table_schema(t) is not None
             and get_table_schema(t).partition_by is not None
@@ -1836,15 +2047,20 @@ class DataFetcher:
                 continue
 
             missing_dates = [
-                d for d in sorted(trading_days)
-                if d > latest and d <= yesterday
+                d for d in sorted(trading_days) if d > latest and d <= yesterday
             ]
             if not missing_dates:
                 logger.info("  %s: up-to-date (latest=%s)", table, latest)
                 continue
 
-            logger.info("  %s: latest=%s, %d missing dates: %s .. %s",
-                        table, latest, len(missing_dates), missing_dates[0], missing_dates[-1])
+            logger.info(
+                "  %s: latest=%s, %d missing dates: %s .. %s",
+                table,
+                latest,
+                len(missing_dates),
+                missing_dates[0],
+                missing_dates[-1],
+            )
             for dt_str in missing_dates:
                 ok = self.fetch(
                     symbols=symbols,
@@ -1860,8 +2076,7 @@ class DataFetcher:
 
         # ─── Pass 1.5: 日频分区表 → stock 完整性校验 + 补漏 ────
         stock_tables = [
-            t for t in daily_partitioned
-            if "symbol" in get_table_schema(t).schema
+            t for t in daily_partitioned if "symbol" in get_table_schema(t).schema
         ]
         if stock_tables:
             if symbols is None:
@@ -1879,8 +2094,13 @@ class DataFetcher:
                     local_set = set(local)
                     diff = sorted(full_set - local_set)
                     if diff:
-                        logger.info("  %s %s: %d/%d stocks missing, filling ...",
-                                    table, d, len(diff), len(full_set))
+                        logger.info(
+                            "  %s %s: %d/%d stocks missing, filling ...",
+                            table,
+                            d,
+                            len(diff),
+                            len(full_set),
+                        )
                         self.fetch(
                             symbols=diff,
                             start_date=d,
@@ -1892,7 +2112,8 @@ class DataFetcher:
 
         # ─── Pass 2: 非分区表 → 检查 TTL ──────────────────
         non_partitioned = [
-            t for t in all_tables
+            t
+            for t in all_tables
             if t in _table_handlers
             and get_table_schema(t) is not None
             and get_table_schema(t).partition_by is None
@@ -1917,8 +2138,12 @@ class DataFetcher:
 
             age_hours = (datetime.now().timestamp() - mtime) / 3600
             if age_hours >= schema.ttl_hours:
-                logger.info("  %s: TTL expired (%.1f / %d hours), refetching",
-                            table, age_hours, schema.ttl_hours)
+                logger.info(
+                    "  %s: TTL expired (%.1f / %d hours), refetching",
+                    table,
+                    age_hours,
+                    schema.ttl_hours,
+                )
                 ok = self.fetch(
                     symbols=symbols,
                     start_date=None,
@@ -1930,12 +2155,17 @@ class DataFetcher:
                 if not ok:
                     overall_ok = False
             else:
-                logger.info("  %s: TTL valid (%.1f / %d hours)",
-                            table, age_hours, schema.ttl_hours)
+                logger.info(
+                    "  %s: TTL valid (%.1f / %d hours)",
+                    table,
+                    age_hours,
+                    schema.ttl_hours,
+                )
 
         # ─── Pass 3: 事件分区表 (partitioned + TTL > 0) → 检查最新分区 ──
         event_partitioned = [
-            t for t in all_tables
+            t
+            for t in all_tables
             if t in _table_handlers
             and get_table_schema(t) is not None
             and get_table_schema(t).partition_by is not None
@@ -1966,8 +2196,13 @@ class DataFetcher:
 
             age_hours = (datetime.now().timestamp() - mtime) / 3600
             if age_hours >= schema.ttl_hours:
-                logger.info("  %s: latest=%s, TTL expired (%.1f / %d hours), refetching",
-                            table, latest, age_hours, schema.ttl_hours)
+                logger.info(
+                    "  %s: latest=%s, TTL expired (%.1f / %d hours), refetching",
+                    table,
+                    latest,
+                    age_hours,
+                    schema.ttl_hours,
+                )
                 ok = self.fetch(
                     symbols=symbols,
                     start_date=None,
@@ -1979,8 +2214,13 @@ class DataFetcher:
                 if not ok:
                     overall_ok = False
             else:
-                logger.info("  %s: latest=%s, TTL valid (%.1f / %d hours)",
-                            table, latest, age_hours, schema.ttl_hours)
+                logger.info(
+                    "  %s: latest=%s, TTL valid (%.1f / %d hours)",
+                    table,
+                    latest,
+                    age_hours,
+                    schema.ttl_hours,
+                )
 
         logger.info("=== Auto update done ===")
         return overall_ok
@@ -2003,7 +2243,9 @@ class DataFetcher:
                 stats["freed_bytes"] += size
                 stats["removed_files"] += 1
                 if dry_run:
-                    logger.info("[dry-run] Would remove: %s (%d bytes)", part_file, size)
+                    logger.info(
+                        "[dry-run] Would remove: %s (%d bytes)", part_file, size
+                    )
                 else:
                     part_file.unlink()
                     logger.debug("Removed stale part file: %s", part_file)
@@ -2028,11 +2270,20 @@ class DataFetcher:
                     stats["freed_bytes"] += size
                     stats["removed_dirs"] += 1
                     if dry_run:
-                        logger.info("[dry-run] Would remove misplaced: %s (%d bytes)", entry, size)
+                        logger.info(
+                            "[dry-run] Would remove misplaced: %s (%d bytes)",
+                            entry,
+                            size,
+                        )
                     else:
                         import shutil
+
                         shutil.rmtree(entry)
-                        logger.info("Removed misplaced data: %s -> should be in %s/", entry, expected_layer)
+                        logger.info(
+                            "Removed misplaced data: %s -> should be in %s/",
+                            entry,
+                            expected_layer,
+                        )
 
         # ── 3. 清理过期锁文件（> 1 小时，且原进程已不存在） ──
         lock_dir = base / "_locks"
@@ -2044,7 +2295,11 @@ class DataFetcher:
                         pid_str = lock_file.read_text().strip()
                         pid = int(pid_str)
                         os.kill(pid, 0)
-                        logger.debug("Lock %s still held by PID %d, skipping cleanup", lock_file, pid)
+                        logger.debug(
+                            "Lock %s still held by PID %d, skipping cleanup",
+                            lock_file,
+                            pid,
+                        )
                         continue
                     except (ValueError, OSError):
                         pass
@@ -2063,7 +2318,9 @@ class DataFetcher:
             stats["freed_bytes"] += size
             stats["removed_files"] += 1
             if dry_run:
-                logger.info("[dry-run] Would remove orphan: %s (%d bytes)", orphan_file, size)
+                logger.info(
+                    "[dry-run] Would remove orphan: %s (%d bytes)", orphan_file, size
+                )
             else:
                 orphan_file.unlink()
                 logger.info("Removed orphan file: %s", orphan_file)
@@ -2071,13 +2328,15 @@ class DataFetcher:
         if dry_run:
             logger.info(
                 "[dry-run] Would clean: %d files, %d dirs, %.1f MB",
-                stats["removed_files"], stats["removed_dirs"],
+                stats["removed_files"],
+                stats["removed_dirs"],
                 stats["freed_bytes"] / (1024 * 1024),
             )
         else:
             logger.info(
                 "Clean complete: %d files, %d dirs, %.1f MB freed",
-                stats["removed_files"], stats["removed_dirs"],
+                stats["removed_files"],
+                stats["removed_dirs"],
                 stats["freed_bytes"] / (1024 * 1024),
             )
         return stats
@@ -2121,13 +2380,18 @@ class DataFetcher:
                 if dry_run:
                     df = pd.read_parquet(old_path)
                     results[table_name] = {
-                        "old_rows": len(df), "new_rows": len(df),
+                        "old_rows": len(df),
+                        "new_rows": len(df),
                         "status": "ready",
                     }
                     logger.info(
                         "[dry-run] %s: %d rows -> partition by %s (%s partitions)",
-                        table_name, len(df), part_col,
-                        df[part_col].nunique() if part_col in df.columns else "<column missing>",
+                        table_name,
+                        len(df),
+                        part_col,
+                        df[part_col].nunique()
+                        if part_col in df.columns
+                        else "<column missing>",
                     )
                     continue
 
@@ -2143,10 +2407,12 @@ class DataFetcher:
                         else:
                             logger.warning(
                                 "%s: partition column '%s' missing or all-NaN, skipping",
-                                table_name, part_col,
+                                table_name,
+                                part_col,
                             )
                             results[table_name] = {
-                                "old_rows": old_rows, "new_rows": 0,
+                                "old_rows": old_rows,
+                                "new_rows": 0,
                                 "status": "skipped: partition column missing",
                             }
                             continue
@@ -2156,7 +2422,9 @@ class DataFetcher:
 
                     for _pv, group in df.groupby(part_col):
                         pv_str = str(_pv).split(" ")[0]
-                        self._manager.upsert_write(table_name, group, partition_value=pv_str)
+                        self._manager.upsert_write(
+                            table_name, group, partition_value=pv_str
+                        )
 
                     bak_path = old_path.with_suffix(".parquet.bak")
                     old_path.rename(bak_path)
@@ -2169,18 +2437,28 @@ class DataFetcher:
                     }
                     logger.info(
                         "%s: %d rows -> %d partitions (%s), backup: %s",
-                        table_name, old_rows, df[part_col].nunique(), part_col, bak_path,
+                        table_name,
+                        old_rows,
+                        df[part_col].nunique(),
+                        part_col,
+                        bak_path,
                     )
                 except Exception as e:
                     results[table_name] = {
-                        "old_rows": 0, "new_rows": 0,
+                        "old_rows": 0,
+                        "new_rows": 0,
                         "status": f"error: {e}",
                     }
                     logger.error("%s migration failed: %s", table_name, e)
 
         ok = sum(1 for r in results.values() if r["status"] == "ok")
         err = sum(1 for r in results.values() if r["status"] != "ok")
-        logger.info("Migration complete: %d ok, %d skipped/error, %d total", ok, err, len(results))
+        logger.info(
+            "Migration complete: %d ok, %d skipped/error, %d total",
+            ok,
+            err,
+            len(results),
+        )
         return results
 
     def fetch_staged(
@@ -2205,7 +2483,6 @@ class DataFetcher:
         Returns:
             {stage_idx: {"ok": [table, ...], "fail": [{"table": ..., "error": ...}], ...}}
         """
-        from datetime import datetime as _dt
 
         today = datetime.now().strftime("%Y-%m-%d")
         results: dict[int, dict] = {}
@@ -2217,16 +2494,26 @@ class DataFetcher:
                 if stage_symbols == -1:
                     if symbols is None:
                         from ..core.config import ALL_SYMBOLS_FILE
+
                         if ALL_SYMBOLS_FILE.exists():
-                            symbols = [s.strip() for s in ALL_SYMBOLS_FILE.read_text().splitlines() if s.strip()]
+                            symbols = [
+                                s.strip()
+                                for s in ALL_SYMBOLS_FILE.read_text().splitlines()
+                                if s.strip()
+                            ]
                         else:
                             symbols = DEFAULT_SYMBOLS
                     stage_symbols = symbols
                 else:
                     if symbols is None:
                         from ..core.config import ALL_SYMBOLS_FILE
+
                         if ALL_SYMBOLS_FILE.exists():
-                            symbols = [s.strip() for s in ALL_SYMBOLS_FILE.read_text().splitlines() if s.strip()]
+                            symbols = [
+                                s.strip()
+                                for s in ALL_SYMBOLS_FILE.read_text().splitlines()
+                                if s.strip()
+                            ]
                         else:
                             symbols = DEFAULT_SYMBOLS
                     stage_symbols = symbols[:stage_symbols]
@@ -2237,9 +2524,16 @@ class DataFetcher:
             force = stage.get("force", True)
 
             logger.info("=" * 60)
-            logger.info("Stage %d/%d: %d tables, %d symbols, workers=%d, %s ~ %s",
-                        si + 1, len(stages), len(tables), len(stage_symbols),
-                        workers, start_date, end_date)
+            logger.info(
+                "Stage %d/%d: %d tables, %d symbols, workers=%d, %s ~ %s",
+                si + 1,
+                len(stages),
+                len(tables),
+                len(stage_symbols),
+                workers,
+                start_date,
+                end_date,
+            )
 
             stage_result = {"ok": [], "fail": []}
             for table in tables:
@@ -2256,7 +2550,9 @@ class DataFetcher:
                     logger.info("  [%d/%d] %s: OK", si + 1, len(stages), table)
                 except Exception as e:
                     stage_result["fail"].append({"table": table, "error": str(e)})
-                    logger.error("  [%d/%d] %s: FAILED — %s", si + 1, len(stages), table, e)
+                    logger.error(
+                        "  [%d/%d] %s: FAILED — %s", si + 1, len(stages), table, e
+                    )
 
             results[si] = stage_result
 
@@ -2272,46 +2568,115 @@ def _default_staged_plan(today: str) -> list[dict]:
     """生成默认分阶段下载计划，覆盖所有主要数据表。"""
     return [
         # Batch 1: Weekly/Monthly Kline
-        {"tables": ["stock_weekly", "stock_monthly", "index_weekly", "index_monthly"],
-         "symbols": 500, "start_date": "2020-01-01", "workers": 2},
+        {
+            "tables": [
+                "stock_weekly",
+                "stock_monthly",
+                "index_weekly",
+                "index_monthly",
+            ],
+            "symbols": 500,
+            "start_date": "2020-01-01",
+            "workers": 2,
+        },
         # Batch 2: adj_factor / index_weight
-        {"tables": ["adj_factor"],
-         "symbols": 500, "start_date": "2020-01-01", "workers": 2},
-        {"tables": ["index_weight"],
-         "symbols": 100, "start_date": "2026-01-01", "workers": 1},
+        {
+            "tables": ["adj_factor"],
+            "symbols": 500,
+            "start_date": "2020-01-01",
+            "workers": 2,
+        },
+        {
+            "tables": ["index_weight"],
+            "symbols": 100,
+            "start_date": "2026-01-01",
+            "workers": 1,
+        },
         # Batch 3: limit pools
-        {"tables": ["limit_up_pool", "limit_down_pool"],
-         "symbols": -1, "start_date": "2026-01-01", "workers": 1},
+        {
+            "tables": ["limit_up_pool", "limit_down_pool"],
+            "symbols": -1,
+            "start_date": "2026-01-01",
+            "workers": 1,
+        },
         # Batch 4: call_auction
-        {"tables": ["call_auction"],
-         "symbols": 200, "start_date": "2026-04-01", "workers": 1},
+        {
+            "tables": ["call_auction"],
+            "symbols": 200,
+            "start_date": "2026-04-01",
+            "workers": 1,
+        },
         # Batch 5: ETF/LOF/ConvertBond lists
-        {"tables": ["etf_list", "lof_list", "convert_bond_list"],
-         "symbols": -1, "start_date": today, "workers": 1},
+        {
+            "tables": ["etf_list", "lof_list", "convert_bond_list"],
+            "symbols": -1,
+            "start_date": today,
+            "workers": 1,
+        },
         # Batch 6: ETF/Fund/ConvertBond history (slow)
-        {"tables": ["etf_hist", "fund_nav", "convert_bond_hist", "fund_portfolio"],
-         "symbols": 300, "start_date": "2024-01-01", "workers": 1},
+        {
+            "tables": ["etf_hist", "fund_nav", "convert_bond_hist", "fund_portfolio"],
+            "symbols": 300,
+            "start_date": "2024-01-01",
+            "workers": 1,
+        },
         # Batch 7: name_history
-        {"tables": ["name_history"],
-         "symbols": 500, "start_date": "2024-01-01", "workers": 2},
+        {
+            "tables": ["name_history"],
+            "symbols": 500,
+            "start_date": "2024-01-01",
+            "workers": 2,
+        },
         # Batch 8: Corporate/Event tables
-        {"tables": ["audit_opinion", "disclosure_date", "dividend_plan",
-                     "management_holdings", "revenue_composition", "share_structure"],
-         "symbols": 500, "start_date": "2024-01-01", "workers": 2},
+        {
+            "tables": [
+                "audit_opinion",
+                "disclosure_date",
+                "dividend_plan",
+                "management_holdings",
+                "revenue_composition",
+                "share_structure",
+            ],
+            "symbols": 500,
+            "start_date": "2024-01-01",
+            "workers": 2,
+        },
         # Batch 9: block_deal_summary
-        {"tables": ["block_deal_summary"],
-         "symbols": -1, "start_date": "2026-04-01", "workers": 1},
+        {
+            "tables": ["block_deal_summary"],
+            "symbols": -1,
+            "start_date": "2026-04-01",
+            "workers": 1,
+        },
         # Batch 10: index_spot
-        {"tables": ["index_spot"],
-         "symbols": -1, "start_date": today, "workers": 1},
+        {"tables": ["index_spot"], "symbols": -1, "start_date": today, "workers": 1},
         # Batch 11: top10_float_shareholders
-        {"tables": ["top10_float_shareholders"],
-         "symbols": 500, "start_date": "2024-01-01", "workers": 2},
+        {
+            "tables": ["top10_float_shareholders"],
+            "symbols": 500,
+            "start_date": "2024-01-01",
+            "workers": 2,
+        },
         # Batch 12: Macro tables
-        {"tables": ["cpi_data", "ppi_data", "pmi_index", "gdp_data", "m2_supply",
-                     "foreign_trade", "social_financing", "shibor_rate",
-                     "gold_price", "crude_oil", "currency_exchange_rate", "macro_series"],
-         "symbols": -1, "start_date": "2024-01-01", "workers": 1},
+        {
+            "tables": [
+                "cpi_data",
+                "ppi_data",
+                "pmi_index",
+                "gdp_data",
+                "m2_supply",
+                "foreign_trade",
+                "social_financing",
+                "shibor_rate",
+                "gold_price",
+                "crude_oil",
+                "currency_exchange_rate",
+                "macro_series",
+            ],
+            "symbols": -1,
+            "start_date": "2024-01-01",
+            "workers": 1,
+        },
     ]
 
 
@@ -2351,7 +2716,9 @@ def main():
     elif args.date:
         # 单日模式
         logger.info("=== Daily fetch mode: date=%s ===", args.date)
-        success = fetcher.fetch_daily(args.date, symbols, force=args.force, tables=tables)
+        success = fetcher.fetch_daily(
+            args.date, symbols, force=args.force, tables=tables
+        )
         if not success:
             logger.error("Daily fetch failed for %s", args.date)
             sys.exit(1)

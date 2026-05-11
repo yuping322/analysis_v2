@@ -13,6 +13,7 @@
     ANALYSIS_JOINQUANT_SESSION_FILE    # Session 文件路径
     ANALYSIS_JOINQUANT_NOTEBOOK_URL    # Notebook URL (可选)
 """
+
 from __future__ import annotations
 
 import json
@@ -41,9 +42,12 @@ def _get_cli_path() -> Path:
     if cli_path and os.path.exists(cli_path):
         return Path(cli_path)
 
-    skill_dir = os.path.dirname(os.path.dirname(os.path.dirname(
-        os.path.abspath(__file__))))
-    default_cli = os.path.join(skill_dir, "webcli", "data_source", "joinquant", "joinquant_data_cli.js")
+    skill_dir = os.path.dirname(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    )
+    default_cli = os.path.join(
+        skill_dir, "webcli", "data_source", "joinquant", "joinquant_data_cli.js"
+    )
     if os.path.exists(default_cli):
         return Path(default_cli)
 
@@ -61,8 +65,10 @@ def _run_cli(function_name: str, params: dict, timeout: int = 120) -> dict:
     cmd = [
         "node",
         str(cli_path),
-        "--function", function_name,
-        "--params", json.dumps(params, ensure_ascii=False),
+        "--function",
+        function_name,
+        "--params",
+        json.dumps(params, ensure_ascii=False),
     ]
 
     env = os.environ.copy()
@@ -77,6 +83,7 @@ def _run_cli(function_name: str, params: dict, timeout: int = 120) -> dict:
     try:
         result = subprocess.run(
             cmd,
+            check=False,
             capture_output=True,
             text=True,
             timeout=timeout,
@@ -272,7 +279,11 @@ class JoinQuantCLIAdapter(AbstractDataSource):
         start_date: str | None = None,
         end_date: str | None = None,
     ) -> pd.DataFrame:
-        kwargs = {"index_symbol": index_symbol, "start_date": start_date, "end_date": end_date}
+        kwargs = {
+            "index_symbol": index_symbol,
+            "start_date": start_date,
+            "end_date": end_date,
+        }
         result = _run_cli("get_index_valuation", kwargs)
         return _parse_result(result)
 

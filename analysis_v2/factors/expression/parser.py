@@ -1,4 +1,5 @@
 """MyLanguage formula parser — recursive descent parser."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -13,14 +14,27 @@ class FormulaNode:
         self.children = children or []
 
     _OP_MAP = {
-        "&&": "&", "||": "|",
-        ">": ">", "<": "<", ">=": ">=", "<=": "<=", "==": "==", "!=": "!=",
-        "+": "+", "-": "-", "*": "*", "/": "/",
+        "&&": "&",
+        "||": "|",
+        ">": ">",
+        "<": "<",
+        ">=": ">=",
+        "<=": "<=",
+        "==": "==",
+        "!=": "!=",
+        "+": "+",
+        "-": "-",
+        "*": "*",
+        "/": "/",
     }
 
     _COLUMN_MAP = {
-        "CLOSE": "close", "OPEN": "open", "HIGH": "high", "LOW": "low",
-        "VOLUME": "volume", "AMOUNT": "amount",
+        "CLOSE": "close",
+        "OPEN": "open",
+        "HIGH": "high",
+        "LOW": "low",
+        "VOLUME": "volume",
+        "AMOUNT": "amount",
     }
 
     def to_python(self) -> str:
@@ -146,6 +160,6 @@ def parse(tokens: list[tuple[str, str]]) -> FormulaNode:
 
     result = parse_expr()
     if pos[0] < len(tokens):
-        remaining = tokens[pos[0]:]
+        remaining = tokens[pos[0] :]
         raise ValueError(f"Unexpected tokens after expression: {remaining}")
     return result

@@ -77,46 +77,64 @@ def export_factors_to_csv(
     ).reset_index()
 
     # 4. 合并因子值和元数据
-    factor_wide = factor_wide.rename(columns={"date": "trade_date", "symbol": "instrument"})
+    factor_wide = factor_wide.rename(
+        columns={"date": "trade_date", "symbol": "instrument"}
+    )
 
     if not meta_df.empty:
-        meta_cols = ["trade_date", "instrument", "close", "volume", "is_st", "is_suspended"]
+        meta_cols = [
+            "trade_date",
+            "instrument",
+            "close",
+            "volume",
+            "is_st",
+            "is_suspended",
+        ]
         available = [c for c in meta_cols if c in meta_df.columns]
-        factor_wide = factor_wide.merge(meta_df[available], on=["trade_date", "instrument"], how="left")
+        factor_wide = factor_wide.merge(
+            meta_df[available], on=["trade_date", "instrument"], how="left"
+        )
     else:
         for col in ["close", "volume", "is_st", "is_suspended"]:
             if col not in factor_wide.columns:
                 factor_wide[col] = np.nan
 
     # 5. 计算 future_return_1d (T+1收益率) 和 label (截面rank标准化)
-    factor_wide = factor_wide.sort_values(["instrument", "trade_date"]).reset_index(drop=True)
+    factor_wide = factor_wide.sort_values(["instrument", "trade_date"]).reset_index(
+        drop=True
+    )
 
     if "close" in factor_wide.columns and factor_wide["close"].notna().any():
         factor_wide["future_return_1d"] = (
             factor_wide.groupby("instrument")["close"].pct_change().shift(-1)
         )
         # 截面 rank 标准化: [-0.5, +0.5]
-        factor_wide["label"] = factor_wide.groupby("trade_date")["future_return_1d"].transform(
-            lambda s: s.rank(pct=True) - 0.5
-        )
+        factor_wide["label"] = factor_wide.groupby("trade_date")[
+            "future_return_1d"
+        ].transform(lambda s: s.rank(pct=True) - 0.5)
     else:
         factor_wide["future_return_1d"] = np.nan
         factor_wide["label"] = np.nan
 
     # 6. 计算 risk_flag
     if "is_st" in factor_wide.columns and "is_suspended" in factor_wide.columns:
-        factor_wide["risk_flag"] = (
-            factor_wide["is_st"].fillna(0).astype(int)
-            | factor_wide["is_suspended"].fillna(0).astype(int)
-        )
+        factor_wide["risk_flag"] = factor_wide["is_st"].fillna(0).astype(
+            int
+        ) | factor_wide["is_suspended"].fillna(0).astype(int)
     else:
         factor_wide["risk_flag"] = 0
 
     # 7. 排序列顺序 (V3 期望格式)
     required_cols = [
-        "trade_date", "instrument", "close", "volume",
-        "is_suspended", "is_st", "risk_flag",
-        "future_return_1d", "label",
+        "trade_date",
+        "instrument",
+        "close",
+        "volume",
+        "is_suspended",
+        "is_st",
+        "risk_flag",
+        "future_return_1d",
+        "label",
     ]
     present_cols = [c for c in required_cols if c in factor_wide.columns]
     factor_cols = [c for c in factor_names if c in factor_wide.columns]

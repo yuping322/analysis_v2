@@ -1,4 +1,5 @@
 """信号过滤：Rule 过滤（非优化约束），支持分层规则（硬/软/偏好）。"""
+
 from __future__ import annotations
 
 import logging
@@ -8,9 +9,9 @@ import pandas as pd
 logger = logging.getLogger(__name__)
 
 # 规则分级
-RULE_LEVEL_HARD = "hard"       # L1：合规/不可交易，不可放松
-RULE_LEVEL_RISK = "risk"       # L2：风险规则，可参数化
-RULE_LEVEL_PREF = "preference" # L3：偏好规则，默认弱化
+RULE_LEVEL_HARD = "hard"  # L1：合规/不可交易，不可放松
+RULE_LEVEL_RISK = "risk"  # L2：风险规则，可参数化
+RULE_LEVEL_PREF = "preference"  # L3：偏好规则，默认弱化
 
 
 def apply_tiered_rules(
@@ -49,11 +50,15 @@ def apply_tiered_rules(
     for rule in hard_rules:
         blocked = ~rule["pass_flag"]
         out.loc[blocked, "pass_flag"] = 0
-        out.loc[blocked & (out["reject_reason"] == ""), "reject_reason"] = rule["rule_id"]
+        out.loc[blocked & (out["reject_reason"] == ""), "reject_reason"] = rule[
+            "rule_id"
+        ]
 
     # 检查当前拦截率
     current_block_rate = (out["pass_flag"] == 0).mean()
-    logger.info("硬规则后拦截率：%.1f%%（预算=%.1f%%）", current_block_rate * 100, budget * 100)
+    logger.info(
+        "硬规则后拦截率：%.1f%%（预算=%.1f%%）", current_block_rate * 100, budget * 100
+    )
 
     # 应用风险规则（可参数化）
     risk_rules = [r for r in rule_results if r.get("level") == RULE_LEVEL_RISK]

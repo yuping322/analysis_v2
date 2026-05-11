@@ -12,6 +12,7 @@
     # ... 执行计算 ...
     DataSourceContext.set_data_source(base_ds)
 """
+
 from __future__ import annotations
 
 import logging
@@ -23,11 +24,27 @@ from ..core.store import DuckDBEngine
 
 logger = logging.getLogger(__name__)
 
-DAILY_COLS = ["symbol", "date", "open", "high", "low", "close", "volume", "amount", "turnover_rate", "adjust"]
+DAILY_COLS = [
+    "symbol",
+    "date",
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "amount",
+    "turnover_rate",
+    "adjust",
+]
 VALUATION_COLS = [
-    "symbol", "date",
-    "pe_ratio", "pb_ratio", "ps_ratio", "pcf_ratio",
-    "market_cap", "circulating_market_cap",
+    "symbol",
+    "date",
+    "pe_ratio",
+    "pb_ratio",
+    "ps_ratio",
+    "pcf_ratio",
+    "market_cap",
+    "circulating_market_cap",
 ]
 
 # 预加载的最大历史天数（覆盖最长 lookback 因子 550 天 + 余量）
@@ -67,12 +84,12 @@ class SessionDataSource:
 
         self._engine = DuckDBEngine(self._base_dir, memory_limit="1GB")
 
-        lookback_start = (
-            pd.Timestamp(end_date) - pd.DateOffset(years=2)
-        ).strftime("%Y-%m-%d")
-        fin_lookback_start = (
-            pd.Timestamp(end_date) - pd.DateOffset(years=5)
-        ).strftime("%Y-%m-%d")
+        lookback_start = (pd.Timestamp(end_date) - pd.DateOffset(years=2)).strftime(
+            "%Y-%m-%d"
+        )
+        fin_lookback_start = (pd.Timestamp(end_date) - pd.DateOffset(years=5)).strftime(
+            "%Y-%m-%d"
+        )
 
         self._preload_daily(symbols, lookback_start, end_date, max_daily_count)
         self._preload_valuation(symbols, lookback_start, end_date)
@@ -80,6 +97,7 @@ class SessionDataSource:
         self._preload_raw_data(symbols, end_date, fin_lookback_start)
 
         from ..core.schemas import build_method_table_map
+
         self._raw_method_map = {m: t.name for m, t in build_method_table_map().items()}
 
     def clear(self):
@@ -109,7 +127,9 @@ class SessionDataSource:
             return
         df = df.rename(columns={"index_code": "symbol"})
         for sym, group in df.groupby("symbol", sort=False):
-            group = group.reset_index(drop=True).set_index(pd.to_datetime(group["date"], format="mixed"))
+            group = group.reset_index(drop=True).set_index(
+                pd.to_datetime(group["date"], format="mixed")
+            )
             group.index.name = None
             self._index_daily[str(sym)] = group
 
@@ -128,7 +148,10 @@ class SessionDataSource:
             )
         except Exception as e:
             basic_cols = [c for c in DAILY_COLS if c != "turnover_rate"]
-            logger.warning("stock_daily full col query failed, retrying without turnover_rate: %s", e)
+            logger.warning(
+                "stock_daily full col query failed, retrying without turnover_rate: %s",
+                e,
+            )
             try:
                 df = self._engine.batch_load(
                     table="daily/stock_daily",
@@ -159,7 +182,9 @@ class SessionDataSource:
 
         # 强制规范化 adjust 列：非标准值全部映射为 qfq
         if "adjust" in df.columns:
-            df["adjust"] = df["adjust"].apply(lambda x: x if x in ("qfq", "hfq", "none") else "qfq")
+            df["adjust"] = df["adjust"].apply(
+                lambda x: x if x in ("qfq", "hfq", "none") else "qfq"
+            )
 
         df = df.drop_duplicates(subset=["symbol", "date", "adjust"], keep="last")
 
@@ -185,7 +210,9 @@ class SessionDataSource:
 
         logger.info(
             "Cached stock_daily: %d symbols, %d dates (%d rows, %.1f MB)",
-            len(self._daily), df["date"].nunique(), total_rows,
+            len(self._daily),
+            df["date"].nunique(),
+            total_rows,
             df.memory_usage(deep=True).sum() / 1024 / 1024,
         )
 
@@ -217,7 +244,8 @@ class SessionDataSource:
 
         logger.info(
             "Cached stock_valuation: %d symbols (%d rows, %.1f MB)",
-            len(self._valuation), len(df),
+            len(self._valuation),
+            len(df),
             df.memory_usage(deep=True).sum() / 1024 / 1024,
         )
 
@@ -225,11 +253,15 @@ class SessionDataSource:
         base = self._base_dir
 
         from ..core.schemas import TABLES as _TABLES
+
         # Tables already preloaded by dedicated methods — skip them here
         _SKIP_DUPLICATE = {"stock_daily", "stock_valuation"}
         tables = []
         for t in _TABLES.list_all().values():
-            if t.session_cache_enabled and t.storage_layer not in ("daily", "quarterly"):
+            if t.session_cache_enabled and t.storage_layer not in (
+                "daily",
+                "quarterly",
+            ):
                 continue
             if t.session_cache_enabled:
                 if t.name in _SKIP_DUPLICATE:
@@ -240,8 +272,16 @@ class SessionDataSource:
                     continue
                 freq = "QE" if t.frequency == "quarterly" else "D"
                 table_path = f"{t.storage_layer}/{t.name}"
-                tables.append((t.name, table_path, t.partition_by, freq,
-                              t.session_cache_flat_file, t.session_cache_extra_where))
+                tables.append(
+                    (
+                        t.name,
+                        table_path,
+                        t.partition_by,
+                        freq,
+                        t.session_cache_flat_file,
+                        t.session_cache_extra_where,
+                    )
+                )
 
         for name, table, date_col, freq, flat_file, extra_where in tables:
             try:
@@ -269,7 +309,9 @@ class SessionDataSource:
             sort_val = name == "money_flow" or name == "north_holdings"
             for sym, g in df.groupby("symbol"):
                 if sort_val:
-                    g = g.sort_values(date_col).set_index(pd.to_datetime(g[date_col], format="mixed"))
+                    g = g.sort_values(date_col).set_index(
+                        pd.to_datetime(g[date_col], format="mixed")
+                    )
                 else:
                     g = g.set_index(pd.to_datetime(g[date_col], format="mixed"))
                 if name.startswith("financial_"):
@@ -278,16 +320,25 @@ class SessionDataSource:
                     if len(numeric_cols) > 0:
                         g[numeric_cols] = g[numeric_cols].ffill()
                     if name == "financial_balance":
-                        if "total_equity" in g.columns and "total_assets" in g.columns and "total_liabilities" in g.columns:
-                            g["total_equity"] = g["total_equity"].fillna(g["total_assets"] - g["total_liabilities"])
+                        if (
+                            "total_equity" in g.columns
+                            and "total_assets" in g.columns
+                            and "total_liabilities" in g.columns
+                        ):
+                            g["total_equity"] = g["total_equity"].fillna(
+                                g["total_assets"] - g["total_liabilities"]
+                            )
                 self._raw_cache[name][str(sym)] = g
             logger.info("  %s cached: %d symbols", name, len(self._raw_cache[name]))
 
         # industry: meta table (small, read all at once)
         p = f"{base}/meta/industry"
         industry_files = sorted(
-            fp for fp in self._engine.base_dir.rglob("meta/industry/**/*.parquet")
-            if fp.suffix == ".parquet" and not fp.name.endswith(".tmp") and "part_remaining" not in fp.name
+            fp
+            for fp in self._engine.base_dir.rglob("meta/industry/**/*.parquet")
+            if fp.suffix == ".parquet"
+            and not fp.name.endswith(".tmp")
+            and "part_remaining" not in fp.name
         )
         if industry_files:
             df = self._engine.query_by_paths(industry_files)
@@ -313,8 +364,10 @@ class SessionDataSource:
         adjust: str = "qfq",
     ) -> pd.DataFrame:
         if isinstance(symbol, list):
-            return {s: self.get_stock_daily(s, start_date, end_date, count, adjust)
-                    for s in symbol}
+            return {
+                s: self.get_stock_daily(s, start_date, end_date, count, adjust)
+                for s in symbol
+            }
 
         sym_str = str(symbol)
         cached_dict = self._daily.get(sym_str, {})
@@ -330,8 +383,9 @@ class SessionDataSource:
             else:
                 df = cached
             return df
-        return self._ds.get_stock_daily(symbol, start_date=start_date, end_date=end_date,
-                                        count=count, adjust=adjust)
+        return self._ds.get_stock_daily(
+            symbol, start_date=start_date, end_date=end_date, count=count, adjust=adjust
+        )
 
     def get_valuation(
         self,
@@ -346,7 +400,9 @@ class SessionDataSource:
         cached = self._valuation.get(sym_str)
         if cached is not None:
             if end_date and start_date:
-                mask = (cached.index >= pd.Timestamp(start_date)) & (cached.index <= pd.Timestamp(end_date))
+                mask = (cached.index >= pd.Timestamp(start_date)) & (
+                    cached.index <= pd.Timestamp(end_date)
+                )
                 df = cached[mask]
             elif end_date:
                 df = cached[cached.index <= pd.Timestamp(end_date)]
@@ -362,7 +418,9 @@ class SessionDataSource:
         cached = self._index_daily.get(sym_str)
         if cached is not None:
             if end_date and start_date:
-                mask = (cached.index >= pd.Timestamp(start_date)) & (cached.index <= pd.Timestamp(end_date))
+                mask = (cached.index >= pd.Timestamp(start_date)) & (
+                    cached.index <= pd.Timestamp(end_date)
+                )
                 df = cached[mask]
             elif end_date:
                 df = cached[cached.index <= pd.Timestamp(end_date)]
@@ -371,7 +429,9 @@ class SessionDataSource:
             else:
                 df = cached
             return df
-        return self._ds.get_index_daily(symbol, start_date=start_date, end_date=end_date, count=count)
+        return self._ds.get_index_daily(
+            symbol, start_date=start_date, end_date=end_date, count=count
+        )
 
     # ── raw 数据缓存读取 ─────────────────────────────────────────────
 
@@ -403,16 +463,32 @@ class SessionDataSource:
     def __getattr__(self, name):
         raw_table = self._raw_method_map.get(name)
         if raw_table:
+
             def _reader(symbol=None, start_date=None, end_date=None, **kwargs):
-                cached = self._raw_cache.get(raw_table, {}).get(str(symbol)) if symbol else None
+                cached = (
+                    self._raw_cache.get(raw_table, {}).get(str(symbol))
+                    if symbol
+                    else None
+                )
                 if cached is not None:
                     if end_date:
                         return cached[cached.index <= pd.Timestamp(end_date)]
                     if start_date:
                         return cached[cached.index >= pd.Timestamp(start_date)]
                     return cached
-                return getattr(self._ds, name)(symbol, start_date=start_date, end_date=end_date, **kwargs) if symbol is not None else getattr(self._ds, name)(start_date=start_date, end_date=end_date, **kwargs)
+                return (
+                    getattr(self._ds, name)(
+                        symbol, start_date=start_date, end_date=end_date, **kwargs
+                    )
+                    if symbol is not None
+                    else getattr(self._ds, name)(
+                        start_date=start_date, end_date=end_date, **kwargs
+                    )
+                )
+
             return _reader
+
         def _empty(*args, **kwargs):
             return pd.DataFrame()
+
         return _empty

@@ -6,6 +6,7 @@ Tests across 4 dimensions:
   C) Return horizons: T+1, T+5, T+20
   D) Expression complexity: depth 6 vs 8
 """
+
 from __future__ import annotations
 
 import json
@@ -24,33 +25,64 @@ DEFAULT_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "ga_batch"
 # ── Factor groups (from the 44 common cached factors) ──────────────────
 FACTOR_GROUPS: dict[str, list[str]] = {
     "value_size": [
-        "pe_ratio", "pb_ratio", "ps_ratio", "pcf_ratio",
-        "market_cap", "circulating_market_cap",
-        "natural_log_of_market_cap", "cube_of_size",
+        "pe_ratio",
+        "pb_ratio",
+        "ps_ratio",
+        "pcf_ratio",
+        "market_cap",
+        "circulating_market_cap",
+        "natural_log_of_market_cap",
+        "cube_of_size",
     ],
     "momentum_roc": [
-        "momentum_10", "momentum_20", "roc_6", "roc_12", "roc_20",
+        "momentum_10",
+        "momentum_20",
+        "roc_6",
+        "roc_12",
+        "roc_20",
     ],
     "moving_avg": [
-        "ma_5", "ma_10", "ma_20", "ma_60", "ma_120",
-        "ema_5", "ema_12", "ema_26",
+        "ma_5",
+        "ma_10",
+        "ma_20",
+        "ma_60",
+        "ma_120",
+        "ema_5",
+        "ema_12",
+        "ema_26",
     ],
     "macd": [
-        "macd_dif", "macd_dea", "macd_hist",
+        "macd_dif",
+        "macd_dea",
+        "macd_hist",
     ],
     "oscillator": [
-        "rsi_6", "rsi_14", "kdj_k", "kdj_d", "kdj_j",
-        "bias_5", "bias_10", "bias_20",
+        "rsi_6",
+        "rsi_14",
+        "kdj_k",
+        "kdj_d",
+        "kdj_j",
+        "bias_5",
+        "bias_10",
+        "bias_20",
     ],
     "bollinger": [
-        "boll_mid", "boll_upper", "boll_lower",
+        "boll_mid",
+        "boll_upper",
+        "boll_lower",
     ],
     "volume": [
-        "vol_ma_5", "vol_ma_10", "vol_ma_20",
-        "amount_ma_5", "amount_ma_10", "amount_ma_20",
+        "vol_ma_5",
+        "vol_ma_10",
+        "vol_ma_20",
+        "amount_ma_5",
+        "amount_ma_10",
+        "amount_ma_20",
     ],
     "volatility": [
-        "atr_14", "volatility_20", "volatility_60",
+        "atr_14",
+        "volatility_20",
+        "volatility_60",
     ],
 }
 
@@ -64,86 +96,128 @@ CONFIGS: list[dict[str, Any]] = [
         "desc": "Value + Momentum: size-adjusted price momentum",
         "n_factors": 13,
         "factors": FACTOR_GROUPS["value_size"] + FACTOR_GROUPS["momentum_roc"],
-        "start": "2025-04-01", "end": "2025-06-30",
-        "horizon": 1, "pop": 80, "gens": 25, "depth": 6,
+        "start": "2025-04-01",
+        "end": "2025-06-30",
+        "horizon": 1,
+        "pop": 80,
+        "gens": 25,
+        "depth": 6,
     },
     {
         "name": "A2_volume_price",
         "desc": "Volume + Price: MA cross with volume confirmation",
         "n_factors": 17,
-        "factors": FACTOR_GROUPS["volume"] + FACTOR_GROUPS["moving_avg"] + FACTOR_GROUPS["bollinger"],
-        "start": "2025-04-01", "end": "2025-06-30",
-        "horizon": 1, "pop": 80, "gens": 25, "depth": 6,
+        "factors": FACTOR_GROUPS["volume"]
+        + FACTOR_GROUPS["moving_avg"]
+        + FACTOR_GROUPS["bollinger"],
+        "start": "2025-04-01",
+        "end": "2025-06-30",
+        "horizon": 1,
+        "pop": 80,
+        "gens": 25,
+        "depth": 6,
     },
     {
         "name": "A3_mean_reversion",
         "desc": "Oscillators: RSI/KDJ/Bias for overbought/oversold signals",
         "n_factors": 11,
         "factors": FACTOR_GROUPS["oscillator"] + FACTOR_GROUPS["bollinger"],
-        "start": "2025-04-01", "end": "2025-06-30",
-        "horizon": 1, "pop": 80, "gens": 25, "depth": 6,
+        "start": "2025-04-01",
+        "end": "2025-06-30",
+        "horizon": 1,
+        "pop": 80,
+        "gens": 25,
+        "depth": 6,
     },
     {
         "name": "A4_trend_strength",
         "desc": "MACD + MA + Volatility: momentum + ATR confirmation",
         "n_factors": 16,
-        "factors": FACTOR_GROUPS["moving_avg"] + FACTOR_GROUPS["macd"] + FACTOR_GROUPS["momentum_roc"] + FACTOR_GROUPS["volatility"],
-        "start": "2025-04-01", "end": "2025-06-30",
-        "horizon": 1, "pop": 80, "gens": 25, "depth": 6,
+        "factors": FACTOR_GROUPS["moving_avg"]
+        + FACTOR_GROUPS["macd"]
+        + FACTOR_GROUPS["momentum_roc"]
+        + FACTOR_GROUPS["volatility"],
+        "start": "2025-04-01",
+        "end": "2025-06-30",
+        "horizon": 1,
+        "pop": 80,
+        "gens": 25,
+        "depth": 6,
     },
-
     # ── B. Time period experiments (all 44 factors) ──────────────────
     {
         "name": "B1_period_2024H2",
         "desc": "All factors → 2024 H2 (bull market peak)",
         "n_factors": len(ALL_FACTORS),
         "factors": ALL_FACTORS,
-        "start": "2024-07-01", "end": "2024-12-31",
-        "horizon": 1, "pop": 80, "gens": 25, "depth": 6,
+        "start": "2024-07-01",
+        "end": "2024-12-31",
+        "horizon": 1,
+        "pop": 80,
+        "gens": 25,
+        "depth": 6,
     },
     {
         "name": "B2_period_2025H1",
         "desc": "All factors → 2025 H1 (recent bull run)",
         "n_factors": len(ALL_FACTORS),
         "factors": ALL_FACTORS,
-        "start": "2025-01-01", "end": "2025-06-30",
-        "horizon": 1, "pop": 80, "gens": 25, "depth": 6,
+        "start": "2025-01-01",
+        "end": "2025-06-30",
+        "horizon": 1,
+        "pop": 80,
+        "gens": 25,
+        "depth": 6,
     },
     {
         "name": "B3_period_2025H2",
         "desc": "All factors → 2025 H2 (most recent period)",
         "n_factors": len(ALL_FACTORS),
         "factors": ALL_FACTORS,
-        "start": "2025-07-01", "end": "2025-12-31",
-        "horizon": 1, "pop": 80, "gens": 25, "depth": 6,
+        "start": "2025-07-01",
+        "end": "2025-12-31",
+        "horizon": 1,
+        "pop": 80,
+        "gens": 25,
+        "depth": 6,
     },
-
     # ── C. Return horizon experiments ────────────────────────────────
     {
         "name": "C1_horizon_T5",
         "desc": "All factors → T+5 weekly return prediction",
         "n_factors": len(ALL_FACTORS),
         "factors": ALL_FACTORS,
-        "start": "2025-04-01", "end": "2025-06-30",
-        "horizon": 5, "pop": 80, "gens": 25, "depth": 6,
+        "start": "2025-04-01",
+        "end": "2025-06-30",
+        "horizon": 5,
+        "pop": 80,
+        "gens": 25,
+        "depth": 6,
     },
     {
         "name": "C2_horizon_T20",
         "desc": "All factors → T+20 monthly return prediction",
         "n_factors": len(ALL_FACTORS),
         "factors": ALL_FACTORS,
-        "start": "2025-04-01", "end": "2025-06-30",
-        "horizon": 20, "pop": 80, "gens": 25, "depth": 6,
+        "start": "2025-04-01",
+        "end": "2025-06-30",
+        "horizon": 20,
+        "pop": 80,
+        "gens": 25,
+        "depth": 6,
     },
-
     # ── D. Complexity experiment ─────────────────────────────────────
     {
         "name": "D1_complex_deep",
         "desc": "All factors → depth 8, larger population",
         "n_factors": len(ALL_FACTORS),
         "factors": ALL_FACTORS,
-        "start": "2025-04-01", "end": "2025-06-30",
-        "horizon": 1, "pop": 120, "gens": 30, "depth": 8,
+        "start": "2025-04-01",
+        "end": "2025-06-30",
+        "horizon": 1,
+        "pop": 120,
+        "gens": 30,
+        "depth": 8,
     },
 ]
 
@@ -159,11 +233,15 @@ def run_batch_explore(
     worker = Path(__file__).resolve().parent / "_run_one_ga.py"
 
     if dry_run:
-        print(f"\n{'Name':<25} {'Factors':<8} {'Period':<25} {'H':<4} {'Pop':<5} {'Gen':<5} {'Depth':<6} Description")
+        print(
+            f"\n{'Name':<25} {'Factors':<8} {'Period':<25} {'H':<4} {'Pop':<5} {'Gen':<5} {'Depth':<6} Description"
+        )
         print("-" * 115)
         for cfg in CONFIGS:
-            print(f"{cfg['name']:<25} {cfg['n_factors']:<8} {cfg['start']}→{cfg['end']:<14} "
-                  f"T+{cfg['horizon']:<2} {cfg['pop']:<5} {cfg['gens']:<5} {cfg['depth']:<6} {cfg['desc']}")
+            print(
+                f"{cfg['name']:<25} {cfg['n_factors']:<8} {cfg['start']}→{cfg['end']:<14} "
+                f"T+{cfg['horizon']:<2} {cfg['pop']:<5} {cfg['gens']:<5} {cfg['depth']:<6} {cfg['desc']}"
+            )
         print(f"\nOutput: {output_dir}")
         return {
             "dry_run": True,
@@ -172,16 +250,18 @@ def run_batch_explore(
             "configs": CONFIGS,
         }
 
-    print(f"\n{'='*60}")
-    print(f"  Batch GA Exploration — {len(CONFIGS)} configs, {parallel} parallel workers")
+    print(f"\n{'=' * 60}")
+    print(
+        f"  Batch GA Exploration — {len(CONFIGS)} configs, {parallel} parallel workers"
+    )
     print(f"  Output: {output_dir}")
-    print(f"{'='*60}\n")
+    print(f"{'=' * 60}\n")
 
     t_start = time.time()
     processes = []
 
     for idx, cfg in enumerate(CONFIGS):
-        print(f"  Launch [{idx+1}/{len(CONFIGS)}] {cfg['name']} — {cfg['desc']}")
+        print(f"  Launch [{idx + 1}/{len(CONFIGS)}] {cfg['name']} — {cfg['desc']}")
         proc = subprocess.Popen(
             [sys.executable, str(worker), str(idx), str(output_dir)],
             cwd=Path.cwd(),
@@ -264,27 +344,31 @@ def build_leaderboard(results: list[dict]) -> list[dict]:
     for res in results:
         cfg = res.get("config", {})
         for factor in res.get("best_factors", [])[:3]:
-            entries.append({
-                "config": cfg.get("name", "?"),
-                "desc": cfg.get("desc", ""),
-                "expression": factor["expression"],
-                "fitness": factor.get("fitness", 0),
-                "ic_ir": factor.get("ic_ir", 0),
-                "ic_mean": factor.get("ic_mean", 0),
-                "horizon": cfg.get("horizon", 1),
-                "period": f"{cfg.get('start','?')}→{cfg.get('end','?')}",
-                "n_factors": len(cfg.get("factors", [])),
-                "depth": cfg.get("depth", 6),
-            })
-    entries.sort(key=lambda e: abs(e["ic_ir"]) if e["ic_ir"] != 0 else e["fitness"], reverse=True)
+            entries.append(
+                {
+                    "config": cfg.get("name", "?"),
+                    "desc": cfg.get("desc", ""),
+                    "expression": factor["expression"],
+                    "fitness": factor.get("fitness", 0),
+                    "ic_ir": factor.get("ic_ir", 0),
+                    "ic_mean": factor.get("ic_mean", 0),
+                    "horizon": cfg.get("horizon", 1),
+                    "period": f"{cfg.get('start', '?')}→{cfg.get('end', '?')}",
+                    "n_factors": len(cfg.get("factors", [])),
+                    "depth": cfg.get("depth", 6),
+                }
+            )
+    entries.sort(
+        key=lambda e: abs(e["ic_ir"]) if e["ic_ir"] != 0 else e["fitness"], reverse=True
+    )
     return entries
 
 
 def print_report(results: list[dict], leaderboard: list[dict]) -> None:
     """Print comprehensive report with leaderboard and robustness analysis."""
-    print(f"\n{'='*80}")
+    print(f"\n{'=' * 80}")
     print("  BATCH GA EXPLORATION — FINAL REPORT")
-    print(f"{'='*80}")
+    print(f"{'=' * 80}")
 
     # Config summary
     print(f"\n  Configs completed: {len(results)}")
@@ -300,27 +384,37 @@ def print_report(results: list[dict], leaderboard: list[dict]) -> None:
         else:
             gen_run = res.get("n_generations_run", 0)
             mid = " (early stop)" if res.get("early_stopped") else ""
-            print(f"  ✅ {name:<25} {n_factors:>2} factors | {elapsed:>5.0f}s | panel {panel_shape[0]:>5}×{panel_shape[1]:>2} | {gen_run} gens{mid}")
+            print(
+                f"  ✅ {name:<25} {n_factors:>2} factors | {elapsed:>5.0f}s | panel {panel_shape[0]:>5}×{panel_shape[1]:>2} | {gen_run} gens{mid}"
+            )
 
     # Global leaderboard
-    print(f"\n{'─'*80}")
+    print(f"\n{'─' * 80}")
     print("  GLOBAL LEADERBOARD — Top 25 Factor Expressions")
-    print(f"{'─'*80}")
-    print(f"  {'Rank':<5} {'Config':<20} {'Expression':<48} {'IC_IR':<8} {'IC':<8} {'H':<3}")
-    print(f"  {'─'*5} {'─'*20} {'─'*48} {'─'*8} {'─'*8} {'─'*3}")
+    print(f"{'─' * 80}")
+    print(
+        f"  {'Rank':<5} {'Config':<20} {'Expression':<48} {'IC_IR':<8} {'IC':<8} {'H':<3}"
+    )
+    print(f"  {'─' * 5} {'─' * 20} {'─' * 48} {'─' * 8} {'─' * 8} {'─' * 3}")
     for i, e in enumerate(leaderboard[:25]):
         rank = i + 1
         h = f"T+{e['horizon']}"
-        print(f"  {rank:<5} {e['config']:<20} {e['expression']:<48} {e['ic_ir']:<8.4f} {e['ic_mean']:<8.4f} {h:<3}")
+        print(
+            f"  {rank:<5} {e['config']:<20} {e['expression']:<48} {e['ic_ir']:<8.4f} {e['ic_mean']:<8.4f} {h:<3}"
+        )
 
     # Best per category
-    print(f"\n{'─'*80}")
+    print(f"\n{'─' * 80}")
     print("  BEST PER EXPERIMENT CATEGORY")
-    print(f"{'─'*80}")
+    print(f"{'─' * 80}")
     categories = {
-        "Factor Subset (A1-A4)": [e for e in leaderboard if e["config"].startswith("A")],
+        "Factor Subset (A1-A4)": [
+            e for e in leaderboard if e["config"].startswith("A")
+        ],
         "Time Period (B1-B3)": [e for e in leaderboard if e["config"].startswith("B")],
-        "Return Horizon (C1-C2)": [e for e in leaderboard if e["config"].startswith("C")],
+        "Return Horizon (C1-C2)": [
+            e for e in leaderboard if e["config"].startswith("C")
+        ],
         "Complexity (D1)": [e for e in leaderboard if e["config"].startswith("D")],
     }
     for cat_name, entries in categories.items():
@@ -329,7 +423,9 @@ def print_report(results: list[dict], leaderboard: list[dict]) -> None:
             continue
         print(f"\n  [{cat_name}]")
         for e in top:
-            print(f"    {e['expression']:<50} IC_IR={e['ic_ir']:<8.4f} IC={e['ic_mean']:<8.4f}  ({e['config']}, {e['period']})")
+            print(
+                f"    {e['expression']:<50} IC_IR={e['ic_ir']:<8.4f} IC={e['ic_mean']:<8.4f}  ({e['config']}, {e['period']})"
+            )
 
     # Robustness — expressions that appear in 2+ configs
     expr_counts: dict[str, dict] = {}
@@ -343,10 +439,14 @@ def print_report(results: list[dict], leaderboard: list[dict]) -> None:
 
     multi = {k: v for k, v in expr_counts.items() if len(v["configs"]) >= 2}
     if multi:
-        sorted_multi = sorted(multi.items(), key=lambda x: max(abs(v) for v in x[1]["ic_irs"]), reverse=True)
-        print(f"\n{'─'*80}")
+        sorted_multi = sorted(
+            multi.items(),
+            key=lambda x: max(abs(v) for v in x[1]["ic_irs"]),
+            reverse=True,
+        )
+        print(f"\n{'─' * 80}")
         print("  ROBUSTNESS — Expressions found in 2+ configs")
-        print(f"{'─'*80}")
+        print(f"{'─' * 80}")
         for expr, data in sorted_multi[:10]:
             avg_ic_ir = sum(data["ic_irs"]) / len(data["ic_irs"])
             cfgs = ", ".join(data["configs"])

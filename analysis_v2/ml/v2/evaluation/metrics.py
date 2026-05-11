@@ -56,6 +56,7 @@ def compute_rank_ic(
 
     # 转成 DataFrame 后委托给 evaluation
     import warnings as _warnings
+
     with _warnings.catch_warnings():
         _warnings.simplefilter("ignore")
         corr, _ = stats.spearmanr(
@@ -153,7 +154,7 @@ def compute_monotonic_group_returns(
 
         row = {"date": date}
         for g in range(n_groups):
-            row[f"group_{g+1}"] = group_returns.get(g, float("nan"))
+            row[f"group_{g + 1}"] = group_returns.get(g, float("nan"))
 
         # Spread: top group - bottom group
         row["spread"] = row.get(f"group_{n_groups}", float("nan")) - row.get(
@@ -202,7 +203,9 @@ def evaluate_factor_layer(
         results[col] = {
             "mean_ic": mean_ic,
             "icir": icir,
-            "ic_positive_pct": float((ic_series > 0).mean()) if len(ic_series) > 0 else float("nan"),
+            "ic_positive_pct": float((ic_series > 0).mean())
+            if len(ic_series) > 0
+            else float("nan"),
         }
 
     logger.info(
@@ -500,7 +503,9 @@ def evaluate_portfolio_layer(
         "max_drawdown": max_dd,
         "win_rate": win_rate,
         "avg_turnover": avg_turnover,
-        "annualized_return": float(clean.mean() * 52) if len(clean) > 0 else float("nan"),
+        "annualized_return": float(clean.mean() * 52)
+        if len(clean) > 0
+        else float("nan"),
     }
 
     logger.info(
@@ -559,7 +564,12 @@ def test_robustness_drop_top_factors(
         factor_ics[col] = abs(ic_series.mean()) if len(ic_series) > 0 else 0.0
 
     if not factor_ics:
-        return {"ic_all": float("nan"), "ic_top90": float("nan"), "ratio": float("nan"), "passes": False}
+        return {
+            "ic_all": float("nan"),
+            "ic_top90": float("nan"),
+            "ratio": float("nan"),
+            "passes": False,
+        }
 
     # Sort by IC, drop top drop_pct
     sorted_factors = sorted(factor_ics.items(), key=lambda x: x[1], reverse=True)
@@ -581,12 +591,18 @@ def test_robustness_drop_top_factors(
     if remaining_factors:
         remaining_ic_series = compute_ic_series(
             factor_panel.assign(
-                composite_top90=factor_panel[remaining_factors].rank(axis=1, pct=True).mean(axis=1)
+                composite_top90=factor_panel[remaining_factors]
+                .rank(axis=1, pct=True)
+                .mean(axis=1)
             ),
             "composite_top90",
             label_col,
         )
-        ic_top90 = float(remaining_ic_series.mean()) if len(remaining_ic_series) > 0 else float("nan")
+        ic_top90 = (
+            float(remaining_ic_series.mean())
+            if len(remaining_ic_series) > 0
+            else float("nan")
+        )
     else:
         ic_top90 = float("nan")
 
@@ -658,7 +674,9 @@ def test_execution_delay(
     sharpe_no_delay = compute_sharpe_ratio(returns_no_delay)
 
     # With delay: shift weights by delay_periods
-    delayed_weights = weights_history[:-delay_periods] if delay_periods > 0 else weights_history
+    delayed_weights = (
+        weights_history[:-delay_periods] if delay_periods > 0 else weights_history
+    )
     delayed_returns_df = price_returns.iloc[delay_periods:]
 
     returns_with_delay = compute_portfolio_returns(
@@ -781,7 +799,11 @@ def check_production_gates(
 
     # Gate 6: Final holdout 不弱于 research OOS
     if holdout_ic is not None and research_oos_ic is not None:
-        holdout_ratio = holdout_ic / research_oos_ic if abs(research_oos_ic) > 1e-8 else float("nan")
+        holdout_ratio = (
+            holdout_ic / research_oos_ic
+            if abs(research_oos_ic) > 1e-8
+            else float("nan")
+        )
         gate_6_passes = holdout_ratio > 0.7 if not np.isnan(holdout_ratio) else False
         gates["gate_6_holdout"] = {
             "description": "Final holdout IC / Research OOS IC > 0.70",

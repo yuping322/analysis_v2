@@ -6,6 +6,7 @@
     run_validation(mode="weekly")
     run_validation(mode="trust-matrix")
 """
+
 from __future__ import annotations
 
 import os
@@ -36,6 +37,7 @@ DEFAULT_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "validatio
 
 def _guess_recent_date() -> str:
     from datetime import timedelta
+
     d = datetime.now() - timedelta(days=3)
     return d.strftime("%Y-%m-%d")
 
@@ -55,7 +57,14 @@ def _pick_sources(method: str) -> list[str]:
 
 
 def _color(val: str, color: str) -> str:
-    codes = {"red": "31", "green": "32", "yellow": "33", "blue": "34", "cyan": "36", "bold": "1"}
+    codes = {
+        "red": "31",
+        "green": "32",
+        "yellow": "33",
+        "blue": "34",
+        "cyan": "36",
+        "bold": "1",
+    }
     c = codes.get(color, "0")
     return f"\033[{c}m{val}\033[m"
 
@@ -69,6 +78,7 @@ def _print_section(title: str, lines: list[str], indent: str = "  "):
 # ---------------------------------------------------------------------------
 # Validation modes
 # ---------------------------------------------------------------------------
+
 
 def run_daily_validation(out_dir: Path) -> int:
     """Daily quick check: 10 stocks × spot check + source availability."""
@@ -98,8 +108,7 @@ def run_daily_validation(out_dir: Path) -> int:
         results: list[Any] = []
         anomalies = []
         for sym in syms:
-            fr = fetch_from_sources(src, config.method, sym,
-                                    end_date=date, count=5)
+            fr = fetch_from_sources(src, config.method, sym, end_date=date, count=5)
             summary = compare_sources(fr, config, symbol=sym)
             results.append(summary)
             bad = [d for d in summary.discrepancies if not d.within_tolerance]
@@ -109,11 +118,13 @@ def run_daily_validation(out_dir: Path) -> int:
                     f"(通过率 {summary.pass_rate:.2%})"
                 )
                 anomaly_count += 1
-        sections.append({
-            "title": f"日线行情抽测 ({date})",
-            "results": results,
-            "anomalies": anomalies,
-        })
+        sections.append(
+            {
+                "title": f"日线行情抽测 ({date})",
+                "results": results,
+                "anomalies": anomalies,
+            }
+        )
 
     # 3. Spot check: valuation (if multiple sources available)
     val_src = _pick_sources("valuation")
@@ -123,8 +134,9 @@ def run_daily_validation(out_dir: Path) -> int:
         results_v = []
         anomalies_v = []
         for sym in syms_v:
-            fr = fetch_from_sources(val_src, config.method, sym,
-                                    start_date=date, end_date=date)
+            fr = fetch_from_sources(
+                val_src, config.method, sym, start_date=date, end_date=date
+            )
             summary = compare_sources(fr, config, symbol=sym)
             results_v.append(summary)
             bad = [d for d in summary.discrepancies if not d.within_tolerance]
@@ -134,31 +146,40 @@ def run_daily_validation(out_dir: Path) -> int:
                     f"(通过率 {summary.pass_rate:.2%})"
                 )
                 anomaly_count += 1
-        sections.append({
-            "title": f"估值抽测 ({date})",
-            "results": results_v,
-            "anomalies": anomalies_v,
-        })
+        sections.append(
+            {
+                "title": f"估值抽测 ({date})",
+                "results": results_v,
+                "anomalies": anomalies_v,
+            }
+        )
 
     # 4. Write report
     report_path = write_spot_check_report(
         sections,
-        str(out_dir / f"daily_validation_{datetime.now().strftime('%Y%m%d_%H%M%S')}.md"),
+        str(
+            out_dir / f"daily_validation_{datetime.now().strftime('%Y%m%d_%H%M%S')}.md"
+        ),
     )
     _print_section("报告已保存", [f"{report_path}"])
 
     # 5. Print summary
-    total_checks = sum(s.total_checks for sec in sections
-                       for s in sec.get("results", []))
-    total_passed = sum(s.passed_checks for sec in sections
-                       for s in sec.get("results", []))
-    total_missing = sum(s.missing_data_count for sec in sections
-                        for s in sec.get("results", []))
+    total_checks = sum(
+        s.total_checks for sec in sections for s in sec.get("results", [])
+    )
+    total_passed = sum(
+        s.passed_checks for sec in sections for s in sec.get("results", [])
+    )
+    total_missing = sum(
+        s.missing_data_count for sec in sections for s in sec.get("results", [])
+    )
     total_val = total_checks - total_missing
     rate = total_passed / total_val if total_val else 1.0
     print(f"\n{'=' * 60}")
-    print(f"验证完成: {total_checks} 项检查, "
-          f"{_color(f'{rate:.2%}', 'green' if rate >= 0.95 else 'yellow')} 通过率")
+    print(
+        f"验证完成: {total_checks} 项检查, "
+        f"{_color(f'{rate:.2%}', 'green' if rate >= 0.95 else 'yellow')} 通过率"
+    )
     print(f"  异常: {anomaly_count} 只股票有问题")
     print(f"  数据缺失: {total_missing}")
     print(f"{'=' * 60}")
@@ -188,8 +209,10 @@ def run_weekly_validation(out_dir: Path) -> int:
         for r in results:
             summary = r["summary"]
             if summary.failed_checks > 0:
-                print(f"  {_color('⚠', 'yellow')} {sym} @ {r['anchor_date']}: "
-                      f"{summary.failed_checks} 项差异")
+                print(
+                    f"  {_color('⚠', 'yellow')} {sym} @ {r['anchor_date']}: "
+                    f"{summary.failed_checks} 项差异"
+                )
                 anomaly_count += 1
             elif not r["has_data"]:
                 print(f"  {_color('⚠', 'yellow')} {sym} @ {r['anchor_date']}: 无数据")
@@ -206,8 +229,10 @@ def run_weekly_validation(out_dir: Path) -> int:
         )
         for pair, info in corr_result.get("correlations", {}).items():
             status = _color("✓", "green") if info.get("pass") else _color("✗", "red")
-            print(f"  {status} {sym} | {pair}: r={info.get('pearson_r', 0):.6f} "
-                  f"(n={info.get('n_overlap', 0)})")
+            print(
+                f"  {status} {sym} | {pair}: r={info.get('pearson_r', 0):.6f} "
+                f"(n={info.get('n_overlap', 0)})"
+            )
             if not info.get("pass"):
                 anomaly_count += 1
 
@@ -215,7 +240,9 @@ def run_weekly_validation(out_dir: Path) -> int:
     print(f"\n{_color('▸', 'cyan')} 生成可信度矩阵")
     matrix = generate_trust_matrix(n_samples=3)
     matrix_md = format_trust_matrix(matrix)
-    matrix_path = out_dir / f"trust_matrix_{datetime.now().strftime('%Y%m%d_%H%M%S')}.md"
+    matrix_path = (
+        out_dir / f"trust_matrix_{datetime.now().strftime('%Y%m%d_%H%M%S')}.md"
+    )
     matrix_path.write_text(matrix_md, encoding="utf-8")
     print(f"  已保存: {matrix_path}")
 
@@ -240,6 +267,7 @@ def run_trust_matrix(out_dir: Path) -> None:
 # Public API
 # ---------------------------------------------------------------------------
 
+
 def run_validation(
     mode: str = "daily",
     output_dir: str = DEFAULT_OUTPUT_DIR,
@@ -252,6 +280,7 @@ def run_validation(
     if no_cache:
         try:
             from analysis_v2.data import DataSourceContext
+
             ds = DataSourceContext.get_data_source()
             if hasattr(ds, "invalidate_cache"):
                 ds.invalidate_cache()

@@ -1,4 +1,5 @@
 """Pipeline runner — sequential and parallel execution engines."""
+
 from __future__ import annotations
 
 import time
@@ -45,13 +46,16 @@ def run_stage_parallel(
             except FutureTimeout:
                 # Build a timeout result manually
                 from ._core import TaskResult
-                results.append(TaskResult(
-                    task_id=task.id,
-                    exit_code=124,
-                    elapsed_seconds=float(timeout),
-                    output="",
-                    error=f"timeout after {timeout}s",
-                ))
+
+                results.append(
+                    TaskResult(
+                        task_id=task.id,
+                        exit_code=124,
+                        elapsed_seconds=float(timeout),
+                        output="",
+                        error=f"timeout after {timeout}s",
+                    )
+                )
     return results, time.perf_counter() - t0
 
 

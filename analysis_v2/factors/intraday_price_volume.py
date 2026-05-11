@@ -6,6 +6,7 @@
 成交量峰度（VolumeKurtosis）等因子。
 基于 5 分钟级别的分时数据，计算价格与成交量的协同特征。
 """
+
 from __future__ import annotations
 
 import pandas as pd
@@ -105,7 +106,9 @@ class VWAPDeviationFactor(FactorBase):
 #         return pd.Series([avg_impact], index=[pd.Timestamp(date_str)])
 
 
-@FactorRegistry.register("amihud_illiquidity", aliases=["amihud_intraday", "日内非流动性"])
+@FactorRegistry.register(
+    "amihud_illiquidity", aliases=["amihud_intraday", "日内非流动性"]
+)
 class AmihudIlliquidityFactor(FactorBase):
     """日内 Amihud 非流动性因子：经典 Amihud 指标的日内版本。"""
 
@@ -164,7 +167,9 @@ class IntradayTurnoverFactor(FactorBase):
 
     name = "intraday_turnover"
     category = "intraday"
-    description = "日内总成交量 / 流通股本（若不可用则用总成交量 / 中位数成交量作为相对换手率）"
+    description = (
+        "日内总成交量 / 流通股本（若不可用则用总成交量 / 中位数成交量作为相对换手率）"
+    )
     detail = (
         "数据来源：基于 AKShare 获取的 5 分钟 K 线数据（get_stock_minute），"
         "使用 volume 列。\n"

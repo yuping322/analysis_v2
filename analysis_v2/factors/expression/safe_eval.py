@@ -7,6 +7,7 @@ Provides two public functions:
 Only arithmetic, comparisons, and whitelisted NumPy function calls are allowed.
 No attribute access, imports, or lambdas.
 """
+
 from __future__ import annotations
 
 import ast
@@ -18,14 +19,39 @@ if TYPE_CHECKING:
     import pandas as pd
 
 _ALLOWED_NODES: set[type] = {
-    ast.Expression, ast.BinOp, ast.UnaryOp, ast.BoolOp, ast.Compare,
-    ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Pow, ast.Mod,
-    ast.USub, ast.UAdd, ast.Not, ast.Invert,
-    ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt, ast.GtE,
-    ast.And, ast.Or,
-    ast.Name, ast.Constant, ast.Load, ast.keyword,
-    ast.Call, ast.Subscript, ast.Slice,
-    ast.Attribute, ast.Tuple, ast.List,
+    ast.Expression,
+    ast.BinOp,
+    ast.UnaryOp,
+    ast.BoolOp,
+    ast.Compare,
+    ast.Add,
+    ast.Sub,
+    ast.Mult,
+    ast.Div,
+    ast.Pow,
+    ast.Mod,
+    ast.USub,
+    ast.UAdd,
+    ast.Not,
+    ast.Invert,
+    ast.Eq,
+    ast.NotEq,
+    ast.Lt,
+    ast.LtE,
+    ast.Gt,
+    ast.GtE,
+    ast.And,
+    ast.Or,
+    ast.Name,
+    ast.Constant,
+    ast.Load,
+    ast.keyword,
+    ast.Call,
+    ast.Subscript,
+    ast.Slice,
+    ast.Attribute,
+    ast.Tuple,
+    ast.List,
 }
 if hasattr(ast, "Index"):
     _ALLOWED_NODES.add(ast.Index)
@@ -44,8 +70,7 @@ def is_safe(expr: str) -> bool:
             if isinstance(node.func, ast.Attribute):
                 # Only np.* calls allowed: np.log, np.exp, etc.
                 if not (
-                    isinstance(node.func.value, ast.Name)
-                    and node.func.value.id == "np"
+                    isinstance(node.func.value, ast.Name) and node.func.value.id == "np"
                 ):
                     return False
             elif not isinstance(node.func, ast.Name):
@@ -53,7 +78,7 @@ def is_safe(expr: str) -> bool:
     return True
 
 
-def eval_on_panel(expr: str, panel: "pd.DataFrame") -> "pd.Series":
+def eval_on_panel(expr: str, panel: pd.DataFrame) -> pd.Series:
     """Evaluate a safe expression against a MultiIndex (date, symbol) panel.
 
     Returns a Series with the same index as panel, or all-NaN Series on failure.
@@ -65,17 +90,19 @@ def eval_on_panel(expr: str, panel: "pd.DataFrame") -> "pd.Series":
         return pd.Series(np.nan, index=panel.index)
 
     safe = {c: panel[c] for c in panel.columns}
-    safe.update({
-        "abs": np.abs,
-        "log": lambda x: np.log(np.abs(x).clip(lower=1e-12)),
-        "sqrt": lambda x: np.sqrt(np.clip(x, lower=0)),
-        "rank": lambda x: x.rank(pct=True),
-        "zscore": lambda x: (x - x.mean()) / (x.std() + 1e-12),
-        "sma": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).mean(),
-        "ema": lambda x, w: x.ewm(span=w, min_periods=max(1, w // 2)).mean(),
-        "std": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).std(),
-        "mean": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).mean(),
-    })
+    safe.update(
+        {
+            "abs": np.abs,
+            "log": lambda x: np.log(np.abs(x).clip(lower=1e-12)),
+            "sqrt": lambda x: np.sqrt(np.clip(x, lower=0)),
+            "rank": lambda x: x.rank(pct=True),
+            "zscore": lambda x: (x - x.mean()) / (x.std() + 1e-12),
+            "sma": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).mean(),
+            "ema": lambda x, w: x.ewm(span=w, min_periods=max(1, w // 2)).mean(),
+            "std": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).std(),
+            "mean": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).mean(),
+        }
+    )
     try:
         result = eval(expr, {"__builtins__": {}}, safe)
         if isinstance(result, pd.Series):

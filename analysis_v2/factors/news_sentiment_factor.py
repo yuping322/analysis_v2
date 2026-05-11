@@ -12,6 +12,7 @@
     from analysis_v2.factors import compute_factor
     score = compute_factor("news_sentiment_score", "000001.XSHE")
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -153,6 +154,7 @@ class NewsSentimentRawFactor(FactorBase):
             return pd.Series(dtype=float)
 
         from ..data.news.entity_linking import stock_name_to_code as _link
+
         df["matched_symbols"] = df["title"].apply(_link)
 
         def _matches_symbol(row, target: str) -> bool:
@@ -166,6 +168,7 @@ class NewsSentimentRawFactor(FactorBase):
             return pd.Series(dtype=float)
 
         from ..data.news.sentiment_scorer import score_sentiment as _score
+
         symbol_news["sentiment_score"] = symbol_news["title"].apply(_score)
         dates = pd.to_datetime(symbol_news["pub_date"]).dt.normalize()
         daily = symbol_news.groupby(dates)["sentiment_score"].mean()

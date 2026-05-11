@@ -1,6 +1,7 @@
 """
 FactorHub Integration Demo — showcases all 6 integrated modules.
 """
+
 import numpy as np
 import pandas as pd
 
@@ -27,15 +28,29 @@ def sample_data():
             low = close * (1 - abs(rng.normal(0, 0.01)))
             o = low + rng.uniform(0, 1) * (high - low)
             vol = rng.integers(100000, 10000000)
-            records.append({"date": d, "symbol": sym, "open": o, "high": high, "low": low, "close": close, "volume": vol})
+            records.append(
+                {
+                    "date": d,
+                    "symbol": sym,
+                    "open": o,
+                    "high": high,
+                    "low": low,
+                    "close": close,
+                    "volume": vol,
+                }
+            )
     return pd.DataFrame(records).set_index(["date", "symbol"])
 
 
 def demo_backtesting(ohlcv):
     df_panel = ohlcv.pivot_table(index="date", columns="symbol", values="close")
     momentum = df_panel.pct_change(5).rank(axis=1)
-    result = single_factor_backtest(ohlcv, momentum, factor_name="momentum", n_quantiles=5)
-    print(f"Backtest — total_return={result.total_return:.4f}, sharpe={result.sharpe_ratio:.2f}")
+    result = single_factor_backtest(
+        ohlcv, momentum, factor_name="momentum", n_quantiles=5
+    )
+    print(
+        f"Backtest — total_return={result.total_return:.4f}, sharpe={result.sharpe_ratio:.2f}"
+    )
 
 
 def demo_formula(ohlcv):
@@ -47,16 +62,20 @@ def demo_formula(ohlcv):
 
 def demo_generator():
     gen = FactorGenerator()
-    exprs = gen.generate_binary_combinations(["close", "volume"], max_depth=2, max_combinations=5)
+    exprs = gen.generate_binary_combinations(
+        ["close", "volume"], max_depth=2, max_combinations=5
+    )
     print(f"Generator — {len(exprs)} expressions: {exprs}")
 
 
 def demo_portfolio():
-    positions = pd.DataFrame({
-        "stock": ["A", "B", "C"],
-        "weight": [0.5, 0.3, 0.2],
-        "industry": ["Tech", "Finance", "Tech"],
-    })
+    positions = pd.DataFrame(
+        {
+            "stock": ["A", "B", "C"],
+            "weight": [0.5, 0.3, 0.2],
+            "industry": ["Tech", "Finance", "Tech"],
+        }
+    )
     exp = calculate_industry_exposure(positions)
     print(f"Portfolio — Tech exposure: {exp['Tech']:.2f}")
 

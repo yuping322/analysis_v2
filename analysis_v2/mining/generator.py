@@ -1,4 +1,5 @@
 """Factor generator — combinatorial factor expression generation."""
+
 from __future__ import annotations
 
 import random
@@ -64,7 +65,9 @@ class FactorGenerator:
             for _ in range(n_extra):
                 selected = random.sample(base_factors, min(3, len(base_factors)))
                 ops = random.sample(list(self.operators.keys()), 2)
-                expr = f"(({selected[0]} {ops[0]} {selected[1]}) {ops[1]} {selected[2]})"
+                expr = (
+                    f"(({selected[0]} {ops[0]} {selected[1]}) {ops[1]} {selected[2]})"
+                )
                 expressions.append(expr)
 
         return expressions[:max_combinations]
@@ -156,9 +159,17 @@ class FactorGenerator:
         n_indicator = max_combinations - n_binary - n_stat
 
         exprs: list[str] = []
-        exprs.extend(self.generate_binary_combinations(base_factors, max_combinations=n_binary))
-        exprs.extend(self.generate_statistical_transforms(base_factors, max_combinations=n_stat))
-        exprs.extend(self.generate_indicator_combinations(base_factors, max_combinations=n_indicator))
+        exprs.extend(
+            self.generate_binary_combinations(base_factors, max_combinations=n_binary)
+        )
+        exprs.extend(
+            self.generate_statistical_transforms(base_factors, max_combinations=n_stat)
+        )
+        exprs.extend(
+            self.generate_indicator_combinations(
+                base_factors, max_combinations=n_indicator
+            )
+        )
 
         random.shuffle(exprs)
         return exprs[:max_combinations]

@@ -48,7 +48,6 @@ analysis_v2 CLI - Main entry point
 """
 
 import argparse
-import logging
 import sys
 
 from .cli_commands import DOMAINS
@@ -60,10 +59,10 @@ def main() -> int:
         prog="analysis-v2",
         description="量化分析与因子研究命令行工具 | 4层架构: data→factor→signal→backtest/timing→research→viz",
     )
-    parser.add_argument("--log-dir", type=str, default=None,
-                        help="per-run 日志目录路径（默认不写文件）")
-    parser.add_argument("--verbose", action="store_true",
-                        help="DEBUG 级别日志")
+    parser.add_argument(
+        "--log-dir", type=str, default=None, help="per-run 日志目录路径（默认不写文件）"
+    )
+    parser.add_argument("--verbose", action="store_true", help="DEBUG 级别日志")
     sub = parser.add_subparsers(dest="domain", required=True)
 
     for mod in DOMAINS:

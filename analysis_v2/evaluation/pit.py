@@ -29,6 +29,7 @@ logger = logging.getLogger(__name__)
 @dataclass
 class PITConfig:
     """Configuration for PIT correction"""
+
     source: str
     typical_lag_days: int
     conservative_lag_days: int
@@ -41,6 +42,7 @@ class PITConfig:
 @dataclass
 class PITValidationResult:
     """Result of PIT correctness validation"""
+
     is_valid: bool
     errors: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
@@ -72,7 +74,9 @@ class PITDatasetBuilder:
         self.utc = pytz.UTC
 
     @classmethod
-    def from_yaml_config(cls, config_path: str, calendar: str = "XNYS") -> PITDatasetBuilder:
+    def from_yaml_config(
+        cls, config_path: str, calendar: str = "XNYS"
+    ) -> PITDatasetBuilder:
         """Create builder from YAML configuration"""
         import yaml
 
@@ -88,12 +92,14 @@ class PITDatasetBuilder:
                 timezone=settings.get("timezone", "UTC"),
                 revision_enabled=settings.get("revision_enabled", False),
                 trap_detection=settings.get("trap_detection", True),
-                comment=settings.get("comment", "")
+                comment=settings.get("comment", ""),
             )
 
         return cls(configs, calendar)
 
-    def _normalize_timezone(self, df: pd.DataFrame, time_columns: list[str]) -> pd.DataFrame:
+    def _normalize_timezone(
+        self, df: pd.DataFrame, time_columns: list[str]
+    ) -> pd.DataFrame:
         """Normalize time columns to UTC timezone"""
         df = df.copy()
 
@@ -153,7 +159,7 @@ class PITDatasetBuilder:
         as_of_date: date,
         source: str,
         use_conservative_lag: bool = True,
-        include_revisions: bool = False
+        include_revisions: bool = False,
     ) -> tuple[pd.DataFrame, PITValidationResult]:
         """
         Build PIT snapshot for a specific date with validation
@@ -172,7 +178,9 @@ class PITDatasetBuilder:
 
         if source not in self.config:
             logger.warning(f"No PIT config for {source}, using defaults")
-            config = PITConfig(source=source, typical_lag_days=1, conservative_lag_days=2)
+            config = PITConfig(
+                source=source, typical_lag_days=1, conservative_lag_days=2
+            )
         else:
             config = self.config[source]
 
@@ -191,7 +199,11 @@ class PITDatasetBuilder:
         )
 
         # Apply lag adjustment
-        lag_days = config.conservative_lag_days if use_conservative_lag else config.typical_lag_days
+        lag_days = (
+            config.conservative_lag_days
+            if use_conservative_lag
+            else config.typical_lag_days
+        )
         cutoff_datetime -= timedelta(days=lag_days)
 
         # Filter available data based on received_at
@@ -200,21 +212,28 @@ class PITDatasetBuilder:
         else:
             # Fallback to as_of_date + lag
             available_data = raw_df[
-                pd.to_datetime(raw_df["as_of_date"]) + timedelta(days=lag_days) <= cutoff_datetime
+                pd.to_datetime(raw_df["as_of_date"]) + timedelta(days=lag_days)
+                <= cutoff_datetime
             ].copy()
 
         if available_data.empty:
-            validation.warnings.append(f"No data available for {as_of_date} after lag adjustment")
+            validation.warnings.append(
+                f"No data available for {as_of_date} after lag adjustment"
+            )
             return pd.DataFrame(), validation
 
         # Handle revisions if enabled
         if config.revision_enabled and include_revisions:
-            available_data: pd.DataFrame = self._resolve_revisions(available_data, source)
+            available_data: pd.DataFrame = self._resolve_revisions(
+                available_data, source
+            )
 
         # Group by entity and take latest available
         if "entity_id" not in available_data.columns:
             available_data = available_data.copy()
-            available_data["entity_id"] = available_data.get("symbol", available_data.index)
+            available_data["entity_id"] = available_data.get(
+                "symbol", available_data.index
+            )
 
         # Sort by temporal priority: received_at desc, then as_of_date desc, then event_time desc
         sort_cols: list[str] = []
@@ -225,12 +244,7 @@ class PITDatasetBuilder:
         available_data = available_data.sort_values(sort_cols, ascending=False)
 
         # Take most recent per entity
-        pit_snapshot = (
-            available_data
-            .groupby("entity_id")
-            .first()
-            .reset_index()
-        )
+        pit_snapshot = available_data.groupby("entity_id").first().reset_index()
 
         # Add PIT metadata
         pit_snapshot["pit_date"] = as_of_date
@@ -240,7 +254,9 @@ class PITDatasetBuilder:
         # Validate for future data leakage
         validation = self._validate_no_leakage(pit_snapshot, raw_df, cutoff_datetime)
 
-        logger.info(f"PIT snapshot for {as_of_date}: {len(pit_snapshot)} entities from {source}")
+        logger.info(
+            f"PIT snapshot for {as_of_date}: {len(pit_snapshot)} entities from {source}"
+        )
 
         return pit_snapshot, validation
 
@@ -263,13 +279,10 @@ class PITDatasetBuilder:
         self,
         pit_snapshot: pd.DataFrame,
         raw_df: pd.DataFrame,
-        cutoff_datetime: datetime
+        cutoff_datetime: datetime,
     ) -> PITValidationResult:
         """Validate that no future data leaked into PIT snapshot"""
-        validation = PITValidationResult(
-            total_records=len(pit_snapshot),
-            is_valid=True
-        )
+        validation = PITValidationResult(total_records=len(pit_snapshot), is_valid=True)
 
         # Check received_at is before cutoff
         if "received_at" in pit_snapshot.columns:
@@ -293,7 +306,7 @@ class PITDatasetBuilder:
         start_date: date,
         end_date: date,
         source: str,
-        use_conservative_lag: bool = True
+        use_conservative_lag: bool = True,
     ) -> tuple[pd.DataFrame, list[PITValidationResult]]:
         """
         Build PIT panel for date range
@@ -303,8 +316,7 @@ class PITDatasetBuilder:
         """
         # Get trading days in range
         trading_days = self.calendar.sessions_in_range(
-            pd.Timestamp(start_date),
-            pd.Timestamp(end_date)
+            pd.Timestamp(start_date), pd.Timestamp(end_date)
         ).date.tolist()
 
         pit_snapshots = []
@@ -327,10 +339,7 @@ class PITDatasetBuilder:
         return panel_df, validations
 
     def validate_pit_correctness(
-        self,
-        pit_panel: pd.DataFrame,
-        future_returns: pd.DataFrame,
-        source: str
+        self, pit_panel: pd.DataFrame, future_returns: pd.DataFrame, source: str
     ) -> PITValidationResult:
         """
         Comprehensive PIT correctness validation
@@ -346,7 +355,7 @@ class PITDatasetBuilder:
             future_returns,
             left_on=["entity_id", "pit_date"],
             right_on=["entity_id", "date"],
-            how="left"
+            how="left",
         )
 
         # Statistical tests for leakage
@@ -367,7 +376,8 @@ class PITDatasetBuilder:
         # Check temporal ordering
         if "received_at" in pit_panel.columns and "pit_date" in pit_panel.columns:
             invalid_order = pit_panel[
-                pit_panel["received_at"] > pd.to_datetime(pit_panel["pit_date"]) + timedelta(days=1)
+                pit_panel["received_at"]
+                > pd.to_datetime(pit_panel["pit_date"]) + timedelta(days=1)
             ]
             if not invalid_order.empty:
                 validation.errors.append(
@@ -388,7 +398,7 @@ DEFAULT_PIT_CONFIGS = {
         timezone="America/New_York",  # US market reporting
         revision_enabled=True,
         trap_detection=True,
-        comment="Financial statements with revision history"
+        comment="Financial statements with revision history",
     ),
     "satellite_imagery": PITConfig(
         source="satellite_imagery",
@@ -397,7 +407,7 @@ DEFAULT_PIT_CONFIGS = {
         timezone="UTC",
         revision_enabled=False,
         trap_detection=False,
-        comment="Satellite data processing lag"
+        comment="Satellite data processing lag",
     ),
     "credit_card": PITConfig(
         source="credit_card",
@@ -406,7 +416,7 @@ DEFAULT_PIT_CONFIGS = {
         timezone="UTC",
         revision_enabled=False,
         trap_detection=True,
-        comment="Transaction settlement delays"
+        comment="Transaction settlement delays",
     ),
     "news_sentiment": PITConfig(
         source="news_sentiment",
@@ -415,6 +425,6 @@ DEFAULT_PIT_CONFIGS = {
         timezone="UTC",
         revision_enabled=False,
         trap_detection=True,
-        comment="Real-time news processing"
-    )
+        comment="Real-time news processing",
+    ),
 }

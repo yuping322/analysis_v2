@@ -1,6 +1,7 @@
 """
 示例：使用 analysis_v2 BacktestFramework 进行回购信号回测
 """
+
 from pathlib import Path
 
 import pandas as pd
@@ -17,11 +18,17 @@ def load_ohlcv_cached(cache_dir: Path) -> pd.DataFrame:
         if len(df) > 0:
             sym = f.stem
             col_map = {
-                "日期": "date", "开盘": "open", "最高": "high",
-                "最低": "low", "收盘": "close",
-                "成交量": "volume", "成交额": "amount",
+                "日期": "date",
+                "开盘": "open",
+                "最高": "high",
+                "最低": "low",
+                "收盘": "close",
+                "成交量": "volume",
+                "成交额": "amount",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" not in df.columns:
                 df = df.reset_index()
             df["date"] = pd.to_datetime(df["date"])

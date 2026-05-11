@@ -5,6 +5,7 @@
     python -m analysis_v2.data_quality.check_coverage --table financial_balance
     python -m analysis_v2.data_quality.check_coverage --min-coverage 95 --table financial_cashflow
 """
+
 import argparse
 from pathlib import Path
 
@@ -17,20 +18,44 @@ DATA_DIR = BASE / "data_cache" / "market_data" / "quarterly"
 TABLES: dict[str, tuple[str, list, float]] = {
     "financial_balance": (
         "financial_balance/data.parquet",
-        ["total_assets", "total_liabilities", "total_equity", "current_assets", "current_liabilities",
-         "equity_parent", "cash_equivalents", "inventory", "accounts_receivable", "fixed_assets"],
+        [
+            "total_assets",
+            "total_liabilities",
+            "total_equity",
+            "current_assets",
+            "current_liabilities",
+            "equity_parent",
+            "cash_equivalents",
+            "inventory",
+            "accounts_receivable",
+            "fixed_assets",
+        ],
         95.0,
     ),
     "financial_income": (
         "financial_income/data.parquet",
-        ["total_revenue", "operating_revenue", "net_profit", "net_profit_parent",
-         "total_profit", "operating_profit", "eps"],
+        [
+            "total_revenue",
+            "operating_revenue",
+            "net_profit",
+            "net_profit_parent",
+            "total_profit",
+            "operating_profit",
+            "eps",
+        ],
         95.0,
     ),
     "financial_cashflow": (
         "financial_cashflow/data.parquet",
-        ["operating_cf", "investing_cf", "financing_cf", "goods_service_cash",
-         "net_increase_cash", "employee_cash", "tax_cash"],
+        [
+            "operating_cf",
+            "investing_cf",
+            "financing_cf",
+            "goods_service_cash",
+            "net_increase_cash",
+            "employee_cash",
+            "tax_cash",
+        ],
         90.0,
     ),
 }
@@ -52,15 +77,31 @@ TABLES_EXTRA: dict[str, tuple[str, list, float]] = {
 ALL_TABLES = {**TABLES, **TABLES_EXTRA}
 
 
-def check_table(table_name: str, path: str, key_cols: list, min_coverage: float) -> dict:
+def check_table(
+    table_name: str, path: str, key_cols: list, min_coverage: float
+) -> dict:
     fp = DATA_DIR / path
     if not fp.exists():
-        return {"table": table_name, "status": "NOT_FOUND", "rows": 0, "symbols": 0, "cols": {}, "min_coverage": min_coverage}
+        return {
+            "table": table_name,
+            "status": "NOT_FOUND",
+            "rows": 0,
+            "symbols": 0,
+            "cols": {},
+            "min_coverage": min_coverage,
+        }
 
     try:
         df = pd.read_parquet(fp)
     except Exception as e:
-        return {"table": table_name, "status": f"ERROR: {e}", "rows": 0, "symbols": 0, "cols": {}, "min_coverage": min_coverage}
+        return {
+            "table": table_name,
+            "status": f"ERROR: {e}",
+            "rows": 0,
+            "symbols": 0,
+            "cols": {},
+            "min_coverage": min_coverage,
+        }
 
     total = len(df)
     n_syms = df["symbol"].nunique() if "symbol" in df.columns else 0
@@ -69,13 +110,27 @@ def check_table(table_name: str, path: str, key_cols: list, min_coverage: float)
 
     for col in key_cols:
         if col not in df.columns:
-            results[col] = {"coverage": 0.0, "nonnull": 0, "total": total, "status": "MISSING"}
+            results[col] = {
+                "coverage": 0.0,
+                "nonnull": 0,
+                "total": total,
+                "status": "MISSING",
+            }
             all_pass = False
             continue
         nn = df[col].notna().sum()
         cov = 100.0 * nn / total if total > 0 else 0.0
-        status = "PASS" if cov >= min_coverage else ("WARN" if cov >= min_coverage * 0.5 else "FAIL")
-        results[col] = {"coverage": round(cov, 1), "nonnull": nn, "total": total, "status": status}
+        status = (
+            "PASS"
+            if cov >= min_coverage
+            else ("WARN" if cov >= min_coverage * 0.5 else "FAIL")
+        )
+        results[col] = {
+            "coverage": round(cov, 1),
+            "nonnull": nn,
+            "total": total,
+            "status": status,
+        }
         if status != "PASS":
             all_pass = False
 
@@ -94,20 +149,28 @@ def report(result: dict, verbose: bool = True):
     def _clr(s):
         return s
 
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print(f"  {result['table']}  ({result['status']})")
-    print(f"  Rows: {result['rows']}, Symbols: {result['symbols']}, Min coverage: {result['min_coverage']}%")
-    print(f"{'='*60}")
+    print(
+        f"  Rows: {result['rows']}, Symbols: {result['symbols']}, Min coverage: {result['min_coverage']}%"
+    )
+    print(f"{'=' * 60}")
     for col, info in result["cols"].items():
         bar = "#" * int(info["coverage"] / 5) + "." * (20 - int(info["coverage"] / 5))
-        print(f"  {col:30s} [{bar}] {info['coverage']:5.1f}%  ({info['nonnull']:>6d}/{info['total']:>6d})  {info['status']}")
+        print(
+            f"  {col:30s} [{bar}] {info['coverage']:5.1f}%  ({info['nonnull']:>6d}/{info['total']:>6d})  {info['status']}"
+        )
     print()
 
 
 def main():
     parser = argparse.ArgumentParser(description="数据覆盖率检查")
-    parser.add_argument("--table", choices=list(ALL_TABLES.keys()) + ["all"], default="all")
-    parser.add_argument("--min-coverage", type=float, default=None, help="覆盖阈值覆盖默认值")
+    parser.add_argument(
+        "--table", choices=list(ALL_TABLES.keys()) + ["all"], default="all"
+    )
+    parser.add_argument(
+        "--min-coverage", type=float, default=None, help="覆盖阈值覆盖默认值"
+    )
     parser.add_argument("--quiet", action="store_true", help="只输出汇总")
     args = parser.parse_args()
 
@@ -123,9 +186,9 @@ def main():
         if result["status"] != "PASS":
             all_pass = False
 
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print(f"  OVERALL: {'ALL PASS' if all_pass else 'SOME FAILURES'}")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
 
     return 0 if all_pass else 1
 

@@ -95,7 +95,9 @@ class Evaluator:
         result = EvaluationResult(factor_name=factor_name)
 
         quality = self._quality_gate.validate_factor(
-            fp, rp, factor_name=factor_name,
+            fp,
+            rp,
+            factor_name=factor_name,
         )
         result.quality_gate = quality
 
@@ -218,7 +220,7 @@ class Evaluator:
             r.win_rate = float((ic_series > 0).mean())
             n = len(ic_series.dropna())
             if n > 0 and ic_series.std() != 0:
-                r.roll_t = r.roll_ic / (ic_series.std() / (n ** 0.5))
+                r.roll_t = r.roll_ic / (ic_series.std() / (n**0.5))
 
         if spread_series is not None and len(spread_series) > 0:
             r.top_std = float(spread_series.std())

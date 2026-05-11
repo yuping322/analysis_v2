@@ -45,6 +45,7 @@ from analysis_v2.indicators.indicators import (
 # Helpers
 # ============================================================================
 
+
 def _series(values, dtype=float):
     """Create a pandas Series from a list of values."""
     return pd.Series(values, dtype=dtype)
@@ -71,6 +72,7 @@ def _ohlc(n=30, base=100.0):
 # ============================================================================
 # MA / EMA / SMA / WMA
 # ============================================================================
+
 
 class TestMA:
     def test_basic_ma_3(self):
@@ -111,6 +113,7 @@ class TestWMA:
 # MACD
 # ============================================================================
 
+
 class TestMACD:
     def test_macd_histogram_formula(self):
         closes = _prices(50)
@@ -122,6 +125,7 @@ class TestMACD:
 # ============================================================================
 # BOLL (Bollinger Bands)
 # ============================================================================
+
 
 class TestBOLL:
     def test_boll_mid_is_ma(self):
@@ -135,6 +139,7 @@ class TestBOLL:
 # RSI
 # ============================================================================
 
+
 class TestRSI:
     def test_rsi_bounds(self):
         _, _, closes, _ = _ohlc(100)
@@ -147,6 +152,7 @@ class TestRSI:
 # ============================================================================
 # KDJ
 # ============================================================================
+
 
 class TestKDJ:
     def test_kd_bounds(self):
@@ -164,6 +170,7 @@ class TestKDJ:
 # WR (Williams %R)
 # ============================================================================
 
+
 class TestWR:
     def test_wr_bounds(self):
         highs, lows, closes, _ = _ohlc(50)
@@ -177,6 +184,7 @@ class TestWR:
 # CCI (Commodity Channel Index)
 # ============================================================================
 
+
 class TestCCI:
     def test_cci_returns_series(self):
         highs, lows, closes, _ = _ohlc(30)
@@ -187,6 +195,7 @@ class TestCCI:
 # ============================================================================
 # ATR (Average True Range)
 # ============================================================================
+
 
 class TestATR:
     def test_atr_constant_hl(self):
@@ -202,6 +211,7 @@ class TestATR:
 # VOLATILITY
 # ============================================================================
 
+
 class TestVolatility:
     def test_volatility_constant_prices(self):
         closes = _series([100.0] * 30)
@@ -212,6 +222,7 @@ class TestVolatility:
 # ============================================================================
 # OBV (On Balance Volume)
 # ============================================================================
+
 
 class TestOBV:
     def test_obv_cumulative(self):
@@ -229,6 +240,7 @@ class TestOBV:
 # VWMA (Volume Weighted Moving Average)
 # ============================================================================
 
+
 class TestVWMA:
     def test_vwma_constant_price_constant_volume(self):
         n = 20
@@ -242,6 +254,7 @@ class TestVWMA:
 # MFI (Money Flow Index)
 # ============================================================================
 
+
 class TestMFI:
     def test_mfi_bounds(self):
         highs, lows, closes, volumes = _ohlc(50)
@@ -254,6 +267,7 @@ class TestMFI:
 # ============================================================================
 # CROSS_UP / CROSS_DOWN
 # ============================================================================
+
 
 class TestCrossUp:
     def test_cross_up_detects_crossover(self):
@@ -278,6 +292,7 @@ class TestCrossDown:
 # ============================================================================
 # HIGHEST / LOWEST / HHV / LLV
 # ============================================================================
+
 
 class TestHighest:
     def test_highest_basic(self):
@@ -317,6 +332,7 @@ class TestLLV:
 # BIAS
 # ============================================================================
 
+
 class TestBIAS:
     def test_bias_formula(self):
         closes = _series([100, 102, 104, 106, 108, 110])
@@ -329,6 +345,7 @@ class TestBIAS:
 # ============================================================================
 # ROC (Rate of Change)
 # ============================================================================
+
 
 class TestROC:
     def test_roc_formula(self):
@@ -343,6 +360,7 @@ class TestROC:
 # MOMENTUM
 # ============================================================================
 
+
 class TestMomentum:
     def test_momentum_formula(self):
         closes = _series([100, 103, 107, 112, 118])
@@ -355,6 +373,7 @@ class TestMomentum:
 # ============================================================================
 # ADX (Average Directional Index)
 # ============================================================================
+
 
 class TestADX:
     def test_adx_di_non_negative(self):
@@ -370,6 +389,7 @@ class TestADX:
 # DMI (Directional Movement Index)
 # ============================================================================
 
+
 class TestDMI:
     def test_dmi_returns_two_series(self):
         highs, lows, closes, _ = _ohlc(30)
@@ -382,6 +402,7 @@ class TestDMI:
 # SAR (Parabolic SAR)
 # ============================================================================
 
+
 class TestSAR:
     def test_sar_returns_series(self):
         highs, lows, closes, _ = _ohlc(30)
@@ -392,6 +413,7 @@ class TestSAR:
 # ============================================================================
 # Integration / Cross-indicator tests
 # ============================================================================
+
 
 class TestIntegration:
     def test_macd_crossover_with_cross_up(self):

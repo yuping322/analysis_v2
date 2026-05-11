@@ -7,6 +7,7 @@
   - 若过滤后候选为空，返回空 DataFrame。
   - 若排序列缺失，按第一个 soft_filter 的列降序兜底；再无则按自然顺序。
 """
+
 from __future__ import annotations
 
 import logging
@@ -23,6 +24,7 @@ logger = logging.getLogger(__name__)
 @dataclass
 class ApplyDiag:
     """一次应用的诊断信息，用于调试与记录搜索时的失败原因。"""
+
     dropped_by: list[str] = field(default_factory=list)
     skipped_rules: list[str] = field(default_factory=list)
     n_input: int = 0
@@ -31,10 +33,9 @@ class ApplyDiag:
     n_output: int = 0
 
 
-def _apply_rules_sequential(df: pd.DataFrame,
-                            rules: list[Rule],
-                            diag: ApplyDiag,
-                            label: str) -> pd.DataFrame:
+def _apply_rules_sequential(
+    df: pd.DataFrame, rules: list[Rule], diag: ApplyDiag, label: str
+) -> pd.DataFrame:
     cur = df
     for r in rules:
         if r.column and r.column not in cur.columns:
@@ -56,8 +57,9 @@ def _apply_rules_sequential(df: pd.DataFrame,
     return cur
 
 
-def _select_topN(df: pd.DataFrame, sort_rule: Rule, n: int,
-                 diag: ApplyDiag) -> pd.DataFrame:
+def _select_topN(
+    df: pd.DataFrame, sort_rule: Rule, n: int, diag: ApplyDiag
+) -> pd.DataFrame:
     if len(df) <= n:
         return df
     if sort_rule is None or not sort_rule.column:
@@ -67,13 +69,12 @@ def _select_topN(df: pd.DataFrame, sort_rule: Rule, n: int,
         diag.skipped_rules.append(f"sort:{sort_rule.column}(missing)")
         return df.head(n)
     ascending = bool(sort_rule.params.get("ascending", False))
-    return df.sort_values(sort_rule.column,
-                          ascending=ascending,
-                          na_position="last").head(n)
+    return df.sort_values(
+        sort_rule.column, ascending=ascending, na_position="last"
+    ).head(n)
 
 
-def apply_strategy(df: pd.DataFrame, strategy: Strategy,
-                   return_diag: bool = False):
+def apply_strategy(df: pd.DataFrame, strategy: Strategy, return_diag: bool = False):
     """
     在一个单日横截面 DataFrame 上应用策略。
     df 至少需要含有 stock_id 列（或索引），以及策略中引用到的列。
@@ -95,13 +96,12 @@ def apply_strategy(df: pd.DataFrame, strategy: Strategy,
     if strategy.stage1_top_pct and 0 < strategy.stage1_top_pct <= 1.0:
         stage1_sort = strategy.stage1_sort or strategy.sort_by
         if stage1_sort and stage1_sort.column in cur.columns:
-            k = max(strategy.n_stocks,
-                    int(len(cur) * strategy.stage1_top_pct))
+            k = max(strategy.n_stocks, int(len(cur) * strategy.stage1_top_pct))
             k = min(k, len(cur))
             ascending = bool(stage1_sort.params.get("ascending", False))
-            cur = cur.sort_values(stage1_sort.column,
-                                  ascending=ascending,
-                                  na_position="last").head(k)
+            cur = cur.sort_values(
+                stage1_sort.column, ascending=ascending, na_position="last"
+            ).head(k)
         else:
             diag.skipped_rules.append("stage1:no_sort_column")
 

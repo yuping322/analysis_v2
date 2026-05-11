@@ -1,4 +1,5 @@
 """简化风险模型代理：控制风格/行业/市值暴露，无需完整协方差矩阵。"""
+
 from __future__ import annotations
 
 import logging
@@ -31,8 +32,14 @@ def compute_portfolio_exposure(
     """
     if exposure_cols is None:
         exposure_cols = [
-            c for c in ["beta", "historical_sigma", "market_cap_tier",
-                         "debt_to_asset_ratio", "roe_ttm"]
+            c
+            for c in [
+                "beta",
+                "historical_sigma",
+                "market_cap_tier",
+                "debt_to_asset_ratio",
+                "roe_ttm",
+            ]
             if c in market.columns
         ]
 
@@ -103,7 +110,9 @@ def cap_sector_exposure(
             out.loc[sector_mask, "weight"] *= scale
             logger.info(
                 "行业约束：%s 权重从 %.1f%% 截断至 %.1f%%",
-                sector, sector_total * 100, max_sector_weight * 100,
+                sector,
+                sector_total * 100,
+                max_sector_weight * 100,
             )
 
     # 重新归一化
@@ -137,4 +146,4 @@ def compute_effective_n(weights: pd.DataFrame) -> float:
     w = w[w > 0]
     if len(w) == 0:
         return 0.0
-    return float(1.0 / (w ** 2).sum())
+    return float(1.0 / (w**2).sum())

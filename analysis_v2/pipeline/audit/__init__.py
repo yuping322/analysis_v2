@@ -1,4 +1,5 @@
 """Audit pipeline — formalizes phase0/preflight → parallel → phase2/dependents."""
+
 from __future__ import annotations
 
 from pathlib import Path

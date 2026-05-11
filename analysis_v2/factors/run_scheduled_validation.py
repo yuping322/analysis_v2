@@ -51,9 +51,7 @@ def main():
             # Run compute()
             # Note: We'll use date range covering our test dates
             result = factor_instance.compute(
-                start_date="2019-12-01",
-                end_date="2021-01-31",
-                securities=[test_symbol]
+                start_date="2019-12-01", end_date="2021-01-31", securities=[test_symbol]
             )
 
             # Validate
@@ -64,17 +62,27 @@ def main():
             if not isinstance(result, (pd.Series, pd.DataFrame)):
                 valid = False
                 issues_found.append(f"Return type invalid: {type(result)}")
-                issues.append({"priority": "P1", "factor": factor_name, "issue": f"Invalid return type {type(result)}"})
+                issues.append(
+                    {
+                        "priority": "P1",
+                        "factor": factor_name,
+                        "issue": f"Invalid return type {type(result)}",
+                    }
+                )
 
             # Check if result is empty
             if isinstance(result, pd.DataFrame) and result.empty:
                 valid = False
                 issues_found.append("Result is empty DataFrame")
-                issues.append({"priority": "P1", "factor": factor_name, "issue": "Empty result"})
+                issues.append(
+                    {"priority": "P1", "factor": factor_name, "issue": "Empty result"}
+                )
             if isinstance(result, pd.Series) and result.empty:
                 valid = False
                 issues_found.append("Result is empty Series")
-                issues.append({"priority": "P1", "factor": factor_name, "issue": "Empty result"})
+                issues.append(
+                    {"priority": "P1", "factor": factor_name, "issue": "Empty result"}
+                )
 
             # Check NaN ratio (if not empty)
             if valid:
@@ -86,28 +94,49 @@ def main():
                 # Skip financial factors for strict NaN check? For now just check
                 if nan_ratio > 0.5:
                     issues_found.append(f"High NaN ratio: {nan_ratio:.2%}")
-                    issues.append({"priority": "P2", "factor": factor_name, "issue": f"High NaN ratio {nan_ratio:.2%}"})
+                    issues.append(
+                        {
+                            "priority": "P2",
+                            "factor": factor_name,
+                            "issue": f"High NaN ratio {nan_ratio:.2%}",
+                        }
+                    )
 
-            results.append({
-                "factor": factor_name,
-                "status": "PASS" if valid else "FAIL",
-                "issues": "; ".join(issues_found),
-                "category": factor_info.get("category", "unknown")
-            })
+            results.append(
+                {
+                    "factor": factor_name,
+                    "status": "PASS" if valid else "FAIL",
+                    "issues": "; ".join(issues_found),
+                    "category": factor_info.get("category", "unknown"),
+                }
+            )
 
         except Exception as e:
             print(f"Factor {factor_name} failed with exception: {e}")
-            results.append({
-                "factor": factor_name,
-                "status": "FAIL",
-                "issues": f"Exception: {e!s}",
-                "category": factor_info.get("category", "unknown")
-            })
-            issues.append({"priority": "P0", "factor": factor_name, "issue": f"Exception: {e!s}"})
+            results.append(
+                {
+                    "factor": factor_name,
+                    "status": "FAIL",
+                    "issues": f"Exception: {e!s}",
+                    "category": factor_info.get("category", "unknown"),
+                }
+            )
+            issues.append(
+                {"priority": "P0", "factor": factor_name, "issue": f"Exception: {e!s}"}
+            )
 
     # Generate report
     report_name = f"factor-validation-{datetime.now().strftime('%Y-%m-%d-%H%M')}.md"
-    report_path = os.path.join(os.path.dirname(__file__), "..", "..", "..", "data_cache", "temp", "validation", report_name)
+    report_path = os.path.join(
+        os.path.dirname(__file__),
+        "..",
+        "..",
+        "..",
+        "data_cache",
+        "temp",
+        "validation",
+        report_name,
+    )
     os.makedirs(os.path.dirname(report_path), exist_ok=True)
 
     with open(report_path, "w", encoding="utf-8") as f:
@@ -128,12 +157,15 @@ def main():
             # Sort by priority: P0 > P1 > P2
             priority_order = {"P0": 0, "P1": 1, "P2": 2}
             df_issues["priority_order"] = df_issues["priority"].map(priority_order)
-            df_issues = df_issues.sort_values("priority_order").drop("priority_order", axis=1)
+            df_issues = df_issues.sort_values("priority_order").drop(
+                "priority_order", axis=1
+            )
             f.write(df_issues.to_markdown(index=False))
         else:
             f.write("✅ 未发现问题！\n")
 
     print(f"\nReport saved to: {report_path}")
+
 
 if __name__ == "__main__":
     main()

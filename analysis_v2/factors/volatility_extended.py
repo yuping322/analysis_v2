@@ -4,6 +4,7 @@
 Parkinson、Garman-Klass 等高效波动率估计，以及下行风险、VaR、多周期年化波动率。
 涵盖高频波动率估计方法、尾部风险度量及不同时间窗口的历史波动率。
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -34,9 +35,7 @@ class ATRNormFactor(FactorBase):
         "使用场景/局限：跨股票波动率横向比较（消除了价格尺度差异）；适用于止损设定、仓位管理；极端低价股因分母小可能导致值偏高"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -48,7 +47,11 @@ class ATRNormFactor(FactorBase):
         from ..indicators import atr
 
         atr_val = atr(df["high"], df["low"], df["close"], 14)
-        result = safe_divide(atr_val, df["close"]).clip(lower=0, upper=1).replace([np.inf, -np.inf], np.nan)
+        result = (
+            safe_divide(atr_val, df["close"])
+            .clip(lower=0, upper=1)
+            .replace([np.inf, -np.inf], np.nan)
+        )
         return _trim_result(result, count)
 
 
@@ -71,9 +74,7 @@ class ParkinsonVol20Factor(FactorBase):
         "使用场景/局限：比收盘价波动率更高效，适用于包含日内极值信息的波动率估计；在趋势市中可能低估真实波动（因忽略跳空）"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -110,9 +111,7 @@ class GarmanKlassVol20Factor(FactorBase):
         "使用场景/局限：最有效的OHLC波动率估计量之一，适用于量化研究中的波动率建模；在开盘跳空较大时仍有偏差"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -151,9 +150,7 @@ class DownsideRiskFactor(FactorBase):
         "使用场景/局限：风险预算、下行风险规避策略、Sortino比率计算组件；窗口较短时估计不稳定，建议结合较长周期使用"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -197,9 +194,7 @@ class VaR95_20Factor(FactorBase):
         "使用场景/局限：风险限额设定、组合风险监控；历史模拟法假设历史分布可重复，极端行情下VaR可能低估尾部风险"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -221,7 +216,9 @@ class VaR95_20Factor(FactorBase):
                 return np.nan
             return pd.Series(valid).quantile(0.05)
 
-        result = returns.rolling(window=20, min_periods=20).apply(_safe_quantile, raw=False)
+        result = returns.rolling(window=20, min_periods=20).apply(
+            _safe_quantile, raw=False
+        )
         return _trim_result(result, count)
 
 
@@ -244,9 +241,7 @@ class Volatility20Factor(FactorBase):
         "使用场景/局限：短期波动率度量，用于风险评价、波动率择时；窗口较短，对突发事件反应灵敏但噪音较大"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -277,9 +272,7 @@ class Volatility60Factor(FactorBase):
         "使用场景/局限：中期波动率度量，用于组合风险预算、波动率趋势判断；相比20日更平滑，但滞后性更大"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -310,9 +303,7 @@ class Volatility120Factor(FactorBase):
         "使用场景/局限：中长期波动率度量，用于大类资产配置、波动率长期趋势研判；对短期突变反应迟钝"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -343,9 +334,7 @@ class Volatility250Factor(FactorBase):
         "使用场景/局限：长期波动率度量，用于因子风险模型、长期资本成本估算、衍生品定价参考；对近期波动变化最不敏感"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
         df = self.data_source.get_stock_daily(

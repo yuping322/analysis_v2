@@ -77,9 +77,9 @@ def block_bootstrap_ic_test(
         # Moving block bootstrap
         n_blocks = int(np.ceil(n / block_size))
         start_indices = rng.integers(0, max(1, n - block_size + 1), size=n_blocks)
-        bootstrap_sample = np.concatenate([
-            values[i:i + block_size] for i in start_indices
-        ])[:n]
+        bootstrap_sample = np.concatenate(
+            [values[i : i + block_size] for i in start_indices]
+        )[:n]
         bootstrap_means.append(float(np.mean(bootstrap_sample)))
 
     bootstrap_means_arr = np.array(bootstrap_means)
@@ -134,7 +134,7 @@ def benjamini_hochberg_correction(
     # 找到最大的 k 使得 p_(k) <= k/m * alpha
     if rejected_sorted.any():
         max_k = np.where(rejected_sorted)[0].max()
-        rejected_sorted[:max_k + 1] = True
+        rejected_sorted[: max_k + 1] = True
 
     # 还原原始顺序
     rejected = np.zeros(n, dtype=bool)

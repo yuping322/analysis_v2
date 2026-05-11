@@ -44,7 +44,9 @@ class BacktestValidator:
             return
 
         n_rows = len(ohlcv)
-        if "close" in ohlcv.columns or (isinstance(ohlcv.index, pd.MultiIndex) and "close" in ohlcv.columns):
+        if "close" in ohlcv.columns or (
+            isinstance(ohlcv.index, pd.MultiIndex) and "close" in ohlcv.columns
+        ):
             close = ohlcv["close"]
         else:
             close = ohlcv.iloc[:, 0] if ohlcv.shape[1] > 0 else pd.Series(dtype=float)
@@ -53,7 +55,11 @@ class BacktestValidator:
         if nan_ratio > 0.5:
             self._errors.append(f"OHLCV close has {nan_ratio:.1%} NaN values")
 
-        if close.eq(0).all().all() if isinstance(close, pd.DataFrame) else close.eq(0).all():
+        if (
+            close.eq(0).all().all()
+            if isinstance(close, pd.DataFrame)
+            else close.eq(0).all()
+        ):
             self._errors.append("OHLCV close prices are all zero")
 
         if not isinstance(ohlcv.index, pd.MultiIndex):
@@ -87,11 +93,15 @@ class BacktestValidator:
         if inf_count > 0:
             self._warnings.append(f"Factor contains {inf_count} infinite values")
 
-    def validate_benchmark(self, benchmark: pd.Series | None, ohlcv: pd.DataFrame) -> None:
+    def validate_benchmark(
+        self, benchmark: pd.Series | None, ohlcv: pd.DataFrame
+    ) -> None:
         if benchmark is None:
             return
         if benchmark.empty:
-            self._warnings.append("Benchmark series is empty, skipping benchmark comparison")
+            self._warnings.append(
+                "Benchmark series is empty, skipping benchmark comparison"
+            )
             return
         nan_ratio = benchmark.isna().mean()
         if nan_ratio > 0.5:
@@ -108,7 +118,9 @@ class BacktestValidator:
         if direction not in ("long", "short", "both"):
             self._errors.append(f"Invalid direction: {direction}")
 
-    def check_survivorship_bias(self, ohlcv: pd.DataFrame, universe: list[str] | None = None) -> None:
+    def check_survivorship_bias(
+        self, ohlcv: pd.DataFrame, universe: list[str] | None = None
+    ) -> None:
         if isinstance(ohlcv.index, pd.MultiIndex):
             try:
                 symbols_per_date = ohlcv.groupby(level="date").size()

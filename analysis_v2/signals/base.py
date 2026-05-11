@@ -1,6 +1,7 @@
 """
 信号检测基类
 """
+
 from __future__ import annotations
 
 import logging
@@ -17,12 +18,14 @@ logger = logging.getLogger(__name__)
 # SignalRegistry - 全局信号注册表
 # =====================================================================
 
+
 class SignalRegistry:
     """全局信号注册表。
 
     所有继承 SignalBase 的类自动注册到此注册表。
     支持按名称、时间框架、标签等条件查询。
     """
+
     _registry: dict[str, type[SignalBase]] = {}
 
     @classmethod
@@ -35,8 +38,10 @@ class SignalRegistry:
     @classmethod
     def get(cls, name: str) -> type[SignalBase]:
         if name not in cls._registry:
-            raise KeyError(f"Signal '{name}' not registered. "
-                           f"Available: {', '.join(sorted(cls._registry.keys()))}")
+            raise KeyError(
+                f"Signal '{name}' not registered. "
+                f"Available: {', '.join(sorted(cls._registry.keys()))}"
+            )
         return cls._registry[name]
 
     @classmethod
@@ -46,33 +51,40 @@ class SignalRegistry:
     @classmethod
     def list_by_type(cls, signal_type: str) -> list[str]:
         return sorted(
-            n for n, c in cls._registry.items()
+            n
+            for n, c in cls._registry.items()
             if getattr(c, "signal_type", "") == signal_type
         )
 
     @classmethod
     def list_by_timeframe(cls, timeframe: str) -> list[str]:
         return sorted(
-            n for n, c in cls._registry.items()
+            n
+            for n, c in cls._registry.items()
             if getattr(c, "timeframe", "daily") == timeframe
         )
 
     @classmethod
     def list_by_tags(cls, *tags: str) -> list[str]:
         return sorted(
-            n for n, c in cls._registry.items()
+            n
+            for n, c in cls._registry.items()
             if set(tags).issubset(set(getattr(c, "tags", [])))
         )
 
     @classmethod
     def by_timeframe(cls, timeframe: str) -> list[type[SignalBase]]:
-        return [c for c in cls._registry.values()
-                if getattr(c, "timeframe", "daily") == timeframe]
+        return [
+            c
+            for c in cls._registry.values()
+            if getattr(c, "timeframe", "daily") == timeframe
+        ]
 
 
 # =====================================================================
 # SignalBase - 信号基类
 # =====================================================================
+
 
 class SignalBase(ABC):
     """
@@ -97,11 +109,7 @@ class SignalBase(ABC):
         self._data_source = data_source
 
     @abstractmethod
-    def detect(
-        self,
-        symbol: str,
-        end_date: str | None = None
-    ) -> pd.DataFrame:
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         pass
 
     @property
@@ -110,10 +118,12 @@ class SignalBase(ABC):
             import warnings
 
             from ..data.abstract_data_source import DataSourceContext
+
             warnings.warn(
                 "SignalBase.data_source falling back to DataSourceContext. "
                 "Pass data_source explicitly via constructor.",
-                DeprecationWarning, stacklevel=2,
+                DeprecationWarning,
+                stacklevel=2,
             )
             self._data_source = DataSourceContext.get_data_source()
         return self._data_source
@@ -122,14 +132,14 @@ class SignalBase(ABC):
 class SignalDetector:
     """
     信号检测器
-    
+
     管理多个信号的检测。
-    
+
     使用示例:
         detector = SignalDetector()
         detector.register(MACrossSignal(fast=5, slow=20))
         detector.register(RSISignal(overbought=70, oversold=30))
-        
+
         signals = detector.detect("ma_cross", "000001.SZ")
         all_signals = detector.detect_all("000001.SZ")
     """
@@ -140,7 +150,7 @@ class SignalDetector:
     def register(self, signal: SignalBase) -> None:
         """
         注册信号
-        
+
         Args:
             signal: 信号实例
         """
@@ -151,19 +161,16 @@ class SignalDetector:
         self._signals.pop(name, None)
 
     def detect(
-        self,
-        signal_name: str,
-        symbol: str,
-        end_date: str | None = None
+        self, signal_name: str, symbol: str, end_date: str | None = None
     ) -> pd.DataFrame:
         """
         检测指定信号
-        
+
         Args:
             signal_name: 信号名称
             symbol: 股票代码
             end_date: 结束日期
-        
+
         Returns:
             信号DataFrame
         """
@@ -172,18 +179,14 @@ class SignalDetector:
             raise ValueError(f"Unknown signal: {signal_name}")
         return signal.detect(symbol, end_date)
 
-    def detect_all(
-        self,
-        symbol: str,
-        end_date: str | None = None
-    ) -> pd.DataFrame:
+    def detect_all(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         """
         检测所有已注册的信号
-        
+
         Args:
             symbol: 股票代码
             end_date: 结束日期
-        
+
         Returns:
             所有信号合并后的DataFrame
         """
@@ -196,7 +199,9 @@ class SignalDetector:
                     df["signal_name"] = name
                 return df if not df.empty else pd.DataFrame()
             except Exception as e:
-                logger.warning("Signal detection failed for %s on %s: %s", name, symbol, e)
+                logger.warning(
+                    "Signal detection failed for %s on %s: %s", name, symbol, e
+                )
                 return pd.DataFrame()
 
         results = []
@@ -208,7 +213,9 @@ class SignalDetector:
                     df["signal_name"] = name
                     results.append(df)
             except Exception as e:
-                logger.warning("Signal detection failed for %s on %s: %s", name, symbol, e)
+                logger.warning(
+                    "Signal detection failed for %s on %s: %s", name, symbol, e
+                )
 
         if results:
             return pd.concat(results, ignore_index=True)

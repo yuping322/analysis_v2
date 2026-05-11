@@ -56,98 +56,180 @@ class DataNormalizer:
         # 1a. 中文列名 → 英文列名映射（东方财富等API返回中文列名）
         _CHINESE_COL_MAP = {
             # 通用
-            "股票代码": "symbol", "代码": "symbol", "SECURITY_CODE": "symbol",
-            "股票简称": "name", "名称": "name", "股票名称": "name",
-            "日期": "date", "交易日期": "date", "上榜日": "date",
+            "股票代码": "symbol",
+            "代码": "symbol",
+            "SECURITY_CODE": "symbol",
+            "股票简称": "name",
+            "名称": "name",
+            "股票名称": "name",
+            "日期": "date",
+            "交易日期": "date",
+            "上榜日": "date",
             # block_trade 大宗交易
-            "证券代码": "symbol", "成交价": "price", "成交总量": "volume",
-            "成交总额": "amount", "折溢率": "premium_rate",
-            "买方营业部": "buyer_broker", "卖方营业部": "seller_broker",
+            "证券代码": "symbol",
+            "成交价": "price",
+            "成交总量": "volume",
+            "成交总额": "amount",
+            "折溢率": "premium_rate",
+            "买方营业部": "buyer_broker",
+            "卖方营业部": "seller_broker",
             # dragon_tiger 龙虎榜
-            "龙虎榜净买额": "net_amount", "龙虎榜买入额": "buy_amount",
-            "龙虎榜卖出额": "sell_amount", "上榜原因": "reason",
-            "净买额": "net_amount", "买入额": "buy_amount", "卖出额": "sell_amount",
+            "龙虎榜净买额": "net_amount",
+            "龙虎榜买入额": "buy_amount",
+            "龙虎榜卖出额": "sell_amount",
+            "上榜原因": "reason",
+            "净买额": "net_amount",
+            "买入额": "buy_amount",
+            "卖出额": "sell_amount",
             # ah_premium AH股溢价
-            "A股代码": "symbol", "A股简称": "a_name", "A股价格": "a_price",
-            "H股代码": "h_symbol", "H股简称": "h_name", "H股价格": "h_price",
+            "A股代码": "symbol",
+            "A股简称": "a_name",
+            "A股价格": "a_price",
+            "H股代码": "h_symbol",
+            "H股简称": "h_name",
+            "H股价格": "h_price",
             "AH溢价": "premium_rate",
             # industry_daily 行业日度数据
-            "开盘": "open", "最高": "high", "最低": "low", "收盘": "close",
-            "成交量": "volume", "成交额": "amount", "涨跌幅": "change_pct",
+            "开盘": "open",
+            "最高": "high",
+            "最低": "low",
+            "收盘": "close",
+            "成交量": "volume",
+            "成交额": "amount",
+            "涨跌幅": "change_pct",
             # market_spot 市场快照
-            "总市值": "market_cap", "流通市值": "circulating_market_cap",
-            "市盈率": "pe_ratio", "市净率": "pb_ratio", "换手率": "turnover_rate",
+            "总市值": "market_cap",
+            "流通市值": "circulating_market_cap",
+            "市盈率": "pe_ratio",
+            "市净率": "pb_ratio",
+            "换手率": "turnover_rate",
             # money_flow 资金流向
-            "净流入": "net_inflow", "小单净流入": "net_inflow_small",
-            "中单净流入": "net_inflow_medium", "大单净流入": "net_inflow_large",
+            "净流入": "net_inflow",
+            "小单净流入": "net_inflow_small",
+            "中单净流入": "net_inflow_medium",
+            "大单净流入": "net_inflow_large",
             "超大单净流入": "net_inflow_super",
             # north_money 北向资金
-            "北向资金": "north_net_inflow", "南向资金": "south_net_inflow",
+            "北向资金": "north_net_inflow",
+            "南向资金": "south_net_inflow",
             # margin_trading 融资融券
-            "融资余额": "margin_balance", "融资买入额": "margin_buy",
-            "融资偿还额": "margin_repay", "融券余量": "short_balance",
+            "融资余额": "margin_balance",
+            "融资买入额": "margin_buy",
+            "融资偿还额": "margin_repay",
+            "融券余量": "short_balance",
             "融券卖出量": "short_sell",
             # limit_data 涨跌停
-            "涨停次数": "limit_times", "首次封板时间": "first_time",
-            "最后封板时间": "last_time", "封板资金": "float_mkt_cap",
+            "涨停次数": "limit_times",
+            "首次封板时间": "first_time",
+            "最后封板时间": "last_time",
+            "封板资金": "float_mkt_cap",
             # bond_yield 国债收益率
-            "1年": "yield_1y", "5年": "yield_5y", "10年": "yield_10y", "30年": "yield_30y",
-            "1Y": "yield_1y", "5Y": "yield_5y", "10Y": "yield_10y", "30Y": "yield_30y",
+            "1年": "yield_1y",
+            "5年": "yield_5y",
+            "10年": "yield_10y",
+            "30年": "yield_30y",
+            "1Y": "yield_1y",
+            "5Y": "yield_5y",
+            "10Y": "yield_10y",
+            "30Y": "yield_30y",
             # index_daily 指数日线
-            "开盘价": "open", "最高价": "high", "最低价": "low", "收盘价": "close",
-            "指数代码": "index_code", "涨跌额": "change",
-            "成交股数": "volume", "成交金额": "amount",
+            "开盘价": "open",
+            "最高价": "high",
+            "最低价": "low",
+            "收盘价": "close",
+            "指数代码": "index_code",
+            "涨跌额": "change",
+            "成交股数": "volume",
+            "成交金额": "amount",
             # stock_daily 股票日线
-            "开盘点位": "open", "最高点位": "high", "最低点位": "low", "收盘点位": "close",
+            "开盘点位": "open",
+            "最高点位": "high",
+            "最低点位": "low",
+            "收盘点位": "close",
             # 龙虎榜统计/明细
-            "营业部": "broker", "类型": "type", "买方": "buy", "卖方": "sell",
-            "买方机构次数": "buy_institution_count", "卖方机构次数": "sell_institution_count",
-            "机构买入净额": "institution_net_amount", "机构买入总额": "institution_buy_amount",
+            "营业部": "broker",
+            "类型": "type",
+            "买方": "buy",
+            "卖方": "sell",
+            "买方机构次数": "buy_institution_count",
+            "卖方机构次数": "sell_institution_count",
+            "机构买入净额": "institution_net_amount",
+            "机构买入总额": "institution_buy_amount",
             "机构卖出总额": "institution_sell_amount",
             # 股票信息
-            "上市日期": "list_date", "退市日期": "delist_date",
-            "特殊标识": "special_name", "行业": "industry",
+            "上市日期": "list_date",
+            "退市日期": "delist_date",
+            "特殊标识": "special_name",
+            "行业": "industry",
             # 板块与概念
-            "板块代码": "concept_code", "板块名称": "concept_name",
+            "板块代码": "concept_code",
+            "板块名称": "concept_name",
             # 财务数据
-            "净利润": "net_profit", "营业收入": "operating_revenue", "营业利润": "operating_profit",
+            "净利润": "net_profit",
+            "营业收入": "operating_revenue",
+            "营业利润": "operating_profit",
             # goodwill 商誉
-            "商誉": "goodwill", "商誉占净资产比例": "goodwill_ratio",
-            "商誉减值": "goodwill_impairment", "上年商誉": "goodwill_prior",
+            "商誉": "goodwill",
+            "商誉占净资产比例": "goodwill_ratio",
+            "商誉减值": "goodwill_impairment",
+            "上年商誉": "goodwill_prior",
             # 业绩快报 (performance_express: ak.stock_yjkb_em 返回带连字符的列名)
-            "营业收入-营业收入": "operating_revenue", "净利润-净利润": "net_profit",
-            "营业收入-去年同期": "operating_revenue_last", "净利润-去年同期": "net_profit_last",
+            "营业收入-营业收入": "operating_revenue",
+            "净利润-净利润": "net_profit",
+            "营业收入-去年同期": "operating_revenue_last",
+            "净利润-去年同期": "net_profit_last",
             # 业绩预告 (performance_forecast: ak.stock_yjyg_em)
-            "预告类型": "forecast_type", "预测数值": "net_profit_lower",
+            "预告类型": "forecast_type",
+            "预测数值": "net_profit_lower",
             "业绩变动幅度": "change_ratio_lower",
-            "业绩变动原因": "change_reason", "预测指标": "period",
-            "资产总计": "total_assets", "负债合计": "total_liabilities",
-            "流动资产合计": "current_assets", "流动负债合计": "current_liabilities",
+            "业绩变动原因": "change_reason",
+            "预测指标": "period",
+            "资产总计": "total_assets",
+            "负债合计": "total_liabilities",
+            "流动资产合计": "current_assets",
+            "流动负债合计": "current_liabilities",
             "流动负债": "current_liabilities",
-            "固定资产净额": "fixed_assets", "固定资产合计": "fixed_assets",
+            "固定资产净额": "fixed_assets",
+            "固定资产合计": "fixed_assets",
             "在建工程合计": "construction_in_progress",
-            "每股收益": "eps", "每股净资产": "bps", "净资产收益率": "roe",
-            "销售毛利率": "gross_margin", "净利润率": "net_margin",
+            "每股收益": "eps",
+            "每股净资产": "bps",
+            "净资产收益率": "roe",
+            "销售毛利率": "gross_margin",
+            "净利润率": "net_margin",
             # 股东数据
-            "股东人数": "num_shareholders", "股东户数": "num_shareholders",
-            "户均持股数": "avg_hold_shares", "户均持股变化": "num_shareholders_change",
+            "股东人数": "num_shareholders",
+            "股东户数": "num_shareholders",
+            "户均持股数": "avg_hold_shares",
+            "户均持股变化": "num_shareholders_change",
             # 股权质押
-            "质押数量": "pledge_shares", "质押比例": "pledge_ratio",
-            "占流通股本比例": "float_pledge_ratio", "未解押股权质押数量": "unreleased_pledge_shares",
+            "质押数量": "pledge_shares",
+            "质押比例": "pledge_ratio",
+            "占流通股本比例": "float_pledge_ratio",
+            "未解押股权质押数量": "unreleased_pledge_shares",
             # 股份解禁
-            "解禁数量": "release_shares", "解禁市值": "release_market_value",
-            "占流通市值比例": "release_ratio", "实际解禁数量": "release_shares",
+            "解禁数量": "release_shares",
+            "解禁市值": "release_market_value",
+            "占流通市值比例": "release_ratio",
+            "实际解禁数量": "release_shares",
             # 回购
-            "回购价格": "repurchase_price", "回购数量": "repurchase_shares",
-            "回购金额": "repurchase_amount", "回购状态": "status",
+            "回购价格": "repurchase_price",
+            "回购数量": "repurchase_shares",
+            "回购金额": "repurchase_amount",
+            "回购状态": "status",
             # 定向增发
-            "增发价格": "issue_price", "增发数量": "issue_shares",
-            "募集资金": "raised_amount", "锁定期": "lock_period",
+            "增发价格": "issue_price",
+            "增发数量": "issue_shares",
+            "募集资金": "raised_amount",
+            "锁定期": "lock_period",
             # 机构调研
-            "调研机构数量": "org_count", "参会方式": "meet_type",
-            "接待人员": "staff", "接待地点": "location",
+            "调研机构数量": "org_count",
+            "参会方式": "meet_type",
+            "接待人员": "staff",
+            "接待地点": "location",
             "公告日期": "announce_date",
-            "解禁时间": "release_date", "解禁前一交易日收盘价": "release_price",
+            "解禁时间": "release_date",
+            "解禁前一交易日收盘价": "release_price",
             "实际解禁市值": "release_market_value",
             "占解禁前流通市值比例": "release_ratio",
             "限售股类型": "share_type",
@@ -205,7 +287,11 @@ class DataNormalizer:
         _rename = {}
         _seen_targets = set()
         for k, v in _CHINESE_COL_MAP.items():
-            if k in result.columns and v not in _seen_targets and v not in result.columns:
+            if (
+                k in result.columns
+                and v not in _seen_targets
+                and v not in result.columns
+            ):
                 _rename[k] = v
                 _seen_targets.add(v)
         result = result.rename(columns=_rename)
@@ -236,7 +322,11 @@ class DataNormalizer:
             "fetch_date": "fetch_date",
         }
         for target_col, _ in date_aliases.items():
-            if target_col in schema_def.schema and "date" in result.columns and target_col not in result.columns:
+            if (
+                target_col in schema_def.schema
+                and "date" in result.columns
+                and target_col not in result.columns
+            ):
                 result = result.rename(columns={"date": target_col})
                 break
 
@@ -256,17 +346,35 @@ class DataNormalizer:
                 result = result.rename(columns=_limit_renames)
 
         # 1d. concept_list: 计算 stock_count (上涨家数 + 下跌家数)
-        if table_name == "concept_list" and "上涨家数" in result.columns and "下跌家数" in result.columns:
+        if (
+            table_name == "concept_list"
+            and "上涨家数" in result.columns
+            and "下跌家数" in result.columns
+        ):
             up = result["上涨家数"].fillna(0).astype("int64")
             down = result["下跌家数"].fillna(0).astype("int64")
             result["stock_count"] = up + down
 
         # 1e. performance_forecast: API returns single values, copy lower→upper when upper is NaN
         if table_name == "performance_forecast":
-            if "net_profit_upper" in result.columns and result["net_profit_upper"].isna().all():
-                result["net_profit_upper"] = result["net_profit_lower"] if "net_profit_lower" in result.columns else pd.NA
-            if "change_ratio_upper" in result.columns and result["change_ratio_upper"].isna().all():
-                result["change_ratio_upper"] = result["change_ratio_lower"] if "change_ratio_lower" in result.columns else pd.NA
+            if (
+                "net_profit_upper" in result.columns
+                and result["net_profit_upper"].isna().all()
+            ):
+                result["net_profit_upper"] = (
+                    result["net_profit_lower"]
+                    if "net_profit_lower" in result.columns
+                    else pd.NA
+                )
+            if (
+                "change_ratio_upper" in result.columns
+                and result["change_ratio_upper"].isna().all()
+            ):
+                result["change_ratio_upper"] = (
+                    result["change_ratio_lower"]
+                    if "change_ratio_lower" in result.columns
+                    else pd.NA
+                )
 
         # 1f. ETF / LOF / 可转债列表列名映射（Tushare → Schema）
         _ts_col_map = {}
@@ -275,20 +383,40 @@ class DataNormalizer:
         elif table_name == "lof_list":
             _ts_col_map = {"ts_code": "lof_code", "list_date": "listing_date"}
         elif table_name == "convert_bond_list":
-            _ts_col_map = {"ts_code": "bond_code", "st_code": "stock_code", "st_name": "stock_name", "list_date": "listing_date"}
+            _ts_col_map = {
+                "ts_code": "bond_code",
+                "st_code": "stock_code",
+                "st_name": "stock_name",
+                "list_date": "listing_date",
+            }
         elif table_name == "name_history":
             _ts_col_map = {"change_date": "effective_date"}
         elif table_name == "top10_float_shareholders":
             _ts_col_map = {"trade_date": "date"}
         if _ts_col_map:
-            rename_map = {k: v for k, v in _ts_col_map.items() if k in result.columns and v not in result.columns}
+            rename_map = {
+                k: v
+                for k, v in _ts_col_map.items()
+                if k in result.columns and v not in result.columns
+            }
             if rename_map:
                 result = result.rename(columns=rename_map)
 
         # 1g. 自动补充 fetch_date（meta 类型的表）
-        fetch_date_cols = ("etf_list", "lof_list", "convert_bond_list", "concept_list", "concept_member")
-        if table_name in fetch_date_cols and "fetch_date" in schema_def.schema and "fetch_date" not in result.columns:
+        fetch_date_cols = (
+            "etf_list",
+            "lof_list",
+            "convert_bond_list",
+            "concept_list",
+            "concept_member",
+        )
+        if (
+            table_name in fetch_date_cols
+            and "fetch_date" in schema_def.schema
+            and "fetch_date" not in result.columns
+        ):
             from datetime import date as _date
+
             result["fetch_date"] = _date.today()
 
         # 2. 从上下文补全缺失的 PK 列
@@ -297,15 +425,25 @@ class DataNormalizer:
                 result[pk_col] = context[pk_col]
 
         # 2b. 财务数据：报告类型映射（类型 → report_type）
-        if table_name.startswith("financial_") and "类型" in result.columns and "report_type" not in result.columns:
-            result["report_type"] = result["类型"].map({
-                "合并期末": "quarterly",
-                "合并期初": "quarterly",
-                "合并本期": "quarterly",
-                "母公司期末": "annual",
-                "母公司期初": "annual",
-                "母公司本期": "annual",
-            }).fillna("quarterly")
+        if (
+            table_name.startswith("financial_")
+            and "类型" in result.columns
+            and "report_type" not in result.columns
+        ):
+            result["report_type"] = (
+                result["类型"]
+                .map(
+                    {
+                        "合并期末": "quarterly",
+                        "合并期初": "quarterly",
+                        "合并本期": "quarterly",
+                        "母公司期末": "annual",
+                        "母公司期初": "annual",
+                        "母公司本期": "annual",
+                    }
+                )
+                .fillna("quarterly")
+            )
 
         # 3. 补全缺失的其它列（用 pd.NA 填充）
 
@@ -316,7 +454,9 @@ class DataNormalizer:
                 ("institution_name", "\u673a\u6784\u6c47\u603b"),
                 ("change", 0.0),
             ]:
-                if col in schema_def.schema and (col not in result.columns or result[col].isna().all()):
+                if col in schema_def.schema and (
+                    col not in result.columns or result[col].isna().all()
+                ):
                     result[col] = default
 
         for col in schema_def.schema:
@@ -340,14 +480,20 @@ class DataNormalizer:
                 except Exception:
                     pass
             elif target in ("float64", "float32"):
-                result[col] = pd.to_numeric(result[col], errors="coerce").astype("float64")
+                result[col] = pd.to_numeric(result[col], errors="coerce").astype(
+                    "float64"
+                )
             elif target in ("int64", "int32"):
-                result[col] = pd.to_numeric(result[col], errors="coerce").astype("Int64")
+                result[col] = pd.to_numeric(result[col], errors="coerce").astype(
+                    "Int64"
+                )
             elif target == "bool":
                 result[col] = result[col].astype(bool)
             elif target == "string":
                 # 先保留原始 NA 再转换为字符串，避免把 NA 变成 "nan"
-                result[col] = result[col].where(result[col].notna(), pd.NA).astype("string")
+                result[col] = (
+                    result[col].where(result[col].notna(), pd.NA).astype("string")
+                )
 
         # 6. 去重
         pk_cols = [c for c in schema_def.primary_key if c in result.columns]

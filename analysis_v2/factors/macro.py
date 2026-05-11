@@ -1,6 +1,7 @@
 """
 宏观敏感度因子
 """
+
 from __future__ import annotations
 
 import pandas as pd
@@ -35,7 +36,9 @@ class ShiborBetaFactor(FactorBase):
         window: int = 60,
         **kwargs,
     ) -> pd.Series:
-        stock_df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=window+20)
+        stock_df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=window + 20
+        )
         if stock_df.empty:
             return pd.Series(dtype=float)
         stock_ret = stock_df["close"].pct_change(fill_method=None)
@@ -48,7 +51,9 @@ class ShiborBetaFactor(FactorBase):
         stock_ret.index = pd.to_datetime(stock_ret.index.date)
         stock_start = stock_ret.index.min()
         stock_end = stock_ret.index.max()
-        shibor_change = shibor_change[(shibor_change.index >= stock_start) & (shibor_change.index <= stock_end)]
+        shibor_change = shibor_change[
+            (shibor_change.index >= stock_start) & (shibor_change.index <= stock_end)
+        ]
 
         df = pd.DataFrame({"stock": stock_ret, "macro": shibor_change}).dropna()
         if len(df) < window:

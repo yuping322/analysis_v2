@@ -320,7 +320,9 @@ class ResidualVolatilityFactor(FactorBase):
 
         daily_std = excess_returns.rolling(window).std()
 
-        cumulative_range = safe_divide(high_aligned - low_aligned, close_aligned.shift(1))
+        cumulative_range = safe_divide(
+            high_aligned - low_aligned, close_aligned.shift(1)
+        )
         cumulative_range = cumulative_range.rolling(window).mean()
 
         historical_sigma = returns.rolling(window).std()
@@ -342,9 +344,7 @@ class ResidualVolatilityFactor(FactorBase):
 # =====================================================================
 
 
-@FactorRegistry.register(
-    "cumulative_range", aliases=["cumulative_range"]
-)
+@FactorRegistry.register("cumulative_range", aliases=["cumulative_range"])
 class CumulativeRangeFactor(FactorBase):
     """累积区间：(high - low) / close.shift(1) 的滚动均值。"""
 
@@ -402,9 +402,7 @@ class CumulativeRangeFactor(FactorBase):
 # =====================================================================
 
 
-@FactorRegistry.register(
-    "historical_sigma", aliases=["historical_sigma"]
-)
+@FactorRegistry.register("historical_sigma", aliases=["historical_sigma"])
 class HistoricalSigmaFactor(FactorBase):
     """历史波动率：收益率的滚动标准差。"""
 
@@ -458,7 +456,8 @@ class HistoricalSigmaFactor(FactorBase):
 
 
 @FactorRegistry.register(
-    "liquidity_barra", aliases=["流动性"],
+    "liquidity_barra",
+    aliases=["流动性"],
 )
 class LiquidityBarraFactor(FactorBase):
     """流动性因子：0.35*月换手对数 + 0.35*季换手对数 + 0.30*年换手对数。"""
@@ -504,9 +503,7 @@ class LiquidityBarraFactor(FactorBase):
             quarterly_log = np.log(quarterly_turnover)
             annual_log = np.log(annual_turnover)
 
-        liquidity = (
-            0.35 * monthly_log + 0.35 * quarterly_log + 0.30 * annual_log
-        )
+        liquidity = 0.35 * monthly_log + 0.35 * quarterly_log + 0.30 * annual_log
 
         if len(liquidity) > 251:
             liquidity = liquidity.iloc[251:]
@@ -522,9 +519,7 @@ class LiquidityBarraFactor(FactorBase):
 # =====================================================================
 
 
-@FactorRegistry.register(
-    "earnings_yield", aliases=["earnings_yield", "盈利收益率"]
-)
+@FactorRegistry.register("earnings_yield", aliases=["earnings_yield", "盈利收益率"])
 class EarningsYieldFactor(FactorBase):
     """盈利收益率：净利润 / 市值。"""
 
@@ -636,7 +631,18 @@ class BookToPriceFactor(FactorBase):
         if fin_df.empty:
             return pd.Series(dtype=float)
 
-        total_equity = _get_col(fin_df, ["total_equity", "equity_parent", "股东权益合计", "股东权益", "所有者权益合计", "净资产", "归属于母公司股东的权益"])
+        total_equity = _get_col(
+            fin_df,
+            [
+                "total_equity",
+                "equity_parent",
+                "股东权益合计",
+                "股东权益",
+                "所有者权益合计",
+                "净资产",
+                "归属于母公司股东的权益",
+            ],
+        )
         if total_equity is None:
             return pd.Series(dtype=float)
 
@@ -651,9 +657,7 @@ class BookToPriceFactor(FactorBase):
         book_to_price = safe_divide(total_equity, market_cap)
 
         if end_date:
-            book_to_price = book_to_price[
-                book_to_price.index <= pd.Timestamp(end_date)
-            ]
+            book_to_price = book_to_price[book_to_price.index <= pd.Timestamp(end_date)]
 
         count = kwargs.get("count")
         if count is not None and count > 0:
@@ -717,9 +721,7 @@ class SizeFactor(FactorBase):
 # =====================================================================
 
 
-@FactorRegistry.register(
-    "non_linear_size", aliases=["non_linear_size", "非线性市值"]
-)
+@FactorRegistry.register("non_linear_size", aliases=["non_linear_size", "非线性市值"])
 class NonLinearSizeFactor(FactorBase):
     """非线性市值因子：residuals(z^3 ~ z)，z = zscore(ln(market_cap))。
 
@@ -776,9 +778,7 @@ class NonLinearSizeFactor(FactorBase):
 # =====================================================================
 
 
-@FactorRegistry.register(
-    "profitability", aliases=["profitability", "盈利能力"]
-)
+@FactorRegistry.register("profitability", aliases=["profitability", "盈利能力"])
 class ProfitabilityFactor(FactorBase):
     """盈利能力因子：Barra CNE6公式 = operating_profit / total_equity。"""
 
@@ -808,7 +808,18 @@ class ProfitabilityFactor(FactorBase):
         if fin_balance.empty:
             return pd.Series(dtype=float)
 
-        total_equity = _get_col(fin_balance, ["total_equity", "equity_parent", "股东权益合计", "股东权益", "所有者权益合计", "净资产", "归属于母公司股东的权益"])
+        total_equity = _get_col(
+            fin_balance,
+            [
+                "total_equity",
+                "equity_parent",
+                "股东权益合计",
+                "股东权益",
+                "所有者权益合计",
+                "净资产",
+                "归属于母公司股东的权益",
+            ],
+        )
         if total_equity is None:
             return pd.Series(dtype=float)
 
@@ -820,11 +831,32 @@ class ProfitabilityFactor(FactorBase):
         if fin_income.empty:
             return pd.Series(dtype=float)
 
-        operating_profit = _get_col(fin_income, ["operating_profit", "total_profit", "net_profit", "营业利润", "利润总额", "净利润"])
+        operating_profit = _get_col(
+            fin_income,
+            [
+                "operating_profit",
+                "total_profit",
+                "net_profit",
+                "营业利润",
+                "利润总额",
+                "净利润",
+            ],
+        )
         if operating_profit is None:
             return pd.Series(dtype=float)
 
-        total_equity = _get_col(fin_balance, ["total_equity", "equity_parent", "股东权益合计", "股东权益", "所有者权益合计", "净资产", "归属于母公司股东的权益"])
+        total_equity = _get_col(
+            fin_balance,
+            [
+                "total_equity",
+                "equity_parent",
+                "股东权益合计",
+                "股东权益",
+                "所有者权益合计",
+                "净资产",
+                "归属于母公司股东的权益",
+            ],
+        )
         if total_equity is None:
             return pd.Series(dtype=float)
         total_equity = total_equity.where(total_equity > 0, np.nan)
@@ -835,7 +867,17 @@ class ProfitabilityFactor(FactorBase):
         if fin_income.empty:
             return pd.Series(dtype=float)
 
-        operating_profit = _get_col(fin_income, ["operating_profit", "total_profit", "net_profit", "营业利润", "利润总额", "净利润"])
+        operating_profit = _get_col(
+            fin_income,
+            [
+                "operating_profit",
+                "total_profit",
+                "net_profit",
+                "营业利润",
+                "利润总额",
+                "净利润",
+            ],
+        )
         if operating_profit is None:
             return pd.Series(dtype=float)
 
@@ -849,9 +891,7 @@ class ProfitabilityFactor(FactorBase):
         profitability = safe_divide(operating_profit, total_equity)
 
         if end_date:
-            profitability = profitability[
-                profitability.index <= pd.Timestamp(end_date)
-            ]
+            profitability = profitability[profitability.index <= pd.Timestamp(end_date)]
 
         count = kwargs.get("count")
         if count is not None and count > 0:
@@ -895,7 +935,10 @@ class GrowthFactor(FactorBase):
         if fin_df.empty:
             return pd.Series(dtype=float)
 
-        revenue = _get_col(fin_df, ["operating_revenue", "revenue", "营业收入", "营业总收入", "total_revenue"])
+        revenue = _get_col(
+            fin_df,
+            ["operating_revenue", "revenue", "营业收入", "营业总收入", "total_revenue"],
+        )
         if revenue is None:
             return pd.Series(dtype=float)
 
@@ -968,7 +1011,8 @@ class LeverageFactor(FactorBase):
 
 
 @FactorRegistry.register(
-    "relative_strength", aliases=["relative_strength", "RELATIVE_STRENGTH"],
+    "relative_strength",
+    aliases=["relative_strength", "RELATIVE_STRENGTH"],
 )
 class RelativeStrengthFactor(FactorBase):
     """相对强度：动量因子的截面标准化值"""
@@ -1007,13 +1051,13 @@ class RelativeStrengthFactor(FactorBase):
             z_scores = np.zeros_like(vals)
         else:
             z_scores = (vals - mean) / std
-        result = pd.DataFrame([dict(zip(last_vals.index[mask], z_scores[mask]))],
-                              index=[mom_result.index[-1]])
+        result = pd.DataFrame(
+            [dict(zip(last_vals.index[mask], z_scores[mask]))],
+            index=[mom_result.index[-1]],
+        )
         return result
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         """回退到单个stock时返回NaN（需要截面数据）"""
         return pd.Series(dtype=float)
 

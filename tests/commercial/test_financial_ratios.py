@@ -1,6 +1,7 @@
 """
 Tests for financial ratio factors from financial_ratios.py
 """
+
 import sys
 from pathlib import Path
 
@@ -8,7 +9,6 @@ sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 import numpy as np
 import pandas as pd
-
 from analysis_factors.new_factors.financial_ratios import (
     AverageShareTurnoverQuarterlyFactor,
     NetProfitToTotalOperateRevenueTTMFactor,
@@ -26,6 +26,7 @@ from analysis_factors.new_factors.financial_ratios import (
     TotalOperatingRevenuePerShareTTMFactor,
     TotalProfitToCostRatioFactor,
 )
+
 from analysis_v2.data.abstract_data_source import DataSourceContext
 
 
@@ -48,7 +49,9 @@ class MockFactorDataSource:
                 result[base + q] += result[base + q - 1]
         return result
 
-    def get_financial(self, symbol: str, table: str = "income", period: str = "quarterly"):
+    def get_financial(
+        self, symbol: str, table: str = "income", period: str = "quarterly"
+    ):
         dates = pd.date_range("2022-03-31", periods=12, freq="QE")
         n = len(dates)
         rng = self._rng
@@ -66,16 +69,19 @@ class MockFactorDataSource:
             np_val = tp * rng.uniform(0.75, 0.85, size=n)
             shares = rng.uniform(1e8, 5e9, size=n)
 
-            return pd.DataFrame({
-                "operating_revenue": rev,
-                "total_revenue": rev,
-                "operating_cost": cost,
-                "sale_expense": sale,
-                "operating_profit": op,
-                "total_profit": tp,
-                "net_profit": np_val,
-                "total_shares": shares,
-            }, index=dates)
+            return pd.DataFrame(
+                {
+                    "operating_revenue": rev,
+                    "total_revenue": rev,
+                    "operating_cost": cost,
+                    "sale_expense": sale,
+                    "operating_profit": op,
+                    "total_profit": tp,
+                    "net_profit": np_val,
+                    "total_shares": shares,
+                },
+                index=dates,
+            )
 
         if table == "balance":
             ta = rng.uniform(5e10, 1e11, size=n)
@@ -88,23 +94,29 @@ class MockFactorDataSource:
             cl = tl * rng.uniform(0.4, 0.7, size=n)
             shares_bs = rng.uniform(1e8, 5e9, size=n)
 
-            return pd.DataFrame({
-                "total_assets": ta,
-                "total_liabilities": tl,
-                "total_equity": te,
-                "equity_parent": eq_parent,
-                "current_assets": ca,
-                "current_liabilities": cl,
-                "non_current_assets": nca,
-                "total_shares": shares_bs,
-            }, index=dates)
+            return pd.DataFrame(
+                {
+                    "total_assets": ta,
+                    "total_liabilities": tl,
+                    "total_equity": te,
+                    "equity_parent": eq_parent,
+                    "current_assets": ca,
+                    "current_liabilities": cl,
+                    "non_current_assets": nca,
+                    "total_shares": shares_bs,
+                },
+                index=dates,
+            )
 
         if table == "cashflow":
             q_ocf = rng.uniform(-1e9, 5e9, size=n)
             ocf = self._cumulative(np.abs(q_ocf)) * np.sign(q_ocf)
-            return pd.DataFrame({
-                "operating_cash_flow": ocf,
-            }, index=dates)
+            return pd.DataFrame(
+                {
+                    "operating_cash_flow": ocf,
+                },
+                index=dates,
+            )
 
         return pd.DataFrame()
 
@@ -116,13 +128,18 @@ class MockFactorDataSource:
         rng = self._rng
         price = rng.uniform(10, 50, size=n)
         mcap = price * rng.uniform(1e8, 5e9)
-        return pd.DataFrame({
-            "market_cap": mcap,
-            "pe_ratio": price / rng.uniform(0.3, 3.0),
-            "pb_ratio": price / rng.uniform(5, 30),
-        }, index=dates)
+        return pd.DataFrame(
+            {
+                "market_cap": mcap,
+                "pe_ratio": price / rng.uniform(0.3, 3.0),
+                "pb_ratio": price / rng.uniform(5, 30),
+            },
+            index=dates,
+        )
 
-    def get_stock_daily(self, symbol: str, end_date: str = None, count: int = 300, adjust: str = "qfq"):
+    def get_stock_daily(
+        self, symbol: str, end_date: str = None, count: int = 300, adjust: str = "qfq"
+    ):
         if end_date is None:
             end_date = "2025-12-31"
         dates = pd.date_range(end=pd.Timestamp(end_date), periods=count, freq="B")
@@ -134,15 +151,18 @@ class MockFactorDataSource:
         low = close - np.abs(rng.normal(0, 0.5, n))
         volume = rng.uniform(1e5, 1e8, n)
         tr = rng.uniform(0.5, 5.0, n)
-        return pd.DataFrame({
-            "open": low + rng.uniform(size=n) * (high - low),
-            "high": high,
-            "low": low,
-            "close": close,
-            "volume": volume,
-            "amount": volume * close,
-            "turnover_rate": tr,
-        }, index=dates)
+        return pd.DataFrame(
+            {
+                "open": low + rng.uniform(size=n) * (high - low),
+                "high": high,
+                "low": low,
+                "close": close,
+                "volume": volume,
+                "amount": volume * close,
+                "turnover_rate": tr,
+            },
+            index=dates,
+        )
 
 
 class TestFinancialRatios:
@@ -285,10 +305,13 @@ class TestFinancialRatios:
         class EmptyMock:
             def get_financial(self, *args, **kwargs):
                 return pd.DataFrame()
+
             def get_valuation(self, *args, **kwargs):
                 return pd.DataFrame()
+
             def get_stock_daily(self, *args, **kwargs):
                 return pd.DataFrame()
+
         DataSourceContext.set_data_source(EmptyMock())
         factor = OperatingProfitToOperatingRevenueFactor()
         result = factor.compute("000001.SZ", end_date="2025-12-31")

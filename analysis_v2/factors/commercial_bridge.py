@@ -4,6 +4,7 @@
 加载后，查询 "ATR14" 即得 talib ATR(14) 的结果
 查询 "kurtosis20" 即得 gs_kurtosis 的 20日窗口结果
 """
+
 from __future__ import annotations
 
 import logging
@@ -51,9 +52,14 @@ def _register_talib(FactorRegistry):
         "usage": "用于止损设置、波动率策略、趋势确认；不适合作为唯一决策依据",
     }
     for p in (6, 14):
-        _r(FactorRegistry, f"ATR{p}", talib_ATR,
-           inputs=["close", "high", "low"], params={"timeperiod": p},
-           detail=atr_detail)
+        _r(
+            FactorRegistry,
+            f"ATR{p}",
+            talib_ATR,
+            inputs=["close", "high", "low"],
+            params={"timeperiod": p},
+            detail=atr_detail,
+        )
 
     cci_detail = {
         "data_source": "talib CCI",
@@ -64,9 +70,14 @@ def _register_talib(FactorRegistry):
         "usage": "均值回归策略、短线超买超卖判断；配合趋势指标使用效果更佳",
     }
     for p in (5, 10, 15, 20, 88):
-        _r(FactorRegistry, f"CCI{p}", talib_CCI,
-           inputs=["close", "high", "low"], params={"timeperiod": p},
-           detail=cci_detail)
+        _r(
+            FactorRegistry,
+            f"CCI{p}",
+            talib_CCI,
+            inputs=["close", "high", "low"],
+            params={"timeperiod": p},
+            detail=cci_detail,
+        )
 
     roc_detail = {
         "data_source": "talib ROC",
@@ -77,9 +88,14 @@ def _register_talib(FactorRegistry):
         "usage": "动量策略、趋势强度判断；可作为入场信号辅助确认",
     }
     for p in (6, 12, 20, 60, 120):
-        _r(FactorRegistry, f"ROC{p}", talib_ROC,
-           inputs=["close"], params={"timeperiod": p},
-           detail=roc_detail)
+        _r(
+            FactorRegistry,
+            f"ROC{p}",
+            talib_ROC,
+            inputs=["close"],
+            params={"timeperiod": p},
+            detail=roc_detail,
+        )
 
     mom_detail = {
         "data_source": "talib MOM",
@@ -90,9 +106,14 @@ def _register_talib(FactorRegistry):
         "usage": "动量交易策略；常与其他动量指标配合使用",
     }
     for p in (5, 10, 20, 60, 120):
-        _r(FactorRegistry, f"MOM{p}", talib_MOM,
-           inputs=["close"], params={"timeperiod": p},
-           detail=mom_detail)
+        _r(
+            FactorRegistry,
+            f"MOM{p}",
+            talib_MOM,
+            inputs=["close"],
+            params={"timeperiod": p},
+            detail=mom_detail,
+        )
 
     trix_detail = {
         "data_source": "talib TRIX",
@@ -103,9 +124,14 @@ def _register_talib(FactorRegistry):
         "usage": "趋势跟踪、长线策略；参数越大越平滑，信号滞后越严重",
     }
     for p in (5, 10, 15, 20):
-        _r(FactorRegistry, f"TRIX{p}", talib_TRIX,
-           inputs=["close"], params={"timeperiod": p},
-           detail=trix_detail)
+        _r(
+            FactorRegistry,
+            f"TRIX{p}",
+            talib_TRIX,
+            inputs=["close"],
+            params={"timeperiod": p},
+            detail=trix_detail,
+        )
 
     willr_detail = {
         "data_source": "talib WILLR",
@@ -115,9 +141,14 @@ def _register_talib(FactorRegistry):
         "missing_handling": "talib 内部处理，N 日内数据不足时返回 NaN",
         "usage": "短线超买超卖判断、均值回归策略；常配合趋势指标使用",
     }
-    _r(FactorRegistry, "WILLR14", talib_WILLR,
-       inputs=["close", "high", "low"], params={"timeperiod": 14},
-       detail=willr_detail)
+    _r(
+        FactorRegistry,
+        "WILLR14",
+        talib_WILLR,
+        inputs=["close", "high", "low"],
+        params={"timeperiod": 14},
+        detail=willr_detail,
+    )
 
     mfi_detail = {
         "data_source": "talib MFI",
@@ -127,9 +158,14 @@ def _register_talib(FactorRegistry):
         "missing_handling": "talib 内部处理，数据不足时返回 NaN",
         "usage": "短线交易、资金流向分析；volume 数据质量影响较大",
     }
-    _r(FactorRegistry, "MFI14", talib_MFI,
-       inputs=["close", "high", "low", "volume"], params={"timeperiod": 14},
-       detail=mfi_detail)
+    _r(
+        FactorRegistry,
+        "MFI14",
+        talib_MFI,
+        inputs=["close", "high", "low", "volume"],
+        params={"timeperiod": 14},
+        detail=mfi_detail,
+    )
 
     ema_detail = {
         "data_source": "talib EMA",
@@ -140,9 +176,14 @@ def _register_talib(FactorRegistry):
         "usage": "趋势跟踪、均线交叉策略；参数越大越平滑，信号滞后越大",
     }
     for p in (5, 10, 12, 20, 26, 120):
-        _r(FactorRegistry, f"EMA{p}", talib_EMA,
-           inputs=["close"], params={"timeperiod": p},
-           detail=ema_detail)
+        _r(
+            FactorRegistry,
+            f"EMA{p}",
+            talib_EMA,
+            inputs=["close"],
+            params={"timeperiod": p},
+            detail=ema_detail,
+        )
 
     plrc_detail = {
         "data_source": "talib LINEARREG_SLOPE",
@@ -153,9 +194,14 @@ def _register_talib(FactorRegistry):
         "usage": "趋势强度分析、线性趋势策略；相比简单动量更稳定",
     }
     for p in (6, 12, 24):
-        _r(FactorRegistry, f"PLRC{p}", talib_LINEARREG_SLOPE,
-           inputs=["close"], params={"timeperiod": p},
-           detail=plrc_detail)
+        _r(
+            FactorRegistry,
+            f"PLRC{p}",
+            talib_LINEARREG_SLOPE,
+            inputs=["close"],
+            params={"timeperiod": p},
+            detail=plrc_detail,
+        )
 
     mac_detail = {
         "data_source": "talib SMA",
@@ -166,14 +212,24 @@ def _register_talib(FactorRegistry):
         "usage": "均线交叉策略、支撑阻力判断；参数选择需结合交易周期",
     }
     for p in (5, 10, 20, 60, 120):
-        _r(FactorRegistry, f"MAC{p}", talib_SMA,
-           inputs=["close"], params={"timeperiod": p},
-           detail=mac_detail)
+        _r(
+            FactorRegistry,
+            f"MAC{p}",
+            talib_SMA,
+            inputs=["close"],
+            params={"timeperiod": p},
+            detail=mac_detail,
+        )
 
     for p in (5, 10, 12, 20, 26, 120):
-        _r(FactorRegistry, f"EMAC{p}", talib_EMA,
-           inputs=["close"], params={"timeperiod": p},
-           detail=ema_detail)
+        _r(
+            FactorRegistry,
+            f"EMAC{p}",
+            talib_EMA,
+            inputs=["close"],
+            params={"timeperiod": p},
+            detail=ema_detail,
+        )
 
     vstd_detail = {
         "data_source": "talib STDDEV",
@@ -184,15 +240,23 @@ def _register_talib(FactorRegistry):
         "usage": "趋势确认、波动率策略；通常与其他量价指标配合使用",
     }
     for p in (10, 20):
-        _r(FactorRegistry, f"VSTD{p}", talib_STDDEV,
-           inputs=["volume"], params={"timeperiod": p},
-           detail=vstd_detail)
+        _r(
+            FactorRegistry,
+            f"VSTD{p}",
+            talib_STDDEV,
+            inputs=["volume"],
+            params={"timeperiod": p},
+            detail=vstd_detail,
+        )
 
 
 def _r(FactorRegistry, name, func, inputs, params, detail=""):
     try:
         FactorRegistry.register(
-            name, func, inputs=inputs, params=params,
+            name,
+            func,
+            inputs=inputs,
+            params=params,
             aliases=[name.lower()],
             description=f"Bridge: {name}",
             detail=detail,
@@ -523,7 +587,9 @@ def _register_moving_avg_bridge(FactorRegistry, ExpressionFactor):
         try:
             inst = ExpressionFactor(name=name, expression=expr, detail=detail)
             FactorRegistry.register(
-                name, inst, aliases=[name.lower()],
+                name,
+                inst,
+                aliases=[name.lower()],
                 description=f"Bridge: {name} = {expr[:40]}...",
                 detail=detail,
             )
@@ -665,7 +731,9 @@ def _register_tech_bridge(FactorRegistry, ExpressionFactor):
         try:
             inst = ExpressionFactor(name=name, expression=expr, detail=detail)
             FactorRegistry.register(
-                name, inst, aliases=[name.lower()],
+                name,
+                inst,
+                aliases=[name.lower()],
                 description=f"Bridge: {name}",
                 detail=detail,
             )
@@ -707,7 +775,9 @@ def _register_stats_bridge(FactorRegistry, ExpressionFactor):
         try:
             inst = ExpressionFactor(name=name, expression=expr, detail=detail)
             FactorRegistry.register(
-                name, inst, aliases=[name.lower()],
+                name,
+                inst,
+                aliases=[name.lower()],
                 description=f"Bridge: {name} ≈ {expr}",
                 detail=detail,
             )
@@ -863,7 +933,9 @@ def _register_data_bridge(FactorRegistry, ExpressionFactor):
         try:
             inst = ExpressionFactor(name=name, expression=expr, detail=detail)
             FactorRegistry.register(
-                name, inst, aliases=[name.lower()],
+                name,
+                inst,
+                aliases=[name.lower()],
                 description=f"Bridge: {name} = {expr}",
                 detail=detail,
             )

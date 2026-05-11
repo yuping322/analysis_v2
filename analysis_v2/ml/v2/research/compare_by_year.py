@@ -8,6 +8,7 @@
         --data data_cache/ml_data/factors_weekly \
         --out data_cache/temp/research/compare_by_year.csv
 """
+
 from __future__ import annotations
 
 import argparse
@@ -46,8 +47,9 @@ logging.basicConfig(
 logger = logging.getLogger("compare_by_year")
 
 
-def run_comparison_for_period(data_path: str, date_start: str, date_end: str,
-                               period_name: str, n_stocks: int = 50) -> list[dict]:
+def run_comparison_for_period(
+    data_path: str, date_start: str, date_end: str, period_name: str, n_stocks: int = 50
+) -> list[dict]:
     """在指定时期运行对比"""
 
     logger.info("\n" + "=" * 100)
@@ -70,19 +72,25 @@ def run_comparison_for_period(data_path: str, date_start: str, date_end: str,
     # 策略1: ML简单Top-50
     logger.info("\n策略1: ML模型简单Top-50")
     ml_simple_returns = simulate_ml_simple(panel, ml_pred, n_stocks)
-    ml_simple_metrics = calculate_metrics(ml_simple_returns, bench_returns, "ML简单Top-50")
+    ml_simple_metrics = calculate_metrics(
+        ml_simple_returns, bench_returns, "ML简单Top-50"
+    )
     ml_simple_metrics["period"] = period_name
 
     # 策略2: ML + 市值EPS过滤
     logger.info("\n策略2: ML模型 + 市值EPS过滤")
     ml_filter_returns = simulate_ml_with_filter(panel, ml_pred, n_stocks)
-    ml_filter_metrics = calculate_metrics(ml_filter_returns, bench_returns, "ML+市值EPS过滤")
+    ml_filter_metrics = calculate_metrics(
+        ml_filter_returns, bench_returns, "ML+市值EPS过滤"
+    )
     ml_filter_metrics["period"] = period_name
 
     # 策略3: Rule Library最优策略 (S0259)
     logger.info("\n策略3: Rule Library最优策略 (S0259)")
     aliases = load_aliases(_HERE.parent / "rule_library/configs/column_aliases.yaml")
-    base = load_base_filters(_HERE.parent / "rule_library/configs/small_cap_base.yaml", aliases)
+    base = load_base_filters(
+        _HERE.parent / "rule_library/configs/small_cap_base.yaml", aliases
+    )
 
     s0259 = Strategy(
         name="Rule_S0259",
@@ -120,7 +128,9 @@ def run_comparison_for_period(data_path: str, date_start: str, date_end: str,
 
     # 策略4: ML + Rule交集
     logger.info("\n策略4: ML + Rule交集")
-    intersection_returns = simulate_ml_rule_intersection(panel, ml_pred, s0259, n_stocks)
+    intersection_returns = simulate_ml_rule_intersection(
+        panel, ml_pred, s0259, n_stocks
+    )
     if intersection_returns is None or len(intersection_returns) == 0:
         logger.warning(f"ML+Rule交集策略在{period_name}无有效收益数据")
         intersection_metrics = {
@@ -138,11 +148,15 @@ def run_comparison_for_period(data_path: str, date_start: str, date_end: str,
             "excess_ann": 0,
         }
     else:
-        intersection_metrics = calculate_metrics(intersection_returns, bench_returns, "ML+Rule交集")
+        intersection_metrics = calculate_metrics(
+            intersection_returns, bench_returns, "ML+Rule交集"
+        )
         intersection_metrics["period"] = period_name
 
     # 基准
-    bench_metrics = calculate_metrics(bench_returns, bench_returns, "基准（小票池平均）")
+    bench_metrics = calculate_metrics(
+        bench_returns, bench_returns, "基准（小票池平均）"
+    )
     bench_metrics["period"] = period_name
 
     return [
@@ -166,25 +180,31 @@ def generate_comparison_report(all_results: list[dict], output_path: Path):
     periods = df["period"].unique()
 
     for period in periods:
-        logger.info(f"\n{'='*100}")
+        logger.info(f"\n{'=' * 100}")
         logger.info(f"时期: {period}")
-        logger.info(f"{'='*100}")
+        logger.info(f"{'=' * 100}")
 
         df_period = df[df["period"] == period]
 
-        print(f"\n{'策略':<25} | {'年化收益':<10} | {'Sortino':<8} | {'最大回撤':<10} | "
-              f"{'超额收益':<10} | {'胜率':<8}")
+        print(
+            f"\n{'策略':<25} | {'年化收益':<10} | {'Sortino':<8} | {'最大回撤':<10} | "
+            f"{'超额收益':<10} | {'胜率':<8}"
+        )
         print("-" * 100)
 
         for _, row in df_period.iterrows():
-            print(f"{row['name']:<25} | {row['ann_return']*100:>9.2f}% | "
-                  f"{row['sortino']:>8.2f} | {row['max_drawdown']*100:>9.2f}% | "
-                  f"{row['excess_ann']*100:>9.2f}% | {row['win_rate']*100:>7.2f}%")
+            print(
+                f"{row['name']:<25} | {row['ann_return'] * 100:>9.2f}% | "
+                f"{row['sortino']:>8.2f} | {row['max_drawdown'] * 100:>9.2f}% | "
+                f"{row['excess_ann'] * 100:>9.2f}% | {row['win_rate'] * 100:>7.2f}%"
+            )
 
         # 找出最优策略
         best_idx = df_period["sharpe"].idxmax()
         best = df_period.loc[best_idx]
-        print(f"\n最优策略: {best['name']} (Sharpe={best['sharpe']:.2f}, 年化={best['ann_return']*100:.2f}%)")
+        print(
+            f"\n最优策略: {best['name']} (Sharpe={best['sharpe']:.2f}, 年化={best['ann_return'] * 100:.2f}%)"
+        )
 
     # 保存CSV
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -204,14 +224,18 @@ def generate_comparison_report(all_results: list[dict], output_path: Path):
 
         df_strategy = df[df["name"] == strategy]
 
-        print(f"\n{'时期':<15} | {'年化收益':<10} | {'Sortino':<8} | {'最大回撤':<10} | "
-              f"{'超额收益':<10} | {'胜率':<8}")
+        print(
+            f"\n{'时期':<15} | {'年化收益':<10} | {'Sortino':<8} | {'最大回撤':<10} | "
+            f"{'超额收益':<10} | {'胜率':<8}"
+        )
         print("-" * 90)
 
         for _, row in df_strategy.iterrows():
-            print(f"{row['period']:<15} | {row['ann_return']*100:>9.2f}% | "
-                  f"{row['sortino']:>8.2f} | {row['max_drawdown']*100:>9.2f}% | "
-                  f"{row['excess_ann']*100:>9.2f}% | {row['win_rate']*100:>7.2f}%")
+            print(
+                f"{row['period']:<15} | {row['ann_return'] * 100:>9.2f}% | "
+                f"{row['sortino']:>8.2f} | {row['max_drawdown'] * 100:>9.2f}% | "
+                f"{row['excess_ann'] * 100:>9.2f}% | {row['win_rate'] * 100:>7.2f}%"
+            )
 
         # 计算平均表现
         if len(df_strategy) > 1:
@@ -220,8 +244,10 @@ def generate_comparison_report(all_results: list[dict], output_path: Path):
             avg_mdd = df_strategy["max_drawdown"].mean()
 
             print("-" * 90)
-            print(f"{'平均':<15} | {avg_return*100:>9.2f}% | {avg_sortino:>8.2f} | "
-                  f"{avg_mdd*100:>9.2f}% |")
+            print(
+                f"{'平均':<15} | {avg_return * 100:>9.2f}% | {avg_sortino:>8.2f} | "
+                f"{avg_mdd * 100:>9.2f}% |"
+            )
 
     # 保存详细报告
     report_path = output_path.parent / (output_path.stem + "_report.txt")
@@ -245,16 +271,27 @@ def generate_comparison_report(all_results: list[dict], output_path: Path):
             f.write(f"\n策略: {strategy}\n")
             f.write("-" * 100 + "\n")
             df_strategy = df[df["name"] == strategy]
-            f.write(df_strategy[["period", "ann_return", "sortino", "max_drawdown",
-                                 "excess_ann", "win_rate"]].to_string(index=False))
+            f.write(
+                df_strategy[
+                    [
+                        "period",
+                        "ann_return",
+                        "sortino",
+                        "max_drawdown",
+                        "excess_ann",
+                        "win_rate",
+                    ]
+                ].to_string(index=False)
+            )
             f.write("\n\n")
 
     logger.info(f"详细报告已保存: {report_path}")
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("--data", required=True, help="周频数据目录")
     parser.add_argument("--n-stocks", type=int, default=50, help="持仓数量")
     parser.add_argument("--out", default="data_cache/temp/research/compare_by_year.csv")

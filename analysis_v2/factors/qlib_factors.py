@@ -20,6 +20,7 @@ Qlib Alpha158/360 因子注册
     factor = create_qlib_factor("RSI10", factor_set="Alpha158")
     result = factor.compute("000001.XSHE")
 """
+
 from __future__ import annotations
 
 import threading
@@ -78,7 +79,9 @@ class QlibAlphaFactor(FactorBase):
         count: int = FACTOR_FALLBACK_COUNT,
         **kwargs,
     ) -> pd.Series:
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=count + 60)
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=count + 60
+        )
         if df.empty:
             return pd.Series(dtype=float)
 
@@ -134,24 +137,42 @@ class QlibAlphaFactor(FactorBase):
         if uncached:
             dfs = []
             for sym in uncached:
-                df = self.data_source.get_stock_daily(sym, end_date=end_date, count=count + 60)
+                df = self.data_source.get_stock_daily(
+                    sym, end_date=end_date, count=count + 60
+                )
                 if not df.empty:
                     df = df.copy()
-                    code = sym.replace(".XSHE","").replace(".XSHG","").replace(".SZ","").replace(".SH","").zfill(6)
+                    code = (
+                        sym.replace(".XSHE", "")
+                        .replace(".XSHG", "")
+                        .replace(".SZ", "")
+                        .replace(".SH", "")
+                        .zfill(6)
+                    )
                     df["code"] = code
                     dfs.append(df)
             if dfs and len(dfs) > 1:
                 try:
                     ohlcv = pd.concat(dfs)
-                    batch = qlib_ind.QlibFactorExtractor.extract_all(ohlcv=ohlcv, factor_set=self.factor_set)
+                    batch = qlib_ind.QlibFactorExtractor.extract_all(
+                        ohlcv=ohlcv, factor_set=self.factor_set
+                    )
                     if not batch.empty and isinstance(batch.index, pd.MultiIndex):
                         codes_in_result = batch.index.get_level_values("code").unique()
                         for sym in uncached:
-                            code = sym.replace(".XSHE","").replace(".XSHG","").replace(".SZ","").replace(".SH","").zfill(6)
+                            code = (
+                                sym.replace(".XSHE", "")
+                                .replace(".XSHG", "")
+                                .replace(".SZ", "")
+                                .replace(".SH", "")
+                                .zfill(6)
+                            )
                             if code in codes_in_result:
                                 sym_df = batch.xs(code, level="code", drop_level=True)
                                 with _QLIB_FACTOR_CACHE_LOCK:
-                                    _QLIB_FACTOR_CACHE[(sym, end_date, count, self.factor_set)] = sym_df
+                                    _QLIB_FACTOR_CACHE[
+                                        (sym, end_date, count, self.factor_set)
+                                    ] = sym_df
                                 cached[sym] = sym_df
                 except Exception:
                     pass
@@ -163,7 +184,9 @@ class QlibAlphaFactor(FactorBase):
                     s = self.compute(sym, end_date=end_date, count=count)
                     if not s.empty:
                         with _QLIB_FACTOR_CACHE_LOCK:
-                            cached[sym] = _QLIB_FACTOR_CACHE.get((sym, end_date, count, self.factor_set), pd.DataFrame())
+                            cached[sym] = _QLIB_FACTOR_CACHE.get(
+                                (sym, end_date, count, self.factor_set), pd.DataFrame()
+                            )
                 except Exception:
                     pass
 
@@ -177,10 +200,14 @@ class QlibAlphaFactor(FactorBase):
     @staticmethod
     def _extract_raw_name(full_name: str) -> str:
         """从完整因子名提取原始因子名"""
-        for prefix in ["qlib_alpha360vwap_", "qlib_alpha158vwap_",
-                       "qlib_alpha360_", "qlib_alpha158_"]:
+        for prefix in [
+            "qlib_alpha360vwap_",
+            "qlib_alpha158vwap_",
+            "qlib_alpha360_",
+            "qlib_alpha158_",
+        ]:
             if full_name.startswith(prefix):
-                return full_name[len(prefix):]
+                return full_name[len(prefix) :]
         return full_name
 
     @staticmethod
@@ -277,62 +304,175 @@ def _get_common_qlib_factors(factor_set: str) -> list:
     """获取常用 Qlib 因子名称"""
     common = {
         "Alpha158": [
-            "BETA10", "BETA20", "BETA30", "BETA60",
-            "RSI10", "RSI14", "RSI20",
-            "MOM5", "MOM10", "MOM20", "MOM30",
-            "ROC10", "ROC20", "ROC30",
-            "VOL10", "VOL20", "VOL30",
-            "STD5", "STD10", "STD20",
-            "SKEW10", "SKEW20",
-            "KURT10", "KURT20",
-            "MAX5", "MAX10", "MAX20",
-            "MIN5", "MIN10", "MIN20",
-            "QTLU10", "QTLU20", "QTLD10", "QTLD20",
-            "RANK10", "RANK20",
-            "RESI10", "RESI20",
-            "MA5", "MA10", "MA20", "MA30", "MA60",
-            "IMAX5", "IMAX10", "IMAX20",
-            "IMIN5", "IMIN10", "IMIN20",
-            "IMXD5", "IMXD10", "IMXD20",
-            "CORR5", "CORR10", "CORR20",
-            "CORD5", "CORD10", "CORD20",
-            "CNTP10", "CNTP20", "CNTN10", "CNTN20",
-            "CNTD10", "CNTD20",
-            "SUMP5", "SUMP10", "SUMP20",
-            "SUMN5", "SUMN10", "SUMN20",
-            "SUMD5", "SUMD10", "SUMD20",
-            "VMA5", "VMA10", "VMA20",
-            "VSTD5", "VSTD10", "VSTD20",
-            "WVMA5", "WVMA10", "WVMA20",
-            "VSUMP5", "VSUMP10", "VSUMP20",
-            "VSUMN5", "VSUMN10", "VSUMN20",
-            "VSUMD5", "VSUMD10", "VSUMD20",
-            "VMEAN5", "VMEAN10", "VMEAN20",
+            "BETA10",
+            "BETA20",
+            "BETA30",
+            "BETA60",
+            "RSI10",
+            "RSI14",
+            "RSI20",
+            "MOM5",
+            "MOM10",
+            "MOM20",
+            "MOM30",
+            "ROC10",
+            "ROC20",
+            "ROC30",
+            "VOL10",
+            "VOL20",
+            "VOL30",
+            "STD5",
+            "STD10",
+            "STD20",
+            "SKEW10",
+            "SKEW20",
+            "KURT10",
+            "KURT20",
+            "MAX5",
+            "MAX10",
+            "MAX20",
+            "MIN5",
+            "MIN10",
+            "MIN20",
+            "QTLU10",
+            "QTLU20",
+            "QTLD10",
+            "QTLD20",
+            "RANK10",
+            "RANK20",
+            "RESI10",
+            "RESI20",
+            "MA5",
+            "MA10",
+            "MA20",
+            "MA30",
+            "MA60",
+            "IMAX5",
+            "IMAX10",
+            "IMAX20",
+            "IMIN5",
+            "IMIN10",
+            "IMIN20",
+            "IMXD5",
+            "IMXD10",
+            "IMXD20",
+            "CORR5",
+            "CORR10",
+            "CORR20",
+            "CORD5",
+            "CORD10",
+            "CORD20",
+            "CNTP10",
+            "CNTP20",
+            "CNTN10",
+            "CNTN20",
+            "CNTD10",
+            "CNTD20",
+            "SUMP5",
+            "SUMP10",
+            "SUMP20",
+            "SUMN5",
+            "SUMN10",
+            "SUMN20",
+            "SUMD5",
+            "SUMD10",
+            "SUMD20",
+            "VMA5",
+            "VMA10",
+            "VMA20",
+            "VSTD5",
+            "VSTD10",
+            "VSTD20",
+            "WVMA5",
+            "WVMA10",
+            "WVMA20",
+            "VSUMP5",
+            "VSUMP10",
+            "VSUMP20",
+            "VSUMN5",
+            "VSUMN10",
+            "VSUMN20",
+            "VSUMD5",
+            "VSUMD10",
+            "VSUMD20",
+            "VMEAN5",
+            "VMEAN10",
+            "VMEAN20",
         ],
         "Alpha360": [
-            "OPEN0", "HIGH0", "LOW0", "CLOSE0", "VOLUME0", "VWAP0",
-            "CNTD10", "CNTD20", "CNTD30",
-            "CNTN10", "CNTN20", "CNTN30",
-            "CNTP10", "CNTP20", "CNTP30",
-            "VSTD10", "VSTD20", "VSTD30",
-            "LOW5", "LOW10", "LOW20",
-            "HIGH5", "HIGH10", "HIGH20",
-            "RSV5", "RSV10", "RSV20",
-            "IMAX5", "IMAX10", "IMAX20",
-            "IMIN5", "IMIN10", "IMIN20",
-            "IMXD5", "IMXD10", "IMXD20",
-            "KMID", "KLEN", "KMID2", "KUP", "KUP2", "KLOW", "KLOW2",
-            "KSFT", "KSFT2",
+            "OPEN0",
+            "HIGH0",
+            "LOW0",
+            "CLOSE0",
+            "VOLUME0",
+            "VWAP0",
+            "CNTD10",
+            "CNTD20",
+            "CNTD30",
+            "CNTN10",
+            "CNTN20",
+            "CNTN30",
+            "CNTP10",
+            "CNTP20",
+            "CNTP30",
+            "VSTD10",
+            "VSTD20",
+            "VSTD30",
+            "LOW5",
+            "LOW10",
+            "LOW20",
+            "HIGH5",
+            "HIGH10",
+            "HIGH20",
+            "RSV5",
+            "RSV10",
+            "RSV20",
+            "IMAX5",
+            "IMAX10",
+            "IMAX20",
+            "IMIN5",
+            "IMIN10",
+            "IMIN20",
+            "IMXD5",
+            "IMXD10",
+            "IMXD20",
+            "KMID",
+            "KLEN",
+            "KMID2",
+            "KUP",
+            "KUP2",
+            "KLOW",
+            "KLOW2",
+            "KSFT",
+            "KSFT2",
         ],
         "Alpha158vwap": [
-            "BETA10", "BETA20", "RSI10", "RSI14",
-            "MOM5", "MOM10", "MOM20",
-            "VOL10", "VOL20", "STD10", "STD20",
-            "MA5", "MA10", "MA20", "MA60",
+            "BETA10",
+            "BETA20",
+            "RSI10",
+            "RSI14",
+            "MOM5",
+            "MOM10",
+            "MOM20",
+            "VOL10",
+            "VOL20",
+            "STD10",
+            "STD20",
+            "MA5",
+            "MA10",
+            "MA20",
+            "MA60",
         ],
         "Alpha360vwap": [
-            "OPEN0", "HIGH0", "LOW0", "CLOSE0", "VOLUME0", "VWAP0",
-            "CNTD10", "CNTN10", "CNTP10",
+            "OPEN0",
+            "HIGH0",
+            "LOW0",
+            "CLOSE0",
+            "VOLUME0",
+            "VWAP0",
+            "CNTD10",
+            "CNTN10",
+            "CNTP10",
         ],
     }
     return common.get(factor_set, [])

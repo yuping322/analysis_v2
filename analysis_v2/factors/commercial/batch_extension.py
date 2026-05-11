@@ -1,12 +1,13 @@
 """
 Batch 计算扩展 — MAC比值, ATR原始值, 商业名别名映射
 """
+
 import pandas as pd
 
 
 def compute_mac_ratios(daily: pd.DataFrame) -> dict:
     """计算 MAC5~MAC120 比值并返回列字典
-    
+
     结果: {"MAC5": Series, "MAC10": Series, ...}
     """
     result = {}
@@ -20,7 +21,7 @@ def compute_mac_ratios(daily: pd.DataFrame) -> dict:
 
 def compute_atr_raw_batch(daily: pd.DataFrame) -> dict:
     """计算 ATR6_raw, ATR14_raw 返回列字典
-    
+
     结果: {"ATR6_raw": Series, "ATR14_raw": Series}
     """
     result = {}
@@ -30,11 +31,10 @@ def compute_atr_raw_batch(daily: pd.DataFrame) -> dict:
         low = group["low"]
         close = group["close"]
         prev_close = close.shift(1)
-        tr = pd.concat([
-            (high - low).abs(),
-            (high - prev_close).abs(),
-            (low - prev_close).abs()
-        ], axis=1).max(axis=1)
+        tr = pd.concat(
+            [(high - low).abs(), (high - prev_close).abs(), (low - prev_close).abs()],
+            axis=1,
+        ).max(axis=1)
         return tr.ewm(span=window, adjust=False, min_periods=window).mean()
 
     for w, name in [(6, "ATR6_raw"), (14, "ATR14_raw")]:
@@ -48,38 +48,64 @@ def compute_atr_raw_batch(daily: pd.DataFrame) -> dict:
 # 使用方式: for our_name, comm_name in BATCH_ALIAS_MAP.items()
 BATCH_ALIAS_MAP = {
     # Volume
-    "vol_5": "VOL5", "vol_10": "VOL10", "vol_20": "VOL20",
-    "vol_60": "VOL60", "vol_120": "VOL120", "vol_240": "VOL240",
-    "davol_5": "DAVOL5", "davol_10": "DAVOL10", "davol_20": "DAVOL20",
-    "vroc_6": "VROC6", "vroc_12": "VROC12",
-    "vstd_10": "VSTD10", "vstd_20": "VSTD20",
-    "vema_5": "VEMA5", "vema_10": "VEMA10",
-    "vema_12": "VEMA12", "vema_26": "VEMA26",
+    "vol_5": "VOL5",
+    "vol_10": "VOL10",
+    "vol_20": "VOL20",
+    "vol_60": "VOL60",
+    "vol_120": "VOL120",
+    "vol_240": "VOL240",
+    "davol_5": "DAVOL5",
+    "davol_10": "DAVOL10",
+    "davol_20": "DAVOL20",
+    "vroc_6": "VROC6",
+    "vroc_12": "VROC12",
+    "vstd_10": "VSTD10",
+    "vstd_20": "VSTD20",
+    "vema_5": "VEMA5",
+    "vema_10": "VEMA10",
+    "vema_12": "VEMA12",
+    "vema_26": "VEMA26",
     "vosc": "VOSC",
-    "tvma_6": "TVMA6", "tvma_20": "TVMA20",
-    "tvstd_6": "TVSTD6", "tvstd_20": "TVSTD20",
+    "tvma_6": "TVMA6",
+    "tvma_20": "TVMA20",
+    "tvstd_6": "TVSTD6",
+    "tvstd_20": "TVSTD20",
     # Technical
-    "trix_5": "TRIX5", "trix_10": "TRIX10",
-    "mass": "MASS", "psy": "PSY", "vr": "VR",
+    "trix_5": "TRIX5",
+    "trix_10": "TRIX10",
+    "mass": "MASS",
+    "psy": "PSY",
+    "vr": "VR",
     "rank_1m": "Rank1M",
-    "price_1m": "Price1M", "price_3m": "Price3M", "price_1y": "Price1Y",
+    "price_1m": "Price1M",
+    "price_3m": "Price3M",
+    "price_1y": "Price1Y",
     # Statistical
-    "variance_20": "Variance20", "variance_60": "Variance60",
+    "variance_20": "Variance20",
+    "variance_60": "Variance60",
     "variance_120": "Variance120",
-    "skewness_20": "Skewness20", "skewness_60": "Skewness60",
+    "skewness_20": "Skewness20",
+    "skewness_60": "Skewness60",
     "skewness_120": "Skewness120",
-    "kurtosis_20": "Kurtosis20", "kurtosis_60": "Kurtosis60",
+    "kurtosis_20": "Kurtosis20",
+    "kurtosis_60": "Kurtosis60",
     "kurtosis_120": "Kurtosis120",
     "sharpe_ratio_20": "sharpe_ratio_20",
     "sharpe_ratio_60": "sharpe_ratio_60",
     "sharpe_ratio_120": "sharpe_ratio_120",
     # Already-exact matches (same name in both systems)
-    "bear_power": "bear_power", "bull_power": "bull_power",
-    "boll_up_ratio": "boll_up", "boll_down_ratio": "boll_down",
-    "bbic": "BBIC", "macdc": "MACDC",
-    "emac_10": "EMAC10", "emac_12": "EMAC12",
-    "emac_20": "EMAC20", "emac_26": "EMAC26",
-    "emac_60": "EMAC60", "emac_120": "EMAC120",
+    "bear_power": "bear_power",
+    "bull_power": "bull_power",
+    "boll_up_ratio": "boll_up",
+    "boll_down_ratio": "boll_down",
+    "bbic": "BBIC",
+    "macdc": "MACDC",
+    "emac_10": "EMAC10",
+    "emac_12": "EMAC12",
+    "emac_20": "EMAC20",
+    "emac_26": "EMAC26",
+    "emac_60": "EMAC60",
+    "emac_120": "EMAC120",
     "circulating_market_cap": "circulating_market_cap",
     "market_cap": "market_cap",
     "natural_log_of_market_cap": "natural_log_of_market_cap",
@@ -94,16 +120,25 @@ BATCH_ALIAS_MAP = {
     "volume_1m": "Volume1M",
     "aroon_up_25": "arron_up_25",
     "aroon_down_25": "arron_down_25",
-    "boll_up": "boll_up", "boll_down": "boll_down",
+    "boll_up": "boll_up",
+    "boll_down": "boll_down",
     # BIAS / ROC / CCI (add commercial names)
-    "bias_5": "BIAS5", "bias_10": "BIAS10",
-    "bias_20": "BIAS20", "bias_60": "BIAS60",
-    "roc_6": "ROC6", "roc_12": "ROC12",
-    "roc_20": "ROC20", "roc_60": "ROC60", "roc_120": "ROC120",
-    "cci_10": "CCI10", "cci_15": "CCI15",
-    "cci_20": "CCI20", "cci_88": "CCI88",
+    "bias_5": "BIAS5",
+    "bias_10": "BIAS10",
+    "bias_20": "BIAS20",
+    "bias_60": "BIAS60",
+    "roc_6": "ROC6",
+    "roc_12": "ROC12",
+    "roc_20": "ROC20",
+    "roc_60": "ROC60",
+    "roc_120": "ROC120",
+    "cci_10": "CCI10",
+    "cci_15": "CCI15",
+    "cci_20": "CCI20",
+    "cci_88": "CCI88",
     # ATR existing (already computed, just add alias)
-    "atr_14": "ATR14", "atr_6": "ATR6",
+    "atr_14": "ATR14",
+    "atr_6": "ATR6",
     "atr_norm": "atr_norm",
     # EMA already (emac series are already available)
     "ema_5": "EMA5",
@@ -114,9 +149,14 @@ BATCH_ALIAS_MAP = {
 # Batch computable factor扩展列表: 需要添加到 _BATCH_COMPUTABLE_FACTORS 的已有因子
 BATCH_EXTRA_FACTORS = [
     # MAC比值 (新)
-    "MAC5", "MAC10", "MAC20", "MAC60", "MAC120",
+    "MAC5",
+    "MAC10",
+    "MAC20",
+    "MAC60",
+    "MAC120",
     # ATR原始 (新)
-    "ATR6_raw", "ATR14_raw",
+    "ATR6_raw",
+    "ATR14_raw",
     # 换手率 (新)
     "average_share_turnover_quarterly",
 ]

@@ -3,6 +3,7 @@ Layer 8: Factor Library Management
 
 Manages factor metadata, versioning, and registry for production deployment.
 """
+
 from __future__ import annotations
 
 import json
@@ -36,10 +37,7 @@ class FactorRegistry:
         self._load_metadata()
 
     def register_factor(
-        self,
-        factor_id: str,
-        metadata: FactorMetadata,
-        overwrite: bool = False
+        self, factor_id: str, metadata: FactorMetadata, overwrite: bool = False
     ) -> bool:
         """
         Register or update a factor in the library
@@ -53,7 +51,9 @@ class FactorRegistry:
             True if registration successful
         """
         if factor_id in self._metadata_cache and not overwrite:
-            logger.warning(f"Factor {factor_id} already exists. Use overwrite=True to update.")
+            logger.warning(
+                f"Factor {factor_id} already exists. Use overwrite=True to update."
+            )
             return False
 
         # Update timestamp
@@ -77,31 +77,23 @@ class FactorRegistry:
         return self._metadata_cache.get(factor_id)
 
     def list_factors(
-        self,
-        status: str | None = None,
-        data_source: str | None = None
+        self, status: str | None = None, data_source: str | None = None
     ) -> list[str]:
         """List factors with optional filtering"""
         factors = list(self._metadata_cache.keys())
 
         if status:
-            factors = [
-                f for f in factors
-                if self._metadata_cache[f].status == status
-            ]
+            factors = [f for f in factors if self._metadata_cache[f].status == status]
 
         if data_source:
             factors = [
-                f for f in factors
-                if self._metadata_cache[f].data_source == data_source
+                f for f in factors if self._metadata_cache[f].data_source == data_source
             ]
 
         return factors
 
     def update_validation_results(
-        self,
-        factor_id: str,
-        validation_results: dict[str, Any]
+        self, factor_id: str, validation_results: dict[str, Any]
     ) -> bool:
         """Update factor validation results"""
         if factor_id not in self._metadata_cache:
@@ -141,14 +133,18 @@ class FactorRegistry:
             "code_version": metadata.code_version,
             "pipeline_run_id": metadata.pipeline_run_id,
             "created_at": metadata.created_at,
-            "last_updated": metadata.last_updated
+            "last_updated": metadata.last_updated,
         }
 
     def _validate_metadata(self, metadata: FactorMetadata) -> bool:
         """Validate factor metadata"""
         required_fields = [
-            "factor_id", "display_name", "data_source", "version",
-            "construction", "validation_results"
+            "factor_id",
+            "display_name",
+            "data_source",
+            "version",
+            "construction",
+            "validation_results",
         ]
 
         for field in required_fields:
@@ -211,7 +207,7 @@ class FactorRegistry:
                 "coverage": metadata.validation_results.get("coverage_ratio", 0),
                 "sharpe": metadata.validation_results.get("long_short_sharpe", 0),
                 "created_at": metadata.created_at,
-                "last_updated": metadata.last_updated
+                "last_updated": metadata.last_updated,
             }
             records.append(record)
 

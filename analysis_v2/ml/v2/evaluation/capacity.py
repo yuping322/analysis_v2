@@ -73,8 +73,16 @@ def estimate_capacity_decay(
     tradable_scaled = max_position_scaled >= portfolio_size_scaled * 0.01
 
     # 有效 alpha = 可交易股票的 alpha 均值
-    alpha_base = float(alpha_clean[tradable_base].mean()) if tradable_base.sum() > 0 else float("nan")
-    alpha_scaled = float(alpha_clean[tradable_scaled].mean()) if tradable_scaled.sum() > 0 else float("nan")
+    alpha_base = (
+        float(alpha_clean[tradable_base].mean())
+        if tradable_base.sum() > 0
+        else float("nan")
+    )
+    alpha_scaled = (
+        float(alpha_clean[tradable_scaled].mean())
+        if tradable_scaled.sum() > 0
+        else float("nan")
+    )
 
     if abs(alpha_base) < 1e-8:
         decay_ratio = float("nan")

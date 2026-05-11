@@ -1,4 +1,5 @@
 """Factor API audit — test FactorAPI latency and correctness."""
+
 from __future__ import annotations
 
 import logging
@@ -25,7 +26,9 @@ def run_api_audit() -> str:
     report_lines = ["=" * 60, "Factor API Audit", "=" * 60, ""]
 
     # Get available factors and symbols
-    dynamic = get_dynamic_factors(exclude_categories={"intraday", "industry", "label", "champion"})
+    dynamic = get_dynamic_factors(
+        exclude_categories={"intraday", "industry", "label", "champion"}
+    )
     factors = random.sample(dynamic, min(10, len(dynamic))) if dynamic else []
 
     symbols = ["000001.SZ", "600519.SH", "000858.SZ", "300750.SZ", "601318.SH"]
@@ -41,7 +44,9 @@ def run_api_audit() -> str:
     start_date = (pd.Timestamp.now() - pd.Timedelta(days=30)).strftime("%Y-%m-%d")
 
     report_lines.append("")
-    report_lines.append(f"{'Symbol':<12s} {'Factor':<25s} {'Latency':>8s} {'Rows':>6s} {'NaN%':>6s} {'Status'}")
+    report_lines.append(
+        f"{'Symbol':<12s} {'Factor':<25s} {'Latency':>8s} {'Rows':>6s} {'NaN%':>6s} {'Status'}"
+    )
     report_lines.append("-" * 80)
 
     total_ok = 0
@@ -91,6 +96,8 @@ def run_api_audit() -> str:
 
     report_lines.append("-" * 80)
     report_lines.append(f"  OK: {total_ok}  FAIL: {total_fail}")
-    report_lines.append("  Status: PASS" if total_fail == 0 else f"  Status: {total_fail} FAILURES")
+    report_lines.append(
+        "  Status: PASS" if total_fail == 0 else f"  Status: {total_fail} FAILURES"
+    )
 
     return "\n".join(report_lines)

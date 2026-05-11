@@ -62,7 +62,9 @@ class StockFilter:
         ds = self._data_source
         daily = ds.get_stock_daily(candidates, count=20)
         if isinstance(daily, dict):
-            daily = pd.concat(daily.values(), keys=daily.keys(), names=["symbol", "date"])
+            daily = pd.concat(
+                daily.values(), keys=daily.keys(), names=["symbol", "date"]
+            )
             daily = daily.reset_index(level=0).reset_index(drop=True)
 
         if daily.empty:
@@ -72,15 +74,27 @@ class StockFilter:
         filtered = []
         for symbol in candidates:
             try:
-                sym_df = daily[daily["symbol"] == symbol] if "symbol" in daily.columns else daily
-                if "symbol" not in daily.columns and isinstance(daily.index, pd.MultiIndex):
+                sym_df = (
+                    daily[daily["symbol"] == symbol]
+                    if "symbol" in daily.columns
+                    else daily
+                )
+                if "symbol" not in daily.columns and isinstance(
+                    daily.index, pd.MultiIndex
+                ):
                     sym_df = daily.xs(symbol, level=0)
-                if sym_df is None or (isinstance(sym_df, pd.DataFrame) and sym_df.empty):
+                if sym_df is None or (
+                    isinstance(sym_df, pd.DataFrame) and sym_df.empty
+                ):
                     filtered.append(symbol)
                     continue
 
                 if isinstance(sym_df, pd.DataFrame):
-                    volume = float(sym_df["amount"].tail(5).mean()) if "amount" in sym_df.columns else 0
+                    volume = (
+                        float(sym_df["amount"].tail(5).mean())
+                        if "amount" in sym_df.columns
+                        else 0
+                    )
                 else:
                     volume = 0
 
@@ -115,5 +129,7 @@ class StockFilter:
 
         kept = len(filtered)
         removed = len(candidates) - kept
-        logger.info("StockFilter: %d/%d kept (%d removed)", kept, len(candidates), removed)
+        logger.info(
+            "StockFilter: %d/%d kept (%d removed)", kept, len(candidates), removed
+        )
         return filtered

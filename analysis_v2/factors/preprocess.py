@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 
 # ── 底层工具函数 ──────────────────────────────────────────────────
 
+
 def _safe_array(arr: np.ndarray) -> np.ndarray:
     """将 inf/-inf 替换为 nan"""
     try:
@@ -41,13 +42,14 @@ def _mad_stats(s: pd.Series) -> tuple[float, float]:
 
 # ── Series 级别预处理（单只股票/单截面） ─────────────────────────
 
+
 def winsorize_series(
     series: pd.Series,
     n: float = 3.0,
 ) -> pd.Series:
     """
     MAD-based winsorization on a single series.
-    
+
     修复：正确处理字符串类型数据，抛出清晰的错误
     """
     if not isinstance(series, pd.Series):
@@ -112,7 +114,9 @@ def standardize_series(
         try:
             series = pd.to_numeric(series, errors="raise")
         except (ValueError, TypeError):
-            logger.warning("standardize_series: cannot convert to numeric, returning NaN series")
+            logger.warning(
+                "standardize_series: cannot convert to numeric, returning NaN series"
+            )
             return pd.Series(np.nan, index=series.index)
 
     s = series.copy().replace([np.inf, -np.inf], np.nan)
@@ -159,7 +163,9 @@ def neutralize_series(
 
     if market_cap is not None:
         if not pd.api.types.is_numeric_dtype(market_cap):
-            logger.warning("neutralize_series: market_cap is not numeric, returning NaN series")
+            logger.warning(
+                "neutralize_series: market_cap is not numeric, returning NaN series"
+            )
             return pd.Series(np.nan, index=series.index)
         mc_values = market_cap.reindex(securities).fillna(market_cap.mean())
         try:
@@ -196,9 +202,10 @@ def neutralize_series(
 
 # ── DataFrame 级别截面预处理（index=Date, columns=Symbols） ──────
 
+
 def cross_sectional_rank(df: pd.DataFrame) -> pd.DataFrame:
     """截面排名百分比化
-    
+
     正确处理：
     - 正常情况：使用 rank(pct=True)
     - NaN值：保持NaN（使用 na_option='keep'）
@@ -229,6 +236,7 @@ def winsorize_cross_section(
     pd.DataFrame
         Winsorized matrix.
     """
+
     def _winsorize(s: pd.Series) -> pd.Series:
         return winsorize_series(s, n=n)
 
@@ -265,14 +273,19 @@ def standardize_cross_section(
         Standardized matrix.
     """
     if axis == 1 and df.shape[1] < 2:
-        logger.warning("Only %d column(s), cross-sectional standardization (axis=1) undefined. "
-                       "Falling back to time-series normalization (axis=0).", df.shape[1])
+        logger.warning(
+            "Only %d column(s), cross-sectional standardization (axis=1) undefined. "
+            "Falling back to time-series normalization (axis=0).",
+            df.shape[1],
+        )
         axis = 0
 
     effective_winsorize = winsorize_first if winsorize_first is not None else winsorize
 
     def _standardize(s: pd.Series) -> pd.Series:
-        return standardize_series(s, winsorize=effective_winsorize, winsorize_n=winsorize_n, method=method)
+        return standardize_series(
+            s, winsorize=effective_winsorize, winsorize_n=winsorize_n, method=method
+        )
 
     return df.apply(_standardize, axis=axis)
 
@@ -299,7 +312,9 @@ def neutralize_cross_section(
     pd.DataFrame
         Neutralized factor matrix.
     """
-    result_df = pd.DataFrame(index=factor_df.index, columns=factor_df.columns, dtype=float)
+    result_df = pd.DataFrame(
+        index=factor_df.index, columns=factor_df.columns, dtype=float
+    )
 
     for date in factor_df.index:
         y = factor_df.loc[date].dropna()
@@ -325,18 +340,22 @@ def neutralize_cross_section(
 
         try:
             from sklearn.linear_model import LinearRegression
+
             model = LinearRegression()
             model.fit(X, y)
             resid = y - model.predict(X)
             result_df.loc[date, common_symbols] = resid
         except Exception as e:
-            logger.warning("neutralize_cross_section: regression failed for %s: %s", date, e)
+            logger.warning(
+                "neutralize_cross_section: regression failed for %s: %s", date, e
+            )
             result_df.loc[date, common_symbols] = y - y.mean()
 
     return result_df
 
 
 # ── 统一 Preprocessor 类 ─────────────────────────────────────────
+
 
 class Preprocessor:
     """
@@ -383,7 +402,9 @@ class Preprocessor:
         industry_dummies: pd.DataFrame | None = None,
     ) -> pd.Series:
         """OLS neutralization on a series"""
-        return neutralize_series(series, market_cap=market_cap, industry_dummies=industry_dummies)
+        return neutralize_series(
+            series, market_cap=market_cap, industry_dummies=industry_dummies
+        )
 
     @staticmethod
     def winsorize_cs(
@@ -404,7 +425,11 @@ class Preprocessor:
     ) -> pd.DataFrame:
         """Cross-sectional standardization"""
         return standardize_cross_section(
-            df, method=method, winsorize=winsorize_first, winsorize_n=winsorize_n, axis=axis
+            df,
+            method=method,
+            winsorize=winsorize_first,
+            winsorize_n=winsorize_n,
+            axis=axis,
         )
 
     @staticmethod

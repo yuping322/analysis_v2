@@ -36,16 +36,18 @@ def sample_ohlcv_data(
             low = close * (1 - abs(rng.normal(0, 0.01)))
             open_ = low + rng.uniform(0, 1) * (high - low)
             volume = rng.integers(100000, 10000000)
-            records.append({
-                "date": d,
-                "symbol": sym,
-                "open": round(open_, 2),
-                "high": round(high, 2),
-                "low": round(low, 2),
-                "close": round(close, 2),
-                "volume": volume,
-                "returns": ret,
-            })
+            records.append(
+                {
+                    "date": d,
+                    "symbol": sym,
+                    "open": round(open_, 2),
+                    "high": round(high, 2),
+                    "low": round(low, 2),
+                    "close": round(close, 2),
+                    "volume": volume,
+                    "returns": ret,
+                }
+            )
             price = close
 
     df = pd.DataFrame(records)

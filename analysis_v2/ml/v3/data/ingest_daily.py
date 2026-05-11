@@ -16,6 +16,7 @@
   - 训练模型时，请使用天级 CSV 数据源中的 future_return_1d 列
   - future_return_1d 列应来自下一交易日的实际收益，确保时序隔离
 """
+
 from __future__ import annotations
 
 import logging

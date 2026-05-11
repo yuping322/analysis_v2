@@ -34,6 +34,7 @@ Factors 模块 - 因子计算
         standardize=True,
     )
 """
+
 from __future__ import annotations
 
 # 内部导入：触发因子注册，但不对外暴露
@@ -66,7 +67,10 @@ try:
     from . import trend_efficiency
 except ModuleNotFoundError:
     import logging
-    logging.getLogger(__name__).debug("numba not installed, trend_efficiency factors disabled")
+
+    logging.getLogger(__name__).debug(
+        "numba not installed, trend_efficiency factors disabled"
+    )
 # 信号强度因子（桥接 signals → factors）
 # AI-Gen 插件因子（从 CSV 读取预计算值）
 # 复合表达式因子（支持引用其他因子）

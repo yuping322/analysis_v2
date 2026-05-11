@@ -271,7 +271,9 @@ def __getattr__(name: str):
         raise
     except AttributeError:
         _CACHE[name] = _MISSING
-        raise AttributeError(f"module {__name__!r} has no attribute {name!r} (not found in {mod_name})")
+        raise AttributeError(
+            f"module {__name__!r} has no attribute {name!r} (not found in {mod_name})"
+        )
 
     _CACHE[name] = result
     return result

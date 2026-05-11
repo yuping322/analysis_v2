@@ -1,6 +1,7 @@
 """
 并行重算历史因子 — 仅补齐缺失因子列
 """
+
 from __future__ import annotations
 
 import warnings
@@ -96,8 +97,12 @@ def get_existing_columns(date: str, exclude_nan: bool = True) -> set:
     except FileNotFoundError:
         return set()
     except Exception as e:
-        logger.critical("[%s] Parquet file appears CORRUPTED: %s — schema read failed: %s",
-                        date, parquet_file, e)
+        logger.critical(
+            "[%s] Parquet file appears CORRUPTED: %s — schema read failed: %s",
+            date,
+            parquet_file,
+            e,
+        )
         corrupted_path = date_dir / f"factors.corrupted.{int(time.time())}.parquet"
         try:
             os.replace(str(parquet_file), str(corrupted_path))
@@ -117,8 +122,7 @@ def compute_date_factors(args: tuple) -> dict:
     needed = [f for f in all_factors if f not in existing]
 
     if not needed:
-        return {"date": date, "status": "skip", "n_factors": len(existing),
-                "time": 0}
+        return {"date": date, "status": "skip", "n_factors": len(existing), "time": 0}
 
     try:
         base_ds = init_data_source("data_cache/market_data")
@@ -133,8 +137,12 @@ def compute_date_factors(args: tuple) -> dict:
 
         if result.df.empty:
             logger.warning("[%s] No factors computed", date)
-            return {"date": date, "status": "error", "time": time.time()-t0,
-                    "reason": "no_factors"}
+            return {
+                "date": date,
+                "status": "error",
+                "time": time.time() - t0,
+                "reason": "no_factors",
+            }
 
         raw_df = format_raw_data(date, symbols)
         if not raw_df.empty:
@@ -144,9 +152,16 @@ def compute_date_factors(args: tuple) -> dict:
 
         meta = {
             "symbol_count": int(combined["symbol"].nunique()),
-            "factor_count": len([c for c in combined.columns
-                                 if c not in ("date", "symbol") and not c.startswith("raw_")]),
-            "date_has_trading_data": _check_date_has_data("data_cache/market_data", date),
+            "factor_count": len(
+                [
+                    c
+                    for c in combined.columns
+                    if c not in ("date", "symbol") and not c.startswith("raw_")
+                ]
+            ),
+            "date_has_trading_data": _check_date_has_data(
+                "data_cache/market_data", date
+            ),
             "postprocess": result.postprocess,
             "recomputed_at": datetime.now().isoformat(),
             "recomputed_factors": list(needed),
@@ -154,20 +169,33 @@ def compute_date_factors(args: tuple) -> dict:
 
         try:
             combined, _ = store.merge_and_write(
-                date, combined, meta=meta, force=force,
-                on=["date", "symbol"], preserve_old=["date", "symbol"],
+                date,
+                combined,
+                meta=meta,
+                force=force,
+                on=["date", "symbol"],
+                preserve_old=["date", "symbol"],
             )
         except Exception as e:
             logger.error("[%s] merge_and_write failed: %s", date, e)
-            return {"date": date, "status": "error", "time": time.time()-t0,
-                    "reason": f"write_failed: {e}"}
+            return {
+                "date": date,
+                "status": "error",
+                "time": time.time() - t0,
+                "reason": f"write_failed: {e}",
+            }
 
         elapsed = time.time() - t0
         n_new = len(needed)
         n_total = meta["factor_count"]
-        return {"date": date, "status": "success", "n_new": n_new,
-                "n_total": n_total, "time": elapsed,
-                "n_symbols": int(combined["symbol"].nunique())}
+        return {
+            "date": date,
+            "status": "success",
+            "n_new": n_new,
+            "n_total": n_total,
+            "time": elapsed,
+            "n_symbols": int(combined["symbol"].nunique()),
+        }
 
     except Exception as e:
         elapsed = time.time() - t0
@@ -181,7 +209,8 @@ def _log_progress(done: int, total: int, result: dict, t_start: float):
     eta = (total - done) / rate if rate > 0 else 0
 
     status_icon = {"success": "OK", "skip": "--", "error": "EE"}.get(
-        result["status"], "??")
+        result["status"], "??"
+    )
     detail = ""
     if result["status"] == "success":
         detail = f"new={result.get('n_new', 0)} total={result.get('n_total', 0)} sym={result.get('n_symbols', 0)}"
@@ -192,8 +221,14 @@ def _log_progress(done: int, total: int, result: dict, t_start: float):
 
     logger.info(
         "[%3d/%d] %s %s | %s | %.0fs | %.1f/min ETA=%.0fmin",
-        done, total, result["date"], status_icon,
-        detail, result.get("time", 0), rate * 60, eta / 60,
+        done,
+        total,
+        result["date"],
+        status_icon,
+        detail,
+        result.get("time", 0),
+        rate * 60,
+        eta / 60,
     )
 
 
@@ -207,8 +242,13 @@ def _print_summary(results: list, total: int, t_start: float):
     total_time = sum(r.get("time", 0) for r in results)
 
     logger.info("=" * 60)
-    logger.info("SUMMARY: %d total | %d success | %d skip | %d error",
-                 total, n_success, n_skip, n_error)
+    logger.info(
+        "SUMMARY: %d total | %d success | %d skip | %d error",
+        total,
+        n_success,
+        n_skip,
+        n_error,
+    )
     logger.info("New factor-dates computed: %d", new_factors)
     logger.info("Wall time: %.0fs (%.1f min)", t_total, t_total / 60)
     logger.info("CPU time: %.0fs (%.1f min)", total_time, total_time / 60)
@@ -267,7 +307,7 @@ def run_recompute(
     _result = _con.execute(
         "SELECT DISTINCT date::VARCHAR FROM 'data_cache/market_data/daily/stock_daily/**/*.parquet' "
         "WHERE date >= ? AND date <= ? ORDER BY date",
-        [start_date, end_date]
+        [start_date, end_date],
     ).fetchall()
     _con.close()
     valid_dates = [r[0] for r in _result]
@@ -285,8 +325,7 @@ def run_recompute(
             missing = len(all_factors) - len(existing)
             if missing > 0 or len(existing) == 0:
                 todo.append(d)
-        logger.info("Dates needing recompute: %d / %d",
-                     len(todo), len(valid_dates))
+        logger.info("Dates needing recompute: %d / %d", len(todo), len(valid_dates))
     else:
         todo = valid_dates
         logger.info("Force: processing all %d dates", len(todo))
@@ -294,8 +333,13 @@ def run_recompute(
     if not todo:
         logger.info("ALL DATES COMPLETE!")
         return {
-            "total": 0, "success": 0, "skip": 0, "error": 0,
-            "new_factor_dates": 0, "wall_time": 0, "cpu_time": 0,
+            "total": 0,
+            "success": 0,
+            "skip": 0,
+            "error": 0,
+            "new_factor_dates": 0,
+            "wall_time": 0,
+            "cpu_time": 0,
         }
 
     # 5. 并行处理
@@ -306,14 +350,20 @@ def run_recompute(
 
     if workers > 1:
         with ThreadPoolExecutor(max_workers=workers) as ex:
-            fut_to_args = {ex.submit(compute_date_factors, args): args for args in work_args}
+            fut_to_args = {
+                ex.submit(compute_date_factors, args): args for args in work_args
+            }
             for fut in as_completed(fut_to_args):
                 try:
                     result = fut.result()
                 except Exception as e:
                     args = fut_to_args[fut]
-                    result = {"date": args[0], "status": "error", "time": 0,
-                              "error": str(e)}
+                    result = {
+                        "date": args[0],
+                        "status": "error",
+                        "time": 0,
+                        "error": str(e),
+                    }
                 results.append(result)
                 _log_progress(len(results), total, result, t_start)
     else:
@@ -345,11 +395,14 @@ def run_recompute(
 
 if __name__ == "__main__":
     import argparse
+
     parser = argparse.ArgumentParser(description="Recompute missing factor columns")
-    parser.add_argument("--start", "--start-date", default="2024-01-01",
-                        help="Start date (YYYY-MM-DD)")
-    parser.add_argument("--end", "--end-date", default="2024-06-03",
-                        help="End date (YYYY-MM-DD)")
+    parser.add_argument(
+        "--start", "--start-date", default="2024-01-01", help="Start date (YYYY-MM-DD)"
+    )
+    parser.add_argument(
+        "--end", "--end-date", default="2024-06-03", help="End date (YYYY-MM-DD)"
+    )
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--min-days", type=int, default=300)

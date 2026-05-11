@@ -1,4 +1,5 @@
 """Mining module — factor discovery (GA mining + champion pipeline + batch discovery)."""
+
 from __future__ import annotations
 
 from analysis_v2.mining.champion_registry import (

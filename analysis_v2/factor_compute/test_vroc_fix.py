@@ -9,6 +9,7 @@ Convention explanation:
 
 The fix: change shift(w) to shift(w-1) in the VROC calculation
 """
+
 import numpy as np
 import pandas as pd
 
@@ -22,17 +23,20 @@ print("=" * 70)
 print("\n1. CURRENT CODE (broken - uses shift(6) and shift(12)):")
 print("-" * 70)
 
+
 def compute_vroc_broken(series, period):
     """Current broken implementation"""
     shifted = series.shift(period)
     shifted = shifted.replace(0, np.nan)
     return (series - shifted) / shifted * 100
 
+
 def compute_vroc_fixed(series, period):
     """Fixed implementation using shift(period-1)"""
     shifted = series.shift(period - 1)
     shifted = shifted.replace(0, np.nan)
     return (series - shifted) / shifted * 100
+
 
 # Create test data (simulating daily volume/turnover_rate)
 np.random.seed(42)

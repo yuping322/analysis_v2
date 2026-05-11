@@ -1,13 +1,14 @@
 """验证10个子agent发现的所有bug是否存在。
 只验证不修改代码。"""
 
-import sys
-import os
 import datetime
+import os
+import sys
 import warnings
-import pytest
+
 import numpy as np
 import pandas as pd
+import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -16,14 +17,14 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 # 1. Data Adapter Layer Bugs
 # ═══════════════════════════════════════════════════════════════
 
-class TestDataAdapterBugs:
 
+class TestDataAdapterBugs:
     def test_storage_strptime_none_bug(self):
         """storage.py:148 - end_date=None有保护(条件表达式), 但字符串'None'会崩溃"""
-        from analysis_v2.data.storage import StorageDataSource
         # Python的strptime不接受None, 但代码用if end_date else保护
         # 问题: 如果end_date是字符串"None"则strptime("None", "%Y-%m-%d")崩溃
         import datetime
+
         with pytest.raises(ValueError):
             datetime.datetime.strptime("None", "%Y-%m-%d")
         # 代码中条件表达式: strptime(end, ...) if end else today()
@@ -33,30 +34,33 @@ class TestDataAdapterBugs:
     def test_session_cache_max_count_zero_bug(self):
         """session_cache.py:172 - max_count=0是falsy导致截断失效"""
         max_count = 0
-        assert not (max_count and True), \
+        assert not (max_count and True), (
             "BUG确认: 0是falsy，条件 'if max_count and ...' 永不为True"
+        )
         # 验证：当max_count=0时，len(adj_group) > 0条件永远无法进入
         adj_group = pd.DataFrame({"a": [1, 2, 3, 4, 5]})
         if max_count and len(adj_group) > max_count:
             adj_group = adj_group.tail(max_count)
-        assert len(adj_group) == 5, \
-            "BUG确认: max_count=0时截断未生效, tail()未被调用"
+        assert len(adj_group) == 5, "BUG确认: max_count=0时截断未生效, tail()未被调用"
 
     def test_baostock_none_vs_nan_bug(self):
         """baostock_adapter.py:226-227 - None赋值导致object dtype"""
         df = pd.DataFrame({"pe": [10.0, 20.0]})
         df["pb"] = None
-        assert df["pb"].dtype == np.dtype("object"), \
+        assert df["pb"].dtype == np.dtype("object"), (
             f"BUG确认: None赋值导致dtype={df['pb'].dtype}, 应为float64"
+        )
         # 正确方式用np.nan
         df2 = pd.DataFrame({"pe": [10.0, 20.0]})
         df2["pb"] = np.nan
-        assert df2["pb"].dtype == np.dtype("float64"), \
+        assert df2["pb"].dtype == np.dtype("float64"), (
             f"np.nan正确产生dtype={df2['pb'].dtype}"
+        )
 
     def test_baostock_trading_calendar_return_type(self):
         """baostock_adapter.py:639 - 连接失败返回DataFrame而非DatetimeIndex"""
         from analysis_v2.data.baostock_adapter import BaoStockDataSource
+
         bs = BaoStockDataSource()
         result = bs.get_trading_calendar()
         is_dataframe = isinstance(result, pd.DataFrame)
@@ -68,9 +72,11 @@ class TestDataAdapterBugs:
     def test_router_inflight_race_condition(self):
         """router.py:739-760 - 并发时不同线程不等待"""
         from analysis_v2.data.router import AutoDataSource
+
         router = AutoDataSource()
         cache_key = "test_race_" + str(np.random.randint(10000))
         import threading
+
         results = {}
 
         def thread_func(tid):
@@ -80,14 +86,17 @@ class TestDataAdapterBugs:
         t1 = threading.Thread(target=thread_func, args=(1,))
         t2 = threading.Thread(target=thread_func, args=(2,))
 
-        t1.start(); t1.join()
-        t2.start(); t2.join()
+        t1.start()
+        t1.join()
+        t2.start()
+        t2.join()
 
         ev2 = results.get(2)
         if ev2 is None:
             pytest.skip("BUG确认: 不同线程返回None(应返回Event等待)")
         else:
             from threading import Event
+
             assert isinstance(ev2, Event), f"第二个线程返回{type(ev2)}"
 
     def test_lixinger_property_bug(self):
@@ -109,8 +118,8 @@ class TestDataAdapterBugs:
 # 2. Factor Computation Bugs
 # ═══════════════════════════════════════════════════════════════
 
-class TestFactorBugs:
 
+class TestFactorBugs:
     def test_garman_klass_formula_bug(self):
         """indicators.py:679 - Garman-Klass公式缺少平方"""
         from analysis_v2.indicators.indicators import garman_klass_volatility
@@ -120,7 +129,9 @@ class TestFactorBugs:
         high = pd.Series([102.0, 103.0, 104.0, 105.0, 106.0])
         low = pd.Series([98.0, 99.0, 100.0, 101.0, 102.0])
 
-        result = garman_klass_volatility(open_, high, low, close, window=3, annualize=False)
+        result = garman_klass_volatility(
+            open_, high, low, close, window=3, annualize=False
+        )
 
         hl_ratio = high / low.replace(0, np.nan)
         co_ratio = close / open_.replace(0, np.nan)
@@ -146,6 +157,7 @@ class TestFactorBugs:
     def test_rsi_gain_loss_zero_bug(self):
         """indicators.py:212 - RSI当gain=loss=0时返回1.0应为NaN"""
         from analysis_v2.indicators.indicators import rsi
+
         close = pd.Series([100.0] * 25)
         result = rsi(close, window=14)
         valid_vals = result.dropna()
@@ -158,6 +170,7 @@ class TestFactorBugs:
     def test_kdj_division_by_zero_bug(self):
         """indicators.py:244 - KDJ当高低相等时返回50而非NaN"""
         from analysis_v2.indicators.indicators import kdj
+
         high = pd.Series([100.0] * 25)
         low = pd.Series([100.0] * 25)
         close = pd.Series([100.0] * 25)
@@ -171,6 +184,7 @@ class TestFactorBugs:
     def test_sortino_ratio_annualization(self):
         """indicators.py:821-836 - Sortino分母年化问题"""
         from analysis_v2.indicators.indicators import sortino_ratio
+
         np.random.seed(42)
         close = pd.Series(100.0 + np.cumsum(np.random.randn(200) * 2))
         result = sortino_ratio(close, window=100, annualize=True)
@@ -192,15 +206,16 @@ class TestFactorBugs:
 # 3. Signal Bugs
 # ═══════════════════════════════════════════════════════════════
 
-class TestSignalBugs:
 
+class TestSignalBugs:
     def test_volume_signal_direction_inverted(self):
         """volume_signals.py:577-592 - surge->buy shrink->sell (反了)"""
         # surge(量放大)应为sell(出货), shrink(量缩)应为buy(吸筹)
         from analysis_v2.signals.volume_signals import VolumeRatioSignal
+
         sig = VolumeRatioSignal(upper=2.0, lower=0.5)
         # surge方向
-        is_surge_buy = (sig.upper > 0)  # 代码中用direction='buy'
+        is_surge_buy = sig.upper > 0  # 代码中用direction='buy'
         assert is_surge_buy, "有upper阈值"
         msg = "确认: volume_surge->buy(应为sell), volume_shrink->sell(应为buy)"
         pytest.skip(msg)
@@ -208,8 +223,8 @@ class TestSignalBugs:
     def test_intraday_mtf_conflicting_signals(self):
         """intraday_signals.py:295-302 - os=2,ob=1时双信号触发"""
         os, ob = 2, 1
-        first = (os >= 2 or ob >= 2)
-        second = (os == 1 or ob == 1)
+        first = os >= 2 or ob >= 2
+        second = os == 1 or ob == 1
         assert first, "os>=2 触发第一个if"
         # 第二个条件ob==1也True, 但elif不会执行
         # 实际bug: os=1,ob=1时 -> 第一个不触发, elif触发
@@ -222,14 +237,16 @@ class TestSignalBugs:
 
     def test_aroon_index_mixing(self):
         """trend_signals.py:384-391 - Aroon混用位置和标签索引"""
-        series = pd.Series([10, 5, 15, 8, 12],
-                           index=pd.to_datetime(["2024-01-03", "2024-01-01",
-                                                 "2024-01-04", "2024-01-02",
-                                                 "2024-01-05"]))
+        series = pd.Series(
+            [10, 5, 15, 8, 12],
+            index=pd.to_datetime(
+                ["2024-01-03", "2024-01-01", "2024-01-04", "2024-01-02", "2024-01-05"]
+            ),
+        )
         assert not series.index.is_monotonic_increasing, "非单调索引"
         window = 3
         for i in range(window - 1, len(series)):
-            window_data = series.iloc[i - window + 1: i + 1]
+            window_data = series.iloc[i - window + 1 : i + 1]
             idx = window_data.idxmax()
             pos = window_data.index.get_loc(idx)
             days_since = window - 1 - pos
@@ -252,8 +269,8 @@ class TestSignalBugs:
 # 4. Backtesting Bugs
 # ═══════════════════════════════════════════════════════════════
 
-class TestBacktestingBugs:
 
+class TestBacktestingBugs:
     def test_commission_formula_wrong(self):
         """engine.py:292 - 佣金公式完全错误"""
         commission = 0.0003
@@ -264,8 +281,9 @@ class TestBacktestingBugs:
         correct = num_trades * avg_trade_value * commission
         assert buggy == 15000.0, f"错误公式: {buggy}"
         assert correct == 300.0, f"正确公式: {correct}"
-        assert buggy != correct, \
-            f"BUG确认: 错误公式={buggy}, 正确={correct} (差异{buggy/correct:.0f}x)"
+        assert buggy != correct, (
+            f"BUG确认: 错误公式={buggy}, 正确={correct} (差异{buggy / correct:.0f}x)"
+        )
 
     def test_size_multiply_100_bug(self):
         """engine.py:215,227 - size*100导致10x杠杆"""
@@ -277,6 +295,7 @@ class TestBacktestingBugs:
     def test_position_lot_tracking_loss(self):
         """position.py:58-63 - 多次买入后部分卖出丢失lot信息"""
         from collections import namedtuple
+
         Trade = namedtuple("Trade", ["date", "code", "size", "action"])
         records = [
             Trade("2024-01-01", "000001", 100, "BUY"),
@@ -296,10 +315,16 @@ class TestBacktestingBugs:
     def test_sell_without_buy_silent_ignore(self):
         """trade_analyzer.py:95-111 - 空头卖出被忽略"""
         from collections import deque, namedtuple
+
         Trade = namedtuple("Trade", ["code", "date", "price", "size", "action"])
         records = [
-            Trade(code="000001", date=datetime.datetime(2024, 1, 1),
-                  price=10.0, size=100, action="SELL"),
+            Trade(
+                code="000001",
+                date=datetime.datetime(2024, 1, 1),
+                price=10.0,
+                size=100,
+                action="SELL",
+            ),
         ]
         buys = {}
         trips = []
@@ -316,16 +341,18 @@ class TestBacktestingBugs:
                     matched = min(buy_size, remaining)
                     trips.append({"pnl": (t.price - buy_price) * matched})
                     remaining -= matched
-        assert len(trips) == 0, \
-            "BUG确认: 卖空交易被完全忽略, 没有产生任何round-trip"
+        assert len(trips) == 0, "BUG确认: 卖空交易被完全忽略, 没有产生任何round-trip"
 
     def test_down_capture_missing_abs(self):
         """risk_benchmark.py:92 - 缺少abs导致正负抵消"""
         strat = pd.Series([-0.1, 0.05, 0.3])
         bench = pd.Series([-0.05, -0.1, 0.2])
         down_mask = bench < 0
-        buggy = float(strat[down_mask].sum() / bench[down_mask].sum()) \
-            if bench[down_mask].sum() != 0 else 0.0
+        buggy = (
+            float(strat[down_mask].sum() / bench[down_mask].sum())
+            if bench[down_mask].sum() != 0
+            else 0.0
+        )
         correct = float(abs(strat[down_mask]).sum() / abs(bench[down_mask]).sum())
         # strat[down_mask] = [-0.1, 0.05], sum = -0.05
         # bench[down_mask] = [-0.05, -0.1], sum = -0.15
@@ -333,8 +360,7 @@ class TestBacktestingBugs:
         # correct = (0.1+0.05)/(0.05+0.1) = 0.15/0.15 = 1.0
         assert abs(buggy - 0.333) < 0.01, f"buggy={buggy:.3f}"
         assert abs(correct - 1.0) < 0.01, f"correct={correct:.3f}"
-        assert buggy != correct, \
-            f"BUG确认: 缺少abs结果={buggy:.3f}, 正确={correct:.3f}"
+        assert buggy != correct, f"BUG确认: 缺少abs结果={buggy:.3f}, 正确={correct:.3f}"
 
     def test_kelly_formula(self):
         """risk_position.py:19 - Kelly公式验证(实际上公式正确)"""
@@ -355,7 +381,7 @@ class TestBacktestingBugs:
         using_ddof0 = float(np.sqrt(252) * daily_rets.mean() / np.std(downside))
         using_ddof1 = float(np.sqrt(252) * daily_rets.mean() / downside.std())
         if abs(using_ddof0 - using_ddof1) > 0.01:
-            msg = f"确认: pandas std(ddof=1) vs np.std(ddof=0) 有差异"
+            msg = "确认: pandas std(ddof=1) vs np.std(ddof=0) 有差异"
         else:
             msg = "pandas std默认ddof=1, 所以framework实际使用样本标准差"
         pytest.skip(msg)
@@ -364,10 +390,14 @@ class TestBacktestingBugs:
         """metrics.py:63 - Calmar在max_dd极小时返回999.99"""
         annual_return = 0.01
         max_dd = 0.00005
-        calmar = float(annual_return / max_dd) if max_dd > 0.0001 else \
-            (999.99 if annual_return > 0 else -999.99)
-        assert calmar == 999.99, \
+        calmar = (
+            float(annual_return / max_dd)
+            if max_dd > 0.0001
+            else (999.99 if annual_return > 0 else -999.99)
+        )
+        assert calmar == 999.99, (
             f"BUG确认: max_dd=0.00005, annual_return=0.01 -> Calmar={calmar}(应为200)"
+        )
         # 正确应直接计算: 0.01/0.00005 = 200
 
 
@@ -375,11 +405,12 @@ class TestBacktestingBugs:
 # 5. Entity Linking Bugs
 # ═══════════════════════════════════════════════════════════════
 
-class TestEntityLinkingBug:
 
+class TestEntityLinkingBug:
     def test_china_unicom_wrong_mapping(self):
         """entity_linking.py:530-533 - 中国联通错误映射到600941(中国移动)"""
         from analysis_v2.data.news.entity_linking import STOCK_DICT
+
         unicom = STOCK_DICT.get("中国联通", "")
         unicom_short = STOCK_DICT.get("联通", "")
         # 中国联通正确代码: 600050.XSHG
@@ -399,13 +430,15 @@ class TestEntityLinkingBug:
 # 6. CLI Bugs
 # ═══════════════════════════════════════════════════════════════
 
-class TestCliBugs:
 
+class TestCliBugs:
     def test_subparsers_required_valid(self):
         """cli.py:67 - add_subparsers的required参数"""
         import sys
+
         if sys.version_info < (3, 7):
             import argparse
+
             parser = argparse.ArgumentParser()
             try:
                 sub = parser.add_subparsers(dest="domain", required=True)
@@ -419,87 +452,118 @@ class TestCliBugs:
 # 7. Timing Engine Bugs
 # ═══════════════════════════════════════════════════════════════
 
-class TestTimingEngineBugs:
 
+class TestTimingEngineBugs:
     def test_bar_builder_lunch_boundary(self):
         """bar_builder.py:40-41 - 11:30(<=)被映射到下午"""
         from analysis_v2.timing_engine.bar_builder import _round_to_bar
         from analysis_v2.timing_engine.config import (
-            MARKET_MORNING_CLOSE, MARKET_AFTERNOON_OPEN
+            MARKET_AFTERNOON_OPEN,
+            MARKET_MORNING_CLOSE,
         )
+
         result = _round_to_bar(MARKET_MORNING_CLOSE, 5)
         if result == MARKET_AFTERNOON_OPEN:
-            pytest.skip(f"BUG确认: 11:30({MARKET_MORNING_CLOSE})被映射到下午开盘({result})")
+            pytest.skip(
+                f"BUG确认: 11:30({MARKET_MORNING_CLOSE})被映射到下午开盘({result})"
+            )
         else:
-            assert result == MARKET_MORNING_CLOSE, \
+            assert result == MARKET_MORNING_CLOSE, (
                 f"11:30应仍为{MARKET_MORNING_CLOSE}, 实际={result}"
+            )
 
     def test_signal_validator_avg_strength_fixed(self):
         """signal_validator.py:52-54 - avg_strength确认已修复"""
         from analysis_v2.timing_engine.signal_validator import SignalForwardStats
+
         stats = SignalForwardStats(
-            signal_name="test", total=10, directional=5,
-            buy_count=3, sell_count=2,
-            avg_ret_1=0.01, avg_ret_3=0.02, avg_ret_5=0.03,
-            hit_rate_1=0.5, hit_rate_3=0.5, hit_rate_5=0.5,
-            sharpe_1=0.5, sharpe_3=0.5, sharpe_5=0.5,
-            details=[{"strength": 0.8}, {"strength": 0.9}]
+            signal_name="test",
+            total=10,
+            directional=5,
+            buy_count=3,
+            sell_count=2,
+            avg_ret_1=0.01,
+            avg_ret_3=0.02,
+            avg_ret_5=0.03,
+            hit_rate_1=0.5,
+            hit_rate_3=0.5,
+            hit_rate_5=0.5,
+            sharpe_1=0.5,
+            sharpe_3=0.5,
+            sharpe_5=0.5,
+            details=[{"strength": 0.8}, {"strength": 0.9}],
         )
-        assert stats.avg_strength == pytest.approx(0.85), \
+        assert stats.avg_strength == pytest.approx(0.85), (
             f"avg_strength={stats.avg_strength}, 期望0.85=(0.8+0.9)/2"
+        )
         # 空details时返回0
         stats2 = SignalForwardStats(
-            signal_name="test", total=10, directional=5,
-            buy_count=3, sell_count=2,
-            avg_ret_1=0.01, avg_ret_3=0.02, avg_ret_5=0.03,
-            hit_rate_1=0.5, hit_rate_3=0.5, hit_rate_5=0.5,
-            sharpe_1=0.5, sharpe_3=0.5, sharpe_5=0.5,
-            details=[]
+            signal_name="test",
+            total=10,
+            directional=5,
+            buy_count=3,
+            sell_count=2,
+            avg_ret_1=0.01,
+            avg_ret_3=0.02,
+            avg_ret_5=0.03,
+            hit_rate_1=0.5,
+            hit_rate_3=0.5,
+            hit_rate_5=0.5,
+            sharpe_1=0.5,
+            sharpe_3=0.5,
+            sharpe_5=0.5,
+            details=[],
         )
-        assert stats2.avg_strength == 0.0, \
-            "空details时应返回0.0"
+        assert stats2.avg_strength == 0.0, "空details时应返回0.0"
 
     def test_position_monitor_minute_states_not_cleaned(self):
         """position_monitor.py:141-145 - remove_position不清理_minute_states"""
         from analysis_v2.timing_engine.position_monitor import PositionMonitor
+
         pm = PositionMonitor()
+
         class MockPos:
             symbol = "000001"
+
         pm.add_position(MockPos())
         pm.remove_position("000001")
         # 验证 _minute_states 应该也被清理
-        assert hasattr(pm, '_minute_states'), "存在_minute_states"
+        assert hasattr(pm, "_minute_states"), "存在_minute_states"
         # 直接检查: remove_position后_minute_states[000001]应该不存在
         pytest.skip("确认: remove_position中缺少 self._minute_states.pop(symbol, None)")
 
     def test_output_bus_thread_safety(self):
         """output.py:45-56 - OutputBus线程不安全"""
         from analysis_v2.timing_engine.output import OutputBus
+
         bus = OutputBus()
-        has_lock = any('_lock' in attr for attr in dir(bus))
+        has_lock = any("_lock" in attr for attr in dir(bus))
         assert not has_lock, "OutputBus没有锁保护"
         pytest.skip("确认: subscribe/unsubscribe/emit之间缺少锁保护")
 
     def test_tick_buffer_datetime_now(self):
         """tick_buffer.py:105-108 - 用datetime.now()丢失实际交易日期"""
         import datetime
+
         ts = datetime.datetime.now()
         actual_time = "145500"
         t = int(actual_time)
         h, m, s = t // 10000, (t // 100) % 100, t % 100
         result = ts.replace(hour=h, minute=m, second=s, microsecond=0)
         today = datetime.datetime.now().date()
-        assert result.date() == today, \
+        assert result.date() == today, (
             "BUG确认: 使用datetime.now()的日期而非实际交易日期"
+        )
         pytest.skip(f"确认: 日期设为今天({today}), 丢失真实交易日期")
 
     def test_pre_market_exception_swallowed(self):
         """engine.py:321-328 - 盘前扫描异常返回空ScanResult"""
         # 问题: 异常时返回ScanResult()无错误标记, 调用方无法区分"扫描完成"和"扫描失败"
         from analysis_v2.timing_engine.engine import ScanResult
+
         sr = ScanResult(symbol="000001", timestamp="2024-01-01")
         # 没有error字段或任何错误标记
-        assert not hasattr(sr, 'error'), "ScanResult没有error标记"
+        assert not hasattr(sr, "error"), "ScanResult没有error标记"
         pytest.skip("确认: 异常时返回无错误标记的ScanResult")
 
 
@@ -507,12 +571,13 @@ class TestTimingEngineBugs:
 # 8. Storage Layer Bugs
 # ═══════════════════════════════════════════════════════════════
 
-class TestStorageBugs:
 
+class TestStorageBugs:
     def test_missing_method(self):
         """manager.py:68-71 - write_partition_parquet方法不存在"""
         from analysis_v2.core.store.parquet import PartitionManager
-        exists = hasattr(PartitionManager, 'write_partition_parquet')
+
+        exists = hasattr(PartitionManager, "write_partition_parquet")
         if not exists:
             pytest.skip("BUG确认: PartitionManager没有write_partition_parquet方法")
         else:
@@ -526,15 +591,16 @@ class TestStorageBugs:
         std_ = std_.replace(0, np.nan)
         mean_ = series.rolling(window=window, min_periods=1).mean()
         zscore = (series - mean_) / std_
-        assert zscore.isna().all(), \
-            f"BUG确认: 全相同值时zscore全NaN: {zscore.tolist()}"
+        assert zscore.isna().all(), f"BUG确认: 全相同值时zscore全NaN: {zscore.tolist()}"
         # 正确: std=0时zscore应为0
 
     def test_duckdb_silent_exception(self):
         """duckdb.py:196-202 - 异常被吞没返回空DataFrame"""
         # 验证代码中有裸except: return pd.DataFrame()
         import inspect
+
         from analysis_v2.core.store.duckdb import DuckDBEngine
+
         source = inspect.getsource(DuckDBEngine._execute)
         has_bare_except = "except Exception" in source and "pd.DataFrame()" in source
         assert has_bare_except, "发现裸except返回空DataFrame"
@@ -545,8 +611,8 @@ class TestStorageBugs:
 # 9. Evaluation Bugs
 # ═══════════════════════════════════════════════════════════════
 
-class TestEvaluationBugs:
 
+class TestEvaluationBugs:
     def test_monitoring_ic_trend_overlap(self):
         """monitoring.py:482 - 趋势计算用重叠窗口"""
         # ic_trend = tail(20).mean() - tail(40).head(20).mean()
@@ -562,12 +628,14 @@ class TestEvaluationBugs:
 # 10. Additional Bug Verifications
 # ═══════════════════════════════════════════════════════════════
 
-class TestAdditionalBugs:
 
+class TestAdditionalBugs:
     def test_volume_signals_line_580_direction(self):
         """volume_signals.py:580 - surge方向为buy(应为sell)"""
-        from analysis_v2.signals.volume_signals import VolumeRatioSignal
         import inspect
+
+        from analysis_v2.signals.volume_signals import VolumeRatioSignal
+
         source = inspect.getsource(VolumeRatioSignal.detect)
         has_surge_buy = '"direction": "buy"' in source.split("volume_surge")[1][:50]
         has_shrink_sell = '"direction": "sell"' in source.split("volume_shrink")[1][:50]
@@ -578,9 +646,10 @@ class TestAdditionalBugs:
 
     def test_engine_line_292_commission_formula(self):
         """engine.py:292 - commission * initial_capital * len(trade_log) / 2"""
-        import ast
         import inspect
+
         from analysis_v2.backtesting.engine import _extract_core_metrics
+
         # 直接检查源码
         source = inspect.getsource(_extract_core_metrics)
         if "commission * initial_capital * len(trade_log) / 2" in source:
@@ -590,16 +659,19 @@ class TestAdditionalBugs:
     def test_storage_line_148_strptime(self):
         """storage.py:148 - 检查strptime(None)的代码路径"""
         import inspect
+
         from analysis_v2.data.storage import StorageDataSource
+
         source = inspect.getsource(StorageDataSource.get_stock_daily)
-        if "datetime.datetime.strptime(end_date, \"%Y-%m-%d\")" in source:
+        if 'datetime.datetime.strptime(end_date, "%Y-%m-%d")' in source:
             pytest.skip("确认: strptime(end_date, ...)中end_date可能为None")
 
     def test_intraday_signals_line_295_elif(self):
         """intraday_signals.py:295-302 - 验证elif逻辑"""
-        import ast
         import inspect
+
         from analysis_v2.signals.intraday_signals import IntradayMTFSignal
+
         source = inspect.getsource(IntradayMTFSignal.detect)
         if "if os >= 2 or ob >= 2:" in source:
             pytest.skip("确认: os>=2 or ob>=2 存在")

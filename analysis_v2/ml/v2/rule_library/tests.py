@@ -5,6 +5,7 @@ rule_library 的快速 smoke tests。运行方式:
 或直接跑:
     python v2/rule_library/tests.py
 """
+
 from __future__ import annotations
 
 import sys
@@ -35,25 +36,67 @@ CFG = _HERE / "configs"
 
 # ---------- 1. operators ----------
 
+
 def test_filter_ops_basic():
     s = pd.Series([1, 2, 3, np.nan, 5])
-    assert apply_filter_op("gt", s, {"value": 2}).tolist() == [False, False, True, False, True]
-    assert apply_filter_op("le", s, {"value": 2}).tolist() == [True, True, False, False, False]
-    assert apply_filter_op("between", s,
-                          {"low": 2, "high": 4}).tolist() == [False, True, True, False, False]
-    assert apply_filter_op("top_pct", s, {"pct": 0.5}).tolist() == \
-        [False, False, True, False, True]
-    assert apply_filter_op("not_null", s, {}).tolist() == [True, True, True, False, True]
+    assert apply_filter_op("gt", s, {"value": 2}).tolist() == [
+        False,
+        False,
+        True,
+        False,
+        True,
+    ]
+    assert apply_filter_op("le", s, {"value": 2}).tolist() == [
+        True,
+        True,
+        False,
+        False,
+        False,
+    ]
+    assert apply_filter_op("between", s, {"low": 2, "high": 4}).tolist() == [
+        False,
+        True,
+        True,
+        False,
+        False,
+    ]
+    assert apply_filter_op("top_pct", s, {"pct": 0.5}).tolist() == [
+        False,
+        False,
+        True,
+        False,
+        True,
+    ]
+    assert apply_filter_op("not_null", s, {}).tolist() == [
+        True,
+        True,
+        True,
+        False,
+        True,
+    ]
 
 
 def test_all_operators_registered():
-    for op in ["gt", "ge", "lt", "le", "eq", "ne", "between",
-              "not_null", "is_null", "top_pct", "bottom_pct",
-              "rank_gt", "rank_lt"]:
+    for op in [
+        "gt",
+        "ge",
+        "lt",
+        "le",
+        "eq",
+        "ne",
+        "between",
+        "not_null",
+        "is_null",
+        "top_pct",
+        "bottom_pct",
+        "rank_gt",
+        "rank_lt",
+    ]:
         assert op in FILTER_OPS
 
 
 # ---------- 2. loader ----------
+
 
 def test_loader_resolves_aliases():
     aliases = load_aliases(CFG / "column_aliases.yaml")
@@ -89,19 +132,22 @@ def test_loader_search_space():
 
 # ---------- 3. engine ----------
 
+
 def _fake_cross_section(n=100, seed=0):
     rng = np.random.default_rng(seed)
-    return pd.DataFrame({
-        "stock_id": [f"S{i:03d}" for i in range(n)],
-        "date": pd.to_datetime("2024-01-01"),
-        "pchg": rng.normal(0.001, 0.03, n),
-        "eps_ttm": rng.uniform(-1, 2, n),
-        "roe_ttm": rng.uniform(-0.2, 0.3, n),
-        "debt_to_asset_ratio": rng.uniform(0.1, 0.9, n),
-        "circulating_market_cap": rng.uniform(1e9, 5e10, n),
-        "Rank1M": rng.uniform(0, 1, n),
-        "MAC60": rng.uniform(0.7, 1.3, n),
-    })
+    return pd.DataFrame(
+        {
+            "stock_id": [f"S{i:03d}" for i in range(n)],
+            "date": pd.to_datetime("2024-01-01"),
+            "pchg": rng.normal(0.001, 0.03, n),
+            "eps_ttm": rng.uniform(-1, 2, n),
+            "roe_ttm": rng.uniform(-0.2, 0.3, n),
+            "debt_to_asset_ratio": rng.uniform(0.1, 0.9, n),
+            "circulating_market_cap": rng.uniform(1e9, 5e10, n),
+            "Rank1M": rng.uniform(0, 1, n),
+            "MAC60": rng.uniform(0.7, 1.3, n),
+        }
+    )
 
 
 def test_engine_applies_hard_filters():
@@ -154,26 +200,29 @@ def test_engine_two_stage():
 
 # ---------- 4. backtest ----------
 
+
 def _fake_panel(n_stocks=50, n_weeks=30, seed=7):
     rng = np.random.default_rng(seed)
     dates = pd.date_range("2024-01-05", periods=n_weeks, freq="W-FRI")
     rows = []
     for d in dates:
         for i in range(n_stocks):
-            rows.append({
-                "stock_id": f"S{i:03d}",
-                "date": d,
-                "pchg": rng.normal(0.002, 0.03),
-                "eps_ttm": rng.uniform(-1, 2),
-                "roe_ttm": rng.uniform(-0.2, 0.3),
-                "Rank1M": rng.uniform(0, 1),
-                "MAC60": rng.uniform(0.7, 1.3),
-                "net_operate_cash_flow_ttm": rng.uniform(-1e8, 1e10),
-                "debt_to_asset_ratio": rng.uniform(0.1, 0.9),
-                "quick_ratio": rng.uniform(0.2, 3),
-                "earnings_to_price_ratio": rng.uniform(-0.1, 0.2),
-                "circulating_market_cap": rng.uniform(1e9, 5e10),
-            })
+            rows.append(
+                {
+                    "stock_id": f"S{i:03d}",
+                    "date": d,
+                    "pchg": rng.normal(0.002, 0.03),
+                    "eps_ttm": rng.uniform(-1, 2),
+                    "roe_ttm": rng.uniform(-0.2, 0.3),
+                    "Rank1M": rng.uniform(0, 1),
+                    "MAC60": rng.uniform(0.7, 1.3),
+                    "net_operate_cash_flow_ttm": rng.uniform(-1e8, 1e10),
+                    "debt_to_asset_ratio": rng.uniform(0.1, 0.9),
+                    "quick_ratio": rng.uniform(0.2, 3),
+                    "earnings_to_price_ratio": rng.uniform(-0.1, 0.2),
+                    "circulating_market_cap": rng.uniform(1e9, 5e10),
+                }
+            )
     return pd.DataFrame(rows)
 
 
@@ -186,8 +235,16 @@ def test_backtest_returns_populated_metrics():
     )
     r = run_backtest(panel, s, periods_per_year=52, min_weeks=5)
     assert r.n_weeks > 0
-    for k in ["ann_return", "ann_vol", "sharpe", "sortino",
-              "max_drawdown", "calmar", "ir", "win_rate"]:
+    for k in [
+        "ann_return",
+        "ann_vol",
+        "sharpe",
+        "sortino",
+        "max_drawdown",
+        "calmar",
+        "ir",
+        "win_rate",
+    ]:
         assert k in r.metrics
     assert r.fill_rate > 0.9  # 随机数据下过滤很少
 
@@ -205,11 +262,13 @@ def test_backtest_sparse_strategy_penalized():
     assert r.fill_rate < 0.5
     # 稀疏惩罚应该把得分压低
     from v2.rule_library.backtest import score as _score
+
     raw = _score(r.metrics, s)
     assert r.composite_score <= raw
 
 
 # ---------- run all ----------
+
 
 def _run_all():
     tests = [v for k, v in globals().items() if k.startswith("test_")]

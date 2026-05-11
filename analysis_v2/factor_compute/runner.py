@@ -5,6 +5,7 @@ Usage:
     python -m analysis_v2.factor_compute.runner --date 2026-04-28
     python -m analysis_v2.factor_compute.runner --start-date 2026-04-01 --end-date 2026-04-28
 """
+
 from __future__ import annotations
 
 import argparse
@@ -62,7 +63,9 @@ def _check_date_has_data(data_dir: str, date: str) -> bool:
         return False
     con = duckdb.connect()
     try:
-        r = con.execute(f"SELECT COUNT(*) FROM '{_escape_sql_str(base)}/**/*.parquet' WHERE date = '{_escape_sql_str(date)}'").fetchone()
+        r = con.execute(
+            f"SELECT COUNT(*) FROM '{_escape_sql_str(base)}/**/*.parquet' WHERE date = '{_escape_sql_str(date)}'"
+        ).fetchone()
         return r is not None and r[0] > 0
     except Exception:
         return False
@@ -107,9 +110,14 @@ def _extract_compute_result_json(stdout: str) -> dict | None:
     return None
 
 
-def compute_isolated(dates: list[str], symbols: list[str], *,
-                     force: bool = False, data_dir: str | None = None,
-                     hot_update: bool = False) -> dict:
+def compute_isolated(
+    dates: list[str],
+    symbols: list[str],
+    *,
+    force: bool = False,
+    data_dir: str | None = None,
+    hot_update: bool = False,
+) -> dict:
     """Process-isolated computation: spawns a subprocess per date.
 
     Prevents memory leak accumulation across dates in long-running batch jobs.
@@ -145,7 +153,10 @@ def compute_isolated(dates: list[str], symbols: list[str], *,
         f.writelines(s + "\n" for s in symbols)
 
     import tempfile
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False, prefix="compute_isolated_") as f:
+
+    with tempfile.NamedTemporaryFile(
+        mode="w", suffix=".py", delete=False, prefix="compute_isolated_"
+    ) as f:
         f.write(helper_code)
         helper_path = f.name
 
@@ -164,36 +175,43 @@ def compute_isolated(dates: list[str], symbols: list[str], *,
         try:
             r = subprocess.run(
                 [python, helper_path, date, sym_file],
-                capture_output=True, text=True, timeout=3600, env=env,
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=3600,
+                env=env,
             )
             elapsed = time.time() - t0
             out_full = r.stdout or ""
             if r.returncode != 0 or not out_full.strip():
                 logger.warning(
                     "[%d/%d] %s subprocess rc=%s stderr=%s",
-                    i + 1, total, date, r.returncode,
+                    i + 1,
+                    total,
+                    date,
+                    r.returncode,
                     (r.stderr or "")[-2000:],
                 )
             result = _extract_compute_result_json(out_full)
             if result is None:
-                msg = f"[{i+1}/{total}] {date}: bad output ({elapsed:.0f}s)"
+                msg = f"[{i + 1}/{total}] {date}: bad output ({elapsed:.0f}s)"
                 errors.append(date)
             elif result.get("status") == "success":
                 success += 1
                 msg = (
-                    f"[{i+1}/{total}] {date}: {result.get('symbols', 0)} syms, "
+                    f"[{i + 1}/{total}] {date}: {result.get('symbols', 0)} syms, "
                     f"{result.get('factors', 0)} factors ({elapsed:.0f}s)"
                 )
             else:
-                msg = f"[{i+1}/{total}] {date}: FAILED ({elapsed:.0f}s)"
+                msg = f"[{i + 1}/{total}] {date}: FAILED ({elapsed:.0f}s)"
                 errors.append(date)
         except subprocess.TimeoutExpired:
             elapsed = time.time() - t0
-            msg = f"[{i+1}/{total}] {date}: TIMEOUT ({elapsed:.0f}s)"
+            msg = f"[{i + 1}/{total}] {date}: TIMEOUT ({elapsed:.0f}s)"
             errors.append(date)
         except Exception as e:
             elapsed = time.time() - t0
-            msg = f"[{i+1}/{total}] {date}: ERROR {e}"
+            msg = f"[{i + 1}/{total}] {date}: ERROR {e}"
             errors.append(date)
         logger.info(msg)
 
@@ -201,8 +219,19 @@ def compute_isolated(dates: list[str], symbols: list[str], *,
     if os.path.exists(sym_file):
         os.unlink(sym_file)
     total_elapsed = time.time() - start
-    logger.info("Isolated done: %d/%d dates, %.0fs (%.1fmin)", success, total, total_elapsed, total_elapsed / 60)
-    return {"status": "success" if success > 0 else "error", "success": success, "total": total, "errors": errors}
+    logger.info(
+        "Isolated done: %d/%d dates, %.0fs (%.1fmin)",
+        success,
+        total,
+        total_elapsed,
+        total_elapsed / 60,
+    )
+    return {
+        "status": "success" if success > 0 else "error",
+        "success": success,
+        "total": total,
+        "errors": errors,
+    }
 
 
 def compute_batch_fast(dates: list[str], symbols: list[str]) -> dict:
@@ -221,8 +250,10 @@ def compute_batch_fast(dates: list[str], symbols: list[str]) -> dict:
     errors = []
 
     all_individual = [
-        f for f in FR.list_factors()
-        if FR.get(f).category not in {"technical", "volume", "momentum", "volatility", "return_derived"}
+        f
+        for f in FR.list_factors()
+        if FR.get(f).category
+        not in {"technical", "volume", "momentum", "volatility", "return_derived"}
     ]
     skip_cats = {"northbound", "macro", "analyst", "industry"}
     all_individual = [f for f in all_individual if FR.get(f).category not in skip_cats]
@@ -235,24 +266,50 @@ def compute_batch_fast(dates: list[str], symbols: list[str]) -> dict:
             base = StorageDataSource()
             session = SessionDataSource(base, symbols, end_date=date)
             DataSourceContext.set_data_source(session)
-            result = FR.compute_factors_batch(all_individual, symbols, end_date=date, count=250)
+            result = FR.compute_factors_batch(
+                all_individual, symbols, end_date=date, count=250
+            )
             elapsed = time.time() - t0
             ok = sum(1 for v in result.values() if hasattr(v, "__len__") and len(v) > 0)
             success += 1
-            logger.info("[%d/%d] %s: %d/%d factors in %.0fs", i + 1, total, date, ok, len(result), elapsed)
+            logger.info(
+                "[%d/%d] %s: %d/%d factors in %.0fs",
+                i + 1,
+                total,
+                date,
+                ok,
+                len(result),
+                elapsed,
+            )
         except Exception as e:
             elapsed = time.time() - t0
             logger.error("[%d/%d] %s: ERROR - %s", i + 1, total, date, e)
             errors.append(date)
 
     total_elapsed = time.time() - start
-    logger.info("Batch fast done: %d/%d dates, %.0fs (%.1fmin)", success, total, total_elapsed, total_elapsed / 60)
-    return {"status": "success" if success > 0 else "error", "success": success, "total": total, "errors": errors}
+    logger.info(
+        "Batch fast done: %d/%d dates, %.0fs (%.1fmin)",
+        success,
+        total,
+        total_elapsed,
+        total_elapsed / 60,
+    )
+    return {
+        "status": "success" if success > 0 else "error",
+        "success": success,
+        "total": total,
+        "errors": errors,
+    }
 
 
-def compute_factors(date: str, symbols: list[str], force: bool = False,
-                    data_dir: str | None = None, hot_update: bool = False,
-                    retries: int = 0) -> dict:
+def compute_factors(
+    date: str,
+    symbols: list[str],
+    force: bool = False,
+    data_dir: str | None = None,
+    hot_update: bool = False,
+    retries: int = 0,
+) -> dict:
     if data_dir is None:
         data_dir = str(CACHE_DIR / "market_data")
     date = _resolve_trading_day(date)
@@ -266,7 +323,10 @@ def compute_factors(date: str, symbols: list[str], force: bool = False,
     store = FactorStore(FACTOR_CACHE_DIR)
     has_data = _check_date_has_data(data_dir, date)
     if not has_data:
-        logger.warning("No stock_daily data for %s — factor values derived from historical window only", date)
+        logger.warning(
+            "No stock_daily data for %s — factor values derived from historical window only",
+            date,
+        )
 
     # ── 会话缓存层：预加载数据到内存，避免 1016 因子 × N 股票的重复 Parquet IO ──
     base_ds = DataSourceContext.get_data_source()
@@ -288,20 +348,36 @@ def compute_factors(date: str, symbols: list[str], force: bool = False,
     except Exception as e:
         logger.error("Factor computation failed: %s", e)
         return {"status": "error", "date": date, "reason": f"computation_failed: {e}"}
-    factors_df = result.df.merge(raw_df, on=["date", "symbol"], how="left") if not raw_df.empty else result.df
+    factors_df = (
+        result.df.merge(raw_df, on=["date", "symbol"], how="left")
+        if not raw_df.empty
+        else result.df
+    )
 
     # ── 合并已有文件（非 --force 时）：原子 merge + write ───
     meta = {
         "symbol_count": int(factors_df["symbol"].nunique()),
-        "factor_count": len([c for c in factors_df.columns if c not in ("date", "symbol") and not c.startswith("raw_")]),
-        "raw_data_columns": len([c for c in factors_df.columns if c.startswith("raw_")]),
+        "factor_count": len(
+            [
+                c
+                for c in factors_df.columns
+                if c not in ("date", "symbol") and not c.startswith("raw_")
+            ]
+        ),
+        "raw_data_columns": len(
+            [c for c in factors_df.columns if c.startswith("raw_")]
+        ),
         "date_has_trading_data": has_data,
         "postprocess": result.postprocess,
     }
     try:
         factors_df, _ = store.merge_and_write(
-            date, factors_df, meta=meta, force=force,
-            on=["date", "symbol"], preserve_old=["date", "symbol"],
+            date,
+            factors_df,
+            meta=meta,
+            force=force,
+            on=["date", "symbol"],
+            preserve_old=["date", "symbol"],
         )
     except Exception as e:
         logger.error("merge_and_write failed: %s", e)
@@ -318,17 +394,39 @@ def main():
     parser.add_argument("--start-date", type=str, help="开始日期")
     parser.add_argument("--end-date", type=str, help="结束日期")
     parser.add_argument("--data-dir", type=str, default=str(CACHE_DIR / "market_data"))
-    parser.add_argument("--force", action="store_true", help="完整覆盖（默认只更新本次计算的列，合并保留其他列）")
-    parser.add_argument("--min-days", type=int, default=LOOKBACK_DAYS, help="最少数据天数")
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="完整覆盖（默认只更新本次计算的列，合并保留其他列）",
+    )
+    parser.add_argument(
+        "--min-days", type=int, default=LOOKBACK_DAYS, help="最少数据天数"
+    )
     parser.add_argument("--symbols", type=str, nargs="*", help="指定股票")
-    parser.add_argument("--scope", type=str, choices=["900", "commercial", "all"], help="股票范围快捷方式")
-    parser.add_argument("--isolate", action="store_true", help="进程隔离模式：每日期启子进程，防内存泄漏")
-    parser.add_argument("--fast", action="store_true", help="使用 FR.compute_factors_batch 备选路径")
-    parser.add_argument("--hot-update", action="store_true", help="热更新模式：跳过进程内缓存，适合与下载程序并行运行")
+    parser.add_argument(
+        "--scope",
+        type=str,
+        choices=["900", "commercial", "all"],
+        help="股票范围快捷方式",
+    )
+    parser.add_argument(
+        "--isolate",
+        action="store_true",
+        help="进程隔离模式：每日期启子进程，防内存泄漏",
+    )
+    parser.add_argument(
+        "--fast", action="store_true", help="使用 FR.compute_factors_batch 备选路径"
+    )
+    parser.add_argument(
+        "--hot-update",
+        action="store_true",
+        help="热更新模式：跳过进程内缓存，适合与下载程序并行运行",
+    )
     parser.add_argument("--verbose", action="store_true")
     args = parser.parse_args()
 
     from analysis_v2.core.logging_config import setup_logging
+
     setup_logging(level="DEBUG" if args.verbose else "INFO")
 
     init_data_source(args.data_dir)
@@ -353,12 +451,20 @@ def main():
 
     if dates:
         if args.isolate:
-            result = compute_isolated(dates, symbols, force=args.force, data_dir=args.data_dir, hot_update=hot_update)
+            result = compute_isolated(
+                dates,
+                symbols,
+                force=args.force,
+                data_dir=args.data_dir,
+                hot_update=hot_update,
+            )
         elif args.fast:
             result = compute_batch_fast(dates, symbols)
         else:
             for date in dates:
-                result = compute_factors(date, symbols, force=args.force, hot_update=hot_update)
+                result = compute_factors(
+                    date, symbols, force=args.force, hot_update=hot_update
+                )
                 logger.info("Result: %s", result)
             return 0
 
@@ -410,12 +516,20 @@ def cli_run(args: argparse.Namespace) -> int:
         dates = _generate_date_range(args.start, args.end)
 
     if isolate:
-        result = compute_isolated(dates, symbols, force=args.force, data_dir=data_dir, hot_update=hot_update)
+        result = compute_isolated(
+            dates, symbols, force=args.force, data_dir=data_dir, hot_update=hot_update
+        )
     elif fast:
         result = compute_batch_fast(dates, symbols)
     else:
         for date in dates:
-            result = compute_factors(date, symbols, force=args.force, data_dir=data_dir, hot_update=hot_update)
+            result = compute_factors(
+                date,
+                symbols,
+                force=args.force,
+                data_dir=data_dir,
+                hot_update=hot_update,
+            )
             logger.info("Result: %s", result)
         return 0
 

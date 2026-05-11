@@ -7,6 +7,7 @@
 - 市值过小过滤
 - 行业黑名单
 """
+
 from __future__ import annotations
 
 import pandas as pd
@@ -61,8 +62,11 @@ def financial_anomaly_filter(
     # 连续亏损（最近 N 期净利润均为负）
     if net_profit_col in df.columns:
         consecutive_loss = (
-            df.groupby("instrument")[net_profit_col]
-            .transform(lambda s: s.rolling(window=lookback_quarters, min_periods=lookback_quarters).min())
+            df.groupby("instrument")[net_profit_col].transform(
+                lambda s: s.rolling(
+                    window=lookback_quarters, min_periods=lookback_quarters
+                ).min()
+            )
             < 0
         )
         blocked = blocked | consecutive_loss
@@ -232,7 +236,16 @@ def apply_enhanced_risk_guard_rules(
         return out
 
     # 只保留第一个结果的列（L1 规则优先）
-    out = results[0][["trade_date", "instrument", "pass_flag", "reject_reason", "rule_id", "rule_level"]].copy()
+    out = results[0][
+        [
+            "trade_date",
+            "instrument",
+            "pass_flag",
+            "reject_reason",
+            "rule_id",
+            "rule_level",
+        ]
+    ].copy()
 
     # 如果有更多规则，检查是否需要更新 reject_reason（保留第一个拒绝原因）
     if len(results) > 1:
@@ -240,6 +253,7 @@ def apply_enhanced_risk_guard_rules(
             rejected_by_l2 = r[r["pass_flag"] == 0]
             for idx in rejected_by_l2.index:
                 if out.loc[idx, "pass_flag"] == 1:
+                    out.loc[idx, "pass_flag"] = 0
                     out.loc[idx, "reject_reason"] = r.loc[idx, "reject_reason"]
                     out.loc[idx, "rule_id"] = r.loc[idx, "rule_id"]
                     out.loc[idx, "rule_level"] = r.loc[idx, "rule_level"]

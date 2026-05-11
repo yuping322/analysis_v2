@@ -1,4 +1,5 @@
 """Signal loading from CSV files for backtesting."""
+
 from __future__ import annotations
 
 import logging
@@ -68,8 +69,9 @@ class SignalLoader:
         files = sorted(self.signal_dir.glob(self.file_pattern))
 
         if not files:
-            logger.warning("No signal files found: %s / %s",
-                           self.signal_dir, self.file_pattern)
+            logger.warning(
+                "No signal files found: %s / %s", self.signal_dir, self.file_pattern
+            )
             return signals
 
         for f in files:
@@ -78,8 +80,9 @@ class SignalLoader:
                 df = pd.read_csv(f, encoding=self.encoding)
 
                 if self.symbol_col not in df.columns:
-                    logger.warning("File %s missing column '%s', skipping",
-                                   f.name, self.symbol_col)
+                    logger.warning(
+                        "File %s missing column '%s', skipping", f.name, self.symbol_col
+                    )
                     continue
 
                 symbols = self._clean_symbols(df[self.symbol_col].dropna())
@@ -122,9 +125,7 @@ class SignalLoader:
 
     def _clean_symbols(self, series: pd.Series) -> list[str]:
         symbols = [str(c).strip() for c in series]
-        symbols = [
-            s.zfill(6) if s.isdigit() else s for s in symbols
-        ]
+        symbols = [s.zfill(6) if s.isdigit() else s for s in symbols]
         if self.code_converter:
             symbols = [self.code_converter(s) for s in symbols]
         return [s for s in symbols if len(s) >= 5]
@@ -194,9 +195,7 @@ class SignalLoaderWithFilter(SignalLoader):
                         df = df[df[self.filter_col] >= self.filter_min]
 
                     if self.filter_top_pct is not None:
-                        thresh = df[self.filter_col].quantile(
-                            1 - self.filter_top_pct
-                        )
+                        thresh = df[self.filter_col].quantile(1 - self.filter_top_pct)
                         df = df[df[self.filter_col] >= thresh]
 
                 symbols = self._clean_symbols(df[self.symbol_col])

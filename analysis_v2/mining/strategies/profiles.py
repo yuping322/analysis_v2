@@ -1,4 +1,5 @@
 """Factor profile configuration management."""
+
 from __future__ import annotations
 
 import json
@@ -78,9 +79,7 @@ class ProfileManager:
         return profile
 
     def list_profiles(self) -> list[str]:
-        return sorted(
-            p.stem for p in self.profiles_dir.glob("*.json")
-        )
+        return sorted(p.stem for p in self.profiles_dir.glob("*.json"))
 
     def delete_profile(self, name: str) -> bool:
         path = self.profiles_dir / f"{name}.json"
@@ -153,9 +152,5 @@ def profile_to_strategy(profile: FactorProfile) -> BaseStrategy:
     cls = _PROFILE_STRATEGY_MAP.get(strategy_type_name)
     if cls is None:
         raise ValueError(f"Unknown strategy type: '{strategy_type_name}'")
-    init_kwargs = {
-        k: v
-        for k, v in profile.strategy_config.items()
-        if k != "type"
-    }
+    init_kwargs = {k: v for k, v in profile.strategy_config.items() if k != "type"}
     return cls(**init_kwargs)

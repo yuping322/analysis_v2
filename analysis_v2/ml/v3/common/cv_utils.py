@@ -7,10 +7,11 @@
 
 消除 train.py 和 rolling_backtest.py 中的重复代码。
 """
+
 from __future__ import annotations
 
 import logging
-from typing import Callable
+from collections.abc import Callable
 
 import numpy as np
 import pandas as pd
@@ -92,18 +93,25 @@ def walk_forward_cv(
         )
         ic = float(daily_ic.dropna().mean()) if len(daily_ic.dropna()) > 0 else 0.0
 
-        results.append({
-            "fold": fold,
-            "train_days": len(train_dates),
-            "val_days": len(val_dates),
-            "train_samples": len(X_train),
-            "val_samples": len(X_val),
-            "ic": ic,
-            "train_end": str(train_dates[-1].date()),
-            "val_end": str(val_dates[-1].date()),
-        })
-        logger.info("Fold %d: IC=%.4f (daily-mean)  train=%d天  val=%d天",
-                    fold, ic, len(train_dates), len(val_dates))
+        results.append(
+            {
+                "fold": fold,
+                "train_days": len(train_dates),
+                "val_days": len(val_dates),
+                "train_samples": len(X_train),
+                "val_samples": len(X_val),
+                "ic": ic,
+                "train_end": str(train_dates[-1].date()),
+                "val_end": str(val_dates[-1].date()),
+            }
+        )
+        logger.info(
+            "Fold %d: IC=%.4f (daily-mean)  train=%d天  val=%d天",
+            fold,
+            ic,
+            len(train_dates),
+            len(val_dates),
+        )
 
     return results
 
@@ -185,12 +193,14 @@ def compare_cv_results(results_dict: dict) -> pd.DataFrame:
         if not results:
             continue
         ic_vals = [r["ic"] for r in results]
-        rows.append({
-            "name": name,
-            "n_folds": len(results),
-            "mean_ic": np.mean(ic_vals),
-            "std_ic": np.std(ic_vals),
-            "positive_rate": np.mean([ic > 0 for ic in ic_vals]),
-        })
+        rows.append(
+            {
+                "name": name,
+                "n_folds": len(results),
+                "mean_ic": np.mean(ic_vals),
+                "std_ic": np.std(ic_vals),
+                "positive_rate": np.mean([ic > 0 for ic in ic_vals]),
+            }
+        )
 
     return pd.DataFrame(rows)

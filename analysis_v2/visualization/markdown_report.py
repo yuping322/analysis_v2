@@ -1,4 +1,5 @@
 """Report generation — Markdown backtest reports."""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -79,23 +80,28 @@ class MarkdownReportGenerator:
 
 | Metric | Value |
 |--------|-------|
-| Total Trades | {ta.get('total_trades', 0)}
-| Win Count / Loss Count | {ta.get('win_count', 0)} / {ta.get('loss_count', 0)}
-| Win Rate | {ta.get('win_rate', 0):.2%}
-| Avg Win P&L | {ta.get('avg_win_pnl_pct', 0):.2%}
-| Avg Loss P&L | {ta.get('avg_loss_pnl_pct', 0):.2%}
-| Payoff Ratio | {ta.get('payoff_ratio', 0):.3f}
-| Expectancy | {ta.get('expectancy', 0):.4f}
-| Avg Holding Days | {ta.get('avg_holding_days', 0):.1f}
-| Max Consecutive Wins | {ta.get('max_consecutive_wins', 0)}
-| Max Consecutive Losses | {ta.get('max_consecutive_losses', 0)}
-| Avg Win Holding Days | {ta.get('avg_win_holding_days', 0):.1f}
-| Avg Loss Holding Days | {ta.get('avg_loss_holding_days', 0):.1f}
+| Total Trades | {ta.get("total_trades", 0)}
+| Win Count / Loss Count | {ta.get("win_count", 0)} / {ta.get("loss_count", 0)}
+| Win Rate | {ta.get("win_rate", 0):.2%}
+| Avg Win P&L | {ta.get("avg_win_pnl_pct", 0):.2%}
+| Avg Loss P&L | {ta.get("avg_loss_pnl_pct", 0):.2%}
+| Payoff Ratio | {ta.get("payoff_ratio", 0):.3f}
+| Expectancy | {ta.get("expectancy", 0):.4f}
+| Avg Holding Days | {ta.get("avg_holding_days", 0):.1f}
+| Max Consecutive Wins | {ta.get("max_consecutive_wins", 0)}
+| Max Consecutive Losses | {ta.get("max_consecutive_losses", 0)}
+| Avg Win Holding Days | {ta.get("avg_win_holding_days", 0):.1f}
+| Avg Loss Holding Days | {ta.get("avg_loss_holding_days", 0):.1f}
 """)
         return self
 
-    def add_var_metrics(self, var_95: float = 0.0, cvar_95: float = 0.0,
-                         skewness: float = 0.0, kurtosis: float = 0.0) -> MarkdownReportGenerator:
+    def add_var_metrics(
+        self,
+        var_95: float = 0.0,
+        cvar_95: float = 0.0,
+        skewness: float = 0.0,
+        kurtosis: float = 0.0,
+    ) -> MarkdownReportGenerator:
         self._sections.append(f"""## Value-at-Risk Metrics
 
 | Metric | Value |

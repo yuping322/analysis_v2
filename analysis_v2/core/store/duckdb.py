@@ -57,9 +57,13 @@ class DuckDBEngine:
             agg_base = self.base_dir / "aggregated" / storage_layer / table
             if partition_by is not None and partition_value is not None:
                 agg_dir = agg_base / f"{partition_by}={partition_value}"
-                agg_paths = sorted(agg_dir.glob("*.parquet")) if agg_dir.exists() else []
+                agg_paths = (
+                    sorted(agg_dir.glob("*.parquet")) if agg_dir.exists() else []
+                )
             else:
-                agg_paths = sorted(agg_base.rglob("*.parquet")) if agg_base.exists() else []
+                agg_paths = (
+                    sorted(agg_base.rglob("*.parquet")) if agg_base.exists() else []
+                )
             agg_paths = [p for p in agg_paths if p.suffix == ".parquet"]
             if agg_paths:
                 result = self.query_by_paths(agg_paths, where, columns, order_by, limit)
@@ -74,19 +78,29 @@ class DuckDBEngine:
                 raw_paths = [flat_file]
             else:
                 return pd.DataFrame()
-            raw_paths = [p for p in raw_paths if p.suffix == ".parquet" and not p.name.endswith(".tmp")]
+            raw_paths = [
+                p
+                for p in raw_paths
+                if p.suffix == ".parquet" and not p.name.endswith(".tmp")
+            ]
             if raw_paths:
                 return self.query_by_paths(raw_paths, where, columns, order_by, limit)
             return pd.DataFrame()
         if partition_by is not None and partition_value is not None:
-            raw_dir = self._partition.raw_partition_path(table, storage_layer, partition_by, partition_value)
+            raw_dir = self._partition.raw_partition_path(
+                table, storage_layer, partition_by, partition_value
+            )
             raw_paths = sorted(raw_dir.glob("*.parquet")) if raw_dir.exists() else []
         elif partition_by is not None:
             raw_paths = sorted(raw_base.rglob("*.parquet"))
             raw_paths = [p for p in raw_paths if p.parent != raw_base]
         else:
             raw_paths = sorted(raw_base.glob("*.parquet"))
-        raw_paths = [p for p in raw_paths if p.suffix == ".parquet" and not p.name.endswith(".tmp")]
+        raw_paths = [
+            p
+            for p in raw_paths
+            if p.suffix == ".parquet" and not p.name.endswith(".tmp")
+        ]
         if raw_paths:
             return self.query_by_paths(raw_paths, where, columns, order_by, limit)
 
@@ -106,21 +120,29 @@ class DuckDBEngine:
         if not base.exists():
             return pd.DataFrame()
 
-        parquet_files = sorted(f for f in base.rglob("*.parquet") if not f.name.endswith(".tmp"))
+        parquet_files = sorted(
+            f for f in base.rglob("*.parquet") if not f.name.endswith(".tmp")
+        )
         if not parquet_files:
             return pd.DataFrame()
 
         cols = ", ".join(columns) if columns else "*"
-        files_str = ", ".join("'" + str(f).replace("'", "''") + "'" for f in parquet_files)
+        files_str = ", ".join(
+            "'" + str(f).replace("'", "''") + "'" for f in parquet_files
+        )
         sql = f"SELECT {cols} FROM read_parquet([{files_str}], union_by_name=true)"
 
         conditions = []
         if symbol:
             conditions.append("symbol = '" + str(symbol).replace("'", "''") + "'")
         if start:
-            conditions.append("date >= '" + _NORMALIZE_DATE(start).replace("'", "''") + "'")
+            conditions.append(
+                "date >= '" + _NORMALIZE_DATE(start).replace("'", "''") + "'"
+            )
         if end:
-            conditions.append("date <= '" + _NORMALIZE_DATE(end).replace("'", "''") + "'")
+            conditions.append(
+                "date <= '" + _NORMALIZE_DATE(end).replace("'", "''") + "'"
+            )
         if conditions:
             sql += " WHERE " + " AND ".join(conditions)
         if order_by:
@@ -141,7 +163,9 @@ class DuckDBEngine:
             return pd.DataFrame()
 
         where_clause = self._build_where_clause(where) if where else ""
-        paths_str = ", ".join(f"'{str(p.resolve()).replace(chr(39), chr(39)+chr(39))}'" for p in paths)
+        paths_str = ", ".join(
+            f"'{str(p.resolve()).replace(chr(39), chr(39) + chr(39))}'" for p in paths
+        )
 
         sql = f"SELECT {', '.join(columns) if columns else '*'} FROM read_parquet([{paths_str}], union_by_name=true)"
         if where_clause:
@@ -153,26 +177,53 @@ class DuckDBEngine:
 
         return self._execute(sql)
 
-    def exists(self, table: str, storage_layer: str, partition_by: str | None = None,
-               where: dict[str, Any] | None = None) -> bool:
-        result = self.query(table, storage_layer, partition_by=partition_by,
-                           where=where, columns=["1"], limit=1)
+    def exists(
+        self,
+        table: str,
+        storage_layer: str,
+        partition_by: str | None = None,
+        where: dict[str, Any] | None = None,
+    ) -> bool:
+        result = self.query(
+            table,
+            storage_layer,
+            partition_by=partition_by,
+            where=where,
+            columns=["1"],
+            limit=1,
+        )
         return result is not None and len(result) > 0
 
-    def count(self, table: str, storage_layer: str, partition_by: str | None = None,
-              where: dict[str, Any] | None = None) -> int:
-        result = self.query(table, storage_layer, partition_by=partition_by,
-                           where=where, columns=["COUNT(*) as cnt"])
+    def count(
+        self,
+        table: str,
+        storage_layer: str,
+        partition_by: str | None = None,
+        where: dict[str, Any] | None = None,
+    ) -> int:
+        result = self.query(
+            table,
+            storage_layer,
+            partition_by=partition_by,
+            where=where,
+            columns=["COUNT(*) as cnt"],
+        )
         if result is not None and not result.empty:
             return int(result["cnt"].iloc[0])
         return 0
 
-    def distinct(self, table: str, storage_layer: str, column: str,
-                 partition_by: str | None = None,
-                 partition_value: str | None = None) -> list[str]:
+    def distinct(
+        self,
+        table: str,
+        storage_layer: str,
+        column: str,
+        partition_by: str | None = None,
+        partition_value: str | None = None,
+    ) -> list[str]:
         """获取某列的去重值列表（用于校验 symbol 完整性）。"""
         result = self.query(
-            table, storage_layer,
+            table,
+            storage_layer,
             partition_by=partition_by,
             partition_value=partition_value,
             columns=[f"DISTINCT {column} AS {column}"],
@@ -208,8 +259,14 @@ class DuckDBEngine:
             self._local.conn.execute(f"SET memory_limit='{self.memory_limit}'")
         return self._local.conn
 
-    def _glob_path(self, table: str, storage_layer: str, partition_by: str | None,
-                   partition_value: str | None = None, layer: str = "raw") -> str:
+    def _glob_path(
+        self,
+        table: str,
+        storage_layer: str,
+        partition_by: str | None,
+        partition_value: str | None = None,
+        layer: str = "raw",
+    ) -> str:
         if layer == "raw":
             base = self.base_dir / storage_layer / table
         elif layer == "aggregated":
@@ -217,7 +274,9 @@ class DuckDBEngine:
         else:
             base = self.base_dir / storage_layer / table
 
-        norm_value = self._partition._normalize_partition_value(partition_by, partition_value)
+        norm_value = self._partition._normalize_partition_value(
+            partition_by, partition_value
+        )
         if partition_by is not None and norm_value is not None:
             if layer == "raw":
                 return str(base / f"{partition_by}={norm_value}" / "*.parquet")
@@ -233,27 +292,47 @@ class DuckDBEngine:
         for key, value in where.items():
             if value is None:
                 continue
-            if isinstance(value, (list, tuple)) and len(value) == 2 and not isinstance(value, str):
+            if (
+                isinstance(value, (list, tuple))
+                and len(value) == 2
+                and not isinstance(value, str)
+            ):
                 if value[0] is None and value[1] is not None:
                     conditions.append(f"{key} <= {self._fmt(value[1])}")
                 elif value[1] is None and value[0] is not None:
                     conditions.append(f"{key} >= {self._fmt(value[0])}")
-                elif all(isinstance(v, (int, float)) for v in value) or all(hasattr(v, "strftime") for v in value) or all(isinstance(v, str) and self._looks_like_date(v) for v in value):
-                    conditions.append(f"{key} >= {self._fmt(value[0])} AND {key} <= {self._fmt(value[1])}")
+                elif (
+                    all(isinstance(v, (int, float)) for v in value)
+                    or all(hasattr(v, "strftime") for v in value)
+                    or all(
+                        isinstance(v, str) and self._looks_like_date(v) for v in value
+                    )
+                ):
+                    conditions.append(
+                        f"{key} >= {self._fmt(value[0])} AND {key} <= {self._fmt(value[1])}"
+                    )
                 elif value[0] is None and value[1] is None:
                     continue
                 else:
-                    formatted_values = ", ".join(self._fmt(v) for v in value if v is not None)
+                    formatted_values = ", ".join(
+                        self._fmt(v) for v in value if v is not None
+                    )
                     conditions.append(f"{key} IN ({formatted_values})")
             elif isinstance(value, list):
-                formatted_values = ", ".join(self._fmt(v) for v in value if v is not None)
+                formatted_values = ", ".join(
+                    self._fmt(v) for v in value if v is not None
+                )
                 conditions.append(f"{key} IN ({formatted_values})")
             else:
                 conditions.append(f"{key} = {self._fmt(value)}")
         return " AND ".join(conditions)
 
     def _looks_like_date(self, value: str) -> bool:
-        return bool(re.match(r"^(?:\d{4}-\d{2}-\d{2}|\d{8})(?:[ T]\d{2}:\d{2}(?::\d{2})?)?$", value))
+        return bool(
+            re.match(
+                r"^(?:\d{4}-\d{2}-\d{2}|\d{8})(?:[ T]\d{2}:\d{2}(?::\d{2})?)?$", value
+            )
+        )
 
     def _fmt(self, value: Any) -> str:
         if value is None:
@@ -263,7 +342,7 @@ class DuckDBEngine:
         if isinstance(value, str):
             if self._looks_like_date(value):
                 value = _NORMALIZE_DATE(value)
-            return f"'{value.replace(chr(39), chr(39)+chr(39))}'"
+            return f"'{value.replace(chr(39), chr(39) + chr(39))}'"
         if isinstance(value, (int, float)):
             return str(value)
         if hasattr(value, "strftime"):
@@ -281,7 +360,9 @@ class DuckDBEngine:
     ) -> list[Path]:
         parts: list[Path] = []
         now = _time.time()
-        for d in pd.date_range(pd.Timestamp(date_start), pd.Timestamp(date_end), freq=freq):
+        for d in pd.date_range(
+            pd.Timestamp(date_start), pd.Timestamp(date_end), freq=freq
+        ):
             dkey = f"{partition_col}={d.strftime('%Y-%m-%d')}"
             dp = table_path / dkey
             if dp.is_dir():
@@ -304,7 +385,9 @@ class DuckDBEngine:
                     parts.append(f)
         return parts
 
-    def _execute_with_retry(self, sql: str, max_retries: int = 1, delay: float = 1.0) -> pd.DataFrame:
+    def _execute_with_retry(
+        self, sql: str, max_retries: int = 1, delay: float = 1.0
+    ) -> pd.DataFrame:
         last_err = None
         for attempt in range(max_retries):
             conn = self._get_connection()
@@ -314,7 +397,9 @@ class DuckDBEngine:
                 return conn.execute(sql).fetchdf()
             except Exception as e:
                 last_err = e
-                logger.warning("Query attempt %d/%d failed: %s", attempt + 1, max_retries, e)
+                logger.warning(
+                    "Query attempt %d/%d failed: %s", attempt + 1, max_retries, e
+                )
                 if attempt < max_retries - 1:
                     _time.sleep(delay * (attempt + 1))
         if last_err is not None:
@@ -354,21 +439,27 @@ class DuckDBEngine:
                 return pd.DataFrame()
             if date_start is None or date_end is None:
                 paths = sorted(
-                    p for p in table_path.rglob("*.parquet")
+                    p
+                    for p in table_path.rglob("*.parquet")
                     if not p.name.endswith(".tmp") and "part_remaining" not in p.name
                 )
             else:
                 paths = self._discover_files(
-                    table_path, partition_col=date_col,
-                    date_start=date_start, date_end=date_end,
-                    freq=freq, skip_recent_seconds=skip_recent_seconds,
+                    table_path,
+                    partition_col=date_col,
+                    date_start=date_start,
+                    date_end=date_end,
+                    freq=freq,
+                    skip_recent_seconds=skip_recent_seconds,
                 )
 
         if not paths:
             logger.debug("No parquet files found for table=%s", table)
             return pd.DataFrame()
 
-        sym_list = ", ".join(self._fmt(s) for s in symbols if s is not None) if symbols else ""
+        sym_list = (
+            ", ".join(self._fmt(s) for s in symbols if s is not None) if symbols else ""
+        )
         cols = ", ".join(columns) if columns else "*"
 
         hp = "true" if hive_partitioning else "false"

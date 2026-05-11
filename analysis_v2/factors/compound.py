@@ -8,6 +8,7 @@ GA-discovered compound expressions like ``(market_cap / amount_ma_5)`` can be
 registered as first-class factors in FactorRegistry and participate in all
 downstream workflows (batch compute, signals, backtesting).
 """
+
 from __future__ import annotations
 
 import ast
@@ -26,13 +27,53 @@ logger = logging.getLogger(__name__)
 # ── Builtin / known names ────────────────────────────────────────────────
 
 _BUILTIN_NAMES: set[str] = {
-    "df", "open", "high", "low", "close", "volume", "O", "H", "L", "C", "V",
+    "df",
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "O",
+    "H",
+    "L",
+    "C",
+    "V",
     "np",
-    "np_log", "np_sqrt", "np_abs", "np_power", "np_maximum", "np_minimum",
-    "np_exp", "np_sign", "np_clip", "np_mean", "np_std", "np_sum", "np_prod",
-    "np_where", "np_nan", "np_inf", "np_isnan", "np_isinf", "np_pi",
-    "int", "float", "bool", "str", "list", "tuple",
-    "len", "range", "abs", "min", "max", "sum", "any", "all", "round", "pow",
+    "np_log",
+    "np_sqrt",
+    "np_abs",
+    "np_power",
+    "np_maximum",
+    "np_minimum",
+    "np_exp",
+    "np_sign",
+    "np_clip",
+    "np_mean",
+    "np_std",
+    "np_sum",
+    "np_prod",
+    "np_where",
+    "np_nan",
+    "np_inf",
+    "np_isnan",
+    "np_isinf",
+    "np_pi",
+    "int",
+    "float",
+    "bool",
+    "str",
+    "list",
+    "tuple",
+    "len",
+    "range",
+    "abs",
+    "min",
+    "max",
+    "sum",
+    "any",
+    "all",
+    "round",
+    "pow",
 }
 
 
@@ -141,6 +182,7 @@ def extract_variable_names(expression: str) -> set[str]:
 
 def _all_builtins() -> set[str]:
     from .expression.functions import EXPRESSION_FUNCS
+
     return _BUILTIN_NAMES | set(_EXTRA_BUILTINS) | set(EXPRESSION_FUNCS.keys())
 
 
@@ -176,10 +218,12 @@ def register_missing_dependency(name: str) -> bool:
 
     # Determine expression string by arity hints
     import inspect
+
     try:
         sig = inspect.signature(func)
-        n_params = sum(1 for p in sig.parameters.values()
-                       if p.default is inspect.Parameter.empty)
+        n_params = sum(
+            1 for p in sig.parameters.values() if p.default is inspect.Parameter.empty
+        )
         if n_params >= 3:
             # Multi-arg: high, low, close, window
             expr = f"{func_name}(high, low, close, {window})"
@@ -249,7 +293,9 @@ class CompoundExpressionFactor(ExpressionFactor):
     ):
         super().__init__(name, expression, description, category=category)
         self.dependencies = (
-            dependencies if dependencies is not None else resolve_dependencies(expression)
+            dependencies
+            if dependencies is not None
+            else resolve_dependencies(expression)
         )
         self._init_ref_resolution(expression)
 
@@ -284,7 +330,9 @@ class CompoundExpressionFactor(ExpressionFactor):
         **kwargs,
     ) -> pd.Series:
         df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=count + 50,
+            symbol,
+            end_date=end_date,
+            count=count + 50,
         )
         if df is None or df.empty:
             return pd.Series(dtype=float)
@@ -303,12 +351,16 @@ class CompoundExpressionFactor(ExpressionFactor):
         except (NameError, KeyError, TypeError, ZeroDivisionError) as e:
             logger.debug(
                 "CompoundExpression '%s' eval failed (%s): %s",
-                self.name, type(e).__name__, e,
+                self.name,
+                type(e).__name__,
+                e,
             )
             return pd.Series(dtype=float)
         except Exception as e:
             logger.error(
-                "CompoundExpression '%s' unexpected error: %s", self.name, e,
+                "CompoundExpression '%s' unexpected error: %s",
+                self.name,
+                e,
             )
             return pd.Series(dtype=float)
 
@@ -359,12 +411,15 @@ class CompoundExpressionFactor(ExpressionFactor):
                 else:
                     logger.debug(
                         "Dependency '%s' for '%s' returned empty result",
-                        dep_name, self.name,
+                        dep_name,
+                        self.name,
                     )
             except Exception as exc:
                 logger.debug(
                     "Failed to compute dependency '%s' for '%s': %s",
-                    dep_name, self.name, exc,
+                    dep_name,
+                    self.name,
+                    exc,
                 )
 
         # 4. Derived columns from pattern matching
@@ -383,7 +438,8 @@ class CompoundExpressionFactor(ExpressionFactor):
             else:
                 logger.debug(
                     "CompoundExpression '%s': cannot resolve '%s', leaving NaN",
-                    self.name, ref,
+                    self.name,
+                    ref,
                 )
 
         # 5. Factor sub-columns (e.g. kdj_k from kdj factor)

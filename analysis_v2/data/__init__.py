@@ -7,6 +7,7 @@ Data 模块 - 数据适配层与便捷获取函数
     from analysis_v2.data import get_stock_daily, get_valuation
     df = get_stock_daily("000001.SZ", count=100)
 """
+
 from __future__ import annotations
 
 # py_mini_racer Python 3.12+ ARM macOS 兼容性修复
@@ -30,7 +31,10 @@ try:
             try:
                 self._impl = _orig_MiniRacer(*args, **kwargs)
             except AttributeError:
-                logger.debug("py_mini_racer.MiniRacer() failed (dlsym), using stub", exc_info=True)
+                logger.debug(
+                    "py_mini_racer.MiniRacer() failed (dlsym), using stub",
+                    exc_info=True,
+                )
 
         def eval(self, *args, **kwargs):
             if self._impl is None:
@@ -162,6 +166,7 @@ _ADAPTER_CLASSES = {
 _initialized = False
 _init_lock = threading.Lock()
 
+
 def _ensure_initialized() -> None:
     global _initialized
     if _initialized:
@@ -176,28 +181,39 @@ def _ensure_initialized() -> None:
             try:
                 register_provider(name, type(ds_instance))
             except Exception as e:
-                logger.error("Failed to register provider '%s': %s — routing may be broken for this source", name, e, exc_info=True)
+                logger.error(
+                    "Failed to register provider '%s': %s — routing may be broken for this source",
+                    name,
+                    e,
+                    exc_info=True,
+                )
             DataSourceContext.set_data_source(ds_instance)
 
         if DEFAULT_DATA_SOURCE == "akshare":
             from .akshare_adapter import AKShareDataSource
+
             _init_and_register("akshare", AKShareDataSource())
         elif DEFAULT_DATA_SOURCE == "eastmoney":
             from .eastmoney_adapter import EastMoneyDataSource
+
             _init_and_register("eastmoney", EastMoneyDataSource())
         elif DEFAULT_DATA_SOURCE == "baostock":
             from .baostock_adapter import BaoStockDataSource
+
             _init_and_register("baostock", BaoStockDataSource())
         elif DEFAULT_DATA_SOURCE == "tushare":
             from .tushare_adapter import TushareDataSource
+
             _init_and_register("tushare", TushareDataSource())
         elif DEFAULT_DATA_SOURCE == "efinance":
             from .efinance_adapter import EFinanceDataSource
+
             _init_and_register("efinance", EFinanceDataSource())
         elif DEFAULT_DATA_SOURCE == "lixinger" and LixingerDataSource is not None:
             _init_and_register("lixinger", LixingerDataSource())
         elif DEFAULT_DATA_SOURCE == "jk2bt":
             from .jk2bt_data_adapter import Jk2btDataAdapter
+
             _init_and_register("jk2bt", Jk2btDataAdapter())
         elif DEFAULT_DATA_SOURCE == "joinquant" and JoinQuantDataSource is not None:
             _init_and_register("joinquant", JoinQuantDataSource())
@@ -209,52 +225,100 @@ def _ensure_initialized() -> None:
             _init_and_register("thsquant", THSQuantDataSource())
         elif DEFAULT_DATA_SOURCE == "mootdx" and MootdxDataSource is not None:
             from ..core.config import MOOTDX_BESTIP, MOOTDX_TIMEOUT
-            _init_and_register("mootdx", MootdxDataSource(bestip=MOOTDX_BESTIP, timeout=MOOTDX_TIMEOUT))
+
+            _init_and_register(
+                "mootdx", MootdxDataSource(bestip=MOOTDX_BESTIP, timeout=MOOTDX_TIMEOUT)
+            )
         elif DEFAULT_DATA_SOURCE == "newsnow":
             _init_and_register("newsnow", NewsNowDataSource())
         elif DEFAULT_DATA_SOURCE == "storage":
             from ..core.schemas import TABLES
             from .storage import StorageDataSource
+
             _init_and_register("storage", StorageDataSource(table_registry=TABLES))
         elif DEFAULT_DATA_SOURCE == "auto":
             try:
                 from .router import AutoDataSource
+
                 _init_and_register("auto", AutoDataSource())
             except TypeError:
                 pass
 
         _initialized = True
 
+
 # 暴露的便捷 API 方法（懒加载绑定到当前数据源）
 _API_METHODS = [
-    "get_stock_daily", "get_stock_minute", "get_call_auction",
-    "get_valuation", "get_index_valuation",
-    "get_financial", "get_finance_indicators", "get_dividend",
-    "get_index_daily", "get_index_components", "get_industry_daily",
-    "get_industry_list", "get_industry_classification",
-    "get_bond_yield", "get_market_spot", "get_money_flow",
-    "get_north_money", "get_north_money_holdings", "get_analyst_forecast",
-    "get_trading_calendar", "get_stock_info", "get_ah_premium",
-    "get_margin_trading", "get_limit_list", "get_shareholder_data",
+    "get_stock_daily",
+    "get_stock_minute",
+    "get_call_auction",
+    "get_valuation",
+    "get_index_valuation",
+    "get_financial",
+    "get_finance_indicators",
+    "get_dividend",
+    "get_index_daily",
+    "get_index_components",
+    "get_industry_daily",
+    "get_industry_list",
+    "get_industry_classification",
+    "get_bond_yield",
+    "get_market_spot",
+    "get_money_flow",
+    "get_north_money",
+    "get_north_money_holdings",
+    "get_analyst_forecast",
+    "get_trading_calendar",
+    "get_stock_info",
+    "get_ah_premium",
+    "get_margin_trading",
+    "get_limit_list",
+    "get_shareholder_data",
     "get_macro_indicator",
-    "get_dragon_tiger_list", "get_dragon_tiger_summary",
-    "get_limit_up_pool", "get_limit_down_pool", "get_limit_stats",
-    "get_block_deal", "get_block_deal_summary",
-    "get_equity_pledge", "get_restricted_release", "get_goodwill_data",
-    "get_repurchase_data", "get_performance_forecast", "get_performance_express",
+    "get_dragon_tiger_list",
+    "get_dragon_tiger_summary",
+    "get_limit_up_pool",
+    "get_limit_down_pool",
+    "get_limit_stats",
+    "get_block_deal",
+    "get_block_deal_summary",
+    "get_equity_pledge",
+    "get_restricted_release",
+    "get_goodwill_data",
+    "get_repurchase_data",
+    "get_performance_forecast",
+    "get_performance_express",
     "get_institutional_research",
-    "get_concept_list", "get_concept_constituents", "get_stock_industry",
-    "get_name_history", "get_st_stocks",
-    "get_etf_list", "get_etf_hist", "get_fund_nav",
-    "get_convert_bond_list", "get_convert_bond_hist", "get_fund_portfolio",
+    "get_concept_list",
+    "get_concept_constituents",
+    "get_stock_industry",
+    "get_name_history",
+    "get_st_stocks",
+    "get_etf_list",
+    "get_etf_hist",
+    "get_fund_nav",
+    "get_convert_bond_list",
+    "get_convert_bond_hist",
+    "get_fund_portfolio",
     "get_lof_list",
-    "get_cpi_data", "get_ppi_data", "get_pmi_index", "get_m2_supply",
-    "get_gdp", "get_gold_price", "get_crude_oil", "get_shibor_rate",
-    "get_social_financing", "get_foreign_trade", "get_currency_exchange_rate",
+    "get_cpi_data",
+    "get_ppi_data",
+    "get_pmi_index",
+    "get_m2_supply",
+    "get_gdp",
+    "get_gold_price",
+    "get_crude_oil",
+    "get_shibor_rate",
+    "get_social_financing",
+    "get_foreign_trade",
+    "get_currency_exchange_rate",
     "get_macro_series",
-    "get_top_shareholders", "get_top10_float_shareholders",
-    "get_institution_holdings", "get_shareholder_changes",
-    "get_news_data", "get_news_sources",
+    "get_top_shareholders",
+    "get_top10_float_shareholders",
+    "get_institution_holdings",
+    "get_shareholder_changes",
+    "get_news_data",
+    "get_news_sources",
 ]
 
 
@@ -267,6 +331,7 @@ def __getattr__(name: str):
             return getattr(ds, name)
     if name in _ADAPTER_CLASSES:
         import importlib
+
         module = importlib.import_module(f".{_ADAPTER_CLASSES[name]}", __package__)
         return getattr(module, name)
     raise AttributeError(f"module '{__name__}' has no attribute '{name}'")

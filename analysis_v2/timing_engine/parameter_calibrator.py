@@ -5,6 +5,7 @@ ParameterCalibrator — 信号参数网格搜索校准器
 为每个组合创建信号实例 → detect → validate，
 挑选 hit_rate 最高的参数组合。
 """
+
 from __future__ import annotations
 
 import itertools
@@ -108,11 +109,13 @@ class ParameterCalibrator:
                 continue
 
             hit_rate = self._eval_hit_rate(events, _bars, lookaheads)
-            results.append({
-                "params": params,
-                "hit_rate": hit_rate,
-                "n_events": len(events),
-            })
+            results.append(
+                {
+                    "params": params,
+                    "hit_rate": hit_rate,
+                    "n_events": len(events),
+                }
+            )
 
         if not results:
             return {"signal_name": signal_name, "error": "all combos failed"}
@@ -139,8 +142,11 @@ class ParameterCalibrator:
         for name in signal_names:
             try:
                 r = self.calibrate_signal(
-                    name, symbol=symbol, end_date=end_date,
-                    lookaheads=lookaheads, min_events=min_events,
+                    name,
+                    symbol=symbol,
+                    end_date=end_date,
+                    lookaheads=lookaheads,
+                    min_events=min_events,
                 )
                 results[name] = r
                 hr = r.get("best_hit_rate", 0)
@@ -155,10 +161,12 @@ class ParameterCalibrator:
     ) -> tuple:
         """Convert signal DataFrame to SignalEvents and extract bars."""
         from ..data.abstract_data_source import DataSourceContext
+
         try:
             ds = DataSourceContext.get_data_source()
         except RuntimeError:
             from ..data.router import AutoDataSource
+
             ds = AutoDataSource()
             DataSourceContext.set_data_source(ds)
 
@@ -191,13 +199,15 @@ class ParameterCalibrator:
                 (b["close"] for b in bars if b["time"] <= t),
                 bars[-1]["close"] if bars else 0,
             )
-            events.append(SignalEvent(
-                signal_name=str(row.get("type", "unknown")),
-                direction=str(row.get("direction", "hold")),
-                strength=float(row.get("strength", 0.5)),
-                bar_time=t,
-                bar_close=c,
-            ))
+            events.append(
+                SignalEvent(
+                    signal_name=str(row.get("type", "unknown")),
+                    direction=str(row.get("direction", "hold")),
+                    strength=float(row.get("strength", 0.5)),
+                    bar_time=t,
+                    bar_close=c,
+                )
+            )
         return events
 
     @staticmethod
@@ -208,17 +218,19 @@ class ParameterCalibrator:
         for e in events:
             if e.is_directional:
                 v.add_signal(e)
-        r = v.validate(bars, lookaheads=lookaheads, min_directional=1, dedup_per_bar=True)
+        r = v.validate(
+            bars, lookaheads=lookaheads, min_directional=1, dedup_per_bar=True
+        )
         return r.overall_hit_rate_1
 
 
 def print_calibration_report(results: dict[str, dict]) -> None:
     """Pretty-print parameter calibration results."""
-    print(f"\n{'='*80}")
+    print(f"\n{'=' * 80}")
     print("  Parameter Calibration Report")
-    print(f"{'='*80}")
+    print(f"{'=' * 80}")
     print(f"  {'Signal':<24s} {'Best HR':>8s} {'N':>5s} {'Best Params':>30s}")
-    print(f"  {'-'*22:<24s} {'-'*6:>8s} {'-'*3:>5s} {'-'*28:>30s}")
+    print(f"  {'-' * 22:<24s} {'-' * 6:>8s} {'-' * 3:>5s} {'-' * 28:>30s}")
     for name in sorted(results.keys()):
         r = results[name]
         if "error" in r:
@@ -229,4 +241,4 @@ def print_calibration_report(results: dict[str, dict]) -> None:
             bp = r.get("best_params", {})
             flag = "✅" if hr >= 0.55 else ("❌" if hr < 0.45 else "⚡")
             print(f"  {flag} {name:<22s} {hr:>7.1%} {n:>4d} {bp!s:>30s}")
-    print(f"{'='*80}")
+    print(f"{'=' * 80}")

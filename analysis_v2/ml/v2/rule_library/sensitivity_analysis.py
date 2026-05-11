@@ -16,6 +16,7 @@
         --values 0.05,0.08,0.10,0.12,0.15,0.18 \
         --out data_cache/temp/rule_search/sensitivity_ROE.csv
 """
+
 from __future__ import annotations
 
 import argparse
@@ -89,14 +90,22 @@ def load_panel(data_path: str, date_start: str = None, date_end: str = None):
     bad = []
     for d, g in panel.groupby("date"):
         valid = g["pchg"].dropna()
-        if len(valid) == 0 or (valid == -1.0).sum() > len(valid) * 0.5 or np.isinf(valid).any():
+        if (
+            len(valid) == 0
+            or (valid == -1.0).sum() > len(valid) * 0.5
+            or np.isinf(valid).any()
+        ):
             bad.append(d)
     if bad:
         logger.warning("过滤 %d 个异常周", len(bad))
         panel = panel[~panel["date"].isin(bad)]
 
-    logger.info("加载数据: %d 行, %d 周, %d 只股票",
-                len(panel), panel["date"].nunique(), panel["stock_id"].nunique())
+    logger.info(
+        "加载数据: %d 行, %d 周, %d 只股票",
+        len(panel),
+        panel["date"].nunique(),
+        panel["stock_id"].nunique(),
+    )
     return panel
 
 
@@ -112,7 +121,7 @@ def run_sensitivity_analysis(
 ) -> pd.DataFrame:
     """
     运行参数敏感性分析
-    
+
     Parameters
     ----------
     panel : DataFrame
@@ -131,7 +140,7 @@ def run_sensitivity_analysis(
         排序方式（如{column: 'Rank1M', ascending: False}）
     n_stocks : int
         持仓数量
-    
+
     Returns
     -------
     DataFrame
@@ -155,7 +164,7 @@ def run_sensitivity_analysis(
             sort_rule = Rule(
                 op="sort",
                 column=aliases.get(sort_by["column"], sort_by["column"]),
-                params={"ascending": sort_by.get("ascending", False)}
+                params={"ascending": sort_by.get("ascending", False)},
             )
 
         strategy = Strategy(
@@ -189,26 +198,34 @@ def run_sensitivity_analysis(
         }
         results.append(row)
 
-        logger.info("  → 年化: %.2f%%, Sortino: %.2f, 持仓: %.1f只",
-                    row["ann_return"] * 100, row["sortino"], row["avg_holdings"])
+        logger.info(
+            "  → 年化: %.2f%%, Sortino: %.2f, 持仓: %.1f只",
+            row["ann_return"] * 100,
+            row["sortino"],
+            row["avg_holdings"],
+        )
 
     return pd.DataFrame(results)
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("--data", required=True, help="周频数据目录")
     parser.add_argument("--param", required=True, help="参数名（如'毛利率'、'ROE'）")
-    parser.add_argument("--values", required=True, help="参数值列表，逗号分隔（如'0.20,0.25,0.30'）")
-    parser.add_argument("--fixed", default=None,
-                        help="固定条件，JSON格式（如'[{\"op\":\"gt\",\"column\":\"MAC60\",\"value\":1.0}]'）")
+    parser.add_argument(
+        "--values", required=True, help="参数值列表，逗号分隔（如'0.20,0.25,0.30'）"
+    )
+    parser.add_argument(
+        "--fixed",
+        default=None,
+        help='固定条件，JSON格式（如\'[{"op":"gt","column":"MAC60","value":1.0}]\'）',
+    )
     parser.add_argument("--sort", default="Rank1M", help="排序列名（默认'Rank1M'）")
     parser.add_argument("--n-stocks", type=int, default=30, help="持仓数量")
-    parser.add_argument("--aliases",
-                        default=str(_HERE / "configs/column_aliases.yaml"))
-    parser.add_argument("--base",
-                        default=str(_HERE / "configs/small_cap_base.yaml"))
+    parser.add_argument("--aliases", default=str(_HERE / "configs/column_aliases.yaml"))
+    parser.add_argument("--base", default=str(_HERE / "configs/small_cap_base.yaml"))
     parser.add_argument("--date-start", default=None)
     parser.add_argument("--date-end", default=None)
     parser.add_argument("--out", required=True, help="输出CSV路径")
@@ -226,6 +243,7 @@ def main():
     fixed_conditions = None
     if args.fixed:
         import json
+
         fixed_conditions = json.loads(args.fixed)
 
     # 加载数据
@@ -258,8 +276,18 @@ def main():
     logger.info("\n" + "=" * 70)
     logger.info("敏感性分析结果摘要:")
     logger.info("=" * 70)
-    print(results[["param_value", "ann_return", "sortino", "max_drawdown",
-                   "avg_holdings", "composite_score"]].to_string(index=False))
+    print(
+        results[
+            [
+                "param_value",
+                "ann_return",
+                "sortino",
+                "max_drawdown",
+                "avg_holdings",
+                "composite_score",
+            ]
+        ].to_string(index=False)
+    )
 
     # 找出最优值
     best_idx = results["composite_score"].idxmax()
@@ -273,9 +301,11 @@ def main():
     good_results = results[results["composite_score"] > 0]
     if len(good_results) > 0:
         logger.info("\n稳定带（得分>0）:")
-        logger.info("  参数范围: %.3f - %.3f",
-                    good_results["param_value"].min(),
-                    good_results["param_value"].max())
+        logger.info(
+            "  参数范围: %.3f - %.3f",
+            good_results["param_value"].min(),
+            good_results["param_value"].max(),
+        )
         logger.info("  平均年化: %.2f%%", good_results["ann_return"].mean() * 100)
         logger.info("  平均Sortino: %.2f", good_results["sortino"].mean())
 

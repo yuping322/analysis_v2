@@ -5,6 +5,7 @@ DEGM_8y, roe_ttm_8y, roa_ttm_8y, margin_stability
 
 数据源: finance_indicators (roe, roa, gross_profit_margin)
 """
+
 from __future__ import annotations
 
 import pandas as pd
@@ -95,7 +96,7 @@ class DEGM8YFactor(FactorBase):
 
         rolling_result = pd.Series(dtype=float)
         for i in range(7, len(degm)):
-            window = degm.iloc[i - 7:i + 1]
+            window = degm.iloc[i - 7 : i + 1]
             if len(window) >= 4:
                 val = (1 + window).prod() ** (1 / 8) - 1
                 rolling_result = pd.concat(
@@ -135,12 +136,10 @@ class RoeTTM8YFactor(FactorBase):
 
         result = pd.Series(dtype=float)
         for i in range(7, len(roe)):
-            window = roe.iloc[i - 7:i + 1]
+            window = roe.iloc[i - 7 : i + 1]
             if window.notna().all() and (1 + window).gt(0).all():
                 val = (1 + window).prod() ** (1 / 8) - 1
-                result = pd.concat(
-                    [result, pd.Series([val], index=[roe.index[i]])]
-                )
+                result = pd.concat([result, pd.Series([val], index=[roe.index[i]])])
 
         return _apply_filter(result, end_date, **kwargs)
 
@@ -175,12 +174,10 @@ class RoaTTM8YFactor(FactorBase):
 
         result = pd.Series(dtype=float)
         for i in range(7, len(roa)):
-            window = roa.iloc[i - 7:i + 1]
+            window = roa.iloc[i - 7 : i + 1]
             if window.notna().all() and (1 + window).gt(0).all():
                 val = (1 + window).prod() ** (1 / 8) - 1
-                result = pd.concat(
-                    [result, pd.Series([val], index=[roa.index[i]])]
-                )
+                result = pd.concat([result, pd.Series([val], index=[roa.index[i]])])
 
         return _apply_filter(result, end_date, **kwargs)
 
@@ -188,7 +185,9 @@ class RoaTTM8YFactor(FactorBase):
 # ============================================================================
 #  4. margin_stability — 毛利率近N期标准差 (默认8期)
 # ============================================================================
-@FactorRegistry.register("margin_stability", aliases=["margin_stability", "毛利率标准差"])
+@FactorRegistry.register(
+    "margin_stability", aliases=["margin_stability", "毛利率标准差"]
+)
 class MarginStabilityFactor(FactorBase):
     name = "margin_stability"
     category = "financial"

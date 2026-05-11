@@ -12,6 +12,7 @@ long_term_predicted_earnings_growth
 注意: 当前 analyst_forecast 仅包含 eps_mean 和 num_analysts，
 不包含多年期预测数据。long_term_predicted_* 暂时返回空。
 """
+
 from __future__ import annotations
 
 import logging
@@ -55,7 +56,9 @@ class PredictedEarningsToPriceFactor(FactorBase):
             return pd.Series(dtype=float)
 
         daily = self.data_source.get_stock_daily(
-            [symbol], end_date=end_date, adjust="none",
+            [symbol],
+            end_date=end_date,
+            adjust="none",
         )
         if daily is None or daily.empty or "close" not in daily.columns:
             return pd.Series(dtype=float)
@@ -70,10 +73,10 @@ class PredictedEarningsToPriceFactor(FactorBase):
             if available.empty:
                 continue
             latest_close = available.iloc[-1]
-            val = safe_divide(pd.Series([eps_fc.loc[dt]]), pd.Series([latest_close])).iloc[0]
-            result = pd.concat(
-                [result, pd.Series([val], index=[dt_ts])]
-            )
+            val = safe_divide(
+                pd.Series([eps_fc.loc[dt]]), pd.Series([latest_close])
+            ).iloc[0]
+            result = pd.concat([result, pd.Series([val], index=[dt_ts])])
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -133,9 +136,7 @@ class ShortTermPredictedEarningsGrowthFactor(FactorBase):
             if prior_eps == 0:
                 continue
             val = (eps_fc.loc[dt] - prior_eps) / abs(prior_eps)
-            result = pd.concat(
-                [result, pd.Series([val], index=[dt_ts])]
-            )
+            result = pd.concat([result, pd.Series([val], index=[dt_ts])])
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -155,7 +156,9 @@ class ShortTermPredictedEarningsGrowthFactor(FactorBase):
 class LongTermPredictedEarningsGrowthFactor(FactorBase):
     name = "long_term_predicted_earnings_growth"
     category = "growth"
-    description = "(下年预测EPS - 当年预测EPS) / |当年预测EPS| — 需多年期分析预测，暂无数据"
+    description = (
+        "(下年预测EPS - 当年预测EPS) / |当年预测EPS| — 需多年期分析预测，暂无数据"
+    )
     detail = {
         "数据来源": "需要多年期分析师预测数据: get_analyst_forecast(eps_mean_year+1, eps_mean_year+2) — 当前数据源暂不支持",
         "构造/计算方法": "(下年预测EPS - 当年预测EPS) / |当年预测EPS|，设计公式如上述，当前返回空Series",

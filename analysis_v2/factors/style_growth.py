@@ -84,7 +84,12 @@ class NpParentGrowthFactor(FactorBase):
 
         np_col = _find_column(
             df,
-            ["net_profit_parent", "归属于母公司股东的净利润", "归母净利润", "净利润(归属母公司股东的净利润)"],
+            [
+                "net_profit_parent",
+                "归属于母公司股东的净利润",
+                "归母净利润",
+                "净利润(归属母公司股东的净利润)",
+            ],
         )
         if np_col is None:
             np_col = _find_column(df, ["net_profit", "净利润"])
@@ -168,7 +173,7 @@ class EarningsGrowthFactor(FactorBase):
         "\n符号处理/解读：同 np_parent_growth 因子，正值表示盈利同比增长，负值表示同比下滑。"
         "\n缺失处理：若 np_parent_growth 因子未在 FactorRegistry 中注册则返回空 pd.Series。"
         "\n使用场景/局限：与 np_parent_growth 因子计算逻辑完全相同，"
-         "适用于策略中语义需要明确表达盈利增长而非归母净利润增长的场景；"
+        "适用于策略中语义需要明确表达盈利增长而非归母净利润增长的场景；"
         "局限性与归母净利润增长率因子一致。"
     )
 

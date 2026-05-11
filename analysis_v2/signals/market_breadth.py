@@ -15,7 +15,9 @@ _index_components_cache: dict[tuple[str, str], tuple[float, list[str]]] = {}
 _INDEX_CACHE_TTL = 300.0
 
 
-def _get_index_components_cached(data_source, index_symbol: str, date: str) -> list[str]:
+def _get_index_components_cached(
+    data_source, index_symbol: str, date: str
+) -> list[str]:
     cache_key = (index_symbol, date)
     now = time.time()
     entry = _index_components_cache.get(cache_key)
@@ -43,11 +45,13 @@ class AdvanceDeclineSignal(SignalBase):
             start_date=None, end_date=end_date
         )
         if calendar is None or calendar.empty:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
         if isinstance(calendar, pd.DatetimeIndex):
             calendar = pd.DataFrame({"date": calendar})
         calendar = calendar.sort_index()
-        recent_dates = calendar.iloc[-self.lookback:]
+        recent_dates = calendar.iloc[-self.lookback :]
         if isinstance(recent_dates.index, pd.DatetimeIndex):
             date_list = [d.strftime("%Y-%m-%d") for d in recent_dates.index]
         else:
@@ -66,7 +70,9 @@ class AdvanceDeclineSignal(SignalBase):
             adv_dec.append({"date": d, "advances": advances, "declines": declines})
 
         if not adv_dec:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         adl_df = pd.DataFrame(adv_dec).sort_values("date")
         adl_df["net_adv"] = adl_df["advances"] - adl_df["declines"]
@@ -78,7 +84,9 @@ class AdvanceDeclineSignal(SignalBase):
             end_date=adl_df["date"].iloc[-1],
         )
         if index_df is None or index_df.empty:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         if "date" in index_df.columns:
             index_df = index_df.set_index("date")
@@ -87,11 +95,17 @@ class AdvanceDeclineSignal(SignalBase):
         adl_df["date_dt"] = pd.to_datetime(adl_df["date"])
 
         merged = pd.merge(
-            adl_df, index_df[["close"]], left_on="date_dt", right_index=True, how="inner"
+            adl_df,
+            index_df[["close"]],
+            left_on="date_dt",
+            right_index=True,
+            how="inner",
         )
 
         if len(merged) < 10:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         signals = []
         for i in range(5, len(merged)):
@@ -104,23 +118,45 @@ class AdvanceDeclineSignal(SignalBase):
             prev_adl_min = recent["adl"].iloc[:-1].min()
 
             if curr_idx >= idx_high and curr_adl < prev_adl_max:
-                strength = min((curr_idx - recent["close"].iloc[-2]) / recent["close"].iloc[-2] * 10, 1.0)
-                signals.append({
-                    "date": recent["date"].iloc[-1],
-                    "type": "bearish_divergence",
-                    "direction": "sell",
-                    "strength": strength,
-                    "metadata": {"index_close": curr_idx, "adl": curr_adl, "prev_adl_max": prev_adl_max},
-                })
+                strength = min(
+                    (curr_idx - recent["close"].iloc[-2])
+                    / recent["close"].iloc[-2]
+                    * 10,
+                    1.0,
+                )
+                signals.append(
+                    {
+                        "date": recent["date"].iloc[-1],
+                        "type": "bearish_divergence",
+                        "direction": "sell",
+                        "strength": strength,
+                        "metadata": {
+                            "index_close": curr_idx,
+                            "adl": curr_adl,
+                            "prev_adl_max": prev_adl_max,
+                        },
+                    }
+                )
             elif curr_idx <= idx_low and curr_adl > prev_adl_min:
-                strength = min((recent["close"].iloc[-2] - curr_idx) / recent["close"].iloc[-2] * 10, 1.0)
-                signals.append({
-                    "date": recent["date"].iloc[-1],
-                    "type": "bullish_divergence",
-                    "direction": "buy",
-                    "strength": strength,
-                    "metadata": {"index_close": curr_idx, "adl": curr_adl, "prev_adl_min": prev_adl_min},
-                })
+                strength = min(
+                    (recent["close"].iloc[-2] - curr_idx)
+                    / recent["close"].iloc[-2]
+                    * 10,
+                    1.0,
+                )
+                signals.append(
+                    {
+                        "date": recent["date"].iloc[-1],
+                        "type": "bullish_divergence",
+                        "direction": "buy",
+                        "strength": strength,
+                        "metadata": {
+                            "index_close": curr_idx,
+                            "adl": curr_adl,
+                            "prev_adl_min": prev_adl_min,
+                        },
+                    }
+                )
 
         return pd.DataFrame(signals)
 
@@ -140,7 +176,9 @@ class McClellanOscSignal(SignalBase):
             start_date=None, end_date=end_date
         )
         if calendar is None or calendar.empty:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
         if isinstance(calendar, pd.DatetimeIndex):
             calendar = pd.DataFrame({"date": calendar})
         calendar = calendar.sort_index()
@@ -164,7 +202,9 @@ class McClellanOscSignal(SignalBase):
             adv_dec.append({"date": d, "net_adv": advances - declines})
 
         if not adv_dec:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         df = pd.DataFrame(adv_dec).sort_values("date")
         net_adv = df["net_adv"]
@@ -180,39 +220,47 @@ class McClellanOscSignal(SignalBase):
 
             if val > 100:
                 strength = min((val - 100) / 100, 1.0)
-                signals.append({
-                    "date": date,
-                    "type": "overbought_buffer",
-                    "direction": "sell",
-                    "strength": strength,
-                    "metadata": {"mcclellan_osc": val},
-                })
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "overbought_buffer",
+                        "direction": "sell",
+                        "strength": strength,
+                        "metadata": {"mcclellan_osc": val},
+                    }
+                )
             elif val < -100:
                 strength = min((-val - 100) / 100, 1.0)
-                signals.append({
-                    "date": date,
-                    "type": "oversold_buffer",
-                    "direction": "buy",
-                    "strength": strength,
-                    "metadata": {"mcclellan_osc": val},
-                })
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "oversold_buffer",
+                        "direction": "buy",
+                        "strength": strength,
+                        "metadata": {"mcclellan_osc": val},
+                    }
+                )
 
             if val > 0 and prev_val <= 0:
-                signals.append({
-                    "date": date,
-                    "type": "cross_above_zero",
-                    "direction": "buy",
-                    "strength": min(val / 100, 1.0),
-                    "metadata": {"mcclellan_osc": val},
-                })
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "cross_above_zero",
+                        "direction": "buy",
+                        "strength": min(val / 100, 1.0),
+                        "metadata": {"mcclellan_osc": val},
+                    }
+                )
             elif val < 0 and prev_val >= 0:
-                signals.append({
-                    "date": date,
-                    "type": "cross_below_zero",
-                    "direction": "sell",
-                    "strength": min(-val / 100, 1.0),
-                    "metadata": {"mcclellan_osc": val},
-                })
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "cross_below_zero",
+                        "direction": "sell",
+                        "strength": min(-val / 100, 1.0),
+                        "metadata": {"mcclellan_osc": val},
+                    }
+                )
 
         return pd.DataFrame(signals)
 
@@ -230,7 +278,9 @@ class StocksAboveMASignal(SignalBase):
     def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         components = _get_index_components_cached(self.data_source, "000300", end_date)
         if not components:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         sample_size = max(1, int(len(components) * self.sample_pct))
         rng = np.random.default_rng(42)
@@ -256,7 +306,9 @@ class StocksAboveMASignal(SignalBase):
                     above_counts[ma_period] += 1
 
         if total_valid == 0:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         signals = []
         for ma_period in self.ma_list:
@@ -264,22 +316,34 @@ class StocksAboveMASignal(SignalBase):
             weight = ma_period / 200.0
             if pct > 80:
                 strength = min((pct - 80) / 20 * weight, 1.0)
-                signals.append({
-                    "date": end_date,
-                    "type": "overextended",
-                    "direction": "sell",
-                    "strength": strength,
-                    "metadata": {"ma_period": ma_period, "pct_above": pct, "total": total_valid},
-                })
+                signals.append(
+                    {
+                        "date": end_date,
+                        "type": "overextended",
+                        "direction": "sell",
+                        "strength": strength,
+                        "metadata": {
+                            "ma_period": ma_period,
+                            "pct_above": pct,
+                            "total": total_valid,
+                        },
+                    }
+                )
             elif pct < 20:
                 strength = min((20 - pct) / 20 * weight, 1.0)
-                signals.append({
-                    "date": end_date,
-                    "type": "oversold",
-                    "direction": "buy",
-                    "strength": strength,
-                    "metadata": {"ma_period": ma_period, "pct_above": pct, "total": total_valid},
-                })
+                signals.append(
+                    {
+                        "date": end_date,
+                        "type": "oversold",
+                        "direction": "buy",
+                        "strength": strength,
+                        "metadata": {
+                            "ma_period": ma_period,
+                            "pct_above": pct,
+                            "total": total_valid,
+                        },
+                    }
+                )
 
         return pd.DataFrame(signals)
 
@@ -296,7 +360,9 @@ class NewHighLowRatioSignal(SignalBase):
     def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         components = _get_index_components_cached(self.data_source, "000300", end_date)
         if not components:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         sample_size = max(1, min(len(components), 100))
         rng = np.random.default_rng(42)
@@ -325,7 +391,9 @@ class NewHighLowRatioSignal(SignalBase):
                 new_low_count += 1
 
         if total_valid == 0:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         signals = []
         ratio_high = new_high_count / max(new_low_count, 1)
@@ -333,32 +401,36 @@ class NewHighLowRatioSignal(SignalBase):
 
         if ratio_high > 5:
             strength = min(ratio_high / 10, 1.0)
-            signals.append({
-                "date": end_date,
-                "type": "breadth_thrust",
-                "direction": "buy",
-                "strength": strength,
-                "metadata": {
-                    "new_high": new_high_count,
-                    "new_low": new_low_count,
-                    "ratio": ratio_high,
-                    "total": total_valid,
-                },
-            })
+            signals.append(
+                {
+                    "date": end_date,
+                    "type": "breadth_thrust",
+                    "direction": "buy",
+                    "strength": strength,
+                    "metadata": {
+                        "new_high": new_high_count,
+                        "new_low": new_low_count,
+                        "ratio": ratio_high,
+                        "total": total_valid,
+                    },
+                }
+            )
         if ratio_low > 5:
             strength = min(ratio_low / 10, 1.0)
-            signals.append({
-                "date": end_date,
-                "type": "breadth_collapse",
-                "direction": "sell",
-                "strength": strength,
-                "metadata": {
-                    "new_high": new_high_count,
-                    "new_low": new_low_count,
-                    "ratio": ratio_low,
-                    "total": total_valid,
-                },
-            })
+            signals.append(
+                {
+                    "date": end_date,
+                    "type": "breadth_collapse",
+                    "direction": "sell",
+                    "strength": strength,
+                    "metadata": {
+                        "new_high": new_high_count,
+                        "new_low": new_low_count,
+                        "ratio": ratio_low,
+                        "total": total_valid,
+                    },
+                }
+            )
 
         return pd.DataFrame(signals)
 
@@ -368,7 +440,13 @@ class MarketBreadthThrust(SignalBase):
     signal_type = "market_breadth"
     description = "市场宽度推力信号"
 
-    def __init__(self, window: int = 10, from_pct: float = 40, to_pct: float = 60, data_source=None):
+    def __init__(
+        self,
+        window: int = 10,
+        from_pct: float = 40,
+        to_pct: float = 60,
+        data_source=None,
+    ):
         super().__init__(data_source)
         self.window = window
         self.from_pct = from_pct
@@ -405,7 +483,9 @@ class MarketBreadthThrust(SignalBase):
             start_date=None, end_date=end_date
         )
         if calendar is None or calendar.empty:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
         calendar = calendar.sort_index()
         lookback = self.window * 3
         recent_dates = calendar.iloc[-lookback:]
@@ -420,7 +500,9 @@ class MarketBreadthThrust(SignalBase):
             ratios.append({"date": d, "pct_above_ma50": pct})
 
         if not ratios:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         df = pd.DataFrame(ratios).sort_values("date")
         signals = []
@@ -428,18 +510,22 @@ class MarketBreadthThrust(SignalBase):
             window_start = df["pct_above_ma50"].iloc[i - self.window]
             window_current = df["pct_above_ma50"].iloc[i]
             if window_start < self.from_pct and window_current > self.to_pct:
-                strength = min((window_current - self.to_pct) / (100 - self.to_pct), 1.0)
-                signals.append({
-                    "date": df["date"].iloc[i],
-                    "type": "thrust",
-                    "direction": "buy",
-                    "strength": strength,
-                    "metadata": {
-                        "pct_before": window_start,
-                        "pct_after": window_current,
-                        "window": self.window,
-                    },
-                })
+                strength = min(
+                    (window_current - self.to_pct) / (100 - self.to_pct), 1.0
+                )
+                signals.append(
+                    {
+                        "date": df["date"].iloc[i],
+                        "type": "thrust",
+                        "direction": "buy",
+                        "strength": strength,
+                        "metadata": {
+                            "pct_before": window_start,
+                            "pct_after": window_current,
+                            "window": self.window,
+                        },
+                    }
+                )
 
         return pd.DataFrame(signals)
 
@@ -458,9 +544,11 @@ class TRINSignal(SignalBase):
             start_date=None, end_date=end_date
         )
         if calendar is None or calendar.empty:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
         calendar = calendar.sort_index()
-        recent_dates = calendar.iloc[-self.lookback:]
+        recent_dates = calendar.iloc[-self.lookback :]
         if isinstance(recent_dates.index, pd.DatetimeIndex):
             date_list = [d.strftime("%Y-%m-%d") for d in recent_dates.index]
         else:
@@ -495,40 +583,64 @@ class TRINSignal(SignalBase):
 
             if trin < 0.5:
                 strength = min((0.5 - trin) / 0.5, 1.0)
-                signals.append({
-                    "date": d,
-                    "type": "extreme_bullish",
-                    "direction": "buy",
-                    "strength": strength,
-                    "metadata": {"trin": trin, "advances": advances, "declines": declines},
-                })
+                signals.append(
+                    {
+                        "date": d,
+                        "type": "extreme_bullish",
+                        "direction": "buy",
+                        "strength": strength,
+                        "metadata": {
+                            "trin": trin,
+                            "advances": advances,
+                            "declines": declines,
+                        },
+                    }
+                )
             elif trin < 0.7:
                 strength = min((0.7 - trin) / 0.7, 0.5)
-                signals.append({
-                    "date": d,
-                    "type": "bullish",
-                    "direction": "buy",
-                    "strength": strength,
-                    "metadata": {"trin": trin, "advances": advances, "declines": declines},
-                })
+                signals.append(
+                    {
+                        "date": d,
+                        "type": "bullish",
+                        "direction": "buy",
+                        "strength": strength,
+                        "metadata": {
+                            "trin": trin,
+                            "advances": advances,
+                            "declines": declines,
+                        },
+                    }
+                )
             elif trin > 1.5:
                 strength = min((trin - 1.5) / 1.5, 1.0)
-                signals.append({
-                    "date": d,
-                    "type": "extreme_bearish",
-                    "direction": "sell",
-                    "strength": strength,
-                    "metadata": {"trin": trin, "advances": advances, "declines": declines},
-                })
+                signals.append(
+                    {
+                        "date": d,
+                        "type": "extreme_bearish",
+                        "direction": "sell",
+                        "strength": strength,
+                        "metadata": {
+                            "trin": trin,
+                            "advances": advances,
+                            "declines": declines,
+                        },
+                    }
+                )
             elif trin > 1.3:
                 strength = min((trin - 1.3) / 1.3, 0.5)
-                signals.append({
-                    "date": d,
-                    "type": "bearish",
-                    "direction": "sell",
-                    "strength": strength,
-                    "metadata": {"trin": trin, "advances": advances, "declines": declines},
-                })
+                signals.append(
+                    {
+                        "date": d,
+                        "type": "bearish",
+                        "direction": "sell",
+                        "strength": strength,
+                        "metadata": {
+                            "trin": trin,
+                            "advances": advances,
+                            "declines": declines,
+                        },
+                    }
+                )
 
         return pd.DataFrame(signals)
 

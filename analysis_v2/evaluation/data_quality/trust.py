@@ -9,20 +9,27 @@ from .comparator import ALL_CONFIGS, compare_sources
 from .sources import available_sources, fetch_from_sources
 
 TRUST_DATA_TYPES = [
-    "stock_daily", "valuation", "finance_indicators",
-    "money_flow", "index_daily", "north_money",
-    "margin_trading", "industry_daily", "dragon_tiger", "fund_nav",
+    "stock_daily",
+    "valuation",
+    "finance_indicators",
+    "money_flow",
+    "index_daily",
+    "north_money",
+    "margin_trading",
+    "industry_daily",
+    "dragon_tiger",
+    "fund_nav",
 ]
 
 TRUST_GRADE_MAP = {
     "A+": 0.95,
-    "A":  0.90,
+    "A": 0.90,
     "A-": 0.85,
     "B+": 0.80,
-    "B":  0.70,
+    "B": 0.70,
     "B-": 0.60,
-    "C":  0.40,
-    "D":  0.10,
+    "C": 0.40,
+    "D": 0.10,
     "N/A": 0.0,
 }
 
@@ -80,14 +87,22 @@ def check_source_warnings(sources: list[str], method: str) -> list[str]:
 
 
 def grade_from_score(score: float) -> str:
-    if score >= 0.95: return "A+"
-    if score >= 0.90: return "A"
-    if score >= 0.85: return "A-"
-    if score >= 0.80: return "B+"
-    if score >= 0.70: return "B"
-    if score >= 0.60: return "B-"
-    if score >= 0.40: return "C"
-    if score >= 0.01: return "D"
+    if score >= 0.95:
+        return "A+"
+    if score >= 0.90:
+        return "A"
+    if score >= 0.85:
+        return "A-"
+    if score >= 0.80:
+        return "B+"
+    if score >= 0.70:
+        return "B"
+    if score >= 0.60:
+        return "B-"
+    if score >= 0.40:
+        return "C"
+    if score >= 0.01:
+        return "D"
     return "N/A"
 
 
@@ -121,15 +136,21 @@ def generate_trust_matrix(
         source_scores: dict[str, dict] = {}
         for src_name in sources:
             source_scores[src_name] = {
-                "total_checks": 0, "passed_checks": 0,
-                "missing_data": 0, "failed": 0,
+                "total_checks": 0,
+                "passed_checks": 0,
+                "missing_data": 0,
+                "failed": 0,
                 "avg_response_ms": 0.0,
             }
 
         for sym in syms:
-            fr = fetch_from_sources(sources, config.method, sym,
-                                    end_date=datetime.now().strftime("%Y-%m-%d"),
-                                    count=n_samples)
+            fr = fetch_from_sources(
+                sources,
+                config.method,
+                sym,
+                end_date=datetime.now().strftime("%Y-%m-%d"),
+                count=n_samples,
+            )
             summary = compare_sources(fr, config, symbol=sym)
 
             for src, res in summary.source_results.items():

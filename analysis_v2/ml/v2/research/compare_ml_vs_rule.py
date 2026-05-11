@@ -14,6 +14,7 @@
         --date-end 2024-12-31 \
         --out data_cache/temp/research/ml_vs_rule_2024.csv
 """
+
 from __future__ import annotations
 
 import argparse
@@ -86,29 +87,42 @@ def load_panel(data_path: str, date_start: str = None, date_end: str = None):
     bad = []
     for d, g in panel.groupby("date"):
         valid = g["pchg"].dropna()
-        if len(valid) == 0 or (valid == -1.0).sum() > len(valid) * 0.5 or np.isinf(valid).any():
+        if (
+            len(valid) == 0
+            or (valid == -1.0).sum() > len(valid) * 0.5
+            or np.isinf(valid).any()
+        ):
             bad.append(d)
     if bad:
         logger.warning("过滤 %d 个异常周", len(bad))
         panel = panel[~panel["date"].isin(bad)]
 
-    logger.info("加载数据: %d 行, %d 周, %d 只股票",
-                len(panel), panel["date"].nunique(), panel["stock_id"].nunique())
+    logger.info(
+        "加载数据: %d 行, %d 周, %d 只股票",
+        len(panel),
+        panel["date"].nunique(),
+        panel["stock_id"].nunique(),
+    )
     return panel
 
 
 def generate_ml_predictions(panel: pd.DataFrame) -> pd.DataFrame:
     """
     生成ML模型的预测（简化版）
-    
+
     实际应该从 output/phase2/ 加载预测结果
     这里用简单的多因子加权作为替代
     """
     logger.info("生成ML模型预测（简化版）...")
 
     # 使用几个关键因子的加权
-    key_factors = ["eps_ttm", "roe_ttm", "operating_revenue_growth_rate",
-                   "Rank1M", "MAC60"]
+    key_factors = [
+        "eps_ttm",
+        "roe_ttm",
+        "operating_revenue_growth_rate",
+        "Rank1M",
+        "MAC60",
+    ]
 
     available_factors = [f for f in key_factors if f in panel.columns]
 
@@ -140,14 +154,16 @@ def generate_ml_predictions(panel: pd.DataFrame) -> pd.DataFrame:
     return result
 
 
-def simulate_ml_simple(panel: pd.DataFrame, ml_pred: pd.DataFrame, n_stocks: int = 50) -> pd.Series:
+def simulate_ml_simple(
+    panel: pd.DataFrame, ml_pred: pd.DataFrame, n_stocks: int = 50
+) -> pd.Series:
     """ML模型简单Top-N选股"""
     logger.info(f"模拟ML模型简单Top-{n_stocks}选股...")
 
     merged = panel[["date", "stock_id", "pchg"]].merge(
         ml_pred[["date", "stock_id", "ml_prediction"]],
         on=["date", "stock_id"],
-        how="inner"
+        how="inner",
     )
 
     returns = []
@@ -160,7 +176,9 @@ def simulate_ml_simple(panel: pd.DataFrame, ml_pred: pd.DataFrame, n_stocks: int
     return pd.Series(returns, index=sorted(merged["date"].unique()))
 
 
-def simulate_ml_with_filter(panel: pd.DataFrame, ml_pred: pd.DataFrame, n_stocks: int = 50) -> pd.Series:
+def simulate_ml_with_filter(
+    panel: pd.DataFrame, ml_pred: pd.DataFrame, n_stocks: int = 50
+) -> pd.Series:
     """ML模型 + 市值EPS过滤"""
     logger.info(f"模拟ML模型 + 市值EPS过滤 Top-{n_stocks}...")
 
@@ -174,7 +192,7 @@ def simulate_ml_with_filter(panel: pd.DataFrame, ml_pred: pd.DataFrame, n_stocks
     merged = panel[required_cols].merge(
         ml_pred[["date", "stock_id", "ml_prediction"]],
         on=["date", "stock_id"],
-        how="inner"
+        how="inner",
     )
 
     returns = []
@@ -214,15 +232,16 @@ def simulate_rule_strategy(panel: pd.DataFrame, strategy: Strategy) -> pd.Series
 
     result = run_backtest(panel, strategy, periods_per_year=52)
 
-    logger.info(f"  年化收益: {result.metrics['ann_return']*100:.2f}%")
+    logger.info(f"  年化收益: {result.metrics['ann_return'] * 100:.2f}%")
     logger.info(f"  Sortino: {result.metrics['sortino']:.2f}")
     logger.info(f"  平均持仓: {result.avg_holdings:.1f}只")
 
     return result.weekly_returns
 
 
-def simulate_ml_rule_intersection(panel: pd.DataFrame, ml_pred: pd.DataFrame,
-                                   strategy: Strategy, n_stocks: int = 50) -> pd.Series:
+def simulate_ml_rule_intersection(
+    panel: pd.DataFrame, ml_pred: pd.DataFrame, strategy: Strategy, n_stocks: int = 50
+) -> pd.Series:
     """ML + Rule 交集策略"""
     logger.info("模拟ML + Rule交集策略...")
 
@@ -231,7 +250,7 @@ def simulate_ml_rule_intersection(panel: pd.DataFrame, ml_pred: pd.DataFrame,
     merged = panel.merge(
         ml_pred[["date", "stock_id", "ml_prediction"]],
         on=["date", "stock_id"],
-        how="inner"
+        how="inner",
     )
 
     returns = []
@@ -244,7 +263,9 @@ def simulate_ml_rule_intersection(panel: pd.DataFrame, ml_pred: pd.DataFrame,
 
         # Rule选出的股票
         rule_selected = apply_strategy(df_date, strategy)
-        rule_stocks = set(rule_selected["stock_id"]) if len(rule_selected) > 0 else set()
+        rule_stocks = (
+            set(rule_selected["stock_id"]) if len(rule_selected) > 0 else set()
+        )
 
         # 取交集
         intersection = ml_top & rule_stocks
@@ -338,12 +359,16 @@ def generate_comparison_report(results: list[dict], output_path: Path):
     # 打印表格
     print("\n策略表现对比:")
     print("-" * 100)
-    print(f"{'策略':<30} | {'年化收益':<10} | {'Sortino':<8} | {'最大回撤':<10} | {'超额收益':<10} | {'胜率':<8}")
+    print(
+        f"{'策略':<30} | {'年化收益':<10} | {'Sortino':<8} | {'最大回撤':<10} | {'超额收益':<10} | {'胜率':<8}"
+    )
     print("-" * 100)
 
     for _, row in df.iterrows():
-        print(f"{row['name']:<30} | {row['ann_return']*100:>9.2f}% | {row['sortino']:>8.2f} | "
-              f"{row['max_drawdown']*100:>9.2f}% | {row['excess_ann']*100:>9.2f}% | {row['win_rate']*100:>7.2f}%")
+        print(
+            f"{row['name']:<30} | {row['ann_return'] * 100:>9.2f}% | {row['sortino']:>8.2f} | "
+            f"{row['max_drawdown'] * 100:>9.2f}% | {row['excess_ann'] * 100:>9.2f}% | {row['win_rate'] * 100:>7.2f}%"
+        )
 
     print("-" * 100)
 
@@ -351,8 +376,12 @@ def generate_comparison_report(results: list[dict], output_path: Path):
     best_sharpe = df.loc[df["sharpe"].idxmax()]
     best_return = df.loc[df["ann_return"].idxmax()]
 
-    print(f"\n最优策略（Sharpe）: {best_sharpe['name']} (Sharpe={best_sharpe['sharpe']:.2f})")
-    print(f"最高收益策略: {best_return['name']} (年化={best_return['ann_return']*100:.2f}%)")
+    print(
+        f"\n最优策略（Sharpe）: {best_sharpe['name']} (Sharpe={best_sharpe['sharpe']:.2f})"
+    )
+    print(
+        f"最高收益策略: {best_return['name']} (年化={best_return['ann_return'] * 100:.2f}%)"
+    )
 
     # 保存CSV
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -367,15 +396,20 @@ def generate_comparison_report(results: list[dict], output_path: Path):
         f.write("=" * 100 + "\n\n")
         f.write(df.to_string(index=False))
         f.write("\n\n")
-        f.write(f"最优策略（Sharpe）: {best_sharpe['name']} (Sharpe={best_sharpe['sharpe']:.2f})\n")
-        f.write(f"最高收益策略: {best_return['name']} (年化={best_return['ann_return']*100:.2f}%)\n")
+        f.write(
+            f"最优策略（Sharpe）: {best_sharpe['name']} (Sharpe={best_sharpe['sharpe']:.2f})\n"
+        )
+        f.write(
+            f"最高收益策略: {best_return['name']} (年化={best_return['ann_return'] * 100:.2f}%)\n"
+        )
 
     logger.info(f"详细报告已保存: {report_path}")
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("--data", required=True, help="周频数据目录")
     parser.add_argument("--date-start", default="2024-01-01")
     parser.add_argument("--date-end", default="2024-12-31")
@@ -398,21 +432,27 @@ def main():
     logger.info("策略1: ML模型简单Top-50")
     logger.info("=" * 80)
     ml_simple_returns = simulate_ml_simple(panel, ml_pred, args.n_stocks)
-    ml_simple_metrics = calculate_metrics(ml_simple_returns, bench_returns, "ML简单Top-50")
+    ml_simple_metrics = calculate_metrics(
+        ml_simple_returns, bench_returns, "ML简单Top-50"
+    )
 
     # 策略2: ML + 市值EPS过滤
     logger.info("\n" + "=" * 80)
     logger.info("策略2: ML模型 + 市值EPS过滤")
     logger.info("=" * 80)
     ml_filter_returns = simulate_ml_with_filter(panel, ml_pred, args.n_stocks)
-    ml_filter_metrics = calculate_metrics(ml_filter_returns, bench_returns, "ML+市值EPS过滤")
+    ml_filter_metrics = calculate_metrics(
+        ml_filter_returns, bench_returns, "ML+市值EPS过滤"
+    )
 
     # 策略3: Rule Library最优策略 (S0259)
     logger.info("\n" + "=" * 80)
     logger.info("策略3: Rule Library最优策略 (S0259)")
     logger.info("=" * 80)
     aliases = load_aliases(_HERE.parent / "rule_library/configs/column_aliases.yaml")
-    base = load_base_filters(_HERE.parent / "rule_library/configs/small_cap_base.yaml", aliases)
+    base = load_base_filters(
+        _HERE.parent / "rule_library/configs/small_cap_base.yaml", aliases
+    )
 
     s0259 = Strategy(
         name="Rule_S0259",
@@ -434,11 +474,17 @@ def main():
     logger.info("\n" + "=" * 80)
     logger.info("策略4: ML + Rule交集")
     logger.info("=" * 80)
-    intersection_returns = simulate_ml_rule_intersection(panel, ml_pred, s0259, args.n_stocks)
-    intersection_metrics = calculate_metrics(intersection_returns, bench_returns, "ML+Rule交集")
+    intersection_returns = simulate_ml_rule_intersection(
+        panel, ml_pred, s0259, args.n_stocks
+    )
+    intersection_metrics = calculate_metrics(
+        intersection_returns, bench_returns, "ML+Rule交集"
+    )
 
     # 基准
-    bench_metrics = calculate_metrics(bench_returns, bench_returns, "基准（小票池平均）")
+    bench_metrics = calculate_metrics(
+        bench_returns, bench_returns, "基准（小票池平均）"
+    )
 
     # 生成报告
     results = [

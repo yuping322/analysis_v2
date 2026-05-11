@@ -5,6 +5,7 @@ Includes integration types (formerly in types_integration.py):
 BacktestResult, MiningResult, GenerationResult, CompilationResult,
 ABC interfaces, and Protocol interfaces.
 """
+
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
@@ -19,6 +20,7 @@ import pandas as pd
 # =====================================================================
 # Standard data types (preserved from original)
 # =====================================================================
+
 
 class OHLCV(TypedDict):
     date: datetime
@@ -78,6 +80,7 @@ class DrawdownResult:
 # Enums
 # =====================================================================
 
+
 class EventType(str, Enum):
     PRE_MARKET = "pre_market"
     INTRADAY = "intraday"
@@ -89,6 +92,7 @@ class EventType(str, Enum):
 # =====================================================================
 # Real-time / Data Pipeline Types
 # =====================================================================
+
 
 @dataclass
 class TickEvent:
@@ -133,6 +137,7 @@ class QuoteEvent:
 # Signal Layer Types
 # =====================================================================
 
+
 @dataclass
 class SignalResult:
     symbol: str
@@ -164,6 +169,7 @@ class SignalResult:
 # =====================================================================
 # Voting / Decision Types
 # =====================================================================
+
 
 @dataclass
 class VoteSummary:
@@ -214,6 +220,7 @@ class TradingDecision:
 # Position Types
 # =====================================================================
 
+
 @dataclass
 class Position:
     symbol: str
@@ -237,6 +244,7 @@ class PositionUpdate:
 # Scan Result (moved from timing_engine/engine.py)
 # =====================================================================
 
+
 @dataclass
 class ScanResult:
     symbol: str
@@ -253,7 +261,9 @@ class ScanResult:
     confidence: float = 0.0
 
     def calc_direction(self) -> None:
-        minute_dir = self.minute_decision.direction if self.minute_decision else "neutral"
+        minute_dir = (
+            self.minute_decision.direction if self.minute_decision else "neutral"
+        )
         daily_dir = self.daily_decision.direction if self.daily_decision else "neutral"
         dir_score = {"bullish": 1, "bearish": -1, "neutral": 0}
         total = dir_score.get(minute_dir, 0) + dir_score.get(daily_dir, 0)
@@ -311,6 +321,7 @@ class PositionRule:
 # =====================================================================
 
 # ── Sub-dataclasses for BacktestResult ──────────────────────────────
+
 
 @dataclass
 class BenchmarkMetrics:
@@ -370,6 +381,7 @@ class BacktestConfigData:
 
 
 # ── Result Dataclasses ─────────────────────────────────────────────────
+
 
 @dataclass
 class BacktestResult:
@@ -642,8 +654,12 @@ class BacktestResult:
             "monthly_returns": self.period.monthly_returns,
             "yearly_returns": self.period.yearly_returns,
             "monthly_win_rate": self.period.monthly_win_rate,
-            "best_month": list(self.period.best_month) if self.period.best_month[0] else ("", 0.0),
-            "worst_month": list(self.period.worst_month) if self.period.worst_month[0] else ("", 0.0),
+            "best_month": list(self.period.best_month)
+            if self.period.best_month[0]
+            else ("", 0.0),
+            "worst_month": list(self.period.worst_month)
+            if self.period.worst_month[0]
+            else ("", 0.0),
             "rolling_sharpe": self.rolling.rolling_sharpe,
             "rolling_volatility": self.rolling.rolling_volatility,
             "rolling_drawdown": self.rolling.rolling_drawdown,
@@ -661,9 +677,20 @@ class BacktestResult:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> BacktestResult:
         core_keys = {
-            "total_return", "annual_return", "sharpe_ratio", "max_drawdown",
-            "win_rate", "equity_curve", "trades", "calmar_ratio", "volatility",
-            "metrics", "backtest_id", "timestamp", "equity_dates", "run_config",
+            "total_return",
+            "annual_return",
+            "sharpe_ratio",
+            "max_drawdown",
+            "win_rate",
+            "equity_curve",
+            "trades",
+            "calmar_ratio",
+            "volatility",
+            "metrics",
+            "backtest_id",
+            "timestamp",
+            "equity_dates",
+            "run_config",
             "monitoring_alerts",
         }
         core_fields = {k: v for k, v in data.items() if k in core_keys}
@@ -724,14 +751,19 @@ class BacktestResult:
 
     def save(self, path: str | Path, fmt: str = "json") -> None:
         import json
+
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
         if fmt == "json":
-            path.write_text(json.dumps(self.to_dict(), indent=2, ensure_ascii=False), encoding="utf-8")
+            path.write_text(
+                json.dumps(self.to_dict(), indent=2, ensure_ascii=False),
+                encoding="utf-8",
+            )
 
     @classmethod
     def load(cls, path: str | Path) -> BacktestResult:
         import json
+
         data = json.loads(Path(path).read_text(encoding="utf-8"))
         return cls.from_dict(data)
 
@@ -765,55 +797,51 @@ class CompilationResult:
 
 # ── ABC Interfaces ─────────────────────────────────────────────────────
 
+
 class BacktestEngine(ABC):
     @abstractmethod
-    def run(self, data: pd.DataFrame, factor: pd.Series | pd.DataFrame, **kwargs) -> BacktestResult:
-        ...
+    def run(
+        self, data: pd.DataFrame, factor: pd.Series | pd.DataFrame, **kwargs
+    ) -> BacktestResult: ...
 
     @abstractmethod
-    def get_metrics(self, result: BacktestResult) -> dict[str, float]:
-        ...
+    def get_metrics(self, result: BacktestResult) -> dict[str, float]: ...
 
     @abstractmethod
-    def get_equity_curve(self, result: BacktestResult) -> pd.Series:
-        ...
+    def get_equity_curve(self, result: BacktestResult) -> pd.Series: ...
 
 
 class FactorMiner(ABC):
     @abstractmethod
-    def mine(self, base_factors: list[str], data: pd.DataFrame, **kwargs) -> MiningResult:
-        ...
+    def mine(
+        self, base_factors: list[str], data: pd.DataFrame, **kwargs
+    ) -> MiningResult: ...
 
     @abstractmethod
-    def get_population(self) -> list[Any]:
-        ...
+    def get_population(self) -> list[Any]: ...
 
     @abstractmethod
-    def get_pareto_front(self) -> list[Any]:
-        ...
+    def get_pareto_front(self) -> list[Any]: ...
 
 
 class FactorGenerator(ABC):
     @abstractmethod
-    def generate(self, base_factors: list[str], **kwargs) -> GenerationResult:
-        ...
+    def generate(self, base_factors: list[str], **kwargs) -> GenerationResult: ...
 
     @abstractmethod
-    def get_expressions(self) -> list[str]:
-        ...
+    def get_expressions(self) -> list[str]: ...
 
 
 class FormulaCompiler(ABC):
     @abstractmethod
-    def compile(self, expression: str) -> CompilationResult:
-        ...
+    def compile(self, expression: str) -> CompilationResult: ...
 
     @abstractmethod
-    def validate(self, expression: str) -> tuple[bool, list[str], list[str]]:
-        ...
+    def validate(self, expression: str) -> tuple[bool, list[str], list[str]]: ...
 
 
 # ── Protocol Interfaces (structural subtyping) ─────────────────────────
+
 
 class StrategyProtocol(Protocol):
     def generate_signals(self, factor: pd.Series, **kwargs) -> pd.Series: ...
@@ -822,4 +850,6 @@ class StrategyProtocol(Protocol):
 
 class DataSourceProtocol(Protocol):
     def get_ohlcv(self, symbols: list[str], start: str, end: str) -> pd.DataFrame: ...
-    def get_factor(self, factor_name: str, symbols: list[str], start: str, end: str) -> pd.Series: ...
+    def get_factor(
+        self, factor_name: str, symbols: list[str], start: str, end: str
+    ) -> pd.Series: ...

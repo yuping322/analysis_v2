@@ -27,7 +27,14 @@ DEFAULT_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "validatio
 
 
 def _color(val: str, color: str) -> str:
-    codes = {"red": "31", "green": "32", "yellow": "33", "blue": "34", "cyan": "36", "bold": "1"}
+    codes = {
+        "red": "31",
+        "green": "32",
+        "yellow": "33",
+        "blue": "34",
+        "cyan": "36",
+        "bold": "1",
+    }
     c = codes.get(color, "0")
     return f"\033[{c}m{val}\033[m"
 
@@ -57,20 +64,23 @@ def spot_check_daily(
     config = ALL_CONFIGS["stock_daily"]()
 
     for sym in symbols:
-        fr = fetch_from_sources(sources, config.method, sym,
-                                end_date=end_date, count=count)
+        fr = fetch_from_sources(
+            sources, config.method, sym, end_date=end_date, count=count
+        )
         summary = compare_sources(fr, config, symbol=sym)
         results.append(summary)
 
         bad = [d for d in summary.discrepancies if not d.within_tolerance]
         if bad:
             anomalies.append(
-                f"{sym} 行情数据: {len(bad)} 项差异 "
-                f"(通过率 {summary.pass_rate:.2%})"
+                f"{sym} 行情数据: {len(bad)} 项差异 (通过率 {summary.pass_rate:.2%})"
             )
 
-    return {"title": f"行情抽测 ({count}天, {end_date})",
-            "results": results, "anomalies": anomalies}
+    return {
+        "title": f"行情抽测 ({count}天, {end_date})",
+        "results": results,
+        "anomalies": anomalies,
+    }
 
 
 def spot_check_valuation(
@@ -92,20 +102,23 @@ def spot_check_valuation(
     end = date
 
     for sym in symbols:
-        fr = fetch_from_sources(sources, config.method, sym,
-                                start_date=start, end_date=end)
+        fr = fetch_from_sources(
+            sources, config.method, sym, start_date=start, end_date=end
+        )
         summary = compare_sources(fr, config, symbol=sym)
         results.append(summary)
 
         bad = [d for d in summary.discrepancies if not d.within_tolerance]
         if bad:
             anomalies.append(
-                f"{sym} 估值数据: {len(bad)} 项差异 "
-                f"(通过率 {summary.pass_rate:.2%})"
+                f"{sym} 估值数据: {len(bad)} 项差异 (通过率 {summary.pass_rate:.2%})"
             )
 
-    return {"title": f"估值抽测 ({start} ~ {end})",
-            "results": results, "anomalies": anomalies}
+    return {
+        "title": f"估值抽测 ({start} ~ {end})",
+        "results": results,
+        "anomalies": anomalies,
+    }
 
 
 def spot_check_finance(
@@ -125,12 +138,10 @@ def spot_check_finance(
         bad = [d for d in summary.discrepancies if not d.within_tolerance]
         if bad:
             anomalies.append(
-                f"{sym} 财务指标: {len(bad)} 项差异 "
-                f"(通过率 {summary.pass_rate:.2%})"
+                f"{sym} 财务指标: {len(bad)} 项差异 (通过率 {summary.pass_rate:.2%})"
             )
 
-    return {"title": "财务指标抽测",
-            "results": results, "anomalies": anomalies}
+    return {"title": "财务指标抽测", "results": results, "anomalies": anomalies}
 
 
 def spot_check_index_coverage(
@@ -141,10 +152,14 @@ def spot_check_index_coverage(
     anomalies: list[str] = []
     constituents = get_index_constituents(index_symbol, date)
     if not constituents:
-        return {"title": f"{index_symbol} 成分股覆盖检查",
-                "results": [], "anomalies": ["无法获取成分股列表"]}
+        return {
+            "title": f"{index_symbol} 成分股覆盖检查",
+            "results": [],
+            "anomalies": ["无法获取成分股列表"],
+        }
 
     from analysis_v2.core.config import MARKET_DATA_DIR
+
     daily_dir = Path(MARKET_DATA_DIR) / "daily" / "stock_daily"
     stored_symbols = set()
     if daily_dir.exists():
@@ -161,8 +176,11 @@ def spot_check_index_coverage(
     else:
         anomalies.append(f"全部 {len(constituents)} 只成分股均有 {date} 数据 ✓")
 
-    return {"title": f"{index_symbol} 成分股覆盖检查 ({date})",
-            "results": [], "anomalies": anomalies}
+    return {
+        "title": f"{index_symbol} 成分股覆盖检查 ({date})",
+        "results": [],
+        "anomalies": anomalies,
+    }
 
 
 def spot_check_timeseries_completeness(
@@ -174,6 +192,7 @@ def spot_check_timeseries_completeness(
     anomalies: list[str] = []
     try:
         from analysis_v2.data import DataSourceContext
+
         ds = DataSourceContext.get_data_source()
 
         for sym in symbols:
@@ -192,8 +211,11 @@ def spot_check_timeseries_completeness(
     except Exception as e:
         anomalies.append(f"时间序列检查失败: {e}")
 
-    return {"title": f"时间序列完整性检查 (近{required_days}天)",
-            "results": [], "anomalies": anomalies}
+    return {
+        "title": f"时间序列完整性检查 (近{required_days}天)",
+        "results": [],
+        "anomalies": anomalies,
+    }
 
 
 def spot_check_extreme_symbols(
@@ -204,10 +226,15 @@ def spot_check_extreme_symbols(
     anomalies: list[str] = []
     all_symbols = get_all_stock_symbols()
     if not all_symbols:
-        return {"title": "极端标的检查", "results": [], "anomalies": ["无法获取股票列表"]}
+        return {
+            "title": "极端标的检查",
+            "results": [],
+            "anomalies": ["无法获取股票列表"],
+        }
 
     try:
         from analysis_v2.data import DataSourceContext
+
         ds = DataSourceContext.get_data_source()
         st_symbols = []
         try:
@@ -219,11 +246,12 @@ def spot_check_extreme_symbols(
         except Exception:
             pass
 
-        test_symbols = st_symbols or random.sample(all_symbols, min(5, len(all_symbols)))
+        test_symbols = st_symbols or random.sample(
+            all_symbols, min(5, len(all_symbols))
+        )
         config = ALL_CONFIGS["stock_daily"]()
         for sym in test_symbols:
-            fr = fetch_from_sources(sources, config.method, sym,
-                                    end_date=date, count=3)
+            fr = fetch_from_sources(sources, config.method, sym, end_date=date, count=3)
             summary = compare_sources(fr, config, symbol=sym)
             bad = [d for d in summary.discrepancies if not d.within_tolerance]
             if bad:
@@ -233,8 +261,7 @@ def spot_check_extreme_symbols(
     except Exception as e:
         anomalies.append(f"极端标的检查失败: {e}")
 
-    return {"title": f"极端标的检查 ({date})",
-            "results": [], "anomalies": anomalies}
+    return {"title": f"极端标的检查 ({date})", "results": [], "anomalies": anomalies}
 
 
 def _print_section(sec: dict[str, Any]):
@@ -256,7 +283,11 @@ def run_spot_check(
 ) -> str:
     """随机数据抽查，返回 Markdown 报告"""
     date = date or _guess_recent_date()
-    source_list = [s.strip() for s in sources.split(",") if s.strip()] if sources else _pick_spot_check_sources()
+    source_list = (
+        [s.strip() for s in sources.split(",") if s.strip()]
+        if sources
+        else _pick_spot_check_sources()
+    )
     n = samples
 
     print("=" * 60)
@@ -282,7 +313,9 @@ def run_spot_check(
         print("\n▸ 估值抽测 ...")
         syms = get_random_symbols(n, seed=43)
         if syms:
-            val_sources = [s for s in source_list if s in ("eastmoney", "akshare", "lixinger")]
+            val_sources = [
+                s for s in source_list if s in ("eastmoney", "akshare", "lixinger")
+            ]
             if val_sources:
                 sec = spot_check_valuation(syms, val_sources, date)
                 sections.append(sec)
@@ -292,7 +325,9 @@ def run_spot_check(
         print("\n▸ 财务抽测 ...")
         syms = get_random_symbols(n, seed=44)
         if syms:
-            fin_sources = [s for s in source_list if s in ("eastmoney", "akshare", "baostock")]
+            fin_sources = [
+                s for s in source_list if s in ("eastmoney", "akshare", "baostock")
+            ]
             if fin_sources:
                 sec = spot_check_finance(syms, fin_sources)
                 sections.append(sec)

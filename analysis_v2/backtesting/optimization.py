@@ -1,4 +1,5 @@
 """Portfolio optimization suite — mean-variance, risk parity, Black-Litterman, and efficient frontier."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -44,19 +45,34 @@ def _mvo_solve(
         return -(port_return - 0.5 * risk_aversion * port_risk)
 
     bounds = [constraints.weight_bounds] * n
-    constraints_list: list[dict[str, Any]] = [{"type": "eq", "fun": lambda w: w.sum() - 1.0}]
+    constraints_list: list[dict[str, Any]] = [
+        {"type": "eq", "fun": lambda w: w.sum() - 1.0}
+    ]
 
     if constraints.turnover_limit is not None and prev_weights is not None:
+
         def turnover_constraint(w: np.ndarray) -> float:
-            return constraints.turnover_limit - 0.5 * float(np.sum(np.abs(w - prev_weights)))
+            return constraints.turnover_limit - 0.5 * float(
+                np.sum(np.abs(w - prev_weights))
+            )
+
         constraints_list.append({"type": "ineq", "fun": turnover_constraint})
 
     x0 = np.ones(n) / n
-    result = minimize(objective, x0, method="SLSQP", bounds=bounds, constraints=constraints_list, options={"maxiter": 1000})
+    result = minimize(
+        objective,
+        x0,
+        method="SLSQP",
+        bounds=bounds,
+        constraints=constraints_list,
+        options={"maxiter": 1000},
+    )
 
     w_opt = result.x
     port_return = float(w_opt @ mu)
-    port_vol = float(np.sqrt(w_opt @ Sigma @ w_opt)) if w_opt @ Sigma @ w_opt > 0 else 0.0
+    port_vol = (
+        float(np.sqrt(w_opt @ Sigma @ w_opt)) if w_opt @ Sigma @ w_opt > 0 else 0.0
+    )
     sharpe = port_return / port_vol if port_vol > 0 else 0.0
 
     return OptimizationResult(
@@ -93,7 +109,11 @@ def mean_variance_optimization(
     assets = list(returns.columns)
     mu = returns.mean().values
     Sigma = returns.cov().values
-    prev = prev_weights.reindex(assets, fill_value=0.0).values if prev_weights is not None else None
+    prev = (
+        prev_weights.reindex(assets, fill_value=0.0).values
+        if prev_weights is not None
+        else None
+    )
     return _mvo_solve(mu, Sigma, assets, constraints, risk_aversion, prev_weights=prev)
 
 
@@ -120,7 +140,11 @@ def risk_parity_optimization(
     assets = list(returns.columns)
     n = len(assets)
     Sigma = returns.cov().values
-    prev = prev_weights.reindex(assets, fill_value=0.0).values if prev_weights is not None else None
+    prev = (
+        prev_weights.reindex(assets, fill_value=0.0).values
+        if prev_weights is not None
+        else None
+    )
 
     def objective(w: np.ndarray) -> float:
         port_var = float(w @ Sigma @ w)
@@ -133,23 +157,36 @@ def risk_parity_optimization(
         return float(np.sum((rc - target_rc) ** 2))
 
     bounds = [constraints.weight_bounds] * n
-    constraints_list: list[dict[str, Any]] = [{"type": "eq", "fun": lambda w: w.sum() - 1.0}]
+    constraints_list: list[dict[str, Any]] = [
+        {"type": "eq", "fun": lambda w: w.sum() - 1.0}
+    ]
 
     if constraints.turnover_limit is not None and prev is not None:
+
         def turnover_constraint(w: np.ndarray) -> float:
             return constraints.turnover_limit - 0.5 * float(np.sum(np.abs(w - prev)))
+
         constraints_list.append({"type": "ineq", "fun": turnover_constraint})
 
     vols = returns.std().values
     inv_vols = np.where(vols > 0, 1.0 / vols, 1.0)
     x0 = inv_vols / inv_vols.sum()
 
-    result = minimize(objective, x0, method="SLSQP", bounds=bounds, constraints=constraints_list, options={"maxiter": 1000})
+    result = minimize(
+        objective,
+        x0,
+        method="SLSQP",
+        bounds=bounds,
+        constraints=constraints_list,
+        options={"maxiter": 1000},
+    )
 
     w_opt = result.x
     mu = returns.mean().values
     port_return = float(w_opt @ mu)
-    port_vol = float(np.sqrt(w_opt @ Sigma @ w_opt)) if w_opt @ Sigma @ w_opt > 0 else 0.0
+    port_vol = (
+        float(np.sqrt(w_opt @ Sigma @ w_opt)) if w_opt @ Sigma @ w_opt > 0 else 0.0
+    )
     sharpe = port_return / port_vol if port_vol > 0 else 0.0
 
     return OptimizationResult(
@@ -221,16 +258,24 @@ def black_litterman_optimization(
             P[j, idx_map[asset]] = 1.0
             Q[j] = views[asset]
             conf = max(min(view_confidences.get(asset, 0.5), 0.999), 0.001)
-            omega_diag[j] = ((1.0 - conf) / conf) * Sigma[idx_map[asset], idx_map[asset]]
+            omega_diag[j] = ((1.0 - conf) / conf) * Sigma[
+                idx_map[asset], idx_map[asset]
+            ]
 
         Omega = np.diag(omega_diag)
         tau_Sigma = tau * Sigma
         inv_tau_Sigma = np.linalg.inv(tau_Sigma)
         P_Omega = P.T @ np.linalg.solve(Omega, P)
         posterior_cov = np.linalg.inv(inv_tau_Sigma + P_Omega)
-        mu_bl = posterior_cov @ (inv_tau_Sigma @ implied_returns + P.T @ np.linalg.solve(Omega, Q))
+        mu_bl = posterior_cov @ (
+            inv_tau_Sigma @ implied_returns + P.T @ np.linalg.solve(Omega, Q)
+        )
 
-    prev = prev_weights.reindex(assets, fill_value=0.0).values if prev_weights is not None else None
+    prev = (
+        prev_weights.reindex(assets, fill_value=0.0).values
+        if prev_weights is not None
+        else None
+    )
     return _mvo_solve(mu_bl, Sigma, assets, constraints, prev_weights=prev)
 
 
@@ -268,7 +313,14 @@ def compute_efficient_frontier(
             {"type": "eq", "fun": lambda w: w.sum() - 1.0},
             {"type": "eq", "fun": lambda w, t=target: float(w @ mu) - t},
         ]
-        result = minimize(lambda w: float(w @ Sigma @ w), x0, method="SLSQP", bounds=bounds, constraints=constraints_list, options={"maxiter": 1000})
+        result = minimize(
+            lambda w: float(w @ Sigma @ w),
+            x0,
+            method="SLSQP",
+            bounds=bounds,
+            constraints=constraints_list,
+            options={"maxiter": 1000},
+        )
         if result.success:
             w_opt = result.x
             r = float(w_opt @ mu)

@@ -1,4 +1,5 @@
 """Research domain — mining, ML, weekly pipeline, reporting."""
+
 from __future__ import annotations
 
 import argparse
@@ -20,11 +21,15 @@ _PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 
 # ═══ Weekly Pipeline (P0) ════════════════════════════════
 
+
 def _cmd_weekly(args: argparse.Namespace) -> int:
     """Run weekly factor research pipeline (pool -> composite -> report)."""
     try:
         from analysis_v2.mining.weekly_pipeline import run_weekly_pipeline
-        result = run_weekly_pipeline(cache_dir=args.cache_dir, start=args.start, end=args.end)
+
+        result = run_weekly_pipeline(
+            cache_dir=args.cache_dir, start=args.start, end=args.end
+        )
         print(f"Weekly pipeline done: {result}")
         return 0
     except ImportError as e:
@@ -37,6 +42,7 @@ def _cmd_weekly(args: argparse.Namespace) -> int:
 
 
 # ═══ Champion Mining: 全自动闭环 ═════════════════════════
+
 
 def _cmd_champion_mine(args: argparse.Namespace) -> int:
     """GA 挖掘 → 去重 → 注册到 FactorRegistry (全自动闭环)
@@ -52,10 +58,13 @@ def _cmd_champion_mine(args: argparse.Namespace) -> int:
         from analysis_v2.factors.base import FactorRegistry
         from analysis_v2.mining.factor_panel import build_factor_panel
         from analysis_v2.mining.orchestrator import run_mining_pipeline
+
         try:
             from analysis_v2.factors.champion_factors import sync_champions_to_factors
         except ImportError:
-            logger.warning("champion_factors module not available — skipping FactorRegistry sync")
+            logger.warning(
+                "champion_factors module not available — skipping FactorRegistry sync"
+            )
             sync_champions_to_factors = None
         from analysis_v2.factor_compute.config import get_dynamic_factors
     except ImportError as e:
@@ -64,12 +73,17 @@ def _cmd_champion_mine(args: argparse.Namespace) -> int:
         return 1
 
     # ── 1. 构建面板 ──────────────────────────────────────────────
-    print(f"\nBuilding factor panel {args.start} ~ {args.end} ({args.symbols} symbols)...")
+    print(
+        f"\nBuilding factor panel {args.start} ~ {args.end} ({args.symbols} symbols)..."
+    )
     try:
         panel = build_factor_panel(
-            args.start, args.end,
-            max_symbols=args.symbols, return_horizon=args.horizon,
-            winsorize=True, standardize=True,
+            args.start,
+            args.end,
+            max_symbols=args.symbols,
+            return_horizon=args.horizon,
+            winsorize=True,
+            standardize=True,
         )
     except Exception as e:
         logger.error("Failed to build factor panel: %s", e)
@@ -78,22 +92,26 @@ def _cmd_champion_mine(args: argparse.Namespace) -> int:
 
     n_sym = panel.index.get_level_values("symbol").nunique()
     n_dates = panel.index.get_level_values("date").nunique()
-    print(f"  Panel: {len(panel)} rows, {n_sym} stocks, {n_dates} days, {len(panel.columns)} factors")
+    print(
+        f"  Panel: {len(panel)} rows, {n_sym} stocks, {n_dates} days, {len(panel.columns)} factors"
+    )
 
     # ── 2. 运行挖掘流水线 ────────────────────────────────────────
     print(f"\nRunning GA mining (pop={args.population}, gens={args.generations})...")
-    result = run_mining_pipeline({
-        "data": panel,
-        "return_column": "returns",
-        "population_size": args.population,
-        "n_generations": args.generations,
-        "top_k": args.top_k,
-        "correlation_threshold": args.corr_threshold,
-        "evaluation_enabled": False,
-        "min_ic": 0.0,
-        "min_ic_ir": 0.0,
-        "storage_path": args.output,
-    })
+    result = run_mining_pipeline(
+        {
+            "data": panel,
+            "return_column": "returns",
+            "population_size": args.population,
+            "n_generations": args.generations,
+            "top_k": args.top_k,
+            "correlation_threshold": args.corr_threshold,
+            "evaluation_enabled": False,
+            "min_ic": 0.0,
+            "min_ic_ir": 0.0,
+            "storage_path": args.output,
+        }
+    )
 
     report = result.get("report", {})
     discovered = report.get("total_discovered", 0)
@@ -101,22 +119,31 @@ def _cmd_champion_mine(args: argparse.Namespace) -> int:
     registered = report.get("champions_registered", 0)
     status = result.get("status", "unknown")
     print(f"\n  Status: {status}")
-    print(f"  Discovered: {discovered} → After dedup: {after_dedup} → Registered: {registered}")
+    print(
+        f"  Discovered: {discovered} → After dedup: {after_dedup} → Registered: {registered}"
+    )
 
     if args.json:
-        print(f"\nRaw result:\n{json.dumps(result, indent=2, ensure_ascii=False, default=str)}")
+        print(
+            f"\nRaw result:\n{json.dumps(result, indent=2, ensure_ascii=False, default=str)}"
+        )
 
     # ── 3. 展示最佳因子 ──────────────────────────────────────────
     top = report.get("top_expressions", [])
     if top:
         print("\n  Top expressions:")
-        for f in top[:args.top_k]:
-            print(f"    [#{f['rank']}] fitness={f.get('fitness', '?'):<8}  {f['expression']}")
+        for f in top[: args.top_k]:
+            print(
+                f"    [#{f['rank']}] fitness={f.get('fitness', '?'):<8}  {f['expression']}"
+            )
     else:
-        print("\n  No factors discovered. Try increasing --population or --generations.")
+        print(
+            "\n  No factors discovered. Try increasing --population or --generations."
+        )
 
     # ── 4. 同步到 FactorRegistry ────────────────────────────────
     from pathlib import Path
+
     champions_file = Path(args.output) / "champions_registry.json"
     if champions_file.exists() and sync_champions_to_factors is not None:
         synced = sync_champions_to_factors(str(champions_file))
@@ -150,9 +177,11 @@ def _cmd_champions_sync(args: argparse.Namespace) -> int:
     path = args.file
     if not path:
         from analysis_v2.core.config import PROJECT_ROOT
+
         path = str(PROJECT_ROOT / "champions" / "champions_registry.json")
 
     from analysis_v2.factors.champion_factors import sync_champions_to_factors
+
     synced = sync_champions_to_factors(path)
 
     champs = FactorRegistry.list_factors(category="champion")
@@ -165,6 +194,7 @@ def _cmd_champions_sync(args: argparse.Namespace) -> int:
 
 
 # ═══ GA Mining (old) ═════════════════════════════════════
+
 
 def _cmd_mine(args: argparse.Namespace) -> int:
     from analysis_v2.data import _ensure_initialized
@@ -180,42 +210,66 @@ def _cmd_mine(args: argparse.Namespace) -> int:
         start = args.start or DEFAULT_POOL_START
         end = args.end or DEFAULT_POOL_END
         from analysis_v2.mining.factor_panel import build_factor_panel
+
         logger.info("Building factor panel %s -> %s ...", start, end)
-        panel = build_factor_panel(start, end, max_symbols=300, winsorize=True, standardize=True)
+        panel = build_factor_panel(
+            start, end, max_symbols=300, winsorize=True, standardize=True
+        )
         base_factors = [c for c in panel.columns if c != "returns"]
-        logger.info("Panel built: %d columns, using %d base factors", len(panel.columns), len(base_factors))
+        logger.info(
+            "Panel built: %d columns, using %d base factors",
+            len(panel.columns),
+            len(base_factors),
+        )
 
         if args.pipeline:
             try:
                 from analysis_v2.mining.pipeline import mine_and_evaluate
+
                 result = mine_and_evaluate(
-                    base_factors=base_factors, data=panel,
-                    population_size=args.population, n_generations=args.generations,
+                    base_factors=base_factors,
+                    data=panel,
+                    population_size=args.population,
+                    n_generations=args.generations,
                 )
             except ImportError:
-                print("Warning: mining pipeline not available, falling back to simple miner")
+                print(
+                    "Warning: mining pipeline not available, falling back to simple miner"
+                )
                 from analysis_v2.mining import GeneticMiner
+
                 result = GeneticMiner(
-                    base_factors=base_factors, data=panel,
-                    population_size=args.population, n_generations=args.generations,
+                    base_factors=base_factors,
+                    data=panel,
+                    population_size=args.population,
+                    n_generations=args.generations,
                 ).run()
         else:
             from analysis_v2.mining import GeneticMiner
+
             result = GeneticMiner(
-                base_factors=base_factors, data=panel,
-                population_size=args.population, n_generations=args.generations,
+                base_factors=base_factors,
+                data=panel,
+                population_size=args.population,
+                n_generations=args.generations,
             ).run()
 
         if args.json:
-            print(json.dumps(result.to_dict() if hasattr(result, "to_dict") else result, indent=2))
+            print(
+                json.dumps(
+                    result.to_dict() if hasattr(result, "to_dict") else result, indent=2
+                )
+            )
         else:
             print("\n=== Mining Result ===")
             if hasattr(result, "factors"):
                 print(f"  Factors found: {len(result.factors)}")
-                for f in result.factors[:10]: print(f"    - {f}")
+                for f in result.factors[:10]:
+                    print(f"    - {f}")
             elif hasattr(result, "champions"):
                 print(f"  Champions: {len(result.champions)}")
-                for c in result.champions[:10]: print(f"    - {c}")
+                for c in result.champions[:10]:
+                    print(f"    - {c}")
             else:
                 print(result)
         return 0
@@ -248,7 +302,9 @@ def _cmd_champions(args: argparse.Namespace) -> int:
 
         # List mode (default)
         if args.json:
-            out = [c.to_dict() if hasattr(c, "to_dict") else {"name": c} for c in champions]
+            out = [
+                c.to_dict() if hasattr(c, "to_dict") else {"name": c} for c in champions
+            ]
             print(json.dumps(out, indent=2, ensure_ascii=False))
         else:
             print(f"\nChampion factors (top {args.top or 20}):")
@@ -258,7 +314,10 @@ def _cmd_champions(args: argparse.Namespace) -> int:
                 score = None
                 if hasattr(c, "metrics") and isinstance(c.metrics, dict):
                     score = c.metrics.get("IC_IR") or c.metrics.get("fitness")
-                print(f"  {i:3d}. {name}" + (f"  (score: {score:.4f})" if score is not None else ""))
+                print(
+                    f"  {i:3d}. {name}"
+                    + (f"  (score: {score:.4f})" if score is not None else "")
+                )
                 if expr and args.json is False:
                     print(f"       expr: {expr}")
         return 0
@@ -285,11 +344,15 @@ def _cmd_champions_backtest(args: argparse.Namespace, champions: list, registry)
             prepare_factor_wide,
         )
         from analysis_v2.backtesting.metrics import calculate_period_breakdown
-        from analysis_v2.backtesting.risk_benchmark import calculate_benchmark_comparison
+        from analysis_v2.backtesting.risk_benchmark import (
+            calculate_benchmark_comparison,
+        )
 
         start_date = getattr(args, "start", None) or "2026-01-05"
         end_date = getattr(args, "end", None) or "2026-05-08"
-        output_dir = Path(getattr(args, "output", None) or "data_cache/temp/backtest_champions")
+        output_dir = Path(
+            getattr(args, "output", None) or "data_cache/temp/backtest_champions"
+        )
         output_dir.mkdir(parents=True, exist_ok=True)
         n_quantiles = getattr(args, "n_quantiles", 5)
         commission = getattr(args, "commission", 0.0003)
@@ -300,22 +363,26 @@ def _cmd_champions_backtest(args: argparse.Namespace, champions: list, registry)
         factor_root = Path("data_cache/factors")
         panels = _load_factor_panels(factor_root, start_date, end_date)
         if not panels:
-            print(f"Error: No factor data found in {factor_root} for range {start_date} ~ {end_date}")
+            print(
+                f"Error: No factor data found in {factor_root} for range {start_date} ~ {end_date}"
+            )
             print("  Tip: Run 'factor compute backfill' first to generate factor data")
             return 1
 
         dates = sorted(panels.keys())
-        print(f"\n{'='*70}")
-        print(f"  Champion Factors Backtest")
+        print(f"\n{'=' * 70}")
+        print("  Champion Factors Backtest")
         print(f"  Range: {start_date} ~ {end_date} ({len(dates)} trading days)")
         print(f"  Champions: {len(champions)}")
         print(f"  Output: {output_dir}")
-        print(f"{'='*70}\n")
+        print(f"{'=' * 70}\n")
 
         results = {}
         for champ in champions:
             name = champ.name if hasattr(champ, "name") else str(champ)
-            expr = getattr(champ, "expression", "") if hasattr(champ, "expression") else ""
+            expr = (
+                getattr(champ, "expression", "") if hasattr(champ, "expression") else ""
+            )
             metrics = getattr(champ, "metrics", {}) if hasattr(champ, "metrics") else {}
             training_ic_ir = metrics.get("IC_IR") if isinstance(metrics, dict) else None
 
@@ -362,11 +429,13 @@ def _cmd_champions_backtest(args: argparse.Namespace, champions: list, registry)
                 ir = result.get("information_ratio")
                 print(f"  [{flag}] {name}")
                 print(f"       expr: {expr[:60]}{'...' if len(expr) > 60 else ''}")
-                print(f"       Total={total_ret if total_ret is not None else '?'}%  "
-                      f"Ann={annual_ret if annual_ret is not None else '?'}%  "
-                      f"Sharpe={sharpe if sharpe is not None else '?'}  "
-                      f"MaxDD={max_dd if max_dd is not None else '?'}%  "
-                      f"IR={ir if ir is not None else '?'}")
+                print(
+                    f"       Total={total_ret if total_ret is not None else '?'}%  "
+                    f"Ann={annual_ret if annual_ret is not None else '?'}%  "
+                    f"Sharpe={sharpe if sharpe is not None else '?'}  "
+                    f"MaxDD={max_dd if max_dd is not None else '?'}%  "
+                    f"IR={ir if ir is not None else '?'}"
+                )
             except Exception as e:
                 logger.exception("Backtest %s failed: %s", name, e)
                 results[name] = {
@@ -382,25 +451,31 @@ def _cmd_champions_backtest(args: argparse.Namespace, champions: list, registry)
             json.dump(results, f, indent=2, default=str)
 
         # Summary table
-        print(f"\n{'='*70}")
+        print(f"\n{'=' * 70}")
         print(f"  Summary | {start_date} ~ {end_date}")
-        print(f"{'='*70}")
+        print(f"{'=' * 70}")
         header = f"  {'Factor':45} {'Return':>7} {'Ann%':>7} {'Sharpe':>6} {'MaxDD':>7} {'IC_IR':>7}"
         print(header)
         print("  " + "-" * 87)
-        for name, r in sorted(results.items(), key=lambda x: x[1].get("total_return") or -999, reverse=True):
+        for name, r in sorted(
+            results.items(),
+            key=lambda x: x[1].get("total_return") or -999,
+            reverse=True,
+        ):
             expr_str = r.get("expression", name)[:43]
             total_ret = r.get("total_return")
             annual_ret = r.get("annual_return")
             sharpe = r.get("sharpe_ratio")
             max_dd = r.get("max_drawdown")
             training_ir = r.get("training_ic_ir")
-            print(f"  {expr_str:<45} "
-                  f"{total_ret if total_ret is not None else '?':>6}% "
-                  f"{annual_ret if annual_ret is not None else '?':>6}% "
-                  f"{sharpe if sharpe is not None else '?':>6} "
-                  f"{max_dd if max_dd is not None else '?':>6}% "
-                  f"{str(training_ir) if training_ir is not None else '?':>6}")
+            print(
+                f"  {expr_str:<45} "
+                f"{total_ret if total_ret is not None else '?':>6}% "
+                f"{annual_ret if annual_ret is not None else '?':>6}% "
+                f"{sharpe if sharpe is not None else '?':>6} "
+                f"{max_dd if max_dd is not None else '?':>6}% "
+                f"{str(training_ir) if training_ir is not None else '?':>6}"
+            )
 
         print(f"\nResults saved to: {out_file}")
         return 0
@@ -413,7 +488,9 @@ def _cmd_champions_backtest(args: argparse.Namespace, champions: list, registry)
         return 1
 
 
-def _load_factor_panels(factor_root: Path, start: str, end: str) -> dict[str, pd.DataFrame]:
+def _load_factor_panels(
+    factor_root: Path, start: str, end: str
+) -> dict[str, pd.DataFrame]:
     """Load factor panels from data_cache/factors/{year}/{date}/factors.parquet"""
     panels = {}
     for year_dir in sorted(factor_root.iterdir()):
@@ -490,19 +567,34 @@ def _run_champion_backtest(
             if alias in e and real in panel.columns:
                 e = e.replace(alias, real)
 
-        local = {col: panel[col] for col in panel.columns
-                 if panel[col].dtype in [np.float64, np.float32, np.int64, np.int32]}
-        local.update({
-            "np": np, "pd": pd,
-            "zscore": _zscore, "rank": _rank, "sqrt": _sqrt,
-            "log": _log, "ema": _ema, "std": _std,
-            "abs": np.abs, "exp": np.exp,
-        })
+        local = {
+            col: panel[col]
+            for col in panel.columns
+            if panel[col].dtype in [np.float64, np.float32, np.int64, np.int32]
+        }
+        local.update(
+            {
+                "np": np,
+                "pd": pd,
+                "zscore": _zscore,
+                "rank": _rank,
+                "sqrt": _sqrt,
+                "log": _log,
+                "ema": _ema,
+                "std": _std,
+                "abs": np.abs,
+                "exp": np.exp,
+            }
+        )
         try:
             r = eval(e, {"__builtins__": {}}, local)
             if isinstance(r, pd.DataFrame):
                 r = r.iloc[:, 0]
-            return r.astype(float) if hasattr(r, "astype") else pd.Series(float(r), index=panel.index)
+            return (
+                r.astype(float)
+                if hasattr(r, "astype")
+                else pd.Series(float(r), index=panel.index)
+            )
         except Exception:
             return pd.Series(np.nan, index=panel.index)
 
@@ -525,7 +617,10 @@ def _run_champion_backtest(
             factor_dfs[dt] = fv
 
     if len(factor_dfs) < 5:
-        return {"error": f"Insufficient data ({len(factor_dfs)} days)", "total_return": 0}
+        return {
+            "error": f"Insufficient data ({len(factor_dfs)} days)",
+            "total_return": 0,
+        }
 
     factor_df = pd.DataFrame(factor_dfs).T.sort_index()
     factor_df.index = pd.to_datetime(factor_df.index)
@@ -536,10 +631,13 @@ def _run_champion_backtest(
 
     # Step 3: Load close prices (only dates that have 'close' column)
     _CLOSE_COL = "close"
-    close_df = pd.DataFrame({
-        dt: panels[dt][_CLOSE_COL] for dt in dates
-        if dt in panels and _CLOSE_COL in panels[dt].columns
-    }).T.sort_index()
+    close_df = pd.DataFrame(
+        {
+            dt: panels[dt][_CLOSE_COL]
+            for dt in dates
+            if dt in panels and _CLOSE_COL in panels[dt].columns
+        }
+    ).T.sort_index()
     close_df.index = pd.to_datetime(close_df.index)
     close_df = close_df.astype(float)
 
@@ -572,7 +670,11 @@ def _run_champion_backtest(
     max_drawdown = ((nav - peak) / peak).min()
 
     daily_ret = portfolio_ret_net.dropna()
-    sharpe = daily_ret.mean() / daily_ret.std() * np.sqrt(252) if daily_ret.std() > 1e-10 else 0
+    sharpe = (
+        daily_ret.mean() / daily_ret.std() * np.sqrt(252)
+        if daily_ret.std() > 1e-10
+        else 0
+    )
     win_rate = (daily_ret > 0).mean()
 
     # Step 9: Monthly returns
@@ -585,7 +687,11 @@ def _run_champion_backtest(
         common_bm = bm_ret.index.intersection(daily_ret.index)
         if len(common_bm) > 10:
             excess = daily_ret.loc[common_bm] - bm_ret.loc[common_bm]
-            ir = excess.mean() / excess.std() * np.sqrt(252) if excess.std() > 1e-10 else 0
+            ir = (
+                excess.mean() / excess.std() * np.sqrt(252)
+                if excess.std() > 1e-10
+                else 0
+            )
             alpha_annual = excess.mean() * 252
 
     return {
@@ -595,16 +701,22 @@ def _run_champion_backtest(
         "max_drawdown": round(max_drawdown * 100, 2),
         "win_rate": round(win_rate * 100, 1),
         "information_ratio": round(ir, 3) if ir is not None else None,
-        "alpha_annual": round(alpha_annual * 100, 2) if alpha_annual is not None else None,
+        "alpha_annual": round(alpha_annual * 100, 2)
+        if alpha_annual is not None
+        else None,
         "nav_curve": [round(v, 4) for v in nav.tolist()],
         "nav_dates": [str(d.date()) for d in nav.index],
         "n_days": n_days,
         "valid_days": len(factor_dfs),
-        "monthly_returns": {str(k.date()): round(v * 100, 2) for k, v in monthly.items()},
+        "monthly_returns": {
+            str(k.date()): round(v * 100, 2) for k, v in monthly.items()
+        },
     }
 
 
-def _load_benchmark_ret(start: str | pd.Timestamp, end: str | pd.Timestamp, symbol: str = "000300.SH") -> pd.Series | None:
+def _load_benchmark_ret(
+    start: str | pd.Timestamp, end: str | pd.Timestamp, symbol: str = "000300.SH"
+) -> pd.Series | None:
     """Load benchmark (CSI 300) daily returns."""
     # Convert timestamps to strings if needed
     start_str = str(start.date()) if hasattr(start, "date") else str(start)
@@ -626,7 +738,12 @@ def _load_benchmark_ret(start: str | pd.Timestamp, end: str | pd.Timestamp, symb
             pass
     if not frames:
         return None
-    out = pd.concat(frames).drop_duplicates("dt").sort_values("dt").set_index("dt")["close"]
+    out = (
+        pd.concat(frames)
+        .drop_duplicates("dt")
+        .sort_values("dt")
+        .set_index("dt")["close"]
+    )
     out.index = pd.to_datetime(out.index)
     return out.pct_change(fill_method=None).fillna(0)
 
@@ -709,11 +826,13 @@ def _dedup_quick(args: argparse.Namespace, champions) -> int:
         taken.add(i)
         for j in range(i + 1, len(names)):
             if cmat[i][j] > args.threshold:
-                removed.append({
-                    "name": names[j],
-                    "correlated_with": name,
-                    "correlation": round(float(cmat[i][j]), 4),
-                })
+                removed.append(
+                    {
+                        "name": names[j],
+                        "correlated_with": name,
+                        "correlation": round(float(cmat[i][j]), 4),
+                    }
+                )
                 taken.add(j)
 
     kept = [names[i] for i in kept_indices]
@@ -733,14 +852,19 @@ def _dedup_full(args: argparse.Namespace, champions) -> int:
 
     try:
         from analysis_v2.mining.factor_panel import build_factor_panel
+
         logger.info("Building factor panel %s -> %s ...", start, end)
-        panel = build_factor_panel(start, end, max_symbols=300, winsorize=True, standardize=True)
+        panel = build_factor_panel(
+            start, end, max_symbols=300, winsorize=True, standardize=True
+        )
     except Exception as e:
         logger.error("Cannot build factor panel: %s — falling back to quick dedup", e)
         return _dedup_quick(args, champions)
 
     if "returns" not in panel.columns:
-        logger.error("Factor panel has no 'returns' column — falling back to quick dedup")
+        logger.error(
+            "Factor panel has no 'returns' column — falling back to quick dedup"
+        )
         return _dedup_quick(args, champions)
 
     rets = panel["returns"].unstack(level="symbol")
@@ -752,38 +876,50 @@ def _dedup_full(args: argparse.Namespace, champions) -> int:
         if not expr:
             continue
         try:
-            series = _eval_expr_on_panel(expr, panel)
+            series = eval_on_panel(expr, panel)
             if series.dropna().empty:
                 continue
             fw = series.unstack(level="symbol")
-            ic = _compute_rank_ic(fw, rets)
+            ic = compute_rank_ic(fw, rets)
             if ic is not None and len(ic) > 10:
                 factor_values[c.name] = ic
-                sc = c.metrics.get("IC_IR", c.metrics.get("fitness", 0)) if hasattr(c, "metrics") else 0
-                factor_dicts.append({
-                    "name": c.name,
-                    "expression": expr,
-                    "composite_score": abs(float(sc)),
-                })
+                sc = (
+                    c.metrics.get("IC_IR", c.metrics.get("fitness", 0))
+                    if hasattr(c, "metrics")
+                    else 0
+                )
+                factor_dicts.append(
+                    {
+                        "name": c.name,
+                        "expression": expr,
+                        "composite_score": abs(float(sc)),
+                    }
+                )
         except Exception as e:
             logger.debug("Cannot compute IC for %s: %s", c.name, e)
 
     if not factor_values:
-        logger.warning("Could not compute IC for any champion — falling back to quick dedup")
+        logger.warning(
+            "Could not compute IC for any champion — falling back to quick dedup"
+        )
         return _dedup_quick(args, champions)
 
     selected, removed_map = dedup_by_correlation(
-        factor_dicts, factor_values, threshold=args.threshold,
+        factor_dicts,
+        factor_values,
+        threshold=args.threshold,
     )
 
     kept_names = {s["name"] for s in selected}
     removed_list = []
     for name, info in removed_map.items():
-        removed_list.append({
-            "name": name,
-            "correlated_with": info.get("correlated_with", ""),
-            "correlation": info.get("correlation", 0),
-        })
+        removed_list.append(
+            {
+                "name": name,
+                "correlated_with": info.get("correlated_with", ""),
+                "correlation": info.get("correlation", 0),
+            }
+        )
     kept_list = [n for n in [c.name for c in champions] if n in kept_names]
 
     result = {"kept": kept_list, "removed": removed_list}
@@ -797,7 +933,9 @@ def _print_dedup_result(result: dict, args: argparse.Namespace) -> None:
     else:
         removed_count = len(result.get("removed", []))
         kept_count = len(result.get("kept", []))
-        print(f"\nDedup (threshold={args.threshold}):  Kept: {kept_count}  Removed: {removed_count}")
+        print(
+            f"\nDedup (threshold={args.threshold}):  Kept: {kept_count}  Removed: {removed_count}"
+        )
         if result.get("kept"):
             print("\nKept factors:")
             for f in result["kept"]:
@@ -811,6 +949,7 @@ def _print_dedup_result(result: dict, args: argparse.Namespace) -> None:
 
 
 # ═══ Report Generation ═══════════════════════════════════
+
 
 def _cmd_report_tear_sheet(args: argparse.Namespace) -> int:
     from analysis_v2.visualization import FactorTearSheet
@@ -848,6 +987,7 @@ def _cmd_report_tear_sheet(args: argparse.Namespace) -> int:
             output = args.output
         else:
             from pathlib import Path
+
             proj_root = Path(__file__).parent.parent.parent
             cache_dir = proj_root / "data_cache" / "temp" / "reports"
             cache_dir.mkdir(parents=True, exist_ok=True)
@@ -882,6 +1022,7 @@ def _cmd_report_markdown(args: argparse.Namespace) -> int:
             output = args.output
         else:
             from pathlib import Path
+
             proj_root = Path(__file__).parent.parent.parent
             cache_dir = proj_root / "data_cache" / "temp" / "reports"
             cache_dir.mkdir(parents=True, exist_ok=True)
@@ -891,10 +1032,14 @@ def _cmd_report_markdown(args: argparse.Namespace) -> int:
             if "trades" in data:
                 report.add_trade_analysis()
         else:
-            if args.overview: report.add_overview()
-            if args.benchmark: report.add_benchmark_comparison()
-            if args.period: report.add_period_breakdown()
-            if args.risk: report.add_risk_metrics()
+            if args.overview:
+                report.add_overview()
+            if args.benchmark:
+                report.add_benchmark_comparison()
+            if args.period:
+                report.add_period_breakdown()
+            if args.risk:
+                report.add_risk_metrics()
         report.save(output)
         logger.info("Report saved to %s", output)
         print(f"Report generated: {output}")
@@ -911,9 +1056,11 @@ def _cmd_report_markdown(args: argparse.Namespace) -> int:
 
 # ═══ P2: Explore / Validate / Ensemble / ML ════════════
 
+
 def _cmd_explore(args: argparse.Namespace) -> int:
     try:
         from analysis_v2.mining.batch_explore import run_batch_explore
+
         result = run_batch_explore(
             dry_run=getattr(args, "dry_run", False),
             parallel=getattr(args, "parallel", 4),
@@ -921,7 +1068,9 @@ def _cmd_explore(args: argparse.Namespace) -> int:
         print(f"Explore done: {result}")
         return 0
     except ImportError:
-        print("Error: batch_explore module not available. Run 'pip install analysis-v2[mining]'")
+        print(
+            "Error: batch_explore module not available. Run 'pip install analysis-v2[mining]'"
+        )
         return 1
     except Exception as e:
         logger.error("Explore failed: %s", e)
@@ -932,6 +1081,7 @@ def _cmd_explore(args: argparse.Namespace) -> int:
 def _cmd_validate_oos(args: argparse.Namespace) -> int:
     try:
         from analysis_v2.mining.walk_forward import run_walk_forward
+
         result = run_walk_forward()
         print(f"Walk-forward validation done: {result}")
         return 0
@@ -947,6 +1097,7 @@ def _cmd_validate_oos(args: argparse.Namespace) -> int:
 def _cmd_ensemble(args: argparse.Namespace) -> int:
     try:
         from analysis_v2.mining.ensemble import run_ensemble_backtest
+
         result = run_ensemble_backtest()
         print(f"Ensemble backtest done: {result}")
         return 0
@@ -962,6 +1113,7 @@ def _cmd_ensemble(args: argparse.Namespace) -> int:
 def _cmd_ml(args: argparse.Namespace) -> int:
     try:
         from analysis_v2.ml.train_lightgbm import train_lightgbm_model
+
         result = train_lightgbm_model(
             train_end=getattr(args, "train_end", None),
             test_end=getattr(args, "test_end", None),
@@ -983,6 +1135,7 @@ def _cmd_ml(args: argparse.Namespace) -> int:
 
 # ═══ Full Pipeline ═══════════════════════════════════════
 
+
 def _cmd_full_run(args: argparse.Namespace) -> int:
     """Run full research pipeline: weekly -> explore -> validate -> ensemble -> ml -> report."""
     try:
@@ -995,7 +1148,12 @@ def _cmd_full_run(args: argparse.Namespace) -> int:
             ("[6/6] Report", None),
         ]
         results = {}
-        pipeline_dir = _PROJECT_ROOT / "output" / "pipeline" / pd.Timestamp.now().strftime("%Y%m%d_%H%M%S")
+        pipeline_dir = (
+            _PROJECT_ROOT
+            / "output"
+            / "pipeline"
+            / pd.Timestamp.now().strftime("%Y%m%d_%H%M%S")
+        )
         pipeline_dir.mkdir(parents=True, exist_ok=True)
 
         for label, action in stages:
@@ -1005,7 +1163,9 @@ def _cmd_full_run(args: argparse.Namespace) -> int:
 
             if action == "weekly":
                 cmd_args = argparse.Namespace(
-                    cache_dir=args.cache_dir, start=args.start, end=args.end,
+                    cache_dir=args.cache_dir,
+                    start=args.start,
+                    end=args.end,
                 )
                 rc = _cmd_weekly(cmd_args)
             elif action == "explore":
@@ -1019,9 +1179,12 @@ def _cmd_full_run(args: argparse.Namespace) -> int:
                 rc = _cmd_ensemble(cmd_args)
             elif action == "ml":
                 cmd_args = argparse.Namespace(
-                    train_end=args.train_end, test_end=args.test_end,
-                    n_estimators=args.n_estimators, learning_rate=args.learning_rate,
-                    max_depth=args.max_depth, min_samples_leaf=args.min_samples_leaf,
+                    train_end=args.train_end,
+                    test_end=args.test_end,
+                    n_estimators=args.n_estimators,
+                    learning_rate=args.learning_rate,
+                    max_depth=args.max_depth,
+                    min_samples_leaf=args.min_samples_leaf,
                 )
                 rc = _cmd_ml(cmd_args)
             else:
@@ -1050,6 +1213,7 @@ def _cmd_full_run(args: argparse.Namespace) -> int:
 
 
 # ═══ GA Explore (temp / 2026) ════════════════════════════════════════
+
 
 def _cmd_ga_explore_run(args: argparse.Namespace) -> int:
     """Run a single GA exploration experiment (writes to data_cache/temp/).
@@ -1089,7 +1253,9 @@ def _cmd_ga_explore_run(args: argparse.Namespace) -> int:
     print(f"\n[ga-explore] Starting experiment: {config.name}")
     print(f"  Period: {config.start_date} → {config.end_date}")
     print(f"  Factors: {factors if factors else 'auto (80% coverage)'}")
-    print(f"  Horizon: T+{config.horizon}  Pop: {config.population_size}  Gens: {config.n_generations}")
+    print(
+        f"  Horizon: T+{config.horizon}  Pop: {config.population_size}  Gens: {config.n_generations}"
+    )
     print(f"  Depth: {config.max_depth}  Symbols: {config.max_symbols}")
     print(f"  Output: {config.output_path()}")
     print()
@@ -1133,15 +1299,19 @@ def _cmd_ga_explore_batch(args: argparse.Namespace) -> int:
     print(f"{'=' * 60}")
 
     if results.get("experiments"):
-        print(f"\n  {'Experiment':<30} {'Status':<10} {'Fitness':<10} {'IC_IR':<10} {'Time':<8}")
-        print(f"  {'-'*70}")
+        print(
+            f"\n  {'Experiment':<30} {'Status':<10} {'Fitness':<10} {'IC_IR':<10} {'Time':<8}"
+        )
+        print(f"  {'-' * 70}")
         for exp in results["experiments"]:
             name = exp["name"][:28]
             status = exp["status"]
             fit = exp.get("top_fitness", 0)
             ir = exp.get("top_ic_ir", 0)
             elapsed = exp.get("elapsed", 0)
-            print(f"  {name:<30} {status:<10} {fit:<10.4f} {ir:<10.4f} {elapsed:<8.0f}s")
+            print(
+                f"  {name:<30} {status:<10} {fit:<10.4f} {ir:<10.4f} {elapsed:<8.0f}s"
+            )
     return 0
 
 
@@ -1165,7 +1335,9 @@ def _cmd_ga_explore_list(args: argparse.Namespace) -> int:
         print(f"No results found in {dir_path}")
         return 0
 
-    print(f"\n  {'Experiment':<30} {'Fitness':<10} {'IC_IR':<10} {'Gens':<6} {'ES':<4} {'Champ':<6}")
+    print(
+        f"\n  {'Experiment':<30} {'Fitness':<10} {'IC_IR':<10} {'Gens':<6} {'ES':<4} {'Champ':<6}"
+    )
     print(f"  {'-' * 72}")
     for r in results:
         name = r.get("experiment", r.get("file", "?"))[:28]
@@ -1175,7 +1347,9 @@ def _cmd_ga_explore_list(args: argparse.Namespace) -> int:
         es = "Y" if r.get("early_stopped") else "N"
         champ = r.get("champions", 0)
         err = f" ERR: {r.get('error')}" if r.get("error") else ""
-        print(f"  {name:<30} {fit:<10.4f} {ir:<10.4f} {gens:<6} {es:<4} {champ:<6}{err}")
+        print(
+            f"  {name:<30} {fit:<10.4f} {ir:<10.4f} {gens:<6} {es:<4} {champ:<6}{err}"
+        )
 
     print(f"\n  Total: {len(results)} experiment(s)")
     return 0
@@ -1207,11 +1381,11 @@ def _cmd_ga_explore_backtest(args: argparse.Namespace) -> int:
         analysis-v2 research ga-explore backtest [--champions-dir DIR]
             [--start YYYY-MM-DD] [--end YYYY-MM-DD] [--syms N] [--top-k N]
     """
+    import ast
     import json
     import sys
-    import ast
-    import duckdb
 
+    import duckdb
     import numpy as np
     import pandas as pd
 
@@ -1226,23 +1400,29 @@ def _cmd_ga_explore_backtest(args: argparse.Namespace) -> int:
     if args.champions_dir:
         champions_dir = Path(args.champions_dir)
     else:
-        dirs = sorted(champions_base.glob("champions_*"), key=lambda x: x.name, reverse=True)
+        dirs = sorted(
+            champions_base.glob("champions_*"), key=lambda x: x.name, reverse=True
+        )
         champions_dir = dirs[0] if dirs else None
     if not champions_dir or not champions_dir.exists():
-        print(f"Error: champions dir not found: {champions_dir}"); return 1
+        print(f"Error: champions dir not found: {champions_dir}")
+        return 1
     reg = champions_dir / "champions_registry.json"
     if not reg.exists():
-        print(f"Error: registry not found: {reg}"); return 1
+        print(f"Error: registry not found: {reg}")
+        return 1
     champions = json.loads(reg.read_text(encoding="utf-8")).get("champions", [])
-    champions = sorted(champions, key=lambda c: c.get("generation", 0))[:args.top_k]
+    champions = sorted(champions, key=lambda c: c.get("generation", 0))[: args.top_k]
     if not champions:
-        print("No champions found!"); return 1
+        print("No champions found!")
+        return 1
 
-    print(f"\n{'='*65}")
+    print(f"\n{'=' * 65}")
     print(f"  Champions from: {champions_dir.name}")
     print(f"  Backtest: {args.start} → {args.end}  (top {args.syms} symbols)")
-    print(f"{'='*65}")
-    for c in champions: print(f"  [{c['generation']:2d}] {c['expression']}")
+    print(f"{'=' * 65}")
+    for c in champions:
+        print(f"  [{c['generation']:2d}] {c['expression']}")
     print()
 
     # Build factor panel
@@ -1250,26 +1430,36 @@ def _cmd_ga_explore_backtest(args: argparse.Namespace) -> int:
     factor_dfs, col_cov = [], {}
     for yr in range(int(args.start[:4]), int(args.end[:4]) + 1):
         yr_dir = FACTOR_CACHE / str(yr)
-        if not yr_dir.exists(): continue
+        if not yr_dir.exists():
+            continue
         for ddir in sorted(yr_dir.iterdir()):
-            if not ddir.is_dir(): continue
+            if not ddir.is_dir():
+                continue
             d = ddir.name
-            if d < args.start or d > args.end: continue
+            if d < args.start or d > args.end:
+                continue
             pf = ddir / "factors.parquet"
-            if not pf.exists(): continue
+            if not pf.exists():
+                continue
             try:
                 df = pd.read_parquet(pf)
                 if not df.empty:
                     factor_dfs.append(df)
-                    for c in set(df.columns): col_cov[c] = col_cov.get(c, 0) + 1
-            except: continue
+                    for c in set(df.columns):
+                        col_cov[c] = col_cov.get(c, 0) + 1
+            except:
+                continue
     if not factor_dfs:
-        print("Error: No factor data"); return 1
+        print("Error: No factor data")
+        return 1
     n_dates = len(factor_dfs)
     thresh = max(0.8 * n_dates, 2)
     sel = {c for c, cnt in col_cov.items() if cnt >= thresh} - {"date", "symbol"}
-    frames = [df[["date","symbol"]+[c for c in sorted(sel) if c in df.columns]].copy()
-              for df in factor_dfs if len([c for c in sel if c in df.columns]) > 0]
+    frames = [
+        df[["date", "symbol"] + [c for c in sorted(sel) if c in df.columns]].copy()
+        for df in factor_dfs
+        if len([c for c in sel if c in df.columns]) > 0
+    ]
     panel = pd.concat(frames, ignore_index=True)
     panel["date"] = pd.to_datetime(panel["date"])
     panel = panel.set_index(["date", "symbol"]).sort_index()
@@ -1279,18 +1469,24 @@ def _cmd_ga_explore_backtest(args: argparse.Namespace) -> int:
     try:
         extra = (pd.Timestamp(args.end) + pd.Timedelta(days=60)).strftime("%Y-%m-%d")
         yr_dirs = sorted(MARKET_DATA.iterdir())
-        filtered = [d for d in yr_dirs if d.is_dir() and args.start <= d.name.replace("date=","") <= extra]
-        paths = [str(p) for d in filtered for p in d.iterdir() if p.suffix == ".parquet"]
+        filtered = [
+            d
+            for d in yr_dirs
+            if d.is_dir() and args.start <= d.name.replace("date=", "") <= extra
+        ]
+        paths = [
+            str(p) for d in filtered for p in d.iterdir() if p.suffix == ".parquet"
+        ]
         if paths:
             conn = duckdb.connect()
-            pl = ", ".join(f"'{p.replace(chr(39),chr(39)+chr(39))}'" for p in paths)
+            pl = ", ".join(f"'{p.replace(chr(39), chr(39) + chr(39))}'" for p in paths)
             ohlcv_df = conn.execute(
                 f"SELECT symbol, date, close FROM read_parquet([{pl}], union_by_name=true) "
                 f"WHERE date >= '{args.start}' AND date <= '{args.end}' ORDER BY symbol, date"
             ).fetchdf()
             conn.close()
             ohlcv_df["date"] = pd.to_datetime(ohlcv_df["date"])
-            ohlcv = ohlcv_df.set_index(["date","symbol"]).sort_index()
+            ohlcv = ohlcv_df.set_index(["date", "symbol"]).sort_index()
             ohlcv = ohlcv[~ohlcv.index.duplicated(keep="last")]
             panel = panel.join(ohlcv[["close"]], how="left")
     except Exception as e:
@@ -1299,102 +1495,160 @@ def _cmd_ga_explore_backtest(args: argparse.Namespace) -> int:
     # Limit symbols
     if args.syms < panel.index.get_level_values("symbol").nunique():
         if "market_cap" in panel.columns:
-            mc = panel["market_cap"].groupby(level="symbol").median().sort_values(ascending=False)
-            panel = panel.loc[panel.index.get_level_values("symbol").isin(set(mc.head(args.syms).index))]
+            mc = (
+                panel["market_cap"]
+                .groupby(level="symbol")
+                .median()
+                .sort_values(ascending=False)
+            )
+            panel = panel.loc[
+                panel.index.get_level_values("symbol").isin(
+                    set(mc.head(args.syms).index)
+                )
+            ]
         else:
             syms = panel.index.get_level_values("symbol").unique()
-            panel = panel.loc[panel.index.get_level_values("symbol").isin(
-                set(np.random.choice(syms, min(args.syms, len(syms)), replace=False)))]
+            panel = panel.loc[
+                panel.index.get_level_values("symbol").isin(
+                    set(
+                        np.random.choice(syms, min(args.syms, len(syms)), replace=False)
+                    )
+                )
+            ]
 
     # Forward returns
     try:
         close_raw = panel[["close"]].unstack(level="symbol").sort_index()
         fwd = close_raw.shift(-1) / close_raw - 1
         panel["fwd_ret"] = fwd.stack().reindex(panel.index)
-        panel["fwd_ret"] = panel["fwd_ret"].replace([np.inf,-np.inf], np.nan)
+        panel["fwd_ret"] = panel["fwd_ret"].replace([np.inf, -np.inf], np.nan)
     except Exception as e:
         print(f"Forward returns failed: {e}")
         panel["fwd_ret"] = np.nan
 
     n_sym = panel.index.get_level_values("symbol").nunique()
     n_dt = panel.index.get_level_values("date").nunique()
-    fcols = [c for c in panel.columns if c not in {"date","symbol","close","fwd_ret"}]
+    fcols = [
+        c for c in panel.columns if c not in {"date", "symbol", "close", "fwd_ret"}
+    ]
     print(f"Panel: {panel.shape}, {n_sym} syms, {n_dt} dates, {len(fcols)} factors")
 
     # Safe AST evaluator
     _ALLOWED = {
-        ast.Expression, ast.BinOp, ast.UnaryOp, ast.Add, ast.Sub, ast.Mult,
-        ast.Div, ast.Mod, ast.USub, ast.Name, ast.Constant, ast.Load,
-        ast.Call, ast.Subscript,
+        ast.Expression,
+        ast.BinOp,
+        ast.UnaryOp,
+        ast.Add,
+        ast.Sub,
+        ast.Mult,
+        ast.Div,
+        ast.Mod,
+        ast.USub,
+        ast.Name,
+        ast.Constant,
+        ast.Load,
+        ast.Call,
+        ast.Subscript,
     }
 
     def safe_eval(expr, panel):
-        try: tree = ast.parse(expr, mode="eval")
-        except: return None
-        for node in ast.walk(tree):
-            if type(node) not in _ALLOWED: return None
-            if isinstance(node, ast.Call) and not isinstance(node.func, ast.Name): return None
-        safe = {c: panel[c] for c in panel.columns}
-        safe.update({
-            "abs": np.abs,
-            "log": lambda x: np.log(np.abs(x).clip(lower=1e-12)),
-            "sqrt": lambda x: np.sqrt(x.clip(lower=0)),
-            "rank": lambda x: x.rank(pct=True),
-            "zscore": lambda x: (x - x.mean()) / (x.std() + 1e-12),
-            "sma": lambda x, w=5: x.rolling(w, min_periods=max(1,w//2)).mean(),
-            "ema": lambda x, w=5: x.ewm(span=w, min_periods=1).mean(),
-            "std": lambda x, w=5: x.rolling(w, min_periods=max(1,w//2)).std(),
-            "mean": lambda x, w=5: x.rolling(w, min_periods=max(1,w//2)).mean(),
-            "max": lambda x, w=5: x.rolling(w, min_periods=max(1,w//2)).max(),
-            "min": lambda x, w=5: x.rolling(w, min_periods=max(1,w//2)).min(),
-            "median": lambda x, w=5: x.rolling(w, min_periods=max(1,w//2)).median(),
-        })
         try:
-            r = eval(expr, {"__builtins__":{}}, safe)
-            if isinstance(r, pd.Series): return r.replace([np.inf,-np.inf], np.nan)
+            tree = ast.parse(expr, mode="eval")
+        except:
+            return None
+        for node in ast.walk(tree):
+            if type(node) not in _ALLOWED:
+                return None
+            if isinstance(node, ast.Call) and not isinstance(node.func, ast.Name):
+                return None
+        safe = {c: panel[c] for c in panel.columns}
+        safe.update(
+            {
+                "abs": np.abs,
+                "log": lambda x: np.log(np.abs(x).clip(lower=1e-12)),
+                "sqrt": lambda x: np.sqrt(x.clip(lower=0)),
+                "rank": lambda x: x.rank(pct=True),
+                "zscore": lambda x: (x - x.mean()) / (x.std() + 1e-12),
+                "sma": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).mean(),
+                "ema": lambda x, w=5: x.ewm(span=w, min_periods=1).mean(),
+                "std": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).std(),
+                "mean": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).mean(),
+                "max": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).max(),
+                "min": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).min(),
+                "median": lambda x, w=5: x.rolling(
+                    w, min_periods=max(1, w // 2)
+                ).median(),
+            }
+        )
+        try:
+            r = eval(expr, {"__builtins__": {}}, safe)
+            if isinstance(r, pd.Series):
+                return r.replace([np.inf, -np.inf], np.nan)
             return pd.Series(r, index=panel.index)
-        except: return None
+        except:
+            return None
 
     def cross_sectional_ic(factor_s, ret_s):
         aligned = pd.DataFrame({"factor": factor_s, "ret": ret_s}).dropna()
-        if aligned.empty: return 0.0, 0.0, 0.0
+        if aligned.empty:
+            return 0.0, 0.0, 0.0
         ic_series = []
         for dt, grp in aligned.groupby(level="date"):
-            if len(grp) < 20: continue
+            if len(grp) < 20:
+                continue
             try:
                 ic = grp["factor"].corr(grp["ret"])
-                if not pd.isna(ic): ic_series.append(ic)
-            except: continue
-        if not ic_series: return 0.0, 0.0, 0.0
+                if not pd.isna(ic):
+                    ic_series.append(ic)
+            except:
+                continue
+        if not ic_series:
+            return 0.0, 0.0, 0.0
         arr = np.array(ic_series)
-        return float(arr.mean()), float(arr.mean()/(arr.std()+1e-12)), float((arr>0).mean())
+        return (
+            float(arr.mean()),
+            float(arr.mean() / (arr.std() + 1e-12)),
+            float((arr > 0).mean()),
+        )
 
     def quantile_returns(factor_s, ret_s, n_q=5):
         aligned = pd.DataFrame({"factor": factor_s, "ret": ret_s}).dropna()
-        if aligned.empty: return 0.0, 0.0, 0.0
+        if aligned.empty:
+            return 0.0, 0.0, 0.0
         top_rets, bot_rets = [], []
         for dt, grp in aligned.groupby(level="date"):
-            if len(grp) < n_q * 5: continue
+            if len(grp) < n_q * 5:
+                continue
             try:
                 grp = grp.sort_values("factor")
                 q_size = len(grp) // n_q
                 bot = grp.iloc[:q_size]["ret"].mean()
                 top = grp.iloc[-q_size:]["ret"].mean()
-                if not pd.isna(bot): bot_rets.append(bot)
-                if not pd.isna(top): top_rets.append(top)
-            except: continue
-        if not top_rets: return 0.0, 0.0, 0.0
+                if not pd.isna(bot):
+                    bot_rets.append(bot)
+                if not pd.isna(top):
+                    top_rets.append(top)
+            except:
+                continue
+        if not top_rets:
+            return 0.0, 0.0, 0.0
         annualize = 252 / max(len(top_rets), 60)
         top_ret, bot_ret = np.mean(top_rets), np.mean(bot_rets)
         spread = top_ret - bot_ret
         arr = np.array(top_rets) - np.array(bot_rets)
-        sh = float(arr.mean()/(arr.std()+1e-12))*np.sqrt(annualize) if len(arr)>1 else 0.0
+        sh = (
+            float(arr.mean() / (arr.std() + 1e-12)) * np.sqrt(annualize)
+            if len(arr) > 1
+            else 0.0
+        )
         return float(spread), float(top_ret), sh
 
     # Run evaluation
-    print(f"\n{'─'*65}")
-    print(f"  {'#':<3} {'Factor':<30} {'IC_mean':>8} {'IC_IR':>7} {'IC+%':>6} {'Spread':>8} {'TopRet':>8} {'Sharpe':>7}")
-    print(f"{'─'*65}")
+    print(f"\n{'─' * 65}")
+    print(
+        f"  {'#':<3} {'Factor':<30} {'IC_mean':>8} {'IC_IR':>7} {'IC+%':>6} {'Spread':>8} {'TopRet':>8} {'Sharpe':>7}"
+    )
+    print(f"{'─' * 65}")
 
     results = []
     for i, champ in enumerate(champions, 1):
@@ -1404,34 +1658,64 @@ def _cmd_ga_explore_backtest(args: argparse.Namespace) -> int:
         sys.stdout.flush()
         factor_s = safe_eval(expr, panel)
         if factor_s is None or factor_s.dropna().empty:
-            print("SKIP"); results.append({**champ, "status": "skip"}); continue
+            print("SKIP")
+            results.append({**champ, "status": "skip"})
+            continue
         ic_mean, ic_ir, ic_pos = cross_sectional_ic(factor_s, panel["fwd_ret"])
         spread, top_ret, sharpe = quantile_returns(factor_s, panel["fwd_ret"])
-        print(f"IC={ic_mean:+.4f} IR={ic_ir:+.3f} {ic_pos:.0%}  Spread={spread:+.4f} Top={top_ret:+.4f} Sharpe={sharpe:+.2f}")
-        results.append({**champ, "ic_mean": ic_mean, "ic_ir": ic_ir, "ic_pos": ic_pos,
-                       "spread": spread, "top_ret": top_ret, "sharpe": sharpe, "status": "ok"})
+        print(
+            f"IC={ic_mean:+.4f} IR={ic_ir:+.3f} {ic_pos:.0%}  Spread={spread:+.4f} Top={top_ret:+.4f} Sharpe={sharpe:+.2f}"
+        )
+        results.append(
+            {
+                **champ,
+                "ic_mean": ic_mean,
+                "ic_ir": ic_ir,
+                "ic_pos": ic_pos,
+                "spread": spread,
+                "top_ret": top_ret,
+                "sharpe": sharpe,
+                "status": "ok",
+            }
+        )
 
-    print(f"{'─'*65}\n")
+    print(f"{'─' * 65}\n")
 
     valid = [r for r in results if r.get("status") == "ok"]
     if valid:
         best = max(valid, key=lambda r: r["ic_ir"])
         print(f"  Best IC_IR: {best['expression']}")
-        print(f"     IC={best['ic_mean']:+.4f}  IC_IR={best['ic_ir']:+.3f}  IC%+{best['ic_pos']:.0%}")
+        print(
+            f"     IC={best['ic_mean']:+.4f}  IC_IR={best['ic_ir']:+.3f}  IC%+{best['ic_pos']:.0%}"
+        )
         print(f"     Spread={best['spread']:+.4f}  Sharpe={best['sharpe']:+.2f}")
         best2 = max(valid, key=lambda r: r["spread"])
         print(f"\n  Best Spread: {best2['expression']}")
-        print(f"     Spread={best2['spread']:+.4f}  TopRet={best2['top_ret']:+.4f}  Sharpe={best2['sharpe']:+.2f}")
+        print(
+            f"     Spread={best2['spread']:+.4f}  TopRet={best2['top_ret']:+.4f}  Sharpe={best2['sharpe']:+.2f}"
+        )
 
-    out_dir = TEMP_CHAMPIONS_DIR.parent / "backtest" / "ga_champions" / champions_dir.name
+    out_dir = (
+        TEMP_CHAMPIONS_DIR.parent / "backtest" / "ga_champions" / champions_dir.name
+    )
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / "ic_summary.json"
     with open(out_path, "w", encoding="utf-8") as f:
-        json.dump({
-            "champions_dir": str(champions_dir),
-            "start": args.start, "end": args.end, "n_syms": args.syms,
-            "results": [{k: v for k, v in r.items() if k != "status"} for r in results],
-        }, f, indent=2, ensure_ascii=False, default=str)
+        json.dump(
+            {
+                "champions_dir": str(champions_dir),
+                "start": args.start,
+                "end": args.end,
+                "n_syms": args.syms,
+                "results": [
+                    {k: v for k, v in r.items() if k != "status"} for r in results
+                ],
+            },
+            f,
+            indent=2,
+            ensure_ascii=False,
+            default=str,
+        )
     print(f"\n  Saved → {out_path}")
     return 0
 
@@ -1444,11 +1728,11 @@ def _cmd_ga_explore_vectorbt(args: argparse.Namespace) -> int:
             [--start YYYY-MM-DD] [--end YYYY-MM-DD] [--syms N] [--top-k N]
             [--quantiles N] [--capital FLOAT] [--direction long|short|long_short]
     """
+    import ast
     import json
     import sys
-    import ast
-    import duckdb
 
+    import duckdb
     import numpy as np
     import pandas as pd
 
@@ -1464,23 +1748,29 @@ def _cmd_ga_explore_vectorbt(args: argparse.Namespace) -> int:
     if args.champions_dir:
         champions_dir = Path(args.champions_dir)
     else:
-        dirs = sorted(champions_base.glob("champions_*"), key=lambda x: x.name, reverse=True)
+        dirs = sorted(
+            champions_base.glob("champions_*"), key=lambda x: x.name, reverse=True
+        )
         champions_dir = dirs[0] if dirs else None
     if not champions_dir or not champions_dir.exists():
-        print(f"Error: champions dir not found: {champions_dir}"); return 1
+        print(f"Error: champions dir not found: {champions_dir}")
+        return 1
     reg = champions_dir / "champions_registry.json"
     if not reg.exists():
-        print(f"Error: registry not found: {reg}"); return 1
+        print(f"Error: registry not found: {reg}")
+        return 1
     champions = json.loads(reg.read_text(encoding="utf-8")).get("champions", [])
-    champions = sorted(champions, key=lambda c: c.get("generation", 0))[:args.top_k]
+    champions = sorted(champions, key=lambda c: c.get("generation", 0))[: args.top_k]
     if not champions:
-        print("No champions found!"); return 1
+        print("No champions found!")
+        return 1
 
-    print(f"\n{'='*65}")
+    print(f"\n{'=' * 65}")
     print(f"  Champions from: {champions_dir.name}")
     print(f"  Backtest: {args.start} → {args.end}  (top {args.syms} symbols)")
-    print(f"{'='*65}")
-    for c in champions: print(f"  [{c['generation']:2d}] {c['expression']}")
+    print(f"{'=' * 65}")
+    for c in champions:
+        print(f"  [{c['generation']:2d}] {c['expression']}")
     print()
 
     # Build panel
@@ -1488,26 +1778,36 @@ def _cmd_ga_explore_vectorbt(args: argparse.Namespace) -> int:
     factor_dfs, col_cov = [], {}
     for yr in range(int(args.start[:4]), int(args.end[:4]) + 1):
         yr_dir = FACTOR_CACHE / str(yr)
-        if not yr_dir.exists(): continue
+        if not yr_dir.exists():
+            continue
         for ddir in sorted(yr_dir.iterdir()):
-            if not ddir.is_dir(): continue
+            if not ddir.is_dir():
+                continue
             d = ddir.name
-            if d < args.start or d > args.end: continue
+            if d < args.start or d > args.end:
+                continue
             pf = ddir / "factors.parquet"
-            if not pf.exists(): continue
+            if not pf.exists():
+                continue
             try:
                 df = pd.read_parquet(pf)
                 if not df.empty:
                     factor_dfs.append(df)
-                    for c in set(df.columns): col_cov[c] = col_cov.get(c, 0) + 1
-            except: continue
+                    for c in set(df.columns):
+                        col_cov[c] = col_cov.get(c, 0) + 1
+            except:
+                continue
     if not factor_dfs:
-        print("Error: No factor data"); return 1
+        print("Error: No factor data")
+        return 1
     n_dates = len(factor_dfs)
     thresh = max(0.8 * n_dates, 2)
     sel = {c for c, cnt in col_cov.items() if cnt >= thresh} - {"date", "symbol"}
-    frames = [df[["date","symbol"]+[c for c in sorted(sel) if c in df.columns]].copy()
-              for df in factor_dfs if len([c for c in sel if c in df.columns]) > 0]
+    frames = [
+        df[["date", "symbol"] + [c for c in sorted(sel) if c in df.columns]].copy()
+        for df in factor_dfs
+        if len([c for c in sel if c in df.columns]) > 0
+    ]
     panel = pd.concat(frames, ignore_index=True)
     panel["date"] = pd.to_datetime(panel["date"])
     panel = panel.set_index(["date", "symbol"]).sort_index()
@@ -1518,8 +1818,12 @@ def _cmd_ga_explore_vectorbt(args: argparse.Namespace) -> int:
         extra_end = pd.Timestamp(args.end) + pd.Timedelta(days=60)
         yr_dirs = sorted(MARKET_DATA.iterdir())
         filtered = [
-            d for d in yr_dirs
-            if d.is_dir() and args.start <= d.name.replace("date=", "") <= extra_end.strftime("%Y-%m-%d")
+            d
+            for d in yr_dirs
+            if d.is_dir()
+            and args.start
+            <= d.name.replace("date=", "")
+            <= extra_end.strftime("%Y-%m-%d")
         ]
         paths = []
         for d in filtered:
@@ -1528,7 +1832,7 @@ def _cmd_ga_explore_vectorbt(args: argparse.Namespace) -> int:
                     paths.append(str(pf))
         if paths:
             conn = duckdb.connect()
-            pl = ", ".join(f"'{p.replace(chr(39),chr(39)+chr(39))}'" for p in paths)
+            pl = ", ".join(f"'{p.replace(chr(39), chr(39) + chr(39))}'" for p in paths)
             ohlcv_df = conn.execute(
                 f"SELECT symbol, date, close, volume, high, low, open, amount "
                 f"FROM read_parquet([{pl}], union_by_name=true) "
@@ -1547,16 +1851,30 @@ def _cmd_ga_explore_vectorbt(args: argparse.Namespace) -> int:
     # Limit symbols
     if args.syms < panel.index.get_level_values("symbol").nunique():
         if "market_cap" in panel.columns:
-            mc = panel["market_cap"].groupby(level="symbol").median().sort_values(ascending=False)
-            panel = panel.loc[panel.index.get_level_values("symbol").isin(set(mc.head(args.syms).index))]
+            mc = (
+                panel["market_cap"]
+                .groupby(level="symbol")
+                .median()
+                .sort_values(ascending=False)
+            )
+            panel = panel.loc[
+                panel.index.get_level_values("symbol").isin(
+                    set(mc.head(args.syms).index)
+                )
+            ]
         else:
             syms = panel.index.get_level_values("symbol").unique()
-            panel = panel.loc[panel.index.get_level_values("symbol").isin(
-                set(np.random.choice(syms, min(args.syms, len(syms)), replace=False)))]
+            panel = panel.loc[
+                panel.index.get_level_values("symbol").isin(
+                    set(
+                        np.random.choice(syms, min(args.syms, len(syms)), replace=False)
+                    )
+                )
+            ]
 
     n_sym = panel.index.get_level_values("symbol").nunique()
     n_dt = panel.index.get_level_values("date").nunique()
-    fcols = [c for c in panel.columns if c not in {"date","symbol"}]
+    fcols = [c for c in panel.columns if c not in {"date", "symbol"}]
     print(f"Panel: {panel.shape}, {n_sym} syms, {n_dt} dates, {len(fcols)} factor cols")
 
     # Build OHLCV wide
@@ -1569,42 +1887,65 @@ def _cmd_ga_explore_vectorbt(args: argparse.Namespace) -> int:
 
     # Safe AST evaluator
     _ALLOWED = {
-        ast.Expression, ast.BinOp, ast.UnaryOp, ast.Add, ast.Sub, ast.Mult,
-        ast.Div, ast.Mod, ast.USub, ast.Name, ast.Constant, ast.Load,
-        ast.Call, ast.Subscript,
+        ast.Expression,
+        ast.BinOp,
+        ast.UnaryOp,
+        ast.Add,
+        ast.Sub,
+        ast.Mult,
+        ast.Div,
+        ast.Mod,
+        ast.USub,
+        ast.Name,
+        ast.Constant,
+        ast.Load,
+        ast.Call,
+        ast.Subscript,
     }
 
     def safe_eval(expr, panel):
-        try: tree = ast.parse(expr, mode="eval")
-        except: return None
-        for node in ast.walk(tree):
-            if type(node) not in _ALLOWED: return None
-            if isinstance(node, ast.Call) and not isinstance(node.func, ast.Name): return None
-        safe = {c: panel[c] for c in panel.columns}
-        safe.update({
-            "abs": np.abs,
-            "log": lambda x: np.log(np.abs(x).clip(lower=1e-12)),
-            "sqrt": lambda x: np.sqrt(x.clip(lower=0)),
-            "rank": lambda x: x.rank(pct=True),
-            "zscore": lambda x: (x - x.mean()) / (x.std() + 1e-12),
-            "sma": lambda x, w=5: x.rolling(w, min_periods=max(1,w//2)).mean(),
-            "ema": lambda x, w=5: x.ewm(span=w, min_periods=1).mean(),
-            "std": lambda x, w=5: x.rolling(w, min_periods=max(1,w//2)).std(),
-            "mean": lambda x, w=5: x.rolling(w, min_periods=max(1,w//2)).mean(),
-            "max": lambda x, w=5: x.rolling(w, min_periods=max(1,w//2)).max(),
-            "min": lambda x, w=5: x.rolling(w, min_periods=max(1,w//2)).min(),
-            "median": lambda x, w=5: x.rolling(w, min_periods=max(1,w//2)).median(),
-        })
         try:
-            r = eval(expr, {"__builtins__":{}}, safe)
-            if isinstance(r, pd.Series): return r.replace([np.inf,-np.inf], np.nan)
+            tree = ast.parse(expr, mode="eval")
+        except:
+            return None
+        for node in ast.walk(tree):
+            if type(node) not in _ALLOWED:
+                return None
+            if isinstance(node, ast.Call) and not isinstance(node.func, ast.Name):
+                return None
+        safe = {c: panel[c] for c in panel.columns}
+        safe.update(
+            {
+                "abs": np.abs,
+                "log": lambda x: np.log(np.abs(x).clip(lower=1e-12)),
+                "sqrt": lambda x: np.sqrt(x.clip(lower=0)),
+                "rank": lambda x: x.rank(pct=True),
+                "zscore": lambda x: (x - x.mean()) / (x.std() + 1e-12),
+                "sma": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).mean(),
+                "ema": lambda x, w=5: x.ewm(span=w, min_periods=1).mean(),
+                "std": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).std(),
+                "mean": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).mean(),
+                "max": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).max(),
+                "min": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).min(),
+                "median": lambda x, w=5: x.rolling(
+                    w, min_periods=max(1, w // 2)
+                ).median(),
+            }
+        )
+        try:
+            r = eval(expr, {"__builtins__": {}}, safe)
+            if isinstance(r, pd.Series):
+                return r.replace([np.inf, -np.inf], np.nan)
             return pd.Series(r, index=panel.index)
-        except: return None
+        except:
+            return None
 
     # Run vectorbt backtest
-    print(f"\n{'─'*65}")
-    print(f"  {'#':<3} {'Factor':<30} {'Return':>8} {'Sharpe':>7} {'MaxDD':>8} {'Trades':>7}")
-    print(f"{'─'*65}")
+    print(f"\n{'─' * 65}")
+    print(
+        f"  {'#':<3} {'Factor':<30} {'Return':>8} {'Sharpe':>7} {'MaxDD':>8} {'Trades':>7}"
+    )
+    print(f"{'─' * 65}")
 
     results = []
     for i, champ in enumerate(champions, 1):
@@ -1614,7 +1955,9 @@ def _cmd_ga_explore_vectorbt(args: argparse.Namespace) -> int:
         sys.stdout.flush()
         factor_s = safe_eval(expr, panel)
         if factor_s is None or factor_s.dropna().empty:
-            print("SKIP"); results.append({**champ, "status": "skip"}); continue
+            print("SKIP")
+            results.append({**champ, "status": "skip"})
+            continue
         factor_wide = factor_s.unstack(level="symbol")
         factor_wide.index = pd.DatetimeIndex(factor_wide.index)
         try:
@@ -1628,45 +1971,65 @@ def _cmd_ga_explore_vectorbt(args: argparse.Namespace) -> int:
                 direction=args.direction,
                 strict_validation=False,
             )
-            results.append({
-                **champ,
-                "status": "ok",
-                "total_return": res.total_return,
-                "annual_return": res.annual_return,
-                "sharpe_ratio": res.sharpe_ratio,
-                "max_drawdown": res.max_drawdown,
-                "win_rate": getattr(res, "win_rate", 0),
-                "n_trades": getattr(res, "n_trades", 0),
-            })
-            print(f"Return={res.total_return:>7.2%}  Sharpe={res.sharpe_ratio:>6.2f}  "
-                  f"MaxDD={res.max_drawdown:>7.2%}  Trades={getattr(res,'n_trades',0):>5d}")
+            results.append(
+                {
+                    **champ,
+                    "status": "ok",
+                    "total_return": res.total_return,
+                    "annual_return": res.annual_return,
+                    "sharpe_ratio": res.sharpe_ratio,
+                    "max_drawdown": res.max_drawdown,
+                    "win_rate": getattr(res, "win_rate", 0),
+                    "n_trades": getattr(res, "n_trades", 0),
+                }
+            )
+            print(
+                f"Return={res.total_return:>7.2%}  Sharpe={res.sharpe_ratio:>6.2f}  "
+                f"MaxDD={res.max_drawdown:>7.2%}  Trades={getattr(res, 'n_trades', 0):>5d}"
+            )
         except Exception as e:
             print(f"ERROR: {e}")
             results.append({**champ, "status": "error", "error": str(e)})
 
-    print(f"{'─'*65}\n")
+    print(f"{'─' * 65}\n")
 
     valid = [r for r in results if r.get("status") == "ok"]
     if valid:
         best = max(valid, key=lambda r: r["sharpe_ratio"])
         print(f"  Best Sharpe: {best['expression']}")
-        print(f"     Return={best['total_return']:.2%}  Sharpe={best['sharpe_ratio']:.3f}  MaxDD={best['max_drawdown']:.2%}")
+        print(
+            f"     Return={best['total_return']:.2%}  Sharpe={best['sharpe_ratio']:.3f}  MaxDD={best['max_drawdown']:.2%}"
+        )
 
-    out_dir = TEMP_CHAMPIONS_DIR.parent / "backtest" / "ga_champions" / champions_dir.name
+    out_dir = (
+        TEMP_CHAMPIONS_DIR.parent / "backtest" / "ga_champions" / champions_dir.name
+    )
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / "vectorbt_summary.json"
     with open(out_path, "w", encoding="utf-8") as f:
-        json.dump({
-            "champions_dir": str(champions_dir),
-            "start": args.start, "end": args.end, "n_syms": args.syms,
-            "quantiles": args.quantiles, "direction": args.direction,
-            "results": [{k: v for k, v in r.items() if k != "status"} for r in results],
-        }, f, indent=2, ensure_ascii=False, default=str)
+        json.dump(
+            {
+                "champions_dir": str(champions_dir),
+                "start": args.start,
+                "end": args.end,
+                "n_syms": args.syms,
+                "quantiles": args.quantiles,
+                "direction": args.direction,
+                "results": [
+                    {k: v for k, v in r.items() if k != "status"} for r in results
+                ],
+            },
+            f,
+            indent=2,
+            ensure_ascii=False,
+            default=str,
+        )
     print(f"\n  Saved → {out_path}")
     return 0
 
 
 # ═══ Register ═══════════════════════════════════════════
+
 
 def register(subparsers: argparse._SubParsersAction) -> None:
     p = subparsers.add_parser("research", help="研究挖掘：周度管道 / 遗传挖掘 / 报告")
@@ -1678,31 +2041,51 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     _base.add_argument("--json", action="store_true", help="输出 JSON 格式")
 
     # weekly
-    pw = sub.add_parser("weekly", parents=[_base], help="周度因子研究管道 (pool->composite->报告)")
+    pw = sub.add_parser(
+        "weekly", parents=[_base], help="周度因子研究管道 (pool->composite->报告)"
+    )
     pw.add_argument("--cache-dir", default="data_cache")
     pw.add_argument("--start", default=DEFAULT_POOL_START)
     pw.add_argument("--end", default=DEFAULT_POOL_END)
     pw.set_defaults(handler=_cmd_weekly)
 
     # champion-mine (NEW): 全自动闭环
-    pcm = sub.add_parser("champion-mine", parents=[_base],
-                         help="[NEW] GA挖掘→去重→注册到FactorRegistry (全自动闭环)")
+    pcm = sub.add_parser(
+        "champion-mine",
+        parents=[_base],
+        help="[NEW] GA挖掘→去重→注册到FactorRegistry (全自动闭环)",
+    )
     pcm.add_argument("--symbols", type=int, default=200, help="最大股票数 (默认200)")
     pcm.add_argument("--population", type=int, default=30, help="GA种群大小 (默认30)")
     pcm.add_argument("--generations", type=int, default=5, help="GA进化代数 (默认5)")
-    pcm.add_argument("--top-k", type=int, default=5, dest="top_k", help="保留Top-K因子 (默认5)")
+    pcm.add_argument(
+        "--top-k", type=int, default=5, dest="top_k", help="保留Top-K因子 (默认5)"
+    )
     pcm.add_argument("--horizon", type=int, default=1, help="预测周期 T+N (默认1)")
-    pcm.add_argument("--corr-threshold", type=float, default=0.7, help="相关性去重阈值 (默认0.7)")
+    pcm.add_argument(
+        "--corr-threshold", type=float, default=0.7, help="相关性去重阈值 (默认0.7)"
+    )
     pcm.add_argument("--start", default=DEFAULT_POOL_START, help="起始日期")
     pcm.add_argument("--end", default=DEFAULT_POOL_END, help="结束日期")
-    pcm.add_argument("--output", default="/tmp/champion_mine", help="输出目录 (默认/tmp/champion_mine)")
+    pcm.add_argument(
+        "--output",
+        default="/tmp/champion_mine",
+        help="输出目录 (默认/tmp/champion_mine)",
+    )
     pcm.set_defaults(handler=_cmd_champion_mine)
 
     # champions-sync (NEW): 手动同步
-    pcs = sub.add_parser("champions-sync", parents=[_base],
-                         help="[NEW] 手动同步 ChampionRegistry → FactorRegistry")
-    pcs.add_argument("--file", type=str, default=None,
-                     help="champions_registry.json 路径 (默认项目 champions 目录)")
+    pcs = sub.add_parser(
+        "champions-sync",
+        parents=[_base],
+        help="[NEW] 手动同步 ChampionRegistry → FactorRegistry",
+    )
+    pcs.add_argument(
+        "--file",
+        type=str,
+        default=None,
+        help="champions_registry.json 路径 (默认项目 champions 目录)",
+    )
     pcs.set_defaults(handler=_cmd_champions_sync)
 
     # mine (old)
@@ -1716,30 +2099,61 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pr.set_defaults(handler=_cmd_mine)
 
     # champions (old) - now supports --backtest
-    pc = sub.add_parser("champions", parents=[_base],
-                         help="列出冠军因子，或对其执行回测")
+    pc = sub.add_parser(
+        "champions", parents=[_base], help="列出冠军因子，或对其执行回测"
+    )
     pc.add_argument("--top", type=int, default=20)
-    pc.add_argument("--backtest", action="store_true",
-                    help="对冠军因子执行回测（验证泛化能力）")
-    pc.add_argument("--start", type=str, default="2026-01-05",
-                    help="回测起始日期 (default: 2026-01-05)")
-    pc.add_argument("--end", type=str, default="2026-05-08",
-                    help="回测结束日期 (default: 2026-05-08)")
-    pc.add_argument("--output", type=str, default=None,
-                    help="结果输出目录 (default: data_cache/temp/backtest_champions)")
-    pc.add_argument("--n-quantiles", type=int, default=5,
-                    dest="n_quantiles", help="分位数数量 (default: 5)")
-    pc.add_argument("--commission", type=float, default=0.0003,
-                    help="交易佣金 (default: 0.0003 = 万三)")
-    pc.add_argument("--capital", type=float, default=1_000_000,
-                    help="初始资金 (default: 1000000)")
-    pc.add_argument("--direction", type=str, default="long", choices=["long", "short"],
-                    help="做多或做空 (default: long)")
+    pc.add_argument(
+        "--backtest", action="store_true", help="对冠军因子执行回测（验证泛化能力）"
+    )
+    pc.add_argument(
+        "--start",
+        type=str,
+        default="2026-01-05",
+        help="回测起始日期 (default: 2026-01-05)",
+    )
+    pc.add_argument(
+        "--end",
+        type=str,
+        default="2026-05-08",
+        help="回测结束日期 (default: 2026-05-08)",
+    )
+    pc.add_argument(
+        "--output",
+        type=str,
+        default=None,
+        help="结果输出目录 (default: data_cache/temp/backtest_champions)",
+    )
+    pc.add_argument(
+        "--n-quantiles",
+        type=int,
+        default=5,
+        dest="n_quantiles",
+        help="分位数数量 (default: 5)",
+    )
+    pc.add_argument(
+        "--commission",
+        type=float,
+        default=0.0003,
+        help="交易佣金 (default: 0.0003 = 万三)",
+    )
+    pc.add_argument(
+        "--capital", type=float, default=1_000_000, help="初始资金 (default: 1000000)"
+    )
+    pc.add_argument(
+        "--direction",
+        type=str,
+        default="long",
+        choices=["long", "short"],
+        help="做多或做空 (default: long)",
+    )
     pc.set_defaults(handler=_cmd_champions)
 
     # dedup
     pd2 = sub.add_parser("dedup", parents=[_base], help="因子去重 (IC相关性)")
-    pd2.add_argument("--threshold", type=float, default=0.7, help="相关性阈值 (默认0.7)")
+    pd2.add_argument(
+        "--threshold", type=float, default=0.7, help="相关性阈值 (默认0.7)"
+    )
     pd2.add_argument("--date", type=str, help="去重参考日期")
     pd2.add_argument("--full", action="store_true", help="全量: 构建面板+IC去重 (较慢)")
     pd2.set_defaults(handler=_cmd_dedup)
@@ -1771,7 +2185,9 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pex.set_defaults(handler=_cmd_explore)
 
     # P2: validate (OOS)
-    pvo = sub.add_parser("validate", parents=[_base], help="Walk-forward: 训练->OOS验证挖掘因子")
+    pvo = sub.add_parser(
+        "validate", parents=[_base], help="Walk-forward: 训练->OOS验证挖掘因子"
+    )
     pvo.set_defaults(handler=_cmd_validate_oos)
 
     # P2: ensemble
@@ -1789,7 +2205,9 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pml.set_defaults(handler=_cmd_ml)
 
     # ga-explore (temp / 2026): run, batch, list, clear
-    pge = sub.add_parser("ga-explore", help="临时探索实验（GA on 2026数据，结果写 data_cache/temp/）")
+    pge = sub.add_parser(
+        "ga-explore", help="临时探索实验（GA on 2026数据，结果写 data_cache/temp/）"
+    )
     pge_sub = pge.add_subparsers(dest="ga_action", required=True)
 
     # run
@@ -1797,22 +2215,45 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     prun.add_argument("--name", type=str, default=None, help="实验名称（默认自动生成）")
     prun.add_argument("--start", type=str, required=True, help="起始日期 YYYY-MM-DD")
     prun.add_argument("--end", type=str, required=True, help="结束日期 YYYY-MM-DD")
-    prun.add_argument("--factors", type=str, default=None,
-                     help="因子列表，逗号分隔（默认自动按覆盖率筛选）")
+    prun.add_argument(
+        "--factors",
+        type=str,
+        default=None,
+        help="因子列表，逗号分隔（默认自动按覆盖率筛选）",
+    )
     prun.add_argument("--horizon", type=int, default=1, help="预测周期 T+N（默认1）")
-    prun.add_argument("--pop", type=int, dest="pop", default=80, help="种群大小（默认80）")
-    prun.add_argument("--gens", type=int, dest="gens", default=20, help="进化代数（默认20）")
-    prun.add_argument("--depth", type=int, dest="depth", default=6, help="表达式最大深度（默认6）")
+    prun.add_argument(
+        "--pop", type=int, dest="pop", default=80, help="种群大小（默认80）"
+    )
+    prun.add_argument(
+        "--gens", type=int, dest="gens", default=20, help="进化代数（默认20）"
+    )
+    prun.add_argument(
+        "--depth", type=int, dest="depth", default=6, help="表达式最大深度（默认6）"
+    )
     prun.add_argument("--symbols", type=int, default=500, help="最大股票数（默认500）")
-    prun.add_argument("--top-k", type=int, dest="top_k", default=5, help="注册 Top-K champion（默认5）")
-    prun.add_argument("--eval-sample-ratio", type=float, dest="eval_sample_ratio", default=0.3,
-                     help="评估采样比例（默认0.3）")
+    prun.add_argument(
+        "--top-k",
+        type=int,
+        dest="top_k",
+        default=5,
+        help="注册 Top-K champion（默认5）",
+    )
+    prun.add_argument(
+        "--eval-sample-ratio",
+        type=float,
+        dest="eval_sample_ratio",
+        default=0.3,
+        help="评估采样比例（默认0.3）",
+    )
     prun.add_argument("--no-winsorize", action="store_true", help="禁用 winsorize")
     prun.add_argument("--no-standardize", action="store_true", help="禁用 standardize")
     prun.set_defaults(handler=_cmd_ga_explore_run)
 
     # batch
-    pbat = pge_sub.add_parser("batch", help="运行 2026 Q1 预设批量实验（momentum/value/vol/volume/all）")
+    pbat = pge_sub.add_parser(
+        "batch", help="运行 2026 Q1 预设批量实验（momentum/value/vol/volume/all）"
+    )
     pbat.add_argument("--dry-run", action="store_true", help="仅打印配置，不运行")
     pbat.set_defaults(handler=_cmd_ga_explore_batch)
 
@@ -1828,30 +2269,73 @@ def register(subparsers: argparse._SubParsersAction) -> None:
 
     # backtest: IC + quantile spread evaluation
     pbt = pge_sub.add_parser("backtest", help="IC+Spread评估 GA champion因子")
-    pbt.add_argument("--champions-dir", dest="champions_dir", default=None,
-                    help="champions目录（默认: 最新 champions_* 目录）")
-    pbt.add_argument("--start", type=str, default="2026-01-05", help="起始日期（默认2026-01-05）")
-    pbt.add_argument("--end", type=str, default="2026-05-08", help="结束日期（默认2026-05-08）")
-    pbt.add_argument("--syms", type=int, dest="syms", default=300, help="最大股票数（默认300）")
-    pbt.add_argument("--top-k", type=int, dest="top_k", default=10, help="评估 Top-K champion（默认10）")
+    pbt.add_argument(
+        "--champions-dir",
+        dest="champions_dir",
+        default=None,
+        help="champions目录（默认: 最新 champions_* 目录）",
+    )
+    pbt.add_argument(
+        "--start", type=str, default="2026-01-05", help="起始日期（默认2026-01-05）"
+    )
+    pbt.add_argument(
+        "--end", type=str, default="2026-05-08", help="结束日期（默认2026-05-08）"
+    )
+    pbt.add_argument(
+        "--syms", type=int, dest="syms", default=300, help="最大股票数（默认300）"
+    )
+    pbt.add_argument(
+        "--top-k",
+        type=int,
+        dest="top_k",
+        default=10,
+        help="评估 Top-K champion（默认10）",
+    )
     pbt.set_defaults(handler=_cmd_ga_explore_backtest)
 
     # vectorbt: full backtest with equity curve
     pvt = pge_sub.add_parser("vectorbt", help="Vectorbt全量回测 GA champion因子")
-    pvt.add_argument("--champions-dir", dest="champions_dir", default=None,
-                    help="champions目录（默认: 最新 champions_* 目录）")
-    pvt.add_argument("--start", type=str, default="2026-01-05", help="起始日期（默认2026-01-05）")
-    pvt.add_argument("--end", type=str, default="2026-05-08", help="结束日期（默认2026-05-08）")
-    pvt.add_argument("--syms", type=int, dest="syms", default=300, help="最大股票数（默认300）")
-    pvt.add_argument("--top-k", type=int, dest="top_k", default=10, help="评估 Top-K champion（默认10）")
+    pvt.add_argument(
+        "--champions-dir",
+        dest="champions_dir",
+        default=None,
+        help="champions目录（默认: 最新 champions_* 目录）",
+    )
+    pvt.add_argument(
+        "--start", type=str, default="2026-01-05", help="起始日期（默认2026-01-05）"
+    )
+    pvt.add_argument(
+        "--end", type=str, default="2026-05-08", help="结束日期（默认2026-05-08）"
+    )
+    pvt.add_argument(
+        "--syms", type=int, dest="syms", default=300, help="最大股票数（默认300）"
+    )
+    pvt.add_argument(
+        "--top-k",
+        type=int,
+        dest="top_k",
+        default=10,
+        help="评估 Top-K champion（默认10）",
+    )
     pvt.add_argument("--quantiles", type=int, default=5, help="分位数组数（默认5）")
-    pvt.add_argument("--capital", type=float, default=1_000_000.0, help="初始资金（默认1,000,000）")
-    pvt.add_argument("--direction", type=str, default="long",
-                     choices=["long", "short", "long_short"], help="方向（默认long）")
+    pvt.add_argument(
+        "--capital", type=float, default=1_000_000.0, help="初始资金（默认1,000,000）"
+    )
+    pvt.add_argument(
+        "--direction",
+        type=str,
+        default="long",
+        choices=["long", "short", "long_short"],
+        help="方向（默认long）",
+    )
     pvt.set_defaults(handler=_cmd_ga_explore_vectorbt)
 
     # full-run (new)
-    pfull = sub.add_parser("full-run", parents=[_base], help="完整研究管道: weekly->explore->validate->ensemble->ml->report")
+    pfull = sub.add_parser(
+        "full-run",
+        parents=[_base],
+        help="完整研究管道: weekly->explore->validate->ensemble->ml->report",
+    )
     pfull.add_argument("--cache-dir", default="data_cache")
     pfull.add_argument("--start", default=DEFAULT_POOL_START)
     pfull.add_argument("--end", default=DEFAULT_POOL_END)

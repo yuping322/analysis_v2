@@ -17,6 +17,7 @@ Live Predictor — 每周运行，输出三个选股 CSV：
   python -m v2.live.predictor --date 20260413        # 指定日期
   python -m v2.live.predictor --file path/to/file.csv
 """
+
 from __future__ import annotations
 
 import argparse
@@ -35,23 +36,26 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 # ── 路径 ──────────────────────────────────────────────────────────────────────
-BASE_DIR = Path(__file__).parent.parent.parent          # analysis_v2/ml/
+BASE_DIR = Path(__file__).parent.parent.parent  # analysis_v2/ml/
 PROJECT_ROOT = BASE_DIR.parent.parent
 CACHE_DIR = PROJECT_ROOT / "data_cache"
-DATA_DIR = BASE_DIR / "data" / "weekly_factors"       # symlink → data_cache/ml_data/factors_weekly
+DATA_DIR = (
+    BASE_DIR / "data" / "weekly_factors"
+)  # symlink → data_cache/ml_data/factors_weekly
 OUTPUT_DIR = CACHE_DIR / "ml" / "output" / "live"
 SNAPSHOT_PATH = BASE_DIR / "output" / "phase2" / "run_snapshot_phase2.json"
 
 # ── 策略参数 ──────────────────────────────────────────────────────────────────
-TOP_PCT = 0.10          # 第一阶段：预测值前 10%
-EPS_MIN = 0.5           # EPS 过滤阈值
-SMALLCAP_N = 5          # 策略 A：最小市值取 N 支
-SMALLCAP_10 = 10        # 策略 C：最小市值取 10 支（最稳定策略）
-PRED_N = 50             # 策略 B：按预测值取 N 支
-MIN_POOL_SIZE = 50      # 第一阶段最少保留支数（防止股票池太小）
+TOP_PCT = 0.10  # 第一阶段：预测值前 10%
+EPS_MIN = 0.5  # EPS 过滤阈值
+SMALLCAP_N = 5  # 策略 A：最小市值取 N 支
+SMALLCAP_10 = 10  # 策略 C：最小市值取 10 支（最稳定策略）
+PRED_N = 50  # 策略 B：按预测值取 N 支
+MIN_POOL_SIZE = 50  # 第一阶段最少保留支数（防止股票池太小）
 
 
 # ── 打分 ──────────────────────────────────────────────────────────────────────
+
 
 def load_family_config() -> tuple[dict, dict]:
     """从 run_snapshot 读取 family_map 和 family_beta。"""
@@ -85,6 +89,7 @@ def score_dataframe(df: pd.DataFrame, family_map: dict, family_beta: dict) -> pd
 
 # ── 数据加载 ──────────────────────────────────────────────────────────────────
 
+
 def find_latest_file() -> Path:
     files = sorted(DATA_DIR.glob("factors_*_all.csv"))
     if not files:
@@ -109,10 +114,11 @@ def load_factors(path: Path) -> pd.DataFrame:
 
 # ── 股票过滤逻辑 ──────────────────────────────────────────────────────────────
 
+
 def apply_tradable_filters(df: pd.DataFrame) -> pd.DataFrame:
     """
     应用可交易股票过滤，与训练时保持一致
-    
+
     过滤规则：
     1. ST/*ST 股票：检查 is_st、st_status 列（若存在）
     2. 停牌股票：检查 is_suspended、paused 列（若存在）
@@ -131,18 +137,20 @@ def apply_tradable_filters(df: pd.DataFrame) -> pd.DataFrame:
             before = len(filtered_df)
             filtered_df = filtered_df[~filtered_df[col].astype(bool)]
             after = len(filtered_df)
-            logger.info(f"ST过滤 ({col}): 过滤 {before-after} 支股票")
+            logger.info(f"ST过滤 ({col}): 过滤 {before - after} 支股票")
             break
     else:
         # 如果没有ST字段，通过股票名称简单判断（不完美但有用）
         if "stock_id" in filtered_df.columns:
             before = len(filtered_df)
             # 过滤代码中明显包含ST标识的（这只是保守措施）
-            st_pattern = filtered_df["stock_id"].str.contains("ST", case=False, na=False)
+            st_pattern = filtered_df["stock_id"].str.contains(
+                "ST", case=False, na=False
+            )
             filtered_df = filtered_df[~st_pattern]
             after = len(filtered_df)
             if before > after:
-                logger.info(f"ST过滤 (代码模式): 过滤 {before-after} 支股票")
+                logger.info(f"ST过滤 (代码模式): 过滤 {before - after} 支股票")
 
     # 2. 停牌股过滤
     suspended_cols = ["is_suspended", "paused"]
@@ -151,7 +159,7 @@ def apply_tradable_filters(df: pd.DataFrame) -> pd.DataFrame:
             before = len(filtered_df)
             filtered_df = filtered_df[~filtered_df[col].astype(bool)]
             after = len(filtered_df)
-            logger.info(f"停牌过滤 ({col}): 过滤 {before-after} 支股票")
+            logger.info(f"停牌过滤 ({col}): 过滤 {before - after} 支股票")
             break
 
     # 3. 涨跌停过滤
@@ -160,7 +168,7 @@ def apply_tradable_filters(df: pd.DataFrame) -> pd.DataFrame:
         limit_mask = filtered_df["high"] == filtered_df["low"]
         filtered_df = filtered_df[~limit_mask]
         after = len(filtered_df)
-        logger.info(f"一字板过滤 (high==low): 过滤 {before-after} 支股票")
+        logger.info(f"一字板过滤 (high==low): 过滤 {before - after} 支股票")
     elif "pchg" in filtered_df.columns:
         before = len(filtered_df)
         # 过滤接近±20%的涨跌停（科创板/创业板标准）
@@ -168,7 +176,7 @@ def apply_tradable_filters(df: pd.DataFrame) -> pd.DataFrame:
         limit_mask = abs_pchg >= 0.195  # 19.5%阈值
         filtered_df = filtered_df[~limit_mask]
         after = len(filtered_df)
-        logger.info(f"涨跌停过滤 (|pchg|>=19.5%): 过滤 {before-after} 支股票")
+        logger.info(f"涨跌停过滤 (|pchg|>=19.5%): 过滤 {before - after} 支股票")
 
     # 4. 退市整理期过滤
     delisting_cols = ["is_delisting", "delisting"]
@@ -177,7 +185,7 @@ def apply_tradable_filters(df: pd.DataFrame) -> pd.DataFrame:
             before = len(filtered_df)
             filtered_df = filtered_df[~filtered_df[col].astype(bool)]
             after = len(filtered_df)
-            logger.info(f"退市整理过滤 ({col}): 过滤 {before-after} 支股票")
+            logger.info(f"退市整理过滤 ({col}): 过滤 {before - after} 支股票")
             break
 
     # 5. 基本财务过滤：EPS > 0（避免亏损股）
@@ -185,24 +193,29 @@ def apply_tradable_filters(df: pd.DataFrame) -> pd.DataFrame:
         before = len(filtered_df)
         filtered_df = filtered_df[filtered_df["eps_ttm"] > 0].copy()
         after = len(filtered_df)
-        logger.info(f"亏损股过滤 (EPS>0): 过滤 {before-after} 支股票")
+        logger.info(f"亏损股过滤 (EPS>0): 过滤 {before - after} 支股票")
 
     # 6. 市值过滤：过滤市值过小的股票（可能是问题股）
     if "circulating_market_cap" in filtered_df.columns:
         before = len(filtered_df)
         # 过滤流通市值小于10亿的股票
         min_mcap = 10e8  # 10亿
-        filtered_df = filtered_df[filtered_df["circulating_market_cap"] > min_mcap].copy()
+        filtered_df = filtered_df[
+            filtered_df["circulating_market_cap"] > min_mcap
+        ].copy()
         after = len(filtered_df)
-        logger.info(f"小市值过滤 (流通市值>10亿): 过滤 {before-after} 支股票")
+        logger.info(f"小市值过滤 (流通市值>10亿): 过滤 {before - after} 支股票")
 
     total_filtered = original_count - len(filtered_df)
-    logger.info(f"总过滤结果: {original_count} → {len(filtered_df)} 支股票 (过滤{total_filtered}支, {total_filtered/original_count*100:.1f}%)")
+    logger.info(
+        f"总过滤结果: {original_count} → {len(filtered_df)} 支股票 (过滤{total_filtered}支, {total_filtered / original_count * 100:.1f}%)"
+    )
 
     return filtered_df
 
 
 # ── 选股逻辑 ──────────────────────────────────────────────────────────────────
+
 
 def select_strategy_a(df: pd.DataFrame) -> pd.DataFrame:
     """
@@ -246,7 +259,7 @@ def select_strategy_b(df: pd.DataFrame) -> pd.DataFrame:
 def select_strategy_c(df: pd.DataFrame) -> pd.DataFrame:
     """
     策略 C：Top10% → 最小市值 10 支（无EPS过滤，最稳定策略）
-    
+
     经过15年历史验证的最稳定策略：
     - 稳定性评分: 4.0510 (11个策略中排名#1)
     - 15年年化: 22.68%
@@ -270,79 +283,73 @@ def select_strategy_c(df: pd.DataFrame) -> pd.DataFrame:
 # 输出到 CSV 的字段（按类别分组，方便人工审阅）
 OUTPUT_COLUMNS = [
     # ── 基础标识 ──
-    "stock_id",                 # 股票代码（第一列）
+    "stock_id",  # 股票代码（第一列）
     "rank",
     "date",
     "strategy",
     "selection_reason",
-
     # ── 预测 & 排名 ──
-    "prediction",               # 模型打分
-    "prediction_pct_rank",      # 在全市场的百分位排名（0~1）
-
+    "prediction",  # 模型打分
+    "prediction_pct_rank",  # 在全市场的百分位排名（0~1）
     # ── 价格 & 市值 ──
-    "price_no_fq",              # 当前价格（不复权）
-    "circulating_market_cap_亿", # 流通市值（亿元）
-    "market_cap_亿",             # 总市值（亿元）
-
+    "price_no_fq",  # 当前价格（不复权）
+    "circulating_market_cap_亿",  # 流通市值（亿元）
+    "market_cap_亿",  # 总市值（亿元）
     # ── 盈利质量 ──
-    "eps_ttm",                  # 每股收益（TTM）
-    "roe_ttm",                  # 净资产收益率（TTM）
-    "roa_ttm",                  # 总资产收益率（TTM）
-    "roic_ttm",                 # 投入资本回报率
-    "profit_margin_ttm",        # 净利润率
-    "gross_income_ratio",       # 毛利率
-
+    "eps_ttm",  # 每股收益（TTM）
+    "roe_ttm",  # 净资产收益率（TTM）
+    "roa_ttm",  # 总资产收益率（TTM）
+    "roic_ttm",  # 投入资本回报率
+    "profit_margin_ttm",  # 净利润率
+    "gross_income_ratio",  # 毛利率
     # ── 成长性 ──
-    "net_profit_growth_rate",   # 净利润增速
+    "net_profit_growth_rate",  # 净利润增速
     "operating_revenue_growth_rate",  # 营收增速
-    "eps_ttm_growth",           # EPS 增速（计算列）
-    "earnings_growth",          # 盈利增长
-
+    "eps_ttm_growth",  # EPS 增速（计算列）
+    "earnings_growth",  # 盈利增长
     # ── 估值 ──
-    "earnings_yield",           # 盈利收益率（E/P）
-    "book_to_price_ratio",      # 账面市值比（B/P）
-    "sales_to_price_ratio",     # 销售市值比（S/P）
-    "cash_flow_to_price_ratio", # 现金流市值比
-    "PEG",                      # PEG
-
+    "earnings_yield",  # 盈利收益率（E/P）
+    "book_to_price_ratio",  # 账面市值比（B/P）
+    "sales_to_price_ratio",  # 销售市值比（S/P）
+    "cash_flow_to_price_ratio",  # 现金流市值比
+    "PEG",  # PEG
     # ── 动量 & 技术 ──
-    "momentum",                 # 动量因子
-    "relative_strength",        # 相对强度
-    "Price1M",                  # 近1月涨跌幅
-    "Price3M",                  # 近3月涨跌幅
-    "Price1Y",                  # 近1年涨跌幅
-    "Rank1M",                   # 近1月排名
-
+    "momentum",  # 动量因子
+    "relative_strength",  # 相对强度
+    "Price1M",  # 近1月涨跌幅
+    "Price3M",  # 近3月涨跌幅
+    "Price1Y",  # 近1年涨跌幅
+    "Rank1M",  # 近1月排名
     # ── 风险 ──
-    "beta",                     # Beta
-    "historical_sigma",         # 历史波动率
-    "residual_volatility",      # 残差波动率
-    "daily_standard_deviation", # 日收益标准差
-    "sharpe_ratio_60",          # 60日夏普
-    "sharpe_ratio_120",         # 120日夏普
-
+    "beta",  # Beta
+    "historical_sigma",  # 历史波动率
+    "residual_volatility",  # 残差波动率
+    "daily_standard_deviation",  # 日收益标准差
+    "sharpe_ratio_60",  # 60日夏普
+    "sharpe_ratio_120",  # 120日夏普
     # ── 流动性 ──
-    "share_turnover_monthly",   # 月换手率
+    "share_turnover_monthly",  # 月换手率
     "average_share_turnover_quarterly",  # 季度平均换手率
-    "Volume1M",                 # 近1月成交量
-
+    "Volume1M",  # 近1月成交量
     # ── 财务健康 ──
-    "current_ratio",            # 流动比率
-    "quick_ratio",              # 速动比率
-    "debt_to_asset_ratio",      # 资产负债率
-    "net_operate_cash_flow_ttm",# 经营现金流（TTM）
-    "cfo_to_ev",                # 现金流/企业价值
-
+    "current_ratio",  # 流动比率
+    "quick_ratio",  # 速动比率
+    "debt_to_asset_ratio",  # 资产负债率
+    "net_operate_cash_flow_ttm",  # 经营现金流（TTM）
+    "cfo_to_ev",  # 现金流/企业价值
     # ── 上下文 ──
-    "pool_size_after_top10pct", # 第一阶段后股票池大小
-    "pool_size_after_eps",      # EPS过滤后股票池大小
-    "total_universe_size",      # 当日全市场股票数
+    "pool_size_after_top10pct",  # 第一阶段后股票池大小
+    "pool_size_after_eps",  # EPS过滤后股票池大小
+    "total_universe_size",  # 当日全市场股票数
 ]
 
 
-def enrich_output(selected: pd.DataFrame, df_full: pd.DataFrame,
-                  pool_after_top10: int, pool_after_eps: int) -> pd.DataFrame:
+def enrich_output(
+    selected: pd.DataFrame,
+    df_full: pd.DataFrame,
+    pool_after_top10: int,
+    pool_after_eps: int,
+) -> pd.DataFrame:
     """添加计算列，对齐输出字段。"""
     out = selected.copy()
 
@@ -359,8 +366,10 @@ def enrich_output(selected: pd.DataFrame, df_full: pd.DataFrame,
     )
 
     # EPS增速（简单用 eps_ttm / eps_ttm_lag 近似，这里用 net_profit_growth_rate 代替）
-    out["eps_ttm_growth"] = out.get("np_parent_company_owners_growth_rate",
-                                     out.get("net_profit_growth_rate", np.nan))
+    out["eps_ttm_growth"] = out.get(
+        "np_parent_company_owners_growth_rate",
+        out.get("net_profit_growth_rate", np.nan),
+    )
 
     # 上下文字段
     out["pool_size_after_top10pct"] = pool_after_top10
@@ -373,6 +382,7 @@ def enrich_output(selected: pd.DataFrame, df_full: pd.DataFrame,
 
 
 # ── 主流程 ────────────────────────────────────────────────────────────────────
+
 
 def run(factor_file: Path) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """
@@ -416,8 +426,9 @@ def run(factor_file: Path) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     return out_a, out_b, out_c
 
 
-def save_outputs(df_a: pd.DataFrame, df_b: pd.DataFrame, df_c: pd.DataFrame,
-                 date_str: str) -> tuple[Path, Path, Path]:
+def save_outputs(
+    df_a: pd.DataFrame, df_b: pd.DataFrame, df_c: pd.DataFrame, date_str: str
+) -> tuple[Path, Path, Path]:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
     path_a = OUTPUT_DIR / f"strategy_A_smallcap5_{date_str}.csv"
@@ -434,7 +445,9 @@ def save_outputs(df_a: pd.DataFrame, df_b: pd.DataFrame, df_c: pd.DataFrame,
     return path_a, path_b, path_c
 
 
-def print_summary(df_a: pd.DataFrame, df_b: pd.DataFrame, df_c: pd.DataFrame, date_str: str):
+def print_summary(
+    df_a: pd.DataFrame, df_b: pd.DataFrame, df_c: pd.DataFrame, date_str: str
+):
     """终端打印简洁摘要，方便快速把关。"""
     sep = "=" * 70
 
@@ -443,14 +456,25 @@ def print_summary(df_a: pd.DataFrame, df_b: pd.DataFrame, df_c: pd.DataFrame, da
     print(sep)
 
     print(f"\n【策略A】Top10% → EPS>0.5 → 最小市值 {SMALLCAP_N} 支")
-    print(f"  全市场: {df_a['total_universe_size'].iloc[0]} 支  "
-          f"| Top10%后: {df_a['pool_size_after_top10pct'].iloc[0]} 支  "
-          f"| EPS过滤后: {df_a['pool_size_after_eps'].iloc[0]} 支")
+    print(
+        f"  全市场: {df_a['total_universe_size'].iloc[0]} 支  "
+        f"| Top10%后: {df_a['pool_size_after_top10pct'].iloc[0]} 支  "
+        f"| EPS过滤后: {df_a['pool_size_after_eps'].iloc[0]} 支"
+    )
     print()
 
-    cols_a = ["rank", "stock_id", "circulating_market_cap_亿",
-              "eps_ttm", "roe_ttm", "prediction_pct_rank",
-              "Price1M", "Price3M", "beta", "historical_sigma"]
+    cols_a = [
+        "rank",
+        "stock_id",
+        "circulating_market_cap_亿",
+        "eps_ttm",
+        "roe_ttm",
+        "prediction_pct_rank",
+        "Price1M",
+        "Price3M",
+        "beta",
+        "historical_sigma",
+    ]
     cols_a = [c for c in cols_a if c in df_a.columns]
     print(df_a[cols_a].to_string(index=False, float_format=lambda x: f"{x:.3f}"))
 
@@ -459,26 +483,48 @@ def print_summary(df_a: pd.DataFrame, df_b: pd.DataFrame, df_c: pd.DataFrame, da
     print(f"  EPS>0.5 股票池: {df_b['pool_size_after_eps'].iloc[0]} 支")
     print()
 
-    cols_b = ["rank", "stock_id", "circulating_market_cap_亿",
-              "eps_ttm", "roe_ttm", "prediction_pct_rank",
-              "Price1M", "Price3M", "beta", "historical_sigma"]
+    cols_b = [
+        "rank",
+        "stock_id",
+        "circulating_market_cap_亿",
+        "eps_ttm",
+        "roe_ttm",
+        "prediction_pct_rank",
+        "Price1M",
+        "Price3M",
+        "beta",
+        "historical_sigma",
+    ]
     cols_b = [c for c in cols_b if c in df_b.columns]
     # 只打印前15支
-    print(df_b[cols_b].head(15).to_string(index=False, float_format=lambda x: f"{x:.3f}"))
+    print(
+        df_b[cols_b].head(15).to_string(index=False, float_format=lambda x: f"{x:.3f}")
+    )
     if len(df_b) > 15:
         print(f"  ... 共 {len(df_b)} 支，完整结果见 CSV")
 
     print(f"\n{sep}")
     print(f"\n【策略C】Top10% → 最小市值 {SMALLCAP_10} 支（最稳定策略 🏆）")
     print("  15年年化: 22.68% | Sortino: 1.99 | 最大回撤: -32.93% | 熊市: 7.88%")
-    print(f"  全市场: {df_c['total_universe_size'].iloc[0]} 支  "
-          f"| Top10%后: {df_c['pool_size_after_top10pct'].iloc[0]} 支  "
-          f"| 无EPS过滤")
+    print(
+        f"  全市场: {df_c['total_universe_size'].iloc[0]} 支  "
+        f"| Top10%后: {df_c['pool_size_after_top10pct'].iloc[0]} 支  "
+        f"| 无EPS过滤"
+    )
     print()
 
-    cols_c = ["rank", "stock_id", "circulating_market_cap_亿",
-              "eps_ttm", "roe_ttm", "prediction_pct_rank",
-              "Price1M", "Price3M", "beta", "historical_sigma"]
+    cols_c = [
+        "rank",
+        "stock_id",
+        "circulating_market_cap_亿",
+        "eps_ttm",
+        "roe_ttm",
+        "prediction_pct_rank",
+        "Price1M",
+        "Price3M",
+        "beta",
+        "historical_sigma",
+    ]
     cols_c = [c for c in cols_c if c in df_c.columns]
     print(df_c[cols_c].to_string(index=False, float_format=lambda x: f"{x:.3f}"))
 
@@ -486,6 +532,7 @@ def print_summary(df_a: pd.DataFrame, df_b: pd.DataFrame, df_c: pd.DataFrame, da
 
 
 # ── CLI ───────────────────────────────────────────────────────────────────────
+
 
 def main():
     parser = argparse.ArgumentParser(description="Live stock selection predictor")

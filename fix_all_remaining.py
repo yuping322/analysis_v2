@@ -6,9 +6,13 @@ Comprehensive fix for all remaining stock_daily issues:
 3. 2004 sparse partitions refresh
 4. 2002-2003 gaps (sample dates)
 """
+
 from __future__ import annotations
 
-import warnings, sys, os, logging, time
+import logging
+import sys
+import time
+import warnings
 from datetime import datetime
 
 sys.path.insert(0, "/Users/fengzhi/Downloads/git2/analysis_v2")
@@ -16,8 +20,9 @@ warnings.filterwarnings("ignore", category=FutureWarning, module="tushare")
 
 import pandas as pd
 import tushare as ts
+
+from analysis_v2.core.schemas import TABLES, get_table_schema
 from analysis_v2.core.store import StoreManager
-from analysis_v2.core.schemas import get_table_schema, TABLES
 
 logging.basicConfig(
     level=logging.INFO,
@@ -40,6 +45,7 @@ def load_symbols() -> list[str]:
 
 def _init_pro():
     from analysis_v2.core.config import TUSHARE_TOKEN
+
     if not TUSHARE_TOKEN:
         raise RuntimeError("TUSHARE_TOKEN not found")
     ts.set_token(TUSHARE_TOKEN)
@@ -75,7 +81,7 @@ def fetch_adj_factor(pro_obj, target_date: str) -> pd.DataFrame | None:
     dt = _normalize_date(target_date)
     try:
         adj = pro_obj.query("adj_factor", trade_date=dt)
-    except Exception as e:
+    except Exception:
         return None
     if adj is None or adj.empty:
         return None
@@ -83,8 +89,12 @@ def fetch_adj_factor(pro_obj, target_date: str) -> pd.DataFrame | None:
     return adj
 
 
-def compute_adjust(daily_raw: pd.DataFrame, adj_factor_df: pd.DataFrame | None,
-                   latest_adj_df: pd.DataFrame | None, adjust: str) -> pd.DataFrame:
+def compute_adjust(
+    daily_raw: pd.DataFrame,
+    adj_factor_df: pd.DataFrame | None,
+    latest_adj_df: pd.DataFrame | None,
+    adjust: str,
+) -> pd.DataFrame:
     result = daily_raw.copy()
     if adjust == "none":
         result["adjust"] = "none"
@@ -101,7 +111,9 @@ def compute_adjust(daily_raw: pd.DataFrame, adj_factor_df: pd.DataFrame | None,
                 result[col] = result[col] * af
     elif adjust == "qfq":
         if latest_adj_df is not None and not latest_adj_df.empty:
-            latest_map = dict(zip(latest_adj_df["ts_code"], latest_adj_df["adj_factor"]))
+            latest_map = dict(
+                zip(latest_adj_df["ts_code"], latest_adj_df["adj_factor"])
+            )
             latest_af = result["ts_code"].map(latest_map).fillna(1.0)
         else:
             latest_af = af
@@ -113,8 +125,14 @@ def compute_adjust(daily_raw: pd.DataFrame, adj_factor_df: pd.DataFrame | None,
     return result
 
 
-def fix_one_date(target_date: str, symbols: list[str], manager: StoreManager,
-                 pro_obj, latest_adj_df: pd.DataFrame | None, schema_def) -> dict:
+def fix_one_date(
+    target_date: str,
+    symbols: list[str],
+    manager: StoreManager,
+    pro_obj,
+    latest_adj_df: pd.DataFrame | None,
+    schema_def,
+) -> dict:
     logger.info("Fixing: %s", target_date)
     t0 = time.time()
     symbol_set = set(symbols)
@@ -144,8 +162,15 @@ def fix_one_date(target_date: str, symbols: list[str], manager: StoreManager,
     final = manager.read("stock_daily", where={"date": target_date}, columns=["adjust"])
     adj_dist = final["adjust"].value_counts(dropna=False).to_dict()
     t1 = time.time()
-    logger.info("  %s: %d rows, dist=%s (%.0fs)", target_date, len(final), adj_dist, t1 - t0)
-    return {"date": target_date, "total": len(final), "adjusts": adj_dist, "elapsed_s": t1 - t0}
+    logger.info(
+        "  %s: %d rows, dist=%s (%.0fs)", target_date, len(final), adj_dist, t1 - t0
+    )
+    return {
+        "date": target_date,
+        "total": len(final),
+        "adjusts": adj_dist,
+        "elapsed_s": t1 - t0,
+    }
 
 
 def get_trading_days(pro_obj, start_date: str, end_date: str) -> list[str]:
@@ -187,17 +212,44 @@ if __name__ == "__main__":
     logger.info("\n%s", "=" * 60)
     logger.info("FIX 1: 33 NaN adjust partitions in 2026 Q1")
     q1_nan = [
-        "2026-01-05", "2026-01-06", "2026-01-07", "2026-01-08",
-        "2026-01-12", "2026-01-13", "2026-01-14",
-        "2026-01-20", "2026-01-21", "2026-01-22", "2026-01-23",
-        "2026-01-26", "2026-01-27", "2026-01-28", "2026-01-29", "2026-01-30",
-        "2026-02-02", "2026-02-03", "2026-02-04", "2026-02-05", "2026-02-06",
-        "2026-02-10", "2026-02-11", "2026-02-12", "2026-02-13",
-        "2026-02-24", "2026-02-25", "2026-02-26", "2026-02-27",
-        "2026-03-02", "2026-03-03", "2026-03-04", "2026-03-05",
+        "2026-01-05",
+        "2026-01-06",
+        "2026-01-07",
+        "2026-01-08",
+        "2026-01-12",
+        "2026-01-13",
+        "2026-01-14",
+        "2026-01-20",
+        "2026-01-21",
+        "2026-01-22",
+        "2026-01-23",
+        "2026-01-26",
+        "2026-01-27",
+        "2026-01-28",
+        "2026-01-29",
+        "2026-01-30",
+        "2026-02-02",
+        "2026-02-03",
+        "2026-02-04",
+        "2026-02-05",
+        "2026-02-06",
+        "2026-02-10",
+        "2026-02-11",
+        "2026-02-12",
+        "2026-02-13",
+        "2026-02-24",
+        "2026-02-25",
+        "2026-02-26",
+        "2026-02-27",
+        "2026-03-02",
+        "2026-03-03",
+        "2026-03-04",
+        "2026-03-05",
     ]
     for dt in q1_nan:
-        all_results.append(fix_one_date(dt, symbols, manager, pro_obj, latest_adj_df, schema_def))
+        all_results.append(
+            fix_one_date(dt, symbols, manager, pro_obj, latest_adj_df, schema_def)
+        )
 
     # === FIX 2: 2007-09~12 historical gap ===
     logger.info("\n%s", "=" * 60)
@@ -205,7 +257,9 @@ if __name__ == "__main__":
     trading_days_2007_q4 = get_trading_days(pro_obj, "2007-09-01", "2007-12-31")
     logger.info("  Found %d trading days in 2007-09~12", len(trading_days_2007_q4))
     for dt in trading_days_2007_q4:
-        all_results.append(fix_one_date(dt, symbols, manager, pro_obj, latest_adj_df, schema_def))
+        all_results.append(
+            fix_one_date(dt, symbols, manager, pro_obj, latest_adj_df, schema_def)
+        )
 
     # === FIX 3: 2004 refresh ===
     logger.info("\n%s", "=" * 60)
@@ -213,7 +267,9 @@ if __name__ == "__main__":
     trading_days_2004 = get_trading_days(pro_obj, "2004-01-01", "2004-12-31")
     logger.info("  Found %d trading days in 2004", len(trading_days_2004))
     for dt in trading_days_2004:
-        all_results.append(fix_one_date(dt, symbols, manager, pro_obj, latest_adj_df, schema_def))
+        all_results.append(
+            fix_one_date(dt, symbols, manager, pro_obj, latest_adj_df, schema_def)
+        )
 
     # === FIX 4: 2002-2003 ===
     logger.info("\n%s", "=" * 60)
@@ -221,13 +277,29 @@ if __name__ == "__main__":
     for year in ["2002", "2003"]:
         days = get_trading_days(pro_obj, f"{year}-01-01", f"{year}-12-31")
         if days:
-            logger.info("  %s: %d trading days found, attempting first batch...", year, len(days))
+            logger.info(
+                "  %s: %d trading days found, attempting first batch...",
+                year,
+                len(days),
+            )
             for dt in days[:10]:  # Try first 10 to test coverage
-                all_results.append(fix_one_date(dt, symbols, manager, pro_obj, latest_adj_df, schema_def))
+                all_results.append(
+                    fix_one_date(
+                        dt, symbols, manager, pro_obj, latest_adj_df, schema_def
+                    )
+                )
             if len(days) > 10:
-                logger.info("  More dates available for %s, running remaining %d...", year, len(days) - 10)
+                logger.info(
+                    "  More dates available for %s, running remaining %d...",
+                    year,
+                    len(days) - 10,
+                )
                 for dt in days[10:]:
-                    all_results.append(fix_one_date(dt, symbols, manager, pro_obj, latest_adj_df, schema_def))
+                    all_results.append(
+                        fix_one_date(
+                            dt, symbols, manager, pro_obj, latest_adj_df, schema_def
+                        )
+                    )
         else:
             logger.info("  %s: No trading days from Tushare", year)
 
@@ -239,7 +311,11 @@ if __name__ == "__main__":
     nan_after = 0
     for r in success:
         for adj_type, count in r.get("adjusts", {}).items():
-            if adj_type == "<NA>" or adj_type is None or (isinstance(adj_type, float) and np.isnan(adj_type)):
+            if (
+                adj_type == "<NA>"
+                or adj_type is None
+                or (isinstance(adj_type, float) and np.isnan(adj_type))
+            ):
                 nan_after += count
     logger.info("  Success: %d dates, Failed: %d dates", len(success), len(errors))
     logger.info("  NaN adjust rows remaining: %d", nan_after)

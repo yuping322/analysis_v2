@@ -8,6 +8,7 @@
   4. 一致性 (10%):  连续交易日无跳跃, 涨跌幅正常范围
   5. 可用性 (10%):  源 API 响应成功率
 """
+
 from __future__ import annotations
 
 import os
@@ -34,7 +35,15 @@ from analysis_v2.evaluation.data_quality import (
 
 
 def _color(val: str, color: str) -> str:
-    codes = {"red": "31", "green": "32", "yellow": "33", "blue": "34", "cyan": "36", "bold": "1", "magenta": "35"}
+    codes = {
+        "red": "31",
+        "green": "32",
+        "yellow": "33",
+        "blue": "34",
+        "cyan": "36",
+        "bold": "1",
+        "magenta": "35",
+    }
     c = codes.get(color, "0")
     return f"\033[{c}m{val}\033[m"
 
@@ -55,9 +64,11 @@ def _score_bar(score: float, width: int = 20) -> str:
 # Dimension scorers
 # ---------------------------------------------------------------------------
 
+
 def score_completeness() -> dict[str, Any]:
     """Score 1: 完整性 — 检查本地 Parquet 存储的覆盖率."""
     from analysis_v2.core.config import MARKET_DATA_DIR
+
     base = Path(MARKET_DATA_DIR)
 
     results: dict[str, Any] = {}
@@ -78,7 +89,9 @@ def score_completeness() -> dict[str, Any]:
             total_rows = 0
 
             # Sample dates for speed: read first 5 + last 5
-            sample_dates = date_dirs[:5] + date_dirs[-5:] if len(date_dirs) > 10 else date_dirs
+            sample_dates = (
+                date_dirs[:5] + date_dirs[-5:] if len(date_dirs) > 10 else date_dirs
+            )
             for dd in sample_dates:
                 try:
                     parts = list(dd.glob("*.parquet"))
@@ -147,7 +160,9 @@ def score_completeness() -> dict[str, Any]:
             total_symbols = set()
             total_rows = 0
 
-            sample_dates = date_dirs[:5] + date_dirs[-5:] if len(date_dirs) > 10 else date_dirs
+            sample_dates = (
+                date_dirs[:5] + date_dirs[-5:] if len(date_dirs) > 10 else date_dirs
+            )
             for dd in sample_dates:
                 try:
                     parts = list(dd.glob("*.parquet"))
@@ -169,12 +184,26 @@ def score_completeness() -> dict[str, Any]:
 
     # Score calculation
     # Completeness = how many tables have data
-    expected_tables = {"stock_daily", "stock_valuation", "index_daily",
-                       "stock_info", "trading_calendar", "finance_indicators",
-                       "financial_income", "financial_balance", "financial_cashflow",
-                       "analyst_forecast", "north_holdings", "money_flow",
-                       "margin_trading", "dragon_tiger", "bond_yield",
-                       "industry_daily", "index_valuation", "north_money"}
+    expected_tables = {
+        "stock_daily",
+        "stock_valuation",
+        "index_daily",
+        "stock_info",
+        "trading_calendar",
+        "finance_indicators",
+        "financial_income",
+        "financial_balance",
+        "financial_cashflow",
+        "analyst_forecast",
+        "north_holdings",
+        "money_flow",
+        "margin_trading",
+        "dragon_tiger",
+        "bond_yield",
+        "industry_daily",
+        "index_valuation",
+        "north_money",
+    }
     found_tables = set(table_stats.keys())
     coverage = len(found_tables & expected_tables) / len(expected_tables)
 
@@ -198,13 +227,22 @@ def score_accuracy(
 ) -> dict[str, Any]:
     """Score 2: 准确性 — 多源交叉比对."""
     import os
-    _TOKEN_SOURCES = {"tushare": "ANALYSIS_TUSHARE_TOKEN", "lixinger": "ANALYSIS_LIXINGER_TOKEN"}
+
+    _TOKEN_SOURCES = {
+        "tushare": "ANALYSIS_TUSHARE_TOKEN",
+        "lixinger": "ANALYSIS_LIXINGER_TOKEN",
+    }
+
     def _has_token(s):
         env_var = _TOKEN_SOURCES.get(s)
         return env_var is None or bool(os.environ.get(env_var))
+
     # Exclude baostock (login hangs in headless), lixinger/tushare (require tokens)
-    sources = [s for s in available_sources()
-               if s in ("eastmoney", "akshare", "tushare") and _has_token(s)]
+    sources = [
+        s
+        for s in available_sources()
+        if s in ("eastmoney", "akshare", "tushare") and _has_token(s)
+    ]
     if len(sources) < 2:
         return {"score": 0.5, "weight": 0.35, "error": "数据源不足，无法交叉比对"}
 
@@ -217,9 +255,14 @@ def score_accuracy(
     config = ALL_CONFIGS["stock_daily"]()
 
     for sym in symbols[:n_samples]:
-        results = fetch_from_sources(sources, config.method, sym,
-                                     end_date=datetime.now().strftime("%Y-%m-%d"),
-                                     count=5, per_source_timeout=20)
+        results = fetch_from_sources(
+            sources,
+            config.method,
+            sym,
+            end_date=datetime.now().strftime("%Y-%m-%d"),
+            count=5,
+            per_source_timeout=20,
+        )
         summary = compare_sources(results, config, symbol=sym)
         total_checks += summary.total_checks - summary.missing_data_count
         total_passed += summary.passed_checks
@@ -232,13 +275,16 @@ def score_accuracy(
         "total_passed": total_passed,
         "samples": len(symbols),
         "sources_used": sources,
-        "note": "无可用数据源对(需要至少2个源同时返回有效数据)" if total_checks == 0 else "",
+        "note": "无可用数据源对(需要至少2个源同时返回有效数据)"
+        if total_checks == 0
+        else "",
     }
 
 
 def score_freshness() -> dict[str, Any]:
     """Score 3: 时效性 — 最新数据日期."""
     from analysis_v2.core.config import MARKET_DATA_DIR
+
     base = Path(MARKET_DATA_DIR)
     daily_dir = base / "daily"
 
@@ -307,7 +353,9 @@ def score_freshness() -> dict[str, Any]:
     weighted_score = sum(
         scores.get(t, 0) * weights.get(t, 0.1)
         for t in set(list(scores.keys()) + list(weights.keys()))
-    ) / sum(weights.get(t, 0.1) for t in set(list(scores.keys()) + list(weights.keys())))
+    ) / sum(
+        weights.get(t, 0.1) for t in set(list(scores.keys()) + list(weights.keys()))
+    )
 
     return {
         "score": round(weighted_score, 4),
@@ -390,8 +438,9 @@ def score_availability() -> dict[str, Any]:
     def _test(src_name: str) -> tuple:
         t0 = time.monotonic()
         try:
-            results = fetch_from_sources([src_name], config.method, test_symbol,
-                                         end_date=end, count=1)
+            results = fetch_from_sources(
+                [src_name], config.method, test_symbol, end_date=end, count=1
+            )
             elapsed = time.monotonic() - t0
             fr = results.get(src_name)
             if fr and fr.data is not None and not fr.data.empty:
@@ -417,7 +466,11 @@ def score_availability() -> dict[str, Any]:
 
     total = len(sources)
     score = success / total if total else 0.0
-    avg_time = np.mean([t for _, t in timing if t is not None]) if any(t for _, t in timing if t is not None) else 0
+    avg_time = (
+        np.mean([t for _, t in timing if t is not None])
+        if any(t for _, t in timing if t is not None)
+        else 0
+    )
 
     return {
         "score": round(score, 4),
@@ -433,6 +486,7 @@ def score_availability() -> dict[str, Any]:
 # Public API
 # ---------------------------------------------------------------------------
 
+
 def generate_quality_report(
     samples: int = 10,
     output_dir: str = DEFAULT_OUTPUT_DIR,
@@ -440,6 +494,7 @@ def generate_quality_report(
 ) -> str:
     """五维数据质量评分卡，返回 Markdown 格式报告"""
     from analysis_v2.data import DataSourceContext
+
     if no_cache:
         ds = DataSourceContext.get_data_source()
         if hasattr(ds, "invalidate_cache"):
@@ -489,15 +544,23 @@ def generate_quality_report(
         overall += contribution
 
         bar = _score_bar(score)
-        pct = _color(f"{score:.1%}", "green" if score >= 0.9 else ("yellow" if score >= 0.7 else "red"))
-        print(f"    {bar}  {pct}  (权重 {weight:.0%}, 贡献 {contribution:.1%}, {elapsed:.1f}s)")
+        pct = _color(
+            f"{score:.1%}",
+            "green" if score >= 0.9 else ("yellow" if score >= 0.7 else "red"),
+        )
+        print(
+            f"    {bar}  {pct}  (权重 {weight:.0%}, 贡献 {contribution:.1%}, {elapsed:.1f}s)"
+        )
 
         all_results[key] = result
 
     # Overall score
     print(f"\n{'=' * 60}")
     bar = _score_bar(overall, width=30)
-    pct = _color(f"{overall:.1%}", "green" if overall >= 0.9 else ("yellow" if overall >= 0.7 else "red"))
+    pct = _color(
+        f"{overall:.1%}",
+        "green" if overall >= 0.9 else ("yellow" if overall >= 0.7 else "red"),
+    )
     print(f"  综合质量评分: {bar}  {pct}")
     print(f"{'=' * 60}")
 
@@ -519,7 +582,7 @@ def generate_quality_report(
         r = all_results.get(key, {})
         s = r.get("score", 0)
         w = dim_weights[key]
-        lines.append(f"| {dim_names[key]} | {w:.0%} | {s:.1%} | {s*w:.1%} |")
+        lines.append(f"| {dim_names[key]} | {w:.0%} | {s:.1%} | {s * w:.1%} |")
 
     for key, _ in scorers:
         r = all_results.get(key, {})
@@ -537,7 +600,9 @@ def generate_quality_report(
             for tname, tinfo in r.get("tables", {}).items():
                 t = tinfo.get("type", "")
                 if t == "daily":
-                    lines.append(f"| {tname} | daily | {tinfo.get('dates', 0)} 天, {tinfo.get('symbols', 0)} 只股票, {tinfo.get('rows', 0):,} 行 |")
+                    lines.append(
+                        f"| {tname} | daily | {tinfo.get('dates', 0)} 天, {tinfo.get('symbols', 0)} 只股票, {tinfo.get('rows', 0):,} 行 |"
+                    )
                 elif t == "meta":
                     detail = f"{tinfo.get('rows', 0):,} 行"
                     if "cols" in tinfo:
@@ -546,7 +611,9 @@ def generate_quality_report(
                         detail += f", {tinfo['partitions']} 个分区"
                     lines.append(f"| {tname} | meta | {detail} |")
                 elif t == "quarterly":
-                    lines.append(f"| {tname} | quarterly | {tinfo.get('dates', 0)} 个报告期, {tinfo.get('symbols', 0)} 只股票, {tinfo.get('rows', 0):,} 行 |")
+                    lines.append(
+                        f"| {tname} | quarterly | {tinfo.get('dates', 0)} 个报告期, {tinfo.get('symbols', 0)} 只股票, {tinfo.get('rows', 0):,} 行 |"
+                    )
 
         elif key == "accuracy":
             lines.append(f"\n- 验证样本: {r.get('samples', 0)} 只股票")
@@ -567,9 +634,13 @@ def generate_quality_report(
         elif key == "consistency":
             lines.append(f"\n- 检查项: {r.get('total_checks', 0)}")
             lines.append(f"- 异常跳变 (>20%): {r.get('abnormal_jumps', 0)}")
-            lines.append(f"- 有数据股票: {r.get('checked_symbols', 0)}/{r.get('checked_symbols', 0) + r.get('no_data_symbols', 0)} 只")
-            if r.get('no_data_symbols', 0) > 0:
-                lines.append(f"\n⚠️  {r.get('no_data_symbols', 0)} 只股票无本地日线数据，请检查数据下载覆盖范围")
+            lines.append(
+                f"- 有数据股票: {r.get('checked_symbols', 0)}/{r.get('checked_symbols', 0) + r.get('no_data_symbols', 0)} 只"
+            )
+            if r.get("no_data_symbols", 0) > 0:
+                lines.append(
+                    f"\n⚠️  {r.get('no_data_symbols', 0)} 只股票无本地日线数据，请检查数据下载覆盖范围"
+                )
 
         elif key == "availability":
             lines.append(f"\n- 数据源: {r.get('success', 0)}/{r.get('total', 0)} 可用")

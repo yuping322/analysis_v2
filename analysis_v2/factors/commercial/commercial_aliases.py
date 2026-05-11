@@ -5,6 +5,7 @@
 
 用法: 在 pipeline 启动时 import 本文件即可触发注册。
 """
+
 import logging
 
 logger = logging.getLogger(__name__)
@@ -16,16 +17,13 @@ COMMERCIAL_ALIASES = {
     # ── Barra / Style 因子 ──
     "book_to_price_ratio": "book_to_price",
     "earnings_to_price_ratio": "earnings_yield",
-
     "equity_to_asset_ratio": "equity_ratio",
     "daily_standard_deviation": "historical_sigma",
     "debt_to_assets": "debt_to_asset_ratio",
-
     # ── 成长类因子 ──
     "operating_revenue_growth_rate": "revenue_growth",
     "sales_growth": "revenue_growth",
     "np_parent_company_owners_growth_rate": "np_parent_growth",
-
     # ── 财务因子 ──
     "asset_turnover_ttm": "total_asset_turnover_rate",
     "operating_profit_to_operating_revenue": "operating_profit_to_operating_revenue",
@@ -56,13 +54,10 @@ COMMERCIAL_ALIASES = {
     "goods_service_cash_to_operating_revenue_ttm": "goods_service_cash_to_operating_revenue_ttm",
     "goods_sale_and_service_render_cash_ttm": "goods_sale_and_service_render_cash_ttm",
     "net_profit_to_total_operate_revenue_ttm": "profit_margin_ttm",
-
     # ── TA-Lib 因子 ──
     "MFI14": "talib_MFI_14",
-
     # ── 非对称映射 (commercial名 ≠ our名) ──
     "net_operate_cash_flow_to_operate_income": "ocf_to_op_profit",
-
     # ── 对称映射 (同一名称, 确保查找可用) ──
     "ACCA": "ACCA",
     "EBIT": "ebit",
@@ -93,7 +88,6 @@ COMMERCIAL_ALIASES = {
     "relative_strength": "relative_strength",
     "raw_beta": "raw_beta",
     "maximum_margin": "maximum_margin",
-
     # ── 新增: 之前缺失的别名 ──
     "PEG": "PEG",
     "MLEV": "MLEV",
@@ -182,9 +176,15 @@ def register_commercial_aliases():
                 count += 1
                 logger.debug("Alias: %s → %s", comm_name, our_name)
             else:
-                logger.warning("Cannot register alias %s → %s: factor not found", comm_name, our_name)
+                logger.warning(
+                    "Cannot register alias %s → %s: factor not found",
+                    comm_name,
+                    our_name,
+                )
         except Exception as e:
-            logger.warning("Failed to register alias %s → %s: %s", comm_name, our_name, e)
+            logger.warning(
+                "Failed to register alias %s → %s: %s", comm_name, our_name, e
+            )
 
     logger.info("Registered %d commercial aliases", count)
     return count

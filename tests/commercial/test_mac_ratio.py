@@ -1,9 +1,9 @@
 """
 测试 MAC 比值因子
 """
+
 import numpy as np
 import pandas as pd
-
 from analysis_factors.new_factors.mac_ratio import (
     compute_MAC5,
     compute_MAC10,
@@ -17,10 +17,14 @@ class TestMACFactors:
     def setup_method(self):
         np.random.seed(42)
         dates = pd.date_range("2024-01-01", periods=250, freq="B")
-        close = pd.Series(
-            np.cumprod(1 + np.random.normal(0.0005, 0.02, len(dates))),
-            index=dates, name="close"
-        ) * 10
+        close = (
+            pd.Series(
+                np.cumprod(1 + np.random.normal(0.0005, 0.02, len(dates))),
+                index=dates,
+                name="close",
+            )
+            * 10
+        )
 
         self.close = close
 

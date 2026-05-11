@@ -2,6 +2,7 @@
 
 IC 计算委托给 evaluation/ic_core 统一实现。
 """
+
 from __future__ import annotations
 
 import logging
@@ -22,7 +23,9 @@ logger = logging.getLogger(__name__)
 TRADING_DAYS_PER_YEAR = 252
 
 
-def compute_annualized_return(returns: pd.Series, freq: int = TRADING_DAYS_PER_YEAR) -> float:
+def compute_annualized_return(
+    returns: pd.Series, freq: int = TRADING_DAYS_PER_YEAR
+) -> float:
     """年化收益率。"""
     if len(returns) == 0:
         return 0.0
@@ -31,14 +34,18 @@ def compute_annualized_return(returns: pd.Series, freq: int = TRADING_DAYS_PER_Y
     return float(cum ** (freq / n) - 1)
 
 
-def compute_annualized_vol(returns: pd.Series, freq: int = TRADING_DAYS_PER_YEAR) -> float:
+def compute_annualized_vol(
+    returns: pd.Series, freq: int = TRADING_DAYS_PER_YEAR
+) -> float:
     """年化波动率。"""
     if len(returns) < 2:
         return 0.0
     return float(returns.std() * np.sqrt(freq))
 
 
-def compute_sharpe(returns: pd.Series, risk_free: float = 0.0, freq: int = TRADING_DAYS_PER_YEAR) -> float:
+def compute_sharpe(
+    returns: pd.Series, risk_free: float = 0.0, freq: int = TRADING_DAYS_PER_YEAR
+) -> float:
     """Sharpe 比率。"""
     ann_ret = compute_annualized_return(returns, freq)
     ann_vol = compute_annualized_vol(returns, freq)
@@ -47,7 +54,9 @@ def compute_sharpe(returns: pd.Series, risk_free: float = 0.0, freq: int = TRADI
     return float((ann_ret - risk_free) / ann_vol)
 
 
-def compute_sortino(returns: pd.Series, risk_free: float = 0.0, freq: int = TRADING_DAYS_PER_YEAR) -> float:
+def compute_sortino(
+    returns: pd.Series, risk_free: float = 0.0, freq: int = TRADING_DAYS_PER_YEAR
+) -> float:
     """Sortino 比率（仅用下行波动率）。"""
     ann_ret = compute_annualized_return(returns, freq)
     downside = returns[returns < risk_free / freq]
@@ -185,15 +194,21 @@ def compute_all_metrics(
         aligned = pd.concat([returns, benchmark_returns], axis=1, join="inner")
         aligned.columns = ["strategy", "benchmark"]
         excess = aligned["strategy"] - aligned["benchmark"]
-        metrics["benchmark_ann_return"] = compute_annualized_return(aligned["benchmark"], freq)
-        metrics["excess_ann_return"] = metrics["ann_return"] - metrics["benchmark_ann_return"]
+        metrics["benchmark_ann_return"] = compute_annualized_return(
+            aligned["benchmark"], freq
+        )
+        metrics["excess_ann_return"] = (
+            metrics["ann_return"] - metrics["benchmark_ann_return"]
+        )
         metrics["information_ratio"] = (
             float(excess.mean() / excess.std() * np.sqrt(freq))
-            if excess.std() > 0 else 0.0
+            if excess.std() > 0
+            else 0.0
         )
         metrics["beta"] = float(
             aligned["strategy"].cov(aligned["benchmark"]) / aligned["benchmark"].var()
-            if aligned["benchmark"].var() > 0 else 1.0
+            if aligned["benchmark"].var() > 0
+            else 1.0
         )
         metrics["alpha"] = float(
             metrics["ann_return"] - metrics["beta"] * metrics["benchmark_ann_return"]

@@ -1,4 +1,5 @@
 """CrossValidator - 共振信号检测 for real-time market timing engine."""
+
 from __future__ import annotations
 
 import logging
@@ -10,15 +11,19 @@ logger = logging.getLogger(__name__)
 
 
 class CrossValidator:
-
     def __init__(self, resonance_pairs: list[tuple[str, str, str]] | None = None):
         from .config import RESONANCE_PAIRS as DEFAULT_PAIRS
+
         self._pairs = resonance_pairs or DEFAULT_PAIRS
 
-    def validate(self, orchestrator: SignalOrchestrator, symbol: str,
-                 signal_names: list[str] | None = None,
-                 end_date: str | None = None,
-                 strength_threshold: float = 0.3) -> list[ResonanceResult]:
+    def validate(
+        self,
+        orchestrator: SignalOrchestrator,
+        symbol: str,
+        signal_names: list[str] | None = None,
+        end_date: str | None = None,
+        strength_threshold: float = 0.3,
+    ) -> list[ResonanceResult]:
         results: list[ResonanceResult] = []
 
         needed = set()
@@ -30,7 +35,9 @@ class CrossValidator:
         if not needed:
             return results
 
-        signal_map = orchestrator.detect_all([symbol], signal_names=list(needed), end_date=end_date)
+        signal_map = orchestrator.detect_all(
+            [symbol], signal_names=list(needed), end_date=end_date
+        )
         symbol_results = signal_map.get(symbol, [])
 
         dir_map: dict[str, str] = {}
@@ -49,7 +56,9 @@ class CrossValidator:
                 }
 
         for sig_a, sig_b, desc in self._pairs:
-            if signal_names is not None and (sig_a not in signal_names or sig_b not in signal_names):
+            if signal_names is not None and (
+                sig_a not in signal_names or sig_b not in signal_names
+            ):
                 continue
 
             dir_a = dir_map.get(sig_a)
@@ -63,27 +72,35 @@ class CrossValidator:
 
             if dir_a == dir_b and dir_a in ("buy", "sell"):
                 combined = (str_a + str_b) / 2.0
-                results.append(ResonanceResult(
-                    pair_name=f"{sig_a}+{sig_b}",
-                    signal_a=sig_a,
-                    signal_b=sig_b,
-                    direction=dir_a,
-                    confidence=combined,
-                    description=desc,
-                    detail_a=detail_map.get(sig_a, {}),
-                    detail_b=detail_map.get(sig_b, {}),
-                ))
+                results.append(
+                    ResonanceResult(
+                        pair_name=f"{sig_a}+{sig_b}",
+                        signal_a=sig_a,
+                        signal_b=sig_b,
+                        direction=dir_a,
+                        confidence=combined,
+                        description=desc,
+                        detail_a=detail_map.get(sig_a, {}),
+                        detail_b=detail_map.get(sig_b, {}),
+                    )
+                )
 
         return results
 
-    def validate_multi(self, orchestrator: SignalOrchestrator, symbols: list[str],
-                       signal_names: list[str] | None = None,
-                       end_date: str | None = None,
-                       strength_threshold: float = 0.3) -> dict[str, list[ResonanceResult]]:
+    def validate_multi(
+        self,
+        orchestrator: SignalOrchestrator,
+        symbols: list[str],
+        signal_names: list[str] | None = None,
+        end_date: str | None = None,
+        strength_threshold: float = 0.3,
+    ) -> dict[str, list[ResonanceResult]]:
         result_map: dict[str, list[ResonanceResult]] = {}
         for symbol in symbols:
             try:
-                res = self.validate(orchestrator, symbol, signal_names, end_date, strength_threshold)
+                res = self.validate(
+                    orchestrator, symbol, signal_names, end_date, strength_threshold
+                )
                 if res:
                     result_map[symbol] = res
             except Exception as e:

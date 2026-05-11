@@ -46,9 +46,7 @@ class FDRController:
         }
 
     def correct_multiple_testing(
-        self,
-        pvalues: list[float] | np.ndarray,
-        method: str | None = None
+        self, pvalues: list[float] | np.ndarray, method: str | None = None
     ) -> FDRResult:
         """
         多重检验校正
@@ -69,7 +67,7 @@ class FDRController:
                 rejected=pvals < self.config["alpha"],
                 method="none",
                 alpha=self.config["alpha"],
-                num_rejected=np.sum(pvals < self.config["alpha"])
+                num_rejected=np.sum(pvals < self.config["alpha"]),
             )
 
         method = method or self.config["correction_method"]
@@ -92,10 +90,12 @@ class FDRController:
             rejected=rejected,
             method=method,
             alpha=self.config["alpha"],
-            num_rejected=np.sum(rejected)
+            num_rejected=np.sum(rejected),
         )
 
-    def _bonferroni_correction(self, pvalues: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    def _bonferroni_correction(
+        self, pvalues: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray]:
         """Bonferroni校正"""
         m = len(pvalues)
         corrected = pvalues * m
@@ -121,21 +121,29 @@ class FDRController:
 
         return corrected, rejected
 
-    def _benjamini_hochberg_correction(self, pvalues: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    def _benjamini_hochberg_correction(
+        self, pvalues: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray]:
         """Benjamini-Hochberg FDR校正"""
-        rejected, pvals_corrected = multipletests(pvalues, alpha=self.config["alpha"], method="fdr_bh")[:2]
+        rejected, pvals_corrected = multipletests(
+            pvalues, alpha=self.config["alpha"], method="fdr_bh"
+        )[:2]
         return pvals_corrected, rejected
 
-    def _benjamini_yekutieli_correction(self, pvalues: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    def _benjamini_yekutieli_correction(
+        self, pvalues: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray]:
         """Benjamini-Yekutieli FDR校正"""
-        rejected, pvals_corrected = multipletests(pvalues, alpha=self.config["alpha"], method="fdr_by")[:2]
+        rejected, pvals_corrected = multipletests(
+            pvalues, alpha=self.config["alpha"], method="fdr_by"
+        )[:2]
         return pvals_corrected, rejected
 
     def detect_data_mining(
         self,
         factor_results: list[dict[str, Any]],
         total_tests: int,
-        selection_criteria: list[str] | None = None
+        selection_criteria: list[str] | None = None,
     ) -> DataMiningResult:
         """
         检测数据挖掘偏差
@@ -159,10 +167,14 @@ class FDRController:
         multiple_testing_bias = self._calculate_multiple_testing_bias(pvalues)
 
         # 选择偏差：基于选择标准的偏差
-        selection_bias_score = self._calculate_selection_bias(factor_results, selection_criteria)
+        selection_bias_score = self._calculate_selection_bias(
+            factor_results, selection_criteria
+        )
 
         # p-hacking概率：基于分布特征
-        p_hacking_probability = self._calculate_p_hacking_probability(pvalues, total_tests)
+        p_hacking_probability = self._calculate_p_hacking_probability(
+            pvalues, total_tests
+        )
 
         warnings = []
         if overfitting_score > self.config["overfitting_threshold"]:
@@ -179,7 +191,7 @@ class FDRController:
             multiple_testing_bias=multiple_testing_bias,
             selection_bias_score=selection_bias_score,
             p_hacking_probability=p_hacking_probability,
-            warnings=warnings
+            warnings=warnings,
         )
 
     def _calculate_overfitting_score(self, pvalues: list[float]) -> float:
@@ -217,9 +229,7 @@ class FDRController:
         return min(bias, 1.0)
 
     def _calculate_selection_bias(
-        self,
-        factor_results: list[dict[str, Any]],
-        selection_criteria: list[str] | None
+        self, factor_results: list[dict[str, Any]], selection_criteria: list[str] | None
     ) -> float:
         """计算选择偏差"""
         if not selection_criteria or not factor_results:
@@ -236,7 +246,9 @@ class FDRController:
 
         return min(bias_indicators / len(selection_criteria), 1.0)
 
-    def _calculate_p_hacking_probability(self, pvalues: list[float], total_tests: int) -> float:
+    def _calculate_p_hacking_probability(
+        self, pvalues: list[float], total_tests: int
+    ) -> float:
         """计算p-hacking概率"""
         if len(pvalues) < 10 or total_tests < len(pvalues):
             return 0
@@ -247,7 +259,9 @@ class FDRController:
 
         # 相对于总检验次数的异常显著结果
         expected_boundary = 0.02  # 期望边界比例
-        p_hacking_prob = max(0, boundary_ratio - expected_boundary) / (1 - expected_boundary)
+        p_hacking_prob = max(0, boundary_ratio - expected_boundary) / (
+            1 - expected_boundary
+        )
 
         return min(p_hacking_prob, 1.0)
 
@@ -255,7 +269,7 @@ class FDRController:
         self,
         factor_panel: pd.DataFrame,
         returns_panel: pd.DataFrame,
-        factor_name: str = "factor"
+        factor_name: str = "factor",
     ) -> OutOfSampleResult:
         """
         Out-of-Sample测试
@@ -292,19 +306,24 @@ class FDRController:
         stability_score = 1 - abs(degradation_ratio)
 
         # OOS显著性
-        oos_t_stat = oos_ic / (np.std([is_ic, oos_ic]) / np.sqrt(2)) if np.std([is_ic, oos_ic]) > 0 else 0
+        oos_t_stat = (
+            oos_ic / (np.std([is_ic, oos_ic]) / np.sqrt(2))
+            if np.std([is_ic, oos_ic]) > 0
+            else 0
+        )
         is_significant = abs(oos_t_stat) > 2.0  # 95%置信区间
 
         return OutOfSampleResult(
             is_significant=is_significant,
             oos_performance=oos_ic,
             degradation_ratio=degradation_ratio,
-            stability_score=stability_score
+            stability_score=stability_score,
         )
 
-    def _calculate_ic(self, factor_panel: pd.DataFrame, returns_panel: pd.DataFrame) -> float:
+    def _calculate_ic(
+        self, factor_panel: pd.DataFrame, returns_panel: pd.DataFrame
+    ) -> float:
         """计算IC"""
         ic_series = cross_sectional_ic(factor_panel, returns_panel)
         valid = ic_series.dropna()
         return float(valid.mean()) if len(valid) > 0 else 0
-

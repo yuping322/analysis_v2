@@ -3,6 +3,7 @@ RSRS择时信号
 
 Resistance Support Relative Strength (阻力支撑相对强度)
 """
+
 from __future__ import annotations
 
 import pandas as pd
@@ -14,15 +15,15 @@ from .base import SignalBase
 class RSSRSSignal(SignalBase):
     """
     RSRS择时信号
-    
+
     通过线性回归计算阻力支撑相对强度，判断市场趋势
-    
+
     原理：
     - 对N日最高价和最低价进行线性回归
     - 斜率β代表阻力支撑强度
     - β大表示支撑强于阻力（看涨）
     - β小表示阻力强于支撑（看跌）
-    
+
     使用示例:
         signal = RSSRSSignal(window=18, threshold=0.8)
         result = signal.detect("000001.SZ")
@@ -38,7 +39,7 @@ class RSSRSSignal(SignalBase):
         upper_threshold: float = 0.7,
         lower_threshold: float = -0.7,
         right_slope_threshold: float = 0.4,
-        data_source=None
+        data_source=None,
     ):
         super().__init__(data_source)
         self.window = window
@@ -49,15 +50,21 @@ class RSSRSSignal(SignalBase):
     def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
         """检测RSRS信号"""
         need_count = self.window * 2 + 30
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=need_count)
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=need_count
+        )
 
         if df.empty or len(df) < self.window:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         needed = ["high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         high = df["high"]
         low = df["low"]
@@ -67,18 +74,18 @@ class RSSRSSignal(SignalBase):
         rsquared = []
 
         for i in range(self.window, len(df)):
-            high_window = high.iloc[i-self.window:i].values
-            low_window = low.iloc[i-self.window:i].values
+            high_window = high.iloc[i - self.window : i].values
+            low_window = low.iloc[i - self.window : i].values
 
             slope, intercept, r_value, p_value, std_err = stats.linregress(
                 low_window, high_window
             )
 
             betas.append(slope)
-            rsquared.append(r_value ** 2)
+            rsquared.append(r_value**2)
 
-        beta_series = pd.Series(betas, index=df.index[self.window:])
-        r2_series = pd.Series(rsquared, index=df.index[self.window:])
+        beta_series = pd.Series(betas, index=df.index[self.window :])
+        r2_series = pd.Series(rsquared, index=df.index[self.window :])
 
         # 标准化β值
         beta_mean = beta_series.rolling(window=self.window).mean()
@@ -106,32 +113,36 @@ class RSSRSSignal(SignalBase):
             # 看涨信号
             if z > self.upper_threshold:
                 strength = min(z / 2, 1.0)
-                signals.append({
-                    "date": date,
-                    "type": "rsrs_buy",
-                    "direction": "buy",
-                    "strength": strength,
-                    "metadata": {
-                        "beta": beta_series.iloc[zi],
-                        "z_score": z,
-                        "r_squared": r2_series.iloc[zi]
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "rsrs_buy",
+                        "direction": "buy",
+                        "strength": strength,
+                        "metadata": {
+                            "beta": beta_series.iloc[zi],
+                            "z_score": z,
+                            "r_squared": r2_series.iloc[zi],
+                        },
                     }
-                })
+                )
 
             # 看跌信号
             elif z < self.lower_threshold:
                 strength = min(abs(z) / 2, 1.0)
-                signals.append({
-                    "date": date,
-                    "type": "rsrs_sell",
-                    "direction": "sell",
-                    "strength": strength,
-                    "metadata": {
-                        "beta": beta_series.iloc[zi],
-                        "z_score": z,
-                        "r_squared": r2_series.iloc[zi]
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "rsrs_sell",
+                        "direction": "sell",
+                        "strength": strength,
+                        "metadata": {
+                            "beta": beta_series.iloc[zi],
+                            "z_score": z,
+                            "r_squared": r2_series.iloc[zi],
+                        },
                     }
-                })
+                )
 
         return pd.DataFrame(signals)
 
@@ -139,9 +150,9 @@ class RSSRSSignal(SignalBase):
 class RSSRSIndexSignal(SignalBase):
     """
     RSRS指数择时信号
-    
+
     使用指数数据而非个股数据，更适合判断大盘趋势
-    
+
     使用示例:
         signal = RSSRSIndexSignal(index_symbol="000300.SH")
         result = signal.detect("000300.SH")
@@ -156,7 +167,7 @@ class RSSRSIndexSignal(SignalBase):
         window: int = 18,
         upper_threshold: float = 0.7,
         lower_threshold: float = -0.7,
-        data_source=None
+        data_source=None,
     ):
         super().__init__(data_source)
         self.window = window
@@ -169,7 +180,9 @@ class RSSRSIndexSignal(SignalBase):
         df = self.data_source.get_index_daily(symbol, end_date=end_date)
 
         if df.empty or len(df) < need_count:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         # 取最近的足够数据
         df = df.tail(need_count)
@@ -177,7 +190,9 @@ class RSSRSIndexSignal(SignalBase):
         needed = ["high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         high = df["high"]
         low = df["low"]
@@ -185,15 +200,15 @@ class RSSRSIndexSignal(SignalBase):
         # 计算β值序列
         betas = []
         for i in range(self.window, len(df)):
-            high_window = high.iloc[i-self.window:i].values
-            low_window = low.iloc[i-self.window:i].values
+            high_window = high.iloc[i - self.window : i].values
+            low_window = low.iloc[i - self.window : i].values
 
             slope, intercept, r_value, p_value, std_err = stats.linregress(
                 low_window, high_window
             )
             betas.append(slope)
 
-        beta_series = pd.Series(betas, index=df.index[self.window:])
+        beta_series = pd.Series(betas, index=df.index[self.window :])
 
         # 标准化
         beta_mean = beta_series.rolling(window=self.window).mean()
@@ -209,20 +224,24 @@ class RSSRSIndexSignal(SignalBase):
                 continue
 
             if z > self.upper_threshold:
-                signals.append({
-                    "date": date,
-                    "type": "rsrs_index_buy",
-                    "direction": "buy",
-                    "strength": min(z / 2, 1.0),
-                    "metadata": {"z_score": z, "beta": beta_series.iloc[i]}
-                })
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "rsrs_index_buy",
+                        "direction": "buy",
+                        "strength": min(z / 2, 1.0),
+                        "metadata": {"z_score": z, "beta": beta_series.iloc[i]},
+                    }
+                )
             elif z < self.lower_threshold:
-                signals.append({
-                    "date": date,
-                    "type": "rsrs_index_sell",
-                    "direction": "sell",
-                    "strength": min(abs(z) / 2, 1.0),
-                    "metadata": {"z_score": z, "beta": beta_series.iloc[i]}
-                })
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "rsrs_index_sell",
+                        "direction": "sell",
+                        "strength": min(abs(z) / 2, 1.0),
+                        "metadata": {"z_score": z, "beta": beta_series.iloc[i]},
+                    }
+                )
 
         return pd.DataFrame(signals)

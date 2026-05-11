@@ -38,7 +38,9 @@ class TradeAnalysisResult:
     avg_holding_days: float = 0.0
     max_consecutive_wins: int = 0
     max_consecutive_losses: int = 0
-    holding_period_distribution: dict[str, int] = field(default_factory=lambda: {"short": 0, "medium": 0, "long": 0})
+    holding_period_distribution: dict[str, int] = field(
+        default_factory=lambda: {"short": 0, "medium": 0, "long": 0}
+    )
     avg_win_holding_days: float = 0.0
     avg_loss_holding_days: float = 0.0
     commission_to_return_ratio: float = 0.0
@@ -77,9 +79,9 @@ class TradeAnalysisResult:
 def rebuild_round_trips(
     trade_log: list[dict] | list[TradeRecord],
 ) -> list[RoundTrip]:
-    from collections import defaultdict
-
-    records = [TradeRecord.from_dict(t) if isinstance(t, dict) else t for t in trade_log]
+    records = [
+        TradeRecord.from_dict(t) if isinstance(t, dict) else t for t in trade_log
+    ]
     records.sort(key=lambda r: r.date if hasattr(r.date, "strftime") else str(r.date))
 
     buys: dict[str, deque[tuple[datetime, float, int]]] = defaultdict(deque)
@@ -101,14 +103,22 @@ def rebuild_round_trips(
                 matched = min(sell_size, remaining)
                 pnl = (sell_price - t.price) * matched  # 做空PnL = 卖出价 - 买入价
                 pnl_pct = (
-                (sell_price - t.price) / sell_price if sell_price != 0 else 0.0
-            )
+                    (sell_price - t.price) / sell_price if sell_price != 0 else 0.0
+                )
                 holding_days = (date - sell_date).days
-                trips.append(RoundTrip(
-                    code=code, buy_date=sell_date, sell_date=date,
-                    buy_price=sell_price, sell_price=t.price, shares=matched,
-                    pnl=pnl, pnl_pct=pnl_pct, holding_days=holding_days,
-                ))
+                trips.append(
+                    RoundTrip(
+                        code=code,
+                        buy_date=sell_date,
+                        sell_date=date,
+                        buy_price=sell_price,
+                        sell_price=t.price,
+                        shares=matched,
+                        pnl=pnl,
+                        pnl_pct=pnl_pct,
+                        holding_days=holding_days,
+                    )
+                )
                 remaining -= matched
                 if sell_size > matched:
                     leftover = sell_size - matched
@@ -124,11 +134,19 @@ def rebuild_round_trips(
                 pnl = (t.price - buy_price) * matched
                 pnl_pct = (t.price - buy_price) / buy_price
                 holding_days = (date - buy_date).days
-                trips.append(RoundTrip(
-                    code=code, buy_date=buy_date, sell_date=date,
-                    buy_price=buy_price, sell_price=t.price, shares=matched,
-                    pnl=pnl, pnl_pct=pnl_pct, holding_days=holding_days,
-                ))
+                trips.append(
+                    RoundTrip(
+                        code=code,
+                        buy_date=buy_date,
+                        sell_date=date,
+                        buy_price=buy_price,
+                        sell_price=t.price,
+                        shares=matched,
+                        pnl=pnl,
+                        pnl_pct=pnl_pct,
+                        holding_days=holding_days,
+                    )
+                )
                 remaining -= matched
                 if buy_size > matched:
                     leftover = buy_size - matched
@@ -138,17 +156,28 @@ def rebuild_round_trips(
                 shorts[code].append((date, t.price, remaining))
                 logger.debug(
                     "Short sell %s: %d shares @ %.2f on %s",
-                    code, remaining, t.price, date,
+                    code,
+                    remaining,
+                    t.price,
+                    date,
                 )
 
     # 未回补的做空头寸记录为开放交易
     for code, short_list in shorts.items():
         for sell_date, sell_price, shares in short_list:
-            trips.append(RoundTrip(
-                code=code, buy_date=sell_date, sell_date=sell_date,
-                buy_price=sell_price, sell_price=sell_price, shares=shares,
-                pnl=0.0, pnl_pct=0.0, holding_days=0,
-            ))
+            trips.append(
+                RoundTrip(
+                    code=code,
+                    buy_date=sell_date,
+                    sell_date=sell_date,
+                    buy_price=sell_price,
+                    sell_price=sell_price,
+                    shares=shares,
+                    pnl=0.0,
+                    pnl_pct=0.0,
+                    holding_days=0,
+                )
+            )
     return trips
 
 
@@ -225,7 +254,9 @@ def analyze_trades(
     payoff = abs(avg_win / avg_loss) if avg_loss != 0 else 0.0
     expectancy = win_rate * avg_win - (1 - win_rate) * abs(avg_loss)
 
-    avg_hold = float(np.mean([t.holding_days for t in round_trips])) if round_trips else 0.0
+    avg_hold = (
+        float(np.mean([t.holding_days for t in round_trips])) if round_trips else 0.0
+    )
     avg_win_hold = float(np.mean([t.holding_days for t in wins])) if wins else 0.0
     avg_loss_hold = float(np.mean([t.holding_days for t in losses])) if losses else 0.0
 
@@ -250,12 +281,18 @@ def analyze_trades(
     pos_analysis = analyze_positions(round_trips, portfolio_values)
 
     return TradeAnalysisResult(
-        round_trips=round_trips, total_trades=total,
-        win_count=win_count, loss_count=loss_count, win_rate=win_rate,
-        avg_win_pnl_pct=avg_win, avg_loss_pnl_pct=avg_loss,
-        payoff_ratio=payoff, expectancy=expectancy,
+        round_trips=round_trips,
+        total_trades=total,
+        win_count=win_count,
+        loss_count=loss_count,
+        win_rate=win_rate,
+        avg_win_pnl_pct=avg_win,
+        avg_loss_pnl_pct=avg_loss,
+        payoff_ratio=payoff,
+        expectancy=expectancy,
         avg_holding_days=avg_hold,
-        max_consecutive_wins=max_cons_w, max_consecutive_losses=max_cons_l,
+        max_consecutive_wins=max_cons_w,
+        max_consecutive_losses=max_cons_l,
         holding_period_distribution={"short": short, "medium": medium, "long": long_h},
         avg_win_holding_days=avg_win_hold,
         avg_loss_holding_days=avg_loss_hold,

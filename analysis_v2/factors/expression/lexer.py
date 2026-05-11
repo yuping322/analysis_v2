@@ -1,16 +1,49 @@
 """MyLanguage formula lexer — tokenize formula expressions."""
+
 from __future__ import annotations
 
 import re
 
 FUNCTIONS = {
-    "REF", "SMA", "EMA", "HHV", "LLV", "SUM", "AVE", "STD",
-    "RSI", "MACD", "BBANDS", "ADX", "ATR", "MAX", "MIN",
-    "ABS", "POW", "SQRT", "LOG",
-    "MA", "DMA", "DIFF", "SLOPE", "COUNT", "EVERY", "EXIST",
-    "CROSS", "UP", "DOWN", "IF", "BETWEEN",
-    "BARSLAST", "BARSLASTCOUNT", "LN",
-    "OBV", "CCI", "KDJ", "WR", "WMA",
+    "REF",
+    "SMA",
+    "EMA",
+    "HHV",
+    "LLV",
+    "SUM",
+    "AVE",
+    "STD",
+    "RSI",
+    "MACD",
+    "BBANDS",
+    "ADX",
+    "ATR",
+    "MAX",
+    "MIN",
+    "ABS",
+    "POW",
+    "SQRT",
+    "LOG",
+    "MA",
+    "DMA",
+    "DIFF",
+    "SLOPE",
+    "COUNT",
+    "EVERY",
+    "EXIST",
+    "CROSS",
+    "UP",
+    "DOWN",
+    "IF",
+    "BETWEEN",
+    "BARSLAST",
+    "BARSLASTCOUNT",
+    "LN",
+    "OBV",
+    "CCI",
+    "KDJ",
+    "WR",
+    "WMA",
 }
 
 TOKEN_SPEC = [
@@ -25,7 +58,9 @@ TOKEN_SPEC = [
     ("MISMATCH", r"."),
 ]
 
-TOKEN_RE = re.compile("|".join(f"(?P<{name}>{pattern})" for name, pattern in TOKEN_SPEC))
+TOKEN_RE = re.compile(
+    "|".join(f"(?P<{name}>{pattern})" for name, pattern in TOKEN_SPEC)
+)
 
 
 def tokenize(expression: str) -> list[tuple[str, str]]:

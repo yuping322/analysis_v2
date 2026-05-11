@@ -1,4 +1,5 @@
 """统一表达式函数实现 — 所有表达式引擎共享的单一函数库。"""
+
 from __future__ import annotations
 
 from typing import Any
@@ -31,13 +32,13 @@ from ...indicators import (
     rsi as _ind_rsi,
 )
 from ...indicators import (
-    wr as _ind_wr,
+    vwma as _ind_vwma,
 )
 from ...indicators import (
     wma as _ind_wma,
 )
 from ...indicators import (
-    vwma as _ind_vwma,
+    wr as _ind_wr,
 )
 
 
@@ -56,6 +57,7 @@ def _ensure_series(v: Any) -> pd.Series:
 
 
 # ── 移动平均 ──
+
 
 def SMA(series: pd.Series, timeperiod: int = 30) -> pd.Series:
     timeperiod = int(_to_scalar(timeperiod))
@@ -80,13 +82,16 @@ def DMA(series: pd.Series, alpha: float | pd.Series) -> pd.Series:
     series_array = series.values if isinstance(series, pd.Series) else series
     result[0] = series_array[0]
     for i in range(1, len(series_array)):
-        result[i] = alpha_array[i] * series_array[i] + (1 - alpha_array[i]) * result[i - 1]
+        result[i] = (
+            alpha_array[i] * series_array[i] + (1 - alpha_array[i]) * result[i - 1]
+        )
     if isinstance(series, pd.Series):
         return pd.Series(result, index=series.index)
     return result
 
 
 # ── 滚动聚合 ──
+
 
 def SUM(series: pd.Series, n: int = 5) -> pd.Series:
     n = int(_to_scalar(n))
@@ -115,6 +120,7 @@ def LLV(series: pd.Series, n: int = 5) -> pd.Series:
 
 # ── 引用 / 移位 / 差分 ──
 
+
 def REF(series: pd.Series, n: int = 1) -> pd.Series:
     n = int(_to_scalar(n))
     return series.shift(n)
@@ -140,6 +146,7 @@ def SLOPE(series: pd.Series, n: int) -> pd.Series:
 
 # ── 条件 / 计数 ──
 
+
 def COUNT(condition, n: int = 5):
     n = int(_to_scalar(n))
     condition = _ensure_series(condition)
@@ -149,13 +156,17 @@ def COUNT(condition, n: int = 5):
 def EVERY(condition, n: int = 5):
     n = int(_to_scalar(n))
     condition = _ensure_series(condition)
-    return condition.rolling(window=n, min_periods=1).apply(lambda x: np.all(x), raw=True)
+    return condition.rolling(window=n, min_periods=1).apply(
+        lambda x: np.all(x), raw=True
+    )
 
 
 def EXIST(condition, n: int = 5):
     n = int(_to_scalar(n))
     condition = _ensure_series(condition)
-    return condition.rolling(window=n, min_periods=1).apply(lambda x: np.any(x), raw=True)
+    return condition.rolling(window=n, min_periods=1).apply(
+        lambda x: np.any(x), raw=True
+    )
 
 
 def BARSLAST(condition):
@@ -183,6 +194,7 @@ def BARSLASTCOUNT(condition):
 
 # ── 交叉 / 方向 ──
 
+
 def CROSS(x, y):
     x, y = _ensure_series(x), _ensure_series(y)
     return (x > y) & (x.shift(1) <= y.shift(1))
@@ -202,6 +214,7 @@ def DOWN(series, n: int = 1):
 
 # ── 条件选择 ──
 
+
 def IF(condition, true_value, false_value=0):
     condition = _ensure_series(condition)
     return pd.Series(
@@ -215,6 +228,7 @@ def BETWEEN(series, lower, upper):
 
 
 # ── 元素级数学 ──
+
 
 def MAX(series1, series2):
     return np.maximum(series1, series2)
@@ -245,6 +259,7 @@ def POW(series, n):
 
 
 # ── 技术指标（委托 indicators/ 包） ──
+
 
 def RSI(series: pd.Series, timeperiod: int = 14) -> pd.Series:
     timeperiod = int(_to_scalar(timeperiod))

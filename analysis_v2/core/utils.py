@@ -1,6 +1,7 @@
 """
 工具函数模块
 """
+
 from __future__ import annotations
 
 import logging
@@ -103,9 +104,7 @@ def extract_ohlcv(df: pd.DataFrame) -> dict[str, pd.Series]:
     return result
 
 
-def normalize_date(
-    date: str | pd.Timestamp | datetime | None
-) -> pd.Timestamp | None:
+def normalize_date(date: str | pd.Timestamp | datetime | None) -> pd.Timestamp | None:
     """
     统一日期格式
 
@@ -124,9 +123,7 @@ def normalize_date(
         raise ValueError(msg) from e
 
 
-def normalize_date_str(
-    date: str | pd.Timestamp | datetime | None
-) -> str:
+def normalize_date_str(date: str | pd.Timestamp | datetime | None) -> str:
     """
     统一日期格式为 YYYY-MM-DD 字符串
 
@@ -145,7 +142,7 @@ def normalize_date_str(
 
 
 def normalize_chinese_date(
-    date_str: str | pd.DataFrame | pd.Series
+    date_str: str | pd.DataFrame | pd.Series,
 ) -> str | pd.DataFrame | pd.Series:
     """
     将中文日期格式转换为标准 YYYY-MM-DD 格式
@@ -310,6 +307,7 @@ def calc_ttm(series: pd.Series) -> pd.Series:
     report_months = set(series.index.month)
     if report_months == {12}:
         import logging
+
         logger = logging.getLogger(__name__)
         logger.warning(
             "TTM calculation may be incorrect for annual-only data "
@@ -498,13 +496,23 @@ def trading_days(start: str, end: str) -> list[str]:
         YYYYMMDD 格式日期列表
     """
     try:
-        import duckdb
         from pathlib import Path
-        base = Path(__file__).resolve().parent.parent.parent / "data_cache" / "market_data" / "daily" / "stock_daily"
+
+        import duckdb
+
+        base = (
+            Path(__file__).resolve().parent.parent.parent
+            / "data_cache"
+            / "market_data"
+            / "daily"
+            / "stock_daily"
+        )
         if base.exists():
             with duckdb.connect() as con:
-                rows = con.execute("SELECT DISTINCT date::VARCHAR FROM read_parquet(?) WHERE date >= ? AND date <= ? ORDER BY date",
-                                   [str(base / "**" / "*.parquet"), start, end]).fetchall()
+                rows = con.execute(
+                    "SELECT DISTINCT date::VARCHAR FROM read_parquet(?) WHERE date >= ? AND date <= ? ORDER BY date",
+                    [str(base / "**" / "*.parquet"), start, end],
+                ).fetchall()
             if rows:
                 return [r[0] for r in rows]
     except Exception:
@@ -536,6 +544,7 @@ def parse_tick_row(row: pd.Series, symbol: str):
         TickEvent 或 None（解析失败）
     """
     from .types import TickEvent
+
     try:
         ts = None
 
@@ -561,11 +570,21 @@ def parse_tick_row(row: pd.Series, symbol: str):
             return None
 
         price = float(row.get("price", 0))
-        vol_col = "volume" if "volume" in row.index else ("vol" if "vol" in row.index else None)
+        vol_col = (
+            "volume"
+            if "volume" in row.index
+            else ("vol" if "vol" in row.index else None)
+        )
         volume = int(float(row[vol_col])) if vol_col else 0
-        amount = float(row.get("amount", 0)) if "amount" in row.index else price * volume
+        amount = (
+            float(row.get("amount", 0)) if "amount" in row.index else price * volume
+        )
 
-        dir_col = "direction" if "direction" in row.index else ("buyorsell" if "buyorsell" in row.index else None)
+        dir_col = (
+            "direction"
+            if "direction" in row.index
+            else ("buyorsell" if "buyorsell" in row.index else None)
+        )
         direction = "neutral"
         if dir_col:
             d = int(row[dir_col])
@@ -596,14 +615,16 @@ def bar_to_dataframe(bar) -> pd.DataFrame:
         包含 OHLCV 数据的单行 DataFrame，以 bar.timestamp 为索引
     """
     return pd.DataFrame(
-        [{
-            "open": bar.open,
-            "high": bar.high,
-            "low": bar.low,
-            "close": bar.close,
-            "volume": bar.volume,
-            "amount": bar.amount,
-        }],
+        [
+            {
+                "open": bar.open,
+                "high": bar.high,
+                "low": bar.low,
+                "close": bar.close,
+                "volume": bar.volume,
+                "amount": bar.amount,
+            }
+        ],
         index=pd.DatetimeIndex([bar.timestamp]),
     )
 

@@ -1,4 +1,5 @@
 """Transaction cost-aware rebalancing — trade calculation, scheduling, and threshold monitoring."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -74,13 +75,15 @@ def calculate_rebalancing_trades(
         impact = trade_value * config.market_impact
         cost = commission + slippage + impact
 
-        trades.append(RebalancingTrade(
-            asset=asset,
-            current_weight=cw,
-            target_weight=tw,
-            trade_amount=diff * portfolio_value,
-            trade_cost=cost,
-        ))
+        trades.append(
+            RebalancingTrade(
+                asset=asset,
+                current_weight=cw,
+                target_weight=tw,
+                trade_amount=diff * portfolio_value,
+                trade_cost=cost,
+            )
+        )
         total_turnover += abs(diff)
         total_cost += cost
 
@@ -89,7 +92,9 @@ def calculate_rebalancing_trades(
         total_cost=total_cost,
         turnover=total_turnover,
         n_trades=len(trades),
-        cost_as_pct_of_portfolio=total_cost / portfolio_value if portfolio_value > 0 else 0.0,
+        cost_as_pct_of_portfolio=total_cost / portfolio_value
+        if portfolio_value > 0
+        else 0.0,
     )
 
 
@@ -147,7 +152,14 @@ def threshold_rebalance(
         Tuple of (needs_rebalance, result_or_none)
     """
     all_assets = set(current_weights) | set(target_weights)
-    max_drift = max(abs(target_weights.get(a, 0.0) - current_weights.get(a, 0.0)) for a in all_assets) if all_assets else 0.0
+    max_drift = (
+        max(
+            abs(target_weights.get(a, 0.0) - current_weights.get(a, 0.0))
+            for a in all_assets
+        )
+        if all_assets
+        else 0.0
+    )
 
     if max_drift < config.threshold:
         return False, None

@@ -30,6 +30,7 @@ logger = logging.getLogger(__name__)
 # 自建因子加载
 # ---------------------------------------------------------------------------
 
+
 def _supply_close_and_pchg(
     df: pd.DataFrame,
     market_data_dir: str | Path = "data_cache/market_data/daily/stock_daily",
@@ -60,8 +61,10 @@ def _supply_close_and_pchg(
         close_ratio = close_non_null / n_total if n_total > 0 else 0
         logger.info(
             "close 列存在：非空 %d/%d（%.1f%%），需要补充：%s",
-            close_non_null, n_total, close_ratio * 100,
-            "是" if close_ratio < 0.8 else "否"
+            close_non_null,
+            n_total,
+            close_ratio * 100,
+            "是" if close_ratio < 0.8 else "否",
         )
         if close_ratio >= 0.8:
             # close 数据足够，直接计算 pchg（如果没有的话）
@@ -91,8 +94,12 @@ def _supply_close_and_pchg(
         return df
 
     df_price = pd.concat(price_chunks, ignore_index=True)
-    logger.info("market_data 加载完成：%d 行，日期范围 %s ~ %s",
-                len(df_price), df_price["date"].min(), df_price["date"].max())
+    logger.info(
+        "market_data 加载完成：%d 行，日期范围 %s ~ %s",
+        len(df_price),
+        df_price["date"].min(),
+        df_price["date"].max(),
+    )
 
     # 转换日期格式用于匹配
     df_price["_date_str"] = pd.to_datetime(df_price["date"]).dt.strftime("%Y-%m-%d")
@@ -124,8 +131,12 @@ def _supply_close_and_pchg(
     pchg_non_null = df["pchg"].notna().sum()
     logger.info(
         "close/pchg 补充完成：close 非空 %d/%d（%.1f%%），pchg 非空 %d/%d（%.1f%%）",
-        close_non_null, n_total, close_non_null/n_total*100,
-        pchg_non_null, n_total, pchg_non_null/n_total*100,
+        close_non_null,
+        n_total,
+        close_non_null / n_total * 100,
+        pchg_non_null,
+        n_total,
+        pchg_non_null / n_total * 100,
     )
     return df
 
@@ -277,7 +288,9 @@ def load_self_factor(
     # 从 market_data 补充 close 和 pchg（如需要）
     df = _supply_close_and_pchg(df)
 
-    logger.info("自建因子加载完成：shape=%s，stock_id 列已映射，date 列已解析", df.shape)
+    logger.info(
+        "自建因子加载完成：shape=%s，stock_id 列已映射，date 列已解析", df.shape
+    )
     return df
 
 
@@ -316,17 +329,17 @@ def load_factor_data(
     """
     if source == "self":
         return load_self_factor(self_path, self_col_mapping, self_date_dir_format)
-    elif source == "commercial":
+    if source == "commercial":
         return load_dataframe(commercial_path)
-    else:
-        raise ValueError(
-            f"不支持的 factor_source：'{source}'，支持：'self'（自建）| 'commercial'（商业）"
-        )
+    raise ValueError(
+        f"不支持的 factor_source：'{source}'，支持：'self'（自建）| 'commercial'（商业）"
+    )
 
 
 # ---------------------------------------------------------------------------
 # FactorPanel 数据容器
 # ---------------------------------------------------------------------------
+
 
 @dataclass
 class FactorPanel:
@@ -358,7 +371,9 @@ class FactorPanel:
     @property
     def n_stocks(self) -> int:
         """唯一股票数量。"""
-        return int(self.df["stock_id"].nunique()) if "stock_id" in self.df.columns else 0
+        return (
+            int(self.df["stock_id"].nunique()) if "stock_id" in self.df.columns else 0
+        )
 
     @property
     def factor_cols(self) -> list[str]:
@@ -377,6 +392,7 @@ class FactorPanel:
 # ---------------------------------------------------------------------------
 # 核心函数
 # ---------------------------------------------------------------------------
+
 
 def load_dataframe(
     path: str | Path,
@@ -466,7 +482,9 @@ def build_pit_panel(
             logger.info("正在加载周频因子目录：%s", csv_path)
             files = sorted(csv_path.glob("factors_*_all.csv"))
             if not files:
-                raise FileNotFoundError(f"目录中未找到 factors_*_all.csv 文件：{csv_path}")
+                raise FileNotFoundError(
+                    f"目录中未找到 factors_*_all.csv 文件：{csv_path}"
+                )
             logger.info("找到 %d 个周频因子文件，开始加载...", len(files))
             chunks = [pd.read_csv(f, low_memory=False) for f in files]
             df = pd.concat(chunks, ignore_index=True)
@@ -481,8 +499,7 @@ def build_pit_panel(
         if "Unnamed: 0" not in df.columns:
             if "stock_id" not in df.columns:
                 raise ValueError(
-                    "CSV 中既无 'Unnamed: 0' 列也无 'stock_id' 列，"
-                    "请检查数据文件格式。"
+                    "CSV 中既无 'Unnamed: 0' 列也无 'stock_id' 列，请检查数据文件格式。"
                 )
             logger.warning("'Unnamed: 0' 列不存在，'stock_id' 列已存在，跳过重命名。")
         else:
@@ -494,8 +511,9 @@ def build_pit_panel(
         raise ValueError("CSV 中缺少 'date' 列，请检查数据文件格式。")
 
     df["date"] = pd.to_datetime(df["date"])
-    logger.debug("'date' 列已解析为 datetime，范围：%s ~ %s",
-                 df["date"].min(), df["date"].max())
+    logger.debug(
+        "'date' 列已解析为 datetime，范围：%s ~ %s", df["date"].min(), df["date"].max()
+    )
 
     # 4. 按 [date, stock_id] 排序
     df = df.sort_values(["date", "stock_id"]).reset_index(drop=True)
@@ -576,7 +594,9 @@ def compute_tradable_mask(
         mask &= ~st_filter
         logger.info(
             "compute_tradable_mask [ST过滤]: 列='%s'，过滤 %d 行（%.2f%%）",
-            st_col, n_filtered, 100.0 * n_filtered / n_rows,
+            st_col,
+            n_filtered,
+            100.0 * n_filtered / n_rows,
         )
     else:
         logger.warning(
@@ -589,16 +609,16 @@ def compute_tradable_mask(
     # 过滤 2：停牌股票
     # ------------------------------------------------------------------
     suspended_col_candidates = ["is_suspended", "paused"]
-    suspended_col = next(
-        (c for c in suspended_col_candidates if c in df.columns), None
-    )
+    suspended_col = next((c for c in suspended_col_candidates if c in df.columns), None)
     if suspended_col is not None:
         suspended_filter = df[suspended_col].fillna(0).astype(bool)
         n_filtered = suspended_filter.sum()
         mask &= ~suspended_filter
         logger.info(
             "compute_tradable_mask [停牌过滤]: 列='%s'，过滤 %d 行（%.2f%%）",
-            suspended_col, n_filtered, 100.0 * n_filtered / n_rows,
+            suspended_col,
+            n_filtered,
+            100.0 * n_filtered / n_rows,
         )
     else:
         logger.warning(
@@ -617,7 +637,8 @@ def compute_tradable_mask(
         mask &= ~limit_filter
         logger.info(
             "compute_tradable_mask [一字板过滤]: 使用 high==low，过滤 %d 行（%.2f%%）",
-            n_filtered, 100.0 * n_filtered / n_rows,
+            n_filtered,
+            100.0 * n_filtered / n_rows,
         )
     elif "pchg" in df.columns:
         # 退而求其次：在缺少 high/low 时，只对明显接近 ±20% 的截面做保守过滤。
@@ -634,7 +655,8 @@ def compute_tradable_mask(
             "过滤 %d 行（%.2f%%）",
             pchg_limit_10pct,
             pchg_limit_20pct,
-            n_filtered, 100.0 * n_filtered / n_rows,
+            n_filtered,
+            100.0 * n_filtered / n_rows,
         )
     else:
         logger.warning(
@@ -652,23 +674,25 @@ def compute_tradable_mask(
     mask &= ~new_stock_filter
     logger.info(
         "compute_tradable_mask [新股冷启动过滤]: 阈值=%d 交易日，过滤 %d 行（%.2f%%）",
-        new_stock_cooldown_days, n_filtered, 100.0 * n_filtered / n_rows,
+        new_stock_cooldown_days,
+        n_filtered,
+        100.0 * n_filtered / n_rows,
     )
 
     # ------------------------------------------------------------------
     # 过滤 5：退市整理期
     # ------------------------------------------------------------------
     delisting_col_candidates = ["is_delisting", "delisting"]
-    delisting_col = next(
-        (c for c in delisting_col_candidates if c in df.columns), None
-    )
+    delisting_col = next((c for c in delisting_col_candidates if c in df.columns), None)
     if delisting_col is not None:
         delisting_filter = df[delisting_col].fillna(0).astype(bool)
         n_filtered = delisting_filter.sum()
         mask &= ~delisting_filter
         logger.info(
             "compute_tradable_mask [退市整理过滤]: 列='%s'，过滤 %d 行（%.2f%%）",
-            delisting_col, n_filtered, 100.0 * n_filtered / n_rows,
+            delisting_col,
+            n_filtered,
+            100.0 * n_filtered / n_rows,
         )
     else:
         logger.warning(
@@ -685,8 +709,11 @@ def compute_tradable_mask(
         logger.info(
             "compute_tradable_mask 完成：总行数=%d，可交易=%d（%.2f%%），"
             "不可交易=%d（%.2f%%）",
-            n_rows, n_tradable, 100.0 * n_tradable / n_rows,
-            n_rows - n_tradable, 100.0 * (n_rows - n_tradable) / n_rows,
+            n_rows,
+            n_tradable,
+            100.0 * n_tradable / n_rows,
+            n_rows - n_tradable,
+            100.0 * (n_rows - n_tradable) / n_rows,
         )
     else:
         logger.info("compute_tradable_mask 完成：空 DataFrame，无行需要过滤。")
@@ -715,9 +742,7 @@ def _check_disclosure_lag_status(df: pd.DataFrame) -> dict:
         - ``message`` (str)：人类可读的状态描述。
     """
     disclosure_col_candidates = ["ann_date", "announcement_date", "disclosure_date"]
-    found_col = next(
-        (c for c in disclosure_col_candidates if c in df.columns), None
-    )
+    found_col = next((c for c in disclosure_col_candidates if c in df.columns), None)
 
     financial_cols = _infer_financial_cols(df)
     n_fin = len(financial_cols)
@@ -730,10 +755,7 @@ def _check_disclosure_lag_status(df: pd.DataFrame) -> dict:
         )
     elif n_fin == 0:
         risk_level = "low"
-        message = (
-            "未找到披露日字段，但也未推断出财务类因子列，"
-            "无需时滞校验。"
-        )
+        message = "未找到披露日字段，但也未推断出财务类因子列，无需时滞校验。"
     else:
         risk_level = "high"
         message = (
@@ -1033,7 +1055,9 @@ def check_survivorship_bias(df: pd.DataFrame) -> dict:
 
     logger.info(
         "check_survivorship_bias: 总股票=%d，活跃=%d，潜在退市=%d（%.2f%%）",
-        n_total_stocks, n_active_stocks, n_potentially_delisted,
+        n_total_stocks,
+        n_active_stocks,
+        n_potentially_delisted,
         100.0 * n_potentially_delisted / n_total_stocks if n_total_stocks > 0 else 0.0,
     )
 
@@ -1061,7 +1085,9 @@ def check_survivorship_bias(df: pd.DataFrame) -> dict:
         )
         logger.info(
             "check_survivorship_bias: 潜在退市股票中，最后收益被捕获 %d/%d（%.1f%%）",
-            n_captured, n_potentially_delisted, pct_last_returns_captured,
+            n_captured,
+            n_potentially_delisted,
+            pct_last_returns_captured,
         )
     elif n_potentially_delisted > 0:
         # 无 pchg 列，无法验证
@@ -1117,14 +1143,14 @@ def check_survivorship_bias(df: pd.DataFrame) -> dict:
             )
             if ic_all is not None and ic_active is not None:
                 eps = 1e-8
-                ic_diff_pct = (
-                    abs(ic_all - ic_active) / max(abs(ic_all), eps) * 100.0
-                )
+                ic_diff_pct = abs(ic_all - ic_active) / max(abs(ic_all), eps) * 100.0
                 ic_comparison_feasible = True
                 logger.info(
                     "check_survivorship_bias [IC对比]: IC_all=%.4f，IC_active=%.4f，"
                     "差异=%.2f%%",
-                    ic_all, ic_active, ic_diff_pct,
+                    ic_all,
+                    ic_active,
+                    ic_diff_pct,
                 )
         except Exception as exc:  # pylint: disable=broad-except
             ic_skip_reason = f"IC 计算过程中发生异常：{exc}"
@@ -1263,9 +1289,7 @@ def _compute_ic_comparison(
         # 全样本 IC（Spearman）
         valid_mask = signal.notna() & pchg.notna()
         if valid_mask.sum() >= 5:
-            ic_val = float(
-                signal[valid_mask].rank().corr(pchg[valid_mask].rank())
-            )
+            ic_val = float(signal[valid_mask].rank().corr(pchg[valid_mask].rank()))
             if pd.notna(ic_val):
                 ic_all_list.append(ic_val)
 
@@ -1278,9 +1302,9 @@ def _compute_ic_comparison(
             valid_active = signal_active.notna() & pchg_active.notna()
             if valid_active.sum() >= 5:
                 ic_active_val = float(
-                    signal_active[valid_active].rank().corr(
-                        pchg_active[valid_active].rank()
-                    )
+                    signal_active[valid_active]
+                    .rank()
+                    .corr(pchg_active[valid_active].rank())
                 )
                 if pd.notna(ic_active_val):
                     ic_active_list.append(ic_active_val)
@@ -1289,7 +1313,8 @@ def _compute_ic_comparison(
         logger.warning(
             "_compute_ic_comparison: IC 列表为空（ic_all=%d 个截面，ic_active=%d 个截面），"
             "跳过 IC 对比。",
-            len(ic_all_list), len(ic_active_list),
+            len(ic_all_list),
+            len(ic_active_list),
         )
         return None, None
 
@@ -1298,7 +1323,10 @@ def _compute_ic_comparison(
 
     logger.debug(
         "_compute_ic_comparison: ic_all=%.4f（%d 个截面），ic_active=%.4f（%d 个截面）",
-        ic_all_mean, len(ic_all_list), ic_active_mean, len(ic_active_list),
+        ic_all_mean,
+        len(ic_all_list),
+        ic_active_mean,
+        len(ic_active_list),
     )
 
     return ic_all_mean, ic_active_mean
@@ -1307,6 +1335,7 @@ def _compute_ic_comparison(
 # ---------------------------------------------------------------------------
 # 内部辅助函数
 # ---------------------------------------------------------------------------
+
 
 def _count_trading_days_since_listing(df: pd.DataFrame) -> pd.Series:
     """计算每行（date, stock_id）距该股票首次出现的交易日数。
@@ -1362,7 +1391,9 @@ def _count_trading_days_since_listing(df: pd.DataFrame) -> pd.Series:
     logger.debug(
         "_count_trading_days_since_listing: 计算完成，"
         "交易日数范围 [%d, %d]，中位数 %.0f",
-        trading_days.min(), trading_days.max(), trading_days.median(),
+        trading_days.min(),
+        trading_days.max(),
+        trading_days.median(),
     )
     return trading_days
 
@@ -1377,14 +1408,29 @@ def _infer_financial_cols(df: pd.DataFrame) -> list[str]:
     # 完整映射将在 Task 3.1 的 family_map.py 中实现
     financial_keywords = [
         # basics 家族典型字段
-        "ttm", "assets", "liability", "profit", "revenue", "expense",
-        "earnings", "ebit", "ebitda", "income", "cash_flow",
+        "ttm",
+        "assets",
+        "liability",
+        "profit",
+        "revenue",
+        "expense",
+        "earnings",
+        "ebit",
+        "ebitda",
+        "income",
+        "cash_flow",
         # growth 家族
         "growth_rate",
         # pershare 家族
-        "per_share", "eps", "net_asset_per_share",
+        "per_share",
+        "eps",
+        "net_asset_per_share",
         # quality 家族
-        "roa", "roe", "ratio", "turnover_rate", "margin",
+        "roa",
+        "roe",
+        "ratio",
+        "turnover_rate",
+        "margin",
     ]
 
     exclude = {"stock_id", "date", "pchg"}

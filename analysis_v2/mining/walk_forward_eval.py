@@ -106,7 +106,9 @@ def evaluate_mined_factors(
     else:
         all_dates = data.index.sort_values()
 
-    splits = _create_splits(all_dates, config.n_splits, config.train_years, config.val_years)
+    splits = _create_splits(
+        all_dates, config.n_splits, config.train_years, config.val_years
+    )
 
     factor_results = []
     returns_panel = _compute_returns_panel(data, return_column)
@@ -158,7 +160,8 @@ def evaluate_mined_factors(
 
         n_windows = len(train_results)
         passed_windows = sum(
-            1 for i in range(n_windows)
+            1
+            for i in range(n_windows)
             if train_results[i]["ic_ir"] >= config.min_ic_ir
             and val_results[i]["ic_ir"] >= config.min_ic_ir
             and ic_drops[i] <= config.max_ic_drop

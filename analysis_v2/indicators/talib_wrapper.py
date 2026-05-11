@@ -7,15 +7,18 @@ TA-Lib 通用封装器
 - 输出统一返回 pandas Series 或 Series 元组
 - 保留原始索引
 """
+
 from __future__ import annotations
 
 try:
     import talib
     import talib.abstract
+
     _TALIB_AVAILABLE = True
 except ImportError:
     _TALIB_AVAILABLE = False
     import logging
+
     logging.getLogger(__name__).debug(
         "TA-Lib not installed, talib_wrapper functions will not be available"
     )
@@ -34,16 +37,11 @@ def _wrap_result(result, index):
 
     if isinstance(result, dict):
         # abstract 返回 dict 格式 (多输出)
-        return tuple(
-            pd.Series(v, index=index, name=k)
-            for k, v in result.items()
-        )
+        return tuple(pd.Series(v, index=index, name=k) for k, v in result.items())
 
     if isinstance(result, pd.DataFrame):
         # 多输出 DataFrame
-        return tuple(
-            result[col] for col in result.columns
-        )
+        return tuple(result[col] for col in result.columns)
 
     if isinstance(result, pd.Series):
         return result
@@ -52,8 +50,7 @@ def _wrap_result(result, index):
         if result.ndim == 1:
             return pd.Series(result, index=index)
         return tuple(
-            pd.Series(result[:, i], index=index)
-            for i in range(result.shape[1])
+            pd.Series(result[:, i], index=index) for i in range(result.shape[1])
         )
 
     return result
@@ -64,8 +61,7 @@ def create_wrapper(func_name):
 
     @wraps(getattr(talib, func_name))
     def wrapper(
-        data: pd.DataFrame | pd.Series | np.ndarray,
-        **kwargs
+        data: pd.DataFrame | pd.Series | np.ndarray, **kwargs
     ) -> pd.Series | tuple:
         index = None
         if isinstance(data, (pd.Series, pd.DataFrame)):
@@ -83,7 +79,9 @@ def create_wrapper(func_name):
             raise type(e)(f"talib_{func_name} error: {e}") from e
 
     wrapper.__name__ = f"talib_{func_name}"
-    wrapper.__doc__ = f"TA-Lib {func_name} wrapper\n\nOriginal: {getattr(talib, func_name).__doc__}"
+    wrapper.__doc__ = (
+        f"TA-Lib {func_name} wrapper\n\nOriginal: {getattr(talib, func_name).__doc__}"
+    )
 
     return wrapper
 
@@ -93,7 +91,8 @@ def create_wrapper(func_name):
 if _TALIB_AVAILABLE:
     # 获取所有 TA-Lib 函数名 (排除内部函数和常量)
     _talib_functions = [
-        name for name in dir(talib)
+        name
+        for name in dir(talib)
         if not name.startswith("_")
         and callable(getattr(talib, name))
         and "talib" in str(getattr(talib, name).__module__)

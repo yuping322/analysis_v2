@@ -5,6 +5,7 @@
 上涨下跌比（UpDownRatio）和肥尾比率（TailRatio）等因子。
 基于 5 分钟收益率计算。
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -71,7 +72,9 @@ class ReturnRangeRatioFactor(FactorBase):
 
     name = "return_range_ratio"
     category = "intraday"
-    description = "涨跌区间比 (Return Range Ratio)，收盘价波动范围占全天高低点范围的比例"
+    description = (
+        "涨跌区间比 (Return Range Ratio)，收盘价波动范围占全天高低点范围的比例"
+    )
     detail = (
         "数据来源：基于 AKShare 获取的 5 分钟 K 线数据（get_stock_minute），"
         "使用 close、high 和 low 列。\n"
@@ -189,7 +192,9 @@ class TailRatioFactor(FactorBase):
 
     name = "tail_ratio"
     category = "intraday"
-    description = "肥尾比率 (Tail Ratio)，95分位绝对值与5分位绝对值之比，衡量尾部不对称性"
+    description = (
+        "肥尾比率 (Tail Ratio)，95分位绝对值与5分位绝对值之比，衡量尾部不对称性"
+    )
     detail = (
         "数据来源：基于 AKShare 获取的 5 分钟 K 线数据（get_stock_minute），"
         "使用 close 价格序列。\n"

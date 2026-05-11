@@ -17,11 +17,14 @@ def test_position_analysis_result():
 
 def test_compute_top_n_concentration():
     snapshots = [
-        HoldingSnapshot(date="2024-01-01", holdings=[
-            HoldingEntry(code="A", weight=0.5, shares=500),
-            HoldingEntry(code="B", weight=0.3, shares=300),
-            HoldingEntry(code="C", weight=0.2, shares=200),
-        ]),
+        HoldingSnapshot(
+            date="2024-01-01",
+            holdings=[
+                HoldingEntry(code="A", weight=0.5, shares=500),
+                HoldingEntry(code="B", weight=0.3, shares=300),
+                HoldingEntry(code="C", weight=0.2, shares=200),
+            ],
+        ),
     ]
     result = compute_top_n_concentration(snapshots, n=2)
     assert abs(result.iloc[0] - 0.8) < 0.01
@@ -29,14 +32,20 @@ def test_compute_top_n_concentration():
 
 def test_compute_concentration_series():
     snapshots = [
-        HoldingSnapshot(date="2024-01-01", holdings=[
-            HoldingEntry(code="A", weight=0.5, shares=500),
-            HoldingEntry(code="B", weight=0.5, shares=500),
-        ]),
-        HoldingSnapshot(date="2024-01-02", holdings=[
-            HoldingEntry(code="A", weight=0.6, shares=600),
-            HoldingEntry(code="B", weight=0.4, shares=400),
-        ]),
+        HoldingSnapshot(
+            date="2024-01-01",
+            holdings=[
+                HoldingEntry(code="A", weight=0.5, shares=500),
+                HoldingEntry(code="B", weight=0.5, shares=500),
+            ],
+        ),
+        HoldingSnapshot(
+            date="2024-01-02",
+            holdings=[
+                HoldingEntry(code="A", weight=0.6, shares=600),
+                HoldingEntry(code="B", weight=0.4, shares=400),
+            ],
+        ),
     ]
     hhi, eff_n = compute_concentration_series(snapshots)
     assert len(hhi) == 2
@@ -44,13 +53,19 @@ def test_compute_concentration_series():
 
 def test_compute_position_count():
     snapshots = [
-        HoldingSnapshot(date="2024-01-01", holdings=[
-            HoldingEntry(code="A", weight=0.5, shares=500),
-            HoldingEntry(code="B", weight=0.5, shares=500),
-        ]),
-        HoldingSnapshot(date="2024-01-02", holdings=[
-            HoldingEntry(code="A", weight=1.0, shares=1000),
-        ]),
+        HoldingSnapshot(
+            date="2024-01-01",
+            holdings=[
+                HoldingEntry(code="A", weight=0.5, shares=500),
+                HoldingEntry(code="B", weight=0.5, shares=500),
+            ],
+        ),
+        HoldingSnapshot(
+            date="2024-01-02",
+            holdings=[
+                HoldingEntry(code="A", weight=1.0, shares=1000),
+            ],
+        ),
     ]
     result = compute_position_count(snapshots)
     assert len(result) == 2

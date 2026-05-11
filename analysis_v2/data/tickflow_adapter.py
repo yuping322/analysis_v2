@@ -6,6 +6,7 @@
 需要安装 tickflow: pip install tickflow
 需要设置环境变量 TICKFLOW_API_KEY 或在 analysis_v2/core/config.py 中配置 TICKFLOW_API_KEY。
 """
+
 from __future__ import annotations
 
 import logging
@@ -27,6 +28,7 @@ from .abstract_data_source import (
 # ===========================================================================
 # TickFlow 会员级别与速率限制
 # ===========================================================================
+
 
 class TickFlowTier:
     FREE = "free"
@@ -53,12 +55,14 @@ class TieredRateLimiter:
     def wait(self):
         time.sleep(self.delay)
 
+
 logger = logging.getLogger(__name__)
 
 
 # ===========================================================================
 # TickFlowClient - API 客户端
 # ===========================================================================
+
 
 class TickFlowClient:
     """TickFlow API 客户端（单例模式）
@@ -78,6 +82,7 @@ class TickFlowClient:
     def _init(self):
         try:
             from tickflow import TickFlow
+
             if TICKFLOW_API_KEY:
                 self._tf = TickFlow(api_key=TICKFLOW_API_KEY)
                 self._use_free = False
@@ -115,6 +120,7 @@ class TickFlowClient:
 # ===========================================================================
 # Symbol 转换工具
 # ===========================================================================
+
 
 def _symbol_to_tickflow(symbol: str) -> str:
     """将内部 symbol 格式转换为 TickFlow 格式
@@ -172,6 +178,7 @@ def _symbol_from_tickflow(symbol: str) -> str:
 # TickFlowDataSource - 数据源实现
 # ===========================================================================
 
+
 class TickFlowDataSource(AbstractDataSource):
     """TickFlow 数据源实现
 
@@ -188,7 +195,9 @@ class TickFlowDataSource(AbstractDataSource):
 
     def _require_available(self):
         if not self._available:
-            raise RuntimeError("TickFlow SDK 未安装或不可用，请运行: pip install tickflow")
+            raise RuntimeError(
+                "TickFlow SDK 未安装或不可用，请运行: pip install tickflow"
+            )
 
     def _normalize_symbol(self, symbol: str) -> str:
         """标准化股票代码：去掉交易所后缀，只保留数字部分"""
@@ -215,7 +224,9 @@ class TickFlowDataSource(AbstractDataSource):
             return _symbol_to_tickflow(symbol)
         return _symbol_to_tickflow(symbol)
 
-    def _set_datetime_index(self, df: pd.DataFrame, date_col: str = "date") -> pd.DataFrame:
+    def _set_datetime_index(
+        self, df: pd.DataFrame, date_col: str = "date"
+    ) -> pd.DataFrame:
         """将指定日期列设为 DatetimeIndex"""
         if df is None or df.empty:
             return pd.DataFrame()
@@ -263,7 +274,9 @@ class TickFlowDataSource(AbstractDataSource):
                 kwargs["count"] = count
             else:
                 if start_date:
-                    kwargs["start_time"] = int(pd.Timestamp(start_date).timestamp() * 1000)
+                    kwargs["start_time"] = int(
+                        pd.Timestamp(start_date).timestamp() * 1000
+                    )
                 if end_date:
                     kwargs["end_time"] = int(pd.Timestamp(end_date).timestamp() * 1000)
                 if count is not None:
@@ -274,8 +287,18 @@ class TickFlowDataSource(AbstractDataSource):
             for tf_sym, df in result_dict.items():
                 orig_sym = symbol_map.get(tf_sym, tf_sym)
                 if df is not None and not df.empty:
-                    col_map = {"open":"open","high":"high","low":"low","close":"close","volume":"volume","amount":"amount","trade_date":"date"}
-                    df = df.rename(columns={k:v for k,v in col_map.items() if k in df.columns})
+                    col_map = {
+                        "open": "open",
+                        "high": "high",
+                        "low": "low",
+                        "close": "close",
+                        "volume": "volume",
+                        "amount": "amount",
+                        "trade_date": "date",
+                    }
+                    df = df.rename(
+                        columns={k: v for k, v in col_map.items() if k in df.columns}
+                    )
                     if "date" not in df.columns and "trade_date" in df.columns:
                         df["date"] = df["trade_date"]
                     if "date" in df.columns:
@@ -308,7 +331,9 @@ class TickFlowDataSource(AbstractDataSource):
                     "as_dataframe": True,
                 }
                 if start_date:
-                    kwargs["start_time"] = int(pd.Timestamp(start_date).timestamp() * 1000)
+                    kwargs["start_time"] = int(
+                        pd.Timestamp(start_date).timestamp() * 1000
+                    )
                 if end_date:
                     kwargs["end_time"] = int(pd.Timestamp(end_date).timestamp() * 1000)
                 if count is not None:
@@ -330,7 +355,9 @@ class TickFlowDataSource(AbstractDataSource):
                 "trade_date": "date",
                 "timestamp": "timestamp",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
 
             # 确保必要列存在
             if "date" not in df.columns and "trade_date" in df.columns:
@@ -344,7 +371,9 @@ class TickFlowDataSource(AbstractDataSource):
                     return pd.DataFrame()
 
             df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume", "amount"])
+            df = self._to_numeric_cols(
+                df, ["open", "high", "low", "close", "volume", "amount"]
+            )
 
             require_columns(df, "open", "high", "low", "close", "amount")
             vol_col = get_optional_columns(df, list(VOLUME_ALIASES))
@@ -398,17 +427,26 @@ class TickFlowDataSource(AbstractDataSource):
                 df = df[df["date"].dt.date == date_ts.date()]
 
             col_map = {
-                "open": "open", "high": "high", "low": "low", "close": "close",
-                "volume": "volume", "amount": "amount", "trade_date": "date",
+                "open": "open",
+                "high": "high",
+                "low": "low",
+                "close": "close",
+                "volume": "volume",
+                "amount": "amount",
+                "trade_date": "date",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
 
             if "date" not in df.columns and "timestamp" in df.columns:
                 df["date"] = pd.to_datetime(df["timestamp"], unit="ms")
 
             if "date" in df.columns:
                 df = self._set_datetime_index(df, "date")
-                df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume", "amount"])
+                df = self._to_numeric_cols(
+                    df, ["open", "high", "low", "close", "volume", "amount"]
+                )
 
             return df
         except Exception as e:
@@ -479,7 +517,9 @@ class TickFlowDataSource(AbstractDataSource):
                 "roe_diluted": "roe",
                 "eps_basic": "eps",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
 
             if "date" not in df.columns:
                 return pd.DataFrame()
@@ -567,7 +607,9 @@ class TickFlowDataSource(AbstractDataSource):
                 "net_invest_cash_flow": "net_invest_cash_flow",
                 "net_financing_cash_flow": "net_finance_cash_flow",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
 
             if "date" not in df.columns:
                 return pd.DataFrame()
@@ -581,7 +623,9 @@ class TickFlowDataSource(AbstractDataSource):
                 df = df.tail(4)
 
             # 转换数值类型
-            numeric_cols = [c for c in df.columns if c not in {"symbol", "date", "announce_date"}]
+            numeric_cols = [
+                c for c in df.columns if c not in {"symbol", "date", "announce_date"}
+            ]
             df = self._to_numeric_cols(df, numeric_cols)
 
             return df.sort_index()
@@ -626,7 +670,9 @@ class TickFlowDataSource(AbstractDataSource):
                 "revenue_yoy": "revenue_yoy",
                 "net_income_yoy": "net_income_yoy",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
 
             if "date" not in df.columns:
                 return pd.DataFrame()
@@ -638,7 +684,9 @@ class TickFlowDataSource(AbstractDataSource):
             if end_date:
                 df = df[df.index <= pd.Timestamp(end_date)]
 
-            numeric_cols = [c for c in df.columns if c not in {"symbol", "date", "announce_date"}]
+            numeric_cols = [
+                c for c in df.columns if c not in {"symbol", "date", "announce_date"}
+            ]
             df = self._to_numeric_cols(df, numeric_cols)
 
             return df.sort_index()
@@ -684,7 +732,9 @@ class TickFlowDataSource(AbstractDataSource):
                 kwargs["count"] = count
             else:
                 if start_date:
-                    kwargs["start_time"] = int(pd.Timestamp(start_date).timestamp() * 1000)
+                    kwargs["start_time"] = int(
+                        pd.Timestamp(start_date).timestamp() * 1000
+                    )
                 if end_date:
                     kwargs["end_time"] = int(pd.Timestamp(end_date).timestamp() * 1000)
                 if count is not None:
@@ -696,10 +746,17 @@ class TickFlowDataSource(AbstractDataSource):
                 return pd.DataFrame()
 
             col_map = {
-                "open": "open", "high": "high", "low": "low", "close": "close",
-                "volume": "volume", "amount": "amount", "trade_date": "date",
+                "open": "open",
+                "high": "high",
+                "low": "low",
+                "close": "close",
+                "volume": "volume",
+                "amount": "amount",
+                "trade_date": "date",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
 
             if "date" not in df.columns and "timestamp" in df.columns:
                 df["date"] = pd.to_datetime(df["timestamp"], unit="ms")
@@ -708,7 +765,9 @@ class TickFlowDataSource(AbstractDataSource):
                 return pd.DataFrame()
 
             df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume", "amount"])
+            df = self._to_numeric_cols(
+                df, ["open", "high", "low", "close", "volume", "amount"]
+            )
 
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
@@ -768,7 +827,13 @@ class TickFlowDataSource(AbstractDataSource):
         Note: TickFlow 不提供行业分类信息，返回空 DataFrame。
         """
         logger.warning("TickFlow does not provide industry classification")
-        return pd.DataFrame({"symbol": symbols, "industry": [None] * len(symbols), "industry_code": [None] * len(symbols)})
+        return pd.DataFrame(
+            {
+                "symbol": symbols,
+                "industry": [None] * len(symbols),
+                "industry_code": [None] * len(symbols),
+            }
+        )
 
     # =========================================================================
     # 5. 宏观与情绪数据
@@ -816,7 +881,9 @@ class TickFlowDataSource(AbstractDataSource):
                 "volume": "volume",
                 "amount": "amount",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
 
             # 从 ext 字段提取额外信息
             if "ext.name" in df.columns:
@@ -930,7 +997,9 @@ class TickFlowDataSource(AbstractDataSource):
             if not end_date:
                 end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
             if not start_date:
-                start_date = (pd.Timestamp(end_date) - pd.Timedelta(days=365)).strftime("%Y-%m-%d")
+                start_date = (pd.Timestamp(end_date) - pd.Timedelta(days=365)).strftime(
+                    "%Y-%m-%d"
+                )
 
             df = self._client.tf.klines.get(
                 "000300.SH",
@@ -979,8 +1048,12 @@ class TickFlowDataSource(AbstractDataSource):
                 "name": inst.get("name") if isinstance(inst, dict) else None,
                 "industry": ext.get("industry") if isinstance(ext, dict) else None,
                 "list_date": ext.get("listing_date") if isinstance(ext, dict) else None,
-                "delist_date": ext.get("delisting_date") if isinstance(ext, dict) else None,
-                "special_name": ext.get("special_treatment") if isinstance(ext, dict) else None,
+                "delist_date": ext.get("delisting_date")
+                if isinstance(ext, dict)
+                else None,
+                "special_name": ext.get("special_treatment")
+                if isinstance(ext, dict)
+                else None,
                 "exchange": inst.get("exchange") if isinstance(inst, dict) else None,
                 "type": inst.get("type") if isinstance(inst, dict) else None,
             }
@@ -1022,7 +1095,9 @@ class TickFlowDataSource(AbstractDataSource):
         logger.warning("TickFlow does not support dragon tiger list")
         return pd.DataFrame()
 
-    def get_dragon_tiger_summary(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_dragon_tiger_summary(
+        self, symbol, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         logger.warning("TickFlow does not support dragon tiger summary")
         return pd.DataFrame()
 
@@ -1058,7 +1133,9 @@ class TickFlowDataSource(AbstractDataSource):
         logger.warning("TickFlow does not support equity pledge data")
         return pd.DataFrame()
 
-    def get_restricted_release(self, symbol=None, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_restricted_release(
+        self, symbol=None, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         logger.warning("TickFlow does not support restricted release data")
         return pd.DataFrame()
 
@@ -1066,19 +1143,27 @@ class TickFlowDataSource(AbstractDataSource):
         logger.warning("TickFlow does not support goodwill data")
         return pd.DataFrame()
 
-    def get_repurchase_data(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_repurchase_data(
+        self, symbol, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         logger.warning("TickFlow does not support repurchase data")
         return pd.DataFrame()
 
-    def get_performance_forecast(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_performance_forecast(
+        self, symbol, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         logger.warning("TickFlow does not support performance forecast data")
         return pd.DataFrame()
 
-    def get_performance_express(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_performance_express(
+        self, symbol, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         logger.warning("TickFlow does not support performance express data")
         return pd.DataFrame()
 
-    def get_institutional_research(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_institutional_research(
+        self, symbol, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         logger.warning("TickFlow does not support institutional research data")
         return pd.DataFrame()
 
@@ -1114,7 +1199,9 @@ class TickFlowDataSource(AbstractDataSource):
         logger.warning("TickFlow does not support ETF list directly")
         return pd.DataFrame()
 
-    def get_etf_hist(self, symbol, start_date=None, end_date=None, count=None) -> pd.DataFrame:
+    def get_etf_hist(
+        self, symbol, start_date=None, end_date=None, count=None
+    ) -> pd.DataFrame:
         """获取ETF历史行情，复用 get_stock_daily 逻辑"""
         return self.get_stock_daily(symbol, start_date, end_date, count)
 
@@ -1126,7 +1213,9 @@ class TickFlowDataSource(AbstractDataSource):
         logger.warning("TickFlow does not support convertible bond list")
         return pd.DataFrame()
 
-    def get_convert_bond_hist(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_convert_bond_hist(
+        self, symbol, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         """获取可转债历史行情，复用 get_stock_daily 逻辑"""
         return self.get_stock_daily(symbol, start_date, end_date)
 
@@ -1182,11 +1271,15 @@ class TickFlowDataSource(AbstractDataSource):
         logger.warning("TickFlow does not support foreign trade data")
         return pd.DataFrame()
 
-    def get_currency_exchange_rate(self, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_currency_exchange_rate(
+        self, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         logger.warning("TickFlow does not support currency exchange rate data")
         return pd.DataFrame()
 
-    def get_macro_series(self, indicators, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_macro_series(
+        self, indicators, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         logger.warning("TickFlow does not support macro series data")
         return pd.DataFrame()
 
@@ -1194,18 +1287,26 @@ class TickFlowDataSource(AbstractDataSource):
     # 12. 股东深度
     # =========================================================================
 
-    def get_top_shareholders(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_top_shareholders(
+        self, symbol, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         logger.warning("TickFlow does not support top shareholders data")
         return pd.DataFrame()
 
-    def get_top10_float_shareholders(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_top10_float_shareholders(
+        self, symbol, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         logger.warning("TickFlow does not support top10 float shareholders data")
         return pd.DataFrame()
 
-    def get_institution_holdings(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_institution_holdings(
+        self, symbol, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         logger.warning("TickFlow does not support institution holdings data")
         return pd.DataFrame()
 
-    def get_shareholder_changes(self, symbol, start_date=None, end_date=None) -> pd.DataFrame:
+    def get_shareholder_changes(
+        self, symbol, start_date=None, end_date=None
+    ) -> pd.DataFrame:
         logger.warning("TickFlow does not support shareholder changes data")
         return pd.DataFrame()

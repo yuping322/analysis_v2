@@ -10,6 +10,7 @@
   - balance sheet 有 total_liabilities, current_liabilities, 但缺 non_current_liabilities
     用 total_liabilities - current_liabilities 近似
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -19,7 +20,9 @@ from analysis_v2.core.utils import safe_divide
 from analysis_v2.factors.base import FactorBase, FactorRegistry
 
 
-def _get_balance_with_non_current(data_source, symbol: str, end_date: str | None = None):
+def _get_balance_with_non_current(
+    data_source, symbol: str, end_date: str | None = None
+):
     """获取资产负债表, 自动补齐 non_current_liabilities 字段"""
     balance = data_source.get_financial(symbol, table="balance", period="quarterly")
     if balance.empty:
@@ -27,12 +30,18 @@ def _get_balance_with_non_current(data_source, symbol: str, end_date: str | None
 
     # 字段映射
     field_map = {
-        "资产总计": "total_assets", "负债合计": "total_liabilities",
-        "股东权益合计": "total_equity", "所有者权益合计": "total_equity",
-        "流动资产合计": "current_assets", "流动资产": "current_assets",
-        "流动负债合计": "current_liabilities", "流动负债": "current_liabilities",
-        "存货": "inventory", "应收账款": "accounts_receivable",
-        "货币资金": "cash_equivalents", "长期借款": "long_term_debt",
+        "资产总计": "total_assets",
+        "负债合计": "total_liabilities",
+        "股东权益合计": "total_equity",
+        "所有者权益合计": "total_equity",
+        "流动资产合计": "current_assets",
+        "流动资产": "current_assets",
+        "流动负债合计": "current_liabilities",
+        "流动负债": "current_liabilities",
+        "存货": "inventory",
+        "应收账款": "accounts_receivable",
+        "货币资金": "cash_equivalents",
+        "长期借款": "long_term_debt",
         "应付债券": "bonds_payable",
     }
     for old, new in field_map.items():
@@ -85,11 +94,15 @@ class PriceNoFQFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", 300)
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=count, adjust="none")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=count, adjust="none"
+        )
         if df.empty:
             return pd.Series(dtype=float)
         close = pd.to_numeric(df["close"], errors="coerce")
-        close.index = pd.to_datetime(df["date"]) if "date" in df.columns else close.index
+        close.index = (
+            pd.to_datetime(df["date"]) if "date" in df.columns else close.index
+        )
         if end_date:
             close = close[close.index <= pd.Timestamp(end_date)]
         return close
@@ -117,14 +130,20 @@ class IsLimitFactor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         try:
             count = kwargs.get("count", 60)
-            df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=count)
+            df = self.data_source.get_stock_daily(
+                symbol, end_date=end_date, count=count
+            )
             if df.empty:
                 return pd.Series(dtype=float)
             result = pd.Series(0.0, index=pd.to_datetime(df["date"]), dtype=float)
 
             limit_df = self.data_source.get_limit_list(symbol, end_date=end_date)
             if limit_df is not None and not limit_df.empty:
-                limit_dates = pd.to_datetime(limit_df["trade_date" if "trade_date" in limit_df.columns else "date"])
+                limit_dates = pd.to_datetime(
+                    limit_df[
+                        "trade_date" if "trade_date" in limit_df.columns else "date"
+                    ]
+                )
                 result.loc[limit_dates] = 1.0
 
             if end_date:
@@ -140,13 +159,15 @@ class IsLimitFactor(FactorBase):
 @FactorRegistry.register("market_leverage", aliases=["市场杠杆", "MLEV_alt"])
 class MarketLeverageFactor(FactorBase):
     """市场杠杆 — 非流动负债/(非流动负债+总市值)
-    
+
     non_current_liabilities 从 balance sheet 通过 total_liabilities - current_liabilities 近似
     """
 
     name = "market_leverage"
     category = "financial"
-    description = "市场杠杆: non_current_liabilities / (non_current_liabilities + market_cap)"
+    description = (
+        "市场杠杆: non_current_liabilities / (non_current_liabilities + market_cap)"
+    )
     detail = (
         "数据来源：资产负债表（balance）、估值数据（valuation）\n"
         "构造/计算方法：非流动负债 / (非流动负债 + 总市值)\n"

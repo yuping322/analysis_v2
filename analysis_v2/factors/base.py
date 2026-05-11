@@ -1,6 +1,7 @@
 """
 因子计算基类与注册表
 """
+
 from __future__ import annotations
 
 import ast
@@ -130,7 +131,11 @@ class FactorBase(ABC):
         """
 
     def compute_batch(
-        self, symbols: list[str], end_date: str | None = None, _serial: bool = False, **kwargs
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        _serial: bool = False,
+        **kwargs,
     ) -> pd.DataFrame:
         """
         批量计算因子值（默认实现为循环调用 compute）
@@ -161,6 +166,7 @@ class FactorBase(ABC):
         errors = []
         error_lock = threading.Lock()
         from ..data.abstract_data_source import DataSourceContext
+
         _main_ds = DataSourceContext.get_data_source()
 
         def _compute_one(sym: str):
@@ -255,7 +261,12 @@ class FactorBase(ABC):
                 df = pd.DataFrame(symbol_dict)
                 dups = df.index.duplicated(keep="last")
                 if dups.any():
-                    logger.warning("Factor '%s' col '%s': dropping %d duplicate index entries", self.name, col_name, dups.sum())
+                    logger.warning(
+                        "Factor '%s' col '%s': dropping %d duplicate index entries",
+                        self.name,
+                        col_name,
+                        dups.sum(),
+                    )
                     df = df.loc[~dups]
                 df.columns = [f"{col_name}_{c}" for c in df.columns]
                 frames.append(df)
@@ -272,7 +283,12 @@ class FactorBase(ABC):
                 s = pd.Series(series, name=symbol)
             dups = s.index.duplicated(keep="last")
             if dups.any():
-                logger.warning("Factor '%s' symbol '%s': dropping %d duplicate index entries", self.name, symbol, dups.sum())
+                logger.warning(
+                    "Factor '%s' symbol '%s': dropping %d duplicate index entries",
+                    self.name,
+                    symbol,
+                    dups.sum(),
+                )
                 s = s[~dups]
             series_list.append(s)
 
@@ -282,7 +298,11 @@ class FactorBase(ABC):
         concatenated = pd.concat(series_list, axis=1, sort=False)
         dups = concatenated.index.duplicated(keep="last")
         if dups.any():
-            logger.warning("Factor '%s': dropping %d duplicate index entries from concatenated result", self.name, dups.sum())
+            logger.warning(
+                "Factor '%s': dropping %d duplicate index entries from concatenated result",
+                self.name,
+                dups.sum(),
+            )
             concatenated = concatenated.loc[~dups]
         try:
             concatenated = concatenated.sort_index()
@@ -515,7 +535,18 @@ class ExpressionFactor(FactorBase):
 
         # Inject all available dataframe columns so expression factors can
         # reference other computed factor columns (e.g. volatility_20).
-        _reserved = {"context", "df", "np", "result", "self", "eval", "exec", "compile", "globals", "locals"}
+        _reserved = {
+            "context",
+            "df",
+            "np",
+            "result",
+            "self",
+            "eval",
+            "exec",
+            "compile",
+            "globals",
+            "locals",
+        }
         for col in df.columns:
             if col not in context and col not in _reserved:
                 context[col] = df[col]
@@ -583,7 +614,7 @@ class FactorRegistry:
         factor_or_cls=None,
         aliases: list[str] | None = None,
         **kwargs,
-    ) -> "FactorBase | type":
+    ) -> FactorBase | type:
         """
         统一注册入口
 
@@ -737,7 +768,9 @@ class FactorRegistry:
 
         with cls._lock:
             if name in cls.__factors:
-                logger.debug("Expression factor '%s' already registered, overwriting", name)
+                logger.debug(
+                    "Expression factor '%s' already registered, overwriting", name
+                )
             cls.__factors[name] = factor
             if name.lower() != name:
                 cls._register_alias_locked(name.lower(), name)
@@ -789,7 +822,12 @@ class FactorRegistry:
 
     @classmethod
     def compute_batch(
-        cls, name: str, symbols: list[str], end_date: str | None = None, _serial: bool = False, **kwargs
+        cls,
+        name: str,
+        symbols: list[str],
+        end_date: str | None = None,
+        _serial: bool = False,
+        **kwargs,
     ) -> pd.DataFrame:
         """
         批量计算指定因子
@@ -797,7 +835,9 @@ class FactorRegistry:
         factor = cls.get(name)
         if factor is None:
             raise ValueError(f"Unknown factor: {name}")
-        return factor.compute_batch(symbols, end_date=end_date, _serial=_serial, **kwargs)
+        return factor.compute_batch(
+            symbols, end_date=end_date, _serial=_serial, **kwargs
+        )
 
     @classmethod
     def compute_factors_batch(
@@ -827,13 +867,14 @@ class FactorRegistry:
         errors = []
         _lock = threading.Lock()
         from ..data.abstract_data_source import DataSourceContext
+
         _main_ds = DataSourceContext.get_data_source()
 
         def _comp(name):
             try:
                 DataSourceContext.set_data_source(_main_ds)
                 kwargs_ = dict(kwargs)
-                kwargs_['_serial'] = _serial
+                kwargs_["_serial"] = _serial
                 df = cls.compute_batch(name, symbols, end_date=end_date, **kwargs_)
                 with _lock:
                     results[name] = df
@@ -841,7 +882,9 @@ class FactorRegistry:
                 with _lock:
                     results[name] = pd.DataFrame()
                     if collect_errors:
-                        errors.append({"factor": name, "symbol": "ALL", "error": str(e)})
+                        errors.append(
+                            {"factor": name, "symbol": "ALL", "error": str(e)}
+                        )
 
         n = len(names)
         if n <= 4:
@@ -849,6 +892,7 @@ class FactorRegistry:
                 _comp(name)
         else:
             from concurrent.futures import ThreadPoolExecutor, as_completed
+
             nw = min(n, 8)
             with ThreadPoolExecutor(max_workers=nw) as ex:
                 fs = [ex.submit(_comp, name) for name in names]

@@ -43,7 +43,9 @@ class PositionAnalysisResult:
 def compute_holdings_snapshot(
     trade_log: list[dict] | list[TradeRecord],
 ) -> list[HoldingSnapshot]:
-    records = [TradeRecord.from_dict(t) if isinstance(t, dict) else t for t in trade_log]
+    records = [
+        TradeRecord.from_dict(t) if isinstance(t, dict) else t for t in trade_log
+    ]
     records.sort(key=lambda r: r.date if hasattr(r.date, "strftime") else str(r.date))
 
     dates: dict[str, dict[str, float]] = {}
@@ -67,10 +69,15 @@ def compute_holdings_snapshot(
         total = sum(abs(v) for v in holdings.values())
         if total == 0:
             continue
-        snapshots.append(HoldingSnapshot(
-            date=date,
-            holdings=[HoldingEntry(code=k, weight=abs(v) / total, shares=abs(v)) for k, v in holdings.items()],
-        ))
+        snapshots.append(
+            HoldingSnapshot(
+                date=date,
+                holdings=[
+                    HoldingEntry(code=k, weight=abs(v) / total, shares=abs(v))
+                    for k, v in holdings.items()
+                ],
+            )
+        )
     return snapshots
 
 
@@ -119,7 +126,13 @@ def compute_turnover_series(
         current = {h.code: h.weight for h in s.holdings}
         if prev_weights:
             all_codes = set(prev_weights) | set(current)
-            turnover = sum(abs(current.get(c, 0.0) - prev_weights.get(c, 0.0)) for c in all_codes) / 2.0
+            turnover = (
+                sum(
+                    abs(current.get(c, 0.0) - prev_weights.get(c, 0.0))
+                    for c in all_codes
+                )
+                / 2.0
+            )
             dates.append(s.date)
             turnovers.append(turnover)
         prev_weights = current
@@ -192,9 +205,13 @@ def analyze_positions_from_snapshots(
         net_exposure_series=net_series,
         avg_position_count=float(pos_count.mean()) if not pos_count.empty else 0.0,
         avg_concentration=float(conc_series.mean()) if not conc_series.empty else 0.0,
-        avg_turnover=float(turnover_series.mean()) if not turnover_series.empty else 0.0,
+        avg_turnover=float(turnover_series.mean())
+        if not turnover_series.empty
+        else 0.0,
         max_concentration=float(conc_series.max()) if not conc_series.empty else 0.0,
-        max_top5_concentration=float(top5_series.max()) if not top5_series.empty else 0.0,
+        max_top5_concentration=float(top5_series.max())
+        if not top5_series.empty
+        else 0.0,
         sector_concentration=sector_conc,
     )
 

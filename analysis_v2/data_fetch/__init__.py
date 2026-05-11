@@ -3,6 +3,7 @@
 数据下载功能已迁移至 data_download/。
 此模块保留用于向后兼容，新代码请直接使用 data_download。
 """
+
 from __future__ import annotations
 
 from ..data_download.fetcher import DataFetcher

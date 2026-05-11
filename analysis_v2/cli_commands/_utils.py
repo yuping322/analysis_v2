@@ -1,4 +1,5 @@
 """Shared CLI utilities: table formatting, JSON/human output, result rendering."""
+
 from __future__ import annotations
 
 import json
@@ -60,7 +61,9 @@ def _to_json(result: Any) -> str:
     from analysis_v2.factors.api.result import FactorResult
 
     if isinstance(result, pd.DataFrame):
-        return result.reset_index().to_json(orient="records", indent=2, date_format="iso")
+        return result.reset_index().to_json(
+            orient="records", indent=2, date_format="iso"
+        )
     if isinstance(result, FactorResult):
         out = {}
         df_wide = result.to_wide()
@@ -74,7 +77,11 @@ def _to_json(result: Any) -> str:
             out["summary"] = summary.to_dict(orient="records")
         return json.dumps(out, indent=2, ensure_ascii=False)
     if isinstance(result, pd.Series):
-        return result.to_frame().reset_index().to_json(orient="records", indent=2, date_format="iso")
+        return (
+            result.to_frame()
+            .reset_index()
+            .to_json(orient="records", indent=2, date_format="iso")
+        )
     return json.dumps(result, indent=2, ensure_ascii=False, default=str)
 
 
@@ -200,7 +207,9 @@ def read_single_factor(
     factor = FactorRegistry.get(factor_name)
     if factor is None:
         logging.getLogger("cli").error("Factor '%s' not found", factor_name)
-        similar = [f for f in FactorRegistry.list_factors() if factor_name.lower() in f.lower()]
+        similar = [
+            f for f in FactorRegistry.list_factors() if factor_name.lower() in f.lower()
+        ]
         if similar:
             logging.getLogger("cli").info("Similar factors: %s", similar)
         return pd.DataFrame()

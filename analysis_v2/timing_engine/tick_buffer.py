@@ -95,8 +95,16 @@ class TickBuffer:
         if not has_price or not (has_time or has_datetime_index):
             return events
 
-        vol_col = "volume" if "volume" in df.columns else ("vol" if "vol" in df.columns else None)
-        dir_col = "direction" if "direction" in df.columns else ("buyorsell" if "buyorsell" in df.columns else None)
+        vol_col = (
+            "volume"
+            if "volume" in df.columns
+            else ("vol" if "vol" in df.columns else None)
+        )
+        dir_col = (
+            "direction"
+            if "direction" in df.columns
+            else ("buyorsell" if "buyorsell" in df.columns else None)
+        )
 
         for _, row in df.iterrows():
             try:
@@ -105,13 +113,19 @@ class TickBuffer:
                 elif has_time:
                     t = int(row["time"])
                     h, m, s = t // 10000, (t // 100) % 100, t % 100
-                    ts = datetime.now().replace(hour=h, minute=m, second=s, microsecond=0)
+                    ts = datetime.now().replace(
+                        hour=h, minute=m, second=s, microsecond=0
+                    )
                 else:
                     continue
 
                 price = float(row["price"])
                 volume = int(float(row[vol_col])) if vol_col and vol_col in row else 0
-                amount = float(row["amount"]) if has_amount and "amount" in row else price * volume
+                amount = (
+                    float(row["amount"])
+                    if has_amount and "amount" in row
+                    else price * volume
+                )
 
                 direction = "neutral"
                 if dir_col and dir_col in row:
@@ -121,14 +135,16 @@ class TickBuffer:
                     elif d == 2:
                         direction = "sell"
 
-                events.append(TickEvent(
-                    symbol=symbol,
-                    price=price,
-                    volume=volume,
-                    amount=amount,
-                    timestamp=ts,
-                    direction=direction,
-                ))
+                events.append(
+                    TickEvent(
+                        symbol=symbol,
+                        price=price,
+                        volume=volume,
+                        amount=amount,
+                        timestamp=ts,
+                        direction=direction,
+                    )
+                )
             except (ValueError, TypeError, KeyError):
                 continue
 
@@ -207,14 +223,16 @@ class TickBuffer:
 
         records = []
         for t in ticks:
-            records.append({
-                "open": t.price,
-                "high": t.price,
-                "low": t.price,
-                "close": t.price,
-                "volume": t.volume,
-                "amount": t.amount,
-            })
+            records.append(
+                {
+                    "open": t.price,
+                    "high": t.price,
+                    "low": t.price,
+                    "close": t.price,
+                    "volume": t.volume,
+                    "amount": t.amount,
+                }
+            )
 
         df = pd.DataFrame(records, index=[t.timestamp for t in ticks])
         return df

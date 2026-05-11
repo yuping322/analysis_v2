@@ -5,6 +5,7 @@
 日内反转（IntradayReversal）和午间收益（MiddayReturn）等因子。
 基于 5 分钟分时数据计算。
 """
+
 from __future__ import annotations
 
 import logging

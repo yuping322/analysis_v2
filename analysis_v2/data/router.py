@@ -31,7 +31,7 @@ from .abstract_data_source import (
     DataSourceContext,
 )
 from .field_merge import FieldMergeEngine, MergeCache, MergeResult
-from .merge_configs import TABLE_MERGE_CONFIGS, get_merge_config
+from .merge_configs import get_merge_config
 
 logger = logging.getLogger(__name__)
 
@@ -545,8 +545,6 @@ class AutoDataSource(AbstractDataSource):
                       "cross_validate" 等价于每次调用传入 merge="strict"。
         """
         self._merge_mode = enabled
-        if strategy is not None:
-            self._merge_strategy_override = strategy  # 未用，预留
 
     def set_merge_strategy(self, strategy: str) -> None:
         """设置交叉验证阈值级别（运行时生效）。
@@ -913,7 +911,9 @@ class AutoDataSource(AbstractDataSource):
             return single
 
         # 查表级 merge 配置
-        table_name = self._method_to_table.get(func_name) or _METHOD_ALIAS_TABLE.get(func_name)
+        table_name = self._method_to_table.get(func_name) or _METHOD_ALIAS_TABLE.get(
+            func_name
+        )
         cfg = get_merge_config(table_name) if table_name else None
 
         # 合并
@@ -957,7 +957,14 @@ class AutoDataSource(AbstractDataSource):
         if not dataframes:
             return MergeResult(df=pd.DataFrame())
 
-        trust_order = ("akshare", "eastmoney", "tushare", "baostock", "joinquant", "efinance")
+        trust_order = (
+            "akshare",
+            "eastmoney",
+            "tushare",
+            "baostock",
+            "joinquant",
+            "efinance",
+        )
         base_source = ""
         base_df = pd.DataFrame()
         merged = pd.DataFrame()
@@ -987,6 +994,7 @@ class AutoDataSource(AbstractDataSource):
 
         # 统计 primary_source
         from collections import Counter
+
         if source_map:
             counts = Counter(source_map.values())
             base_source = counts.most_common(1)[0][0]
@@ -995,7 +1003,9 @@ class AutoDataSource(AbstractDataSource):
         if validate:
             # 简单冲突检测：数值列在多源间偏差 > 1%
             for col in merged.columns:
-                if col in ("_source",) or not pd.api.types.is_numeric_dtype(merged[col]):
+                if col in ("_source",) or not pd.api.types.is_numeric_dtype(
+                    merged[col]
+                ):
                     continue
                 src_vals = {}
                 for src, df in dataframes.items():
@@ -1013,11 +1023,13 @@ class AutoDataSource(AbstractDataSource):
                     continue
                 max_div = max(abs(v - avg) / abs(avg) for v in src_vals.values())
                 if max_div > 0.01:
-                    conflict_report.append({
-                        "field": col,
-                        "values_by_source": src_vals,
-                        "divergence_pct": round(max_div * 100, 4),
-                    })
+                    conflict_report.append(
+                        {
+                            "field": col,
+                            "values_by_source": src_vals,
+                            "divergence_pct": round(max_div * 100, 4),
+                        }
+                    )
                     logger.warning(
                         "%s[_generic]: conflict field=%s divergence=%.2f%% values=%s",
                         func_name,  # will be fixed below
@@ -1318,7 +1330,9 @@ def _auto_generate_router_methods():
             def _dispatch(self, *args, **kwargs):
                 merged = {**extra_kwargs, **kwargs}
                 if merged.get("merge") in ("field", "strict") or self._merge_mode:
-                    return self._try_sources_field_merge(category, name, *args, **merged)
+                    return self._try_sources_field_merge(
+                        category, name, *args, **merged
+                    )
                 return self._try_sources(category, name, *args, **merged)
 
             return _dispatch

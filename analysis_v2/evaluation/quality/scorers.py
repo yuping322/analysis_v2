@@ -31,6 +31,7 @@ logger = logging.getLogger(__name__)
 def score_completeness() -> dict[str, Any]:
     """完整性 — 检查本地 Parquet 存储的覆盖率."""
     from analysis_v2.core.config import MARKET_DATA_DIR
+
     base = Path(MARKET_DATA_DIR)
 
     results: dict[str, Any] = {}
@@ -47,7 +48,9 @@ def score_completeness() -> dict[str, Any]:
             total_symbols = set()
             total_rows = 0
 
-            sample_dates = date_dirs[:5] + date_dirs[-5:] if len(date_dirs) > 10 else date_dirs
+            sample_dates = (
+                date_dirs[:5] + date_dirs[-5:] if len(date_dirs) > 10 else date_dirs
+            )
             for dd in sample_dates:
                 try:
                     parts = list(dd.glob("*.parquet"))
@@ -96,8 +99,14 @@ def score_completeness() -> dict[str, Any]:
             except Exception:
                 pass
 
-    expected_tables = {"stock_daily", "stock_valuation", "index_daily",
-                       "stock_info", "trading_calendar", "finance_indicators"}
+    expected_tables = {
+        "stock_daily",
+        "stock_valuation",
+        "index_daily",
+        "stock_info",
+        "trading_calendar",
+        "finance_indicators",
+    }
     found_tables = set(table_stats.keys())
     coverage = len(found_tables & expected_tables) / len(expected_tables)
 
@@ -119,14 +128,20 @@ def score_accuracy(
     n_samples: int = 10,
 ) -> dict[str, Any]:
     """准确性 — 多源交叉比对."""
-    _TOKEN_SOURCES = {"tushare": "ANALYSIS_TUSHARE_TOKEN", "lixinger": "ANALYSIS_LIXINGER_TOKEN"}
+    _TOKEN_SOURCES = {
+        "tushare": "ANALYSIS_TUSHARE_TOKEN",
+        "lixinger": "ANALYSIS_LIXINGER_TOKEN",
+    }
 
     def _has_token(s):
         env_var = _TOKEN_SOURCES.get(s)
         return env_var is None or bool(os.environ.get(env_var))
 
-    sources = [s for s in available_sources()
-               if s in ("eastmoney", "tushare") and _has_token(s)]
+    sources = [
+        s
+        for s in available_sources()
+        if s in ("eastmoney", "tushare") and _has_token(s)
+    ]
     if len(sources) < 2:
         return {"score": 0.5, "weight": 0.35, "error": "数据源不足，无法交叉比对"}
 
@@ -139,9 +154,14 @@ def score_accuracy(
     config = ALL_CONFIGS["stock_daily"]()
 
     for sym in symbols[:n_samples]:
-        results = fetch_from_sources(sources, config.method, sym,
-                                     end_date=datetime.now().strftime("%Y-%m-%d"),
-                                     count=5, per_source_timeout=20)
+        results = fetch_from_sources(
+            sources,
+            config.method,
+            sym,
+            end_date=datetime.now().strftime("%Y-%m-%d"),
+            count=5,
+            per_source_timeout=20,
+        )
         summary = compare_sources(results, config, symbol=sym)
         total_checks += summary.total_checks - summary.missing_data_count
         total_passed += summary.passed_checks
@@ -154,13 +174,16 @@ def score_accuracy(
         "total_passed": total_passed,
         "samples": len(symbols),
         "sources_used": sources,
-        "note": "无可用数据源对(需要至少2个源同时返回有效数据)" if total_checks == 0 else "",
+        "note": "无可用数据源对(需要至少2个源同时返回有效数据)"
+        if total_checks == 0
+        else "",
     }
 
 
 def score_freshness() -> dict[str, Any]:
     """时效性 — 最新数据日期."""
     from analysis_v2.core.config import MARKET_DATA_DIR
+
     base = Path(MARKET_DATA_DIR)
     daily_dir = base / "daily"
 
@@ -207,7 +230,9 @@ def score_freshness() -> dict[str, Any]:
     weighted_score = sum(
         scores.get(t, 0) * weights.get(t, 0.1)
         for t in set(list(scores.keys()) + list(weights.keys()))
-    ) / sum(weights.get(t, 0.1) for t in set(list(scores.keys()) + list(weights.keys())))
+    ) / sum(
+        weights.get(t, 0.1) for t in set(list(scores.keys()) + list(weights.keys()))
+    )
 
     return {
         "score": round(weighted_score, 4),
@@ -231,7 +256,9 @@ def score_consistency(n_symbols: int = 10) -> dict[str, Any]:
     try:
         ds = DataSourceContext.get_data_source()
         for sym in symbols[:n_symbols]:
-            df = ds.get_stock_daily(sym, end_date=datetime.now().strftime("%Y-%m-%d"), count=30)
+            df = ds.get_stock_daily(
+                sym, end_date=datetime.now().strftime("%Y-%m-%d"), count=30
+            )
             if df is None or df.empty or len(df) < 2:
                 continue
             closes = df["close"].values
@@ -262,9 +289,12 @@ def score_availability() -> dict[str, Any]:
     }
     _HANGING_SOURCES = {"baostock"}
 
-    sources = [s for s in available_sources()
-               if s not in _HANGING_SOURCES
-               and (s not in _TOKEN_SOURCES or os.environ.get(_TOKEN_SOURCES[s]))]
+    sources = [
+        s
+        for s in available_sources()
+        if s not in _HANGING_SOURCES
+        and (s not in _TOKEN_SOURCES or os.environ.get(_TOKEN_SOURCES[s]))
+    ]
     if not sources:
         return {"score": 0.0, "weight": 0.10, "error": "无可用数据源"}
 
@@ -279,8 +309,9 @@ def score_availability() -> dict[str, Any]:
     def _test(src_name: str) -> tuple:
         t0 = time.monotonic()
         try:
-            results = fetch_from_sources([src_name], config.method, test_symbol,
-                                         end_date=end, count=1)
+            results = fetch_from_sources(
+                [src_name], config.method, test_symbol, end_date=end, count=1
+            )
             elapsed = time.monotonic() - t0
             fr = results.get(src_name)
             if fr and fr.data is not None and not fr.data.empty:
@@ -305,7 +336,11 @@ def score_availability() -> dict[str, Any]:
 
     total = len(sources)
     score = success / total if total else 0.0
-    avg_time = np.mean([t for _, t in timing if t is not None]) if any(t for _, t in timing if t is not None) else 0
+    avg_time = (
+        np.mean([t for _, t in timing if t is not None])
+        if any(t for _, t in timing if t is not None)
+        else 0
+    )
 
     return {
         "score": round(score, 4),

@@ -5,6 +5,7 @@ Performs 3 analyses:
   2. IC verification (factor → future_return_1d rank correlation)
   3. Distribution comparison (commercial vs own percentiles)
 """
+
 from __future__ import annotations
 
 import glob
@@ -31,7 +32,9 @@ def _load_commercial(date_str: str) -> pd.DataFrame:
     ds = date_str.replace("-", "")
     path = f"{ML_DATA_DIR}/factors_{ds}.csv"
     df = pd.read_csv(path)
-    df["symbol"] = df["instrument"].str.replace(".XSHE", ".SZ").str.replace(".XSHG", ".SH")
+    df["symbol"] = (
+        df["instrument"].str.replace(".XSHE", ".SZ").str.replace(".XSHG", ".SH")
+    )
     df["code"] = df["symbol"].apply(_norm)
     return df
 
@@ -78,10 +81,16 @@ def run_comprehensive_validation(
     c2 = c2.drop_duplicates("code").set_index("code")
 
     common = sorted(set(o1.index) & set(o2.index) & set(c1.index) & set(c2.index))
-    logger.info("Common stocks across all 4 datasets: %d [%.0fs]", len(common), time.time() - t0)
+    logger.info(
+        "Common stocks across all 4 datasets: %d [%.0fs]", len(common), time.time() - t0
+    )
 
-    commercial_cols = [c for c in c1.columns if c not in ("instrument", "trade_date", "symbol", "code")]
-    own_cols_lower = {c.lower(): c for c in o1.columns if c not in ("date", "symbol", "code")}
+    commercial_cols = [
+        c for c in c1.columns if c not in ("instrument", "trade_date", "symbol", "code")
+    ]
+    own_cols_lower = {
+        c.lower(): c for c in o1.columns if c not in ("date", "symbol", "code")
+    }
     comm_cols_lower = {c.lower(): c for c in commercial_cols}
     common_factors = sorted(set(comm_cols_lower) & set(own_cols_lower))
 
@@ -107,7 +116,16 @@ def run_comprehensive_validation(
         "n_factors": len(stable),
         "n_stable": n_stable,
         "stable_pct": n_stable / max(len(stable), 1),
-        "details": [{"factor": s[0], "d1_corr": s[1], "d2_corr": s[2], "delta_corr": s[3], "n": s[4]} for s in stable[:50]],
+        "details": [
+            {
+                "factor": s[0],
+                "d1_corr": s[1],
+                "d2_corr": s[2],
+                "delta_corr": s[3],
+                "n": s[4],
+            }
+            for s in stable[:50]
+        ],
     }
 
     # 2. IC verification
@@ -130,7 +148,16 @@ def run_comprehensive_validation(
         "n_factors": len(ic_rows),
         "n_sign_agreement": n_sign_agree,
         "agreement_pct": n_sign_agree / max(len(ic_rows), 1),
-        "details": [{"factor": r[0], "comm_ic": r[1], "own_ic": r[2], "delta": r[3], "same_sign": r[4]} for r in ic_rows[:30]],
+        "details": [
+            {
+                "factor": r[0],
+                "comm_ic": r[1],
+                "own_ic": r[2],
+                "delta": r[3],
+                "same_sign": r[4],
+            }
+            for r in ic_rows[:30]
+        ],
     }
 
     # 3. Distribution comparison
@@ -146,10 +173,18 @@ def run_comprehensive_validation(
         if r > 0.95:
             percentiles = {}
             for q in [10, 25, 50, 75, 90]:
-                percentiles[f"p{q}"] = {"comm": float(np.percentile(a[m], q)), "own": float(np.percentile(b[m], q))}
-            dist_rows.append({
-                "factor": k, "correlation": r, "n": int(m.sum()), "percentiles": percentiles,
-            })
+                percentiles[f"p{q}"] = {
+                    "comm": float(np.percentile(a[m], q)),
+                    "own": float(np.percentile(b[m], q)),
+                }
+            dist_rows.append(
+                {
+                    "factor": k,
+                    "correlation": r,
+                    "n": int(m.sum()),
+                    "percentiles": percentiles,
+                }
+            )
 
     dist_rows.sort(key=lambda x: -x["correlation"])
     dist_result = {
@@ -158,8 +193,13 @@ def run_comprehensive_validation(
     }
 
     elapsed = time.time() - t0
-    grade = "A" if stability_result["stable_pct"] >= 0.90 and ic_result["agreement_pct"] >= 0.80 else \
-            "B" if stability_result["stable_pct"] >= 0.80 else "C"
+    grade = (
+        "A"
+        if stability_result["stable_pct"] >= 0.90 and ic_result["agreement_pct"] >= 0.80
+        else "B"
+        if stability_result["stable_pct"] >= 0.80
+        else "C"
+    )
 
     return {
         "stability": stability_result,
@@ -200,8 +240,17 @@ def _maybe_compute_financial(date: str, df: pd.DataFrame) -> None:
         bal["code"] = bal["symbol"].apply(_norm)
 
     codes = sorted(set(df["code"]))
-    for col in ["net_profit", "operating_revenue", "total_revenue", "operating_profit",
-                "total_profit", "operating_cost", "sale_expense", "admin_expense", "financial_expense"]:
+    for col in [
+        "net_profit",
+        "operating_revenue",
+        "total_revenue",
+        "operating_profit",
+        "total_profit",
+        "operating_cost",
+        "sale_expense",
+        "admin_expense",
+        "financial_expense",
+    ]:
         if col in inc.columns:
             vals = {}
             for c in codes:
@@ -211,7 +260,12 @@ def _maybe_compute_financial(date: str, df: pd.DataFrame) -> None:
                 df[f"{col}_ttm"] = df["code"].map(vals)
 
     if bal is not None:
-        for col in ["total_assets", "total_liabilities", "total_equity", "total_shares"]:
+        for col in [
+            "total_assets",
+            "total_liabilities",
+            "total_equity",
+            "total_shares",
+        ]:
             if col in bal.columns:
                 vals = {}
                 for c in codes:

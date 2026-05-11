@@ -14,6 +14,7 @@ Usage:
         spot_check_index_coverage, spot_check_timeseries_completeness,
     )
 """
+
 from __future__ import annotations
 
 from .scorers import (

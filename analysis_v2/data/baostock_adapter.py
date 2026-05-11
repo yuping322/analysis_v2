@@ -3,6 +3,7 @@
 通过 BaoStock 库提供数据，侧重：财务数据、宏观指标、交易日历、长历史行情。
 BaoStock 需要登录后才能使用，使用前会自动调用 bs.login()。
 """
+
 from __future__ import annotations
 
 import logging
@@ -65,9 +66,12 @@ class BaoStockDataSource(AbstractDataSource):
             try:
                 sock.connect(("www.baostock.com", 10030))
             except Exception:
-                logger.warning("BaoStock socket connection to www.baostock.com:10030 failed")
+                logger.warning(
+                    "BaoStock socket connection to www.baostock.com:10030 failed"
+                )
                 return None
             import baostock.common.context as ctx
+
             ctx.default_socket = sock
             bs.login()
             return bs
@@ -109,7 +113,9 @@ class BaoStockDataSource(AbstractDataSource):
             code = code.split(".")[0]
         return f"sh.{code}"
 
-    def _set_datetime_index(self, df: pd.DataFrame, date_col: str = "date") -> pd.DataFrame:
+    def _set_datetime_index(
+        self, df: pd.DataFrame, date_col: str = "date"
+    ) -> pd.DataFrame:
         if df is None or df.empty:
             return pd.DataFrame()
         df = df.copy()
@@ -127,9 +133,19 @@ class BaoStockDataSource(AbstractDataSource):
 
     # ==================== 1. 行情数据 ====================
 
-    def get_stock_daily(self, symbol: str | list[str], start_date: str | None = None, end_date: str | None = None, count: int | None = None, adjust: AdjustType = "qfq") -> pd.DataFrame | dict[str, pd.DataFrame]:
+    def get_stock_daily(
+        self,
+        symbol: str | list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
+        adjust: AdjustType = "qfq",
+    ) -> pd.DataFrame | dict[str, pd.DataFrame]:
         if isinstance(symbol, list):
-            return {s: self.get_stock_daily(s, start_date, end_date, count, adjust) for s in symbol}
+            return {
+                s: self.get_stock_daily(s, start_date, end_date, count, adjust)
+                for s in symbol
+            }
         try:
             if not self._ensure_connected():
                 return pd.DataFrame()
@@ -150,17 +166,22 @@ class BaoStockDataSource(AbstractDataSource):
             end = end_date or "2050-01-01"
 
             result = self._bs.query_history_k_data_plus(
-                bs_symbol, fields,
+                bs_symbol,
+                fields,
                 start_date=start,
                 end_date=end,
-                frequency="d", adjustflag=adj,
+                frequency="d",
+                adjustflag=adj,
             )
             df = _bs_result_to_df(result)
             if df.empty:
                 return pd.DataFrame()
             df = self._set_datetime_index(df, "date")
             df = df.rename(columns={"turn": "turnover_rate"})
-            df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume", "amount", "turnover_rate"])
+            df = self._to_numeric_cols(
+                df,
+                ["open", "high", "low", "close", "volume", "amount", "turnover_rate"],
+            )
             if count is not None:
                 df = df.tail(count)
             return df
@@ -168,18 +189,29 @@ class BaoStockDataSource(AbstractDataSource):
             logger.error(f"get_stock_daily for {symbol}: {e}")
             return pd.DataFrame()
 
-    def get_stock_minute(self, symbol: str, date: str, freq: MinuteFreq = "5min") -> pd.DataFrame:
+    def get_stock_minute(
+        self, symbol: str, date: str, freq: MinuteFreq = "5min"
+    ) -> pd.DataFrame:
         try:
             if not self._ensure_connected():
                 return pd.DataFrame()
             bs_symbol = self._normalize_symbol(symbol)
-            freq_map = {"1min": "1", "5min": "5", "15min": "15", "30min": "30", "60min": "60"}
+            freq_map = {
+                "1min": "1",
+                "5min": "5",
+                "15min": "15",
+                "30min": "30",
+                "60min": "60",
+            }
             frequency = freq_map.get(freq, "5")
             fields = "date,open,high,low,close,volume,amount"
             result = self._bs.query_history_k_data_plus(
-                bs_symbol, fields,
-                start_date=date, end_date=date,
-                frequency=frequency, adjustflag="3",
+                bs_symbol,
+                fields,
+                start_date=date,
+                end_date=date,
+                frequency=frequency,
+                adjustflag="3",
             )
             df = _bs_result_to_df(result)
             if df.empty:
@@ -196,7 +228,12 @@ class BaoStockDataSource(AbstractDataSource):
 
     # ==================== 2. 估值数据 ====================
 
-    def get_valuation(self, symbol: str | list[str], start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame | dict[str, pd.DataFrame]:
+    def get_valuation(
+        self,
+        symbol: str | list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame | dict[str, pd.DataFrame]:
         if isinstance(symbol, list):
             return {s: self.get_valuation(s, start_date, end_date) for s in symbol}
         try:
@@ -208,14 +245,18 @@ class BaoStockDataSource(AbstractDataSource):
             fields = "date,peTTM,psTTM"
 
             # Estimate date range if not provided
-            start = start_date or (pd.Timestamp.today() - pd.Timedelta(days=365*3)).strftime("%Y-%m-%d")
+            start = start_date or (
+                pd.Timestamp.today() - pd.Timedelta(days=365 * 3)
+            ).strftime("%Y-%m-%d")
             end = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
 
             result = self._bs.query_history_k_data_plus(
-                bs_symbol, fields,
+                bs_symbol,
+                fields,
                 start_date=start,
                 end_date=end,
-                frequency="d", adjustflag="2",
+                frequency="d",
+                adjustflag="2",
             )
             df = _bs_result_to_df(result)
             if df.empty:
@@ -241,12 +282,23 @@ class BaoStockDataSource(AbstractDataSource):
             logger.error(f"get_valuation for {symbol}: {e}")
             return pd.DataFrame()
 
-    def get_index_valuation(self, index_symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_index_valuation(
+        self,
+        index_symbol: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
         raise NotImplementedError("BaoStock does not support get_index_valuation")
 
     # ==================== 3. 财务数据 ====================
 
-    def get_financial(self, symbol: str, table: FinancialTable, period: ReportPeriod = "quarterly", max_quarters: int = 40) -> pd.DataFrame:
+    def get_financial(
+        self,
+        symbol: str,
+        table: FinancialTable,
+        period: ReportPeriod = "quarterly",
+        max_quarters: int = 40,
+    ) -> pd.DataFrame:
         try:
             if not self._ensure_connected():
                 return pd.DataFrame()
@@ -333,9 +385,15 @@ class BaoStockDataSource(AbstractDataSource):
             # Add standard field name mappings for income statement
             # (balance / cashflow not supported — see NotImplementedError above)
             field_map = {
-                "roeAvg": "roe", "npMargin": "net_profit_margin", "gpMargin": "gross_profit_margin",
-                "netProfit": "net_profit", "epsTTM": "eps", "revenue": "operating_revenue",
-                "operateProfit": "operating_profit", "totalProfit": "total_profit", "nprofit": "net_profit_parent",
+                "roeAvg": "roe",
+                "npMargin": "net_profit_margin",
+                "gpMargin": "gross_profit_margin",
+                "netProfit": "net_profit",
+                "epsTTM": "eps",
+                "revenue": "operating_revenue",
+                "operateProfit": "operating_profit",
+                "totalProfit": "total_profit",
+                "nprofit": "net_profit_parent",
             }
             for old, new in field_map.items():
                 if old in df.columns:
@@ -348,7 +406,9 @@ class BaoStockDataSource(AbstractDataSource):
             logger.error(f"get_financial for {symbol}, table={table}: {e}")
             return pd.DataFrame()
 
-    def get_finance_indicators(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_finance_indicators(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             if not self._ensure_connected():
                 return pd.DataFrame()
@@ -405,49 +465,64 @@ class BaoStockDataSource(AbstractDataSource):
             dfs = []
             if all_profit:
                 profit_df = pd.concat(all_profit, ignore_index=True)
-                profit_df = profit_df.rename(columns={
-                    "roeAvg": "roe", "npMargin": "net_profit_margin", "gpMargin": "gross_profit_margin",
-                })
+                profit_df = profit_df.rename(
+                    columns={
+                        "roeAvg": "roe",
+                        "npMargin": "net_profit_margin",
+                        "gpMargin": "gross_profit_margin",
+                    }
+                )
                 dfs.append(profit_df)
 
             if all_operation:
                 op_df = pd.concat(all_operation, ignore_index=True)
-                op_df = op_df.rename(columns={
-                    "NRTurnDays": "receivables_turnover_days", "INVTurnDays": "inventory_turnover_days",
-                    "NRTurnRatio": "receivables_turnover", "INVTurnRatio": "inventory_turnover",
-                    "AssetTurnRatio": "asset_turnover",
-                })
+                op_df = op_df.rename(
+                    columns={
+                        "NRTurnDays": "receivables_turnover_days",
+                        "INVTurnDays": "inventory_turnover_days",
+                        "NRTurnRatio": "receivables_turnover",
+                        "INVTurnRatio": "inventory_turnover",
+                        "AssetTurnRatio": "asset_turnover",
+                    }
+                )
                 dfs.append(op_df)
 
             if all_dupont:
                 dupont_df = pd.concat(all_dupont, ignore_index=True)
-                dupont_df = dupont_df.rename(columns={
-                    "dupontROE": "roe", "dupontAssetTurn": "asset_turnover",
-                })
+                dupont_df = dupont_df.rename(
+                    columns={
+                        "dupontROE": "roe",
+                        "dupontAssetTurn": "asset_turnover",
+                    }
+                )
                 dfs.append(dupont_df)
 
             if all_balance:
                 bal_df = pd.concat(all_balance, ignore_index=True)
-                bal_df = bal_df.rename(columns={
-                    "currentRatio": "current_ratio",
-                    "quickRatio": "quick_ratio",
-                    "cashRatio": "cash_ratio",
-                    "liabilityToAsset": "debt_to_asset",
-                    "assetToEquity": "asset_to_equity",
-                })
+                bal_df = bal_df.rename(
+                    columns={
+                        "currentRatio": "current_ratio",
+                        "quickRatio": "quick_ratio",
+                        "cashRatio": "cash_ratio",
+                        "liabilityToAsset": "debt_to_asset",
+                        "assetToEquity": "asset_to_equity",
+                    }
+                )
                 dfs.append(bal_df)
 
             if all_cashflow:
                 cf_df = pd.concat(all_cashflow, ignore_index=True)
-                cf_df = cf_df.rename(columns={
-                    "CAToAsset": "cash_to_asset",
-                    "NCAToAsset": "net_current_asset_to_asset",
-                    "tangibleAssetToAsset": "tangible_asset_to_asset",
-                    "ebitToInterest": "ebit_to_interest",
-                    "CFOToOR": "cash_flow_to_revenue",
-                    "CFOToNP": "cash_flow_to_net_profit",
-                    "CFOToGr": "cash_flow_to_gross_profit",
-                })
+                cf_df = cf_df.rename(
+                    columns={
+                        "CAToAsset": "cash_to_asset",
+                        "NCAToAsset": "net_current_asset_to_asset",
+                        "tangibleAssetToAsset": "tangible_asset_to_asset",
+                        "ebitToInterest": "ebit_to_interest",
+                        "CFOToOR": "cash_flow_to_revenue",
+                        "CFOToNP": "cash_flow_to_net_profit",
+                        "CFOToGr": "cash_flow_to_gross_profit",
+                    }
+                )
                 dfs.append(cf_df)
 
             if not dfs:
@@ -457,16 +532,26 @@ class BaoStockDataSource(AbstractDataSource):
             for other in dfs[1:]:
                 if "code" in other.columns and "statDate" in other.columns:
                     other = other.drop(columns=["code"])
-                cols_to_add = [c for c in other.columns if c not in df.columns and c not in ["pubDate", "statDate"]]
+                cols_to_add = [
+                    c
+                    for c in other.columns
+                    if c not in df.columns and c not in ["pubDate", "statDate"]
+                ]
                 if cols_to_add:
-                    df = df.merge(other[["statDate"] + cols_to_add], on="statDate", how="outer")
+                    df = df.merge(
+                        other[["statDate"] + cols_to_add], on="statDate", how="outer"
+                    )
 
             if "statDate" in df.columns:
                 df["date"] = pd.to_datetime(df["statDate"], errors="coerce")
                 df = df.set_index("date")
                 df.index = pd.DatetimeIndex(df.index)
 
-            numeric_cols = [c for c in df.columns if c not in ("code", "code_name", "statDate", "pubDate", "date")]
+            numeric_cols = [
+                c
+                for c in df.columns
+                if c not in ("code", "code_name", "statDate", "pubDate", "date")
+            ]
             df = self._to_numeric_cols(df, numeric_cols)
 
             if start_date:
@@ -487,7 +572,9 @@ class BaoStockDataSource(AbstractDataSource):
             now = pd.Timestamp.today()
             all_data = []
             for year in range(now.year - 10, now.year + 1):
-                result = self._bs.query_dividend_data(bs_symbol, year=str(year), yearType="report")
+                result = self._bs.query_dividend_data(
+                    bs_symbol, year=str(year), yearType="report"
+                )
                 df = _bs_result_to_df(result)
                 if not df.empty:
                     all_data.append(df)
@@ -497,12 +584,14 @@ class BaoStockDataSource(AbstractDataSource):
             df = df.drop_duplicates()
             if "dividYear" in df.columns:
                 df = df.sort_values("dividYear").reset_index(drop=True)
-            df = df.rename(columns={
-                "dividCashPsBeforeTax": "cash_dividend",
-                "dividStocksPs": "stock_dividend",
-                "dividCashStock": "stock_split",
-                "dividOperateDate": "ex_date",
-            })
+            df = df.rename(
+                columns={
+                    "dividCashPsBeforeTax": "cash_dividend",
+                    "dividStocksPs": "stock_dividend",
+                    "dividCashStock": "stock_split",
+                    "dividOperateDate": "ex_date",
+                }
+            )
             numeric_cols = ["cash_dividend", "stock_dividend", "stock_split"]
             for col in numeric_cols:
                 if col in df.columns:
@@ -518,23 +607,33 @@ class BaoStockDataSource(AbstractDataSource):
 
     # ==================== 4. 指数与行业 ====================
 
-    def get_index_daily(self, symbol: str, start_date: str | None = None, end_date: str | None = None, count: int | None = None) -> pd.DataFrame:
+    def get_index_daily(
+        self,
+        symbol: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
+    ) -> pd.DataFrame:
         try:
             if not self._ensure_connected():
                 return pd.DataFrame()
             bs_symbol = self._normalize_index_symbol(symbol)
             fields = "date,open,high,low,close,volume,amount"
             result = self._bs.query_history_k_data_plus(
-                bs_symbol, fields,
+                bs_symbol,
+                fields,
                 start_date=start_date or "1990-01-01",
                 end_date=end_date or "2050-01-01",
-                frequency="d", adjustflag="3",
+                frequency="d",
+                adjustflag="3",
             )
             df = _bs_result_to_df(result)
             if df.empty:
                 return pd.DataFrame()
             df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume", "amount"])
+            df = self._to_numeric_cols(
+                df, ["open", "high", "low", "close", "volume", "amount"]
+            )
             if count is not None:
                 df = df.tail(count)
             return df
@@ -577,13 +676,20 @@ class BaoStockDataSource(AbstractDataSource):
             logger.error(f"get_index_components for {index_symbol}: {e}")
             return []
 
-    def get_industry_daily(self, industry_name: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_industry_daily(
+        self,
+        industry_name: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
         raise NotImplementedError("BaoStock does not support get_industry_daily")
 
     def get_industry_list(self, level: IndustryLevel = "sw_l1") -> list[str]:
         raise NotImplementedError("BaoStock does not support get_industry_list")
 
-    def get_industry_classification(self, symbols: list[str], level: IndustryLevel = "sw_l1") -> pd.DataFrame:
+    def get_industry_classification(
+        self, symbols: list[str], level: IndustryLevel = "sw_l1"
+    ) -> pd.DataFrame:
         try:
             if not self._ensure_connected():
                 return pd.DataFrame()
@@ -601,57 +707,99 @@ class BaoStockDataSource(AbstractDataSource):
 
     # ==================== 5. 宏观与情绪 ====================
 
-    def get_bond_yield(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_bond_yield(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         raise NotImplementedError("BaoStock does not support get_bond_yield")
 
     def get_market_spot(self, date: str) -> pd.DataFrame:
         raise NotImplementedError("BaoStock does not support get_market_spot")
 
-    def get_money_flow(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_money_flow(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         raise NotImplementedError("BaoStock does not support get_money_flow")
 
-    def get_north_money(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_north_money(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         raise NotImplementedError("BaoStock does not support get_north_money")
 
-    def get_north_money_holdings(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_north_money_holdings(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         raise NotImplementedError("BaoStock does not support get_north_money_holdings")
 
-    def get_analyst_forecast(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_analyst_forecast(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         raise NotImplementedError("BaoStock does not support get_analyst_forecast")
 
-    def get_shareholder_data(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_shareholder_data(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         raise NotImplementedError("BaoStock does not support get_shareholder_data")
 
-    def get_macro_indicator(self, indicator_type: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_macro_indicator(
+        self,
+        indicator_type: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
         try:
             if not self._ensure_connected():
                 return pd.DataFrame()
             indicator_type = indicator_type.lower()
             if indicator_type in ["deposit_rate"]:
-                result = self._bs.query_deposit_rate_data(start_date=start_date or "", end_date=end_date or "")
+                result = self._bs.query_deposit_rate_data(
+                    start_date=start_date or "", end_date=end_date or ""
+                )
             elif indicator_type in ["loan_rate", "interest_rate", "shibor"]:
-                result = self._bs.query_loan_rate_data(start_date=start_date or "", end_date=end_date or "")
+                result = self._bs.query_loan_rate_data(
+                    start_date=start_date or "", end_date=end_date or ""
+                )
             elif indicator_type in ["money_supply", "m2", "m1", "m0"]:
-                result = self._bs.query_money_supply_data_month(start_date=start_date or "", end_date=end_date or "")
+                result = self._bs.query_money_supply_data_month(
+                    start_date=start_date or "", end_date=end_date or ""
+                )
             elif indicator_type == "cpi":
                 import baostock.macroscopic.economic_data as macro_module
-                result = macro_module.query_cpi_data(start_date=start_date or "", end_date=end_date or "")
+
+                result = macro_module.query_cpi_data(
+                    start_date=start_date or "", end_date=end_date or ""
+                )
             elif indicator_type == "ppi":
                 import baostock.macroscopic.economic_data as macro_module
-                result = macro_module.query_ppi_data(start_date=start_date or "", end_date=end_date or "")
+
+                result = macro_module.query_ppi_data(
+                    start_date=start_date or "", end_date=end_date or ""
+                )
             elif indicator_type == "pmi":
                 import baostock.macroscopic.economic_data as macro_module
-                result = macro_module.query_pmi_data(start_date=start_date or "", end_date=end_date or "")
+
+                result = macro_module.query_pmi_data(
+                    start_date=start_date or "", end_date=end_date or ""
+                )
             elif indicator_type in ["required_reserve_ratio", "rrr"]:
-                result = self._bs.query_required_reserve_ratio_data(start_date=start_date or "", end_date=end_date or "")
+                result = self._bs.query_required_reserve_ratio_data(
+                    start_date=start_date or "", end_date=end_date or ""
+                )
             else:
                 logger.warning(f"Unsupported macro indicator type: {indicator_type}")
                 return pd.DataFrame()
             df = _bs_result_to_df(result)
             if df.empty:
                 return pd.DataFrame()
-            if "stat_year" in df.columns or "year" in df.columns or "month" in df.columns:
-                date_col = "stat_year" if "stat_year" in df.columns else ("year" if "year" in df.columns else "month")
+            if (
+                "stat_year" in df.columns
+                or "year" in df.columns
+                or "month" in df.columns
+            ):
+                date_col = (
+                    "stat_year"
+                    if "stat_year" in df.columns
+                    else ("year" if "year" in df.columns else "month")
+                )
                 df["date"] = pd.to_datetime(df[date_col].astype(str), errors="coerce")
                 df = df.set_index("date")
                 df.index = pd.DatetimeIndex(df.index)
@@ -666,16 +814,24 @@ class BaoStockDataSource(AbstractDataSource):
 
     # ==================== 6. 辅助数据 ====================
 
-    def get_trading_calendar(self, start_date: str | None = None, end_date: str | None = None, count: int | None = None) -> pd.DatetimeIndex:
+    def get_trading_calendar(
+        self,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
+    ) -> pd.DatetimeIndex:
         try:
             if not self._ensure_connected():
                 return pd.DataFrame()
             # If count is specified, estimate start_date
             if count is not None and start_date is None:
                 from datetime import datetime, timedelta
+
                 if end_date is None:
                     end_date = datetime.now().strftime("%Y-%m-%d")
-                start_date = (datetime.strptime(end_date, "%Y-%m-%d") - timedelta(days=count*2)).strftime("%Y-%m-%d")
+                start_date = (
+                    datetime.strptime(end_date, "%Y-%m-%d") - timedelta(days=count * 2)
+                ).strftime("%Y-%m-%d")
             result = self._bs.query_trade_dates(
                 start_date=start_date or "1990-01-01",
                 end_date=end_date or "2050-01-01",
@@ -717,45 +873,98 @@ class BaoStockDataSource(AbstractDataSource):
             logger.error(f"get_stock_info for {symbol}: {e}")
             return {}
 
-    def get_ah_premium(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_ah_premium(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         raise NotImplementedError("BaoStock does not support get_ah_premium")
 
-    def get_margin_trading(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_margin_trading(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         raise NotImplementedError("BaoStock does not support get_margin_trading")
 
     # ==================== 7-12. 扩展方法 ====================
 
-    def get_dragon_tiger_list(self, date: str) -> pd.DataFrame: return pd.DataFrame()
-    def get_dragon_tiger_summary(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: return pd.DataFrame()
-    def get_limit_up_pool(self, date: str) -> pd.DataFrame: return pd.DataFrame()
-    def get_limit_down_pool(self, date: str) -> pd.DataFrame: return pd.DataFrame()
-    def get_limit_stats(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: return pd.DataFrame()
-    def get_limit_list(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: raise NotImplementedError("BaoStock does not support get_limit_list")
-    def get_block_deal(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: raise NotImplementedError("BaoStock does not support get_block_deal")
-    def get_block_deal_summary(self, date: str) -> pd.DataFrame: raise NotImplementedError("BaoStock does not support get_block_deal_summary")
-    def get_equity_pledge(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: raise NotImplementedError("BaoStock does not support get_equity_pledge")
-    def get_restricted_release(self, symbol: str | None = None, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: raise NotImplementedError("BaoStock does not support get_restricted_release")
-    def get_goodwill_data(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: raise NotImplementedError("BaoStock does not support get_goodwill_data")
-    def get_repurchase_data(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: return pd.DataFrame()
-    def get_performance_forecast(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_dragon_tiger_list(self, date: str) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_dragon_tiger_summary(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_limit_up_pool(self, date: str) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_limit_down_pool(self, date: str) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_limit_stats(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_limit_list(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
+        raise NotImplementedError("BaoStock does not support get_limit_list")
+
+    def get_block_deal(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
+        raise NotImplementedError("BaoStock does not support get_block_deal")
+
+    def get_block_deal_summary(self, date: str) -> pd.DataFrame:
+        raise NotImplementedError("BaoStock does not support get_block_deal_summary")
+
+    def get_equity_pledge(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
+        raise NotImplementedError("BaoStock does not support get_equity_pledge")
+
+    def get_restricted_release(
+        self,
+        symbol: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
+        raise NotImplementedError("BaoStock does not support get_restricted_release")
+
+    def get_goodwill_data(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
+        raise NotImplementedError("BaoStock does not support get_goodwill_data")
+
+    def get_repurchase_data(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_performance_forecast(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             if not self._ensure_connected():
                 return pd.DataFrame()
             bs_symbol = self._normalize_symbol(symbol)
             start = start_date or "1990-01-01"
             end = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
-            result = self._bs.query_forecast_report(bs_symbol, start_date=start, end_date=end)
+            result = self._bs.query_forecast_report(
+                bs_symbol, start_date=start, end_date=end
+            )
             df = _bs_result_to_df(result)
             if df.empty:
                 return pd.DataFrame()
-            df = df.rename(columns={
-                "profitForcastExpPubDate": "pub_date",
-                "profitForcastExpStatDate": "stat_date",
-                "profitForcastType": "forecast_type",
-                "profitForcastAbstract": "abstract",
-                "profitForcastChgPctUp": "change_pct_up",
-                "profitForcastChgPctDwn": "change_pct_down",
-            })
+            df = df.rename(
+                columns={
+                    "profitForcastExpPubDate": "pub_date",
+                    "profitForcastExpStatDate": "stat_date",
+                    "profitForcastType": "forecast_type",
+                    "profitForcastAbstract": "abstract",
+                    "profitForcastChgPctUp": "change_pct_up",
+                    "profitForcastChgPctDwn": "change_pct_down",
+                }
+            )
             if "stat_date" in df.columns:
                 df["date"] = pd.to_datetime(df["stat_date"], errors="coerce")
                 df = df.set_index("date")
@@ -767,64 +976,116 @@ class BaoStockDataSource(AbstractDataSource):
             logger.error(f"get_performance_forecast for {symbol}: {e}")
             return pd.DataFrame()
 
-    def get_performance_express(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_performance_express(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             if not self._ensure_connected():
                 return pd.DataFrame()
             bs_symbol = self._normalize_symbol(symbol)
             start = start_date or "1990-01-01"
             end = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
-            result = self._bs.query_performance_express_report(bs_symbol, start_date=start, end_date=end)
+            result = self._bs.query_performance_express_report(
+                bs_symbol, start_date=start, end_date=end
+            )
             df = _bs_result_to_df(result)
             if df.empty:
                 return pd.DataFrame()
-            df = df.rename(columns={
-                "performanceExpPubDate": "pub_date",
-                "performanceExpStatDate": "stat_date",
-                "performanceExpUpdateDate": "update_date",
-                "performanceExpressTotalAsset": "total_asset",
-                "performanceExpressNetAsset": "net_asset",
-                "performanceExpressEPSChgPct": "eps_change_pct",
-                "performanceExpressROEWa": "roe",
-                "performanceExpressEPSDiluted": "eps_diluted",
-                "performanceExpressGRYOY": "revenue_yoy",
-                "performanceExpressOPYOY": "operating_profit_yoy",
-            })
+            df = df.rename(
+                columns={
+                    "performanceExpPubDate": "pub_date",
+                    "performanceExpStatDate": "stat_date",
+                    "performanceExpUpdateDate": "update_date",
+                    "performanceExpressTotalAsset": "total_asset",
+                    "performanceExpressNetAsset": "net_asset",
+                    "performanceExpressEPSChgPct": "eps_change_pct",
+                    "performanceExpressROEWa": "roe",
+                    "performanceExpressEPSDiluted": "eps_diluted",
+                    "performanceExpressGRYOY": "revenue_yoy",
+                    "performanceExpressOPYOY": "operating_profit_yoy",
+                }
+            )
             if "stat_date" in df.columns:
                 df["date"] = pd.to_datetime(df["stat_date"], errors="coerce")
                 df = df.set_index("date")
                 df.index = pd.DatetimeIndex(df.index)
-            numeric_cols = ["total_asset", "net_asset", "eps_change_pct", "roe", "eps_diluted", "revenue_yoy", "operating_profit_yoy"]
+            numeric_cols = [
+                "total_asset",
+                "net_asset",
+                "eps_change_pct",
+                "roe",
+                "eps_diluted",
+                "revenue_yoy",
+                "operating_profit_yoy",
+            ]
             df = self._to_numeric_cols(df, numeric_cols)
             return df.sort_index()
         except Exception as e:
             logger.error(f"get_performance_express for {symbol}: {e}")
             return pd.DataFrame()
-    def get_institutional_research(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: return pd.DataFrame()
-    def get_concept_list(self) -> pd.DataFrame: return pd.DataFrame()
-    def get_concept_constituents(self, concept_code: str) -> pd.DataFrame: return pd.DataFrame()
-    def get_stock_industry(self, symbol: str) -> dict: return {}
-    def get_name_history(self, symbol: str) -> pd.DataFrame: return pd.DataFrame()
-    def get_st_stocks(self) -> list[str]: return []
-    def get_etf_list(self) -> pd.DataFrame: return pd.DataFrame()
-    def get_etf_hist(self, symbol: str, start_date: str | None = None, end_date: str | None = None, count: int | None = None) -> pd.DataFrame:
+
+    def get_institutional_research(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_concept_list(self) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_concept_constituents(self, concept_code: str) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_stock_industry(self, symbol: str) -> dict:
+        return {}
+
+    def get_name_history(self, symbol: str) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_st_stocks(self) -> list[str]:
+        return []
+
+    def get_etf_list(self) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_etf_hist(
+        self,
+        symbol: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
+    ) -> pd.DataFrame:
         raise NotImplementedError("BaoStock does not support get_etf_hist")
-    def get_fund_nav(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+
+    def get_fund_nav(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         raise NotImplementedError("BaoStock does not support get_fund_nav")
+
     def get_convert_bond_list(self) -> pd.DataFrame:
         raise NotImplementedError("BaoStock does not support get_convert_bond_list")
-    def get_convert_bond_hist(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+
+    def get_convert_bond_hist(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         raise NotImplementedError("BaoStock does not support get_convert_bond_hist")
+
     def get_fund_portfolio(self, fund_code: str) -> pd.DataFrame:
         raise NotImplementedError("BaoStock does not support get_fund_portfolio")
+
     def get_lof_list(self) -> pd.DataFrame:
         raise NotImplementedError("BaoStock does not support get_lof_list")
-    def get_cpi_data(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+
+    def get_cpi_data(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             if not self._ensure_connected():
                 return pd.DataFrame()
             import baostock.macroscopic.economic_data as macro_module
-            result = macro_module.query_cpi_data(start_date=start_date or "", end_date=end_date or "")
+
+            result = macro_module.query_cpi_data(
+                start_date=start_date or "", end_date=end_date or ""
+            )
             df = _bs_result_to_df(result)
             if df.empty:
                 return pd.DataFrame()
@@ -837,12 +1098,17 @@ class BaoStockDataSource(AbstractDataSource):
             logger.error(f"get_cpi_data: {e}")
             return pd.DataFrame()
 
-    def get_ppi_data(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_ppi_data(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             if not self._ensure_connected():
                 return pd.DataFrame()
             import baostock.macroscopic.economic_data as macro_module
-            result = macro_module.query_ppi_data(start_date=start_date or "", end_date=end_date or "")
+
+            result = macro_module.query_ppi_data(
+                start_date=start_date or "", end_date=end_date or ""
+            )
             df = _bs_result_to_df(result)
             if df.empty:
                 return pd.DataFrame()
@@ -855,12 +1121,17 @@ class BaoStockDataSource(AbstractDataSource):
             logger.error(f"get_ppi_data: {e}")
             return pd.DataFrame()
 
-    def get_pmi_index(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_pmi_index(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             if not self._ensure_connected():
                 return pd.DataFrame()
             import baostock.macroscopic.economic_data as macro_module
-            result = macro_module.query_pmi_data(start_date=start_date or "", end_date=end_date or "")
+
+            result = macro_module.query_pmi_data(
+                start_date=start_date or "", end_date=end_date or ""
+            )
             df = _bs_result_to_df(result)
             if df.empty:
                 return pd.DataFrame()
@@ -872,11 +1143,16 @@ class BaoStockDataSource(AbstractDataSource):
         except Exception as e:
             logger.error(f"get_pmi_index: {e}")
             return pd.DataFrame()
-    def get_m2_supply(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+
+    def get_m2_supply(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             if not self._ensure_connected():
                 return pd.DataFrame()
-            result = self._bs.query_money_supply_data_month(start_date=start_date or "", end_date=end_date or "")
+            result = self._bs.query_money_supply_data_month(
+                start_date=start_date or "", end_date=end_date or ""
+            )
             df = _bs_result_to_df(result)
             if df.empty:
                 return pd.DataFrame()
@@ -892,14 +1168,31 @@ class BaoStockDataSource(AbstractDataSource):
         except Exception as e:
             logger.error(f"get_m2_supply: {e}")
             return pd.DataFrame()
-    def get_gdp(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: return pd.DataFrame()
-    def get_gold_price(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: return pd.DataFrame()
-    def get_crude_oil(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: return pd.DataFrame()
-    def get_shibor_rate(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+
+    def get_gdp(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_gold_price(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_crude_oil(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_shibor_rate(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             if not self._ensure_connected():
                 return pd.DataFrame()
-            result = self._bs.query_loan_rate_data(start_date=start_date or "", end_date=end_date or "")
+            result = self._bs.query_loan_rate_data(
+                start_date=start_date or "", end_date=end_date or ""
+            )
             df = _bs_result_to_df(result)
             if df.empty:
                 return pd.DataFrame()
@@ -908,38 +1201,67 @@ class BaoStockDataSource(AbstractDataSource):
                 df = df.set_index("date")
                 df.index = pd.DatetimeIndex(df.index)
             elif "stat_year" in df.columns:
-                df["date"] = pd.to_datetime(df["stat_year"].astype(str), errors="coerce")
+                df["date"] = pd.to_datetime(
+                    df["stat_year"].astype(str), errors="coerce"
+                )
                 df = df.set_index("date")
                 df.index = pd.DatetimeIndex(df.index)
             return df.sort_index()
         except Exception as e:
             logger.error(f"get_shibor_rate: {e}")
             return pd.DataFrame()
-    def get_social_financing(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+
+    def get_social_financing(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         raise NotImplementedError("BaoStock does not support get_social_financing")
 
-    def get_foreign_trade(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_foreign_trade(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         raise NotImplementedError("BaoStock does not support get_foreign_trade")
 
-    def get_currency_exchange_rate(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
-        raise NotImplementedError("BaoStock does not support get_currency_exchange_rate")
+    def get_currency_exchange_rate(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
+        raise NotImplementedError(
+            "BaoStock does not support get_currency_exchange_rate"
+        )
 
-    def get_macro_series(self, indicators: list[str], start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
-        raise NotImplementedError("BaoStock does not support get_macro_series (missing social_financing, foreign_trade, currency_exchange_rate)")
+    def get_macro_series(
+        self,
+        indicators: list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
+        raise NotImplementedError(
+            "BaoStock does not support get_macro_series (missing social_financing, foreign_trade, currency_exchange_rate)"
+        )
 
-    def get_top_shareholders(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_top_shareholders(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         raise NotImplementedError("BaoStock does not support get_top_shareholders")
 
-    def get_top10_float_shareholders(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
-        raise NotImplementedError("BaoStock does not support get_top10_float_shareholders")
+    def get_top10_float_shareholders(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
+        raise NotImplementedError(
+            "BaoStock does not support get_top10_float_shareholders"
+        )
 
-    def get_institution_holdings(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_institution_holdings(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         raise NotImplementedError("BaoStock does not support get_institution_holdings")
 
-    def get_shareholder_changes(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_shareholder_changes(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         raise NotImplementedError("BaoStock does not support get_shareholder_changes")
 
 
 def init_baostock_data_source() -> None:
     from .abstract_data_source import DataSourceContext
+
     DataSourceContext.set_data_source(BaoStockDataSource())

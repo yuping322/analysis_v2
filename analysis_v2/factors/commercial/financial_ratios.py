@@ -3,6 +3,7 @@
 
 这些因子可通过现有财务报表数据计算。
 """
+
 from __future__ import annotations
 
 import pandas as pd
@@ -13,6 +14,7 @@ from analysis_v2.factors.base import FactorBase, FactorRegistry
 # ============================================================================
 # 内部辅助函数
 # ============================================================================
+
 
 def _normalize_income(df: pd.DataFrame) -> pd.DataFrame:
     if df is None or df.empty:
@@ -110,13 +112,25 @@ def _normalize_cashflow(df: pd.DataFrame) -> pd.DataFrame:
 
 def _get_financial_data(symbol: str, end_date: str, data_source) -> tuple:
     income = data_source.get_financial(symbol, table="income", period="quarterly")
-    income = _normalize_income(income) if income is not None and not income.empty else pd.DataFrame()
+    income = (
+        _normalize_income(income)
+        if income is not None and not income.empty
+        else pd.DataFrame()
+    )
 
     balance = data_source.get_financial(symbol, table="balance", period="quarterly")
-    balance = _normalize_balance(balance) if balance is not None and not balance.empty else pd.DataFrame()
+    balance = (
+        _normalize_balance(balance)
+        if balance is not None and not balance.empty
+        else pd.DataFrame()
+    )
 
     cashflow = data_source.get_financial(symbol, table="cashflow", period="quarterly")
-    cashflow = _normalize_cashflow(cashflow) if cashflow is not None and not cashflow.empty else pd.DataFrame()
+    cashflow = (
+        _normalize_cashflow(cashflow)
+        if cashflow is not None and not cashflow.empty
+        else pd.DataFrame()
+    )
 
     return income, balance, cashflow
 
@@ -131,7 +145,9 @@ def _get_col(df: pd.DataFrame, candidates: list[str]) -> pd.Series | None:
 
 
 def _get_revenue(income: pd.DataFrame) -> pd.Series | None:
-    return _get_col(income, ["operating_revenue", "total_revenue", "营业收入", "营业总收入"])
+    return _get_col(
+        income, ["operating_revenue", "total_revenue", "营业收入", "营业总收入"]
+    )
 
 
 def _get_total_shares(income: pd.DataFrame, balance: pd.DataFrame) -> pd.Series | None:
@@ -150,7 +166,9 @@ def _calc_yoy(series: pd.Series) -> pd.Series:
     return safe_divide(series - series.shift(4), series.shift(4).abs())
 
 
-def _apply_filter(result: pd.Series, end_date: str | None = None, **kwargs) -> pd.Series:
+def _apply_filter(
+    result: pd.Series, end_date: str | None = None, **kwargs
+) -> pd.Series:
     if result.empty:
         return result
     if end_date:
@@ -164,6 +182,7 @@ def _apply_filter(result: pd.Series, end_date: str | None = None, **kwargs) -> p
 # ============================================================================
 # Factor 1: 营业利润/营业总收入
 # ============================================================================
+
 
 @FactorRegistry.register(
     "operating_profit_to_operating_revenue",
@@ -204,6 +223,7 @@ class OperatingProfitToOperatingRevenueFactor(FactorBase):
 # Factor 2: 营业利润/利润总额
 # ============================================================================
 
+
 @FactorRegistry.register(
     "operating_profit_to_total_profit",
     aliases=["营业利润/利润总额"],
@@ -243,6 +263,7 @@ class OperatingProfitToTotalProfitFactor(FactorBase):
 # Factor 3: 营业总收入/总股本
 # ============================================================================
 
+
 @FactorRegistry.register(
     "total_operating_revenue_per_share",
     aliases=["营业总收入/总股本"],
@@ -281,6 +302,7 @@ class TotalOperatingRevenuePerShareFactor(FactorBase):
 # ============================================================================
 # Factor 4: 营业总收入TTM/总股本
 # ============================================================================
+
 
 @FactorRegistry.register(
     "total_operating_revenue_per_share_ttm",
@@ -322,6 +344,7 @@ class TotalOperatingRevenuePerShareTTMFactor(FactorBase):
 # Factor 5: 营业总成本TTM
 # ============================================================================
 
+
 @FactorRegistry.register(
     "total_operating_cost_ttm",
     aliases=["营业总成本TTM"],
@@ -355,6 +378,7 @@ class TotalOperatingCostTTMFactor(FactorBase):
 # ============================================================================
 # Factor 6: 营业成本/营业总收入
 # ============================================================================
+
 
 @FactorRegistry.register(
     "operating_cost_to_operating_revenue_ratio",
@@ -394,6 +418,7 @@ class OperatingCostToOperatingRevenueRatioFactor(FactorBase):
 # ============================================================================
 # Factor 7: 净利润TTM/营业总收入TTM
 # ============================================================================
+
 
 @FactorRegistry.register(
     "net_profit_to_total_operate_revenue_ttm",
@@ -436,6 +461,7 @@ class NetProfitToTotalOperateRevenueTTMFactor(FactorBase):
 # Factor 8: 利润总额/营业总成本
 # ============================================================================
 
+
 @FactorRegistry.register(
     "total_profit_to_cost_ratio",
     aliases=["利润总额/营业总成本"],
@@ -474,6 +500,7 @@ class TotalProfitToCostRatioFactor(FactorBase):
 # ============================================================================
 # Factor 9: 营业收入TTM/总市值
 # ============================================================================
+
 
 @FactorRegistry.register(
     "sales_to_price_ratio",
@@ -522,6 +549,7 @@ class SalesToPriceRatioFactor(FactorBase):
 # Factor 10: 总资产增长率 (同比)
 # ============================================================================
 
+
 @FactorRegistry.register(
     "total_asset_growth_rate",
     aliases=["总资产增长率"],
@@ -529,7 +557,9 @@ class SalesToPriceRatioFactor(FactorBase):
 class TotalAssetGrowthRateFactor(FactorBase):
     name = "total_asset_growth_rate"
     category = "financial"
-    description = "总资产增长率(同比) = (本期总资产 - 去年同期总资产) / |去年同期总资产|"
+    description = (
+        "总资产增长率(同比) = (本期总资产 - 去年同期总资产) / |去年同期总资产|"
+    )
     detail = (
         "数据来源：资产负债表（balance）\n"
         "构造/计算方法：(本期总资产 - 去年同期总资产) / |去年同期总资产|\n"
@@ -556,6 +586,7 @@ class TotalAssetGrowthRateFactor(FactorBase):
 # Factor 11: 营业利润增长率 (同比)
 # ============================================================================
 
+
 @FactorRegistry.register(
     "operating_profit_growth_rate",
     aliases=["营业利润增长率"],
@@ -563,7 +594,9 @@ class TotalAssetGrowthRateFactor(FactorBase):
 class OperatingProfitGrowthRateFactor(FactorBase):
     name = "operating_profit_growth_rate"
     category = "financial"
-    description = "营业利润增长率(同比) = (本期营业利润 - 去年同期营业利润) / |去年同期营业利润|"
+    description = (
+        "营业利润增长率(同比) = (本期营业利润 - 去年同期营业利润) / |去年同期营业利润|"
+    )
     detail = (
         "数据来源：利润表（income）\n"
         "构造/计算方法：(本期营业利润 - 去年同期营业利润) / |去年同期营业利润|\n"
@@ -590,6 +623,7 @@ class OperatingProfitGrowthRateFactor(FactorBase):
 # Factor 12: 营收增长率 (同比)
 # ============================================================================
 
+
 @FactorRegistry.register(
     "sales_growth",
     aliases=["营收增长率"],
@@ -597,7 +631,9 @@ class OperatingProfitGrowthRateFactor(FactorBase):
 class SalesGrowthFactor(FactorBase):
     name = "sales_growth"
     category = "financial"
-    description = "营收增长率(同比) = (本期营业收入 - 去年同期营业收入) / |去年同期营业收入|"
+    description = (
+        "营收增长率(同比) = (本期营业收入 - 去年同期营业收入) / |去年同期营业收入|"
+    )
     detail = (
         "数据来源：利润表（income）\n"
         "构造/计算方法：(本期营业收入 - 去年同期营业收入) / |去年同期营业收入|\n"
@@ -624,6 +660,7 @@ class SalesGrowthFactor(FactorBase):
 # Factor 13: 非流动资产/总资产
 # ============================================================================
 
+
 @FactorRegistry.register(
     "non_current_asset_ratio",
     aliases=["非流动资产/总资产"],
@@ -646,7 +683,15 @@ class NonCurrentAssetRatioFactor(FactorBase):
         if balance.empty:
             return pd.Series(dtype=float)
 
-        nca = _get_col(balance, ["non_current_assets", "总非流动资产合计", "非流动资产合计", "total_non_current_assets"])
+        nca = _get_col(
+            balance,
+            [
+                "non_current_assets",
+                "总非流动资产合计",
+                "非流动资产合计",
+                "total_non_current_assets",
+            ],
+        )
         ta = _get_col(balance, ["total_assets", "资产总计"])
         if nca is None or ta is None:
             return pd.Series(dtype=float)
@@ -662,6 +707,7 @@ class NonCurrentAssetRatioFactor(FactorBase):
 # ============================================================================
 # Factor 14: 销售费用/营业总收入
 # ============================================================================
+
 
 @FactorRegistry.register(
     "sale_expense_to_operating_revenue",
@@ -702,6 +748,7 @@ class SaleExpenseToOperatingRevenueFactor(FactorBase):
 # Factor 15: 季均换手率 (60日均值)
 # ============================================================================
 
+
 @FactorRegistry.register(
     "average_share_turnover_quarterly",
     aliases=["季均换手率"],
@@ -722,12 +769,16 @@ class AverageShareTurnoverQuarterlyFactor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 60, 300) if count else 300
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
 
         if "turnover_rate" not in df.columns:
             return pd.Series(dtype=float)
 
-        result = df["turnover_rate"].astype(float).rolling(window=60, min_periods=60).mean()
+        result = (
+            df["turnover_rate"].astype(float).rolling(window=60, min_periods=60).mean()
+        )
         return _apply_filter(result, end_date, **kwargs)

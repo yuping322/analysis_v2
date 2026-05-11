@@ -266,9 +266,7 @@ class FieldMergeEngine:
         candidates = ["symbol", "date", "index_code", "report_date", "industry_code"]
         return [c for c in candidates if c in df.columns]
 
-    def _pick_base(
-        self, aligned: dict[str, pd.DataFrame]
-    ) -> tuple[str, pd.DataFrame]:
+    def _pick_base(self, aligned: dict[str, pd.DataFrame]) -> tuple[str, pd.DataFrame]:
         """按 trust_order 选第一个有数据的源作为 base。"""
         for src in self._cfg.trust_order:
             if src in aligned and not aligned[src].empty:
@@ -320,12 +318,14 @@ class FieldMergeEngine:
             threshold = self._get_threshold_for_field(col)
 
             if max_div > threshold:
-                conflicts.append({
-                    "field": col,
-                    "values_by_source": src_values,
-                    "divergence_pct": round(max_div * 100, 4),
-                    "threshold_pct": round(threshold * 100, 4),
-                })
+                conflicts.append(
+                    {
+                        "field": col,
+                        "values_by_source": src_values,
+                        "divergence_pct": round(max_div * 100, 4),
+                        "threshold_pct": round(threshold * 100, 4),
+                    }
+                )
                 logger.warning(
                     "FieldMergeEngine[%s]: conflict detected — field=%s "
                     "divergence=%.2f%% threshold=%.2f%% values=%s",
@@ -382,4 +382,3 @@ class MergeCache:
 
     def size(self) -> int:
         return len(self._cache)
-

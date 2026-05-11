@@ -33,10 +33,13 @@ def _panel(n_dates=100, n_symbols=50, seed=42):
     np.random.seed(seed)
     dates = pd.date_range("2024-01-01", periods=n_dates, freq="D")
     symbols = [f"S{i:04d}" for i in range(n_symbols)]
-    return pd.DataFrame(np.random.randn(n_dates, n_symbols), index=dates, columns=symbols)
+    return pd.DataFrame(
+        np.random.randn(n_dates, n_symbols), index=dates, columns=symbols
+    )
 
 
 # ── QualityGate ──────────────────────────────────────────────────────
+
 
 class TestQualityGateUnit:
     def test_init_default(self):
@@ -52,8 +55,12 @@ class TestQualityGateUnit:
     def test_analyze_ic_default_return(self):
         qg = QualityGate()
         dates = pd.date_range("2024-01-01", periods=5)
-        fp = pd.DataFrame(np.random.randn(5, 50), index=dates, columns=[f"S{i}" for i in range(50)])
-        rp = pd.DataFrame(np.random.randn(5, 50), index=dates, columns=[f"S{i}" for i in range(50)])
+        fp = pd.DataFrame(
+            np.random.randn(5, 50), index=dates, columns=[f"S{i}" for i in range(50)]
+        )
+        rp = pd.DataFrame(
+            np.random.randn(5, 50), index=dates, columns=[f"S{i}" for i in range(50)]
+        )
         ic = qg._analyze_ic(fp, rp)
         assert ic.ic_mean == 0  # fewer than min_periods=30
 
@@ -88,6 +95,7 @@ class TestQualityGateUnit:
 
 # ── FDR ──────────────────────────────────────────────────────────────
 
+
 class TestFDRUnit:
     def test_bonferroni(self):
         fdr = FDRController(config={"min_tests": 3})
@@ -120,6 +128,7 @@ class TestFDRUnit:
 
 
 # ── Overfitting ──────────────────────────────────────────────────────
+
 
 class TestOverfittingUnit:
     def test_detect_without_feature_importance(self):
@@ -157,6 +166,7 @@ class TestOverfittingUnit:
 
 
 # ── Monitoring ───────────────────────────────────────────────────────
+
 
 class TestMonitorUnit:
     def test_ic_decay_no_alert(self):
@@ -215,23 +225,36 @@ class TestMonitorUnit:
         assert "error" in result
 
     def test_analyze_seasonity_long(self):
-        ts = pd.Series(np.random.randn(100), index=pd.date_range("2020-01-01", periods=100, freq="D"))
+        ts = pd.Series(
+            np.random.randn(100),
+            index=pd.date_range("2020-01-01", periods=100, freq="D"),
+        )
         result = analyze_seasonality(ts)
         assert "dominant_periods" in result
 
 
 # ── Registry ─────────────────────────────────────────────────────────
 
+
 class TestRegistryUnit:
     def test_register_and_get(self):
         with tempfile.TemporaryDirectory() as td:
             reg = FactorRegistry(td)
             meta = FactorMetadata(
-                factor_id="test1", display_name="Test", data_source="mock",
-                version="1.0", created_at="2024-01-01", author="tester",
-                construction={}, publication_lag_days=0, effective_from="2024-01-01",
-                coverage_universe="all", validation_results={}, status="testing",
-                decay_threshold_ic=0.0, review_frequency_days=30,
+                factor_id="test1",
+                display_name="Test",
+                data_source="mock",
+                version="1.0",
+                created_at="2024-01-01",
+                author="tester",
+                construction={},
+                publication_lag_days=0,
+                effective_from="2024-01-01",
+                coverage_universe="all",
+                validation_results={},
+                status="testing",
+                decay_threshold_ic=0.0,
+                review_frequency_days=30,
             )
             assert reg.register_factor("test1", meta)
             assert reg.get_factor("test1") is not None
@@ -286,6 +309,7 @@ class TestRegistryUnit:
             assert reg2.get_factor("f1") is not None
         finally:
             import shutil
+
             shutil.rmtree(td, ignore_errors=True)
 
     def test_lineage(self):
@@ -307,16 +331,25 @@ class TestRegistryUnit:
 
 def _make_meta(fid, version="1.0", status="testing", data_source="mock"):
     return FactorMetadata(
-        factor_id=fid, display_name=fid, data_source=data_source,
-        version=version, created_at="2024-01-01", author="tester",
-        construction={"method": "sma"}, publication_lag_days=0,
-        effective_from="2024-01-01", coverage_universe="all",
-        validation_results={"ic": 0.0}, status=status,
-        decay_threshold_ic=0.0, review_frequency_days=30,
+        factor_id=fid,
+        display_name=fid,
+        data_source=data_source,
+        version=version,
+        created_at="2024-01-01",
+        author="tester",
+        construction={"method": "sma"},
+        publication_lag_days=0,
+        effective_from="2024-01-01",
+        coverage_universe="all",
+        validation_results={"ic": 0.0},
+        status=status,
+        decay_threshold_ic=0.0,
+        review_frequency_days=30,
     )
 
 
 # ── Scoring ──────────────────────────────────────────────────────────
+
 
 class TestScoringUnit:
     def test_score_batch_empty(self):
@@ -366,6 +399,7 @@ class TestScoringUnit:
 
 
 # ── Data ─────────────────────────────────────────────────────────────
+
 
 class TestDataUnit:
     def test_panel_to_multiindex_all_nan(self):

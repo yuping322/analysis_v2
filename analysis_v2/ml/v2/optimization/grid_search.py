@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 class GridSearchOptimizer:
     """
     Grid search optimizer with walk-forward validation
-    
+
     Tests parameter combinations across multiple time windows
     """
 
@@ -45,22 +45,22 @@ class GridSearchOptimizer:
     ) -> pd.DataFrame:
         """
         Run walk-forward optimization
-        
+
         Parameters
         ----------
         predictions_df : pd.DataFrame
             Predictions data
         param_grid : Dict[str, List[Any]]
             Parameter grid
-        
+
         Returns
         -------
         pd.DataFrame
             Results for all parameter combinations
         """
-        logger.info("\n" + "="*80)
+        logger.info("\n" + "=" * 80)
         logger.info("Walk-Forward Grid Search")
-        logger.info("="*80)
+        logger.info("=" * 80)
 
         # Generate parameter combinations
         param_names = list(param_grid.keys())
@@ -74,11 +74,13 @@ class GridSearchOptimizer:
         for i, param_combo in enumerate(param_combinations):
             params = dict(zip(param_names, param_combo))
 
-            logger.info(f"\n[{i+1}/{len(param_combinations)}] Testing: {params}")
+            logger.info(f"\n[{i + 1}/{len(param_combinations)}] Testing: {params}")
 
             try:
                 # Test on validation year
-                val_df = predictions_df[predictions_df["date"].dt.year == self.config.validation_year]
+                val_df = predictions_df[
+                    predictions_df["date"].dt.year == self.config.validation_year
+                ]
 
                 # Calculate metrics
                 ic_series = calculate_ic_series(val_df)
@@ -90,7 +92,9 @@ class GridSearchOptimizer:
                 result = {
                     **params,
                     "ic_mean": ic_series.mean(),
-                    "ic_ir": ic_series.mean() / ic_series.std() if ic_series.std() > 0 else 0,
+                    "ic_ir": ic_series.mean() / ic_series.std()
+                    if ic_series.std() > 0
+                    else 0,
                     **portfolio_metrics,
                 }
 
@@ -115,12 +119,12 @@ class GridSearchOptimizer:
     def select_best_params(self, df_results: pd.DataFrame) -> dict[str, Any]:
         """
         Select best parameters based on IC IR
-        
+
         Parameters
         ----------
         df_results : pd.DataFrame
             Results from grid search
-        
+
         Returns
         -------
         Dict[str, Any]
@@ -133,13 +137,13 @@ class GridSearchOptimizer:
                 "Best IC_IR is %.4f (non-positive). "
                 "Predictions may be inverted or there is no signal. "
                 "Consider reviewing your model.",
-                best_ic_ir
+                best_ic_ir,
             )
         best_params = df_results.loc[best_idx].to_dict()
 
-        logger.info("\n" + "="*80)
+        logger.info("\n" + "=" * 80)
         logger.info("Best Parameters")
-        logger.info("="*80)
+        logger.info("=" * 80)
 
         for key, value in best_params.items():
             logger.info(f"  {key}: {value}")

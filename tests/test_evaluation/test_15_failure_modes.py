@@ -21,8 +21,12 @@ def _make_factor_returns(n_dates=100, n_symbols=50, seed=42):
     np.random.seed(seed)
     dates = pd.date_range("2024-01-01", periods=n_dates, freq="D")
     symbols = [f"S{i:04d}" for i in range(n_symbols)]
-    factor = pd.DataFrame(np.random.randn(n_dates, n_symbols), index=dates, columns=symbols)
-    returns = pd.DataFrame(np.random.randn(n_dates, n_symbols) * 0.01, index=dates, columns=symbols)
+    factor = pd.DataFrame(
+        np.random.randn(n_dates, n_symbols), index=dates, columns=symbols
+    )
+    returns = pd.DataFrame(
+        np.random.randn(n_dates, n_symbols) * 0.01, index=dates, columns=symbols
+    )
     return factor, returns
 
 
@@ -77,7 +81,9 @@ class TestFailureModes:
         symbols = [f"S{i:04d}" for i in range(50)]
 
         factor = pd.DataFrame(np.random.randn(100, 50), index=dates, columns=symbols)
-        returns = pd.DataFrame(np.random.randn(100, 50) * 0.01, index=dates, columns=symbols)
+        returns = pd.DataFrame(
+            np.random.randn(100, 50) * 0.01, index=dates, columns=symbols
+        )
         returns.iloc[:5, :20] = np.inf
         returns.iloc[5:10, :10] = -np.inf
 
@@ -97,7 +103,9 @@ class TestFailureModes:
         symbols = [f"S{i:04d}" for i in range(50)]
 
         factor = pd.DataFrame(np.random.randn(100, 50), index=dates, columns=symbols)
-        returns = pd.DataFrame(np.random.randn(100, 50) * 0.01, index=dates, columns=symbols)
+        returns = pd.DataFrame(
+            np.random.randn(100, 50) * 0.01, index=dates, columns=symbols
+        )
         returns.iloc[50, :] = np.nan
 
         qg = QualityGate(config={"min_periods": 5, "groups": 5})
@@ -122,9 +130,12 @@ class TestFailureModes:
 
         factor = pd.DataFrame(
             [["high", "medium", "low"] * 10] * 60,
-            index=dates, columns=symbols[:30],
+            index=dates,
+            columns=symbols[:30],
         )
-        returns = pd.DataFrame(np.random.randn(60, 30), index=dates, columns=symbols[:30])
+        returns = pd.DataFrame(
+            np.random.randn(60, 30), index=dates, columns=symbols[:30]
+        )
 
         qg = QualityGate(config={"min_periods": 5, "groups": 5})
         with pytest.raises((ValueError, TypeError, Exception)):
@@ -139,7 +150,9 @@ class TestFailureModes:
         symbols = [f"S{i:04d}" for i in range(50)]
 
         factor = pd.DataFrame(0.0, index=dates, columns=symbols)
-        returns = pd.DataFrame(np.random.randn(100, 50) * 0.01, index=dates, columns=symbols)
+        returns = pd.DataFrame(
+            np.random.randn(100, 50) * 0.01, index=dates, columns=symbols
+        )
         mask = np.random.random((100, 50)) < 0.5
         returns = returns.mask(mask)
 
@@ -156,7 +169,9 @@ class TestFailureModes:
         symbols = [f"S{i:04d}" for i in range(50)]
 
         factor = pd.DataFrame(np.random.randn(100, 50), index=dates, columns=symbols)
-        returns = pd.DataFrame(np.random.randn(100, 50) * 0.01, index=dates, columns=symbols)
+        returns = pd.DataFrame(
+            np.random.randn(100, 50) * 0.01, index=dates, columns=symbols
+        )
 
         qg = QualityGate(config={"min_periods": 5, "groups": 100})
         result = qg.validate_factor(factor, {1: returns})
@@ -180,7 +195,9 @@ class TestFailureModes:
         np.random.seed(42)
         factor, returns = _make_factor_returns(100, 50)
 
-        qg = QualityGate(config={"min_periods": 5, "groups": 5, "rolling_window": 99999})
+        qg = QualityGate(
+            config={"min_periods": 5, "groups": 5, "rolling_window": 99999}
+        )
         result = qg.validate_factor(factor, {1: returns})
         assert np.isfinite(result.stability_analysis.rolling_ic_mean)
 
@@ -213,7 +230,8 @@ class TestFailureModes:
         factor = pd.DataFrame(np.random.randn(100, 50), index=dates, columns=symbols)
         returns = pd.DataFrame(
             np.random.randn(100, 50) * 0.01,
-            index=dates[::-1], columns=symbols,
+            index=dates[::-1],
+            columns=symbols,
         )
 
         qg = QualityGate(config={"min_periods": 5, "groups": 5})
@@ -231,7 +249,8 @@ class TestFailureModes:
         growth = np.exp(np.linspace(0, np.log(1e8), 200))
         close = pd.DataFrame(
             np.tile(100 * growth, (50, 1)).T,
-            index=dates, columns=symbols,
+            index=dates,
+            columns=symbols,
         )
         close += np.random.randn(200, 50) * close * 0.001
         close = close.abs()
@@ -261,7 +280,9 @@ class TestFailureModes:
         symbols = [f"S{i:04d}" for i in range(50)]
 
         factor = pd.DataFrame(np.random.randn(100, 50), index=dates, columns=symbols)
-        returns = pd.DataFrame(np.random.randn(100, 50) * 0.01, index=dates, columns=symbols)
+        returns = pd.DataFrame(
+            np.random.randn(100, 50) * 0.01, index=dates, columns=symbols
+        )
         returns["S0000"] = 0.0
 
         qg = QualityGate(config={"min_periods": 5, "groups": 5})

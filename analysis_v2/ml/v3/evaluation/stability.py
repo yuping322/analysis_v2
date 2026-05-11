@@ -1,4 +1,5 @@
 """稳定性验证：按月/季度滚动窗口统计，检验策略稳健性。"""
+
 from __future__ import annotations
 
 import logging
@@ -49,16 +50,18 @@ def rolling_metrics(
     for period, group in returns.resample(window):
         if len(group) < 5:
             continue
-        results.append({
-            "period": period,
-            "n_days": len(group),
-            "ann_return": compute_annualized_return(group, freq),
-            "sharpe": compute_sharpe(group, freq=freq),
-            "sortino": compute_sortino(group, freq=freq),
-            "max_drawdown": compute_max_drawdown(group),
-            "win_rate": compute_win_rate(group),
-            "total_return": float((1 + group).prod() - 1),
-        })
+        results.append(
+            {
+                "period": period,
+                "n_days": len(group),
+                "ann_return": compute_annualized_return(group, freq),
+                "sharpe": compute_sharpe(group, freq=freq),
+                "sortino": compute_sortino(group, freq=freq),
+                "max_drawdown": compute_max_drawdown(group),
+                "win_rate": compute_win_rate(group),
+                "total_return": float((1 + group).prod() - 1),
+            }
+        )
 
     return pd.DataFrame(results)
 

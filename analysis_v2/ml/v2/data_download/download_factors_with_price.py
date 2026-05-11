@@ -2,6 +2,7 @@
 从 OSS 下载因子文件并自动拼接当天的股票价格
 简化版：下载哪天的因子，就补充哪天的价格
 """
+
 from __future__ import annotations
 
 import logging
@@ -24,13 +25,13 @@ DUCKDB_PATH = os.environ.get("ANALYSIS_DUCKDB_PATH", "data/market.duckdb")
 def convert_stock_code(jq_code: str) -> str:
     """
     将聚宽股票代码转换为 DuckDB 格式
-    
+
     聚宽格式: 600000.XSHG, 000001.XSHE, 300001.XSHE
     DuckDB格式: sh600000, sz000001, sz300001
-    
+
     Args:
         jq_code: 聚宽格式的股票代码
-        
+
     Returns:
         DuckDB 格式的股票代码
     """
@@ -48,15 +49,17 @@ def convert_stock_code(jq_code: str) -> str:
     return jq_code
 
 
-def get_price_for_date(date: str, duckdb_path: str = DUCKDB_PATH, max_retries: int = 5) -> dict[str, dict]:
+def get_price_for_date(
+    date: str, duckdb_path: str = DUCKDB_PATH, max_retries: int = 5
+) -> dict[str, dict]:
     """
     从 DuckDB 获取指定日期的股票数据（包含价格、名称等多个字段）
-    
+
     Args:
         date: 日期，格式 'YYYY-MM-DD'
         duckdb_path: DuckDB 数据库路径
         max_retries: 最大重试次数
-        
+
     Returns:
         股票代码到数据字典的映射 {stock_code: {name, open, high, low, close, volume, amount, ...}}
     """
@@ -100,7 +103,9 @@ def get_price_for_date(date: str, duckdb_path: str = DUCKDB_PATH, max_retries: i
 
         except Exception as e:
             if attempt < max_retries - 1:
-                LOGGER.warning(f"  获取数据失败 (尝试 {attempt + 1}/{max_retries}): {e}")
+                LOGGER.warning(
+                    f"  获取数据失败 (尝试 {attempt + 1}/{max_retries}): {e}"
+                )
                 time.sleep(2)  # 等待2秒后重试
             else:
                 LOGGER.error(f"  获取数据失败，已达最大重试次数: {e}")
@@ -119,11 +124,11 @@ def download_and_add_price(
     local_base_dir: str | None = None,
     file_pattern: str = "factors_{date}_all.csv",
     duckdb_path: str = DUCKDB_PATH,
-    price_column_name: str = "close_price"
+    price_column_name: str = "close_price",
 ) -> int:
     """
     下载因子文件并拼接当天的价格
-    
+
     Args:
         start_date: 开始日期，格式 'YYYY-MM-DD' 或 'YYYYMMDD'
         end_date: 结束日期，格式 'YYYY-MM-DD' 或 'YYYYMMDD'
@@ -132,7 +137,7 @@ def download_and_add_price(
         file_pattern: 文件名模式
         duckdb_path: DuckDB 数据库路径
         price_column_name: 价格列名
-        
+
     Returns:
         成功处理的文件数量
     """
@@ -142,10 +147,10 @@ def download_and_add_price(
     start_dt = datetime.strptime(start_date.replace("-", ""), "%Y%m%d")
     end_dt = datetime.strptime(end_date.replace("-", ""), "%Y%m%d")
 
-    LOGGER.info(f"\n{'='*60}")
+    LOGGER.info(f"\n{'=' * 60}")
     LOGGER.info("开始下载因子并拼接价格")
     LOGGER.info(f"日期范围: {start_dt.date()} 到 {end_dt.date()}")
-    LOGGER.info(f"{'='*60}\n")
+    LOGGER.info(f"{'=' * 60}\n")
 
     success_count = 0
     failed_count = 0
@@ -183,22 +188,64 @@ def download_and_add_price(
                     # 4. 拼接所有字段
                     if price_dict:
                         # 转换股票代码格式后匹配所有字段
-                        df["stock_name"] = df[stock_col].apply(lambda x: price_dict.get(convert_stock_code(x), {}).get("name"))
-                        df["open"] = df[stock_col].apply(lambda x: price_dict.get(convert_stock_code(x), {}).get("open"))
-                        df["high"] = df[stock_col].apply(lambda x: price_dict.get(convert_stock_code(x), {}).get("high"))
-                        df["low"] = df[stock_col].apply(lambda x: price_dict.get(convert_stock_code(x), {}).get("low"))
-                        df["close"] = df[stock_col].apply(lambda x: price_dict.get(convert_stock_code(x), {}).get("close"))
-                        df["volume"] = df[stock_col].apply(lambda x: price_dict.get(convert_stock_code(x), {}).get("volume"))
-                        df["amount"] = df[stock_col].apply(lambda x: price_dict.get(convert_stock_code(x), {}).get("amount"))
-                        df["outstanding_share"] = df[stock_col].apply(lambda x: price_dict.get(convert_stock_code(x), {}).get("outstanding_share"))
-                        df["turnover"] = df[stock_col].apply(lambda x: price_dict.get(convert_stock_code(x), {}).get("turnover"))
-                        df["adjust"] = df[stock_col].apply(lambda x: price_dict.get(convert_stock_code(x), {}).get("adjust"))
+                        df["stock_name"] = df[stock_col].apply(
+                            lambda x: price_dict.get(convert_stock_code(x), {}).get(
+                                "name"
+                            )
+                        )
+                        df["open"] = df[stock_col].apply(
+                            lambda x: price_dict.get(convert_stock_code(x), {}).get(
+                                "open"
+                            )
+                        )
+                        df["high"] = df[stock_col].apply(
+                            lambda x: price_dict.get(convert_stock_code(x), {}).get(
+                                "high"
+                            )
+                        )
+                        df["low"] = df[stock_col].apply(
+                            lambda x: price_dict.get(convert_stock_code(x), {}).get(
+                                "low"
+                            )
+                        )
+                        df["close"] = df[stock_col].apply(
+                            lambda x: price_dict.get(convert_stock_code(x), {}).get(
+                                "close"
+                            )
+                        )
+                        df["volume"] = df[stock_col].apply(
+                            lambda x: price_dict.get(convert_stock_code(x), {}).get(
+                                "volume"
+                            )
+                        )
+                        df["amount"] = df[stock_col].apply(
+                            lambda x: price_dict.get(convert_stock_code(x), {}).get(
+                                "amount"
+                            )
+                        )
+                        df["outstanding_share"] = df[stock_col].apply(
+                            lambda x: price_dict.get(convert_stock_code(x), {}).get(
+                                "outstanding_share"
+                            )
+                        )
+                        df["turnover"] = df[stock_col].apply(
+                            lambda x: price_dict.get(convert_stock_code(x), {}).get(
+                                "turnover"
+                            )
+                        )
+                        df["adjust"] = df[stock_col].apply(
+                            lambda x: price_dict.get(convert_stock_code(x), {}).get(
+                                "adjust"
+                            )
+                        )
 
                         # 统计匹配情况（使用 close 作为参考）
                         matched = df["close"].notna().sum()
                         total = len(df)
                         match_rate = matched / total * 100 if total > 0 else 0
-                        LOGGER.info(f"  数据匹配: {matched}/{total} ({match_rate:.1f}%)")
+                        LOGGER.info(
+                            f"  数据匹配: {matched}/{total} ({match_rate:.1f}%)"
+                        )
                     else:
                         LOGGER.warning("  未获取到数据")
                         df["stock_name"] = None
@@ -235,15 +282,16 @@ def download_and_add_price(
         # 清理临时目录
         if temp_dir.exists():
             import shutil
+
             try:
                 shutil.rmtree(temp_dir)
             except Exception:
                 pass
 
-    LOGGER.info(f"{'='*60}")
+    LOGGER.info(f"{'=' * 60}")
     LOGGER.info(f"处理完成: 成功 {success_count} 个, 失败 {failed_count} 个")
     LOGGER.info(f"保存位置: {local_base_dir}")
-    LOGGER.info(f"{'='*60}\n")
+    LOGGER.info(f"{'=' * 60}\n")
 
     return success_count
 
@@ -252,17 +300,17 @@ def download_year_with_price(
     year: int,
     oss_base_prefix: str = "uploads/",
     local_base_dir: str | None = None,
-    duckdb_path: str = DUCKDB_PATH
+    duckdb_path: str = DUCKDB_PATH,
 ) -> int:
     """
     下载整年的因子文件并拼接价格
-    
+
     Args:
         year: 年份
         oss_base_prefix: OSS 基础路径前缀
         local_base_dir: 本地保存基础目录
         duckdb_path: DuckDB 数据库路径
-        
+
     Returns:
         成功处理的文件数量
     """
@@ -273,18 +321,20 @@ def download_year_with_price(
         end_date=f"{year}-12-31",
         oss_base_prefix=oss_base_prefix,
         local_base_dir=local_base_dir,
-        duckdb_path=duckdb_path
+        duckdb_path=duckdb_path,
     )
 
 
-def get_last_trading_day_of_week(start_date: str, duckdb_path: str = DUCKDB_PATH) -> str | None:
+def get_last_trading_day_of_week(
+    start_date: str, duckdb_path: str = DUCKDB_PATH
+) -> str | None:
     """
     获取自然周（周一到周日）的最后一个交易日
-    
+
     Args:
         start_date: 周一的日期，格式 'YYYY-MM-DD'
         duckdb_path: DuckDB 数据库路径
-        
+
     Returns:
         最后一个交易日的日期字符串，格式 'YYYY-MM-DD'，如果没有找到返回 None
     """
@@ -311,15 +361,15 @@ def download_weekly_factors_with_return(
     oss_base_prefix: str = "uploads/",
     local_base_dir: str | None = None,
     file_pattern: str = "factors_{date}_all.csv",
-    duckdb_path: str = DUCKDB_PATH
+    duckdb_path: str = DUCKDB_PATH,
 ) -> int:
     """
     下载周级别因子数据并计算周收益率（pchg）
-    
+
     每个自然周（周一到周日）：
     - 使用周一的因子数据
     - 计算本周最后一个交易日到下周最后一个交易日的收益率作为 pchg
-    
+
     Args:
         start_date: 开始日期，格式 'YYYY-MM-DD' 或 'YYYYMMDD'
         end_date: 结束日期，格式 'YYYY-MM-DD' 或 'YYYYMMDD'
@@ -327,12 +377,14 @@ def download_weekly_factors_with_return(
         local_base_dir: 本地保存基础目录
         file_pattern: 文件名模式
         duckdb_path: DuckDB 数据库路径
-        
+
     Returns:
         成功处理的周数
     """
     if local_base_dir is None:
-        local_base_dir = str(PROJECT_ROOT / "data_cache" / "ml_data" / "factors_weekly") + "/"
+        local_base_dir = (
+            str(PROJECT_ROOT / "data_cache" / "ml_data" / "factors_weekly") + "/"
+        )
     from datetime import datetime, timedelta
 
     import pandas as pd
@@ -346,10 +398,10 @@ def download_weekly_factors_with_return(
     if days_to_monday > 0:
         start_dt = start_dt + timedelta(days=(7 - days_to_monday))
 
-    LOGGER.info(f"\n{'='*60}")
+    LOGGER.info(f"\n{'=' * 60}")
     LOGGER.info("下载周级别因子并计算周收益率")
     LOGGER.info(f"日期范围: {start_dt.date()} 到 {end_dt.date()}")
-    LOGGER.info(f"{'='*60}\n")
+    LOGGER.info(f"{'=' * 60}\n")
 
     success_count = 0
     failed_count = 0
@@ -382,7 +434,9 @@ def download_weekly_factors_with_return(
                     LOGGER.info(f"  因子数据: {len(df)} 行 × {len(df.columns)} 列")
 
                     # 3. 获取本周最后一个交易日
-                    last_day_this_week = get_last_trading_day_of_week(monday_dash, duckdb_path)
+                    last_day_this_week = get_last_trading_day_of_week(
+                        monday_dash, duckdb_path
+                    )
                     if not last_day_this_week:
                         LOGGER.warning("  未找到本周的交易日\n")
                         failed_count += 1
@@ -394,7 +448,9 @@ def download_weekly_factors_with_return(
 
                     # 4. 获取下周最后一个交易日
                     next_monday_dash = next_monday.strftime("%Y-%m-%d")
-                    last_day_next_week = get_last_trading_day_of_week(next_monday_dash, duckdb_path)
+                    last_day_next_week = get_last_trading_day_of_week(
+                        next_monday_dash, duckdb_path
+                    )
                     if not last_day_next_week:
                         LOGGER.warning("  未找到下周的交易日\n")
                         failed_count += 1
@@ -405,14 +461,26 @@ def download_weekly_factors_with_return(
                     LOGGER.info(f"  下周最后交易日: {last_day_next_week}")
 
                     # 5. 获取价格
-                    price_this_week = get_price_for_date(last_day_this_week, duckdb_path)
-                    price_next_week = get_price_for_date(last_day_next_week, duckdb_path)
+                    price_this_week = get_price_for_date(
+                        last_day_this_week, duckdb_path
+                    )
+                    price_next_week = get_price_for_date(
+                        last_day_next_week, duckdb_path
+                    )
 
                     if price_this_week and price_next_week:
                         # 6. 计算周收益率 pchg = (下周收盘 / 本周收盘) - 1
                         # 转换股票代码格式后匹配价格
-                        df["price_this_week"] = df[stock_col].apply(lambda x: price_this_week.get(convert_stock_code(x), {}).get("close"))
-                        df["price_next_week"] = df[stock_col].apply(lambda x: price_next_week.get(convert_stock_code(x), {}).get("close"))
+                        df["price_this_week"] = df[stock_col].apply(
+                            lambda x: price_this_week.get(
+                                convert_stock_code(x), {}
+                            ).get("close")
+                        )
+                        df["price_next_week"] = df[stock_col].apply(
+                            lambda x: price_next_week.get(
+                                convert_stock_code(x), {}
+                            ).get("close")
+                        )
 
                         # 计算 pchg，过滤掉价格为0或None的情况
                         def calc_pchg(row):
@@ -426,16 +494,56 @@ def download_weekly_factors_with_return(
                         df["pchg"] = df.apply(calc_pchg, axis=1)
 
                         # 添加其他字段（使用本周的数据）
-                        df["stock_name"] = df[stock_col].apply(lambda x: price_this_week.get(convert_stock_code(x), {}).get("name"))
-                        df["open"] = df[stock_col].apply(lambda x: price_this_week.get(convert_stock_code(x), {}).get("open"))
-                        df["high"] = df[stock_col].apply(lambda x: price_this_week.get(convert_stock_code(x), {}).get("high"))
-                        df["low"] = df[stock_col].apply(lambda x: price_this_week.get(convert_stock_code(x), {}).get("low"))
-                        df["close"] = df[stock_col].apply(lambda x: price_this_week.get(convert_stock_code(x), {}).get("close"))
-                        df["volume"] = df[stock_col].apply(lambda x: price_this_week.get(convert_stock_code(x), {}).get("volume"))
-                        df["amount"] = df[stock_col].apply(lambda x: price_this_week.get(convert_stock_code(x), {}).get("amount"))
-                        df["outstanding_share"] = df[stock_col].apply(lambda x: price_this_week.get(convert_stock_code(x), {}).get("outstanding_share"))
-                        df["turnover"] = df[stock_col].apply(lambda x: price_this_week.get(convert_stock_code(x), {}).get("turnover"))
-                        df["adjust"] = df[stock_col].apply(lambda x: price_this_week.get(convert_stock_code(x), {}).get("adjust"))
+                        df["stock_name"] = df[stock_col].apply(
+                            lambda x: price_this_week.get(
+                                convert_stock_code(x), {}
+                            ).get("name")
+                        )
+                        df["open"] = df[stock_col].apply(
+                            lambda x: price_this_week.get(
+                                convert_stock_code(x), {}
+                            ).get("open")
+                        )
+                        df["high"] = df[stock_col].apply(
+                            lambda x: price_this_week.get(
+                                convert_stock_code(x), {}
+                            ).get("high")
+                        )
+                        df["low"] = df[stock_col].apply(
+                            lambda x: price_this_week.get(
+                                convert_stock_code(x), {}
+                            ).get("low")
+                        )
+                        df["close"] = df[stock_col].apply(
+                            lambda x: price_this_week.get(
+                                convert_stock_code(x), {}
+                            ).get("close")
+                        )
+                        df["volume"] = df[stock_col].apply(
+                            lambda x: price_this_week.get(
+                                convert_stock_code(x), {}
+                            ).get("volume")
+                        )
+                        df["amount"] = df[stock_col].apply(
+                            lambda x: price_this_week.get(
+                                convert_stock_code(x), {}
+                            ).get("amount")
+                        )
+                        df["outstanding_share"] = df[stock_col].apply(
+                            lambda x: price_this_week.get(
+                                convert_stock_code(x), {}
+                            ).get("outstanding_share")
+                        )
+                        df["turnover"] = df[stock_col].apply(
+                            lambda x: price_this_week.get(
+                                convert_stock_code(x), {}
+                            ).get("turnover")
+                        )
+                        df["adjust"] = df[stock_col].apply(
+                            lambda x: price_this_week.get(
+                                convert_stock_code(x), {}
+                            ).get("adjust")
+                        )
 
                         # 删除中间列
                         df = df.drop(columns=["price_this_week", "price_next_week"])
@@ -444,8 +552,21 @@ def download_weekly_factors_with_return(
                         df["date"] = monday_dash
 
                         # 调整列顺序：stock_id, stock_name, date, pchg, open, high, low, close, volume, amount, outstanding_share, turnover, adjust, ...其他因子列
-                        base_cols = [stock_col, "stock_name", "date", "pchg", "open", "high", "low", "close",
-                                    "volume", "amount", "outstanding_share", "turnover", "adjust"]
+                        base_cols = [
+                            stock_col,
+                            "stock_name",
+                            "date",
+                            "pchg",
+                            "open",
+                            "high",
+                            "low",
+                            "close",
+                            "volume",
+                            "amount",
+                            "outstanding_share",
+                            "turnover",
+                            "adjust",
+                        ]
                         other_cols = [c for c in df.columns if c not in base_cols]
                         df = df[base_cols + other_cols]
 
@@ -454,7 +575,9 @@ def download_weekly_factors_with_return(
                         total = len(df)
                         valid_rate = valid_pchg / total * 100 if total > 0 else 0
 
-                        LOGGER.info(f"  周收益率: {valid_pchg}/{total} ({valid_rate:.1f}%)")
+                        LOGGER.info(
+                            f"  周收益率: {valid_pchg}/{total} ({valid_rate:.1f}%)"
+                        )
 
                         # 7. 保存文件（文件名格式：factors_YYYYMMDD_all.csv）
                         output_filename = f"factors_{monday_str}_all.csv"
@@ -475,6 +598,7 @@ def download_weekly_factors_with_return(
                 except Exception as e:
                     LOGGER.error(f"  ✗ 处理失败: {e}\n")
                     import traceback
+
                     LOGGER.debug(traceback.format_exc())
                     failed_count += 1
             else:
@@ -488,15 +612,16 @@ def download_weekly_factors_with_return(
         # 清理临时目录
         if temp_dir.exists():
             import shutil
+
             try:
                 shutil.rmtree(temp_dir)
             except Exception:
                 pass
 
-    LOGGER.info(f"{'='*60}")
+    LOGGER.info(f"{'=' * 60}")
     LOGGER.info(f"处理完成: 成功 {success_count} 周, 失败 {failed_count} 周")
     LOGGER.info(f"保存位置: {local_base_dir}")
-    LOGGER.info(f"{'='*60}\n")
+    LOGGER.info(f"{'=' * 60}\n")
 
     return success_count
 
@@ -506,8 +631,7 @@ if __name__ == "__main__":
 
     # 设置日志
     logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s - %(levelname)s - %(message)s"
+        level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
     )
 
     print("\n" + "=" * 60)

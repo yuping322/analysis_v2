@@ -27,7 +27,8 @@ def compute_ic_series(
     warnings.warn(
         "ml.utils.compute_ic_series 已弃用，请使用 "
         "core.ic_core.cross_sectional_ic_long",
-        DeprecationWarning, stacklevel=2,
+        DeprecationWarning,
+        stacklevel=2,
     )
     if df.empty:
         return pd.Series(dtype=float)

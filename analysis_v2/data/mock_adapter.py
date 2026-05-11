@@ -10,6 +10,7 @@ Mock 数据源适配器
 - 财务数据与估值数据之间保持基本逻辑一致性
 - 行情数据包含合理的涨跌停、量能变化
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -42,174 +43,545 @@ CHINA_TRADING_HOURS = {
 # 数据来源: 中国证监会每年发布的节假日休市安排
 # 覆盖2020-2027主要节假日，后续年份需补充
 _CHINA_HOLIDAYS = {
-    "2020-01-01", "2020-01-24", "2020-01-27", "2020-01-28", "2020-01-29", "2020-01-30",
-    "2020-04-06", "2020-05-01", "2020-05-04", "2020-05-05",
-    "2020-06-25", "2020-06-26",
-    "2020-10-01", "2020-10-02", "2020-10-05", "2020-10-06", "2020-10-07", "2020-10-08",
-    "2021-01-01", "2021-02-11", "2021-02-12", "2021-02-15", "2021-02-16", "2021-02-17",
-    "2021-04-05", "2021-05-03", "2021-05-04", "2021-05-05",
-    "2021-06-14", "2021-09-20", "2021-09-21",
-    "2021-10-01", "2021-10-04", "2021-10-05", "2021-10-06", "2021-10-07",
-    "2022-01-03", "2022-01-31", "2022-02-01", "2022-02-02", "2022-02-03", "2022-02-04",
-    "2022-04-04", "2022-04-05", "2022-05-02", "2022-05-03", "2022-05-04",
-    "2022-06-03", "2022-09-12", "2022-10-03", "2022-10-04", "2022-10-05", "2022-10-06", "2022-10-07",
-    "2023-01-02", "2023-01-23", "2023-01-24", "2023-01-25", "2023-01-26", "2023-01-27",
-    "2023-04-05", "2023-05-01", "2023-05-02", "2023-05-03",
-    "2023-06-22", "2023-06-23",
-    "2023-09-29", "2023-10-02", "2023-10-03", "2023-10-04", "2023-10-05", "2023-10-06",
-    "2024-01-01", "2024-02-12", "2024-02-13", "2024-02-14", "2024-02-15", "2024-02-16",
-    "2024-04-04", "2024-04-05", "2024-05-01", "2024-05-02", "2024-05-03",
-    "2024-06-10", "2024-09-16", "2024-09-17",
-    "2024-10-01", "2024-10-02", "2024-10-03", "2024-10-04", "2024-10-07",
-    "2025-01-01", "2025-01-28", "2025-01-29", "2025-01-30", "2025-01-31",
-    "2025-02-03", "2025-02-04",
-    "2025-04-04", "2025-05-01", "2025-05-02", "2025-05-05",
-    "2025-06-02", "2025-10-01", "2025-10-02", "2025-10-03", "2025-10-06", "2025-10-07", "2025-10-08",
-    "2026-01-01", "2026-01-02",
-    "2026-02-17", "2026-02-18", "2026-02-19", "2026-02-20",
-    "2026-04-06", "2026-04-07",
-    "2026-05-01", "2026-05-04", "2026-05-05",
+    "2020-01-01",
+    "2020-01-24",
+    "2020-01-27",
+    "2020-01-28",
+    "2020-01-29",
+    "2020-01-30",
+    "2020-04-06",
+    "2020-05-01",
+    "2020-05-04",
+    "2020-05-05",
+    "2020-06-25",
+    "2020-06-26",
+    "2020-10-01",
+    "2020-10-02",
+    "2020-10-05",
+    "2020-10-06",
+    "2020-10-07",
+    "2020-10-08",
+    "2021-01-01",
+    "2021-02-11",
+    "2021-02-12",
+    "2021-02-15",
+    "2021-02-16",
+    "2021-02-17",
+    "2021-04-05",
+    "2021-05-03",
+    "2021-05-04",
+    "2021-05-05",
+    "2021-06-14",
+    "2021-09-20",
+    "2021-09-21",
+    "2021-10-01",
+    "2021-10-04",
+    "2021-10-05",
+    "2021-10-06",
+    "2021-10-07",
+    "2022-01-03",
+    "2022-01-31",
+    "2022-02-01",
+    "2022-02-02",
+    "2022-02-03",
+    "2022-02-04",
+    "2022-04-04",
+    "2022-04-05",
+    "2022-05-02",
+    "2022-05-03",
+    "2022-05-04",
+    "2022-06-03",
+    "2022-09-12",
+    "2022-10-03",
+    "2022-10-04",
+    "2022-10-05",
+    "2022-10-06",
+    "2022-10-07",
+    "2023-01-02",
+    "2023-01-23",
+    "2023-01-24",
+    "2023-01-25",
+    "2023-01-26",
+    "2023-01-27",
+    "2023-04-05",
+    "2023-05-01",
+    "2023-05-02",
+    "2023-05-03",
+    "2023-06-22",
+    "2023-06-23",
+    "2023-09-29",
+    "2023-10-02",
+    "2023-10-03",
+    "2023-10-04",
+    "2023-10-05",
+    "2023-10-06",
+    "2024-01-01",
+    "2024-02-12",
+    "2024-02-13",
+    "2024-02-14",
+    "2024-02-15",
+    "2024-02-16",
+    "2024-04-04",
+    "2024-04-05",
+    "2024-05-01",
+    "2024-05-02",
+    "2024-05-03",
+    "2024-06-10",
+    "2024-09-16",
+    "2024-09-17",
+    "2024-10-01",
+    "2024-10-02",
+    "2024-10-03",
+    "2024-10-04",
+    "2024-10-07",
+    "2025-01-01",
+    "2025-01-28",
+    "2025-01-29",
+    "2025-01-30",
+    "2025-01-31",
+    "2025-02-03",
+    "2025-02-04",
+    "2025-04-04",
+    "2025-05-01",
+    "2025-05-02",
+    "2025-05-05",
+    "2025-06-02",
+    "2025-10-01",
+    "2025-10-02",
+    "2025-10-03",
+    "2025-10-06",
+    "2025-10-07",
+    "2025-10-08",
+    "2026-01-01",
+    "2026-01-02",
+    "2026-02-17",
+    "2026-02-18",
+    "2026-02-19",
+    "2026-02-20",
+    "2026-04-06",
+    "2026-04-07",
+    "2026-05-01",
+    "2026-05-04",
+    "2026-05-05",
     "2026-06-19",
     "2026-09-25",
-    "2026-10-01", "2026-10-02", "2026-10-05", "2026-10-06", "2026-10-07",
+    "2026-10-01",
+    "2026-10-02",
+    "2026-10-05",
+    "2026-10-06",
+    "2026-10-07",
     "2027-01-01",
-    "2027-02-05", "2027-02-08", "2027-02-09", "2027-02-10", "2027-02-11",
-    "2027-04-05", "2027-04-06",
-    "2027-05-03", "2027-05-04", "2027-05-05",
+    "2027-02-05",
+    "2027-02-08",
+    "2027-02-09",
+    "2027-02-10",
+    "2027-02-11",
+    "2027-04-05",
+    "2027-04-06",
+    "2027-05-03",
+    "2027-05-04",
+    "2027-05-05",
     "2027-06-09",
     "2027-09-15",
-    "2027-10-01", "2027-10-04", "2027-10-05", "2027-10-06", "2027-10-07",
+    "2027-10-01",
+    "2027-10-04",
+    "2027-10-05",
+    "2027-10-06",
+    "2027-10-07",
 }
 
 # 申万行业分类
 SW_L1_INDUSTRIES = [
-    "农林牧渔", "基础化工", "钢铁", "有色金属", "电子", "家用电器",
-    "食品饮料", "纺织服饰", "轻工制造", "医药生物", "公用事业",
-    "交通运输", "房地产", "商贸零售", "社会服务", "银行", "非银金融",
-    "综合", "建筑材料", "建筑装饰", "电力设备", "国防军工", "计算机",
-    "传媒", "通信", "煤炭", "石油石化", "环保", "美容护理", "机械设备",
-    "汽车", "纺织",
+    "农林牧渔",
+    "基础化工",
+    "钢铁",
+    "有色金属",
+    "电子",
+    "家用电器",
+    "食品饮料",
+    "纺织服饰",
+    "轻工制造",
+    "医药生物",
+    "公用事业",
+    "交通运输",
+    "房地产",
+    "商贸零售",
+    "社会服务",
+    "银行",
+    "非银金融",
+    "综合",
+    "建筑材料",
+    "建筑装饰",
+    "电力设备",
+    "国防军工",
+    "计算机",
+    "传媒",
+    "通信",
+    "煤炭",
+    "石油石化",
+    "环保",
+    "美容护理",
+    "机械设备",
+    "汽车",
+    "纺织",
 ]
 
 SW_L2_INDUSTRIES = [
-    "种植业", "渔业", "化学原料", "化学制品", "钢铁", "工业金属",
-    "贵金属", "半导体", "光学光电子", "白色家电", "黑色家电",
-    "白酒", "食品加工", "服装家纺", "化学制药", "生物制品",
-    "电力", "燃气", "港口航运", "房地产开发", "零售", "酒店餐饮",
-    "银行", "证券", "保险", "水泥制造", "装修装饰", "光伏设备",
-    "电池", "军工装备", "软件开发", "互联网服务", "通信设备",
-    "煤炭开采", "石油开采", "环境治理", "美容护理", "通用设备",
-    "汽车零部件", "汽车整车",
+    "种植业",
+    "渔业",
+    "化学原料",
+    "化学制品",
+    "钢铁",
+    "工业金属",
+    "贵金属",
+    "半导体",
+    "光学光电子",
+    "白色家电",
+    "黑色家电",
+    "白酒",
+    "食品加工",
+    "服装家纺",
+    "化学制药",
+    "生物制品",
+    "电力",
+    "燃气",
+    "港口航运",
+    "房地产开发",
+    "零售",
+    "酒店餐饮",
+    "银行",
+    "证券",
+    "保险",
+    "水泥制造",
+    "装修装饰",
+    "光伏设备",
+    "电池",
+    "军工装备",
+    "软件开发",
+    "互联网服务",
+    "通信设备",
+    "煤炭开采",
+    "石油开采",
+    "环境治理",
+    "美容护理",
+    "通用设备",
+    "汽车零部件",
+    "汽车整车",
 ]
 
 SW_L3_INDUSTRIES = [
-    "粮食种植", "海洋捕捞", "氮肥", "纯碱", "普钢", "铜",
-    "黄金", "集成电路", "LED", "空调", "彩电", "高端白酒",
-    "肉制品", "男装", "化学原料药", "疫苗", "火力发电",
-    "天然气", "港口", "住宅开发", "百货零售", "旅游酒店",
-    "国有银行", "股份制银行", "券商", "寿险", "水泥",
-    "装修工程", "光伏组件", "锂电池",
+    "粮食种植",
+    "海洋捕捞",
+    "氮肥",
+    "纯碱",
+    "普钢",
+    "铜",
+    "黄金",
+    "集成电路",
+    "LED",
+    "空调",
+    "彩电",
+    "高端白酒",
+    "肉制品",
+    "男装",
+    "化学原料药",
+    "疫苗",
+    "火力发电",
+    "天然气",
+    "港口",
+    "住宅开发",
+    "百货零售",
+    "旅游酒店",
+    "国有银行",
+    "股份制银行",
+    "券商",
+    "寿险",
+    "水泥",
+    "装修工程",
+    "光伏组件",
+    "锂电池",
 ]
 
 # 股票代码 -> 真实名称映射（覆盖主要A股）
 STOCK_NAME_MAP = {
-    "000001": "平安银行", "000002": "万科A", "000063": "中兴通讯",
-    "000100": "TCL科技", "000157": "中联重科", "000333": "美的集团",
-    "000338": "潍柴动力", "000425": "徐工机械", "000538": "云南白药",
-    "000568": "泸州老窖", "000596": "古井贡酒", "000625": "长安汽车",
-    "000651": "格力电器", "000661": "长春高新", "000725": "京东方A",
-    "000768": "中航西飞", "000776": "广发证券", "000783": "长江证券",
-    "000792": "盐湖股份", "000799": "酒鬼酒", "000858": "五粮液",
-    "000895": "双汇发展", "000938": "紫光股份", "000963": "华东医药",
-    "000977": "浪潮信息", "000983": "山西焦煤", "000999": "华润三九",
-    "001979": "招商蛇口", "002001": "新和成", "002007": "华兰生物",
-    "002008": "大族激光", "002027": "分众传媒", "002028": "思源电气",
-    "002032": "苏泊尔", "002044": "美年健康", "002049": "紫光国微",
-    "002050": "三花智控", "002074": "国轩高科", "002078": "太阳纸业",
-    "002129": "TCL中环", "002142": "宁波银行", "002156": "通富微电",
-    "002179": "中航光电", "002185": "华天科技", "002230": "科大讯飞",
-    "002236": "大华股份", "002241": "歌尔股份", "002252": "上海莱士",
-    "002271": "东方雨虹", "002273": "水晶光电", "002304": "洋河股份",
-    "002311": "海大集团", "002352": "顺丰控股", "002353": "杰瑞股份",
-    "002371": "北方华创", "002384": "东山精密", "002405": "四维图新",
-    "002407": "多氟多", "002410": "广联达", "002415": "海康威视",
-    "002422": "科伦药业", "002456": "欧菲光", "002460": "赣锋锂业",
-    "002463": "沪电股份", "002466": "天齐锂业", "002475": "立讯精密",
-    "002493": "荣盛石化", "002507": "涪陵榨菜", "002508": "老板电器",
-    "002555": "三七互娱", "002557": "洽洽食品", "002558": "巨人网络",
-    "002594": "比亚迪", "002601": "龙佰集团", "002603": "以岭药业",
-    "002624": "完美世界", "002648": "卫星化学", "002714": "牧原股份",
-    "002709": "天赐材料", "002747": "埃斯顿", "002812": "恩捷股份",
-    "002821": "凯莱英", "002841": "视源股份", "002847": "盐津铺子",
-    "002916": "深南电路", "002920": "德赛西威", "002938": "鹏鼎控股",
-    "002945": "华林证券", "002946": "新乳业",
-    "300014": "亿纬锂能", "300015": "爱尔眼科", "300033": "同花顺",
-    "300059": "东方财富", "300122": "智飞生物", "300124": "汇川技术",
-    "300142": "沃森生物", "300274": "阳光电源", "300347": "泰格医药",
-    "300498": "温氏股份", "300750": "宁德时代", "300760": "迈瑞医疗",
-    "600000": "浦发银行", "600009": "上海机场", "600010": "包钢股份",
-    "600011": "华能国际", "600015": "华夏银行", "600016": "民生银行",
-    "600018": "上港集团", "600019": "宝钢股份", "600025": "华能水电",
-    "600027": "华电国际", "600028": "中国石化", "600029": "南方航空",
-    "600030": "中信证券", "600031": "三一重工", "600036": "招商银行",
-    "600038": "中直股份", "600039": "川投能源", "600048": "保利发展",
-    "600050": "中国联通", "600056": "中国医药", "600061": "国投资本",
-    "600066": "宇通客车", "600085": "同仁堂", "600089": "特变电工",
-    "600104": "上汽集团", "600111": "北方稀土", "600115": "中国东航",
-    "600150": "中国船舶", "600161": "天坛生物", "600176": "中国巨石",
-    "600183": "生益科技", "600188": "兖矿能源", "600196": "复星医药",
-    "600219": "南山铝业", "600233": "圆通速递", "600276": "恒瑞医药",
-    "600309": "万华化学", "600332": "白云山", "600346": "恒力石化",
-    "600362": "江西铜业", "600372": "中航机载", "600406": "国电南瑞",
-    "600415": "小商品城", "600436": "片仔癀", "600438": "通威股份",
-    "600489": "中金黄金", "600515": "海南机场", "600519": "贵州茅台",
-    "600547": "山东黄金", "600570": "恒生电子", "600584": "长电科技",
-    "600585": "海螺水泥", "600588": "用友网络", "600600": "青岛啤酒",
-    "600660": "福耀玻璃", "600674": "川投能源", "600690": "海尔智家",
-    "600741": "华域汽车", "600745": "闻泰科技", "600760": "中航沈飞",
-    "600809": "山西汾酒", "600837": "海通证券", "600845": "宝信软件",
-    "600887": "伊利股份", "600893": "航发动力", "600900": "长江电力",
-    "600905": "三峡能源", "600918": "中泰证券", "600919": "江苏银行",
-    "600958": "东方证券", "600989": "宝丰能源", "600999": "招商证券",
-    "601006": "大秦铁路", "601012": "隆基绿能", "601066": "中信建投",
-    "601088": "中国神华", "601100": "恒立液压", "601111": "中国国航",
-    "601117": "中国化学", "601138": "工业富联", "601166": "兴业银行",
-    "601186": "中国铁建", "601211": "国泰君安", "601225": "陕西煤业",
-    "601229": "上海银行", "601288": "农业银行", "601318": "中国平安",
-    "601319": "中国人保", "601328": "交通银行", "601336": "新华保险",
-    "601360": "三六零", "601377": "兴业证券", "601390": "中国中铁",
-    "601398": "工商银行", "601600": "中国铝业", "601601": "中国太保",
-    "601607": "上海医药", "601618": "中国中冶", "601628": "中国人寿",
-    "601633": "长城汽车", "601658": "邮储银行", "601668": "中国建筑",
-    "601669": "中国电建", "601688": "华泰证券", "601689": "拓普集团",
-    "601698": "中国卫通", "601699": "潞安环能", "601727": "上海电气",
-    "601766": "中国中车", "601788": "光大证券", "601799": "星宇股份",
-    "601800": "中国交建", "601808": "中海油服", "601816": "京沪高铁",
-    "601818": "光大银行", "601838": "成都银行", "601857": "中国石油",
-    "601865": "福莱特", "601872": "招商轮船", "601877": "正泰电器",
-    "601878": "浙商证券", "601881": "中国银河", "601888": "中国中免",
-    "601898": "中煤能源", "601899": "紫金矿业", "601901": "方正证券",
-    "601916": "浙商银行", "601919": "中远海控", "601939": "建设银行",
-    "601985": "中国核电", "601988": "中国银行", "601989": "中国重工",
-    "601995": "中金公司", "601998": "中信银行",
-    "603019": "中科曙光", "603195": "公牛集团", "603259": "药明康德",
-    "603260": "合盛硅业", "603288": "海天味业", "603296": "华勤技术",
-    "603345": "安井食品", "603392": "万泰生物", "603501": "韦尔股份",
-    "603658": "安图生物", "603799": "华友钴业", "603806": "福斯特",
-    "603833": "欧派家居", "603899": "晨光股份", "603986": "兆易创新",
-    "603993": "洛阳钼业", "605117": "德业股份", "605499": "东鹏饮料",
-    "688001": "华兴源创", "688012": "中微公司", "688036": "传音控股",
-    "688111": "金山办公", "688126": "沪硅产业", "688169": "石头科技",
-    "688180": "君实生物", "688185": "康希诺", "688187": "时代电气",
-    "688256": "寒武纪", "688396": "华润微", "688599": "天合光能",
+    "000001": "平安银行",
+    "000002": "万科A",
+    "000063": "中兴通讯",
+    "000100": "TCL科技",
+    "000157": "中联重科",
+    "000333": "美的集团",
+    "000338": "潍柴动力",
+    "000425": "徐工机械",
+    "000538": "云南白药",
+    "000568": "泸州老窖",
+    "000596": "古井贡酒",
+    "000625": "长安汽车",
+    "000651": "格力电器",
+    "000661": "长春高新",
+    "000725": "京东方A",
+    "000768": "中航西飞",
+    "000776": "广发证券",
+    "000783": "长江证券",
+    "000792": "盐湖股份",
+    "000799": "酒鬼酒",
+    "000858": "五粮液",
+    "000895": "双汇发展",
+    "000938": "紫光股份",
+    "000963": "华东医药",
+    "000977": "浪潮信息",
+    "000983": "山西焦煤",
+    "000999": "华润三九",
+    "001979": "招商蛇口",
+    "002001": "新和成",
+    "002007": "华兰生物",
+    "002008": "大族激光",
+    "002027": "分众传媒",
+    "002028": "思源电气",
+    "002032": "苏泊尔",
+    "002044": "美年健康",
+    "002049": "紫光国微",
+    "002050": "三花智控",
+    "002074": "国轩高科",
+    "002078": "太阳纸业",
+    "002129": "TCL中环",
+    "002142": "宁波银行",
+    "002156": "通富微电",
+    "002179": "中航光电",
+    "002185": "华天科技",
+    "002230": "科大讯飞",
+    "002236": "大华股份",
+    "002241": "歌尔股份",
+    "002252": "上海莱士",
+    "002271": "东方雨虹",
+    "002273": "水晶光电",
+    "002304": "洋河股份",
+    "002311": "海大集团",
+    "002352": "顺丰控股",
+    "002353": "杰瑞股份",
+    "002371": "北方华创",
+    "002384": "东山精密",
+    "002405": "四维图新",
+    "002407": "多氟多",
+    "002410": "广联达",
+    "002415": "海康威视",
+    "002422": "科伦药业",
+    "002456": "欧菲光",
+    "002460": "赣锋锂业",
+    "002463": "沪电股份",
+    "002466": "天齐锂业",
+    "002475": "立讯精密",
+    "002493": "荣盛石化",
+    "002507": "涪陵榨菜",
+    "002508": "老板电器",
+    "002555": "三七互娱",
+    "002557": "洽洽食品",
+    "002558": "巨人网络",
+    "002594": "比亚迪",
+    "002601": "龙佰集团",
+    "002603": "以岭药业",
+    "002624": "完美世界",
+    "002648": "卫星化学",
+    "002714": "牧原股份",
+    "002709": "天赐材料",
+    "002747": "埃斯顿",
+    "002812": "恩捷股份",
+    "002821": "凯莱英",
+    "002841": "视源股份",
+    "002847": "盐津铺子",
+    "002916": "深南电路",
+    "002920": "德赛西威",
+    "002938": "鹏鼎控股",
+    "002945": "华林证券",
+    "002946": "新乳业",
+    "300014": "亿纬锂能",
+    "300015": "爱尔眼科",
+    "300033": "同花顺",
+    "300059": "东方财富",
+    "300122": "智飞生物",
+    "300124": "汇川技术",
+    "300142": "沃森生物",
+    "300274": "阳光电源",
+    "300347": "泰格医药",
+    "300498": "温氏股份",
+    "300750": "宁德时代",
+    "300760": "迈瑞医疗",
+    "600000": "浦发银行",
+    "600009": "上海机场",
+    "600010": "包钢股份",
+    "600011": "华能国际",
+    "600015": "华夏银行",
+    "600016": "民生银行",
+    "600018": "上港集团",
+    "600019": "宝钢股份",
+    "600025": "华能水电",
+    "600027": "华电国际",
+    "600028": "中国石化",
+    "600029": "南方航空",
+    "600030": "中信证券",
+    "600031": "三一重工",
+    "600036": "招商银行",
+    "600038": "中直股份",
+    "600039": "川投能源",
+    "600048": "保利发展",
+    "600050": "中国联通",
+    "600056": "中国医药",
+    "600061": "国投资本",
+    "600066": "宇通客车",
+    "600085": "同仁堂",
+    "600089": "特变电工",
+    "600104": "上汽集团",
+    "600111": "北方稀土",
+    "600115": "中国东航",
+    "600150": "中国船舶",
+    "600161": "天坛生物",
+    "600176": "中国巨石",
+    "600183": "生益科技",
+    "600188": "兖矿能源",
+    "600196": "复星医药",
+    "600219": "南山铝业",
+    "600233": "圆通速递",
+    "600276": "恒瑞医药",
+    "600309": "万华化学",
+    "600332": "白云山",
+    "600346": "恒力石化",
+    "600362": "江西铜业",
+    "600372": "中航机载",
+    "600406": "国电南瑞",
+    "600415": "小商品城",
+    "600436": "片仔癀",
+    "600438": "通威股份",
+    "600489": "中金黄金",
+    "600515": "海南机场",
+    "600519": "贵州茅台",
+    "600547": "山东黄金",
+    "600570": "恒生电子",
+    "600584": "长电科技",
+    "600585": "海螺水泥",
+    "600588": "用友网络",
+    "600600": "青岛啤酒",
+    "600660": "福耀玻璃",
+    "600674": "川投能源",
+    "600690": "海尔智家",
+    "600741": "华域汽车",
+    "600745": "闻泰科技",
+    "600760": "中航沈飞",
+    "600809": "山西汾酒",
+    "600837": "海通证券",
+    "600845": "宝信软件",
+    "600887": "伊利股份",
+    "600893": "航发动力",
+    "600900": "长江电力",
+    "600905": "三峡能源",
+    "600918": "中泰证券",
+    "600919": "江苏银行",
+    "600958": "东方证券",
+    "600989": "宝丰能源",
+    "600999": "招商证券",
+    "601006": "大秦铁路",
+    "601012": "隆基绿能",
+    "601066": "中信建投",
+    "601088": "中国神华",
+    "601100": "恒立液压",
+    "601111": "中国国航",
+    "601117": "中国化学",
+    "601138": "工业富联",
+    "601166": "兴业银行",
+    "601186": "中国铁建",
+    "601211": "国泰君安",
+    "601225": "陕西煤业",
+    "601229": "上海银行",
+    "601288": "农业银行",
+    "601318": "中国平安",
+    "601319": "中国人保",
+    "601328": "交通银行",
+    "601336": "新华保险",
+    "601360": "三六零",
+    "601377": "兴业证券",
+    "601390": "中国中铁",
+    "601398": "工商银行",
+    "601600": "中国铝业",
+    "601601": "中国太保",
+    "601607": "上海医药",
+    "601618": "中国中冶",
+    "601628": "中国人寿",
+    "601633": "长城汽车",
+    "601658": "邮储银行",
+    "601668": "中国建筑",
+    "601669": "中国电建",
+    "601688": "华泰证券",
+    "601689": "拓普集团",
+    "601698": "中国卫通",
+    "601699": "潞安环能",
+    "601727": "上海电气",
+    "601766": "中国中车",
+    "601788": "光大证券",
+    "601799": "星宇股份",
+    "601800": "中国交建",
+    "601808": "中海油服",
+    "601816": "京沪高铁",
+    "601818": "光大银行",
+    "601838": "成都银行",
+    "601857": "中国石油",
+    "601865": "福莱特",
+    "601872": "招商轮船",
+    "601877": "正泰电器",
+    "601878": "浙商证券",
+    "601881": "中国银河",
+    "601888": "中国中免",
+    "601898": "中煤能源",
+    "601899": "紫金矿业",
+    "601901": "方正证券",
+    "601916": "浙商银行",
+    "601919": "中远海控",
+    "601939": "建设银行",
+    "601985": "中国核电",
+    "601988": "中国银行",
+    "601989": "中国重工",
+    "601995": "中金公司",
+    "601998": "中信银行",
+    "603019": "中科曙光",
+    "603195": "公牛集团",
+    "603259": "药明康德",
+    "603260": "合盛硅业",
+    "603288": "海天味业",
+    "603296": "华勤技术",
+    "603345": "安井食品",
+    "603392": "万泰生物",
+    "603501": "韦尔股份",
+    "603658": "安图生物",
+    "603799": "华友钴业",
+    "603806": "福斯特",
+    "603833": "欧派家居",
+    "603899": "晨光股份",
+    "603986": "兆易创新",
+    "603993": "洛阳钼业",
+    "605117": "德业股份",
+    "605499": "东鹏饮料",
+    "688001": "华兴源创",
+    "688012": "中微公司",
+    "688036": "传音控股",
+    "688111": "金山办公",
+    "688126": "沪硅产业",
+    "688169": "石头科技",
+    "688180": "君实生物",
+    "688185": "康希诺",
+    "688187": "时代电气",
+    "688256": "寒武纪",
+    "688396": "华润微",
+    "688599": "天合光能",
     "688981": "中芯国际",
 }
 
 # 指数代码 -> 名称映射
 INDEX_NAME_MAP = {
-    "000001": "上证指数", "000016": "上证50", "000300": "沪深300",
-    "000852": "中证1000", "000905": "中证500", "399001": "深证成指",
-    "399006": "创业板指", "399673": "创业板50",
+    "000001": "上证指数",
+    "000016": "上证50",
+    "000300": "沪深300",
+    "000852": "中证1000",
+    "000905": "中证500",
+    "399001": "深证成指",
+    "399006": "创业板指",
+    "399673": "创业板50",
 }
 
 # 行业典型估值水平
@@ -280,7 +652,9 @@ class MockDataSource(AbstractDataSource):
     def is_available(self) -> bool:
         return True
 
-    def _get_trading_dates(self, start_date: str | None, end_date: str | None, count: int | None = None) -> pd.DatetimeIndex:
+    def _get_trading_dates(
+        self, start_date: str | None, end_date: str | None, count: int | None = None
+    ) -> pd.DatetimeIndex:
         """获取交易日序列（排除周末和中国节假日）"""
         if count is not None:
             # 如果指定了 count，从今天往前推
@@ -357,7 +731,10 @@ class MockDataSource(AbstractDataSource):
         adjust: AdjustType = "qfq",
     ) -> pd.DataFrame | dict[str, pd.DataFrame]:
         if isinstance(symbol, list):
-            return {s: self.get_stock_daily(s, start_date, end_date, count, adjust) for s in symbol}
+            return {
+                s: self.get_stock_daily(s, start_date, end_date, count, adjust)
+                for s in symbol
+            }
         """获取单只股票的日线行情数据（Mock）
 
         模拟真实的股价走势:
@@ -388,8 +765,10 @@ class MockDataSource(AbstractDataSource):
         mean_price = base_price
         for i in range(n):
             mean_reversion = -0.01 * (mean_price - base_price) / base_price
-            returns[i] = daily_drift + mean_reversion + rng.normal(0, volatility / np.sqrt(252))
-            mean_price = base_price + np.sum(returns[:i+1])
+            returns[i] = (
+                daily_drift + mean_reversion + rng.normal(0, volatility / np.sqrt(252))
+            )
+            mean_price = base_price + np.sum(returns[: i + 1])
 
         log_prices = np.log(base_price) + np.cumsum(returns)
         closes = np.exp(log_prices)
@@ -398,8 +777,12 @@ class MockDataSource(AbstractDataSource):
         # 生成 OHLC 数据
         daily_range = rng.uniform(0.01, 0.04, n)
         open_prices = closes * (1 + rng.normal(0, 0.005, n))
-        high_prices = np.maximum(open_prices, closes) * (1 + rng.uniform(0, daily_range, n))
-        low_prices = np.minimum(open_prices, closes) * (1 - rng.uniform(0, daily_range, n))
+        high_prices = np.maximum(open_prices, closes) * (
+            1 + rng.uniform(0, daily_range, n)
+        )
+        low_prices = np.minimum(open_prices, closes) * (
+            1 - rng.uniform(0, daily_range, n)
+        )
 
         # 成交量：与价格波动正相关，包含一定的趋势
         base_volume = chars["avg_volume"]
@@ -417,15 +800,18 @@ class MockDataSource(AbstractDataSource):
         turnover_rate = base_turnover * volume_noise * rng.uniform(0.8, 1.2, n)
         turnover_rate = np.clip(turnover_rate, 0.001, 0.30)
 
-        df = pd.DataFrame({
-            "open": np.round(open_prices, 2),
-            "high": np.round(high_prices, 2),
-            "low": np.round(low_prices, 2),
-            "close": np.round(closes, 2),
-            "volume": volume,
-            "amount": np.round(amount, 2),
-            "turnover_rate": np.round(turnover_rate, 4),
-        }, index=dates)
+        df = pd.DataFrame(
+            {
+                "open": np.round(open_prices, 2),
+                "high": np.round(high_prices, 2),
+                "low": np.round(low_prices, 2),
+                "close": np.round(closes, 2),
+                "volume": volume,
+                "amount": np.round(amount, 2),
+                "turnover_rate": np.round(turnover_rate, 4),
+            },
+            index=dates,
+        )
 
         df.index.name = "date"
 
@@ -485,16 +871,22 @@ class MockDataSource(AbstractDataSource):
         elif freq == "30min":
             n = 8
             times = [
-                pd.Timestamp(f"{date} 09:30:00"), pd.Timestamp(f"{date} 10:00:00"),
-                pd.Timestamp(f"{date} 10:30:00"), pd.Timestamp(f"{date} 11:00:00"),
-                pd.Timestamp(f"{date} 13:00:00"), pd.Timestamp(f"{date} 13:30:00"),
-                pd.Timestamp(f"{date} 14:00:00"), pd.Timestamp(f"{date} 14:30:00"),
+                pd.Timestamp(f"{date} 09:30:00"),
+                pd.Timestamp(f"{date} 10:00:00"),
+                pd.Timestamp(f"{date} 10:30:00"),
+                pd.Timestamp(f"{date} 11:00:00"),
+                pd.Timestamp(f"{date} 13:00:00"),
+                pd.Timestamp(f"{date} 13:30:00"),
+                pd.Timestamp(f"{date} 14:00:00"),
+                pd.Timestamp(f"{date} 14:30:00"),
             ]
         else:  # 60min
             n = 4
             times = [
-                pd.Timestamp(f"{date} 10:30:00"), pd.Timestamp(f"{date} 11:30:00"),
-                pd.Timestamp(f"{date} 14:00:00"), pd.Timestamp(f"{date} 15:00:00"),
+                pd.Timestamp(f"{date} 10:30:00"),
+                pd.Timestamp(f"{date} 11:30:00"),
+                pd.Timestamp(f"{date} 14:00:00"),
+                pd.Timestamp(f"{date} 15:00:00"),
             ]
 
         # 生成价格序列（日内随机游走）
@@ -519,14 +911,17 @@ class MockDataSource(AbstractDataSource):
         volume = np.clip(volume, 100, int(chars["avg_volume"] * 0.1))
         amount = volume * closes
 
-        return pd.DataFrame({
-            "open": np.round(opens, 2),
-            "high": np.round(highs, 2),
-            "low": np.round(lows, 2),
-            "close": np.round(closes, 2),
-            "volume": volume,
-            "amount": np.round(amount, 2),
-        }, index=pd.DatetimeIndex(times))
+        return pd.DataFrame(
+            {
+                "open": np.round(opens, 2),
+                "high": np.round(highs, 2),
+                "low": np.round(lows, 2),
+                "close": np.round(closes, 2),
+                "volume": volume,
+                "amount": np.round(amount, 2),
+            },
+            index=pd.DatetimeIndex(times),
+        )
 
     def get_call_auction(
         self,
@@ -552,7 +947,9 @@ class MockDataSource(AbstractDataSource):
 
         # 价格：初期波动大，后期收敛
         initial_spread = base_price * 0.02
-        prices = base_price + initial_spread * (1 - np.arange(n) / n) * rng.normal(0, 1, n)
+        prices = base_price + initial_spread * (1 - np.arange(n) / n) * rng.normal(
+            0, 1, n
+        )
         prices = np.clip(prices, base_price * 0.95, base_price * 1.05)
 
         # 成交量：后期放大
@@ -563,13 +960,16 @@ class MockDataSource(AbstractDataSource):
         bid_volume = (volume * rng.uniform(0.8, 1.2, n)).astype(int)
         ask_volume = (volume * rng.uniform(0.8, 1.2, n)).astype(int)
 
-        return pd.DataFrame({
-            "price": np.round(prices, 2),
-            "volume": volume,
-            "amount": np.round(amount, 2),
-            "bid_volume": bid_volume,
-            "ask_volume": ask_volume,
-        }, index=times)
+        return pd.DataFrame(
+            {
+                "price": np.round(prices, 2),
+                "volume": volume,
+                "amount": np.round(amount, 2),
+                "bid_volume": bid_volume,
+                "ask_volume": ask_volume,
+            },
+            index=times,
+        )
 
     # ==================== 2. 估值数据 ====================
 
@@ -626,20 +1026,25 @@ class MockDataSource(AbstractDataSource):
         pcf = np.clip(pcf, 3, 100)
 
         # 市值：有趋势性变化
-        market_cap = chars["market_cap"] * np.exp(np.cumsum(rng.normal(0.0003, 0.015, n)))
+        market_cap = chars["market_cap"] * np.exp(
+            np.cumsum(rng.normal(0.0003, 0.015, n))
+        )
         market_cap = np.clip(market_cap, 1e9, 1e12)
 
         # 流通市值
         circulating_cap = market_cap * chars["float_ratio"] * rng.uniform(0.98, 1.02, n)
 
-        return pd.DataFrame({
-            "pe_ratio": np.round(pe, 2),
-            "pb_ratio": np.round(pb, 2),
-            "ps_ratio": np.round(ps, 2),
-            "pcf_ratio": np.round(pcf, 2),
-            "market_cap": np.round(market_cap, 2),
-            "circulating_market_cap": np.round(circulating_cap, 2),
-        }, index=pd.DatetimeIndex(dates))
+        return pd.DataFrame(
+            {
+                "pe_ratio": np.round(pe, 2),
+                "pb_ratio": np.round(pb, 2),
+                "ps_ratio": np.round(ps, 2),
+                "pcf_ratio": np.round(pcf, 2),
+                "market_cap": np.round(market_cap, 2),
+                "circulating_market_cap": np.round(circulating_cap, 2),
+            },
+            index=pd.DatetimeIndex(dates),
+        )
 
     def get_index_valuation(
         self,
@@ -685,10 +1090,13 @@ class MockDataSource(AbstractDataSource):
         pb = pe * (target_pb / target_pe) * rng.uniform(0.95, 1.05, n)
         pb = np.clip(pb, 0.5, 8)
 
-        return pd.DataFrame({
-            "pe": np.round(pe, 2),
-            "pb": np.round(pb, 2),
-        }, index=pd.DatetimeIndex(dates))
+        return pd.DataFrame(
+            {
+                "pe": np.round(pe, 2),
+                "pb": np.round(pb, 2),
+            },
+            index=pd.DatetimeIndex(dates),
+        )
 
     # ==================== 3. 财务数据 ====================
 
@@ -715,13 +1123,19 @@ class MockDataSource(AbstractDataSource):
         # 因为 QE 会在边界对齐，导致实际生成日期数 < n
         if period == "quarterly":
             n = 55
-            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=n, freq="BQE-DEC")
+            dates = pd.date_range(
+                end=datetime.now().strftime("%Y-%m-%d"), periods=n, freq="BQE-DEC"
+            )
         elif period == "annual":
             n = 25
-            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=n, freq="BAE-DEC")
+            dates = pd.date_range(
+                end=datetime.now().strftime("%Y-%m-%d"), periods=n, freq="BAE-DEC"
+            )
         else:  # ttm
             n = 55
-            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=n, freq="BQE-DEC")
+            dates = pd.date_range(
+                end=datetime.now().strftime("%Y-%m-%d"), periods=n, freq="BQE-DEC"
+            )
 
         n = len(dates)
 
@@ -747,7 +1161,9 @@ class MockDataSource(AbstractDataSource):
 
             # 营业利润 = 营收 - 成本 - 费用
             expense_ratio = rng.uniform(0.05, 0.15)
-            operating_profit = revenues * (1 - cost_ratio - expense_ratio) * rng.uniform(0.95, 1.05, n)
+            operating_profit = (
+                revenues * (1 - cost_ratio - expense_ratio) * rng.uniform(0.95, 1.05, n)
+            )
             operating_profit = np.maximum(operating_profit, revenues * 0.01)
 
             # 利润总额
@@ -762,20 +1178,36 @@ class MockDataSource(AbstractDataSource):
             net_profit_attributable = net_profit * (1 - minority_ratio)
 
             # EPS（总股本）
-            shares = chars["market_cap"] / (base_price if (base_price := chars["base_price"]) > 0 else 10)
+            shares = chars["market_cap"] / (
+                base_price if (base_price := chars["base_price"]) > 0 else 10
+            )
             eps = net_profit_attributable / shares
 
             # 投资收益（对联营和合营公司的投资收益，通常为利润总额的 0%-10%）
-            invest_income_associates = total_profit * rng.uniform(0.01, 0.10) * rng.uniform(0.9, 1.1, n)
+            invest_income_associates = (
+                total_profit * rng.uniform(0.01, 0.10) * rng.uniform(0.9, 1.1, n)
+            )
 
             # 营业净收益（营业收入 - 营业成本 - 期间费用）
-            net_operate_income = revenues - costs - (revenues * rng.uniform(0.02, 0.10) * rng.uniform(0.95, 1.05, n))
+            net_operate_income = (
+                revenues
+                - costs
+                - (revenues * rng.uniform(0.02, 0.10) * rng.uniform(0.95, 1.05, n))
+            )
 
             # 营业总成本 = 营业成本 + 销售费用 + 管理费用 + 财务费用
-            sale_expense_val = revenues * rng.uniform(0.02, 0.10) * rng.uniform(0.95, 1.05, n)
-            admin_expense_val = revenues * rng.uniform(0.02, 0.08) * rng.uniform(0.95, 1.05, n)
-            financial_expense_val = revenues * rng.uniform(0.005, 0.03) * rng.uniform(0.95, 1.05, n)
-            total_operating_cost = costs + sale_expense_val + admin_expense_val + financial_expense_val
+            sale_expense_val = (
+                revenues * rng.uniform(0.02, 0.10) * rng.uniform(0.95, 1.05, n)
+            )
+            admin_expense_val = (
+                revenues * rng.uniform(0.02, 0.08) * rng.uniform(0.95, 1.05, n)
+            )
+            financial_expense_val = (
+                revenues * rng.uniform(0.005, 0.03) * rng.uniform(0.95, 1.05, n)
+            )
+            total_operating_cost = (
+                costs + sale_expense_val + admin_expense_val + financial_expense_val
+            )
 
             # 营业税金及附加（营收的0.5%-1.5%）
             operating_tax = revenues * rng.uniform(0.005, 0.015)
@@ -787,43 +1219,65 @@ class MockDataSource(AbstractDataSource):
             non_operating_net_profit = operating_profit * rng.uniform(-0.02, 0.02)
 
             # 营业外收入/支出
-            non_operating_income_val = np.round(np.abs(operating_profit * rng.uniform(0.005, 0.02)), 2)
-            non_operating_expense_val = np.round(np.abs(operating_profit * rng.uniform(0.005, 0.02)), 2)
+            non_operating_income_val = np.round(
+                np.abs(operating_profit * rng.uniform(0.005, 0.02)), 2
+            )
+            non_operating_expense_val = np.round(
+                np.abs(operating_profit * rng.uniform(0.005, 0.02)), 2
+            )
 
             # 利息支出/收入
-            interest_expense_val = np.round(revenues * rng.uniform(0.003, 0.02) * rng.uniform(0.95, 1.05, n), 2)
-            interest_income_val = np.round(revenues * rng.uniform(0.001, 0.01) * rng.uniform(0.95, 1.05, n), 2)
-            net_interest_expense = np.round(interest_expense_val - interest_income_val, 2)
+            interest_expense_val = np.round(
+                revenues * rng.uniform(0.003, 0.02) * rng.uniform(0.95, 1.05, n), 2
+            )
+            interest_income_val = np.round(
+                revenues * rng.uniform(0.001, 0.01) * rng.uniform(0.95, 1.05, n), 2
+            )
+            net_interest_expense = np.round(
+                interest_expense_val - interest_income_val, 2
+            )
 
-            df = pd.DataFrame({
-                "营业收入": np.round(revenues, 2),
-                "营业成本": np.round(costs, 2),
-                "营业利润": np.round(operating_profit, 2),
-                "利润总额": np.round(total_profit, 2),
-                "净利润": np.round(net_profit, 2),
-                "净利润(归属母公司股东的净利润)": np.round(net_profit_attributable, 2),
-                "归属于母公司股东的净利润": np.round(net_profit_attributable, 2),
-                "每股收益": np.round(eps, 4),
-                "营业总收入": np.round(revenues, 2),
-                "营业总成本": np.round(total_operating_cost, 2),
-                "销售费用": np.round(sale_expense_val, 2),
-                "管理费用": np.round(admin_expense_val, 2),
-                "财务费用": np.round(financial_expense_val, 2),
-                "利息支出": interest_expense_val,
-                "利息收入": interest_income_val,
-                "所得税费用": np.round(total_profit * tax_rate, 2),
-                "资产减值损失": np.round(revenues * rng.uniform(0.001, 0.01) * rng.uniform(0.8, 1.2, n), 2),
-                "扣除非经常性损益后的净利润": np.round(net_profit_attributable * rng.uniform(0.90, 0.99), 2),
-                "投资收益": np.round(invest_income_associates, 2),
-                "营业净收益": np.round(net_operate_income, 2),
-                "经营活动净收益": np.round(net_operate_income * rng.uniform(0.9, 1.1), 2),
-                "营业税金及附加": np.round(operating_tax, 2),
-                "公允价值变动收益": np.round(fair_value_change_income, 2),
-                "营业外收支净额": np.round(non_operating_net_profit, 2),
-                "营业外收入": non_operating_income_val,
-                "营业外支出": non_operating_expense_val,
-                "利息净支出": net_interest_expense,
-            }, index=pd.DatetimeIndex(dates))
+            df = pd.DataFrame(
+                {
+                    "营业收入": np.round(revenues, 2),
+                    "营业成本": np.round(costs, 2),
+                    "营业利润": np.round(operating_profit, 2),
+                    "利润总额": np.round(total_profit, 2),
+                    "净利润": np.round(net_profit, 2),
+                    "净利润(归属母公司股东的净利润)": np.round(
+                        net_profit_attributable, 2
+                    ),
+                    "归属于母公司股东的净利润": np.round(net_profit_attributable, 2),
+                    "每股收益": np.round(eps, 4),
+                    "营业总收入": np.round(revenues, 2),
+                    "营业总成本": np.round(total_operating_cost, 2),
+                    "销售费用": np.round(sale_expense_val, 2),
+                    "管理费用": np.round(admin_expense_val, 2),
+                    "财务费用": np.round(financial_expense_val, 2),
+                    "利息支出": interest_expense_val,
+                    "利息收入": interest_income_val,
+                    "所得税费用": np.round(total_profit * tax_rate, 2),
+                    "资产减值损失": np.round(
+                        revenues * rng.uniform(0.001, 0.01) * rng.uniform(0.8, 1.2, n),
+                        2,
+                    ),
+                    "扣除非经常性损益后的净利润": np.round(
+                        net_profit_attributable * rng.uniform(0.90, 0.99), 2
+                    ),
+                    "投资收益": np.round(invest_income_associates, 2),
+                    "营业净收益": np.round(net_operate_income, 2),
+                    "经营活动净收益": np.round(
+                        net_operate_income * rng.uniform(0.9, 1.1), 2
+                    ),
+                    "营业税金及附加": np.round(operating_tax, 2),
+                    "公允价值变动收益": np.round(fair_value_change_income, 2),
+                    "营业外收支净额": np.round(non_operating_net_profit, 2),
+                    "营业外收入": non_operating_income_val,
+                    "营业外支出": non_operating_expense_val,
+                    "利息净支出": net_interest_expense,
+                },
+                index=pd.DatetimeIndex(dates),
+            )
 
             col_map = {
                 "营业收入": "operating_revenue",
@@ -855,14 +1309,31 @@ class MockDataSource(AbstractDataSource):
                 "利息净支出": "net_interest_expense",
             }
             standard_cols = [
-                "net_profit", "operating_revenue", "operating_cost", "operating_profit",
-                "total_profit", "net_profit_parent", "sale_expense", "admin_expense",
-                "financial_expense", "interest_expense", "interest_income", "income_tax_expense", "eps",
-                "adjusted_net_profit", "invest_income_associates", "net_operate_income",
+                "net_profit",
+                "operating_revenue",
+                "operating_cost",
+                "operating_profit",
+                "total_profit",
+                "net_profit_parent",
+                "sale_expense",
+                "admin_expense",
+                "financial_expense",
+                "interest_expense",
+                "interest_income",
+                "income_tax_expense",
+                "eps",
+                "adjusted_net_profit",
+                "invest_income_associates",
+                "net_operate_income",
                 "operate_net_income",
-                "total_operating_cost", "operating_tax", "fair_value_change_income",
-                "non_operating_net_profit", "total_revenue",
-                "asset_impairment_loss", "non_operating_income", "non_operating_expense",
+                "total_operating_cost",
+                "operating_tax",
+                "fair_value_change_income",
+                "non_operating_net_profit",
+                "total_revenue",
+                "asset_impairment_loss",
+                "non_operating_income",
+                "non_operating_expense",
                 "net_interest_expense",
             ]
             renamed = df.rename(columns=col_map)
@@ -921,43 +1392,64 @@ class MockDataSource(AbstractDataSource):
             undistributed_profit = total_equity * rng.uniform(0.20, 0.50)
 
             # 总股本
-            total_shares_val = np.round(chars["market_cap"] / (base_price if (base_price := chars["base_price"]) > 0 else 10), 0).astype(int)
+            total_shares_val = np.round(
+                chars["market_cap"]
+                / (base_price if (base_price := chars["base_price"]) > 0 else 10),
+                0,
+            ).astype(int)
 
-            df = pd.DataFrame({
-                "资产总计": np.round(total_assets, 2),
-                "流动资产合计": np.round(current_assets, 2),
-                "非流动资产合计": np.round(non_current_assets, 2),
-                "负债合计": np.round(total_liabilities, 2),
-                "总负债": np.round(total_liabilities, 2),
-                "流动负债合计": np.round(current_liabilities, 2),
-                "非流动负债合计": np.round(total_liabilities - current_liabilities, 2),
-                "股东权益合计": np.round(total_equity, 2),
-                "应收账款": np.round(accounts_receivable, 2),
-                "应付账款": np.round(accounts_payable, 2),
-                "存货": np.round(inventory * rng.uniform(0.95, 1.05, n), 2),
-                "应收票据": np.round(accounts_receivable * rng.uniform(0.1, 0.4), 2),
-                "预付账款": np.round(revenues * rng.uniform(0.01, 0.05), 2),
-                "长期借款": np.round(total_liabilities * rng.uniform(0.1, 0.3), 2),
-                "应付债券": np.round(total_liabilities * rng.uniform(0.0, 0.1), 2),
-                "货币资金": np.round(total_assets * rng.uniform(0.05, 0.20), 2),
-                "固定资产": np.round(non_current_assets * rng.uniform(0.3, 0.7), 2),
-                "总股本": total_shares_val,
-                "现金及现金等价物": np.round(cash_equivalents, 2),
-                "应付票据": np.round(notes_payable, 2),
-                "合同负债": np.round(advance_receipts, 2),
-                "无形资产": np.round(intangible_assets, 2),
-                "商誉": np.round(goodwill, 2),
-                "在建工程": np.round(construction_in_progress, 2),
-                "工程物资": np.round(engineering_materials, 2),
-                "资本公积金": np.round(capital_reserve, 2),
-                "盈余公积金": np.round(surplus_reserve, 2),
-                "未分配利润": np.round(undistributed_profit, 2),
-                "应付职工薪酬": np.round(total_liabilities * rng.uniform(0.02, 0.08), 2),
-                "应交税费": np.round(total_liabilities * rng.uniform(0.01, 0.05), 2),
-                "应付利息": np.round(total_liabilities * rng.uniform(0.005, 0.02), 2),
-                "其他应付款": np.round(total_liabilities * rng.uniform(0.02, 0.08), 2),
-                "其他流动负债": np.round(total_liabilities * rng.uniform(0.01, 0.05), 2),
-            }, index=pd.DatetimeIndex(dates))
+            df = pd.DataFrame(
+                {
+                    "资产总计": np.round(total_assets, 2),
+                    "流动资产合计": np.round(current_assets, 2),
+                    "非流动资产合计": np.round(non_current_assets, 2),
+                    "负债合计": np.round(total_liabilities, 2),
+                    "总负债": np.round(total_liabilities, 2),
+                    "流动负债合计": np.round(current_liabilities, 2),
+                    "非流动负债合计": np.round(
+                        total_liabilities - current_liabilities, 2
+                    ),
+                    "股东权益合计": np.round(total_equity, 2),
+                    "应收账款": np.round(accounts_receivable, 2),
+                    "应付账款": np.round(accounts_payable, 2),
+                    "存货": np.round(inventory * rng.uniform(0.95, 1.05, n), 2),
+                    "应收票据": np.round(
+                        accounts_receivable * rng.uniform(0.1, 0.4), 2
+                    ),
+                    "预付账款": np.round(revenues * rng.uniform(0.01, 0.05), 2),
+                    "长期借款": np.round(total_liabilities * rng.uniform(0.1, 0.3), 2),
+                    "应付债券": np.round(total_liabilities * rng.uniform(0.0, 0.1), 2),
+                    "货币资金": np.round(total_assets * rng.uniform(0.05, 0.20), 2),
+                    "固定资产": np.round(non_current_assets * rng.uniform(0.3, 0.7), 2),
+                    "总股本": total_shares_val,
+                    "现金及现金等价物": np.round(cash_equivalents, 2),
+                    "应付票据": np.round(notes_payable, 2),
+                    "合同负债": np.round(advance_receipts, 2),
+                    "无形资产": np.round(intangible_assets, 2),
+                    "商誉": np.round(goodwill, 2),
+                    "在建工程": np.round(construction_in_progress, 2),
+                    "工程物资": np.round(engineering_materials, 2),
+                    "资本公积金": np.round(capital_reserve, 2),
+                    "盈余公积金": np.round(surplus_reserve, 2),
+                    "未分配利润": np.round(undistributed_profit, 2),
+                    "应付职工薪酬": np.round(
+                        total_liabilities * rng.uniform(0.02, 0.08), 2
+                    ),
+                    "应交税费": np.round(
+                        total_liabilities * rng.uniform(0.01, 0.05), 2
+                    ),
+                    "应付利息": np.round(
+                        total_liabilities * rng.uniform(0.005, 0.02), 2
+                    ),
+                    "其他应付款": np.round(
+                        total_liabilities * rng.uniform(0.02, 0.08), 2
+                    ),
+                    "其他流动负债": np.round(
+                        total_liabilities * rng.uniform(0.01, 0.05), 2
+                    ),
+                },
+                index=pd.DatetimeIndex(dates),
+            )
 
             col_map = {
                 "资产总计": "total_assets",
@@ -995,14 +1487,39 @@ class MockDataSource(AbstractDataSource):
                 "其他流动负债": "other_current_liability",
             }
             standard_cols = [
-                "total_assets", "total_liabilities", "total_liability", "total_equity", "current_assets",
-                "non_current_assets", "current_liabilities", "inventory", "accounts_receivable", "accounts_payable",
-                "notes_receivable", "notes_payable", "advance_receipts", "cash_equivalents",
-                "fixed_assets", "total_shares", "long_term_debt", "bonds_payable",
-                "intangible_assets", "goodwill", "non_current_liabilities", "prepayments",
-                "monetary_fund", "construction_in_progress", "engineering_materials",
-                "contract_liability", "capital_reserve", "surplus_reserve", "undistributed_profit",
-                "employee_payable", "tax_payable", "interest_payable", "other_payable",
+                "total_assets",
+                "total_liabilities",
+                "total_liability",
+                "total_equity",
+                "current_assets",
+                "non_current_assets",
+                "current_liabilities",
+                "inventory",
+                "accounts_receivable",
+                "accounts_payable",
+                "notes_receivable",
+                "notes_payable",
+                "advance_receipts",
+                "cash_equivalents",
+                "fixed_assets",
+                "total_shares",
+                "long_term_debt",
+                "bonds_payable",
+                "intangible_assets",
+                "goodwill",
+                "non_current_liabilities",
+                "prepayments",
+                "monetary_fund",
+                "construction_in_progress",
+                "engineering_materials",
+                "contract_liability",
+                "capital_reserve",
+                "surplus_reserve",
+                "undistributed_profit",
+                "employee_payable",
+                "tax_payable",
+                "interest_payable",
+                "other_payable",
                 "other_current_liability",
             ]
             renamed = df.rename(columns=col_map)
@@ -1026,7 +1543,9 @@ class MockDataSource(AbstractDataSource):
         net_cash_flow = operating_cash_flow + investing_cash_flow + financing_cash_flow
 
         # 销售商品提供劳务收到的现金（通常为营业收入的80%-120%）
-        goods_sale_cash = revenues * rng.uniform(0.80, 1.20) * rng.uniform(0.95, 1.05, n)
+        goods_sale_cash = (
+            revenues * rng.uniform(0.80, 1.20) * rng.uniform(0.95, 1.05, n)
+        )
 
         # 支付给职工以及为职工支付的现金
         employee_cash = revenues * rng.uniform(0.03, 0.08) * rng.uniform(0.95, 1.05, n)
@@ -1037,17 +1556,22 @@ class MockDataSource(AbstractDataSource):
         operating_profit_cf = revenues * (1 - cost_ratio - expense_ratio)
 
         # 支付的各项税费（基于营业利润估算）
-        tax_cash = operating_profit_cf * rng.uniform(0.10, 0.20) * rng.uniform(0.95, 1.05, n)
+        tax_cash = (
+            operating_profit_cf * rng.uniform(0.10, 0.20) * rng.uniform(0.95, 1.05, n)
+        )
 
-        df = pd.DataFrame({
-            "经营活动产生的现金流量净额": np.round(operating_cash_flow, 2),
-            "投资活动产生的现金流量净额": np.round(investing_cash_flow, 2),
-            "筹资活动产生的现金流量净额": np.round(financing_cash_flow, 2),
-            "现金及现金等价物净增加额": np.round(net_cash_flow, 2),
-            "销售商品、提供劳务收到的现金": np.round(goods_sale_cash, 2),
-            "支付给职工以及为职工支付的现金": np.round(employee_cash, 2),
-            "支付的各项税费": np.round(tax_cash, 2),
-        }, index=pd.DatetimeIndex(dates))
+        df = pd.DataFrame(
+            {
+                "经营活动产生的现金流量净额": np.round(operating_cash_flow, 2),
+                "投资活动产生的现金流量净额": np.round(investing_cash_flow, 2),
+                "筹资活动产生的现金流量净额": np.round(financing_cash_flow, 2),
+                "现金及现金等价物净增加额": np.round(net_cash_flow, 2),
+                "销售商品、提供劳务收到的现金": np.round(goods_sale_cash, 2),
+                "支付给职工以及为职工支付的现金": np.round(employee_cash, 2),
+                "支付的各项税费": np.round(tax_cash, 2),
+            },
+            index=pd.DatetimeIndex(dates),
+        )
 
         # 保持中文列名不变，让 _normalize_cashflow 等函数进行标准化映射
         # 同时添加英文别名以便其他代码使用
@@ -1076,7 +1600,9 @@ class MockDataSource(AbstractDataSource):
         elif end_date:
             dates = pd.date_range(end=end_date, periods=55, freq="BQE-DEC")
         else:
-            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=55, freq="BQE-DEC")
+            dates = pd.date_range(
+                end=datetime.now().strftime("%Y-%m-%d"), periods=55, freq="BQE-DEC"
+            )
 
         n = len(dates)
         if n == 0:
@@ -1093,7 +1619,9 @@ class MockDataSource(AbstractDataSource):
         roe = np.zeros(n)
         roe[0] = target_roe * rng.uniform(0.8, 1.2)
         for i in range(1, n):
-            roe[i] = roe[i - 1] + 0.02 * (target_roe - roe[i - 1]) + rng.normal(0, 0.015)
+            roe[i] = (
+                roe[i - 1] + 0.02 * (target_roe - roe[i - 1]) + rng.normal(0, 0.015)
+            )
         roe = np.clip(roe, -0.10, 0.40)
 
         # ROA: 通常为 ROE 的 30%-60%
@@ -1106,7 +1634,9 @@ class MockDataSource(AbstractDataSource):
         gross_profit_margin = np.clip(gross_profit_margin, 0.05, 0.90)
 
         # 净利率：通常为毛利率的 20%-60% (存储为小数)
-        net_profit_margin = gross_profit_margin * rng.uniform(0.2, 0.6) * rng.uniform(0.95, 1.05, n)
+        net_profit_margin = (
+            gross_profit_margin * rng.uniform(0.2, 0.6) * rng.uniform(0.95, 1.05, n)
+        )
         net_profit_margin = np.clip(net_profit_margin, -0.10, 0.50)
 
         # 资产负债率 (存储为小数)
@@ -1134,18 +1664,21 @@ class MockDataSource(AbstractDataSource):
         receivables_turnover = rng.uniform(4, 20) + rng.normal(0, 1.5, n)
         receivables_turnover = np.clip(receivables_turnover, 2, 40)
 
-        return pd.DataFrame({
-            "roe": np.round(roe, 2),
-            "roa": np.round(roa, 2),
-            "gross_profit_margin": np.round(gross_profit_margin, 2),
-            "net_profit_margin": np.round(net_profit_margin, 2),
-            "debt_to_asset": np.round(debt_to_asset, 2),
-            "current_ratio": np.round(current_ratio, 2),
-            "quick_ratio": np.round(quick_ratio, 2),
-            "asset_turnover": np.round(asset_turnover, 2),
-            "inventory_turnover": np.round(inventory_turnover, 2),
-            "receivables_turnover": np.round(receivables_turnover, 2),
-        }, index=pd.DatetimeIndex(dates))
+        return pd.DataFrame(
+            {
+                "roe": np.round(roe, 2),
+                "roa": np.round(roa, 2),
+                "gross_profit_margin": np.round(gross_profit_margin, 2),
+                "net_profit_margin": np.round(net_profit_margin, 2),
+                "debt_to_asset": np.round(debt_to_asset, 2),
+                "current_ratio": np.round(current_ratio, 2),
+                "quick_ratio": np.round(quick_ratio, 2),
+                "asset_turnover": np.round(asset_turnover, 2),
+                "inventory_turnover": np.round(inventory_turnover, 2),
+                "receivables_turnover": np.round(receivables_turnover, 2),
+            },
+            index=pd.DatetimeIndex(dates),
+        )
 
     def get_dividend(
         self,
@@ -1164,9 +1697,19 @@ class MockDataSource(AbstractDataSource):
         # 生成除权除息日（一般在每年 5-7 月）
         dates = []
         ex_date_options = [
-            (5, 15), (5, 20), (5, 25), (5, 30),
-            (6, 5), (6, 10), (6, 15), (6, 20), (6, 25), (6, 30),
-            (7, 5), (7, 10), (7, 15),
+            (5, 15),
+            (5, 20),
+            (5, 25),
+            (5, 30),
+            (6, 5),
+            (6, 10),
+            (6, 15),
+            (6, 20),
+            (6, 25),
+            (6, 30),
+            (7, 5),
+            (7, 10),
+            (7, 15),
         ]
         for year in range(2016, 2026):
             # 不是每年都分红（约 80% 概率）
@@ -1184,7 +1727,14 @@ class MockDataSource(AbstractDataSource):
         # 获取行业信息确定分红水平
         info = self.get_stock_info(symbol)
         industry = info.get("industry", "")
-        high_dividend_industries = ["银行", "煤炭", "钢铁", "房地产", "交通运输", "公用事业"]
+        high_dividend_industries = [
+            "银行",
+            "煤炭",
+            "钢铁",
+            "房地产",
+            "交通运输",
+            "公用事业",
+        ]
         is_high_dividend = industry in high_dividend_industries
 
         # 现金分红（每股）
@@ -1195,7 +1745,9 @@ class MockDataSource(AbstractDataSource):
 
         # 分红有增长趋势
         growth = rng.uniform(0, 0.10)
-        cash_dividend = base_cash * (1 + growth) ** np.arange(n) * rng.uniform(0.9, 1.1, n)
+        cash_dividend = (
+            base_cash * (1 + growth) ** np.arange(n) * rng.uniform(0.9, 1.1, n)
+        )
         cash_dividend = np.round(np.clip(cash_dividend, 0, 5.0), 2)
 
         # 送股（较少见，多数为 0）
@@ -1203,14 +1755,19 @@ class MockDataSource(AbstractDataSource):
         stock_dividend = stock_div_choices[rng.randint(0, len(stock_div_choices), n)]
 
         # 转增（也较少见）
-        split_choices = np.array([0.0, 0.0, 0.0, 0.0, 0.0, 0.2, 0.3, 0.4, 0.5, 0.8, 1.0])
+        split_choices = np.array(
+            [0.0, 0.0, 0.0, 0.0, 0.0, 0.2, 0.3, 0.4, 0.5, 0.8, 1.0]
+        )
         stock_split = split_choices[rng.randint(0, len(split_choices), n)]
 
-        return pd.DataFrame({
-            "cash_dividend": cash_dividend,
-            "stock_dividend": stock_dividend,
-            "stock_split": stock_split,
-        }, index=pd.DatetimeIndex(dates))
+        return pd.DataFrame(
+            {
+                "cash_dividend": cash_dividend,
+                "stock_dividend": stock_dividend,
+                "stock_split": stock_split,
+            },
+            index=pd.DatetimeIndex(dates),
+        )
 
     # ==================== 4. 指数与行业数据 ====================
 
@@ -1265,14 +1822,17 @@ class MockDataSource(AbstractDataSource):
         volume = rng.uniform(5e9, 5e10, n).astype(int)
         amount = volume * closes
 
-        df = pd.DataFrame({
-            "open": np.round(opens, 2),
-            "high": np.round(highs, 2),
-            "low": np.round(lows, 2),
-            "close": np.round(closes, 2),
-            "volume": volume,
-            "amount": np.round(amount, 2),
-        }, index=dates)
+        df = pd.DataFrame(
+            {
+                "open": np.round(opens, 2),
+                "high": np.round(highs, 2),
+                "low": np.round(lows, 2),
+                "close": np.round(closes, 2),
+                "volume": volume,
+                "amount": np.round(amount, 2),
+            },
+            index=dates,
+        )
 
         df.index.name = "date"
 
@@ -1298,13 +1858,15 @@ class MockDataSource(AbstractDataSource):
         # 不同指数的成分股数量不同
         component_count_map = {
             "000300": 300,  # 沪深300
-            "000016": 50,   # 上证50
+            "000016": 50,  # 上证50
             "000905": 500,  # 中证500
             "000852": 1000,  # 中证1000
             "399006": 100,  # 创业板指
             "000001": 1800,  # 上证指数（全部上交所）
         }
-        n = min(component_count_map.get(code, rng.randint(30, 301)), 500)  # 限制最多500只
+        n = min(
+            component_count_map.get(code, rng.randint(30, 301)), 500
+        )  # 限制最多500只
 
         xshg_prefixes = ["000", "600", "601", "603", "605"]
         xshe_prefixes = ["002", "300"]
@@ -1372,15 +1934,18 @@ class MockDataSource(AbstractDataSource):
         for i in range(1, n):
             change_pct[i] = (closes[i] - closes[i - 1]) / closes[i - 1] * 100
 
-        df = pd.DataFrame({
-            "open": np.round(opens, 2),
-            "high": np.round(highs, 2),
-            "low": np.round(lows, 2),
-            "close": np.round(closes, 2),
-            "volume": volume,
-            "amount": np.round(amount, 2),
-            "change_pct": np.round(change_pct, 2),
-        }, index=dates)
+        df = pd.DataFrame(
+            {
+                "open": np.round(opens, 2),
+                "high": np.round(highs, 2),
+                "low": np.round(lows, 2),
+                "close": np.round(closes, 2),
+                "volume": volume,
+                "amount": np.round(amount, 2),
+                "change_pct": np.round(change_pct, 2),
+            },
+            index=dates,
+        )
 
         df.index.name = "date"
 
@@ -1416,11 +1981,13 @@ class MockDataSource(AbstractDataSource):
             # 使用 symbol + level 作为种子，保证同一股票返回相同行业
             seed = self._hash_to_int(f"{code}_{level}")
             idx = seed % len(industries)
-            data.append({
-                "symbol": symbol,
-                "industry": industries[idx],
-                "industry_code": industry_codes[idx],
-            })
+            data.append(
+                {
+                    "symbol": symbol,
+                    "industry": industries[idx],
+                    "industry_code": industry_codes[idx],
+                }
+            )
 
         return pd.DataFrame(data)
 
@@ -1451,12 +2018,18 @@ class MockDataSource(AbstractDataSource):
         base_10y = base_5y + rng.uniform(0.2, 0.5)
         base_30y = base_10y + rng.uniform(0.2, 0.4)
 
-        def random_walk(base: float, n: int, volatility: float, mean: float, speed: float) -> np.ndarray:
+        def random_walk(
+            base: float, n: int, volatility: float, mean: float, speed: float
+        ) -> np.ndarray:
             """均值回归随机游走"""
             values = np.zeros(n)
             values[0] = base
             for i in range(1, n):
-                values[i] = values[i - 1] + speed * (mean - values[i - 1]) + rng.normal(0, volatility)
+                values[i] = (
+                    values[i - 1]
+                    + speed * (mean - values[i - 1])
+                    + rng.normal(0, volatility)
+                )
             return values
 
         yield_1y = random_walk(base_1y, n, 0.003, 2.0, 0.01)
@@ -1478,12 +2051,15 @@ class MockDataSource(AbstractDataSource):
         yield_10y = np.clip(yield_10y, 2.0, 4.5)
         yield_30y = np.clip(yield_30y, 2.5, 5.0)
 
-        return pd.DataFrame({
-            "yield_1y": np.round(yield_1y, 4),
-            "yield_5y": np.round(yield_5y, 4),
-            "yield_10y": np.round(yield_10y, 4),
-            "yield_30y": np.round(yield_30y, 4),
-        }, index=pd.DatetimeIndex(dates))
+        return pd.DataFrame(
+            {
+                "yield_1y": np.round(yield_1y, 4),
+                "yield_5y": np.round(yield_5y, 4),
+                "yield_10y": np.round(yield_10y, 4),
+                "yield_30y": np.round(yield_30y, 4),
+            },
+            index=pd.DatetimeIndex(dates),
+        )
 
     def get_market_spot(
         self,
@@ -1528,10 +2104,14 @@ class MockDataSource(AbstractDataSource):
         change_pct = rng.normal(0, 2.0, n)
         # 加入一些极端涨跌停
         limit_mask = rng.random(n) < 0.05
-        change_pct[limit_mask] = rng.choice([-10.0, -9.9, 9.9, 10.0], size=limit_mask.sum())
+        change_pct[limit_mask] = rng.choice(
+            [-10.0, -9.9, 9.9, 10.0], size=limit_mask.sum()
+        )
         # 创业板/科创板 20% 涨跌停
         gem_star_mask = rng.random(n) < 0.02
-        change_pct[gem_star_mask] = rng.choice([-20.0, -19.9, 19.9, 20.0], size=gem_star_mask.sum())
+        change_pct[gem_star_mask] = rng.choice(
+            [-20.0, -19.9, 19.9, 20.0], size=gem_star_mask.sum()
+        )
         change_pct = np.clip(change_pct, -20.0, 20.0)
 
         # 成交量：幂律分布
@@ -1559,17 +2139,20 @@ class MockDataSource(AbstractDataSource):
         turnover_rate = rng.lognormal(-2.5, 1.0, n)
         turnover_rate = np.clip(turnover_rate, 0.0001, 0.30)
 
-        return pd.DataFrame({
-            "name": names,
-            "close": np.round(close, 2),
-            "change_pct": np.round(change_pct, 2),
-            "volume": volume,
-            "amount": np.round(amount, 2),
-            "market_cap": np.round(market_cap, 2),
-            "pe_ratio": np.round(pe_ratio, 2),
-            "pb_ratio": np.round(pb_ratio, 2),
-            "turnover_rate": np.round(turnover_rate, 4),
-        }, index=symbols)
+        return pd.DataFrame(
+            {
+                "name": names,
+                "close": np.round(close, 2),
+                "change_pct": np.round(change_pct, 2),
+                "volume": volume,
+                "amount": np.round(amount, 2),
+                "market_cap": np.round(market_cap, 2),
+                "pe_ratio": np.round(pe_ratio, 2),
+                "pb_ratio": np.round(pb_ratio, 2),
+                "turnover_rate": np.round(turnover_rate, 4),
+            },
+            index=symbols,
+        )
 
     def get_money_flow(
         self,
@@ -1626,13 +2209,16 @@ class MockDataSource(AbstractDataSource):
                 all_medium.append(net_inflow_medium)
                 all_small.append(net_inflow_small)
 
-        return pd.DataFrame({
-            "net_inflow": np.round(net_inflow, 2),
-            "net_inflow_small": np.round(all_small, 2),
-            "net_inflow_medium": np.round(all_medium, 2),
-            "net_inflow_large": np.round(all_large, 2),
-            "net_inflow_super": np.round(all_super, 2),
-        }, index=pd.DatetimeIndex(dates))
+        return pd.DataFrame(
+            {
+                "net_inflow": np.round(net_inflow, 2),
+                "net_inflow_small": np.round(all_small, 2),
+                "net_inflow_medium": np.round(all_medium, 2),
+                "net_inflow_large": np.round(all_large, 2),
+                "net_inflow_super": np.round(all_super, 2),
+            },
+            index=pd.DatetimeIndex(dates),
+        )
 
     def get_north_money(
         self,
@@ -1671,11 +2257,14 @@ class MockDataSource(AbstractDataSource):
         # 重新计算净流入（确保勾稽关系）
         net_inflow = buy_amount - sell_amount
 
-        return pd.DataFrame({
-            "net_inflow": np.round(net_inflow, 2),
-            "buy_amount": np.round(buy_amount, 2),
-            "sell_amount": np.round(sell_amount, 2),
-        }, index=pd.DatetimeIndex(dates))
+        return pd.DataFrame(
+            {
+                "net_inflow": np.round(net_inflow, 2),
+                "buy_amount": np.round(buy_amount, 2),
+                "sell_amount": np.round(sell_amount, 2),
+            },
+            index=pd.DatetimeIndex(dates),
+        )
 
     def get_north_money_holdings(
         self,
@@ -1704,22 +2293,33 @@ class MockDataSource(AbstractDataSource):
         hold_ratio = np.zeros(n)
         hold_ratio[0] = target_ratio * rng.uniform(0.8, 1.2)
         for i in range(1, n):
-            hold_ratio[i] = hold_ratio[i - 1] + 0.05 * (target_ratio - hold_ratio[i - 1]) + rng.normal(0, 0.002)
+            hold_ratio[i] = (
+                hold_ratio[i - 1]
+                + 0.05 * (target_ratio - hold_ratio[i - 1])
+                + rng.normal(0, 0.002)
+            )
         hold_ratio = np.clip(hold_ratio, 0.001, 0.15)
 
         # 持股数量 = 总股本 * 持股比例
-        total_shares = chars["market_cap"] / chars["base_price"] if chars["base_price"] > 0 else 1e10
+        total_shares = (
+            chars["market_cap"] / chars["base_price"]
+            if chars["base_price"] > 0
+            else 1e10
+        )
         hold_shares = total_shares * hold_ratio
 
         # 持股市值 = 持股数量 * 股价
         price_trend = np.exp(np.cumsum(rng.normal(0.0002, 0.015, n)))
         hold_amount = hold_shares * chars["base_price"] * price_trend
 
-        return pd.DataFrame({
-            "hold_shares": np.round(hold_shares, 0).astype(int),
-            "hold_ratio": np.round(hold_ratio, 4),
-            "hold_amount": np.round(hold_amount, 2),
-        }, index=pd.DatetimeIndex(dates))
+        return pd.DataFrame(
+            {
+                "hold_shares": np.round(hold_shares, 0).astype(int),
+                "hold_ratio": np.round(hold_ratio, 4),
+                "hold_amount": np.round(hold_amount, 2),
+            },
+            index=pd.DatetimeIndex(dates),
+        )
 
     # ==================== 6. 辅助数据 ====================
 
@@ -1853,8 +2453,15 @@ class MockDataSource(AbstractDataSource):
         margin_balance = np.zeros(n)
         margin_balance[0] = base_margin_balance
         for i in range(1, n):
-            margin_balance[i] = margin_balance[i - 1] + margin_buy[i] - margin_repay[i] + rng.normal(0, base_margin_balance * 0.01)
-            margin_balance[i] = np.clip(margin_balance[i], base_margin_balance * 0.3, base_margin_balance * 3.0)
+            margin_balance[i] = (
+                margin_balance[i - 1]
+                + margin_buy[i]
+                - margin_repay[i]
+                + rng.normal(0, base_margin_balance * 0.01)
+            )
+            margin_balance[i] = np.clip(
+                margin_balance[i], base_margin_balance * 0.3, base_margin_balance * 3.0
+            )
 
         # 融券余量：通常远小于融资（约为融资的 1%-10%）
         short_ratio = rng.uniform(0.01, 0.10)
@@ -1863,13 +2470,16 @@ class MockDataSource(AbstractDataSource):
         # 融券卖出：每日约为余量的 5%-20%
         short_sell = short_balance * rng.uniform(0.05, 0.20, n)
 
-        return pd.DataFrame({
-            "margin_balance": np.round(margin_balance, 2),
-            "margin_buy": np.round(margin_buy, 2),
-            "margin_repay": np.round(margin_repay, 2),
-            "short_balance": np.round(short_balance, 2),
-            "short_sell": np.round(short_sell, 2),
-        }, index=pd.DatetimeIndex(dates))
+        return pd.DataFrame(
+            {
+                "margin_balance": np.round(margin_balance, 2),
+                "margin_buy": np.round(margin_buy, 2),
+                "margin_repay": np.round(margin_repay, 2),
+                "short_balance": np.round(short_balance, 2),
+                "short_sell": np.round(short_sell, 2),
+            },
+            index=pd.DatetimeIndex(dates),
+        )
 
     def get_analyst_forecast(
         self,
@@ -1891,7 +2501,9 @@ class MockDataSource(AbstractDataSource):
         elif end_date:
             dates = pd.date_range(end=end_date, periods=12, freq="BQE-DEC")
         else:
-            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=12, freq="BQE-DEC")
+            dates = pd.date_range(
+                end=datetime.now().strftime("%Y-%m-%d"), periods=12, freq="BQE-DEC"
+            )
 
         n = len(dates)
         if n == 0:
@@ -1918,13 +2530,16 @@ class MockDataSource(AbstractDataSource):
         eps_min = eps_mean - eps_std
         eps_max = eps_mean + eps_std
 
-        return pd.DataFrame({
-            "year": years,
-            "num_analysts": num_analysts,
-            "eps_mean": np.round(eps_mean, 4),
-            "eps_min": np.round(eps_min, 4),
-            "eps_max": np.round(eps_max, 4),
-        }, index=pd.DatetimeIndex(dates))
+        return pd.DataFrame(
+            {
+                "year": years,
+                "num_analysts": num_analysts,
+                "eps_mean": np.round(eps_mean, 4),
+                "eps_min": np.round(eps_min, 4),
+                "eps_max": np.round(eps_max, 4),
+            },
+            index=pd.DatetimeIndex(dates),
+        )
 
     def get_shareholder_data(
         self,
@@ -1946,7 +2561,9 @@ class MockDataSource(AbstractDataSource):
         elif end_date:
             dates = pd.date_range(end=end_date, periods=20, freq="BQE-DEC")
         else:
-            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=20, freq="BQE-DEC")
+            dates = pd.date_range(
+                end=datetime.now().strftime("%Y-%m-%d"), periods=20, freq="BQE-DEC"
+            )
 
         n = len(dates)
         if n == 0:
@@ -1970,18 +2587,29 @@ class MockDataSource(AbstractDataSource):
         # 股东人数变化比例
         num_shareholders_change = np.zeros(n)
         for i in range(1, n):
-            num_shareholders_change[i] = (num_shareholders[i] - num_shareholders[i - 1]) / num_shareholders[i - 1] * 100
+            num_shareholders_change[i] = (
+                (num_shareholders[i] - num_shareholders[i - 1])
+                / num_shareholders[i - 1]
+                * 100
+            )
 
         # 户均持股数 = 总股本 / 股东人数
-        total_shares = chars["market_cap"] / chars["base_price"] if chars["base_price"] > 0 else 1e10
+        total_shares = (
+            chars["market_cap"] / chars["base_price"]
+            if chars["base_price"] > 0
+            else 1e10
+        )
         avg_hold_shares = total_shares / num_shareholders
         avg_hold_shares = np.clip(avg_hold_shares, 1000, 1000000)
 
-        return pd.DataFrame({
-            "num_shareholders": num_shareholders,
-            "num_shareholders_change": np.round(num_shareholders_change, 2),
-            "avg_hold_shares": np.round(avg_hold_shares, 0).astype(int),
-        }, index=pd.DatetimeIndex(dates))
+        return pd.DataFrame(
+            {
+                "num_shareholders": num_shareholders,
+                "num_shareholders_change": np.round(num_shareholders_change, 2),
+                "avg_hold_shares": np.round(avg_hold_shares, 0).astype(int),
+            },
+            index=pd.DatetimeIndex(dates),
+        )
 
     def get_macro_indicator(
         self,
@@ -2005,16 +2633,22 @@ class MockDataSource(AbstractDataSource):
             elif end_date:
                 dates = pd.date_range(end=end_date, periods=500, freq="B")
             else:
-                dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=500, freq="B")
+                dates = pd.date_range(
+                    end=datetime.now().strftime("%Y-%m-%d"), periods=500, freq="B"
+                )
             n = len(dates)
             rng = self._get_symbol_rng(f"macro_{indicator_type}", "global")
             base = rng.uniform(1.8, 2.5)
             values = np.zeros(n)
             values[0] = base
             for i in range(1, n):
-                values[i] = values[i - 1] + 0.1 * (2.2 - values[i - 1]) + rng.normal(0, 0.02)
+                values[i] = (
+                    values[i - 1] + 0.1 * (2.2 - values[i - 1]) + rng.normal(0, 0.02)
+                )
             values = np.clip(values, 1.0, 4.0)
-            return pd.DataFrame({"shibor": np.round(values, 4)}, index=pd.DatetimeIndex(dates))
+            return pd.DataFrame(
+                {"shibor": np.round(values, 4)}, index=pd.DatetimeIndex(dates)
+            )
 
         if start_date and end_date:
             dates = pd.date_range(start=start_date, end=end_date, freq="ME")
@@ -2023,7 +2657,9 @@ class MockDataSource(AbstractDataSource):
         elif end_date:
             dates = pd.date_range(end=end_date, periods=60, freq="ME")
         else:
-            dates = pd.date_range(end=datetime.now().strftime("%Y-%m-%d"), periods=60, freq="ME")
+            dates = pd.date_range(
+                end=datetime.now().strftime("%Y-%m-%d"), periods=60, freq="ME"
+            )
 
         n = len(dates)
         rng = self._get_symbol_rng(f"macro_{indicator_type}", "global")
@@ -2034,9 +2670,13 @@ class MockDataSource(AbstractDataSource):
             values = np.zeros(n)
             values[0] = base
             for i in range(1, n):
-                values[i] = values[i - 1] + 0.05 * (1.5 - values[i - 1]) + rng.normal(0, 0.15)
+                values[i] = (
+                    values[i - 1] + 0.05 * (1.5 - values[i - 1]) + rng.normal(0, 0.15)
+                )
             values = np.clip(values, -1.0, 4.0)
-            return pd.DataFrame({"cpi_yoy": np.round(values, 2)}, index=pd.DatetimeIndex(dates))
+            return pd.DataFrame(
+                {"cpi_yoy": np.round(values, 2)}, index=pd.DatetimeIndex(dates)
+            )
 
         if indicator_type == "ppi":
             # PPI 同比
@@ -2044,9 +2684,13 @@ class MockDataSource(AbstractDataSource):
             values = np.zeros(n)
             values[0] = base
             for i in range(1, n):
-                values[i] = values[i - 1] + 0.08 * (0.5 - values[i - 1]) + rng.normal(0, 0.3)
+                values[i] = (
+                    values[i - 1] + 0.08 * (0.5 - values[i - 1]) + rng.normal(0, 0.3)
+                )
             values = np.clip(values, -5.0, 10.0)
-            return pd.DataFrame({"ppi_yoy": np.round(values, 2)}, index=pd.DatetimeIndex(dates))
+            return pd.DataFrame(
+                {"ppi_yoy": np.round(values, 2)}, index=pd.DatetimeIndex(dates)
+            )
 
         if indicator_type == "pmi":
             # PMI
@@ -2054,20 +2698,25 @@ class MockDataSource(AbstractDataSource):
             values = np.zeros(n)
             values[0] = base
             for i in range(1, n):
-                values[i] = values[i - 1] + 0.1 * (50.5 - values[i - 1]) + rng.normal(0, 0.5)
+                values[i] = (
+                    values[i - 1] + 0.1 * (50.5 - values[i - 1]) + rng.normal(0, 0.5)
+                )
             values = np.clip(values, 45.0, 55.0)
-            return pd.DataFrame({"pmi": np.round(values, 2)}, index=pd.DatetimeIndex(dates))
+            return pd.DataFrame(
+                {"pmi": np.round(values, 2)}, index=pd.DatetimeIndex(dates)
+            )
 
         # 未知指标，返回空
         return pd.DataFrame()
-
 
     # ==================== 扩展方法 ====================
 
     def get_dragon_tiger_list(self, date: str) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_dragon_tiger_summary(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_dragon_tiger_summary(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         return pd.DataFrame()
 
     def get_limit_up_pool(self, date: str, pool_type: str = "today") -> pd.DataFrame:
@@ -2076,37 +2725,60 @@ class MockDataSource(AbstractDataSource):
     def get_limit_down_pool(self, date: str) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_limit_stats(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_limit_stats(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_limit_list(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_limit_list(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_block_deal(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_block_deal(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         return pd.DataFrame()
 
     def get_block_deal_summary(self, date: str) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_equity_pledge(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_equity_pledge(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_restricted_release(self, symbol: str | None = None, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_restricted_release(
+        self,
+        symbol: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_goodwill_data(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_goodwill_data(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_repurchase_data(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_repurchase_data(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_performance_forecast(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_performance_forecast(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_performance_express(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_performance_express(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_institutional_research(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_institutional_research(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         """机构调研（Mock）
 
         生成模拟的机构调研数据。
@@ -2118,18 +2790,34 @@ class MockDataSource(AbstractDataSource):
         dates = dates[-n:]
         code = self._normalize_symbol(symbol)
         rng = self._get_symbol_rng(code, "institutional_research")
-        institutions = [f"{name}证券" for name in ["中信", "华泰", "国泰", "招商", "广发", "海通", "申万", "兴业", "东方", "方正"]]
+        institutions = [
+            f"{name}证券"
+            for name in [
+                "中信",
+                "华泰",
+                "国泰",
+                "招商",
+                "广发",
+                "海通",
+                "申万",
+                "兴业",
+                "东方",
+                "方正",
+            ]
+        ]
         reasons = ["现场调研", "电话会议", "视频会议", "业绩说明会"]
         data = []
         for d in dates:
             inst = rng.choice(institutions)
-            data.append({
-                "调研日期": d,
-                "调研机构": inst,
-                "调研对象": code,
-                "股票代码": code,
-                "调研方式": rng.choice(reasons),
-            })
+            data.append(
+                {
+                    "调研日期": d,
+                    "调研机构": inst,
+                    "调研对象": code,
+                    "股票代码": code,
+                    "调研方式": rng.choice(reasons),
+                }
+            )
         df = pd.DataFrame(data)
         df = df.set_index("调研日期")
         return df
@@ -2143,10 +2831,12 @@ class MockDataSource(AbstractDataSource):
         n = rng.randint(200, 500)
         codes = [f"bk{r:04d}" for r in range(n)]
         names = [f"概念板块{r}" for r in range(n)]
-        return pd.DataFrame({
-            "板块名称": names,
-            "板块代码": codes,
-        })
+        return pd.DataFrame(
+            {
+                "板块名称": names,
+                "板块代码": codes,
+            }
+        )
 
     def get_concept_constituents(self, concept_code: str) -> pd.DataFrame:
         """概念成分股（Mock）
@@ -2175,7 +2865,18 @@ class MockDataSource(AbstractDataSource):
         code = self._normalize_symbol(symbol)
         rng = self._get_symbol_rng(code, "stock_industry")
         info = self.get_stock_info(symbol)
-        industries = ["银行", "证券", "保险", "房地产", "医药生物", "电子", "计算机", "机械设备", "化工", "汽车"]
+        industries = [
+            "银行",
+            "证券",
+            "保险",
+            "房地产",
+            "医药生物",
+            "电子",
+            "计算机",
+            "机械设备",
+            "化工",
+            "汽车",
+        ]
         return {
             "symbol": code,
             "name": info.get("name"),
@@ -2198,14 +2899,16 @@ class MockDataSource(AbstractDataSource):
         dates = pd.date_range(end=datetime.now(), periods=n, freq="YE")
         data = []
         for i, d in enumerate(dates):
-            old_name = f"原名{i+1}"
-            new_name = current_name if i == n - 1 else f"中间名{i+1}"
-            data.append({
-                "变更日期": d,
-                "变更前": old_name,
-                "变更后": new_name,
-                "股票代码": code,
-            })
+            old_name = f"原名{i + 1}"
+            new_name = current_name if i == n - 1 else f"中间名{i + 1}"
+            data.append(
+                {
+                    "变更日期": d,
+                    "变更前": old_name,
+                    "变更后": new_name,
+                    "股票代码": code,
+                }
+            )
         df = pd.DataFrame(data).set_index("变更日期")
         return df
 
@@ -2235,14 +2938,22 @@ class MockDataSource(AbstractDataSource):
         for i in range(n):
             symbol = f"15{i:03d}"
             name = f"ETF{i}"
-            data.append({
-                "基金代码": symbol,
-                "基金简称": name,
-                "类型": rng.choice(["ETF", "LOF", "分级"]),
-            })
+            data.append(
+                {
+                    "基金代码": symbol,
+                    "基金简称": name,
+                    "类型": rng.choice(["ETF", "LOF", "分级"]),
+                }
+            )
         return pd.DataFrame(data)
 
-    def get_etf_hist(self, symbol: str, start_date: str | None = None, end_date: str | None = None, count: int | None = None) -> pd.DataFrame:
+    def get_etf_hist(
+        self,
+        symbol: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
+    ) -> pd.DataFrame:
         """ETF历史行情（Mock）
 
         生成模拟的ETF日线行情数据。
@@ -2260,17 +2971,22 @@ class MockDataSource(AbstractDataSource):
         highs = np.maximum(opens, prices) * (1 + rng.uniform(0, 0.01, n))
         lows = np.minimum(opens, prices) * (1 - rng.uniform(0, 0.01, n))
         volumes = rng.uniform(1e6, 1e8, n).astype(int)
-        return pd.DataFrame({
-            "date": dates,
-            "open": np.round(opens, 3),
-            "high": np.round(highs, 3),
-            "low": np.round(lows, 3),
-            "close": np.round(prices, 3),
-            "volume": volumes,
-            "amount": np.round(volumes * prices, 2),
-        }, index=pd.DatetimeIndex(dates))
+        return pd.DataFrame(
+            {
+                "date": dates,
+                "open": np.round(opens, 3),
+                "high": np.round(highs, 3),
+                "low": np.round(lows, 3),
+                "close": np.round(prices, 3),
+                "volume": volumes,
+                "amount": np.round(volumes * prices, 2),
+            },
+            index=pd.DatetimeIndex(dates),
+        )
 
-    def get_fund_nav(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_fund_nav(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         """基金净值历史（Mock）
 
         生成模拟的基金净值数据。
@@ -2285,12 +3001,14 @@ class MockDataSource(AbstractDataSource):
         volatility = rng.uniform(0.005, 0.015)
         navs = base_nav * np.exp(np.cumsum(rng.normal(0, volatility, n)))
         changes = rng.uniform(-0.03, 0.03, n)
-        return pd.DataFrame({
-            "净值日期": dates,
-            "单位净值": np.round(navs, 4),
-            "累计净值": np.round(navs * (1 + rng.uniform(0, 0.5, n)), 4),
-            "日增长率": np.round(changes * 100, 2),
-        }).set_index("净值日期")
+        return pd.DataFrame(
+            {
+                "净值日期": dates,
+                "单位净值": np.round(navs, 4),
+                "累计净值": np.round(navs * (1 + rng.uniform(0, 0.5, n)), 4),
+                "日增长率": np.round(changes * 100, 2),
+            }
+        ).set_index("净值日期")
 
     def get_convert_bond_list(self) -> pd.DataFrame:
         """可转债列表（Mock）
@@ -2302,18 +3020,22 @@ class MockDataSource(AbstractDataSource):
         data = []
         for i in range(n):
             code = f"11{rng.randint(1000, 9999)}"
-            name = f"转债{i+1:03d}"
-            data.append({
-                "债券代码": code,
-                "债券名称": name,
-                "正股代码": f"{rng.choice(['000', '002', '300', '600', '601'])}{rng.randint(0, 1000):03d}",
-                "正股名称": f"正股{i}",
-                "转债价格": np.round(rng.uniform(100, 150), 2),
-                "转股溢价率": np.round(rng.uniform(-10, 30), 2),
-            })
+            name = f"转债{i + 1:03d}"
+            data.append(
+                {
+                    "债券代码": code,
+                    "债券名称": name,
+                    "正股代码": f"{rng.choice(['000', '002', '300', '600', '601'])}{rng.randint(0, 1000):03d}",
+                    "正股名称": f"正股{i}",
+                    "转债价格": np.round(rng.uniform(100, 150), 2),
+                    "转股溢价率": np.round(rng.uniform(-10, 30), 2),
+                }
+            )
         return pd.DataFrame(data)
 
-    def get_convert_bond_hist(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_convert_bond_hist(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         """可转债历史行情（Mock）
 
         生成模拟的可转债价格历史。
@@ -2327,15 +3049,17 @@ class MockDataSource(AbstractDataSource):
         base_price = rng.uniform(100, 130)
         volatility = rng.uniform(0.005, 0.02)
         prices = base_price * np.exp(np.cumsum(rng.normal(0, volatility, n)))
-        return pd.DataFrame({
-            "date": dates,
-            "open": np.round(prices * (1 + rng.uniform(-0.005, 0.005, n)), 2),
-            "high": np.round(prices * (1 + rng.uniform(0, 0.01, n)), 2),
-            "low": np.round(prices * (1 - rng.uniform(0, 0.01, n)), 2),
-            "close": np.round(prices, 2),
-            "volume": rng.randint(1000, 100000, n),
-            "amount": np.round(prices * rng.randint(1000, 100000, n), 2),
-        }).set_index("date")
+        return pd.DataFrame(
+            {
+                "date": dates,
+                "open": np.round(prices * (1 + rng.uniform(-0.005, 0.005, n)), 2),
+                "high": np.round(prices * (1 + rng.uniform(0, 0.01, n)), 2),
+                "low": np.round(prices * (1 - rng.uniform(0, 0.01, n)), 2),
+                "close": np.round(prices, 2),
+                "volume": rng.randint(1000, 100000, n),
+                "amount": np.round(prices * rng.randint(1000, 100000, n), 2),
+            }
+        ).set_index("date")
 
     def get_fund_portfolio(self, fund_code: str) -> pd.DataFrame:
         """基金持仓（Mock）
@@ -2350,13 +3074,15 @@ class MockDataSource(AbstractDataSource):
         for _ in range(n):
             prefix = stock_prefixes[rng.randint(0, len(stock_prefixes))]
             stock_code = f"{prefix}{rng.randint(0, 1000):03d}"
-            data.append({
-                "股票代码": stock_code,
-                "股票名称": f"持仓股{rng.randint(1, 100)}",
-                "持仓市值": np.round(rng.uniform(1e6, 1e8), 2),
-                "持仓比例": np.round(rng.uniform(1, 10), 2),
-                "季度": "2024Q4",
-            })
+            data.append(
+                {
+                    "股票代码": stock_code,
+                    "股票名称": f"持仓股{rng.randint(1, 100)}",
+                    "持仓市值": np.round(rng.uniform(1e6, 1e8), 2),
+                    "持仓比例": np.round(rng.uniform(1, 10), 2),
+                    "季度": "2024Q4",
+                }
+            )
         return pd.DataFrame(data)
 
     def get_lof_list(self) -> pd.DataFrame:
@@ -2369,64 +3095,107 @@ class MockDataSource(AbstractDataSource):
         data = []
         for i in range(n):
             code = f"16{rng.randint(1000, 9999)}"
-            name = f"LOF{i+1:03d}"
-            data.append({
-                "基金代码": code,
-                "基金简称": name,
-                "基金类型": rng.choice(["股票型", "混合型", "债券型"]),
-                "成立日期": f"20{rng.randint(10, 24)}-{rng.randint(1, 12):02d}-{rng.randint(1, 28):02d}",
-            })
+            name = f"LOF{i + 1:03d}"
+            data.append(
+                {
+                    "基金代码": code,
+                    "基金简称": name,
+                    "基金类型": rng.choice(["股票型", "混合型", "债券型"]),
+                    "成立日期": f"20{rng.randint(10, 24)}-{rng.randint(1, 12):02d}-{rng.randint(1, 28):02d}",
+                }
+            )
         return pd.DataFrame(data)
 
-    def get_cpi_data(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
-        logger.warning("Mock adapter does not support get_cpi_data, use get_macro_indicator instead")
+    def get_cpi_data(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
+        logger.warning(
+            "Mock adapter does not support get_cpi_data, use get_macro_indicator instead"
+        )
         return pd.DataFrame()
 
-    def get_ppi_data(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
-        logger.warning("Mock adapter does not support get_ppi_data, use get_macro_indicator instead")
+    def get_ppi_data(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
+        logger.warning(
+            "Mock adapter does not support get_ppi_data, use get_macro_indicator instead"
+        )
         return pd.DataFrame()
 
-    def get_pmi_index(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
-        logger.warning("Mock adapter does not support get_pmi_index, use get_macro_indicator instead")
+    def get_pmi_index(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
+        logger.warning(
+            "Mock adapter does not support get_pmi_index, use get_macro_indicator instead"
+        )
         return pd.DataFrame()
 
-    def get_m2_supply(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
-        logger.warning("Mock adapter does not support get_m2_supply, use get_macro_indicator instead")
+    def get_m2_supply(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
+        logger.warning(
+            "Mock adapter does not support get_m2_supply, use get_macro_indicator instead"
+        )
         return pd.DataFrame()
 
-    def get_gdp(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
-        logger.warning("Mock adapter does not support get_gdp, use get_macro_indicator instead")
+    def get_gdp(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
+        logger.warning(
+            "Mock adapter does not support get_gdp, use get_macro_indicator instead"
+        )
         return pd.DataFrame()
 
-    def get_gold_price(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_gold_price(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         logger.warning("Mock adapter does not support get_gold_price")
         return pd.DataFrame()
 
-    def get_crude_oil(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_crude_oil(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         logger.warning("Mock adapter does not support get_crude_oil")
         return pd.DataFrame()
 
-    def get_shibor_rate(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
-        logger.warning("Mock adapter does not support get_shibor_rate, use get_macro_indicator instead")
+    def get_shibor_rate(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
+        logger.warning(
+            "Mock adapter does not support get_shibor_rate, use get_macro_indicator instead"
+        )
         return pd.DataFrame()
 
-    def get_social_financing(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_social_financing(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         logger.warning("Mock adapter does not support get_social_financing")
         return pd.DataFrame()
 
-    def get_foreign_trade(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_foreign_trade(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         logger.warning("Mock adapter does not support get_foreign_trade")
         return pd.DataFrame()
 
-    def get_currency_exchange_rate(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_currency_exchange_rate(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         logger.warning("Mock adapter does not support get_currency_exchange_rate")
         return pd.DataFrame()
 
-    def get_macro_series(self, indicators: list[str], start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_macro_series(
+        self,
+        indicators: list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
         logger.warning("Mock adapter does not support get_macro_series")
         return pd.DataFrame()
 
-    def get_top_shareholders(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_top_shareholders(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         """前十大股东（Mock）
 
         生成模拟的前十大股东数据。
@@ -2438,25 +3207,43 @@ class MockDataSource(AbstractDataSource):
         dates = dates[-n:]
         code = self._normalize_symbol(symbol)
         rng = self._get_symbol_rng(code, "top_shareholders")
-        shareholder_names = [f"{name}资产" for name in ["公募", "私募", "社保", "保险", "券商", "QFII", "RQFII", "信托", "财务公司", "自然人"]]
+        shareholder_names = [
+            f"{name}资产"
+            for name in [
+                "公募",
+                "私募",
+                "社保",
+                "保险",
+                "券商",
+                "QFII",
+                "RQFII",
+                "信托",
+                "财务公司",
+                "自然人",
+            ]
+        ]
         data = []
         for d in dates:
             total_ratio = 0
             for i in range(10):
                 ratio = rng.uniform(0.1, 15)
                 total_ratio += ratio
-                data.append({
-                    "更新日期": d,
-                    "股东名称": shareholder_names[i],
-                    "持股数量": np.round(rng.uniform(1e6, 1e9), 0),
-                    "持股比例": np.round(ratio, 2),
-                    "持股变化": np.round(rng.uniform(-5, 5), 2),
-                    "股票代码": code,
-                })
+                data.append(
+                    {
+                        "更新日期": d,
+                        "股东名称": shareholder_names[i],
+                        "持股数量": np.round(rng.uniform(1e6, 1e9), 0),
+                        "持股比例": np.round(ratio, 2),
+                        "持股变化": np.round(rng.uniform(-5, 5), 2),
+                        "股票代码": code,
+                    }
+                )
         df = pd.DataFrame(data).set_index("更新日期")
         return df.sort_index()
 
-    def get_top10_float_shareholders(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_top10_float_shareholders(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         """前十大流通股东（Mock）
 
         生成模拟的前十大流通股东数据。
@@ -2468,23 +3255,41 @@ class MockDataSource(AbstractDataSource):
         dates = dates[-n:]
         code = self._normalize_symbol(symbol)
         rng = self._get_symbol_rng(code, "top10_float_shareholders")
-        shareholder_names = [f"{name}资本" for name in ["公募", "私募", "社保", "保险", "券商", "QFII", "RQFII", "信托", "财务公司", "自然人"]]
+        shareholder_names = [
+            f"{name}资本"
+            for name in [
+                "公募",
+                "私募",
+                "社保",
+                "保险",
+                "券商",
+                "QFII",
+                "RQFII",
+                "信托",
+                "财务公司",
+                "自然人",
+            ]
+        ]
         data = []
         for d in dates:
             for i in range(10):
                 ratio = rng.uniform(0.1, 20)
-                data.append({
-                    "更新日期": d,
-                    "股东名称": shareholder_names[i],
-                    "持股数量": np.round(rng.uniform(5e5, 5e8), 0),
-                    "持股比例": np.round(ratio, 2),
-                    "持股变化": np.round(rng.uniform(-8, 8), 2),
-                    "股票代码": code,
-                })
+                data.append(
+                    {
+                        "更新日期": d,
+                        "股东名称": shareholder_names[i],
+                        "持股数量": np.round(rng.uniform(5e5, 5e8), 0),
+                        "持股比例": np.round(ratio, 2),
+                        "持股变化": np.round(rng.uniform(-8, 8), 2),
+                        "股票代码": code,
+                    }
+                )
         df = pd.DataFrame(data).set_index("更新日期")
         return df.sort_index()
 
-    def get_institution_holdings(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_institution_holdings(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         """机构持仓（Mock）
 
         生成模拟的机构持仓数据。
@@ -2498,18 +3303,22 @@ class MockDataSource(AbstractDataSource):
         rng = self._get_symbol_rng(code, "institution_holdings")
         data = []
         for d in dates:
-            data.append({
-                "报告期": d,
-                "机构数": rng.randint(10, 500),
-                "机构持股比例": np.round(rng.uniform(1, 80), 2),
-                "机构持股数量": np.round(rng.uniform(1e7, 1e9), 0),
-                "机构持股变化": np.round(rng.uniform(-10, 20), 2),
-                "股票代码": code,
-            })
+            data.append(
+                {
+                    "报告期": d,
+                    "机构数": rng.randint(10, 500),
+                    "机构持股比例": np.round(rng.uniform(1, 80), 2),
+                    "机构持股数量": np.round(rng.uniform(1e7, 1e9), 0),
+                    "机构持股变化": np.round(rng.uniform(-10, 20), 2),
+                    "股票代码": code,
+                }
+            )
         df = pd.DataFrame(data).set_index("报告期")
         return df.sort_index()
 
-    def get_shareholder_changes(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_shareholder_changes(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         """股东增减持（Mock）
 
         生成模拟的股东增减持数据。
@@ -2524,17 +3333,18 @@ class MockDataSource(AbstractDataSource):
         change_types = ["增持", "减持", "不变"]
         data = []
         for d in dates:
-            data.append({
-                "公告日期": d,
-                "股票代码": code,
-                "股东名称": f"股东{rng.randint(1, 100)}",
-                "变动类型": rng.choice(change_types),
-                "变动数量": np.round(rng.uniform(1e4, 1e8), 0),
-                "变动比例": np.round(rng.uniform(0.01, 5), 3),
-            })
+            data.append(
+                {
+                    "公告日期": d,
+                    "股票代码": code,
+                    "股东名称": f"股东{rng.randint(1, 100)}",
+                    "变动类型": rng.choice(change_types),
+                    "变动数量": np.round(rng.uniform(1e4, 1e8), 0),
+                    "变动比例": np.round(rng.uniform(0.01, 5), 3),
+                }
+            )
         df = pd.DataFrame(data).set_index("公告日期")
         return df.sort_index()
-
 
     def get_below_net_asset_stat(self) -> pd.DataFrame:
         return pd.DataFrame()
@@ -2554,7 +3364,9 @@ class MockDataSource(AbstractDataSource):
     def get_new_high_low_stat(self) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_peer_comparison(self, symbol: str, comparison_type: str = "growth") -> pd.DataFrame:
+    def get_peer_comparison(
+        self, symbol: str, comparison_type: str = "growth"
+    ) -> pd.DataFrame:
         return pd.DataFrame()
 
     def get_share_structure(self, symbol: str) -> pd.DataFrame:

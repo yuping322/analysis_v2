@@ -4,19 +4,23 @@
 适配器内部对 list symbol 做了 2s/symbol 循环，绕过它直接调用 tushare API。
 单日：2 次 API 调用（daily + adj_factor），计算 3 种 adjust。
 """
+
 from __future__ import annotations
 
-import warnings, sys, os, logging, time
+import logging
+import sys
+import time
+import warnings
 from datetime import datetime
 
 sys.path.insert(0, "/Users/fengzhi/Downloads/git2/analysis_v2")
 warnings.filterwarnings("ignore", category=FutureWarning, module="tushare")
 
 import pandas as pd
-import numpy as np
 import tushare as ts
+
+from analysis_v2.core.schemas import TABLES, get_table_schema
 from analysis_v2.core.store import StoreManager
-from analysis_v2.core.schemas import get_table_schema, TABLES
 
 logging.basicConfig(
     level=logging.INFO,
@@ -40,6 +44,7 @@ def load_symbols() -> list[str]:
 def _init_pro():
     """从 config 读取 token 初始化 tushare Pro API。"""
     from analysis_v2.core.config import TUSHARE_TOKEN
+
     if not TUSHARE_TOKEN:
         raise RuntimeError("TUSHARE_TOKEN not found")
     ts.set_token(TUSHARE_TOKEN)
@@ -128,7 +133,9 @@ def compute_adjust(
     elif adjust == "qfq":
         # qfq = raw * adj_factor / latest_adj_factor
         if latest_adj_df is not None and not latest_adj_df.empty:
-            latest_map = dict(zip(latest_adj_df["ts_code"], latest_adj_df["adj_factor"]))
+            latest_map = dict(
+                zip(latest_adj_df["ts_code"], latest_adj_df["adj_factor"])
+            )
             latest_af = result["ts_code"].map(latest_map).fillna(1.0)
         else:
             latest_af = af  # fallback: same as adj_factor (no adjustment)
@@ -156,19 +163,29 @@ def fix_partition(
 
     # 检查现有数据
     try:
-        existing = manager.read("stock_daily", where={"date": target_date}, columns=["adjust"])
+        existing = manager.read(
+            "stock_daily", where={"date": target_date}, columns=["adjust"]
+        )
         raw_adjusts = set(existing["adjust"].dropna().unique())
         clean_adjusts = {a for a in raw_adjusts if a != "__NULL__"}
         if clean_adjusts == set(ADJUST_TYPES):
             row_count = len(existing)
             if row_count >= 900:
-                logger.info("  Already complete (%d rows, all 3 adjust types), skipping", row_count)
+                logger.info(
+                    "  Already complete (%d rows, all 3 adjust types), skipping",
+                    row_count,
+                )
                 return {"date": target_date, "skipped": True, "total": row_count}
-            else:
-                logger.warning("  Has all 3 adjust types but only %d rows, re-fetching", row_count)
-                clean_adjusts = set()
+            logger.warning(
+                "  Has all 3 adjust types but only %d rows, re-fetching", row_count
+            )
+            clean_adjusts = set()
         else:
-            logger.info("  Has: %s, missing: %s", clean_adjusts, set(ADJUST_TYPES) - clean_adjusts)
+            logger.info(
+                "  Has: %s, missing: %s",
+                clean_adjusts,
+                set(ADJUST_TYPES) - clean_adjusts,
+            )
     except Exception as e:
         logger.info("  No existing data: %s", e)
         clean_adjusts = set()
@@ -213,7 +230,12 @@ def fix_partition(
     final = manager.read("stock_daily", where={"date": target_date}, columns=["adjust"])
     adj_dist = final["adjust"].value_counts(dropna=False).to_dict()
     logger.info("  Done in %.0fs: %d rows, dist=%s", t1 - t0, len(final), adj_dist)
-    return {"date": target_date, "total": len(final), "adjusts": adj_dist, "elapsed_s": t1 - t0}
+    return {
+        "date": target_date,
+        "total": len(final),
+        "adjusts": adj_dist,
+        "elapsed_s": t1 - t0,
+    }
 
 
 def fix_valuation(target_date: str, symbols: list[str], manager: StoreManager) -> dict:
@@ -287,7 +309,9 @@ if __name__ == "__main__":
     ]
     results = []
     for dt in missing_dates:
-        results.append(fix_partition(dt, symbols, manager, pro_obj, latest_adj_df, schema_def))
+        results.append(
+            fix_partition(dt, symbols, manager, pro_obj, latest_adj_df, schema_def)
+        )
 
     # 修复 stock_valuation
     results.append(fix_valuation("2026-03-27", symbols, manager))

@@ -12,6 +12,7 @@
 - get_valuation() → 估值数据（用于score）
 - get_stock_daily_batch() → 批量日线（用于get_single_factor_list）
 """
+
 from __future__ import annotations
 
 import logging
@@ -61,7 +62,7 @@ def _compute_rolling_beta(
     denom = window * sum_xx - sum_x * sum_x
     beta = np.where(denom != 0, (window * sum_xy - sum_x * sum_y) / denom, np.nan)
 
-    return pd.Series(beta, index=high.index[window - 1:])
+    return pd.Series(beta, index=high.index[window - 1 :])
 
 
 @FactorRegistry.register("zscore", aliases=["zscore", "ZSCORE", "RSRS_Z"])
@@ -95,7 +96,9 @@ class ZScoreFactor(FactorBase):
         **kwargs,
     ) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = count if count is not None and count > 0 else FACTOR_FALLBACK_COUNT
+        fetch_count = (
+            count if count is not None and count > 0 else FACTOR_FALLBACK_COUNT
+        )
 
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=fetch_count, adjust="qfq"
@@ -161,7 +164,9 @@ class ZScoreSlopeFactor(FactorBase):
         **kwargs,
     ) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = count if count is not None and count > 0 else FACTOR_FALLBACK_COUNT
+        fetch_count = (
+            count if count is not None and count > 0 else FACTOR_FALLBACK_COUNT
+        )
 
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=fetch_count, adjust="qfq"
@@ -250,9 +255,13 @@ class ScoreFactor(FactorBase):
                 continue
 
             try:
-                factor_series = factor.compute(symbol, end_date=end_date, count=fetch_count)
+                factor_series = factor.compute(
+                    symbol, end_date=end_date, count=fetch_count
+                )
             except Exception as e:
-                logger.debug("ScoreFactor: factor '%s' compute failed: %s", factor_name, e)
+                logger.debug(
+                    "ScoreFactor: factor '%s' compute failed: %s", factor_name, e
+                )
                 continue
 
             if factor_series.empty:
@@ -267,20 +276,31 @@ class ScoreFactor(FactorBase):
                     # 先获取一个高频因子作为参考
                     ref_factor = FactorRegistry.get("pe_ratio")
                     if ref_factor:
-                        ref_series = ref_factor.compute(symbol, end_date=end_date, count=fetch_count)
+                        ref_series = ref_factor.compute(
+                            symbol, end_date=end_date, count=fetch_count
+                        )
                         if not ref_series.empty:
-                            factor_series = factor_series.reindex(ref_series.index).ffill()
+                            factor_series = factor_series.reindex(
+                                ref_series.index
+                            ).ffill()
 
             mean_vals = factor_series.expanding(min_periods=1).mean().shift(1)
             std_vals = factor_series.expanding(min_periods=2).std().shift(1)
 
-            rolling_mean = factor_series.rolling(window=20, min_periods=5).mean().shift(1)
+            rolling_mean = (
+                factor_series.rolling(window=20, min_periods=5).mean().shift(1)
+            )
             rolling_std = factor_series.rolling(window=20, min_periods=5).std().shift(1)
 
             mean_vals = mean_vals.fillna(rolling_mean)
             std_vals = std_vals.fillna(rolling_std)
 
-            normalized = safe_divide(factor_series - mean_vals, std_vals, fill_value=0.0, near_zero_threshold=1e-12)
+            normalized = safe_divide(
+                factor_series - mean_vals,
+                std_vals,
+                fill_value=0.0,
+                near_zero_threshold=1e-12,
+            )
 
             if factor_name in self._valuation_factors:
                 normalized = -normalized
@@ -336,16 +356,18 @@ def get_single_factor_list(
             if not series.empty:
                 result[symbol] = series
         except Exception as e:
-            logger.debug("get_single_factor_list: factor '%s' compute failed for %s: %s", factor_name, symbol, e)
+            logger.debug(
+                "get_single_factor_list: factor '%s' compute failed for %s: %s",
+                factor_name,
+                symbol,
+                e,
+            )
             continue
 
     if not result:
         return pd.DataFrame()
 
     return pd.DataFrame(result)
-
-
-
 
 
 @FactorRegistry.register("combined_factor", aliases=["COMBINED_FACTOR"])
@@ -377,7 +399,7 @@ class CombinedFactor(FactorBase):
         factors: list[str] | None = None,
         weights: list[float] | None = None,
         method: str = "weighted",
-        **kwargs
+        **kwargs,
     ) -> pd.Series:
         from .base import FactorRegistry
 
@@ -414,7 +436,7 @@ class CombinedFactor(FactorBase):
             if weights is None:
                 weights = [1.0 / len(df_factors.columns)] * len(df_factors.columns)
 
-            weights_array = np.array(weights[:len(df_factors.columns)])
+            weights_array = np.array(weights[: len(df_factors.columns)])
             weights_array = weights_array / weights_array.sum()
 
             result = (df_factors * weights_array).sum(axis=1)
@@ -453,7 +475,7 @@ class FactorMomentumFactor(FactorBase):
         end_date: str | None = None,
         factor_name: str = "rsi_14",
         lookback: int = 20,
-        **kwargs
+        **kwargs,
     ) -> pd.Series:
         from .base import FactorRegistry
 
@@ -467,7 +489,9 @@ class FactorMomentumFactor(FactorBase):
 
             # Remove count from kwargs to avoid duplicate parameter conflict
             safe_kwargs = {k: v for k, v in kwargs.items() if k != "count"}
-            factor_values = factor.compute(symbol, end_date=end_date, count=fetch_count, **safe_kwargs)
+            factor_values = factor.compute(
+                symbol, end_date=end_date, count=fetch_count, **safe_kwargs
+            )
 
             if factor_values.empty:
                 return pd.Series(dtype=float)
@@ -481,6 +505,7 @@ class FactorMomentumFactor(FactorBase):
         except Exception as e:
             logger.debug("FactorMomentumFactor: compute failed: %s", e)
             return pd.Series(dtype=float)
+
 
 __all__ = [
     "CombinedFactor",

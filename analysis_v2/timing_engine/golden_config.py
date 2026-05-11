@@ -8,6 +8,7 @@ GoldenConfig — 从校准结果动态生成引擎配置
 
 同时读取 param_calibration 结果，输出 per-signal 最佳参数。
 """
+
 from __future__ import annotations
 
 import json
@@ -26,7 +27,9 @@ logger = logging.getLogger(__name__)
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(SCRIPT_DIR)))
-DEFAULT_RESULT_PATH = os.path.join(PROJECT_ROOT, "data_cache", "temp", "calibration", "pipeline_result.json")
+DEFAULT_RESULT_PATH = os.path.join(
+    PROJECT_ROOT, "data_cache", "temp", "calibration", "pipeline_result.json"
+)
 
 PREDICTIVE_THRESHOLD = 0.55
 NOISE_THRESHOLD = 0.45
@@ -61,12 +64,8 @@ def build_golden_config(
     if pipeline_result is None:
         pipeline_result = load_pipeline_result(path)
 
-    golden_daily = {
-        g["name"]: g for g in pipeline_result.get("golden_daily", [])
-    }
-    golden_minute = {
-        g["name"]: g for g in pipeline_result.get("golden_minute", [])
-    }
+    golden_daily = {g["name"]: g for g in pipeline_result.get("golden_daily", [])}
+    golden_minute = {g["name"]: g for g in pipeline_result.get("golden_minute", [])}
     param_cal = pipeline_result.get("param_calibration", {})
 
     # ── Filter signal lists ──
@@ -86,11 +85,15 @@ def build_golden_config(
                 result.append(name)
             elif info["tier"] == "anti":
                 result.append(name)
-                logger.info("  [%s] %s: anti-predictive (kept, auto-inverted)", label, name)
+                logger.info(
+                    "  [%s] %s: anti-predictive (kept, auto-inverted)", label, name
+                )
             else:
                 removed.append(name)
         if removed:
-            logger.info("  [%s] removed %d noise signals: %s", label, len(removed), removed)
+            logger.info(
+                "  [%s] removed %d noise signals: %s", label, len(removed), removed
+            )
         return result
 
     intraday_signals = _filter_signal_list(PRE_MARKET_SIGNALS, golden_daily, "daily")
@@ -117,8 +120,7 @@ def build_golden_config(
     # ── Filter resonance pairs ──
     active_signals = set(intraday_signals)
     resonance_pairs = [
-        p for p in RESONANCE_PAIRS
-        if p[0] in active_signals and p[1] in active_signals
+        p for p in RESONANCE_PAIRS if p[0] in active_signals and p[1] in active_signals
     ]
 
     config = {
@@ -153,10 +155,10 @@ def print_golden_config(config: dict) -> None:
     pairs = engine.get("resonance_pairs", [])
     meta = config.get("meta", {})
 
-    print(f"\n{'='*70}")
+    print(f"\n{'=' * 70}")
     print("  Golden Engine Config")
     print(f"  Generated: {meta.get('generated_at', '?')[:19]}")
-    print(f"{'='*70}")
+    print(f"{'=' * 70}")
 
     print(f"\n  ── Daily/Intraday Signals ({len(intraday)}) ──")
     for i, s in enumerate(intraday):
@@ -175,4 +177,4 @@ def print_golden_config(config: dict) -> None:
     removed_pre = len(PRE_MARKET_SIGNALS) - len(intraday)
     if removed_pre:
         print(f"\n  Removed {removed_pre} noise signals from PRE_MARKET")
-    print(f"{'='*70}")
+    print(f"{'=' * 70}")

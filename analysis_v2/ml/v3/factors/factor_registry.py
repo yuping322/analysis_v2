@@ -1,4 +1,5 @@
 """因子注册表：管理所有因子的元信息和计算函数。"""
+
 from __future__ import annotations
 
 import logging
@@ -13,7 +14,7 @@ logger = logging.getLogger(__name__)
 @dataclass
 class FactorMeta:
     name: str
-    family: str          # price_volume / fundamental / quality / growth / momentum / risk
+    family: str  # price_volume / fundamental / quality / growth / momentum / risk
     description: str
     compute_fn: Callable[[pd.DataFrame], pd.Series]
     higher_is_better: bool = True

@@ -111,7 +111,9 @@ def make_cache_key(func_name: str, *args, **kwargs) -> str:
 
 from analysis_v2.core.config import DATA_CACHE_MAX_ITEMS, DATA_CACHE_TTL_SECONDS
 
-_global_cache = DataCache(max_items=DATA_CACHE_MAX_ITEMS, ttl_seconds=DATA_CACHE_TTL_SECONDS)
+_global_cache = DataCache(
+    max_items=DATA_CACHE_MAX_ITEMS, ttl_seconds=DATA_CACHE_TTL_SECONDS
+)
 
 
 def get_data_cache() -> DataCache:
@@ -123,6 +125,7 @@ import functools
 
 def cached_fetch(func):
     """装饰器：缓存数据获取函数的结果"""
+
     @functools.wraps(func)
     def wrapper(*args, **kwargs):
         key = make_cache_key(func.__name__, *args, **kwargs)
@@ -131,8 +134,12 @@ def cached_fetch(func):
             return result.copy() if isinstance(result, pd.DataFrame) else result
 
         result = func(*args, **kwargs)
-        if result is not None and not (isinstance(result, pd.DataFrame) and result.empty):
-            _global_cache.put(key, result.copy() if isinstance(result, pd.DataFrame) else result)
+        if result is not None and not (
+            isinstance(result, pd.DataFrame) and result.empty
+        ):
+            _global_cache.put(
+                key, result.copy() if isinstance(result, pd.DataFrame) else result
+            )
         return result
 
     return wrapper

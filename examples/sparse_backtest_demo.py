@@ -1,6 +1,7 @@
 """
 端到端回测：ML pipeline 策略A 信号（每周5只小盘股）→ 稀疏信号回测
 """
+
 import logging
 import sys
 from pathlib import Path
@@ -24,7 +25,9 @@ from analysis_v2.backtesting.sparse_signal import (
 from analysis_v2.core.schemas import TABLES
 from analysis_v2.data.storage import StorageDataSource
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger(__name__)
 
 CSV_DIR = ROOT / "data_cache" / "ml" / "output" / "live"
@@ -54,7 +57,9 @@ all_ohlcv = []
 failed = 0
 for i, sym in enumerate(stocks):
     try:
-        df = ds.get_stock_daily(symbol=sym, start_date="2024-01-01", end_date="2026-12-31")
+        df = ds.get_stock_daily(
+            symbol=sym, start_date="2024-01-01", end_date="2026-12-31"
+        )
         if df is not None and not df.empty:
             # StorageDataSource returns DataFrame with date as index and date column
             if "symbol" not in df.columns:
@@ -64,7 +69,7 @@ for i, sym in enumerate(stocks):
         failed += 1
         logger.debug("Failed to load %s: %s", sym, e)
     if (i + 1) % 10 == 0 or i == len(stocks) - 1:
-        print(f"    {i+1}/{len(stocks)} ({len(all_ohlcv)} ok, {failed} failed)")
+        print(f"    {i + 1}/{len(stocks)} ({len(all_ohlcv)} ok, {failed} failed)")
 
 if not all_ohlcv:
     raise RuntimeError("无法从本地缓存加载 OHLCV 数据")
@@ -125,7 +130,7 @@ n_dates = len(result.equity_dates)
 if n_eq > 1 and n_dates > 1:
     min_n = min(n_eq, n_dates)
     strategy_rets = pd.Series(
-        np.diff(eq[:min_n]) / eq[:min_n-1],
+        np.diff(eq[:min_n]) / eq[: min_n - 1],
         index=pd.to_datetime(result.equity_dates[1:min_n]),
     )
     close = ohlcv["close"].unstack()

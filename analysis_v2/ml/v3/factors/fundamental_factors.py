@@ -2,6 +2,7 @@
 
 参考 v2/live/predictor.py 中的因子体系，适配 v3 标准列名。
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -10,6 +11,7 @@ import pandas as pd
 from analysis_v2.ml.v3.factors.factor_registry import FACTOR_REGISTRY, FactorMeta
 
 # ── 盈利质量 ──────────────────────────────────────────────────────────────────
+
 
 def compute_roe(df: pd.DataFrame) -> pd.Series:
     if "roe_ttm" in df.columns:
@@ -45,6 +47,7 @@ def compute_profit_margin(df: pd.DataFrame) -> pd.Series:
 
 # ── 成长性 ────────────────────────────────────────────────────────────────────
 
+
 def compute_revenue_growth(df: pd.DataFrame) -> pd.Series:
     if "operating_revenue_growth_rate" in df.columns:
         return df["operating_revenue_growth_rate"]
@@ -66,6 +69,7 @@ def compute_eps_growth(df: pd.DataFrame) -> pd.Series:
 
 
 # ── 估值 ──────────────────────────────────────────────────────────────────────
+
 
 def compute_earnings_yield(df: pd.DataFrame) -> pd.Series:
     """盈利收益率 E/P（PE 的倒数）。"""
@@ -100,6 +104,7 @@ def compute_cash_flow_to_price(df: pd.DataFrame) -> pd.Series:
 
 # ── 财务健康 ──────────────────────────────────────────────────────────────────
 
+
 def compute_current_ratio(df: pd.DataFrame) -> pd.Series:
     if "current_ratio" in df.columns:
         return df["current_ratio"]
@@ -128,18 +133,35 @@ _FUNDAMENTAL_FACTORS = [
     FactorMeta("feat_gross_margin", "fundamental", "毛利率", compute_gross_margin),
     FactorMeta("feat_profit_margin", "fundamental", "净利润率", compute_profit_margin),
     # 成长性
-    FactorMeta("feat_revenue_growth", "fundamental", "营收增速", compute_revenue_growth),
-    FactorMeta("feat_profit_growth", "fundamental", "净利润增速", compute_profit_growth),
+    FactorMeta(
+        "feat_revenue_growth", "fundamental", "营收增速", compute_revenue_growth
+    ),
+    FactorMeta(
+        "feat_profit_growth", "fundamental", "净利润增速", compute_profit_growth
+    ),
     FactorMeta("feat_eps_growth", "fundamental", "EPS增速", compute_eps_growth),
     # 估值
-    FactorMeta("feat_earnings_yield", "fundamental", "盈利收益率(E/P)", compute_earnings_yield),
-    FactorMeta("feat_book_to_price", "fundamental", "账面市值比(B/P)", compute_book_to_price),
-    FactorMeta("feat_sales_to_price", "fundamental", "销售市值比(S/P)", compute_sales_to_price),
-    FactorMeta("feat_cf_to_price", "fundamental", "现金流市值比", compute_cash_flow_to_price),
+    FactorMeta(
+        "feat_earnings_yield", "fundamental", "盈利收益率(E/P)", compute_earnings_yield
+    ),
+    FactorMeta(
+        "feat_book_to_price", "fundamental", "账面市值比(B/P)", compute_book_to_price
+    ),
+    FactorMeta(
+        "feat_sales_to_price", "fundamental", "销售市值比(S/P)", compute_sales_to_price
+    ),
+    FactorMeta(
+        "feat_cf_to_price", "fundamental", "现金流市值比", compute_cash_flow_to_price
+    ),
     # 财务健康
     FactorMeta("feat_current_ratio", "fundamental", "流动比率", compute_current_ratio),
-    FactorMeta("feat_debt_to_asset", "fundamental", "资产负债率", compute_debt_to_asset,
-               higher_is_better=False),
+    FactorMeta(
+        "feat_debt_to_asset",
+        "fundamental",
+        "资产负债率",
+        compute_debt_to_asset,
+        higher_is_better=False,
+    ),
     FactorMeta("feat_accrual", "fundamental", "应计项目(盈利质量)", compute_accrual),
 ]
 

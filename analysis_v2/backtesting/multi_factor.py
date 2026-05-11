@@ -33,13 +33,21 @@ def multi_factor_backtest(
         if name in factors:
             f = factors[name]
             if isinstance(f.index, pd.MultiIndex):
-                f = f.iloc[:, 0].unstack(level="symbol") if isinstance(f, pd.DataFrame) else f.unstack(level="symbol")
+                f = (
+                    f.iloc[:, 0].unstack(level="symbol")
+                    if isinstance(f, pd.DataFrame)
+                    else f.unstack(level="symbol")
+                )
             factor_dfs[name] = f
 
     if not factor_dfs:
         return BacktestResult(
-            total_return=0.0, annual_return=0.0, sharpe_ratio=0.0,
-            max_drawdown=0.0, win_rate=0.0, equity_curve=[],
+            total_return=0.0,
+            annual_return=0.0,
+            sharpe_ratio=0.0,
+            max_drawdown=0.0,
+            win_rate=0.0,
+            equity_curve=[],
         )
 
     normalized: dict[str, pd.DataFrame] = {}

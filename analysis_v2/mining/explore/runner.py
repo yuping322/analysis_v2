@@ -2,26 +2,24 @@
 
 All output goes to data_cache/temp/ — never pollutes the production cache.
 """
+
 from __future__ import annotations
 
 import json
 import logging
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import pandas as pd
-
 from analysis_v2.core.types import MiningResult
+from analysis_v2.mining.champion_registry import ChampionRegistry
 from analysis_v2.mining.explore.config import (
-    ExploreConfig,
     TEMP_CHAMPIONS_DIR,
-    TEMP_GA_OUTPUT_DIR,
+    ExploreConfig,
 )
 from analysis_v2.mining.explore.panel import build_explore_panel
 from analysis_v2.mining.genetic import GeneticMiner
-from analysis_v2.mining.champion_registry import ChampionRegistry
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +27,7 @@ logger = logging.getLogger(__name__)
 @dataclass
 class ExplorationResult:
     """Result of a single GA exploration experiment."""
+
     config: ExploreConfig
     elapsed_seconds: float
     panel_shape: tuple[int, int]
@@ -64,7 +63,9 @@ class ExplorationResult:
                     "fitness": round(float(f.get("fitness", 0)), 4),
                     "ic_ir": round(float(f.get("ic_ir", 0)), 4),
                     "ic_mean": round(float(f.get("ic_mean", 0)), 4),
-                    "ic_pos_ratio": round(float(f.get("ic_positive_ratio", f.get("ic_pos_ratio", 0))), 4),
+                    "ic_pos_ratio": round(
+                        float(f.get("ic_positive_ratio", f.get("ic_pos_ratio", 0))), 4
+                    ),
                     "complexity": int(f.get("complexity", 0)),
                     "depth": int(f.get("depth", 0)),
                 }
@@ -121,7 +122,12 @@ def run_one_exploration(
 
     try:
         # ── 1. Build panel ─────────────────────────────────────────────
-        logger.info("[%s] Building panel %s → %s", config.name, config.start_date, config.end_date)
+        logger.info(
+            "[%s] Building panel %s → %s",
+            config.name,
+            config.start_date,
+            config.end_date,
+        )
         panel = build_explore_panel(
             start_date=config.start_date,
             end_date=config.end_date,
@@ -137,8 +143,7 @@ def run_one_exploration(
 
         # Base factors = all columns except date, symbol, returns
         base_factors = [
-            c for c in panel.columns
-            if c not in {"date", "symbol", "returns"}
+            c for c in panel.columns if c not in {"date", "symbol", "returns"}
         ]
 
         if not base_factors:
@@ -146,13 +151,20 @@ def run_one_exploration(
 
         logger.info(
             "[%s] Panel: %s, %d symbols, %d dates, %d base factors",
-            config.name, panel.shape, n_sym, n_dates, len(base_factors),
+            config.name,
+            panel.shape,
+            n_sym,
+            n_dates,
+            len(base_factors),
         )
 
         # ── 2. Run GA ──────────────────────────────────────────────────
         logger.info(
             "[%s] Starting GA: pop=%d, gens=%d, depth=%d",
-            config.name, config.population_size, config.n_generations, config.max_depth,
+            config.name,
+            config.population_size,
+            config.n_generations,
+            config.max_depth,
         )
 
         miner = GeneticMiner(
@@ -174,7 +186,9 @@ def run_one_exploration(
             "[%s] GA done: %d gens, best fitness=%.4f",
             config.name,
             n_gens_run,
-            mining_result.best_factors[0]["fitness"] if mining_result.best_factors else 0,
+            mining_result.best_factors[0]["fitness"]
+            if mining_result.best_factors
+            else 0,
         )
 
         # ── 3. Register champions to unique temp subdir ────────────────
@@ -198,10 +212,16 @@ def run_one_exploration(
                 early_stopped=mining_result.early_stopped,
             )
             champions = registry.register_from_mining(
-                mining_result_obj, top_k=config.top_k,
+                mining_result_obj,
+                top_k=config.top_k,
             )
             n_registered = len(champions)
-            logger.info("[%s] Registered %d champions to %s", config.name, n_registered, unique_dir)
+            logger.info(
+                "[%s] Registered %d champions to %s",
+                config.name,
+                n_registered,
+                unique_dir,
+            )
         except Exception as e:
             logger.warning("[%s] Failed to register champions: %s", config.name, e)
 

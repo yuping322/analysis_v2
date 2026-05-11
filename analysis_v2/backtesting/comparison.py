@@ -1,4 +1,5 @@
 """Strategy comparison, batch backtesting, and consensus stock picking."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -70,19 +71,21 @@ def strategies_to_dataframe(results: dict[str, BacktestResult]) -> pd.DataFrame:
     """
     records = []
     for name, r in results.items():
-        records.append({
-            "strategy": name,
-            "total_return": r.total_return,
-            "annual_return": r.annual_return,
-            "sharpe_ratio": r.sharpe_ratio,
-            "max_drawdown": r.max_drawdown,
-            "win_rate": r.win_rate,
-            "calmar_ratio": r.calmar_ratio,
-            "trades": r.trades,
-            "alpha": r.alpha,
-            "beta": r.beta,
-            "information_ratio": r.information_ratio,
-        })
+        records.append(
+            {
+                "strategy": name,
+                "total_return": r.total_return,
+                "annual_return": r.annual_return,
+                "sharpe_ratio": r.sharpe_ratio,
+                "max_drawdown": r.max_drawdown,
+                "win_rate": r.win_rate,
+                "calmar_ratio": r.calmar_ratio,
+                "trades": r.trades,
+                "alpha": r.alpha,
+                "beta": r.beta,
+                "information_ratio": r.information_ratio,
+            }
+        )
     df = pd.DataFrame(records)
     if not df.empty:
         df = df.sort_values("sharpe_ratio", ascending=False)
@@ -132,25 +135,34 @@ def run_batch_backtest(
             **kwargs,
         )
         results[file_name] = result
-        ranking_records.append({
-            "file_name": file_name,
-            "sharpe_ratio": result.sharpe_ratio,
-            "total_return": result.total_return,
-            "annual_return": result.annual_return,
-        })
+        ranking_records.append(
+            {
+                "file_name": file_name,
+                "sharpe_ratio": result.sharpe_ratio,
+                "total_return": result.total_return,
+                "annual_return": result.annual_return,
+            }
+        )
 
     ranking = pd.DataFrame(ranking_records)
     if not ranking.empty:
-        ranking = ranking.sort_values("sharpe_ratio", ascending=False).reset_index(drop=True)
+        ranking = ranking.sort_values("sharpe_ratio", ascending=False).reset_index(
+            drop=True
+        )
         ranking["rank"] = range(1, len(ranking) + 1)
 
     consensus_stocks = _extract_consensus_stocks(
-        results, prediction_files, top_n_strategies, consensus_threshold,
+        results,
+        prediction_files,
+        top_n_strategies,
+        consensus_threshold,
     )
 
     return BatchResult(
-        results=results, ranking=ranking,
-        consensus_stocks=consensus_stocks, consensus_threshold=consensus_threshold,
+        results=results,
+        ranking=ranking,
+        consensus_stocks=consensus_stocks,
+        consensus_threshold=consensus_threshold,
     )
 
 
@@ -161,7 +173,11 @@ def _extract_consensus_stocks(
     threshold: float,
 ) -> list[dict]:
     """Find stocks that appear frequently in the top-N ranked strategies."""
-    top_strategies = sorted(ranked_results.keys(), key=lambda k: ranked_results[k].sharpe_ratio, reverse=True)[:top_n]
+    top_strategies = sorted(
+        ranked_results.keys(),
+        key=lambda k: ranked_results[k].sharpe_ratio,
+        reverse=True,
+    )[:top_n]
     if not top_strategies:
         return []
 
@@ -184,7 +200,9 @@ def _extract_consensus_stocks(
     for code, freq in sorted(stock_counts.items(), key=lambda x: -x[1]):
         freq_ratio = freq / max(len(top_strategies), 1)
         if freq_ratio >= threshold:
-            result.append({"code": code, "frequency": freq_ratio, "strategies": int(freq)})
+            result.append(
+                {"code": code, "frequency": freq_ratio, "strategies": int(freq)}
+            )
     return result
 
 
@@ -201,7 +219,13 @@ def _prediction_to_signal(
         symbols = ohlcv.index.get_level_values("symbol").unique()
     else:
         dates = ohlcv.index
-        symbols = ohlcv.columns if ohlcv.columns.nlevels > 1 else list(ohlcv.columns) if not ohlcv.empty else []
+        symbols = (
+            ohlcv.columns
+            if ohlcv.columns.nlevels > 1
+            else list(ohlcv.columns)
+            if not ohlcv.empty
+            else []
+        )
 
     pred_df = pred_df.copy()
     pred_df["date"] = pd.to_datetime(pred_df["date"]).normalize()

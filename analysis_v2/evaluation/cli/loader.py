@@ -80,8 +80,12 @@ class DataLoader:
         panel.index.name = "date"
         panel.columns = panel.columns.astype(str)
         panel = panel.sort_index().sort_index(axis=1)
-        logger.info("Close panel loaded: %s (dates=%d, stocks=%d)",
-                     panel.shape, panel.shape[0], panel.shape[1])
+        logger.info(
+            "Close panel loaded: %s (dates=%d, stocks=%d)",
+            panel.shape,
+            panel.shape[0],
+            panel.shape[1],
+        )
         return panel
 
     # ── 因子面板 ───────────────────────────────────────────────
@@ -109,7 +113,9 @@ class DataLoader:
         import pyarrow.parquet as pq
 
         # 收集需要读取的 parquet 文件
-        parquet_files = sorted(glob.glob(str(self.factor_dir / "*" / "*" / "factors.parquet")))
+        parquet_files = sorted(
+            glob.glob(str(self.factor_dir / "*" / "*" / "factors.parquet"))
+        )
 
         # 按日期过滤
         filtered_files = self._filter_by_date(parquet_files, start_date, end_date)
@@ -123,7 +129,9 @@ class DataLoader:
                 if fp not in self._schema_cache:
                     self._schema_cache[fp] = set(pq.read_schema(fp).names)
                 existing = self._schema_cache[fp]
-                cols_to_read = ["date", "symbol"] + [f for f in factor_names if f in existing]
+                cols_to_read = ["date", "symbol"] + [
+                    f for f in factor_names if f in existing
+                ]
 
                 if len(cols_to_read) <= 2:
                     continue  # 没有任何需要的因子在这个文件中
@@ -134,7 +142,9 @@ class DataLoader:
 
                 df = df.drop_duplicates(subset=["symbol"], keep="first")
                 idx = df.set_index("symbol")
-                raw[date_str] = {f: idx[f].dropna() for f in factor_names if f in idx.columns}
+                raw[date_str] = {
+                    f: idx[f].dropna() for f in factor_names if f in idx.columns
+                }
             except Exception as e:
                 logger.debug("Failed to read %s: %s", fp, e)
                 continue
@@ -142,7 +152,12 @@ class DataLoader:
         # 转置为 date×symbol 面板
         panels: dict[str, pd.DataFrame] = {}
         for fname in factor_names:
-            data = {d: ser for d, ser_dict in raw.items() for ser in [ser_dict.get(fname)] if ser is not None}
+            data = {
+                d: ser
+                for d, ser_dict in raw.items()
+                for ser in [ser_dict.get(fname)]
+                if ser is not None
+            }
             if not data:
                 continue
             clean = {}
@@ -153,17 +168,26 @@ class DataLoader:
                 clean[d] = ser
             if not clean:
                 continue
-            panel = pd.DataFrame(dict(
-                (k, v.reindex(sorted(set().union(*[v.index for v in clean.values()]))))
-                for k, v in clean.items()
-            )).T
+            panel = pd.DataFrame(
+                dict(
+                    (
+                        k,
+                        v.reindex(
+                            sorted(set().union(*[v.index for v in clean.values()]))
+                        ),
+                    )
+                    for k, v in clean.items()
+                )
+            ).T
             panel = panel.dropna(how="all", axis=1)
             panel.index = pd.to_datetime(panel.index)
             panel.index.name = "date"
             panel = panel.sort_index().sort_index(axis=1)
             panels[fname] = panel
 
-        logger.info("Loaded %d factor panels (%d requested)", len(panels), len(factor_names))
+        logger.info(
+            "Loaded %d factor panels (%d requested)", len(panels), len(factor_names)
+        )
         return panels
 
     # ── 对齐 ───────────────────────────────────────────────────
@@ -192,7 +216,9 @@ class DataLoader:
 
         # 计算收益率并委托 data.align_panels 实现
         returns = close_panel.pct_change(fill_method=None).shift(-1).dropna(how="all")
-        result = _data_align(factor_panel, returns, min_stocks=min_stocks, min_dates=min_dates)
+        result = _data_align(
+            factor_panel, returns, min_stocks=min_stocks, min_dates=min_dates
+        )
         if result[0] is None:
             return None, None
         fp, rp = result

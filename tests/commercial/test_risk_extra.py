@@ -1,6 +1,7 @@
 """
 Tests for risk / momentum factors from risk_extra.py
 """
+
 import sys
 from pathlib import Path
 
@@ -8,12 +9,12 @@ sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 import numpy as np
 import pandas as pd
-
 from analysis_factors.new_factors.risk_extra import (
     MaximumMarginFactor,
     RawBetaFactor,
     RelativeStrengthFactor,
 )
+
 from analysis_v2.data.abstract_data_source import DataSourceContext
 
 
@@ -32,16 +33,21 @@ class MockDailyDataSource:
         high = close + np.abs(rng.normal(0, 0.5, n))
         low = close - np.abs(rng.normal(0, 0.5, n))
         volume = rng.uniform(1e5, 1e8, n)
-        return pd.DataFrame({
-            "open": low + rng.uniform(size=n) * (high - low),
-            "high": high,
-            "low": low,
-            "close": close,
-            "volume": volume,
-            "amount": volume * close,
-        }, index=dates)
+        return pd.DataFrame(
+            {
+                "open": low + rng.uniform(size=n) * (high - low),
+                "high": high,
+                "low": low,
+                "close": close,
+                "volume": volume,
+                "amount": volume * close,
+            },
+            index=dates,
+        )
 
-    def get_stock_daily(self, symbol: str, end_date: str = None, count: int = 500, adjust: str = "qfq"):
+    def get_stock_daily(
+        self, symbol: str, end_date: str = None, count: int = 500, adjust: str = "qfq"
+    ):
         if end_date is None:
             end_date = "2025-12-31"
         return self._daily_ohlcv(count, end_date)
@@ -119,8 +125,10 @@ class TestRiskExtraFactors:
         class EmptyMock:
             def get_stock_daily(self, *a, **kw):
                 return pd.DataFrame()
+
             def get_index_daily(self, *a, **kw):
                 return pd.DataFrame()
+
         DataSourceContext.set_data_source(EmptyMock())
         factor = RawBetaFactor()
         result = factor.compute("000001.SZ", end_date="2025-12-31")

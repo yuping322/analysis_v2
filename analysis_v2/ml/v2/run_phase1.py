@@ -113,8 +113,11 @@ def run_phase1_validation() -> dict:
         research_dates = dates[:-n_holdout]
         df = df[df["date"].isin(research_dates)].copy()
         tradable_mask = tradable_mask.loc[df.index]
-        logger.info("[L0] Research data：%d 个截面日期（排除最后 %d 周 holdout）",
-                    len(research_dates), n_holdout)
+        logger.info(
+            "[L0] Research data：%d 个截面日期（排除最后 %d 周 holdout）",
+            len(research_dates),
+            n_holdout,
+        )
 
     # 只在可交易样本上训练和评估，确保 OOF 口径与可交易宇宙一致
     if not tradable_mask.empty:
@@ -142,9 +145,11 @@ def run_phase1_validation() -> dict:
         for family, factors in FAMILY_MAP.items()
     }
     active_families = {k: v for k, v in active_family_map.items() if v}
-    logger.info("[L2] 活跃家族：%d，总因子：%d",
-                len(active_families),
-                sum(len(v) for v in active_families.values()))
+    logger.info(
+        "[L2] 活跃家族：%d，总因子：%d",
+        len(active_families),
+        sum(len(v) for v in active_families.values()),
+    )
 
     # ---- L3: 组内合成（等权基线）-----------------------------
     logger.info("[L3] 组内合成（等权基线）")
@@ -173,8 +178,13 @@ def run_phase1_validation() -> dict:
     step = max(4, test_block // 3)
     embargo = 1
 
-    logger.info("[L4] Walk-forward 参数：min_train=%d, test_block=%d, step=%d, embargo=%d",
-                min_train, test_block, step, embargo)
+    logger.info(
+        "[L4] Walk-forward 参数：min_train=%d, test_block=%d, step=%d, embargo=%d",
+        min_train,
+        test_block,
+        step,
+        embargo,
+    )
 
     oof_preds: dict = {}
     train_end = min_train - 1
@@ -186,8 +196,8 @@ def run_phase1_validation() -> dict:
         if test_end >= n_dates:
             break
 
-        train_dates = all_dates[:train_end + 1]
-        test_dates = all_dates[test_start:test_end + 1]
+        train_dates = all_dates[: train_end + 1]
+        test_dates = all_dates[test_start : test_end + 1]
 
         train_mask = S.index.get_level_values("date").isin(train_dates)
         test_mask = S.index.get_level_values("date").isin(test_dates)

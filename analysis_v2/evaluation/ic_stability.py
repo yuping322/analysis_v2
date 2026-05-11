@@ -3,6 +3,7 @@
 Finds the most STABLE factor transformations by analyzing rolling IC_IR.
 Builds a low-correlation ensemble from the stable candidates.
 """
+
 from __future__ import annotations
 
 import json
@@ -20,10 +21,20 @@ PROJECT_ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
 DEFAULT_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "ic_analysis")
 
 CORE_FACTORS = [
-    "pe_ratio", "pb_ratio", "ps_ratio", "pcf_ratio",
-    "market_cap", "circulating_market_cap", "natural_log_of_market_cap", "cube_of_size",
-    "ema_5", "ema_12", "ema_26",
-    "macd_dif", "macd_dea", "macd_hist",
+    "pe_ratio",
+    "pb_ratio",
+    "ps_ratio",
+    "pcf_ratio",
+    "market_cap",
+    "circulating_market_cap",
+    "natural_log_of_market_cap",
+    "cube_of_size",
+    "ema_5",
+    "ema_12",
+    "ema_26",
+    "macd_dif",
+    "macd_dea",
+    "macd_hist",
 ]
 
 TRANSFORMS: list[tuple[str | None, str]] = [
@@ -37,21 +48,51 @@ TRANSFORMS: list[tuple[str | None, str]] = [
 
 
 def load_panel(start: str, end: str, symbols: int = 800) -> pd.DataFrame:
-    return bfp(start, end, max_symbols=symbols, return_horizon=1,
-               winsorize=True, standardize=True)
+    return bfp(
+        start,
+        end,
+        max_symbols=symbols,
+        return_horizon=1,
+        winsorize=True,
+        standardize=True,
+    )
 
 
 def _expr_is_safe(expr: str) -> bool:
     import ast
+
     _ALLOWED = {
-        ast.Expression, ast.BinOp, ast.UnaryOp, ast.BoolOp, ast.Compare,
-        ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Pow, ast.Mod,
-        ast.USub, ast.UAdd, ast.Not, ast.Invert,
-        ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt, ast.GtE,
-        ast.And, ast.Or,
-        ast.Name, ast.Constant, ast.Load,
-        ast.Call, ast.Subscript, ast.Slice,
-        ast.Tuple, ast.List,
+        ast.Expression,
+        ast.BinOp,
+        ast.UnaryOp,
+        ast.BoolOp,
+        ast.Compare,
+        ast.Add,
+        ast.Sub,
+        ast.Mult,
+        ast.Div,
+        ast.Pow,
+        ast.Mod,
+        ast.USub,
+        ast.UAdd,
+        ast.Not,
+        ast.Invert,
+        ast.Eq,
+        ast.NotEq,
+        ast.Lt,
+        ast.LtE,
+        ast.Gt,
+        ast.GtE,
+        ast.And,
+        ast.Or,
+        ast.Name,
+        ast.Constant,
+        ast.Load,
+        ast.Call,
+        ast.Subscript,
+        ast.Slice,
+        ast.Tuple,
+        ast.List,
     }
     if hasattr(ast, "Index"):
         _ALLOWED.add(ast.Index)
@@ -73,22 +114,29 @@ def compute_transform(expr: str, panel: pd.DataFrame) -> pd.Series:
         return pd.Series(np.nan, index=panel.index)
 
     safe = {c: panel[c] for c in panel.columns}
-    safe.update({
-        "log": lambda x: np.log(x.abs().clip(lower=1e-12)),
-        "sqrt": lambda x: np.sqrt(x.clip(lower=0)),
-        "abs": np.abs,
-        "rank": lambda x: x.rank(pct=True),
-        "zscore": lambda x: (x - x.mean()) / (x.std() + 1e-12),
-    })
+    safe.update(
+        {
+            "log": lambda x: np.log(x.abs().clip(lower=1e-12)),
+            "sqrt": lambda x: np.sqrt(x.clip(lower=0)),
+            "abs": np.abs,
+            "rank": lambda x: x.rank(pct=True),
+            "zscore": lambda x: (x - x.mean()) / (x.std() + 1e-12),
+        }
+    )
     try:
         r = eval(expr, {"__builtins__": {}}, safe)
-        return r.replace([np.inf, -np.inf], np.nan) if isinstance(r, pd.Series) else pd.Series(r, index=panel.index)
+        return (
+            r.replace([np.inf, -np.inf], np.nan)
+            if isinstance(r, pd.Series)
+            else pd.Series(r, index=panel.index)
+        )
     except Exception:
         return pd.Series(np.nan, index=panel.index)
 
 
 def compute_daily_ic(factor_vals: pd.Series, returns: pd.Series) -> pd.Series:
     from scipy.stats import spearmanr
+
     df = pd.DataFrame({"f": factor_vals, "r": returns}).dropna()
     by_date = df.groupby(level="date")
     ics = {}
@@ -138,7 +186,9 @@ def run_ic_stability_analysis(
     print("  IC STABILITY ANALYSIS — 3 years, 14 core factors x 6 transforms")
     print("=" * 70)
     print(f"\n  Period: {start} -> {end}")
-    print(f"  Factors: {len(core_factors)} core x {len(transforms)} transforms = {len(core_factors) * len(transforms)} candidates")
+    print(
+        f"  Factors: {len(core_factors)} core x {len(transforms)} transforms = {len(core_factors) * len(transforms)} candidates"
+    )
     print()
 
     panel = load_panel(start, end, symbols=symbols)
@@ -147,9 +197,9 @@ def run_ic_stability_analysis(
     print(f"  Dates:   {panel.index.get_level_values('date').nunique()}")
     print(f"  Returns non-null: {panel['returns'].notna().sum()} / {len(panel)}")
 
-    print(f"\n{'─'*70}")
+    print(f"\n{'─' * 70}")
     print("  Computing IC series for each factor transform...")
-    print(f"{'─'*70}")
+    print(f"{'─' * 70}")
 
     results = []
 
@@ -166,7 +216,7 @@ def run_ic_stability_analysis(
             if transform_name == "raw":
                 transformed = raw_series
             elif transform_name == "sq":
-                transformed = raw_series ** 2
+                transformed = raw_series**2
             else:
                 expr = f"{transform_fn}({factor})"
                 transformed = compute_transform(expr, panel)
@@ -190,50 +240,66 @@ def run_ic_stability_analysis(
             pos_pct = float((roll_icir > 0).mean()) * 100
 
             autocorr = ic_series.autocorr()
-            half_life = -np.log(2) / np.log(max(abs(autocorr), 0.01)) if abs(autocorr) > 0.01 else 999
+            half_life = (
+                -np.log(2) / np.log(max(abs(autocorr), 0.01))
+                if abs(autocorr) > 0.01
+                else 999
+            )
 
-            results.append({
-                "name": name,
-                "factor": factor,
-                "transform": transform_name,
-                "ic_mean": round(ic_mean, 5),
-                "ic_std": round(ic_std, 5),
-                "ic_ir": round(ic_ir_global, 3),
-                "roll_icir_mean": round(roll_mean_icir, 3),
-                "roll_icir_std": round(roll_std_icir, 3),
-                "roll_icir_min": round(roll_min_icir, 3),
-                "roll_icir_max": round(roll_max_icir, 3),
-                "pos_pct": round(pos_pct, 1),
-                "autocorr": round(autocorr, 3),
-                "half_life_days": round(half_life, 1),
-                "n_dates": len(ic_series),
-            })
+            results.append(
+                {
+                    "name": name,
+                    "factor": factor,
+                    "transform": transform_name,
+                    "ic_mean": round(ic_mean, 5),
+                    "ic_std": round(ic_std, 5),
+                    "ic_ir": round(ic_ir_global, 3),
+                    "roll_icir_mean": round(roll_mean_icir, 3),
+                    "roll_icir_std": round(roll_std_icir, 3),
+                    "roll_icir_min": round(roll_min_icir, 3),
+                    "roll_icir_max": round(roll_max_icir, 3),
+                    "pos_pct": round(pos_pct, 1),
+                    "autocorr": round(autocorr, 3),
+                    "half_life_days": round(half_life, 1),
+                    "n_dates": len(ic_series),
+                }
+            )
 
             if (len(results)) % 10 == 0:
-                print(f"  Computed {len(results)}/{len(core_factors) * len(transforms)}...")
+                print(
+                    f"  Computed {len(results)}/{len(core_factors) * len(transforms)}..."
+                )
 
     df = pd.DataFrame(results)
     print(f"\n  Completed: {len(df)} valid candidates")
 
-    print(f"\n{'─'*70}")
+    print(f"\n{'─' * 70}")
     print("  TOP 20 — Ranked by Stability (IC_IR x sign_consistency)")
-    print(f"{'─'*70}")
-    print(f"  {'Rank':<5} {'Name':<30} {'IC_mean':<8} {'Roll_ICIR':<10} {'Roll_std':<9} {'Pos%':<6} {'AutoCorr':<9} {'HL(d)':<7}")
-    print(f"  {'─'*5} {'─'*30} {'─'*8} {'─'*10} {'─'*9} {'─'*6} {'─'*9} {'─'*7}")
+    print(f"{'─' * 70}")
+    print(
+        f"  {'Rank':<5} {'Name':<30} {'IC_mean':<8} {'Roll_ICIR':<10} {'Roll_std':<9} {'Pos%':<6} {'AutoCorr':<9} {'HL(d)':<7}"
+    )
+    print(
+        f"  {'─' * 5} {'─' * 30} {'─' * 8} {'─' * 10} {'─' * 9} {'─' * 6} {'─' * 9} {'─' * 7}"
+    )
 
     df["stability_score"] = df.apply(
-        lambda r: abs(r["roll_icir_mean"]) * (r["pos_pct"] / 100) / max(r["roll_icir_std"], 0.01),
+        lambda r: abs(r["roll_icir_mean"])
+        * (r["pos_pct"] / 100)
+        / max(r["roll_icir_std"], 0.01),
         axis=1,
     )
     df = df.sort_values("stability_score", ascending=False).reset_index(drop=True)
 
     for i, r in df.head(20).iterrows():
-        print(f"  {i+1:<5} {r['name']:<30} {r['ic_mean']:<8.5f} {r['roll_icir_mean']:<10.3f} "
-              f"{r['roll_icir_std']:<9.3f} {r['pos_pct']:<6.1f} {r['autocorr']:<9.3f} {r['half_life_days']:<7.0f}")
+        print(
+            f"  {i + 1:<5} {r['name']:<30} {r['ic_mean']:<8.5f} {r['roll_icir_mean']:<10.3f} "
+            f"{r['roll_icir_std']:<9.3f} {r['pos_pct']:<6.1f} {r['autocorr']:<9.3f} {r['half_life_days']:<7.0f}"
+        )
 
-    print(f"\n{'─'*70}")
+    print(f"\n{'─' * 70}")
     print("  ENSEMBLE CONSTRUCTION — Low-correlation stable factors")
-    print(f"{'─'*70}")
+    print(f"{'─' * 70}")
 
     top_n = 20
     top_candidates = df.head(top_n)
@@ -256,7 +322,9 @@ def run_ic_stability_analysis(
 
     selected = []
     remaining = list(top_candidates["name"])
-    ranked = top_candidates.sort_values("stability_score", ascending=False)["name"].tolist()
+    ranked = top_candidates.sort_values("stability_score", ascending=False)[
+        "name"
+    ].tolist()
 
     for cand in ranked:
         if cand not in remaining:
@@ -271,25 +339,33 @@ def run_ic_stability_analysis(
 
     print(f"\n  Selected {len(selected)} ensemble members:")
     print(f"  {'Name':<35} {'Stability':<10} {'Roll_ICIR':<10} {'IC_mean':<10}")
-    print(f"  {'─'*35} {'─'*10} {'─'*10} {'─'*10}")
+    print(f"  {'─' * 35} {'─' * 10} {'─' * 10} {'─' * 10}")
     for name in selected:
         r = df[df["name"] == name].iloc[0]
-        print(f"  {name:<35} {r['stability_score']:<10.2f} {r['roll_icir_mean']:<10.3f} {r['ic_mean']:<10.5f}")
+        print(
+            f"  {name:<35} {r['stability_score']:<10.2f} {r['roll_icir_mean']:<10.3f} {r['ic_mean']:<10.5f}"
+        )
 
     if len(selected) >= 2:
         ec = ic_df[selected].corr(method="spearman")
-        avg_corr = (ec.sum().sum() - len(ec)) / (len(ec) * (len(ec) - 1)) if len(ec) > 1 else 0
+        avg_corr = (
+            (ec.sum().sum() - len(ec)) / (len(ec) * (len(ec) - 1)) if len(ec) > 1 else 0
+        )
         print(f"\n  Avg pairwise IC correlation within ensemble: {avg_corr:.3f}")
     else:
         avg_corr = 0.0
 
     df.to_csv(out / "ic_stability_full.csv", index=False)
     with open(out / "ensemble.json", "w") as f:
-        json.dump({"selected": selected, "avg_corr": avg_corr if len(selected) >= 2 else 0}, f, indent=2)
+        json.dump(
+            {"selected": selected, "avg_corr": avg_corr if len(selected) >= 2 else 0},
+            f,
+            indent=2,
+        )
 
     total = time.time() - t0
     print(f"\n  Saved to {out}/")
-    print(f"  Total: {total:.0f}s ({total/60:.1f} min)")
+    print(f"  Total: {total:.0f}s ({total / 60:.1f} min)")
 
     return {
         "status": "ok",

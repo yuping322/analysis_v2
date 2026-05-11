@@ -9,6 +9,7 @@ v2/v3 共用 OSS 因子数据下载器
     python3 -m analysis_v2.ml.shared.downloader weekly 2024-01-01 2026-04-30
     python3 -m analysis_v2.ml.shared.downloader daily  2024-01-01 2024-12-31 --overwrite
 """
+
 from __future__ import annotations
 
 import logging
@@ -34,6 +35,7 @@ MARKET_DATA_DIR = str(CACHE_DIR / "market_data" / "daily" / "stock_daily")
 
 
 # ── 日级下载 ──────────────────────────────────────────────────────────────────
+
 
 def download_daily(
     start_date: str,
@@ -95,7 +97,9 @@ def download_daily(
 
             # 标准化列名
             if factor_df.columns[0] == "Unnamed: 0" or factor_df.columns[0] == "":
-                factor_df = factor_df.rename(columns={factor_df.columns[0]: "instrument"})
+                factor_df = factor_df.rename(
+                    columns={factor_df.columns[0]: "instrument"}
+                )
             instrument_col = factor_df.columns[0]
             if instrument_col != "instrument":
                 factor_df = factor_df.rename(columns={instrument_col: "instrument"})
@@ -113,24 +117,52 @@ def download_daily(
 
             # 合并
             merge_cols = ["instrument"]
-            market_cols = [c for c in ["instrument", "close", "volume", "open", "high", "low", "amount"] if c in market_df.columns]
+            market_cols = [
+                c
+                for c in [
+                    "instrument",
+                    "close",
+                    "volume",
+                    "open",
+                    "high",
+                    "low",
+                    "amount",
+                ]
+                if c in market_df.columns
+            ]
             panel = factor_df.merge(market_df[market_cols], on=merge_cols, how="left")
 
             # 衍生字段
             panel["trade_date"] = date_str
             panel["is_st"] = 0
-            panel["is_suspended"] = (panel.get("volume", pd.Series(0)).fillna(0) == 0).astype("int8")
+            panel["is_suspended"] = (
+                panel.get("volume", pd.Series(0)).fillna(0) == 0
+            ).astype("int8")
             panel["is_limit"] = (
-                (panel.get("high", 0) == panel.get("low", 0)) & (panel["is_suspended"] == 0)
+                (panel.get("high", 0) == panel.get("low", 0))
+                & (panel["is_suspended"] == 0)
             ).astype("int8")
             panel["risk_flag"] = (
-                (panel["is_st"] == 1) | (panel["is_suspended"] == 1) | (panel["is_limit"] == 1)
+                (panel["is_st"] == 1)
+                | (panel["is_suspended"] == 1)
+                | (panel["is_limit"] == 1)
             ).astype("int8")
             panel["future_return_1d"] = None
 
             # 列排序
-            id_cols = ["instrument", "trade_date", "close", "volume", "is_suspended", "is_st", "risk_flag", "future_return_1d"]
-            factor_cols_in = [c for c in panel.columns if c not in id_cols and c != "instrument"]
+            id_cols = [
+                "instrument",
+                "trade_date",
+                "close",
+                "volume",
+                "is_suspended",
+                "is_st",
+                "risk_flag",
+                "future_return_1d",
+            ]
+            factor_cols_in = [
+                c for c in panel.columns if c not in id_cols and c != "instrument"
+            ]
             panel = panel[id_cols + factor_cols_in]
 
             # 保存
@@ -156,6 +188,7 @@ def download_daily(
 
 
 # ── 周级下载 ──────────────────────────────────────────────────────────────────
+
 
 def download_weekly(
     start_date: str,
@@ -284,8 +317,18 @@ def download_weekly(
                 df["date"] = monday_dash
 
                 # 列排序（v2 期望 stock_id 为首列）
-                base_cols = ["stock_id", "stock_name", "date", "pchg",
-                             "open", "high", "low", "close", "volume", "amount"]
+                base_cols = [
+                    "stock_id",
+                    "stock_name",
+                    "date",
+                    "pchg",
+                    "open",
+                    "high",
+                    "low",
+                    "close",
+                    "volume",
+                    "amount",
+                ]
                 other_cols = [c for c in df.columns if c not in base_cols]
                 df = df[base_cols + other_cols]
 
@@ -293,7 +336,9 @@ def download_weekly(
                 df.to_csv(local_fp, index=False)
 
                 valid_pchg = df["pchg"].notna().sum()
-                logger.info("  [%s] ok, 股票=%d, pchg有效=%d", monday_dash, len(df), valid_pchg)
+                logger.info(
+                    "  [%s] ok, 股票=%d, pchg有效=%d", monday_dash, len(df), valid_pchg
+                )
                 stats["ok"] += 1
             else:
                 logger.warning("  [%s] 无价格数据", monday_dash)
@@ -314,13 +359,19 @@ def download_weekly(
 
 # ── 补充 future_return_1d ────────────────────────────────────────────────────
 
+
 def _add_future_returns(start: str, end: str, out_dir: str) -> None:
     """对已下载的日级 CSV 补充 future_return_1d (T+1 收益)。"""
     out_path = Path(out_dir)
     start_c = start.replace("-", "")
     end_c = end.replace("-", "")
     files = sorted(out_path.rglob("factors_*.csv"))
-    files = [f for f in files if start_c <= f.stem.replace("factors_", "") <= end_c and f.stat().st_size > 1000]
+    files = [
+        f
+        for f in files
+        if start_c <= f.stem.replace("factors_", "") <= end_c
+        and f.stat().st_size > 1000
+    ]
 
     if not files:
         return
@@ -330,7 +381,9 @@ def _add_future_returns(start: str, end: str, out_dir: str) -> None:
     close_data = []
     for f in files:
         try:
-            df = pd.read_csv(f, usecols=["trade_date", "instrument", "close"], low_memory=False)
+            df = pd.read_csv(
+                f, usecols=["trade_date", "instrument", "close"], low_memory=False
+            )
             close_data.append(df)
         except Exception:
             pass
@@ -356,7 +409,9 @@ def _add_future_returns(start: str, end: str, out_dir: str) -> None:
         try:
             df = pd.read_csv(f, low_memory=False)
             df["future_return_1d"] = df.apply(
-                lambda r: ret_map.get((str(pd.Timestamp(r["trade_date"]).date()), r["instrument"])),
+                lambda r: ret_map.get(
+                    (str(pd.Timestamp(r["trade_date"]).date()), r["instrument"])
+                ),
                 axis=1,
             )
             df.to_csv(f, index=False)
@@ -368,6 +423,7 @@ def _add_future_returns(start: str, end: str, out_dir: str) -> None:
 
 
 # ── CLI ───────────────────────────────────────────────────────────────────────
+
 
 def main():
     logging.basicConfig(
@@ -395,10 +451,10 @@ def main():
         return
 
     elapsed = time.time() - t0
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print(f"下载完成: {stats}")
     print(f"耗时: {elapsed:.1f}s")
-    print(f"{'='*60}\n")
+    print(f"{'=' * 60}\n")
 
 
 if __name__ == "__main__":

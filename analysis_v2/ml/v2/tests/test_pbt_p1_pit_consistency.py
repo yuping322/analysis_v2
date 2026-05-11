@@ -33,6 +33,7 @@ from scipy import stats
 # 合成数据生成辅助函数
 # ---------------------------------------------------------------------------
 
+
 def _make_synthetic_panel(
     n_dates: int = 20,
     n_stocks: int = 30,
@@ -87,6 +88,7 @@ def _make_synthetic_panel(
 # ---------------------------------------------------------------------------
 # OOF IC 计算核心函数
 # ---------------------------------------------------------------------------
+
 
 def _compute_oof_ic(df: pd.DataFrame, train_ratio: float = 0.6) -> float:
     """计算 OOF IC（walk-forward 分割）。
@@ -190,6 +192,7 @@ def _shuffle_pchg(df: pd.DataFrame, seed: int) -> pd.DataFrame:
 # **Validates: Requirements 1.5**
 # ---------------------------------------------------------------------------
 
+
 class TestP1PitConsistencyPBT:
     """PBT 测试 P1：随机打乱未来标签后验证 OOF IC 接近 0。
 
@@ -242,6 +245,7 @@ class TestP1PitConsistencyPBT:
 # ---------------------------------------------------------------------------
 # 确定性测试：固定种子验证
 # ---------------------------------------------------------------------------
+
 
 class TestP1PitConsistencyDeterministic:
     """确定性测试：固定种子验证打乱 pchg 后 OOF IC 接近 0。
@@ -299,9 +303,7 @@ class TestP1PitConsistencyDeterministic:
         assert abs(original_ic) < 0.15, (
             f"原始 OOF IC = {original_ic:.4f}，对于随机因子应接近 0。"
         )
-        assert abs(shuffled_ic) < 0.1, (
-            f"打乱后 OOF IC = {shuffled_ic:.4f}，应接近 0。"
-        )
+        assert abs(shuffled_ic) < 0.1, f"打乱后 OOF IC = {shuffled_ic:.4f}，应接近 0。"
 
     def test_multiple_shuffle_seeds_all_near_zero(self) -> None:
         """多个打乱种子，验证所有 OOF IC 均接近 0。
@@ -387,6 +389,4 @@ class TestP1PitConsistencyDeterministic:
         )
 
         # 打乱后 IC 应接近 0
-        assert abs(shuffled_ic) < 0.15, (
-            f"打乱后 OOF IC = {shuffled_ic:.4f}，应接近 0。"
-        )
+        assert abs(shuffled_ic) < 0.15, f"打乱后 OOF IC = {shuffled_ic:.4f}，应接近 0。"

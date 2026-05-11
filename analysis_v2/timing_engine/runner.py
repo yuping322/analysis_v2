@@ -30,10 +30,12 @@ logger = logging.getLogger(__name__)
 
 # ── 触发器事件 ──────────────────────────────────────────
 
+
 @dataclass
 class TriggerEvent:
     """触发器事件：由 Trigger 子类生成,驱动 EngineRunner 工作。"""
-    type: str                            # "pre_market" | "bar" | "after_hours"
+
+    type: str  # "pre_market" | "bar" | "after_hours"
     timestamp: datetime.datetime
     symbol: str | None = None
     bar: BarEvent | None = None
@@ -41,6 +43,7 @@ class TriggerEvent:
 
 
 # ── 触发器接口 ──────────────────────────────────────────
+
 
 class Trigger(ABC):
     """触发器抽象：定义"何时唤醒引擎"的策略。
@@ -52,15 +55,14 @@ class Trigger(ABC):
     """
 
     @abstractmethod
-    def start(self, on_event: Callable[[TriggerEvent], None]) -> None:
-        ...
+    def start(self, on_event: Callable[[TriggerEvent], None]) -> None: ...
 
     @abstractmethod
-    def stop(self) -> None:
-        ...
+    def stop(self) -> None: ...
 
 
 # ── 定时触发器 ──────────────────────────────────────────
+
 
 class TimerTrigger(Trigger):
     """定时轮询触发器：每隔 intraday_interval 分钟执行一次扫描。
@@ -97,7 +99,10 @@ class TimerTrigger(Trigger):
     def start(self, on_event: Callable[[TriggerEvent], None]) -> None:
         self._on_event = on_event
         self._running = True
-        logger.info("TimerTrigger started (interval=%d min)", self._config.intraday_interval_minutes)
+        logger.info(
+            "TimerTrigger started (interval=%d min)",
+            self._config.intraday_interval_minutes,
+        )
         while self._running:
             now = datetime.datetime.now()
             event = self._check(now)
@@ -121,7 +126,11 @@ class TimerTrigger(Trigger):
             return None
 
         today = now.date()
-        if hasattr(self, "_last_check_date") and self._last_check_date and today != self._last_check_date:
+        if (
+            hasattr(self, "_last_check_date")
+            and self._last_check_date
+            and today != self._last_check_date
+        ):
             self._pre_market_done = False
             self._after_hours_done = False
             self._last_intraday = None
@@ -134,12 +143,20 @@ class TimerTrigger(Trigger):
         after_t = self._to_minutes(self._parse_time(self._config.after_hours_time))
 
         # 盘前
-        if self._config.enable_pre_market and not self._pre_market_done and pre_t <= cur < open_t:
+        if (
+            self._config.enable_pre_market
+            and not self._pre_market_done
+            and pre_t <= cur < open_t
+        ):
             self._pre_market_done = True
             return TriggerEvent("pre_market", now, description="盘前扫描")
 
         # 盘后
-        if self._config.enable_after_hours and not self._after_hours_done and cur >= after_t:
+        if (
+            self._config.enable_after_hours
+            and not self._after_hours_done
+            and cur >= after_t
+        ):
             self._after_hours_done = True
             return TriggerEvent("after_hours", now, description="盘后汇总")
 
@@ -157,6 +174,7 @@ class TimerTrigger(Trigger):
 
 
 # ── K线驱动触发器 ──────────────────────────────────────
+
 
 class BarTrigger(Trigger):
     """K线驱动触发器：连接通达信,逐笔合成K线,每根5min Bar 触发一次扫描。
@@ -207,7 +225,13 @@ class BarTrigger(Trigger):
 
         # 盘前扫描
         if self._lc.enable_pre_market and self._on_event:
-            self._on_event(TriggerEvent("pre_market", datetime.datetime.now(), description="实时模式盘前扫描"))
+            self._on_event(
+                TriggerEvent(
+                    "pre_market",
+                    datetime.datetime.now(),
+                    description="实时模式盘前扫描",
+                )
+            )
 
         # 主循环
         self._running = True
@@ -219,12 +243,17 @@ class BarTrigger(Trigger):
             while self._running:
                 try:
                     # 连接检查 + 自动重连
-                    if hasattr(self._base_ds, "is_connected") and not self._base_ds.is_connected():
+                    if (
+                        hasattr(self._base_ds, "is_connected")
+                        and not self._base_ds.is_connected()
+                    ):
                         logger.warning("数据源断线,尝试重连...")
                         if hasattr(self._base_ds, "connect"):
                             self._base_ds.connect()
                         if hasattr(self._base_ds, "subscribe_ticks"):
-                            self._base_ds.subscribe_ticks(self._watchlist, self._on_tick)
+                            self._base_ds.subscribe_ticks(
+                                self._watchlist, self._on_tick
+                            )
                         logger.info("重连成功")
                         reconnect_delay = 1
                         consecutive_errors = 0
@@ -272,10 +301,14 @@ class BarTrigger(Trigger):
                         high = float(row.get("high", 0) or 0)
                         low = float(row.get("low", 0) or 0)
                         open_p = float(row.get("open", 0) or 0)
-                        change_pct = ((price / last_close) - 1) * 100 if last_close else 0
+                        change_pct = (
+                            ((price / last_close) - 1) * 100 if last_close else 0
+                        )
                         vol = float(row.get("vol", 0) or 0)
                         change_sign = "▲" if change_pct >= 0 else "▼"
-                        vol_str = f"{vol / 1e8:.2f}亿" if vol >= 1e8 else f"{vol / 1e4:.0f}万"
+                        vol_str = (
+                            f"{vol / 1e8:.2f}亿" if vol >= 1e8 else f"{vol / 1e4:.0f}万"
+                        )
                         lines.append(
                             f"[{now_str}] {code:6s}  "
                             f"{price:>8.2f}  {change_sign}{change_pct:+7.3f}%  "
@@ -294,13 +327,15 @@ class BarTrigger(Trigger):
     def _on_bar_completed(self, bar: BarEvent) -> None:
         if not self._on_event:
             return
-        self._on_event(TriggerEvent(
-            type="bar",
-            timestamp=bar.timestamp,
-            symbol=bar.symbol,
-            bar=bar,
-            description=f"{bar.freq} bar completed",
-        ))
+        self._on_event(
+            TriggerEvent(
+                type="bar",
+                timestamp=bar.timestamp,
+                symbol=bar.symbol,
+                bar=bar,
+                description=f"{bar.freq} bar completed",
+            )
+        )
 
     def _cleanup(self) -> None:
         if self._bar_builder:
@@ -319,6 +354,7 @@ class BarTrigger(Trigger):
 
 
 # ── 回放触发器 ──────────────────────────────────────────
+
 
 class ReplayTrigger(Trigger):
     """回放历史逐笔成交,按时间顺序触发 Bar 事件。
@@ -366,8 +402,14 @@ class ReplayTrigger(Trigger):
         bar_builder.flush()
 
         if self._on_event:
-            self._on_event(TriggerEvent("after_hours", datetime.datetime.now(),
-                                        symbol=self.symbol, description="回放完成"))
+            self._on_event(
+                TriggerEvent(
+                    "after_hours",
+                    datetime.datetime.now(),
+                    symbol=self.symbol,
+                    description="回放完成",
+                )
+            )
 
     def stop(self) -> None:
         pass
@@ -375,13 +417,15 @@ class ReplayTrigger(Trigger):
     def _on_bar(self, bar: BarEvent) -> None:
         if not self._on_event:
             return
-        self._on_event(TriggerEvent(
-            type="bar",
-            timestamp=bar.timestamp,
-            symbol=bar.symbol,
-            bar=bar,
-            description=f"Replay {bar.freq} bar",
-        ))
+        self._on_event(
+            TriggerEvent(
+                type="bar",
+                timestamp=bar.timestamp,
+                symbol=bar.symbol,
+                bar=bar,
+                description=f"Replay {bar.freq} bar",
+            )
+        )
 
     def _fetch_ticks(self) -> Any:
         client = self._base_ds._get_client()
@@ -392,6 +436,7 @@ class ReplayTrigger(Trigger):
 
 
 # ── EngineRunner ─────────────────────────────────────────
+
 
 class EngineRunner:
     """统一运行器：组装 Engine + Trigger + OutputBus。
@@ -465,16 +510,27 @@ class EngineRunner:
             date=event.timestamp.strftime("%Y-%m-%d"),
         )
         for sym, sr in results.items():
-            self._output.emit(OutputEvent(
-                type="scan", symbol=sym, timestamp=sr.timestamp, scan_result=sr,
-            ))
-        self._output.emit(OutputEvent(
-            type="summary", symbol="", timestamp="",
-            extra={
-                "decisions": {sym: sr.daily_decision for sym, sr in results.items()},
-                "summaries": {sym: sr.daily_summary for sym, sr in results.items()},
-            },
-        ))
+            self._output.emit(
+                OutputEvent(
+                    type="scan",
+                    symbol=sym,
+                    timestamp=sr.timestamp,
+                    scan_result=sr,
+                )
+            )
+        self._output.emit(
+            OutputEvent(
+                type="summary",
+                symbol="",
+                timestamp="",
+                extra={
+                    "decisions": {
+                        sym: sr.daily_decision for sym, sr in results.items()
+                    },
+                    "summaries": {sym: sr.daily_summary for sym, sr in results.items()},
+                },
+            )
+        )
 
     def _handle_bar(self, event: TriggerEvent) -> None:
         if not event.symbol:
@@ -483,13 +539,17 @@ class EngineRunner:
             event.symbol,
             date=event.timestamp.strftime("%Y-%m-%d"),
             time=event.timestamp.strftime("%H:%M"),
-            run_minute=True, run_daily=True,
+            run_minute=True,
+            run_daily=True,
         )
-        self._output.emit(OutputEvent(
-            type="scan", symbol=event.symbol,
-            timestamp=event.timestamp.strftime("%Y-%m-%d %H:%M"),
-            scan_result=sr,
-        ))
+        self._output.emit(
+            OutputEvent(
+                type="scan",
+                symbol=event.symbol,
+                timestamp=event.timestamp.strftime("%Y-%m-%d %H:%M"),
+                scan_result=sr,
+            )
+        )
 
     def _handle_intraday(self, event: TriggerEvent) -> None:
         for symbol in self._engine.watchlist:
@@ -497,13 +557,17 @@ class EngineRunner:
                 symbol,
                 date=event.timestamp.strftime("%Y-%m-%d"),
                 time=event.timestamp.strftime("%H:%M"),
-                run_minute=True, run_daily=True,
+                run_minute=True,
+                run_daily=True,
             )
-            self._output.emit(OutputEvent(
-                type="scan", symbol=symbol,
-                timestamp=event.timestamp.strftime("%Y-%m-%d %H:%M"),
-                scan_result=sr,
-            ))
+            self._output.emit(
+                OutputEvent(
+                    type="scan",
+                    symbol=symbol,
+                    timestamp=event.timestamp.strftime("%Y-%m-%d %H:%M"),
+                    scan_result=sr,
+                )
+            )
 
     @staticmethod
     def _handle_after_hours(event: TriggerEvent) -> None:
@@ -513,9 +577,14 @@ class EngineRunner:
         sr = self._engine.scan(
             event.symbol or "",
             date=event.timestamp.strftime("%Y-%m-%d"),
-            run_minute=True, run_daily=True,
+            run_minute=True,
+            run_daily=True,
         )
-        self._output.emit(OutputEvent(
-            type="scan", symbol=sr.symbol,
-            timestamp=sr.timestamp, scan_result=sr,
-        ))
+        self._output.emit(
+            OutputEvent(
+                type="scan",
+                symbol=sr.symbol,
+                timestamp=sr.timestamp,
+                scan_result=sr,
+            )
+        )

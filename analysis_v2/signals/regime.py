@@ -3,6 +3,7 @@
 
 检测市场处于高波动/低波动、趋势市/震荡市等状态
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -46,10 +47,14 @@ class RegimeVolatilitySignal(SignalBase):
         )
 
         if df.empty or len(df) < self.long_window:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         if "close" not in df.columns:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         returns = df["close"].pct_change(fill_method=None)
         short_vol = returns.rolling(window=self.short_window).std() * np.sqrt(252)
@@ -136,12 +141,16 @@ class RegimeTrendSignal(SignalBase):
         )
 
         if df.empty or len(df) < self.window + 14:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         needed = ["close", "high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         close = df["close"]
         ma_short = ma(close, self.window)

@@ -80,7 +80,11 @@ class StorageDataSource(AbstractDataSource):
     def set_hot_update(self, enabled: bool = True):
         self._hot_update = enabled
         self._manager._cache.ttl_seconds = 0 if enabled else 3600
-        logger.info("Hot-update mode %s (cache TTL=%d)", "enabled" if enabled else "disabled", self._manager._cache.ttl_seconds)
+        logger.info(
+            "Hot-update mode %s (cache TTL=%d)",
+            "enabled" if enabled else "disabled",
+            self._manager._cache.ttl_seconds,
+        )
 
     def _write_upsert(self, table_name: str, data: pd.DataFrame) -> None:
         if data is None or data.empty:
@@ -123,7 +127,11 @@ class StorageDataSource(AbstractDataSource):
         elif start:
             where["date"] = (start, None)
         return self._manager.read(
-            table, where=where, columns=columns, order_by=order_by, limit=limit,
+            table,
+            where=where,
+            columns=columns,
+            order_by=order_by,
+            limit=limit,
         )
 
     def _stock_daily_base_dir(self) -> str:
@@ -145,7 +153,12 @@ class StorageDataSource(AbstractDataSource):
 
         if count and not start_date:
             import datetime
-            end_dt = datetime.datetime.strptime(end_date, "%Y-%m-%d") if end_date else datetime.date.today()
+
+            end_dt = (
+                datetime.datetime.strptime(end_date, "%Y-%m-%d")
+                if end_date
+                else datetime.date.today()
+            )
             start_dt = end_dt - datetime.timedelta(days=int(count * 1.5) + 30)
             start_date = start_dt.strftime("%Y-%m-%d")
 
@@ -159,7 +172,7 @@ class StorageDataSource(AbstractDataSource):
             prefix = "date="
             for d in all_dirs:
                 dn = os.path.basename(d)
-                dt = dn[len(prefix):]
+                dt = dn[len(prefix) :]
                 if len(dt) == 10 and start <= dt <= end:
                     out.append(dt)
             return out
@@ -176,7 +189,17 @@ class StorageDataSource(AbstractDataSource):
             data_parquet = os.path.join(part_dir, "data.parquet")
             if data_parquet in parq:
                 parq.sort(key=lambda p: (os.path.basename(p) != "data.parquet", p))
-            required_cols = [sym_col, "date", "open", "high", "low", "close", "volume", "amount", "adjust"]
+            required_cols = [
+                sym_col,
+                "date",
+                "open",
+                "high",
+                "low",
+                "close",
+                "volume",
+                "amount",
+                "adjust",
+            ]
             norm = _norm_symbol(sym)
             segs = []
             for pf in parq:
@@ -226,7 +249,10 @@ class StorageDataSource(AbstractDataSource):
         raise NotImplementedError("Call auction data not stored in market_data")
 
     def get_valuation(
-        self, symbol: str | list[str], start_date: str | None = None, end_date: str | None = None
+        self,
+        symbol: str | list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame | dict[str, pd.DataFrame]:
         single = isinstance(symbol, str)
         symbols = [symbol] if single else symbol
@@ -273,7 +299,9 @@ class StorageDataSource(AbstractDataSource):
         df = self._manager.read(tbl_name, where=where, order_by=["report_date DESC"])
         if df.empty and period != "ttm":
             del where["report_type"]
-            df = self._manager.read(tbl_name, where=where, order_by=["report_date DESC"])
+            df = self._manager.read(
+                tbl_name, where=where, order_by=["report_date DESC"]
+            )
         return _set_date_index(df, "report_date")
 
     def get_index_daily(
@@ -285,6 +313,7 @@ class StorageDataSource(AbstractDataSource):
         **kwargs,
     ) -> pd.DataFrame:
         import datetime as dt
+
         index_codes = [symbol]
         if "." not in symbol:
             index_codes.append(f"{symbol}.SH")
@@ -299,7 +328,11 @@ class StorageDataSource(AbstractDataSource):
         end = end_date or "2099-12-31"
 
         if count and not start_date:
-            end_dt = dt.datetime.strptime(str(end_date), "%Y-%m-%d") if end_date else dt.date.today()
+            end_dt = (
+                dt.datetime.strptime(str(end_date), "%Y-%m-%d")
+                if end_date
+                else dt.date.today()
+            )
             start_dt = end_dt - dt.timedelta(days=int(count * 1.5) + 60)
             start = start_dt.strftime("%Y-%m-%d")
         else:
@@ -313,7 +346,7 @@ class StorageDataSource(AbstractDataSource):
         prefix = "date="
         for d in all_dirs:
             dn = os.path.basename(d)
-            dt_str = dn[len(prefix):]
+            dt_str = dn[len(prefix) :]
             if len(dt_str) == 10 and start <= dt_str <= end:
                 date_parts.append(dt_str)
 
@@ -327,7 +360,19 @@ class StorageDataSource(AbstractDataSource):
                 parq = sorted(glob.glob(os.path.join(part_dir, "*.parquet")))
                 if not parq:
                     continue
-                seg = pd.read_parquet(parq[0], columns=["index_code", "date", "open", "high", "low", "close", "volume", "amount"])
+                seg = pd.read_parquet(
+                    parq[0],
+                    columns=[
+                        "index_code",
+                        "date",
+                        "open",
+                        "high",
+                        "low",
+                        "close",
+                        "volume",
+                        "amount",
+                    ],
+                )
                 m = seg["index_code"] == code
                 if not m.any():
                     continue
@@ -415,22 +460,47 @@ class StorageDataSource(AbstractDataSource):
         spot = self._manager.read(
             "market_spot",
             where={"date": date},
-            columns=["symbol", "date", "close", "change_pct", "volume", "amount",
-                     "market_cap", "circulating_market_cap", "pe_ratio", "pb_ratio", "turnover_rate"],
+            columns=[
+                "symbol",
+                "date",
+                "close",
+                "change_pct",
+                "volume",
+                "amount",
+                "market_cap",
+                "circulating_market_cap",
+                "pe_ratio",
+                "pb_ratio",
+                "turnover_rate",
+            ],
         )
         if not spot.empty:
-            return spot.drop_duplicates(subset="symbol", keep="last").set_index("symbol")
+            return spot.drop_duplicates(subset="symbol", keep="last").set_index(
+                "symbol"
+            )
 
         daily = self._manager.read(
             "stock_daily",
             where={"date": date},
-            columns=["symbol", "date", "open", "close", "volume", "amount", "turnover_rate"],
+            columns=[
+                "symbol",
+                "date",
+                "open",
+                "close",
+                "volume",
+                "amount",
+                "turnover_rate",
+            ],
         )
         if daily.empty:
             return pd.DataFrame()
 
         result = daily.drop_duplicates(subset="symbol", keep="last").set_index("symbol")
-        result["change_pct"] = ((result["close"] - result["open"]) / result["open"].replace(0, float("nan")) * 100).fillna(0.0)
+        result["change_pct"] = (
+            (result["close"] - result["open"])
+            / result["open"].replace(0, float("nan"))
+            * 100
+        ).fillna(0.0)
 
         val = self._manager.read(
             "stock_valuation",
@@ -470,7 +540,10 @@ class StorageDataSource(AbstractDataSource):
         return _set_date_index(df)
 
     def get_trading_calendar(
-        self, start_date: str | None = None, end_date: str | None = None, count: int | None = None
+        self,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
     ) -> pd.DatetimeIndex:
         df = self._manager.read("trading_calendar")
         if df.empty:
@@ -502,10 +575,14 @@ class StorageDataSource(AbstractDataSource):
         return self._manager.read("dragon_tiger", where={"date": date})
 
     def get_limit_up_pool(self, date: str) -> pd.DataFrame:
-        return self._manager.read("limit_data", where={"date": date, "limit_type": "up"})
+        return self._manager.read(
+            "limit_data", where={"date": date, "limit_type": "up"}
+        )
 
     def get_limit_down_pool(self, date: str) -> pd.DataFrame:
-        return self._manager.read("limit_data", where={"date": date, "limit_type": "down"})
+        return self._manager.read(
+            "limit_data", where={"date": date, "limit_type": "down"}
+        )
 
     def get_limit_stats(
         self,
@@ -769,10 +846,13 @@ def _make_storage_reader(table):
 
 def _auto_generate_storage_readers():
     from ..core.schemas import TABLES as _T
+
     auto_methods = set()
     for _table in _T.list_all().values():
         if _table.provider_method and not _table.custom_storage:
-            setattr(StorageDataSource, _table.provider_method, _make_storage_reader(_table))
+            setattr(
+                StorageDataSource, _table.provider_method, _make_storage_reader(_table)
+            )
             auto_methods.add(_table.provider_method)
     if hasattr(StorageDataSource, "__abstractmethods__"):
         StorageDataSource.__abstractmethods__ = frozenset(
@@ -780,7 +860,10 @@ def _auto_generate_storage_readers():
         )
     # Stub out any remaining abstract methods (news, ESG, etc.)
     for m in list(StorageDataSource.__abstractmethods__):
-        if not hasattr(StorageDataSource, m) or getattr(StorageDataSource, m, None) is None:
+        if (
+            not hasattr(StorageDataSource, m)
+            or getattr(StorageDataSource, m, None) is None
+        ):
             setattr(StorageDataSource, m, lambda *a, **kw: pd.DataFrame())
             auto_methods.add(m)
     StorageDataSource.__abstractmethods__ = frozenset()

@@ -31,7 +31,9 @@ class TradeRecord:
 
     def to_dict(self) -> dict:
         return {
-            "date": str(self.date)[:10] if hasattr(self.date, "strftime") else str(self.date),
+            "date": str(self.date)[:10]
+            if hasattr(self.date, "strftime")
+            else str(self.date),
             "code": self.code,
             "action": self.action,
             "size": self.size,
@@ -57,13 +59,18 @@ class HoldingSnapshot:
         raw_holdings = d.get("holdings", [])
         return cls(
             date=str(d.get("date", "")),
-            holdings=[HoldingEntry(**h) if isinstance(h, dict) else h for h in raw_holdings],
+            holdings=[
+                HoldingEntry(**h) if isinstance(h, dict) else h for h in raw_holdings
+            ],
         )
 
     def to_dict(self) -> dict:
         return {
             "date": self.date,
-            "holdings": [{"code": h.code, "weight": h.weight, "shares": h.shares} for h in self.holdings],
+            "holdings": [
+                {"code": h.code, "weight": h.weight, "shares": h.shares}
+                for h in self.holdings
+            ],
         }
 
 
@@ -74,8 +81,9 @@ class SignalGenerator(Protocol):
         factor_wide: pd.DataFrame,
         n_quantiles: int,
         direction: str,
-    ) -> tuple[pd.DataFrame, pd.DataFrame | None, pd.DataFrame | None, pd.DataFrame | None]:
-        ...
+    ) -> tuple[
+        pd.DataFrame, pd.DataFrame | None, pd.DataFrame | None, pd.DataFrame | None
+    ]: ...
 
 
 class QuantileSignalGenerator:

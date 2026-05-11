@@ -4,6 +4,7 @@
 删除旧的 Parquet 分区并重新通过数据源适配器拉取数据，
 确保数据列与 schema 定义一致。
 """
+
 from __future__ import annotations
 
 import logging
@@ -15,7 +16,7 @@ import pandas as pd
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 logger = logging.getLogger(__name__)
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 DATA_CACHE = PROJECT_ROOT / "data_cache" / "market_data" / "daily"
 
 # 需要重新拉取的宏观表: table_name → (adapter_method_or_lambda, is_daily)
@@ -42,11 +43,10 @@ def call_adapter(adapter, table_name: str):
     method_key, _ = MACRO_TABLES[table_name]
     if method_key == "macro_cpi":
         return adapter.get_macro_indicator("cpi")
-    elif method_key == "macro_m2":
+    if method_key == "macro_m2":
         return adapter.get_macro_indicator("m2")
-    else:
-        method = getattr(adapter, method_key)
-        return method()
+    method = getattr(adapter, method_key)
+    return method()
 
 
 def delete_table_dir(table_name: str) -> bool:
@@ -67,13 +67,19 @@ def refetch_table(table_name: str, adapter) -> pd.DataFrame | None:
         if df is None or df.empty:
             logger.warning("  %s: 拉取结果为空", table_name)
             return None
-        logger.info("  %s: 拉取 %d 行, 列=%s, 日期=%s ~ %s",
-                    table_name, len(df), list(df.columns),
-                    df.index.min().date(), df.index.max().date())
+        logger.info(
+            "  %s: 拉取 %d 行, 列=%s, 日期=%s ~ %s",
+            table_name,
+            len(df),
+            list(df.columns),
+            df.index.min().date(),
+            df.index.max().date(),
+        )
         return df
     except Exception as e:
         logger.error("  %s: 拉取失败: %s", table_name, e)
         import traceback
+
         traceback.print_exc()
         return None
 
@@ -112,6 +118,7 @@ def write_partitioned(table_name: str, df: pd.DataFrame) -> None:
 
 def main():
     import sys
+
     sys.path.insert(0, str(PROJECT_ROOT))
 
     from analysis_v2.data.akshare_adapter import AKShareDataSource

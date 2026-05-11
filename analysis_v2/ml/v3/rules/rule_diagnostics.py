@@ -1,4 +1,5 @@
 """规则诊断：命中率、alpha 截断分析、规则预算监控与动态调整。"""
+
 from __future__ import annotations
 
 import logging
@@ -38,7 +39,9 @@ def build_rule_report(
     )
 
     block_rate = float((merged["pass_flag"] == 0).mean())
-    blocked_alpha = float(merged.loc[merged["pass_flag"] == 0, "future_return_1d"].mean())
+    blocked_alpha = float(
+        merged.loc[merged["pass_flag"] == 0, "future_return_1d"].mean()
+    )
     kept_alpha = float(merged.loc[merged["pass_flag"] == 1, "future_return_1d"].mean())
     overall_alpha = float(merged["future_return_1d"].mean())
 
@@ -95,7 +98,8 @@ def _suggest_adjustment(
 
     # 找出可以放松的规则（拦截了好股票的软规则）
     harmful_rules = [
-        r for r, info in reason_breakdown.items()
+        r
+        for r, info in reason_breakdown.items()
         if info.get("is_harmful", False) and r not in ("suspended", "st", "risk_flag")
     ]
 
@@ -138,25 +142,33 @@ def compute_rule_ic_impact(
     ic_ml_rule_list: list[float] = []
 
     import warnings
+
     for date, group in merged.groupby("trade_date"):
-        valid_all  = group[["ml_score", "future_return_1d"]].dropna()
-        valid_rule = group.loc[group["pass_flag"] == 1, ["ml_score", "future_return_1d"]].dropna()
+        valid_all = group[["ml_score", "future_return_1d"]].dropna()
+        valid_rule = group.loc[
+            group["pass_flag"] == 1, ["ml_score", "future_return_1d"]
+        ].dropna()
 
         if len(valid_all) >= 5:
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
-                corr, _ = spearmanr(valid_all["ml_score"], valid_all["future_return_1d"])
+                corr, _ = spearmanr(
+                    valid_all["ml_score"], valid_all["future_return_1d"]
+                )
             if not np.isnan(corr):
                 ic_ml_only_list.append(float(corr))
 
         if len(valid_rule) >= 5:
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
-                corr, _ = spearmanr(valid_rule["ml_score"], valid_rule["future_return_1d"])
+                corr, _ = spearmanr(
+                    valid_rule["ml_score"], valid_rule["future_return_1d"]
+                )
             if not np.isnan(corr):
                 ic_ml_rule_list.append(float(corr))
 
     import numpy as np
+
     ic_ml_only = float(np.mean(ic_ml_only_list)) if ic_ml_only_list else 0.0
     ic_ml_rule = float(np.mean(ic_ml_rule_list)) if ic_ml_rule_list else 0.0
     ic_diff = ic_ml_rule - ic_ml_only

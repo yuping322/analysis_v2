@@ -16,6 +16,7 @@ v3 天级数据摄取：从 DuckDB 行情 + OSS 因子文件构建天级面板�
   - is_limit_down:close == low（且 low < open）
   - future_return_1d: 下一交易日 close / 当日 close - 1
 """
+
 from __future__ import annotations
 
 import logging
@@ -34,6 +35,7 @@ DEFAULT_FACTORS_DIR = "data_cache/ml_data/factors"
 
 
 # ── 股票代码转换 ──────────────────────────────────────────────────────────────
+
 
 def jq_to_duckdb(jq_code: str) -> str:
     """聚宽格式 → DuckDB 格式。600000.XSHG → sh600000"""
@@ -57,6 +59,7 @@ def duckdb_to_jq(db_code: str) -> str:
 
 
 # ── DuckDB 行情读取 ───────────────────────────────────────────────────────────
+
 
 def load_market_from_duckdb(
     start_date: str,
@@ -90,8 +93,12 @@ def load_market_from_duckdb(
         logger.warning("DuckDB 查询结果为空：%s ~ %s", start_date, end_date)
         return pd.DataFrame()
 
-    logger.info("DuckDB 行情加载完成：%d 行，%d 个交易日，%d 支股票",
-                len(df), df["date"].nunique(), df["symbol"].nunique())
+    logger.info(
+        "DuckDB 行情加载完成：%d 行，%d 个交易日，%d 支股票",
+        len(df),
+        df["date"].nunique(),
+        df["symbol"].nunique(),
+    )
 
     # 列名标准化
     df = df.rename(columns={"date": "trade_date"})
@@ -106,35 +113,36 @@ def load_market_from_duckdb(
     df["is_st"] = df["name"].str.contains(r"ST|退市", na=False, regex=True).astype(int)
 
     # is_suspended：成交量为 0 或收盘价为 0
-    df["is_suspended"] = ((df["volume"].fillna(0) == 0) | (df["close"].fillna(0) == 0)).astype(int)
+    df["is_suspended"] = (
+        (df["volume"].fillna(0) == 0) | (df["close"].fillna(0) == 0)
+    ).astype(int)
 
     # is_limit_up：收盘 == 最高（且未停牌）
     df["is_limit_up"] = (
-        (df["close"] == df["high"]) &
-        (df["high"] > df["open"]) &
-        (df["is_suspended"] == 0)
+        (df["close"] == df["high"])
+        & (df["high"] > df["open"])
+        & (df["is_suspended"] == 0)
     ).astype(int)
 
     # is_limit_down：收盘 == 最低（且未停牌）
     df["is_limit_down"] = (
-        (df["close"] == df["low"]) &
-        (df["low"] < df["open"]) &
-        (df["is_suspended"] == 0)
+        (df["close"] == df["low"])
+        & (df["low"] < df["open"])
+        & (df["is_suspended"] == 0)
     ).astype(int)
 
     # risk_flag：ST 或 停牌 或 涨跌停
     df["risk_flag"] = (
-        (df["is_st"] == 1) |
-        (df["is_suspended"] == 1) |
-        (df["is_limit_up"] == 1) |
-        (df["is_limit_down"] == 1)
+        (df["is_st"] == 1)
+        | (df["is_suspended"] == 1)
+        | (df["is_limit_up"] == 1)
+        | (df["is_limit_down"] == 1)
     ).astype(int)
 
     # ── 未来收益（T+1 收盘收益率）────────────────────────────────────────────
     df = df.sort_values(["instrument", "trade_date"]).reset_index(drop=True)
-    df["future_return_1d"] = (
-        df.groupby("instrument")["close"]
-        .transform(lambda s: s.shift(-1) / s - 1)
+    df["future_return_1d"] = df.groupby("instrument")["close"].transform(
+        lambda s: s.shift(-1) / s - 1
     )
 
     # 过滤异常收益（停牌日 pchg 可能为 0 或极端值）
@@ -145,6 +153,7 @@ def load_market_from_duckdb(
 
 
 # ── 因子文件读取 ──────────────────────────────────────────────────────────────
+
 
 def load_factors_for_date(
     trade_date: str,
@@ -223,12 +232,17 @@ def load_factors_range(
         return pd.DataFrame()
 
     result = pd.concat(dfs, ignore_index=True)
-    logger.info("因子文件加载完成：%d 天有数据，%d 天无文件，合并 shape=%s",
-                loaded, skipped, result.shape)
+    logger.info(
+        "因子文件加载完成：%d 天有数据，%d 天无文件，合并 shape=%s",
+        loaded,
+        skipped,
+        result.shape,
+    )
     return result
 
 
 # ── 合并行情 + 因子 ───────────────────────────────────────────────────────────
+
 
 def build_daily_panel(
     start_date: str,
@@ -270,7 +284,9 @@ def build_daily_panel(
 
     # 2. 读取因子
     factor_df = load_factors_range(
-        start_date, end_date, factors_dir,
+        start_date,
+        end_date,
+        factors_dir,
         trading_dates=[d.strftime("%Y-%m-%d") for d in trading_dates],
     )
 
@@ -286,7 +302,9 @@ def build_daily_panel(
             factor_df = factor_df.rename(columns={non_date_cols[0]: "instrument"})
 
     # 4. 合并
-    factor_cols = [c for c in factor_df.columns if c not in ("instrument", "trade_date", "date")]
+    factor_cols = [
+        c for c in factor_df.columns if c not in ("instrument", "trade_date", "date")
+    ]
     merge_cols = ["trade_date", "instrument"]
 
     panel = market_df.merge(
@@ -301,7 +319,11 @@ def build_daily_panel(
         good_cols = coverage[coverage >= min_factor_coverage].index.tolist()
         dropped = len(factor_cols) - len(good_cols)
         if dropped > 0:
-            logger.info("丢弃低覆盖率因子列：%d 列（覆盖率 < %.0f%%）", dropped, min_factor_coverage * 100)
+            logger.info(
+                "丢弃低覆盖率因子列：%d 列（覆盖率 < %.0f%%）",
+                dropped,
+                min_factor_coverage * 100,
+            )
         factor_cols = good_cols
 
     logger.info(
@@ -316,6 +338,7 @@ def build_daily_panel(
 
 
 # ── 仅从 DuckDB 构建面板（无因子，用于纯行情回测）────────────────────────────
+
 
 def build_market_only_panel(
     start_date: str,

@@ -13,6 +13,7 @@
     logger = setup_logging(log_dir="logs/runs/my_run")    # 控制台 + per-run 文件
     logger = setup_logging(log_dir="...", level="DEBUG")  # DEBUG 级别
 """
+
 from __future__ import annotations
 
 import logging
@@ -20,12 +21,8 @@ import sys
 import warnings
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
-from typing import TYPE_CHECKING
 
-from .config import LOG_DATE_FORMAT, LOG_FORMAT, LOG_MAX_BYTES, LOG_BACKUP_COUNT
-
-if TYPE_CHECKING:
-    from .compute_tracker import ComputeTracker
+from .config import LOG_BACKUP_COUNT, LOG_DATE_FORMAT, LOG_FORMAT, LOG_MAX_BYTES
 
 _LOG_FORMAT_FILE = LOG_FORMAT
 _LOG_FORMAT_CONSOLE = "%(asctime)s [%(levelname)-5s] %(name)s: %(message)s"
@@ -99,9 +96,12 @@ def _suppress_noise() -> None:
 def _add_console_handler(root: logging.Logger, level: str) -> None:
     ch = logging.StreamHandler(sys.stderr)
     ch.setLevel(logging.DEBUG if level.upper() == "DEBUG" else logging.INFO)
-    ch.setFormatter(logging.Formatter(
-        fmt=_LOG_FORMAT_CONSOLE, datefmt=_LOG_DATE_FORMAT,
-    ))
+    ch.setFormatter(
+        logging.Formatter(
+            fmt=_LOG_FORMAT_CONSOLE,
+            datefmt=_LOG_DATE_FORMAT,
+        )
+    )
     root.addHandler(ch)
 
 
@@ -125,9 +125,12 @@ def _add_file_handlers(root: logging.Logger, log_dir: str | Path, level: str) ->
         encoding="utf-8",
     )
     fh.setLevel(log_level)
-    fh.setFormatter(logging.Formatter(
-        fmt=_LOG_FORMAT_FILE, datefmt=_LOG_DATE_FORMAT,
-    ))
+    fh.setFormatter(
+        logging.Formatter(
+            fmt=_LOG_FORMAT_FILE,
+            datefmt=_LOG_DATE_FORMAT,
+        )
+    )
     root.addHandler(fh)
 
     # errors.log: 仅 ERROR，按大小轮转（体积小，保留更多份）
@@ -139,7 +142,10 @@ def _add_file_handlers(root: logging.Logger, log_dir: str | Path, level: str) ->
         encoding="utf-8",
     )
     eh.setLevel(logging.ERROR)
-    eh.setFormatter(logging.Formatter(
-        fmt=_LOG_FORMAT_FILE, datefmt=_LOG_DATE_FORMAT,
-    ))
+    eh.setFormatter(
+        logging.Formatter(
+            fmt=_LOG_FORMAT_FILE,
+            datefmt=_LOG_DATE_FORMAT,
+        )
+    )
     root.addHandler(eh)

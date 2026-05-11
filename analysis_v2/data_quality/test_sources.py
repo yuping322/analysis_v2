@@ -15,6 +15,7 @@ import pandas as pd
 
 class FailureType(Enum):
     """失败类型枚举"""
+
     OK = "OK"
     EMPTY = "EMPTY"
     NOT_IMPLEMENTED = "NOT_IMPL"
@@ -28,6 +29,7 @@ class FailureType(Enum):
 @dataclass
 class TestResult:
     """单个接口测试结果"""
+
     interface: str
     data_source: str
     status: FailureType = FailureType.UNKNOWN
@@ -55,6 +57,7 @@ class TestResult:
 @dataclass
 class IssueReport:
     """问题报告"""
+
     interface: str
     data_source: str
     issue_type: str
@@ -100,7 +103,11 @@ class DataSourceTester:
             test_args = {"symbol": "000001.XSHE", "date": "2024-01-02", "freq": "5min"}
         elif "call_auction" in method_name:
             test_args = {"symbol": "000001.XSHE", "date": "2024-01-02"}
-        elif "valuation" in method_name and "batch" not in method_name and "index" not in method_name:
+        elif (
+            "valuation" in method_name
+            and "batch" not in method_name
+            and "index" not in method_name
+        ):
             test_args = {"symbol": "000001.XSHE"}
         elif "valuation_batch" in method_name:
             test_args = {"symbols": ["000001.XSHE"]}
@@ -128,13 +135,21 @@ class DataSourceTester:
             test_args = {"symbol": "000001.XSHE"}
         elif "north_money" in method_name and "holdings" not in method_name:
             test_args = {}
-        elif "north_money_holdings" in method_name or "analyst_forecast" in method_name or "shareholder_data" in method_name:
+        elif (
+            "north_money_holdings" in method_name
+            or "analyst_forecast" in method_name
+            or "shareholder_data" in method_name
+        ):
             test_args = {"symbol": "000001.XSHE"}
         elif "macro_indicator" in method_name:
             test_args = {"indicator_type": "gdp"}
         elif "trading_calendar" in method_name:
             test_args = {}
-        elif "stock_info" in method_name or "ah_premium" in method_name or "margin_trading" in method_name:
+        elif (
+            "stock_info" in method_name
+            or "ah_premium" in method_name
+            or "margin_trading" in method_name
+        ):
             test_args = {"symbol": "000001.XSHE"}
         elif "dragon_tiger_list" in method_name:
             test_args = {"date": "2024-01-02"}
@@ -146,7 +161,9 @@ class DataSourceTester:
             test_args = {"date": "2024-01-15"}
         elif "limit_stats" in method_name:
             test_args = {}
-        elif "limit_list" in method_name or ("block_deal" in method_name and "summary" not in method_name):
+        elif "limit_list" in method_name or (
+            "block_deal" in method_name and "summary" not in method_name
+        ):
             test_args = {"symbol": "000001.XSHE"}
         elif "block_deal_summary" in method_name:
             test_args = {"date": "2024-01-02"}
@@ -154,7 +171,13 @@ class DataSourceTester:
             test_args = {"symbol": "000001.XSHE"}
         elif "restricted_release" in method_name:
             test_args = {}
-        elif "goodwill_data" in method_name or "repurchase_data" in method_name or "performance_forecast" in method_name or "performance_express" in method_name or "institutional_research" in method_name:
+        elif (
+            "goodwill_data" in method_name
+            or "repurchase_data" in method_name
+            or "performance_forecast" in method_name
+            or "performance_express" in method_name
+            or "institutional_research" in method_name
+        ):
             test_args = {"symbol": "000001.XSHE"}
         elif "concept_list" in method_name:
             test_args = {}
@@ -174,11 +197,29 @@ class DataSourceTester:
             test_args = {"symbol": "113009.XSHG"}
         elif "fund_portfolio" in method_name:
             test_args = {"fund_code": "000001.OF"}
-        elif "lof_list" in method_name or "cpi_data" in method_name or "ppi_data" in method_name or "pmi_index" in method_name or "m2_supply" in method_name or "gdp" in method_name or "gold_price" in method_name or "crude_oil" in method_name or "shibor_rate" in method_name or "social_financing" in method_name or "foreign_trade" in method_name or "currency_exchange_rate" in method_name:
+        elif (
+            "lof_list" in method_name
+            or "cpi_data" in method_name
+            or "ppi_data" in method_name
+            or "pmi_index" in method_name
+            or "m2_supply" in method_name
+            or "gdp" in method_name
+            or "gold_price" in method_name
+            or "crude_oil" in method_name
+            or "shibor_rate" in method_name
+            or "social_financing" in method_name
+            or "foreign_trade" in method_name
+            or "currency_exchange_rate" in method_name
+        ):
             test_args = {}
         elif "macro_series" in method_name:
             test_args = {"indicators": ["gdp"]}
-        elif "top_shareholders" in method_name or "top10_float_shareholders" in method_name or "institution_holdings" in method_name or "shareholder_changes" in method_name:
+        elif (
+            "top_shareholders" in method_name
+            or "top10_float_shareholders" in method_name
+            or "institution_holdings" in method_name
+            or "shareholder_changes" in method_name
+        ):
             test_args = {"symbol": "000001.XSHE"}
         else:
             test_args = {"symbol": "000001.XSHE"}
@@ -277,7 +318,17 @@ class DataSourceTester:
             error_msg = str(e)
             result.response_time = time.time() - start_time
 
-            if any(keyword in error_msg.lower() for keyword in ["token", "权限", "permission", "unauthorized", "积分", "权限不足"]):
+            if any(
+                keyword in error_msg.lower()
+                for keyword in [
+                    "token",
+                    "权限",
+                    "permission",
+                    "unauthorized",
+                    "积分",
+                    "权限不足",
+                ]
+            ):
                 result.status = FailureType.TOKEN_EXPIRED
                 result.error_message = error_msg[:100]
                 result.suggestion = "Token过期或权限不足，请更新Token"
@@ -299,6 +350,7 @@ def load_data_sources() -> dict[str, DataSourceTester]:
 
     try:
         from analysis_v2.data.akshare_adapter import AKShareDataSource
+
         testers["AKShare"] = DataSourceTester("AKShare", AKShareDataSource())
         print("  ✅ AKShare loaded")
     except ImportError as e:
@@ -306,6 +358,7 @@ def load_data_sources() -> dict[str, DataSourceTester]:
 
     try:
         from analysis_v2.data.eastmoney_adapter import EastMoneyDataSource
+
         testers["EastMoney"] = DataSourceTester("EastMoney", EastMoneyDataSource())
         print("  ✅ EastMoney loaded")
     except ImportError as e:
@@ -313,6 +366,7 @@ def load_data_sources() -> dict[str, DataSourceTester]:
 
     try:
         from analysis_v2.data.baostock_adapter import BaoStockDataSource
+
         testers["BaoStock"] = DataSourceTester("BaoStock", BaoStockDataSource())
         print("  ✅ BaoStock loaded")
     except ImportError as e:
@@ -320,6 +374,7 @@ def load_data_sources() -> dict[str, DataSourceTester]:
 
     try:
         from analysis_v2.data.tushare_adapter import TushareDataSource
+
         testers["Tushare"] = DataSourceTester("Tushare", TushareDataSource())
         print("  ✅ Tushare loaded")
     except ImportError as e:
@@ -327,6 +382,7 @@ def load_data_sources() -> dict[str, DataSourceTester]:
 
     try:
         from analysis_v2.data.efinance_adapter import EFinanceDataSource
+
         testers["EFinance"] = DataSourceTester("EFinance", EFinanceDataSource())
         print("  ✅ EFinance loaded")
     except ImportError as e:
@@ -334,6 +390,7 @@ def load_data_sources() -> dict[str, DataSourceTester]:
 
     try:
         from analysis_v2.data.lixinger_adapter import LixingerDataSource
+
         testers["Lixinger"] = DataSourceTester("Lixinger", LixingerDataSource())
         print("  ✅ Lixinger loaded")
     except ImportError as e:
@@ -346,41 +403,101 @@ def get_all_interfaces() -> list[str]:
     """获取所有接口列表"""
     try:
         from analysis_v2.data.abstract_data_source import AbstractDataSource
-        interfaces = sorted([m for m in dir(AbstractDataSource)
-                            if m.startswith("get_") and not m.startswith("__")])
+
+        interfaces = sorted(
+            [
+                m
+                for m in dir(AbstractDataSource)
+                if m.startswith("get_") and not m.startswith("__")
+            ]
+        )
         return interfaces
     except ImportError:
         return [
-            "get_stock_daily", "get_stock_daily_batch", "get_stock_minute", "get_call_auction",
-            "get_valuation", "get_valuation_batch", "get_index_valuation",
-            "get_financial", "get_finance_indicators", "get_dividend",
-            "get_index_daily", "get_index_components", "get_industry_daily", "get_industry_list", "get_industry_classification",
-            "get_bond_yield", "get_market_spot", "get_money_flow", "get_north_money", "get_north_money_holdings",
-            "get_analyst_forecast", "get_shareholder_data", "get_macro_indicator",
-            "get_trading_calendar", "get_stock_info", "get_ah_premium", "get_margin_trading",
-            "get_dragon_tiger_list", "get_dragon_tiger_summary", "get_limit_up_pool", "get_limit_down_pool",
-            "get_limit_stats", "get_limit_list", "get_block_deal", "get_block_deal_summary",
-            "get_equity_pledge", "get_restricted_release", "get_goodwill_data", "get_repurchase_data",
-            "get_performance_forecast", "get_performance_express", "get_institutional_research",
-            "get_concept_list", "get_concept_constituents", "get_stock_industry", "get_name_history", "get_st_stocks",
-            "get_etf_list", "get_etf_hist", "get_fund_nav", "get_convert_bond_list", "get_convert_bond_hist",
-            "get_fund_portfolio", "get_lof_list",
-            "get_cpi_data", "get_ppi_data", "get_pmi_index", "get_m2_supply", "get_gdp",
-            "get_gold_price", "get_crude_oil", "get_shibor_rate", "get_social_financing",
-            "get_foreign_trade", "get_currency_exchange_rate", "get_macro_series",
-            "get_top_shareholders", "get_top10_float_shareholders", "get_institution_holdings", "get_shareholder_changes",
+            "get_stock_daily",
+            "get_stock_daily_batch",
+            "get_stock_minute",
+            "get_call_auction",
+            "get_valuation",
+            "get_valuation_batch",
+            "get_index_valuation",
+            "get_financial",
+            "get_finance_indicators",
+            "get_dividend",
+            "get_index_daily",
+            "get_index_components",
+            "get_industry_daily",
+            "get_industry_list",
+            "get_industry_classification",
+            "get_bond_yield",
+            "get_market_spot",
+            "get_money_flow",
+            "get_north_money",
+            "get_north_money_holdings",
+            "get_analyst_forecast",
+            "get_shareholder_data",
+            "get_macro_indicator",
+            "get_trading_calendar",
+            "get_stock_info",
+            "get_ah_premium",
+            "get_margin_trading",
+            "get_dragon_tiger_list",
+            "get_dragon_tiger_summary",
+            "get_limit_up_pool",
+            "get_limit_down_pool",
+            "get_limit_stats",
+            "get_limit_list",
+            "get_block_deal",
+            "get_block_deal_summary",
+            "get_equity_pledge",
+            "get_restricted_release",
+            "get_goodwill_data",
+            "get_repurchase_data",
+            "get_performance_forecast",
+            "get_performance_express",
+            "get_institutional_research",
+            "get_concept_list",
+            "get_concept_constituents",
+            "get_stock_industry",
+            "get_name_history",
+            "get_st_stocks",
+            "get_etf_list",
+            "get_etf_hist",
+            "get_fund_nav",
+            "get_convert_bond_list",
+            "get_convert_bond_hist",
+            "get_fund_portfolio",
+            "get_lof_list",
+            "get_cpi_data",
+            "get_ppi_data",
+            "get_pmi_index",
+            "get_m2_supply",
+            "get_gdp",
+            "get_gold_price",
+            "get_crude_oil",
+            "get_shibor_rate",
+            "get_social_financing",
+            "get_foreign_trade",
+            "get_currency_exchange_rate",
+            "get_macro_series",
+            "get_top_shareholders",
+            "get_top10_float_shareholders",
+            "get_institution_holdings",
+            "get_shareholder_changes",
         ]
 
 
-def run_tests(testers: dict[str, DataSourceTester], interfaces: list[str]) -> tuple[list[TestResult], list[IssueReport]]:
+def run_tests(
+    testers: dict[str, DataSourceTester], interfaces: list[str]
+) -> tuple[list[TestResult], list[IssueReport]]:
     """运行所有测试"""
     all_results = []
     all_issues = []
 
     for ds_name, tester in testers.items():
-        print(f"\n{'='*60}")
+        print(f"\n{'=' * 60}")
         print(f"Testing {ds_name}...")
-        print(f"{'='*60}")
+        print(f"{'=' * 60}")
 
         for interface in interfaces:
             print(f"  Testing {interface}...", end=" ", flush=True)
@@ -404,22 +521,27 @@ def run_tests(testers: dict[str, DataSourceTester], interfaces: list[str]) -> tu
             else:
                 print(f"❓ {result.status.value}")
 
-            if result.status in [FailureType.API_ERROR, FailureType.NETWORK_ERROR,
-                                 FailureType.TOKEN_EXPIRED, FailureType.TIMEOUT]:
+            if result.status in [
+                FailureType.API_ERROR,
+                FailureType.NETWORK_ERROR,
+                FailureType.TOKEN_EXPIRED,
+                FailureType.TIMEOUT,
+            ]:
                 issue = IssueReport(
                     interface=result.interface,
                     data_source=result.data_source,
                     issue_type=result.status.value,
                     description=result.error_message,
-                    suggestion=result.suggestion
+                    suggestion=result.suggestion,
                 )
                 all_issues.append(issue)
 
     return all_results, all_issues
 
 
-def generate_markdown_report(results: list[TestResult], issues: list[IssueReport],
-                             timestamp: str) -> str:
+def generate_markdown_report(
+    results: list[TestResult], issues: list[IssueReport], timestamp: str
+) -> str:
     """生成 Markdown 格式报告"""
 
     data_sources = sorted(set(r.data_source for r in results))
@@ -438,13 +560,15 @@ def generate_markdown_report(results: list[TestResult], issues: list[IssueReport
         ds_results = [r for r in results if r.data_source == ds]
         ok = len([r for r in ds_results if r.status == FailureType.OK])
         empty = len([r for r in ds_results if r.status == FailureType.EMPTY])
-        not_impl = len([r for r in ds_results if r.status == FailureType.NOT_IMPLEMENTED])
+        not_impl = len(
+            [r for r in ds_results if r.status == FailureType.NOT_IMPLEMENTED]
+        )
         api_err = len([r for r in ds_results if r.status == FailureType.API_ERROR])
         net_err = len([r for r in ds_results if r.status == FailureType.NETWORK_ERROR])
         token = len([r for r in ds_results if r.status == FailureType.TOKEN_EXPIRED])
         timeout = len([r for r in ds_results if r.status == FailureType.TIMEOUT])
         total = len(ds_results)
-        rate = f"{ok/total*100:.0f}%" if total > 0 else "0%"
+        rate = f"{ok / total * 100:.0f}%" if total > 0 else "0%"
 
         report += f"| {ds} | {ok} | {empty} | {not_impl} | {api_err} | {net_err} | {token} | {timeout} | {total} |\n"
 
@@ -455,7 +579,14 @@ def generate_markdown_report(results: list[TestResult], issues: list[IssueReport
     for interface in interfaces:
         row = [interface]
         for ds in data_sources:
-            r = next((r for r in results if r.interface == interface and r.data_source == ds), None)
+            r = next(
+                (
+                    r
+                    for r in results
+                    if r.interface == interface and r.data_source == ds
+                ),
+                None,
+            )
             if r:
                 if r.status == FailureType.OK:
                     row.append(f"✅{r.rows}r/{r.cols}c")
@@ -483,7 +614,11 @@ def generate_markdown_report(results: list[TestResult], issues: list[IssueReport
         report += "|------|--------|----------|---------|------|\n"
 
         for issue in issues:
-            error_short = issue.description[:50] + "..." if len(issue.description) > 50 else issue.description
+            error_short = (
+                issue.description[:50] + "..."
+                if len(issue.description) > 50
+                else issue.description
+            )
             report += f"| {issue.interface} | {issue.data_source} | {issue.issue_type} | {error_short} | {issue.suggestion} |\n"
 
     token_issues = [i for i in issues if i.issue_type == "TOKEN"]
@@ -491,7 +626,9 @@ def generate_markdown_report(results: list[TestResult], issues: list[IssueReport
         report += "\n## 四、Token/权限问题汇总\n\n"
         report += "以下接口可能因Token过期或权限不足返回空数据：\n\n"
         for issue in token_issues:
-            report += f"- **{issue.interface}** ({issue.data_source}): {issue.description}\n"
+            report += (
+                f"- **{issue.interface}** ({issue.data_source}): {issue.description}\n"
+            )
         report += "\n建议：检查Token是否过期，或升级数据源权限。\n"
 
     api_issues = [i for i in issues if i.issue_type == "API_ERROR"]
@@ -499,7 +636,9 @@ def generate_markdown_report(results: list[TestResult], issues: list[IssueReport
         report += "\n## 五、API变更/错误汇总\n\n"
         report += "以下接口可能因API变更而失败：\n\n"
         for issue in api_issues[:30]:
-            report += f"- **{issue.interface}** ({issue.data_source}): {issue.description}\n"
+            report += (
+                f"- **{issue.interface}** ({issue.data_source}): {issue.description}\n"
+            )
             report += f"  - 建议: {issue.suggestion}\n\n"
         if len(api_issues) > 30:
             report += f"\n... 还有 {len(api_issues) - 30} 个类似问题\n"
@@ -512,9 +651,9 @@ def print_issues_summary(issues: list[IssueReport]):
         print("\n✅ 未发现明显问题！")
         return
 
-    print("\n" + "="*60)
+    print("\n" + "=" * 60)
     print("问题汇总")
-    print("="*60)
+    print("=" * 60)
 
     by_type = {}
     for issue in issues:
@@ -534,9 +673,9 @@ def print_issues_summary(issues: list[IssueReport]):
 
     token_issues = [i for i in issues if i.issue_type == "TOKEN"]
     if token_issues:
-        print("\n" + "="*60)
+        print("\n" + "=" * 60)
         print("🔑 Token/权限问题")
-        print("="*60)
+        print("=" * 60)
         print("以下接口可能因Token过期返回空数据：")
         for issue in token_issues:
             print(f"  • {issue.interface} ({issue.data_source})")
@@ -548,9 +687,9 @@ import pytest
 @pytest.mark.slow
 def test_all_sources() -> dict:
     """全适配器健康检测，返回统计摘要"""
-    print("="*60)
+    print("=" * 60)
     print("数据源接口全面测试")
-    print("="*60)
+    print("=" * 60)
     print(f"开始时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
 
     print("\n加载数据源...")
@@ -573,7 +712,10 @@ def test_all_sources() -> dict:
     report = generate_markdown_report(results, issues, timestamp)
 
     from analysis_v2.core.config import CACHE_DIR
-    report_filename = f"test_all_sources_report_{datetime.now().strftime('%Y%m%d_%H%M%S')}.md"
+
+    report_filename = (
+        f"test_all_sources_report_{datetime.now().strftime('%Y%m%d_%H%M%S')}.md"
+    )
     report_path = CACHE_DIR / "temp" / "validation" / report_filename
 
     os.makedirs(report_path.parent, exist_ok=True)
@@ -583,9 +725,9 @@ def test_all_sources() -> dict:
 
     print(f"\n报告已保存到: {report_path}")
 
-    print("\n" + "="*60)
+    print("\n" + "=" * 60)
     print("报告预览 (前3000字符)")
-    print("="*60)
+    print("=" * 60)
     print(report[:3000])
     if len(report) > 3000:
         print(f"\n... (报告共 {len(report)} 字符，已截断)")

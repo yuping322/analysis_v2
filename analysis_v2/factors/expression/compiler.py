@@ -1,4 +1,5 @@
 """MyLanguage formula compiler — validate and compile formula expressions."""
+
 from __future__ import annotations
 
 from .lexer import FUNCTIONS, tokenize

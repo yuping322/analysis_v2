@@ -12,6 +12,7 @@
   7. SignalAccumulator 跨周期信号累积（可选）
   8. TimingEngine scan() 全流程
 """
+
 from __future__ import annotations
 
 import json
@@ -31,11 +32,11 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 # 第一步: 动态选股 — 从候选池中过滤
 # −−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−
 
+
 def demo_stock_filter():
     print("\n" + "=" * 60)
     print("  Step 1: 动态选股 (StockFilter)")
     print("=" * 60)
-
 
     # StockFilter 需要一个 data_source 获取日线数据，
     # 如果 DataSourceContext 没有设置，它会尝试自动创建。
@@ -57,6 +58,7 @@ def demo_stock_filter():
 # 第二步: 校准 & 信号筛选
 # −−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−
 
+
 def demo_calibration():
     print("\n" + "=" * 60)
     print("  Step 2: 信号校准 & GoldenSignal 筛选")
@@ -68,16 +70,52 @@ def demo_calibration():
     # anti        = hit_rate < 45%
     # noise/rare  = 中间或数据不足
     calibration_data = {
-        "golden_cross": {"hit_rate_1": 0.68, "n_events": 20, "optimal_percentile": 0.80, "sharpe_1": 0.55},
-        "ma_cross":     {"hit_rate_1": 0.58, "n_events": 15, "optimal_percentile": 0.70, "sharpe_1": 0.40},
-        "super_trend":  {"hit_rate_1": 0.65, "n_events": 22, "optimal_percentile": 0.85, "sharpe_1": 0.52},
-        "macd_cross":   {"hit_rate_1": 0.55, "n_events": 12, "optimal_percentile": 0.65, "sharpe_1": 0.30},
-        "volume_climax":{"hit_rate_1": 0.52, "n_events": 8,  "optimal_percentile": 0.70, "sharpe_1": 0.35},
-        "rsi_signal":   {"hit_rate_1": 0.48, "n_events": 25, "optimal_percentile": 0.60, "sharpe_1": 0.20},
-        "boll_breakout":{"hit_rate_1": 0.42, "n_events": 10, "optimal_percentile": 0.50, "sharpe_1": 0.10},
+        "golden_cross": {
+            "hit_rate_1": 0.68,
+            "n_events": 20,
+            "optimal_percentile": 0.80,
+            "sharpe_1": 0.55,
+        },
+        "ma_cross": {
+            "hit_rate_1": 0.58,
+            "n_events": 15,
+            "optimal_percentile": 0.70,
+            "sharpe_1": 0.40,
+        },
+        "super_trend": {
+            "hit_rate_1": 0.65,
+            "n_events": 22,
+            "optimal_percentile": 0.85,
+            "sharpe_1": 0.52,
+        },
+        "macd_cross": {
+            "hit_rate_1": 0.55,
+            "n_events": 12,
+            "optimal_percentile": 0.65,
+            "sharpe_1": 0.30,
+        },
+        "volume_climax": {
+            "hit_rate_1": 0.52,
+            "n_events": 8,
+            "optimal_percentile": 0.70,
+            "sharpe_1": 0.35,
+        },
+        "rsi_signal": {
+            "hit_rate_1": 0.48,
+            "n_events": 25,
+            "optimal_percentile": 0.60,
+            "sharpe_1": 0.20,
+        },
+        "boll_breakout": {
+            "hit_rate_1": 0.42,
+            "n_events": 10,
+            "optimal_percentile": 0.50,
+            "sharpe_1": 0.10,
+        },
     }
 
     from analysis_v2.timing_engine.signal_selector import SignalSelector
+
     selector = SignalSelector()
     selector.load_calibration(calibration_data)
     gs = selector.select(min_events=5)
@@ -95,6 +133,7 @@ def demo_calibration():
 # 第三步: Per-Signal Strength Threshold 演示
 # −−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−
 
+
 def demo_per_signal_threshold():
     print("\n" + "=" * 60)
     print("  Step 3: Per-Signal Strength Threshold")
@@ -104,30 +143,37 @@ def demo_per_signal_threshold():
     from collections import namedtuple
 
     from analysis_v2.timing_engine.voting import VotingAggregator
-    MockResult = namedtuple("MockResult", "signal_name direction strength symbol date signal_type")
+
+    MockResult = namedtuple(
+        "MockResult", "signal_name direction strength symbol date signal_type"
+    )
 
     signals = [
-        MockResult("golden_cross", "buy",  0.35, "000001", date.today(), "trend"),
-        MockResult("ma_cross",     "buy",  0.28, "000001", date.today(), "trend"),
-        MockResult("super_trend",  "buy",  0.42, "000001", date.today(), "trend"),
-        MockResult("rsi_signal",   "sell", 0.55, "000001", date.today(), "oscillator"),
-        MockResult("volume_climax","sell", 0.30, "000001", date.today(), "volume"),
+        MockResult("golden_cross", "buy", 0.35, "000001", date.today(), "trend"),
+        MockResult("ma_cross", "buy", 0.28, "000001", date.today(), "trend"),
+        MockResult("super_trend", "buy", 0.42, "000001", date.today(), "trend"),
+        MockResult("rsi_signal", "sell", 0.55, "000001", date.today(), "oscillator"),
+        MockResult("volume_climax", "sell", 0.30, "000001", date.today(), "volume"),
     ]
 
     # 不带 per-signal threshold
     voter_default = VotingAggregator(thresholds=None)
     summary = voter_default.aggregate(signals)
-    print(f"  默认阈值 (strength_threshold={voter_default._thresholds.strength_threshold}):")
+    print(
+        f"  默认阈值 (strength_threshold={voter_default._thresholds.strength_threshold}):"
+    )
     print(f"    有效信号: {summary.buy_count + summary.sell_count}/{len(signals)}")
-    print(f"    Hold(被过滤): {sum(1 for s in signals if s.strength < 0.3)} (strength < 0.3)")
+    print(
+        f"    Hold(被过滤): {sum(1 for s in signals if s.strength < 0.3)} (strength < 0.3)"
+    )
 
     # 带 per-signal threshold
     voter_calibrated = VotingAggregator(
         per_signal_min_strength={
-            "golden_cross": 0.25,   # 高命中率，低阈值 = 更容易触发
-            "ma_cross":     0.30,
-            "super_trend":  0.20,   # 高命中率，更低阈值
-            "rsi_signal":   0.50,   # 低命中率，高阈值 = 必须强信号才触发
+            "golden_cross": 0.25,  # 高命中率，低阈值 = 更容易触发
+            "ma_cross": 0.30,
+            "super_trend": 0.20,  # 高命中率，更低阈值
+            "rsi_signal": 0.50,  # 低命中率，高阈值 = 必须强信号才触发
             "volume_climax": 0.35,
         },
     )
@@ -136,7 +182,9 @@ def demo_per_signal_threshold():
     for s in signals:
         thr = voter_calibrated._per_signal_min_strength.get(s.signal_name, 0.3)
         passed = s.strength >= thr
-        print(f"    {s.signal_name:20s} strength={s.strength:.2f}  threshold={thr:.2f}  {'✓' if passed else '✗'}")
+        print(
+            f"    {s.signal_name:20s} strength={s.strength:.2f}  threshold={thr:.2f}  {'✓' if passed else '✗'}"
+        )
     print(f"    有效信号: {summary2.buy_count + summary2.sell_count}/{len(signals)}")
 
     return voter_calibrated
@@ -146,21 +194,25 @@ def demo_per_signal_threshold():
 # 第四步: 加权投票决策
 # −−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−
 
+
 def demo_voting(voter_calibrated):
     print("\n" + "=" * 60)
     print("  Step 4: 加权投票决策 (VotingAggregator)")
     print("=" * 60)
 
     from collections import namedtuple
-    MockResult = namedtuple("MockResult", "signal_name direction strength symbol date signal_type")
+
+    MockResult = namedtuple(
+        "MockResult", "signal_name direction strength symbol date signal_type"
+    )
 
     # 场景 A: 强烈买入
     print("  ── 场景 A: 强烈买入 ──")
     bull_signals = [
-        MockResult("golden_cross",  "buy",  0.85, "000001", date.today(), "trend"),
-        MockResult("ma_cross",      "buy",  0.72, "000001", date.today(), "trend"),
-        MockResult("super_trend",   "buy",  0.90, "000001", date.today(), "trend"),
-        MockResult("macd_cross",    "buy",  0.65, "000001", date.today(), "trend"),
+        MockResult("golden_cross", "buy", 0.85, "000001", date.today(), "trend"),
+        MockResult("ma_cross", "buy", 0.72, "000001", date.today(), "trend"),
+        MockResult("super_trend", "buy", 0.90, "000001", date.today(), "trend"),
+        MockResult("macd_cross", "buy", 0.65, "000001", date.today(), "trend"),
     ]
     summary = voter_calibrated.aggregate(bull_signals)
     decision = voter_calibrated.decide(summary)
@@ -171,9 +223,9 @@ def demo_voting(voter_calibrated):
     # 场景 B: 矛盾信号
     print("\n  ── 场景 B: 矛盾信号 ──")
     mixed_signals = [
-        MockResult("golden_cross", "buy",  0.60, "000001", date.today(), "trend"),
-        MockResult("rsi_signal",   "sell", 0.75, "000001", date.today(), "oscillator"),
-        MockResult("volume_climax","sell", 0.65, "000001", date.today(), "volume"),
+        MockResult("golden_cross", "buy", 0.60, "000001", date.today(), "trend"),
+        MockResult("rsi_signal", "sell", 0.75, "000001", date.today(), "oscillator"),
+        MockResult("volume_climax", "sell", 0.65, "000001", date.today(), "volume"),
     ]
     summary2 = voter_calibrated.aggregate(mixed_signals)
     decision2 = voter_calibrated.decide(summary2)
@@ -187,6 +239,7 @@ def demo_voting(voter_calibrated):
 # −−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−
 # 第五步: 持仓监控 + 仓位建议
 # −−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−
+
 
 def demo_position(decision):
     print("\n" + "=" * 60)
@@ -223,6 +276,7 @@ def demo_position(decision):
 # 第六步: SQLite 持久化
 # −−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−
 
+
 def demo_sqlite():
     print("\n" + "=" * 60)
     print("  Step 6: SQLite 持久化 (SQLiteHandler)")
@@ -240,15 +294,21 @@ def demo_sqlite():
 
     # 构造一个模拟的 ScanResult
     from analysis_v2.core.types import ScanResult, TradingDecision
+
     sr = ScanResult(symbol="000001", timestamp=date.today().isoformat())
     sr.daily_decision = TradingDecision(direction="bullish", confidence=0.78)
     sr.direction = "bullish"
     sr.confidence = 0.78
 
-    bus.emit(OutputEvent(type="scan", symbol="000001", timestamp=sr.timestamp, scan_result=sr))
+    bus.emit(
+        OutputEvent(
+            type="scan", symbol="000001", timestamp=sr.timestamp, scan_result=sr
+        )
+    )
 
     # 查验写入结果
     import sqlite3
+
     conn = sqlite3.connect(db_path)
     rows = conn.execute(
         "SELECT type, symbol, direction, confidence FROM scan_events"
@@ -267,6 +327,7 @@ def demo_sqlite():
 # 第七步: Market Regime 过滤
 # −−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−
 
+
 def demo_regime():
     print("\n" + "=" * 60)
     print("  Step 7: 市场状态过滤 (MarketRegime)")
@@ -282,15 +343,18 @@ def demo_regime():
     scenarios = {
         "上升趋势": {
             "close": np.linspace(100, 115, 30) + np.random.normal(0, 0.3, 30),
-            "high":  None, "low": None,
+            "high": None,
+            "low": None,
         },
         "窄幅震荡": {
             "close": 100 + np.random.normal(0, 0.5, 30),
-            "high":  None, "low": None,
+            "high": None,
+            "low": None,
         },
         "剧烈波动": {
             "close": 100 + np.random.normal(0, 3.0, 30),
-            "high":  None, "low": None,
+            "high": None,
+            "low": None,
         },
     }
 
@@ -305,14 +369,19 @@ def demo_regime():
         rr = detector.detect(bars)
         active = RegimeDetector.get_active_signals(rr.regime)
         print(f"  【{label}】")
-        print(f"    判定: {rr.regime.value.upper():>10s}  ADX={rr.adx:.1f}  BB={rr.bb_width:.3f}  ATR%={rr.atr_pct:.2f}%")
-        print(f"    激活信号 ({len(active)}): {', '.join(active[:6])}{'...' if len(active) > 6 else ''}")
+        print(
+            f"    判定: {rr.regime.value.upper():>10s}  ADX={rr.adx:.1f}  BB={rr.bb_width:.3f}  ATR%={rr.atr_pct:.2f}%"
+        )
+        print(
+            f"    激活信号 ({len(active)}): {', '.join(active[:6])}{'...' if len(active) > 6 else ''}"
+        )
         print()
 
 
 # −−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−
 # 第八步: 跨周期信号累积器（可选）
 # −−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−
+
 
 def demo_signal_accumulation():
     print("\n" + "=" * 60)
@@ -346,7 +415,7 @@ def demo_signal_accumulation():
         accumulated = acc.feed("000001", signals)
         if accumulated:
             details = "  ".join(
-                f"{s.signal_name}={s.strength:.2f}(orig={s.metadata.get('original_strength',0):.2f},age={s.metadata.get('age',0)})"
+                f"{s.signal_name}={s.strength:.2f}(orig={s.metadata.get('original_strength', 0):.2f},age={s.metadata.get('age', 0)})"
                 for s in accumulated
             )
             print(f"    cycle {i}: 累积 {len(accumulated)} 个: {details}")
@@ -362,6 +431,7 @@ def demo_signal_accumulation():
 # 第九步: TimingEngine 完整扫描（模拟数据）
 # −−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−
 
+
 def demo_timing_engine():
     print("\n" + "=" * 60)
     print("  Step 9: TimingEngine 全流程 (引擎配置文件)")
@@ -369,15 +439,29 @@ def demo_timing_engine():
 
     # 构建引擎配置文件（模拟 calibrate 模式输出）
     config = {
-        "meta": {"generated_at": "2026-05-06T18:00:00", "symbol": "000001.SZ", "training_days": 20},
+        "meta": {
+            "generated_at": "2026-05-06T18:00:00",
+            "symbol": "000001.SZ",
+            "training_days": 20,
+        },
         "engine": {
-            "intraday_signals": ["ma_cross", "macd_cross", "super_trend", "golden_cross"],
+            "intraday_signals": [
+                "ma_cross",
+                "macd_cross",
+                "super_trend",
+                "golden_cross",
+            ],
             "minute_signals": [],
             "signal_weights": {
-                "ma_cross": 1.5, "macd_cross": 1.5, "super_trend": 1.5, "golden_cross": 1.5,
+                "ma_cross": 1.5,
+                "macd_cross": 1.5,
+                "super_trend": 1.5,
+                "golden_cross": 1.5,
             },
             "per_signal_min_strength": {
-                "golden_cross": 0.19, "ma_cross": 0.25, "super_trend": 0.21,
+                "golden_cross": 0.19,
+                "ma_cross": 0.25,
+                "super_trend": 0.21,
             },
         },
     }
@@ -404,6 +488,7 @@ def demo_timing_engine():
 # −−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−
 # 汇总
 # −−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−−
+
 
 def main():
     print("=" * 60)

@@ -42,7 +42,9 @@ def _round_to_bar(minute_of_day: int, freq_minutes: int) -> int:
     if minute_of_day >= MARKET_CLOSE:
         return MARKET_CLOSE
 
-    session_start = MARKET_OPEN if minute_of_day < MARKET_MORNING_CLOSE else MARKET_AFTERNOON_OPEN
+    session_start = (
+        MARKET_OPEN if minute_of_day < MARKET_MORNING_CLOSE else MARKET_AFTERNOON_OPEN
+    )
     offset = minute_of_day - session_start
     bar_offset = (offset // freq_minutes) * freq_minutes
     return session_start + bar_offset
@@ -146,7 +148,8 @@ class BarBuilder:
             current["low"] = tick.price
             current["start_time"] = tick.timestamp.replace(
                 minute=(tick.timestamp.minute // freq_min) * freq_min,
-                second=0, microsecond=0,
+                second=0,
+                microsecond=0,
             )
         else:
             current["high"] = max(current["high"], tick.price)

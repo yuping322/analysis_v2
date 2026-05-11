@@ -3,6 +3,7 @@
 通过 Tushare Pro API 提供数据。
 需要配置环境变量 ANALYSIS_TUSHARE_TOKEN。
 """
+
 from __future__ import annotations
 
 import logging
@@ -40,6 +41,7 @@ class TushareDataSource(AbstractDataSource):
             raise RuntimeError("TUSHARE_TOKEN 环境变量未设置")
         try:
             import tushare as ts
+
             self._ts = ts
             ts.set_token(self._token)
             self._pro = ts.pro_api()
@@ -52,6 +54,7 @@ class TushareDataSource(AbstractDataSource):
             return False
         try:
             import tushare
+
             return True
         except ImportError:
             return False
@@ -119,7 +122,11 @@ class TushareDataSource(AbstractDataSource):
                 )
             except Exception as e:
                 # pro_bar 失败，回退到 daily + adj_factor
-                logger.debug("pro_bar failed for %s, falling back to daily+adj_factor: %s", ts_symbol, e)
+                logger.debug(
+                    "pro_bar failed for %s, falling back to daily+adj_factor: %s",
+                    ts_symbol,
+                    e,
+                )
                 df = self._pro.daily(
                     ts_code=ts_symbol,
                     start_date=self._normalize_date(start_date) if start_date else None,
@@ -129,21 +136,35 @@ class TushareDataSource(AbstractDataSource):
                     try:
                         adj_df = self._pro.adj_factor(
                             ts_code=ts_symbol,
-                            start_date=self._normalize_date(start_date) if start_date else None,
-                            end_date=self._normalize_date(end_date) if end_date else None,
+                            start_date=self._normalize_date(start_date)
+                            if start_date
+                            else None,
+                            end_date=self._normalize_date(end_date)
+                            if end_date
+                            else None,
                         )
                         if adj_df is not None and not adj_df.empty:
-                            df = df.merge(adj_df[["trade_date", "adj_factor"]], on="trade_date", how="left")
+                            df = df.merge(
+                                adj_df[["trade_date", "adj_factor"]],
+                                on="trade_date",
+                                how="left",
+                            )
                             df["adj_factor"] = df["adj_factor"].astype(float)
                             if adj == "qfq":
                                 latest_factor = df["adj_factor"].iloc[-1]
                                 for col in ["open", "high", "low", "close"]:
                                     if col in df.columns:
-                                        df[col] = df[col].astype(float) * df["adj_factor"] / latest_factor
+                                        df[col] = (
+                                            df[col].astype(float)
+                                            * df["adj_factor"]
+                                            / latest_factor
+                                        )
                             else:  # hfq
                                 for col in ["open", "high", "low", "close"]:
                                     if col in df.columns:
-                                        df[col] = df[col].astype(float) * df["adj_factor"]
+                                        df[col] = (
+                                            df[col].astype(float) * df["adj_factor"]
+                                        )
                     except Exception as adj_e:
                         logger.debug("adj_factor failed for %s: %s", ts_symbol, adj_e)
 
@@ -168,13 +189,26 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_stock_daily for {symbol}: {e}")
             return pd.DataFrame()
 
-    def get_stock_minute(self, symbol: str, date: str, freq: MinuteFreq = "5min") -> pd.DataFrame:
+    def get_stock_minute(
+        self, symbol: str, date: str, freq: MinuteFreq = "5min"
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
-            freq_map = {"1min": "1", "5min": "5", "15min": "15", "30min": "30", "60min": "60"}
+            freq_map = {
+                "1min": "1",
+                "5min": "5",
+                "15min": "15",
+                "30min": "30",
+                "60min": "60",
+            }
             period = freq_map.get(freq, "5")
-            df = self._pro.mindex_bar(ts_code=ts_symbol, start_date=self._normalize_date(date), end_date=self._normalize_date(date), period=period)
+            df = self._pro.mindex_bar(
+                ts_code=ts_symbol,
+                start_date=self._normalize_date(date),
+                end_date=self._normalize_date(date),
+                period=period,
+            )
             if df is None or df.empty:
                 return pd.DataFrame()
             df = df.rename(columns={"trade_time": "date"})
@@ -191,7 +225,9 @@ class TushareDataSource(AbstractDataSource):
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
-            df = self._pro.stock_opening_price(symbol=ts_symbol, trade_date=self._normalize_date(date))
+            df = self._pro.stock_opening_price(
+                symbol=ts_symbol, trade_date=self._normalize_date(date)
+            )
             if df is None or df.empty:
                 return pd.DataFrame()
             return df
@@ -220,7 +256,16 @@ class TushareDataSource(AbstractDataSource):
             )
             if df is None or df.empty:
                 return pd.DataFrame()
-            df = df.rename(columns={"trade_date": "date", "pe_ttm": "pe_ratio", "pb": "pb_ratio", "ps_ttm": "ps_ratio", "total_mv": "market_cap", "circ_mv": "circulating_market_cap"})
+            df = df.rename(
+                columns={
+                    "trade_date": "date",
+                    "pe_ttm": "pe_ratio",
+                    "pb": "pb_ratio",
+                    "ps_ttm": "ps_ratio",
+                    "total_mv": "market_cap",
+                    "circ_mv": "circulating_market_cap",
+                }
+            )
             if "market_cap" in df.columns:
                 df["market_cap"] = df["market_cap"] * 10000
             if "circulating_market_cap" in df.columns:
@@ -235,11 +280,20 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_valuation for {symbol}: {e}")
             return pd.DataFrame()
 
-    def get_index_valuation(self, index_symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_index_valuation(
+        self,
+        index_symbol: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(index_symbol)
-            df = self._pro.index_dailybasic(ts_code=ts_symbol, start_date=self._normalize_date(start_date), end_date=self._normalize_date(end_date))
+            df = self._pro.index_dailybasic(
+                ts_code=ts_symbol,
+                start_date=self._normalize_date(start_date),
+                end_date=self._normalize_date(end_date),
+            )
             if df is None or df.empty:
                 return pd.DataFrame()
             df = df.rename(columns={"trade_date": "date"})
@@ -332,7 +386,9 @@ class TushareDataSource(AbstractDataSource):
         "net_profit": "net_profit",
     }
 
-    def get_financial(self, symbol: str, table: FinancialTable, period: ReportPeriod = "quarterly") -> pd.DataFrame:
+    def get_financial(
+        self, symbol: str, table: FinancialTable, period: ReportPeriod = "quarterly"
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
@@ -369,7 +425,9 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_financial for {symbol}, table={table}: {e}")
             return pd.DataFrame()
 
-    def get_finance_indicators(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_finance_indicators(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
@@ -377,7 +435,9 @@ class TushareDataSource(AbstractDataSource):
             if df is None or df.empty:
                 return pd.DataFrame()
 
-            rename_dict = {k: v for k, v in self._INDICATOR_COL_MAP.items() if k in df.columns}
+            rename_dict = {
+                k: v for k, v in self._INDICATOR_COL_MAP.items() if k in df.columns
+            }
             df = df.rename(columns=rename_dict)
 
             if "end_date" in df.columns:
@@ -428,11 +488,21 @@ class TushareDataSource(AbstractDataSource):
 
     # ==================== 4. 指数与行业 ====================
 
-    def get_index_daily(self, symbol: str, start_date: str | None = None, end_date: str | None = None, count: int | None = None) -> pd.DataFrame:
+    def get_index_daily(
+        self,
+        symbol: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
-            df = self._pro.index_daily(ts_code=ts_symbol, start_date=self._normalize_date(start_date), end_date=self._normalize_date(end_date))
+            df = self._pro.index_daily(
+                ts_code=ts_symbol,
+                start_date=self._normalize_date(start_date),
+                end_date=self._normalize_date(end_date),
+            )
             if df is None or df.empty:
                 return pd.DataFrame()
             df = df.rename(columns={"trade_date": "date", "vol": "volume"})
@@ -452,7 +522,11 @@ class TushareDataSource(AbstractDataSource):
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(index_symbol)
-            df = self._pro.index_weight(index_code=ts_symbol, start_date=self._normalize_date(date), end_date=self._normalize_date(date))
+            df = self._pro.index_weight(
+                index_code=ts_symbol,
+                start_date=self._normalize_date(date),
+                end_date=self._normalize_date(date),
+            )
             if df is None or df.empty:
                 return []
             return df["con_code"].tolist()
@@ -460,10 +534,18 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_index_components for {index_symbol}: {e}")
             return []
 
-    def get_industry_daily(self, industry_name: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_industry_daily(
+        self,
+        industry_name: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
-            df = self._pro.sw_daily(start_date=self._normalize_date(start_date), end_date=self._normalize_date(end_date))
+            df = self._pro.sw_daily(
+                start_date=self._normalize_date(start_date),
+                end_date=self._normalize_date(end_date),
+            )
             if df is None or df.empty:
                 return pd.DataFrame()
             df = df.rename(columns={"trade_date": "date"})
@@ -487,7 +569,9 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_industry_list: {e}")
             return []
 
-    def get_industry_classification(self, symbols: list[str], level: IndustryLevel = "sw_l1") -> pd.DataFrame:
+    def get_industry_classification(
+        self, symbols: list[str], level: IndustryLevel = "sw_l1"
+    ) -> pd.DataFrame:
         """股票 → 申万行业映射。
 
         优先使用 ``index_member_all(ts_code=..., is_new='Y')`` 得到 L1/L2/L3 名称与代码；
@@ -500,7 +584,11 @@ class TushareDataSource(AbstractDataSource):
             if not symbols:
                 return pd.DataFrame()
             self._ensure_pro()
-            level_primary = {"sw_l1": "industry_l1", "sw_l2": "industry_l2", "sw_l3": "industry_l3"}
+            level_primary = {
+                "sw_l1": "industry_l1",
+                "sw_l2": "industry_l2",
+                "sw_l3": "industry_l3",
+            }
             code_primary = {"sw_l1": "l1_code", "sw_l2": "l2_code", "sw_l3": "l3_code"}
             member_fn = getattr(self._pro, "index_member_all", None)
             rows: list[dict] = []
@@ -524,9 +612,17 @@ class TushareDataSource(AbstractDataSource):
                                 active = memb[memb["out_date"].isna()]
                                 if not active.empty:
                                     memb = active
-                            sort_cols = [c for c in ("in_date", "l3_code", "ts_code") if c in memb.columns]
+                            sort_cols = [
+                                c
+                                for c in ("in_date", "l3_code", "ts_code")
+                                if c in memb.columns
+                            ]
                             memb = memb.sort_values(sort_cols) if sort_cols else memb
-                            memb = memb.drop_duplicates(subset=["ts_code"], keep="last") if "ts_code" in memb.columns else memb
+                            memb = (
+                                memb.drop_duplicates(subset=["ts_code"], keep="last")
+                                if "ts_code" in memb.columns
+                                else memb
+                            )
                             rec = memb.iloc[0]
                             if pd.notna(rec.get("l1_name")):
                                 row["industry_l1"] = rec.get("l1_name")
@@ -536,15 +632,23 @@ class TushareDataSource(AbstractDataSource):
                                 row["industry_l3"] = rec.get("l3_name")
                             pcol = level_primary.get(level, "industry_l1")
                             ccol = code_primary.get(level, "l1_code")
-                            pname = {"industry_l1": "l1_name", "industry_l2": "l2_name", "industry_l3": "l3_name"}.get(pcol)
-                            row["industry"] = rec.get(pname) if pname else row.get("industry_l1")
+                            pname = {
+                                "industry_l1": "l1_name",
+                                "industry_l2": "l2_name",
+                                "industry_l3": "l3_name",
+                            }.get(pcol)
+                            row["industry"] = (
+                                rec.get(pname) if pname else row.get("industry_l1")
+                            )
                             row["industry_code"] = rec.get(ccol)
                             ok = True
                     except Exception as inner:
                         logger.debug("index_member_all for %s: %s", ts_code, inner)
                 if not ok:
                     try:
-                        basic = self._pro.stock_basic(ts_code=ts_code, fields="ts_code,industry")
+                        basic = self._pro.stock_basic(
+                            ts_code=ts_code, fields="ts_code,industry"
+                        )
                         if basic is not None and not basic.empty:
                             ind = basic.iloc[0].get("industry")
                             if ind is not None and str(ind).strip():
@@ -565,10 +669,15 @@ class TushareDataSource(AbstractDataSource):
 
     # ==================== 5. 宏观与情绪 ====================
 
-    def get_bond_yield(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_bond_yield(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
-            df = self._pro.china_bond_yield(start_date=self._normalize_date(start_date), end_date=self._normalize_date(end_date))
+            df = self._pro.china_bond_yield(
+                start_date=self._normalize_date(start_date),
+                end_date=self._normalize_date(end_date),
+            )
             if df is None or df.empty:
                 return pd.DataFrame()
             if "trade_date" in df.columns:
@@ -592,7 +701,9 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_market_spot for {date}: {e}")
             return pd.DataFrame()
 
-    def get_money_flow(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_money_flow(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         """个股日度分级资金流向。
 
         **与东财数据源的区别**：此处使用 TuShare ``moneyflow``（特大/大/中/小单买卖额，
@@ -641,7 +752,9 @@ class TushareDataSource(AbstractDataSource):
                         scol = s
                         break
                 if bcol and scol:
-                    out[dst] = pd.to_numeric(df[bcol], errors="coerce") - pd.to_numeric(df[scol], errors="coerce")
+                    out[dst] = pd.to_numeric(df[bcol], errors="coerce") - pd.to_numeric(
+                        df[scol], errors="coerce"
+                    )
                     tier_cols.append(dst)
                 else:
                     out[dst] = pd.NA
@@ -653,7 +766,11 @@ class TushareDataSource(AbstractDataSource):
             else:
                 out["net_inflow"] = pd.NA
 
-            cand = pd.concat([out["net_inflow"].dropna().abs()] + [out[c].dropna().abs() for c in tier_cols], ignore_index=True)
+            cand = pd.concat(
+                [out["net_inflow"].dropna().abs()]
+                + [out[c].dropna().abs() for c in tier_cols],
+                ignore_index=True,
+            )
             scale = 1e4 if not cand.empty and float(cand.max()) < 5e5 else 1.0
             money_cols = ["net_inflow"] + [d for _, d in tier_specs]
             for c in money_cols:
@@ -668,10 +785,15 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_money_flow for {symbol}: {e}")
             return pd.DataFrame()
 
-    def get_north_money(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_north_money(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
-            df = self._pro.moneyflow_hsgt(start_date=self._normalize_date(start_date), end_date=self._normalize_date(end_date))
+            df = self._pro.moneyflow_hsgt(
+                start_date=self._normalize_date(start_date),
+                end_date=self._normalize_date(end_date),
+            )
             if df is None or df.empty:
                 return pd.DataFrame()
 
@@ -696,7 +818,9 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_north_money: {e}")
             return pd.DataFrame()
 
-    def get_south_money(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_south_money(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         """南向资金（港股通）日度净流入，与东方财富适配器返回值形态一致：`DatetimeIndex` + 列 ``net_inflow``。
 
         数据来源于 ``moneyflow_hsgt`` 中的南向口径列（合并 ``ggt_*`` / ``south_money`` 等）。
@@ -737,18 +861,26 @@ class TushareDataSource(AbstractDataSource):
             if vals is None:
                 return pd.DataFrame()
 
-            resp = pd.DataFrame({"net_inflow": vals}, index=pd.DatetimeIndex(dt_idx, name="date"))
+            resp = pd.DataFrame(
+                {"net_inflow": vals}, index=pd.DatetimeIndex(dt_idx, name="date")
+            )
             resp = resp[~resp.index.isna()].sort_index()
             return resp[~resp.index.duplicated(keep="last")]
         except Exception as e:
             logger.error(f"get_south_money: {e}")
             return pd.DataFrame()
 
-    def get_north_money_holdings(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_north_money_holdings(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
-            df = self._pro.hk_hold(ts_code=ts_symbol, start_date=self._normalize_date(start_date), end_date=self._normalize_date(end_date))
+            df = self._pro.hk_hold(
+                ts_code=ts_symbol,
+                start_date=self._normalize_date(start_date),
+                end_date=self._normalize_date(end_date),
+            )
             if df is None or df.empty:
                 return pd.DataFrame()
             if "trade_date" in df.columns:
@@ -765,7 +897,9 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_north_money_holdings for {symbol}: {e}")
             return pd.DataFrame()
 
-    def get_analyst_forecast(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_analyst_forecast(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
@@ -773,13 +907,17 @@ class TushareDataSource(AbstractDataSource):
             # 改用 pro.forecast() 获取业绩预告数据作为替代
             norm_start = self._normalize_date(start_date) if start_date else None
             norm_end = self._normalize_date(end_date) if end_date else None
-            df = self._pro.forecast(ts_code=ts_symbol, start_date=norm_start, end_date=norm_end)
+            df = self._pro.forecast(
+                ts_code=ts_symbol, start_date=norm_start, end_date=norm_end
+            )
             if df is None or df.empty:
                 return pd.DataFrame()
-            df = df.rename(columns={
-                "ann_date": "date",
-                "end_date": "report_date",
-            })
+            df = df.rename(
+                columns={
+                    "ann_date": "date",
+                    "end_date": "report_date",
+                }
+            )
             if "date" in df.columns:
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
@@ -790,11 +928,17 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_analyst_forecast for {symbol}: {e}")
             return pd.DataFrame()
 
-    def get_shareholder_data(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_shareholder_data(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
-            df = self._pro.stk_holdernum(ts_code=ts_symbol, start_date=self._normalize_date(start_date), end_date=self._normalize_date(end_date))
+            df = self._pro.stk_holdernum(
+                ts_code=ts_symbol,
+                start_date=self._normalize_date(start_date),
+                end_date=self._normalize_date(end_date),
+            )
             if df is None or df.empty:
                 return pd.DataFrame()
             if "trade_date" in df.columns:
@@ -807,7 +951,12 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_shareholder_data for {symbol}: {e}")
             return pd.DataFrame()
 
-    def get_macro_indicator(self, indicator_type: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_macro_indicator(
+        self,
+        indicator_type: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             indicator_map = {
@@ -824,25 +973,67 @@ class TushareDataSource(AbstractDataSource):
             }
             api_field = indicator_map.get(indicator_type.lower(), indicator_type)
             if api_field == "cpi":
-                df = self._pro.cpi(start_month=self._normalize_date(start_date)[:6] if start_date else None, end_month=self._normalize_date(end_date)[:6] if end_date else None)
+                df = self._pro.cpi(
+                    start_month=self._normalize_date(start_date)[:6]
+                    if start_date
+                    else None,
+                    end_month=self._normalize_date(end_date)[:6] if end_date else None,
+                )
             elif api_field == "ppi":
-                df = self._pro.ppi(start_month=self._normalize_date(start_date)[:6] if start_date else None, end_month=self._normalize_date(end_date)[:6] if end_date else None)
+                df = self._pro.ppi(
+                    start_month=self._normalize_date(start_date)[:6]
+                    if start_date
+                    else None,
+                    end_month=self._normalize_date(end_date)[:6] if end_date else None,
+                )
             elif api_field == "pmi":
-                df = self._pro.pmi(start_month=self._normalize_date(start_date)[:6] if start_date else None, end_month=self._normalize_date(end_date)[:6] if end_date else None)
+                df = self._pro.pmi(
+                    start_month=self._normalize_date(start_date)[:6]
+                    if start_date
+                    else None,
+                    end_month=self._normalize_date(end_date)[:6] if end_date else None,
+                )
             elif api_field == "shibor":
-                df = self._pro.shibor(start_date=self._normalize_date(start_date), end_date=self._normalize_date(end_date))
+                df = self._pro.shibor(
+                    start_date=self._normalize_date(start_date),
+                    end_date=self._normalize_date(end_date),
+                )
             elif api_field == "gdp":
-                df = self._pro.gdp(start_year=self._normalize_date(start_date)[:4] if start_date else None, end_year=self._normalize_date(end_date)[:4] if end_date else None)
+                df = self._pro.gdp(
+                    start_year=self._normalize_date(start_date)[:4]
+                    if start_date
+                    else None,
+                    end_year=self._normalize_date(end_date)[:4] if end_date else None,
+                )
             elif api_field == "m2":
-                df = self._pro.m2(start_month=self._normalize_date(start_date)[:6] if start_date else None, end_month=self._normalize_date(end_date)[:6] if end_date else None)
+                df = self._pro.m2(
+                    start_month=self._normalize_date(start_date)[:6]
+                    if start_date
+                    else None,
+                    end_month=self._normalize_date(end_date)[:6] if end_date else None,
+                )
             elif api_field == "tfinancing":
-                df = self._pro.tfinancing(start_month=self._normalize_date(start_date)[:6] if start_date else None, end_month=self._normalize_date(end_date)[:6] if end_date else None)
+                df = self._pro.tfinancing(
+                    start_month=self._normalize_date(start_date)[:6]
+                    if start_date
+                    else None,
+                    end_month=self._normalize_date(end_date)[:6] if end_date else None,
+                )
             elif api_field == "gold":
-                df = self._pro.gold(start_date=self._normalize_date(start_date), end_date=self._normalize_date(end_date))
+                df = self._pro.gold(
+                    start_date=self._normalize_date(start_date),
+                    end_date=self._normalize_date(end_date),
+                )
             elif api_field == "crude_oil":
-                df = self._pro.crude_oil(start_date=self._normalize_date(start_date), end_date=self._normalize_date(end_date))
+                df = self._pro.crude_oil(
+                    start_date=self._normalize_date(start_date),
+                    end_date=self._normalize_date(end_date),
+                )
             elif api_field == "currency":
-                df = self._pro.currency(start_date=self._normalize_date(start_date), end_date=self._normalize_date(end_date))
+                df = self._pro.currency(
+                    start_date=self._normalize_date(start_date),
+                    end_date=self._normalize_date(end_date),
+                )
             else:
                 return pd.DataFrame()
             if df is None or df.empty:
@@ -854,10 +1045,19 @@ class TushareDataSource(AbstractDataSource):
 
     # ==================== 6. 辅助数据 ====================
 
-    def get_trading_calendar(self, start_date: str | None = None, end_date: str | None = None, count: int | None = None) -> pd.DatetimeIndex:
+    def get_trading_calendar(
+        self,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
+    ) -> pd.DatetimeIndex:
         try:
             self._ensure_pro()
-            df = self._pro.trade_cal(exchange="SSE", start_date=self._normalize_date(start_date), end_date=self._normalize_date(end_date))
+            df = self._pro.trade_cal(
+                exchange="SSE",
+                start_date=self._normalize_date(start_date),
+                end_date=self._normalize_date(end_date),
+            )
             if df is None or df.empty:
                 return pd.DatetimeIndex([])
             trading_days = df[df["is_open"] == 1]["cal_date"]
@@ -874,7 +1074,9 @@ class TushareDataSource(AbstractDataSource):
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
-            df = self._pro.stock_basic(ts_code=ts_symbol, fields="ts_code,name,industry,list_date,delist_date")
+            df = self._pro.stock_basic(
+                ts_code=ts_symbol, fields="ts_code,name,industry,list_date,delist_date"
+            )
             if df is None or df.empty:
                 return {}
             row = df.iloc[0]
@@ -889,11 +1091,17 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_stock_info for {symbol}: {e}")
             return {}
 
-    def get_ah_premium(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_ah_premium(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
-            df = self._pro.ah_daily(ts_code=ts_symbol, start_date=self._normalize_date(start_date), end_date=self._normalize_date(end_date))
+            df = self._pro.ah_daily(
+                ts_code=ts_symbol,
+                start_date=self._normalize_date(start_date),
+                end_date=self._normalize_date(end_date),
+            )
             if df is None or df.empty:
                 return pd.DataFrame()
             if "trade_date" in df.columns:
@@ -906,11 +1114,17 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_ah_premium for {symbol}: {e}")
             return pd.DataFrame()
 
-    def get_margin_trading(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_margin_trading(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
-            df = self._pro.margin(ts_code=ts_symbol, start_date=self._normalize_date(start_date), end_date=self._normalize_date(end_date))
+            df = self._pro.margin(
+                ts_code=ts_symbol,
+                start_date=self._normalize_date(start_date),
+                end_date=self._normalize_date(end_date),
+            )
             if df is None or df.empty:
                 return pd.DataFrame()
             if "trade_date" in df.columns:
@@ -942,13 +1156,17 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_dragon_tiger_list for {date}: {e}")
             return pd.DataFrame()
 
-    def get_dragon_tiger_summary(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_dragon_tiger_summary(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
             norm_start = self._normalize_date(start_date) if start_date else None
             norm_end = self._normalize_date(end_date) if end_date else None
-            df = self._pro.top_list(ts_code=ts_symbol, start_date=norm_start, end_date=norm_end)
+            df = self._pro.top_list(
+                ts_code=ts_symbol, start_date=norm_start, end_date=norm_end
+            )
             if df is None or df.empty:
                 return pd.DataFrame()
             if "trade_date" in df.columns:
@@ -994,7 +1212,9 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_limit_down_pool for {date}: {e}")
             return pd.DataFrame()
 
-    def get_limit_stats(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_limit_stats(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             norm_start = self._normalize_date(start_date) if start_date else None
@@ -1011,7 +1231,9 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_limit_stats for {start_date}-{end_date}: {e}")
             return pd.DataFrame()
 
-    def get_limit_list(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_limit_list(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             norm_start = self._normalize_date(start_date) if start_date else None
@@ -1027,9 +1249,18 @@ class TushareDataSource(AbstractDataSource):
         except Exception as e:
             logger.error(f"get_limit_list for {symbol}: {e}")
             return pd.DataFrame()
-    def get_block_deal(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: return pd.DataFrame()
-    def get_block_deal_summary(self, date: str) -> pd.DataFrame: return pd.DataFrame()
-    def get_equity_pledge(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+
+    def get_block_deal(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_block_deal_summary(self, date: str) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_equity_pledge(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
@@ -1047,14 +1278,26 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_equity_pledge for {symbol}: {e}")
             return pd.DataFrame()
 
-    def get_restricted_release(self, symbol: str | None = None, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_restricted_release(
+        self,
+        symbol: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             if symbol is not None:
                 ts_symbol = self._normalize_symbol(symbol)
-                df = self._pro.shares_chg(ts_code=ts_symbol, start_date=self._normalize_date(start_date), end_date=self._normalize_date(end_date))
+                df = self._pro.shares_chg(
+                    ts_code=ts_symbol,
+                    start_date=self._normalize_date(start_date),
+                    end_date=self._normalize_date(end_date),
+                )
             else:
-                df = self._pro.shares_chg(start_date=self._normalize_date(start_date), end_date=self._normalize_date(end_date))
+                df = self._pro.shares_chg(
+                    start_date=self._normalize_date(start_date),
+                    end_date=self._normalize_date(end_date),
+                )
             if df is None or df.empty:
                 return pd.DataFrame()
             if "trade_date" in df.columns:
@@ -1068,7 +1311,9 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_restricted_release for {symbol}: {e}")
             return pd.DataFrame()
 
-    def get_goodwill_data(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_goodwill_data(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
@@ -1095,11 +1340,17 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_goodwill_data for {symbol}: {e}")
             return pd.DataFrame()
 
-    def get_repurchase_data(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_repurchase_data(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
-            df = self._pro.repurchase(ts_code=ts_symbol, start_date=self._normalize_date(start_date), end_date=self._normalize_date(end_date))
+            df = self._pro.repurchase(
+                ts_code=ts_symbol,
+                start_date=self._normalize_date(start_date),
+                end_date=self._normalize_date(end_date),
+            )
             if df is None or df.empty:
                 return pd.DataFrame()
             if "ann_date" in df.columns:
@@ -1113,7 +1364,9 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_repurchase_data for {symbol}: {e}")
             return pd.DataFrame()
 
-    def get_performance_forecast(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_performance_forecast(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
@@ -1135,7 +1388,9 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_performance_forecast for {symbol}: {e}")
             return pd.DataFrame()
 
-    def get_performance_express(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_performance_express(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
@@ -1156,13 +1411,18 @@ class TushareDataSource(AbstractDataSource):
         except Exception as e:
             logger.error(f"get_performance_express for {symbol}: {e}")
             return pd.DataFrame()
-    def get_institutional_research(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+
+    def get_institutional_research(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
             norm_start = self._normalize_date(start_date) if start_date else None
             norm_end = self._normalize_date(end_date) if end_date else None
-            df = self._pro.stk_surv(ts_code=ts_symbol, start_date=norm_start, end_date=norm_end)
+            df = self._pro.stk_surv(
+                ts_code=ts_symbol, start_date=norm_start, end_date=norm_end
+            )
             if df is None or df.empty:
                 return pd.DataFrame()
             if "trade_date" in df.columns:
@@ -1190,13 +1450,17 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_broker_recommend for {report_date}: {e}")
             return pd.DataFrame()
 
-    def get_chip_distribution(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_chip_distribution(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
             norm_start = self._normalize_date(start_date) if start_date else None
             norm_end = self._normalize_date(end_date) if end_date else None
-            df = self._pro.stk_chipinfo(ts_code=ts_symbol, start_date=norm_start, end_date=norm_end)
+            df = self._pro.stk_chipinfo(
+                ts_code=ts_symbol, start_date=norm_start, end_date=norm_end
+            )
             if df is None or df.empty:
                 return pd.DataFrame()
             if "trade_date" in df.columns:
@@ -1209,6 +1473,7 @@ class TushareDataSource(AbstractDataSource):
         except Exception as e:
             logger.error(f"get_chip_distribution for {symbol}: {e}")
             return pd.DataFrame()
+
     def get_concept_list(self) -> pd.DataFrame:
         try:
             self._ensure_pro()
@@ -1235,7 +1500,9 @@ class TushareDataSource(AbstractDataSource):
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
-            df = self._pro.stock_basic(ts_code=ts_symbol, fields="ts_code,name,industry")
+            df = self._pro.stock_basic(
+                ts_code=ts_symbol, fields="ts_code,name,industry"
+            )
             if df is None or df.empty:
                 return {}
             row = df.iloc[0]
@@ -1264,6 +1531,7 @@ class TushareDataSource(AbstractDataSource):
         except Exception as e:
             logger.error(f"get_name_history for {symbol}: {e}")
             return pd.DataFrame()
+
     def get_st_stocks(self) -> list[str]:
         try:
             self._ensure_pro()
@@ -1300,11 +1568,21 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_etf_list: {e}")
             return pd.DataFrame()
 
-    def get_etf_hist(self, symbol: str, start_date: str | None = None, end_date: str | None = None, count: int | None = None) -> pd.DataFrame:
+    def get_etf_hist(
+        self,
+        symbol: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
-            df = self._pro.fund_nav(ts_code=ts_symbol, start_date=self._normalize_date(start_date), end_date=self._normalize_date(end_date))
+            df = self._pro.fund_nav(
+                ts_code=ts_symbol,
+                start_date=self._normalize_date(start_date),
+                end_date=self._normalize_date(end_date),
+            )
             if df is None or df.empty:
                 return pd.DataFrame()
             if "nav_date" in df.columns:
@@ -1320,11 +1598,17 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_etf_hist for {symbol}: {e}")
             return pd.DataFrame()
 
-    def get_fund_nav(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_fund_nav(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
-            df = self._pro.fund_nav(ts_code=ts_symbol, start_date=self._normalize_date(start_date), end_date=self._normalize_date(end_date))
+            df = self._pro.fund_nav(
+                ts_code=ts_symbol,
+                start_date=self._normalize_date(start_date),
+                end_date=self._normalize_date(end_date),
+            )
             if df is None or df.empty:
                 return pd.DataFrame()
             if "nav_date" in df.columns:
@@ -1349,7 +1633,9 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_option_list: {e}")
             return pd.DataFrame()
 
-    def get_option_hist(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_option_hist(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             df = self._pro.opt_daily(
@@ -1381,7 +1667,9 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_convert_bond_list: {e}")
             return pd.DataFrame()
 
-    def get_convert_bond_hist(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_convert_bond_hist(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             df = self._pro.cb_daily(
@@ -1430,7 +1718,10 @@ class TushareDataSource(AbstractDataSource):
         except Exception as e:
             logger.error(f"get_lof_list: {e}")
             return pd.DataFrame()
-    def get_cpi_data(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+
+    def get_cpi_data(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             start_month = self._normalize_date(start_date)[:6] if start_date else None
@@ -1443,7 +1734,9 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_cpi_data: {e}")
             return pd.DataFrame()
 
-    def get_ppi_data(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_ppi_data(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             start_month = self._normalize_date(start_date)[:6] if start_date else None
@@ -1456,7 +1749,9 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_ppi_data: {e}")
             return pd.DataFrame()
 
-    def get_pmi_index(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_pmi_index(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             start_month = self._normalize_date(start_date)[:6] if start_date else None
@@ -1469,7 +1764,9 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_pmi_index: {e}")
             return pd.DataFrame()
 
-    def get_m2_supply(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_m2_supply(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             start_month = self._normalize_date(start_date)[:6] if start_date else None
@@ -1482,7 +1779,9 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_m2_supply: {e}")
             return pd.DataFrame()
 
-    def get_gdp(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_gdp(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             start_year = self._normalize_date(start_date)[:4] if start_date else None
@@ -1495,10 +1794,15 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_gdp: {e}")
             return pd.DataFrame()
 
-    def get_gold_price(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_gold_price(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
-            df = self._pro.gold(start_date=self._normalize_date(start_date), end_date=self._normalize_date(end_date))
+            df = self._pro.gold(
+                start_date=self._normalize_date(start_date),
+                end_date=self._normalize_date(end_date),
+            )
             if df is None or df.empty:
                 return pd.DataFrame()
             return df
@@ -1506,10 +1810,15 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_gold_price: {e}")
             return pd.DataFrame()
 
-    def get_crude_oil(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_crude_oil(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
-            df = self._pro.crude_oil(start_date=self._normalize_date(start_date), end_date=self._normalize_date(end_date))
+            df = self._pro.crude_oil(
+                start_date=self._normalize_date(start_date),
+                end_date=self._normalize_date(end_date),
+            )
             if df is None or df.empty:
                 return pd.DataFrame()
             return df
@@ -1517,10 +1826,15 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_crude_oil: {e}")
             return pd.DataFrame()
 
-    def get_shibor_rate(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_shibor_rate(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
-            df = self._pro.shibor(start_date=self._normalize_date(start_date), end_date=self._normalize_date(end_date))
+            df = self._pro.shibor(
+                start_date=self._normalize_date(start_date),
+                end_date=self._normalize_date(end_date),
+            )
             if df is None or df.empty:
                 return pd.DataFrame()
             return df
@@ -1528,7 +1842,9 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_shibor_rate: {e}")
             return pd.DataFrame()
 
-    def get_social_financing(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_social_financing(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             start_month = self._normalize_date(start_date)[:6] if start_date else None
@@ -1541,10 +1857,15 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_social_financing: {e}")
             return pd.DataFrame()
 
-    def get_foreign_trade(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_foreign_trade(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
-            df = self._pro.external(start_date=self._normalize_date(start_date), end_date=self._normalize_date(end_date))
+            df = self._pro.external(
+                start_date=self._normalize_date(start_date),
+                end_date=self._normalize_date(end_date),
+            )
             if df is None or df.empty:
                 return pd.DataFrame()
             return df
@@ -1552,10 +1873,15 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_foreign_trade: {e}")
             return pd.DataFrame()
 
-    def get_currency_exchange_rate(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_currency_exchange_rate(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
-            df = self._pro.currency(start_date=self._normalize_date(start_date), end_date=self._normalize_date(end_date))
+            df = self._pro.currency(
+                start_date=self._normalize_date(start_date),
+                end_date=self._normalize_date(end_date),
+            )
             if df is None or df.empty:
                 return pd.DataFrame()
             return df
@@ -1563,34 +1889,96 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_currency_exchange_rate: {e}")
             return pd.DataFrame()
 
-    def get_macro_series(self, indicators: list[str], start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_macro_series(
+        self,
+        indicators: list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             results = []
             for indicator in indicators:
                 indicator_lower = indicator.lower()
                 if indicator_lower == "cpi":
-                    df = self._pro.cpi(start_month=self._normalize_date(start_date)[:6] if start_date else None, end_month=self._normalize_date(end_date)[:6] if end_date else None)
+                    df = self._pro.cpi(
+                        start_month=self._normalize_date(start_date)[:6]
+                        if start_date
+                        else None,
+                        end_month=self._normalize_date(end_date)[:6]
+                        if end_date
+                        else None,
+                    )
                 elif indicator_lower == "ppi":
-                    df = self._pro.ppi(start_month=self._normalize_date(start_date)[:6] if start_date else None, end_month=self._normalize_date(end_date)[:6] if end_date else None)
+                    df = self._pro.ppi(
+                        start_month=self._normalize_date(start_date)[:6]
+                        if start_date
+                        else None,
+                        end_month=self._normalize_date(end_date)[:6]
+                        if end_date
+                        else None,
+                    )
                 elif indicator_lower == "pmi":
-                    df = self._pro.pmi(start_month=self._normalize_date(start_date)[:6] if start_date else None, end_month=self._normalize_date(end_date)[:6] if end_date else None)
+                    df = self._pro.pmi(
+                        start_month=self._normalize_date(start_date)[:6]
+                        if start_date
+                        else None,
+                        end_month=self._normalize_date(end_date)[:6]
+                        if end_date
+                        else None,
+                    )
                 elif indicator_lower == "m2":
-                    df = self._pro.m2(start_month=self._normalize_date(start_date)[:6] if start_date else None, end_month=self._normalize_date(end_date)[:6] if end_date else None)
+                    df = self._pro.m2(
+                        start_month=self._normalize_date(start_date)[:6]
+                        if start_date
+                        else None,
+                        end_month=self._normalize_date(end_date)[:6]
+                        if end_date
+                        else None,
+                    )
                 elif indicator_lower == "gdp":
-                    df = self._pro.gdp(start_year=self._normalize_date(start_date)[:4] if start_date else None, end_year=self._normalize_date(end_date)[:4] if end_date else None)
+                    df = self._pro.gdp(
+                        start_year=self._normalize_date(start_date)[:4]
+                        if start_date
+                        else None,
+                        end_year=self._normalize_date(end_date)[:4]
+                        if end_date
+                        else None,
+                    )
                 elif indicator_lower == "gold":
-                    df = self._pro.gold(start_date=self._normalize_date(start_date), end_date=self._normalize_date(end_date))
+                    df = self._pro.gold(
+                        start_date=self._normalize_date(start_date),
+                        end_date=self._normalize_date(end_date),
+                    )
                 elif indicator_lower == "crude_oil":
-                    df = self._pro.crude_oil(start_date=self._normalize_date(start_date), end_date=self._normalize_date(end_date))
+                    df = self._pro.crude_oil(
+                        start_date=self._normalize_date(start_date),
+                        end_date=self._normalize_date(end_date),
+                    )
                 elif indicator_lower == "shibor":
-                    df = self._pro.shibor(start_date=self._normalize_date(start_date), end_date=self._normalize_date(end_date))
+                    df = self._pro.shibor(
+                        start_date=self._normalize_date(start_date),
+                        end_date=self._normalize_date(end_date),
+                    )
                 elif indicator_lower == "social_financing":
-                    df = self._pro.tfinancing(start_month=self._normalize_date(start_date)[:6] if start_date else None, end_month=self._normalize_date(end_date)[:6] if end_date else None)
+                    df = self._pro.tfinancing(
+                        start_month=self._normalize_date(start_date)[:6]
+                        if start_date
+                        else None,
+                        end_month=self._normalize_date(end_date)[:6]
+                        if end_date
+                        else None,
+                    )
                 elif indicator_lower == "foreign_trade":
-                    df = self._pro.external(start_date=self._normalize_date(start_date), end_date=self._normalize_date(end_date))
+                    df = self._pro.external(
+                        start_date=self._normalize_date(start_date),
+                        end_date=self._normalize_date(end_date),
+                    )
                 elif indicator_lower == "currency":
-                    df = self._pro.currency(start_date=self._normalize_date(start_date), end_date=self._normalize_date(end_date))
+                    df = self._pro.currency(
+                        start_date=self._normalize_date(start_date),
+                        end_date=self._normalize_date(end_date),
+                    )
                 else:
                     continue
                 if df is not None and not df.empty:
@@ -1602,7 +1990,10 @@ class TushareDataSource(AbstractDataSource):
         except Exception as e:
             logger.error(f"get_macro_series: {e}")
             return pd.DataFrame()
-    def get_top_shareholders(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+
+    def get_top_shareholders(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
@@ -1627,7 +2018,9 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_top_shareholders for {symbol}: {e}")
             return pd.DataFrame()
 
-    def get_top10_float_shareholders(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_top10_float_shareholders(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
@@ -1652,7 +2045,9 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_top10_float_shareholders for {symbol}: {e}")
             return pd.DataFrame()
 
-    def get_institution_holdings(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_institution_holdings(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
@@ -1673,7 +2068,9 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_institution_holdings for {symbol}: {e}")
             return pd.DataFrame()
 
-    def get_shareholder_changes(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_shareholder_changes(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
@@ -1698,138 +2095,247 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_shareholder_changes for {symbol}: {e}")
             return pd.DataFrame()
 
-
     # ==================== 13. 补充方法 ====================
 
-    def get_stock_weekly(self, symbol: str | list[str], start_date: str | None = None, end_date: str | None = None, count: int | None = None, adjust: AdjustType = "qfq") -> pd.DataFrame | dict[str, pd.DataFrame]:
+    def get_stock_weekly(
+        self,
+        symbol: str | list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
+        adjust: AdjustType = "qfq",
+    ) -> pd.DataFrame | dict[str, pd.DataFrame]:
         if isinstance(symbol, list):
-            return {s: self.get_stock_weekly(s, start_date, end_date, count, adjust) for s in symbol}
+            return {
+                s: self.get_stock_weekly(s, start_date, end_date, count, adjust)
+                for s in symbol
+            }
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
             adj_map = {"qfq": "qfq", "hfq": "hfq", "none": ""}
             adj = adj_map.get(adjust, "qfq")
-            df = self._pro.weekly(ts_code=ts_symbol, start_date=self._normalize_date(start_date) if start_date else None, end_date=self._normalize_date(end_date) if end_date else None)
+            df = self._pro.weekly(
+                ts_code=ts_symbol,
+                start_date=self._normalize_date(start_date) if start_date else None,
+                end_date=self._normalize_date(end_date) if end_date else None,
+            )
             if df is None or df.empty:
                 return pd.DataFrame()
             df = df.rename(columns={"trade_date": "date", "vol": "volume"})
             if "date" in df.columns:
-                df["date"] = pd.to_datetime(df["date"]); df = df.set_index("date")
-            df.index = pd.DatetimeIndex(df.index); df = df.sort_index()
-            if count is not None: df = df.tail(count)
+                df["date"] = pd.to_datetime(df["date"])
+                df = df.set_index("date")
+            df.index = pd.DatetimeIndex(df.index)
+            df = df.sort_index()
+            if count is not None:
+                df = df.tail(count)
             return df
         except Exception as e:
-            logger.error(f"get_stock_weekly for {symbol}: {e}", exc_info=True); return pd.DataFrame()
+            logger.error(f"get_stock_weekly for {symbol}: {e}", exc_info=True)
+            return pd.DataFrame()
 
-    def get_stock_monthly(self, symbol: str | list[str], start_date: str | None = None, end_date: str | None = None, count: int | None = None, adjust: AdjustType = "qfq") -> pd.DataFrame | dict[str, pd.DataFrame]:
+    def get_stock_monthly(
+        self,
+        symbol: str | list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
+        adjust: AdjustType = "qfq",
+    ) -> pd.DataFrame | dict[str, pd.DataFrame]:
         if isinstance(symbol, list):
-            return {s: self.get_stock_monthly(s, start_date, end_date, count, adjust) for s in symbol}
+            return {
+                s: self.get_stock_monthly(s, start_date, end_date, count, adjust)
+                for s in symbol
+            }
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
             adj_map = {"qfq": "qfq", "hfq": "hfq", "none": ""}
             adj = adj_map.get(adjust, "qfq")
-            df = self._pro.monthly(ts_code=ts_symbol, start_date=self._normalize_date(start_date) if start_date else None, end_date=self._normalize_date(end_date) if end_date else None)
+            df = self._pro.monthly(
+                ts_code=ts_symbol,
+                start_date=self._normalize_date(start_date) if start_date else None,
+                end_date=self._normalize_date(end_date) if end_date else None,
+            )
             if df is None or df.empty:
                 return pd.DataFrame()
             df = df.rename(columns={"trade_date": "date", "vol": "volume"})
             if "date" in df.columns:
-                df["date"] = pd.to_datetime(df["date"]); df = df.set_index("date")
-            df.index = pd.DatetimeIndex(df.index); df = df.sort_index()
-            if count is not None: df = df.tail(count)
+                df["date"] = pd.to_datetime(df["date"])
+                df = df.set_index("date")
+            df.index = pd.DatetimeIndex(df.index)
+            df = df.sort_index()
+            if count is not None:
+                df = df.tail(count)
             return df
         except Exception as e:
-            logger.error(f"get_stock_monthly for {symbol}: {e}", exc_info=True); return pd.DataFrame()
+            logger.error(f"get_stock_monthly for {symbol}: {e}", exc_info=True)
+            return pd.DataFrame()
 
-    def get_index_weekly(self, symbol: str, start_date: str | None = None, end_date: str | None = None, count: int | None = None) -> pd.DataFrame:
+    def get_index_weekly(
+        self,
+        symbol: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
-            df = self._pro.index_weekly(ts_code=ts_symbol, start_date=self._normalize_date(start_date) if start_date else None, end_date=self._normalize_date(end_date) if end_date else None)
-            if df is None or df.empty: return pd.DataFrame()
+            df = self._pro.index_weekly(
+                ts_code=ts_symbol,
+                start_date=self._normalize_date(start_date) if start_date else None,
+                end_date=self._normalize_date(end_date) if end_date else None,
+            )
+            if df is None or df.empty:
+                return pd.DataFrame()
             df = df.rename(columns={"trade_date": "date", "vol": "volume"})
             if "date" in df.columns:
-                df["date"] = pd.to_datetime(df["date"]); df = df.set_index("date")
-            df.index = pd.DatetimeIndex(df.index); df = df.sort_index()
-            if count is not None: df = df.tail(count)
+                df["date"] = pd.to_datetime(df["date"])
+                df = df.set_index("date")
+            df.index = pd.DatetimeIndex(df.index)
+            df = df.sort_index()
+            if count is not None:
+                df = df.tail(count)
             return df
         except Exception as e:
-            logger.error(f"get_index_weekly for {symbol}: {e}", exc_info=True); return pd.DataFrame()
+            logger.error(f"get_index_weekly for {symbol}: {e}", exc_info=True)
+            return pd.DataFrame()
 
-    def get_index_monthly(self, symbol: str, start_date: str | None = None, end_date: str | None = None, count: int | None = None) -> pd.DataFrame:
+    def get_index_monthly(
+        self,
+        symbol: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
-            df = self._pro.index_monthly(ts_code=ts_symbol, start_date=self._normalize_date(start_date) if start_date else None, end_date=self._normalize_date(end_date) if end_date else None)
-            if df is None or df.empty: return pd.DataFrame()
+            df = self._pro.index_monthly(
+                ts_code=ts_symbol,
+                start_date=self._normalize_date(start_date) if start_date else None,
+                end_date=self._normalize_date(end_date) if end_date else None,
+            )
+            if df is None or df.empty:
+                return pd.DataFrame()
             df = df.rename(columns={"trade_date": "date", "vol": "volume"})
             if "date" in df.columns:
-                df["date"] = pd.to_datetime(df["date"]); df = df.set_index("date")
-            df.index = pd.DatetimeIndex(df.index); df = df.sort_index()
-            if count is not None: df = df.tail(count)
+                df["date"] = pd.to_datetime(df["date"])
+                df = df.set_index("date")
+            df.index = pd.DatetimeIndex(df.index)
+            df = df.sort_index()
+            if count is not None:
+                df = df.tail(count)
             return df
         except Exception as e:
-            logger.error(f"get_index_monthly for {symbol}: {e}", exc_info=True); return pd.DataFrame()
+            logger.error(f"get_index_monthly for {symbol}: {e}", exc_info=True)
+            return pd.DataFrame()
 
-    def get_adj_factor(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_adj_factor(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
-            df = self._pro.adj_factor(ts_code=ts_symbol, start_date=self._normalize_date(start_date) if start_date else None, end_date=self._normalize_date(end_date) if end_date else None)
-            if df is None or df.empty: return pd.DataFrame()
+            df = self._pro.adj_factor(
+                ts_code=ts_symbol,
+                start_date=self._normalize_date(start_date) if start_date else None,
+                end_date=self._normalize_date(end_date) if end_date else None,
+            )
+            if df is None or df.empty:
+                return pd.DataFrame()
             df = df.rename(columns={"trade_date": "date"})
             if "date" in df.columns:
-                df["date"] = pd.to_datetime(df["date"]); df = df.set_index("date")
-            df.index = pd.DatetimeIndex(df.index); df = df.sort_index()
+                df["date"] = pd.to_datetime(df["date"])
+                df = df.set_index("date")
+            df.index = pd.DatetimeIndex(df.index)
+            df = df.sort_index()
             return df
         except Exception as e:
-            logger.error(f"get_adj_factor for {symbol}: {e}", exc_info=True); return pd.DataFrame()
+            logger.error(f"get_adj_factor for {symbol}: {e}", exc_info=True)
+            return pd.DataFrame()
 
     def get_index_weight(self, index_symbol: str, date: str) -> pd.DataFrame:
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(index_symbol)
-            df = self._pro.index_weight(index_code=ts_symbol, start_date=self._normalize_date(date) if date else None, end_date=self._normalize_date(date) if date else None)
-            if df is None or df.empty: return pd.DataFrame()
+            df = self._pro.index_weight(
+                index_code=ts_symbol,
+                start_date=self._normalize_date(date) if date else None,
+                end_date=self._normalize_date(date) if date else None,
+            )
+            if df is None or df.empty:
+                return pd.DataFrame()
             if "trade_date" in df.columns:
                 df = df.rename(columns={"trade_date": "date"})
-                df["date"] = pd.to_datetime(df["date"]); df = df.set_index("date")
-            df.index = pd.DatetimeIndex(df.index); df = df.sort_index()
+                df["date"] = pd.to_datetime(df["date"])
+                df = df.set_index("date")
+            df.index = pd.DatetimeIndex(df.index)
+            df = df.sort_index()
             return df
         except Exception as e:
-            logger.error(f"get_index_weight for {index_symbol}: {e}", exc_info=True); return pd.DataFrame()
+            logger.error(f"get_index_weight for {index_symbol}: {e}", exc_info=True)
+            return pd.DataFrame()
 
-    def get_audit_opinion(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_audit_opinion(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
-            df = self._pro.fina_audit(ts_code=ts_symbol, start_date=self._normalize_date(start_date) if start_date else None, end_date=self._normalize_date(end_date) if end_date else None)
-            if df is None or df.empty: return pd.DataFrame()
-            if "ann_date" in df.columns: df = df.rename(columns={"ann_date": "date"})
-            if "end_date" in df.columns: df = df.rename(columns={"end_date": "report_date"})
+            df = self._pro.fina_audit(
+                ts_code=ts_symbol,
+                start_date=self._normalize_date(start_date) if start_date else None,
+                end_date=self._normalize_date(end_date) if end_date else None,
+            )
+            if df is None or df.empty:
+                return pd.DataFrame()
+            if "ann_date" in df.columns:
+                df = df.rename(columns={"ann_date": "date"})
+            if "end_date" in df.columns:
+                df = df.rename(columns={"end_date": "report_date"})
             if "date" in df.columns:
-                df["date"] = pd.to_datetime(df["date"]); df = df.set_index("date")
-            df.index = pd.DatetimeIndex(df.index); df = df.sort_index()
+                df["date"] = pd.to_datetime(df["date"])
+                df = df.set_index("date")
+            df.index = pd.DatetimeIndex(df.index)
+            df = df.sort_index()
             return df
         except Exception as e:
-            logger.error(f"get_audit_opinion for {symbol}: {e}", exc_info=True); return pd.DataFrame()
+            logger.error(f"get_audit_opinion for {symbol}: {e}", exc_info=True)
+            return pd.DataFrame()
 
-    def get_disclosure_date(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_disclosure_date(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
-            df = self._pro.disclosure(ts_code=ts_symbol, start_date=self._normalize_date(start_date) if start_date else None, end_date=self._normalize_date(end_date) if end_date else None)
-            if df is None or df.empty: return pd.DataFrame()
-            if "ann_date" in df.columns: df = df.rename(columns={"ann_date": "date"})
-            if "end_date" in df.columns: df = df.rename(columns={"end_date": "report_date"})
+            df = self._pro.disclosure(
+                ts_code=ts_symbol,
+                start_date=self._normalize_date(start_date) if start_date else None,
+                end_date=self._normalize_date(end_date) if end_date else None,
+            )
+            if df is None or df.empty:
+                return pd.DataFrame()
+            if "ann_date" in df.columns:
+                df = df.rename(columns={"ann_date": "date"})
+            if "end_date" in df.columns:
+                df = df.rename(columns={"end_date": "report_date"})
             if "date" in df.columns:
-                df["date"] = pd.to_datetime(df["date"]); df = df.set_index("date")
-            df.index = pd.DatetimeIndex(df.index); df = df.sort_index()
+                df["date"] = pd.to_datetime(df["date"])
+                df = df.set_index("date")
+            df.index = pd.DatetimeIndex(df.index)
+            df = df.sort_index()
             return df
         except Exception as e:
-            logger.error(f"get_disclosure_date for {symbol}: {e}", exc_info=True); return pd.DataFrame()
+            logger.error(f"get_disclosure_date for {symbol}: {e}", exc_info=True)
+            return pd.DataFrame()
 
-    def get_dividend_plan(self, symbol: str | None = None, year: str | None = None) -> pd.DataFrame:
+    def get_dividend_plan(
+        self, symbol: str | None = None, year: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             if symbol:
@@ -1837,86 +2343,132 @@ class TushareDataSource(AbstractDataSource):
                 df = self._pro.dividend(ts_code=ts_symbol)
             else:
                 df = self._pro.dividend()
-            if df is None or df.empty: return pd.DataFrame()
-            if "ann_date" in df.columns: df = df.rename(columns={"ann_date": "date"})
-            if "ex_date" in df.columns: df["ex_date"] = pd.to_datetime(df["ex_date"])
-            if "record_date" in df.columns: df["record_date"] = pd.to_datetime(df["record_date"])
-            if "cash_dvd_per_share" in df.columns: df = df.rename(columns={"cash_dvd_per_share": "cash_dividend"})
-            if "stk_dvd_ratio" in df.columns: df = df.rename(columns={"stk_dvd_ratio": "stock_dividend"})
+            if df is None or df.empty:
+                return pd.DataFrame()
+            if "ann_date" in df.columns:
+                df = df.rename(columns={"ann_date": "date"})
+            if "ex_date" in df.columns:
+                df["ex_date"] = pd.to_datetime(df["ex_date"])
+            if "record_date" in df.columns:
+                df["record_date"] = pd.to_datetime(df["record_date"])
+            if "cash_dvd_per_share" in df.columns:
+                df = df.rename(columns={"cash_dvd_per_share": "cash_dividend"})
+            if "stk_dvd_ratio" in df.columns:
+                df = df.rename(columns={"stk_dvd_ratio": "stock_dividend"})
             if "date" in df.columns:
-                df["date"] = pd.to_datetime(df["date"]); df = df.set_index("date")
+                df["date"] = pd.to_datetime(df["date"])
+                df = df.set_index("date")
             return df
         except Exception as e:
-            logger.error(f"get_dividend_plan for {symbol}: {e}", exc_info=True); return pd.DataFrame()
+            logger.error(f"get_dividend_plan for {symbol}: {e}", exc_info=True)
+            return pd.DataFrame()
 
     def get_management_holdings(self, symbol: str) -> pd.DataFrame:
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
             df = self._pro.stk_holdertrade(ts_code=ts_symbol)
-            if df is None or df.empty: return pd.DataFrame()
+            if df is None or df.empty:
+                return pd.DataFrame()
             if "ann_date" in df.columns:
                 df = df.rename(columns={"ann_date": "date"})
-                df["date"] = pd.to_datetime(df["date"]); df = df.set_index("date")
-            df.index = pd.DatetimeIndex(df.index); df = df.sort_index()
+                df["date"] = pd.to_datetime(df["date"])
+                df = df.set_index("date")
+            df.index = pd.DatetimeIndex(df.index)
+            df = df.sort_index()
             return df
         except Exception as e:
-            logger.error(f"get_management_holdings for {symbol}: {e}", exc_info=True); return pd.DataFrame()
+            logger.error(f"get_management_holdings for {symbol}: {e}", exc_info=True)
+            return pd.DataFrame()
 
-    def get_revenue_composition(self, symbol: str, report_date: str | None = None) -> pd.DataFrame:
+    def get_revenue_composition(
+        self, symbol: str, report_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
             df = self._pro.fina_mainbz(ts_code=ts_symbol)
-            if df is None or df.empty: return pd.DataFrame()
-            if "end_date" in df.columns: df = df.rename(columns={"end_date": "date"})
-            if "bz_item" in df.columns: df = df.rename(columns={"bz_item": "segment_name"})
-            if "bz_type" in df.columns: df = df.rename(columns={"bz_type": "segment_type"})
-            if "revenue" in df.columns: df = df.rename(columns={"revenue": "revenue"})
-            if "cost" in df.columns: df = df.rename(columns={"cost": "cost"})
-            if "profit" in df.columns: df = df.rename(columns={"profit": "profit"})
+            if df is None or df.empty:
+                return pd.DataFrame()
+            if "end_date" in df.columns:
+                df = df.rename(columns={"end_date": "date"})
+            if "bz_item" in df.columns:
+                df = df.rename(columns={"bz_item": "segment_name"})
+            if "bz_type" in df.columns:
+                df = df.rename(columns={"bz_type": "segment_type"})
+            if "revenue" in df.columns:
+                df = df.rename(columns={"revenue": "revenue"})
+            if "cost" in df.columns:
+                df = df.rename(columns={"cost": "cost"})
+            if "profit" in df.columns:
+                df = df.rename(columns={"profit": "profit"})
             if "date" in df.columns:
-                df["date"] = pd.to_datetime(df["date"]); df = df.set_index("date")
-            df.index = pd.DatetimeIndex(df.index); df = df.sort_index()
+                df["date"] = pd.to_datetime(df["date"])
+                df = df.set_index("date")
+            df.index = pd.DatetimeIndex(df.index)
+            df = df.sort_index()
             return df
         except Exception as e:
-            logger.error(f"get_revenue_composition for {symbol}: {e}", exc_info=True); return pd.DataFrame()
+            logger.error(f"get_revenue_composition for {symbol}: {e}", exc_info=True)
+            return pd.DataFrame()
 
-    def get_share_structure(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_share_structure(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
-            df = self._pro.balancesheet(ts_code=ts_symbol, start_date=self._normalize_date(start_date) if start_date else None, end_date=self._normalize_date(end_date) if end_date else None)
-            if df is None or df.empty: return pd.DataFrame()
+            df = self._pro.balancesheet(
+                ts_code=ts_symbol,
+                start_date=self._normalize_date(start_date) if start_date else None,
+                end_date=self._normalize_date(end_date) if end_date else None,
+            )
+            if df is None or df.empty:
+                return pd.DataFrame()
             if "end_date" in df.columns:
                 df = df.rename(columns={"end_date": "date"})
-                df["date"] = pd.to_datetime(df["date"]); df = df.set_index("date")
-            df.index = pd.DatetimeIndex(df.index); df = df.sort_index()
+                df["date"] = pd.to_datetime(df["date"])
+                df = df.set_index("date")
+            df.index = pd.DatetimeIndex(df.index)
+            df = df.sort_index()
             return df
         except Exception as e:
-            logger.error(f"get_share_structure for {symbol}: {e}", exc_info=True); return pd.DataFrame()
+            logger.error(f"get_share_structure for {symbol}: {e}", exc_info=True)
+            return pd.DataFrame()
 
-    def get_new_high_low_stat(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_new_high_low_stat(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         logger.warning("get_new_high_low_stat not available in Tushare Pro")
         return pd.DataFrame()
 
-    def get_below_net_asset_stat(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_below_net_asset_stat(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         logger.warning("get_below_net_asset_stat not available in Tushare Pro")
         return pd.DataFrame()
 
-    def get_stock_hot_rank(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_stock_hot_rank(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         logger.warning("get_stock_hot_rank not available in Tushare Pro")
         return pd.DataFrame()
 
-    def get_stock_comment(self, symbol: str | None = None, date: str | None = None) -> pd.DataFrame:
+    def get_stock_comment(
+        self, symbol: str | None = None, date: str | None = None
+    ) -> pd.DataFrame:
         logger.warning("get_stock_comment not available in Tushare Pro")
         return pd.DataFrame()
 
-    def get_technical_ranking(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_technical_ranking(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         logger.warning("get_technical_ranking not available in Tushare Pro")
         return pd.DataFrame()
 
-    def get_peer_comparison(self, symbol: str, comparison_type: str = "growth") -> pd.DataFrame:
+    def get_peer_comparison(
+        self, symbol: str, comparison_type: str = "growth"
+    ) -> pd.DataFrame:
         logger.warning("get_peer_comparison not available in Tushare Pro")
         return pd.DataFrame()
 
@@ -1932,7 +2484,12 @@ class TushareDataSource(AbstractDataSource):
         logger.warning("get_news_sources not available in Tushare Pro")
         return pd.DataFrame()
 
-    def get_news_data(self, source_id: str | None = None, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_news_data(
+        self,
+        source_id: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
         logger.warning("get_news_data not available in Tushare Pro")
         return pd.DataFrame()
 
@@ -1940,50 +2497,85 @@ class TushareDataSource(AbstractDataSource):
         try:
             self._ensure_pro()
             df = self._pro.index_daily()
-            if df is None or df.empty: return pd.DataFrame()
+            if df is None or df.empty:
+                return pd.DataFrame()
             df = df.rename(columns={"trade_date": "date", "pct_change": "change_pct"})
             if "date" in df.columns:
-                df["date"] = pd.to_datetime(df["date"]);
+                df["date"] = pd.to_datetime(df["date"])
                 latest = df["date"].max()
                 df = df[df["date"] == latest]
                 df = df.set_index("date")
             df.index = pd.DatetimeIndex(df.index).sort_values()
             return df
         except Exception as e:
-            logger.error(f"get_index_spot: {e}", exc_info=True); return pd.DataFrame()
+            logger.error(f"get_index_spot: {e}", exc_info=True)
+            return pd.DataFrame()
 
     def get_block_deal_summary(self, date: str) -> pd.DataFrame:
         try:
             self._ensure_pro()
-            df = self._pro.block_trade(start_date=self._normalize_date(date), end_date=self._normalize_date(date))
-            if df is None or df.empty: return pd.DataFrame()
-            summary = pd.DataFrame({
-                "date": [pd.Timestamp(date)],
-                "total_count": [len(df)],
-                "total_amount": [pd.to_numeric(df.get("amount", 0), errors="coerce").sum()],
-                "total_volume": [pd.to_numeric(df.get("volume", 0), errors="coerce").sum()],
-            })
+            df = self._pro.block_trade(
+                start_date=self._normalize_date(date),
+                end_date=self._normalize_date(date),
+            )
+            if df is None or df.empty:
+                return pd.DataFrame()
+            summary = pd.DataFrame(
+                {
+                    "date": [pd.Timestamp(date)],
+                    "total_count": [len(df)],
+                    "total_amount": [
+                        pd.to_numeric(df.get("amount", 0), errors="coerce").sum()
+                    ],
+                    "total_volume": [
+                        pd.to_numeric(df.get("volume", 0), errors="coerce").sum()
+                    ],
+                }
+            )
             return summary
         except Exception as e:
-            logger.error(f"get_block_deal_summary for {date}: {e}", exc_info=True); return pd.DataFrame()
+            logger.error(f"get_block_deal_summary for {date}: {e}", exc_info=True)
+            return pd.DataFrame()
 
-    def get_index_minute(self, symbol: str, freq: str = "5min", start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+    def get_index_minute(
+        self,
+        symbol: str,
+        freq: str = "5min",
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
-            freq_map = {"1min": "1", "5min": "5", "15min": "15", "30min": "30", "60min": "60"}
+            freq_map = {
+                "1min": "1",
+                "5min": "5",
+                "15min": "15",
+                "30min": "30",
+                "60min": "60",
+            }
             period = freq_map.get(freq, "5")
-            df = self._pro.index_minut(ts_code=ts_symbol, period=period, start_date=self._normalize_date(start_date), end_date=self._normalize_date(end_date))
-            if df is None or df.empty: return pd.DataFrame()
+            df = self._pro.index_minut(
+                ts_code=ts_symbol,
+                period=period,
+                start_date=self._normalize_date(start_date),
+                end_date=self._normalize_date(end_date),
+            )
+            if df is None or df.empty:
+                return pd.DataFrame()
             if "trade_time" in df.columns:
                 df = df.rename(columns={"trade_time": "date"})
-                df["date"] = pd.to_datetime(df["date"]); df = df.set_index("date")
-            df.index = pd.DatetimeIndex(df.index); df = df.sort_index()
+                df["date"] = pd.to_datetime(df["date"])
+                df = df.set_index("date")
+            df.index = pd.DatetimeIndex(df.index)
+            df = df.sort_index()
             return df
         except Exception as e:
-            logger.error(f"get_index_minute for {symbol}: {e}", exc_info=True); return pd.DataFrame()
+            logger.error(f"get_index_minute for {symbol}: {e}", exc_info=True)
+            return pd.DataFrame()
 
 
 def init_tushare_data_source() -> None:
     from .abstract_data_source import DataSourceContext
+
     DataSourceContext.set_data_source(TushareDataSource())

@@ -3,6 +3,7 @@
 Data source (read-only): data_cache/factors/ + data_cache/market_data/daily/stock_daily/
 Output: in-memory MultiIndex DataFrame (never written to disk).
 """
+
 from __future__ import annotations
 
 import logging
@@ -64,10 +65,12 @@ def build_explore_panel(
     if panel.empty:
         raise ValueError(f"No factor data found between {start_date} and {end_date}")
 
-    logger.info("Factor panel: %s rows, %d symbols, %d dates",
-                len(panel),
-                panel.index.get_level_values("symbol").nunique(),
-                panel.index.get_level_values("date").nunique())
+    logger.info(
+        "Factor panel: %s rows, %d symbols, %d dates",
+        len(panel),
+        panel.index.get_level_values("symbol").nunique(),
+        panel.index.get_level_values("date").nunique(),
+    )
 
     # ── Step 2: Load OHLCV columns from market data ───────────────────
     panel = _merge_ohlcv(panel, market_dir, start_date, end_date)
@@ -83,20 +86,27 @@ def build_explore_panel(
         panel = _limit_symbols(panel, max_symbols)
 
     # ── Step 4: Winsorize + standardize factor columns ─────────────────
-    all_factor_cols = [c for c in panel.columns if c not in {"date", "symbol", "returns"}]
+    all_factor_cols = [
+        c for c in panel.columns if c not in {"date", "symbol", "returns"}
+    ]
     if winsorize:
         _winsorize_panel(panel, all_factor_cols)
     if standardize:
         _standardize_panel(panel, all_factor_cols)
 
     # ── Step 5: Add forward returns ───────────────────────────────────
-    panel = _add_forward_returns(panel, market_dir, start_date, end_date, return_horizon)
+    panel = _add_forward_returns(
+        panel, market_dir, start_date, end_date, return_horizon
+    )
 
     n_sym = panel.index.get_level_values("symbol").nunique()
     n_dates = panel.index.get_level_values("date").nunique()
     logger.info(
         "Final explore panel: %s, %d symbols, %d dates, %d columns",
-        panel.shape, n_sym, n_dates, len(panel.columns),
+        panel.shape,
+        n_sym,
+        n_dates,
+        len(panel.columns),
     )
     return panel
 
@@ -148,21 +158,21 @@ def _load_factor_panel(
         user_set = set(factors)
         user_threshold = max(int(0.5 * n_dates), 1)
         selected = {
-            c for c, cnt in col_coverage.items()
+            c
+            for c, cnt in col_coverage.items()
             if c in user_set and cnt >= user_threshold
         }
     else:
         # Auto-select by coverage
-        selected = {
-            c for c, cnt in col_coverage.items()
-            if cnt >= coverage_threshold
-        }
+        selected = {c for c, cnt in col_coverage.items() if cnt >= coverage_threshold}
     selected -= FACTORS_TO_EXCLUDE
 
     available = sorted(selected)
     logger.info(
         "Factor coverage: %d columns pass threshold (≥%d/%d dates)",
-        len(available), coverage_threshold if factors is None else int(0.5 * n_dates), n_dates,
+        len(available),
+        coverage_threshold if factors is None else int(0.5 * n_dates),
+        n_dates,
     )
 
     frames = []
@@ -188,7 +198,9 @@ def _merge_ohlcv(
 ) -> pd.DataFrame:
     """Merge OHLCV columns from market data into the panel."""
     if not market_dir.exists():
-        logger.warning("Market data not found at %s — skipping OHLCV columns", market_dir)
+        logger.warning(
+            "Market data not found at %s — skipping OHLCV columns", market_dir
+        )
         return panel
 
     extra_end = pd.Timestamp(end_date) + pd.Timedelta(days=60)
@@ -197,11 +209,14 @@ def _merge_ohlcv(
     try:
         year_dirs = sorted(market_dir.iterdir())
         filtered = [
-            d for d in year_dirs
+            d
+            for d in year_dirs
             if d.is_dir() and start_date <= d.name.replace("date=", "") <= fetch_end
         ]
         if not filtered:
-            logger.warning("No market data files found in range %s → %s", start_date, fetch_end)
+            logger.warning(
+                "No market data files found in range %s → %s", start_date, fetch_end
+            )
             return panel
 
         paths = []
@@ -215,7 +230,9 @@ def _merge_ohlcv(
             return panel
 
         conn = duckdb.connect()
-        path_list = ", ".join(f"'{p.replace(chr(39), chr(39)+chr(39))}'" for p in paths)
+        path_list = ", ".join(
+            f"'{p.replace(chr(39), chr(39) + chr(39))}'" for p in paths
+        )
         ohlcv_df = conn.execute(
             f"SELECT symbol, date, {', '.join(OHLCV_COLUMNS)} "
             f"FROM read_parquet([{path_list}], union_by_name=true) "
@@ -234,7 +251,9 @@ def _merge_ohlcv(
         # Deduplicate index — market data can have duplicate (date, symbol) rows
         dup_count = ohlcv_df.index.duplicated().sum()
         if dup_count:
-            logger.warning("Removed %d duplicate (date, symbol) rows in OHLCV data", dup_count)
+            logger.warning(
+                "Removed %d duplicate (date, symbol) rows in OHLCV data", dup_count
+            )
             ohlcv_df = ohlcv_df[~ohlcv_df.index.duplicated(keep="last")]
 
         # Only keep OHLCV columns that actually exist in market data
@@ -248,7 +267,10 @@ def _merge_ohlcv(
             rename_map = {c: f"{c}_raw" for c in overlap}
             ohlcv_df = ohlcv_df.rename(columns=rename_map)
             ohlcv_actual_renamed = [rename_map.get(c, c) for c in ohlcv_actual]
-            logger.info("OHLCV column overlap detected — renamed %d columns with _raw suffix", len(overlap))
+            logger.info(
+                "OHLCV column overlap detected — renamed %d columns with _raw suffix",
+                len(overlap),
+            )
         else:
             ohlcv_actual_renamed = ohlcv_actual
 
@@ -280,7 +302,9 @@ def _limit_symbols(panel: pd.DataFrame, max_symbols: int) -> pd.DataFrame:
         logger.info("Limited to top %d symbols by market_cap", max_symbols)
     else:
         symbols = panel.index.get_level_values("symbol").unique()
-        chosen = set(np.random.choice(symbols, min(max_symbols, len(symbols)), replace=False))
+        chosen = set(
+            np.random.choice(symbols, min(max_symbols, len(symbols)), replace=False)
+        )
         panel = panel.loc[panel.index.get_level_values("symbol").isin(chosen)]
         logger.info("Randomly sampled %d symbols", max_symbols)
 
@@ -297,6 +321,7 @@ def _winsorize_panel(panel: pd.DataFrame, factor_cols: list[str]) -> None:
     if not cols:
         return
     for col in cols:
+
         def _clip(series: pd.Series) -> pd.Series:
             med = series.median()
             mad = (series - med).abs().median()
@@ -305,6 +330,7 @@ def _winsorize_panel(panel: pd.DataFrame, factor_cols: list[str]) -> None:
             upper = med + 3.0 * mad * 1.4826
             lower = med - 3.0 * mad * 1.4826
             return series.clip(lower, upper)
+
         panel[col] = panel.groupby("date")[col].transform(_clip)
 
 
@@ -314,12 +340,14 @@ def _standardize_panel(panel: pd.DataFrame, factor_cols: list[str]) -> None:
     if not cols:
         return
     for col in cols:
+
         def _zscore(series: pd.Series) -> pd.Series:
             mean = series.mean()
             std = series.std()
             if std < 1e-12:
                 return pd.Series(0.0, index=series.index)
             return (series - mean) / std
+
         panel[col] = panel.groupby("date")[col].transform(_zscore)
 
 
@@ -342,7 +370,8 @@ def _add_forward_returns(
     try:
         year_dirs = sorted(market_dir.iterdir())
         filtered = [
-            d for d in year_dirs
+            d
+            for d in year_dirs
             if d.is_dir() and start_date <= d.name.replace("date=", "") <= fetch_end
         ]
         if not filtered:
@@ -357,7 +386,9 @@ def _add_forward_returns(
                     paths.append(str(pf))
 
         conn = duckdb.connect()
-        path_list = ", ".join(f"'{p.replace(chr(39), chr(39)+chr(39))}'" for p in paths)
+        path_list = ", ".join(
+            f"'{p.replace(chr(39), chr(39) + chr(39))}'" for p in paths
+        )
         close_df = conn.execute(
             f"SELECT symbol, date, close FROM read_parquet([{path_list}], union_by_name=true) "
             f"WHERE close IS NOT NULL ORDER BY symbol, date"
@@ -377,7 +408,9 @@ def _add_forward_returns(
         before = len(close_df)
         close_df = close_df.drop_duplicates(subset=["symbol", "date"], keep="last")
         if len(close_df) < before:
-            logger.warning("Removed %d duplicate rows from close_df", before - len(close_df))
+            logger.warning(
+                "Removed %d duplicate rows from close_df", before - len(close_df)
+            )
 
         close_df["close_fwd"] = close_df.groupby("symbol")["close"].shift(-horizon)
         close_df["returns"] = close_df["close_fwd"] / close_df["close"] - 1.0

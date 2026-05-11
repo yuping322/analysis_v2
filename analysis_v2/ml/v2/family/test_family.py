@@ -82,9 +82,7 @@ class TestP5FamilyCompleteness:
                 else:
                     seen[factor] = family
 
-        assert len(overlaps) == 0, (
-            f"发现 {len(overlaps)} 个重叠因子: {overlaps}"
-        )
+        assert len(overlaps) == 0, f"发现 {len(overlaps)} 个重叠因子: {overlaps}"
 
     def test_no_omissions_all_factors_in_some_family(self) -> None:
         """P5: 无遗漏——ALL_FACTORS 中的每个因子都在某个家族中。
@@ -92,9 +90,7 @@ class TestP5FamilyCompleteness:
         **Validates: Requirements 3.5**
         """
         all_family_factors = set(
-            factor
-            for factors in FAMILY_MAP.values()
-            for factor in factors
+            factor for factors in FAMILY_MAP.values() for factor in factors
         )
         for factor in ALL_FACTORS:
             assert factor in all_family_factors, (
@@ -119,17 +115,13 @@ class TestP5FamilyCompleteness:
 
     @given(st.sampled_from(ALL_FACTORS))
     @settings(max_examples=50, deadline=5000)
-    def test_pbt_every_factor_belongs_to_exactly_one_family(
-        self, factor: str
-    ) -> None:
+    def test_pbt_every_factor_belongs_to_exactly_one_family(self, factor: str) -> None:
         """P5 PBT: 每个因子恰好属于一个家族。
 
         **Validates: Requirements 3.5**
         """
         families_containing_factor = [
-            family
-            for family, factors in FAMILY_MAP.items()
-            if factor in factors
+            family for family, factors in FAMILY_MAP.items() if factor in factors
         ]
         assert len(families_containing_factor) == 1, (
             f"因子 '{factor}' 属于 {len(families_containing_factor)} 个家族: "
@@ -154,9 +146,7 @@ class TestFamilyMapBasics:
 
         **Validates: Requirements 3.1**
         """
-        assert len(ALL_FACTORS) == 260, (
-            f"因子总数应为 260，实际为 {len(ALL_FACTORS)}"
-        )
+        assert len(ALL_FACTORS) == 260, f"因子总数应为 260，实际为 {len(ALL_FACTORS)}"
 
     def test_basics_family_has_37_factors(self) -> None:
         """basics 家族应有 37 个因子。
@@ -182,8 +172,15 @@ class TestFamilyMapBasics:
         **Validates: Requirements 3.1**
         """
         expected_families = {
-            "basics", "emotion", "growth", "momentum", "pershare",
-            "quality", "risk", "style", "technical",
+            "basics",
+            "emotion",
+            "growth",
+            "momentum",
+            "pershare",
+            "quality",
+            "risk",
+            "style",
+            "technical",
         }
         assert set(FAMILY_MAP.keys()) == expected_families, (
             f"家族集合不符：期望 {expected_families}，实际 {set(FAMILY_MAP.keys())}"
@@ -293,9 +290,7 @@ class TestEffectiveDimension:
         n = 5
         corr = np.eye(n)
         n_eff = compute_effective_dimension(corr)
-        assert abs(n_eff - n) < 1e-6, (
-            f"单位矩阵的有效维度应为 {n}，实际为 {n_eff:.6f}"
-        )
+        assert abs(n_eff - n) < 1e-6, f"单位矩阵的有效维度应为 {n}，实际为 {n_eff:.6f}"
 
     def test_all_ones_matrix_gives_dimension_one(self) -> None:
         """全 1 矩阵（完全共线因子）的有效维度应接近 1。
@@ -305,9 +300,7 @@ class TestEffectiveDimension:
         n = 5
         corr = np.ones((n, n))
         n_eff = compute_effective_dimension(corr)
-        assert abs(n_eff - 1.0) < 1e-6, (
-            f"全 1 矩阵的有效维度应为 1，实际为 {n_eff:.6f}"
-        )
+        assert abs(n_eff - 1.0) < 1e-6, f"全 1 矩阵的有效维度应为 1，实际为 {n_eff:.6f}"
 
     def test_effective_dimension_bounded_by_matrix_size(self) -> None:
         """有效维度应在 [1, K] 范围内。
@@ -320,9 +313,7 @@ class TestEffectiveDimension:
         A = rng.standard_normal((n, n))
         corr = np.corrcoef(A)
         n_eff = compute_effective_dimension(corr)
-        assert 1.0 <= n_eff <= n + 1e-6, (
-            f"有效维度 {n_eff:.4f} 超出范围 [1, {n}]"
-        )
+        assert 1.0 <= n_eff <= n + 1e-6, f"有效维度 {n_eff:.4f} 超出范围 [1, {n}]"
 
     def test_effective_dimension_decreases_with_correlation(self) -> None:
         """相关性越高，有效维度越低。
@@ -331,19 +322,23 @@ class TestEffectiveDimension:
         """
         n = 4
         # 低相关矩阵
-        low_corr = np.array([
-            [1.0, 0.1, 0.1, 0.1],
-            [0.1, 1.0, 0.1, 0.1],
-            [0.1, 0.1, 1.0, 0.1],
-            [0.1, 0.1, 0.1, 1.0],
-        ])
+        low_corr = np.array(
+            [
+                [1.0, 0.1, 0.1, 0.1],
+                [0.1, 1.0, 0.1, 0.1],
+                [0.1, 0.1, 1.0, 0.1],
+                [0.1, 0.1, 0.1, 1.0],
+            ]
+        )
         # 高相关矩阵
-        high_corr = np.array([
-            [1.0, 0.9, 0.9, 0.9],
-            [0.9, 1.0, 0.9, 0.9],
-            [0.9, 0.9, 1.0, 0.9],
-            [0.9, 0.9, 0.9, 1.0],
-        ])
+        high_corr = np.array(
+            [
+                [1.0, 0.9, 0.9, 0.9],
+                [0.9, 1.0, 0.9, 0.9],
+                [0.9, 0.9, 1.0, 0.9],
+                [0.9, 0.9, 0.9, 1.0],
+            ]
+        )
         n_eff_low = compute_effective_dimension(low_corr)
         n_eff_high = compute_effective_dimension(high_corr)
         assert n_eff_low > n_eff_high, (
@@ -380,9 +375,7 @@ class TestEffectiveDimension:
         A = rng.standard_normal((n, n))
         corr = np.corrcoef(A)
         n_eff = compute_effective_dimension(corr)
-        assert n_eff <= n + 1e-6, (
-            f"有效维度 {n_eff:.4f} 超过家族大小 {n}"
-        )
+        assert n_eff <= n + 1e-6, f"有效维度 {n_eff:.4f} 超过家族大小 {n}"
 
 
 # ===========================================================================
@@ -416,13 +409,15 @@ class TestDetectRedundantPairs:
             f2 = f1 * 0.95 + rng.standard_normal(n_stocks) * 0.1  # 高相关
             f3 = rng.standard_normal(n_stocks)  # 独立因子
             for i, stock in enumerate(stocks):
-                rows.append({
-                    "date": date,
-                    "stock_id": stock,
-                    "factor_high_corr_1": f1[i],
-                    "factor_high_corr_2": f2[i],
-                    "factor_independent": f3[i],
-                })
+                rows.append(
+                    {
+                        "date": date,
+                        "stock_id": stock,
+                        "factor_high_corr_1": f1[i],
+                        "factor_high_corr_2": f2[i],
+                        "factor_independent": f3[i],
+                    }
+                )
 
         return pd.DataFrame(rows)
 
@@ -455,18 +450,18 @@ class TestDetectRedundantPairs:
         rows = []
         for date in dates:
             for i, stock in enumerate(stocks):
-                rows.append({
-                    "date": date,
-                    "stock_id": stock,
-                    "f1": rng.standard_normal(),
-                    "f2": rng.standard_normal(),
-                    "f3": rng.standard_normal(),
-                })
+                rows.append(
+                    {
+                        "date": date,
+                        "stock_id": stock,
+                        "f1": rng.standard_normal(),
+                        "f2": rng.standard_normal(),
+                        "f3": rng.standard_normal(),
+                    }
+                )
         df = pd.DataFrame(rows)
         pairs = detect_redundant_pairs(df, ["f1", "f2", "f3"], threshold=0.8)
-        assert len(pairs) == 0, (
-            f"独立因子不应有冗余对，但检测到 {len(pairs)} 对"
-        )
+        assert len(pairs) == 0, f"独立因子不应有冗余对，但检测到 {len(pairs)} 对"
 
     def test_returns_empty_for_single_factor(self) -> None:
         """单因子不应有冗余对。

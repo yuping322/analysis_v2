@@ -17,13 +17,28 @@ from datetime import datetime, timedelta
 from unittest.mock import MagicMock
 
 # ── Mock missing modules BEFORE any project imports ──────────────
-_missing = ["akshare", "duckdb", "talib", "jk2bt", "ta", "openpyxl",
-            "sklearn", "joblib", "psutil", "requests",
-            "redis", "pymongo", "sqlalchemy", "clickhouse_driver",
-            "loguru", "tqdm"]
+_missing = [
+    "akshare",
+    "duckdb",
+    "talib",
+    "jk2bt",
+    "ta",
+    "openpyxl",
+    "sklearn",
+    "joblib",
+    "psutil",
+    "requests",
+    "redis",
+    "pymongo",
+    "sqlalchemy",
+    "clickhouse_driver",
+    "loguru",
+    "tqdm",
+]
 for m in _missing:
     if m not in sys.modules:
         sys.modules[m] = MagicMock()
+
 
 # numba
 class _NumbaMock:
@@ -31,7 +46,10 @@ class _NumbaMock:
     def njit(*a, **kw):
         def deco(f):
             return f
+
         return deco
+
+
 sys.modules["numba"] = _NumbaMock()
 
 # scipy
@@ -61,19 +79,45 @@ NUM_DAYS = 3
 FACTORS_PER_DAY = 20
 MIN_HISTORY = 120
 
+
 def get_trading_dates(start, end):
     holidays = {
-        "2025-01-01", "2025-01-28", "2025-01-29", "2025-01-30", "2025-01-31",
-        "2025-02-03", "2025-02-04",
-        "2025-04-04", "2025-05-01", "2025-05-02", "2025-05-05",
-        "2025-06-02", "2025-10-01", "2025-10-02", "2025-10-03", "2025-10-06", "2025-10-07", "2025-10-08",
-        "2026-01-01", "2026-01-02",
-        "2026-02-17", "2026-02-18", "2026-02-19", "2026-02-20",
-        "2026-04-06", "2026-04-07",
-        "2026-05-01", "2026-05-04", "2026-05-05",
+        "2025-01-01",
+        "2025-01-28",
+        "2025-01-29",
+        "2025-01-30",
+        "2025-01-31",
+        "2025-02-03",
+        "2025-02-04",
+        "2025-04-04",
+        "2025-05-01",
+        "2025-05-02",
+        "2025-05-05",
+        "2025-06-02",
+        "2025-10-01",
+        "2025-10-02",
+        "2025-10-03",
+        "2025-10-06",
+        "2025-10-07",
+        "2025-10-08",
+        "2026-01-01",
+        "2026-01-02",
+        "2026-02-17",
+        "2026-02-18",
+        "2026-02-19",
+        "2026-02-20",
+        "2026-04-06",
+        "2026-04-07",
+        "2026-05-01",
+        "2026-05-04",
+        "2026-05-05",
         "2026-06-19",
         "2026-09-25",
-        "2026-10-01", "2026-10-02", "2026-10-05", "2026-10-06", "2026-10-07",
+        "2026-10-01",
+        "2026-10-02",
+        "2026-10-05",
+        "2026-10-06",
+        "2026-10-07",
     }
     current = datetime.strptime(start, "%Y-%m-%d")
     end_dt = datetime.strptime(end, "%Y-%m-%d")
@@ -192,10 +236,12 @@ def run_validation():
     all_factor_names = sorted(FactorRegistry.list_factors())
     print(f"Total registered factors: {len(all_factor_names)}")
 
-    all_categories = sorted(set(
-        getattr(FactorRegistry.get(n), "category", "unknown")
-        for n in all_factor_names
-    ))
+    all_categories = sorted(
+        set(
+            getattr(FactorRegistry.get(n), "category", "unknown")
+            for n in all_factor_names
+        )
+    )
     preferred = [c for c in all_categories if c not in ("qlib", "alpha101", "alpha191")]
     preferred = preferred + ["qlib", "alpha101", "alpha191"]
 
@@ -207,13 +253,17 @@ def run_validation():
     DataSourceContext.set_data_source(ds)
 
     for day in selected_days:
-        factors = select_factors_by_category(all_factor_names, FACTORS_PER_DAY, preferred)
+        factors = select_factors_by_category(
+            all_factor_names, FACTORS_PER_DAY, preferred
+        )
         day_plans[day] = factors
         print(f"\nDay {day}: {len(factors)} factors selected")
 
         for factor_name in factors:
             factor_obj = FactorRegistry.get(factor_name)
-            category = getattr(factor_obj, "category", "unknown") if factor_obj else "unknown"
+            category = (
+                getattr(factor_obj, "category", "unknown") if factor_obj else "unknown"
+            )
 
             result_record = {
                 "factor": factor_name,
@@ -245,7 +295,9 @@ def run_validation():
 
             if isinstance(result, pd.Series):
                 result_record["details"]["length"] = len(result)
-                result_record["details"]["nan_ratio"] = round(float(result.isna().sum()) / max(len(result), 1), 4)
+                result_record["details"]["nan_ratio"] = round(
+                    float(result.isna().sum()) / max(len(result), 1), 4
+                )
                 non_nan = result.dropna()
                 if len(non_nan) > 0:
                     result_record["details"]["min"] = round(float(non_nan.min()), 6)
@@ -295,7 +347,9 @@ def run_validation():
     # Use the directory of this script to find the project root
     script_dir = os.path.dirname(os.path.abspath(__file__))
     project_root = os.path.dirname(script_dir)
-    report_path = os.path.join(project_root, "data_cache", "temp", "validation", f"factor-validation-{now}.md")
+    report_path = os.path.join(
+        project_root, "data_cache", "temp", "validation", f"factor-validation-{now}.md"
+    )
     os.makedirs(os.path.dirname(report_path), exist_ok=True)
 
     total = len(results)
@@ -336,7 +390,9 @@ def run_validation():
     for c, s in cat_stats.items():
         rate = s["fail"] / s["total"] * 100 if s["total"] > 0 else 0
         cat_fail_rates[c] = rate
-    problematic_cats = [(c, r) for c, r in sorted(cat_fail_rates.items(), key=lambda x: -x[1]) if r > 50]
+    problematic_cats = [
+        (c, r) for c, r in sorted(cat_fail_rates.items(), key=lambda x: -x[1]) if r > 50
+    ]
 
     error_patterns = defaultdict(list)
     for r in failed_factors:
@@ -349,7 +405,9 @@ def run_validation():
         f.write(f"**Execution Time:** {now}\n")
         f.write(f"**Random Seed:** {RANDOM_SEED}\n")
         f.write(f"**Date Range:** {DATE_START} ~ {DATE_END}\n")
-        f.write(f"**Sampling Plan:** {NUM_DAYS} trading days x {FACTORS_PER_DAY} factors/day = {NUM_DAYS * FACTORS_PER_DAY} total\n")
+        f.write(
+            f"**Sampling Plan:** {NUM_DAYS} trading days x {FACTORS_PER_DAY} factors/day = {NUM_DAYS * FACTORS_PER_DAY} total\n"
+        )
         f.write(f"**Test Symbol:** {SYMBOL}\n")
         f.write(f"**History Length:** {MIN_HISTORY} trading days\n")
         f.write("\n---\n\n")
@@ -358,9 +416,9 @@ def run_validation():
         f.write("| Metric | Value |\n")
         f.write("|--------|-------|\n")
         f.write(f"| Total Samples | {total} |\n")
-        f.write(f"| Passed | {passed} ({passed/total*100:.1f}%) |\n")
-        f.write(f"| Warned | {warned} ({warned/total*100:.1f}%) |\n")
-        f.write(f"| Failed | {failed} ({failed/total*100:.1f}%) |\n")
+        f.write(f"| Passed | {passed} ({passed / total * 100:.1f}%) |\n")
+        f.write(f"| Warned | {warned} ({warned / total * 100:.1f}%) |\n")
+        f.write(f"| Failed | {failed} ({failed / total * 100:.1f}%) |\n")
         f.write(f"| Pass Rate (incl. warnings) | {pass_rate:.1f}% |\n")
         f.write("\n")
 
@@ -377,7 +435,9 @@ def run_validation():
         for c in sorted(cat_stats.keys()):
             s = cat_stats[c]
             rate = (s["pass"] + s["warn"]) / s["total"] * 100 if s["total"] > 0 else 0
-            f.write(f"| {c} | {s['total']} | {s['pass']} | {s['warn']} | {s['fail']} | {rate:.1f}% |\n")
+            f.write(
+                f"| {c} | {s['total']} | {s['pass']} | {s['warn']} | {s['fail']} | {rate:.1f}% |\n"
+            )
         f.write("\n")
 
         if error_types:
@@ -440,7 +500,10 @@ def run_validation():
                 for w in r["warnings"]:
                     f.write(f"  - `{w}`\n")
                 if r.get("details"):
-                    details_str = json.dumps({k: v for k, v in r["details"].items() if k != "exception"}, default=str)
+                    details_str = json.dumps(
+                        {k: v for k, v in r["details"].items() if k != "exception"},
+                        default=str,
+                    )
                     f.write(f"- **Details:** {details_str}\n")
                 f.write("\n")
 
@@ -450,15 +513,21 @@ def run_validation():
         if problematic_cats:
             f.write("### 4.1 Problematic Categories (>50% failure rate)\n\n")
             for c, rate in problematic_cats:
-                f.write(f"- **{c}**: {rate:.0f}% failure rate "
-                        f"({cat_stats[c]['fail']}/{cat_stats[c]['total']})\n")
+                f.write(
+                    f"- **{c}**: {rate:.0f}% failure rate "
+                    f"({cat_stats[c]['fail']}/{cat_stats[c]['total']})\n"
+                )
             f.write("\n")
 
         if error_patterns:
             f.write("### 4.2 Recurring Error Patterns\n\n")
-            for pattern, factors in sorted(error_patterns.items(), key=lambda x: -len(x[1])):
-                f.write(f"- **{pattern}** ({len(factors)} factors): "
-                        f"{', '.join(factors[:5])}{'...' if len(factors) > 5 else ''}\n")
+            for pattern, factors in sorted(
+                error_patterns.items(), key=lambda x: -len(x[1])
+            ):
+                f.write(
+                    f"- **{pattern}** ({len(factors)} factors): "
+                    f"{', '.join(factors[:5])}{'...' if len(factors) > 5 else ''}\n"
+                )
             f.write("\n")
 
         f.write("---\n\n")
@@ -471,51 +540,67 @@ def run_validation():
         f.write("| Priority | Count | Action |\n")
         f.write("|----------|-------|--------|\n")
         if p0_count > 0:
-            f.write(f"| P0 (Critical) | {p0_count} | Fix immediately - crashes block all downstream usage |\n")
+            f.write(
+                f"| P0 (Critical) | {p0_count} | Fix immediately - crashes block all downstream usage |\n"
+            )
         if p1_count > 0:
-            f.write(f"| P1 (High) | {p1_count} | Fix soon - numerical errors produce incorrect signals |\n")
+            f.write(
+                f"| P1 (High) | {p1_count} | Fix soon - numerical errors produce incorrect signals |\n"
+            )
         if p2_count > 0:
-            f.write(f"| P2 (Medium) | {p2_count} | Plan fix - edge case handling improvements |\n")
+            f.write(
+                f"| P2 (Medium) | {p2_count} | Plan fix - edge case handling improvements |\n"
+            )
         f.write("\n")
 
         f.write("### 5.1 Specific Recommendations\n\n")
         rec_num = 1
         if problematic_cats:
             cat_names = ", ".join(c for c, _ in problematic_cats)
-            f.write(f"{rec_num}. **Review {cat_names} modules**: "
-                    f"These categories show systematic failures that likely stem from shared "
-                    f"implementation issues (missing data handling, incorrect talib calls, etc.)\n\n")
+            f.write(
+                f"{rec_num}. **Review {cat_names} modules**: "
+                f"These categories show systematic failures that likely stem from shared "
+                f"implementation issues (missing data handling, incorrect talib calls, etc.)\n\n"
+            )
             rec_num += 1
 
         if error_patterns.get("exception"):
-            f.write(f"{rec_num}. **Add try/except guards**: Multiple factors throw unhandled exceptions "
-                    f"when computing. Consider adding defensive error handling in the base compute path.\n\n")
+            f.write(
+                f"{rec_num}. **Add try/except guards**: Multiple factors throw unhandled exceptions "
+                f"when computing. Consider adding defensive error handling in the base compute path.\n\n"
+            )
             rec_num += 1
 
         if error_patterns.get("high_nan"):
-            f.write(f"{rec_num}. **Improve NaN handling**: High NaN ratios suggest lookback window "
-                    f"misalignment or division-by-zero scenarios that should be handled gracefully.\n\n")
+            f.write(
+                f"{rec_num}. **Improve NaN handling**: High NaN ratios suggest lookback window "
+                f"misalignment or division-by-zero scenarios that should be handled gracefully.\n\n"
+            )
             rec_num += 1
 
         if error_patterns.get("time_alignment"):
-            f.write(f"{rec_num}. **Fix date alignment**: Some factors return results with incorrect "
-                    f"end dates, indicating data fetch count vs. computation index mismatch.\n\n")
+            f.write(
+                f"{rec_num}. **Fix date alignment**: Some factors return results with incorrect "
+                f"end dates, indicating data fetch count vs. computation index mismatch.\n\n"
+            )
             rec_num += 1
 
         if not error_patterns and not problematic_cats:
-            f.write(f"{rec_num}. All sampled factors passed validation. Continue monitoring as new factors are added.\n\n")
+            f.write(
+                f"{rec_num}. All sampled factors passed validation. Continue monitoring as new factors are added.\n\n"
+            )
             rec_num += 1
 
         f.write("---\n\n")
         f.write("*Report generated automatically by factor validation script*\n")
         f.write(f"*Random seed: {RANDOM_SEED} - results are reproducible*\n")
 
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print("Validation complete!")
     print(f"  Total: {total}, Passed: {passed}, Warned: {warned}, Failed: {failed}")
     print(f"  Pass rate: {pass_rate:.1f}%")
     print(f"  Report: {report_path}")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
 
     return report_path, results
 

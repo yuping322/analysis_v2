@@ -4,6 +4,7 @@ Layer 9: Production Monitoring
 Monitors factor performance in production with IC decay detection,
 drift monitoring, and automated alerts.
 """
+
 from __future__ import annotations
 
 import logging
@@ -32,11 +33,15 @@ def calculate_transition_matrix(
     ts = time_series.dropna()
     quantiles = np.linspace(0, 1, n_bins + 1)
     bin_edges = [ts.quantile(q) for q in quantiles]
-    bin_labels = [f"Q{i+1}" for i in range(n_bins)]
+    bin_labels = [f"Q{i + 1}" for i in range(n_bins)]
 
-    binned = pd.cut(ts, bins=bin_edges, labels=False, include_lowest=True, duplicates="drop")
+    binned = pd.cut(
+        ts, bins=bin_edges, labels=False, include_lowest=True, duplicates="drop"
+    )
     binned_clean = binned.dropna()
-    effective_bins = min(n_bins, int(binned.nunique())) if binned is not None else n_bins
+    effective_bins = (
+        min(n_bins, int(binned.nunique())) if binned is not None else n_bins
+    )
 
     trans_counts = np.zeros((effective_bins, effective_bins))
     for i in range(len(binned_clean) - 1):
@@ -110,11 +115,13 @@ def analyze_seasonality(
     for peak in peaks[:5]:
         freq_val = pos_freqs[peak]
         if freq_val > 0:
-            dominant_periods.append({
-                "period_days": float(1.0 / freq_val),
-                "frequency": float(freq_val),
-                "power": float(pos_power[peak]),
-            })
+            dominant_periods.append(
+                {
+                    "period_days": float(1.0 / freq_val),
+                    "frequency": float(freq_val),
+                    "power": float(pos_power[peak]),
+                }
+            )
 
     return {
         "dominant_periods": dominant_periods,
@@ -131,7 +138,7 @@ class FactorMonitor:
     def __init__(
         self,
         alert_thresholds: dict[str, Any] | None = None,
-        lookback_window: int = 63  # Trading days
+        lookback_window: int = 63,  # Trading days
     ):
         """
         Initialize factor monitor
@@ -160,10 +167,7 @@ class FactorMonitor:
         self.alert_handlers.append(handler)
 
     def monitor_ic_decay(
-        self,
-        factor_id: str,
-        ic_series: pd.Series,
-        baseline_window: int | None = None
+        self, factor_id: str, ic_series: pd.Series, baseline_window: int | None = None
     ) -> MonitoringAlert | None:
         """
         Monitor for IC decay
@@ -183,9 +187,11 @@ class FactorMonitor:
 
         # Calculate recent vs baseline IC
         recent_ic = ic_series.tail(self.lookback_window).mean()
-        baseline_ic = ic_series.tail(baseline_window).head(
-            baseline_window - self.lookback_window
-        ).mean()
+        baseline_ic = (
+            ic_series.tail(baseline_window)
+            .head(baseline_window - self.lookback_window)
+            .mean()
+        )
 
         if baseline_ic == 0:
             return None
@@ -201,7 +207,7 @@ class FactorMonitor:
                 current_value=decay_ratio,
                 threshold_value=self.alert_thresholds["ic_decay_ratio"],
                 timestamp=datetime.now().astimezone(),
-                action_required="Review factor construction and data sources"
+                action_required="Review factor construction and data sources",
             )
             self._trigger_alert(alert)
             return alert
@@ -209,9 +215,7 @@ class FactorMonitor:
         return None
 
     def monitor_coverage(
-        self,
-        factor_id: str,
-        coverage_series: pd.Series
+        self, factor_id: str, coverage_series: pd.Series
     ) -> MonitoringAlert | None:
         """
         Monitor factor coverage for significant drops
@@ -227,7 +231,9 @@ class FactorMonitor:
             return None
 
         recent_coverage = coverage_series.tail(self.lookback_window).mean()
-        baseline_coverage = coverage_series.head(len(coverage_series) - self.lookback_window).mean()
+        baseline_coverage = coverage_series.head(
+            len(coverage_series) - self.lookback_window
+        ).mean()
 
         coverage_drop = baseline_coverage - recent_coverage
 
@@ -240,7 +246,7 @@ class FactorMonitor:
                 current_value=coverage_drop,
                 threshold_value=self.alert_thresholds["coverage_drop_threshold"],
                 timestamp=datetime.now().astimezone(),
-                action_required="Investigate data source issues"
+                action_required="Investigate data source issues",
             )
             self._trigger_alert(alert)
             return alert
@@ -248,9 +254,7 @@ class FactorMonitor:
         return None
 
     def monitor_turnover(
-        self,
-        factor_id: str,
-        turnover_series: pd.Series
+        self, factor_id: str, turnover_series: pd.Series
     ) -> MonitoringAlert | None:
         """
         Monitor for abnormal turnover spikes
@@ -266,7 +270,9 @@ class FactorMonitor:
             return None
 
         recent_turnover = turnover_series.tail(self.lookback_window).mean()
-        baseline_turnover = turnover_series.head(len(turnover_series) - self.lookback_window).mean()
+        baseline_turnover = turnover_series.head(
+            len(turnover_series) - self.lookback_window
+        ).mean()
 
         if baseline_turnover == 0:
             return None
@@ -282,7 +288,7 @@ class FactorMonitor:
                 current_value=turnover_ratio,
                 threshold_value=self.alert_thresholds["turnover_spike_threshold"],
                 timestamp=datetime.now().astimezone(),
-                action_required="Check for data quality issues or regime changes"
+                action_required="Check for data quality issues or regime changes",
             )
             self._trigger_alert(alert)
             return alert
@@ -290,10 +296,7 @@ class FactorMonitor:
         return None
 
     def monitor_distribution_drift(
-        self,
-        factor_id: str,
-        current_values: pd.Series,
-        reference_values: pd.Series
+        self, factor_id: str, current_values: pd.Series, reference_values: pd.Series
     ) -> MonitoringAlert | None:
         """
         Monitor for distribution drift using Kolmogorov-Smirnov test
@@ -309,10 +312,7 @@ class FactorMonitor:
         from scipy.stats import ks_2samp
 
         try:
-            _stat, pvalue = ks_2samp(
-                current_values.dropna(),
-                reference_values.dropna()
-            )
+            _stat, pvalue = ks_2samp(current_values.dropna(), reference_values.dropna())
 
             if pvalue < self.alert_thresholds["distribution_drift_pvalue"]:
                 alert = MonitoringAlert(
@@ -323,7 +323,7 @@ class FactorMonitor:
                     current_value=pvalue,
                     threshold_value=self.alert_thresholds["distribution_drift_pvalue"],
                     timestamp=datetime.now().astimezone(),
-                    action_required="Retrain models or investigate data source changes"
+                    action_required="Retrain models or investigate data source changes",
                 )
                 self._trigger_alert(alert)
                 return alert
@@ -334,9 +334,7 @@ class FactorMonitor:
         return None
 
     def monitor_consecutive_losses(
-        self,
-        factor_id: str,
-        pnl_series: pd.Series
+        self, factor_id: str, pnl_series: pd.Series
     ) -> MonitoringAlert | None:
         """
         Monitor for excessive consecutive losses
@@ -375,7 +373,7 @@ class FactorMonitor:
                 current_value=max_consecutive_losses,
                 threshold_value=self.alert_thresholds["max_consecutive_losses"],
                 timestamp=datetime.now().astimezone(),
-                action_required="Immediate factor review and potential shutdown"
+                action_required="Immediate factor review and potential shutdown",
             )
             self._trigger_alert(alert)
             return alert
@@ -383,9 +381,7 @@ class FactorMonitor:
         return None
 
     def run_comprehensive_monitoring(
-        self,
-        factor_id: str,
-        monitoring_data: dict[str, pd.Series]
+        self, factor_id: str, monitoring_data: dict[str, pd.Series]
     ) -> list[MonitoringAlert]:
         """
         Run comprehensive monitoring suite
@@ -424,18 +420,23 @@ class FactorMonitor:
                 alerts.append(alert)
 
         # Distribution drift monitoring
-        if "current_values" in monitoring_data and "reference_values" in monitoring_data:
+        if (
+            "current_values" in monitoring_data
+            and "reference_values" in monitoring_data
+        ):
             alert = self.monitor_distribution_drift(
                 factor_id,
                 monitoring_data["current_values"],
-                monitoring_data["reference_values"]
+                monitoring_data["reference_values"],
             )
             if alert:
                 alerts.append(alert)
 
         # Consecutive losses monitoring
         if "pnl_series" in monitoring_data:
-            alert = self.monitor_consecutive_losses(factor_id, monitoring_data["pnl_series"])
+            alert = self.monitor_consecutive_losses(
+                factor_id, monitoring_data["pnl_series"]
+            )
             if alert:
                 alerts.append(alert)
 
@@ -450,8 +451,7 @@ class FactorMonitor:
                 logger.exception(f"Alert handler failed: {e}")
 
     def generate_monitoring_report(
-        self,
-        factors_data: dict[str, dict[str, pd.Series]]
+        self, factors_data: dict[str, dict[str, pd.Series]]
     ) -> pd.DataFrame:
         """
         Generate comprehensive monitoring report
@@ -471,17 +471,32 @@ class FactorMonitor:
                 "factor_id": factor_id,
                 "monitoring_date": datetime.now().astimezone(),
                 "alerts_count": len(alerts),
-                "alerts_critical": len([a for a in alerts if a.severity == AlertSeverity.CRITICAL]),
-                "alerts_warning": len([a for a in alerts if a.severity == AlertSeverity.WARNING]),
-                "alerts_info": len([a for a in alerts if a.severity == AlertSeverity.INFO]),
+                "alerts_critical": len(
+                    [a for a in alerts if a.severity == AlertSeverity.CRITICAL]
+                ),
+                "alerts_warning": len(
+                    [a for a in alerts if a.severity == AlertSeverity.WARNING]
+                ),
+                "alerts_info": len(
+                    [a for a in alerts if a.severity == AlertSeverity.INFO]
+                ),
             }
 
             # Add key metrics
-            if "ic_series" in monitoring_data and not monitoring_data["ic_series"].empty:
+            if (
+                "ic_series" in monitoring_data
+                and not monitoring_data["ic_series"].empty
+            ):
                 record["latest_ic"] = monitoring_data["ic_series"].iloc[-1]
-                record["ic_trend"] = monitoring_data["ic_series"].tail(20).mean() - monitoring_data["ic_series"].tail(40).head(20).mean()
+                record["ic_trend"] = (
+                    monitoring_data["ic_series"].tail(20).mean()
+                    - monitoring_data["ic_series"].tail(40).head(20).mean()
+                )
 
-            if "coverage_series" in monitoring_data and not monitoring_data["coverage_series"].empty:
+            if (
+                "coverage_series" in monitoring_data
+                and not monitoring_data["coverage_series"].empty
+            ):
                 record["latest_coverage"] = monitoring_data["coverage_series"].iloc[-1]
 
             report_records.append(record)
@@ -495,7 +510,7 @@ def log_alert_handler(alert: MonitoringAlert):
     level = {
         AlertSeverity.INFO: logging.INFO,
         AlertSeverity.WARNING: logging.WARNING,
-        AlertSeverity.CRITICAL: logging.CRITICAL
+        AlertSeverity.CRITICAL: logging.CRITICAL,
     }.get(alert.severity, logging.INFO)
 
     logger.log(level, f"FACTOR ALERT [{alert.factor_id}]: {alert.message}")

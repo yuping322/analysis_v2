@@ -1,6 +1,7 @@
 """
 Backfill historical strategy CSVs by running predictor on all weekly factor files.
 """
+
 from __future__ import annotations
 
 import logging
@@ -9,7 +10,9 @@ from pathlib import Path
 
 import pandas as pd
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger(__name__)
 
 # Ensure project root is on path
@@ -28,7 +31,7 @@ def backfill(data_dir: str | Path, strategy: str = "A"):
     count = 0
     for fpath in files:
         date_str = fpath.stem.replace("factors_", "").replace("_all", "")
-        logger.info(f"[{count+1}/{len(files)}] Processing {date_str}...")
+        logger.info(f"[{count + 1}/{len(files)}] Processing {date_str}...")
         try:
             df_a, df_b, df_c = run(fpath)
             if strategy == "A":
@@ -48,9 +51,11 @@ def backfill(data_dir: str | Path, strategy: str = "A"):
 
 if __name__ == "__main__":
     import argparse
+
     parser = argparse.ArgumentParser()
-    parser.add_argument("--data-dir", default=None,
-                        help="Path to weekly factor files directory")
+    parser.add_argument(
+        "--data-dir", default=None, help="Path to weekly factor files directory"
+    )
     parser.add_argument("--strategy", default="A", choices=["A", "B", "C"])
     args = parser.parse_args()
 
@@ -58,6 +63,7 @@ if __name__ == "__main__":
         data_dir = args.data_dir
     else:
         from analysis_v2.ml.v2.live.predictor import DATA_DIR
+
         data_dir = DATA_DIR
 
     backfill(data_dir, args.strategy)

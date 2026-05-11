@@ -1,4 +1,5 @@
 """Mining pipeline — integrate GA mining with evaluation pipeline."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -68,7 +69,7 @@ def mine_with_fdr(
         )
         if fdr_result is not None:
             n_rejected = getattr(fdr_result, "num_rejected", 0)
-            factors = factors[:max(n_rejected, 1)]
+            factors = factors[: max(n_rejected, 1)]
 
     if max_ic_correlation < 1.0 and len(factors) > 1:
         factors = _dedup_by_ic_correlation(
@@ -138,10 +139,12 @@ def _compute_ic_series(miner: GeneticMiner, expression: str) -> pd.Series | None
     if return_values is None:
         return None
 
-    aligned = pd.DataFrame({
-        "factor": factor_values,
-        "return": return_values,
-    }).dropna()
+    aligned = pd.DataFrame(
+        {
+            "factor": factor_values,
+            "return": return_values,
+        }
+    ).dropna()
 
     if len(aligned) < 25:
         return None
@@ -219,9 +222,18 @@ def mine_with_walk_forward(
         return_column=return_column,
         population_size=population_size,
         n_generations=n_generations,
-        **{k: v for k, v in config.items() if k in {
-            "cx_prob", "mut_prob", "max_depth", "early_stop_patience", "eval_sample_ratio",
-        }},
+        **{
+            k: v
+            for k, v in config.items()
+            if k
+            in {
+                "cx_prob",
+                "mut_prob",
+                "max_depth",
+                "early_stop_patience",
+                "eval_sample_ratio",
+            }
+        },
     )
     train_result = miner.run()
 

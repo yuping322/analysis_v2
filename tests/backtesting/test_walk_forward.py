@@ -1,4 +1,5 @@
 """Tests for walk-forward validation."""
+
 import pandas as pd
 
 from analysis_v2.backtesting.walk_forward import (

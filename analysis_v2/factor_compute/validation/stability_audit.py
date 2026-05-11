@@ -1,4 +1,5 @@
 """Factor stability audit — IC stability across time windows."""
+
 from __future__ import annotations
 
 import logging
@@ -24,18 +25,32 @@ def run_stability_audit() -> str:
     all_dates = sorted(store.list_dates())
 
     if len(all_dates) < 60:
-        report_lines.append(f"  Insufficient cache data: {len(all_dates)} dates (need >= 60)")
-        report_lines.append("  Run 'factor compute run' or 'factor compute pool' to populate cache first.")
+        report_lines.append(
+            f"  Insufficient cache data: {len(all_dates)} dates (need >= 60)"
+        )
+        report_lines.append(
+            "  Run 'factor compute run' or 'factor compute pool' to populate cache first."
+        )
         return "\n".join(report_lines)
 
-    report_lines.append(f"  Cache dates: {len(all_dates)}, range {all_dates[0]} ~ {all_dates[-1]}")
+    report_lines.append(
+        f"  Cache dates: {len(all_dates)}, range {all_dates[0]} ~ {all_dates[-1]}"
+    )
 
     # Pick factors that have dependencies (computable technical/fundamental)
     all_factors = FactorRegistry.list_factors()
-    computable = [f for f in all_factors
-                  if (hasattr(FactorRegistry.get(f), "dependencies") and FactorRegistry.get(f).dependencies)
-                  or (hasattr(FactorRegistry.get(f), "expression")
-                      and FactorRegistry.get(f).expression)]
+    computable = [
+        f
+        for f in all_factors
+        if (
+            hasattr(FactorRegistry.get(f), "dependencies")
+            and FactorRegistry.get(f).dependencies
+        )
+        or (
+            hasattr(FactorRegistry.get(f), "expression")
+            and FactorRegistry.get(f).expression
+        )
+    ]
     if not computable:
         report_lines.append("  No computable factors found.")
         return "\n".join(report_lines)
@@ -45,13 +60,15 @@ def run_stability_audit() -> str:
     # Split dates into 3 windows
     n = len(all_dates)
     windows = [
-        ("early",  all_dates[: n // 3]),
-        ("middle", all_dates[n // 3: 2 * n // 3]),
-        ("late",   all_dates[2 * n // 3:]),
+        ("early", all_dates[: n // 3]),
+        ("middle", all_dates[n // 3 : 2 * n // 3]),
+        ("late", all_dates[2 * n // 3 :]),
     ]
 
     report_lines.append("")
-    report_lines.append(f"  Sampling {len(sample)} factors across {len(windows)} windows")
+    report_lines.append(
+        f"  Sampling {len(sample)} factors across {len(windows)} windows"
+    )
     report_lines.append("")
 
     stable_count = 0
@@ -71,13 +88,21 @@ def run_stability_audit() -> str:
                                 rets = df["returns"].dropna()
                                 common = vals.index.intersection(rets.index)
                                 if len(common) > 10:
-                                    ic = vals.loc[common].rank().corr(rets.loc[common].rank())
+                                    ic = (
+                                        vals.loc[common]
+                                        .rank()
+                                        .corr(rets.loc[common].rank())
+                                    )
                                     ics.append(ic)
                 except Exception:
                     continue
 
             if ics:
-                ic_by_window[wname] = {"mean": np.mean(ics), "std": np.std(ics), "n": len(ics)}
+                ic_by_window[wname] = {
+                    "mean": np.mean(ics),
+                    "std": np.std(ics),
+                    "n": len(ics),
+                }
 
         if not ic_by_window:
             continue
@@ -92,12 +117,19 @@ def run_stability_audit() -> str:
 
         report_lines.append(
             f"  {fname:<30s} "
-            + " | ".join(f"{wn}: IC={ic_by_window[wn]['mean']:+.3f}" for wn in sorted(ic_by_window))
+            + " | ".join(
+                f"{wn}: IC={ic_by_window[wn]['mean']:+.3f}"
+                for wn in sorted(ic_by_window)
+            )
             + f"  stability={stability:.3f}"
         )
 
     report_lines.append("")
-    report_lines.append(f"  Stable (>0.5): {stable_count}  Unstable (<=0.5): {unstable_count}")
-    report_lines.append("  Status: STABLE" if unstable_count <= stable_count else "  Status: VOLATILE")
+    report_lines.append(
+        f"  Stable (>0.5): {stable_count}  Unstable (<=0.5): {unstable_count}"
+    )
+    report_lines.append(
+        "  Status: STABLE" if unstable_count <= stable_count else "  Status: VOLATILE"
+    )
 
     return "\n".join(report_lines)

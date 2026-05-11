@@ -1,4 +1,5 @@
 """评估报告生成：整合所有评估指标，输出结构化报告。"""
+
 from __future__ import annotations
 
 import json
@@ -73,15 +74,25 @@ def generate_daily_report(
     # ── 收益指标 ──────────────────────────────────────────────────────────────
     if "net_return" in performance.columns and len(performance) > 0:
         net_returns = performance.set_index("trade_date")["net_return"]
-        gross_returns = performance.set_index("trade_date").get("gross_return", net_returns)
+        gross_returns = performance.set_index("trade_date").get(
+            "gross_return", net_returns
+        )
 
-        report["performance"]["net"] = compute_all_metrics(net_returns, benchmark_returns)
-        report["performance"]["gross"] = compute_all_metrics(gross_returns, benchmark_returns)
+        report["performance"]["net"] = compute_all_metrics(
+            net_returns, benchmark_returns
+        )
+        report["performance"]["gross"] = compute_all_metrics(
+            gross_returns, benchmark_returns
+        )
 
         # 换手率统计
         if "turnover" in performance.columns:
-            report["performance"]["avg_daily_turnover"] = float(performance["turnover"].mean())
-            report["performance"]["avg_daily_cost"] = float(performance.get("cost", pd.Series([0])).mean())
+            report["performance"]["avg_daily_turnover"] = float(
+                performance["turnover"].mean()
+            )
+            report["performance"]["avg_daily_cost"] = float(
+                performance.get("cost", pd.Series([0])).mean()
+            )
 
         # 摘要
         net_metrics = report["performance"]["net"]
@@ -111,7 +122,9 @@ def generate_daily_report(
             report["ic_analysis"] = {
                 "mean_ic": float(ic_series.mean()),
                 "std_ic": float(ic_series.std()),
-                "icir": float(ic_series.mean() / ic_series.std()) if ic_series.std() > 0 else 0.0,
+                "icir": float(ic_series.mean() / ic_series.std())
+                if ic_series.std() > 0
+                else 0.0,
                 "positive_ic_rate": float((ic_series > 0).mean()),
                 "n_dates": len(ic_series),
             }

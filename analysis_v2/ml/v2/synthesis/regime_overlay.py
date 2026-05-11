@@ -85,6 +85,7 @@ class SoftRegimeOverlay:
         # 压缩 regime 指标为单一状态变量（PCA 第一主成分）
         try:
             from sklearn.decomposition import PCA
+
             pca = PCA(n_components=1)
             z = pca.fit_transform(regime_indicators.fillna(0).values).flatten()
             z_mean = float(np.mean(z))

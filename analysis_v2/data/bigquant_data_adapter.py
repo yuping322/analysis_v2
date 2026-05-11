@@ -45,9 +45,12 @@ def _get_cli_path() -> Path:
     if cli_path and os.path.exists(cli_path):
         return Path(cli_path)
 
-    skill_dir = os.path.dirname(os.path.dirname(os.path.dirname(
-        os.path.abspath(__file__))))
-    default_cli = os.path.join(skill_dir, "webcli", "data_source", "bigquant", "bigquant_data_cli.js")
+    skill_dir = os.path.dirname(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    )
+    default_cli = os.path.join(
+        skill_dir, "webcli", "data_source", "bigquant", "bigquant_data_cli.js"
+    )
     if os.path.exists(default_cli):
         return Path(default_cli)
 
@@ -82,6 +85,7 @@ def _run_cli(function_name: str, kwargs: dict) -> dict:
     try:
         result = subprocess.run(
             cmd,
+            check=False,
             capture_output=True,
             text=True,
             timeout=180,
@@ -100,7 +104,11 @@ def _run_cli(function_name: str, kwargs: dict) -> dict:
             return json.loads(output)
         except json.JSONDecodeError as e:
             logger.error(f"JSON parse error: {e}, output: {output[:200]}")
-            return {"error": f"JSON parse error: {e}", "output": output[:500], "function": function_name}
+            return {
+                "error": f"JSON parse error: {e}",
+                "output": output[:500],
+                "function": function_name,
+            }
 
     except subprocess.TimeoutExpired:
         return {"error": "CLI timeout (180s)", "function": function_name}

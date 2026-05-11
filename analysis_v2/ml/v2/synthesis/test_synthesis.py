@@ -2,6 +2,7 @@
 
 Covers tasks 5.1-5.4 (intra_family.py) and 6.1-6.4 (cross_family.py).
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -21,6 +22,7 @@ from v2.synthesis.intra_family import (
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
 
 def _make_panel(
     n_dates: int = 10,
@@ -84,6 +86,7 @@ def _make_family_scores(
 # ===========================================================================
 # Task 5.1 — equal_rank_score
 # ===========================================================================
+
 
 class TestEqualRankScore:
     """Tests for equal_rank_score (task 5.1)."""
@@ -157,22 +160,23 @@ class TestEqualRankScore:
 # Task 5.2 — ridge_family_score
 # ===========================================================================
 
+
 class TestRidgeFamilyScore:
     """Tests for ridge_family_score (task 5.2)."""
 
     def test_returns_series_with_multiindex(self):
         """Output must be a Series with (date, stock_id) MultiIndex."""
         df = _make_panel(n_dates=80, n_stocks=20, n_factors=3, label_signal=True)
-        score = ridge_family_score(df, ["f0", "f1", "f2"], "pchg",
-                                   min_train_periods=52, test_block=13, step=4)
+        score = ridge_family_score(
+            df, ["f0", "f1", "f2"], "pchg", min_train_periods=52, test_block=13, step=4
+        )
         assert isinstance(score, pd.Series)
         assert isinstance(score.index, pd.MultiIndex)
 
     def test_fallback_when_insufficient_data(self):
         """Falls back to equal_rank_score when data is too short."""
         df = _make_panel(n_dates=5, n_stocks=10, n_factors=2)
-        score = ridge_family_score(df, ["f0", "f1"], "pchg",
-                                   min_train_periods=52)
+        score = ridge_family_score(df, ["f0", "f1"], "pchg", min_train_periods=52)
         # Should return equal_rank_score fallback
         assert isinstance(score, pd.Series)
         assert len(score) == len(df)
@@ -184,9 +188,15 @@ class TestRidgeFamilyScore:
         training dates strictly before the test date (with embargo).
         """
         df = _make_panel(n_dates=80, n_stocks=15, n_factors=2, label_signal=True)
-        score = ridge_family_score(df, ["f0", "f1"], "pchg",
-                                   min_train_periods=52, test_block=13,
-                                   step=4, embargo=1)
+        score = ridge_family_score(
+            df,
+            ["f0", "f1"],
+            "pchg",
+            min_train_periods=52,
+            test_block=13,
+            step=4,
+            embargo=1,
+        )
         # All predicted dates should be after the minimum training period
         dates = sorted(df["date"].unique())
         min_test_date = dates[52 + 1]  # min_train + embargo + 1
@@ -203,14 +213,16 @@ class TestRidgeFamilyScore:
     def test_score_name(self):
         """Output Series should be named 'ridge_family_score' when OOF runs."""
         df = _make_panel(n_dates=80, n_stocks=20, n_factors=2, label_signal=True)
-        score = ridge_family_score(df, ["f0", "f1"], "pchg",
-                                   min_train_periods=52, test_block=13, step=4)
+        score = ridge_family_score(
+            df, ["f0", "f1"], "pchg", min_train_periods=52, test_block=13, step=4
+        )
         assert score.name in ("ridge_family_score", "equal_rank_score")
 
 
 # ===========================================================================
 # Task 5.3 — pc1_score_with_sign_anchor
 # ===========================================================================
+
 
 class TestPC1ScoreWithSignAnchor:
     """Tests for pc1_score_with_sign_anchor (task 5.3)."""
@@ -246,7 +258,8 @@ class TestPC1ScoreWithSignAnchor:
         df["f2"] = df["f0"] + np.random.default_rng(100).normal(0, 0.01, len(df))
 
         score = pc1_score_with_sign_anchor(
-            df, ["f0", "f1", "f2"],
+            df,
+            ["f0", "f1", "f2"],
             eigenvalue_ratio_threshold=1.5,
         )
         # Should not crash and should return valid scores
@@ -277,6 +290,7 @@ class TestPC1ScoreWithSignAnchor:
 # ===========================================================================
 # Task 5.4 — stack_family_scores_oof
 # ===========================================================================
+
 
 class TestStackFamilyScoresOOF:
     """Tests for stack_family_scores_oof (task 5.4)."""
@@ -310,9 +324,12 @@ class TestStackFamilyScoresOOF:
         df = _make_panel(n_dates=5, n_stocks=10, n_factors=2)
         eq = equal_rank_score(df, ["f0", "f1"])
         # Create ridge/pc1 with different index
-        ridge = pd.Series([1.0], index=pd.MultiIndex.from_tuples(
-            [(pd.Timestamp("2099-01-01"), "X")], names=["date", "stock_id"]
-        ))
+        ridge = pd.Series(
+            [1.0],
+            index=pd.MultiIndex.from_tuples(
+                [(pd.Timestamp("2099-01-01"), "X")], names=["date", "stock_id"]
+            ),
+        )
         pc1 = ridge.copy()
         label = df.set_index(["date", "stock_id"])["pchg"]
 
@@ -336,6 +353,7 @@ class TestStackFamilyScoresOOF:
 # Task 6.4 — predict_alpha_linear
 # ===========================================================================
 
+
 class TestPredictAlphaLinear:
     """Tests for predict_alpha_linear (task 6.4)."""
 
@@ -347,7 +365,9 @@ class TestPredictAlphaLinear:
         alpha = predict_alpha_linear(S, beta)
 
         expected = S["A"] * 0.5 + S["B"] * 0.3 + S["C"] * 0.2
-        pd.testing.assert_series_equal(alpha, expected.rename("alpha_linear"), check_names=True)
+        pd.testing.assert_series_equal(
+            alpha, expected.rename("alpha_linear"), check_names=True
+        )
 
     def test_output_index_matches_S(self):
         """Output index must match S's index."""
@@ -395,6 +415,7 @@ class TestPredictAlphaLinear:
 # ===========================================================================
 # Task 6.1 — CrossFamilyModel
 # ===========================================================================
+
 
 class TestCrossFamilyModel:
     """Tests for CrossFamilyModel (task 6.1)."""
@@ -451,6 +472,7 @@ class TestCrossFamilyModel:
 # Task 6.2 — Hyperparameter grid search
 # ===========================================================================
 
+
 class TestCrossFamilyModelHyperparams:
     """Tests for hyperparameter grid search (task 6.2)."""
 
@@ -493,6 +515,7 @@ class TestCrossFamilyModelHyperparams:
 # ===========================================================================
 # Task 6.3 — Weight constraints
 # ===========================================================================
+
 
 class TestCrossFamilyModelWeightConstraints:
     """Tests for weight constraints (task 6.3)."""

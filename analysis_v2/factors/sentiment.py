@@ -15,6 +15,7 @@
     ar = compute_factor("ar", "000001.XSHE")
     vmacd = compute_factor("vmacd", "000001.XSHE")
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -41,7 +42,9 @@ class ARFactor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
         window = 26
@@ -49,6 +52,7 @@ class ARFactor(FactorBase):
         ol = np.maximum(df["open"] - df["low"], 0.0001)
         result = ho.rolling(window=window).sum() / ol.rolling(window=window).sum() * 100
         return _trim_result(result, count)
+
 
 @FactorRegistry.register("a_arbr", aliases=["ARBR"])
 class ARBRFactor(FactorBase):
@@ -67,7 +71,9 @@ class ARBRFactor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
         window = 26
@@ -78,11 +84,16 @@ class ARBRFactor(FactorBase):
         hc = np.maximum(df["high"] - prev_close, 0)
         cl = np.maximum(prev_close - df["low"], 0)
         cl_safe = cl.replace(0, 1e-12)
-        br = hc.rolling(window=window).sum() / cl_safe.rolling(window=window).sum() * 100
+        br = (
+            hc.rolling(window=window).sum() / cl_safe.rolling(window=window).sum() * 100
+        )
         result = ar - br
         return _trim_result(result, count)
 
-@FactorRegistry.register("average_turnover_120d", aliases=["AVERAGE_TURNOVER_120D", "avg_turnover_120d"])
+
+@FactorRegistry.register(
+    "average_turnover_120d", aliases=["AVERAGE_TURNOVER_120D", "avg_turnover_120d"]
+)
 class AverageTurnover120dFactor(FactorBase):
     name = "average_turnover_120d"
     category = "sentiment"
@@ -99,7 +110,9 @@ class AverageTurnover120dFactor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
         if "turnover_rate" not in df.columns:
@@ -107,7 +120,10 @@ class AverageTurnover120dFactor(FactorBase):
         result = df["turnover_rate"].rolling(window=120).mean()
         return _trim_result(result, count)
 
-@FactorRegistry.register("average_turnover_20d", aliases=["AVERAGE_TURNOVER_20D", "avg_turnover_20d"])
+
+@FactorRegistry.register(
+    "average_turnover_20d", aliases=["AVERAGE_TURNOVER_20D", "avg_turnover_20d"]
+)
 class AverageTurnover20dFactor(FactorBase):
     name = "average_turnover_20d"
     category = "sentiment"
@@ -124,7 +140,9 @@ class AverageTurnover20dFactor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
         if "turnover_rate" not in df.columns:
@@ -132,7 +150,10 @@ class AverageTurnover20dFactor(FactorBase):
         result = df["turnover_rate"].rolling(window=20).mean()
         return _trim_result(result, count)
 
-@FactorRegistry.register("average_turnover_60d", aliases=["AVERAGE_TURNOVER_60D", "avg_turnover_60d"])
+
+@FactorRegistry.register(
+    "average_turnover_60d", aliases=["AVERAGE_TURNOVER_60D", "avg_turnover_60d"]
+)
 class AverageTurnover60dFactor(FactorBase):
     name = "average_turnover_60d"
     category = "sentiment"
@@ -149,7 +170,9 @@ class AverageTurnover60dFactor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
         if "turnover_rate" not in df.columns:
@@ -157,11 +180,14 @@ class AverageTurnover60dFactor(FactorBase):
         result = df["turnover_rate"].rolling(window=60).mean()
         return _trim_result(result, count)
 
+
 @FactorRegistry.register("br", aliases=["BR", "br_indicator"])
 class BRFactor(FactorBase):
     name = "br"
     category = "sentiment"
-    description = "意愿指标 = N日内(最高价-昨日收盘价)之和 / N日内(昨日收盘价-最低价)之和 * 100"
+    description = (
+        "意愿指标 = N日内(最高价-昨日收盘价)之和 / N日内(昨日收盘价-最低价)之和 * 100"
+    )
     detail = (
         "数据来源：OHLCV 日线行情(前复权)\n"
         "构造/计算方法：\n1. BR = Σ(High - Close₋₁) / Σ(Close₋₁ - Low) × 100（26日）\n注：BR反映昨日收盘与今日高低的关系\n"
@@ -174,7 +200,9 @@ class BRFactor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
         window = 26
@@ -182,8 +210,11 @@ class BRFactor(FactorBase):
         hc = np.maximum(df["high"] - prev_close, 0)
         cl = np.maximum(prev_close - df["low"], 0)
         cl_safe = cl.replace(0, 1e-12)
-        result = hc.rolling(window=window).sum() / cl_safe.rolling(window=window).sum() * 100
+        result = (
+            hc.rolling(window=window).sum() / cl_safe.rolling(window=window).sum() * 100
+        )
         return _trim_result(result, count)
+
 
 # (已删除) share_turnover_20d 与 average_turnover_20d 完全重复，统一使用 average_turnover_20d
 # @FactorRegistry.register("share_turnover_20d", aliases=["SHARE_TURNOVER_20D"])
@@ -221,6 +252,7 @@ class BRFactor(FactorBase):
 #         result = df['turnover_rate'].rolling(window=60).mean()
 #         return _trim_result(result, count)
 
+
 @FactorRegistry.register("turnover_volatility", aliases=["TURNOVER_VOLATILITY"])
 class TurnoverVolatilityFactor(FactorBase):
     name = "turnover_volatility"
@@ -238,13 +270,16 @@ class TurnoverVolatilityFactor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
         if "turnover_rate" not in df.columns:
             return pd.Series(dtype=float)
         result = df["turnover_rate"].rolling(window=20).std()
         return _trim_result(result, count)
+
 
 @FactorRegistry.register("psy", aliases=["PSY", "psy_indicator"])
 class PSYFactor(FactorBase):
@@ -263,7 +298,9 @@ class PSYFactor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
         up_days = (df["close"] > df["close"].shift(1)).astype(int)
@@ -288,7 +325,9 @@ class VRFactor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
         window = 26
@@ -296,10 +335,15 @@ class VRFactor(FactorBase):
         avs = (df["close"] > prev_close).astype(int) * df["volume"]
         bvs = (df["close"] < prev_close).astype(int) * df["volume"]
         cvs = (df["close"] == prev_close).astype(int) * df["volume"]
-        numerator = avs.rolling(window=window).sum() + 0.5 * cvs.rolling(window=window).sum()
-        denominator = bvs.rolling(window=window).sum() + 0.5 * cvs.rolling(window=window).sum()
+        numerator = (
+            avs.rolling(window=window).sum() + 0.5 * cvs.rolling(window=window).sum()
+        )
+        denominator = (
+            bvs.rolling(window=window).sum() + 0.5 * cvs.rolling(window=window).sum()
+        )
         result = (numerator / denominator.replace(0, np.nan)) * 100
         return _trim_result(result, count)
+
 
 @FactorRegistry.register("wvad", aliases=["WVAD"])
 class WVADFactor(FactorBase):
@@ -318,7 +362,9 @@ class WVADFactor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
         window = 6
@@ -327,6 +373,7 @@ class WVADFactor(FactorBase):
         co_vol = (df["close"] - df["open"]) / hl_safe * df["volume"]
         result = co_vol.rolling(window=window).sum()
         return _trim_result(result, count)
+
 
 @FactorRegistry.register("mawvad", aliases=["MAWVAD"])
 class MAWVADFactor(FactorBase):
@@ -345,7 +392,9 @@ class MAWVADFactor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
         window = 6
@@ -355,6 +404,7 @@ class MAWVADFactor(FactorBase):
         wvad = co_vol.rolling(window=window).sum()
         result = wvad.rolling(window=6).mean()
         return _trim_result(result, count)
+
 
 @FactorRegistry.register("vdiff", aliases=["VDIFF"])
 class VDIFFFactor(FactorBase):
@@ -373,13 +423,16 @@ class VDIFFFactor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
         vema12 = df["volume"].ewm(span=12, adjust=False).mean()
         vema26 = df["volume"].ewm(span=26, adjust=False).mean()
         result = vema12 - vema26
         return _trim_result(result, count)
+
 
 @FactorRegistry.register("vdea", aliases=["VDEA"])
 class VDEAFactor(FactorBase):
@@ -398,7 +451,9 @@ class VDEAFactor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
         vema12 = df["volume"].ewm(span=12, adjust=False).mean()
@@ -406,6 +461,7 @@ class VDEAFactor(FactorBase):
         vdiff = vema12 - vema26
         result = vdiff.ewm(span=9, adjust=False).mean()
         return _trim_result(result, count)
+
 
 @FactorRegistry.register("vmacd", aliases=["VMACD"])
 class VMACDFactor(FactorBase):
@@ -424,7 +480,9 @@ class VMACDFactor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 50, 250) if count else 250
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
         if df.empty:
             return pd.Series(dtype=float)
         vema12 = df["volume"].ewm(span=12, adjust=False).mean()

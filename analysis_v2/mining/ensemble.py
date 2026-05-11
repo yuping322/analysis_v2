@@ -28,21 +28,52 @@ BASELINES = [
 
 def build_panel(start: str, end: str, symbols: int = 500) -> pd.DataFrame:
     from analysis_v2.mining.factor_panel import build_factor_panel as bfp
-    return bfp(start, end, max_symbols=symbols, return_horizon=1,
-               winsorize=True, standardize=True)
+
+    return bfp(
+        start,
+        end,
+        max_symbols=symbols,
+        return_horizon=1,
+        winsorize=True,
+        standardize=True,
+    )
 
 
 def _expr_is_safe(expr: str) -> bool:
     import ast
+
     _ALLOWED = {
-        ast.Expression, ast.BinOp, ast.UnaryOp, ast.BoolOp, ast.Compare,
-        ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Pow, ast.Mod,
-        ast.USub, ast.UAdd, ast.Not, ast.Invert,
-        ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt, ast.GtE,
-        ast.And, ast.Or,
-        ast.Name, ast.Constant, ast.Load,
-        ast.Call, ast.Subscript, ast.Slice,
-        ast.Tuple, ast.List,
+        ast.Expression,
+        ast.BinOp,
+        ast.UnaryOp,
+        ast.BoolOp,
+        ast.Compare,
+        ast.Add,
+        ast.Sub,
+        ast.Mult,
+        ast.Div,
+        ast.Pow,
+        ast.Mod,
+        ast.USub,
+        ast.UAdd,
+        ast.Not,
+        ast.Invert,
+        ast.Eq,
+        ast.NotEq,
+        ast.Lt,
+        ast.LtE,
+        ast.Gt,
+        ast.GtE,
+        ast.And,
+        ast.Or,
+        ast.Name,
+        ast.Constant,
+        ast.Load,
+        ast.Call,
+        ast.Subscript,
+        ast.Slice,
+        ast.Tuple,
+        ast.List,
     }
     if hasattr(ast, "Index"):
         _ALLOWED.add(ast.Index)
@@ -67,16 +98,22 @@ def compute_expr(transform: str | None, factor: str, panel: pd.DataFrame) -> pd.
         return pd.Series(np.nan, index=panel.index)
 
     safe = {c: panel[c] for c in panel.columns}
-    safe.update({
-        "log": lambda x: np.log(x.abs().clip(lower=1e-12)),
-        "sqrt": lambda x: np.sqrt(x.clip(lower=0)),
-        "abs": np.abs,
-        "rank": lambda x: x.rank(pct=True),
-        "zscore": lambda x: (x - x.mean()) / (x.std() + 1e-12),
-    })
+    safe.update(
+        {
+            "log": lambda x: np.log(x.abs().clip(lower=1e-12)),
+            "sqrt": lambda x: np.sqrt(x.clip(lower=0)),
+            "abs": np.abs,
+            "rank": lambda x: x.rank(pct=True),
+            "zscore": lambda x: (x - x.mean()) / (x.std() + 1e-12),
+        }
+    )
     try:
         r = eval(expr, {"__builtins__": {}}, safe)
-        return r.replace([np.inf, -np.inf], np.nan) if isinstance(r, pd.Series) else pd.Series(r, index=panel.index)
+        return (
+            r.replace([np.inf, -np.inf], np.nan)
+            if isinstance(r, pd.Series)
+            else pd.Series(r, index=panel.index)
+        )
     except Exception:
         return pd.Series(np.nan, index=panel.index)
 
@@ -104,13 +141,19 @@ def quantile_bt(factor_wide: pd.DataFrame, close_wide: pd.DataFrame) -> dict:
     md = float(((cum / cum.cummax()) - 1).min())
     cr = float(ar / (abs(md) + 1e-10))
     wr = float((ret > 0).mean() * 100)
-    return {"total_return": round(tr * 100, 2), "annual_return": round(ar * 100, 2),
-            "sharpe": round(sr, 3), "max_drawdown": round(md * 100, 2),
-            "win_rate": round(wr, 1), "calmar": round(cr, 2)}
+    return {
+        "total_return": round(tr * 100, 2),
+        "annual_return": round(ar * 100, 2),
+        "sharpe": round(sr, 3),
+        "max_drawdown": round(md * 100, 2),
+        "win_rate": round(wr, 1),
+        "calmar": round(cr, 2),
+    }
 
 
 def build_close(symbols: set, start: str, end: str) -> pd.DataFrame:
     import duckdb
+
     md_base = Path("data_cache/market_data/daily/stock_daily")
 
     date_dirs = []
@@ -138,10 +181,10 @@ def build_close(symbols: set, start: str, end: str) -> pd.DataFrame:
 
 def print_table(rows: list[dict], cols: list[str]) -> None:
     print(f"  {'Name':<40} {' '.join(f'{c:>8}' for c in cols)}")
-    print(f"  {'─'*40} {'─'*len(cols)*9}")
+    print(f"  {'─' * 40} {'─' * len(cols) * 9}")
     for r in sorted(rows, key=lambda x: x.get(cols[0], 0) if cols else 0, reverse=True):
         vals = " ".join(f"{r.get(c, '')!s:>8}" for c in cols)
-        print(f"  {r.get('name',''):<40} {vals}")
+        print(f"  {r.get('name', ''):<40} {vals}")
 
 
 def run_ensemble_backtest(
@@ -165,7 +208,9 @@ def run_ensemble_backtest(
     print("=" * 70)
     print(f"  ENSEMBLE BACKTEST — {start[:4]}→{end[:4]}")
     print("=" * 70)
-    print(f"\n  Ensemble members: {len(ensemble_members)} stable low-correlation factors")
+    print(
+        f"\n  Ensemble members: {len(ensemble_members)} stable low-correlation factors"
+    )
     for name, tf, f in ensemble_members:
         print(f"    {name}")
     print()
@@ -175,13 +220,15 @@ def run_ensemble_backtest(
     close = build_close(syms, start, end)
     close = close[[c for c in close.columns if c in syms]]
 
-    print(f"  Panel: {panel.shape[0]} rows, {len(syms)} symbols, "
-          f"{panel.index.get_level_values('date').nunique()} dates")
+    print(
+        f"  Panel: {panel.shape[0]} rows, {len(syms)} symbols, "
+        f"{panel.index.get_level_values('date').nunique()} dates"
+    )
     print(f"  Close: {close.shape}")
 
-    print(f"\n{'─'*70}")
+    print(f"\n{'─' * 70}")
     print("  Computing signals...")
-    print(f"{'─'*70}")
+    print(f"{'─' * 70}")
 
     factor_map = {}
     for name, tf, f in ensemble_members:
@@ -201,9 +248,9 @@ def run_ensemble_backtest(
         factor_map[desc] = fw
         print(f"  {desc:<40} {fw.notna().sum().sum():>7} valid values")
 
-    print(f"\n{'─'*70}")
+    print(f"\n{'─' * 70}")
     print("  Building ensemble (average rank across members)...")
-    print(f"{'─'*70}")
+    print(f"{'─' * 70}")
 
     rank_sum = None
     n_ensemble = 0
@@ -221,9 +268,9 @@ def run_ensemble_backtest(
     factor_map["ENSEMBLE"] = ensemble_signal
     print(f"  = ENSEMBLE: average rank of {n_ensemble} factors")
 
-    print(f"\n{'─'*70}")
+    print(f"\n{'─' * 70}")
     print("  Backtesting all factors across 3 years...")
-    print(f"{'─'*70}")
+    print(f"{'─' * 70}")
 
     results = []
     for name, fw in sorted(factor_map.items(), key=lambda x: x[0]):
@@ -233,13 +280,17 @@ def run_ensemble_backtest(
         if bt:
             bt["name"] = name
             results.append(bt)
-            print(f"  {name:<40} Sharpe={bt['sharpe']:<7.3f} 年化={bt['annual_return']:<7.2f}% "
-                  f"回撤={bt['max_drawdown']:<7.2f}%")
+            print(
+                f"  {name:<40} Sharpe={bt['sharpe']:<7.3f} 年化={bt['annual_return']:<7.2f}% "
+                f"回撤={bt['max_drawdown']:<7.2f}%"
+            )
 
-    print(f"\n{'='*70}")
+    print(f"\n{'=' * 70}")
     print("  RESULTS — Sorted by Sharpe")
-    print(f"{'='*70}")
-    print_table(results, ["sharpe", "annual_return", "max_drawdown", "win_rate", "calmar"])
+    print(f"{'=' * 70}")
+    print_table(
+        results, ["sharpe", "annual_return", "max_drawdown", "win_rate", "calmar"]
+    )
 
     # Ensemble vs best individual
     ensemble_res = next((r for r in results if r["name"] == "ENSEMBLE"), {})
@@ -255,19 +306,23 @@ def run_ensemble_backtest(
                 ensemble_res.get("sharpe", 0) - best_indiv.get("sharpe", 0), 3
             ),
         }
-        print(f"\n  {'─'*70}")
+        print(f"\n  {'─' * 70}")
         print("  ENSEMBLE vs BEST INDIVIDUAL")
-        print(f"  {'─'*70}")
+        print(f"  {'─' * 70}")
         print(f"  {'':<25} {'Sharpe':<10} {'年化%':<10} {'回撤%':<10}")
-        print(f"  {'ENSEMBLE':<25} {ensemble_res.get('sharpe', 0):<10.3f} "
-              f"{ensemble_res.get('annual_return', 0):<10.2f} {ensemble_res.get('max_drawdown', 0):<10.2f}")
-        print(f"  {best_indiv['name']:<25} {best_indiv.get('sharpe', 0):<10.3f} "
-              f"{best_indiv.get('annual_return', 0):<10.2f} {best_indiv.get('max_drawdown', 0):<10.2f}")
+        print(
+            f"  {'ENSEMBLE':<25} {ensemble_res.get('sharpe', 0):<10.3f} "
+            f"{ensemble_res.get('annual_return', 0):<10.2f} {ensemble_res.get('max_drawdown', 0):<10.2f}"
+        )
+        print(
+            f"  {best_indiv['name']:<25} {best_indiv.get('sharpe', 0):<10.3f} "
+            f"{best_indiv.get('annual_return', 0):<10.2f} {best_indiv.get('max_drawdown', 0):<10.2f}"
+        )
 
     # Yearly breakdown
-    print(f"\n  {'─'*70}")
+    print(f"\n  {'─' * 70}")
     print("  ENSEMBLE — Yearly Breakdown")
-    print(f"  {'─'*70}")
+    print(f"  {'─' * 70}")
 
     es = ensemble_signal
     ec = close
@@ -282,15 +337,17 @@ def run_ensemble_backtest(
         bt = quantile_bt(es.loc[idx, cols], ec.loc[idx, cols])
         if bt:
             yearly[str(year)] = bt
-            print(f"  {year:<5} Sharpe={bt['sharpe']:<7.3f} 年化={bt['annual_return']:<7.2f}% "
-                  f"回撤={bt['max_drawdown']:<7.2f}% Calmar={bt['calmar']:<7.2f}")
+            print(
+                f"  {year:<5} Sharpe={bt['sharpe']:<7.3f} 年化={bt['annual_return']:<7.2f}% "
+                f"回撤={bt['max_drawdown']:<7.2f}% Calmar={bt['calmar']:<7.2f}"
+            )
 
     # Save
     out = output / "ensemble_results.json"
     with open(out, "w") as f:
         json.dump(results, f, indent=2, default=str)
     print(f"\n  Saved → {out}")
-    print(f"  Time: {time.time()-t0:.0f}s")
+    print(f"  Time: {time.time() - t0:.0f}s")
 
     return {
         "results": results,

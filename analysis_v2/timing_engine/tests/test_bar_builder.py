@@ -1,4 +1,5 @@
 """Tests for BarBuilder — tick → OHLCV bar synthesis."""
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -7,14 +8,29 @@ from analysis_v2.core.types import TickEvent
 from analysis_v2.timing_engine.bar_builder import BarBuilder, _round_to_bar
 
 
-def _tick(symbol="000001", price=10.0, volume=1000, amount=10000.0,
-          hour=9, minute=31, second=0, direction="neutral"):
+def _tick(
+    symbol="000001",
+    price=10.0,
+    volume=1000,
+    amount=10000.0,
+    hour=9,
+    minute=31,
+    second=0,
+    direction="neutral",
+):
     ts = datetime(2026, 5, 5, hour, minute, second)
-    return TickEvent(symbol=symbol, price=price, volume=volume,
-                     amount=amount, timestamp=ts, direction=direction)
+    return TickEvent(
+        symbol=symbol,
+        price=price,
+        volume=volume,
+        amount=amount,
+        timestamp=ts,
+        direction=direction,
+    )
 
 
 # ── 单笔 tick 初始化 bar 状态 ─────────────────────────
+
 
 class TestSingleTick:
     def test_sets_open_high_low_close_to_price(self):
@@ -37,6 +53,7 @@ class TestSingleTick:
 
 
 # ── 多笔 tick 累积 OHLCV ──────────────────────────────
+
 
 class TestMultipleTicks:
     def test_high_increases_low_decreases(self):
@@ -73,6 +90,7 @@ class TestMultipleTicks:
 
 
 # ── Bar 完成回调 ───────────────────────────────────────
+
 
 class TestBarCompletion:
     def test_cross_5min_boundary_fires_callback(self):
@@ -112,7 +130,7 @@ class TestBarCompletion:
         assert ev.symbol == "000001"
         assert ev.open == 10.0
         assert ev.high == 10.5
-        assert ev.low == 10.0      # the 9.5 tick belongs to the NEXT bar
+        assert ev.low == 10.0  # the 9.5 tick belongs to the NEXT bar
         assert ev.close == 10.5
         assert ev.volume == 150
         assert ev.amount == 1525
@@ -120,6 +138,7 @@ class TestBarCompletion:
 
 
 # ── Flush ──────────────────────────────────────────────
+
 
 class TestFlush:
     def test_flush_emits_incomplete_bar(self):
@@ -145,6 +164,7 @@ class TestFlush:
 
 # ── 午休跳空 ───────────────────────────────────────────
 
+
 class TestLunchBreak:
     def test_tick_during_lunch_rounded_to_afternoon(self):
         bb = BarBuilder(freqs=["5min"])
@@ -166,6 +186,7 @@ class TestLunchBreak:
 
 
 # ── 多频率 ─────────────────────────────────────────────
+
 
 class TestMultipleFrequencies:
     def test_1min_and_5min_independent(self):
@@ -192,6 +213,7 @@ class TestMultipleFrequencies:
 
 
 # ── _round_to_bar ─────────────────────────────────────
+
 
 class TestRoundToBar:
     def test_normal_morning_bar(self):

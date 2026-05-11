@@ -3,6 +3,7 @@
 Calls factor pool evaluation and composite research, then generates a
 Markdown summary report comparing with the previous week's results.
 """
+
 from __future__ import annotations
 
 import logging
@@ -33,8 +34,13 @@ def find_previous_week(today_str):
     parent = os.path.join(OUT_BASE, "weekly")
     if not os.path.exists(parent):
         return None
-    dirs = sorted([d for d in os.listdir(parent)
-                   if os.path.isdir(os.path.join(parent, d)) and d < today_str])
+    dirs = sorted(
+        [
+            d
+            for d in os.listdir(parent)
+            if os.path.isdir(os.path.join(parent, d)) and d < today_str
+        ]
+    )
     return dirs[-1] if dirs else None
 
 
@@ -86,7 +92,11 @@ def generate_report(composites_df, factor_result, weekly_dir, today_str):
         if prev_v is None:
             return "N/A"
         if isinstance(cur, (int, float)) and isinstance(prev_v, (int, float)):
-            return f"{cur - prev_v:+.4f}" if isinstance(cur, float) else f"{cur - prev_v:+d}"
+            return (
+                f"{cur - prev_v:+.4f}"
+                if isinstance(cur, float)
+                else f"{cur - prev_v:+d}"
+            )
         return "N/A"
 
     lines = []
@@ -96,16 +106,30 @@ def generate_report(composites_df, factor_result, weekly_dir, today_str):
     lines.append("## Summary")
     lines.append("| Metric | This Week | Last Week | Delta |")
     lines.append("|--------|-----------|-----------|-------|")
-    lines.append(f"| Best IC_IR | {best_icir:.4f} | {fmt_val(prev_icir)} | {fmt_delta(best_icir, prev_icir)} |")
-    lines.append(f"| Best Score | {best_score:.1f} | {fmt_val(prev_score)} | {fmt_delta(best_score, prev_score)} |")
-    lines.append(f"| Total factors evaluated | {n_factors} | {fmt_val(prev_n_factors)} | {fmt_delta(n_factors, prev_n_factors)} |")
-    lines.append(f"| Factors with \\|IC_IR\\|>0.1 | {n_strong} | {fmt_val(prev_n_strong)} | {fmt_delta(n_strong, prev_n_strong)} |")
-    lines.append(f'| Positive IC_IR composites | {n_positive}/{n_total} | {fmt_val(prev_n_positive)}{("/"+str(prev_total) if prev_total is not None else "")} | - |')
+    lines.append(
+        f"| Best IC_IR | {best_icir:.4f} | {fmt_val(prev_icir)} | {fmt_delta(best_icir, prev_icir)} |"
+    )
+    lines.append(
+        f"| Best Score | {best_score:.1f} | {fmt_val(prev_score)} | {fmt_delta(best_score, prev_score)} |"
+    )
+    lines.append(
+        f"| Total factors evaluated | {n_factors} | {fmt_val(prev_n_factors)} | {fmt_delta(n_factors, prev_n_factors)} |"
+    )
+    lines.append(
+        f"| Factors with \\|IC_IR\\|>0.1 | {n_strong} | {fmt_val(prev_n_strong)} | {fmt_delta(n_strong, prev_n_strong)} |"
+    )
+    lines.append(
+        f"| Positive IC_IR composites | {n_positive}/{n_total} | {fmt_val(prev_n_positive)}{('/' + str(prev_total) if prev_total is not None else '')} | - |"
+    )
     lines.append("")
 
     lines.append("## Top 10 Composites (by IC_IR)")
-    lines.append("| Rank | Combination | k | Weight | IC | IC_IR | Spread t-stat | Score |")
-    lines.append("|------|-------------|---|--------|----|-------|---------------|-------|")
+    lines.append(
+        "| Rank | Combination | k | Weight | IC | IC_IR | Spread t-stat | Score |"
+    )
+    lines.append(
+        "|------|-------------|---|--------|----|-------|---------------|-------|"
+    )
     top10 = composites_df.nlargest(10, "ic_ir")
     for i, row in enumerate(top10.itertuples(), 1):
         combo = getattr(row, "combination", "N/A")
@@ -115,7 +139,9 @@ def generate_report(composites_df, factor_result, weekly_dir, today_str):
         ic_ir = getattr(row, "ic_ir", 0.0)
         sp_t = getattr(row, "spread_t_stat", 0.0)
         sc = getattr(row, "score", 0.0)
-        lines.append(f"| {i} | {combo} | {k_val} | {ws} | {ic_m:.4f} | {ic_ir:.4f} | {sp_t:.1f} | {sc:.1f} |")
+        lines.append(
+            f"| {i} | {combo} | {k_val} | {ws} | {ic_m:.4f} | {ic_ir:.4f} | {sp_t:.1f} | {sc:.1f} |"
+        )
     lines.append("")
 
     lines.append("## Factor Importance (appearances in top 100)")
@@ -159,7 +185,9 @@ def run_weekly_pipeline(
     start: str = "2025-05-01",
     end: str = "2026-04-30",
 ) -> dict:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+    )
     today_str = datetime.now().strftime("%Y-%m-%d")
     weekly_dir = os.path.join(OUT_BASE, "weekly", today_str)
     os.makedirs(weekly_dir, exist_ok=True)
@@ -174,24 +202,30 @@ def run_weekly_pipeline(
             shutil.copy2(src, os.path.join(weekly_dir, fname))
 
     logger.info("=== Step 2: Composite Research ===")
-    composites_df, selected_df = run_composite_research(
-        cache_dir, start, end
-    )
+    composites_df, selected_df = run_composite_research(cache_dir, start, end)
     if composites_df is None or len(composites_df) == 0:
         logger.error("Composite research returned no results. Exiting.")
         return {"status": "error", "message": "Composite research returned no results"}
 
-    logger.info(f"Evaluated {len(composites_df)} composites, {len(selected_df)} selected factors")
+    logger.info(
+        f"Evaluated {len(composites_df)} composites, {len(selected_df)} selected factors"
+    )
 
-    for fname in ["expanded_composite_results.csv", "expanded_composite_top100.csv",
-                  "expanded_composite_best_by_k.csv", "selected_factors.csv"]:
+    for fname in [
+        "expanded_composite_results.csv",
+        "expanded_composite_top100.csv",
+        "expanded_composite_best_by_k.csv",
+        "selected_factors.csv",
+    ]:
         src = os.path.join(OUT_BASE, fname)
         if os.path.exists(src):
             shutil.copy2(src, os.path.join(weekly_dir, fname))
 
     composites_df.to_csv(os.path.join(weekly_dir, "full_results.csv"), index=False)
     composites_df.head(100).to_csv(os.path.join(weekly_dir, "top100.csv"), index=False)
-    best_by_k = composites_df.loc[composites_df.groupby(["k", "weight_scheme"])["score"].idxmax()]
+    best_by_k = composites_df.loc[
+        composites_df.groupby(["k", "weight_scheme"])["score"].idxmax()
+    ]
     best_by_k.to_csv(os.path.join(weekly_dir, "best_by_k.csv"), index=False)
 
     logger.info("=== Step 3: Generating Report ===")

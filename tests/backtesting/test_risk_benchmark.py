@@ -49,8 +49,8 @@ def test_capture_ratios_basic():
     strat = pd.Series([0.015, -0.005, 0.01, -0.015, 0.02] * 4, index=dates)
     up, down = calculate_capture_ratios(strat, bench)
     # Strategy outperforms on up days, underperforms on down days
-    assert up > 1.0   # positive capture
-    assert down > 0   # standard positive ratio
+    assert up > 1.0  # positive capture
+    assert down > 0  # standard positive ratio
 
 
 def test_capture_ratios_negative_correlation():
@@ -58,7 +58,9 @@ def test_capture_ratios_negative_correlation():
     dates = pd.date_range("2024-01-01", periods=10, freq="D")
     # Benchmark down days: strategy goes up
     bench = pd.Series([0.01, -0.01, 0.01, -0.01, 0.01, -0.01, 0.01, -0.01, 0.01, -0.01])
-    strat = pd.Series([0.005, -0.02, 0.005, 0.015, 0.005, 0.01, 0.005, 0.02, 0.005, 0.015])
+    strat = pd.Series(
+        [0.005, -0.02, 0.005, 0.015, 0.005, 0.01, 0.005, 0.02, 0.005, 0.015]
+    )
     up, down = calculate_capture_ratios(strat, bench)
     # On down days strategy is usually positive → down_capture should be negative
     assert isinstance(down, float)

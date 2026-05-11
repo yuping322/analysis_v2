@@ -22,6 +22,7 @@
 - 动量类因子通常具有趋势跟踪特性，适合与均值回归因子组合使用
 - 参数敏感性较高，需要针对不同市场环境进行调整
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -61,9 +62,7 @@ class AroonUp25Factor(FactorBase):
         "使用场景/局限：趋势跟踪指标，震荡市中易产生虚假信号\n"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -103,9 +102,7 @@ class AroonDown25Factor(FactorBase):
         "使用场景/局限：趋势跟踪指标，震荡市中易产生虚假信号\n"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -151,9 +148,7 @@ class MASSFactor(FactorBase):
         "使用场景/局限：反转预警指标，误报率较高，需结合其他指标确认\n"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -193,31 +188,39 @@ class Rank1mFactor(FactorBase):
         "使用场景/局限：时序排名因子，适合多因子模型中作为动量子信号\n"
     )
 
-    def compute_batch(self, symbols: list[str], end_date: str | None = None, **kwargs) -> pd.DataFrame:
+    def compute_batch(
+        self, symbols: list[str], end_date: str | None = None, **kwargs
+    ) -> pd.DataFrame:
         count = kwargs.get("count", 250)
         fetch_count = max(count + 50, 300)
-        df = self.data_source.get_stock_daily(symbols, start_date=None, end_date=end_date, count=fetch_count)
+        df = self.data_source.get_stock_daily(
+            symbols, start_date=None, end_date=end_date, count=fetch_count
+        )
         if isinstance(df, dict):
-            dfs = [v for v in df.values() if isinstance(v, pd.DataFrame) and not v.empty]
+            dfs = [
+                v for v in df.values() if isinstance(v, pd.DataFrame) and not v.empty
+            ]
             daily = pd.concat(dfs) if dfs else pd.DataFrame()
         else:
             daily = df if isinstance(df, pd.DataFrame) else pd.DataFrame()
         if daily.empty:
             return pd.DataFrame()
         daily = daily.sort_values(["symbol", "date"]).reset_index(drop=True)
-        daily["_ret_20d"] = daily.groupby("symbol")["close"].transform(lambda x: x.pct_change(20))
+        daily["_ret_20d"] = daily.groupby("symbol")["close"].transform(
+            lambda x: x.pct_change(20)
+        )
         max_date = daily["date"].max()
         target = daily[daily["date"] == max_date].copy()
         if target.empty:
             return pd.DataFrame()
         target["_rank"] = target["_ret_20d"].rank(pct=True, ascending=False)
         rank_dict = dict(zip(target["symbol"], target["_rank"]))
-        result = pd.DataFrame([rank_dict], index=[pd.Timestamp(end_date)] if end_date else [max_date])
+        result = pd.DataFrame(
+            [rank_dict], index=[pd.Timestamp(end_date)] if end_date else [max_date]
+        )
         return result
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -266,9 +269,7 @@ class CCI10Factor(FactorBase):
         "使用场景/局限：震荡行情中反转信号有效，趋势行情中易钝化\n"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -299,9 +300,7 @@ class CCI15Factor(FactorBase):
         "使用场景/局限：震荡行情中反转信号有效，趋势行情中易钝化\n"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -332,9 +331,7 @@ class CCI20Factor(FactorBase):
         "使用场景/局限：震荡行情中反转信号有效，趋势行情中易钝化\n"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -365,9 +362,7 @@ class CCI88Factor(FactorBase):
         "使用场景/局限：长周期CCI，适合判断大级别超买超卖，信号较少但可靠性高\n"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -403,9 +398,7 @@ class CR20Factor(FactorBase):
         "使用场景/局限：常与AR、BR指标配合使用，单一使用时可靠性较低\n"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -419,7 +412,9 @@ class CR20Factor(FactorBase):
         fall = (prev_mid - df["low"]).clip(lower=0)
         with np.errstate(divide="ignore", invalid="ignore"):
             fall_sum = fall.rolling(window=n).sum()
-            result = np.where(fall_sum == 0, 100, rise.rolling(window=n).sum() / fall_sum * 100)
+            result = np.where(
+                fall_sum == 0, 100, rise.rolling(window=n).sum() / fall_sum * 100
+            )
         result = pd.Series(result, index=df.index)
         return _trim_result(result, count)
 
@@ -450,9 +445,7 @@ class BBICFactor(FactorBase):
         "使用场景/局限：综合多周期均线信息，趋势行情中效果较好，震荡中信号频繁\n"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -491,9 +484,7 @@ class BearPowerFactor(FactorBase):
         "使用场景/局限：作为多空力量对比的子信号，需与多头力道配合使用\n"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -524,9 +515,7 @@ class BullPowerFactor(FactorBase):
         "使用场景/局限：作为多空力量对比的子信号，需与空头力道配合使用\n"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -565,9 +554,7 @@ class FiftyTwoWeekCloseRankFactor(FactorBase):
         "使用场景/局限：经典动量因子，趋势延续行情中效果突出\n"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         # 需要额外获取250天数据用于warmup
         fetch_count = max(count + 250, 500) if count else 500
@@ -605,9 +592,7 @@ class Price1mFactor(FactorBase):
         "使用场景/局限：短期动量因子，适合捕捉趋势加速和均值回归机会\n"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -616,6 +601,7 @@ class Price1mFactor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         from ..core.utils import safe_divide
+
         ma_21 = df["close"].rolling(window=21).mean()
         result = safe_divide(df["close"], ma_21) - 1
         return _trim_result(result, count)
@@ -638,9 +624,7 @@ class Price3mFactor(FactorBase):
         "使用场景/局限：中期动量因子，适合跟踪中期趋势走势\n"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -649,6 +633,7 @@ class Price3mFactor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         from ..core.utils import safe_divide
+
         ma_61 = df["close"].rolling(window=61).mean()
         result = safe_divide(df["close"], ma_61) - 1
         return _trim_result(result, count)
@@ -671,9 +656,7 @@ class Price1yFactor(FactorBase):
         "使用场景/局限：长期动量因子，适合判断大级别趋势方向\n"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         # 需要额外获取250天数据用于warmup
         fetch_count = max(count + 250, 500) if count else 500
@@ -683,6 +666,7 @@ class Price1yFactor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         from ..core.utils import safe_divide
+
         ma_250 = df["close"].rolling(window=250).mean()
         result = safe_divide(df["close"], ma_250) - 1
         return _trim_result(result, count)
@@ -707,9 +691,7 @@ class Plrc6Factor(FactorBase):
         "使用场景/局限：对价格波动敏感，适合短线趋势判断\n"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -752,9 +734,7 @@ class Plrc12Factor(FactorBase):
         "使用场景/局限：比短期斜率更平滑，适合中期趋势跟踪\n"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -797,9 +777,7 @@ class Plrc24Factor(FactorBase):
         "使用场景/局限：趋势稳定性高但滞后性大，适合中长期持有决策\n"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -845,9 +823,7 @@ class SingleDayVPTFactor(FactorBase):
         "使用场景/局限：单日波动大，通常需平滑处理后再做判断\n"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -877,9 +853,7 @@ class SingleDayVPT6Factor(FactorBase):
         "使用场景/局限：较单日VPT信号更稳定，适合短线动量跟踪\n"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -910,9 +884,7 @@ class SingleDayVPT12Factor(FactorBase):
         "使用场景/局限：较6日VPT更平滑，适合中期趋势确认\n"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -949,9 +921,7 @@ class Volume1MFactor(FactorBase):
         "使用场景/局限：同时捕捉成交量和价格信息，适合识别趋势启动信号\n"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -989,9 +959,7 @@ class TRIX5Factor(FactorBase):
         "使用场景/局限：信号滞后但方向判断准确，适合趋势跟踪策略\n"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -1031,9 +999,7 @@ class TRIX10Factor(FactorBase):
         "使用场景/局限：信号滞后但方向判断准确，适合趋势跟踪策略\n"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + 30, 250) if count else 250
         df = self.data_source.get_stock_daily(

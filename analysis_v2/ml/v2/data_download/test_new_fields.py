@@ -2,6 +2,7 @@
 测试新增字段的脚本
 验证 download_factors_with_price.py 修改后的功能
 """
+
 from __future__ import annotations
 
 import sys
@@ -46,8 +47,18 @@ def test_get_price_for_date():
         print(f"  {key:20s}: {value}")
 
     # 验证所有必需字段都存在
-    required_fields = ["name", "open", "high", "low", "close", "volume",
-                      "amount", "outstanding_share", "turnover", "adjust"]
+    required_fields = [
+        "name",
+        "open",
+        "high",
+        "low",
+        "close",
+        "volume",
+        "amount",
+        "outstanding_share",
+        "turnover",
+        "adjust",
+    ]
 
     missing_fields = [f for f in required_fields if f not in first_data]
     if missing_fields:

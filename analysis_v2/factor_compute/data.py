@@ -4,6 +4,7 @@ Contract: This module provides READ-ONLY access to cached market data.
 It MUST NOT import from data_download or trigger any data download.
 Factor computation reads pre-downloaded Parquet files only.
 """
+
 from __future__ import annotations
 
 from pathlib import Path

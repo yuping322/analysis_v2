@@ -18,12 +18,18 @@ def cross_sectional_ic(
     fp_index = factor_panel.index
     rp_index = returns_panel.index
 
-    if isinstance(fp_index, pd.DatetimeIndex) and isinstance(rp_index, pd.DatetimeIndex):
+    if isinstance(fp_index, pd.DatetimeIndex) and isinstance(
+        rp_index, pd.DatetimeIndex
+    ):
         if fp_index.tz is not None and rp_index.tz is None:
             rp_index = rp_index.tz_localize(fp_index.tz)
         elif fp_index.tz is None and rp_index.tz is not None:
             fp_index = fp_index.tz_localize(rp_index.tz)
-        elif fp_index.tz is not None and rp_index.tz is not None and fp_index.tz != rp_index.tz:
+        elif (
+            fp_index.tz is not None
+            and rp_index.tz is not None
+            and fp_index.tz != rp_index.tz
+        ):
             fp_index = fp_index.tz_convert(rp_index.tz)
 
     common_dates = fp_index.intersection(rp_index)
@@ -130,6 +136,56 @@ def ic_half_life(ic_series: pd.Series) -> float:
         return 0.0
 
 
+def ic_confidence_interval(
+    ic_series: pd.Series,
+    n_bootstrap: int = 1000,
+    ci: float = 0.95,
+    random_state: int = 42,
+) -> tuple[float, float]:
+    from numpy.random import default_rng
+
+    rng = default_rng(random_state)
+    n = len(ic_series)
+    boot_means = np.array(
+        [
+            ic_series.sample(
+                n=n, replace=True, random_state=rng.integers(0, 2**31)
+            ).mean()
+            for _ in range(n_bootstrap)
+        ]
+    )
+    alpha = 1 - ci
+    lower = np.percentile(boot_means, 100 * alpha / 2)
+    upper = np.percentile(boot_means, 100 * (1 - alpha / 2))
+    return float(lower), float(upper)
+
+
+def ic_newey_west_tstat(
+    ic_series: pd.Series,
+    maxlags: int | None = None,
+) -> tuple[float, float]:
+    n = len(ic_series)
+    if n < 2:
+        return 0.0, 1.0
+    if maxlags is None:
+        maxlags = int(np.ceil(n**0.25))
+    mean_ic = ic_series.mean()
+    residuals = ic_series - mean_ic
+    var_hat = (residuals**2).mean()
+    for lag in range(1, maxlags + 1):
+        cov_lag = (residuals.iloc[lag:] * residuals.iloc[:-lag].values).mean()
+        weight = 1 - lag / (maxlags + 1)
+        var_hat += 2 * weight * cov_lag
+    if var_hat <= 0:
+        return 0.0, 1.0
+    se = np.sqrt(var_hat / n)
+    if se == 0:
+        return 0.0, 1.0
+    t_stat = mean_ic / se
+    p_value = 2 * (1 - stats.t.cdf(abs(t_stat), df=n - 1))
+    return float(t_stat), float(p_value)
+
+
 def cross_sectional_ic_long(
     df: pd.DataFrame,
     factor_col: str,
@@ -160,7 +216,9 @@ def cross_sectional_ic_long(
     returns_panel = df.pivot_table(
         index=date_col, columns="instrument", values=label_col
     )
-    return cross_sectional_ic(factor_panel, returns_panel, method=method, min_stocks=min_stocks)
+    return cross_sectional_ic(
+        factor_panel, returns_panel, method=method, min_stocks=min_stocks
+    )
 
 
 def ic_summary(ic_series: pd.Series) -> dict:
@@ -176,9 +234,14 @@ def ic_summary(ic_series: pd.Series) -> dict:
     valid = ic_series.dropna()
     if len(valid) == 0:
         return {
-            "ic_mean": 0.0, "ic_std": 0.0, "ic_ir": 0.0,
-            "ic_positive_ratio": 0.0, "ic_significance": 1.0,
-            "ic_decay": 0.0, "ic_half_life": 0.0, "n_dates": 0,
+            "ic_mean": 0.0,
+            "ic_std": 0.0,
+            "ic_ir": 0.0,
+            "ic_positive_ratio": 0.0,
+            "ic_significance": 1.0,
+            "ic_decay": 0.0,
+            "ic_half_life": 0.0,
+            "n_dates": 0,
         }
     return {
         "ic_mean": ic_mean(ic_series),
@@ -203,7 +266,9 @@ def multi_period_ic(
     result: dict[int, float] = {}
     periods = periods or [1]
     for period in periods:
-        ic_series = cross_sectional_ic(factor_panel, returns_panel, min_stocks=min_stocks)
+        ic_series = cross_sectional_ic(
+            factor_panel, returns_panel, min_stocks=min_stocks
+        )
         valid = ic_series.dropna()
         if len(valid) >= min_periods:
             result[period] = float(valid.mean())

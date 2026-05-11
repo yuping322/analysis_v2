@@ -3,6 +3,7 @@
 
 示例信号实现，展示如何基于 core.indicators 构建
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -41,10 +42,14 @@ class EMACrossSignal(SignalBase):
         )
 
         if df.empty or len(df) < self.slow:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         if "close" not in df.columns:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         close = df["close"]
         fast_ema = ema(close, self.fast)
@@ -121,10 +126,14 @@ class VMACDCrossSignal(SignalBase):
         )
 
         if df.empty or len(df) < self.slow:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         if "volume" not in df.columns:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         volume = df["volume"]
         vema_fast = ema(volume, self.fast)
@@ -217,10 +226,14 @@ class MACrossSignal(SignalBase):
         )
 
         if df.empty or len(df) < self.slow:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         if "close" not in df.columns:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         close = df["close"]
 
@@ -287,7 +300,11 @@ class MACDSignal(SignalBase):
     name = "macd_cross"
     signal_type = "cross"
     description = "MACD交叉信号"
-    param_grid = {"fast": [8, 12, 20], "slow": [20, 26, 40], "signal_period": [7, 9, 12]}
+    param_grid = {
+        "fast": [8, 12, 20],
+        "slow": [20, 26, 40],
+        "signal_period": [7, 9, 12],
+    }
 
     def __init__(
         self, fast: int = 12, slow: int = 26, signal_period: int = 9, data_source=None
@@ -305,10 +322,14 @@ class MACDSignal(SignalBase):
         )
 
         if df.empty or len(df) < self.slow + self.signal_period:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         if "close" not in df.columns:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         close = df["close"]
         dif, dea, hist = macd(close, self.fast, self.slow, self.signal_period)
@@ -385,10 +406,14 @@ class RSISignal(SignalBase):
         )
 
         if df.empty or len(df) < self.window:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         if "close" not in df.columns:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         close = df["close"]
         rsi_value = rsi(close, self.window)

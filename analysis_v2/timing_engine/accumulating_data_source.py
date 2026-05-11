@@ -96,8 +96,11 @@ class AccumulatingDataSource:
         """Return base daily data with replay daily bar appended when applicable."""
         if self._base is not None:
             result = self._base.get_stock_daily(
-                symbol, start_date=start_date, end_date=end_date,
-                count=count, adjust=adjust,
+                symbol,
+                start_date=start_date,
+                end_date=end_date,
+                count=count,
+                adjust=adjust,
             )
             if isinstance(result, dict):
                 return result
@@ -119,9 +122,13 @@ class AccumulatingDataSource:
 
     def __getattr__(self, name: str) -> Any:
         if name.startswith("_") or name in (
-            "symbol", "replay_date",
-            "append_minute_bar", "set_daily_bar",
-            "get_stock_minute", "get_stock_daily", "is_available",
+            "symbol",
+            "replay_date",
+            "append_minute_bar",
+            "set_daily_bar",
+            "get_stock_minute",
+            "get_stock_daily",
+            "is_available",
         ):
             raise AttributeError(name)
         if self._base is not None:

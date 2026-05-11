@@ -1,4 +1,5 @@
 """Tests for AccumulatingDataSource."""
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -11,7 +12,6 @@ from analysis_v2.timing_engine.accumulating_data_source import AccumulatingDataS
 
 
 class MockBase:
-
     def __init__(self):
         self.minute_calls = []
         self.daily_calls = []
@@ -23,8 +23,9 @@ class MockBase:
             index=pd.DatetimeIndex([datetime(2026, 4, 27, 14, 0)]),
         )
 
-    def get_stock_daily(self, symbol, start_date=None, end_date=None,
-                        count=None, adjust="qfq"):
+    def get_stock_daily(
+        self, symbol, start_date=None, end_date=None, count=None, adjust="qfq"
+    ):
         self.daily_calls.append((symbol, start_date, end_date, count, adjust))
         return pd.DataFrame(
             {"close": [10.0]},
@@ -32,7 +33,9 @@ class MockBase:
         )
 
     def get_index_daily(self, symbol, start_date=None, end_date=None, count=None):
-        return pd.DataFrame({"close": [5000.0]}, index=pd.DatetimeIndex([datetime(2026, 4, 27)]))
+        return pd.DataFrame(
+            {"close": [5000.0]}, index=pd.DatetimeIndex([datetime(2026, 4, 27)])
+        )
 
     def is_available(self):
         return True
@@ -45,12 +48,17 @@ def ds():
 
 def _make_bar(symbol="000001", freq="5min", ts=None, **kwargs):
     defaults = dict(
-        open=11.41, high=11.45, low=11.40, close=11.43,
-        volume=1000, amount=11430.0,
+        open=11.41,
+        high=11.45,
+        low=11.40,
+        close=11.43,
+        volume=1000,
+        amount=11430.0,
     )
     defaults.update(kwargs)
     return BarEvent(
-        symbol=symbol, freq=freq,
+        symbol=symbol,
+        freq=freq,
         timestamp=ts or datetime(2026, 4, 28, 14, 20),
         **defaults,
     )
@@ -122,8 +130,13 @@ class TestGetStockMinute:
 class TestGetStockDaily:
     def test_daily_bar_appended(self, ds):
         daily = _make_bar(
-            freq="day", open=11.40, high=11.46, low=11.38, close=11.44,
-            volume=50000, amount=571000.0,
+            freq="day",
+            open=11.40,
+            high=11.46,
+            low=11.38,
+            close=11.44,
+            volume=50000,
+            amount=571000.0,
             ts=datetime(2026, 4, 28, 15, 0),
         )
         ds.set_daily_bar(daily)
@@ -136,6 +149,7 @@ class TestGetStockDaily:
         class EmptyMock(MockBase):
             def get_stock_daily(self, symbol, **kw):
                 return pd.DataFrame()
+
         ads = AccumulatingDataSource(EmptyMock(), "000001", "2026-04-28")
         daily = _make_bar(freq="day", ts=datetime(2026, 4, 28, 15, 0))
         ads.set_daily_bar(daily)

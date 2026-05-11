@@ -91,14 +91,17 @@ class TestQlibFactorFixes:
                 # Simulate the qlib factor logic
                 from analysis_v2.indicators import qlib as qlib_ind
 
-                df = pd.DataFrame({
-                    "close": [100.0] * 20,
-                    "open": [99.0] * 20,
-                    "high": [101.0] * 20,
-                    "low": [98.0] * 20,
-                    "volume": [1000000] * 20,
-                    "amount": [100000000] * 20
-                }, index=pd.date_range("2025-01-01", periods=20))
+                df = pd.DataFrame(
+                    {
+                        "close": [100.0] * 20,
+                        "open": [99.0] * 20,
+                        "high": [101.0] * 20,
+                        "low": [98.0] * 20,
+                        "volume": [1000000] * 20,
+                        "amount": [100000000] * 20,
+                    },
+                    index=pd.date_range("2025-01-01", periods=20),
+                )
 
                 try:
                     return qlib_ind.QlibFactorExtractor.extract(
@@ -109,7 +112,9 @@ class TestQlibFactorFixes:
                 except ImportError:
                     # Test fallback logic
                     close = df["close"]
-                    return (close - close.rolling(14).mean()) / (close.rolling(14).std() + 1e-8)
+                    return (close - close.rolling(14).mean()) / (
+                        close.rolling(14).std() + 1e-8
+                    )
 
         factor = FactorRegistry.get("test_qlib_fallback")
         result = factor.compute("000001", end_date="2025-01-20")

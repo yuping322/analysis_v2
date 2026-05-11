@@ -7,6 +7,7 @@ Replaces the empty BatchSource pattern with real data for:
 - get_finance_indicators (pre-computed ROE, ROA, EPS, etc.)
 - get_industry_classification (industry dummies)
 """
+
 import glob
 import logging
 from pathlib import Path
@@ -30,8 +31,11 @@ class FullDataSource(AbstractDataSource):
     """
 
     _IMPLEMENTED_METHODS = {
-        "get_stock_daily", "get_valuation", "get_financial",
-        "get_finance_indicators", "get_analyst_forecast",
+        "get_stock_daily",
+        "get_valuation",
+        "get_financial",
+        "get_finance_indicators",
+        "get_analyst_forecast",
         "get_industry_classification",
     }
 
@@ -77,12 +81,26 @@ class FullDataSource(AbstractDataSource):
     # ── Data Loading ────────────────────────────────────────
 
     def _load_valuation(self, date: str) -> pd.DataFrame:
-        path = DATA_CACHE / "market_data" / "daily" / "stock_valuation" / f"date={date}" / "data.parquet"
+        path = (
+            DATA_CACHE
+            / "market_data"
+            / "daily"
+            / "stock_valuation"
+            / f"date={date}"
+            / "data.parquet"
+        )
         if not path.exists():
             # Try parent dir with part files
-            parent = DATA_CACHE / "market_data" / "daily" / "stock_valuation" / f"date={date}"
+            parent = (
+                DATA_CACHE
+                / "market_data"
+                / "daily"
+                / "stock_valuation"
+                / f"date={date}"
+            )
             if parent.exists():
                 import glob
+
                 part_files = sorted(glob.glob(f"{parent}/part_*.parquet"))
                 if part_files:
                     dfs = []
@@ -102,7 +120,11 @@ class FullDataSource(AbstractDataSource):
                 return pd.DataFrame()
         else:
             df = pd.read_parquet(path)
-        logger.info("Loaded valuation: %d rows, %d symbols matching", len(df), len(self._symbols & set(df["symbol"])))
+        logger.info(
+            "Loaded valuation: %d rows, %d symbols matching",
+            len(df),
+            len(self._symbols & set(df["symbol"])),
+        )
         df = df[df["symbol"].isin(self._symbols)]
         return df.set_index("symbol")
 
@@ -141,7 +163,9 @@ class FullDataSource(AbstractDataSource):
             return pd.DataFrame()
 
         # Handle Hive-partitioned data (report_date=YYYY-MM-DD/data.parquet)
-        cutoff = (pd.Timestamp(self._date) - pd.Timedelta(days=1460)).strftime("%Y-%m-%d")
+        cutoff = (pd.Timestamp(self._date) - pd.Timedelta(days=1460)).strftime(
+            "%Y-%m-%d"
+        )
         recent_parts = [p for p in parts if p.split("=")[-1] >= cutoff]
         if not recent_parts:
             recent_parts = parts[-8:]
@@ -187,9 +211,7 @@ class FullDataSource(AbstractDataSource):
     ) -> pd.DataFrame | dict[str, pd.DataFrame]:
         """Aligned with :meth:`AbstractDataSource.get_stock_daily` (subset: local cache only)."""
         if adjust not in ("qfq", "hfq", "none"):
-            raise ValueError(
-                f"adjust must be 'qfq', 'hfq', or 'none', got {adjust!r}"
-            )
+            raise ValueError(f"adjust must be 'qfq', 'hfq', or 'none', got {adjust!r}")
         symbols = [symbol] if isinstance(symbol, str) else list(symbol)
         df = self._daily[self._daily["symbol"].isin(symbols)].copy()
         if start_date is not None:
@@ -230,12 +252,24 @@ class FullDataSource(AbstractDataSource):
         idx = pd.DatetimeIndex([pd.Timestamp(end_date or self._date)])
         return pd.DataFrame(
             {
-                "market_cap": [float(row["market_cap"])] if pd.notna(row.get("market_cap")) else [np.nan],
-                "circulating_market_cap": [float(row["circulating_market_cap"])] if pd.notna(row.get("circulating_market_cap")) else [np.nan],
-                "pe_ratio": [float(row["pe_ratio"])] if pd.notna(row.get("pe_ratio")) else [np.nan],
-                "pb_ratio": [float(row["pb_ratio"])] if pd.notna(row.get("pb_ratio")) else [np.nan],
-                "ps_ratio": [float(row["ps_ratio"])] if pd.notna(row.get("ps_ratio")) else [np.nan],
-                "pcf_ratio": [float(row["pcf_ratio"])] if pd.notna(row.get("pcf_ratio")) else [np.nan],
+                "market_cap": [float(row["market_cap"])]
+                if pd.notna(row.get("market_cap"))
+                else [np.nan],
+                "circulating_market_cap": [float(row["circulating_market_cap"])]
+                if pd.notna(row.get("circulating_market_cap"))
+                else [np.nan],
+                "pe_ratio": [float(row["pe_ratio"])]
+                if pd.notna(row.get("pe_ratio"))
+                else [np.nan],
+                "pb_ratio": [float(row["pb_ratio"])]
+                if pd.notna(row.get("pb_ratio"))
+                else [np.nan],
+                "ps_ratio": [float(row["ps_ratio"])]
+                if pd.notna(row.get("ps_ratio"))
+                else [np.nan],
+                "pcf_ratio": [float(row["pcf_ratio"])]
+                if pd.notna(row.get("pcf_ratio"))
+                else [np.nan],
             },
             index=idx,
         )
@@ -244,6 +278,7 @@ class FullDataSource(AbstractDataSource):
     def _drop_chinese_cols(df: pd.DataFrame) -> pd.DataFrame:
         """Drop Chinese-named columns — they confuse _normalize_* functions."""
         import re
+
         chinese = re.compile(r"[\u4e00-\u9fff]")
         cols = [c for c in df.columns if not chinese.search(str(c))]
         return df[cols]

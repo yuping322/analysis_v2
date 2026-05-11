@@ -1,4 +1,5 @@
 """Factor validation suite — integrity, stability, cross-source, and comprehensive checks."""
+
 from __future__ import annotations
 
 from .api_audit import run_api_audit

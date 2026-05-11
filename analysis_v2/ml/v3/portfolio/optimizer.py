@@ -7,6 +7,7 @@
 - risk_parity: 风险平价
 - industry_neutral: 行业中性
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -41,7 +42,7 @@ def build_long_only_portfolio(
     merged = score_df.merge(
         rule_df[["trade_date", "instrument", "pass_flag"]],
         on=["trade_date", "instrument"],
-        how="inner"
+        how="inner",
     )
 
     # 过滤规则通过的股票
@@ -64,12 +65,15 @@ def build_long_only_portfolio(
     elif optimize_type == "risk_parity":
         weights = _risk_parity_optimization(selected, max_weight=max_weight)
     elif optimize_type == "industry_neutral":
-        weights = _industry_neutral_optimization(selected, max_weight=max_weight, industry_col=industry_col)
+        weights = _industry_neutral_optimization(
+            selected, max_weight=max_weight, industry_col=industry_col
+        )
     else:
         weights = _equal_weight_optimization(selected)
 
     # 限制最大权重
     from analysis_v2.ml.v3.rules.constraint_rules import cap_weights
+
     weights = cap_weights(weights, max_weight=max_weight)
 
     return weights
@@ -77,7 +81,9 @@ def build_long_only_portfolio(
 
 def _equal_weight_optimization(selected: pd.DataFrame) -> pd.DataFrame:
     """等权优化。"""
-    selected["weight"] = 1.0 / selected.groupby("trade_date")["instrument"].transform("count")
+    selected["weight"] = 1.0 / selected.groupby("trade_date")["instrument"].transform(
+        "count"
+    )
     return selected[["trade_date", "instrument", "weight"]]
 
 
@@ -99,6 +105,7 @@ def _mvo_optimization(
     Returns:
         权重 DataFrame
     """
+
     def optimize_weights(scores: np.ndarray, cov_matrix: np.ndarray) -> np.ndarray:
         n = len(scores)
         if n <= 1:
@@ -120,13 +127,14 @@ def _mvo_optimization(
         def constraint_sum(w):
             return np.sum(w) - 1.0
 
-        from scipy.optimize import minimize
         w0 = np.ones(n) / n
         bounds = [(0, max_weight) for _ in range(n)]
         constraints = [{"type": "eq", "fun": constraint_sum}]
 
         try:
-            result = minimize(objective, w0, bounds=bounds, constraints=constraints, method="SLSQP")
+            result = minimize(
+                objective, w0, bounds=bounds, constraints=constraints, method="SLSQP"
+            )
             if result.success:
                 return result.x
         except Exception:
@@ -136,7 +144,11 @@ def _mvo_optimization(
 
     weights_list = []
     for date, group in selected.groupby("trade_date"):
-        scores = group["ml_score"].values if "ml_score" in group.columns else group["rank_after_rule"].values
+        scores = (
+            group["ml_score"].values
+            if "ml_score" in group.columns
+            else group["rank_after_rule"].values
+        )
         # 分数越高越好，转为收益预期
         scores = scores.max() - scores + 1e-8  # 反转 rank（越小越好）
 
@@ -217,7 +229,9 @@ def _industry_neutral_optimization(
         n_stocks = len(group)
 
         # 行业内等权
-        group["industry_weight"] = 1.0 / group.groupby(industry_col)["instrument"].transform("count")
+        group["industry_weight"] = 1.0 / group.groupby(industry_col)[
+            "instrument"
+        ].transform("count")
         group["weight"] = group["industry_weight"] / n_industries  # 行业间等权
 
         weights_list.append(group[["trade_date", "instrument", "weight"]])
@@ -226,24 +240,3 @@ def _industry_neutral_optimization(
         return pd.DataFrame(columns=["trade_date", "instrument", "weight"])
 
     return pd.concat(weights_list, ignore_index=True)
-
-
-def cap_weights(weights: pd.DataFrame, max_weight: float = 0.05) -> pd.DataFrame:
-    """限制单票最大权重。
-
-    Args:
-        weights: 含 weight 列的数据
-        max_weight: 最大权重
-
-    Returns:
-        截断后的权重
-    """
-    result = weights.copy()
-    result["weight"] = result["weight"].clip(upper=max_weight)
-
-    # 归一化
-    result["weight"] = result.groupby("trade_date")["weight"].transform(
-        lambda s: s / s.sum()
-    )
-
-    return result

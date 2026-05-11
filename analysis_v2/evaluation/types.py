@@ -21,6 +21,7 @@ import pandas as pd
 
 # ── Enums ──────────────────────────────────────────────────────────────
 
+
 class ICType(Enum):
     RANK = "rank"
     PEARSON = "pearson"
@@ -49,6 +50,7 @@ class AlertSeverity(Enum):
 
 # ── Quality Gate Dataclasses ──────────────────────────────────────────
 
+
 @dataclass
 class ICResult:
     ic_mean: float
@@ -61,6 +63,10 @@ class ICResult:
     t_stat: float = 0.0
     ic_by_period: dict[int, float] = field(default_factory=dict)
     ic_half_life: float = 0.0
+    ic_ci_lower: float = 0.0
+    ic_ci_upper: float = 0.0
+    ic_nw_t_stat: float = 0.0
+    ic_nw_p_value: float = 0.0
     monthly_ic: pd.DataFrame | None = None
 
 
@@ -115,6 +121,7 @@ class QualityGateResult:
 
 # ── FDR Dataclasses ──────────────────────────────────────────────────
 
+
 @dataclass
 class FDRResult:
     original_pvalues: np.ndarray
@@ -143,6 +150,7 @@ class OutOfSampleResult:
 
 
 # ── Overfitting Dataclasses ──────────────────────────────────────────
+
 
 @dataclass
 class PerformanceComparison:
@@ -182,6 +190,7 @@ class OverfittingResult:
 
 # ── Monitoring Dataclasses ────────────────────────────────────────────
 
+
 @dataclass
 class MonitoringAlert:
     factor_id: str
@@ -195,6 +204,7 @@ class MonitoringAlert:
 
 
 # ── Registry Dataclasses ──────────────────────────────────────────────
+
 
 @dataclass
 class FactorMetadata:
@@ -218,6 +228,7 @@ class FactorMetadata:
 
     def to_dict(self) -> dict[str, Any]:
         from dataclasses import asdict
+
         return asdict(self)
 
     @classmethod
@@ -226,6 +237,7 @@ class FactorMetadata:
 
 
 # ── Scoring Dataclasses ──────────────────────────────────────────────
+
 
 @dataclass
 class RollingMonitorResult:
@@ -249,6 +261,7 @@ class FactorScore:
 
 # ── Core Evaluation Result ────────────────────────────────────────────
 
+
 @dataclass
 class EvaluationResult:
     factor_name: str
@@ -271,21 +284,23 @@ class EvaluationResult:
             grp = self.quality_gate.group_analysis
             stb = self.quality_gate.stability_analysis
             cap = self.quality_gate.capacity_analysis
-            data.update({
-                "ic_mean": ic.ic_mean,
-                "ic_ir": ic.ic_ir,
-                "ic_positive_ratio": ic.ic_positive_ratio,
-                "ic_half_life": ic.ic_half_life,
-                "spread_return": grp.spread_return,
-                "annualized_spread": grp.annualized_spread,
-                "monotonicity": grp.monotonicity,
-                "max_drawdown": grp.max_drawdown,
-                "rolling_ic_mean": stb.rolling_ic_mean,
-                "turnover_ratio": stb.turnover_ratio,
-                "coverage_ratio": cap.coverage_ratio,
-                "score": self.quality_gate.score,
-                "status": self.quality_gate.status,
-            })
+            data.update(
+                {
+                    "ic_mean": ic.ic_mean,
+                    "ic_ir": ic.ic_ir,
+                    "ic_positive_ratio": ic.ic_positive_ratio,
+                    "ic_half_life": ic.ic_half_life,
+                    "spread_return": grp.spread_return,
+                    "annualized_spread": grp.annualized_spread,
+                    "monotonicity": grp.monotonicity,
+                    "max_drawdown": grp.max_drawdown,
+                    "rolling_ic_mean": stb.rolling_ic_mean,
+                    "turnover_ratio": stb.turnover_ratio,
+                    "coverage_ratio": cap.coverage_ratio,
+                    "score": self.quality_gate.score,
+                    "status": self.quality_gate.status,
+                }
+            )
         if self.score:
             data["total_score"] = self.score.total_score
             data["grade"] = self.score.grade
@@ -293,4 +308,5 @@ class EvaluationResult:
 
     def to_dict(self) -> dict[str, Any]:
         from dataclasses import asdict
+
         return asdict(self)

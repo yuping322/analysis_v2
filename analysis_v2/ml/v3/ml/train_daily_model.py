@@ -14,6 +14,7 @@ v3 天级 ML 模型训练脚本
     python3 v3/ml/train_daily_model.py --model ridge --train-end 2025-06-30
     python3 v3/ml/train_daily_model.py --model gbm --n-estimators 200
 """
+
 from __future__ import annotations
 
 import argparse
@@ -28,14 +29,17 @@ import pandas as pd
 
 from analysis_v2.core.ic_core import cross_sectional_ic_long
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger("train_daily_model")
 
 FACTORS_DIR = "data_cache/ml_data/factors"
-MODEL_DIR   = "data_cache/temp/v3/models"
+MODEL_DIR = "data_cache/temp/v3/models"
 
 
 # ── 数据加载 ──────────────────────────────────────────────────────────────────
+
 
 def load_panel(
     start: str,
@@ -46,17 +50,29 @@ def load_panel(
     """加载天级 CSV 面板，只读需要的列。"""
     start_c, end_c = start.replace("-", ""), end.replace("-", "")
     files = sorted(Path(factors_dir).rglob("factors_*.csv"))
-    files = [f for f in files
-             if start_c <= f.stem.replace("factors_", "") <= end_c
-             and f.stat().st_size > 1000]
+    files = [
+        f
+        for f in files
+        if start_c <= f.stem.replace("factors_", "") <= end_c
+        and f.stat().st_size > 1000
+    ]
 
     if not files:
         raise FileNotFoundError(f"无 CSV 文件：{factors_dir} ({start} ~ {end})")
 
     logger.info("加载 %d 个文件（%s ~ %s）", len(files), files[0].stem, files[-1].stem)
 
-    base_cols = ["instrument", "trade_date", "is_suspended", "is_st",
-                 "is_limit", "future_return_1d", "close", "volume", "risk_flag"]
+    base_cols = [
+        "instrument",
+        "trade_date",
+        "is_suspended",
+        "is_st",
+        "is_limit",
+        "future_return_1d",
+        "close",
+        "volume",
+        "risk_flag",
+    ]
     dfs = []
     for f in files:
         try:
@@ -70,12 +86,17 @@ def load_panel(
     panel = pd.concat(dfs, ignore_index=True)
     panel["trade_date"] = pd.to_datetime(panel["trade_date"])
     panel = panel.sort_values(["trade_date", "instrument"]).reset_index(drop=True)
-    logger.info("面板 shape=%s，交易日=%d，股票=%d",
-                panel.shape, panel["trade_date"].nunique(), panel["instrument"].nunique())
+    logger.info(
+        "面板 shape=%s，交易日=%d，股票=%d",
+        panel.shape,
+        panel["trade_date"].nunique(),
+        panel["instrument"].nunique(),
+    )
     return panel
 
 
 # ── 特征预处理 ────────────────────────────────────────────────────────────────
+
 
 def preprocess(df: pd.DataFrame, factor_cols: list[str]) -> pd.DataFrame:
     """截面去极值（MAD）+ rank 标准化，过滤不可交易行。"""
@@ -101,6 +122,7 @@ def preprocess(df: pd.DataFrame, factor_cols: list[str]) -> pd.DataFrame:
 
 # ── 时序 Walk-Forward 验证 ────────────────────────────────────────────────────
 
+
 def walk_forward_cv(
     df: pd.DataFrame,
     factor_cols: list[str],
@@ -115,27 +137,27 @@ def walk_forward_cv(
     for fold in range(n_splits):
         train_end_idx = fold_size * (fold + 1)
         val_start_idx = train_end_idx + 1
-        val_end_idx   = min(val_start_idx + fold_size, len(dates))
+        val_end_idx = min(val_start_idx + fold_size, len(dates))
 
         if val_start_idx >= len(dates):
             break
 
         train_dates = dates[:train_end_idx]
-        val_dates   = dates[val_start_idx:val_end_idx]
+        val_dates = dates[val_start_idx:val_end_idx]
 
         train_df = df[df["trade_date"].isin(train_dates)]
-        val_df   = df[df["trade_date"].isin(val_dates)]
+        val_df = df[df["trade_date"].isin(val_dates)]
 
         # Tree models (GBM/XGBoost) handle NaN natively — don't fill
         # Linear models (Ridge) need imputation — use 0 (= neutral in rank space)
         if model_fn.__name__ in ("Ridge", "RidgeCV"):
             X_train = train_df[factor_cols].fillna(0).values
-            X_val   = val_df[factor_cols].fillna(0).values
+            X_val = val_df[factor_cols].fillna(0).values
         else:
             X_train = train_df[factor_cols].values
-            X_val   = val_df[factor_cols].values
+            X_val = val_df[factor_cols].values
         y_train = train_df["label"].values
-        y_val   = val_df["label"].values
+        y_val = val_df["label"].values
 
         if len(X_train) < 500 or len(X_val) < 100:
             continue
@@ -156,35 +178,46 @@ def walk_forward_cv(
         )
         ic = float(daily_ic.dropna().mean()) if len(daily_ic.dropna()) > 0 else 0.0
 
-        results.append({
-            "fold": fold,
-            "train_days": len(train_dates),
-            "val_days": len(val_dates),
-            "train_samples": len(X_train),
-            "val_samples": len(X_val),
-            "ic": ic,
-            "train_end": str(train_dates[-1].date()),
-            "val_end": str(val_dates[-1].date()),
-        })
-        logger.info("Fold %d: IC=%.4f  train=%d天  val=%d天",
-                    fold, results[-1]["ic"], len(train_dates), len(val_dates))
+        results.append(
+            {
+                "fold": fold,
+                "train_days": len(train_dates),
+                "val_days": len(val_dates),
+                "train_samples": len(X_train),
+                "val_samples": len(X_val),
+                "ic": ic,
+                "train_end": str(train_dates[-1].date()),
+                "val_end": str(val_dates[-1].date()),
+            }
+        )
+        logger.info(
+            "Fold %d: IC=%.4f  train=%d天  val=%d天",
+            fold,
+            results[-1]["ic"],
+            len(train_dates),
+            len(val_dates),
+        )
 
     return results
 
 
 # ── 主训练流程 ────────────────────────────────────────────────────────────────
 
+
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--model",        default="ridge",  choices=["ridge", "gbm"], help="模型类型")
-    p.add_argument("--train-start",  default="2024-01-01")
-    p.add_argument("--train-end",    default="2025-12-31", help="训练集截止日期")
+    p.add_argument(
+        "--model", default="ridge", choices=["ridge", "gbm"], help="模型类型"
+    )
+    p.add_argument("--train-start", default="2024-01-01")
+    p.add_argument("--train-end", default="2025-12-31", help="训练集截止日期")
     p.add_argument("--n-estimators", type=int, default=100, help="GBM 树数量")
-    p.add_argument("--n-splits",     type=int, default=4,   help="Walk-Forward 折数")
+    p.add_argument("--n-splits", type=int, default=4, help="Walk-Forward 折数")
     args = p.parse_args()
 
     # 加载因子列表（从 v3 自己的配置文件读取，不依赖 v2 snapshot）
     from analysis_v2.ml.v3.common.factor_config import get_all_factors
+
     all_factors = get_all_factors()
     logger.info("因子数量：%d（来源：v3/common/factor_config.py）", len(all_factors))
 
@@ -197,10 +230,22 @@ def main():
     qg_cache = Path("data_cache/temp/v3/factor_quality_gate.csv")
     if qg_cache.exists():
         qg_df = pd.read_csv(qg_cache)
-        good_factors = [f for f in qg_df[qg_df["score"] >= 40.0]["factor"].tolist() if f in panel.columns]
-        neg_factors = [f for f in qg_df[qg_df["is_neg"] == True]["factor"].tolist() if f in panel.columns]
-        logger.info("特征筛选（QualityGate）：%d → %d 个因子通过，其中 %d 个负向（取反）",
-                    len(all_factors), len(good_factors), len(neg_factors))
+        good_factors = [
+            f
+            for f in qg_df[qg_df["score"] >= 40.0]["factor"].tolist()
+            if f in panel.columns
+        ]
+        neg_factors = [
+            f
+            for f in qg_df[qg_df["is_neg"] == True]["factor"].tolist()
+            if f in panel.columns
+        ]
+        logger.info(
+            "特征筛选（QualityGate）：%d → %d 个因子通过，其中 %d 个负向（取反）",
+            len(all_factors),
+            len(good_factors),
+            len(neg_factors),
+        )
         for col in neg_factors:
             panel[col] = -panel[col]
         all_factors = good_factors
@@ -209,15 +254,29 @@ def main():
         ic_path = Path("data_cache/temp/v3/factor_ic_2024.csv")
         if ic_path.exists():
             ic_df_sel = pd.read_csv(ic_path, index_col=0)
-            good_factors = [f for f in ic_df_sel[ic_df_sel["ic_ir"].abs() > 0.05].index if f in panel.columns]
-            neg_factors  = [f for f in ic_df_sel[ic_df_sel["ic_ir"] < -0.05].index if f in panel.columns]
-            logger.info("特征筛选：%d → %d 个因子（|ICIR|>0.05），其中 %d 个负向（取反）",
-                        len(all_factors), len(good_factors), len(neg_factors))
+            good_factors = [
+                f
+                for f in ic_df_sel[ic_df_sel["ic_ir"].abs() > 0.05].index
+                if f in panel.columns
+            ]
+            neg_factors = [
+                f
+                for f in ic_df_sel[ic_df_sel["ic_ir"] < -0.05].index
+                if f in panel.columns
+            ]
+            logger.info(
+                "特征筛选：%d → %d 个因子（|ICIR|>0.05），其中 %d 个负向（取反）",
+                len(all_factors),
+                len(good_factors),
+                len(neg_factors),
+            )
             for col in neg_factors:
                 panel[col] = -panel[col]
             all_factors = good_factors
         else:
-            logger.warning("未找到任何 IC 筛选文件，使用全量 %d 个因子", len(all_factors))
+            logger.warning(
+                "未找到任何 IC 筛选文件，使用全量 %d 个因子", len(all_factors)
+            )
             neg_factors = []
 
     # 预处理
@@ -225,16 +284,20 @@ def main():
     t0 = time.time()
     df = preprocess(panel, all_factors)
     available_factors = [c for c in all_factors if c in df.columns]
-    print(f"    有效样本：{len(df):,}  因子列：{len(available_factors)}  耗时：{time.time()-t0:.1f}s")
+    print(
+        f"    有效样本：{len(df):,}  因子列：{len(available_factors)}  耗时：{time.time() - t0:.1f}s"
+    )
     print(f"    标签统计：mean={df['label'].mean():.4f}  std={df['label'].std():.4f}")
 
     # 模型定义
     if args.model == "ridge":
         from sklearn.linear_model import Ridge
+
         model_fn = lambda: Ridge(alpha=1.0)
         model_name = "Ridge"
     else:
         from sklearn.ensemble import GradientBoostingRegressor
+
         model_fn = lambda: GradientBoostingRegressor(
             n_estimators=args.n_estimators,
             max_depth=4,
@@ -246,17 +309,23 @@ def main():
 
     # Walk-Forward 验证
     print(f"\n[3/4] Walk-Forward 验证（{args.n_splits} 折，模型={model_name}）...")
-    cv_results = walk_forward_cv(df, available_factors, model_fn, n_splits=args.n_splits)
+    cv_results = walk_forward_cv(
+        df, available_factors, model_fn, n_splits=args.n_splits
+    )
 
     if cv_results:
         ic_vals = [r["ic"] for r in cv_results]
         print("\n    CV 结果：")
         for r in cv_results:
-            print(f"      Fold {r['fold']}: IC={r['ic']:+.4f}  "
-                  f"train={r['train_days']}天  val={r['val_days']}天  "
-                  f"({r['train_end']} → {r['val_end']})")
-        print(f"    均值 IC: {np.mean(ic_vals):.4f}  std: {np.std(ic_vals):.4f}  "
-              f"正比率: {(np.array(ic_vals) > 0).mean():.0%}")
+            print(
+                f"      Fold {r['fold']}: IC={r['ic']:+.4f}  "
+                f"train={r['train_days']}天  val={r['val_days']}天  "
+                f"({r['train_end']} → {r['val_end']})"
+            )
+        print(
+            f"    均值 IC: {np.mean(ic_vals):.4f}  std: {np.std(ic_vals):.4f}  "
+            f"正比率: {(np.array(ic_vals) > 0).mean():.0%}"
+        )
 
     # 全量训练
     print(f"\n[4/4] 全量训练（{args.train_start} ~ {args.train_end}）...")
@@ -269,7 +338,7 @@ def main():
     final_model = model_fn()
     t1 = time.time()
     final_model.fit(X_all, y_all)
-    print(f"    训练完成，样本数={len(X_all):,}，耗时={time.time()-t1:.1f}s")
+    print(f"    训练完成，样本数={len(X_all):,}，耗时={time.time() - t1:.1f}s")
 
     # 特征重要性（Ridge 用系数，GBM 用 feature_importances_）
     if hasattr(final_model, "feature_importances_"):
@@ -288,7 +357,7 @@ def main():
     # 保存模型
     out_dir = Path(MODEL_DIR)
     out_dir.mkdir(parents=True, exist_ok=True)
-    model_path = out_dir / f"model_{args.model}_{args.train_end.replace('-','')}.pkl"
+    model_path = out_dir / f"model_{args.model}_{args.train_end.replace('-', '')}.pkl"
 
     save_obj = {
         "model": final_model,
@@ -298,7 +367,9 @@ def main():
         "train_start": args.train_start,
         "train_end": args.train_end,
         "cv_results": cv_results,
-        "mean_ic": float(np.mean([r["ic"] for r in cv_results])) if cv_results else None,
+        "mean_ic": float(np.mean([r["ic"] for r in cv_results]))
+        if cv_results
+        else None,
     }
     with open(model_path, "wb") as f:
         pickle.dump(save_obj, f)

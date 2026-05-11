@@ -45,9 +45,7 @@ class FactorCacheManager:
         """写入临时文件（子进程调用）"""
         return self.store.write_temp(date, category, data, pid)
 
-    def merge(
-        self, date: str, category: str, pids: list[int] | None = None
-    ) -> Path:
+    def merge(self, date: str, category: str, pids: list[int] | None = None) -> Path:
         """合并临时文件（主进程调用）"""
         return self.store.merge(date, category, pids)
 
@@ -93,7 +91,11 @@ class FactorCacheManager:
             return False
         meta = self.store.read_meta(date)
         if meta is None:
-            logger.warning("is_ready(%s/%s): parquet exists but no _meta.json, marking not ready", date, category)
+            logger.warning(
+                "is_ready(%s/%s): parquet exists but no _meta.json, marking not ready",
+                date,
+                category,
+            )
             return False
         return meta.get("status") != "failed"
 
@@ -178,9 +180,7 @@ class FactorCacheManager:
     ) -> Path:
         return self.store.write_temp(date, category, data, pid)
 
-    def write(
-        self, date: str, data: pd.DataFrame, meta: dict | None = None
-    ) -> Path:
+    def write(self, date: str, data: pd.DataFrame, meta: dict | None = None) -> Path:
         return self.store.write(date, data, meta)
 
     def get_date_dir(self, date: str) -> Path:

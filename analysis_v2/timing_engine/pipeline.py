@@ -3,6 +3,7 @@ Standardized pipelines for signal scanning and calibration.
 
 ScanPipeline wraps a TimingEngine configured from a StrategyConfig.
 """
+
 from __future__ import annotations
 
 from ..core.strategy_config import StrategyConfig
@@ -26,14 +27,21 @@ class ScanPipeline:
     def engine(self) -> TimingEngine:
         return self._engine
 
-    def scan(self, symbol: str, *, date: str | None = None,
-             time: str | None = None,
-             run_minute: bool = False,
-             run_daily: bool = False,
-             ) -> ScanResult:
+    def scan(
+        self,
+        symbol: str,
+        *,
+        date: str | None = None,
+        time: str | None = None,
+        run_minute: bool = False,
+        run_daily: bool = False,
+    ) -> ScanResult:
         return self._engine.scan(
-            symbol, date=date, time=time,
-            run_minute=run_minute, run_daily=run_daily,
+            symbol,
+            date=date,
+            time=time,
+            run_minute=run_minute,
+            run_daily=run_daily,
         )
 
     def scan_pre_market(self, date: str | None = None) -> dict[str, ScanResult]:

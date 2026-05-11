@@ -11,7 +11,9 @@ def _get_weekly(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
     if "date" in df.columns:
         df = df.set_index("date")
-    weekly = df.resample("W").agg({"close": "last", "high": "max", "low": "min", "volume": "sum"})
+    weekly = df.resample("W").agg(
+        {"close": "last", "high": "max", "low": "min", "volume": "sum"}
+    )
     weekly = weekly.dropna()
     return weekly
 
@@ -32,15 +34,21 @@ class MTFCrossSignal(SignalBase):
         count = max(daily_count, weekly_count)
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=count)
         if df.empty or len(df) < self.slow:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         needed = ["close", "high", "low", "volume"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         weekly = _get_weekly(df)
-        close = df["close"] if "date" not in df.columns else df.set_index("date")["close"]
+        close = (
+            df["close"] if "date" not in df.columns else df.set_index("date")["close"]
+        )
         weekly_close = weekly["close"]
 
         daily_fast = ma(close, self.fast)
@@ -75,20 +83,22 @@ class MTFCrossSignal(SignalBase):
             direction = "buy" if db else "sell"
             strength = resonance / 2.0
 
-            signals.append({
-                "date": date,
-                "type": "mtf_ma_cross",
-                "direction": direction,
-                "strength": strength,
-                "metadata": {
-                    "resonance": resonance,
-                    "daily_bullish": bool(db),
-                    "weekly_bullish": bool(wb_val),
-                    "fast": self.fast,
-                    "slow": self.slow,
-                    "close": last_close
+            signals.append(
+                {
+                    "date": date,
+                    "type": "mtf_ma_cross",
+                    "direction": direction,
+                    "strength": strength,
+                    "metadata": {
+                        "resonance": resonance,
+                        "daily_bullish": bool(db),
+                        "weekly_bullish": bool(wb_val),
+                        "fast": self.fast,
+                        "slow": self.slow,
+                        "close": last_close,
+                    },
                 }
-            })
+            )
 
         return pd.DataFrame(signals)
 
@@ -106,15 +116,21 @@ class MTFRSISignal(SignalBase):
         count = self.window * 5 + 20
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=count)
         if df.empty or len(df) < self.window:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         needed = ["close", "high", "low", "volume"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         weekly = _get_weekly(df)
-        close = df["close"] if "date" not in df.columns else df.set_index("date")["close"]
+        close = (
+            df["close"] if "date" not in df.columns else df.set_index("date")["close"]
+        )
         weekly_close = weekly["close"]
 
         daily_rsi = rsi(close, self.window)
@@ -140,53 +156,61 @@ class MTFRSISignal(SignalBase):
             weekly_overbought = wr_val >= 70
 
             if daily_oversold and weekly_oversold:
-                signals.append({
-                    "date": date,
-                    "type": "mtf_rsi",
-                    "direction": "buy",
-                    "strength": 1.0,
-                    "metadata": {
-                        "daily_rsi": dr,
-                        "weekly_rsi": wr_val,
-                        "agreement": 2
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "mtf_rsi",
+                        "direction": "buy",
+                        "strength": 1.0,
+                        "metadata": {
+                            "daily_rsi": dr,
+                            "weekly_rsi": wr_val,
+                            "agreement": 2,
+                        },
                     }
-                })
+                )
             elif daily_overbought and weekly_overbought:
-                signals.append({
-                    "date": date,
-                    "type": "mtf_rsi",
-                    "direction": "sell",
-                    "strength": 1.0,
-                    "metadata": {
-                        "daily_rsi": dr,
-                        "weekly_rsi": wr_val,
-                        "agreement": 2
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "mtf_rsi",
+                        "direction": "sell",
+                        "strength": 1.0,
+                        "metadata": {
+                            "daily_rsi": dr,
+                            "weekly_rsi": wr_val,
+                            "agreement": 2,
+                        },
                     }
-                })
+                )
             elif daily_oversold or weekly_oversold:
-                signals.append({
-                    "date": date,
-                    "type": "mtf_rsi",
-                    "direction": "buy",
-                    "strength": 0.5,
-                    "metadata": {
-                        "daily_rsi": dr,
-                        "weekly_rsi": wr_val,
-                        "agreement": 1
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "mtf_rsi",
+                        "direction": "buy",
+                        "strength": 0.5,
+                        "metadata": {
+                            "daily_rsi": dr,
+                            "weekly_rsi": wr_val,
+                            "agreement": 1,
+                        },
                     }
-                })
+                )
             elif daily_overbought or weekly_overbought:
-                signals.append({
-                    "date": date,
-                    "type": "mtf_rsi",
-                    "direction": "sell",
-                    "strength": 0.5,
-                    "metadata": {
-                        "daily_rsi": dr,
-                        "weekly_rsi": wr_val,
-                        "agreement": 1
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "mtf_rsi",
+                        "direction": "sell",
+                        "strength": 0.5,
+                        "metadata": {
+                            "daily_rsi": dr,
+                            "weekly_rsi": wr_val,
+                            "agreement": 1,
+                        },
                     }
-                })
+                )
 
         return pd.DataFrame(signals)
 
@@ -196,7 +220,9 @@ class MTFMACDSignal(SignalBase):
     signal_type = "multi_tf"
     description = "多时间周期MACD信号"
 
-    def __init__(self, fast: int = 12, slow: int = 26, signal: int = 9, data_source=None):
+    def __init__(
+        self, fast: int = 12, slow: int = 26, signal: int = 9, data_source=None
+    ):
         super().__init__(data_source)
         self.fast = fast
         self.slow = slow
@@ -206,19 +232,27 @@ class MTFMACDSignal(SignalBase):
         count = self.slow * 5 + 20
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=count)
         if df.empty or len(df) < self.slow:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         needed = ["close", "high", "low", "volume"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         weekly = _get_weekly(df)
-        close = df["close"] if "date" not in df.columns else df.set_index("date")["close"]
+        close = (
+            df["close"] if "date" not in df.columns else df.set_index("date")["close"]
+        )
         weekly_close = weekly["close"]
 
         daily_dif, daily_dea, _ = macd(close, self.fast, self.slow, self.signal)
-        weekly_dif, weekly_dea, _ = macd(weekly_close, self.fast, self.slow, self.signal)
+        weekly_dif, weekly_dea, _ = macd(
+            weekly_close, self.fast, self.slow, self.signal
+        )
 
         signals = []
         for i in range(self.slow, len(daily_dif)):
@@ -250,22 +284,24 @@ class MTFMACDSignal(SignalBase):
                 direction = "hold"
                 strength = 0.5
 
-            signals.append({
-                "date": date,
-                "type": "mtf_macd",
-                "direction": direction,
-                "strength": strength,
-                "metadata": {
-                    "daily_dif": dd,
-                    "daily_dea": dde,
-                    "weekly_dif": wd_val,
-                    "weekly_dea": wde_val,
-                    "score": score,
-                    "fast": self.fast,
-                    "slow": self.slow,
-                    "signal": self.signal
+            signals.append(
+                {
+                    "date": date,
+                    "type": "mtf_macd",
+                    "direction": direction,
+                    "strength": strength,
+                    "metadata": {
+                        "daily_dif": dd,
+                        "daily_dea": dde,
+                        "weekly_dif": wd_val,
+                        "weekly_dea": wde_val,
+                        "score": score,
+                        "fast": self.fast,
+                        "slow": self.slow,
+                        "signal": self.signal,
+                    },
                 }
-            })
+            )
 
         return pd.DataFrame(signals)
 
@@ -292,15 +328,21 @@ class MTFBollingerSignal(SignalBase):
         count = self.window * 5 + 20
         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=count)
         if df.empty or len(df) < self.window:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         needed = ["close", "high", "low", "volume"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         weekly = _get_weekly(df)
-        close = df["close"] if "date" not in df.columns else df.set_index("date")["close"]
+        close = (
+            df["close"] if "date" not in df.columns else df.set_index("date")["close"]
+        )
         weekly_close = weekly["close"]
 
         du, dm, dl = boll(close, self.window, self.num_std)
@@ -331,44 +373,50 @@ class MTFBollingerSignal(SignalBase):
             aligned = abs(dp - wp) < 0.3
 
             if avg_pos > 0.8 and aligned:
-                signals.append({
-                    "date": date,
-                    "type": "mtf_boll_overbought",
-                    "direction": "sell",
-                    "strength": avg_pos,
-                    "metadata": {
-                        "daily_position": dp,
-                        "weekly_position": wp,
-                        "avg_position": avg_pos,
-                        "aligned": True
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "mtf_boll_overbought",
+                        "direction": "sell",
+                        "strength": avg_pos,
+                        "metadata": {
+                            "daily_position": dp,
+                            "weekly_position": wp,
+                            "avg_position": avg_pos,
+                            "aligned": True,
+                        },
                     }
-                })
+                )
             elif avg_pos < 0.2 and aligned:
-                signals.append({
-                    "date": date,
-                    "type": "mtf_boll_oversold",
-                    "direction": "buy",
-                    "strength": 1.0 - avg_pos,
-                    "metadata": {
-                        "daily_position": dp,
-                        "weekly_position": wp,
-                        "avg_position": avg_pos,
-                        "aligned": True
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "mtf_boll_oversold",
+                        "direction": "buy",
+                        "strength": 1.0 - avg_pos,
+                        "metadata": {
+                            "daily_position": dp,
+                            "weekly_position": wp,
+                            "avg_position": avg_pos,
+                            "aligned": True,
+                        },
                     }
-                })
+                )
             elif avg_pos > 0.8 or avg_pos < 0.2:
-                signals.append({
-                    "date": date,
-                    "type": "mtf_boll_extreme",
-                    "direction": "sell" if avg_pos > 0.8 else "buy",
-                    "strength": abs(avg_pos - 0.5) * 0.8,
-                    "metadata": {
-                        "daily_position": dp,
-                        "weekly_position": wp,
-                        "avg_position": avg_pos,
-                        "aligned": False
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "mtf_boll_extreme",
+                        "direction": "sell" if avg_pos > 0.8 else "buy",
+                        "strength": abs(avg_pos - 0.5) * 0.8,
+                        "metadata": {
+                            "daily_position": dp,
+                            "weekly_position": wp,
+                            "avg_position": avg_pos,
+                            "aligned": False,
+                        },
                     }
-                })
+                )
 
         return pd.DataFrame(signals)
 

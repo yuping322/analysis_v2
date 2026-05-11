@@ -13,6 +13,7 @@ try:
 except ImportError:
     # Fallback: create a minimal config stub
     from types import SimpleNamespace
+
     config = SimpleNamespace()
     config.env = "test"
     config.data_source = SimpleNamespace()
@@ -23,6 +24,7 @@ try:
     from analysis_v2.core.utils import setup_logging  # type: ignore
 except ImportError:
     import logging
+
     def setup_logging(env: str = "test", level: str = "WARNING"):
         logging.basicConfig(level=getattr(logging, level.upper(), logging.WARNING))
 
@@ -47,7 +49,7 @@ def sample_ohlcv_data() -> pd.DataFrame:
 
     for _ in range(100):
         change = np.random.normal(0, 0.02)  # 2% daily volatility
-        current_price *= (1 + change)
+        current_price *= 1 + change
         prices.append(current_price)
 
     prices = np.array(prices)
@@ -61,7 +63,7 @@ def sample_ohlcv_data() -> pd.DataFrame:
         "high": prices * high_mult,
         "low": prices * low_mult,
         "close": prices,
-        "volume": np.random.randint(100000, 1000000, 100)
+        "volume": np.random.randint(100000, 1000000, 100),
     }
 
     df = pd.DataFrame(data, index=dates)
@@ -79,7 +81,7 @@ def sample_financial_data() -> dict[str, Any]:
         "net_profit": 100000000.0,
         "total_assets": 5000000000.0,
         "total_liabilities": 3000000000.0,
-        "equity": 2000000000.0
+        "equity": 2000000000.0,
     }
 
 
@@ -92,7 +94,7 @@ def sample_valuation_data() -> dict[str, Any]:
         "pe_ratio": 15.5,
         "pb_ratio": 1.2,
         "market_cap": 2000000000.0,
-        "circulating_cap": 1800000000.0
+        "circulating_cap": 1800000000.0,
     }
 
 
@@ -120,10 +122,7 @@ def mock_config():
     # Create test config
     test_config = AppConfig(
         env="test",
-        data_source=DataSourceConfig(
-            default_source="mock",
-            tushare_token="test_token"
-        )
+        data_source=DataSourceConfig(default_source="mock", tushare_token="test_token"),
     )
 
     return test_config

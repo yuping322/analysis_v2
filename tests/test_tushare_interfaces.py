@@ -43,7 +43,9 @@ class TestTushareBasicData:
 
     def test_fund_nav(self, tushare_ds):
         """基金净值"""
-        df = tushare_ds.get_fund_nav("510300.SH", start_date="20260501", end_date="20260508")
+        df = tushare_ds.get_fund_nav(
+            "510300.SH", start_date="20260501", end_date="20260508"
+        )
         assert isinstance(df, pd.DataFrame), "基金净值应返回DataFrame"
         if not df.empty:
             print(f"基金净值: {len(df)} 条记录")
@@ -64,7 +66,9 @@ class TestTushareBasicData:
 
     def test_option_hist(self, tushare_ds):
         """期权历史行情"""
-        df = tushare_ds.get_option_hist("10000012.SH", start_date="20260501", end_date="20260508")
+        df = tushare_ds.get_option_hist(
+            "10000012.SH", start_date="20260501", end_date="20260508"
+        )
         assert isinstance(df, pd.DataFrame), "期权历史行情应返回DataFrame"
         if not df.empty:
             print(f"期权历史行情: {len(df)} 条记录")
@@ -141,7 +145,9 @@ class TestTushareCorporateEvent:
 
     def test_restricted_release(self, tushare_ds):
         """限售股解禁"""
-        df = tushare_ds.get_restricted_release(start_date="20240101", end_date="20240601")
+        df = tushare_ds.get_restricted_release(
+            start_date="20240101", end_date="20240601"
+        )
         assert isinstance(df, pd.DataFrame), "限售股解禁应返回DataFrame"
         if not df.empty:
             print(f"限售股解禁: {len(df)} 条记录")
@@ -267,7 +273,9 @@ class TestTushareConvertBond:
 
     def test_convert_bond_hist(self, tushare_ds):
         """可转债历史行情"""
-        df = tushare_ds.get_convert_bond_hist("110081.SH", start_date="20260501", end_date="20260508")
+        df = tushare_ds.get_convert_bond_hist(
+            "110081.SH", start_date="20260501", end_date="20260508"
+        )
         assert isinstance(df, pd.DataFrame), "可转债历史行情应返回DataFrame"
         if not df.empty:
             print(f"可转债历史行情: {len(df)} 条记录")
@@ -325,7 +333,9 @@ class TestTushareGoodwillData:
 
     def test_goodwill_data(self, tushare_ds):
         """商誉数据"""
-        df = tushare_ds.get_goodwill_data("000001.SZ", start_date="20240101", end_date="20240601")
+        df = tushare_ds.get_goodwill_data(
+            "000001.SZ", start_date="20240101", end_date="20240601"
+        )
         assert isinstance(df, pd.DataFrame), "商誉数据应返回DataFrame"
         if not df.empty:
             print(f"商誉数据: {len(df)} 条记录")

@@ -6,6 +6,7 @@
 数据路径: data_cache/market_data/daily/stock_daily/date=YYYY-MM-DD/data.parquet
 符号格式: 000529.SZ → 000529.XSHE (JoinQuant 格式)
 """
+
 from __future__ import annotations
 
 import logging
@@ -20,10 +21,18 @@ logger = logging.getLogger(__name__)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[4]
 STOCK_DAILY_DIR = PROJECT_ROOT / "data_cache" / "market_data" / "daily" / "stock_daily"
-TRADING_CALENDAR_PATH = PROJECT_ROOT / "data_cache" / "market_data" / "meta" / "trading_calendar" / "data.parquet"
+TRADING_CALENDAR_PATH = (
+    PROJECT_ROOT
+    / "data_cache"
+    / "market_data"
+    / "meta"
+    / "trading_calendar"
+    / "data.parquet"
+)
 
 
 # ── 符号格式转换 ──────────────────────────────────────────────────────────────
+
 
 def local_to_jq(code: str) -> str:
     """000529.SZ → 000529.XSHE"""
@@ -45,6 +54,7 @@ def local_to_db(code: str) -> str:
 
 # ── 交易日历 ──────────────────────────────────────────────────────────────────
 
+
 def load_trading_calendar() -> pd.DataFrame | None:
     if not TRADING_CALENDAR_PATH.exists():
         logger.warning("交易日历文件不存在: %s", TRADING_CALENDAR_PATH)
@@ -56,6 +66,7 @@ def load_trading_calendar() -> pd.DataFrame | None:
 
 
 # ── 本地行情存储 ──────────────────────────────────────────────────────────────
+
 
 class LocalMarketStore:
     """本地行情数据存储。
@@ -97,7 +108,9 @@ class LocalMarketStore:
         self._trading_dates.sort()
         logger.info(
             "LocalMarketStore 加载完成: %s ~ %s, %d 个交易日, %d 行",
-            start, end, loaded,
+            start,
+            end,
+            loaded,
             sum(len(v) for v in self._cache.values()),
         )
 
@@ -158,8 +171,12 @@ class LocalMarketStore:
                 "volume": float(row["volume"]) if pd.notna(row.get("volume")) else None,
                 "amount": float(row["amount"]) if pd.notna(row.get("amount")) else None,
                 "outstanding_share": None,
-                "turnover": float(row.get("turnover_rate", 0)) if pd.notna(row.get("turnover_rate")) else None,
-                "adjust": str(row.get("adjust")) if pd.notna(row.get("adjust")) else None,
+                "turnover": float(row.get("turnover_rate", 0))
+                if pd.notna(row.get("turnover_rate"))
+                else None,
+                "adjust": str(row.get("adjust"))
+                if pd.notna(row.get("adjust"))
+                else None,
             }
         return result
 
@@ -223,8 +240,16 @@ def load_market_data(
     panel["instrument"] = panel["instrument"].apply(local_to_jq)
 
     # 列选择
-    cols = ["trade_date", "instrument", "open", "high", "low",
-            "close", "volume", "amount"]
+    cols = [
+        "trade_date",
+        "instrument",
+        "open",
+        "high",
+        "low",
+        "close",
+        "volume",
+        "amount",
+    ]
     if "turnover_rate" in panel.columns:
         cols.append("turnover_rate")
     if "adjust" in panel.columns:
@@ -239,8 +264,7 @@ def load_market_data(
         result["is_suspended"] = (result["volume"].fillna(0) == 0).astype("int8")
         # is_limit: 简单检测（high==low 且未停牌）
         result["is_limit"] = (
-            (result["high"] == result["low"])
-            & (result["is_suspended"] == 0)
+            (result["high"] == result["low"]) & (result["is_suspended"] == 0)
         ).astype("int8")
         # risk_flag: ST 或 停牌 或 涨跌停
         result["risk_flag"] = (
@@ -250,16 +274,17 @@ def load_market_data(
         ).astype("int8")
         # future_return_1d: T+1 收盘收益率
         result = result.sort_values(["instrument", "trade_date"]).reset_index(drop=True)
-        result["future_return_1d"] = (
-            result.groupby("instrument")["close"]
-            .transform(lambda s: s.shift(-1) / s - 1)
+        result["future_return_1d"] = result.groupby("instrument")["close"].transform(
+            lambda s: s.shift(-1) / s - 1
         )
         result.loc[result["is_suspended"] == 1, "future_return_1d"] = np.nan
         result.loc[result["future_return_1d"].abs() > 0.5, "future_return_1d"] = np.nan
 
     logger.info(
         "本地行情加载: %s ~ %s, %d 行, %d 交易日, %d 股票",
-        start, end, len(result),
+        start,
+        end,
+        len(result),
         result["trade_date"].nunique() if "trade_date" in result.columns else 0,
         result["instrument"].nunique() if "instrument" in result.columns else 0,
     )

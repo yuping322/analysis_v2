@@ -39,9 +39,13 @@ def write_report_to_md(
         lines.append(f"## {summary.config.label}")
         lines.append(f"\n标的: `{summary.symbol}`")
         total_val = summary.total_checks - summary.missing_data_count
-        lines.append(f"通过率: {summary.pass_rate:.2%} ({summary.passed_checks}/{total_val})")
+        lines.append(
+            f"通过率: {summary.pass_rate:.2%} ({summary.passed_checks}/{total_val})"
+        )
         if summary.missing_data_count > 0:
-            lines.append(f"- 数据缺失: {summary.missing_data_count} 项 (一个源有数据，另一个源为NaN)")
+            lines.append(
+                f"- 数据缺失: {summary.missing_data_count} 项 (一个源有数据，另一个源为NaN)"
+            )
 
         lines.append("\n### 数据源状态")
         for src, res in summary.source_results.items():
@@ -62,8 +66,12 @@ def write_report_to_md(
         bad = [d for d in summary.discrepancies if not d.within_tolerance]
         if bad:
             lines.append(f"\n### 差异明细 (共 {len(bad)} 项)")
-            lines.append("| 来源A | 来源B | 日期 | 字段 | A值 | B值 | 绝对差 | 相对差 |")
-            lines.append("|-------|-------|------|------|------|------|--------|--------|")
+            lines.append(
+                "| 来源A | 来源B | 日期 | 字段 | A值 | B值 | 绝对差 | 相对差 |"
+            )
+            lines.append(
+                "|-------|-------|------|------|------|------|--------|--------|"
+            )
             for d in bad:
                 lines.append(
                     f"| {d.source_a} | {d.source_b} | {d.date} "

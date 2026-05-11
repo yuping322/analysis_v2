@@ -27,7 +27,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+)
 logger = logging.getLogger("complete_workflow")
 
 # ── 系统 API ──────────────────────────────────────────────────────────
@@ -119,7 +121,9 @@ def stage_1_data_preparation(symbols: list[str], start_date: str, end_date: str)
         if start:
             where["date"] = (start, end) if end else (start, None)
         cols = ["date", "symbol", "open", "high", "low", "close", "volume", "amount"]
-        df = manager.read("stock_daily", where=where, columns=cols, order_by=["date DESC"])
+        df = manager.read(
+            "stock_daily", where=where, columns=cols, order_by=["date DESC"]
+        )
         if not df.empty:
             df = df.sort_values("date")
             if "date" in df.columns:
@@ -188,7 +192,11 @@ def stage_1_data_preparation(symbols: list[str], start_date: str, end_date: str)
         return _fetch_index_daily_akshare(start, end)
 
     benchmark_raw = _read_index_daily("000300.SH", start_date, end_date)
-    benchmark = benchmark_raw["close"].copy() if isinstance(benchmark_raw, pd.DataFrame) and not benchmark_raw.empty else (benchmark_raw if isinstance(benchmark_raw, pd.Series) else None)
+    benchmark = (
+        benchmark_raw["close"].copy()
+        if isinstance(benchmark_raw, pd.DataFrame) and not benchmark_raw.empty
+        else (benchmark_raw if isinstance(benchmark_raw, pd.Series) else None)
+    )
     if benchmark is not None:
         logger.info("获取到 %d 条基准数据 (沪深300)", len(benchmark))
 
@@ -205,13 +213,22 @@ def stage_2_factor_computation(symbols: list[str], start_date: str, end_date: st
     logger.info("=" * 60)
 
     from analysis_v2.data.abstract_data_source import DataSourceContext
+
     DataSourceContext.set_data_source(AutoDataSource())
 
     api = FactorAPI()
     logger.info("可用因子类别: %s", api.list_categories())
 
-    candidates = ["ma_5", "ma_20", "rsi_14", "macd", "macd_signal",
-                  "volume_ratio", "turnover_rate", "amplitude"]
+    candidates = [
+        "ma_5",
+        "ma_20",
+        "rsi_14",
+        "macd",
+        "macd_signal",
+        "volume_ratio",
+        "turnover_rate",
+        "amplitude",
+    ]
     available = [f for f in candidates if f in api.list_factors()]
     if not available:
         logger.warning("无可用因子")
@@ -228,12 +245,21 @@ def stage_2_factor_computation(symbols: list[str], start_date: str, end_date: st
         .run()
     )
 
-    logger.info("完成: %d 因子 × %d 股票 × %d 交易日",
-                len(result.factors), len(result.securities), len(result.dates))
+    logger.info(
+        "完成: %d 因子 × %d 股票 × %d 交易日",
+        len(result.factors),
+        len(result.securities),
+        len(result.dates),
+    )
     for f in result.factors:
         df = result.get(f)
         if df is not None:
-            logger.info("  %s: shape=%s, null=%.1f%%", f, df.shape, df.isna().mean().mean() * 100)
+            logger.info(
+                "  %s: shape=%s, null=%.1f%%",
+                f,
+                df.shape,
+                df.isna().mean().mean() * 100,
+            )
     return result
 
 
@@ -253,12 +279,19 @@ def stage_3_factor_evaluation(factor_result, close_wide: pd.DataFrame):
         if factor_panel is None or factor_panel.empty:
             continue
         try:
-            eval_result = evaluator.evaluate(factor_panel, close_wide, factor_name=factor_name)
+            eval_result = evaluator.evaluate(
+                factor_panel, close_wide, factor_name=factor_name
+            )
             results.append(eval_result)
             if eval_result.quality_gate and eval_result.quality_gate.ic_analysis:
                 ic = eval_result.quality_gate.ic_analysis
-                logger.info("  %s: IC=%.4f, IC_IR=%.4f, 正IC占比=%.1f%%",
-                            factor_name, ic.ic_mean, ic.ic_ir, ic.ic_positive_ratio * 100)
+                logger.info(
+                    "  %s: IC=%.4f, IC_IR=%.4f, 正IC占比=%.1f%%",
+                    factor_name,
+                    ic.ic_mean,
+                    ic.ic_ir,
+                    ic.ic_positive_ratio * 100,
+                )
             else:
                 logger.info("  %s: 评估无IC数据", factor_name)
         except Exception as e:
@@ -284,7 +317,11 @@ def stage_4_backtesting(ohlcv: pd.DataFrame, factor_result, benchmark):
         logger.warning("因子数据为空，跳过回测")
         return None
 
-    logger.info("因子形状: %s, 非空率: %.1f%%", factor_panel.shape, factor_panel.notna().mean().mean() * 100)
+    logger.info(
+        "因子形状: %s, 非空率: %.1f%%",
+        factor_panel.shape,
+        factor_panel.notna().mean().mean() * 100,
+    )
 
     result = single_factor_backtest(
         ohlcv=ohlcv,
@@ -301,11 +338,20 @@ def stage_4_backtesting(ohlcv: pd.DataFrame, factor_result, benchmark):
     if result.trades == 0:
         logger.warning("回测产生0笔交易，可能因子数据与行情数据对齐有问题")
 
-    logger.info("总收益=%.2f%%  夏普=%.2f  最大回撤=%.2f%%  交易次数=%d",
-                result.total_return * 100, result.sharpe_ratio, result.max_drawdown * 100, result.trades)
+    logger.info(
+        "总收益=%.2f%%  夏普=%.2f  最大回撤=%.2f%%  交易次数=%d",
+        result.total_return * 100,
+        result.sharpe_ratio,
+        result.max_drawdown * 100,
+        result.trades,
+    )
     if result.benchmark_returns:
-        logger.info("Alpha=%.4f  Beta=%.3f  信息比=%.3f",
-                    result.alpha, result.beta, result.information_ratio)
+        logger.info(
+            "Alpha=%.4f  Beta=%.3f  信息比=%.3f",
+            result.alpha,
+            result.beta,
+            result.information_ratio,
+        )
     return result
 
 
@@ -323,10 +369,18 @@ def stage_5_portfolio_optimization(close_wide: pd.DataFrame):
     mvo = mean_variance_optimization(returns, risk_aversion=1.0)
     rp = risk_parity_optimization(returns)
 
-    logger.info("均值方差: 预期收益=%.2f%%, 预期波动=%.2f%%, 夏普=%.2f",
-                mvo.expected_return * 100, mvo.expected_volatility * 100, mvo.sharpe_ratio)
-    logger.info("风险平价: 预期收益=%.2f%%, 预期波动=%.2f%%, 夏普=%.2f",
-                rp.expected_return * 100, rp.expected_volatility * 100, rp.sharpe_ratio)
+    logger.info(
+        "均值方差: 预期收益=%.2f%%, 预期波动=%.2f%%, 夏普=%.2f",
+        mvo.expected_return * 100,
+        mvo.expected_volatility * 100,
+        mvo.sharpe_ratio,
+    )
+    logger.info(
+        "风险平价: 预期收益=%.2f%%, 预期波动=%.2f%%, 夏普=%.2f",
+        rp.expected_return * 100,
+        rp.expected_volatility * 100,
+        rp.sharpe_ratio,
+    )
 
     return {"mvo": mvo, "risk_parity": rp, "returns": returns}
 
@@ -339,7 +393,9 @@ def stage_6_risk_analysis(bt_result):
     logger.info("阶段 6: 风控分析")
     logger.info("=" * 60)
 
-    equity = pd.Series(bt_result.equity_curve, index=pd.to_datetime(bt_result.equity_dates))
+    equity = pd.Series(
+        bt_result.equity_curve, index=pd.to_datetime(bt_result.equity_dates)
+    )
     returns = equity.pct_change().dropna()
 
     dd_series = compute_drawdown(equity)
@@ -347,10 +403,22 @@ def stage_6_risk_analysis(bt_result):
 
     var_95 = float(returns.quantile(0.05))
     var_99 = float(returns.quantile(0.01))
-    cvar_95 = float(returns[returns <= var_95].mean()) if len(returns[returns <= var_95]) > 0 else var_95
+    cvar_95 = (
+        float(returns[returns <= var_95].mean())
+        if len(returns[returns <= var_95]) > 0
+        else var_95
+    )
 
-    tail_ratio = float(returns.quantile(0.99) / abs(returns.quantile(0.01))) if returns.quantile(0.01) != 0 else 0.0
-    downside_std = float(returns[returns < 0].std() * np.sqrt(252)) if len(returns[returns < 0]) > 0 else 0.0
+    tail_ratio = (
+        float(returns.quantile(0.99) / abs(returns.quantile(0.01)))
+        if returns.quantile(0.01) != 0
+        else 0.0
+    )
+    downside_std = (
+        float(returns[returns < 0].std() * np.sqrt(252))
+        if len(returns[returns < 0]) > 0
+        else 0.0
+    )
 
     logger.info("最大回撤: %.2f%%", max_dd * 100)
     logger.info("VaR 95%%: %.2f%%  CVaR 95%%: %.2f%%", var_95 * 100, cvar_95 * 100)
@@ -376,7 +444,9 @@ def stage_7_visualization(bt_result, risk: dict):
     logger.info("=" * 60)
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    equity = pd.Series(bt_result.equity_curve, index=pd.to_datetime(bt_result.equity_dates))
+    equity = pd.Series(
+        bt_result.equity_curve, index=pd.to_datetime(bt_result.equity_dates)
+    )
 
     fig = plot_equity_curve(equity, title="策略净值曲线")
     fig.savefig(OUTPUT_DIR / "equity_curve.png", dpi=150, bbox_inches="tight")
@@ -395,19 +465,24 @@ def stage_7_visualization(bt_result, risk: dict):
 
     bt_result.save(str(OUTPUT_DIR / "backtest_result.json"))
     with open(OUTPUT_DIR / "summary.json", "w", encoding="utf-8") as f:
-        json.dump({
-            "timestamp": datetime.now().isoformat(),
-            "total_return": bt_result.total_return,
-            "annual_return": bt_result.annual_return,
-            "sharpe_ratio": bt_result.sharpe_ratio,
-            "max_drawdown": bt_result.max_drawdown,
-            "volatility": bt_result.volatility,
-            "alpha": bt_result.alpha,
-            "beta": bt_result.beta,
-            "information_ratio": bt_result.information_ratio,
-            "var_95": risk["var_95"],
-            "cvar_95": risk["cvar_95"],
-        }, f, indent=2, ensure_ascii=False)
+        json.dump(
+            {
+                "timestamp": datetime.now().isoformat(),
+                "total_return": bt_result.total_return,
+                "annual_return": bt_result.annual_return,
+                "sharpe_ratio": bt_result.sharpe_ratio,
+                "max_drawdown": bt_result.max_drawdown,
+                "volatility": bt_result.volatility,
+                "alpha": bt_result.alpha,
+                "beta": bt_result.beta,
+                "information_ratio": bt_result.information_ratio,
+                "var_95": risk["var_95"],
+                "cvar_95": risk["cvar_95"],
+            },
+            f,
+            indent=2,
+            ensure_ascii=False,
+        )
     logger.info("摘要 → summary.json")
 
     logger.info("输出目录: %s", OUTPUT_DIR.resolve())
@@ -422,11 +497,21 @@ def main():
     logger.info("=" * 60)
 
     symbols = [
-        "000001.SZ", "000002.SZ", "600000.SH", "600036.SH", "600519.SH",
-        "000858.SZ", "002415.SZ", "300015.SZ", "300059.SZ", "601318.SH",
+        "000001.SZ",
+        "000002.SZ",
+        "600000.SH",
+        "600036.SH",
+        "600519.SH",
+        "000858.SZ",
+        "002415.SZ",
+        "300015.SZ",
+        "300059.SZ",
+        "601318.SH",
     ]
     end_date = datetime.now().strftime("%Y-%m-%d")
-    start_date = (datetime.now() - timedelta(days=30)).strftime("%Y-%m-%d")  # 缩短为30天用于测试缓存
+    start_date = (datetime.now() - timedelta(days=30)).strftime(
+        "%Y-%m-%d"
+    )  # 缩短为30天用于测试缓存
 
     logger.info("分析期间: %s 至 %s", start_date, end_date)
     logger.info("股票池: %d 只股票", len(symbols))

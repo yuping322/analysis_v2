@@ -114,18 +114,26 @@ def align_panels(
             rp = returns_panel[p]
             fp_index = factor_panel.index
             rp_index = rp.index
-            if isinstance(fp_index, pd.DatetimeIndex) and isinstance(rp_index, pd.DatetimeIndex):
+            if isinstance(fp_index, pd.DatetimeIndex) and isinstance(
+                rp_index, pd.DatetimeIndex
+            ):
                 if fp_index.tz is not None and rp_index.tz is None:
                     rp_index = rp_index.tz_localize(fp_index.tz)
                 elif fp_index.tz is None and rp_index.tz is not None:
                     fp_index = fp_index.tz_localize(rp_index.tz)
-                elif fp_index.tz is not None and rp_index.tz is not None and fp_index.tz != rp_index.tz:
+                elif (
+                    fp_index.tz is not None
+                    and rp_index.tz is not None
+                    and fp_index.tz != rp_index.tz
+                ):
                     fp_index = fp_index.tz_convert(rp_index.tz)
             cd = fp_index.intersection(rp_index)
             cs = factor_panel.columns.intersection(rp.columns)
             fp = factor_panel.loc[cd, cs].copy()
             rp_aligned = rp.loc[cd, cs].copy()
-            valid_dates = (fp.notna().sum(axis=1) >= min_stocks) & (rp_aligned.notna().sum(axis=1) >= min_stocks)
+            valid_dates = (fp.notna().sum(axis=1) >= min_stocks) & (
+                rp_aligned.notna().sum(axis=1) >= min_stocks
+            )
             fp = fp.loc[valid_dates]
             rp_aligned = rp_aligned.loc[valid_dates]
             aligned_returns[p] = rp_aligned
@@ -136,12 +144,18 @@ def align_panels(
             return pd.DataFrame(columns=factor_panel.columns), aligned_returns
         fp_index = fp.index
         first_rp_index = first_rp.index
-        if isinstance(fp_index, pd.DatetimeIndex) and isinstance(first_rp_index, pd.DatetimeIndex):
+        if isinstance(fp_index, pd.DatetimeIndex) and isinstance(
+            first_rp_index, pd.DatetimeIndex
+        ):
             if fp_index.tz is not None and first_rp_index.tz is None:
                 first_rp_index = first_rp_index.tz_localize(fp_index.tz)
             elif fp_index.tz is None and first_rp_index.tz is not None:
                 fp_index = fp_index.tz_localize(first_rp_index.tz)
-            elif fp_index.tz is not None and first_rp_index.tz is not None and fp_index.tz != first_rp_index.tz:
+            elif (
+                fp_index.tz is not None
+                and first_rp_index.tz is not None
+                and fp_index.tz != first_rp_index.tz
+            ):
                 fp_index = fp_index.tz_convert(first_rp_index.tz)
         cd = fp_index.intersection(first_rp_index)
         if len(cd) < min_dates:
@@ -153,12 +167,18 @@ def align_panels(
 
     fp_index = factor_panel.index
     rp_index = returns_panel.index
-    if isinstance(fp_index, pd.DatetimeIndex) and isinstance(rp_index, pd.DatetimeIndex):
+    if isinstance(fp_index, pd.DatetimeIndex) and isinstance(
+        rp_index, pd.DatetimeIndex
+    ):
         if fp_index.tz is not None and rp_index.tz is None:
             rp_index = rp_index.tz_localize(fp_index.tz)
         elif fp_index.tz is None and rp_index.tz is not None:
             fp_index = fp_index.tz_localize(rp_index.tz)
-        elif fp_index.tz is not None and rp_index.tz is not None and fp_index.tz != rp_index.tz:
+        elif (
+            fp_index.tz is not None
+            and rp_index.tz is not None
+            and fp_index.tz != rp_index.tz
+        ):
             fp_index = fp_index.tz_convert(rp_index.tz)
     cd = fp_index.intersection(rp_index)
     cs = factor_panel.columns.intersection(returns_panel.columns)
@@ -166,7 +186,9 @@ def align_panels(
     rp = returns_panel.loc[cd, cs].copy()
     if fp.empty or rp.empty:
         return fp, rp
-    valid_dates = (fp.notna().sum(axis=1) >= min_stocks) & (rp.notna().sum(axis=1) >= min_stocks)
+    valid_dates = (fp.notna().sum(axis=1) >= min_stocks) & (
+        rp.notna().sum(axis=1) >= min_stocks
+    )
     fp = fp.loc[valid_dates]
     rp = rp.loc[valid_dates]
     return fp, rp

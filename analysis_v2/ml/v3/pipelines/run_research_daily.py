@@ -1,4 +1,5 @@
 """端到端离线研究 pipeline（轻量版，保持向后兼容）。"""
+
 from __future__ import annotations
 
 from dataclasses import asdict

@@ -21,7 +21,8 @@ logger = logging.getLogger(__name__)
 @dataclass
 class OutputEvent:
     """输出事件，携带引擎计算的一条完整结果。"""
-    type: str                        # "scan" | "position" | "resonance" | "summary"
+
+    type: str  # "scan" | "position" | "resonance" | "summary"
     symbol: str
     timestamp: str
     scan_result: ScanResult | None = None
@@ -64,6 +65,7 @@ class OutputBus:
 
 # ── 内置 Handler ────────────────────────────────────────
 
+
 class PrintHandler:
     """终端输出 - 显示扫描结果、决策和实时行情。"""
 
@@ -80,8 +82,14 @@ class PrintHandler:
             lines.append("=" * 54)
 
             for sym, dec in decisions.items():
-                emoji = {"bullish": "\U0001F7E2", "bearish": "\U0001F534", "neutral": "\U0001F7E1"}.get(dec.direction, "\u26AA")
-                lines.append(f"  {emoji} {sym:10s}  {dec.direction.upper():8s}  confidence={dec.confidence:.1%}")
+                emoji = {
+                    "bullish": "\U0001f7e2",
+                    "bearish": "\U0001f534",
+                    "neutral": "\U0001f7e1",
+                }.get(dec.direction, "\u26aa")
+                lines.append(
+                    f"  {emoji} {sym:10s}  {dec.direction.upper():8s}  confidence={dec.confidence:.1%}"
+                )
 
             bullish = sum(1 for d in decisions.values() if d.direction == "bullish")
             bearish = sum(1 for d in decisions.values() if d.direction == "bearish")
@@ -89,19 +97,21 @@ class PrintHandler:
             total = len(decisions)
 
             lines.append("")
-            lines.append(f"  Total: {total}  \U0001F7E2 {bullish} ({bullish/max(total,1):.0%})  "
-                         f"\U0001F534 {bearish} ({bearish/max(total,1):.0%})  "
-                         f"\U0001F7E1 {neutral} ({neutral/max(total,1):.0%})")
+            lines.append(
+                f"  Total: {total}  \U0001f7e2 {bullish} ({bullish / max(total, 1):.0%})  "
+                f"\U0001f534 {bearish} ({bearish / max(total, 1):.0%})  "
+                f"\U0001f7e1 {neutral} ({neutral / max(total, 1):.0%})"
+            )
 
             if bullish > bearish * 2 and bullish >= max(total, 1) * 0.3:
                 lines.append("")
-                lines.append("  \U0001F7E2 OVERALL: BULLISH")
+                lines.append("  \U0001f7e2 OVERALL: BULLISH")
             elif bearish > bullish * 2 and bearish >= max(total, 1) * 0.3:
                 lines.append("")
-                lines.append("  \U0001F534 OVERALL: BEARISH")
+                lines.append("  \U0001f534 OVERALL: BEARISH")
             else:
                 lines.append("")
-                lines.append("  \U0001F7E1 OVERALL: NEUTRAL")
+                lines.append("  \U0001f7e1 OVERALL: NEUTRAL")
 
             lines.append("=" * 54)
             print("\n".join(lines))
@@ -114,47 +124,71 @@ class PrintHandler:
         sr = event.scan_result
         ts = event.timestamp
 
-        dir_emoji = {"bullish": "\U0001F7E2", "bearish": "\U0001F534", "neutral": "\U0001F7E1"}
-        overall_emoji = dir_emoji.get(sr.direction, "\u26AA")
+        dir_emoji = {
+            "bullish": "\U0001f7e2",
+            "bearish": "\U0001f534",
+            "neutral": "\U0001f7e1",
+        }
+        overall_emoji = dir_emoji.get(sr.direction, "\u26aa")
 
         print()
         print("=" * 54)
         print(f"  {ts}")
-        print(f"  {overall_emoji} {sr.symbol:10s}  {sr.direction.upper():8s}  confidence={sr.confidence:.1%}")
+        print(
+            f"  {overall_emoji} {sr.symbol:10s}  {sr.direction.upper():8s}  confidence={sr.confidence:.1%}"
+        )
 
         if sr.daily_decision and sr.daily_summary:
             ds = sr.daily_decision
             vs = sr.daily_summary
-            d_emoji = dir_emoji.get(ds.direction, "\u26AA")
-            print(f"  \U0001F4C5 Daily  {d_emoji} {ds.direction.upper():8s}  confidence={ds.confidence:.1%}  "
-                  f"vote: BUY {vs.buy_count} SELL {vs.sell_count} HOLD {vs.hold_count}")
+            d_emoji = dir_emoji.get(ds.direction, "\u26aa")
+            print(
+                f"  \U0001f4c5 Daily  {d_emoji} {ds.direction.upper():8s}  confidence={ds.confidence:.1%}  "
+                f"vote: BUY {vs.buy_count} SELL {vs.sell_count} HOLD {vs.hold_count}"
+            )
             if ds.top_buy:
                 for s in ds.top_buy[:3]:
-                    print(f"    \U0001F7E2 BUY  {s['signal_name']:22s}  strength={s.get('strength',0):.2f}")
+                    print(
+                        f"    \U0001f7e2 BUY  {s['signal_name']:22s}  strength={s.get('strength', 0):.2f}"
+                    )
             if ds.top_sell:
                 for s in ds.top_sell[:3]:
-                    print(f"    \U0001F534 SELL {s['signal_name']:22s}  strength={s.get('strength',0):.2f}")
+                    print(
+                        f"    \U0001f534 SELL {s['signal_name']:22s}  strength={s.get('strength', 0):.2f}"
+                    )
             for r in ds.reasons:
                 print(f"    \u2022 {r}")
 
             if sr.daily_windowed_summary:
                 ws = sr.daily_windowed_summary
-                print("  \U0001F4C5 Windowed Signals:")
-                print(f"    FULL:     BUY {ws.full.buy_count:3d}  SELL {ws.full.sell_count:3d}  HOLD {ws.full.hold_count:3d}  score={ws.full.buy_weighted_score:.1f}/{ws.full.sell_weighted_score:.1f}")
-                print(f"    3 MONTH:  BUY {ws.last_3m.buy_count:3d}  SELL {ws.last_3m.sell_count:3d}  HOLD {ws.last_3m.hold_count:3d}  score={ws.last_3m.buy_weighted_score:.1f}/{ws.last_3m.sell_weighted_score:.1f}")
-                print(f"    1 WEEK:   BUY {ws.last_week.buy_count:3d}  SELL {ws.last_week.sell_count:3d}  HOLD {ws.last_week.hold_count:3d}  score={ws.last_week.buy_weighted_score:.1f}/{ws.last_week.sell_weighted_score:.1f}")
-                print(f"    TODAY:    BUY {ws.last_day.buy_count:3d}  SELL {ws.last_day.sell_count:3d}  HOLD {ws.last_day.hold_count:3d}  score={ws.last_day.buy_weighted_score:.1f}/{ws.last_day.sell_weighted_score:.1f}")
+                print("  \U0001f4c5 Windowed Signals:")
+                print(
+                    f"    FULL:     BUY {ws.full.buy_count:3d}  SELL {ws.full.sell_count:3d}  HOLD {ws.full.hold_count:3d}  score={ws.full.buy_weighted_score:.1f}/{ws.full.sell_weighted_score:.1f}"
+                )
+                print(
+                    f"    3 MONTH:  BUY {ws.last_3m.buy_count:3d}  SELL {ws.last_3m.sell_count:3d}  HOLD {ws.last_3m.hold_count:3d}  score={ws.last_3m.buy_weighted_score:.1f}/{ws.last_3m.sell_weighted_score:.1f}"
+                )
+                print(
+                    f"    1 WEEK:   BUY {ws.last_week.buy_count:3d}  SELL {ws.last_week.sell_count:3d}  HOLD {ws.last_week.hold_count:3d}  score={ws.last_week.buy_weighted_score:.1f}/{ws.last_week.sell_weighted_score:.1f}"
+                )
+                print(
+                    f"    TODAY:    BUY {ws.last_day.buy_count:3d}  SELL {ws.last_day.sell_count:3d}  HOLD {ws.last_day.hold_count:3d}  score={ws.last_day.buy_weighted_score:.1f}/{ws.last_day.sell_weighted_score:.1f}"
+                )
 
         if sr.minute_decision and sr.minute_summary:
             ms = sr.minute_decision
             vs = sr.minute_summary
-            m_emoji = dir_emoji.get(ms.direction, "\u26AA")
-            print(f"  \U0001F504 Minute {m_emoji} {ms.direction.upper():8s}  confidence={ms.confidence:.1%}  "
-                  f"vote: BUY {vs.buy_count} SELL {vs.sell_count} HOLD {vs.hold_count}")
+            m_emoji = dir_emoji.get(ms.direction, "\u26aa")
+            print(
+                f"  \U0001f504 Minute {m_emoji} {ms.direction.upper():8s}  confidence={ms.confidence:.1%}  "
+                f"vote: BUY {vs.buy_count} SELL {vs.sell_count} HOLD {vs.hold_count}"
+            )
 
         for update in sr.position_updates:
             if update.action != "HOLD":
-                print(f"  \U0001F4C3 POSITION: [{update.action}] {update.symbol}  {update.reason}")
+                print(
+                    f"  \U0001f4c3 POSITION: [{update.action}] {update.symbol}  {update.reason}"
+                )
 
         print("-" * 54)
 
@@ -169,6 +203,7 @@ class SQLiteHandler:
 
     def __init__(self, db_path: str = "timing_engine.db"):
         import sqlite3
+
         self._lock = threading.Lock()
         self._conn = sqlite3.connect(db_path, check_same_thread=False)
         self._conn.execute("""
@@ -200,19 +235,33 @@ class SQLiteHandler:
                         "INSERT INTO scan_events (type, symbol, timestamp, direction, confidence, "
                         "minute_direction, minute_confidence, daily_direction, daily_confidence) "
                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                        (event.type, event.symbol, event.timestamp,
-                         sr.direction, sr.confidence,
-                         sr.minute_decision.direction if sr.minute_decision else None,
-                         sr.minute_decision.confidence if sr.minute_decision else None,
-                         sr.daily_decision.direction if sr.daily_decision else None,
-                         sr.daily_decision.confidence if sr.daily_decision else None),
+                        (
+                            event.type,
+                            event.symbol,
+                            event.timestamp,
+                            sr.direction,
+                            sr.confidence,
+                            sr.minute_decision.direction
+                            if sr.minute_decision
+                            else None,
+                            sr.minute_decision.confidence
+                            if sr.minute_decision
+                            else None,
+                            sr.daily_decision.direction if sr.daily_decision else None,
+                            sr.daily_decision.confidence if sr.daily_decision else None,
+                        ),
                     )
                     for update in sr.position_updates:
                         self._conn.execute(
                             "INSERT INTO position_events (symbol, action, reason, confidence, current_state) "
                             "VALUES (?, ?, ?, ?, ?)",
-                            (update.symbol, update.action, update.reason,
-                             update.confidence, update.current_state),
+                            (
+                                update.symbol,
+                                update.action,
+                                update.reason,
+                                update.confidence,
+                                update.current_state,
+                            ),
                         )
                     self._conn.commit()
             except Exception as e:
@@ -226,7 +275,11 @@ class JSONHandler:
     """JSON 行输出，每事件一行。"""
 
     def __call__(self, event: OutputEvent) -> None:
-        data = {"type": event.type, "symbol": event.symbol, "timestamp": event.timestamp}
+        data = {
+            "type": event.type,
+            "symbol": event.symbol,
+            "timestamp": event.timestamp,
+        }
         if event.scan_result is not None:
             sr = event.scan_result
             data["direction"] = sr.direction

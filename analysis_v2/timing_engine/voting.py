@@ -1,4 +1,5 @@
 """VotingAggregator - 投票聚合决策引擎"""
+
 from __future__ import annotations
 
 import logging
@@ -18,12 +19,15 @@ logger = logging.getLogger(__name__)
 
 
 class VotingAggregator:
-
-    def __init__(self, signal_weights: dict[str, float] | None = None,
-                 thresholds: VoteThresholds | None = None,
-                 per_signal_min_strength: dict[str, float] | None = None,
-                 anti_signals: set[str] | None = None):
+    def __init__(
+        self,
+        signal_weights: dict[str, float] | None = None,
+        thresholds: VoteThresholds | None = None,
+        per_signal_min_strength: dict[str, float] | None = None,
+        anti_signals: set[str] | None = None,
+    ):
         from .config import SIGNAL_WEIGHTS
+
         self._weights = signal_weights or SIGNAL_WEIGHTS
         self._thresholds = thresholds or VoteThresholds()
         self._per_signal_min_strength = per_signal_min_strength or {}
@@ -40,14 +44,20 @@ class VotingAggregator:
         sell_weighted = 0.0
 
         for r in results:
-            min_strength = self._per_signal_min_strength.get(r.signal_name, self._thresholds.strength_threshold)
+            min_strength = self._per_signal_min_strength.get(
+                r.signal_name, self._thresholds.strength_threshold
+            )
             if r.strength < min_strength:
                 hold_signals.append(self._result_to_dict(r))
                 signal_breakdown[r.signal_name] = "hold"
                 continue
 
             w = self._get_weight(r.signal_name) * r.strength
-            direction = invert_direction(r.direction) if r.signal_name in self._anti_signals else r.direction
+            direction = (
+                invert_direction(r.direction)
+                if r.signal_name in self._anti_signals
+                else r.direction
+            )
 
             if direction == "buy":
                 buy_signals.append(self._result_to_dict(r, w))
@@ -79,7 +89,10 @@ class VotingAggregator:
         reasons = []
         warnings = []
 
-        if summary.buy_count < self._thresholds.min_buy_signals and summary.sell_count < self._thresholds.min_sell_signals:
+        if (
+            summary.buy_count < self._thresholds.min_buy_signals
+            and summary.sell_count < self._thresholds.min_sell_signals
+        ):
             return TradingDecision(
                 direction="neutral",
                 confidence=0.0,
@@ -87,51 +100,86 @@ class VotingAggregator:
                 warnings=[],
             )
 
-        is_bullish = summary.buy_weighted_score > summary.sell_weighted_score * self._thresholds.bullish_multiplier
-        is_bearish = summary.sell_weighted_score > summary.buy_weighted_score * self._thresholds.bearish_multiplier
+        is_bullish = (
+            summary.buy_weighted_score
+            > summary.sell_weighted_score * self._thresholds.bullish_multiplier
+        )
+        is_bearish = (
+            summary.sell_weighted_score
+            > summary.buy_weighted_score * self._thresholds.bearish_multiplier
+        )
 
         count_ratio = summary.buy_count / max(summary.sell_count, 1)
         reverse_count_ratio = summary.sell_count / max(summary.buy_count, 1)
 
-        if is_bullish or (count_ratio >= 2.0 and summary.buy_count >= self._thresholds.min_buy_signals):
+        if is_bullish or (
+            count_ratio >= 2.0 and summary.buy_count >= self._thresholds.min_buy_signals
+        ):
             direction = "bullish"
             score = summary.buy_weighted_score
             total = summary.buy_weighted_score + summary.sell_weighted_score
             confidence = min(score / max(total, 0.01), 1.0) if total > 0 else 0.5
-            reasons.append(f"Buy signals dominate: {summary.buy_count} buy vs {summary.sell_count} sell")
-            reasons.append(f"Weighted buy score {summary.buy_weighted_score:.2f} vs sell {summary.sell_weighted_score:.2f}")
+            reasons.append(
+                f"Buy signals dominate: {summary.buy_count} buy vs {summary.sell_count} sell"
+            )
+            reasons.append(
+                f"Weighted buy score {summary.buy_weighted_score:.2f} vs sell {summary.sell_weighted_score:.2f}"
+            )
             if summary.buy_count > 0:
-                reasons.append(f"Top buy: {summary.buy_signals[0]['signal_name']} (strength={summary.buy_signals[0]['strength']:.2f})")
+                reasons.append(
+                    f"Top buy: {summary.buy_signals[0]['signal_name']} (strength={summary.buy_signals[0]['strength']:.2f})"
+                )
             if summary.sell_count >= self._thresholds.min_sell_signals:
-                warnings.append(f"Bullish but {summary.sell_count} sell signals present")
-        elif is_bearish or (reverse_count_ratio >= 2.0 and summary.sell_count >= self._thresholds.min_sell_signals):
+                warnings.append(
+                    f"Bullish but {summary.sell_count} sell signals present"
+                )
+        elif is_bearish or (
+            reverse_count_ratio >= 2.0
+            and summary.sell_count >= self._thresholds.min_sell_signals
+        ):
             direction = "bearish"
             score = summary.sell_weighted_score
             total = summary.buy_weighted_score + summary.sell_weighted_score
             confidence = min(score / max(total, 0.01), 1.0) if total > 0 else 0.5
-            reasons.append(f"Sell signals dominate: {summary.sell_count} sell vs {summary.buy_count} buy")
-            reasons.append(f"Weighted sell score {summary.sell_weighted_score:.2f} vs buy {summary.buy_weighted_score:.2f}")
+            reasons.append(
+                f"Sell signals dominate: {summary.sell_count} sell vs {summary.buy_count} buy"
+            )
+            reasons.append(
+                f"Weighted sell score {summary.sell_weighted_score:.2f} vs buy {summary.buy_weighted_score:.2f}"
+            )
             if summary.sell_count > 0:
-                reasons.append(f"Top sell: {summary.sell_signals[0]['signal_name']} (strength={summary.sell_signals[0]['strength']:.2f})")
+                reasons.append(
+                    f"Top sell: {summary.sell_signals[0]['signal_name']} (strength={summary.sell_signals[0]['strength']:.2f})"
+                )
             if summary.buy_count >= self._thresholds.min_buy_signals:
                 warnings.append(f"Bearish but {summary.buy_count} buy signals present")
         else:
             direction = "neutral"
             total = summary.buy_weighted_score + summary.sell_weighted_score
-            confidence = 0.5 - abs(summary.buy_weighted_score - summary.sell_weighted_score) / max(total * 2, 0.01)
+            confidence = 0.5 - abs(
+                summary.buy_weighted_score - summary.sell_weighted_score
+            ) / max(total * 2, 0.01)
             confidence = max(0.0, min(confidence, 1.0))
-            reasons.append(f"Signals mixed: {summary.buy_count} buy vs {summary.sell_count} sell")
+            reasons.append(
+                f"Signals mixed: {summary.buy_count} buy vs {summary.sell_count} sell"
+            )
 
         return TradingDecision(
             direction=direction,
             confidence=confidence,
             reasons=reasons,
             warnings=warnings,
-            top_buy=sorted(summary.buy_signals, key=lambda x: x.get("weight", 0), reverse=True)[:5],
-            top_sell=sorted(summary.sell_signals, key=lambda x: x.get("weight", 0), reverse=True)[:5],
+            top_buy=sorted(
+                summary.buy_signals, key=lambda x: x.get("weight", 0), reverse=True
+            )[:5],
+            top_sell=sorted(
+                summary.sell_signals, key=lambda x: x.get("weight", 0), reverse=True
+            )[:5],
         )
 
-    def aggregate_windowed(self, results: list[Any], end_date: str) -> WindowedVoteSummary:
+    def aggregate_windowed(
+        self, results: list[Any], end_date: str
+    ) -> WindowedVoteSummary:
         full = self.aggregate(results)
 
         end = pd.Timestamp(end_date)
@@ -139,7 +187,9 @@ class VotingAggregator:
         last_week_cutoff = end - pd.Timedelta(days=7)
         last_3m_cutoff = end - pd.Timedelta(days=90)
 
-        def filter_window(res_list: list[Any], cutoff: pd.Timestamp, exact: bool = False) -> list[Any]:
+        def filter_window(
+            res_list: list[Any], cutoff: pd.Timestamp, exact: bool = False
+        ) -> list[Any]:
             if exact:
                 return [r for r in res_list if self._result_date(r) == cutoff]
             return [r for r in res_list if self._result_date(r) >= cutoff]
@@ -160,12 +210,18 @@ class VotingAggregator:
             buy_weighted = 0.0
             sell_weighted = 0.0
             for r in res_list:
-                min_strength = self._per_signal_min_strength.get(r.signal_name, self._thresholds.strength_threshold)
+                min_strength = self._per_signal_min_strength.get(
+                    r.signal_name, self._thresholds.strength_threshold
+                )
                 if r.strength < min_strength:
                     hold_signals.append(self._result_to_dict(r))
                     continue
                 w = self._get_weight(r.signal_name) * r.strength
-                direction = invert_direction(r.direction) if r.signal_name in self._anti_signals else r.direction
+                direction = (
+                    invert_direction(r.direction)
+                    if r.signal_name in self._anti_signals
+                    else r.direction
+                )
                 if direction == "buy":
                     buy_signals.append(self._result_to_dict(r, w))
                     buy_weighted += w

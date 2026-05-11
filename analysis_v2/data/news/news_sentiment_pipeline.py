@@ -8,6 +8,7 @@
   4. 日频聚合
   5. 滚动标准化
 """
+
 from __future__ import annotations
 
 import logging
@@ -45,9 +46,16 @@ class NewsSentimentPipeline:
             raise ImportError("NewsNowDataSource not available")
         self.news_ds = NewsNowDataSource(base_url)
         self.finance_sources = [
-            "wallstreetcn-quick", "wallstreetcn-news", "wallstreetcn-hot",
-            "cls-telegraph", "cls-depth", "cls-hot",
-            "jin10", "gelonghui", "xueqiu-hotstock", "fastbull-news",
+            "wallstreetcn-quick",
+            "wallstreetcn-news",
+            "wallstreetcn-hot",
+            "cls-telegraph",
+            "cls-depth",
+            "cls-hot",
+            "jin10",
+            "gelonghui",
+            "xueqiu-hotstock",
+            "fastbull-news",
             "mktnews-flash",
         ]
 
@@ -172,8 +180,12 @@ class NewsSentimentPipeline:
             series = df.loc[mask, "sentiment_mean"]
             mean_ = series.rolling(window=window, min_periods=1).mean()
             std_ = series.rolling(window=window, min_periods=1).std(ddof=0)
-            df.loc[mask, "sentiment_zscore"] = (series - mean_) / std_.replace(0, np.nan)
-            df.loc[mask, "sentiment_zscore"] = df.loc[mask, "sentiment_zscore"].fillna(0.0)
+            df.loc[mask, "sentiment_zscore"] = (series - mean_) / std_.replace(
+                0, np.nan
+            )
+            df.loc[mask, "sentiment_zscore"] = df.loc[mask, "sentiment_zscore"].fillna(
+                0.0
+            )
         return df
 
     def run(self, limit_per_source: int = 20) -> pd.DataFrame:

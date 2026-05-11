@@ -1,4 +1,5 @@
 """Full pipeline orchestrator — GA mining, evaluation, dedup, champion registration."""
+
 from __future__ import annotations
 
 import logging
@@ -16,6 +17,7 @@ from analysis_v2.mining.pipeline import mine_and_evaluate, mine_with_fdr
 try:
     from analysis_v2.evaluation.fdr import FDRController
     from analysis_v2.evaluation.quality_gate import QualityGateResult
+
     EVALUATION_AVAILABLE = True
 except ImportError:
     EVALUATION_AVAILABLE = False
@@ -73,8 +75,7 @@ def run_mining_pipeline(config: dict[str, Any]) -> dict[str, Any]:
         logger.warning("No base factors provided, using panel columns")
         if data is not None:
             base_factors = [
-                c for c in data.columns
-                if c != return_column and not c.startswith("_")
+                c for c in data.columns if c != return_column and not c.startswith("_")
             ]
             logger.info("Using %d panel columns as base factors", len(base_factors))
         else:
@@ -99,8 +100,11 @@ def run_mining_pipeline(config: dict[str, Any]) -> dict[str, Any]:
     logger.info("Step 1: Loaded %d base factors", len(base_factors))
 
     # ── Step 2: GA mining ─────────────────────────────────────────────
-    logger.info("Step 2: Running GA mining (pop=%d, gens=%d)...",
-                cfg["population_size"], cfg["n_generations"])
+    logger.info(
+        "Step 2: Running GA mining (pop=%d, gens=%d)...",
+        cfg["population_size"],
+        cfg["n_generations"],
+    )
 
     mining_result: MiningResult = mine_and_evaluate(
         base_factors=base_factors,
@@ -158,7 +162,9 @@ def run_mining_pipeline(config: dict[str, Any]) -> dict[str, Any]:
         }
 
     # ── Step 4: IC correlation dedup ──────────────────────────────────
-    logger.info("Step 4: Running IC correlation dedup (threshold=%.2f)...", corr_threshold)
+    logger.info(
+        "Step 4: Running IC correlation dedup (threshold=%.2f)...", corr_threshold
+    )
 
     from analysis_v2.mining.discovery import compute_factor_values
 
@@ -176,7 +182,9 @@ def run_mining_pipeline(config: dict[str, Any]) -> dict[str, Any]:
             logger.debug("Failed to compute IC for '%s': %s", expr, exc)
 
     deduped_factors, redundant_map = dedup_by_correlation(
-        candidates, ic_series_map, threshold=corr_threshold,
+        candidates,
+        ic_series_map,
+        threshold=corr_threshold,
     )
 
     pipeline_result["steps"]["dedup"] = {
@@ -208,9 +216,7 @@ def run_mining_pipeline(config: dict[str, Any]) -> dict[str, Any]:
 
         champions_file = Path(storage_path) / "champions_registry.json"
         factor_registry_registered = sync_champions_to_factors(str(champions_file))
-        logger.info(
-            "Synced %d champions to FactorRegistry", factor_registry_registered
-        )
+        logger.info("Synced %d champions to FactorRegistry", factor_registry_registered)
     except Exception as exc:
         logger.warning("Failed to sync champions to FactorRegistry: %s", exc)
 
@@ -238,6 +244,7 @@ def _run_quality_gate(expression: str, data: pd.DataFrame) -> dict[str, Any]:
 
     try:
         from analysis_v2.evaluation.quality_gate import QualityGate
+
         gate = QualityGate(config={"min_ic": 0.02, "min_ic_ir": 0.3})
         result = gate.evaluate(expression, data)
         return {
@@ -260,11 +267,13 @@ def _generate_report(pipeline_result: dict[str, Any]) -> dict[str, Any]:
     best = ga.get("best_factors", [])
     top_expressions = []
     for f in best[:5]:
-        top_expressions.append({
-            "rank": f.get("rank", 0),
-            "expression": f.get("expression", ""),
-            "fitness": f.get("fitness", 0.0),
-        })
+        top_expressions.append(
+            {
+                "rank": f.get("rank", 0),
+                "expression": f.get("expression", ""),
+                "fitness": f.get("fitness", 0.0),
+            }
+        )
 
     return {
         "status": pipeline_result["status"],
@@ -294,7 +303,10 @@ def search_and_promote(config: dict[str, Any]) -> dict[str, Any]:
     """
     pipeline_result = run_mining_pipeline(config)
     if pipeline_result["status"] != "completed":
-        return {"pipeline_status": pipeline_result["status"], "error": "Pipeline did not complete"}
+        return {
+            "pipeline_status": pipeline_result["status"],
+            "error": "Pipeline did not complete",
+        }
 
     storage_path = config.get("storage_path", "champions")
     registry = ChampionRegistry(storage_path=storage_path)
@@ -326,17 +338,21 @@ def search_and_promote(config: dict[str, Any]) -> dict[str, Any]:
             winner = comparison["summary"]["winner"]
 
             if winner == name:
-                promotions.append({
-                    "champion": name,
-                    "beats": best_match.name,
-                    "comparison": comparison["metrics"],
-                })
+                promotions.append(
+                    {
+                        "champion": name,
+                        "beats": best_match.name,
+                        "comparison": comparison["metrics"],
+                    }
+                )
                 registry.promote(name)
                 registry.demote(best_match.name)
-                demotions.append({
-                    "champion": best_match.name,
-                    "replaced_by": name,
-                })
+                demotions.append(
+                    {
+                        "champion": best_match.name,
+                        "replaced_by": name,
+                    }
+                )
             else:
                 unchanged.append(name)
         else:
@@ -355,7 +371,10 @@ def search_and_promote(config: dict[str, Any]) -> dict[str, Any]:
 
     logger.info(
         "Promotion summary: %d promoted, %d demoted, %d new, %d unchanged",
-        len(promotions), len(demotions), len(new_registrations), len(unchanged),
+        len(promotions),
+        len(demotions),
+        len(new_registrations),
+        len(unchanged),
     )
 
     return summary

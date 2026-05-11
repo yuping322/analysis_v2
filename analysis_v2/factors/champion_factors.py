@@ -13,6 +13,7 @@ signals, backtesting, and the :class:`~.api.FactorAPI`.
 
 每个因子包含 detail 字段，提供数据来源、构造方法、经济含义等详细说明。
 """
+
 from __future__ import annotations
 
 import json
@@ -103,13 +104,17 @@ def sync_champions_to_factors(champions_path: str | None = None) -> int:
             FactorRegistry.register(name, factor)
             logger.info(
                 "Registered champion factor '%s': %s (deps: %s)",
-                name, expression, deps,
+                name,
+                expression,
+                deps,
             )
             registered += 1
         except Exception as exc:
             logger.error(
                 "Failed to register champion factor '%s' (%s): %s",
-                name, expression, exc,
+                name,
+                expression,
+                exc,
             )
 
     logger.info("Registered %d champion factors from %s", registered, path)

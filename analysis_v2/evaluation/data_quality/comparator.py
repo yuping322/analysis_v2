@@ -15,9 +15,11 @@ from .sources import FetchResult
 # Comparison configuration
 # ---------------------------------------------------------------------------
 
+
 @dataclass
 class FieldRule:
     """Tolerance rule for a single field during comparison."""
+
     abs_tol: float = 0.0
     rel_tol: float = 0.0
     skip: bool = False
@@ -79,8 +81,14 @@ class ComparisonConfig:
     index_col: str = "date"
     adjust_aware: bool = False
 
-    def __init__(self, method: str, label: str, fields: dict[str, FieldRule],
-                 index_col: str = "date", adjust_aware: bool = False):
+    def __init__(
+        self,
+        method: str,
+        label: str,
+        fields: dict[str, FieldRule],
+        index_col: str = "date",
+        adjust_aware: bool = False,
+    ):
         self.method = method
         self.label = label
         self.fields = fields
@@ -94,10 +102,10 @@ class ComparisonConfig:
             label="日线行情",
             adjust_aware=True,
             fields={
-                "open":   FieldRule(abs_tol=0.01, rel_tol=0.001, label="开盘价"),
-                "high":   FieldRule(abs_tol=0.01, rel_tol=0.001, label="最高价"),
-                "low":    FieldRule(abs_tol=0.01, rel_tol=0.001, label="最低价"),
-                "close":  FieldRule(abs_tol=0.01, rel_tol=0.001, label="收盘价"),
+                "open": FieldRule(abs_tol=0.01, rel_tol=0.001, label="开盘价"),
+                "high": FieldRule(abs_tol=0.01, rel_tol=0.001, label="最高价"),
+                "low": FieldRule(abs_tol=0.01, rel_tol=0.001, label="最低价"),
+                "close": FieldRule(abs_tol=0.01, rel_tol=0.001, label="收盘价"),
                 "volume": FieldRule(rel_tol=0.01, label="成交量"),
                 "amount": FieldRule(rel_tol=0.01, label="成交额"),
             },
@@ -109,14 +117,14 @@ class ComparisonConfig:
             method="get_valuation",
             label="估值数据",
             fields={
-                "pe_ratio":             FieldRule(rel_tol=0.05, label="PE(TTM)"),
-                "pb_ratio":             FieldRule(rel_tol=0.03, label="PB"),
-                "ps_ratio":             FieldRule(rel_tol=0.05, label="PS(TTM)"),
-                "pcf_ratio":            FieldRule(rel_tol=0.05, label="PCF(TTM)"),
-                "market_cap":           FieldRule(rel_tol=0.03, label="总市值"),
+                "pe_ratio": FieldRule(rel_tol=0.05, label="PE(TTM)"),
+                "pb_ratio": FieldRule(rel_tol=0.03, label="PB"),
+                "ps_ratio": FieldRule(rel_tol=0.05, label="PS(TTM)"),
+                "pcf_ratio": FieldRule(rel_tol=0.05, label="PCF(TTM)"),
+                "market_cap": FieldRule(rel_tol=0.03, label="总市值"),
                 "circulating_market_cap": FieldRule(rel_tol=0.03, label="流通市值"),
-                "peTTM":                FieldRule(rel_tol=0.05, label="PE(TTM) [BS]"),
-                "psTTM":                FieldRule(rel_tol=0.05, label="PS(TTM) [BS]"),
+                "peTTM": FieldRule(rel_tol=0.05, label="PE(TTM) [BS]"),
+                "psTTM": FieldRule(rel_tol=0.05, label="PS(TTM) [BS]"),
             },
         )
 
@@ -126,17 +134,17 @@ class ComparisonConfig:
             method="get_finance_indicators",
             label="财务指标",
             fields={
-                "roe":                 FieldRule(rel_tol=0.10, label="ROE"),
-                "roa":                 FieldRule(rel_tol=0.10, label="ROA"),
+                "roe": FieldRule(rel_tol=0.10, label="ROE"),
+                "roa": FieldRule(rel_tol=0.10, label="ROA"),
                 "gross_profit_margin": FieldRule(rel_tol=0.10, label="毛利率"),
-                "net_profit_margin":   FieldRule(rel_tol=0.10, label="净利率"),
-                "debt_to_asset":       FieldRule(rel_tol=0.05, label="资产负债率"),
-                "current_ratio":       FieldRule(rel_tol=0.10, label="流动比率"),
-                "quick_ratio":         FieldRule(rel_tol=0.10, label="速动比率"),
-                "eps":                 FieldRule(rel_tol=0.10, label="基本每股收益"),
-                "bps":                 FieldRule(rel_tol=0.10, label="每股净资产"),
-                "revenue":             FieldRule(rel_tol=0.10, label="营业总收入"),
-                "net_profit":          FieldRule(rel_tol=0.10, label="净利润"),
+                "net_profit_margin": FieldRule(rel_tol=0.10, label="净利率"),
+                "debt_to_asset": FieldRule(rel_tol=0.05, label="资产负债率"),
+                "current_ratio": FieldRule(rel_tol=0.10, label="流动比率"),
+                "quick_ratio": FieldRule(rel_tol=0.10, label="速动比率"),
+                "eps": FieldRule(rel_tol=0.10, label="基本每股收益"),
+                "bps": FieldRule(rel_tol=0.10, label="每股净资产"),
+                "revenue": FieldRule(rel_tol=0.10, label="营业总收入"),
+                "net_profit": FieldRule(rel_tol=0.10, label="净利润"),
             },
         )
 
@@ -146,11 +154,11 @@ class ComparisonConfig:
             method="get_money_flow",
             label="资金流向",
             fields={
-                "net_inflow":          FieldRule(rel_tol=0.05, label="净流入"),
-                "super_large_inflow":  FieldRule(rel_tol=0.10, label="超大单净流入"),
-                "large_inflow":        FieldRule(rel_tol=0.10, label="大单净流入"),
-                "medium_inflow":       FieldRule(rel_tol=0.10, label="中单净流入"),
-                "small_inflow":        FieldRule(rel_tol=0.10, label="小单净流入"),
+                "net_inflow": FieldRule(rel_tol=0.05, label="净流入"),
+                "super_large_inflow": FieldRule(rel_tol=0.10, label="超大单净流入"),
+                "large_inflow": FieldRule(rel_tol=0.10, label="大单净流入"),
+                "medium_inflow": FieldRule(rel_tol=0.10, label="中单净流入"),
+                "small_inflow": FieldRule(rel_tol=0.10, label="小单净流入"),
             },
         )
 
@@ -160,10 +168,10 @@ class ComparisonConfig:
             method="get_index_daily",
             label="指数日线",
             fields={
-                "open":   FieldRule(abs_tol=0.1, rel_tol=0.001, label="开盘价"),
-                "high":   FieldRule(abs_tol=0.1, rel_tol=0.001, label="最高价"),
-                "low":    FieldRule(abs_tol=0.1, rel_tol=0.001, label="最低价"),
-                "close":  FieldRule(abs_tol=0.1, rel_tol=0.001, label="收盘价"),
+                "open": FieldRule(abs_tol=0.1, rel_tol=0.001, label="开盘价"),
+                "high": FieldRule(abs_tol=0.1, rel_tol=0.001, label="最高价"),
+                "low": FieldRule(abs_tol=0.1, rel_tol=0.001, label="最低价"),
+                "close": FieldRule(abs_tol=0.1, rel_tol=0.001, label="收盘价"),
                 "volume": FieldRule(rel_tol=0.01, label="成交量"),
                 "amount": FieldRule(rel_tol=0.01, label="成交额"),
             },
@@ -176,10 +184,10 @@ class ComparisonConfig:
             label="北向资金",
             fields={
                 "north_net_buy_amount": FieldRule(rel_tol=0.05, label="北向净买入"),
-                "sh_net_buy_amount":    FieldRule(rel_tol=0.05, label="沪股通净买入"),
-                "sz_net_buy_amount":    FieldRule(rel_tol=0.05, label="深股通净买入"),
-                "sh_trade_amount":      FieldRule(rel_tol=0.05, label="沪股通成交额"),
-                "sz_trade_amount":      FieldRule(rel_tol=0.05, label="深股通成交额"),
+                "sh_net_buy_amount": FieldRule(rel_tol=0.05, label="沪股通净买入"),
+                "sz_net_buy_amount": FieldRule(rel_tol=0.05, label="深股通净买入"),
+                "sh_trade_amount": FieldRule(rel_tol=0.05, label="沪股通成交额"),
+                "sz_trade_amount": FieldRule(rel_tol=0.05, label="深股通成交额"),
             },
         )
 
@@ -189,10 +197,10 @@ class ComparisonConfig:
             method="get_margin_trading",
             label="融资融券",
             fields={
-                "margin_balance":     FieldRule(rel_tol=0.05, label="融资余额"),
-                "margin_buy":         FieldRule(rel_tol=0.10, label="融资买入额"),
-                "short_balance":      FieldRule(rel_tol=0.05, label="融券余额"),
-                "short_sell_volume":  FieldRule(rel_tol=0.10, label="融券卖出量"),
+                "margin_balance": FieldRule(rel_tol=0.05, label="融资余额"),
+                "margin_buy": FieldRule(rel_tol=0.10, label="融资买入额"),
+                "short_balance": FieldRule(rel_tol=0.05, label="融券余额"),
+                "short_sell_volume": FieldRule(rel_tol=0.10, label="融券卖出量"),
             },
         )
 
@@ -202,8 +210,8 @@ class ComparisonConfig:
             method="get_industry_daily",
             label="行业日线",
             fields={
-                "industry":    FieldRule(abs_tol=0.01, rel_tol=0.001, label="行业指数"),
-                "change_pct":  FieldRule(rel_tol=0.05, label="涨跌幅"),
+                "industry": FieldRule(abs_tol=0.01, rel_tol=0.001, label="行业指数"),
+                "change_pct": FieldRule(rel_tol=0.05, label="涨跌幅"),
             },
         )
 
@@ -213,11 +221,11 @@ class ComparisonConfig:
             method="get_dragon_tiger_list",
             label="龙虎榜",
             fields={
-                "total_buy":       FieldRule(rel_tol=0.10, label="总买入额"),
-                "total_sell":      FieldRule(rel_tol=0.10, label="总卖出额"),
-                "net_buy":         FieldRule(rel_tol=0.10, label="净买入额"),
-                "buy_count":       FieldRule(abs_tol=1, rel_tol=0.10, label="买入席位"),
-                "sell_count":      FieldRule(abs_tol=1, rel_tol=0.10, label="卖出席位"),
+                "total_buy": FieldRule(rel_tol=0.10, label="总买入额"),
+                "total_sell": FieldRule(rel_tol=0.10, label="总卖出额"),
+                "net_buy": FieldRule(rel_tol=0.10, label="净买入额"),
+                "buy_count": FieldRule(abs_tol=1, rel_tol=0.10, label="买入席位"),
+                "sell_count": FieldRule(abs_tol=1, rel_tol=0.10, label="卖出席位"),
             },
         )
 
@@ -227,9 +235,9 @@ class ComparisonConfig:
             method="get_fund_nav",
             label="基金净值",
             fields={
-                "nav":              FieldRule(rel_tol=0.01, label="单位净值"),
-                "acc_nav":          FieldRule(rel_tol=0.01, label="累计净值"),
-                "nav_change_pct":   FieldRule(rel_tol=0.05, label="净值涨跌幅"),
+                "nav": FieldRule(rel_tol=0.01, label="单位净值"),
+                "acc_nav": FieldRule(rel_tol=0.01, label="累计净值"),
+                "nav_change_pct": FieldRule(rel_tol=0.05, label="净值涨跌幅"),
             },
         )
 
@@ -252,6 +260,7 @@ ALL_CONFIGS: dict[str, Callable[[], ComparisonConfig]] = {
 # Comparison logic
 # ---------------------------------------------------------------------------
 
+
 def align_dataframes(
     results: dict[str, FetchResult],
 ) -> dict[str, pd.DataFrame]:
@@ -271,7 +280,9 @@ def compare_field(
     rule: FieldRule,
 ) -> tuple[float, float, bool]:
     try:
-        if isinstance(a, (pd.Series, pd.DataFrame)) or isinstance(b, (pd.Series, pd.DataFrame)):
+        if isinstance(a, (pd.Series, pd.DataFrame)) or isinstance(
+            b, (pd.Series, pd.DataFrame)
+        ):
             return float("nan"), 1.0, False
         if np.isnan(a) and np.isnan(b):
             return 0.0, 0.0, True
@@ -332,8 +343,11 @@ def compare_sources(
                 continue
 
             merged = df_a.merge(
-                df_b, on=date_col_a, suffixes=(f"_{sa}", f"_{sb}"),
-                how="outer", indicator=True,
+                df_b,
+                on=date_col_a,
+                suffixes=(f"_{sa}", f"_{sb}"),
+                how="outer",
+                indicator=True,
             )
 
             for _, row in merged.iterrows():
@@ -352,7 +366,9 @@ def compare_sources(
                     f_a, f_b = _to_float(val_a), _to_float(val_b)
                     is_missing = np.isnan(f_a) != np.isnan(f_b)
                     abs_diff, rel_diff, within = compare_field(
-                        f_a, f_b, rule,
+                        f_a,
+                        f_b,
+                        rule,
                     )
                     summary.total_checks += 1
                     if is_missing:
@@ -362,18 +378,20 @@ def compare_sources(
                     else:
                         summary.failed_checks += 1
 
-                    summary.discrepancies.append(Discrepancy(
-                        symbol=symbol,
-                        date=date_val,
-                        field=field,
-                        field_label=rule.label or field,
-                        source_a=sa,
-                        source_b=sb,
-                        value_a=f_a,
-                        value_b=f_b,
-                        abs_diff=abs_diff,
-                        rel_diff=rel_diff,
-                        within_tolerance=within or is_missing,
-                    ))
+                    summary.discrepancies.append(
+                        Discrepancy(
+                            symbol=symbol,
+                            date=date_val,
+                            field=field,
+                            field_label=rule.label or field,
+                            source_a=sa,
+                            source_b=sb,
+                            value_a=f_a,
+                            value_b=f_b,
+                            abs_diff=abs_diff,
+                            rel_diff=rel_diff,
+                            within_tolerance=within or is_missing,
+                        )
+                    )
 
     return summary

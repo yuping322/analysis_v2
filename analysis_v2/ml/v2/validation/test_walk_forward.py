@@ -10,6 +10,7 @@ Corresponds to:
 - Design: Section 6 (OOF Walk-Forward Design)
 - Tasks: 4.6
 """
+
 from __future__ import annotations
 
 import warnings
@@ -34,6 +35,7 @@ from ..validation.walk_forward import (
 # Fixtures
 # ---------------------------------------------------------------------------
 
+
 @pytest.fixture
 def sample_dates():
     """Generate 300 weekly dates (≈ 5.8 years)."""
@@ -50,13 +52,15 @@ def sample_panel_df():
     data = []
     for date in dates:
         for stock in stocks:
-            data.append({
-                "date": date,
-                "stock_id": stock,
-                "feature1": np.random.randn(),
-                "feature2": np.random.randn(),
-                "pchg": np.random.randn() * 0.05,
-            })
+            data.append(
+                {
+                    "date": date,
+                    "stock_id": stock,
+                    "feature1": np.random.randn(),
+                    "feature2": np.random.randn(),
+                    "pchg": np.random.randn() * 0.05,
+                }
+            )
 
     df = pd.DataFrame(data)
     df = df.sort_values(["date", "stock_id"]).reset_index(drop=True)
@@ -66,6 +70,7 @@ def sample_panel_df():
 # ---------------------------------------------------------------------------
 # WalkForwardSplitter Tests
 # ---------------------------------------------------------------------------
+
 
 def test_walk_forward_splitter_initialization():
     """Test WalkForwardSplitter initialization with valid parameters."""
@@ -207,7 +212,7 @@ def test_walk_forward_splitter_expanding_window(sample_dates):
 
     # Train window should grow with each split
     for i in range(1, len(splits)):
-        assert len(splits[i].train_dates) > len(splits[i-1].train_dates)
+        assert len(splits[i].train_dates) > len(splits[i - 1].train_dates)
 
 
 def test_walk_forward_splitter_chronological_order(sample_dates):
@@ -239,6 +244,7 @@ def test_walk_forward_splitter_chronological_order(sample_dates):
 # ---------------------------------------------------------------------------
 # InnerLoopTuner Tests
 # ---------------------------------------------------------------------------
+
 
 def test_inner_loop_tuner_initialization():
     """Test InnerLoopTuner initialization with valid parameters."""
@@ -274,6 +280,7 @@ def test_inner_loop_tuner_expanding_vs_rolling():
             def __init__(self, train_dates, params):
                 self.train_dates = train_dates
                 self.params = params
+
         return MockModel(train_dates, params)
 
     def score_fn(model, val_dates):
@@ -310,6 +317,7 @@ def test_inner_loop_tuner_best_param_selection():
         class MockModel:
             def __init__(self, params):
                 self.params = params
+
         return MockModel(params)
 
     def score_fn(model, val_dates):
@@ -328,6 +336,7 @@ def test_inner_loop_tuner_best_param_selection():
 # ---------------------------------------------------------------------------
 # smooth_hyperparams Tests
 # ---------------------------------------------------------------------------
+
 
 def test_smooth_hyperparams_first_window():
     """Test smooth_hyperparams returns current params for first window."""
@@ -392,6 +401,7 @@ def test_smooth_hyperparams_non_numeric():
 # OOFPredictor Tests
 # ---------------------------------------------------------------------------
 
+
 def test_oof_predictor_initialization():
     """Test OOFPredictor initialization."""
     splitter = WalkForwardSplitter()
@@ -443,6 +453,7 @@ def test_oof_predictor_no_duplicates(sample_panel_df):
         class MockModel:
             def predict(self, test_df):
                 return test_df["feature1"].values
+
         return MockModel()
 
     oof_predictions = predictor.predict(sample_panel_df, model_fn)
@@ -472,6 +483,7 @@ def test_oof_predictor_embargo_respected(sample_panel_df):
 
             def predict(self, test_df):
                 return test_df["feature1"].values
+
         return MockModel(train_df)
 
     oof_predictions = predictor.predict(sample_panel_df, model_fn)
@@ -483,6 +495,7 @@ def test_oof_predictor_embargo_respected(sample_panel_df):
 # ---------------------------------------------------------------------------
 # FinalHoldoutPartition Tests
 # ---------------------------------------------------------------------------
+
 
 def test_final_holdout_partition_initialization():
     """Test FinalHoldoutPartition initialization."""
@@ -559,6 +572,7 @@ def test_final_holdout_partition_research_data(sample_panel_df):
 # Property-Based Test P6: OOF No-Leakage Verification
 # ---------------------------------------------------------------------------
 
+
 @given(
     n_dates=st.integers(min_value=150, max_value=300),
     n_stocks=st.integers(min_value=20, max_value=100),
@@ -567,15 +581,15 @@ def test_final_holdout_partition_research_data(sample_panel_df):
 @settings(max_examples=10, deadline=None)
 def test_pbt_p6_oof_no_leakage(n_dates, n_stocks, signal_strength):
     """Property-Based Test P6: OOF no-leakage verification.
-    
+
     **Validates: Requirements 9.6 (OOF no-leakage)**
-    
+
     Strategy:
     1. Generate synthetic panel where future data has a known signal
     2. Compute OOF predictions using WalkForwardSplitter
     3. Shuffle labels randomly (breaking future signal)
     4. Verify OOF IC is near 0 when labels are shuffled
-    
+
     This proves predictions at time t only depend on data from date < t - embargo.
     """
     # Generate synthetic panel
@@ -597,12 +611,14 @@ def test_pbt_p6_oof_no_leakage(n_dates, n_stocks, signal_strength):
 
             pchg = future_signal + np.random.randn() * 0.05
 
-            data.append({
-                "date": date,
-                "stock_id": stock,
-                "feature": feature,
-                "pchg": pchg,
-            })
+            data.append(
+                {
+                    "date": date,
+                    "stock_id": stock,
+                    "feature": feature,
+                    "pchg": pchg,
+                }
+            )
 
     df = pd.DataFrame(data)
     df = df.sort_values(["date", "stock_id"]).reset_index(drop=True)
@@ -631,6 +647,7 @@ def test_pbt_p6_oof_no_leakage(n_dates, n_stocks, signal_strength):
 
             def predict(self, test_df):
                 return self.coef * test_df["feature"].values
+
         return MockModel(train_df)
 
     try:
@@ -655,7 +672,9 @@ def test_pbt_p6_oof_no_leakage(n_dates, n_stocks, signal_strength):
         for date in df_with_pred.index.get_level_values("date").unique():
             cross_section = df_with_pred.loc[date]
             if len(cross_section) >= 5:
-                ic = cross_section["pred"].corr(cross_section["pchg"], method="spearman")
+                ic = cross_section["pred"].corr(
+                    cross_section["pchg"], method="spearman"
+                )
                 if pd.notna(ic):
                     ic_per_date.append(ic)
 

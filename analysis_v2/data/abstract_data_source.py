@@ -7,6 +7,7 @@
   新数据源可以只实现部分 Mixin（如 MarketDataMixin + FinancialMixin），
   再由 CompositeProvider/AutoDataSource 组合使用。
 """
+
 from __future__ import annotations
 
 import dataclasses
@@ -24,11 +25,33 @@ ReportPeriod = Literal["quarterly", "annual", "ttm"]
 AdjustType = Literal["qfq", "hfq", "none"]
 MinuteFreq = Literal["1min", "5min", "15min", "30min", "60min"]
 IndustryLevel = Literal["sw_l1", "sw_l2", "sw_l3"]
-DataFreq = Literal["tick", "1min", "5min", "15min", "30min", "60min",
-                   "daily", "weekly", "monthly", "quarterly", "annual"]
-SeriesCategory = Literal["market", "valuation", "financial", "index_industry",
-                          "macro", "money_flow", "auxiliary", "trading_event",
-                          "corporate_event", "concept", "fund", "shareholder"]
+DataFreq = Literal[
+    "tick",
+    "1min",
+    "5min",
+    "15min",
+    "30min",
+    "60min",
+    "daily",
+    "weekly",
+    "monthly",
+    "quarterly",
+    "annual",
+]
+SeriesCategory = Literal[
+    "market",
+    "valuation",
+    "financial",
+    "index_industry",
+    "macro",
+    "money_flow",
+    "auxiliary",
+    "trading_event",
+    "corporate_event",
+    "concept",
+    "fund",
+    "shareholder",
+]
 
 
 @dataclasses.dataclass(frozen=True)
@@ -39,6 +62,7 @@ class DataSeriesMeta:
     调用方可以通过 list_series() 先发现有哪些数据可用，
     再通过 describe_series() 查阅字段含义。
     """
+
     series_id: str
     category: str
     symbol: str
@@ -58,17 +82,42 @@ class MarketDataMixin(ABC):
     """第一类：行情数据"""
 
     @abstractmethod
-    def get_stock_daily(self, symbol: str | list[str], start_date: str | None = None, end_date: str | None = None, count: int | None = None, adjust: AdjustType = "qfq") -> pd.DataFrame | dict[str, pd.DataFrame]: ...
+    def get_stock_daily(
+        self,
+        symbol: str | list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
+        adjust: AdjustType = "qfq",
+    ) -> pd.DataFrame | dict[str, pd.DataFrame]: ...
     @abstractmethod
-    def get_stock_minute(self, symbol: str, date: str, freq: MinuteFreq = "5min") -> pd.DataFrame: ...
+    def get_stock_minute(
+        self, symbol: str, date: str, freq: MinuteFreq = "5min"
+    ) -> pd.DataFrame: ...
     @abstractmethod
     def get_call_auction(self, symbol: str, date: str) -> pd.DataFrame: ...
-    def get_stock_weekly(self, symbol: str | list[str], start_date: str | None = None, end_date: str | None = None, count: int | None = None, adjust: AdjustType = "qfq") -> pd.DataFrame | dict[str, pd.DataFrame]:
+    def get_stock_weekly(
+        self,
+        symbol: str | list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
+        adjust: AdjustType = "qfq",
+    ) -> pd.DataFrame | dict[str, pd.DataFrame]:
         """获取个股周线行情（可选实现）"""
         raise NotImplementedError
-    def get_stock_monthly(self, symbol: str | list[str], start_date: str | None = None, end_date: str | None = None, count: int | None = None, adjust: AdjustType = "qfq") -> pd.DataFrame | dict[str, pd.DataFrame]:
+
+    def get_stock_monthly(
+        self,
+        symbol: str | list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
+        adjust: AdjustType = "qfq",
+    ) -> pd.DataFrame | dict[str, pd.DataFrame]:
         """获取个股月线行情（可选实现）"""
         raise NotImplementedError
+
     @abstractmethod
     def get_market_spot(self, date: str) -> pd.DataFrame: ...
 
@@ -77,12 +126,27 @@ class ValuationMixin(ABC):
     """估值数据"""
 
     @abstractmethod
-    def get_valuation(self, symbol: str | list[str], start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame | dict[str, pd.DataFrame]: ...
+    def get_valuation(
+        self,
+        symbol: str | list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame | dict[str, pd.DataFrame]: ...
     @abstractmethod
-    def get_index_valuation(self, index_symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
-    def get_peer_comparison(self, symbol: str, comparison_type: str = "growth") -> pd.DataFrame:
+    def get_index_valuation(
+        self,
+        index_symbol: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame: ...
+    def get_peer_comparison(
+        self, symbol: str, comparison_type: str = "growth"
+    ) -> pd.DataFrame:
         raise NotImplementedError
-    def get_adj_factor(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+
+    def get_adj_factor(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         """获取复权因子（可选实现）
 
         Returns:
@@ -95,14 +159,23 @@ class FinancialMixin(ABC):
     """第三类：财务数据"""
 
     @abstractmethod
-    def get_financial(self, symbol: str, table: FinancialTable, period: ReportPeriod = "quarterly") -> pd.DataFrame: ...
+    def get_financial(
+        self, symbol: str, table: FinancialTable, period: ReportPeriod = "quarterly"
+    ) -> pd.DataFrame: ...
     @abstractmethod
-    def get_finance_indicators(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
+    def get_finance_indicators(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame: ...
     @abstractmethod
     def get_dividend(self, symbol: str) -> pd.DataFrame: ...
-    def get_dividend_plan(self, symbol: str | None = None, year: str | None = None) -> pd.DataFrame:
+    def get_dividend_plan(
+        self, symbol: str | None = None, year: str | None = None
+    ) -> pd.DataFrame:
         raise NotImplementedError
-    def get_revenue_composition(self, symbol: str, report_date: str | None = None) -> pd.DataFrame:
+
+    def get_revenue_composition(
+        self, symbol: str, report_date: str | None = None
+    ) -> pd.DataFrame:
         """获取主营业务构成（可选实现）
 
         按产品/行业/地区拆分的收入构成。
@@ -112,21 +185,30 @@ class FinancialMixin(ABC):
                           revenue, revenue_ratio, cost, profit, profit_ratio
         """
         raise NotImplementedError
-    def get_audit_opinion(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+
+    def get_audit_opinion(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         """获取财务审计意见（可选实现）
 
         Returns:
             DataFrame 列: report_date, auditor, opinion_type
         """
         raise NotImplementedError
-    def get_disclosure_date(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+
+    def get_disclosure_date(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         """获取财报预约披露日期（可选实现）
 
         Returns:
             DataFrame 列: report_date, actual_date, disclosure_date, report_type
         """
         raise NotImplementedError
-    def get_analyst_forecast(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+
+    def get_analyst_forecast(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         """获取分析师盈利预测数据（可选实现）"""
         raise NotImplementedError
 
@@ -135,7 +217,13 @@ class IndexIndustryMixin(ABC):
     """第四类：指数与行业"""
 
     @abstractmethod
-    def get_index_daily(self, symbol: str, start_date: str | None = None, end_date: str | None = None, count: int | None = None) -> pd.DataFrame: ...
+    def get_index_daily(
+        self,
+        symbol: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
+    ) -> pd.DataFrame: ...
     @abstractmethod
     def get_index_components(self, index_symbol: str, date: str) -> list[str]: ...
     def get_index_spot(self, symbol: str | None = None) -> pd.DataFrame:
@@ -158,7 +246,14 @@ class IndexIndustryMixin(ABC):
                 - amount: 成交额
         """
         raise NotImplementedError
-    def get_index_minute(self, symbol: str, freq: MinuteFreq = "5min", start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+
+    def get_index_minute(
+        self,
+        symbol: str,
+        freq: MinuteFreq = "5min",
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
         """获取指数分时行情数据（可选实现）
 
         Args:
@@ -178,12 +273,20 @@ class IndexIndustryMixin(ABC):
                 - avg_price: 均价
         """
         raise NotImplementedError
+
     @abstractmethod
-    def get_industry_daily(self, industry_name: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
+    def get_industry_daily(
+        self,
+        industry_name: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame: ...
     @abstractmethod
     def get_industry_list(self, level: IndustryLevel = "sw_l1") -> list[str]: ...
     @abstractmethod
-    def get_industry_classification(self, symbols: list[str], level: IndustryLevel = "sw_l1") -> pd.DataFrame: ...
+    def get_industry_classification(
+        self, symbols: list[str], level: IndustryLevel = "sw_l1"
+    ) -> pd.DataFrame: ...
     def get_index_weight(self, index_symbol: str, date: str) -> pd.DataFrame:
         """获取指数成分权重（可选实现）
 
@@ -191,10 +294,24 @@ class IndexIndustryMixin(ABC):
             DataFrame 列: symbol, weight
         """
         raise NotImplementedError
-    def get_index_weekly(self, symbol: str, start_date: str | None = None, end_date: str | None = None, count: int | None = None) -> pd.DataFrame:
+
+    def get_index_weekly(
+        self,
+        symbol: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
+    ) -> pd.DataFrame:
         """获取指数周线行情（可选实现）"""
         raise NotImplementedError
-    def get_index_monthly(self, symbol: str, start_date: str | None = None, end_date: str | None = None, count: int | None = None) -> pd.DataFrame:
+
+    def get_index_monthly(
+        self,
+        symbol: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
+    ) -> pd.DataFrame:
         """获取指数月线行情（可选实现）"""
         raise NotImplementedError
 
@@ -213,58 +330,98 @@ class MacroMixin(ABC):
 
     # -- 利率汇率 --
     @abstractmethod
-    def get_bond_yield(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
+    def get_bond_yield(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame: ...
 
     # -- 通用 --
     @abstractmethod
-    def get_macro_indicator(self, indicator_type: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
+    def get_macro_indicator(
+        self,
+        indicator_type: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame: ...
 
     # -- 价格指数 --
     @abstractmethod
-    def get_cpi_data(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
+    def get_cpi_data(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame: ...
     @abstractmethod
-    def get_ppi_data(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
+    def get_ppi_data(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame: ...
 
     # -- 经济景气 --
     @abstractmethod
-    def get_pmi_index(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
+    def get_pmi_index(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame: ...
     @abstractmethod
-    def get_gdp(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
+    def get_gdp(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame: ...
     @abstractmethod
-    def get_foreign_trade(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
+    def get_foreign_trade(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame: ...
 
     # -- 货币金融 --
     @abstractmethod
-    def get_m2_supply(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
+    def get_m2_supply(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame: ...
     @abstractmethod
-    def get_social_financing(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
+    def get_social_financing(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame: ...
     @abstractmethod
-    def get_shibor_rate(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
+    def get_shibor_rate(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame: ...
 
     # -- 大宗商品 --
     @abstractmethod
-    def get_gold_price(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
+    def get_gold_price(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame: ...
     @abstractmethod
-    def get_crude_oil(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
+    def get_crude_oil(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame: ...
 
     # -- 汇率 --
     @abstractmethod
-    def get_currency_exchange_rate(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
+    def get_currency_exchange_rate(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame: ...
 
     # -- 通用批量 --
     @abstractmethod
-    def get_macro_series(self, indicators: list[str], start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
+    def get_macro_series(
+        self,
+        indicators: list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame: ...
 
 
 class MoneyFlowMixin(ABC):
     """资金流向"""
 
     @abstractmethod
-    def get_money_flow(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
+    def get_money_flow(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame: ...
     @abstractmethod
-    def get_north_money(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
+    def get_north_money(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame: ...
     @abstractmethod
-    def get_north_money_holdings(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
+    def get_north_money_holdings(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame: ...
 
 
 class TradingEventMixin(ABC):
@@ -273,17 +430,27 @@ class TradingEventMixin(ABC):
     @abstractmethod
     def get_dragon_tiger_list(self, date: str) -> pd.DataFrame: ...
     @abstractmethod
-    def get_dragon_tiger_summary(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
+    def get_dragon_tiger_summary(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame: ...
     @abstractmethod
-    def get_limit_up_pool(self, date: str, pool_type: str = "today") -> pd.DataFrame: ...
+    def get_limit_up_pool(
+        self, date: str, pool_type: str = "today"
+    ) -> pd.DataFrame: ...
     @abstractmethod
     def get_limit_down_pool(self, date: str) -> pd.DataFrame: ...
     @abstractmethod
-    def get_limit_stats(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
+    def get_limit_stats(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame: ...
     @abstractmethod
-    def get_limit_list(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
+    def get_limit_list(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame: ...
     @abstractmethod
-    def get_block_deal(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
+    def get_block_deal(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame: ...
     @abstractmethod
     def get_block_deal_summary(self, date: str) -> pd.DataFrame: ...
     def get_market_anomalies(self) -> pd.DataFrame:
@@ -294,19 +461,36 @@ class CorporateEventMixin(ABC):
     """公司事件（股权质押、解禁、回购等）"""
 
     @abstractmethod
-    def get_equity_pledge(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
+    def get_equity_pledge(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame: ...
     @abstractmethod
-    def get_restricted_release(self, symbol: str | None = None, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
+    def get_restricted_release(
+        self,
+        symbol: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame: ...
     @abstractmethod
-    def get_goodwill_data(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
+    def get_goodwill_data(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame: ...
     @abstractmethod
-    def get_repurchase_data(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
+    def get_repurchase_data(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame: ...
     @abstractmethod
-    def get_performance_forecast(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
+    def get_performance_forecast(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame: ...
     @abstractmethod
-    def get_performance_express(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
+    def get_performance_express(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame: ...
     @abstractmethod
-    def get_institutional_research(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
+    def get_institutional_research(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame: ...
 
 
 class ConceptMixin(ABC):
@@ -330,13 +514,23 @@ class FundMixin(ABC):
     @abstractmethod
     def get_etf_list(self) -> pd.DataFrame: ...
     @abstractmethod
-    def get_etf_hist(self, symbol: str, start_date: str | None = None, end_date: str | None = None, count: int | None = None) -> pd.DataFrame: ...
+    def get_etf_hist(
+        self,
+        symbol: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
+    ) -> pd.DataFrame: ...
     @abstractmethod
-    def get_fund_nav(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
+    def get_fund_nav(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame: ...
     @abstractmethod
     def get_convert_bond_list(self) -> pd.DataFrame: ...
     @abstractmethod
-    def get_convert_bond_hist(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
+    def get_convert_bond_hist(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame: ...
     @abstractmethod
     def get_fund_portfolio(self, fund_code: str) -> pd.DataFrame: ...
     @abstractmethod
@@ -347,16 +541,27 @@ class ShareholderMixin(ABC):
     """股东深度"""
 
     @abstractmethod
-    def get_top_shareholders(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
+    def get_top_shareholders(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame: ...
     @abstractmethod
-    def get_top10_float_shareholders(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
+    def get_top10_float_shareholders(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame: ...
     @abstractmethod
-    def get_institution_holdings(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
+    def get_institution_holdings(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame: ...
     @abstractmethod
-    def get_shareholder_changes(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
+    def get_shareholder_changes(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame: ...
     def get_management_holdings(self, symbol: str) -> pd.DataFrame:
         raise NotImplementedError
-    def get_shareholder_data(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+
+    def get_shareholder_data(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         """获取股东人数数据（可选实现）"""
         raise NotImplementedError
 
@@ -365,17 +570,28 @@ class AuxiliaryMixin(ABC):
     """辅助数据（交易日历、股票信息、AH溢价、融资融券）"""
 
     @abstractmethod
-    def get_trading_calendar(self, start_date: str | None = None, end_date: str | None = None, count: int | None = None) -> pd.DatetimeIndex: ...
+    def get_trading_calendar(
+        self,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
+    ) -> pd.DatetimeIndex: ...
     @abstractmethod
     def get_stock_info(self, symbol: str) -> dict: ...
     @abstractmethod
-    def get_ah_premium(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
+    def get_ah_premium(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame: ...
     @abstractmethod
-    def get_margin_trading(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame: ...
+    def get_margin_trading(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame: ...
     def get_share_structure(self, symbol: str) -> pd.DataFrame:
         raise NotImplementedError
+
     def get_new_high_low_stat(self) -> pd.DataFrame:
         raise NotImplementedError
+
     def get_below_net_asset_stat(self) -> pd.DataFrame:
         raise NotImplementedError
 
@@ -392,7 +608,18 @@ class NewsMixin(ABC):
         Returns:
             DataFrame 列: source_id, name, column, type, interval, home, title, desc
         """
-        return pd.DataFrame(columns=["source_id", "name", "category", "type", "interval", "home", "title", "desc"])
+        return pd.DataFrame(
+            columns=[
+                "source_id",
+                "name",
+                "category",
+                "type",
+                "interval",
+                "home",
+                "title",
+                "desc",
+            ]
+        )
 
     def get_news_data(self, source_id: str, limit: int = 50) -> pd.DataFrame:
         """获取指定新闻源的最新条目
@@ -404,7 +631,9 @@ class NewsMixin(ABC):
         Returns:
             DataFrame 列: id, title, url, mobile_url, pub_date, extra
         """
-        return pd.DataFrame(columns=["id", "title", "url", "mobile_url", "pub_date", "extra"])
+        return pd.DataFrame(
+            columns=["id", "title", "url", "mobile_url", "pub_date", "extra"]
+        )
 
 
 class RealTimeMixin:
@@ -459,10 +688,20 @@ class ESGMixin(ABC):
 
 
 class AbstractDataSource(
-    MarketDataMixin, ValuationMixin, FinancialMixin,
-    IndexIndustryMixin, MacroMixin, MoneyFlowMixin,
-    TradingEventMixin, CorporateEventMixin, ConceptMixin,
-    FundMixin, ShareholderMixin, AuxiliaryMixin, NewsMixin, ABC,
+    MarketDataMixin,
+    ValuationMixin,
+    FinancialMixin,
+    IndexIndustryMixin,
+    MacroMixin,
+    MoneyFlowMixin,
+    TradingEventMixin,
+    CorporateEventMixin,
+    ConceptMixin,
+    FundMixin,
+    ShareholderMixin,
+    AuxiliaryMixin,
+    NewsMixin,
+    ABC,
 ):
     """数据源抽象基类
 
@@ -510,8 +749,6 @@ class AbstractDataSource(
             当 symbol 为 List[str] 时，返回 Dict[str, DataFrame]，key 为股票代码
         """
         ...
-
-
 
     @abstractmethod
     def get_stock_minute(
@@ -648,8 +885,6 @@ class AbstractDataSource(
             当 symbol 为 List[str] 时，返回 Dict[str, DataFrame]，key 为股票代码
         """
         ...
-
-
 
     @abstractmethod
     def get_index_valuation(
@@ -1371,7 +1606,6 @@ class AbstractDataSource(
         """
         ...
 
-
     # =========================================================================
     # 第八类：交易事件 (8个)
     # =========================================================================
@@ -1749,9 +1983,7 @@ class AbstractDataSource(
             DataFrame 列: symbol, name, esg_score, esg_rating, env_score,
                           social_score, gov_score, source
         """
-        raise NotImplementedError(
-            "ESG rating not supported by this data source"
-        )
+        raise NotImplementedError("ESG rating not supported by this data source")
 
     def get_stock_hot_rank(self) -> pd.DataFrame:
         """获取个股热度排行
@@ -1759,9 +1991,7 @@ class AbstractDataSource(
         Returns:
             DataFrame 列: date, symbol, name, hot_rank, hot_score, change_pct
         """
-        raise NotImplementedError(
-            "Stock hot rank not supported by this data source"
-        )
+        raise NotImplementedError("Stock hot rank not supported by this data source")
 
     def get_stock_comment(
         self,
@@ -1775,9 +2005,7 @@ class AbstractDataSource(
         Returns:
             DataFrame 列: symbol, name, rating, score, market_type, overall_rating
         """
-        raise NotImplementedError(
-            "Stock comment not supported by this data source"
-        )
+        raise NotImplementedError("Stock comment not supported by this data source")
 
     def get_technical_ranking(
         self,
@@ -1794,9 +2022,7 @@ class AbstractDataSource(
         Returns:
             DataFrame 列: symbol, name, close, change_pct, 以及其他排行相关字段
         """
-        raise NotImplementedError(
-            "Technical ranking not supported by this data source"
-        )
+        raise NotImplementedError("Technical ranking not supported by this data source")
 
     def get_dividend_plan(
         self,
@@ -1813,9 +2039,7 @@ class AbstractDataSource(
             DataFrame 列: symbol, name, dividend_plan, cash_dividend,
                           stock_dividend, ex_date, record_date, announce_date
         """
-        raise NotImplementedError(
-            "Dividend plan not supported by this data source"
-        )
+        raise NotImplementedError("Dividend plan not supported by this data source")
 
     def get_management_holdings(
         self,
@@ -1846,9 +2070,7 @@ class AbstractDataSource(
         Returns:
             DataFrame 列: 股本类型、数量、占比等
         """
-        raise NotImplementedError(
-            "Share structure not supported by this data source"
-        )
+        raise NotImplementedError("Share structure not supported by this data source")
 
     def get_new_high_low_stat(self) -> pd.DataFrame:
         """获取创新高新低股票统计
@@ -1857,9 +2079,7 @@ class AbstractDataSource(
             DataFrame 列: date, new_high_count, new_low_count,
                           break_high_count, break_low_count
         """
-        raise NotImplementedError(
-            "New high/low stat not supported by this data source"
-        )
+        raise NotImplementedError("New high/low stat not supported by this data source")
 
     def get_below_net_asset_stat(self) -> pd.DataFrame:
         """获取破净股统计
@@ -1887,9 +2107,7 @@ class AbstractDataSource(
         Returns:
             DataFrame 列: 根据 comparison_type 不同，返回对应的同行比较指标
         """
-        raise NotImplementedError(
-            "Peer comparison not supported by this data source"
-        )
+        raise NotImplementedError("Peer comparison not supported by this data source")
 
     def get_market_anomalies(self) -> pd.DataFrame:
         """获取盘口异动数据
@@ -1897,9 +2115,7 @@ class AbstractDataSource(
         Returns:
             DataFrame 列: symbol, name, time, change_pct, reason, description
         """
-        raise NotImplementedError(
-            "Market anomalies not supported by this data source"
-        )
+        raise NotImplementedError("Market anomalies not supported by this data source")
 
     @abstractmethod
     def is_available(self) -> bool:
@@ -1982,6 +2198,7 @@ class DataSourceContext:
         # 无默认源时自动创建 StorageDataSource（本地优先，避免导入时触发网络源）
         from ..core.schemas import TABLES
         from .storage import StorageDataSource
+
         cls._local._data_source = StorageDataSource(table_registry=TABLES)
         with cls._global_lock:
             cls._global_default = cls._local._data_source
@@ -2008,6 +2225,7 @@ class DataSourceContext:
         """
         if source == "mootdx":
             from .mootdx_adapter import MootdxDataSource
+
             ds = MootdxDataSource(**kwargs)
         else:
             raise RuntimeError(

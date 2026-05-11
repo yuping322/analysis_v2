@@ -9,6 +9,7 @@
   - 等权持仓、无交易成本（要加成本在 cost_bps 参数里）。
   - 年化频率默认 52（周频）；按需改 periods_per_year。
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -20,6 +21,7 @@ from .engine import apply_strategy
 from .schema import Strategy
 
 # ---------- 指标 ----------
+
 
 def _safe_div(a, b):
     return a / b if b not in (0, 0.0) else 0.0
@@ -54,6 +56,7 @@ def _information_ratio(port: pd.Series, bench: pd.Series, ppy: int = 52) -> floa
 
 
 # ---------- 评分（复用汇总表里的公式，系数可调） ----------
+
 
 @dataclass
 class ScoreWeights:
@@ -92,9 +95,11 @@ def _overfit_penalty(n: int, win_rate: float) -> float:
     return max(0.0, (req - win_rate) * 2.0)
 
 
-def score(metrics: dict[str, float],
-          strategy: Strategy,
-          weights: ScoreWeights = ScoreWeights()) -> float:
+def score(
+    metrics: dict[str, float],
+    strategy: Strategy,
+    weights: ScoreWeights = ScoreWeights(),
+) -> float:
     return float(
         metrics["sortino"] * weights.sortino
         + metrics["calmar"] * weights.calmar
@@ -108,6 +113,7 @@ def score(metrics: dict[str, float],
 
 # ---------- 回测主循环 ----------
 
+
 @dataclass
 class BacktestResult:
     strategy: Strategy
@@ -116,8 +122,8 @@ class BacktestResult:
     bench_returns: pd.Series | None = None
     n_weeks: int = 0
     avg_holdings: float = 0.0
-    fill_rate: float = 0.0           # avg_holdings / n_stocks
-    weeks_in_market_ratio: float = 0.0   # 非空仓周 / 总周数
+    fill_rate: float = 0.0  # avg_holdings / n_stocks
+    weeks_in_market_ratio: float = 0.0  # 非空仓周 / 总周数
     hard_rollback: bool = False
     failure_reason: str = ""
 
@@ -138,18 +144,28 @@ class BacktestResult:
 
 def _empty_metrics() -> dict[str, float]:
     return {
-        "n_weeks": 0, "ann_return": 0.0, "ann_vol": 0.0, "sharpe": 0.0,
-        "sortino": 0.0, "max_drawdown": 0.0, "calmar": 0.0, "ir": 0.0,
-        "win_rate": 0.0, "bench_ann_return": 0.0, "excess_ann": 0.0,
+        "n_weeks": 0,
+        "ann_return": 0.0,
+        "ann_vol": 0.0,
+        "sharpe": 0.0,
+        "sortino": 0.0,
+        "max_drawdown": 0.0,
+        "calmar": 0.0,
+        "ir": 0.0,
+        "win_rate": 0.0,
+        "bench_ann_return": 0.0,
+        "excess_ann": 0.0,
     }
 
 
-def run_backtest(panel: pd.DataFrame,
-                 strategy: Strategy,
-                 periods_per_year: int = 52,
-                 cost_bps_per_turn: float = 0.0,
-                 min_weeks: int = 20,
-                 hard_dd_limit: float = 0.35) -> BacktestResult:
+def run_backtest(
+    panel: pd.DataFrame,
+    strategy: Strategy,
+    periods_per_year: int = 52,
+    cost_bps_per_turn: float = 0.0,
+    min_weeks: int = 20,
+    hard_dd_limit: float = 0.35,
+) -> BacktestResult:
     """
     panel : 面板数据（date, stock_id, pchg, ...）
     """
@@ -183,8 +199,13 @@ def run_backtest(panel: pd.DataFrame,
                 holdings.append(0)
                 continue
             stocks = set(selected["stock_id"].tolist())
-            turnover = 1.0 if prev_stocks is None else \
-                len(stocks.symmetric_difference(prev_stocks)) / max(len(stocks), 1) / 2
+            turnover = (
+                1.0
+                if prev_stocks is None
+                else len(stocks.symmetric_difference(prev_stocks))
+                / max(len(stocks), 1)
+                / 2
+            )
             prev_stocks = stocks
         else:
             stocks = prev_stocks
@@ -211,7 +232,9 @@ def run_backtest(panel: pd.DataFrame,
 
     n = len(port)
     ann_return = float(cum.iloc[-1] ** (periods_per_year / n) - 1) if n > 0 else 0.0
-    bench_ann = float(bench_cum.iloc[-1] ** (periods_per_year / n) - 1) if n > 0 else 0.0
+    bench_ann = (
+        float(bench_cum.iloc[-1] ** (periods_per_year / n) - 1) if n > 0 else 0.0
+    )
     ann_vol = float(port.std(ddof=1) * np.sqrt(periods_per_year)) if n > 1 else 0.0
     sharpe = _safe_div(ann_return, ann_vol)
     sortino = _sortino(port, ppy=periods_per_year)

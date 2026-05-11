@@ -3,6 +3,7 @@
 
 包含 ADX、DMI、SAR、TRIX、Aroon、SuperTrend、Ichimoku、Donchian 等趋势跟踪信号
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -50,12 +51,16 @@ class ADXTrendSignal(SignalBase):
         )
 
         if df.empty or len(df) < self.window * 2:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         needed = ["close", "high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         high = df["high"]
         low = df["low"]
@@ -74,31 +79,39 @@ class ADXTrendSignal(SignalBase):
                 continue
 
             if adx_i >= self.trend_threshold:
-                strength = min((adx_i - self.trend_threshold) / self.trend_threshold, 1.0)
+                strength = min(
+                    (adx_i - self.trend_threshold) / self.trend_threshold, 1.0
+                )
                 if pdi > mdi:
-                    signals.append({
-                        "date": date,
-                        "type": "adx_trend_buy",
-                        "direction": "buy",
-                        "strength": strength,
-                        "metadata": {"adx": adx_i, "plus_di": pdi, "minus_di": mdi},
-                    })
+                    signals.append(
+                        {
+                            "date": date,
+                            "type": "adx_trend_buy",
+                            "direction": "buy",
+                            "strength": strength,
+                            "metadata": {"adx": adx_i, "plus_di": pdi, "minus_di": mdi},
+                        }
+                    )
                 elif mdi > pdi:
-                    signals.append({
-                        "date": date,
-                        "type": "adx_trend_sell",
-                        "direction": "sell",
-                        "strength": strength,
-                        "metadata": {"adx": adx_i, "plus_di": pdi, "minus_di": mdi},
-                    })
+                    signals.append(
+                        {
+                            "date": date,
+                            "type": "adx_trend_sell",
+                            "direction": "sell",
+                            "strength": strength,
+                            "metadata": {"adx": adx_i, "plus_di": pdi, "minus_di": mdi},
+                        }
+                    )
             elif adx_i < 20:
-                signals.append({
-                    "date": date,
-                    "type": "adx_ranging",
-                    "direction": "hold",
-                    "strength": 1.0 - adx_i / 20.0,
-                    "metadata": {"adx": adx_i, "plus_di": pdi, "minus_di": mdi},
-                })
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "adx_ranging",
+                        "direction": "hold",
+                        "strength": 1.0 - adx_i / 20.0,
+                        "metadata": {"adx": adx_i, "plus_di": pdi, "minus_di": mdi},
+                    }
+                )
 
         return pd.DataFrame(signals)
 
@@ -130,12 +143,16 @@ class DMICrossSignal(SignalBase):
         )
 
         if df.empty or len(df) < self.window * 2:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         needed = ["close", "high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         high = df["high"]
         low = df["low"]
@@ -157,22 +174,26 @@ class DMICrossSignal(SignalBase):
 
             if buy_signals.iloc[i]:
                 strength = min(abs(pdi - mdi) / 100.0, 1.0)
-                signals.append({
-                    "date": date,
-                    "type": "dmi_cross_up",
-                    "direction": "buy",
-                    "strength": strength,
-                    "metadata": {"plus_di": pdi, "minus_di": mdi},
-                })
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "dmi_cross_up",
+                        "direction": "buy",
+                        "strength": strength,
+                        "metadata": {"plus_di": pdi, "minus_di": mdi},
+                    }
+                )
             elif sell_signals.iloc[i]:
                 strength = min(abs(pdi - mdi) / 100.0, 1.0)
-                signals.append({
-                    "date": date,
-                    "type": "dmi_cross_down",
-                    "direction": "sell",
-                    "strength": strength,
-                    "metadata": {"plus_di": pdi, "minus_di": mdi},
-                })
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "dmi_cross_down",
+                        "direction": "sell",
+                        "strength": strength,
+                        "metadata": {"plus_di": pdi, "minus_di": mdi},
+                    }
+                )
 
         return pd.DataFrame(signals)
 
@@ -191,7 +212,11 @@ class SARReversalSignal(SignalBase):
     name = "sar_reversal"
     signal_type = "trend"
     description = "SAR反转信号"
-    param_grid = {"af_start": [0.01, 0.02, 0.03], "af_increment": [0.01, 0.02, 0.03], "af_max": [0.15, 0.2, 0.25]}
+    param_grid = {
+        "af_start": [0.01, 0.02, 0.03],
+        "af_increment": [0.01, 0.02, 0.03],
+        "af_max": [0.15, 0.2, 0.25],
+    }
 
     def __init__(
         self,
@@ -212,12 +237,16 @@ class SARReversalSignal(SignalBase):
         )
 
         if df.empty or len(df) < 30:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         needed = ["close", "high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         high = df["high"]
         low = df["low"]
@@ -241,24 +270,28 @@ class SARReversalSignal(SignalBase):
                 strength = min(abs(c - s) / max(c, 1e-12), 1.0)
                 if pd.isna(strength):
                     continue
-                signals.append({
-                    "date": date,
-                    "type": "sar_buy",
-                    "direction": "buy",
-                    "strength": strength,
-                    "metadata": {"sar": s, "close": c},
-                })
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "sar_buy",
+                        "direction": "buy",
+                        "strength": strength,
+                        "metadata": {"sar": s, "close": c},
+                    }
+                )
             elif sell_signals.iloc[i]:
                 strength = min(abs(c - s) / max(c, 1e-12), 1.0)
                 if pd.isna(strength):
                     continue
-                signals.append({
-                    "date": date,
-                    "type": "sar_sell",
-                    "direction": "sell",
-                    "strength": strength,
-                    "metadata": {"sar": s, "close": c},
-                })
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "sar_sell",
+                        "direction": "sell",
+                        "strength": strength,
+                        "metadata": {"sar": s, "close": c},
+                    }
+                )
 
         return pd.DataFrame(signals)
 
@@ -291,12 +324,16 @@ class TRIXSignal(SignalBase):
         )
 
         if df.empty or len(df) < self.window * 3:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         needed = ["close", "high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         close = df["close"]
 
@@ -320,22 +357,26 @@ class TRIXSignal(SignalBase):
 
             if buy_signals.iloc[i]:
                 strength = min(abs(t) / 100.0, 1.0)
-                signals.append({
-                    "date": date,
-                    "type": "trix_cross_up",
-                    "direction": "buy",
-                    "strength": strength,
-                    "metadata": {"trix": t, "signal": s},
-                })
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "trix_cross_up",
+                        "direction": "buy",
+                        "strength": strength,
+                        "metadata": {"trix": t, "signal": s},
+                    }
+                )
             elif sell_signals.iloc[i]:
                 strength = min(abs(t) / 100.0, 1.0)
-                signals.append({
-                    "date": date,
-                    "type": "trix_cross_down",
-                    "direction": "sell",
-                    "strength": strength,
-                    "metadata": {"trix": t, "signal": s},
-                })
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "trix_cross_down",
+                        "direction": "sell",
+                        "strength": strength,
+                        "metadata": {"trix": t, "signal": s},
+                    }
+                )
 
         return pd.DataFrame(signals)
 
@@ -356,7 +397,9 @@ class AroonSignal(SignalBase):
     description = "Aroon信号"
     param_grid = {"window": [14, 25, 30], "upper": [70, 80], "lower": [20, 30]}
 
-    def __init__(self, window: int = 25, upper: float = 70, lower: float = 30, data_source=None):
+    def __init__(
+        self, window: int = 25, upper: float = 70, lower: float = 30, data_source=None
+    ):
         super().__init__(data_source)
         self.window = window
         self.upper = upper
@@ -369,12 +412,16 @@ class AroonSignal(SignalBase):
         )
 
         if df.empty or len(df) < self.window * 2:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         needed = ["close", "high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         high = df["high"]
         low = df["low"]
@@ -406,23 +453,27 @@ class AroonSignal(SignalBase):
             if au > self.upper and ad < self.lower:
                 au_span = max(100.0 - self.upper, 1e-9)
                 strength = min((au - self.upper) / au_span, 1.0)
-                signals.append({
-                    "date": date,
-                    "type": "aroon_buy",
-                    "direction": "buy",
-                    "strength": strength,
-                    "metadata": {"aroon_up": au, "aroon_down": ad},
-                })
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "aroon_buy",
+                        "direction": "buy",
+                        "strength": strength,
+                        "metadata": {"aroon_up": au, "aroon_down": ad},
+                    }
+                )
             elif ad > self.upper and au < self.lower:
                 ad_span = max(100.0 - self.upper, 1e-9)
                 strength = min((ad - self.upper) / ad_span, 1.0)
-                signals.append({
-                    "date": date,
-                    "type": "aroon_sell",
-                    "direction": "sell",
-                    "strength": strength,
-                    "metadata": {"aroon_up": au, "aroon_down": ad},
-                })
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "aroon_sell",
+                        "direction": "sell",
+                        "strength": strength,
+                        "metadata": {"aroon_up": au, "aroon_down": ad},
+                    }
+                )
 
         return pd.DataFrame(signals)
 
@@ -455,12 +506,16 @@ class SuperTrendSignal(SignalBase):
         )
 
         if df.empty or len(df) < self.atr_window * 2:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         needed = ["close", "high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         high = df["high"]
         low = df["low"]
@@ -491,37 +546,51 @@ class SuperTrendSignal(SignalBase):
             curr_dir = direction.iloc[i]
 
             if prev_dir == -1 and curr_dir == 1:
-                strength = min(abs(close.iloc[i] - upper_band.iloc[i]) / max(close.iloc[i], 1e-12) * 10, 1.0)
+                strength = min(
+                    abs(close.iloc[i] - upper_band.iloc[i])
+                    / max(close.iloc[i], 1e-12)
+                    * 10,
+                    1.0,
+                )
                 if pd.isna(strength):
                     continue
-                signals.append({
-                    "date": date,
-                    "type": "super_trend_buy",
-                    "direction": "buy",
-                    "strength": strength,
-                    "metadata": {
-                        "direction": int(curr_dir),
-                        "upper_band": upper_band.iloc[i],
-                        "lower_band": lower_band.iloc[i],
-                        "atr": atr_val.iloc[i],
-                    },
-                })
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "super_trend_buy",
+                        "direction": "buy",
+                        "strength": strength,
+                        "metadata": {
+                            "direction": int(curr_dir),
+                            "upper_band": upper_band.iloc[i],
+                            "lower_band": lower_band.iloc[i],
+                            "atr": atr_val.iloc[i],
+                        },
+                    }
+                )
             elif prev_dir == 1 and curr_dir == -1:
-                strength = min(abs(close.iloc[i] - lower_band.iloc[i]) / max(close.iloc[i], 1e-12) * 10, 1.0)
+                strength = min(
+                    abs(close.iloc[i] - lower_band.iloc[i])
+                    / max(close.iloc[i], 1e-12)
+                    * 10,
+                    1.0,
+                )
                 if pd.isna(strength):
                     continue
-                signals.append({
-                    "date": date,
-                    "type": "super_trend_sell",
-                    "direction": "sell",
-                    "strength": strength,
-                    "metadata": {
-                        "direction": int(curr_dir),
-                        "upper_band": upper_band.iloc[i],
-                        "lower_band": lower_band.iloc[i],
-                        "atr": atr_val.iloc[i],
-                    },
-                })
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "super_trend_sell",
+                        "direction": "sell",
+                        "strength": strength,
+                        "metadata": {
+                            "direction": int(curr_dir),
+                            "upper_band": upper_band.iloc[i],
+                            "lower_band": lower_band.iloc[i],
+                            "atr": atr_val.iloc[i],
+                        },
+                    }
+                )
 
         return pd.DataFrame(signals)
 
@@ -563,12 +632,16 @@ class IchimokuSignal(SignalBase):
         )
 
         if df.empty or len(df) < self.senkou + self.displacement:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         needed = ["close", "high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         high = df["high"]
         low = df["low"]
@@ -577,7 +650,9 @@ class IchimokuSignal(SignalBase):
         tenkan_sen = (hhv(high, self.tenkan) + llv(low, self.tenkan)) / 2
         kijun_sen = (hhv(high, self.kijun) + llv(low, self.kijun)) / 2
         senkou_a = ((tenkan_sen + kijun_sen) / 2).shift(self.displacement)
-        senkou_b = ((hhv(high, self.senkou) + llv(low, self.senkou)) / 2).shift(self.displacement)
+        senkou_b = ((hhv(high, self.senkou) + llv(low, self.senkou)) / 2).shift(
+            self.displacement
+        )
         chikou = close.shift(-self.displacement)
 
         signals = []
@@ -597,34 +672,42 @@ class IchimokuSignal(SignalBase):
 
             if c > cloud_top and ts > ks:
                 strength = min((c - cloud_top) / c * 10, 1.0)
-                signals.append({
-                    "date": date,
-                    "type": "ichimoku_buy",
-                    "direction": "buy",
-                    "strength": strength,
-                    "metadata": {
-                        "tenkan_sen": ts,
-                        "kijun_sen": ks,
-                        "senkou_a": sa,
-                        "senkou_b": sb,
-                        "chikou": chikou.iloc[i] if not pd.isna(chikou.iloc[i]) else None,
-                    },
-                })
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "ichimoku_buy",
+                        "direction": "buy",
+                        "strength": strength,
+                        "metadata": {
+                            "tenkan_sen": ts,
+                            "kijun_sen": ks,
+                            "senkou_a": sa,
+                            "senkou_b": sb,
+                            "chikou": chikou.iloc[i]
+                            if not pd.isna(chikou.iloc[i])
+                            else None,
+                        },
+                    }
+                )
             elif c < cloud_bottom and ts < ks:
                 strength = min((cloud_bottom - c) / c * 10, 1.0)
-                signals.append({
-                    "date": date,
-                    "type": "ichimoku_sell",
-                    "direction": "sell",
-                    "strength": strength,
-                    "metadata": {
-                        "tenkan_sen": ts,
-                        "kijun_sen": ks,
-                        "senkou_a": sa,
-                        "senkou_b": sb,
-                        "chikou": chikou.iloc[i] if not pd.isna(chikou.iloc[i]) else None,
-                    },
-                })
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "ichimoku_sell",
+                        "direction": "sell",
+                        "strength": strength,
+                        "metadata": {
+                            "tenkan_sen": ts,
+                            "kijun_sen": ks,
+                            "senkou_a": sa,
+                            "senkou_b": sb,
+                            "chikou": chikou.iloc[i]
+                            if not pd.isna(chikou.iloc[i])
+                            else None,
+                        },
+                    }
+                )
 
         return pd.DataFrame(signals)
 
@@ -656,12 +739,16 @@ class DonchianChannelSignal(SignalBase):
         )
 
         if df.empty or len(df) < self.window * 2:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         needed = ["close", "high", "low"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         high = df["high"]
         low = df["low"]
@@ -689,40 +776,48 @@ class DonchianChannelSignal(SignalBase):
 
             if buy_cross.iloc[i]:
                 strength = min((c - u) / u * 10, 1.0)
-                signals.append({
-                    "date": date,
-                    "type": "donchian_breakout_up",
-                    "direction": "buy",
-                    "strength": strength,
-                    "metadata": {"upper": u, "lower": l, "mid": m, "close": c},
-                })
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "donchian_breakout_up",
+                        "direction": "buy",
+                        "strength": strength,
+                        "metadata": {"upper": u, "lower": l, "mid": m, "close": c},
+                    }
+                )
             elif sell_cross.iloc[i]:
                 strength = min((l - c) / l * 10, 1.0)
-                signals.append({
-                    "date": date,
-                    "type": "donchian_breakout_down",
-                    "direction": "sell",
-                    "strength": strength,
-                    "metadata": {"upper": u, "lower": l, "mid": m, "close": c},
-                })
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "donchian_breakout_down",
+                        "direction": "sell",
+                        "strength": strength,
+                        "metadata": {"upper": u, "lower": l, "mid": m, "close": c},
+                    }
+                )
             elif mid_cross_up.iloc[i]:
                 strength = min(abs(c - m) / m * 10, 1.0)
-                signals.append({
-                    "date": date,
-                    "type": "donchian_mid_cross_up",
-                    "direction": "buy",
-                    "strength": strength,
-                    "metadata": {"upper": u, "lower": l, "mid": m, "close": c},
-                })
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "donchian_mid_cross_up",
+                        "direction": "buy",
+                        "strength": strength,
+                        "metadata": {"upper": u, "lower": l, "mid": m, "close": c},
+                    }
+                )
             elif mid_cross_down.iloc[i]:
                 strength = min(abs(c - m) / m * 10, 1.0)
-                signals.append({
-                    "date": date,
-                    "type": "donchian_mid_cross_down",
-                    "direction": "sell",
-                    "strength": strength,
-                    "metadata": {"upper": u, "lower": l, "mid": m, "close": c},
-                })
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "donchian_mid_cross_down",
+                        "direction": "sell",
+                        "strength": strength,
+                        "metadata": {"upper": u, "lower": l, "mid": m, "close": c},
+                    }
+                )
 
         return pd.DataFrame(signals)
 

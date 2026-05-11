@@ -16,13 +16,20 @@ def _compute_turnover(weights: pd.DataFrame) -> pd.Series:
     dups = weights.duplicated(subset=["trade_date", "instrument"], keep=False)
     if dups.any():
         logger = logging.getLogger(__name__)
-        logger.warning("_compute_turnover: %d duplicate (trade_date, instrument) pairs found, using last occurrence", dups.sum())
+        logger.warning(
+            "_compute_turnover: %d duplicate (trade_date, instrument) pairs found, using last occurrence",
+            dups.sum(),
+        )
     dates = sorted(weights["trade_date"].unique())
     turnovers: dict[str, float] = {}
 
     prev_weights: dict[str, float] = {}
     for date in dates:
-        curr = weights[weights["trade_date"] == date].set_index("instrument")["weight"].to_dict()
+        curr = (
+            weights[weights["trade_date"] == date]
+            .set_index("instrument")["weight"]
+            .to_dict()
+        )
         all_instruments = set(curr) | set(prev_weights)
         total_change = sum(
             abs(curr.get(ins, 0.0) - prev_weights.get(ins, 0.0))

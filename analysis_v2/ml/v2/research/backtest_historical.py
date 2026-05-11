@@ -12,6 +12,7 @@ Rule Library策略的历史回测
         --data data_cache/ml_data/factors_weekly \
         --out data_cache/temp/research/historical_backtest.csv
 """
+
 from __future__ import annotations
 
 import argparse
@@ -77,7 +78,11 @@ def load_panel(data_path: str, date_start: str = None, date_end: str = None):
     bad = []
     for d, g in panel.groupby("date"):
         valid = g["pchg"].dropna()
-        if len(valid) == 0 or (valid == -1.0).sum() > len(valid) * 0.5 or np.isinf(valid).any():
+        if (
+            len(valid) == 0
+            or (valid == -1.0).sum() > len(valid) * 0.5
+            or np.isinf(valid).any()
+        ):
             bad.append(d)
     if bad:
         panel = panel[~panel["date"].isin(bad)]
@@ -90,72 +95,83 @@ def create_top3_strategies(base_filters: list[Rule]) -> list[Strategy]:
     strategies = []
 
     # S0259: 质量价值动量
-    strategies.append(Strategy(
-        name="S0259_质量价值动量",
-        hard_filters=base_filters,
-        soft_filters=[
-            Rule(op="gt", column="gross_income_ratio", params={"value": 0.30}),
-            Rule(op="between", column="PEG", params={"low": 0, "high": 1.0}),
-            Rule(op="gt", column="MAC60", params={"value": 1.0}),
-        ],
-        sort_by=Rule(op="sort", column="Rank1M", params={"ascending": False}),
-        n_stocks=30,
-        rebalance_weeks=1,
-    ))
+    strategies.append(
+        Strategy(
+            name="S0259_质量价值动量",
+            hard_filters=base_filters,
+            soft_filters=[
+                Rule(op="gt", column="gross_income_ratio", params={"value": 0.30}),
+                Rule(op="between", column="PEG", params={"low": 0, "high": 1.0}),
+                Rule(op="gt", column="MAC60", params={"value": 1.0}),
+            ],
+            sort_by=Rule(op="sort", column="Rank1M", params={"ascending": False}),
+            n_stocks=30,
+            rebalance_weeks=1,
+        )
+    )
 
     # S0238: 成长技术突破
-    strategies.append(Strategy(
-        name="S0238_成长技术突破",
-        hard_filters=base_filters,
-        soft_filters=[
-            Rule(op="gt", column="net_profit_growth_rate", params={"value": 0.20}),
-            Rule(op="gt", column="MAC60", params={"value": 1.0}),
-        ],
-        sort_by=Rule(op="sort", column="Rank1M", params={"ascending": False}),
-        n_stocks=50,
-        rebalance_weeks=1,
-        stage1_top_pct=0.20,
-        stage1_sort=Rule(op="sort", column="Rank1M", params={"ascending": False}),
-    ))
+    strategies.append(
+        Strategy(
+            name="S0238_成长技术突破",
+            hard_filters=base_filters,
+            soft_filters=[
+                Rule(op="gt", column="net_profit_growth_rate", params={"value": 0.20}),
+                Rule(op="gt", column="MAC60", params={"value": 1.0}),
+            ],
+            sort_by=Rule(op="sort", column="Rank1M", params={"ascending": False}),
+            n_stocks=50,
+            rebalance_weeks=1,
+            stage1_top_pct=0.20,
+            stage1_sort=Rule(op="sort", column="Rank1M", params={"ascending": False}),
+        )
+    )
 
     # S0344: 质量技术
-    strategies.append(Strategy(
-        name="S0344_质量技术",
-        hard_filters=base_filters,
-        soft_filters=[
-            Rule(op="gt", column="eps_ttm", params={"value": 0.3}),
-            Rule(op="gt", column="roe_ttm", params={"value": 0.08}),
-            Rule(op="gt", column="MAC60", params={"value": 1.0}),
-        ],
-        sort_by=Rule(op="sort", column="Rank1M", params={"ascending": False}),
-        n_stocks=50,
-        rebalance_weeks=1,
-    ))
+    strategies.append(
+        Strategy(
+            name="S0344_质量技术",
+            hard_filters=base_filters,
+            soft_filters=[
+                Rule(op="gt", column="eps_ttm", params={"value": 0.3}),
+                Rule(op="gt", column="roe_ttm", params={"value": 0.08}),
+                Rule(op="gt", column="MAC60", params={"value": 1.0}),
+            ],
+            sort_by=Rule(op="sort", column="Rank1M", params={"ascending": False}),
+            n_stocks=50,
+            rebalance_weeks=1,
+        )
+    )
 
     # 戴维斯双击
-    strategies.append(Strategy(
-        name="戴维斯双击",
-        hard_filters=base_filters,
-        soft_filters=[
-            Rule(op="between", column="PEG", params={"low": 0, "high": 1.0}),
-            Rule(op="gt", column="net_profit_growth_rate", params={"value": 0.20}),
-        ],
-        sort_by=Rule(op="sort", column="Rank1M", params={"ascending": False}),
-        n_stocks=30,
-        rebalance_weeks=1,
-    ))
+    strategies.append(
+        Strategy(
+            name="戴维斯双击",
+            hard_filters=base_filters,
+            soft_filters=[
+                Rule(op="between", column="PEG", params={"low": 0, "high": 1.0}),
+                Rule(op="gt", column="net_profit_growth_rate", params={"value": 0.20}),
+            ],
+            sort_by=Rule(op="sort", column="Rank1M", params={"ascending": False}),
+            n_stocks=30,
+            rebalance_weeks=1,
+        )
+    )
 
     return strategies
 
 
-def backtest_period(panel: pd.DataFrame, strategies: list[Strategy],
-                    period_name: str) -> list[dict]:
+def backtest_period(
+    panel: pd.DataFrame, strategies: list[Strategy], period_name: str
+) -> list[dict]:
     """在指定时期回测所有策略"""
-    logger.info(f"\n{'='*80}")
+    logger.info(f"\n{'=' * 80}")
     logger.info(f"回测时期: {period_name}")
-    logger.info(f"{'='*80}")
-    logger.info(f"数据: {len(panel)} 行, {panel['date'].nunique()} 周, "
-                f"{panel['stock_id'].nunique()} 只股票")
+    logger.info(f"{'=' * 80}")
+    logger.info(
+        f"数据: {len(panel)} 行, {panel['date'].nunique()} 周, "
+        f"{panel['stock_id'].nunique()} 只股票"
+    )
 
     results = []
     for strategy in strategies:
@@ -179,9 +195,9 @@ def backtest_period(panel: pd.DataFrame, strategies: list[Strategy],
             "composite_score": result.composite_score,
         }
 
-        logger.info(f"  年化收益: {row['ann_return']*100:.2f}%")
+        logger.info(f"  年化收益: {row['ann_return'] * 100:.2f}%")
         logger.info(f"  Sortino: {row['sortino']:.2f}")
-        logger.info(f"  最大回撤: {row['max_drawdown']*100:.2f}%")
+        logger.info(f"  最大回撤: {row['max_drawdown'] * 100:.2f}%")
         logger.info(f"  平均持仓: {row['avg_holdings']:.1f}只")
 
         results.append(row)
@@ -204,14 +220,18 @@ def generate_historical_report(all_results: list[dict], output_path: Path):
 
         df_strategy = df[df["strategy"] == strategy_name]
 
-        print(f"\n{'时期':<15} | {'年化收益':<10} | {'Sortino':<8} | {'最大回撤':<10} | "
-              f"{'胜率':<8} | {'平均持仓':<10}")
+        print(
+            f"\n{'时期':<15} | {'年化收益':<10} | {'Sortino':<8} | {'最大回撤':<10} | "
+            f"{'胜率':<8} | {'平均持仓':<10}"
+        )
         print("-" * 80)
 
         for _, row in df_strategy.iterrows():
-            print(f"{row['period']:<15} | {row['ann_return']*100:>9.2f}% | "
-                  f"{row['sortino']:>8.2f} | {row['max_drawdown']*100:>9.2f}% | "
-                  f"{row['win_rate']*100:>7.2f}% | {row['avg_holdings']:>9.1f}只")
+            print(
+                f"{row['period']:<15} | {row['ann_return'] * 100:>9.2f}% | "
+                f"{row['sortino']:>8.2f} | {row['max_drawdown'] * 100:>9.2f}% | "
+                f"{row['win_rate'] * 100:>7.2f}% | {row['avg_holdings']:>9.1f}只"
+            )
 
         # 计算平均表现
         avg_return = df_strategy["ann_return"].mean()
@@ -219,8 +239,10 @@ def generate_historical_report(all_results: list[dict], output_path: Path):
         avg_mdd = df_strategy["max_drawdown"].mean()
 
         print("-" * 80)
-        print(f"{'平均':<15} | {avg_return*100:>9.2f}% | {avg_sortino:>8.2f} | "
-              f"{avg_mdd*100:>9.2f}% |")
+        print(
+            f"{'平均':<15} | {avg_return * 100:>9.2f}% | {avg_sortino:>8.2f} | "
+            f"{avg_mdd * 100:>9.2f}% |"
+        )
 
     # 保存CSV
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -247,7 +269,7 @@ def generate_historical_report(all_results: list[dict], output_path: Path):
             std_sortino = df_strategy["sortino"].std()
 
             f.write("稳定性分析:\n")
-            f.write(f"  年化收益标准差: {std_return*100:.2f}%\n")
+            f.write(f"  年化收益标准差: {std_return * 100:.2f}%\n")
             f.write(f"  Sortino标准差: {std_sortino:.2f}\n")
             f.write(f"  {'稳定' if std_return < 0.15 else '波动较大'}\n")
             f.write("\n")
@@ -256,16 +278,21 @@ def generate_historical_report(all_results: list[dict], output_path: Path):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("--data", required=True, help="周频数据目录")
-    parser.add_argument("--out", default="data_cache/temp/research/historical_backtest.csv")
+    parser.add_argument(
+        "--out", default="data_cache/temp/research/historical_backtest.csv"
+    )
 
     args = parser.parse_args()
 
     # 加载配置
     aliases = load_aliases(_HERE.parent / "rule_library/configs/column_aliases.yaml")
-    base = load_base_filters(_HERE.parent / "rule_library/configs/small_cap_base.yaml", aliases)
+    base = load_base_filters(
+        _HERE.parent / "rule_library/configs/small_cap_base.yaml", aliases
+    )
 
     # 创建策略
     strategies = create_top3_strategies(base)

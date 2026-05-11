@@ -26,21 +26,39 @@ class RegimeResult:
 
 
 TRENDING_SIGNALS = [
-    "ma_cross", "ema_cross", "golden_cross", "death_cross",
-    "super_trend", "adx_trend", "dmi_cross",
-    "donchian", "intraday_breakout", "breakout",
+    "ma_cross",
+    "ema_cross",
+    "golden_cross",
+    "death_cross",
+    "super_trend",
+    "adx_trend",
+    "dmi_cross",
+    "donchian",
+    "intraday_breakout",
+    "breakout",
 ]
 
 RANGING_SIGNALS = [
-    "rsi_signal", "boll_breakout", "doji", "hammer",
-    "support_bounce", "resistance_break", "pivot_points",
-    "vwap", "intraday_mtf",
+    "rsi_signal",
+    "boll_breakout",
+    "doji",
+    "hammer",
+    "support_bounce",
+    "resistance_break",
+    "pivot_points",
+    "vwap",
+    "intraday_mtf",
 ]
 
 VOLATILE_SIGNALS = [
-    "volume_breakout", "volume_climax", "vol_regime",
-    "tail_risk", "intraday_momentum", "intraday_volume_spike",
-    "minute_volume_breakout", "minute_macd",
+    "volume_breakout",
+    "volume_climax",
+    "vol_regime",
+    "tail_risk",
+    "intraday_momentum",
+    "intraday_volume_spike",
+    "minute_volume_breakout",
+    "minute_macd",
 ]
 
 REGIME_MAP: dict[Regime, list[str]] = {
@@ -74,15 +92,15 @@ class RegimeDetector:
             np.maximum(
                 np.abs(highs[1:] - closes[:-1]),
                 np.abs(lows[1:] - closes[:-1]),
-            )
+            ),
         )
-        atr = float(np.mean(tr[-self.atr_window:]))
+        atr = float(np.mean(tr[-self.atr_window :]))
         atr_pct = atr / closes[-1] * 100
 
         # Bollinger width
         if len(closes) >= self.bb_window:
-            mid = np.mean(closes[-self.bb_window:])
-            std = np.std(closes[-self.bb_window:])
+            mid = np.mean(closes[-self.bb_window :])
+            std = np.std(closes[-self.bb_window :])
             bb_width = 4 * std / mid if mid > 0 else 999
         else:
             bb_width = 0
@@ -92,8 +110,8 @@ class RegimeDetector:
             up = np.diff(closes)
             up_gain = np.maximum(up, 0)
             dn_loss = np.maximum(-up, 0)
-            avg_up = np.mean(up_gain[-self.adx_window:])
-            avg_dn = np.mean(dn_loss[-self.adx_window:])
+            avg_up = np.mean(up_gain[-self.adx_window :])
+            avg_dn = np.mean(dn_loss[-self.adx_window :])
             total = avg_up + avg_dn
             adx = (abs(avg_up - avg_dn) / total * 100) if total > 0 else 0
         else:
@@ -113,8 +131,9 @@ class RegimeDetector:
         else:
             regime = Regime.RANGING
 
-        return RegimeResult(regime=regime, adx=adx, bb_width=bb_width,
-                            atr_pct=atr_pct, window=window)
+        return RegimeResult(
+            regime=regime, adx=adx, bb_width=bb_width, atr_pct=atr_pct, window=window
+        )
 
     @staticmethod
     def get_active_signals(regime: Regime) -> list[str]:

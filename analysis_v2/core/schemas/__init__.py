@@ -30,7 +30,13 @@ def list_tables_by_frequency(freq: str) -> list[str]:
 def list_tables_by_ttl(ttl_hours: int, op: str = ">") -> list[str]:
     results = []
     for name, t in TABLES.list_all().items():
-        if (op == ">" and t.ttl_hours > ttl_hours) or (op == "==" and t.ttl_hours == ttl_hours) or (op == "<" and t.ttl_hours < ttl_hours) or (op == ">=" and t.ttl_hours >= ttl_hours) or (op == "<=" and t.ttl_hours <= ttl_hours):
+        if (
+            (op == ">" and t.ttl_hours > ttl_hours)
+            or (op == "==" and t.ttl_hours == ttl_hours)
+            or (op == "<" and t.ttl_hours < ttl_hours)
+            or (op == ">=" and t.ttl_hours >= ttl_hours)
+            or (op == "<=" and t.ttl_hours <= ttl_hours)
+        ):
             results.append(name)
     return sorted(results)
 
@@ -63,7 +69,13 @@ def list_session_cache_tables() -> list:
     result = []
     for table in TABLES.list_all().values():
         if table.session_cache_enabled:
-            result.append((table.name, table.session_cache_flat_file, table.session_cache_extra_where))
+            result.append(
+                (
+                    table.name,
+                    table.session_cache_flat_file,
+                    table.session_cache_extra_where,
+                )
+            )
     return result
 
 

@@ -1,4 +1,5 @@
 """特征存储：管理训练/推理特征的读取、缓存和版本控制。"""
+
 from __future__ import annotations
 
 import logging
@@ -94,7 +95,9 @@ class FeatureStore:
             for ext in ("parquet", "csv"):
                 path = feature_dir / f"{trade_date}.{ext}"
                 if path.exists():
-                    df = pd.read_parquet(path) if ext == "parquet" else pd.read_csv(path)
+                    df = (
+                        pd.read_parquet(path) if ext == "parquet" else pd.read_csv(path)
+                    )
                     logger.info("加载特征：%s（shape=%s）", path, df.shape)
                     return df
             raise FileNotFoundError(f"找不到 {trade_date} 的特征文件：{feature_dir}")
@@ -115,7 +118,9 @@ class FeatureStore:
                 return df
 
         # 尝试按日期分区加载并合并
-        files = sorted(feature_dir.glob("*.parquet")) + sorted(feature_dir.glob("*.csv"))
+        files = sorted(feature_dir.glob("*.parquet")) + sorted(
+            feature_dir.glob("*.csv")
+        )
         if not files:
             raise FileNotFoundError(f"特征集为空：{feature_dir}")
 

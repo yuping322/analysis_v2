@@ -9,6 +9,7 @@ YAML → 数据结构。
 
 StrategyDict 与 SearchSpace 的字段名与 schema 保持一致。
 """
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -56,17 +57,20 @@ def _parse_rules(nodes, aliases: dict[str, str]) -> list[Rule]:
     return [_parse_rule(n, aliases) for n in nodes]
 
 
-def load_base_filters(path: str | Path,
-                      aliases: dict[str, str] | None = None) -> list[Rule]:
+def load_base_filters(
+    path: str | Path, aliases: dict[str, str] | None = None
+) -> list[Rule]:
     """加载基础排雷层 YAML（只有 hard_filters 字段）。"""
     aliases = aliases or {}
     data = _load_yaml(path)
     return _parse_rules(data.get("hard_filters", []), aliases)
 
 
-def load_strategy(node: dict | str | Path,
-                  aliases: dict[str, str] | None = None,
-                  base_filters: list[Rule] | None = None) -> Strategy:
+def load_strategy(
+    node: dict | str | Path,
+    aliases: dict[str, str] | None = None,
+    base_filters: list[Rule] | None = None,
+) -> Strategy:
     """
     可传入:
       - dict (已解析的 YAML 节点)
@@ -113,9 +117,11 @@ def load_strategy(node: dict | str | Path,
     )
 
 
-def load_candidates(path: str | Path,
-                    aliases: dict[str, str] | None = None,
-                    base_filters: list[Rule] | None = None) -> list[Strategy]:
+def load_candidates(
+    path: str | Path,
+    aliases: dict[str, str] | None = None,
+    base_filters: list[Rule] | None = None,
+) -> list[Strategy]:
     data = _load_yaml(path)
     strategies = []
     for node in data.get("strategies", []):
@@ -123,9 +129,11 @@ def load_candidates(path: str | Path,
     return strategies
 
 
-def load_search_space(path: str | Path,
-                      aliases: dict[str, str] | None = None,
-                      base_filters: list[Rule] | None = None) -> SearchSpace:
+def load_search_space(
+    path: str | Path,
+    aliases: dict[str, str] | None = None,
+    base_filters: list[Rule] | None = None,
+) -> SearchSpace:
     aliases = aliases or {}
     base_filters = base_filters or []
     data = _load_yaml(path)
@@ -144,12 +152,14 @@ def load_search_space(path: str | Path,
 
     sort_keys: list[Rule] = []
     for sk in node.get("sort_keys", []):
-        sort_keys.append(Rule(
-            op="sort",
-            column=_resolve_col(sk.get("column", ""), aliases),
-            params={"ascending": sk.get("ascending", False)},
-            name=sk.get("name", ""),
-        ))
+        sort_keys.append(
+            Rule(
+                op="sort",
+                column=_resolve_col(sk.get("column", ""), aliases),
+                params={"ascending": sk.get("ascending", False)},
+                name=sk.get("name", ""),
+            )
+        )
 
     stage1 = node.get("stage1_top_pcts", [None])
     # 允许在 YAML 里写 "none"

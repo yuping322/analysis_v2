@@ -2,6 +2,7 @@
 OSS 文件下载工具
 支持按年份组织的文件夹结构，每天一个因子文件
 """
+
 from __future__ import annotations
 
 import logging
@@ -16,6 +17,7 @@ from analysis_v2.core.config import PROJECT_ROOT
 # 尝试导入 python-dotenv
 try:
     from dotenv import load_dotenv
+
     DOTENV_AVAILABLE = True
 except ImportError:
     DOTENV_AVAILABLE = False
@@ -23,15 +25,14 @@ except ImportError:
 # 配置日志
 LOGGER = logging.getLogger(__name__)
 logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+    level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
 )
 
 
 def _load_oss_credentials():
     """
     从 .env 文件加载 OSS 凭证，只读取一次并缓存
-    
+
     Returns:
         tuple: (access_key_id, access_key_secret, endpoint, bucket_name)
     """
@@ -75,12 +76,16 @@ def _load_oss_credentials():
 
 
 # 在模块加载时读取一次并缓存
-_OSS_ACCESS_KEY_ID, _OSS_ACCESS_KEY_SECRET, _OSS_ENDPOINT, _OSS_BUCKET_NAME = _load_oss_credentials()
+_OSS_ACCESS_KEY_ID, _OSS_ACCESS_KEY_SECRET, _OSS_ENDPOINT, _OSS_BUCKET_NAME = (
+    _load_oss_credentials()
+)
 
 # 初始化 OSS 认证和 Bucket（使用缓存的凭证）
 if not _OSS_ACCESS_KEY_ID or not _OSS_ACCESS_KEY_SECRET:
     LOGGER.warning("OSS 访问凭证未配置，相关函数将无法访问 OSS 资源")
-    LOGGER.warning("请检查 .env 文件或环境变量中的 OSS_ACCESS_KEY_ID 和 OSS_ACCESS_KEY_SECRET")
+    LOGGER.warning(
+        "请检查 .env 文件或环境变量中的 OSS_ACCESS_KEY_ID 和 OSS_ACCESS_KEY_SECRET"
+    )
     auth = None
     bucket = None
 elif not _OSS_BUCKET_NAME:
@@ -100,11 +105,11 @@ PREFIX = "uploads/"  # OSS 根目录
 def list_oss_files(prefix: str = PREFIX, max_keys: int = 100) -> list[str]:
     """
     列出 OSS 指定前缀下的所有文件
-    
+
     Args:
         prefix: OSS 文件前缀
         max_keys: 每次请求返回的最大文件数
-        
+
     Returns:
         文件路径列表
     """
@@ -131,11 +136,11 @@ def list_oss_files(prefix: str = PREFIX, max_keys: int = 100) -> list[str]:
 def download_file(oss_path: str, local_path: str) -> bool:
     """
     从 OSS 下载单个文件
-    
+
     Args:
         oss_path: OSS 文件路径
         local_path: 本地保存路径
-        
+
     Returns:
         是否下载成功
     """
@@ -162,7 +167,7 @@ def download_daily_factors(
     end_date: str,
     oss_base_prefix: str = "uploads/factors/",
     local_base_dir: str | None = None,
-    file_pattern: str = "factors_{date}.parquet"
+    file_pattern: str = "factors_{date}.parquet",
 ) -> int:
     if local_base_dir is None:
         local_base_dir = str(PROJECT_ROOT / "data" / "factors") + "/"
@@ -258,10 +263,10 @@ def download_year_factors(
 def check_file_exists(oss_path: str) -> bool:
     """
     检查 OSS 文件是否存在
-    
+
     Args:
         oss_path: OSS 文件路径
-        
+
     Returns:
         文件是否存在
     """

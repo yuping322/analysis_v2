@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
-from pathlib import Path
 
 import pandas as pd
 
@@ -44,9 +43,15 @@ class PipelineConfig:
     # L0: Data source
     factor_source: str = "commercial"  # "commercial" | "self"
     self_factor_path: str = "data_cache/self_factors"
-    self_factor_col_mapping: dict | None = None  # e.g. {"symbol": "stock_id", "date": "date"}
-    self_factor_date_dir: bool = False  # True: 按日期子目录（data_cache/factors/2026/2026-01-05/）
-    self_market_data_dir: str = "data_cache/market_data/daily/stock_daily"  # 用于补充 close/pchg
+    self_factor_col_mapping: dict | None = (
+        None  # e.g. {"symbol": "stock_id", "date": "date"}
+    )
+    self_factor_date_dir: bool = (
+        False  # True: 按日期子目录（data_cache/factors/2026/2026-01-05/）
+    )
+    self_market_data_dir: str = (
+        "data_cache/market_data/daily/stock_daily"  # 用于补充 close/pchg
+    )
     commercial_factor_path: str = "data_cache/ml_data/factors_weekly"
     new_stock_cooldown_days: int = 60
 
@@ -133,9 +138,7 @@ class WeakFactorPipelineV2:
             df_raw,
             new_stock_cooldown_days=self.config.new_stock_cooldown_days,
         )
-        logger.info(
-            "[L0] 完成：%s", self.panel
-        )
+        logger.info("[L0] 完成：%s", self.panel)
 
         # 分区：research vs holdout
         if use_holdout:
@@ -203,9 +206,7 @@ class WeakFactorPipelineV2:
             # Filter factors that exist in df_clean
             available_factors = [f for f in family_factors if f in df_clean.columns]
             if not available_factors:
-                logger.warning(
-                    "[L3] 家族 '%s' 无可用因子，跳过", family_name
-                )
+                logger.warning("[L3] 家族 '%s' 无可用因子，跳过", family_name)
                 continue
 
             logger.info(
@@ -270,9 +271,7 @@ class WeakFactorPipelineV2:
         S = S.loc[common_idx]
         y = y.loc[common_idx]
 
-        logger.info(
-            "[L4] 家族分数矩阵：%d 行 × %d 列（家族）", len(S), len(S.columns)
-        )
+        logger.info("[L4] 家族分数矩阵：%d 行 × %d 列（家族）", len(S), len(S.columns))
 
         # Fit cross-family model (simplified: use default params for Phase 1)
         cross_family_model = CrossFamilyModel(
@@ -291,14 +290,18 @@ class WeakFactorPipelineV2:
         S_train = S[S.index.get_level_values("date").isin(train_dates)]
         y_train = y[y.index.isin(S_train.index)]
 
-        best_alpha, best_l1_ratio = cross_family_model.select_hyperparams(S_train, y_train)
+        best_alpha, best_l1_ratio = cross_family_model.select_hyperparams(
+            S_train, y_train
+        )
         cross_family_model.fit(
             S_train,
             y_train,
             best_alpha=best_alpha,
             best_l1_ratio=best_l1_ratio,
         )
-        logger.info("[L4] CrossFamilyModel 训练完成，beta=%s", cross_family_model.current_beta)
+        logger.info(
+            "[L4] CrossFamilyModel 训练完成，beta=%s", cross_family_model.current_beta
+        )
 
         # 仅对测试区间预测，避免训练样本内推断造成评价口径污染
         S_test = S[S.index.get_level_values("date").isin(test_dates)]
@@ -320,12 +323,18 @@ class WeakFactorPipelineV2:
             date_alpha = alpha_linear.xs(date, level="date")
             date_rows = df_partition["date"] == date
             date_stock_ids = df_partition.loc[date_rows, "stock_id"].values
-            date_tradable_values = tradable_mask.loc[df_partition.index[date_rows]].values
-            date_tradable = pd.Series(
-                date_tradable_values,
-                index=date_stock_ids,
-                dtype=bool,
-            ).groupby(level=0).max()
+            date_tradable_values = tradable_mask.loc[
+                df_partition.index[date_rows]
+            ].values
+            date_tradable = (
+                pd.Series(
+                    date_tradable_values,
+                    index=date_stock_ids,
+                    dtype=bool,
+                )
+                .groupby(level=0)
+                .max()
+            )
 
             # Get prev weights (if available)
             if all_weights:

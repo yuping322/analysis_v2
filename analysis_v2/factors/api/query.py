@@ -141,7 +141,9 @@ class QueryBuilder:
         Returns:
             self
         """
-        self._preprocess_steps.append(PostProcessStep("winsorize", scale=scale, axis=axis))
+        self._preprocess_steps.append(
+            PostProcessStep("winsorize", scale=scale, axis=axis)
+        )
         return self
 
     def standardize(self, method: str = "zscore") -> QueryBuilder:
@@ -167,7 +169,9 @@ class QueryBuilder:
         Returns:
             self
         """
-        self._preprocess_steps.append(PostProcessStep("filter_nan", threshold=threshold))
+        self._preprocess_steps.append(
+            PostProcessStep("filter_nan", threshold=threshold)
+        )
         return self
 
     def forward_fill(self) -> QueryBuilder:

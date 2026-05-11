@@ -1,4 +1,5 @@
 """Timing engine commands."""
+
 from __future__ import annotations
 
 import argparse
@@ -25,8 +26,10 @@ def _validate_symbol(symbol: str) -> str:
 
 # ═══ Helpers ═════════════════════════════════════════════════
 
+
 def _parse_symbols(args):
     from analysis_v2.timing_engine.config import DEFAULT_WATCHLIST
+
     if args.symbols:
         return [s.strip() for s in args.symbols.split(",") if s.strip()]
     if args.symbol:
@@ -36,16 +39,24 @@ def _parse_symbols(args):
 
 def _parse_positions(positions_str):
     from analysis_v2.timing_engine.position_monitor import Position
+
     positions = []
     for token in positions_str.split(","):
         token = token.strip()
-        if not token: continue
+        if not token:
+            continue
         parts = token.split(":")
         if len(parts) != 3:
             print(f"[WARN] 忽略无效持仓格式: {token}", file=sys.stderr)
             continue
         try:
-            positions.append(Position(symbol=parts[0].strip(), entry_price=float(parts[1]), quantity=float(parts[2])))
+            positions.append(
+                Position(
+                    symbol=parts[0].strip(),
+                    entry_price=float(parts[1]),
+                    quantity=float(parts[2]),
+                )
+            )
         except ValueError:
             print(f"[WARN] 忽略无效价格/数量: {token}", file=sys.stderr)
     return positions
@@ -55,23 +66,32 @@ def _parse_pairs(pairs_str):
     pairs = []
     for token in pairs_str.split(","):
         token = token.strip()
-        if not token: continue
+        if not token:
+            continue
         parts = token.split("+")
         if len(parts) != 2:
             print(f"[WARN] 忽略无效共振对: {token}", file=sys.stderr)
             continue
-        pairs.append((parts[0].strip(), parts[1].strip(), f"{parts[0].strip()}+{parts[1].strip()}"))
+        pairs.append(
+            (
+                parts[0].strip(),
+                parts[1].strip(),
+                f"{parts[0].strip()}+{parts[1].strip()}",
+            )
+        )
     return pairs
 
 
 def _build_output(args):
     from analysis_v2.timing_engine.output import JSONHandler, OutputBus, PrintHandler
+
     bus = OutputBus()
     bus.subscribe(JSONHandler() if args.json else PrintHandler())
     return bus
 
 
 # ═══ Commands ════════════════════════════════════════════════
+
 
 def _cmd_scan(args: argparse.Namespace) -> int:
     try:
@@ -93,11 +113,26 @@ def _cmd_scan(args: argparse.Namespace) -> int:
         if args.scan_type == "pre_market":
             results = engine.scan_pre_market(scan_date)
             for sym, sr in results.items():
-                output.emit(OutputEvent(type="scan", symbol=sym, timestamp=sr.timestamp, scan_result=sr))
-            output.emit(OutputEvent(type="summary", symbol="", timestamp="", extra={
-                "decisions": {sym: sr.daily_decision for sym, sr in results.items()},
-                "summaries": {sym: sr.daily_summary for sym, sr in results.items()},
-            }))
+                output.emit(
+                    OutputEvent(
+                        type="scan", symbol=sym, timestamp=sr.timestamp, scan_result=sr
+                    )
+                )
+            output.emit(
+                OutputEvent(
+                    type="summary",
+                    symbol="",
+                    timestamp="",
+                    extra={
+                        "decisions": {
+                            sym: sr.daily_decision for sym, sr in results.items()
+                        },
+                        "summaries": {
+                            sym: sr.daily_summary for sym, sr in results.items()
+                        },
+                    },
+                )
+            )
         elif args.scan_type == "cross":
             if not symbols:
                 print("Error: no symbols available for cross scan", file=sys.stderr)
@@ -106,14 +141,31 @@ def _cmd_scan(args: argparse.Namespace) -> int:
             pairs = _parse_pairs(args.pairs) if args.pairs else None
             results = engine.run_cross_validate(target, pairs=pairs, date=scan_date)
             for r in results:
-                output.emit(OutputEvent(type="cross_scan", symbol=target, timestamp=scan_date, extra={"resonance": r}))
+                output.emit(
+                    OutputEvent(
+                        type="cross_scan",
+                        symbol=target,
+                        timestamp=scan_date,
+                        extra={"resonance": r},
+                    )
+                )
                 print(OutputFormatter.format_resonance(r))
         else:
             for symbol in symbols:
-                sr = engine.scan(symbol, date=scan_date,
-                                 run_minute=(args.scan_type == "minute"),
-                                 run_daily=(args.scan_type == "daily"))
-                output.emit(OutputEvent(type="scan", symbol=symbol, timestamp=sr.timestamp, scan_result=sr))
+                sr = engine.scan(
+                    symbol,
+                    date=scan_date,
+                    run_minute=(args.scan_type == "minute"),
+                    run_daily=(args.scan_type == "daily"),
+                )
+                output.emit(
+                    OutputEvent(
+                        type="scan",
+                        symbol=symbol,
+                        timestamp=sr.timestamp,
+                        scan_result=sr,
+                    )
+                )
         return 0
     except ImportError as e:
         print(f"Error: timing_engine module not available: {e}")
@@ -145,13 +197,19 @@ def _cmd_live(args: argparse.Namespace) -> int:
 
     if args.trigger == "realtime":
         lc = LiveConfig(
-            bestip=not args.no_bestip, timeout=args.realtime_timeout,
-            server_host=args.realtime_server, server_port=args.realtime_port,
+            bestip=not args.no_bestip,
+            timeout=args.realtime_timeout,
+            server_host=args.realtime_server,
+            server_port=args.realtime_port,
             enable_pre_market=not args.no_pre_market,
             enable_after_hours=not args.no_after_hours,
         )
-        ds = DataSourceContext.create_realtime_source(bestip=lc.bestip, timeout=lc.timeout, multithread=getattr(lc, "multithread", False),
-                              server=(lc.server_host, lc.server_port) if lc.server_host else None)
+        ds = DataSourceContext.create_realtime_source(
+            bestip=lc.bestip,
+            timeout=lc.timeout,
+            multithread=getattr(lc, "multithread", False),
+            server=(lc.server_host, lc.server_port) if lc.server_host else None,
+        )
         if not ds.is_available():
             print("[ERROR] 通达信数据源不可用", file=sys.stderr)
             return 1
@@ -176,13 +234,19 @@ def _cmd_live(args: argparse.Namespace) -> int:
 def _cmd_calibrate(args: argparse.Namespace) -> int:
     print("Starting calibration...")
     import sys
+
     sys.stdout.flush()
     try:
         import logging
 
         from analysis_v2.timing_engine.calibrate_pipeline import run_pipeline
-        logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(name)s] %(message)s")
-        run_pipeline(symbol=args.symbol, days=args.days, quick=args.quick, output_dir=args.output)
+
+        logging.basicConfig(
+            level=logging.INFO, format="%(asctime)s [%(name)s] %(message)s"
+        )
+        run_pipeline(
+            symbol=args.symbol, days=args.days, quick=args.quick, output_dir=args.output
+        )
         return 0
     except KeyboardInterrupt:
         print("\nCalibration interrupted by user")
@@ -213,6 +277,7 @@ def _cmd_golden(args: argparse.Namespace) -> int:
         return 1
 
     import logging
+
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(name)s] %(message)s")
     try:
         config = build_golden_config(path=args.input, output_path=args.output)
@@ -239,13 +304,23 @@ def _cmd_replay(args: argparse.Namespace) -> int:
 
         if args.json:
             import json
-            print(json.dumps({"symbol": report.symbol, "date": report.date,
-                               "baseline_count": report.baseline_count,
-                               "replay_count": report.replay_count,
-                               "matched": report.matched, "mismatched": report.mismatched,
-                               "missing_in_baseline": report.missing_in_baseline,
-                               "missing_in_replay": report.missing_in_replay},
-                              ensure_ascii=False, indent=2))
+
+            print(
+                json.dumps(
+                    {
+                        "symbol": report.symbol,
+                        "date": report.date,
+                        "baseline_count": report.baseline_count,
+                        "replay_count": report.replay_count,
+                        "matched": report.matched,
+                        "mismatched": report.mismatched,
+                        "missing_in_baseline": report.missing_in_baseline,
+                        "missing_in_replay": report.missing_in_replay,
+                    },
+                    ensure_ascii=False,
+                    indent=2,
+                )
+            )
         return 0
     except ImportError as e:
         print(f"Error: timing_engine.replay_verifier not available: {e}")
@@ -258,6 +333,7 @@ def _cmd_replay(args: argparse.Namespace) -> int:
 
 # ═══ Register ═══════════════════════════════════════════════
 
+
 def register(subparsers: argparse._SubParsersAction) -> None:
     p = subparsers.add_parser("timing", help="择时引擎：扫描/实盘/校准/回放")
     sub = p.add_subparsers(dest="action", required=True)
@@ -266,7 +342,11 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     ps.add_argument("--symbols", type=str, help="逗号分隔的股票代码")
     ps.add_argument("--symbol", type=str, help="单只股票代码")
     ps.add_argument("--date", type=str, help="日期 YYYY-MM-DD")
-    ps.add_argument("--scan-type", default="pre_market", choices=["pre_market", "minute", "daily", "cross"])
+    ps.add_argument(
+        "--scan-type",
+        default="pre_market",
+        choices=["pre_market", "minute", "daily", "cross"],
+    )
     ps.add_argument("--positions", type=str, help='持仓 "sym:price:qty,..."')
     ps.add_argument("--pairs", type=str, help='共振对 "sig_a+sig_b,..."')
     ps.add_argument("--json", action="store_true")
@@ -286,17 +366,32 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pl.add_argument("--no-after-hours", action="store_true")
     pl.set_defaults(handler=_cmd_live)
 
-    pc = sub.add_parser("calibrate", help="信号校准流水线 (collect → calibrate → golden)")
+    pc = sub.add_parser(
+        "calibrate", help="信号校准流水线 (collect → calibrate → golden)"
+    )
     pc.add_argument("--symbol", default="000001", help="股票代码")
     pc.add_argument("--days", type=int, default=20, help="采集天数")
     pc.add_argument("--quick", action="store_true", help="快速测试 (5天)")
     pc.add_argument("--output", default="data_cache/temp/calibration", help="输出目录")
     pc.set_defaults(handler=_cmd_calibrate)
 
-    pg = sub.add_parser("golden", help="从校准结果(pipeline_result.json)生成引擎配置(golden_config.json)")
-    pg.add_argument("--input", default="data_cache/temp/calibration/pipeline_result.json", help="校准结果路径 (默认 data_cache/temp/calibration/pipeline_result.json)")
-    pg.add_argument("--output", default="data_cache/golden_config.json", help="输出路径 (默认 data_cache/golden_config.json)")
-    pg.add_argument("--use-default", action="store_true", help="强制使用默认校准结果路径")
+    pg = sub.add_parser(
+        "golden",
+        help="从校准结果(pipeline_result.json)生成引擎配置(golden_config.json)",
+    )
+    pg.add_argument(
+        "--input",
+        default="data_cache/temp/calibration/pipeline_result.json",
+        help="校准结果路径 (默认 data_cache/temp/calibration/pipeline_result.json)",
+    )
+    pg.add_argument(
+        "--output",
+        default="data_cache/golden_config.json",
+        help="输出路径 (默认 data_cache/golden_config.json)",
+    )
+    pg.add_argument(
+        "--use-default", action="store_true", help="强制使用默认校准结果路径"
+    )
     pg.set_defaults(handler=_cmd_golden)
 
     pr = sub.add_parser("replay", help="回放验证")

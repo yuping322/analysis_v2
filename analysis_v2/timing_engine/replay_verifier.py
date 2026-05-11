@@ -26,6 +26,7 @@ logger = logging.getLogger(__name__)
 @dataclass
 class ComparisonReport:
     """Result of comparing baseline vs replay signal detection."""
+
     symbol: str
     date: str
     baseline_count: int
@@ -61,7 +62,9 @@ class ReplayVerifier:
         self._engine = TimingEngine(watchlist=[symbol])
 
         self._accumulating_ds = AccumulatingDataSource(
-            self._base_ds, symbol, self._iso_date,
+            self._base_ds,
+            symbol,
+            self._iso_date,
         )
         self._bar_builder = BarBuilder(freqs=["1min", "5min"])
         self._bar_builder.on_bar_completed = self._on_bar
@@ -164,7 +167,9 @@ class ReplayVerifier:
 
             logger.info(
                 "Replay complete: %d ticks → %d bars, %d incremental scans",
-                total, len(self._bar_timeline), len(self._incremental_results),
+                total,
+                len(self._bar_timeline),
+                len(self._incremental_results),
             )
         finally:
             if original is not None:
@@ -198,12 +203,11 @@ class ReplayVerifier:
         minute_baseline = self._baseline.minute_signals if self._baseline else []
         minute_replay = (
             self._incremental_results[-1].minute_signals
-            if self._incremental_results else []
+            if self._incremental_results
+            else []
         )
         daily_baseline = self._baseline.daily_signals if self._baseline else []
-        daily_replay = (
-            self._replay_daily.daily_signals if self._replay_daily else []
-        )
+        daily_replay = self._replay_daily.daily_signals if self._replay_daily else []
 
         def _key(sr) -> str:
             return f"{sr.signal_name}-{sr.direction}"
@@ -229,30 +233,49 @@ class ReplayVerifier:
             for k in set(bl_map) | set(rp_map):
                 bl, rp = bl_map.get(k), rp_map.get(k)
                 if bl and rp:
-                    if bl["strength"] == rp["strength"] and bl["direction"] == rp["direction"]:
+                    if (
+                        bl["strength"] == rp["strength"]
+                        and bl["direction"] == rp["direction"]
+                    ):
                         matched += 1
                     else:
                         mismatched += 1
-                        details.append({
-                            "signal_name": k, "baseline": bl, "replay": rp, "source": source,
-                        })
+                        details.append(
+                            {
+                                "signal_name": k,
+                                "baseline": bl,
+                                "replay": rp,
+                                "source": source,
+                            }
+                        )
                 elif bl and not rp:
                     missing_rp += 1
-                    details.append({
-                        "signal_name": k, "baseline": bl, "replay": None, "source": source,
-                    })
+                    details.append(
+                        {
+                            "signal_name": k,
+                            "baseline": bl,
+                            "replay": None,
+                            "source": source,
+                        }
+                    )
                 else:
                     missing_bl += 1
-                    details.append({
-                        "signal_name": k, "baseline": None, "replay": rp, "source": source,
-                    })
+                    details.append(
+                        {
+                            "signal_name": k,
+                            "baseline": None,
+                            "replay": rp,
+                            "source": source,
+                        }
+                    )
 
         return ComparisonReport(
             symbol=self.symbol,
             date=self.replay_date,
             baseline_count=len(minute_baseline) + len(daily_baseline),
             replay_count=len(minute_replay) + len(daily_replay),
-            matched=matched, mismatched=mismatched,
+            matched=matched,
+            mismatched=mismatched,
             missing_in_baseline=missing_bl,
             missing_in_replay=missing_rp,
             details=details,
@@ -263,10 +286,12 @@ class ReplayVerifier:
     @staticmethod
     def print_report(report: ComparisonReport):
         lines = [
-            "", "=" * 60,
+            "",
+            "=" * 60,
             "  实时因子验证对比报告",
             f"  {report.symbol}  {report.date}",
-            "=" * 60, "",
+            "=" * 60,
+            "",
             f"  Baseline 信号数: {report.baseline_count}",
             f"  Replay   信号数: {report.replay_count}",
             f"  匹配 (MATCH):   {report.matched}",
@@ -275,7 +300,11 @@ class ReplayVerifier:
             f"  Replay 独有:     {report.missing_in_baseline}",
             "",
         ]
-        if report.mismatched > 0 or report.missing_in_baseline > 0 or report.missing_in_replay > 0:
+        if (
+            report.mismatched > 0
+            or report.missing_in_baseline > 0
+            or report.missing_in_replay > 0
+        ):
             lines.append("  ── 差异明细 ──")
             for d in report.details:
                 tag = f"[{d['source']}]"
@@ -335,7 +364,10 @@ class ReplayVerifier:
         import pandas as pd
 
         from ..data.router import AutoDataSource
-        ds = AutoDataSource(priority={"daily_ohlcv": ["baostock"], "minute": ["baostock"]})
+
+        ds = AutoDataSource(
+            priority={"daily_ohlcv": ["baostock"], "minute": ["baostock"]}
+        )
         for src in ds._sources.values():
             if hasattr(src, "get_trading_calendar"):
                 src.get_trading_calendar = lambda **kw: pd.DatetimeIndex([])
@@ -344,8 +376,11 @@ class ReplayVerifier:
     def _create_tick_client(self):
         """仅用于获取逐笔成交数据。"""
         from ..data.abstract_data_source import DataSourceContext
+
         return DataSourceContext.create_realtime_source(
-            bestip=False, timeout=8, multithread=False,
+            bestip=False,
+            timeout=8,
+            multithread=False,
             server=("110.41.147.114", 7709),
         )
 
@@ -359,6 +394,7 @@ class ReplayVerifier:
     @staticmethod
     def _get_current_ds():
         from ..data.abstract_data_source import DataSourceContext
+
         try:
             return DataSourceContext.get_data_source()
         except RuntimeError:

@@ -6,6 +6,7 @@ Validates:
 - FactorRegistry methods have correct signatures
 - Critical error types are correct
 """
+
 import inspect
 from typing import get_args, get_origin
 
@@ -49,7 +50,9 @@ class TestFactorReturnTypes:
         if origin is not None:
             args = get_args(return_annotation)
             has_df = pd.DataFrame in args
-            assert has_df, f"compute_batch() should return DataFrame, got {return_annotation}"
+            assert has_df, (
+                f"compute_batch() should return DataFrame, got {return_annotation}"
+            )
 
 
 class TestFactorRegistryAPI:
@@ -109,7 +112,7 @@ class TestFactorRegistryAPI:
         factor = FactorRegistry.register_expression(
             name="test_expr_contract",
             expression="close / close.shift(1) - 1",
-            description="test"
+            description="test",
         )
         assert isinstance(factor, ExpressionFactor)
         assert factor.name == "test_expr_contract"

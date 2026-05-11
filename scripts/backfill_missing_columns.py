@@ -33,7 +33,9 @@ FACTOR_CACHE_DIR = Path("data_cache/factors")
 
 def get_base_columns(base_dir: Path) -> set[str]:
     """获取基准列集合（从最早的日期）。"""
-    year_dirs = sorted([d for d in base_dir.iterdir() if d.is_dir() and d.name.isdigit()])
+    year_dirs = sorted(
+        [d for d in base_dir.iterdir() if d.is_dir() and d.name.isdigit()]
+    )
     if not year_dirs:
         raise FileNotFoundError(f"未找到年份目录：{base_dir}")
 
@@ -44,7 +46,12 @@ def get_base_columns(base_dir: Path) -> set[str]:
             pf = pq.ParquetFile(date_dirs[0] / "factors.parquet")
             cols = set(pf.schema_arrow.names)
             # 排除 pyarrow metadata 列
-            cols -= {"__fragment_index", "__batch_index", "__last_in_fragment", "__filename"}
+            cols -= {
+                "__fragment_index",
+                "__batch_index",
+                "__last_in_fragment",
+                "__filename",
+            }
             logger.info("基准日期 %s，基准列数: %d", date_dirs[0].name, len(cols))
             return cols
 
@@ -81,7 +88,9 @@ def update_date(
     logger.info("  加载 %s: %d 行 × %d 列", date_dir.name, len(df), len(df.columns))
 
     # 获取基准日期的数据（用于获取缺失列的值）
-    year_dirs = sorted([d for d in base_dir.iterdir() if d.is_dir() and d.name.isdigit()])
+    year_dirs = sorted(
+        [d for d in base_dir.iterdir() if d.is_dir() and d.name.isdigit()]
+    )
     base_date_dir = None
     for year_dir in year_dirs:
         date_dirs = sorted([d for d in year_dir.iterdir() if d.is_dir()])
@@ -99,7 +108,9 @@ def update_date(
         try:
             base_values = get_column_values(base_date_dir, col)
             # 按 symbol 合并
-            df_base = pd.DataFrame({"symbol": base_values.index, col: base_values.values})
+            df_base = pd.DataFrame(
+                {"symbol": base_values.index, col: base_values.values}
+            )
             df = df.merge(df_base, on="symbol", how="left")
             filled += 1
         except Exception as e:
@@ -121,7 +132,8 @@ def update_date(
             meta["computed_at"] = time.strftime("%Y-%m-%dT%H:%M:%S")
             meta["row_count"] = len(df)
             factor_columns = [
-                c for c in df.columns
+                c
+                for c in df.columns
                 if c not in ("date", "symbol") and not c.startswith("raw_")
             ]
             meta["factor_count"] = len(factor_columns)
@@ -130,7 +142,9 @@ def update_date(
             with open(meta_path, "w") as f:
                 json.dump(meta, f, indent=2)
 
-        logger.info("  已补充 %d 列，重新写入: %d 行 × %d 列", filled, len(df), len(df.columns))
+        logger.info(
+            "  已补充 %d 列，重新写入: %d 行 × %d 列", filled, len(df), len(df.columns)
+        )
     elif filled > 0:
         logger.info("  [DRY RUN] 将补充 %d 列", filled)
 
@@ -170,7 +184,9 @@ def main(dry_run: bool = False) -> None:
         missing = base_cols - date_cols
 
         if missing:
-            logger.info("%s: 缺失 %d 列: %s", date_dir.name, len(missing), sorted(missing)[:5])
+            logger.info(
+                "%s: 缺失 %d 列: %s", date_dir.name, len(missing), sorted(missing)[:5]
+            )
             if update_date(date_dir, FACTOR_CACHE_DIR, list(missing), dry_run=dry_run):
                 fixed += 1
             else:

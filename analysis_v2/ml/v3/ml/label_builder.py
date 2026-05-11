@@ -1,4 +1,5 @@
 """天级标签构建：未来 N 日收益率标签，支持截面 rank 变换。"""
+
 from __future__ import annotations
 
 import logging
@@ -53,9 +54,8 @@ def build_labels(
         logger.info("使用已有列 future_return_%dd 作为标签", horizon)
     elif close_col in out.columns:
         out = out.sort_values([instrument_col, date_col])
-        out[label_col] = (
-            out.groupby(instrument_col)[close_col]
-            .transform(lambda s: s.shift(-horizon) / s - 1)
+        out[label_col] = out.groupby(instrument_col)[close_col].transform(
+            lambda s: s.shift(-horizon) / s - 1
         )
         logger.info("从 close 计算 %d 日未来收益标签", horizon)
     else:
@@ -65,18 +65,21 @@ def build_labels(
 
     # 标签变换
     if label_type == "rank":
-        out[label_col] = (
-            out.groupby(date_col)[label_col]
-            .transform(lambda s: s.rank(pct=True) - 0.5)
+        out[label_col] = out.groupby(date_col)[label_col].transform(
+            lambda s: s.rank(pct=True) - 0.5
         )
     elif label_type == "zscore":
-        out[label_col] = (
-            out.groupby(date_col)[label_col]
-            .transform(lambda s: (s - s.mean()) / (s.std() + 1e-8))
+        out[label_col] = out.groupby(date_col)[label_col].transform(
+            lambda s: (s - s.mean()) / (s.std() + 1e-8)
         )
 
     n_valid = out[label_col].notna().sum()
-    logger.info("标签构建完成：%s，非空=%d (%.1f%%)", label_col, n_valid, 100 * n_valid / len(out))
+    logger.info(
+        "标签构建完成：%s，非空=%d (%.1f%%)",
+        label_col,
+        n_valid,
+        100 * n_valid / len(out),
+    )
     return out
 
 

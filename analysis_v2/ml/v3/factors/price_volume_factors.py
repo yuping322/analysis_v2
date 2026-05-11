@@ -2,6 +2,7 @@
 
 所有因子均按 instrument 分组计算，使用历史数据（无未来信息）。
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -29,7 +30,9 @@ def _rolling_vol(df: pd.DataFrame, window: int) -> pd.Series:
     return (
         df.sort_values(["instrument", "trade_date"])
         .groupby("instrument")["close"]
-        .transform(lambda s: s.pct_change().rolling(window, min_periods=window // 2).std())
+        .transform(
+            lambda s: s.pct_change().rolling(window, min_periods=window // 2).std()
+        )
     )
 
 
@@ -107,22 +110,64 @@ def compute_amihud_illiquidity(df: pd.DataFrame) -> pd.Series:
 
 # 注册所有价量因子
 _PRICE_VOLUME_FACTORS = [
-    FactorMeta("feat_mom_1m", "price_volume", "1个月动量", compute_mom_1m,
-               requires_cols=["close"]),
-    FactorMeta("feat_mom_3m", "price_volume", "3个月动量", compute_mom_3m,
-               requires_cols=["close"]),
-    FactorMeta("feat_mom_6m", "price_volume", "6个月动量", compute_mom_6m,
-               requires_cols=["close"]),
-    FactorMeta("feat_mom_12m", "price_volume", "12个月动量(跳过1月)", compute_mom_12m,
-               requires_cols=["close"]),
-    FactorMeta("feat_reversal_1w", "price_volume", "1周短期反转", compute_reversal_1w,
-               requires_cols=["close"]),
-    FactorMeta("feat_vol_20d", "price_volume", "20日历史波动率", compute_vol_20d,
-               higher_is_better=False, requires_cols=["close"]),
-    FactorMeta("feat_vol_60d", "price_volume", "60日历史波动率", compute_vol_60d,
-               higher_is_better=False, requires_cols=["close"]),
-    FactorMeta("feat_turnover_rate", "price_volume", "换手率", compute_turnover_rate,
-               requires_cols=["volume"]),
+    FactorMeta(
+        "feat_mom_1m",
+        "price_volume",
+        "1个月动量",
+        compute_mom_1m,
+        requires_cols=["close"],
+    ),
+    FactorMeta(
+        "feat_mom_3m",
+        "price_volume",
+        "3个月动量",
+        compute_mom_3m,
+        requires_cols=["close"],
+    ),
+    FactorMeta(
+        "feat_mom_6m",
+        "price_volume",
+        "6个月动量",
+        compute_mom_6m,
+        requires_cols=["close"],
+    ),
+    FactorMeta(
+        "feat_mom_12m",
+        "price_volume",
+        "12个月动量(跳过1月)",
+        compute_mom_12m,
+        requires_cols=["close"],
+    ),
+    FactorMeta(
+        "feat_reversal_1w",
+        "price_volume",
+        "1周短期反转",
+        compute_reversal_1w,
+        requires_cols=["close"],
+    ),
+    FactorMeta(
+        "feat_vol_20d",
+        "price_volume",
+        "20日历史波动率",
+        compute_vol_20d,
+        higher_is_better=False,
+        requires_cols=["close"],
+    ),
+    FactorMeta(
+        "feat_vol_60d",
+        "price_volume",
+        "60日历史波动率",
+        compute_vol_60d,
+        higher_is_better=False,
+        requires_cols=["close"],
+    ),
+    FactorMeta(
+        "feat_turnover_rate",
+        "price_volume",
+        "换手率",
+        compute_turnover_rate,
+        requires_cols=["volume"],
+    ),
 ]
 
 for _meta in _PRICE_VOLUME_FACTORS:

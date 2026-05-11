@@ -7,6 +7,7 @@ v3 共享预处理模块：统一训练、回测、live 的特征预处理口径
 3. 推理时严格按训练时保存的 schema 执行
 4. 确保 rank(pct=True) - 0.5 在所有环节一致
 """
+
 from __future__ import annotations
 
 import json
@@ -24,6 +25,7 @@ logger = logging.getLogger(__name__)
 @dataclass
 class PreprocessingSchema:
     """预处理 schema：记录训练时的预处理配置"""
+
     factor_cols: list[str]  # 使用的因子列
     neg_factors: list[str]  # 负向因子（需要取反）
     missing_fill_value: float = 0.5  # 缺失值填充值（中位数）
@@ -59,7 +61,7 @@ def preprocess_cross_section(
 ) -> pd.DataFrame:
     """
     截面预处理：按交易日独立进行 rank 标准化
-    
+
     参数
     ----
     df : pd.DataFrame
@@ -72,7 +74,7 @@ def preprocess_cross_section(
         交易日列名
     instrument_col : str
         股票代码列名
-    
+
     返回
     ----
     pd.DataFrame
@@ -100,7 +102,9 @@ def preprocess_cross_section(
             logger.warning(f"正向因子 {col} 不在数据中")
 
     # 截面 rank 标准化：rank(pct=True) - rank_center
-    preprocessed_cols = [f"{col}_preprocessed" for col in factor_cols if col in df.columns]
+    preprocessed_cols = [
+        f"{col}_preprocessed" for col in factor_cols if col in df.columns
+    ]
 
     for col in preprocessed_cols:
         # 按交易日分组进行 rank 标准化
@@ -112,7 +116,9 @@ def preprocess_cross_section(
     for col in preprocessed_cols:
         result_df[col] = result_df[col].fillna(schema.missing_fill_value)
 
-    logger.info(f"截面预处理完成：{len(preprocessed_cols)} 个因子，rank_center={schema.rank_center}")
+    logger.info(
+        f"截面预处理完成：{len(preprocessed_cols)} 个因子，rank_center={schema.rank_center}"
+    )
     return result_df
 
 
@@ -125,7 +131,7 @@ def preprocess_for_training(
 ) -> tuple[pd.DataFrame, PreprocessingSchema]:
     """
     训练数据预处理：生成预处理后的数据和 schema
-    
+
     参数
     ----
     df : pd.DataFrame
@@ -138,7 +144,7 @@ def preprocess_for_training(
         交易日列名
     instrument_col : str
         股票代码列名
-    
+
     返回
     -------
     tuple[pd.DataFrame, PreprocessingSchema]
@@ -175,7 +181,7 @@ def preprocess_for_inference(
 ) -> pd.DataFrame:
     """
     推理数据预处理：严格按训练时保存的 schema 执行
-    
+
     参数
     ----
     df : pd.DataFrame
@@ -186,7 +192,7 @@ def preprocess_for_inference(
         交易日列名
     instrument_col : str
         股票代码列名
-    
+
     返回
     -------
     pd.DataFrame
@@ -195,7 +201,9 @@ def preprocess_for_inference(
     # 检查因子列是否完整
     missing_factors = [col for col in schema.factor_cols if col not in df.columns]
     if missing_factors:
-        logger.warning(f"推理数据缺失 {len(missing_factors)} 个因子：{missing_factors[:5]}...")
+        logger.warning(
+            f"推理数据缺失 {len(missing_factors)} 个因子：{missing_factors[:5]}..."
+        )
 
     # 执行预处理
     preprocessed_df = preprocess_cross_section(
@@ -215,14 +223,14 @@ def extract_preprocessed_features(
 ) -> np.ndarray:
     """
     从预处理后的数据框中提取特征矩阵
-    
+
     参数
     ----
     preprocessed_df : pd.DataFrame
         预处理后的数据框
     factor_cols : List[str]
         因子列列表（原始列名）
-    
+
     返回
     -------
     np.ndarray
@@ -232,10 +240,14 @@ def extract_preprocessed_features(
     preprocessed_cols = [f"{col}_preprocessed" for col in factor_cols]
 
     # 过滤实际存在的列
-    available_cols = [col for col in preprocessed_cols if col in preprocessed_df.columns]
+    available_cols = [
+        col for col in preprocessed_cols if col in preprocessed_df.columns
+    ]
 
     if len(available_cols) != len(factor_cols):
-        logger.warning(f"特征提取：期望 {len(factor_cols)} 个因子，实际 {len(available_cols)} 个")
+        logger.warning(
+            f"特征提取：期望 {len(factor_cols)} 个因子，实际 {len(available_cols)} 个"
+        )
 
     # 提取特征矩阵
     X = preprocessed_df[available_cols].values

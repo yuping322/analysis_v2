@@ -25,6 +25,7 @@
     4. rank（截面排名，可选）
     5. filter_nan（过滤缺失值过多的证券，可选）
 """
+
 from __future__ import annotations
 
 import logging
@@ -73,6 +74,7 @@ class FactorPipeline:
         if data_source is None:
             try:
                 from ..data.abstract_data_source import DataSourceContext
+
                 self.data_source = DataSourceContext.get_data_source()
             except RuntimeError:
                 self.data_source = None
@@ -160,7 +162,9 @@ class FactorPipeline:
             factor = FactorRegistry.get(name)
             if factor is None:
                 raise ValueError(f"Unknown factor: {name}")
-            results[name] = factor.compute_batch(symbols, end_date=end_date, start_date=start_date)
+            results[name] = factor.compute_batch(
+                symbols, end_date=end_date, start_date=start_date
+            )
         return results
 
     # ── 后处理层 ────────────────────────────────────────────────────

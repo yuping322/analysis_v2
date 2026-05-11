@@ -2,6 +2,7 @@
 
 Extracted from replay_verifier.py and runner.py to eliminate code duplication.
 """
+
 from __future__ import annotations
 
 import logging
@@ -14,7 +15,9 @@ from ..core.types import BarEvent, TickEvent
 logger = logging.getLogger(__name__)
 
 
-def fetch_ticks(client, symbol: str, date: str, max_ticks: int = 800) -> pd.DataFrame | None:
+def fetch_ticks(
+    client, symbol: str, date: str, max_ticks: int = 800
+) -> pd.DataFrame | None:
     """Fetch tick data from mootdx client with pagination.
 
     Args:
@@ -39,7 +42,10 @@ def fetch_ticks(client, symbol: str, date: str, max_ticks: int = 800) -> pd.Data
             break
         try:
             result = client.transactions(
-                symbol=code, start=start, offset=offset, date=date,
+                symbol=code,
+                start=start,
+                offset=offset,
+                date=date,
             )
         except Exception as e:
             logger.error("Fetch ticks error at start=%d: %s", start, e)
@@ -85,7 +91,9 @@ def row_to_tick(row, symbol: str, date: str | None = None) -> TickEvent:
         t = int(float(time_val))
         h, m, s = t // 10000, (t // 100) % 100, t % 100
     if date:
-        ts = datetime.strptime(date, "%Y%m%d").replace(hour=h, minute=m, second=s, microsecond=0)
+        ts = datetime.strptime(date, "%Y%m%d").replace(
+            hour=h, minute=m, second=s, microsecond=0
+        )
     else:
         ts = datetime.now().replace(hour=h, minute=m, second=s, microsecond=0)
     price = float(row.get("price", 0))
@@ -94,8 +102,12 @@ def row_to_tick(row, symbol: str, date: str | None = None) -> TickEvent:
     dir_raw = int(row.get("buyorsell", row.get("direction", 0)))
     direction = {0: "neutral", 1: "buy", 2: "sell"}.get(dir_raw, "neutral")
     return TickEvent(
-        symbol=symbol, price=price, volume=volume,
-        amount=amount, timestamp=ts, direction=direction,
+        symbol=symbol,
+        price=price,
+        volume=volume,
+        amount=amount,
+        timestamp=ts,
+        direction=direction,
     )
 
 
@@ -110,14 +122,16 @@ def bar_to_dataframe(bar: BarEvent) -> pd.DataFrame:
         indexed by the bar timestamp.
     """
     return pd.DataFrame(
-        [{
-            "open": bar.open,
-            "high": bar.high,
-            "low": bar.low,
-            "close": bar.close,
-            "volume": bar.volume,
-            "amount": bar.amount,
-        }],
+        [
+            {
+                "open": bar.open,
+                "high": bar.high,
+                "low": bar.low,
+                "close": bar.close,
+                "volume": bar.volume,
+                "amount": bar.amount,
+            }
+        ],
         index=pd.DatetimeIndex([bar.timestamp]),
     )
 

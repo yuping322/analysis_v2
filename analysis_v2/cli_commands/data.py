@@ -1,4 +1,5 @@
 """Data domain — data source listing, provider listing, data fetching."""
+
 from __future__ import annotations
 
 import argparse
@@ -10,7 +11,9 @@ from pathlib import Path
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
-DEFAULT_VALIDATION_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "validation")
+DEFAULT_VALIDATION_OUTPUT_DIR = os.path.join(
+    PROJECT_ROOT, "data_cache", "temp", "validation"
+)
 DEFAULT_QA_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "qa")
 
 logger = logging.getLogger(__name__)
@@ -43,7 +46,6 @@ def _get_all_adapter_classes():
 
 def _cmd_list_sources(args: argparse.Namespace) -> int:
     try:
-
         all_adapters = _get_all_adapter_classes()
         if not all_adapters:
             print("No data adapters found.")
@@ -115,6 +117,7 @@ def _cmd_fetch(args: argparse.Namespace) -> int:
 
         if hasattr(args, "timeout") and args.timeout:
             from analysis_v2.data.router import set_default_timeout
+
             set_default_timeout(float(args.timeout))
             logger.info("Data source timeout set to %.1fs", args.timeout)
 
@@ -124,7 +127,11 @@ def _cmd_fetch(args: argparse.Namespace) -> int:
             from analysis_v2.data.provider_registry import auto_build_priority
 
             sources = auto_build_priority()
-            matched = [s for s in sources if s.__class__.__name__.lower().startswith(args.source.lower())]
+            matched = [
+                s
+                for s in sources
+                if s.__class__.__name__.lower().startswith(args.source.lower())
+            ]
             if matched:
                 DataSourceContext.set_data_source(matched[0])
                 logger.info("Set data source to %s", type(matched[0]).__name__)
@@ -156,20 +163,31 @@ def _cmd_fetch(args: argparse.Namespace) -> int:
         all_results = []
         for symbol in symbols:
             result = fetcher(symbol, start_date=args.start, end_date=args.end)
-            if result is not None and not (isinstance(result, pd.DataFrame) and result.empty):
+            if result is not None and not (
+                isinstance(result, pd.DataFrame) and result.empty
+            ):
                 all_results.append(result)
 
         if not all_results:
             print(f"No data returned for type={dtype}")
             return 0
 
-        combined = pd.concat(all_results, ignore_index=True) if len(all_results) > 1 else all_results[0]
+        combined = (
+            pd.concat(all_results, ignore_index=True)
+            if len(all_results) > 1
+            else all_results[0]
+        )
 
         if args.json:
-            df = combined if isinstance(combined, pd.DataFrame) else pd.DataFrame(combined)
+            df = (
+                combined
+                if isinstance(combined, pd.DataFrame)
+                else pd.DataFrame(combined)
+            )
             print(df.to_json(orient="records", indent=2, date_format="iso"))
         else:
             from ._utils import _to_human
+
             _to_human(combined, f"Data: {dtype} @ {','.join(symbols)}")
         return 0
 
@@ -188,6 +206,7 @@ def _cmd_test_common(args: argparse.Namespace) -> int:
     try:
         if hasattr(args, "timeout") and args.timeout:
             from analysis_v2.data.router import set_default_timeout
+
             set_default_timeout(float(args.timeout))
             logger.info("Data source timeout set to %.1fs", args.timeout)
 
@@ -219,7 +238,10 @@ def _cmd_test_common(args: argparse.Namespace) -> int:
             print(f"\nAdapter connectivity test ({len(results)} adapters):")
             for r in results:
                 icon = "✓" if r["status"] == "ok" else "✗"
-                print(f"  {icon} {r['adapter']}: {r['status']}" + (f" ({r['error']})" if r["error"] else ""))
+                print(
+                    f"  {icon} {r['adapter']}: {r['status']}"
+                    + (f" ({r['error']})" if r["error"] else "")
+                )
 
         return 0
     except ImportError as e:
@@ -234,6 +256,7 @@ def _cmd_quality(args: argparse.Namespace) -> int:
     """Five-dimension data quality scorecard."""
     try:
         from analysis_v2.data_quality.score import generate_quality_report
+
         report = generate_quality_report(
             samples=args.samples,
             output_dir=args.output_dir,
@@ -242,7 +265,9 @@ def _cmd_quality(args: argparse.Namespace) -> int:
         print(report)
         return 0
     except ImportError:
-        print("Error: data_quality module not available. Install with: pip install analysis-v2[quality]")
+        print(
+            "Error: data_quality module not available. Install with: pip install analysis-v2[quality]"
+        )
         return 1
     except Exception as e:
         print(f"Quality check failed: {e}")
@@ -253,6 +278,7 @@ def _cmd_validate(args: argparse.Namespace) -> int:
     """Scheduled data quality validation."""
     try:
         from analysis_v2.data_quality.validation import run_validation
+
         result = run_validation(
             mode=args.mode,
             output_dir=args.output_dir,
@@ -297,6 +323,7 @@ def _cmd_spot_check(args: argparse.Namespace) -> int:
     """Random spot-check of data quality."""
     try:
         from analysis_v2.data_quality.spot_check import run_spot_check
+
         report = run_spot_check(
             mode=args.mode,
             date=args.date,
@@ -320,6 +347,7 @@ def _cmd_scan(args: argparse.Namespace) -> int:
         import sys
 
         from analysis_v2.data_quality.scan import main as scan_main
+
         sys.argv = ["scan"]
         if args.table:
             sys.argv.extend(["--table", args.table])
@@ -366,7 +394,9 @@ def _cmd_staged(args: argparse.Namespace) -> int:
             print(f"  Symbols: {syms_display}")
             print(f"  Dates: {stage.get('start_date', 'N/A')} ~ {end_date}")
             print(f"  Workers: {stage.get('workers', 2)}")
-        print(f"\nTotal stages: {len(plan)}, total tables: {sum(len(s['tables']) for s in plan)}")
+        print(
+            f"\nTotal stages: {len(plan)}, total tables: {sum(len(s['tables']) for s in plan)}"
+        )
         return 0
 
     result = fetcher.fetch_staged(plan)
@@ -379,18 +409,21 @@ def _cmd_staged(args: argparse.Namespace) -> int:
 def _cmd_phase1(args: argparse.Namespace) -> int:
     """Phase 1: Tushare 分批下载（指数/月K线/事件/ETF/集合竞价）"""
     from datetime import datetime as _dt
+
     today = _dt.now().strftime("%Y-%m-%d")
 
     os.environ["ANALYSIS_DEFAULT_DATA_SOURCE"] = "tushare"
     os.environ["ANALYSIS_TRUST_ENV"] = "false"
     from analysis_v2.core import config as _cfg
+
     _cfg.DEFAULT_DATA_SOURCE = "tushare"
     _cfg.TRUST_ENV = False
 
     from analysis_v2.data import _ensure_initialized
+
     _ensure_initialized()
-    from analysis_v2.data_download.fetcher import DataFetcher
     from analysis_v2.core.config import ALL_SYMBOLS_FILE, INDICES
+    from analysis_v2.data_download.fetcher import DataFetcher
 
     fetcher = DataFetcher()
     stocks = [s.strip() for s in ALL_SYMBOLS_FILE.read_text().splitlines() if s.strip()]
@@ -406,7 +439,14 @@ def _cmd_phase1(args: argparse.Namespace) -> int:
     def _fetch(table, syms, st, ed, w=1):
         logger.info(">>> %s [%s~%s] syms=%d", table, st, ed, len(syms))
         try:
-            fetcher.fetch(symbols=syms, start_date=st, end_date=ed, tables=[table], force=True, max_workers=w)
+            fetcher.fetch(
+                symbols=syms,
+                start_date=st,
+                end_date=ed,
+                tables=[table],
+                force=True,
+                max_workers=w,
+            )
         except Exception as e:
             logger.error("!!! %s: %s", table, e)
 
@@ -431,16 +471,21 @@ def _cmd_phase1(args: argparse.Namespace) -> int:
         logger.info("=" * 60)
         for i in range(0, len(stocks), B):
             logger.info("--- stock_monthly [%d-%d] ---", i, i + B)
-            _fetch("stock_monthly", stocks[i:i + B], start, end, 1)
+            _fetch("stock_monthly", stocks[i : i + B], start, end, 1)
             time.sleep(60)
 
     def _batch2():
         logger.info("=" * 60)
         logger.info("Batch 2: Per-symbol tables")
         logger.info("=" * 60)
-        per_sym = ["disclosure_date", "share_structure", "management_holdings", "revenue_composition"]
+        per_sym = [
+            "disclosure_date",
+            "share_structure",
+            "management_holdings",
+            "revenue_composition",
+        ]
         for i in range(0, len(stocks), B):
-            batch = stocks[i:i + B]
+            batch = stocks[i : i + B]
             logger.info("=== Event batch [%d-%d] ===", i, i + len(batch))
             for t in per_sym:
                 _fetch(t, batch, "2024-01-01", end, 1)
@@ -453,7 +498,7 @@ def _cmd_phase1(args: argparse.Namespace) -> int:
         logger.info("=" * 60)
         fund_tables = ["etf_hist", "fund_nav", "fund_portfolio", "convert_bond_hist"]
         for i in range(0, len(stocks), B):
-            batch = stocks[i:i + B]
+            batch = stocks[i : i + B]
             logger.info("=== Fund batch [%d-%d] ===", i, i + len(batch))
             for t in fund_tables:
                 _fetch(t, batch, "2024-01-01", end, 1)
@@ -465,7 +510,7 @@ def _cmd_phase1(args: argparse.Namespace) -> int:
         logger.info("Batch 4: call_auction")
         logger.info("=" * 60)
         for i in range(0, len(stocks), 50):
-            _fetch("call_auction", stocks[i:i + 50], block_start, end, 1)
+            _fetch("call_auction", stocks[i : i + 50], block_start, end, 1)
             time.sleep(60)
 
     if selected_batch in ("all", "0"):
@@ -486,19 +531,24 @@ def _cmd_phase1(args: argparse.Namespace) -> int:
 def _cmd_phase2(args: argparse.Namespace) -> int:
     """Phase 2: Lixinger 分批下载（宏观/股东/备份表）"""
     from datetime import datetime as _dt
+
     today = _dt.now().strftime("%Y-%m-%d")
 
     os.environ["ANALYSIS_DEFAULT_DATA_SOURCE"] = "lixinger"
     from analysis_v2.core import config as _cfg
+
     _cfg.DEFAULT_DATA_SOURCE = "lixinger"
 
     from analysis_v2.data import _ensure_initialized
+
     _ensure_initialized()
-    from analysis_v2.data_download.fetcher import DataFetcher
     from analysis_v2.core.config import ALL_SYMBOLS_FILE
+    from analysis_v2.data_download.fetcher import DataFetcher
 
     fetcher = DataFetcher()
-    symbols = [s.strip() for s in ALL_SYMBOLS_FILE.read_text().splitlines() if s.strip()]
+    symbols = [
+        s.strip() for s in ALL_SYMBOLS_FILE.read_text().splitlines() if s.strip()
+    ]
     logger.info("Symbols: %d, source=lixinger", len(symbols))
 
     start = args.start
@@ -508,7 +558,14 @@ def _cmd_phase2(args: argparse.Namespace) -> int:
     def _fetch(table, syms, st, ed, w=1):
         logger.info(">>> %s [%s~%s]", table, st, ed)
         try:
-            fetcher.fetch(symbols=syms, start_date=st, end_date=ed, tables=[table], force=True, max_workers=w)
+            fetcher.fetch(
+                symbols=syms,
+                start_date=st,
+                end_date=ed,
+                tables=[table],
+                force=True,
+                max_workers=w,
+            )
         except Exception as e:
             logger.error("!!! %s: %s", table, e)
 
@@ -517,9 +574,16 @@ def _cmd_phase2(args: argparse.Namespace) -> int:
         logger.info("Batch 1: Macro tables")
         logger.info("=" * 60)
         macro_tables = [
-            "cpi_data", "ppi_data", "pmi_index", "gdp_data",
-            "m2_supply", "foreign_trade", "social_financing",
-            "gold_price", "crude_oil", "currency_exchange_rate",
+            "cpi_data",
+            "ppi_data",
+            "pmi_index",
+            "gdp_data",
+            "m2_supply",
+            "foreign_trade",
+            "social_financing",
+            "gold_price",
+            "crude_oil",
+            "currency_exchange_rate",
             "macro_series",
         ]
         for t in macro_tables:
@@ -554,7 +618,7 @@ def _cmd_phase2(args: argparse.Namespace) -> int:
 def register(subparsers: argparse._SubParsersAction) -> None:
     p = subparsers.add_parser(
         "data",
-        help="数据相关命令：[meta] 发现 | [fetch] 拉数 | [qa] 质量 | [--test] 连通"
+        help="数据相关命令：[meta] 发现 | [fetch] 拉数 | [qa] 质量 | [--test] 连通",
     )
     p.add_argument("--json", action="store_true", help="输出 JSON 格式")
     sub = p.add_subparsers(dest="action", required=True)
@@ -581,16 +645,20 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     # ── fetch ────────────────────────────────────────────────────
     pf = sub.add_parser("fetch", help="获取数据")
     pf.add_argument("--json", action="store_true", help="输出 JSON 格式")
-    pf.add_argument("--type", type=str,
-                     choices=["daily", "valuation", "financial", "index", "moneyflow"],
-                     help="数据类型")
+    pf.add_argument(
+        "--type",
+        type=str,
+        choices=["daily", "valuation", "financial", "index", "moneyflow"],
+        help="数据类型",
+    )
     pf.add_argument("--symbols", type=str, help="股票代码，逗号分隔")
     pf.add_argument("--source", type=str, default="auto", help="数据源名称")
     pf.add_argument("--start", type=str, help="起始日期")
     pf.add_argument("--end", type=str, help="截止日期")
     pf.add_argument("--timeout", type=float, help="数据源调用超时(秒)，默认10")
-    pf.add_argument("--test", action="store_true",
-                    help="测试所有适配器连通性（无需其他参数）")
+    pf.add_argument(
+        "--test", action="store_true", help="测试所有适配器连通性（无需其他参数）"
+    )
     pf.set_defaults(handler=_cmd_fetch)
 
     # ── staged ────────────────────────────────────────────────────
@@ -599,22 +667,40 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     ps.set_defaults(handler=_cmd_staged)
 
     # ── phase1 (tushare) ──────────────────────────────────────────
-    pp1 = sub.add_parser("phase1", help="Tushare 分批下载（指数/月K线/事件/ETF/集合竞价）")
-    pp1.add_argument("--batch", choices=["0","1","2","3","4","all"], default="all",
-                     help="指定 batch（默认 all=全部运行）")
-    pp1.add_argument("--start", type=str, default="2020-01-01", help="起始日期（默认2020-01-01）")
+    pp1 = sub.add_parser(
+        "phase1", help="Tushare 分批下载（指数/月K线/事件/ETF/集合竞价）"
+    )
+    pp1.add_argument(
+        "--batch",
+        choices=["0", "1", "2", "3", "4", "all"],
+        default="all",
+        help="指定 batch（默认 all=全部运行）",
+    )
+    pp1.add_argument(
+        "--start", type=str, default="2020-01-01", help="起始日期（默认2020-01-01）"
+    )
     pp1.add_argument("--end", type=str, default=None, help="截止日期（默认今天）")
-    pp1.add_argument("--block-start", type=str, default=None,
-                     help="block_deal_summary 起始日期（默认2026-04-01）")
+    pp1.add_argument(
+        "--block-start",
+        type=str,
+        default=None,
+        help="block_deal_summary 起始日期（默认2026-04-01）",
+    )
     pp1.add_argument("--workers", type=int, default=1, help="并发数")
     pp1.add_argument("--batch-size", type=int, default=100, help="每批 symbol 数量")
     pp1.set_defaults(handler=_cmd_phase1)
 
     # ── phase2 (lixinger) ─────────────────────────────────────────
     pp2 = sub.add_parser("phase2", help="Lixinger 分批下载（宏观/股东/备份表）")
-    pp2.add_argument("--batch", choices=["1","2","3","all"], default="all",
-                     help="指定 batch（默认 all=全部运行）")
-    pp2.add_argument("--start", type=str, default="2018-01-01", help="起始日期（默认2018-01-01）")
+    pp2.add_argument(
+        "--batch",
+        choices=["1", "2", "3", "all"],
+        default="all",
+        help="指定 batch（默认 all=全部运行）",
+    )
+    pp2.add_argument(
+        "--start", type=str, default="2018-01-01", help="起始日期（默认2018-01-01）"
+    )
     pp2.add_argument("--end", type=str, default=None, help="截止日期（默认今天）")
     pp2.add_argument("--workers", type=int, default=1, help="并发数")
     pp2.set_defaults(handler=_cmd_phase2)
@@ -640,15 +726,32 @@ def register(subparsers: argparse._SubParsersAction) -> None:
 
     p_quality = pq_sub.add_parser("quality", help="五维数据质量评分卡")
     p_quality.add_argument("--samples", type=int, default=10, help="抽样数量")
-    p_quality.add_argument("--output-dir", type=str, default=DEFAULT_QA_OUTPUT_DIR, dest="output_dir", help="输出目录")
+    p_quality.add_argument(
+        "--output-dir",
+        type=str,
+        default=DEFAULT_QA_OUTPUT_DIR,
+        dest="output_dir",
+        help="输出目录",
+    )
     p_quality.add_argument("--no-cache", action="store_true", help="禁用缓存")
     p_quality.add_argument("--json", action="store_true", help="输出 JSON 格式")
     p_quality.set_defaults(handler=_cmd_quality)
 
     p_validate = pq_sub.add_parser("validate", help="数据质量定时校验")
-    p_validate.add_argument("--mode", type=str, default="daily", choices=["daily", "weekly", "monthly"],
-                            help="校验模式")
-    p_validate.add_argument("--output-dir", type=str, default=DEFAULT_VALIDATION_OUTPUT_DIR, dest="output_dir", help="输出目录")
+    p_validate.add_argument(
+        "--mode",
+        type=str,
+        default="daily",
+        choices=["daily", "weekly", "monthly"],
+        help="校验模式",
+    )
+    p_validate.add_argument(
+        "--output-dir",
+        type=str,
+        default=DEFAULT_VALIDATION_OUTPUT_DIR,
+        dest="output_dir",
+        help="输出目录",
+    )
     p_validate.add_argument("--no-cache", action="store_true", help="禁用缓存")
     p_validate.add_argument("--json", action="store_true", help="输出 JSON 格式")
     p_validate.set_defaults(handler=_cmd_validate)
@@ -657,27 +760,50 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     p_compare.add_argument("--method", type=str, default="stock_daily", help="对比方法")
     p_compare.add_argument("--symbol", type=str, default="000001.SZ", help="股票代码")
     p_compare.add_argument("--sources", type=str, default="", help="数据源列表")
-    p_compare.add_argument("--start-date", type=str, default="", dest="start_date", help="起始日期")
-    p_compare.add_argument("--end-date", type=str, default="", dest="end_date", help="截止日期")
+    p_compare.add_argument(
+        "--start-date", type=str, default="", dest="start_date", help="起始日期"
+    )
+    p_compare.add_argument(
+        "--end-date", type=str, default="", dest="end_date", help="截止日期"
+    )
     p_compare.add_argument("--count", type=int, help="数量限制")
     p_compare.add_argument("--adjust", type=str, default="qfq", help="复权方式")
-    p_compare.add_argument("--output-dir", type=str, default=DEFAULT_QA_OUTPUT_DIR, dest="output_dir", help="输出目录")
+    p_compare.add_argument(
+        "--output-dir",
+        type=str,
+        default=DEFAULT_QA_OUTPUT_DIR,
+        dest="output_dir",
+        help="输出目录",
+    )
     p_compare.add_argument("--json", action="store_true", help="输出 JSON 格式")
     p_compare.set_defaults(handler=_cmd_compare)
 
     p_spot = pq_sub.add_parser("spot-check", help="随机数据抽查")
-    p_spot.add_argument("--mode", type=str, default="quick", choices=["quick", "full"], help="抽查模式")
+    p_spot.add_argument(
+        "--mode", type=str, default="quick", choices=["quick", "full"], help="抽查模式"
+    )
     p_spot.add_argument("--date", type=str, help="抽查日期")
     p_spot.add_argument("--samples", type=int, default=10, help="抽样数量")
     p_spot.add_argument("--sources", type=str, help="指定数据源")
-    p_spot.add_argument("--output-dir", type=str, default=DEFAULT_QA_OUTPUT_DIR, dest="output_dir", help="输出目录")
+    p_spot.add_argument(
+        "--output-dir",
+        type=str,
+        default=DEFAULT_QA_OUTPUT_DIR,
+        dest="output_dir",
+        help="输出目录",
+    )
     p_spot.add_argument("--json", action="store_true", help="输出 JSON 格式")
     p_spot.set_defaults(handler=_cmd_spot_check)
 
     p_scan = pq_sub.add_parser("scan", help="扫描所有表的 null 率")
     p_scan.add_argument("--table", type=str, default=None, help="扫描指定表")
     p_scan.add_argument("--latest-only", action="store_true", help="只看最新分区")
-    p_scan.add_argument("--layer", type=str, choices=["daily", "quarterly"], default=None,
-                        help="过滤层 (daily 或 quarterly)")
+    p_scan.add_argument(
+        "--layer",
+        type=str,
+        choices=["daily", "quarterly"],
+        default=None,
+        help="过滤层 (daily 或 quarterly)",
+    )
     p_scan.add_argument("--json", action="store_true", help="输出 JSON 格式")
     p_scan.set_defaults(handler=_cmd_scan)

@@ -48,7 +48,9 @@ class HorizonCalibrationModule:
             是否启用（Phase 1 默认 False）。
         """
         if method not in ("isotonic", "linear", "binning"):
-            raise ValueError(f"method 必须是 'isotonic'/'linear'/'binning'，got {method}")
+            raise ValueError(
+                f"method 必须是 'isotonic'/'linear'/'binning'，got {method}"
+            )
         self.method = method
         self.enabled = enabled
         self._calibrators: dict = {}
@@ -140,16 +142,19 @@ class HorizonCalibrationModule:
         """拟合单个校准器。"""
         if self.method == "isotonic":
             from sklearn.isotonic import IsotonicRegression
+
             cal = IsotonicRegression(out_of_bounds="clip")
             cal.fit(x, y)
             return cal
         if self.method == "linear":
             from sklearn.linear_model import LinearRegression
+
             cal = LinearRegression()
             cal.fit(x.reshape(-1, 1), y)
             return cal
         # binning
         from sklearn.linear_model import LinearRegression
+
         cal = LinearRegression()
         cal.fit(x.reshape(-1, 1), y)
         return cal

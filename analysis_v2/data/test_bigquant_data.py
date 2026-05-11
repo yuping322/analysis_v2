@@ -28,6 +28,7 @@ def test_cli():
     try:
         result = subprocess.run(
             ["node", "--version"],
+            check=False,
             capture_output=True,
             text=True,
             timeout=5,
@@ -43,6 +44,7 @@ def test_adapter():
     """测试 BigQuantDataSource 适配器"""
     try:
         from bigquant_data_adapter import _get_cli_path, _run_cli
+
         cli_path = _get_cli_path()
         print(f"✓ CLI 路径: {cli_path}")
 
@@ -103,11 +105,12 @@ def main():
 
     if args.session_file:
         import os
+
         os.environ["ANALYSIS_BIGQUANT_SESSION_FILE"] = args.session_file
 
-    print("="*60)
+    print("=" * 60)
     print("BigQuant 数据获取测试")
-    print("="*60)
+    print("=" * 60)
 
     # 检查 Node.js
     cli_ok = test_cli()
@@ -119,9 +122,9 @@ def main():
     daily_ok = test_get_stock_daily() if adapter_ok else False
     calendar_ok = test_get_trading_calendar() if adapter_ok else False
 
-    print("\n" + "="*60)
+    print("\n" + "=" * 60)
     print("测试结果汇总")
-    print("="*60)
+    print("=" * 60)
     print(f"  Node.js CLI: {'✓' if cli_ok else '✗'}")
     print(f"  适配器: {'✓' if adapter_ok else '✗'}")
     print(f"  get_stock_daily: {'✓' if daily_ok else '✗'}")

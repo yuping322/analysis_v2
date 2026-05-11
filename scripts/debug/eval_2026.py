@@ -15,11 +15,11 @@ import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
-import pandas as pd
 import numpy as np
-from tqdm import tqdm
+import pandas as pd
 from scipy import stats as sp_stats
 from scipy.stats import spearmanr
+from tqdm import tqdm
 
 # ── paths ──────────────────────────────────────────────────────────────────
 
@@ -43,7 +43,14 @@ OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 # ── loader ────────────────────────────────────────────────────────────────────
 
-META_COLS = {"date", "symbol", "__fragment_index", "__batch_index", "__last_in_fragment", "__filename"}
+META_COLS = {
+    "date",
+    "symbol",
+    "__fragment_index",
+    "__batch_index",
+    "__last_in_fragment",
+    "__filename",
+}
 
 
 def discover_factors() -> list[str]:
@@ -56,7 +63,11 @@ def discover_factors() -> list[str]:
         schema = pq.read_schema(fp)
         all_cols.update(schema.names)
     factor_cols = sorted(all_cols - META_COLS)
-    logger.info("Discovered %d factor columns from %d files", len(factor_cols), len(parquet_files))
+    logger.info(
+        "Discovered %d factor columns from %d files",
+        len(factor_cols),
+        len(parquet_files),
+    )
     return factor_cols
 
 
@@ -144,7 +155,11 @@ def load_close_panel(
     for fp in tqdm(filtered, desc="Loading close"):
         try:
             df = pd.read_parquet(fp)
-            if "close" in df.columns and "date" in df.columns and "symbol" in df.columns:
+            if (
+                "close" in df.columns
+                and "date" in df.columns
+                and "symbol" in df.columns
+            ):
                 close_records.append(df[["date", "symbol", "close"]].copy())
         except Exception:
             continue
@@ -162,8 +177,12 @@ def load_close_panel(
     panel.index = pd.to_datetime(panel.index)
     panel = panel.sort_index().sort_index(axis=1)
 
-    logger.info("Close panel: %s (dates=%d, stocks=%d)",
-                panel.shape, panel.shape[0], panel.shape[1])
+    logger.info(
+        "Close panel: %s (dates=%d, stocks=%d)",
+        panel.shape,
+        panel.shape[0],
+        panel.shape[1],
+    )
     return panel
 
 
@@ -249,7 +268,11 @@ def evaluate_single(
         q5_ret = mean_returns_list[-1]
         spread_ret = q5_ret - q1_ret
         ann_spread = spread_ret * np.sqrt(252)
-        spread_t = ann_spread / (np.sqrt(252) * ic_std / np.sqrt(len(valid_ic))) if ic_std > 0 else 0.0
+        spread_t = (
+            ann_spread / (np.sqrt(252) * ic_std / np.sqrt(len(valid_ic)))
+            if ic_std > 0
+            else 0.0
+        )
 
         # Monotonicity
         mono_vals = []
@@ -268,7 +291,7 @@ def evaluate_single(
         roll_ic_vals = []
         window = min(60, len(valid_ic))
         for i in range(window, len(valid_ic) + 1):
-            roll_ic_vals.append(valid_ic.iloc[i - window:i].mean())
+            roll_ic_vals.append(valid_ic.iloc[i - window : i].mean())
         roll_ic_mean = float(np.mean(roll_ic_vals)) if roll_ic_vals else 0.0
         roll_ic_std = float(np.std(roll_ic_vals)) if roll_ic_vals else 0.0
 
@@ -294,7 +317,9 @@ def evaluate_single(
         score += min(25, max(0, ic_ir * 25))
         score += min(25, max(0, ann_spread * 200))
         score += min(25, max(0, monotonicity * 25))
-        grade = "A" if score >= 80 else "B" if score >= 60 else "C" if score >= 40 else "D"
+        grade = (
+            "A" if score >= 80 else "B" if score >= 60 else "C" if score >= 40 else "D"
+        )
 
         return {
             "factor": fname,
@@ -329,7 +354,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Evaluate 2026 factors")
     parser.add_argument("--workers", type=int, default=max(1, os.cpu_count() - 1))
     parser.add_argument("--output", type=str, default=None)
-    parser.add_argument("--limit", type=int, default=None, help="Limit factor count for testing")
+    parser.add_argument(
+        "--limit", type=int, default=None, help="Limit factor count for testing"
+    )
     args = parser.parse_args()
 
     t_start = time.time()
@@ -347,10 +374,15 @@ def main() -> int:
 
     # 只评估有 close 数据的日期
     date_filter = set(close_panel.index.strftime("%Y-%m-%d"))
-    logger.info("Loading factor panels (filtered to %d dates with close data)...", len(date_filter))
+    logger.info(
+        "Loading factor panels (filtered to %d dates with close data)...",
+        len(date_filter),
+    )
     panels = load_factor_panels(factor_names, date_filter=date_filter)
     valid_factors = [f for f in factor_names if f in panels]
-    logger.info("Evaluating %d factors with %d workers...", len(valid_factors), args.workers)
+    logger.info(
+        "Evaluating %d factors with %d workers...", len(valid_factors), args.workers
+    )
 
     results = []
     if args.workers > 1 and len(valid_factors) > 1:
@@ -359,7 +391,9 @@ def main() -> int:
                 executor.submit(evaluate_single, f, panels[f], close_panel): f
                 for f in valid_factors
             }
-            for fut in tqdm(as_completed(futures), total=len(futures), desc="Evaluating"):
+            for fut in tqdm(
+                as_completed(futures), total=len(futures), desc="Evaluating"
+            ):
                 r = fut.result()
                 if r:
                     results.append(r)
@@ -377,14 +411,20 @@ def main() -> int:
     if "total_score" in df.columns:
         df = df.sort_values("total_score", ascending=False).reset_index(drop=True)
 
-    output_name = args.output or f"2026_factor_evaluation_{pd.Timestamp.now().strftime('%Y%m%d_%H%M%S')}.csv"
+    output_name = (
+        args.output
+        or f"2026_factor_evaluation_{pd.Timestamp.now().strftime('%Y%m%d_%H%M%S')}.csv"
+    )
     output_path = OUTPUT_DIR / output_name
     df.to_csv(output_path, index=False)
 
     elapsed = time.time() - t_start
     logger.info(
         "Done: %d/%d factors evaluated in %.0fs → %s",
-        len(df), len(valid_factors), elapsed, output_path,
+        len(df),
+        len(valid_factors),
+        elapsed,
+        output_path,
     )
 
     print("\n=== Top 20 Factors (by total_score) ===")

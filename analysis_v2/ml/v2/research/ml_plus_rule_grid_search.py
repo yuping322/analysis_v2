@@ -13,6 +13,7 @@ ML Top10% + Rule网格搜索
         --date-end 2024-12-31 \
         --out data_cache/temp/research/ml_rule_grid_2024.csv
 """
+
 from __future__ import annotations
 
 import argparse
@@ -86,14 +87,22 @@ def load_panel(data_path: str, date_start: str = None, date_end: str = None):
     bad = []
     for d, g in panel.groupby("date"):
         valid = g["pchg"].dropna()
-        if len(valid) == 0 or (valid == -1.0).sum() > len(valid) * 0.5 or np.isinf(valid).any():
+        if (
+            len(valid) == 0
+            or (valid == -1.0).sum() > len(valid) * 0.5
+            or np.isinf(valid).any()
+        ):
             bad.append(d)
     if bad:
         logger.warning("过滤 %d 个异常周", len(bad))
         panel = panel[~panel["date"].isin(bad)]
 
-    logger.info("加载数据: %d 行, %d 周, %d 只股票",
-                len(panel), panel["date"].nunique(), panel["stock_id"].nunique())
+    logger.info(
+        "加载数据: %d 行, %d 周, %d 只股票",
+        len(panel),
+        panel["date"].nunique(),
+        panel["stock_id"].nunique(),
+    )
     return panel
 
 
@@ -101,8 +110,13 @@ def generate_ml_predictions(panel: pd.DataFrame) -> pd.DataFrame:
     """生成ML模型的预测（简化版）"""
     logger.info("生成ML模型预测（简化版）...")
 
-    key_factors = ["eps_ttm", "roe_ttm", "operating_revenue_growth_rate",
-                   "Rank1M", "MAC60"]
+    key_factors = [
+        "eps_ttm",
+        "roe_ttm",
+        "operating_revenue_growth_rate",
+        "Rank1M",
+        "MAC60",
+    ]
 
     available_factors = [f for f in key_factors if f in panel.columns]
 
@@ -130,14 +144,16 @@ def generate_ml_predictions(panel: pd.DataFrame) -> pd.DataFrame:
     return result
 
 
-def filter_ml_top10(panel: pd.DataFrame, ml_pred: pd.DataFrame, top_pct: float = 0.10) -> pd.DataFrame:
+def filter_ml_top10(
+    panel: pd.DataFrame, ml_pred: pd.DataFrame, top_pct: float = 0.10
+) -> pd.DataFrame:
     """用ML模型筛选出Top10%作为候选池"""
-    logger.info(f"筛选ML Top{top_pct*100:.0f}%作为候选池...")
+    logger.info(f"筛选ML Top{top_pct * 100:.0f}%作为候选池...")
 
     merged = panel.merge(
         ml_pred[["date", "stock_id", "ml_prediction"]],
         on=["date", "stock_id"],
-        how="inner"
+        how="inner",
     )
 
     filtered_dfs = []
@@ -148,7 +164,9 @@ def filter_ml_top10(panel: pd.DataFrame, ml_pred: pd.DataFrame, top_pct: float =
         filtered_dfs.append(top_stocks)
 
     result = pd.concat(filtered_dfs, ignore_index=True)
-    logger.info(f"  筛选后: {len(result)} 行, 平均每周 {len(result)/merged['date'].nunique():.1f} 只")
+    logger.info(
+        f"  筛选后: {len(result)} 行, 平均每周 {len(result) / merged['date'].nunique():.1f} 只"
+    )
 
     return result
 
@@ -164,7 +182,9 @@ def load_search_space() -> SearchSpace:
 
     # 加载base_filters
     aliases = load_aliases(_HERE.parent / "rule_library/configs/column_aliases.yaml")
-    base = load_base_filters(_HERE.parent / "rule_library/configs/small_cap_base.yaml", aliases)
+    base = load_base_filters(
+        _HERE.parent / "rule_library/configs/small_cap_base.yaml", aliases
+    )
 
     # 构建SearchSpace
     from v2.rule_library.schema import FilterChoice
@@ -191,11 +211,13 @@ def load_search_space() -> SearchSpace:
     # 构建sort_keys
     sort_keys = []
     for sort_config in search_config["sort_keys"]:
-        sort_keys.append(Rule(
-            op="sort",
-            column=sort_config["column"],
-            params={"ascending": sort_config.get("ascending", False)}
-        ))
+        sort_keys.append(
+            Rule(
+                op="sort",
+                column=sort_config["column"],
+                params={"ascending": sort_config.get("ascending", False)},
+            )
+        )
 
     search_space = SearchSpace(
         base_filters=base,
@@ -211,7 +233,9 @@ def load_search_space() -> SearchSpace:
     return search_space
 
 
-def run_grid_search(ml_filtered_panel: pd.DataFrame, search_space: SearchSpace) -> pd.DataFrame:
+def run_grid_search(
+    ml_filtered_panel: pd.DataFrame, search_space: SearchSpace
+) -> pd.DataFrame:
     """在ML筛选后的数据上运行Rule网格搜索"""
 
     # 展开搜索空间
@@ -223,26 +247,28 @@ def run_grid_search(ml_filtered_panel: pd.DataFrame, search_space: SearchSpace) 
     results = []
     for i, strategy in enumerate(strategies):
         if (i + 1) % 50 == 0:
-            logger.info(f"  进度: {i+1}/{len(strategies)}")
+            logger.info(f"  进度: {i + 1}/{len(strategies)}")
 
         try:
             result = run_backtest(ml_filtered_panel, strategy, periods_per_year=52)
 
-            results.append({
-                "name": strategy.name,
-                "label": strategy.meta.get("label", ""),
-                "n_weeks": len(result.weekly_returns),
-                "ann_return": result.metrics["ann_return"],
-                "ann_vol": result.metrics["ann_vol"],
-                "sharpe": result.metrics["sharpe"],
-                "sortino": result.metrics["sortino"],
-                "max_drawdown": result.metrics["max_drawdown"],
-                "calmar": result.metrics["calmar"],
-                "win_rate": result.metrics["win_rate"],
-                "avg_holdings": result.avg_holdings,
-                "fill_rate": result.fill_rate,
-                "n_stocks": strategy.n_stocks,
-            })
+            results.append(
+                {
+                    "name": strategy.name,
+                    "label": strategy.meta.get("label", ""),
+                    "n_weeks": len(result.weekly_returns),
+                    "ann_return": result.metrics["ann_return"],
+                    "ann_vol": result.metrics["ann_vol"],
+                    "sharpe": result.metrics["sharpe"],
+                    "sortino": result.metrics["sortino"],
+                    "max_drawdown": result.metrics["max_drawdown"],
+                    "calmar": result.metrics["calmar"],
+                    "win_rate": result.metrics["win_rate"],
+                    "avg_holdings": result.avg_holdings,
+                    "fill_rate": result.fill_rate,
+                    "n_stocks": strategy.n_stocks,
+                }
+            )
         except Exception as e:
             logger.debug(f"  策略 {strategy.name} 回测失败: {e}")
             continue
@@ -263,14 +289,18 @@ def generate_report(results_df: pd.DataFrame, output_path: Path):
     logger.info("ML Top10% + Rule网格搜索 - Top 20 策略")
     logger.info("=" * 120)
 
-    print(f"\n{'排名':<5} | {'策略名':<20} | {'年化收益':<10} | {'Sortino':<8} | "
-          f"{'最大回撤':<10} | {'平均持仓':<10} | {'持仓数':<8}")
+    print(
+        f"\n{'排名':<5} | {'策略名':<20} | {'年化收益':<10} | {'Sortino':<8} | "
+        f"{'最大回撤':<10} | {'平均持仓':<10} | {'持仓数':<8}"
+    )
     print("-" * 120)
 
     for idx, (_, row) in enumerate(df_sorted.head(20).iterrows(), 1):
-        print(f"{idx:<5} | {row['name']:<20} | {row['ann_return']*100:>9.2f}% | "
-              f"{row['sortino']:>8.2f} | {row['max_drawdown']*100:>9.2f}% | "
-              f"{row['avg_holdings']:>9.1f} | {row['n_stocks']:>8.0f}")
+        print(
+            f"{idx:<5} | {row['name']:<20} | {row['ann_return'] * 100:>9.2f}% | "
+            f"{row['sortino']:>8.2f} | {row['max_drawdown'] * 100:>9.2f}% | "
+            f"{row['avg_holdings']:>9.1f} | {row['n_stocks']:>8.0f}"
+        )
 
     # 保存完整结果
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -285,19 +315,19 @@ def generate_report(results_df: pd.DataFrame, output_path: Path):
         f.write("=" * 120 + "\n\n")
 
         for idx, (_, row) in enumerate(df_sorted.head(20).iterrows(), 1):
-            f.write(f"\n{'='*100}\n")
+            f.write(f"\n{'=' * 100}\n")
             f.write(f"排名 #{idx}: {row['name']}\n")
-            f.write(f"{'='*100}\n")
+            f.write(f"{'=' * 100}\n")
             f.write(f"策略配置: {row['label']}\n\n")
-            f.write(f"年化收益:   {row['ann_return']*100:>8.2f}%\n")
+            f.write(f"年化收益:   {row['ann_return'] * 100:>8.2f}%\n")
             f.write(f"Sortino:    {row['sortino']:>8.2f}\n")
             f.write(f"Sharpe:     {row['sharpe']:>8.2f}\n")
-            f.write(f"最大回撤:   {row['max_drawdown']*100:>8.2f}%\n")
+            f.write(f"最大回撤:   {row['max_drawdown'] * 100:>8.2f}%\n")
             f.write(f"Calmar:     {row['calmar']:>8.2f}\n")
-            f.write(f"胜率:       {row['win_rate']*100:>8.2f}%\n")
+            f.write(f"胜率:       {row['win_rate'] * 100:>8.2f}%\n")
             f.write(f"平均持仓:   {row['avg_holdings']:>8.1f} 只\n")
             f.write(f"目标持仓:   {row['n_stocks']:>8.0f} 只\n")
-            f.write(f"填充率:     {row['fill_rate']*100:>8.2f}%\n")
+            f.write(f"填充率:     {row['fill_rate'] * 100:>8.2f}%\n")
 
     logger.info(f"Top20详细信息已保存: {top_path}")
 
@@ -309,9 +339,9 @@ def generate_report(results_df: pd.DataFrame, output_path: Path):
     top10 = df_sorted.head(10)
 
     print("\nTop10策略的平均指标:")
-    print(f"  年化收益: {top10['ann_return'].mean()*100:.2f}%")
+    print(f"  年化收益: {top10['ann_return'].mean() * 100:.2f}%")
     print(f"  Sortino:  {top10['sortino'].mean():.2f}")
-    print(f"  最大回撤: {top10['max_drawdown'].mean()*100:.2f}%")
+    print(f"  最大回撤: {top10['max_drawdown'].mean() * 100:.2f}%")
     print(f"  平均持仓: {top10['avg_holdings'].mean():.1f} 只")
 
     # 分析持仓数量分布
@@ -322,13 +352,18 @@ def generate_report(results_df: pd.DataFrame, output_path: Path):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("--data", required=True, help="周频数据目录")
     parser.add_argument("--date-start", default="2024-01-01")
     parser.add_argument("--date-end", default="2024-12-31")
-    parser.add_argument("--ml-top-pct", type=float, default=0.10,
-                       help="ML筛选的百分比（默认0.10即Top10%）")
+    parser.add_argument(
+        "--ml-top-pct",
+        type=float,
+        default=0.10,
+        help="ML筛选的百分比（默认0.10即Top10%）",
+    )
     parser.add_argument("--out", default="data_cache/temp/research/ml_rule_grid.csv")
 
     args = parser.parse_args()

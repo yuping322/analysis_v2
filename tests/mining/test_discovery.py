@@ -1,4 +1,5 @@
 """Tests for factor discovery and robust genetic miner."""
+
 import numpy as np
 import pandas as pd
 
@@ -32,7 +33,9 @@ def test_detect_regime_downtrend():
 def test_evaluate_ic_basic():
     dates = pd.date_range("2024-01-01", periods=5, freq="D")
     factor_values = {"A": pd.Series([1, 2, 3, 4, 5], index=dates)}
-    stock_data = {"A": pd.DataFrame({"returns": [0.1, 0.2, 0.3, 0.4, 0.5]}, index=dates)}
+    stock_data = {
+        "A": pd.DataFrame({"returns": [0.1, 0.2, 0.3, 0.4, 0.5]}, index=dates)
+    }
     result = evaluate_ic(factor_values, stock_data, return_col="returns")
     assert isinstance(result, pd.Series)
 

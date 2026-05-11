@@ -1,4 +1,5 @@
 """因子结果存储封装"""
+
 from __future__ import annotations
 
 from ..core.cache import FactorStore

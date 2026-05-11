@@ -7,10 +7,10 @@ Validates fixes for issues found in previous audits:
 - FactorCacheManager parameter exposure issues (P1)
 - FactorRegistry.get() docstring vs implementation consistency (P1)
 """
-import inspect
-from typing import get_origin, get_args, Union
 
-import pandas as pd
+import inspect
+from typing import Union, get_args, get_origin
+
 import pytest
 
 
@@ -46,9 +46,13 @@ class TestBaoStockDataSourceReturnType:
         origin = get_origin(return_annotation)
         if origin is Union:
             args = get_args(return_annotation)
-            assert list in args, f"Return type should include list, got {return_annotation}"
+            assert list in args, (
+                f"Return type should include list, got {return_annotation}"
+            )
         else:
-            assert return_annotation == list, f"Return type should be list, got {return_annotation}"
+            assert return_annotation == list, (
+                f"Return type should be list, got {return_annotation}"
+            )
 
 
 class TestJoinQuantDataSourceTradingCalendar:
@@ -78,9 +82,10 @@ class TestJoinQuantDataSourceTradingCalendar:
 
         if "count" in params:
             count_param = params["count"]
-            assert count_param.default is None or count_param.default is inspect.Parameter.empty, (
-                f"count parameter default should be None, got {count_param.default}"
-            )
+            assert (
+                count_param.default is None
+                or count_param.default is inspect.Parameter.empty
+            ), f"count parameter default should be None, got {count_param.default}"
 
 
 class TestFactorCacheManagerContract:
@@ -96,6 +101,7 @@ class TestFactorCacheManagerContract:
         # Get Store's read signature
         try:
             from analysis_v2.core.cache.store import FactorStore
+
             store_method = FactorStore.read
         except ImportError:
             pytest.skip("FactorStore not available")
@@ -104,7 +110,9 @@ class TestFactorCacheManagerContract:
         store_sig = inspect.signature(store_method)
 
         store_params = {n: p for n, p in store_sig.parameters.items() if n != "self"}
-        manager_params = {n: p for n, p in manager_sig.parameters.items() if n != "self"}
+        manager_params = {
+            n: p for n, p in manager_sig.parameters.items() if n != "self"
+        }
 
         # Store has raise_on_error, Manager should expose it
         if "raise_on_error" in store_params:
@@ -123,6 +131,7 @@ class TestFactorCacheManagerContract:
 
         try:
             from analysis_v2.core.cache.store import FactorStore
+
             store_method = FactorStore.cleanup_temps
         except ImportError:
             pytest.skip("FactorStore not available")
@@ -131,7 +140,9 @@ class TestFactorCacheManagerContract:
         store_sig = inspect.signature(store_method)
 
         store_params = {n: p for n, p in store_sig.parameters.items() if n != "self"}
-        manager_params = {n: p for n, p in manager_sig.parameters.items() if n != "self"}
+        manager_params = {
+            n: p for n, p in manager_sig.parameters.items() if n != "self"
+        }
 
         # Store has max_age_seconds, Manager should expose it
         if "max_age_seconds" in store_params:
@@ -155,7 +166,9 @@ class TestFactorRegistryGetContract:
         with pytest.raises(ValueError) as exc_info:
             FactorRegistry.get(fake_factor)
 
-        assert "Unknown factor" in str(exc_info.value) or fake_factor in str(exc_info.value), (
+        assert "Unknown factor" in str(exc_info.value) or fake_factor in str(
+            exc_info.value
+        ), (
             f"Error message should mention the unknown factor name, "
             f"got: {exc_info.value}"
         )
