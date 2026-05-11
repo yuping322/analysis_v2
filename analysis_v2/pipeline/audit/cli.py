@@ -23,7 +23,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
     return 1 if result.failed_count else 0
 
 
-def register(subparsers: argparse._SubParsersAction) -> None:
+def register(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     p = subparsers.add_parser(
         "audit",
         help="并发 CLI 审计/自检工具 — 批量执行代表性命令并生成报告",

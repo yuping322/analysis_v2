@@ -351,16 +351,21 @@ def main():
         model_fn = lambda: Ridge(alpha=1.0)
         model_name = "Ridge"
     else:
-        from sklearn.ensemble import GradientBoostingRegressor
+        # 使用 lightgbm 库（比 sklearn GradientBoostingRegressor 快 10x+）
+        import lightgbm as lgb
 
-        model_fn = lambda: GradientBoostingRegressor(
+        model_fn = lambda: lgb.LGBMRegressor(
             n_estimators=args.n_estimators,
-            max_depth=4,
+            max_depth=6,
             learning_rate=0.05,
             subsample=0.8,
+            colsample_bytree=0.6,
+            num_leaves=31,
+            min_child_samples=50,
             random_state=42,
+            verbosity=-1,
         )
-        model_name = f"GBM(n={args.n_estimators})"
+        model_name = f"LightGBM(n={args.n_estimators})"
 
     # Walk-Forward 验证
     print(f"\n[3/4] Walk-Forward 验证（{args.n_splits} 折，模型={model_name}）...")

@@ -9,14 +9,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from ._core import TaskResult
+    from ._core import Stage, StageStatus, Task, TaskResult
 
 
 def run_stage_sequential(
-    tasks: list,
+    tasks: list[Task],
     cwd: Path | None = None,
     on_failure: str = "stop",
-) -> tuple[list, float]:
+) -> tuple[list[TaskResult], float]:
     """Run tasks one by one, optionally stopping on first failure."""
     results = []
     t0 = time.perf_counter()
@@ -29,7 +29,7 @@ def run_stage_sequential(
 
 
 def run_stage_parallel(
-    tasks: list,
+    tasks: list[Task],
     max_workers: int = 10,
     cwd: Path | None = None,
     timeout: int = 600,
@@ -50,6 +50,7 @@ def run_stage_parallel(
                 results.append(
                     TaskResult(
                         task_id=task.id,
+                        argv=task.argv,
                         exit_code=124,
                         elapsed_seconds=float(timeout),
                         output="",
@@ -60,9 +61,9 @@ def run_stage_parallel(
 
 
 def run_stage(
-    stage,
+    stage: Stage,
     cwd: Path | None = None,
-) -> tuple[list, float, str]:
+) -> tuple[list[TaskResult], float, StageStatus]:
     """Run a Stage and return (results, elapsed, status)."""
     from ._core import StageStatus
 

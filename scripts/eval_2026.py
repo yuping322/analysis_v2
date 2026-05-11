@@ -85,52 +85,45 @@ def load_all_data(
     """
     加载所有数据（因子 + 收盘价），返回 (all_data, close_panel, factor_names)
 
-    关键点：只加载有 close 数据的日期，保证因子与价格面板对齐
+    一次性读取所有文件，只读一次，然后过滤没有 close 的日期。
     """
     parquet_files = sorted(FACTOR_BASE.glob("*/factors.parquet"))
 
-    # 找出有 close 数据的文件
-    has_close: dict[str, Path] = {}
-    for fp in tqdm(parquet_files, desc="Scanning schemas"):
-        try:
-            df = pd.read_parquet(fp)
-            if "close" in df.columns:
-                has_close[fp.parent.name] = fp
-        except Exception:
-            continue
-
-    logger.info("Found %d/%d files with close data", len(has_close), len(parquet_files))
-
-    if not has_close:
-        logger.error("No files with close data found")
-        return pd.DataFrame(), pd.DataFrame(), []
-
-    # 过滤日期
-    filtered = {}
-    for date_str, fp in sorted(has_close.items()):
+    # 过滤日期范围内的文件
+    filtered_files = []
+    for fp in parquet_files:
+        date_str = fp.parent.name
         if start_date and date_str < start_date:
             continue
         if end_date and date_str > end_date:
             continue
-        filtered[date_str] = fp
+        filtered_files.append(fp)
 
-    logger.info("Loading %d date files", len(filtered))
+    logger.info("Loading %d date files (single pass)", len(filtered_files))
 
-    # 加载所有数据
+    # 一次性读取所有文件，只读一次
     records: list[pd.DataFrame] = []
-    for fp in tqdm(filtered.values(), desc="Loading data"):
+    for fp in tqdm(filtered_files, desc="Loading data"):
         try:
             df = pd.read_parquet(fp)
-            records.append(df)
+            if "close" in df.columns:
+                records.append(df)
         except Exception as e:
             logger.debug("Failed: %s", e)
             continue
 
     if not records:
+        logger.error("No files with close data found")
         return pd.DataFrame(), pd.DataFrame(), []
 
     all_data = pd.concat(records, ignore_index=True)
     all_data["date"] = pd.to_datetime(all_data["date"])
+
+    logger.info(
+        "Loaded %d rows, %d columns",
+        len(all_data),
+        len(all_data.columns),
+    )
 
     # 提取 close 面板
     close_panel = (
@@ -229,9 +222,7 @@ def evaluate_single(
     try:
         fp_aligned, cp_aligned = align_panels(fp, close_panel)
         if fp_aligned is None:
-            print(f"  {fname}: align_panels returned None", flush=True)
             return None
-        print(f"  {fname}: align ok, shape={fp_aligned.shape}", flush=True)
 
         n_dates = len(fp_aligned)
         n_stocks_avg = int(fp_aligned.notna().sum(axis=1).mean())
@@ -241,47 +232,48 @@ def evaluate_single(
         returns = returns.dropna(how="all")
 
         # IC
-        try:
-            rank_ic = cross_sectional_ic(fp_aligned, returns)
-        except Exception as ic_e:
-            import sys as _sys, traceback as _tb
-            print(f"  {fname} IC EXCEPTION: {ic_e}", file=_sys.stderr, flush=True)
-            _tb.print_exc(file=_sys.stderr)
-            return None
+        rank_ic = cross_sectional_ic(fp_aligned, returns)
         valid_ic = rank_ic.dropna()
-        print(f"  {fname}: valid_ic={len(valid_ic)}", flush=True)
-
         if len(valid_ic) < 5:
-            print(f"  {fname}: FAIL (valid_ic < 5)", flush=True)
             return None
 
-        print(f"  {fname}: computing metrics...", flush=True)
         ic_mean = float(valid_ic.mean())
-        print(f"  {fname}: ic_mean={ic_mean:.4f}", flush=True)
         ic_std = float(valid_ic.std())
         ic_ir = ic_mean / ic_std if ic_std > 0 else 0.0
         ic_pos_ratio = float((valid_ic > 0).mean())
-        print(f"  {fname}: ic_decay start", flush=True)
         ic_decay_val = float(ic_decay(valid_ic))
-        print(f"  {fname}: ic_decay done", flush=True)
         ic_half_life_val = float(ic_half_life(valid_ic))
-        print(f"  {fname}: ic_half_life done", flush=True)
         t_stat, p_val = sp_stats.ttest_1samp(valid_ic, 0)
-        print(f"  {fname}: ttest done", flush=True)
 
-        # 分组收益
+        # ── 分组收益 (逐行计算，避免 rank(axis=1) 的 NaN 问题) ──
         quantiles = 5
-        rank_mat = fp_aligned.rank(axis=1, pct=True)
-        q_mat = (rank_mat * quantiles).clip(0, quantiles - 1e-10).astype(int) + 1
+        # returns 比 fp_aligned 少一行 (shift(-1) 后最后一天无下期收益)
+        common_group_dates = fp_aligned.index.intersection(returns.index)
+        n_group_dates = len(common_group_dates)
+        q_returns = np.full((n_group_dates, quantiles), np.nan)
 
-        mean_returns_list = []
-        for q in range(1, quantiles + 1):
-            mask = q_mat == q
-            q_ret = (returns * mask).sum(axis=1) / mask.sum(axis=1)
-            mean_returns_list.append(q_ret.mean())
+        for idx, date in enumerate(common_group_dates):
+            fv = fp_aligned.loc[date].dropna()
+            rv = returns.loc[date].reindex(fv.index).dropna()
+            common = fv.index.intersection(rv.index)
+            fv = fv[common]
+            rv = rv[common]
+            if len(fv) < quantiles:
+                continue
+            # 用 percent rank 分 5 组
+            pct = fv.rank(pct=True)
+            q = (pct * quantiles).clip(0, quantiles - 1e-10).astype(int)
+            for j in range(quantiles):
+                mask = q == j
+                if mask.sum() > 0:
+                    q_returns[idx, j] = rv[mask].mean()
 
-        q1_ret = mean_returns_list[0]
-        q5_ret = mean_returns_list[-1]
+        mean_returns = np.nanmean(q_returns, axis=0)
+        if len(mean_returns) < quantiles or np.any(np.isnan(mean_returns)):
+            return None
+
+        q1_ret = float(mean_returns[0])
+        q5_ret = float(mean_returns[-1])
         spread_ret = q5_ret - q1_ret
         ann_spread = spread_ret * np.sqrt(252)
         spread_t = (
@@ -290,18 +282,10 @@ def evaluate_single(
             else 0.0
         )
 
-        # Monotonicity
-        mono_vals = []
-        for _, row in fp_aligned.iterrows():
-            valid = row.notna()
-            if valid.sum() > 10:
-                r_ret = returns.loc[row.name].dropna()
-                common_idx = row.index[valid].intersection(r_ret.index)
-                if len(common_idx) > 10:
-                    ic_s, _ = spearmanr(row[common_idx], r_ret[common_idx])
-                    if not np.isnan(ic_s):
-                        mono_vals.append(ic_s)
-        monotonicity = float(np.mean(mono_vals)) if mono_vals else 0.0
+        # Monotonicity — 直接用 IC 序列的均值（已经反映了因子与收益的相关性）
+        # 同时计算跨期单调性：检查是否 Q1 < Q2 < Q3 < Q4 < Q5
+        diffs = np.diff(mean_returns)
+        monotonicity = float(np.mean(diffs > 0))  # proportion of increasing steps
 
         # Rolling IC
         roll_ic_vals = []
@@ -311,17 +295,20 @@ def evaluate_single(
         roll_ic_mean = float(np.mean(roll_ic_vals)) if roll_ic_vals else 0.0
         roll_ic_std = float(np.std(roll_ic_vals)) if roll_ic_vals else 0.0
 
-        # Turnover
-        prev_q = None
+        # Turnover — Q5 成分股 turnover
+        prev_q5 = None
         turnovers = []
-        for date in fp_aligned.index:
-            if date not in q_mat.index:
+        for date in common_group_dates:
+            fv = fp_aligned.loc[date].dropna()
+            if len(fv) < quantiles:
                 continue
-            cur_q = set(q_mat.loc[date][q_mat.loc[date] == quantiles].index)
-            if prev_q is not None and len(prev_q) > 0 and len(cur_q) > 0:
-                overlap = len(cur_q & prev_q) / len(prev_q)
+            pct = fv.rank(pct=True)
+            q = (pct * quantiles).clip(0, quantiles - 1e-10).astype(int)
+            cur_top = set(fv.index[q == (quantiles - 1)])
+            if prev_q5 is not None and len(prev_q5) > 0 and len(cur_top) > 0:
+                overlap = len(cur_top & prev_q5) / len(prev_q5)
                 turnovers.append(1 - overlap)
-            prev_q = cur_q
+            prev_q5 = cur_top
         turnover = float(np.mean(turnovers)) if turnovers else 0.0
 
         # Coverage
@@ -362,7 +349,9 @@ def evaluate_single(
             "grade": grade,
         }
     except Exception as e:
-        logger.debug("Evaluation failed for %s: %s", fname, e)
+        import sys as _sys, traceback as _tb
+        print(f"  {fname} FAILED: {type(e).__name__}: {e}", file=_sys.stderr, flush=True)
+        _tb.print_exc(file=_sys.stderr)
         return None
 
 

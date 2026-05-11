@@ -104,7 +104,7 @@ def run_audit_pipeline(
     return result
 
 
-def _build_report(result: PipelineResult) -> dict:
+def _build_report(result: PipelineResult) -> dict[str, object]:
     """Convert PipelineResult to the flat JSON structure expected by original audit.py."""
     all_results = []
     for sr in result.stages:
@@ -118,7 +118,9 @@ def _build_report(result: PipelineResult) -> dict:
                     "output": r.output,
                 }
             )
+    from typing import cast
+
     return {
         "meta": result.meta,
-        "results": sorted(all_results, key=lambda r: r["id"]),
+        "results": sorted(all_results, key=lambda r: cast(str, r["id"])),
     }

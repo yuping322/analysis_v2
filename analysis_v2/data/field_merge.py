@@ -242,14 +242,12 @@ class FieldMergeEngine:
 
         # 预处理：把 DatetimeIndex 转为 date 列
         processed = {}
-        for src, df in dataframes.items():
+        for src, src_df in dataframes.items():
+            df = src_df
             if isinstance(df.index, pd.DatetimeIndex):
                 df = df.reset_index()
                 if "index" in df.columns:
                     df = df.rename(columns={"index": "date"})
-                elif df.columns[0] == "date":
-                    pass  # already named date
-                # else: keep as is
             processed[src] = df
 
         # 找出公共主键列

@@ -66,8 +66,13 @@ def _load_symbols_from_source(
     # Index code (e.g. 000300.SH, 000905.SH) — try to fetch constituents
     elif _INDEX_CODE_RE.match(source):
         try:
-            symbols = get_index_components(source, date or "")  # type: ignore[name-defined]
-            if symbols:
+            raw = get_index_components(source, date or "")  # type: ignore[name-defined]
+            if raw:
+                # Raw codes have no market suffix; 6xxxxx → .SH, rest → .SZ
+                symbols = [
+                    f"{sym}.SH" if sym.startswith("6") else f"{sym}.SZ"
+                    for sym in raw
+                ]
                 reason = f"index {source} constituents ({len(symbols)} symbols)"
             else:
                 # Index lookup empty → fall back to single-stock bare symbol

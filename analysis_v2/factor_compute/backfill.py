@@ -657,7 +657,7 @@ def run_sequential_backfill(
     core_f = [
         f
         for f in _FactorRegistry.list_factors()
-        if _FactorRegistry.get(f).category != "intraday"
+        if _FactorRegistry.get(f).category not in ("intraday", "northbound")
     ]
 
     if dates is None:
@@ -871,6 +871,7 @@ def run_batch_backfill(
         if not f.startswith("alpha")
         and not f.startswith("ai_")
         and not f.startswith("qlib_alpha")
+        and _FactorRegistry.get(f).category != "northbound"
     ]
 
     base_ds = _init_data_source(str(_BATCH_CACHE_DIR / "market_data"))

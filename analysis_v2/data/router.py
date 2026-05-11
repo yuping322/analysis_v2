@@ -889,11 +889,17 @@ class AutoDataSource(AbstractDataSource):
                 try:
                     r = future.result(timeout=_SOURCE_CALL_TIMEOUT)
                     if self._is_valid_result(r):
-                        # Normalize dict results to single DataFrame
+                        # Normalize dict results to single DataFrame (preserve symbol + date)
                         if isinstance(r, dict):
-                            dfs = [v for v in r.values() if isinstance(v, pd.DataFrame) and not v.empty]
-                            if dfs:
-                                r = pd.concat(dfs, ignore_index=True)
+                            dfs_with_symbol = []
+                            for sym, sym_df in r.items():
+                                if isinstance(sym_df, pd.DataFrame) and not sym_df.empty:
+                                    # Each symbol's DF has DatetimeIndex; keep symbol info
+                                    sym_copy = sym_df.copy()
+                                    sym_copy["_merge_symbol"] = sym
+                                    dfs_with_symbol.append(sym_copy)
+                            if dfs_with_symbol:
+                                r = pd.concat(dfs_with_symbol)  # keep DatetimeIndex
                         results[src] = r
                 except Exception as e:
                     logger.debug("merge: %s failed: %s", src, e)
@@ -933,6 +939,16 @@ class AutoDataSource(AbstractDataSource):
         final_df = merge_result.df.copy()
         if not final_df.empty:
             final_df["_source"] = merge_result.primary_source
+
+            # 恢复 symbol 列（args[0] 可能是单 symbol 字符串或列表）
+            if "_merge_symbol" in final_df.columns:
+                final_df = final_df.rename(columns={"_merge_symbol": "symbol"})
+            elif "symbol" not in final_df.columns and args:
+                first_arg = args[0]
+                if isinstance(first_arg, str):
+                    final_df["symbol"] = first_arg
+                elif isinstance(first_arg, list) and len(first_arg) > 0:
+                    pass  # 多 symbol 情况在 concat 时已通过 _merge_symbol 处理
 
         self._cache.put(cache_key, final_df)
 

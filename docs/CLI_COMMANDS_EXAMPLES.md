@@ -84,12 +84,12 @@ analysis-v2 data        {meta,fetch,staged,phase1,phase2,qa}
     meta {list-sources,list-providers}
     qa {quality,validate,compare,spot-check,scan}
 analysis-v2 factor      {compute {run,recompute,pool,composite,backfill,api,series,expr}, eval, list, agents, perf, audit}
-analysis-v2 signal      [list] [detect] [scan]
+analysis-v2 signal      {list,detect,scan}
 analysis-v2 backtest    {run,batch,compare,walk-forward,optimize,analyze,risk {volatility,drawdown,size,benchmark},strategy}
-analysis-v2 timing      [scan|live|calibrate|golden|replay]
+analysis-v2 timing      {scan,live,calibrate,golden,replay}
 analysis-v2 research    {weekly,champion-mine,champions-sync,mine,champions,dedup,tear-sheet,report,explore,validate,ensemble,ml,ga-explore,full-run}
 analysis-v2 viz         {chart {equity-curve,ic,ic-distribution,radar,correlation,group-returns,rolling}}
-analysis-v2 audit       [run]
+analysis-v2 audit       {run}
 ```
 
 ## 自动化并发审计（真实耗时 / 退出码）

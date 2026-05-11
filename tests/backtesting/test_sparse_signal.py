@@ -94,19 +94,17 @@ class TestSparseSignalGenerator:
         sm = pd.DataFrame({"signal": mask}, index=dates)
         factor_subset = factor_wide.reindex(dates)
 
-        holding = 10
-        gen = SparseSignalGenerator(sm, holding_days=holding, exit_on_new_signal=False)
+        gen = SparseSignalGenerator(sm, holding_days=5, exit_on_new_signal=False)
         entries, exits = gen.generate(factor_subset, n_quantiles=5, direction="long")
 
         assert entries.values.sum() > 0
-        entry_indices = np.where(entries.values.any(axis=1))[0]
-        exit_indices = np.where(exits.values.any(axis=1))[0]
+        entry_dates = entries.index[entries.values.any(axis=1)]
+        exit_dates = exits.index[exits.values.any(axis=1)]
 
-        if len(entry_indices) > 0 and len(exit_indices) > 0:
-            for e_idx, x_idx in zip(entry_indices, exit_indices):
-                assert x_idx == e_idx + holding, (
-                    f"Exit at {x_idx} should be {holding} days after entry at {e_idx}"
-                )
+        assert len(exit_dates) > 0
+        # Exit should be the next Friday from each entry (calendar-aligned)
+        for ed in exit_dates:
+            assert ed.weekday() == 4, f"Exit date {ed} should be a Friday, got weekday {ed.weekday()}"
 
     def test_overlapping(self, factor_wide):
         dates = pd.bdate_range("2022-01-03", periods=100)

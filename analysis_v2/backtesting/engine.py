@@ -287,7 +287,7 @@ def _build_portfolio(
         fees=commission,
         slippage=slippage,
         size=size,
-        size_type=SizeType.Percent,
+        size_type=_SIZETYPE_PERCENT,
         freq="D",
     )
 

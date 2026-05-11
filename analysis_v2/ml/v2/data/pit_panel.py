@@ -67,37 +67,40 @@ def _supply_close_and_pchg(
             "是" if close_ratio < 0.8 else "否",
         )
 
-    # 加载 market_data 用于 close/pchg（如果可用）
+    # 加载 market_data 用于 close/pchg（只加载 df 中日期范围的目录，加速）
     market_dir = Path(market_data_dir)
-    date_dirs = sorted([d for d in market_dir.iterdir() if d.name.startswith("date=")])
+    date_strs = df["_date_str"].str[:10].unique()  # e.g. "2026-01-05"
+    relevant_dates = sorted(set(date_strs))
+    if len(relevant_dates) > 0:
+        # 只加载相关的日期子目录
+        price_chunks = []
+        for date_str in relevant_dates:
+            date_dir = market_dir / f"date={date_str}"
+            if date_dir.exists():
+                try:
+                    df_price = pd.read_parquet(date_dir, columns=["symbol", "date", "close"])
+                    price_chunks.append(df_price)
+                except Exception:
+                    pass
+        if price_chunks:
+            df_price = pd.concat(price_chunks, ignore_index=True)
+            logger.info(
+                "market_data 加载完成：%d 个日期，%d 行",
+                len(price_chunks),
+                len(df_price),
+            )
+            # 无论 factor data 是否有 close，都用 market_data 补充 close（更可靠）
+            df = _replace_close_with_market_data(df, df_price)
+            df = df.drop(columns=["_date_str"], errors="ignore")
+            return df
 
-    price_chunks = []
-    for date_dir in date_dirs:
-        try:
-            df_price = pd.read_parquet(date_dir, columns=["symbol", "date", "close"])
-            price_chunks.append(df_price)
-        except Exception:
-            pass
-
-    if price_chunks:
-        df_price = pd.concat(price_chunks, ignore_index=True)
-        df_price["date"] = pd.to_datetime(df_price["date"])
-        logger.info(
-            "market_data 加载完成：%d 行，日期范围 %s ~ %s",
-            len(df_price),
-            df_price["date"].min(),
-            df_price["date"].max(),
-        )
-        # 无论 factor data 是否有 close，都用 market_data 补充 close（更可靠）
-        df = _replace_close_with_market_data(df, df_price)
-    elif has_close and close_ratio >= 0.8:
-        # 没有 market_data 但 factor data 有 close，直接计算 pchg
+    # 没有 market_data，看看 factor data 自己的 close
+    if has_close and close_ratio >= 0.8:
         if "pchg" not in df.columns or df["pchg"].isna().sum() > n_total * 0.5:
             df = _compute_pchg(df)
         df = df.drop(columns=["_date_str"], errors="ignore")
         return df
     else:
-        # 没有 close 且没有 market_data
         logger.warning("无 close 数据，跳过 pchg 计算")
         df = df.drop(columns=["_date_str"], errors="ignore")
         return df
@@ -159,6 +162,46 @@ def _replace_close_with_market_data(
         pchg_non_null,
         n_total,
         pchg_non_null / n_total * 100,
+    )
+    return df
+
+
+def _compute_pchg(df: pd.DataFrame) -> pd.DataFrame:
+    """计算周频 pchg（收益率）。
+
+    周频 pchg 定义：每周最后一个交易日，
+    pchg = 本周五收盘 / 上周五收盘 - 1。
+    """
+    if not pd.api.types.is_datetime64_any_dtype(df["date"]):
+        df["date"] = pd.to_datetime(df["date"])
+
+    # 按股票、日期排序
+    df = df.sort_values(["stock_id", "date"]).reset_index(drop=True)
+
+    # 获取周信息
+    df["year"] = df["date"].dt.year
+    df["week"] = df["date"].dt.isocalendar().week.astype(int)
+
+    # 标记每周最后一个交易日
+    last_trading_per_stock_week = df.groupby(["stock_id", "year", "week"])["date"].transform("max")
+    df["_is_week_end"] = df["date"] == last_trading_per_stock_week
+
+    # 日频前收盘收益率
+    df["_daily_pchg"] = df.groupby("stock_id")["close"].pct_change(fill_method=None)
+
+    # 只在每周最后交易日保留 pchg
+    if "pchg" not in df.columns:
+        df["pchg"] = float("nan")
+    df["pchg"] = df["_daily_pchg"].where(df["_is_week_end"])
+
+    # 清理临时列
+    df = df.drop(columns=["year", "week", "_is_week_end", "_daily_pchg"], errors="ignore")
+
+    logger.info(
+        "_compute_pchg: 周频 pchg 非空 %d/%d（%.1f%%）",
+        df["pchg"].notna().sum(),
+        len(df),
+        df["pchg"].notna().mean() * 100,
     )
     return df
 

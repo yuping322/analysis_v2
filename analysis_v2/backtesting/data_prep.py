@@ -10,10 +10,23 @@ logger = logging.getLogger(__name__)
 def prepare_close(ohlcv: pd.DataFrame) -> pd.DataFrame:
     if isinstance(ohlcv.index, pd.MultiIndex):
         if "close" in ohlcv.columns:
-            return ohlcv["close"].unstack(level="symbol")
+            result = ohlcv["close"].unstack(level="symbol")
+            result = result.ffill()
+            result = result.dropna(axis=1, how="all")
+            return result
         return pd.DataFrame()
     if "close" in ohlcv.columns:
-        return ohlcv[["close"]]
+        result = ohlcv[["close"]]
+        result = result.ffill()
+        if isinstance(result, pd.DataFrame):
+            result = result.dropna(axis=1, how="all")
+        return result
+    # Wide DataFrame (date x symbol) — treat as close prices directly.
+    # Forward-fill NaN prices so vectorbt always has a valid price for each cell.
+    if isinstance(ohlcv, pd.DataFrame) and not ohlcv.empty:
+        result = ohlcv.ffill()
+        result = result.dropna(axis=1, how="all")
+        return result
     return ohlcv
 
 
@@ -52,6 +65,11 @@ def align_data(
     common_idx = close.index.intersection(factor.index)
     close = close.loc[common_idx]
     factor = factor.loc[common_idx]
+
+    # Also align columns (symbols) — keep only common symbols between both
+    common_cols = close.columns.intersection(factor.columns)
+    close = close[common_cols]
+    factor = factor[common_cols]
 
     # Normalize both to ns-resolution DatetimeIndex to avoid vectorbt index
     # broadcasting errors when close/factor come from different sources (e.g.

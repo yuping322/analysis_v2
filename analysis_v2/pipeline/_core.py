@@ -21,6 +21,7 @@ class StageStatus(Enum):
 @dataclass
 class TaskResult:
     task_id: str
+    argv: list[str]
     exit_code: int
     elapsed_seconds: float
     output: str
@@ -84,6 +85,7 @@ class Task:
             out = out[: MAX_OUT - 20] + "\n... [truncated]"
         return TaskResult(
             task_id=self.id,
+            argv=self.argv,
             exit_code=exit_code,
             elapsed_seconds=round(elapsed, 3),
             output=out,
@@ -121,9 +123,9 @@ class PipelineResult:
     total_elapsed: float
     failed_count: int
     succeeded_count: int
-    meta: dict = field(default_factory=dict)
+    meta: dict[str, object] = field(default_factory=dict)
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, object]:
         return {
             "pipeline": self.pipeline_name,
             "meta": self.meta,
