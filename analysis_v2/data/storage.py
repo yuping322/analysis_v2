@@ -193,10 +193,7 @@ class StorageDataSource(AbstractDataSource):
                 if not m.any():
                     continue
                 if "adjust" in seg.columns:
-                    if adjust and adjust.lower() == "none":
-                        adj_m = seg["adjust"].astype(str).str.lower().isin(["none", "nan", ""])
-                    else:
-                        adj_m = seg["adjust"] == adjust
+                    adj_m = seg["adjust"] == adjust
                     m = m & adj_m
                     if not m.any():
                         continue

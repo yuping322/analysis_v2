@@ -386,6 +386,10 @@ class DataFetcher:
                 if normalized.empty:
                     continue
                 normalized["adjust"] = adj
+                # 强制规范化 adjust 列：非标准值全部映射为 qfq
+                normalized["adjust"] = normalized["adjust"].apply(
+                    lambda x: x if x in ADJUST_TYPES else "qfq"
+                )
                 all_frames.append(normalized)
             if not all_frames:
                 continue

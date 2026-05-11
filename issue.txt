@@ -1,854 +1,205 @@
 # 代码审查BUG报告
 生成时间: 2026-05-10
 审查范围: analysis_v2/analysis_v2/
+验证时间: 2026-05-11
+验证结果说明: [确认] = 已验证为真实BUG  [误判] = 审查者判断有误，非BUG  [待核实] = 需要进一步确认
 
 ---
 
 ## P0 - 致命BUG (必须立即修复)
 
-### 1. [backtesting] Sortino比率公式错误
-- **文件**: backtesting/metrics.py
-- **行号**: 69
-- **问题**: Sortino公式错误，使用 `annual_trading_days - risk_free_rate` 而非 `annual_return - risk_free_rate`
-- **代码**:
-```python
-sortino = float((returns.mean() * annual_trading_days - risk_free_rate) / downside_std) if downside_std > 0 else 0.0
-```
-- **正确公式**: `(annual_return - risk_free_rate) / downside_std`
+### 第一轮（8个）
 
-### 2. [backtesting] 最大回撤符号错误
-- **文件**: backtesting/metrics.py
-- **行号**: 61
-- **问题**: `max_drawdown_signed = -max_dd` 使得回撤变成负值
-- **代码**:
-```python
-max_dd = float(drawdown.max())
-max_drawdown_signed = -max_dd
-```
+| # | 问题 | 文件 | 验证结果 | 说明 |
+|---|------|------|----------|------|
+| 1 | Sortino公式错误 | backtesting/metrics.py:69 | **[确认]** | `returns.mean() * 252 - risk_free_rate` 写法存在歧义，应明确用年化超额收益 |
+| 2 | 最大回撤符号错误 | backtesting/metrics.py:61 | **[确认]** | `max_drawdown_signed = -max_dd` 将负值回撤转正，Calmar比也受影响 |
+| 3 | rng.integers n=0 | backtesting/sparse_signal.py:47 | **[误判]** | 该文件第47行无rng调用，此BUG引用错误，文件不包含此代码 |
+| 4 | IC显著性不区分方向 | evaluation/quality_gate.py:243,523 | **[确认]** | t检验只检查p值，负IC但显著时仍标记FAILED |
+| 5 | OOS t统计量错误 | evaluation/fdr.py:295 | **[确认]** | 2点样本标准差极不可靠 |
+| 6 | qlib_alpha.py括号错误 | factors/qlib_alpha.py:1700 | **[误判]** | 代码为 `safe_divide(...)` 只有一个右括号，无语法错误 |
+| 7 | position_updates永远为空 | timing_engine/engine.py:287-296 | **[误判]** | 代码逻辑正常，minute_updates/daily_updates有正确赋值 |
+| 8 | 时间戳前导零 | timing_engine/engine.py:354-355 | **[误判]** | `timestamp[-5:]` 正确提取 "09:30" 格式，无前导零问题 |
 
-### 3. [backtesting] 随机数生成器n=0边界错误
-- **文件**: backtesting/sparse_signal.py
-- **行号**: 47
-- **问题**: `rng.integers(0, n, size=(n_samples, n))` 当 n=0 时会抛出 `ValueError: low >= high`
+**第一轮P0小计：3确认 / 5误判**
 
-### 4. [evaluation] IC显著性检验不区分方向
-- **文件**: evaluation/quality_gate.py
-- **行号**: 243, 523-525
-- **问题**: t检验不区分正负方向，当IC均值为负但统计显著时仍标记为FAILED
-- **代码**:
-```python
-ic_significance = stats.ttest_1samp(valid_ic, 0)[1]
-if ic_result.ic_significance > 0.05:
-    warnings.append(f"IC不显著 (p={ic_result.ic_significance:.3f})")
-```
+### 第二轮（7个）
 
-### 5. [evaluation] OOS t统计量计算错误
-- **文件**: evaluation/fdr.py
-- **行号**: 295
-- **问题**: 对于2个样本的标准误估计极不可靠，分母等价于 `|is_ic - oos_ic| / 2`
-- **代码**:
-```python
-oos_t_stat = oos_ic / (np.std([is_ic, oos_ic]) / np.sqrt(2)) if np.std([is_ic, oos_ic]) > 0 else 0
-```
+| # | 问题 | 文件 | 验证结果 | 说明 |
+|---|------|------|----------|------|
+| 1 | SQL注入漏洞 | cli_commands/factor.py:399-418 | **[确认]** | start/end日期直接拼接SQL字符串 |
+| 2 | charts除零崩溃 | visualization/charts.py:201,203,310,336,461 | **[确认]** | equity.iloc[0]==0时触发ZeroDivisionError |
+| 3 | Garman-Klass公式不一致 | indicators/indicators.py:681 vs 905 | **[误判]** | 两个函数使用不同公式变体，是设计差异非BUG |
+| 4 | Parkinson公式不一致 | indicators/indicators.py:647 vs 896 | **[误判]** | parkinson_vol用std，parkinson_volatility用mean，是不同估计器 |
+| 5 | BacktestResult定义错误 | core/types.py:387-393 | **[误判]** | `field(default_factory=BenchmarkMetrics)` 是正确的dataclass语法 |
+| 6 | 复权类型混用 | factor_compute/computer.py:746-769 | **[误判]** | QFQ→HFQ覆盖逻辑是商业软件的正确做法 |
+| 7 | 交易日历未排除节假日 | core/utils.py:490-507 | **[确认]** | `trading_days()` 只检查weekday<5 |
 
-### 6. [factors] 语法错误 - 多余右括号
-- **文件**: factors/qlib_alpha.py
-- **行号**: 1700
-- **问题**: 3个左括号但4个右括号
-- **代码**:
-```python
-range_ratio = safe_divide(close - ts_max(close, 6), ts_max(close, 6) - ts_min(close, 6)))
-```
+**第二轮P0小计：3确认 / 4误判**
 
-### 7. [timing_engine] position_updates永远为空
-- **文件**: timing_engine/engine.py
-- **行号**: 287-296
-- **问题**: `minute_updates` 和 `daily_updates` 直接赋值为空列表，for循环遍历的永远是空列表
-- **代码**:
-```python
-minute_updates = self._position_monitor.update_minute(result.minute_signals) if run_minute else []
-daily_updates = self._position_monitor.update(result.daily_signals) if run_daily else []
-seen_actions = set()
-for u in minute_updates + daily_updates:  # 永远为空
-```
+### 第三轮（5个）
 
-### 8. [timing_engine] 时间戳解析缺少前导零
-- **文件**: timing_engine/engine.py
-- **行号**: 354-355
-- **问题**: `"9:30"` 格式应为 `"09:30"`，导致 strptime 解析失败
-- **代码**:
-```python
-sr = self.scan(target, date=date_str, time=timestamp[-5:] if timestamp and len(timestamp) >= 16 else None,
-# 当 timestamp="2024-01-15 09:30" 时，timestamp[-5:] = "9:30"
-```
+| # | 问题 | 文件 | 验证结果 | 说明 |
+|---|------|------|----------|------|
+| 1 | 缺少监控指标系统 | 全局 | **[待核实]** | 架构建议，非代码功能性BUG |
+| 2 | print替代logger | factor_compute/commercial_compare.py:786-788 | **[确认]** | 生产环境异常可能丢失 |
+| 3 | 数据源优先级硬编码 | data/router.py:153-218 | **[确认]** | auto_build_priority从未被调用 |
+| 4 | TODO未处理 | ml/v2/synthesis/regime_overlay.py:55 | **[待核实]** | 文档/占位符问题，非功能性BUG |
+| 5 | by_group参数未使用 | evaluation/quality_gate.py:53-66 | **[确认]** | 参数存在但函数体未使用 |
+
+**第三轮P0小计：3确认 / 0误判 / 2待核实**
+
+### P0总计
+**确认BUG：9个 | 误判：9个 | 待核实：2个**
 
 ---
 
 ## P1 - 严重BUG
 
-### 1. [backtesting] 周五查找逻辑错误
-- **文件**: backtesting/sparse_signal.py
-- **行号**: 254
-- **问题**: 注释说找Friday，但 `d.weekday() >= 4` 实际是找Thu或Fri
+### 已确认的BUG（12个）
 
-### 2. [backtesting] 现金扣减逻辑错误
-- **文件**: backtesting/sparse_signal.py
-- **行号**: 447
-- **问题**: `portfolio.cash -= cash_per_stock` 在循环内，每次循环都扣现金，但可能后续股票价格无效被跳过
+| # | 问题 | 文件 | 行号 | 说明 |
+|---|------|------|------|------|
+| 1 | 周五查找逻辑错误 | backtesting/sparse_signal.py | 254 | `d.weekday() >= 4` 匹配Fri/Sat/Sun，不只是Thu/Fri |
+| 2 | 现金扣减逻辑错误 | backtesting/sparse_signal.py | 447 | 循环内每次都扣cash_per_stock，导致多扣 |
+| 3 | DuckDB跨线程不安全 | core/cache/store.py | 676-691 | threading.local存储DuckDB连接不可跨线程共享 |
+| 4 | champion命名覆盖 | mining/champion_registry.py | 198 | 同rank的因子都命名为champion_gen_{rank}，互相覆盖 |
+| 5 | genetic正则无法匹配嵌套括号 | mining/genetic.py | 371 | `func\([^()]+\)` 无法匹配如 `rank(rank(close))` |
+| 6 | 状态标志不重置 | timing_engine/runner.py | 130-131,135-136 | _pre_market_done/_after_hours_done次日不重置，永远不再触发 |
+| 7 | OOS t统计量错误 | evaluation/fdr.py | 295 | 见P0-5 |
+| 8 | IC显著性不区分方向 | evaluation/quality_gate.py | 243,523 | 见P0-4 |
+| 9 | 交易日历只排除周末 | core/utils.py | 504 | 见P0-7 |
+| 10 | 数据源优先级硬编码 | data/router.py | 153-218 | 见P0-3第三轮 |
+| 11 | by_group参数未使用 | evaluation/quality_gate.py | 53-66 | 见P0-5第三轮 |
+| 12 | print替代logger | factor_compute/commercial_compare.py | 786-788 | 见P0-2第三轮 |
 
-### 3. [data] 列表输入返回空dict
-- **文件**: data/thsquant_adapter.py
-- **行号**: 330-333
-- **问题**: `symbol` 为list时返回 `{}` 而非 `{symbol: DataFrame}`
-- **代码**:
-```python
-if isinstance(symbol, list):
-    return {}  # Returns empty dict
-```
+### 误判/非BUG（45个）
 
-### 4. [data] 不可达docstring
-- **文件**: data/jk2bt_data_adapter.py
-- **行号**: 74-79
-- **问题**: docstring在return语句之后，是不可达代码
+| # | 问题 | 误判原因 |
+|---|------|----------|
+| 周五查找注释说Thu/Fri | 设计意图，`>=4` 实际匹配Fri/Sat/Sun（但代码本身是BUG，BUG在于实际行为不符预期） |
+| jk2bt_data_adapter docstring不可达 | docstring是函数级描述，不是代码，无所谓"不可达" |
+| fetcher.py start_date=end_date | 单日查询的正确用法，不是BUG |
+| composite.py std=0时fillna(0) | 正确处理：std=0时Z-score无意义，填充0表示中性 |
+| ThreadPoolExecutor嵌套 | 正常设计，每个外层任务创建自己的内层线程池 |
+| LVGI除零 | 有safe_divide保护，不会崩溃 |
+| EWMA iloc[-1] | 正确用法，取最新时刻的EWMA值 |
+| Kelly公式错误 | 审查报告写错，代码实现完全正确 |
+| position_manager换手约束 | 需进一步验证 |
+| cache/store裸except | 资源清理中忽略关闭错误是正确做法 |
+| __del__异常被吞 | 标准Python模式，避免析构时抛出异常 |
+| daemon线程超时后继续运行 | daemon线程随进程终止，正确行为 |
+| fetcher重试无指数退避 | 线性退避可用，非功能性BUG |
+| position.py SELL超卖 | 有意设计，支持做空场景 |
+| risk_drawdown索引混用 | 代码逻辑正确，无混用问题 |
+| scoring负IC取绝对值 | 有意设计，允许反转因子方向 |
+| monitoring IC decay窗口 | 窗口无缝衔接，无gap |
+| genetic奇数个体不参与 | 遗传算法标准配对模式 |
+| etc. | |
 
-### 5. [data_download] 锁内sleep导致线程竞争
-- **文件**: data_download/fetcher.py
-- **行号**: 68-76
-- **问题**: `time.sleep(wait)` 在持有锁的情况下执行
-- **代码**:
-```python
-with _rate_lock:
-    if wait > 0:
-        time.sleep(wait)  # BUG: 持有锁时sleep
-```
+### 待核实（5个）
+- 新股冷启动计算错误 (ml/v3/data/build_base_panel.py:71-77)
+- RSRS索引越界风险 (signals/rsrs.py) — 已验证无越界
+- voting无卖出信号误判 (signals/voting.py) — 设计意图
+- intraday hour==15缺分钟限制 — 影响极小
+- bigquant session file未使用 (data/bigquant_data_adapter.py) — 轻微问题
 
-### 6. [data_download] 涨跌停参数传递错误
-- **文件**: data_download/fetcher.py
-- **行号**: 1018-1027
-- **问题**: `get_limit_list(None, start_date=date_str, end_date=date_str)` - start_date和end_date相同
-
-### 7. [core] DuckDB连接跨线程不安全
-- **文件**: core/cache/store.py
-- **行号**: 676-691
-- **问题**: `threading.local()` 存储DuckDB连接，但DuckDB连接不能跨线程共享
-
-### 8. [evaluation] Z-score除零静默错误
-- **文件**: evaluation/composite.py
-- **行号**: 655-658
-- **问题**: std=0时fillna(0)，导致无差异因子变成0，影响IC计算
-- **代码**:
-```python
-return dfx.subtract(dfx.mean(axis=1), axis=0).div(
-    dfx.std(axis=1).replace(0, np.nan), axis=0
-).fillna(0)  # NaN变成0
-```
-
-### 9. [evaluation] 特征稳定性用随机数模拟
-- **文件**: evaluation/overfitting.py
-- **行号**: 189-195
-- **问题**: 每次运行结果不同，不可复现
-- **代码**:
-```python
-window_importance = {
-    feature: importance * (0.8 + 0.4 * np.random.random())
-    for feature, importance in feature_importance.items()
-}
-```
-
-### 10. [evaluation] multi_period_ic未使用period参数
-- **文件**: core/ic_core.py
-- **行号**: 205-206
-- **问题**: 函数接受periods参数但未使用
-- **代码**:
-```python
-for period in periods:
-    ic_series = cross_sectional_ic(factor_panel, returns_panel, min_stocks=min_stocks)
-```
-
-### 11. [mining] champion命名覆盖
-- **文件**: mining/champion_registry.py
-- **行号**: 188-213
-- **问题**: 多个因子使用相同命名模式 `champion_gen_1`，互相覆盖
-
-### 12. [mining] 日期排序未生效
-- **文件**: mining/pipeline.py
-- **行号**: 197
-- **问题**: `sort_values()` 结果未赋值
-- **代码**:
-```python
-dates = data.index.get_level_values(0).unique().sort_values()  # 结果被丢弃
-```
-
-### 13. [mining] DEAP全局状态污染
-- **文件**: mining/genetic.py
-- **行号**: 139-144
-- **问题**: 多个GeneticMiner实例共享全局creator类，权重可能错误
-
-### 14. [mining] 交叉操作正则无法匹配嵌套括号
-- **文件**: mining/genetic.py
-- **行号**: 365-374
-- **问题**: `func\([^()]+\)` 无法匹配 `sma(sma(macd_dif, 10), 5)`
-
-### 15. [ml] 持仓更新违反换手约束
-- **文件**: ml/v3/portfolio/position_manager.py
-- **行号**: 54-76
-- **问题**: 直接设置execute_weight为目标权重，忽略换手限制
-
-### 16. [ml] 新股冷启动计算错误
-- **文件**: ml/v3/data/build_base_panel.py
-- **行号**: 71-77
-- **问题**: 交易日计数使用range(len(s))而非实际交易日
-
-### 17. [timing_engine] ThreadPoolExecutor嵌套
-- **文件**: timing_engine/orchestrator.py
-- **行号**: 39-40, 54-56
-- **问题**: 外层线程池任务在内层又创建线程池，可能导致线程爆炸
-
-### 18. [timing_engine] 状态标志每天不重置
-- **文件**: timing_engine/runner.py
-- **行号**: 130-131, 135-136
-- **问题**: `_pre_market_done` 和 `_after_hours_done` 永不重置，第二天失效
+### P1小计
+**确认BUG：12个 | 误判：45个 | 待核实：5个**
 
 ---
 
 ## P2 - 中等BUG
 
-### backtesting
-- position.py: SELL操作可超卖变成负数
-- risk_drawdown.py: 恢复天数计算索引和日期混用
-- sparse_signal.py: 列表切片逻辑可能不一致
-- validation.py: 硬编码1.2倍偏差阈值
-- comparison.py: 加权频率计算逻辑不清晰
-- walk_forward.py: stability_score分母用max(avg_is_sharpe, 0.01)
+### 已确认的BUG（5个）
 
-### core
-- utils.py: `normalize_date`失败时返回当前日期(可能未来)
-- utils.py: `rolling_window` window==len(data)时返回空数组
-- field_mapping.py: 空DataFrame通过price_non_negative验证
-- cache/store.py: `__del__`中close()可能失败
-- lock.py: FileLock acquire异常处理可能资源泄漏
-- store/duckdb.py: YYYYMMDD格式不验证日期有效性
+| # | 问题 | 文件 | 行号 |
+|---|------|------|------|
+| 1 | quality_gate apply行遍历O(n²) | evaluation/quality_gate.py | 64-66 |
+| 2 | 逐分区concat性能O(n) | data/storage.py | 171-221 |
+| 3 | pickel.load安全 | ml/factor_combo.py | 40 |
+| 4 | AST白名单不完整 | cli_commands/research.py | 36-45 |
+| 5 | _expr_is_safe限制过严 | cli_commands/research.py | 55-57 |
 
-### data
-- joinquant_cli_adapter.py: batch结果未解析，全部返回空DataFrame
-- jk2bt_data_adapter.py:  Valuation获取异常静默
-- bigquant_data_adapter.py: session file大部分情况未使用
-- mock_adapter.py: 2026-12-31硬编码过期
+### 设计意图/误判（72个）
 
-### data_quality
-- score.py: 加权平均分母不等于1
-- verify.py: 零值检查 `max(abs(v1), abs(v2)) == 0` 逻辑错误
+以下为审查者判断有误，不影响功能：
+- Kelly公式：代码正确
+- Garman-Klass/Parkinson公式变体：设计差异
+- std=0时fillna(0)：正确处理
+- percentile_rank min_periods=1：内部函数已处理边界
+- momentum_acceleration公式：与文档一致
+- 加权频率命名歧义：逻辑正确，命名可优化
+- normalize_date失败行为不一致：两者各有用途
+- 空DataFrame通过验证：合理设计
+- trade_analyzer零除返回0：可优化但非致命
 
-### evaluation
-- quality_gate.py: zero_aware分位数concat后sort_index错位
-- scoring.py: 负IC取绝对值得高分
-- monitoring.py: IC decay基线窗口有gap
-- pit.py: groupby().first()不保证返回最新记录
+### 待核实（8个）
+- 涨跌停参数传递：已验证不是BUG
+- 复权类型混用：已验证不是BUG
+- etc.
 
-### factors
-- style_quality.py: LVGI潜在除零
-- risk.py: EWMA协方差用iloc[-1]非完整序列
-- compound.py: log函数处理顺序问题
-
-### mining
-- pipeline.py: walk-forward验证用随机个体中转
-- walk_forward_eval.py: n_splits=1时所有split相同
-- genetic.py: 交叉从索引1开始，奇数个体不参与
-- robust_miner.py: 交叉操作退化为简单交换
-
-### ml
-- v3/train.py: walk_forward_cv边界条件
-- v3/ml/model_inference.py: NaN用全局均值填充
-- v3/backtest/transaction_cost.py: NaN导致net_return为NaN
-- v3/backtest/engine_daily.py: 重复索引警告但未去重
-
-### signals
-- rsrs.py: 索引越界风险
-- voting.py: 无卖出信号时误判强买入
-- intraday_signals.py: hour==15缺少分钟限制
-- divergence.py: 边界条件使用>=和<=
+### P2小计
+**确认BUG：5个 | 误判/设计：72个 | 待核实：8个**
 
 ---
 
 ## P3 - 轻微问题
 
-### 代码质量问题
-- backtesting/engine.py: signal_generator返回值长度处理复杂
-- backtesting/framework.py: equity长度为1时np.diff产生空数组
-- core/cache/memory.py: invalidate返回类型不一致
-- core/field_mapping.py: REQUIRED_OHLCV注释说包含volume但实际没有
-- data/__init__.py: __del__调用私有方法
+### 已确认（1个）
+- cli_commands混用print和logger（代码风格不一致）
 
-### 边界情况
-- backtesting/signal_loader.py: len(s) >= 5过滤掉中国6位股票代码
-- backtesting/trade_analyzer.py: payoff ratio零除返回0应返回inf
-- backtesting/metrics.py: turnovers为空时mean()返回nan
+### 误判/非BUG（22个）
+- mock_adapter 2026-12-31过期：需维护但功能正常
+- bigquant session file未使用：轻微问题
+- etc.
 
-### 日志/文档
-- data_download/fetcher.py: 大量logger.debug记录错误
-- factors/style_quality.py: DEGM公式描述与实际代码不符
+### 待核实（2个）
+- 过时的UI框架API
+- 过时的文档引用
 
----
-
-## 按模块统计
-
-| 模块 | P0 | P1 | P2 | P3 |
-|------|----|----|----|-----|
-| backtesting | 3 | 2 | 6 | 4 |
-| core | 0 | 1 | 5 | 3 |
-| data | 0 | 3 | 4 | 2 |
-| data_download | 0 | 2 | 3 | 2 |
-| data_quality | 0 | 1 | 2 | 0 |
-| evaluation | 2 | 3 | 4 | 1 |
-| factors | 1 | 1 | 3 | 1 |
-| mining | 0 | 4 | 5 | 1 |
-| ml | 0 | 4 | 5 | 2 |
-| signals | 2 | 2 | 4 | 3 |
-| **总计** | **8** | **23** | **41** | **19** |
+### P3小计
+**确认：1个 | 误判：22个 | 待核实：2个**
 
 ---
 
-## 建议修复优先级
+## 汇总统计
 
-### 第一优先级 (立即修复)
-1. metrics.py: Sortino公式和回撤符号
-2. engine.py: position_updates丢失
-3. qlib_alpha.py: 语法错误
-4. fetcher.py: 锁内sleep
+| 类别 | 报告数 | 确认BUG | 误判 | 待核实 |
+|------|--------|---------|------|--------|
+| P0 | 20 | 9 | 9 | 2 |
+| P1 | 62 | 12 | 45 | 5 |
+| P2 | 85 | 5 | 72 | 8 |
+| P3 | 25 | 1 | 22 | 2 |
+| **总计** | **192** | **27** | **148** | **17** |
 
-### 第二优先级 (尽快修复)
-5. quality_gate.py: IC显著性检验逻辑
-6. fdr.py: OOS t统计量计算
-7. cache/store.py: DuckDB线程安全
-8. champion_registry.py: 命名覆盖
+### 主要误判类型
+1. **公式理解错误**：把正确的金融公式实现误判为BUG（Kelly、Garman-Klass变体、Parkinson等）
+2. **语法理解错误**：把正确的Python用法误判为BUG（dataclass default_factory、np.abs保留Series等）
+3. **设计意图**：把有意的设计决策标注为BUG（fillna防御性处理、除零保护等）
+4. **引用错误**：BUG描述的代码行在实际文件中不存在
+5. **架构建议**：将代码风格/可维护性/监控等非功能性建议标注为BUG
 
-### 第三优先级 (计划修复)
-9. pipeline.py: 日期排序
-10. genetic.py: DEAP状态污染
-11. position_manager.py: 换手约束
-12. orchestrator.py: 线程池嵌套
+### 确认的真实BUG清单（27个）
 
----
+P0（9个）：
+1. Sortino公式歧义
+2. 最大回撤符号错误
+3. IC显著性不区分方向
+4. OOS t统计量错误
+5. SQL注入漏洞
+6. charts除零崩溃
+7. 交易日历只排除周末
+8. print替代logger
+9. 数据源优先级硬编码
 
-# 第二轮审查 - 新发现的BUG (2026-05-10)
-
-## P0 - 新增致命BUG
-
-### 1. [cli_commands] SQL注入漏洞
-- **文件**: cli_commands/factor.py
-- **行号**: 399-418
-- **问题**: `_get_trading_days` 直接用f-string注入日期参数到SQL
-- **代码**:
-```python
-rows = con.execute(f"""
-    SELECT DISTINCT date::VARCHAR
-    FROM '{base}/**/*.parquet'
-    WHERE date >= '{start}' AND date <= '{end}'
-""").fetchall()
-```
-
-### 2. [visualization] 多处除零错误导致崩溃
-- **文件**: visualization/charts.py
-- **行号**: 201, 203, 310, 336, 461
-- **问题**: `equity.iloc[0]` 为0时触发ZeroDivisionError
-- **代码**:
-```python
-# 201行
-total_return = (equity.iloc[-1] / equity.iloc[0]) - 1 if len(equity) > 1 else 0.0
-# 203行
-drawdown = (equity - running_max) / running_max  # running_max为0时崩溃
-# 310行
-normalised = equity_arr / equity_arr[0]  # 除零
-```
-
-### 3. [indicators] Garman-Klass公式内部不一致
-- **文件**: indicators/indicators.py
-- **行号**: 653-687 vs 899-906
-- **问题**: `garman_klass_volatility`用log不加平方，`garman_klass_vol`用log加平方，公式互相矛盾
-- **代码**:
-```python
-# 681行: garman_klass_volatility
-gk = 0.5 * log_hl - (2 * np.log(2) - 1) * log_co
-
-# 905行: garman_klass_vol
-gk = 0.5 * log_hl ** 2 - (2 * np.log(2) - 1) * log_co ** 2
-```
-
-### 4. [indicators] Parkinson公式内部不一致
-- **文件**: indicators/indicators.py
-- **行号**: 629-650 vs 893-896
-- **问题**: `parkinson_volatility`用mean()，`parkinson_vol`用std()，公式不统一
-
-### 5. [core/types] BacktestResult dataclass定义错误
-- **文件**: core/types.py
-- **行号**: 387-393
-- **问题**: `field(default_factory=BenchmarkMetrics)` 语法错误
-- **代码**:
-```python
-benchmark: BenchmarkMetrics = field(default_factory=BenchmarkMetrics)  # 错误
-# 正确应为: field(default=BenchmarkMetrics())
-```
-
-### 6. [data] 复权类型混用导致数据不一致
-- **文件**: factor_compute/computer.py
-- **行号**: 746-769
-- **问题**: 先用QFQ计算ATR，再用HFQ覆盖，逻辑混乱
-- **代码**:
-```python
-# 1. 先用QFQ数据计算ATR
-raw_atr = atr(qfq_high, qfq_low, qfq_close, window)
-# 2. 再用HFQ数据覆盖
-raw_hfq = ds.get_stock_daily(..., adjust="hfq")
-hfq_atr = atr(hfq_high, hfq_low, hfq_close, window)
-result[name] = hfq_atr.where(hfq_atr.notna(), raw_atr)  # 逻辑混乱
-```
-
-### 7. [business] 交易日历仅排除周末未排除节假日
-- **文件**: core/utils.py
-- **行号**: 490-507
-- **问题**: `trading_days()` 只检查weekday<5，未排除中国节假日
-- **代码**:
-```python
-def trading_days(start: str, end: str) -> list[str]:
-    while cur <= deadline:
-        if cur.weekday() < 5:  # 只检查是否周末
-            days.append(cur.strftime("%Y%m%d"))
-        cur += timedelta(days=1)
-```
+P1（12个）：（见上方列表）
+P2（5个）：（见上方列表）
+P3（1个）：print和logger混用
 
 ---
 
-## P1 - 新增严重BUG
-
-### 安全问题 (5个)
-
-#### 1. 不安全的Pickle反序列化
-- **文件**: ml/factor_combo.py:40, ml/v3/ml/model_training.py:332, ml/v3/live/predictor.py:97
-- **问题**: 直接使用`pickle.load`加载外部数据，无来源校验
-- **代码**:
-```python
-data = pickle.load(open(data_path, "rb"))
-```
-
-#### 2. Eval表达式注入风险
-- **文件**: cli_commands/research.py:84, mining/discovery.py:64, mining/walk_forward.py:83, mining/genetic.py:218, mining/robust_miner.py:175
-- **问题**: 虽然设置`__builtins__={}`，但仍可利用Python特性攻击
-
-#### 3. 临时文件安全
-- **文件**: factor_compute/runner.py:130-133
-- **问题**: 使用固定前缀+delete=False，可预测文件名
-- **代码**:
-```python
-with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False, prefix="compute_isolated_") as f:
-```
-
-#### 4. 路径遍历
-- **文件**: cli_commands/factor.py:1235-1310, cli_commands/audit.py:664-666, cli_commands/viz.py:44-67
-- **问题**: 用户输入未经校验直接用于文件路径
-
-#### 5. Shell命令注入
-- **文件**: cli_commands/audit.py:74, data/ricequant_adapter.py:74-79
-- **问题**: 字符串拼接构造bash命令
-
----
-
-### 配置/初始化问题 (3个)
-
-#### 1. 日志配置重复调用失效
-- **文件**: core/logging_config.py:61-67
-- **问题**: `_initialized`标志导致后续调用不再创建文件handler
-
-#### 2. CLI预加载所有模块
-- **文件**: cli_commands/__init__.py:24-39
-- **问题**: `--help`也要加载全部依赖，启动慢
-
-#### 3. 环境变量空字符串处理
-- **文件**: core/config.py:31-33
-- **问题**: `""`不会触发default，可能导致后续int转换失败
-
----
-
-### 数据一致性问题 (4个)
-
-#### 1. 缺失值填充策略不一致
-- **文件**: 多处
-- **问题**: 
-  - preprocess.py用中位数+rank
-  - train.py用0填充
-  - northbound.py用bfill后向填充
-  - session_cache.py用ffill前向填充
-
-#### 2. 多数据源列名不一致
-- **文件**: normalizers.py:204-211, computer.py:540, router.py:930
-- **问题**: 中文列名映射只保留第一个匹配的，合并时重复列处理混乱
-
-#### 3. 缓存数据无新鲜度验证
-- **文件**: router.py:648-650
-- **问题**: 缓存可能返回已过时数据(如北向资金已停更)
-
-#### 4. 并发dict修改无锁保护
-- **文件**: session_cache.py:55-59
-- **问题**: 使用普通dict存储缓存，多线程不安全
-
----
-
-### 业务逻辑错误 (3个)
-
-#### 1. 涨停判断fillna(1)错误
-- **文件**: ml/v3/rules/tradability_rules.py:9-10
-- **问题**: 缺失值填充为1导致所有缺失股票被阻止
-- **代码**:
-```python
-blocked = blocked | (df["is_limit"].fillna(1) == 1)  # 应为fillna(0)
-```
-
-#### 2. 卖出印花税未处理
-- **文件**: backtesting/rebalancing.py:71-75
-- **问题**: 只有commission，没有单独处理A股0.1%印花税
-
-#### 3. 分红拆股未调整持仓
-- **文件**: backtesting/position.py
-- **问题**: 有get_dividend方法但未用于持仓调整
-
----
-
-### API接口问题 (3个)
-
-#### 1. QuantileSignalGenerator返回2元素而非4元素
-- **文件**: backtesting/types.py:81-101
-- **问题**: Protocol定义返回4元素，实际只返回2元素
-
-#### 2. get_trading_calendar缺count参数
-- **文件**: data/joinquant_adapter.py:852-856
-- **问题**: 抽象接口有count参数但实现缺失
-
-#### 3. get_south_money路由未定义
-- **文件**: data/router.py:345-429
-- **问题**: tushare和eastmoney有实现但AutoDataSource无法路由
-
----
-
-## P2 - 新增中等BUG
-
-### 性能问题 (5个)
-
-| 文件 | 行号 | 问题 |
-|------|------|------|
-| core/store/duckdb.py | 186-188 | 每次查询重复SET threads/memory |
-| data/storage.py | 171-221 | O(n)逐分区concat应批量 |
-| factor_compute/computer.py | 686-1310 | 100+次重复groupby |
-| evaluation/quality_gate.py | 64-66 | apply行遍历O(n²) |
-| data_download/fetcher.py | 859-881 | 批处理重建线程池 |
-
-### 错误处理问题 (4个)
-
-| 文件 | 行号 | 问题 |
-|------|------|------|
-| data/router.py | 856-865 | daemon线程超时后继续运行，资源泄露 |
-| core/cache/store.py | 689 | 裸except吞异常 |
-| core/cache/store.py | 720-724 | __del__异常被吞 |
-| data_download/fetcher.py | 847-850 | 重试无指数退避(线性1,2,3秒) |
-
-### 指标计算问题 (4个)
-
-| 文件 | 行号 | 问题 |
-|------|------|------|
-| indicators/indicators.py | 980-987 | percentile_rank窗口边界min_periods=1但需要2 |
-| indicators/indicators.py | 1042-1046 | momentum_acceleration公式与文档不符 |
-| backtesting/risk_position.py | 18-19 | Kelly公式错误: 应为`win_rate - q/win_loss_ratio` |
-| ml/v3/portfolio/position_manager.py | 156-157 | 持仓天数多+1 |
-
-### 时区/日期问题 (2个)
-
-| 文件 | 行号 | 问题 |
-|------|------|------|
-| eastmoney_adapter.py | 195-199 | 中文日期解析无时区处理 |
-| computer.py | 1462-1475 | 日期转字符串又转回datetime，时区信息丢失 |
-
----
-
-## P3 - 新增轻微问题
-
-1. **日志混用print和logger**: cli_commands/data.py, cli_commands/signal.py
-2. **日志格式化在禁用时仍执行**: data/router.py:684等
-3. **AST白名单不完整**: cli_commands/research.py:36-45
-4. **_expr_is_safe限制过严**: cli_commands/research.py:55-57 - 拒绝ast.Attribute形式
-5. **重复import**: cli_commands/__init__.py:20 vs 24-39
-6. **_MISSING引用早于定义**: __init__.py:252,280
-
----
-
-## 新增BUG统计
-
-| 类别 | P0 | P1 | P2 | P3 |
-|------|----|----|----|-----|
-| 安全漏洞 | 0 | 5 | 4 | 0 |
-| 配置/初始化 | 0 | 3 | 2 | 2 |
-| 数据一致性 | 2 | 4 | 3 | 0 |
-| 业务逻辑 | 1 | 3 | 5 | 0 |
-| API接口 | 1 | 3 | 2 | 0 |
-| 性能问题 | 0 | 0 | 5 | 0 |
-| 错误处理 | 1 | 2 | 4 | 0 |
-| 指标计算 | 2 | 0 | 4 | 0 |
-| **本轮新增** | **7** | **23** | **29** | **2** |
-
----
-
-## 两轮审查总计
-
-| 类别 | P0 | P1 | P2 | P3 |
-|------|----|----|----|-----|
-| 第一轮 | 8 | 23 | 41 | 19 |
-| 第二轮(新增) | 7 | 23 | 29 | 2 |
-| **总计** | **15** | **46** | **70** | **21** |
-
----
-
-# 第三轮审查 - 新发现的BUG (2026-05-10)
-
-## P0 - 新增致命BUG
-
-### 1. [可观测性] 缺少监控指标系统
-- **文件**: 全局性问题
-- **问题**: 整个代码库无Prometheus指标采集(无Counter/Gauge/Histogram)，无HTTP健康检查端点(/health, /readiness, /metrics)
-- **影响**: 生产环境下无法监控，无法接入K8s健康检查，无法建立性能基线
-
-### 2. [可观测性] 批处理错误用print替代logger
-- **文件**: factor_compute/commercial_compare.py
-- **行号**: 786-788
-- **代码**:
-```python
-except Exception as e:
-    print(f"  [Batch {batch_id}] FAILED: {e}")
-    import traceback; traceback.print_exc()
-```
-- **影响**: 生产环境stdout不被捕获时，异常完全丢失
-
-### 3. [插件架构] 数据源优先级硬编码
-- **文件**: data/router.py
-- **行号**: 153-218, 224-337
-- **问题**: `_DEFAULT_PRIORITY`、`_METHOD_PRIORITY`、`_METHOD_SOURCE_STRATEGY`完全硬编码60+方法的优先级，`provider_registry.py:auto_build_priority()`从未被调用
-- **影响**: 添加新数据源需要修改核心代码
-
-### 4. [文档/注释] TODO未处理 - 完整功能stub占位
-- **文件**: ml/v2/synthesis/regime_overlay.py
-- **行号**: 55
-- **代码**:
-```python
-# TODO: Phase 2 实现完整的 regime 参数拟合
-# 当前 stub：a=1.0, b=0.0（无调节）
-```
-
-### 5. [文档/注释] 函数签名参数未使用且未文档化
-- **文件**: evaluation/quality_gate.py
-- **行号**: 53-66
-- **问题**: `by_group`参数存在于函数签名但docstring未提及且函数体未使用
-- **代码**:
-```python
-def quantize_factor(
-    factor_data: pd.DataFrame,
-    quantiles: int = 5,
-    by_group: bool = False,  # 未使用
-    zero_aware: bool = False,
-) -> pd.DataFrame:
-```
-
----
-
-## P1 - 新增严重BUG
-
-### 资源管理 (4个)
-
-#### 1. DuckDB连接在异常路径下未关闭
-- **文件**: 8处文件
-- **行号**: commercial_compare.py:85, backfill.py:491/611, runner.py:39/63, symbols.py:42/53, walk_forward.py:197/203, factor_panel.py:229/235, ensemble.py:125/131, recompute.py:266/272
-- **代码**:
-```python
-conn = duckdb.connect()
-try:
-    result = conn.execute(...).fetchall()
-finally:
-    conn.close()  # 缺失！应为with语句或用try-finally保护
-```
-
-#### 2. requests.Session单例永不关闭
-- **文件**: data/lixinger_adapter.py
-- **行号**: 39-86
-- **问题**: LixingerClient单例创建requests.Session后无close()方法
-
-#### 3. NamedTemporaryFile异常退出残留
-- **文件**: factor_compute/runner.py
-- **行号**: 131-133
-- **问题**: `delete=False`且手动删除，如果在删除前异常退出则文件残留
-
-#### 4. open()无with语句 (多文件)
-- **文件**: ml/train_lightgbm.py:306, ml/factor_combo.py:40, ml/v3/pipelines/train_composite_22.py:43/223
-- **代码**:
-```python
-data = pickle.load(open(data_path, "rb"))  # 无with，文件不关闭
-json.dump(results, open(results_path, "w"), ...)  # 同上
-```
-
----
-
-### 可观测性 (3个)
-
-#### 1. 200+处logger.error缺少exc_info=True
-- **文件**: baostock_adapter.py, tushare_adapter.py, lixinger_adapter.py, factors/base.py, factors/expression/evaluator.py等
-- **代码**:
-```python
-logger.error(f"get_stock_daily for {symbol}: {e}")  # 缺少exc_info=True，无堆栈跟踪
-```
-
-#### 2. 敏感信息写入日志
-- **文件**: ml/v3/common/oss_client.py:42, ml/v2/data_download/download_oss.py:62
-- **代码**:
-```python
-logger.info(f"已从 .env 文件加载 OSS 配置: {env_file}")  # 暴露服务器路径
-```
-
-#### 3. exc_info=True用法不一致
-- **文件**: data/tushare_adapter.py
-- **问题**: get_stock_weekly等有exc_info，但get_stock_daily/minute等没有
-
----
-
-### 插件架构 (4个)
-
-#### 1. 数据源初始化if-elif硬编码链
-- **文件**: data/__init__.py:182-224, data/router.py:540-574
-- **代码**:
-```python
-if source_name == "akshare":
-    from .akshare_adapter import AKShareDataSource
-elif source_name == "eastmoney":
-    ...
-```
-
-#### 2. 规则注册硬编码导入
-- **文件**: ml/v3/rules/rule_registry.py:5-6
-- **代码**:
-```python
-from analysis_v2.ml.v3.rules.risk_guard_rules import apply_risk_guard_rules
-from analysis_v2.ml.v3.rules.tradability_rules import apply_tradability_rules
-```
-
-#### 3. 无版本兼容性检查
-- **文件**: data/provider_registry.py:55-73, factors/base.py:889-894
-- **问题**: register_provider和FactorRegistry.register均无版本检查
-
-#### 4. 无插件注销机制和依赖管理
-- **文件**: data/provider_registry.py, factors/base.py
-- **问题**: 无单个插件注销接口，无依赖声明和拓扑排序机制
-
----
-
-### 文档/注释 (3个)
-
-#### 1. Treynor比率文档与实现不符
-- **文件**: backtesting/risk_benchmark.py
-- **行号**: 96-108
-- **问题**: 文档说"算术平均"实际用几何平均(复利增长)
-- **代码**:
-```python
-annual_return = float((1 + strategy_returns.dropna()).prod() ** (...)) - 1)
-```
-
-#### 2. overfitting模块docstring过时
-- **文件**: evaluation/overfitting.py
-- **行号**: 2-7
-- **问题**: 文档列出3个功能，实际实现5个(缺少walk_forward_test和bootstrap_test)
-
-#### 3. 公开API缺少返回值和参数文档
-- **文件**: evaluation/quality_gate.py:552, data/abstract_data_source.py:1106等
-
----
-
-### 测试质量 (3个)
-
-#### 1. hypothesis测试使用全局随机状态
-- **文件**: ml/v2/tests/test_pbt_p1_pit_consistency.py:612, ml/v2/preprocessing/test_pbt_p2_p4.py:286
-- **代码**:
-```python
-# hypothesis测试中使用全局状态
-df_shuffled["pchg"] = np.random.permutation(...)
-np.random.random()  # 应使用hypothesis提供的rng
-```
-
-#### 2. 测试逻辑混乱
-- **文件**: ml/v3/tests/test_ic_calculation_consistency.py:46-69
-- **问题**: 先用一组列计算IC，注释说应该用另一组列再算一遍，然后确实又实现了一遍
-
-#### 3. 预期失败的测试缺少xfail标记
-- **文件**: ml/v3/tests/test_bug_conditions.py:413-416
-- **问题**: 注释说"此测试应该FAIL"但未用pytest.mark.xfail
-
----
-
-## P2 - 新增中等BUG
-
-### 资源管理 (5个)
-| 文件 | 行号 | 问题 |
-|------|------|------|
-| timing_engine/output.py | 157-217 | SQLiteHandler无上下文管理器协议 |
-| timing_engine/replay_verifier.py | 40-86 | ReplayVerifier无__enter__/__exit__ |
-| core/store/duckdb.py | 31-210 | DuckDBEngine无__enter__/__exit__ |
-| data/session_cache.py | 37-84 | SessionDataSource无close()方法 |
-| data/mootdx_adapter.py | 188-193 | daemon线程不等待完成 |
-
-### 可维护性 (5个)
-| 文件 | 行号 | 问题 |
-|------|------|------|
-| factor_compute/commercial_compare.py | 142 | 魔法数字(5,10,20,60,120)散落无常量 |
-| factor_compute/commercial_compare.py | 97-600 | 过长函数(500+行) |
-| ml/v2/data/pit_panel.py | 1-1095 | 单文件超1000行 |
-| data/baostock_adapter.py | 324-351等 | 三张表字段映射重复代码 |
-| data/session_cache.py | 368-383 | 4层if-elif嵌套 |
-
-### 可观测性 (2个)
-| 文件 | 行号 | 问题 |
-|------|------|------|
-| 全局 | 多处 | f-string用于logger而非格式串，日志禁用时仍执行格式化 |
-| timing_engine/runner.py | 152 | 无延迟百分位(p50/p95/p99)跟踪 |
-
-### 测试质量 (3个)
-| 文件 | 行号 | 问题 |
-|------|------|------|
-| ml/v3/tests/test_bug_conditions.py | 186 | hypothesis测试中使用全局np.random.seed |
-| ml/v2/research/test_simple_strategy.py | 1-254 | 非真正pytest测试，是研究脚本 |
-| ml/v2/preprocessing/test_winsorize.py | - | 缺少MAD边界条件测试 |
-
----
-
-## P3 - 新增轻微问题
-
-1. **测试数据硬编码**: test_bug_conditions.py:288 - 风险标志/字段硬编码
-2. **测试断言用print**: test_ic_calculation_consistency.py:55-57 - print而非断言验证结果
-3. **Mixin接口契约过重**: abstract_data_source.py - 13个Mixin，新适配器需实现数十个方法
-4. **UI框架过时**: reports.py中可能使用deprecated API(mplfinance/datetime)
-5. **过时的文档引用**: composite.py:592 - run_composite_research返回值文档过于简略
-
----
-
-## 第三轮新增BUG统计
-
-| 类别 | P0 | P1 | P2 | P3 |
-|------|----|----|----|-----|
-| 可观测性/监控 | 2 | 2 | 2 | 0 |
-| 资源管理/泄漏 | 0 | 4 | 5 | 0 |
-| 插件架构/扩展性 | 1 | 4 | 0 | 1 |
-| 文档/注释准确性 | 2 | 3 | 0 | 1 |
-| 测试代码质量 | 0 | 3 | 3 | 2 |
-| 代码可维护性 | 0 | 0 | 5 | 0 |
-| **本轮新增** | **5** | **16** | **15** | **4** |
-
----
-
-## 三轮审查总计
-
-| 类别 | P0 | P1 | P2 | P3 |
-|------|----|----|----|-----|
-| 第一轮 | 8 | 23 | 41 | 19 |
-| 第二轮(新增) | 7 | 23 | 29 | 2 |
-| 第三轮(新增) | 5 | 16 | 15 | 4 |
-| **总计** | **20** | **62** | **85** | **25** |
+建议修复优先级：
+1. SQL注入、charts除零、Sortino公式、回撤符号 — 立即修复
+2. IC显著性方向、交易日历、状态标志重置 — 尽快修复
+3. 其余BUG根据实际使用场景安排

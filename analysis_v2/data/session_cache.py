@@ -157,6 +157,10 @@ class SessionDataSource:
             except Exception as e:
                 logger.debug("Failed to merge turnover_rate: %s", e)
 
+        # 强制规范化 adjust 列：非标准值全部映射为 qfq
+        if "adjust" in df.columns:
+            df["adjust"] = df["adjust"].apply(lambda x: x if x in ("qfq", "hfq", "none") else "qfq")
+
         df = df.drop_duplicates(subset=["symbol", "date", "adjust"], keep="last")
 
         if df.empty:
