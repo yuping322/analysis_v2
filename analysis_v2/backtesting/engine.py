@@ -299,7 +299,8 @@ def _extract_core_metrics(
     sharpe = _safe_stat(stats, "Sharpe Ratio", 0.0)
     max_dd = _safe_stat(stats, "Max Drawdown [%]", 0.0) / 100.0
     win_rate_val = _safe_stat(stats, "Win Rate [%]", np.nan)
-    trades_count = int(round(_safe_stat(stats, "Total Trades", 0)))
+    # Use "Total Closed Trades" (integer) over "Total Trades" (fractional = avg open positions)
+    trades_count = int(round(_safe_stat(stats, "Total Closed Trades", 0)))
     volatility = _safe_stat(stats, "Annualized Volatility", 0.0)
     calmar = _safe_stat(stats, "Calmar Ratio", 0.0)
 

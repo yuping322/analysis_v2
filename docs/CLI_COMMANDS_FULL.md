@@ -1,169 +1,474 @@
-# Analysis V2 命令大全（全流程）
+# Analysis V2 CLI 命令完整参考
 
-> 基于当前仓库 CLI 结构整理，并补充 **2026-05-09** 在本机一次 **10 线程并发** 抽样跑通记录。  
-> 历史示例见 [`CLI_COMMANDS_EXAMPLES.md`](CLI_COMMANDS_EXAMPLES.md)（部分子命令层级已迁移，以本文与 `analysis-v2 <域> --help` 为准）。
-
-## 快速开始
-
-- **入口**：安装后使用 `analysis-v2`；开发时等价于 `python -m analysis_v2.cli`。
-- **根帮助**：`analysis-v2 --help`  
-- **七域**：`data` · `factor` · `signal` · `backtest` · `timing` · `research` · `viz`
-
-## 推荐全流程（数据 → 因子 → 评测 → 信号 → 回测 → 研究/可视化）
-
-下列顺序适合大多数研究闭环（可按需删减）。
-
-1. **发现可用数据源**  
-   `analysis-v2 data meta list-sources`  
-   `analysis-v2 data meta list-providers`
-
-2. **拉取行情/财务等（按场景选 `--type`）**  
-   - 日线：`analysis-v2 data fetch --type daily --symbols 600000.SH --start 2025-01-02 --end 2025-01-20`  
-   - 估值 / 财务 / 指数 / 资金流：`--type valuation|financial|index|moneyflow`（其余参数同上）  
-   - 适配器抽样连通：`analysis-v2 data fetch --test`（**可能因网络/代理极慢**，未纳入默认审计）
-
-3. **数据质量（可选）**  
-   `analysis-v2 data qa quality`  
-   `analysis-v2 data qa validate --mode daily`  
-   `analysis-v2 data qa compare --symbol 600000.SH --count 5`  
-   `analysis-v2 data qa spot-check --mode quick`  
-   `analysis-v2 data qa scan --latest-only`
-
-4. **因子：注册发现、离线计算、表达式、API/时序**  
-   `analysis-v2 factor list --categories`  
-   `analysis-v2 factor list --status` / `--cache` / `--audit`  
-   `analysis-v2 factor compute run --date YYYY-MM-DD --symbols 600000.SH --fast`  
-   `analysis-v2 factor compute pool` · `composite` · `recompute` · `backfill`（见 `factor compute --help`）  
-   `analysis-v2 factor compute expr functions`  
-   `analysis-v2 factor compute expr compile "MA(CLOSE,5) / MA(CLOSE,10) - 1"`  
-   `analysis-v2 factor compute api --symbols 600000.SH --factors rsi_14 --start ... --end ...`  
-   `analysis-v2 factor compute series --name rsi_14 --symbol 600000.SH --end ... --count 5`
-
-5. **因子评测**  
-   `analysis-v2 factor eval ic --factors rsi_14 --start ... --end ... --quick`  
-   `analysis-v2 factor eval stability`  
-   `analysis-v2 factor eval validate --check-type default|comprehensive|mapping|...`（见 `--help`）  
-   `analysis-v2 factor eval compare <日期...>`  
-   `analysis-v2 factor eval diff --dates ...` 或 `--all`  
-   `analysis-v2 factor eval full`（重，见环境变量 `CLI_AUDIT_FULL_COMPARE`）
-
-6. **信号**  
-   `analysis-v2 signal list`  
-   `analysis-v2 signal detect --name rsi_signal --symbol 600000.SH --end ...`  
-   `analysis-v2 signal scan --symbol 600000.SH --name rsi_signal --end ...`
-
-7. **回测与风控**  
-   - 单因子：`analysis-v2 backtest run --factor rsi_14 --symbols 600000.SH --start ... --end ...`  
-     - 注意：CLI 中 `--output-dir` **默认** 为 `data_cache/temp`（见 `backtest run --help`），与部分错误提示里的 `data_cache/temp/backtest` 不一定一致；若要与风险/可视化子命令约定路径统一，请 **显式** `--output-dir data_cache/temp/backtest`。  
-   - 批量 / 对比 / 步进：`backtest batch` · `compare` · `walk-forward`  
-   - 组合优化：`backtest optimize --method mean_variance|risk_parity|black_litterman --returns <csv>`  
-   - 风控：`backtest risk volatility|drawdown|size|benchmark --returns <csv 或 result json>`  
-   - 持仓分析：`backtest analyze --holdings <csv>`  
-   - 策略列表：`backtest strategy --list`
-
-8. **择时引擎**  
-   `timing scan` · `timing live` · `timing calibrate` · `timing golden` · `timing replay`
-
-9. **研究与报告**  
-   `research weekly` · `research explore` · `research validate` · `research ensemble` · `research ml`  
-   `research champion-mine` · `research champions-sync` · `research mine` · `research champions` · `research dedup`  
-   `research full-run` · `research tear-sheet` · `research report`
-
-10. **可视化**  
-    `analysis-v2 viz chart equity-curve --input <result.json> --output out.png [--factor ...]`  
-    子命令：`equity-curve` · `ic` · `ic-distribution` · `radar` · `correlation` · `group-returns` · `rolling`
-
-## 子命令树（速查）
-
-```
-analysis-v2 data [meta list-sources|list-providers] [fetch] [qa quality|validate|compare|spot-check|scan]
-analysis-v2 factor [list] [compute run|recompute|pool|composite|backfill|api|series|expr ...] [eval ic|stability|validate|compare|diff|full]
-analysis-v2 signal [list] [detect] [scan]
-analysis-v2 backtest [run|batch|compare|walk-forward|optimize|analyze|risk|strategy]
-analysis-v2 timing [scan|live|calibrate|golden|replay]
-analysis-v2 research [weekly|champion-mine|champions-sync|mine|champions|dedup|tear-sheet|report|explore|validate|ensemble|ml|full-run]
-analysis-v2 viz chart [equity-curve|ic|...]
-```
-
-## 自动化并发审计（真实耗时 / 退出码）
-
-本仓库提供脚本：`scripts/run_cli_full_audit.py`。  
-- **Phase 0**：顺序执行预检回测（生成下游所需的收益与 JSON）。  
-- **Phase 1**：**10 个工作线程** 并发跑数据/因子/信号/回测/研究等用例（调度上等价于把命令拆给 10 路子进程/子任务并行；与在 Cursor 里开多个 Agent 分片执行相比，脚本方案共享同一解释器环境与缓存，更利于结果可复现）。  
-- **Phase 2**：顺序执行依赖 Phase 0 产物的命令（风控、可视化、`timing golden`、`research report` 等）。
-
-环境变量（扩展用例）：
-
-| 变量 | 作用 |
-|------|------|
-| `CLI_AUDIT_CMD_TIMEOUT` | 单命令超时秒数（默认 600，本次记录为 420） |
-| `CLI_AUDIT_DATA_FETCH_TEST` | `1` 时加入 `data fetch --test` |
-| `CLI_AUDIT_INCLUDE_HEAVY` | `1` 时加入 GA / `full-run` / 因子池等重任务 |
-| `CLI_AUDIT_INCLUDE_SLOW` | `1` 时加入 `spot-check` / `eval stability` / `timing scan` / `research ensemble` 等长耗时 |
-| `CLI_AUDIT_FULL_COMPARE` | `1` 时加入 `factor eval full` |
-
-详细 stdout/stderr：**`docs/cli_audit_results.json`**。
-
-### 本次跑通原始记录
-
-- **记录时间**: 2026-05-09 15:23 UTC
-- **仓库路径**: `/Users/fengzhi/Downloads/git2/analysis_v2`
-- **并发**: Phase 1 使用 `10` 个线程并行
-- **单命令超时**: 420s
-- **可选扩展**: include_heavy=False, include_slow=False, data_fetch_test=False, full_compare=False
-
-以下表格为本次实际执行的真实耗时与退出码（详细 stdout/stderr 见 `docs/cli_audit_results.json`）。命令列已折合为 `analysis-v2 …` 形式（与 `python -m analysis_v2.cli …` 等价）。
-
-| 用例 ID | 命令 | 耗时(s) | exit |
-|---------|------|---------|------|
-| `00_preflight_backtest` | `analysis-v2 backtest run --factor rsi_14 --symbols 600000.SH --start 2025-01-01 --end 2025-03...` | 12.826 | 0 |
-| `backtest_analyze_holdings` | `bash -lc 'cd /Users/fengzhi/Downloads/git2/analysis_v2 && HOLD=/Users/fengzhi/Downloads/git2/...` | 27.865 | 0 |
-| `backtest_batch` | `analysis-v2 backtest batch --factors rsi_14,ma_5 --symbols 600000.SH --start 2025-01-01 --end...` | 33.142 | 0 |
-| `backtest_compare` | `analysis-v2 backtest compare --factor1 rsi_14 --factor2 ma_5 --symbols 600000.SH --start 2025...` | 32.896 | 0 |
-| `backtest_optimize` | `analysis-v2 backtest optimize --method risk_parity --returns data_cache/temp/backtest/rsi_14_...` | 11.917 | 0 |
-| `backtest_risk_drawdown` | `analysis-v2 backtest risk drawdown --returns data_cache/temp/backtest/rsi_14_returns.csv` | 19.812 | 0 |
-| `backtest_risk_volatility` | `analysis-v2 backtest risk volatility --returns data_cache/temp/backtest/rsi_14_returns.csv` | 12.318 | 0 |
-| `backtest_strategy_list` | `analysis-v2 backtest strategy --list` | 6.53 | 0 |
-| `backtest_walk_forward` | `analysis-v2 backtest walk-forward --factor rsi_14 --symbols 600000.SH --train 30 --test 10 --...` | 26.398 | 0 |
-| `data_fetch_daily` | `analysis-v2 data fetch --type daily --symbols 600000.SH --start 2025-01-02 --end 2025-01-20` | 9.111 | 0 |
-| `data_meta_list_providers` | `analysis-v2 data meta list-providers` | 3.74 | 0 |
-| `data_meta_list_sources` | `analysis-v2 data meta list-sources` | 3.48 | 0 |
-| `data_qa_compare` | `analysis-v2 data qa compare --symbol 600000.SH --count 5` | 21.445 | 0 |
-| `data_qa_quality` | `analysis-v2 data qa quality --samples 2` | 274.913 | 0 |
-| `data_qa_scan` | `analysis-v2 data qa scan --latest-only` | 8.772 | 0 |
-| `data_qa_validate` | `analysis-v2 data qa validate --mode daily` | 272.244 | 0 |
-| `factor_compute_api` | `analysis-v2 factor compute api --symbols 600000.SH --factors rsi_14 --start 2025-01-01 --end ...` | 19.178 | 0 |
-| `factor_compute_backfill_dryrun` | `analysis-v2 factor compute backfill --mode raw --dry-run --start 2025-01-01 --end 2025-01-10` | 6.273 | 0 |
-| `factor_compute_expr_compile` | `analysis-v2 factor compute expr compile 'MA(CLOSE,5) / MA(CLOSE,10) - 1'` | 6.722 | 0 |
-| `factor_compute_expr_functions` | `analysis-v2 factor compute expr functions` | 7.42 | 0 |
-| `factor_compute_series` | `analysis-v2 factor compute series --name rsi_14 --symbol 600000.SH --end 2025-05-05 --count 5` | 10.831 | 0 |
-| `factor_eval_diff` | `analysis-v2 factor eval diff --all` | 10.23 | 0 |
-| `factor_eval_ic` | `analysis-v2 factor eval ic --factors rsi_14 --start 2025-05-01 --end 2025-05-10 --quick` | 60.455 | 0 |
-| `factor_eval_validate` | `analysis-v2 factor eval validate --check-type mapping --mode mock --date 2024-01-15` | 2.333 | 0 |
-| `factor_list_categories` | `analysis-v2 factor list --categories` | 6.902 | 0 |
-| `factor_list_status` | `analysis-v2 factor list --status` | 7.278 | 0 |
-| `research_champions` | `analysis-v2 research champions --top 5` | 6.958 | 0 |
-| `research_champions_sync` | `analysis-v2 research champions-sync` | 7.212 | 0 |
-| `research_dedup` | `analysis-v2 research dedup --threshold 0.8 --date 2025-01-15` | 7.526 | 0 |
-| `research_explore_dryrun` | `analysis-v2 research explore --dry-run` | 7.408 | 0 |
-| `research_report` | `analysis-v2 research report --input data_cache/temp/backtest/rsi_14_result.json --output data...` | 5.516 | 0 |
-| `research_tear_sheet` | `analysis-v2 research tear-sheet --factor rsi_14 --start 2025-01-01 --end 2025-03-01 --output ...` | 6.717 | 0 |
-| `signal_detect` | `analysis-v2 signal detect --name rsi_signal --symbol 600000.SH --end 2025-05-05` | 7.945 | 0 |
-| `signal_list` | `analysis-v2 signal list --json` | 5.59 | 0 |
-| `signal_scan` | `analysis-v2 signal scan --symbol 600000.SH --name rsi_signal --end 2025-05-05` | 8.71 | 0 |
-| `timing_calibrate_quick` | `analysis-v2 timing calibrate --symbol 600000.SH --quick --output data_cache/temp/calibration` | 11.32 | 0 |
-| `timing_golden` | `analysis-v2 timing golden --input data_cache/temp/calibration/pipeline_result.json --output d...` | 5.155 | 0 |
-| `timing_replay` | `analysis-v2 timing replay --symbol 600000.SH --date 2025-01-02 --max-ticks 50` | 154.817 | 0 |
-| `viz_equity_curve` | `analysis-v2 viz chart equity-curve --input data_cache/temp/backtest/rsi_14_result.json --outp...` | 5.495 | 0 |
+> 生成时间: 2026-05-11
+> 框架版本: analysis-v2 (4层架构量化研究框架)
+> 文档分支已更新: `factor` 命令迁移至 `factor_compute/cli/`（Phase 1 重构），`audit` 命令迁移至 `pipeline/audit/`（Phase 2 重构）
 
 ---
 
-## 维护备注（本次文档相关代码修正）
+## 目录
 
-- **`data qa compare`**：CLI 与 `compare_sources_cli` 名称不一致已对齐，避免 `unexpected keyword argument 'method'`。  
-- **`research report`**：从 JSON 恢复 `BacktestResult` 再生成 Markdown。  
-- **`research tear-sheet`**：`all_factors_ic.csv` 存在但损坏时不再导致崩溃。
+- [1. 根命令](#1-根命令)
+- [2. data（Layer 0）](#2-datalayer-0)
+- [3. factor（Layer 1）](#3-factorlayer-1)
+- [4. signal（Layer 2）](#4-signallayer-2)
+- [5. backtest（Layer 2）](#5-backtestlayer-2)
+- [6. timing（Layer 2）](#6-timinglayer-2)
+- [7. research（Layer 3）](#7-researchlayer-3)
+- [8. viz（Layer 3）](#8-vizlayer-3)
+- [9. audit（Layer 3 — 新 Pipeline 抽象）](#9-auditlayer-3--新-pipeline-抽象)
 
 ---
 
-*文档版本随 CLI 演进更新；若与行为不一致，请以 `analysis-v2 --help` 及源码 `analysis_v2/cli_commands/*.py` 为准。*
+## 1. 根命令
+
+```
+usage: analysis-v2 [-h] [--log-dir LOG_DIR] [--verbose]
+                   {factor,audit,data,signal,backtest,timing,research,viz} ...
+
+量化分析与因子研究命令行工具 | 4层架构: data→factor→signal→backtest/timing→research→viz
+
+positional arguments:
+  {factor,audit,data,signal,backtest,timing,research,viz}
+    factor              因子管理：列出/计算/评估/验证/回填
+    audit               并发 CLI 审计/自检工具（Layer 3 新 Pipeline 抽象）
+    data                数据相关命令：[meta] 发现 | [fetch] 拉数 | [qa] 质量
+    signal              信号检测：列出/检测/扫描信号
+    backtest            回测/组合/风控/策略
+    timing              择时引擎：扫描/实盘/校准/回放
+    research            研究挖掘：周度管道 / 遗传挖掘 / 报告
+    viz                 可视化：图表生成
+
+options:
+  -h, --help            show this help message and exit
+  --log-dir LOG_DIR     per-run 日志目录路径（默认不写文件）
+  --verbose             DEBUG 级别日志
+```
+
+---
+
+## 2. data（Layer 0）
+
+### data meta list-sources
+
+```
+Available data adapters (13):
+  - AKShareDataSource
+  - BaoStockDataSource
+  - BigQuantDataSource
+  - EFinanceDataSource
+  - EastMoneyDataSource
+  - JoinQuantDataSource
+  - LixingerDataSource
+  - MockDataSource
+  - MootdxDataSource
+  - RiceQuantDataSource
+  - THSQuantDataSource
+  - TickFlowDataSource
+  - TushareDataSource
+```
+
+### data fetch
+
+```
+usage: analysis-v2 data fetch [-h] [--json]
+                              [--type {daily,valuation,financial,index,moneyflow}]
+                              [--symbols SYMBOLS] [--source SOURCE]
+                              [--start START] [--end END] [--timeout TIMEOUT]
+                              [--test]
+
+  --type {daily,valuation,financial,index,moneyflow}
+                        数据类型
+  --symbols SYMBOLS     股票代码，逗号分隔
+  --source SOURCE       数据源名称
+  --start START         起始日期
+  --end END             截止日期
+  --timeout TIMEOUT     数据源调用超时(秒)，默认10
+  --test                测试所有适配器连通性（无需其他参数）
+```
+
+### data qa
+
+```
+usage: analysis-v2 data qa [-h] [--json]
+                           {quality,validate,compare,spot-check,scan} ...
+
+  quality             五维数据质量评分卡
+  validate            数据质量定时校验
+  compare             多源交叉对比
+  spot-check          随机数据抽查
+  scan                扫描所有表的 null 率
+```
+
+---
+
+## 3. factor（Layer 1）
+
+> **重构说明**：因子相关命令已从 `cli_commands/factor.py`（1633行）迁移至 `factor_compute/cli/`（Layer 1）。CLI 层仅保留薄适配器，所有业务逻辑在下层模块。
+
+### factor
+
+```
+usage: analysis-v2 factor [-h] [--json]
+                          {compute,eval,list,agents,perf,audit} ...
+
+  compute             计算因子
+  eval                评估因子
+  list                列出因子（--cache 查看缓存, --audit 审计注册）
+  agents              并发启动多个子Agent并行计算因子
+  perf                因子计算性能基准测试
+  audit               因子审计报告
+```
+
+### factor list
+
+```
+usage: analysis-v2 factor list [-h] [--categories] [--category CATEGORY]
+                               [--cache] [--audit] [--date DATE]
+                               [--start START] [--end END] [--symbols SYMBOLS]
+                               [--factors FACTORS] [--status] [--json]
+
+  --categories         按分类列出
+  --category CATEGORY  指定分类
+  --cache              查看缓存因子
+  --audit              审计注册/别名/parquet 状态
+  --date DATE          缓存/审计日期
+  --start START        缓存日期范围起始
+  --end END            缓存日期范围结束
+  --symbols SYMBOLS    缓存股票过滤, 逗号分隔
+  --factors FACTORS    缓存因子过滤, 逗号分隔
+  --status             缓存状态概览
+```
+
+### factor compute
+
+```
+usage: analysis-v2 factor compute [-h]
+                                  {run,recompute,pool,composite,backfill,api,series,expr}
+                                  ...
+
+  run                 离线批量计算
+  recompute           增量补算缺失因子列
+  pool                因子池：向量化算90+因子+IC评估
+  composite           因子组合：聚类去重+枚举寻优
+  backfill            回填因子（--mode 选择策略）
+  api                 FactorAPI实时查询
+  series              单因子时序
+  expr                表达式引擎 (compile/compute/functions)
+```
+
+### factor compute expr
+
+```
+usage: analysis-v2 factor compute expr [-h] [--symbol SYMBOL] [--end END]
+                                       [--count COUNT]
+                                       {compile,compute,functions} [formula]
+
+  compile             编译公式（验证 AST 白名单）
+  compute             计算表达式（需 --symbol）
+  functions           列出所有可用函数
+```
+
+### factor compute backfill
+
+```
+usage: analysis-v2 factor compute backfill [-h]
+                                           [--mode {raw,sequential,batch,financial,complete,vectorized}]
+                                           [--start START] [--end END]
+                                           [--date DATE]
+                                           [--dates DATES [DATES ...]]
+                                           [--all-month ALL_MONTH]
+                                           [--all-dates]
+                                           [--batch-size BATCH_SIZE]
+                                           [--workers WORKERS] [--no-preload]
+                                           [--dry-run] [--retries RETRIES]
+
+  --mode {raw,sequential,batch,financial,complete,vectorized}
+                        回填策略: raw=默认回填, sequential=逐日期, batch=按股票分批,
+                        financial=只补财务, complete=补齐parquet, vectorized=向量化财务
+  --start START         起始日期 YYYY-MM-DD
+  --end END             结束日期 YYYY-MM-DD
+  --dry-run             只预览，不执行
+```
+
+### factor eval
+
+```
+usage: analysis-v2 factor eval [-h]
+                               {validate,ic,stability,compare,diff,full} ...
+
+  validate            因子校验（--check-type 选择类型）
+  ic                  IC评估打分
+  stability           多年滚动IC_IR稳定性分析
+  compare             分批并发算因子 + 与商业数据对比
+  diff                对比A/B两套因子数据质量
+  full                全面因子对比（我方 vs 商业 CSV），含 Markdown 报告
+```
+
+---
+
+## 4. signal（Layer 2）
+
+```
+usage: analysis-v2 signal [-h] [--json] {list,detect,scan} ...
+
+  list              列出所有信号
+  detect            检测单个信号
+  scan              扫描标的上的所有信号
+```
+
+---
+
+## 5. backtest（Layer 2）
+
+```
+usage: analysis-v2 backtest [-h] [--json] [--verbose]
+                            {run,batch,compare,walk-forward,optimize,analyze,risk,strategy}
+                            ...
+
+  run                 单因子回测
+  batch               批量回测
+  compare             因子对比
+  walk-forward        步进优化回测
+  optimize            组合优化
+  analyze             组合分析
+  risk                风控分析
+  strategy            策略管理
+```
+
+### backtest run
+
+```
+usage: analysis-v2 backtest run [-h] --factor FACTOR [--symbols SYMBOLS]
+                                [--start START] [--end END]
+                                [--benchmark BENCHMARK]
+                                [--n-quantiles N_QUANTILES]
+                                [--direction {long,short,both}]
+                                [--commission COMMISSION] [--capital CAPITAL]
+                                [--output-dir OUTPUT_DIR]
+```
+
+### backtest risk
+
+```
+usage: analysis-v2 backtest risk [-h] [--returns RETURNS]
+                                 [--benchmark-csv BENCHMARK]
+                                 {volatility,drawdown,size,benchmark}
+
+  volatility          波动率分析
+  drawdown            回撤分析
+  size                规模分析
+  benchmark           基准对比
+```
+
+### backtest optimize
+
+```
+usage: analysis-v2 backtest optimize [-h]
+                                     [--method {mean_variance,risk_parity,black_litterman}]
+                                     [--returns RETURNS]
+                                     [--constraints CONSTRAINTS]
+```
+
+---
+
+## 6. timing（Layer 2）
+
+```
+usage: analysis-v2 timing [-h] {scan,live,calibrate,golden,replay} ...
+
+  scan                单次扫描
+  live                持续扫描（实盘）
+  calibrate           信号校准流水线 (collect → calibrate → golden)
+  golden              从校准结果(pipeline_result.json)生成引擎配置(golden_config.json)
+  replay              回放验证
+```
+
+### timing calibrate
+
+```
+usage: analysis-v2 timing calibrate [-h] [--symbol SYMBOL] [--days DAYS]
+                                    [--quick] [--output OUTPUT]
+
+  --quick              快速测试 (5天)
+  --output OUTPUT      输出目录
+```
+
+### timing golden
+
+```
+usage: analysis-v2 timing golden [-h] [--input INPUT] [--output OUTPUT]
+                                 [--use-default]
+  --input INPUT    校准结果路径 (默认 data_cache/temp/calibration/pipeline_result.json)
+  --output OUTPUT  输出路径 (默认 data_cache/golden_config.json)
+```
+
+---
+
+## 7. research（Layer 3）
+
+```
+usage: analysis-v2 research [-h] [--json]
+                            {weekly,champion-mine,champions-sync,mine,champions,dedup,tear-sheet,report,explore,validate,ensemble,ml,ga-explore,full-run}
+                            ...
+
+  weekly              周度因子研究管道 (pool->composite->报告)
+  champion-mine       [NEW] GA挖掘→去重→注册到FactorRegistry (全自动闭环)
+  champions-sync      [NEW] 手动同步 ChampionRegistry → FactorRegistry
+  mine                运行因子挖掘 (旧版)
+  champions           列出冠军因子，或对其执行回测
+  dedup               因子去重 (IC相关性)
+  tear-sheet          生成因子 Tear Sheet
+  report              生成回测 Markdown 报告
+  explore             GA网格搜索 x 多期OOS验证
+  validate            Walk-forward: 训练->OOS验证挖掘因子
+  ensemble            低相关因子组合回测
+  ml                  ML因子组合训练 (LightGBM)
+  ga-explore          临时探索实验（GA on 2026数据，结果写 data_cache/temp/）
+  full-run            完整研究管道: weekly->explore->validate->ensemble->ml->report
+```
+
+---
+
+## 8. viz（Layer 3）
+
+```
+usage: analysis-v2 viz [-h] {chart} ...
+
+  chart     生成图表
+```
+
+---
+
+## 9. audit（Layer 3 — 新 Pipeline 抽象）
+
+> **重构说明**：`audit.py`（720行）已迁移至 `pipeline/audit/`。CLI 层仅保留薄适配器，业务逻辑在 `pipeline/` 模块。
+
+```
+usage: analysis-v2 audit run [-h] [--workers WORKERS] [--timeout TIMEOUT]
+                             [--include-heavy] [--include-slow]
+                             [--data-fetch-test] [--full-compare]
+                             [--output OUTPUT]
+
+  --workers WORKERS, -w WORKERS
+                        并发线程数（默认 10）
+  --timeout TIMEOUT, -t TIMEOUT
+                        单命令超时秒数（默认 600）
+  --include-heavy       增加 GA/全管道/因子池等重任务
+  --include-slow        增加 spot-check / stability / timing scan / ensemble 等长耗时
+  --data-fetch-test     执行 data fetch --test（可能极慢）
+  --full-compare        增加 factor eval full 全量因子对比
+  --output OUTPUT, -o OUTPUT
+                        输出 JSON 路径
+```
+
+Pipeline 结构（3 Stage）：
+
+- **Stage 1 — preflight**（sequential）：运行预检回测，生成下游所需收益数据
+- **Stage 2 — parallel**（max_workers=10）：并发执行 31 个代表性 CLI 命令
+- **Stage 3 — dependents**（sequential）：顺序执行依赖 Stage 2 产物的命令
+
+---
+
+## 附录: 完整命令速查表
+
+### Data（Layer 0）
+- `analysis-v2 data meta list-sources` — 列出所有可用数据适配器
+- `analysis-v2 data meta list-providers` — 列出各数据适配器提供的方法
+- `analysis-v2 data fetch --type daily --symbols ... --start ... --end ...` — 获取数据
+- `analysis-v2 data fetch --test` — 测试所有适配器连通性
+- `analysis-v2 data qa quality --samples N` — 五维数据质量评分卡
+- `analysis-v2 data qa validate --mode daily` — 数据质量定时校验
+- `analysis-v2 data qa compare --symbol 600000.SH --count 5` — 多源交叉对比
+- `analysis-v2 data qa spot-check --mode quick --samples N` — 随机数据抽查
+- `analysis-v2 data qa scan --latest-only` — 扫描所有表的 null 率
+- `analysis-v2 data staged` — 分阶段下载数据（覆盖所有主要表）
+- `analysis-v2 data phase1` — Tushare 分批下载（指数/月K线/事件/ETF/集合竞价）
+- `analysis-v2 data phase2` — Lixinger 分批下载（宏观/股东/备份表）
+
+### Factor（Layer 1）
+- `analysis-v2 factor list --categories` — 按分类列出所有因子（34类，800+ 因子）
+- `analysis-v2 factor list --status` — 缓存状态概览
+- `analysis-v2 factor list --cache` — 查看缓存因子
+- `analysis-v2 factor list --audit` — 审计注册/别名/parquet 状态
+- `analysis-v2 factor compute run --date YYYY-MM-DD --symbols ... --fast` — 离线批量计算
+- `analysis-v2 factor compute recompute ...` — 增量补算缺失因子列
+- `analysis-v2 factor compute pool --start ... --end ... --min-dates N --min-stocks N` — 因子池
+- `analysis-v2 factor compute composite ...` — 因子组合
+- `analysis-v2 factor compute backfill --mode raw --start ... --end ...` — 因子回填
+- `analysis-v2 factor compute backfill --mode sequential --start ... --end ...` — 逐日期回填
+- `analysis-v2 factor compute backfill --mode batch --batch-size N` — 分批回填
+- `analysis-v2 factor compute backfill --mode complete --all-dates` — 补齐 parquet
+- `analysis-v2 factor compute backfill --mode vectorized --date YYYY-MM-DD` — 向量化财务
+- `analysis-v2 factor compute api --symbols 600000.SH --factors rsi_14 --start ... --end ...` — FactorAPI
+- `analysis-v2 factor compute series --name rsi_14 --symbol 600000.SH --end ... --count 5` — 单因子时序
+- `analysis-v2 factor compute expr functions` — 列出所有可用函数（39个）
+- `analysis-v2 factor compute expr compile "RSI(CLOSE,14)"` — 编译公式
+- `analysis-v2 factor compute expr compute --symbol 600000.SH --formula "..." --end ...` — 计算表达式
+- `analysis-v2 factor eval ic --factors rsi_14 --start ... --end ... --quick` — IC评估
+- `analysis-v2 factor eval stability` — 多年滚动IC_IR稳定性
+- `analysis-v2 factor eval validate --check-type mapping --mode mock --date YYYY-MM-DD` — 因子校验
+- `analysis-v2 factor eval compare YYYY-MM-DD --batch-size 50 --workers 2` — 与商业数据对比
+- `analysis-v2 factor eval diff --all` — 对比A/B两套因子数据
+- `analysis-v2 factor eval full --date YYYY-MM-DD --tolerance 0.02` — 全量对比+报告
+- `analysis-v2 factor agents run ...` — 并发多Agent因子计算
+- `analysis-v2 factor perf --stocks 50 --date YYYY-MM-DD` — 性能基准
+- `analysis-v2 factor audit --date YYYY-MM-DD` — 因子审计报告
+
+### Signal（Layer 2）
+- `analysis-v2 signal list [--json]` — 列出所有信号（135个）
+- `analysis-v2 signal detect --name rsi_signal --symbol 600000.SH --end ...` — 检测单个信号
+- `analysis-v2 signal scan --symbol 600000.SH --name rsi_signal --end ...` — 扫描所有信号
+
+### Backtest（Layer 2）
+- `analysis-v2 backtest run --factor rsi_14 --symbols 600000.SH --start ... --end ...` — 单因子回测
+- `analysis-v2 backtest batch --factors rsi_14,ma_5 --symbols ... --start ... --end ...` — 批量回测
+- `analysis-v2 backtest compare --factor1 rsi_14 --factor2 ma_5 ...` — 因子对比
+- `analysis-v2 backtest walk-forward --factor rsi_14 --train 30 --test 10 ...` — 步进优化
+- `analysis-v2 backtest optimize --method risk_parity --returns ...csv` — 组合优化
+- `analysis-v2 backtest risk volatility --returns ...csv` — 波动率分析
+- `analysis-v2 backtest risk drawdown --returns ...csv` — 回撤分析
+- `analysis-v2 backtest analyze --holdings ...csv` — 持仓分析
+- `analysis-v2 backtest strategy --list` — 策略列表
+
+### Timing（Layer 2）
+- `analysis-v2 timing scan --symbol 600000.SH --scan-type pre_market --date YYYY-MM-DD` — 单次扫描
+- `analysis-v2 timing live --symbol 600000.SH` — 持续扫描（实盘）
+- `analysis-v2 timing calibrate --symbol 600000.SH --quick --output ...` — 信号校准流水线
+- `analysis-v2 timing golden --input data_cache/temp/calibration/pipeline_result.json --output data_cache/golden_config.json` — 生成配置
+- `analysis-v2 timing replay --symbol 600000.SH --date YYYY-MM-DD --max-ticks N` — 回放验证
+
+### Research（Layer 3）
+- `analysis-v2 research weekly --start ... --end ...` — 周度因子研究管道
+- `analysis-v2 research champion-mine --symbols 300 --population 30 --generations 5` — GA挖掘→注册
+- `analysis-v2 research champions-sync --file ...` — 同步 ChampionRegistry
+- `analysis-v2 research mine --population 30 --generations 5 --top 5` — 因子挖掘（旧版）
+- `analysis-v2 research champions --top 5` — 列出冠军因子
+- `analysis-v2 research dedup --threshold 0.8 --date YYYY-MM-DD` — 因子去重
+- `analysis-v2 research tear-sheet --factor rsi_14 --start ... --end ... --output ...` — Tear Sheet
+- `analysis-v2 research report --input ...result.json --output ...md --overview` — Markdown 报告
+- `analysis-v2 research explore --dry-run` — GA网格搜索×OOS验证
+- `analysis-v2 research validate` — Walk-forward 验证
+- `analysis-v2 research ensemble` — 低相关因子组合回测
+- `analysis-v2 research ml --train-end YYYY-MM-DD --test-end YYYY-MM-DD --n-estimators 20` — ML训练
+- `analysis-v2 research full-run --start ... --end ... --train-end ... --test-end ... --ignore-errors` — 全流程
+
+### Viz（Layer 3）
+- `analysis-v2 viz chart equity-curve --input ...result.json --output ...png --factor rsi_14` — 权益曲线
+- `analysis-v2 viz chart ic ...` — IC 图表
+- `analysis-v2 viz chart ic-distribution ...` — IC 分布
+- `analysis-v2 viz chart radar ...` — 雷达图
+- `analysis-v2 viz chart correlation ...` — 相关性热力图
+- `analysis-v2 viz chart group-returns ...` — 分组收益
+- `analysis-v2 viz chart rolling ...` — 滚动统计
+
+### Audit（Layer 3）
+- `analysis-v2 audit run --workers 10 --timeout 600` — 并发审计（默认）
+- `analysis-v2 audit run --include-heavy --workers 10` — 含重任务
+- `analysis-v2 audit run --include-slow --workers 10` — 含慢任务
+- `analysis-v2 audit run --data-fetch-test --workers 10` — 含连通检测
+- `analysis-v2 audit run --full-compare --workers 10` — 含全量因子对比
+
+---
+
+*文档结束 — 如有行为与 `--help` 不一致，以 `--help` 和源码为准。*

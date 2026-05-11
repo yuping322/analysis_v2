@@ -384,16 +384,15 @@ class DataFetcher:
         for sym, df in data.items():
             if df is None or df.empty:
                 continue
-            flat = df.reset_index()
-            idx_col = df.index.name
-            if idx_col:
-                # Named index — drop the index copy if its name clashes with an existing column
-                if idx_col in flat.columns:
-                    flat.drop(columns=[idx_col], inplace=True)
-            # Unnamed index: reset_index() creates 'index' column
-            # Rename to 'date' for downstream compatibility
-            elif "date" not in flat.columns and "index" in flat.columns:
-                flat.rename(columns={"index": "date"}, inplace=True)
+            flat = df.copy()
+            idx_name = df.index.name
+            if idx_name and idx_name not in flat.columns:
+                # Index needs to be promoted — only safe when name is NOT a column
+                flat = df.reset_index()
+            elif idx_name and idx_name in flat.columns:
+                # index.name == 'date' but 'date' already a column (pandas 3.x reset_index bug)
+                # Skip reset_index, date is already present
+                pass
             flat["symbol"] = sym
             frames.append(flat)
         if not frames:

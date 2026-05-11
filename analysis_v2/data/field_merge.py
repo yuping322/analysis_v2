@@ -189,7 +189,7 @@ class FieldMergeEngine:
 
         # 对 base 中已有的每列，记录来源
         for col in merged.columns:
-            if col not in ("_source", "_source_map"):
+            if col not in ("_source", "_source_map") and col != "date":
                 source_map[col] = base_source
 
         # 从其他源补充缺失列
@@ -240,19 +240,31 @@ class FieldMergeEngine:
         if not dataframes:
             return {}
 
+        # 预处理：把 DatetimeIndex 转为 date 列
+        processed = {}
+        for src, df in dataframes.items():
+            if isinstance(df.index, pd.DatetimeIndex):
+                df = df.reset_index()
+                if "index" in df.columns:
+                    df = df.rename(columns={"index": "date"})
+                elif df.columns[0] == "date":
+                    pass  # already named date
+                # else: keep as is
+            processed[src] = df
+
         # 找出公共主键列
-        first_df = next(iter(dataframes.values()))
+        first_df = next(iter(processed.values()))
         pk_cols = self._infer_pk(first_df, primary_key=primary_key)
         if not pk_cols:
             # 无法对齐，尝试直接拼接
-            return dataframes
+            return processed
 
         # 以第一个源为基准
         aligned: dict[str, pd.DataFrame] = {}
-        base_df = next(iter(dataframes.values()))
+        base_df = next(iter(processed.values()))
         base_pks = base_df.set_index(pk_cols).sort_index()
 
-        for src, df in dataframes.items():
+        for src, df in processed.items():
             if df.empty:
                 continue
             try:

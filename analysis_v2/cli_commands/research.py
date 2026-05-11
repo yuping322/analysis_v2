@@ -338,6 +338,8 @@ def _cmd_champions_backtest(args: argparse.Namespace, champions: list, registry)
     """
     try:
         # Import backtest components
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+
         from analysis_v2.backtesting.data_prep import (
             align_data,
             prepare_close,
@@ -358,6 +360,7 @@ def _cmd_champions_backtest(args: argparse.Namespace, champions: list, registry)
         commission = getattr(args, "commission", 0.0003)
         initial_capital = getattr(args, "capital", 1_000_000)
         direction = getattr(args, "direction", "long")
+        n_workers = getattr(args, "workers", 4)
 
         # Load factor panels from cache
         factor_root = Path("data_cache/factors")
@@ -374,10 +377,12 @@ def _cmd_champions_backtest(args: argparse.Namespace, champions: list, registry)
         print("  Champion Factors Backtest")
         print(f"  Range: {start_date} ~ {end_date} ({len(dates)} trading days)")
         print(f"  Champions: {len(champions)}")
+        print(f"  Workers: {n_workers}")
         print(f"  Output: {output_dir}")
         print(f"{'=' * 70}\n")
 
-        results = {}
+        # Prepare champion data
+        champ_tasks = []
         for champ in champions:
             name = champ.name if hasattr(champ, "name") else str(champ)
             expr = (
@@ -387,10 +392,12 @@ def _cmd_champions_backtest(args: argparse.Namespace, champions: list, registry)
             training_ic_ir = metrics.get("IC_IR") if isinstance(metrics, dict) else None
 
             if not expr:
-                logger.warning("Champion %s has no expression, skipping", name)
                 continue
+            champ_tasks.append((name, expr, training_ic_ir))
 
-            logger.info("Backtesting %s: %s", name, expr)
+        # Concurrent backtest
+        def _backtest_one(args_tuple):
+            name, expr, training_ic_ir = args_tuple
             try:
                 result = _run_champion_backtest(
                     expr=expr,
@@ -401,49 +408,67 @@ def _cmd_champions_backtest(args: argparse.Namespace, champions: list, registry)
                     initial_capital=initial_capital,
                     commission=commission,
                 )
-
-                results[name] = {
-                    "name": name,
-                    "expression": expr,
-                    "direction": direction,
-                    "training_ic_ir": training_ic_ir,
-                    "total_return": result.get("total_return"),
-                    "annual_return": result.get("annual_return"),
-                    "sharpe_ratio": result.get("sharpe_ratio"),
-                    "max_drawdown": result.get("max_drawdown"),
-                    "win_rate": result.get("win_rate"),
-                    "information_ratio": result.get("information_ratio"),
-                    "alpha_annual": result.get("alpha_annual"),
-                    "n_trading_days": result.get("n_days"),
-                    "valid_days": result.get("valid_days"),
-                    "monthly_returns": result.get("monthly_returns"),
-                    "nav_curve": result.get("nav_curve"),
-                    "nav_dates": result.get("nav_dates"),
-                }
-
-                flag = "OK" if result.get("total_return", 0) > 0 else "NG"
-                total_ret = result.get("total_return")
-                annual_ret = result.get("annual_return")
-                sharpe = result.get("sharpe_ratio")
-                max_dd = result.get("max_drawdown")
-                ir = result.get("information_ratio")
-                print(f"  [{flag}] {name}")
-                print(f"       expr: {expr[:60]}{'...' if len(expr) > 60 else ''}")
-                print(
-                    f"       Total={total_ret if total_ret is not None else '?'}%  "
-                    f"Ann={annual_ret if annual_ret is not None else '?'}%  "
-                    f"Sharpe={sharpe if sharpe is not None else '?'}  "
-                    f"MaxDD={max_dd if max_dd is not None else '?'}%  "
-                    f"IR={ir if ir is not None else '?'}"
-                )
+                return name, expr, training_ic_ir, result, None
             except Exception as e:
-                logger.exception("Backtest %s failed: %s", name, e)
-                results[name] = {
-                    "name": name,
-                    "expression": expr,
-                    "error": str(e),
-                }
-                print(f"  [ERR] {name}: {e}")
+                return name, expr, training_ic_ir, None, e
+
+        results = {}
+        with ThreadPoolExecutor(max_workers=n_workers) as executor:
+            futures = {executor.submit(_backtest_one, t): t[0] for t in champ_tasks}
+            for i, future in enumerate(as_completed(futures)):
+                name, expr, training_ic_ir, result, error = future.result()
+                if error:
+                    logger.error("Backtest %s failed: %s", name, error)
+                    results[name] = {
+                        "name": name,
+                        "expression": expr,
+                        "error": str(error),
+                    }
+                    print(f"  [{i+1}/{len(champ_tasks)}] [ERR] {name}: {error}")
+                else:
+                    results[name] = {
+                        "name": name,
+                        "expression": expr,
+                        "direction": direction,
+                        "training_ic_ir": training_ic_ir,
+                        "total_return": result.get("total_return"),
+                        "annual_return": result.get("annual_return"),
+                        "sharpe_ratio": result.get("sharpe_ratio"),
+                        "max_drawdown": result.get("max_drawdown"),
+                        "win_rate": result.get("win_rate"),
+                        "information_ratio": result.get("information_ratio"),
+                        "alpha_annual": result.get("alpha_annual"),
+                        "n_trading_days": result.get("n_days"),
+                        "valid_days": result.get("valid_days"),
+                        "monthly_returns": result.get("monthly_returns"),
+                        "nav_curve": result.get("nav_curve"),
+                        "nav_dates": result.get("nav_dates"),
+                    }
+                    flag = "OK" if result.get("total_return", 0) > 0 else "NG"
+                    total_ret = result.get("total_return")
+                    annual_ret = result.get("annual_return")
+                    sharpe = result.get("sharpe_ratio")
+                    max_dd = result.get("max_drawdown")
+                    ir = result.get("information_ratio")
+                    print(f"  [{flag}] {name}")
+                    print(f"       expr: {expr[:60]}{'...' if len(expr) > 60 else ''}")
+                    print(
+                        f"       Total={total_ret if total_ret is not None else '?'}%  "
+                        f"Ann={annual_ret if annual_ret is not None else '?'}%  "
+                        f"Sharpe={sharpe if sharpe is not None else '?'}  "
+                        f"MaxDD={max_dd if max_dd is not None else '?'}%  "
+                        f"IR={ir if ir is not None else '?'}"
+                    )
+                try:
+                    future.result()
+                except Exception as e:
+                    logger.exception("Backtest %s failed: %s", name, e)
+                    results[name] = {
+                        "name": name,
+                        "expression": expr,
+                        "error": str(e),
+                    }
+                    print(f"  [ERR] {name}: {e}")
 
         # Save results
         out_file = output_dir / "backtest_results.json"
@@ -510,6 +535,38 @@ def _load_factor_panels(
                 except Exception:
                     pass
     return panels
+
+
+def _load_close_from_market_data(dates: list[str]) -> pd.DataFrame:
+    """Load close prices from market_data/stock_daily for given dates.
+
+    Returns DataFrame with date as index and symbol as columns.
+    """
+    stock_daily = _PROJECT_ROOT / "data_cache/market_data/daily/stock_daily"
+
+    if not stock_daily.exists():
+        logger.warning("Market data not found at %s", stock_daily)
+        return pd.DataFrame()
+
+    close_series = {}
+    for dt in dates:
+        parquet_file = stock_daily / f"date={dt}" / "data.parquet"
+        if parquet_file.exists():
+            try:
+                df = pd.read_parquet(parquet_file)
+                if "close" in df.columns:
+                    s = df.set_index("symbol")["close"]
+                    s = s[~s.index.duplicated(keep="last")]
+                    close_series[dt] = s.astype(float)
+            except Exception:
+                pass
+
+    if not close_series:
+        return pd.DataFrame()
+
+    close_df = pd.DataFrame(close_series).T.sort_index()
+    close_df.index = pd.to_datetime(close_df.index)
+    return close_df.astype(float)
 
 
 def _run_champion_backtest(
@@ -1732,7 +1789,8 @@ def _cmd_ga_explore_vectorbt(args: argparse.Namespace) -> int:
     import numpy as np
     import pandas as pd
 
-    from analysis_v2.backtesting import single_factor_backtest
+    # Import directly from engine to avoid __init__.py which pulls statsmodels
+    from analysis_v2.backtesting.engine import single_factor_backtest
     from analysis_v2.mining.explore.config import TEMP_CHAMPIONS_DIR
 
     PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -1976,12 +2034,12 @@ def _cmd_ga_explore_vectorbt(args: argparse.Namespace) -> int:
                     "sharpe_ratio": res.sharpe_ratio,
                     "max_drawdown": res.max_drawdown,
                     "win_rate": getattr(res, "win_rate", 0),
-                    "n_trades": getattr(res, "n_trades", 0),
+                    "n_trades": res.trades,  # BacktestResult.trades field
                 }
             )
             print(
                 f"Return={res.total_return:>7.2%}  Sharpe={res.sharpe_ratio:>6.2f}  "
-                f"MaxDD={res.max_drawdown:>7.2%}  Trades={getattr(res, 'n_trades', 0):>5d}"
+                f"MaxDD={res.max_drawdown:>7.2%}  Trades={res.trades:>5d}"
             )
         except Exception as e:
             print(f"ERROR: {e}")
@@ -2142,6 +2200,9 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         default="long",
         choices=["long", "short"],
         help="做多或做空 (default: long)",
+    )
+    pc.add_argument(
+        "--workers", type=int, default=4, help="并发线程数 (default: 4)"
     )
     pc.set_defaults(handler=_cmd_champions)
 

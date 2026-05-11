@@ -2267,11 +2267,10 @@ class DataSourceContext:
         if g_ds is not None:
             cls._local._data_source = g_ds
             return cls._local._data_source
-        # 无默认源时自动创建 StorageDataSource（本地优先，避免导入时触发网络源）
-        from ..core.schemas import TABLES
-        from .storage import StorageDataSource
+        # 无默认源时自动创建 AutoDataSource（路由多源，支持 merge 模式）
+        from .router import AutoDataSource
 
-        cls._local._data_source = StorageDataSource(table_registry=TABLES)
+        cls._local._data_source = AutoDataSource()
         with cls._global_lock:
             cls._global_default = cls._local._data_source
         return cls._local._data_source

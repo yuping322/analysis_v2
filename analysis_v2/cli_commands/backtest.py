@@ -5,9 +5,12 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import re
 from pathlib import Path
 
 import pandas as pd
+
+from analysis_v2.data import get_index_components  # noqa: E402, PLC0415
 
 from analysis_v2.core.config import (
     DEFAULT_BACKTEST_END,
@@ -19,6 +22,86 @@ from ._utils import _print_table
 
 logger = logging.getLogger(__name__)
 
+# ── Symbol loading helpers ────────────────────────────────────────────────────
+
+
+_INDEX_CODE_RE = re.compile(r"^\d{6}\.(SH|SZ)$")
+
+
+def _load_symbols_from_source(
+    source: str | None,
+    project_root: Path,
+    date: str | None = None,
+) -> list[str] | None:
+    """Resolve a --pool / --symbols argument into a list of stock symbols.
+
+    Resolution order:
+      1. ``source is None``             → ``all_symbols.txt`` (default universe)
+      2. ``source looks like an index`` → ``get_index_components(index_code, date)``
+      3. ``source is an existing file`` → one symbol per line, stripped
+      4. ``source is a comma-list``     → split by comma
+      5. Otherwise                     → treat as bare single stock symbol
+
+    Returns None only when no symbols could be resolved at all.
+    """
+    symbols: list[str] | None = None
+    reason = ""
+
+    # None → default all_symbols.txt
+    if source is None:
+        path = project_root / "analysis_v2" / "core" / "all_symbols.txt"
+        if not path.exists():
+            path = project_root / "core" / "all_symbols.txt"
+        if path.exists():
+            symbols = [
+                line.strip()
+                for line in path.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+            reason = f"all_symbols.txt ({len(symbols)} symbols)"
+        else:
+            print(f"Warning: all_symbols.txt not found at {path}")
+            return None
+
+    # Index code (e.g. 000300.SH, 000905.SH) — try to fetch constituents
+    elif _INDEX_CODE_RE.match(source):
+        try:
+            symbols = get_index_components(source, date or "")  # type: ignore[name-defined]
+            if symbols:
+                reason = f"index {source} constituents ({len(symbols)} symbols)"
+            else:
+                # Index lookup empty → fall back to single-stock bare symbol
+                symbols = [source]
+                reason = f"single symbol ({source})"
+        except (ImportError, LookupError, OSError) as exc:
+            print(f"Warning: get_index_components('{source}') failed: {exc}")
+            symbols = [source]
+            reason = f"single symbol ({source})"
+
+    # Comma-separated list
+    elif "," in source:
+        symbols = [s.strip() for s in source.split(",") if s.strip()]
+        reason = f"--symbols comma-list ({len(symbols)} symbols)"
+
+    # File path
+    else:
+        p = Path(source)
+        if p.exists() and p.is_file():
+            symbols = [
+                line.strip()
+                for line in p.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+            reason = f"{p} ({len(symbols)} symbols)"
+        else:
+            # Bare single stock symbol
+            symbols = [source]
+            reason = f"single symbol ({source})"
+
+    if symbols:
+        print(f"Universe: {reason}")
+    return symbols
+
 
 # ═══ Backtest ═══════════════════════════════════════════════
 
@@ -28,21 +111,32 @@ def _cmd_backtest_single(args: argparse.Namespace) -> int:
     from analysis_v2.data import get_index_daily, get_stock_daily
     from analysis_v2.factors import FactorAPI
 
+    proj_root = Path(__file__).parent.parent.parent
     if args.output_dir:
         output_dir = Path(args.output_dir)
     else:
-        proj_root = Path(__file__).parent.parent.parent
         output_dir = proj_root / "data_cache" / "temp" / "backtest"
     if not output_dir.is_absolute():
-        proj_root = Path(__file__).parent.parent.parent
         output_dir = proj_root / output_dir
     output_dir.mkdir(parents=True, exist_ok=True)
     try:
         api = FactorAPI()
-        if not args.symbols:
-            print("Error: --symbols required (e.g. --symbols 000001.SZ,600519.SH)")
+
+        # Resolve universe: explicit --symbols > --pool > all_symbols.txt
+        end = args.end or DEFAULT_BACKTEST_END
+        if not args.symbols and not args.pool:
+            # Use default universe (all_symbols.txt)
+            symbols = _load_symbols_from_source(None, proj_root)
+        elif args.symbols and not args.pool:
+            symbols = _load_symbols_from_source(args.symbols, proj_root)
+        else:
+            # --pool takes precedence when explicitly set
+            symbols = _load_symbols_from_source(args.pool, proj_root, date=end)
+
+        if not symbols:
+            print("Error: no symbols in universe (check --pool / --symbols)")
             return 1
-        symbols = [s.strip() for s in args.symbols.split(",")]
+
         start, end = (
             args.start or DEFAULT_EARLIEST_DATE,
             args.end or DEFAULT_BACKTEST_END,
@@ -51,7 +145,7 @@ def _cmd_backtest_single(args: argparse.Namespace) -> int:
             securities=symbols, factors=[args.factor], start_date=start, end_date=end
         ).data[args.factor]
         close_dfs = []
-        for sym in symbols or []:
+        for sym in symbols:
             df = get_stock_daily(sym, start_date=start, end_date=end)
             if df is not None and not df.empty and "close" in df.columns:
                 close_dfs.append(df[["close"]].rename(columns={"close": sym}))
@@ -107,9 +201,23 @@ def _cmd_backtest_batch(args: argparse.Namespace) -> int:
     from analysis_v2.data import get_stock_daily
     from analysis_v2.factors import FactorAPI
 
+    proj_root = Path(__file__).parent.parent.parent
     factors = [f.strip() for f in args.factors.split(",")]
-    symbols = [s.strip() for s in args.symbols.split(",")] if args.symbols else None
-    start, end = args.start or DEFAULT_EARLIEST_DATE, args.end or DEFAULT_BACKTEST_END
+
+    # Resolve universe: explicit --symbols > --pool > all_symbols.txt
+    end = args.end or DEFAULT_BACKTEST_END
+    if not args.symbols and not args.pool:
+        symbols = _load_symbols_from_source(None, proj_root)
+    elif args.symbols and not args.pool:
+        symbols = _load_symbols_from_source(args.symbols, proj_root)
+    else:
+        symbols = _load_symbols_from_source(args.pool, proj_root, date=end)
+
+    if not symbols:
+        print("Error: no symbols in universe (check --pool / --symbols)")
+        return 1
+
+    start = args.start or DEFAULT_EARLIEST_DATE
     try:
         api = FactorAPI()
         result = api.get_factors(
@@ -117,7 +225,7 @@ def _cmd_backtest_batch(args: argparse.Namespace) -> int:
         )
         ohlcv_cache: dict[str, pd.DataFrame] = {}
         close_dfs = []
-        for sym in symbols or []:
+        for sym in symbols:
             if sym in ohlcv_cache:
                 df = ohlcv_cache[sym]
             else:
@@ -569,7 +677,19 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     # ── run ──
     pr = sub.add_parser("run", help="单因子回测")
     pr.add_argument("--factor", type=str, required=True)
-    pr.add_argument("--symbols", type=str)
+    pr.add_argument(
+        "--symbols", type=str, help="逗号分隔的股票代码，如 000001.SZ,600519.SH"
+    )
+    pr.add_argument(
+        "--pool",
+        type=str,
+        help=(
+            "股票池来源（省略则默认 all_symbols.txt）：\n"
+            "  指数代码如 000300.SH → 自动获取成分股\n"
+            "  文件路径 → 从文件加载（一行一个代码）\n"
+            "  注：若 index_components 数据未就绪，降级为单symbol处理"
+        ),
+    )
     pr.add_argument("--start", type=str)
     pr.add_argument("--end", type=str)
     pr.add_argument("--benchmark", type=str, default="000300.SH")
@@ -585,7 +705,12 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     # ── batch ──
     pb = sub.add_parser("batch", help="批量回测")
     pb.add_argument("--factors", type=str, required=True)
-    pb.add_argument("--symbols", type=str)
+    pb.add_argument("--symbols", type=str, help="逗号分隔的股票代码")
+    pb.add_argument(
+        "--pool",
+        type=str,
+        help="股票池来源（省略则默认 all_symbols.txt，或直接传入指数代码如 000300.SH）",
+    )
     pb.add_argument("--start", type=str)
     pb.add_argument("--end", type=str)
     pb.add_argument("--n-quantiles", type=int, default=5)

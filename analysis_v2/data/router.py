@@ -193,7 +193,7 @@ _METHOD_PRIORITY = {
     "get_index_daily": ["eastmoney", "akshare", "baostock"],
     "get_index_spot": ["eastmoney", "akshare", "baostock"],
     "get_index_minute": ["akshare", "eastmoney", "baostock"],
-    "get_valuation": ["eastmoney", "joinquant"],
+    "get_valuation": ["akshare", "eastmoney", "joinquant", "tushare", "lixinger"],
     "get_financial": ["joinquant", "akshare", "eastmoney", "baostock"],
     "get_finance_indicators": ["eastmoney", "akshare", "baostock"],
     "get_north_money": ["eastmoney"],
@@ -242,7 +242,7 @@ _METHOD_SOURCE_STRATEGY: dict[str, dict] = {
         "degrade_gracefully": True,
     },
     "get_valuation": {
-        "primary": ["eastmoney"],
+        "primary": ["akshare", "eastmoney"],
         "backup": ["joinquant", "tushare", "lixinger"],
         "degrade_gracefully": True,
     },
@@ -889,6 +889,11 @@ class AutoDataSource(AbstractDataSource):
                 try:
                     r = future.result(timeout=_SOURCE_CALL_TIMEOUT)
                     if self._is_valid_result(r):
+                        # Normalize dict results to single DataFrame
+                        if isinstance(r, dict):
+                            dfs = [v for v in r.values() if isinstance(v, pd.DataFrame) and not v.empty]
+                            if dfs:
+                                r = pd.concat(dfs, ignore_index=True)
                         results[src] = r
                 except Exception as e:
                     logger.debug("merge: %s failed: %s", src, e)

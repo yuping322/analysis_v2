@@ -24,10 +24,12 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 # ── 路径配置 ──────────────────────────────────────────────────────────────────
-BASE_DIR = Path(__file__).parent.parent.parent  # autoresearch_ml_joinquant_factor_v2/
-FACTORS_DIR = BASE_DIR / "data" / "factors"
-MODELS_DIR = BASE_DIR / "output" / "v3" / "models"
-OUTPUT_DIR = BASE_DIR / "output" / "v3" / "live"
+BASE_DIR = Path(__file__).parent.parent.parent  # analysis_v2/ml/v3/
+PROJECT_ROOT = BASE_DIR.parent.parent
+CACHE_DIR = PROJECT_ROOT / "data_cache"
+FACTORS_DIR = CACHE_DIR / "ml_data" / "factors"  # 正确路径: data_cache/ml_data/factors
+MODELS_DIR = PROJECT_ROOT / "output" / "v3" / "models"
+OUTPUT_DIR = PROJECT_ROOT / "output" / "v3" / "live"
 
 
 # ── 3.3: 加载最新模型 ─────────────────────────────────────────────────────────

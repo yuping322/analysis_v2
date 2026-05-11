@@ -85,24 +85,21 @@ def winsorize_cross_section(
     pd.DataFrame
         与输入结构相同的新 DataFrame，factor_cols 中的值已按截面 winsor。
         非因子列（date、stock_id 等）保持不变。
-
-    Examples
-    --------
-    >>> import pandas as pd
-    >>> df = pd.DataFrame({
-    ...     "date": ["2020-01-01"] * 5,
-    ...     "stock_id": list("ABCDE"),
-    ...     "factor1": [1.0, 2.0, 3.0, 4.0, 100.0],
-    ... })
-    >>> result = winsorize_cross_section(df, ["factor1"])
-    >>> result["factor1"].max() < 100.0
-    True
     """
     if not factor_cols:
         return df.copy()
 
+    # 过滤掉非数值列（如行业分类列）
+    numeric_factor_cols = [c for c in factor_cols if c in df.columns and pd.api.types.is_numeric_dtype(df[c])]
+    if len(numeric_factor_cols) < len(factor_cols):
+        dropped = set(factor_cols) - set(numeric_factor_cols)
+        import logging
+        logging.getLogger(__name__).info("winsorize_cross_section: 跳过非数值列 %s", dropped)
+    if not numeric_factor_cols:
+        return df.copy()
+
     # 验证必要列存在
-    missing = [c for c in ["date", "stock_id"] + factor_cols if c not in df.columns]
+    missing = [c for c in ["date", "stock_id"] + numeric_factor_cols if c not in df.columns]
     if missing:
         raise ValueError(f"DataFrame 缺少以下列：{missing}")
 
@@ -110,7 +107,7 @@ def winsorize_cross_section(
 
     # 向量化实现：一次处理所有因子，按日期分组
     # 比逐因子 groupby().transform() 快 ~100x
-    factor_arr = result[factor_cols].values.astype(float)  # (N, K)
+    factor_arr = result[numeric_factor_cols].values.astype(float)  # (N, K)
     date_codes, _ = pd.factorize(result["date"], sort=True)
 
     for d in np.unique(date_codes):
@@ -136,7 +133,7 @@ def winsorize_cross_section(
 
         factor_arr[mask] = X
 
-    result[factor_cols] = factor_arr
+    result[numeric_factor_cols] = factor_arr
     return result
 
 
@@ -251,17 +248,25 @@ def impute_factors(
     result = df.copy()
     has_industry = industry_col in result.columns
 
-    # 分类因子
+    # 分类因子（只保留数值列）
     financial_cols = [
         col
         for col in factor_cols
-        if _classify_factor(col, factor_family_map) == "financial"
+        if col in result.columns
+        and pd.api.types.is_numeric_dtype(result[col])
+        and _classify_factor(col, factor_family_map) == "financial"
     ]
     microstructure_cols = [
         col
         for col in factor_cols
-        if _classify_factor(col, factor_family_map) == "microstructure"
+        if col in result.columns
+        and pd.api.types.is_numeric_dtype(result[col])
+        and _classify_factor(col, factor_family_map) == "microstructure"
     ]
+
+    # 额外过滤：确保所有列都是数值类型
+    financial_cols = [c for c in financial_cols if pd.api.types.is_numeric_dtype(result[c])]
+    microstructure_cols = [c for c in microstructure_cols if pd.api.types.is_numeric_dtype(result[c])]
 
     # ------------------------------------------------------------------
     # 财务类因子：先按 (date, industry) 中位数填补，再退化为截面中位数

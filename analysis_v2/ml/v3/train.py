@@ -97,6 +97,11 @@ def load_panel(
 
     logger.info("加载 %d 个文件（%s ~ %s）", len(files), files[0].stem, files[-1].stem)
 
+    # 先读一个文件确认列名，避免 usecols 报错
+    sample_file = files[0]
+    sample = pd.read_csv(sample_file, nrows=0)
+    available_cols = set(sample.columns.tolist())
+
     base_cols = [
         "instrument",
         "trade_date",
@@ -105,9 +110,11 @@ def load_panel(
         "is_limit",
         "future_return_1d",
     ]
-    # 多周期收益列
+    # 多周期收益列（仅加载存在的）
     for h in [3, 5, 10]:
-        base_cols.append(f"future_return_{h}d")
+        col = f"future_return_{h}d"
+        if col in available_cols:
+            base_cols.append(col)
     dfs = []
     for f in files:
         try:
@@ -154,18 +161,18 @@ def preprocess(
                 lambda s: s.fillna(s.median()).rank(pct=True) - 0.5
             )
 
-    # 标签：使用指定周期的 future_return_Nd
+    # 标签：使用指定周期的 future_return_Nd（如果存在的话）
     return_col = f"future_return_{horizon}d"
-    if return_col not in df.columns:
-        logger.warning(
-            "缺少 %s 列，使用 future_return_1d（horizon=1 的数据可能不完整）",
-            return_col,
+    if return_col in df.columns:
+        df["label"] = df.groupby("trade_date")[return_col].transform(
+            lambda s: s.rank(pct=True) - 0.5
         )
-        return_col = "future_return_1d"
-
-    df["label"] = df.groupby("trade_date")[return_col].transform(
-        lambda s: s.rank(pct=True) - 0.5
-    )
+    else:
+        # fallback: 用 1d（数据可能不完整，仅用于运行）
+        logger.warning("缺少 %s 列，fallback 到 future_return_1d", return_col)
+        df["label"] = df.groupby("trade_date")["future_return_1d"].transform(
+            lambda s: s.rank(pct=True) - 0.5
+        )
     df["label_horizon"] = horizon  # 记录标签周期
 
     return df.dropna(subset=["label"])

@@ -179,41 +179,45 @@ def align_panels(
     min_stocks: int = 10,
 ) -> tuple[pd.DataFrame, pd.DataFrame] | tuple[None, None]:
     """对齐因子面板和收盘价面板（同时对齐股票和日期）"""
-    if fp.empty or cp.empty:
-        return None, None
+    try:
+        if not isinstance(fp, pd.DataFrame) or not isinstance(cp, pd.DataFrame):
+            return None, None
 
-    common_stocks = fp.columns.intersection(cp.columns)
-    if not common_stocks:
-        return None, None
+        common_stocks = fp.columns.intersection(cp.columns)
+        if len(common_stocks) == 0:
+            return None, None
 
-    # 确保索引是 datetime
-    fp = fp.copy()
-    cp = cp.copy()
-    fp.index = pd.to_datetime(fp.index)
-    cp.index = pd.to_datetime(cp.index)
+        # 确保索引是 datetime
+        fp = fp.copy()
+        cp = cp.copy()
+        fp.index = pd.to_datetime(fp.index)
+        cp.index = pd.to_datetime(cp.index)
 
-    common_dates = fp.index.intersection(cp.index)
-    if len(common_dates) < min_dates:
-        return None, None
+        common_dates = fp.index.intersection(cp.index)
+        if len(common_dates) < min_dates:
+            return None, None
 
-    fp = fp.loc[common_dates, common_stocks]
-    cp = cp.loc[common_dates, common_stocks]
+        fp = fp.loc[common_dates, common_stocks]
+        cp = cp.loc[common_dates, common_stocks]
 
-    # 删除全空行（该日期无任何因子值）
-    fp = fp.dropna(how="all", axis=0)
-    if fp.empty:
-        return None, None
+        # 删除全空行（该日期无任何因子值）
+        fp = fp.dropna(how="all", axis=0)
+        if fp.shape[0] == 0:
+            return None, None
 
-    # 删除全空列
-    fp = fp.dropna(how="all", axis=1)
-    cp = cp.loc[fp.index, fp.columns] if len(fp.columns) else pd.DataFrame()
-    if fp.empty or cp.empty:
-        return None, None
+        # 删除全空列
+        fp = fp.dropna(how="all", axis=1)
+        if fp.shape[1] == 0:
+            return None, None
+        cp = cp.loc[fp.index, fp.columns]
 
-    if len(fp) < min_dates or fp.shape[1] < min_stocks:
-        return None, None
+        if fp.shape[0] < min_dates or fp.shape[1] < min_stocks:
+            return None, None
 
-    return fp, cp
+        return fp, cp
+    except Exception as e:
+        # Re-raise so the caller catches it
+        raise
 
 
 def evaluate_single(
@@ -238,11 +242,14 @@ def evaluate_single(
         try:
             rank_ic = cross_sectional_ic(fp_aligned, returns)
         except Exception as ic_e:
-            logger.debug("IC failed for %s: %s", fname, ic_e)
+            import sys as _sys, traceback as _tb
+            print(f"  {fname} IC EXCEPTION: {ic_e}", file=_sys.stderr, flush=True)
+            _tb.print_exc(file=_sys.stderr)
             return None
         valid_ic = rank_ic.dropna()
 
         if len(valid_ic) < 5:
+            print(f"    {fname}: valid_ic={len(valid_ic)} < 5", flush=True)
             return None
 
         ic_mean = float(valid_ic.mean())
@@ -350,6 +357,28 @@ def evaluate_single(
         return None
 
 
+def _make_worker_func(project_path):
+    """Factory that returns a pickable worker function for multiprocessing."""
+    import importlib.util as _util
+
+    def _worker(args_tuple):
+        fname, fp, cp = args_tuple
+        # Re-load ic_core in each worker to avoid stale references
+        _spec = _util.spec_from_file_location(
+            "_ic_core_w", project_path / "analysis_v2" / "core" / "ic_core.py"
+        )
+        _mod = _util.module_from_spec(_spec)
+        _spec.loader.exec_module(_mod)
+        # Inject into this module so evaluate_single finds them
+        import sys as _sys
+        _sys.modules[__name__].cross_sectional_ic = _mod.cross_sectional_ic
+        _sys.modules[__name__].ic_decay = _mod.ic_decay
+        _sys.modules[__name__].ic_half_life = _mod.ic_half_life
+        return evaluate_single(fname, fp, cp)
+
+    return _worker
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Evaluate 2026 factors")
     parser.add_argument("--workers", type=int, default=max(1, os.cpu_count() - 1))
@@ -374,13 +403,19 @@ def main() -> int:
     panels = build_factor_panels(all_data, factor_names)
     valid_factors = [f for f in factor_names if f in panels]
 
-    # 只评估有 close 数据的股票交集
-    valid_stocks = set(close_panel.columns)
-    for fname in valid_factors[:]:
-        fp = panels[fname]
-        if fp.columns.intersection(valid_stocks).empty:
-            del panels[fname]
-            valid_factors.remove(fname)
+    # 过滤掉明显没有足够数据的因子
+    valid_factors = []
+    for f in factor_names:
+        fp = panels.get(f)
+        if fp is None:
+            continue
+        # 至少需要15个日期
+        if len(fp) < 15:
+            continue
+        # 至少要有10只股票
+        if fp.shape[1] < 10:
+            continue
+        valid_factors.append(f)
 
     logger.info(
         "Evaluating %d factors with %d workers...", len(valid_factors), args.workers
@@ -388,24 +423,10 @@ def main() -> int:
 
     results = []
     if args.workers > 1 and len(valid_factors) > 1:
-        # Fork-safe: load ic_core inside each worker to avoid pickling issues
-        import importlib.util as _util
-        import sys
-
-        def _worker(args_tuple):
-            fname, fp, cp = args_tuple
-            # Re-load ic_core in worker process to avoid pickle failure
-            _spec = _util.spec_from_file_location(
-                "_ic_core_worker",
-                PROJECT / "analysis_v2" / "core" / "ic_core.py",
-            )
-            _mod = _util.module_from_spec(_spec)
-            _spec.loader.exec_module(_mod)
-            return evaluate_single(fname, fp, cp)
-
+        _worker_fn = _make_worker_func(PROJECT)
         with ProcessPoolExecutor(max_workers=args.workers) as executor:
             futures = {
-                executor.submit(_worker, (f, panels[f], close_panel)): f
+                executor.submit(_worker_fn, (f, panels[f], close_panel)): f
                 for f in valid_factors
             }
             for fut in tqdm(
@@ -416,7 +437,13 @@ def main() -> int:
                     results.append(r)
     else:
         for f in tqdm(valid_factors, desc="Evaluating"):
-            r = evaluate_single(f, panels[f], close_panel)
+            try:
+                r = evaluate_single(f, panels[f], close_panel)
+            except Exception as e:
+                import sys as _sys, traceback as _tb
+                print(f"  EXCEPTION evaluating {f}: {type(e).__name__}: {e}", file=_sys.stderr, flush=True)
+                _tb.print_exc(file=_sys.stderr)
+                r = None
             if r:
                 results.append(r)
 

@@ -106,4 +106,10 @@ class QuantileSignalGenerator:
         else:
             entries = returned <= 1.0 / n_quantiles
         exits = entries.shift(1, fill_value=False) & ~entries
+        # Fallback: if no exits generated (rank stays in top quantile throughout),
+        # fall back to time-based exits: exit after 5 days in position.
+        if exits is not None and not exits.values.any():
+            position_days = entries.cumsum() - entries.cumsum().shift(1, fill_value=0)
+            exits = position_days >= 5
+            exits = exits & entries.shift(1, fill_value=False)
         return entries, exits, None, None

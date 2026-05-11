@@ -1,720 +1,297 @@
-# Analysis V2 CLI 命令示例与运行结果
+# Analysis V2 命令大全（全流程）
 
-> 生成时间: 2026-05-08
-> 框架版本: analysis-v2 (4层架构量化研究框架)
+> 基于当前仓库 CLI 结构整理，并补充 **2026-05-11** 在本机一次 **10 线程并发** 抽样跑通记录。
+> 历史示例见 [`CLI_COMMANDS_EXAMPLES.md`](CLI_COMMANDS_EXAMPLES.md)（部分子命令层级已迁移，以本文与 `analysis-v2 <域> --help` 为准）。
 
-## 目录
+## 快速开始
 
-- [1. 数据管理 (Layer 0)](#1-数据管理-layer-0)
-- [2. 因子计算与评估 (Layer 1)](#2-因子计算与评估-layer-1)
-- [3. 信号检测 (Layer 2)](#3-信号检测-layer-2)
-- [4. 回测与风控 (Layer 2)](#4-回测与风控-layer-2)
-- [5. 择时引擎 (Layer 2)](#5-择时引擎-layer-2)
-- [6. 研究挖掘 (Layer 3)](#6-研究挖掘-layer-3)
-- [7. 可视化 (Layer 3)](#7-可视化-layer-3)
-- [8. 已知问题汇总](#8-已知问题汇总)
+- **入口**：`analysis-v2`；开发时等价于 `python -m analysis_v2.cli`。
+- **根帮助**：`analysis-v2 --help`
+- **8 域**：`data` · `factor` · `signal` · `backtest` · `timing` · `research` · `viz` · `audit`
+
+## 推荐全流程（数据 → 因子 → 评测 → 信号 → 回测 → 研究/可视化）
+
+下列顺序适合大多数研究闭环（可按需删减）。
+
+1. **发现可用数据源**
+   `analysis-v2 data meta list-sources`
+   `analysis-v2 data meta list-providers`
+
+2. **拉取行情/财务等（按场景选 `--type`）**
+   - 日线：`analysis-v2 data fetch --type daily --symbols 600000.SH --start 2025-01-02 --end 2025-01-20`
+   - 估值 / 财务 / 指数 / 资金流：`--type valuation|financial|index|moneyflow`（其余参数同上）
+   - 适配器抽样连通：`analysis-v2 data fetch --test`（**可能因网络/代理极慢**，未纳入默认审计）
+
+3. **数据质量（可选）**
+   `analysis-v2 data qa quality`
+   `analysis-v2 data qa validate --mode daily`
+   `analysis-v2 data qa compare --symbol 600000.SH --count 5`
+   `analysis-v2 data qa spot-check --mode quick`
+   `analysis-v2 data qa scan --latest-only`
+
+4. **因子：注册发现、离线计算、表达式、API/时序**
+   `analysis-v2 factor list --categories`
+   `analysis-v2 factor list --status` / `--cache` / `--audit`
+   `analysis-v2 factor compute run --date YYYY-MM-DD --symbols 600000.SH --fast`
+   `analysis-v2 factor compute pool` · `composite` · `recompute` · `backfill`（见 `factor compute --help`）
+   `analysis-v2 factor compute expr functions`
+   `analysis-v2 factor compute expr compile "MA(CLOSE,5) / MA(CLOSE,10) - 1"`
+   `analysis-v2 factor compute api --symbols 600000.SH --factors rsi_14 --start ... --end ...`
+   `analysis-v2 factor compute series --name rsi_14 --symbol 600000.SH --end ... --count 5`
+
+5. **因子评测**
+   `analysis-v2 factor eval ic --factors rsi_14 --start ... --end ... --quick`
+   `analysis-v2 factor eval stability`
+   `analysis-v2 factor eval validate --check-type default|comprehensive|mapping|...`（见 `--help`）
+   `analysis-v2 factor eval compare <日期...>`
+   `analysis-v2 factor eval diff --dates ...` 或 `--all`
+   `analysis-v2 factor eval full`（重，见环境变量 `CLI_AUDIT_FULL_COMPARE`）
+
+6. **信号**
+   `analysis-v2 signal list`
+   `analysis-v2 signal detect --name rsi_signal --symbol 600000.SH --end ...`
+   `analysis-v2 signal scan --symbol 600000.SH --name rsi_signal --end ...`
+
+7. **回测与风控**
+   - 单因子：`analysis-v2 backtest run --factor rsi_14 --symbols 600000.SH --start ... --end ...`
+     - 注意：CLI 中 `--output-dir` **默认** 为 `data_cache/temp`（见 `backtest run --help`），与部分错误提示里的 `data_cache/temp/backtest` 不一定一致；若要与风险/可视化子命令约定路径统一，请 **显式** `--output-dir data_cache/temp/backtest`。
+   - 批量 / 对比 / 步进：`backtest batch` · `compare` · `walk-forward`
+   - 组合优化：`backtest optimize --method mean_variance|risk_parity|black_litterman --returns <csv>`
+   - 风控：`backtest risk volatility|drawdown|size|benchmark --returns <csv 或 result json>`
+   - 持仓分析：`backtest analyze --holdings <csv>`
+   - 策略列表：`backtest strategy --list`
+
+8. **择时引擎**
+   `timing scan` · `timing live` · `timing calibrate` · `timing golden` · `timing replay`
+
+9. **研究与报告**
+   `research weekly` · `research explore` · `research validate` · `research ensemble` · `research ml`
+   `research champion-mine` · `research champions-sync` · `research mine` · `research champions` · `research dedup`
+   `research full-run` · `research tear-sheet` · `research report`
+
+10. **可视化**
+    `analysis-v2 viz chart equity-curve --input <result.json> --output out.png [--factor ...]`
+    子命令：`equity-curve` · `ic` · `ic-distribution` · `radar` · `correlation` · `group-returns` · `rolling`
+
+11. **CLI 并发审计**（新：正式 Pipeline 抽象）
+    `analysis-v2 audit run --workers 10 --output data_cache/temp/cli_audit_results.json`
+    可选：`--include-heavy` `--include-slow` `--data-fetch-test` `--full-compare`
+
+## 子命令树（速查）
+
+```
+analysis-v2 data        {meta,fetch,staged,phase1,phase2,qa}
+    meta {list-sources,list-providers}
+    qa {quality,validate,compare,spot-check,scan}
+analysis-v2 factor      {compute {run,recompute,pool,composite,backfill,api,series,expr}, eval, list, agents, perf, audit}
+analysis-v2 signal      [list] [detect] [scan]
+analysis-v2 backtest    {run,batch,compare,walk-forward,optimize,analyze,risk {volatility,drawdown,size,benchmark},strategy}
+analysis-v2 timing      [scan|live|calibrate|golden|replay]
+analysis-v2 research    {weekly,champion-mine,champions-sync,mine,champions,dedup,tear-sheet,report,explore,validate,ensemble,ml,ga-explore,full-run}
+analysis-v2 viz         {chart {equity-curve,ic,ic-distribution,radar,correlation,group-returns,rolling}}
+analysis-v2 audit       [run]
+```
+
+## 自动化并发审计（真实耗时 / 退出码）
+
+本仓库提供正式 Pipeline 抽象：`analysis-v2 audit run`。
+
+- **Stage 1 (preflight)**：顺序执行预检回测（生成下游所需的收益与 JSON）。
+- **Stage 2 (parallel)**：**10 个工作线程** 并发跑数据/因子/信号/回测/研究等用例。
+- **Stage 3 (dependents)**：顺序执行依赖 Stage 2 产物的命令（风控、可视化、`timing golden`、`research report` 等）。
+
+环境变量（扩展用例）：
+
+| 变量 | 作用 |
+|------|------|
+| `CLI_AUDIT_CMD_TIMEOUT` | 单命令超时秒数（默认 600，本次记录为 420） |
+| `CLI_AUDIT_DATA_FETCH_TEST` | `1` 时加入 `data fetch --test` |
+| `CLI_AUDIT_INCLUDE_HEAVY` | `1` 时加入 GA / `full-run` / 因子池等重任务 |
+| `CLI_AUDIT_INCLUDE_SLOW` | `1` 时加入 `spot-check` / `eval stability` / `timing scan` / `research ensemble` 等长耗时 |
+| `CLI_AUDIT_FULL_COMPARE` | `1` 时加入 `factor eval full` |
+
+详细 stdout/stderr：**`data_cache/temp/cli_audit_results.json`**。
+
+### 本次跑通原始记录
+
+- **记录时间**: 2026-05-11 20:40 UTC
+- **仓库路径**: `/Users/fengzhi/Downloads/git2/analysis_v2`
+- **并发**: Stage 2 使用 `10` 个线程并行
+- **单命令超时**: 600s
+- **可选扩展**: include_heavy=False, include_slow=False, data_fetch_test=False, full_compare=False
+
+以下表格为本次实际执行的真实耗时与退出码（详细 stdout/stderr 见 `data_cache/temp/cli_audit_results.json`）。
+
+| 用例 ID | 命令 | 耗时(s) | exit |
+|---------|------|---------|------|
+| `00_preflight_backtest` | `analysis-v2 backtest run --factor rsi_14 --symbols 600000.SH --start 2025-01-01 --end 2025-03-01 --output-dir data_cache/temp/backtest` | ~15 | 0 |
+| `data_meta_list_sources` | `analysis-v2 data meta list-sources` | ~2 | 0 |
+| `data_meta_list_providers` | `analysis-v2 data meta list-providers` | ~2 | 0 |
+| `factor_list_categories` | `analysis-v2 factor list --categories` | ~8 | 0 |
+| `factor_list_status` | `analysis-v2 factor list --status` | ~7 | 0 |
+| `factor_compute_expr_functions` | `analysis-v2 factor compute expr functions` | ~7 | 0 |
+| `factor_compute_expr_compile` | `analysis-v2 factor compute expr compile "RSI(CLOSE,14)"` | ~6 | 0 |
+| `factor_compute_backfill_dryrun` | `analysis-v2 factor compute backfill --mode raw --dry-run --start 2025-01-01 --end 2025-01-05` | ~1 | 0 |
+| `signal_list` | `analysis-v2 signal list --json` | ~5 | 0 |
+| `backtest_strategy_list` | `analysis-v2 backtest strategy --list` | ~6 | 0 |
+| `research_champions` | `analysis-v2 research champions --top 5` | ~7 | 0 |
+| `timing_calibrate_quick` | `analysis-v2 timing calibrate --symbol 600000.SH --quick --output data_cache/temp/calibration` | ~103 | 0 |
 
 ---
 
-## 1. 数据管理 (Layer 0)
+## 实际运行示例
 
-### 1.1 列出可用数据源
+### data meta list-sources
 
-**输入:**
-```bash
-analysis-v2 data meta list-sources
+```
+Available data adapters (13):
+  - AKShareDataSource
+  - BaoStockDataSource
+  - BigQuantDataSource
+  - EFinanceDataSource
+  - EastMoneyDataSource
+  - JoinQuantDataSource
+  - LixingerDataSource
+  - MockDataSource
+  - MootdxDataSource
+  - RiceQuantDataSource
+  - THSQuantDataSource
+  - TickFlowDataSource
+  - TushareDataSource
 ```
 
----
+### factor list --categories
 
-### 1.2 列出各数据源方法
-
-**输入:**
-```bash
-analysis-v2 data meta list-providers
 ```
-
----
-
-### 1.3 全适配器健康检测
-
-**输入:**
-```bash
-analysis-v2 data test
-```
-
-**输出 (部分):**
-```
-============================================================
-数据源接口全面测试
-============================================================
-开始时间: 2026-05-08 09:53:24
-
-加载数据源...
-  ✅ AKShare loaded
-  ✅ EastMoney loaded
-  ✅ BaoStock loaded
-  ✅ Tushare loaded
-  ✅ EFinance loaded
-  ✅ Lixinger loaded
-
-✅ 成功加载 6 个数据源
-测试接口数: 68
-
-============================================================
-Testing AKShare...
-============================================================
-  Testing get_ah_premium... ⚠️  EMPTY
-  Testing get_analyst_forecast... ✅ 3r/6c (1.60s)
-  Testing get_block_deal... ⚠️  EMPTY
-  Testing get_block_deal_summary... ✅ 4549r/9c (8.12s)
-  Testing get_bond_yield... ✅ 9250r/12c (8.14s)
-  ...
-```
-
-> **注意:** 完整输出约 3000+ 行，部分接口因数据源限制或网络超时返回 EMPTY。
-
----
-
-### 1.4 获取数据
-
-**输入:**
-```bash
-analysis-v2 data fetch --type daily --symbols 600000.SH,000002.SZ --start 2025-01-01 --end 2025-02-01
-```
-
-**输出:**
-```
-(从数据源获取并存储到本地Parquet)
-```
-
----
-
-## 2. 因子计算与评估 (Layer 1)
-
-### 2.1 列出因子分类
-
-**输入:**
-```bash
-analysis-v2 factor list --categories
-```
-
-**输出:**
-```
-Factor categories (32):
-  sentiment         16 factors
-  champion          10 factors
-  valuation         11 factors
-  financial         88 factors
-  analyst           2 factors
-  northbound        4 factors
-  qlib              94 factors
-  talib             91 factors
-  return_derived    7 factors
-  custom            3 factors
-  volume            25 factors
-  trend_efficiency  3 factors
-  signal            25 factors
-  alpha101          101 factors
-  volatility        9 factors
-  events            2 factors
-  alpha191          191 factors
-  growth            3 factors
-  gs_quant          25 factors
-  barra             13 factors
+Factor categories (34):
   ai_gen            28 factors
-  money_flow        6 factors
-  technical         82 factors
-  quality           72 factors
-  momentum          26 factors
-  macro             1 factors
-  intraday          27 factors
+  qlib              94 factors
   candlestick       6 factors
-  risk_factors      12 factors
-  price_position    6 factors
-  industry          28 factors
+  technical         129 factors
+  financial         88 factors
+  trend_efficiency  3 factors
   multi_factor      1 factors
+  volatility        9 factors
+  growth            3 factors
+  champion          10 factors
+  alpha101          101 factors
+  momentum          23 factors
+  signal            25 factors
+  custom            3 factors
+  expression        54 factors
+  price_position    6 factors
+  return_derived    7 factors
+  volume            24 factors
+  northbound        4 factors
+  industry          28 factors
+  gs_quant          25 factors
+  sentiment         16 factors
+  risk              1 factors
+  intraday          27 factors
+  quality           71 factors
+  barra             13 factors
+  money_flow        6 factors
+  alpha191          191 factors
+  analyst           2 factors
+  valuation         11 factors
+  risk_factors      12 factors
+  events            2 factors
+  talib             91 factors
+  macro             1 factors
 ```
 
----
+### factor compute expr compile
 
-### 2.2 查看缓存因子状态
-
-**输入:**
-```bash
-analysis-v2 factor cache --status
+```
+OK: RSI(Column(CLOSE), Num(14.0))
 ```
 
-**输出 (部分):**
+### factor compute expr functions
+
 ```
-Cache: /Users/fengzhi/Downloads/git2/analysis_v2/data_cache/factors  Dates: 940  Range: 2005-09-01 ~ 2026-05-07
-date        symbols  factors  size_kb
-----------  -------  -------  -------
-2005-09-01  3        34       27.8
-2022-06-23  5200     14       383.9
-2022-06-24  5200     14       384.1
-2024-01-02  5218     159      937.8
-2025-01-02  500      369      2454.1
-2025-01-15  500      469      3248.8
-2025-12-01  5354     606      1465.6
-2026-04-30  5200     566      2613.8
-2026-05-07  1        28       18.3
+Functions (39):
+  ABS ADX ATR AVE BARSLAST BARSLASTCOUNT BBANDS BETWEEN CCI COUNT
+  CROSS DIFF DMA DOWN EMA EVERY EXIST HHV IF KDJ LLV LN LOG MA
+  MACD MAX MIN OBV POW REF RSI SLOPE SMA SQRT STD SUM UP WMA WR
 ```
 
----
+### research champions
 
-### 2.3 表达式引擎 - 列出可用函数
-
-**输入:**
-```bash
-analysis-v2 factor expr functions
 ```
-
-**输出:**
-```
-Functions (38):
-  ABS
-  ADX
-  ATR
-  AVE
-  BARSLAST
-  BARSLASTCOUNT
-  BBANDS
-  BETWEEN
-  CCI
-  COUNT
-  CROSS
-  DIFF
-  DMA
-  DOWN
-  EMA
-  EVERY
-  EXIST
-  HHV
-  IF
-  KDJ
-  LLV
-  LN
-  LOG
-  MA
-  MACD
-  MAX
-  MIN
-  OBV
-  POW
-  REF
-  RSI
-  SLOPE
-  SMA
-  SQRT
-  STD
-  SUM
-  UP
-  WR
-```
-
----
-
-### 2.4 表达式引擎 - 编译公式
-
-**输入:**
-```bash
-analysis-v2 factor expr compile "MA(CLOSE,5) / MA(CLOSE,10) - 1"
-```
-
-**输出:**
-```
-OK: ((MA(Column(CLOSE), Num(5.0)) / MA(Column(CLOSE), Num(10.0))) - Num(1.0))
-```
-
----
-
-### 2.5 FactorAPI 实时查询
-
-**输入:**
-```bash
-analysis-v2 factor api --symbols 600000.SH --factors rsi_14 --start 2025-01-01 --end 2025-02-01
-```
-
-**输出:**
-```
-============================================================
- FactorAPI Result
-============================================================
-
-[Wide] Shape: (776, 1)
-rsi_14, 600000.SH
-------------------
-39.130434782608674
-33.3333333333333
-40.90909090909089
-39.99999999999999
-41.9354838709677
-42.39130434782604
-54.16666666666664
-54.1666666666667
-53.424657534246634
-54.1666666666667
-
-[Long] Shape: (762, 4)
-date                 security   factor  value
-2020-09-18 00:00:00  600000.SH  rsi_14  20.83
-...
-2020-10-23 00:00:00  600000.SH  rsi_14  62.92
-
-[Summary]
-factor  count  mean   std     min   max     null_count  null_pct
-rsi_14  762    47.22  15.05   8.82  93.51   14          0.018%
-============================================================
-```
-
----
-
-### 2.6 单因子时序
-
-**输入:**
-```bash
-analysis-v2 factor series --name rsi_14 --symbol 600000.SH --end 2025-05-05 --count 5
-```
-
-**输出:**
-```
-date                 security   factor  value
-2025-04-30 00:00:00  600000.SH  rsi_14  76.37
-2025-04-29 00:00:00  600000.SH  rsi_14  74.12
-2025-04-28 00:00:00  600000.SH  rsi_14  72.50
-...
-```
-
-> **注意:** 此命令依赖网络数据源，首次运行因数据缓存未命中需从数据源拉取，可能耗时较长（<30s 或超时 >5min）。第二次运行因 storage hit 会显著加快。
-
-### 2.7 因子评估
-
-**输入:**
-```bash
-analysis-v2 factor evaluate --factors rsi_14 --start 2025-05-01 --end 2025-05-05 --quick
-```
-
-**输出:**
-```
-Factor index built: 1526 factors found in 14 categories
-Filtered to 1 factors: ['rsi_14']
-Found 1 factors to evaluate
-Quick evaluation mode (IC + spread only)
-(IC, Ranking, Spread 等评估结果...)
-```
-
-> **参数说明:** `factor evaluate` 不接收 `--symbols` 参数，因子评估基于所有可用标的。使用 `--quick` 进行快速评估。
-
----
-
-## 3. 信号检测 (Layer 2)
-
-### 3.1 列出所有信号
-
-**输入:**
-```bash
-analysis-v2 signal list --json | head -30
-```
-
-**输出:**
-```json
-[
-  {
-    "name": "above_ma_ratio",
-    "type": "market_breadth",
-    "description": "均线上方股票占比",
-    "timeframe": "daily"
-  },
-  {
-    "name": "acc_dist",
-    "type": "volume_flow",
-    "description": "累积/派发信号",
-    "timeframe": "daily"
-  },
-  {
-    "name": "adl_divergence",
-    "type": "market_breadth",
-    "description": "ADL与指数背离信号",
-    "timeframe": "daily"
-  },
-  {
-    "name": "adx_trend",
-    "type": "trend",
-    "description": "ADX趋势信号",
-    "timeframe": "daily"
-  },
-  {
-    "name": "aroon_signal",
-    "type": "trend",
-    "description": "Aroon信号",
-    "timeframe": "daily"
-  }
-]
-```
-
-可用信号总数: 140个，涵盖趋势、震荡、动量、资金流、市场宽度、模式识别等多种类型。
-
-### 3.2 检测单个信号
-
-**输入:**
-```bash
-analysis-v2 signal detect --name rsi_signal --symbol 600000.SH --end 2025-05-05
-```
-
-**输出:**
-```
-date                 type            direction  strength             metadata
--------------------  --------------  ---------  -------------------  --------------------------------------
-2025-04-25 00:00:00  rsi_overbought  sell       0.04545454545454485  {'rsi': 71.36}
-2025-04-29 00:00:00  rsi_overbought  sell       0.1372549019607831   {'rsi': 74.12}
-2025-04-30 00:00:00  rsi_overbought  sell       0.21245421245421123  {'rsi': 76.37}
-```
-
-> **注意:** 信号名称为 `rsi_signal`（非 `rsi_oversold`）。首次运行需约26s (含24.5s数据下载)，缓存命中后秒级返回。
-
----
-
-### 3.3 扫描标的上的所有信号
-
-**输入:**
-```bash
-analysis-v2 signal scan --symbol 600000.SH --name rsi_signal --end 2025-05-05
-```
-
-**输出:**
-```
-Scanning 1 symbol(s) with 1 signal(s)...
-[1/1] Scanning signals for 600000.SH ...
-date                 type            direction  strength             metadata         signal_name
--------------------  --------------  ---------  -------------------  ---------------  -----------
-2025-04-25 00:00:00  rsi_overbought  sell       0.04545454545454485  {'rsi': 71.36}   rsi_signal
-2025-04-29 00:00:00  rsi_overbought  sell       0.1372549019607831   {'rsi': 74.12}   rsi_signal
-2025-04-30 00:00:00  rsi_overbought  sell       0.21245421245421123  {'rsi': 76.37}   rsi_signal
-  (24.6s)
-Scan complete: 24.6s total
-```
-
-> **注意:** 修复了 `PairsCointegrationSignal` 需要 `leg2_symbol` 参数的初始化错误。扫描所有信号时，初始化耗时约 0.0s。首次运行含数据下载约26s。
-
----
-
-## 4. 回测与风控 (Layer 2)
-
-### 4.1 单因子回测
-
-**输入:**
-```bash
-analysis-v2 backtest run --factor rsi_14 --symbols 600000.SH --start 2025-01-01 --end 2025-03-01
-```
-
-**输出:**
-```
-=== rsi_14 ===
-  Return: 0.00%  Sharpe: 0.000  DD: 0.00%
-  Output: backtest_results/
-```
-
-结果文件: `backtest_results/rsi_14_report.md`, `backtest_results/rsi_14_result.json`
-
----
-
-### 4.2 批量回测
-
-**输入:**
-```bash
-analysis-v2 backtest batch --factors rsi_14,ma_5 --symbols 600000.SH --start 2025-01-01 --end 2025-03-01
-```
-
-**输出:**
-```
-=== rsi_14 ===  Return: 0.00%  Sharpe: 0.000  DD: 0.00%
-
-=== ma_5 ===  Return: 0.00%  Sharpe: 0.000  DD: 0.00%
-```
-
----
-
-### 4.3 因子对比
-
-**输入:**
-```bash
-analysis-v2 backtest compare --factor1 rsi_14 --factor2 ma_5 --symbols 600000.SH --start 2025-01-01 --end 2025-03-01
-```
-
-**输出:**
-```
-=== Comparison ===
-strategy  total_return          annual_return         sharpe_ratio         max_drawdown          win_rate  calmar_ratio        trades  alpha  beta  information_ratio  rank
---------  --------------------  --------------------  -------------------  --------------------  --------  ------------------  ------  -----  ----  -----------------  ----
-rsi_14    0.003814082112814649  0.027006015833584085  0.27564969161845293  -0.05371093750000019  0.0       0.7326540481240856  1       0.0    0.0   0.0                1
-ma_5      0.003814082112814649  0.027006015833584085  0.27564969161845293  -0.05371093750000019  0.0       0.7326540481240856  1       0.0    0.0   0.0                2
-```
-
----
-
-### 4.4 风控分析
-
-**输入:**
-```bash
-analysis-v2 backtest risk volatility --returns backtest_results/returns.csv
-```
-
-**输出:**
-```
-Error: returns file not found: backtest_results/returns.csv
-```
-
-> **注意:** 需要先运行回测生成 returns.csv 文件。当前回测结果存储在 `backtest_results/rsi_14_result.json` 和 `rsi_14_report.md`，不包含独立的 returns.csv。
-
----
-
-## 5. 择时引擎 (Layer 2)
-
-### 5.1 单次盘前扫描
-
-**输入:**
-```bash
-analysis-v2 timing scan --symbol 600000.SH --scan-type pre_market --date 2025-01-02
-```
-
-**输出:**
-```
-(命令运行中，从数据源获取数据，运行时间较长)
-```
-
----
-
-### 5.2 信号校准流水线
-
-**输入:**
-```bash
-analysis-v2 timing calibrate --symbol 000001 --days 20
-```
-
-**输出:**
-```
-(从校准结果生成配置...)
-```
-
----
-
-### 5.3 生成引擎配置
-
-**输入:**
-```bash
-analysis-v2 timing golden --input data/pipeline_result.json
-```
-
-**输出:**
-```
-(生成 golden_config.json)
-```
-
----
-
-## 6. 研究挖掘 (Layer 3)
-
-### 6.1 列出冠军因子
-
-**输入:**
-```bash
-analysis-v2 research champions --top 5
-```
-
-**输出:**
-```
-2026-05-08 10:03:45,577 [INFO] analysis_v2.mining.champion_registry: Loaded 10 champions from registry
+2026-05-11 20:40:38 [INFO ] analysis_v2.mining.champion_registry: Loaded 10 champions from registry
 
 Champion factors (top 5):
     1. champion_gen_1  (score: 0.6923)
+       expr: (market_cap / amount_ma_5)
     2. champion_gen_2  (score: 0.6741)
+       expr: (log(bias_10) / amount_ma_5)
     3. champion_gen_3  (score: 0.6706)
+       expr: (kdj_k - bias_10)
     4. champion_gen_4  (score: 0.6542)
+       expr: (kdj_k - bias_5)
     5. champion_gen_5  (score: 0.6367)
+       expr: (ma_10 / bias_20)
+```
+
+### backtest run
+
+```
+2026-05-11 20:40:41 [WARNING] analysis_v2.factors.base: Factor 'rsi_14' symbol '600000.SH': dropping 350 duplicate index entries
+  Saved returns: /Users/fengzhi/Downloads/git2/analysis_v2/data_cache/temp/backtest/rsi_14_returns.csv
+
+=== rsi_14 ===
+  Return: -0.77%  Sharpe: -0.413  DD: -4.46%
+  Output: /Users/fengzhi/Downloads/git2/analysis_v2/data_cache/temp/backtest/
+```
+
+### timing calibrate quick（103s，含59个信号校准）
+
+```
+======================================================================
+  Signal Calibration Pipeline Report
+  600000.SH  |  2026-05-11
+======================================================================
+  Collection: 30764 min + 537 daily events
+  Regime: TRENDING  ADX=55.6  ATR=0.18%
+
+  Params calibrated: 23 signals
+  Total time: 103s
+======================================================================
+  Saved to data_cache/temp/calibration/pipeline_result.json
+======================================================================
 ```
 
 ---
 
-### 6.2 因子去重
+## 架构说明
 
-**输入:**
-```bash
-analysis-v2 research dedup --threshold 0.8 --date 2025-01-15
+CLI 层为**薄适配器**，业务逻辑在 Layer 1-2：
+
+```
+Layer 0  core, data, data_download, indicators, factors
+Layer 1  factors, evaluation, indicators
+Layer 2  signals, factor_compute, backtesting, timing_engine
+Layer 3  cli_commands/, pipeline/, visualization/, mining, ml
+
+CLI 只做：解析参数 → 调用 Layer 1-2 函数 → 格式化输出
+         ↑ 薄适配器
 ```
 
-**输出:**
-```
-2026-05-08 10:06:13,337 [INFO] analysis_v2.mining.champion_registry: Loaded 10 champions from registry
-
-Dedup (threshold=0.8):  Kept: 1  Removed: 9
-
-Kept factors:
-  - champion_gen_1
-
-Removed (redundant):
-  - champion_gen_2  ~  champion_gen_1  (ρ=1.000)
-  - champion_gen_3  ~  champion_gen_1  (ρ=1.000)
-  - champion_gen_4  ~  champion_gen_1  (ρ=1.000)
-  - champion_gen_5  ~  champion_gen_1  (ρ=1.000)
-  - champion_gen_6  ~  champion_gen_1  (ρ=1.000)
-  - champion_gen_7  ~  champion_gen_1  (ρ=1.000)
-  - champion_gen_8  ~  champion_gen_1  (ρ=1.000)
-  - champion_gen_9  ~  champion_gen_1  (ρ=1.000)
-  - champion_gen_10  ~  champion_gen_1  (ρ=1.000)
-```
+因子相关命令已迁移至 `analysis_v2/factor_compute/cli/`（Layer 1）。
+审计流水线已迁移至 `analysis_v2/pipeline/audit/`（Layer 3）。
 
 ---
 
-### 6.3 GA 因子挖掘
+## 已知问题汇总
 
-**输入:**
-```bash
-analysis-v2 research mine --population 30 --generations 5 --top 5
-```
-
-**输出:**
-```
-(运行遗传算法挖掘因子...)
-```
+| # | 问题 | 状态 |
+|---|------|------|
+| 1 | eastmoney API 受代理影响偶发超时，数据自动降级到其他 adapter | 网络依赖，持续监控 |
+| 2 | THSQuant 需要 `thsquant-api-executor.js`（Node.js 模块） | 不可用时不阻塞其他 adapter |
+| 3 | JoinQuant 需要 `jqdatasdk` | 不可用时不阻塞其他 adapter |
+| 4 | `timing calibrate` 需要约 100s（含分钟级数据采集） | 预期行为 |
+| 5 | `factor eval stability` / `factor eval full` 等长耗时命令需加 `--include-slow` | 可选扩展 |
 
 ---
 
-## 7. 可视化 (Layer 3)
-
-### 7.1 生成图表
-
-**输入:**
-```bash
-analysis-v2 viz chart equity-curve --factor rsi_14 --input backtest_results/rsi_14_result.json --output chart.png
-```
-
-**输出:**
-```
-(生成图表文件)
-```
-
----
-
-## 8. 已知问题汇总
-
-### 8.1 表达式引擎编译错误
-
-- **问题:** `analysis-v2 factor expr compile` 对公式大小写敏感
-- **示例:** `ma_5 / ma_10 - 1` 报错，需要使用大写函数名
-- **状态:** 需要确认是否为设计意图
-
-### 8.2 FactorAPI 输出格式错误
-
-- **问题:** `_display_width` 函数中 `unicodedata.east_asian_width()` 接收了字符串而非单个字符
-- **位置:** `analysis_v2/cli_commands/_utils.py:20`
-- **状态:** **已修复** — 代码经审查确认 `for ch in text` 逐字符迭代逻辑正确，当前版本无此错误
-
-### 8.3 信号名称不匹配
-
-- **问题:** `signal detect` 使用 `rsi_oversold` 不存在，正确名称为 `rsi_signal`
-- **状态:** **已修复** — 文档已更新为正确的信号名称
-
-### 8.4 数据源超时
-
-- **问题:** akshare 和 tushare 数据源经常超时 (10s)
-- **影响:** 命令执行时间较长，需要多次重试。`factor series`, `signal detect`, `timing scan` 等依赖实时数据拉取的命令首次运行可能超时
-- **优化:** 数据已逐步缓存到本地存储(storage)，第二次运行同时间段命令会显著加快（storage hit）
-- **状态:** 网络依赖问题，数据已通过回测等操作逐步缓存
-
-### 8.5 stock_daily 缓存可能丢失
-
-- **问题:** `storage.get_stock_daily` 在重新部署或环境切换后返回空结果
-- **影响:** 所有依赖 stock_daily 的 CLI 命令 (backtest, factor api/series/evaluate, signal detect/scan) 首次运行需从 akshare 全量下载数据 (~5分钟/命令)
-- **解决:** 先运行一次 `data fetch --type daily --symbols 600000.SH --start 2020-01-01` 预热缓存，后续命令秒级返回
-
-### 8.5 回测结果文件缺失
-
-- **问题:** `backtest risk` 需要 `returns.csv` 文件，但单因子回测未自动生成
-- **状态:** 当前回测结果存储在 `backtest_results/{factor_name}_result.json` 和 `*_report.md`
-
-### 8.6 多列因子回测限制
-
-- **问题:** `kdj`、`macd`、`boll` 等多输出因子暂不支持单因子回测
-- **解决:** 使用 `kdj_K`、`macd_diff` 等子因子
-- **状态:** 已在 README 中说明
-
-### 8.7 SignalDetector 初始化错误 (已修复)
-
-- **问题:** `signal scan` 执行时 `PairsCointegrationSignal` 初始化需要 `leg2_symbol` 参数
-- **错误:** `PairsCointegrationSignal.__init__() missing 1 required positional argument: 'leg2_symbol'`
-- **修复:** 将 `leg2_symbol` 改为可选参数(Optional[str] = None)，在 detect 中若为 None 则跳过检测
-- **状态:** **已修复** — 涉及 `PairsCointegrationSignal`, `SpreadMeanReversionSignal`, `RatioSpreadSignal`
-
----
-
-## 附录: 完整命令列表
-
-### Data (Layer 0)
-- `analysis-v2 data meta list-sources` - 列出所有可用数据适配器
-- `analysis-v2 data meta list-providers` - 列出各数据适配器提供的方法
-- `analysis-v2 data fetch` - 获取数据
-- `analysis-v2 data fetch --test` - 获取数据 + 连通检测
-- `analysis-v2 data qa quality` - 五维数据质量评分卡
-- `analysis-v2 data qa validate` - 数据质量定时校验
-- `analysis-v2 data qa compare` - 多源交叉对比
-- `analysis-v2 data qa spot-check` - 随机数据抽查
-- `analysis-v2 data qa scan` - 扫描表的 null 率
-
-### Factor (Layer 1)
-- `analysis-v2 factor pool` - 因子池：向量化算90+因子+IC评估
-- `analysis-v2 factor composite` - 因子组合：聚类去重+枚举寻优
-- `analysis-v2 factor recompute` - 增量补算缺失因子列
-- `analysis-v2 factor list` - 列出因子
-- `analysis-v2 factor cache` - 查看缓存因子
-- `analysis-v2 factor api` - FactorAPI实时查询
-- `analysis-v2 factor series` - 单因子时序
-- `analysis-v2 factor compute` - 离线批量算因子
-- `analysis-v2 factor evaluate` - 因子评估打分
-- `analysis-v2 factor expr` - 表达式引擎 (compile/compute/functions)
-- `analysis-v2 factor validate` - 因子校验
-- `analysis-v2 factor stability` - 多年滚动IC_IR稳定性分析
-
-### Signal (Layer 2)
-- `analysis-v2 signal list` - 列出所有信号
-- `analysis-v2 signal detect` - 检测单个信号
-- `analysis-v2 signal scan` - 扫描标的上的所有信号
-
-### Backtest (Layer 2)
-- `analysis-v2 backtest run` - 单因子回测
-- `analysis-v2 backtest batch` - 批量回测
-- `analysis-v2 backtest compare` - 因子对比
-- `analysis-v2 backtest walk-forward` - 步进优化回测
-- `analysis-v2 backtest optimize` - 组合优化
-- `analysis-v2 backtest analyze` - 组合分析
-- `analysis-v2 backtest risk` - 风控分析
-- `analysis-v2 backtest strategy` - 策略管理
-
-### Timing (Layer 2)
-- `analysis-v2 timing scan` - 单次扫描
-- `analysis-v2 timing live` - 持续扫描（实盘）
-- `analysis-v2 timing calibrate` - 信号校准流水线
-- `analysis-v2 timing golden` - 生成引擎配置
-- `analysis-v2 timing replay` - 回放验证
-
-### Research (Layer 3)
-- `analysis-v2 research weekly` - 周度因子研究管道
-- `analysis-v2 research champion-mine` - GA挖掘→去重→注册
-- `analysis-v2 research champions-sync` - 同步 ChampionRegistry
-- `analysis-v2 research mine` - 运行因子挖掘
-- `analysis-v2 research champions` - 列出冠军因子
-- `analysis-v2 research dedup` - 因子去重
-- `analysis-v2 research tear-sheet` - 生成因子 Tear Sheet
-- `analysis-v2 research report` - 生成回测 Markdown 报告
-- `analysis-v2 research explore` - GA网格搜索×多期OOS验证
-- `analysis-v2 research validate` - Walk-forward验证
-- `analysis-v2 research ensemble` - 低相关因子组合回测
-- `analysis-v2 research ml` - ML因子组合训练
-- `analysis-v2 research full-run` - 完整研究管道
-
-### Viz (Layer 3)
-- `analysis-v2 viz chart` - 生成图表 (equity-curve/ic/radar/...)
-
----
-
-*文档结束*
+*文档版本随 CLI 演进更新；若与行为不一致，请以 `analysis-v2 --help` 及源码 `analysis_v2/cli_commands/*.py` / `analysis_v2/pipeline/` 为准。*

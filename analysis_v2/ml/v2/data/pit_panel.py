@@ -66,62 +66,79 @@ def _supply_close_and_pchg(
             close_ratio * 100,
             "是" if close_ratio < 0.8 else "否",
         )
-        if close_ratio >= 0.8:
-            # close 数据足够，直接计算 pchg（如果没有的话）
-            if "pchg" not in df.columns or df["pchg"].isna().sum() > n_total * 0.5:
-                df = _compute_pchg(df)
-            df = df.drop(columns=["_date_str"], errors="ignore")
-            return df
 
-    # 需要从 market_data 补充
-    logger.info("从 market_data 补充 close 价格...")
-
-    # 加载所有 market_data
+    # 加载 market_data 用于 close/pchg（如果可用）
+    market_dir = Path(market_data_dir)
     date_dirs = sorted([d for d in market_dir.iterdir() if d.name.startswith("date=")])
-    logger.info("market_data 目录：%d 个交易日", len(date_dirs))
 
     price_chunks = []
     for date_dir in date_dirs:
         try:
             df_price = pd.read_parquet(date_dir, columns=["symbol", "date", "close"])
             price_chunks.append(df_price)
-        except Exception as e:
-            logger.debug("跳过 %s: %s", date_dir.name, e)
+        except Exception:
+            pass
 
-    if not price_chunks:
-        logger.warning("market_data 目录为空：%s，跳过 close/pchg 补充", market_dir)
+    if price_chunks:
+        df_price = pd.concat(price_chunks, ignore_index=True)
+        df_price["date"] = pd.to_datetime(df_price["date"])
+        logger.info(
+            "market_data 加载完成：%d 行，日期范围 %s ~ %s",
+            len(df_price),
+            df_price["date"].min(),
+            df_price["date"].max(),
+        )
+        # 无论 factor data 是否有 close，都用 market_data 补充 close（更可靠）
+        df = _replace_close_with_market_data(df, df_price)
+    elif has_close and close_ratio >= 0.8:
+        # 没有 market_data 但 factor data 有 close，直接计算 pchg
+        if "pchg" not in df.columns or df["pchg"].isna().sum() > n_total * 0.5:
+            df = _compute_pchg(df)
+        df = df.drop(columns=["_date_str"], errors="ignore")
+        return df
+    else:
+        # 没有 close 且没有 market_data
+        logger.warning("无 close 数据，跳过 pchg 计算")
         df = df.drop(columns=["_date_str"], errors="ignore")
         return df
 
-    df_price = pd.concat(price_chunks, ignore_index=True)
-    # 统一日期格式
-    df_price["date"] = pd.to_datetime(df_price["date"])
-    logger.info(
-        "market_data 加载完成：%d 行，日期范围 %s ~ %s",
-        len(df_price),
-        df_price["date"].min(),
-        df_price["date"].max(),
-    )
 
-    # 转换日期格式用于匹配
-    df_price["_date_str"] = df_price["date"].dt.strftime("%Y-%m-%d")
+def _replace_close_with_market_data(
+    df: pd.DataFrame,
+    df_price: pd.DataFrame,
+) -> pd.DataFrame:
+    """用 market_data 的 close 替换 df 中的 close（更可靠）。
 
-    # 标准化 symbol 格式：market_data 是 002001.SZ / 600000.SH
-    # df 中可能也是 002001.SZ（load_self_factor 已映射 symbol -> stock_id）
-    # 保持原样直接匹配
+    Parameters
+    ----------
+    df : pd.DataFrame
+        因子数据框，包含 stock_id、date 列。
+    df_price : pd.DataFrame
+        market_data 数据框，包含 symbol、date、close 列。
 
-    # 构建 (stock_id, date_str) -> close 的映射
+    Returns
+    -------
+    pd.DataFrame
+        close 列被 market_data 替换后的 df。
+    """
+    # 准备日期字符串用于匹配
+    if pd.api.types.is_datetime64_any_dtype(df["date"]):
+        df["_date_str"] = df["date"].dt.strftime("%Y-%m-%d")
+    else:
+        df["_date_str"] = df["date"].astype(str).str[:10]
+
+    if pd.api.types.is_datetime64_any_dtype(df_price["date"]):
+        df_price = df_price.copy()
+        df_price["_date_str"] = df_price["date"].dt.strftime("%Y-%m-%d")
+    else:
+        df_price["_date_str"] = df_price["date"].astype(str).str[:10]
+
+    # 构建 (symbol, date_str) -> close 的映射
     price_lookup = df_price.set_index(["symbol", "_date_str"])["close"]
 
-    # 用 map 补充 close（避免 merge 产生额外行）
-    if "close" not in df.columns:
-        df["close"] = float("nan")
-
-    df["_close_from_market"] = df.set_index(["stock_id", "_date_str"]).index.map(
-        lambda idx: price_lookup.get(idx, float("nan"))
-    )
-    df["close"] = df["close"].fillna(df["_close_from_market"])
-    df = df.drop(columns=["_close_from_market"], errors="ignore")
+    # 用 market_data 的 close 替换
+    df = df.copy()
+    df["close"] = df.set_index(["stock_id", "_date_str"]).index.map(price_lookup)
 
     # 删除临时列
     df = df.drop(columns=["_date_str"], errors="ignore")
@@ -129,6 +146,7 @@ def _supply_close_and_pchg(
     # 计算 pchg
     df = _compute_pchg(df)
 
+    n_total = len(df)
     close_non_null = df["close"].notna().sum()
     pchg_non_null = df["pchg"].notna().sum()
     logger.info(
@@ -140,18 +158,6 @@ def _supply_close_and_pchg(
         n_total,
         pchg_non_null / n_total * 100,
     )
-    return df
-
-
-def _compute_pchg(df: pd.DataFrame) -> pd.DataFrame:
-    """计算 pchg（收益率）。"""
-    if "pchg" not in df.columns:
-        df["pchg"] = float("nan")
-
-    # 用 close 计算相对上一行的收益率
-    df = df.sort_values(["stock_id", "date"]).reset_index(drop=True)
-    df["pchg"] = df.groupby("stock_id")["close"].pct_change(fill_method=None)
-
     return df
 
 
