@@ -42,6 +42,7 @@ class ExplorationResult:
     best_factors: list[dict[str, Any]]
     champions_registered: int
     output_path: Path
+    champions_dir: str = ""
     error: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
@@ -70,6 +71,7 @@ class ExplorationResult:
                 for i, f in enumerate(self.best_factors[:15])
             ],
             "champions_registered": self.champions_registered,
+            "champions_dir": self.champions_dir,
             "output_path": str(self.output_path),
             "error": self.error,
         }
@@ -175,10 +177,17 @@ def run_one_exploration(
             mining_result.best_factors[0]["fitness"] if mining_result.best_factors else 0,
         )
 
-        # ── 3. Register champions to temp dir ─────────────────────────
+        # ── 3. Register champions to unique temp subdir ────────────────
+        # Dev env: each run gets a unique subdir to prevent concurrent overwrites.
+        # User can rename the desired dir and cp to production champions/.
         n_registered = 0
+        champions_dir = ""
         try:
-            registry = ChampionRegistry(storage_path=str(TEMP_CHAMPIONS_DIR))
+            run_tag = config.current_run_tag()
+            unique_dir = TEMP_CHAMPIONS_DIR / f"{run_tag}_{config.name}"
+            unique_dir.mkdir(parents=True, exist_ok=True)
+            champions_dir = str(unique_dir)
+            registry = ChampionRegistry(storage_path=champions_dir)
             # Build a MiningResult-like object from the GA output
             mining_result_obj = MiningResult(
                 best_factors=mining_result.best_factors,
@@ -192,7 +201,7 @@ def run_one_exploration(
                 mining_result_obj, top_k=config.top_k,
             )
             n_registered = len(champions)
-            logger.info("[%s] Registered %d champions to %s", config.name, n_registered, TEMP_CHAMPIONS_DIR)
+            logger.info("[%s] Registered %d champions to %s", config.name, n_registered, unique_dir)
         except Exception as e:
             logger.warning("[%s] Failed to register champions: %s", config.name, e)
 
@@ -211,6 +220,7 @@ def run_one_exploration(
             diversity_history=mining_result.diversity_history or [],
             best_factors=mining_result.best_factors,
             champions_registered=n_registered,
+            champions_dir=champions_dir,
             output_path=output_path,
         )
 

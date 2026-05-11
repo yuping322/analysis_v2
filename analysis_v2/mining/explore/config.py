@@ -76,10 +76,20 @@ class ExploreConfig:
     standardize: bool = True
     extra_metrics: dict[str, float] = field(default_factory=dict)
 
+    @staticmethod
+    def current_run_tag() -> str:
+        """Returns a stable run tag for the current process (set once)."""
+        if not hasattr(ExploreConfig, "_run_tag"):
+            from datetime import datetime
+            ExploreConfig._run_tag = datetime.now().strftime("%Y%m%d_%H%M%S")
+        return ExploreConfig._run_tag
+
     def output_path(self) -> Path:
-        """Path to the JSON result file for this experiment."""
+        """Path to the JSON result file for this experiment (in a run-tagged subdir)."""
         safe_name = self.name.replace(" ", "_").replace("/", "_")
-        return TEMP_GA_OUTPUT_DIR / f"{safe_name}.json"
+        run_dir = TEMP_GA_OUTPUT_DIR / self.current_run_tag()
+        run_dir.mkdir(parents=True, exist_ok=True)
+        return run_dir / f"{safe_name}.json"
 
     def to_dict(self) -> dict:
         return {

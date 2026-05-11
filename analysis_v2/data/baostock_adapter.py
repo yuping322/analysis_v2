@@ -250,6 +250,19 @@ class BaoStockDataSource(AbstractDataSource):
         try:
             if not self._ensure_connected():
                 return pd.DataFrame()
+
+            # BaoStock does not provide standard balance sheet / cash flow statement data.
+            # Its financial APIs return ratio-based indicators, not account-level absolute values.
+            if table in ("balance", "cashflow"):
+                raise NotImplementedError(
+                    f"BaoStock does not support standard {table} statement data. "
+                    "BaoStock's query_balance_data / query_cash_flow_data APIs return ratio-based "
+                    "financial indicators (e.g., current_ratio, debt_to_asset, cash_to_asset), "
+                    "not the standard financial statement account values required by the "
+                    f"financial_{table} schema. "
+                    "Use get_finance_indicators() for ratio-based financial indicator data instead."
+                )
+
             bs_symbol = self._normalize_symbol(symbol)
             now = pd.Timestamp.today()
 
@@ -286,16 +299,13 @@ class BaoStockDataSource(AbstractDataSource):
                     quarters.append(q)
                     years.append(y)
 
+            # balance / cashflow raise NotImplementedError at method entry;
+            # only "income" reaches here.
             all_data = []
             for y, q in zip(years, quarters):
-                if table == "income":
-                    result = self._bs.query_profit_data(code=bs_symbol, year=y, quarter=q)
-                elif table == "balance":
-                    result = self._bs.query_balance_data(code=bs_symbol, year=y, quarter=q)
-                elif table == "cashflow":
-                    result = self._bs.query_cash_flow_data(code=bs_symbol, year=y, quarter=q)
-                else:
+                if table != "income":
                     return pd.DataFrame()
+                result = self._bs.query_profit_data(code=bs_symbol, year=y, quarter=q)
                 qdf = _bs_result_to_df(result)
                 if not qdf.empty:
                     all_data.append(qdf)
@@ -321,36 +331,19 @@ class BaoStockDataSource(AbstractDataSource):
                     df[col] = pd.to_numeric(df[col], errors="coerce")
 
             # Add standard field name mappings for income statement
-            if table == "income":
-                field_map = {
-                    "roeAvg": "roe", "npMargin": "net_profit_margin", "gpMargin": "gross_profit_margin",
-                    "netProfit": "net_profit", "epsTTM": "eps", "revenue": "operating_revenue",
-                    "operateProfit": "operating_profit", "totalProfit": "total_profit", "nprofit": "net_profit_parent",
-                }
-                for old, new in field_map.items():
-                    if old in df.columns:
-                        df[new] = df[old]
-            elif table == "balance":
-                field_map = {
-                    "currentRatio": "current_ratio", "quickRatio": "quick_ratio",
-                    "cashRatio": "cash_ratio", "YOYLiability": "yoy_liability",
-                    "liabilityToAsset": "debt_to_asset", "assetToEquity": "asset_to_equity",
-                }
-                for old, new in field_map.items():
-                    if old in df.columns:
-                        df[new] = df[old]
-            elif table == "cashflow":
-                field_map = {
-                    "CAToAsset": "cash_to_asset", "NCAToAsset": "net_current_asset_to_asset",
-                    "tangibleAssetToAsset": "tangible_asset_to_asset", "ebitToInterest": "ebit_to_interest",
-                    "CFOToOR": "cash_flow_to_revenue", "CFOToNP": "cash_flow_to_net_profit",
-                    "CFOToGr": "cash_flow_to_gross_profit",
-                }
-                for old, new in field_map.items():
-                    if old in df.columns:
-                        df[new] = df[old]
+            # (balance / cashflow not supported — see NotImplementedError above)
+            field_map = {
+                "roeAvg": "roe", "npMargin": "net_profit_margin", "gpMargin": "gross_profit_margin",
+                "netProfit": "net_profit", "epsTTM": "eps", "revenue": "operating_revenue",
+                "operateProfit": "operating_profit", "totalProfit": "total_profit", "nprofit": "net_profit_parent",
+            }
+            for old, new in field_map.items():
+                if old in df.columns:
+                    df[new] = df[old]
 
             return df.sort_index()
+        except NotImplementedError:
+            raise
         except Exception as e:
             logger.error(f"get_financial for {symbol}, table={table}: {e}")
             return pd.DataFrame()
@@ -377,6 +370,8 @@ class BaoStockDataSource(AbstractDataSource):
             all_profit = []
             all_operation = []
             all_dupont = []
+            all_balance = []
+            all_cashflow = []
 
             for y, q in zip(years, quarters):
                 r = self._bs.query_profit_data(code=bs_symbol, year=y, quarter=q)
@@ -393,6 +388,19 @@ class BaoStockDataSource(AbstractDataSource):
                 df = _bs_result_to_df(r)
                 if not df.empty:
                     all_dupont.append(df)
+
+                # balance ratio data — complements get_financial(table="balance")
+                # which raises NotImplementedError for BaoStock
+                r = self._bs.query_balance_data(code=bs_symbol, year=y, quarter=q)
+                df = _bs_result_to_df(r)
+                if not df.empty:
+                    all_balance.append(df)
+
+                # cashflow ratio data — complements get_financial(table="cashflow")
+                r = self._bs.query_cash_flow_data(code=bs_symbol, year=y, quarter=q)
+                df = _bs_result_to_df(r)
+                if not df.empty:
+                    all_cashflow.append(df)
 
             dfs = []
             if all_profit:
@@ -417,6 +425,30 @@ class BaoStockDataSource(AbstractDataSource):
                     "dupontROE": "roe", "dupontAssetTurn": "asset_turnover",
                 })
                 dfs.append(dupont_df)
+
+            if all_balance:
+                bal_df = pd.concat(all_balance, ignore_index=True)
+                bal_df = bal_df.rename(columns={
+                    "currentRatio": "current_ratio",
+                    "quickRatio": "quick_ratio",
+                    "cashRatio": "cash_ratio",
+                    "liabilityToAsset": "debt_to_asset",
+                    "assetToEquity": "asset_to_equity",
+                })
+                dfs.append(bal_df)
+
+            if all_cashflow:
+                cf_df = pd.concat(all_cashflow, ignore_index=True)
+                cf_df = cf_df.rename(columns={
+                    "CAToAsset": "cash_to_asset",
+                    "NCAToAsset": "net_current_asset_to_asset",
+                    "tangibleAssetToAsset": "tangible_asset_to_asset",
+                    "ebitToInterest": "ebit_to_interest",
+                    "CFOToOR": "cash_flow_to_revenue",
+                    "CFOToNP": "cash_flow_to_net_profit",
+                    "CFOToGr": "cash_flow_to_gross_profit",
+                })
+                dfs.append(cf_df)
 
             if not dfs:
                 return pd.DataFrame()

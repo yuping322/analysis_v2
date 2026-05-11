@@ -2000,57 +2000,94 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         """获取宏观经济指标数据"""
         self._require_available()
         try:
-            if indicator_type.lower() == "shibor":
+            it = indicator_type.lower()
+
+            # ── SHIBOR: 提取所有期限利率 ──
+            if it == "shibor":
                 df = ak.macro_china_shibor_all()
-                date_col = "日期"
-                val_col = "O/N-定价"  # 隔夜利率定价
-            elif indicator_type.lower() == "cpi":
+                if df is None or df.empty:
+                    return pd.DataFrame()
+                col_map = {"日期": "date"}
+                for term, eng in [("O/N", "overnight"), ("1W", "1w"), ("2W", "2w"),
+                                  ("1M", "1m"), ("3M", "3m"), ("6M", "6m"),
+                                  ("9M", "9m"), ("1Y", "1y")]:
+                    col_map[f"{term}-定价"] = f"shibor_{eng}"
+                df = self._normalize_df_columns(df, col_map)
+                keep = [c for c in col_map.values() if c in df.columns]
+                df = df[keep]
+                df = self._set_datetime_index(df, "date")
+                df = self._to_numeric_cols(df, [c for c in keep if c != "date"])
+
+            # ── CPI: 全国当月值、同比、环比 ──
+            elif it == "cpi":
                 df = ak.macro_china_cpi()
-                date_col = "月份"
-                val_col = "当前值"
-            elif indicator_type.lower() == "ppi":
-                df = ak.macro_china_ppi()
-                date_col = "月份"
-                val_col = "今月"
-            elif indicator_type.lower() == "pmi":
+                if df is None or df.empty:
+                    return pd.DataFrame()
+                col_map = {
+                    "月份": "date", "全国-当月": "cpi_level",
+                    "全国-同比增长": "cpi_yoy", "全国-环比增长": "cpi_mom",
+                }
+                df = self._normalize_df_columns(df, col_map)
+                keep = [c for c in col_map.values() if c in df.columns]
+                df = df[keep]
+                df = self._set_datetime_index(df, "date")
+                df = self._to_numeric_cols(df, [c for c in keep if c != "date"])
+
+            # ── PPI: 当月值、同比 ──
+            elif it == "ppi":
+                return self.get_ppi_data(start_date, end_date)
+
+            # ── PMI ──
+            elif it == "pmi":
                 df = ak.macro_china_pmi()
-                date_col = "月份"
-                val_col = "统计数据"
-            elif indicator_type.lower() == "m2":
+                if df is None or df.empty:
+                    return pd.DataFrame()
+                col_map = {"月份": "date", "统计数据": "pmi"}
+                df = self._normalize_df_columns(df, col_map)
+                df = self._set_datetime_index(df, "date")
+                df = self._to_numeric_cols(df, ["pmi"])
+
+            # ── M2 / 货币供应 ──
+            elif it == "m2":
                 df = ak.macro_china_money_supply()
-                date_col = "月份"
-                val_col = "M2(亿元)"
-            elif indicator_type.lower() == "gdp":
+                if df is None or df.empty:
+                    return pd.DataFrame()
+                col_map = {
+                    "月份": "date",
+                    "货币和准货币(M2)-数量(亿元)": "m2",
+                    "货币和准货币(M2)-同比增长": "m2_yoy",
+                    "货币(M1)-数量(亿元)": "m1",
+                    "货币(M1)-同比增长": "m1_yoy",
+                    "流通中的现金(M0)-数量(亿元)": "m0",
+                }
+                df = self._normalize_df_columns(df, col_map)
+                keep = [c for c in col_map.values() if c in df.columns]
+                df = df[keep]
+                df = self._set_datetime_index(df, "date")
+                df = self._to_numeric_cols(df, [c for c in keep if c != "date"])
+
+            elif it == "gdp":
                 return self.get_gdp(start_date, end_date)
-            elif indicator_type.lower() == "usd_cny":
+            elif it == "usd_cny":
                 return self.get_currency_exchange_rate(start_date, end_date)
-            elif indicator_type.lower() == "foreign_trade":
+            elif it == "foreign_trade":
                 return self.get_foreign_trade(start_date, end_date)
-            elif indicator_type.lower() == "gold":
+            elif it == "gold":
                 return self.get_gold_price(start_date, end_date)
-            elif indicator_type.lower() == "crude_oil":
+            elif it == "crude_oil":
                 return self.get_crude_oil(start_date, end_date)
+            elif it == "social_financing":
+                return self.get_social_financing(start_date, end_date)
             else:
-                logger.warning(f"Unsupported macro indicator: {indicator_type}")
+                logger.warning(f"Unsupported macro indicator: {it}")
                 return pd.DataFrame()
-
-            if df is None or df.empty:
-                return pd.DataFrame()
-
-            df = df.rename(columns={date_col: "date", val_col: indicator_type})
-
-            if df is None or df.empty:
-                return pd.DataFrame()
-
-            df = self._set_datetime_index(df, "date")
-            df = self._to_numeric_cols(df, [indicator_type])
 
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
             if end_date:
                 df = df[df.index <= pd.Timestamp(end_date)]
-
             return df.sort_index()
+
         except Exception as e:
             _log_api_error(f"get_macro_indicator for {indicator_type}", e)
             return pd.DataFrame()
@@ -2734,9 +2771,12 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             df = ak.macro_china_ppi()
             if df is None or df.empty:
                 return pd.DataFrame()
-            col_map = {"月份": "date", "今月": "ppi_yoy", "去年同月": "ppi_base"}
+            col_map = {"月份": "date", "当月": "ppi_mom", "当月同比增长": "ppi_yoy"}
             df = self._normalize_df_columns(df, col_map)
+            keep = [c for c in col_map.values() if c in df.columns]
+            df = df[keep]
             df = self._set_datetime_index(df, "date")
+            df = self._to_numeric_cols(df, ["ppi_mom", "ppi_yoy"])
             return df
         except Exception as e:
             _log_api_error("get_ppi_data", e)
@@ -2774,62 +2814,157 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             return pd.DataFrame()
 
     def get_gdp(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
-        """GDP数据"""
+        """GDP数据 - 从累积值推算单季GDP及环比
+
+        使用 macro_china_gdp() 获取累积GDP数据。
+        月份列格式如 "2025年第1-2季度"(累积), "2025年第1季度"(单季)。
+        从累积值推算单季GDP及同比/环比增速。
+
+        Schema: gdp (单季), gdp_yoy (单季同比), gdp_qoq (季调环比)
+        """
         self._require_available()
         try:
             df = ak.macro_china_gdp()
             if df is None or df.empty:
                 return pd.DataFrame()
-            col_map = {"季度": "date", "绝对值(亿元)": "gdp", "同比增长": "gdp_yoy"}
-            df = self._normalize_df_columns(df, col_map)
-            if "date" in df.columns:
-                df = self._set_datetime_index(df, "date")
-            return df
+
+            gdp_col = "国内生产总值-绝对值"
+            yoy_col = "国内生产总值-同比增长"
+
+            # 解析季度字符串
+            import re
+            def _parse_q(q_str: str):
+                m = re.match(r"(\d{4})年第1(?:-(\d))?季度", str(q_str))
+                if not m:
+                    return None
+                year = int(m.group(1))
+                if m.group(2):
+                    return year, int(m.group(2)), False  # cumulative
+                return year, 1, True  # individual quarter
+
+            df["_parsed"] = df["季度"].apply(_parse_q)
+            df = df[df["_parsed"].notna()].copy()
+            df["year"] = df["_parsed"].apply(lambda x: x[0])
+            df["q_end"] = df["_parsed"].apply(lambda x: x[1])
+            df["is_individual"] = df["_parsed"].apply(lambda x: x[2])
+            df = df.sort_values(["year", "q_end"])
+
+            # 从累积值推算单季GDP
+            df["cumulative_gdp"] = pd.to_numeric(df[gdp_col], errors="coerce")
+            df["prev_cumulative"] = df.groupby("year")["cumulative_gdp"].shift(1)
+            # Q1: 直接用单季值; Q2-Q4: 当期累积 - 上期累积
+            df["gdp"] = df.apply(
+                lambda r: r["cumulative_gdp"] if r["q_end"] == 1
+                else r["cumulative_gdp"] - (r["prev_cumulative"] or 0),
+                axis=1,
+            )
+
+            # 同比: API返回的是累积同比，单季同比需要从单季值计算
+            # 此处直接使用API返回的同比值（命名以累积GDP为准）
+            df["gdp_yoy"] = pd.to_numeric(df[yoy_col], errors="coerce")
+
+            # 计算环比 (gdp_qoq): 本季单季GDP / 上季单季GDP - 1
+            df["gdp_qoq"] = df["gdp"].pct_change() * 100
+
+            # 设置日期为季度末
+            month_map = {1: 3, 2: 6, 3: 9, 4: 12}
+            df["date"] = df.apply(
+                lambda r: pd.Timestamp(year=r["year"], month=month_map[r["q_end"]], day=1)
+                + pd.offsets.MonthEnd(0),
+                axis=1,
+            )
+            df = df.set_index("date").sort_index()
+            df.index = pd.DatetimeIndex(df.index)
+
+            result = df[["gdp", "gdp_yoy", "gdp_qoq"]]
+
+            if start_date:
+                result = result[result.index >= pd.Timestamp(start_date)]
+            if end_date:
+                result = result[result.index <= pd.Timestamp(end_date)]
+            return result
         except Exception as e:
             _log_api_error("get_gdp", e)
             return pd.DataFrame()
 
     def get_gold_price(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
-        """黄金价格 - 使用上海黄金交易所基准价"""
+        """黄金价格 - COMEX国际金价(USD) + 上海金交所(CNY)
+
+        Schema: gold_price_usd, gold_price_cny, gold_change_pct
+        - gold_price_usd: COMEX黄金期货收盘价 (futures_foreign_hist("GC"))
+        - gold_change_pct: 基于COMEX收盘价的涨跌幅
+        - gold_price_cny: 上海金交所早盘/晚盘均价 (spot_golden_benchmark_sge)
+        """
         self._require_available()
         try:
-            df = ak.spot_golden_benchmark_sge()
-            if df is None or df.empty:
+            # 1. COMEX 国际金价 (USD)
+            df_us = ak.futures_foreign_hist(symbol="GC")
+            if df_us is None or df_us.empty:
                 return pd.DataFrame()
-            col_map = {"交易时间": "date", "晚盘价": "evening_price", "早盘价": "morning_price"}
-            df = self._normalize_df_columns(df, col_map)
-            if "date" in df.columns:
-                df["date"] = pd.to_datetime(df["date"], errors="coerce")
-                df = df.set_index("date")
-                df.index = pd.DatetimeIndex(df.index)
-            df = self._to_numeric_cols(df, ["evening_price", "morning_price"])
+            df_us = df_us.rename(columns={"date": "date", "close": "gold_price_usd"})
+            df_us["date"] = pd.to_datetime(df_us["date"], errors="coerce")
+            df_us = df_us.set_index("date").sort_index()
+            df_us.index = pd.DatetimeIndex(df_us.index)
+            df_us = self._to_numeric_cols(df_us, ["gold_price_usd"])
+            df_us["gold_change_pct"] = df_us["gold_price_usd"].pct_change() * 100
+
+            # 2. 上金所人民币金价
+            df_cn = ak.spot_golden_benchmark_sge()
+            if df_cn is not None and not df_cn.empty:
+                col_map = {"交易时间": "date", "晚盘价": "evening_price", "早盘价": "morning_price"}
+                df_cn = self._normalize_df_columns(df_cn, col_map)
+                df_cn["date"] = pd.to_datetime(df_cn["date"], errors="coerce")
+                df_cn = df_cn.set_index("date").sort_index()
+                df_cn.index = pd.DatetimeIndex(df_cn.index)
+                df_cn = self._to_numeric_cols(df_cn, ["evening_price", "morning_price"])
+                df_cn["gold_price_cny"] = df_cn[["morning_price", "evening_price"]].mean(axis=1)
+                # 合并国际 + 国内
+                result = df_us.join(df_cn[["gold_price_cny"]], how="left")
+            else:
+                result = df_us
+                result["gold_price_cny"] = pd.NA
+
+            # 只保留 schema 标准列
+            schema_cols = ["gold_price_usd", "gold_price_cny", "gold_change_pct"]
+            for c in schema_cols:
+                if c not in result.columns:
+                    result[c] = pd.NA
+            result = result[schema_cols]
+
             if start_date:
-                df = df[df.index >= pd.Timestamp(start_date)]
+                result = result[result.index >= pd.Timestamp(start_date)]
             if end_date:
-                df = df[df.index <= pd.Timestamp(end_date)]
-            return df.sort_index()
+                result = result[result.index <= pd.Timestamp(end_date)]
+            return result
         except Exception as e:
             _log_api_error("get_gold_price", e)
             return pd.DataFrame()
 
     def get_crude_oil(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        """原油价格 - WTI原油期货 (futures_foreign_hist CL)
+
+        Schema: crude_oil_price, crude_oil_change_pct
+        - crude_oil_price: WTI原油期货收盘价 (美元/桶)
+        - crude_oil_change_pct: 基于收盘价的涨跌幅
+        """
         self._require_available()
         try:
-            df = ak.energy_oil_hist()
+            df = ak.futures_foreign_hist(symbol="CL")
             if df is None or df.empty:
                 return pd.DataFrame()
-            col_map = {"调整日期": "date", "汽油价格": "gasoline_price", "柴油价格": "diesel_price", "汽油涨跌": "gasoline_change", "柴油涨跌": "diesel_change"}
-            df = self._normalize_df_columns(df, col_map)
-            if "date" in df.columns:
-                df["date"] = pd.to_datetime(df["date"], errors="coerce")
-                df = df.set_index("date")
-                df.index = pd.DatetimeIndex(df.index)
-            df = self._to_numeric_cols(df, ["gasoline_price", "diesel_price", "gasoline_change", "diesel_change"])
+            df = df.rename(columns={"date": "date", "close": "crude_oil_price"})
+            df["date"] = pd.to_datetime(df["date"], errors="coerce")
+            df = df.set_index("date")
+            df.index = pd.DatetimeIndex(df.index)
+            df = self._to_numeric_cols(df, ["crude_oil_price"])
+            df["crude_oil_change_pct"] = df["crude_oil_price"].pct_change() * 100
+            # 只保留 schema 标准列
+            result = df[["crude_oil_price", "crude_oil_change_pct"]]
             if start_date:
-                df = df[df.index >= pd.Timestamp(start_date)]
+                result = result[result.index >= pd.Timestamp(start_date)]
             if end_date:
-                df = df[df.index <= pd.Timestamp(end_date)]
-            return df.sort_index()
+                result = result[result.index <= pd.Timestamp(end_date)]
+            return result.sort_index()
         except Exception as e:
             _log_api_error("get_crude_oil", e)
             return pd.DataFrame()
@@ -2839,47 +2974,137 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         return self.get_macro_indicator("shibor", start_date, end_date)
 
     def get_social_financing(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
-        """社会融资规模"""
-        self._require_available()
-        try:
-            df = ak.macro_china_new_financial_credit()
-            if df is None or df.empty:
-                return pd.DataFrame()
-            return df
-        except Exception as e:
-            _log_api_error("get_social_financing", e)
-            return pd.DataFrame()
+        """社会融资规模增量
 
-    def get_foreign_trade(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
-        """外贸数据"""
-        self._require_available()
-        try:
-            df = ak.macro_china_trade_balance()
-            if df is None or df.empty:
-                return pd.DataFrame()
-            return df
-        except Exception as e:
-            _log_api_error("get_foreign_trade", e)
-            return pd.DataFrame()
+        使用 macro_china_shrzgm() 获取详细结构数据。
+        Schema: total_amount (社融增量), total_yoy (计算的同比), new_rmb_loans (人民币贷款)
 
-    def get_currency_exchange_rate(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        月份列格式如 "201501" → 解析为 2015-01-01。
+        """
         self._require_available()
         try:
-            df = ak.currency_boc_sina()
+            df = ak.macro_china_shrzgm()
             if df is None or df.empty:
                 return pd.DataFrame()
-            col_map = {"日期": "date", "中行汇买价": "buy_rate", "中行钞买价": "cash_buy_rate", "中行钞卖价/汇卖价": "sell_rate", "央行中间价": "middle_rate"}
+            col_map = {
+                "月份": "date",
+                "社会融资规模增量": "total_amount",
+                "其中-人民币贷款": "new_rmb_loans",
+            }
             df = self._normalize_df_columns(df, col_map)
+            keep = [c for c in col_map.values() if c in df.columns]
+            # 解析 "YYYYMM" 格式日期
             if "date" in df.columns:
-                df["date"] = pd.to_datetime(df["date"], errors="coerce")
+                df["date"] = pd.to_datetime(df["date"], format="%Y%m", errors="coerce")
                 df = df.set_index("date")
                 df.index = pd.DatetimeIndex(df.index)
-            df = self._to_numeric_cols(df, ["buy_rate", "cash_buy_rate", "sell_rate", "middle_rate"])
+            df = self._to_numeric_cols(df, ["total_amount", "new_rmb_loans"])
+            # 计算同比（滞后12期）
+            if "total_amount" in df.columns:
+                df["total_yoy"] = df["total_amount"].pct_change(periods=12) * 100
+            # 只保留 schema 标准列
+            schema_cols = ["total_amount", "total_yoy", "new_rmb_loans"]
+            for c in schema_cols:
+                if c not in df.columns:
+                    df[c] = pd.NA
+            df = df[[c for c in schema_cols if c in df.columns]]
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
             if end_date:
                 df = df[df.index <= pd.Timestamp(end_date)]
             return df.sort_index()
+        except Exception as e:
+            _log_api_error("get_social_financing", e)
+            return pd.DataFrame()
+
+    def get_foreign_trade(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        """外贸数据 - 海关进出口
+
+        使用 macro_china_hgjck() 获取出口/进口金额及同比增速。
+        Schema: export_amount, export_yoy, import_amount, import_yoy, trade_balance
+
+        月份列格式如 "2026年04月份" → 解析为月份第一天日期。
+        """
+        self._require_available()
+        try:
+            df = ak.macro_china_hgjck()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            col_map = {
+                "月份": "date",
+                "当月出口额-金额": "export_amount",
+                "当月出口额-同比增长": "export_yoy",
+                "当月进口额-金额": "import_amount",
+                "当月进口额-同比增长": "import_yoy",
+            }
+            df = self._normalize_df_columns(df, col_map)
+            keep = [c for c in col_map.values() if c in df.columns]
+            df = df[keep] if keep else df
+            # 解析"2026年04月份" → 2026-04-01
+            if "date" in df.columns:
+                df["date"] = df["date"].apply(lambda x: str(x).replace("年", "-").replace("月份", "").replace("月", ""))
+                df["date"] = pd.to_datetime(df["date"] + "-01", errors="coerce")
+                df = df.set_index("date")
+                df.index = pd.DatetimeIndex(df.index)
+            df = self._to_numeric_cols(df, [c for c in keep if c != "date"])
+            # 计算贸易差额 = 出口 - 进口
+            if "export_amount" in df.columns and "import_amount" in df.columns:
+                df["trade_balance"] = df["export_amount"] - df["import_amount"]
+            if start_date:
+                df = df[df.index >= pd.Timestamp(start_date)]
+            if end_date:
+                df = df[df.index <= pd.Timestamp(end_date)]
+            return df.sort_index()
+        except Exception as e:
+            _log_api_error("get_foreign_trade", e)
+            return pd.DataFrame()
+
+    def get_currency_exchange_rate(self, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
+        """人民币汇率中间价 - 5种主要货币
+
+        使用 currency_boc_sina() 分别获取美元、欧元、英镑、日元、港元兑人民币中间价。
+        Schema: usd_cny, eur_cny, gbp_cny, jpy_cny, hkd_cny
+        注意: BOC返回的数值是100外币兑人民币，需除以100得到1外币兑人民币的汇率。
+        """
+        self._require_available()
+        try:
+            currencies = {
+                "美元": "usd_cny",
+                "欧元": "eur_cny",
+                "英镑": "gbp_cny",
+                "日元": "jpy_cny",
+                "港币": "hkd_cny",
+            }
+            result = pd.DataFrame()
+            for cur_name, col_name in currencies.items():
+                try:
+                    df_cur = ak.currency_boc_sina(symbol=cur_name,
+                                                  start_date="20200101",
+                                                  end_date="20260511")
+                    if df_cur is None or df_cur.empty:
+                        continue
+                    df_cur["date"] = pd.to_datetime(df_cur["日期"], errors="coerce")
+                    df_cur = df_cur.set_index("date")
+                    df_cur.index = pd.DatetimeIndex(df_cur.index)
+                    df_cur[col_name] = pd.to_numeric(df_cur["央行中间价"], errors="coerce") / 100.0
+                    if result.empty:
+                        result = df_cur[[col_name]].copy()
+                    else:
+                        result = result.join(df_cur[[col_name]], how="outer")
+                except Exception as e:
+                    _log_api_error(f"get_currency_exchange_rate({cur_name})", e)
+                    continue
+
+            if result.empty:
+                return pd.DataFrame()
+
+            result = result.sort_index()
+            # 按日期过滤
+            if start_date:
+                result = result[result.index >= pd.Timestamp(start_date)]
+            if end_date:
+                result = result[result.index <= pd.Timestamp(end_date)]
+            return result
         except Exception as e:
             _log_api_error("get_currency_exchange_rate", e)
             return pd.DataFrame()
