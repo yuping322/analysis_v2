@@ -69,7 +69,7 @@ def signal_mask():
 
 class TestSparseSignalGenerator:
     def test_basic(self, factor_wide, signal_mask):
-        gen = SparseSignalGenerator(signal_mask, holding_days=10)
+        gen = SparseSignalGenerator(signal_mask, holding_days=5)
         entries, exits = gen.generate(factor_wide, n_quantiles=5, direction="long")
 
         assert isinstance(entries, pd.DataFrame)

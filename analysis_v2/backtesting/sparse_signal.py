@@ -98,7 +98,7 @@ class SparseSignalGenerator:  # implements SignalGenerator protocol
     def __init__(
         self,
         signal_mask: pd.DataFrame,
-        holding_days: int = 10,
+        holding_days: int = 5,
         exit_on_new_signal: bool = True,
     ):
         self.signal_mask = signal_mask
@@ -164,15 +164,23 @@ class SparseSignalGenerator:  # implements SignalGenerator protocol
             timed_exit_idx = min(entry_idx + self.holding_days, len(date_index) - 1)
             timed_exit_date = date_index[timed_exit_idx]
 
+            # Find next Friday from entry_date (calendar-aligned, not row count)
+            friday_candidates = [d for d in date_index if d > entry_date and d.weekday() == 4]
+            next_friday = friday_candidates[0] if friday_candidates else None
+
             if self.exit_on_new_signal:
                 future_signals = signal_dates[signal_dates > entry_date]
                 next_signal = future_signals[0] if len(future_signals) > 0 else None
-                if next_signal is not None and next_signal < timed_exit_date:
+                if next_signal is not None and next_friday is not None:
+                    exit_date = min(next_signal, next_friday)
+                elif next_signal is not None:
                     exit_date = next_signal
+                elif next_friday is not None:
+                    exit_date = next_friday
                 else:
                     exit_date = timed_exit_date
             else:
-                exit_date = timed_exit_date
+                exit_date = next_friday if next_friday is not None else timed_exit_date
 
             exits.loc[exit_date, selected_stocks] = True
 
@@ -184,7 +192,7 @@ def run_sparse_backtest(
     factor: pd.Series | pd.DataFrame,
     factor_name: str = "sparse_factor",
     signal_mask: pd.DataFrame | None = None,
-    holding_days: int = 10,
+    holding_days: int = 5,
     exit_on_new_signal: bool = True,
     n_quantiles: int = 5,
     direction: str = "long",

@@ -18,6 +18,8 @@ dependencies = [
     "pyyaml>=6.0.0",
     "pytz>=2024.0",
     "oss2>=2.19.1",
+    "akshare>=1.18.60",
+    "tushare>=1.4.29",
 ]
 
 [project.scripts]

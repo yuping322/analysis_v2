@@ -127,7 +127,8 @@ def _cmd_fetch(args: argparse.Namespace) -> int:
 
             adapters = _get_all_adapter_classes()
             matched = [
-                cls for name, cls in sorted(adapters.items())
+                cls
+                for name, cls in sorted(adapters.items())
                 if name.lower().startswith(args.source.lower())
             ]
             if matched:

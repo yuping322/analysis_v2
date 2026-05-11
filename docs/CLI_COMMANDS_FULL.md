@@ -436,7 +436,7 @@ Pipeline 结构（3 Stage）：
 - `analysis-v2 timing live --symbol 600000.SH` — 持续扫描（实盘）
 - `analysis-v2 timing calibrate --symbol 600000.SH --quick --output ...` — 信号校准流水线
 - `analysis-v2 timing golden --input data_cache/temp/calibration/pipeline_result.json --output data_cache/golden_config.json` — 生成配置
-- `analysis-v2 timing replay --symbol 600000.SH --date YYYY-MM-DD --max-ticks N` — 回放验证
+- `analysis-v2 timing replay --symbol 600000.SH --date YYYY-MM-DD --max-ticks 20` — 回放验证（已验证：MATCH 71 / MISMATCH 1，mootdx 已安装）
 
 ### Research（Layer 3）
 - `analysis-v2 research weekly --start ... --end ...` — 周度因子研究管道

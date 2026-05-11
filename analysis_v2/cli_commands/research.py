@@ -424,7 +424,7 @@ def _cmd_champions_backtest(args: argparse.Namespace, champions: list, registry)
                         "expression": expr,
                         "error": str(error),
                     }
-                    print(f"  [{i+1}/{len(champ_tasks)}] [ERR] {name}: {error}")
+                    print(f"  [{i + 1}/{len(champ_tasks)}] [ERR] {name}: {error}")
                 else:
                     results[name] = {
                         "name": name,
@@ -2201,9 +2201,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         choices=["long", "short"],
         help="做多或做空 (default: long)",
     )
-    pc.add_argument(
-        "--workers", type=int, default=4, help="并发线程数 (default: 4)"
-    )
+    pc.add_argument("--workers", type=int, default=4, help="并发线程数 (default: 4)")
     pc.set_defaults(handler=_cmd_champions)
 
     # dedup

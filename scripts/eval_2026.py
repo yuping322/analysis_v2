@@ -229,7 +229,9 @@ def evaluate_single(
     try:
         fp_aligned, cp_aligned = align_panels(fp, close_panel)
         if fp_aligned is None:
+            print(f"  {fname}: align_panels returned None", flush=True)
             return None
+        print(f"  {fname}: align ok, shape={fp_aligned.shape}", flush=True)
 
         n_dates = len(fp_aligned)
         n_stocks_avg = int(fp_aligned.notna().sum(axis=1).mean())
@@ -247,18 +249,25 @@ def evaluate_single(
             _tb.print_exc(file=_sys.stderr)
             return None
         valid_ic = rank_ic.dropna()
+        print(f"  {fname}: valid_ic={len(valid_ic)}", flush=True)
 
         if len(valid_ic) < 5:
-            print(f"    {fname}: valid_ic={len(valid_ic)} < 5", flush=True)
+            print(f"  {fname}: FAIL (valid_ic < 5)", flush=True)
             return None
 
+        print(f"  {fname}: computing metrics...", flush=True)
         ic_mean = float(valid_ic.mean())
+        print(f"  {fname}: ic_mean={ic_mean:.4f}", flush=True)
         ic_std = float(valid_ic.std())
         ic_ir = ic_mean / ic_std if ic_std > 0 else 0.0
         ic_pos_ratio = float((valid_ic > 0).mean())
+        print(f"  {fname}: ic_decay start", flush=True)
         ic_decay_val = float(ic_decay(valid_ic))
+        print(f"  {fname}: ic_decay done", flush=True)
         ic_half_life_val = float(ic_half_life(valid_ic))
+        print(f"  {fname}: ic_half_life done", flush=True)
         t_stat, p_val = sp_stats.ttest_1samp(valid_ic, 0)
+        print(f"  {fname}: ttest done", flush=True)
 
         # 分组收益
         quantiles = 5

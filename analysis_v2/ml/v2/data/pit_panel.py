@@ -133,8 +133,10 @@ def _replace_close_with_market_data(
     else:
         df_price["_date_str"] = df_price["date"].astype(str).str[:10]
 
-    # 构建 (symbol, date_str) -> close 的映射
-    price_lookup = df_price.set_index(["symbol", "_date_str"])["close"]
+    # 构建 (symbol, date_str) -> close 的映射（去重，取均值）
+    price_lookup = (
+        df_price.groupby(["symbol", "_date_str"])["close"].mean()
+    )
 
     # 用 market_data 的 close 替换
     df = df.copy()
