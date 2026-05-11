@@ -14,6 +14,7 @@ from analysis_v2.core.interfaces._shared import (
     validate_required_columns,
     validate_return_type,
 )
+from analysis_v2.core.interfaces.exceptions import BondYieldValidationError
 
 REQUIRED_COLUMNS = frozenset({"yield_1y", "yield_5y", "yield_10y", "yield_30y"})
 

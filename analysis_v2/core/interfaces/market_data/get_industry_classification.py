@@ -13,6 +13,7 @@ from analysis_v2.core.interfaces._shared import (
     validate_symbol,
 )
 from analysis_v2.core.interfaces.exceptions import (
+    IndustryClassificationValidationError,
     LevelError,
     SymbolsFormatError,
 )

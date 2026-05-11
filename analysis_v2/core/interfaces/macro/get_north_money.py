@@ -14,6 +14,7 @@ from analysis_v2.core.interfaces._shared import (
     validate_required_columns,
     validate_return_type,
 )
+from analysis_v2.core.interfaces.exceptions import NorthMoneyValidationError
 
 REQUIRED_COLUMNS = frozenset({"net_inflow", "buy_amount", "sell_amount"})
 

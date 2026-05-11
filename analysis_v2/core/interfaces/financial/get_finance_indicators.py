@@ -38,3 +38,5 @@ def validate_params_and_result(params: dict, result) -> None:
     validate_params(params)
     validate_result(result)
 validate_get_finance_indicators_params_and_result = validate_params_and_result
+
+__all__ = ["GetFinanceIndicatorsValidationError"]

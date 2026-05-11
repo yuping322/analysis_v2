@@ -9,7 +9,6 @@ from analysis_v2.core.interfaces._quality import check_numeric_columns
 from analysis_v2.core.interfaces._shared import (
     validate_date,
     validate_dataframe_values,
-    validate_enum,
     validate_return_type,
     validate_symbol,
 )
@@ -19,6 +18,7 @@ from analysis_v2.core.interfaces.exceptions import (
     FrequencyError,
     ParameterTypeError,
     StockCodeError,
+    StockMinuteValidationError,
 )
 
 VALID_FREQUENCIES = frozenset({"1min", "5min", "15min", "30min", "60min"})

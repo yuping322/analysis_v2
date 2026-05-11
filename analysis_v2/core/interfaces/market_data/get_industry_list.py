@@ -5,6 +5,7 @@ from typing import Any
 
 from analysis_v2.core.interfaces.exceptions import (
     EmptyDataError,
+    IndustryListValidationError,
     LevelError,
     ReturnTypeError,
 )

@@ -147,7 +147,7 @@ def _normalize_cashflow(df: pd.DataFrame) -> pd.DataFrame:
     return df.sort_index()
 
 def _get_revenue(income: pd.DataFrame) -> pd.Series | None:
-    return _get_col(income, ["operating_revenue", "total_revenue", "营业收入", "营业总收入"])
+    return _get_col(income, ["total_revenue", "operating_revenue", "营业总收入", "营业收入"])
 
 
 @FactorRegistry.register(
@@ -271,7 +271,7 @@ class DEGM8YFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        degm_factor = FactorRegistry.get("DEGM")
+        degm_factor = FactorRegistry.get("degm_ttm")
         if degm_factor is None:
             return pd.Series(dtype=float)
 
@@ -2127,7 +2127,7 @@ class MaximumMarginFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         ms_factor = FactorRegistry.get("margin_stability")
-        degm_8y_factor = FactorRegistry.get("DEGM_8y")
+        degm_8y_factor = FactorRegistry.get("degm_ttm_8y")
 
         if ms_factor is None or degm_8y_factor is None:
             return pd.Series(dtype=float)

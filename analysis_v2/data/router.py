@@ -10,6 +10,7 @@
 - 错误分类（可重试 vs API错误）
 - 内存缓存（TTL + warm 预热接口）
 """
+
 from __future__ import annotations
 
 import atexit
@@ -46,6 +47,7 @@ def set_default_timeout(seconds: float) -> None:
 def get_default_timeout() -> float:
     """Get the current default per-source-call timeout."""
     return _SOURCE_CALL_TIMEOUT
+
 
 # Per-method timeout overrides (seconds).
 # Methods that make multiple sequential HTTP requests (e.g., financial reports)
@@ -113,7 +115,11 @@ _RETRY_CONFIG = {
     "get_financial": {"max_retries": 3, "backoff": 2.0, "backoff_factor": 2.0},
     "get_finance_indicators": {"max_retries": 3, "backoff": 2.0, "backoff_factor": 2.0},
     "get_dividend": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
-    "get_north_money_holdings": {"max_retries": 2, "backoff": 2.0, "backoff_factor": 2.0},
+    "get_north_money_holdings": {
+        "max_retries": 2,
+        "backoff": 2.0,
+        "backoff_factor": 2.0,
+    },
     "get_north_money": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
     "get_money_flow": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
     "get_index_components": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
@@ -130,10 +136,18 @@ _RETRY_CONFIG = {
     "get_lof_list": {"max_retries": 1, "backoff": 0.5, "backoff_factor": 1.5},
     "get_stock_info": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
     "get_market_spot": {"max_retries": 1, "backoff": 0.5, "backoff_factor": 1.5},
-    "get_industry_classification": {"max_retries": 1, "backoff": 0.5, "backoff_factor": 1.5},
+    "get_industry_classification": {
+        "max_retries": 1,
+        "backoff": 0.5,
+        "backoff_factor": 1.5,
+    },
     "get_dragon_tiger_list": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
     "get_limit_list": {"max_retries": 1, "backoff": 1.0, "backoff_factor": 2.0},
-    "get_institutional_research": {"max_retries": 1, "backoff": 1.0, "backoff_factor": 2.0},
+    "get_institutional_research": {
+        "max_retries": 1,
+        "backoff": 1.0,
+        "backoff_factor": 2.0,
+    },
     "get_limit_up_pool": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
     "get_limit_down_pool": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
     "get_fund_nav": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
@@ -165,42 +179,41 @@ _DEFAULT_PRIORITY = {
 
 
 _METHOD_PRIORITY = {
-    "get_stock_daily": ["akshare", "tickflow", "efinance","eastmoney","tushare","mootdx"],
+    "get_stock_daily": [
+        "akshare",
+        "tickflow",
+        "efinance",
+        "eastmoney",
+        "tushare",
+        "mootdx",
+    ],
     "get_stock_minute": ["eastmoney", "baostock"],
     "get_index_daily": ["eastmoney", "akshare", "baostock"],
     "get_index_spot": ["eastmoney", "akshare", "baostock"],
     "get_index_minute": ["akshare", "eastmoney", "baostock"],
-
     "get_valuation": ["eastmoney", "joinquant"],
     "get_financial": ["joinquant", "akshare", "eastmoney", "baostock"],
     "get_finance_indicators": ["eastmoney", "akshare", "baostock"],
-
     "get_north_money": ["eastmoney"],
     "get_money_flow": ["eastmoney"],
-    "get_name_history":          ["akshare", "eastmoney"],
-    "get_margin_trading":       ["akshare", "eastmoney"],
-
+    "get_name_history": ["akshare", "eastmoney"],
+    "get_margin_trading": ["akshare", "eastmoney"],
     "get_trading_calendar": ["eastmoney"],
     "get_stock_info": ["eastmoney", "akshare"],
-
     "get_index_components": ["eastmoney", "akshare", "tushare", "baostock", "efinance"],
     "get_industry_daily": ["eastmoney"],
     "get_industry_list": ["eastmoney"],
     "get_industry_classification": ["eastmoney"],
-
     "get_dragon_tiger_list": ["eastmoney"],
-    "get_dragon_tiger_summary":  ["akshare", "eastmoney"],
+    "get_dragon_tiger_summary": ["akshare", "eastmoney"],
     "get_limit_list": ["eastmoney", "akshare"],
     "get_institutional_research": ["eastmoney", "akshare"],
     "get_limit_up_pool": ["eastmoney"],
     "get_limit_down_pool": ["eastmoney"],
     "get_concept_list": ["eastmoney"],
     "get_concept_constituents": ["eastmoney"],
-
     "get_call_auction": ["eastmoney"],
-
     "get_analyst_forecast": ["joinquant", "akshare", "eastmoney"],
-
     "get_dividend_plan": ["akshare"],
     "get_peer_comparison": ["akshare"],
     "get_management_holdings": ["akshare"],
@@ -212,7 +225,6 @@ _METHOD_PRIORITY = {
     "get_stock_hot_rank": ["akshare"],
     "get_stock_comment": ["akshare"],
     "get_technical_ranking": ["akshare"],
-
     "get_news_data": ["newsnow"],
     "get_news_sources": ["newsnow"],
 }
@@ -282,7 +294,6 @@ _METHOD_SOURCE_STRATEGY: dict[str, dict] = {
         "backup": [],
         "degrade_gracefully": True,
     },
-
     # Missing tables — lixinger as fallback when eastmoney returns no data
     "get_block_deal": {
         "primary": ["eastmoney"],
@@ -457,7 +468,9 @@ def _record_source_outcome(method_name: str, source_name: str, success: bool):
 def get_source_health(method_name: str) -> dict[str, dict]:
     """Return source health summary for a method. Used by trust matrix."""
     health = {}
-    for key in set(list(_PRIMARY_SUCCESS_COUNTS.keys()) + list(_PRIMARY_FAILURE_COUNTS.keys())):
+    for key in set(
+        list(_PRIMARY_SUCCESS_COUNTS.keys()) + list(_PRIMARY_FAILURE_COUNTS.keys())
+    ):
         if not key.startswith(f"{method_name}:"):
             continue
         src = key.split(":", 1)[1]
@@ -478,7 +491,9 @@ class AutoDataSource(AbstractDataSource):
     @classmethod
     def _get_call_pool(cls) -> ThreadPoolExecutor:
         if cls._shared_call_pool is None:
-            cls._shared_call_pool = ThreadPoolExecutor(max_workers=32, thread_name_prefix="source_call")
+            cls._shared_call_pool = ThreadPoolExecutor(
+                max_workers=32, thread_name_prefix="source_call"
+            )
         return cls._shared_call_pool
 
     @classmethod
@@ -487,7 +502,9 @@ class AutoDataSource(AbstractDataSource):
             cls._shared_call_pool.shutdown(wait=True)
             cls._shared_call_pool = None
 
-    def __init__(self, priority: dict[str, list[str]] | None = None, cache_ttl: int = 7200):
+    def __init__(
+        self, priority: dict[str, list[str]] | None = None, cache_ttl: int = 7200
+    ):
         self._priority = priority or _DEFAULT_PRIORITY
         self._sources: dict[str, AbstractDataSource] = {}
         self._circuit_breaker = CircuitBreaker()
@@ -500,11 +517,14 @@ class AutoDataSource(AbstractDataSource):
 
     def is_available(self) -> bool:
         """检查至少一个数据源是否可用"""
-        return any(
-            src.is_available()
-            for src in self._sources.values()
-            if hasattr(src, "is_available")
-        ) or len(self._sources) > 0
+        return (
+            any(
+                src.is_available()
+                for src in self._sources.values()
+                if hasattr(src, "is_available")
+            )
+            or len(self._sources) > 0
+        )
 
     def warm(self, entries: dict[str, Any]) -> None:
         """批量预热缓存
@@ -540,38 +560,52 @@ class AutoDataSource(AbstractDataSource):
             try:
                 if source_name == "akshare":
                     from .akshare_adapter import AKShareDataSource
+
                     self._sources[source_name] = AKShareDataSource()
                 elif source_name == "eastmoney":
                     from .eastmoney_adapter import EastMoneyDataSource
+
                     self._sources[source_name] = EastMoneyDataSource()
                 elif source_name == "baostock":
                     from .baostock_adapter import BaoStockDataSource
+
                     self._sources[source_name] = BaoStockDataSource()
                 elif source_name == "tushare":
                     from .tushare_adapter import TushareDataSource
+
                     self._sources[source_name] = TushareDataSource()
                 elif source_name == "efinance":
                     from .efinance_adapter import EFinanceDataSource
+
                     self._sources[source_name] = EFinanceDataSource()
                 elif source_name == "lixinger":
                     from .lixinger_adapter import LixingerDataSource
+
                     self._sources[source_name] = LixingerDataSource()
                 elif source_name == "tickflow":
                     from .tickflow_adapter import TickFlowDataSource
+
                     self._sources[source_name] = TickFlowDataSource()
                 elif source_name == "jk2bt":
                     from .jk2bt_data_adapter import Jk2btDataAdapter
+
                     self._sources[source_name] = Jk2btDataAdapter()
                 elif source_name == "newsnow":
                     import os
 
                     from .newsnow_adapter import NewsNowDataSource
-                    newsnow_url = os.environ.get("NEWSNOW_BASE_URL", "http://localhost:3000")
+
+                    newsnow_url = os.environ.get(
+                        "NEWSNOW_BASE_URL", "http://localhost:3000"
+                    )
                     self._sources[source_name] = NewsNowDataSource(base_url=newsnow_url)
                 elif source_name == "mootdx":
                     from ..core.config import MOOTDX_BESTIP, MOOTDX_TIMEOUT
                     from .mootdx_adapter import MootdxDataSource
-                    self._sources[source_name] = MootdxDataSource(bestip=MOOTDX_BESTIP, timeout=MOOTDX_TIMEOUT)
+
+                    self._sources[source_name] = MootdxDataSource(
+                        bestip=MOOTDX_BESTIP, timeout=MOOTDX_TIMEOUT
+                    )
             except Exception as e:
                 logger.warning("Failed to initialize %s: %s", source_name, e)
                 self._init_errors[source_name] = str(e)
@@ -580,16 +614,21 @@ class AutoDataSource(AbstractDataSource):
         try:
             from ..core.schemas import TABLES
             from .storage import StorageDataSource
+
             self._sources["storage"] = StorageDataSource(table_registry=TABLES)
             # Build method→table(s) mapping; one method may map to multiple tables (e.g., get_financial → 3 tables)
             _method_to_table_raw: dict[str, list[str]] = {}
             for _name, _t in TABLES.list_all().items():
                 if _t is not None and _t.provider_method:
-                    _method_to_table_raw.setdefault(_t.provider_method, []).append(_name)
+                    _method_to_table_raw.setdefault(_t.provider_method, []).append(
+                        _name
+                    )
             # Single table → str, multiple tables → list (skip auto-save for ambiguous case)
             self._method_to_table: dict[str, Any] = {}
             for _method, _tables in _method_to_table_raw.items():
-                self._method_to_table[_method] = _tables[0] if len(_tables) == 1 else _tables
+                self._method_to_table[_method] = (
+                    _tables[0] if len(_tables) == 1 else _tables
+                )
         except Exception as e:
             logger.warning("Failed to initialize storage source: %s", e)
             self._method_to_table = {}
@@ -602,10 +641,12 @@ class AutoDataSource(AbstractDataSource):
         # Use explicit strategy if defined
         strategy = _METHOD_SOURCE_STRATEGY.get(method_name)
         if strategy:
-            primary = [s for s in strategy.get("primary", [])
-                       if s in self._sources]
-            backup = [s for s in strategy.get("backup", [])
-                      if s in self._sources and s not in primary]
+            primary = [s for s in strategy.get("primary", []) if s in self._sources]
+            backup = [
+                s
+                for s in strategy.get("backup", [])
+                if s in self._sources and s not in primary
+            ]
             return primary + backup
 
         # Fall back to priority list
@@ -670,14 +711,27 @@ class AutoDataSource(AbstractDataSource):
 
             # Identify primary sources from strategy
             strategy = _METHOD_SOURCE_STRATEGY.get(func_name, {})
-            primary_sources = set(strategy.get("primary", sources[:1] if sources else []))
+            primary_sources = set(
+                strategy.get("primary", sources[:1] if sources else [])
+            )
 
             # Always try local storage first (read-through cache)
             if "storage" in self._sources:
-                result = self._try_single_source("storage", func_name, max_retries, backoff, backoff_factor, *args, **kwargs)
+                result = self._try_single_source(
+                    "storage",
+                    func_name,
+                    max_retries,
+                    backoff,
+                    backoff_factor,
+                    *args,
+                    **kwargs,
+                )
                 if result is not None and self._is_valid_result(result):
                     _record_source_outcome(func_name, "storage", True)
-                    self._cache.put(cache_key, result.copy() if isinstance(result, pd.DataFrame) else result)
+                    self._cache.put(
+                        cache_key,
+                        result.copy() if isinstance(result, pd.DataFrame) else result,
+                    )
                     self._populate_individual_caches(func_name, result, args, kwargs)
                     elapsed = time.time() - t_start
                     if elapsed > 0.5:
@@ -686,12 +740,29 @@ class AutoDataSource(AbstractDataSource):
             fast_source = self._first_working_source.get((data_type, func_name))
             if fast_source is not None and fast_source in sources:
                 if not self._circuit_breaker.is_open(fast_source):
-                    result = self._try_single_source(fast_source, func_name, max_retries, backoff, backoff_factor, *args, **kwargs)
+                    result = self._try_single_source(
+                        fast_source,
+                        func_name,
+                        max_retries,
+                        backoff,
+                        backoff_factor,
+                        *args,
+                        **kwargs,
+                    )
                     if result is not None and self._is_valid_result(result):
                         _record_source_outcome(func_name, fast_source, True)
-                        self._cache.put(cache_key, result.copy() if isinstance(result, pd.DataFrame) else result)
-                        self._populate_individual_caches(func_name, result, args, kwargs)
-                        self._maybe_save_to_store(fast_source, func_name, result, *args, **kwargs)
+                        self._cache.put(
+                            cache_key,
+                            result.copy()
+                            if isinstance(result, pd.DataFrame)
+                            else result,
+                        )
+                        self._populate_individual_caches(
+                            func_name, result, args, kwargs
+                        )
+                        self._maybe_save_to_store(
+                            fast_source, func_name, result, *args, **kwargs
+                        )
                         elapsed = time.time() - t_start
                         logger.info(f"{func_name}: {fast_source} hit (%.1fs)", elapsed)
                         return result
@@ -707,7 +778,15 @@ class AutoDataSource(AbstractDataSource):
 
                 is_primary = source_name in primary_sources
                 logger.info(f"{func_name}: trying {source_name}...")
-                result = self._try_single_source(source_name, func_name, max_retries, backoff, backoff_factor, *args, **kwargs)
+                result = self._try_single_source(
+                    source_name,
+                    func_name,
+                    max_retries,
+                    backoff,
+                    backoff_factor,
+                    *args,
+                    **kwargs,
+                )
                 if result is not None and self._is_valid_result(result):
                     _record_source_outcome(func_name, source_name, True)
                     if not is_primary:
@@ -718,9 +797,14 @@ class AutoDataSource(AbstractDataSource):
                             f"using backup '{source_name}'"
                         )
                     self._first_working_source[(data_type, func_name)] = source_name
-                    self._cache.put(cache_key, result.copy() if isinstance(result, pd.DataFrame) else result)
+                    self._cache.put(
+                        cache_key,
+                        result.copy() if isinstance(result, pd.DataFrame) else result,
+                    )
                     self._populate_individual_caches(func_name, result, args, kwargs)
-                    self._maybe_save_to_store(source_name, func_name, result, *args, **kwargs)
+                    self._maybe_save_to_store(
+                        source_name, func_name, result, *args, **kwargs
+                    )
                     elapsed = time.time() - t_start
                     logger.info(f"{func_name}: {source_name} hit (%.1fs)", elapsed)
                     return result
@@ -729,7 +813,9 @@ class AutoDataSource(AbstractDataSource):
                 self._circuit_breaker.record_failure(source_name)
 
             elapsed = time.time() - t_start
-            logger.info(f"{func_name}: all sources exhausted (%.1fs), returning empty", elapsed)
+            logger.info(
+                f"{func_name}: all sources exhausted (%.1fs), returning empty", elapsed
+            )
             empty = self._empty_result(result_type)
             self._cache.put(cache_key, empty)
             return empty
@@ -765,7 +851,16 @@ class AutoDataSource(AbstractDataSource):
         if entry is not None:
             entry[0].set()
 
-    def _try_single_source(self, source_name: str, func_name: str, max_retries: int, backoff: float, backoff_factor: float, *args, **kwargs):
+    def _try_single_source(
+        self,
+        source_name: str,
+        func_name: str,
+        max_retries: int,
+        backoff: float,
+        backoff_factor: float,
+        *args,
+        **kwargs,
+    ):
         """Try a single source with retries and backup methods. Returns result or None."""
         source = self._sources.get(source_name)
         if source is None:
@@ -785,14 +880,18 @@ class AutoDataSource(AbstractDataSource):
                     if source_name == "storage":
                         result = method(*args, **kwargs)
                     else:
-                        result = self._call_with_timeout(method, args, kwargs, source_name, method_name)
+                        result = self._call_with_timeout(
+                            method, args, kwargs, source_name, method_name
+                        )
 
                     if self._is_valid_result(result):
                         self._circuit_breaker.record_success(source_name)
                         return result
 
                     if attempt == 0 and method_name == func_name:
-                        logger.warning(f"{source_name}.{method_name} returned empty result")
+                        logger.warning(
+                            f"{source_name}.{method_name} returned empty result"
+                        )
 
                     if method_name == func_name:
                         break
@@ -816,7 +915,7 @@ class AutoDataSource(AbstractDataSource):
 
                     if error_type == ErrorType.RETRYABLE:
                         if attempt < max_retries:
-                            delay = backoff * (backoff_factor ** attempt)
+                            delay = backoff * (backoff_factor**attempt)
                             logger.warning(
                                 f"{source_name}.{method_name} failed (retryable), "
                                 f"attempt {attempt + 1}/{max_retries}, "
@@ -831,7 +930,9 @@ class AutoDataSource(AbstractDataSource):
                             break
 
                     elif error_type == ErrorType.API_ERROR:
-                        logger.error(f"{source_name}.{method_name} failed (api_error): {e}")
+                        logger.error(
+                            f"{source_name}.{method_name} failed (api_error): {e}"
+                        )
                         if method_name == func_name:
                             break
 
@@ -860,7 +961,9 @@ class AutoDataSource(AbstractDataSource):
         if t.is_alive():
             logger.warning(
                 "%s.%s timed out (%.1fs) and could not be cancelled — thread still running",
-                source_name, method_name, timeout,
+                source_name,
+                method_name,
+                timeout,
             )
             raise FutureTimeoutError(f"{source_name}.{method_name} timed out")
 
@@ -868,19 +971,25 @@ class AutoDataSource(AbstractDataSource):
             raise result_holder["error"]
         return result_holder["result"]
 
-    def _populate_individual_caches(self, func_name: str, result: Any, args: tuple, kwargs: dict):
+    def _populate_individual_caches(
+        self, func_name: str, result: Any, args: tuple, kwargs: dict
+    ):
         """When a batch call returns dict or DataFrame with symbol column, also cache individual symbol entries."""
         if isinstance(result, dict):
             for sym, df in result.items():
                 if df is not None and not (isinstance(df, pd.DataFrame) and df.empty):
                     ind_key = make_cache_key(func_name, sym, *args[1:], **kwargs)
-                    self._cache.put(ind_key, df.copy() if isinstance(df, pd.DataFrame) else df)
+                    self._cache.put(
+                        ind_key, df.copy() if isinstance(df, pd.DataFrame) else df
+                    )
         elif isinstance(result, pd.DataFrame) and "symbol" in result.columns:
             for sym, group in result.groupby("symbol"):
                 ind_key = make_cache_key(func_name, sym, *args[1:], **kwargs)
                 self._cache.put(ind_key, group.copy())
 
-    def _maybe_save_to_store(self, source_name: str, func_name: str, result: Any, *args, **kwargs):
+    def _maybe_save_to_store(
+        self, source_name: str, func_name: str, result: Any, *args, **kwargs
+    ):
         if source_name == "storage":
             return
         try:
@@ -891,7 +1000,11 @@ class AutoDataSource(AbstractDataSource):
             # Resolve multi-table methods (e.g., get_financial → income/balance/cashflow)
             if isinstance(table_name, list):
                 if func_name == "get_financial" and len(args) > 1:
-                    _FINA_MAP = {"income": "financial_income", "balance": "financial_balance", "cashflow": "financial_cashflow"}
+                    _FINA_MAP = {
+                        "income": "financial_income",
+                        "balance": "financial_balance",
+                        "cashflow": "financial_cashflow",
+                    }
                     table_name = _FINA_MAP.get(args[1])
                     if table_name is None:
                         return
@@ -912,7 +1025,13 @@ class AutoDataSource(AbstractDataSource):
                 except ValueError:
                     schema_def = None
                 if schema_def:
-                    _date_pks = {"date", "report_date", "announce_date", "release_date", "survey_date"}
+                    _date_pks = {
+                        "date",
+                        "report_date",
+                        "announce_date",
+                        "release_date",
+                        "survey_date",
+                    }
                     # First non-date PK comes from args[0] (e.g. symbol, index_code)
                     for pk_col in schema_def.primary_key:
                         if pk_col not in _date_pks:
@@ -927,9 +1046,11 @@ class AutoDataSource(AbstractDataSource):
                                     context[pk_col] = val
                                     break
             from ..data_download.normalizers import DataNormalizer
+
             df = DataNormalizer.normalize(table_name, df, context=context)
             if df is None or df.empty:
                 return
+            df["_source"] = source_name
             storage._write_upsert(table_name, df)
         except Exception as e:
             logger.debug("Auto-save failed for %s: %s", func_name, e)
@@ -969,24 +1090,28 @@ class AutoDataSource(AbstractDataSource):
         if name not in _ROUTER_CATEGORY:
             raise AttributeError(name)
         cat, extra = _ROUTER_CATEGORY[name]
+
         def _dispatch(*args, **kwargs):
             merged = {**extra, **kwargs}
             return self._try_sources(cat, name, *args, **merged)
+
         return _dispatch
 
 
 def _auto_generate_router_methods():
     for method_name, (cat, extra) in _ROUTER_CATEGORY.items():
+
         def _make_dispatch(name, category, extra_kwargs):
             def _dispatch(self, *args, **kwargs):
                 merged = {**extra_kwargs, **kwargs}
                 return self._try_sources(category, name, *args, **merged)
+
             return _dispatch
+
         setattr(AutoDataSource, method_name, _make_dispatch(method_name, cat, extra))
     if hasattr(AutoDataSource, "__abstractmethods__"):
         AutoDataSource.__abstractmethods__ = frozenset(
-            m for m in AutoDataSource.__abstractmethods__
-            if m not in _ROUTER_CATEGORY
+            m for m in AutoDataSource.__abstractmethods__ if m not in _ROUTER_CATEGORY
         )
 
 

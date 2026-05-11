@@ -437,7 +437,9 @@ class DataFetcher:
             df = self._manager.read("stock_daily", where=where, columns=["adjust"])
             if df is None or df.empty:
                 return None
-            exists = set(df["adjust"].dropna().unique())
+            raw = set(df["adjust"].dropna().unique())
+            # Remove __NULL__ sentinel (StoreManager converts NaN to "__NULL__" in string PK columns)
+            exists = {v for v in raw if v != "__NULL__"}
             return exists or None
         except Exception as e:
             logger.warning("Failed to check stock daily adjust types: %s", e)

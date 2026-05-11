@@ -9,6 +9,7 @@ import pandas as pd
 from analysis_v2.core.interfaces._quality import check_numeric_columns
 from analysis_v2.core.interfaces._shared import validate_date, validate_return_type
 from analysis_v2.core.interfaces.exceptions import (
+    CallAuctionValidationError,
     ColumnError,
     EmptyDataError,
     ParameterTypeError,

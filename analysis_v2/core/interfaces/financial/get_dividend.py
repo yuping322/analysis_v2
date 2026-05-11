@@ -12,6 +12,9 @@ from analysis_v2.core.interfaces._shared import (
     validate_return_type,
     validate_symbol,
 )
+from analysis_v2.core.interfaces.exceptions import GetDividendValidationError
+
+__all__ = ["GetDividendValidationError"]
 
 REQUIRED_COLUMNS = frozenset({"cash_dividend", "stock_dividend", "stock_split", "ex_date"})
 

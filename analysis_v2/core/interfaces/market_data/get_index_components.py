@@ -8,6 +8,7 @@ from analysis_v2.core.interfaces._shared import (
     validate_date,
     validate_index_code,
 )
+from analysis_v2.core.interfaces.exceptions import IndexComponentsValidationError
 
 
 def validate_get_index_components_params(

@@ -742,6 +742,157 @@ def _cmd_full_run(args: argparse.Namespace) -> int:
         return 1
 
 
+# ═══ GA Explore (temp / 2026) ════════════════════════════════════════
+
+def _cmd_ga_explore_run(args: argparse.Namespace) -> int:
+    """Run a single GA exploration experiment (writes to data_cache/temp/).
+
+    用法:
+        analysis-v2 research ga-explore run --start 2026-01-02 --end 2026-03-31
+        analysis-v2 research ga-explore run --start 2026-01-02 --end 2026-03-31 \\
+          --factors momentum_10,rsi_14,pe_ratio --pop 80 --gens 20
+    """
+    try:
+        from analysis_v2.mining.explore.config import ExploreConfig
+        from analysis_v2.mining.explore.runner import run_one_exploration
+    except ImportError as e:
+        print(f"Error: explore module not available: {e}")
+        return 1
+
+    factors = None
+    if args.factors:
+        factors = [f.strip() for f in args.factors.split(",") if f.strip()]
+
+    config = ExploreConfig(
+        name=args.name or f"explore_{args.start}_{args.end}",
+        start_date=args.start,
+        end_date=args.end,
+        factors=factors,
+        horizon=args.horizon,
+        population_size=args.pop,
+        n_generations=args.gens,
+        max_depth=args.depth,
+        max_symbols=args.symbols,
+        top_k=args.top_k,
+        eval_sample_ratio=args.eval_sample_ratio,
+        winsorize=not args.no_winsorize,
+        standardize=not args.no_standardize,
+    )
+
+    print(f"\n[ga-explore] Starting experiment: {config.name}")
+    print(f"  Period: {config.start_date} → {config.end_date}")
+    print(f"  Factors: {factors if factors else 'auto (80% coverage)'}")
+    print(f"  Horizon: T+{config.horizon}  Pop: {config.population_size}  Gens: {config.n_generations}")
+    print(f"  Depth: {config.max_depth}  Symbols: {config.max_symbols}")
+    print(f"  Output: {config.output_path()}")
+    print()
+
+    result = run_one_exploration(config)
+    print(f"\n{'=' * 60}")
+    print(f"  {result.summary()}")
+    print(f"{'=' * 60}")
+
+    if result.error:
+        print(f"  ERROR: {result.error}")
+        return 1
+
+    print(f"  Champions: {result.champions_registered} registered")
+    print(f"  Result JSON: {result.output_path}")
+    return 0
+
+
+def _cmd_ga_explore_batch(args: argparse.Namespace) -> int:
+    """Run the default 2026 Q1 exploration batch (writes to data_cache/temp/).
+
+    用法:
+        analysis-v2 research ga-explore batch
+        analysis-v2 research ga-explore batch --dry-run
+    """
+    try:
+        from analysis_v2.mining.explore.batch import run_2026_q1_batch
+    except ImportError as e:
+        print(f"Error: explore batch not available: {e}")
+        return 1
+
+    print("\n[ga-explore batch] Running 2026 Q1 exploration experiments...")
+    print("  Output: data_cache/temp/ga_batch/")
+    print("  Champions: data_cache/temp/champions/")
+    print("  Results are isolated — production cache is NOT modified.\n")
+
+    results = run_2026_q1_batch(dry_run=args.dry_run)
+
+    print(f"\n{'=' * 60}")
+    print(f"  Batch complete: {results['n_success']}/{results['n_total']} succeeded")
+    print(f"{'=' * 60}")
+
+    if results.get("experiments"):
+        print(f"\n  {'Experiment':<30} {'Status':<10} {'Fitness':<10} {'IC_IR':<10} {'Time':<8}")
+        print(f"  {'-'*70}")
+        for exp in results["experiments"]:
+            name = exp["name"][:28]
+            status = exp["status"]
+            fit = exp.get("top_fitness", 0)
+            ir = exp.get("top_ic_ir", 0)
+            elapsed = exp.get("elapsed", 0)
+            print(f"  {name:<30} {status:<10} {fit:<10.4f} {ir:<10.4f} {elapsed:<8.0f}s")
+    return 0
+
+
+def _cmd_ga_explore_list(args: argparse.Namespace) -> int:
+    """List exploration results from the ga_batch directory.
+
+    用法:
+        analysis-v2 research ga-explore list
+    """
+    try:
+        from analysis_v2.mining.explore.batch import list_results
+        from analysis_v2.mining.explore.config import TEMP_GA_OUTPUT_DIR
+    except ImportError as e:
+        print(f"Error: explore module not available: {e}")
+        return 1
+
+    dir_path = args.dir or str(TEMP_GA_OUTPUT_DIR)
+    results = list_results(dir_path)
+
+    if not results:
+        print(f"No results found in {dir_path}")
+        return 0
+
+    print(f"\n  {'Experiment':<30} {'Fitness':<10} {'IC_IR':<10} {'Gens':<6} {'ES':<4} {'Champ':<6}")
+    print(f"  {'-' * 72}")
+    for r in results:
+        name = r.get("experiment", r.get("file", "?"))[:28]
+        fit = r.get("top_fitness", 0)
+        ir = r.get("top_ic_ir", 0)
+        gens = r.get("n_generations", 0)
+        es = "Y" if r.get("early_stopped") else "N"
+        champ = r.get("champions", 0)
+        err = f" ERR: {r.get('error')}" if r.get("error") else ""
+        print(f"  {name:<30} {fit:<10.4f} {ir:<10.4f} {gens:<6} {es:<4} {champ:<6}{err}")
+
+    print(f"\n  Total: {len(results)} experiment(s)")
+    return 0
+
+
+def _cmd_ga_explore_clear(args: argparse.Namespace) -> int:
+    """Clear exploration results from the temp directory.
+
+    用法:
+        analysis-v2 research ga-explore clear
+    """
+    try:
+        from analysis_v2.mining.explore.batch import clear_temp
+        from analysis_v2.mining.explore.config import TEMP_GA_OUTPUT_DIR
+    except ImportError as e:
+        print(f"Error: explore module not available: {e}")
+        return 1
+
+    dir_path = args.dir or str(TEMP_GA_OUTPUT_DIR)
+    result = clear_temp(dir_path)
+    print(f"Cleared {result['n_removed']} result file(s) from {result['path']}")
+    return 0
+
+
 # ═══ Register ═══════════════════════════════════════════
 
 def register(subparsers: argparse._SubParsersAction) -> None:
@@ -846,6 +997,44 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pml.add_argument("--max-depth", type=int, default=4)
     pml.add_argument("--min-samples-leaf", type=int, default=50)
     pml.set_defaults(handler=_cmd_ml)
+
+    # ga-explore (temp / 2026): run, batch, list, clear
+    pge = sub.add_parser("ga-explore", help="临时探索实验（GA on 2026数据，结果写 data_cache/temp/）")
+    pge_sub = pge.add_subparsers(dest="ga_action", required=True)
+
+    # run
+    prun = pge_sub.add_parser("run", help="运行单次 GA 探索")
+    prun.add_argument("--name", type=str, default=None, help="实验名称（默认自动生成）")
+    prun.add_argument("--start", type=str, required=True, help="起始日期 YYYY-MM-DD")
+    prun.add_argument("--end", type=str, required=True, help="结束日期 YYYY-MM-DD")
+    prun.add_argument("--factors", type=str, default=None,
+                     help="因子列表，逗号分隔（默认自动按覆盖率筛选）")
+    prun.add_argument("--horizon", type=int, default=1, help="预测周期 T+N（默认1）")
+    prun.add_argument("--pop", type=int, dest="pop", default=80, help="种群大小（默认80）")
+    prun.add_argument("--gens", type=int, dest="gens", default=20, help="进化代数（默认20）")
+    prun.add_argument("--depth", type=int, dest="depth", default=6, help="表达式最大深度（默认6）")
+    prun.add_argument("--symbols", type=int, default=500, help="最大股票数（默认500）")
+    prun.add_argument("--top-k", type=int, dest="top_k", default=5, help="注册 Top-K champion（默认5）")
+    prun.add_argument("--eval-sample-ratio", type=float, dest="eval_sample_ratio", default=0.3,
+                     help="评估采样比例（默认0.3）")
+    prun.add_argument("--no-winsorize", action="store_true", help="禁用 winsorize")
+    prun.add_argument("--no-standardize", action="store_true", help="禁用 standardize")
+    prun.set_defaults(handler=_cmd_ga_explore_run)
+
+    # batch
+    pbat = pge_sub.add_parser("batch", help="运行 2026 Q1 预设批量实验（momentum/value/vol/volume/all）")
+    pbat.add_argument("--dry-run", action="store_true", help="仅打印配置，不运行")
+    pbat.set_defaults(handler=_cmd_ga_explore_batch)
+
+    # list
+    plst = pge_sub.add_parser("list", help="列出已有探索结果")
+    plst.add_argument("--dir", type=str, dest="dir", default=None, help="结果目录路径")
+    plst.set_defaults(handler=_cmd_ga_explore_list)
+
+    # clear
+    pclr = pge_sub.add_parser("clear", help="清空探索结果 JSON")
+    pclr.add_argument("--dir", type=str, dest="dir", default=None, help="结果目录路径")
+    pclr.set_defaults(handler=_cmd_ga_explore_clear)
 
     # full-run (new)
     pfull = sub.add_parser("full-run", parents=[_base], help="完整研究管道: weekly->explore->validate->ensemble->ml->report")

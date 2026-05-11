@@ -44,6 +44,27 @@ analysis_v2/
 └── output/        # 分析报告输出
 ```
 
+## 数据输出规范
+
+所有分析输出（回测、评估、报告等）统一放在：
+```
+data_cache/temp/    # 临时/一次性输出
+data_cache/temp/evaluation_results/  # 因子评估
+data_cache/temp/backtest/            # 回测结果
+data_cache/temp/reports/             # 报告
+```
+不要直接写到项目根目录或 evaluation_results/。
+
+## 脚本开发规范
+
+1. **优先使用 CLI 命令**：任何新功能先检查 `analysis_v2/cli_commands/` 是否有现成命令可用，有就直接用
+2. **没有再写脚本**：CLI 命令不能满足时再开发独立脚本
+3. **区分脚本类型**：
+   - **一次性脚本**：用完即删，不要提交到仓库
+   - **长期脚本**：评估是否应合入 `analysis_v2/cli_commands/` 作为正式子命令
+4. **日志写入 logs/**：不要把日志文件放到项目根目录下
+5. **根目录写入需确认**：任何在项目根目录创建/修改文件的操作都需要先征求用户同意
+
 ## 常用命令
 
 ```bash

@@ -4,6 +4,9 @@ from __future__ import annotations
 from typing import Any
 
 from analysis_v2.core.interfaces._shared import ReturnTypeError, validate_symbol
+from analysis_v2.core.interfaces.exceptions import MissingKeyError, StockInfoValidationError
+
+__all__ = ["StockInfoValidationError"]
 
 REQUIRED_KEYS = {"name", "industry", "list_date"}
 

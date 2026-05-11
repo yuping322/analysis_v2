@@ -11,6 +11,7 @@ from analysis_v2.core.interfaces._shared import (
     validate_required_columns,
 )
 from analysis_v2.core.interfaces.exceptions import (
+    GetValuationBatchValidationError,
     ReturnDictItemError,
     ReturnDictTypeError,
     SymbolsFormatError,

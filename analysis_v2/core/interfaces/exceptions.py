@@ -177,4 +177,8 @@ class LevelError(IndustryClassificationValidationError):
     """Invalid industry classification level."""
 
 
-# Aliased from _shared to avoid duplicate class definitions
+# Re-export from _shared to avoid duplicate class definitions
+from ._shared import (  # noqa: E402
+    EmptyDataError,
+    ReturnTypeError,
+)
