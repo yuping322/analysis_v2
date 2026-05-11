@@ -89,6 +89,8 @@ class ValuationMixin(ABC):
             DataFrame，index 为 DatetimeIndex，列: adj_factor
         """
         raise NotImplementedError
+
+
 class FinancialMixin(ABC):
     """第三类：财务数据"""
 
@@ -1709,7 +1711,6 @@ class AbstractDataSource(
         """获取股东增减持数据"""
         ...
 
-    @abstractmethod
     def get_shareholder_data(
         self,
         symbol: str,
@@ -1729,7 +1730,7 @@ class AbstractDataSource(
                 - num_shareholders_change: 股东人数变化比例
                 - avg_hold_shares: 户均持股数
         """
-        ...
+        raise NotImplementedError
 
     # =========================================================================
     # 第十三类：扩展可选数据

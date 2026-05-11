@@ -5,6 +5,7 @@ import argparse
 import json
 import logging
 import os
+import time
 from pathlib import Path
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -374,6 +375,181 @@ def _cmd_staged(args: argparse.Namespace) -> int:
     return 0 if fail == 0 else 1
 
 
+def _cmd_phase1(args: argparse.Namespace) -> int:
+    """Phase 1: Tushare 分批下载（指数/月K线/事件/ETF/集合竞价）"""
+    from datetime import datetime as _dt
+    today = _dt.now().strftime("%Y-%m-%d")
+
+    os.environ["ANALYSIS_DEFAULT_DATA_SOURCE"] = "tushare"
+    os.environ["ANALYSIS_TRUST_ENV"] = "false"
+    from analysis_v2.core import config as _cfg
+    _cfg.DEFAULT_DATA_SOURCE = "tushare"
+    _cfg.TRUST_ENV = False
+
+    from analysis_v2.data import _ensure_initialized
+    _ensure_initialized()
+    from analysis_v2.data_download.fetcher import DataFetcher
+    from analysis_v2.core.config import ALL_SYMBOLS_FILE, INDICES
+
+    fetcher = DataFetcher()
+    stocks = [s.strip() for s in ALL_SYMBOLS_FILE.read_text().splitlines() if s.strip()]
+    indices = INDICES
+    logger.info("Stocks: %d, Indices: %d", len(stocks), len(indices))
+
+    start = args.start
+    end = args.end or today
+    B = args.batch_size
+    block_start = args.block_start or "2026-04-01"
+    selected_batch = args.batch
+
+    def _fetch(table, syms, st, ed, w=1):
+        logger.info(">>> %s [%s~%s] syms=%d", table, st, ed, len(syms))
+        try:
+            fetcher.fetch(symbols=syms, start_date=st, end_date=ed, tables=[table], force=True, max_workers=w)
+        except Exception as e:
+            logger.error("!!! %s: %s", table, e)
+
+    def _batch0():
+        logger.info("=" * 60)
+        logger.info("Batch 0: Index tables (9 indices only)")
+        logger.info("=" * 60)
+        _fetch("index_spot", indices, end, end, 1)
+        time.sleep(2)
+        _fetch("index_weight", indices, "2026-01-01", end, 1)
+        time.sleep(2)
+        _fetch("index_weekly", indices, start, end, 1)
+        time.sleep(2)
+        _fetch("index_monthly", indices, start, end, 1)
+        time.sleep(2)
+        _fetch("block_deal_summary", stocks, block_start, end, 1)
+        time.sleep(5)
+
+    def _batch1():
+        logger.info("=" * 60)
+        logger.info("Batch 1: stock_monthly")
+        logger.info("=" * 60)
+        for i in range(0, len(stocks), B):
+            logger.info("--- stock_monthly [%d-%d] ---", i, i + B)
+            _fetch("stock_monthly", stocks[i:i + B], start, end, 1)
+            time.sleep(60)
+
+    def _batch2():
+        logger.info("=" * 60)
+        logger.info("Batch 2: Per-symbol tables")
+        logger.info("=" * 60)
+        per_sym = ["disclosure_date", "share_structure", "management_holdings", "revenue_composition"]
+        for i in range(0, len(stocks), B):
+            batch = stocks[i:i + B]
+            logger.info("=== Event batch [%d-%d] ===", i, i + len(batch))
+            for t in per_sym:
+                _fetch(t, batch, "2024-01-01", end, 1)
+                time.sleep(5)
+            time.sleep(60)
+
+    def _batch3():
+        logger.info("=" * 60)
+        logger.info("Batch 3: ETF/Fund histories")
+        logger.info("=" * 60)
+        fund_tables = ["etf_hist", "fund_nav", "fund_portfolio", "convert_bond_hist"]
+        for i in range(0, len(stocks), B):
+            batch = stocks[i:i + B]
+            logger.info("=== Fund batch [%d-%d] ===", i, i + len(batch))
+            for t in fund_tables:
+                _fetch(t, batch, "2024-01-01", end, 1)
+                time.sleep(5)
+            time.sleep(60)
+
+    def _batch4():
+        logger.info("=" * 60)
+        logger.info("Batch 4: call_auction")
+        logger.info("=" * 60)
+        for i in range(0, len(stocks), 50):
+            _fetch("call_auction", stocks[i:i + 50], block_start, end, 1)
+            time.sleep(60)
+
+    if selected_batch in ("all", "0"):
+        _batch0()
+    if selected_batch in ("all", "1"):
+        _batch1()
+    if selected_batch in ("all", "2"):
+        _batch2()
+    if selected_batch in ("all", "3"):
+        _batch3()
+    if selected_batch in ("all", "4"):
+        _batch4()
+
+    logger.info("=== PHASE 1 ALL DONE ===")
+    return 0
+
+
+def _cmd_phase2(args: argparse.Namespace) -> int:
+    """Phase 2: Lixinger 分批下载（宏观/股东/备份表）"""
+    from datetime import datetime as _dt
+    today = _dt.now().strftime("%Y-%m-%d")
+
+    os.environ["ANALYSIS_DEFAULT_DATA_SOURCE"] = "lixinger"
+    from analysis_v2.core import config as _cfg
+    _cfg.DEFAULT_DATA_SOURCE = "lixinger"
+
+    from analysis_v2.data import _ensure_initialized
+    _ensure_initialized()
+    from analysis_v2.data_download.fetcher import DataFetcher
+    from analysis_v2.core.config import ALL_SYMBOLS_FILE
+
+    fetcher = DataFetcher()
+    symbols = [s.strip() for s in ALL_SYMBOLS_FILE.read_text().splitlines() if s.strip()]
+    logger.info("Symbols: %d, source=lixinger", len(symbols))
+
+    start = args.start
+    end = args.end or today
+    selected_batch = args.batch
+
+    def _fetch(table, syms, st, ed, w=1):
+        logger.info(">>> %s [%s~%s]", table, st, ed)
+        try:
+            fetcher.fetch(symbols=syms, start_date=st, end_date=ed, tables=[table], force=True, max_workers=w)
+        except Exception as e:
+            logger.error("!!! %s: %s", table, e)
+
+    def _batch1():
+        logger.info("=" * 60)
+        logger.info("Batch 1: Macro tables")
+        logger.info("=" * 60)
+        macro_tables = [
+            "cpi_data", "ppi_data", "pmi_index", "gdp_data",
+            "m2_supply", "foreign_trade", "social_financing",
+            "gold_price", "crude_oil", "currency_exchange_rate",
+            "macro_series",
+        ]
+        for t in macro_tables:
+            _fetch(t, symbols, start, end, 1)
+
+    def _batch2():
+        logger.info("=" * 60)
+        logger.info("Batch 2: top10_float_shareholders")
+        logger.info("=" * 60)
+        _fetch("top10_float_shareholders", symbols[:500], "2024-01-01", end, 2)
+        time.sleep(5)
+        _fetch("top10_float_shareholders", symbols[500:], "2024-01-01", end, 2)
+
+    def _batch3():
+        logger.info("=" * 60)
+        logger.info("Batch 3: Backup tables (if tushare Phase 1 missed)")
+        logger.info("=" * 60)
+        for t in ("block_deal_summary", "etf_hist", "fund_nav", "fund_portfolio"):
+            _fetch(t, symbols, "2024-01-01", end, 2)
+
+    if selected_batch in ("all", "1"):
+        _batch1()
+    if selected_batch in ("all", "2"):
+        _batch2()
+    if selected_batch in ("all", "3"):
+        _batch3()
+
+    logger.info("=== PHASE 2 ALL DONE ===")
+    return 0
+
+
 def register(subparsers: argparse._SubParsersAction) -> None:
     p = subparsers.add_parser(
         "data",
@@ -420,6 +596,27 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     ps = sub.add_parser("staged", help="分阶段下载数据（覆盖所有主要表）")
     ps.add_argument("--dry-run", action="store_true", help="仅预览下载计划")
     ps.set_defaults(handler=_cmd_staged)
+
+    # ── phase1 (tushare) ──────────────────────────────────────────
+    pp1 = sub.add_parser("phase1", help="Tushare 分批下载（指数/月K线/事件/ETF/集合竞价）")
+    pp1.add_argument("--batch", choices=["0","1","2","3","4","all"], default="all",
+                     help="指定 batch（默认 all=全部运行）")
+    pp1.add_argument("--start", type=str, default="2020-01-01", help="起始日期（默认2020-01-01）")
+    pp1.add_argument("--end", type=str, default=None, help="截止日期（默认今天）")
+    pp1.add_argument("--block-start", type=str, default=None,
+                     help="block_deal_summary 起始日期（默认2026-04-01）")
+    pp1.add_argument("--workers", type=int, default=1, help="并发数")
+    pp1.add_argument("--batch-size", type=int, default=100, help="每批 symbol 数量")
+    pp1.set_defaults(handler=_cmd_phase1)
+
+    # ── phase2 (lixinger) ─────────────────────────────────────────
+    pp2 = sub.add_parser("phase2", help="Lixinger 分批下载（宏观/股东/备份表）")
+    pp2.add_argument("--batch", choices=["1","2","3","all"], default="all",
+                     help="指定 batch（默认 all=全部运行）")
+    pp2.add_argument("--start", type=str, default="2018-01-01", help="起始日期（默认2018-01-01）")
+    pp2.add_argument("--end", type=str, default=None, help="截止日期（默认今天）")
+    pp2.add_argument("--workers", type=int, default=1, help="并发数")
+    pp2.set_defaults(handler=_cmd_phase2)
 
     # ── qa (quality) ─────────────────────────────────────────────
     pq = sub.add_parser("qa", help="质量：评分/校验/对比/抽查/扫描")

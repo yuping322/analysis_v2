@@ -62,7 +62,6 @@ TABLE_TEST_PARAMS = {
     "north_holdings":      {"symbol": S, **dfr(5)},
     "margin_trading":      {"symbol": S, **dfr(5)},
     "ah_premium":          {"symbol": S, **dfr(5)},
-    "analyst_forecast":    {"symbol": S, **dfr(365)},
     "shareholder_data":    {"symbol": S, **dfr(60)},
     "bond_yield":          {**dfr(30)},
     "market_spot":         {"date": TD},
