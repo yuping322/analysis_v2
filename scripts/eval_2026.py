@@ -26,7 +26,15 @@ from tqdm import tqdm
 PROJECT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT))
 
-from analysis_v2.core.ic_core import cross_sectional_ic, ic_decay, ic_half_life
+import importlib.util
+_ic_core_spec = importlib.util.spec_from_file_location(
+    "ic_core", PROJECT / "analysis_v2" / "core" / "ic_core.py"
+)
+_ic_core = importlib.util.module_from_spec(_ic_core_spec)
+_ic_core_spec.loader.exec_module(_ic_core)
+cross_sectional_ic = _ic_core.cross_sectional_ic
+ic_decay = _ic_core.ic_decay
+ic_half_life = _ic_core.ic_half_life
 
 logging.basicConfig(
     level=logging.INFO,
@@ -170,7 +178,7 @@ def align_panels(
     min_dates: int = 15,
     min_stocks: int = 10,
 ) -> tuple[pd.DataFrame, pd.DataFrame] | tuple[None, None]:
-    """对齐因子面板和收盘价面板（只对齐股票，日期保留因子中有的）"""
+    """对齐因子面板和收盘价面板（同时对齐股票和日期）"""
     if fp.empty or cp.empty:
         return None, None
 
@@ -178,8 +186,18 @@ def align_panels(
     if not common_stocks:
         return None, None
 
-    fp = fp[common_stocks]
-    cp = cp[common_stocks]
+    # 确保索引是 datetime
+    fp = fp.copy()
+    cp = cp.copy()
+    fp.index = pd.to_datetime(fp.index)
+    cp.index = pd.to_datetime(cp.index)
+
+    common_dates = fp.index.intersection(cp.index)
+    if len(common_dates) < min_dates:
+        return None, None
+
+    fp = fp.loc[common_dates, common_stocks]
+    cp = cp.loc[common_dates, common_stocks]
 
     # 删除全空行（该日期无任何因子值）
     fp = fp.dropna(how="all", axis=0)
@@ -217,7 +235,11 @@ def evaluate_single(
         returns = returns.dropna(how="all")
 
         # IC
-        rank_ic = cross_sectional_ic(fp_aligned, returns)
+        try:
+            rank_ic = cross_sectional_ic(fp_aligned, returns)
+        except Exception as ic_e:
+            logger.debug("IC failed for %s: %s", fname, ic_e)
+            return None
         valid_ic = rank_ic.dropna()
 
         if len(valid_ic) < 5:
@@ -366,9 +388,24 @@ def main() -> int:
 
     results = []
     if args.workers > 1 and len(valid_factors) > 1:
+        # Fork-safe: load ic_core inside each worker to avoid pickling issues
+        import importlib.util as _util
+        import sys
+
+        def _worker(args_tuple):
+            fname, fp, cp = args_tuple
+            # Re-load ic_core in worker process to avoid pickle failure
+            _spec = _util.spec_from_file_location(
+                "_ic_core_worker",
+                PROJECT / "analysis_v2" / "core" / "ic_core.py",
+            )
+            _mod = _util.module_from_spec(_spec)
+            _spec.loader.exec_module(_mod)
+            return evaluate_single(fname, fp, cp)
+
         with ProcessPoolExecutor(max_workers=args.workers) as executor:
             futures = {
-                executor.submit(evaluate_single, f, panels[f], close_panel): f
+                executor.submit(_worker, (f, panels[f], close_panel)): f
                 for f in valid_factors
             }
             for fut in tqdm(

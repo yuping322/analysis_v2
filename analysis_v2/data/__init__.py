@@ -90,15 +90,8 @@ from .abstract_data_source import (
     ValuationMixin,
 )
 
-# Provider 能力注册
-from .provider_registry import (
-    auto_build_priority,
-    discover_categories,
-    discover_methods,
-    get_provider_methods,
-    list_providers,
-    register_provider,
-)
+# Provider 方法发现（用于 CLI 命令展示）
+from .provider_registry import discover_methods
 
 # 数据源适配器 - 懒加载（避免 akshare/py_mini_racer 在 ARM macOS 崩溃）
 # 实际 import 由 __getattr__ 或 _ensure_initialized 按需触发
@@ -178,15 +171,6 @@ def _ensure_initialized() -> None:
         from ..core.config import DEFAULT_DATA_SOURCE
 
         def _init_and_register(name: str, ds_instance) -> None:
-            try:
-                register_provider(name, type(ds_instance))
-            except Exception as e:
-                logger.error(
-                    "Failed to register provider '%s': %s — routing may be broken for this source",
-                    name,
-                    e,
-                    exc_info=True,
-                )
             DataSourceContext.set_data_source(ds_instance)
 
         if DEFAULT_DATA_SOURCE == "akshare":
@@ -361,13 +345,8 @@ __all__ = [
     "ShareholderMixin",
     "AuxiliaryMixin",
     "NewsMixin",
-    # Provider 注册
-    "register_provider",
+    # Provider 方法发现
     "discover_methods",
-    "discover_categories",
-    "get_provider_methods",
-    "list_providers",
-    "auto_build_priority",
     # 适配器（懒加载）
     "StorageDataSource",
     "AKShareDataSource",

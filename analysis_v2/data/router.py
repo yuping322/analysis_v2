@@ -788,9 +788,6 @@ class AutoDataSource(AbstractDataSource):
                         self._populate_individual_caches(
                             func_name, result, args, kwargs
                         )
-                        self._maybe_save_to_store(
-                            fast_source, func_name, result, *args, **kwargs
-                        )
                         elapsed = time.time() - t_start
                         logger.info(f"{func_name}: {fast_source} hit (%.1fs)", elapsed)
                         return result
@@ -830,9 +827,6 @@ class AutoDataSource(AbstractDataSource):
                         result.copy() if isinstance(result, pd.DataFrame) else result,
                     )
                     self._populate_individual_caches(func_name, result, args, kwargs)
-                    self._maybe_save_to_store(
-                        source_name, func_name, result, *args, **kwargs
-                    )
                     elapsed = time.time() - t_start
                     logger.info(f"{func_name}: {source_name} hit (%.1fs)", elapsed)
                     return result
@@ -866,8 +860,6 @@ class AutoDataSource(AbstractDataSource):
         ``merge="strict"`` 等价于 ``cross_validate=True``，会检测同名字段的
         数值差异，超阈值则 log WARNING，但仍然返回 trust order 的值。
 
-        落盘行为：merge 结果调用 ``_maybe_save_to_store`` 写入 parquet，
-        后续 fallback 路径可直接命中缓存。
         """
         from concurrent.futures import ThreadPoolExecutor, as_completed
 
@@ -916,21 +908,26 @@ class AutoDataSource(AbstractDataSource):
         )
         cfg = get_merge_config(table_name) if table_name else None
 
+        # 获取表主键用于 merge 对齐
+        pk = None
+        if table_name:
+            from ..core.schemas import TABLES
+
+            t = TABLES.get_or_none(table_name)
+            if t:
+                pk = t.primary_key
+
         # 合并
         if cfg:
             engine = FieldMergeEngine(cfg)
-            merge_result = engine.merge(results, validate=validate)
+            merge_result = engine.merge(results, validate=validate, primary_key=pk)
         else:
-            merge_result = self._generic_field_merge(results, validate)
+            merge_result = self._generic_field_merge(results, validate, primary_key=pk)
 
         # 构建最终 DataFrame
         final_df = merge_result.df.copy()
         if not final_df.empty:
             final_df["_source"] = merge_result.primary_source
-            # 落盘（用 primary_source 作为 source_name）
-            self._maybe_save_to_store(
-                merge_result.primary_source, func_name, final_df, *args, **kwargs
-            )
 
         self._cache.put(cache_key, final_df)
 
@@ -948,6 +945,7 @@ class AutoDataSource(AbstractDataSource):
         self,
         dataframes: dict[str, pd.DataFrame],
         validate: bool = False,
+        primary_key: list[str] | None = None,
     ) -> MergeResult:
         """无显式配置时的通用合并：按数据字典 trust_order 拼接字段。
 
@@ -1030,8 +1028,7 @@ class AutoDataSource(AbstractDataSource):
                         }
                     )
                     logger.warning(
-                        "%s[_generic]: conflict field=%s divergence=%.2f%% values=%s",
-                        func_name,  # will be fixed below
+                        "generic_field_merge: conflict field=%s divergence=%.2f%% values=%s",
                         col,
                         max_div * 100,
                         src_vals,
@@ -1208,105 +1205,6 @@ class AutoDataSource(AbstractDataSource):
             for sym, group in result.groupby("symbol"):
                 ind_key = make_cache_key(func_name, sym, *args[1:], **kwargs)
                 self._cache.put(ind_key, group.copy())
-
-    def _maybe_save_to_store(
-        self, source_name: str, func_name: str, result: Any, *args, **kwargs
-    ):
-        if source_name == "storage":
-            return
-        try:
-            storage = self._sources.get("storage")
-            if storage is None:
-                return
-            table_name = self._method_to_table.get(func_name)
-            # Resolve multi-table methods (e.g., get_financial → income/balance/cashflow)
-            if isinstance(table_name, list):
-                if func_name == "get_financial" and len(args) > 1:
-                    _FINA_MAP = {
-                        "income": "financial_income",
-                        "balance": "financial_balance",
-                        "cashflow": "financial_cashflow",
-                    }
-                    table_name = _FINA_MAP.get(args[1])
-                    if table_name is None:
-                        return
-                else:
-                    return
-            # Resolve via alias mapping (e.g., get_limit_up_pool → limit_data)
-            if table_name is None:
-                table_name = _METHOD_ALIAS_TABLE.get(func_name)
-            if table_name is None:
-                return
-            df = self._result_to_df(result)
-            if df is None or df.empty:
-                return
-            context = {}
-            if args and isinstance(args[0], str):
-                try:
-                    schema_def = storage._manager._get_table_meta(table_name)
-                except ValueError:
-                    schema_def = None
-                if schema_def:
-                    _date_pks = {
-                        "date",
-                        "report_date",
-                        "announce_date",
-                        "release_date",
-                        "survey_date",
-                    }
-                    # First non-date PK comes from args[0] (e.g. symbol, index_code)
-                    for pk_col in schema_def.primary_key:
-                        if pk_col not in _date_pks:
-                            context[pk_col] = args[0]
-                            break
-                    # Also add date PK from args[1] if it looks like a date (e.g. for index_components)
-                    if len(args) > 1 and isinstance(args[1], str):
-                        val = args[1]
-                        if len(val) == 10 and val[4] == "-" and val[7] == "-":
-                            for pk_col in schema_def.primary_key:
-                                if pk_col in _date_pks:
-                                    context[pk_col] = val
-                                    break
-            from ..data_download.normalizers import DataNormalizer
-
-            df = DataNormalizer.normalize(table_name, df, context=context)
-            if df is None or df.empty:
-                return
-            df["_source"] = source_name
-            storage._write_upsert(table_name, df)
-        except Exception as e:
-            logger.debug("Auto-save failed for %s: %s", func_name, e)
-
-    @staticmethod
-    def _result_to_df(result: Any) -> pd.DataFrame | None:
-        if isinstance(result, pd.DataFrame):
-            if isinstance(result.index, pd.DatetimeIndex):
-                flat = result.reset_index()
-                if "date" not in flat.columns and "index" in flat.columns:
-                    flat = flat.rename(columns={"index": "date"})
-                return flat
-            if result.index.name and result.index.name not in result.columns:
-                return result.reset_index()
-            return result
-        if isinstance(result, dict) and result:
-            first_val = next(iter(result.values()))
-            if isinstance(first_val, pd.DataFrame):
-                frames = []
-                for sym, df in result.items():
-                    if df is None or df.empty:
-                        continue
-                    if isinstance(df.index, pd.DatetimeIndex):
-                        flat = df.reset_index()
-                        if "date" not in flat.columns and "index" in flat.columns:
-                            flat = flat.rename(columns={"index": "date"})
-                    else:
-                        flat = df
-                    flat["symbol"] = sym
-                    frames.append(flat)
-                return pd.concat(frames, ignore_index=True) if frames else None
-        if isinstance(result, list) and all(isinstance(x, str) for x in result):
-            return pd.DataFrame({"symbol": result})
-        return None
 
     def __getattr__(self, name):
         if name not in _ROUTER_CATEGORY:

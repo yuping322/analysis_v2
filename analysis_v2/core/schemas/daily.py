@@ -13,6 +13,10 @@ STOCK_DAILY = CacheTable(
         "high": "float64",
         "low": "float64",
         "close": "float64",
+        "pre_close": "float64",
+        "change": "float64",
+        "change_pct": "float64",
+        "amplitude": "float64",
         "volume": "float64",
         "amount": "float64",
         "turnover_rate": "float64",
@@ -27,9 +31,8 @@ STOCK_DAILY = CacheTable(
     session_cache_enabled=True,
     flatten_enabled=True,
     flatten_max_lag=60,
-    flatten_fields=["close", "open", "high", "low", "volume", "amount"],
+    flatten_fields=["close", "pre_close", "change", "change_pct", "open", "high", "low", "volume", "amount"],
     merge_enabled=True,
-    merge_strategy="cross_validate",
 )
 
 STOCK_VALUATION = CacheTable(
@@ -48,6 +51,9 @@ STOCK_VALUATION = CacheTable(
         "circulating_market_cap": "float64",
         "total_shares": "float64",
         "circulating_shares": "float64",
+        "dv_ratio": "float64",
+        "dv_ttm": "float64",
+        "turnover_ratio": "float64",
         "_source": "string",
     },
     primary_key=["symbol", "date"],
@@ -65,9 +71,11 @@ STOCK_VALUATION = CacheTable(
         "pcf_ratio",
         "market_cap",
         "circulating_market_cap",
+        "dv_ratio",
+        "dv_ttm",
+        "turnover_ratio",
     ],
     merge_enabled=True,
-    merge_strategy="prefer_trust",
 )
 
 INDEX_DAILY = CacheTable(
@@ -105,6 +113,11 @@ MONEY_FLOW = CacheTable(
         "large_net_inflow": "float64",
         "medium_net_inflow": "float64",
         "small_net_inflow": "float64",
+        "net_inflow_pct": "float64",
+        "super_large_net_inflow_pct": "float64",
+        "large_net_inflow_pct": "float64",
+        "medium_net_inflow_pct": "float64",
+        "small_net_inflow_pct": "float64",
         "_source": "string",
     },
     primary_key=["symbol", "date"],
@@ -128,6 +141,8 @@ NORTH_MONEY = CacheTable(
     schema={
         "date": "date",
         "net_inflow": "float64",
+        "sh_north_net_inflow": "float64",
+        "sz_north_net_inflow": "float64",
         "north_net_inflow": "float64",
         "south_net_inflow": "float64",
         "_source": "string",
@@ -140,7 +155,6 @@ NORTH_MONEY = CacheTable(
     storage_entity_col=None,
     custom_storage=True,
     merge_enabled=True,
-    merge_strategy="prefer_trust",
 )
 
 NORTH_HOLDINGS = CacheTable(
@@ -185,7 +199,6 @@ BOND_YIELD = CacheTable(
     storage_entity_col=None,
     custom_storage=True,
     merge_enabled=True,
-    merge_strategy="prefer_trust",
 )
 
 MACRO_INDICATOR = CacheTable(
@@ -1020,3 +1033,96 @@ TABLES.register(BLOCK_DEAL_SUMMARY)
 TABLES.register(MARKET_ANOMALIES)
 TABLES.register(TECHNICAL_RANKING)
 TABLES.register(PEER_COMPARISON)
+
+# ==================== 新增补充表 ====================
+
+STOCK_SUSPEND = CacheTable(
+    name="stock_suspend",
+    partition_by="date",
+    ttl_hours=0,
+    schema={
+        "symbol": "string",
+        "date": "date",
+        "suspend_type": "string",
+        "reason": "string",
+        "resume_date": "date",
+    },
+    primary_key=["symbol", "date"],
+    storage_layer="event",
+    frequency="daily",
+    provider_method="get_stock_suspend",
+)
+
+STK_LIMIT_PRICE = CacheTable(
+    name="stk_limit_price",
+    partition_by="date",
+    ttl_hours=0,
+    schema={
+        "symbol": "string",
+        "date": "date",
+        "limit_up_price": "float64",
+        "limit_down_price": "float64",
+    },
+    primary_key=["symbol", "date"],
+    storage_layer="daily",
+    frequency="daily",
+    provider_method="get_limit_price",
+)
+
+DAILY_BASIC = CacheTable(
+    name="daily_basic",
+    partition_by="date",
+    ttl_hours=0,
+    schema={
+        "symbol": "string",
+        "date": "date",
+        "pe_ttm": "float64",
+        "pe_lyr": "float64",
+        "pb": "float64",
+        "ps_ttm": "float64",
+        "pcf_ttm": "float64",
+        "dv_ratio": "float64",
+        "dv_ttm": "float64",
+        "total_mv": "float64",
+        "circ_mv": "float64",
+        "turnover_rate": "float64",
+        "turnover_rate_f": "float64",
+        "volume_ratio": "float64",
+        "total_share": "float64",
+        "float_share": "float64",
+        "free_share": "float64",
+    },
+    primary_key=["symbol", "date"],
+    storage_layer="daily",
+    frequency="daily",
+    provider_method="get_daily_basic",
+    custom_storage=True,
+    merge_enabled=True,
+)
+
+INDEX_DAILY_BASIC = CacheTable(
+    name="index_daily_basic",
+    partition_by="date",
+    ttl_hours=0,
+    schema={
+        "index_code": "string",
+        "date": "date",
+        "pe": "float64",
+        "pb": "float64",
+        "total_mv": "float64",
+        "float_mv": "float64",
+        "turnover_rate": "float64",
+        "volume_ratio": "float64",
+    },
+    primary_key=["index_code", "date"],
+    storage_layer="daily",
+    frequency="daily",
+    provider_method="get_index_daily_basic",
+    storage_entity_col="index_code",
+    custom_storage=True,
+)
+
+TABLES.register(STOCK_SUSPEND)
+TABLES.register(STK_LIMIT_PRICE)
+TABLES.register(DAILY_BASIC)
+TABLES.register(INDEX_DAILY_BASIC)

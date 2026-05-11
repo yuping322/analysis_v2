@@ -121,6 +121,24 @@ class MarketDataMixin(ABC):
     @abstractmethod
     def get_market_spot(self, date: str) -> pd.DataFrame: ...
 
+    def get_stock_suspend(
+        self,
+        symbol: str | list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
+        """获取个股停复牌信息（可选实现）"""
+        raise NotImplementedError
+
+    def get_limit_price(
+        self,
+        symbol: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
+        """获取个股涨跌停价格（可选实现）"""
+        raise NotImplementedError
+
 
 class ValuationMixin(ABC):
     """估值数据"""
@@ -152,6 +170,24 @@ class ValuationMixin(ABC):
         Returns:
             DataFrame，index 为 DatetimeIndex，列: adj_factor
         """
+        raise NotImplementedError
+
+    def get_daily_basic(
+        self,
+        symbol: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
+        """获取每日基础指标（可选实现）"""
+        raise NotImplementedError
+
+    def get_index_daily_basic(
+        self,
+        index_symbol: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
+        """获取指数每日基础指标（可选实现）"""
         raise NotImplementedError
 
 
@@ -210,6 +246,36 @@ class FinancialMixin(ABC):
         self, symbol: str, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
         """获取分析师盈利预测数据（可选实现）"""
+        raise NotImplementedError
+
+    def get_dividend_detail(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
+        """获取分红送转明细（可选实现）"""
+        raise NotImplementedError
+
+    def get_fina_indicator(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
+        """获取财务指标补充数据（可选实现）"""
+        raise NotImplementedError
+
+    def get_income_detailed(
+        self, symbol: str, period: ReportPeriod = "quarterly"
+    ) -> pd.DataFrame:
+        """获取详细利润表（可选实现）"""
+        raise NotImplementedError
+
+    def get_balance_detailed(
+        self, symbol: str, period: ReportPeriod = "quarterly"
+    ) -> pd.DataFrame:
+        """获取详细资产负债表（可选实现）"""
+        raise NotImplementedError
+
+    def get_cashflow_detailed(
+        self, symbol: str, period: ReportPeriod = "quarterly"
+    ) -> pd.DataFrame:
+        """获取详细现金流量表（可选实现）"""
         raise NotImplementedError
 
 
@@ -491,6 +557,12 @@ class CorporateEventMixin(ABC):
     def get_institutional_research(
         self, symbol: str, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame: ...
+
+    def get_pledge_detail(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
+        """获取股权质押明细（可选实现）"""
+        raise NotImplementedError
 
 
 class ConceptMixin(ABC):

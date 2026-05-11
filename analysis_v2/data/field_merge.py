@@ -158,12 +158,14 @@ class FieldMergeEngine:
         dataframes: dict[str, pd.DataFrame],
         *,
         validate: bool = False,
+        primary_key: list[str] | None = None,
     ) -> MergeResult:
         """执行字段级合并。
 
         Args:
             dataframes: {source_name: DataFrame}，所有源针对同一 (symbol, date_range)
             validate: 是否执行交叉验证（超出阈值则 log WARNING）
+            primary_key: 表的主键列名列表（来自 schema），用于对齐
 
         Returns:
             MergeResult，包含合并后的 DataFrame、字段来源、冲突报告。
@@ -172,7 +174,7 @@ class FieldMergeEngine:
             return MergeResult(df=pd.DataFrame())
 
         # 预处理：对齐 index（按主键 merge）
-        aligned = self._align_dataframes(dataframes)
+        aligned = self._align_dataframes(dataframes, primary_key=primary_key)
         if not aligned:
             return MergeResult(df=pd.DataFrame())
 
@@ -230,7 +232,9 @@ class FieldMergeEngine:
         )
 
     def _align_dataframes(
-        self, dataframes: dict[str, pd.DataFrame]
+        self,
+        dataframes: dict[str, pd.DataFrame],
+        primary_key: list[str] | None = None,
     ) -> dict[str, pd.DataFrame]:
         """按主键对齐所有 DataFrame。"""
         if not dataframes:
@@ -238,7 +242,7 @@ class FieldMergeEngine:
 
         # 找出公共主键列
         first_df = next(iter(dataframes.values()))
-        pk_cols = self._infer_pk(first_df)
+        pk_cols = self._infer_pk(first_df, primary_key=primary_key)
         if not pk_cols:
             # 无法对齐，尝试直接拼接
             return dataframes
@@ -261,8 +265,17 @@ class FieldMergeEngine:
 
         return aligned
 
-    def _infer_pk(self, df: pd.DataFrame) -> list[str]:
-        """从 DataFrame 列名推断主键列。"""
+    def _infer_pk(
+        self,
+        df: pd.DataFrame,
+        primary_key: list[str] | None = None,
+    ) -> list[str]:
+        """从 DataFrame 列名推断主键列。
+
+        优先使用 schema 定义的 primary_key，再 fallback 到列名探测。
+        """
+        if primary_key:
+            return [c for c in primary_key if c in df.columns]
         candidates = ["symbol", "date", "index_code", "report_date", "industry_code"]
         return [c for c in candidates if c in df.columns]
 

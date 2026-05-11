@@ -86,27 +86,6 @@ class StorageDataSource(AbstractDataSource):
             self._manager._cache.ttl_seconds,
         )
 
-    def _write_upsert(self, table_name: str, data: pd.DataFrame) -> None:
-        if data is None or data.empty:
-            return
-        schema_def = self._manager._get_table_meta(table_name)
-        if schema_def is None:
-            logger.debug("No schema for table=%s, skipping write", table_name)
-            return
-        partition_col = schema_def.partition_by
-        if partition_col is None:
-            self._manager.upsert_write_meta(table_name, data)
-        else:
-            for pv in data[partition_col].unique():
-                if pd.isna(pv):
-                    continue
-                try:
-                    str_pv = pd.Timestamp(pv).strftime("%Y-%m-%d")
-                except (ValueError, TypeError):
-                    str_pv = str(pv)
-                new_part = data[data[partition_col] == pv]
-                self._manager.upsert_write(table_name, new_part, partition_value=str_pv)
-
     def _query(
         self,
         table: str,

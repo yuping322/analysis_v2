@@ -79,13 +79,38 @@ def list_session_cache_tables() -> list:
     return result
 
 
+# Table name → FLATTEN_CONFIG key mapping (used by raw_formatter)
+_FLATTEN_NAME_MAP: dict[str, str] = {
+    "stock_daily": "daily",
+    "stock_valuation": "valuation",
+    "stock_weekly": "weekly",
+    "stock_monthly": "monthly",
+    "index_weekly": "index_weekly",
+    "index_monthly": "index_monthly",
+    "money_flow": "money_flow",
+    "north_holdings": "north_holdings",
+    "industry": "industry",
+    "shareholder": "shareholder",
+    "analyst_forecast": "analyst_forecast",
+    "finance_indicators": "finance_indicators",
+    "financial_income": "financial_income",
+    "financial_balance": "financial_balance",
+    "financial_cashflow": "financial_cashflow",
+}
+
+
 def build_flatten_config() -> dict:
-    """Build FLATTEN_CONFIG from CacheTable definitions."""
+    """Build FLATTEN_CONFIG from CacheTable definitions.
+
+    Returns a dict keyed by short names (e.g. "daily", "valuation")
+    for consumption by factor_compute/raw_formatter.py.
+    """
     result = {}
     for table in TABLES.list_all().values():
         if table.flatten_enabled:
+            key = _FLATTEN_NAME_MAP.get(table.name, table.name)
             entry = {"enabled": True, "max_lag": table.flatten_max_lag}
             if table.flatten_fields:
                 entry["fields"] = list(table.flatten_fields)
-            result[table.name] = entry
+            result[key] = entry
     return result

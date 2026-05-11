@@ -14,7 +14,7 @@
 Layer 3  应用层    cli_commands, ml, mining, visualization
 Layer 2  执行层    backtesting, timing_engine, signals, factor_compute
 Layer 1  计算层    factors, evaluation, indicators
-Layer 0  基础层    core, data, data_fetch
+Layer 0  基础层    core, data, data_download
 ```
 
 单向依赖：Layer N → Layer N-1
@@ -24,8 +24,8 @@ Layer 0  基础层    core, data, data_fetch
 ```
 analysis_v2/
 ├── core/          # 配置、类型定义、存储（Parquet/DuckDB）
-├── data/          # 数据源适配器（akshare, tushare, baostock 等）
-├── data_fetch/    # 离线数据下载
+├── data/          # 数据源路由、适配器、缓存（akshare, tushare, baostock 等）
+├── data_download/ # 离线数据下载与存储
 ├── indicators/    # 技术指标（MA, MACD, RSI 等，纯函数）
 ├── factors/       # 因子 + 表达式引擎（factors/expression/）
 ├── signals/       # 信号检测（金叉死叉、背离、RSRS 等）

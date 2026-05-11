@@ -47,6 +47,7 @@ try:
     import vectorbt as vbt
 
     VECTORBT_AVAILABLE = True
+    _SIZETYPE_PERCENT = "percent"  # vbt 1.0.0 uses string enum instead of SizeType.Percent
 except ImportError:
     VECTORBT_AVAILABLE = False
 
@@ -274,7 +275,7 @@ def _build_portfolio(
             fees=commission,
             slippage=slippage,
             size=size,
-            size_type=SizeType.Percent,
+            size_type=_SIZETYPE_PERCENT,
             freq="D",
         )
     return vbt.Portfolio.from_signals(

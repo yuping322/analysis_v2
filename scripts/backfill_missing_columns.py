@@ -31,31 +31,50 @@ logger = logging.getLogger(__name__)
 FACTOR_CACHE_DIR = Path("data_cache/factors")
 
 
-def get_base_columns(base_dir: Path) -> set[str]:
-    """获取基准列集合（从最早的日期）。"""
+def get_base_columns(base_dir: Path, prefer_year: str | None = None) -> tuple[set[str], Path]:
+    """获取基准列集合。
+
+    如果指定 prefer_year，则从该年份找列数最多的日期作为基准。
+    否则从列数最多的年份中找。
+    """
     year_dirs = sorted(
         [d for d in base_dir.iterdir() if d.is_dir() and d.name.isdigit()]
     )
     if not year_dirs:
         raise FileNotFoundError(f"未找到年份目录：{base_dir}")
 
-    # 找最早的一天
+    # 如果指定了年份，优先从该年份找
+    if prefer_year:
+        target_year_dir = base_dir / prefer_year
+        if target_year_dir.exists():
+            year_dirs = [target_year_dir] + [y for y in year_dirs if y.name != prefer_year]
+
+    # 找列数最多的日期
+    best_cols: set[str] | None = None
+    best_date_dir: Path | None = None
     for year_dir in year_dirs:
         date_dirs = sorted([d for d in year_dir.iterdir() if d.is_dir()])
-        if date_dirs:
-            pf = pq.ParquetFile(date_dirs[0] / "factors.parquet")
+        for date_dir in date_dirs:
+            parquet_file = date_dir / "factors.parquet"
+            if not parquet_file.exists():
+                continue
+            pf = pq.ParquetFile(parquet_file)
             cols = set(pf.schema_arrow.names)
-            # 排除 pyarrow metadata 列
             cols -= {
                 "__fragment_index",
                 "__batch_index",
                 "__last_in_fragment",
                 "__filename",
             }
-            logger.info("基准日期 %s，基准列数: %d", date_dirs[0].name, len(cols))
-            return cols
+            if best_cols is None or len(cols) > len(best_cols):
+                best_cols = cols
+                best_date_dir = date_dir
 
-    raise FileNotFoundError(f"未找到任何 factors.parquet：{base_dir}")
+    if best_cols is None or best_date_dir is None:
+        raise FileNotFoundError(f"未找到任何 factors.parquet：{base_dir}")
+
+    logger.info("基准日期 %s，基准列数: %d", best_date_dir.name, len(best_cols))
+    return best_cols, best_date_dir
 
 
 def get_date_columns(date_dir: Path) -> set[str]:
@@ -75,7 +94,7 @@ def get_column_values(date_dir: Path, col: str) -> pd.Series:
 
 def update_date(
     date_dir: Path,
-    base_dir: Path,
+    base_date_dir: Path,
     missing_cols: list[str],
     dry_run: bool = False,
 ) -> bool:
@@ -86,21 +105,6 @@ def update_date(
     # 加载当前数据
     df = pd.read_parquet(date_dir / "factors.parquet")
     logger.info("  加载 %s: %d 行 × %d 列", date_dir.name, len(df), len(df.columns))
-
-    # 获取基准日期的数据（用于获取缺失列的值）
-    year_dirs = sorted(
-        [d for d in base_dir.iterdir() if d.is_dir() and d.name.isdigit()]
-    )
-    base_date_dir = None
-    for year_dir in year_dirs:
-        date_dirs = sorted([d for d in year_dir.iterdir() if d.is_dir()])
-        if date_dirs and date_dirs[0] != date_dir:
-            base_date_dir = date_dirs[0]
-            break
-
-    if base_date_dir is None:
-        logger.warning("  未找到基准日期，跳过")
-        return False
 
     # 逐列补充
     filled = 0
@@ -151,7 +155,7 @@ def update_date(
     return filled > 0
 
 
-def main(dry_run: bool = False) -> None:
+def main(dry_run: bool = False, prefer_year: str | None = None) -> None:
     """主函数。"""
     logger.info("=" * 60)
     logger.info("因子列回填工具")
@@ -161,8 +165,8 @@ def main(dry_run: bool = False) -> None:
         logger.error("目录不存在: %s", FACTOR_CACHE_DIR)
         return
 
-    # 获取基准列
-    base_cols = get_base_columns(FACTOR_CACHE_DIR)
+    # 获取基准列（优先用指定年份）
+    base_cols, base_date_dir = get_base_columns(FACTOR_CACHE_DIR, prefer_year=prefer_year)
     logger.info("基准列数: %d", len(base_cols))
 
     # 扫描所有日期
@@ -187,7 +191,7 @@ def main(dry_run: bool = False) -> None:
             logger.info(
                 "%s: 缺失 %d 列: %s", date_dir.name, len(missing), sorted(missing)[:5]
             )
-            if update_date(date_dir, FACTOR_CACHE_DIR, list(missing), dry_run=dry_run):
+            if update_date(date_dir, base_date_dir, list(missing), dry_run=dry_run):
                 fixed += 1
             else:
                 skipped += 1
@@ -208,6 +212,7 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(description="回填因子缺失列")
     parser.add_argument("--dry-run", action="store_true", help="只检查不写入")
+    parser.add_argument("--year", type=str, default=None, help="优先使用的基准年份（默认：列数最多的年份）")
     args = parser.parse_args()
 
-    main(dry_run=args.dry_run)
+    main(dry_run=args.dry_run, prefer_year=args.year)

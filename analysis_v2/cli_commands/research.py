@@ -605,6 +605,9 @@ def _run_champion_backtest(
             return (rank_df <= (1 / n_quantiles)).astype(float)
         return (rank_df >= (1 - 1 / n_quantiles)).astype(float)
 
+    # Step 3: Load close prices from market data (not from factor data)
+    close_df = _load_close_from_market_data(dates)
+
     # Step 1: Compute daily factor values
     factor_dfs = {}
     for dt in dates:
@@ -629,17 +632,10 @@ def _run_champion_backtest(
     # Step 2: Generate signal
     signal = _make_signal(factor_df)
 
-    # Step 3: Load close prices (only dates that have 'close' column)
-    _CLOSE_COL = "close"
-    close_df = pd.DataFrame(
-        {
-            dt: panels[dt][_CLOSE_COL]
-            for dt in dates
-            if dt in panels and _CLOSE_COL in panels[dt].columns
-        }
-    ).T.sort_index()
-    close_df.index = pd.to_datetime(close_df.index)
-    close_df = close_df.astype(float)
+    # Step 3: Load close prices from market data (not from factor data)
+    close_df = _load_close_from_market_data(dates)
+    if close_df.empty:
+        return {"error": "No market data found for close prices", "total_return": 0}
 
     # Step 4: Align
     common = signal.index.intersection(close_df.index)
@@ -1843,7 +1839,7 @@ def _cmd_ga_explore_vectorbt(args: argparse.Namespace) -> int:
             ohlcv_df["date"] = pd.to_datetime(ohlcv_df["date"])
             ohlcv_df = ohlcv_df.set_index(["date", "symbol"]).sort_index()
             ohlcv_df = ohlcv_df[~ohlcv_df.index.duplicated(keep="last")]
-            panel = panel.join(ohlcv_df, how="left")
+            panel = panel.join(ohlcv_df, how="left", rsuffix="_raw")
     except Exception as e:
         print(f"OHLCV failed: {e}")
     panel = panel[~panel.index.duplicated(keep="last")]

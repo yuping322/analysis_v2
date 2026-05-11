@@ -266,3 +266,49 @@ SHARE_STRUCTURE = CacheTable(
     provider_method="get_share_structure",
 )
 TABLES.register(SHARE_STRUCTURE)
+
+# ==================== 新增补充表 ====================
+
+DIVIDEND_DETAIL = CacheTable(
+    name="dividend_detail",
+    partition_by="ex_date",
+    ttl_hours=720,
+    schema={
+        "symbol": "string",
+        "ex_date": "date",
+        "record_date": "date",
+        "cash_div": "float64",
+        "stock_div": "float64",
+        "transfer_div": "float64",
+        "bonus_distribution": "float64",
+        "div_describe": "string",
+    },
+    primary_key=["symbol", "ex_date"],
+    storage_layer="event",
+    frequency="none",
+    provider_method="get_dividend_detail",
+)
+
+STOCK_PLEDGE_DETAIL = CacheTable(
+    name="stock_pledge_detail",
+    partition_by="announce_date",
+    ttl_hours=720,
+    schema={
+        "symbol": "string",
+        "announce_date": "date",
+        "pledgor": "string",
+        "pledgee": "string",
+        "pledge_shares": "float64",
+        "pledge_ratio": "float64",
+        "total_shares_pledged": "float64",
+        "total_shares": "float64",
+    },
+    primary_key=["symbol", "announce_date", "pledgor"],
+    priority="P2",
+    storage_layer="event",
+    frequency="daily",
+    provider_method="get_pledge_detail",
+)
+
+TABLES.register(DIVIDEND_DETAIL)
+TABLES.register(STOCK_PLEDGE_DETAIL)

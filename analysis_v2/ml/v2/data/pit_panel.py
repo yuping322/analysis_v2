@@ -94,6 +94,8 @@ def _supply_close_and_pchg(
         return df
 
     df_price = pd.concat(price_chunks, ignore_index=True)
+    # 统一日期格式
+    df_price["date"] = pd.to_datetime(df_price["date"])
     logger.info(
         "market_data 加载完成：%d 行，日期范围 %s ~ %s",
         len(df_price),
@@ -102,7 +104,7 @@ def _supply_close_and_pchg(
     )
 
     # 转换日期格式用于匹配
-    df_price["_date_str"] = pd.to_datetime(df_price["date"]).dt.strftime("%Y-%m-%d")
+    df_price["_date_str"] = df_price["date"].dt.strftime("%Y-%m-%d")
 
     # 标准化 symbol 格式：market_data 是 002001.SZ / 600000.SH
     # df 中可能也是 002001.SZ（load_self_factor 已映射 symbol -> stock_id）

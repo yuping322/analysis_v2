@@ -128,14 +128,38 @@ class StoreManager:
                 if col not in existing.columns:
                     existing[col] = None
 
-            merged = pd.concat([existing, data], ignore_index=True)
+            # 丢弃新数据中 PK 列为空的行（无效数据）
             pk = schema_def.primary_key
             if pk is not None:
                 pk_cols = [pk] if isinstance(pk, str) else list(pk)
-                for col in pk_cols:
-                    if col in merged.columns:
-                        merged[col] = merged[col].fillna("__NULL__")
-            merged = merged.drop_duplicates(subset=schema_def.primary_key, keep="last")
+                data_pk_cols = [c for c in pk_cols if c in data.columns]
+                if data_pk_cols:
+                    before = len(data)
+                    data = data.dropna(subset=data_pk_cols)
+                    if len(data) < before:
+                        logger.warning(
+                            "Dropped %d rows with null PK in table=%s partition=%s",
+                            before - len(data),
+                            table,
+                            partition_value,
+                        )
+
+            # 裁剪到 schema 列（与 _upsert_write_meta 对齐）
+            keep_cols = list(schema_def.schema.keys())
+            existing = existing[[c for c in keep_cols if c in existing.columns]]
+            data = data[[c for c in keep_cols if c in data.columns]]
+
+            merged = pd.concat([existing, data], ignore_index=True)
+
+            # 去重前：兼容旧的 __NULL__ 哨兵并清理 NaN PK
+            if pk is not None:
+                pk_cols = [pk] if isinstance(pk, str) else list(pk)
+                pk_cols_present = [c for c in pk_cols if c in merged.columns]
+                if pk_cols_present:
+                    for col in pk_cols_present:
+                        merged[col] = merged[col].replace("__NULL__", pd.NA)
+                    merged = merged.dropna(subset=pk_cols_present)
+                merged = merged.drop_duplicates(subset=pk_cols_present, keep="last")
 
             self._writer.write(
                 table=table,
@@ -197,14 +221,32 @@ class StoreManager:
             existing = existing[[c for c in keep_cols if c in existing.columns]]
             data = data[[c for c in keep_cols if c in data.columns]]
 
-            merged = pd.concat([existing, data], ignore_index=True)
+            # 丢弃新数据中 PK 列为空的行（无效数据）
             pk = schema_def.primary_key
             if pk is not None:
                 pk_cols = [pk] if isinstance(pk, str) else list(pk)
-                for col in pk_cols:
-                    if col in merged.columns:
-                        merged[col] = merged[col].fillna("__NULL__")
-            merged = merged.drop_duplicates(subset=schema_def.primary_key, keep="last")
+                data_pk_cols = [c for c in pk_cols if c in data.columns]
+                if data_pk_cols:
+                    before = len(data)
+                    data = data.dropna(subset=data_pk_cols)
+                    if len(data) < before:
+                        logger.warning(
+                            "Dropped %d rows with null PK in table=%s",
+                            before - len(data),
+                            table,
+                        )
+
+            merged = pd.concat([existing, data], ignore_index=True)
+
+            # 去重前：兼容旧的 __NULL__ 哨兵并清理 NaN PK
+            if pk is not None:
+                pk_cols = [pk] if isinstance(pk, str) else list(pk)
+                pk_cols_present = [c for c in pk_cols if c in merged.columns]
+                if pk_cols_present:
+                    for col in pk_cols_present:
+                        merged[col] = merged[col].replace("__NULL__", pd.NA)
+                    merged = merged.dropna(subset=pk_cols_present)
+                merged = merged.drop_duplicates(subset=pk_cols_present, keep="last")
 
             self._writer.write_meta(
                 table=table,

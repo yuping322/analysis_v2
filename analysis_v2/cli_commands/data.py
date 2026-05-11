@@ -124,17 +124,16 @@ def _cmd_fetch(args: argparse.Namespace) -> int:
         symbols = [s.strip() for s in args.symbols.split(",")] if args.symbols else None
         if args.source and args.source != "auto":
             from analysis_v2.data.abstract_data_source import DataSourceContext
-            from analysis_v2.data.provider_registry import auto_build_priority
 
-            sources = auto_build_priority()
+            adapters = _get_all_adapter_classes()
             matched = [
-                s
-                for s in sources
-                if s.__class__.__name__.lower().startswith(args.source.lower())
+                cls for name, cls in sorted(adapters.items())
+                if name.lower().startswith(args.source.lower())
             ]
             if matched:
-                DataSourceContext.set_data_source(matched[0])
-                logger.info("Set data source to %s", type(matched[0]).__name__)
+                instance = matched[0]()
+                DataSourceContext.set_data_source(instance)
+                logger.info("Set data source to %s", type(instance).__name__)
 
         dtype = args.type
 
