@@ -534,6 +534,28 @@ class AutoDataSource(AbstractDataSource):
             or len(self._sources) > 0
         )
 
+    def set_merge_mode(self, enabled: bool = True, strategy: str | None = None) -> None:
+        """设置字段级合并模式（运行时生效）。
+
+        可在 DataFetcher 启动后调用，自动影响后续所有 get_* 调用。
+
+        Args:
+            enabled: 是否启用 merge 模式。默认 True。
+            strategy: 合并策略。"prefer_trust"（默认）或 "cross_validate"。
+                      "cross_validate" 等价于每次调用传入 merge="strict"。
+        """
+        self._merge_mode = enabled
+        if strategy is not None:
+            self._merge_strategy_override = strategy  # 未用，预留
+
+    def set_merge_strategy(self, strategy: str) -> None:
+        """设置交叉验证阈值级别（运行时生效）。
+
+        Args:
+            strategy: "normal"（1%阈值）或 "strict"（0.1%阈值）
+        """
+        self._merge_strategy_override = strategy
+
     def warm(self, entries: dict[str, Any]) -> None:
         """批量预热缓存
 

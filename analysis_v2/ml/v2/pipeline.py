@@ -46,6 +46,7 @@ class PipelineConfig:
     self_factor_path: str = "data_cache/self_factors"
     self_factor_col_mapping: dict | None = None  # e.g. {"symbol": "stock_id", "date": "date"}
     self_factor_date_dir: bool = False  # True: 按日期子目录（data_cache/factors/2026/2026-01-05/）
+    self_market_data_dir: str = "data_cache/market_data/daily/stock_daily"  # 用于补充 close/pchg
     commercial_factor_path: str = "data_cache/ml_data/factors_weekly"
     new_stock_cooldown_days: int = 60
 

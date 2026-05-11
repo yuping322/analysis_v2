@@ -1,4 +1,5 @@
 """Factor CLI — sub-commands of the 'compute' subparser: api, series."""
+
 from __future__ import annotations
 
 import argparse

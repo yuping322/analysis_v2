@@ -290,6 +290,17 @@ class FactorStore:
                     old_df = pd.DataFrame(columns=preserve_old or ["date", "symbol"])
                 merged = old_df.merge(new_data, on=on, how="outer",
                                       suffixes=("_old", ""))
+                # 遍历 old_df 的列，保留不在 new_data 中的旧列
+                for col in old_df.columns:
+                    if col in preserve_old:
+                        continue
+                    if col not in on and col not in new_data.columns:
+                        # old 列不在 new_data 中，从 _old 后缀恢复
+                        old_col = f"{col}_old"
+                        if old_col in merged.columns:
+                            merged[col] = merged[old_col]
+                            merged.drop(columns=[old_col], inplace=True)
+                # 对 new_data 中存在的列，也需要用 _old 填充 NaN
                 for col in new_data.columns:
                     if col in preserve_old:
                         continue

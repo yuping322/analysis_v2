@@ -57,6 +57,16 @@ def main():
     parser.add_argument("--verify", action="store_true", help="校验本地 symbol 完整性")
     parser.add_argument("--fill-gaps", action="store_true", help="补充缺失的 symbol 数据")
     parser.add_argument("--days", type=int, default=5, help="最近 N 天（配合 --verify / --fill-gaps）")
+    parser.add_argument(
+        "--merge",
+        action="store_true",
+        help="字段级合并下载：从多个源取不同字段拼成完整记录（自动校验数据一致性）",
+    )
+    parser.add_argument(
+        "--cross-validate",
+        action="store_true",
+        help="交叉验证模式：merge + 检测多源数值差异，超阈值 log WARNING",
+    )
     args = parser.parse_args()
 
     logging.basicConfig(
@@ -65,6 +75,7 @@ def main():
     )
 
     from analysis_v2.data.router import AutoDataSource
+    from analysis_v2.data.abstract_data_source import DataSourceContext
 
     def _shutdown(signum, frame):
         logging.warning("Received signal %d, shutting down...", signum)
@@ -72,6 +83,15 @@ def main():
         sys.exit(128 + signum)
 
     signal.signal(signal.SIGTERM, _shutdown)
+
+    # 启用 merge 模式（必须在 DataFetcher 实例化之前或之后均可）
+    if args.merge or args.cross_validate:
+        ds = DataSourceContext.get_data_source()
+        if hasattr(ds, "set_merge_mode"):
+            ds.set_merge_mode(enabled=True)
+            logger = logging.getLogger(__name__)
+            mode = "cross_validate" if args.cross_validate else "field"
+            logger.info("Merge mode enabled: %s", mode)
 
     fetcher = DataFetcher()
 

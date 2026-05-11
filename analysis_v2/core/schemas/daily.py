@@ -163,12 +163,8 @@ NORTH_HOLDINGS = CacheTable(
     concurrent_fetch=True,
     fetch_workers=8,
     fetch_batch_size=500,
-    session_cache_enabled=True,
-    flatten_enabled=True,
-    flatten_max_lag=0,
-    flatten_fields=["hold_shares", "hold_ratio", "hold_amount"],
-    merge_enabled=True,
-    merge_strategy="prefer_trust",
+    session_cache_enabled=False,  # 数据已过期(2023-11)，预加载2024+分区极慢，禁用
+    flatten_enabled=False,
 )
 
 BOND_YIELD = CacheTable(

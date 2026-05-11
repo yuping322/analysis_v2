@@ -1,9 +1,8 @@
-"""Factor CLI — backfill commands: raw, sequential, batch, financial, complete, vectorized."""
+"""Factor CLI — backfill commands: raw, sequential, batch, financial, complete."""
 from __future__ import annotations
 
 import argparse
 import logging
-from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +67,9 @@ def _cmd_backfill(args: argparse.Namespace) -> int:
         return 0
 
     result = run_backfill(dates)
-    print(f"Backfill: {result['ok']} ok, {result['skipped']} skipped / {result['total']} total")
+    print(
+        f"Backfill: {result['ok']} ok, {result['skipped']} skipped / {result['total']} total"
+    )
     return 0
 
 
@@ -82,10 +83,14 @@ def _cmd_sequential_backfill(args: argparse.Namespace) -> int:
         print("Error: backfill module not available")
         return 1
 
-    dates = args.dates if args.dates else _generate_dates_from_range(args.start, args.end)
+    dates = (
+        args.dates if args.dates else _generate_dates_from_range(args.start, args.end)
+    )
 
     if args.dry_run:
-        print(f"[DRY RUN] Sequential backfill would process {len(dates)} dates ({dates[0]} ~ {dates[-1]})")
+        print(
+            f"[DRY RUN] Sequential backfill would process {len(dates)} dates ({dates[0]} ~ {dates[-1]})"
+        )
         return 0
 
     result = run_sequential_backfill(
@@ -130,13 +135,17 @@ def _cmd_batch_backfill(args: argparse.Namespace) -> int:
 
 def _cmd_backfill_financial(args: argparse.Namespace) -> int:
     try:
-        from analysis_v2.factor_compute.complete_financial import backfill_missing_financial
+        from analysis_v2.factor_compute.complete_financial import (
+            backfill_missing_financial,
+        )
     except ImportError:
         print("Error: complete_financial module not available")
         return 1
 
     result = backfill_missing_financial(date_filter=args.date, dry_run=args.dry_run)
-    print(f"Financial backfill: {result['ok']} ok, {result['skip']} skip, {result['fail']} fail")
+    print(
+        f"Financial backfill: {result['ok']} ok, {result['skip']} skip, {result['fail']} fail"
+    )
     return 0
 
 
@@ -182,7 +191,9 @@ def _cmd_complete_financial(args: argparse.Namespace) -> int:
 
 def _cmd_vectorized_financial(args: argparse.Namespace) -> int:
     try:
-        from analysis_v2.factor_compute.complete_financial import run_vectorized_financial
+        from analysis_v2.factor_compute.complete_financial import (
+            run_vectorized_financial,
+        )
     except ImportError:
         print("Error: complete_financial module not available")
         return 1
@@ -216,30 +227,3 @@ def _cmd_backfill_dispatch(args: argparse.Namespace) -> int:
     if mode == "vectorized":
         return _cmd_vectorized_financial(args)
     return _cmd_backfill(args)
-
-
-# ═══ Register subparsers ═══════════════════════════════════
-
-
-def register(sub: argparse._SubParsersAction) -> None:
-    # ── backfill ─────────────────────────────────────────────
-    pcb = sub.add_parser("backfill", help="回填因子（--mode 选择策略）")
-    pcb.add_argument(
-        "--mode",
-        choices=["raw", "sequential", "batch", "financial", "complete", "vectorized"],
-        default="raw",
-        help="回填策略: raw=默认回填, sequential=逐日期, batch=按股票分批, "
-        "financial=只补财务, complete=补齐parquet, vectorized=向量化财务",
-    )
-    pcb.add_argument("--start", default=None, help="起始日期 YYYY-MM-DD")
-    pcb.add_argument("--end", default=None, help="结束日期 YYYY-MM-DD")
-    pcb.add_argument("--date", default=None, help="单个日期 YYYY-MM-DD")
-    pcb.add_argument("--dates", type=str, nargs="+", help="指定日期列表")
-    pcb.add_argument("--all-month", default=None, help="指定月份所有日期, 如 2026-04")
-    pcb.add_argument("--all-dates", action="store_true", help="处理所有日期")
-    pcb.add_argument("--batch-size", type=int, default=200, help="每批股票数")
-    pcb.add_argument("--workers", type=int, default=2, help="并发 worker 数")
-    pcb.add_argument("--no-preload", action="store_true", help="不预加载 SessionDataSource")
-    pcb.add_argument("--dry-run", action="store_true", help="只预览，不执行")
-    pcb.add_argument("--retries", type=int, default=0, help="每日期失败重试次数 (0=不重试)")
-    pcb.set_defaults(handler=_cmd_backfill_dispatch)

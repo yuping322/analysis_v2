@@ -115,9 +115,11 @@ def register_handler(table_name: str):
 
 
 class DataFetcher:
-    def __init__(self, base_dir: str = DEFAULT_BASE_DIR):
+    def __init__(self, base_dir: str = DEFAULT_BASE_DIR, merge_mode: bool = False):
         self._manager = StoreManager(base_dir, table_registry=TABLES)
         self._ds = DataSourceContext.get_data_source()
+        if merge_mode and hasattr(self._ds, "set_merge_mode"):
+            self._ds.set_merge_mode(enabled=True)
         self._normalizer = DataNormalizer()
 
     def _upsert_write(self, table_name: str, data: pd.DataFrame) -> None:
@@ -354,9 +356,16 @@ class DataFetcher:
             if df is None or df.empty:
                 continue
             flat = df.reset_index()
-            idx_col = df.index.name or "index"
-            if "date" not in flat.columns and idx_col in flat.columns:
-                flat = flat.rename(columns={idx_col: "date"})
+            idx_col = df.index.name
+            # Work around pandas 3.x: reset_index() fails with "cannot insert X, already exists"
+            # when df.index.name == 'date' and 'date' is already a column (common for time-indexed data)
+            if idx_col and idx_col in flat.columns:
+                # date already present as column (from reset_index or pre-existing) — drop the index copy
+                if idx_col != "index":
+                    flat.drop(columns=[idx_col], inplace=True)
+                else:
+                    # "index" col from unnamed index — keep it if no 'date' elsewhere
+                    pass
             flat["symbol"] = sym
             frames.append(flat)
         if not frames:

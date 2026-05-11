@@ -1,4 +1,5 @@
-"""Factor CLI — compute commands: run, recompute, pool, composite, expr."""
+"""Factor CLI — compute commands: run, recompute, pool, composite, backfill, api, series, expr."""
+
 from __future__ import annotations
 
 import argparse
@@ -56,7 +57,11 @@ def _cmd_compute(args: argparse.Namespace) -> int:
 
         if isolate:
             result = compute_isolated(
-                dates, symbols, force=args.force, data_dir=data_dir, hot_update=args.hot_update
+                dates,
+                symbols,
+                force=args.force,
+                data_dir=data_dir,
+                hot_update=args.hot_update,
             )
         elif fast:
             result = compute_batch_fast(dates, symbols)
@@ -108,7 +113,9 @@ def _cmd_recompute(args: argparse.Namespace) -> int:
         skip_alpha=args.skip_alpha,
         max_symbols=args.max_symbols,
     )
-    print(f"Recompute done: {result.get('success', 0)} dates ok, {result.get('error', 0)} errors")
+    print(
+        f"Recompute done: {result.get('success', 0)} dates ok, {result.get('error', 0)} errors"
+    )
     return 0
 
 
@@ -188,7 +195,9 @@ def _cmd_expr(args: argparse.Namespace) -> int:
             func_name = simple_match.group(1).upper()
             window = simple_match.group(2)
             if func_name in {"MA", "SMA", "EMA", "STD"}:
-                print(f"Hint: '{args.formula}' is a factor name. To use it as an expression, try:")
+                print(
+                    f"Hint: '{args.formula}' is a factor name. To use it as an expression, try:"
+                )
                 print(f"  --formula '{func_name}(CLOSE, {window})'")
                 return 1
         _ensure_initialized()
@@ -216,10 +225,15 @@ def _cmd_expr(args: argparse.Namespace) -> int:
 
 
 def register(sub: argparse._SubParsersAction) -> None:
+    """Register 'compute' subparser with nested subcommands (run, recompute, ...)."""
     from analysis_v2.core.config import DEFAULT_COUNT
 
+    # ── compute (with nested subparsers) ─────────────────────
+    pc = sub.add_parser("compute", help="计算因子")
+    sub_c = pc.add_subparsers(dest="compute_action", required=True)
+
     # ── run ──────────────────────────────────────────────────
-    pcr = sub.add_parser("run", help="离线批量计算")
+    pcr = sub_c.add_parser("run", help="离线批量计算")
     pcr.add_argument("--date", type=str)
     pcr.add_argument("--start", type=str)
     pcr.add_argument("--end", type=str)
@@ -229,8 +243,12 @@ def register(sub: argparse._SubParsersAction) -> None:
         choices=["900", "commercial", "all"],
         help="股票范围快捷方式: 900只/商业列表/全部",
     )
-    pcr.add_argument("--isolate", action="store_true", help="进程隔离：每日期启子进程，防内存泄漏")
-    pcr.add_argument("--fast", action="store_true", help="使用 FR.compute_factors_batch 备选路径")
+    pcr.add_argument(
+        "--isolate", action="store_true", help="进程隔离：每日期启子进程，防内存泄漏"
+    )
+    pcr.add_argument(
+        "--fast", action="store_true", help="使用 FR.compute_factors_batch 备选路径"
+    )
     pcr.add_argument("--data-dir", type=str)
     pcr.add_argument("--min-days", type=int, default=60)
     pcr.add_argument("--force", action="store_true")
@@ -239,7 +257,7 @@ def register(sub: argparse._SubParsersAction) -> None:
     pcr.set_defaults(handler=_cmd_compute)
 
     # ── recompute ────────────────────────────────────────────
-    pcrr = sub.add_parser("recompute", help="增量补算缺失因子列")
+    pcrr = sub_c.add_parser("recompute", help="增量补算缺失因子列")
     pcrr.add_argument("--start-date", default="2022-06-01")
     pcrr.add_argument("--end-date", default="2026-05-04")
     pcrr.add_argument("--workers", type=int, default=4)
@@ -252,7 +270,7 @@ def register(sub: argparse._SubParsersAction) -> None:
     pcrr.set_defaults(handler=_cmd_recompute)
 
     # ── pool ─────────────────────────────────────────────────
-    pcp = sub.add_parser("pool", help="因子池：向量化算90+因子+IC评估")
+    pcp = sub_c.add_parser("pool", help="因子池：向量化算90+因子+IC评估")
     pcp.add_argument("--cache-dir", default="data_cache")
     pcp.add_argument("--start", default="2025-05-01")
     pcp.add_argument("--end", default="2026-04-30")
@@ -261,7 +279,7 @@ def register(sub: argparse._SubParsersAction) -> None:
     pcp.set_defaults(handler=_cmd_pool)
 
     # ── composite ────────────────────────────────────────────
-    pcc = sub.add_parser("composite", help="因子组合：聚类去重+枚举寻优")
+    pcc = sub_c.add_parser("composite", help="因子组合：聚类去重+枚举寻优")
     pcc.add_argument("--cache-dir", default="data_cache")
     pcc.add_argument("--start", default="2025-05-01")
     pcc.add_argument("--end", default="2026-04-30")
@@ -270,8 +288,60 @@ def register(sub: argparse._SubParsersAction) -> None:
     pcc.add_argument("--max-factors", type=int, default=30)
     pcc.set_defaults(handler=_cmd_composite)
 
+    # ── backfill ─────────────────────────────────────────────
+    pcb = sub_c.add_parser("backfill", help="回填因子（--mode 选择策略）")
+    pcb.add_argument(
+        "--mode",
+        choices=["raw", "sequential", "batch", "financial", "complete", "vectorized"],
+        default="raw",
+        help="回填策略: raw=默认回填, sequential=逐日期, batch=按股票分批, "
+        "financial=只补财务, complete=补齐parquet, vectorized=向量化财务",
+    )
+    pcb.add_argument("--start", default=None, help="起始日期 YYYY-MM-DD")
+    pcb.add_argument("--end", default=None, help="结束日期 YYYY-MM-DD")
+    pcb.add_argument("--date", default=None, help="单个日期 YYYY-MM-DD")
+    pcb.add_argument("--dates", type=str, nargs="+", help="指定日期列表")
+    pcb.add_argument("--all-month", default=None, help="指定月份所有日期, 如 2026-04")
+    pcb.add_argument("--all-dates", action="store_true", help="处理所有日期")
+    pcb.add_argument("--batch-size", type=int, default=200, help="每批股票数")
+    pcb.add_argument("--workers", type=int, default=2, help="并发 worker 数")
+    pcb.add_argument(
+        "--no-preload", action="store_true", help="不预加载 SessionDataSource"
+    )
+    pcb.add_argument("--dry-run", action="store_true", help="只预览，不执行")
+    pcb.add_argument(
+        "--retries", type=int, default=0, help="每日期失败重试次数 (0=不重试)"
+    )
+    from ._backfill_cmds import _cmd_backfill_dispatch
+
+    pcb.set_defaults(handler=_cmd_backfill_dispatch)
+
+    # ── api ──────────────────────────────────────────────────
+    pca = sub_c.add_parser("api", help="FactorAPI实时查询")
+    pca.add_argument("--symbols", type=str, required=True)
+    pca.add_argument("--factors", type=str, required=True)
+    pca.add_argument("--start", type=str)
+    pca.add_argument("--end", type=str)
+    pca.add_argument("--count", type=int, default=DEFAULT_COUNT)
+    pca.add_argument("--winsorize", action="store_true")
+    pca.add_argument("--standardize", action="store_true")
+    from ._meta_cmds import _cmd_api
+
+    pca.set_defaults(handler=_cmd_api)
+
+    # ── series ──────────────────────────────────────────────
+    pcs = sub_c.add_parser("series", help="单因子时序")
+    pcs.add_argument("--name", type=str, required=True)
+    pcs.add_argument("--symbol", type=str, required=True)
+    pcs.add_argument("--end", type=str)
+    pcs.add_argument("--count", type=int, default=DEFAULT_COUNT)
+    pcs.add_argument("--timeout", type=float, help="数据源调用超时(秒)")
+    from ._meta_cmds import _cmd_series
+
+    pcs.set_defaults(handler=_cmd_series)
+
     # ── expr ─────────────────────────────────────────────────
-    pce = sub.add_parser("expr", help="表达式引擎 (compile/compute/functions)")
+    pce = sub_c.add_parser("expr", help="表达式引擎 (compile/compute/functions)")
     pce.add_argument("expr_action", choices=["compile", "compute", "functions"])
     pce.add_argument("formula", type=str, nargs="?", default=None, help="公式表达式")
     pce.add_argument("--symbol", type=str)

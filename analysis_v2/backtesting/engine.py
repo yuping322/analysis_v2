@@ -106,7 +106,19 @@ def single_factor_backtest(
         short_exits = sig[3] if len(sig) > 3 else None
 
     if not long_entries.values.any():
-        return _empty_result("no entries generated")
+        # Fallback: fill column-wise NaN with that column's median and retry.
+        # This handles factors that are NaN-heavy on some dates due to rolling windows.
+        filled = factor_wide.fillna(factor_wide.median())
+        if not (filled == factor_wide).all(axis=None):
+            sig2 = gen.generate(filled, n_quantiles, direction)
+            if len(sig2) >= 2:
+                long_entries2 = sig2[0]
+                if long_entries2.values.any():
+                    long_exits = sig2[1] if len(sig2) > 1 else None
+                    long_entries = long_entries2
+                    logger.info("Retry with column-median-filled factor succeeded")
+        if not long_entries.values.any():
+            return _empty_result("no entries generated")
 
     pf = _build_portfolio(close, long_entries, long_exits, short_entries, short_exits,
                           initial_capital, commission, slippage, size)

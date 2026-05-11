@@ -34,10 +34,8 @@ sym_list = "(" + ",".join(f"'{s}'" for s in symbols) + ")"
 
 con = duckdb.connect()
 factor_df = con.execute(f"""
-    SELECT symbol, date, macd_dif, macd_dea, macd_hist,
-           momentum_10, roc_6, rsi_14, bias_20, boll_width,
-           boll_up, volume, atr_14, pe_ratio, pb_ratio
-    FROM read_parquet(ARRAY[{', '.join(repr(str(p)) for p in factor_paths)}])
+    SELECT symbol, date, macd_dif
+    FROM read_parquet(ARRAY[{', '.join(repr(str(p)) for p in factor_paths)}], union_by_name=true)
     WHERE date >= '{start}' AND date <= '{end}'
       AND symbol IN {sym_list}
     ORDER BY symbol, date
@@ -47,6 +45,7 @@ con.close()
 print(f"  Factor raw: {factor_df.shape}")
 
 factor_df["date"] = pd.to_datetime(factor_df["date"])
+factor_df = factor_df.drop_duplicates(subset=["date", "symbol"], keep="last")
 factor_df = factor_df.sort_values(["symbol", "date"])
 
 # Compute sma(macd_dif, 20)
@@ -83,6 +82,8 @@ for dd in market_dirs:
 
 close_df = pd.concat(close_frames) if close_frames else pd.DataFrame()
 close_df["date"] = pd.to_datetime(close_df["date"])
+# Deduplicate before unstack
+close_df = close_df.drop_duplicates(subset=["date", "symbol"], keep="last")
 close_wide = close_df.set_index(["date", "symbol"])["close"].unstack()
 close_wide = close_wide.sort_index()
 print(f"  Close panel: {close_wide.shape}")
@@ -92,6 +93,10 @@ common_idx = close_wide.index.intersection(factor_series.index)
 print(f"  Common dates: {len(common_idx)}")
 close_wide = close_wide.loc[common_idx]
 factor_series = factor_series.loc[common_idx]
+
+# Ensure index is DatetimeIndex (same type as factor_panel)
+close_wide.index = pd.DatetimeIndex(close_wide.index)
+factor_series.index = pd.DatetimeIndex(factor_series.index)
 
 common_syms = [s for s in symbols if s in close_wide.columns and s in factor_series.columns]
 close_wide = close_wide[common_syms]

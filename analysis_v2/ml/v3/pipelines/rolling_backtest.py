@@ -61,6 +61,8 @@ def parse_args():
     p.add_argument("--ema-halflife", type=int, default=3, help="EMA 半衰期（天）")
     p.add_argument("--min-holding-days", type=int, default=5, help="最小持有期（天）")
     p.add_argument("--turnover-cap", type=float, default=0.3, help="日换手上限")
+    p.add_argument("--label-horizon", type=int, default=1, choices=[1, 3, 5, 10],
+                   help="标签周期（天），默认 1")
     return p.parse_args()
 
 
@@ -86,6 +88,9 @@ def load_panel(
 
     base_cols = ["instrument", "trade_date", "is_suspended", "is_st",
                  "is_limit", "future_return_1d", "close", "volume", "risk_flag"]
+    # 多周期收益列
+    for h in [3, 5, 10]:
+        base_cols.append(f"future_return_{h}d")
     dfs = []
     for f in files:
         try:
@@ -106,8 +111,14 @@ def load_panel(
 
 # ── 特征预处理 ────────────────────────────────────────────────────────────────
 
-def preprocess(df: pd.DataFrame, factor_cols: list[str]) -> pd.DataFrame:
-    """截面去极值（MAD）+ rank 标准化，过滤不可交易行。"""
+def preprocess(df: pd.DataFrame, factor_cols: list[str], horizon: int = 1) -> pd.DataFrame:
+    """截面去极值（MAD）+ rank 标准化，过滤不可交易行。
+
+    Args:
+        df: 原始数据
+        factor_cols: 因子列列表
+        horizon: 标签周期（天），默认 1
+    """
     # 过滤停牌/ST/涨跌停
     mask = (df["is_suspended"] == 0) & (df["is_st"] == 0) & (df["is_limit"] == 0)
     df = df[mask].copy()
@@ -119,10 +130,16 @@ def preprocess(df: pd.DataFrame, factor_cols: list[str]) -> pd.DataFrame:
                 lambda s: s.fillna(s.median()).rank(pct=True) - 0.5
             )
 
-    # 标签：截面 rank 标准化
-    df["label"] = df.groupby("trade_date")["future_return_1d"].transform(
+    # 标签：使用指定周期的 future_return_Nd
+    return_col = f"future_return_{horizon}d"
+    if return_col not in df.columns:
+        logger.warning("缺少 %s 列，回退到 future_return_1d", return_col)
+        return_col = "future_return_1d"
+
+    df["label"] = df.groupby("trade_date")[return_col].transform(
         lambda s: s.rank(pct=True) - 0.5
     )
+    df["label_horizon"] = horizon
 
     return df.dropna(subset=["label"])
 
@@ -289,6 +306,8 @@ def main():
         transaction_cost_bps=10,
     )
 
+    logger.info("标签周期：%d 日", args.label_horizon)
+
     # 滚动回测
     all_results = []
     all_weights = []
@@ -328,8 +347,8 @@ def main():
             logger.warning("数据量不足，跳过此折")
             continue
 
-        # 预处理训练数据
-        train_df = preprocess(train_df, all_factors)
+        # 预处理训练数据（使用指定标签周期）
+        train_df = preprocess(train_df, all_factors, horizon=args.label_horizon)
 
         # 滚动因子筛选
         good_factors, neg_factors = select_factors_rolling(
@@ -353,8 +372,8 @@ def main():
         model = train_model_fold(train_df, good_factors, model_type=args.model_type)
         logger.info("训练完成，耗时=%.1fs", time.time() - t0)
 
-        # 预处理测试数据
-        test_df = preprocess(test_df, good_factors)
+        # 预处理测试数据（使用指定标签周期）
+        test_df = preprocess(test_df, good_factors, horizon=args.label_horizon)
 
         # 打分
         score_df = score_cross_section(test_df, good_factors, model)
@@ -427,6 +446,7 @@ def main():
             "train_end": str(train_end.date()),
             "test_start": str(test_start.date()),
             "test_end": str(test_end.date()),
+            "label_horizon": args.label_horizon,
             "n_factors": len(good_factors),
             "n_test_days": len(ic_series),
             "ic_mean": float(ic_series.mean()),

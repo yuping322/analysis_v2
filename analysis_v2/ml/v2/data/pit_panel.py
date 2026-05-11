@@ -30,6 +30,118 @@ logger = logging.getLogger(__name__)
 # 自建因子加载
 # ---------------------------------------------------------------------------
 
+def _supply_close_and_pchg(
+    df: pd.DataFrame,
+    market_data_dir: str | Path = "data_cache/market_data/daily/stock_daily",
+) -> pd.DataFrame:
+    """从 market_data 补充 close 价格并计算 pchg。
+
+    检查 df 中是否有 'close' 列：
+    - 若存在：检查非空比例，若大部分缺失则从 market_data 补充
+    - 若不存在：直接从 market_data 加载 close 并计算 pchg
+    """
+    market_dir = Path(market_data_dir)
+    n_total = len(df)
+
+    # 准备日期字符串列
+    if "date" in df.columns:
+        if pd.api.types.is_datetime64_any_dtype(df["date"]):
+            df["_date_str"] = df["date"].dt.strftime("%Y-%m-%d")
+        else:
+            df["_date_str"] = df["date"].astype(str).str[:10]
+    else:
+        logger.warning("_supply_close_and_pchg: df 无 date 列，跳过")
+        return df
+
+    # 检查当前 close 状态
+    has_close = "close" in df.columns
+    if has_close:
+        close_non_null = df["close"].notna().sum()
+        close_ratio = close_non_null / n_total if n_total > 0 else 0
+        logger.info(
+            "close 列存在：非空 %d/%d（%.1f%%），需要补充：%s",
+            close_non_null, n_total, close_ratio * 100,
+            "是" if close_ratio < 0.8 else "否"
+        )
+        if close_ratio >= 0.8:
+            # close 数据足够，直接计算 pchg（如果没有的话）
+            if "pchg" not in df.columns or df["pchg"].isna().sum() > n_total * 0.5:
+                df = _compute_pchg(df)
+            df = df.drop(columns=["_date_str"], errors="ignore")
+            return df
+
+    # 需要从 market_data 补充
+    logger.info("从 market_data 补充 close 价格...")
+
+    # 加载所有 market_data
+    date_dirs = sorted([d for d in market_dir.iterdir() if d.name.startswith("date=")])
+    logger.info("market_data 目录：%d 个交易日", len(date_dirs))
+
+    price_chunks = []
+    for date_dir in date_dirs:
+        try:
+            df_price = pd.read_parquet(date_dir, columns=["symbol", "date", "close"])
+            price_chunks.append(df_price)
+        except Exception as e:
+            logger.debug("跳过 %s: %s", date_dir.name, e)
+
+    if not price_chunks:
+        logger.warning("market_data 目录为空：%s，跳过 close/pchg 补充", market_dir)
+        df = df.drop(columns=["_date_str"], errors="ignore")
+        return df
+
+    df_price = pd.concat(price_chunks, ignore_index=True)
+    logger.info("market_data 加载完成：%d 行，日期范围 %s ~ %s",
+                len(df_price), df_price["date"].min(), df_price["date"].max())
+
+    # 转换日期格式用于匹配
+    df_price["_date_str"] = pd.to_datetime(df_price["date"]).dt.strftime("%Y-%m-%d")
+
+    # 标准化 symbol 格式：market_data 是 002001.SZ / 600000.SH
+    # df 中可能也是 002001.SZ（load_self_factor 已映射 symbol -> stock_id）
+    # 保持原样直接匹配
+
+    # 构建 (stock_id, date_str) -> close 的映射
+    price_lookup = df_price.set_index(["symbol", "_date_str"])["close"]
+
+    # 用 map 补充 close（避免 merge 产生额外行）
+    if "close" not in df.columns:
+        df["close"] = float("nan")
+
+    df["_close_from_market"] = df.set_index(["stock_id", "_date_str"]).index.map(
+        lambda idx: price_lookup.get(idx, float("nan"))
+    )
+    df["close"] = df["close"].fillna(df["_close_from_market"])
+    df = df.drop(columns=["_close_from_market"], errors="ignore")
+
+    # 删除临时列
+    df = df.drop(columns=["_date_str"], errors="ignore")
+
+    # 计算 pchg
+    df = _compute_pchg(df)
+
+    close_non_null = df["close"].notna().sum()
+    pchg_non_null = df["pchg"].notna().sum()
+    logger.info(
+        "close/pchg 补充完成：close 非空 %d/%d（%.1f%%），pchg 非空 %d/%d（%.1f%%）",
+        close_non_null, n_total, close_non_null/n_total*100,
+        pchg_non_null, n_total, pchg_non_null/n_total*100,
+    )
+    return df
+
+
+def _compute_pchg(df: pd.DataFrame) -> pd.DataFrame:
+    """计算 pchg（收益率）。"""
+    if "pchg" not in df.columns:
+        df["pchg"] = float("nan")
+
+    # 用 close 计算相对上一行的收益率
+    df = df.sort_values(["stock_id", "date"]).reset_index(drop=True)
+    df["pchg"] = df.groupby("stock_id")["close"].pct_change(fill_method=None)
+
+    return df
+
+
 def load_self_factor(
     path: str | Path,
     col_mapping: dict | None = None,
@@ -161,6 +273,9 @@ def load_self_factor(
     # 清理 Unnamed: 0 如果存在
     if "Unnamed: 0" in df.columns:
         df = df.drop(columns=["Unnamed: 0"])
+
+    # 从 market_data 补充 close 和 pchg（如需要）
+    df = _supply_close_and_pchg(df)
 
     logger.info("自建因子加载完成：shape=%s，stock_id 列已映射，date 列已解析", df.shape)
     return df
@@ -300,17 +415,18 @@ def load_dataframe(
 
 
 def build_pit_panel(
-    csv_path: str | Path,
+    data_or_path: str | Path | pd.DataFrame,
     new_stock_cooldown_days: int = 60,
 ) -> FactorPanel:
-    """从 CSV 文件或周频目录构建点时一致因子面板。
+    """从 CSV 文件、目录或 DataFrame 构建点时一致因子面板。
 
-    支持两种输入：
+    支持三种输入：
     - 单个 CSV 文件路径
     - 目录路径（自动加载目录下所有 factors_*_all.csv 并合并）
+    - pd.DataFrame（已加载的因子数据）
 
     步骤：
-    1. 加载 CSV（若为目录则加载并合并所有周频文件）
+    1. 加载数据（若为路径则加载；若为 DataFrame 则直接使用）
     2. 重命名 'Unnamed: 0' → 'stock_id'
     3. 解析 'date' 为 datetime
     4. 按 [date, stock_id] 排序
@@ -319,8 +435,8 @@ def build_pit_panel(
 
     参数
     ----
-    csv_path : str 或 Path
-        CSV 文件路径或周频因子目录路径。
+    data_or_path : str, Path 或 DataFrame
+        CSV 文件路径、周频因子目录路径，或已加载的 DataFrame。
     new_stock_cooldown_days : int, 默认 60
         新股冷启动过滤阈值（交易日数）。
 
@@ -332,40 +448,46 @@ def build_pit_panel(
     异常
     ----
     FileNotFoundError
-        当 csv_path 不存在时抛出。
+        当 csv_path 路径不存在时抛出。
     ValueError
-        当 CSV 缺少必要列（'Unnamed: 0' 或 'date'）时抛出。
+        当 CSV 缺少必要列（'Unnamed: 0' 或 'date'）时抛出，或 DataFrame 缺少 'stock_id'/'date' 列。
     """
-    csv_path = Path(csv_path)
-    if not csv_path.exists():
-        raise FileNotFoundError(f"数据文件不存在：{csv_path}")
-
-    # 1. 加载：支持文件或目录
-    if csv_path.is_dir():
-        logger.info("正在加载周频因子目录：%s", csv_path)
-        files = sorted(csv_path.glob("factors_*_all.csv"))
-        if not files:
-            raise FileNotFoundError(f"目录中未找到 factors_*_all.csv 文件：{csv_path}")
-        logger.info("找到 %d 个周频因子文件，开始加载...", len(files))
-        chunks = [pd.read_csv(f, low_memory=False) for f in files]
-        df = pd.concat(chunks, ignore_index=True)
-        logger.info("周频数据加载完成，shape=%s", df.shape)
+    # 处理 DataFrame 输入
+    if isinstance(data_or_path, pd.DataFrame):
+        df = data_or_path.copy()
+        logger.info("build_pit_panel: 接收 DataFrame，shape=%s", df.shape)
     else:
-        logger.info("正在加载数据文件：%s", csv_path)
-        df = pd.read_csv(csv_path, low_memory=False)
-        logger.info("原始数据加载完成，shape=%s", df.shape)
+        csv_path = Path(data_or_path)
+        if not csv_path.exists():
+            raise FileNotFoundError(f"数据文件不存在：{csv_path}")
 
-    # 2. 重命名 'Unnamed: 0' → 'stock_id'
-    if "Unnamed: 0" not in df.columns:
-        if "stock_id" not in df.columns:
-            raise ValueError(
-                "CSV 中既无 'Unnamed: 0' 列也无 'stock_id' 列，"
-                "请检查数据文件格式。"
-            )
-        logger.warning("'Unnamed: 0' 列不存在，'stock_id' 列已存在，跳过重命名。")
-    else:
-        df = df.rename(columns={"Unnamed: 0": "stock_id"})
-        logger.debug("已将 'Unnamed: 0' 重命名为 'stock_id'")
+        # 1. 加载：支持文件或目录
+        if csv_path.is_dir():
+            logger.info("正在加载周频因子目录：%s", csv_path)
+            files = sorted(csv_path.glob("factors_*_all.csv"))
+            if not files:
+                raise FileNotFoundError(f"目录中未找到 factors_*_all.csv 文件：{csv_path}")
+            logger.info("找到 %d 个周频因子文件，开始加载...", len(files))
+            chunks = [pd.read_csv(f, low_memory=False) for f in files]
+            df = pd.concat(chunks, ignore_index=True)
+            logger.info("周频数据加载完成，shape=%s", df.shape)
+        else:
+            logger.info("正在加载数据文件：%s", csv_path)
+            df = pd.read_csv(csv_path, low_memory=False)
+            logger.info("原始数据加载完成，shape=%s", df.shape)
+
+    # 2. 重命名 'Unnamed: 0' → 'stock_id'（仅对路径加载的数据）
+    if not isinstance(data_or_path, pd.DataFrame):
+        if "Unnamed: 0" not in df.columns:
+            if "stock_id" not in df.columns:
+                raise ValueError(
+                    "CSV 中既无 'Unnamed: 0' 列也无 'stock_id' 列，"
+                    "请检查数据文件格式。"
+                )
+            logger.warning("'Unnamed: 0' 列不存在，'stock_id' 列已存在，跳过重命名。")
+        else:
+            df = df.rename(columns={"Unnamed: 0": "stock_id"})
+            logger.debug("已将 'Unnamed: 0' 重命名为 'stock_id'")
 
     # 3. 解析 'date' 为 datetime
     if "date" not in df.columns:

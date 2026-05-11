@@ -2151,6 +2151,82 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             _log_api_error(f"get_dragon_tiger_list for {date}", e)
             return pd.DataFrame()
 
+    def get_dragon_tiger_detail(
+        self,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
+        """龙虎榜经纪商明细 - 获取指定日期范围内的所有上榜股票经纪商明细
+
+        Schema: date, symbol, broker, buy_amount, sell_amount, net_amount, type
+        - 遍历每日龙虎榜股票列表，对每只股票分别拉取买卖经纪商明细
+        - 经纪商数据来自 stock_lhb_stock_detail_em(symbol, date, flag)
+        """
+        self._require_available()
+        try:
+            # 确定日期范围（最近 60 个交易日）
+            if not start_date:
+                end_d = pd.Timestamp.today()
+                start_d = end_d - pd.Timedelta(days=90)
+                start_date = start_d.strftime("%Y%m%d")
+            if not end_date:
+                end_date = pd.Timestamp.today().strftime("%Y%m%d")
+
+            # 1. 获取每日龙虎榜股票列表
+            cal = self.get_trading_calendar(start_date=start_date, end_date=end_date)
+            all_detail: list[pd.DataFrame] = []
+
+            for d in cal[-60:]:  # 最多 60 天
+                date_str = d.strftime("%Y%m%d")
+                try:
+                    df_list = ak.stock_lhb_detail_em(start_date=date_str, end_date=date_str)
+                    if df_list is None or df_list.empty:
+                        continue
+                    stocks = df_list["代码"].dropna().unique().tolist()
+
+                    # 2. 对每只股票拉取买卖明细
+                    for stk in stocks[:20]:  # 每日前 20 只避免超时
+                        for flag in ["买入", "卖出"]:
+                            try:
+                                df_det = ak.stock_lhb_stock_detail_em(
+                                    symbol=stk, date=date_str, flag=flag
+                                )
+                                if df_det is not None and not df_det.empty:
+                                    df_det["type"] = flag
+                                    df_det["date"] = pd.to_datetime(date_str)
+                                    df_det["symbol"] = stk
+                                    all_detail.append(df_det)
+                            except Exception:
+                                continue
+                            time.sleep(0.05)
+                except Exception:
+                    continue
+
+            if not all_detail:
+                return pd.DataFrame()
+
+            result = pd.concat(all_detail, ignore_index=True)
+            col_map = {
+                "交易营业部名称": "broker",
+                "买入金额": "buy_amount",
+                "卖出金额": "sell_amount",
+                "净额": "net_amount",
+            }
+            result = self._normalize_df_columns(result, col_map)
+            result = self._to_numeric_cols(
+                result, ["buy_amount", "sell_amount", "net_amount"]
+            )
+            # 只保留 schema 字段
+            schema_cols = ["date", "symbol", "broker", "buy_amount", "sell_amount", "net_amount", "type"]
+            for c in schema_cols:
+                if c not in result.columns:
+                    result[c] = pd.NA
+            result = result[[c for c in schema_cols if c in result.columns]]
+            return result.sort_values(["date", "symbol"])
+        except Exception as e:
+            _log_api_error("get_dragon_tiger_detail", e)
+            return pd.DataFrame()
+
     def get_dragon_tiger_summary(self, symbol: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
         """龙虎榜经纪商明细
 

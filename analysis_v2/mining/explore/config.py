@@ -68,10 +68,10 @@ class ExploreConfig:
     max_depth: int = 6
     cx_prob: float = 0.7
     mut_prob: float = 0.35
-    early_stop_patience: int = 6
+    early_stop_patience: int = 12   # was 6 — give GA more room to converge
     max_symbols: int = 500
     top_k: int = 5
-    eval_sample_ratio: float = 0.3
+    eval_sample_ratio: float = 1.0   # was 0.3 — must cover ≥10 dates for IC to compute
     winsorize: bool = True
     standardize: bool = True
     extra_metrics: dict[str, float] = field(default_factory=dict)

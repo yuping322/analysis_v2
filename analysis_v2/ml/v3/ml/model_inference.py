@@ -133,3 +133,124 @@ def load_model_and_score(
     from analysis_v2.ml.v3.ml.model_training import load_model
     result = load_model(model_path)
     return score_cross_section(df, feature_cols, model=result.model)
+
+
+def ensemble_score(
+    df: pd.DataFrame,
+    feature_cols: list[str],
+    models: dict[str, Any],
+    weights: dict[str, float] | None = None,
+    date_col: str = "trade_date",
+) -> pd.DataFrame:
+    """多模型集成打分。
+
+    对多个模型的预测结果进行加权平均。
+
+    参数
+    ----
+    df : pd.DataFrame
+        含 date_col / instrument / feature_cols 的数据框。
+    feature_cols : list[str]
+        特征列名列表。
+    models : dict[str, Any]
+        模型字典 {name: model}，model 需含 predict 方法。
+    weights : dict[str, float] | None
+        模型权重字典 {name: weight}，None 则等权。
+    date_col : str
+        日期列名，默认 "trade_date"。
+
+    返回
+    ----
+    pd.DataFrame
+        含 date_col / instrument / ml_score / score_rank / score_{name} 的数据框。
+    """
+    if not feature_cols:
+        raise ValueError("feature_cols cannot be empty")
+
+    if not models:
+        raise ValueError("models cannot be empty")
+
+    # 默认等权
+    if weights is None:
+        weights = {k: 1.0 / len(models) for k in models}
+
+    scored = df[[date_col, "instrument", *feature_cols]].copy()
+
+    # 计算每个模型的预测
+    model_scores = {}
+    for name, model in models.items():
+        X = scored[feature_cols].values.astype(float)
+
+        # 处理 NaN
+        col_means = np.nanmean(X, axis=0)
+        nan_mask = np.isnan(X)
+        if nan_mask.any():
+            rows, cols = np.where(nan_mask)
+            X[rows, cols] = col_means[cols]
+
+        try:
+            model_scores[name] = model.predict(X)
+            scored[f"score_{name}"] = model_scores[name]
+        except Exception as e:
+            logger.warning(f"模型 {name} 预测失败：{e}")
+            model_scores[name] = np.zeros(len(df))
+
+    # 加权平均
+    ensemble = np.zeros(len(df))
+    total_weight = 0.0
+    for name, score in model_scores.items():
+        w = weights.get(name, 0.0)
+        if w > 0:
+            ensemble += w * score
+            total_weight += w
+
+    if total_weight > 0:
+        ensemble /= total_weight
+
+    scored["ml_score"] = ensemble
+    scored["score_rank"] = scored.groupby(date_col)["ml_score"].rank(
+        method="first", ascending=False
+    )
+
+    return scored
+
+
+def load_ensemble_models(
+    model_dir: str | Path,
+    model_type_prefix: str = "model_",
+) -> dict[str, Any]:
+    """加载目录下所有模型用于集成。
+
+    参数
+    ----
+    model_dir : str | Path
+        模型目录。
+    model_type_prefix : str
+        模型文件名前缀。
+
+    返回
+    ----
+    dict[str, Any]
+        {model_name: model} 字典
+    """
+    import pickle
+
+    model_dir = Path(model_dir)
+    if not model_dir.exists():
+        logger.warning(f"模型目录不存在：{model_dir}")
+        return {}
+
+    models = {}
+    for pkl_file in sorted(model_dir.glob(f"{model_type_prefix}*.pkl")):
+        try:
+            with open(pkl_file, "rb") as f:
+                obj = pickle.load(f)
+            model = obj.get("model")
+            if model is not None:
+                name = pkl_file.stem.replace(model_type_prefix, "")
+                models[name] = model
+                logger.info(f"加载模型：{name}")
+        except Exception as e:
+            logger.warning(f"加载模型失败 {pkl_file.name}：{e}")
+
+    return models

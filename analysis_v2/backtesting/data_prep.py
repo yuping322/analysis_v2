@@ -18,16 +18,27 @@ def prepare_close(ohlcv: pd.DataFrame) -> pd.DataFrame:
 
 
 def prepare_factor_wide(factor: pd.Series | pd.DataFrame) -> pd.DataFrame:
+    """Convert factor Series/DF to (date x symbol) wide DataFrame.
+
+    Fills cross-sectional NaN with the column median before returning.
+    This ensures QuantileSignalGenerator.rank() always has enough data points
+    per date to produce meaningful quantile thresholds.
+    """
     if isinstance(factor, pd.Series):
         if isinstance(factor.index, pd.MultiIndex):
-            return factor.unstack(level="symbol")
-        return factor.to_frame("factor")
+            df = factor.unstack(level="symbol")
+        else:
+            df = factor.to_frame("factor")
+    else:
+        df = factor.copy()
+        df = df.loc[~df.index.duplicated(keep="last")]
+        if isinstance(df.columns, pd.MultiIndex):
+            df.columns = [c[1] if len(c) > 1 else c[0] for c in df.columns]
 
-    result = factor.copy()
-    result = result.loc[~result.index.duplicated(keep="last")]
-    if isinstance(result.columns, pd.MultiIndex):
-        result.columns = [c[1] if len(c) > 1 else c[0] for c in result.columns]
-    return result
+    # Fill each row's NaN with that row's median so ranking is always well-defined.
+    # axis=1 → cross-sectional (per date). Fall back to 0 if entire row is NaN.
+    df = df.T.fillna(df.median(axis=1)).T.fillna(0.0)
+    return df
 
 
 def align_data(
@@ -42,8 +53,12 @@ def align_data(
     close = close.loc[common_idx]
     factor = factor.loc[common_idx]
 
-    close.index = pd.DatetimeIndex(close.index.values)
-    factor.index = pd.DatetimeIndex(factor.index.values)
+    # Normalize both to ns-resolution DatetimeIndex to avoid vectorbt index
+    # broadcasting errors when close/factor come from different sources (e.g.
+    # DuckDB parquet vs raw pandas — each may have different underlying dtype).
+    ns_index = pd.DatetimeIndex(common_idx).astype("datetime64[ns]")
+    close.index = ns_index
+    factor.index = ns_index
     return close, factor
 
 

@@ -1,46 +1,78 @@
 """
-对比脚本：当前方法 vs 滚动回测
+对比脚本：支持多周期标签和模型类型对比
 
 用法：
     cd autoresearch_ml_joinquant_factor_v2
     python3 v3/scripts/compare_methods.py
+
+    # 多周期标签对比
+    python3 v3/scripts/compare_methods.py --horizons 1,3,5
+
+    # 模型类型对比
+    python3 v3/scripts/compare_methods.py --models ridge,lightgbm
+
+    # 综合对比
+    python3 v3/scripts/compare_methods.py --horizons 1,5 --models ridge,lightgbm
 """
 from __future__ import annotations
 
+import argparse
 import json
+import subprocess
+import sys
+from pathlib import Path
 
-from analysis_v2.core.config import PROJECT_ROOT
+import pandas as pd
+
+from analysis_v2.core.config import CACHE_DIR, PROJECT_ROOT
 
 _OUTPUT_V3 = PROJECT_ROOT / "output" / "v3"
+ROLLING_BACKTEST_DIR = CACHE_DIR / "temp" / "v3" / "rolling_backtest"
 
-def load_current_baseline():
-    """加载当前基线结果（2026-01-01 ~ 2026-04-13）。"""
-    report_path = _OUTPUT_V3 / "report_20260424_223040.json"
-    out_dir = _OUTPUT_V3 / "rolling_backtest"
 
-    if not out_dir.exists():
-        print(f"⚠️  滚动回测结果目录不存在：{out_dir}")
-        print("    请先运行：python3 v3/pipelines/rolling_backtest.py")
+def parse_args():
+    p = argparse.ArgumentParser(description="对比脚本：支持多周期标签和模型类型对比")
+    p.add_argument("--horizons", type=str, default=None,
+                   help="多周期标签，逗号分隔，如 '1,3,5'")
+    p.add_argument("--models", type=str, default=None,
+                   help="模型类型，逗号分隔，如 'ridge,lightgbm'")
+    p.add_argument("--start", default="2024-01-01", help="回测起始日期")
+    p.add_argument("--end", default="2026-04-30", help="回测结束日期")
+    p.add_argument("--run-backtest", action="store_true",
+                   help="运行回测后再对比（默认只读取已有结果）")
+    return p.parse_args()
+
+
+def get_latest_summary():
+    """获取最新的滚动回测摘要文件。"""
+    if not ROLLING_BACKTEST_DIR.exists():
         return None
-
-    # 找最新的摘要文件
-    summary_files = sorted(out_dir.glob("rolling_summary_*.json"))
+    summary_files = sorted(ROLLING_BACKTEST_DIR.glob("rolling_summary_*.json"))
     if not summary_files:
-        print("⚠️  未找到滚动回测摘要文件")
         return None
+    return summary_files[-1]
 
-    latest = summary_files[-1]
-    print(f"✓ 加载滚动回测结果：{latest.name}")
 
-    with open(latest) as f:
-        summary = json.load(f)
+def load_summary(path: Path) -> dict:
+    """加载摘要文件。"""
+    with open(path) as f:
+        return json.load(f)
 
+
+def extract_metrics(summary: dict) -> dict:
+    """从摘要中提取关键指标。"""
     metrics = summary.get("overall_metrics", {})
     ic_stats = summary.get("ic_stats", {})
+    args = summary.get("args", {})
+    folds = summary.get("folds", [])
+
+    # 计算平均因子数
+    avg_factors = sum(f.get("n_factors", 0) for f in folds) / len(folds) if folds else 0
 
     return {
-        "method": "滚动回测（严格 OOS）",
-        "period": f"{summary['args']['start']} ~ {summary['args']['end']}",
+        "method": f"{args.get('model_type', 'unknown')}",
+        "label_horizon": args.get("label_horizon", 1),
+        "period": f"{args.get('start', 'N/A')} ~ {args.get('end', 'N/A')}",
         "annual_return": metrics.get("annual_return", 0) * 100,
         "sharpe_ratio": metrics.get("sharpe_ratio", 0),
         "max_drawdown": metrics.get("max_drawdown", 0) * 100,
@@ -48,103 +80,177 @@ def load_current_baseline():
         "mean_ic": ic_stats.get("mean", 0),
         "ic_ir": ic_stats.get("ir", 0),
         "ic_positive_rate": ic_stats.get("positive_rate", 0) * 100,
-        "n_folds": len(summary.get("folds", [])),
+        "n_folds": len(folds),
+        "avg_factors": avg_factors,
     }
 
 
-load_rolling_results = load_current_baseline
+def load_existing_results(horizon: int | None = None, model_type: str | None = None) -> list[dict]:
+    """加载已有结果。"""
+    if not ROLLING_BACKTEST_DIR.exists():
+        return []
+
+    results = []
+    for summary_file in ROLLING_BACKTEST_DIR.glob("rolling_summary_*.json"):
+        summary = load_summary(summary_file)
+        args = summary.get("args", {})
+
+        # 按标签周期和模型类型过滤
+        if horizon is not None and args.get("label_horizon") != horizon:
+            continue
+        if model_type is not None and args.get("model_type") != model_type:
+            continue
+
+        metrics = extract_metrics(summary)
+        results.append(metrics)
+
+    return results
 
 
-def print_comparison(baseline, rolling):
-    """打印对比表格。"""
-    print(f"\n{'='*100}")
-    print("方法对比：当前基线 vs 滚动回测")
-    print(f"{'='*100}\n")
-
-    if baseline is None and rolling is None:
-        print("⚠️  无可用结果，请先运行回测")
-        return
-
-    # 表头
-    print(f"{'指标':<20} {'当前基线':>20} {'滚动回测':>20} {'差异':>20} {'说明':<30}")
-    print(f"{'-'*100}")
-
-    # 数据行
-    rows = [
-        ("回测区间", "period", "period", None, ""),
-        ("年化收益 (%)", "annual_return", "annual_return", "annual_return", "下降是正常的（去掉未来信息）"),
-        ("Sharpe 比率", "sharpe_ratio", "sharpe_ratio", "sharpe_ratio", "更真实的风险调整收益"),
-        ("最大回撤 (%)", "max_drawdown", "max_drawdown", "max_drawdown", "更完整的历史回测"),
-        ("日均换手 (%)", "avg_turnover", "avg_turnover", "avg_turnover", "降噪层生效"),
-        ("均值 IC", "mean_ic", "mean_ic", "mean_ic", "严格 OOS 后 IC 会下降"),
-        ("IC IR", "ic_ir", "ic_ir", "ic_ir", "IC 稳定性"),
-        ("IC 正比率 (%)", "ic_positive_rate", "ic_positive_rate", "ic_positive_rate", "预测方向准确率"),
+def run_backtest(horizon: int, model_type: str, start: str, end: str) -> dict | None:
+    """运行单次回测。"""
+    cmd = [
+        sys.executable,
+        "v3/pipelines/rolling_backtest.py",
+        "--start", start,
+        "--end", end,
+        "--label-horizon", str(horizon),
+        "--model-type", model_type,
     ]
 
-    for label, base_key, roll_key, diff_key, note in rows:
-        base_val = baseline.get(base_key, "N/A") if baseline else "N/A"
-        roll_val = rolling.get(roll_key, "N/A") if rolling else "N/A"
+    print(f"\n运行回测: horizon={horizon}, model={model_type}")
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+        if result.returncode != 0:
+            print(f"回测失败: {result.stderr}")
+            return None
 
-        # 格式化
-        if isinstance(base_val, (int, float)):
-            base_str = f"{base_val:.2f}"
-        else:
-            base_str = str(base_val)
+        summary_file = get_latest_summary()
+        if summary_file:
+            return extract_metrics(load_summary(summary_file))
+    except subprocess.TimeoutExpired:
+        print("回测超时")
+    except Exception as e:
+        print(f"回测异常: {e}")
 
-        if isinstance(roll_val, (int, float)):
-            roll_str = f"{roll_val:.2f}"
-        else:
-            roll_str = str(roll_val)
+    return None
 
-        # 计算差异
-        if diff_key and isinstance(base_val, (int, float)) and isinstance(roll_val, (int, float)):
-            diff = roll_val - base_val
-            diff_str = f"{diff:+.2f}"
-        else:
-            diff_str = "-"
 
-        print(f"{label:<20} {base_str:>20} {roll_str:>20} {diff_str:>20} {note:<30}")
+def print_comparison_table(results: list[dict]):
+    """打印对比表格。"""
+    if not results:
+        print("⚠️  无可用结果")
+        return
 
-    print(f"{'-'*100}\n")
+    # 按标签周期和模型类型排序
+    results_sorted = sorted(results, key=lambda x: (x["label_horizon"], x["method"]))
 
-    # 可信度评估
-    print("可信度评估：")
-    if baseline:
-        print("  当前基线：⚠️  低（存在未来信息泄露）")
-    if rolling:
-        print("  滚动回测：✅ 高（严格 OOS + T+1 语义）")
-        print(f"  重训次数：{rolling.get('n_folds', 0)} 折")
+    print(f"\n{'='*120}")
+    print("方法对比结果")
+    print(f"{'='*120}\n")
 
-    print(f"\n{'='*100}\n")
+    # 表头
+    print(f"{'标签周期':<10} {'模型':<10} {'年化收益':>10} {'Sharpe':>8} {'最大回撤':>10} "
+          f"{'日均换手':>10} {'均值IC':>8} {'IC-IR':>8} {'IC正比率':>10} {'因子数':>8}")
+    print(f"{'-'*120}")
+
+    # 数据行
+    for r in results_sorted:
+        print(f"{r['label_horizon']}日{'':<6} {r['method']:<10} "
+              f"{r['annual_return']:>9.2f}% {r['sharpe_ratio']:>8.2f} "
+              f"{r['max_drawdown']:>9.2f}% {r['avg_turnover']:>9.2f}% "
+              f"{r['mean_ic']:>8.4f} {r['ic_ir']:>8.2f} "
+              f"{r['ic_positive_rate']:>9.1f}% {r['avg_factors']:>8.0f}")
+
+    print(f"{'-'*120}\n")
+
+
+def print_horizon_comparison(results: list[dict]):
+    """打印标签周期对比（固定模型）。"""
+    if not results:
+        return
+
+    print("\n标签周期对比（同一模型）：")
+    print(f"{'标签周期':<10} {'年化收益':>10} {'Sharpe':>8} {'均值IC':>8} {'IC-IR':>8}")
+    print(f"{'-'*50}")
+
+    for r in sorted(results, key=lambda x: x["label_horizon"]):
+        print(f"{r['label_horizon']}日{'':<6} "
+              f"{r['annual_return']:>9.2f}% {r['sharpe_ratio']:>8.2f} "
+              f"{r['mean_ic']:>8.4f} {r['ic_ir']:>8.2f}")
+
+    print(f"{'-'*50}\n")
+
+
+def print_model_comparison(results: list[dict]):
+    """打印模型对比（固定标签周期）。"""
+    if not results:
+        return
+
+    print("\n模型对比（同一标签周期）：")
+    print(f"{'模型':<12} {'年化收益':>10} {'Sharpe':>8} {'均值IC':>8} {'IC-IR':>8}")
+    print(f"{'-'*50}")
+
+    for r in sorted(results, key=lambda x: x["mean_ic"], reverse=True):
+        print(f"{r['method']:<12} "
+              f"{r['annual_return']:>9.2f}% {r['sharpe_ratio']:>8.2f} "
+              f"{r['mean_ic']:>8.4f} {r['ic_ir']:>8.2f}")
+
+    print(f"{'-'*50}\n")
 
 
 def main():
-    print("\n正在加载结果...")
+    args = parse_args()
 
-    baseline = load_current_baseline()
-    rolling = load_rolling_results()
+    # 解析参数
+    horizons = [int(h) for h in args.horizons.split(",")] if args.horizons else [1]
+    models = args.models.split(",") if args.models else ["ridge"]
 
-    print_comparison(baseline, rolling)
+    print(f"\n{'='*80}")
+    print("v3 对比实验")
+    print(f"{'='*80}")
+    print(f"标签周期: {horizons}")
+    print(f"模型类型: {models}")
+    print(f"回测区间: {args.start} ~ {args.end}")
 
-    # 建议
-    print("建议：")
-    if rolling is None:
-        print("  1. 先运行滚动回测：")
-        print("     python3 v3/pipelines/rolling_backtest.py --start 2024-01-01 --end 2026-04-30")
+    # 加载或运行回测
+    all_results = []
+
+    for horizon in horizons:
+        for model_type in models:
+            # 尝试加载已有结果
+            existing = load_existing_results(horizon=horizon, model_type=model_type)
+            if existing:
+                all_results.extend(existing)
+                print(f"\n✓ 加载已有结果: horizon={horizon}, model={model_type}")
+            elif args.run_backtest:
+                # 运行回测
+                result = run_backtest(horizon, model_type, args.start, args.end)
+                if result:
+                    all_results.append(result)
+            else:
+                print(f"\n⚠️  未找到结果: horizon={horizon}, model={model_type}")
+                print(f"   运行: python3 v3/pipelines/rolling_backtest.py --label-horizon {horizon} --model-type {model_type}")
+
+    # 打印对比结果
+    if all_results:
+        print_comparison_table(all_results)
+        print_horizon_comparison(all_results)
+        print_model_comparison(all_results)
+
+        # 建议
+        print("\n建议：")
+        best_ic = max(all_results, key=lambda x: x["mean_ic"], default=None)
+        if best_ic:
+            print(f"  当前最佳 IC: horizon={best_ic['label_horizon']}日, model={best_ic['method']}, IC={best_ic['mean_ic']:.4f}")
+
+        print("\n  运行综合对比:")
+        print(f"    python3 v3/scripts/compare_methods.py --horizons 1,3,5 --models ridge,lightgbm --run-backtest")
     else:
-        print("  1. ✅ 滚动回测已完成")
-
-    print("  2. 对比 Ridge vs LightGBM：")
-    print("     python3 v3/pipelines/rolling_backtest.py --model-type gbm")
-
-    print("  3. 实验多周期标签：")
-    print("     修改 v3/data/build_base_panel.py，添加 future_return_3d/5d")
-
-    print("  4. 优化降噪层参数：")
-    print("     --ema-halflife 3 --min-holding-days 5 --turnover-cap 0.3")
-
-    print("\n详细文档：v3/ROLLING_BACKTEST_DESIGN.md")
-    print("快速指南：v3/QUICK_FIX_GUIDE.md\n")
+        print("\n⚠️  无可用结果，请先运行回测")
+        print(f"\n  运行示例:")
+        print(f"    python3 v3/pipelines/rolling_backtest.py --start {args.start} --end {args.end} --label-horizon 1 --model-type ridge")
+        print(f"    python3 v3/pipelines/rolling_backtest.py --start {args.start} --end {args.end} --label-horizon 5 --model-type ridge")
 
 
 if __name__ == "__main__":

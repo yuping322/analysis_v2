@@ -1,4 +1,5 @@
 """Factor CLI — validate commands: default, concurrent, mapping, quality, cleaning, comprehensive."""
+
 from __future__ import annotations
 
 import argparse
@@ -42,7 +43,9 @@ def _setup_mock_env() -> None:
         stats.norm.pdf = MagicMock(return_value=0.5)
         stats.norm.cdf = MagicMock(return_value=0.5)
         stats.rankdata = MagicMock(return_value=[1, 2, 3])
-        stats.linregress = MagicMock(return_value=MagicMock(slope=0.01, intercept=0.1, rvalue=0.5))
+        stats.linregress = MagicMock(
+            return_value=MagicMock(slope=0.01, intercept=0.1, rvalue=0.5)
+        )
         stats.spearmanr = MagicMock(return_value=MagicMock(statistic=0.5, pvalue=0.05))
         stats.mstats = MagicMock()
         signal = MagicMock()
@@ -65,7 +68,10 @@ def _cmd_validate(args: argparse.Namespace) -> int:
 
     if args.stability:
         try:
-            from analysis_v2.factor_compute.validation.stability_audit import run_stability_audit
+            from analysis_v2.factor_compute.validation.stability_audit import (
+                run_stability_audit,
+            )
+
             print(run_stability_audit())
             return 0
         except ImportError:
@@ -74,13 +80,16 @@ def _cmd_validate(args: argparse.Namespace) -> int:
     if args.api:
         try:
             from analysis_v2.factor_compute.validation.api_audit import run_api_audit
+
             print(run_api_audit())
             return 0
         except ImportError:
             print("Warning: API audit module not available. Skipping.")
             return 1
     try:
-        from analysis_v2.factor_compute.validation.factor_validator import run_validation
+        from analysis_v2.factor_compute.validation.factor_validator import (
+            run_validation,
+        )
 
         report = run_validation(
             random_count=args.random or 20,
@@ -105,9 +114,7 @@ def _get_trading_days(start: str, end: str) -> list[str]:
     """从 DuckDB 获取交易日列表"""
     try:
         base = (
-            Path(__file__)
-            .resolve()
-            .parent.parent.parent.parent
+            Path(__file__).resolve().parent.parent.parent.parent
             / "data_cache"
             / "market_data"
             / "daily"
@@ -117,6 +124,7 @@ def _get_trading_days(start: str, end: str) -> list[str]:
             logger.warning("stock_daily cache not found, generating calendar range")
             return pd.bdate_range(start=start, end=end).strftime("%Y-%m-%d").tolist()
         import duckdb
+
         with duckdb.connect() as con:
             rows = con.execute(
                 """
@@ -138,16 +146,26 @@ def _validate_one_date(date: str, random: int, timeout: int) -> dict:
     t0 = time.time()
     cmd = [
         sys.executable,
-        "-W", "ignore",
-        "-m", "analysis_v2.cli",
-        "factor", "eval", "validate",
-        "--random", str(random),
-        "--date", date,
+        "-W",
+        "ignore",
+        "-m",
+        "analysis_v2.cli",
+        "factor",
+        "eval",
+        "validate",
+        "--random",
+        str(random),
+        "--date",
+        date,
     ]
     proj_root = Path(__file__).resolve().parent.parent.parent.parent
     try:
         result = subprocess.run(
-            cmd, check=False, capture_output=True, text=True, timeout=timeout,
+            cmd,
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
             cwd=str(proj_root),
         )
         elapsed = time.time() - t0
@@ -162,19 +180,30 @@ def _validate_one_date(date: str, random: int, timeout: int) -> dict:
             if "Status:" in line:
                 status = line.split("Status:")[-1].strip()
         return {
-            "date": date, "elapsed": round(elapsed, 1), "ok": ok,
-            "issues": issues, "status": status,
+            "date": date,
+            "elapsed": round(elapsed, 1),
+            "ok": ok,
+            "issues": issues,
+            "status": status,
             "error": None if ok else (result.stderr.strip() or "non-zero exit"),
         }
     except subprocess.TimeoutExpired:
         return {
-            "date": date, "elapsed": round(time.time() - t0, 1),
-            "ok": False, "issues": 0, "status": "?", "error": "TIMEOUT",
+            "date": date,
+            "elapsed": round(time.time() - t0, 1),
+            "ok": False,
+            "issues": 0,
+            "status": "?",
+            "error": "TIMEOUT",
         }
     except Exception as e:
         return {
-            "date": date, "elapsed": round(time.time() - t0, 1),
-            "ok": False, "issues": 0, "status": "?", "error": str(e),
+            "date": date,
+            "elapsed": round(time.time() - t0, 1),
+            "ok": False,
+            "issues": 0,
+            "status": "?",
+            "error": str(e),
         }
 
 
@@ -189,7 +218,12 @@ def _cmd_concurrent_validate(args: argparse.Namespace) -> int:
     random = args.random or 20
     timeout = 600
 
-    logger.info("Concurrent validate: %d dates, %d workers, random=%d", len(dates), workers, random)
+    logger.info(
+        "Concurrent validate: %d dates, %d workers, random=%d",
+        len(dates),
+        workers,
+        random,
+    )
 
     t_all = time.time()
     results = []
@@ -199,7 +233,9 @@ def _cmd_concurrent_validate(args: argparse.Namespace) -> int:
             results.append(r)
             status = "OK" if r.get("ok") else "FAIL"
             iss = r.get("issues", "?")
-            logger.info("  %s  %s  %4.1fs  issues=%s", status, r["date"], r["elapsed"], iss)
+            logger.info(
+                "  %s  %s  %4.1fs  issues=%s", status, r["date"], r["elapsed"], iss
+            )
 
     total = time.time() - t_all
     ok_count = sum(1 for r in results if r.get("ok"))
@@ -207,7 +243,9 @@ def _cmd_concurrent_validate(args: argparse.Namespace) -> int:
     issues_total = sum(r.get("issues", 0) for r in results)
 
     print(f"\n{'=' * 60}")
-    print(f"  并发验证完成: {len(results)} 日期, {ok_count} OK, {fail_count} FAIL, 总计 {total:.0f}s")
+    print(
+        f"  并发验证完成: {len(results)} 日期, {ok_count} OK, {fail_count} FAIL, 总计 {total:.0f}s"
+    )
     print(f"  总问题数: {issues_total}")
     print(f"{'=' * 60}")
 
@@ -255,9 +293,14 @@ def _cmd_verify_mapping(args: argparse.Namespace) -> int:
 
     our_cols = set(our.columns) - {"date", "symbol"}
     comm_cols = set(comm.columns) - {
-        "instrument", "trade_date", "symbol",
-        "is_suspended", "is_st", "risk_flag",
-        "future_return_1d", "label",
+        "instrument",
+        "trade_date",
+        "symbol",
+        "is_suspended",
+        "is_st",
+        "risk_flag",
+        "future_return_1d",
+        "label",
     }
     exact_matches = our_cols & comm_cols
     results = []
@@ -278,15 +321,17 @@ def _cmd_verify_mapping(args: argparse.Namespace) -> int:
         rel_diff = np.where(denom > 1e-10, abs_diff / denom, abs_diff)
         exact = (abs_diff < 1e-8) | (np.isclose(cvals, ovals, rtol=1e-6))
         near = (~exact) & (rel_diff < 0.01)
-        results.append({
-            "factor": col,
-            "n": len(valid),
-            "exact": exact.sum(),
-            "near": near.sum(),
-            "diff": (~(exact | near)).sum(),
-            "exact_pct": exact.sum() / len(valid),
-            "mean_rd": rel_diff.mean(),
-        })
+        results.append(
+            {
+                "factor": col,
+                "n": len(valid),
+                "exact": exact.sum(),
+                "near": near.sum(),
+                "diff": (~(exact | near)).sum(),
+                "exact_pct": exact.sum() / len(valid),
+                "mean_rd": rel_diff.mean(),
+            }
+        )
 
     results.sort(key=lambda x: x["exact_pct"], reverse=True)
     print(
@@ -303,7 +348,9 @@ def _cmd_verify_mapping(args: argparse.Namespace) -> int:
     total_n = sum(r["n"] for r in results)
     total_exact = sum(r["exact"] for r in results)
     if total_n > 0:
-        print(f"\nTotal: {total_n} points, exact: {total_exact} ({total_exact / total_n * 100:.1f}%)")
+        print(
+            f"\nTotal: {total_n} points, exact: {total_exact} ({total_exact / total_n * 100:.1f}%)"
+        )
     return 0
 
 
@@ -336,13 +383,21 @@ def _cmd_verify_data_quality(args: argparse.Namespace) -> int:
 
     print("\n  Coverage by table:")
     for table, pct in result["coverage"].items():
-        label = {"income": "利润表", "balance": "资产负债表", "cashflow": "现金流量表"}.get(table, table)
+        label = {
+            "income": "利润表",
+            "balance": "资产负债表",
+            "cashflow": "现金流量表",
+        }.get(table, table)
         print(f"    {label}: {pct}%")
 
     for table in result["field_agreement"]:
         if result["field_agreement"][table]:
             print(f"\n  API agreement ({table}):")
-            for field, rate in sorted(result["field_agreement"][table].items(), key=lambda x: x[1], reverse=True)[:10]:
+            for field, rate in sorted(
+                result["field_agreement"][table].items(),
+                key=lambda x: x[1],
+                reverse=True,
+            )[:10]:
                 print(f"    {field}: {rate}%")
 
     print()
@@ -372,7 +427,9 @@ def _cmd_verify_cleaning(args: argparse.Namespace) -> int:
         if bad:
             print(f"\n  {group_name.upper()} — {len(bad)} issues:")
             for r in bad[:10]:
-                print(f"    {r['factor']:40s} pearson={r['pearson']:.4f} [{r['status']}]")
+                print(
+                    f"    {r['factor']:40s} pearson={r['pearson']:.4f} [{r['status']}]"
+                )
 
     if args.json:
         print(json.dumps(result, indent=2, ensure_ascii=False, default=str))
@@ -403,7 +460,9 @@ def _cmd_comprehensive_validation(args: argparse.Namespace) -> int:
         f"2. IC sign agreement: {result['ic']['n_sign_agreement']}/{result['ic']['n_factors']} "
         f"({result['ic']['agreement_pct']:.1%})"
     )
-    print(f"3. Distribution matched: {result['distribution']['n_matched']} factors with ρ>0.95")
+    print(
+        f"3. Distribution matched: {result['distribution']['n_matched']} factors with ρ>0.95"
+    )
 
     if args.json:
         print(json.dumps(result, indent=2, ensure_ascii=False, default=str))
@@ -415,7 +474,13 @@ def _cmd_comprehensive_validation(args: argparse.Namespace) -> int:
 
 def _cmd_validate_dispatch(args: argparse.Namespace) -> int:
     ct = args.check_type
-    if ct == "default" and getattr(args, "workers", 0) and args.workers > 1 and args.start and args.end:
+    if (
+        ct == "default"
+        and getattr(args, "workers", 0)
+        and args.workers > 1
+        and args.start
+        and args.end
+    ):
         return _cmd_concurrent_validate(args)
     if ct == "mapping":
         return _cmd_verify_mapping(args)
@@ -429,43 +494,3 @@ def _cmd_validate_dispatch(args: argparse.Namespace) -> int:
 
 
 # ═══ Register subparsers ════════════════════════════════════
-
-
-def register(sub: argparse._SubParsersAction) -> None:
-    # ── validate ─────────────────────────────────────────────
-    pev = sub.add_parser("validate", help="因子校验（--check-type 选择类型）")
-    pev.add_argument(
-        "--check-type",
-        choices=["default", "comprehensive", "mapping", "quality", "cleaning"],
-        default="default",
-        help="校验类型: default=标准校验, comprehensive=跨日稳定性+IC+分布, "
-        "mapping=单日映射验证, quality=财报数据质量, cleaning=清洗前后对比",
-    )
-    pev.add_argument("--random", type=int, default=20, help="随机因子数 (default)")
-    pev.add_argument("--dates", type=int, default=3, help="日期数 (default)")
-    pev.add_argument("--stability", action="store_true", help="稳定性审计 (default)")
-    pev.add_argument("--api", action="store_true", help="API 审计 (default)")
-    pev.add_argument(
-        "--mode",
-        choices=["mock", "real", "auto"],
-        default="auto",
-        help="mock=模拟外部依赖, real=真实数据, auto=自动",
-    )
-    pev.add_argument("--date", default=None, help="日期 YYYY-MM-DD (mapping/cleaning)")
-    pev.add_argument("--date1", default="2026-04-28", help="第一天 (comprehensive)")
-    pev.add_argument("--date2", default="2026-04-29", help="第二天 (comprehensive)")
-    pev.add_argument("--symbols", type=int, default=90, help="采样股票数量 (quality)")
-    pev.add_argument("--tolerance", type=float, default=0.05, help="比对容差 (quality)")
-    pev.add_argument(
-        "--tables",
-        nargs="+",
-        choices=["income", "balance", "cashflow"],
-        default=["income", "balance", "cashflow"],
-        help="财报表 (quality)",
-    )
-    pev.add_argument("--output", type=str, default=None, help="报告输出路径 (quality/cleaning)")
-    pev.add_argument("--no-clean", action="store_true", help="跳过商业端清洗 (cleaning)")
-    pev.add_argument("--start", type=str, default=None, help="日期范围起始 (用于并发验证)")
-    pev.add_argument("--end", type=str, default=None, help="日期范围结束 (用于并发验证)")
-    pev.add_argument("--workers", type=int, default=1, help="并发进程数 (默认=1=不并发)")
-    pev.set_defaults(handler=_cmd_validate_dispatch)

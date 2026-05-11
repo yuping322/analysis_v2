@@ -19,16 +19,25 @@ FACTOR_ROOT  = Path("data_cache/factors/2026")
 OUT_DIR      = Path("data_cache/temp/backtest_champions_2026")
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
-# 因子缓存列名映射（标准化）
-_PRICE_COLS = {
-    "open":  "raw_daily_open_lag0",
-    "high":  "raw_daily_high_lag0",
-    "low":   "raw_daily_low_lag0",
-    "close": "raw_daily_close_lag0",
-    "volume":"raw_daily_volume_lag0",
-    "amount": "raw_daily_amount_lag0",
-    "turnover_rate": "raw_daily_turnover_rate_lag0",
+# 因子缓存列名映射（标准化，尝试多个别名）
+_PRICE_ALIASES = {
+    "close":  ["raw_daily_close_lag0", "close"],
+    "open":   ["raw_daily_open_lag0", "open"],
+    "high":   ["raw_daily_high_lag0", "high"],
+    "low":    ["raw_daily_low_lag0", "low"],
+    "volume": ["raw_daily_volume_lag0", "volume"],
+    "amount": ["raw_daily_amount_lag0", "amount"],
+    "turnover_rate": ["raw_daily_turnover_rate_lag0", "turnover_rate"],
 }
+
+def _resolve_col(panel: pd.DataFrame, name: str) -> str | None:
+    """解析列名：优先用别名，否则返回原名（panel 列已存在）。"""
+    if name in panel.columns:
+        return name
+    for alias in _PRICE_ALIASES.get(name, []):
+        if alias in panel.columns:
+            return alias
+    return name  # fallback
 
 
 # ── 加载面板 ──────────────────────────────────────────────────
@@ -72,11 +81,16 @@ def _std(s: pd.Series, w: int) -> pd.Series:
     return s.rolling(w, min_periods=1).std()
 
 def eval_expr(expr: str, panel: pd.DataFrame) -> pd.Series:
-    """在单日 panel 上求值表达式。"""
-    # 替换 price col 别名
-    for alias, real in _PRICE_COLS.items():
-        if alias in expr and real in panel.columns:
-            expr = expr.replace(alias, real)
+    """在单日 panel 上求值表达式，支持 price col 别名映射。"""
+    resolved_expr = expr
+    for name, aliases in _PRICE_ALIASES.items():
+        # 如果表达式包含 name 且 panel 中存在某个 alias，就替换
+        if name in resolved_expr:
+            for alias in aliases:
+                if alias in panel.columns:
+                    resolved_expr = resolved_expr.replace(name, alias)
+                    break
+            # 如果 panel 中没有这些别名，用 panel 中存在的列（fallback）
 
     local = {col: panel[col] for col in panel.columns
              if panel[col].dtype in [np.float64, np.float32, np.int64, np.int32]}
@@ -87,12 +101,12 @@ def eval_expr(expr: str, panel: pd.DataFrame) -> pd.Series:
         "abs": np.abs, "exp": np.exp,
     })
     try:
-        r = eval(expr, {"__builtins__": {}}, local)
+        r = eval(resolved_expr, {"__builtins__": {}}, local)
         if isinstance(r, pd.DataFrame):
             r = r.iloc[:, 0]
         return r.astype(float) if hasattr(r, "astype") else pd.Series(float(r), index=panel.index)
     except Exception as e:
-        logger.debug("eval failed %s: %s", expr, e)
+        logger.debug("eval failed %s: %s", resolved_expr, e)
         return pd.Series(np.nan, index=panel.index)
 
 
@@ -143,10 +157,24 @@ def run_backtest(
     # 2. 生成信号
     signal = make_signal(factor_df, n_quantiles, direction)
 
-    # 3. 读取收盘价
-    close_df = pd.DataFrame(
-        {dt: panels[dt]["raw_daily_close_lag0"] for dt in dates if dt in panels}
-    ).T.sort_index()
+    # 3. 读取收盘价（尝试多种列名）
+    first_panel = next((p for p in panels.values()), pd.DataFrame())
+    close_col = None
+    for col in ["raw_daily_close_lag0", "close"]:
+        if col in first_panel.columns:
+            close_col = col
+            break
+    if close_col is None:
+        return {"error": "no close column found in panels"}
+
+    close_d = {}
+    for dt in dates:
+        if dt not in panels:
+            continue
+        panel = panels[dt]
+        if close_col in panel.columns:
+            close_d[dt] = panel[close_col]
+    close_df = pd.DataFrame(close_d).T.sort_index()
     close_df.index = pd.to_datetime(close_df.index)
     close_df = close_df.astype(float)
 
@@ -189,12 +217,18 @@ def run_backtest(
     bm_ret = load_benchmark_ret(common[0], common[-1], benchmark_symbol)
 
     # 11. Alpha/Benchmark comparison
-    if bm_ret is not None:
-        common_bm = bm_ret.index.intersection(daily_ret.index)
-        excess = daily_ret.loc[common_bm] - bm_ret.loc[common_bm]
-        ir = excess.mean() / excess.std() * np.sqrt(252) if excess.std() > 1e-10 else 0
-        alpha_annual = excess.mean() * 252
-    else:
+    try:
+        bm_start = str(common[0].date()) if hasattr(common[0], "date") else str(common[0])
+        bm_end   = str(common[-1].date()) if hasattr(common[-1], "date") else str(common[-1])
+        bm_ret = load_benchmark_ret(bm_start, bm_end, benchmark_symbol)
+        if bm_ret is not None:
+            common_bm = bm_ret.index.intersection(daily_ret.index)
+            excess = daily_ret.loc[common_bm] - bm_ret.loc[common_bm]
+            ir = excess.mean() / excess.std() * np.sqrt(252) if excess.std() > 1e-10 else 0
+            alpha_annual = excess.mean() * 252
+        else:
+            ir, alpha_annual = None, None
+    except Exception:
         ir, alpha_annual = None, None
 
     return {
@@ -216,8 +250,13 @@ def run_backtest(
     }
 
 
-def load_benchmark_ret(start: str, end: str, symbol: str) -> pd.Series | None:
+def load_benchmark_ret(start, end, symbol) -> pd.Series | None:
     """读取指数日线基准收益率。"""
+    # Normalize to strings
+    if hasattr(start, "date"):
+        start = str(start.date())
+    if hasattr(end, "date"):
+        end = str(end.date())
     base = Path("data_cache/market_data/daily/index_daily")
     frames = []
     for p in sorted(base.glob("date=*/data.parquet")):

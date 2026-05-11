@@ -17,7 +17,7 @@ import logging
 logger = logging.getLogger(__name__)
 
 DOMAINS = []
-_domain_names = ("data", "signal", "backtest", "timing", "research", "viz", "audit")
+_domain_names = ("data", "signal", "backtest", "timing", "research", "viz")
 
 data = factor = signal = backtest = timing = research = viz = audit = None
 
@@ -34,6 +34,19 @@ try:
 except ImportError as e:
     logger.warning("Failed to load factor domain: %s", e)
 
+# Audit domain — thin adapter in pipeline/audit/ (Layer 3)
+try:
+    from analysis_v2.pipeline.audit.cli import register as _audit_register
+
+    class _AuditModule:
+        def register(self, subparsers):
+            _audit_register(subparsers)
+
+    audit = _AuditModule()
+    DOMAINS.append(audit)
+except ImportError as e:
+    logger.warning("Failed to load audit domain: %s", e)
+
 for _name in _domain_names:
     try:
         mod = importlib.import_module(f".{_name}", __package__)
@@ -44,7 +57,6 @@ for _name in _domain_names:
         elif _name == "timing": timing = mod
         elif _name == "research": research = mod
         elif _name == "viz": viz = mod
-        elif _name == "audit": audit = mod
     except ImportError as e:
         logger.warning("Failed to load domain '%s': %s", _name, e)
     except Exception as e:

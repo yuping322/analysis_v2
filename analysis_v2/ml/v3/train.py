@@ -3,7 +3,7 @@ v3 天级 ML 模型训练脚本（纯训练，不含回测）
 
 数据：data/factors/{year}/factors_YYYYMMDD.csv（天级面板）
 模型：Ridge（快速基线）+ GradientBoosting（非线性）
-标签：future_return_1d（T+1 日收益率，截面 rank 标准化）
+标签：future_return_Nd（T+N 日收益率，截面 rank 标准化）
 特征：260 个因子列（去极值 + 截面 rank 标准化）
 因子配置：v3/common/factor_config.py（独立配置，不依赖 v2 snapshot）
 验证：时序 Walk-Forward（训练集 → 验证集，无未来信息）
@@ -13,6 +13,8 @@ v3 天级 ML 模型训练脚本（纯训练，不含回测）
     python3 v3/train.py
     python3 v3/train.py --model ridge --train-end 2025-06-30
     python3 v3/train.py --model gbm --n-estimators 200
+    python3 v3/train.py --label-horizon 5  # 使用 5 日标签
+    python3 v3/train.py --multi-horizons 1,3,5  # 同时训练 3 个周期
 """
 from __future__ import annotations
 
@@ -45,6 +47,10 @@ def parse_args():
     p.add_argument("--train-end",    default=DEFAULT_BACKTEST_END, help="训练集截止日期")
     p.add_argument("--n-estimators", type=int, default=100, help="GBM 树数量")
     p.add_argument("--n-splits",     type=int, default=4,   help="Walk-Forward 折数")
+    p.add_argument("--label-horizon", type=int, default=1, choices=[1, 3, 5, 10],
+                   help="标签周期（天），默认 1")
+    p.add_argument("--multi-horizons", type=str, default=None,
+                   help="多周期训练，逗号分隔，如 '1,3,5'")
     return p.parse_args()
 
 
@@ -70,6 +76,9 @@ def load_panel(
 
     base_cols = ["instrument", "trade_date", "is_suspended", "is_st",
                  "is_limit", "future_return_1d"]
+    # 多周期收益列
+    for h in [3, 5, 10]:
+        base_cols.append(f"future_return_{h}d")
     dfs = []
     for f in files:
         try:
@@ -90,26 +99,35 @@ def load_panel(
 
 # ── 特征预处理 ────────────────────────────────────────────────────────────────
 
-def preprocess(df: pd.DataFrame, factor_cols: list[str]) -> pd.DataFrame:
-    """截面去极值（MAD）+ rank 标准化，过滤不可交易行。"""
+def preprocess(df: pd.DataFrame, factor_cols: list[str], horizon: int = 1) -> pd.DataFrame:
+    """截面去极值（MAD）+ rank 标准化，过滤不可交易行。
+
+    Args:
+        df: 原始数据
+        factor_cols: 因子列列表
+        horizon: 标签周期（天），默认 1
+    """
     # 过滤停牌/ST/涨跌停
     mask = (df["is_suspended"] == 0) & (df["is_st"] == 0) & (df["is_limit"] == 0)
     df = df[mask].copy()
 
     # 截面 rank 标准化（每个交易日独立）
-    def rank_cs(s: pd.Series) -> pd.Series:
-        return s.rank(pct=True) - 0.5  # 范围 (-0.5, 0.5)
-
     for col in factor_cols:
         if col in df.columns:
             df[col] = df.groupby("trade_date")[col].transform(
                 lambda s: s.fillna(s.median()).rank(pct=True) - 0.5
             )
 
-    # 标签：截面 rank 标准化（减少异常值影响）
-    df["label"] = df.groupby("trade_date")["future_return_1d"].transform(
+    # 标签：使用指定周期的 future_return_Nd
+    return_col = f"future_return_{horizon}d"
+    if return_col not in df.columns:
+        logger.warning("缺少 %s 列，使用 future_return_1d（horizon=1 的数据可能不完整）", return_col)
+        return_col = "future_return_1d"
+
+    df["label"] = df.groupby("trade_date")[return_col].transform(
         lambda s: s.rank(pct=True) - 0.5
     )
+    df["label_horizon"] = horizon  # 记录标签周期
 
     return df.dropna(subset=["label"])
 
@@ -233,9 +251,10 @@ def main():
                 logger.info("预取反 %d 个 AI-Gen 已知负向因子", len(known_neg))
 
     # 预处理
-    print("\n[2/4] 预处理（截面 rank 标准化，过滤停牌/ST/涨跌停）...")
+    print(f"\n[2/4] 预处理（截面 rank 标准化，过滤停牌/ST/涨跌停）...")
+    print(f"    标签周期：{args.label_horizon} 日")
     t0 = time.time()
-    df = preprocess(panel, all_factors)
+    df = preprocess(panel, all_factors, horizon=args.label_horizon)
     available_factors = [c for c in all_factors if c in df.columns]
     print(f"    有效样本：{len(df):,}  因子列：{len(available_factors)}  耗时：{time.time()-t0:.1f}s")
     print(f"    标签统计：mean={df['label'].mean():.4f}  std={df['label'].std():.4f}")
@@ -297,11 +316,12 @@ def main():
     # 保存模型（.pkl + .json sidecar）
     out_dir = Path(MODEL_DIR)
     out_dir.mkdir(parents=True, exist_ok=True)
-    model_path = out_dir / f"model_{args.model}_{args.train_end.replace('-','')}.pkl"
+    model_path = out_dir / f"model_{args.model}_h{args.label_horizon}_{args.train_end.replace('-','')}.pkl"
 
     save_obj = {
         "model": final_model,
         "model_type": args.model,
+        "label_horizon": args.label_horizon,
         "factor_cols": available_factors,
         "neg_factors": neg_factors,
         "train_start": args.train_start,
@@ -319,7 +339,7 @@ def main():
 
     print(f"\n    模型已保存：{model_path}")
     print(f"    摘要已保存：{model_path.with_suffix('.json')}")
-    print("    ✓ .json sidecar 包含 train_end 字段（OOS 模型选择依赖此字段）")
+    print(f"    ✓ .json sidecar 包含 train_end 和 label_horizon 字段")
     return str(model_path)
 
 
