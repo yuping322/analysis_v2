@@ -1280,7 +1280,12 @@ def _cmd_mine_eval(args: argparse.Namespace) -> int:
                 "ic_ir": round(ic_ir, 4),
                 "ic_pos_ratio": round(ic_pos, 4),
                 "ic_series": (
-                    ic_series.to_dict() if len(ic_series) <= 500 else {}
+                    {
+                        str(k): v
+                        for k, v in ic_series.items()
+                    }
+                    if len(ic_series) <= 500
+                    else {}
                 ),
                 "status": "ok",
             }
@@ -1888,6 +1893,103 @@ def _cmd_ga_explore_batch(args: argparse.Namespace) -> int:
             elapsed = exp.get("elapsed", 0)
             print(
                 f"  {name:<30} {status:<10} {fit:<10.4f} {ir:<10.4f} {elapsed:<8.0f}s"
+            )
+    return 0
+
+
+def _cmd_ga_explore_seeds(args: argparse.Namespace) -> int:
+    """Run seed-based GA explorations (A-H trees).
+
+    用法:
+        analysis-v2 research ga-explore seeds                    # 运行所有种子
+        analysis-v2 research ga-explore seeds --list              # 列出可用种子
+        analysis-v2 research ga-explore seeds --names a1,b2       # 运行指定种子
+        analysis-v2 research ga-explore seeds --dry-run           # 只打印配置
+    """
+    try:
+        from analysis_v2.mining.explore.seeds import ALL_SEEDS, list_seeds
+        from analysis_v2.mining.explore.batch import run_seeds
+    except ImportError as e:
+        print(f"Error: explore seeds module not available: {e}")
+        return 1
+
+    if args.list:
+        print("\n[ga-explore seeds] Available seeds:\n")
+        list_seeds()
+        return 0
+
+    seed_names = None
+    if args.names:
+        seed_names = [n.strip() for n in args.names.split(",") if n.strip()]
+
+    print("\n[ga-explore seeds] Running seed experiments...")
+    print(f"  Seeds: {'ALL (%d)' % len(ALL_SEEDS) if not seed_names else seed_names}")
+    print(f"  Pop: {args.pop}  Gens: {args.gens}  Symbols: {args.symbols}")
+    print("  Output: data_cache/temp/ga_batch/")
+    print("  Champions: data_cache/temp/champions/\n")
+
+    # Build configs from seeds, overriding params from CLI
+    from analysis_v2.mining.explore.config import ExploreConfig
+
+    def _make_seed_config(seed: ExploreConfig) -> ExploreConfig:
+        """Clone a seed config with CLI-overridden params."""
+        return ExploreConfig(
+            name=seed.name,
+            description=seed.description,
+            start_date=seed.start_date,
+            end_date=seed.end_date,
+            factors=seed.factors,
+            ml_factors=seed.ml_factors,
+            factor_coverage=seed.factor_coverage,
+            horizon=args.horizon,
+            population_size=args.pop,
+            n_generations=args.gens,
+            max_depth=args.depth,
+            max_symbols=args.symbols,
+            top_k=args.top_k,
+            eval_sample_ratio=args.eval_sample_ratio,
+            winsorize=not args.no_winsorize,
+            standardize=not args.no_standardize,
+        )
+
+    if seed_names:
+        from analysis_v2.mining.explore.seeds import get_seed
+
+        configs = []
+        for name in seed_names:
+            seed = get_seed(name)
+            if seed:
+                configs.append(_make_seed_config(seed))
+            else:
+                print(f"  WARNING: Unknown seed '{name}', skipping")
+    else:
+        configs = [_make_seed_config(s) for s in ALL_SEEDS]
+
+    if not configs:
+        print("  ERROR: No valid seeds to run!")
+        return 1
+
+    from analysis_v2.mining.explore.batch import run_batch
+
+    results = run_batch(configs, dry_run=args.dry_run)
+
+    print(f"\n{'=' * 60}")
+    print(f"  Seeds complete: {results['n_success']}/{results['n_total']} succeeded")
+    print(f"{'=' * 60}")
+
+    if results.get("experiments"):
+        print(
+            f"\n  {'Seed':<25} {'Status':<10} {'Fitness':<10} {'IC_IR':<10} {'Time':<8}"
+        )
+        print(f"  {'-' * 65}")
+        for exp in results["experiments"]:
+            name = exp["name"][:23]
+            status = exp["status"]
+            fit = exp.get("top_fitness", 0)
+            ir = exp.get("top_ic_ir", 0)
+            elapsed = exp.get("elapsed", 0)
+            print(
+                f"  {name:<25} {status:<10} {fit:<10.4f} {ir:<10.4f} {elapsed:<8.0f}s"
             )
     return 0
 
@@ -2955,6 +3057,35 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     )
     pbat.add_argument("--dry-run", action="store_true", help="仅打印配置，不运行")
     pbat.set_defaults(handler=_cmd_ga_explore_batch)
+
+    # seeds: run the A–H seed experiments
+    pseed = pge_sub.add_parser(
+        "seeds", help="运行 A–H 种子探索实验（基于同花顺策略树映射）"
+    )
+    pseed.add_argument("--names", type=str, default=None, help="种子名（逗号分隔，默认全部）")
+    pseed.add_argument("--list", action="store_true", help="列出可用种子")
+    pseed.add_argument("--dry-run", action="store_true", help="仅打印配置，不运行")
+    pseed.add_argument(
+        "--pop", type=int, default=150, help="种群大小（默认150）"
+    )
+    pseed.add_argument(
+        "--gens", type=int, default=35, help="进化代数（默认35）"
+    )
+    pseed.add_argument(
+        "--depth", type=int, default=6, help="表达式最大深度（默认6）"
+    )
+    pseed.add_argument("--symbols", type=int, default=900, help="最大股票数（默认900）")
+    pseed.add_argument("--horizon", type=int, default=1, help="预测周期 T+N（默认1）")
+    pseed.add_argument(
+        "--top-k", type=int, default=5, dest="top_k", help="注册 Top-K champion（默认5）"
+    )
+    pseed.add_argument(
+        "--eval-sample-ratio", type=float, default=1.0, dest="eval_sample_ratio",
+        help="评估采样比例（默认1.0）",
+    )
+    pseed.add_argument("--no-winsorize", action="store_true", help="禁用 winsorize")
+    pseed.add_argument("--no-standardize", action="store_true", help="禁用 standardize")
+    pseed.set_defaults(handler=_cmd_ga_explore_seeds)
 
     # list
     plst = pge_sub.add_parser("list", help="列出已有探索结果")

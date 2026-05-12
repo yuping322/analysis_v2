@@ -148,3 +148,45 @@ def get_2026_q1_batch() -> list[ExploreConfig]:
 def run_2026_q1_batch(dry_run: bool = False) -> dict[str, Any]:
     """Run the default 2026 Q1 exploration batch."""
     return run_batch(get_2026_q1_batch(), dry_run=dry_run)
+
+
+# ── Seed-based batch runs ────────────────────────────────────────────────
+
+
+def run_seeds(
+    seed_names: list[str] | None = None,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Run a batch of seed experiments.
+
+    Args:
+        seed_names: List of seed names (case-insensitive) to run.
+                    None = run ALL seeds.
+        dry_run: If True, print config and return without running.
+
+    Returns:
+        Summary dict with per-experiment status.
+    """
+    from analysis_v2.mining.explore.seeds import ALL_SEEDS, get_seed
+
+    if seed_names:
+        experiments: list[ExploreConfig] = []
+        for name in seed_names:
+            seed = get_seed(name)
+            if seed is None:
+                logger.warning("Unknown seed: %s — skipping", name)
+            else:
+                experiments.append(seed)
+        if not experiments:
+            logger.error("No valid seeds specified!")
+            return {
+                "n_total": 0,
+                "n_success": 0,
+                "n_failed": 0,
+                "experiments": [],
+                "error": "No valid seeds",
+            }
+    else:
+        experiments = ALL_SEEDS
+
+    return run_batch(experiments, dry_run=dry_run)

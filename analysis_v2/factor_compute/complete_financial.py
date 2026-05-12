@@ -617,7 +617,8 @@ def _compute_stock_financial_factors(sym, session) -> dict:
             return np.nan
         if pd.notna(prev.loc[idx]) and prev.loc[idx] <= min_prev:
             return np.nan
-        return float(_safe_divide(ttm - prev, prev.abs()).dropna().iloc[-1])
+        res = _safe_divide(ttm - prev, prev.abs()).dropna()
+        return float(res.iloc[-1]) if len(res) > 0 else np.nan
 
     def _ratio_last(a, b):
         if a is None or b is None or a.empty or b.empty:
@@ -626,7 +627,8 @@ def _compute_stock_financial_factors(sym, session) -> dict:
         idx = t_a.index.intersection(t_b.index)
         if len(idx) == 0:
             return np.nan
-        return float(_safe_divide(t_a.loc[idx], t_b.loc[idx]).dropna().iloc[-1])
+        res = _safe_divide(t_a.loc[idx], t_b.loc[idx]).dropna()
+        return float(res.iloc[-1]) if len(res) > 0 else np.nan
 
     # TTM
     if op_rev is not None:

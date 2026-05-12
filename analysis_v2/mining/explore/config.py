@@ -62,6 +62,7 @@ class ExploreConfig:
     """
 
     name: str = "explore_default"
+    description: str = ""  # Human-readable seed description
     start_date: str = "2026-01-02"
     end_date: str = "2026-03-31"
     factors: list[str] | None = None  # None = auto-select

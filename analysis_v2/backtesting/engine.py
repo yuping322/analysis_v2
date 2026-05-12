@@ -292,6 +292,9 @@ def _build_portfolio(
     # With accumulate=True, partial reductions never fully close positions in
     # short backtest windows (41 dates × 300 symbols), leading to Total Closed Trades = 0.
     if short_entries is not None:
+        # SizeType.Percent does not support position reversal (going from long
+        # to short or vice versa).  Use SizeType.Value which expresses size as
+        # a fixed cash amount per entry and handles reversal correctly.
         return vbt.Portfolio.from_signals(
             close=close,
             entries=long_entries,
@@ -302,8 +305,8 @@ def _build_portfolio(
             init_cash=initial_capital,
             fees=commission,
             slippage=slippage,
-            size=size,
-            size_type=_SIZETYPE_PERCENT,
+            size=initial_capital * size,  # convert percentage to cash value
+            size_type="value",
             freq="D",
         )
     return vbt.Portfolio.from_signals(

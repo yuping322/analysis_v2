@@ -437,9 +437,12 @@ class FactorPanel:
 
     @property
     def factor_cols(self) -> list[str]:
-        """因子列名列表（排除 stock_id / date / pchg）。"""
+        """因子列名列表（排除 stock_id / date / pchg，仅返回数值列）。"""
         exclude = {"stock_id", "date", "pchg"}
-        return [c for c in self.df.columns if c not in exclude]
+        return [
+            c for c in self.df.columns
+            if c not in exclude and pd.api.types.is_numeric_dtype(self.df[c].dtype)
+        ]
 
     def __repr__(self) -> str:
         return (

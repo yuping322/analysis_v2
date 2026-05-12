@@ -1,4 +1,4 @@
-"""Test pipeline with equal_rank method — lightweight, good for debugging."""
+"""Test pipeline with equal_rank and expanded data range."""
 from __future__ import annotations
 
 import logging
@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from analysis_v2.ml.v2.data.pit_panel import _supply_close_and_pchg
+from analysis_v2.ml.v2.family.family_map import FAMILY_MAP
 from analysis_v2.ml.v2.pipeline import PipelineConfig, WeakFactorPipelineV2
 
 logging.basicConfig(
@@ -47,24 +47,59 @@ def load_self_factor_subset(
         raise FileNotFoundError(f"No data found for years {years}")
 
     df = pd.concat(chunks, ignore_index=True)
+
+    # Column mapping: symbol → stock_id
+    if "symbol" in df.columns and "stock_id" not in df.columns:
+        df = df.rename(columns={"symbol": "stock_id"})
+        logger.info("Mapped 'symbol' → 'stock_id'")
+
+    # Parse date
+    if "date" in df.columns and not pd.api.types.is_datetime64_any_dtype(df["date"]):
+        df["date"] = pd.to_datetime(df["date"])
+
+    # Drop 'Unnamed: 0' if present
+    if "Unnamed: 0" in df.columns:
+        df = df.drop(columns=["Unnamed: 0"])
+
     logger.info(
-        "Loaded %d rows from years %s (%s ~ %s)",
+        "Loaded %d rows from years %s (%s ~ %s, %d dates, %d stocks, %d columns)",
         len(df),
         years,
-        df["date"].min() if "date" in df.columns else "?",
-        df["date"].max() if "date" in df.columns else "?",
+        df["date"].min(),
+        df["date"].max(),
+        df["date"].nunique(),
+        df["stock_id"].nunique(),
+        len(df.columns),
     )
     return df
 
 
 def main():
-    # Load just 2025-2026 data (more manageable)
-    df = load_self_factor_subset(years=["2025", "2026"])
-    logger.info("Loaded data: %s", df.shape)
-    logger.info("Unique dates: %d", df["date"].nunique())
-    logger.info("Unique stocks: %d", df["stock_id"].nunique())
+    # Load 2024-2026 data (about 549 dates)
+    df = load_self_factor_subset(years=["2024", "2025", "2026"])
+    logger.info("Total memory: %.1f MB", df.memory_usage(deep=True).sum() / 1024 / 1024)
 
-    # Run pipeline with equal_rank (lightweight)
+    # Filter to keep only essential cols + FAMILY_MAP factor cols
+    # This dramatically reduces memory and compute
+    all_family_factors = set()
+    for factors in FAMILY_MAP.values():
+        all_family_factors.update(factors)
+
+    # Keep only date, stock_id, pchg (if exists), close (if exists), and mapped factors
+    essential_cols = {"date", "stock_id", "pchg", "close"}
+    keep_cols = essential_cols.intersection(df.columns) | all_family_factors.intersection(df.columns)
+    drop_cols = [c for c in df.columns if c not in keep_cols]
+    logger.info(
+        "Filtering: %d essential + %d family factors out of %d total columns (dropping %d)",
+        len(essential_cols & set(df.columns)),
+        len(all_family_factors & set(df.columns)),
+        len(df.columns),
+        len(drop_cols),
+    )
+    df = df[list(keep_cols)]
+    logger.info("After filtering: %s, memory: %.1f MB", df.shape, df.memory_usage(deep=True).sum() / 1024 / 1024)
+
+    # Run pipeline
     config = PipelineConfig(
         factor_source="self",
         self_factor_path="data_cache/factors",

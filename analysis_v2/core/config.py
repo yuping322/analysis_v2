@@ -74,6 +74,7 @@ TEMP_REPORTS_DIR = TEMP_DIR / "reports"
 TEMP_ML_DIR = TEMP_DIR / "ml"
 TEMP_MINING_DIR = TEMP_DIR / "mining"
 TEMP_AUDIT_DIR = TEMP_DIR / "audit"
+TEMP_PIPELINE_DIR = TEMP_DIR / "pipeline"
 
 # 挖掘专用子目录
 TEMP_GA_BATCH_DIR = TEMP_MINING_DIR / "ga_batch"
@@ -726,6 +727,7 @@ __all__ = [
     "TEMP_ML_DIR",
     "TEMP_MINING_DIR",
     "TEMP_AUDIT_DIR",
+    "TEMP_PIPELINE_DIR",
     "TEMP_GA_BATCH_DIR",
     "TEMP_GA_OUTPUT_DIR",
     "TEMP_CHAMPIONS_DIR",
