@@ -111,6 +111,7 @@ class GeneticMiner:
         max_depth: int = 6,
         early_stop_patience: int = 5,
         eval_sample_ratio: float = 1.0,
+        seed: int | None = 42,
     ):
         if not DEAP_AVAILABLE:
             raise ImportError(
@@ -127,6 +128,7 @@ class GeneticMiner:
         self.max_depth = max_depth
         self.early_stop_patience = early_stop_patience
         self.eval_sample_ratio = eval_sample_ratio
+        self.seed = seed
         self.return_values = (
             data[return_column] if return_column in data.columns else None
         )
@@ -214,7 +216,7 @@ class GeneticMiner:
         self, expr: str, data: pd.DataFrame | None = None
     ) -> pd.Series | None:
         data = data if data is not None else self.data
-        safe_dict = {"np": np, "pd": pd}
+        safe_dict: dict[str, Any] = {}
         for col in data.columns:
             safe_dict[col] = data[col]
         safe_dict["log"] = _safe_log
@@ -491,6 +493,9 @@ class GeneticMiner:
         """Execute the genetic algorithm evolution."""
         if not self.base_factors:
             return MiningResult(best_factors=[], fitness_history=[])
+
+        random.seed(self.seed)
+        np.random.seed(self.seed)
 
         population = self.toolbox.population(n=self.population_size)
         fitnesses = list(map(self.toolbox.evaluate, population))

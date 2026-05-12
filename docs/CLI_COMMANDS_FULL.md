@@ -75,7 +75,8 @@ usage: analysis-v2 data fetch [-h] [--json]
                               [--type {daily,valuation,financial,index,moneyflow}]
                               [--symbols SYMBOLS] [--source SOURCE]
                               [--start START] [--end END] [--timeout TIMEOUT]
-                              [--test]
+                              [--test] [--background]
+                              [--background-timeout BACKGROUND_TIMEOUT]
 
   --type {daily,valuation,financial,index,moneyflow}
                         数据类型
@@ -85,6 +86,9 @@ usage: analysis-v2 data fetch [-h] [--json]
   --end END             截止日期
   --timeout TIMEOUT     数据源调用超时(秒)，默认10
   --test                测试所有适配器连通性（无需其他参数）
+  --background          作为后台任务提交（返回 task_id，不阻塞终端）
+  --background-timeout BACKGROUND_TIMEOUT
+                        后台任务超时秒数（默认 7200）
 ```
 
 ### data qa
@@ -99,6 +103,8 @@ usage: analysis-v2 data qa [-h] [--json]
   spot-check          随机数据抽查
   scan                扫描所有表的 null 率
 ```
+
+所有 `data qa` 子命令均支持 `--background`（后台提交）和 `--timeout`（后台超时秒数，默认 7200）。
 
 ---
 
@@ -147,11 +153,11 @@ usage: analysis-v2 factor compute [-h]
                                   {run,recompute,pool,composite,backfill,api,series,expr}
                                   ...
 
-  run                 离线批量计算
-  recompute           增量补算缺失因子列
-  pool                因子池：向量化算90+因子+IC评估
-  composite           因子组合：聚类去重+枚举寻优
-  backfill            回填因子（--mode 选择策略）
+  run                 离线批量计算（支持 --background）
+  recompute           增量补算缺失因子列（支持 --background）
+  pool                因子池：向量化算90+因子+IC评估（支持 --background）
+  composite           因子组合：聚类去重+枚举寻优（支持 --background）
+  backfill            回填因子（--mode 选择策略，支持 --background）
   api                 FactorAPI实时查询
   series              单因子时序
   expr                表达式引擎 (compile/compute/functions)
@@ -172,7 +178,7 @@ usage: analysis-v2 factor compute expr [-h] [--symbol SYMBOL] [--end END]
 ### factor compute backfill
 
 ```
-usage: analysis-v2 factor compute backfill [-h]
+usage: analysis-v2 factor compute backfill [-h] [--background] [--timeout TIMEOUT]
                                            [--mode {raw,sequential,batch,financial,complete,vectorized}]
                                            [--start START] [--end END]
                                            [--date DATE]
@@ -189,6 +195,8 @@ usage: analysis-v2 factor compute backfill [-h]
   --start START         起始日期 YYYY-MM-DD
   --end END             结束日期 YYYY-MM-DD
   --dry-run             只预览，不执行
+  --background          作为后台任务提交（返回 task_id，不阻塞终端）
+  --timeout TIMEOUT     后台任务超时秒数（默认 7200）
 ```
 
 ### factor eval
@@ -197,12 +205,12 @@ usage: analysis-v2 factor compute backfill [-h]
 usage: analysis-v2 factor eval [-h]
                                {validate,ic,stability,compare,diff,full} ...
 
-  validate            因子校验（--check-type 选择类型）
-  ic                  IC评估打分
-  stability           多年滚动IC_IR稳定性分析
-  compare             分批并发算因子 + 与商业数据对比
-  diff                对比A/B两套因子数据质量
-  full                全面因子对比（我方 vs 商业 CSV），含 Markdown 报告
+  validate            因子校验（--check-type 选择类型，支持 --background）
+  ic                  IC评估打分（支持 --background）
+  stability           多年滚动IC_IR稳定性分析（支持 --background）
+  compare             分批并发算因子 + 与商业数据对比（支持 --background）
+  diff                对比A/B两套因子数据质量（支持 --background）
+  full                全面因子对比（我方 vs 商业 CSV），含 Markdown 报告（支持 --background）
 ```
 
 ---
@@ -226,10 +234,10 @@ usage: analysis-v2 backtest [-h] [--json] [--verbose]
                             {run,batch,compare,walk-forward,optimize,analyze,risk,strategy}
                             ...
 
-  run                 单因子回测
-  batch               批量回测
-  compare             因子对比
-  walk-forward        步进优化回测
+  run                 单因子回测（支持 --background）
+  batch               批量回测（支持 --background）
+  compare             因子对比（支持 --background）
+  walk-forward        步进优化回测（支持 --background）
   optimize            组合优化
   analyze             组合分析
   risk                风控分析
@@ -246,6 +254,7 @@ usage: analysis-v2 backtest run [-h] --factor FACTOR [--symbols SYMBOLS]
                                 [--direction {long,short,both}]
                                 [--commission COMMISSION] [--capital CAPITAL]
                                 [--output-dir OUTPUT_DIR]
+                                [--background] [--timeout TIMEOUT]
 ```
 
 ### backtest risk
@@ -279,11 +288,11 @@ usage: analysis-v2 backtest optimize [-h]
 ```
 usage: analysis-v2 timing [-h] {scan,live,calibrate,golden,replay} ...
 
-  scan                单次扫描
-  live                持续扫描（实盘）
-  calibrate           信号校准流水线 (collect → calibrate → golden)
-  golden              从校准结果(pipeline_result.json)生成引擎配置(golden_config.json)
-  replay              回放验证
+  scan                单次扫描（支持 --background）
+  live                持续扫描（实盘，不支持 --background）
+  calibrate           信号校准流水线（支持 --background）
+  golden              从校准结果生成引擎配置
+  replay              回放验证（支持 --background）
 ```
 
 ### timing calibrate
@@ -291,9 +300,12 @@ usage: analysis-v2 timing [-h] {scan,live,calibrate,golden,replay} ...
 ```
 usage: analysis-v2 timing calibrate [-h] [--symbol SYMBOL] [--days DAYS]
                                     [--quick] [--output OUTPUT]
+                                    [--background] [--timeout TIMEOUT]
 
   --quick              快速测试 (5天)
   --output OUTPUT      输出目录
+  --background          作为后台任务提交（返回 task_id，不阻塞终端）
+  --timeout TIMEOUT     后台任务超时秒数（默认 7200）
 ```
 
 ### timing golden
@@ -314,21 +326,21 @@ usage: analysis-v2 research [-h] [--json]
                             {weekly,champion-mine,champions-sync,mine,mine-eval,champions,dedup,tear-sheet,report,explore,validate,ensemble,ml,ga-explore,full-run}
                             ...
 
-  weekly              周度因子研究管道 (pool->composite->报告)
-  champion-mine       [NEW] GA挖掘→去重→注册到FactorRegistry (全自动闭环)
-  champions-sync      [NEW] 手动同步 ChampionRegistry → FactorRegistry
-  mine                运行因子挖掘 (旧版)
-  mine-eval           评估因子表达式文件（IC分析 + Evaluator + 可选回测）
-  champions           列出冠军因子，或对其执行回测
-  dedup               因子去重 (IC相关性)
+  weekly              周度因子研究管道（支持 --background）
+  champion-mine       GA挖掘→去重→注册到FactorRegistry（支持 --background）
+  champions-sync      手动同步 ChampionRegistry → FactorRegistry
+  mine                运行因子挖掘（支持 --background）
+  mine-eval           评估因子表达式文件（支持 --background）
+  champions           列出/回测冠军因子（支持 --background）
+  dedup               因子去重 (IC相关性，支持 --background)
   tear-sheet          生成因子 Tear Sheet
   report              生成回测 Markdown 报告
-  explore             GA网格搜索 x 多期OOS验证
-  validate            Walk-forward: 训练->OOS验证挖掘因子
-  ensemble            低相关因子组合回测
-  ml                  ML因子组合训练 (LightGBM)
-  ga-explore          临时探索实验（GA on 2026数据，结果写 data_cache/temp/）
-  full-run            完整研究管道: weekly->explore->validate->ensemble->ml->report
+  explore             GA网格搜索 x 多期OOS验证（支持 --background）
+  validate            Walk-forward 验证（支持 --background）
+  ensemble            低相关因子组合回测（支持 --background）
+  ml                  ML因子组合训练（支持 --background）
+  ga-explore          临时探索实验（子命令均支持 --background）
+  full-run            完整研究管道（支持 --background）
 ```
 
 ---
@@ -473,6 +485,64 @@ Pipeline 结构（3 Stage）：
 - `analysis-v2 audit run --include-slow --workers 10` — 含慢任务
 - `analysis-v2 audit run --data-fetch-test --workers 10` — 含连通检测
 - `analysis-v2 audit run --full-compare --workers 10` — 含全量因子对比
+
+---
+
+## 附录 B: Pipeline 后台任务
+
+所有长时间运行的 CLI 命令均支持 `--background` 标志，通过 Pipeline 子系统异步执行。
+
+### 使用方法
+
+```bash
+# 同步执行（终端等待）
+analysis-v2 factor compute run --date 2025-01-15 --symbols 600000.SH --fast
+
+# 后台提交（立即返回 task_id）
+analysis-v2 factor compute run --date 2025-01-15 --symbols 600000.SH --fast --background
+# 输出: Task submitted: <task_id>
+```
+
+### 可选的超时控制
+
+```bash
+# 指定后台任务超时（秒），默认 7200（2 小时）
+analysis-v2 backtest run --factor rsi_14 --symbols 600000.SH \
+    --start 2025-01-01 --end 2025-03-01 \
+    --background --timeout 3600
+```
+
+### 完整的支持列表
+
+| 域 | 子命令 | 后台参数 |
+|------|--------|----------|
+| **data** | `fetch` | `--background` + `--background-timeout`（`--timeout` 已用于数据源超时） |
+| **data** | `staged`, `phase1`, `phase2`, `backfill` | `--background` + `--timeout` |
+| **data** | `qa quality`, `qa validate`, `qa compare`, `qa spot-check`, `qa scan` | `--background` + `--timeout` |
+| **factor compute** | `run`, `recompute`, `pool`, `composite`, `backfill` | `--background` + `--timeout` |
+| **factor eval** | `ic`, `stability`, `compare`, `diff`, `full`, `validate` | `--background` + `--timeout` |
+| **factor** | `agents run`, `perf` | `--background` + `--timeout` |
+| **backtest** | `run`, `batch`, `compare`, `walk-forward` | `--background` + `--timeout` |
+| **timing** | `scan`, `calibrate`, `replay`（`live` 不支持） | `--background` + `--timeout` |
+| **research** | `weekly`, `champion-mine`, `mine`, `mine-eval`, `champions`, `dedup`, `explore`, `validate`, `ensemble`, `ml`, `ga-explore`（run/batch/seeds/backtest/vectorbt）, `full-run` | `--background` + `--timeout` |
+
+### 任务状态查询
+
+```python
+from analysis_v2.pipeline import get_task
+
+handle = get_task("<task_id>")
+print(handle.status)      # PENDING / RUNNING / SUCCEEDED / FAILED
+print(handle.read_logs()) # 捕获的 stdout/stderr
+result = handle.wait(timeout=120)  # 等待完成（阻塞）
+```
+
+### 实现说明
+
+- 后台任务通过子进程隔离执行，kwargs 必须 JSON 可序列化
+- 任务 ID 可用于后续查询和恢复
+- 所有原始参数通过 kwargs 透传，行为与同步模式一致
+- `timing live` 为持续阻塞循环，不支持 `--background`
 
 ---
 

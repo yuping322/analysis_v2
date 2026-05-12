@@ -742,9 +742,6 @@ def run_vectorized_financial(
         symbols = [line.strip() for line in f if line.strip()]
     logger.info("Symbols: %d", len(symbols))
 
-    session = _SDS(base_ds, symbols, end_date="2026-05-09")
-    _DSC.set_data_source(session)
-
     if all_dates:
         dates = []
         for y_dir in sorted((_CF / "factors").iterdir()):
@@ -753,8 +750,15 @@ def run_vectorized_financial(
                     if (d_dir / "factors.parquet").exists():
                         dates.append(d_dir.name)
         dates = [d for d in dates if d >= "2026-04-01"]
+        # Use latest date for session
+        session_date = dates[-1] if dates else "2026-05-09"
     else:
         dates = [date]
+        session_date = date
+
+    logger.info("Session date: %s", session_date)
+    session = _SDS(base_ds, symbols, end_date=session_date)
+    _DSC.set_data_source(session)
 
     logger.info("Dates: %d", len(dates))
 

@@ -1,0 +1,45 @@
+"""v4 联合策略配置"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from analysis_v2.core.config import CACHE_DIR, PROJECT_ROOT
+
+
+@dataclass
+class V4Config:
+    """v2(周级) + v3(天级) 联合择时策略配置。
+
+    Attributes:
+        v2_percentile: v2 周级百分位阈值 (0~1), ≥此值才进入候选。
+        v3_percentile: v3 天级百分位阈值 (0~1), ≥此值才进入候选。
+        top_k: 最终持仓数量。
+        weighting: 权重方案, 'equal' 或 'score_weighted'。
+        min_stocks_after_v2: v2 过滤后最低保留股票数, 防止过滤过严。
+        execution_lag: T+N 执行。
+        v2_factors_dir: v2 周度因子目录, 空则用 v2 默认。
+        v3_factors_dir: v3 天度因子目录, 空则用 v3 默认。
+        v3_models_dir: v3 模型目录, 空则用默认。
+        output_dir: 输出目录。
+    """
+
+    v2_percentile: float = 0.7
+    v3_percentile: float = 0.8
+    top_k: int = 30
+    weighting: str = "equal"
+    min_stocks_after_v2: int = 50
+    execution_lag: int = 1
+
+    # 路径（留空则使用 v2/v3 各自的默认路径）
+    v2_factors_dir: str = ""
+    v3_factors_dir: str = ""
+    v3_models_dir: str = field(
+        default_factory=lambda: str(CACHE_DIR / "ml_models" / "v3")
+    )
+    output_dir: str = field(
+        default_factory=lambda: str(PROJECT_ROOT / "output" / "v4")
+    )
+
+
+DEFAULT_V4_CONFIG = V4Config()

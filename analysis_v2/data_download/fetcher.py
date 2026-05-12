@@ -71,9 +71,9 @@ def _rate_limit():
     with _rate_lock:
         now = time.time()
         wait = _RATE_INTERVAL - (now - _rate_last)
-        if wait > 0:
-            time.sleep(wait)
-        _rate_last = time.time()
+        _rate_last = now + max(wait, 0)
+    if wait > 0:
+        time.sleep(wait)
 
 
 _ALL_TABLES = frozenset(list_tables())
@@ -933,9 +933,9 @@ class DataFetcher:
             batch_size,
         )
 
-        for batch_start in range(0, len(symbols), batch_size):
-            batch = symbols[batch_start : batch_start + batch_size]
-            with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            for batch_start in range(0, len(symbols), batch_size):
+                batch = symbols[batch_start : batch_start + batch_size]
                 future_map = {}
                 for sym in batch:
                     future = pool.submit(
@@ -963,18 +963,18 @@ class DataFetcher:
                         failed += 1
                     done += 1
 
-            elapsed = time.time() - t0
-            total_rows = sum(len(r) for r in all_rows)
-            logger.info(
-                "  %s: [%d/%d] %d rows, %.0fs (%.1f sym/s)%s",
-                table_name,
-                done,
-                len(symbols),
-                total_rows,
-                elapsed,
-                done / elapsed if elapsed > 0 else 0,
-                f", {failed} failed" if failed else "",
-            )
+                elapsed = time.time() - t0
+                total_rows = sum(len(r) for r in all_rows)
+                logger.info(
+                    "  %s: [%d/%d] %d rows, %.0fs (%.1f sym/s)%s",
+                    table_name,
+                    done,
+                    len(symbols),
+                    total_rows,
+                    elapsed,
+                    done / elapsed if elapsed > 0 else 0,
+                    f", {failed} failed" if failed else "",
+                )
 
         if not all_rows:
             return 0

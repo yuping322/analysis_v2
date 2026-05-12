@@ -62,6 +62,7 @@ def winsorize_cross_section(
     df: pd.DataFrame,
     factor_cols: list[str],
     mad_multiplier: float = 5.0,
+    batch_size: int = 0,  # 0 = 一次性处理（向后兼容）
 ) -> pd.DataFrame:
     """按日截面对指定因子列执行 robust winsor（median ± mad_multiplier * MAD）。
 
@@ -104,36 +105,39 @@ def winsorize_cross_section(
         raise ValueError(f"DataFrame 缺少以下列：{missing}")
 
     result = df.copy()
-
-    # 向量化实现：一次处理所有因子，按日期分组
-    # 比逐因子 groupby().transform() 快 ~100x
-    factor_arr = result[numeric_factor_cols].values.astype(float)  # (N, K)
     date_codes, _ = pd.factorize(result["date"], sort=True)
+    unique_dates = np.unique(date_codes)
 
-    for d in np.unique(date_codes):
-        mask = date_codes == d
-        X = factor_arr[mask]  # (n_stocks, K)
+    # 确定批次大小
+    n_factors = len(numeric_factor_cols)
+    if batch_size <= 0 or batch_size >= n_factors:
+        batch_size = n_factors  # 一次性处理
 
-        # 计算每列的 median 和 MAD（忽略 NaN）
-        median = np.nanmedian(X, axis=0)  # (K,)
-        abs_dev = np.abs(X - median)
-        mad = np.nanmedian(abs_dev, axis=0)  # (K,)
+    for start in range(0, n_factors, batch_size):
+        batch_cols = numeric_factor_cols[start:start + batch_size]
+        factor_arr = result[batch_cols].values.astype(float)  # (N, K_batch)
 
-        # 只对 MAD > 0 的列做 clip
-        valid_mad = mad > 0
-        if valid_mad.any():
-            lower = median - mad_multiplier * mad  # (K,)
-            upper = median + mad_multiplier * mad  # (K,)
-            # clip 保留 NaN（np.clip 不改变 NaN）
-            X[:, valid_mad] = np.clip(
-                X[:, valid_mad],
-                lower[valid_mad],
-                upper[valid_mad],
-            )
+        for d in unique_dates:
+            mask = date_codes == d
+            X = factor_arr[mask]
 
-        factor_arr[mask] = X
+            median = np.nanmedian(X, axis=0)
+            abs_dev = np.abs(X - median)
+            mad = np.nanmedian(abs_dev, axis=0)
 
-    result[numeric_factor_cols] = factor_arr
+            valid_mad = mad > 0
+            if valid_mad.any():
+                lower = median - mad_multiplier * mad
+                upper = median + mad_multiplier * mad
+                X[:, valid_mad] = np.clip(
+                    X[:, valid_mad], lower[valid_mad], upper[valid_mad],
+                )
+
+            factor_arr[mask] = X
+
+        result[batch_cols] = factor_arr
+        del factor_arr  # 释放内存
+
     return result
 
 
@@ -181,6 +185,7 @@ def impute_factors(
     factor_family_map: dict[str, str] | None = None,
     industry_col: str = "industry",
     missing_rate_threshold: float = 0.30,
+    batch_size: int = 100,
 ) -> tuple[pd.DataFrame, dict[str, float]]:
     """缺失值填补。
 
@@ -272,79 +277,94 @@ def impute_factors(
     # 财务类因子：先按 (date, industry) 中位数填补，再退化为截面中位数
     # ------------------------------------------------------------------
     if financial_cols:
-        fin_arr = result[financial_cols].values.astype(float)  # (N, K_fin)
+        n_fin = len(financial_cols)
+        fin_batch_size = batch_size if batch_size > 0 else n_fin
         date_codes, _ = pd.factorize(result["date"], sort=True)
+        unique_dates = np.unique(date_codes)
         industry_values = (
             result[industry_col].astype("object").fillna("__missing_industry__").values
             if has_industry
             else None
         )
 
-        for d in np.unique(date_codes):
-            mask = date_codes == d
-            X = fin_arr[mask]  # (n_stocks, K_fin)
+        for start in range(0, n_fin, fin_batch_size):
+            batch_fin = financial_cols[start:start + fin_batch_size]
+            fin_arr = result[batch_fin].values.astype(float)
 
-            if has_industry:
-                industries_d = industry_values[mask]
-                for industry in pd.unique(industries_d):
-                    industry_mask = industries_d == industry
-                    X_ind = X[industry_mask]
-                    industry_medians = np.nanmedian(X_ind, axis=0)
-                    nan_mask_ind = np.isnan(X_ind)
-                    if nan_mask_ind.any():
-                        valid_fill = ~np.isnan(
-                            np.take(industry_medians, np.where(nan_mask_ind)[1])
-                        )
-                        if valid_fill.any():
-                            rows, cols = np.where(nan_mask_ind)
-                            rows = rows[valid_fill]
-                            cols = cols[valid_fill]
-                            X_ind[rows, cols] = industry_medians[cols]
-                        X[industry_mask] = X_ind
+            for d in unique_dates:
+                mask = date_codes == d
+                X = fin_arr[mask]
 
-            # 对剩余 NaN 再用截面中位数填补
-            col_medians = np.nanmedian(X, axis=0)  # (K_fin,)
-            nan_mask = np.isnan(X)
-            if nan_mask.any():
-                valid_fill = ~np.isnan(np.take(col_medians, np.where(nan_mask)[1]))
-                if valid_fill.any():
-                    rows, cols = np.where(nan_mask)
-                    rows = rows[valid_fill]
-                    cols = cols[valid_fill]
-                    X[rows, cols] = col_medians[cols]
-            fin_arr[mask] = X
+                if has_industry:
+                    industries_d = industry_values[mask]
+                    for industry in pd.unique(industries_d):
+                        industry_mask = industries_d == industry
+                        X_ind = X[industry_mask]
+                        industry_medians = np.nanmedian(X_ind, axis=0)
+                        nan_mask_ind = np.isnan(X_ind)
+                        if nan_mask_ind.any():
+                            valid_fill = ~np.isnan(
+                                np.take(industry_medians, np.where(nan_mask_ind)[1])
+                            )
+                            if valid_fill.any():
+                                rows, cols = np.where(nan_mask_ind)
+                                rows = rows[valid_fill]
+                                cols = cols[valid_fill]
+                                X_ind[rows, cols] = industry_medians[cols]
+                            X[industry_mask] = X_ind
 
-        result[financial_cols] = fin_arr
+                # 截面中位数填补剩余 NaN
+                col_medians = np.nanmedian(X, axis=0)
+                nan_mask = np.isnan(X)
+                if nan_mask.any():
+                    valid_fill = ~np.isnan(np.take(col_medians, np.where(nan_mask)[1]))
+                    if valid_fill.any():
+                        rows, cols = np.where(nan_mask)
+                        rows = rows[valid_fill]
+                        cols = cols[valid_fill]
+                        X[rows, cols] = col_medians[cols]
+                fin_arr[mask] = X
+
+            result[batch_fin] = fin_arr
+            del fin_arr
 
     # ------------------------------------------------------------------
     # 微观结构类因子：按股票前推（forward fill）
     # ------------------------------------------------------------------
     if microstructure_cols:
-        # 保存原始索引顺序，排序后前推，再恢复
         original_index = result.index
-        result = result.sort_values(["stock_id", "date"])
-        # 向量化 ffill：对所有微观结构因子同时处理
-        micro_arr = result[microstructure_cols].values.astype(float)
-        stock_codes, _ = pd.factorize(result["stock_id"], sort=False)
-        for s in np.unique(stock_codes):
-            smask = stock_codes == s
-            X_s = micro_arr[smask]  # (n_dates, K_micro)
-            # Forward fill per column
-            for k in range(X_s.shape[1]):
-                col = X_s[:, k]
-                mask_nan = np.isnan(col)
-                if mask_nan.any() and not mask_nan.all():
-                    # Fill forward
-                    idx = np.where(~mask_nan)[0]
-                    for i in range(len(col)):
-                        if mask_nan[i]:
-                            prev = idx[idx < i]
-                            if len(prev) > 0:
-                                col[i] = col[prev[-1]]
-                X_s[:, k] = col
-            micro_arr[smask] = X_s
-        result[microstructure_cols] = micro_arr
-        result = result.loc[original_index]
+        result_sorted = result.sort_values(["stock_id", "date"])
+        stock_codes, _ = pd.factorize(result_sorted["stock_id"], sort=False)
+        unique_stocks = np.unique(stock_codes)
+
+        n_micro = len(microstructure_cols)
+        micro_batch_size = batch_size if batch_size > 0 else n_micro
+
+        for start in range(0, n_micro, micro_batch_size):
+            batch_micro = microstructure_cols[start:start + micro_batch_size]
+            micro_arr = result_sorted[batch_micro].values.astype(float)
+
+            for s in unique_stocks:
+                smask = stock_codes == s
+                X_s = micro_arr[smask]
+                for k in range(X_s.shape[1]):
+                    col = X_s[:, k]
+                    mask_nan = np.isnan(col)
+                    if mask_nan.any() and not mask_nan.all():
+                        idx = np.where(~mask_nan)[0]
+                        for i in range(len(col)):
+                            if mask_nan[i]:
+                                prev = idx[idx < i]
+                                if len(prev) > 0:
+                                    col[i] = col[prev[-1]]
+                    X_s[:, k] = col
+                micro_arr[smask] = X_s
+
+            result_sorted[batch_micro] = micro_arr
+            del micro_arr
+
+        result = result_sorted.loc[original_index]
+        del result_sorted
 
     # ------------------------------------------------------------------
     # 计算缺失率并生成权重字典
@@ -417,6 +437,7 @@ def standardize_factors(
     df: pd.DataFrame,
     factor_cols: list[str],
     eps: float = 1e-8,
+    batch_size: int = 100,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """双轨标准化：rank 表示和 robust zscore 表示。
 
@@ -482,39 +503,46 @@ def standardize_factors(
     df_rank = df.copy()
     df_zscore = df.copy()
 
-    # 向量化实现：一次处理所有因子，按日期分组
-    factor_arr = df[factor_cols].values.astype(float)  # (N, K)
+    # 按行数决定批次大小：默认每批最多处理 100 列
+    n_factors = len(factor_cols)
+    if batch_size <= 0 or batch_size >= n_factors:
+        batch_size = n_factors
+
     date_codes, _ = pd.factorize(df["date"], sort=True)
+    unique_dates = np.unique(date_codes)
 
-    rank_arr = np.full_like(factor_arr, np.nan)
-    zscore_arr = np.full_like(factor_arr, np.nan)
+    for start in range(0, n_factors, batch_size):
+        batch = factor_cols[start:start + batch_size]
+        factor_arr = df[batch].values.astype(float)  # (N, K_batch)
+        rank_arr = np.full_like(factor_arr, np.nan)
+        zscore_arr = np.full_like(factor_arr, np.nan)
 
-    for d in np.unique(date_codes):
-        mask = date_codes == d
-        X = factor_arr[mask]  # (n_stocks, K)
+        for d in unique_dates:
+            mask = date_codes == d
+            X = factor_arr[mask]
 
-        # Rank 表示：rank(x) / (N+1) - 0.5
-        # 使用 scipy.stats.rankdata 向量化处理所有列
-        from scipy.stats import rankdata
+            # Rank 表示
+            from scipy.stats import rankdata
 
-        for k in range(X.shape[1]):
-            col_vals = X[:, k]
-            valid = ~np.isnan(col_vals)
-            n_valid = valid.sum()
-            if n_valid > 0:
-                ranks = rankdata(col_vals[valid], method="average")
-                col_rank = np.full(len(col_vals), np.nan)
-                col_rank[valid] = ranks / (n_valid + 1) - 0.5
-                rank_arr[mask, k] = col_rank
+            for k in range(X.shape[1]):
+                col_vals = X[:, k]
+                valid = ~np.isnan(col_vals)
+                n_valid = valid.sum()
+                if n_valid > 0:
+                    ranks = rankdata(col_vals[valid], method="average")
+                    col_rank = np.full(len(col_vals), np.nan)
+                    col_rank[valid] = ranks / (n_valid + 1) - 0.5
+                    rank_arr[mask, k] = col_rank
 
-        # Robust zscore：(x - median) / (MAD + eps)
-        median = np.nanmedian(X, axis=0)  # (K,)
-        abs_dev = np.abs(X - median)
-        mad = np.nanmedian(abs_dev, axis=0)  # (K,)
-        zscore_arr[mask] = (X - median) / (mad + eps)
+            # Robust zscore
+            median = np.nanmedian(X, axis=0)
+            abs_dev = np.abs(X - median)
+            mad = np.nanmedian(abs_dev, axis=0)
+            zscore_arr[mask] = (X - median) / (mad + eps)
 
-    df_rank[factor_cols] = rank_arr
-    df_zscore[factor_cols] = zscore_arr
+        df_rank[batch] = rank_arr
+        df_zscore[batch] = zscore_arr
+        del factor_arr, rank_arr, zscore_arr
 
     return df_rank, df_zscore
 
@@ -757,11 +785,9 @@ def neutralize_factors(
         # ------------------------------------------------------------------
         if weight_col in group.columns:
             raw_weights = group[weight_col].values.astype(float)
-            # 处理 NaN 权重：用 1.0 替代
             raw_weights = np.where(np.isnan(raw_weights), 1.0, raw_weights)
-            raw_weights = np.maximum(raw_weights, 0.0)  # 确保非负
+            raw_weights = np.maximum(raw_weights, 0.0)
             sqrt_w = np.sqrt(raw_weights)
-            # clip 到 [1st, 99th] 百分位
             p1 = np.percentile(sqrt_w, 1)
             p99 = np.percentile(sqrt_w, 99)
             sqrt_w = np.clip(sqrt_w, p1, p99)
@@ -769,49 +795,51 @@ def neutralize_factors(
             sqrt_w = np.ones(len(group))
 
         # ------------------------------------------------------------------
-        # 确定完整暴露列（用于确定有效行）
+        # 统一构建有效掩码和暴露矩阵（每个日期只做一次）
         # ------------------------------------------------------------------
-        exposure_cols_present = (
-            [industry_col] if industry_col in group.columns else []
-        ) + continuous_exposure_cols
+        # 所有连续暴露均非 NaN 的行
+        valid_exposure = np.ones(len(group), dtype=bool)
+        for col in continuous_exposure_cols:
+            valid_exposure &= ~np.isnan(group[col].values.astype(float))
+
+        if valid_exposure.sum() < 3:
+            # 有效样本太少，所有因子残差设为 NaN
+            for factor in factor_cols:
+                result.loc[group_idx, factor] = np.nan
+            continue
+
+        # 构建暴露矩阵（仅对有效行）
+        valid_group = group.loc[group_idx[valid_exposure]]
+        B, _ = _build_exposure_matrix(
+            valid_group,
+            industry_col=industry_col,
+            ln_mcap_col=ln_mcap_col,
+            beta_col=beta_col,
+            residual_vol_col=residual_vol_col,
+            liquidity_col=liquidity_col,
+            min_industry_size=min_industry_size,
+        )
+        w_valid = sqrt_w[valid_exposure]
 
         # ------------------------------------------------------------------
-        # 对每个因子单独回归（使用同一组联合风险暴露）
+        # 对每个因子单独回归（共享暴露矩阵）
         # ------------------------------------------------------------------
         for factor in factor_cols:
             y_full = group[factor].values.astype(float)
 
-            # 确定有效行：因子和所有连续暴露均非 NaN
-            # 行业列允许有值（字符串），不检查 NaN
-            valid_mask = ~np.isnan(y_full)
-            for col in continuous_exposure_cols:
-                valid_mask &= ~np.isnan(group[col].values.astype(float))
+            # 有效行 = 因子非 NaN AND 暴露有效
+            valid_mask = valid_exposure & ~np.isnan(y_full)
 
             if valid_mask.sum() < 3:
-                # 有效样本太少，残差设为 NaN
                 result.loc[group_idx, factor] = np.nan
                 continue
 
-            # 提取有效子集
-            valid_group = group.loc[group_idx[valid_mask]]
             y_valid = y_full[valid_mask]
-            w_valid = sqrt_w[valid_mask]
-
-            # 构建暴露矩阵（仅对有效行）
-            B, _ = _build_exposure_matrix(
-                valid_group,
-                industry_col=industry_col,
-                ln_mcap_col=ln_mcap_col,
-                beta_col=beta_col,
-                residual_vol_col=residual_vol_col,
-                liquidity_col=liquidity_col,
-                min_industry_size=min_industry_size,
-            )
+            w_factor = w_valid[valid_exposure & ~np.isnan(y_full)]
 
             # WLS + ridge 回归，得到残差
-            residuals = _wls_ridge_residual(y_valid, B, w_valid, ridge_alpha)
+            residuals = _wls_ridge_residual(y_valid, B, w_factor, ridge_alpha)
 
-            # 写回结果：有效行填入残差，无效行保持 NaN
             neu_values = np.full(len(group), np.nan)
             neu_values[valid_mask] = residuals
             result.loc[group_idx, factor] = neu_values

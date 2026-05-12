@@ -31,6 +31,8 @@ class DataConfig(BaseModel):
     market_dir: str = str(
         PROJECT_ROOT / "data_cache" / "market_data" / "daily" / "stock_daily"
     )
+    start_date: str | None = None
+    end_date: str | None = None
 
 
 class EvalConfig(BaseModel):

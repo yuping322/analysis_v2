@@ -167,9 +167,13 @@ def single_factor_backtest(
         )
         stats = pf.stats()
 
-    returns = pf.returns()
-    if isinstance(returns, pd.DataFrame):
-        returns = returns.sum(axis=1)
+    # Compute portfolio-level returns from equity curve, NOT pf.returns().
+    # pf.returns() for multi-column portfolios gives per-asset returns; summing
+    # them inflates the scale (500 stocks × 0.1% = 50% "return") and breaks
+    # period-breakdown compounding, rolling metrics, and benchmark comparison.
+    returns = equity.pct_change().fillna(0)
+    # Also annotate the return series so downstream consumers can inspect it.
+    returns.name = "portfolio_return"
 
     core_metrics = _extract_core_metrics(stats, returns)
     # vectorbt 1.0.0: stats["Total Trades"] is PER-COLUMN average for

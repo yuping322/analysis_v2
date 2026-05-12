@@ -200,13 +200,15 @@ class EvaluationEngine:
 
         # 2. 加载数据
         t_start = time.time()
-        if close_panel is None:
-            logger.info("Loading close panel ...")
-            close_panel = self.loader.load_close_panel()
-            logger.info("Close panel: %s", close_panel.shape)
-
         start = getattr(self.config.data, "start_date", None)
         end = getattr(self.config.data, "end_date", None)
+        if close_panel is None:
+            logger.info("Loading close panel ...")
+            close_panel = self.loader.load_close_panel(
+                start_date=start,
+                end_date=end,
+            )
+            logger.info("Close panel: %s", close_panel.shape)
 
         logger.info("Loading %d factor panels ...", len(factor_names))
         factor_panels = self.loader.load_factor_panels(

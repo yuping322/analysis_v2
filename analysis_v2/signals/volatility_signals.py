@@ -430,24 +430,20 @@ class TailRiskSignal(SignalBase):
                 continue
 
             if ret < -self.std_mult * std:
-                lookahead = min(i + self.reversal_lookback + 1, len(df))
-                future_returns = daily_returns.iloc[i + 1 : lookahead]
-                if len(future_returns) > 0 and future_returns.mean() > 0:
-                    strength = min(abs(ret) / (self.std_mult * std), 1.0)
-                    signals.append(
-                        {
-                            "date": date,
-                            "type": "tail_reversal",
-                            "direction": "buy",
-                            "strength": strength,
-                            "metadata": {
-                                "return": ret,
-                                "std": std,
-                                "z_score": ret / std,
-                                "future_mean_return": future_returns.mean(),
-                            },
-                        }
-                    )
+                strength = min(abs(ret) / (self.std_mult * std), 1.0)
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "tail_reversal",
+                        "direction": "buy",
+                        "strength": strength,
+                        "metadata": {
+                            "return": ret,
+                            "std": std,
+                            "z_score": ret / std,
+                        },
+                    }
+                )
 
         return pd.DataFrame(signals)
 

@@ -225,10 +225,10 @@ def main():
     pd.DataFrame([{
         "model": k,
         "scheme": sk,
-        "ann_return": r[sk]["ann"],
-        "sharpe": r[sk]["sharpe"],
-        "max_dd": r[sk]["dd"],
-        "win_rate": r[sk]["win"],
+        "ann_return": res[sk]["ann"],
+        "sharpe": res[sk]["sharpe"],
+        "max_dd": res[sk]["dd"],
+        "win_rate": res[sk]["win"],
     } for k, res in all_results.items() for sk in ["top30_bottom30_ew", "top10_bottom10_ew", "rank_weighted_ls"] if sk in res]).to_csv(out / "summary.csv", index=False)
 
     logger.info("Saved to %s/", out)

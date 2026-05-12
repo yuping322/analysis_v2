@@ -31,16 +31,18 @@
 
 ## 概览
 
+> 商业 CSV 共 273 列：261 因子列 + 12 非因子列（instrument, trade_date, OHLCV×6, is_suspended, is_st, risk_flag, future_return_1d）
+
 | | 商业数据源 | 我方 |
 |---|---|---|
-| 因子总数 | 255 | ~1500 (含 Alpha101/191, Qlib 等) |
+| 因子总数 | 261 | ~1500 (含 Alpha101/191, Qlib 等) |
 | 直接同名映射 | 209 | 209 |
 | 语义等价映射 | 13 | 13 |
-| 商业独有 (原) | 33 | — |
+| 商业独有 (原) | 39 | — |
 | 商业独有 (已补齐) | 25 | 25 |
-| 商业独有 (仍缺) | 8 | — |
+| 商业独有 (仍缺) | 14 | — |
 | 我方独有 | — | ~1250 |
-| **对齐后可覆盖** | **242 (94.9%)** | — |
+| **对齐后可覆盖** | **247 (94.6%)** | — |
 
 ### 已知限制
 
@@ -672,11 +674,10 @@ RES_VOL           = 0.74×daily_std + 0.16×cumulative_range + 0.10×historical_
 
 以下因子在当前代码审计后**仍确认缺少**（既无注册也无等价实现）：
 
-### 7.1 需额外数据源 (4个)
+### 7.1 需额外数据源 (3个)
 
 | 因子名 | 公式 | 优先级 | 缺什么 |
 |---|---|---|---|
-| `is_limit` | 涨跌停标记 (0/1) | 中 | 涨跌停列表数据库 |
 | `long_term_debt_to_asset_ratio` | 长期负债/总资产（可能与 long_debt 重复） | 低 | 确认是否语义重复 |
 | `total_asset_turnover_rate` (comm_only版) | 与 asset_turnover_ttm 重复 | 低 | 商业源重复列 |
 | `net_operating_cash_flow_coverage` (comm_only版) | 经营CF/总负债 | 低 | 已注册风格品质模块，确认输出 |
@@ -696,9 +697,32 @@ RES_VOL           = 0.74×daily_std + 0.16×cumulative_range + 0.10×historical_
 
 | 因子名 | 公式 | 优先级 | 实现路径 |
 |---|---|---|---|
-| `is_limit` | `1.0` if trade_date in limit_list else `0.0` | 中 | 需涨跌停数据表，代码已预留 (`missing_factors.py:is_limit`) |
+| `is_limit` | 见下方 A股涨跌停判断逻辑 | 中 | 无需外部数据库，从日线 OHLCV + 股票代码即可计算 |
 | `margin_stability` | `mean(毛利率_N年) / std(毛利率_N年)` | 低 | 已注册 (`style_quality.py`)，需 >=8年 季度数据 |
 | `cash_earnings_to_price_ratio` | `经营CF_TTM / market_cap` | 低 | 已注册 (`financial_ratios_extra.py`)，确认 pipeline 是否计算 |
+
+#### `is_limit` 实现逻辑
+
+不需要涨跌停列表数据库，直接根据 A股涨跌停规则从日线行情推算：
+
+```
+涨停阈值 (limit_up_pct) 按板块:
+  - 主板 (60xxxx 上海, 00xxxx 深圳): 10%
+  - 创业板 (300xxx, 301xxx):      20%
+  - 科创板 (688xxx, 689xxx):      20%
+  - ST/*ST (名称含 ST):            5%
+  - 北交所 (83/87/43xxxx):        30%
+
+跌停阈值 = -limit_up_pct（创业板/科创板无跌停限制则设为-inf，或视商业源定义）
+
+is_limit = 1.0 if (close - prev_close) / prev_close >= limit_up_pct       # 涨停
+         OR (close - prev_close) / prev_close <= limit_down_pct           # 跌停（可选）
+         else 0.0
+```
+
+**数据依赖**: 日线 `close`, `prev_close`(或 `close.shift(1)`) + 股票代码前缀 + ST 标记（可从 `name` 字段判断）。
+
+> **注意**: 北交所 30% 阈值在 2023-09-08 前为 30%，需确认商业源覆盖的日期范围。主板注册制后前 5 日无涨跌幅限制的新股需特殊处理（上市日期 < 6 交易日时排除）。
 
 ---
 
@@ -726,12 +750,12 @@ RES_VOL           = 0.74×daily_std + 0.16×cumulative_range + 0.10×historical_
 |---|---|---|---|
 | **直接映射 (同名或大小写差异)** | 209 | 209 | — |
 | **语义映射 (名称不同含义相同)** | 13 | 10 | 3个已升为直接映射 |
-| **商业独有 (已补齐)** | 0 | 20 | ← 20个 `comm_only` 已实现 |
-| **商业独有 (仍缺)** | 33 | 13 | 含3个真正需补 + 7个重复列 + 3个低优先 |
+| **商业独有 (已补齐)** | 0 | 25 | ← 25个 `comm_only` 已实现 |
+| **商业独有 (仍缺)** | 39 | 14 | 含 section 7.1(3需额外数据) + 7.2(6重复) + 7.3(3真需补) + 2(OHLCV统计待对齐) |
 | **商业源重复列** | 1 | 7 | 增加的为 ledger 记账因子名重复 |
 | **我方独有** | ~808 | ~1250 | 含 barra, style_quality, style_growth 新因子 |
 
-**对齐后可覆盖**: 商业源 255 因子中 **242 个 (94.9%)** 可在我方复现。
+**对齐后可覆盖**: 商业 CSV 273 列（261 因子）中 **247 个 (94.6%)** 可在我方复现。
 
 ---
 

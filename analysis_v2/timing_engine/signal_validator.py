@@ -144,7 +144,7 @@ class CalibrationEntry:
     hit_rate_1: float
     hit_rate_5: float
     n_events: int
-    sharp_1: float
+    sharpe_1: float
     overall_avg_ret_1: float
     percentile_results: dict[str, dict] = field(default_factory=dict)
 
@@ -478,7 +478,7 @@ class SignalValidator:
             elif r.is_anti_predictive:
                 anti += 1
             lines.append(
-                f"  {name:<28s} {r.optimal_percentile:>7.0%} {r.hit_rate_1:>7.1%} {r.n_events:>7d} {r.sharp_1:>7.3f} {label:>10s}"
+                f"  {name:<28s} {r.optimal_percentile:>7.0%} {r.hit_rate_1:>7.1%} {r.n_events:>7d} {r.sharpe_1:>7.3f} {label:>10s}"
             )
         lines.append("")
         lines.append(
@@ -551,7 +551,7 @@ class SignalValidator:
                 hit_rate_1=best["hit_rate_1"],
                 hit_rate_5=best["hit_rate_5"],
                 n_events=best["n"],
-                sharp_1=best["sharpe_1"],
+                sharpe_1=best["sharpe_1"],
                 overall_avg_ret_1=best["avg_ret_1"],
                 percentile_results=pct_results,
             )

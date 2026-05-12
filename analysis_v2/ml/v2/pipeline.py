@@ -59,12 +59,14 @@ class PipelineConfig:
     # L1: Preprocessing
     mad_multiplier: float = 5.0
     missing_rate_threshold: float = 0.30
+    preprocess_batch_size: int = 100  # L1 分块大小，0 = 不限制
 
     # L2: Family mapping (frozen)
     use_family_map: dict = field(default_factory=lambda: FAMILY_MAP)
 
     # L3: Intra-family synthesis
     intra_family_method: str = "stack"  # "equal_rank" | "ridge" | "pc1" | "stack"
+    max_pca_features: int = 100  # ridge/pc1 自动 PCA 降维阈值
 
     # L4: Cross-family synthesis
     alpha_reg_grid: list[float] = field(
@@ -170,7 +172,9 @@ class WeakFactorPipelineV2:
 
         # Step 1: Winsorization
         df_winsor = winsorize_cross_section(
-            df, factor_cols, mad_multiplier=self.config.mad_multiplier
+            df, factor_cols,
+            mad_multiplier=self.config.mad_multiplier,
+            batch_size=self.config.preprocess_batch_size,
         )
         logger.info("[L1.1] Winsorization 完成")
 
@@ -179,6 +183,7 @@ class WeakFactorPipelineV2:
             df_winsor,
             factor_cols,
             missing_rate_threshold=self.config.missing_rate_threshold,
+            batch_size=self.config.preprocess_batch_size,
         )
         logger.info(
             "[L1.2] Imputation 完成，%d 个因子降权（缺失率 > %.1f%%）",
@@ -187,7 +192,10 @@ class WeakFactorPipelineV2:
         )
 
         # Step 3: Standardization (use rank representation)
-        df_rank, df_zscore = standardize_factors(df_imputed, factor_cols)
+        df_rank, df_zscore = standardize_factors(
+            df_imputed, factor_cols,
+            batch_size=self.config.preprocess_batch_size,
+        )
         logger.info("[L1.3] Standardization 完成（双轨：rank + zscore）")
 
         # Use rank representation for downstream (more robust)
@@ -231,9 +239,13 @@ class WeakFactorPipelineV2:
                     test_block=self.config.test_block,
                     step=self.config.step,
                     embargo=self.config.embargo,
+                    max_pca_features=self.config.max_pca_features,
                 )
             elif self.config.intra_family_method == "pc1":
-                family_score = pc1_score_with_sign_anchor(df_clean, available_factors)
+                family_score = pc1_score_with_sign_anchor(
+                    df_clean, available_factors,
+                    max_pca_features=self.config.max_pca_features,
+                )
             elif self.config.intra_family_method == "stack":
                 eq_score = equal_rank_score(df_clean, available_factors)
                 ridge_score = ridge_family_score(
@@ -244,11 +256,13 @@ class WeakFactorPipelineV2:
                     test_block=self.config.test_block,
                     step=self.config.step,
                     embargo=self.config.embargo,
+                    max_pca_features=self.config.max_pca_features,
                 )
                 pc1_score = pc1_score_with_sign_anchor(
                     df_clean,
                     available_factors,
                     anchor_score=eq_score,
+                    max_pca_features=self.config.max_pca_features,
                 )
                 family_score = stack_family_scores_oof(
                     eq_score,

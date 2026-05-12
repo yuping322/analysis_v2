@@ -162,7 +162,7 @@ def normalize_date_str(date: str | pd.Timestamp | datetime | None) -> str:
         return None
     ts = normalize_date(date)
     if ts is None:
-        return datetime.now().strftime("%Y-%m-%d")
+        raise ValueError(f"无法解析日期格式: {date!r}")
     return ts.strftime("%Y-%m-%d")
 
 

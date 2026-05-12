@@ -581,7 +581,7 @@ def run_calibrate(args):
                 "hit_rate_1": entry.hit_rate_1,
                 "n_events": entry.n_events,
                 "optimal_percentile": entry.optimal_percentile,
-                "sharpe_1": entry.sharp_1,
+                "sharpe_1": entry.sharpe_1,
             }
         else:
             cal_data[name] = {"hit_rate_1": 0.5, "n_events": 0}

@@ -18,31 +18,31 @@
    `analysis-v2 data meta list-providers`
 
 2. **拉取行情/财务等（按场景选 `--type`）**
-   - 日线：`analysis-v2 data fetch --type daily --symbols 600000.SH --start 2025-01-02 --end 2025-01-20`
+   - 日线：`analysis-v2 data fetch --type daily --symbols 600000.SH --start 2025-01-02 --end 2025-01-20 [--background]`
    - 估值 / 财务 / 指数 / 资金流：`--type valuation|financial|index|moneyflow`（其余参数同上）
    - 适配器抽样连通：`analysis-v2 data fetch --test`（**可能因网络/代理极慢**，未纳入默认审计）
 
-3. **数据质量（可选）**
-   `analysis-v2 data qa quality`
-   `analysis-v2 data qa validate --mode daily`
-   `analysis-v2 data qa compare --symbol 600000.SH --count 5`
-   `analysis-v2 data qa spot-check --mode quick`
-   `analysis-v2 data qa scan --latest-only`
+3. **数据质量（可选，均支持 `--background`）**
+   `analysis-v2 data qa quality [--background]`
+   `analysis-v2 data qa validate --mode daily [--background]`
+   `analysis-v2 data qa compare --symbol 600000.SH --count 5 [--background]`
+   `analysis-v2 data qa spot-check --mode quick [--background]`
+   `analysis-v2 data qa scan --latest-only [--background]`
 
 4. **因子：注册发现、离线计算、表达式、API/时序**
    `analysis-v2 factor list --categories`
    `analysis-v2 factor list --status` / `--cache` / `--audit`
-   `analysis-v2 factor compute run --date YYYY-MM-DD --symbols 600000.SH --fast`
-   `analysis-v2 factor compute pool` · `composite` · `recompute` · `backfill`（见 `factor compute --help`）
+   `analysis-v2 factor compute run --date YYYY-MM-DD --symbols 600000.SH --fast [--background]`
+   `analysis-v2 factor compute pool` · `composite` · `recompute` · `backfill`（加 `--background` 后台提交，见 `factor compute --help`）
    `analysis-v2 factor compute expr functions`
    `analysis-v2 factor compute expr compile "MA(CLOSE,5) / MA(CLOSE,10) - 1"`
    `analysis-v2 factor compute api --symbols 600000.SH --factors rsi_14 --start ... --end ...`
    `analysis-v2 factor compute series --name rsi_14 --symbol 600000.SH --end ... --count 5`
 
 5. **因子评测**
-   `analysis-v2 factor eval ic --factors rsi_14 --start ... --end ... --quick`
-   `analysis-v2 factor eval stability`
-   `analysis-v2 factor eval validate --check-type default|comprehensive|mapping|...`（见 `--help`）
+   `analysis-v2 factor eval ic --factors rsi_14 --start ... --end ... --quick [--background]`
+   `analysis-v2 factor eval stability [--background]`
+   `analysis-v2 factor eval validate --check-type default|comprehensive|mapping|... [--background]`（见 `--help`）
    `analysis-v2 factor eval compare <日期...>`
    `analysis-v2 factor eval diff --dates ...` 或 `--all`
    `analysis-v2 factor eval full`（重，见环境变量 `CLI_AUDIT_FULL_COMPARE`）
@@ -53,21 +53,21 @@
    `analysis-v2 signal scan --symbol 600000.SH --name rsi_signal --end ...`
 
 7. **回测与风控**
-   - 单因子：`analysis-v2 backtest run --factor rsi_14 --symbols 600000.SH --start ... --end ...`
+   - 单因子：`analysis-v2 backtest run --factor rsi_14 --symbols 600000.SH --start ... --end ... [--background]`
      - 注意：CLI 中 `--output-dir` **默认** 为 `data_cache/temp`（见 `backtest run --help`），与部分错误提示里的 `data_cache/temp/backtest` 不一定一致；若要与风险/可视化子命令约定路径统一，请 **显式** `--output-dir data_cache/temp/backtest`。
-   - 批量 / 对比 / 步进：`backtest batch` · `compare` · `walk-forward`
+   - 批量 / 对比 / 步进：`backtest batch` · `compare` · `walk-forward`（均支持 `--background`）
    - 组合优化：`backtest optimize --method mean_variance|risk_parity|black_litterman --returns <csv>`
    - 风控：`backtest risk volatility|drawdown|size|benchmark --returns <csv 或 result json>`
    - 持仓分析：`backtest analyze --holdings <csv>`
    - 策略列表：`backtest strategy --list`
 
 8. **择时引擎**
-   `timing scan` · `timing live` · `timing calibrate` · `timing golden` · `timing replay`
+   `timing scan [--background]` · `timing live`（持续阻塞，不支持后台） · `timing calibrate [--background]` · `timing golden` · `timing replay [--background]`
 
 9. **研究与报告**
-   `research weekly` · `research explore` · `research validate` · `research ensemble` · `research ml`
-   `research champion-mine` · `research champions-sync` · `research mine` · `research mine-eval` · `research champions` · `research dedup`
-   `research full-run` · `research tear-sheet` · `research report`
+   `research weekly [--background]` · `research explore [--background]` · `research validate [--background]` · `research ensemble [--background]` · `research ml [--background]`
+   `research champion-mine [--background]` · `research champions-sync` · `research mine [--background]` · `research mine-eval [--background]` · `research champions [--background]` · `research dedup [--background]`
+   `research full-run [--background]` · `research tear-sheet` · `research report`
 
 10. **可视化**
     `analysis-v2 viz chart equity-curve --input <result.json> --output out.png [--factor ...]`
@@ -91,6 +91,58 @@ analysis-v2 research    {weekly,champion-mine,champions-sync,mine,mine-eval,cham
 analysis-v2 viz         {chart {equity-curve,ic,ic-distribution,radar,correlation,group-returns,rolling}}
 analysis-v2 audit       {run}
 ```
+
+## Pipeline 后台任务（`--background` 支持）
+
+所有长时间运行的 CLI 命令均支持 `--background` 标志，将任务提交到 Pipeline 子系统异步执行，不阻塞终端。
+
+### 使用方式
+
+在任意支持的命令后加 `--background`：
+
+```bash
+# 同步（终端等待）
+analysis-v2 factor compute run --date 2025-01-15 --symbols 600000.SH --fast
+
+# 后台提交（立即返回 task_id）
+analysis-v2 factor compute run --date 2025-01-15 --symbols 600000.SH --fast --background
+# 输出: Task submitted: <task_id>
+```
+
+### 支持的域名
+
+| 域 | 支持 `--background` 的子命令 |
+|------|------------------------------|
+| `data` | `fetch`, `staged`, `phase1`, `phase2`, `backfill`, `qa quality`, `qa validate`, `qa compare`, `qa spot-check`, `qa scan` |
+| `factor compute` | `run`, `recompute`, `pool`, `composite`, `backfill`（所有 `--mode`） |
+| `factor eval` | `ic`, `stability`, `compare`, `diff`, `full`, `validate`（所有 `--check-type`） |
+| `factor agents` | `run` |
+| `factor perf` | `perf` |
+| `backtest` | `run`, `batch`, `compare`, `walk-forward` |
+| `timing` | `scan`, `calibrate`, `replay`（`live` 为持续循环，不支持） |
+| `research` | `weekly`, `champion-mine`, `mine`, `mine-eval`, `champions`（含回测路径）, `dedup`, `explore`, `validate`, `ensemble`, `ml`, `ga-explore`（run/batch/seeds/backtest/vectorbt）, `full-run` |
+
+### 可选的超时控制
+
+```bash
+# 指定超时（秒），默认 7200（2 小时）
+analysis-v2 backtest run --factor rsi_14 --symbols 600000.SH --start 2025-01-01 --end 2025-03-01 --background --timeout 3600
+```
+
+### 任务状态查询
+
+提交后可通过 Pipeline API 查询状态：
+
+```python
+from analysis_v2.pipeline import get_task
+
+handle = get_task("<task_id>")
+print(handle.status)      # PENDING / RUNNING / SUCCEEDED / FAILED
+print(handle.read_logs()) # 已捕获的 stdout/stderr
+result = handle.wait(timeout=120)  # 等待完成
+```
+
+> **注意**：`--background` 通过子进程隔离执行，kwargs 必须 JSON 可序列化（不支持 DataFrame 等对象）。所有原参数通过 kwargs 透传，行为与同步模式一致。
 
 ## 自动化并发审计（真实耗时 / 退出码）
 

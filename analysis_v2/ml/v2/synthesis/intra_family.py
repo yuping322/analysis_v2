@@ -6,6 +6,36 @@ import numpy as np
 import pandas as pd
 
 
+def _pca_preprocess(
+    arr: np.ndarray,
+    n_components: int = 50,
+) -> np.ndarray:
+    """PCA 预降维：将高维因子矩阵降维到 n_components 主成分。
+
+    当因子数量远大于有效信号数量时，PCA 可以：
+    1. 降低 ridge 回归的矩阵尺寸（O(F³) → O(n_components³)）
+    2. 去除冗余噪声，提升 PC1 的稳定性
+    3. 减少内存占用
+
+    Parameters
+    ----------
+    arr : np.ndarray, shape (N, F)
+        原始因子值（含 NaN）。
+    n_components : int
+        保留的主成分数量，默认 50。
+
+    Returns
+    -------
+    np.ndarray, shape (N, n_components)
+        降维后的主成分得分。
+    """
+    arr_centered = arr - np.nanmean(arr, axis=0)
+    arr_clean = np.nan_to_num(arr_centered, nan=0.0)
+    U, S, Vt = np.linalg.svd(arr_clean, full_matrices=False)
+    k = min(n_components, len(S))
+    return U[:, :k] * S[:k]
+
+
 def _ridge_predict(
     X_train: np.ndarray,
     y_train: np.ndarray,
@@ -85,6 +115,7 @@ def ridge_family_score(
     step: int = 4,
     embargo: int = 1,
     alpha: float = 1.0,
+    max_pca_features: int = 100,
 ) -> pd.Series:
     """Rolling ridge OOF prediction for family score.
 
@@ -151,6 +182,24 @@ def ridge_family_score(
         y_train = train_df[label_col].fillna(0).values
         X_test = test_df[factor_cols].fillna(0).values
 
+        # PCA 预降维：当因子数超过阈值时自动降维
+        use_pca = (max_pca_features > 0 and X_train.shape[1] > max_pca_features)
+        if use_pca:
+            n_components = min(max_pca_features, X_train.shape[0])
+            # 在训练集上拟合 PCA
+            train_mean = np.nanmean(X_train, axis=0)
+            X_train_pca = _pca_preprocess(X_train, n_components)
+            # Transform 测试集
+            X_test_centered = X_test - train_mean
+            X_test_clean = np.nan_to_num(X_test_centered, nan=0.0)
+            # 用训练集的 Vt 矩阵 transform 测试集
+            train_centered = X_train - train_mean
+            train_clean = np.nan_to_num(train_centered, nan=0.0)
+            _, _, Vt = np.linalg.svd(train_clean, full_matrices=False)
+            k = min(n_components, Vt.shape[0])
+            X_train = X_train_pca
+            X_test = X_test_clean @ Vt[:k, :].T
+
         if len(X_train) < 10:
             train_end += step
             continue
@@ -185,6 +234,7 @@ def pc1_score_with_sign_anchor(
     eigenvalue_ratio_threshold: float = 1.5,
     cross_period_corr_threshold: float = 0.7,
     min_periods: int = 5,
+    max_pca_features: int = 100,
 ) -> pd.Series:
     """PC1 score with sign anchoring and instability handling.
 
@@ -233,6 +283,14 @@ def pc1_score_with_sign_anchor(
             continue
 
         X = cross_section[factor_cols].values
+
+        # PCA 预降维：当因子数超过阈值时自动降维
+        use_pca = (max_pca_features > 0 and X.shape[1] > max_pca_features)
+        if use_pca:
+            n_components = min(max_pca_features, X.shape[0])
+            X_centered_pca = X - X.mean(axis=0)
+            X_clean_pca = np.nan_to_num(X_centered_pca, nan=0.0)
+            X = _pca_preprocess(X, n_components)
 
         # Standardize per cross-section
         X_centered = X - X.mean(axis=0)
