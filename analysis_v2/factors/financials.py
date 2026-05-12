@@ -1964,11 +1964,11 @@ class NetAssetGrowthRateFactor(FactorBase):
 class NetAssetPerShareFactor(FactorBase):
     name = "net_asset_per_share"
     category = "financial"
-    description = "每股净资产 = (归属母公司所有者权益合计 - 其他权益工具) / 总股本"
+    description = "每股净资产 = 归属母公司所有者权益合计 / 总股本"
     detail = (
-        "数据来源：资产负债表 (balance: equity_parent/other_equity_instruments)、利润表或资产负债表 (total_shares)\n"
-        "构造/计算方法：\n1. 归母净资产 = 归属母公司所有者权益合计 - 其他权益工具\n2. 每股净资产 = 归母净资产 / 总股本\n3. 优先取归属母公司所有者权益(equity_parent)，回退到股东权益合计(total_equity)\n"
-        "经济含义：每股归属于母公司的净资产（扣除其他权益工具后）\n"
+        "数据来源：资产负债表 (balance: equity_parent)、利润表或资产负债表 (total_shares)\n"
+        "构造/计算方法：\n1. 归母净资产 = 归属母公司所有者权益合计\n2. 每股净资产 = 归母净资产 / 总股本\n3. 归属母公司所有者权益合计已扣除其他权益工具，无需二次扣除\n"
+        "经济含义：每股归属于母公司的净资产\n"
         "符号处理/解读：值越高每股净资产越厚实，是股价的安全垫\n"
         "缺失处理：归属母公司所有者权益或总股本缺失时返回空序列\n"
         "使用场景/局限：用于评估企业每股内含价值，是市净率(PB)的基础"
@@ -1995,9 +1995,6 @@ class NetAssetPerShareFactor(FactorBase):
                 "归属母公司所有者权益合计",
             ],
         )
-        other_equity_instruments = _get_col(
-            balance, ["other_equity_instruments", "其他权益工具"]
-        )
 
         if parent_equity is None:
             parent_equity = _get_col(
@@ -2007,12 +2004,6 @@ class NetAssetPerShareFactor(FactorBase):
             return pd.Series(dtype=float)
 
         nav = parent_equity.copy()
-        if other_equity_instruments is not None:
-            common_idx = nav.index.intersection(other_equity_instruments.index)
-            if len(common_idx) > 0:
-                nav.loc[common_idx] = (
-                    nav.loc[common_idx] - other_equity_instruments.loc[common_idx]
-                )
 
         total_shares = _get_total_shares(income, balance)
         if total_shares is None:

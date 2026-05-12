@@ -95,7 +95,16 @@ def _build_output(args):
 # ═══ Commands ════════════════════════════════════════════════
 
 
-def _cmd_scan(args: argparse.Namespace) -> int:
+def _run_scan_impl(**kwargs) -> int:
+    """Run timing scan from kwargs (for --background support)."""
+    import argparse
+
+    ns = argparse.Namespace(**kwargs)
+    return _cmd_scan_internal(ns)
+
+
+def _cmd_scan_internal(args: argparse.Namespace) -> int:
+    """Timing scan (shared impl for sync and background paths)."""
     try:
         from analysis_v2.timing_engine.engine import TimingEngine
         from analysis_v2.timing_engine.formatter import OutputFormatter
@@ -178,6 +187,29 @@ def _cmd_scan(args: argparse.Namespace) -> int:
         return 1
 
 
+def _cmd_scan(args: argparse.Namespace) -> int:
+    if getattr(args, "background", False):
+        from analysis_v2.pipeline import submit_callable
+
+        task_id = submit_callable(
+            name="timing:scan",
+            fn=_run_scan_impl,
+            kwargs={
+                "symbols": args.symbols,
+                "symbol": args.symbol,
+                "date": args.date,
+                "scan_type": args.scan_type,
+                "positions": args.positions,
+                "pairs": args.pairs,
+                "json": getattr(args, "json", False),
+            },
+            timeout=getattr(args, "timeout", 7200),
+        )
+        print(f"Task submitted: {task_id}")
+        return 0
+    return _cmd_scan_internal(args)
+
+
 def _cmd_live(args: argparse.Namespace) -> int:
     from analysis_v2.data.abstract_data_source import DataSourceContext
     from analysis_v2.timing_engine.config import LiveConfig, ScheduleConfig
@@ -233,7 +265,8 @@ def _cmd_live(args: argparse.Namespace) -> int:
     return 0
 
 
-def _cmd_calibrate(args: argparse.Namespace) -> int:
+def _run_calibrate_impl(**kwargs) -> int:
+    """Run calibration from kwargs (for --background support)."""
     print("Starting calibration...")
     import sys
 
@@ -247,16 +280,43 @@ def _cmd_calibrate(args: argparse.Namespace) -> int:
             level=logging.INFO, format="%(asctime)s [%(name)s] %(message)s"
         )
         run_pipeline(
-            symbol=args.symbol, days=args.days, quick=args.quick, output_dir=args.output
+            symbol=kwargs.get("symbol", "000001"),
+            days=kwargs.get("days", 20),
+            quick=kwargs.get("quick", False),
+            output_dir=kwargs.get("output"),
         )
         return 0
     except KeyboardInterrupt:
         print("\nCalibration interrupted by user")
         return 1
     except Exception as e:
-        logger.error("Calibration failed: %s", e)
         print(f"Error: {e}")
         return 1
+
+
+def _cmd_calibrate(args: argparse.Namespace) -> int:
+    if getattr(args, "background", False):
+        from analysis_v2.pipeline import submit_callable
+
+        task_id = submit_callable(
+            name="timing:calibrate",
+            fn=_run_calibrate_impl,
+            kwargs={
+                "symbol": args.symbol,
+                "days": args.days,
+                "quick": args.quick,
+                "output": args.output,
+            },
+            timeout=getattr(args, "timeout", 7200),
+        )
+        print(f"Task submitted: {task_id}")
+        return 0
+    return _run_calibrate_impl(
+        symbol=args.symbol,
+        days=args.days,
+        quick=args.quick,
+        output=args.output,
+    )
 
 
 def _cmd_golden(args: argparse.Namespace) -> int:
@@ -291,20 +351,23 @@ def _cmd_golden(args: argparse.Namespace) -> int:
         return 1
 
 
-def _cmd_replay(args: argparse.Namespace) -> int:
+def _run_replay_impl(**kwargs) -> int:
+    """Run replay from kwargs (for --background support)."""
     try:
         from analysis_v2.timing_engine.replay_verifier import ReplayVerifier
 
-        symbol = args.symbol or "000001.SZ"
-        date_str = (args.date or date.today().isoformat()).replace("-", "")
+        from datetime import date as _date
 
-        verifier = ReplayVerifier(symbol, date_str, max_ticks=args.max_ticks)
+        symbol = kwargs.get("symbol") or "000001.SZ"
+        date_str = (kwargs.get("date") or _date.today().isoformat()).replace("-", "")
+
+        verifier = ReplayVerifier(symbol, date_str, max_ticks=kwargs.get("max_ticks", 800))
         verifier.run_baseline()
         verifier.run_replay()
         report = verifier.compare()
         verifier.print_report(report)
 
-        if args.json:
+        if kwargs.get("json", False):
             import json
 
             print(
@@ -328,9 +391,33 @@ def _cmd_replay(args: argparse.Namespace) -> int:
         print(f"Error: timing_engine.replay_verifier not available: {e}")
         return 1
     except Exception as e:
-        logger.error("Replay failed: %s", e)
         print(f"Error: {e}")
         return 1
+
+
+def _cmd_replay(args: argparse.Namespace) -> int:
+    if getattr(args, "background", False):
+        from analysis_v2.pipeline import submit_callable
+
+        task_id = submit_callable(
+            name="timing:replay",
+            fn=_run_replay_impl,
+            kwargs={
+                "symbol": args.symbol,
+                "date": args.date,
+                "max_ticks": args.max_ticks,
+                "json": getattr(args, "json", False),
+            },
+            timeout=getattr(args, "timeout", 7200),
+        )
+        print(f"Task submitted: {task_id}")
+        return 0
+    return _run_replay_impl(
+        symbol=args.symbol,
+        date=args.date,
+        max_ticks=args.max_ticks,
+        json=getattr(args, "json", False),
+    )
 
 
 # ═══ Register ═══════════════════════════════════════════════
@@ -352,6 +439,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     ps.add_argument("--positions", type=str, help='持仓 "sym:price:qty,..."')
     ps.add_argument("--pairs", type=str, help='共振对 "sig_a+sig_b,..."')
     ps.add_argument("--json", action="store_true")
+    ps.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
+    ps.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
     ps.set_defaults(handler=_cmd_scan)
 
     pl = sub.add_parser("live", help="持续扫描（实盘）")
@@ -375,6 +464,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pc.add_argument("--days", type=int, default=20, help="采集天数")
     pc.add_argument("--quick", action="store_true", help="快速测试 (5天)")
     pc.add_argument("--output", default=str(TEMP_CALIBRATION_DIR), help="输出目录")
+    pc.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
+    pc.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
     pc.set_defaults(handler=_cmd_calibrate)
 
     pg = sub.add_parser(
@@ -401,4 +492,6 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pr.add_argument("--date", type=str, help="日期 YYYY-MM-DD")
     pr.add_argument("--max-ticks", type=int, default=800)
     pr.add_argument("--json", action="store_true")
+    pr.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
+    pr.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
     pr.set_defaults(handler=_cmd_replay)

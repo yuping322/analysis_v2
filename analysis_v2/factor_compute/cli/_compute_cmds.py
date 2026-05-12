@@ -12,7 +12,20 @@ logger = logging.getLogger(__name__)
 # ═══ compute run ═════════════════════════════════════════════
 
 
-def _cmd_compute(args: argparse.Namespace) -> int:
+def _run_compute_impl(
+    date: str | None = None,
+    start: str | None = None,
+    end: str | None = None,
+    symbols: str | None = None,
+    scope: str | None = None,
+    isolate: bool = False,
+    fast: bool = False,
+    force: bool = False,
+    hot_update: bool = False,
+    retries: int = 0,
+    data_dir: str | None = None,
+) -> int:
+    """Run factor computation (extracted for --background support)."""
     try:
         from analysis_v2.core.config import CACHE_DIR
         from analysis_v2.data.abstract_data_source import DataSourceContext
@@ -26,26 +39,23 @@ def _cmd_compute(args: argparse.Namespace) -> int:
             resolve_symbol_scope,
         )
 
-        data_dir = str(args.data_dir or CACHE_DIR / "market_data")
+        data_dir = str(data_dir or CACHE_DIR / "market_data")
         init_data_source(data_dir)
 
-        if args.scope:
-            symbols = resolve_symbol_scope(args.scope)
-        elif args.symbols:
-            symbols = [s.strip() for s in args.symbols.split(",")]
+        if scope:
+            symbols_resolved = resolve_symbol_scope(scope)
+        elif symbols:
+            symbols_resolved = [s.strip() for s in symbols.split(",")]
         else:
-            symbols = get_commercial_symbols()
-        if not symbols:
+            symbols_resolved = get_commercial_symbols()
+        if not symbols_resolved:
             logger.error("No symbols resolved")
             return 1
 
-        isolate = getattr(args, "isolate", False)
-        fast = getattr(args, "fast", False)
-
-        if args.date:
-            dates = [args.date]
-        elif args.start and args.end:
-            dates = _generate_date_range(args.start, args.end)
+        if date:
+            dates = [date]
+        elif start and end:
+            dates = _generate_date_range(start, end)
         else:
             ds = DataSourceContext.get_data_source()
             cal = ds.get_trading_calendar(count=1)
@@ -57,24 +67,18 @@ def _cmd_compute(args: argparse.Namespace) -> int:
 
         if isolate:
             result = compute_isolated(
-                dates,
-                symbols,
-                force=args.force,
-                data_dir=data_dir,
-                hot_update=args.hot_update,
+                dates, symbols_resolved, force=force,
+                data_dir=data_dir, hot_update=hot_update,
             )
         elif fast:
-            result = compute_batch_fast(dates, symbols)
+            result = compute_batch_fast(dates, symbols_resolved)
         else:
             success = 0
-            for date in dates:
+            for dt in dates:
                 res = compute_factors(
-                    date,
-                    symbols,
-                    force=args.force,
-                    data_dir=data_dir,
-                    hot_update=args.hot_update,
-                    retries=args.retries,
+                    dt, symbols_resolved, force=force,
+                    data_dir=data_dir, hot_update=hot_update,
+                    retries=retries,
                 )
                 if res["status"] == "success":
                     success += 1
@@ -92,10 +96,58 @@ def _cmd_compute(args: argparse.Namespace) -> int:
         return 1
 
 
+def _cmd_compute(args: argparse.Namespace) -> int:
+    if getattr(args, "background", False):
+        from analysis_v2.pipeline import submit_callable
+
+        kwargs = {
+            "date": args.date,
+            "start": args.start,
+            "end": args.end,
+            "symbols": args.symbols,
+            "scope": args.scope,
+            "isolate": getattr(args, "isolate", False),
+            "fast": getattr(args, "fast", False),
+            "force": args.force,
+            "hot_update": args.hot_update,
+            "retries": args.retries,
+            "data_dir": args.data_dir,
+        }
+        label = args.date or f"{args.start}_{args.end}" if args.start else "auto"
+        task_id = submit_callable(
+            name=f"compute:{label}",
+            fn=_run_compute_impl,
+            kwargs=kwargs,
+            timeout=getattr(args, "timeout", 7200),
+        )
+        print(f"Task submitted: {task_id}")
+        return 0
+
+    return _run_compute_impl(
+        date=args.date, start=args.start, end=args.end,
+        symbols=args.symbols, scope=args.scope,
+        isolate=getattr(args, "isolate", False),
+        fast=getattr(args, "fast", False),
+        force=args.force, hot_update=args.hot_update,
+        retries=args.retries, data_dir=args.data_dir,
+    )
+
+
 # ═══ recompute ══════════════════════════════════════════════
 
 
-def _cmd_recompute(args: argparse.Namespace) -> int:
+def _run_recompute_impl(
+    start_date: str = "2022-06-01",
+    end_date: str = "2026-05-04",
+    workers: int = 4,
+    force: bool = False,
+    min_days: int = 300,
+    symbols: list[str] | None = None,
+    limit_dates: int = 0,
+    skip_alpha: bool = False,
+    max_symbols: int = 0,
+) -> int:
+    """Run factor recompute (extracted for --background support)."""
     try:
         from analysis_v2.factor_compute.recompute import run_recompute
     except ImportError as e:
@@ -103,15 +155,15 @@ def _cmd_recompute(args: argparse.Namespace) -> int:
         return 1
 
     result = run_recompute(
-        start_date=args.start_date,
-        end_date=args.end_date,
-        workers=args.workers,
-        force=args.force,
-        min_days=args.min_days,
-        symbols=args.symbols,
-        limit_dates=args.limit_dates,
-        skip_alpha=args.skip_alpha,
-        max_symbols=args.max_symbols,
+        start_date=start_date,
+        end_date=end_date,
+        workers=workers,
+        force=force,
+        min_days=min_days,
+        symbols=symbols,
+        limit_dates=limit_dates,
+        skip_alpha=skip_alpha,
+        max_symbols=max_symbols,
     )
     print(
         f"Recompute done: {result.get('success', 0)} dates ok, {result.get('error', 0)} errors"
@@ -119,10 +171,51 @@ def _cmd_recompute(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_recompute(args: argparse.Namespace) -> int:
+    if getattr(args, "background", False):
+        from analysis_v2.pipeline import submit_callable
+
+        kwargs = {
+            "start_date": args.start_date,
+            "end_date": args.end_date,
+            "workers": args.workers,
+            "force": args.force,
+            "min_days": args.min_days,
+            "symbols": args.symbols,
+            "limit_dates": args.limit_dates,
+            "skip_alpha": args.skip_alpha,
+            "max_symbols": args.max_symbols,
+        }
+        task_id = submit_callable(
+            name=f"recompute:{args.start_date}_{args.end_date}",
+            fn=_run_recompute_impl,
+            kwargs=kwargs,
+            timeout=getattr(args, "timeout", 7200),
+        )
+        print(f"Task submitted: {task_id}")
+        return 0
+
+    return _run_recompute_impl(
+        start_date=args.start_date, end_date=args.end_date,
+        workers=args.workers, force=args.force,
+        min_days=args.min_days, symbols=args.symbols,
+        limit_dates=args.limit_dates, skip_alpha=args.skip_alpha,
+        max_symbols=args.max_symbols,
+    )
+
+
 # ═══ pool ════════════════════════════════════════════════════
 
 
-def _cmd_pool(args: argparse.Namespace) -> int:
+def _run_pool_impl(
+    cache_dir: str = "data_cache",
+    start: str = "2025-05-01",
+    end: str = "2026-04-30",
+    min_dates: int = 20,
+    min_stocks: int = 50,
+    output_dir: str | None = None,
+) -> int:
+    """Run factor pool evaluation (extracted for --background support)."""
     try:
         from analysis_v2.factor_compute.pool import run_factor_pool
     except ImportError as e:
@@ -130,8 +223,8 @@ def _cmd_pool(args: argparse.Namespace) -> int:
         return 1
 
     result = run_factor_pool(
-        args.cache_dir, args.start, args.end, args.min_dates, args.min_stocks,
-        output_dir=args.output_dir,
+        cache_dir, start, end, min_dates, min_stocks,
+        output_dir=output_dir,
     )
     print(f"\nFactor pool done: {len(result)} factors evaluated")
     print(f"  Positive IC_IR: {(result.ic_ir > 0).sum()}")
@@ -139,10 +232,46 @@ def _cmd_pool(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_pool(args: argparse.Namespace) -> int:
+    if getattr(args, "background", False):
+        from analysis_v2.pipeline import submit_callable
+
+        kwargs = {
+            "cache_dir": args.cache_dir,
+            "start": args.start,
+            "end": args.end,
+            "min_dates": args.min_dates,
+            "min_stocks": args.min_stocks,
+            "output_dir": args.output_dir,
+        }
+        task_id = submit_callable(
+            name="factor-pool",
+            fn=_run_pool_impl,
+            kwargs=kwargs,
+            timeout=getattr(args, "timeout", 7200),
+        )
+        print(f"Task submitted: {task_id}")
+        return 0
+
+    return _run_pool_impl(
+        cache_dir=args.cache_dir, start=args.start, end=args.end,
+        min_dates=args.min_dates, min_stocks=args.min_stocks,
+        output_dir=args.output_dir,
+    )
+
+
 # ═══ composite ═══════════════════════════════════════════════
 
 
-def _cmd_composite(args: argparse.Namespace) -> int:
+def _run_composite_impl(
+    cache_dir: str = "data_cache",
+    start: str = "2025-05-01",
+    end: str = "2026-04-30",
+    icir_threshold: float = 0.1,
+    corr_threshold: float = 0.5,
+    max_factors: int = 30,
+) -> int:
+    """Run composite research (extracted for --background support)."""
     try:
         from analysis_v2.evaluation.composite import run_composite_research
     except ImportError as e:
@@ -150,15 +279,38 @@ def _cmd_composite(args: argparse.Namespace) -> int:
         return 1
 
     run_composite_research(
-        args.cache_dir,
-        args.start,
-        args.end,
-        args.icir_threshold,
-        args.corr_threshold,
-        max_k=args.max_factors,
+        cache_dir, start, end, icir_threshold, corr_threshold, max_k=max_factors,
     )
     print("\nComposite research complete.")
     return 0
+
+
+def _cmd_composite(args: argparse.Namespace) -> int:
+    if getattr(args, "background", False):
+        from analysis_v2.pipeline import submit_callable
+
+        kwargs = {
+            "cache_dir": args.cache_dir,
+            "start": args.start,
+            "end": args.end,
+            "icir_threshold": args.icir_threshold,
+            "corr_threshold": args.corr_threshold,
+            "max_factors": args.max_factors,
+        }
+        task_id = submit_callable(
+            name="factor-composite",
+            fn=_run_composite_impl,
+            kwargs=kwargs,
+            timeout=getattr(args, "timeout", 7200),
+        )
+        print(f"Task submitted: {task_id}")
+        return 0
+
+    return _run_composite_impl(
+        cache_dir=args.cache_dir, start=args.start, end=args.end,
+        icir_threshold=args.icir_threshold, corr_threshold=args.corr_threshold,
+        max_factors=args.max_factors,
+    )
 
 
 # ═══ expr ═══════════════════════════════════════════════════
@@ -255,6 +407,8 @@ def register(sub: argparse._SubParsersAction) -> None:
     pcr.add_argument("--force", action="store_true")
     pcr.add_argument("--hot-update", action="store_true")
     pcr.add_argument("--retries", type=int, default=0, help="失败重试次数 (0=不重试)")
+    pcr.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
+    pcr.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
     pcr.set_defaults(handler=_cmd_compute)
 
     # ── recompute ────────────────────────────────────────────
@@ -268,6 +422,8 @@ def register(sub: argparse._SubParsersAction) -> None:
     pcrr.add_argument("--limit-dates", type=int, default=0)
     pcrr.add_argument("--skip-alpha", action="store_true")
     pcrr.add_argument("--max-symbols", type=int, default=0)
+    pcrr.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
+    pcrr.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
     pcrr.set_defaults(handler=_cmd_recompute)
 
     # ── pool ─────────────────────────────────────────────────
@@ -278,6 +434,8 @@ def register(sub: argparse._SubParsersAction) -> None:
     pcp.add_argument("--min-dates", type=int, default=20)
     pcp.add_argument("--min-stocks", type=int, default=50)
     pcp.add_argument("--output-dir", type=str, help="输出目录（默认 evaluation_results/factor_pool_scan/）")
+    pcp.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
+    pcp.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
     pcp.set_defaults(handler=_cmd_pool)
 
     # ── composite ────────────────────────────────────────────
@@ -288,6 +446,8 @@ def register(sub: argparse._SubParsersAction) -> None:
     pcc.add_argument("--icir-threshold", type=float, default=0.1)
     pcc.add_argument("--corr-threshold", type=float, default=0.5)
     pcc.add_argument("--max-factors", type=int, default=30)
+    pcc.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
+    pcc.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
     pcc.set_defaults(handler=_cmd_composite)
 
     # ── backfill ─────────────────────────────────────────────
@@ -314,6 +474,8 @@ def register(sub: argparse._SubParsersAction) -> None:
     pcb.add_argument(
         "--retries", type=int, default=0, help="每日期失败重试次数 (0=不重试)"
     )
+    pcb.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
+    pcb.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
     from ._backfill_cmds import _cmd_backfill_dispatch
 
     pcb.set_defaults(handler=_cmd_backfill_dispatch)

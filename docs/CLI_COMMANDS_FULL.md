@@ -32,7 +32,7 @@ positional arguments:
   {factor,audit,data,signal,backtest,timing,research,viz}
     factor              因子管理：列出/计算/评估/验证/回填
     audit               并发 CLI 审计/自检工具（Layer 3 新 Pipeline 抽象）
-    data                数据相关命令：[meta] 发现 | [fetch] 拉数 | [qa] 质量
+    data                数据相关命令：[meta] 发现 | [fetch] 拉数 | [qa] 质量 | [staged] 分阶段 | [phase1/2] 批量 | [backfill] 回填
     signal              信号检测：列出/检测/扫描信号
     backtest            回测/组合/风控/策略
     timing              择时引擎：扫描/实盘/校准/回放
@@ -240,7 +240,7 @@ usage: analysis-v2 backtest [-h] [--json] [--verbose]
 
 ```
 usage: analysis-v2 backtest run [-h] --factor FACTOR [--symbols SYMBOLS]
-                                [--start START] [--end END]
+                                [--pool POOL] [--start START] [--end END]
                                 [--benchmark BENCHMARK]
                                 [--n-quantiles N_QUANTILES]
                                 [--direction {long,short,both}]
@@ -253,6 +253,8 @@ usage: analysis-v2 backtest run [-h] --factor FACTOR [--symbols SYMBOLS]
 ```
 usage: analysis-v2 backtest risk [-h] [--returns RETURNS]
                                  [--benchmark-csv BENCHMARK]
+                                 [--win-rate WIN_RATE] [--avg-win AVG_WIN]
+                                 [--avg-loss AVG_LOSS]
                                  {volatility,drawdown,size,benchmark}
 
   volatility          波动率分析
@@ -309,13 +311,14 @@ usage: analysis-v2 timing golden [-h] [--input INPUT] [--output OUTPUT]
 
 ```
 usage: analysis-v2 research [-h] [--json]
-                            {weekly,champion-mine,champions-sync,mine,champions,dedup,tear-sheet,report,explore,validate,ensemble,ml,ga-explore,full-run}
+                            {weekly,champion-mine,champions-sync,mine,mine-eval,champions,dedup,tear-sheet,report,explore,validate,ensemble,ml,ga-explore,full-run}
                             ...
 
   weekly              周度因子研究管道 (pool->composite->报告)
   champion-mine       [NEW] GA挖掘→去重→注册到FactorRegistry (全自动闭环)
   champions-sync      [NEW] 手动同步 ChampionRegistry → FactorRegistry
   mine                运行因子挖掘 (旧版)
+  mine-eval           评估因子表达式文件（IC分析 + Evaluator + 可选回测）
   champions           列出冠军因子，或对其执行回测
   dedup               因子去重 (IC相关性)
   tear-sheet          生成因子 Tear Sheet
@@ -385,6 +388,7 @@ Pipeline 结构（3 Stage）：
 - `analysis-v2 data staged` — 分阶段下载数据（覆盖所有主要表）
 - `analysis-v2 data phase1` — Tushare 分批下载（指数/月K线/事件/ETF/集合竞价）
 - `analysis-v2 data phase2` — Lixinger 分批下载（宏观/股东/备份表）
+- `analysis-v2 data backfill --dry-run` — 回填因子 parquet 的缺失列（--dry-run 预览）
 
 ### Factor（Layer 1）
 - `analysis-v2 factor list --categories` — 按分类列出所有因子（34类，800+ 因子）
@@ -443,6 +447,7 @@ Pipeline 结构（3 Stage）：
 - `analysis-v2 research champion-mine --symbols 300 --population 30 --generations 5` — GA挖掘→注册
 - `analysis-v2 research champions-sync --file ...` — 同步 ChampionRegistry
 - `analysis-v2 research mine --population 30 --generations 5 --top 5` — 因子挖掘（旧版）
+- `analysis-v2 research mine-eval --factor-file FILE --start YYYY-MM-DD --end YYYY-MM-DD` — 评估因子表达式文件
 - `analysis-v2 research champions --top 5` — 列出冠军因子
 - `analysis-v2 research dedup --threshold 0.8 --date YYYY-MM-DD` — 因子去重
 - `analysis-v2 research tear-sheet --factor rsi_14 --start ... --end ... --output ...` — Tear Sheet

@@ -1,7 +1,7 @@
 # Analysis V2 命令大全（全流程）
 
 > 基于当前仓库 CLI 结构整理，并补充 **2026-05-11** 在本机一次 **10 线程并发** 抽样跑通记录。
-> 历史示例见 [`CLI_COMMANDS_EXAMPLES.md`](CLI_COMMANDS_EXAMPLES.md)（部分子命令层级已迁移，以本文与 `analysis-v2 <域> --help` 为准）。
+> 完整命令参考见 [`CLI_COMMANDS_FULL.md`](CLI_COMMANDS_FULL.md)（部分子命令层级已迁移，以本文与 `analysis-v2 <域> --help` 为准）。
 
 ## 快速开始
 
@@ -66,7 +66,7 @@
 
 9. **研究与报告**
    `research weekly` · `research explore` · `research validate` · `research ensemble` · `research ml`
-   `research champion-mine` · `research champions-sync` · `research mine` · `research champions` · `research dedup`
+   `research champion-mine` · `research champions-sync` · `research mine` · `research mine-eval` · `research champions` · `research dedup`
    `research full-run` · `research tear-sheet` · `research report`
 
 10. **可视化**
@@ -80,14 +80,14 @@
 ## 子命令树（速查）
 
 ```
-analysis-v2 data        {meta,fetch,staged,phase1,phase2,qa}
+analysis-v2 data        {meta,fetch,staged,phase1,phase2,qa,backfill}
     meta {list-sources,list-providers}
     qa {quality,validate,compare,spot-check,scan}
 analysis-v2 factor      {compute {run,recompute,pool,composite,backfill,api,series,expr}, eval, list, agents, perf, audit}
 analysis-v2 signal      {list,detect,scan}
 analysis-v2 backtest    {run,batch,compare,walk-forward,optimize,analyze,risk {volatility,drawdown,size,benchmark},strategy}
 analysis-v2 timing      {scan,live,calibrate,golden,replay}
-analysis-v2 research    {weekly,champion-mine,champions-sync,mine,champions,dedup,tear-sheet,report,explore,validate,ensemble,ml,ga-explore,full-run}
+analysis-v2 research    {weekly,champion-mine,champions-sync,mine,mine-eval,champions,dedup,tear-sheet,report,explore,validate,ensemble,ml,ga-explore,full-run}
 analysis-v2 viz         {chart {equity-curve,ic,ic-distribution,radar,correlation,group-returns,rolling}}
 analysis-v2 audit       {run}
 ```
@@ -288,7 +288,7 @@ Champion factors (top 5):
 CLI 层为**薄适配器**，业务逻辑在 Layer 1-2：
 
 ```
-Layer 0  core, data, data_download, indicators, factors
+Layer 0  core, data, data_download
 Layer 1  factors, evaluation, indicators
 Layer 2  signals, factor_compute, backtesting, timing_engine
 Layer 3  cli_commands/, pipeline/, visualization/, mining, ml
@@ -302,16 +302,16 @@ CLI 只做：解析参数 → 调用 Layer 1-2 函数 → 格式化输出
 
 ---
 
-## 已知问题汇总
+## 已知问题
 
-| # | 问题 | 状态 |
-|---|------|------|
-| 1 | eastmoney API 受代理影响偶发超时，数据自动降级到其他 adapter | 网络依赖，持续监控 |
-| 2 | THSQuant 需要 `thsquant-api-executor.js`（Node.js 模块） | 不可用时不阻塞其他 adapter |
-| 3 | JoinQuant 需要 `jqdatasdk` | 不可用时不阻塞其他 adapter |
-| 4 | `timing calibrate` 需要约 100s（含分钟级数据采集） | 预期行为 |
-| 5 | `factor eval stability` / `factor eval full` 等长耗时命令需加 `--include-slow` | 可选扩展 |
-| 6 | `timing replay` 需要 `mootdx` | 已通过 `uv pip install mootdx` 解决 |
+| 问题 | 状态 |
+|------|------|
+| eastmoney API 受代理影响偶发超时，数据自动降级到其他 adapter | 网络依赖，持续监控 |
+| THSQuant 需要 `thsquant-api-executor.js`（Node.js 模块） | 不可用时不阻塞 |
+| JoinQuant 需要 `jqdatasdk` | 不可用时不阻塞 |
+| `timing calibrate` 需要约 100s（含分钟级数据采集） | 预期行为 |
+| `factor eval stability` / `factor eval full` 等长耗时命令需加 `--include-slow` | 可选扩展 |
+| `Rolling std` 在常数价格返回 0 而非 NaN（`ml/v3/factors/price_volume_factors.py`） | 待修复 P1 |
 
 ---
 

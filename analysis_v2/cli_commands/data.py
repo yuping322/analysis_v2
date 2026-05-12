@@ -102,10 +102,8 @@ def _cmd_list_providers(args: argparse.Namespace) -> int:
         return 1
 
 
-def _cmd_fetch(args: argparse.Namespace) -> int:
-    if getattr(args, "test", False):
-        return _cmd_test_common(args)
-
+def _cmd_fetch_internal(args: argparse.Namespace) -> int:
+    """Fetch data (shared impl for sync and background paths)."""
     if not args.type or not args.symbols:
         print("Error: --type and --symbols are required (unless using --test)")
         return 1
@@ -201,6 +199,40 @@ def _cmd_fetch(args: argparse.Namespace) -> int:
         return 1
 
 
+def _run_fetch_impl(**kwargs) -> int:
+    """Run data fetch from kwargs (for --background support)."""
+    import argparse
+
+    ns = argparse.Namespace(**kwargs)
+    return _cmd_fetch_internal(ns)
+
+
+def _cmd_fetch(args: argparse.Namespace) -> int:
+    if getattr(args, "test", False):
+        return _cmd_test_common(args)
+
+    if getattr(args, "background", False):
+        from analysis_v2.pipeline import submit_callable
+
+        task_id = submit_callable(
+            name="data:fetch",
+            fn=_run_fetch_impl,
+            kwargs={
+                "type": args.type,
+                "symbols": args.symbols,
+                "source": getattr(args, "source", "auto"),
+                "start": args.start,
+                "end": args.end,
+                "timeout": getattr(args, "timeout", None),
+                "json": getattr(args, "json", False),
+            },
+            timeout=getattr(args, "timeout", 7200) or 7200,
+        )
+        print(f"Task submitted: {task_id}")
+        return 0
+    return _cmd_fetch_internal(args)
+
+
 def _cmd_test_common(args: argparse.Namespace) -> int:
     """Run connectivity test for all data adapters."""
     try:
@@ -252,15 +284,15 @@ def _cmd_test_common(args: argparse.Namespace) -> int:
         return 1
 
 
-def _cmd_quality(args: argparse.Namespace) -> int:
-    """Five-dimension data quality scorecard."""
+def _run_quality_impl(**kwargs) -> int:
+    """Run quality report from kwargs (for --background support)."""
     try:
         from analysis_v2.data_quality.score import generate_quality_report
 
         report = generate_quality_report(
-            samples=args.samples,
-            output_dir=args.output_dir,
-            no_cache=args.no_cache,
+            samples=kwargs.get("samples", 10),
+            output_dir=kwargs.get("output_dir"),
+            no_cache=kwargs.get("no_cache", False),
         )
         print(report)
         return 0
@@ -274,15 +306,39 @@ def _cmd_quality(args: argparse.Namespace) -> int:
         return 1
 
 
-def _cmd_validate(args: argparse.Namespace) -> int:
-    """Scheduled data quality validation."""
+def _cmd_quality(args: argparse.Namespace) -> int:
+    """Five-dimension data quality scorecard."""
+    if getattr(args, "background", False):
+        from analysis_v2.pipeline import submit_callable
+
+        task_id = submit_callable(
+            name="data:quality",
+            fn=_run_quality_impl,
+            kwargs={
+                "samples": args.samples,
+                "output_dir": args.output_dir,
+                "no_cache": args.no_cache,
+            },
+            timeout=getattr(args, "timeout", 7200),
+        )
+        print(f"Task submitted: {task_id}")
+        return 0
+    return _run_quality_impl(
+        samples=args.samples,
+        output_dir=args.output_dir,
+        no_cache=args.no_cache,
+    )
+
+
+def _run_validation_impl(**kwargs) -> int:
+    """Run validation from kwargs (for --background support)."""
     try:
         from analysis_v2.data_quality.validation import run_validation
 
         result = run_validation(
-            mode=args.mode,
-            output_dir=args.output_dir,
-            no_cache=args.no_cache,
+            mode=kwargs.get("mode", "daily"),
+            output_dir=kwargs.get("output_dir"),
+            no_cache=kwargs.get("no_cache", False),
         )
         print(f"Validation done: {result}")
         return 0
@@ -294,20 +350,44 @@ def _cmd_validate(args: argparse.Namespace) -> int:
         return 1
 
 
-def _cmd_compare(args: argparse.Namespace) -> int:
-    """Multi-source cross-comparison."""
+def _cmd_validate(args: argparse.Namespace) -> int:
+    """Scheduled data quality validation."""
+    if getattr(args, "background", False):
+        from analysis_v2.pipeline import submit_callable
+
+        task_id = submit_callable(
+            name="data:validate",
+            fn=_run_validation_impl,
+            kwargs={
+                "mode": args.mode,
+                "output_dir": args.output_dir,
+                "no_cache": args.no_cache,
+            },
+            timeout=getattr(args, "timeout", 7200),
+        )
+        print(f"Task submitted: {task_id}")
+        return 0
+    return _run_validation_impl(
+        mode=args.mode,
+        output_dir=args.output_dir,
+        no_cache=args.no_cache,
+    )
+
+
+def _run_compare_impl(**kwargs) -> int:
+    """Run multi-source comparison from kwargs (for --background support)."""
     try:
         from analysis_v2.data_quality.compare import compare_sources_cli
 
         summaries = compare_sources_cli(
-            method=args.method,
-            symbol=args.symbol,
-            sources=args.sources,
-            start_date=args.start_date,
-            end_date=args.end_date,
-            count=args.count,
-            adjust=args.adjust,
-            output_dir=args.output_dir,
+            method=kwargs.get("method", "stock_daily"),
+            symbol=kwargs.get("symbol", "000001.SZ"),
+            sources=kwargs.get("sources", ""),
+            start_date=kwargs.get("start_date", ""),
+            end_date=kwargs.get("end_date", ""),
+            count=kwargs.get("count"),
+            adjust=kwargs.get("adjust", "qfq"),
+            output_dir=kwargs.get("output_dir"),
         )
         print(f"Compare done: {len(summaries)} symbols checked")
         return 0
@@ -319,17 +399,51 @@ def _cmd_compare(args: argparse.Namespace) -> int:
         return 1
 
 
-def _cmd_spot_check(args: argparse.Namespace) -> int:
-    """Random spot-check of data quality."""
+def _cmd_compare(args: argparse.Namespace) -> int:
+    """Multi-source cross-comparison."""
+    if getattr(args, "background", False):
+        from analysis_v2.pipeline import submit_callable
+
+        task_id = submit_callable(
+            name="data:compare",
+            fn=_run_compare_impl,
+            kwargs={
+                "method": args.method,
+                "symbol": args.symbol,
+                "sources": args.sources,
+                "start_date": args.start_date,
+                "end_date": args.end_date,
+                "count": args.count,
+                "adjust": args.adjust,
+                "output_dir": args.output_dir,
+            },
+            timeout=getattr(args, "timeout", 7200),
+        )
+        print(f"Task submitted: {task_id}")
+        return 0
+    return _run_compare_impl(
+        method=args.method,
+        symbol=args.symbol,
+        sources=args.sources,
+        start_date=args.start_date,
+        end_date=args.end_date,
+        count=args.count,
+        adjust=args.adjust,
+        output_dir=args.output_dir,
+    )
+
+
+def _run_spot_check_impl(**kwargs) -> int:
+    """Run spot check from kwargs (for --background support)."""
     try:
         from analysis_v2.data_quality.spot_check import run_spot_check
 
         report = run_spot_check(
-            mode=args.mode,
-            date=args.date,
-            samples=args.samples,
-            sources=args.sources,
-            output_dir=args.output_dir,
+            mode=kwargs.get("mode", "quick"),
+            date=kwargs.get("date"),
+            samples=kwargs.get("samples", 10),
+            sources=kwargs.get("sources"),
+            output_dir=kwargs.get("output_dir"),
         )
         print(report)
         return 0
@@ -341,8 +455,36 @@ def _cmd_spot_check(args: argparse.Namespace) -> int:
         return 1
 
 
-def _cmd_scan(args: argparse.Namespace) -> int:
-    """Scan null rates across all tables or a specific table."""
+def _cmd_spot_check(args: argparse.Namespace) -> int:
+    """Random spot-check of data quality."""
+    if getattr(args, "background", False):
+        from analysis_v2.pipeline import submit_callable
+
+        task_id = submit_callable(
+            name="data:spot-check",
+            fn=_run_spot_check_impl,
+            kwargs={
+                "mode": args.mode,
+                "date": args.date,
+                "samples": args.samples,
+                "sources": args.sources,
+                "output_dir": args.output_dir,
+            },
+            timeout=getattr(args, "timeout", 7200),
+        )
+        print(f"Task submitted: {task_id}")
+        return 0
+    return _run_spot_check_impl(
+        mode=args.mode,
+        date=args.date,
+        samples=args.samples,
+        sources=args.sources,
+        output_dir=args.output_dir,
+    )
+
+
+def _cmd_scan_internal(args: argparse.Namespace) -> int:
+    """Scan null rates (shared impl for sync and background paths)."""
     try:
         import sys
 
@@ -366,8 +508,37 @@ def _cmd_scan(args: argparse.Namespace) -> int:
         return 1
 
 
-def _cmd_staged(args: argparse.Namespace) -> int:
-    """分阶段下载数据：每阶段独立配置 table/symbols/workers/日期范围"""
+def _run_scan_impl(**kwargs) -> int:
+    """Run data scan from kwargs (for --background support)."""
+    import argparse
+
+    ns = argparse.Namespace(**kwargs)
+    return _cmd_scan_internal(ns)
+
+
+def _cmd_scan(args: argparse.Namespace) -> int:
+    """Scan null rates across all tables or a specific table."""
+    if getattr(args, "background", False):
+        from analysis_v2.pipeline import submit_callable
+
+        task_id = submit_callable(
+            name="data:scan",
+            fn=_run_scan_impl,
+            kwargs={
+                "table": args.table,
+                "layer": args.layer,
+                "latest_only": args.latest_only,
+                "json": getattr(args, "json", False),
+            },
+            timeout=getattr(args, "timeout", 7200),
+        )
+        print(f"Task submitted: {task_id}")
+        return 0
+    return _cmd_scan_internal(args)
+
+
+def _cmd_staged_internal(args: argparse.Namespace) -> int:
+    """分阶段下载数据（shared impl for sync and background paths）"""
     try:
         from analysis_v2.data_download.fetcher import DataFetcher, _default_staged_plan
     except ImportError:
@@ -406,8 +577,34 @@ def _cmd_staged(args: argparse.Namespace) -> int:
     return 0 if fail == 0 else 1
 
 
-def _cmd_phase1(args: argparse.Namespace) -> int:
-    """Phase 1: Tushare 分批下载（指数/月K线/事件/ETF/集合竞价）"""
+def _run_staged_impl(**kwargs) -> int:
+    """Run staged download from kwargs (for --background support)."""
+    import argparse
+
+    ns = argparse.Namespace(**kwargs)
+    return _cmd_staged_internal(ns)
+
+
+def _cmd_staged(args: argparse.Namespace) -> int:
+    """分阶段下载数据：每阶段独立配置 table/symbols/workers/日期范围"""
+    if getattr(args, "background", False):
+        from analysis_v2.pipeline import submit_callable
+
+        task_id = submit_callable(
+            name="data:staged",
+            fn=_run_staged_impl,
+            kwargs={
+                "dry_run": args.dry_run,
+            },
+            timeout=getattr(args, "timeout", 7200),
+        )
+        print(f"Task submitted: {task_id}")
+        return 0
+    return _cmd_staged_internal(args)
+
+
+def _cmd_phase1_internal(args: argparse.Namespace) -> int:
+    """Phase 1: Tushare 分批下载（shared impl for sync and background paths）"""
     from datetime import datetime as _dt
 
     today = _dt.now().strftime("%Y-%m-%d")
@@ -528,8 +725,39 @@ def _cmd_phase1(args: argparse.Namespace) -> int:
     return 0
 
 
-def _cmd_phase2(args: argparse.Namespace) -> int:
-    """Phase 2: Lixinger 分批下载（宏观/股东/备份表）"""
+def _run_phase1_impl(**kwargs) -> int:
+    """Run phase1 from kwargs (for --background support)."""
+    import argparse
+
+    ns = argparse.Namespace(**kwargs)
+    return _cmd_phase1_internal(ns)
+
+
+def _cmd_phase1(args: argparse.Namespace) -> int:
+    """Phase 1: Tushare 分批下载（指数/月K线/事件/ETF/集合竞价）"""
+    if getattr(args, "background", False):
+        from analysis_v2.pipeline import submit_callable
+
+        task_id = submit_callable(
+            name="data:phase1",
+            fn=_run_phase1_impl,
+            kwargs={
+                "batch": args.batch,
+                "start": args.start,
+                "end": args.end,
+                "block_start": args.block_start,
+                "workers": getattr(args, "workers", 1),
+                "batch_size": args.batch_size,
+            },
+            timeout=getattr(args, "timeout", 7200),
+        )
+        print(f"Task submitted: {task_id}")
+        return 0
+    return _cmd_phase1_internal(args)
+
+
+def _cmd_phase2_internal(args: argparse.Namespace) -> int:
+    """Phase 2: Lixinger 分批下载（shared impl for sync and background paths）"""
     from datetime import datetime as _dt
 
     today = _dt.now().strftime("%Y-%m-%d")
@@ -615,12 +843,37 @@ def _cmd_phase2(args: argparse.Namespace) -> int:
     return 0
 
 
-def _cmd_backfill(args: argparse.Namespace) -> int:
-    """Backfill missing columns across factor parquet files.
+def _run_phase2_impl(**kwargs) -> int:
+    """Run phase2 from kwargs (for --background support)."""
+    import argparse
 
-    Scans year directories under the cache directory, finds the date with
-    the most columns as baseline, and fills missing columns for all other dates.
-    """
+    ns = argparse.Namespace(**kwargs)
+    return _cmd_phase2_internal(ns)
+
+
+def _cmd_phase2(args: argparse.Namespace) -> int:
+    """Phase 2: Lixinger 分批下载（宏观/股东/备份表）"""
+    if getattr(args, "background", False):
+        from analysis_v2.pipeline import submit_callable
+
+        task_id = submit_callable(
+            name="data:phase2",
+            fn=_run_phase2_impl,
+            kwargs={
+                "batch": args.batch,
+                "start": args.start,
+                "end": args.end,
+                "workers": getattr(args, "workers", 1),
+            },
+            timeout=getattr(args, "timeout", 7200),
+        )
+        print(f"Task submitted: {task_id}")
+        return 0
+    return _cmd_phase2_internal(args)
+
+
+def _cmd_backfill_internal(args: argparse.Namespace) -> int:
+    """Backfill missing columns (shared impl for sync and background paths)."""
     import glob
     from pathlib import Path
 
@@ -737,6 +990,34 @@ def _cmd_backfill(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_backfill_impl(**kwargs) -> int:
+    """Run backfill from kwargs (for --background support)."""
+    import argparse
+
+    ns = argparse.Namespace(**kwargs)
+    return _cmd_backfill_internal(ns)
+
+
+def _cmd_backfill(args: argparse.Namespace) -> int:
+    """Backfill missing columns across factor parquet files."""
+    if getattr(args, "background", False):
+        from analysis_v2.pipeline import submit_callable
+
+        task_id = submit_callable(
+            name="data:backfill",
+            fn=_run_backfill_impl,
+            kwargs={
+                "dry_run": args.dry_run,
+                "year": args.year,
+                "cache_dir": args.cache_dir,
+            },
+            timeout=getattr(args, "timeout", 7200),
+        )
+        print(f"Task submitted: {task_id}")
+        return 0
+    return _cmd_backfill_internal(args)
+
+
 def register(subparsers: argparse._SubParsersAction) -> None:
     p = subparsers.add_parser(
         "data",
@@ -781,11 +1062,15 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pf.add_argument(
         "--test", action="store_true", help="测试所有适配器连通性（无需其他参数）"
     )
+    pf.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
+    pf.add_argument("--background-timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
     pf.set_defaults(handler=_cmd_fetch)
 
     # ── staged ────────────────────────────────────────────────────
     ps = sub.add_parser("staged", help="分阶段下载数据（覆盖所有主要表）")
     ps.add_argument("--dry-run", action="store_true", help="仅预览下载计划")
+    ps.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
+    ps.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
     ps.set_defaults(handler=_cmd_staged)
 
     # ── phase1 (tushare) ──────────────────────────────────────────
@@ -810,6 +1095,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     )
     pp1.add_argument("--workers", type=int, default=1, help="并发数")
     pp1.add_argument("--batch-size", type=int, default=100, help="每批 symbol 数量")
+    pp1.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
+    pp1.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
     pp1.set_defaults(handler=_cmd_phase1)
 
     # ── phase2 (lixinger) ─────────────────────────────────────────
@@ -825,6 +1112,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     )
     pp2.add_argument("--end", type=str, default=None, help="截止日期（默认今天）")
     pp2.add_argument("--workers", type=int, default=1, help="并发数")
+    pp2.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
+    pp2.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
     pp2.set_defaults(handler=_cmd_phase2)
 
     # ── qa (quality) ─────────────────────────────────────────────
@@ -857,6 +1146,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     )
     p_quality.add_argument("--no-cache", action="store_true", help="禁用缓存")
     p_quality.add_argument("--json", action="store_true", help="输出 JSON 格式")
+    p_quality.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
+    p_quality.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
     p_quality.set_defaults(handler=_cmd_quality)
 
     p_validate = pq_sub.add_parser("validate", help="数据质量定时校验")
@@ -876,6 +1167,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     )
     p_validate.add_argument("--no-cache", action="store_true", help="禁用缓存")
     p_validate.add_argument("--json", action="store_true", help="输出 JSON 格式")
+    p_validate.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
+    p_validate.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
     p_validate.set_defaults(handler=_cmd_validate)
 
     p_compare = pq_sub.add_parser("compare", help="多源交叉对比")
@@ -898,6 +1191,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         help="输出目录",
     )
     p_compare.add_argument("--json", action="store_true", help="输出 JSON 格式")
+    p_compare.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
+    p_compare.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
     p_compare.set_defaults(handler=_cmd_compare)
 
     p_spot = pq_sub.add_parser("spot-check", help="随机数据抽查")
@@ -915,6 +1210,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         help="输出目录",
     )
     p_spot.add_argument("--json", action="store_true", help="输出 JSON 格式")
+    p_spot.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
+    p_spot.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
     p_spot.set_defaults(handler=_cmd_spot_check)
 
     p_scan = pq_sub.add_parser("scan", help="扫描所有表的 null 率")
@@ -928,6 +1225,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         help="过滤层 (daily 或 quarterly)",
     )
     p_scan.add_argument("--json", action="store_true", help="输出 JSON 格式")
+    p_scan.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
+    p_scan.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
     p_scan.set_defaults(handler=_cmd_scan)
 
     # ── backfill ─────────────────────────────────────────────────
@@ -950,4 +1249,6 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         dest="cache_dir",
         help="因子缓存目录",
     )
+    pb.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
+    pb.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
     pb.set_defaults(handler=_cmd_backfill)

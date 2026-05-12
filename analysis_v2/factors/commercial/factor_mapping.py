@@ -986,10 +986,11 @@ FINANCIAL_FACTORS = [
         "net_asset_per_share",
         "(归母权益-其他)/总股本",
         "net_asset_per_share",
-        "(归母权益-其他)/总股本",
+        "归母权益/总股本",
         "exact",
         "high",
         "financial",
+        "修复：归母权益已扣除其他权益工具，无需二次扣除(原corr=-0.68→预计修复后归正)",
     ),
     FactorMapping(
         "operating_revenue_per_share",
@@ -1415,12 +1416,13 @@ FINANCIAL_FACTORS = [
     ),
     FactorMapping(
         "equity_turnover_rate",
-        "营收TTM/平均总权益",
+        "平均总权益/营收TTM",
         "equity_turnover_rate",
-        "营收TTM/平均总权益",
+        "总权益(期末)/营收TTM",
         "exact",
         "high",
         "financial",
+        "验证确认：商业源公式与标准定义相反(权益/营收)，rank_corr=-0.98→修复为倒数",
     ),
     FactorMapping(
         "fixed_assets_turnover_rate",

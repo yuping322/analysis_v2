@@ -22,14 +22,16 @@ _PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 # ═══ Weekly Pipeline (P0) ════════════════════════════════
 
 
-def _cmd_weekly(args: argparse.Namespace) -> int:
-    """Run weekly factor research pipeline (pool -> composite -> report)."""
+def _run_weekly_impl(
+    cache_dir: str = "data_cache",
+    start: str | None = None,
+    end: str | None = None,
+) -> int:
+    """Run weekly factor research pipeline (extracted for --background support)."""
     try:
         from analysis_v2.mining.weekly_pipeline import run_weekly_pipeline
 
-        result = run_weekly_pipeline(
-            cache_dir=args.cache_dir, start=args.start, end=args.end
-        )
+        result = run_weekly_pipeline(cache_dir=cache_dir, start=start, end=end)
         print(f"Weekly pipeline done: {result}")
         return 0
     except ImportError as e:
@@ -41,19 +43,42 @@ def _cmd_weekly(args: argparse.Namespace) -> int:
         return 1
 
 
+def _cmd_weekly(args: argparse.Namespace) -> int:
+    if getattr(args, "background", False):
+        from analysis_v2.pipeline import submit_callable
+
+        kwargs = {
+            "cache_dir": args.cache_dir,
+            "start": args.start,
+            "end": args.end,
+        }
+        task_id = submit_callable(
+            name="weekly",
+            fn=_run_weekly_impl,
+            kwargs=kwargs,
+            timeout=getattr(args, "timeout", 7200),
+        )
+        print(f"Task submitted: {task_id}")
+        return 0
+    return _run_weekly_impl(cache_dir=args.cache_dir, start=args.start, end=args.end)
+
+
 # ═══ Champion Mining: 全自动闭环 ═════════════════════════
 
 
-def _cmd_champion_mine(args: argparse.Namespace) -> int:
-    """GA 挖掘 → 去重 → 注册到 FactorRegistry (全自动闭环)
-
-    factors → mining → evaluation → factors (feedback)
-    GA 产生新因子 → 验证 → 注册回去, 和已有因子一样管理。
-
-    用法:
-        analysis-v2 research champion-mine --symbols 300 --population 30 --generations 5
-        analysis-v2 research champion-mine --start 2026-01-01 --end 2026-04-30 --symbols 500
-    """
+def _run_champion_mine_impl(
+    symbols: int = 200,
+    population: int = 30,
+    generations: int = 5,
+    top_k: int = 5,
+    horizon: int = 1,
+    corr_threshold: float = 0.7,
+    start: str | None = None,
+    end: str | None = None,
+    output: str = "/tmp/champion_mine",
+    json_output: bool = False,
+) -> int:
+    """Run GA mining pipeline (extracted for --background support)."""
     try:
         from analysis_v2.factors.base import FactorRegistry
         from analysis_v2.mining.factor_panel import build_factor_panel
@@ -72,18 +97,11 @@ def _cmd_champion_mine(args: argparse.Namespace) -> int:
         print("  Install with: pip install analysis-v2[mining]")
         return 1
 
-    # ── 1. 构建面板 ──────────────────────────────────────────────
-    print(
-        f"\nBuilding factor panel {args.start} ~ {args.end} ({args.symbols} symbols)..."
-    )
+    print(f"\nBuilding factor panel {start} ~ {end} ({symbols} symbols)...")
     try:
         panel = build_factor_panel(
-            args.start,
-            args.end,
-            max_symbols=args.symbols,
-            return_horizon=args.horizon,
-            winsorize=True,
-            standardize=True,
+            start, end, max_symbols=symbols, return_horizon=horizon,
+            winsorize=True, standardize=True,
         )
     except Exception as e:
         logger.error("Failed to build factor panel: %s", e)
@@ -92,26 +110,21 @@ def _cmd_champion_mine(args: argparse.Namespace) -> int:
 
     n_sym = panel.index.get_level_values("symbol").nunique()
     n_dates = panel.index.get_level_values("date").nunique()
-    print(
-        f"  Panel: {len(panel)} rows, {n_sym} stocks, {n_dates} days, {len(panel.columns)} factors"
-    )
+    print(f"  Panel: {len(panel)} rows, {n_sym} stocks, {n_dates} days, {len(panel.columns)} factors")
 
-    # ── 2. 运行挖掘流水线 ────────────────────────────────────────
-    print(f"\nRunning GA mining (pop={args.population}, gens={args.generations})...")
-    result = run_mining_pipeline(
-        {
-            "data": panel,
-            "return_column": "returns",
-            "population_size": args.population,
-            "n_generations": args.generations,
-            "top_k": args.top_k,
-            "correlation_threshold": args.corr_threshold,
-            "evaluation_enabled": False,
-            "min_ic": 0.0,
-            "min_ic_ir": 0.0,
-            "storage_path": args.output,
-        }
-    )
+    print(f"\nRunning GA mining (pop={population}, gens={generations})...")
+    result = run_mining_pipeline({
+        "data": panel,
+        "return_column": "returns",
+        "population_size": population,
+        "n_generations": generations,
+        "top_k": top_k,
+        "correlation_threshold": corr_threshold,
+        "evaluation_enabled": False,
+        "min_ic": 0.0,
+        "min_ic_ir": 0.0,
+        "storage_path": output,
+    })
 
     report = result.get("report", {})
     discovered = report.get("total_discovered", 0)
@@ -119,37 +132,24 @@ def _cmd_champion_mine(args: argparse.Namespace) -> int:
     registered = report.get("champions_registered", 0)
     status = result.get("status", "unknown")
     print(f"\n  Status: {status}")
-    print(
-        f"  Discovered: {discovered} → After dedup: {after_dedup} → Registered: {registered}"
-    )
+    print(f"  Discovered: {discovered} → After dedup: {after_dedup} → Registered: {registered}")
 
-    if args.json:
-        print(
-            f"\nRaw result:\n{json.dumps(result, indent=2, ensure_ascii=False, default=str)}"
-        )
+    if json_output:
+        print(f"\nRaw result:\n{json.dumps(result, indent=2, ensure_ascii=False, default=str)}")
 
-    # ── 3. 展示最佳因子 ──────────────────────────────────────────
     top = report.get("top_expressions", [])
     if top:
         print("\n  Top expressions:")
-        for f in top[: args.top_k]:
-            print(
-                f"    [#{f['rank']}] fitness={f.get('fitness', '?'):<8}  {f['expression']}"
-            )
+        for f in top[:top_k]:
+            print(f"    [#{f['rank']}] fitness={f.get('fitness', '?'):<8}  {f['expression']}")
     else:
-        print(
-            "\n  No factors discovered. Try increasing --population or --generations."
-        )
+        print("\n  No factors discovered. Try increasing --population or --generations.")
 
-    # ── 4. 同步到 FactorRegistry ────────────────────────────────
-    from pathlib import Path
-
-    champions_file = Path(args.output) / "champions_registry.json"
+    champions_file = Path(output) / "champions_registry.json"
     if champions_file.exists() and sync_champions_to_factors is not None:
         synced = sync_champions_to_factors(str(champions_file))
         print(f"\n  Synced {synced} champions to FactorRegistry")
 
-    # ── 5. 验证 ──────────────────────────────────────────────────
     champs = FactorRegistry.list_factors(category="champion")
     print(f"\n  FactorRegistry champion factors: {len(champs)}")
     for n in champs:
@@ -165,6 +165,41 @@ def _cmd_champion_mine(args: argparse.Namespace) -> int:
     print(f"\n  get_dynamic_factors() includes: {in_dyn}/{len(champs)} champions")
     print(f"\n  Champions persisted at: {champions_file}")
     return 0
+
+
+def _cmd_champion_mine(args: argparse.Namespace) -> int:
+    """GA 挖掘 → 去重 → 注册到 FactorRegistry (全自动闭环)"""
+    if getattr(args, "background", False):
+        from analysis_v2.pipeline import submit_callable
+
+        kwargs = {
+            "symbols": args.symbols,
+            "population": args.population,
+            "generations": args.generations,
+            "top_k": args.top_k,
+            "horizon": args.horizon,
+            "corr_threshold": args.corr_threshold,
+            "start": args.start,
+            "end": args.end,
+            "output": args.output,
+            "json_output": args.json,
+        }
+        task_id = submit_callable(
+            name="champion-mine",
+            fn=_run_champion_mine_impl,
+            kwargs=kwargs,
+            timeout=getattr(args, "timeout", 7200),
+        )
+        print(f"Task submitted: {task_id}")
+        return 0
+
+    return _run_champion_mine_impl(
+        symbols=args.symbols, population=args.population,
+        generations=args.generations, top_k=args.top_k,
+        horizon=args.horizon, corr_threshold=args.corr_threshold,
+        start=args.start, end=args.end, output=args.output,
+        json_output=args.json,
+    )
 
 
 def _cmd_champions_sync(args: argparse.Namespace) -> int:
@@ -196,7 +231,16 @@ def _cmd_champions_sync(args: argparse.Namespace) -> int:
 # ═══ GA Mining (old) ═════════════════════════════════════
 
 
-def _cmd_mine(args: argparse.Namespace) -> int:
+def _run_mine_impl(
+    population: int = 200,
+    generations: int = 50,
+    top: int = 10,
+    pipeline: bool = False,
+    start: str | None = None,
+    end: str | None = None,
+    json_output: bool = False,
+) -> int:
+    """Run GA mining (extracted for --background support)."""
     from analysis_v2.data import _ensure_initialized
 
     try:
@@ -207,13 +251,13 @@ def _cmd_mine(args: argparse.Namespace) -> int:
         return 1
 
     try:
-        start = args.start or DEFAULT_POOL_START
-        end = args.end or DEFAULT_POOL_END
+        start_dt = start or DEFAULT_POOL_START
+        end_dt = end or DEFAULT_POOL_END
         from analysis_v2.mining.factor_panel import build_factor_panel
 
-        logger.info("Building factor panel %s -> %s ...", start, end)
+        logger.info("Building factor panel %s -> %s ...", start_dt, end_dt)
         panel = build_factor_panel(
-            start, end, max_symbols=300, winsorize=True, standardize=True
+            start_dt, end_dt, max_symbols=300, winsorize=True, standardize=True
         )
         base_factors = [c for c in panel.columns if c != "returns"]
         logger.info(
@@ -222,27 +266,25 @@ def _cmd_mine(args: argparse.Namespace) -> int:
             len(base_factors),
         )
 
-        if args.pipeline:
+        if pipeline:
             try:
                 from analysis_v2.mining.pipeline import mine_and_evaluate
 
                 result = mine_and_evaluate(
                     base_factors=base_factors,
                     data=panel,
-                    population_size=args.population,
-                    n_generations=args.generations,
+                    population_size=population,
+                    n_generations=generations,
                 )
             except ImportError:
-                print(
-                    "Warning: mining pipeline not available, falling back to simple miner"
-                )
+                print("Warning: mining pipeline not available, falling back to simple miner")
                 from analysis_v2.mining import GeneticMiner
 
                 result = GeneticMiner(
                     base_factors=base_factors,
                     data=panel,
-                    population_size=args.population,
-                    n_generations=args.generations,
+                    population_size=population,
+                    n_generations=generations,
                 ).run()
         else:
             from analysis_v2.mining import GeneticMiner
@@ -250,11 +292,11 @@ def _cmd_mine(args: argparse.Namespace) -> int:
             result = GeneticMiner(
                 base_factors=base_factors,
                 data=panel,
-                population_size=args.population,
-                n_generations=args.generations,
+                population_size=population,
+                n_generations=generations,
             ).run()
 
-        if args.json:
+        if json_output:
             print(
                 json.dumps(
                     result.to_dict() if hasattr(result, "to_dict") else result, indent=2
@@ -279,6 +321,34 @@ def _cmd_mine(args: argparse.Namespace) -> int:
         return 1
 
 
+def _cmd_mine(args: argparse.Namespace) -> int:
+    if getattr(args, "background", False):
+        from analysis_v2.pipeline import submit_callable
+
+        kwargs = {
+            "population": args.population,
+            "generations": args.generations,
+            "top": args.top,
+            "pipeline": args.pipeline,
+            "start": args.start,
+            "end": args.end,
+            "json_output": args.json,
+        }
+        task_id = submit_callable(
+            name="mine",
+            fn=_run_mine_impl,
+            kwargs=kwargs,
+            timeout=getattr(args, "timeout", 7200),
+        )
+        print(f"Task submitted: {task_id}")
+        return 0
+    return _run_mine_impl(
+        population=args.population, generations=args.generations,
+        top=args.top, pipeline=args.pipeline,
+        start=args.start, end=args.end, json_output=args.json,
+    )
+
+
 def _cmd_champions(args: argparse.Namespace) -> int:
     """List champion factors or run backtest on them.
 
@@ -298,6 +368,28 @@ def _cmd_champions(args: argparse.Namespace) -> int:
 
         # Backtest mode
         if getattr(args, "backtest", False):
+            if getattr(args, "background", False):
+                from analysis_v2.pipeline import submit_callable
+
+                kwargs = {
+                    "top": args.top,
+                    "start": args.start,
+                    "end": args.end,
+                    "output": args.output,
+                    "n_quantiles": args.n_quantiles,
+                    "commission": args.commission,
+                    "capital": args.capital,
+                    "direction": args.direction,
+                    "workers": args.workers,
+                }
+                task_id = submit_callable(
+                    name="champions-backtest",
+                    fn=_run_champions_backtest_impl,
+                    kwargs=kwargs,
+                    timeout=getattr(args, "timeout", 7200),
+                )
+                print(f"Task submitted: {task_id}")
+                return 0
             return _cmd_champions_backtest(args, champions, registry)
 
         # List mode (default)
@@ -328,6 +420,25 @@ def _cmd_champions(args: argparse.Namespace) -> int:
         logger.error("Champions listing failed: %s", e)
         print(f"Error: {e}")
         return 1
+
+
+def _run_champions_backtest_impl(**kwargs) -> int:
+    """Run champion backtest from kwargs (for --background support)."""
+    try:
+        from analysis_v2.mining import ChampionRegistry
+
+        registry = ChampionRegistry()
+        champions = registry.list_top(kwargs.get("top", 20))
+        if not champions:
+            print("No champion factors found in registry.")
+            return 0
+    except ImportError as e:
+        print(f"Error: mining module not available: {e}")
+        return 1
+
+    import argparse
+    ns = argparse.Namespace(**kwargs)
+    return _cmd_champions_backtest(ns, champions, registry)
 
 
 def _cmd_champions_backtest(args: argparse.Namespace, champions: list, registry) -> int:
@@ -1005,6 +1116,44 @@ def _print_dedup_result(result: dict, args: argparse.Namespace) -> None:
 
 
 def _cmd_mine_eval(args: argparse.Namespace) -> int:
+    """Evaluate factor expressions: IC analysis + optional backtest."""
+    if getattr(args, "background", False):
+        from analysis_v2.pipeline import submit_callable
+
+        kwargs = {
+            "factor_file": args.factor_file,
+            "start": args.start,
+            "end": args.end,
+            "output": args.output,
+            "max_factors": getattr(args, "max_factors", 20),
+            "syms": getattr(args, "syms", 300),
+            "backtest": getattr(args, "backtest", False),
+            "quantiles": getattr(args, "quantiles", 5),
+            "direction": getattr(args, "direction", "long"),
+            "size": getattr(args, "size", 1.0),
+            "capital": getattr(args, "capital", 1_000_000),
+            "commission": getattr(args, "commission", 0.0003),
+            "json_output": getattr(args, "json", False),
+        }
+        task_id = submit_callable(
+            name="mine-eval",
+            fn=_run_mine_eval_impl,
+            kwargs=kwargs,
+            timeout=getattr(args, "timeout", 7200),
+        )
+        print(f"Task submitted: {task_id}")
+        return 0
+    return _cmd_mine_eval_internal(args)
+
+
+def _run_mine_eval_impl(**kwargs) -> int:
+    """Run mine eval from kwargs (for --background support)."""
+    import argparse
+    ns = argparse.Namespace(**kwargs)
+    return _cmd_mine_eval_internal(ns)
+
+
+def _cmd_mine_eval_internal(args: argparse.Namespace) -> int:
     """Evaluate factor expressions from a file: IC analysis + optional backtest.
 
     用法:
@@ -1632,20 +1781,19 @@ def _cmd_report_markdown(args: argparse.Namespace) -> int:
 # ═══ P2: Explore / Validate / Ensemble / ML ════════════
 
 
-def _cmd_explore(args: argparse.Namespace) -> int:
+def _run_explore_impl(
+    dry_run: bool = False,
+    parallel: int = 4,
+) -> int:
+    """Run batch explore (extracted for --background support)."""
     try:
         from analysis_v2.mining.batch_explore import run_batch_explore
 
-        result = run_batch_explore(
-            dry_run=getattr(args, "dry_run", False),
-            parallel=getattr(args, "parallel", 4),
-        )
+        result = run_batch_explore(dry_run=dry_run, parallel=parallel)
         print(f"Explore done: {result}")
         return 0
     except ImportError:
-        print(
-            "Error: batch_explore module not available. Run 'pip install analysis-v2[mining]'"
-        )
+        print("Error: batch_explore module not available.")
         return 1
     except Exception as e:
         logger.error("Explore failed: %s", e)
@@ -1653,7 +1801,30 @@ def _cmd_explore(args: argparse.Namespace) -> int:
         return 1
 
 
-def _cmd_validate_oos(args: argparse.Namespace) -> int:
+def _cmd_explore(args: argparse.Namespace) -> int:
+    if getattr(args, "background", False):
+        from analysis_v2.pipeline import submit_callable
+
+        kwargs = {
+            "dry_run": getattr(args, "dry_run", False),
+            "parallel": getattr(args, "parallel", 4),
+        }
+        task_id = submit_callable(
+            name="explore",
+            fn=_run_explore_impl,
+            kwargs=kwargs,
+            timeout=getattr(args, "timeout", 7200),
+        )
+        print(f"Task submitted: {task_id}")
+        return 0
+    return _run_explore_impl(
+        dry_run=getattr(args, "dry_run", False),
+        parallel=getattr(args, "parallel", 4),
+    )
+
+
+def _run_validate_oos_impl() -> int:
+    """Run walk-forward validation (extracted for --background support)."""
     try:
         from analysis_v2.mining.walk_forward import run_walk_forward
 
@@ -1662,7 +1833,6 @@ def _cmd_validate_oos(args: argparse.Namespace) -> int:
         return 0
     except ImportError as e:
         print(f"Error: walk_forward module not available: {e}")
-        print("  Install mining dependencies or check module path")
         return 1
     except Exception as e:
         logger.error("Walk-forward failed: %s", e)
@@ -1670,7 +1840,23 @@ def _cmd_validate_oos(args: argparse.Namespace) -> int:
         return 1
 
 
-def _cmd_ensemble(args: argparse.Namespace) -> int:
+def _cmd_validate_oos(args: argparse.Namespace) -> int:
+    if getattr(args, "background", False):
+        from analysis_v2.pipeline import submit_callable
+
+        task_id = submit_callable(
+            name="validate-oos",
+            fn=_run_validate_oos_impl,
+            kwargs={},
+            timeout=getattr(args, "timeout", 7200),
+        )
+        print(f"Task submitted: {task_id}")
+        return 0
+    return _run_validate_oos_impl()
+
+
+def _run_ensemble_impl() -> int:
+    """Run ensemble backtest (extracted for --background support)."""
     try:
         from analysis_v2.mining.ensemble import run_ensemble_backtest
 
@@ -1679,7 +1865,6 @@ def _cmd_ensemble(args: argparse.Namespace) -> int:
         return 0
     except ImportError as e:
         print(f"Error: ensemble module not available: {e}")
-        print("  Install mining dependencies or check module path")
         return 1
     except Exception as e:
         logger.error("Ensemble failed: %s", e)
@@ -1687,23 +1872,42 @@ def _cmd_ensemble(args: argparse.Namespace) -> int:
         return 1
 
 
-def _cmd_ml(args: argparse.Namespace) -> int:
+def _cmd_ensemble(args: argparse.Namespace) -> int:
+    if getattr(args, "background", False):
+        from analysis_v2.pipeline import submit_callable
+
+        task_id = submit_callable(
+            name="ensemble",
+            fn=_run_ensemble_impl,
+            kwargs={},
+            timeout=getattr(args, "timeout", 7200),
+        )
+        print(f"Task submitted: {task_id}")
+        return 0
+    return _run_ensemble_impl()
+
+
+def _run_ml_impl(
+    train_end: str | None = None,
+    test_end: str | None = None,
+    n_estimators: int = 200,
+    learning_rate: float = 0.05,
+    max_depth: int = 4,
+    min_samples_leaf: int = 50,
+) -> int:
+    """Run ML training (extracted for --background support)."""
     try:
         from analysis_v2.ml.train_lightgbm import train_lightgbm_model
 
         result = train_lightgbm_model(
-            train_end=getattr(args, "train_end", None),
-            test_end=getattr(args, "test_end", None),
-            n_estimators=getattr(args, "n_estimators", 200),
-            learning_rate=getattr(args, "learning_rate", 0.05),
-            max_depth=getattr(args, "max_depth", 4),
-            min_samples_leaf=getattr(args, "min_samples_leaf", 50),
+            train_end=train_end, test_end=test_end,
+            n_estimators=n_estimators, learning_rate=learning_rate,
+            max_depth=max_depth, min_samples_leaf=min_samples_leaf,
         )
         print(f"ML training done: {result}")
         return 0
     except ImportError as e:
         print(f"Error: ML module not available: {e}")
-        print("  Install with: pip install lightgbm xgboost scikit-learn")
         return 1
     except Exception as e:
         logger.error("ML training failed: %s", e)
@@ -1711,11 +1915,141 @@ def _cmd_ml(args: argparse.Namespace) -> int:
         return 1
 
 
+def _cmd_ml(args: argparse.Namespace) -> int:
+    if getattr(args, "background", False):
+        from analysis_v2.pipeline import submit_callable
+
+        kwargs = {
+            "train_end": getattr(args, "train_end", None),
+            "test_end": getattr(args, "test_end", None),
+            "n_estimators": getattr(args, "n_estimators", 200),
+            "learning_rate": getattr(args, "learning_rate", 0.05),
+            "max_depth": getattr(args, "max_depth", 4),
+            "min_samples_leaf": getattr(args, "min_samples_leaf", 50),
+        }
+        task_id = submit_callable(
+            name="ml",
+            fn=_run_ml_impl,
+            kwargs=kwargs,
+            timeout=getattr(args, "timeout", 7200),
+        )
+        print(f"Task submitted: {task_id}")
+        return 0
+    return _run_ml_impl(
+        train_end=getattr(args, "train_end", None),
+        test_end=getattr(args, "test_end", None),
+        n_estimators=getattr(args, "n_estimators", 200),
+        learning_rate=getattr(args, "learning_rate", 0.05),
+        max_depth=getattr(args, "max_depth", 4),
+        min_samples_leaf=getattr(args, "min_samples_leaf", 50),
+    )
+
+
 # ═══ Full Pipeline ═══════════════════════════════════════
+
+
+def _run_full_run_impl(
+    cache_dir: str = "data_cache",
+    start: str | None = None,
+    end: str | None = None,
+    train_end: str | None = None,
+    test_end: str | None = None,
+    n_estimators: int = 200,
+    learning_rate: float = 0.05,
+    max_depth: int = 4,
+    min_samples_leaf: int = 50,
+    ignore_errors: bool = False,
+) -> int:
+    """Run full research pipeline (extracted for --background support)."""
+    try:
+        stages = [
+            ("[1/6] Weekly Research", "weekly"),
+            ("[2/6] GA Explore", "explore"),
+            ("[3/6] Walk-Forward Validation", "validate"),
+            ("[4/6] Ensemble Backtest", "ensemble"),
+            ("[5/6] ML Training", "ml"),
+            ("[6/6] Report", None),
+        ]
+        results = {}
+        import pandas as pd
+        pipeline_dir = (
+            _PROJECT_ROOT
+            / "output"
+            / "pipeline"
+            / pd.Timestamp.now().strftime("%Y%m%d_%H%M%S")
+        )
+        pipeline_dir.mkdir(parents=True, exist_ok=True)
+
+        for label, action in stages:
+            print(f"\n{'=' * 60}")
+            print(f"  {label}")
+            print(f"{'=' * 60}")
+
+            if action == "weekly":
+                rc = _run_weekly_impl(cache_dir=cache_dir, start=start, end=end)
+            elif action == "explore":
+                rc = _run_explore_impl(dry_run=False, parallel=2)
+            elif action == "validate":
+                rc = _run_validate_oos_impl()
+            elif action == "ensemble":
+                rc = _run_ensemble_impl()
+            elif action == "ml":
+                rc = _run_ml_impl(
+                    train_end=train_end, test_end=test_end,
+                    n_estimators=n_estimators, learning_rate=learning_rate,
+                    max_depth=max_depth, min_samples_leaf=min_samples_leaf,
+                )
+            else:
+                rc = 0
+
+            results[action] = rc
+            if rc != 0 and not ignore_errors:
+                print(f"\n  Stage '{action}' failed (exit code: {rc}). Stopping.")
+                print("  Use --ignore-errors to continue despite failures.")
+                return rc
+
+        print(f"\n{'=' * 60}")
+        print("  Full Pipeline Complete")
+        print(f"{'=' * 60}")
+        for stage, rc in results.items():
+            status = "OK" if rc == 0 else f"FAIL({rc})"
+            print(f"  {stage:<20} {status}")
+        return 0
+    except ImportError as e:
+        print(f"Error: pipeline module not available: {e}")
+        return 1
+    except Exception as e:
+        logger.error("Full pipeline failed: %s", e)
+        print(f"Error: {e}")
+        return 1
 
 
 def _cmd_full_run(args: argparse.Namespace) -> int:
     """Run full research pipeline: weekly -> explore -> validate -> ensemble -> ml -> report."""
+    if getattr(args, "background", False):
+        from analysis_v2.pipeline import submit_callable
+
+        kwargs = {
+            "cache_dir": args.cache_dir,
+            "start": args.start,
+            "end": args.end,
+            "train_end": args.train_end,
+            "test_end": args.test_end,
+            "n_estimators": args.n_estimators,
+            "learning_rate": args.learning_rate,
+            "max_depth": args.max_depth,
+            "min_samples_leaf": args.min_samples_leaf,
+            "ignore_errors": args.ignore_errors,
+        }
+        task_id = submit_callable(
+            name="full-run",
+            fn=_run_full_run_impl,
+            kwargs=kwargs,
+            timeout=getattr(args, "timeout", 7200),
+        )
+        print(f"Task submitted: {task_id}")
+        return 0
+
     try:
         stages = [
             ("[1/6] Weekly Research", "weekly"),
@@ -1793,14 +2127,24 @@ def _cmd_full_run(args: argparse.Namespace) -> int:
 # ═══ GA Explore (temp / 2026) ════════════════════════════════════════
 
 
-def _cmd_ga_explore_run(args: argparse.Namespace) -> int:
-    """Run a single GA exploration experiment (writes to data_cache/temp/).
-
-    用法:
-        analysis-v2 research ga-explore run --start 2026-01-02 --end 2026-03-31
-        analysis-v2 research ga-explore run --start 2026-01-02 --end 2026-03-31 \\
-          --factors momentum_10,rsi_14,pe_ratio --pop 80 --gens 20
-    """
+def _run_ga_explore_run_impl(
+    name: str | None = None,
+    start: str | None = None,
+    end: str | None = None,
+    factors: str | None = None,
+    horizon: int = 1,
+    pop: int = 80,
+    gens: int = 20,
+    depth: int = 6,
+    symbols: int = 500,
+    top_k: int = 5,
+    eval_sample_ratio: float = 0.3,
+    no_winsorize: bool = False,
+    no_standardize: bool = False,
+    ml_factors: bool = False,
+    factor_coverage: float = 0.5,
+) -> int:
+    """Run single GA exploration (extracted for --background support)."""
     try:
         from analysis_v2.mining.explore.config import ExploreConfig
         from analysis_v2.mining.explore.runner import run_one_exploration
@@ -1808,38 +2152,33 @@ def _cmd_ga_explore_run(args: argparse.Namespace) -> int:
         print(f"Error: explore module not available: {e}")
         return 1
 
-    factors = None
-    if args.factors:
-        factors = [f.strip() for f in args.factors.split(",") if f.strip()]
+    factors_list = None
+    if factors:
+        factors_list = [f.strip() for f in factors.split(",") if f.strip()]
 
     config = ExploreConfig(
-        name=args.name or f"explore_{args.start}_{args.end}",
-        start_date=args.start,
-        end_date=args.end,
-        factors=factors,
-        ml_factors=getattr(args, "ml_factors", False),
-        factor_coverage=getattr(args, "factor_coverage", 0.5),
-        horizon=args.horizon,
-        population_size=args.pop,
-        n_generations=args.gens,
-        max_depth=args.depth,
-        max_symbols=args.symbols,
-        top_k=args.top_k,
-        eval_sample_ratio=args.eval_sample_ratio,
-        winsorize=not args.no_winsorize,
-        standardize=not args.no_standardize,
+        name=name or f"explore_{start}_{end}",
+        start_date=start,
+        end_date=end,
+        factors=factors_list,
+        ml_factors=ml_factors,
+        factor_coverage=factor_coverage,
+        horizon=horizon,
+        population_size=pop,
+        n_generations=gens,
+        max_depth=depth,
+        max_symbols=symbols,
+        top_k=top_k,
+        eval_sample_ratio=eval_sample_ratio,
+        winsorize=not no_winsorize,
+        standardize=not no_standardize,
     )
 
     print(f"\n[ga-explore] Starting experiment: {config.name}")
-    print(f"  Period: {config.start_date} → {config.end_date}")
+    print(f"  Period: {config.start_date} -> {config.end_date}")
     print(f"  Data source: {'ML weekly factors' if config.ml_factors else 'Production Parquet'}")
-    print(f"  Coverage threshold: {config.factor_coverage:.0%}" if config.factors is None else "")
-    print(f"  Factors: {factors if factors else 'auto'}")
-    print(
-        f"  Horizon: T+{config.horizon}  Pop: {config.population_size}  Gens: {config.n_generations}"
-    )
+    print(f"  Horizon: T+{config.horizon}  Pop: {config.population_size}  Gens: {config.n_generations}")
     print(f"  Depth: {config.max_depth}  Symbols: {config.max_symbols}")
-    print(f"  Output: {config.output_path()}")
     print()
 
     result = run_one_exploration(config)
@@ -1850,19 +2189,53 @@ def _cmd_ga_explore_run(args: argparse.Namespace) -> int:
     if result.error:
         print(f"  ERROR: {result.error}")
         return 1
-
     print(f"  Champions: {result.champions_registered} registered")
     print(f"  Result JSON: {result.output_path}")
     return 0
 
 
-def _cmd_ga_explore_batch(args: argparse.Namespace) -> int:
-    """Run the default 2026 Q1 exploration batch (writes to data_cache/temp/).
+def _cmd_ga_explore_run(args: argparse.Namespace) -> int:
+    if getattr(args, "background", False):
+        from analysis_v2.pipeline import submit_callable
 
-    用法:
-        analysis-v2 research ga-explore batch
-        analysis-v2 research ga-explore batch --dry-run
-    """
+        kwargs = {
+            "name": args.name,
+            "start": args.start,
+            "end": args.end,
+            "factors": args.factors,
+            "horizon": args.horizon,
+            "pop": args.pop,
+            "gens": args.gens,
+            "depth": args.depth,
+            "symbols": args.symbols,
+            "top_k": args.top_k,
+            "eval_sample_ratio": args.eval_sample_ratio,
+            "no_winsorize": args.no_winsorize,
+            "no_standardize": args.no_standardize,
+            "ml_factors": args.ml_factors,
+            "factor_coverage": args.factor_coverage,
+        }
+        task_id = submit_callable(
+            name=f"ga-explore:{args.name or 'auto'}",
+            fn=_run_ga_explore_run_impl,
+            kwargs=kwargs,
+            timeout=getattr(args, "timeout", 7200),
+        )
+        print(f"Task submitted: {task_id}")
+        return 0
+    return _run_ga_explore_run_impl(
+        name=args.name, start=args.start, end=args.end,
+        factors=args.factors, horizon=args.horizon,
+        pop=args.pop, gens=args.gens, depth=args.depth,
+        symbols=args.symbols, top_k=args.top_k,
+        eval_sample_ratio=args.eval_sample_ratio,
+        no_winsorize=args.no_winsorize, no_standardize=args.no_standardize,
+        ml_factors=args.ml_factors, factor_coverage=args.factor_coverage,
+    )
+
+
+def _run_ga_explore_batch_impl(dry_run: bool = False) -> int:
+    """Run default 2026 Q1 batch (extracted for --background support)."""
     try:
         from analysis_v2.mining.explore.batch import run_2026_q1_batch
     except ImportError as e:
@@ -1870,86 +2243,82 @@ def _cmd_ga_explore_batch(args: argparse.Namespace) -> int:
         return 1
 
     print("\n[ga-explore batch] Running 2026 Q1 exploration experiments...")
-    print("  Output: data_cache/temp/ga_batch/")
-    print("  Champions: data_cache/temp/champions/")
-    print("  Results are isolated — production cache is NOT modified.\n")
-
-    results = run_2026_q1_batch(dry_run=args.dry_run)
+    results = run_2026_q1_batch(dry_run=dry_run)
 
     print(f"\n{'=' * 60}")
     print(f"  Batch complete: {results['n_success']}/{results['n_total']} succeeded")
     print(f"{'=' * 60}")
 
     if results.get("experiments"):
-        print(
-            f"\n  {'Experiment':<30} {'Status':<10} {'Fitness':<10} {'IC_IR':<10} {'Time':<8}"
-        )
+        print(f"\n  {'Experiment':<30} {'Status':<10} {'Fitness':<10} {'IC_IR':<10} {'Time':<8}")
         print(f"  {'-' * 70}")
         for exp in results["experiments"]:
-            name = exp["name"][:28]
-            status = exp["status"]
-            fit = exp.get("top_fitness", 0)
-            ir = exp.get("top_ic_ir", 0)
-            elapsed = exp.get("elapsed", 0)
-            print(
-                f"  {name:<30} {status:<10} {fit:<10.4f} {ir:<10.4f} {elapsed:<8.0f}s"
-            )
+            print(f"  {exp['name'][:28]:<30} {exp['status']:<10} {exp.get('top_fitness', 0):<10.4f} {exp.get('top_ic_ir', 0):<10.4f} {exp.get('elapsed', 0):<8.0f}s")
     return 0
 
 
-def _cmd_ga_explore_seeds(args: argparse.Namespace) -> int:
-    """Run seed-based GA explorations (A-H trees).
+def _cmd_ga_explore_batch(args: argparse.Namespace) -> int:
+    if getattr(args, "background", False):
+        from analysis_v2.pipeline import submit_callable
 
-    用法:
-        analysis-v2 research ga-explore seeds                    # 运行所有种子
-        analysis-v2 research ga-explore seeds --list              # 列出可用种子
-        analysis-v2 research ga-explore seeds --names a1,b2       # 运行指定种子
-        analysis-v2 research ga-explore seeds --dry-run           # 只打印配置
-    """
+        task_id = submit_callable(
+            name="ga-explore-batch",
+            fn=_run_ga_explore_batch_impl,
+            kwargs={"dry_run": args.dry_run},
+            timeout=getattr(args, "timeout", 7200),
+        )
+        print(f"Task submitted: {task_id}")
+        return 0
+    return _run_ga_explore_batch_impl(dry_run=args.dry_run)
+
+
+def _run_ga_explore_seeds_impl(
+    names: str | None = None,
+    list_only: bool = False,
+    dry_run: bool = False,
+    pop: int = 150,
+    gens: int = 35,
+    depth: int = 6,
+    symbols: int = 900,
+    horizon: int = 1,
+    top_k: int = 5,
+    eval_sample_ratio: float = 1.0,
+    no_winsorize: bool = False,
+    no_standardize: bool = False,
+) -> int:
+    """Run seed-based GA explorations (extracted for --background support)."""
     try:
         from analysis_v2.mining.explore.seeds import ALL_SEEDS, list_seeds
-        from analysis_v2.mining.explore.batch import run_seeds
+        from analysis_v2.mining.explore.batch import run_batch
     except ImportError as e:
         print(f"Error: explore seeds module not available: {e}")
         return 1
 
-    if args.list:
+    if list_only:
         print("\n[ga-explore seeds] Available seeds:\n")
         list_seeds()
         return 0
 
     seed_names = None
-    if args.names:
-        seed_names = [n.strip() for n in args.names.split(",") if n.strip()]
+    if names:
+        seed_names = [n.strip() for n in names.split(",") if n.strip()]
 
     print("\n[ga-explore seeds] Running seed experiments...")
     print(f"  Seeds: {'ALL (%d)' % len(ALL_SEEDS) if not seed_names else seed_names}")
-    print(f"  Pop: {args.pop}  Gens: {args.gens}  Symbols: {args.symbols}")
-    print("  Output: data_cache/temp/ga_batch/")
-    print("  Champions: data_cache/temp/champions/\n")
+    print(f"  Pop: {pop}  Gens: {gens}  Symbols: {symbols}")
 
-    # Build configs from seeds, overriding params from CLI
     from analysis_v2.mining.explore.config import ExploreConfig
 
-    def _make_seed_config(seed: ExploreConfig) -> ExploreConfig:
-        """Clone a seed config with CLI-overridden params."""
+    def _make_seed_config(seed):
         return ExploreConfig(
-            name=seed.name,
-            description=seed.description,
-            start_date=seed.start_date,
-            end_date=seed.end_date,
-            factors=seed.factors,
-            ml_factors=seed.ml_factors,
+            name=seed.name, description=seed.description,
+            start_date=seed.start_date, end_date=seed.end_date,
+            factors=seed.factors, ml_factors=seed.ml_factors,
             factor_coverage=seed.factor_coverage,
-            horizon=args.horizon,
-            population_size=args.pop,
-            n_generations=args.gens,
-            max_depth=args.depth,
-            max_symbols=args.symbols,
-            top_k=args.top_k,
-            eval_sample_ratio=args.eval_sample_ratio,
-            winsorize=not args.no_winsorize,
-            standardize=not args.no_standardize,
+            horizon=horizon, population_size=pop, n_generations=gens,
+            max_depth=depth, max_symbols=symbols, top_k=top_k,
+            eval_sample_ratio=eval_sample_ratio,
+            winsorize=not no_winsorize, standardize=not no_standardize,
         )
 
     if seed_names:
@@ -1969,29 +2338,45 @@ def _cmd_ga_explore_seeds(args: argparse.Namespace) -> int:
         print("  ERROR: No valid seeds to run!")
         return 1
 
-    from analysis_v2.mining.explore.batch import run_batch
-
-    results = run_batch(configs, dry_run=args.dry_run)
+    results = run_batch(configs, dry_run=dry_run)
 
     print(f"\n{'=' * 60}")
     print(f"  Seeds complete: {results['n_success']}/{results['n_total']} succeeded")
     print(f"{'=' * 60}")
-
     if results.get("experiments"):
-        print(
-            f"\n  {'Seed':<25} {'Status':<10} {'Fitness':<10} {'IC_IR':<10} {'Time':<8}"
-        )
+        print(f"\n  {'Seed':<25} {'Status':<10} {'Fitness':<10} {'IC_IR':<10} {'Time':<8}")
         print(f"  {'-' * 65}")
         for exp in results["experiments"]:
-            name = exp["name"][:23]
-            status = exp["status"]
-            fit = exp.get("top_fitness", 0)
-            ir = exp.get("top_ic_ir", 0)
-            elapsed = exp.get("elapsed", 0)
-            print(
-                f"  {name:<25} {status:<10} {fit:<10.4f} {ir:<10.4f} {elapsed:<8.0f}s"
-            )
+            print(f"  {exp['name'][:23]:<25} {exp['status']:<10} {exp.get('top_fitness', 0):<10.4f} {exp.get('top_ic_ir', 0):<10.4f} {exp.get('elapsed', 0):<8.0f}s")
     return 0
+
+
+def _cmd_ga_explore_seeds(args: argparse.Namespace) -> int:
+    if getattr(args, "background", False) and not args.list:
+        from analysis_v2.pipeline import submit_callable
+
+        kwargs = {
+            "names": args.names, "list_only": False, "dry_run": args.dry_run,
+            "pop": args.pop, "gens": args.gens, "depth": args.depth,
+            "symbols": args.symbols, "horizon": args.horizon,
+            "top_k": args.top_k, "eval_sample_ratio": args.eval_sample_ratio,
+            "no_winsorize": args.no_winsorize, "no_standardize": args.no_standardize,
+        }
+        task_id = submit_callable(
+            name="ga-explore-seeds",
+            fn=_run_ga_explore_seeds_impl,
+            kwargs=kwargs,
+            timeout=getattr(args, "timeout", 7200),
+        )
+        print(f"Task submitted: {task_id}")
+        return 0
+    return _run_ga_explore_seeds_impl(
+        names=args.names, list_only=args.list, dry_run=args.dry_run,
+        pop=args.pop, gens=args.gens, depth=args.depth,
+        symbols=args.symbols, horizon=args.horizon,
+        top_k=args.top_k, eval_sample_ratio=args.eval_sample_ratio,
+        no_winsorize=args.no_winsorize, no_standardize=args.no_standardize,
+    )
 
 
 def _cmd_ga_explore_list(args: argparse.Namespace) -> int:
@@ -2054,6 +2439,36 @@ def _cmd_ga_explore_clear(args: argparse.Namespace) -> int:
 
 
 def _cmd_ga_explore_backtest(args: argparse.Namespace) -> int:
+    """IC + Spread evaluation for GA champion factors."""
+    if getattr(args, "background", False):
+        from analysis_v2.pipeline import submit_callable
+
+        kwargs = {
+            "champions_dir": args.champions_dir,
+            "start": args.start,
+            "end": args.end,
+            "syms": args.syms,
+            "top_k": args.top_k,
+        }
+        task_id = submit_callable(
+            name="ga-backtest",
+            fn=_run_ga_explore_backtest_impl,
+            kwargs=kwargs,
+            timeout=getattr(args, "timeout", 7200),
+        )
+        print(f"Task submitted: {task_id}")
+        return 0
+    return _cmd_ga_explore_backtest_internal(args)
+
+
+def _run_ga_explore_backtest_impl(**kwargs) -> int:
+    """Run GA backtest from kwargs (for --background support)."""
+    import argparse
+    ns = argparse.Namespace(**kwargs)
+    return _cmd_ga_explore_backtest_internal(ns)
+
+
+def _cmd_ga_explore_backtest_internal(args: argparse.Namespace) -> int:
     """IC + Spread evaluation for GA champion factors.
 
     用法:
@@ -2400,6 +2815,40 @@ def _cmd_ga_explore_backtest(args: argparse.Namespace) -> int:
 
 
 def _cmd_ga_explore_vectorbt(args: argparse.Namespace) -> int:
+    """Full vectorbt backtest on GA champion factors."""
+    if getattr(args, "background", False):
+        from analysis_v2.pipeline import submit_callable
+
+        kwargs = {
+            "champions_dir": args.champions_dir,
+            "start": args.start,
+            "end": args.end,
+            "syms": args.syms,
+            "top_k": args.top_k,
+            "quantiles": args.quantiles,
+            "size": args.size,
+            "capital": args.capital,
+            "direction": args.direction,
+        }
+        task_id = submit_callable(
+            name="ga-vectorbt",
+            fn=_run_ga_explore_vectorbt_impl,
+            kwargs=kwargs,
+            timeout=getattr(args, "timeout", 7200),
+        )
+        print(f"Task submitted: {task_id}")
+        return 0
+    return _cmd_ga_explore_vectorbt_internal(args)
+
+
+def _run_ga_explore_vectorbt_impl(**kwargs) -> int:
+    """Run GA vectorbt from kwargs (for --background support)."""
+    import argparse
+    ns = argparse.Namespace(**kwargs)
+    return _cmd_ga_explore_vectorbt_internal(ns)
+
+
+def _cmd_ga_explore_vectorbt_internal(args: argparse.Namespace) -> int:
     """Full vectorbt backtest on GA champion factors.
 
     用法:
@@ -2752,6 +3201,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pw.add_argument("--cache-dir", default="data_cache")
     pw.add_argument("--start", default=DEFAULT_POOL_START)
     pw.add_argument("--end", default=DEFAULT_POOL_END)
+    pw.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
+    pw.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
     pw.set_defaults(handler=_cmd_weekly)
 
     # champion-mine (NEW): 全自动闭环
@@ -2777,6 +3228,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         default="/tmp/champion_mine",
         help="输出目录 (默认/tmp/champion_mine)",
     )
+    pcm.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
+    pcm.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
     pcm.set_defaults(handler=_cmd_champion_mine)
 
     # champions-sync (NEW): 手动同步
@@ -2801,6 +3254,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pr.add_argument("--pipeline", action="store_true")
     pr.add_argument("--start", type=str)
     pr.add_argument("--end", type=str)
+    pr.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
+    pr.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
     pr.set_defaults(handler=_cmd_mine)
 
     # mine eval: 从因子表达式文件评估 + 回测
@@ -2883,6 +3338,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         default=0.0003,
         help="交易佣金（默认0.0003=万三）",
     )
+    pmine.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
+    pmine.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
     pmine.set_defaults(handler=_cmd_mine_eval)
 
     # champions (old) - now supports --backtest
@@ -2935,6 +3392,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         help="做多或做空 (default: long)",
     )
     pc.add_argument("--workers", type=int, default=4, help="并发线程数 (default: 4)")
+    pc.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
+    pc.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
     pc.set_defaults(handler=_cmd_champions)
 
     # dedup
@@ -2944,6 +3403,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     )
     pd2.add_argument("--date", type=str, help="去重参考日期")
     pd2.add_argument("--full", action="store_true", help="全量: 构建面板+IC去重 (较慢)")
+    pd2.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
+    pd2.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
     pd2.set_defaults(handler=_cmd_dedup)
 
     # report: tear-sheet
@@ -2970,16 +3431,22 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pex = sub.add_parser("explore", parents=[_base], help="GA网格搜索 x 多期OOS验证")
     pex.add_argument("--dry-run", action="store_true", help="仅显示搜索配置")
     pex.add_argument("--parallel", type=int, default=4, help="最大并行worker数 (默认4)")
+    pex.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
+    pex.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
     pex.set_defaults(handler=_cmd_explore)
 
     # P2: validate (OOS)
     pvo = sub.add_parser(
         "validate", parents=[_base], help="Walk-forward: 训练->OOS验证挖掘因子"
     )
+    pvo.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
+    pvo.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
     pvo.set_defaults(handler=_cmd_validate_oos)
 
     # P2: ensemble
     pen = sub.add_parser("ensemble", parents=[_base], help="低相关因子组合回测")
+    pen.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
+    pen.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
     pen.set_defaults(handler=_cmd_ensemble)
 
     # P2: ml
@@ -2990,6 +3457,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pml.add_argument("--learning-rate", type=float, default=0.05)
     pml.add_argument("--max-depth", type=int, default=4)
     pml.add_argument("--min-samples-leaf", type=int, default=50)
+    pml.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
+    pml.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
     pml.set_defaults(handler=_cmd_ml)
 
     # ga-explore (temp / 2026): run, batch, list, clear
@@ -3049,6 +3518,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         default=0.5,
         help="因子覆盖率阈值（0.0-1.0，默认0.5，即因子必须出现在50%%以上的日期）",
     )
+    prun.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
+    prun.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
     prun.set_defaults(handler=_cmd_ga_explore_run)
 
     # batch
@@ -3056,6 +3527,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         "batch", help="运行 2026 Q1 预设批量实验（momentum/value/vol/volume/all）"
     )
     pbat.add_argument("--dry-run", action="store_true", help="仅打印配置，不运行")
+    pbat.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
+    pbat.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
     pbat.set_defaults(handler=_cmd_ga_explore_batch)
 
     # seeds: run the A–H seed experiments
@@ -3085,6 +3558,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     )
     pseed.add_argument("--no-winsorize", action="store_true", help="禁用 winsorize")
     pseed.add_argument("--no-standardize", action="store_true", help="禁用 standardize")
+    pseed.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
+    pseed.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
     pseed.set_defaults(handler=_cmd_ga_explore_seeds)
 
     # list
@@ -3121,6 +3596,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         default=10,
         help="评估 Top-K champion（默认10）",
     )
+    pbt.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
+    pbt.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
     pbt.set_defaults(handler=_cmd_ga_explore_backtest)
 
     # vectorbt: full backtest with equity curve
@@ -3159,6 +3636,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         choices=["long", "short", "long_short"],
         help="方向（默认long）",
     )
+    pvt.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
+    pvt.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
     pvt.set_defaults(handler=_cmd_ga_explore_vectorbt)
 
     # full-run (new)
@@ -3177,4 +3656,6 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pfull.add_argument("--max-depth", type=int, default=4)
     pfull.add_argument("--min-samples-leaf", type=int, default=50)
     pfull.add_argument("--ignore-errors", action="store_true", help="忽略失败继续运行")
+    pfull.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
+    pfull.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
     pfull.set_defaults(handler=_cmd_full_run)

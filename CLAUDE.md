@@ -171,8 +171,7 @@ test_*.py         # 测试类（临时）
 当 `scripts/` 中的脚本需要复用时，按以下优先级迁移：
 
 1. **P1 - 数据管理**: `data backfill` → 复用 backfill_missing_columns.py
-2. **P2 - 因子评估**: `factor eval ic` 扩展 → 复用 eval_2026.py
-3. **P3 - 研究挖掘**: `research mine eval` → 复用 eval_and_backtest_factors.py
+2. **P3 - 研究挖掘**: `research mine eval` → 复用 eval_and_backtest_factors.py
 4. **P4 - ML因子**: `research ga-explore --ml-factors` → 复用 mining_from_ml_factors.py
 
 ## 环境变量

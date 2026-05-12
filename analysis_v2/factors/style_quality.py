@@ -1620,18 +1620,18 @@ class EquityToFixedAssetRatioFactor(FactorBase):
 class EquityTurnoverRateFactor(FactorBase):
     name = "equity_turnover_rate"
     category = "quality"
-    description = "股东权益周转率 = 营业收入(ttm) / 股东权益"
+    description = "股东权益周转率 = 股东权益 / 营业收入(TTM)"
     detail = (
         "数据来源：从 self.data_source 获取利润表 (table='income') 和资产负债表 (table='balance') 季度数据\n"
         "构造/计算方法：\n"
         "1. TTM营业收入 = Σ最近4个季度营业收入，滚动求和\n"
         "2. 股东权益 = 股东权益合计 (TotalEquity)\n"
-        "3. 股东权益周转率 = TTM营业收入 / 股东权益\n"
-        "公式：EquityTurnover = Revenue_TTM / TotalEquity\n"
-        "经济含义：衡量股东权益的使用效率，反映每单位股东权益创造的收入\n"
-        "符号处理/解读：值越高说明股东权益运用效率越高，但过高可能意味着过度经营\n"
+        "3. 股东权益周转率 = 股东权益 / TTM营业收入\n"
+        "公式：EquityTurnover = TotalEquity / Revenue_TTM\n"
+        "经济含义：衡量每单位营收所需的权益投入（商业数据源定义，与标准财务定义 Revenue/Equity 相反）\n"
+        "符号处理/解读：值越低说明股东权益运用效率越高\n"
         "缺失处理：数据不足4个季度或财务字段不足时返回空 float Series\n"
-        "使用场景/局限：适用于同行业对比，结合ROE使用效果更佳\n"
+        "使用场景/局限：用于对齐商业数据源的权益周转率定义，结合ROE使用效果更佳\n"
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -1660,7 +1660,7 @@ class EquityTurnoverRateFactor(FactorBase):
         total_equity = total_equity.loc[common_idx]
 
         ttm_revenue = _calc_ttm(revenue)
-        result = safe_divide(ttm_revenue, total_equity)
+        result = safe_divide(total_equity, ttm_revenue)
         return _apply_filter(result, end_date, **kwargs)
 
 

@@ -207,7 +207,8 @@ DEFAULT_AGENT_FACTORS = [
 ]
 
 
-def _cmd_agents_run(args: argparse.Namespace) -> int:
+def _cmd_agents_run_internal(args: argparse.Namespace) -> int:
+    """Run agents (shared impl for sync and background paths)."""
     import glob
     import os
     import random
@@ -458,10 +459,41 @@ def _cmd_agents_run(args: argparse.Namespace) -> int:
     return 0 if success_count > 0 else 1
 
 
+def _run_agents_impl(**kwargs) -> int:
+    """Run agents from kwargs (for --background support)."""
+    import argparse
+
+    ns = argparse.Namespace(**kwargs)
+    return _cmd_agents_run_internal(ns)
+
+
+def _cmd_agents_run(args: argparse.Namespace) -> int:
+    if getattr(args, "background", False):
+        from analysis_v2.pipeline import submit_callable
+
+        agent_timeout = args.timeout
+        task_id = submit_callable(
+            name="factor:agents-run",
+            fn=_run_agents_impl,
+            kwargs={
+                "date": args.date,
+                "stocks": args.stocks,
+                "agents": args.agents,
+                "stocks_per_agent": args.stocks_per_agent,
+                "timeout": agent_timeout,
+            },
+            timeout=max(agent_timeout, 7200),
+        )
+        print(f"Task submitted: {task_id}")
+        return 0
+    return _cmd_agents_run_internal(args)
+
+
 # ═══ perf ════════════════════════════════════════════════════
 
 
-def _cmd_perf(args: argparse.Namespace) -> int:
+def _cmd_perf_internal(args: argparse.Namespace) -> int:
+    """Benchmark (shared impl for sync and background paths)."""
     import time
 
     import pandas as pd
@@ -629,6 +661,33 @@ def _cmd_perf(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_perf_impl(**kwargs) -> int:
+    """Run perf benchmark from kwargs (for --background support)."""
+    import argparse
+
+    ns = argparse.Namespace(**kwargs)
+    return _cmd_perf_internal(ns)
+
+
+def _cmd_perf(args: argparse.Namespace) -> int:
+    if getattr(args, "background", False):
+        from analysis_v2.pipeline import submit_callable
+
+        task_id = submit_callable(
+            name="factor:perf",
+            fn=_run_perf_impl,
+            kwargs={
+                "stocks": args.stocks,
+                "date": args.date,
+                "fr_samples": args.fr_samples,
+            },
+            timeout=getattr(args, "timeout", 7200),
+        )
+        print(f"Task submitted: {task_id}")
+        return 0
+    return _cmd_perf_internal(args)
+
+
 # ═══ audit ══════════════════════════════════════════════════
 
 
@@ -725,6 +784,7 @@ def register(sub: argparse._SubParsersAction) -> None:
     pa_run.add_argument(
         "--timeout", type=int, default=300, help="单批次超时秒数 (default: 300)"
     )
+    pa_run.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
     pa_run.set_defaults(handler=_cmd_agents_run)
 
     # ── perf ─────────────────────────────────────────────────
@@ -736,6 +796,8 @@ def register(sub: argparse._SubParsersAction) -> None:
     pp.add_argument(
         "--fr-samples", type=int, default=50, help="FR因子采样数 (default: 50)"
     )
+    pp.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
+    pp.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
     pp.set_defaults(handler=_cmd_perf)
 
     # ── audit ────────────────────────────────────────────────

@@ -474,7 +474,8 @@ def _cmd_comprehensive_validation(args: argparse.Namespace) -> int:
 # ═══ Dispatch ══════════════════════════════════════════════
 
 
-def _cmd_validate_dispatch(args: argparse.Namespace) -> int:
+def _cmd_validate_dispatch_internal(args: argparse.Namespace) -> int:
+    """Validate dispatch (shared impl for sync and background paths)."""
     ct = args.check_type
     if (
         ct == "default"
@@ -493,6 +494,29 @@ def _cmd_validate_dispatch(args: argparse.Namespace) -> int:
     if ct == "comprehensive":
         return _cmd_comprehensive_validation(args)
     return _cmd_validate(args)
+
+
+def _run_validate_dispatch_impl(**kwargs) -> int:
+    """Run validate dispatch from kwargs (for --background support)."""
+    import argparse
+
+    ns = argparse.Namespace(**kwargs)
+    return _cmd_validate_dispatch_internal(ns)
+
+
+def _cmd_validate_dispatch(args: argparse.Namespace) -> int:
+    if getattr(args, "background", False):
+        from analysis_v2.pipeline import submit_callable
+
+        task_id = submit_callable(
+            name=f"factor:validate:{args.check_type}",
+            fn=_run_validate_dispatch_impl,
+            kwargs={k: getattr(args, k) for k in vars(args) if k != "handler"},
+            timeout=getattr(args, "timeout", 7200),
+        )
+        print(f"Task submitted: {task_id}")
+        return 0
+    return _cmd_validate_dispatch_internal(args)
 
 
 # ═══ Register subparsers ════════════════════════════════════

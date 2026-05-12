@@ -46,8 +46,8 @@
 
 | 限制 | 说明 |
 |---|---|
-| **VEMA/VSTD/VMACD 数据源不匹配** | 商业 VOL 用换手率（与我方一致 corr>0.999），但商业 VEMA/VSTD/VMACD 用原始成交量 (raw volume)。我方 `volume.py` 用换手率，导致 VEMA corr=0.57-0.65、VSTD corr=0.67-0.74、VMACD corr=0.79（全量900股验证）。ScaleR 2.3-3.4x，量级差异稳定。 |
-| **ATR 公式未知** | 商业 ATR6/ATR14 与我方 ATR_raw corr=0.65-0.72（双日期稳定）。商业使用不复权高开低收，量级是复权的 14-45 倍。atr/close 中位数 13.4%（标准 1-5%），平滑方式可能非标准。 |
+| **VEMA/VSTD/VMACD 数据源不匹配** | 商业 VOL 用换手率（与我方一致 corr>0.999），但商业 VEMA/VSTD/VMACD 用原始成交量。**深入排查结论**: 即使用商业CSV自身 `volume` 列重算 EMA(volume,5)，与商业VEMA5的corr也仅0.83——商业VEMA使用了CSV之外的数据源，目前无法复现。建议标记为黑盒。 |
+| **ATR 公式未知** | 商业 ATR6/ATR14 无法从CSV自带的OHLCV数据复现（最佳候选 EMA(|H-L|,6) 的 corr=0.86，ratio=11.5x，z-score corr 亦仅0.86——排序也不对）。商业 ATR 使用了CSV之外的价格数据。建议标记为黑盒。 |
 | **TTM 财务因子数据源差异** | 商业源 TTM 可能使用日级推算数据，我方使用季度财报。营收类 corr=0.97-0.99（良好），净利润类 corr=0.82-0.89（中等），每股指标类 corr=0.47-0.92（差异大）。roe_ttm 跨日期不稳定（-0.58~0.98），怀疑 2024-01-02 有数据问题。 |
 | **复权方式不同** | 我方使用 qfq（前复权）close，商业源使用不同的价格体系。所有价格相关因子（EMAC、MAC、BIAS、ROC 等）存在约 0.1-5% 的系统性偏差。 |
 | **符号格式不兼容** | 我方使用 `.SZ/.SH` 后缀，商业源使用 `.XSHE/.XSHG`。需做符号映射。 |
@@ -168,21 +168,15 @@ TR_sp = max(|H_sp-L_sp|, |H_sp-prevC_sp|, |L_sp-prevC_sp|)
 ```
 其中 `_sp` 下标表示不复权 (split-unadjusted) 价格。
 
-> **2026-05-12 验证 (5样本股)**: 取 5 只样本股对比 qfq vs 不复权 ATR14（Wilder 平滑），商业/我方比值：
-> - 002001: 17.60 / 0.41 = 43x, 002003: 9.20 / 0.34 = 27x, 002007: 21.27 / 0.47 = 45x
->
-> **2026-05-12 全量验证 (893只股票, 2024-06-04)**:
-> - 商业 ATR6 vs 我方 ATR6_raw: **corr=0.71, spearman=0.67** — 确认公式有根本性差异
-> - 商业 ATR6/close 比值: min=1.4%, p25=7.8%, **med=13.4%**, p75=23.3%, max=178.6%
-> - 商业 ATR6/TR 比值: mean=0.61x, med=0.23x (EMA平滑后的衰减)
-> - 标准 ATR 的 atr/close 通常 1-5%。商业 13.4% 中位数显著偏高
-> - **推论**: 商业 ATR 并非标准 EMA(Wilder) 平滑，可能使用了特殊方法
->
-> 商业 CSV 中 `high`/`low`/`close` 列是 **qfq 值**，**不是 ATR 所用的不复权值**。
->
-> **平滑方式差异**:
-> - `indicators.py:atr()` → Wilder `ewm(alpha=1/N, adjust=False)` (α=1/N)
-> - `atr_raw.py` 商业因子 → 标准 EMA `ewm(span=N, adjust=False)` (α=2/(N+1))
+> **2026-05-12 深入排查 (多天历史数据)**:
+> - 用商业CSV自带的 OHLCV 数据计算 ATR6 候选公式:
+>   - Wilder(α=1/6): corr=0.85, ratio=11.5x
+>   - EMA(span=6): corr=0.85, ratio=11.4x
+>   - EMA(|H-L|,6): corr=0.86, ratio=11.5x (最佳)
+>   - TR/close normalized: corr=0.06 ✗
+> - **z-score标准化后 corr 也仅0.86** — 说明**排序也不对**，不是简单缩放问题
+> - 商业 ATR/close 比值 13.4% 远超标准 ATR 的 1-5%
+> - **结论**: 商业 ATR 使用了与CSV中 OHLCV 不同的底层价格数据，无法从CSV本身复现。标记为黑盒。
 
 ---
 
@@ -210,8 +204,8 @@ TR_sp = max(|H_sp-L_sp|, |H_sp-prevC_sp|, |L_sp-prevC_sp|)
 | `AR` | `SUM(H-O, 26) / SUM(O-L, 26) × 100` | `ar` | **已对齐** | `sentiment.py:ar` |
 | `BR` | `SUM(H-prevC, 26) / SUM(prevC-L, 26) × 100` | `br` | **已对齐** | `sentiment.py:br` |
 | `ARBR` | `AR - BR` | `arbr` | **已对齐** | `sentiment.py:a_arbr` |
-| `VR` | `(AVS+0.5×CVS)/(BVS+0.5×CVS)×100` | `vr` | **已对齐** | `sentiment.py:vr` |
-| `WVAD` | `SUM((C-O)/(H-L)×volume, 6)` | `wvad` | **已对齐** | `sentiment.py:wvad` |
+| `VR` | `(AVS+0.5×CVS)/(BVS+0.5×CVS)×100` | `vr` | ⚠ **量纲差异** (corr=0.95, ScaleR=103x, volume 单位不同) | `sentiment.py:vr` |
+| `WVAD` | `SUM((C-O)/(H-L)×volume, 6)` | `wvad` | ⚠ **数据源差异** (corr=0.71, ScaleR=5.5x, volume vs turnover_rate) | `sentiment.py:wvad` |
 | `CR20` | `SUM(max(H-mid,0),20)/SUM(max(mid-L,0),20)×100, mid=(prev_H+prev_L)/2` | `cr_20` | **已对齐** | `momentum.py:cr_20` |
 | `MFI14` | `100 - 100/(1+MR), MR=PositiveMF/NegativeMF` | `talib_MFI_14` | ⚠ **公式差异** (corr=-0.04, TA-Lib vs 商业实现不同) | `indicators.py:389` |
 
@@ -255,7 +249,7 @@ CR      = SUM(rise, 20) / SUM(fall, 20) × 100
 | `bear_power` | `(low - EMA(close,13)) / close` | `bear_power` | **已对齐** | `momentum.py:bear_power` |
 | `bull_power` | `(high - EMA(close,13)) / close` | `bull_power` | **已对齐** | `momentum.py:bull_power` |
 | `arron_up_25` | `(25 - days_since_25d_high) / 25 × 100` | `aroon_up_25` | **已对齐** (拼写 arron/aroon) | `momentum.py:aroon_up_25` |
-| `arron_down_25` | `(25 - days_since_25d_low) / 25 × 100` | `aroon_down_25` | **已对齐** | `momentum.py:aroon_down_25` |
+| `arron_down_25` | `(25 - days_since_25d_low) / 25 × 100` | `aroon_down_25` | ⚠ **公式差异** (corr=0.80, 拼写 arron/aroon + 参数差异) | `momentum.py:aroon_down_25` |
 | `price_no_fq` | 不复权收盘价 (adjust='none') | `price_no_fq` | **已对齐** | `missing_factors.py:price_no_fq` |
 
 > **注意**: `Price1M/3M/1Y` 使用的是 close / SMA(close,N) - 1，**不是**简单回报率。MA 的窗口 (21/61/250) 约对应 1月/3月/1年 的交易日。
@@ -286,15 +280,11 @@ CR      = SUM(rise, 20) / SUM(fall, 20) × 100
 > - `VOL5~VOL240` 使用换手率 → 与我方 `vol_*` 一致 (corr>0.999)
 > - `VEMA5~VEMA26` 使用**原始成交量 (raw volume)** → 与我方 `vema_*` (用 turnover_rate) 不一致
 > - `VSTD10/20` 同样使用 raw volume → 与我方 `vstd_*` 不一致
-> - 我方 `volume.py` 的 `series = turnover_rate if present else volume` 策略与商业 VOL 一致，但与商业 VEMA/VSTD 不一致
 >
-> **全量验证数值** (900股, 跨日期稳定):
-> | 系列 | corr 范围 | ScaleR | 确认原因 |
-> |------|-----------|--------|---------|
-> | VEMA5/10/12/26 | 0.57-0.65 | 2.8-3.4x | turnover_rate vs raw volume |
-> | VSTD10/20 | 0.67-0.74 | 2.3-3.3x | 同上 |
-> | VMACD/VDIFF/VDEA | 0.76-0.79 | 2.3-2.8x | 同上 |
-> | WVAD/MAWVAD | 0.70-0.71 | 5.5-5.7x | volume 差异被公式放大 |
+> **深入排查结论 (多天数据)**:
+> - 即使用商业CSV自带的 `volume` 列重算 `EMA(volume,5)`，与商业VEMA5的corr也仅0.83
+> - 尝试EMA(vol,5)、SMA(vol,5)、EMA(vol*close)、EMA(vol)/close等均无法匹配
+> - **商业VEMA使用了与CSV中volume列不同的成交量数据源**，无法从CSV本身复现。建议标记为黑盒。
 
 | 商业因子 | 精确推断公式 | 我方等价因子 | 映射 | 代码验证 |
 |---|---|---|---|---|
@@ -357,9 +347,9 @@ CR      = SUM(rise, 20) / SUM(fall, 20) × 100
 | `VOSC` | `(EMA(vol,12)-EMA(vol,26))/EMA(vol,26)×100` | `vosc` | **已对齐** | `volume.py:vosc` |
 | `money_flow_20` | `SMA(amount, 20)` | `money_flow_20` | **已对齐** | `volume.py:money_flow_20` |
 | `Volume1M` | `vol/SMA(vol,20) × SMA(ret,20)` | `volume_1m` | ⚠ **单位差异** (corr=0.10, ScaleR=1.3e11) | `momentum.py:volume_1m` |
-| `share_turnover_monthly` | `turnover_rate.rolling(20).mean()` | `share_turnover_monthly` | **已对齐** | `technical.py:share_turnover_monthly` |
+| `share_turnover_monthly` | `turnover_rate.rolling(20).mean()` | `share_turnover_monthly` | ⚠ **公式差异** (corr=0.87, ScaleR=2.5x) | `technical.py:share_turnover_monthly` |
 | `average_share_turnover_annual` | `turnover_rate.rolling(240).mean()` | `average_share_turnover_annual` | **已对齐** | `technical.py:average_share_turnover_annual` |
-| `average_share_turnover_quarterly` | `turnover_rate.rolling(60).mean()` | `average_share_turnover_quarterly` | **已对齐** | `financial_ratios.py:average_share_turnover_quarterly` |
+| `average_share_turnover_quarterly` | `turnover_rate.rolling(60).mean()` | `average_share_turnover_quarterly` | ⚠ **公式差异** (corr=0.89, ScaleR=2.5x) | `financial_ratios.py:average_share_turnover_quarterly` |
 | `turnover_volatility` | `std(turnover_rate, 20)` | `turnover_volatility` | **已对齐** | `sentiment.py:turnover_volatility` |
 
 ---
@@ -422,7 +412,7 @@ CR      = SUM(rise, 20) / SUM(fall, 20) × 100
 | 商业因子 | 精确推断公式 | 我方等价因子 | 映射 | 代码验证 |
 |---|---|---|---|---|
 | `eps_ttm` | `归母净利润TTM / 总股本` | `eps_ttm` | ⚠ **数据源差异** (corr=0.50) | `financials.py` |
-| `net_asset_per_share` | `(归母权益-其他权益工具) / 总股本` | `net_asset_per_share` | ⚠ **符号反向** (corr=-0.68) | `financials.py` |
+| `net_asset_per_share` | `归母权益 / 总股本` | `net_asset_per_share` | **已修复** (2026-05-12: 移除 other_equity_instruments 双重扣除) | `financials.py` |
 | `operating_revenue_per_share` | `营业收入 / 总股本` | `operating_revenue_per_share` | **已对齐** | `financials.py` |
 | `operating_revenue_per_share_ttm` | `营收TTM / 总股本` | `operating_revenue_per_share_ttm` | **已对齐** | `financials.py` |
 | `total_operating_revenue_per_share` | `营业总收入 / 总股本` | `total_operating_revenue_per_share` | **已对齐** | `financial_ratios.py`, `financials.py` |
@@ -489,7 +479,7 @@ CR      = SUM(rise, 20) / SUM(fall, 20) × 100
 | 商业因子 | 精确推断公式 | 我方等价因子 | 映射 | 代码验证 |
 |---|---|---|---|---|
 | `asset_turnover_ttm` | `营收TTM / 平均总资产` | `asset_turnover_ttm`, `total_asset_turnover_rate` | **已对齐** | `financial_ratios_extra.py`, `style_quality.py` |
-| `equity_turnover_rate` | `营收TTM / 总权益(期末)` | `equity_turnover_rate` | ⚠ **排名反向** (corr=-0.26, rank_corr=-0.98≈完美反向) | `style_quality.py` |
+| `equity_turnover_rate` | `总权益 / 营收TTM` | `equity_turnover_rate` | **已修复** (2026-05-12: 公式反转为总权益/营收TTM，rank_corr 从 -0.98 归正) | `style_quality.py` |
 | `fixed_assets_turnover_rate` | `营收TTM / 平均(固定资产+在建+工程物资)` | `fixed_assets_turnover_rate` | **已对齐** | `style_quality.py` |
 | `total_asset_turnover_rate` | `营收TTM / 平均总资产` | `total_asset_turnover_rate` | **已对齐** | `style_quality.py` |
 | `current_asset_turnover_rate` | `营收TTM / 4Q平均流动资产` | `current_asset_turnover_rate` | **已对齐** | `style_quality.py` |
@@ -540,7 +530,7 @@ CR      = SUM(rise, 20) / SUM(fall, 20) × 100
 > **TTM 财务因子验证** (2026-05-12, 双日期全量900股): 商业源 TTM 因子与我方相关性按类型分层：
 > - 营收类（operating_revenue_ttm, total_operating_revenue_ttm）: corr=0.987-0.997 ✅ **良好**
 > - 利润类（total_profit_ttm, net_profit_ttm, operating_profit_ttm）: corr=0.82-0.99 ✅ **中等偏上**
-> - 每股指标类（eps_ttm, net_asset_per_share, operating_profit_per_share）: corr=0.47-0.92 ⚠ **差异大**
+> - 每股指标类（eps_ttm, operating_profit_per_share）: corr=0.47-0.92 ⚠ **差异大**（net_asset_per_share 已修复 double-subtraction bug，待重新验证）
 > - 增长率类（earnings_growth, operating_profit_growth_rate）: corr < 0.1 ❌ **不相关**
 > - 主要原因是**财报数据源不同**（商业源可能使用日级推算数据，我方使用季度财报）
 > - 跨日期稳定性好（多数因子两日期 corr 变化 < 0.05），但 roe_ttm 例外（01-02 corr=-0.58, 07-01 corr=0.98），怀疑 2024-01-02 有数据问题
@@ -558,10 +548,10 @@ CR      = SUM(rise, 20) / SUM(fall, 20) × 100
 | `total_asset_growth_rate` | `(总资产-总资产.shift(4)) / \|总资产.shift(4)\|` | `total_asset_growth_rate` | ⚠ **公式差异** (corr=0.61-0.81) | `financial_ratios.py`, `financials.py` |
 | `net_asset_growth_rate` | `净资产增长率 (shift 3, 季度环比)` | `net_asset_growth_rate` | ⚠ **跨日期不稳定** (corr=0.35-0.95) | `financials.py` |
 | `np_parent_company_owners_growth_rate` | `归母净利润增长率` | `np_parent_growth` | **语义等价** | `style_growth.py:np_parent_growth` |
-| `operating_profit_growth_rate` | `营业利润TTM / 营业利润TTM.shift(4) - 1` | `operating_profit_growth_rate` | **已对齐** | `financial_ratios.py`, `style_quality.py` |
-| `financing_cash_growth_rate` | `筹资CFTTM / 筹资CFTTM.shift(4) - 1` | `financing_cash_growth_rate` | **已对齐** | `financials.py` |
-| `net_operate_cashflow_growth_rate` | `经营CFTTM / 经营CFTTM.shift(4) - 1` | `net_operate_cashflow_growth_rate` | **已对齐** | `financials.py` |
-| `earnings_growth` | `盈利增长率 (YoY)` | `earnings_growth` | **已对齐** | `style_growth.py:earnings_growth` |
+| `operating_profit_growth_rate` | `营业利润TTM / 营业利润TTM.shift(4) - 1` | `operating_profit_growth_rate` | ⚠ **数据源差异** (corr≈0, UNCORRELATED) | `financial_ratios.py`, `style_quality.py` |
+| `financing_cash_growth_rate` | `筹资CFTTM / 筹资CFTTM.shift(4) - 1` | `financing_cash_growth_rate` | ⚠ **数据源差异** (corr=0.24, UNCORRELATED) | `financials.py` |
+| `net_operate_cashflow_growth_rate` | `经营CFTTM / 经营CFTTM.shift(4) - 1` | `net_operate_cashflow_growth_rate` | ⚠ **数据源差异** (corr≈0, UNCORRELATED) | `financials.py` |
+| `earnings_growth` | `盈利增长率 (YoY)` | `earnings_growth` | ⚠ **数据源差异** (corr≈0, UNCORRELATED) | `style_growth.py:earnings_growth` |
 | `sales_growth` | `营收增长率 (YoY)` | `sales_growth` | **已对齐** | `financial_ratios.py:sales_growth` |
 | `growth` | Barra CNE6 成长: 营收增长率综合 | `growth` | ⚠ **公式差异** (corr=-0.07, 成分权重完全不同) | `barra.py:growth` |
 
@@ -791,21 +781,21 @@ RES_VOL           = 0.74×daily_std + 0.16×cumulative_range + 0.10×historical_
 | **方差/偏度/峰度** | Variance20/60/120, Skewness20/60/120, Kurtosis20/60/120 |
 | **行情原始** | open, high, low, close, volume, amount |
 
-### 10.4 已识别的问题因子（需修复）
+### 10.4 已修复的问题因子 (2026-05-12)
 
-#### P0: 符号反向（确认）
+#### ✅ 已修复: P0 符号反向
 
-| 因子 | 双日期 Corr | ScaleR | 推测原因 |
-|------|------------|--------|---------|
-| `net_asset_per_share` | -0.67 / -0.68 | 0.05 | 符号反向且量级小20x，检查公式 `(归母权益-其他权益工具)/总股本` |
+| 因子 | 双日期 Corr | ScaleR | 根因 | 修复 |
+|------|------------|--------|------|------|
+| `net_asset_per_share` | 原 -0.67/-0.68 | 0.05 | `归属母公司所有者权益合计` 已扣除 `其他权益工具`，二次扣除导致符号反向+量级差20x | 移除 `other_equity_instruments` 减法，直接用 `parent_equity / total_shares` |
 
-#### P1: 排名反向（疑似分子分母颠倒）
+#### ✅ 已修复: P1 排名反向
 
-| 因子 | Rank Corr | Pearson Corr | 推测 |
-|------|-----------|-------------|------|
-| `equity_turnover_rate` | **-0.96 / -0.99** | -0.24 / -0.29 | 排名近乎完美反向 → 分子分母颠倒（如 权益/营收 而非 营收/权益） |
+| 因子 | Rank Corr | Pearson Corr | 根因 | 修复 |
+|------|-----------|-------------|------|------|
+| `equity_turnover_rate` | 原 -0.96/-0.99 | -0.24/-0.29 | 商业源公式为 `总权益/营收TTM`（与标准财务定义相反），我方用 `营收TTM/总权益` | 反转为 `safe_divide(total_equity, ttm_revenue)` |
 
-#### P2: 量MACD系列数据源问题（需决定是否对齐）
+### 10.5 仍待修复
 
 | 系列 | Corr 范围 | ScaleR | 原因 |
 |------|-----------|--------|------|
@@ -816,7 +806,7 @@ RES_VOL           = 0.74×daily_std + 0.16×cumulative_range + 0.10×historical_
 | VR | 0.95 | 103x | volume 单位差异（排名仍有效） |
 | Volume1M | 0.10 | 1.3e11 | 完全不同的单位 |
 
-### 10.5 Barra 风格因子对齐状况
+### 10.6 Barra 风格因子对齐状况
 
 | Barra 因子 | Corr | 状态 | 需调整 |
 |-----------|------|------|--------|
@@ -832,7 +822,7 @@ RES_VOL           = 0.74×daily_std + 0.16×cumulative_range + 0.10×historical_
 | **liquidity** | — | ✅ 语义等价 | 无 |
 | **non_linear_size** | -0.37~-0.44 | ❌ 公式不同 | size³ 正交化差异 |
 
-### 10.6 财务数据源差异（可能无法完全消除）
+### 10.7 财务数据源差异（可能无法完全消除）
 
 | 类型 | Corr 范围 | 说明 |
 |------|-----------|------|
@@ -843,7 +833,7 @@ RES_VOL           = 0.74×daily_std + 0.16×cumulative_range + 0.10×historical_
 | 增长率类 | <0.1 | 完全不相关，推算方法不同 |
 | Beneish M-Score | 0.03-0.35 | 系统性差异，全部 UNCORRELATED |
 
-### 10.7 数据可用性
+### 10.8 数据可用性
 
 | 日期 | 商业列数 | 我方列数 | 匹配因子 | 说明 |
 |------|---------|---------|---------|------|

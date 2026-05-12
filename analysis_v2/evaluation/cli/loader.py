@@ -51,7 +51,7 @@ class DataLoader:
         Returns:
             pd.DataFrame: index=date, columns=symbols, values=close
         """
-        pattern = str(self.market_dir / "date=*" / "data_*.parquet")
+        pattern = str(self.market_dir / "date=*" / "data*.parquet")
         date_dirs = sorted(glob.glob(pattern))
 
         close_series: dict[str, pd.Series] = {}
@@ -114,7 +114,7 @@ class DataLoader:
         default_cols = ["close", "open", "high", "low", "volume", "amount", "turnover_rate"]
         columns = columns or default_cols
 
-        pattern = str(self.market_dir / "date=*" / "data_*.parquet")
+        pattern = str(self.market_dir / "date=*" / "data*.parquet")
         date_dirs = sorted(glob.glob(pattern))
 
         # Read all columns per date in one pass
