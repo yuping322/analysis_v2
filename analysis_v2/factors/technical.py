@@ -168,7 +168,7 @@ class MA120Factor(FactorBase):
         return _trim_result(result, count)
 
 
-@FactorRegistry.register("a_ema_5", aliases=["ema5", "ema_5"])
+@FactorRegistry.register("a_ema_5", aliases=["ema_5"])
 class EMA5Factor(FactorBase):
     name = "a_ema_5"
     category = "technical"
@@ -1419,7 +1419,7 @@ class Momentum10Factor(FactorBase):
 # =============================================================================
 
 
-@FactorRegistry.register("emac_5", aliases=["EMAC5"])
+@FactorRegistry.register("emac_5", aliases=["EMA5", "EMAC5", "ema5"])
 class EMAC5Factor(FactorBase):
     name = "emac_5"
     category = "technical"

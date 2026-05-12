@@ -175,7 +175,7 @@ def _register_talib(FactorRegistry):
         "missing_handling": "talib 内部处理，窗口期数据不足时返回 NaN",
         "usage": "趋势跟踪、均线交叉策略；参数越大越平滑，信号滞后越大",
     }
-    for p in (5, 10, 12, 20, 26, 120):
+    for p in (10, 12, 20, 26, 120):
         _r(
             FactorRegistry,
             f"EMA{p}",
@@ -221,16 +221,6 @@ def _register_talib(FactorRegistry):
             detail=mac_detail,
         )
 
-    for p in (5, 10, 12, 20, 26, 120):
-        _r(
-            FactorRegistry,
-            f"EMAC{p}",
-            talib_EMA,
-            inputs=["close"],
-            params={"timeperiod": p},
-            detail=ema_detail,
-        )
-
     vstd_detail = {
         "data_source": "talib STDDEV",
         "formula": "volume 的 N 日滚动标准差",
@@ -252,6 +242,9 @@ def _register_talib(FactorRegistry):
 
 def _r(FactorRegistry, name, func, inputs, params, detail=""):
     try:
+        # 如已有 FactorBase 实现则跳过，避免覆盖正确计算
+        if name.lower() in FactorRegistry._FactorRegistry__aliases or name.lower() in FactorRegistry._FactorRegistry__factors:
+            return
         FactorRegistry.register(
             name,
             func,
@@ -313,39 +306,6 @@ def _register_moving_avg_bridge(FactorRegistry, ExpressionFactor):
                 "interpretation": "正乖离过大可能均值回归，负乖离过大可能反弹；需结合趋势判断",
                 "missing_handling": "均线窗口数据不足时返回 NaN；使用 ts_mean 保证足够数据",
                 "usage": "均值回归策略、短线超买超卖判断；不建议单独使用",
-            },
-        },
-        "DAVOL5": {
-            "expr": "volume / ts_mean(volume, 5) - 1",
-            "detail": {
-                "data_source": "行情数据 volume，通过表达式计算",
-                "formula": "DAVOL = volume / MA(volume, N) - 1",
-                "economic_meaning": "成交量偏离度，衡量当日成交量相对于均量的偏离",
-                "interpretation": "正值表示放量，负值表示缩量；异常放大可能预示趋势启动",
-                "missing_handling": "均线窗口数据不足时返回 NaN",
-                "usage": "趋势确认、成交量异常检测；配合价格趋势使用效果更佳",
-            },
-        },
-        "DAVOL10": {
-            "expr": "volume / ts_mean(volume, 10) - 1",
-            "detail": {
-                "data_source": "行情数据 volume，通过表达式计算",
-                "formula": "DAVOL = volume / MA(volume, N) - 1",
-                "economic_meaning": "成交量偏离度，衡量当日成交量相对于均量的偏离",
-                "interpretation": "正值表示放量，负值表示缩量；异常放大可能预示趋势启动",
-                "missing_handling": "均线窗口数据不足时返回 NaN",
-                "usage": "趋势确认、成交量异常检测；配合价格趋势使用效果更佳",
-            },
-        },
-        "DAVOL20": {
-            "expr": "volume / ts_mean(volume, 20) - 1",
-            "detail": {
-                "data_source": "行情数据 volume，通过表达式计算",
-                "formula": "DAVOL = volume / MA(volume, N) - 1",
-                "economic_meaning": "成交量偏离度，衡量当日成交量相对于均量的偏离",
-                "interpretation": "正值表示放量，负值表示缩量；异常放大可能预示趋势启动",
-                "missing_handling": "均线窗口数据不足时返回 NaN",
-                "usage": "趋势确认、成交量异常检测；配合价格趋势使用效果更佳",
             },
         },
         "VEMA5": {
@@ -469,28 +429,6 @@ def _register_moving_avg_bridge(FactorRegistry, ExpressionFactor):
                 "usage": "资金流向分析、趋势确认；需结合价格趋势解读",
             },
         },
-        "single_day_VPT_6": {
-            "expr": "(close - close.shift(6)) / close.shift(6) * volume",
-            "detail": {
-                "data_source": "行情数据 close/volume，通过表达式计算",
-                "formula": "VPT_N = (close - close.shift(N)) / close.shift(N) * volume",
-                "economic_meaning": "N 日价量趋势指标，衡量 N 日价格变化带来的成交量累积",
-                "interpretation": "VPT 上升表示资金流入，下降表示资金流出；可辅助判断趋势持续性",
-                "missing_handling": "N 日前数据不足时返回 NaN",
-                "usage": "资金流向分析、趋势确认；需结合价格趋势解读",
-            },
-        },
-        "single_day_VPT_12": {
-            "expr": "(close - close.shift(12)) / close.shift(12) * volume",
-            "detail": {
-                "data_source": "行情数据 close/volume，通过表达式计算",
-                "formula": "VPT_N = (close - close.shift(N)) / close.shift(N) * volume",
-                "economic_meaning": "N 日价量趋势指标，衡量 N 日价格变化带来的成交量累积",
-                "interpretation": "VPT 上升表示资金流入，下降表示资金流出；可辅助判断趋势持续性",
-                "missing_handling": "N 日前数据不足时返回 NaN",
-                "usage": "资金流向分析、趋势确认；需结合价格趋势解读",
-            },
-        },
         "WVAD": {
             "expr": "(close - open) / (high - low) * volume where high != low",
             "detail": {
@@ -524,39 +462,6 @@ def _register_moving_avg_bridge(FactorRegistry, ExpressionFactor):
                 "usage": "趋势反转预警、波动率策略；需配合其他指标确认信号",
             },
         },
-        "AR": {
-            "expr": "(high - open) / (open - low) * 100",
-            "detail": {
-                "data_source": "行情数据 high/open/low，通过表达式计算",
-                "formula": "AR = (high - open) / (open - low) * 100",
-                "economic_meaning": "人气指标，衡量开盘后多方相对空方的强势程度",
-                "interpretation": "AR > 100 表示开盘后多方占优，AR < 100 表示空方占优；极端值可能预示反转",
-                "missing_handling": "open == low 时分母为零返回 NaN；实际市场极少出现",
-                "usage": "开盘情绪分析、短线交易；常与 BR 配合使用（ARBR 指标）",
-            },
-        },
-        "BR": {
-            "expr": "(close - ts_min(close, 26)) / (ts_max(close, 26) - close) * 100",
-            "detail": {
-                "data_source": "行情数据 close，通过表达式计算",
-                "formula": "BR = (close - MIN(close, 26)) / (MAX(close, 26) - close) * 100",
-                "economic_meaning": "意愿指标，衡量收盘价相对于26日高低区间的位置",
-                "interpretation": "BR > 100 表示收盘价偏高，BR < 100 表示收盘价偏低；配合 AR 使用",
-                "missing_handling": "ts_max == ts_min 时分母为零返回 NaN；实际市场极少出现",
-                "usage": "多空意愿分析、情绪判断；常与 AR 配合使用（ARBR 指标）",
-            },
-        },
-        "ARBR": {
-            "expr": "(high - open) / (open - low) * 100 + (close - ts_min(close, 26)) / (ts_max(close, 26) - close) * 100",
-            "detail": {
-                "data_source": "行情数据 high/open/low/close，通过表达式计算",
-                "formula": "ARBR = AR + BR",
-                "economic_meaning": "人气意愿组合指标，综合衡量市场多空情绪",
-                "interpretation": "ARBR > 200 表示市场过热（可能调整），ARBR < 50 可能表示超卖（可能反弹）",
-                "missing_handling": "继承 AR 和 BR 的缺失处理逻辑",
-                "usage": "综合多空分析、情绪顶底判断；需结合趋势使用",
-            },
-        },
         "TVMA6": {
             "expr": "close * volume * ts_mean(close, 6) / ts_mean(volume, 6)",
             "detail": {
@@ -582,6 +487,8 @@ def _register_moving_avg_bridge(FactorRegistry, ExpressionFactor):
     }
 
     for name, data in expressions.items():
+        if name.lower() in FactorRegistry._FactorRegistry__aliases or name.lower() in FactorRegistry._FactorRegistry__factors:
+            continue
         expr = data["expr"]
         detail = data["detail"]
         try:
@@ -611,17 +518,6 @@ def _register_tech_bridge(FactorRegistry, ExpressionFactor):
                 "interpretation": "BBIC > 1 表示偏多，BBIC < 1 表示偏空；偏离程度表示多空强度",
                 "missing_handling": "窗口数据不足时返回 NaN",
                 "usage": "多空趋势判断、趋势跟踪；适合中线操作",
-            },
-        },
-        "CR20": {
-            "expr": "(close - ts_mean(close, 20)) / ts_mean(close, 20) * 100",
-            "detail": {
-                "data_source": "行情数据 close，通过表达式计算",
-                "formula": "CR = (close - MA(close, 20)) / MA(close, 20) * 100",
-                "economic_meaning": "价格相对于20日均线的偏离程度",
-                "interpretation": "正值表示价格在均线上方，负值表示在均线下方；极端值可能均值回归",
-                "missing_handling": "窗口数据不足时返回 NaN",
-                "usage": "均线偏离分析、均值回归策略；配合趋势指标使用",
             },
         },
         "PSY": {
@@ -718,6 +614,8 @@ def _register_tech_bridge(FactorRegistry, ExpressionFactor):
     }
 
     for name, data in expressions.items():
+        if name.lower() in FactorRegistry._FactorRegistry__aliases or name.lower() in FactorRegistry._FactorRegistry__factors:
+            continue
         expr = data["expr"]
         detail = data["detail"]
         try:
@@ -762,6 +660,8 @@ def _register_stats_bridge(FactorRegistry, ExpressionFactor):
         }
 
     for name, data in expressions.items():
+        if name.lower() in FactorRegistry._FactorRegistry__aliases or name.lower() in FactorRegistry._FactorRegistry__factors:
+            continue
         expr = data["expr"]
         detail = data["detail"]
         try:
@@ -920,6 +820,8 @@ def _register_data_bridge(FactorRegistry, ExpressionFactor):
     }
 
     for name, data in {**raw, **derived}.items():
+        if name.lower() in FactorRegistry._FactorRegistry__aliases or name.lower() in FactorRegistry._FactorRegistry__factors:
+            continue
         expr = data["expr"]
         detail = data["detail"]
         try:

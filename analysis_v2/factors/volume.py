@@ -299,7 +299,7 @@ class DAVOL20Factor(FactorBase):
         return _trim_result(result, count)
 
 
-@FactorRegistry.register("a_vstd_10", aliases=["VSTD10", "vstd10"])
+@FactorRegistry.register("a_vstd_10", aliases=["VSTD10", "vstd10", "vstd_10"])
 class VSTD10Factor(FactorBase):
     name = "a_vstd_10"
     category = "volume"
@@ -329,7 +329,7 @@ class VSTD10Factor(FactorBase):
         return _trim_result(result, count)
 
 
-@FactorRegistry.register("a_vstd_20", aliases=["VSTD20", "vstd20"])
+@FactorRegistry.register("a_vstd_20", aliases=["VSTD20", "vstd20", "vstd_20"])
 class VSTD20Factor(FactorBase):
     name = "a_vstd_20"
     category = "volume"
@@ -359,7 +359,7 @@ class VSTD20Factor(FactorBase):
         return _trim_result(result, count)
 
 
-@FactorRegistry.register("a_vroc_6", aliases=["VROC6", "vroc6"])
+@FactorRegistry.register("a_vroc_6", aliases=["VROC6", "vroc6", "vroc_6"])
 class VROC6Factor(FactorBase):
     name = "a_vroc_6"
     category = "volume"

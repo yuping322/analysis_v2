@@ -90,6 +90,11 @@ def winsorize_cross_section(
     if not factor_cols:
         return df.copy()
 
+    # 验证因子列存在（不管是否数值）
+    missing_factor_cols = [c for c in factor_cols if c not in df.columns]
+    if missing_factor_cols:
+        raise ValueError(f"指定的因子列不存在：{missing_factor_cols}")
+
     # 过滤掉非数值列（如行业分类列）
     numeric_factor_cols = [c for c in factor_cols if c in df.columns and pd.api.types.is_numeric_dtype(df[c])]
     if len(numeric_factor_cols) < len(factor_cols):
@@ -664,6 +669,12 @@ def _wls_ridge_residual(
     residual : np.ndarray, shape (N,)
         中性化残差 y - B @ gamma。
     """
+    # 确保 y 不包含 NaN（防御性过滤）
+    valid_y = ~np.isnan(y)
+    y = y[valid_y]
+    B = B[valid_y]
+    w = w[valid_y]
+
     # 向量化加权：避免构造 N×N 对角矩阵
     Bw = B * w[:, np.newaxis]  # (N, M)，每行乘以对应权重
 
@@ -808,19 +819,6 @@ def neutralize_factors(
                 result.loc[group_idx, factor] = np.nan
             continue
 
-        # 构建暴露矩阵（仅对有效行）
-        valid_group = group.loc[group_idx[valid_exposure]]
-        B, _ = _build_exposure_matrix(
-            valid_group,
-            industry_col=industry_col,
-            ln_mcap_col=ln_mcap_col,
-            beta_col=beta_col,
-            residual_vol_col=residual_vol_col,
-            liquidity_col=liquidity_col,
-            min_industry_size=min_industry_size,
-        )
-        w_valid = sqrt_w[valid_exposure]
-
         # ------------------------------------------------------------------
         # 对每个因子单独回归（共享暴露矩阵）
         # ------------------------------------------------------------------
@@ -829,13 +827,27 @@ def neutralize_factors(
 
             # 有效行 = 因子非 NaN AND 暴露有效
             valid_mask = valid_exposure & ~np.isnan(y_full)
+            n_valid = valid_mask.sum()
 
-            if valid_mask.sum() < 3:
+            if n_valid < 3:
                 result.loc[group_idx, factor] = np.nan
                 continue
 
+            # 构建暴露矩阵（仅对当前因子的有效行）
+            valid_group = group.loc[group_idx[valid_mask]]
+            B, _ = _build_exposure_matrix(
+                valid_group,
+                industry_col=industry_col,
+                ln_mcap_col=ln_mcap_col,
+                beta_col=beta_col,
+                residual_vol_col=residual_vol_col,
+                liquidity_col=liquidity_col,
+                min_industry_size=min_industry_size,
+            )
+
+            # 从原始 sqrt_w 和 y_full 中按 valid_mask 提取
             y_valid = y_full[valid_mask]
-            w_factor = w_valid[valid_exposure & ~np.isnan(y_full)]
+            w_factor = sqrt_w[valid_mask]
 
             # WLS + ridge 回归，得到残差
             residuals = _wls_ridge_residual(y_valid, B, w_factor, ridge_alpha)

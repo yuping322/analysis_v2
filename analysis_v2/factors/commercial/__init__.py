@@ -16,11 +16,9 @@ def register_all():
     # 2. 风险/动量因子
     # 3. 长期财务比率因子
     # 4. 分析师预测因子
-    # 5. 商业别名映射
-    # 6. 阻塞因子补齐 (price_no_fq, is_limit, market_leverage)
+    # 5. 阻塞因子补齐 (price_no_fq, is_limit, market_leverage)
     from . import (
         analyst_forecast_factors,
-        commercial_aliases,
         financial_ratios,
         financial_ratios_3,
         financial_ratios_extra,
@@ -28,4 +26,7 @@ def register_all():
         risk_extra,
     )
 
-    logger.info("All commercial factors registered successfully")
+    # 6. 商业别名映射 (依赖上述因子先注册)
+    from .commercial_aliases import register_commercial_aliases
+    count = register_commercial_aliases()
+    logger.info("All commercial factors registered (%d aliases)", count)

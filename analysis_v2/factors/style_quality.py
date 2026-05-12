@@ -2406,10 +2406,6 @@ class LongTermDebtToAssetRatioQualityFactor(FactorBase):
         return _apply_filter(result, end_date, **kwargs)
 
 
-@FactorRegistry.register(
-    "margin_stability",
-    aliases=["margin_stability", "盈利能力稳定性"],
-)
 class MarginStabilityFactor(FactorBase):
     name = "margin_stability"
     category = "quality"
@@ -2843,10 +2839,6 @@ class NetOperateCashFlowToTotalLiabilityFactor(FactorBase):
         return _apply_filter(result, end_date, **kwargs)
 
 
-@FactorRegistry.register(
-    "net_operating_cash_flow_coverage",
-    aliases=["net_operating_cash_flow_coverage", "净利润现金含量"],
-)
 class NetOperatingCashFlowCoverageFactor(FactorBase):
     name = "net_operating_cash_flow_coverage"
     category = "quality"
@@ -3037,14 +3029,6 @@ class OperatingCostToOperatingRevenueRatioFactor(FactorBase):
         return _apply_filter(result, end_date, **kwargs)
 
 
-@FactorRegistry.register(
-    "operating_profit_growth_rate",
-    aliases=[
-        "operating_profit_growth_rate",
-        "operating_profit_growth",
-        "营业利润增长率",
-    ],
-)
 class OperatingProfitGrowthRateFactor(FactorBase):
     name = "operating_profit_growth_rate"
     category = "quality"

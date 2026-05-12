@@ -132,3 +132,8 @@ show_error_codes = true
 [[tool.mypy.overrides]]
 module = "tests.*"
 ignore_errors = true
+
+[dependency-groups]
+dev = [
+    "hypothesis>=6.152.6",
+]

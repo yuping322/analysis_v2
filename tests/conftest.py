@@ -1,11 +1,35 @@
 """Pytest configuration and fixtures."""
 
+import sys
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pandas as pd
 import pytest
+
+# Fix v2 path alias for tests in analysis_v2/ml/v2/ that use "from v2.xxx import ..."
+# Create a dummy module that proxies to the correct analysis_v2.ml.v2 namespace
+import types
+
+_v2_proxy = types.ModuleType("v2")
+_v2_proxy.__dict__["__name__"] = "v2"
+_v2_proxy.__dict__["__path__"] = ["analysis_v2.ml.v2"]
+
+# Import the actual module
+import analysis_v2.ml.v2 as _v2_real
+_v2_proxy.__dict__["__dict__"] = _v2_real.__dict__
+
+# Add sub-packages
+for _sub in ["data", "data_download", "portfolio", "research"]:
+    try:
+        _submod = getattr(_v2_real, _sub)
+        _v2_proxy.__dict__[_sub] = _submod
+        sys.modules[f"v2.{_sub}"] = _submod
+    except AttributeError:
+        pass
+
+sys.modules["v2"] = _v2_proxy
 
 # These imports are from the refactored codebase
 try:

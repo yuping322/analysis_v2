@@ -101,6 +101,8 @@ from . import (
     signal_factors,
 )
 
+commercial.register_all()
+
 # 基类（对外暴露）
 from .base import FactorBase, FactorRegistry
 

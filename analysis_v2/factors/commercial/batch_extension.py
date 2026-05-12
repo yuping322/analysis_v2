@@ -96,10 +96,9 @@ BATCH_ALIAS_MAP = {
     # Already-exact matches (same name in both systems)
     "bear_power": "bear_power",
     "bull_power": "bull_power",
-    "boll_up_ratio": "boll_up",
-    "boll_down_ratio": "boll_down",
     "bbic": "BBIC",
     "macdc": "MACDC",
+    "emac_5": "EMA5",
     "emac_10": "EMAC10",
     "emac_12": "EMAC12",
     "emac_20": "EMAC20",
@@ -141,7 +140,6 @@ BATCH_ALIAS_MAP = {
     "atr_6": "ATR6",
     "atr_norm": "atr_norm",
     # EMA already (emac series are already available)
-    "ema_5": "EMA5",
     # Price
     "price_no_fq": "price_no_fq",
 }

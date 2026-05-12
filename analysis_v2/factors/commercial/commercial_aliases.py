@@ -88,14 +88,17 @@ COMMERCIAL_ALIASES = {
     "relative_strength": "relative_strength",
     "raw_beta": "raw_beta",
     "maximum_margin": "maximum_margin",
+    # ── 拼写差异别名 ──
+    "arron_up_25": "aroon_up_25",
+    "arron_down_25": "aroon_down_25",
     # ── 新增: 之前缺失的别名 ──
     "PEG": "PEG",
     "MLEV": "MLEV",
     "liquidity": "liquidity_barra",
     "growth": "growth",
-    "book_leverage": "leverage",
-    "leverage": "debt_to_asset_ratio",
-    "market_leverage": "leverage",
+    "book_leverage": "debt_to_asset_ratio",
+    "leverage": "leverage",  # Barra CNE6 公式: total_liabilities / total_assets
+    "market_leverage": "market_leverage",
     "momentum": "momentum",
     "size": "size",
     "cube_of_size": "cube_of_size",

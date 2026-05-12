@@ -124,7 +124,23 @@ class _ProxyFactor(FactorBase):
         self.detail = detail
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        # 直接从 registry 取底层因子对象，避免 proxy 自指导致无限递归
+        # 情形：本 proxy 名为 "foo"，target_name 也为 "foo"，指向同名已有因子
+        # 但若已有因子先于本 proxy 注册，registry.get(name) 会返回本 proxy 自身
         target = FactorRegistry.get(self.target_name)
+        if target is None or getattr(target, "name", None) == self.name:
+            # 自指：同名已有因子被本 proxy 覆盖，查找原始实现
+            all_cats = FactorRegistry.list_categories()
+            for cat in all_cats:
+                for candidate in FactorRegistry.list_factors(category=cat):
+                    if candidate == self.target_name:
+                        cand = FactorRegistry.get(candidate)
+                        if cand is not self and not isinstance(cand, _ProxyFactor):
+                            target = cand
+                            break
+                else:
+                    continue
+                break
         if target is None:
             return pd.Series(dtype=float)
         return target.compute(symbol, end_date=end_date, **kwargs)
@@ -142,16 +158,29 @@ class _ProxyFactor(FactorBase):
     aliases=["流动比率"],
     category="guosheng_leverage",
 )
-class _CurrentRatioProxy(_ProxyFactor):
-    """流动比率（别名指向 current_ratio）"""
+class _CurrentRatioFactor(FactorBase):
+    """流动资产 / 流动负债（guosheng 杠杆因子）"""
 
-    def __init__(self):
-        super().__init__(
-            name="current_ratio",
-            target_name="current_ratio",
-            category="guosheng_leverage",
-            description="流动资产 / 流动负债（guosheng 版）",
+    name = "current_ratio"
+    category = "guosheng_leverage"
+    description = "流动资产 / 流动负债（guosheng 杠杆因子）"
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        balance = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
         )
+        if balance.empty:
+            return pd.Series(dtype=float)
+
+        ca = _col(balance, ["current_assets", "流动资产合计", "流动资产"])
+        cl = _col(balance, ["current_liabilities", "流动负债合计", "流动负债"])
+        if ca is None or cl is None:
+            return pd.Series(dtype=float)
+
+        ratio = _safe_ratio(ca, cl)
+        if ratio is None:
+            return pd.Series(dtype=float)
+        return _apply_filter(ratio, end_date, **kwargs)
 
 
 @FactorRegistry.register(
@@ -200,12 +229,12 @@ class _DividendYieldProxy(_ProxyFactor):
     category="guosheng_value",
 )
 class _BpProxy(_ProxyFactor):
-    """账面市值比（别名指向 book_to_price_ratio）"""
+    """账面市值比（别名指向 book_to_price）"""
 
     def __init__(self):
         super().__init__(
             name="bp",
-            target_name="book_to_price_ratio",
+            target_name="book_to_price",
             category="guosheng_value",
             description="账面市值比（guosheng 版，等于 book_to_price_ratio）",
         )
@@ -358,7 +387,7 @@ FactorRegistry.register_expression(
 
 FactorRegistry.register_expression(
     "return_max_1m",
-    expression="MAX(close / close.shift(1) - 1)",
+    expression="HHV(close / close.shift(1) - 1, 20)",
     description="过去 20 日单日最高涨幅",
     category="guosheng_reversal",
     aliases=["return_max_1m"],
@@ -395,12 +424,12 @@ class _YoYTotalAssetsProxy(_ProxyFactor):
     category="guosheng_growth",
 )
 class _YoYNPProxy(_ProxyFactor):
-    """净利润同比增速（别名指向 net_profit_growth_rate）"""
+    """净利润同比增速（别名指向 inc_net_profit_yoy）"""
 
     def __init__(self):
         super().__init__(
             name="yoy_np",
-            target_name="net_profit_growth_rate",
+            target_name="inc_net_profit_yoy",
             category="guosheng_growth",
             description="净利润同比增速（guosheng 版）",
         )
@@ -412,12 +441,12 @@ class _YoYNPProxy(_ProxyFactor):
     category="guosheng_growth",
 )
 class _YoYORProxy(_ProxyFactor):
-    """营业收入同比增速（别名指向 operating_revenue_growth_rate）"""
+    """营业收入同比增速（别名指向 inc_revenue_yoy）"""
 
     def __init__(self):
         super().__init__(
             name="yoy_or",
-            target_name="operating_revenue_growth_rate",
+            target_name="inc_revenue_yoy",
             category="guosheng_growth",
             description="营业收入同比增速（guosheng 版）",
         )
@@ -465,9 +494,9 @@ class _YoYBpsFactor(FactorBase):
             return pd.Series(dtype=float)
 
         equity_parent = _col(balance_df, ["equity_parent", "归属于母公司股东权益合计"])
-        total_shares = _col(
-            balance_df, ["total_shares", "总股本", "期末总股本"]
-        ) or _col(income_df, ["total_shares", "总股本", "期末总股本"])
+        total_shares = _col(balance_df, ["total_shares", "总股本", "期末总股本"])
+        if total_shares is None:
+            total_shares = _col(income_df, ["total_shares", "总股本", "期末总股本"])
         if equity_parent is None or total_shares is None:
             return pd.Series(dtype=float)
 
@@ -1053,7 +1082,7 @@ class _ValueResidualFactor(FactorBase):
         self,
         symbols: list[str],
         end_date: str | None = None,
-        serial: bool = False,  # noqa: ARG002
+        serial: bool = False,  # noqa: ARG002, FBT001, FBT002
         **kwargs,  # noqa: ARG002
     ) -> pd.DataFrame:
         """批量计算：对 symbols 群体做截面回归"""
@@ -1169,10 +1198,24 @@ class _CorrCloseTurnoverFactor(FactorBase):
         if df is None or df.empty or len(df) < _WINDOW_REVERSAL:
             return pd.Series(dtype=float)
 
-        close = df["close"]
-        turnover = df["turnover_rate"]
-        if close is None or turnover is None:
+        if "close" not in df.columns:
             return pd.Series(dtype=float)
+        close = df["close"]
+
+        # 优先取 turnover_rate（部分数据源有），没有则用 amount/volume 估算换手率
+        if "turnover_rate" in df.columns:
+            turnover = df["turnover_rate"]
+        elif "amount" in df.columns and "volume" in df.columns and (df["close"] > 0).any():  # noqa: E501
+            # 估算：成交额 / 收盘价 ≈ 成交量，再 / 总股本(估算) → 近似换手率
+            # 这里简化为直接用 amount / volume 作为代理（相对换手率）
+            # 只用相对量也能捕捉 close 与换手行为的相关系数
+            turnover = pd.Series(
+                df["amount"].to_numpy() / df["volume"].to_numpy(),
+                index=df.index,
+            )
+        else:
+            return pd.Series(dtype=float)
+        turnover = turnover.astype(float)
 
         result = pd.Series(dtype=float, index=close.index)
         window = _WINDOW_REVERSAL
@@ -1282,9 +1325,9 @@ class _BpsFactor(FactorBase):
 
         equity_parent = _col(balance_df, ["equity_parent", "归属于母公司股东权益合计"])
         other_equity = _col(balance_df, ["other_equity_instruments", "其他权益工具"])
-        total_shares = _col(
-            balance_df, ["total_shares", "总股本", "期末总股本"]
-        ) or _col(income_df, ["total_shares", "总股本", "期末总股本"])
+        total_shares = _col(balance_df, ["total_shares", "总股本", "期末总股本"])
+        if total_shares is None:
+            total_shares = _col(income_df, ["total_shares", "总股本", "期末总股本"])
         if equity_parent is None or total_shares is None:
             return pd.Series(dtype=float)
 
@@ -1337,7 +1380,7 @@ class _AssetTurnoverProxy(_ProxyFactor):
     def __init__(self):
         super().__init__(
             name="asset_turnover",
-            target_name="asset_turnover_ttm",
+            target_name="asset_turnover",
             category="guosheng_quality",
             description="营业收入 TTM / 平均总资产（guosheng 版）",
         )
@@ -1691,7 +1734,7 @@ class _GsIVolFactor(FactorBase):
         self,
         symbols: list[str],
         end_date: str | None = None,
-        serial: bool = False,  # noqa: ARG002
+        serial: bool = False,  # noqa: ARG002, FBT001, FBT002
         **kwargs,  # noqa: ARG002
     ) -> pd.DataFrame:
         if end_date is None or len(symbols) < _MIN_STOCKS:
@@ -1731,7 +1774,7 @@ class _GsIVrFactor(FactorBase):
         self,
         symbols: list[str],
         end_date: str | None = None,
-        serial: bool = False,  # noqa: ARG002
+        serial: bool = False,  # noqa: ARG002, FBT001, FBT002
         **kwargs,  # noqa: ARG002
     ) -> pd.DataFrame:
         if end_date is None or len(symbols) < _MIN_STOCKS:
