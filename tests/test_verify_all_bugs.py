@@ -533,13 +533,17 @@ class TestTimingEngineBugs:
         pytest.skip("确认: remove_position中缺少 self._minute_states.pop(symbol, None)")
 
     def test_output_bus_thread_safety(self):
-        """output.py:45-56 - OutputBus线程不安全"""
+        """output.py:45-56 - OutputBus应该有锁保护"""
         from analysis_v2.timing_engine.output import OutputBus
 
         bus = OutputBus()
+        # OutputBus在subscribe/unsubscribe/emit中都使用了锁保护
         has_lock = any("_lock" in attr for attr in dir(bus))
-        assert not has_lock, "OutputBus没有锁保护"
-        pytest.skip("确认: subscribe/unsubscribe/emit之间缺少锁保护")
+        assert has_lock, "OutputBus应该用_lock保护线程安全"
+        # 验证锁在工作方法中被使用
+        import inspect
+        source = inspect.getsource(OutputBus)
+        assert "with self._lock:" in source, "emit方法应该使用锁保护"
 
     def test_tick_buffer_datetime_now(self):
         """tick_buffer.py:105-108 - 用datetime.now()丢失实际交易日期"""

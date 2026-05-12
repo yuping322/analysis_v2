@@ -1001,6 +1001,517 @@ def _print_dedup_result(result: dict, args: argparse.Namespace) -> None:
                 print(f"  - {r['name']}  ~  {corr_with}  (ρ={corr_val:.3f})")
 
 
+# ═══ Mine Eval ═════════════════════════════════════════
+
+
+def _cmd_mine_eval(args: argparse.Namespace) -> int:
+    """Evaluate factor expressions from a file: IC analysis + optional backtest.
+
+    用法:
+        analysis-v2 research mine eval --factor-file FILE --start DATE --end DATE
+        analysis-v2 research mine eval --factor-file FILE --start DATE --end DATE --backtest
+
+    因子表达式文件格式（每行一个表达式）:
+        momentum_10 / pe_ratio
+        rank(close_20d / close_60d) - rank(volume)
+    """
+    import ast
+    import sys
+    from pathlib import Path
+
+    from analysis_v2.backtesting.engine import single_factor_backtest
+    from analysis_v2.evaluation.core import Evaluator
+
+    PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
+    FACTOR_CACHE = PROJECT_ROOT / "data_cache" / "factors"
+    MARKET_DATA = PROJECT_ROOT / "data_cache" / "market_data" / "daily" / "stock_daily"
+
+    # ── 1. 读取因子表达式 ─────────────────────────────────────────
+    factor_file = Path(args.factor_file)
+    if not factor_file.exists():
+        print(f"Error: factor file not found: {factor_file}")
+        return 1
+
+    expressions = []
+    for line in factor_file.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line and not line.startswith("#"):
+            expressions.append(line)
+
+    if not expressions:
+        print("Error: no valid expressions found in file")
+        return 1
+
+    max_factors = getattr(args, "max_factors", 20)
+    if len(expressions) > max_factors:
+        print(f"Limiting to {max_factors} expressions (use --max-factors to increase)")
+        expressions = expressions[:max_factors]
+
+    print(f"\n{'=' * 65}")
+    print(f"  Mine Eval: {factor_file.name}")
+    print(f"  Period: {args.start} → {args.end}  |  Factors: {len(expressions)}")
+    print(f"  Output: {args.output}")
+    print(f"  Backtest: {args.backtest}")
+    print(f"{'=' * 65}\n")
+
+    # ── 2. 构建因子面板 ───────────────────────────────────────────
+    print("  Building factor panel...", end=" ", flush=True)
+    factor_dfs, col_cov = [], {}
+    for yr in range(int(args.start[:4]), int(args.end[:4]) + 1):
+        yr_dir = FACTOR_CACHE / str(yr)
+        if not yr_dir.exists():
+            continue
+        for ddir in sorted(yr_dir.iterdir()):
+            if not ddir.is_dir():
+                continue
+            d = ddir.name
+            if d < args.start or d > args.end:
+                continue
+            pf = ddir / "factors.parquet"
+            if not pf.exists():
+                continue
+            try:
+                df = pd.read_parquet(pf)
+                if not df.empty:
+                    factor_dfs.append(df)
+                    for c in set(df.columns):
+                        col_cov[c] = col_cov.get(c, 0) + 1
+            except Exception:
+                continue
+
+    if not factor_dfs:
+        print("Error: No factor data found")
+        return 1
+
+    n_dates = len(factor_dfs)
+    thresh = max(0.8 * n_dates, 2)
+    sel = {c for c, cnt in col_cov.items() if cnt >= thresh} - {"date", "symbol"}
+    frames = [
+        df[["date", "symbol"] + [c for c in sorted(sel) if c in df.columns]].copy()
+        for df in factor_dfs
+        if len([c for c in sel if c in df.columns]) > 0
+    ]
+    panel = pd.concat(frames, ignore_index=True)
+    panel["date"] = pd.to_datetime(panel["date"])
+    panel = panel.set_index(["date", "symbol"]).sort_index()
+    panel = panel[~panel.index.duplicated(keep="last")]
+
+    # 加载 close 价格用于评估
+    try:
+        import duckdb
+
+        extra_end = pd.Timestamp(args.end) + pd.Timedelta(days=60)
+        yr_dirs = sorted(MARKET_DATA.iterdir())
+        filtered = [
+            d
+            for d in yr_dirs
+            if d.is_dir() and args.start <= d.name.replace("date=", "") <= extra_end.strftime("%Y-%m-%d")
+        ]
+        paths = [str(p) for d in filtered for p in d.iterdir() if p.suffix == ".parquet"]
+        if paths:
+            conn = duckdb.connect()
+            pl = ", ".join(f"'{p.replace(chr(39), chr(39) + chr(39))}'" for p in paths)
+            ohlcv_df = conn.execute(
+                f"SELECT symbol, date, close FROM read_parquet([{pl}], union_by_name=true) "
+                f"WHERE date >= '{args.start}' AND date <= '{args.end}' ORDER BY symbol, date"
+            ).fetchdf()
+            conn.close()
+            ohlcv_df["date"] = pd.to_datetime(ohlcv_df["date"])
+            ohlcv = ohlcv_df.set_index(["date", "symbol"]).sort_index()
+            ohlcv = ohlcv[~ohlcv.index.duplicated(keep="last")]
+            panel = panel.join(ohlcv[["close"]], how="left")
+    except Exception as e:
+        print(f"OHLCV load warning: {e}")
+
+    panel = panel[~panel.index.duplicated(keep="last")]
+
+    n_sym = panel.index.get_level_values("symbol").nunique()
+    n_dt = panel.index.get_level_values("date").nunique()
+    print(f"Panel: {panel.shape}, {n_sym} syms, {n_dt} dates")
+
+    # 限制股票数
+    syms_limit = getattr(args, "syms", 300)
+    if syms_limit < n_sym:
+        if "market_cap" in panel.columns:
+            mc = (
+                panel["market_cap"]
+                .groupby(level="symbol")
+                .median()
+                .sort_values(ascending=False)
+            )
+            panel = panel.loc[
+                panel.index.get_level_values("symbol").isin(
+                    set(mc.head(syms_limit).index)
+                )
+            ]
+        else:
+            syms = panel.index.get_level_values("symbol").unique()
+            panel = panel.loc[
+                panel.index.get_level_values("symbol").isin(
+                    set(np.random.choice(syms, min(syms_limit, len(syms)), replace=False))
+                )
+            ]
+
+    # ── 3. 安全表达式计算 ─────────────────────────────────────────
+    _ALLOWED = {
+        ast.Expression,
+        ast.BinOp,
+        ast.UnaryOp,
+        ast.Add,
+        ast.Sub,
+        ast.Mult,
+        ast.Div,
+        ast.Mod,
+        ast.USub,
+        ast.Name,
+        ast.Constant,
+        ast.Load,
+        ast.Call,
+        ast.Subscript,
+    }
+
+    def safe_eval(expr, panel):
+        try:
+            tree = ast.parse(expr, mode="eval")
+        except Exception:
+            return None
+        for node in ast.walk(tree):
+            if type(node) not in _ALLOWED:
+                return None
+            if isinstance(node, ast.Call) and not isinstance(node.func, ast.Name):
+                return None
+        safe = {c: panel[c] for c in panel.columns}
+        safe.update(
+            {
+                "abs": np.abs,
+                "log": lambda x: np.log(np.abs(x).clip(lower=1e-12)),
+                "sqrt": lambda x: np.sqrt(x.clip(lower=0)),
+                "rank": lambda x: x.rank(pct=True),
+                "zscore": lambda x: (x - x.mean()) / (x.std() + 1e-12),
+                "sma": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).mean(),
+                "ema": lambda x, w=5: x.ewm(span=w, min_periods=1).mean(),
+                "std": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).std(),
+                "mean": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).mean(),
+                "max": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).max(),
+                "min": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).min(),
+                "median": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).median(),
+            }
+        )
+        try:
+            r = eval(expr, {"__builtins__": {}}, safe)
+            if isinstance(r, pd.Series):
+                return r.replace([np.inf, -np.inf], np.nan)
+            return pd.Series(r, index=panel.index)
+        except Exception:
+            return None
+
+    def cross_sectional_ic(factor_s, ret_s):
+        aligned = pd.DataFrame({"factor": factor_s, "ret": ret_s}).dropna()
+        if aligned.empty:
+            return 0.0, 0.0, 0.0, pd.Series(dtype=float)
+        ic_series = []
+        for dt, grp in aligned.groupby(level="date"):
+            if len(grp) < 20:
+                continue
+            try:
+                ic = grp["factor"].corr(grp["ret"])
+                if not pd.isna(ic):
+                    ic_series.append((dt, ic))
+            except Exception:
+                continue
+        if not ic_series:
+            return 0.0, 0.0, 0.0, pd.Series(dtype=float)
+        dates, ic_vals = zip(*ic_series)
+        arr = np.array(ic_vals)
+        return (
+            float(arr.mean()),
+            float(arr.mean() / (arr.std() + 1e-12)),
+            float((arr > 0).mean()),
+            pd.Series(arr, index=pd.DatetimeIndex(dates)),
+        )
+
+    # 计算 forward returns
+    try:
+        close_raw = panel[["close"]].unstack(level="symbol").sort_index()
+        fwd = close_raw.shift(-1) / close_raw - 1
+        panel["fwd_ret"] = fwd.stack().reindex(panel.index)
+        panel["fwd_ret"] = panel["fwd_ret"].replace([np.inf, -np.inf], np.nan)
+    except Exception as e:
+        print(f"Forward returns warning: {e}")
+        panel["fwd_ret"] = np.nan
+
+    # ── 4. IC 分析 + 评估 ─────────────────────────────────────────
+    print(f"\n{'─' * 65}")
+    print(
+        f"  {'#':<3} {'Factor':<30} {'IC_mean':>8} {'IC_IR':>7} {'IC+%':>6} {'Status':<8}"
+    )
+    print(f"{'─' * 65}")
+
+    evaluator = Evaluator(output_dir=args.output)
+    eval_results = []
+    ic_results = []
+
+    for i, expr in enumerate(expressions, 1):
+        sys.stdout.write(f"  [{i}/{len(expressions)}] {expr[:35]}... ")
+        sys.stdout.flush()
+
+        factor_s = safe_eval(expr, panel)
+        if factor_s is None or factor_s.dropna().empty:
+            print("SKIP (eval failed)")
+            ic_results.append({"expression": expr, "status": "skip"})
+            continue
+
+        ic_mean, ic_ir, ic_pos, ic_series = cross_sectional_ic(
+            factor_s, panel["fwd_ret"]
+        )
+        print(f"IC={ic_mean:+.4f} IR={ic_ir:+.3f} {ic_pos:.0%}")
+
+        factor_name = f"expr_{i}"
+        ic_results.append(
+            {
+                "expression": expr,
+                "ic_mean": round(ic_mean, 6),
+                "ic_ir": round(ic_ir, 4),
+                "ic_pos_ratio": round(ic_pos, 4),
+                "ic_series": (
+                    ic_series.to_dict() if len(ic_series) <= 500 else {}
+                ),
+                "status": "ok",
+            }
+        )
+
+        # 使用 Evaluator 进行完整评估
+        try:
+            close_wide = panel[["close"]].unstack(level="symbol")
+            close_wide = close_wide["close"].sort_index()
+            factor_wide = factor_s.unstack(level="symbol")
+            factor_wide.index = pd.DatetimeIndex(factor_wide.index)
+            close_wide = close_wide.reindex(factor_wide.index).sort_index()
+
+            eval_result = evaluator.evaluate(
+                factor_data=factor_wide,
+                close_data=close_wide,
+                factor_name=factor_name,
+                periods=[1, 5, 10, 20],
+            )
+            eval_results.append(
+                {
+                    "factor_name": factor_name,
+                    "expression": expr,
+                    "ic_mean": ic_mean,
+                    "ic_ir": ic_ir,
+                    "score": eval_result.score.total_score if eval_result.score else None,
+                    "grade": eval_result.score.grade if eval_result.score else None,
+                    "quality_gate": (
+                        eval_result.quality_gate.to_dict()
+                        if eval_result.quality_gate and hasattr(eval_result.quality_gate, "to_dict")
+                        else None
+                    ),
+                }
+            )
+        except Exception as e:
+            logger.warning("Evaluator failed for %s: %s", expr[:30], e)
+            eval_results.append(
+                {
+                    "factor_name": factor_name,
+                    "expression": expr,
+                    "ic_mean": ic_mean,
+                    "ic_ir": ic_ir,
+                    "error": str(e),
+                }
+            )
+
+    print(f"{'─' * 65}\n")
+
+    # ── 5. 可选：回测 ─────────────────────────────────────────────
+    backtest_results = []
+    if args.backtest:
+        print(f"\n{'─' * 65}")
+        print(
+            f"  {'#':<3} {'Factor':<26} {'Ret':>6} {'Ann':>6} {'Sharpe':>6} {'MDD':>7} {'Status':<8}"
+        )
+        print(f"{'─' * 65}")
+
+        close_wide = panel[["close"]].unstack(level="symbol")
+        close_wide = close_wide["close"].sort_index()
+
+        for i, expr in enumerate(expressions, 1):
+            factor_name = f"expr_{i}"
+            sys.stdout.write(f"  [{i}/{len(expressions)}] {expr[:35]}... ")
+            sys.stdout.flush()
+
+            factor_s = safe_eval(expr, panel)
+            if factor_s is None or factor_s.dropna().empty:
+                print("SKIP")
+                backtest_results.append({"expression": expr, "status": "skip"})
+                continue
+
+            factor_wide = factor_s.unstack(level="symbol")
+            factor_wide.index = pd.DatetimeIndex(factor_wide.index)
+            close_aligned = close_wide.reindex(factor_wide.index).sort_index()
+
+            if close_aligned.empty or factor_wide.empty:
+                print("SKIP (empty)")
+                backtest_results.append({"expression": expr, "status": "skip"})
+                continue
+
+            try:
+                res = single_factor_backtest(
+                    ohlcv=close_aligned,
+                    factor=factor_wide,
+                    factor_name=factor_name,
+                    initial_capital=args.capital,
+                    commission=args.commission,
+                    n_quantiles=args.quantiles,
+                    direction=args.direction,
+                    size=args.size,
+                    strict_validation=False,
+                )
+                backtest_results.append(
+                    {
+                        "factor_name": factor_name,
+                        "expression": expr,
+                        "total_return": res.total_return,
+                        "annual_return": res.annual_return,
+                        "sharpe_ratio": res.sharpe_ratio,
+                        "max_drawdown": res.max_drawdown,
+                        "win_rate": res.win_rate,
+                        "trades": res.trades,
+                        "alpha": res.alpha,
+                        "status": "ok",
+                    }
+                )
+                print(
+                    f"Ret={res.total_return:>6.2%}  Ann={res.annual_return:>6.2%}  "
+                    f"Sharpe={res.sharpe_ratio:>5.2f}  MDD={res.max_drawdown:>6.2%}"
+                )
+            except Exception as e:
+                print(f"ERROR: {e}")
+                backtest_results.append(
+                    {"expression": expr, "status": "error", "error": str(e)}
+                )
+
+        print(f"{'─' * 65}\n")
+
+    # ── 6. 输出汇总 ────────────────────────────────────────────────
+    output_dir = Path(args.output)
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    # 保存 IC 结果
+    ic_out = output_dir / "ic_results.json"
+    with open(ic_out, "w", encoding="utf-8") as f:
+        json.dump(
+            {
+                "start": args.start,
+                "end": args.end,
+                "factor_file": str(factor_file),
+                "n_factors": len(expressions),
+                "results": ic_results,
+            },
+            f,
+            indent=2,
+            ensure_ascii=False,
+            default=str,
+        )
+
+    # 保存评估结果
+    eval_out = output_dir / "evaluation_results.json"
+    with open(eval_out, "w", encoding="utf-8") as f:
+        json.dump(
+            {
+                "start": args.start,
+                "end": args.end,
+                "results": eval_results,
+            },
+            f,
+            indent=2,
+            ensure_ascii=False,
+            default=str,
+        )
+
+    # 保存回测结果（如果有）
+    bt_out = output_dir / "backtest_results.json"
+    with open(bt_out, "w", encoding="utf-8") as f:
+        json.dump(
+            {
+                "start": args.start,
+                "end": args.end,
+                "n_quantiles": args.quantiles,
+                "direction": args.direction,
+                "results": backtest_results,
+            },
+            f,
+            indent=2,
+            ensure_ascii=False,
+            default=str,
+        )
+
+    # 打印汇总表
+    print(f"\n{'=' * 65}")
+    print(f"  Summary | {args.start} → {args.end}")
+    print(f"{'=' * 65}")
+    header = f"  {'#':<3} {'Expression':<35} {'IC_mean':>8} {'IC_IR':>7} {'Score':>7} {'Grade':<5}"
+    print(header)
+    print("  " + "-" * 65)
+    for i, r in enumerate(ic_results, 1):
+        score = next(
+            (e.get("score", "") for e in eval_results if e.get("expression") == r["expression"]),
+            "",
+        )
+        grade = next(
+            (e.get("grade", "") for e in eval_results if e.get("expression") == r["expression"]),
+            "",
+        )
+        ic_mean = r.get("ic_mean", 0)
+        ic_ir = r.get("ic_ir", 0)
+        status = r.get("status", "ok")
+        expr_str = r["expression"][:33]
+        score_str = f"{score:.1f}" if isinstance(score, (int, float)) else str(score or "")
+        print(
+            f"  {i:<3} {expr_str:<35} {ic_mean:>+8.4f} {ic_ir:>+7.4f} {score_str:>7} {str(grade or ''):<5}  {status}"
+        )
+
+    if args.backtest:
+        print(f"\n{'─' * 65}")
+        print("  Backtest Results:")
+        print(f"  {'#':<3} {'Expression':<35} {'Ret':>6} {'Ann':>6} {'Sharpe':>6} {'MDD':>7}")
+        print("  " + "-" * 67)
+        for i, r in enumerate(backtest_results, 1):
+            if r.get("status") != "ok":
+                continue
+            expr_str = r["expression"][:33]
+            print(
+                f"  {i:<3} {expr_str:<35} "
+                f"{r.get('total_return', 0):>+6.2%} "
+                f"{r.get('annual_return', 0):>+6.2%} "
+                f"{r.get('sharpe_ratio', 0):>+6.2f} "
+                f"{r.get('max_drawdown', 0):>+7.2%}"
+            )
+
+    print(f"\n  Results saved to:")
+    print(f"    - {ic_out}")
+    print(f"    - {eval_out}")
+    if backtest_results:
+        print(f"    - {bt_out}")
+
+    if args.json:
+        print("\n--- JSON Output ---")
+        print(
+            json.dumps(
+                {
+                    "ic_results": ic_results,
+                    "evaluation_results": eval_results,
+                    "backtest_results": backtest_results,
+                },
+                indent=2,
+                ensure_ascii=False,
+                default=str,
+            )
+        )
+
+    return 0
+
+
 # ═══ Report Generation ═══════════════════════════════════
 
 
@@ -1138,8 +1649,9 @@ def _cmd_validate_oos(args: argparse.Namespace) -> int:
         result = run_walk_forward()
         print(f"Walk-forward validation done: {result}")
         return 0
-    except ImportError:
-        print("Error: walk_forward module not available")
+    except ImportError as e:
+        print(f"Error: walk_forward module not available: {e}")
+        print("  Install mining dependencies or check module path")
         return 1
     except Exception as e:
         logger.error("Walk-forward failed: %s", e)
@@ -1154,8 +1666,9 @@ def _cmd_ensemble(args: argparse.Namespace) -> int:
         result = run_ensemble_backtest()
         print(f"Ensemble backtest done: {result}")
         return 0
-    except ImportError:
-        print("Error: ensemble module not available")
+    except ImportError as e:
+        print(f"Error: ensemble module not available: {e}")
+        print("  Install mining dependencies or check module path")
         return 1
     except Exception as e:
         logger.error("Ensemble failed: %s", e)
@@ -1177,8 +1690,9 @@ def _cmd_ml(args: argparse.Namespace) -> int:
         )
         print(f"ML training done: {result}")
         return 0
-    except ImportError:
-        print("Error: ML module not available (install lightgbm)")
+    except ImportError as e:
+        print(f"Error: ML module not available: {e}")
+        print("  Install with: pip install lightgbm xgboost scikit-learn")
         return 1
     except Exception as e:
         logger.error("ML training failed: %s", e)
@@ -1292,6 +1806,8 @@ def _cmd_ga_explore_run(args: argparse.Namespace) -> int:
         start_date=args.start,
         end_date=args.end,
         factors=factors,
+        ml_factors=getattr(args, "ml_factors", False),
+        factor_coverage=getattr(args, "factor_coverage", 0.5),
         horizon=args.horizon,
         population_size=args.pop,
         n_generations=args.gens,
@@ -1305,7 +1821,9 @@ def _cmd_ga_explore_run(args: argparse.Namespace) -> int:
 
     print(f"\n[ga-explore] Starting experiment: {config.name}")
     print(f"  Period: {config.start_date} → {config.end_date}")
-    print(f"  Factors: {factors if factors else 'auto (80% coverage)'}")
+    print(f"  Data source: {'ML weekly factors' if config.ml_factors else 'Production Parquet'}")
+    print(f"  Coverage threshold: {config.factor_coverage:.0%}" if config.factors is None else "")
+    print(f"  Factors: {factors if factors else 'auto'}")
     print(
         f"  Horizon: T+{config.horizon}  Pop: {config.population_size}  Gens: {config.n_generations}"
     )
@@ -1997,9 +2515,9 @@ def _cmd_ga_explore_vectorbt(args: argparse.Namespace) -> int:
     # Run vectorbt backtest
     print(f"\n{'─' * 65}")
     print(
-        f"  {'#':<3} {'Factor':<30} {'Return':>8} {'Sharpe':>7} {'MaxDD':>8} {'Trades':>7}"
+        f"  {'#':<3} {'Factor':<26} {'Ret':>6} {'Ann':>6} {'Sharpe':>6} {'Win':>6} {'MDD':>7} {'Calmar':>6} {'Trd':>4} {'Alpha':>7}"
     )
-    print(f"{'─' * 65}")
+    print(f"{'─' * 82}")
 
     results = []
     for i, champ in enumerate(champions, 1):
@@ -2023,23 +2541,48 @@ def _cmd_ga_explore_vectorbt(args: argparse.Namespace) -> int:
                 commission=0.0003,
                 n_quantiles=args.quantiles,
                 direction=args.direction,
+                size=args.size,
                 strict_validation=False,
             )
             results.append(
                 {
                     **champ,
                     "status": "ok",
+                    # Core
                     "total_return": res.total_return,
                     "annual_return": res.annual_return,
                     "sharpe_ratio": res.sharpe_ratio,
                     "max_drawdown": res.max_drawdown,
                     "win_rate": getattr(res, "win_rate", 0),
-                    "n_trades": res.trades,  # BacktestResult.trades field
+                    "n_trades": res.trades,
+                    "volatility": getattr(res, "volatility", 0),
+                    "calmar_ratio": getattr(res, "calmar_ratio", 0),
+                    # Benchmark
+                    "alpha": res.alpha,
+                    "beta": res.beta,
+                    "information_ratio": getattr(res, "information_ratio", 0),
+                    "tracking_error": getattr(res, "tracking_error", 0),
+                    "up_capture": getattr(res, "up_capture", 0),
+                    "down_capture": getattr(res, "down_capture", 0),
+                    "treynor_ratio": getattr(res, "treynor_ratio", 0),
+                    "relative_drawdown": getattr(res, "relative_drawdown", 0),
+                    # Period
+                    "monthly_win_rate": getattr(res.period, "monthly_win_rate", 0),
+                    "best_month": getattr(res.period, "best_month", ("", 0.0)),
+                    "worst_month": getattr(res.period, "worst_month", ("", 0.0)),
+                    # Stats
+                    "sharpe_ci_lower": getattr(res.stats, "sharpe_ci_lower", 0),
+                    "sharpe_ci_upper": getattr(res.stats, "sharpe_ci_upper", 0),
+                    "return_p_value": getattr(res.stats, "return_p_value", 0),
                 }
             )
             print(
-                f"Return={res.total_return:>7.2%}  Sharpe={res.sharpe_ratio:>6.2f}  "
-                f"MaxDD={res.max_drawdown:>7.2%}  Trades={res.trades:>5d}"
+                f"Ret={res.total_return:>6.2%}  Ann={res.annual_return:>6.2%}  "
+                f"Sharpe={res.sharpe_ratio:>5.2f}  Win={getattr(res,'win_rate',0):>5.2%}  "
+                f"MDD={res.max_drawdown:>6.2%}  Calmar={getattr(res,'calmar_ratio',0):>5.2f}  "
+                f"Trades={res.trades:>5d}  "
+                f"Alpha={res.alpha:>+.4f}"
+                + (f"  p={getattr(res.stats,'return_p_value',0):.3f}" if getattr(res.stats,'return_p_value',0) > 0 and getattr(res.stats,'return_p_value',0) < 1 else "")
             )
         except Exception as e:
             print(f"ERROR: {e}")
@@ -2151,6 +2694,88 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pr.add_argument("--start", type=str)
     pr.add_argument("--end", type=str)
     pr.set_defaults(handler=_cmd_mine)
+
+    # mine eval: 从因子表达式文件评估 + 回测
+    pmine = sub.add_parser(
+        "mine-eval",
+        parents=[_base],
+        help="评估因子表达式文件（IC分析 + Evaluator + 可选回测）",
+    )
+    pmine.add_argument(
+        "--factor-file",
+        type=str,
+        required=True,
+        dest="factor_file",
+        help="因子表达式文件路径（每行一个表达式）",
+    )
+    pmine.add_argument(
+        "--start",
+        type=str,
+        required=True,
+        help="起始日期 YYYY-MM-DD",
+    )
+    pmine.add_argument(
+        "--end",
+        type=str,
+        required=True,
+        help="结束日期 YYYY-MM-DD",
+    )
+    pmine.add_argument(
+        "--output",
+        type=str,
+        default="data_cache/temp/mine_eval",
+        help="输出目录（默认 data_cache/temp/mine_eval）",
+    )
+    pmine.add_argument(
+        "--max-factors",
+        type=int,
+        default=20,
+        dest="max_factors",
+        help="最大评估因子数（默认20）",
+    )
+    pmine.add_argument(
+        "--syms",
+        type=int,
+        default=300,
+        help="最大股票数（默认300）",
+    )
+    pmine.add_argument(
+        "--backtest",
+        action="store_true",
+        help="执行回测（可选，默认只做 IC 分析）",
+    )
+    pmine.add_argument(
+        "--quantiles",
+        type=int,
+        default=5,
+        help="分位数组数（默认5，仅 --backtest 时生效）",
+    )
+    pmine.add_argument(
+        "--direction",
+        type=str,
+        default="long",
+        choices=["long", "short", "long_short"],
+        help="方向（默认 long）",
+    )
+    pmine.add_argument(
+        "--size",
+        type=float,
+        default=1.0,
+        help="每笔交易仓位比例（默认1.0=100%%）",
+    )
+    pmine.add_argument(
+        "--capital",
+        type=float,
+        default=1_000_000.0,
+        help="初始资金（默认1,000,000）",
+    )
+    pmine.add_argument(
+        "--commission",
+        type=float,
+        default=0.0003,
+        help="交易佣金（默认0.0003=万三）",
+    )
+    pmine.set_defaults(handler=_cmd_mine_eval)
 
     # champions (old) - now supports --backtest
     pc = sub.add_parser(
@@ -2303,6 +2928,19 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     )
     prun.add_argument("--no-winsorize", action="store_true", help="禁用 winsorize")
     prun.add_argument("--no-standardize", action="store_true", help="禁用 standardize")
+    prun.add_argument(
+        "--ml-factors",
+        action="store_true",
+        dest="ml_factors",
+        help="使用 ML 周级因子 CSV 数据源（data_cache/ml_data/factors_weekly/）",
+    )
+    prun.add_argument(
+        "--factor-coverage",
+        type=float,
+        dest="factor_coverage",
+        default=0.5,
+        help="因子覆盖率阈值（0.0-1.0，默认0.5，即因子必须出现在50%%以上的日期）",
+    )
     prun.set_defaults(handler=_cmd_ga_explore_run)
 
     # batch
@@ -2373,6 +3011,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         help="评估 Top-K champion（默认10）",
     )
     pvt.add_argument("--quantiles", type=int, default=5, help="分位数组数（默认5）")
+    pvt.add_argument("--size", type=float, default=1.0, help="每笔交易仓位比例（默认1.0=100%%)")
     pvt.add_argument(
         "--capital", type=float, default=1_000_000.0, help="初始资金（默认1,000,000）"
     )

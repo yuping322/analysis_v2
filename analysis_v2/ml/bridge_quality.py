@@ -14,10 +14,12 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import Any
 
 import pandas as pd
 
+from analysis_v2.core.config import TEMP_ML_V3_DIR
 from analysis_v2.evaluation.quality_gate import QualityGate
 
 logger = logging.getLogger(__name__)
@@ -114,13 +116,15 @@ def screen_factors_with_quality_gate(
 def cache_factor_quality_gate(
     df: pd.DataFrame,
     factor_names: list[str],
-    output_path: str = "data_cache/temp/v3/factor_quality_gate.csv",
+    output_path: str | Path | None = None,
     **kwargs,
 ) -> str:
     """运行 QualityGate 筛选并将结果缓存到 CSV。
 
     替代 factor_ic_2024.csv 的多维评估版本。
     """
+    if output_path is None:
+        output_path = str(TEMP_ML_V3_DIR / "factor_quality_gate.csv")
     good, neg, results = screen_factors_with_quality_gate(
         df, factor_names, verbose=False, **kwargs
     )

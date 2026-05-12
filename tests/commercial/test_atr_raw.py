@@ -4,7 +4,7 @@
 
 import numpy as np
 import pandas as pd
-from analysis_factors.new_factors.atr_raw import compute_ATR6_raw, compute_ATR14_raw
+from analysis_v2.factors.commercial.atr_raw import compute_ATR6_raw, compute_ATR14_raw
 
 
 class TestATRRawFactors:

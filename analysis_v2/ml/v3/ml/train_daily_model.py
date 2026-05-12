@@ -27,6 +27,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from analysis_v2.core.config import ML_DATA_DIR, ML_MODELS_DIR, TEMP_ML_V3_DIR
 from analysis_v2.core.ic_core import cross_sectional_ic_long
 
 logging.basicConfig(
@@ -34,8 +35,8 @@ logging.basicConfig(
 )
 logger = logging.getLogger("train_daily_model")
 
-FACTORS_DIR = "data_cache/ml_data/factors"
-MODEL_DIR = "data_cache/temp/v3/models"
+FACTORS_DIR = str(ML_DATA_DIR / "factors")
+MODEL_DIR = str(ML_MODELS_DIR / "v3")
 
 
 # ── 数据加载 ──────────────────────────────────────────────────────────────────
@@ -227,7 +228,7 @@ def main():
 
     # 特征筛选：用 QualityGate 多维度评估（替代旧版单一 ICIR 筛选）
     # fallback: 如果质量门禁缓存 CSV 存在则直接读取，否则运行时计算
-    qg_cache = Path("data_cache/temp/v3/factor_quality_gate.csv")
+    qg_cache = TEMP_ML_V3_DIR / "factor_quality_gate.csv"
     if qg_cache.exists():
         qg_df = pd.read_csv(qg_cache)
         good_factors = [
@@ -251,7 +252,7 @@ def main():
         all_factors = good_factors
     else:
         logger.warning("未找到 factor_quality_gate.csv，回退到旧版 |ICIR|>0.05 筛选")
-        ic_path = Path("data_cache/temp/v3/factor_ic_2024.csv")
+        ic_path = TEMP_ML_V3_DIR / "factor_ic_2024.csv"
         if ic_path.exists():
             ic_df_sel = pd.read_csv(ic_path, index_col=0)
             good_factors = [

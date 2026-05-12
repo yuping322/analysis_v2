@@ -1,6 +1,7 @@
-"""Build an exploration factor panel — factors + OHLCV from production cache.
+"""Build an exploration factor panel — factors + OHLCV from production cache or ML data.
 
 Data source (read-only): data_cache/factors/ + data_cache/market_data/daily/stock_daily/
+Or: data_cache/ml_data/factors_weekly/ for ML factor mining.
 Output: in-memory MultiIndex DataFrame (never written to disk).
 """
 
@@ -21,6 +22,9 @@ logger = logging.getLogger(__name__)
 OHLCV_COLUMNS = ["close", "volume", "high", "low", "open", "amount"]
 
 FACTORS_TO_EXCLUDE = {"date", "symbol"}
+
+# Default ML factor data directory
+ML_FACTOR_DATA_DIR = Path("data_cache/ml_data/factors_weekly")
 
 
 def build_explore_panel(
@@ -463,3 +467,223 @@ def list_available_factors(
     if not col_sets:
         return []
     return sorted(set.intersection(*col_sets))
+
+
+def build_ml_explore_panel(
+    start_date: str,
+    end_date: str,
+    factors: list[str] | None = None,
+    factor_coverage: float = 0.5,
+    max_symbols: int = 500,
+    return_horizon: int = 1,
+    winsorize: bool = True,
+    standardize: bool = True,
+    ml_factor_dir: Path | None = None,
+) -> pd.DataFrame:
+    """Build an exploration factor panel using ML weekly factor CSV data.
+
+    This function reads from ML weekly factor CSV files (data_cache/ml_data/factors_weekly/)
+    and market data. It does NOT write anything to disk.
+
+    Args:
+        start_date: Start date (inclusive), YYYY-MM-DD.
+        end_date: End date (inclusive), YYYY-MM-DD.
+        factors: List of factor column names to use. None = auto-select by coverage.
+        factor_coverage: Coverage threshold (0.0-1.0). Default 0.5 means factor must
+                        exist in at least 50% of dates.
+        max_symbols: Max symbols to keep in panel (top by median market_cap).
+        return_horizon: Forward return horizon in trading days (default 1 = T+1).
+        winsorize: Cross-sectional winsorization (MAD 3-sigma).
+        standardize: Cross-sectional z-score standardization.
+        ml_factor_dir: Path to ML factor data directory. Default: data_cache/ml_data/factors_weekly/
+
+    Returns:
+        MultiIndex (date, symbol) DataFrame with factor columns, OHLCV columns,
+        and a "returns" column for forward returns.
+    """
+    import re
+
+    ml_dir = ml_factor_dir or ML_FACTOR_DATA_DIR
+    if not ml_dir.exists():
+        raise FileNotFoundError(f"ML factor data not found: {ml_dir}")
+
+    market_dir = Path(MARKET_DATA_DIR) / "daily" / "stock_daily"
+
+    # ── Step 1: Load weekly factor CSV files ──────────────────────────────
+    logger.info("Reading ML factors from %s (%s → %s)", ml_dir, start_date, end_date)
+
+    csv_files = sorted(ml_dir.glob("*.csv"))
+    if not csv_files:
+        raise FileNotFoundError(f"No CSV files found in {ml_dir}")
+
+    # Filter to date range and load
+    frames = []
+    col_coverage: dict[str, int] = {}
+    dates_loaded = set()
+
+    for csv_path in csv_files:
+        # Parse date from filename: factors_YYYYMMDD_all.csv or factors_YYYY-MM-DD_all.csv
+        match = re.search(r"(\d{4}-\d{2}-\d{2}|\d{8})", csv_path.name)
+        if not match:
+            continue
+        raw_date = match.group(1)
+        # Normalize to YYYY-MM-DD
+        if len(raw_date) == 8:
+            file_date = f"{raw_date[:4]}-{raw_date[4:6]}-{raw_date[6:8]}"
+        else:
+            file_date = raw_date
+        if not (start_date <= file_date <= end_date):
+            continue
+
+        try:
+            df = pd.read_csv(csv_path)
+            if df.empty:
+                continue
+
+            # Standardize column names
+            # CSV uses stock_id; rename to symbol for consistency
+            if "stock_id" in df.columns:
+                df = df.rename(columns={"stock_id": "symbol"})
+            if "symbol" in df.columns and "date" not in df.columns:
+                df["date"] = file_date
+
+            frames.append(df)
+            dates_loaded.add(file_date)
+
+            # Count coverage
+            for c in set(df.columns) - FACTORS_TO_EXCLUDE:
+                col_coverage[c] = col_coverage.get(c, 0) + 1
+        except Exception as e:
+            logger.warning("Failed to read %s: %s", csv_path, e)
+            continue
+
+    if not frames:
+        raise ValueError(f"No ML factor data found between {start_date} and {end_date}")
+
+    n_dates = len(frames)
+    logger.info("Loaded %d weekly factor files covering %d dates", len(frames), n_dates)
+
+    # ── Step 2: Determine which columns to keep ────────────────────────────
+    coverage_threshold = max(int(factor_coverage * n_dates), 1)
+
+    if factors is not None:
+        user_set = set(factors)
+        selected = {
+            c
+            for c, cnt in col_coverage.items()
+            if c in user_set and cnt >= max(int(0.5 * n_dates), 1)
+        }
+    else:
+        selected = {c for c, cnt in col_coverage.items() if cnt >= coverage_threshold}
+    selected -= FACTORS_TO_EXCLUDE
+
+    # Remove date/symbol from selected
+    available = sorted(selected)
+    logger.info(
+        "Factor coverage: %d columns pass threshold (≥%d/%d dates)",
+        len(available),
+        coverage_threshold,
+        n_dates,
+    )
+
+    # ── Step 3: Build panel ───────────────────────────────────────────────
+    panel_frames = []
+    for df in frames:
+        keep_cols = ["date", "symbol"] + [c for c in available if c in df.columns]
+        if len(keep_cols) > 2:
+            panel_frames.append(df[keep_cols].copy())
+
+    if not panel_frames:
+        raise ValueError("No valid factor columns found in ML data")
+
+    panel = pd.concat(panel_frames, ignore_index=True)
+    panel["date"] = pd.to_datetime(panel["date"])
+    panel = panel.set_index(["date", "symbol"]).sort_index()
+
+    # ── Step 4: Deduplicate index ─────────────────────────────────────────
+    dup_count = panel.index.duplicated().sum()
+    if dup_count:
+        logger.warning("Removed %d duplicate (date, symbol) rows from panel", dup_count)
+        panel = panel[~panel.index.duplicated(keep="last")]
+
+    logger.info(
+        "ML Factor panel: %s rows, %d symbols, %d dates",
+        len(panel),
+        panel.index.get_level_values("symbol").nunique(),
+        panel.index.get_level_values("date").nunique(),
+    )
+
+    # ── Step 5: Merge OHLCV ───────────────────────────────────────────────
+    panel = _merge_ohlcv(panel, market_dir, start_date, end_date)
+
+    # ── Step 6: Limit symbols ─────────────────────────────────────────────
+    if max_symbols is not None:
+        panel = _limit_symbols(panel, max_symbols)
+
+    # ── Step 7: Winsorize + standardize ────────────────────────────────────
+    all_factor_cols = [
+        c for c in panel.columns if c not in {"date", "symbol", "returns"}
+    ]
+    if winsorize:
+        _winsorize_panel(panel, all_factor_cols)
+    if standardize:
+        _standardize_panel(panel, all_factor_cols)
+
+    # ── Step 8: Add forward returns ───────────────────────────────────────
+    panel = _add_forward_returns(
+        panel, market_dir, start_date, end_date, return_horizon
+    )
+
+    n_sym = panel.index.get_level_values("symbol").nunique()
+    n_dt = panel.index.get_level_values("date").nunique()
+    logger.info(
+        "Final ML explore panel: %s, %d symbols, %d dates, %d columns",
+        panel.shape,
+        n_sym,
+        n_dt,
+        len(panel.columns),
+    )
+    return panel
+
+
+def list_available_ml_factors(
+    start_date: str,
+    end_date: str,
+    ml_factor_dir: Path | None = None,
+) -> list[str]:
+    """List factor columns available in ML weekly factor data for a date range."""
+    import re
+
+    ml_dir = ml_factor_dir or ML_FACTOR_DATA_DIR
+    if not ml_dir.exists():
+        return []
+
+    csv_files = sorted(ml_dir.glob("*.csv"))
+    col_sets = []
+
+    for csv_path in csv_files:
+        match = re.search(r"(\d{4}-\d{2}-\d{2}|\d{8})", csv_path.name)
+        if not match:
+            continue
+        raw_date = match.group(1)
+        if len(raw_date) == 8:
+            file_date = f"{raw_date[:4]}-{raw_date[4:6]}-{raw_date[6:8]}"
+        else:
+            file_date = raw_date
+        if not (start_date <= file_date <= end_date):
+            continue
+
+        try:
+            df = pd.read_csv(csv_path, nrows=1)
+            col_sets.append(set(df.columns) - FACTORS_TO_EXCLUDE)
+        except Exception:
+            continue
+
+    if not col_sets:
+        return []
+
+    # Union of all columns (ML factors may vary over time)
+    all_cols = set()
+    for cols in col_sets:
+        all_cols.update(cols)
+    return sorted(all_cols)

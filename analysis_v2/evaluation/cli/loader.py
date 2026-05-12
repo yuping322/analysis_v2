@@ -88,6 +88,104 @@ class DataLoader:
         )
         return panel
 
+    def load_extended_panel(
+        self,
+        columns: list[str] | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
+        """
+        Load multi-column panel for expression evaluation.
+
+        Loads all standard market columns (close, open, high, low, volume, etc.)
+        and pivots them into a date x symbol x field panel. Expressions can reference
+        any column by name.
+
+        Args:
+            columns: List of columns to load (default: all standard columns).
+                Supported: close, open, high, low, volume, amount, turnover_rate.
+            start_date: Start date (YYYY-MM-DD, inclusive)
+            end_date: End date (YYYY-MM-DD, inclusive)
+
+        Returns:
+            pd.DataFrame: index=date, columns=symbol, values=close (main panel for eval)
+            Side-effect: sets self._raw_columns dict for eval_on_panel access
+        """
+        default_cols = ["close", "open", "high", "low", "volume", "amount", "turnover_rate"]
+        columns = columns or default_cols
+
+        pattern = str(self.market_dir / "date=*" / "data_*.parquet")
+        date_dirs = sorted(glob.glob(pattern))
+
+        # Read all columns per date in one pass
+        per_date: dict[str, pd.DataFrame] = {}
+        for fp in date_dirs:
+            date_str = self._extract_hive_date(fp)
+            if start_date and date_str < start_date:
+                continue
+            if end_date and date_str > end_date:
+                continue
+
+            try:
+                df = pd.read_parquet(fp)
+                df = df[["symbol"] + [c for c in columns if c in df.columns]].copy()
+                df = df.drop_duplicates(subset=["symbol"], keep="first")
+                df = df.set_index("symbol")
+                per_date[date_str] = df
+            except Exception as e:
+                logger.debug("Failed to read %s: %s", fp, e)
+                continue
+
+        if not per_date:
+            logger.warning("No data loaded from %s", self.market_dir)
+            self._raw_columns = {}
+            return pd.DataFrame()
+
+        # Build multi-index columns panel: each column becomes a sub-column
+        # For backwards compatibility with eval_on_panel, keep the primary close panel
+        # and store additional columns in _raw_columns dict for eval_on_panel lookup
+        first_date = sorted(per_date.keys())[0]
+        all_symbols = set()
+        for df in per_date.values():
+            all_symbols.update(df.index)
+        all_symbols = sorted(all_symbols)
+
+        # Primary panel: close prices
+        close_data: dict[str, pd.Series] = {}
+        vol_data: dict[str, pd.Series] = {}
+        for date_str, df in per_date.items():
+            close_data[date_str] = df["close"] if "close" in df.columns else pd.Series(dtype=float)
+            if "volume" in df.columns:
+                vol_data[date_str] = df["volume"]
+
+        panel = pd.DataFrame(close_data).T
+        panel.index = pd.to_datetime(panel.index)
+        panel.index.name = "date"
+        panel.columns = panel.columns.astype(str)
+        panel = panel.sort_index().sort_index(axis=1)
+
+        # Store all columns for expression evaluation
+        self._raw_columns = {}
+        for col in columns:
+            col_data: dict[str, pd.Series] = {}
+            for date_str, df in per_date.items():
+                if col in df.columns:
+                    col_data[date_str] = df[col]
+                else:
+                    col_data[date_str] = pd.Series(dtype=float)
+            self._raw_columns[col] = pd.DataFrame(col_data).T
+            self._raw_columns[col].index = pd.to_datetime(self._raw_columns[col].index)
+            self._raw_columns[col] = self._raw_columns[col].sort_index().sort_index(axis=1)
+
+        logger.info(
+            "Extended panel loaded: %s (dates=%d, stocks=%d, cols=%s)",
+            panel.shape,
+            panel.shape[0],
+            panel.shape[1],
+            list(self._raw_columns.keys()),
+        )
+        return panel
+
     # ── 因子面板 ───────────────────────────────────────────────
 
     def load_factor_panels(

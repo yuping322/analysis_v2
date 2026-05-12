@@ -8,18 +8,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from analysis_v2.core.config import TEMP_CHAMPIONS_DIR, TEMP_GA_OUTPUT_DIR, TEMP_DIR
+
 SCRIPT_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = SCRIPT_DIR.parent.parent.parent
-
-# ── Output paths (fixed, not configurable via CLI) ──────────────────────
-
-TEMP_ROOT = PROJECT_ROOT / "data_cache" / "temp"
-TEMP_GA_OUTPUT_DIR = TEMP_ROOT / "ga_batch"
-TEMP_CHAMPIONS_DIR = TEMP_ROOT / "champions"
-
-# Ensure dirs exist
-TEMP_GA_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-TEMP_CHAMPIONS_DIR.mkdir(parents=True, exist_ok=True)
 
 # ── Default data source ────────────────────────────────────────────────
 
@@ -30,6 +22,9 @@ PRODUCTION_FACTOR_CACHE = PROJECT_ROOT / "data_cache" / "factors"
 PRODUCTION_MARKET_DATA = (
     PROJECT_ROOT / "data_cache" / "market_data" / "daily" / "stock_daily"
 )
+
+# ML weekly factor data (CSV files)
+ML_FACTOR_DATA = PROJECT_ROOT / "data_cache" / "ml_data" / "factors_weekly"
 
 
 # ── ExploreConfig dataclass ─────────────────────────────────────────────
@@ -44,7 +39,11 @@ class ExploreConfig:
         start_date: Start date for factor panel (YYYY-MM-DD).
         end_date: End date for factor panel (YYYY-MM-DD).
         factors: List of factor columns to use as base variables.
-                 None = auto-select by 80% coverage across dates.
+                 None = auto-select by coverage threshold across dates.
+        ml_factors: If True, load factors from ML weekly CSV data source.
+                    Otherwise use production Parquet factor cache.
+        factor_coverage: Coverage threshold (0.0-1.0) for auto-selecting factors.
+                         Default 0.5 (50% of dates must have the factor).
         ohlcv_columns: OHLCV columns to include in base variables.
                        Always adds: close, volume, high, low, open, amount.
         horizon: Forward return horizon in trading days (default 1 = T+1).
@@ -66,6 +65,8 @@ class ExploreConfig:
     start_date: str = "2026-01-02"
     end_date: str = "2026-03-31"
     factors: list[str] | None = None  # None = auto-select
+    ml_factors: bool = False  # If True, load from ML weekly CSV
+    factor_coverage: float = 0.5  # Coverage threshold for auto-select (0.0-1.0)
     horizon: int = 1
     population_size: int = 80
     n_generations: int = 20
@@ -102,6 +103,8 @@ class ExploreConfig:
             "start_date": self.start_date,
             "end_date": self.end_date,
             "factors": self.factors,
+            "ml_factors": self.ml_factors,
+            "factor_coverage": self.factor_coverage,
             "horizon": self.horizon,
             "population_size": self.population_size,
             "n_generations": self.n_generations,

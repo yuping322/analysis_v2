@@ -49,7 +49,16 @@ def _cmd_chart(args: argparse.Namespace) -> int:
             return 1
 
         if args.input.endswith(".csv"):
-            data = pd.read_csv(args.input)
+            data = pd.read_csv(args.input, index_col=0, parse_dates=True)
+            # 如果是 returns CSV（有 return 列），计算累计收益
+            if "return" in data.columns or "returns" in data.columns:
+                ret_col = "return" if "return" in data.columns else "returns"
+                equity = (1 + data[ret_col]).cumprod()
+                benchmark = None
+                data = (equity, benchmark)
+            # 如果是 ic 数据，检查是否有多列
+            elif len(data.columns) == 1 and args.type in ("ic", "ic-distribution", "rolling"):
+                pass  # 单列数据直接使用
         elif args.input.endswith(".json"):
             if args.type == "equity-curve":
                 with open(args.input) as f:
@@ -94,6 +103,10 @@ def _cmd_chart(args: argparse.Namespace) -> int:
             fig = plot_func(
                 equity, benchmark=benchmark, title=args.title or "Equity Curve"
             )
+        elif args.type in ("ic", "ic-distribution", "rolling") and isinstance(data, tuple):
+            # 防止 tuple 传给非 equity-curve 的图表
+            equity, _ = data
+            fig = plot_func(equity, title=args.title or f"{args.type} Chart")
         else:
             fig = plot_func(data, title=args.title or f"{args.type} Chart")
         fig.savefig(output, bbox_inches="tight")

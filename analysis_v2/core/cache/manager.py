@@ -115,8 +115,8 @@ class FactorCacheManager:
     def list_categories(self, date: str) -> list[str]:
         return self.store.list_categories(date)
 
-    def cleanup_temps(self, date: str | None = None) -> int:
-        return self.store.cleanup_temps(date)
+    def cleanup_temps(self, date: str | None = None, max_age_seconds: float = 300.0) -> int:
+        return self.store.cleanup_temps(date, max_age_seconds)
 
     def invalidate(self, date: str, category: str | None = None) -> int:
         """删除指定日期/类别的缓存"""
@@ -163,8 +163,9 @@ class FactorCacheManager:
         category: str,
         symbols: list[str] | None = None,
         factors: list[str] | None = None,
+        raise_on_error: bool = True,
     ) -> pd.DataFrame:
-        return self.store.read(date, category, symbols, factors)
+        return self.store.read(date, category, symbols, factors, raise_on_error)
 
     def read_range(
         self,

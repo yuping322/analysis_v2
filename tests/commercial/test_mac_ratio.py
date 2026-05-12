@@ -4,7 +4,7 @@
 
 import numpy as np
 import pandas as pd
-from analysis_factors.new_factors.mac_ratio import (
+from analysis_v2.factors.commercial.mac_ratio import (
     compute_MAC5,
     compute_MAC10,
     compute_MAC20,

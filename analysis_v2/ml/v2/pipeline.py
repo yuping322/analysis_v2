@@ -53,6 +53,7 @@ class PipelineConfig:
         "data_cache/market_data/daily/stock_daily"  # 用于补充 close/pchg
     )
     commercial_factor_path: str = "data_cache/ml_data/factors_weekly"
+    preloaded_df: pd.DataFrame | None = None  # 预加载的 DataFrame，跳过 load_factor_data
     new_stock_cooldown_days: int = 60
 
     # L1: Preprocessing
@@ -127,13 +128,17 @@ class WeakFactorPipelineV2:
 
         # ---- L0: 数据治理 ----------------------------------------
         logger.info("[L0] 数据治理：加载点时一致因子面板")
-        df_raw = load_factor_data(
-            source=self.config.factor_source,
-            self_path=self.config.self_factor_path,
-            commercial_path=self.config.commercial_factor_path,
-            self_col_mapping=self.config.self_factor_col_mapping,
-            self_date_dir_format=self.config.self_factor_date_dir,
-        )
+        if self.config.preloaded_df is not None:
+            logger.info("[L0] 使用预加载 DataFrame: %s", self.config.preloaded_df.shape)
+            df_raw = self.config.preloaded_df
+        else:
+            df_raw = load_factor_data(
+                source=self.config.factor_source,
+                self_path=self.config.self_factor_path,
+                commercial_path=self.config.commercial_factor_path,
+                self_col_mapping=self.config.self_factor_col_mapping,
+                self_date_dir_format=self.config.self_factor_date_dir,
+            )
         self.panel = build_pit_panel(
             df_raw,
             new_stock_cooldown_days=self.config.new_stock_cooldown_days,

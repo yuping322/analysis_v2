@@ -151,6 +151,8 @@ class EvaluationConfig(BaseModel):
             overrides.setdefault("evaluation", {})["periods"] = args.periods
         if getattr(args, "workers", None):
             overrides.setdefault("parallel", {})["workers"] = args.workers
+        if getattr(args, "output_dir", None):
+            overrides.setdefault("output", {})["directory"] = args.output_dir
         if getattr(args, "output", None):
             overrides.setdefault("output", {})["formats"] = [args.output]
         if getattr(args, "start", None):

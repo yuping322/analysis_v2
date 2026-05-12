@@ -32,7 +32,20 @@ def calculate_alpha_beta(
 
     Returns:
         (alpha, beta) where alpha is annualized.
+
+    Note: benchmark_returns must be a RETURN series (small values, typically |v| < 1).
+    If the benchmark appears to contain price levels (first value > 1), it will be
+    automatically converted to returns to avoid a critical bug where alpha=-1.0
+    because the regression treats huge price numbers as returns.
     """
+    # Guard against price-level data being accidentally passed instead of returns.
+    # Price-level data has values >> 1 (e.g., 4343.88 for CSI 300 index).
+    # Return data has values typically in [-1, 1].
+    if len(benchmark_returns) > 0 and abs(benchmark_returns.iloc[0]) > 2:
+        benchmark_returns = benchmark_returns.pct_change().dropna()
+        if benchmark_returns.empty:
+            return 0.0, 0.0
+
     common = strategy_returns.dropna().align(benchmark_returns.dropna(), join="inner")
     if len(common[0]) < 10:
         return 0.0, 0.0
@@ -61,6 +74,8 @@ def calculate_information_ratio(
     Returns:
         (information_ratio, tracking_error)
     """
+    if len(benchmark_returns) > 0 and abs(benchmark_returns.iloc[0]) > 2:
+        benchmark_returns = benchmark_returns.pct_change().dropna()
     common = strategy_returns.dropna().align(benchmark_returns.dropna(), join="inner")
     if len(common[0]) < 2:
         return 0.0, 0.0
@@ -172,7 +187,17 @@ def calculate_benchmark_comparison(
     risk_free_rate: float = 0.03,
     rolling_window: int = 60,
 ) -> BenchmarkComparison:
-    """One-stop benchmark comparison."""
+    """One-stop benchmark comparison.
+
+    Note: benchmark_returns must be a RETURN series (values typically |v| < 1).
+    If the benchmark appears to contain price levels (first value > 2), it will be
+    automatically converted to returns to avoid nonsense metrics.
+    """
+    # Guard against price-level data being accidentally passed instead of returns.
+    # Price-level data has values >> 1 (e.g., 4343.88 for CSI 300 index).
+    # Return data has values typically in [-1, 1].
+    if len(benchmark_returns) > 0 and abs(benchmark_returns.iloc[0]) > 2:
+        benchmark_returns = benchmark_returns.pct_change().dropna()
     alpha, beta = calculate_alpha_beta(
         strategy_returns, benchmark_returns, annual_trading_days, risk_free_rate
     )

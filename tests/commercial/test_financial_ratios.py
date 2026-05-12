@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 import numpy as np
 import pandas as pd
-from analysis_factors.new_factors.financial_ratios import (
+from analysis_v2.factors.commercial.financial_ratios import (
     AverageShareTurnoverQuarterlyFactor,
     NetProfitToTotalOperateRevenueTTMFactor,
     NonCurrentAssetRatioFactor,

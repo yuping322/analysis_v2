@@ -16,6 +16,7 @@ from analysis_v2.core.config import (
     DEFAULT_BACKTEST_END,
     DEFAULT_EARLIEST_DATE,
     DEFAULT_RECOMPUTE_START,
+    TEMP_BACKTEST_DIR,
 )
 
 from ._utils import _print_table
@@ -25,7 +26,8 @@ logger = logging.getLogger(__name__)
 # ── Symbol loading helpers ────────────────────────────────────────────────────
 
 
-_INDEX_CODE_RE = re.compile(r"^\d{6}\.(SH|SZ)$")
+# Index codes: 000xxx.SH (CSI series) or 399xxx.SZ (SZSE indices)
+_INDEX_CODE_RE = re.compile(r"^(000\d{3}\.SH|399\d{3}\.SZ)$")
 
 
 def _load_symbols_from_source(
@@ -36,11 +38,12 @@ def _load_symbols_from_source(
     """Resolve a --pool / --symbols argument into a list of stock symbols.
 
     Resolution order:
-      1. ``source is None``             → ``all_symbols.txt`` (default universe)
-      2. ``source looks like an index`` → ``get_index_components(index_code, date)``
-      3. ``source is an existing file`` → one symbol per line, stripped
-      4. ``source is a comma-list``     → split by comma
-      5. Otherwise                     → treat as bare single stock symbol
+      1. ``source is None``               → ``all_symbols.txt`` (default universe)
+      2. ``source matches index pattern`` → ``get_index_components(index_code, date)``
+         (matches: ``000xxx.SH`` or ``399xxx.SZ``)
+      3. ``source is an existing file``   → one symbol per line, stripped
+      4. ``source is a comma-list``       → split by comma
+      5. Otherwise                       → treat as bare single stock symbol
 
     Returns None only when no symbols could be resolved at all.
     """
@@ -70,8 +73,7 @@ def _load_symbols_from_source(
             if raw:
                 # Raw codes have no market suffix; 6xxxxx → .SH, rest → .SZ
                 symbols = [
-                    f"{sym}.SH" if sym.startswith("6") else f"{sym}.SZ"
-                    for sym in raw
+                    f"{sym}.SH" if sym.startswith("6") else f"{sym}.SZ" for sym in raw
                 ]
                 reason = f"index {source} constituents ({len(symbols)} symbols)"
             else:
@@ -551,10 +553,10 @@ def _cmd_risk(args: argparse.Namespace) -> int:
             print(f"Error: --returns required for risk type '{args.type}'")
             print("  Hint: Use 'backtest run --factor <name> --symbols <syms>' first")
             print(
-                "  Then pass the result JSON file: --returns data_cache/temp/backtest/<factor>_result.json"
+                f"  Then pass the result JSON file: --returns {str(TEMP_BACKTEST_DIR / '<factor>_result.json')}"
             )
             print(
-                "  Or pass a returns CSV: --returns data_cache/temp/backtest/<factor>_returns.csv"
+                f"  Or pass a returns CSV: --returns {str(TEMP_BACKTEST_DIR / '<factor>_returns.csv')}"
             )
             return 1
     if args.type == "benchmark" and not args.benchmark:
@@ -704,7 +706,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     )
     pr.add_argument("--commission", type=float, default=0.0003)
     pr.add_argument("--capital", type=float, default=1_000_000)
-    pr.add_argument("--output-dir", type=str, default="data_cache/temp")
+    pr.add_argument("--output-dir", type=str, default=str(TEMP_BACKTEST_DIR))
     pr.set_defaults(handler=_cmd_backtest_single)
 
     # ── batch ──

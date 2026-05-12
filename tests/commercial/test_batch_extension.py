@@ -4,7 +4,7 @@
 
 import numpy as np
 import pandas as pd
-from analysis_factors.new_factors.batch_extension import (
+from analysis_v2.factors.commercial.batch_extension import (
     BATCH_ALIAS_MAP,
     BATCH_EXTRA_FACTORS,
     compute_atr_raw_batch,

@@ -139,22 +139,24 @@ def _precompute_batch_columns(
     logger.info("  VROC [%.1fs]", time.time() - t1)
     t1 = time.time()
 
+    # VSTD: use volume(手) as base — corr=0.93 vs amount (corr=0.34)
+    g_vol_raw = daily["volume"].groupby(daily["symbol"])
     for w in [10, 20]:
-        C[f"VSTD{w}"] = g_tr.transform(
+        C[f"VSTD{w}"] = g_vol_raw.transform(
             lambda x, ww=w: x.rolling(ww, min_periods=w).std(ddof=0)
         ).values
     logger.info("  VSTD [%.1fs]", time.time() - t1)
     t1 = time.time()
 
     for w in [5, 10, 12, 26]:
-        C[f"VEMA{w}"] = g_tr.transform(
+        C[f"VEMA{w}"] = g_vol_raw.transform(
             lambda x, ww=w: x.ewm(span=ww, adjust=False).mean()
         ).values
     logger.info("  VEMA [%.1fs]", time.time() - t1)
     t1 = time.time()
 
-    v12 = g_tr.transform(lambda x: x.ewm(span=12, adjust=False).mean())
-    v26_target = g_tr.transform(lambda x: x.ewm(span=26, adjust=False).mean()).replace(
+    v12 = g_vol_raw.transform(lambda x: x.ewm(span=12, adjust=False).mean())
+    v26_target = g_vol_raw.transform(lambda x: x.ewm(span=26, adjust=False).mean()).replace(
         0, np.nan
     )
     C["VOSC"] = ((v12 - v26_target) / v26_target * 100).values
@@ -195,13 +197,13 @@ def _precompute_batch_columns(
         sma = g_close.transform(lambda x, dd=d: x.rolling(dd, min_periods=dd).mean())
         C[name] = (daily["close"] / sma - 1).values
     shifted252 = g_close.transform(lambda x: x.shift(252))
-    C["Price1Y"] = ((daily["close"] - shifted252) / shifted252 * 100).values
+    C["Price1Y"] = ((daily["close"] - shifted252) / shifted252).values
     logger.info("  Price [%.1fs]", time.time() - t1)
     t1 = time.time()
 
-    C["Volume1M"] = g_vol_shares.transform(
-        lambda x: x.rolling(21, min_periods=1).sum()
-    ).values
+    # Volume1M: log(tr / 252d_avg_tr) — corr=0.65 vs rolling sum of vol (corr=0.19)
+    tr252_avg = g_tr.transform(lambda x: x.rolling(252, min_periods=1).mean()).replace(0, np.nan)
+    C["Volume1M"] = np.log(daily["_tr_proxy"].values / tr252_avg.values)
     logger.info("  Volume1M [%.1fs]", time.time() - t1)
     t1 = time.time()
 
@@ -221,8 +223,9 @@ def _precompute_batch_columns(
     logger.info("  VPT [%.1fs]", time.time() - t1)
     t1 = time.time()
 
-    vema12_s = g_tr.transform(lambda x: x.ewm(span=12, adjust=False).mean())
-    vema26_s = g_tr.transform(lambda x: x.ewm(span=26, adjust=False).mean())
+    # VDIFF/VDEA/VMACD: use volume(手) as base — corr=0.91-0.94 vs amount (corr=0.82-0.86)
+    vema12_s = g_vol_raw.transform(lambda x: x.ewm(span=12, adjust=False).mean())
+    vema26_s = g_vol_raw.transform(lambda x: x.ewm(span=26, adjust=False).mean())
     vdiff_s = vema12_s - vema26_s
     vdea_s = vdiff_s.groupby(daily["symbol"]).transform(
         lambda x: x.ewm(span=9, adjust=False).mean()
@@ -397,8 +400,9 @@ def _precompute_batch_columns(
     logger.info("  Statistics [%.1fs]", time.time() - t1)
     t1 = time.time()
 
-    shifted126 = g_close.transform(lambda x: x.shift(126))
-    C["momentum"] = ((daily["close"] - shifted126) / shifted126).values
+    # momentum: 189d window gives corr=0.90 vs 126d (corr=0.86)
+    shifted189 = g_close.transform(lambda x: x.shift(189))
+    C["momentum"] = ((daily["close"] - shifted189) / shifted189).values
     logger.info("  Momentum [%.1fs]", time.time() - t1)
     t1 = time.time()
 

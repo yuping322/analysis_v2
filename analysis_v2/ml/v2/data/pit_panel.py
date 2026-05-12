@@ -167,38 +167,24 @@ def _replace_close_with_market_data(
 
 
 def _compute_pchg(df: pd.DataFrame) -> pd.DataFrame:
-    """计算周频 pchg（收益率）。
+    """计算日频 pchg（收益率）。
 
-    周频 pchg 定义：每周最后一个交易日，
-    pchg = 本周五收盘 / 上周五收盘 - 1。
+    按股票分组，按日期排序后计算相对于上一行的涨跌幅。
+    同一 (stock_id, date) 有多行时先去重。
     """
     if not pd.api.types.is_datetime64_any_dtype(df["date"]):
         df["date"] = pd.to_datetime(df["date"])
 
-    # 按股票、日期排序
+    # 去重：同一 (stock_id, date) 只保留一行
+    if df.duplicated(subset=["stock_id", "date"]).any():
+        df = df.drop_duplicates(subset=["stock_id", "date"], keep="first")
+
     df = df.sort_values(["stock_id", "date"]).reset_index(drop=True)
 
-    # 获取周信息
-    df["year"] = df["date"].dt.year
-    df["week"] = df["date"].dt.isocalendar().week.astype(int)
-
-    # 标记每周最后一个交易日
-    last_trading_per_stock_week = df.groupby(["stock_id", "year", "week"])["date"].transform("max")
-    df["_is_week_end"] = df["date"] == last_trading_per_stock_week
-
-    # 日频前收盘收益率
-    df["_daily_pchg"] = df.groupby("stock_id")["close"].pct_change(fill_method=None)
-
-    # 只在每周最后交易日保留 pchg
-    if "pchg" not in df.columns:
-        df["pchg"] = float("nan")
-    df["pchg"] = df["_daily_pchg"].where(df["_is_week_end"])
-
-    # 清理临时列
-    df = df.drop(columns=["year", "week", "_is_week_end", "_daily_pchg"], errors="ignore")
+    df["pchg"] = df.groupby("stock_id")["close"].pct_change(fill_method=None)
 
     logger.info(
-        "_compute_pchg: 周频 pchg 非空 %d/%d（%.1f%%）",
+        "_compute_pchg: pchg 非空 %d/%d（%.1f%%）",
         df["pchg"].notna().sum(),
         len(df),
         df["pchg"].notna().mean() * 100,
@@ -253,19 +239,40 @@ def load_self_factor(
 
     if date_dir_format or has_date_subdirs:
         # 模式 1：按日期分目录（如 data_cache/factors/2026/2026-01-05/factors.parquet）
-        logger.info("检测到日期分目录格式：%d 个子目录", len(subdirs))
+        # 支持两级目录：factors/{year}/{date}/factors.parquet
+        # 也支持一级目录：factors/{date}/factors.parquet
         chunks = []
+        date_dirs_found = []
+
         for subdir in sorted(subdirs):
-            parquet_file = subdir / "factors.parquet"
-            if parquet_file.exists():
-                df_part = pd.read_parquet(parquet_file)
-                chunks.append(df_part)
+            # 检查是否是年份目录（有 date 子目录）
+            date_subdirs = [d for d in subdir.iterdir() if d.is_dir() and d.name.startswith("202")]
+            if date_subdirs:
+                # 两级目录：年份/日期
+                for date_subdir in sorted(date_subdirs):
+                    parquet_file = date_subdir / "factors.parquet"
+                    if parquet_file.exists():
+                        df_part = pd.read_parquet(parquet_file)
+                        chunks.append(df_part)
+                        date_dirs_found.append(date_subdir.name)
             else:
-                logger.warning("跳过缺失文件：%s", parquet_file)
+                # 一级目录：直接是日期
+                parquet_file = subdir / "factors.parquet"
+                if parquet_file.exists():
+                    df_part = pd.read_parquet(parquet_file)
+                    chunks.append(df_part)
+                    date_dirs_found.append(subdir.name)
+
         if not chunks:
             raise FileNotFoundError(f"日期分目录中未找到任何 factors.parquet：{path}")
         df = pd.concat(chunks, ignore_index=True)
-        logger.info("自建因子目录加载完成：%d 个子目录，%d 行", len(chunks), len(df))
+        logger.info(
+            "自建因子目录加载完成：%d 个日期目录，%d 行（%s ~ %s）",
+            len(chunks),
+            len(df),
+            sorted(date_dirs_found)[0] if date_dirs_found else "?",
+            sorted(date_dirs_found)[-1] if date_dirs_found else "?",
+        )
     else:
         # 模式 2：普通目录（CSV/Parquet 直接展开）
         csv_files = sorted(path.glob("*.csv"))
@@ -571,6 +578,30 @@ def build_pit_panel(
     # 4. 按 [date, stock_id] 排序
     df = df.sort_values(["date", "stock_id"]).reset_index(drop=True)
     logger.info("数据已按 [date, stock_id] 排序，最终 shape=%s", df.shape)
+
+    # 4b. 去重：同一 (date, stock_id) 只保留一行（取第一个值）
+    n_before = len(df)
+    dup_count = df.duplicated(subset=["date", "stock_id"]).sum()
+    if dup_count > 0:
+        df = df.drop_duplicates(subset=["date", "stock_id"], keep="first")
+        logger.info(
+            "去重完成：删除 %d 个重复行（%.1f%%），shape=%s",
+            dup_count,
+            100.0 * dup_count / n_before,
+            df.shape,
+        )
+
+    # 4c. 若缺少 pchg，计算周频收益率（从 build_pit_panel 直接传入 DataFrame 时调用）
+    if "pchg" not in df.columns or df["pchg"].isna().mean() > 0.9:
+        logger.info("build_pit_panel: pchg 缺失或大量为空，尝试计算...")
+        # 尝试 _supply_close_and_pchg（需要 market_data）
+        df = _supply_close_and_pchg(df)
+        if "pchg" not in df.columns or df["pchg"].isna().mean() > 0.9:
+            logger.warning(
+                "build_pit_panel: pchg 仍然大量为空（%.1f%%），"
+                "pipeline L3/L4 将无法正常工作",
+                (df["pchg"].isna().mean() * 100) if "pchg" in df.columns else 100.0,
+            )
 
     # 5. 构建可交易掩码（Task 1.2 完整实现）
     financial_cols = _infer_financial_cols(df)

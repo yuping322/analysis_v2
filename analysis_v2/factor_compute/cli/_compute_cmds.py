@@ -130,7 +130,8 @@ def _cmd_pool(args: argparse.Namespace) -> int:
         return 1
 
     result = run_factor_pool(
-        args.cache_dir, args.start, args.end, args.min_dates, args.min_stocks
+        args.cache_dir, args.start, args.end, args.min_dates, args.min_stocks,
+        output_dir=args.output_dir,
     )
     print(f"\nFactor pool done: {len(result)} factors evaluated")
     print(f"  Positive IC_IR: {(result.ic_ir > 0).sum()}")
@@ -276,6 +277,7 @@ def register(sub: argparse._SubParsersAction) -> None:
     pcp.add_argument("--end", default="2026-04-30")
     pcp.add_argument("--min-dates", type=int, default=20)
     pcp.add_argument("--min-stocks", type=int, default=50)
+    pcp.add_argument("--output-dir", type=str, help="输出目录（默认 evaluation_results/factor_pool_scan/）")
     pcp.set_defaults(handler=_cmd_pool)
 
     # ── composite ────────────────────────────────────────────

@@ -88,6 +88,8 @@ def get_parquet_files(lookback_start: str, date: str) -> list[str]:
 
 
 def get_all_symbols(all_files: list[str], date: str) -> list[str]:
+    if not all_files:
+        return []
     conn = duckdb.connect()
     file_list = ", ".join(
         f"'{f.replace(chr(39), chr(39) + chr(39))}'" for f in all_files
@@ -104,6 +106,8 @@ def get_all_symbols(all_files: list[str], date: str) -> list[str]:
 
 def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
     """Internal implementation of factor computation for one batch."""
+    if not all_files:
+        return pd.DataFrame()
     t0 = time.time()
 
     conn = duckdb.connect()

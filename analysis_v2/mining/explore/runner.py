@@ -18,7 +18,10 @@ from analysis_v2.mining.explore.config import (
     TEMP_CHAMPIONS_DIR,
     ExploreConfig,
 )
-from analysis_v2.mining.explore.panel import build_explore_panel
+from analysis_v2.mining.explore.panel import (
+    build_explore_panel,
+    build_ml_explore_panel,
+)
 from analysis_v2.mining.genetic import GeneticMiner
 
 logger = logging.getLogger(__name__)
@@ -105,7 +108,7 @@ def run_one_exploration(
     """Run a single GA exploration experiment.
 
     Pipeline:
-      1. Build factor panel (from production cache + OHLCV)
+      1. Build factor panel (from production cache or ML weekly CSV + OHLCV)
       2. Run GeneticMiner
       3. Register champions to temp champions dir
       4. Save JSON result
@@ -123,20 +126,36 @@ def run_one_exploration(
     try:
         # ── 1. Build panel ─────────────────────────────────────────────
         logger.info(
-            "[%s] Building panel %s → %s",
+            "[%s] Building panel %s → %s (ml_factors=%s)",
             config.name,
             config.start_date,
             config.end_date,
+            config.ml_factors,
         )
-        panel = build_explore_panel(
-            start_date=config.start_date,
-            end_date=config.end_date,
-            factors=config.factors,
-            max_symbols=config.max_symbols,
-            return_horizon=config.horizon,
-            winsorize=config.winsorize,
-            standardize=config.standardize,
-        )
+
+        if config.ml_factors:
+            # Use ML weekly factor data source
+            panel = build_ml_explore_panel(
+                start_date=config.start_date,
+                end_date=config.end_date,
+                factors=config.factors,
+                factor_coverage=config.factor_coverage,
+                max_symbols=config.max_symbols,
+                return_horizon=config.horizon,
+                winsorize=config.winsorize,
+                standardize=config.standardize,
+            )
+        else:
+            # Use production Parquet factor cache
+            panel = build_explore_panel(
+                start_date=config.start_date,
+                end_date=config.end_date,
+                factors=config.factors,
+                max_symbols=config.max_symbols,
+                return_horizon=config.horizon,
+                winsorize=config.winsorize,
+                standardize=config.standardize,
+            )
 
         n_sym = panel.index.get_level_values("symbol").nunique()
         n_dates = panel.index.get_level_values("date").nunique()

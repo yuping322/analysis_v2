@@ -854,12 +854,19 @@ class JoinQuantDataSource(AbstractDataSource):
         self,
         start_date: str | None = None,
         end_date: str | None = None,
+        count: int | None = None,
     ) -> pd.DatetimeIndex:
         self._require_available()
         try:
-            days = self._call_jq(
-                "get_trade_days", start_date=start_date, end_date=end_date
-            )
+            # 如果指定了count，从end_date往前推count个交易日
+            if count is not None and start_date is None:
+                days = self._call_jq(
+                    "get_trade_days", end_date=end_date, count=count
+                )
+            else:
+                days = self._call_jq(
+                    "get_trade_days", start_date=start_date, end_date=end_date
+                )
             return pd.DatetimeIndex(days) if days is not None else pd.DatetimeIndex([])
         except Exception as e:
             logger.error("get_trading_calendar failed: %s", e)

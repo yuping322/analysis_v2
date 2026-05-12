@@ -288,7 +288,7 @@ def pc1_score_with_sign_anchor(
                     pc1_vals.append(pc1_scores[i])
 
             if len(anchor_vals) >= 5:
-                anchor_corr = np.corrcoef(anchor_vals, pc1_vals)[0, 1]
+                anchor_corr = np.corrcoef(np.array(anchor_vals), np.array(pc1_vals))[0, 1]
                 if np.isfinite(anchor_corr) and anchor_corr < 0:
                     pc1_scores = -pc1_scores
 

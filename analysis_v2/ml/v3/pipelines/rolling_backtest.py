@@ -106,6 +106,11 @@ def load_panel(
 
     logger.info("加载 %d 个文件（%s ~ %s）", len(files), files[0].stem, files[-1].stem)
 
+    # 先读一个文件确认列名
+    sample_file = files[0]
+    sample = pd.read_csv(sample_file, nrows=0)
+    available_cols = set(sample.columns.tolist())
+
     base_cols = [
         "instrument",
         "trade_date",
@@ -117,9 +122,11 @@ def load_panel(
         "volume",
         "risk_flag",
     ]
-    # 多周期收益列
+    # 多周期收益列（仅加载存在的）
     for h in [3, 5, 10]:
-        base_cols.append(f"future_return_{h}d")
+        col = f"future_return_{h}d"
+        if col in available_cols:
+            base_cols.append(col)
     dfs = []
     for f in files:
         try:

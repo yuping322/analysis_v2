@@ -110,9 +110,18 @@ def single_factor_backtest(
         short_exits = sig[3] if len(sig) > 3 else None
 
     if enforce_t_plus_1:
+        # Save pre-shift entries to derive exits: exit whenever rank drops below threshold
+        _entries_raw = long_entries.copy() if hasattr(long_entries, "copy") else long_entries
         long_entries = long_entries.shift(1, fill_value=False)
+        # Exit when NOT in top quantile (with t+1), so every rank drop triggers a full exit.
+        # This replaces the crossover-only exit from QuantileSignalGenerator which misses
+        # subsequent non-top days, leaving many positions open (Total Closed Trades = 0).
+        if long_exits is not None:
+            long_exits = (~_entries_raw).shift(1, fill_value=False)
         if short_entries is not None:
             short_entries = short_entries.shift(1, fill_value=False)
+        if short_exits is not None:
+            short_exits = short_exits.shift(1, fill_value=False)
 
     if not long_entries.values.any():
         # Fallback: fill column-wise NaN with that column's median and retry.
@@ -163,6 +172,22 @@ def single_factor_backtest(
         returns = returns.sum(axis=1)
 
     core_metrics = _extract_core_metrics(stats, returns)
+    # vectorbt 1.0.0: stats["Total Trades"] is PER-COLUMN average for
+    # multi-column portfolios. Override with the true count.
+    core_metrics["trades_count"] = int(len(pf.trades.records))
+    # Manually compute Sharpe from the return series — vectorbt's multi-column
+    # Sharpe can be inf/nan when per-column returns cancel (frequent with
+    # accumulate=False and sparse trading).
+    ret_clean = returns.dropna()
+    if len(ret_clean) > 5:
+        rf_daily = (1 + risk_free_rate) ** (1 / 252) - 1
+        excess = ret_clean - rf_daily
+        if excess.std() > 1e-12:
+            core_metrics["sharpe"] = float(
+                excess.mean() / excess.std() * np.sqrt(252)
+            )
+        else:
+            core_metrics["sharpe"] = 0.0
     trade_analysis_result = _compute_trade_analysis(
         pf, commission, initial_capital, core_metrics["total_return"]
     )
@@ -263,6 +288,9 @@ def _build_portfolio(
     slippage: float,
     size: float,
 ):
+    # Use accumulate=False so each entry/exit pair creates a complete round-trip.
+    # With accumulate=True, partial reductions never fully close positions in
+    # short backtest windows (41 dates × 300 symbols), leading to Total Closed Trades = 0.
     if short_entries is not None:
         return vbt.Portfolio.from_signals(
             close=close,
@@ -270,7 +298,7 @@ def _build_portfolio(
             exits=long_exits,
             short_entries=short_entries,
             short_exits=short_exits,
-            accumulate=True,
+            accumulate=False,
             init_cash=initial_capital,
             fees=commission,
             slippage=slippage,
@@ -282,7 +310,7 @@ def _build_portfolio(
         close=close,
         entries=long_entries,
         exits=long_exits,
-        accumulate=True,
+        accumulate=False,
         init_cash=initial_capital,
         fees=commission,
         slippage=slippage,
@@ -298,10 +326,9 @@ def _extract_core_metrics(
     total_return = _safe_stat(stats, "Total Return [%]", 0.0) / 100.0
     sharpe = _safe_stat(stats, "Sharpe Ratio", 0.0)
     max_dd = _safe_stat(stats, "Max Drawdown [%]", 0.0) / 100.0
-    win_rate_val = _safe_stat(stats, "Win Rate [%]", np.nan)
+    win_rate_val = _safe_stat(stats, "Win Rate [%]", np.nan) / 100.0
     # Use "Total Closed Trades" (integer) over "Total Trades" (fractional = avg open positions)
     trades_count = int(round(_safe_stat(stats, "Total Closed Trades", 0)))
-    volatility = _safe_stat(stats, "Annualized Volatility", 0.0)
     calmar = _safe_stat(stats, "Calmar Ratio", 0.0)
 
     if total_return != 0.0:
@@ -315,6 +342,13 @@ def _extract_core_metrics(
     if isinstance(ret_series, pd.DataFrame):
         ret_series = ret_series.iloc[:, 0]
 
+    # vectorbt 1.0.0 no longer exposes "Annualized Volatility" in stats().
+    # Fall back to manual computation from the return series.
+    vol = _safe_stat(stats, "Annualized Volatility", None)
+    if vol is None or (isinstance(vol, float) and vol == 0.0):
+        # Re-derive from return series (more reliable)
+        vol = float(ret_series.std() * np.sqrt(252)) if len(ret_series) > 1 else 0.0
+
     return {
         "total_return": float(total_return),
         "annual_return": float(annual_return),
@@ -322,7 +356,7 @@ def _extract_core_metrics(
         "max_dd": float(-abs(max_dd)),
         "win_rate_val": float(win_rate_val) if not np.isnan(win_rate_val) else 0.0,
         "trades_count": trades_count,
-        "volatility": float(volatility),
+        "volatility": float(vol),
         "calmar": float(calmar),
         "ret_series": ret_series,
     }

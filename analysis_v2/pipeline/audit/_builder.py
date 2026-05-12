@@ -6,6 +6,11 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from analysis_v2.core.config import (
+    TEMP_AUDIT_DIR,
+    TEMP_BACKTEST_DIR,
+    TEMP_CALIBRATION_DIR,
+)
 from analysis_v2.pipeline import Stage, Task
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
@@ -37,7 +42,6 @@ def _preflight_tasks(
     opts: AuditOptions,
 ) -> list[Task]:
     """Phase 0 — sequential, runs before anything else."""
-    bt_dir = "data_cache/temp/backtest"
     return [
         _task(
             "00_preflight_backtest",
@@ -54,7 +58,7 @@ def _preflight_tasks(
                 "--end",
                 "2025-03-01",
                 "--output-dir",
-                bt_dir,
+                str(TEMP_BACKTEST_DIR),
             ],
         ),
     ]
@@ -284,7 +288,7 @@ def _parallel_tasks(
                 "600000.SH",
                 "--quick",
                 "--output",
-                "data_cache/temp/calibration",
+                str(TEMP_CALIBRATION_DIR),
             ],
         ),
         _task(
@@ -321,7 +325,7 @@ def _parallel_tasks(
                 "--end",
                 "2025-03-01",
                 "--output",
-                "data_cache/temp/cli_audit_tearsheet.md",
+                str(TEMP_AUDIT_DIR / "cli_audit_tearsheet.md"),
             ],
         ),
     ]
@@ -554,21 +558,28 @@ def _dependents_tasks(
 ) -> list[Task]:
     """Phase 2 — sequential, runs after parallel (depends on its output)."""
     py = _py()
-    bt_ret = "data_cache/temp/backtest/rsi_14_returns.csv"
-    bt_json = "data_cache/temp/backtest/rsi_14_result.json"
+    bt_ret = TEMP_BACKTEST_DIR / "rsi_14_returns.csv"
+    bt_json = TEMP_BACKTEST_DIR / "rsi_14_result.json"
     return [
         _task(
             "backtest_risk_drawdown",
-            py + ["backtest", "risk", "drawdown", "--returns", bt_ret],
+            py + ["backtest", "risk", "drawdown", "--returns", str(bt_ret)],
         ),
         _task(
             "backtest_risk_volatility",
-            py + ["backtest", "risk", "volatility", "--returns", bt_ret],
+            py + ["backtest", "risk", "volatility", "--returns", str(bt_ret)],
         ),
         _task(
             "backtest_optimize",
             py
-            + ["backtest", "optimize", "--method", "risk_parity", "--returns", bt_ret],
+            + [
+                "backtest",
+                "optimize",
+                "--method",
+                "risk_parity",
+                "--returns",
+                str(bt_ret),
+            ],
         ),
         _task(
             "viz_equity_curve",
@@ -578,9 +589,9 @@ def _dependents_tasks(
                 "chart",
                 "equity-curve",
                 "--input",
-                bt_json,
+                str(bt_json),
                 "--output",
-                "data_cache/temp/cli_audit_equity.png",
+                str(TEMP_AUDIT_DIR / "cli_audit_equity.png"),
                 "--factor",
                 "rsi_14",
             ],
@@ -592,9 +603,9 @@ def _dependents_tasks(
                 "research",
                 "report",
                 "--input",
-                bt_json,
+                str(bt_json),
                 "--output",
-                "data_cache/temp/cli_audit_backtest_report.md",
+                str(TEMP_AUDIT_DIR / "cli_audit_backtest_report.md"),
                 "--overview",
             ],
         ),
@@ -605,9 +616,9 @@ def _dependents_tasks(
                 "timing",
                 "golden",
                 "--input",
-                "data_cache/temp/calibration/pipeline_result.json",
+                str(TEMP_CALIBRATION_DIR / "pipeline_result.json"),
                 "--output",
-                "data_cache/temp/cli_audit_golden_config.json",
+                str(TEMP_AUDIT_DIR / "cli_audit_golden_config.json"),
             ],
         ),
         # shell command via bash
@@ -617,7 +628,7 @@ def _dependents_tasks(
                 "bash",
                 "-lc",
                 f"cd {REPO_ROOT} && "
-                f"HOLD={REPO_ROOT / 'data_cache/temp/holdings_cli_audit.csv'}; "
+                f"HOLD={TEMP_AUDIT_DIR / 'holdings_cli_audit.csv'}; "
                 f'mkdir -p "$(dirname "$HOLD")" && '
                 f'echo "symbol,weight\\n600000.SH,1.0" > "$HOLD" && '
                 f'{sys.executable} -m analysis_v2.cli backtest analyze --holdings "$HOLD"',

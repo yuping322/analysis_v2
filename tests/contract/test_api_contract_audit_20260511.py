@@ -46,12 +46,13 @@ class TestBaoStockDataSourceReturnType:
         origin = get_origin(return_annotation)
         if origin is Union:
             args = get_args(return_annotation)
-            assert list in args, (
+            assert list in args or list[str] in args, (
                 f"Return type should include list, got {return_annotation}"
             )
         else:
-            assert return_annotation == list, (
-                f"Return type should be list, got {return_annotation}"
+            # Accept both list and list[str] (Python 3.9+ style)
+            assert return_annotation == list or str(return_annotation) == "list[str]", (
+                f"Return type should be list or list[str], got {return_annotation}"
             )
 
 

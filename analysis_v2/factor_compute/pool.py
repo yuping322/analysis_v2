@@ -521,12 +521,16 @@ def run_factor_pool(
     end_date: str = "2026-04-30",
     min_dates: int = 20,
     min_stocks: int = 50,
+    output_dir: str | None = None,
 ) -> pd.DataFrame:
-    out_dir = (
-        Path(__file__).resolve().parent.parent.parent
-        / "evaluation_results"
-        / "factor_pool_scan"
-    )
+    if output_dir:
+        out_dir = Path(output_dir)
+    else:
+        out_dir = (
+            Path(__file__).resolve().parent.parent.parent
+            / "evaluation_results"
+            / "factor_pool_scan"
+        )
     os.makedirs(out_dir, exist_ok=True)
 
     logger.info("Loading raw data...")

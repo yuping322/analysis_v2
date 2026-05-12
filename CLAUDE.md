@@ -44,16 +44,61 @@ analysis_v2/
 └── output/        # 分析报告输出
 ```
 
-## 数据输出规范
+## 数据存储规范
 
-所有分析输出（回测、评估、报告等）统一放在：
+### 目录结构
+
 ```
-data_cache/temp/    # 临时/一次性输出
-data_cache/temp/evaluation_results/  # 因子评估
-data_cache/temp/backtest/            # 回测结果
-data_cache/temp/reports/             # 报告
+data_cache/
+├── [稳定数据层]           # 正式数据，长期保留，可复用
+│   ├── market_data/       # 行情数据（原始）
+│   ├── factors/          # 因子计算结果
+│   ├── ml_data/          # ML 训练数据
+│   ├── ml_models/        # 已训练的模型
+│   └── calibration/      # 校准结果
+│
+├── [临时数据层]           # 实验性/临时输出
+│   ├── backtest/         # 回测输出
+│   ├── evaluation/       # 评估结果
+│   ├── reports/          # 报告输出
+│   ├── mining/           # 挖掘结果
+│   │   ├── ga_batch/     # GA 批次输出
+│   │   └── champions/    # 冠军因子
+│   ├── audit/            # 审计日志
+│   └── ml/               # ML 实验
+│       ├── v2/          # v2 版本实验
+│       └── v3/          # v3 版本实验
+│
+└── tmp/                  # 极短期临时文件（进程内用完即删）
 ```
-不要直接写到项目根目录或 evaluation_results/。
+
+### 目录分类原则
+
+| 类别 | 目录 | 说明 |
+|------|------|------|
+| 稳定数据 | `market_data/`, `factors/`, `ml_data/`, `ml_models/`, `calibration/` | 正式数据，长期保留 |
+| 回测 | `backtest/` | 策略回测结果 |
+| 评估 | `evaluation/` | 因子/信号评估结果 |
+| 报告 | `reports/` | 分析报告输出 |
+| ML 实验 | `ml/v2/`, `ml/v3/` | 机器学习版本实验 |
+| 挖掘 | `mining/` | 遗传算法挖掘结果 |
+| 审计 | `audit/` | 流水线审计日志 |
+
+### 路径常量
+
+使用 `core/config.py` 中定义的常量，禁止硬编码路径：
+
+```python
+from analysis_v2.core.config import (
+    # 稳定数据
+    FACTOR_CACHE_DIR, MARKET_DATA_DIR, ML_DATA_DIR, ML_MODELS_DIR,
+    # 临时数据
+    TEMP_BACKTEST_DIR, TEMP_EVALUATION_DIR, TEMP_REPORTS_DIR,
+    TEMP_MINING_DIR, TEMP_AUDIT_DIR,
+    TEMP_GA_BATCH_DIR, TEMP_CHAMPIONS_DIR,
+    TEMP_ML_V2_DIR, TEMP_ML_V3_DIR,
+)
+```
 
 ## 脚本开发规范
 
@@ -82,6 +127,53 @@ analysis-v2 --help           # CLI
 - ruff（line-length: 88）
 - mypy strict mode
 - pre-commit: `ruff format . && ruff check . --fix && mypy analysis_v2/`
+
+## Scripts 治理规范
+
+### scripts/ 目录定位
+
+**长期维护的脚本** 统一放在项目根目录 `scripts/`：
+```
+scripts/
+├── data/       # 数据处理脚本
+├── debug/      # 调试用临时脚本（用完即删）
+└── migrate/    # 数据迁移脚本
+```
+
+### 脚本分类与生命周期
+
+| 类型 | 存放位置 | 提交规范 |
+|------|----------|----------|
+| 临时调试脚本 | `scripts/debug/` | 完成后删除，不提交 |
+| 一次性数据处理 | `scripts/` | 完成后评估是否保留 |
+| 长期可复用脚本 | `scripts/` | 需添加 docstring、类型注解 |
+| CLI级别的功能 | `analysis_v2/cli_commands/` | 优先考虑合入CLI |
+
+### 脚本评审标准（长期脚本保留条件）
+
+1. 有明确的使用场景和文档
+2. 被多个地方引用或可复用
+3. 无副作用或副作用可控
+4. 通过 ruff + mypy 检查
+
+### 脚本命名规范
+
+```
+backfill_*.py     # 数据补全类
+eval_*.py         # 评估类
+fix_*.py          # 数据修复类
+compute_*.py      # 计算类
+test_*.py         # 测试类（临时）
+```
+
+### 迁移到CLI的优先级
+
+当 `scripts/` 中的脚本需要复用时，按以下优先级迁移：
+
+1. **P1 - 数据管理**: `data backfill` → 复用 backfill_missing_columns.py
+2. **P2 - 因子评估**: `factor eval ic` 扩展 → 复用 eval_2026.py
+3. **P3 - 研究挖掘**: `research mine eval` → 复用 eval_and_backtest_factors.py
+4. **P4 - ML因子**: `research ga-explore --ml-factors` → 复用 mining_from_ml_factors.py
 
 ## 环境变量
 

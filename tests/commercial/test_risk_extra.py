@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 import numpy as np
 import pandas as pd
-from analysis_factors.new_factors.risk_extra import (
+from analysis_v2.factors.commercial.risk_extra import (
     MaximumMarginFactor,
     RawBetaFactor,
     RelativeStrengthFactor,

@@ -8,6 +8,8 @@ import re
 import sys
 from datetime import date
 
+from analysis_v2.core.config import TEMP_CALIBRATION_DIR
+
 logger = logging.getLogger(__name__)
 
 _VALID_SYMBOL_RE = re.compile(r"^\d{6}\.(SH|SZ)$", re.IGNORECASE)
@@ -266,12 +268,12 @@ def _cmd_golden(args: argparse.Namespace) -> int:
     )
 
     if args.use_default:
-        args.input = "data_cache/temp/calibration/pipeline_result.json"
+        args.input = str(TEMP_CALIBRATION_DIR / "pipeline_result.json")
 
     input_path = Path(args.input)
     if not input_path.exists():
         print(f"Error: calibration result not found: '{args.input}'")
-        print("  Default path: data_cache/temp/calibration/pipeline_result.json")
+        print(f"  Default path: {TEMP_CALIBRATION_DIR / 'pipeline_result.json'}")
         print("  Run 'analysis-v2 timing calibrate' first to generate it")
         print("  Or use --use-default to always use the default path")
         return 1
@@ -372,7 +374,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pc.add_argument("--symbol", default="000001", help="股票代码")
     pc.add_argument("--days", type=int, default=20, help="采集天数")
     pc.add_argument("--quick", action="store_true", help="快速测试 (5天)")
-    pc.add_argument("--output", default="data_cache/temp/calibration", help="输出目录")
+    pc.add_argument("--output", default=str(TEMP_CALIBRATION_DIR), help="输出目录")
     pc.set_defaults(handler=_cmd_calibrate)
 
     pg = sub.add_parser(
@@ -381,8 +383,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     )
     pg.add_argument(
         "--input",
-        default="data_cache/temp/calibration/pipeline_result.json",
-        help="校准结果路径 (默认 data_cache/temp/calibration/pipeline_result.json)",
+        default=str(TEMP_CALIBRATION_DIR / "pipeline_result.json"),
+        help=f"校准结果路径 (默认 {TEMP_CALIBRATION_DIR / 'pipeline_result.json'})",
     )
     pg.add_argument(
         "--output",

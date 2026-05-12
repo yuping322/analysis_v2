@@ -17,7 +17,7 @@ sys.path.insert(
 import numpy as np
 import pandas as pd
 import pytest
-from analysis_factors.new_factors.batch_extension import (
+from analysis_v2.factors.commercial.batch_extension import (
     BATCH_ALIAS_MAP,
     apply_alias_mapping,
     compute_atr_raw_batch,
@@ -84,7 +84,7 @@ class TestMACRatios:
 
     def test_mac_ratio_vectorized_same_as_individual(self):
         """Batch MAC ratios should match individual MAC function results."""
-        from analysis_factors.new_factors.mac_ratio import compute_MAC5, compute_MAC10
+        from analysis_v2.factors.commercial.mac_ratio import compute_MAC5, compute_MAC10
 
         daily = self.daily.sort_values(["symbol", "date"])
         batch = compute_mac_ratios(daily)
@@ -136,7 +136,7 @@ class TestATRRawBatch:
 
     def test_atr_raw_batch_matches_individual(self):
         """Batch ATR should match individual compute_atr_raw results."""
-        from analysis_factors.new_factors.atr_raw import compute_atr_raw
+        from analysis_v2.factors.commercial.atr_raw import compute_atr_raw
 
         daily = self.daily.sort_values(["symbol", "date"])
         batch = compute_atr_raw_batch(daily)
@@ -238,7 +238,7 @@ class TestBATCHALIASMAPConsistency:
 
     def test_batch_extra_factors_are_computable(self):
         """Every BATCH_EXTRA_FACTORS entry must be in _BATCH_COMPUTABLE_FACTORS."""
-        from analysis_factors.new_factors.batch_extension import BATCH_EXTRA_FACTORS
+        from analysis_v2.factors.commercial.batch_extension import BATCH_EXTRA_FACTORS
 
         from analysis_v2.factor_compute.computer import _BATCH_COMPUTABLE_FACTORS
 

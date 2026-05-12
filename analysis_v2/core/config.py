@@ -62,8 +62,37 @@ MARKET_DATA_DIR = CACHE_DIR / "market_data"
 # 日志目录
 LOG_DIR = PROJECT_ROOT / "logs"
 
-# 临时文件目录
-TEMP_DIR = PROJECT_ROOT / "tmp"
+# 临时文件目录（进程内短期使用）
+TMP_DIR = PROJECT_ROOT / "tmp"
+
+# data_cache/temp/ 子目录（实验性/临时输出，禁止硬编码）
+TEMP_DIR = CACHE_DIR / "temp"
+TEMP_BACKTEST_DIR = TEMP_DIR / "backtest"
+TEMP_CALIBRATION_DIR = TEMP_DIR / "calibration"
+TEMP_EVALUATION_DIR = TEMP_DIR / "evaluation"
+TEMP_REPORTS_DIR = TEMP_DIR / "reports"
+TEMP_ML_DIR = TEMP_DIR / "ml"
+TEMP_MINING_DIR = TEMP_DIR / "mining"
+TEMP_AUDIT_DIR = TEMP_DIR / "audit"
+
+# 挖掘专用子目录
+TEMP_GA_BATCH_DIR = TEMP_MINING_DIR / "ga_batch"
+TEMP_GA_OUTPUT_DIR = TEMP_GA_BATCH_DIR  # alias for backward compatibility
+TEMP_CHAMPIONS_DIR = TEMP_MINING_DIR / "champions"
+
+# ML 实验目录（v2/v3 版本）
+TEMP_ML_DIR = TEMP_DIR / "ml"
+TEMP_ML_V2_DIR = TEMP_ML_DIR / "v2"
+TEMP_ML_V3_DIR = TEMP_ML_DIR / "v3"
+
+# ML v2 研究子目录
+TEMP_ML_V2_RESEARCH_DIR = TEMP_ML_V2_DIR / "research"
+TEMP_ML_V2_RULE_SEARCH_DIR = TEMP_ML_V2_DIR / "rule_search"
+
+# 稳定数据目录（正式数据）
+ML_DATA_DIR = CACHE_DIR / "ml_data"
+ML_MODELS_DIR = CACHE_DIR / "ml_models"
+CALIBRATION_DIR = CACHE_DIR / "calibration"
 
 # 通用输出目录
 OUTPUT_DIR = PROJECT_ROOT / "output"
@@ -684,8 +713,26 @@ __all__ = [
     "CACHE_DIR",
     "FACTOR_CACHE_DIR",
     "MARKET_DATA_DIR",
+    "ML_DATA_DIR",
+    "ML_MODELS_DIR",
+    "CALIBRATION_DIR",
     "LOG_DIR",
+    "TMP_DIR",
     "TEMP_DIR",
+    "TEMP_BACKTEST_DIR",
+    "TEMP_CALIBRATION_DIR",
+    "TEMP_EVALUATION_DIR",
+    "TEMP_REPORTS_DIR",
+    "TEMP_ML_DIR",
+    "TEMP_MINING_DIR",
+    "TEMP_AUDIT_DIR",
+    "TEMP_GA_BATCH_DIR",
+    "TEMP_GA_OUTPUT_DIR",
+    "TEMP_CHAMPIONS_DIR",
+    "TEMP_ML_V2_DIR",
+    "TEMP_ML_V3_DIR",
+    "TEMP_ML_V2_RESEARCH_DIR",
+    "TEMP_ML_V2_RULE_SEARCH_DIR",
     "OUTPUT_DIR",
     "EVALUATION_DIR",
     "ALL_SYMBOLS_FILE",

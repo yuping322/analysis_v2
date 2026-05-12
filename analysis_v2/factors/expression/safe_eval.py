@@ -110,3 +110,59 @@ def eval_on_panel(expr: str, panel: pd.DataFrame) -> pd.Series:
         return pd.Series(result, index=panel.index)
     except Exception:
         return pd.Series(np.nan, index=panel.index)
+
+
+def eval_on_extended_panel(
+    expr: str,
+    close_panel: pd.DataFrame,
+    raw_columns: dict[str, pd.DataFrame] | None = None,
+) -> pd.Series:
+    """
+    Evaluate a safe expression on a panel with multiple column sources.
+
+    Supports columns beyond 'close': open, high, low, volume, amount, etc.
+    When a column is referenced in the expression, it is resolved from raw_columns
+    if available, otherwise from close_panel columns.
+
+    Args:
+        expr: Factor expression string
+        close_panel: Primary panel (date x symbol) - typically close prices
+        raw_columns: Optional dict of {col_name: DataFrame(date x symbol)} for
+            additional columns (open, high, low, volume, etc.)
+
+    Returns:
+        pd.Series: Factor values with same index as close_panel
+    """
+    import pandas as pd
+
+    if not is_safe(expr):
+        return pd.Series(np.nan, index=close_panel.index)
+
+    # Build safe namespace: start with close_panel columns
+    safe: dict = {c: close_panel[c] for c in close_panel.columns}
+    # Add additional columns from raw_columns
+    if raw_columns:
+        for col_name, col_df in raw_columns.items():
+            if isinstance(col_df, pd.DataFrame):
+                safe[col_name] = col_df.reindex(index=close_panel.index, columns=close_panel.columns)
+
+    safe.update(
+        {
+            "abs": np.abs,
+            "log": lambda x: np.log(np.abs(x).clip(lower=1e-12)),
+            "sqrt": lambda x: np.sqrt(np.clip(x, lower=0)),
+            "rank": lambda x: x.rank(pct=True),
+            "zscore": lambda x: (x - x.mean()) / (x.std() + 1e-12),
+            "sma": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).mean(),
+            "ema": lambda x, w: x.ewm(span=w, min_periods=max(1, w // 2)).mean(),
+            "std": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).std(),
+            "mean": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).mean(),
+        }
+    )
+    try:
+        result = eval(expr, {"__builtins__": {}}, safe)
+        if isinstance(result, pd.Series):
+            return result.replace([np.inf, -np.inf], np.nan).reindex(close_panel.index)
+        return pd.Series(result, index=close_panel.index)
+    except Exception:
+        return pd.Series(np.nan, index=close_panel.index)

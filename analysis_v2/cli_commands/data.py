@@ -615,6 +615,128 @@ def _cmd_phase2(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_backfill(args: argparse.Namespace) -> int:
+    """Backfill missing columns across factor parquet files.
+
+    Scans year directories under the cache directory, finds the date with
+    the most columns as baseline, and fills missing columns for all other dates.
+    """
+    import glob
+    from pathlib import Path
+
+    import pandas as pd
+    import pyarrow.parquet as pq
+
+    cache_dir = Path(args.cache_dir)
+    if not cache_dir.exists():
+        print(f"Error: cache directory does not exist: {cache_dir}")
+        return 1
+
+    # Find all year directories
+    year_pattern = str(cache_dir / "*")
+    year_dirs = sorted(glob.glob(year_pattern))
+    years = [d for d in year_dirs if Path(d).is_dir() and Path(d).name.isdigit()]
+
+    if not years:
+        print(f"No year directories found in {cache_dir}")
+        return 1
+
+    print(f"Scanning {len(years)} year directories: {[Path(y).name for y in years]}")
+
+    # Collect all date directories and their column counts
+    date_info: list[tuple[str, int]] = []  # (date_str, num_cols)
+
+    for year_dir in years:
+        year = Path(year_dir).name
+        if args.year and year != args.year:
+            continue
+
+        date_pattern = str(cache_dir / year / "*" / "factors.parquet")
+        parquet_files = glob.glob(date_pattern)
+
+        for pf in parquet_files:
+            date_str = Path(pf).parent.name
+            try:
+                schema = pq.read_schema(pf)
+                num_cols = len(schema.names)
+                date_info.append((date_str, num_cols))
+            except Exception as e:
+                print(f"  Warning: failed to read {pf}: {e}")
+
+    if not date_info:
+        print("No factor parquet files found")
+        return 1
+
+    # Find baseline (date with most columns)
+    date_info.sort(key=lambda x: x[1], reverse=True)
+    baseline_date, baseline_cols = date_info[0]
+    print(f"\nBaseline: {baseline_date} with {baseline_cols} columns")
+
+    # Read baseline columns
+    baseline_path = cache_dir / baseline_date[:4] / baseline_date / "factors.parquet"
+    try:
+        baseline_df = pd.read_parquet(baseline_path)
+        base_columns = set(baseline_df.columns) - {"date", "symbol"}
+        print(f"Base columns (excluding date/symbol): {len(base_columns)}")
+    except Exception as e:
+        print(f"Error: failed to read baseline file {baseline_path}: {e}")
+        return 1
+
+    # Process each date
+    stats = {"processed": 0, "skipped": 0, "filled": 0, "errors": 0}
+    filled_cols_total = 0
+
+    for date_str, num_cols in sorted(date_info):
+        if date_str == baseline_date:
+            stats["skipped"] += 1
+            continue
+
+        parquet_path = cache_dir / date_str[:4] / date_str / "factors.parquet"
+        try:
+            df = pd.read_parquet(parquet_path)
+            existing_cols = set(df.columns) - {"date", "symbol"}
+            missing_cols = base_columns - existing_cols
+
+            if not missing_cols:
+                stats["skipped"] += 1
+                continue
+
+            if args.dry_run:
+                print(f"  [DRY RUN] {date_str}: would fill {len(missing_cols)} missing columns")
+                stats["processed"] += 1
+                stats["filled"] += len(missing_cols)
+                continue
+
+            # Add missing columns with NaN values
+            for col in missing_cols:
+                if col in baseline_df.columns:
+                    df[col] = baseline_df[col]
+
+            # Write back
+            df.to_parquet(parquet_path, index=False)
+            stats["processed"] += 1
+            stats["filled"] += len(missing_cols)
+            filled_cols_total += len(missing_cols)
+            print(f"  {date_str}: filled {len(missing_cols)} columns")
+
+        except Exception as e:
+            stats["errors"] += 1
+            print(f"  Error processing {date_str}: {e}")
+
+    # Print summary
+    print(f"\n=== Summary ===")
+    print(f"  Total dates scanned: {len(date_info)}")
+    print(f"  Dates with changes: {stats['processed']}")
+    print(f"  Dates skipped (complete): {stats['skipped']}")
+    print(f"  Dates with errors: {stats['errors']}")
+    print(f"  Total columns filled: {stats['filled']}")
+
+    if args.dry_run:
+        print(f"\n  (dry-run mode: no files were modified)")
+
+    return 0
+
+
 def register(subparsers: argparse._SubParsersAction) -> None:
     p = subparsers.add_parser(
         "data",
@@ -807,3 +929,25 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     )
     p_scan.add_argument("--json", action="store_true", help="输出 JSON 格式")
     p_scan.set_defaults(handler=_cmd_scan)
+
+    # ── backfill ─────────────────────────────────────────────────
+    pb = sub.add_parser("backfill", help="回填因子 parquet 的缺失列")
+    pb.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="仅预览，不写入文件",
+    )
+    pb.add_argument(
+        "--year",
+        type=str,
+        default=None,
+        help="指定基准年份（默认自动选择列数最多的日期所在年份）",
+    )
+    pb.add_argument(
+        "--cache-dir",
+        type=str,
+        default=str(os.path.join(PROJECT_ROOT, "data_cache", "factors")),
+        dest="cache_dir",
+        help="因子缓存目录",
+    )
+    pb.set_defaults(handler=_cmd_backfill)
