@@ -796,10 +796,10 @@ class ShareTurnoverMonthlyFactor(FactorBase):
     detail = (
         "数据来源：日线行情数据中的换手率（turnover_rate）。\n"
         "构造/计算方法：\n"
-        "1. 取最近 n=20 个交易日的日换手率序列 [TR₁, TR₂, ..., TR₂₀]\n"
-        "2. 计算滚动均值：AvgTurnover = ΣTRᵢ / 20\n"
-        "公式：Average_Monthly_Turnover = Σ(turnover_rateᵢ) / 20，i 从 t-19 到 t\n"
-        "注：本实现 df['turnover_rate'].rolling(window=20).mean()"
+        "1. 取最近 n=21 个交易日的日换手率序列 [TR₁, TR₂, ..., TR₂₁]\n"
+        "2. 计算滚动均值：AvgTurnover = ΣTRᵢ / 21\n"
+        "公式：Average_Monthly_Turnover = Σ(turnover_rateᵢ) / 21，i 从 t-20 到 t\n"
+        "注：本实现 df['turnover_rate'].rolling(window=21).mean()"
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -812,7 +812,7 @@ class ShareTurnoverMonthlyFactor(FactorBase):
             return pd.Series(dtype=float)
         if "turnover_rate" not in df.columns:
             return pd.Series(dtype=float)
-        result = df["turnover_rate"].rolling(window=20).mean()
+        result = df["turnover_rate"].rolling(window=21).mean()
         return _trim_result(result, count)
 
 

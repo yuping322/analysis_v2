@@ -526,11 +526,8 @@ def run_factor_pool(
     if output_dir:
         out_dir = Path(output_dir)
     else:
-        out_dir = (
-            Path(__file__).resolve().parent.parent.parent
-            / "evaluation_results"
-            / "factor_pool_scan"
-        )
+        from analysis_v2.core.config import TEMP_DIR
+        out_dir = TEMP_DIR / "evaluation" / "factor_pool_scan"
     os.makedirs(out_dir, exist_ok=True)
 
     logger.info("Loading raw data...")

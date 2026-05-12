@@ -126,7 +126,9 @@ def bt_cap_split(
 
     # Also intersect with available cap data
     cap_symbols = cw.columns
+    cap_dates = cw.index
     common_symbols = common_symbols.intersection(cap_symbols)
+    common_dates = common_dates.intersection(cap_dates)
 
     fw = fw.loc[common_dates, common_symbols]
     cw = cw.loc[common_dates, common_symbols]

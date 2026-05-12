@@ -516,9 +516,9 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
         grp_w = _ret.groupby(daily["symbol"])
         cols[f"sharpe_ratio_{w}"] = grp_w.transform(
             lambda x, ww=w: (
-                x.rolling(ww, min_periods=2).mean()
-                / x.rolling(ww, min_periods=2).std().replace(0, np.nan)
+                x.rolling(ww, min_periods=2).mean() - 0.03 / 252
             )
+            / x.rolling(ww, min_periods=2).std().replace(0, np.nan)
             * np.sqrt(252)
         )
         cols[f"variance_{w}"] = grp_w.transform(
@@ -560,8 +560,10 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
     cols["fifty_two_week_close_rank"] = 1 - daily.groupby("symbol")["close"].transform(
         lambda x: x.rolling(252, min_periods=1).rank(pct=True)
     )
-    cols["volume_1m"] = daily.groupby("symbol")["volume"].transform(
-        lambda x: x.rolling(21, min_periods=1).sum()
+    cols["volume_1m"] = daily["close"].pct_change().groupby(daily["symbol"]).transform(
+        lambda x: x.rolling(20, min_periods=1).mean()
+    ) * daily["volume"].groupby(daily["symbol"]).transform(
+        lambda x: x / x.rolling(20, min_periods=1).mean()
     )
 
     # Aroon

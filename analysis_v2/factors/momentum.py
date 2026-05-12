@@ -221,25 +221,11 @@ class Rank1mFactor(FactorBase):
         return result
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + 30, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        raise NotImplementedError(
+            "Rank1M 需要横截面排名，单只股票无法计算。"
+            " 请使用 compute_batch(symbols=[...]) 获取全市场横截面排名。"
+            " 公式: 1 − cross_sectional_percentile_rank(close/close.shift(20) − 1)"
         )
-        if df.empty:
-            return pd.Series(dtype=float)
-        window = 20
-        returns = df["close"].pct_change(fill_method=None)
-
-        def _rank_percentile(x):
-            if len(x) < 2:
-                return np.nan
-            current = x[-1]
-            rank = (x <= current).sum()
-            return 1 - rank / len(x)
-
-        result = returns.rolling(window=window).apply(_rank_percentile, raw=True)
-        return _trim_result(result, count)
 
 
 # =============================================================================

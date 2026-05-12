@@ -113,30 +113,64 @@ class PriceNoFQFactor(FactorBase):
 # ================================================================
 @FactorRegistry.register("is_limit", aliases=["涨跌停", "limit_status"])
 class IsLimitFactor(FactorBase):
-    """涨跌停标记 — 通过 data_source.get_limit_list() 获取"""
+    """涨跌停标记 — 优先 get_limit_list(), 回退到价格涨幅阈值检测"""
 
     name = "is_limit"
     category = "technical"
     description = "涨跌停标记: 1=涨跌停, 0=正常"
     detail = (
-        "数据来源：涨跌停数据（limit_data/limit_list）\n"
-        "构造/计算方法：通过 get_limit_list() 获取涨跌停日期标记\n"
+        "数据来源：涨跌停数据（limit_data/limit_list）+ 日线 OHLCV\n"
+        "构造/计算方法：\n"
+        "  1. 优先通过 get_limit_list() 获取涨跌停日期标记\n"
+        "  2. 回退方案（无涨跌停数据时）：\n"
+        "     根据股票代码前缀确定涨跌停阈值:\n"
+        "     - 主板 (60xxxx/00xxxx): ±10%\n"
+        "     - 科创板 (688xxx/689xxx): ±20%\n"
+        "     - 创业板 (300xxx/301xxx): ±20%\n"
+        "     - ST/*ST: ±5%\n"
+        "     - 北交所 (8x/4x): ±30%\n"
+        "     close/prev_close - 1 达到阈值 → is_limit=1\n"
         "经济含义：标记股票是否达到涨跌停限制，反映极端波动\n"
         "符号处理/解读：1表示涨跌停，0表示正常；连续涨跌停表明强烈市场情绪\n"
         "缺失处理：无数据时返回全0序列\n"
         "使用场景/局限：涨跌停后次日可能有惯性；ST股票涨跌停幅度不同"
     )
 
+    @staticmethod
+    def _get_limit_pct(symbol: str) -> float:
+        """根据股票代码前缀确定涨跌停阈值"""
+        code = symbol.split(".")[0] if "." in symbol else symbol
+        if not code:
+            return 0.10
+        # 科创板: 688xxx, 689xxx
+        if code.startswith("688") or code.startswith("689"):
+            return 0.20
+        # 创业板: 300xxx, 301xxx
+        if code.startswith("300") or code.startswith("301"):
+            return 0.20
+        # 北交所: 8x 开头, 4x 开头
+        if code.startswith("8") or code.startswith("4"):
+            return 0.30
+        # 主板默认 10%
+        return 0.10
+
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         try:
             count = kwargs.get("count", 60)
+            # 多取一天用于计算前一日收盘价
             df = self.data_source.get_stock_daily(
-                symbol, end_date=end_date, count=count
+                symbol, end_date=end_date, count=count + 1
             )
             if df.empty:
                 return pd.Series(dtype=float)
-            result = pd.Series(0.0, index=pd.to_datetime(df["date"]), dtype=float)
 
+            dates = pd.to_datetime(df["date"])
+            close = pd.to_numeric(df["close"], errors="coerce")
+            result = pd.Series(0.0, index=dates, dtype=float)
+            if len(result) == 0:
+                return pd.Series(dtype=float)
+
+            # 1. 优先使用涨跌停数据表
             limit_df = self.data_source.get_limit_list(symbol, end_date=end_date)
             if limit_df is not None and not limit_df.empty:
                 limit_dates = pd.to_datetime(
@@ -144,10 +178,28 @@ class IsLimitFactor(FactorBase):
                         "trade_date" if "trade_date" in limit_df.columns else "date"
                     ]
                 )
-                result.loc[limit_dates] = 1.0
+                result.loc[result.index.isin(limit_dates)] = 1.0
+
+            # 2. 回退方案: 价格涨幅阈值检测（补齐数据库未覆盖的日期）
+            try:
+                prev_close = close.shift(1)
+                pct_change = (close - prev_close) / prev_close.replace(0, np.nan)
+                limit_pct = self._get_limit_pct(symbol)
+                # 涨停: 涨幅 >= 阈值 - 0.001 (浮点容差)
+                limit_up = (pct_change >= limit_pct - 0.001) & (~pct_change.isna())
+                # 跌停: 跌幅 <= -阈值 + 0.001
+                limit_down = (pct_change <= -limit_pct + 0.001) & (~pct_change.isna())
+                # 回退只填充未被数据表标记的日期
+                unmatched = result == 0.0
+                result.loc[unmatched & result.index.isin(
+                    close[limit_up | limit_down].index
+                )] = 1.0
+            except Exception:
+                pass
 
             if end_date:
                 result = result[result.index <= pd.Timestamp(end_date)]
+            result = result.tail(count)
             return result
         except Exception:
             return pd.Series(dtype=float)

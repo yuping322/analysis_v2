@@ -578,8 +578,9 @@ def _compute_stock_financial_factors(sym, session) -> dict:
     operate_ni = _try_col(inc, ["operate_net_income", "经营活动净收益"])
 
     total_shares_col = _try_col(inc, ["total_shares", "总股本", "期末总股本"])
-    if total_shares_col is None and bal is not None and not bal.empty:
-        total_shares_col = _try_col(bal, ["total_shares", "总股本", "期末总股本"])
+    if total_shares_col is None or total_shares_col.notna().sum() == 0:
+        if bal is not None and not bal.empty:
+            total_shares_col = _try_col(bal, ["total_shares", "总股本", "期末总股本"])
 
     bal_ok = bal is not None and not bal.empty
     total_assets = _try_col(bal, ["total_assets", "资产总计"]) if bal_ok else None

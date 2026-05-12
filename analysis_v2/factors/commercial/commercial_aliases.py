@@ -95,6 +95,7 @@ COMMERCIAL_ALIASES = {
     "growth": "growth",
     "book_leverage": "leverage",
     "leverage": "debt_to_asset_ratio",
+    "market_leverage": "leverage",
     "momentum": "momentum",
     "size": "size",
     "cube_of_size": "cube_of_size",

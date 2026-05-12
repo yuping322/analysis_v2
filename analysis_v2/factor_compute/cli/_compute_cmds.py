@@ -433,7 +433,7 @@ def register(sub: argparse._SubParsersAction) -> None:
     pcp.add_argument("--end", default="2026-04-30")
     pcp.add_argument("--min-dates", type=int, default=20)
     pcp.add_argument("--min-stocks", type=int, default=50)
-    pcp.add_argument("--output-dir", type=str, help="输出目录（默认 evaluation_results/factor_pool_scan/）")
+    pcp.add_argument("--output-dir", type=str, help="输出目录（默认 data_cache/temp/evaluation/factor_pool_scan/）")
     pcp.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
     pcp.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
     pcp.set_defaults(handler=_cmd_pool)

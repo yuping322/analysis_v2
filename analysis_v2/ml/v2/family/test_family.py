@@ -19,7 +19,7 @@ import pandas as pd
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
-from v2.family.family_map import (
+from analysis_v2.ml.v2.family.family_map import (
     ALL_FACTORS,
     FACTOR_TO_FAMILY,
     FAMILY_DECAY_SPEED,
@@ -28,7 +28,7 @@ from v2.family.family_map import (
     get_family_factors,
     validate_family_map,
 )
-from v2.family.redundancy import (
+from analysis_v2.ml.v2.family.redundancy import (
     FactorAdmissionManager,
     compute_effective_dimension,
     detect_redundant_pairs,

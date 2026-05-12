@@ -668,26 +668,18 @@ def _register_tech_bridge(FactorRegistry, ExpressionFactor):
                 "usage": "长期收益分析、趋势策略；适合长线操作",
             },
         },
-        "Rank1M": {
-            "expr": "ts_mean(close > close.shift(1), 20)",
-            "detail": {
-                "data_source": "行情数据 close，通过表达式计算",
-                "formula": "Rank1M = MEAN(close > close.shift(1), 20)",
-                "economic_meaning": "近20日上涨概率，衡量短期上涨家数占比",
-                "interpretation": "值接近1表示持续上涨，接近0表示持续下跌，接近0.5表示震荡",
-                "missing_handling": "窗口数据不足时返回 NaN",
-                "usage": "趋势强度分析、动量确认；可辅助判断趋势持续性",
-            },
-        },
+        # Rank1M 需要横截面排名，无法用简单时间序列表达式表达
+        # 正确实现见 momentum.py:Rank1mFactor.compute_batch()
+        # 公式: 1 − cross_sectional_percentile_rank(close/close.shift(20) − 1)
         "Volume1M": {
-            "expr": "ts_mean(volume, 20)",
+            "expr": "volume / ts_mean(volume, 20) * ts_mean(close / close.shift(1) - 1, 20)",
             "detail": {
-                "data_source": "行情数据 volume，通过表达式计算",
-                "formula": "Volume1M = MA(volume, 20)",
-                "economic_meaning": "近20日平均成交量，反映市场平均活跃度",
-                "interpretation": "Volume1M 上升表示市场活跃度提升，下降表示观望情绪加重",
+                "data_source": "行情数据 close/volume，通过表达式计算",
+                "formula": "Volume1M = volume/SMA(volume,20) × SMA(ret,20), ret=close/close.shift(1)-1",
+                "economic_meaning": "量价结合指标：成交量偏离 × 收益趋势，衡量资金配合度",
+                "interpretation": "正值且上升表示量价配合良好（放量上涨），负值表示量价背离",
                 "missing_handling": "窗口数据不足时返回 NaN",
-                "usage": "成交量分析、趋势确认；与其他量价指标配合使用",
+                "usage": "量价关系分析、趋势确认；需与价格指标配合使用",
             },
         },
         "money_flow_20": {

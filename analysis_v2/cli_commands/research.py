@@ -1682,7 +1682,7 @@ def _cmd_report_tear_sheet(args: argparse.Namespace) -> int:
     group_returns = []
     ic_series = pd.Series(dtype=float)
 
-    ev_dir = _PROJECT_ROOT / "evaluation_results" / "factor_pool_scan"
+    ev_dir = _PROJECT_ROOT / "data_cache" / "temp" / "evaluation" / "factor_pool_scan"
     ic_csv = ev_dir / "all_factors_ic.csv"
     if ic_csv.exists():
         try:

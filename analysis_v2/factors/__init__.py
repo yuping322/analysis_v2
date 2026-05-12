@@ -86,6 +86,7 @@ from . import (
     compound,
     events,
     gs_quant_factors,
+    guosheng,
     industry,
     intraday,
     intraday_autocorr,

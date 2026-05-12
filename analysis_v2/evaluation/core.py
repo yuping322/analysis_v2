@@ -53,10 +53,11 @@ class Evaluator:
     def __init__(
         self,
         config: dict[str, Any] | None = None,
-        output_dir: str = "evaluation_results",
+        output_dir: str | None = None,
     ):
         self.config = config or {}
-        self.output_dir = pathlib.Path(output_dir)
+        from analysis_v2.core.config import TEMP_DIR
+        self.output_dir = pathlib.Path(output_dir) if output_dir else TEMP_DIR / "evaluation"
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
         self._quality_gate = QualityGate(self.config.get("quality_gate"))

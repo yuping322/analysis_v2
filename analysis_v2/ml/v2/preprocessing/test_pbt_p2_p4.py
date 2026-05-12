@@ -20,7 +20,7 @@ import numpy as np
 import pandas as pd
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
-from v2.preprocessing.factor_preprocessor import (
+from analysis_v2.ml.v2.preprocessing.factor_preprocessor import (
     neutralize_factors,
     standardize_factors,
     winsorize_cross_section,

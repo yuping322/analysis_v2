@@ -97,7 +97,7 @@ CALIBRATION_DIR = CACHE_DIR / "calibration"
 
 # 通用输出目录
 OUTPUT_DIR = PROJECT_ROOT / "output"
-EVALUATION_DIR = PROJECT_ROOT / "evaluation_results"
+EVALUATION_DIR = CACHE_DIR / "temp" / "evaluation"
 
 # 全量股票列表
 ALL_SYMBOLS_FILE = PROJECT_ROOT / "analysis_v2" / "core" / "all_symbols.txt"

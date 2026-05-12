@@ -714,7 +714,7 @@ def register(sub: argparse._SubParsersAction) -> None:
     pei.add_argument(
         "--output", type=str, choices=["csv", "json", "html", "all"], default="csv"
     )
-    pei.add_argument("--output-dir", type=str, help="输出目录（默认 evaluation_results/）")
+    pei.add_argument("--output-dir", type=str, help="输出目录（默认 data_cache/temp/evaluation/）")
     pei.add_argument("--start", type=str)
     pei.add_argument("--end", type=str)
     pei.add_argument("--quick", action="store_true")

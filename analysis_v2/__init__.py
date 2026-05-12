@@ -196,6 +196,9 @@ _ATTR_MAP: dict[str, tuple[str, bool]] = {
     "validate_formula": (".factors.expression.compiler", False),
     "get_available_functions": (".factors.expression.compiler", False),
     "compute_formula": (".factors.expression.compute", False),
+    # ── ml v2 ──
+    "WeakFactorPipelineV2": (".ml.v2.pipeline", False),
+    "PipelineConfig": (".ml.v2.pipeline", False),
     # ── mining strategies ──
     "BaseStrategy": (".mining", True),
     "EqualWeightStrategy": (".mining", True),

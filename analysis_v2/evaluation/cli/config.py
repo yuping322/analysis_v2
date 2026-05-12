@@ -70,7 +70,7 @@ class ScoringConfig(BaseModel):
 class OutputConfig(BaseModel):
     """输出配置"""
 
-    directory: str = str(PROJECT_ROOT / "evaluation_results")
+    directory: str = str(PROJECT_ROOT / "data_cache" / "temp" / "evaluation")
     formats: list[str] = Field(default_factory=lambda: ["csv"])
     filename_prefix: str = "factor_evaluation"
 
