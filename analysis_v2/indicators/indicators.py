@@ -15,6 +15,14 @@ import numpy as np
 import pandas as pd
 
 
+def _check_numeric(series: pd.Series, func_name: str) -> None:
+    """验证输入序列为数值类型，防止静默类型强制转换。"""
+    if not pd.api.types.is_numeric_dtype(series):
+        raise TypeError(
+            f"{func_name}() requires numeric dtype, got {series.dtype}"
+        )
+
+
 def ma(series: pd.Series, window: int) -> pd.Series:
     """
     简单移动平均线
@@ -26,6 +34,7 @@ def ma(series: pd.Series, window: int) -> pd.Series:
     Returns:
         移动平均序列
     """
+    _check_numeric(series, "ma")
     return series.rolling(window=window).mean()
 
 
@@ -40,6 +49,7 @@ def ema(series: pd.Series, span: int) -> pd.Series:
     Returns:
         EMA序列
     """
+    _check_numeric(series, "ema")
     return series.ewm(span=span, adjust=True).mean()
 
 
@@ -61,6 +71,9 @@ def wma(series: pd.Series, window: int) -> pd.Series:
     Returns:
         WMA序列
     """
+    _check_numeric(series, "wma")
+    # 替换 inf 为 NaN，避免 np.dot(inf, -inf) 产生 NaN
+    series = series.replace([np.inf, -np.inf], np.nan)
     weights = np.arange(1, window + 1)
     return series.rolling(window=window).apply(
         lambda x: np.dot(x, weights) / weights.sum(), raw=True
@@ -82,6 +95,9 @@ def macd(
     Returns:
         (DIF, DEA, MACD柱)
     """
+    if len(close) < slow:
+        nan_series = pd.Series(np.nan, index=close.index)
+        return nan_series, nan_series, nan_series
     ema_fast = ema(close, fast)
     ema_slow = ema(close, slow)
     dif = ema_fast - ema_slow
@@ -251,7 +267,11 @@ def kdj(
 
 
 def wr(
-    high: pd.Series, low: pd.Series, close: pd.Series, window: int = 14
+    high: pd.Series,
+    low: pd.Series,
+    close: pd.Series,
+    window: int = 14,
+    period: int | None = None,
 ) -> pd.Series:
     """
     威廉指标
@@ -260,11 +280,14 @@ def wr(
         high: 最高价序列
         low: 最低价序列
         close: 收盘价序列
-        window: 窗口大小
+        window: 窗口大小 (别名 period)
+        period: 窗口大小 (同 window, 为兼容 TA-Lib 命名提供)
 
     Returns:
         WR序列 (-100 to 0)
     """
+    if period is not None:
+        window = period
     high_n = high.rolling(window=window).max()
     low_n = low.rolling(window=window).min()
     denom = high_n - low_n

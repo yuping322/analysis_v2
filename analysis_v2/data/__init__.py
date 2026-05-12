@@ -23,18 +23,24 @@ logger = logging.getLogger(__name__)
 try:
     import py_mini_racer
 
-    _orig_MiniRacer = py_mini_racer.MiniRacer
+    try:
+        _orig_MiniRacer = py_mini_racer.MiniRacer
+    except AttributeError:
+        # MiniRacer C extension failed to load (ARM macOS dlsym issue)
+        # Create a stub class so akshare's air_zhenqi import doesn't fail
+        _orig_MiniRacer = None
 
     class _SafeMiniRacer:
         def __init__(self, *args, **kwargs):
             self._impl = None
-            try:
-                self._impl = _orig_MiniRacer(*args, **kwargs)
-            except AttributeError:
-                logger.debug(
-                    "py_mini_racer.MiniRacer() failed (dlsym), using stub",
-                    exc_info=True,
-                )
+            if _orig_MiniRacer is not None:
+                try:
+                    self._impl = _orig_MiniRacer(*args, **kwargs)
+                except AttributeError:
+                    logger.debug(
+                        "py_mini_racer.MiniRacer() failed (dlsym), using stub",
+                        exc_info=True,
+                    )
 
         def eval(self, *args, **kwargs):
             if self._impl is None:
@@ -53,14 +59,14 @@ try:
                 return None
 
         def __del__(self):
-            if self._impl is not None:
+            if self._impl is not None and _orig_MiniRacer is not None:
                 try:
                     _orig_MiniRacer.__del__(self._impl)
                 except Exception:
                     pass
 
     py_mini_racer.MiniRacer = _SafeMiniRacer
-except (ImportError, AttributeError):
+except ImportError:
     pass
 
 # 抽象数据源接口

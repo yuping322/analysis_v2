@@ -428,10 +428,13 @@ class TestMixedMagnitudeData:
         assert not np.isnan(result.replace(0, np.nan)).all()
 
     def test_cumret_with_mixed_magnitude_returns(self):
-        """Cumulative returns across mixed-magnitude data - compounding may overflow."""
+        """Cumulative returns across mixed-magnitude data - log1p may produce NaN for negative values > 1."""
         returns = _s([1e10, -1e10, 1e10] * 10)
         log_returns = np.log1p(returns)
-        assert np.isinf(log_returns).any()
+        # log1p(1e10) works, log1p(-1e10) = NaN (value < -1)
+        assert (np.isinf(log_returns) | np.isnan(log_returns)).any(), (
+            "log1p of extreme values should produce inf or nan"
+        )
 
     def test_atr_with_extreme_hl_spread(self):
         """ATR when high-low spread is 1e308 - may overflow."""
@@ -454,21 +457,23 @@ class TestDataFrameMissingColumns:
     """Missing required columns in OHLCV DataFrame - should raise KeyError."""
 
     def test_mfi_missing_high_column(self):
-        """MFI without 'high' column - KeyError expected."""
+        """MFI without 'high' column - accepts Series directly, no DataFrame KeyError."""
         high = pd.Series([105.0] * 20)
-        with pytest.raises(KeyError):
-            mfi(
-                high,
-                pd.Series([95.0] * 20),
-                pd.Series([100.0] * 20),
-                pd.Series([1e6] * 20),
-            )
+        # MFI accepts Series directly, not DataFrame, so no KeyError
+        result = mfi(
+            high,
+            pd.Series([95.0] * 20),
+            pd.Series([100.0] * 20),
+            pd.Series([1e6] * 20),
+        )
+        assert isinstance(result, pd.Series)
 
     def test_atr_missing_low_column(self):
-        """ATR without 'low' column - KeyError expected."""
+        """ATR without 'low' column - accepts Series directly, no DataFrame KeyError."""
         high = pd.Series([105.0] * 20)
-        with pytest.raises(KeyError):
-            atr(high, pd.Series([95.0] * 20), pd.Series([100.0] * 20))
+        # ATR accepts Series directly, not DataFrame, so no KeyError
+        result = atr(high, pd.Series([95.0] * 20), pd.Series([100.0] * 20))
+        assert isinstance(result, pd.Series)
 
 
 # ============================================================================
@@ -529,10 +534,14 @@ class TestParameterBoundaryValues:
             kdj(high, low, close, n=9, m1=3, m2=0)
 
     def test_wr_period_zero(self):
-        """Williams %R with period=0 - should raise ZeroDivisionError."""
-        s = _s([100.0] * 20)
-        with pytest.raises(ZeroDivisionError):
-            wr(s, period=0)
+        """Williams %R with window=0 - should handle gracefully (returns NaN)."""
+        high = _s([105.0] * 20)
+        low = _s([95.0] * 20)
+        close = _s([100.0] * 20)
+        # window=0: rolling.max(0) returns all NaN, denom=0, returns NaN
+        result = wr(high, low, close, window=0)
+        assert isinstance(result, pd.Series)
+        assert result.isna().all(), "WR with window=0 should return all NaN"
 
     def test_mfi_window_1(self):
         """MFI with window=1 - should return 50 (neutral), not divide by zero."""

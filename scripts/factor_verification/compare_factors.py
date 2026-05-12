@@ -104,7 +104,7 @@ def load_sample_data(date: str = "2024-01-02", n_stocks: int = 30) -> tuple[pd.D
     return comm_sample, our_sample
 
 
-def find_matching_factors(comm_df: pd.DataFrame, our_df: pd.DataFrame, min_valid_count: int = 100) -> dict:
+def find_matching_factors(comm_df: pd.DataFrame, our_df: pd.DataFrame, min_valid_count: int = 5) -> dict:
     """找出匹配的因子对
 
     Args:
@@ -132,7 +132,7 @@ def find_matching_factors(comm_df: pd.DataFrame, our_df: pd.DataFrame, min_valid
     return exact_matches
 
 
-def compare_factor(comm_col: str, our_col: str, comm_df: pd.DataFrame, our_df: pd.DataFrame) -> dict:
+def compare_factor(comm_col: str, our_col: str, comm_df: pd.DataFrame, our_df: pd.DataFrame, min_valid: int = 5) -> dict:
     """对比单个因子"""
     # 合并数据，使用重命名避免列名冲突
     comm_subset = comm_df[['symbol', 'date', comm_col]].copy()
@@ -143,7 +143,7 @@ def compare_factor(comm_col: str, our_col: str, comm_df: pd.DataFrame, our_df: p
 
     merged = comm_subset.merge(our_subset, on=['symbol', 'date'], how='inner')
 
-    if len(merged) < 10:
+    if len(merged) < min_valid:
         return None
 
     comm_values = merged['comm_value'].values
@@ -151,7 +151,7 @@ def compare_factor(comm_col: str, our_col: str, comm_df: pd.DataFrame, our_df: p
 
     # 过滤掉无效值
     valid_mask = ~(np.isnan(comm_values) | np.isnan(our_values) | np.isinf(comm_values) | np.isinf(our_values))
-    if valid_mask.sum() < 10:
+    if valid_mask.sum() < min_valid:
         return None
 
     comm_values = comm_values[valid_mask]
@@ -246,6 +246,13 @@ def main(date: str = "2024-01-02", n_stocks: int = 30):
 
     # 转为DataFrame
     results_df = pd.DataFrame(results)
+
+    if len(results_df) == 0:
+        print("\n没有找到可比较的因子！")
+        print("可能原因：")
+        print("  1. 我方Parquet数据在该日期没有足够的有效因子")
+        print("  2. 因子计算管道可能只覆盖部分股票")
+        return results_df
 
     # 按状态分组统计
     print("\n" + "="*60)

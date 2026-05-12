@@ -733,7 +733,7 @@ class FactorComputer:
                     symbols=symbols,
                     end_date=date,
                     count=self.lookback_days,
-                    _serial=True,
+                    serial=True,
                 )
                 individual_result = self._merge_results(results, date, symbols)
             except Exception as e:

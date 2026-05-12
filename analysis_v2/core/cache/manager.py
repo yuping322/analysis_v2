@@ -63,9 +63,13 @@ class FactorCacheManager:
         category: str,
         symbols: list[str] | None = None,
         factors: list[str] | None = None,
+        raise_on_error: bool = False,
     ) -> pd.DataFrame:
-        """读取因子数据"""
-        return self.store.read(date, category, symbols, factors)
+        """读取因子数据（已废弃，请使用 read() 方法）。"""
+        logger.warning(
+            "FactorCacheManager.get() is deprecated, use read() instead"
+        )
+        return self.store.read(date, category, symbols, factors, raise_on_error)
 
     def get_range(
         self,

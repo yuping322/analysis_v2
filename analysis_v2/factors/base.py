@@ -134,7 +134,7 @@ class FactorBase(ABC):
         self,
         symbols: list[str],
         end_date: str | None = None,
-        _serial: bool = False,
+        serial: bool = False,
         **kwargs,
     ) -> pd.DataFrame:
         """
@@ -148,7 +148,7 @@ class FactorBase(ABC):
         Args:
             symbols: 股票代码列表
             end_date: 结束日期
-            _serial: True 时顺序执行（避免嵌套线程池 GIL 竞争）
+            serial: True 时顺序执行（避免嵌套线程池 GIL 竞争）
             **kwargs: 其他参数
 
         Returns:
@@ -178,7 +178,7 @@ class FactorBase(ABC):
                     errors.append({"symbol": sym, "error": str(e)})
                 return sym, pd.Series(dtype=float), e
 
-        if _serial:
+        if serial:
             for s in symbols:
                 sym, result, err = _compute_one(s)
                 computed[sym] = result
@@ -799,7 +799,7 @@ class FactorRegistry:
         ExpressionFactor.register_func(name, func)
 
     @classmethod
-    def get(cls, name: str) -> FactorBase | None:
+    def get(cls, name: str) -> FactorBase:
         """
         获取因子
 
@@ -826,7 +826,7 @@ class FactorRegistry:
         name: str,
         symbols: list[str],
         end_date: str | None = None,
-        _serial: bool = False,
+        serial: bool = False,
         **kwargs,
     ) -> pd.DataFrame:
         """
@@ -836,7 +836,7 @@ class FactorRegistry:
         if factor is None:
             raise ValueError(f"Unknown factor: {name}")
         return factor.compute_batch(
-            symbols, end_date=end_date, _serial=_serial, **kwargs
+            symbols, end_date=end_date, serial=serial, **kwargs
         )
 
     @classmethod
@@ -846,7 +846,7 @@ class FactorRegistry:
         symbols: list[str],
         end_date: str | None = None,
         collect_errors: bool = False,
-        _serial: bool = False,
+        serial: bool = False,
         **kwargs,
     ) -> dict[str, pd.DataFrame]:
         """
@@ -857,7 +857,7 @@ class FactorRegistry:
             symbols: 股票代码列表
             end_date: 结束日期
             collect_errors: 如果为True，返回结果中包含错误报告
-            _serial: True 时子因子顺序执行，避免嵌套线程池 GIL 竞争
+            serial: True 时子因子顺序执行，避免嵌套线程池 GIL 竞争
 
         Returns:
             如果 collect_errors=False: {factor_name: DataFrame}
@@ -874,7 +874,7 @@ class FactorRegistry:
             try:
                 DataSourceContext.set_data_source(_main_ds)
                 kwargs_ = dict(kwargs)
-                kwargs_["_serial"] = _serial
+                kwargs_["serial"] = serial
                 df = cls.compute_batch(name, symbols, end_date=end_date, **kwargs_)
                 with _lock:
                     results[name] = df

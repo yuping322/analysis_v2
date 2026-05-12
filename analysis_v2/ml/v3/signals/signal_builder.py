@@ -32,6 +32,8 @@ def smooth_signal_ema(
         新增 {score_col}_smoothed 列的数据框。
     """
     out = score_df.copy().sort_values(["instrument", "trade_date"])
+    if halflife <= 0:
+        raise ValueError(f"halflife must be positive, got {halflife}")
     alpha = 1 - np.exp(-np.log(2) / halflife)
 
     out[f"{score_col}_smoothed"] = out.groupby("instrument")[score_col].transform(

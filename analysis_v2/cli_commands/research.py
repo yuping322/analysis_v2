@@ -1016,6 +1016,7 @@ def _cmd_mine_eval(args: argparse.Namespace) -> int:
         rank(close_20d / close_60d) - rank(volume)
     """
     import ast
+    import re
     import sys
     from pathlib import Path
 
@@ -1035,8 +1036,13 @@ def _cmd_mine_eval(args: argparse.Namespace) -> int:
     expressions = []
     for line in factor_file.read_text(encoding="utf-8").splitlines():
         line = line.strip()
-        if line and not line.startswith("#"):
-            expressions.append(line)
+        if not line or line.startswith("#"):
+            continue
+        # 去掉行号前缀: "1. (a - b)" → "(a - b)"
+        line = re.sub(r"^\d+\.\s*", "", line)
+        # 去掉末尾 IC 注释: "(a - b) (IC=0.03, IR=0.43)" → "(a - b)"
+        line = re.sub(r"\s*\(IC=[^)]*\)\s*$", "", line)
+        expressions.append(line)
 
     if not expressions:
         print("Error: no valid expressions found in file")

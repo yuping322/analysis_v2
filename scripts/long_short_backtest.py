@@ -272,75 +272,93 @@ def run_portfolio_backtest(
     freq: str = "D",
 ) -> dict:
     """
-    Run vectorbt portfolio backtest with long and short entries.
+    Run long-short portfolio backtest with manual calculation.
+
+    Long positions gain when prices rise, short positions gain when prices fall.
+    The portfolio is market-neutral if the dollar-weighted long and short
+    exposures are equal.
 
     Returns a dict with equity curve, returns, and key metrics.
     """
-    try:
-        import vectorbt as vbt
+    logger.info(
+        f"Running portfolio: long={long_entries.sum().sum():,} entries, "
+        f"short={short_entries.sum().sum():,} entries"
+    )
 
-        logger.info(
-            f"Running portfolio: long={long_entries.sum().sum():,} entries, "
-            f"short={short_entries.sum().sum():,} entries"
-        )
+    # Ensure all DataFrames have the same index (dates)
+    # and columns (symbols) before passing to vectorbt
+    common_index = close.index
+    common_cols = close.columns
 
-        # Apply T+1: shift entries by 1 day
-        long_entries_shifted = long_entries.shift(1, fill_value=False).astype(bool)
-        short_entries_shifted = short_entries.shift(1, fill_value=False).astype(bool)
+    close = close.loc[common_index, common_cols]
+    long_entries = long_entries.reindex(index=common_index, columns=common_cols, fill_value=0.0).astype(float)
+    short_entries = short_entries.reindex(index=common_index, columns=common_cols, fill_value=0.0).astype(float)
 
-        # Exit when NOT in the entry set (every day that was not in top/bottom)
-        # This means we hold from entry until we drop out of the quantile
-        long_exits = (~long_entries).shift(1, fill_value=True).astype(bool)
-        short_exits = (~short_entries).shift(1, fill_value=True).astype(bool)
+    # T+1 signal: hold the position if we were in the quantile yesterday
+    long_holding = long_entries.shift(1, fill_value=0.0)
+    short_holding = short_entries.shift(1, fill_value=0.0)
 
-        pf = vbt.Portfolio.from_signals(
-            close=close,
-            entries=long_entries_shifted,
-            exits=long_exits,
-            short_entries=short_entries_shifted,
-            short_exits=short_exits,
-            accumulate=False,
-            init_cash=initial_capital,
-            fees=commission,
-            slippage=SLIPPAGE,
-            size=size,
-            size_type="percent",
-            freq=freq,
-        )
+    # Exit: we exit when NEXT day we are NOT in the quantile
+    # This means we hold until we drop out of the top/bottom quantile
+    long_exit = (1 - long_entries).shift(-1, fill_value=1.0)
+    short_exit = (1 - short_entries).shift(-1, fill_value=1.0)
 
-        equity = pf.value()
-        if isinstance(equity, pd.DataFrame):
-            equity = equity.sum(axis=1)
+    # Active position: in quantile yesterday AND still in quantile today
+    long_active = (long_holding * long_exit).fillna(0.0)
+    short_active = (short_holding * short_exit).fillna(0.0)
 
-        returns = pf.returns()
-        if isinstance(returns, pd.DataFrame):
-            returns = returns.sum(axis=1)
+    # Calculate daily returns
+    returns = close.pct_change(fill_method=None)
 
-        stats = pf.stats()
+    # Position value per stock
+    position_value = initial_capital * size
 
-        # Calculate metrics
-        total_return = stats.get("Total Return [%]", 0) / 100.0
-        sharpe = stats.get("Sharpe Ratio", 0.0)
-        max_dd = stats.get("Max Drawdown [%]", 0) / 100.0
-        win_rate = stats.get("Win Rate [%]", 0) / 100.0
-        trades = stats.get("Total Closed Trades", 0)
+    # Long leg: sum of (active * stock_return * position_value)
+    # Short leg: negative of same formula (profit from falling prices)
+    long_returns = (long_active * returns).sum(axis=1) * position_value
+    short_returns = (short_active * returns).sum(axis=1) * (-position_value)
 
-        return {
-            "equity": equity,
-            "returns": returns,
-            "portfolio": pf,
-            "stats": stats,
-            "total_return": total_return,
-            "annual_return": _annualize_return(total_return, len(returns)),
-            "sharpe_ratio": sharpe,
-            "max_drawdown": -abs(max_dd),
-            "win_rate": win_rate,
-            "trades": trades,
-        }
+    # Net portfolio return per day
+    total_returns = (long_returns + short_returns) / initial_capital
 
-    except ImportError:
-        logger.error("vectorbt not installed. Run: pip install analysis_v2[backtesting]")
-        return {}
+    # Portfolio value over time
+    equity = initial_capital * (1 + total_returns).cumprod()
+
+    # Total return
+    total_return = equity.iloc[-1] / initial_capital - 1 if len(equity) > 0 else 0
+
+    # Sharpe ratio
+    ret_clean = total_returns.dropna()
+    if len(ret_clean) > 5 and ret_clean.std() > 1e-12:
+        rf_daily = (1 + 0.03) ** (1 / 252) - 1
+        excess = ret_clean - rf_daily
+        sharpe = excess.mean() / excess.std() * np.sqrt(252)
+    else:
+        sharpe = 0.0
+
+    # Max drawdown
+    cummax = equity.cummax()
+    drawdown = equity / cummax - 1
+    max_dd = drawdown.min()
+
+    # Win rate (positive daily returns)
+    win_rate = (ret_clean > 0).sum() / len(ret_clean) if len(ret_clean) > 0 else 0
+
+    # Count trades (number of entry events)
+    long_entries_shifted = long_entries.shift(1, fill_value=0.0)
+    short_entries_shifted = short_entries.shift(1, fill_value=0.0)
+    trades = int(long_entries_shifted.sum().sum() + short_entries_shifted.sum().sum())
+
+    return {
+        "equity": equity,
+        "returns": total_returns,
+        "total_return": total_return,
+        "annual_return": _annualize_return(total_return, len(total_returns)),
+        "sharpe_ratio": sharpe,
+        "max_drawdown": max_dd,
+        "win_rate": win_rate,
+        "trades": trades,
+    }
 
 
 def _annualize_return(total_return: float, n_days: int) -> float:
@@ -402,59 +420,63 @@ def calculate_leg_metrics(
     freq: str = "D",
     is_short: bool = False,
 ) -> dict:
-    """Calculate metrics for a single leg (long or short only)."""
-    try:
-        import vectorbt as vbt
+    """Calculate metrics for a single leg (long or short only) using manual calculation."""
+    # Reindex entries to match close
+    entries = entries.reindex(index=close.index, columns=close.columns, fill_value=0.0).astype(float)
 
-        entries_shifted = entries.shift(1, fill_value=False).astype(bool)
-        exits = (~entries).shift(1, fill_value=True).astype(bool)
+    # T+1 signal: hold the position if we were in the quantile yesterday
+    holding = entries.shift(1, fill_value=0.0)
 
-        if is_short:
-            pf = vbt.Portfolio.from_signals(
-                close=close,
-                entries=entries_shifted,
-                exits=exits,
-                accumulate=False,
-                init_cash=initial_capital,
-                fees=commission,
-                size=size,
-                size_type="percent",
-                freq=freq,
-            )
-        else:
-            pf = vbt.Portfolio.from_signals(
-                close=close,
-                entries=entries_shifted,
-                exits=exits,
-                accumulate=False,
-                init_cash=initial_capital,
-                fees=commission,
-                size=size,
-                size_type="percent",
-                freq=freq,
-            )
+    # Exit: we exit when NEXT day we are NOT in the quantile
+    exit_signal = (1 - entries).shift(-1, fill_value=1.0)
 
-        equity = pf.value()
-        if isinstance(equity, pd.DataFrame):
-            equity = equity.sum(axis=1)
+    # Active position: in quantile yesterday AND still in quantile today
+    active = (holding * exit_signal).fillna(0.0)
 
-        returns = pf.returns()
-        if isinstance(returns, pd.DataFrame):
-            returns = returns.sum(axis=1)
+    # Calculate daily returns
+    returns = close.pct_change(fill_method=None)
 
-        stats = pf.stats()
+    # Position value per stock
+    position_value = initial_capital * size
 
-        return {
-            "equity": equity,
-            "returns": returns,
-            "total_return": stats.get("Total Return [%]", 0) / 100.0,
-            "sharpe_ratio": stats.get("Sharpe Ratio", 0.0),
-            "max_drawdown": stats.get("Max Drawdown [%]", 0) / 100.0,
-            "win_rate": stats.get("Win Rate [%]", 0) / 100.0,
-        }
+    # Returns: long or short direction
+    direction = -1.0 if is_short else 1.0
+    leg_returns = (active * returns).sum(axis=1) * position_value * direction
 
-    except ImportError:
-        return {}
+    # Net portfolio return per day
+    total_returns = leg_returns / initial_capital
+
+    # Portfolio value over time
+    equity = initial_capital * (1 + total_returns).cumprod()
+
+    # Total return
+    total_return = equity.iloc[-1] / initial_capital - 1 if len(equity) > 0 else 0
+
+    # Sharpe ratio
+    ret_clean = total_returns.dropna()
+    if len(ret_clean) > 5 and ret_clean.std() > 1e-12:
+        rf_daily = (1 + 0.03) ** (1 / 252) - 1
+        excess = ret_clean - rf_daily
+        sharpe = excess.mean() / excess.std() * np.sqrt(252)
+    else:
+        sharpe = 0.0
+
+    # Max drawdown
+    cummax = equity.cummax()
+    drawdown = equity / cummax - 1
+    max_dd = drawdown.min()
+
+    # Win rate
+    win_rate = (ret_clean > 0).sum() / len(ret_clean) if len(ret_clean) > 0 else 0
+
+    return {
+        "equity": equity,
+        "returns": total_returns,
+        "total_return": total_return,
+        "sharpe_ratio": sharpe,
+        "max_drawdown": max_dd,
+        "win_rate": win_rate,
+    }
 
 
 def run_full_backtest(

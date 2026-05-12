@@ -616,11 +616,20 @@ def build_ml_explore_panel(
     # ── Step 5: Merge OHLCV ───────────────────────────────────────────────
     panel = _merge_ohlcv(panel, market_dir, start_date, end_date)
 
-    # ── Step 6: Limit symbols ─────────────────────────────────────────────
+    # ── Step 6: Use pchg as forward return (for ML weekly data) ─────────
+    # ML weekly factor CSV already contains `pchg` = next week return
+    # Rename to `returns` for GA fitness evaluation
+    if "pchg" in panel.columns:
+        panel["returns"] = panel["pchg"]
+        panel = panel.drop(columns=["pchg"])
+    elif "returns" not in panel.columns:
+        panel["returns"] = np.nan
+
+    # ── Step 7: Limit symbols ─────────────────────────────────────────────
     if max_symbols is not None:
         panel = _limit_symbols(panel, max_symbols)
 
-    # ── Step 7: Winsorize + standardize ────────────────────────────────────
+    # ── Step 8: Winsorize + standardize ────────────────────────────────────
     all_factor_cols = [
         c for c in panel.columns if c not in {"date", "symbol", "returns"}
     ]
@@ -629,10 +638,8 @@ def build_ml_explore_panel(
     if standardize:
         _standardize_panel(panel, all_factor_cols)
 
-    # ── Step 8: Add forward returns ───────────────────────────────────────
-    panel = _add_forward_returns(
-        panel, market_dir, start_date, end_date, return_horizon
-    )
+    # ── Step 9: Final cleanup ────────────────────────────────────────────
+    panel = panel.drop(columns=["pchg"], errors="ignore")
 
     n_sym = panel.index.get_level_values("symbol").nunique()
     n_dt = panel.index.get_level_values("date").nunique()

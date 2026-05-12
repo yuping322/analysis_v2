@@ -2,7 +2,9 @@
 
 > 商业数据源 (data_cache/ml_data/factors/) vs 我方 (data_cache/factors/)  
 > 基于 2024-06-04 同日数据对比  
-> 更新: 2026-05-07
+> 更新: 2026-05-12  
+>  
+> **2026-05-12 更新**: ATR6/14、Rank1M、sharpe_ratio_20 三个因子经过全量数据验证，补充公式准确性和相关系数。
 
 ---
 
@@ -87,10 +89,26 @@
 
 | 商业因子 | 推断公式 | 我方等价因子 | 映射 | 备注 |
 |---|---|---|---|---|
-| `ATR6` | `EMA(TR, 6)` (原始值, 非归一化) | `atr_6` (归一化: ATR/close) | **需新增 `atr6_raw`** | 值差 ~16x |
-| `ATR14` | `EMA(TR, 14)` (原始值) | `atr_14` (归一化: ATR/close) | **需新增 `atr14_raw`** | 值差 ~4x |
+| `ATR6` | `EMA(TR, 6)` (原始值, 不复权) | `atr_6` (复权) | **需不复权高开低收** | 值差 ~40-45x |
+| `ATR14` | `EMA(TR, 14)` (原始值, 不复权) | `atr_14` (复权) | **需不复权高开低收** | 值差 ~40-45x |
 
-> **关键发现**: 商业源的 ATR 是**原始绝对波动值**（元），我方是**归一化 ATR** (`atr_norm = ATR/close`)。两套都保留，加 `_raw` 后缀区分。
+> **2026-05-12 验证结论**:
+> 
+> **公式**: `TR = max(H-L, |H-prevC|, |L-prevC|)`，然后 `EMA(TR, alpha=1/n)`（Wilder 平滑），与 TA-Lib ATR 一致。
+> 
+> **差异根源**: 不是公式不同，而是**输入价格数据不同**：
+> - 商业源使用**不复权 (price_no_fq)** 的 OHLCV 数据，历史绝对价格更高
+> - 我方 parquet 2024-06-04 只有 qfq（前复权）数据，close 列值约 4-20 元
+> - 商业源 CSV 中的 `high`/`low`/`close` 列是 qfq 值（H-L 均值约 0.41），**不是** ATR 计算所用的值
+> - 不复权的 high/low 量级约为 qfq 的 14-45 倍（取决于股票的历史分红送股累积）
+> 
+> **验证方法**: 取 5 只样本股，对比商业 ATR14 vs 我方用 qfq Wilder EMA(TR,14) 的结果：
+> - 002001: 商业 17.60 vs 我方 0.41（ratio 43x）
+> - 002007: 商业 21.27 vs 我方 0.47（ratio 45x）
+> 
+> **解决方案**: 引入 `price_no_fq` 对应的不复权 high/low 数据，或在 `adj_factor` 表可用时通过复权因子反推不复权价格。
+> 
+> **注意事项**: 商业 ATR 不是原始值 ÷ close 的归一化版本（归一化值约为 2-20%，商业实际值是绝对值）。
 
 ---
 
@@ -129,7 +147,7 @@
 
 | 商业因子 | 推断公式 | 我方等价因子 | 映射 |
 |---|---|---|---|
-| `Rank1M` | `1 - percentile_rank(ret_20d)` | `rank_1m` | **已对齐** |
+| `Rank1M` | `1 - percentile_rank(ret_20d)`  (横截面) | `rank_1m` | **已对齐** (corr=0.998) |
 | `Price1M` | `close / SMA(close,21) - 1` | `price_1m` | **已对齐** |
 | `Price3M` | `close / SMA(close,63) - 1` | `price_3m` | **已对齐** |
 | `Price1Y` | `close / SMA(close,250) - 1` | `price_1y` | **已对齐** |
@@ -139,6 +157,24 @@
 | `arron_up_25` | `(25 - days_since_25d_high) / 25 * 100` | `aroon_up_25` | **已对齐** (拼写差异) |
 | `arron_down_25` | `(25 - days_since_25d_low) / 25 * 100` | `aroon_down_25` | **已对齐** (拼写差异) |
 | `price_no_fq` | 不复权收盘价 (adjust='none') | **无** | **需新增** (数据依赖) |
+
+> **2026-05-12 Rank1M 验证结论**:
+> 
+> **确认公式**: `Rank1M = 1 - cross_sectional_percentile_rank(close / close.shift(20) - 1)`
+> 
+> 即：每只股票计算 20 日收益率 (`close/close_shift_20days - 1`)，然后在**当日全市场横截面**上做百分位排名（排名越高表示收益越高），最后取反（1 - rank），使得高收益 → 高 Rank1M 值。
+> 
+> **验证**: 对 2024-06-04 的 922 只股票，该公式与商业 Rank1M 的 **Pearson 相关系数 = 0.9983**，RMSE = 0.039（Rank1M 值域 [0,1]），基本完全一致。
+> 
+> **排除的公式**（相关系数太低）:
+> - 成交量横截面排名: corr = -0.086 ❌
+> - 20 日上涨概率 (win rate): corr = -0.585 ❌
+> - 每只股票自己的时序排名 (`close.rank(pct=True)`): 定性不符 ❌
+> 
+> **注意事项**: 
+> - `commercial_bridge.py` 中标注的 `MEAN(close > close.shift(1), 20)`（上涨概率）是**错误的**
+> - `commercial_compare.py` 中 `1 - _ret_20.rank(pct=True)` 是**正确的**
+> - `factors/momentum.py` 中 `Rank1mFactor.compute()` 的单股票时序排名需改用 `compute_batch()` 的截面方法
 
 ---
 

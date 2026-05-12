@@ -95,7 +95,7 @@ def eval_on_panel(expr: str, panel: pd.DataFrame) -> pd.Series:
             "abs": np.abs,
             "log": lambda x: np.log(np.abs(x).clip(lower=1e-12)),
             "sqrt": lambda x: np.sqrt(np.clip(x, lower=0)),
-            "rank": lambda x: x.rank(pct=True),
+            "rank": lambda x: x.rank(axis=0, pct=True),
             "zscore": lambda x: (x - x.mean()) / (x.std() + 1e-12),
             "sma": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).mean(),
             "ema": lambda x, w: x.ewm(span=w, min_periods=max(1, w // 2)).mean(),
@@ -105,9 +105,13 @@ def eval_on_panel(expr: str, panel: pd.DataFrame) -> pd.Series:
     )
     try:
         result = eval(expr, {"__builtins__": {}}, safe)
-        if isinstance(result, pd.Series):
-            return result.replace([np.inf, -np.inf], np.nan)
-        return pd.Series(result, index=panel.index)
+        # Normalize: DataFrame → stacked Series, scalar → Series
+        if isinstance(result, pd.DataFrame):
+            result = result.stack()
+            result.index.names = ["date", "symbol"]
+        elif not isinstance(result, pd.Series):
+            result = pd.Series(result, index=panel.index)
+        return result.replace([np.inf, -np.inf], np.nan)
     except Exception:
         return pd.Series(np.nan, index=panel.index)
 
@@ -151,7 +155,7 @@ def eval_on_extended_panel(
             "abs": np.abs,
             "log": lambda x: np.log(np.abs(x).clip(lower=1e-12)),
             "sqrt": lambda x: np.sqrt(np.clip(x, lower=0)),
-            "rank": lambda x: x.rank(pct=True),
+            "rank": lambda x: x.rank(axis=0, pct=True),
             "zscore": lambda x: (x - x.mean()) / (x.std() + 1e-12),
             "sma": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).mean(),
             "ema": lambda x, w: x.ewm(span=w, min_periods=max(1, w // 2)).mean(),
@@ -161,8 +165,13 @@ def eval_on_extended_panel(
     )
     try:
         result = eval(expr, {"__builtins__": {}}, safe)
-        if isinstance(result, pd.Series):
-            return result.replace([np.inf, -np.inf], np.nan).reindex(close_panel.index)
-        return pd.Series(result, index=close_panel.index)
+        # Normalize: DataFrame → stacked Series, scalar → Series
+        if isinstance(result, pd.DataFrame):
+            # MultiIndex (date, symbol) from stacking
+            result = result.stack()
+            result.index.names = ["date", "symbol"]
+        elif not isinstance(result, pd.Series):
+            result = pd.Series(result, index=panel.index)
+        return result.replace([np.inf, -np.inf], np.nan)
     except Exception:
-        return pd.Series(np.nan, index=close_panel.index)
+        return pd.Series(np.nan, index=panel.index)
