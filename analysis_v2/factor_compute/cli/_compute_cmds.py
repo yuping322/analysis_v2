@@ -317,7 +317,7 @@ def _cmd_composite(args: argparse.Namespace) -> int:
 
 
 def _cmd_expr(args: argparse.Namespace) -> int:
-    from analysis_v2.cli_commands._utils import _to_human, _to_json
+    from analysis_v2.factor_compute.cli._utils import _to_human, _to_json
     from analysis_v2.data import _ensure_initialized, get_stock_daily
     from analysis_v2.factors.expression import (
         compile_formula,

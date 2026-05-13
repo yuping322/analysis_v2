@@ -25,6 +25,7 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
 DEFAULT_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "validation")
 
+from analysis_v2.core.schemas import TABLES, get_table_schema
 from analysis_v2.evaluation.data_quality import (
     ALL_CONFIGS,
     available_sources,
@@ -53,6 +54,28 @@ _KNOWN_STALE: dict[str, str] = {
 }
 
 
+def _get_field_categories(table_name: str, parquet_columns: list[str]) -> tuple[set[str], set[str], set[str]]:
+    """Return (required_fields, optional_fields, missing_fields) based on schema definition.
+
+    - required: fields in both schema and parquet (should have values)
+    - optional: fields in parquet but not in schema (data source extension)
+    - missing: fields in schema but not in parquet (not fetched)
+    """
+    table_schema = get_table_schema(table_name)
+    if table_schema is None:
+        # No schema definition - all fields are optional
+        return set(), set(parquet_columns), set()
+
+    schema_fields = set(table_schema.schema.keys())
+    parquet_cols = set(parquet_columns)
+
+    required = schema_fields & parquet_cols  # 必填：schema中有且parquet中也有
+    optional = parquet_cols - schema_fields   # 可选：parquet中有但schema中没有
+    missing = schema_fields - parquet_cols    # 缺失：schema中有但parquet中没有
+
+    return required, optional, missing
+
+
 def _score_bar(score: float, width: int = 20) -> str:
     filled = int(round(score * width))
     bar = "█" * filled + "░" * (width - filled)
@@ -66,7 +89,10 @@ def _score_bar(score: float, width: int = 20) -> str:
 
 
 def score_completeness() -> dict[str, Any]:
-    """Score 1: 完整性 — 检查本地 Parquet 存储的覆盖率."""
+    """Score 1: 完整性 — 检查本地 Parquet 存储的覆盖率.
+
+    数据来源: 读取本地缓存文件 (data_cache/market_data/)
+    """
     from analysis_v2.core.config import MARKET_DATA_DIR
 
     base = Path(MARKET_DATA_DIR)
@@ -75,6 +101,170 @@ def score_completeness() -> dict[str, Any]:
 
     # Collect tables and their stats
     table_stats: dict[str, dict] = {}
+
+    # Table primary keys mapping - 尽量覆盖所有表
+    _PRIMARY_KEYS = {
+        # 日线表
+        "stock_daily": "symbol, date",
+        "stock_valuation": "symbol, date",
+        "index_daily": "index_code, date",
+        "index_valuation": "index_code, date",
+        "index_weekly": "index_code, date",
+        "index_monthly": "index_code, date",
+        "industry_daily": "industry_code, date",
+        "stock_minute": "symbol, date, time",
+        "stock_weekly": "symbol, date",
+        "stock_monthly": "symbol, date",
+        # 每日基础
+        "daily_basic": "symbol, date",
+        "adj_factor": "symbol, date",
+        "money_flow": "symbol, date",
+        "margin_trading": "symbol, date",
+        # 龙虎榜
+        "dragon_tiger": "symbol, date",
+        "dragon_tiger_detail": "symbol, date",
+        # 北向资金
+        "north_holdings": "symbol, date",
+        "north_money": "date",
+        # 宏观
+        "bond_yield": "bond_code, date",
+        "crude_oil": "date",
+        "gold_price": "date",
+        "shibor_rate": "date",
+        "cpi_data": "date",
+        "ppi_data": "date",
+        "gdp_data": "date",
+        "m2_supply": "date",
+        "social_financing": "date",
+        "foreign_trade": "date",
+        "macro_indicator": "date, indicator",
+        "currency_exchange_rate": "date",
+        "ah_premium": "symbol, date",
+        # 封板数据
+        "limit_data": "symbol, date",
+        "limit_up_pool": "symbol, date",
+        "limit_down_pool": "symbol, date",
+        "limit_stats": "date",
+        "block_trade": "date",
+        # 实时行情
+        "market_spot": "symbol, date",
+        # Meta 表
+        "stock_info": "symbol",
+        "trading_calendar": "calendar_date",
+        "industry": "symbol",
+        "concept_list": "concept_code",
+        "etf_list": "etf_code",
+        "lof_list": "lof_code",
+        "convert_bond_list": "bond_code",
+        "name_history": "symbol, effective_date",
+        "st_history": "symbol, date",
+        "dividend": "symbol, ex_date",
+        # 季度表
+        "analyst_forecast": "symbol, report_date",
+        "finance_indicators": "symbol, report_date",
+        "financial_income": "symbol, report_date",
+        "financial_balance": "symbol, report_date",
+        "financial_cashflow": "symbol, report_date",
+        "goodwill": "symbol, report_date",
+        "institution_holdings": "symbol, report_date, institution_code",
+        "shareholder": "symbol, report_date",
+        "top_shareholders": "symbol, report_date",
+        "top10_float_shareholders": "symbol, report_date",
+    }
+
+    # 补充命令映射 - 根据表名判断数据来源 (真实的命令)
+    _FILL_CMD_MAP = {
+        # 主要日线数据 - Tushare
+        "stock_daily": "uv run analysis-v2 data phase1 --start 2020-01-01 --end 2026-05-13",
+        "stock_valuation": "uv run analysis-v2 data phase1 --start 2020-01-01 --end 2026-05-13",
+        "index_daily": "uv run analysis-v2 data phase1 --batch 0 --start 2020-01-01 --end 2026-05-13",
+        "daily_basic": "uv run analysis-v2 data phase1 --start 2020-01-01 --end 2026-05-13",
+        "adj_factor": "uv run analysis-v2 data phase1 --start 2020-01-01 --end 2026-05-13",
+        # 东方财富 Staged
+        "money_flow": "uv run analysis-v2 data staged",
+        "margin_trading": "uv run analysis-v2 data staged",
+        "north_holdings": "uv run analysis-v2 data phase2 --batch 1",
+        "north_money": "uv run analysis-v2 data phase2 --batch 1",
+        "dragon_tiger": "uv run analysis-v2 data staged",
+        "dragon_tiger_detail": "uv run analysis-v2 data staged",
+        # 封板数据
+        "limit_data": "uv run analysis-v2 data staged",
+        "limit_up_pool": "uv run analysis-v2 data staged",
+        "limit_down_pool": "uv run analysis-v2 data staged",
+        "limit_stats": "uv run analysis-v2 data staged",
+        "block_trade": "uv run analysis-v2 data phase1 --batch 4 --block-start 2026-04-01",
+        # 宏观数据
+        "bond_yield": "uv run analysis-v2 data staged",
+        "crude_oil": "uv run analysis-v2 data staged",
+        "gold_price": "uv run analysis-v2 data staged",
+        "shibor_rate": "uv run analysis-v2 data staged",
+        "macro_indicator": "uv run analysis-v2 data staged",
+        "currency_exchange_rate": "uv run analysis-v2 data staged",
+        "market_spot": "uv run analysis-v2 data staged",
+        # 指数数据
+        "index_valuation": "uv run analysis-v2 data staged",
+        "index_weekly": "uv run analysis-v2 data staged",
+        "index_monthly": "uv run analysis-v2 data staged",
+        # 行业数据
+        "industry_daily": "uv run analysis-v2 data staged",
+        # 北向数据
+        "ah_premium": "uv run analysis-v2 data staged",
+        # Meta 表
+        "stock_info": "uv run analysis-v2 data staged",
+        "trading_calendar": "uv run analysis-v2 data staged",
+        "industry": "uv run analysis-v2 data staged",
+        "concept_list": "uv run analysis-v2 data staged",
+        "etf_list": "uv run analysis-v2 data staged",
+        "lof_list": "uv run analysis-v2 data staged",
+        "convert_bond_list": "uv run analysis-v2 data staged",
+        "name_history": "uv run analysis-v2 data staged",
+        "st_history": "uv run analysis-v2 data staged",
+        "dividend": "uv run analysis-v2 data staged",
+        # 分钟数据
+        "stock_minute": "uv run analysis-v2 data staged",
+        # 周月线
+        "stock_weekly": "uv run analysis-v2 data staged",
+        "stock_monthly": "uv run analysis-v2 data staged",
+        # 宏观定期数据 - NBS 数据需要在 staged 中处理或单独处理
+        "cpi_data": "uv run analysis-v2 data staged",
+        "ppi_data": "uv run analysis-v2 data staged",
+        "gdp_data": "uv run analysis-v2 data staged",
+        "m2_supply": "uv run analysis-v2 data staged",
+        "social_financing": "uv run analysis-v2 data staged",
+        "foreign_trade": "uv run analysis-v2 data staged",
+        # 季度/年度财务
+        "analyst_forecast": "uv run analysis-v2 data phase2 --batch 2",
+        "finance_indicators": "uv run analysis-v2 data phase2 --batch 2",
+        "financial_income": "uv run analysis-v2 data phase2 --batch 2",
+        "financial_balance": "uv run analysis-v2 data phase2 --batch 2",
+        "financial_cashflow": "uv run analysis-v2 data phase2 --batch 2",
+        "goodwill": "uv run analysis-v2 data phase2 --batch 3",
+        "institution_holdings": "uv run analysis-v2 data phase2 --batch 3",
+        "shareholder": "uv run analysis-v2 data phase2 --batch 3",
+        "top_shareholders": "uv run analysis-v2 data phase2 --batch 3",
+        "top10_float_shareholders": "uv run analysis-v2 data phase2 --batch 3",
+    }
+
+    # 数据源参数 - 从环境变量检测实际配置
+    def _check_token(env_var: str) -> bool:
+        return bool(os.environ.get(env_var))
+
+    _SOURCE_PARAMS = {
+        "tushare": ("ANALYSIS_TUSHARE_TOKEN", "环境变量"),
+        "eastmoney": (None, "无需 Token，公开 API"),
+        "lixinger": ("ANALYSIS_LIXINGER_TOKEN", "环境变量"),
+        "akshare": (None, "无需 Token，公开 API"),
+        "baostock": (None, "无需 Token，公开 API"),
+        "NBS": (None, "国家统计局，公开数据"),
+    }
+
+    # 检测 token 是否配置
+    source_available = {}
+    for src, (env_var, desc) in _SOURCE_PARAMS.items():
+        if env_var:
+            source_available[src] = _check_token(env_var)
+        else:
+            source_available[src] = True  # 不需要 token 的默认可用
 
     # Daily partitioned tables
     daily_dir = base / "daily"
@@ -87,29 +277,78 @@ def score_completeness() -> dict[str, Any]:
             total_dates = len(date_dirs)
             total_symbols = set()
             total_rows = 0
+            min_date = None
+            max_date = None
+            all_columns: list[str] = []
+            null_rates: dict[str, float] = {}
 
             # Sample dates for speed: read first 5 + last 5
             sample_dates = (
                 date_dirs[:5] + date_dirs[-5:] if len(date_dirs) > 10 else date_dirs
             )
+            sample_files = []
             for dd in sample_dates:
                 try:
                     parts = list(dd.glob("*.parquet"))
                     if not parts:
                         continue
                     p = parts[0]
-                    cols = ["symbol"] if "stock" in table_name else None
+                    sample_files.append(p)
+                    cols = ["symbol", "date"] if "stock" in table_name else ["date"]
                     df = pd.read_parquet(p, columns=cols)
                     total_rows += len(df)
                     if "symbol" in df.columns:
                         total_symbols.update(df["symbol"].dropna().unique())
+                    if "date" in df.columns:
+                        dates = pd.to_datetime(df["date"], errors="coerce").dropna()
+                        if len(dates):
+                            d_min = dates.min()
+                            d_max = dates.max()
+                            if min_date is None or d_min < min_date:
+                                min_date = d_min
+                            if max_date is None or d_max > max_date:
+                                max_date = d_max
                 except Exception:
                     pass
+
+            # Calculate null rates and collect all columns from sample files
+            if sample_files:
+                try:
+                    for pf in sample_files[:3]:  # Sample up to 3 files for null rates
+                        sample_df = pd.read_parquet(pf)
+                        if not all_columns:
+                            all_columns = list(sample_df.columns)
+
+                        # Determine field categories based on schema
+                        required_fields, optional_fields, missing_fields = _get_field_categories(
+                            table_name, list(sample_df.columns)
+                        )
+
+                        for col in sample_df.columns:
+                            null_count = sample_df[col].isna().sum()
+                            rate = round(null_count / len(sample_df) * 100, 2)
+                            is_optional = col in optional_fields
+                            # Aggregate null rates across files (keep the higher rate for consistency)
+                            if col in null_rates:
+                                existing = null_rates[col]["rate"]
+                                null_rates[col] = {"rate": max(existing, rate), "optional": is_optional}
+                            else:
+                                null_rates[col] = {"rate": rate, "optional": is_optional}
+                except Exception:
+                    pass
+
             table_stats[table_name] = {
                 "type": "daily",
                 "dates": total_dates,
                 "symbols": len(total_symbols),
                 "rows": total_rows,
+                "min_date": str(min_date.date()) if min_date else None,
+                "max_date": str(max_date.date()) if max_date else None,
+                "primary_key": _PRIMARY_KEYS.get(table_name, "-"),
+                "null_rates": null_rates,
+                "columns": all_columns,
+                "fill_cmd": _FILL_CMD_MAP.get(table_name, "uv run analysis-v2 data staged"),
+                "cache_path": str(table_dir.relative_to(base)),
             }
 
     # Meta tables (supports both flat files and partitioned directories)
@@ -119,10 +358,26 @@ def score_completeness() -> dict[str, Any]:
             table_name = f.stem
             try:
                 df = pd.read_parquet(f)
+                null_rates = {}
+                required_fields, optional_fields, missing_fields = _get_field_categories(
+                    table_name, list(df.columns)
+                )
+                for col in df.columns:
+                    null_count = df[col].isna().sum()
+                    rate = round(null_count / len(df) * 100, 2)
+                    is_optional = col in optional_fields
+                    null_rates[col] = {"rate": rate, "optional": is_optional}
                 table_stats[table_name] = {
                     "type": "meta",
                     "rows": len(df),
                     "cols": len(df.columns),
+                    "null_rates": null_rates,
+                    "columns": list(df.columns),
+                    "primary_key": _PRIMARY_KEYS.get(table_name, "-"),
+                    "min_date": None,
+                    "max_date": None,
+                    "fill_cmd": _FILL_CMD_MAP.get(table_name, "uv run analysis-v2 data staged"),
+                    "cache_path": str(f.relative_to(base)),
                 }
             except Exception:
                 pass
@@ -134,18 +389,38 @@ def score_completeness() -> dict[str, Any]:
                 continue
             partition_dirs = sorted(table_dir.glob("*=*"))
             total_rows = 0
+            null_rates = {}
+            all_columns = []
             for d in partition_dirs[:3]:
                 try:
                     parts = list(d.glob("*.parquet"))
                     if parts:
                         df = pd.read_parquet(parts[0])
                         total_rows += len(df)
+                        if not all_columns:
+                            all_columns = list(df.columns)
+                        if not null_rates:
+                            required_fields, optional_fields, missing_fields = _get_field_categories(
+                                table_name, list(df.columns)
+                            )
+                            for col in df.columns:
+                                null_count = df[col].isna().sum()
+                                rate = round(null_count / len(df) * 100, 2)
+                                is_optional = col in optional_fields
+                                null_rates[col] = {"rate": rate, "optional": is_optional}
                 except Exception:
                     pass
             table_stats[table_name] = {
                 "type": "meta",
                 "rows": total_rows,
                 "partitions": len(partition_dirs),
+                "null_rates": null_rates,
+                "columns": all_columns,
+                "primary_key": _PRIMARY_KEYS.get(table_name, "-"),
+                "min_date": None,
+                "max_date": None,
+                "fill_cmd": _FILL_CMD_MAP.get(table_name, "uv run analysis-v2 data staged"),
+                "cache_path": str(table_dir.relative_to(base)),
             }
 
     # Quarterly tables (partitioned: quarterly/{table}/report_date=YYYY-MM-DD/data.parquet)
@@ -159,6 +434,10 @@ def score_completeness() -> dict[str, Any]:
             total_dates = len(date_dirs)
             total_symbols = set()
             total_rows = 0
+            min_date = None
+            max_date = None
+            null_rates: dict[str, float] = {}
+            all_columns: list[str] = []
 
             sample_dates = (
                 date_dirs[:5] + date_dirs[-5:] if len(date_dirs) > 10 else date_dirs
@@ -173,6 +452,26 @@ def score_completeness() -> dict[str, Any]:
                     total_rows += len(df)
                     if "symbol" in df.columns:
                         total_symbols.update(df["symbol"].dropna().unique())
+                    if "report_date" in df.columns:
+                        dates = pd.to_datetime(df["report_date"], errors="coerce").dropna()
+                        if len(dates):
+                            d_min = dates.min()
+                            d_max = dates.max()
+                            if min_date is None or d_min < min_date:
+                                min_date = d_min
+                            if max_date is None or d_max > max_date:
+                                max_date = d_max
+                    if not all_columns:
+                        all_columns = list(df.columns)
+                    if not null_rates:
+                        required_fields, optional_fields, missing_fields = _get_field_categories(
+                            table_name, list(df.columns)
+                        )
+                        for col in df.columns:
+                            null_count = df[col].isna().sum()
+                            rate = round(null_count / len(df) * 100, 2)
+                            is_optional = col in optional_fields
+                            null_rates[col] = {"rate": rate, "optional": is_optional}
                 except Exception:
                     pass
             table_stats[table_name] = {
@@ -180,7 +479,18 @@ def score_completeness() -> dict[str, Any]:
                 "dates": total_dates,
                 "symbols": len(total_symbols),
                 "rows": total_rows,
+                "min_date": str(min_date.date()) if min_date else None,
+                "max_date": str(max_date.date()) if max_date else None,
+                "primary_key": _PRIMARY_KEYS.get(table_name, "-"),
+                "null_rates": null_rates,
+                "columns": all_columns,
+                "fill_cmd": _FILL_CMD_MAP.get(table_name, "uv run analysis-v2 data phase2 --batch 2"),
+                "cache_path": str(table_dir.relative_to(base)),
             }
+
+    # Store source params and fill cmd map in results
+    results["source_params"] = {k: v[1] for k, v in _SOURCE_PARAMS.items()}
+    results["source_params_available"] = source_available
 
     # Score calculation
     # Completeness = how many tables have data
@@ -219,13 +529,19 @@ def score_completeness() -> dict[str, Any]:
         "coverage": coverage,
         "date_score": date_score,
         "tables": table_stats,
+        "source_params": results.get("source_params", {}),
+        "source_params_available": results.get("source_params_available", {}),
     }
 
 
 def score_accuracy(
     n_samples: int = 10,
 ) -> dict[str, Any]:
-    """Score 2: 准确性 — 多源交叉比对."""
+    """Score 2: 准确性 — 多源交叉比对.
+
+    数据来源: 实时请求 API (akshare, eastmoney, tushare 等)
+    原理: 同一只股票同一时期从多个数据源获取数据，验证字段值是否一致
+    """
     import os
 
     _TOKEN_SOURCES = {
@@ -252,6 +568,7 @@ def score_accuracy(
 
     total_checks = 0
     total_passed = 0
+    all_discrepancies: list[dict] = []
     config = ALL_CONFIGS["stock_daily"]()
 
     for sym in symbols[:n_samples]:
@@ -266,6 +583,21 @@ def score_accuracy(
         summary = compare_sources(results, config, symbol=sym)
         total_checks += summary.total_checks - summary.missing_data_count
         total_passed += summary.passed_checks
+        # Collect field-level discrepancies
+        for d in summary.discrepancies:
+            if not d.within_tolerance:  # Only collect actual failures
+                all_discrepancies.append({
+                    "symbol": d.symbol,
+                    "date": d.date,
+                    "field": d.field,
+                    "field_label": d.field_label,
+                    "source_a": d.source_a,
+                    "source_b": d.source_b,
+                    "value_a": d.value_a,
+                    "value_b": d.value_b,
+                    "abs_diff": d.abs_diff,
+                    "rel_diff": d.rel_diff,
+                })
 
     score = total_passed / total_checks if total_checks else 0.0
     return {
@@ -275,6 +607,7 @@ def score_accuracy(
         "total_passed": total_passed,
         "samples": len(symbols),
         "sources_used": sources,
+        "discrepancies": all_discrepancies,
         "note": "无可用数据源对(需要至少2个源同时返回有效数据)"
         if total_checks == 0
         else "",
@@ -282,7 +615,10 @@ def score_accuracy(
 
 
 def score_freshness() -> dict[str, Any]:
-    """Score 3: 时效性 — 最新数据日期."""
+    """Score 3: 时效性 — 最新数据日期.
+
+    数据来源: 读取本地缓存文件的分区目录名 (date=YYYY-MM-DD, report_date=YYYY-MM-DD)
+    """
     from analysis_v2.core.config import MARKET_DATA_DIR
 
     base = Path(MARKET_DATA_DIR)
@@ -366,7 +702,11 @@ def score_freshness() -> dict[str, Any]:
 
 
 def score_consistency(n_symbols: int = 30) -> dict[str, Any]:
-    """Score 4: 一致性 — 检查连续交易日是否有异常跳变."""
+    """Score 4: 一致性 — 检查连续交易日是否有异常跳变.
+
+    数据来源: 本地缓存 (通过 DataSourceContext.get_data_source().get_stock_daily())
+    原理: 读取本地日线数据，检查相邻交易日涨跌幅是否超过 20%（异常跳变）
+    """
     from analysis_v2.data import DataSourceContext
 
     symbols = get_random_symbols(n_symbols, seed=47)
@@ -410,7 +750,11 @@ def score_consistency(n_symbols: int = 30) -> dict[str, Any]:
 
 
 def score_availability() -> dict[str, Any]:
-    """Score 5: 可用性 — 测试各数据源 API 响应成功率."""
+    """Score 5: 可用性 — 测试各数据源 API 响应成功率.
+
+    数据来源: 实时请求 API (所有可用数据源)
+    原理: 对每个数据源发送请求，成功响应计 1 分
+    """
 
     # Adaptors that need special tokens — skip if token is missing
     _TOKEN_SOURCES = {
@@ -576,46 +920,125 @@ def generate_quality_report(
     lines.append(f"- 样本数: {samples}")
     lines.append(f"\n## 综合评分: {overall:.1%}")
 
-    lines.append("\n| 维度 | 权重 | 得分 | 贡献 |")
-    lines.append("|------|------|------|------|")
+    lines.append("\n| 维度 | 权重 | 得分 | 贡献 | 数据来源 |")
+    lines.append("|------|------|------|------|----------|")
+    _data_source_map = {
+        "completeness": "本地缓存 (Parquet)",
+        "accuracy": "实时 API 请求",
+        "freshness": "本地缓存 (目录名)",
+        "consistency": "本地缓存 (Parquet)",
+        "availability": "实时 API 请求",
+    }
     for key, _ in scorers:
         r = all_results.get(key, {})
         s = r.get("score", 0)
         w = dim_weights[key]
-        lines.append(f"| {dim_names[key]} | {w:.0%} | {s:.1%} | {s * w:.1%} |")
+        ds = _data_source_map.get(key, "")
+        lines.append(f"| {dim_names[key]} | {w:.0%} | {s:.1%} | {s * w:.1%} | {ds} |")
+
+    # 维度详细说明
+    lines.append("\n---\n")
+    lines.append("## 评分维度说明")
+    lines.append("\n| 维度 | 含义 | 评分逻辑 | 数据来源 |")
+    lines.append("|------|------|----------|----------|")
+    lines.append("| 完整性 | 本地存储了多少表、数据覆盖多广 | (覆盖表数/预期表数)×60% + (交易日数/252)×40% | 本地缓存 |")
+    lines.append("| 准确性 | 多源数据是否一致 | 通过项/总检查项 | 实时请求 |")
+    lines.append("| 时效性 | 数据有多新 | ≤2天=100%, 3-7天=80%, 8-30天=50%, 31-90天=20%, >90天=0% | 本地缓存 |")
+    lines.append("| 一致性 | 连续交易日涨跌是否异常 | 1 - (异常跳变数/总检查数)，涨跌幅>20%视为异常 | 本地缓存 |")
+    lines.append("| 可用性 | 上游API是否可用 | 成功数/总数 | 实时请求 |")
 
     for key, _ in scorers:
         r = all_results.get(key, {})
         lines.append("\n---\n")
+        ds = _data_source_map.get(key, "")
         lines.append(f"## {dim_names[key]} (得分: {r.get('score', 0):.1%})")
+        lines.append(f"\n**数据来源**: {ds}")
 
         if "error" in r:
             lines.append(f"\n⚠️  {r['error']}")
             continue
 
         if key == "completeness":
-            lines.append("\n### 数据表覆盖")
-            lines.append("| 表名 | 类型 | 指标 |")
-            lines.append("|------|------|------|")
+            lines.append("\n**评分公式**: 综合评分 = 表覆盖率×60% + 交易日覆盖×40%")
+            lines.append("\n- **表覆盖率**: 发现多少张预期表 / 共17张预期表")
+            lines.append("- **交易日覆盖**: stock_daily 分区数 / 252 (年化交易日)")
+            lines.append("\n### 数据源参数")
+            lines.append("\n| 数据源 | 参数要求 | 状态 |")
+            lines.append("|--------|----------|------|")
+            source_params = r.get("source_params", {})
+            source_available = r.get("source_params_available", {})
+            for src_name, param_desc in source_params.items():
+                available = source_available.get(src_name, False)
+                status = "✅ 已配置" if available else "⚠️ 未配置"
+                lines.append(f"| {src_name} | {param_desc} | {status} |")
+
+            lines.append("\n### 数据表覆盖 (本地缓存)")
+            lines.append("\n| 表名 | 类型 | 记录数 | 行数 | 字段列表 | 主键 | 时间范围 | 缓存路径 | 补充命令 |")
+            lines.append("|------|------|--------|------|----------|------|----------|----------|----------|")
             for tname, tinfo in r.get("tables", {}).items():
                 t = tinfo.get("type", "")
+                fill_cmd = tinfo.get("fill_cmd", "data staged")
+                pk = tinfo.get("primary_key", "-")
+                cols = tinfo.get("columns", [])
+                # Show column names as comma-separated
+                cols_str = ", ".join(cols) if cols else "-"
+                min_d = tinfo.get("min_date", "-")
+                max_d = tinfo.get("max_date", "-")
+                time_range = f"{min_d} ~ {max_d}" if min_d and max_d else "-"
+                # Get cache path
+                cache_path = tinfo.get("cache_path", "-")
+                rows = tinfo.get("rows", 0)
+                symbols = tinfo.get("symbols", 0)
+                record_count = tinfo.get("dates", "-")
+
                 if t == "daily":
                     lines.append(
-                        f"| {tname} | daily | {tinfo.get('dates', 0)} 天, {tinfo.get('symbols', 0)} 只股票, {tinfo.get('rows', 0):,} 行 |"
+                        f"| {tname} | {t} | {record_count} | {rows:,} | {cols_str} | {pk} | {time_range} | `{cache_path}` | `{fill_cmd}` |"
                     )
                 elif t == "meta":
-                    detail = f"{tinfo.get('rows', 0):,} 行"
-                    if "cols" in tinfo:
-                        detail += f", {tinfo['cols']} 列"
-                    if "partitions" in tinfo:
-                        detail += f", {tinfo['partitions']} 个分区"
-                    lines.append(f"| {tname} | meta | {detail} |")
+                    lines.append(f"| {tname} | {t} | - | {rows:,} | {cols_str} | {pk} | - | `{cache_path}` | `{fill_cmd}` |")
                 elif t == "quarterly":
                     lines.append(
-                        f"| {tname} | quarterly | {tinfo.get('dates', 0)} 个报告期, {tinfo.get('symbols', 0)} 只股票, {tinfo.get('rows', 0):,} 行 |"
+                        f"| {tname} | {t} | {record_count} 期 | {rows:,} | {cols_str} | {pk} | {time_range} | `{cache_path}` | `{fill_cmd}` |"
                     )
 
+            # Full null rate details - show all columns, but skip tables with 0 rows
+            lines.append("\n### 空值率详情 (每个字段)")
+            lines.append("\n| 表名 | 字段 | 空值率 |")
+            lines.append("|------|------|--------|")
+            for tname, tinfo in r.get("tables", {}).items():
+                rows = tinfo.get("rows", 0)
+                null_rates = tinfo.get("null_rates", {})
+                if rows == 0:
+                    # Skip tables with no data
+                    continue
+                if null_rates:
+                    # Show all columns sorted by null rate (highest first)
+                    # Handle both old format (dict[str, float]) and new format (dict[str, dict])
+                    sorted_nulls = []
+                    for col, info in null_rates.items():
+                        if isinstance(info, dict):
+                            sorted_nulls.append((col, info["rate"], info.get("optional", False)))
+                        else:
+                            sorted_nulls.append((col, info, False))
+                    sorted_nulls.sort(key=lambda x: x[1], reverse=True)
+
+                    for col, rate, is_optional in sorted_nulls:
+                        # Highlight high null rates only for required fields
+                        if is_optional:
+                            marker = "🔵 [可选]"
+                        else:
+                            marker = "⚠️" if rate > 50 else ""
+                        lines.append(f"| {tname} | {col} | {rate}% {marker} |")
+                else:
+                    lines.append(f"| {tname} | - | - |")
+
         elif key == "accuracy":
+            lines.append("\n**评分公式**: 通过项数 / 总检查项数")
+            lines.append("\n**验证方法**:")
+            lines.append("1. 随机抽取 N 只股票")
+            lines.append("2. 同时从多个数据源获取最近 5 天日线数据")
+            lines.append("3. 对比各源的开收盘价、成交量等字段是否一致")
             lines.append(f"\n- 验证样本: {r.get('samples', 0)} 只股票")
             lines.append(f"- 检查项: {r.get('total_checks', 0)}")
             lines.append(f"- 通过: {r.get('total_passed', 0)}")
@@ -623,15 +1046,75 @@ def generate_quality_report(
             if r.get("note"):
                 lines.append(f"\n⚠️  {r['note']}")
 
+            # Show field-level discrepancies
+            discrepancies = r.get("discrepancies", [])
+            if discrepancies:
+                # Group by field to see which fields have most differences
+                field_counts: dict[str, int] = defaultdict(int)
+                for d in discrepancies:
+                    field_counts[d["field"]] += 1
+
+                lines.append("\n### 字段级差异分析")
+                lines.append("\n**不同步字段统计** (按差异次数排序):")
+                lines.append("\n| 字段 | 中文名 | 差异次数 |")
+                lines.append("|------|--------|----------|")
+                for field_name, count in sorted(field_counts.items(), key=lambda x: -x[1]):
+                    # Try to get field label from discrepancies
+                    label = next((d["field_label"] for d in discrepancies if d["field"] == field_name), field_name)
+                    lines.append(f"| {field_name} | {label} | {count} |")
+
+                lines.append("\n### 详细差异记录")
+                lines.append("\n| 股票 | 日期 | 字段 | 数据源A | 数据源B | 值A | 值B | 绝对差 | 相对差 |")
+                lines.append("|------|------|------|--------|--------|-----|-----|--------|--------|")
+                for d in discrepancies[:50]:  # Limit to 50 rows
+                    lines.append(
+                        f"| {d['symbol']} | {d['date']} | {d['field']} | "
+                        f"{d['source_a']} | {d['source_b']} | "
+                        f"{d['value_a']:.4f} | {d['value_b']:.4f} | "
+                        f"{d['abs_diff']:.4f} | {d['rel_diff']:.2%} |"
+                    )
+                if len(discrepancies) > 50:
+                    lines.append(f"\n*...还有 {len(discrepancies) - 50} 条差异记录*")
+            else:
+                lines.append("\n### 字段级差异: 无")
+                lines.append("\n所有对比字段在各数据源间一致。")
+
         elif key == "freshness":
-            lines.append("\n| 表名 | 最新数据 | 距今天数 | 备注 |")
-            lines.append("|------|----------|----------|------|")
+            lines.append("\n**评分公式**: 按时区间的分段函数")
+            lines.append("\n| 距今天数 | 得分 |")
+            lines.append("|----------|------|")
+            lines.append("| ≤2 天 | 100% |")
+            lines.append("| 3-7 天 | 80% |")
+            lines.append("| 8-30 天 | 50% |")
+            lines.append("| 31-90 天 | 20% |")
+            lines.append("| >90 天 | 0% |")
+            lines.append("\n**时间范围**: 取各表中最新分区的日期")
+            lines.append("\n| 表名 | 最新数据日期 | 距今天数 | 得分 | 备注 |")
+            lines.append("|------|--------------|----------|------|------|")
             for tname, ld in r.get("latest_dates", {}).items():
                 days = r.get("days_ago", {}).get(tname, "?")
+                if isinstance(days, int):
+                    if days <= 2:
+                        score_str = "100%"
+                    elif days <= 7:
+                        score_str = "80%"
+                    elif days <= 30:
+                        score_str = "50%"
+                    elif days <= 90:
+                        score_str = "20%"
+                    else:
+                        score_str = "0%"
+                else:
+                    score_str = "?"
                 note = _KNOWN_STALE.get(tname, "")
-                lines.append(f"| {tname} | {ld} | {days} 天 | {note} |")
+                lines.append(f"| {tname} | {ld} | {days} 天 | {score_str} | {note} |")
 
         elif key == "consistency":
+            lines.append("\n**评分公式**: 1 - 异常跳变数 / 总检查数")
+            lines.append("\n**检查逻辑**:")
+            lines.append("- 读取本地日线数据")
+            lines.append("- 对每只股票计算相邻交易日涨跌幅")
+            lines.append("- 涨跌幅 > 20% 视为异常跳变（可能数据缺失或错误）")
             lines.append(f"\n- 检查项: {r.get('total_checks', 0)}")
             lines.append(f"- 异常跳变 (>20%): {r.get('abnormal_jumps', 0)}")
             lines.append(
@@ -643,13 +1126,15 @@ def generate_quality_report(
                 )
 
         elif key == "availability":
+            lines.append("\n**评分公式**: 成功响应数 / 总数据源数")
+            lines.append("\n**测试方法**: 对每个数据源发送 `get_stock_daily` 请求，20秒超时")
             lines.append(f"\n- 数据源: {r.get('success', 0)}/{r.get('total', 0)} 可用")
             lines.append(f"- 平均响应时间: {r.get('avg_response_time', 0):.3f}s")
             lines.append("\n| 数据源 | 状态 | 响应时间 |")
             lines.append("|--------|------|----------|")
             for src_name, elapsed in r.get("source_timing", []):
-                status = "✅" if elapsed is not None else "❌"
-                t = f"{elapsed:.3f}s" if elapsed else "失败"
+                status = "✅ 正常" if elapsed is not None else "❌ 失败"
+                t = f"{elapsed:.3f}s" if elapsed else "超时/错误"
                 lines.append(f"| {src_name} | {status} | {t} |")
 
     path = Path(str(report_path))

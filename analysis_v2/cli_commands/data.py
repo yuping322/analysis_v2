@@ -102,14 +102,33 @@ def _cmd_list_providers(args: argparse.Namespace) -> int:
         return 1
 
 
-def _cmd_fetch_internal(args: argparse.Namespace) -> int:
-    """Fetch data (shared impl for sync and background paths)."""
-    if not args.type or not args.symbols:
-        print("Error: --type and --symbols are required (unless using --test)")
-        return 1
+def _parse_value(v: str):
+    """解析字符串为合适类型"""
+    if v is None or v.lower() == "none":
+        return None
+    if v.lower() == "true":
+        return True
+    if v.lower() == "false":
+        return False
+    try:
+        return int(v)
+    except ValueError:
+        pass
+    try:
+        return float(v)
+    except ValueError:
+        pass
+    return v
 
+
+def _cmd_fetch_internal(args: argparse.Namespace) -> int:
+    """Fetch data - 支持两种模式:
+    1. 手动模式: fetch <method> [args...] [key=value ...]
+    2. 自动模式: fetch --type <table>
+    """
     try:
         from analysis_v2.data import _ensure_initialized
+        from analysis_v2.data.abstract_data_source import DataSourceContext
 
         _ensure_initialized()
 
@@ -119,10 +138,8 @@ def _cmd_fetch_internal(args: argparse.Namespace) -> int:
             set_default_timeout(float(args.timeout))
             logger.info("Data source timeout set to %.1fs", args.timeout)
 
-        symbols = [s.strip() for s in args.symbols.split(",")] if args.symbols else None
-        if args.source and args.source != "auto":
-            from analysis_v2.data.abstract_data_source import DataSourceContext
-
+        # 设置数据源
+        if getattr(args, "source", None) and args.source != "auto":
             adapters = _get_all_adapter_classes()
             matched = [
                 cls
@@ -134,60 +151,71 @@ def _cmd_fetch_internal(args: argparse.Namespace) -> int:
                 DataSourceContext.set_data_source(instance)
                 logger.info("Set data source to %s", type(instance).__name__)
 
-        dtype = args.type
+        # 模式一：自动补全 (--type)
+        if getattr(args, "type", None):
+            return _cmd_fetch_auto(args)
 
-        from analysis_v2.data import (
-            get_financial,
-            get_index_daily,
-            get_money_flow,
-            get_stock_daily,
-            get_valuation,
-        )
+        # 模式二：手动调用 - 通过 DataFetcher 获取归一化数据
+        raw_args = getattr(args, "args", None) or []
 
-        fetch_map = {
-            "daily": get_stock_daily,
-            "valuation": get_valuation,
-            "financial": get_financial,
-            "index": get_index_daily,
-            "moneyflow": get_money_flow,
-        }
-        fetcher = fetch_map.get(dtype)
-        if fetcher is None:
-            print(f"Error: Unknown data type '{dtype}'")
+        # 提取 kwargs (key=value 格式)
+        kwargs = {}
+        method_args = []
+        for arg in raw_args:
+            if "=" in arg:
+                k, v = arg.split("=", 1)
+                kwargs[k] = _parse_value(v)
+            else:
+                method_args.append(arg)
+
+        if not method_args:
+            print("Error: 必须指定方法名 (如 get_stock_daily)")
+            print("用法: analysis-v2 data fetch <method> [symbol] [key=value ...]")
+            print("或使用: analysis-v2 data fetch --type <table> (自动补全)")
             return 1
 
-        import pandas as pd
+        method_name = method_args[0]
+        rest_args = method_args[1:]
 
-        all_results = []
-        for symbol in symbols:
-            result = fetcher(symbol, start_date=args.start, end_date=args.end)
-            if result is not None and not (
-                isinstance(result, pd.DataFrame) and result.empty
-            ):
-                all_results.append(result)
+        # 从 TABLES 找到 method 对应的表名
+        from analysis_v2.core.schemas import TABLES
 
-        if not all_results:
-            print(f"No data returned for type={dtype}")
-            return 0
+        table_name = None
+        for name, table in TABLES.list_all().items():
+            if table.provider_method == method_name:
+                table_name = name
+                break
 
-        combined = (
-            pd.concat(all_results, ignore_index=True)
-            if len(all_results) > 1
-            else all_results[0]
+        if table_name is None:
+            print(f"Error: 方法 '{method_name}' 没有对应的表")
+            return 1
+
+        # 第一个非 key=value 的参数作为 symbol
+        symbol = None
+        for arg in rest_args:
+            if "=" not in arg:
+                symbol = arg
+                break
+
+        # 解析 DataFetcher 参数
+        symbols = [symbol] if symbol else None
+        start_date = kwargs.get("start_date") or getattr(args, "start", None)
+        end_date = kwargs.get("end_date") or getattr(args, "end", None)
+
+        print(f"Fetching {table_name} via DataFetcher (symbols={symbols})...")
+
+        from analysis_v2.data_download.fetcher import DataFetcher
+
+        fetcher = DataFetcher()
+        success = fetcher.fetch(
+            symbols=symbols,
+            start_date=start_date,
+            end_date=end_date,
+            tables=[table_name],
+            force=False,
         )
 
-        if args.json:
-            df = (
-                combined
-                if isinstance(combined, pd.DataFrame)
-                else pd.DataFrame(combined)
-            )
-            print(df.to_json(orient="records", indent=2, date_format="iso"))
-        else:
-            from ._utils import _to_human
-
-            _to_human(combined, f"Data: {dtype} @ {','.join(symbols)}")
-        return 0
+        return 0 if success else 1
 
     except ImportError as e:
         logger.error("Data fetch failed - import error: %s", e)
@@ -195,6 +223,54 @@ def _cmd_fetch_internal(args: argparse.Namespace) -> int:
         return 1
     except Exception as e:
         logger.error("Data fetch failed: %s", e, exc_info=True)
+        print(f"Error: {e}")
+        return 1
+
+
+def _cmd_fetch_auto(args: argparse.Namespace) -> int:
+    """自动补全模式：只写表名，自动查找并补充最近 N 年缺失数据"""
+    try:
+        from analysis_v2.core.schemas import TABLES
+        from analysis_v2.data_download.fetcher import DataFetcher
+
+        table_name = args.type
+        if not TABLES.has(table_name):
+            print(f"Error: 未知表名 '{table_name}'")
+            print(f"可用表: {', '.join(sorted(TABLES.list_all().keys()))}")
+            return 1
+
+        fetcher = DataFetcher()
+
+        # 默认补充最近 3 年
+        years = getattr(args, "years", None) or 3
+
+        # 调用 DataFetcher 的批量下载
+        # 利用已有的 find_missing + fetch 逻辑
+        from datetime import datetime, timedelta
+
+        end_date = datetime.now().strftime("%Y-%m-%d")
+        start_date = (datetime.now() - timedelta(days=years * 365)).strftime(
+            "%Y-%m-%d"
+        )
+
+        print(f"自动补全模式: {table_name} ({start_date} ~ {end_date})")
+
+        success = fetcher.fetch(
+            symbols=None,  # 自动检测
+            start_date=start_date,
+            end_date=end_date,
+            tables=[table_name],
+            force=False,
+        )
+
+        return 0 if success else 1
+
+    except ImportError as e:
+        logger.error("Auto fetch failed: %s", e)
+        print(f"Error: {e}")
+        return 1
+    except Exception as e:
+        logger.error("Auto fetch failed: %s", e, exc_info=True)
         print(f"Error: {e}")
         return 1
 
@@ -208,6 +284,16 @@ def _run_fetch_impl(**kwargs) -> int:
 
 
 def _cmd_fetch(args: argparse.Namespace) -> int:
+    # --list-tables 优先
+    if getattr(args, "list_tables", False):
+        from analysis_v2.core.schemas import TABLES
+
+        tables = sorted(TABLES.list_all().keys())
+        print("可用表:")
+        for t in tables:
+            print(f"  - {t}")
+        return 0
+
     if getattr(args, "test", False):
         return _cmd_test_common(args)
 
@@ -219,7 +305,12 @@ def _cmd_fetch(args: argparse.Namespace) -> int:
             fn=_run_fetch_impl,
             kwargs={
                 "type": args.type,
+                "auto": getattr(args, "auto", False),
+                "years": getattr(args, "years", 3),
                 "symbols": args.symbols,
+                "method": args.method,
+                "positional": args.positional,
+                "kwargs": args.kwargs,
                 "source": getattr(args, "source", "auto"),
                 "start": args.start,
                 "end": args.end,
@@ -1051,8 +1142,13 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pf.add_argument(
         "--type",
         type=str,
-        choices=["daily", "valuation", "financial", "index", "moneyflow"],
-        help="数据类型",
+        help="数据类型 (表名: stock_daily, north_money, concept_list, ...)",
+    )
+    pf.add_argument(
+        "--auto", action="store_true", help="自动补全模式 (配合 --type 使用)"
+    )
+    pf.add_argument(
+        "--years", type=int, default=3, help="自动补全年数 (默认 3 年)"
     )
     pf.add_argument("--symbols", type=str, help="股票代码，逗号分隔")
     pf.add_argument("--source", type=str, default="auto", help="数据源名称")
@@ -1064,6 +1160,16 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     )
     pf.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
     pf.add_argument("--background-timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
+    pf.add_argument(
+        "--list-tables", action="store_true", help="列出所有可用表并退出"
+    )
+    # 手动模式参数
+    pf.add_argument(
+        "args",
+        type=str,
+        nargs="*",
+        help="手动模式: 方法名 [key=value ...]",
+    )
     pf.set_defaults(handler=_cmd_fetch)
 
     # ── staged ────────────────────────────────────────────────────

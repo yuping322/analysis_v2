@@ -31,7 +31,17 @@ STOCK_DAILY = CacheTable(
     session_cache_enabled=True,
     flatten_enabled=True,
     flatten_max_lag=60,
-    flatten_fields=["close", "pre_close", "change", "change_pct", "open", "high", "low", "volume", "amount"],
+    flatten_fields=[
+        "close",
+        "pre_close",
+        "change",
+        "change_pct",
+        "open",
+        "high",
+        "low",
+        "volume",
+        "amount",
+    ],
     merge_enabled=True,
 )
 
@@ -269,14 +279,20 @@ BLOCK_TRADE = CacheTable(
     schema={
         "date": "date",
         "symbol": "string",
-        "price": "float64",
-        "volume": "float64",
-        "amount": "float64",
-        "premium_rate": "float64",
-        "buyer_broker": "string",
-        "seller_broker": "string",
+        "name": "string",  # 证券简称
+        "price": "float64",  # 成交价
+        "close": "float64",  # 收盘价
+        "change_pct": "float64",  # 涨跌幅
+        "volume": "float64",  # 成交总量
+        "amount": "float64",  # 成交总额
+        "amount_to_float_ratio": "float64",  # 成交总额/流通市值
+        "trade_count": "int64",  # 成交笔数
+        "premium_rate": "float64",  # 折溢率
+        "buyer_broker": "string",  # 买方营业部
+        "seller_broker": "string",  # 卖方营业部
+        "rank": "int64",  # 序号
     },
-    primary_key=["date", "symbol", "buyer_broker", "seller_broker", "price"],
+    primary_key=["date", "symbol", "rank"],
     storage_layer="daily",
     frequency="daily",
     provider_method="get_block_deal",
@@ -938,9 +954,13 @@ BLOCK_DEAL_SUMMARY = CacheTable(
     ttl_hours=0,
     schema={
         "date": "date",
-        "total_count": "int64",
-        "total_amount": "float64",
-        "total_volume": "float64",
+        "index_close": "float64",  # 上证指数
+        "index_change_pct": "float64",  # 上证指数涨跌幅
+        "total_amount": "float64",  # 大宗交易成交总额
+        "premium_amount": "float64",  # 溢价成交总额
+        "premium_ratio": "float64",  # 溢价成交总额占比
+        "discount_amount": "float64",  # 折价成交总额
+        "discount_ratio": "float64",  # 折价成交总额占比
     },
     primary_key=["date"],
     storage_layer="daily",

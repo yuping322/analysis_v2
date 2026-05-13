@@ -1304,6 +1304,45 @@ class DataFetcher:
             end_date=ctx.end_date,
         )
 
+    @register_handler("block_deal_summary")
+    def _fetch_block_deal_summary(self, ctx: FetchContext) -> int:
+        try:
+            calendar = self._ds.get_trading_calendar()
+            if calendar is None or len(calendar) == 0:
+                logger.warning("  block_deal_summary: no trading calendar available")
+                return 0
+            if ctx.is_single_day:
+                dates = [pd.Timestamp(ctx.end_date_str)]
+            else:
+                start_ts = (
+                    pd.Timestamp(ctx.start_date) if ctx.start_date else pd.Timestamp.min
+                )
+                end_ts = pd.Timestamp(ctx.end_date_str)
+                dates = [d for d in calendar if start_ts <= d <= end_ts]
+
+            total = 0
+            for d in dates:
+                date_str = d.strftime("%Y-%m-%d")
+                try:
+                    df = self._ds.get_block_deal_summary(date_str)
+                    if df is not None and not df.empty:
+                        df = self._normalizer.normalize("block_deal_summary", df)
+                        if "date" in df.columns:
+                            df["date"] = pd.to_datetime(df["date"]).dt.date
+                            df = df[df["date"] == pd.Timestamp(date_str).date()]
+                        if not df.empty:
+                            rows = self._upsert_write("block_deal_summary", df)
+                            total += rows if rows else 0
+                        logger.debug(
+                            "  block_deal_summary [%s]: %d rows", date_str, rows
+                        )
+                except Exception as e:
+                    logger.warning("  block_deal_summary [%s]: %s", date_str, e)
+            return total
+        except Exception as e:
+            logger.warning("  block_deal_summary: %s", e)
+            return 0
+
     @register_handler("dragon_tiger")
     def _fetch_dragon_tiger(self, ctx: FetchContext) -> int:
         try:

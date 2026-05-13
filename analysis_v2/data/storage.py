@@ -30,18 +30,28 @@ logger = logging.getLogger(__name__)
 
 
 def _norm_symbol(sym: str) -> str:
-    """Normalize symbol to 6-digit code."""
+    """Normalize symbol to 6-digit code (remove exchange prefix).
+
+    Handles both storage format (sz000001, sh600000)
+    and user input format (000001.SZ, 600000.SH).
+    """
     if sym is None:
         return None
-    return sym.split(".", maxsplit=1)[0].zfill(6) if "." in sym else sym.zfill(6)
+    # Storage format: sz000001, sh600000 -> 000001, 600000
+    if sym.startswith(("sz", "sh")):
+        return sym[2:].zfill(6)
+    # User input format: 000001.SZ, 600000.SH -> 000001, 600000
+    if "." in sym:
+        code, _ = sym.split(".", maxsplit=1)
+        return code.zfill(6)
+    return sym.zfill(6) if sym.isdigit() else sym
 
 
 def _symbol_where(sym: str) -> list[str] | None:
     """Build symbol WHERE values matching stored formats (with/without exchange suffix)."""
     if sym is None:
         return None
-    norm = _norm_symbol(sym)
-    return [sym, norm] if sym != norm else [norm]
+    return _symbol_variants(sym)
 
 
 def _add_symbol_where(where: dict, sym: str | None) -> dict:
@@ -52,6 +62,30 @@ def _add_symbol_where(where: dict, sym: str | None) -> dict:
     if sw:
         where["symbol"] = sw
     return where
+
+
+def _symbol_variants(sym: str) -> list[str]:
+    """Return all possible formats of a symbol for matching.
+
+    Example: 000001.SZ -> [000001.SZ, 000001, sz000001, 000001]
+    """
+    if sym is None:
+        return []
+    norm = _norm_symbol(sym)
+    variants = [sym, norm]
+    if "." in sym:
+        code, _ = sym.split(".", maxsplit=1)
+        variants.extend([f"sz{code}", f"sh{code}", code])
+    elif sym.isdigit() and len(sym) == 6:
+        variants.extend([f"sz{sym}", f"sh{sym}"])
+    # Remove duplicates while preserving order
+    seen = set()
+    result = []
+    for v in variants:
+        if v not in seen:
+            seen.add(v)
+            result.append(v)
+    return result
 
 
 def _set_date_index(df: pd.DataFrame, col: str = "date") -> pd.DataFrame:
@@ -179,7 +213,7 @@ class StorageDataSource(AbstractDataSource):
                 "amount",
                 "adjust",
             ]
-            norm = _norm_symbol(sym)
+            valid_syms = _symbol_variants(sym)
             segs = []
             for pf in parq:
                 try:
@@ -191,11 +225,11 @@ class StorageDataSource(AbstractDataSource):
                         continue
                     if "date" not in seg.columns:
                         seg["date"] = pd.to_datetime(dt)
-                m = (seg[sym_col] == norm) | (seg[sym_col] == sym)
+                m = seg[sym_col].isin(valid_syms)
                 if not m.any():
                     continue
                 if "adjust" in seg.columns:
-                    adj_m = seg["adjust"] == adjust
+                    adj_m = seg["adjust"].fillna("") == adjust
                     m = m & adj_m
                     if not m.any():
                         continue
@@ -293,10 +327,16 @@ class StorageDataSource(AbstractDataSource):
     ) -> pd.DataFrame:
         import datetime as dt
 
-        index_codes = [symbol]
-        if "." not in symbol:
-            index_codes.append(f"{symbol}.SH")
-            index_codes.append(f"{symbol}.SZ")
+        # Generate index code variants to match storage format (000001.SH, 399006.SZ)
+        def _index_code_variants(code: str) -> list[str]:
+            if "." in code:
+                # Already has suffix: 000001.SH -> [000001.SH, 000001.SZ]
+                code_upper = code.upper()
+                return [code_upper, code_upper.replace(".SH", ".SZ").replace(".SZ", ".SH")]
+            # Pure number: 000001 -> [000001.SH, 000001.SZ]
+            return [code.zfill(6) + ".SH", code.zfill(6) + ".SZ"]
+
+        index_codes = _index_code_variants(symbol)
 
         if start_date is not None and not isinstance(start_date, str):
             start_date = pd.Timestamp(start_date).strftime("%Y-%m-%d")
@@ -352,7 +392,7 @@ class StorageDataSource(AbstractDataSource):
                         "amount",
                     ],
                 )
-                m = seg["index_code"] == code
+                m = seg["index_code"].isin(index_codes)
                 if not m.any():
                     continue
                 frames.append(seg[m])

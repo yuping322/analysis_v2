@@ -10,16 +10,14 @@ from pathlib import Path
 
 import pandas as pd
 
-from analysis_v2.data import get_index_components  # noqa: E402, PLC0415
-
 from analysis_v2.core.config import (
     DEFAULT_BACKTEST_END,
     DEFAULT_EARLIEST_DATE,
     DEFAULT_RECOMPUTE_START,
     TEMP_BACKTEST_DIR,
 )
-
-from ._utils import _print_table
+from analysis_v2.data import get_index_components
+from analysis_v2.factor_compute.cli._utils import _print_table
 
 logger = logging.getLogger(__name__)
 
@@ -370,18 +368,27 @@ def _run_backtest_compare_impl(**kwargs) -> int:
     from analysis_v2.data import get_stock_daily
     from analysis_v2.factors import FactorAPI
 
-    symbols = [s.strip() for s in kwargs["symbols"].split(",")] if kwargs.get("symbols") else None
+    symbols = (
+        [s.strip() for s in kwargs["symbols"].split(",")]
+        if kwargs.get("symbols")
+        else None
+    )
     factor_names = [kwargs["factor1"], kwargs["factor2"]]
     import pandas as pd
+
     try:
         api = FactorAPI()
         result = api.get_factors(
-            securities=symbols, factors=factor_names,
-            start_date=kwargs.get("start"), end_date=kwargs.get("end"),
+            securities=symbols,
+            factors=factor_names,
+            start_date=kwargs.get("start"),
+            end_date=kwargs.get("end"),
         )
         close_dfs = []
         for sym in symbols or []:
-            df = get_stock_daily(sym, start_date=kwargs.get("start"), end_date=kwargs.get("end"))
+            df = get_stock_daily(
+                sym, start_date=kwargs.get("start"), end_date=kwargs.get("end")
+            )
             if df is not None and not df.empty and "close" in df.columns:
                 close_dfs.append(df[["close"]].rename(columns={"close": sym}))
         ohlcv = (
@@ -406,7 +413,8 @@ def _run_backtest_compare_impl(**kwargs) -> int:
             print(df.to_json(orient="records", indent=2))
         else:
             print("\n=== Comparison ===")
-            from analysis_v2.cli_commands._utils import _print_table
+            from analysis_v2.factor_compute.cli._utils import _print_table
+
             _print_table(df)
         return 0
     except Exception as e:
@@ -756,10 +764,10 @@ def _cmd_risk(args: argparse.Namespace) -> int:
             print(f"Error: --returns required for risk type '{args.type}'")
             print("  Hint: Use 'backtest run --factor <name> --symbols <syms>' first")
             print(
-                f"  Then pass the result JSON file: --returns {str(TEMP_BACKTEST_DIR / '<factor>_result.json')}"
+                f"  Then pass the result JSON file: --returns {TEMP_BACKTEST_DIR / '<factor>_result.json'!s}"
             )
             print(
-                f"  Or pass a returns CSV: --returns {str(TEMP_BACKTEST_DIR / '<factor>_returns.csv')}"
+                f"  Or pass a returns CSV: --returns {TEMP_BACKTEST_DIR / '<factor>_returns.csv'!s}"
             )
             return 1
     if args.type == "benchmark" and not args.benchmark:
@@ -910,8 +918,12 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pr.add_argument("--commission", type=float, default=0.0003)
     pr.add_argument("--capital", type=float, default=1_000_000)
     pr.add_argument("--output-dir", type=str, default=str(TEMP_BACKTEST_DIR))
-    pr.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
-    pr.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
+    pr.add_argument(
+        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
+    )
+    pr.add_argument(
+        "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
+    )
     pr.set_defaults(handler=_cmd_backtest_single)
 
     # ── batch ──
@@ -929,8 +941,12 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pb.add_argument(
         "--direction", type=str, default="long", choices=["long", "short", "both"]
     )
-    pb.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
-    pb.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
+    pb.add_argument(
+        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
+    )
+    pb.add_argument(
+        "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
+    )
     pb.set_defaults(handler=_cmd_backtest_batch)
 
     # ── compare ──
@@ -941,8 +957,12 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pc.add_argument("--start", type=str)
     pc.add_argument("--end", type=str)
     pc.add_argument("--json", action="store_true", help="输出 JSON 格式")
-    pc.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
-    pc.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
+    pc.add_argument(
+        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
+    )
+    pc.add_argument(
+        "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
+    )
     pc.set_defaults(handler=_cmd_backtest_compare)
 
     # ── walk-forward ──
@@ -953,8 +973,12 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pw.add_argument("--test", type=int, default=6)
     pw.add_argument("--start", type=str)
     pw.add_argument("--end", type=str)
-    pw.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
-    pw.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
+    pw.add_argument(
+        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
+    )
+    pw.add_argument(
+        "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
+    )
     pw.set_defaults(handler=_cmd_backtest_walk_forward)
 
     # ── optimize ──

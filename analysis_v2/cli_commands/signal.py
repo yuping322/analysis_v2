@@ -8,7 +8,7 @@ import sys
 
 import pandas as pd
 
-from ._utils import _print_table
+from analysis_v2.factor_compute.cli._utils import _print_table
 
 logger = logging.getLogger(__name__)
 

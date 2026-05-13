@@ -82,13 +82,33 @@ TEMP_GA_OUTPUT_DIR = TEMP_GA_BATCH_DIR  # alias for backward compatibility
 TEMP_CHAMPIONS_DIR = TEMP_MINING_DIR / "champions"
 
 # ML 实验目录（v2/v3 版本）
-TEMP_ML_DIR = TEMP_DIR / "ml"
 TEMP_ML_V2_DIR = TEMP_ML_DIR / "v2"
 TEMP_ML_V3_DIR = TEMP_ML_DIR / "v3"
 
-# ML v2 研究子目录
+# 数据质量与验证
+TEMP_QA_DIR = TEMP_DIR / "qa"
+TEMP_VALIDATION_DIR = TEMP_DIR / "validation"
+TEMP_COMPARE_DIR = TEMP_DIR / "compare"
+TEMP_IC_ANALYSIS_DIR = TEMP_DIR / "ic_analysis"
+
+# 因子回测与评估
+TEMP_BACKTEST_CHAMPIONS_DIR = TEMP_DIR / "backtest_champions"
+TEMP_MINE_EVAL_DIR = TEMP_DIR / "mine_eval"
+TEMP_FACTOR_VERIFICATION_DIR = TEMP_DIR / "factor_verification"
+TEMP_FACTORS_2020_2024_DIR = TEMP_DIR / "factors_2020_2024"
+TEMP_WALK_FORWARD_DIR = TEMP_DIR / "walk_forward"
+
+# ML 实验目录
+TEMP_ML_ENSEMBLE_DIR = TEMP_DIR / "ml_ensemble"
+TEMP_ML_FACTOR_DAILY_DIR = TEMP_DIR / "ml_factor_daily"
 TEMP_ML_V2_RESEARCH_DIR = TEMP_ML_V2_DIR / "research"
 TEMP_ML_V2_RULE_SEARCH_DIR = TEMP_ML_V2_DIR / "rule_search"
+
+# 挖掘结果目录
+TEMP_MINING_RESULTS_V5_DIR = TEMP_DIR / "mining_v5"
+
+# 因子组合配置
+TEMP_PROFILES_DIR = TEMP_DIR / "profiles"
 
 # 稳定数据目录（正式数据）
 ML_DATA_DIR = CACHE_DIR / "ml_data"
@@ -735,6 +755,19 @@ __all__ = [
     "TEMP_ML_V3_DIR",
     "TEMP_ML_V2_RESEARCH_DIR",
     "TEMP_ML_V2_RULE_SEARCH_DIR",
+    "TEMP_QA_DIR",
+    "TEMP_VALIDATION_DIR",
+    "TEMP_COMPARE_DIR",
+    "TEMP_IC_ANALYSIS_DIR",
+    "TEMP_BACKTEST_CHAMPIONS_DIR",
+    "TEMP_MINE_EVAL_DIR",
+    "TEMP_FACTOR_VERIFICATION_DIR",
+    "TEMP_FACTORS_2020_2024_DIR",
+    "TEMP_WALK_FORWARD_DIR",
+    "TEMP_ML_ENSEMBLE_DIR",
+    "TEMP_ML_FACTOR_DAILY_DIR",
+    "TEMP_MINING_RESULTS_V5_DIR",
+    "TEMP_PROFILES_DIR",
     "OUTPUT_DIR",
     "EVALUATION_DIR",
     "ALL_SYMBOLS_FILE",

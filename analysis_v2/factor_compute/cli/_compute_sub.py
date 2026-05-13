@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import argparse
 
-from analysis_v2.cli_commands._utils import _to_human, _to_json
+from analysis_v2.factor_compute.cli._utils import _to_human, _to_json
 
 
 def _cmd_series(args: argparse.Namespace) -> int:
-    from analysis_v2.cli_commands._utils import read_single_factor
+    from analysis_v2.factor_compute.cli._utils import read_single_factor
     from analysis_v2.data.router import set_default_timeout
 
     if hasattr(args, "timeout") and args.timeout:
@@ -22,7 +22,7 @@ def _cmd_series(args: argparse.Namespace) -> int:
 
 
 def _cmd_api(args: argparse.Namespace) -> int:
-    from analysis_v2.cli_commands._utils import read_factors_by_api
+    from analysis_v2.factor_compute.cli._utils import read_factors_by_api
 
     symbols = [s.strip() for s in args.symbols.split(",")]
     factors = [f.strip() for f in args.factors.split(",")]

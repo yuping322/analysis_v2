@@ -846,7 +846,8 @@ def run_batch_backfill(
         fp = output_cache_dir / d[:4] / d / "factors.parquet"
         if fp.exists():
             try:
-                cols = set(pq.read_schema(str(fp)).names)
+                pf = pq.ParquetFile(str(fp))
+                cols = set(pf.schema.names)
                 has_raw = any(c.startswith("raw_") for c in cols)
                 f_cols = len(
                     [
@@ -855,7 +856,8 @@ def run_batch_backfill(
                         if c not in ("date", "symbol") and not c.startswith("raw_")
                     ]
                 )
-                if has_raw and f_cols >= 600:
+                row_count = pf.metadata.num_rows
+                if has_raw and f_cols >= 600 and row_count >= 900:
                     continue
             except Exception:
                 pass

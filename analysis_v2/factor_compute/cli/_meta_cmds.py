@@ -8,8 +8,8 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-# Shared helpers from cli_commands/_utils.py
-from analysis_v2.cli_commands._utils import (
+# Shared helpers from factor_compute/cli/_utils.py
+from analysis_v2.factor_compute.cli._utils import (
     _display_width,
     _print_table,
     _to_human,
@@ -83,9 +83,9 @@ def _cmd_cache(args: argparse.Namespace) -> int:
                 print("No cached data")
                 return 0
             if args.json:
-                from analysis_v2.cli_commands._utils import read_cached_factors
+                from analysis_v2.factor_compute.cli._utils import read_cached_factors
             else:
-                from analysis_v2.cli_commands._utils import read_cached_factors
+                from analysis_v2.factor_compute.cli._utils import read_cached_factors
 
                 print(
                     f"\nCache: {FACTOR_CACHE_DIR}  Dates: {len(df)}  "
@@ -94,7 +94,7 @@ def _cmd_cache(args: argparse.Namespace) -> int:
                 _print_table(df)
             return 0
 
-        from analysis_v2.cli_commands._utils import (
+        from analysis_v2.factor_compute.cli._utils import (
             read_cached_factors,
             read_cached_range,
         )
@@ -127,7 +127,7 @@ def _cmd_cache(args: argparse.Namespace) -> int:
 
 
 def _cmd_series(args: argparse.Namespace) -> int:
-    from analysis_v2.cli_commands._utils import read_single_factor
+    from analysis_v2.factor_compute.cli._utils import read_single_factor
     from analysis_v2.data.router import set_default_timeout
 
     if hasattr(args, "timeout") and args.timeout:
@@ -144,7 +144,7 @@ def _cmd_series(args: argparse.Namespace) -> int:
 
 
 def _cmd_api(args: argparse.Namespace) -> int:
-    from analysis_v2.cli_commands._utils import read_factors_by_api
+    from analysis_v2.factor_compute.cli._utils import read_factors_by_api
 
     symbols = [s.strip() for s in args.symbols.split(",")]
     factors = [f.strip() for f in args.factors.split(",")]

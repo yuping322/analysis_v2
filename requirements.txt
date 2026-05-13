@@ -18,3 +18,6 @@ pydantic-settings>=2.0.0
 # 可选依赖
 # ta>=0.10.0         # 纯 Python 技术分析库，40+ 指标
 # jk2bt>=0.1.0       # 数据源适配器
+
+# 数据源
+efinance>=0.5.0
