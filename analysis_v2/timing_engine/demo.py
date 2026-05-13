@@ -61,6 +61,11 @@ def run_demo(mode: str = "auto", duration: int = 30):
 
     bar_builder.on_bar_completed = on_bar
 
+    # --- Handle mode: sim mode should skip TDX connection ---
+    if mode == "sim":
+        print("🎯 Running in simulation mode (no TDX connection)...")
+        return _run_simulation(bar_builder, tick_buffer, duration=duration)
+
     # --- Data source ---
     print("🚀 Initializing realtime data source...")
     ds = DataSourceContext.create_realtime_source(

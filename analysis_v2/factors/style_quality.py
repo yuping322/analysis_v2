@@ -2406,56 +2406,6 @@ class LongTermDebtToAssetRatioQualityFactor(FactorBase):
         return _apply_filter(result, end_date, **kwargs)
 
 
-class MarginStabilityFactor(FactorBase):
-    name = "margin_stability"
-    category = "quality"
-    description = "盈利能力稳定性 = mean(GM) / std(GM); GM为过去8年毛利率ttm"
-    detail = (
-        "数据来源：从 self.data_source 获取利润表季度数据 (table='income', period='quarterly')\n"
-        "构造/计算方法：\n"
-        "1. 毛利率(TTM) = (Revenue_TTM - Cost_TTM) / Revenue_TTM\n"
-        "2. 滚动窗口 = 32期（约8年）\n"
-        "3. 均值 = Mean(GM_TTM) over window=32, min_periods=16\n"
-        "4. 标准差 = Std(GM_TTM) over window=32, min_periods=16\n"
-        "5. Margin_Stability = 均值 / 标准差\n"
-        "公式：MarginStability = Mean(GMₜ₋₃₁:ₜ) / Std(GMₜ₋₃₁:ₜ)\n"
-        "经济含义：衡量企业毛利率的稳定程度，比值越高说明盈利能力越稳定\n"
-        "符号处理/解读：值越高说明毛利率波动越小，盈利质量越稳定；值越低说明盈利波动越大\n"
-        "缺失处理：数据不足8个季度时返回空 float Series\n"
-        "使用场景/局限：用于评估企业盈利的长期稳定性，适合周期性行业分析\n"
-    )
-
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        income = _normalize_income(income_raw)
-
-        if income.empty:
-            return pd.Series(dtype=float)
-
-        revenue = _get_revenue(income)
-        if revenue is None or "operating_cost" not in income.columns:
-            return pd.Series(dtype=float)
-
-        cost = income["operating_cost"].astype(float)
-        common_idx = revenue.index.intersection(cost.index)
-        if len(common_idx) < 8:
-            return pd.Series(dtype=float)
-
-        revenue = revenue.loc[common_idx]
-        cost = cost.loc[common_idx]
-
-        ttm_revenue = _calc_ttm(revenue)
-        ttm_cost = _calc_ttm(cost)
-        gm = safe_divide(ttm_revenue - ttm_cost, ttm_revenue)
-
-        mean_gm = gm.rolling(window=32, min_periods=16).mean()
-        std_gm = gm.rolling(window=32, min_periods=16).std()
-        result = safe_divide(mean_gm, std_gm)
-        return _apply_filter(result, end_date, **kwargs)
-
-
 @FactorRegistry.register(
     "maximum_margin",
     aliases=["maximum_margin", "最大盈利水平"],
@@ -2839,57 +2789,6 @@ class NetOperateCashFlowToTotalLiabilityFactor(FactorBase):
         return _apply_filter(result, end_date, **kwargs)
 
 
-class NetOperatingCashFlowCoverageFactor(FactorBase):
-    name = "net_operating_cash_flow_coverage"
-    category = "quality"
-    description = (
-        "净利润现金含量 = 经营活动产生的现金流量净额 / 归属于母公司所有者的净利润"
-    )
-    detail = (
-        "数据来源：从 self.data_source 获取现金流量表 (table='cashflow') 和利润表 (table='income') 季度数据\n"
-        "构造/计算方法：\n"
-        "1. 经营活动现金流量净额 = net_operate_cash_flow\n"
-        "2. 归母净利润 = net_profit_parent\n"
-        "3. 净利润现金含量 = 经营活动现金流量净额 / 归母净利润\n"
-        "公式：CFO_NP = NOCF / NetProfitParent\n"
-        "经济含义：衡量净利润的现金保障程度，反映盈利的现金实现水平\n"
-        "符号处理/解读：大于1说明净利润有充足的现金支撑，盈利质量高；小于1说明现金回收不足\n"
-        "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
-        "使用场景/局限：是盈利质量分析的核心指标之一\n"
-    )
-
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        cashflow_raw = self.data_source.get_financial(
-            symbol, table="cashflow", period="quarterly"
-        )
-        income_raw = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        cashflow = _normalize_cashflow(cashflow_raw)
-        income = _normalize_income(income_raw)
-
-        if cashflow.empty or income.empty:
-            return pd.Series(dtype=float)
-        if (
-            "net_operate_cash_flow" not in cashflow.columns
-            or "net_profit_parent" not in income.columns
-        ):
-            return pd.Series(dtype=float)
-
-        nocf = cashflow["net_operate_cash_flow"].astype(float)
-        net_profit_parent = income["net_profit_parent"].astype(float)
-
-        common_idx = nocf.index.intersection(net_profit_parent.index)
-        if len(common_idx) == 0:
-            return pd.Series(dtype=float)
-
-        nocf = nocf.loc[common_idx]
-        net_profit_parent = net_profit_parent.loc[common_idx]
-
-        result = safe_divide(nocf, net_profit_parent)
-        return _apply_filter(result, end_date, **kwargs)
-
-
 @FactorRegistry.register(
     "net_profit_ratio",
     aliases=["net_profit_ratio", "net_profit_margin"],
@@ -3026,44 +2925,6 @@ class OperatingCostToOperatingRevenueRatioFactor(FactorBase):
         ttm_cost = _calc_ttm(cost)
         ttm_revenue = _calc_ttm(revenue)
         result = safe_divide(ttm_cost, ttm_revenue)
-        return _apply_filter(result, end_date, **kwargs)
-
-
-class OperatingProfitGrowthRateFactor(FactorBase):
-    name = "operating_profit_growth_rate"
-    category = "quality"
-    description = "营业利润增长率 = (今年营业利润(TTM) / 去年营业利润(TTM)) - 1"
-    detail = (
-        "数据来源：从 self.data_source 获取利润表季度数据 (table='income', period='quarterly')\n"
-        "构造/计算方法：\n"
-        "1. TTM营业利润 = Σ最近4个季度营业利润，滚动求和\n"
-        "2. TTM营业利润(去年同期) = TTM营业利润.shift(4)\n"
-        "3. 营业利润增长率 = (TTM营业利润 / TTM营业利润去年同期) - 1\n"
-        "公式：OP_Growth = (OP_TTM / OP_TTM_YoY) - 1\n"
-        "经济含义：衡量企业核心经营利润的同比变化趋势\n"
-        "符号处理/解读：正值说明营业利润同比增长，经营状况改善；负值说明同比下滑\n"
-        "缺失处理：数据不足8个季度或财务字段不足时返回空 float Series\n"
-        "使用场景/局限：用于分析企业核心业务的增长趋势\n"
-    )
-
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        income = _normalize_income(income_raw)
-
-        if income.empty:
-            return pd.Series(dtype=float)
-        if "operating_profit" not in income.columns:
-            return pd.Series(dtype=float)
-
-        op = income["operating_profit"].astype(float)
-        if len(op) < 8:
-            return pd.Series(dtype=float)
-
-        ttm_op = _calc_ttm(op)
-        ttm_op_last_year = ttm_op.shift(4)
-        result = safe_divide(ttm_op, ttm_op_last_year) - 1
         return _apply_filter(result, end_date, **kwargs)
 
 
@@ -3937,7 +3798,6 @@ __all__ = [
     # 现金流类
     "CFOToEVFactor",
     "NetOperateCashFlowToOperateIncomeFactor",
-    "NetOperatingCashFlowCoverageFactor",
     "NetOperateCashFlowToNetDebtFactor",
     "NetOperateCashFlowToAssetFactor",
     "NetOperateCashFlowToTotalLiabilityFactor",
@@ -3972,7 +3832,6 @@ __all__ = [
     "GoodsServiceCashToOperatingRevenueTTMFactor",
     "CashToCurrentLiabilityFactor",
     "InvestIncomeAssociatesToTotalProfitFactor",
-    "OperatingProfitGrowthRateFactor",
     "LVGIFactor",
     "SGIFactor",
     "GMIFactor",
@@ -3981,6 +3840,5 @@ __all__ = [
     "ROETTM8YFactor",
     "ROATTM8YFactor",
     "DEGM8YFactor",
-    "MarginStabilityFactor",
     "MaximumMarginFactor",
 ]

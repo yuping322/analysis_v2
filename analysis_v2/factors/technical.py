@@ -1625,9 +1625,9 @@ class MACDCFactor(FactorBase):
         "   - EMA(12)ₜ = α₁₂ × Cₜ + (1-α₁₂) × EMA(12)ₜ₋₁，α₁₂ = 2/13\n"
         "   - EMA(26)ₜ = α₂₆ × Cₜ + (1-α₂₆) × EMA(26)ₜ₋₁，α₂₆ = 2/27\n"
         "2. 计算DEA：DEA = α₉ × DIFₜ + (1-α₉) × DEAₜ₋₁，α₉ = 2/10 = 0.2\n"
-        "3. 计算MACD柱：Hist = DIF - DEA\n"
+        "3. 计算MACD柱：Hist = (DIF - DEA) × 2\n"
         "4. 标准化：MACDC = Hist / Cₜ\n"
-        "公式：MACDC = (DIF - DEA) / Closeₜ\n"
+        "公式：MACDC = (DIF - DEA) × 2 / Closeₜ\n"
         "注：本实现 macd(df['close'])后取hist列除以df['close']"
     )
 

@@ -772,6 +772,7 @@ def run_batch_backfill(
     batch_size: int = 200,
     retries: int = 0,
     dry_run: bool = False,
+    output_dir: Path | None = None,
 ) -> dict:
     """Batch backfill — process symbols in batches to reduce memory usage.
 
@@ -788,6 +789,8 @@ def run_batch_backfill(
         Number of symbols per batch.
     dry_run : bool
         If True, only print what would be done without computing.
+    output_dir : Path, optional
+        Custom output directory for factors. Defaults to FACTOR_CACHE_DIR.
 
     Returns
     -------
@@ -817,6 +820,9 @@ def run_batch_backfill(
     start_date = _require_iso_date(start_date, "start_date")
     end_date = _require_iso_date(end_date, "end_date")
 
+    # Use custom output directory if provided
+    output_cache_dir = output_dir if output_dir is not None else FACTOR_CACHE_DIR
+
     con = duckdb.connect()
     try:
         path_glob = str(
@@ -837,7 +843,7 @@ def run_batch_backfill(
 
     todo = []
     for d in dates:
-        fp = FACTOR_CACHE_DIR / d[:4] / d / "factors.parquet"
+        fp = output_cache_dir / d[:4] / d / "factors.parquet"
         if fp.exists():
             try:
                 cols = set(pq.read_schema(str(fp)).names)
@@ -879,7 +885,7 @@ def run_batch_backfill(
     ]
 
     base_ds = _init_data_source(str(_BATCH_CACHE_DIR / "market_data"))
-    store = _FactorStore(FACTOR_CACHE_DIR)
+    store = _FactorStore(output_cache_dir)
     t_all = time.time()
 
     for bi, syms in enumerate(sym_batches):

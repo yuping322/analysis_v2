@@ -115,16 +115,9 @@ class SignalBase(ABC):
     @property
     def data_source(self) -> AbstractDataSource:
         if self._data_source is None:
-            import warnings
-
+            # Lazy import to avoid circular dependency
             from ..data.abstract_data_source import DataSourceContext
 
-            warnings.warn(
-                "SignalBase.data_source falling back to DataSourceContext. "
-                "Pass data_source explicitly via constructor.",
-                DeprecationWarning,
-                stacklevel=2,
-            )
             self._data_source = DataSourceContext.get_data_source()
         return self._data_source
 

@@ -295,3 +295,70 @@ def print_report(
     print(f"\n  {'=' * 70}")
     print(f"  Verdict: {'✅ PASS' if vote_result['hit_rate'] >= 0.55 else '❌ FAIL'}")
     print(f"  {'=' * 70}")
+
+
+if __name__ == "__main__":
+    import sys
+
+    from ..data.abstract_data_source import DataSourceContext
+    from ..timing_engine import TimingEngine
+
+    # Default parameters
+    train_dates = ["20260302", "20260303", "20260304", "20260305", "20260306"]
+    test_dates = ["20260407", "20260408", "20260409", "20260410", "20260413"]
+    signal_names = [
+        "ma_cross",
+        "macd_cross",
+        "golden_cross",
+        "volume_climax",
+    ]
+
+    if len(sys.argv) > 1:
+        if sys.argv[1] == "--help":
+            print("Usage: python -m analysis_v2.timing_engine.out_of_sample")
+            print(
+                "       python -m analysis_v2.timing_engine.out_of_sample <train_dates> <test_dates>"
+            )
+            sys.exit(0)
+        if len(sys.argv) > 2:
+            train_dates = sys.argv[1].split(",")
+            test_dates = sys.argv[2].split(",")
+
+    print("Out-of-sample signal validation")
+    print("=" * 70)
+    print("Phase 1: Calibrate on training data (March)")
+    print("Phase 2: Test on out-of-sample data (April)")
+    print("Phase 3: Combine signals via VotingAggregator")
+    print("=" * 70)
+
+    ds = DataSourceContext.get_data_source()
+    engine = TimingEngine(watchlist=["000001.SZ"])
+
+    print("\n📊 Collecting training data...")
+    train_events, train_bars = collect_data(
+        engine, ds, train_dates, signal_names, max_days=20
+    )
+
+    print("\n📊 Collecting test data...")
+    test_events, test_bars = collect_data(
+        engine, ds, test_dates, signal_names, max_days=20
+    )
+
+    if not train_events:
+        print(
+            "❌ No training events collected. Check date format (YYYYMMDD) and data availability."
+        )
+        sys.exit(1)
+
+    if not test_events:
+        print("❌ No test events collected.")
+        sys.exit(1)
+
+    print("\n📊 Running evaluation...")
+    train_result = run_evaluation(train_events, train_bars)
+    test_result = run_evaluation(test_events, test_bars)
+
+    print("\n📊 Running voting evaluation...")
+    vote_result = run_voting_evaluation(train_events, train_bars)
+
+    print_report(train_result, test_result, vote_result, train_events, test_events)

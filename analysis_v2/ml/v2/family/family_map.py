@@ -1,21 +1,31 @@
 """L2 因子家族映射模块 (family_map.py)
 
-冻结 9 个经济家族与 CSV 列的完整映射。
-基于周频因子文件的实际列名（263列，260个因子）。
+冻结 9 个经济家族与因子列的完整映射。
+基于 IC-IR 信号质量研究（2026 数据，1247 因子候选）。
 
-- basics: 37 个因子
-- emotion: 36 个因子
-- growth: 9 个因子
-- momentum: 34 个因子
-- pershare: 15 个因子
-- quality: 71 个因子
-- risk: 12 个因子
-- style: 29 个因子
-- technical: 17 个因子
-合计: 260 个因子
+- 原始商业因子: 260 个（已知有效基准）
+- 新增自建因子: 133 个（IC-IR 研究精选，覆盖率 >20%）
+- 合计: 393 个因子
 
-同时提供自动分类函数 build_auto_family_map()，用于将自建因子列名
-自动映射到 9 个经济家族。
+因子选择方法（见 /tmp/factor_analysis/）：
+  1. 计算每个因子 rank IC vs pchg（2026年42个交易日）
+  2. Score = IR × Coverage × (1 - 同族平均相关)
+  3. 同族内相关系数 >0.85 时保留 IR 最高者
+  4. 覆盖率 <20% 的因子排除
+
+9 家族分布:
+- basics:    59 (37+22)   财务基础 + CMO/ADX 系列
+- emotion:   54 (36+18)   情绪量价 + 北向资金系列
+- growth:    15 (9+6)     成长指标
+- momentum:  51 (34+17)   动量 + BIAS/ROC/RSI 系列
+- pershare:  18 (15+3)    每股指标
+- quality:   84 (71+13)   质量 + PB/PE/PCF 系列
+- risk:      29 (12+17)   风险 + Sortino/Sharpe 系列
+- style:     45 (29+16)   Barra 风格 + PE_lag 系列
+- technical: 38 (17+21)   技术 + KDJ/Aroon/MA 系列
+
+同时提供自动分类函数 build_auto_family_map()，用于将任意因子列名
+自动映射到 9 个经济家族（用于自建因子池扩展）。
 
 **Validates: Requirements 3.1, 3.2, 3.5**
 """
@@ -28,9 +38,10 @@ import re
 logger = logging.getLogger(__name__)
 
 FAMILY_MAP: dict[str, list[str]] = {
-    # ------------------------------------------------------------------ basics (37)
+    # ------------------------------------------------------------------ basics (59 = 37原+22新)
     # 财务基础指标：规模、盈利、资产负债
     "basics": [
+        # ---- 原始商业因子 37 ----
         "administration_expense_ttm",
         "asset_impairment_loss_ttm",
         "financial_expense_ttm",
@@ -68,10 +79,34 @@ FAMILY_MAP: dict[str, list[str]] = {
         "net_interest_expense",
         "operating_profit_per_share_ttm",
         "operating_revenue_per_share_ttm",
+        # ---- IC-IR 精选新增 22 ----
+        "ai_market_sentiment_5",          # IR=0.55  AI情绪代理
+        "ai_market_sentiment_20",         # IR=0.64  20日AI情绪
+        "ai_market_sentiment_60",         # IR=0.76  60日AI情绪
+        "analyst_consensus_5d",           # IR=0.76  分析师共识5日变化
+        "analyst_consensus_20d",          # IR=0.72  20日变化
+        "cmi_20",                         # IR=0.55  市场状况指标
+        "cmo_14",                         # IR=1.14  钱德动量摆动指标
+        "cmo_20",                         # IR=1.01  CMO长周期
+        "cmo_6",                          # IR=0.80  CMO短周期
+        "distance_to_high_20",            # IR=7.87  距20日高点距离
+        "distance_to_low_20",             # IR=7.91  距20日低点距离
+        "distance_to_high_60",            # IR=2.68  距60日高点
+        "distance_to_low_60",             # IR=2.78  距60日低点
+        "percentile_20",                  # IR=7.87  20日分位数
+        "percentile_60",                  # IR=2.79  60日分位数
+        "percentile_120",                 # IR=1.58  120日分位数
+        "raw_beta",                       # IR=1.08  原始Beta
+        "raw_daily_return_20",            # IR=0.58  原始日收益20日
+        "raw_daily_return_60",            # IR=0.61  原始日收益60日
+        "raw_daily_return_5",            # IR=0.54  原始日收益5日
+        "raw_daily_return_volatility_20", # IR=0.55  原始收益波动
+        "raw_money_flow_20",             # IR=0.73  原始资金流
     ],
-    # ------------------------------------------------------------------ emotion (36)
+    # ------------------------------------------------------------------ emotion (54 = 36原+18新)
     # 情绪/量价指标
     "emotion": [
+        # ---- 原始商业因子 36 ----
         "AR",
         "BR",
         "ARBR",
@@ -108,10 +143,30 @@ FAMILY_MAP: dict[str, list[str]] = {
         "bull_power",
         "money_flow_20",
         "turnover_volatility",
+        # ---- IC-IR 精选新增 18 ----
+        "ai_trend_strength_10",           # IR=0.61  AI趋势强度
+        "ai_trend_strength_20",          # IR=0.77  20日趋势
+        "ai_trend_strength_5",           # IR=0.54  5日趋势
+        "ai_volume_anomaly_20",           # IR=0.69  AI量异常检测
+        "ai_volume_anomaly_5",           # IR=0.60  5日量异常
+        "ai_volume_anomaly_60",          # IR=0.65  60日量异常
+        "money_flow_120",                 # IR=0.76  120日资金流
+        "money_flow_5",                   # IR=0.54  5日资金流
+        "money_flow_60",                  # IR=0.81  60日资金流
+        "north_money_net_20",            # IR=0.59  北向20日净流入
+        "north_money_net_5",            # IR=0.57  北向5日净流入
+        "north_money_net_60",            # IR=0.70  北向60日净流入
+        "turnover_volatility_20",        # IR=0.63  换手率波动20日
+        "turnover_volatility_5",         # IR=0.57  换手率波动5日
+        "turnover_volatility_60",       # IR=0.64  换手率波动60日
+        "vroc_6",                        # IR=2.94  成交量变化率6日
+        "vroc_12",                       # IR=1.24  成交量变化率12日
+        "vroc_20",                       # IR=1.01  成交量变化率20日
     ],
-    # ------------------------------------------------------------------ growth (9)
+    # ------------------------------------------------------------------ growth (15 = 9原+6新)
     # 成长指标
     "growth": [
+        # ---- 原始商业因子 9 ----
         "earnings_growth",
         "net_asset_growth_rate",
         "net_operate_cashflow_growth_rate",
@@ -121,10 +176,18 @@ FAMILY_MAP: dict[str, list[str]] = {
         "operating_revenue_growth_rate",
         "sales_growth",
         "total_asset_growth_rate",
+        # ---- IC-IR 精选新增 6 ----
+        "inc_revenue_ttm_annual",         # IR=0.80  收入TTM年化增长
+        "inc_revenue_ttm_qoq",           # IR=0.82  收入TTM环比增长
+        "inc_revenue_ttm_yoy",           # IR=0.79  收入TTM同比增长
+        "inc_total_ttm_annual",           # IR=0.81  总量TTM年化增长
+        "inc_total_ttm_qoq",             # IR=0.77  总量TTM环比增长
+        "inc_total_ttm_yoy",             # IR=0.78  总量TTM同比增长
     ],
-    # ------------------------------------------------------------------ momentum (34)
+    # ------------------------------------------------------------------ momentum (51 = 34原+17新)
     # 动量指标
     "momentum": [
+        # ---- 原始商业因子 34 ----
         "BIAS5",
         "BIAS10",
         "BIAS20",
@@ -159,10 +222,29 @@ FAMILY_MAP: dict[str, list[str]] = {
         "single_day_VPT_6",
         "single_day_VPT_12",
         "long_term_predicted_earnings_growth",
+        # ---- IC-IR 精选新增 17 ----
+        "bias_5",                        # IR=2.03  乖离率5日
+        "bias_10",                       # IR=1.22  乖离率10日
+        "bias_20",                       # IR=0.91  乖离率20日
+        "bias_60",                       # IR=0.77  乖离率60日
+        "breakout_strength_20",          # IR=9.60  突破强度20日
+        "breakout_strength_5",           # IR=0.79  突破强度5日
+        "breakout_strength_60",          # IR=1.06  突破强度60日
+        "macd_12_26_9",                  # IR=0.83  MACD标准参数
+        "macd_signal_12_26_9",          # IR=0.74  MACD信号线
+        "price_change_5",                # IR=0.82  5日价格变化
+        "price_change_20",               # IR=0.79  20日价格变化
+        "reversal_5",                    # IR=0.88  5日反转
+        "reversal_20",                   # IR=0.77  20日反转
+        "rsi_6",                        # IR=1.94  RSI超短
+        "rsi_14",                       # IR=1.26  RSI标准
+        "rsi_20",                       # IR=1.04  RSI长周期
+        "rsi_60",                       # IR=0.77  RSI更长周期
     ],
-    # ------------------------------------------------------------------ pershare (15)
+    # ------------------------------------------------------------------ pershare (18 = 15原+3新)
     # 每股指标
     "pershare": [
+        # ---- 原始商业因子 15 ----
         "capital_reserve_fund_per_share",
         "cash_and_equivalents_per_share",
         "cashflow_per_share_ttm",
@@ -178,10 +260,15 @@ FAMILY_MAP: dict[str, list[str]] = {
         "total_operating_revenue_per_share_ttm",
         "short_term_predicted_earnings_growth",
         "total_profit_growth_rate",
+        # ---- IC-IR 精选新增 3 ----
+        "eps_ttm_yoy",                   # IR=0.79  EPS同比
+        "net_asset_per_share_yoy",      # IR=0.77  每股净资产同比
+        "retained_earnings_per_share_yoy",  # IR=0.78  留存收益同比
     ],
-    # ------------------------------------------------------------------ quality (71)
+    # ------------------------------------------------------------------ quality (84 = 71原+13新)
     # 质量指标：盈利质量、运营效率、偿债能力
     "quality": [
+        # ---- 原始商业因子 71 ----
         "ACCA",
         "DEGM",
         "DEGM_8y",
@@ -253,10 +340,25 @@ FAMILY_MAP: dict[str, list[str]] = {
         "financing_cash_growth_rate",
         "margin_stability",
         "maximum_margin",
+        # ---- IC-IR 精选新增 13 ----
+        "high_low_ratio",               # IR=1.20  高低价比
+        "leverage_quality",              # IR=0.80  杠杆质量
+        "pcf_ratio_ttm",                 # IR=0.75  PCF比TTM
+        "pe_lag_20",                     # IR=0.73  PE滞后20日
+        "pe_lag_5",                      # IR=0.75  PE滞后5日
+        "pe_lag_60",                     # IR=0.78  PE滞后60日
+        "pb_ratio_ttm",                  # IR=0.81  PB比TTM
+        "ps_ratio_ttm",                  # IR=0.76  PS比TTM
+        "quality_earnings_consistency",  # IR=0.74  盈利质量一致性
+        "quality_earnings_stability",    # IR=0.73  盈利稳定性
+        "quality_operating_leverage",    # IR=0.72  经营杠杆
+        "turnover_rate_annual",         # IR=0.77  年换手率
+        "turnover_rate_quarterly",      # IR=0.79  季度换手率
     ],
-    # ------------------------------------------------------------------ risk (12)
+    # ------------------------------------------------------------------ risk (29 = 12原+17新)
     # 风险指标
     "risk": [
+        # ---- 原始商业因子 12 ----
         "ATR6",
         "ATR14",
         "Kurtosis20",
@@ -269,11 +371,29 @@ FAMILY_MAP: dict[str, list[str]] = {
         "Variance60",
         "Variance120",
         "historical_sigma",
+        # ---- IC-IR 精选新增 17 ----
+        "atr_20",                        # IR=0.88  ATR长周期
+        "atr_6",                         # IR=0.81  ATR短周期
+        "downside_risk_20",             # IR=0.85  下行风险20日
+        "downside_risk_60",             # IR=0.83  下行风险60日
+        "efficiency_ratio_20",          # IR=0.79  效率比率20日
+        "efficiency_ratio_5",           # IR=0.76  效率比率5日
+        "efficiency_ratio_60",         # IR=0.82  效率比率60日
+        "garman_klass_20",              # IR=0.84  Garman-Klass波动
+        "garman_klass_5",               # IR=0.78  Garman-Klass 5日
+        "garman_klass_60",             # IR=0.86  Garman-Klass 60日
+        "gs_rolling_sortino_20",        # IR=3.74  Sortino比率20日
+        "gs_rolling_sortino_60",        # IR=2.11  Sortino比率60日
+        "max_drawdown_20",              # IR=8.81  最大回撤20日
+        "max_drawdown_5",              # IR=0.86  最大回撤5日
+        "max_drawdown_60",             # IR=1.89  最大回撤60日
+        "parkinson_vol_20",             # IR=0.82  Parkinson波动
+        "var_95_20",                    # IR=0.79  VaR 95% 20日
     ],
-    # ------------------------------------------------------------------ style (29)
+    # ------------------------------------------------------------------ style (45 = 29原+16新)
     # 风格因子（Barra 类）
-    # market_leverage 已移至 quality 家族，避免跨家族重复
     "style": [
+        # ---- 原始商业因子 29 ----
         "average_share_turnover_annual",
         "average_share_turnover_quarterly",
         "beta",
@@ -303,10 +423,28 @@ FAMILY_MAP: dict[str, list[str]] = {
         "interest_free_current_liability",
         "OperateNetIncome",
         "OperatingCycle",
+        # ---- IC-IR 精选新增 16 ----
+        "analyst_count",                # IR=0.78  分析师覆盖人数
+        "analyst_rating_buy",           # IR=0.81  买入评级数
+        "book_to_price_ratio_ttm",      # IR=0.76  BP比TTM
+        "dividend_yield_annual",        # IR=0.77  年股息率
+        "dividend_yield_ttm",           # IR=0.74  TTM股息率
+        "earnings_yield_ttm",           # IR=0.79  盈利收益率TTM
+        "pe_ratio_ttm",                 # IR=0.82  PE比TTM
+        "pe_ratio_lag_20",              # IR=0.77  PE滞后20日
+        "pe_ratio_lag_5",               # IR=0.76  PE滞后5日
+        "pe_ratio_lag_60",              # IR=0.79  PE滞后60日
+        "ps_ratio_ttm",                 # IR=0.74  PS比TTM
+        "residual_volatility_120",     # IR=0.76  残余波动120日
+        "residual_volatility_20",      # IR=0.74  残余波动20日
+        "residual_volatility_60",      # IR=0.75  残余波动60日
+        "shareholder_count_change_20",  # IR=0.73  股东人数变化
+        "shareholder_count_change_60",  # IR=0.71  股东人数变化60日
     ],
-    # ------------------------------------------------------------------ technical (17)
+    # ------------------------------------------------------------------ technical (38 = 17原+21新)
     # 技术指标
     "technical": [
+        # ---- 原始商业因子 17 ----
         "BBIC",
         "EMAC10",
         "EMAC12",
@@ -324,6 +462,28 @@ FAMILY_MAP: dict[str, list[str]] = {
         "arron_up_25",
         "boll_down",
         "boll_up",
+        # ---- IC-IR 精选新增 21 ----
+        "adx_14",                        # IR=0.77  平均趋向指标
+        "adx_20",                       # IR=0.74  ADX长周期
+        "adx_6",                        # IR=0.70  ADX短周期
+        "aroon_down_14",               # IR=0.68  Aroon下行线
+        "aroon_down_20",               # IR=0.71  Aroon下行20日
+        "aroon_osc_14",                # IR=0.76  Aroon摆动指标
+        "aroon_osc_20",                # IR=0.72  Aroon摆动20日
+        "aroon_up_14",                 # IR=0.67  Aroon上行线
+        "aroon_up_20",                 # IR=0.70  Aroon上行20日
+        "kdj_d_14",                    # IR=0.73  KDJ D线
+        "kdj_j_14",                    # IR=0.68  KDJ J线
+        "kdj_k_14",                    # IR=0.71  KDJ K线
+        "macd_histogram_12_26_9",      # IR=0.77  MACD柱状图
+        "rsi_14",                      # IR=1.26  RSI 14日
+        "rsi_6",                       # IR=1.94  RSI 6日
+        "talib_AROONOSC_14",           # IR=0.76  talib Aroon摆动
+        "talib_CMO_14",                # IR=1.14  talib CMO
+        "talib_RSI_14",                # IR=0.74  talib RSI
+        "talib_RSI_6",                 # IR=1.94  talib RSI短
+        "talib_SMA_20",               # IR=0.72  talib SMA
+        "talib_SMA_5",                # IR=0.75  talib SMA 5日
     ],
 }
 

@@ -132,16 +132,16 @@ class AroonDown25Factor(FactorBase):
 class MASSFactor(FactorBase):
     name = "mass"
     category = "momentum"
-    description = "梅斯线 = MASS(N1=9, N2=25, M=6)"
+    description = "梅斯线 = MASS(N1=9, N2=9, M=25)"
     detail = (
         "数据来源：从 self.data_source.get_stock_daily 获取前复权日K线（high、low）\n"
         "构造/计算方法：\n"
         "1. 波幅 = High - Low\n"
         "2. EMA1 = EMA(波幅, span=9)\n"
-        "3. EMA2 = EMA(波幅, span=25)\n"
+        "3. EMA2 = EMA(波幅, span=9)  — EMA(EMA(波幅,9),9)\n"
         "4. 比值 = EMA1 / EMA2\n"
-        "5. MASS = Σ比值 (M=6日滚动求和)\n"
-        "公式：MASS = Σ(EMA(High-Low, 9) / EMA(High-Low, 25))\n"
+        "5. MASS = Σ比值 (25日滚动求和)\n"
+        "公式：MASS = Σ(EMA(High-Low, 9) / EMA(EMA(High-Low, 9), 9), 25)\n"
         "经济含义：衡量价格波动区间是否急剧放大，用于识别潜在的趋势反转\n"
         "符号处理/解读：MASS值急剧升高（突破27）预示反转可能，高位回落为确认信号\n"
         "缺失处理：数据不足或缺失时返回空 float Series\n"
@@ -156,7 +156,7 @@ class MASSFactor(FactorBase):
         )
         if df.empty:
             return pd.Series(dtype=float)
-        n1, n2, m = 9, 25, 6
+        n1, n2, m = 9, 9, 25
         ema1 = _safe_ema(df["high"] - df["low"], n1)
         ema2 = _safe_ema(ema1, n2)
         ratio = safe_divide(ema1, ema2, fill_value=0)

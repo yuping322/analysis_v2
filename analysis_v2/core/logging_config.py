@@ -73,12 +73,7 @@ def _suppress_noise() -> None:
 
     不做全局 filterwarnings('ignore')，避免吞掉有意义的新增 DeprecationWarning。
     """
-    # 1. signals 模块的 DeprecationWarning（SignalBase.data_source 回退）
-    warnings.filterwarnings(
-        "ignore",
-        message="SignalBase.data_source falling back to DataSourceContext",
-        category=DeprecationWarning,
-    )
+    # 1. signals 模块的 DeprecationWarning（已移除，直接使用 DataSourceContext）
 
     # 2. 外部库噪音
     logging.getLogger("duckdb").setLevel(logging.WARNING)

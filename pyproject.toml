@@ -110,8 +110,8 @@ select = ["E", "F", "W", "C90", "I", "N", "UP", "YTT", "S", "BLE", "FBT", "B", "
 ignore = ["COM812", "ISC001", "RUF001", "RUF002", "RUF003"]
 
 [tool.ruff.lint.per-file-ignores]
-"__init__.py" = ["F401"]
-"tests/**/*" = ["S101", "PLR2004"]
+"__init__.py" = ["F401", "E402", "PLC0415"]
+"tests/**/*" = ["S101", "PLR2004", "ARG001", "E501", "RUF012", "I001", "F401", "PLC0415", "PERF203", "TRY300", "S110"]
 
 [tool.mypy]
 python_version = "3.10"

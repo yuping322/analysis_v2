@@ -71,12 +71,12 @@ except ModuleNotFoundError:
     logging.getLogger(__name__).debug(
         "numba not installed, trend_efficiency factors disabled"
     )
+# 商业源因子桥接（商业源命名 -> 现有因子映射）
+# 商业源对齐新增因子（财报比率、风险因子等走 individual 路径）
 # 信号强度因子（桥接 signals → factors）
 # AI-Gen 插件因子（从 CSV 读取预计算值）
 # 复合表达式因子（支持引用其他因子）
 # 冠军因子桥接（GA 挖掘因子自动注册到 FactorRegistry）
-# 商业源因子桥接（商业源命名 -> 现有因子映射）
-# 商业源对齐新增因子（财报比率、风险因子等走 individual 路径）
 from . import (
     ai_gen_factors,
     analyst,
@@ -86,7 +86,6 @@ from . import (
     compound,
     events,
     gs_quant_factors,
-    guosheng,
     industry,
     intraday,
     intraday_autocorr,
@@ -102,6 +101,9 @@ from . import (
 )
 
 commercial.register_all()
+
+# 国盛因子库（必须在 register_all() 之后导入，确保 guosheng_* 分类不被覆盖）
+from . import guosheng
 
 # 基类（对外暴露）
 from .base import FactorBase, FactorRegistry

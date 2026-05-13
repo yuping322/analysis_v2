@@ -127,14 +127,20 @@ class _ProxyFactor(FactorBase):
         # 直接从 registry 取底层因子对象，避免 proxy 自指导致无限递归
         # 情形：本 proxy 名为 "foo"，target_name 也为 "foo"，指向同名已有因子
         # 但若已有因子先于本 proxy 注册，registry.get(name) 会返回本 proxy 自身
-        target = FactorRegistry.get(self.target_name)
+        try:
+            target = FactorRegistry.get(self.target_name)
+        except ValueError:
+            target = None
         if target is None or getattr(target, "name", None) == self.name:
             # 自指：同名已有因子被本 proxy 覆盖，查找原始实现
             all_cats = FactorRegistry.list_categories()
             for cat in all_cats:
                 for candidate in FactorRegistry.list_factors(category=cat):
                     if candidate == self.target_name:
-                        cand = FactorRegistry.get(candidate)
+                        try:
+                            cand = FactorRegistry.get(candidate)
+                        except ValueError:
+                            continue
                         if cand is not self and not isinstance(cand, _ProxyFactor):
                             target = cand
                             break
@@ -1380,7 +1386,7 @@ class _AssetTurnoverProxy(_ProxyFactor):
     def __init__(self):
         super().__init__(
             name="asset_turnover",
-            target_name="asset_turnover",
+            target_name="asset_turnover_ttm",
             category="guosheng_quality",
             description="营业收入 TTM / 平均总资产（guosheng 版）",
         )
@@ -1550,10 +1556,16 @@ class _Mom1yProxy(_ProxyFactor):
     """1 年期收益率（别名指向 momentum 或 Price1Y）"""
 
     def __init__(self):
-        target = FactorRegistry.get("momentum")
-        if target is None:
-            target = FactorRegistry.get("Price1Y")
-        target_name = target.name if target else "momentum"
+        # Resolve target name dynamically (registry state varies after clear/reload)
+        for _candidate in ("momentum", "Price1Y"):
+            try:
+                target = FactorRegistry.get(_candidate)
+                target_name = target.name
+                break
+            except ValueError:
+                continue
+        else:
+            target_name = "momentum"
         super().__init__(
             name="mom_1y",
             target_name=target_name,

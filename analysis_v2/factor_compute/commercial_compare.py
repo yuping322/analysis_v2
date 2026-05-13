@@ -860,14 +860,15 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
         if our_name in cols and comm_name not in cols:
             cols[comm_name] = cols[our_name]
 
-    boll_mid = cols.get("boll")
-    if boll_mid is not None:
-        cols["boll_up_ratio"] = cols.get("boll_up", boll_mid) / daily["close"].replace(
-            0, np.nan
-        )
-        cols["boll_down_ratio"] = cols.get("boll_down", boll_mid) / daily[
-            "close"
-        ].replace(0, np.nan)
+    # boll_up / boll_down are already ratio-to-close from batch_compute.py (compute_boll).
+    # Do NOT divide again by close (which would produce ~(ratio^2), totally wrong).
+    # boll_up_ratio and boll_down_ratio are simply boll_up and boll_down.
+    boll_up_val = cols.get("boll_up")
+    boll_down_val = cols.get("boll_down")
+    if boll_up_val is not None:
+        cols["boll_up_ratio"] = boll_up_val
+    if boll_down_val is not None:
+        cols["boll_down_ratio"] = boll_down_val
 
     result = pd.DataFrame(cols)
     result["date"] = pd.to_datetime(result["date"]).dt.strftime("%Y-%m-%d")

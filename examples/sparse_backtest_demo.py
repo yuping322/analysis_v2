@@ -22,6 +22,7 @@ from analysis_v2.backtesting.sparse_signal import (
     csv_signal_backtest,
     read_strategy_csvs,
 )
+from analysis_v2.core.config import TEMP_DIR
 from analysis_v2.core.schemas import TABLES
 from analysis_v2.data.storage import StorageDataSource
 
@@ -30,7 +31,8 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-CSV_DIR = ROOT / "data_cache" / "ml" / "output" / "live"
+# Use config-based path instead of hardcoded path
+CSV_DIR = TEMP_DIR / "output" / "live"
 
 # ── 1. 读取信号 ───────────────────────────────────
 print("=" * 60)
@@ -104,7 +106,7 @@ print("=" * 60)
 
 result = csv_signal_backtest(
     ohlcv=ohlcv,
-    csv_dir=CSV_DIR,
+    csv_dir=str(CSV_DIR),
     pattern="strategy_C_smallcap10_*.csv",
     initial_capital=1_000_000,
     commission=0.0003,
