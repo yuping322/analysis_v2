@@ -7,6 +7,13 @@ Submodules:
     trust       — Source reliability and trust matrix
     report      — Markdown report writers
     symbols     — Symbol utilities
+    scoring     — Five-dimension quality scoring
+    spot_check  — Random spot check functions
+    scan        — DuckDB null-rate scanning
+    compare     — Multi-source cross comparison CLI
+    validation  — Scheduled validation (daily/weekly/trust-matrix)
+    verify      — Cache coverage analysis + API cross validation
+    coverage    — Per-table column coverage checking
 """
 
 from __future__ import annotations
@@ -19,13 +26,33 @@ from .comparator import (
     FieldRule,
     compare_sources,
 )
+from .compare import compare_sources_cli, print_summary, run_compare
 from .consistency import (
     ANCHOR_DATES,
     check_historical_consistency,
     check_timeseries_correlation,
 )
+from .coverage import ALL_TABLES, TABLES, TABLES_EXTRA, check_table, report as coverage_report
 from .report import write_report_to_md, write_spot_check_report
+from .scan import print_report, scan_table
+from .scoring import (
+    generate_quality_report,
+    score_accuracy,
+    score_availability,
+    score_completeness,
+    score_consistency,
+    score_freshness,
+)
 from .sources import FetchResult, available_sources, create_source, fetch_from_sources
+from .spot_check import (
+    run_spot_check,
+    spot_check_daily,
+    spot_check_extreme_symbols,
+    spot_check_finance,
+    spot_check_index_coverage,
+    spot_check_timeseries_completeness,
+    spot_check_valuation,
+)
 from .symbols import get_all_stock_symbols, get_index_constituents, get_random_symbols
 from .trust import (
     TRUST_DATA_TYPES,
@@ -36,31 +63,70 @@ from .trust import (
     get_source_reliability,
     grade_from_score,
 )
+from .validation import run_validation
+from .verify import (
+    ALL_FIELDS,
+    TABLE_DIRS,
+    TABLE_LABELS,
+    CacheSource,
+    cross_validate_api,
+    run_verify_data_quality,
+)
 
 __all__ = [
     "ALL_CONFIGS",
+    "ALL_FIELDS",
+    "ALL_TABLES",
     "ANCHOR_DATES",
-    "TRUST_DATA_TYPES",
-    "TRUST_GRADE_MAP",
+    "CacheSource",
     "ComparisonConfig",
     "ComparisonSummary",
     "Discrepancy",
     "FetchResult",
     "FieldRule",
+    "TABLES",
+    "TABLES_EXTRA",
+    "TABLE_DIRS",
+    "TABLE_LABELS",
+    "TRUST_DATA_TYPES",
+    "TRUST_GRADE_MAP",
     "available_sources",
     "check_historical_consistency",
     "check_source_warnings",
+    "check_table",
     "check_timeseries_correlation",
     "compare_sources",
+    "compare_sources_cli",
+    "coverage_report",
     "create_source",
+    "cross_validate_api",
     "fetch_from_sources",
     "format_trust_matrix",
+    "generate_quality_report",
     "generate_trust_matrix",
     "get_all_stock_symbols",
     "get_index_constituents",
     "get_random_symbols",
     "get_source_reliability",
     "grade_from_score",
+    "print_report",
+    "print_summary",
+    "run_compare",
+    "run_spot_check",
+    "run_validation",
+    "run_verify_data_quality",
+    "scan_table",
+    "score_accuracy",
+    "score_availability",
+    "score_completeness",
+    "score_consistency",
+    "score_freshness",
+    "spot_check_daily",
+    "spot_check_extreme_symbols",
+    "spot_check_finance",
+    "spot_check_index_coverage",
+    "spot_check_timeseries_completeness",
+    "spot_check_valuation",
     "write_report_to_md",
     "write_spot_check_report",
 ]

@@ -6,17 +6,11 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from analysis_v2.evaluation.data_quality import (
-    ALL_CONFIGS,
-    ComparisonSummary,
-    available_sources,
-    compare_sources,
-    fetch_from_sources,
-    write_report_to_md,
-)
+from .comparator import ALL_CONFIGS, ComparisonSummary, compare_sources
+from .sources import available_sources, fetch_from_sources
+from .report import write_report_to_md
 
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-PROJECT_ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
+PROJECT_ROOT = str(Path(__file__).resolve().parent.parent.parent.parent)
 DEFAULT_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "validation")
 
 

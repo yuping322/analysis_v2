@@ -1,41 +1,45 @@
-"""
-数据随机抽测 — 自动采样交叉比对数据质量。
-
-Provides spot-check functions for stock_daily, valuation, finance,
-index coverage, timeseries completeness, and extreme symbols.
-"""
-
 from __future__ import annotations
 
-import logging
+import os
 import random
+import time
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
 
-from analysis_v2.evaluation.data_quality import (
-    ALL_CONFIGS,
-    ComparisonSummary,
-    available_sources,
-    compare_sources,
-    fetch_from_sources,
-    get_all_stock_symbols,
-    get_index_constituents,
-)
+from .comparator import ALL_CONFIGS, ComparisonSummary, compare_sources
+from .sources import available_sources, fetch_from_sources
+from .symbols import get_all_stock_symbols, get_index_constituents, get_random_symbols
+from .report import write_spot_check_report
 
-logger = logging.getLogger(__name__)
+PROJECT_ROOT = str(Path(__file__).resolve().parent.parent.parent.parent)
+DEFAULT_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "validation")
+
+
+def _color(val: str, color: str) -> str:
+    codes = {
+        "red": "31",
+        "green": "32",
+        "yellow": "33",
+        "blue": "34",
+        "cyan": "36",
+        "bold": "1",
+    }
+    c = codes.get(color, "0")
+    return f"\033[{c}m{val}\033[m"
 
 
 def _pick_spot_check_sources() -> list[str]:
+    """Pick the best available sources for spot checking."""
     all_src = available_sources()
     preferred = ["eastmoney", "baostock", "akshare"]
     return [s for s in preferred if s in all_src] or all_src[:3]
 
 
 def _guess_recent_date() -> str:
-    from datetime import datetime, timedelta
-
+    """Return a recent trading date (yesterday by default)."""
     d = datetime.now() - timedelta(days=3)
     return d.strftime("%Y-%m-%d")
 
@@ -76,14 +80,22 @@ def spot_check_valuation(
     sources: list[str],
     date: str,
 ) -> dict[str, Any]:
-    """Spot check: compare valuation data across sources."""
+    """Spot check: compare valuation data across sources.
+
+    Uses a 5-day range to ensure at least one trading day is covered,
+    avoiding empty results when the anchor date is a non-trading day.
+    """
     results: list[ComparisonSummary] = []
     anomalies: list[str] = []
     config = ALL_CONFIGS["valuation"]()
 
+    date_dt = pd.Timestamp(date)
+    start = (date_dt - pd.Timedelta(days=5)).strftime("%Y-%m-%d")
+    end = date
+
     for sym in symbols:
         fr = fetch_from_sources(
-            sources, config.method, sym, start_date=date, end_date=date
+            sources, config.method, sym, start_date=start, end_date=end
         )
         summary = compare_sources(fr, config, symbol=sym)
         results.append(summary)
@@ -94,7 +106,11 @@ def spot_check_valuation(
                 f"{sym} 估值数据: {len(bad)} 项差异 (通过率 {summary.pass_rate:.2%})"
             )
 
-    return {"title": f"估值抽测 ({date})", "results": results, "anomalies": anomalies}
+    return {
+        "title": f"估值抽测 ({start} ~ {end})",
+        "results": results,
+        "anomalies": anomalies,
+    }
 
 
 def spot_check_finance(
@@ -238,3 +254,126 @@ def spot_check_extreme_symbols(
         anomalies.append(f"极端标的检查失败: {e}")
 
     return {"title": f"极端标的检查 ({date})", "results": [], "anomalies": anomalies}
+
+
+def _print_section(sec: dict[str, Any]):
+    title = sec.get("title", "")
+    anomalies = sec.get("anomalies", [])
+    for a in anomalies:
+        if "✓" in a:
+            print(f"  {_color('✓', 'green')} {a}")
+        else:
+            print(f"  {_color('⚠', 'yellow')} {a}")
+
+
+def run_spot_check(
+    mode: str = "quick",
+    date: str | None = None,
+    samples: int = 10,
+    sources: str | None = None,
+    output_dir: str = DEFAULT_OUTPUT_DIR,
+) -> str:
+    """随机数据抽查，返回 Markdown 报告"""
+    date = date or _guess_recent_date()
+    source_list = (
+        [s.strip() for s in sources.split(",") if s.strip()]
+        if sources
+        else _pick_spot_check_sources()
+    )
+    n = samples
+
+    print("=" * 60)
+    print("  数据随机抽测")
+    print(f"  模式: {mode}")
+    print(f"  日期: {date}")
+    print(f"  样本数: {n}")
+    print(f"  数据源: {source_list}")
+    print("=" * 60)
+
+    sections: list[dict[str, Any]] = []
+    t0 = time.monotonic()
+
+    if mode in ("quick", "comprehensive", "daily"):
+        print("\n▸ 行情抽测 ...")
+        syms = get_random_symbols(n)
+        if syms:
+            sec = spot_check_daily(syms, source_list, date, count=5)
+            sections.append(sec)
+            _print_section(sec)
+
+    if mode in ("quick", "comprehensive", "valuation"):
+        print("\n▸ 估值抽测 ...")
+        syms = get_random_symbols(n, seed=43)
+        if syms:
+            val_sources = [
+                s for s in source_list if s in ("eastmoney", "akshare", "lixinger")
+            ]
+            if val_sources:
+                sec = spot_check_valuation(syms, val_sources, date)
+                sections.append(sec)
+                _print_section(sec)
+
+    if mode in ("comprehensive", "finance"):
+        print("\n▸ 财务抽测 ...")
+        syms = get_random_symbols(n, seed=44)
+        if syms:
+            fin_sources = [
+                s for s in source_list if s in ("eastmoney", "akshare", "baostock")
+            ]
+            if fin_sources:
+                sec = spot_check_finance(syms, fin_sources)
+                sections.append(sec)
+                _print_section(sec)
+
+    if mode == "comprehensive":
+        print("\n▸ 成分股覆盖检查 ...")
+        for idx in ["000300.SH", "000905.SH"]:
+            sec = spot_check_index_coverage(idx, date)
+            sections.append(sec)
+            _print_section(sec)
+
+        print("\n▸ 时间序列完整性 ...")
+        syms = get_random_symbols(min(n, 20), seed=45)
+        if syms:
+            sec = spot_check_timeseries_completeness(syms, date, required_days=60)
+            sections.append(sec)
+            _print_section(sec)
+
+        print("\n▸ 极端标的检查 ...")
+        sec = spot_check_extreme_symbols(source_list, date)
+        sections.append(sec)
+        _print_section(sec)
+
+    if mode == "quick":
+        print("\n▸ 成分股覆盖检查 (沪深300) ...")
+        sec = spot_check_index_coverage("000300.SH", date)
+        sections.append(sec)
+        _print_section(sec)
+
+        print("\n▸ 时间序列完整性 (10只) ...")
+        syms = get_random_symbols(min(10, n), seed=46)
+        if syms:
+            sec = spot_check_timeseries_completeness(syms, date, required_days=30)
+            sections.append(sec)
+            _print_section(sec)
+
+    elapsed = time.monotonic() - t0
+    print(f"\n{'=' * 60}")
+    print(f"抽测完成，耗时 {elapsed:.1f}s")
+
+    total_anomalies = sum(len(s.get("anomalies", [])) for s in sections)
+    if total_anomalies == 0:
+        print(f"\n{_color('✓ 所有抽测项目均正常', 'green')}")
+    else:
+        print(f"\n{_color(f'⚠ 发现 {total_anomalies} 项异常', 'yellow')}")
+
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    out_dir = Path(output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    report_path = write_spot_check_report(
+        sections,
+        str(out_dir / f"spot_check_{timestamp}.md"),
+    )
+    print(f"报告已保存: {report_path}")
+
+    return report_path

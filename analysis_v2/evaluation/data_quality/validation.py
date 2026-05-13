@@ -15,23 +15,14 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from analysis_v2.evaluation.data_quality import (
-    ALL_CONFIGS,
-    ANCHOR_DATES,
-    available_sources,
-    check_historical_consistency,
-    check_source_warnings,
-    check_timeseries_correlation,
-    compare_sources,
-    fetch_from_sources,
-    format_trust_matrix,
-    generate_trust_matrix,
-    get_random_symbols,
-    write_spot_check_report,
-)
+from .comparator import ALL_CONFIGS, compare_sources
+from .consistency import ANCHOR_DATES, check_historical_consistency, check_timeseries_correlation
+from .sources import available_sources, fetch_from_sources
+from .symbols import get_random_symbols
+from .trust import check_source_warnings, format_trust_matrix, generate_trust_matrix
+from .report import write_spot_check_report
 
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-PROJECT_ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
+PROJECT_ROOT = str(Path(__file__).resolve().parent.parent.parent.parent)
 DEFAULT_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "validation")
 
 

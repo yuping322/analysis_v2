@@ -359,7 +359,7 @@ def _cmd_verify_mapping(args: argparse.Namespace) -> int:
 
 def _cmd_verify_data_quality(args: argparse.Namespace) -> int:
     try:
-        from analysis_v2.data_quality.verify import run_verify_data_quality
+        from analysis_v2.evaluation.data_quality import run_verify_data_quality
     except ImportError:
         print("Error: verify_data_quality module not available")
         return 1

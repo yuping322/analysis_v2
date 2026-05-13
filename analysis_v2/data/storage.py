@@ -67,17 +67,28 @@ def _add_symbol_where(where: dict, sym: str | None) -> dict:
 def _symbol_variants(sym: str) -> list[str]:
     """Return all possible formats of a symbol for matching.
 
-    Example: 000001.SZ -> [000001.SZ, 000001, sz000001, 000001]
+    Handles various formats:
+    - Storage format: sz000001, sh600000 (lowercase prefix)
+    - User input: 000001.SZ, 600000.SH (uppercase suffix)
+    - Pure code: 000001, 600000
+
+    Example: 000001.SZ -> [000001.SZ, 000001, sz000001, sh000001, SZ000001, SH600000]
     """
     if sym is None:
         return []
     norm = _norm_symbol(sym)
     variants = [sym, norm]
     if "." in sym:
-        code, _ = sym.split(".", maxsplit=1)
+        code, suffix = sym.split(".", maxsplit=1)
+        suffix_upper = suffix.upper()
+        # Lowercase prefix variants
         variants.extend([f"sz{code}", f"sh{code}", code])
+        # Uppercase suffix variants (most common in stored data)
+        variants.extend([f"SZ{code}", f"SH{code}", f"{code}.{suffix_upper}"])
     elif sym.isdigit() and len(sym) == 6:
-        variants.extend([f"sz{sym}", f"sh{sym}"])
+        # Pure 6-digit: add both exchange suffixes
+        variants.extend([f"sz{sym}", f"sh{sym}", f"SZ{sym}", f"SH{sym}"])
+        variants.extend([f"{sym}.SZ", f"{sym}.SH"])
     # Remove duplicates while preserving order
     seen = set()
     result = []
@@ -86,6 +97,25 @@ def _symbol_variants(sym: str) -> list[str]:
             seen.add(v)
             result.append(v)
     return result
+
+
+def _index_code_variants(code: str) -> list[str]:
+    """Return all possible formats of an index code for matching.
+
+    Handles various formats:
+    - Storage format: 000001.SH, 000300.SZ (with uppercase suffix)
+    - User input: 000001, 000300 (pure number)
+
+    Example: 000300 -> [000300, 000300.SH, 000300.SZ]
+    """
+    if code is None:
+        return []
+    if "." in code:
+        # Already has suffix: 000300.SH -> [000300.SH, 000300.SZ]
+        code_upper = code.upper()
+        return [code_upper, code_upper.replace(".SH", ".SZ").replace(".SZ", ".SH")]
+    # Pure number: 000300 -> [000300, 000300.SH, 000300.SZ]
+    return [code, f"{code}.SH", f"{code}.SZ"]
 
 
 def _set_date_index(df: pd.DataFrame, col: str = "date") -> pd.DataFrame:
@@ -294,7 +324,7 @@ class StorageDataSource(AbstractDataSource):
         start_date: str | None = None,
         end_date: str | None = None,
     ) -> pd.DataFrame:
-        where = {"index_code": index_symbol}
+        where = {"index_code": _index_code_variants(index_symbol)}
         if end_date:
             where["date"] = (None, end_date)
         if start_date:
@@ -326,15 +356,6 @@ class StorageDataSource(AbstractDataSource):
         **kwargs,
     ) -> pd.DataFrame:
         import datetime as dt
-
-        # Generate index code variants to match storage format (000001.SH, 399006.SZ)
-        def _index_code_variants(code: str) -> list[str]:
-            if "." in code:
-                # Already has suffix: 000001.SH -> [000001.SH, 000001.SZ]
-                code_upper = code.upper()
-                return [code_upper, code_upper.replace(".SH", ".SZ").replace(".SZ", ".SH")]
-            # Pure number: 000001 -> [000001.SH, 000001.SZ]
-            return [code.zfill(6) + ".SH", code.zfill(6) + ".SZ"]
 
         index_codes = _index_code_variants(symbol)
 
@@ -460,8 +481,12 @@ class StorageDataSource(AbstractDataSource):
             "sw_l2": "industry_l2",
             "sw_l3": "industry_l3",
         }.get(level, "industry_l1")
+        # Collect all symbol variants
+        all_variants = []
+        for sym in symbols:
+            all_variants.extend(_symbol_variants(sym))
         return (
-            df[df["symbol"].isin(symbols)][["symbol", col]]
+            df[df["symbol"].isin(all_variants)][["symbol", col]]
             .copy()
             .rename(columns={col: "industry"})
         )

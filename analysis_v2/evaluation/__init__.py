@@ -16,10 +16,9 @@ analysis_v2.evaluation — 因子评估与分析模块
     align_panels          - 对齐数据面板
 
 子模块:
-    evaluation.data_quality  - 数据质量校验
+    evaluation.data_quality  - 数据质量校验 + 评分
     evaluation.composite     - 复合因子构建
     evaluation.cli           - CLI 工具
-    evaluation.quality       - 数据质量评分
     evaluation.family_map    - 因子家族映射与自动分类
 """
 

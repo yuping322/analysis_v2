@@ -2,61 +2,82 @@
 
 from __future__ import annotations
 
+import importlib
 import logging
+import os
+import pkgutil
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, TimeoutError, as_completed
+from pathlib import Path
 from typing import Any
 
 import pandas as pd
 
 logger = logging.getLogger(__name__)
 
+# 自动扫描 data 目录下的所有 *_adapter.py 文件
+def _discover_adapters() -> list[tuple[str, str]]:
+    """自动发现所有数据源适配器。
+
+    Returns:
+        List of (source_name, class_name) tuples
+    """
+    discovered: list[tuple[str, str]] = []
+
+    # 尝试从 analysis_v2.data 包导入
+    try:
+        import analysis_v2.data
+
+        data_path = Path(analysis_v2.data.__file__).parent
+    except (ImportError, TypeError):
+        # 回退到当前文件位置
+        data_path = Path(__file__).parent.parent.parent / "data"
+
+    if not data_path.exists():
+        logger.debug("data directory not found at %s", data_path)
+        return discovered
+
+    for item in data_path.iterdir():
+        if not item.is_file() or not item.name.endswith("_adapter.py"):
+            continue
+
+        module_name = item.stem  # e.g., "akshare_adapter"
+        source_name = module_name.replace("_adapter", "").replace("_data", "")  # e.g., "akshare"
+
+        # 跳过 mock 和非数据源适配器
+        if source_name == "mock" or source_name == "data":
+            continue
+
+        # 推导类名: e.g., akshare_adapter -> AKShareDataSource
+        # 特殊处理: bigquant_data_adapter -> BigQuantDataSource
+        class_name = source_name.replace("_", " ").title().replace(" ", "") + "DataSource"
+        # 处理 likejoinquant -> Joinquant 的情况
+        class_name = class_name.replace("Joinquant", "JoinQuant")
+        class_name = class_name.replace("Jq2Bt", "Jk2bt")
+        class_name = class_name.replace("Thsquant", "Thsquant")
+        class_name = class_name.replace("Ricequant", "Ricequant")
+        class_name = class_name.replace("Newsnow", "NewsNow")
+        class_name = class_name.replace("Mootdx", "Mootdx")
+
+        discovered.append((source_name, class_name))
+
+    return discovered
+
 
 def _list_available_adapters() -> dict[str, Callable[[], Any]]:
+    """动态发现并注册所有数据源适配器."""
     registry: dict[str, Callable[[], Any]] = {}
 
-    try:
-        from analysis_v2.data.akshare_adapter import AKShareDataSource
-
-        registry["akshare"] = lambda: AKShareDataSource()
-    except Exception as e:
-        logger.debug("akshare not available: %s", e)
-
-    try:
-        from analysis_v2.data.eastmoney_adapter import EastMoneyDataSource
-
-        registry["eastmoney"] = lambda: EastMoneyDataSource()
-    except Exception as e:
-        logger.debug("eastmoney not available: %s", e)
-
-    try:
-        from analysis_v2.data.baostock_adapter import BaoStockDataSource
-
-        registry["baostock"] = lambda: BaoStockDataSource()
-    except Exception as e:
-        logger.debug("baostock not available: %s", e)
-
-    try:
-        from analysis_v2.data.tushare_adapter import TushareDataSource
-
-        registry["tushare"] = lambda: TushareDataSource()
-    except Exception as e:
-        logger.debug("tushare not available: %s", e)
-
-    try:
-        from analysis_v2.data.lixinger_adapter import LixingerDataSource
-
-        registry["lixinger"] = lambda: LixingerDataSource()
-    except Exception as e:
-        logger.debug("lixinger not available: %s", e)
-
-    try:
-        from analysis_v2.data.efinance_adapter import EFinanceDataSource
-
-        registry["efinance"] = lambda: EFinanceDataSource()
-    except Exception as e:
-        logger.debug("efinance not available: %s", e)
+    for source_name, class_name in _discover_adapters():
+        try:
+            # 动态导入模块
+            module = importlib.import_module(f"analysis_v2.data.{source_name}_adapter")
+            cls = getattr(module, class_name)
+            registry[source_name] = lambda c=cls: c()
+            logger.debug("Registered data source: %s", source_name)
+        except Exception as e:
+            logger.debug("%s not available: %s", source_name, e)
 
     return registry
 
@@ -69,6 +90,38 @@ def available_sources() -> list[str]:
     if _ADAPTER_CACHE is None:
         _ADAPTER_CACHE = _list_available_adapters()
     return sorted(_ADAPTER_CACHE.keys())
+
+
+def get_token_env_var(source_name: str) -> str | None:
+    """获取数据源的 token 环境变量名。
+
+    约定俗成: ANALYSIS_<SOURCENAME_UPPER>_TOKEN
+    """
+    env_var = f"ANALYSIS_{source_name.upper()}_TOKEN"
+    return env_var
+
+
+def sources_requiring_token() -> set[str]:
+    """返回需要 token 的数据源集合（约定俗成的命名规范）。
+
+    这些数据源只有在配置了对应环境变量时才可用。
+    """
+    # 约定: 需要 token 的数据源，其环境变量名为 ANALYSIS_<NAME>_TOKEN
+    _KNOWN_TOKEN_SOURCES = {
+        "tushare",
+        "lixinger",
+        "tickflow",
+        "joinquant",
+        "bigquant",
+    }
+    # 返回那些需要 token 但尚未配置的数据源
+    missing_token = set()
+    for src in available_sources():
+        if src in _KNOWN_TOKEN_SOURCES:
+            env_var = get_token_env_var(src)
+            if not os.environ.get(env_var):
+                missing_token.add(src)
+    return missing_token
 
 
 def create_source(name: str):

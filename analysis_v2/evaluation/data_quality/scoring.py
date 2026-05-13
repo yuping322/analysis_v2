@@ -21,18 +21,13 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-PROJECT_ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
+PROJECT_ROOT = str(Path(__file__).resolve().parent.parent.parent.parent)
 DEFAULT_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "validation")
 
-from analysis_v2.core.schemas import TABLES, get_table_schema
-from analysis_v2.evaluation.data_quality import (
-    ALL_CONFIGS,
-    available_sources,
-    compare_sources,
-    fetch_from_sources,
-    get_random_symbols,
-)
+from analysis_v2.core.schemas import get_table_schema
+from .comparator import ALL_CONFIGS, compare_sources
+from .sources import available_sources, fetch_from_sources
+from .symbols import get_random_symbols
 
 
 def _color(val: str, color: str) -> str:

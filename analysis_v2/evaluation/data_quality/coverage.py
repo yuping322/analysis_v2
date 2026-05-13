@@ -1,9 +1,9 @@
 """数据覆盖率检查 — 可重复跑，对比各表字段覆盖率与阈值。
 
 用法:
-    python -m analysis_v2.data_quality.check_coverage
-    python -m analysis_v2.data_quality.check_coverage --table financial_balance
-    python -m analysis_v2.data_quality.check_coverage --min-coverage 95 --table financial_cashflow
+    python -m analysis_v2.evaluation.data_quality.coverage
+    python -m analysis_v2.evaluation.data_quality.coverage --table financial_balance
+    python -m analysis_v2.evaluation.data_quality.coverage --min-coverage 95 --table financial_cashflow
 """
 
 import argparse
@@ -11,8 +11,9 @@ from pathlib import Path
 
 import pandas as pd
 
-BASE = Path(__file__).resolve().parents[2]
-DATA_DIR = BASE / "data_cache" / "market_data" / "quarterly"
+from analysis_v2.core.config import MARKET_DATA_DIR
+
+DATA_DIR = MARKET_DATA_DIR / "quarterly"
 
 # 表 → (parquet 路径, 关键列, 最低覆盖率阈值)
 TABLES: dict[str, tuple[str, list, float]] = {

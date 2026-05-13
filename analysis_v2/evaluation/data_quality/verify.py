@@ -11,7 +11,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from ..core.config import CACHE_DIR
+from analysis_v2.core.config import CACHE_DIR
 
 logger = logging.getLogger(__name__)
 
