@@ -396,6 +396,28 @@ class CompoundExpressionFactor(ExpressionFactor):
             if col not in context and np.issubdtype(df[col].dtype, np.number):
                 context[col] = df[col]
 
+        # 2b. Valuation columns (market_cap, pe_ratio, etc. — not in stock_daily)
+        valuation_cols = [
+            "market_cap", "circulating_market_cap",
+            "pe_ratio", "pb_ratio", "ps_ratio", "pcf_ratio", "peg_ratio",
+            "dv_ratio", "dv_ttm",
+            "total_shares", "circulating_shares",
+        ]
+        try:
+            val_df = self.data_source.get_valuation(symbol, end_date=end_date)
+            if val_df is not None and not val_df.empty:
+                for col in valuation_cols:
+                    if (
+                        col in val_df.columns
+                        and col not in context
+                        and np.issubdtype(val_df[col].dtype, np.number)
+                    ):
+                        context[col] = val_df[col].reindex(df.index)
+        except Exception:
+            logger.debug(
+                "get_valuation failed for symbol=%s end_date=%s", symbol, end_date
+            )
+
         # 3. Registered factor dependencies
         for dep_name in self.dependencies:
             if dep_name in context:

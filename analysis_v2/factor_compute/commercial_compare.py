@@ -962,8 +962,10 @@ def run_compute_and_compare(
         full_result["Rank1M"] = 1 - full_result["_ret_20"].rank(pct=True)
 
     if save:
-        store = FactorStore(project_root / "data_cache" / "factors")
-        merged, output_path = store.merge_and_write(date, full_result, force=False)
+        output_dir = project_root / "data_cache" / "temp" / "commercial_compare" / date[:4]
+        output_dir.mkdir(parents=True, exist_ok=True)
+        output_path = output_dir / f"factors_{date.replace('-', '')}.parquet"
+        full_result.to_parquet(output_path, index=False)
         print(
             f"Saved {len(full_result)} rows × {len(full_result.columns)} cols → {output_path}"
         )

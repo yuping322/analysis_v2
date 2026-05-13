@@ -20,6 +20,7 @@ analysis_v2.evaluation — 因子评估与分析模块
     evaluation.composite     - 复合因子构建
     evaluation.cli           - CLI 工具
     evaluation.quality       - 数据质量评分
+    evaluation.family_map    - 因子家族映射与自动分类
 """
 
 from __future__ import annotations
@@ -38,6 +39,17 @@ from ..core.ic_core import (
 )
 from . import composite as composite_mod
 from . import data_quality as data_quality_mod
+from .cap_stratification import (
+    analyze_cap_stratification,
+    bt_cap_split,
+    load_market_cap_from_cache,
+)
+from .capacity_analysis import (
+    CapacityAnalysis,
+    estimate_strategy_capacity,
+    estimate_trade_capacity_from_factor,
+    strategy_concentration_risk,
+)
 from .core import Evaluator
 from .data import (
     align_panels,
@@ -54,6 +66,18 @@ from .factor_correlation import (
     partial_ic,
 )
 from .factor_quality import run_factor_cleaning_verification
+from .family_map import (
+    ALL_FACTORS,
+    FACTOR_TO_FAMILY,
+    FAMILY_DECAY_SPEED,
+    FAMILY_MAP,
+    build_auto_family_map,
+    classify_column,
+    get_factor_family,
+    get_family_factors,
+    merge_family_maps,
+    validate_family_map,
+)
 from .fdr import FDRController
 from .monitoring import FactorMonitor
 from .overfitting import OverfittingDetector
@@ -84,7 +108,12 @@ from .types import (
 )
 
 __all__ = [
+    "ALL_FACTORS",
+    "FACTOR_TO_FAMILY",
+    "FAMILY_DECAY_SPEED",
+    "FAMILY_MAP",
     "AlertSeverity",
+    "CapacityAnalysis",
     "CapacityResult",
     "DataMiningResult",
     "EconomicRobustness",
@@ -113,8 +142,11 @@ __all__ = [
     "RollingMonitorResult",
     "StabilityResult",
     "align_panels",
+    "analyze_cap_stratification",
+    "build_auto_family_map",
     "build_factor_panel",
     "build_returns_panel",
+    "classify_column",
     "composite_mod",
     "compute_factor_correlation",
     "compute_factor_orthogonality",
@@ -125,6 +157,10 @@ __all__ = [
     "cross_sectional_ic_long",
     "data_quality_mod",
     "effective_number_of_bets",
+    "estimate_strategy_capacity",
+    "estimate_trade_capacity_from_factor",
+    "get_factor_family",
+    "get_family_factors",
     "ic_decay",
     "ic_half_life",
     "ic_ir",
@@ -133,6 +169,8 @@ __all__ = [
     "ic_significance",
     "ic_std",
     "ic_summary",
+    "load_market_cap_from_cache",
+    "merge_family_maps",
     "multiindex_to_panel",
     "panel_to_multiindex",
     "partial_ic",
@@ -140,4 +178,6 @@ __all__ = [
     "quantize_factor",
     "rank_factors",
     "run_factor_cleaning_verification",
+    "strategy_concentration_risk",
+    "validate_family_map",
 ]

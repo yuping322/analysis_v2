@@ -36,7 +36,7 @@ logger = logging.getLogger(__name__)
 # ── 路径配置 ──────────────────────────────────────────────────────────────
 BASE_DIR = Path(__file__).parent.parent.parent  # analysis_v2/ml/v4/ → .../analysis_v2/
 PROJECT_ROOT = BASE_DIR
-CACHE_DIR = PROJECT_ROOT / "data_cache" / "commercial" / "tushare_pro"
+CACHE_DIR = PROJECT_ROOT / "data_cache" / "temp" / "ml_v4" / "tushare_pro"
 CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
 # ── Tushare Token ─────────────────────────────────────────────────────────

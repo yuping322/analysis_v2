@@ -110,7 +110,7 @@ def build_flatten_config() -> dict:
         if table.flatten_enabled:
             key = _FLATTEN_NAME_MAP.get(table.name, table.name)
             entry = {"enabled": True, "max_lag": table.flatten_max_lag}
-            if table.flatten_fields:
+            if table.flatten_fields is not None:
                 entry["fields"] = list(table.flatten_fields)
             result[key] = entry
     return result

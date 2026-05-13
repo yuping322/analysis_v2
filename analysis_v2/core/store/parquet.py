@@ -194,6 +194,25 @@ class PartitionManager:
         except FileNotFoundError:
             return False
 
+    def write_partition_parquet(
+        self,
+        table: str,
+        storage_layer: str,
+        partition_by: str | None,
+        partition_value: str | None,
+        df: pd.DataFrame,
+    ) -> Path:
+        partition_path = self.raw_partition_path(
+            table, storage_layer, partition_by, partition_value
+        )
+        self.ensure_dir(partition_path)
+        filename = f"part_{partition_value}.parquet"
+        target = partition_path / filename
+        tmp = target.with_suffix(".tmp")
+        df.to_parquet(tmp, index=False)
+        os.replace(tmp, target)
+        return target
+
 
 class AtomicWriter:
     def __init__(

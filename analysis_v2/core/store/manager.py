@@ -78,7 +78,6 @@ class StoreManager:
                     schema_def.partition_by,
                     partition_value,
                     df=data,
-                    primary_key=schema_def.primary_key,
                 )
 
         self._invalidate_cache(table)

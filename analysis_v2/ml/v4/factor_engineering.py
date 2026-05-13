@@ -5,7 +5,7 @@ Tushare Pro 因子工程 — 把原始数据转换为截面因子并合并到 ML
 1. 加载 tushare_pro 下载的原始数据
 2. 按交易日生成截面因子（rank 分）
 3. 与现有 v3 日度因子文件对齐合并
-4. 输出到 data_cache/commercial/tushare_pro/factors/YYYY/factors_{date}.csv
+4. 输出到 data_cache/temp/ml_v4/tushare_pro/factors/YYYY/factors_{date}.csv
 
 用法::
 
@@ -25,7 +25,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 logger = logging.getLogger(__name__)
 
 BASE_DIR = Path(__file__).parent.parent.parent
-COMMERCIAL_DIR = BASE_DIR / "data_cache" / "commercial" / "tushare_pro"
+COMMERCIAL_DIR = BASE_DIR / "data_cache" / "temp" / "ml_v4" / "tushare_pro"
 V3_FACTORS_DIR = BASE_DIR / "data_cache" / "ml_data" / "factors"
 
 

@@ -151,7 +151,13 @@ def _format_shareholder(row, ds, symbol, date, cfg):
         sh = ds.get_shareholder_data(symbol, end_date=date)
         if not sh.empty:
             series = sh.iloc[-1]
-            for field in cfg["fields"]:
+            _default_fields = [
+                "num_shareholders",
+                "num_shareholders_change",
+                "num_shareholders_change_pct",
+            ]
+            fields = cfg.get("fields", _default_fields)
+            for field in fields:
                 if field in series.index:
                     row[f"raw_shareholder_{field}"] = series[field]
         else:

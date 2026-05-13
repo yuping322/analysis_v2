@@ -279,6 +279,11 @@ SHAREHOLDER = CacheTable(
     fetch_batch_size=500,
     session_cache_enabled=True,
     flatten_enabled=True,
+    flatten_fields=[
+        "num_shareholders",
+        "num_shareholders_change",
+        "num_shareholders_change_pct",
+    ],
     merge_enabled=True,
 )
 

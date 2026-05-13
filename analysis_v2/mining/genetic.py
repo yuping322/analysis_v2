@@ -23,9 +23,12 @@ except ImportError:
     DEAP_AVAILABLE = False
 
 
-WINDOW_OPTIONS = [5, 10, 20, 60]
-UNARY_OPS = ["log", "sqrt", "abs", "rank", "zscore"]
-ROLLING_OPS = ["sma", "ema", "std"]
+WINDOW_OPTIONS = [3, 5, 10, 20, 30, 60, 120, 240]
+UNARY_OPS = ["log", "sqrt", "abs", "rank", "zscore", "sign", "neg", "inv"]
+ROLLING_OPS = [
+    "sma", "ema", "std", "rsi", "macd", "momentum", "roc",
+    "skew", "kurt", "min", "max", "delta", "boll",
+]
 BINARY_OPS = ["+", "-", "*", "/"]
 COMPOSITE_WEIGHTS = {
     "ic_ir": 0.40,
@@ -67,7 +70,52 @@ def _safe_ema(x: pd.Series, w: int) -> pd.Series:
 
 
 def _safe_std(x: pd.Series, w: int) -> pd.Series:
-    return x.rolling(w, min_periods=w // 2).std()
+    return x.rolling(w, min_periods=max(1, w // 2)).std()
+
+
+def _safe_rsi(x: pd.Series, w: int) -> pd.Series:
+    d = x.diff()
+    g = d.clip(lower=0).rolling(w, min_periods=max(1, w // 2)).mean()
+    l = (-d.clip(upper=0)).rolling(w, min_periods=max(1, w // 2)).mean()
+    return 100 - 100 / (1 + g / (l + 1e-12))
+
+
+def _safe_macd(x: pd.Series, w: int) -> pd.Series:
+    return x.ewm(span=w // 2, min_periods=1).mean() - x.ewm(span=w, min_periods=1).mean()
+
+
+def _safe_momentum(x: pd.Series, w: int) -> pd.Series:
+    return x - x.shift(w)
+
+
+def _safe_roc(x: pd.Series, w: int) -> pd.Series:
+    return x.pct_change(w, fill_method=None)
+
+
+def _safe_skew(x: pd.Series, w: int) -> pd.Series:
+    return x.rolling(w, min_periods=max(1, w // 2)).skew()
+
+
+def _safe_kurt(x: pd.Series, w: int) -> pd.Series:
+    return x.rolling(w, min_periods=max(1, w // 2)).kurt()
+
+
+def _safe_min(x: pd.Series, w: int) -> pd.Series:
+    return x.rolling(w, min_periods=max(1, w // 2)).min()
+
+
+def _safe_max(x: pd.Series, w: int) -> pd.Series:
+    return x.rolling(w, min_periods=max(1, w // 2)).max()
+
+
+def _safe_delta(x: pd.Series, w: int) -> pd.Series:
+    return x.diff(w)
+
+
+def _safe_boll(x: pd.Series, w: int) -> pd.Series:
+    m = _safe_sma(x, w)
+    s = _safe_std(x, w)
+    return (x - (m - 2 * s)) / ((m + 2 * s) - (m - 2 * s) + 1e-12)
 
 
 def count_nodes(expr: str) -> int:
@@ -219,14 +267,29 @@ class GeneticMiner:
         safe_dict: dict[str, Any] = {}
         for col in data.columns:
             safe_dict[col] = data[col]
-        safe_dict["log"] = _safe_log
-        safe_dict["sqrt"] = _safe_sqrt
-        safe_dict["abs"] = np.abs
-        safe_dict["rank"] = _safe_rank
-        safe_dict["zscore"] = _safe_zscore
-        safe_dict["sma"] = _safe_sma
-        safe_dict["ema"] = _safe_ema
-        safe_dict["std"] = _safe_std
+        safe_dict.update({
+            "log": _safe_log,
+            "sqrt": _safe_sqrt,
+            "abs": np.abs,
+            "rank": _safe_rank,
+            "zscore": _safe_zscore,
+            "sign": np.sign,
+            "neg": lambda x: -x,
+            "inv": lambda x: 1.0 / x.clip(lower=1e-12),
+            "sma": _safe_sma,
+            "ema": _safe_ema,
+            "std": _safe_std,
+            "rsi": _safe_rsi,
+            "macd": _safe_macd,
+            "momentum": _safe_momentum,
+            "roc": _safe_roc,
+            "skew": _safe_skew,
+            "kurt": _safe_kurt,
+            "min": _safe_min,
+            "max": _safe_max,
+            "delta": _safe_delta,
+            "boll": _safe_boll,
+        })
 
         if not safe_dict:
             return None
