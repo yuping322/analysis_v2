@@ -460,7 +460,10 @@ class LixingerDataSource(AbstractDataSource):
                 df = pd.json_normalize(data)
                 for s in batch_symbols:
                     try:
-                        result[s] = df[df["stockCode"] == self._normalize_symbol(s)]
+                        result[s] = df[
+                            df["stockCode"].apply(self._normalize_symbol)
+                            == self._normalize_symbol(s)
+                        ]
                         if not result[s].empty:
                             result[s] = result[s].drop(
                                 columns=["stockCode"], errors="ignore"

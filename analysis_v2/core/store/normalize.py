@@ -1,0 +1,351 @@
+"""存储层数据归一化与兼容处理。
+
+提供两个核心函数：
+- normalize_for_storage(): 写入前归一化，保证写入 parquet 的数据格式一致
+- compat_after_read(): 读取后兼容处理，处理不同源/历史数据的格式差异
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from ..field_mapping import normalize_symbol as _norm_symbol
+
+logger = logging.getLogger(__name__)
+
+_DATE_COLUMN_NAMES: set[str] = {
+    "date",
+    "trade_date",
+    "report_date",
+    "announce_date",
+    "release_date",
+    "survey_date",
+    "fetch_date",
+    "effective_date",
+    "ex_date",
+    "include_date",
+    "list_date",
+    "delist_date",
+    "ipo_date",
+    "end_date",
+    "start_date",
+    "listing_date",
+    "change_date",
+}
+
+_SYMBOL_COLUMN_NAMES: set[str] = {
+    "symbol",
+    "code",
+    "ts_code",
+    "stock_code",
+    "sec_code",
+}
+
+_TYPE_TO_PD: dict[str, str] = {
+    "string": "string",
+    "str": "string",
+    "float64": "float64",
+    "float32": "float32",
+    "int64": "Int64",
+    "int32": "Int32",
+    "bool": "boolean",
+    "date": "datetime64[ns]",
+    "datetime": "datetime64[ns]",
+    "timestamp": "datetime64[ns]",
+}
+
+
+def normalize_for_storage(
+    df: pd.DataFrame,
+    schema: dict[str, str] | None = None,
+    primary_key: list[str] | str | None = None,
+) -> pd.DataFrame:
+    """写入前归一化：保证写入 parquet 的数据格式一致。
+
+    处理步骤：
+    1. 清理索引残留 (__index_level_0__)
+    2. 列名小写化、去首尾空格
+    3. symbol 列标准化
+    4. 日期列检测并转为 datetime
+    5. 按 schema 补全缺失列 + 类型转换
+    6. inf/-inf -> NaN
+    7. 列排布：主键列优先，其余按 schema 顺序
+    8. 按主键去重
+
+    Args:
+        df: 待写入的 DataFrame
+        schema: {column_name: type_string}
+        primary_key: 主键列名
+
+    Returns:
+        归一化后的 DataFrame
+    """
+    if df is None or df.empty:
+        return pd.DataFrame()
+
+    result = df.copy()
+
+    # 1. 清理索引残留
+    result = _drop_index_artifacts(result)
+    result = result.reset_index(drop=True)
+
+    # 2. 列名小写化 + 去首尾空格
+    result.columns = result.columns.str.lower().str.strip()
+
+    # 3. symbol 列标准化
+    result = _normalize_symbol_column(result)
+
+    # 4. 日期列检测并转换
+    result = _normalize_date_columns(result)
+
+    # 5. schema 对齐
+    if schema is not None:
+        result = _align_to_schema(result, schema)
+    else:
+        result = _basic_numeric_coerce(result)
+
+    # 6. inf/-inf -> NaN
+    result = _replace_inf_with_nan(result)
+
+    # 7. 列排序
+    pk_list = _resolve_pk(primary_key)
+    result = _order_columns(result, schema, pk_list)
+
+    # 8. 主键去重
+    if pk_list:
+        pk_present = [c for c in pk_list if c in result.columns]
+        if pk_present:
+            result = result.drop_duplicates(subset=pk_present, keep="last")
+
+    return result
+
+
+def compat_after_read(
+    df: pd.DataFrame,
+    schema: dict[str, str] | None = None,
+    primary_key: list[str] | str | None = None,
+) -> pd.DataFrame:
+    """读取后兼容处理：处理不同源/历史数据的格式差异。
+
+    处理步骤：
+    1. 清理索引残留
+    2. 列名小写化
+    3. symbol 列标准化
+    4. 日期列归一化
+    5. int->float 兼容（按 schema 还原类型）
+    6. 补全缺失列
+    7. inf -> NaN
+    8. 列排序 + 主键去重
+
+    Args:
+        df: 读取到的 DataFrame（来自 DuckDB 或 pandas）
+        schema: 表 schema
+        primary_key: 主键列名
+
+    Returns:
+        兼容处理后的 DataFrame
+    """
+    if df is None or df.empty:
+        return pd.DataFrame()
+
+    result = df.copy()
+
+    # 1. 清理索引残留
+    result = _drop_index_artifacts(result)
+
+    # 2. 列名小写化
+    result.columns = result.columns.str.lower().str.strip()
+
+    # 3. symbol 列标准化
+    result = _normalize_symbol_column(result)
+
+    # 4. 日期列归一化
+    result = _normalize_date_columns(result)
+
+    # 5. 类型兼容：int->float 还原
+    if schema is not None:
+        result = _restore_schema_types(result, schema)
+
+    # 6. 补全缺失的 schema 列
+    if schema is not None:
+        for col in schema:
+            if col not in result.columns:
+                result[col] = pd.NA
+
+    # 7. inf -> NaN
+    result = _replace_inf_with_nan(result)
+
+    # 8. 列排序 + 去重
+    pk_list = _resolve_pk(primary_key)
+    result = _order_columns(result, schema, pk_list)
+    if pk_list:
+        pk_present = [c for c in pk_list if c in result.columns]
+        if pk_present:
+            result = result.drop_duplicates(subset=pk_present, keep="last")
+
+    return result
+
+
+# ── 内部辅助函数 ──────────────────────────────────────────────────────
+
+
+def _drop_index_artifacts(df: pd.DataFrame) -> pd.DataFrame:
+    cols_to_drop = [c for c in df.columns if c.startswith("__index_level_0")]
+    if cols_to_drop:
+        return df.drop(columns=cols_to_drop)
+    return df
+
+
+def _normalize_symbol_column(df: pd.DataFrame) -> pd.DataFrame:
+    for col in _SYMBOL_COLUMN_NAMES:
+        if col not in df.columns:
+            continue
+        if df[col].dtype == object or pd.api.types.is_string_dtype(df[col]):
+            try:
+                df[col] = df[col].apply(
+                    lambda x: _norm_symbol(x) if isinstance(x, str) else x
+                )
+            except Exception:
+                pass
+        break
+    return df
+
+
+def _normalize_date_columns(df: pd.DataFrame) -> pd.DataFrame:
+    """检测日期列并转为 datetime64[ns]（按列名而非内容判断）。"""
+    for col in df.columns:
+        col_lower = col.lower()
+        if col_lower not in _DATE_COLUMN_NAMES:
+            continue
+        if pd.api.types.is_datetime64_any_dtype(df[col]):
+            continue
+        try:
+            converted = pd.to_datetime(df[col], errors="coerce")
+            valid_ratio = converted.notna().sum() / max(len(df), 1)
+            if valid_ratio > 0.3:
+                df[col] = converted
+        except Exception:
+            pass
+    return df
+
+
+def _align_to_schema(df: pd.DataFrame, schema: dict[str, str]) -> pd.DataFrame:
+    """按 schema 补全缺失列 + 类型转换 + 仅保留 schema 列。"""
+    # 补全缺失列
+    for col in schema:
+        if col not in df.columns:
+            df[col] = pd.NA
+
+    # 类型转换
+    for col, dtype_str in schema.items():
+        if col not in df.columns:
+            continue
+        df[col] = _cast_column(df[col], dtype_str)
+
+    # 仅保留 schema 列
+    valid = [c for c in schema if c in df.columns]
+    return df[valid]
+
+
+def _cast_column(series: pd.Series, target_type: str) -> pd.Series:
+    """将 Series 转为目标类型。"""
+    try:
+        if target_type in ("date", "datetime", "timestamp"):
+            return pd.to_datetime(series, errors="coerce")
+        if target_type == "string":
+            return series.where(series.notna(), pd.NA).astype("string")
+        if target_type in ("float64", "float32"):
+            return pd.to_numeric(series, errors="coerce").astype(
+                "float64" if target_type == "float64" else "float32"
+            )
+        if target_type in ("int64", "int32"):
+            return pd.to_numeric(series, errors="coerce").astype(
+                "Int64" if target_type == "int64" else "Int32"
+            )
+        if target_type == "bool":
+            return series.astype("boolean")
+    except (ValueError, TypeError):
+        pass
+    return series
+
+
+def _basic_numeric_coerce(df: pd.DataFrame) -> pd.DataFrame:
+    """无 schema 时的基础清理：尝试将 object 列转为数值。"""
+    for col in df.columns:
+        if df[col].dtype == object:
+            try:
+                numeric = pd.to_numeric(df[col], errors="coerce")
+                non_null_ratio = numeric.notna().sum() / max(len(df), 1)
+                if non_null_ratio > 0.8:
+                    df[col] = numeric
+            except Exception:
+                pass
+    return df
+
+
+def _restore_schema_types(df: pd.DataFrame, schema: dict[str, str]) -> pd.DataFrame:
+    """读取后类型修复：DuckDB 可能将含 NaN 的 int 列返回为 float。"""
+    for col, dtype_str in schema.items():
+        if col not in df.columns:
+            continue
+        if dtype_str in ("int64", "int32"):
+            current = df[col].dtype
+            if pd.api.types.is_float_dtype(current):
+                target = "Int64" if dtype_str == "int64" else "Int32"
+                try:
+                    df[col] = df[col].astype(target)
+                except (ValueError, TypeError):
+                    pass
+        elif dtype_str in ("float64", "float32"):
+            current = df[col].dtype
+            if not pd.api.types.is_float_dtype(current):
+                try:
+                    target = "float64" if dtype_str == "float64" else "float32"
+                    df[col] = pd.to_numeric(df[col], errors="coerce").astype(target)
+                except (ValueError, TypeError):
+                    pass
+    return df
+
+
+def _replace_inf_with_nan(df: pd.DataFrame) -> pd.DataFrame:
+    """将 inf/-inf 替换为 NaN。"""
+    numeric_cols = df.select_dtypes(
+        include=["float64", "float32", "Int64", "Int32"]
+    ).columns
+    for col in numeric_cols:
+        try:
+            df[col] = df[col].replace([np.inf, -np.inf], np.nan)
+        except Exception:
+            pass
+    return df
+
+
+def _resolve_pk(primary_key: list[str] | str | None) -> list[str]:
+    if primary_key is None:
+        return []
+    if isinstance(primary_key, str):
+        return [primary_key]
+    return primary_key
+
+
+def _order_columns(
+    df: pd.DataFrame,
+    schema: dict[str, str] | None,
+    pk_cols: list[str],
+) -> pd.DataFrame:
+    """排序列：schema 顺序（或主键列优先 + 字母排序）。"""
+    if schema is not None:
+        schema_cols = list(schema.keys())
+        present = [c for c in schema_cols if c in df.columns]
+        return df[present]
+
+    pk_present = [c for c in pk_cols if c in df.columns]
+    other = sorted(c for c in df.columns if c not in pk_present)
+    return df[pk_present + other]
+
+
+__all__ = ["compat_after_read", "normalize_for_storage"]

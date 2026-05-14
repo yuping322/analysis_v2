@@ -33,7 +33,7 @@ class RawBetaFactor(FactorBase):
     """原始贝塔 — 简单OLS回归, 不做EWM衰减, window=252"""
 
     name = "raw_beta"
-    category = "risk"
+    category = "risk_factors"
     description = "原始贝塔: 252日简单OLS回归β (不EWM衰减)"
     market_index_symbol = "000300.SH"
     detail = {
@@ -105,7 +105,7 @@ class MaximumMarginFactor(FactorBase):
     """最大涨幅 — 20日内最大单日涨幅"""
 
     name = "maximum_margin"
-    category = "risk"
+    category = "risk_factors"
     description = "最大涨幅: 20日滚动最大单日收益率"
     detail = {
         "数据来源": "个股日收益率: get_stock_daily(close).pct_change()",

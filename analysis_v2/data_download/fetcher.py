@@ -380,6 +380,8 @@ class DataFetcher:
         self, data: dict[str, pd.DataFrame], table_name: str
     ) -> pd.DataFrame:
         """将 {symbol: DataFrame} 展平为单表，重置索引添加 symbol 列。"""
+        from .normalizers import _to_storage_symbol
+
         frames = []
         for sym, df in data.items():
             if df is None or df.empty:
@@ -393,7 +395,7 @@ class DataFetcher:
                 # index.name == 'date' but 'date' already a column (pandas 3.x reset_index bug)
                 # Skip reset_index, date is already present
                 pass
-            flat["symbol"] = sym
+            flat["symbol"] = _to_storage_symbol(sym)
             frames.append(flat)
         if not frames:
             return pd.DataFrame()
@@ -1822,6 +1824,146 @@ class DataFetcher:
             if not df.empty:
                 self._upsert_write("market_spot", df)
                 return len(df)
+        return 0
+
+    # ══════════════════════════════════════════════════════════════
+    # 新闻与事件表 handlers
+    # ══════════════════════════════════════════════════════════════
+
+    @register_handler("stock_news")
+    def _fetch_stock_news(self, ctx: FetchContext) -> int:
+        return self._fetch_and_store(
+            "stock_news",
+            lambda s, sd, ed: self._ds.get_stock_news(
+                symbol=s, start_date=sd, end_date=ed, limit=500
+            ),
+            ctx.symbols,
+            start_date=ctx.start_date_str,
+            end_date=ctx.end_date_str,
+        )
+
+    @register_handler("news_flash")
+    def _fetch_news_flash(self, ctx: FetchContext) -> int:
+        if self._should_skip("news_flash", ctx):
+            return 0
+        try:
+            df = self._ds.get_news_flash(
+                start_date=ctx.start_date_str, end_date=ctx.end_date_str
+            )
+            if df is not None and not df.empty:
+                if ctx.is_single_day and "pub_date" in df.columns:
+                    df = df[df["pub_date"] == pd.Timestamp(ctx.end_date.date())]
+                self._upsert_write("news_flash", df)
+                return len(df)
+        except Exception as e:
+            logger.warning("  news_flash: %s", e)
+        return 0
+
+    @register_handler("insider_trade")
+    def _fetch_insider_trade(self, ctx: FetchContext) -> int:
+        if self._should_skip("insider_trade", ctx):
+            return 0
+        try:
+            df = self._ds.get_insider_trade(
+                start_date=ctx.start_date_str, end_date=ctx.end_date_str
+            )
+            if df is not None and not df.empty:
+                if ctx.is_single_day and "trade_date" in df.columns:
+                    df = df[df["trade_date"] == pd.Timestamp(ctx.end_date.date())]
+                self._upsert_write("insider_trade", df)
+                return len(df)
+        except Exception as e:
+            logger.warning("  insider_trade: %s", e)
+        return 0
+
+    @register_handler("major_contract")
+    def _fetch_major_contract(self, ctx: FetchContext) -> int:
+        if self._should_skip("major_contract", ctx):
+            return 0
+        try:
+            df = self._ds.get_major_contract(
+                start_date=ctx.start_date_str, end_date=ctx.end_date_str
+            )
+            if df is not None and not df.empty:
+                if ctx.is_single_day and "announce_date" in df.columns:
+                    df = df[df["announce_date"] == pd.Timestamp(ctx.end_date.date())]
+                self._upsert_write("major_contract", df)
+                return len(df)
+        except Exception as e:
+            logger.warning("  major_contract: %s", e)
+        return 0
+
+    @register_handler("stock_hot_rank")
+    def _fetch_stock_hot_rank(self, ctx: FetchContext) -> int:
+        if self._should_skip("stock_hot_rank", ctx):
+            return 0
+        try:
+            df = self._ds.get_stock_hot_rank(date=ctx.end_date_str)
+            if df is not None and not df.empty:
+                if ctx.is_single_day and "date" in df.columns:
+                    df = df[df["date"] == pd.Timestamp(ctx.end_date.date())]
+                self._upsert_write("stock_hot_rank", df)
+                return len(df)
+        except Exception as e:
+            logger.warning("  stock_hot_rank: %s", e)
+        return 0
+
+    @register_handler("stock_announcement")
+    def _fetch_stock_announcement(self, ctx: FetchContext) -> int:
+        return self._fetch_and_store(
+            "stock_announcement",
+            lambda s, sd, ed: self._ds.get_stock_announcement(
+                symbol=s, start_date=sd, end_date=ed, limit=500
+            ),
+            ctx.symbols,
+            start_date=ctx.start_date_str,
+            end_date=ctx.end_date_str,
+        )
+
+    @register_handler("eco_calendar")
+    def _fetch_eco_calendar(self, ctx: FetchContext) -> int:
+        if self._should_skip("eco_calendar", ctx):
+            return 0
+        try:
+            df = self._ds.get_eco_calendar(date=ctx.end_date_str)
+            if df is not None and not df.empty:
+                if ctx.is_single_day and "date" in df.columns:
+                    df = df[df["date"] == pd.Timestamp(ctx.end_date.date())]
+                self._upsert_write("eco_calendar", df)
+                return len(df)
+        except Exception as e:
+            logger.warning("  eco_calendar: %s", e)
+        return 0
+
+    @register_handler("policy_news")
+    def _fetch_policy_news(self, ctx: FetchContext) -> int:
+        if self._should_skip("policy_news", ctx):
+            return 0
+        try:
+            df = self._ds.get_policy_news(
+                start_date=ctx.start_date_str, end_date=ctx.end_date_str
+            )
+            if df is not None and not df.empty:
+                self._upsert_write("policy_news", df)
+                return len(df)
+        except Exception as e:
+            logger.warning("  policy_news: %s", e)
+        return 0
+
+    @register_handler("news_sentiment_daily")
+    def _fetch_news_sentiment_daily(self, ctx: FetchContext) -> int:
+        if self._should_skip("news_sentiment_daily", ctx):
+            return 0
+        try:
+            from ..data.news.news_sentiment_pipeline import get_daily_news_sentiment
+
+            date_str = ctx.end_date_str
+            df = get_daily_news_sentiment(date=date_str)
+            if df is not None and not df.empty:
+                self._upsert_write("news_sentiment_daily", df)
+                return len(df)
+        except Exception as e:
+            logger.warning("  news_sentiment_daily: %s", e)
         return 0
 
     def _auto_handler(self, table_name: str) -> TableHandler | None:

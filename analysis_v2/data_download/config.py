@@ -42,5 +42,12 @@ INDEX_VALUATION_CODES = INDICES + ["000688.SH", "000852.SH"]
 # 核心数据源表（失败时视为整体失败）
 CORE_TABLES = frozenset({"stock_daily", "stock_valuation", "index_daily"})
 
+# 新闻事件数据源表（可选，不强制）
+NEWS_EVENT_TABLES = frozenset({
+    "stock_news", "news_flash", "analyst_report", "insider_trade",
+    "major_contract", "interactive_qa", "stock_hot_rank",
+    "stock_announcement", "eco_calendar", "policy_news",
+})
+
 # 财务数据回溯年限（用于够8年rolling窗口的因子）
 FINANCIAL_LOOKBACK_YEARS = 10

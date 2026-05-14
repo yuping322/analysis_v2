@@ -60,7 +60,9 @@ def _cmd_list(args: argparse.Namespace) -> int:
             print(df.to_json(orient="records", indent=2, force_ascii=False))
         else:
             print(f"\nAvailable factors ({len(df)}):")
-            _print_table(df[["factor", "factor_intro", "category"]])
+            for cat, group in df.groupby("category"):
+                print(f"\n  [{cat}] ({len(group)} factors)")
+                _print_table(group[["factor", "factor_intro", "category"]])
         return 0
     except ImportError as e:
         print(f"Error: factor listing module not available: {e}")

@@ -135,7 +135,9 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
     # Priority: hfq > qfq > none > null (commercial uses HFQ prices)
     if "adjust" in daily.columns:
         priority = {"hfq": 0, "qfq": 1, "none": 2}
-        daily["_adj_priority"] = daily["adjust"].map(priority).fillna(3)
+        daily["_adj_priority"] = (
+            daily["adjust"].fillna("").str.lower().map(priority).fillna(3)
+        )
         daily = daily.sort_values(["symbol", "date", "_adj_priority"])
         daily = daily.drop_duplicates(subset=["symbol", "date"], keep="first")
         daily = daily.drop(columns=["_adj_priority"])

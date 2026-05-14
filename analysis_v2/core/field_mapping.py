@@ -15,6 +15,8 @@
 
 from __future__ import annotations
 
+import pandas as pd
+
 STANDARD_COLUMNS = [
     "date",
     "open",
@@ -67,8 +69,31 @@ SINA_API_MAPPING: dict[str, str] = {
     "amount": "amount",
 }
 
-VOLUME_ALIASES = {"volume", "money"}
+VOLUME_ALIASES = {"volume", "vol"}
 AMOUNT_ALIASES = {"amount", "money"}
+
+
+def normalize_symbol(s: str) -> str:
+    """标准化 symbol 格式：统一为 000001.SZ / 600001.SH 格式
+
+    处理不同数据源的格式差异：
+    - sz000001 -> 000001.SZ
+    - SZ000001 -> 000001.SZ
+    - 000001.sz -> 000001.SZ
+    """
+    s = s.upper().strip()
+    # 去掉前缀 sz/sh，转为大写后缀
+    if s.startswith("SZ"):
+        return s[2:] + ".SZ"
+    elif s.startswith("SH"):
+        return s[2:] + ".SH"
+    # 已经是标准格式（000001.SZ / 600001.SH）
+    return s
+
+
+def normalize_symbols(symbols: list[str] | set[str]) -> set[str]:
+    """标准化 symbol 列表，返回标准格式的集合"""
+    return {normalize_symbol(s) for s in symbols}
 
 
 def apply_field_mapping(df: pd.DataFrame, mapping: dict[str, str]) -> pd.DataFrame:

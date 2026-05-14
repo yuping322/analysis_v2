@@ -13,6 +13,7 @@ from typing import Any
 import duckdb
 import pandas as pd
 
+from .normalize import compat_after_read
 from .parquet import PartitionManager
 
 logger = logging.getLogger(__name__)
@@ -149,7 +150,7 @@ class DuckDBEngine:
             sql += f" ORDER BY {order_by}"
         if limit:
             sql += f" LIMIT {limit}"
-        return self._execute(sql)
+        return compat_after_read(self._execute(sql))
 
     def query_by_paths(
         self,
@@ -175,7 +176,7 @@ class DuckDBEngine:
         if limit is not None:
             sql += f" LIMIT {limit}"
 
-        return self._execute(sql)
+        return compat_after_read(self._execute(sql))
 
     def exists(
         self,
@@ -489,7 +490,9 @@ class DuckDBEngine:
             sql += " WHERE " + " AND ".join(conditions)
         sql += f" ORDER BY {symbol_col}, {date_col}"
 
-        return self._execute_with_retry(sql, max_retries=max_retries)
+        return compat_after_read(
+            self._execute_with_retry(sql, max_retries=max_retries)
+        )
 
     def close(self):
         if hasattr(self._local, "conn") and self._local.conn is not None:

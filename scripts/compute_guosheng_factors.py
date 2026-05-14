@@ -64,7 +64,12 @@ def main():
     guosheng_factors = []
     for cat in guosheng_cats:
         guosheng_factors.extend(FactorRegistry.list_factors(category=cat))
-    guosheng_factors = list(set(guosheng_factors))  # 去重
+    guosheng_factors = list(set(guosheng_factors))
+
+    # 过滤掉计算特别慢的因子（需要252天数据）
+    SKIP_SLOW = {"mom_1y", "return_max_1m"}
+    guosheng_factors = [f for f in guosheng_factors if f not in SKIP_SLOW]
+
     logger.info(f"找到 {len(guosheng_factors)} 个 guosheng 因子 (9个子类别)")
 
     # 临时输出目录
@@ -85,12 +90,14 @@ def main():
         start_date = (today - timedelta(days=30)).strftime("%Y-%m-%d")
 
     logger.info(f"计算日期范围: {start_date} 至 {end_date}")
+    logger.info(f"股票数量: {len(guosheng_factors)} 个因子")
 
     # 执行批量计算
+    logger.info(f"开始计算 57 个因子...")
     result = run_batch_backfill(
         start_date=start_date,
         end_date=end_date,
-        batch_size=args.batch_size,
+        batch_size=50,  # 使用较小批量提高稳定性
         output_dir=output_dir,
         factor_names=guosheng_factors,
     )

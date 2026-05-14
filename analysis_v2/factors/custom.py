@@ -373,7 +373,7 @@ def get_single_factor_list(
 @FactorRegistry.register("combined_factor", aliases=["COMBINED_FACTOR"])
 class CombinedFactor(FactorBase):
     name = "combined_factor"
-    category = "multi_factor"
+    category = "custom"
     description = "多因子组合因子"
     detail = (
         "数据来源：通过FactorRegistry调用多个注册因子（默认rsi_14/volatility_20/momentum_10）\n"

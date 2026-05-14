@@ -168,7 +168,7 @@ class _CurrentRatioFactor(FactorBase):
     """流动资产 / 流动负债（guosheng 杠杆因子）"""
 
     name = "current_ratio"
-    category = "guosheng_leverage"
+    category = "guosheng"
     description = "流动资产 / 流动负债（guosheng 杠杆因子）"
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -486,7 +486,7 @@ class _YoYBpsFactor(FactorBase):
     """
 
     name = "yoy_bps"
-    category = "guosheng_growth"
+    category = "guosheng"
     description = "每股账面价值同比增速"
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -520,7 +520,7 @@ class _YoYorpsFactor(FactorBase):
     """
 
     name = "yoy_orps"
-    category = "guosheng_growth"
+    category = "guosheng"
     description = "每股营业收入同比增速"
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -549,7 +549,7 @@ class _YoYepsFactor(FactorBase):
     """每股收益 YoY（TTM EPS 同比增速）"""
 
     name = "yoy_eps"
-    category = "guosheng_growth"
+    category = "guosheng"
     description = "每股收益同比增速"
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -573,7 +573,7 @@ class _YoYTotEquityFactor(FactorBase):
     """股东权益同比增速 = (当期权益 - 去年同期权益) / |去年同期权益|"""
 
     name = "yoy_tot_equity"
-    category = "guosheng_growth"
+    category = "guosheng"
     description = "股东权益同比增速"
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -600,7 +600,7 @@ class _YoYorpsQFactor(FactorBase):
     """单季度每股营业收入 YoY"""
 
     name = "yoy_orps_q"
-    category = "guosheng_growth"
+    category = "guosheng"
     description = "单季度每股营业收入同比增速"
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -629,7 +629,7 @@ class _YoYepsQFactor(FactorBase):
     """单季度每股收益 YoY"""
 
     name = "yoy_eps_q"
-    category = "guosheng_growth"
+    category = "guosheng"
     description = "单季度每股收益同比增速"
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -653,7 +653,7 @@ class _YoYocfpsFactor(FactorBase):
     """
 
     name = "yoy_ocfps"
-    category = "guosheng_growth"
+    category = "guosheng"
     description = "每股经营现金流同比增速"
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -690,7 +690,7 @@ class _YoYocfpsQFactor(FactorBase):
     """单季度每股经营现金流 YoY"""
 
     name = "yoy_ocfps_q"
-    category = "guosheng_growth"
+    category = "guosheng"
     description = "单季度每股经营现金流同比增速"
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -725,7 +725,7 @@ class _YoYnpQFactor(FactorBase):
     """单季度净利润 YoY"""
 
     name = "yoy_np_q"
-    category = "guosheng_growth"
+    category = "guosheng"
     description = "单季度净利润同比增速"
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -746,7 +746,7 @@ class _YoYorQFactor(FactorBase):
     """单季度营业收入 YoY"""
 
     name = "yoy_or_q"
-    category = "guosheng_growth"
+    category = "guosheng"
     description = "单季度营业收入同比增速"
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -767,7 +767,7 @@ class _YoYopQFactor(FactorBase):
     """单季度营业利润 YoY"""
 
     name = "yoy_op_q"
-    category = "guosheng_growth"
+    category = "guosheng"
     description = "单季度营业利润同比增速"
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -788,7 +788,7 @@ class _YoYocfFactor(FactorBase):
     """经营现金流 YoY"""
 
     name = "yoy_ocf"
-    category = "guosheng_growth"
+    category = "guosheng"
     description = "经营现金流同比增速"
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -809,7 +809,7 @@ class _YoYocfQFactor(FactorBase):
     """单季度经营现金流 YoY"""
 
     name = "yoy_ocf_q"
-    category = "guosheng_growth"
+    category = "guosheng"
     description = "单季度经营现金流同比增速"
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -830,7 +830,7 @@ class _YoYroeFactor(FactorBase):
     """ROE YoY = (当期 ROE - 去年同期 ROE) / |去年同期 ROE|"""
 
     name = "yoy_roe"
-    category = "guosheng_growth"
+    category = "guosheng"
     description = "ROE 同比变化（guosheng 版）"
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -913,7 +913,7 @@ class _GrossProfitAssetsFactor(FactorBase):
     """毛利 TTM / 总资产"""
 
     name = "grossprofit_assets"
-    category = "guosheng_profit"
+    category = "guosheng"
     description = "毛利 TTM / 总资产（guosheng 盈利因子）"
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -953,7 +953,7 @@ class _CurrentLiabRatioFactor(FactorBase):
     """流动负债 / 总资产"""
 
     name = "current_liab_ratio"
-    category = "guosheng_leverage"
+    category = "guosheng"
     description = "流动负债 / 总资产（guosheng 杠杆因子）"
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -989,7 +989,7 @@ class _FCFFPFactor(FactorBase):
     """
 
     name = "fcffp"
-    category = "guosheng_value"
+    category = "guosheng"
     description = "企业自由现金流 / 总市值（guosheng 价值因子）"
     detail = (
         "FCFF = 经营现金流 TTM + 利息支出 × 0.75 - NCA增量（4季度前至今）\n"
@@ -1037,7 +1037,7 @@ class _OCFPFactor(FactorBase):
     """(营业利润 + 利息支出) / 总市值"""
 
     name = "ocfp"
-    category = "guosheng_value"
+    category = "guosheng"
     description = "营业利润与利息支出之和 / 总市值（guosheng 价值因子）"
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -1074,7 +1074,7 @@ class _ValueResidualFactor(FactorBase):
     """
 
     name = "value_residual"
-    category = "guosheng_value"
+    category = "guosheng"
     description = "市值对数对资产负债净利润对数回归残差（guosheng 价值因子）"
     detail = (
         "log(总市值) ~ log(总资产) + log(净利润) + log(负债)\n"
@@ -1195,7 +1195,7 @@ class _CorrCloseTurnoverFactor(FactorBase):
     """收盘价与换手率相关系数（20 日窗口）"""
 
     name = "corr_close_turnover"
-    category = "guosheng_liquidity"
+    category = "guosheng"
     description = "收盘价与换手率相关系数（20 日窗口，guosheng 流动性因子）"
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -1248,7 +1248,7 @@ class _SafexpOperrevFactor(FactorBase):
     """(销售费用 + 管理费用 + 财务费用) / 营业收入"""
 
     name = "safexp_operrev"
-    category = "guosheng_quality"
+    category = "guosheng"
     description = "(销售+管理+财务费用) / 营业收入（guosheng 质量因子）"
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -1287,7 +1287,7 @@ class _AdmExpRatioFactor(FactorBase):
     """管理费用 / 营业收入"""
 
     name = "adm_exp_ratio"
-    category = "guosheng_quality"
+    category = "guosheng"
     description = "管理费用 / 营业收入（guosheng 质量因子）"
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -1316,7 +1316,7 @@ class _BpsFactor(FactorBase):
     """
 
     name = "bps"
-    category = "guosheng_quality"
+    category = "guosheng"
     description = "每股净资产（归属母公司权益 / 总股本，guosheng 质量因子）"
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -1353,7 +1353,7 @@ class _CurrencyRatioFactor(FactorBase):
     """经营活动现金净流量 / 净利润"""
 
     name = "currency_ratio"
-    category = "guosheng_quality"
+    category = "guosheng"
     description = "经营现金流 / 净利润（guosheng 质量因子）"
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -1399,7 +1399,7 @@ class _InvTurnoverFactor(FactorBase):
     """营业成本 TTM / 平均存货"""
 
     name = "inv_turnover"
-    category = "guosheng_quality"
+    category = "guosheng"
     description = "营业成本 TTM / 平均存货（guosheng 质量因子）"
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -1433,7 +1433,7 @@ class _FinaExpRatioFactor(FactorBase):
     """财务费用 / 营业收入"""
 
     name = "fina_exp_ratio"
-    category = "guosheng_quality"
+    category = "guosheng"
     description = "财务费用 / 营业收入（guosheng 质量因子）"
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -1461,7 +1461,7 @@ class _FixRatioFactor(FactorBase):
     """固定资产 / 归属母公司股东权益"""
 
     name = "fix_ratio"
-    category = "guosheng_quality"
+    category = "guosheng"
     description = "固定资产 / 归属母公司股东权益（guosheng 质量因子）"
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -1491,7 +1491,7 @@ class _NetworkcapAssetsFactor(FactorBase):
     """净运营资本 / 总资产"""
 
     name = "networkcap_assets"
-    category = "guosheng_quality"
+    category = "guosheng"
     description = "净运营资本 / 总资产（guosheng 质量因子）"
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -1525,7 +1525,7 @@ class _MoneycapAssetsFactor(FactorBase):
     """货币资金 / 总资产"""
 
     name = "moneycap_assets"
-    category = "guosheng_quality"
+    category = "guosheng"
     description = "货币资金 / 总资产（guosheng 质量因子）"
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -1581,7 +1581,7 @@ class _Reverse1mFactor(FactorBase):
     """20 日收益率（反转因子，负值为反转）"""
 
     name = "reverse_1m"
-    category = "guosheng_reversal"
+    category = "guosheng"
     description = "20 日收益率（guosheng 反转因子，负值为反转）"
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -1729,7 +1729,7 @@ class _GsIVolFactor(FactorBase):
     """
 
     name = "gs_ivol_60"
-    category = "guosheng_volatility"
+    category = "guosheng"
     description = "特质波动率：FF 三因子回归残差的标准差（60 日，guosheng 波动性因子）"
     detail = (
         "计算步骤：\n"
@@ -1776,7 +1776,7 @@ class _GsIVrFactor(FactorBase):
     """
 
     name = "gs_ivr_60"
-    category = "guosheng_volatility"
+    category = "guosheng"
     description = "特异度：1 - R²（FF 三因子回归，60 日，guosheng 波动性因子）"
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:  # noqa: ARG002
@@ -1814,7 +1814,7 @@ class _GsRetStd20Factor(FactorBase):
     """20 日收益率标准差"""
 
     name = "gs_ret_std_20"
-    category = "guosheng_volatility"
+    category = "guosheng"
     description = "20 日日收益率标准差（guosheng 波动性因子）"
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:

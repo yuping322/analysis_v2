@@ -12,6 +12,7 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+from .normalize import normalize_for_storage
 from .validator import SchemaValidationError, SchemaValidator
 
 logger = logging.getLogger(__name__)
@@ -209,7 +210,10 @@ class PartitionManager:
         filename = f"part_{partition_value}.parquet"
         target = partition_path / filename
         tmp = target.with_suffix(".tmp")
-        df.to_parquet(tmp, index=False)
+        normalized = normalize_for_storage(df)
+        if normalized.empty:
+            return target
+        normalized.to_parquet(tmp, index=False)
         os.replace(tmp, target)
         return target
 
@@ -304,46 +308,30 @@ class AtomicWriter:
         skip_validation: bool = False,
         strict_level: str = "error",
     ) -> pd.DataFrame:
-        if skip_validation:
-            return data
+        prepared = normalize_for_storage(
+            data, schema=schema, primary_key=primary_key
+        )
+        if prepared.empty:
+            return prepared
 
-        effective_schema = schema
+        if skip_validation or schema is None:
+            return prepared
 
-        # Drop lingering pandas index columns from corrupted data
-        cols_to_drop = [c for c in data.columns if c.startswith("__index_level_0")]
-        if cols_to_drop:
-            data = data.drop(columns=cols_to_drop)
+        validator = SchemaValidator(table, schema)
+        errors = validator.validate(prepared)
+        if errors:
+            if strict_level == "none":
+                pass
+            elif strict_level == "warn":
+                logger.warning(
+                    "Schema validation warnings for table=%s: %s",
+                    table,
+                    "; ".join(errors),
+                )
+            else:
+                raise SchemaValidationError(table, errors)
 
-        # Reset index to prevent __index_level_0__ from being serialized as a column
-        data = data.reset_index(drop=True)
-
-        effective_pk = primary_key
-
-        if effective_schema is not None:
-            validator = SchemaValidator(table, effective_schema)
-            try:
-                result = validator.validate_and_cast(data, primary_key=effective_pk)
-            except SchemaValidationError as e:
-                if strict_level == "none":
-                    result = data
-                elif strict_level == "warn":
-                    logger.warning(
-                        "Schema validation failed for table=%s: %s. Coercing columns.",
-                        table,
-                        e,
-                    )
-                    result = self._coerce_columns(data, effective_schema)
-                else:
-                    raise
-        else:
-            result = data
-
-        if effective_pk is not None:
-            pk_cols = [c for c in effective_pk if c in result.columns]
-            if pk_cols:
-                result = result.drop_duplicates(subset=pk_cols, keep="last")
-
-        return result
+        return prepared
 
     def _coerce_columns(self, df: pd.DataFrame, schema: dict[str, str]) -> pd.DataFrame:
         result = df.copy()

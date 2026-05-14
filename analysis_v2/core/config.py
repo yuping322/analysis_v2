@@ -75,7 +75,7 @@ FACTOR_CATEGORY_FILE_MAP: dict[str, str] = {
     "qlib": "qlib",
     "ai_gen": "other",
     "multi_factor": "other",
-    "macro": "other",
+    "macro": "macro_factors",
     "northbound": "other",
 }
 
@@ -83,7 +83,7 @@ FACTOR_CATEGORY_FILE_MAP: dict[str, str] = {
 def _update_read_order():
     global FACTOR_READ_ORDER
     extra = sorted({f"{v}.parquet" for v in FACTOR_CATEGORY_FILE_MAP.values()})
-    FACTOR_READ_ORDER = extra + [_FACTOR_BASE_FILE]
+    FACTOR_READ_ORDER = ["macro_factors.parquet"] + extra + [_FACTOR_BASE_FILE]
 
 
 _update_read_order()

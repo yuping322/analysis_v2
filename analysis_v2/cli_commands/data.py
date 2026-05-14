@@ -628,6 +628,66 @@ def _cmd_scan(args: argparse.Namespace) -> int:
     return _cmd_scan_internal(args)
 
 
+def _cmd_sync_internal(args: argparse.Namespace) -> int:
+    """同步数据（shared impl for sync and background paths）"""
+    try:
+        from analysis_v2.data_download.downloader import DataDownloader
+        from analysis_v2.data_download.plans import PLANS
+    except ImportError:
+        print("Error: data_download module not available")
+        return 1
+
+    plan_name = args.plan
+    if plan_name not in PLANS:
+        print(f"Error: unknown plan '{plan_name}'")
+        print(f"Available plans: {', '.join(PLANS.keys())}")
+        return 1
+
+    downloader = DataDownloader()
+    result = downloader.download(
+        plan_name=plan_name,
+        dry_run=args.dry_run,
+        workers=args.workers,
+    )
+
+    if args.dry_run:
+        print(f"\n(dry-run mode: no data was downloaded)")
+        return 0
+
+    ok = result.get("ok", 0)
+    fail = result.get("fail", 0)
+    print(f"\nSync complete: {ok} ok, {fail} fail")
+    return 0 if fail == 0 else 1
+
+
+def _run_sync_impl(**kwargs) -> int:
+    """Run sync from kwargs (for --background support)."""
+    import argparse
+
+    ns = argparse.Namespace(**kwargs)
+    return _cmd_sync_internal(ns)
+
+
+def _cmd_sync(args: argparse.Namespace) -> int:
+    """同步数据：daily/bulk/all"""
+    if getattr(args, "background", False):
+        from analysis_v2.pipeline import submit_callable
+
+        task_id = submit_callable(
+            name="data:sync",
+            fn=_run_sync_impl,
+            kwargs={
+                "plan": args.plan,
+                "dry_run": args.dry_run,
+                "workers": args.workers,
+            },
+            timeout=getattr(args, "timeout", 7200),
+        )
+        print(f"Task submitted: {task_id}")
+        return 0
+    return _cmd_sync_internal(args)
+
+
 def _cmd_staged_internal(args: argparse.Namespace) -> int:
     """分阶段下载数据（shared impl for sync and background paths）"""
     try:
@@ -1112,7 +1172,7 @@ def _cmd_backfill(args: argparse.Namespace) -> int:
 def register(subparsers: argparse._SubParsersAction) -> None:
     p = subparsers.add_parser(
         "data",
-        help="数据相关命令：[meta] 发现 | [fetch] 拉数 | [qa] 质量 | [--test] 连通",
+        help="数据相关命令：[meta] 发现 | [fetch] 拉数 | [sync] 同步 | [qa] 质量",
     )
     p.add_argument("--json", action="store_true", help="输出 JSON 格式")
     sub = p.add_subparsers(dest="action", required=True)
@@ -1172,55 +1232,22 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     )
     pf.set_defaults(handler=_cmd_fetch)
 
-    # ── staged ────────────────────────────────────────────────────
-    ps = sub.add_parser("staged", help="分阶段下载数据（覆盖所有主要表）")
+    # ── sync ──────────────────────────────────────────────────────
+    ps = sub.add_parser("sync", help="同步数据：daily/bulk/all")
+    ps.add_argument(
+        "plan",
+        nargs="?",
+        default="all",
+        choices=["daily", "bulk", "all"],
+        help="下载计划（默认 all）",
+    )
     ps.add_argument("--dry-run", action="store_true", help="仅预览下载计划")
+    ps.add_argument(
+        "--workers", type=int, default=None, help="并发数（默认使用计划设定值）"
+    )
     ps.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
     ps.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
-    ps.set_defaults(handler=_cmd_staged)
-
-    # ── phase1 (tushare) ──────────────────────────────────────────
-    pp1 = sub.add_parser(
-        "phase1", help="Tushare 分批下载（指数/月K线/事件/ETF/集合竞价）"
-    )
-    pp1.add_argument(
-        "--batch",
-        choices=["0", "1", "2", "3", "4", "all"],
-        default="all",
-        help="指定 batch（默认 all=全部运行）",
-    )
-    pp1.add_argument(
-        "--start", type=str, default="2020-01-01", help="起始日期（默认2020-01-01）"
-    )
-    pp1.add_argument("--end", type=str, default=None, help="截止日期（默认今天）")
-    pp1.add_argument(
-        "--block-start",
-        type=str,
-        default=None,
-        help="block_deal_summary 起始日期（默认2026-04-01）",
-    )
-    pp1.add_argument("--workers", type=int, default=1, help="并发数")
-    pp1.add_argument("--batch-size", type=int, default=100, help="每批 symbol 数量")
-    pp1.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
-    pp1.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
-    pp1.set_defaults(handler=_cmd_phase1)
-
-    # ── phase2 (lixinger) ─────────────────────────────────────────
-    pp2 = sub.add_parser("phase2", help="Lixinger 分批下载（宏观/股东/备份表）")
-    pp2.add_argument(
-        "--batch",
-        choices=["1", "2", "3", "all"],
-        default="all",
-        help="指定 batch（默认 all=全部运行）",
-    )
-    pp2.add_argument(
-        "--start", type=str, default="2018-01-01", help="起始日期（默认2018-01-01）"
-    )
-    pp2.add_argument("--end", type=str, default=None, help="截止日期（默认今天）")
-    pp2.add_argument("--workers", type=int, default=1, help="并发数")
-    pp2.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
-    pp2.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
-    pp2.set_defaults(handler=_cmd_phase2)
+    ps.set_defaults(handler=_cmd_sync)
 
     # ── qa (quality) ─────────────────────────────────────────────
     pq = sub.add_parser("qa", help="质量：评分/校验/对比/抽查/扫描")

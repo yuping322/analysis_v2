@@ -17,6 +17,16 @@ import pandas as pd
 
 from .base import FactorBase, FactorRegistry
 
+__all__ = [
+    "AuditOpinionScoreFactor",
+    "DividendYieldTrailingFactor",
+    "PerformanceSurpriseFactor",
+    "PledgeRiskScoreFactor",
+    "RepurchaseIntensityFactor",
+    "RestrictedUnlockImpactFactor",
+    "ShareholderCountChangeFactor",
+]
+
 
 @FactorRegistry.register(
     "shareholder_count_change", aliases=["shareholder_count_change", "股东人数变化"]
@@ -117,3 +127,150 @@ class DividendYieldTrailingFactor(FactorBase):
         if count:
             dy = dy.tail(count)
         return dy
+
+
+@FactorRegistry.register("pledge_risk_score", aliases=["PLEDGE_RISK"])
+class PledgeRiskScoreFactor(FactorBase):
+    name = "pledge_risk_score"
+    category = "events"
+    description = "股权质押风险评分"
+    detail = (
+        "基于总质押比例评估风险：\n"
+        "  score = min(1.0, pledge_ratio / 0.5)  # 50%以上为高风险\n"
+        "值越高，质押风险越大"
+    )
+    error_policy = "tolerant"
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        try:
+            df = self.data_source.get_equity_pledge(symbol)
+            if df is None or df.empty or "total_pledge_ratio" not in df.columns:
+                return pd.Series(dtype=float)
+            df = df[df["symbol"] == symbol] if "symbol" in df.columns else df
+            pledge = df["total_pledge_ratio"]
+            if "announce_date" in df.columns:
+                pledge.index = pd.to_datetime(df["announce_date"])
+            score = pledge.apply(lambda x: min(1.0, x / 0.5))
+            return score.sort_index().astype(float)
+        except Exception:
+            return pd.Series(dtype=float)
+
+
+@FactorRegistry.register("restricted_unlock_impact", aliases=["UNLOCK_IMPACT"])
+class RestrictedUnlockImpactFactor(FactorBase):
+    name = "restricted_unlock_impact"
+    category = "events"
+    description = "限售解禁冲击度: 解禁市值 / 流通市值"
+    detail = "值越高，潜在减持压力越大"
+    error_policy = "tolerant"
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        try:
+            df = self.data_source.get_restricted_release()
+            if df is None or df.empty or "symbol" not in df.columns:
+                return pd.Series(dtype=float)
+            df = df[df["symbol"] == symbol]
+            if df.empty or "release_market_value" not in df.columns:
+                return pd.Series(dtype=float)
+            val = df.set_index("release_date")["release_market_value"]
+            try:
+                val_df = self.data_source.get_valuation(symbol, end_date=end_date)
+                if val_df is not None and not val_df.empty and "circulating_market_cap" in val_df.columns:
+                    circ_cap = val_df["circulating_market_cap"].iloc[-1]
+                    if circ_cap > 0:
+                        val = val / circ_cap
+            except Exception:
+                pass
+            return val.sort_index().astype(float)
+        except Exception:
+            return pd.Series(dtype=float)
+
+
+@FactorRegistry.register("performance_surprise", aliases=["PERF_SURPRISE"])
+class PerformanceSurpriseFactor(FactorBase):
+    name = "performance_surprise"
+    category = "events"
+    description = "业绩超预期: (实际增速 - 预告上限) / 预告范围"
+    detail = "正值=超预期，负值=不及预期"
+    error_policy = "tolerant"
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        try:
+            df = self.data_source.get_performance_forecast(symbol)
+            if df is None or df.empty:
+                return pd.Series(dtype=float)
+            df = df[df["symbol"] == symbol] if "symbol" in df.columns else df
+            if "change_ratio_lower" in df.columns and "change_ratio_upper" in df.columns:
+                df["_surprise"] = (df["change_ratio_upper"] + df["change_ratio_lower"]) / 2
+                if "announce_date" in df.columns:
+                    df["announce_date"] = pd.to_datetime(df["announce_date"])
+                    result = df.set_index("announce_date")["_surprise"]
+                    return result.sort_index().astype(float)
+            return pd.Series(dtype=float)
+        except Exception:
+            return pd.Series(dtype=float)
+
+
+@FactorRegistry.register("repurchase_intensity", aliases=["REPO_INTENSITY"])
+class RepurchaseIntensityFactor(FactorBase):
+    name = "repurchase_intensity"
+    category = "events"
+    description = "回购力度: 回购金额 / 流通市值"
+    detail = "值越高，公司对自身信心越强"
+    error_policy = "tolerant"
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        try:
+            df = self.data_source.get_repurchase_data(symbol)
+            if df is None or df.empty:
+                return pd.Series(dtype=float)
+            df = df[df["symbol"] == symbol] if "symbol" in df.columns else df
+            if "repurchase_amount" in df.columns:
+                amount = df["repurchase_amount"]
+                if "announce_date" in df.columns:
+                    amount.index = pd.to_datetime(df["announce_date"])
+                try:
+                    val_df = self.data_source.get_valuation(symbol, end_date=end_date)
+                    if val_df is not None and not val_df.empty and "circulating_market_cap" in val_df.columns:
+                        circ_cap = val_df["circulating_market_cap"].iloc[-1]
+                        if circ_cap > 0:
+                            amount = amount / circ_cap
+                except Exception:
+                    pass
+                return amount.sort_index().astype(float)
+            return pd.Series(dtype=float)
+        except Exception:
+            return pd.Series(dtype=float)
+
+
+@FactorRegistry.register("audit_opinion_score", aliases=["AUDIT_OPINION"])
+class AuditOpinionScoreFactor(FactorBase):
+    name = "audit_opinion_score"
+    category = "events"
+    description = "审计意见评分: 标准无保留=1, 保留=0, 否定/无法表示=-1"
+    detail = "衡量财务报告质量"
+    error_policy = "tolerant"
+
+    _OPINION_MAP = {
+        "标准无保留意见": 1.0, "标准无保留": 1.0,
+        "无保留意见": 1.0, "无保留": 1.0,
+        "保留意见": 0.0, "保留": 0.0,
+        "否定意见": -1.0, "否定": -1.0,
+        "无法表示意见": -1.0, "无法表示": -1.0, "拒绝表示": -1.0,
+    }
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        try:
+            df = self.data_source.get_audit_opinion(symbol)
+            if df is None or df.empty or "opinion_type" not in df.columns:
+                return pd.Series(dtype=float)
+            df = df[df["symbol"] == symbol] if "symbol" in df.columns else df
+            df["_score"] = df["opinion_type"].map(self._OPINION_MAP).fillna(0.0)
+            if "report_date" in df.columns:
+                result = df.set_index("report_date")["_score"]
+                return result.sort_index().astype(float)
+            return pd.Series(dtype=float)
+        except Exception:
+            return pd.Series(dtype=float)
+
+

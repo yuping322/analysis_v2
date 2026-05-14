@@ -32,14 +32,18 @@ logger = logging.getLogger(__name__)
 def _norm_symbol(sym: str) -> str:
     """Normalize symbol to 6-digit code (remove exchange prefix).
 
-    Handles both storage format (sz000001, sh600000)
-    and user input format (000001.SZ, 600000.SH).
+    Handles both storage format (sz000001, sh600000, bj920002)
+    and user input format (000001.SZ, 600000.SH, sz.000001).
     """
     if sym is None:
         return None
-    # Storage format: sz000001, sh600000 -> 000001, 600000
-    if sym.startswith(("sz", "sh")):
+    sym = str(sym).strip()
+    # Storage format: sz000001, sh600000, bj920002 -> 000001, 600000, 920002
+    if sym.startswith(("sz", "sh", "bj")):
         return sym[2:].zfill(6)
+    # BaoStock format: sz.000001, sh.600000 -> 000001, 600000
+    if sym.startswith(("sz.", "sh.")):
+        return sym.replace(".", "")
     # User input format: 000001.SZ, 600000.SH -> 000001, 600000
     if "." in sym:
         code, _ = sym.split(".", maxsplit=1)
@@ -259,7 +263,7 @@ class StorageDataSource(AbstractDataSource):
                 if not m.any():
                     continue
                 if "adjust" in seg.columns:
-                    adj_m = seg["adjust"].fillna("") == adjust
+                    adj_m = seg["adjust"].fillna("").str.lower() == adjust.lower()
                     m = m & adj_m
                     if not m.any():
                         continue
@@ -497,6 +501,8 @@ class StorageDataSource(AbstractDataSource):
         where = {}
         if end_date:
             where["date"] = (None, end_date)
+        if start_date:
+            where["date"] = (start_date, end_date) if end_date else (start_date, None)
         df = self._manager.read("bond_yield", where=where, order_by=["date DESC"])
         return _set_date_index(df)
 
@@ -566,6 +572,8 @@ class StorageDataSource(AbstractDataSource):
         where = {}
         if end_date:
             where["date"] = (None, end_date)
+        if start_date:
+            where["date"] = (start_date, end_date) if end_date else (start_date, None)
         df = self._manager.read("north_money", where=where, order_by=["date DESC"])
         return _set_date_index(df)
 
@@ -758,57 +766,125 @@ class StorageDataSource(AbstractDataSource):
     def get_cpi_data(
         self, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
-        return self.get_macro_indicator("cpi", start_date, end_date)
+        where = {}
+        if end_date:
+            where["date"] = (None, end_date)
+        if start_date:
+            where["date"] = (start_date, end_date) if end_date else (start_date, None)
+        df = self._manager.read("cpi_data", where=where, order_by=["date DESC"])
+        return _set_date_index(df)
 
     def get_ppi_data(
         self, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
-        return self.get_macro_indicator("ppi", start_date, end_date)
+        where = {}
+        if end_date:
+            where["date"] = (None, end_date)
+        if start_date:
+            where["date"] = (start_date, end_date) if end_date else (start_date, None)
+        df = self._manager.read("ppi_data", where=where, order_by=["date DESC"])
+        return _set_date_index(df)
 
     def get_pmi_index(
         self, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
-        return self.get_macro_indicator("pmi", start_date, end_date)
+        where = {}
+        if end_date:
+            where["date"] = (None, end_date)
+        if start_date:
+            where["date"] = (start_date, end_date) if end_date else (start_date, None)
+        df = self._manager.read("pmi_index", where=where, order_by=["date DESC"])
+        return _set_date_index(df)
 
     def get_m2_supply(
         self, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
-        return self.get_macro_indicator("m2", start_date, end_date)
+        where = {}
+        if end_date:
+            where["date"] = (None, end_date)
+        if start_date:
+            where["date"] = (start_date, end_date) if end_date else (start_date, None)
+        df = self._manager.read("m2_supply", where=where, order_by=["date DESC"])
+        return _set_date_index(df)
 
     def get_gdp(
         self, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
-        return self.get_macro_indicator("gdp", start_date, end_date)
+        where = {}
+        if end_date:
+            where["date"] = (None, end_date)
+        if start_date:
+            where["date"] = (start_date, end_date) if end_date else (start_date, None)
+        df = self._manager.read("gdp_data", where=where, order_by=["date DESC"])
+        return _set_date_index(df)
 
     def get_gold_price(
         self, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
-        return self.get_macro_indicator("gold", start_date, end_date)
+        where = {}
+        if end_date:
+            where["date"] = (None, end_date)
+        if start_date:
+            where["date"] = (start_date, end_date) if end_date else (start_date, None)
+        df = self._manager.read("gold_price", where=where, order_by=["date DESC"])
+        return _set_date_index(df)
 
     def get_crude_oil(
         self, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
-        return self.get_macro_indicator("crude_oil", start_date, end_date)
+        where = {}
+        if end_date:
+            where["date"] = (None, end_date)
+        if start_date:
+            where["date"] = (start_date, end_date) if end_date else (start_date, None)
+        df = self._manager.read("crude_oil", where=where, order_by=["date DESC"])
+        return _set_date_index(df)
 
     def get_shibor_rate(
         self, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
-        return self.get_macro_indicator("shibor", start_date, end_date)
+        where = {}
+        if end_date:
+            where["date"] = (None, end_date)
+        if start_date:
+            where["date"] = (start_date, end_date) if end_date else (start_date, None)
+        df = self._manager.read("shibor_rate", where=where, order_by=["date DESC"])
+        return _set_date_index(df)
 
     def get_social_financing(
         self, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
-        return self.get_macro_indicator("social_financing", start_date, end_date)
+        where = {}
+        if end_date:
+            where["date"] = (None, end_date)
+        if start_date:
+            where["date"] = (start_date, end_date) if end_date else (start_date, None)
+        df = self._manager.read("social_financing", where=where, order_by=["date DESC"])
+        return _set_date_index(df)
 
     def get_foreign_trade(
         self, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
-        return self.get_macro_indicator("foreign_trade", start_date, end_date)
+        where = {}
+        if end_date:
+            where["date"] = (None, end_date)
+        if start_date:
+            where["date"] = (start_date, end_date) if end_date else (start_date, None)
+        df = self._manager.read("foreign_trade", where=where, order_by=["date DESC"])
+        return _set_date_index(df)
 
     def get_currency_exchange_rate(
         self, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
-        return self.get_macro_indicator("usd_cny", start_date, end_date)
+        where = {}
+        if end_date:
+            where["date"] = (None, end_date)
+        if start_date:
+            where["date"] = (start_date, end_date) if end_date else (start_date, None)
+        df = self._manager.read(
+            "currency_exchange_rate", where=where, order_by=["date DESC"]
+        )
+        return _set_date_index(df)
 
     def get_macro_series(
         self,

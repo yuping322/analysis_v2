@@ -18,6 +18,7 @@ import pandas as pd
 
 from ..core.cache.store import FactorStore, _escape_sql_str
 from ..core.config import CACHE_DIR, FACTOR_CACHE_DIR, LOOKBACK_DAYS
+from ..core.field_mapping import normalize_symbol, normalize_symbols
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +49,8 @@ def _precompute_batch_columns(
     t0 = time.time()
     frames = []
     skipped_corrupt = 0
+    # 提前计算 symbol 集合，用于循环内提前过滤（减少内存）
+    _in_loop_symbols = set(symbols) if symbols else None
     for p in all_parts:
         dt = p.split("date=")[1]
         parquet_file = Path(f"{p}/data.parquet")
@@ -61,9 +64,14 @@ def _precompute_batch_columns(
             seg["date"] = pd.to_datetime(seg["date"], errors="coerce").dt.strftime(
                 "%Y-%m-%d"
             )
-            seg = seg[seg["adjust"] == "qfq"] if "adjust" in seg.columns else seg
-            if symbols:
-                seg = seg[seg["symbol"].isin(symbols)]
+            # adjust 值标准化：小写 + 非标准值映射为 qfq
+            if "adjust" in seg.columns:
+                seg["adjust"] = seg["adjust"].str.lower().fillna("qfq")
+                seg["adjust"] = seg["adjust"].replace({"": "qfq", "none": "qfq"})
+                seg = seg[seg["adjust"] == "qfq"]
+            # 循环内提前过滤 symbol，避免全部加载进内存
+            if _in_loop_symbols is not None and "symbol" in seg.columns:
+                seg = seg[seg["symbol"].isin(_in_loop_symbols)]
             if not seg.empty:
                 frames.append(seg)
     if skipped_corrupt:
@@ -71,6 +79,16 @@ def _precompute_batch_columns(
 
     daily = pd.concat(frames, ignore_index=True)
     daily["date"] = pd.to_datetime(daily["date"]).dt.strftime("%Y-%m-%d")
+
+    # 标准化 symbol 格式
+    if "symbol" in daily.columns:
+        daily["symbol"] = daily["symbol"].apply(normalize_symbol)
+
+    # 过滤 symbols
+    if symbols:
+        symbols_set = normalize_symbols(symbols)
+        daily = daily[daily["symbol"].isin(symbols_set)]
+
     daily = daily.drop_duplicates(subset=["symbol", "date"], keep="last")
     daily = daily.sort_values(["symbol", "date"]).reset_index(drop=True)
 
@@ -627,22 +645,44 @@ def backfill_date(
             os.remove(lock_path)
 
 
-def run_backfill(dates: list[str], factor_cache_dir: Path | None = None):
-    """运行批处理回填"""
+def run_backfill(
+    dates: list[str],
+    factor_cache_dir: Path | None = None,
+    symbols: list[str] | None = None,
+):
+    """运行批处理回填
+
+    Parameters
+    ----------
+    dates : list[str]
+        要回填的日期列表
+    factor_cache_dir : Path | None
+        因子缓存目录
+    symbols : list[str] | None
+        要处理的股票列表，默认使用商业指数成分股（约900支）
+    """
     if factor_cache_dir is None:
         factor_cache_dir = CACHE_DIR / "factors"
 
-    daily, C = _precompute_batch_columns(dates)
+    # 如果没有指定 symbols，使用商业指数成分股
+    if symbols is None:
+        from .runner import get_commercial_symbols
+
+        symbols = get_commercial_symbols()
+        logger.info("Using %d commercial symbols", len(symbols))
+
+    daily, C = _precompute_batch_columns(dates, symbols=symbols)
 
     # 预先创建因子文件（只包含日期和股票代码）
     from ..core.cache import FactorStore
+
     store = FactorStore(factor_cache_dir)
     for date_str in dates:
         parquet_path = factor_cache_dir / date_str[:4] / date_str / "factors.parquet"
         if not parquet_path.exists():
             target_mask = daily["date"] == date_str
-            symbols = daily.loc[target_mask, "symbol"].unique()
-            df = pd.DataFrame({"date": date_str, "symbol": symbols})
+            syms = daily.loc[target_mask, "symbol"].unique()
+            df = pd.DataFrame({"date": date_str, "symbol": syms})
             store.merge_and_write(date_str, df, force=True)
 
     results = []
@@ -818,6 +858,8 @@ def run_batch_backfill(
     output_dir: Path | None = None,
     factor_names: list[str] | None = None,
     factor_category: str | None = None,
+    data_dir: Path | None = None,
+    skip_factors: set[str] | None = None,
 ) -> dict:
     """Batch backfill — process symbols in batches to reduce memory usage.
 
@@ -842,6 +884,8 @@ def run_batch_backfill(
     factor_category : str, optional
         Filter factors by category (e.g., "guosheng", "technical").
         Only used if factor_names is not provided.
+    data_dir : Path, optional
+        Custom market data directory. Defaults to CACHE_DIR / "market_data".
 
     Returns
     -------
@@ -871,13 +915,15 @@ def run_batch_backfill(
     start_date = _require_iso_date(start_date, "start_date")
     end_date = _require_iso_date(end_date, "end_date")
 
-    # Use custom output directory if provided
+    # Use custom data directory if provided
+    # data_dir should be the full path to market_data (e.g., CACHE_DIR / "market_data")
+    _market_data_dir = data_dir if data_dir is not None else _BATCH_CACHE_DIR / "market_data"
     output_cache_dir = output_dir if output_dir is not None else FACTOR_CACHE_DIR
 
     con = duckdb.connect()
     try:
         path_glob = str(
-            _BATCH_CACHE_DIR / "market_data" / "daily" / "stock_daily" / "**"
+            _market_data_dir / "daily" / "stock_daily" / "**"
         )
         dates = [
             r[0]
@@ -948,7 +994,11 @@ def run_batch_backfill(
             and _FactorRegistry.get(f).category != "northbound"
         ]
 
-    base_ds = _init_data_source(str(_BATCH_CACHE_DIR / "market_data"))
+    # 跳过指定的慢因子
+    if skip_factors:
+        all_factors = [f for f in all_factors if f not in skip_factors]
+
+    base_ds = _init_data_source(str(_market_data_dir))
     store = _FactorStore(output_cache_dir)
     t_all = time.time()
 

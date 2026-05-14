@@ -728,9 +728,11 @@ def set_seed(seed: int = 42) -> None:
 
 def read_table(path: str) -> pd.DataFrame:
     """按扩展名自动读取 parquet 或 CSV 文件。"""
+    from .store.normalize import compat_after_read
+
     local_path = Path(path)
     if local_path.suffix == ".parquet":
-        return pd.read_parquet(local_path)
+        return compat_after_read(pd.read_parquet(local_path))
     if local_path.suffix == ".csv":
         return pd.read_csv(local_path)
     raise ValueError(f"Unsupported input format: {path}")
@@ -738,10 +740,13 @@ def read_table(path: str) -> pd.DataFrame:
 
 def write_table(df: pd.DataFrame, path: str) -> None:
     """按扩展名自动写入 parquet 或 CSV 文件。"""
+    from .store.normalize import normalize_for_storage
+
     local_path = Path(path)
     local_path.parent.mkdir(parents=True, exist_ok=True)
     if local_path.suffix == ".parquet":
-        df.to_parquet(local_path, index=False)
+        normalized = normalize_for_storage(df)
+        normalized.to_parquet(local_path, index=False)
     elif local_path.suffix == ".csv":
         df.to_csv(local_path, index=False)
     else:

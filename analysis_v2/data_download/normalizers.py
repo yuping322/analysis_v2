@@ -12,8 +12,39 @@ import logging
 import pandas as pd
 
 from ..core.schemas import get_table_schema
+from ..core.store.normalize import normalize_for_storage
 
 logger = logging.getLogger(__name__)
+
+
+def _to_storage_symbol(sym: str) -> str:
+    """标准化 symbol 为存储格式: sz000001, sh600000, bj920002"""
+    if sym is None or pd.isna(sym):
+        return sym
+    sym = str(sym).strip()
+    # BaoStock 格式: sz.000001, sh.600000（需在 sz 前缀前检测）
+    if sym.startswith(("sz.", "sh.")):
+        return sym.replace(".", "")
+    # 已有 sz/sh/bj 前缀（小写）
+    if sym.startswith(("sz", "sh", "bj")):
+        return sym[:2] + sym[2:].zfill(6)
+    # 后缀格式: 000001.SZ, 600000.SH
+    if "." in sym:
+        code, suffix = sym.split(".", 1)
+        suffix = suffix.upper()
+        if suffix in ("SZ", "SH", "BJ"):
+            return f"{suffix.lower()}{code.zfill(6)}"
+        return sym
+    # 纯数字: 000001
+    if sym.isdigit():
+        code = sym.zfill(6)
+        if code.startswith(("0", "3")):
+            return f"sz{code}"
+        if code.startswith("6"):
+            return f"sh{code}"
+        if code.startswith(("8", "9", "4")):
+            return f"bj{code}"
+    return sym
 
 
 class DataNormalizer:
@@ -216,6 +247,50 @@ class DataNormalizer:
             "股东户数": "num_shareholders",
             "户均持股数": "avg_hold_shares",
             "户均持股变化": "num_shareholders_change",
+            # 宏观数据 - M2 货币供应（Tushare 中文列名）
+            "货币和准货币(M2)-数量(亿元)": "m2",
+            "货币和准货币(M2)-同比增长": "m2_yoy",
+            "货币和准货币(M2)-环比增长": "m2_mom",
+            "货币(M1)-数量(亿元)": "m1",
+            "货币(M1)-同比增长": "m1_yoy",
+            "货币(M1)-环比增长": "m1_mom",
+            "流通中的现金(M0)-数量(亿元)": "m0",
+            "流通中的现金(M0)-同比增长": "m0_yoy",
+            "流通中的现金(M0)-环比增长": "m0_mom",
+            # 宏观数据 - CPI
+            "居民消费价格指数(CPI)-当月": "cpi_level",
+            "居民消费价格指数(CPI)-同比增长": "cpi_yoy",
+            "居民消费价格指数(CPI)-环比增长": "cpi_mom",
+            # 宏观数据 - PPI
+            "工业生产者出厂价格指数(PPI)-当月": "ppi_level",
+            "工业生产者出厂价格指数(PPI)-同比增长": "ppi_yoy",
+            "工业生产者出厂价格指数(PPI)-环比增长": "ppi_mom",
+            # 宏观数据 - GDP
+            "国内生产总值-当季值(亿元)": "gdp",
+            "国内生产总值-同比增长": "gdp_yoy",
+            "国内生产总值-环比增长": "gdp_qoq",
+            # 宏观数据 - 进出口
+            "当月出口金额(千美元)": "export_amount",
+            "出口金额-同比增长": "export_yoy",
+            "当月进口金额(千美元)": "import_amount",
+            "进口金额-同比增长": "import_yoy",
+            # 宏观数据 - PMI（东方财富中文列名）
+            "制造业-指数": "pmi_manufacturing",
+            "非制造业-指数": "pmi_non_manufacturing",
+            # 宏观数据 - 社会融资（东方财富中文列名）
+            "当月": "total_amount",
+            "当月-同比增长": "total_yoy",
+            "累计": "total_amount_cum",
+            # 宏观数据 - Shibor 利率（东方财富/其他源列名）
+            "shibor": "shibor_overnight",
+            "O/N-定价": "shibor_overnight",
+            "1W-定价": "shibor_1w",
+            "2W-定价": "shibor_2w",
+            "1M-定价": "shibor_1m",
+            "3M-定价": "shibor_3m",
+            "6M-定价": "shibor_6m",
+            "9M-定价": "shibor_9m",
+            "1Y-定价": "shibor_1y",
             # 股权质押
             "质押数量": "pledge_shares",
             "质押比例": "pledge_ratio",
@@ -509,9 +584,18 @@ class DataNormalizer:
                     result[col].where(result[col].notna(), pd.NA).astype("string")
                 )
 
-        # 6. 去重
+        # 6. 标准化 symbol 格式
+        if "symbol" in result.columns:
+            result["symbol"] = result["symbol"].apply(_to_storage_symbol)
+
+        # 7. 去重
         pk_cols = [c for c in schema_def.primary_key if c in result.columns]
         if pk_cols:
             result = result.drop_duplicates(subset=pk_cols, keep="last")
 
-        return result.reset_index(drop=True)
+        # 8. 统一归一化（补全列、类型转换、去重、列排序）
+        return normalize_for_storage(
+            result,
+            schema=schema_def.schema,
+            primary_key=schema_def.primary_key,
+        )

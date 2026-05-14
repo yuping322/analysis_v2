@@ -17,7 +17,7 @@ class AnalystEpsGrowthFactor(FactorBase):
     """分析师一致预期 EPS 增长率因子"""
 
     name = "analyst_eps_growth"
-    category = "analyst"
+    category = "sentiment"
     description = "分析师一致预期下一年度 EPS 增长率"
     detail = (
         "数据来源：分析师预测 (analyst_forecast: eps_mean)，按年份字段过滤\n"
@@ -79,7 +79,7 @@ class AnalystConsensusStrengthFactor(FactorBase):
     """分析师预测一致度因子 (1 - (Max-Min)/Mean)"""
 
     name = "analyst_consensus_strength"
-    category = "analyst"
+    category = "sentiment"
     description = "分析师预测一致度：1 - (最高价-最低价)/均值"
     detail = (
         "数据来源：分析师预测 (analyst_forecast: eps_mean, eps_max, eps_min)\n"

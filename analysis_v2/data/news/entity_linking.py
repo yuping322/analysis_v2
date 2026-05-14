@@ -594,9 +594,64 @@ STOCK_DICT: dict[str, str] = {
     "小米集团": "01810.HK",
 }
 
-# ── 在 dict 定义完成后构建衍生数据结构 ──────────────────────────
-# 按名称长度降序排列（长匹配优先，避免短别名「茅台」覆盖「贵州茅台」）
-_NAMES_SORTED: list[str] = sorted(STOCK_DICT.keys(), key=len, reverse=True)
+# ── 动态词典加载 (从本地 stock_info parquet 读取) ──────────────
+_DYNAMIC_DICT: dict[str, str] | None = None
+
+
+def load_stock_dict_from_cache(
+    cache_dir: str | None = None,
+) -> dict[str, str]:
+    """从本地 stock_info 表加载股票名称→代码映射
+
+    Args:
+        cache_dir: Parquet 缓存根目录, None 表示默认
+
+    Returns:
+        {股票名称: 标准代码} dict
+    """
+    try:
+        if cache_dir is None:
+            from ...core.config import CACHE_DIR
+            cache_dir = str(CACHE_DIR / "market_data")
+        import pyarrow.parquet as pq
+        from pathlib import Path
+        base = Path(cache_dir)
+        candidates = list(base.rglob("stock_info/*.parquet"))
+        if not candidates:
+            candidates = list(base.rglob("**/stock_info*.parquet"))
+        if not candidates:
+            return {}
+        newest = max(candidates, key=lambda p: p.stat().st_mtime)
+        table = pq.read_table(str(newest))
+        df = table.to_pandas()
+        if "name" not in df.columns or "symbol" not in df.columns:
+            return {}
+        result: dict[str, str] = {}
+        for _, row in df.iterrows():
+            name = str(row.get("name", "")).strip()
+            sym = str(row.get("symbol", "")).strip()
+            if name and sym and len(name) <= 8:
+                result[name] = sym
+        return result
+    except Exception:
+        return {}
+
+
+def _get_combined_dict() -> dict[str, str]:
+    """合并硬编码词典 + 动态词典, 动态优先"""
+    combined = dict(STOCK_DICT)
+    try:
+        dynamic = load_stock_dict_from_cache()
+        combined.update(dynamic)
+    except Exception:
+        pass
+    return combined
+
+
+# ── 按名称长度降序排列（长匹配优先）──────────────────────────────
+_NAMES_SORTED: list[str] = sorted(
+    _get_combined_dict().keys(), key=len, reverse=True
+)
 
 # 部分不太可能出现在财经新闻中作为股票指代的高频词前缀排除
 _EXCLUDE_PREFIXES: list[str] = [
@@ -625,12 +680,14 @@ def stock_name_to_code(title: str) -> list[str]:
     if not title or not isinstance(title, str):
         return []
 
+    combined = _get_combined_dict()
+    names_sorted = sorted(combined.keys(), key=len, reverse=True)
     matched: list[str] = []
     seen_codes: set = set()
 
-    for name in _NAMES_SORTED:
+    for name in names_sorted:
         if name in title:
-            code = STOCK_DICT[name]
+            code = combined[name]
             if code not in seen_codes:
                 matched.append(code)
                 seen_codes.add(code)
@@ -650,9 +707,9 @@ def name_to_code_direct(stock_name: str) -> str | None:
     Returns:
         股票代码，未找到返回 None
     """
-    # 精确匹配
-    if stock_name in STOCK_DICT:
-        return STOCK_DICT[stock_name]
+    combined = _get_combined_dict()
+    if stock_name in combined:
+        return combined[stock_name]
     return None
 
 

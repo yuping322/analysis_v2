@@ -340,7 +340,7 @@ class AnalystEpsGrowthFactor(FactorBase):
     """分析师一致预期 EPS 增长率因子"""
 
     name = "analyst_eps_growth"
-    category = "analyst"
+    category = "sentiment"
     description = "分析师一致预期下一年度 EPS 增长率"
 
     def compute(
@@ -381,7 +381,7 @@ class AnalystConsensusStrengthFactor(FactorBase):
     """分析师预测一致度因子 (1 - (Max-Min)/Mean)"""
 
     name = "analyst_consensus_strength"
-    category = "analyst"
+    category = "sentiment"
     description = "分析师预测一致度：1 - (最高价-最低价)/均值"
 
     def compute(

@@ -122,6 +122,22 @@ mypy analysis_v2/            # 类型检查
 analysis-v2 --help           # CLI
 ```
 
+### 数据同步
+
+```bash
+# 预览下载计划
+analysis-v2 data sync --dry-run
+
+# 同步每日数据（行情、指数、ETF）
+analysis-v2 data sync daily
+
+# 同步批量数据（财务、宏观）
+analysis-v2 data sync bulk
+
+# 同步全部数据
+analysis-v2 data sync all
+```
+
 ## 开发规范
 
 - ruff（line-length: 88）

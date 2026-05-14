@@ -4050,6 +4050,331 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             _log_api_error(f"get_share_structure for {symbol}", e)
             return pd.DataFrame()
 
+    # ══════════════════════════════════════════════════════════════
+    # 新闻与事件数据 (NewsEventMixin)
+    # ══════════════════════════════════════════════════════════════
+
+    _NEWSFLASH_SOURCES = {
+        "cls": lambda: ak.stock_info_global_cls(symbol="全部"),
+        "em": lambda: ak.stock_info_global_em(),
+        "sina": lambda: ak.stock_info_global_sina(),
+        "futu": lambda: ak.stock_info_global_futu(),
+        "ths": lambda: ak.stock_info_global_ths(),
+    }
+
+    def get_stock_news(self, symbol: str, start_date: str | None = None,
+                       end_date: str | None = None, limit: int = 100) -> pd.DataFrame:
+        try:
+            self._require_available()
+            sym = self._normalize_symbol(symbol)
+            df = ak.stock_news_em(symbol=sym)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            df = df.rename(columns={
+                "发布时间": "pub_date",
+                "新闻标题": "title",
+                "新闻内容": "content",
+                "文章来源": "source",
+                "新闻链接": "url",
+            })
+            df["symbol"] = sym
+            df["pub_date"] = pd.to_datetime(df["pub_date"], errors="coerce").dt.normalize()
+            df = df.dropna(subset=["pub_date"])
+            if start_date:
+                df = df[df["pub_date"] >= pd.Timestamp(start_date)]
+            if end_date:
+                df = df[df["pub_date"] <= pd.Timestamp(end_date)]
+            if df.empty:
+                return pd.DataFrame()
+            return df.head(limit)
+        except Exception as e:
+            _log_api_error(f"get_stock_news for {symbol}", e)
+            return pd.DataFrame()
+
+    def get_news_flash(self, start_date: str | None = None,
+                       end_date: str | None = None,
+                       sources: list[str] | None = None) -> pd.DataFrame:
+        try:
+            self._require_available()
+            source_keys = sources or list(self._NEWSFLASH_SOURCES.keys())
+            frames = []
+            for key in source_keys:
+                fn = self._NEWSFLASH_SOURCES.get(key)
+                if fn is None:
+                    continue
+                try:
+                    df = fn()
+                except Exception:
+                    continue
+                if df is None or df.empty:
+                    continue
+                if key == "cls":
+                    df = df.rename(columns={"发布日期": "pub_date", "发布时间": "pub_time", "标题": "title", "内容": "content"})
+                elif key == "sina":
+                    df = df.rename(columns={"时间": "pub_time", "内容": "content"})
+                    df["title"] = df["content"]
+                else:
+                    df = df.rename(columns={"发布时间": "pub_date", "标题": "title", "摘要": "content"})
+                df["source_id"] = key
+                df["source"] = {"cls": "财联社", "em": "东方财富", "sina": "新浪财经", "futu": "富途牛牛", "ths": "同花顺"}.get(key, key)
+                frames.append(df)
+            if not frames:
+                return pd.DataFrame()
+            result = pd.concat(frames, ignore_index=True)
+            for col in ["pub_date", "pub_time"]:
+                if col in result.columns:
+                    result[col] = pd.to_datetime(result[col], errors="coerce")
+            if "pub_date" in result.columns:
+                result["pub_date"] = result["pub_date"].dt.normalize()
+                if start_date:
+                    result = result[result["pub_date"] >= pd.Timestamp(start_date)]
+                if end_date:
+                    result = result[result["pub_date"] <= pd.Timestamp(end_date)]
+            return result
+        except Exception as e:
+            _log_api_error("get_news_flash", e)
+            return pd.DataFrame()
+
+    def get_analyst_report(self, symbol: str | None = None,
+                           start_date: str | None = None,
+                           end_date: str | None = None,
+                           limit: int = 100) -> pd.DataFrame:
+        try:
+            self._require_available()
+            sym = self._normalize_symbol(symbol) if symbol else "000001"
+            df = ak.stock_research_report_em(symbol=sym)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            col_map = {
+                "股票代码": "symbol",
+                "股票简称": "name",
+                "报告名称": "title",
+                "东财评级": "rating",
+                "机构": "broker",
+                "日期": "pub_date",
+                "报告PDF链接": "url",
+            }
+            existing = {k: v for k, v in col_map.items() if k in df.columns}
+            df = df.rename(columns=existing)
+            df["pub_date"] = pd.to_datetime(df["pub_date"], errors="coerce").dt.normalize()
+            if start_date:
+                df = df[df["pub_date"] >= pd.Timestamp(start_date)]
+            if end_date:
+                df = df[df["pub_date"] <= pd.Timestamp(end_date)]
+            if df.empty:
+                return pd.DataFrame()
+            return df.head(limit)
+        except Exception as e:
+            _log_api_error(f"get_analyst_report for {symbol}", e)
+            return pd.DataFrame()
+
+    def get_insider_trade(self, symbol: str | None = None,
+                          start_date: str | None = None,
+                          end_date: str | None = None) -> pd.DataFrame:
+        try:
+            self._require_available()
+            df = ak.stock_inner_trade_xq()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            col_map = {
+                "股票代码": "symbol",
+                "股票名称": "name",
+                "变动日期": "trade_date",
+                "变动人": "trader_name",
+                "变动股数": "change_shares",
+                "成交均价": "change_price",
+                "变动后持股数": "hold_shares_after",
+                "与董监高关系": "relation",
+            }
+            existing = {k: v for k, v in col_map.items() if k in df.columns}
+            df = df.rename(columns=existing)
+            df["trade_date"] = pd.to_datetime(df["trade_date"], errors="coerce").dt.normalize()
+            for col in ["change_shares", "change_price", "hold_shares_after"]:
+                if col in df.columns:
+                    df[col] = pd.to_numeric(df[col], errors="coerce")
+            if symbol:
+                sym = self._normalize_symbol(symbol)
+                df = df[df["symbol"] == sym]
+            if start_date:
+                df = df[df["trade_date"] >= pd.Timestamp(start_date)]
+            if end_date:
+                df = df[df["trade_date"] <= pd.Timestamp(end_date)]
+            df["change_type"] = df["change_shares"].apply(lambda x: "增持" if x > 0 else "减持" if x < 0 else "不变")
+            return df
+        except Exception as e:
+            _log_api_error(f"get_insider_trade for {symbol}", e)
+            return pd.DataFrame()
+
+    def get_major_contract(self, start_date: str | None = None,
+                           end_date: str | None = None) -> pd.DataFrame:
+        try:
+            self._require_available()
+            sd = start_date or "20180101"
+            ed = end_date or pd.Timestamp.today().strftime("%Y%m%d")
+            df = ak.stock_zdhtmx_em(start_date=sd, end_date=ed)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            col_map = {
+                "股票代码": "symbol",
+                "股票简称": "name",
+                "合同类型": "contract_type",
+                "合同名称": "contract_name",
+                "合同金额": "contract_amount",
+                "占上年度营业收入比例": "revenue_ratio",
+                "其他签署方": "counterpart",
+                "签署日期": "announce_date",
+                "公告日期": "announce_date",
+            }
+            existing = {k: v for k, v in col_map.items() if k in df.columns}
+            # 优先公告日期，其次签署日期
+            date_col = "公告日期" if "公告日期" in df.columns else ("签署日期" if "签署日期" in df.columns else None)
+            df = df.rename(columns=existing)
+            if date_col:
+                df["announce_date"] = pd.to_datetime(df["announce_date"], errors="coerce").dt.normalize()
+            for col in ["contract_amount", "revenue_ratio"]:
+                if col in df.columns:
+                    df[col] = pd.to_numeric(df[col], errors="coerce")
+            if start_date:
+                df = df[df["announce_date"] >= pd.Timestamp(start_date)]
+            if end_date:
+                df = df[df["announce_date"] <= pd.Timestamp(end_date)]
+            return df
+        except Exception as e:
+            _log_api_error("get_major_contract", e)
+            return pd.DataFrame()
+
+    def get_interactive_qa(self, symbol: str, limit: int = 100) -> pd.DataFrame:
+        try:
+            self._require_available()
+            sym = self._normalize_symbol(symbol)
+            frames = []
+            try:
+                df_irm = ak.stock_irm_cninfo(symbol=sym)
+                if df_irm is not None and not df_irm.empty:
+                    df_irm = df_irm.rename(columns={
+                        "问题": "question", "回答内容": "answer",
+                        "提问时间": "q_date", "股票代码": "symbol",
+                    })
+                    df_irm["source"] = "irm"
+                    frames.append(df_irm)
+            except Exception:
+                pass
+            try:
+                df_sse = ak.stock_sns_sseinfo(symbol=sym)
+                if df_sse is not None and not df_sse.empty:
+                    df_sse = df_sse.rename(columns={
+                        "问题": "question", "回答": "answer",
+                        "问题时间": "q_date", "股票代码": "symbol",
+                    })
+                    df_sse["source"] = "sse"
+                    frames.append(df_sse)
+            except Exception:
+                pass
+            if not frames:
+                return pd.DataFrame()
+            result = pd.concat(frames, ignore_index=True)
+            result["q_date"] = pd.to_datetime(result["q_date"], errors="coerce").dt.normalize()
+            result = result.dropna(subset=["question"])
+            return result.head(limit)
+        except Exception as e:
+            _log_api_error(f"get_interactive_qa for {symbol}", e)
+            return pd.DataFrame()
+
+    def get_stock_hot_rank(self, date: str | None = None) -> pd.DataFrame:
+        try:
+            self._require_available()
+            sym = "SZ000665"
+            df = ak.stock_hot_rank_detail_realtime_em(symbol=sym)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            col_map = {"时间": "date", "排名": "hot_rank"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" in df.columns:
+                df["date"] = pd.to_datetime(df["date"], errors="coerce").dt.normalize()
+            if date and "date" in df.columns:
+                df = df[df["date"] == pd.Timestamp(date)]
+            return df
+        except Exception as e:
+            _log_api_error("get_stock_hot_rank", e)
+            return pd.DataFrame()
+
+    def get_stock_announcement(self, symbol: str | None = None,
+                               category: str | None = None,
+                               start_date: str | None = None,
+                               end_date: str | None = None,
+                               limit: int = 500) -> pd.DataFrame:
+        try:
+            self._require_available()
+            cat = category or "全部"
+            if symbol:
+                sym = self._normalize_symbol(symbol)
+                df = ak.stock_individual_notice_report(symbol=sym, start_date=start_date or "", end_date=end_date or "")
+            else:
+                date_str = (end_date or start_date or "20250101")[:10].replace("-", "")
+                df = ak.stock_notice_report(symbol=cat, date=date_str)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            col_map = {
+                "代码": "symbol", "名称": "name", "公告标题": "title",
+                "公告类型": "category", "公告日期": "announce_date", "网址": "url",
+            }
+            existing = {k: v for k, v in col_map.items() if k in df.columns}
+            df = df.rename(columns=existing)
+            if "announce_date" in df.columns:
+                df["announce_date"] = pd.to_datetime(df["announce_date"], errors="coerce").dt.normalize()
+            if category and "category" in df.columns:
+                df = df[df["category"] == category]
+            if start_date and "announce_date" in df.columns:
+                df = df[df["announce_date"] >= pd.Timestamp(start_date)]
+            if end_date and "announce_date" in df.columns:
+                df = df[df["announce_date"] <= pd.Timestamp(end_date)]
+            return df.head(limit)
+        except Exception as e:
+            _log_api_error(f"get_stock_announcement for {symbol}", e)
+            return pd.DataFrame()
+
+    def get_eco_calendar(self, date: str | None = None,
+                         country: str | None = None) -> pd.DataFrame:
+        logger.warning("get_eco_calendar not available in AKShare; use Tushare")
+        return pd.DataFrame()
+
+    def get_policy_news(self, start_date: str | None = None,
+                        end_date: str | None = None) -> pd.DataFrame:
+        logger.warning("get_policy_news not available in AKShare; use Tushare")
+        return pd.DataFrame()
+
+    def get_news_sentiment_daily(self, symbol: str | None = None,
+                                  start_date: str | None = None,
+                                  end_date: str | None = None) -> pd.DataFrame:
+        logger.warning("get_news_sentiment_daily not available in AKShare; read from parquet")
+        return pd.DataFrame()
+
+    def get_realtime_news(self, sources: list[str] | None = None,
+                          limit_per_source: int = 20) -> pd.DataFrame:
+        try:
+            self._require_available()
+            from .news.news_sentiment_pipeline import NewsSentimentPipeline
+            pipeline = NewsSentimentPipeline()
+            df = pipeline.fetch_and_link(limit_per_source=limit_per_source)
+            return df if df is not None else pd.DataFrame()
+        except Exception as e:
+            _log_api_error("get_realtime_news", e)
+            return pd.DataFrame()
+
+    def get_realtime_hot(self) -> pd.DataFrame:
+        try:
+            self._require_available()
+            sym = "SZ000665"
+            df = ak.stock_hot_rank_detail_realtime_em(symbol=sym)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            col_map = {"时间": "date", "排名": "hot_rank"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            return df
+        except Exception as e:
+            _log_api_error("get_realtime_hot", e)
+            return pd.DataFrame()
+
 
 def init_akshare_data_source() -> None:
     """初始化 AKShare 数据源"""

@@ -124,7 +124,7 @@ def list_available_factors(category: str | None = None) -> pd.DataFrame:
     df = api.get_all_factors()
     if category and not df.empty:
         df = df[df["category"] == category]
-        df = df.reset_index(drop=True)
+    df = df.sort_values(["category", "factor"]).reset_index(drop=True)
     return df
 
 

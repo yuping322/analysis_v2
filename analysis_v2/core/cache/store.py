@@ -20,7 +20,9 @@ import duckdb
 import pandas as pd
 
 from ..config import FILE_LOCK_TIMEOUT, MERGE_LOCK_TIMEOUT
+from ..field_mapping import normalize_symbols
 from ..lock import FileLock, LockTimeoutError
+from ..store.normalize import compat_after_read, normalize_for_storage
 
 logger = logging.getLogger(__name__)
 
@@ -78,6 +80,7 @@ class FactorStore:
         self, date: str, category: str, data: pd.DataFrame, pid: int | None = None
     ) -> Path:
         """写入临时 parquet 文件（每个进程独立调用）"""
+        data = normalize_for_storage(data)
         if data.empty:
             logger.warning(
                 "Empty data for date=%s category=%s, skipping", date, category
@@ -335,10 +338,11 @@ class FactorStore:
         preserve_old: list[str],
         force: bool,
     ) -> None:
+        new_data = normalize_for_storage(new_data, primary_key=on)
         existing_path = date_dir / f"{category}.parquet"
         if existing_path.exists() and not force:
             try:
-                old_df = pd.read_parquet(existing_path)
+                old_df = compat_after_read(pd.read_parquet(existing_path))
             except Exception as e:
                 logger.error(
                     "[%s] Failed to read existing parquet (may be corrupted): %s",
@@ -513,6 +517,7 @@ class FactorStore:
         with FileLock(lock_path, timeout=FILE_LOCK_TIMEOUT):
             target_path = date_dir / f"{category}.parquet"
             tmp = date_dir / f"{category}.{uuid.uuid4().hex}.parquet.tmp"
+            data = normalize_for_storage(data)
             data.to_parquet(tmp, engine="pyarrow", compression="snappy", index=False)
             os.replace(tmp, target_path)
 
@@ -582,8 +587,10 @@ class FactorStore:
                 placeholders = ", ".join("?" * len(symbols))
                 sql += f' WHERE "{safe_index}" IN ({placeholders})'
                 sql += f' ORDER BY "{safe_index}"'
-                return conn.execute(sql, symbols).fetchdf()
-            return conn.execute(sql).fetchdf()
+                result = conn.execute(sql, symbols).fetchdf()
+            else:
+                result = conn.execute(sql).fetchdf()
+            return compat_after_read(result)
         except Exception as e:
             logger.error("Query failed for %s/%s: %s", date, category, e, exc_info=True)
             if raise_on_error:
@@ -619,6 +626,7 @@ class FactorStore:
 
         all_cols: dict[str, pd.DataFrame] = {}
         base_frames: list[pd.DataFrame] = []
+        global_frames: list[pd.DataFrame] = []  # symbol-less macro files
 
         # 从高优先级到低优先级遍历，高优先级的列先入 dict
         for fname in reversed(priority):
@@ -626,9 +634,14 @@ class FactorStore:
             if not path.exists():
                 continue
             try:
-                df = pd.read_parquet(path)
+                df = compat_after_read(pd.read_parquet(path))
             except Exception as e:
                 logger.warning("read_multi: failed to read %s: %s", path, e)
+                continue
+
+            if "symbol" not in df.columns:
+                # 全局因子文件（无 symbol 列）：暂存，等在所有 per-symbol 文件合并完成后再广播
+                global_frames.append(df)
                 continue
 
             base_frames.append(df[["date", "symbol"]])
@@ -639,16 +652,37 @@ class FactorStore:
                 if col not in all_cols:
                     all_cols[col] = df[["date", "symbol", col]].copy()
 
-        if not base_frames:
+        if not base_frames and not global_frames:
             return pd.DataFrame()
 
-        base_df = pd.concat(base_frames).drop_duplicates()
-        result = base_df
+        # 构建基础 date-symbol 矩阵
+        if base_frames:
+            result = pd.concat(base_frames).drop_duplicates()
+        else:
+            # 仅有全局因子文件，无 per-symbol 文件 → 创建哑 symbol 占位行
+            result = pd.DataFrame({"date": [date], "symbol": [""]})
+
+        # 合并 per-symbol 因子列
         for coldf in all_cols.values():
             result = result.merge(coldf, on=["date", "symbol"], how="left")
 
+        # 广播全局因子（无 symbol 列的文件）到所有 symbol
+        symbols_in_result = result["symbol"].unique().tolist() if "symbol" in result.columns else [""]
+        for gf in reversed(global_frames):
+            for col in gf.columns:
+                if col in ("date",):
+                    continue
+                if col in all_cols:
+                    # 高优先级文件已有该列，跳过（priority 已在 reversed 循环中保证）
+                    continue
+                val = gf[col].iloc[0] if len(gf) > 0 else None
+                if pd.notna(val):
+                    result[col] = val
+
         if symbols:
-            result = result[result["symbol"].isin(symbols)]
+            # 标准化 symbols 格式
+            symbols_set = normalize_symbols(symbols)
+            result = result[result["symbol"].isin(symbols_set)]
 
         return result
 
@@ -696,8 +730,10 @@ class FactorStore:
                 safe_index = _escape_sql_identifier(index_col)
                 placeholders = ", ".join("?" * len(symbols))
                 sql += f' WHERE "{safe_index}" IN ({placeholders})'
-                return conn.execute(sql, symbols).fetchdf()
-            return conn.execute(sql).fetchdf()
+                result = conn.execute(sql, symbols).fetchdf()
+            else:
+                result = conn.execute(sql).fetchdf()
+            return compat_after_read(result)
         except Exception as e:
             logger.error("Range query failed: %s", e)
             return pd.DataFrame()

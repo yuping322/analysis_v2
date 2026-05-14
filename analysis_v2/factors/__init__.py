@@ -96,6 +96,7 @@ from . import (
     macro,
     macro_base,
     macro_beta,
+    news_factors,
     news_sentiment_factor,
     qlib_factors,
     return_derived,

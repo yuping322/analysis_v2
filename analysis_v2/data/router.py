@@ -156,6 +156,19 @@ _RETRY_CONFIG = {
     "get_fund_portfolio": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
     "get_news_data": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
     "get_news_sources": {"max_retries": 1, "backoff": 0.5, "backoff_factor": 1.5},
+    "get_stock_news": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
+    "get_news_flash": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
+    "get_analyst_report": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
+    "get_insider_trade": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
+    "get_major_contract": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
+    "get_interactive_qa": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
+    "get_stock_hot_rank": {"max_retries": 1, "backoff": 0.5, "backoff_factor": 1.5},
+    "get_stock_announcement": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
+    "get_eco_calendar": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
+    "get_policy_news": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
+    "get_news_sentiment_daily": {"max_retries": 1, "backoff": 0.5, "backoff_factor": 1.5},
+    "get_realtime_news": {"max_retries": 1, "backoff": 0.5, "backoff_factor": 1.5},
+    "get_realtime_hot": {"max_retries": 1, "backoff": 0.5, "backoff_factor": 1.5},
     "get_margin_trading": {"max_retries": 3, "backoff": 2.0, "backoff_factor": 2.0},
     "get_name_history": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
     "_default": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
@@ -177,6 +190,7 @@ _DEFAULT_PRIORITY = {
     "industry": ["eastmoney"],
     "auxiliary": ["eastmoney"],
     "news": ["newsnow"],
+    "news_event": ["akshare", "tushare"],
 }
 
 
@@ -229,6 +243,19 @@ _METHOD_PRIORITY = {
     "get_technical_ranking": ["akshare"],
     "get_news_data": ["newsnow"],
     "get_news_sources": ["newsnow"],
+    "get_stock_news": ["akshare"],
+    "get_news_flash": ["akshare", "tushare", "newsnow"],
+    "get_analyst_report": ["akshare", "tushare"],
+    "get_insider_trade": ["akshare"],
+    "get_major_contract": ["akshare"],
+    "get_interactive_qa": ["akshare", "tushare"],
+    "get_stock_hot_rank": ["akshare"],
+    "get_stock_announcement": ["akshare", "tushare"],
+    "get_eco_calendar": ["tushare"],
+    "get_policy_news": ["tushare"],
+    "get_news_sentiment_daily": [],
+    "get_realtime_news": ["newsnow"],
+    "get_realtime_hot": ["akshare"],
 }
 
 # Explicit primary/backup strategy for each method.
@@ -436,9 +463,21 @@ _ROUTER_CATEGORY: dict[str, tuple] = {
     "get_below_net_asset_stat": ("auxiliary", {}),
     "get_market_anomalies": ("trading_events", {}),
     "get_esg_rating": ("auxiliary", {}),
-    "get_stock_hot_rank": ("auxiliary", {}),
     "get_stock_comment": ("auxiliary", {}),
     "get_technical_ranking": ("auxiliary", {}),
+    "get_stock_news": ("news_event", {"_result_type": pd.DataFrame}),
+    "get_news_flash": ("news_event", {"_result_type": pd.DataFrame}),
+    "get_analyst_report": ("news_event", {"_result_type": pd.DataFrame}),
+    "get_insider_trade": ("news_event", {"_result_type": pd.DataFrame}),
+    "get_major_contract": ("news_event", {"_result_type": pd.DataFrame}),
+    "get_interactive_qa": ("news_event", {"_result_type": pd.DataFrame}),
+    "get_stock_hot_rank": ("news_event", {"_result_type": pd.DataFrame}),
+    "get_stock_announcement": ("news_event", {"_result_type": pd.DataFrame}),
+    "get_eco_calendar": ("news_event", {"_result_type": pd.DataFrame}),
+    "get_policy_news": ("news_event", {"_result_type": pd.DataFrame}),
+    "get_news_sentiment_daily": ("news_event", {"_result_type": pd.DataFrame}),
+    "get_realtime_news": ("news_event", {"_result_type": pd.DataFrame, "_skip_cache": True}),
+    "get_realtime_hot": ("news_event", {"_result_type": pd.DataFrame, "_skip_cache": True}),
 }
 
 # Track primary source failure rates for monitoring
@@ -713,19 +752,25 @@ class AutoDataSource(AbstractDataSource):
         return None
 
     def _try_sources(self, data_type: str, func_name: str, *args, **kwargs):
-        cache_key = make_cache_key(func_name, *args, **kwargs)
-        cached = self._cache.get(cache_key)
-        if cached is not None:
-            return cached
+        skip_cache = kwargs.pop("_skip_cache", False)
 
-        event = self._register_inflight(cache_key)
-        if event is None:
-            self._wait_inflight(cache_key)
+        if not skip_cache:
+            cache_key = make_cache_key(func_name, *args, **kwargs)
             cached = self._cache.get(cache_key)
             if cached is not None:
                 return cached
-            result_type = kwargs.get("_result_type", pd.DataFrame)
-            return self._empty_result(result_type)
+
+            event = self._register_inflight(cache_key)
+            if event is None:
+                self._wait_inflight(cache_key)
+                cached = self._cache.get(cache_key)
+                if cached is not None:
+                    return cached
+                result_type = kwargs.get("_result_type", pd.DataFrame)
+                return self._empty_result(result_type)
+        else:
+            cache_key = None
+            event = None
 
         t_start = time.time()
         try:
@@ -756,11 +801,12 @@ class AutoDataSource(AbstractDataSource):
                 )
                 if result is not None and self._is_valid_result(result):
                     _record_source_outcome(func_name, "storage", True)
-                    self._cache.put(
-                        cache_key,
-                        result.copy() if isinstance(result, pd.DataFrame) else result,
-                    )
-                    self._populate_individual_caches(func_name, result, args, kwargs)
+                    if cache_key is not None:
+                        self._cache.put(
+                            cache_key,
+                            result.copy() if isinstance(result, pd.DataFrame) else result,
+                        )
+                        self._populate_individual_caches(func_name, result, args, kwargs)
                     elapsed = time.time() - t_start
                     if elapsed > 0.5:
                         logger.info(f"{func_name}: storage hit (%.1fs)", elapsed)
@@ -779,15 +825,16 @@ class AutoDataSource(AbstractDataSource):
                     )
                     if result is not None and self._is_valid_result(result):
                         _record_source_outcome(func_name, fast_source, True)
-                        self._cache.put(
-                            cache_key,
-                            result.copy()
-                            if isinstance(result, pd.DataFrame)
-                            else result,
-                        )
-                        self._populate_individual_caches(
-                            func_name, result, args, kwargs
-                        )
+                        if cache_key is not None:
+                            self._cache.put(
+                                cache_key,
+                                result.copy()
+                                if isinstance(result, pd.DataFrame)
+                                else result,
+                            )
+                            self._populate_individual_caches(
+                                func_name, result, args, kwargs
+                            )
                         elapsed = time.time() - t_start
                         logger.info(f"{func_name}: {fast_source} hit (%.1fs)", elapsed)
                         return result
@@ -822,11 +869,12 @@ class AutoDataSource(AbstractDataSource):
                             f"using backup '{source_name}'"
                         )
                     self._first_working_source[(data_type, func_name)] = source_name
-                    self._cache.put(
-                        cache_key,
-                        result.copy() if isinstance(result, pd.DataFrame) else result,
-                    )
-                    self._populate_individual_caches(func_name, result, args, kwargs)
+                    if cache_key is not None:
+                        self._cache.put(
+                            cache_key,
+                            result.copy() if isinstance(result, pd.DataFrame) else result,
+                        )
+                        self._populate_individual_caches(func_name, result, args, kwargs)
                     elapsed = time.time() - t_start
                     logger.info(f"{func_name}: {source_name} hit (%.1fs)", elapsed)
                     return result
@@ -839,10 +887,12 @@ class AutoDataSource(AbstractDataSource):
                 f"{func_name}: all sources exhausted (%.1fs), returning empty", elapsed
             )
             empty = self._empty_result(result_type)
-            self._cache.put(cache_key, empty)
+            if cache_key is not None:
+                self._cache.put(cache_key, empty)
             return empty
         finally:
-            self._unregister_inflight(cache_key)
+            if cache_key is not None:
+                self._unregister_inflight(cache_key)
 
     def _try_sources_field_merge(
         self,

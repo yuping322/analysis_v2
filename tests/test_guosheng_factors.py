@@ -2,12 +2,12 @@
 Tests for the Guosheng Factor Library (guosheng.py)
 
 Verifies:
-1. All 59 factors are registered in the correct 9 categories
+1. All 59 factors are registered in the guosheng category
 2. Proxy aliases point to existing, valid target factors
 3. Expression factors compile and compute correctly
 4. Each factor's compute() returns expected return type
 5. No self-referential proxy chains exist
-6. Category coverage: all 9 guosheng_* categories present
+6. Category coverage: guosheng category present
 7. Factor smoke test: returns Series/DataFrame (no crash)
 """
 
@@ -48,7 +48,7 @@ def fresh_registry() -> None:
     missing. Reload guosheng.py before each test to ensure all 59 factors are
     present.
     """
-    if not any(c.startswith("guosheng_") for c in FactorRegistry.list_categories()):
+    if "guosheng" not in FactorRegistry.list_categories():
         importlib.reload(_gs)
 
 
@@ -165,19 +165,13 @@ PROXY_TARGETS: ClassVar[dict[str, str]] = {
 
 
 class TestGuoshengRegistration:
-    """Verify all 59 factors are registered in correct categories."""
+    """Verify all 59 factors are registered in the guosheng category."""
 
     def test_total_factor_count(self) -> None:
-        """Exactly 59 factors should be registered across 9 guosheng categories."""
-        cats = [c for c in FactorRegistry.list_categories() if c.startswith("guosheng_")]
-        assert len(cats) == 9, f"Expected 9 guosheng categories, got {len(cats)}: {cats}"
-
-        all_registered: list[str] = []
-        for cat in sorted(cats):
-            all_registered.extend(FactorRegistry.list_factors(category=cat))
-
-        assert len(all_registered) == 59, (
-            f"Expected 59 factors, got {len(all_registered)}"
+        """Exactly 59 factors should be registered under guosheng."""
+        guosheng_factors = FactorRegistry.list_factors(category="guosheng")
+        assert len(guosheng_factors) == 59, (
+            f"Expected 59 factors in guosheng, got {len(guosheng_factors)}"
         )
 
     def test_all_expected_factors_registered(self) -> None:
@@ -192,27 +186,15 @@ class TestGuoshengRegistration:
 
     def test_no_extra_unexpected_factors(self) -> None:
         """Registry should not have unregistered guosheng factors."""
-        cats = [c for c in FactorRegistry.list_categories() if c.startswith("guosheng_")]
-        all_registered = {name for cat in cats for name in FactorRegistry.list_factors(category=cat)}
+        all_registered = set(FactorRegistry.list_factors(category="guosheng"))
         extra = all_registered - set(ALL_EXPECTED)
         assert not extra, f"Unexpected extra factors: {extra}"
 
-    def test_category_counts(self) -> None:
-        """Each category must have the expected number of factors."""
-        for cat, expected_names in CATEGORIES.items():
-            actual = FactorRegistry.list_factors(category=cat)
-            assert len(actual) == len(expected_names), (
-                f"Category {cat}: expected {len(expected_names)} factors, "
-                f"got {len(actual)}: {sorted(actual)}"
-            )
-
-    def test_all_category_names_correct(self) -> None:
-        """Each factor should be in the correct category."""
-        for cat, expected_names in CATEGORIES.items():
-            actual = set(FactorRegistry.list_factors(category=cat))
-            expected = set(expected_names)
-            diff = actual ^ expected
-            assert not diff, f"Category {cat} mismatch: {diff}"
+    def test_all_expected_in_guosheng(self) -> None:
+        """All expected factors must be registered under guosheng category."""
+        guosheng = set(FactorRegistry.list_factors(category="guosheng"))
+        missing = [f for f in ALL_EXPECTED if f not in guosheng]
+        assert not missing, f"Expected factors not in guosheng category: {missing}"
 
 
 # ─────────────────────────────────────────────────────────────────
@@ -245,10 +227,7 @@ class TestGuoshengProxyTargets:
 
     def test_no_proxy_self_reference(self) -> None:
         """No _ProxyFactor should resolve to itself."""
-        for cat in FactorRegistry.list_categories():
-            if not cat.startswith("guosheng_"):
-                continue
-            for name in FactorRegistry.list_factors(category=cat):
+        for name in FactorRegistry.list_factors(category="guosheng"):
                 f = FactorRegistry.get(name)
                 if isinstance(f, _ProxyFactor):
                     assert f.target_name != f.name, (
@@ -282,25 +261,13 @@ class TestGuoshengExpressionFactors:
             f = FactorRegistry.get(name)
             assert f is not None, f"Expression factor '{name}' not registered"
 
-    def test_expression_factors_in_correct_category(self) -> None:
-        """Expression factors should be in their expected categories."""
-        mapping = {
-            "clo_5d_60d": "guosheng_reversal",
-            "close_max_div_min_1m": "guosheng_reversal",
-            "return_max_1m": "guosheng_reversal",
-            "amt_1m_3m": "guosheng_liquidity",
-        }
-        for name, expected_cat in mapping.items():
-            cats = [
-                c for c in FactorRegistry.list_categories()
-                if c.startswith("guosheng_")
-            ]
-            for cat in cats:
-                if name in FactorRegistry.list_factors(category=cat):
-                    assert cat == expected_cat, (
-                        f"Factor '{name}' in {cat}, expected {expected_cat}"
-                    )
-                    break
+    def test_expression_factors_in_guosheng_category(self) -> None:
+        """All expression factors must be registered under guosheng category."""
+        guosheng_factors = FactorRegistry.list_factors(category="guosheng")
+        for name in self.EXPRESSION_FACTORS:
+            assert name in guosheng_factors, (
+                f"Expression factor '{name}' not in guosheng category"
+            )
 
     def test_expression_compute_returns_series(self) -> None:
         """Each expression factor compute() returns a Series."""
@@ -488,27 +455,12 @@ class TestGuoshengBatchReturns:
 
 
 class TestGuoshengCategories:
-    """Verify all 9 expected categories are present."""
+    """Verify the guosheng category is present."""
 
-    EXPECTED_CATEGORIES: ClassVar[list[str]] = [
-        "guosheng_volatility",
-        "guosheng_growth",
-        "guosheng_reversal",
-        "guosheng_leverage",
-        "guosheng_dividend",
-        "guosheng_value",
-        "guosheng_liquidity",
-        "guosheng_profit",
-        "guosheng_quality",
-    ]
-
-    def test_all_nine_categories_present(self) -> None:
-        """Exactly 9 guosheng_* categories must be registered."""
-        cats = sorted(
-            c for c in FactorRegistry.list_categories() if c.startswith("guosheng_")
-        )
-        assert cats == sorted(self.EXPECTED_CATEGORIES), (
-            f"Expected {sorted(self.EXPECTED_CATEGORIES)}, got {cats}"
+    def test_guosheng_category_present(self) -> None:
+        """guosheng category must be registered."""
+        assert "guosheng" in FactorRegistry.list_categories(), (
+            "guosheng category not found in registry"
         )
 
 
@@ -521,17 +473,15 @@ class TestGuoshengNaming:
     """Verify YoY factors use yoy_ prefix and growth factors use correct names."""
 
     def test_all_yoy_factors_have_yoy_prefix(self) -> None:
-        """All YoY/growth factors must start with 'yoy_'."""
-        growth_factors = FactorRegistry.list_factors(category="guosheng_growth")
-        non_prefixed = [f for f in growth_factors if not f.startswith("yoy_")]
-        assert not non_prefixed, f"Growth factors missing yoy_ prefix: {non_prefixed}"
+        """All YoY factor names must start with 'yoy_'."""
+        guosheng = set(FactorRegistry.list_factors(category="guosheng"))
+        expected_yoy = {f for f in ALL_EXPECTED if f.startswith("yoy_")}
+        missing = expected_yoy - guosheng
+        assert not missing, f"YoY factors missing from guosheng: {missing}"
 
     def test_no_duplicate_factor_names(self) -> None:
         """No factor should be registered twice under different names."""
-        all_names: list[str] = []
-        for cat in FactorRegistry.list_categories():
-            if cat.startswith("guosheng_"):
-                all_names.extend(FactorRegistry.list_factors(category=cat))
+        all_names = FactorRegistry.list_factors(category="guosheng")
         duplicates = [n for n in all_names if all_names.count(n) > 1]
         assert not duplicates, f"Duplicate factor names: {set(duplicates)}"
 

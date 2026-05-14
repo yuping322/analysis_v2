@@ -160,6 +160,19 @@ PRE_MARKET_SIGNALS: tuple[str, ...] = (
     "mtf_rsi",
     "mtf_macd",
     "mtf_boll",
+    # ── 新闻/事件信号 ──
+    "news_burst",
+    "sentiment_surge",
+    "sentiment_crash",
+    "sentiment_reversal",
+    "hot_stock_entry",
+    "analyst_upgrade",
+    "analyst_downgrade",
+    "insider_cluster_buy",
+    "major_contract",
+    "performance_warning",
+    "policy_benefit",
+    "policy_risk",
 )
 
 # 盘中选择的快速信号子集（计算快，适合高频）
@@ -178,6 +191,32 @@ INTRADAY_SIGNALS: tuple[str, ...] = (
     "mtf_rsi",
     "mtf_macd",
     "mtf_boll",
+    # ── 实时新闻信号 ──
+    "news_burst",
+    "realtime_news_spike",
+)
+
+# 盘中新闻/事件信号（计算快，适合高频）
+INTRADAY_NEWS_SIGNALS: tuple[str, ...] = (
+    "news_burst",
+    "realtime_news_spike",
+    "hot_stock_entry",
+)
+
+# 盘后事件信号（依赖公告/财报数据，日终跑）
+AFTER_HOURS_NEWS_SIGNALS: tuple[str, ...] = (
+    "analyst_upgrade",
+    "analyst_downgrade",
+    "analyst_cover_init",
+    "insider_cluster_buy",
+    "insider_large_sell",
+    "major_contract",
+    "performance_warning",
+    "announcement_burst",
+    "policy_benefit",
+    "policy_risk",
+    "news_drought",
+    "hot_stock_exit",
 )
 
 

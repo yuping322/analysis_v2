@@ -759,6 +759,201 @@ class ESGMixin(ABC):
     def get_esg_rating(self, source: str = "sina") -> pd.DataFrame: ...
 
 
+class NewsEventMixin(ABC):
+    """第十五类：新闻与事件数据 — 持久化 + 实时
+
+    提供新闻、研报、内部交易、重大合同、互动问答、热搜、公告、财经日历、政策数据等。
+    对应 core/schemas/news_event.py 中的全部持久化表。
+    实时数据方法 (get_realtime_news / get_realtime_hot) 不走缓存。
+    具体数据适配器实现对应方法。
+    """
+
+    # ── 持久化数据 (日频，有缓存) ──
+
+    def get_stock_news(self, symbol: str, start_date: str | None = None,
+                       end_date: str | None = None, limit: int = 100) -> pd.DataFrame:
+        """获取个股新闻
+
+        Args:
+            symbol: 股票代码
+            start_date: 开始日期
+            end_date: 结束日期
+            limit: 返回条数上限
+
+        Returns:
+            DataFrame 列: symbol, pub_date, title, content, url, source, source_id
+        """
+        raise NotImplementedError
+
+    def get_news_flash(self, start_date: str | None = None,
+                       end_date: str | None = None,
+                       sources: list[str] | None = None) -> pd.DataFrame:
+        """获取全市场新闻快讯
+
+        Args:
+            start_date: 开始时间
+            end_date: 结束时间
+            sources: 新闻来源列表
+
+        Returns:
+            DataFrame 列: pub_date, pub_time, title, content, source, source_id
+        """
+        raise NotImplementedError
+
+    def get_analyst_report(self, symbol: str | None = None,
+                           start_date: str | None = None,
+                           end_date: str | None = None,
+                           limit: int = 100) -> pd.DataFrame:
+        """获取券商研究报告
+
+        Args:
+            symbol: 股票代码 (None 表示全市场)
+            start_date: 开始日期
+            end_date: 结束日期
+            limit: 返回条数上限
+
+        Returns:
+            DataFrame 列: symbol, pub_date, title, author, broker, rating, target_price, url
+        """
+        raise NotImplementedError
+
+    def get_insider_trade(self, symbol: str | None = None,
+                          start_date: str | None = None,
+                          end_date: str | None = None) -> pd.DataFrame:
+        """获取内部交易数据（董监高增减持）
+
+        Args:
+            symbol: 股票代码
+            start_date: 开始日期
+            end_date: 结束日期
+
+        Returns:
+            DataFrame 列: symbol, trade_date, trader_name, relation, change_shares, change_price, hold_shares_after, change_type
+        """
+        raise NotImplementedError
+
+    def get_major_contract(self, start_date: str | None = None,
+                           end_date: str | None = None) -> pd.DataFrame:
+        """获取重大合同数据
+
+        Args:
+            start_date: 开始日期
+            end_date: 结束日期
+
+        Returns:
+            DataFrame 列: symbol, announce_date, contract_type, contract_name, contract_amount, revenue_ratio, counterpart
+        """
+        raise NotImplementedError
+
+    def get_interactive_qa(self, symbol: str, limit: int = 100) -> pd.DataFrame:
+        """获取互动问答数据
+
+        Args:
+            symbol: 股票代码
+            limit: 返回条数上限
+
+        Returns:
+            DataFrame 列: symbol, q_date, question, answer, source
+        """
+        raise NotImplementedError
+
+    def get_stock_hot_rank(self, date: str | None = None) -> pd.DataFrame:
+        """获取个股热度排名
+
+        Args:
+            date: 日期 (None 表示当日)
+
+        Returns:
+            DataFrame 列: date, symbol, name, hot_rank, hot_score, change_pct
+        """
+        raise NotImplementedError
+
+    def get_stock_announcement(self, symbol: str | None = None,
+                               category: str | None = None,
+                               start_date: str | None = None,
+                               end_date: str | None = None,
+                               limit: int = 500) -> pd.DataFrame:
+        """获取上市公司公告
+
+        Args:
+            symbol: 股票代码 (None 表示全市场)
+            category: 公告分类 (None 表示全部)
+            start_date: 开始日期
+            end_date: 结束日期
+            limit: 返回条数上限
+
+        Returns:
+            DataFrame 列: symbol, announce_date, title, category, url
+        """
+        raise NotImplementedError
+
+    def get_eco_calendar(self, date: str | None = None,
+                         country: str | None = None) -> pd.DataFrame:
+        """获取全球经济日历
+
+        Args:
+            date: 日期 (None 表示全部)
+            country: 国家 (None 表示全部)
+
+        Returns:
+            DataFrame 列: date, country, event, value, pre_value, fore_value, importance
+        """
+        raise NotImplementedError
+
+    def get_policy_news(self, start_date: str | None = None,
+                        end_date: str | None = None) -> pd.DataFrame:
+        """获取政策法规新闻
+
+        Args:
+            start_date: 开始日期
+            end_date: 结束日期
+
+        Returns:
+            DataFrame 列: pub_date, org, title, ptype, url
+        """
+        raise NotImplementedError
+
+    # ── 预计算数据 (从 NEWS_SENTIMENT_DAILY 读取) ──
+
+    def get_news_sentiment_daily(self, symbol: str | None = None,
+                                  start_date: str | None = None,
+                                  end_date: str | None = None) -> pd.DataFrame:
+        """获取日频新闻情感聚合数据
+
+        Args:
+            symbol: 股票代码 (None 表示全市场)
+            start_date: 开始日期
+            end_date: 结束日期
+
+        Returns:
+            DataFrame 列: symbol, date, sentiment_mean, sentiment_std, news_volume, positive_ratio, sentiment_zscore, source_count
+        """
+        raise NotImplementedError
+
+    # ── 实时数据 (不走缓存) ──
+
+    def get_realtime_news(self, sources: list[str] | None = None,
+                          limit_per_source: int = 20) -> pd.DataFrame:
+        """获取实时新闻（从 NewsNow 等源，不缓存）
+
+        Args:
+            sources: 新闻源 ID 列表 (None 表示全部金融源)
+            limit_per_source: 每个源最大条数
+
+        Returns:
+            DataFrame 列: id, title, url, pub_date, source_id
+        """
+        raise NotImplementedError
+
+    def get_realtime_hot(self) -> pd.DataFrame:
+        """获取实时热度排名（不缓存）
+
+        Returns:
+            DataFrame 列: symbol, name, rank, hot_score, change_pct
+        """
+        raise NotImplementedError
+
+
 class AbstractDataSource(
     MarketDataMixin,
     ValuationMixin,
@@ -773,6 +968,7 @@ class AbstractDataSource(
     ShareholderMixin,
     AuxiliaryMixin,
     NewsMixin,
+    NewsEventMixin,
     ABC,
 ):
     """数据源抽象基类

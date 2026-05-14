@@ -117,12 +117,39 @@ def _cmd_batch_backfill(args: argparse.Namespace) -> int:
         print("Error: backfill module not available")
         return 1
 
+    # 解析 factor_names 参数
+    factor_names = None
+    if getattr(args, "factors", None):
+        factor_names = [f.strip() for f in args.factors.split(",") if f.strip()]
+
+    # 解析 output_dir 参数
+    output_dir = None
+    if getattr(args, "output_dir", None):
+        from pathlib import Path
+        output_dir = Path(args.output_dir)
+
+    # 解析 data_dir 参数
+    data_dir = None
+    if getattr(args, "data_dir", None):
+        from pathlib import Path
+        data_dir = Path(args.data_dir)
+
+    # 解析 skip_factors 参数
+    skip_factors = None
+    if getattr(args, "skip_factors", None):
+        skip_factors = {f.strip() for f in args.skip_factors.split(",") if f.strip()}
+
     result = run_batch_backfill(
         start_date=args.start,
         end_date=args.end,
         batch_size=args.batch_size,
         retries=args.retries,
         dry_run=args.dry_run,
+        factor_names=factor_names,
+        factor_category=getattr(args, "factor_category", None),
+        output_dir=output_dir,
+        data_dir=data_dir,
+        skip_factors=skip_factors,
     )
     print(
         f"Batch backfill: {result['dates']} dates, {result['batches']} batches "

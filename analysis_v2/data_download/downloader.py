@@ -1,0 +1,174 @@
+"""数据下载器 - 封装 AutoDataSource 执行下载计划"""
+
+from __future__ import annotations
+
+import logging
+from datetime import datetime
+from typing import Any
+
+from analysis_v2.core.config import ALL_SYMBOLS_FILE, INDICES
+from analysis_v2.data_download.fetcher import DataFetcher
+from analysis_v2.data_download.plans import PLANS, get_plan
+
+logger = logging.getLogger(__name__)
+
+
+class DataDownloader:
+    """数据下载器，封装 AutoDataSource 执行下载计划"""
+
+    def __init__(self):
+        self._fetcher = DataFetcher()
+        self._symbols: list[str] | None = None
+
+    def _get_symbols(self, symbol_filter: str | list[str] | None) -> list[str]:
+        """根据 filter 获取股票列表"""
+        if isinstance(symbol_filter, list):
+            return symbol_filter
+
+        if self._symbols is None:
+            if ALL_SYMBOLS_FILE.exists():
+                self._symbols = [
+                    s.strip()
+                    for s in ALL_SYMBOLS_FILE.read_text().splitlines()
+                    if s.strip() and not s.startswith("#")
+                ]
+            else:
+                self._symbols = []
+            logger.info("Loaded %d symbols from ALL_SYMBOLS_FILE", len(self._symbols))
+
+        if symbol_filter == "all":
+            return self._symbols
+        if symbol_filter == "indices":
+            return INDICES
+        if symbol_filter == "etf_only":
+            # ETF 代码范围
+            return self._symbols  # TODO: 过滤出 ETF
+        return self._symbols
+
+    def _stage_to_fetch_kwargs(
+        self, stage, today: str, symbols_map: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        """将 DownloadStage 转换为 DataFetcher.fetch 接受的参数"""
+        stage_symbols = stage.symbols
+        if isinstance(stage_symbols, str):
+            stage_symbols = symbols_map.get(stage_symbols, self._symbols)
+
+        return {
+            "symbols": stage_symbols,
+            "start_date": stage.start_date,
+            "end_date": stage.end_date or today,
+            "tables": stage.tables,
+            "force": stage.force,
+            "max_workers": stage.workers,
+        }
+
+    def download(
+        self,
+        plan_name: str = "all",
+        dry_run: bool = False,
+        workers: int | None = None,
+    ) -> dict[str, Any]:
+        """执行下载计划
+
+        Args:
+            plan_name: 计划名称 (daily/bulk/all)
+            dry_run: 是否仅预览
+            workers: 覆盖默认 workers 数量
+
+        Returns:
+            下载结果统计
+        """
+        today = datetime.now().strftime("%Y-%m-%d")
+
+        # 获取计划
+        plan = get_plan(plan_name)
+        if plan is None:
+            available = ", ".join(PLANS.keys())
+            raise ValueError(f"Unknown plan '{plan_name}'. Available: {available}")
+
+        if dry_run:
+            from .plans import preview_plan
+
+            print(preview_plan(plan, today))
+            return {"dry_run": True, "stages": len(plan.stages)}
+
+        # 构建 symbols 映射
+        all_syms = self._get_symbols("all")
+        symbols_map = {
+            "all": all_syms,
+            "indices": INDICES,
+            "etf_only": all_syms,  # TODO: 过滤 ETF
+        }
+
+        logger.info("=" * 60)
+        logger.info("Starting download plan: %s", plan.name)
+        logger.info("Description: %s", plan.description)
+        logger.info("Stages: %d", len(plan.stages))
+        logger.info("=" * 60)
+
+        results: dict[int, dict] = {}
+
+        for i, stage in enumerate(plan.stages):
+            kwargs = self._stage_to_fetch_kwargs(stage, today, symbols_map)
+
+            if workers is not None:
+                kwargs["max_workers"] = workers
+
+            logger.info(
+                "[Stage %d/%d] tables=%s, symbols=%s, dates=%s~%s",
+                i + 1,
+                len(plan.stages),
+                kwargs["tables"],
+                len(kwargs["symbols"]) if kwargs["symbols"] else "N/A",
+                kwargs["start_date"],
+                kwargs["end_date"],
+            )
+
+            stage_result = {"ok": [], "fail": []}
+            for table in kwargs["tables"]:
+                try:
+                    self._fetcher.fetch(
+                        symbols=kwargs["symbols"],
+                        start_date=kwargs["start_date"],
+                        end_date=kwargs["end_date"],
+                        tables=[table],
+                        force=kwargs["force"],
+                        max_workers=kwargs["max_workers"],
+                    )
+                    stage_result["ok"].append(table)
+                    logger.info("  [OK] %s", table)
+                except Exception as e:
+                    stage_result["fail"].append({"table": table, "error": str(e)})
+                    logger.error("  [FAIL] %s: %s", table, e)
+
+            results[i] = stage_result
+
+        total_ok = sum(len(r["ok"]) for r in results.values())
+        total_fail = sum(len(r["fail"]) for r in results.values())
+
+        logger.info("=" * 60)
+        logger.info("Download complete: %d ok, %d fail", total_ok, total_fail)
+
+        return {
+            "plan": plan.name,
+            "stages": len(plan.stages),
+            "ok": total_ok,
+            "fail": total_fail,
+            "details": results,
+        }
+
+
+def sync(
+    plan: str = "all",
+    dry_run: bool = False,
+    workers: int | None = None,
+) -> dict[str, Any]:
+    """快捷函数：同步数据
+
+    Usage:
+        from analysis_v2.data_download.downloader import sync
+        result = sync("daily")           # 下载每日数据
+        result = sync("bulk", workers=4)  # 下载批量数据，4并发
+    """
+    downloader = DataDownloader()
+    return downloader.download(plan, dry_run=dry_run, workers=workers)

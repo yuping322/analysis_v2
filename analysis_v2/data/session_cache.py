@@ -76,6 +76,11 @@ class SessionDataSource:
         self._industry: dict[str, dict] = {}
         self._end_date = end_date
 
+        # Normalize to lowercase — parquet stores lowercase (e.g., 000001.sz)
+        # while all_symbols.txt may contain uppercase (e.g., 000001.SZ).
+        # DuckDB/pandas comparisons are case-sensitive, match the data side.
+        symbols = [s.lower() if isinstance(s, str) else s for s in symbols]
+
         mgr = getattr(base_ds, "_manager", None)
         if mgr is not None and hasattr(mgr, "base_dir"):
             self._base_dir = str(mgr.base_dir)

@@ -474,6 +474,36 @@ def register(sub: argparse._SubParsersAction) -> None:
     pcb.add_argument(
         "--retries", type=int, default=0, help="每日期失败重试次数 (0=不重试)"
     )
+    pcb.add_argument(
+        "--factor-category",
+        type=str,
+        default=None,
+        help="只计算指定类别的因子 (如 guosheng, technical, financial)",
+    )
+    pcb.add_argument(
+        "--factors",
+        type=str,
+        default=None,
+        help="只计算指定的因子列表，逗号分隔",
+    )
+    pcb.add_argument(
+        "--output-dir",
+        type=str,
+        default=None,
+        help="自定义因子输出目录 (默认 FACTOR_CACHE_DIR)",
+    )
+    pcb.add_argument(
+        "--data-dir",
+        type=str,
+        default=None,
+        help="自定义行情数据目录 (默认 CACHE_DIR/market_data)",
+    )
+    pcb.add_argument(
+        "--skip-factors",
+        type=str,
+        default=None,
+        help="跳过指定的因子，逗号分隔（如 mom_1y,return_max_1m）",
+    )
     pcb.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
     pcb.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
     from ._backfill_cmds import _cmd_backfill_dispatch

@@ -127,7 +127,7 @@ class RawBetaFactor(FactorBase):
     """原始贝塔 — 简单OLS回归, 不做EWM衰减, window=252, 对标商业源 raw_beta"""
 
     name = "raw_beta"
-    category = "risk"
+    category = "barra"
     description = "原始贝塔: 252日简单OLS回归β (不EWM衰减, 对标商业源raw_beta)"
     detail = (
         "数据来源：get_stock_daily（个股日线close），get_index_daily（沪深300指数日线close）\n"
