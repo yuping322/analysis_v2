@@ -980,6 +980,7 @@ class FactorComputer:
             rolling_skew as _rskew,
             rolling_kurt as _rkurt,
             rolling_rank as _rrank,
+            rolling_dot as _rdot,
             pct_change as _rpct,
             shift as _rshift,
         )
@@ -1294,18 +1295,14 @@ class FactorComputer:
         bbi = (ma3 + ma6 + ma12 + ma24) / 4
         result["bbic"] = bbi / daily["close"]
 
-        # ── PLRC ── (normalized linear regression slope: fully vectorized, no rolling.apply)
+        # ── PLRC ── (normalized linear regression slope: single Numba kernel)
         for w in [6, 12, 24]:
             x_arr = np.arange(w, dtype=np.float64)
             x_mean = x_arr.mean()
             x_centered = x_arr - x_mean
             denom = np.dot(x_centered, x_centered)
             rolling_mean = _rm(daily["close"], _g, w, w)
-            # dot(x_centered, y) via shifted close values
-            rolling_dot = pd.Series(0.0, index=daily.index, dtype=np.float64)
-            for k in range(w):
-                shifted = _rshift(daily["close"], _g, w - 1 - k)
-                rolling_dot = rolling_dot + x_centered[k] * shifted
+            rolling_dot = _rdot(daily["close"], _g, x_centered, w)
             result[f"plrc_{w}"] = rolling_dot / rolling_mean.replace(0, np.nan) / denom
 
         # ── TRIX ──

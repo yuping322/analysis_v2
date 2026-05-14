@@ -377,6 +377,29 @@ if _NUMBA_AVAILABLE:
             g_start = g_end
         return result
 
+    @njit(cache=True)
+    def _rolling_dot(values, gids, ng, coeffs, w):
+        """rolling dot(coeffs, y[i-w+1:i+1]) within each group.
+
+        Used for PLRC normalization: dot(x_centered, close_window).
+        """
+        n = len(values)
+        result = np.full(n, np.nan)
+        g_start = 0
+        for g in range(ng):
+            g_end = n if g == ng - 1 else g_start + 1
+            while g_end < n and gids[g_end] == g:
+                g_end += 1
+            for i in range(g_start, g_end):
+                if i - g_start < w - 1:
+                    continue
+                dot = 0.0
+                for k in range(w):
+                    dot += coeffs[k] * values[i - k]
+                result[i] = dot
+            g_start = g_end
+        return result
+
 else:
     # fallback — 无 numba 时用纯 pandas (慢路径)
     def _group_ids(labels):
@@ -524,6 +547,15 @@ if _NUMBA_AVAILABLE:
             if isinstance(values, pd.Series) else None
         )
 
+    def rolling_dot(values, group_labels, coeffs, window) -> pd.Series:
+        v = _to_float64(values)
+        g, ng = _get_group_ids(group_labels)
+        coeffs_arr = np.asarray(coeffs, dtype=np.float64)
+        return pd.Series(
+            _rolling_dot(v, g, ng, coeffs_arr, window),
+            index=values.index if isinstance(values, pd.Series) else None,
+        )
+
 else:
     # ── Fallback: pure pandas (slow, but functional) ──
 
@@ -633,6 +665,21 @@ else:
         df = pd.DataFrame({"_v": v, "_g": g})
         return df.groupby("_g")["_v"].transform(
             lambda x: x.rolling(window, min_periods=min_periods).rank(pct=True)
+        )
+
+    def rolling_dot(values, group_labels, coeffs, window) -> pd.Series:
+        v = np.asarray(values)
+        g = np.asarray(group_labels)
+        coeffs_arr = np.asarray(coeffs, dtype=np.float64)
+        df = pd.DataFrame({"_v": v, "_g": g})
+        result = df.groupby("_g")["_v"].transform(
+            lambda x, c=coeffs_arr, w=window: x.rolling(w, min_periods=w).apply(
+                lambda y: np.dot(c, y[::-1]), raw=True
+            )
+        )
+        return pd.Series(
+            result.values,
+            index=values.index if isinstance(values, pd.Series) else None,
         )
 
 

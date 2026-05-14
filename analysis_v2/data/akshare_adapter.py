@@ -4209,11 +4209,12 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                            end_date: str | None = None) -> pd.DataFrame:
         try:
             self._require_available()
-            sd = start_date or "20180101"
-            ed = end_date or pd.Timestamp.today().strftime("%Y%m%d")
+            sd = (start_date or "20180101").replace("-", "")
+            ed = (end_date or pd.Timestamp.today().strftime("%Y%m%d")).replace("-", "")
             df = ak.stock_zdhtmx_em(start_date=sd, end_date=ed)
             if df is None or df.empty:
                 return pd.DataFrame()
+            date_col = "公告日期" if "公告日期" in df.columns else ("签署日期" if "签署日期" in df.columns else None)
             col_map = {
                 "股票代码": "symbol",
                 "股票简称": "name",
@@ -4222,12 +4223,10 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 "合同金额": "contract_amount",
                 "占上年度营业收入比例": "revenue_ratio",
                 "其他签署方": "counterpart",
-                "签署日期": "announce_date",
-                "公告日期": "announce_date",
             }
+            if date_col:
+                col_map[date_col] = "announce_date"
             existing = {k: v for k, v in col_map.items() if k in df.columns}
-            # 优先公告日期，其次签署日期
-            date_col = "公告日期" if "公告日期" in df.columns else ("签署日期" if "签署日期" in df.columns else None)
             df = df.rename(columns=existing)
             if date_col:
                 df["announce_date"] = pd.to_datetime(df["announce_date"], errors="coerce").dt.normalize()

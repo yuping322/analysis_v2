@@ -14,6 +14,33 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+try:
+    from numba import njit
+
+    _NUMBA_AVAILABLE = True
+except ImportError:
+    _NUMBA_AVAILABLE = False
+
+if _NUMBA_AVAILABLE:
+
+    @njit(cache=True)
+    def _rolling_mad(values: np.ndarray, window: int) -> np.ndarray:
+        """Rolling Mean Absolute Deviation."""
+        n = len(values)
+        result = np.full(n, np.nan)
+        for i in range(window - 1, n):
+            w_start = i - window + 1
+            w_end = i + 1
+            s = 0.0
+            for j in range(w_start, w_end):
+                s += values[j]
+            mean_val = s / window
+            mad = 0.0
+            for j in range(w_start, w_end):
+                mad += abs(values[j] - mean_val)
+            result[i] = mad / window
+        return result
+
 
 def _check_numeric(series: pd.Series, func_name: str) -> None:
     """验证输入序列为数值类型，防止静默类型强制转换。"""
@@ -316,9 +343,14 @@ def cci(
     """
     tp = (high + low + close) / 3
     ma_tp = tp.rolling(window=window).mean()
-    md = tp.rolling(window=window).apply(
-        lambda x: np.abs(x - x.mean()).mean(), raw=True
-    )
+    tp_vals = np.asarray(tp, dtype=np.float64)
+    if _NUMBA_AVAILABLE:
+        md_vals = _rolling_mad(tp_vals, window)
+        md = pd.Series(md_vals, index=tp.index)
+    else:
+        md = tp.rolling(window=window).apply(
+            lambda x: np.abs(x - x.mean()).mean(), raw=True
+        )
     with np.errstate(divide="ignore", invalid="ignore"):
         cci_value = (tp - ma_tp) / (0.015 * md.replace(0, np.nan))
     return cci_value
@@ -343,12 +375,13 @@ def atr(
     tr2 = abs(high - close.shift(1))
     tr3 = abs(low - close.shift(1))
     tr = pd.concat([tr1, tr2, tr3], axis=1).max(axis=1)
-    atr_val = tr.copy()
-    atr_val.iloc[:window] = np.nan
-    if len(tr) >= window:
-        atr_val.iloc[window - 1] = tr.iloc[:window].mean()
-    for i in range(window, len(tr)):
-        atr_val.iloc[i] = (atr_val.iloc[i - 1] * (window - 1) + tr.iloc[i]) / window
+    alpha = 1.0 / window
+    tr_mod = tr.copy()
+    tr_mod.iloc[: window - 1] = np.nan
+    if len(tr) > window:
+        tr_mod.iloc[window - 1] = tr.iloc[:window].mean()
+    atr_val = tr_mod.ewm(alpha=alpha, adjust=False, min_periods=1).mean()
+    atr_val.iloc[: window - 1] = np.nan
     return atr_val
 
 
@@ -792,19 +825,9 @@ def var_95(close: pd.Series, window: int = 20) -> pd.Series:
         VaR序列（正值表示损失）
     """
     returns = np.log(close / close.shift(1).replace(0, np.nan))
-
-    def _safe_quantile(x):
-        valid = x[~pd.isna(x)]
-        if len(valid) < 2:
-            return np.nan
-        if valid.nunique() <= 1:
-            return np.nan
-        return pd.Series(valid).quantile(0.05)
-
-    result = returns.rolling(window=window, min_periods=window).apply(
-        _safe_quantile, raw=False
-    )
-    return result
+    result = returns.rolling(window=window, min_periods=window).quantile(0.05)
+    rolling_std = returns.rolling(window=window, min_periods=window).std()
+    return result.where(rolling_std > 0)
 
 
 def efficiency_ratio(close: pd.Series, window: int = 20) -> pd.Series:

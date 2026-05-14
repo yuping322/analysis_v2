@@ -22,7 +22,7 @@ except ImportError:
     logging.getLogger(__name__).debug(
         "TA-Lib not installed, talib_wrapper functions will not be available"
     )
-from functools import wraps
+from functools import lru_cache, wraps
 
 import numpy as np
 import pandas as pd
@@ -56,6 +56,11 @@ def _wrap_result(result, index):
     return result
 
 
+@lru_cache(maxsize=128)
+def _get_talib_function(func_name: str):
+    return talib.abstract.Function(func_name)
+
+
 def create_wrapper(func_name):
     """创建通用 TA-Lib 包装器"""
 
@@ -68,7 +73,7 @@ def create_wrapper(func_name):
             index = data.index
 
         try:
-            abstract_func = talib.abstract.Function(func_name)
+            abstract_func = _get_talib_function(func_name)
 
             # 调用 abstract 函数 (自动处理 DataFrame/Series)
             result = abstract_func(data, **kwargs)

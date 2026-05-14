@@ -194,7 +194,7 @@ class FactorBase(ABC):
                 sym, result, err = _compute_one(s)
                 computed[sym] = result
         else:
-            workers = os.cpu_count() or 8
+            workers = max(1, (os.cpu_count() or 8) // 4)
             with ThreadPoolExecutor(max_workers=workers) as ex:
                 futures = {ex.submit(_compute_one, s): s for s in symbols}
                 for fut in as_completed(futures):

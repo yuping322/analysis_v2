@@ -968,6 +968,8 @@ def _make_storage_reader(table):
 
 def _auto_generate_storage_readers():
     from ..core.schemas import TABLES as _T
+    # Force import of news_event so its tables are registered before auto-generation
+    from ..core.schemas import news_event  # noqa: F401
 
     auto_methods = set()
     for _table in _T.list_all().values():

@@ -463,16 +463,14 @@ class DuckDBEngine:
             for s in symbols:
                 if s is None:
                     continue
-                expanded.add(self._fmt(s))
+                expanded.add(s)
                 if "." in s:
                     code, suffix = s.split(".", maxsplit=1)
                     expanded.add(code)
-                    expanded.add(code.lower())
-                    expanded.add(f"sz{code}".lower())
-                    expanded.add(f"sh{code}".lower())
+                    expanded.add(f"sz{code}")
+                    expanded.add(f"sh{code}")
                     expanded.add(f"{code}.{suffix.upper()}")
                 elif len(s) <= 6:
-                    # Bare code: also try lowercase
                     expanded.add(s.lower())
                     expanded.add(f"sz{s}")
                     expanded.add(f"sh{s}")

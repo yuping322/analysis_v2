@@ -1870,14 +1870,14 @@ class DataFetcher:
         if self._should_skip("insider_trade", ctx):
             return 0
         try:
-            df = self._ds.get_insider_trade(
-                start_date=ctx.start_date_str, end_date=ctx.end_date_str
-            )
-            if df is not None and not df.empty:
-                if ctx.is_single_day and "trade_date" in df.columns:
+            df = self._ds.get_insider_trade()
+            if df is not None and not df.empty and "trade_date" in df.columns:
+                df["trade_date"] = pd.to_datetime(df["trade_date"]).dt.normalize()
+                if ctx.is_single_day:
                     df = df[df["trade_date"] == pd.Timestamp(ctx.end_date.date())]
-                self._upsert_write("insider_trade", df)
-                return len(df)
+                if not df.empty:
+                    self._upsert_write("insider_trade", df)
+                    return len(df)
         except Exception as e:
             logger.warning("  insider_trade: %s", e)
         return 0
@@ -1887,14 +1887,16 @@ class DataFetcher:
         if self._should_skip("major_contract", ctx):
             return 0
         try:
-            df = self._ds.get_major_contract(
-                start_date=ctx.start_date_str, end_date=ctx.end_date_str
-            )
+            sd = ctx.start_date_str or "20180101"
+            ed = ctx.end_date_str
+            df = self._ds.get_major_contract(start_date=sd, end_date=ed)
             if df is not None and not df.empty:
                 if ctx.is_single_day and "announce_date" in df.columns:
+                    df["announce_date"] = pd.to_datetime(df["announce_date"]).dt.normalize()
                     df = df[df["announce_date"] == pd.Timestamp(ctx.end_date.date())]
-                self._upsert_write("major_contract", df)
-                return len(df)
+                if not df.empty:
+                    self._upsert_write("major_contract", df)
+                    return len(df)
         except Exception as e:
             logger.warning("  major_contract: %s", e)
         return 0
@@ -1907,11 +1909,30 @@ class DataFetcher:
             df = self._ds.get_stock_hot_rank(date=ctx.end_date_str)
             if df is not None and not df.empty:
                 if ctx.is_single_day and "date" in df.columns:
+                    df["date"] = pd.to_datetime(df["date"]).dt.normalize()
                     df = df[df["date"] == pd.Timestamp(ctx.end_date.date())]
-                self._upsert_write("stock_hot_rank", df)
-                return len(df)
+                if not df.empty:
+                    self._upsert_write("stock_hot_rank", df)
+                    return len(df)
         except Exception as e:
             logger.warning("  stock_hot_rank: %s", e)
+        return 0
+
+    @register_handler("analyst_report")
+    def _fetch_analyst_report(self, ctx: FetchContext) -> int:
+        if self._should_skip("analyst_report", ctx):
+            return 0
+        try:
+            df = self._ds.get_analyst_report(limit=5000)
+            if df is not None and not df.empty and "pub_date" in df.columns:
+                df["pub_date"] = pd.to_datetime(df["pub_date"], errors="coerce").dt.normalize()
+                if ctx.is_single_day:
+                    df = df[df["pub_date"] == pd.Timestamp(ctx.end_date.date())]
+                if not df.empty:
+                    self._upsert_write("analyst_report", df)
+                    return len(df)
+        except Exception as e:
+            logger.warning("  analyst_report: %s", e)
         return 0
 
     @register_handler("stock_announcement")
