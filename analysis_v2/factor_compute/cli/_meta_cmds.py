@@ -129,8 +129,8 @@ def _cmd_cache(args: argparse.Namespace) -> int:
 
 
 def _cmd_series(args: argparse.Namespace) -> int:
-    from analysis_v2.factor_compute.cli._utils import read_single_factor
     from analysis_v2.data.router import set_default_timeout
+    from analysis_v2.factor_compute.cli._utils import read_single_factor
 
     if hasattr(args, "timeout") and args.timeout:
         set_default_timeout(float(args.timeout))

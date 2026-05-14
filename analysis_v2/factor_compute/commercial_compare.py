@@ -19,7 +19,6 @@ import duckdb
 import numpy as np
 import pandas as pd
 
-from analysis_v2.core.cache.store import FactorStore
 from analysis_v2.factors.batch_compute import (
     compute_atr,
     compute_atr_norm,

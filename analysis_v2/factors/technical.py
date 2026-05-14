@@ -13,10 +13,10 @@ import pandas as pd
 
 logger = logging.getLogger(__name__)
 
+from ..core.config import WARMUP_MARGIN
 from ..core.utils import safe_divide
 from ..core.utils import trim_result as _trim_result
 from ..indicators import atr, boll, boll_width, ema, kdj, ma, macd, momentum, roc, rsi
-from ..core.config import WARMUP_MARGIN
 from .base import FactorBase, FactorRegistry
 
 

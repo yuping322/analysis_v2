@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import pandas as pd
 
-from ..core.utils import trim_result as _trim_result
 from ..core.config import WARMUP_MARGIN
+from ..core.utils import trim_result as _trim_result
 from .base import FactorBase, FactorRegistry
 
 

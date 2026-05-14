@@ -24,9 +24,9 @@ logger = logging.getLogger(__name__)
 
 from analysis_v2.data.abstract_data_source import AbstractDataSource, DataSourceContext
 
+from ..core.config import WARMUP_MARGIN
 from ..core.utils import safe_divide
 from ..core.utils import trim_result as _trim_result
-from ..core.config import WARMUP_MARGIN
 from .base import FactorBase, FactorRegistry
 
 # 默认无风险利率（年化）

@@ -18,7 +18,6 @@ import pandas as pd
 
 from .base import FactorBase, FactorRegistry
 
-
 # ═══════════════════════════════════════════════════════════════
 # 新闻情感因子 (依赖 data/news/sentiment_scorer 和 entity_linking)
 # ═══════════════════════════════════════════════════════════════

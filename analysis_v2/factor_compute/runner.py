@@ -21,7 +21,13 @@ import pandas as pd
 
 from ..core.cache import FactorStore
 from ..core.cache.store import _escape_sql_str
-from ..core.config import CACHE_DIR, FACTOR_CACHE_DIR, FACTOR_CATEGORY_FILE_MAP, FACTOR_WRITE_CATEGORY, LOOKBACK_DAYS
+from ..core.config import (
+    CACHE_DIR,
+    FACTOR_CACHE_DIR,
+    FACTOR_CATEGORY_FILE_MAP,
+    FACTOR_WRITE_CATEGORY,
+    LOOKBACK_DAYS,
+)
 from ..core.lock import FileLock
 from ..core.symbols import get_commercial_symbols, resolve_symbol_scope
 from ..data.abstract_data_source import DataSourceContext

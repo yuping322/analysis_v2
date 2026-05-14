@@ -16,13 +16,13 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
+from ..core.config import LOOKBACK_DAYS
 from ..factors.base import FactorRegistry
 from ..factors.industry import (
     INDUSTRY_FACTORS,
     SKIP_NEUTRALIZE_FACTORS,
 )
 from ..factors.preprocess import Preprocessor, neutralize_cross_section
-from ..core.config import LOOKBACK_DAYS
 
 logger = logging.getLogger(__name__)
 

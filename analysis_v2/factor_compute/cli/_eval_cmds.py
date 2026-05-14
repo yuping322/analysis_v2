@@ -130,9 +130,9 @@ def _run_evaluate_regular_impl(
     else:
         periods_list = None
     w = "auto" if workers == 0 else workers
-    from analysis_v2.evaluation.cli.cmd_evaluate import cmd_evaluate
-
     import argparse
+
+    from analysis_v2.evaluation.cli.cmd_evaluate import cmd_evaluate
 
     ns = argparse.Namespace(
         factors=factors_list, periods=periods_list, workers=w,
@@ -296,11 +296,11 @@ def _cmd_evaluate_expr(
     returns_dict = build_returns_panel(close_panel, periods=eval_periods)
 
     # ── 4. Evaluate each expression ────────────────────────────────────────────
+    from analysis_v2.core.ic_core import cross_sectional_ic, ic_summary
     from analysis_v2.factors.expression.safe_eval import (
         eval_on_extended_panel,
         is_safe,
     )
-    from analysis_v2.core.ic_core import ic_summary, cross_sectional_ic
 
     rows: list[dict] = []
     for pe in parsed:

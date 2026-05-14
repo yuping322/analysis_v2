@@ -110,7 +110,6 @@ from . import guosheng
 
 # 基类（对外暴露）
 from .base import FactorBase, FactorRegistry
-from .macro_base import MacroFactorBase
 
 # 工厂模块（对外暴露）
 from .factory import (
@@ -118,6 +117,7 @@ from .factory import (
     create_factor,
     register_all_talib,
 )
+from .macro_base import MacroFactorBase
 
 # 管道（对外暴露）
 from .pipeline import FactorPipeline, PostProcessStep

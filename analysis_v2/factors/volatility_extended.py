@@ -10,10 +10,10 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from ..core.config import WARMUP_MARGIN
 from ..core.utils import safe_divide
 from ..core.utils import trim_result as _trim_result
 from ..indicators.indicators import volatility
-from ..core.config import WARMUP_MARGIN
 from .base import FactorBase, FactorRegistry
 
 
