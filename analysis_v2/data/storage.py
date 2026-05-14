@@ -142,6 +142,9 @@ def _set_date_index(df: pd.DataFrame, col: str = "date") -> pd.DataFrame:
 class StorageDataSource(AbstractDataSource):
     def __init__(self, base_dir: str | None = None, table_registry=None):
         base_dir = base_dir or str(CACHE_DIR / "market_data")
+        if table_registry is None:
+            from ..core.schemas import TABLES as _T
+            table_registry = _T
         self._manager = StoreManager(base_dir, table_registry=table_registry)
         self._hot_update = False
 

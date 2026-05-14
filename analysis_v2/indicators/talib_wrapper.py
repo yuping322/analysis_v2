@@ -56,7 +56,7 @@ def _wrap_result(result, index):
     return result
 
 
-@lru_cache(maxsize=128)
+@lru_cache(maxsize=256)
 def _get_talib_function(func_name: str):
     return talib.abstract.Function(func_name)
 

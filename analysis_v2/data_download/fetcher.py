@@ -1920,31 +1920,22 @@ class DataFetcher:
 
     @register_handler("analyst_report")
     def _fetch_analyst_report(self, ctx: FetchContext) -> int:
-        if self._should_skip("analyst_report", ctx):
-            return 0
-        try:
-            df = self._ds.get_analyst_report(limit=5000)
-            if df is not None and not df.empty and "pub_date" in df.columns:
-                df["pub_date"] = pd.to_datetime(df["pub_date"], errors="coerce").dt.normalize()
-                if ctx.is_single_day:
-                    df = df[df["pub_date"] == pd.Timestamp(ctx.end_date.date())]
-                if not df.empty:
-                    self._upsert_write("analyst_report", df)
-                    return len(df)
-        except Exception as e:
-            logger.warning("  analyst_report: %s", e)
-        return 0
+        return self._fetch_and_store(
+            "analyst_report",
+            lambda s, sd, ed: self._ds.get_analyst_report(
+                symbol=s, limit=200
+            ),
+            ctx.symbols,
+        )
 
     @register_handler("stock_announcement")
     def _fetch_stock_announcement(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
             "stock_announcement",
             lambda s, sd, ed: self._ds.get_stock_announcement(
-                symbol=s, start_date=sd, end_date=ed, limit=500
+                symbol=s, limit=500
             ),
             ctx.symbols,
-            start_date=ctx.start_date_str,
-            end_date=ctx.end_date_str,
         )
 
     @register_handler("eco_calendar")

@@ -49,8 +49,7 @@ class NewsBurstSignal(SignalBase):
             df = self.data_source.get_news_sentiment_daily(symbol=symbol, end_date=end_date)
             if df is None or df.empty or "news_volume" not in df.columns:
                 return _EMPTY
-            if "symbol" in df.columns:
-                df = df[df["symbol"] == symbol]
+
             if "date" in df.columns:
                 df = df.set_index("date")
             vol = df["news_volume"].sort_index().astype(float)
@@ -89,8 +88,7 @@ class NewsDroughtSignal(SignalBase):
             df = self.data_source.get_news_sentiment_daily(symbol=symbol, end_date=end_date)
             if df is None or df.empty:
                 return _EMPTY
-            if "symbol" in df.columns:
-                df = df[df["symbol"] == symbol]
+
             if "date" in df.columns:
                 df = df.set_index("date")
             vol = df["news_volume"].sort_index().astype(float)
@@ -131,8 +129,7 @@ class SentimentSurgeSignal(SignalBase):
             df = self.data_source.get_news_sentiment_daily(symbol=symbol, end_date=end_date)
             if df is None or df.empty:
                 return _EMPTY
-            if "symbol" in df.columns:
-                df = df[df["symbol"] == symbol]
+
             if "date" in df.columns:
                 df = df.set_index("date")
             zscores = df["sentiment_zscore"].sort_index()
@@ -166,8 +163,7 @@ class SentimentCrashSignal(SignalBase):
             df = self.data_source.get_news_sentiment_daily(symbol=symbol, end_date=end_date)
             if df is None or df.empty:
                 return _EMPTY
-            if "symbol" in df.columns:
-                df = df[df["symbol"] == symbol]
+
             if "date" in df.columns:
                 df = df.set_index("date")
             zscores = df["sentiment_zscore"].sort_index()
@@ -202,8 +198,7 @@ class SentimentReversalSignal(SignalBase):
             df = self.data_source.get_news_sentiment_daily(symbol=symbol, end_date=end_date)
             if df is None or df.empty or "sentiment_mean" not in df.columns:
                 return _EMPTY
-            if "symbol" in df.columns:
-                df = df[df["symbol"] == symbol]
+
             if "date" in df.columns:
                 df = df.set_index("date")
             raw = df["sentiment_mean"].sort_index()
@@ -329,8 +324,7 @@ class AnalystUpgradeSignal(SignalBase):
             df = self.data_source.get_analyst_report(symbol=symbol, end_date=end_date)
             if df is None or df.empty or "rating" not in df.columns:
                 return _EMPTY
-            if "symbol" in df.columns:
-                df = df[df["symbol"] == symbol]
+
             df["_score"] = df["rating"].apply(_rating_score)
             if "pub_date" in df.columns:
                 df = df.sort_values("pub_date")
@@ -366,8 +360,7 @@ class AnalystDowngradeSignal(SignalBase):
             df = self.data_source.get_analyst_report(symbol=symbol, end_date=end_date)
             if df is None or df.empty or "rating" not in df.columns:
                 return _EMPTY
-            if "symbol" in df.columns:
-                df = df[df["symbol"] == symbol]
+
             df["_score"] = df["rating"].apply(_rating_score)
             if "pub_date" in df.columns:
                 df = df.sort_values("pub_date")
@@ -402,8 +395,7 @@ class AnalystCoverInitSignal(SignalBase):
             df = self.data_source.get_analyst_report(symbol=symbol, end_date=end_date)
             if df is None or df.empty or "broker" not in df.columns:
                 return _EMPTY
-            if "symbol" in df.columns:
-                df = df[df["symbol"] == symbol]
+
             df = df.sort_values("pub_date")
             brokers_seen = set()
             for _, row in df.iterrows():
@@ -444,8 +436,7 @@ class InsiderClusterBuySignal(SignalBase):
             df = self.data_source.get_insider_trade(symbol=symbol, end_date=end_date)
             if df is None or df.empty:
                 return _EMPTY
-            if "symbol" in df.columns:
-                df = df[df["symbol"] == symbol]
+
             buys = df[df["change_shares"] > 0].copy()
             if buys.empty or "trade_date" not in buys.columns:
                 return _EMPTY
@@ -485,8 +476,7 @@ class InsiderLargeSellSignal(SignalBase):
             df = self.data_source.get_insider_trade(symbol=symbol, end_date=end_date)
             if df is None or df.empty:
                 return _EMPTY
-            if "symbol" in df.columns:
-                df = df[df["symbol"] == symbol]
+
             sells = df[df["change_shares"] < 0].copy()
             if sells.empty or "change_shares" not in sells.columns:
                 return _EMPTY
@@ -560,8 +550,7 @@ class PerformanceWarningSignal(SignalBase):
             df = self.data_source.get_performance_forecast(symbol)
             if df is None or df.empty:
                 return _EMPTY
-            if "symbol" in df.columns:
-                df = df[df["symbol"] == symbol]
+
             if "forecast_type" in df.columns:
                 for _, row in df.iterrows():
                     ftype = str(row.get("forecast_type", ""))
@@ -601,8 +590,7 @@ class AnnouncementBurstSignal(SignalBase):
             df = self.data_source.get_stock_announcement(symbol=symbol, end_date=end_date)
             if df is None or df.empty:
                 return _EMPTY
-            if "symbol" in df.columns:
-                df = df[df["symbol"] == symbol]
+
             if "announce_date" not in df.columns:
                 return _EMPTY
             df["announce_date"] = pd.to_datetime(df["announce_date"]).dt.normalize()

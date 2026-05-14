@@ -146,7 +146,8 @@ class PledgeRiskScoreFactor(FactorBase):
             df = self.data_source.get_equity_pledge(symbol)
             if df is None or df.empty or "total_pledge_ratio" not in df.columns:
                 return pd.Series(dtype=float)
-            df = df[df["symbol"] == symbol] if "symbol" in df.columns else df
+
+
             pledge = df["total_pledge_ratio"]
             if "announce_date" in df.columns:
                 pledge.index = pd.to_datetime(df["announce_date"])
@@ -199,7 +200,8 @@ class PerformanceSurpriseFactor(FactorBase):
             df = self.data_source.get_performance_forecast(symbol)
             if df is None or df.empty:
                 return pd.Series(dtype=float)
-            df = df[df["symbol"] == symbol] if "symbol" in df.columns else df
+
+
             if "change_ratio_lower" in df.columns and "change_ratio_upper" in df.columns:
                 df["_surprise"] = (df["change_ratio_upper"] + df["change_ratio_lower"]) / 2
                 if "announce_date" in df.columns:
@@ -224,7 +226,8 @@ class RepurchaseIntensityFactor(FactorBase):
             df = self.data_source.get_repurchase_data(symbol)
             if df is None or df.empty:
                 return pd.Series(dtype=float)
-            df = df[df["symbol"] == symbol] if "symbol" in df.columns else df
+
+
             if "repurchase_amount" in df.columns:
                 amount = df["repurchase_amount"]
                 if "announce_date" in df.columns:
@@ -264,7 +267,8 @@ class AuditOpinionScoreFactor(FactorBase):
             df = self.data_source.get_audit_opinion(symbol)
             if df is None or df.empty or "opinion_type" not in df.columns:
                 return pd.Series(dtype=float)
-            df = df[df["symbol"] == symbol] if "symbol" in df.columns else df
+
+
             df["_score"] = df["opinion_type"].map(self._OPINION_MAP).fillna(0.0)
             if "report_date" in df.columns:
                 result = df.set_index("report_date")["_score"]

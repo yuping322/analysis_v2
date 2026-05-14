@@ -9,15 +9,32 @@ import logging
 import numpy as np
 import pandas as pd
 
+from ..core.fin_cache import (
+    _col_cache,
+    _norm_balance_cache,
+    _norm_cashflow_cache,
+    _norm_income_cache,
+    _ttm_cache,
+)
 from ..core.utils import calc_ttm, safe_divide
 from .base import FactorBase, FactorRegistry
 
 logger = logging.getLogger(__name__)
 
+_NS = "sq"
+
 
 def _calc_ttm(series: pd.Series) -> pd.Series:
     """计算TTM：使用核心工具类的去累计逻辑"""
-    return calc_ttm(series)
+    if series is None or series.empty:
+        return pd.Series(dtype=float)
+    key = (_NS, id(series))
+    cached = _ttm_cache.get(key)
+    if cached is not None:
+        return cached
+    result = calc_ttm(series)
+    _ttm_cache[key] = result
+    return result
 
 
 def _calc_avg_q(series: pd.Series, window: int = 4) -> pd.Series:
@@ -44,9 +61,15 @@ def _apply_filter(
 def _get_col(df: pd.DataFrame, candidates: list[str]) -> pd.Series | None:
     if df is None or df.empty:
         return None
+    key = (_NS, id(df), tuple(candidates))
+    cached = _col_cache.get(key)
+    if cached is not None:
+        return cached
     for col in candidates:
         if col in df.columns:
-            return df[col].astype(float)
+            result = df[col].astype(float)
+            _col_cache[key] = result
+            return result
     return None
 
 

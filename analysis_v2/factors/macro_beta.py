@@ -102,17 +102,8 @@ class MacroSensitivityBase(MacroFactorBase):
         count = kwargs.get("count")
         fetch_count = max(count + 50, 500) if count else 500
 
-        # 1. 尝试作为指数
-        try:
-            df = self.data_source.get_index_daily(
-                symbol, end_date=end_date, count=fetch_count
-            )
-            if df is not None and not df.empty and "close" in df.columns:
-                return df["close"]
-        except Exception:  # noqa: BLE001
-            logger.debug("get_daily_price: index failed for %s", symbol)
+        # 1. 先试个股（最常见，且 SessionDataSource 已缓存，即便不是个股也很快）
 
-        # 2. 尝试作为个股
         try:
             df = self.data_source.get_stock_daily(
                 symbol, end_date=end_date, count=fetch_count
@@ -122,7 +113,17 @@ class MacroSensitivityBase(MacroFactorBase):
         except Exception:  # noqa: BLE001
             logger.debug("get_daily_price: stock failed for %s", symbol)
 
-        # 3. 尝试作为 ETF
+        # 2. 试指数
+        try:
+            df = self.data_source.get_index_daily(
+                symbol, end_date=end_date, count=fetch_count
+            )
+            if df is not None and not df.empty and "close" in df.columns:
+                return df["close"]
+        except Exception:  # noqa: BLE001
+            logger.debug("get_daily_price: index failed for %s", symbol)
+
+        # 3. 试 ETF
         try:
             df = self.data_source.get_etf_hist(symbol, end_date=end_date)
             if df is not None and not df.empty and "close" in df.columns:

@@ -61,6 +61,9 @@ ANALYST_REPORT = CacheTable(
     storage_layer="event",
     frequency="daily",
     provider_method="get_analyst_report",
+    concurrent_fetch=True,
+    fetch_workers=4,
+    fetch_batch_size=100,
 )
 
 INSIDER_TRADE = CacheTable(
@@ -105,6 +108,9 @@ MAJOR_CONTRACT = CacheTable(
     storage_layer="event",
     frequency="daily",
     provider_method="get_major_contract",
+    concurrent_fetch=True,
+    fetch_workers=4,
+    fetch_batch_size=100,
 )
 
 INTERACTIVE_QA = CacheTable(

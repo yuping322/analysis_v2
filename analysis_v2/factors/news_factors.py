@@ -18,52 +18,18 @@ import pandas as pd
 
 from .base import FactorBase, FactorRegistry
 
+
+def _ensure_date_col(df: pd.DataFrame, date_col: str = "date") -> pd.DataFrame:
+    """If date_col is the index, reset it to a column."""
+    if date_col not in df.columns and df.index.name == date_col:
+        df = df.reset_index()
+    return df
+
 # ═══════════════════════════════════════════════════════════════
-# 新闻情感因子 (依赖 data/news/sentiment_scorer 和 entity_linking)
+# 新闻情感因子 (依赖 news_sentiment_daily 缓存表)
+# NOTE: news_sentiment_score / news_sentiment_raw 已在
+#       news_sentiment_factor.py 中注册，此处只注册新增因子
 # ═══════════════════════════════════════════════════════════════
-
-@FactorRegistry.register("news_sentiment_score", aliases=["NEWS_SENTIMENT"])
-class NewsSentimentScoreFactor(FactorBase):
-    name = "news_sentiment_score"
-    category = "sentiment"
-    description = "新闻情感得分（20日滚动z-score标准化）"
-    detail = (
-        "数据来源：news_sentiment_daily 表或 get_news_sentiment_daily()\n"
-        "构造: 每日新闻情感均值 → 20日滚动z-score标准化\n"
-        "正值=近期新闻偏正面，负值=偏负面；绝对值>2为显著偏离"
-    )
-    error_policy = "tolerant"
-
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        try:
-            df = self.data_source.get_news_sentiment_daily(symbol=symbol, end_date=end_date)
-            if df is None or df.empty or "sentiment_zscore" not in df.columns:
-                return pd.Series(dtype=float)
-            df = df[df["symbol"] == symbol] if "symbol" in df.columns else df
-            series = df.set_index("date")["sentiment_zscore"] if "date" in df.columns else df["sentiment_zscore"]
-            return series.sort_index()
-        except Exception:
-            return pd.Series(dtype=float)
-
-
-@FactorRegistry.register("news_sentiment_raw", aliases=["NEWS_SENTIMENT_RAW"])
-class NewsSentimentRawFactor(FactorBase):
-    name = "news_sentiment_raw"
-    category = "sentiment"
-    description = "新闻情感原始得分（未经标准化）"
-    detail = "每日新闻情感的简单平均，跨股不可直接比较"
-    error_policy = "tolerant"
-
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        try:
-            df = self.data_source.get_news_sentiment_daily(symbol=symbol, end_date=end_date)
-            if df is None or df.empty or "sentiment_mean" not in df.columns:
-                return pd.Series(dtype=float)
-            df = df[df["symbol"] == symbol] if "symbol" in df.columns else df
-            series = df.set_index("date")["sentiment_mean"] if "date" in df.columns else df["sentiment_mean"]
-            return series.sort_index()
-        except Exception:
-            return pd.Series(dtype=float)
 
 
 @FactorRegistry.register("news_sentiment_trend", aliases=["NEWS_SENTIMENT_TREND"])
@@ -79,7 +45,7 @@ class NewsSentimentTrendFactor(FactorBase):
             df = self.data_source.get_news_sentiment_daily(symbol=symbol, end_date=end_date)
             if df is None or df.empty or "sentiment_mean" not in df.columns:
                 return pd.Series(dtype=float)
-            df = df[df["symbol"] == symbol] if "symbol" in df.columns else df
+
             if "date" in df.columns:
                 df = df.set_index("date")
             raw = df["sentiment_mean"].sort_index()
@@ -107,7 +73,7 @@ class NewsVolumeFactor(FactorBase):
             df = self.data_source.get_news_sentiment_daily(symbol=symbol, end_date=end_date)
             if df is None or df.empty or "news_volume" not in df.columns:
                 return pd.Series(dtype=float)
-            df = df[df["symbol"] == symbol] if "symbol" in df.columns else df
+
             series = df.set_index("date")["news_volume"] if "date" in df.columns else df["news_volume"]
             return series.sort_index().astype(float)
         except Exception:
@@ -127,7 +93,7 @@ class NewsBurstIntensityFactor(FactorBase):
             df = self.data_source.get_news_sentiment_daily(symbol=symbol, end_date=end_date)
             if df is None or df.empty or "news_volume" not in df.columns:
                 return pd.Series(dtype=float)
-            df = df[df["symbol"] == symbol] if "symbol" in df.columns else df
+
             if "date" in df.columns:
                 df = df.set_index("date")
             vol = df["news_volume"].sort_index().astype(float)
@@ -190,7 +156,7 @@ class AnalystRatingScoreFactor(FactorBase):
             df = self.data_source.get_analyst_report(symbol=symbol, end_date=end_date, limit=500)
             if df is None or df.empty or "rating" not in df.columns:
                 return pd.Series(dtype=float)
-            df = df[df["symbol"] == symbol] if "symbol" in df.columns else df
+            df = _ensure_date_col(df, "pub_date")
             df["_score"] = df["rating"].apply(_normalize_rating)
             if "pub_date" in df.columns:
                 daily = df.groupby(df["pub_date"].dt.normalize())["_score"].mean()
@@ -213,7 +179,7 @@ class AnalystRatingChangeFactor(FactorBase):
             df = self.data_source.get_analyst_report(symbol=symbol, end_date=end_date, limit=500)
             if df is None or df.empty or "rating" not in df.columns:
                 return pd.Series(dtype=float)
-            df = df[df["symbol"] == symbol] if "symbol" in df.columns else df
+            df = _ensure_date_col(df, "pub_date")
             df["_score"] = df["rating"].apply(_normalize_rating)
             if "pub_date" in df.columns:
                 df = df.sort_values("pub_date")
@@ -238,10 +204,10 @@ class AnalystAttentionFactor(FactorBase):
             df = self.data_source.get_analyst_report(symbol=symbol, end_date=end_date, limit=500)
             if df is None or df.empty:
                 return pd.Series(dtype=float)
-            df = df[df["symbol"] == symbol] if "symbol" in df.columns else df
+            df = _ensure_date_col(df, "pub_date")
             if "pub_date" in df.columns:
                 df["pub_date"] = pd.to_datetime(df["pub_date"]).dt.normalize()
-                daily = df.groupby("pub_date").size()
+                daily = df.groupby(df["pub_date"]).size()
                 daily = daily.sort_index()
                 attention = daily.rolling(30, min_periods=1).sum()
                 return attention.astype(float)
@@ -267,7 +233,7 @@ class InsiderBuyIntensityFactor(FactorBase):
             df = self.data_source.get_insider_trade(symbol=symbol, end_date=end_date)
             if df is None or df.empty:
                 return pd.Series(dtype=float)
-            df = df[df["symbol"] == symbol] if "symbol" in df.columns else df
+
             buys = df[df["change_shares"] > 0].copy()
             if buys.empty:
                 return pd.Series(dtype=float)
@@ -295,7 +261,7 @@ class InsiderSellIntensityFactor(FactorBase):
             df = self.data_source.get_insider_trade(symbol=symbol, end_date=end_date)
             if df is None or df.empty:
                 return pd.Series(dtype=float)
-            df = df[df["symbol"] == symbol] if "symbol" in df.columns else df
+
             sells = df[df["change_shares"] < 0].copy()
             if sells.empty:
                 return pd.Series(dtype=float)
@@ -323,7 +289,7 @@ class InsiderNetRatioFactor(FactorBase):
             df = self.data_source.get_insider_trade(symbol=symbol, end_date=end_date)
             if df is None or df.empty:
                 return pd.Series(dtype=float)
-            df = df[df["symbol"] == symbol] if "symbol" in df.columns else df
+
             if "change_shares" not in df.columns or "change_price" not in df.columns:
                 return pd.Series(dtype=float)
             df["_amount"] = df["change_shares"] * df["change_price"].fillna(0)
@@ -357,6 +323,7 @@ class ContractAmountImpactFactor(FactorBase):
             df = self.data_source.get_major_contract(end_date=end_date)
             if df is None or df.empty or "revenue_ratio" not in df.columns:
                 return pd.Series(dtype=float)
+
             df = df[df["symbol"] == symbol] if "symbol" in df.columns else df
             if df.empty:
                 return pd.Series(dtype=float)
@@ -387,7 +354,7 @@ class AnnouncementCountFactor(FactorBase):
             )
             if df is None or df.empty:
                 return pd.Series(dtype=float)
-            df = df[df["symbol"] == symbol] if "symbol" in df.columns else df
+
             if "announce_date" in df.columns:
                 df["announce_date"] = pd.to_datetime(df["announce_date"]).dt.normalize()
                 daily = df.groupby("announce_date").size()

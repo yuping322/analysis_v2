@@ -395,7 +395,7 @@ if _NUMBA_AVAILABLE:
                     continue
                 dot = 0.0
                 for k in range(w):
-                    dot += coeffs[k] * values[i - k]
+                    dot += coeffs[k] * values[i - (w - 1) + k]
                 result[i] = dot
             g_start = g_end
         return result

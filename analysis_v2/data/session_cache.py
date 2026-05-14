@@ -94,7 +94,13 @@ class SessionDataSource:
         self._raw_cache: dict[str, dict[str, pd.DataFrame]] = {}
         self._macro_cache: dict[str, pd.DataFrame] = {}
         self._industry: dict[str, dict] = {}
+        self._ttm_cache: dict[str, dict[str, pd.DataFrame]] = {}
         self._end_date = end_date
+
+        # Clear financial compute cache from previous session
+        from ..core.fin_cache import clear as _clear_fin_cache
+
+        _clear_fin_cache()
 
         # Normalize to lowercase — parquet stores lowercase (e.g., 000001.sz)
         # while all_symbols.txt may contain uppercase (e.g., 000001.SZ).
@@ -132,7 +138,12 @@ class SessionDataSource:
         self._valuation.clear()
         self._index_daily.clear()
         self._raw_cache.clear()
+        self._macro_cache.clear()
         self._industry.clear()
+        self._ttm_cache.clear()
+        from ..core.fin_cache import clear as _clear_fin_cache
+
+        _clear_fin_cache()
 
     def _preload_index_daily(self, lookback_start, end_date):
         try:
@@ -345,10 +356,11 @@ class SessionDataSource:
                         freq,
                         t.session_cache_flat_file,
                         t.session_cache_extra_where,
+                        t.storage_layer == "event",
                     )
                 )
 
-        for name, table, date_col, freq, flat_file, extra_where in tables:
+        for name, table, date_col, freq, flat_file, extra_where, expand_sym in tables:
             try:
                 df = self._engine.batch_load(
                     table=table,
@@ -360,7 +372,7 @@ class SessionDataSource:
                     flat_file=flat_file,
                     extra_where=extra_where,
                     max_retries=2,
-                    expand_symbol=True,
+                    expand_symbol=expand_sym,
                 )
             except Exception as e:
                 logger.error("Failed to load %s: %s", table, e)
@@ -523,7 +535,7 @@ class SessionDataSource:
 
     # ── raw 数据缓存读取 ─────────────────────────────────────────────
 
-    def get_financial(self, symbol, table=None, period="quarterly"):
+    def get_financial(self, symbol, table=None, period="quarterly", columns=None):
         if table == "income":
             cached = self._raw_cache.get("financial_income", {}).get(str(symbol))
         elif table == "balance":
@@ -534,6 +546,10 @@ class SessionDataSource:
             cached = None
         if cached is not None:
             if period == "ttm":
+                cache_key = f"{table}_{symbol}"
+                ttm_cached = self._ttm_cache.get(cache_key)
+                if ttm_cached is not None:
+                    return ttm_cached[columns] if columns else ttm_cached
                 df = cached.copy()
                 flow_cols = ["revenue", "net_profit", "operating_profit", "gross_profit",
                              "operating_revenue", "total_profit", "net_profit_parent",
@@ -542,7 +558,11 @@ class SessionDataSource:
                 for col in df.columns:
                     if col in flow_cols:
                         df[col] = df[col].rolling(4, min_periods=4).sum()
-                return df
+                self._ttm_cache[cache_key] = df
+                return df[columns] if columns else df
+            if columns:
+                cols = [c for c in columns if c in cached.columns]
+                return cached[cols]
             return cached
         return self._ds.get_financial(symbol, table=table, period=period)
 
@@ -559,12 +579,24 @@ class SessionDataSource:
         if raw_table:
 
             def _reader(symbol=None, start_date=None, end_date=None, **kwargs):
-                cached = (
-                    self._raw_cache.get(raw_table, {}).get(str(symbol))
-                    if symbol
-                    else None
-                )
+                cached = None
+                if symbol:
+                    sym_str = str(symbol)
+                    cache_dict = self._raw_cache.get(raw_table)
+                    if cache_dict is not None:
+                        cached = cache_dict.get(sym_str)
+                        if cached is None and "." in sym_str:
+                            cached = cache_dict.get(sym_str.split(".")[0])
+                        if cached is None:
+                            cached = cache_dict.get(sym_str.lower())
+                        if cached is None:
+                            cached = cache_dict.setdefault(sym_str, pd.DataFrame())
                 if cached is not None:
+                    if end_date and start_date:
+                        mask = (cached.index >= pd.Timestamp(start_date)) & (
+                            cached.index <= pd.Timestamp(end_date)
+                        )
+                        return cached[mask]
                     if end_date:
                         return cached[cached.index <= pd.Timestamp(end_date)]
                     if start_date:
