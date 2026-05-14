@@ -64,7 +64,12 @@ from .factor_correlation import (
     effective_number_of_bets,
     partial_ic,
 )
-from .factor_quality import run_factor_cleaning_verification
+from .factor_quality import (
+    run_basic_validation,
+    run_comprehensive_validation,
+    run_factor_cleaning_verification,
+    run_multi_date_comparison,
+)
 from .family_map import (
     ALL_FACTORS,
     FACTOR_TO_FAMILY,
@@ -78,7 +83,8 @@ from .family_map import (
     validate_family_map,
 )
 from .fdr import FDRController
-from .monitoring import FactorMonitor
+from .ic_stability import run_stability_audit
+from .monitoring import FactorMonitor, run_api_monitoring_check
 from .overfitting import OverfittingDetector
 from .quality_gate import QualityGate, quantize_factor
 from .registry import FactorRegistry
@@ -176,7 +182,12 @@ __all__ = [
     "plot_ic_timeseries",
     "quantize_factor",
     "rank_factors",
+    "run_api_monitoring_check",
+    "run_basic_validation",
+    "run_comprehensive_validation",
     "run_factor_cleaning_verification",
+    "run_multi_date_comparison",
+    "run_stability_audit",
     "strategy_concentration_risk",
     "validate_family_map",
 ]

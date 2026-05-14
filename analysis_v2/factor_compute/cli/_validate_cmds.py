@@ -68,7 +68,7 @@ def _cmd_validate(args: argparse.Namespace) -> int:
 
     if args.stability:
         try:
-            from analysis_v2.factor_compute.validation.stability_audit import (
+            from analysis_v2.evaluation.ic_stability import (
                 run_stability_audit,
             )
 
@@ -79,19 +79,19 @@ def _cmd_validate(args: argparse.Namespace) -> int:
             return 1
     if args.api:
         try:
-            from analysis_v2.factor_compute.validation.api_audit import run_api_audit
+            from analysis_v2.evaluation.monitoring import run_api_monitoring_check
 
-            print(run_api_audit())
+            print(run_api_monitoring_check())
             return 0
         except ImportError:
             print("Warning: API audit module not available. Skipping.")
             return 1
     try:
-        from analysis_v2.factor_compute.validation.factor_validator import (
-            run_validation,
+        from analysis_v2.evaluation.factor_quality import (
+            run_basic_validation,
         )
 
-        report = run_validation(
+        report = run_basic_validation(
             random_count=args.random or 20,
             date_count=args.dates or 3,
             date=getattr(args, "date", None),
@@ -443,7 +443,7 @@ def _cmd_verify_cleaning(args: argparse.Namespace) -> int:
 
 def _cmd_comprehensive_validation(args: argparse.Namespace) -> int:
     try:
-        from analysis_v2.factor_compute.validation.comprehensive_validation import (
+        from analysis_v2.evaluation.factor_quality import (
             run_comprehensive_validation,
         )
     except ImportError:

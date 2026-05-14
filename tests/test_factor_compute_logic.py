@@ -357,13 +357,13 @@ def test_session_cache_memory():
 
 def test_validation_api_compatibility():
     """检查 validation 模块的 API 兼容性"""
-    from analysis_v2.factor_compute.validation import run_validation
+    from analysis_v2.evaluation.factor_quality import run_basic_validation
 
     import inspect
 
-    sig = inspect.signature(run_validation)
+    sig = inspect.signature(run_basic_validation)
     params = list(sig.parameters.keys())
-    logger.info(f"  run_validation 参数: {params}")
+    logger.info(f"  run_basic_validation 参数: {params}")
 
     # 测试不同的调用方式
     test_cases = [

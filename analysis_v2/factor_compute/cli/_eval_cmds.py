@@ -537,8 +537,8 @@ def _run_factor_diff_impl(
 ) -> int:
     """Run factor diff comparison (extracted for --background support)."""
     try:
-        from analysis_v2.factor_compute.validation.compare_factors import (
-            run_factor_comparison,
+        from analysis_v2.evaluation.factor_quality import (
+            run_multi_date_comparison,
         )
     except ImportError:
         print("Error: validation.compare_factors module not available")
@@ -551,7 +551,7 @@ def _run_factor_diff_impl(
     else:
         date_list = None
 
-    result = run_factor_comparison(dates=date_list, output_path=output, verbose=True)
+    result = run_multi_date_comparison(dates=date_list, output_path=output, verbose=True)
     if result.empty:
         print("No factor comparison results")
         return 1

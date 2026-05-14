@@ -313,19 +313,19 @@ def test_audit():
 
 def test_validation():
     """测试 validation/ 模块"""
-    from analysis_v2.factor_compute.validation import (
-        run_api_audit,
-        run_factor_comparison,
+    from analysis_v2.evaluation import (
+        run_api_monitoring_check,
+        run_basic_validation,
+        run_multi_date_comparison,
         run_stability_audit,
-        run_validation,
     )
 
     results = {}
 
     # 测试因子完整性验证
     try:
-        val_result = run_validation(date=TEST_DATE, sample_size=3)
-        logger.info(f"[PASS] validation.run_validation() — {val_result.get('status', 'unknown')} ✓")
+        val_result = run_basic_validation(date=TEST_DATE, random_count=3)
+        logger.info(f"[PASS] evaluation.run_basic_validation() — {val_result.get('status', 'unknown')} ✓")
         results["validation"] = val_result
     except Exception as e:
         logger.warning(f"  run_validation 失败: {e}")
