@@ -1063,7 +1063,7 @@ class FactorComputer:
                     for v in raw_hfq.values()
                     if isinstance(v, pd.DataFrame) and not v.empty
                 ]
-                hfq_daily = pd.concat(dfs) if dfs else pd.DataFrame()
+                hfq_daily = pd.concat(dfs).drop_duplicates(["symbol", "date"]) if dfs else pd.DataFrame()
             elif isinstance(raw_hfq, pd.DataFrame):
                 hfq_daily = raw_hfq
             else:
@@ -2236,7 +2236,7 @@ class FactorComputer:
 
         # ── 单次 stack ──
         try:
-            long = wide.stack().reset_index()
+            long = wide.stack(future_stack=True).reset_index()
             long.columns = ["date", "symbol"] + factor_cols
         except Exception:
             long = df
@@ -2288,7 +2288,7 @@ class FactorComputer:
         else:
             wide = neutralize_cross_section(wide, industry_series, size_df)
 
-        long = wide.stack().reset_index()
+        long = wide.stack(future_stack=True).reset_index()
         long.columns = ["date", "symbol"] + factor_cols
 
         meta_cols = [
@@ -2360,7 +2360,7 @@ class FactorComputer:
         else:
             wide = self.preprocessor.winsorize_cs(wide, n=n)
 
-        long = wide.stack().reset_index()
+        long = wide.stack(future_stack=True).reset_index()
         long.columns = ["date", "symbol"] + factor_cols
 
         meta_cols = [
@@ -2402,7 +2402,7 @@ class FactorComputer:
                 winsorize_n=winsorize_n,
             )
 
-        long = wide.stack().reset_index()
+        long = wide.stack(future_stack=True).reset_index()
         long.columns = ["date", "symbol"] + factor_cols
 
         meta_cols = [

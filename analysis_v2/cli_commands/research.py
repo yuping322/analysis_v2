@@ -2552,7 +2552,7 @@ def _cmd_ga_explore_backtest_internal(args: argparse.Namespace) -> int:
                     factor_dfs.append(df)
                     for c in set(df.columns):
                         col_cov[c] = col_cov.get(c, 0) + 1
-            except:
+            except Exception:
                 continue
     if not factor_dfs:
         print("Error: No factor data")
@@ -2659,7 +2659,7 @@ def _cmd_ga_explore_backtest_internal(args: argparse.Namespace) -> int:
     def safe_eval(expr, panel):
         try:
             tree = ast.parse(expr, mode="eval")
-        except:
+        except Exception:
             return None
         for node in ast.walk(tree):
             if type(node) not in _ALLOWED:
@@ -2690,7 +2690,7 @@ def _cmd_ga_explore_backtest_internal(args: argparse.Namespace) -> int:
             if isinstance(r, pd.Series):
                 return r.replace([np.inf, -np.inf], np.nan)
             return pd.Series(r, index=panel.index)
-        except:
+        except Exception:
             return None
 
     def cross_sectional_ic(factor_s, ret_s):
@@ -2705,7 +2705,7 @@ def _cmd_ga_explore_backtest_internal(args: argparse.Namespace) -> int:
                 ic = grp["factor"].corr(grp["ret"])
                 if not pd.isna(ic):
                     ic_series.append(ic)
-            except:
+            except Exception:
                 continue
         if not ic_series:
             return 0.0, 0.0, 0.0
@@ -2733,7 +2733,7 @@ def _cmd_ga_explore_backtest_internal(args: argparse.Namespace) -> int:
                     bot_rets.append(bot)
                 if not pd.isna(top):
                     top_rets.append(top)
-            except:
+            except Exception:
                 continue
         if not top_rets:
             return 0.0, 0.0, 0.0
@@ -2935,7 +2935,7 @@ def _cmd_ga_explore_vectorbt_internal(args: argparse.Namespace) -> int:
                     factor_dfs.append(df)
                     for c in set(df.columns):
                         col_cov[c] = col_cov.get(c, 0) + 1
-            except:
+            except Exception:
                 continue
     if not factor_dfs:
         print("Error: No factor data")
@@ -3046,7 +3046,7 @@ def _cmd_ga_explore_vectorbt_internal(args: argparse.Namespace) -> int:
     def safe_eval(expr, panel):
         try:
             tree = ast.parse(expr, mode="eval")
-        except:
+        except Exception:
             return None
         for node in ast.walk(tree):
             if type(node) not in _ALLOWED:
@@ -3077,7 +3077,7 @@ def _cmd_ga_explore_vectorbt_internal(args: argparse.Namespace) -> int:
             if isinstance(r, pd.Series):
                 return r.replace([np.inf, -np.inf], np.nan)
             return pd.Series(r, index=panel.index)
-        except:
+        except Exception:
             return None
 
     # Run vectorbt backtest

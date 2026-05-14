@@ -579,10 +579,10 @@ def _register_tech_bridge(FactorRegistry, ExpressionFactor):
             },
         },
         "money_flow_20": {
-            "expr": "ts_mean(((close - low) - (high - close)) / (high - low) * volume, 20)",
+            "expr": "ts_sum(((close - low) - (high - close)) / (high - low) * volume, 20) / ts_sum(volume, 20)",
             "detail": {
                 "data_source": "行情数据 close/high/low/volume，通过表达式计算",
-                "formula": "money_flow = (close - low) - (high - close) * volume 的 N 日均值",
+                "formula": "CMF = SUM(MF * V, 20) / SUM(V, 20), MF = ((close - low) - (high - close)) / (high - low)",
                 "economic_meaning": "资金流指标，衡量资金净流入的强度",
                 "interpretation": "正值表示资金净流入，负值表示资金净流出；累积值可判断趋势",
                 "missing_handling": "窗口数据不足时返回 NaN",

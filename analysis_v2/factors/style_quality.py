@@ -11,6 +11,7 @@ import pandas as pd
 
 from ..core.fin_cache import (
     _col_cache,
+    _df_key,
     _norm_balance_cache,
     _norm_cashflow_cache,
     _norm_income_cache,
@@ -28,7 +29,7 @@ def _calc_ttm(series: pd.Series) -> pd.Series:
     """计算TTM：使用核心工具类的去累计逻辑"""
     if series is None or series.empty:
         return pd.Series(dtype=float)
-    key = (_NS, id(series))
+    key = (_NS, _df_key(series), len(series))
     cached = _ttm_cache.get(key)
     if cached is not None:
         return cached
@@ -61,7 +62,7 @@ def _apply_filter(
 def _get_col(df: pd.DataFrame, candidates: list[str]) -> pd.Series | None:
     if df is None or df.empty:
         return None
-    key = (_NS, id(df), tuple(candidates))
+    key = (_NS, _df_key(df), len(df), tuple(candidates))
     cached = _col_cache.get(key)
     if cached is not None:
         return cached
@@ -133,6 +134,10 @@ _KNOWN_BALANCE_EN_COLS = {
 def _normalize_income(df: pd.DataFrame) -> pd.DataFrame:
     if df is None or df.empty:
         return pd.DataFrame()
+    key = (_NS, _df_key(df), len(df))
+    cached = _norm_income_cache.get(key)
+    if cached is not None:
+        return cached
     df = df.copy()
     field_map = {
         "净利润": "net_profit",
@@ -181,12 +186,18 @@ def _normalize_income(df: pd.DataFrame) -> pd.DataFrame:
     ]:
         if col in df.columns:
             df[col] = df[col].fillna(0)
-    return df.sort_index()
+    result = df.sort_index()
+    _norm_income_cache[key] = result
+    return result
 
 
 def _normalize_balance(df: pd.DataFrame) -> pd.DataFrame:
     if df is None or df.empty:
         return pd.DataFrame()
+    key = (_NS, _df_key(df), len(df))
+    cached = _norm_balance_cache.get(key)
+    if cached is not None:
+        return cached
     df = df.copy()
     field_map = {
         "资产总计": "total_assets",
@@ -221,7 +232,9 @@ def _normalize_balance(df: pd.DataFrame) -> pd.DataFrame:
             set(field_map.values())
         ):
             df[col] = pd.to_numeric(df[col], errors="coerce")
-    return df.sort_index()
+    result = df.sort_index()
+    _norm_balance_cache[key] = result
+    return result
 
 
 _SQ_CASHFLOW_MAP = {
@@ -235,6 +248,10 @@ _SQ_CASHFLOW_MAP = {
 def _normalize_cashflow(df: pd.DataFrame) -> pd.DataFrame:
     if df is None or df.empty:
         return pd.DataFrame()
+    key = (_NS, _df_key(df), len(df))
+    cached = _norm_cashflow_cache.get(key)
+    if cached is not None:
+        return cached
     df = df.copy()
     field_map = {
         "经营活动产生的现金流量净额": "net_operate_cash_flow",
@@ -246,7 +263,9 @@ def _normalize_cashflow(df: pd.DataFrame) -> pd.DataFrame:
     for en_col, norm_col in _SQ_CASHFLOW_MAP.items():
         if en_col in df.columns and norm_col not in df.columns:
             df[norm_col] = pd.to_numeric(df[en_col], errors="coerce")
-    return df.sort_index()
+    result = df.sort_index()
+    _norm_cashflow_cache[key] = result
+    return result
 
 
 def _get_revenue(income: pd.DataFrame) -> pd.Series | None:

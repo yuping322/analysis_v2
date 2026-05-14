@@ -12,6 +12,7 @@ from collections.abc import Callable
 from datetime import datetime
 
 import pandas as pd
+import pytz
 
 from ..core.types import BarEvent, TickEvent
 from .config import (
@@ -27,6 +28,8 @@ FREQ_DURATIONS: dict[str, int] = {
     "1min": 1,
     "5min": 5,
 }
+
+_SHANGHAI_TZ = pytz.timezone("Asia/Shanghai")
 
 
 def _round_to_bar(minute_of_day: int, freq_minutes: int) -> int:
@@ -51,7 +54,15 @@ def _round_to_bar(minute_of_day: int, freq_minutes: int) -> int:
 
 
 def _minute_of_day(dt: datetime) -> int:
+    if dt.tzinfo is not None:
+        dt = dt.astimezone(_SHANGHAI_TZ)
     return dt.hour * 60 + dt.minute
+
+
+def _to_shanghai(dt: datetime) -> datetime:
+    if dt.tzinfo is not None:
+        return dt.astimezone(_SHANGHAI_TZ)
+    return _SHANGHAI_TZ.localize(dt)
 
 
 class BarBuilder:
@@ -146,11 +157,10 @@ class BarBuilder:
             current["open"] = tick.price
             current["high"] = tick.price
             current["low"] = tick.price
-            current["start_time"] = tick.timestamp.replace(
-                hour=bar_key // 60,
-                minute=bar_key % 60,
-                second=0,
-                microsecond=0,
+            sh_tick = _to_shanghai(tick.timestamp)
+            current["start_time"] = _SHANGHAI_TZ.localize(  # noqa: DTZ001
+                datetime(sh_tick.year, sh_tick.month, sh_tick.day,
+                         bar_key // 60, bar_key % 60, 0, 0)
             )
         else:
             current["high"] = max(current["high"], tick.price)

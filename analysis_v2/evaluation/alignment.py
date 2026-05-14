@@ -123,7 +123,7 @@ class FrequencyAligner:
         if not config:
             logger.warning(f"No config for {source}, using defaults")
             config = FrequencyConfig(
-                source=source, base_frequency="D", calendar="XNYS", timezone="UTC"
+                source=source, base_frequency="D", calendar="XSHG", timezone="Asia/Shanghai"
             )
 
         calendar = self.calendars[config.calendar]

@@ -35,7 +35,7 @@ def _ensure_date_col(df: pd.DataFrame, date_col: str = "date") -> pd.DataFrame:
 @FactorRegistry.register("news_sentiment_trend", aliases=["NEWS_SENTIMENT_TREND"])
 class NewsSentimentTrendFactor(FactorBase):
     name = "news_sentiment_trend"
-    category = "sentiment"
+    category = "news"
     description = "情感动量: 5日均值 - 20日均值"
     detail = "衡量短期情感相对长期的变化方向"
     error_policy = "tolerant"
@@ -63,7 +63,7 @@ class NewsSentimentTrendFactor(FactorBase):
 @FactorRegistry.register("news_volume", aliases=["NEWS_VOLUME"])
 class NewsVolumeFactor(FactorBase):
     name = "news_volume"
-    category = "sentiment"
+    category = "news"
     description = "个股日新闻量"
     detail = "当日被新闻提及的次数，衡量市场关注度"
     error_policy = "tolerant"
@@ -83,7 +83,7 @@ class NewsVolumeFactor(FactorBase):
 @FactorRegistry.register("news_burst_intensity", aliases=["NEWS_BURST"])
 class NewsBurstIntensityFactor(FactorBase):
     name = "news_burst_intensity"
-    category = "sentiment"
+    category = "news"
     description = "新闻爆发度: 当日量 / 20日均量"
     detail = ">2 表示新闻关注度异常爆发"
     error_policy = "tolerant"
@@ -107,7 +107,7 @@ class NewsBurstIntensityFactor(FactorBase):
 @FactorRegistry.register("news_heat_rank", aliases=["NEWS_HEAT"])
 class NewsHeatRankFactor(FactorBase):
     name = "news_heat_rank"
-    category = "sentiment"
+    category = "news"
     description = "热度排名 (值越小越热)"
     detail = "从 stock_hot_rank 表读取，1 为最热"
     error_policy = "tolerant"
@@ -146,7 +146,7 @@ def _normalize_rating(rating: str) -> float:
 @FactorRegistry.register("analyst_rating_score", aliases=["ANALYST_RATING"])
 class AnalystRatingScoreFactor(FactorBase):
     name = "analyst_rating_score"
-    category = "sentiment"
+    category = "news"
     description = "研报评级分数 (买入=1, 增持=0.5, 中性=0, 减持=-0.5, 卖出=-1)"
     detail = "当日所有覆盖研报评级的平均分"
     error_policy = "tolerant"
@@ -169,7 +169,7 @@ class AnalystRatingScoreFactor(FactorBase):
 @FactorRegistry.register("analyst_rating_change", aliases=["ANALYST_RATING_CHG"])
 class AnalystRatingChangeFactor(FactorBase):
     name = "analyst_rating_change"
-    category = "sentiment"
+    category = "news"
     description = "研报评级变化: 最新评级 - 上次评级"
     detail = "正值表示上调，负值表示下调"
     error_policy = "tolerant"
@@ -194,7 +194,7 @@ class AnalystRatingChangeFactor(FactorBase):
 @FactorRegistry.register("analyst_attention", aliases=["ANALYST_ATTENTION"])
 class AnalystAttentionFactor(FactorBase):
     name = "analyst_attention"
-    category = "sentiment"
+    category = "news"
     description = "研报覆盖数量 (30日滚动窗口)"
     detail = "反映机构关注度"
     error_policy = "tolerant"
@@ -223,7 +223,7 @@ class AnalystAttentionFactor(FactorBase):
 @FactorRegistry.register("insider_buy_intensity", aliases=["INSIDER_BUY"])
 class InsiderBuyIntensityFactor(FactorBase):
     name = "insider_buy_intensity"
-    category = "sentiment"
+    category = "news"
     description = "增持强度: 增持金额 / 流通市值"
     detail = "内部人增持的相对力度"
     error_policy = "tolerant"
@@ -251,7 +251,7 @@ class InsiderBuyIntensityFactor(FactorBase):
 @FactorRegistry.register("insider_sell_intensity", aliases=["INSIDER_SELL"])
 class InsiderSellIntensityFactor(FactorBase):
     name = "insider_sell_intensity"
-    category = "sentiment"
+    category = "news"
     description = "减持强度: 减持金额 / 流通市值"
     detail = "内部人减持的相对力度"
     error_policy = "tolerant"
@@ -279,7 +279,7 @@ class InsiderSellIntensityFactor(FactorBase):
 @FactorRegistry.register("insider_net_ratio", aliases=["INSIDER_NET"])
 class InsiderNetRatioFactor(FactorBase):
     name = "insider_net_ratio"
-    category = "sentiment"
+    category = "news"
     description = "内部净买卖比: net_buy / (net_buy + net_sell)"
     detail = "正值=内部人净买入，负值=净卖出"
     error_policy = "tolerant"
@@ -313,7 +313,7 @@ class InsiderNetRatioFactor(FactorBase):
 @FactorRegistry.register("contract_amount_impact", aliases=["CONTRACT_IMPACT"])
 class ContractAmountImpactFactor(FactorBase):
     name = "contract_amount_impact"
-    category = "sentiment"
+    category = "news"
     description = "重大合同金额 / 年营收"
     detail = "合同相对规模，越高表明对业绩影响越大"
     error_policy = "tolerant"
@@ -342,7 +342,7 @@ class ContractAmountImpactFactor(FactorBase):
 @FactorRegistry.register("announcement_count", aliases=["ANNOUNCE_CNT"])
 class AnnouncementCountFactor(FactorBase):
     name = "announcement_count"
-    category = "sentiment"
+    category = "news"
     description = "公告频次 (30日窗口累计)"
     detail = "衡量信息披露密集度"
     error_policy = "tolerant"
@@ -373,7 +373,7 @@ class AnnouncementCountFactor(FactorBase):
 @FactorRegistry.register("qa_sentiment", aliases=["QA_SENTIMENT"])
 class QASentimentFactor(FactorBase):
     name = "qa_sentiment"
-    category = "sentiment"
+    category = "news"
     description = "互动问答情感得分（董秘回答积极程度）"
     detail = "从问答文本中提取情感分数，反映公司沟通态度"
     error_policy = "tolerant"
@@ -401,7 +401,7 @@ class QASentimentFactor(FactorBase):
 @FactorRegistry.register("policy_exposure", aliases=["POLICY_EXPOSE"])
 class PolicyExposureFactor(FactorBase):
     name = "policy_exposure"
-    category = "sentiment"
+    category = "news"
     description = "政策关键词命中度"
     detail = "基于行业匹配政策标签，衡量政策相关性"
     error_policy = "tolerant"
@@ -457,8 +457,6 @@ __all__ = [
     "InsiderSellIntensityFactor",
     "NewsBurstIntensityFactor",
     "NewsHeatRankFactor",
-    "NewsSentimentRawFactor",
-    "NewsSentimentScoreFactor",
     "NewsSentimentTrendFactor",
     "NewsVolumeFactor",
     "PolicyExposureFactor",

@@ -5,11 +5,15 @@
 
 from __future__ import annotations
 
+import logging
+
 import numpy as np
 import pandas as pd
 
 from .compiler import compile_formula
 from .evaluator import evaluate_expression
+
+logger = logging.getLogger(__name__)
 
 
 def compute_formula(expression: str, ohlcv: pd.DataFrame) -> pd.Series:
@@ -44,6 +48,10 @@ def compute_formula(expression: str, ohlcv: pd.DataFrame) -> pd.Series:
                 r.index = pd.MultiIndex.from_product([[sym], r.index], names=["symbol", "date"])
                 results.append(r)
             except Exception:
+                logger.warning(
+                    "Expression evaluation failed for symbol %s: %s",
+                    sym, expression[:80],
+                )
                 empty = pd.Series(index=pd.MultiIndex.from_product([[sym], df_sym.index], names=["symbol", "date"]), dtype=float)
                 results.append(empty)
         return pd.concat(results)

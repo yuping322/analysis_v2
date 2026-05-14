@@ -8,8 +8,16 @@ from __future__ import annotations
 
 import pandas as pd
 
+from analysis_v2.core.fin_cache import (
+    _df_key,
+    _norm_balance_cache,
+    _norm_cashflow_cache,
+    _norm_income_cache,
+)
 from analysis_v2.core.utils import calc_ttm, safe_divide
 from analysis_v2.factors.base import FactorBase, FactorRegistry
+
+_NS = "fr"
 
 # ============================================================================
 # 内部辅助函数
@@ -19,6 +27,10 @@ from analysis_v2.factors.base import FactorBase, FactorRegistry
 def _normalize_income(df: pd.DataFrame) -> pd.DataFrame:
     if df is None or df.empty:
         return pd.DataFrame()
+    key = (_NS, _df_key(df), len(df))
+    cached = _norm_income_cache.get(key)
+    if cached is not None:
+        return cached
     df = df.copy()
     field_map = {
         "净利润": "net_profit",
@@ -44,12 +56,18 @@ def _normalize_income(df: pd.DataFrame) -> pd.DataFrame:
     for old, new in field_map.items():
         if old in df.columns and new not in df.columns:
             df[new] = pd.to_numeric(df[old], errors="coerce")
-    return df.sort_index()
+    result = df.sort_index()
+    _norm_income_cache[key] = result
+    return result
 
 
 def _normalize_balance(df: pd.DataFrame) -> pd.DataFrame:
     if df is None or df.empty:
         return pd.DataFrame()
+    key = (_NS, _df_key(df), len(df))
+    cached = _norm_balance_cache.get(key)
+    if cached is not None:
+        return cached
     df = df.copy()
     field_map = {
         "资产总计": "total_assets",
@@ -88,12 +106,18 @@ def _normalize_balance(df: pd.DataFrame) -> pd.DataFrame:
     for old, new in field_map.items():
         if old in df.columns and new not in df.columns:
             df[new] = pd.to_numeric(df[old], errors="coerce")
-    return df.sort_index()
+    result = df.sort_index()
+    _norm_balance_cache[key] = result
+    return result
 
 
 def _normalize_cashflow(df: pd.DataFrame) -> pd.DataFrame:
     if df is None or df.empty:
         return pd.DataFrame()
+    key = (_NS, _df_key(df), len(df))
+    cached = _norm_cashflow_cache.get(key)
+    if cached is not None:
+        return cached
     df = df.copy()
     field_map = {
         "经营活动产生的现金流量净额": "operating_cash_flow",
@@ -107,7 +131,9 @@ def _normalize_cashflow(df: pd.DataFrame) -> pd.DataFrame:
     for old, new in field_map.items():
         if old in df.columns and new not in df.columns:
             df[new] = pd.to_numeric(df[old], errors="coerce")
-    return df.sort_index()
+    result = df.sort_index()
+    _norm_cashflow_cache[key] = result
+    return result
 
 
 def _get_financial_data(symbol: str, end_date: str, data_source) -> tuple:

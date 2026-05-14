@@ -111,8 +111,8 @@ class PITDatasetBuilder:
 
                 # Handle timezone
                 if df[col].dt.tz is None:
-                    # Assume local time, convert to UTC
-                    df[col] = df[col].dt.tz_localize("UTC")
+                    # Assume Asia/Shanghai local time
+                    df[col] = df[col].dt.tz_localize("Asia/Shanghai").dt.tz_convert("UTC")
                 else:
                     df[col] = df[col].dt.tz_convert("UTC")
 

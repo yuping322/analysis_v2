@@ -20,7 +20,23 @@ import logging
 import pandas as pd
 
 from ..core.config import CACHE_DIR
+from ..core.fin_cache import (
+    _df_key,
+    _norm_balance_cache,
+    _norm_cashflow_cache,
+    _norm_income_cache,
+)
+from ..core.fin_cache import (
+    clear as _clear_fin_cache,
+)
+from ..core.schemas import TABLES as _TABLES
+from ..core.schemas import build_method_table_map
 from ..core.store import DuckDBEngine
+from ..factors.financials import (
+    _normalize_balance,
+    _normalize_cashflow,
+    _normalize_income,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -98,8 +114,6 @@ class SessionDataSource:
         self._end_date = end_date
 
         # Clear financial compute cache from previous session
-        from ..core.fin_cache import clear as _clear_fin_cache
-
         _clear_fin_cache()
 
         # Normalize to lowercase — parquet stores lowercase (e.g., 000001.sz)
@@ -128,9 +142,14 @@ class SessionDataSource:
         self._preload_raw_data(symbols, end_date, fin_lookback_start)
         self._preload_macro_data()
 
-        from ..core.schemas import build_method_table_map
+        self._pre_normalize_financial()
 
-        self._raw_method_map = {m: t.name for m, t in build_method_table_map().items()}
+        self._raw_method_map = {
+            m: t.name for m, t in build_method_table_map().items()
+        }
+        # 预填充缓存字典（即使预加载为空，_reader 也能懒缓存 DuckDB 结果）
+        for table_name in self._raw_method_map.values():
+            self._raw_cache.setdefault(table_name, {})
 
     def clear(self):
         """Release all cached data to free memory."""
@@ -141,8 +160,6 @@ class SessionDataSource:
         self._macro_cache.clear()
         self._industry.clear()
         self._ttm_cache.clear()
-        from ..core.fin_cache import clear as _clear_fin_cache
-
         _clear_fin_cache()
 
     def _preload_index_daily(self, lookback_start, end_date):
@@ -163,12 +180,12 @@ class SessionDataSource:
         if df.empty:
             return
         df = df.rename(columns={"index_code": "symbol"})
-        for sym, group in df.groupby("symbol", sort=False):
-            group = group.reset_index(drop=True).set_index(
-                pd.to_datetime(group["date"], format="mixed")
+        for sym, grp in df.groupby("symbol", sort=False):
+            processed = grp.reset_index(drop=True).set_index(
+                pd.to_datetime(grp["date"], format="mixed")
             )
-            group.index.name = None
-            self._index_daily[str(sym)] = group
+            processed.index.name = None
+            self._index_daily[str(sym)] = processed
 
     # ── 预加载 ────────────────────────────────────────────────────────
 
@@ -191,13 +208,13 @@ class SessionDataSource:
             sym_str = str(sym)
             self._daily.setdefault(sym_str, {})
             for adj_type, adj_group in group.groupby("adjust"):
-                adj_group = adj_group.reset_index(drop=True)
-                adj_group = adj_group.drop(columns=["adjust"], errors="ignore")
-                if max_count is not None and len(adj_group) > max_count:
-                    adj_group = adj_group.tail(max_count)
-                adj_group.index = pd.to_datetime(adj_group["date"])
-                adj_group.index.name = None
-                self._daily[sym_str][str(adj_type).lower()] = adj_group
+                sub_df = adj_group.reset_index(drop=True)
+                sub_df = sub_df.drop(columns=["adjust"], errors="ignore")
+                if max_count is not None and len(sub_df) > max_count:
+                    sub_df = sub_df.tail(max_count)
+                sub_df.index = pd.to_datetime(sub_df["date"])
+                sub_df.index.name = None
+                self._daily[sym_str][str(adj_type).lower()] = sub_df
 
         total_rows = sum(
             len(df) for sym_dict in self._daily.values() for df in sym_dict.values()
@@ -310,12 +327,12 @@ class SessionDataSource:
         if df.empty:
             return
 
-        for sym, group in df.groupby("symbol", sort=False):
-            group = group.reset_index(drop=True)
-            group = group.drop_duplicates(subset="date", keep="last")
-            group.index = pd.to_datetime(group["date"])
-            group.index.name = None
-            self._valuation[str(sym)] = group
+        for sym, grp in df.groupby("symbol", sort=False):
+            processed = grp.reset_index(drop=True)
+            processed = processed.drop_duplicates(subset="date", keep="last")
+            processed.index = pd.to_datetime(processed["date"])
+            processed.index.name = None
+            self._valuation[str(sym)] = processed
 
         logger.info(
             "Cached stock_valuation: %d symbols (%d rows, %.1f MB)",
@@ -326,8 +343,6 @@ class SessionDataSource:
 
     def _preload_raw_data(self, symbols, end_date, lookback_start):
         base = self._base_dir
-
-        from ..core.schemas import TABLES as _TABLES
 
         # Tables already preloaded by dedicated methods — skip them here
         _SKIP_DUPLICATE = {"stock_daily", "stock_valuation"}
@@ -387,26 +402,33 @@ class SessionDataSource:
             sort_val = name == "money_flow" or name == "north_holdings"
             for sym, g in df.groupby("symbol"):
                 if sort_val:
-                    g = g.sort_values(date_col).set_index(
+                    processed = g.sort_values(date_col).set_index(
                         pd.to_datetime(g[date_col], format="mixed")
                     )
                 else:
-                    g = g.set_index(pd.to_datetime(g[date_col], format="mixed"))
+                    processed = g.set_index(
+                        pd.to_datetime(g[date_col], format="mixed")
+                    )
                 if name.startswith("financial_"):
-                    g = g.sort_index()
-                    numeric_cols = g.select_dtypes(include="number").columns
+                    processed = processed.sort_index()
+                    numeric_cols = processed.select_dtypes(
+                        include="number"
+                    ).columns
                     if len(numeric_cols) > 0:
-                        g[numeric_cols] = g[numeric_cols].ffill()
+                        processed[numeric_cols] = processed[numeric_cols].ffill()
                     if name == "financial_balance":
                         if (
-                            "total_equity" in g.columns
-                            and "total_assets" in g.columns
-                            and "total_liabilities" in g.columns
+                            "total_equity" in processed.columns
+                            and "total_assets" in processed.columns
+                            and "total_liabilities" in processed.columns
                         ):
-                            g["total_equity"] = g["total_equity"].fillna(
-                                g["total_assets"] - g["total_liabilities"]
+                            processed["total_equity"] = processed[
+                                "total_equity"
+                            ].fillna(
+                                processed["total_assets"]
+                                - processed["total_liabilities"]
                             )
-                self._raw_cache[name][str(sym)] = g
+                self._raw_cache[name][str(sym)] = processed
             logger.info("  %s cached: %d symbols", name, len(self._raw_cache[name]))
 
     def _preload_macro_data(self):
@@ -434,6 +456,40 @@ class SessionDataSource:
                     for df in self._macro_cache.values()
                 ),
             )
+
+    def _pre_normalize_financial(self):
+        """Pre-normalize financial data after preload.
+
+        Every financial factor calls _normalize_income/_balance/_cashflow
+        on the same raw DataFrames.  Doing it once during session init and
+        pre-populating the fin_cache eliminates per-factor DataFrame copy
+        + field mapping overhead.
+        """
+        for table, norm_fn, norm_cache in [
+            ("financial_income", _normalize_income, _norm_income_cache),
+            ("financial_balance", _normalize_balance, _norm_balance_cache),
+            ("financial_cashflow", _normalize_cashflow, _norm_cashflow_cache),
+        ]:
+            symbol_data = self._raw_cache.get(table, {})
+            if not symbol_data:
+                continue
+            for sym, raw_df in list(symbol_data.items()):
+                if raw_df is None or raw_df.empty:
+                    continue
+                try:
+                    normalized = norm_fn(raw_df)
+                    if not normalized.empty:
+                        if norm_cache is _norm_cashflow_cache:
+                            key = (_df_key(normalized), len(normalized))
+                        else:
+                            key = ("fin", _df_key(normalized))
+                        norm_cache[key] = normalized
+                        self._raw_cache[table][sym] = normalized
+                except Exception:
+                    pass
+        logger.info(
+            "Financial data pre-normalized: income/balance/cashflow"
+        )
 
     # ── 缓存读取 ──────────────────────────────────────────────────────
 
@@ -575,11 +631,11 @@ class SessionDataSource:
     # ── 其余方法透传 ──────────────────────────────────────────────────
 
     def __getattr__(self, name):
-        raw_table = self._raw_method_map.get(name)
+        _map = self.__dict__.get("_raw_method_map")
+        raw_table = _map.get(name) if _map else None
         if raw_table:
 
             def _reader(symbol=None, start_date=None, end_date=None, **kwargs):
-                cached = None
                 if symbol:
                     sym_str = str(symbol)
                     cache_dict = self._raw_cache.get(raw_table)
@@ -587,22 +643,19 @@ class SessionDataSource:
                         cached = cache_dict.get(sym_str)
                         if cached is None and "." in sym_str:
                             cached = cache_dict.get(sym_str.split(".")[0])
-                        if cached is None:
-                            cached = cache_dict.get(sym_str.lower())
-                        if cached is None:
-                            cached = cache_dict.setdefault(sym_str, pd.DataFrame())
-                if cached is not None:
-                    if end_date and start_date:
-                        mask = (cached.index >= pd.Timestamp(start_date)) & (
-                            cached.index <= pd.Timestamp(end_date)
-                        )
-                        return cached[mask]
-                    if end_date:
-                        return cached[cached.index <= pd.Timestamp(end_date)]
-                    if start_date:
-                        return cached[cached.index >= pd.Timestamp(start_date)]
-                    return cached
-                return (
+                        if cached is not None:
+                            if end_date and start_date:
+                                mask = (cached.index >= pd.Timestamp(start_date)) & (
+                                    cached.index <= pd.Timestamp(end_date)
+                                )
+                                return cached[mask]
+                            if end_date:
+                                return cached[cached.index <= pd.Timestamp(end_date)]
+                            if start_date:
+                                return cached[cached.index >= pd.Timestamp(start_date)]
+                            return cached
+
+                result = (
                     getattr(self._ds, name)(
                         symbol, start_date=start_date, end_date=end_date, **kwargs
                     )
@@ -611,6 +664,10 @@ class SessionDataSource:
                         start_date=start_date, end_date=end_date, **kwargs
                     )
                 )
+                # 懒缓存 DuckDB 结果到 _raw_cache（包含空结果，避免重复查询）
+                if symbol and cache_dict is not None:
+                    cache_dict[sym_str] = result
+                return result
 
             return _reader
 
@@ -638,6 +695,7 @@ class SessionDataSource:
         try:
             return getattr(self._ds, name)
         except AttributeError:
+            logger.warning("Accessing unknown attribute '%s' on session cache, returning empty", name)
             def _empty(*args, **kwargs):
                 return pd.DataFrame()
             return _empty

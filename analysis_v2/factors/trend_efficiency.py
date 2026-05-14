@@ -10,7 +10,22 @@ import logging
 
 import numpy as np
 import pandas as pd
-from numba import njit
+try:
+    from numba import njit
+
+    _NUMBA_AVAILABLE = True
+except ImportError:
+
+    def njit(func=None, **_kwargs):
+        """Identity decorator when numba unavailable."""
+        if func is None:
+            def decorator(f):
+                return f
+
+            return decorator
+        return func
+
+    _NUMBA_AVAILABLE = False
 
 from ..core.config import WARMUP_MARGIN
 from ..core.utils import trim_result as _trim_result

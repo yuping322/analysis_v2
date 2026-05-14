@@ -30,6 +30,9 @@ def _NORMALIZE_DATE(d: str | None) -> str | None:
 
 
 class DuckDBEngine:
+    _path_cache: dict[str, str] = {}
+    _path_cache_lock = threading.Lock()
+
     def __init__(
         self,
         base_dir: str | Path,
@@ -41,6 +44,22 @@ class DuckDBEngine:
         self.memory_limit = memory_limit
         self._local = threading.local()
         self._partition = PartitionManager(self.base_dir)
+
+    @staticmethod
+    def _resolve_cached(p: Path) -> str:
+        key = str(p)
+        cached = DuckDBEngine._path_cache.get(key)
+        if cached is not None:
+            return cached
+        resolved = str(p.resolve())
+        with DuckDBEngine._path_cache_lock:
+            DuckDBEngine._path_cache[key] = resolved
+        return resolved
+
+    @staticmethod
+    def _clear_path_cache() -> None:
+        with DuckDBEngine._path_cache_lock:
+            DuckDBEngine._path_cache.clear()
 
     def query(
         self,
@@ -165,7 +184,8 @@ class DuckDBEngine:
 
         where_clause = self._build_where_clause(where) if where else ""
         paths_str = ", ".join(
-            f"'{str(p.resolve()).replace(chr(39), chr(39) + chr(39))}'" for p in paths
+            f"'{self._resolve_cached(p).replace(chr(39), chr(39) + chr(39))}'"
+            for p in paths
         )
 
         sql = f"SELECT {', '.join(columns) if columns else '*'} FROM read_parquet([{paths_str}], union_by_name=true)"
@@ -484,7 +504,8 @@ class DuckDBEngine:
         hp = "true" if hive_partitioning else "false"
         ub = "true" if union_by_name else "false"
         paths_str = ", ".join(
-            f"'{str(p.resolve()).replace(chr(39), chr(39) + chr(39))}'" for p in paths
+            f"'{self._resolve_cached(p).replace(chr(39), chr(39) + chr(39))}'"
+            for p in paths
         )
 
         sql = (

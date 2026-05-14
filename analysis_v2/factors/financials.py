@@ -11,6 +11,7 @@ import pandas as pd
 
 from ..core.fin_cache import (
     _col_cache,
+    _df_key,
     _norm_balance_cache,
     _norm_cashflow_cache,
     _norm_income_cache,
@@ -28,7 +29,7 @@ def _ttm(series: pd.Series) -> pd.Series:
     """计算TTM值（使用核心工具类的去累计逻辑）。"""
     if series is None or series.empty:
         return pd.Series(dtype=float)
-    key = (_NS, id(series))
+    key = (_NS, _df_key(series), len(series))
     cached = _ttm_cache.get(key)
     if cached is not None:
         return cached
@@ -41,7 +42,7 @@ def _get_col(df: pd.DataFrame, candidates: list[str]) -> pd.Series | None:
     """从 DataFrame 中按候选列名查找并返回 Series。"""
     if df is None or df.empty:
         return None
-    key = (_NS, id(df), tuple(candidates))
+    key = (_NS, _df_key(df), len(df), tuple(candidates))
     cached = _col_cache.get(key)
     if cached is not None:
         return cached
@@ -130,7 +131,7 @@ def _normalize_income(df: pd.DataFrame) -> pd.DataFrame:
     """标准化利润表字段。"""
     if df is None or df.empty:
         return pd.DataFrame()
-    key = (_NS, id(df))
+    key = (_NS, _df_key(df), len(df))
     cached = _norm_income_cache.get(key)
     if cached is not None:
         return cached
@@ -196,7 +197,7 @@ def _normalize_balance(df: pd.DataFrame) -> pd.DataFrame:
     """标准化资产负债表字段。"""
     if df is None or df.empty:
         return pd.DataFrame()
-    key = (_NS, id(df))
+    key = (_NS, _df_key(df), len(df))
     cached = _norm_balance_cache.get(key)
     if cached is not None:
         return cached
@@ -269,7 +270,7 @@ def _normalize_cashflow(df: pd.DataFrame) -> pd.DataFrame:
     """标准化现金流量表字段。"""
     if df is None or df.empty:
         return pd.DataFrame()
-    key = (id(df), len(df))
+    key = (_NS, _df_key(df), len(df))
     cached = _norm_cashflow_cache.get(key)
     if cached is not None:
         return cached

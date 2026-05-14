@@ -11,11 +11,7 @@ def estimate_market_impact(
 ) -> float:
     if adv <= 0 or trade_value <= 0:
         return 0.0
-    daily_vol = (
-        annualized_volatility / np.sqrt(252)
-        if annualized_volatility > 1
-        else annualized_volatility
-    )
+    daily_vol = annualized_volatility / np.sqrt(252)
     participation = trade_value / adv
     return daily_vol * np.sqrt(min(participation, 1.0))
 

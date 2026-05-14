@@ -214,6 +214,7 @@ class Rank1mFactor(FactorBase):
         if target.empty:
             return pd.DataFrame()
         target["_rank"] = target["_ret_20d"].rank(pct=True, ascending=True)
+        target["_rank"] = 1 - target["_rank"]
         rank_dict = dict(zip(target["symbol"], target["_rank"]))
         result = pd.DataFrame(
             [rank_dict], index=[pd.Timestamp(end_date)] if end_date else [max_date]

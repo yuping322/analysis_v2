@@ -28,17 +28,26 @@ if _NUMBA_AVAILABLE:
         """Rolling Mean Absolute Deviation."""
         n = len(values)
         result = np.full(n, np.nan)
+        minp = window // 2
         for i in range(window - 1, n):
             w_start = i - window + 1
             w_end = i + 1
             s = 0.0
+            cnt = 0
             for j in range(w_start, w_end):
-                s += values[j]
-            mean_val = s / window
+                v = values[j]
+                if not np.isnan(v):
+                    s += v
+                    cnt += 1
+            if cnt < minp:
+                continue
+            mean_val = s / cnt
             mad = 0.0
             for j in range(w_start, w_end):
-                mad += abs(values[j] - mean_val)
-            result[i] = mad / window
+                v = values[j]
+                if not np.isnan(v):
+                    mad += abs(v - mean_val)
+            result[i] = mad / cnt
         return result
 
 

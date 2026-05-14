@@ -246,14 +246,13 @@ class FactorPipeline:
 
         valid_cols = []
         for col in first_df.columns:
-            col_rows = 0
-            col_nans = 0
+            nan_ratios = []
             for df in results.values():
                 if col in df.columns:
-                    col_rows += len(df)
-                    col_nans += df[col].isna().sum()
-            nan_ratio = col_nans / col_rows if col_rows > 0 else 1
-            if nan_ratio <= threshold:
+                    n_rows = len(df)
+                    n_nans = df[col].isna().sum()
+                    nan_ratios.append(n_nans / n_rows if n_rows > 0 else 1.0)
+            if nan_ratios and max(nan_ratios) <= threshold:
                 valid_cols.append(col)
 
         if not valid_cols:

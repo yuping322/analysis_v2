@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import logging
 import random
 import re
@@ -14,6 +15,13 @@ from analysis_v2.core.ic_core import cross_sectional_ic
 from analysis_v2.core.types import MiningResult
 
 logger = logging.getLogger(__name__)
+
+
+_ALLOWED_NODES = frozenset({
+    ast.Expression, ast.BinOp, ast.UnaryOp,
+    ast.Add, ast.Sub, ast.Mult, ast.Div, ast.USub,
+    ast.Name, ast.Constant, ast.Load, ast.Call,
+})
 
 try:
     from deap import base, creator, tools
@@ -293,8 +301,20 @@ class GeneticMiner:
 
         if not safe_dict:
             return None
+
         try:
-            result = eval(expr, {"__builtins__": {}}, safe_dict)
+            tree = ast.parse(expr, mode="eval")
+        except SyntaxError:
+            return None
+
+        for node in ast.walk(tree):
+            if type(node) not in _ALLOWED_NODES:
+                return None
+            if isinstance(node, ast.Call) and not isinstance(node.func, ast.Name):
+                return None
+
+        try:
+            result = eval(compile(tree, "<expr>", "eval"), {"__builtins__": {}}, safe_dict)  # noqa: S307
             if isinstance(result, pd.Series):
                 return result.replace([np.inf, -np.inf], np.nan)
             if isinstance(result, (int, float, np.number)):
@@ -518,7 +538,7 @@ class GeneticMiner:
                     others = [o for o in UNARY_OPS if o != uop]
                     if others:
                         expr = expr.replace(uop, random.choice(others), 1)
-                break
+                    break
 
         for rop in ROLLING_OPS:
             if rop in expr:
@@ -526,7 +546,7 @@ class GeneticMiner:
                     others = [o for o in ROLLING_OPS if o != rop]
                     if others:
                         expr = expr.replace(rop, random.choice(others), 1)
-                break
+                    break
 
         for w in WINDOW_OPTIONS:
             sw = str(w)
@@ -535,7 +555,7 @@ class GeneticMiner:
                     others = [x for x in WINDOW_OPTIONS if x != w]
                     if others:
                         expr = expr.replace(sw, str(random.choice(others)), 1)
-                break
+                    break
 
         if random.random() < 0.3:
             for op in BINARY_OPS:
