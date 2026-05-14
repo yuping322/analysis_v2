@@ -13,6 +13,7 @@ import pandas as pd
 from ..core.utils import safe_divide
 from ..core.utils import trim_result as _trim_result
 from ..indicators.indicators import volatility
+from ..core.config import WARMUP_MARGIN
 from .base import FactorBase, FactorRegistry
 
 
@@ -37,7 +38,7 @@ class ATRNormFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 50, 250) if count else 250
+        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=fetch_count, adjust="qfq"
         )
@@ -76,7 +77,7 @@ class ParkinsonVol20Factor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 50, 250) if count else 250
+        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=fetch_count, adjust="qfq"
         )
@@ -113,7 +114,7 @@ class GarmanKlassVol20Factor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 50, 250) if count else 250
+        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=fetch_count, adjust="qfq"
         )
@@ -152,7 +153,7 @@ class DownsideRiskFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 50, 250) if count else 250
+        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=fetch_count, adjust="qfq"
         )
@@ -196,7 +197,7 @@ class VaR95_20Factor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 50, 250) if count else 250
+        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=fetch_count, adjust="qfq"
         )
@@ -243,7 +244,7 @@ class Volatility20Factor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 50, 250) if count else 250
+        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=fetch_count, adjust="qfq"
         )
@@ -274,7 +275,7 @@ class Volatility60Factor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 50, 250) if count else 250
+        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=fetch_count, adjust="qfq"
         )
@@ -305,7 +306,7 @@ class Volatility120Factor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 50, 250) if count else 250
+        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=fetch_count, adjust="qfq"
         )
@@ -336,7 +337,7 @@ class Volatility250Factor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 50, 250) if count else 250
+        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=fetch_count, adjust="qfq"
         )

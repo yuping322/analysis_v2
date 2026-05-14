@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 
 from ..core.utils import trim_result as _trim_result
+from ..core.config import WARMUP_MARGIN
 from .base import FactorBase, FactorRegistry
 
 
@@ -33,7 +34,7 @@ class Percentile20Factor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 50, 250) if count else 250
+        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=fetch_count, adjust="qfq"
         )
@@ -70,7 +71,7 @@ class Percentile60Factor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 50, 250) if count else 250
+        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=fetch_count, adjust="qfq"
         )
@@ -105,7 +106,7 @@ class DistanceToHigh20Factor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 50, 250) if count else 250
+        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=fetch_count, adjust="qfq"
         )
@@ -136,7 +137,7 @@ class DistanceToLow20Factor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 50, 250) if count else 250
+        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=fetch_count, adjust="qfq"
         )
@@ -170,7 +171,7 @@ class BreakoutStrength20Factor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 50, 250) if count else 250
+        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=fetch_count, adjust="qfq"
         )
@@ -205,7 +206,7 @@ class MaxDrawdown20Factor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 50, 250) if count else 250
+        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=fetch_count, adjust="qfq"
         )

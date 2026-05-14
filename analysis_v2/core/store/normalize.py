@@ -7,8 +7,8 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
-from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -44,6 +44,9 @@ _SYMBOL_COLUMN_NAMES: set[str] = {
     "stock_code",
     "sec_code",
 }
+
+_DATE_VALID_RATIO = 0.3
+_NUMERIC_COERCE_RATIO = 0.8
 
 _TYPE_TO_PD: dict[str, str] = {
     "string": "string",
@@ -205,12 +208,10 @@ def _normalize_symbol_column(df: pd.DataFrame) -> pd.DataFrame:
         if col not in df.columns:
             continue
         if df[col].dtype == object or pd.api.types.is_string_dtype(df[col]):
-            try:
+            with contextlib.suppress(Exception):
                 df[col] = df[col].apply(
                     lambda x: _norm_symbol(x) if isinstance(x, str) else x
                 )
-            except Exception:
-                pass
         break
     return df
 
@@ -223,13 +224,11 @@ def _normalize_date_columns(df: pd.DataFrame) -> pd.DataFrame:
             continue
         if pd.api.types.is_datetime64_any_dtype(df[col]):
             continue
-        try:
+        with contextlib.suppress(Exception):
             converted = pd.to_datetime(df[col], errors="coerce")
             valid_ratio = converted.notna().sum() / max(len(df), 1)
-            if valid_ratio > 0.3:
+            if valid_ratio > _DATE_VALID_RATIO:
                 df[col] = converted
-        except Exception:
-            pass
     return df
 
 
@@ -253,7 +252,7 @@ def _align_to_schema(df: pd.DataFrame, schema: dict[str, str]) -> pd.DataFrame:
 
 def _cast_column(series: pd.Series, target_type: str) -> pd.Series:
     """将 Series 转为目标类型。"""
-    try:
+    with contextlib.suppress(ValueError, TypeError):
         if target_type in ("date", "datetime", "timestamp"):
             return pd.to_datetime(series, errors="coerce")
         if target_type == "string":
@@ -268,8 +267,6 @@ def _cast_column(series: pd.Series, target_type: str) -> pd.Series:
             )
         if target_type == "bool":
             return series.astype("boolean")
-    except (ValueError, TypeError):
-        pass
     return series
 
 
@@ -277,13 +274,11 @@ def _basic_numeric_coerce(df: pd.DataFrame) -> pd.DataFrame:
     """无 schema 时的基础清理：尝试将 object 列转为数值。"""
     for col in df.columns:
         if df[col].dtype == object:
-            try:
+            with contextlib.suppress(Exception):
                 numeric = pd.to_numeric(df[col], errors="coerce")
                 non_null_ratio = numeric.notna().sum() / max(len(df), 1)
-                if non_null_ratio > 0.8:
+                if non_null_ratio > _NUMERIC_COERCE_RATIO:
                     df[col] = numeric
-            except Exception:
-                pass
     return df
 
 
@@ -296,18 +291,14 @@ def _restore_schema_types(df: pd.DataFrame, schema: dict[str, str]) -> pd.DataFr
             current = df[col].dtype
             if pd.api.types.is_float_dtype(current):
                 target = "Int64" if dtype_str == "int64" else "Int32"
-                try:
+                with contextlib.suppress(ValueError, TypeError):
                     df[col] = df[col].astype(target)
-                except (ValueError, TypeError):
-                    pass
         elif dtype_str in ("float64", "float32"):
             current = df[col].dtype
             if not pd.api.types.is_float_dtype(current):
-                try:
+                with contextlib.suppress(ValueError, TypeError):
                     target = "float64" if dtype_str == "float64" else "float32"
                     df[col] = pd.to_numeric(df[col], errors="coerce").astype(target)
-                except (ValueError, TypeError):
-                    pass
     return df
 
 
@@ -317,10 +308,8 @@ def _replace_inf_with_nan(df: pd.DataFrame) -> pd.DataFrame:
         include=["float64", "float32", "Int64", "Int32"]
     ).columns
     for col in numeric_cols:
-        try:
+        with contextlib.suppress(Exception):
             df[col] = df[col].replace([np.inf, -np.inf], np.nan)
-        except Exception:
-            pass
     return df
 
 

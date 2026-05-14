@@ -236,8 +236,6 @@ class DuckDBEngine:
     def _execute(self, sql: str) -> pd.DataFrame:
         conn = self._get_connection()
         try:
-            conn.execute(f"SET threads={self.threads}")
-            conn.execute(f"SET memory_limit='{self.memory_limit}'")
             return conn.execute(sql).fetchdf()
         except duckdb.IOException as e:
             logger.error("DuckDB I/O error (likely corrupted parquet file): %s", e)

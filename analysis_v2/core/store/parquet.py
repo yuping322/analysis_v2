@@ -17,15 +17,6 @@ from .validator import SchemaValidationError, SchemaValidator
 
 logger = logging.getLogger(__name__)
 
-_TYPE_MAP = {
-    "string": str,
-    "float64": "float64",
-    "int64": "int64",
-    "bool": "bool",
-    "date": "datetime64[ns]",
-    "timestamp": "datetime64[ns]",
-}
-
 
 class PartitionManager:
     def __init__(self, base_dir: str | Path):
@@ -332,30 +323,6 @@ class AtomicWriter:
                 raise SchemaValidationError(table, errors)
 
         return prepared
-
-    def _coerce_columns(self, df: pd.DataFrame, schema: dict[str, str]) -> pd.DataFrame:
-        result = df.copy()
-        for col, dtype_str in schema.items():
-            if col not in result.columns:
-                target_type = _TYPE_MAP.get(dtype_str)
-                if target_type is None:
-                    continue
-                if dtype_str in ("date", "timestamp"):
-                    result[col] = pd.NaT
-                else:
-                    result[col] = None
-                continue
-            target_type = _TYPE_MAP.get(dtype_str)
-            if target_type is None:
-                continue
-            try:
-                if dtype_str in ("date", "timestamp"):
-                    result[col] = pd.to_datetime(result[col], errors="coerce")
-                else:
-                    result[col] = result[col].astype(target_type)
-            except (ValueError, TypeError):
-                pass
-        return result
 
     def _write_atomic(self, data: pd.DataFrame, target_path: Path) -> Path:
         tmp_path = target_path.with_suffix(target_path.suffix + ".tmp")

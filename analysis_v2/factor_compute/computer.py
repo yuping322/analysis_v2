@@ -22,6 +22,7 @@ from ..factors.industry import (
     SKIP_NEUTRALIZE_FACTORS,
 )
 from ..factors.preprocess import Preprocessor, neutralize_cross_section
+from ..core.config import LOOKBACK_DAYS
 
 logger = logging.getLogger(__name__)
 
@@ -471,7 +472,7 @@ class FactorComputer:
         self,
         factor_names: list[str] | None = None,
         postprocess: dict | None = None,
-        lookback_days: int = 250,
+        lookback_days: int | None = None,
         adjust: str | None = None,
     ):
         """初始化
@@ -493,7 +494,9 @@ class FactorComputer:
             else factor_names
         )
         self.postprocess = postprocess or POSTPROCESS
-        self.lookback_days = lookback_days
+        self.lookback_days = (
+            lookback_days if lookback_days is not None else LOOKBACK_DAYS
+        )
         self.adjust = adjust if adjust is not None else BATCH_ADJUST
         self.preprocessor = Preprocessor()
 
@@ -1012,21 +1015,22 @@ class FactorComputer:
             result["atr_6"] = atr6_df["atr_6"]
 
         # ATR raw (Wilder's SMMA: alpha=1/N, matching commercial data source)
-        def _atr_raw_ema(group, window):
-            h, l, c = group["high"], group["low"], group["close"]
-            prev_c = c.shift(1)
+        def _atr_raw_transform(df, window):
+            h = df["high"]
+            low = df["low"]
+            c = df["close"]
+            prev_c = c.groupby(df["symbol"]).shift(1)
             tr = pd.concat(
-                [(h - l).abs(), (h - prev_c).abs(), (l - prev_c).abs()], axis=1
+                [(h - low).abs(), (h - prev_c).abs(), (low - prev_c).abs()], axis=1
             ).max(axis=1)
-            return tr.ewm(alpha=1 / window, adjust=False, min_periods=window).mean()
-
-        # 1. ATR raw on QFQ data (backward compatible)
-        for w, name in [(14, "ATR14_raw"), (6, "ATR6_raw")]:
-            result[name] = (
-                daily.groupby("symbol", group_keys=False)
-                .apply(lambda g, ww=w: _atr_raw_ema(g, ww), include_groups=False)
-                .squeeze()
+            return tr.groupby(df["symbol"]).transform(
+                lambda x: x.ewm(
+                    alpha=1 / window, adjust=False, min_periods=window
+                ).mean()
             )
+
+        for w, name in [(14, "ATR14_raw"), (6, "ATR6_raw")]:
+            result[name] = _atr_raw_transform(daily, w)
 
         # 2. Replace ATR_raw with HFQ-based values (commercial uses hfq prices)
         try:
@@ -1056,13 +1060,7 @@ class FactorComputer:
                     drop=True
                 )
                 for w, name in [(14, "ATR14_raw"), (6, "ATR6_raw")]:
-                    hfq_atr = (
-                        hfq_daily.groupby("symbol", group_keys=False)
-                        .apply(
-                            lambda g, ww=w: _atr_raw_ema(g, ww), include_groups=False
-                        )
-                        .squeeze()
-                    )
+                    hfq_atr = _atr_raw_transform(hfq_daily, w)
                     hfq_aligned = hfq_atr.reindex(result.index)
                     result[name] = hfq_aligned.where(hfq_aligned.notna(), result[name])
                 logger.info("ATR computed on HFQ data (%d rows)", len(hfq_daily))
@@ -1227,14 +1225,10 @@ class FactorComputer:
                     result[target_col] = cci_df.iloc[:, 0]
 
         # ── Williams %R (14) ──
-        def _willr(g, w=14):
-            hh = g["high"].rolling(w, min_periods=w).max()
-            ll = g["low"].rolling(w, min_periods=w).min()
-            return (hh - g["close"]) / (hh - ll).replace(0, np.nan) * -100
-
-        result["willr_14"] = daily.groupby("symbol", group_keys=False).apply(
-            _willr, include_groups=False
-        )
+        grp = daily.groupby("symbol")
+        hh = grp["high"].transform(lambda x: x.rolling(14, min_periods=14).max())
+        ll = grp["low"].transform(lambda x: x.rolling(14, min_periods=14).min())
+        result["willr_14"] = (hh - daily["close"]) / (hh - ll).replace(0, np.nan) * -100
 
         # ── MFI (Money Flow Index, 14) ──
         tp = (daily["high"] + daily["low"] + daily["close"]) / 3
@@ -1253,28 +1247,32 @@ class FactorComputer:
         result["mfi_14"] = 100 - (100 / (1 + pmf / nmf.replace(0, np.nan)))
 
         # ── AR / BR / ARBR ──
-        def _ar_br(g):
-            ho = (g["high"] - g["open"]).rolling(26, min_periods=1).sum()
-            ol = (
-                (g["open"] - g["low"])
-                .rolling(26, min_periods=1)
-                .sum()
-                .replace(0, np.nan)
-            )
-            ar = ho / ol * 100
-            hc = g["high"] - g["close"].shift(1)
-            lc = g["close"].shift(1) - g["low"]
-            br_num = hc.rolling(26, min_periods=1).sum()
-            br_den = lc.rolling(26, min_periods=1).sum().replace(0, np.nan)
-            br = br_num / br_den * 100
-            return pd.DataFrame({"ar": ar, "br": br, "arbr": ar - br})
-
-        arb = daily.groupby("symbol", group_keys=False).apply(
-            _ar_br, include_groups=False
+        ho_sum = (
+            (daily["high"] - daily["open"])
+            .groupby(daily["symbol"])
+            .transform(lambda x: x.rolling(26, min_periods=1).sum())
         )
-        result["ar"] = arb["ar"]
-        result["br"] = arb["br"]
-        result["arbr"] = arb["arbr"]
+        ol_sum = (
+            (daily["open"] - daily["low"])
+            .groupby(daily["symbol"])
+            .transform(lambda x: x.rolling(26, min_periods=1).sum())
+            .replace(0, np.nan)
+        )
+        result["ar"] = ho_sum / ol_sum * 100
+
+        prev_close = daily.groupby("symbol")["close"].shift(1)
+        hc = daily["high"] - prev_close
+        lc = prev_close - daily["low"]
+        br_num = hc.groupby(daily["symbol"]).transform(
+            lambda x: x.rolling(26, min_periods=1).sum()
+        )
+        br_den = (
+            lc.groupby(daily["symbol"])
+            .transform(lambda x: x.rolling(26, min_periods=1).sum())
+            .replace(0, np.nan)
+        )
+        result["br"] = br_num / br_den * 100
+        result["arbr"] = result["ar"] - result["br"]
 
         # ── PSY ──
         result["psy"] = daily.groupby("symbol")["close"].transform(
@@ -1294,18 +1292,18 @@ class FactorComputer:
         del daily["_vr_up"], daily["_vr_down"]
 
         # ── WVAD / MAWVAD ── SUM((C-O)/(H-L)*v, 6) rolling
-        def _wvad(g):
-            cr = (g["close"] - g["open"]) / (g["high"] - g["low"]).replace(0, np.nan)
-            wvad = (cr * g["volume"]).rolling(6, min_periods=1).sum()
-            return pd.DataFrame(
-                {"wvad": wvad, "mawvad": wvad.rolling(6, min_periods=1).mean()}
-            )
-
-        wv = daily.groupby("symbol", group_keys=False).apply(
-            _wvad, include_groups=False
+        cr = (daily["close"] - daily["open"]) / daily["high"].sub(daily["low"]).replace(
+            0, np.nan
         )
-        result["wvad"] = wv["wvad"]
-        result["mawvad"] = wv["mawvad"]
+        wvad = (
+            (cr * daily["volume"])
+            .groupby(daily["symbol"])
+            .transform(lambda x: x.rolling(6, min_periods=1).sum())
+        )
+        result["wvad"] = wvad
+        result["mawvad"] = wvad.groupby(daily["symbol"]).transform(
+            lambda x: x.rolling(6, min_periods=1).mean()
+        )
 
         # ── VDIFF / VDEA / VMACD ──
         vema12 = (
@@ -2254,16 +2252,24 @@ class FactorComputer:
             logger.warning("No data source for size-derived factors")
             return None
 
-        # Load market_cap for all symbols
+        # Load market_cap for all symbols (batch)
         try:
             mc_data = {}
-            for sym in symbols:
-                val = ds.get_valuation(sym, end_date=date)
-                if isinstance(val, pd.DataFrame) and not val.empty:
-                    if "market_cap" in val.columns:
-                        mc = val["market_cap"].dropna()
+            val_dict = ds.get_valuation(symbols, end_date=date)
+            if isinstance(val_dict, dict):
+                for sym, val in val_dict.items():
+                    if isinstance(val, pd.DataFrame) and not val.empty:
+                        if "market_cap" in val.columns:
+                            mc = val["market_cap"].dropna()
+                            if not mc.empty:
+                                mc_data[sym] = mc.iloc[-1]
+            else:
+                single = val_dict
+                if isinstance(single, pd.DataFrame) and not single.empty:
+                    if "market_cap" in single.columns:
+                        mc = single["market_cap"].dropna()
                         if not mc.empty:
-                            mc_data[sym] = mc.iloc[-1]  # latest value before date
+                            mc_data[symbols[0]] = mc.iloc[-1]
         except Exception as e:
             logger.warning("Failed to load market_cap for size-derived: %s", e)
             return None
@@ -2294,21 +2300,16 @@ class FactorComputer:
         non_linear = z3.values - 0.5 * z.values
 
         # Build result DataFrame
-        records = []
-        for sym in symbols:
-            if sym in mc_series.index:
-                s_idx = mc_series.index.get_loc(sym)
-                row = {"date": date, "symbol": sym}
-                if "cube_of_size" in factor_names:
-                    row["cube_of_size"] = float(resid[s_idx])
-                if "non_linear_size" in factor_names:
-                    row["non_linear_size"] = float(non_linear[s_idx])
-                records.append(row)
-
-        if not records:
+        valid_syms = [s for s in symbols if s in mc_series.index]
+        if not valid_syms:
             return None
+        valid_indices = mc_series.index.get_indexer(valid_syms)
 
-        result = pd.DataFrame(records)
+        result = pd.DataFrame({"date": date, "symbol": valid_syms})
+        if "cube_of_size" in factor_names:
+            result["cube_of_size"] = resid[valid_indices].astype(float)
+        if "non_linear_size" in factor_names:
+            result["non_linear_size"] = non_linear[valid_indices].astype(float)
         logger.info(
             "Computed %d size-derived factors for %d symbols on %s "
             "(ln_mc mean=%.3f, std=%.3f)",

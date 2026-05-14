@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 
 from ..core.cache import FactorStore
-from ..core.config import ALL_SYMBOLS_FILE, CACHE_DIR
+from ..core.config import ALL_SYMBOLS_FILE, CACHE_DIR, LOOKBACK_DAYS
 from ..factors.base import FactorRegistry
 
 logger = logging.getLogger(__name__)
@@ -432,7 +432,7 @@ def _check_missing_factor_cols(date: str, factor_set: set) -> list[str]:
 def backfill_missing_financial(
     date_filter: str | None = None,
     dry_run: bool = False,
-    lookback_days: int = 250,
+    lookback_days: int | None = None,
 ) -> dict:
     """Backfill financial factors that are missing or all-NaN in cached parquets.
 
@@ -449,6 +449,8 @@ def backfill_missing_financial(
     -------
     dict with keys: ok, skip, fail
     """
+    if lookback_days is None:
+        lookback_days = LOOKBACK_DAYS
     from ..core.config import CACHE_DIR as _CF
     from ..data.abstract_data_source import DataSourceContext as _DSC
     from ..data.session_cache import SessionDataSource as _SDS

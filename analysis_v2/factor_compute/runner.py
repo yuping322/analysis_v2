@@ -279,7 +279,7 @@ def compute_batch_fast(dates: list[str], symbols: list[str]) -> dict:
             session = SessionDataSource(base, symbols, end_date=date)
             DataSourceContext.set_data_source(session)
             result = FR.compute_factors_batch(
-                all_individual, symbols, end_date=date, count=250
+                all_individual, symbols, end_date=date, count=LOOKBACK_DAYS
             )
             elapsed = time.time() - t0
             ok = sum(1 for v in result.values() if hasattr(v, "__len__") and len(v) > 0)

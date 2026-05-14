@@ -352,7 +352,10 @@ MOOTDX_TIMEOUT = int(get_env("MOOTDX_TIMEOUT", "15"))
 # =====================================================================
 
 # 因子计算回溯天数（交易日）
-LOOKBACK_DAYS = 300
+LOOKBACK_DAYS = 250
+
+# 因子计算数据预拉余量（warmup margin，用于滚动窗口的额外数据天数）
+WARMUP_MARGIN = 50
 
 # 因子计算默认数据量（未指定 count 时的默认值）
 DEFAULT_COUNT = 300
