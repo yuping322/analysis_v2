@@ -541,7 +541,7 @@ def _run_factor_diff_impl(
             run_multi_date_comparison,
         )
     except ImportError:
-        print("Error: validation.compare_factors module not available")
+        print("Error: evaluation.factor_quality module not available")
         return 1
 
     if all_dates:

@@ -94,6 +94,8 @@ from . import (
     intraday_price_volume,
     intraday_volatility,
     macro,
+    macro_base,
+    macro_beta,
     news_sentiment_factor,
     qlib_factors,
     return_derived,
@@ -107,6 +109,7 @@ from . import guosheng
 
 # 基类（对外暴露）
 from .base import FactorBase, FactorRegistry
+from .macro_base import MacroFactorBase
 
 # 工厂模块（对外暴露）
 from .factory import (

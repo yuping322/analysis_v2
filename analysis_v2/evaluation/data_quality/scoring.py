@@ -111,7 +111,6 @@ def score_completeness() -> dict[str, Any]:
         "stock_weekly": "symbol, date",
         "stock_monthly": "symbol, date",
         # 每日基础
-        "daily_basic": "symbol, date",
         "adj_factor": "symbol, date",
         "money_flow": "symbol, date",
         "margin_trading": "symbol, date",
@@ -167,43 +166,49 @@ def score_completeness() -> dict[str, Any]:
         "top10_float_shareholders": "symbol, report_date",
     }
 
-    # 补充命令映射 - 根据表名判断数据来源 (真实的命令)
+    # 补充命令映射 - 根据表名和数据来源映射到正确的命令
+    # phase1/phase2 的 --end 默认是今天，不需要写死日期
     _FILL_CMD_MAP = {
-        # 主要日线数据 - Tushare
-        "stock_daily": "uv run analysis-v2 data phase1 --start 2020-01-01 --end 2026-05-13",
-        "stock_valuation": "uv run analysis-v2 data phase1 --start 2020-01-01 --end 2026-05-13",
-        "index_daily": "uv run analysis-v2 data phase1 --batch 0 --start 2020-01-01 --end 2026-05-13",
-        "daily_basic": "uv run analysis-v2 data phase1 --start 2020-01-01 --end 2026-05-13",
-        "adj_factor": "uv run analysis-v2 data phase1 --start 2020-01-01 --end 2026-05-13",
-        # 东方财富 Staged
+        # Phase 1 (Tushare) - 指数月线、ETF历史等
+        "stock_monthly": "uv run analysis-v2 data phase1 --batch 1",
+        "index_weekly": "uv run analysis-v2 data phase1 --batch 0",
+        "index_monthly": "uv run analysis-v2 data phase1 --batch 0",
+        "block_trade": "uv run analysis-v2 data phase1 --batch 0",
+        # Phase 2 (Lixinger) - 宏观数据、股东数据等
+        "gold_price": "uv run analysis-v2 data phase2 --batch 1",
+        "crude_oil": "uv run analysis-v2 data phase2 --batch 1",
+        "cpi_data": "uv run analysis-v2 data phase2 --batch 1",
+        "ppi_data": "uv run analysis-v2 data phase2 --batch 1",
+        "gdp_data": "uv run analysis-v2 data phase2 --batch 1",
+        "m2_supply": "uv run analysis-v2 data phase2 --batch 1",
+        "social_financing": "uv run analysis-v2 data phase2 --batch 1",
+        "foreign_trade": "uv run analysis-v2 data phase2 --batch 1",
+        "currency_exchange_rate": "uv run analysis-v2 data phase2 --batch 1",
+        "macro_indicator": "uv run analysis-v2 data phase2 --batch 1",
+        "top10_float_shareholders": "uv run analysis-v2 data phase2 --batch 2",
+        # Staged (东方财富等) - 日线、资金流、封板、Meta表等
+        "stock_daily": "uv run analysis-v2 data staged",
+        "stock_valuation": "uv run analysis-v2 data staged",
+        "stock_weekly": "uv run analysis-v2 data staged",
+        "stock_minute": "uv run analysis-v2 data staged",
+        "adj_factor": "uv run analysis-v2 data staged",
+        "index_daily": "uv run analysis-v2 data staged",
+        "index_valuation": "uv run analysis-v2 data staged",
+        "industry_daily": "uv run analysis-v2 data staged",
         "money_flow": "uv run analysis-v2 data staged",
         "margin_trading": "uv run analysis-v2 data staged",
-        "north_holdings": "uv run analysis-v2 data phase2 --batch 1",
-        "north_money": "uv run analysis-v2 data phase2 --batch 1",
+        "north_holdings": "uv run analysis-v2 data staged",
+        "north_money": "uv run analysis-v2 data staged",
         "dragon_tiger": "uv run analysis-v2 data staged",
         "dragon_tiger_detail": "uv run analysis-v2 data staged",
-        # 封板数据
+        "bond_yield": "uv run analysis-v2 data staged",
+        "shibor_rate": "uv run analysis-v2 data staged",
         "limit_data": "uv run analysis-v2 data staged",
         "limit_up_pool": "uv run analysis-v2 data staged",
         "limit_down_pool": "uv run analysis-v2 data staged",
         "limit_stats": "uv run analysis-v2 data staged",
-        "block_trade": "uv run analysis-v2 data phase1 --batch 4 --block-start 2026-04-01",
-        # 宏观数据
-        "bond_yield": "uv run analysis-v2 data staged",
-        "crude_oil": "uv run analysis-v2 data staged",
-        "gold_price": "uv run analysis-v2 data staged",
-        "shibor_rate": "uv run analysis-v2 data staged",
-        "macro_indicator": "uv run analysis-v2 data staged",
-        "currency_exchange_rate": "uv run analysis-v2 data staged",
-        "market_spot": "uv run analysis-v2 data staged",
-        # 指数数据
-        "index_valuation": "uv run analysis-v2 data staged",
-        "index_weekly": "uv run analysis-v2 data staged",
-        "index_monthly": "uv run analysis-v2 data staged",
-        # 行业数据
-        "industry_daily": "uv run analysis-v2 data staged",
-        # 北向数据
         "ah_premium": "uv run analysis-v2 data staged",
+        "market_spot": "uv run analysis-v2 data staged",
         # Meta 表
         "stock_info": "uv run analysis-v2 data staged",
         "trading_calendar": "uv run analysis-v2 data staged",
@@ -215,29 +220,16 @@ def score_completeness() -> dict[str, Any]:
         "name_history": "uv run analysis-v2 data staged",
         "st_history": "uv run analysis-v2 data staged",
         "dividend": "uv run analysis-v2 data staged",
-        # 分钟数据
-        "stock_minute": "uv run analysis-v2 data staged",
-        # 周月线
-        "stock_weekly": "uv run analysis-v2 data staged",
-        "stock_monthly": "uv run analysis-v2 data staged",
-        # 宏观定期数据 - NBS 数据需要在 staged 中处理或单独处理
-        "cpi_data": "uv run analysis-v2 data staged",
-        "ppi_data": "uv run analysis-v2 data staged",
-        "gdp_data": "uv run analysis-v2 data staged",
-        "m2_supply": "uv run analysis-v2 data staged",
-        "social_financing": "uv run analysis-v2 data staged",
-        "foreign_trade": "uv run analysis-v2 data staged",
-        # 季度/年度财务
-        "analyst_forecast": "uv run analysis-v2 data phase2 --batch 2",
-        "finance_indicators": "uv run analysis-v2 data phase2 --batch 2",
-        "financial_income": "uv run analysis-v2 data phase2 --batch 2",
-        "financial_balance": "uv run analysis-v2 data phase2 --batch 2",
-        "financial_cashflow": "uv run analysis-v2 data phase2 --batch 2",
-        "goodwill": "uv run analysis-v2 data phase2 --batch 3",
-        "institution_holdings": "uv run analysis-v2 data phase2 --batch 3",
-        "shareholder": "uv run analysis-v2 data phase2 --batch 3",
-        "top_shareholders": "uv run analysis-v2 data phase2 --batch 3",
-        "top10_float_shareholders": "uv run analysis-v2 data phase2 --batch 3",
+        # 财务数据 (staged 中通过 fetch_staged 批量下载)
+        "analyst_forecast": "uv run analysis-v2 data staged",
+        "finance_indicators": "uv run analysis-v2 data staged",
+        "financial_income": "uv run analysis-v2 data staged",
+        "financial_balance": "uv run analysis-v2 data staged",
+        "financial_cashflow": "uv run analysis-v2 data staged",
+        "goodwill": "uv run analysis-v2 data staged",
+        "institution_holdings": "uv run analysis-v2 data staged",
+        "shareholder": "uv run analysis-v2 data staged",
+        "top_shareholders": "uv run analysis-v2 data staged",
     }
 
     # 数据源参数 - 从环境变量检测实际配置

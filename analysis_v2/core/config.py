@@ -265,8 +265,8 @@ DUCKDB_DATABASE_MODE = get_env("DUCKDB_DATABASE_MODE", ":memory:")
 # 7. 文件锁配置
 # =====================================================================
 
-FILE_LOCK_TIMEOUT = float(get_env("FILE_LOCK_TIMEOUT", "30.0"))
-MERGE_LOCK_TIMEOUT = float(get_env("MERGE_LOCK_TIMEOUT", "60.0"))
+FILE_LOCK_TIMEOUT = float(get_env("FILE_LOCK_TIMEOUT", "120.0"))
+MERGE_LOCK_TIMEOUT = float(get_env("MERGE_LOCK_TIMEOUT", "180.0"))
 
 # =====================================================================
 # 8. 缓存配置

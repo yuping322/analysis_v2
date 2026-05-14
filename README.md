@@ -464,3 +464,17 @@ print(f"交易次数: {r.trades}")
 | **信号退出** | 当因子不再位于目标分位数时自动生成退出信号 |
 | **平行数据** | 多只股票的因子值可能因停牌等原因日期不齐，引擎自动对齐公共交易日并去重 |
 
+
+curl https://taigw-internal.ctyun.cn:7443/ai/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJlbnRlcnByaXNlVXVpZCI6ImVzLWQyNDNvbDU1dTByNWtnMWY5dnZnIiwiZXhwIjoxODcyMzQ1NTk5LCJpYXQiOjE3Nzg3MzEyMDAsIm5hbWVzcGFjZSI6ImFpZ3ciLCJ1c2VyR3JvdXBVdWlkIjoidWctZGVmYXVsdC1kN3RndDlkNjdvaDQzbTgzMmpqZyIsInVzZXJJZCI6ImRjNDQ4NDhhYjFkYzQwOTQyMDg0ZjQ5MzM3OWIwZjQ4Iiwid29ya3NwYWNlVXVpZCI6IndzLWQ3dGd0OWQ2N29oNDNtODMyamhnIn0.I3_3vS43Qw2XzYFL4C5vtNbcZx7exbS7i45ve6jcNPM" \
+  -d '{
+    "model": "glm-5.1",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Hello!"
+      }
+    ]
+  }'
+

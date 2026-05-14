@@ -20,7 +20,7 @@ import duckdb
 import pandas as pd
 
 from ..config import FILE_LOCK_TIMEOUT, MERGE_LOCK_TIMEOUT
-from ..lock import FileLock
+from ..lock import FileLock, LockTimeoutError
 
 logger = logging.getLogger(__name__)
 
@@ -300,114 +300,147 @@ class FactorStore:
         date_dir.mkdir(parents=True, exist_ok=True)
 
         lock_path = date_dir / f"_write_{category}.lock"
-        with FileLock(lock_path, timeout=FILE_LOCK_TIMEOUT):
-            existing_path = date_dir / f"{category}.parquet"
-            if existing_path.exists() and not force:
-                try:
-                    old_df = pd.read_parquet(existing_path)
-                except Exception as e:
-                    logger.error(
-                        "[%s] Failed to read existing parquet (may be corrupted): %s",
-                        date,
-                        e,
+        max_retries = 3
+        retry_delay = 1.0
+
+        for attempt in range(max_retries):
+            try:
+                with FileLock(lock_path, timeout=FILE_LOCK_TIMEOUT):
+                    self._merge_write_inner(
+                        date_dir, date, category, new_data, meta, on,
+                        preserve_old, force,
                     )
-                    corrupted_path = (
-                        date_dir / f"{category}.corrupted.{int(time.time())}.parquet"
-                    )
-                    os.replace(str(existing_path), str(corrupted_path))
+                break
+            except LockTimeoutError:
+                if attempt < max_retries - 1:
                     logger.warning(
-                        "[%s] Renamed corrupted file to %s, will overwrite with new data",
-                        date,
-                        corrupted_path,
+                        "[%s] Lock timeout on %s, retry %d/%d in %.1fs",
+                        date, category, attempt + 1, max_retries, retry_delay,
                     )
-                    old_df = pd.DataFrame(columns=preserve_old or ["date", "symbol"])
-                merged = old_df.merge(
-                    new_data, on=on, how="outer", suffixes=("_old", "")
-                )
-                # 遍历 old_df 的列，保留不在 new_data 中的旧列
-                for col in old_df.columns:
-                    if col in preserve_old:
-                        continue
-                    if col not in on and col not in new_data.columns:
-                        # old 列不在 new_data 中，从 _old 后缀恢复
-                        old_col = f"{col}_old"
-                        if old_col in merged.columns:
-                            merged[col] = merged[old_col]
-                            merged.drop(columns=[old_col], inplace=True)
-                # 对 new_data 中存在的列，也需要用 _old 填充 NaN
-                for col in new_data.columns:
-                    if col in preserve_old:
-                        continue
-                    if col not in on:
-                        old_col = f"{col}_old"
-                        if old_col in merged.columns:
-                            merged[col] = merged[col].fillna(merged[old_col])
-                            merged.drop(columns=[old_col], inplace=True)
-                data = merged
-            else:
-                data = new_data
+                    time.sleep(retry_delay)
+                    retry_delay *= 2
+                else:
+                    raise
 
-            # Drop all-NaN factor columns to avoid storing empty columns
-            nan_cols = [
-                c
-                for c in data.columns
-                if c not in preserve_old and data[c].isna().all()
-            ]
-            if nan_cols:
-                data = data.drop(columns=nan_cols)
-                logger.info(
-                    "[%s] Dropped %d all-NaN columns: %s",
+        return self._merge_write_result
+
+    def _merge_write_inner(
+        self,
+        date_dir: Path,
+        date: str,
+        category: str,
+        new_data: pd.DataFrame,
+        meta: dict | None,
+        on: list[str],
+        preserve_old: list[str],
+        force: bool,
+    ) -> None:
+        existing_path = date_dir / f"{category}.parquet"
+        if existing_path.exists() and not force:
+            try:
+                old_df = pd.read_parquet(existing_path)
+            except Exception as e:
+                logger.error(
+                    "[%s] Failed to read existing parquet (may be corrupted): %s",
                     date,
-                    len(nan_cols),
-                    nan_cols[:5],
+                    e,
                 )
-
-            target = date_dir / f"{category}.parquet"
-            tmp = date_dir / f"{category}.{uuid.uuid4().hex}.parquet.tmp"
-            data.to_parquet(tmp, index=False, compression="snappy")
-            os.replace(tmp, target)
-
-            if meta is None:
-                meta = {}
-            meta["date"] = date
-            meta["computed_at"] = datetime.now().isoformat()
-            meta["row_count"] = len(data)
-            factor_columns = [
-                c
-                for c in data.columns
-                if c not in ("date", "symbol") and not c.startswith("raw_")
-            ]
-            meta["factor_count"] = len(factor_columns)
-            meta["raw_data_columns"] = len(
-                [c for c in data.columns if c.startswith("raw_")]
+                corrupted_path = (
+                    date_dir / f"{category}.corrupted.{int(time.time())}.parquet"
+                )
+                os.replace(str(existing_path), str(corrupted_path))
+                logger.warning(
+                    "[%s] Renamed corrupted file to %s, will overwrite with new data",
+                    date,
+                    corrupted_path,
+                )
+                old_df = pd.DataFrame(columns=preserve_old or ["date", "symbol"])
+            merged = old_df.merge(
+                new_data, on=on, how="outer", suffixes=("_old", "")
             )
-            meta["columns"] = list(data.columns)
-            meta["version"] = "2.0.0"
+            for col in old_df.columns:
+                if col in preserve_old:
+                    continue
+                if col not in on and col not in new_data.columns:
+                    old_col = f"{col}_old"
+                    if old_col in merged.columns:
+                        merged[col] = merged[old_col]
+                        merged.drop(columns=[old_col], inplace=True)
+            for col in new_data.columns:
+                if col in preserve_old:
+                    continue
+                if col not in on:
+                    old_col = f"{col}_old"
+                    if old_col in merged.columns:
+                        merged[col] = merged[col].fillna(merged[old_col])
+                        merged.drop(columns=[old_col], inplace=True)
+            data = merged
+        else:
+            data = new_data
 
-            if factor_columns:
-                import hashlib
+        nan_cols = [
+            c
+            for c in data.columns
+            if c not in preserve_old and data[c].isna().all()
+        ]
+        if nan_cols:
+            data = data.drop(columns=nan_cols)
+            logger.info(
+                "[%s] Dropped %d all-NaN columns: %s",
+                date,
+                len(nan_cols),
+                nan_cols[:5],
+            )
 
-                col_str = "|".join(sorted(factor_columns))
-                meta["columns_hash"] = hashlib.md5(col_str.encode()).hexdigest()[:16]
+        target = date_dir / f"{category}.parquet"
+        tmp = date_dir / f"{category}.{uuid.uuid4().hex}.parquet.tmp"
+        data.to_parquet(tmp, index=False, compression="snappy")
+        os.replace(tmp, target)
 
-            meta_suffix = category if category != "factors" else None
-            if meta_suffix:
-                meta_path = date_dir / f"_meta_{meta_suffix}.json"
-                meta_tmp = date_dir / f"_meta_{meta_suffix}.{uuid.uuid4().hex}.json.tmp"
-            else:
-                meta_path = date_dir / "_meta.json"
-                meta_tmp = date_dir / f"_meta.{uuid.uuid4().hex}.json.tmp"
-            with open(meta_tmp, "w") as f:
-                json.dump(meta, f, indent=2, default=str)
-            os.replace(meta_tmp, meta_path)
+        if meta is None:
+            meta = {}
+        meta["date"] = date
+        meta["computed_at"] = datetime.now().isoformat()
+        meta["row_count"] = len(data)
+        factor_columns = [
+            c
+            for c in data.columns
+            if c not in ("date", "symbol") and not c.startswith("raw_")
+        ]
+        meta["factor_count"] = len(factor_columns)
+        meta["raw_data_columns"] = len(
+            [c for c in data.columns if c.startswith("raw_")]
+        )
+        meta["columns"] = list(data.columns)
+        meta["version"] = "2.0.0"
+
+        if factor_columns:
+            import hashlib
+
+            col_str = "|".join(sorted(factor_columns))
+            meta["columns_hash"] = hashlib.md5(col_str.encode()).hexdigest()[:16]
+
+        meta_suffix = category if category != "factors" else None
+        if meta_suffix:
+            meta_path = date_dir / f"_meta_{meta_suffix}.json"
+            meta_tmp = date_dir / f"_meta_{meta_suffix}.{uuid.uuid4().hex}.json.tmp"
+        else:
+            meta_path = date_dir / "_meta.json"
+            meta_tmp = date_dir / f"_meta.{uuid.uuid4().hex}.json.tmp"
+        with open(meta_tmp, "w") as f:
+            json.dump(meta, f, indent=2, default=str)
+        os.replace(meta_tmp, meta_path)
 
         logger.info(
-            "merge_and_write: %s (%d rows, %d factors)",
-            target,
+            "[WRITE] %s -> %s.parquet (%d rows, %d cols, pid=%d, ts=%s)",
+            date,
+            category,
             len(data),
-            meta["factor_count"],
+            len(data.columns),
+            os.getpid(),
+            datetime.now().isoformat(),
         )
-        return data, target
+        self._merge_write_result = (data, target)
 
     def write(self, date: str, data: pd.DataFrame, meta: dict | None = None) -> Path:
         """直接写入因子结果。

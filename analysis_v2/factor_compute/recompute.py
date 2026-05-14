@@ -11,6 +11,7 @@ warnings.filterwarnings("ignore")
 import logging
 import os
 import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
@@ -266,6 +267,7 @@ def run_recompute(
     limit_dates: int = 0,
     skip_alpha: bool = False,
     max_symbols: int = 0,
+    max_concurrent_dates: int = 4,
 ) -> dict:
     os.environ["TQDM_DISABLE"] = "1"
 
@@ -353,9 +355,15 @@ def run_recompute(
     results = []
 
     if workers > 1:
+        sem = threading.Semaphore(max_concurrent_dates)
+
+        def _submit_guarded(args):
+            with sem:
+                return compute_date_factors(args)
+
         with ThreadPoolExecutor(max_workers=workers) as ex:
             fut_to_args = {
-                ex.submit(compute_date_factors, args): args for args in work_args
+                ex.submit(_submit_guarded, args): args for args in work_args
             }
             for fut in as_completed(fut_to_args):
                 try:

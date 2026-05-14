@@ -22,6 +22,7 @@ import pandas as pd
 from ..core.cache import FactorStore
 from ..core.cache.store import _escape_sql_str
 from ..core.config import CACHE_DIR, FACTOR_CACHE_DIR, FACTOR_CATEGORY_FILE_MAP, FACTOR_WRITE_CATEGORY, LOOKBACK_DAYS
+from ..core.lock import FileLock
 from ..core.symbols import get_commercial_symbols, resolve_symbol_scope
 from ..data.abstract_data_source import DataSourceContext
 from ..data.session_cache import SessionDataSource
@@ -117,6 +118,7 @@ def compute_isolated(
     force: bool = False,
     data_dir: str | None = None,
     hot_update: bool = False,
+    coord_lock: bool = True,
 ) -> dict:
     """Process-isolated computation: spawns a subprocess per date.
 
@@ -170,50 +172,60 @@ def compute_isolated(
     python = sys.executable
     start = time.time()
 
-    for i, date in enumerate(dates):
-        t0 = time.time()
-        try:
-            r = subprocess.run(
-                [python, helper_path, date, sym_file],
-                check=False,
-                capture_output=True,
-                text=True,
-                timeout=3600,
-                env=env,
-            )
-            elapsed = time.time() - t0
-            out_full = r.stdout or ""
-            if r.returncode != 0 or not out_full.strip():
-                logger.warning(
-                    "[%d/%d] %s subprocess rc=%s stderr=%s",
-                    i + 1,
-                    total,
-                    date,
-                    r.returncode,
-                    (r.stderr or "")[-2000:],
+    def _run_loop():
+        nonlocal success, errors
+        for i, date in enumerate(dates):
+            t0 = time.time()
+            try:
+                r = subprocess.run(
+                    [python, helper_path, date, sym_file],
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                    timeout=3600,
+                    env=env,
                 )
-            result = _extract_compute_result_json(out_full)
-            if result is None:
-                msg = f"[{i + 1}/{total}] {date}: bad output ({elapsed:.0f}s)"
+                elapsed = time.time() - t0
+                out_full = r.stdout or ""
+                if r.returncode != 0 or not out_full.strip():
+                    logger.warning(
+                        "[%d/%d] %s subprocess rc=%s stderr=%s",
+                        i + 1,
+                        total,
+                        date,
+                        r.returncode,
+                        (r.stderr or "")[-2000:],
+                    )
+                result = _extract_compute_result_json(out_full)
+                if result is None:
+                    msg = f"[{i + 1}/{total}] {date}: bad output ({elapsed:.0f}s)"
+                    errors.append(date)
+                elif result.get("status") == "success":
+                    success += 1
+                    msg = (
+                        f"[{i + 1}/{total}] {date}: {result.get('symbols', 0)} syms, "
+                        f"{result.get('factors', 0)} factors ({elapsed:.0f}s)"
+                    )
+                else:
+                    msg = f"[{i + 1}/{total}] {date}: FAILED ({elapsed:.0f}s)"
+                    errors.append(date)
+            except subprocess.TimeoutExpired:
+                elapsed = time.time() - t0
+                msg = f"[{i + 1}/{total}] {date}: TIMEOUT ({elapsed:.0f}s)"
                 errors.append(date)
-            elif result.get("status") == "success":
-                success += 1
-                msg = (
-                    f"[{i + 1}/{total}] {date}: {result.get('symbols', 0)} syms, "
-                    f"{result.get('factors', 0)} factors ({elapsed:.0f}s)"
-                )
-            else:
-                msg = f"[{i + 1}/{total}] {date}: FAILED ({elapsed:.0f}s)"
+            except Exception as e:
+                elapsed = time.time() - t0
+                msg = f"[{i + 1}/{total}] {date}: ERROR {e}"
                 errors.append(date)
-        except subprocess.TimeoutExpired:
-            elapsed = time.time() - t0
-            msg = f"[{i + 1}/{total}] {date}: TIMEOUT ({elapsed:.0f}s)"
-            errors.append(date)
-        except Exception as e:
-            elapsed = time.time() - t0
-            msg = f"[{i + 1}/{total}] {date}: ERROR {e}"
-            errors.append(date)
         logger.info(msg)
+
+    coord_lock_path = CACHE_DIR / "market_data" / "_compute_isolated.lock"
+    if coord_lock and len(dates) > 1:
+        coord_lock_path.parent.mkdir(parents=True, exist_ok=True)
+        with FileLock(coord_lock_path, timeout=300):
+            _run_loop()
+    else:
+        _run_loop()
 
     os.unlink(helper_path)
     if os.path.exists(sym_file):

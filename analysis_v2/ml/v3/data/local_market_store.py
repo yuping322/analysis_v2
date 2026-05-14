@@ -36,7 +36,7 @@ TRADING_CALENDAR_PATH = (
 
 def local_to_jq(code: str) -> str:
     """000529.SZ → 000529.XSHE"""
-    if "." not in code:
+    if code is None or "." not in code:
         return code
     sym, ex = code.split(".", 1)
     ex_map = {"SZ": "XSHE", "SH": "XSHG", "BJ": "XBSE"}
@@ -129,7 +129,14 @@ class LocalMarketStore:
         df = self._cache.get(date_str)
         if df is None:
             return None
-        result = df.rename(columns={"symbol": "instrument"})
+        result = df.copy()
+        # 统一列名：vol -> volume, ts_code -> symbol
+        if "vol" in result.columns:
+            result = result.rename(columns={"vol": "volume"})
+        if "ts_code" in result.columns and "symbol" not in result.columns:
+            result = result.rename(columns={"ts_code": "symbol"})
+        if "symbol" in result.columns and "instrument" not in result.columns:
+            result = result.rename(columns={"symbol": "instrument"})
         result["instrument"] = result["instrument"].apply(local_to_jq)
         return result
 

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import glob
 import logging
+import os
 import re
 import time
 from pathlib import Path
@@ -72,6 +73,21 @@ def _precompute_batch_columns(
     daily["date"] = pd.to_datetime(daily["date"]).dt.strftime("%Y-%m-%d")
     daily = daily.drop_duplicates(subset=["symbol", "date"], keep="last")
     daily = daily.sort_values(["symbol", "date"]).reset_index(drop=True)
+
+    # 标准化列名：vol -> volume
+    # 场景：历史数据用 volume 列，新数据用 vol 列，需要统一
+    if "vol" in daily.columns:
+        if "volume" not in daily.columns:
+            daily["volume"] = daily["vol"]
+        else:
+            # volume 列存在但部分为 NaN（来自不同数据源格式）
+            # 用 vol 列填充 volume 列的 NaN
+            vol_mask = daily["vol"].notna()
+            vol_na_mask = daily["volume"].isna()
+            fill_mask = vol_mask & vol_na_mask
+            if fill_mask.any():
+                daily.loc[fill_mask, "volume"] = daily.loc[fill_mask, "vol"]
+
     for col in ["open", "high", "low", "close", "volume", "amount", "turnover_rate"]:
         if col not in daily.columns:
             daily[col] = np.nan
@@ -535,66 +551,80 @@ def backfill_date(
     if not parquet_path.exists():
         return {"date": date_str, "status": "skipped", "reason": "no_parquet"}
 
-    df = pd.read_parquet(parquet_path)
-    our_cols = set(df.columns) - {"date", "symbol"}
-    target_mask = daily["date"] == date_str
-    data = {"date": date_str, "symbol": daily.loc[target_mask, "symbol"].values}
-    data.update(
-        {col_name: col_vals[target_mask.values] for col_name, col_vals in C.items()}
-    )
-    res = pd.DataFrame(data)
+    lock_path = factor_cache_dir / date_str[:4] / date_str / "_backfill.lock"
+    if lock_path.exists():
+        lock_mtime = os.path.getmtime(lock_path)
+        if time.time() - lock_mtime < 300:
+            logger.warning("[%s] Another process is writing, skip", date_str)
+            return {"date": date_str, "status": "skipped", "reason": "locked"}
 
-    added_alias = 0
-    our_lower = {c.lower().replace("_", ""): c for c in our_cols}
-    new_cols = {}
-    for c in sorted(res.columns):
-        if c in ("date", "symbol"):
-            continue
-        cl = c.lower().replace("_", "")
-        if c not in df.columns and cl in our_lower and our_lower[cl] in df.columns:
-            new_cols[c] = df[our_lower[cl]].copy()
-            added_alias += 1
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    lock_path.touch()
 
-    overwritten = 0
-    added_batch = 0
-    for col in sorted(res.columns):
-        if col in ("date", "symbol"):
-            continue
-        merge_map = res.set_index("symbol")[col].to_dict()
-        new_vals = df["symbol"].map(merge_map)
-        if col in df.columns:
-            new_cols[col] = new_vals.where(new_vals.notna(), df[col])
-            overwritten += 1
-        else:
-            new_cols[col] = new_vals
-            added_batch += 1
+    try:
+        df = pd.read_parquet(parquet_path)
+        our_cols = set(df.columns) - {"date", "symbol"}
+        target_mask = daily["date"] == date_str
+        data = {"date": date_str, "symbol": daily.loc[target_mask, "symbol"].values}
+        data.update(
+            {col_name: col_vals[target_mask.values] for col_name, col_vals in C.items()}
+        )
+        res = pd.DataFrame(data)
 
-    if new_cols:
-        df = pd.concat([df, pd.DataFrame(new_cols, index=df.index)], axis=1)
-        df = df.loc[:, ~df.columns.duplicated(keep="last")]
+        added_alias = 0
+        our_lower = {c.lower().replace("_", ""): c for c in our_cols}
+        new_cols = {}
+        for c in sorted(res.columns):
+            if c in ("date", "symbol"):
+                continue
+            cl = c.lower().replace("_", "")
+            if c not in df.columns and cl in our_lower and our_lower[cl] in df.columns:
+                new_cols[c] = df[our_lower[cl]].copy()
+                added_alias += 1
 
-    if added_alias > 0 or added_batch > 0 or overwritten > 0:
-        store = FactorStore(factor_cache_dir)
-        df, _ = store.merge_and_write(date_str, df, force=False)
+        overwritten = 0
+        added_batch = 0
+        for col in sorted(res.columns):
+            if col in ("date", "symbol"):
+                continue
+            merge_map = res.set_index("symbol")[col].to_dict()
+            new_vals = df["symbol"].map(merge_map)
+            if col in df.columns:
+                new_cols[col] = new_vals.where(new_vals.notna(), df[col])
+                overwritten += 1
+            else:
+                new_cols[col] = new_vals
+                added_batch += 1
 
-    final_cols = set(df.columns) - {"date", "symbol"}
-    logger.info(
-        "Date %s: +%d alias, +%d batch, %d overwritten, %d total cols [%.1fs]",
-        date_str,
-        added_alias,
-        added_batch,
-        overwritten,
-        len(final_cols),
-        time.time() - t1,
-    )
-    return {
-        "date": date_str,
-        "status": "ok",
-        "added_alias": added_alias,
-        "added_batch": added_batch,
-        "overwritten": overwritten,
-        "total_cols": len(final_cols),
-    }
+        if new_cols:
+            df = pd.concat([df, pd.DataFrame(new_cols, index=df.index)], axis=1)
+            df = df.loc[:, ~df.columns.duplicated(keep="last")]
+
+        if added_alias > 0 or added_batch > 0 or overwritten > 0:
+            store = FactorStore(factor_cache_dir)
+            df, _ = store.merge_and_write(date_str, df, force=False)
+
+        final_cols = set(df.columns) - {"date", "symbol"}
+        logger.info(
+            "Date %s: +%d alias, +%d batch, %d overwritten, %d total cols [%.1fs]",
+            date_str,
+            added_alias,
+            added_batch,
+            overwritten,
+            len(final_cols),
+            time.time() - t1,
+        )
+        return {
+            "date": date_str,
+            "status": "ok",
+            "added_alias": added_alias,
+            "added_batch": added_batch,
+            "overwritten": overwritten,
+            "total_cols": len(final_cols),
+        }
+    finally:
+        if lock_path.exists():
+            os.remove(lock_path)
 
 
 def run_backfill(dates: list[str], factor_cache_dir: Path | None = None):
@@ -603,6 +633,17 @@ def run_backfill(dates: list[str], factor_cache_dir: Path | None = None):
         factor_cache_dir = CACHE_DIR / "factors"
 
     daily, C = _precompute_batch_columns(dates)
+
+    # 预先创建因子文件（只包含日期和股票代码）
+    from ..core.cache import FactorStore
+    store = FactorStore(factor_cache_dir)
+    for date_str in dates:
+        parquet_path = factor_cache_dir / date_str[:4] / date_str / "factors.parquet"
+        if not parquet_path.exists():
+            target_mask = daily["date"] == date_str
+            symbols = daily.loc[target_mask, "symbol"].unique()
+            df = pd.DataFrame({"date": date_str, "symbol": symbols})
+            store.merge_and_write(date_str, df, force=True)
 
     results = []
     for date_str in dates:
@@ -775,6 +816,8 @@ def run_batch_backfill(
     retries: int = 0,
     dry_run: bool = False,
     output_dir: Path | None = None,
+    factor_names: list[str] | None = None,
+    factor_category: str | None = None,
 ) -> dict:
     """Batch backfill — process symbols in batches to reduce memory usage.
 
@@ -793,6 +836,12 @@ def run_batch_backfill(
         If True, only print what would be done without computing.
     output_dir : Path, optional
         Custom output directory for factors. Defaults to FACTOR_CACHE_DIR.
+    factor_names : list of str, optional
+        Specific factor names to compute. If provided, only these factors
+        will be computed (ignores factor_category if both provided).
+    factor_category : str, optional
+        Filter factors by category (e.g., "guosheng", "technical").
+        Only used if factor_names is not provided.
 
     Returns
     -------
@@ -879,14 +928,25 @@ def run_batch_backfill(
             "total_time": 0,
         }
 
-    all_factors = [
-        f
-        for f in _FactorRegistry.list_factors()
-        if not f.startswith("alpha")
-        and not f.startswith("ai_")
-        and not f.startswith("qlib_alpha")
-        and _FactorRegistry.get(f).category != "northbound"
-    ]
+    if factor_names is not None:
+        all_factors = factor_names
+    elif factor_category is not None:
+        all_factors = [
+            f
+            for f in _FactorRegistry.list_factors(category=factor_category)
+            if not f.startswith("alpha")
+            and not f.startswith("ai_")
+            and not f.startswith("qlib_alpha")
+        ]
+    else:
+        all_factors = [
+            f
+            for f in _FactorRegistry.list_factors()
+            if not f.startswith("alpha")
+            and not f.startswith("ai_")
+            and not f.startswith("qlib_alpha")
+            and _FactorRegistry.get(f).category != "northbound"
+        ]
 
     base_ds = _init_data_source(str(_BATCH_CACHE_DIR / "market_data"))
     store = _FactorStore(output_cache_dir)
