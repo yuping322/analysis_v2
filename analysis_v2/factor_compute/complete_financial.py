@@ -6,6 +6,7 @@ import concurrent.futures
 import logging
 import os
 import time
+from datetime import datetime
 
 import numpy as np
 import pandas as pd
@@ -457,33 +458,35 @@ def backfill_missing_financial(
     with open(ALL_SYMBOLS_FILE) as f:
         symbols = sorted(line.strip() for line in f if line.strip())
 
-    session = _SDS(base_ds, symbols, end_date="2026-05-09")
-    _DSC.set_data_source(session)
-
     fin_factors = _detect_financial_factors()
     fin_set = set(fin_factors)
     logger.info("Financial factors: %d", len(fin_set))
 
     if date_filter:
-        dates = [date_filter]
+        dates_list = [date_filter]
     else:
         factor_dir = _CF / "factors"
-        dates = sorted(
+        dates_list = sorted(
             d
             for d in os.listdir(factor_dir)
             if (factor_dir / d[:4] / d / "factors.parquet").exists()
         )
 
-    logger.info("Dates to process: %d", len(dates))
+    # Use the last date in the date list as the session end_date
+    session_end = dates_list[-1] if dates_list else datetime.now().strftime("%Y-%m-%d")
+    session = _SDS(base_ds, symbols, end_date=session_end)
+    _DSC.set_data_source(session)
+
+    logger.info("Dates to process: %d", len(dates_list))
 
     if dry_run:
-        for d in dates[:10]:
+        for d in dates_list[:10]:
             missing = _check_missing_factor_cols(d, fin_set)
             logger.info("  %s: %d factors to compute", d, len(missing))
-        return {"ok": 0, "skip": len(dates), "fail": 0}
+        return {"ok": 0, "skip": len(dates_list), "fail": 0}
 
     ok = skip = fail = 0
-    for idx, date in enumerate(dates):
+    for idx, date in enumerate(dates_list):
         try:
             missing = _check_missing_factor_cols(date, fin_set)
             if not missing:
@@ -511,11 +514,15 @@ def backfill_missing_financial(
             )
             ok += 1
             logger.info(
-                "[%d/%d] %s: OK %d factors", idx + 1, len(dates), date, len(missing)
+                "[%d/%d] %s: OK %d factors",
+                idx + 1,
+                len(dates_list),
+                date,
+                len(missing),
             )
         except Exception as e:
             fail += 1
-            logger.warning("[%d/%d] %s: FAILED %s", idx + 1, len(dates), date, e)
+            logger.warning("[%d/%d] %s: FAILED %s", idx + 1, len(dates_list), date, e)
 
     logger.info("Done: %d ok, %d skip, %d fail", ok, skip, fail)
     return {"ok": ok, "skip": skip, "fail": fail}
@@ -752,7 +759,7 @@ def run_vectorized_financial(
                         dates.append(d_dir.name)
         dates = [d for d in dates if d >= "2026-04-01"]
         # Use latest date for session
-        session_date = dates[-1] if dates else "2026-05-09"
+        session_date = dates[-1] if dates else datetime.now().strftime("%Y-%m-%d")
     else:
         dates = [date]
         session_date = date

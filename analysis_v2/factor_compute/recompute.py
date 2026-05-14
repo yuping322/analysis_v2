@@ -25,6 +25,7 @@ if _project_root not in sys.path:
 import pyarrow.parquet as pq
 
 from analysis_v2.core.cache import FactorStore
+from analysis_v2.core.config import CACHE_DIR
 from analysis_v2.data.abstract_data_source import DataSourceContext
 from analysis_v2.data.session_cache import SessionDataSource
 from analysis_v2.factor_compute.computer import FactorComputer
@@ -125,7 +126,7 @@ def compute_date_factors(args: tuple) -> dict:
         return {"date": date, "status": "skip", "n_factors": len(existing), "time": 0}
 
     try:
-        base_ds = init_data_source("data_cache/market_data")
+        base_ds = init_data_source(str(CACHE_DIR / "market_data"))
         session = SessionDataSource(base_ds, symbols, end_date=date)
         DataSourceContext.set_data_source(session)
 
@@ -160,7 +161,7 @@ def compute_date_factors(args: tuple) -> dict:
                 ]
             ),
             "date_has_trading_data": _check_date_has_data(
-                "data_cache/market_data", date
+                str(CACHE_DIR / "market_data"), date
             ),
             "postprocess": result.postprocess,
             "recomputed_at": datetime.now().isoformat(),
@@ -285,7 +286,7 @@ def run_recompute(
     logger.info("=" * 60)
 
     # 1. 数据源 + 因子列表
-    init_data_source("data_cache/market_data")
+    init_data_source(str(CACHE_DIR / "market_data"))
     all_factors = get_full_factor_set()
     if skip_alpha:
         all_factors = [f for f in all_factors if not f.startswith("alpha")]
@@ -304,8 +305,11 @@ def run_recompute(
 
     # 3. 日期范围
     _con = duckdb.connect()
+    market_data_fs = str(
+        CACHE_DIR / "market_data" / "daily" / "stock_daily" / "**" / "*.parquet"
+    )
     _result = _con.execute(
-        "SELECT DISTINCT date::VARCHAR FROM 'data_cache/market_data/daily/stock_daily/**/*.parquet' "
+        f"SELECT DISTINCT date::VARCHAR FROM '{market_data_fs.replace(chr(39), chr(39) + chr(39))}' "
         "WHERE date >= ? AND date <= ? ORDER BY date",
         [start_date, end_date],
     ).fetchall()

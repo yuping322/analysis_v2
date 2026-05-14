@@ -136,49 +136,11 @@ class SessionDataSource:
     # ── 预加载 ────────────────────────────────────────────────────────
 
     def _preload_daily(self, symbols, lookback_start, end_date, max_count):
-        try:
-            df = self._engine.batch_load(
-                table="daily/stock_daily",
-                symbols=symbols,
-                date_col="date",
-                date_start=lookback_start,
-                date_end=end_date,
-                columns=DAILY_COLS,
-                max_retries=3,
-            )
-        except Exception as e:
-            basic_cols = [c for c in DAILY_COLS if c != "turnover_rate"]
-            logger.warning(
-                "stock_daily full col query failed, retrying without turnover_rate: %s",
-                e,
-            )
-            try:
-                df = self._engine.batch_load(
-                    table="daily/stock_daily",
-                    symbols=symbols,
-                    date_col="date",
-                    date_start=lookback_start,
-                    date_end=end_date,
-                    columns=basic_cols,
-                    max_retries=3,
-                )
-            except Exception as e:
-                logger.error("Session preload stock_daily failed after retries: %s", e)
-                return
-            try:
-                tr_df = self._engine.batch_load(
-                    table="daily/stock_daily",
-                    symbols=symbols,
-                    date_col="date",
-                    date_start=lookback_start,
-                    date_end=end_date,
-                    columns=["symbol", "date", "turnover_rate"],
-                    max_retries=3,
-                )
-                if not tr_df.empty and "turnover_rate" in tr_df.columns:
-                    df = df.merge(tr_df, on=["symbol", "date"], how="left")
-            except Exception as e:
-                logger.debug("Failed to merge turnover_rate: %s", e)
+        df = self._load_daily_fallback(symbols, lookback_start, end_date, max_count)
+
+        if df.empty:
+            logger.warning("stock_daily empty for %s ~ %s", lookback_start, end_date)
+            return
 
         # 强制规范化 adjust 列：非标准值全部映射为 qfq
         if "adjust" in df.columns:
@@ -187,10 +149,6 @@ class SessionDataSource:
             )
 
         df = df.drop_duplicates(subset=["symbol", "date", "adjust"], keep="last")
-
-        if df.empty:
-            logger.warning("stock_daily empty for %s ~ %s", lookback_start, end_date)
-            return
 
         for sym, group in df.groupby("symbol", sort=False):
             sym_str = str(sym)
@@ -215,6 +173,86 @@ class SessionDataSource:
             total_rows,
             df.memory_usage(deep=True).sum() / 1024 / 1024,
         )
+
+    def _load_daily_fallback(
+        self, symbols, lookback_start, end_date, max_count
+    ) -> pd.DataFrame:
+        """Load stock_daily with fallback: try date-partitioned first,
+        then scan all parquet files if no partitions found."""
+        try:
+            df = self._engine.batch_load(
+                table="daily/stock_daily",
+                symbols=symbols,
+                date_col="date",
+                date_start=lookback_start,
+                date_end=end_date,
+                columns=DAILY_COLS,
+                max_retries=3,
+            )
+        except Exception as e:
+            logger.warning(
+                "stock_daily full col query failed, retrying without turnover_rate: %s",
+                e,
+            )
+            basic_cols = [c for c in DAILY_COLS if c != "turnover_rate"]
+            try:
+                df = self._engine.batch_load(
+                    table="daily/stock_daily",
+                    symbols=symbols,
+                    date_col="date",
+                    date_start=lookback_start,
+                    date_end=end_date,
+                    columns=basic_cols,
+                    max_retries=3,
+                )
+            except Exception as e:
+                logger.error("Session preload stock_daily failed after retries: %s", e)
+                return pd.DataFrame()
+            try:
+                tr_df = self._engine.batch_load(
+                    table="daily/stock_daily",
+                    symbols=symbols,
+                    date_col="date",
+                    date_start=lookback_start,
+                    date_end=end_date,
+                    columns=["symbol", "date", "turnover_rate"],
+                    max_retries=3,
+                )
+                if not tr_df.empty and "turnover_rate" in tr_df.columns:
+                    df = df.merge(tr_df, on=["symbol", "date"], how="left")
+            except Exception as e:
+                logger.debug("Failed to merge turnover_rate: %s", e)
+
+        # Fallback: if partition-based scan returns empty, scan all files
+        if df.empty or len(df) == 0:
+            logger.warning(
+                "Partition scan empty for stock_daily %s ~ %s, trying full scan",
+                lookback_start,
+                end_date,
+            )
+            try:
+                table_dir = self._engine.base_dir / "daily" / "stock_daily"
+                all_files = sorted(
+                    p
+                    for p in table_dir.rglob("*.parquet")
+                    if p.suffix == ".parquet" and not p.name.endswith(".tmp")
+                )
+                if all_files:
+                    df = self._engine.query_by_paths(all_files, columns=DAILY_COLS)
+                    # Filter by date range and symbols in-memory
+                    if not df.empty:
+                        df["date"] = pd.to_datetime(df["date"], format="mixed")
+                        mask = (
+                            (df["date"] >= pd.Timestamp(lookback_start))
+                            & (df["date"] <= pd.Timestamp(end_date))
+                            & (df["symbol"].isin(symbols))
+                        )
+                        df = df[mask]
+            except Exception as e:
+                logger.error("Fallback stock_daily full scan failed: %s", e)
+                df = pd.DataFrame()
+
+        return df
 
     def _preload_valuation(self, symbols, lookback_start, end_date):
         try:
@@ -354,6 +392,20 @@ class SessionDataSource:
     def _try_raw_cache(self, table_name, symbol):
         cached = self._raw_cache.get(table_name, {}).get(str(symbol))
         return cached
+
+    def get_daily(
+        self,
+        symbol,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
+        adjust: str = "qfq",
+    ) -> pd.DataFrame:
+        """Alias for get_stock_daily — resolves the __getattr__ ambiguity
+        that can return a function instead of a DataFrame."""
+        return self.get_stock_daily(
+            symbol, start_date=start_date, end_date=end_date, count=count, adjust=adjust
+        )
 
     def get_stock_daily(
         self,

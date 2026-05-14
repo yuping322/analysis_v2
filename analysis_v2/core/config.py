@@ -59,6 +59,35 @@ CACHE_DIR = PROJECT_ROOT / "data_cache"
 FACTOR_CACHE_DIR = CACHE_DIR / "factors"
 MARKET_DATA_DIR = CACHE_DIR / "market_data"
 
+# 因子读取优先级：低 → 高，列表中的后续文件覆盖前文件的同名列
+# e.g. ["other.parquet", "qlib.parquet", "factors.parquet"]
+#      表示 other/qlib 的列被 factors 的同名列覆盖
+# 自动包含 FACTOR_CATEGORY_FILE_MAP 中所有文件 + factors.parquet（放在最后，最高优先级）
+_FACTOR_BASE_FILE = "factors.parquet"
+
+# 因子写入目标文件名（不含 .parquet 后缀），默认 "factors" 即写入 factors.parquet
+FACTOR_WRITE_CATEGORY: str = "factors"
+
+# 因子 category → 输出文件名映射（不含 .parquet）
+# 匹配的 category 写入对应文件，不匹配的写入 FACTOR_WRITE_CATEGORY
+# 读取时自动加入 FACTOR_READ_ORDER
+FACTOR_CATEGORY_FILE_MAP: dict[str, str] = {
+    "qlib": "qlib",
+    "ai_gen": "other",
+    "multi_factor": "other",
+    "macro": "other",
+    "northbound": "other",
+}
+
+
+def _update_read_order():
+    global FACTOR_READ_ORDER
+    extra = sorted({f"{v}.parquet" for v in FACTOR_CATEGORY_FILE_MAP.values()})
+    FACTOR_READ_ORDER = extra + [_FACTOR_BASE_FILE]
+
+
+_update_read_order()
+
 # 日志目录
 LOG_DIR = PROJECT_ROOT / "logs"
 
@@ -850,4 +879,8 @@ __all__ = [
     "get_all_factors",
     "get_factors_by_family",
     "get_family_names",
+    # 因子存储
+    "FACTOR_READ_ORDER",
+    "FACTOR_WRITE_CATEGORY",
+    "FACTOR_CATEGORY_FILE_MAP",
 ]

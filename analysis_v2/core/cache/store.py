@@ -273,6 +273,7 @@ class FactorStore:
         on: list[str] | None = None,
         preserve_old: list[str] | None = None,
         force: bool = False,
+        category: str = "factors",
     ) -> tuple[pd.DataFrame, Path]:
         """原子 merge + write：锁内读已有 → outer merge → 写入。
 
@@ -285,6 +286,7 @@ class FactorStore:
             on: merge 连接键
             preserve_old: 这些列不做 fillna（如主键列）
             force: True 时不读旧文件，直接用 new_data 覆盖
+            category: 存储类别，对应 {category}.parquet，默认 "factors"
 
         Returns:
             (merged_df, file_path)
@@ -297,9 +299,9 @@ class FactorStore:
         date_dir = self._date_dir(date)
         date_dir.mkdir(parents=True, exist_ok=True)
 
-        lock_path = date_dir / "_write_factors.lock"
+        lock_path = date_dir / f"_write_{category}.lock"
         with FileLock(lock_path, timeout=FILE_LOCK_TIMEOUT):
-            existing_path = date_dir / "factors.parquet"
+            existing_path = date_dir / f"{category}.parquet"
             if existing_path.exists() and not force:
                 try:
                     old_df = pd.read_parquet(existing_path)
@@ -310,7 +312,7 @@ class FactorStore:
                         e,
                     )
                     corrupted_path = (
-                        date_dir / f"factors.corrupted.{int(time.time())}.parquet"
+                        date_dir / f"{category}.corrupted.{int(time.time())}.parquet"
                     )
                     os.replace(str(existing_path), str(corrupted_path))
                     logger.warning(
@@ -345,8 +347,23 @@ class FactorStore:
             else:
                 data = new_data
 
-            target = date_dir / "factors.parquet"
-            tmp = date_dir / f"factors.{uuid.uuid4().hex}.parquet.tmp"
+            # Drop all-NaN factor columns to avoid storing empty columns
+            nan_cols = [
+                c
+                for c in data.columns
+                if c not in preserve_old and data[c].isna().all()
+            ]
+            if nan_cols:
+                data = data.drop(columns=nan_cols)
+                logger.info(
+                    "[%s] Dropped %d all-NaN columns: %s",
+                    date,
+                    len(nan_cols),
+                    nan_cols[:5],
+                )
+
+            target = date_dir / f"{category}.parquet"
+            tmp = date_dir / f"{category}.{uuid.uuid4().hex}.parquet.tmp"
             data.to_parquet(tmp, index=False, compression="snappy")
             os.replace(tmp, target)
 
@@ -373,8 +390,13 @@ class FactorStore:
                 col_str = "|".join(sorted(factor_columns))
                 meta["columns_hash"] = hashlib.md5(col_str.encode()).hexdigest()[:16]
 
-            meta_path = date_dir / "_meta.json"
-            meta_tmp = date_dir / f"_meta.{uuid.uuid4().hex}.json.tmp"
+            meta_suffix = category if category != "factors" else None
+            if meta_suffix:
+                meta_path = date_dir / f"_meta_{meta_suffix}.json"
+                meta_tmp = date_dir / f"_meta_{meta_suffix}.{uuid.uuid4().hex}.json.tmp"
+            else:
+                meta_path = date_dir / "_meta.json"
+                meta_tmp = date_dir / f"_meta.{uuid.uuid4().hex}.json.tmp"
             with open(meta_tmp, "w") as f:
                 json.dump(meta, f, indent=2, default=str)
             os.replace(meta_tmp, meta_path)
@@ -534,6 +556,68 @@ class FactorStore:
             if raise_on_error:
                 raise
             return pd.DataFrame()
+
+    def read_multi(
+        self,
+        date: str,
+        priority: list[str] | None = None,
+        symbols: list[str] | None = None,
+    ) -> pd.DataFrame:
+        """按优先级读取多个 parquet 文件，后面的文件覆盖前面的同名列。
+
+        Args:
+            date: 日期 YYYY-MM-DD
+            priority: 文件名优先级列表（低→高），如 ["factors.parquet", "factors_v2.parquet"]。
+                      后面的文件中同名列的值会覆盖前面的。
+                      默认使用 config 中的 FACTOR_READ_ORDER。
+            symbols: 可选的 symbol 过滤列表
+
+        Returns:
+            合并后的 DataFrame
+        """
+        from ..config import FACTOR_READ_ORDER
+
+        if priority is None:
+            priority = FACTOR_READ_ORDER
+
+        date_dir = self._date_dir(date)
+        if not date_dir.exists():
+            return pd.DataFrame()
+
+        all_cols: dict[str, pd.DataFrame] = {}
+        base_frames: list[pd.DataFrame] = []
+
+        # 从高优先级到低优先级遍历，高优先级的列先入 dict
+        for fname in reversed(priority):
+            path = date_dir / fname
+            if not path.exists():
+                continue
+            try:
+                df = pd.read_parquet(path)
+            except Exception as e:
+                logger.warning("read_multi: failed to read %s: %s", path, e)
+                continue
+
+            base_frames.append(df[["date", "symbol"]])
+
+            for col in df.columns:
+                if col in ("date", "symbol"):
+                    continue
+                if col not in all_cols:
+                    all_cols[col] = df[["date", "symbol", col]].copy()
+
+        if not base_frames:
+            return pd.DataFrame()
+
+        base_df = pd.concat(base_frames).drop_duplicates()
+        result = base_df
+        for coldf in all_cols.values():
+            result = result.merge(coldf, on=["date", "symbol"], how="left")
+
+        if symbols:
+            result = result[result["symbol"].isin(symbols)]
+
+        return result
 
     def read_range(
         self,

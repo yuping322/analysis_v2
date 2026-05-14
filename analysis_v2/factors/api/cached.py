@@ -224,17 +224,18 @@ class CachedFactorAPI:
         Args:
             category: 暂不支持按 category 筛选，传入会忽略。
         """
+        from ...core.config import FACTOR_READ_ORDER
+
         dates = self.store.list_dates()
         if not dates:
             return []
 
-        # 取最新日期看有哪些列
+        # 取最新日期看有哪些列，合并 FACTOR_READ_ORDER 中所有文件
         latest = dates[-1]
-        path = self.store.get_date_dir(latest) / "factors.parquet"
-        if not path.exists():
+        df = self.store.read_multi(latest, priority=FACTOR_READ_ORDER)
+        if df.empty:
             return []
 
-        df = pd.read_parquet(path)
         cols = [c for c in df.columns if c not in ("date", "symbol")]
 
         # 反向映射子列
@@ -297,11 +298,9 @@ class CachedFactorAPI:
         Returns:
             DataFrame，index=证券代码，columns=因子名
         """
-        path = self.store.get_date_dir(date) / "factors.parquet"
-        if not path.exists():
-            return pd.DataFrame()
+        from ...core.config import FACTOR_READ_ORDER
 
-        df = pd.read_parquet(path)
+        df = self.store.read_multi(date, priority=FACTOR_READ_ORDER)
         if df.empty:
             return pd.DataFrame()
 
@@ -475,15 +474,13 @@ class CachedQueryBuilder:
         return []
 
     def _read_cache(self, dates: list[str], symbols: list[str]) -> pd.DataFrame:
-        """读取缓存数据（long format）"""
+        """读取缓存数据（long format），按 FACTOR_READ_ORDER 合并多个文件"""
+        from ...core.config import FACTOR_READ_ORDER
+
         frames = []
         for date in dates:
-            path = self._api.store.base_dir / date / "factors.parquet"
-            if not path.exists():
-                continue
             try:
-                df = pd.read_parquet(path)
-                df = df[df["symbol"].isin(symbols)]
+                df = self._api.store.read_multi(date, priority=FACTOR_READ_ORDER, symbols=symbols)
                 if not df.empty:
                     frames.append(df)
             except Exception as e:

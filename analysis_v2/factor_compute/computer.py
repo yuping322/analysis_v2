@@ -44,8 +44,11 @@ _BATCH_COMPUTABLE_FACTORS = {
     "ma_120",
     # EMA
     "ema_5",
+    "ema_10",
     "ema_12",
+    "ema_20",
     "ema_26",
+    "ema_120",
     # RSI
     "rsi_6",
     "rsi_14",
@@ -123,6 +126,7 @@ _BATCH_COMPUTABLE_FACTORS = {
     "tvstd_20",
     "money_flow_20",
     # ── Extended technical factors ──
+    "cci_5",
     "cci_10",
     "cci_15",
     "cci_20",
@@ -152,6 +156,8 @@ _BATCH_COMPUTABLE_FACTORS = {
     "plrc_24",
     "trix_5",
     "trix_10",
+    "trix_15",
+    "trix_20",
     "price_1m",
     "price_3m",
     "price_1y",
@@ -255,6 +261,7 @@ _BATCH_COMPUTABLE_FACTORS = {
     "gs_volatility",
     "gs_downside_deviation",
     "gs_rolling_sharpe",
+    "gs_rolling_sortino",
     "gs_rolling_returns",
     "gs_rolling_volatility",
     "gs_max_drawdown",
@@ -382,6 +389,10 @@ _BATCH_COMPUTABLE_FACTORS = {
     # ── RSRS ──
     "zscore",
     "zscore_slope",
+    # ── Williams %R ──
+    "willr_14",
+    # ── Money Flow Index ──
+    "mfi_14",
 }
 
 
@@ -783,6 +794,23 @@ class FactorComputer:
         if not merged.empty:
             pp_status = self._apply_postprocess(merged, symbols, date)
 
+        # 过滤全空列：避免将 all-NaN 的因子列写入存储层
+        if not merged.empty:
+            nan_cols = [
+                c
+                for c in merged.columns
+                if c not in ("date", "symbol")
+                and not c.startswith("raw_")
+                and merged[c].isna().all()
+            ]
+            if nan_cols:
+                merged = merged.drop(columns=nan_cols)
+                logger.warning(
+                    "Dropped %d all-NaN factor columns: %s",
+                    len(nan_cols),
+                    nan_cols[:10],
+                )
+
         logger.info(
             "Factor computation complete: %d rows, %d columns, %d errors",
             len(merged),
@@ -946,7 +974,7 @@ class FactorComputer:
                 result[f"ma_{w}"] = ma_df[f"ma_{w}"]
 
         # EMA
-        for w in [5, 12, 26]:
+        for w in [5, 10, 12, 20, 26, 120]:
             ema_df = compute_ema(daily, span=w)
             if f"ema_{w}" in ema_df.columns:
                 result[f"ema_{w}"] = ema_df[f"ema_{w}"]
@@ -1189,7 +1217,7 @@ class FactorComputer:
 
         tp = (daily["high"] + daily["low"] + daily["close"]) / 3
         daily["_tp"] = tp
-        for w in [10, 15, 20, 88]:
+        for w in [5, 10, 15, 20, 88]:
             cci_df = _batch_cci(daily, window=w)
             if cci_df is not None and not cci_df.empty:
                 target_col = f"cci_{w}"
@@ -1197,6 +1225,32 @@ class FactorComputer:
                     result[target_col] = cci_df[target_col]
                 else:
                     result[target_col] = cci_df.iloc[:, 0]
+
+        # ── Williams %R (14) ──
+        def _willr(g, w=14):
+            hh = g["high"].rolling(w, min_periods=w).max()
+            ll = g["low"].rolling(w, min_periods=w).min()
+            return (hh - g["close"]) / (hh - ll).replace(0, np.nan) * -100
+
+        result["willr_14"] = daily.groupby("symbol", group_keys=False).apply(
+            _willr, include_groups=False
+        )
+
+        # ── MFI (Money Flow Index, 14) ──
+        tp = (daily["high"] + daily["low"] + daily["close"]) / 3
+        mf = tp * daily["volume"]
+        tp_diff = tp.groupby(daily["symbol"]).diff()
+        pmf = (
+            mf.where(tp_diff > 0, 0)
+            .groupby(daily["symbol"])
+            .transform(lambda x: x.rolling(14, min_periods=14).sum())
+        )
+        nmf = (
+            mf.where(tp_diff < 0, 0)
+            .groupby(daily["symbol"])
+            .transform(lambda x: x.rolling(14, min_periods=14).sum())
+        )
+        result["mfi_14"] = 100 - (100 / (1 + pmf / nmf.replace(0, np.nan)))
 
         # ── AR / BR / ARBR ──
         def _ar_br(g):
@@ -1340,7 +1394,7 @@ class FactorComputer:
             result[f"plrc_{w}"] = daily.groupby("symbol")["close"].transform(_plrc_norm)
 
         # ── TRIX ──
-        for w in [5, 10]:
+        for w in [5, 10, 15, 20]:
 
             def _trix_transform(col, ww=w):
                 e1 = col.ewm(span=ww, adjust=False).mean()
@@ -1688,6 +1742,7 @@ class FactorComputer:
             (20, "gs_volatility"),
             (20, "gs_rolling_volatility"),
             (60, "gs_rolling_sharpe"),
+            (60, "gs_rolling_sortino"),
             (20, "gs_downside_deviation"),
         ]:
             _std = _ret_grp.groupby(daily["symbol"]).transform(
@@ -1699,6 +1754,17 @@ class FactorComputer:
                 )
                 result[_nm] = (
                     (_mn - 0.03 / 252) / _std.replace(0, np.nan) * np.sqrt(252)
+                )
+            elif "sortino" in _nm:
+                _dn_ret = _ret_grp.clip(upper=0)
+                _dn_std = (_dn_ret**2).groupby(daily["symbol"]).transform(
+                    lambda x, ww=_w: x.rolling(ww, min_periods=2).mean()
+                ) ** 0.5
+                _mn = _ret_grp.groupby(daily["symbol"]).transform(
+                    lambda x, ww=_w: x.rolling(ww, min_periods=ww).mean()
+                )
+                result[_nm] = (
+                    (_mn - 0.03 / 252) / _dn_std.replace(0, np.nan) * np.sqrt(252)
                 )
             elif "downside" in _nm:
                 result[_nm] = (_ret_grp.clip(upper=0) ** 2).groupby(
@@ -1751,6 +1817,8 @@ class FactorComputer:
             "tvstd_20": "TVSTD20",
             "trix_5": "TRIX5",
             "trix_10": "TRIX10",
+            "trix_15": "TRIX15",
+            "trix_20": "TRIX20",
             "mass": "MASS",
             "psy": "PSY",
             "vr": "VR",
@@ -1812,6 +1880,7 @@ class FactorComputer:
             "momentum_20": "MOM20",
             "momentum_60": "MOM60",
             "momentum_120": "MOM120",
+            "cci_5": "CCI5",
             "cci_10": "CCI10",
             "cci_15": "CCI15",
             "cci_20": "CCI20",
@@ -1886,6 +1955,10 @@ class FactorComputer:
             "average_turnover_120d": "average_turnover_120d",
             "turnover_volatility": "turnover_volatility",
             "emac_5": "EMA5",
+            "ema_120": "EMA120",
+            "ema_5": "a_ema_5",
+            "willr_14": "WILLR14",
+            "mfi_14": "MFI14",
             "price_no_fq": "price_no_fq",
         }
 
@@ -1934,6 +2007,12 @@ class FactorComputer:
             "momentum_20": "MOM20",
             "momentum_60": "MOM60",
             "momentum_120": "MOM120",
+            "ema_120": "EMA120",
+            "willr_14": "WILLR14",
+            "mfi_14": "MFI14",
+            "cci_5": "CCI5",
+            "trix_15": "TRIX15",
+            "trix_20": "TRIX20",
         }
         for src, dst in _FORCE_OVERWRITE.items():
             if src in result.columns:

@@ -156,9 +156,9 @@ def _precompute_batch_columns(
     t1 = time.time()
 
     v12 = g_vol_raw.transform(lambda x: x.ewm(span=12, adjust=False).mean())
-    v26_target = g_vol_raw.transform(lambda x: x.ewm(span=26, adjust=False).mean()).replace(
-        0, np.nan
-    )
+    v26_target = g_vol_raw.transform(
+        lambda x: x.ewm(span=26, adjust=False).mean()
+    ).replace(0, np.nan)
     C["VOSC"] = ((v12 - v26_target) / v26_target * 100).values
     logger.info("  VOSC [%.1fs]", time.time() - t1)
     t1 = time.time()
@@ -202,7 +202,9 @@ def _precompute_batch_columns(
     t1 = time.time()
 
     # Volume1M: log(tr / 252d_avg_tr) — corr=0.65 vs rolling sum of vol (corr=0.19)
-    tr252_avg = g_tr.transform(lambda x: x.rolling(252, min_periods=1).mean()).replace(0, np.nan)
+    tr252_avg = g_tr.transform(lambda x: x.rolling(252, min_periods=1).mean()).replace(
+        0, np.nan
+    )
     C["Volume1M"] = np.log(daily["_tr_proxy"].values / tr252_avg.values)
     logger.info("  Volume1M [%.1fs]", time.time() - t1)
     t1 = time.time()

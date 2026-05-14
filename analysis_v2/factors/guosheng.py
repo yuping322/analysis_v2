@@ -162,7 +162,7 @@ class _ProxyFactor(FactorBase):
 @FactorRegistry.register(
     "current_ratio",
     aliases=["流动比率"],
-    category="guosheng_leverage",
+    category="guosheng",
 )
 class _CurrentRatioFactor(FactorBase):
     """流动资产 / 流动负债（guosheng 杠杆因子）"""
@@ -192,7 +192,7 @@ class _CurrentRatioFactor(FactorBase):
 @FactorRegistry.register(
     "debt_asset_ratio",
     aliases=["debt_asset_ratio", "资产负债率_gs"],
-    category="guosheng_leverage",
+    category="guosheng",
 )
 class _DebtAssetRatioProxy(_ProxyFactor):
     """资产负债率（别名指向 debt_to_asset_ratio 的倒数，国盛是 A/L 口径）"""
@@ -201,7 +201,7 @@ class _DebtAssetRatioProxy(_ProxyFactor):
         super().__init__(
             name="debt_asset_ratio",
             target_name="debt_to_asset_ratio",
-            category="guosheng_leverage",
+            category="guosheng",
             description="资产 / 负债（guosheng 版，等于 1 / debt_to_asset_ratio）",
         )
 
@@ -212,7 +212,7 @@ class _DebtAssetRatioProxy(_ProxyFactor):
 @FactorRegistry.register(
     "dividend_yield_ratio",
     aliases=["股息率_gs"],
-    category="guosheng_dividend",
+    category="guosheng",
 )
 class _DividendYieldProxy(_ProxyFactor):
     """股息率（别名指向 dividend_yield_trailing）"""
@@ -221,7 +221,7 @@ class _DividendYieldProxy(_ProxyFactor):
         super().__init__(
             name="dividend_yield_ratio",
             target_name="dividend_yield_trailing",
-            category="guosheng_dividend",
+            category="guosheng",
             description="股息率（guosheng 版）",
         )
 
@@ -232,7 +232,7 @@ class _DividendYieldProxy(_ProxyFactor):
 @FactorRegistry.register(
     "bp",
     aliases=["bp", "book_to_price_gs"],
-    category="guosheng_value",
+    category="guosheng",
 )
 class _BpProxy(_ProxyFactor):
     """账面市值比（别名指向 book_to_price）"""
@@ -241,7 +241,7 @@ class _BpProxy(_ProxyFactor):
         super().__init__(
             name="bp",
             target_name="book_to_price",
-            category="guosheng_value",
+            category="guosheng",
             description="账面市值比（guosheng 版，等于 book_to_price_ratio）",
         )
 
@@ -249,7 +249,7 @@ class _BpProxy(_ProxyFactor):
 @FactorRegistry.register(
     "ep",
     aliases=["ep", "earnings_yield_gs"],
-    category="guosheng_value",
+    category="guosheng",
 )
 class _EpProxy(_ProxyFactor):
     """市盈率倒数（别名指向 earnings_yield）"""
@@ -258,7 +258,7 @@ class _EpProxy(_ProxyFactor):
         super().__init__(
             name="ep",
             target_name="earnings_yield",
-            category="guosheng_value",
+            category="guosheng",
             description="市盈率倒数（guosheng 版，等于 earnings_yield）",
         )
 
@@ -266,7 +266,7 @@ class _EpProxy(_ProxyFactor):
 @FactorRegistry.register(
     "cfp",
     aliases=["cfp", "cash_flow_to_price_gs"],
-    category="guosheng_value",
+    category="guosheng",
 )
 class _CfpProxy(_ProxyFactor):
     """市现率倒数（别名指向 cash_flow_to_price_ratio）"""
@@ -275,7 +275,7 @@ class _CfpProxy(_ProxyFactor):
         super().__init__(
             name="cfp",
             target_name="cash_flow_to_price_ratio",
-            category="guosheng_value",
+            category="guosheng",
             description="市现率倒数（guosheng 版，等于 cash_flow_to_price_ratio）",
         )
 
@@ -283,7 +283,7 @@ class _CfpProxy(_ProxyFactor):
 @FactorRegistry.register(
     "sp",
     aliases=["sp", "sales_to_price_gs"],
-    category="guosheng_value",
+    category="guosheng",
 )
 class _SpProxy(_ProxyFactor):
     """市销率倒数（别名指向 sales_to_price_ratio）"""
@@ -292,7 +292,7 @@ class _SpProxy(_ProxyFactor):
         super().__init__(
             name="sp",
             target_name="sales_to_price_ratio",
-            category="guosheng_value",
+            category="guosheng",
             description="市销率倒数（guosheng 版，等于 sales_to_price_ratio）",
         )
 
@@ -303,7 +303,7 @@ class _SpProxy(_ProxyFactor):
 @FactorRegistry.register(
     "roe",
     aliases=["roe_gs"],
-    category="guosheng_profit",
+    category="guosheng",
 )
 class _RoeProxy(_ProxyFactor):
     """净资产收益率（别名指向 roe_ttm）"""
@@ -312,7 +312,7 @@ class _RoeProxy(_ProxyFactor):
         super().__init__(
             name="roe",
             target_name="roe_ttm",
-            category="guosheng_profit",
+            category="guosheng",
             description="净资产收益率 ROE TTM（guosheng 版）",
         )
 
@@ -320,7 +320,7 @@ class _RoeProxy(_ProxyFactor):
 @FactorRegistry.register(
     "roa",
     aliases=["roa_gs"],
-    category="guosheng_profit",
+    category="guosheng",
 )
 class _RoaProxy(_ProxyFactor):
     """总资产净利率（别名指向 roa_ttm）"""
@@ -329,7 +329,7 @@ class _RoaProxy(_ProxyFactor):
         super().__init__(
             name="roa",
             target_name="roa_ttm",
-            category="guosheng_profit",
+            category="guosheng",
             description="总资产净利率 ROA TTM（guosheng 版）",
         )
 
@@ -337,7 +337,7 @@ class _RoaProxy(_ProxyFactor):
 @FactorRegistry.register(
     "roic",
     aliases=["roic_gs"],
-    category="guosheng_profit",
+    category="guosheng",
 )
 class _RoicProxy(_ProxyFactor):
     """投入资本回报率（别名指向 roic_ttm）"""
@@ -346,7 +346,7 @@ class _RoicProxy(_ProxyFactor):
         super().__init__(
             name="roic",
             target_name="roic_ttm",
-            category="guosheng_profit",
+            category="guosheng",
             description="投入资本回报率 ROIC TTM（guosheng 版）",
         )
 
@@ -359,7 +359,7 @@ FactorRegistry.register_expression(
     "clo_5d_60d",
     expression="MA(close, 5) / MA(close, 60)",
     description="5 日均价 / 60 日均价",
-    category="guosheng_reversal",
+    category="guosheng",
     aliases=["clo_5d_60d"],
     detail="5 日简单移动均价除以 60 日简单移动均价，反映短期均价对长期均价的偏离。",
 )
@@ -368,7 +368,7 @@ FactorRegistry.register_expression(
     "close_max_div_min_1m",
     expression="HHV(high, 20) / LLV(low, 20)",
     description="20 日最高价 / 20 日最低价",
-    category="guosheng_reversal",
+    category="guosheng",
     aliases=["close_max_div_min_1m"],
     detail="过去 20 个交易日最高价除以最低价，反映月内价格振幅。",
 )
@@ -377,7 +377,7 @@ FactorRegistry.register_expression(
     "amt_1m_3m",
     expression="MA(volume, 20) / MA(volume, 60)",
     description="20 日日均成交量 / 60 日日均成交量",
-    category="guosheng_liquidity",
+    category="guosheng",
     aliases=["amt_1m_3m"],
     detail="过去 1 个月日均成交量除以过去 3 个月日均成交量，反映成交活跃度变化。",
 )
@@ -386,7 +386,7 @@ FactorRegistry.register_expression(
     "ln_volume_mean_1m",
     expression="np_log(MA(volume, 20))",
     description="20 日成交量对数均值",
-    category="guosheng_liquidity",
+    category="guosheng",
     aliases=["ln_volume_mean_1m"],
     detail="过去 20 日成交量的对数均值，反映成交量的对数平均水平。",
 )
@@ -395,7 +395,7 @@ FactorRegistry.register_expression(
     "return_max_1m",
     expression="HHV(close / close.shift(1) - 1, 20)",
     description="过去 20 日单日最高涨幅",
-    category="guosheng_reversal",
+    category="guosheng",
     aliases=["return_max_1m"],
     detail="过去 20 个交易日中单日最高涨幅（保留最近 20 日的序列值）。",
 )
@@ -410,7 +410,7 @@ FactorRegistry.register_expression(
 @FactorRegistry.register(
     "yoy_total_assets",
     aliases=["yoy_total_assets"],
-    category="guosheng_growth",
+    category="guosheng",
 )
 class _YoYTotalAssetsProxy(_ProxyFactor):
     """总资产同比增速（别名指向 total_asset_growth_rate）"""
@@ -419,7 +419,7 @@ class _YoYTotalAssetsProxy(_ProxyFactor):
         super().__init__(
             name="yoy_total_assets",
             target_name="total_asset_growth_rate",
-            category="guosheng_growth",
+            category="guosheng",
             description="总资产同比增速（guosheng 版 yoy_ 前缀）",
         )
 
@@ -427,7 +427,7 @@ class _YoYTotalAssetsProxy(_ProxyFactor):
 @FactorRegistry.register(
     "yoy_np",
     aliases=["yoy_np"],
-    category="guosheng_growth",
+    category="guosheng",
 )
 class _YoYNPProxy(_ProxyFactor):
     """净利润同比增速（别名指向 inc_net_profit_yoy）"""
@@ -436,7 +436,7 @@ class _YoYNPProxy(_ProxyFactor):
         super().__init__(
             name="yoy_np",
             target_name="inc_net_profit_yoy",
-            category="guosheng_growth",
+            category="guosheng",
             description="净利润同比增速（guosheng 版）",
         )
 
@@ -444,7 +444,7 @@ class _YoYNPProxy(_ProxyFactor):
 @FactorRegistry.register(
     "yoy_or",
     aliases=["yoy_or"],
-    category="guosheng_growth",
+    category="guosheng",
 )
 class _YoYORProxy(_ProxyFactor):
     """营业收入同比增速（别名指向 inc_revenue_yoy）"""
@@ -453,7 +453,7 @@ class _YoYORProxy(_ProxyFactor):
         super().__init__(
             name="yoy_or",
             target_name="inc_revenue_yoy",
-            category="guosheng_growth",
+            category="guosheng",
             description="营业收入同比增速（guosheng 版）",
         )
 
@@ -461,7 +461,7 @@ class _YoYORProxy(_ProxyFactor):
 @FactorRegistry.register(
     "yoy_op",
     aliases=["yoy_op"],
-    category="guosheng_growth",
+    category="guosheng",
 )
 class _YoYOPProxy(_ProxyFactor):
     """营业利润同比增速（别名指向 operating_profit_growth_rate）"""
@@ -470,7 +470,7 @@ class _YoYOPProxy(_ProxyFactor):
         super().__init__(
             name="yoy_op",
             target_name="operating_profit_growth_rate",
-            category="guosheng_growth",
+            category="guosheng",
             description="营业利润同比增速（guosheng 版）",
         )
 
@@ -478,7 +478,7 @@ class _YoYOPProxy(_ProxyFactor):
 # ── 3b. 全新 YoY 因子（14 个）────────────────────────────────────
 
 
-@FactorRegistry.register("yoy_bps", aliases=["yoy_bps"], category="guosheng_growth")
+@FactorRegistry.register("yoy_bps", aliases=["yoy_bps"], category="guosheng")
 class _YoYBpsFactor(FactorBase):
     """
     BPS YoY = (当期 BPS - 去年同期 BPS) / |去年同期 BPS|
@@ -512,7 +512,7 @@ class _YoYBpsFactor(FactorBase):
         return _apply_filter(_calc_yoy_growth(bps), end_date, **kwargs)
 
 
-@FactorRegistry.register("yoy_orps", aliases=["yoy_orps"], category="guosheng_growth")
+@FactorRegistry.register("yoy_orps", aliases=["yoy_orps"], category="guosheng")
 class _YoYorpsFactor(FactorBase):
     """
     每股营业收入 YoY = (orps_curr / orps_prev) - 1
@@ -544,7 +544,7 @@ class _YoYorpsFactor(FactorBase):
         return _apply_filter(_calc_yoy_growth(orps), end_date, **kwargs)
 
 
-@FactorRegistry.register("yoy_eps", aliases=["yoy_eps"], category="guosheng_growth")
+@FactorRegistry.register("yoy_eps", aliases=["yoy_eps"], category="guosheng")
 class _YoYepsFactor(FactorBase):
     """每股收益 YoY（TTM EPS 同比增速）"""
 
@@ -567,7 +567,7 @@ class _YoYepsFactor(FactorBase):
 
 
 @FactorRegistry.register(
-    "yoy_tot_equity", aliases=["yoy_tot_equity"], category="guosheng_growth"
+    "yoy_tot_equity", aliases=["yoy_tot_equity"], category="guosheng"
 )
 class _YoYTotEquityFactor(FactorBase):
     """股东权益同比增速 = (当期权益 - 去年同期权益) / |去年同期权益|"""
@@ -594,7 +594,7 @@ class _YoYTotEquityFactor(FactorBase):
 
 
 @FactorRegistry.register(
-    "yoy_orps_q", aliases=["yoy_orps_q"], category="guosheng_growth"
+    "yoy_orps_q", aliases=["yoy_orps_q"], category="guosheng"
 )
 class _YoYorpsQFactor(FactorBase):
     """单季度每股营业收入 YoY"""
@@ -624,7 +624,7 @@ class _YoYorpsQFactor(FactorBase):
         return _apply_filter(_calc_yoy_growth(orps), end_date, **kwargs)
 
 
-@FactorRegistry.register("yoy_eps_q", aliases=["yoy_eps_q"], category="guosheng_growth")
+@FactorRegistry.register("yoy_eps_q", aliases=["yoy_eps_q"], category="guosheng")
 class _YoYepsQFactor(FactorBase):
     """单季度每股收益 YoY"""
 
@@ -645,7 +645,7 @@ class _YoYepsQFactor(FactorBase):
         return _apply_filter(_calc_yoy_growth(eps), end_date, **kwargs)
 
 
-@FactorRegistry.register("yoy_ocfps", aliases=["yoy_ocfps"], category="guosheng_growth")
+@FactorRegistry.register("yoy_ocfps", aliases=["yoy_ocfps"], category="guosheng")
 class _YoYocfpsFactor(FactorBase):
     """
     每股经营现金流 YoY = (OCFPS_curr / OCFPS_prev) - 1
@@ -684,7 +684,7 @@ class _YoYocfpsFactor(FactorBase):
 
 
 @FactorRegistry.register(
-    "yoy_ocfps_q", aliases=["yoy_ocfps_q"], category="guosheng_growth"
+    "yoy_ocfps_q", aliases=["yoy_ocfps_q"], category="guosheng"
 )
 class _YoYocfpsQFactor(FactorBase):
     """单季度每股经营现金流 YoY"""
@@ -720,7 +720,7 @@ class _YoYocfpsQFactor(FactorBase):
         return _apply_filter(_calc_yoy_growth(ocfps), end_date, **kwargs)
 
 
-@FactorRegistry.register("yoy_np_q", aliases=["yoy_np_q"], category="guosheng_growth")
+@FactorRegistry.register("yoy_np_q", aliases=["yoy_np_q"], category="guosheng")
 class _YoYnpQFactor(FactorBase):
     """单季度净利润 YoY"""
 
@@ -741,7 +741,7 @@ class _YoYnpQFactor(FactorBase):
         return _apply_filter(_calc_yoy_growth(net_profit), end_date, **kwargs)
 
 
-@FactorRegistry.register("yoy_or_q", aliases=["yoy_or_q"], category="guosheng_growth")
+@FactorRegistry.register("yoy_or_q", aliases=["yoy_or_q"], category="guosheng")
 class _YoYorQFactor(FactorBase):
     """单季度营业收入 YoY"""
 
@@ -762,7 +762,7 @@ class _YoYorQFactor(FactorBase):
         return _apply_filter(_calc_yoy_growth(revenue), end_date, **kwargs)
 
 
-@FactorRegistry.register("yoy_op_q", aliases=["yoy_op_q"], category="guosheng_growth")
+@FactorRegistry.register("yoy_op_q", aliases=["yoy_op_q"], category="guosheng")
 class _YoYopQFactor(FactorBase):
     """单季度营业利润 YoY"""
 
@@ -783,7 +783,7 @@ class _YoYopQFactor(FactorBase):
         return _apply_filter(_calc_yoy_growth(op_profit), end_date, **kwargs)
 
 
-@FactorRegistry.register("yoy_ocf", aliases=["yoy_ocf"], category="guosheng_growth")
+@FactorRegistry.register("yoy_ocf", aliases=["yoy_ocf"], category="guosheng")
 class _YoYocfFactor(FactorBase):
     """经营现金流 YoY"""
 
@@ -804,7 +804,7 @@ class _YoYocfFactor(FactorBase):
         return _apply_filter(_calc_yoy_growth(ocf), end_date, **kwargs)
 
 
-@FactorRegistry.register("yoy_ocf_q", aliases=["yoy_ocf_q"], category="guosheng_growth")
+@FactorRegistry.register("yoy_ocf_q", aliases=["yoy_ocf_q"], category="guosheng")
 class _YoYocfQFactor(FactorBase):
     """单季度经营现金流 YoY"""
 
@@ -825,7 +825,7 @@ class _YoYocfQFactor(FactorBase):
         return _apply_filter(_calc_yoy_growth(ocf), end_date, **kwargs)
 
 
-@FactorRegistry.register("yoy_roe", aliases=["yoy_roe"], category="guosheng_growth")
+@FactorRegistry.register("yoy_roe", aliases=["yoy_roe"], category="guosheng")
 class _YoYroeFactor(FactorBase):
     """ROE YoY = (当期 ROE - 去年同期 ROE) / |去年同期 ROE|"""
 
@@ -860,7 +860,7 @@ class _YoYroeFactor(FactorBase):
 
 
 @FactorRegistry.register(
-    "eps_adjust", aliases=["eps_adjust"], category="guosheng_profit"
+    "eps_adjust", aliases=["eps_adjust"], category="guosheng"
 )
 class _EpsAdjustProxy(_ProxyFactor):
     """扣非净利润 / 总股本（别名指向 adjusted_profit_per_share）"""
@@ -869,13 +869,13 @@ class _EpsAdjustProxy(_ProxyFactor):
         super().__init__(
             name="eps_adjust",
             target_name="adjusted_profit_per_share",
-            category="guosheng_profit",
+            category="guosheng",
             description="扣非净利润 / 总股本（guosheng 版）",
         )
 
 
 @FactorRegistry.register(
-    "grossmargin_ratio", aliases=["grossmargin_ratio"], category="guosheng_profit"
+    "grossmargin_ratio", aliases=["grossmargin_ratio"], category="guosheng"
 )
 class _GrossMarginRatioProxy(_ProxyFactor):
     """毛利 TTM / TTM 营业总收入（别名指向 gross_profit_margin_pct）"""
@@ -884,13 +884,13 @@ class _GrossMarginRatioProxy(_ProxyFactor):
         super().__init__(
             name="grossmargin_ratio",
             target_name="gross_profit_margin_pct",
-            category="guosheng_profit",
+            category="guosheng",
             description="毛利 TTM / TTM 营业总收入（guosheng 版）",
         )
 
 
 @FactorRegistry.register(
-    "grossprofit", aliases=["grossprofit"], category="guosheng_profit"
+    "grossprofit", aliases=["grossprofit"], category="guosheng"
 )
 class _GrossProfitProxy(_ProxyFactor):
     """(营业收入 - 营业支出) / 营业收入（等价于 gross_profit_margin_pct）"""
@@ -899,7 +899,7 @@ class _GrossProfitProxy(_ProxyFactor):
         super().__init__(
             name="grossprofit",
             target_name="gross_profit_margin_pct",
-            category="guosheng_profit",
+            category="guosheng",
             description="毛利 / 营业收入（guosheng 版）",
         )
 
@@ -907,7 +907,7 @@ class _GrossProfitProxy(_ProxyFactor):
 @FactorRegistry.register(
     "grossprofit_assets",
     aliases=["grossprofit_assets"],
-    category="guosheng_profit",
+    category="guosheng",
 )
 class _GrossProfitAssetsFactor(FactorBase):
     """毛利 TTM / 总资产"""
@@ -947,7 +947,7 @@ class _GrossProfitAssetsFactor(FactorBase):
 @FactorRegistry.register(
     "current_liab_ratio",
     aliases=["current_liab_ratio"],
-    category="guosheng_leverage",
+    category="guosheng",
 )
 class _CurrentLiabRatioFactor(FactorBase):
     """流动负债 / 总资产"""
@@ -981,7 +981,7 @@ class _CurrentLiabRatioFactor(FactorBase):
 # ─────────────────────────────────────────────────────────────────
 
 
-@FactorRegistry.register("fcffp", aliases=["fcffp"], category="guosheng_value")
+@FactorRegistry.register("fcffp", aliases=["fcffp"], category="guosheng")
 class _FCFFPFactor(FactorBase):
     """
     FCFF / 总市值
@@ -1032,7 +1032,7 @@ class _FCFFPFactor(FactorBase):
         return _apply_filter(fcffp, end_date, **kwargs)
 
 
-@FactorRegistry.register("ocfp", aliases=["ocfp"], category="guosheng_value")
+@FactorRegistry.register("ocfp", aliases=["ocfp"], category="guosheng")
 class _OCFPFactor(FactorBase):
     """(营业利润 + 利息支出) / 总市值"""
 
@@ -1065,7 +1065,7 @@ class _OCFPFactor(FactorBase):
 
 
 @FactorRegistry.register(
-    "value_residual", aliases=["value_residual"], category="guosheng_value"
+    "value_residual", aliases=["value_residual"], category="guosheng"
 )
 class _ValueResidualFactor(FactorBase):
     """
@@ -1158,7 +1158,7 @@ class _ValueResidualFactor(FactorBase):
 # ─────────────────────────────────────────────────────────────────
 
 
-@FactorRegistry.register("illiq", aliases=["illiq"], category="guosheng_liquidity")
+@FactorRegistry.register("illiq", aliases=["illiq"], category="guosheng")
 class _IlliqProxy(_ProxyFactor):
     """Amihud 非流动性（别名指向 amihud_illiquidity）"""
 
@@ -1166,13 +1166,13 @@ class _IlliqProxy(_ProxyFactor):
         super().__init__(
             name="illiq",
             target_name="amihud_illiquidity",
-            category="guosheng_liquidity",
+            category="guosheng",
             description="Amihud 非流动性（guosheng 版，等于 amihud_illiquidity）",
         )
 
 
 @FactorRegistry.register(
-    "turnover_mean_1m", aliases=["turnover_mean_1m"], category="guosheng_liquidity"
+    "turnover_mean_1m", aliases=["turnover_mean_1m"], category="guosheng"
 )
 class _TurnoverMean1mProxy(_ProxyFactor):
     """20 日换手率均值（别名指向 average_turnover_20d）"""
@@ -1181,7 +1181,7 @@ class _TurnoverMean1mProxy(_ProxyFactor):
         super().__init__(
             name="turnover_mean_1m",
             target_name="average_turnover_20d",
-            category="guosheng_liquidity",
+            category="guosheng",
             description="20 日换手率均值（guosheng 版，等于 average_turnover_20d）",
         )
 
@@ -1189,7 +1189,7 @@ class _TurnoverMean1mProxy(_ProxyFactor):
 @FactorRegistry.register(
     "corr_close_turnover",
     aliases=["corr_close_turnover"],
-    category="guosheng_liquidity",
+    category="guosheng",
 )
 class _CorrCloseTurnoverFactor(FactorBase):
     """收盘价与换手率相关系数（20 日窗口）"""
@@ -1242,7 +1242,7 @@ class _CorrCloseTurnoverFactor(FactorBase):
 
 
 @FactorRegistry.register(
-    "safexp_operrev", aliases=["safexp_operrev"], category="guosheng_quality"
+    "safexp_operrev", aliases=["safexp_operrev"], category="guosheng"
 )
 class _SafexpOperrevFactor(FactorBase):
     """(销售费用 + 管理费用 + 财务费用) / 营业收入"""
@@ -1281,7 +1281,7 @@ class _SafexpOperrevFactor(FactorBase):
 
 
 @FactorRegistry.register(
-    "adm_exp_ratio", aliases=["adm_exp_ratio"], category="guosheng_quality"
+    "adm_exp_ratio", aliases=["adm_exp_ratio"], category="guosheng"
 )
 class _AdmExpRatioFactor(FactorBase):
     """管理费用 / 营业收入"""
@@ -1308,7 +1308,7 @@ class _AdmExpRatioFactor(FactorBase):
         return _apply_filter(ratio, end_date, **kwargs)
 
 
-@FactorRegistry.register("bps", aliases=["bps"], category="guosheng_quality")
+@FactorRegistry.register("bps", aliases=["bps"], category="guosheng")
 class _BpsFactor(FactorBase):
     """
     BPS = (归属母公司权益 - 其他权益工具) / 总股本
@@ -1347,7 +1347,7 @@ class _BpsFactor(FactorBase):
 
 
 @FactorRegistry.register(
-    "currency_ratio", aliases=["currency_ratio"], category="guosheng_quality"
+    "currency_ratio", aliases=["currency_ratio"], category="guosheng"
 )
 class _CurrencyRatioFactor(FactorBase):
     """经营活动现金净流量 / 净利润"""
@@ -1378,7 +1378,7 @@ class _CurrencyRatioFactor(FactorBase):
 
 
 @FactorRegistry.register(
-    "asset_turnover", aliases=["asset_turnover"], category="guosheng_quality"
+    "asset_turnover", aliases=["asset_turnover"], category="guosheng"
 )
 class _AssetTurnoverProxy(_ProxyFactor):
     """营业收入 TTM / 平均总资产（别名指向 asset_turnover_ttm）"""
@@ -1387,13 +1387,13 @@ class _AssetTurnoverProxy(_ProxyFactor):
         super().__init__(
             name="asset_turnover",
             target_name="asset_turnover_ttm",
-            category="guosheng_quality",
+            category="guosheng",
             description="营业收入 TTM / 平均总资产（guosheng 版）",
         )
 
 
 @FactorRegistry.register(
-    "inv_turnover", aliases=["inv_turnover"], category="guosheng_quality"
+    "inv_turnover", aliases=["inv_turnover"], category="guosheng"
 )
 class _InvTurnoverFactor(FactorBase):
     """营业成本 TTM / 平均存货"""
@@ -1427,7 +1427,7 @@ class _InvTurnoverFactor(FactorBase):
 
 
 @FactorRegistry.register(
-    "fina_exp_ratio", aliases=["fina_exp_ratio"], category="guosheng_quality"
+    "fina_exp_ratio", aliases=["fina_exp_ratio"], category="guosheng"
 )
 class _FinaExpRatioFactor(FactorBase):
     """财务费用 / 营业收入"""
@@ -1455,7 +1455,7 @@ class _FinaExpRatioFactor(FactorBase):
 
 
 @FactorRegistry.register(
-    "fix_ratio", aliases=["fix_ratio"], category="guosheng_quality"
+    "fix_ratio", aliases=["fix_ratio"], category="guosheng"
 )
 class _FixRatioFactor(FactorBase):
     """固定资产 / 归属母公司股东权益"""
@@ -1485,7 +1485,7 @@ class _FixRatioFactor(FactorBase):
 @FactorRegistry.register(
     "networkcap_assets",
     aliases=["networkcap_assets"],
-    category="guosheng_quality",
+    category="guosheng",
 )
 class _NetworkcapAssetsFactor(FactorBase):
     """净运营资本 / 总资产"""
@@ -1519,7 +1519,7 @@ class _NetworkcapAssetsFactor(FactorBase):
 
 
 @FactorRegistry.register(
-    "moneycap_assets", aliases=["moneycap_assets"], category="guosheng_quality"
+    "moneycap_assets", aliases=["moneycap_assets"], category="guosheng"
 )
 class _MoneycapAssetsFactor(FactorBase):
     """货币资金 / 总资产"""
@@ -1551,7 +1551,7 @@ class _MoneycapAssetsFactor(FactorBase):
 # ─────────────────────────────────────────────────────────────────
 
 
-@FactorRegistry.register("mom_1y", aliases=["mom_1y"], category="guosheng_reversal")
+@FactorRegistry.register("mom_1y", aliases=["mom_1y"], category="guosheng")
 class _Mom1yProxy(_ProxyFactor):
     """1 年期收益率（别名指向 momentum 或 Price1Y）"""
 
@@ -1569,13 +1569,13 @@ class _Mom1yProxy(_ProxyFactor):
         super().__init__(
             name="mom_1y",
             target_name=target_name,
-            category="guosheng_reversal",
+            category="guosheng",
             description="1 年期收益率（guosheng 反转因子）",
         )
 
 
 @FactorRegistry.register(
-    "reverse_1m", aliases=["reverse_1m"], category="guosheng_reversal"
+    "reverse_1m", aliases=["reverse_1m"], category="guosheng"
 )
 class _Reverse1mFactor(FactorBase):
     """20 日收益率（反转因子，负值为反转）"""
@@ -1720,7 +1720,7 @@ def _run_ff_regression(
 
 
 @FactorRegistry.register(
-    "gs_ivol_60", aliases=["gs_ivol_60"], category="guosheng_volatility"
+    "gs_ivol_60", aliases=["gs_ivol_60"], category="guosheng"
 )
 class _GsIVolFactor(FactorBase):
     """
@@ -1768,7 +1768,7 @@ class _GsIVolFactor(FactorBase):
 
 
 @FactorRegistry.register(
-    "gs_ivr_60", aliases=["gs_ivr_60"], category="guosheng_volatility"
+    "gs_ivr_60", aliases=["gs_ivr_60"], category="guosheng"
 )
 class _GsIVrFactor(FactorBase):
     """
@@ -1808,7 +1808,7 @@ class _GsIVrFactor(FactorBase):
 
 
 @FactorRegistry.register(
-    "gs_ret_std_20", aliases=["gs_ret_std_20"], category="guosheng_volatility"
+    "gs_ret_std_20", aliases=["gs_ret_std_20"], category="guosheng"
 )
 class _GsRetStd20Factor(FactorBase):
     """20 日收益率标准差"""

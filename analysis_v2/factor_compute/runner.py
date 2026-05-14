@@ -21,7 +21,7 @@ import pandas as pd
 
 from ..core.cache import FactorStore
 from ..core.cache.store import _escape_sql_str
-from ..core.config import CACHE_DIR, FACTOR_CACHE_DIR, LOOKBACK_DAYS
+from ..core.config import CACHE_DIR, FACTOR_CACHE_DIR, FACTOR_CATEGORY_FILE_MAP, FACTOR_WRITE_CATEGORY, LOOKBACK_DAYS
 from ..core.symbols import get_commercial_symbols, resolve_symbol_scope
 from ..data.abstract_data_source import DataSourceContext
 from ..data.session_cache import SessionDataSource
@@ -371,14 +371,41 @@ def compute_factors(
         "postprocess": result.postprocess,
     }
     try:
-        factors_df, _ = store.merge_and_write(
-            date,
-            factors_df,
-            meta=meta,
-            force=force,
-            on=["date", "symbol"],
-            preserve_old=["date", "symbol"],
-        )
+        if FACTOR_CATEGORY_FILE_MAP:
+            # 按 category 分流写入多个文件
+            from ..factors.base import FactorRegistry as _FR
+
+            _cols_by_file: dict[str, list[str]] = {}
+            for _col in factors_df.columns:
+                if _col in ("date", "symbol"):
+                    continue
+                if _col.startswith("raw_"):
+                    _fname = FACTOR_WRITE_CATEGORY
+                else:
+                    try:
+                        _cat = _FR.get(_col).category
+                    except (ValueError, KeyError):
+                        _cat = None
+                    _fname = FACTOR_CATEGORY_FILE_MAP.get(_cat, FACTOR_WRITE_CATEGORY)
+                _cols_by_file.setdefault(_fname, []).append(_col)
+
+            for _fname, _cols in _cols_by_file.items():
+                _group = factors_df[["date", "symbol"] + _cols]
+                store.merge_and_write(
+                    date, _group, meta=meta, force=force,
+                    on=["date", "symbol"], preserve_old=["date", "symbol"],
+                    category=_fname,
+                )
+        else:
+            factors_df, _ = store.merge_and_write(
+                date,
+                factors_df,
+                meta=meta,
+                force=force,
+                on=["date", "symbol"],
+                preserve_old=["date", "symbol"],
+                category=FACTOR_WRITE_CATEGORY,
+            )
     except Exception as e:
         logger.error("merge_and_write failed: %s", e)
         return {"status": "error", "date": date, "reason": f"write_failed: {e}"}

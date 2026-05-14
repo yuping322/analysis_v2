@@ -49,18 +49,31 @@ def _discover_adapters() -> list[tuple[str, str]]:
         if source_name == "mock" or source_name == "data":
             continue
 
-        # 推导类名: e.g., akshare_adapter -> AKShareDataSource
-        # 特殊处理: bigquant_data_adapter -> BigQuantDataSource
-        class_name = source_name.replace("_", " ").title().replace(" ", "") + "DataSource"
-        # 处理 likejoinquant -> Joinquant 的情况
-        class_name = class_name.replace("Joinquant", "JoinQuant")
-        class_name = class_name.replace("Jq2Bt", "Jk2bt")
-        class_name = class_name.replace("Thsquant", "Thsquant")
-        class_name = class_name.replace("Ricequant", "Ricequant")
-        class_name = class_name.replace("Newsnow", "NewsNow")
-        class_name = class_name.replace("Mootdx", "Mootdx")
-
-        discovered.append((source_name, class_name))
+        # 直接从模块中扫描所有 *DataSource/*DataAdapter 类
+        try:
+            module = importlib.import_module(f"analysis_v2.data.{module_name}")
+            for attr_name in dir(module):
+                if attr_name.endswith("DataSource") or attr_name.endswith("DataAdapter"):
+                    cls = getattr(module, attr_name)
+                    if isinstance(cls, type) and not attr_name.startswith("_"):
+                        # 跳过 AbstractDataSource
+                        if attr_name == "AbstractDataSource":
+                            continue
+                        # 从类名推导 source_name
+                        # 例如: AKShareDataSource -> akshare
+                        #      JoinQuantDataSource -> joinquant
+                        _source = attr_name.lower()
+                        # 移除后缀
+                        for suffix in ["datasource", "dataadapter"]:
+                            if _source.endswith(suffix):
+                                _source = _source[: -len(suffix)]
+                                break
+                        # 移除可能的 "_cli" 后缀
+                        _source = _source.replace("_cli", "")
+                        discovered.append((_source, attr_name))
+                        break  # 每个模块只取第一个 DataSource 类
+        except Exception:
+            pass
 
     return discovered
 
