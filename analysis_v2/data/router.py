@@ -486,23 +486,28 @@ _PRIMARY_SUCCESS_COUNTS: dict[str, int] = {}
 _PRIMARY_HEALTH_MAX_KEYS = 2048
 
 
+_health_lock = threading.Lock()
+
+
 def _trim_primary_health_counters() -> None:
     """Prevent unbounded growth of process-global health dicts."""
-    for store in (_PRIMARY_FAILURE_COUNTS, _PRIMARY_SUCCESS_COUNTS):
-        if len(store) <= _PRIMARY_HEALTH_MAX_KEYS:
-            continue
-        drop = len(store) - _PRIMARY_HEALTH_MAX_KEYS // 2
-        for k in list(store.keys())[:drop]:
-            store.pop(k, None)
+    with _health_lock:
+        for store in (_PRIMARY_FAILURE_COUNTS, _PRIMARY_SUCCESS_COUNTS):
+            if len(store) <= _PRIMARY_HEALTH_MAX_KEYS:
+                continue
+            drop = len(store) - _PRIMARY_HEALTH_MAX_KEYS // 2
+            for k in list(store.keys())[:drop]:
+                store.pop(k, None)
 
 
 def _record_source_outcome(method_name: str, source_name: str, success: bool):
     """Record whether a primary source succeeded or failed for a method."""
     key = f"{method_name}:{source_name}"
-    if success:
-        _PRIMARY_SUCCESS_COUNTS[key] = _PRIMARY_SUCCESS_COUNTS.get(key, 0) + 1
-    else:
-        _PRIMARY_FAILURE_COUNTS[key] = _PRIMARY_FAILURE_COUNTS.get(key, 0) + 1
+    with _health_lock:
+        if success:
+            _PRIMARY_SUCCESS_COUNTS[key] = _PRIMARY_SUCCESS_COUNTS.get(key, 0) + 1
+        else:
+            _PRIMARY_FAILURE_COUNTS[key] = _PRIMARY_FAILURE_COUNTS.get(key, 0) + 1
     _trim_primary_health_counters()
 
 
@@ -564,13 +569,10 @@ class AutoDataSource(AbstractDataSource):
 
     def is_available(self) -> bool:
         """检查至少一个数据源是否可用"""
-        return (
-            any(
-                src.is_available()
-                for src in self._sources.values()
-                if hasattr(src, "is_available")
-            )
-            or len(self._sources) > 0
+        return any(
+            src.is_available()
+            for src in self._sources.values()
+            if hasattr(src, "is_available")
         )
 
     def set_merge_mode(self, enabled: bool = True, strategy: str | None = None) -> None:

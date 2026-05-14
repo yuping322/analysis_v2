@@ -14,6 +14,7 @@ class StageStatus(Enum):
     PENDING = "pending"
     RUNNING = "running"
     SUCCESS = "success"
+    PARTIAL = "partial"
     FAILED = "failed"
     SKIPPED = "skipped"
 

@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 
 from .compiler import compile_formula
@@ -40,8 +41,11 @@ def compute_formula(expression: str, ohlcv: pd.DataFrame) -> pd.Series:
             df_sym = ohlcv.xs(sym, level=1)
             try:
                 r = evaluate_expression(python_expr, df_sym)
+                r.index = pd.MultiIndex.from_product([[sym], r.index], names=["symbol", "date"])
                 results.append(r)
             except Exception:
-                results.append(pd.Series(index=df_sym.index, dtype=float))
+                empty = pd.Series(index=pd.MultiIndex.from_product([[sym], df_sym.index], names=["symbol", "date"]), dtype=float)
+                results.append(empty)
         return pd.concat(results)
+
     return evaluate_expression(python_expr, ohlcv)

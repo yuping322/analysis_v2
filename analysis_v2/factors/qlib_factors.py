@@ -23,6 +23,7 @@ Qlib Alpha158/360 因子注册
 
 from __future__ import annotations
 
+import logging
 import threading
 
 import pandas as pd
@@ -34,6 +35,7 @@ from .base import FactorBase, FactorRegistry
 # Module-level cache to avoid repeated qlib.init() calls.
 # Key: (symbol, end_date, count, factor_set)
 # Value: DataFrame with all extracted factors for that OHLCV slice.
+logger = logging.getLogger(__name__)
 _QLIB_FACTOR_CACHE: dict = {}
 _QLIB_FACTOR_CACHE_LOCK = threading.Lock()
 
@@ -175,7 +177,7 @@ class QlibAlphaFactor(FactorBase):
                                     ] = sym_df
                                 cached[sym] = sym_df
                 except Exception:
-                    pass
+                    logger.warning("Failed to fetch batch factor data for %s", sym, exc_info=True)
 
             for sym in uncached:
                 if sym in cached:
@@ -188,7 +190,7 @@ class QlibAlphaFactor(FactorBase):
                                 (sym, end_date, count, self.factor_set), pd.DataFrame()
                             )
                 except Exception:
-                    pass
+                    logger.warning("Failed to compute factor for %s", sym, exc_info=True)
 
         result = {}
         for sym in symbols:

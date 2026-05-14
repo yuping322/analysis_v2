@@ -558,7 +558,7 @@ class FactorStore:
         category: str,
         symbols: list[str] | None = None,
         factors: list[str] | None = None,
-        raise_on_error: bool = False,
+        raise_on_error: bool = True,
     ) -> pd.DataFrame:
         """读取因子数据（DuckDB 只读查询）
 

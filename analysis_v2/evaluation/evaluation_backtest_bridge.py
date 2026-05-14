@@ -64,7 +64,7 @@ def compute_predicted_return_from_ic(
     if ic_std <= 0 or ic_mean == 0:
         return 0.0
     ic_ir = ic_mean / ic_std
-    predicted = ic_mean * ic_ir * np.sqrt(annual_scaling)
+    predicted = ic_ir * ic_std * np.sqrt(annual_scaling)
     return float(predicted)
 
 

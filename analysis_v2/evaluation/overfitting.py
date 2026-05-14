@@ -519,7 +519,7 @@ def purged_kfold_cv(
         train_rp = (
             returns_panel.loc[train_idx]
             if isinstance(returns_panel, pd.DataFrame)
-            and len(returns_panel) > train_idx[-1]
+            and len(returns_panel.index) > len(train_idx)
             else returns_panel
         )
         try:
@@ -531,7 +531,7 @@ def purged_kfold_cv(
         test_rp = (
             returns_panel.loc[test_idx]
             if isinstance(returns_panel, pd.DataFrame)
-            and len(returns_panel) > test_idx[-1]
+            and len(returns_panel.index) > len(test_idx)
             else returns_panel
         )
         try:

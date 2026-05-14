@@ -50,25 +50,26 @@ class PairsCointegrationSignal(SignalBase):
             return pd.DataFrame(
                 columns=["date", "type", "direction", "strength", "metadata"]
             )
-        x = merged["p2"].values[-self.window :]
-        y = merged["p1"].values[-self.window :]
-        slope, intercept, _, _, _ = linregress(x, y)
-        hedge_ratio = slope
-        spread = merged["p1"] - hedge_ratio * merged["p2"]
-        spread_mean = spread.rolling(self.window).mean()
-        spread_std = spread.rolling(self.window).std()
-        spread_z = (spread - spread_mean) / spread_std
         signals = []
-        for i in range(len(spread_z)):
-            z = spread_z.iloc[i]
+        for i in range(self.window, len(merged)):
+            window_data = merged.iloc[i - self.window : i]
+            x = window_data["p2"].values
+            y = window_data["p1"].values
+            slope, _, _, _, _ = linregress(x, y)
+            hedge_ratio = slope
+            spread_i = merged["p1"].iloc[i] - hedge_ratio * merged["p2"].iloc[i]
+            spread_window = merged["p1"].iloc[i - self.window : i] - hedge_ratio * merged["p2"].iloc[i - self.window : i]
+            spread_mean = spread_window.mean()
+            spread_std = spread_window.std()
+            if spread_std == 0:
+                continue
+            z = (spread_i - spread_mean) / spread_std
             if pd.isna(z):
                 continue
             if z > self.entry_z:
                 signals.append(
                     {
-                        "date": spread_z.index[i]
-                        if "date" not in df1.columns
-                        else df1.index[i],
+                        "date": merged.index[i],
                         "type": "pairs_coint_sell",
                         "direction": "sell",
                         "strength": min(abs(z) / (self.entry_z * 2), 1.0),
@@ -82,8 +83,7 @@ class PairsCointegrationSignal(SignalBase):
             elif z < -self.entry_z:
                 signals.append(
                     {
-                        "date": spread_z.index[i]
-                        if "date" not in df1.columns
+                        "date": merged.index[i],
                         else df1.index[i],
                         "type": "pairs_coint_buy",
                         "direction": "buy",

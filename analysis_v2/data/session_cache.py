@@ -504,7 +504,13 @@ class SessionDataSource:
         if cached is not None:
             if period == "ttm":
                 df = cached.copy()
-                df[:] = df.rolling(4, min_periods=4).sum()
+                flow_cols = ["revenue", "net_profit", "operating_profit", "gross_profit",
+                             "operating_revenue", "total_profit", "net_profit_parent",
+                             "operating_cost", "sell_expense", "admin_expense", "finance_expense",
+                             "cash_from_sale", "cash_from_operate", "invest_loss", "financing_cash"]
+                for col in df.columns:
+                    if col in flow_cols:
+                        df[col] = df[col].rolling(4, min_periods=4).sum()
                 return df
             return cached
         return self._ds.get_financial(symbol, table=table, period=period)
@@ -545,7 +551,9 @@ class SessionDataSource:
 
             return _reader
 
-        def _empty(*args, **kwargs):
-            return pd.DataFrame()
-
-        return _empty
+        try:
+            return getattr(self._ds, name)
+        except AttributeError:
+            def _empty(*args, **kwargs):
+                return pd.DataFrame()
+            return _empty

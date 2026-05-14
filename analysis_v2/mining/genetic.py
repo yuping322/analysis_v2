@@ -513,25 +513,28 @@ class GeneticMiner:
         var_names = self.base_factors.copy()
 
         for uop in UNARY_OPS:
-            if uop in expr and random.random() < indpb:
-                others = [o for o in UNARY_OPS if o != uop]
-                if others:
-                    expr = expr.replace(uop, random.choice(others), 1)
+            if uop in expr:
+                if random.random() < indpb:
+                    others = [o for o in UNARY_OPS if o != uop]
+                    if others:
+                        expr = expr.replace(uop, random.choice(others), 1)
                 break
 
         for rop in ROLLING_OPS:
-            if rop in expr and random.random() < indpb:
-                others = [o for o in ROLLING_OPS if o != rop]
-                if others:
-                    expr = expr.replace(rop, random.choice(others), 1)
+            if rop in expr:
+                if random.random() < indpb:
+                    others = [o for o in ROLLING_OPS if o != rop]
+                    if others:
+                        expr = expr.replace(rop, random.choice(others), 1)
                 break
 
         for w in WINDOW_OPTIONS:
             sw = str(w)
-            if sw in expr and random.random() < indpb:
-                others = [x for x in WINDOW_OPTIONS if x != w]
-                if others:
-                    expr = expr.replace(sw, str(random.choice(others)), 1)
+            if sw in expr:
+                if random.random() < indpb:
+                    others = [x for x in WINDOW_OPTIONS if x != w]
+                    if others:
+                        expr = expr.replace(sw, str(random.choice(others)), 1)
                 break
 
         if random.random() < 0.3:

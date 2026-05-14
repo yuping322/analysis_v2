@@ -515,12 +515,9 @@ class HaramiSignal(SignalBase):
                 prev_open, prev_close
             ):
                 continue
-            if curr_close <= curr_open:
-                continue
-
             prev_bullish = prev_close > prev_open
 
-            if prev_bullish:
+            if prev_bullish and curr_close <= curr_open:
                 signals.append(
                     {
                         "date": date,
@@ -535,7 +532,7 @@ class HaramiSignal(SignalBase):
                         },
                     }
                 )
-            else:
+            elif not prev_bullish and curr_close > curr_open:
                 signals.append(
                     {
                         "date": date,

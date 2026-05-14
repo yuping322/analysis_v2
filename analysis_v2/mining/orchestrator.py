@@ -170,11 +170,21 @@ def run_mining_pipeline(config: dict[str, Any]) -> dict[str, Any]:
 
     ic_series_map: dict[str, pd.Series] = {}
     candidates = mining_result.best_factors[:top_k]
+    stock_dict: dict[str, pd.DataFrame] = {}
+    if isinstance(data, pd.DataFrame):
+        if isinstance(data.index, pd.MultiIndex):
+            for sym in data.index.get_level_values(1).unique():
+                stock_dict[str(sym)] = data.xs(sym, level=1)
+        elif "symbol" in data.columns:
+            for sym in data["symbol"].unique():
+                stock_dict[str(sym)] = data[data["symbol"] == sym].drop(columns="symbol")
+        else:
+            stock_dict = {"_all": data}
     for factor in candidates:
         expr = factor.get("expression", "")
         try:
-            fv = compute_factor_values(expr, data)
-            ic = evaluate_ic(fv, data, return_column=return_column)
+            fv = compute_factor_values(expr, stock_dict)
+            ic = evaluate_ic(fv, stock_dict, return_column=return_column)
             if not ic.empty:
                 name = factor.get("name", f"factor_{factor.get('rank', 0)}")
                 ic_series_map[name] = ic

@@ -680,11 +680,11 @@ def merge_on_date(
             result = df
             continue
         if date_col in result.columns and date_col in df.columns:
-            result = pd.merge(result, df, on=date_col, how=how)
+            result = pd.merge(result, df, on=date_col, how=how, suffixes=("", "_drop"))
         elif date_col in result.columns:
-            result = pd.merge(result, df, left_on=date_col, right_index=True, how=how)
+            result = pd.merge(result, df, left_on=date_col, right_index=True, how=how, suffixes=("", "_drop"))
         elif date_col in df.columns:
-            result = pd.merge(result, df, left_index=True, right_on=date_col, how=how)
+            result = pd.merge(result, df, left_index=True, right_on=date_col, how=how, suffixes=("", "_drop"))
         else:
             result = pd.concat([result, df], axis=1)
     return result

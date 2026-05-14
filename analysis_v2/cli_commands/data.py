@@ -1111,10 +1111,13 @@ def _cmd_backfill_internal(args: argparse.Namespace) -> int:
                 stats["filled"] += len(missing_cols)
                 continue
 
-            # Add missing columns with NaN values
+            # Add missing columns aligned by symbol
             for col in missing_cols:
-                if col in baseline_df.columns:
-                    df[col] = baseline_df[col]
+                if col in baseline_df.columns and "symbol" in df.columns and "symbol" in baseline_df.columns:
+                    aligned = baseline_df[["symbol", col]].dropna()
+                    df = df.merge(aligned, on="symbol", how="left", suffixes=("", "_new"))
+                    df[col] = df[col + "_new"].fillna(df[col])
+                    df = df.drop(columns=[col + "_new"])
 
             # Write back
             df.to_parquet(parquet_path, index=False)

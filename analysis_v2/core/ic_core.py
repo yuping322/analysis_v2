@@ -23,17 +23,17 @@ def cross_sectional_ic(
         rp_index, pd.DatetimeIndex
     ):
         if fp_index.tz is not None and rp_index.tz is None:
-            rp_index = rp_index.tz_localize(fp_index.tz)
+            returns_panel.index = rp_index.tz_localize(fp_index.tz)
         elif fp_index.tz is None and rp_index.tz is not None:
-            fp_index = fp_index.tz_localize(rp_index.tz)
+            factor_panel.index = fp_index.tz_localize(rp_index.tz)
         elif (
             fp_index.tz is not None
             and rp_index.tz is not None
             and fp_index.tz != rp_index.tz
         ):
-            fp_index = fp_index.tz_convert(rp_index.tz)
+            factor_panel.index = fp_index.tz_convert(rp_index.tz)
 
-    common_dates = fp_index.intersection(rp_index)
+    common_dates = factor_panel.index.intersection(returns_panel.index)
     common_symbols = factor_panel.columns.intersection(returns_panel.columns)
 
     if len(common_dates) == 0 or len(common_symbols) == 0:
@@ -268,8 +268,9 @@ def multi_period_ic(
     result: dict[int, float] = {}
     periods = periods or [1]
     for period in periods:
+        shifted_returns = returns_panel.shift(-period)
         ic_series = cross_sectional_ic(
-            factor_panel, returns_panel, min_stocks=min_stocks
+            factor_panel, shifted_returns, min_stocks=min_stocks
         )
         valid = ic_series.dropna()
         if len(valid) >= min_periods:

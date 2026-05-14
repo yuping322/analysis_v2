@@ -727,6 +727,18 @@ def _run_champion_backtest(
     def _std(s: pd.Series, w: int) -> pd.Series:
         return s.rolling(w, min_periods=1).std()
 
+    def _safe_eval_ast(expr_str: str) -> ast.AST:
+        _ALLOWED = {ast.Expression, ast.BinOp, ast.UnaryOp, ast.Add, ast.Sub,
+                    ast.Mult, ast.Div, ast.Mod, ast.Pow, ast.USub, ast.UAdd,
+                    ast.Name, ast.Constant, ast.Load, ast.Call, ast.Subscript,
+                    ast.Compare, ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt, ast.GtE,
+                    ast.BoolOp, ast.And, ast.Or, ast.In, ast.NotIn}
+        tree = ast.parse(expr_str, mode="eval")
+        for node in ast.walk(tree):
+            if type(node) not in _ALLOWED:
+                raise ValueError(f"Disallowed AST node: {type(node).__name__}")
+        return tree
+
     def _eval_expr(expression: str, panel: pd.DataFrame) -> pd.Series:
         """Evaluate expression on a single-day panel."""
         # Replace price col aliases
@@ -742,19 +754,18 @@ def _run_champion_backtest(
         }
         local.update(
             {
-                "np": np,
-                "pd": pd,
                 "zscore": _zscore,
                 "rank": _rank,
                 "sqrt": _sqrt,
                 "log": _log,
                 "ema": _ema,
                 "std": _std,
-                "abs": np.abs,
+                "abs": abs,
                 "exp": np.exp,
             }
         )
         try:
+            _safe_eval_ast(e)
             r = eval(e, {"__builtins__": {}}, local)
             if isinstance(r, pd.DataFrame):
                 r = r.iloc[:, 0]
@@ -1133,7 +1144,7 @@ def _cmd_mine_eval(args: argparse.Namespace) -> int:
             "size": getattr(args, "size", 1.0),
             "capital": getattr(args, "capital", 1_000_000),
             "commission": getattr(args, "commission", 0.0003),
-            "json_output": getattr(args, "json", False),
+            "json": getattr(args, "json", False),
         }
         task_id = submit_callable(
             name="mine-eval",
@@ -2506,7 +2517,7 @@ def _cmd_ga_explore_backtest_internal(args: argparse.Namespace) -> int:
         print(f"Error: registry not found: {reg}")
         return 1
     champions = json.loads(reg.read_text(encoding="utf-8")).get("champions", [])
-    champions = sorted(champions, key=lambda c: c.get("generation", 0))[: args.top_k]
+    champions = sorted(champions, key=lambda c: c.get("generation", 0), reverse=True)[: args.top_k]
     if not champions:
         print("No champions found!")
         return 1
@@ -2889,7 +2900,7 @@ def _cmd_ga_explore_vectorbt_internal(args: argparse.Namespace) -> int:
         print(f"Error: registry not found: {reg}")
         return 1
     champions = json.loads(reg.read_text(encoding="utf-8")).get("champions", [])
-    champions = sorted(champions, key=lambda c: c.get("generation", 0))[: args.top_k]
+    champions = sorted(champions, key=lambda c: c.get("generation", 0), reverse=True)[: args.top_k]
     if not champions:
         print("No champions found!")
         return 1

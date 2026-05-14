@@ -111,7 +111,7 @@ def _solve_with_industry_constraints(
             {
                 "type": "ineq",
                 "fun": lambda w: (
-                    constraints.turnover_limit - np.sum(np.abs(w - prev_weights))
+                    constraints.turnover_limit - 0.5 * np.sum(np.abs(w - prev_weights))
                 ),
             }
         )

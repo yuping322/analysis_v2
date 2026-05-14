@@ -171,8 +171,7 @@ def run_worker(task_id: str) -> int:  # noqa: PLR0915 — lifecycle method, inte
 
     try:
         if task_type == "callable":
-            _run_callable(spec)
-            exit_code = 0
+            exit_code = _run_callable(spec) or 0
         elif task_type == "argv":
             exit_code = _run_argv(spec)
         else:

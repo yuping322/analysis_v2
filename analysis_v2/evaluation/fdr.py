@@ -305,13 +305,21 @@ class FDRController:
         # 稳定性得分
         stability_score = 1 - abs(degradation_ratio)
 
-        # OOS显著性
-        oos_t_stat = (
-            oos_ic / (np.std([is_ic, oos_ic]) / np.sqrt(2))
-            if np.std([is_ic, oos_ic]) > 0
-            else 0
-        )
-        is_significant = abs(oos_t_stat) > 2.0  # 95%置信区间
+        # OOS显著性（使用滚动窗口 bootstrap）
+        oos_t_stat = 0.0
+        if oos_panel.shape[0] >= 20:
+            bootstrap_ics = []
+            n_bootstrap = 200
+            for _ in range(n_bootstrap):
+                idx = np.random.choice(oos_panel.shape[0], size=oos_panel.shape[0], replace=True)
+                boot_oos = oos_panel.iloc[idx]
+                boot_ret = oos_returns.iloc[idx]
+                boot_ic = self._calculate_ic(boot_oos, boot_ret)
+                bootstrap_ics.append(boot_ic)
+            bootstrap_ics = np.array(bootstrap_ics)
+            if bootstrap_ics.std() > 0:
+                oos_t_stat = oos_ic / (bootstrap_ics.std())
+        is_significant = abs(oos_t_stat) > 2.0 if oos_t_stat != 0 else False
 
         return OutOfSampleResult(
             is_significant=is_significant,

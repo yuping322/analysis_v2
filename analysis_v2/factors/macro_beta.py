@@ -272,8 +272,8 @@ class LiquidityBetaFactor(MacroSensitivityBase):
     )
 
     def _get_macro_series(self, end_date=None, **kwargs) -> pd.Series:  # noqa: ARG002
-        df = self.data_source.get_gold_price()
-        series = _read_col(df, "gold_change_pct")
+        df = self.data_source.get_shibor_rate()
+        series = _read_col(df, "shibor_overnight")
         return series
 
     def _get_price_series(

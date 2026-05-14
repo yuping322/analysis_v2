@@ -969,6 +969,14 @@ class FactorComputer:
 
         result = _BatchCollector(daily[["date", "symbol"]].copy())
 
+        # ── Pre-compute frequently used groupby objects ──
+        grp = daily.groupby("symbol")
+        grp_close = grp["close"]
+        grp_high = grp["high"]
+        grp_low = grp["low"]
+        grp_volume = grp["volume"]
+        grp_amount = grp["amount"]
+
         # MA
         ma_windows = [5, 10, 20, 60, 120]
         ma_df = compute_ma(daily, windows=ma_windows)

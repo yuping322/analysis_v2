@@ -845,42 +845,6 @@ class ProfitabilityFactor(FactorBase):
         if operating_profit is None:
             return pd.Series(dtype=float)
 
-        total_equity = _get_col(
-            fin_balance,
-            [
-                "total_equity",
-                "equity_parent",
-                "股东权益合计",
-                "股东权益",
-                "所有者权益合计",
-                "净资产",
-                "归属于母公司股东的权益",
-            ],
-        )
-        if total_equity is None:
-            return pd.Series(dtype=float)
-        total_equity = total_equity.where(total_equity > 0, np.nan)
-
-        fin_income = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        if fin_income.empty:
-            return pd.Series(dtype=float)
-
-        operating_profit = _get_col(
-            fin_income,
-            [
-                "operating_profit",
-                "total_profit",
-                "net_profit",
-                "营业利润",
-                "利润总额",
-                "净利润",
-            ],
-        )
-        if operating_profit is None:
-            return pd.Series(dtype=float)
-
         common_idx = operating_profit.index.intersection(total_equity.index)
         if len(common_idx) == 0:
             return pd.Series(dtype=float)

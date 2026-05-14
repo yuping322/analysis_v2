@@ -40,9 +40,11 @@ def load_data(
         (df, weights, selected, rets, zscore_panels)
     """
     # 安全：data_path 必须是项目内预计算文件，非用户输入
-    if "composite_data" not in data_path and not data_path.startswith("/"):
+    resolved = Path(data_path).resolve()
+    allowed = ["data_cache", "tmp", "output"]
+    if not any(p in resolved.parts for p in allowed):
         raise ValueError(f"Unsafe pickle path: {data_path}")
-    data = pickle.load(open(data_path, "rb"))
+    data = pickle.load(open(str(resolved), "rb"))
     zscore_panels = data["zscore_panels"]
     weights = data["weights"]
     selected = data["selected"]

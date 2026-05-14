@@ -235,24 +235,26 @@ def train_lightgbm_model(
     print("\n[6] 5-fold expanding window CV...")
     cv_results = []
 
-    X_full = df.reset_index()
-    y_full = X_full.pop("target")
-
+    dates = df.index.get_level_values("date").unique().sort_values()
     tscv = TimeSeriesSplit(n_splits=5)
-    for fold, (train_idx, val_idx) in enumerate(tscv.split(X_full)):
-        X_tr = X_full[feature_cols].values[train_idx]
-        y_tr = y_full.values[train_idx]
-        X_va = X_full[feature_cols].values[val_idx]
-        y_va = y_full.values[val_idx]
+    for fold, (train_idx, val_idx) in enumerate(tscv.split(dates)):
+        train_dates = dates[train_idx]
+        val_dates = dates[val_idx]
+        train_mask = df.index.get_level_values("date").isin(train_dates)
+        val_mask = df.index.get_level_values("date").isin(val_dates)
+        X_tr = df.loc[train_mask, feature_cols].values
+        y_tr = df.loc[train_mask, "target"].values
+        X_va = df.loc[val_mask, feature_cols].values
+        y_va = df.loc[val_mask, "target"].values
 
         model_cv = _build_model(
             n_estimators, learning_rate, max_depth, min_samples_leaf
         )
         model_cv.fit(X_tr, y_tr)
 
-        fold_df = X_full.iloc[val_idx].copy()
+        fold_df = df.loc[val_mask].copy()
         fold_df["pred"] = model_cv.predict(X_va)
-        fold_panel = fold_df.pivot_table(index="date", columns="symbol", values="pred")
+        fold_panel = fold_df.reset_index().pivot_table(index="date", columns="symbol", values="pred")
 
         cv_metrics = compute_rank_ic_metrics(fold_panel, rets)
         if cv_metrics:

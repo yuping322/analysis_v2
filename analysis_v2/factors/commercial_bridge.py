@@ -579,7 +579,7 @@ def _register_tech_bridge(FactorRegistry, ExpressionFactor):
             },
         },
         "money_flow_20": {
-            "expr": "ts_mean((close - low) - (high - close) * volume, 20)",
+            "expr": "ts_mean(((close - low) - (high - close)) / (high - low) * volume, 20)",
             "detail": {
                 "data_source": "行情数据 close/high/low/volume，通过表达式计算",
                 "formula": "money_flow = (close - low) - (high - close) * volume 的 N 日均值",

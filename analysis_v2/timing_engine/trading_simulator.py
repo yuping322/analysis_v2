@@ -109,7 +109,7 @@ class TradingSimulator:
                 continue
 
             exit_idx = min(entry_idx + self.holding_period, len(bars) - 1)
-            entry_price = bars[entry_idx]["close"]
+            entry_price = bars[min(entry_idx + 1, len(bars) - 1)]["open"]
             exit_price = bars[exit_idx]["close"]
             direction = "long" if ev["direction"] == "buy" else "short"
 

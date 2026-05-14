@@ -259,6 +259,8 @@ class StorageDataSource(AbstractDataSource):
                         continue
                     if "date" not in seg.columns:
                         seg["date"] = pd.to_datetime(dt)
+                if sym_col not in seg.columns:
+                    continue
                 m = seg[sym_col].isin(valid_syms)
                 if not m.any():
                     continue

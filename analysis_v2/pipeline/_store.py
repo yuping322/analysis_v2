@@ -172,6 +172,8 @@ def update_status(
 def heartbeat(task_id: str) -> None:
     """Update the heartbeat timestamp in a running task."""
     cur = read_status(task_id) or {}
+    if cur.get("status") in ("SUCCEEDED", "FAILED", "CANCELLED", "TIMED_OUT"):
+        return
     cur["heartbeat_at"] = _now()
     write_status(task_id, cur)
 

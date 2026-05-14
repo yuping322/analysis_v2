@@ -96,8 +96,13 @@ def main():
     from analysis_v2.data.abstract_data_source import DataSourceContext
     from analysis_v2.data.router import AutoDataSource
 
+    _shutdown_flag = False
     def _shutdown(signum, frame):
-        logging.warning("Received signal %d, shutting down...", signum)
+        nonlocal _shutdown_flag
+        if _shutdown_flag:
+            return
+        _shutdown_flag = True
+        os.write(1, b"\nReceived SIGTERM, shutting down...\n")
         AutoDataSource._shutdown_call_pool()
         sys.exit(128 + signum)
 

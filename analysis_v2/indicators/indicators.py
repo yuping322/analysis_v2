@@ -50,7 +50,7 @@ def ema(series: pd.Series, span: int) -> pd.Series:
         EMA序列
     """
     _check_numeric(series, "ema")
-    return series.ewm(span=span, adjust=True).mean()
+    return series.ewm(span=span, adjust=False).mean()
 
 
 def sma(series: pd.Series, window: int) -> pd.Series:
@@ -186,27 +186,30 @@ def sar(
 
     for i in range(1, length):
         sar.iloc[i] = sar.iloc[i - 1] + af * (ep - sar.iloc[i - 1])
+        sar_raw = sar.iloc[i]
 
         if trend == 1:
-            sar.iloc[i] = min(sar.iloc[i], low_ffill.iloc[i - 1], low_ffill.iloc[i])
-            if low_ffill.iloc[i] < sar.iloc[i]:
+            if low_ffill.iloc[i] < sar_raw:
                 trend = -1
                 sar.iloc[i] = ep
                 ep = low_ffill.iloc[i]
                 af = af_start
-            elif high_ffill.iloc[i] > ep:
-                ep = high_ffill.iloc[i]
-                af = min(af + af_increment, af_max)
+            else:
+                sar.iloc[i] = min(sar_raw, low_ffill.iloc[i - 1], low_ffill.iloc[i])
+                if high_ffill.iloc[i] > ep:
+                    ep = high_ffill.iloc[i]
+                    af = min(af + af_increment, af_max)
         else:
-            sar.iloc[i] = max(sar.iloc[i], high_ffill.iloc[i - 1], high_ffill.iloc[i])
-            if high_ffill.iloc[i] > sar.iloc[i]:
+            if high_ffill.iloc[i] > sar_raw:
                 trend = 1
                 sar.iloc[i] = ep
                 ep = high_ffill.iloc[i]
                 af = af_start
-            elif low_ffill.iloc[i] < ep:
-                ep = low_ffill.iloc[i]
-                af = min(af + af_increment, af_max)
+            else:
+                sar.iloc[i] = max(sar_raw, high_ffill.iloc[i - 1], high_ffill.iloc[i])
+                if low_ffill.iloc[i] < ep:
+                    ep = low_ffill.iloc[i]
+                    af = min(af + af_increment, af_max)
 
     return sar
 
@@ -340,7 +343,12 @@ def atr(
     tr2 = abs(high - close.shift(1))
     tr3 = abs(low - close.shift(1))
     tr = pd.concat([tr1, tr2, tr3], axis=1).max(axis=1)
-    atr_val = tr.ewm(alpha=1 / window, adjust=False, min_periods=window).mean()
+    atr_val = tr.copy()
+    atr_val.iloc[:window] = np.nan
+    if len(tr) >= window:
+        atr_val.iloc[window - 1] = tr.iloc[:window].mean()
+    for i in range(window, len(tr)):
+        atr_val.iloc[i] = (atr_val.iloc[i - 1] * (window - 1) + tr.iloc[i]) / window
     return atr_val
 
 

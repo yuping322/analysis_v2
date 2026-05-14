@@ -213,7 +213,7 @@ class Rank1mFactor(FactorBase):
         target = daily[daily["date"] == max_date].copy()
         if target.empty:
             return pd.DataFrame()
-        target["_rank"] = target["_ret_20d"].rank(pct=True, ascending=False)
+        target["_rank"] = target["_ret_20d"].rank(pct=True, ascending=True)
         rank_dict = dict(zip(target["symbol"], target["_rank"]))
         result = pd.DataFrame(
             [rank_dict], index=[pd.Timestamp(end_date)] if end_date else [max_date]
@@ -555,7 +555,7 @@ class FiftyTwoWeekCloseRankFactor(FactorBase):
                 return np.nan
             current = x[-1]
             past = x[:-1]
-            return (past >= current).sum() / len(past) * 100
+            return (past <= current).sum() / len(past) * 100
 
         result = df["close"].rolling(window=250).apply(_percentile_rank, raw=True)
         return _trim_result(result, count)

@@ -53,39 +53,40 @@ class SignalAccumulator:
         self._window = window
         self._decay = decay
         self._expire_strength = expire_strength
-        # key: (symbol, signal_name, direction) -> SignalResult
-        self._signals: dict[tuple[str, str, str], SignalResult] = {}
-        self._ages: dict[tuple[str, str, str], int] = {}
+        # Per-symbol state: {symbol: {(signal_name, direction): SignalResult}}
+        self._signals: dict[str, dict[tuple[str, str], SignalResult]] = {}
+        self._ages: dict[str, dict[tuple[str, str], int]] = {}
         self._lock = threading.Lock()
 
     def feed(self, symbol: str, new_signals: list[SignalResult]) -> list[SignalResult]:
         """加入新信号，返回当前 symbol 所有活跃（已衰减强度）信号列表。"""
         with self._lock:
+            if symbol not in self._signals:
+                self._signals[symbol] = {}
+                self._ages[symbol] = {}
+
             # 1. 已有信号 age +1
-            for key in list(self._ages.keys()):
-                if key[0] == symbol:
-                    self._ages[key] += 1
+            for key in self._ages[symbol]:
+                self._ages[symbol][key] += 1
 
             # 2. 新信号插入/刷新同名同向信号
             for sig in new_signals:
-                key = (sig.symbol, sig.signal_name, sig.direction)
-                self._signals[key] = sig
-                self._ages[key] = 0
+                key = (sig.signal_name, sig.direction)
+                self._signals[symbol][key] = sig
+                self._ages[symbol][key] = 0
 
             # 3. 构建结果 + 清理过期
             result: list[SignalResult] = []
-            for key, sig in list(self._signals.items()):
-                if key[0] != symbol:
-                    continue
-                age = self._ages[key]
+            for key, sig in list(self._signals[symbol].items()):
+                age = self._ages[symbol][key]
                 if age >= self._window:
-                    del self._signals[key]
-                    del self._ages[key]
+                    del self._signals[symbol][key]
+                    del self._ages[symbol][key]
                     continue
                 decayed = sig.strength * (self._decay**age)
                 if decayed < self._expire_strength:
-                    del self._signals[key]
-                    del self._ages[key]
+                    del self._signals[symbol][key]
+                    del self._ages[symbol][key]
                     logger.debug(
                         "Signal expired: %s strength=%.3f age=%d", key, decayed, age
                     )

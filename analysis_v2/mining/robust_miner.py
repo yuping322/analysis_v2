@@ -320,9 +320,16 @@ class RobustGeneticMiner:
 
     def _crossover(self, ind1, ind2):
         expr1, expr2 = ind1[0], ind2[0]
-        # Simple swap crossover
         if random.random() < 0.7:
-            return creator.Individual([expr2]), creator.Individual([expr1])
+            ops1 = [i for i, ch in enumerate(expr1) if ch in "+-*/"]
+            ops2 = [i for i, ch in enumerate(expr2) if ch in "+-*/"]
+            if ops1 and ops2:
+                p1 = random.choice(ops1)
+                p2 = random.choice(ops2)
+                child1 = expr1[:p1] + expr2[p2:]
+                child2 = expr2[:p2] + expr1[p1:]
+                if child1 and child2:
+                    return creator.Individual([child1]), creator.Individual([child2])
         return creator.Individual([expr1]), creator.Individual([expr2])
 
     def _mutate(self, individual, indpb=0.2):

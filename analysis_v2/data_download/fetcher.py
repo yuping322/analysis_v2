@@ -71,9 +71,11 @@ def _rate_limit():
     with _rate_lock:
         now = time.time()
         wait = _RATE_INTERVAL - (now - _rate_last)
-        _rate_last = now + max(wait, 0)
-    if wait > 0:
-        time.sleep(wait)
+        if wait > 0:
+            time.sleep(wait)
+            _rate_last = time.time()
+        else:
+            _rate_last = now
 
 
 _ALL_TABLES = frozenset(list_tables())
@@ -157,9 +159,13 @@ class DataFetcher:
             return self._manager.exists(table_name)
         if ctx.is_single_day:
             return self._manager.has_partition(table_name, ctx.end_date_str)
-        # 范围模式：检查本地最新分区是否已覆盖 end_date，避免重复拉取
-        latest = self._manager.latest_partition_value(table_name)
-        if latest is not None and latest >= ctx.end_date_str:
+        # 范围模式：检查范围内所有日期分区是否都存在
+        if ctx.start_date is None:
+            return False
+        existing = set(self._manager.list_partition_values(table_name))
+        expected = pd.date_range(ctx.start_date, ctx.end_date, freq="D")
+        expected_str = {d.strftime("%Y-%m-%d") for d in expected}
+        if expected_str.issubset(existing):
             return True
         return False
 

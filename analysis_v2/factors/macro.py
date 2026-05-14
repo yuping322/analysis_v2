@@ -426,19 +426,6 @@ def _register_pure_macros() -> None:
                 "_compute_macro": _make_derived(reader_fn),  # noqa: F821
             },
         )
-        cls = type(
-            _camel_name(name),  # noqa: F821
-            (MacroFactorBase,),
-            {
-                "name": name,
-                "_frequency": freq,
-                "_publish_lag_days": lag,
-                "_broadcast_to_all": True,
-                "description": desc,
-                "detail": detail,
-                "_compute_macro": _make_derived(reader_fn),  # noqa: F821
-            },
-        )
         FactorRegistry.register(name, cls, aliases=aliases)
         logger.debug("Registered derived macro factor: %s", name)
 

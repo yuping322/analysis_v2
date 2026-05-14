@@ -525,7 +525,9 @@ class EngineRunner:
                 timestamp="",
                 extra={
                     "decisions": {
-                        sym: sr.daily_decision for sym, sr in results.items()
+                        sym: sr.daily_decision
+                        for sym, sr in results.items()
+                        if sr.daily_decision is not None
                     },
                     "summaries": {sym: sr.daily_summary for sym, sr in results.items()},
                 },

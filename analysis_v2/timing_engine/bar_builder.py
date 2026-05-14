@@ -147,7 +147,8 @@ class BarBuilder:
             current["high"] = tick.price
             current["low"] = tick.price
             current["start_time"] = tick.timestamp.replace(
-                minute=(tick.timestamp.minute // freq_min) * freq_min,
+                hour=bar_key // 60,
+                minute=bar_key % 60,
                 second=0,
                 microsecond=0,
             )

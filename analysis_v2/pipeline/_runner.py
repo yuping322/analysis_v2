@@ -86,6 +86,6 @@ def run_stage(
     elif ok_count == 0:
         status = StageStatus.FAILED
     else:
-        status = StageStatus.SUCCESS  # partial success
+        status = StageStatus.PARTIAL
 
     return results, elapsed, status

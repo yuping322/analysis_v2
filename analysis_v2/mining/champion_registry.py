@@ -138,13 +138,16 @@ class ChampionRegistry:
             return True
 
     def get(self, name: str) -> ChampionFactor | None:
-        return self._champions.get(name)
+        with self._lock:
+            return self._champions.get(name)
 
     def list_active(self) -> list[ChampionFactor]:
-        return [c for c in self._champions.values() if c.status == "active"]
+        with self._lock:
+            return [c for c in self._champions.values() if c.status == "active"]
 
     def list_all(self) -> list[ChampionFactor]:
-        return list(self._champions.values())
+        with self._lock:
+            return list(self._champions.values())
 
     def compare(self, name1: str, name2: str) -> dict[str, Any]:
         c1 = self._champions.get(name1)

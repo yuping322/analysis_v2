@@ -99,6 +99,7 @@ def _cmd_sequential_backfill(args: argparse.Namespace) -> int:
         symbols=None,
         preload_session=not args.no_preload,
         retries=args.retries,
+        skip_factors=getattr(args, "skip_factors", None),
     )
     print(
         f"Sequential backfill: {result['processed']} processed, "

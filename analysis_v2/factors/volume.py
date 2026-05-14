@@ -13,7 +13,7 @@ from .base import FactorBase, FactorRegistry
 
 def _get_money_series(df, data_source, symbol, end_date, kwargs):
     require_columns(df, "amount")
-    col = "money" if "money" in df.columns else resolve_volume_or_amount(df)
+    col = "money" if "money" in df.columns else "amount"
     return df[col].astype(float)
 
 
