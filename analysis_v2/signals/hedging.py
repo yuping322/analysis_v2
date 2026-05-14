@@ -84,7 +84,6 @@ class PairsCointegrationSignal(SignalBase):
                 signals.append(
                     {
                         "date": merged.index[i],
-                        else df1.index[i],
                         "type": "pairs_coint_buy",
                         "direction": "buy",
                         "strength": min(abs(z) / (self.entry_z * 2), 1.0),

@@ -6,6 +6,7 @@ EQUITY_PLEDGE = CacheTable(
     name="equity_pledge",
     partition_by="announce_date",
     ttl_hours=720,
+    session_cache_enabled=True,
     schema={
         "symbol": "string",
         "announce_date": "date",
@@ -45,6 +46,7 @@ REPURCHASE = CacheTable(
     name="repurchase",
     partition_by="announce_date",
     ttl_hours=720,
+    session_cache_enabled=True,
     schema={
         "symbol": "string",
         "announce_date": "date",

@@ -355,19 +355,15 @@ def run_recompute(
     results = []
 
     if workers > 1:
-        sem = threading.Semaphore(max_concurrent_dates)
+        from concurrent.futures import ProcessPoolExecutor, as_completed
 
-        def _submit_guarded(args):
-            with sem:
-                return compute_date_factors(args)
-
-        with ThreadPoolExecutor(max_workers=workers) as ex:
+        with ProcessPoolExecutor(max_workers=workers) as ex:
             fut_to_args = {
-                ex.submit(_submit_guarded, args): args for args in work_args
+                ex.submit(compute_date_factors, args): args for args in work_args
             }
             for fut in as_completed(fut_to_args):
                 try:
-                    result = fut.result()
+                    result = fut.result(timeout=600)
                 except Exception as e:
                     args = fut_to_args[fut]
                     result = {

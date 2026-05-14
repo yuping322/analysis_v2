@@ -42,7 +42,7 @@ class NewsNowDataSource(NewsMixin):
     新闻源配置本地读取 sources.json，不依赖额外的 API。
     """
 
-    def __init__(self, base_url: str = "http://localhost:3000"):
+    def __init__(self, base_url: str = "https://newsnow.busiyi.world"):
         self.base_url = base_url.rstrip("/")
         self._sources_cache: pd.DataFrame | None = None
         self._raw_config: dict[str, Any] | None = None
@@ -204,7 +204,7 @@ class NewsNowDataSource(NewsMixin):
 
 
 def create_newsnow_data_source(
-    base_url: str = "http://localhost:3000",
+    base_url: str = "https://newsnow.busiyi.world",
 ) -> NewsNowDataSource:
     """
     创建 NewsNow 数据源实例

@@ -702,6 +702,9 @@ def run_sequential_backfill(
     end_date: str = "2026-05-04",
     preload_session: bool = True,
     retries: int = 0,
+    factor_names: list[str] | None = None,
+    skip_factors: set[str] | None = None,
+    force: bool = False,
 ) -> dict:
     """Sequential backfill using FactorComputer — one date at a time.
 
@@ -741,11 +744,22 @@ def run_sequential_backfill(
 
     if symbols is None:
         symbols = _get_commercial_symbols()
-    core_f = [
-        f
-        for f in _FactorRegistry.list_factors()
-        if _FactorRegistry.get(f).category not in ("intraday", "northbound")
-    ]
+
+    # 确定要计算的因子列表
+    if factor_names is not None:
+        all_factors = factor_names
+    else:
+        all_factors = [
+            f
+            for f in _FactorRegistry.list_factors()
+            if _FactorRegistry.get(f).category not in ("intraday", "northbound")
+        ]
+
+    # 跳过指定的慢因子
+    if skip_factors:
+        all_factors = [f for f in all_factors if f not in skip_factors]
+
+    core_f = all_factors
 
     if dates is None:
         con = duckdb.connect()
@@ -766,7 +780,7 @@ def run_sequential_backfill(
         todo = []
         for d in all_dates:
             fp = FACTOR_CACHE_DIR / d[:4] / d / "factors.parquet"
-            if fp.exists():
+            if not force and fp.exists():
                 try:
                     cols = set(pq.read_schema(str(fp)).names)
                     existing = len([c for c in cols if c not in ("date", "symbol")])
@@ -777,7 +791,15 @@ def run_sequential_backfill(
             todo.append(d)
         todo.reverse()
     else:
+        # 当指定日期列表时，使用 force 逻辑（不检查现有数据）
         todo = sorted(_require_iso_date(d, "dates") for d in dates)
+        if force:
+            # force 模式下，先删除已存在的文件
+            for d in todo:
+                fp = FACTOR_CACHE_DIR / d[:4] / d / "factors.parquet"
+                if fp.exists():
+                    fp.unlink()
+                    logger.info("Force removed: %s", fp)
 
     if preload_session and todo:
         base_ds = _init_data_source(str(_BACKFILL_CACHE_DIR / "market_data"))

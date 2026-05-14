@@ -35,6 +35,10 @@ def _task(task_id: str, argv: list[str], timeout: int = 600) -> Task:
     return Task(id=task_id, argv=argv, timeout=timeout)
 
 
+def _task_with_opts(task_id: str, argv: list[str], opts: AuditOptions) -> Task:
+    return Task(id=task_id, argv=argv, timeout=opts.cmd_timeout)
+
+
 # ─── command definitions ─────────────────────────────────────
 
 

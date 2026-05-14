@@ -504,6 +504,7 @@ def register(sub: argparse._SubParsersAction) -> None:
         default=None,
         help="跳过指定的因子，逗号分隔（如 mom_1y,return_max_1m）",
     )
+    pcb.add_argument("--force", action="store_true", help="强制重新计算（覆盖已有数据）")
     pcb.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
     pcb.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
     from ._backfill_cmds import _cmd_backfill_dispatch

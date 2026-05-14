@@ -50,6 +50,25 @@ VALUATION_COLS = [
 # 预加载的最大历史天数（覆盖最长 lookback 因子 550 天 + 余量）
 MAX_DAILY_LOOKBACK = 600
 
+# 无 symbol 列的宏数据方法（预加载+懒缓存，避免逐因子重复 DuckDB 查询）
+_KNOWN_MACRO_NO_SYMBOL = {
+    "get_bond_yield",
+    "get_cpi_data",
+    "get_ppi_data",
+    "get_pmi_index",
+    "get_gdp",
+    "get_foreign_trade",
+    "get_m2_supply",
+    "get_social_financing",
+    "get_shibor_rate",
+    "get_gold_price",
+    "get_crude_oil",
+    "get_currency_exchange_rate",
+    "get_macro_indicator",
+    "get_macro_series",
+    "get_industrial_production",
+}
+
 
 class SessionDataSource:
     """因子计算会话缓存层。
@@ -73,6 +92,7 @@ class SessionDataSource:
         self._valuation: dict[str, pd.DataFrame] = {}
         self._index_daily: dict[str, pd.DataFrame] = {}
         self._raw_cache: dict[str, dict[str, pd.DataFrame]] = {}
+        self._macro_cache: dict[str, pd.DataFrame] = {}
         self._industry: dict[str, dict] = {}
         self._end_date = end_date
 
@@ -100,6 +120,7 @@ class SessionDataSource:
         self._preload_valuation(symbols, lookback_start, end_date)
         self._preload_index_daily(lookback_start, end_date)
         self._preload_raw_data(symbols, end_date, fin_lookback_start)
+        self._preload_macro_data()
 
         from ..core.schemas import build_method_table_map
 
@@ -304,6 +325,7 @@ class SessionDataSource:
             if t.session_cache_enabled and t.storage_layer not in (
                 "daily",
                 "quarterly",
+                "event",
             ):
                 continue
             if t.session_cache_enabled:
@@ -338,6 +360,7 @@ class SessionDataSource:
                     flat_file=flat_file,
                     extra_where=extra_where,
                     max_retries=2,
+                    expand_symbol=True,
                 )
             except Exception as e:
                 logger.error("Failed to load %s: %s", table, e)
@@ -374,23 +397,31 @@ class SessionDataSource:
                 self._raw_cache[name][str(sym)] = g
             logger.info("  %s cached: %d symbols", name, len(self._raw_cache[name]))
 
-        # industry: meta table (small, read all at once)
-        p = f"{base}/meta/industry"
-        industry_files = sorted(
-            fp
-            for fp in self._engine.base_dir.rglob("meta/industry/**/*.parquet")
-            if fp.suffix == ".parquet"
-            and not fp.name.endswith(".tmp")
-            and "part_remaining" not in fp.name
-        )
-        if industry_files:
-            df = self._engine.query_by_paths(industry_files)
-            if not df.empty:
-                for _, r in df.iterrows():
-                    self._industry[str(r["symbol"])] = {
-                        "industry": r.get("industry_l1", ""),
-                        "industry_code": r.get("industry_code", ""),
-                    }
+    def _preload_macro_data(self):
+        """预加载无 symbol 列的宏数据表。
+
+        宏数据（bond_yield/cpi/pmi/shibor 等）没有 symbol 列，
+        _preload_raw_data 中因 `if "symbol" not in t.schema: continue` 跳过。
+        _make_reader 也不适用（需要 symbol 参数）。
+
+        改为在 __init__ 中一次加载，后续通过 _macro_cache 提供。
+        """
+        for name in _KNOWN_MACRO_NO_SYMBOL:
+            try:
+                df = getattr(self._ds, name)()
+                if df is not None and not df.empty:
+                    self._macro_cache[name] = df
+            except Exception as e:
+                logger.debug("Preload macro %s failed: %s", name, e)
+        if self._macro_cache:
+            logger.info(
+                "Cached macro data: %d tables (%.1f MB)",
+                len(self._macro_cache),
+                sum(
+                    df.memory_usage(deep=True).sum() / 1024 / 1024
+                    for df in self._macro_cache.values()
+                ),
+            )
 
     # ── 缓存读取 ──────────────────────────────────────────────────────
 
@@ -550,6 +581,27 @@ class SessionDataSource:
                 )
 
             return _reader
+
+        if name in _KNOWN_MACRO_NO_SYMBOL:
+            def _macro_reader(start_date=None, end_date=None, **kwargs):
+                df = self._macro_cache.get(name)
+                if df is not None:
+                    result = df
+                    if end_date:
+                        if isinstance(result.index, pd.DatetimeIndex):
+                            result = result[result.index <= pd.Timestamp(end_date)]
+                        elif "date" in result.columns:
+                            result = result[result["date"] <= pd.Timestamp(end_date)]
+                    if start_date:
+                        if isinstance(result.index, pd.DatetimeIndex):
+                            result = result[result.index >= pd.Timestamp(start_date)]
+                        elif "date" in result.columns:
+                            result = result[result["date"] >= pd.Timestamp(start_date)]
+                    return result
+                return getattr(self._ds, name)(
+                    start_date=start_date, end_date=end_date, **kwargs
+                )
+            return _macro_reader
 
         try:
             return getattr(self._ds, name)

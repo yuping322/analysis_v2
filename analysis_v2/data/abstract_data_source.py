@@ -2435,13 +2435,19 @@ class DataSourceContext:
 
     管理每个线程独立的数据源实例。
     - 主线程 set_data_source 时记录全局默认值
-    - 子线程首次 get 时自动创建一份全新的 AutoDataSource（非 deepcopy）
+    - 子线程首次 get 时自动创建 SessionDataSource（懒加载工厂）
     - 子线程随后可通过 set 切换自己的数据源，互不干扰
+
+    懒加载工厂：
+    - 通过 set_session_factory() 设置 factory 函数
+    - factory 返回 (base_ds, symbols, end_date) 元组
+    - SessionDataSource 由工厂内部自动创建并缓存
     """
 
     _global_default: AbstractDataSource | None = None
     _global_lock = threading.Lock()
     _local = threading.local()
+    _default_session_factory: Callable[[], tuple[AbstractDataSource, list[str], str]] | None = None
 
     @classmethod
     def set_data_source(cls, data_source: AbstractDataSource) -> None:
@@ -2453,7 +2459,14 @@ class DataSourceContext:
 
     @classmethod
     def get_data_source(cls) -> AbstractDataSource:
-        """获取当前线程的数据源实例。"""
+        """获取当前线程的数据源实例。
+
+        优先级：
+        1. 当前线程已设置的数据源
+        2. 全局默认值（主线程 set 后被子线程继承）
+        3. 懒加载 SessionDataSource（通过 set_session_factory 设置工厂）
+        4. 回退 AutoDataSource（无工厂时的兼容路径）
+        """
         ds = getattr(cls._local, "_data_source", None)
         if ds is not None:
             return ds
@@ -2463,6 +2476,14 @@ class DataSourceContext:
         if g_ds is not None:
             cls._local._data_source = g_ds
             return cls._local._data_source
+        # 懒加载 SessionDataSource（通过工厂自动创建）
+        if cls._default_session_factory is not None:
+            from .session_cache import SessionDataSource
+            base_ds, symbols, end_date = cls._default_session_factory()
+            cls._local._data_source = SessionDataSource(base_ds, symbols, end_date=end_date)
+            with cls._global_lock:
+                cls._global_default = cls._local._data_source
+            return cls._local._data_source
         # 无默认源时自动创建 AutoDataSource（路由多源，支持 merge 模式）
         from .router import AutoDataSource
 
@@ -2470,6 +2491,24 @@ class DataSourceContext:
         with cls._global_lock:
             cls._global_default = cls._local._data_source
         return cls._local._data_source
+
+    @classmethod
+    def set_session_factory(
+        cls,
+        factory: Callable[[], tuple[AbstractDataSource, list[str], str]] | None,
+    ) -> None:
+        """设置 SessionDataSource 懒加载工厂。
+
+        factory 应返回 (base_ds, symbols, end_date) 元组，
+        SessionDataSource(base_ds, symbols, end_date=date) 由工厂内部创建。
+
+        用法:
+            DataSourceContext.set_session_factory(my_factory)
+
+        设置后，首次调用 get_data_source() 且无已设数据源时，
+        会通过 factory 自动创建 SessionDataSource 并缓存。
+        """
+        cls._default_session_factory = factory
 
     @classmethod
     def reset(cls) -> None:
@@ -2523,3 +2562,18 @@ class DataSourceContext:
                 cls.set_data_source(original)
             else:
                 cls.reset()
+
+
+def _default_session_factory_impl() -> tuple[AbstractDataSource, list[str], str]:
+    """默认懒加载工厂：使用 commercial symbols + 今日日期."""
+    from .storage import StorageDataSource
+    from ..core.symbols import get_commercial_symbols
+
+    base_ds = StorageDataSource()
+    symbols = get_commercial_symbols()
+    end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
+    return base_ds, symbols, end_date
+
+
+# 自动初始化默认工厂
+DataSourceContext.set_session_factory(_default_session_factory_impl)

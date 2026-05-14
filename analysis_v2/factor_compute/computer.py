@@ -489,7 +489,7 @@ class FactorComputer:
         self._qlib_loaded = False
 
         self.factor_names = (
-            get_dynamic_factors(exclude_categories={"intraday"})
+            get_dynamic_factors(exclude_categories={"intraday", "northbound"})
             if factor_names is None
             else factor_names
         )
@@ -747,7 +747,7 @@ class FactorComputer:
                     symbols=symbols,
                     end_date=date,
                     count=self.lookback_days,
-                    serial=True,
+                    serial=False,
                 )
                 individual_result = self._merge_results(results, date, symbols)
             except Exception as e:
@@ -795,7 +795,7 @@ class FactorComputer:
 
         pp_status = {}
         if not merged.empty:
-            pp_status = self._apply_postprocess(merged, symbols, date)
+            pp_status, merged = self._apply_postprocess(merged, symbols, date)
 
         # 过滤全空列：避免将 all-NaN 的因子列写入存储层
         if not merged.empty:
@@ -967,15 +967,27 @@ class FactorComputer:
             compute_zscore,
         )
 
+        # ── 导入 numba 加速的 group rolling 函数 ──
+        from ._group_rolling import (
+            rolling_mean as _rm,
+            rolling_std as _rs,
+            rolling_sum as _rsum,
+            rolling_ewm as _rewm,
+            rolling_ewm_alpha as _rewm_a,
+            rolling_min as _rmin,
+            rolling_max as _rmax,
+            rolling_var as _rvar,
+            rolling_skew as _rskew,
+            rolling_kurt as _rkurt,
+            rolling_rank as _rrank,
+            pct_change as _rpct,
+            shift as _rshift,
+        )
+
         result = _BatchCollector(daily[["date", "symbol"]].copy())
 
-        # ── Pre-compute frequently used groupby objects ──
-        grp = daily.groupby("symbol")
-        grp_close = grp["close"]
-        grp_high = grp["high"]
-        grp_low = grp["low"]
-        grp_volume = grp["volume"]
-        grp_amount = grp["amount"]
+        # ── Pre-compute: group labels for numba accelerated operations ──
+        _g = daily["symbol"]
 
         # MA
         ma_windows = [5, 10, 20, 60, 120]
@@ -1027,15 +1039,11 @@ class FactorComputer:
             h = df["high"]
             low = df["low"]
             c = df["close"]
-            prev_c = c.groupby(df["symbol"]).shift(1)
+            prev_c = _rshift(c, df["symbol"], 1)
             tr = pd.concat(
                 [(h - low).abs(), (h - prev_c).abs(), (low - prev_c).abs()], axis=1
             ).max(axis=1)
-            return tr.groupby(df["symbol"]).transform(
-                lambda x: x.ewm(
-                    alpha=1 / window, adjust=False, min_periods=window
-                ).mean()
-            )
+            return _rewm_a(tr, df["symbol"], alpha=1.0 / window, min_periods=window)
 
         for w, name in [(14, "ATR14_raw"), (6, "ATR6_raw")]:
             result[name] = _atr_raw_transform(daily, w)
@@ -1107,14 +1115,8 @@ class FactorComputer:
 
         # Volume MA
         for w in [5, 10, 20]:
-            vol_ma = daily.groupby("symbol")["volume"].transform(
-                lambda x, ww=w: x.rolling(ww, min_periods=1).mean()
-            )
-            result[f"vol_ma_{w}"] = vol_ma
-            amt_ma = daily.groupby("symbol")["amount"].transform(
-                lambda x, ww=w: x.rolling(ww, min_periods=1).mean()
-            )
-            result[f"amount_ma_{w}"] = amt_ma
+            result[f"vol_ma_{w}"] = _rm(daily["volume"], _g, w, 1)
+            result[f"amount_ma_{w}"] = _rm(daily["amount"], _g, w, 1)
 
         # ── Volatility / Risk ──
         pk_df = compute_parkinson_volatility(daily, window=20)
@@ -1152,71 +1154,40 @@ class FactorComputer:
 
         # ── Volume: rolling mean of vol_base (commercial standard VOL5～VOL240)
         for w in [5, 10, 20, 60, 120, 240]:
-            result[f"vol_{w}"] = _vol_base.groupby(daily["symbol"]).transform(
-                lambda x, ww=w: x.rolling(ww, min_periods=1).mean()
-            )
+            result[f"vol_{w}"] = _rm(_vol_base, _g, w, 1)
 
         # ── DAVOL ── VOL_w / VOL120 (volume-based, commercial standard)
-        vol_ma_120 = (
-            _vol_base.groupby(daily["symbol"])
-            .transform(lambda x: x.rolling(120, min_periods=1).mean())
-            .replace(0, np.nan)
-        )
+        vol_ma_120 = _rm(_vol_base, _g, 120, 1).replace(0, np.nan)
         for w in [5, 10, 20]:
             result[f"davol_{w}"] = (
-                result.get(
-                    f"vol_{w}",
-                    _vol_base.groupby(daily["symbol"]).transform(
-                        lambda x, ww=w: x.rolling(ww, min_periods=1).mean()
-                    ),
-                )
-                / vol_ma_120
+                result.get(f"vol_{w}", _rm(_vol_base, _g, w, 1)) / vol_ma_120
             )
 
         # ── VSTD ── (turnover_rate-based, matching FactorRegistry path)
         for w in [10, 20]:
-            result[f"vstd_{w}"] = _vol_base.groupby(daily["symbol"]).transform(
-                lambda x, ww=w: x.rolling(ww, min_periods=2).std()
-            )
+            result[f"vstd_{w}"] = _rs(_vol_base, _g, w, 2)
 
         # ── VROC ── (volume/turnover-based, matching commercial)
         for w in [6, 12]:
-            shifted = _vol_base.groupby(daily["symbol"]).transform(
-                lambda x, ww=w: x.shift(ww - 1)
-            )
-            shifted = shifted.replace(0, np.nan)
+            shifted = _rshift(_vol_base, _g, w - 1).replace(0, np.nan)
             result[f"vroc_{w}"] = (_vol_base - shifted) / shifted * 100
 
         # ── VEMA ── (turnover_rate-based, matching FactorRegistry path)
         for w in [5, 10, 12, 26]:
-            result[f"vema_{w}"] = _vol_base.groupby(daily["symbol"]).transform(
-                lambda x, ww=w: x.ewm(span=ww, adjust=False).mean()
-            )
+            result[f"vema_{w}"] = _rewm(_vol_base, _g, w, 1)
 
         # ── VOSC ── (turnover_rate based, matching commercial standard)
-        v12 = _vol_base.groupby(daily["symbol"]).transform(
-            lambda x: x.ewm(span=12, adjust=False).mean()
-        )
-        v26 = (
-            _vol_base.groupby(daily["symbol"])
-            .transform(lambda x: x.ewm(span=26, adjust=False).mean())
-            .replace(0, np.nan)
-        )
+        v12 = _rewm(_vol_base, _g, 12, 1)
+        v26 = _rewm(_vol_base, _g, 26, 1).replace(0, np.nan)
         result["vosc"] = (v12 - v26) / v26 * 100
 
         # ── TVMA / TVSTD ──
         for w in [6, 20]:
-            result[f"tvma_{w}"] = daily.groupby("symbol")["amount"].transform(
-                lambda x, ww=w: x.rolling(ww, min_periods=1).mean()
-            )
-            result[f"tvstd_{w}"] = daily.groupby("symbol")["amount"].transform(
-                lambda x, ww=w: x.rolling(ww, min_periods=2).std()
-            )
+            result[f"tvma_{w}"] = _rm(daily["amount"], _g, w, 1)
+            result[f"tvstd_{w}"] = _rs(daily["amount"], _g, w, 2)
 
         # ── Money Flow ── (rolling SUM of amount, commercial standard)
-        result["money_flow_20"] = daily.groupby("symbol")["amount"].transform(
-            lambda x: x.rolling(20, min_periods=1).sum()
-        )
+        result["money_flow_20"] = _rsum(daily["amount"], _g, 20, 1)
 
         # ── CCI ──
         from ..factors.batch_compute import compute_cci as _batch_cci
@@ -1233,85 +1204,48 @@ class FactorComputer:
                     result[target_col] = cci_df.iloc[:, 0]
 
         # ── Williams %R (14) ──
-        grp = daily.groupby("symbol")
-        hh = grp["high"].transform(lambda x: x.rolling(14, min_periods=14).max())
-        ll = grp["low"].transform(lambda x: x.rolling(14, min_periods=14).min())
+        hh = _rmax(daily["high"], _g, 14, 14)
+        ll = _rmin(daily["low"], _g, 14, 14)
         result["willr_14"] = (hh - daily["close"]) / (hh - ll).replace(0, np.nan) * -100
 
         # ── MFI (Money Flow Index, 14) ──
         tp = (daily["high"] + daily["low"] + daily["close"]) / 3
         mf = tp * daily["volume"]
-        tp_diff = tp.groupby(daily["symbol"]).diff()
-        pmf = (
-            mf.where(tp_diff > 0, 0)
-            .groupby(daily["symbol"])
-            .transform(lambda x: x.rolling(14, min_periods=14).sum())
-        )
-        nmf = (
-            mf.where(tp_diff < 0, 0)
-            .groupby(daily["symbol"])
-            .transform(lambda x: x.rolling(14, min_periods=14).sum())
-        )
+        tp_diff = _rshift(tp, _g, 1).rsub(tp)
+        pmf = _rsum(mf.where(tp_diff > 0, 0), _g, 14, 14)
+        nmf = _rsum(mf.where(tp_diff < 0, 0), _g, 14, 14)
         result["mfi_14"] = 100 - (100 / (1 + pmf / nmf.replace(0, np.nan)))
 
         # ── AR / BR / ARBR ──
-        ho_sum = (
-            (daily["high"] - daily["open"])
-            .groupby(daily["symbol"])
-            .transform(lambda x: x.rolling(26, min_periods=1).sum())
-        )
-        ol_sum = (
-            (daily["open"] - daily["low"])
-            .groupby(daily["symbol"])
-            .transform(lambda x: x.rolling(26, min_periods=1).sum())
-            .replace(0, np.nan)
-        )
+        ho_sum = _rsum(daily["high"] - daily["open"], _g, 26, 1)
+        ol_sum = _rsum(daily["open"] - daily["low"], _g, 26, 1).replace(0, np.nan)
         result["ar"] = ho_sum / ol_sum * 100
 
-        prev_close = daily.groupby("symbol")["close"].shift(1)
+        prev_close = _rshift(daily["close"], _g, 1)
         hc = daily["high"] - prev_close
         lc = prev_close - daily["low"]
-        br_num = hc.groupby(daily["symbol"]).transform(
-            lambda x: x.rolling(26, min_periods=1).sum()
-        )
-        br_den = (
-            lc.groupby(daily["symbol"])
-            .transform(lambda x: x.rolling(26, min_periods=1).sum())
-            .replace(0, np.nan)
-        )
+        br_num = _rsum(hc, _g, 26, 1)
+        br_den = _rsum(lc, _g, 26, 1).replace(0, np.nan)
         result["br"] = br_num / br_den * 100
         result["arbr"] = result["ar"] - result["br"]
 
         # ── PSY ──
-        result["psy"] = daily.groupby("symbol")["close"].transform(
-            lambda x: x.diff().gt(0).rolling(12, min_periods=1).sum() / 12 * 100
-        )
+        _psy_diff = (_rshift(daily["close"], _g, 1)).rsub(daily["close"])
+        result["psy"] = _rsum((_psy_diff > 0).astype(float), _g, 12, 1) / 12 * 100
 
         # ── VR ──
-        daily["_vr_up"] = daily["volume"].where(daily["close"].diff() > 0, 0)
-        daily["_vr_down"] = daily["volume"].where(daily["close"].diff() < 0, 0)
-        vup = daily.groupby("symbol")["_vr_up"].transform(
-            lambda x: x.rolling(26, min_periods=1).sum()
-        )
-        vdn = daily.groupby("symbol")["_vr_down"].transform(
-            lambda x: x.rolling(26, min_periods=1).sum()
-        )
+        _close_diff = (_rshift(daily["close"], _g, 1)).rsub(daily["close"])
+        vup = _rsum(daily["volume"].where(_close_diff > 0, 0), _g, 26, 1)
+        vdn = _rsum(daily["volume"].where(_close_diff < 0, 0), _g, 26, 1)
         result["vr"] = vup / vdn.replace(0, np.nan) * 100
-        del daily["_vr_up"], daily["_vr_down"]
 
         # ── WVAD / MAWVAD ── SUM((C-O)/(H-L)*v, 6) rolling
         cr = (daily["close"] - daily["open"]) / daily["high"].sub(daily["low"]).replace(
             0, np.nan
         )
-        wvad = (
-            (cr * daily["volume"])
-            .groupby(daily["symbol"])
-            .transform(lambda x: x.rolling(6, min_periods=1).sum())
-        )
+        wvad = _rsum(cr * daily["volume"], _g, 6, 1)
         result["wvad"] = wvad
-        result["mawvad"] = wvad.groupby(daily["symbol"]).transform(
-            lambda x: x.rolling(6, min_periods=1).mean()
-        )
+        result["mawvad"] = _rm(wvad, _g, 6, 1)
 
         # ── VDIFF / VDEA / VMACD ──
         vema12 = (
@@ -1326,209 +1260,126 @@ class FactorComputer:
         )
         vdiff = vema12 - vema26
         result["vdiff"] = vdiff.values
-        result["vdea"] = (
-            vdiff.groupby(daily["symbol"])
-            .transform(lambda x: x.ewm(span=9, adjust=False).mean())
-            .values
-        )
+        vdea = _rewm(vdiff, _g, 9, 1)
+        result["vdea"] = vdea.values
         result["vmacd"] = (vdiff - result["vdea"].values).values
 
         # ── Amount Ratio / Volume Ratio ──
-        result["amount_ratio"] = daily["amount"] / daily.groupby("symbol")[
-            "amount"
-        ].transform(lambda x: x.rolling(5, min_periods=1).mean()).replace(0, np.nan)
-        result["vol_ratio"] = daily["volume"] / daily.groupby("symbol")[
-            "volume"
-        ].transform(lambda x: x.rolling(5, min_periods=1).mean()).replace(0, np.nan)
+        result["amount_ratio"] = daily["amount"] / _rm(daily["amount"], _g, 5, 1).replace(
+            0, np.nan
+        )
+        result["vol_ratio"] = daily["volume"] / _rm(daily["volume"], _g, 5, 1).replace(
+            0, np.nan
+        )
 
         # ── Bear/Bull Power (ratio to close, matching commercial) ──
-        ema13 = daily.groupby("symbol")["close"].transform(
-            lambda x: x.ewm(span=13, adjust=False).mean()
-        )
+        ema13 = _rewm(daily["close"], _g, 13, 1)
         result["bull_power_raw"] = daily["high"] - ema13
         result["bear_power_raw"] = daily["low"] - ema13
         result["bull_power"] = (daily["high"] - ema13) / daily["close"]
         result["bear_power"] = (daily["low"] - ema13) / daily["close"]
 
         # ── CR20 / BBIC ──
-        prev_mid = (
-            daily.groupby("symbol")["high"].transform(lambda x: x.shift(1))
-            + daily.groupby("symbol")["low"].transform(lambda x: x.shift(1))
-        ) / 2
+        prev_mid = (_rshift(daily["high"], _g, 1) + _rshift(daily["low"], _g, 1)) / 2
         rise = (daily["high"] - prev_mid).clip(lower=0)
         fall = (prev_mid - daily["low"]).clip(lower=0)
-        rise_sum = rise.groupby(daily["symbol"]).transform(
-            lambda x: x.rolling(20).sum()
-        )
-        fall_sum = (
-            fall.groupby(daily["symbol"])
-            .transform(lambda x: x.rolling(20).sum())
-            .replace(0, np.nan)
-        )
+        rise_sum = _rsum(rise, _g, 20, 20)
+        fall_sum = _rsum(fall, _g, 20, 20).replace(0, np.nan)
         result["cr_20"] = rise_sum / fall_sum * 100
         # BBIC = BBI/close = (MA3+MA6+MA12+MA24)/4/close (commercial standard)
-        ma3 = daily.groupby("symbol")["close"].transform(
-            lambda x: x.rolling(3, min_periods=3).mean()
-        )
-        ma6 = daily.groupby("symbol")["close"].transform(
-            lambda x: x.rolling(6, min_periods=6).mean()
-        )
-        ma12 = daily.groupby("symbol")["close"].transform(
-            lambda x: x.rolling(12, min_periods=12).mean()
-        )
-        ma24 = daily.groupby("symbol")["close"].transform(
-            lambda x: x.rolling(24, min_periods=24).mean()
-        )
+        ma3 = _rm(daily["close"], _g, 3, 3)
+        ma6 = _rm(daily["close"], _g, 6, 6)
+        ma12 = _rm(daily["close"], _g, 12, 12)
+        ma24 = _rm(daily["close"], _g, 24, 24)
         bbi = (ma3 + ma6 + ma12 + ma24) / 4
         result["bbic"] = bbi / daily["close"]
 
-        # ── PLRC ── (normalized linear regression slope: polyfit(t,close/mean(close),N).slope)
+        # ── PLRC ── (normalized linear regression slope: fully vectorized, no rolling.apply)
         for w in [6, 12, 24]:
-
-            def _plrc_norm(col, ww=w):
-                def _norm_slope(x):
-                    if len(x) < ww:
-                        return np.nan
-                    mean_x = np.mean(x)
-                    if np.abs(mean_x) < 1e-10:
-                        return np.nan
-                    y = x / mean_x
-                    return np.polyfit(np.arange(len(y)), y, 1)[0]
-
-                return col.rolling(ww, min_periods=ww).apply(_norm_slope, raw=True)
-
-            result[f"plrc_{w}"] = daily.groupby("symbol")["close"].transform(_plrc_norm)
+            x_arr = np.arange(w, dtype=np.float64)
+            x_mean = x_arr.mean()
+            x_centered = x_arr - x_mean
+            denom = np.dot(x_centered, x_centered)
+            rolling_mean = _rm(daily["close"], _g, w, w)
+            # dot(x_centered, y) via shifted close values
+            rolling_dot = pd.Series(0.0, index=daily.index, dtype=np.float64)
+            for k in range(w):
+                shifted = _rshift(daily["close"], _g, w - 1 - k)
+                rolling_dot = rolling_dot + x_centered[k] * shifted
+            result[f"plrc_{w}"] = rolling_dot / rolling_mean.replace(0, np.nan) / denom
 
         # ── TRIX ──
         for w in [5, 10, 15, 20]:
-
-            def _trix_transform(col, ww=w):
-                e1 = col.ewm(span=ww, adjust=False).mean()
-                e2 = e1.ewm(span=ww, adjust=False).mean()
-                e3 = e2.ewm(span=ww, adjust=False).mean()
-                return (e3 - e3.shift(1)) / e3.shift(1) * 100
-
-            result[f"trix_{w}"] = daily.groupby("symbol")["close"].transform(
-                _trix_transform
-            )
+            e1 = _rewm(daily["close"], _g, w, 1)
+            e2 = _rewm(e1, _g, w, 1)
+            e3 = _rewm(e2, _g, w, 1)
+            e3_shifted = _rshift(e3, _g, 1).replace(0, np.nan)
+            result[f"trix_{w}"] = (e3 - _rshift(e3, _g, 1)) / e3_shifted * 100
 
         # ── Price 1M / 3M / 1Y ──
-        # Price1M = C/SMA(C,21)-1, Price3M = C/SMA(C,63)-1, Price1Y = C/SMA(C,250)-1
         for d, name in [(21, "price_1m"), (63, "price_3m")]:
-            sma = daily.groupby("symbol")["close"].transform(
-                lambda x, dd=d: x.rolling(dd, min_periods=dd).mean()
-            )
+            sma = _rm(daily["close"], _g, d, d)
             result[name] = daily["close"] / sma - 1
-        sma_250 = daily.groupby("symbol")["close"].transform(
-            lambda x: x.rolling(250, min_periods=250).mean()
-        )
+        sma_250 = _rm(daily["close"], _g, 250, 250)
         result["price_1y"] = daily["close"] / sma_250 - 1
 
         # ── Single Day VPT (single-day, matching commercial) ──
-        grp_vpt = daily.groupby("symbol")
-        _pc = grp_vpt["close"].transform(lambda x: x.pct_change().fillna(0))
+        _pc = _rpct(daily["close"], _g, 1).fillna(0)
         _vpt_single = _pc * daily["volume"]
         result["single_day_vpt"] = _vpt_single
-        result["single_day_vpt_6"] = _vpt_single.groupby(daily["symbol"]).transform(
-            lambda x: x.rolling(6, min_periods=1).mean()
-        )
-        result["single_day_vpt_12"] = _vpt_single.groupby(daily["symbol"]).transform(
-            lambda x: x.rolling(12, min_periods=1).mean()
-        )
+        result["single_day_vpt_6"] = _rm(_vpt_single, _g, 6, 1)
+        result["single_day_vpt_12"] = _rm(_vpt_single, _g, 12, 1)
 
         # ── Rank 1M ── 1 - pct_rank(ret_21), cross-sectional percentile rank
-        ret_21 = daily.groupby("symbol")["close"].transform(
-            lambda x: x / x.shift(21) - 1
-        )
+        ret_21 = _rshift(daily["close"], _g, 21).rdiv(daily["close"]) - 1
         result["rank_1m"] = 1.0 - ret_21.groupby(daily["date"]).transform(
             lambda x: x.rank(pct=True, na_option="bottom")
         )
 
         # ── EMAC ── EMA / close (commercial standard: ratio of EMA to current price)
         for w in [5, 10, 12, 20, 26, 60, 120]:
-            ema_val = daily.groupby("symbol")["close"].transform(
-                lambda x, ww=w: x.ewm(span=ww, adjust=False).mean()
-            )
+            ema_val = _rewm(daily["close"], _g, w, 1)
             result[f"emac_{w}"] = ema_val / daily["close"]
 
         # ── MACDC ── (MACD histogram / close, commercial standard)
-        ema12 = daily.groupby("symbol")["close"].transform(
-            lambda x: x.ewm(span=12, adjust=False).mean()
-        )
-        ema26 = daily.groupby("symbol")["close"].transform(
-            lambda x: x.ewm(span=26, adjust=False).mean()
-        )
+        ema12 = _rewm(daily["close"], _g, 12, 1)
+        ema26 = _rewm(daily["close"], _g, 26, 1)
         dif = ema12 - ema26
-        dea = dif.groupby(daily["symbol"]).transform(
-            lambda x: x.ewm(span=9, adjust=False).mean()
-        )
+        dea = _rewm(dif, _g, 9, 1)
         result["macdc"] = (dif - dea) * 2 / daily["close"].replace(0, np.nan)
 
         # ── Mass Index ── SUM(EMA(HL,9)/EMA(EMA(HL,9),9), 25)
         hl = daily["high"] - daily["low"]
-        hl_grp = hl.groupby(daily["symbol"])
-        ema1 = hl_grp.transform(lambda x: x.ewm(span=9, adjust=False).mean())
-        ema2 = (
-            ema1.groupby(daily["symbol"])
-            .transform(lambda x: x.ewm(span=9, adjust=False).mean())
-            .replace(0, np.nan)
-        )
-        result["mass"] = (
-            (ema1 / ema2)
-            .groupby(daily["symbol"])
-            .transform(lambda x: x.rolling(25, min_periods=1).sum())
-        )
+        ema1 = _rewm(hl, _g, 9, 1)
+        ema2 = _rewm(ema1, _g, 9, 1).replace(0, np.nan)
+        result["mass"] = _rsum(ema1 / ema2, _g, 25, 1)
 
         # ── Statistics (Sharpe, Variance, Skewness, Kurtosis) ──
-        _ret = daily.groupby("symbol")["close"].transform(lambda x: x.pct_change())
+        _ret = _rpct(daily["close"], _g, 1)
         _rf_daily = 0.03 / 252
         for w in [20, 60, 120]:
-            grp_w = _ret.groupby(daily["symbol"])
-            result[f"sharpe_ratio_{w}"] = grp_w.transform(
-                lambda x, ww=w: (
-                    (x.rolling(ww, min_periods=2).mean() - _rf_daily)
-                    / x.rolling(ww, min_periods=2).std().replace(0, np.nan)
-                )
-                * np.sqrt(252)
-            )
-            result[f"variance_{w}"] = grp_w.transform(
-                lambda x, ww=w: x.rolling(ww, min_periods=2).var() * 252
-            )
-            result[f"skewness_{w}"] = grp_w.transform(
-                lambda x, ww=w: x.rolling(ww, min_periods=5).skew()
-            )
-            result[f"kurtosis_{w}"] = grp_w.transform(
-                lambda x, ww=w: x.rolling(ww, min_periods=5).kurt()
-            )
-
+            mean_ret = _rm(_ret, _g, w, 2)
+            std_ret = _rs(_ret, _g, w, 2)
+            result[f"sharpe_ratio_{w}"] = (mean_ret - _rf_daily) / std_ret.replace(
+                0, np.nan
+            ) * np.sqrt(252)
+            result[f"variance_{w}"] = _rvar(_ret, _g, w, 2).fillna(0) * 252
+            result[f"skewness_{w}"] = _rskew(_ret, _g, w, 5)
+            result[f"kurtosis_{w}"] = _rkurt(_ret, _g, w, 5)
         # ── Momentum (Barra: lag=21, halflife=126) ──
-        _log_ret = daily.groupby("symbol")["close"].transform(
-            lambda x: np.log(x / x.shift(1))
-        )
-        _lagged_ret = _log_ret.groupby(daily["symbol"]).transform(lambda x: x.shift(21))
-        result["momentum"] = _lagged_ret.groupby(daily["symbol"]).transform(
-            lambda x: x.ewm(halflife=126).mean()
-        )
+        _log_ret = np.log(daily["close"] / _rshift(daily["close"], _g, 1))
+        _lagged_ret = _rshift(_log_ret, _g, 21)
+        _hl_alpha = 1.0 - np.exp(np.log(0.5) / 126.0)
+        result["momentum"] = _rewm_a(_lagged_ret, _g, alpha=_hl_alpha, min_periods=1)
 
         # ── Cumulative Range ── mean((H-L)/prev_close, 120)
-        prev_close = (
-            daily.groupby("symbol")["close"]
-            .transform(lambda x: x.shift(1))
-            .replace(0, np.nan)
-        )
+        prev_close = _rshift(daily["close"], _g, 1).replace(0, np.nan)
         daily_range = (daily["high"] - daily["low"]) / prev_close
-        result["cumulative_range"] = daily_range.groupby(daily["symbol"]).transform(
-            lambda x: x.rolling(120, min_periods=1).mean()
-        )
+        result["cumulative_range"] = _rm(daily_range, _g, 120, 1)
 
         # ── Historical Sigma ──
-        def _hist_sigma_transform(col):
-            ret = col.pct_change()
-            return ret.rolling(252, min_periods=2).std() * np.sqrt(252)
-
-        result["historical_sigma"] = daily.groupby("symbol")["close"].transform(
-            _hist_sigma_transform
-        )
+        _hist_ret = _rpct(daily["close"], _g, 1)
+        result["historical_sigma"] = _rs(_hist_ret, _g, 252, 2) * np.sqrt(252)
 
         # ── Fifty-two week close rank ──
 
@@ -1680,9 +1531,7 @@ class FactorComputer:
                 result[f"sortino_ratio_{w}"] = sr_df[f"sortino_ratio_{w}"]
 
         # ── Extended Volume / Turnover factors ──
-        result["vstd_6"] = daily.groupby("symbol")["volume"].transform(
-            lambda x: x.rolling(6, min_periods=2).std()
-        )
+        result["vstd_6"] = _rs(daily["volume"], _g, 6, 2)
         roc10_df = compute_roc(daily, window=10)
         if "roc_10" in roc10_df.columns:
             result["roc_10"] = roc10_df["roc_10"]
@@ -1692,58 +1541,37 @@ class FactorComputer:
                 result[f"bias_{w}"] = bias_df[f"bias_{w}"]
 
         # ── Fifty-two week close rank (percentile rank, inverted) ──
-        result["fifty_two_week_close_rank"] = 1 - daily.groupby("symbol")[
-            "close"
-        ].transform(lambda x: x.rolling(252, min_periods=1).rank(pct=True))
-        result["volume_1m"] = daily.groupby("symbol")["volume"].transform(
-            lambda x: x.rolling(21, min_periods=1).sum()
-        )
+        result["fifty_two_week_close_rank"] = 1.0 - _rrank(daily["close"], _g, 252, 1)
+        result["volume_1m"] = _rsum(daily["volume"], _g, 21, 1)
 
         # ── Turnover-based averages ──
-        # _tr chain: turnover_rate(%) → turnover(decimal→%) → volume/outstanding_share(%) → volume(股)
         if "turnover_rate" in daily.columns and daily["turnover_rate"].notna().any():
-            daily["_tr"] = daily["turnover_rate"]
+            _tr = daily["turnover_rate"]
         elif "turnover" in daily.columns:
-            daily["_tr"] = daily["turnover"] * 100
+            _tr = daily["turnover"] * 100
         elif "outstanding_share" in daily.columns:
             os_safe = daily["outstanding_share"].replace(0, np.nan)
-            daily["_tr"] = daily["volume"] / os_safe * 100
+            _tr = daily["volume"] / os_safe * 100
         else:
-            # fallback: volume(股) is not a valid turnover_rate proxy;
-            # only reached when turnover_rate/turnover/outstanding_share all unavailable
-            daily["_tr"] = daily["volume"]
+            _tr = daily["volume"]
         for w, name in [
             (20, "average_turnover_20d"),
             (60, "average_turnover_60d"),
             (120, "average_turnover_120d"),
         ]:
-            result[name] = daily.groupby("symbol")["_tr"].transform(
-                lambda x, ww=w: x.rolling(ww, min_periods=1).mean()
-            )
-        result["turnover_volatility"] = daily.groupby("symbol")["_tr"].transform(
-            lambda x: x.rolling(20, min_periods=2).std()
-        )
-        result["average_share_turnover_annual"] = daily.groupby("symbol")[
-            "_tr"
-        ].transform(lambda x: x.rolling(252, min_periods=1).mean())
-        result["share_turnover_monthly"] = daily.groupby("symbol")["_tr"].transform(
-            lambda x: x.rolling(21, min_periods=1).mean()
-        )
-        result["average_share_turnover_quarterly"] = daily.groupby("symbol")[
-            "_tr"
-        ].transform(lambda x: x.rolling(60, min_periods=1).mean())
+            result[name] = _rm(_tr, _g, w, 1)
+        result["turnover_volatility"] = _rs(_tr, _g, 20, 2)
+        result["average_share_turnover_annual"] = _rm(_tr, _g, 252, 1)
+        result["share_turnover_monthly"] = _rm(_tr, _g, 21, 1)
+        result["average_share_turnover_quarterly"] = _rm(_tr, _g, 60, 1)
 
         # ── MAC ratio: MA/close (commercial standard) ──
         for w in [5, 10, 20, 60, 120]:
-            ma_val = daily.groupby("symbol")["close"].transform(
-                lambda x, ww=w: x.rolling(ww, min_periods=ww).mean()
-            )
+            ma_val = _rm(daily["close"], _g, w, w)
             result[f"MAC{w}"] = ma_val / daily["close"]
 
         # ── GS Quant factors (fast vectorized, avoid rolling.apply) ──
-        _ret_grp = daily.groupby("symbol")["close"].transform(
-            lambda x: x.pct_change().fillna(0)
-        )
+        _ret_grp = _rpct(daily["close"], _g, 1).fillna(0)
         for _w, _nm in [
             (20, "gs_volatility"),
             (20, "gs_rolling_volatility"),
@@ -1751,49 +1579,28 @@ class FactorComputer:
             (60, "gs_rolling_sortino"),
             (20, "gs_downside_deviation"),
         ]:
-            _std = _ret_grp.groupby(daily["symbol"]).transform(
-                lambda x, ww=_w: x.rolling(ww, min_periods=2).std()
-            )
+            _std = _rs(_ret_grp, _g, _w, 2)
             if "sharpe" in _nm:
-                _mn = _ret_grp.groupby(daily["symbol"]).transform(
-                    lambda x, ww=_w: x.rolling(ww, min_periods=ww).mean()
-                )
-                result[_nm] = (
-                    (_mn - 0.03 / 252) / _std.replace(0, np.nan) * np.sqrt(252)
-                )
+                _mn = _rm(_ret_grp, _g, _w, _w)
+                result[_nm] = (_mn - 0.03 / 252) / _std.replace(0, np.nan) * np.sqrt(252)
             elif "sortino" in _nm:
                 _dn_ret = _ret_grp.clip(upper=0)
-                _dn_std = (_dn_ret**2).groupby(daily["symbol"]).transform(
-                    lambda x, ww=_w: x.rolling(ww, min_periods=2).mean()
-                ) ** 0.5
-                _mn = _ret_grp.groupby(daily["symbol"]).transform(
-                    lambda x, ww=_w: x.rolling(ww, min_periods=ww).mean()
-                )
-                result[_nm] = (
-                    (_mn - 0.03 / 252) / _dn_std.replace(0, np.nan) * np.sqrt(252)
-                )
+                _dn_std = np.sqrt(_rm(_dn_ret**2, _g, _w, 2))
+                _mn = _rm(_ret_grp, _g, _w, _w)
+                result[_nm] = (_mn - 0.03 / 252) / _dn_std.replace(0, np.nan) * np.sqrt(252)
             elif "downside" in _nm:
-                result[_nm] = (_ret_grp.clip(upper=0) ** 2).groupby(
-                    daily["symbol"]
-                ).transform(lambda x, ww=_w: x.rolling(ww, min_periods=2).mean()) ** 0.5
+                result[_nm] = np.sqrt(_rm(_ret_grp.clip(upper=0) ** 2, _g, _w, 2))
             else:
                 result[_nm] = _std * np.sqrt(252)
-        result["gs_rolling_returns"] = _ret_grp.groupby(daily["symbol"]).transform(
-            lambda x: x.rolling(20, min_periods=5).mean()
-        )
-        _close_grp = daily.set_index("date").groupby("symbol")["close"]
-        result["gs_max_drawdown"] = daily.groupby("symbol")["close"].transform(
+        result["gs_rolling_returns"] = _rm(_ret_grp, _g, 20, 5)
+        # gs_max_drawdown & gs_drawdown_series need expanding/cummax — use local groupby
+        _gs_group = daily.groupby("symbol")["close"]
+        result["gs_max_drawdown"] = _gs_group.transform(
             lambda x: (x / x.expanding().max() - 1).rolling(252, min_periods=20).min()
         )
-        result["gs_cumulative_returns"] = daily.groupby("symbol")["close"].transform(
-            lambda x: x / x.shift(20) - 1
-        )
-        result["gs_cagr"] = daily.groupby("symbol")["close"].transform(
-            lambda x: (x / x.shift(252)) - 1
-        )
-        result["gs_drawdown_series"] = daily.groupby("symbol")["close"].transform(
-            lambda x: x / x.cummax() - 1
-        )
+        result["gs_cumulative_returns"] = daily["close"] / _rshift(daily["close"], _g, 20) - 1
+        result["gs_cagr"] = daily["close"] / _rshift(daily["close"], _g, 252) - 1
+        result["gs_drawdown_series"] = _gs_group.transform(lambda x: x / x.cummax() - 1)
 
         # ── OHLCV raw fields (from daily data, for commercial CSV alignment) ──
         for col in ["close", "open", "high", "low", "volume", "amount"]:
@@ -2117,9 +1924,7 @@ class FactorComputer:
             if len(df) == 0:
                 continue
 
-            last_row = df.apply(
-                lambda col: col.dropna().iloc[-1] if col.notna().any() else np.nan
-            )
+            last_row = df.ffill().iloc[-1]
 
             if is_multi_col:
                 for col in columns:
@@ -2354,45 +2159,97 @@ class FactorComputer:
             2. neutralize（行业+市值中性化，skip size和industry因子）
             3. standardize（标准化，skip industry因子）
 
+        性能优化: 只在开始做一次 pivot，所有操作在宽表上完成，最后做一次 stack。
+
         Returns:
-            Dict with postprocessing status per step
+            tuple of (dict, DataFrame): status dict and the postprocessed DataFrame
         """
         factor_cols = self._get_factor_cols(df)
         status: dict[str, str] = {}
-
         skip_postprocess = SKIP_NEUTRALIZE_FACTORS
 
+        # ── 单次 pivot ──
+        wide = df.pivot(index="date", columns="symbol", values=factor_cols)
+        meta_cols = [c for c in df.columns if c not in ["date", "symbol"] + factor_cols and not c.startswith("raw_")]
+
+        # 1. Winsorize
         if self.postprocess.get("winsorize", {}).get("enabled"):
             winsorize_cols = [c for c in factor_cols if c not in skip_postprocess]
             if winsorize_cols:
-                df = self._winsorize_cs(df, winsorize_cols)
+                n = self.postprocess.get("winsorize", {}).get("n", 3.0)
+                if wide.columns.nlevels > 1:
+                    for col in winsorize_cols:
+                        if col in wide.columns:
+                            wide[col] = self.preprocessor.winsorize_cs(wide[col], n=n)
+                else:
+                    wide = self.preprocessor.winsorize_cs(wide, n=n)
                 status["winsorize"] = "applied"
             else:
                 status["winsorize"] = "skipped_all_cols"
         else:
             status["winsorize"] = "disabled"
 
+        # 2. Neutralize
         if self.postprocess.get("neutralize", {}).get("enabled", False):
             neutralize_cols = [c for c in factor_cols if c not in skip_postprocess]
             if neutralize_cols:
-                df, neu_status = self._neutralize_cs(df, neutralize_cols, symbols, date)
-                status["neutralize"] = neu_status
+                industry_series = self._get_industry_data(symbols)
+                size_df = self._get_size_data(symbols)
+                if industry_series is not None and size_df is not None:
+                    if wide.columns.nlevels > 1:
+                        for col in neutralize_cols:
+                            if col in wide.columns:
+                                wide[col] = neutralize_cross_section(
+                                    wide[col], industry_series, size_df
+                                )
+                    else:
+                        wide = neutralize_cross_section(wide, industry_series, size_df)
+                    status["neutralize"] = "applied"
+                else:
+                    status["neutralize"] = "skipped_no_data"
             else:
                 status["neutralize"] = "skipped_all_cols"
         else:
             status["neutralize"] = "disabled"
 
+        # 3. Standardize
         if self.postprocess.get("standardize", {}).get("enabled"):
             standardize_cols = [c for c in factor_cols if c not in INDUSTRY_FACTORS]
             if standardize_cols:
-                df = self._standardize_cs(df, standardize_cols)
+                method = self.postprocess.get("standardize", {}).get("method", "zscore")
+                winsorize_first = self.postprocess.get("winsorize", {}).get("enabled", True)
+                winsorize_n = self.postprocess.get("winsorize", {}).get("n", 3.0)
+                if wide.columns.nlevels > 1:
+                    for col in standardize_cols:
+                        if col in wide.columns:
+                            wide[col] = self.preprocessor.standardize_cs(
+                                wide[col], method=method,
+                                winsorize_first=winsorize_first, winsorize_n=winsorize_n,
+                            )
+                else:
+                    wide = self.preprocessor.standardize_cs(
+                        wide, method=method,
+                        winsorize_first=winsorize_first, winsorize_n=winsorize_n,
+                    )
                 status["standardize"] = "applied"
             else:
                 status["standardize"] = "skipped_all_cols"
         else:
             status["standardize"] = "disabled"
 
-        return status
+        # ── 单次 stack ──
+        try:
+            long = wide.stack().reset_index()
+            long.columns = ["date", "symbol"] + factor_cols
+        except Exception:
+            long = df
+
+        if meta_cols:
+            long = long.merge(
+                df[["date", "symbol"] + meta_cols].drop_duplicates(),
+                on=["date", "symbol"], how="left",
+            )
+        return status, long
 
     def _neutralize_cs(
         self,

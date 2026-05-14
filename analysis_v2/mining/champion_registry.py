@@ -150,11 +150,12 @@ class ChampionRegistry:
             return list(self._champions.values())
 
     def compare(self, name1: str, name2: str) -> dict[str, Any]:
-        c1 = self._champions.get(name1)
-        c2 = self._champions.get(name2)
-        if c1 is None or c2 is None:
-            missing = [n for n, c in [(name1, c1), (name2, c2)] if c is None]
-            raise ValueError(f"Champion(s) not found: {missing}")
+        with self._lock:
+            c1 = self._champions.get(name1)
+            c2 = self._champions.get(name2)
+            if c1 is None or c2 is None:
+                missing = [n for n, c in [(name1, c1), (name2, c2)] if c is None]
+                raise ValueError(f"Champion(s) not found: {missing}")
 
         all_metrics = sorted(set(list(c1.metrics.keys()) + list(c2.metrics.keys())))
         metric_comparison: dict[str, dict[str, float | str]] = {}

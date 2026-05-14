@@ -80,6 +80,7 @@ def _cmd_backfill(args: argparse.Namespace) -> int:
 def _cmd_sequential_backfill(args: argparse.Namespace) -> int:
     try:
         from analysis_v2.factor_compute.backfill import run_sequential_backfill
+        from analysis_v2.factors.base import FactorRegistry
     except ImportError:
         print("Error: backfill module not available")
         return 1
@@ -88,9 +89,29 @@ def _cmd_sequential_backfill(args: argparse.Namespace) -> int:
         args.dates if args.dates else _generate_dates_from_range(args.start, args.end)
     )
 
+    # 解析 factor_names 参数（支持 --factors 和 --factor-category）
+    factor_names = None
+    if getattr(args, "factors", None):
+        factor_names = [f.strip() for f in args.factors.split(",") if f.strip()]
+    elif getattr(args, "factor_category", None):
+        # 根据类别获取因子列表
+        import analysis_v2.factors.guosheng  # 确保因子注册
+        factor_names = [
+            f for f in FactorRegistry.list_factors(category=args.factor_category)
+            if not f.startswith("alpha")
+            and not f.startswith("ai_")
+            and not f.startswith("qlib_alpha")
+        ]
+
+    # 解析 skip_factors 参数
+    skip_factors = None
+    if getattr(args, "skip_factors", None):
+        skip_factors = {f.strip() for f in args.skip_factors.split(",") if f.strip()}
+
     if args.dry_run:
+        n_factors = len(factor_names) if factor_names else "all"
         print(
-            f"[DRY RUN] Sequential backfill would process {len(dates)} dates ({dates[0]} ~ {dates[-1]})"
+            f"[DRY RUN] Sequential backfill would process {len(dates)} dates ({dates[0]} ~ {dates[-1]}), {n_factors} factors"
         )
         return 0
 
@@ -99,7 +120,9 @@ def _cmd_sequential_backfill(args: argparse.Namespace) -> int:
         symbols=None,
         preload_session=not args.no_preload,
         retries=args.retries,
-        skip_factors=getattr(args, "skip_factors", None),
+        factor_names=factor_names,
+        skip_factors=skip_factors,
+        force=args.force,
     )
     print(
         f"Sequential backfill: {result['processed']} processed, "
@@ -114,14 +137,24 @@ def _cmd_sequential_backfill(args: argparse.Namespace) -> int:
 def _cmd_batch_backfill(args: argparse.Namespace) -> int:
     try:
         from analysis_v2.factor_compute.backfill import run_batch_backfill
+        from analysis_v2.factors.base import FactorRegistry
     except ImportError:
         print("Error: backfill module not available")
         return 1
 
-    # 解析 factor_names 参数
+    # 解析 factor_names 参数（支持 --factors 和 --factor-category）
     factor_names = None
     if getattr(args, "factors", None):
         factor_names = [f.strip() for f in args.factors.split(",") if f.strip()]
+    elif getattr(args, "factor_category", None):
+        # 根据类别获取因子列表
+        import analysis_v2.factors.guosheng  # 确保因子注册
+        factor_names = [
+            f for f in FactorRegistry.list_factors(category=args.factor_category)
+            if not f.startswith("alpha")
+            and not f.startswith("ai_")
+            and not f.startswith("qlib_alpha")
+        ]
 
     # 解析 output_dir 参数
     output_dir = None

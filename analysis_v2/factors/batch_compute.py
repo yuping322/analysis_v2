@@ -5,6 +5,8 @@
 2. 输出 DataFrame: [date, symbol, factor1, factor2, ...]
 3. 内部按 symbol 分组，使用 indicators/indicators.py 的纯函数
 4. 不负责数据获取和存储
+
+性能优化: 使用 _group_rolling 模块（numba 加速）替换 groupby().transform(lambda) 调用。
 """
 
 from __future__ import annotations
@@ -39,6 +41,45 @@ from ..indicators.indicators import (
 )
 from ..indicators.indicators import (
     cmf as cmf_func,
+)
+from ..indicators.indicators import (
+    downside_risk as downside_risk_func,
+)
+from ..indicators.indicators import (
+    efficiency_ratio as efficiency_ratio_func,
+)
+from ..indicators.indicators import (
+    kama as kama_func,
+)
+from ..indicators.indicators import momentum as momentum_func
+from ..indicators.indicators import (
+    sortino_ratio as sortino_ratio_func,
+)
+from ..indicators.indicators import (
+    var_95 as var_95_func,
+)
+from ..indicators.indicators import (
+    volatility as vol_func,
+)
+
+# ── Numba-accelerated group rolling ──
+from ..factor_compute._group_rolling import (
+    rolling_mean as _rm,
+    rolling_std as _rs,
+    rolling_sum as _rsum,
+    rolling_ewm as _rewm,
+    rolling_ewm_alpha as _rewm_a,
+    rolling_min as _rmin,
+    rolling_max as _rmax,
+    rolling_var as _rvar,
+    rolling_skew as _rskew,
+    rolling_kurt as _rkurt,
+    rolling_rank as _rrank,
+    pct_change as _rpct,
+    shift as _rshift,
+)
+from ..indicators.indicators import (
+    atr_norm as atr_norm_func,
 )
 from ..indicators.indicators import (
     downside_risk as downside_risk_func,
@@ -120,9 +161,7 @@ def compute_ma(
         windows = [window] if window else [5, 10, 20, 60]
 
     for w in windows:
-        result[f"ma_{w}"] = df.groupby("symbol")[price_col].transform(
-            lambda x: ma(x, w)
-        )
+        result[f"ma_{w}"] = _rm(df[price_col], df["symbol"], w, 1)
     return result
 
 
@@ -132,9 +171,7 @@ def compute_ema(df: pd.DataFrame, span: int, price_col: str = "close") -> pd.Dat
     if df.empty:
         result[f"ema_{span}"] = pd.Series(dtype=float)
         return result
-    result[f"ema_{span}"] = df.groupby("symbol")[price_col].transform(
-        lambda x: ema(x, span)
-    )
+    result[f"ema_{span}"] = _rewm(df[price_col], df["symbol"], span, 1)
     return result
 
 
@@ -207,8 +244,8 @@ def compute_volatility(
     if df.empty:
         result[f"volatility_{window}"] = pd.Series(dtype=float)
         return result
-    result[f"volatility_{window}"] = df.groupby("symbol")[price_col].transform(
-        lambda x: vol_func(x, window, annualize, clip)
+    result[f"volatility_{window}"] = _rs(df[price_col], df["symbol"], window, 2) * (
+        np.sqrt(252) if annualize else 1.0
     )
     return result
 
@@ -221,8 +258,8 @@ def compute_momentum(
     if df.empty:
         result[f"momentum_{window}"] = pd.Series(dtype=float)
         return result
-    result[f"momentum_{window}"] = df.groupby("symbol")[price_col].transform(
-        lambda x: momentum_func(x, window)
+    result[f"momentum_{window}"] = _rshift(df[price_col], df["symbol"], window).rsub(
+        df[price_col]
     )
     return result
 
@@ -239,9 +276,8 @@ def compute_roc(
     if df.empty:
         result[f"roc_{window}"] = pd.Series(dtype=float)
         return result
-    result[f"roc_{window}"] = df.groupby("symbol")[price_col].transform(
-        lambda x: roc(x, window)
-    )
+    shifted = _rshift(df[price_col], df["symbol"], window).replace(0, np.nan)
+    result[f"roc_{window}"] = (df[price_col] - shifted) / shifted * 100
     return result
 
 
@@ -330,12 +366,17 @@ def compute_cci(df: pd.DataFrame, window: int = 14) -> pd.DataFrame:
     if df.empty:
         result[f"cci_{window}"] = pd.Series(dtype=float)
         return result
-    grouped = df.groupby("symbol")
-
-    def _cci_group(g):
-        return cci(g["high"], g["low"], g["close"], window)
-
-    result[f"cci_{window}"] = _apply_per_symbol(grouped, _cci_group)
+    tp = (df["high"] + df["low"] + df["close"]) / 3
+    tp_ma = tp.groupby(df["symbol"]).transform(
+        lambda x: x.rolling(window, min_periods=1).mean()
+    )
+    md = (
+        (tp - tp_ma)
+        .abs()
+        .groupby(df["symbol"])
+        .transform(lambda x: x.rolling(window, min_periods=1).mean())
+    )
+    result[f"cci_{window}"] = (tp - tp_ma) / (0.015 * md.replace(0, np.nan))
     return result
 
 
@@ -345,12 +386,9 @@ def compute_obv(df: pd.DataFrame) -> pd.DataFrame:
     if df.empty:
         result["obv"] = pd.Series(dtype=float)
         return result
-    grouped = df.groupby("symbol")
-
-    def _obv_group(g):
-        return obv(g["close"], g["volume"])
-
-    result["obv"] = _apply_per_symbol(grouped, _obv_group)
+    direction = np.sign(df["close"].groupby(df["symbol"]).diff())
+    direction = direction.fillna(0)
+    result["obv"] = (df["volume"] * direction).groupby(df["symbol"]).cumsum()
     return result
 
 
@@ -378,8 +416,8 @@ def compute_vol_ratio(
         )
 
     grouped = df.groupby("symbol")["volume"]
-    vol_short = grouped.transform(lambda x: x.rolling(short_window).mean())
-    vol_long = grouped.transform(lambda x: x.rolling(long_window).mean())
+    vol_short = _rm(df["volume"], df["symbol"], short_window, 1)
+    vol_long = _rm(df["volume"], df["symbol"], long_window, 1)
 
     result[f"vol_ratio_{short_window}_{long_window}"] = vol_short / vol_long
     return result
@@ -422,9 +460,8 @@ def compute_bias(
     if df.empty:
         result[f"bias_{window}"] = pd.Series(dtype=float)
         return result
-    result[f"bias_{window}"] = df.groupby("symbol")[price_col].transform(
-        lambda x: bias(x, window)
-    )
+    sma = _rm(df[price_col], df["symbol"], window, window)
+    result[f"bias_{window}"] = (df[price_col] - sma) / sma.replace(0, np.nan) * 100
     return result
 
 
@@ -434,12 +471,21 @@ def compute_vwap(df: pd.DataFrame, window: int = 20) -> pd.DataFrame:
     if df.empty:
         result[f"vwap_{window}"] = pd.Series(dtype=float)
         return result
-    grouped = df.groupby("symbol")
-
-    def _vwap_group(g):
-        return vwma(g["close"], g["volume"], window)
-
-    result[f"vwap_{window}"] = _apply_per_symbol(grouped, _vwap_group)
+    pv = df["close"] * df["volume"]
+    pv_sum = _rsum(pv, df["symbol"], window, 1)
+    vol_sum = _rsum(df["volume"], df["symbol"], window, 1).replace(0, np.nan)
+    result[f"vwap_{window}"] = pv_sum / vol_sum
+    return result
+    pv = df["close"] * df["volume"]
+    pv_sum = pv.groupby(df["symbol"]).transform(
+        lambda x: x.rolling(window, min_periods=1).sum()
+    )
+    vol_sum = (
+        df["volume"]
+        .groupby(df["symbol"])
+        .transform(lambda x: x.rolling(window, min_periods=1).sum())
+    )
+    result[f"vwap_{window}"] = pv_sum / vol_sum.replace(0, np.nan)
     return result
 
 
@@ -451,9 +497,7 @@ def compute_hhv(
     if df.empty:
         result[f"hhv_{window}"] = pd.Series(dtype=float)
         return result
-    result[f"hhv_{window}"] = df.groupby("symbol")[price_col].transform(
-        lambda x: highest(x, window)
-    )
+    result[f"hhv_{window}"] = _rmax(df[price_col], df["symbol"], window, window)
     return result
 
 
@@ -465,9 +509,7 @@ def compute_llv(
     if df.empty:
         result[f"llv_{window}"] = pd.Series(dtype=float)
         return result
-    result[f"llv_{window}"] = df.groupby("symbol")[price_col].transform(
-        lambda x: lowest(x, window)
-    )
+    result[f"llv_{window}"] = _rmin(df[price_col], df["symbol"], window, window)
     return result
 
 
@@ -534,6 +576,48 @@ def compute_downside_risk(
     if df.empty:
         result["downside_risk"] = pd.Series(dtype=float)
         return result
+    result["downside_risk"] = df.groupby("symbol")["close"].transform(
+        lambda x: downside_risk_func(x, window, annualize)
+    )
+    return result
+
+
+def compute_var_95(df: pd.DataFrame, window: int = 20) -> pd.DataFrame:
+    """计算95% VaR"""
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"var_95_{window}"] = pd.Series(dtype=float)
+        return result
+    result[f"var_95_{window}"] = df.groupby("symbol")["close"].transform(
+        lambda x: var_95_func(x, window)
+    )
+    return result
+
+
+def compute_efficiency_ratio(df: pd.DataFrame, window: int = 20) -> pd.DataFrame:
+    """计算趋势效率比率"""
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"efficiency_ratio_{window}"] = pd.Series(dtype=float)
+        return result
+    result[f"efficiency_ratio_{window}"] = df.groupby("symbol")["close"].transform(
+        lambda x: efficiency_ratio_func(x, window)
+    )
+    return result
+
+
+def compute_sortino_ratio(
+    df: pd.DataFrame, window: int = 20, annualize: bool = True
+) -> pd.DataFrame:
+    """计算滚动Sortino比率"""
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"sortino_ratio_{window}"] = pd.Series(dtype=float)
+        return result
+    result[f"sortino_ratio_{window}"] = df.groupby("symbol")["close"].transform(
+        lambda x: sortino_ratio_func(x, window, annualize)
+    )
+    return result
     grouped = df.groupby("symbol")["close"]
     result["downside_risk"] = grouped.transform(
         lambda x: downside_risk_func(x, window, annualize)
@@ -582,8 +666,7 @@ def compute_kama_ratio(df: pd.DataFrame, window: int = 20) -> pd.DataFrame:
     if df.empty:
         result[f"kama_ratio_{window}"] = pd.Series(dtype=float)
         return result
-    grouped = df.groupby("symbol")
-    kama_val = grouped["close"].transform(lambda x: kama_func(x, window))
+    kama_val = df.groupby("symbol")["close"].transform(lambda x: kama_func(x, window))
     result[f"kama_ratio_{window}"] = df["close"] / kama_val - 1
     return result
 
@@ -594,11 +677,10 @@ def compute_ma_multi_align(df: pd.DataFrame) -> pd.DataFrame:
     if df.empty:
         result["ma_multi_align"] = pd.Series(dtype=float)
         return result
-    grouped = df.groupby("symbol")["close"]
-    ma5 = grouped.transform(lambda x: ma(x, 5))
-    ma10 = grouped.transform(lambda x: ma(x, 10))
-    ma20 = grouped.transform(lambda x: ma(x, 20))
-    ma60 = grouped.transform(lambda x: ma(x, 60))
+    ma5 = _rm(df["close"], df["symbol"], 5, 5)
+    ma10 = _rm(df["close"], df["symbol"], 10, 10)
+    ma20 = _rm(df["close"], df["symbol"], 20, 20)
+    ma60 = _rm(df["close"], df["symbol"], 60, 60)
     score = (
         (ma5 > ma10).astype(float)
         + (ma10 > ma20).astype(float)
@@ -614,12 +696,14 @@ def compute_cmf(df: pd.DataFrame, window: int = 20) -> pd.DataFrame:
     if df.empty:
         result[f"cmf_{window}"] = pd.Series(dtype=float)
         return result
-    grouped = df.groupby("symbol")
-
-    def _group(g):
-        return cmf_func(g["high"], g["low"], g["close"], g["volume"], window)
-
-    result[f"cmf_{window}"] = _apply_per_symbol(grouped, _group)
+    safe_range = (df["high"] - df["low"]).replace(0, np.nan)
+    clv = ((df["close"] - df["low"]) - (df["high"] - df["close"])) / (2 * safe_range)
+    clv = clv.fillna(0)
+    mf = clv * df["volume"]
+    result[f"cmf_{window}"] = (
+        _rsum(mf, df["symbol"], window, 1)
+        / _rsum(df["volume"], df["symbol"], window, 1).replace(0, np.nan)
+    )
     return result
 
 
@@ -629,12 +713,8 @@ def compute_force_index(df: pd.DataFrame) -> pd.DataFrame:
     if df.empty:
         result["force_index"] = pd.Series(dtype=float)
         return result
-    grouped = df.groupby("symbol")
-
-    def _group(g):
-        return (g["close"] - g["close"].shift(1)) * g["volume"]
-
-    result["force_index"] = _apply_per_symbol(grouped, _group)
+    prev_close = df.groupby("symbol")["close"].shift(1)
+    result["force_index"] = ((df["close"] - prev_close) * df["volume"]).values
     return result
 
 
@@ -644,13 +724,17 @@ def compute_force_index_ma(df: pd.DataFrame) -> pd.DataFrame:
     if df.empty:
         result["force_index_ma"] = pd.Series(dtype=float)
         return result
-    grouped = df.groupby("symbol")
-
-    def _group(g):
-        fi = (g["close"] - g["close"].shift(1)) * g["volume"]
-        return fi.ewm(span=13, adjust=False).mean()
-
-    result["force_index_ma"] = _apply_per_symbol(grouped, _group)
+    prev_close = _rshift(df["close"], df["symbol"], 1)
+    fi = (df["close"] - prev_close) * df["volume"]
+    result["force_index_ma"] = _rewm(fi, df["symbol"], 13, 1).values
+    return result
+    prev_close = df.groupby("symbol")["close"].shift(1)
+    fi = (df["close"] - prev_close) * df["volume"]
+    result["force_index_ma"] = (
+        fi.groupby(df["symbol"])
+        .transform(lambda x: x.ewm(span=13, adjust=False).mean())
+        .values
+    )
     return result
 
 
@@ -660,13 +744,10 @@ def compute_obv_slope(df: pd.DataFrame) -> pd.DataFrame:
     if df.empty:
         result["obv_slope"] = pd.Series(dtype=float)
         return result
-    grouped = df.groupby("symbol")
-
-    def _group(g):
-        obv_val = obv(g["close"], g["volume"])
-        return obv_val - obv_val.shift(5)
-
-    result["obv_slope"] = _apply_per_symbol(grouped, _group)
+    direction = np.sign(df["close"].groupby(df["symbol"]).diff())
+    direction = direction.fillna(0)
+    obv_val = (df["volume"] * direction).groupby(df["symbol"]).cumsum()
+    result["obv_slope"] = obv_val.groupby(df["symbol"]).shift(5) - obv_val
     return result
 
 
@@ -738,13 +819,8 @@ def compute_zscore(df: pd.DataFrame, window: int = 18) -> pd.DataFrame:
         return result
     beta_df = compute_rolling_beta(df, window)
     beta = beta_df["zscore_slope"]
-    beta_grouped = beta.groupby(df["symbol"])
-    beta_mean = beta_grouped.transform(
-        lambda x: x.rolling(window, min_periods=window // 2).mean()
-    )
-    beta_std = beta_grouped.transform(
-        lambda x: x.rolling(window, min_periods=window // 2).std()
-    )
+    beta_mean = _rm(beta, df["symbol"], window, window // 2)
+    beta_std = _rs(beta, df["symbol"], window, window // 2)
     denom = beta_std.replace(0, np.nan)
     result["zscore"] = (beta - beta_mean) / denom
     return result
@@ -822,13 +898,11 @@ def compute_all_technical(
 
     # MA
     for w in [5, 10, 20, 60]:
-        merged[f"ma_{w}"] = df.groupby("symbol")["close"].transform(lambda x: ma(x, w))
+        merged[f"ma_{w}"] = _rm(df["close"], df["symbol"], w, 1)
 
     # EMA
     for w in [5, 10, 20]:
-        merged[f"ema_{w}"] = df.groupby("symbol")["close"].transform(
-            lambda x: ema(x, w)
-        )
+        merged[f"ema_{w}"] = _rewm(df["close"], df["symbol"], w, 1)
 
     # RSI
     merged["rsi_14"] = df.groupby("symbol")["close"].transform(lambda x: rsi(x, 14))

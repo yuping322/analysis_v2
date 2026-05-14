@@ -639,18 +639,23 @@ def load_stock_dict_from_cache(
 
 def _get_combined_dict() -> dict[str, str]:
     """合并硬编码词典 + 动态词典, 动态优先"""
+    global _DYNAMIC_DICT
+    if _DYNAMIC_DICT is not None:
+        return _DYNAMIC_DICT
     combined = dict(STOCK_DICT)
     try:
         dynamic = load_stock_dict_from_cache()
         combined.update(dynamic)
     except Exception:
         pass
+    _DYNAMIC_DICT = combined
     return combined
 
 
 # ── 按名称长度降序排列（长匹配优先）──────────────────────────────
+_COMBINED_DICT = _get_combined_dict()
 _NAMES_SORTED: list[str] = sorted(
-    _get_combined_dict().keys(), key=len, reverse=True
+    _COMBINED_DICT.keys(), key=len, reverse=True
 )
 
 # 部分不太可能出现在财经新闻中作为股票指代的高频词前缀排除
@@ -680,14 +685,12 @@ def stock_name_to_code(title: str) -> list[str]:
     if not title or not isinstance(title, str):
         return []
 
-    combined = _get_combined_dict()
-    names_sorted = sorted(combined.keys(), key=len, reverse=True)
     matched: list[str] = []
     seen_codes: set = set()
 
-    for name in names_sorted:
+    for name in _NAMES_SORTED:
         if name in title:
-            code = combined[name]
+            code = _COMBINED_DICT[name]
             if code not in seen_codes:
                 matched.append(code)
                 seen_codes.add(code)
@@ -707,9 +710,8 @@ def name_to_code_direct(stock_name: str) -> str | None:
     Returns:
         股票代码，未找到返回 None
     """
-    combined = _get_combined_dict()
-    if stock_name in combined:
-        return combined[stock_name]
+    if stock_name in _COMBINED_DICT:
+        return _COMBINED_DICT[stock_name]
     return None
 
 

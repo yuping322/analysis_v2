@@ -423,6 +423,7 @@ class DuckDBEngine:
         freq: str = "D",
         flat_file: bool = False,
         symbol_col: str = "symbol",
+        expand_symbol: bool = False,
     ) -> pd.DataFrame:
         table_path: Path
         if flat_file:
@@ -456,9 +457,30 @@ class DuckDBEngine:
             logger.debug("No parquet files found for table=%s", table)
             return pd.DataFrame()
 
-        sym_list = (
-            ", ".join(self._fmt(s) for s in symbols if s is not None) if symbols else ""
-        )
+        if expand_symbol and symbols:
+            # Expand to all possible symbol formats (bare code, with suffix, etc.)
+            expanded = set()
+            for s in symbols:
+                if s is None:
+                    continue
+                expanded.add(self._fmt(s))
+                if "." in s:
+                    code, suffix = s.split(".", maxsplit=1)
+                    expanded.add(code)
+                    expanded.add(code.lower())
+                    expanded.add(f"sz{code}".lower())
+                    expanded.add(f"sh{code}".lower())
+                    expanded.add(f"{code}.{suffix.upper()}")
+                elif len(s) <= 6:
+                    # Bare code: also try lowercase
+                    expanded.add(s.lower())
+                    expanded.add(f"sz{s}")
+                    expanded.add(f"sh{s}")
+            sym_list = ", ".join(self._fmt(x) for x in sorted(expanded, key=str))
+        else:
+            sym_list = (
+                ", ".join(self._fmt(s) for s in symbols if s is not None) if symbols else ""
+            )
         cols = ", ".join(columns) if columns else "*"
 
         hp = "true" if hive_partitioning else "false"

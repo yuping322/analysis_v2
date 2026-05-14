@@ -742,7 +742,7 @@ class TurnoverAnomalySignal(SignalBase):
                 columns=["date", "type", "direction", "strength", "metadata"]
             )
 
-        needed = ["close", "volume"]
+        needed = ["close", "open", "volume"]
         missing = [c for c in needed if c not in df.columns]
         if missing:
             return pd.DataFrame(

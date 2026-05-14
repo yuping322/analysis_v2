@@ -221,7 +221,6 @@ NEWS_SENTIMENT_DAILY = CacheTable(
     storage_layer="daily",
     frequency="daily",
     provider_method="get_news_sentiment_daily",
-    custom_storage=True,
 )
 
 TABLES.register(STOCK_NEWS)

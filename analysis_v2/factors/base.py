@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import ast
 import logging
+import os
 import threading
 from abc import ABC, abstractmethod
 from collections.abc import Callable
@@ -178,12 +179,23 @@ class FactorBase(ABC):
                     errors.append({"symbol": sym, "error": str(e)})
                 return sym, pd.Series(dtype=float), e
 
+        if not serial and len(symbols) > 8:
+            try:
+                self.data_source.get_stock_daily(
+                    symbols,
+                    end_date=end_date,
+                    count=kwargs.get("count"),
+                )
+            except (TypeError, ValueError):
+                pass
+
         if serial:
             for s in symbols:
                 sym, result, err = _compute_one(s)
                 computed[sym] = result
         else:
-            with ThreadPoolExecutor(max_workers=8) as ex:
+            workers = os.cpu_count() or 8
+            with ThreadPoolExecutor(max_workers=workers) as ex:
                 futures = {ex.submit(_compute_one, s): s for s in symbols}
                 for fut in as_completed(futures):
                     sym, result, err = fut.result()
@@ -198,8 +210,7 @@ class FactorBase(ABC):
         is_multi_col = False
         sub_columns = None
 
-        for symbol in symbols:
-            result = computed.get(symbol, pd.Series(dtype=float))
+        for symbol, result in computed.items():
             if isinstance(result, pd.DataFrame) and not result.empty:
                 if sub_columns is None:
                     sub_columns = result.columns.tolist()
@@ -893,7 +904,7 @@ class FactorRegistry:
         else:
             from concurrent.futures import ThreadPoolExecutor, as_completed
 
-            nw = min(n, 8)
+            nw = min(n, os.cpu_count() or 8)
             with ThreadPoolExecutor(max_workers=nw) as ex:
                 fs = [ex.submit(_comp, name) for name in names]
                 for f in as_completed(fs):

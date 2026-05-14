@@ -56,8 +56,8 @@ def compute_predicted_return_from_ic(
     """
     从 IC 统计量预测年化超额收益。
 
-    使用简化公式: predicted_return = IC_mean / IC_std * IC_mean * annual_scaling
-    即: IR * IC_mean * annual_scaling
+    使用简化公式: predicted_return = IC_IR * IC_std * sqrt(annual_scaling)
+    即: IC_mean * sqrt(annual_scaling)
 
     这基于: 信息系数(IC)的期望收益 ≈ IC_mean, 年化后乘以 sqrt(annual_scaling)
     """
