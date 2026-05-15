@@ -62,59 +62,11 @@ def load_panel(start: str, end: str, symbols: int = 800) -> pd.DataFrame:
     )
 
 
-def _expr_is_safe(expr: str) -> bool:
-    import ast
-
-    _ALLOWED = {
-        ast.Expression,
-        ast.BinOp,
-        ast.UnaryOp,
-        ast.BoolOp,
-        ast.Compare,
-        ast.Add,
-        ast.Sub,
-        ast.Mult,
-        ast.Div,
-        ast.Pow,
-        ast.Mod,
-        ast.USub,
-        ast.UAdd,
-        ast.Not,
-        ast.Invert,
-        ast.Eq,
-        ast.NotEq,
-        ast.Lt,
-        ast.LtE,
-        ast.Gt,
-        ast.GtE,
-        ast.And,
-        ast.Or,
-        ast.Name,
-        ast.Constant,
-        ast.Load,
-        ast.Call,
-        ast.Subscript,
-        ast.Slice,
-        ast.Tuple,
-        ast.List,
-    }
-    if hasattr(ast, "Index"):
-        _ALLOWED.add(ast.Index)
-    try:
-        tree = ast.parse(expr, mode="eval")
-    except SyntaxError:
-        return False
-    for node in ast.walk(tree):
-        if type(node) not in _ALLOWED:
-            return False
-        if isinstance(node, ast.Call):
-            if not isinstance(node.func, ast.Name):
-                return False
-    return True
+from analysis_v2.factors.expression.evaluator import is_safe
 
 
 def compute_transform(expr: str, panel: pd.DataFrame) -> pd.Series:
-    if not _expr_is_safe(expr):
+    if not is_safe(expr):
         return pd.Series(np.nan, index=panel.index)
 
     safe = {c: panel[c] for c in panel.columns}

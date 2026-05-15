@@ -12,19 +12,7 @@ import pandas as pd
 logger = logging.getLogger(__name__)
 
 
-_ALLOWED_NODES = frozenset({
-    ast.Expression, ast.BinOp, ast.UnaryOp,
-    ast.Add, ast.Sub, ast.Mult, ast.Div, ast.USub,
-    ast.Name, ast.Constant, ast.Load, ast.Call,
-})
-
-
-def _validate_ast(tree: ast.AST) -> None:
-    for node in ast.walk(tree):
-        if type(node) not in _ALLOWED_NODES:
-            raise ValueError(f"Forbidden AST node: {type(node).__name__}")
-        if isinstance(node, ast.Call) and not isinstance(node.func, ast.Name):
-            raise ValueError(f"Forbidden call target: {node.func}")
+from analysis_v2.factors.expression.evaluator import is_safe
 
 
 def detect_regime(close: pd.Series) -> pd.Series:
@@ -88,13 +76,11 @@ def _eval_expression(
     for col in df.columns:
         safe_builtins[col] = df[col]
 
-    try:
-        tree = ast.parse(expr, mode="eval")
-        _validate_ast(tree)
-    except (SyntaxError, ValueError) as e:
-        logger.warning("Unsafe or invalid expression: %s", e)
+    if not is_safe(expr):
+        logger.warning("Unsafe or invalid expression: %s", expr)
         return None
 
+    tree = ast.parse(expr, mode="eval")
     return eval(compile(tree, "<expression>", "eval"), {"__builtins__": {}}, safe_builtins)  # noqa: S307
 
 

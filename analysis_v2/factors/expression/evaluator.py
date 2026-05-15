@@ -1,4 +1,9 @@
-"""统一表达式求值器 — 支持 Python 语法和 MyLanguage 语法两种前端。"""
+"""统一表达式求值器 — 支持 Python 语法和 MyLanguage 语法两种前端。
+
+提供:
+  - build_context / evaluate_expression / evaluate_formula (单票 DataFrame, 黑名单)
+  - is_safe / evaluate_panel_expression (MultiIndex Panel, 白名单)
+"""
 
 from __future__ import annotations
 
@@ -12,6 +17,11 @@ import pandas as pd
 from .functions import EXPRESSION_FUNCS
 
 logger = logging.getLogger(__name__)
+
+_RESERVED = {
+    "context", "df", "np", "result", "self",
+    "eval", "exec", "compile", "globals", "locals",
+}
 
 
 class _SafeNumpyNamespace:
@@ -111,6 +121,11 @@ def build_context(
     context.update(EXPRESSION_FUNCS)
     if extra_funcs:
         context.update(extra_funcs)
+
+    # Inject extra dataframe columns (for compound expressions referencing other factors)
+    for col in df.columns:
+        if col not in context and col not in _RESERVED:
+            context[col] = df[col]
 
     return context
 
@@ -231,3 +246,114 @@ def evaluate_formula(
     ast_node = _parse(tokens)
     python_expr = ast_node.to_python()
     return evaluate_expression(python_expr, df, extra_funcs)
+
+
+# ═══════════════════════════════════════════════════════════════════
+# Panel 模式 — 白名单 AST 验证 + MultiIndex (date, symbol) 求值
+# ═══════════════════════════════════════════════════════════════════
+
+_PANEL_ALLOWED_NODES: set[type] = {
+    ast.Expression,
+    ast.BinOp,
+    ast.UnaryOp,
+    ast.BoolOp,
+    ast.Compare,
+    ast.Add,
+    ast.Sub,
+    ast.Mult,
+    ast.Div,
+    ast.Pow,
+    ast.Mod,
+    ast.USub,
+    ast.UAdd,
+    ast.Not,
+    ast.Invert,
+    ast.Eq,
+    ast.NotEq,
+    ast.Lt,
+    ast.LtE,
+    ast.Gt,
+    ast.GtE,
+    ast.In,
+    ast.NotIn,
+    ast.And,
+    ast.Or,
+    ast.Name,
+    ast.Constant,
+    ast.Load,
+    ast.Call,
+    ast.Attribute,
+    ast.Subscript,
+    ast.Slice,
+    ast.keyword,
+    ast.Tuple,
+    ast.List,
+}
+if hasattr(ast, "Index"):
+    _PANEL_ALLOWED_NODES.add(ast.Index)
+
+
+def is_safe(expr: str) -> bool:
+    """白名单 AST 验证 — 适用于 MultiIndex panel 表达式。"""
+    try:
+        tree = ast.parse(expr, mode="eval")
+    except SyntaxError:
+        return False
+    for node in ast.walk(tree):
+        if type(node) not in _PANEL_ALLOWED_NODES:
+            return False
+        if isinstance(node, ast.Call):
+            if isinstance(node.func, ast.Attribute):
+                if not (
+                    isinstance(node.func.value, ast.Name)
+                    and node.func.value.id == "np"
+                ):
+                    return False
+            elif not isinstance(node.func, ast.Name):
+                return False
+    return True
+
+
+def evaluate_panel_expression(
+    expression: str,
+    panel: pd.DataFrame,
+    raw_columns: dict[str, pd.DataFrame] | None = None,
+) -> pd.Series:
+    """在 MultiIndex (date, symbol) panel 上安全计算表达式。
+
+    当 raw_columns 为 None 时 = 原 eval_on_panel；
+    当 raw_columns 不为 None 时 = 原 eval_on_extended_panel。
+    """
+    if not is_safe(expression):
+        return pd.Series(np.nan, index=panel.index)
+
+    safe_dict: dict = {c: panel[c] for c in panel.columns}
+    if raw_columns:
+        for col_name, col_df in raw_columns.items():
+            if isinstance(col_df, pd.DataFrame):
+                safe_dict[col_name] = col_df.reindex(
+                    index=panel.index, columns=panel.columns
+                )
+
+    safe_dict.update({
+        "abs": np.abs,
+        "log": lambda x: np.log(np.abs(x).clip(lower=1e-12)),
+        "sqrt": lambda x: np.sqrt(np.clip(x, lower=0)),
+        "rank": lambda x: x.rank(axis=0, pct=True),
+        "zscore": lambda x: (x - x.mean()) / (x.std() + 1e-12),
+        "sma": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).mean(),
+        "ema": lambda x, w: x.ewm(span=w, min_periods=max(1, w // 2)).mean(),
+        "std": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).std(),
+        "mean": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).mean(),
+    })
+
+    try:
+        result = eval(expression, {"__builtins__": {}}, safe_dict)
+        if isinstance(result, pd.DataFrame):
+            result = result.stack()
+            result.index.names = ["date", "symbol"]
+        elif not isinstance(result, pd.Series):
+            result = pd.Series(result, index=panel.index)
+        return result.replace([np.inf, -np.inf], np.nan)
+    except Exception:
+        return pd.Series(np.nan, index=panel.index)

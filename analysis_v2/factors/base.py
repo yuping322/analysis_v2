@@ -6,77 +6,21 @@ from __future__ import annotations
 
 import ast
 import logging
-import os
+import re
 import threading
 from abc import ABC, abstractmethod
-from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import Any
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any, Callable
+from unittest.mock import MagicMock
 
 import numpy as np
 import pandas as pd
 
 from ..core.config import DEFAULT_COUNT
+from ..indicators import talib_wrapper
+from .expression.evaluator import build_context, evaluate_expression
 
 logger = logging.getLogger(__name__)
-
-# eval 模式下不应出现的 AST 节点（防止注入语句、闭包、海象运算符等）
-_AST_FORBIDDEN: tuple[type, ...] = (
-    ast.Import,
-    ast.ImportFrom,
-    ast.FunctionDef,
-    ast.AsyncFunctionDef,
-    ast.ClassDef,
-    ast.Lambda,
-    ast.Assign,
-    ast.AnnAssign,
-    ast.AugAssign,
-    ast.Delete,
-    ast.For,
-    ast.AsyncFor,
-    ast.While,
-    ast.If,
-    ast.With,
-    ast.AsyncWith,
-    ast.Try,
-    ast.Raise,
-    ast.Assert,
-    ast.Global,
-    ast.Nonlocal,
-    ast.Await,
-    ast.NamedExpr,
-)
-try:  # Python 3.10+
-    _AST_FORBIDDEN = _AST_FORBIDDEN + (ast.Match,)  # type: ignore[assignment]
-except AttributeError:
-    pass
-
-
-class _SafeNumpyNamespace:
-    """Restricted numpy namespace, backward compatible with np.xxx."""
-
-    log = staticmethod(np.log)
-    sqrt = staticmethod(np.sqrt)
-    abs = staticmethod(np.abs)
-    power = staticmethod(np.power)
-    maximum = staticmethod(np.maximum)
-    minimum = staticmethod(np.minimum)
-    exp = staticmethod(np.exp)
-    sign = staticmethod(np.sign)
-    clip = staticmethod(np.clip)
-    where = staticmethod(np.where)
-    nan = np.nan
-    inf = np.inf
-    isnan = staticmethod(np.isnan)
-    isinf = staticmethod(np.isinf)
-    mean = staticmethod(np.mean)
-    std = staticmethod(np.std)
-    sum = staticmethod(np.sum)
-    prod = staticmethod(np.prod)
-    pi = np.pi
-
-
-_safe_np = _SafeNumpyNamespace()
 
 
 class FactorBase(ABC):
@@ -411,158 +355,13 @@ class ExpressionFactor(FactorBase):
 
         return result
 
-    def _evaluate_expression(self, df: pd.DataFrame) -> Any:
-        """
-        在 DataFrame 上执行表达式
-
-        使用 AST 验证 + 受限 exec 执行，替代不安全的 eval()。
-
-        Args:
-            df: OHLCV 数据
-
-        Returns:
-            计算结果
-        """
-        local_vars = self._build_context(df)
-
-        try:
-            tree = ast.parse(self.expression, mode="eval")
-        except SyntaxError as e:
-            raise ValueError(f"表达式语法错误: {self.expression}, 错误: {e}")
-
-        self._validate_ast(tree)
-
-        try:
-            with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
-                result = self._safe_eval(tree, local_vars)
-
-            if isinstance(result, pd.DataFrame):
-                result = result.iloc[:, 0]
-            elif isinstance(result, (int, float, np.number)):
-                result = pd.Series([float(result)] * len(df), index=df.index)
-            elif not isinstance(result, (pd.Series, np.ndarray)):
-                result = pd.Series(result)
-
-            result = result.replace([np.inf, -np.inf], np.nan)
-            if isinstance(result, pd.Series):
-                result = result.clip(lower=-1e15, upper=1e15)
-
-            return result
-        except NameError as e:
-            logger.error(f"表达式引用了不存在的列或变量: {self.expression}, 错误: {e}")
-            raise
-        except Exception as e:
-            logger.error(f"表达式计算失败: {self.expression}, 错误: {e}")
-            raise
-
-    def _validate_ast(self, tree: ast.AST) -> None:
-        """
-        验证 AST 节点，禁止危险操作。
-
-        允许的操作：属性访问、调用、二元/一元运算、比较、常量、名称、索引、切片等。
-        禁止的操作：import、文件操作、系统调用等。
-        """
-        for node in ast.walk(tree):
-            if isinstance(node, _AST_FORBIDDEN):
-                raise ValueError(f"表达式包含禁止的操作: {type(node).__name__}")
-
-            if isinstance(node, ast.Attribute):
-                if node.attr.startswith("_"):
-                    raise ValueError(f"表达式访问私有/保留属性: {node.attr}")
-
-    def _safe_eval(self, tree: ast.Expression, context: dict[str, Any]) -> Any:
-        """
-        在受限环境中执行 AST 表达式。
-
-        使用 compile + eval 配合受限的 globals/locals。
-        """
-        code = compile(tree, "<expression>", "eval")
-        restricted_globals = {"__builtins__": {}}
-        restricted_globals.update(context)
-        result = eval(code, restricted_globals, context)
-        return result
+    def _evaluate_expression(self, df: pd.DataFrame) -> pd.Series:
+        """委托给 expression.evaluator.evaluate_expression"""
+        return evaluate_expression(self.expression, df, ExpressionFactor._expression_funcs)
 
     def _build_context(self, df: pd.DataFrame) -> dict[str, Any]:
-        """
-        构建表达式求值的上下文环境
-
-        Args:
-            df: OHLCV 数据
-
-        Returns:
-            上下文字典
-        """
-        context = {
-            "df": df,
-            "open": df["open"],
-            "high": df["high"],
-            "low": df["low"],
-            "close": df["close"],
-            "volume": df["volume"],
-            "O": df["open"],
-            "H": df["high"],
-            "L": df["low"],
-            "C": df["close"],
-            "V": df["volume"],
-            "np": _safe_np,
-            "np_log": np.log,
-            "np_sqrt": np.sqrt,
-            "np_abs": np.abs,
-            "np_power": np.power,
-            "np_maximum": np.maximum,
-            "np_minimum": np.minimum,
-            "np_exp": np.exp,
-            "np_sign": np.sign,
-            "np_clip": np.clip,
-            "np_mean": np.mean,
-            "np_std": np.std,
-            "np_sum": np.sum,
-            "np_prod": np.prod,
-            "np_where": np.where,
-            "np_nan": np.nan,
-            "np_inf": np.inf,
-            "np_isnan": np.isnan,
-            "np_isinf": np.isinf,
-            "np_pi": np.pi,
-            "int": int,
-            "float": float,
-            "bool": bool,
-            "str": str,
-            "list": list,
-            "tuple": tuple,
-            "len": len,
-            "range": range,
-            "abs": abs,
-            "min": min,
-            "max": max,
-            "sum": sum,
-            "any": any,
-            "all": all,
-            "round": round,
-            "pow": pow,
-        }
-
-        context.update(ExpressionFactor._expression_funcs)
-
-        # Inject all available dataframe columns so expression factors can
-        # reference other computed factor columns (e.g. volatility_20).
-        _reserved = {
-            "context",
-            "df",
-            "np",
-            "result",
-            "self",
-            "eval",
-            "exec",
-            "compile",
-            "globals",
-            "locals",
-        }
-        for col in df.columns:
-            if col not in context and col not in _reserved:
-                context[col] = df[col]
-
-        return context
+        """委托给 expression.evaluator.build_context"""
+        return build_context(df, ExpressionFactor._expression_funcs)
 
     _evaluate = _evaluate_expression
 

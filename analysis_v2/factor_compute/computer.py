@@ -400,6 +400,7 @@ _BATCH_COMPUTABLE_FACTORS = {
     "willr_14",
     # ── Money Flow Index ──
     "mfi_14",
+    "MFI14",           # commercial bridge alias → maps to mfi_14
     # ── TA-Lib batch factors (avoid per-factor dispatch in individual path) ──
     "talib_SMA_5",
     "talib_SMA_10",
@@ -2005,11 +2006,28 @@ class FactorComputer:
         # 补齐缺失的因子列（batch 内部没算出但 caller 要求的，设为 NaN）
         missing = [name for name in factor_names if name not in result.columns]
         if missing:
-            missing_df = pd.DataFrame(
-                dict.fromkeys(missing, np.nan),
-                index=result.index,
-            )
-            result = pd.concat([result, missing_df], axis=1)
+            # 通过 FactorRegistry 解析别名映射（如 MFI14 → mfi_14, talib_SMA_5 → ma_5）
+            from ..factors.base import FactorRegistry as _FR
+
+            for name in list(missing):
+                try:
+                    f = _FR.get(name)
+                    # 优先用 canonical 名，再遍历所有别名
+                    candidates = [f.name] + (f.aliases or [])
+                    for c in candidates:
+                        if c in result.columns and c != name:
+                            result[name] = result[c]
+                            missing.remove(name)
+                            break
+                except ValueError:
+                    pass
+
+            if missing:
+                missing_df = pd.DataFrame(
+                    dict.fromkeys(missing, np.nan),
+                    index=result.index,
+                )
+                result = pd.concat([result, missing_df], axis=1)
 
         logger.info(
             "Batch computed %d factors for %d symbols on %s",
@@ -2279,8 +2297,12 @@ class FactorComputer:
                 deferred.add(name)
                 continue
 
+            from analysis_v2.factors.expression.evaluator import evaluate_expression
+
             try:
-                result_series = f._evaluate_expression(batch_df)
+                result_series = evaluate_expression(
+                    f.expression, batch_df, f._expression_funcs
+                )
                 if isinstance(result_series, pd.Series):
                     result_series.index = batch_df.index
                 results[name] = pd.Series(result_series.values, index=batch_df.index)

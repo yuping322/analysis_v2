@@ -727,17 +727,7 @@ def _run_champion_backtest(
     def _std(s: pd.Series, w: int) -> pd.Series:
         return s.rolling(w, min_periods=1).std()
 
-    def _safe_eval_ast(expr_str: str) -> ast.AST:
-        _ALLOWED = {ast.Expression, ast.BinOp, ast.UnaryOp, ast.Add, ast.Sub,
-                    ast.Mult, ast.Div, ast.Mod, ast.Pow, ast.USub, ast.UAdd,
-                    ast.Name, ast.Constant, ast.Load, ast.Call, ast.Subscript,
-                    ast.Compare, ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt, ast.GtE,
-                    ast.BoolOp, ast.And, ast.Or, ast.In, ast.NotIn}
-        tree = ast.parse(expr_str, mode="eval")
-        for node in ast.walk(tree):
-            if type(node) not in _ALLOWED:
-                raise ValueError(f"Disallowed AST node: {type(node).__name__}")
-        return tree
+    from analysis_v2.factors.expression.evaluator import is_safe
 
     def _eval_expr(expression: str, panel: pd.DataFrame) -> pd.Series:
         """Evaluate expression on a single-day panel."""
@@ -765,7 +755,8 @@ def _run_champion_backtest(
             }
         )
         try:
-            _safe_eval_ast(e)
+            if not is_safe(e):
+                raise ValueError(f"Disallowed AST node in: {e}")
             r = eval(e, {"__builtins__": {}}, local)
             if isinstance(r, pd.DataFrame):
                 r = r.iloc[:, 0]

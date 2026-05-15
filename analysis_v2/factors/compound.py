@@ -19,6 +19,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from .expression.evaluator import _validate_ast
+
 from ..core.config import DEFAULT_COUNT
 from .base import ExpressionFactor, FactorRegistry
 
@@ -344,10 +346,11 @@ class CompoundExpressionFactor(ExpressionFactor):
         except SyntaxError:
             return pd.Series(dtype=float)
 
-        self._validate_ast(tree)
+        _validate_ast(tree)
         try:
             with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
-                result = self._safe_eval(tree, context)
+                code = compile(tree, "<expression>", "eval")
+                result = eval(code, {"__builtins__": {}}, context)
         except (NameError, KeyError, TypeError, ZeroDivisionError) as e:
             logger.debug(
                 "CompoundExpression '%s' eval failed (%s): %s",
