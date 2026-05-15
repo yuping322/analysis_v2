@@ -2566,8 +2566,8 @@ class DataSourceContext:
 
 def _default_session_factory_impl() -> tuple[AbstractDataSource, list[str], str]:
     """默认懒加载工厂：使用 commercial symbols + 今日日期."""
-    from .storage import StorageDataSource
     from ..core.symbols import get_commercial_symbols
+    from .storage import StorageDataSource
 
     base_ds = StorageDataSource()
     symbols = get_commercial_symbols()

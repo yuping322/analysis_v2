@@ -215,7 +215,7 @@ def preview_plan(plan: DownloadPlan, today: str | None = None) -> str:
     total_tables = 0
     for i, stage in enumerate(plan.stages, 1):
         total_tables += len(stage.tables)
-        syms = stage.symbols if stage.symbols else "N/A"
+        syms = stage.symbols or "N/A"
         if isinstance(syms, list):
             syms = f"{len(syms)} symbols"
 

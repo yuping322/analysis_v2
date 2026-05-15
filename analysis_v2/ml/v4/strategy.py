@@ -13,25 +13,41 @@ from typing import Any
 
 import pandas as pd
 
-from analysis_v2.ml.v4.config import V4Config, DEFAULT_V4_CONFIG
+from analysis_v2.ml.v2.live.predictor import (
+    apply_tradable_filters as _v2_apply_tradable_filters,
+)
+from analysis_v2.ml.v2.live.predictor import (
+    find_file_by_date as _v2_find_file_by_date,
+)
+from analysis_v2.ml.v2.live.predictor import (
+    find_latest_file as _v2_find_latest_file,
+)
+from analysis_v2.ml.v2.live.predictor import (
+    load_factors as _v2_load_factors,
+)
 
 # ── 从 v2 复用：周级因子打分 ─────────────────────────────────────────────
 from analysis_v2.ml.v2.live.predictor import (
     load_family_config as _v2_load_family_config,
+)
+from analysis_v2.ml.v2.live.predictor import (
     score_dataframe as _v2_score_dataframe,
-    apply_tradable_filters as _v2_apply_tradable_filters,
-    load_factors as _v2_load_factors,
-    find_latest_file as _v2_find_latest_file,
-    find_file_by_date as _v2_find_file_by_date,
+)
+from analysis_v2.ml.v3.live.predictor import (
+    apply_hard_rules as _v3_apply_hard_rules,
 )
 
 # ── 从 v3 复用：天级 ML 打分 ─────────────────────────────────────────────
 from analysis_v2.ml.v3.live.predictor import (
     load_latest_model as _v3_load_latest_model,
-    load_today_factors as _v3_load_today_factors,
-    score_today as _v3_score_today,
-    apply_hard_rules as _v3_apply_hard_rules,
 )
+from analysis_v2.ml.v3.live.predictor import (
+    load_today_factors as _v3_load_today_factors,
+)
+from analysis_v2.ml.v3.live.predictor import (
+    score_today as _v3_score_today,
+)
+from analysis_v2.ml.v4.config import DEFAULT_V4_CONFIG, V4Config
 
 logger = logging.getLogger(__name__)
 

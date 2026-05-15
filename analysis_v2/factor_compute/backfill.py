@@ -80,13 +80,13 @@ def _precompute_batch_columns(
     daily = pd.concat(frames, ignore_index=True)
     daily["date"] = pd.to_datetime(daily["date"]).dt.strftime("%Y-%m-%d")
 
-    # 标准化 symbol 格式
+    # 标准化 symbol 格式（存储层统一小写）
     if "symbol" in daily.columns:
-        daily["symbol"] = daily["symbol"].apply(normalize_symbol)
+        daily["symbol"] = daily["symbol"].apply(normalize_symbol).str.lower()
 
     # 过滤 symbols
     if symbols:
-        symbols_set = normalize_symbols(symbols)
+        symbols_set = {s.lower() for s in normalize_symbols(symbols)}
         daily = daily[daily["symbol"].isin(symbols_set)]
 
     daily = daily.drop_duplicates(subset=["symbol", "date"], keep="last")

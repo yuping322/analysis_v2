@@ -22,13 +22,12 @@ from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 from analysis_v2.core.config import CACHE_DIR, PROJECT_ROOT
-from analysis_v2.ml.v4.config import V4Config, DEFAULT_V4_CONFIG
-from analysis_v2.ml.v4.strategy import CombinedStrategy
 from analysis_v2.ml.v3.evaluation.metrics_daily import compute_all_metrics
+from analysis_v2.ml.v4.config import V4Config
+from analysis_v2.ml.v4.strategy import CombinedStrategy
 
 logging.basicConfig(
     level=logging.INFO,
@@ -117,9 +116,11 @@ def run_backtest_engine(
     """通用回测引擎，支持 OOS 约束。"""
     from analysis_v2.ml.v3.live.predictor import (
         apply_hard_rules as _v3_apply_hard_rules,
-        score_today as _v3_score_today,
     )
     from analysis_v2.ml.v3.live.predictor import load_latest_model
+    from analysis_v2.ml.v3.live.predictor import (
+        score_today as _v3_score_today,
+    )
 
     start_ymd = start_date.replace("-", "")
     end_ymd = end_date.replace("-", "")
@@ -353,9 +354,11 @@ def run_v3_only_backtest(
     """v3-only 回测：只用天级 ML，不做周级过滤。"""
     from analysis_v2.ml.v3.live.predictor import (
         apply_hard_rules as _v3_apply_hard_rules,
-        score_today as _v3_score_today,
     )
     from analysis_v2.ml.v3.live.predictor import load_latest_model
+    from analysis_v2.ml.v3.live.predictor import (
+        score_today as _v3_score_today,
+    )
 
     start_ymd = start_date.replace("-", "")
     end_ymd = end_date.replace("-", "")

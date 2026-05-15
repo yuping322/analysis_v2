@@ -257,7 +257,7 @@ def main():
     parser.add_argument("--workers", type=int, default=4)
     args = parser.parse_args()
 
-    from analysis_v2.ml.v4.data_download import get_trade_dates, _get_pro
+    from analysis_v2.ml.v4.data_download import _get_pro, get_trade_dates
     pro = _get_pro()
     trade_dates = get_trade_dates(args.start, args.end)
 

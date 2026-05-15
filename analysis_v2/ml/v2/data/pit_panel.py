@@ -100,10 +100,9 @@ def _supply_close_and_pchg(
             df = _compute_pchg(df)
         df = df.drop(columns=["_date_str"], errors="ignore")
         return df
-    else:
-        logger.warning("无 close 数据，跳过 pchg 计算")
-        df = df.drop(columns=["_date_str"], errors="ignore")
-        return df
+    logger.warning("无 close 数据，跳过 pchg 计算")
+    df = df.drop(columns=["_date_str"], errors="ignore")
+    return df
 
 
 def _replace_close_with_market_data(

@@ -147,28 +147,6 @@ TABLES.register(PERFORMANCE_EXPRESS)
 TABLES.register(INSTITUTIONAL_RESEARCH)
 TABLES.register(SHAREHOLDER_CHANGES)
 
-DIVIDEND_PLAN = CacheTable(
-    name="dividend_plan",  # DEPRECATED: no data source — all adapters return empty DataFrame
-    partition_by="announce_date",
-    ttl_hours=24,
-    schema={
-        "announce_date": "date",
-        "symbol": "string",
-        "name": "string",
-        "dividend_plan": "string",
-        "cash_dividend": "float64",
-        "stock_dividend": "float64",
-        "ex_date": "date",
-        "record_date": "date",
-    },
-    primary_key=["symbol", "announce_date"],
-    priority="P2",
-    storage_layer="event",
-    frequency="daily",
-    provider_method="get_dividend_plan",
-)
-TABLES.register(DIVIDEND_PLAN)
-
 REVENUE_COMPOSITION = CacheTable(
     name="revenue_composition",
     partition_by="report_date",
@@ -229,29 +207,8 @@ DISCLOSURE_DATE = CacheTable(
 )
 TABLES.register(DISCLOSURE_DATE)
 
-MANAGEMENT_HOLDINGS = CacheTable(
-    name="management_holdings",  # DEPRECATED: no data source — all adapters return empty DataFrame
-    partition_by="change_date",
-    ttl_hours=720,
-    schema={
-        "symbol": "string",
-        "change_date": "date",
-        "shareholder_name": "string",
-        "position": "string",
-        "change_shares": "float64",
-        "change_ratio": "float64",
-        "change_reason": "string",
-    },
-    primary_key=["symbol", "change_date", "shareholder_name"],
-    priority="P2",
-    storage_layer="event",
-    frequency="daily",
-    provider_method="get_management_holdings",
-)
-TABLES.register(MANAGEMENT_HOLDINGS)
-
 SHARE_STRUCTURE = CacheTable(
-    name="share_structure",  # DEPRECATED: no data source — all adapters return empty DataFrame
+    name="share_structure",  # 股本结构: Tushare/AKShare 有实现, BS/JQ/EF 返回空
     partition_by="fetch_date",
     ttl_hours=720,
     schema={

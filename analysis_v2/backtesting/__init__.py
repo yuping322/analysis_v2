@@ -13,6 +13,13 @@ from analysis_v2.backtesting.analyzer import (
     calculate_shannon_entropy,
     optimize_weights,
 )
+from analysis_v2.backtesting.attribution import (
+    BrinsonAttribution,
+    FactorAttribution,
+    brinson_attribution,
+    compute_sector_weights_from_holdings,
+    factor_attribution,
+)
 from analysis_v2.backtesting.comparison import (
     BatchResult,
     compare_strategies,
@@ -26,7 +33,17 @@ from analysis_v2.backtesting.data_prep import (
     prepare_factor_wide,
 )
 from analysis_v2.backtesting.engine import single_factor_backtest
+from analysis_v2.backtesting.execution import (
+    ExecutionConfig,
+    check_price_limit,
+    check_volume_feasibility,
+    identify_stock_type,
+)
 from analysis_v2.backtesting.framework import BacktestFramework
+from analysis_v2.backtesting.market_impact import (
+    estimate_market_impact,
+    estimate_market_impact_series,
+)
 from analysis_v2.backtesting.metrics import (
     BacktestMetrics,
     PeriodBreakdown,
@@ -36,14 +53,14 @@ from analysis_v2.backtesting.metrics import (
     calculate_rolling_metrics,
 )
 from analysis_v2.backtesting.multi_factor import multi_factor_backtest
-from analysis_v2.backtesting.optimization import (  # noqa: F811 - re-exported below
+from analysis_v2.backtesting.optimization import (
     OptimizationConstraints,
     OptimizationResult,
     black_litterman_optimization,
     compute_efficient_frontier,
+    ledoit_wolf_shrinkage,
     mean_variance_optimization,
     risk_parity_optimization,
-    ledoit_wolf_shrinkage,
 )
 from analysis_v2.backtesting.position import (
     PositionAnalysisResult,
@@ -143,29 +160,6 @@ from analysis_v2.backtesting.types import (
     TradeRecord,
 )
 from analysis_v2.backtesting.validation import BacktestValidator, ValidationError
-from analysis_v2.backtesting.weights import (
-    equal_weights,
-    inverse_covariance_weights,
-    inverse_volatility_weights,
-    normalize_weight_scores,
-)
-from analysis_v2.backtesting.attribution import (
-    BrinsonAttribution,
-    FactorAttribution,
-    brinson_attribution,
-    compute_sector_weights_from_holdings,
-    factor_attribution,
-)
-from analysis_v2.backtesting.execution import (
-    ExecutionConfig,
-    check_price_limit,
-    check_volume_feasibility,
-    identify_stock_type,
-)
-from analysis_v2.backtesting.market_impact import (
-    estimate_market_impact,
-    estimate_market_impact_series,
-)
 from analysis_v2.backtesting.walk_forward import (
     PurgedWalkForwardConfig,
     PurgedWalkForwardResult,
@@ -176,16 +170,17 @@ from analysis_v2.backtesting.walk_forward import (
     walk_forward_backtest,
     walk_forward_validation_report,
 )
-from analysis_v2.backtesting.optimization import (
-    OptimizationConstraints,
-    OptimizationResult,
-    black_litterman_optimization,
-    compute_efficient_frontier,
-    ledoit_wolf_shrinkage,
-    mean_variance_optimization,
-    risk_parity_optimization,
+from analysis_v2.backtesting.weights import (
+    equal_weights,
+    inverse_covariance_weights,
+    inverse_volatility_weights,
+    normalize_weight_scores,
 )
-from analysis_v2.core.types import BacktestResult, FactorQualitySummary, SharedAnalysisConfig
+from analysis_v2.core.types import (
+    BacktestResult,
+    FactorQualitySummary,
+    SharedAnalysisConfig,
+)
 
 __all__ = [
     # Backtesting engine

@@ -9,24 +9,26 @@
 """
 
 import warnings
+
 warnings.filterwarnings("ignore")
 
-import sys
-import os
-import time
 import logging
+import os
+import sys
+import time
 from datetime import datetime, timedelta
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
+import glob
+
 import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
-import glob
 from tqdm import tqdm
 
 from analysis_v2.core.cache.store import FactorStore
-from analysis_v2.core.config import FACTOR_CACHE_DIR, CACHE_DIR
+from analysis_v2.core.config import CACHE_DIR, FACTOR_CACHE_DIR
 
 logging.basicConfig(
     level=logging.INFO,
@@ -40,36 +42,37 @@ logger = logging.getLogger(__name__)
 
 # 只取商业股票（和11-28一致）
 from analysis_v2.factor_compute.runner import get_commercial_symbols
+
 COMMERCIAL_SYMBOLS = get_commercial_symbols()
 logger.info(f"商业股票数: {len(COMMERCIAL_SYMBOLS)}")
 
 
 def compute_factors(daily: pd.DataFrame) -> dict:
     """计算核心技术因子"""
-    g = daily.groupby('symbol')
-    gc = daily['close'].groupby(daily['symbol'])
-    gv = daily['volume'].groupby(daily['symbol']) if 'volume' in daily.columns else None
-    gh = daily['high'].groupby(daily['symbol'])
-    gl = daily['low'].groupby(daily['symbol'])
-    go = daily['open'].groupby(daily['symbol'])
+    g = daily.groupby("symbol")
+    gc = daily["close"].groupby(daily["symbol"])
+    gv = daily["volume"].groupby(daily["symbol"]) if "volume" in daily.columns else None
+    gh = daily["high"].groupby(daily["symbol"])
+    gl = daily["low"].groupby(daily["symbol"])
+    go = daily["open"].groupby(daily["symbol"])
 
     C = {}
 
     # ========== 基础指标 ==========
-    C['close'] = daily['close'].values
-    C['open'] = daily['open'].values
-    C['high'] = daily['high'].values
-    C['low'] = daily['low'].values
-    C['volume'] = daily['volume'].values
-    C['amount'] = daily['amount'].values
+    C["close"] = daily["close"].values
+    C["open"] = daily["open"].values
+    C["high"] = daily["high"].values
+    C["low"] = daily["low"].values
+    C["volume"] = daily["volume"].values
+    C["amount"] = daily["amount"].values
 
     # ========== MA ==========
     for w in [5, 10, 20, 60, 120]:
-        C[f'ma_{w}'] = gc.transform(lambda x: x.rolling(w, min_periods=w).mean()).values
+        C[f"ma_{w}"] = gc.transform(lambda x: x.rolling(w, min_periods=w).mean()).values
 
     # ========== EMA ==========
     for w in [5, 12, 26]:
-        C[f'ema_{w}'] = gc.transform(lambda x: x.ewm(span=w, adjust=False).mean()).values
+        C[f"ema_{w}"] = gc.transform(lambda x: x.ewm(span=w, adjust=False).mean()).values
 
     # ========== RSI ==========
     def _rsi(x, period=14):
@@ -79,80 +82,80 @@ def compute_factors(daily: pd.DataFrame) -> dict:
         rs = gain / loss.replace(0, np.nan)
         return 100 - 100 / (1 + rs)
 
-    C['rsi_6'] = gc.transform(lambda x: _rsi(x, 6)).values
-    C['rsi_14'] = gc.transform(lambda x: _rsi(x, 14)).values
+    C["rsi_6"] = gc.transform(lambda x: _rsi(x, 6)).values
+    C["rsi_14"] = gc.transform(lambda x: _rsi(x, 14)).values
 
     # ========== MACD ==========
     ema12 = gc.transform(lambda x: x.ewm(span=12, adjust=False).mean())
     ema26 = gc.transform(lambda x: x.ewm(span=26, adjust=False).mean())
     dif = ema12 - ema26
-    dea = dif.groupby(daily['symbol']).transform(lambda x: x.ewm(span=9, adjust=False).mean())
-    C['macd_dif'] = dif.values
-    C['macd_dea'] = dea.values
-    C['macd_hist'] = (dif - dea).values * 2
+    dea = dif.groupby(daily["symbol"]).transform(lambda x: x.ewm(span=9, adjust=False).mean())
+    C["macd_dif"] = dif.values
+    C["macd_dea"] = dea.values
+    C["macd_hist"] = (dif - dea).values * 2
 
     # ========== KDJ ==========
     def _kdj(g, n=9):
-        low_n = g['low'].transform(lambda x: x.rolling(n, min_periods=n).min())
-        high_n = g['high'].transform(lambda x: x.rolling(n, min_periods=n).max())
-        rsv = (g['close'] - low_n) / (high_n - low_n).replace(0, np.nan) * 100
+        low_n = g["low"].transform(lambda x: x.rolling(n, min_periods=n).min())
+        high_n = g["high"].transform(lambda x: x.rolling(n, min_periods=n).max())
+        rsv = (g["close"] - low_n) / (high_n - low_n).replace(0, np.nan) * 100
         k = rsv.ewm(alpha=1/3, adjust=False).mean()
         d = k.ewm(alpha=1/3, adjust=False).mean()
         j = 3 * k - 2 * d
         return k, d, j
 
     k, d, j = _kdj(daily)
-    C['kdj_k'] = k.values
-    C['kdj_d'] = d.values
-    C['kdj_j'] = j.values
+    C["kdj_k"] = k.values
+    C["kdj_d"] = d.values
+    C["kdj_j"] = j.values
 
     # ========== BOLL ==========
     boll_mid = gc.transform(lambda x: x.rolling(20, min_periods=20).mean())
     boll_std = gc.transform(lambda x: x.rolling(20, min_periods=20).std())
-    C['boll_up'] = (boll_mid + 2 * boll_std).values
-    C['boll'] = boll_mid.values
-    C['boll_down'] = (boll_mid - 2 * boll_std).values
-    C['boll_width'] = (2 * boll_std / boll_mid.replace(0, np.nan)).values
+    C["boll_up"] = (boll_mid + 2 * boll_std).values
+    C["boll"] = boll_mid.values
+    C["boll_down"] = (boll_mid - 2 * boll_std).values
+    C["boll_width"] = (2 * boll_std / boll_mid.replace(0, np.nan)).values
 
     # ========== ATR ==========
     def _calc_atr(daily, n=14):
-        high_low = daily['high'] - daily['low']
-        high_close = (daily['high'] - daily['close'].shift()).abs()
-        low_close = (daily['low'] - daily['close'].shift()).abs()
+        high_low = daily["high"] - daily["low"]
+        high_close = (daily["high"] - daily["close"].shift()).abs()
+        low_close = (daily["low"] - daily["close"].shift()).abs()
         tr = pd.concat([high_low, high_close, low_close], axis=1).max(axis=1)
-        tr.name = 'tr'
-        tr_g = tr.groupby(daily['symbol'])
+        tr.name = "tr"
+        tr_g = tr.groupby(daily["symbol"])
         return tr_g.transform(lambda x: x.rolling(n, min_periods=n).mean()).values
 
-    C['atr_14'] = _calc_atr(daily, 14)
-    C['atr_6'] = _calc_atr(daily, 6)
+    C["atr_14"] = _calc_atr(daily, 14)
+    C["atr_6"] = _calc_atr(daily, 6)
 
     # ========== ROC ==========
     for w in [6, 12, 20, 60, 120]:
         shifted = gc.transform(lambda x: x.shift(w))
-        C[f'roc_{w}'] = ((gc.transform(lambda x: x) - shifted) / shifted.replace(0, np.nan) * 100).values
+        C[f"roc_{w}"] = ((gc.transform(lambda x: x) - shifted) / shifted.replace(0, np.nan) * 100).values
 
     # ========== BIAS ==========
     for w in [5, 10, 20, 60]:
         ma = gc.transform(lambda x: x.rolling(w, min_periods=w).mean())
-        C[f'bias_{w}'] = ((gc.transform(lambda x: x) - ma) / ma.replace(0, np.nan) * 100).values
+        C[f"bias_{w}"] = ((gc.transform(lambda x: x) - ma) / ma.replace(0, np.nan) * 100).values
 
     # ========== Momentum ==========
     for w in [5, 10, 20, 60, 120]:
         shifted = gc.transform(lambda x: x.shift(w))
-        C[f'momentum_{w}'] = (gc.transform(lambda x: x) - shifted).values
+        C[f"momentum_{w}"] = (gc.transform(lambda x: x) - shifted).values
 
     # ========== Volume MA ==========
-    gvol = daily['volume'].groupby(daily['symbol'])
-    gamt = daily['amount'].groupby(daily['symbol'])
+    gvol = daily["volume"].groupby(daily["symbol"])
+    gamt = daily["amount"].groupby(daily["symbol"])
     for w in [5, 10, 20]:
-        C[f'vol_ma_{w}'] = gvol.transform(lambda x: x.rolling(w, min_periods=w).mean()).values
-        C[f'amount_ma_{w}'] = gamt.transform(lambda x: x.rolling(w, min_periods=w).mean()).values
+        C[f"vol_ma_{w}"] = gvol.transform(lambda x: x.rolling(w, min_periods=w).mean()).values
+        C[f"amount_ma_{w}"] = gamt.transform(lambda x: x.rolling(w, min_periods=w).mean()).values
 
     # ========== Volatility ==========
     ret = gc.transform(lambda x: x.pct_change())
-    C['volatility_20'] = ret.transform(lambda x: x.rolling(20, min_periods=20).std() * np.sqrt(252)).values
-    C['volatility_60'] = ret.transform(lambda x: x.rolling(60, min_periods=60).std() * np.sqrt(252)).values
+    C["volatility_20"] = ret.transform(lambda x: x.rolling(20, min_periods=20).std() * np.sqrt(252)).values
+    C["volatility_60"] = ret.transform(lambda x: x.rolling(60, min_periods=60).std() * np.sqrt(252)).values
 
     return C
 
@@ -197,7 +200,7 @@ def main():
     logger.info("读取历史数据 (30天lookback)...")
     t0 = time.time()
 
-    lookback_start = (datetime.strptime(dates_to_compute[0], '%Y-%m-%d') - timedelta(days=30)).strftime('%Y-%m-%d')
+    lookback_start = (datetime.strptime(dates_to_compute[0], "%Y-%m-%d") - timedelta(days=30)).strftime("%Y-%m-%d")
     lookback_end = dates_to_compute[-1]
 
     base = str(CACHE_DIR / "market_data" / "daily" / "stock_daily")
@@ -223,7 +226,7 @@ def main():
     daily = daily.sort_values(["symbol", "date"]).reset_index(drop=True)
 
     # 只保留商业股票
-    daily = daily[daily['symbol'].isin(COMMERCIAL_SYMBOLS)]
+    daily = daily[daily["symbol"].isin(COMMERCIAL_SYMBOLS)]
 
     logger.info(f"读取完成: {len(daily)} 行, {daily['symbol'].nunique()} 只股票, {time.time()-t0:.1f}s")
 
@@ -234,7 +237,6 @@ def main():
     logger.info(f"因子计算完成: {len(C)} 列, {time.time()-t0:.1f}s")
 
     # 存储
-    from analysis_v2.core.cache.store import FactorStore
     store = FactorStore(FACTOR_CACHE_DIR)
 
     # 逐日写入

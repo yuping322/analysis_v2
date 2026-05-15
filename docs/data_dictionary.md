@@ -1,777 +1,1678 @@
 # 数据字典
 
-> 覆盖全部 92 张缓存表，6 个主要数据源（akshare, eastmoney, tushare, baostock, joinquant, efinance）。
->
-> 符号说明：✅ 数据源有此字段 | ❌ 数据源不返回此字段 | ⚠️ 有条件/别名 | — 数据源未实现此接口
+> 自动从 schema 定义生成，共 101 张表。
+> 运行 `python scripts/export_data_dictionary.py` 重新生成。
 
 ---
 
-## 一、行情类（Market Data）
+## 行情类（Market Data）
 
-### stock_daily（个股日线）
+### call_auction
+- 主键: symbol, date, time
+- 存储层: daily, 频率: daily
+- **注意**: 仅 EastMoney/Tushare 有实现
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| date | date |  |
+| time | string |  |
+| price | float64 |  |
+| volume | float64 |  |
+| amount | float64 |  |
+| bid_volume | float64 |  |
+| ask_volume | float64 |  |
+
+### index_daily
+- 主键: index_code, date
+- 存储层: daily, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| index_code | string |  |
+| date | date |  |
+| open | float64 |  |
+| high | float64 |  |
+| low | float64 |  |
+| close | float64 |  |
+| volume | float64 |  |
+| amount | float64 |  |
+| _source | string | 数据来源标识 |
+
+### index_minute
+- 主键: index_code, date, time, freq
+- 存储层: daily, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| index_code | string |  |
+| date | date |  |
+| time | string |  |
+| open | float64 |  |
+| high | float64 |  |
+| low | float64 |  |
+| close | float64 |  |
+| volume | float64 |  |
+| amount | float64 |  |
+| avg_price | float64 |  |
+| freq | string | 分钟线频率: 1/5/15/30/60 |
+
+### index_monthly
+- 主键: index_code, date
+- 存储层: daily, 频率: monthly
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| index_code | string |  |
+| date | date |  |
+| open | float64 |  |
+| high | float64 |  |
+| low | float64 |  |
+| close | float64 |  |
+| volume | float64 |  |
+| amount | float64 |  |
+
+### index_spot
+- 主键: index_code, date
+- 存储层: snapshot, 频率: none
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| index_code | string |  |
+| date | date |  |
+| name | string |  |
+| close | float64 |  |
+| change | float64 |  |
+| change_pct | float64 |  |
+| open | float64 |  |
+| high | float64 |  |
+| low | float64 |  |
+| pre_close | float64 |  |
+| volume | float64 |  |
+| amount | float64 |  |
+
+### index_weekly
+- 主键: index_code, date
+- 存储层: daily, 频率: weekly
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| index_code | string |  |
+| date | date |  |
+| open | float64 |  |
+| high | float64 |  |
+| low | float64 |  |
+| close | float64 |  |
+| volume | float64 |  |
+| amount | float64 |  |
+
+### industry_daily
+- 主键: industry_code, date
+- 存储层: daily, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| industry_code | string |  |
+| industry_name | string |  |
+| date | date |  |
+| open | float64 |  |
+| high | float64 |  |
+| low | float64 |  |
+| close | float64 |  |
+| volume | float64 |  |
+| amount | float64 |  |
+| change_pct | float64 |  |
+
+### market_spot
+- 主键: symbol, date
+- 存储层: daily, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| date | date |  |
+| close | float64 |  |
+| change_pct | float64 |  |
+| volume | float64 |  |
+| amount | float64 |  |
+| market_cap | float64 |  |
+| circulating_market_cap | float64 |  |
+| pe_ratio | float64 |  |
+| pb_ratio | float64 |  |
+| turnover_rate | float64 |  |
+
+### stock_daily
 - 主键: symbol, date, adjust
 - 存储层: daily, 频率: daily
 
-| 字段 | 类型 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|------|----|----|----|----|----|----|------|
-| symbol | string | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| date | date | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| open | float64 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| high | float64 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| low | float64 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| close | float64 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| volume | float64 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | schema 为 float64，field_mapping 定义 int64 |
-| amount | float64 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| turnover_rate | float64 | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | TS 需主动调用 daily_basic 接口 |
-| adjust | string | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 复权类型: pre/post/none |
-| _source | string | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| date | date |  |
+| open | float64 |  |
+| high | float64 |  |
+| low | float64 |  |
+| close | float64 |  |
+| pre_close | float64 |  |
+| change | float64 |  |
+| change_pct | float64 |  |
+| amplitude | float64 |  |
+| volume | float64 |  |
+| amount | float64 |  |
+| turnover_rate | float64 |  |
+| adjust | string | 复权类型: pre/post/none |
+| _source | string | 数据来源标识 |
 
-### stock_weekly（个股周线）
+### stock_minute
+- 主键: symbol, date, time, freq
+- 存储层: daily, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| date | date |  |
+| time | string |  |
+| open | float64 |  |
+| high | float64 |  |
+| low | float64 |  |
+| close | float64 |  |
+| volume | float64 |  |
+| amount | float64 |  |
+| freq | string | 分钟线频率: 1/5/15/30/60 |
+
+### stock_monthly
+- 主键: symbol, date, adjust
+- 存储层: daily, 频率: monthly
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| date | date |  |
+| open | float64 |  |
+| high | float64 |  |
+| low | float64 |  |
+| close | float64 |  |
+| volume | float64 |  |
+| amount | float64 |  |
+| turnover_rate | float64 |  |
+| adjust | string | 复权类型: pre/post/none |
+
+### stock_weekly
 - 主键: symbol, date, adjust
 - 存储层: daily, 频率: weekly
 
-| 字段 | 类型 | 数据源 | 备注 |
-|------|------|--------|------|
-| symbol, date, open, high, low, close, volume, amount, turnover_rate, adjust | 同 daily | 同 daily | 与 stock_daily 完全相同的字段集 |
-
-### stock_monthly（个股月线）
-- 主键: symbol, date, adjust
-
-同上，与 stock_daily 完全相同的字段集。
-
-### stock_minute（个股分钟线）
-- 主键: symbol, date, time, freq
-
-| 字段 | 类型 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|------|----|----|----|----|----|----|------|
-| symbol | string | ✅ | ✅ | ✅ | — | ✅ | ✅ |
-| date | date | ✅ | ✅ | ✅ | — | ✅ | ✅ |
-| time | string | ✅ | ✅ | ✅ | — | ✅ | ✅ |
-| open | float64 | ✅ | ✅ | ✅ | — | ✅ | ✅ |
-| high | float64 | ✅ | ✅ | ✅ | — | ✅ | ✅ |
-| low | float64 | ✅ | ✅ | ✅ | — | ✅ | ✅ |
-| close | float64 | ✅ | ✅ | ✅ | — | ✅ | ✅ |
-| volume | float64 | ✅ | ✅ | ✅ | — | ✅ | ✅ |
-| amount | float64 | ✅ | ✅ | ✅ | — | ✅ | ✅ |
-| freq | string | ✅ | ✅ | ✅ | — | ✅ | ✅ |
-
-### call_auction（集合竞价）
-- 主键: symbol, date, time
-
-| 字段 | 类型 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|------|----|----|----|----|----|----|------|
-| symbol | string | ❌ | ❌ | ❌ | — | ❌ | — | 所有源都不支持 |
-| date | date | ❌ | ❌ | ❌ | — | ❌ | — |
-| time | string | ❌ | ❌ | ❌ | — | ❌ | — |
-| price | float64 | ❌ | ❌ | ❌ | — | ❌ | — |
-| volume | float64 | ❌ | ❌ | ❌ | — | ❌ | — |
-| amount | float64 | ❌ | ❌ | ❌ | — | ❌ | — |
-| bid_volume | float64 | ❌ | ❌ | ❌ | — | ❌ | — |
-| ask_volume | float64 | ❌ | ❌ | ❌ | — | ❌ | — |
-
-### index_daily（指数日线）
-- 主键: index_code, date
-
-| 字段 | 类型 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|------|----|----|----|----|----|----|------|
-| index_code | string | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| date | date | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| open | float64 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| high | float64 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| low | float64 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| close | float64 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| volume | float64 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| amount | float64 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-
-### index_weekly / index_monthly（指数周线/月线）
-与 index_daily 完全相同字段集。
-
-### index_minute（指数分钟线）
-- 主键: index_code, date, time, freq
-
-| 字段 | 类型 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|------|----|----|----|----|----|----|------|
-| index_code | string | ✅ | ✅ | — | — | — | — |
-| date | date | ✅ | ✅ | — | — | — | — |
-| time | string | ✅ | ✅ | — | — | — | — |
-| open | float64 | ✅ | ✅ | — | — | — | — |
-| high | float64 | ✅ | ✅ | — | — | — | — |
-| low | float64 | ✅ | ✅ | — | — | — | — |
-| close | float64 | ✅ | ✅ | — | — | — | — |
-| volume | float64 | ✅ | ✅ | — | — | — | — |
-| amount | float64 | ✅ | ✅ | — | — | — | — |
-| avg_price | float64 | ✅ | ✅ | — | — | — | — |
-| freq | string | ✅ | ✅ | — | — | — | — |
-
-### index_spot（指数实时行情）
-- 主键: index_code, date
-
-| 字段 | 类型 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|------|----|----|----|----|----|----|------|
-| index_code | string | ✅ | ✅ | — | — | — | — |
-| date | date | ✅ | ✅ | — | — | — | — |
-| name | string | ✅ | ✅ | — | — | — | — |
-| close | float64 | ✅ | ✅ | — | — | — | — |
-| change | float64 | ✅ | ✅ | — | — | — | — |
-| change_pct | float64 | ✅ | ✅ | — | — | — | — |
-| open | float64 | ✅ | ✅ | — | — | — | — |
-| high | float64 | ✅ | ✅ | — | — | — | — |
-| low | float64 | ✅ | ✅ | — | — | — | — |
-| prev_close | float64 | ✅ | ✅ | — | — | — | — |
-| volume | float64 | ✅ | ✅ | — | — | — | — |
-| amount | float64 | ✅ | ✅ | — | — | — | — |
-
-### industry_daily（行业日线行情）
-- 主键: industry_code, date
-
-| 字段 | 类型 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|------|----|----|----|----|----|----|------|
-| industry_code | string | ✅ | ✅ | — | — | — | — |
-| industry_name | string | ✅ | ✅ | — | — | — | — |
-| date | date | ✅ | ✅ | — | — | — | — |
-| open | float64 | ✅ | ✅ | — | — | — | — |
-| high | float64 | ✅ | ✅ | — | — | — | — |
-| low | float64 | ✅ | ✅ | — | — | — | — |
-| close | float64 | ✅ | ✅ | — | — | — | — |
-| volume | float64 | ✅ | ✅ | — | — | — | — |
-| amount | float64 | ✅ | ✅ | — | — | — | — |
-| change_pct | float64 | ✅ | ✅ | — | — | — | — |
-
-### market_spot（个股实时行情快照）
-- 主键: symbol, date
-
-| 字段 | 类型 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|------|----|----|----|----|----|----|------|
-| symbol | string | ✅ | ✅ | — | — | — | ✅ |
-| date | date | ✅ | ✅ | — | — | — | ✅ |
-| close | float64 | ✅ | ✅ | — | — | — | ✅ |
-| change_pct | float64 | ✅ | ✅ | — | — | — | ✅ |
-| volume | float64 | ✅ | ✅ | — | — | — | ✅ |
-| amount | float64 | ✅ | ✅ | — | — | — | ✅ |
-| market_cap | float64 | ✅ | ✅ | — | — | — | ✅ | 与 stock_valuation.market_cap 重复 |
-| circulating_market_cap | float64 | ✅ | ✅ | — | — | — | ✅ |
-| pe_ratio | float64 | ✅ | ✅ | — | — | — | ✅ | 与 stock_valuation.pe_ratio 重复 |
-| pb_ratio | float64 | ✅ | ✅ | — | — | — | ✅ | 与 stock_valuation.pb_ratio 重复 |
-| turnover_rate | float64 | ✅ | ✅ | — | — | — | ✅ |
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| date | date |  |
+| open | float64 |  |
+| high | float64 |  |
+| low | float64 |  |
+| close | float64 |  |
+| volume | float64 |  |
+| amount | float64 |  |
+| turnover_rate | float64 |  |
+| adjust | string | 复权类型: pre/post/none |
 
 ---
 
-## 二、估值类（Valuation）
+## 估值类（Valuation）
 
-### stock_valuation（个股估值）
+### adj_factor
 - 主键: symbol, date
 - 存储层: daily, 频率: daily
 
-| 字段 | 类型 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|------|----|----|----|----|----|----|------|
-| symbol | string | ✅ | ✅ | ✅ | ✅ | ✅ | — |
-| date | date | ✅ | ✅ | ✅ | ✅ | ✅ | — |
-| pe_ratio | float64 | ✅ | ✅ | ✅ | ✅(peTTM) | ✅ | — |
-| pb_ratio | float64 | ✅ | ✅ | ✅ | ❌ | ✅ | — | BS 显式设为 NaN（API 不支持） |
-| ps_ratio | float64 | ✅ | ✅ | ✅(psTTM) | ✅(psTTM) | ✅ | — |
-| pcf_ratio | float64 | ✅ | ✅ | ❌ | ❌ | ✅ | — | TS/BS 不返回 |
-| peg_ratio | float64 | ✅ | ❌ | ❌ | ❌ | ❌ | — | 仅 AKShare 有 |
-| market_cap | float64 | ✅ | ✅ | ✅(total_mv) | ❌ | ✅ | — | BS 不返回；TS 需 x10000 |
-| circulating_market_cap | float64 | ✅ | ✅ | ✅(circ_mv) | ❌ | ✅ | — | BS 不返回 |
-| total_shares | float64 | ✅ | ✅ | ❌ | ❌ | ✅ | — |
-| circulating_shares | float64 | ✅ | ✅ | ❌ | ❌ | ✅ | — |
-
-### index_valuation（指数估值）
-- 主键: index_code, date
-
-| 字段 | 类型 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|------|----|----|----|----|----|----|------|
-| index_code | string | ✅ | ✅ | ✅ | — | ❌ | — |
-| date | date | ✅ | ✅ | ✅ | — | ❌ | — |
-| pe | float64 | ✅ | ✅ | ✅ | — | ❌ | — |
-| pb | float64 | ✅ | ✅ | ✅ | — | ❌ | — |
-| dividend_yield | float64 | ✅ | ✅ | ❌ | — | ❌ | — |
-
-### adj_factor（复权因子）
-- 主键: symbol, date
-
-| 字段 | 类型 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|------|----|----|----|----|----|----|------|
-| symbol | string | ✅ | ✅ | ✅ | ✅ | ✅ | — |
-| date | date | ✅ | ✅ | ✅ | ✅ | ✅ | — |
-| adj_factor | float64 | ✅ | ✅ | ✅ | ✅ | ✅ | — |
-
----
-
-## 三、资金流类（Money Flow）
-
-### money_flow（个股资金流）
-- 主键: symbol, date
-
-| 字段 | 类型 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|------|----|----|----|----|----|----|------|
-| symbol | string | ✅ | ✅ | ✅ | — | ✅ | — |
-| date | date | ✅ | ✅ | ✅ | — | ✅ | — |
-| net_inflow | float64 | ✅ | ✅ | ✅ | — | ✅ | — |
-| super_large_net_inflow | float64 | ✅ | ✅ | ✅ | — | ⚠️ | JQ 列名 `net_inflow_super` |
-| large_net_inflow | float64 | ✅ | ✅ | ✅ | — | ⚠️ | JQ 列名 `net_inflow_large` |
-| medium_net_inflow | float64 | ✅ | ✅ | ✅ | — | ⚠️ | JQ 列名 `net_inflow_medium` |
-| small_net_inflow | float64 | ✅ | ✅ | ✅ | — | ⚠️ | JQ 列名 `net_inflow_small` |
-
-### north_money（北向资金）
-- 主键: date
-
-| 字段 | 类型 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|------|----|----|----|----|----|----|------|
-| date | date | ✅ | ✅ | ✅ | — | ❌ | — |
-| net_inflow | float64 | ✅ | ✅ | ✅ | — | ❌ | — |
-| north_net_inflow | float64 | ✅ | ✅ | ❌ | — | ❌ | — | TS 不区分南北 |
-| south_net_inflow | float64 | ✅ | ✅ | ❌ | — | ❌ | — | TS 不区分南北 |
-
-### north_holdings（北向持股明细）
-- 主键: symbol, date
-
-| 字段 | 类型 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|------|----|----|----|----|----|----|------|
-| symbol | string | ✅ | ✅ | ❌ | — | ❌ | — |
-| date | date | ✅ | ✅ | ❌ | — | ❌ | — |
-| hold_shares | float64 | ✅ | ✅ | ❌ | — | ❌ | — |
-| hold_ratio | float64 | ✅ | ✅ | ❌ | — | ❌ | — |
-| hold_amount | float64 | ✅ | ✅ | ❌ | — | ❌ | — |
-| change_ratio | float64 | ✅ | ❌ | ❌ | — | ❌ | — |
-
----
-
-## 四、财务类（Financial）
-
-### financial_income（利润表）
-- 主键: symbol, report_date, report_type
-
-| 字段 | 类型 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|------|----|----|----|----|----|----|------|
-| symbol | string | ✅ | ✅ | ✅ | ❌ | — | — | BS：Income only，无水表/现表 |
-| report_date | date | ✅ | ✅ | ✅ | ❌ | — | — |
-| report_type | string | ✅ | ✅ | ✅ | ❌ | — | — |
-| operating_revenue | float64 | ✅ | ✅ | ✅(revenue) | ❌ | — | — |
-| total_revenue | float64 | ✅ | ✅ | ❌ | ❌ | — | — |
-| operating_profit | float64 | ✅ | ✅ | ✅(operate_profit) | ❌ | — | — |
-| net_profit | float64 | ✅ | ✅ | ✅ | ❌ | — | — |
-| total_profit | float64 | ✅ | ✅ | ✅ | ❌ | — | — |
-| income_tax_expense | float64 | ✅ | ✅ | ✅(income_tax) | ❌ | — | — |
-| net_profit_parent | float64 | ✅ | ✅ | ✅ | ❌ | — | — |
-| adjusted_net_profit | float64 | ✅ | ✅ | ✅ | ❌ | — | — |
-| operating_cost | float64 | ✅ | ✅ | ✅(cost) | ❌ | — | — |
-| total_operating_cost | float64 | ✅ | ✅ | ❌ | ❌ | — | — |
-| sale_expense | float64 | ✅ | ✅ | ✅ | ❌ | — | — |
-| admin_expense | float64 | ✅ | ✅ | ✅(manage_expense) | ❌ | — | — |
-| financial_expense | float64 | ✅ | ✅ | ✅ | ❌ | — | — |
-| research_expense | float64 | ✅ | ✅ | ✅(rd_expense) | ❌ | — | — |
-| eps | float64 | ✅ | ✅ | ✅(basic_eps) | ❌ | — | — |
-| diluted_eps | float64 | ✅ | ✅ | ✅ | ❌ | — | — |
-| interest_expense | float64 | ✅ | ✅ | ❌ | ❌ | — | — |
-| interest_income | float64 | ✅ | ✅ | ❌ | ❌ | — | — |
-| non_operating_income | float64 | ✅ | ✅ | ❌ | ❌ | — | — |
-| non_operating_expense | float64 | ✅ | ✅ | ❌ | ❌ | — | — |
-| fair_value_change_income | float64 | ✅ | ✅ | ❌ | ❌ | — | — |
-| invest_income | float64 | ✅ | ✅ | ✅ | ❌ | — | — |
-| operate_net_income | float64 | ✅ | ✅ | ❌ | ❌ | — | — |
-| total_shares | float64 | ✅ | ✅ | ❌ | ❌ | — | — |
-| asset_impairment_loss | float64 | ✅ | ✅ | ❌ | ❌ | — | — |
-| minority_interest | float64 | ✅ | ✅ | ❌ | ❌ | — | — |
-
-### financial_balance（资产负债表）
-- 主键: symbol, report_date, report_type
-
-| 字段 | 类型 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|------|----|----|----|----|----|----|------|
-| symbol | string | ✅ | ✅ | ✅ | ❌ | — | — |
-| report_date | date | ✅ | ✅ | ✅ | ❌ | — | — |
-| report_type | string | ✅ | ✅ | ✅ | ❌ | — | — |
-| total_assets | float64 | ✅ | ✅ | ✅ | ❌ | — | — |
-| total_current_assets | float64 | ✅ | ✅ | ❌ | ❌ | — | — |
-| total_non_current_assets | float64 | ✅ | ✅ | ✅(noncurrent_assets) | ❌ | — | — |
-| total_liabilities | float64 | ✅ | ✅ | ✅ | ❌ | — | — |
-| total_current_liabilities | float64 | ✅ | ✅ | ❌ | ❌ | — | — |
-| total_non_current_liabilities | float64 | ✅ | ✅ | ✅(noncurrent_liabilities) | ❌ | — | — |
-| total_equity | float64 | ✅ | ✅ | ✅ | ❌ | — | — |
-| current_assets | float64 | ✅ | ✅ | ✅ | ❌ | — | — |
-| current_liabilities | float64 | ✅ | ✅ | ❌ | ❌ | — | — |
-| equity_parent | float64 | ✅ | ✅ | ✅(parent_equity) | ❌ | — | — |
-| total_shares | float64 | ✅ | ✅ | ✅ | ❌ | — | — |
-| capital_reserve | float64 | ✅ | ✅ | ❌ | ❌ | — | — |
-| surplus_reserve | float64 | ✅ | ✅ | ❌ | ❌ | — | — |
-| undistributed_profit | float64 | ✅ | ✅ | ❌ | ❌ | — | — |
-| cash_equivalents | float64 | ✅ | ✅ | ✅ | ❌ | — | — |
-| long_term_debt | float64 | ✅ | ✅ | ❌ | ❌ | — | — |
-| short_term_loan | float64 | ✅ | ✅ | ❌ | ❌ | — | — |
-| bonds_payable | float64 | ✅ | ✅ | ❌ | ❌ | — | — |
-| fixed_assets | float64 | ✅ | ✅ | ✅ | ❌ | — | — |
-| notes_receivable | float64 | ✅ | ✅ | ❌ | ❌ | — | — |
-| accounts_receivable | float64 | ✅ | ✅ | ✅ | ❌ | — | — |
-| inventory | float64 | ✅ | ✅ | ✅ | ❌ | — | — |
-| prepayments | float64 | ✅ | ✅ | ❌ | ❌ | — | — |
-| other_equity_instruments | float64 | ✅ | ✅ | ❌ | ❌ | — | — |
-| construction_in_progress | float64 | ✅ | ✅ | ❌ | ❌ | — | — |
-| intangible_assets | float64 | ✅ | ✅ | ✅ | ❌ | — | — |
-
-### financial_cashflow（现金流量表）
-- 主键: symbol, report_date, report_type
-
-| 字段 | 类型 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|------|----|----|----|----|----|----|------|
-| symbol | string | ✅ | ✅ | ✅ | ❌ | — | — |
-| report_date | date | ✅ | ✅ | ✅ | ❌ | — | — |
-| report_type | string | ✅ | ✅ | ✅ | ❌ | — | — |
-| operating_cf | float64 | ✅ | ✅ | ✅(net_operate_cash_flow) | ❌ | — | — |
-| investing_cf | float64 | ✅ | ✅ | ✅(net_invest_cash_flow) | ❌ | — | — |
-| financing_cf | float64 | ✅ | ✅ | ✅(net_finance_cash_flow) | ❌ | — | — |
-| net_increase_cash | float64 | ✅ | ✅ | ✅(change_in_cash) | ❌ | — | — |
-| goods_service_cash | float64 | ✅ | ✅ | ✅(goods_sale_cash) | ❌ | — | — |
-| employee_cash | float64 | ✅ | ✅ | ❌ | ❌ | — | — |
-| tax_cash | float64 | ✅ | ✅ | ❌ | ❌ | — | — |
-
-### finance_indicators（财务指标）
-- 主键: symbol, report_date
-
-| 字段 | 类型 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|------|----|----|----|----|----|----|------|
-| symbol | string | ✅ | ✅ | ✅ | ✅ | ✅ | — |
-| report_date | date | ✅ | ✅ | ✅ | ✅ | ✅ | — |
-| roe | float64 | ✅(ROEJQ) | ✅ | ✅ | ✅(roeAvg) | ✅ | — |
-| roa | float64 | ✅(ZZCJLL) | ✅ | ✅(roa_avg) | ❌ | ✅ | — |
-| gross_profit_margin | float64 | ✅(XSMLL) | ✅ | ✅ | ✅(gpMargin) | ✅ | — |
-| net_profit_margin | float64 | ✅(XSJLL) | ✅ | ✅ | ✅(npMargin) | ✅ | — |
-| debt_to_asset | float64 | ✅(ZCFZL) | ✅ | ✅ | ✅(liabilityToAsset) | ✅ | — |
-| current_ratio | float64 | ✅(LD) | ✅ | ✅ | ✅ | ✅ | — |
-| quick_ratio | float64 | ✅(SD) | ✅ | ✅ | ✅ | ✅ | — |
-| eps | float64 | ✅(EPSJB) | ✅ | ✅ | ✅(epsTTM) | ✅ | — |
-| eps_weighted | float64 | ✅ | ✅ | ❌ | ❌ | ❌ | — |
-| eps_adjusted | float64 | ✅ | ✅ | ❌ | ❌ | ❌ | — |
-| eps_deducted | float64 | ✅ | ✅ | ❌ | ❌ | ❌ | — |
-| eps_kc | float64 | ✅(EPSKCJB) | ✅ | ❌ | ❌ | ❌ | — |
-| eps_diluted | float64 | ✅(EPSXS) | ✅ | ❌ | ❌ | ❌ | — |
-| eps_yoy | float64 | ✅(EPSJBTZ) | ✅ | ❌ | ❌ | ❌ | — |
-| bps | float64 | ✅(NAPS/BPS) | ✅ | ✅ | ❌ | ✅ | — |
-| revenue | float64 | ✅ | ✅ | ✅ | ❌ | ✅ | — |
-| net_profit | float64 | ✅ | ✅ | ✅ | ❌ | ✅ | — |
-
-### shareholder（股东户数）
-- 主键: symbol, report_date
-
-| 字段 | 类型 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|------|----|----|----|----|----|----|------|
-| symbol | string | ✅ | ✅ | ❌ | — | ✅ | — |
-| report_date | date | ✅ | ✅ | ❌ | — | ✅ | — |
-| num_shareholders | float64 | ✅ | ✅ | ❌ | — | ✅ | — |
-| num_shareholders_change | float64 | ✅ | ✅ | ❌ | — | ❌ | — |
-| num_shareholders_change_pct | float64 | ✅ | ✅ | ❌ | — | ❌ | — |
-
-### analyst_forecast（分析师预测）
-- 主键: symbol, report_date
-
-| 字段 | 类型 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|------|----|----|----|----|----|----|------|
-| symbol | string | ✅ | ✅ | ❌ | — | ✅ | — |
-| report_date | date | ✅ | ✅ | ❌ | — | ✅ | — |
-| eps_mean | float64 | ✅(均值) | ✅ | ❌ | — | ✅(eps_avg) | — |
-| num_analysts | int64 | ✅ | ✅ | ❌ | — | ✅(inst_num) | — |
-
-### goodwill（商誉）
-- 主键: symbol, report_date
-
-| 字段 | 类型 | 数据源 | 备注 |
-|------|------|--------|------|
-| symbol | string | 仅 AKShare / EastMoney | TS/BS/JQ 不实现 |
-| report_date | date | 同上 |
-| goodwill | float64 | 同上 |
-| goodwill_impairment | float64 | 同上 |
-| net_profit | float64 | 同上 |
-
----
-
-## 五、宏观类（Macro）
-
-### bond_yield（国债收益率）
-- 主键: date
-
-| 字段 | 类型 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|------|----|----|----|----|----|----|------|
-| date | date | ✅ | ✅ | — | — | ❌ | — |
-| yield_1y | float64 | ❌ | ✅ | — | — | ❌ | — | AK 上游返回 `yield_cn_1y` 但未映射到 schema |
-| yield_5y | float64 | ❌ | ✅ | — | — | ❌ | — | 同上 |
-| yield_10y | float64 | ✅ | ✅ | — | — | ❌ | — |
-| yield_30y | float64 | ❌ | ✅ | — | — | ❌ | — |
-
-### cpi_data（CPI）
-| 字段 | 类型 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|------|----|----|----|----|----|----|------|
-| date | date | ✅ | ✅ | ✅ | ❌ | ❌ | — |
-| cpi_yoy | float64 | ✅ | ✅ | ✅ | ❌ | ❌ | — |
-| cpi_mom | float64 | ✅ | ✅ | ❌ | ❌ | ❌ | — |
-| cpi_level | float64 | ✅ | ✅ | ❌ | ❌ | ❌ | — |
-
-### ppi_data（PPI）
-| 字段 | 类型 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|------|----|----|----|----|----|----|------|
-| date | date | ✅ | ✅ | ✅ | ❌ | ❌ | — |
-| ppi_yoy | float64 | ✅ | ✅ | ✅ | ❌ | ❌ | — |
-| ppi_mom | float64 | ✅ | ✅ | ❌ | ❌ | ❌ | — |
-
-### pmi_index（PMI）
-| 字段 | 类型 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|------|----|----|----|----|----|----|------|
-| date | date | ✅ | ✅ | ✅ | ❌ | ❌ | — |
-| pmi_manufacturing | float64 | ✅ | ✅ | ✅ | ❌ | ❌ | — |
-| pmi_non_manufacturing | float64 | ✅ | ✅ | ❌ | ❌ | ❌ | — |
-| pmi_composite | float64 | ✅ | ✅ | ❌ | ❌ | ❌ | — |
-
-### gdp_data（GDP）
-| 字段 | 类型 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|------|----|----|----|----|----|----|------|
-| date | date | ✅ | ✅ | ✅ | ❌ | ❌ | — |
-| gdp | float64 | ✅ | ✅ | ✅ | ❌ | ❌ | — |
-| gdp_yoy | float64 | ✅ | ✅ | ✅ | ❌ | ❌ | — |
-| gdp_qoq | float64 | ✅ | ✅ | ❌ | ❌ | ❌ | — |
-
-### foreign_trade（对外贸易）
-| 字段 | 类型 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|------|----|----|----|----|----|----|------|
-| date | date | ✅ | ✅ | ✅ | ❌ | ❌ | — |
-| export_amount | float64 | ✅ | ✅ | ✅ | ❌ | ❌ | — |
-| export_yoy | float64 | ✅ | ✅ | ✅ | ❌ | ❌ | — |
-| import_amount | float64 | ✅ | ✅ | ✅ | ❌ | ❌ | — |
-| import_yoy | float64 | ✅ | ✅ | ✅ | ❌ | ❌ | — |
-| trade_balance | float64 | ✅ | ✅ | ✅ | ❌ | ❌ | — |
-
-### m2_supply（M2 货币供应）
-| 字段 | 类型 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|------|----|----|----|----|----|----|------|
-| date | date | ✅ | ✅ | ✅ | ❌ | ❌ | — |
-| m2 | float64 | ✅ | ✅ | ✅ | ❌ | ❌ | — |
-| m2_yoy | float64 | ✅ | ✅ | ✅ | ❌ | ❌ | — |
-| m1 | float64 | ✅ | ✅ | ❌ | ❌ | ❌ | — |
-| m1_yoy | float64 | ✅ | ✅ | ❌ | ❌ | ❌ | — |
-| m0 | float64 | ✅ | ✅ | ❌ | ❌ | ❌ | — |
-
-### social_financing（社会融资）
-| 字段 | 类型 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|------|----|----|----|----|----|----|------|
-| date | date | ✅ | ✅ | ✅ | ❌ | ❌ | — |
-| total_amount | float64 | ✅ | ✅ | ✅ | ❌ | ❌ | — |
-| total_yoy | float64 | ✅ | ✅ | ✅ | ❌ | ❌ | — |
-| new_rmb_loans | float64 | ✅ | ✅ | ❌ | ❌ | ❌ | — |
-
-### shibor_rate（Shibor 利率）
-| 字段 | 类型 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|------|----|----|----|----|----|----|------|
-| date | date | ✅ | ✅ | ✅ | ❌ | ❌ | — |
-| shibor_overnight | float64 | ✅ | ✅ | ✅ | ❌ | ❌ | — |
-| shibor_1w ~ shibor_1y | float64 | ✅ | ✅ | 部分 | ❌ | ❌ | — |
-
-### gold_price（黄金价格）
-| 字段 | 类型 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|------|----|----|----|----|----|----|------|
-| date | date | ✅ | ✅ | ✅ | ❌ | ❌ | — |
-| gold_price_usd | float64 | ✅ | ✅ | ✅ | ❌ | ❌ | — |
-| gold_price_cny | float64 | ✅ | ✅ | ✅ | ❌ | ❌ | — |
-| gold_change_pct | float64 | ✅ | ✅ | ❌ | ❌ | ❌ | — |
-
-### crude_oil（原油价格）
-| 字段 | 类型 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|------|----|----|----|----|----|----|------|
-| date | date | ✅ | ✅ | ✅ | ❌ | ❌ | — |
-| crude_oil_price | float64 | ✅ | ✅ | ✅ | ❌ | ❌ | — |
-| crude_oil_change_pct | float64 | ✅ | ✅ | ❌ | ❌ | ❌ | — |
-
-### currency_exchange_rate（汇率）
-| 字段 | 类型 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|------|----|----|----|----|----|----|------|
-| date | date | ✅ | ✅ | ✅ | ❌ | ❌ | — |
-| usd_cny | float64 | ✅ | ✅ | ✅ | ❌ | ❌ | — |
-| eur_cny | float64 | ✅ | ✅ | ❌ | ❌ | ❌ | — |
-| gbp_cny | float64 | ✅ | ✅ | ❌ | ❌ | ❌ | — |
-| jpy_cny | float64 | ✅ | ✅ | ❌ | ❌ | ❌ | — |
-| hkd_cny | float64 | ✅ | ✅ | ❌ | ❌ | ❌ | — |
-
-### macro_indicator / macro_series（宏观通用宽表）
-- 主键: date, indicator
-
-以 `(date, indicator, value)` 三元组形式存储，indicator 取值如 `cpi, ppi, pmi, gdp, m2` 等。
-
----
-
-## 六、事件类（Trading Events）
-
-### dragon_tiger（龙虎榜）
-- 主键: date, symbol, rank
-
-| 字段 | 类型 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|------|----|----|----|----|----|----|------|
-| date | date | ✅ | ✅ | ❌ | — | — | — |
-| symbol | string | ✅ | ✅ | ❌ | — | — | — |
-| reason | string | ✅ | ✅ | ❌ | — | — | — |
-| buy_amount | float64 | ✅ | ✅ | ❌ | — | — | — |
-| sell_amount | float64 | ✅ | ✅ | ❌ | — | — | — |
-| net_amount | float64 | ✅ | ✅ | ❌ | — | — | — |
-| rank | int64 | ✅ | ✅ | ❌ | — | — | — |
-
-### dragon_tiger_detail（龙虎榜营业部明细）
-| 字段 | 类型 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|------|----|----|----|----|----|----|------|
-| date, symbol, broker, type, buy_amount, sell_amount, net_amount | 同 dragon_tiger | ✅ | ✅ | ❌ | — | — | — |
-
-### limit_data（涨跌停数据）
-- 主键: date, symbol, limit_type
-
-| 字段 | 类型 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|------|----|----|----|----|----|----|------|
-| date | date | ✅ | ✅ | ❌ | — | — | — |
-| symbol | string | ✅ | ✅ | ❌ | — | — | — |
-| limit_type | string | ✅ | ✅ | ❌ | — | — | — |
-| limit_times | int64 | ✅ | ✅ | ❌ | — | — | — |
-| first_time | string | ✅ | ✅ | ❌ | — | — | — |
-| last_time | string | ✅ | ✅ | ❌ | — | — | — |
-| open_times | int64 | ✅ | ✅ | ❌ | — | — | — |
-| turnover_rate | float64 | ✅ | ✅ | ❌ | — | — | — |
-| float_mkt_cap | float64 | ✅ | ✅ | ❌ | — | — | — |
-
-### limit_up_pool（涨停池）
-| 字段 | 类型 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|------|----|----|----|----|----|----|------|
-| date | date | ✅ | ✅ | ❌ | — | — | — |
-| symbol | string | ✅ | ✅ | ❌ | — | — | — |
-| name | string | ✅ | ✅ | ❌ | — | — | — |
-| limit_times | int64 | ✅ | ✅ | ❌ | — | — | — |
-| first_limit_time | string | ✅ | ✅ | ❌ | — | — | — |
-| last_limit_time | string | ✅ | ✅ | ❌ | — | — | — |
-| open_times | int64 | ✅ | ✅ | ❌ | — | — | — |
-| limit_reason | string | ✅ | ✅ | ❌ | — | — | — |
-| turnover_rate | float64 | ✅ | ✅ | ❌ | — | — | — |
-| float_mkt_cap | float64 | ✅ | ✅ | ❌ | — | — | — |
-| pool_type | string | ✅ | ✅ | ❌ | — | — | — |
-
-### limit_down_pool（跌停池）
-| 字段 | 类型 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|------|----|----|----|----|----|----|------|
-| date, symbol, name, limit_time, limit_reason, turnover_rate | — | ✅ | ✅ | ❌ | — | — | — |
-
-### block_trade（大宗交易）
-| 字段 | 类型 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|------|----|----|----|----|----|----|------|
-| date | date | ✅ | ✅ | ❌ | — | — | — |
-| symbol | string | ✅ | ✅ | ❌ | — | — | — |
-| price | float64 | ✅ | ✅ | ❌ | — | — | — |
-| volume | float64 | ✅ | ✅ | ❌ | — | — | — |
-| amount | float64 | ✅ | ✅ | ❌ | — | — | — |
-| premium_rate | float64 | ✅ | ✅ | ❌ | — | — | — |
-| buyer_broker | string | ✅ | ✅ | ❌ | — | — | — |
-| seller_broker | string | ✅ | ✅ | ❌ | — | — | — |
-
----
-
-## 七、公司事件类（Corporate Events）
-
-### equity_pledge（股权质押）
-| 字段 | 类型 | AK/EM | 备注 |
-|------|------|-------|------|
-| symbol, announce_date, pledgor, pledgee, pledge_shares, pledge_ratio, total_pledge_ratio | float64 | ✅ | TS/BS/JQ 不实现 |
-
-### restricted_release（限售解禁）
-| 字段 | 类型 | AK/EM | 备注 |
-|------|------|-------|------|
-| symbol, release_date, release_shares, release_ratio, release_market_value | float64 | ✅ | TS/BS/JQ 不实现 |
-
-### repurchase（股票回购）
-| 字段 | 类型 | AK/EM | 备注 |
-|------|------|-------|------|
-| symbol, announce_date, repurchase_shares, repurchase_amount, price_low, price_high, status | — | ✅ | TS/BS/JQ 不实现 |
-
-### performance_forecast（业绩预告）
-| 字段 | 类型 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|------|----|----|----|----|----|----|------|
-| symbol, announce_date, period, forecast_type | string | ✅ | ✅ | ❌ | ✅ | — | — |
-| net_profit_lower, net_profit_upper, change_ratio_lower, change_ratio_upper | float64 | ✅ | ✅ | ❌ | ✅ | — | — |
-
-### performance_express（业绩快报）
-| 字段 | 类型 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|------|----|----|----|----|----|----|------|
-| symbol, announce_date, period | string | ✅ | ✅ | ❌ | ✅ | — | — |
-| operating_revenue, net_profit, eps, roe | float64 | ✅ | ✅ | ❌ | ✅ | — | — |
-
-### institutional_research（机构调研）
-| 字段 | 类型 | AK/EM | 备注 |
-|------|------|-------|------|
-| symbol, survey_date, institution, num_participants, summary | — | ✅ | TS/BS/JQ 不实现 |
-
----
-
-## 八、股东类（Shareholder）
-
-### top_shareholders（十大股东）
-| 字段 | 类型 | AK/EM | TS | BS | JQ | 备注 |
-|------|------|-------|----|----|----|------|
-| symbol, report_date, rank, shareholder_name, holding_shares, holding_ratio, change, shareholder_type | — | ✅ | ❌ | — | ❌ | TS 有但未实现 |
-
-### top10_float_shareholders（十大流通股东）
-同上，少 shareholder_type 字段。
-
-### institution_holdings（机构持仓）
-| 字段 | 类型 | AK/EM | TS | BS | JQ | 备注 |
-|------|------|-------|----|----|----|------|
-| symbol, report_date, institution_code, institution_name, holding_shares, holding_ratio, change | — | ✅ | ❌ | — | ❌ |
-
-### shareholder_changes（股东增减持）
-| 字段 | 类型 | AK/EM | 备注 |
-|------|------|-------|------|
-| symbol, announce_date, shareholder, change_shares, change_ratio, change_reason, after_shares | — | ✅ | TS/BS/JQ 不实现 |
-
-### management_holdings（管理层持股）
-> **整表无数据源**。所有 adapter 返回空。
-
-### share_structure（股本结构）
-> **整表无数据源**。所有 adapter 返回空。
-
----
-
-## 九、概念板块类（Concept & Industry）
-
-### concept_list（概念板块列表）
-| 字段 | AK/EM | 备注 |
-|------|-------|------|
-| concept_code, concept_name, stock_count, source, fetch_date | ✅ | TS/BS/JQ 不实现 |
-
-### concept_member（概念板块成分股）
-| 字段 | AK/EM | 备注 |
-|------|-------|------|
-| concept_code, symbol, include_date, fetch_date | ✅ | TS/BS/JQ 不实现 |
-
-### industry（行业分类）
-| 字段 | AK(sw) | EM | TS | BS | JQ | 备注 |
-|------|--------|----|----|----|----|------|
-| symbol, industry_l1, industry_l2, industry_l3, source, fetch_date | ✅ | ✅ | ✅ | ❌ | ✅ |
-
-### st_history（ST 记录）
-| 字段 | AK/EM | 备注 |
-|------|-------|------|
-| symbol, date, st_type, is_st | ✅ | TS/BS/JQ 不实现 |
-
-### name_history（曾用名）
-| 字段 | AK/EM | 备注 |
-|------|-------|------|
-| symbol, effective_date, old_name, new_name, change_reason | ✅ | TS/BS/JQ 不实现 |
-
----
-
-## 十、基金/ETF/可转债类（Fund & Convertible Bond）
-
-### etf_list（ETF 列表）
-| 字段 | AK/EM | 备注 |
-|------|-------|------|
-| etf_code, name, fund_type, management, custodian, listing_date, fetch_date | ✅ | TS/BS/JQ 不实现；Storage 层 NotImplementedError |
-
-### etf_hist（ETF 日线）
-| 字段 | AK/EM | 备注 |
-|------|-------|------|
-| etf_code, date, open, high, low, close, volume, amount | ✅ | 同上 |
-
-### fund_nav（基金净值）
-| 字段 | AK/EM | 备注 |
-|------|-------|------|
-| fund_code, date, nav, acc_nav, daily_return | ✅ | 同上 |
-
-### convert_bond_list（可转债列表）
-| 字段 | AK/EM | 备注 |
-|------|-------|------|
-| bond_code, bond_name, stock_code, stock_name, listing_date, fetch_date | ✅ | 同上 |
-
-### convert_bond_hist（可转债日线）
-| 字段 | AK/EM | 备注 |
-|------|-------|------|
-| bond_code, date, open, high, low, close, volume, amount, conversion_price, conversion_value, premium_rate | ✅ | 同上 |
-
-### fund_portfolio（基金持仓）
-> **整表无数据源**。所有 adapter 和 Storage 都不实现。
-
-### lof_list（LOF 列表）
-> **整表无数据源**。同上。
-
----
-
-## 十一、辅助类（Auxiliary）
-
-### stock_info（股票基本信息）
-| 字段 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|----|----|----|----|----|----|------|
-| symbol | ✅ | ✅ | ✅ | ✅ | ✅ | — |
-| name | ✅ | ✅ | ✅ | ✅ | ✅ | — |
-| list_date | ✅ | ✅ | ✅ | ✅ | ✅ | — |
-
-### trading_calendar（交易日历）
-| 字段 | 全源 | 备注 |
+| 字段 | 类型 | 备注 |
 |------|------|------|
-| date, is_trading_day, fetch_date | ✅ 所有源 | |
+| symbol | string |  |
+| date | date |  |
+| adj_factor | float64 |  |
 
-### ah_premium（AH 股溢价）
-| 字段 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|----|----|----|----|----|----|------|
-| symbol, date, a_price, h_price, exchange_rate, premium_rate | ✅ | ✅ | ❌ | — | ❌ | — |
+### daily_basic
+- 主键: symbol, date
+- 存储层: daily, 频率: daily
 
-### margin_trading（融资融券）
-| 字段 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|----|----|----|----|----|----|------|
-| symbol, date | ✅ | ✅ | ❌ | — | ✅ | — |
-| margin_balance | ✅ | ✅ | ❌ | — | ✅(fin_value) | — |
-| margin_buy | ✅ | ✅ | ❌ | — | ✅(fin_buy_value) | — |
-| margin_repay | ✅ | ✅ | ❌ | — | ✅(fin_refund_value) | — |
-| short_balance | ✅ | ✅ | ❌ | — | ✅(sec_value) | — |
-| short_sell | ✅ | ✅ | ❌ | — | ✅(sec_sell_value) | — |
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| date | date |  |
+| pe_ttm | float64 |  |
+| pe_lyr | float64 |  |
+| pb | float64 |  |
+| ps_ttm | float64 |  |
+| pcf_ttm | float64 |  |
+| dv_ratio | float64 |  |
+| dv_ttm | float64 |  |
+| total_mv | float64 |  |
+| circ_mv | float64 |  |
+| turnover_rate | float64 |  |
+| turnover_rate_f | float64 |  |
+| volume_ratio | float64 |  |
+| total_share | float64 |  |
+| float_share | float64 |  |
+| free_share | float64 |  |
 
-### dividend（分红除权）
-| 字段 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|----|----|----|----|----|----|------|
-| symbol | ✅ | ✅ | ✅ | ✅ | ✅ | — |
-| ex_date | ✅ | ✅ | ✅ | ✅ | ✅ | — |
-| cash_dividend | ✅ | ✅ | ✅ | ✅ | ✅ | — |
-| stock_dividend | ✅ | ✅ | ✅ | ✅(dividStocksPs) | ✅ | — |
-| stock_split | ✅ | ✅ | ✅ | ✅(dividCashStock) | ✅ | — |
+### index_daily_basic
+- 主键: index_code, date
+- 存储层: daily, 频率: daily
 
-### index_components（指数成分股）
-| 字段 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|----|----|----|----|----|----|------|
-| index_code, date, symbol | ✅ | ✅ | ✅ | — | ✅ | — |
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| index_code | string |  |
+| date | date |  |
+| pe | float64 |  |
+| pb | float64 |  |
+| total_mv | float64 |  |
+| float_mv | float64 |  |
+| turnover_rate | float64 |  |
+| volume_ratio | float64 |  |
 
-### index_weight（指数权重）
-| 字段 | AK | EM | TS | BS | JQ | EF | 备注 |
-|------|----|----|----|----|----|----|------|
-| index_code, date, symbol, weight | ✅ | ✅ | ❌ | — | — | — |
+### index_valuation
+- 主键: index_code, date
+- 存储层: daily, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| index_code | string |  |
+| date | date |  |
+| pe | float64 |  |
+| pb | float64 |  |
+| dividend_yield | float64 |  |
+
+### stock_valuation
+- 主键: symbol, date
+- 存储层: daily, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| date | date |  |
+| pe_ratio | float64 |  |
+| pb_ratio | float64 |  |
+| ps_ratio | float64 |  |
+| pcf_ratio | float64 |  |
+| peg_ratio | float64 |  |
+| market_cap | float64 |  |
+| circulating_market_cap | float64 |  |
+| total_shares | float64 |  |
+| circulating_shares | float64 |  |
+| dv_ratio | float64 |  |
+| dv_ttm | float64 |  |
+| turnover_ratio | float64 |  |
+| _source | string | 数据来源标识 |
 
 ---
 
-## 十二、其他（无数据源 / 暂缺）
+## 资金流类（Money Flow）
 
-以下表在 schema 中完整定义，但**所有 adapter 全部返回空 DataFrame**：
+### money_flow
+- 主键: symbol, date
+- 存储层: daily, 频率: daily
 
-| 表名 | 字段 | 定义位置 |
-|------|------|---------|
-| stock_hot_rank | name, hot_rank, hot_score, change_pct | daily.py |
-| stock_comment | name, rating, score, market_type, overall_rating | daily.py |
-| new_high_low_stat | new_high_count, new_low_count, break_high_count, break_low_count | daily.py |
-| below_net_asset_stat | name, close, pb_ratio, change_pct | daily.py |
-| market_anomalies | name, time, change_pct, reason, description | daily.py |
-| technical_ranking | name, close, change_pct, ranking_type | daily.py |
-| peer_comparison | peer_name, indicator_value, peer_indicator_value, industry_avg | daily.py |
-| block_deal_summary | total_count, total_amount, total_volume | daily.py |
-| esg_rating | esg_score, esg_rating, env_score, social_score, gov_score | daily.py |
-| dividend_plan | name, dividend_plan, cash_dividend, stock_dividend, ex_date, record_date | event.py |
-| management_holdings | position, change_shares, change_ratio, change_reason | event.py |
-| share_structure | share_type, share_count, share_ratio | event.py |
-| news_sources | name, column_name, type, interval, home_url, title, desc | meta.py |
-| news_data | title, url, mobile_url, pub_date, extra | meta.py |
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| date | date |  |
+| net_inflow | float64 |  |
+| super_large_net_inflow | float64 |  |
+| large_net_inflow | float64 |  |
+| medium_net_inflow | float64 |  |
+| small_net_inflow | float64 |  |
+| net_inflow_pct | float64 |  |
+| super_large_net_inflow_pct | float64 |  |
+| large_net_inflow_pct | float64 |  |
+| medium_net_inflow_pct | float64 |  |
+| small_net_inflow_pct | float64 |  |
+| _source | string | 数据来源标识 |
+
+### north_holdings
+- 主键: symbol, date
+- 存储层: daily, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| date | date |  |
+| hold_shares | float64 |  |
+| hold_ratio | float64 |  |
+| hold_amount | float64 |  |
+| change_ratio | float64 |  |
+
+### north_money
+- 主键: date
+- 存储层: daily, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| date | date |  |
+| net_inflow | float64 |  |
+| sh_north_net_inflow | float64 |  |
+| sz_north_net_inflow | float64 |  |
+| north_net_inflow | float64 |  |
+| south_net_inflow | float64 |  |
+| _source | string | 数据来源标识 |
 
 ---
 
-## 附：类型定义
+## 事件类（Trading Events）
 
-> `core/field_mapping.py` 中定义的规范字段类型与 schema 实际类型的差异。
+### block_deal_summary
+- 主键: date
+- 存储层: daily, 频率: daily
 
-| 字段 | field_mapping 类型 | schema 类型 | 备注 |
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| date | date |  |
+| index_close | float64 |  |
+| index_change_pct | float64 |  |
+| total_amount | float64 |  |
+| premium_amount | float64 |  |
+| premium_ratio | float64 |  |
+| discount_amount | float64 |  |
+| discount_ratio | float64 |  |
+
+### block_trade
+- 主键: date, symbol, rank
+- 存储层: daily, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| date | date |  |
+| symbol | string |  |
+| name | string |  |
+| price | float64 |  |
+| close | float64 |  |
+| change_pct | float64 |  |
+| volume | float64 |  |
+| amount | float64 |  |
+| amount_to_float_ratio | float64 |  |
+| trade_count | int64 |  |
+| premium_rate | float64 |  |
+| buyer_broker | string |  |
+| seller_broker | string |  |
+| rank | int64 |  |
+
+### dragon_tiger
+- 主键: date, symbol, rank
+- 存储层: daily, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| date | date |  |
+| symbol | string |  |
+| reason | string |  |
+| buy_amount | float64 |  |
+| sell_amount | float64 |  |
+| net_amount | float64 |  |
+| rank | int64 |  |
+| _source | string | 数据来源标识 |
+
+### dragon_tiger_detail
+- 主键: date, symbol, broker, type
+- 存储层: daily, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| date | date |  |
+| symbol | string |  |
+| broker | string |  |
+| buy_amount | float64 |  |
+| sell_amount | float64 |  |
+| net_amount | float64 |  |
+| type | string |  |
+
+### limit_data
+- 主键: date, symbol, limit_type
+- 存储层: daily, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| date | date |  |
+| symbol | string |  |
+| limit_type | string |  |
+| limit_times | int64 |  |
+| first_time | string |  |
+| last_time | string |  |
+| open_times | int64 |  |
+| turnover_rate | float64 |  |
+| float_mkt_cap | float64 |  |
+| _source | string | 数据来源标识 |
+
+### limit_down_pool
+- 主键: date, symbol
+- 存储层: daily, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| date | date |  |
+| symbol | string |  |
+| name | string |  |
+| limit_time | string |  |
+| limit_reason | string |  |
+| turnover_rate | float64 |  |
+
+### limit_stats
+- 主键: date
+- 存储层: daily, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| date | date |  |
+| limit_up_count | int64 |  |
+| limit_down_count | int64 |  |
+| break_upboard_count | int64 |  |
+| break_downboard_count | int64 |  |
+
+### limit_up_pool
+- 主键: date, symbol, pool_type
+- 存储层: daily, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| date | date |  |
+| symbol | string |  |
+| name | string |  |
+| limit_times | int64 |  |
+| first_limit_time | string |  |
+| last_limit_time | string |  |
+| open_times | int64 |  |
+| limit_reason | string |  |
+| turnover_rate | float64 |  |
+| float_mkt_cap | float64 |  |
+| pool_type | string |  |
+| _source | string | 数据来源标识 |
+
+---
+
+## 财务类（Financial）
+
+### analyst_forecast
+- 主键: symbol, report_date
+- 存储层: quarterly, 频率: quarterly
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| report_date | date |  |
+| eps_mean | float64 |  |
+| num_analysts | int64 |  |
+
+### balance_detailed
+- 主键: symbol, report_date
+- 存储层: quarterly, 频率: quarterly
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| report_date | date |  |
+| total_assets | float64 |  |
+| current_assets | float64 |  |
+| cash_equivalents | float64 |  |
+| notes_receivable | float64 |  |
+| accounts_receivable | float64 |  |
+| inventory | float64 |  |
+| other_current_assets | float64 |  |
+| total_non_current_assets | float64 |  |
+| long_term_equity | float64 |  |
+| fixed_assets | float64 |  |
+| construction_in_progress | float64 |  |
+| intangible_assets | float64 |  |
+| goodwill | float64 |  |
+| deferred_tax_assets | float64 |  |
+| total_liabilities | float64 |  |
+| short_term_loan | float64 |  |
+| accounts_payable | float64 |  |
+| contract_liabilities | float64 |  |
+| employee_payable | float64 |  |
+| tax_payable | float64 |  |
+| other_current_liabilities | float64 |  |
+| total_non_current_liabilities | float64 |  |
+| long_term_loan | float64 |  |
+| bonds_payable | float64 |  |
+| deferred_tax_liabilities | float64 |  |
+| total_equity | float64 |  |
+| total_shares | float64 |  |
+| capital_reserve | float64 |  |
+| surplus_reserve | float64 |  |
+| undistributed_profit | float64 |  |
+| equity_parent | float64 |  |
+| minority_interest | float64 |  |
+
+### cashflow_detailed
+- 主键: symbol, report_date
+- 存储层: quarterly, 频率: quarterly
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| report_date | date |  |
+| goods_sale_cash | float64 |  |
+| tax_refund_cash | float64 |  |
+| goods_service_cash | float64 |  |
+| employee_cash | float64 |  |
+| tax_cash | float64 |  |
+| other_operating_cash | float64 |  |
+| operating_cf | float64 |  |
+| invest_disposal_cash | float64 |  |
+| invest_income_cash | float64 |  |
+| fixed_asset_purchase | float64 |  |
+| other_invest_cash | float64 |  |
+| investing_cf | float64 |  |
+| borrow_cash | float64 |  |
+| repay_debt_cash | float64 |  |
+| dividend_interest_cash | float64 |  |
+| other_finance_cash | float64 |  |
+| financing_cf | float64 |  |
+| net_increase_cash | float64 |  |
+| depreciation_amortization | float64 |  |
+
+### fina_indicator
+- 主键: symbol, report_date
+- 存储层: quarterly, 频率: quarterly
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| report_date | date |  |
+| eps | float64 |  |
+| bps | float64 |  |
+| roe | float64 |  |
+| roa | float64 |  |
+| grossprofit_margin | float64 |  |
+| netprofit_margin | float64 |  |
+| debt_to_assets | float64 |  |
+| current_ratio | float64 |  |
+| quick_ratio | float64 |  |
+| ocf_to_or | float64 |  |
+| or_yoy | float64 |  |
+| op_yoy | float64 |  |
+| netprofit_yoy | float64 |  |
+| netprofit_cut_yoy | float64 |  |
+| equity_yoy | float64 |  |
+| assets_yoy | float64 |  |
+| assets_turnover | float64 |  |
+| ar_turnover | float64 |  |
+| inventory_turnover | float64 |  |
+| ap_turnover | float64 |  |
+| cash_ratio | float64 |  |
+| equity_to_asset | float64 |  |
+| free_cash_flow | float64 |  |
+
+### finance_indicators
+- 主键: symbol, report_date
+- 存储层: quarterly, 频率: quarterly
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| report_date | date |  |
+| roe | float64 |  |
+| roa | float64 |  |
+| gross_profit_margin | float64 |  |
+| net_profit_margin | float64 |  |
+| debt_to_asset | float64 |  |
+| current_ratio | float64 |  |
+| quick_ratio | float64 |  |
+| eps | float64 |  |
+| eps_weighted | float64 |  |
+| eps_adjusted | float64 |  |
+| eps_deducted | float64 |  |
+| eps_kc | float64 |  |
+| eps_diluted | float64 |  |
+| eps_yoy | float64 |  |
+| bps | float64 |  |
+| revenue | float64 |  |
+| net_profit | float64 |  |
+| operating_revenue_yoy | float64 |  |
+| net_profit_yoy | float64 |  |
+| net_profit_cut | float64 |  |
+| net_profit_cut_yoy | float64 |  |
+| operating_profit_yoy | float64 |  |
+| ebit | float64 |  |
+| ebitda | float64 |  |
+| ebit_margin | float64 |  |
+| receivables_turnover | float64 |  |
+| inventory_turnover | float64 |  |
+| total_asset_turnover | float64 |  |
+| equity_multiplier | float64 |  |
+
+### financial_balance
+- 主键: symbol, report_date, report_type
+- 存储层: quarterly, 频率: quarterly
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| report_date | date |  |
+| report_type | string |  |
+| total_assets | float64 |  |
+| total_current_assets | float64 |  |
+| total_non_current_assets | float64 |  |
+| total_liabilities | float64 |  |
+| total_current_liabilities | float64 |  |
+| total_non_current_liabilities | float64 |  |
+| total_equity | float64 |  |
+| current_assets | float64 |  |
+| current_liabilities | float64 |  |
+| equity_parent | float64 |  |
+| total_shares | float64 |  |
+| capital_reserve | float64 |  |
+| surplus_reserve | float64 |  |
+| undistributed_profit | float64 |  |
+| cash_equivalents | float64 |  |
+| long_term_debt | float64 |  |
+| short_term_loan | float64 |  |
+| bonds_payable | float64 |  |
+| fixed_assets | float64 |  |
+| notes_receivable | float64 |  |
+| accounts_receivable | float64 |  |
+| inventory | float64 |  |
+| prepayments | float64 |  |
+| other_equity_instruments | float64 |  |
+| construction_in_progress | float64 |  |
+| intangible_assets | float64 |  |
+| accounts_payable | float64 |  |
+| advance_receipts | float64 |  |
+| contract_assets | float64 |  |
+| contract_liabilities | float64 |  |
+| minority_interest | float64 |  |
+| employee_benefits_payable | float64 |  |
+| tax_payable | float64 |  |
+| dividend_payable | float64 |  |
+| interest_payable | float64 |  |
+| long_term_equity_investment | float64 |  |
+| investment_property | float64 |  |
+| deferred_tax_assets | float64 |  |
+| deferred_tax_liabilities | float64 |  |
+| goodwill | float64 |  |
+| right_of_use_assets | float64 |  |
+| operating_lease_liabilities | float64 |  |
+| other_current_assets | float64 |  |
+| other_non_current_assets | float64 |  |
+| other_current_liabilities | float64 |  |
+| other_non_current_liabilities | float64 |  |
+
+### financial_cashflow
+- 主键: symbol, report_date, report_type
+- 存储层: quarterly, 频率: quarterly
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| report_date | date |  |
+| report_type | string |  |
+| operating_cf | float64 |  |
+| investing_cf | float64 |  |
+| financing_cf | float64 |  |
+| net_increase_cash | float64 |  |
+| goods_service_cash | float64 |  |
+| employee_cash | float64 |  |
+| tax_cash | float64 |  |
+| goods_sale_cash | float64 |  |
+| free_cash_flow | float64 |  |
+| capex | float64 |  |
+| depreciation_amortization | float64 |  |
+| repay_debt_cash | float64 |  |
+| dividend_interest_cash | float64 |  |
+| invest_disposal_cash | float64 |  |
+| invest_income_cash | float64 |  |
+| other_operating_cash | float64 |  |
+| other_invest_cash | float64 |  |
+| other_finance_cash | float64 |  |
+| borrow_cash | float64 |  |
+
+### financial_income
+- 主键: symbol, report_date, report_type
+- 存储层: quarterly, 频率: quarterly
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| report_date | date |  |
+| report_type | string |  |
+| operating_revenue | float64 |  |
+| total_revenue | float64 |  |
+| operating_profit | float64 |  |
+| net_profit | float64 |  |
+| total_profit | float64 |  |
+| income_tax_expense | float64 |  |
+| net_profit_parent | float64 |  |
+| adjusted_net_profit | float64 |  |
+| operating_cost | float64 |  |
+| total_operating_cost | float64 |  |
+| sale_expense | float64 |  |
+| admin_expense | float64 |  |
+| financial_expense | float64 |  |
+| research_expense | float64 |  |
+| eps | float64 |  |
+| diluted_eps | float64 |  |
+| interest_expense | float64 |  |
+| interest_income | float64 |  |
+| non_operating_income | float64 |  |
+| non_operating_expense | float64 |  |
+| fair_value_change_income | float64 |  |
+| invest_income | float64 |  |
+| operate_net_income | float64 |  |
+| total_shares | float64 |  |
+| asset_impairment_loss | float64 |  |
+| minority_interest | float64 |  |
+| total_operating_revenue | float64 |  |
+| comprehensive_income | float64 |  |
+| comprehensive_income_parent | float64 |  |
+| net_profit_cut | float64 |  |
+| credit_impairment_loss | float64 |  |
+| operating_revenue_yoy | float64 |  |
+| net_profit_yoy | float64 |  |
+
+### goodwill
+- 主键: symbol, report_date
+- 存储层: quarterly, 频率: quarterly
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| report_date | date |  |
+| goodwill | float64 |  |
+| goodwill_impairment | float64 |  |
+| net_profit | float64 |  |
+
+### income_detailed
+- 主键: symbol, report_date
+- 存储层: quarterly, 频率: quarterly
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| report_date | date |  |
+| total_revenue | float64 |  |
+| operating_revenue | float64 |  |
+| total_cost | float64 |  |
+| operating_cost | float64 |  |
+| sale_expense | float64 |  |
+| admin_expense | float64 |  |
+| financial_expense | float64 |  |
+| research_expense | float64 |  |
+| asset_impairment_loss | float64 |  |
+| credit_impairment_loss | float64 |  |
+| operating_profit | float64 |  |
+| invest_income | float64 |  |
+| non_operating_income | float64 |  |
+| non_operating_expense | float64 |  |
+| total_profit | float64 |  |
+| income_tax | float64 |  |
+| net_profit | float64 |  |
+| net_profit_parent | float64 |  |
+| adjusted_net_profit | float64 |  |
+| minority_interest | float64 |  |
+| comprehensive_income | float64 |  |
+| comprehensive_income_parent | float64 |  |
+| eps | float64 |  |
+| diluted_eps | float64 |  |
+| ebit | float64 |  |
+| ebitda | float64 |  |
+
+### shareholder
+- 主键: symbol, report_date
+- 存储层: quarterly, 频率: quarterly
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| report_date | date |  |
+| num_shareholders | float64 |  |
+| num_shareholders_change | float64 |  |
+| num_shareholders_change_pct | float64 |  |
+
+---
+
+## 股东类（Shareholder）
+
+### institution_holdings
+- 主键: symbol, report_date, institution_code
+- 存储层: quarterly, 频率: quarterly
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| report_date | date |  |
+| institution_code | string |  |
+| institution_name | string |  |
+| holding_shares | float64 |  |
+| holding_ratio | float64 |  |
+| change | float64 |  |
+
+### top10_float_shareholders
+- 主键: symbol, report_date, rank
+- 存储层: quarterly, 频率: quarterly
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| report_date | date |  |
+| rank | int64 |  |
+| shareholder_name | string |  |
+| holding_shares | float64 |  |
+| holding_ratio | float64 |  |
+| change | float64 |  |
+
+### top_shareholders
+- 主键: symbol, report_date, rank
+- 存储层: quarterly, 频率: quarterly
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| report_date | date |  |
+| rank | int64 |  |
+| shareholder_name | string |  |
+| holding_shares | float64 |  |
+| holding_ratio | float64 |  |
+| change | float64 |  |
+| shareholder_type | string |  |
+
+---
+
+## 宏观类（Macro）
+
+### bond_yield
+- 主键: date
+- 存储层: daily, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| date | date |  |
+| yield_1y | float64 |  |
+| yield_5y | float64 |  |
+| yield_10y | float64 |  |
+| yield_30y | float64 |  |
+
+### cpi_data
+- 主键: date
+- 存储层: daily, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| date | date |  |
+| cpi_yoy | float64 |  |
+| cpi_mom | float64 |  |
+| cpi_level | float64 |  |
+
+### crude_oil
+- 主键: date
+- 存储层: daily, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| date | date |  |
+| crude_oil_price | float64 |  |
+| crude_oil_change_pct | float64 |  |
+
+### currency_exchange_rate
+- 主键: date
+- 存储层: daily, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| date | date |  |
+| usd_cny | float64 |  |
+| eur_cny | float64 |  |
+| gbp_cny | float64 |  |
+| jpy_cny | float64 |  |
+| hkd_cny | float64 |  |
+
+### foreign_trade
+- 主键: date
+- 存储层: daily, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| date | date |  |
+| export_amount | float64 |  |
+| export_yoy | float64 |  |
+| import_amount | float64 |  |
+| import_yoy | float64 |  |
+| trade_balance | float64 |  |
+
+### gdp_data
+- 主键: date
+- 存储层: daily, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| date | date |  |
+| gdp | float64 |  |
+| gdp_yoy | float64 |  |
+| gdp_qoq | float64 |  |
+
+### gold_price
+- 主键: date
+- 存储层: daily, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| date | date |  |
+| gold_price_usd | float64 |  |
+| gold_price_cny | float64 |  |
+| gold_change_pct | float64 |  |
+
+### m2_supply
+- 主键: date
+- 存储层: daily, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| date | date |  |
+| m2 | float64 |  |
+| m2_yoy | float64 |  |
+| m1 | float64 |  |
+| m1_yoy | float64 |  |
+| m0 | float64 |  |
+
+### macro_indicator
+- 主键: date, indicator
+- 存储层: daily, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| date | date |  |
+| indicator | string |  |
+| value | float64 |  |
+
+### macro_series
+- 主键: date, indicator
+- 存储层: daily, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| date | date |  |
+| indicator | string |  |
+| value | float64 |  |
+
+### pmi_index
+- 主键: date
+- 存储层: daily, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| date | date |  |
+| pmi_manufacturing | float64 |  |
+| pmi_non_manufacturing | float64 |  |
+| pmi_composite | float64 |  |
+
+### ppi_data
+- 主键: date
+- 存储层: daily, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| date | date |  |
+| ppi_yoy | float64 |  |
+| ppi_mom | float64 |  |
+
+### shibor_rate
+- 主键: date
+- 存储层: daily, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| date | date |  |
+| shibor_overnight | float64 |  |
+| shibor_1w | float64 |  |
+| shibor_2w | float64 |  |
+| shibor_1m | float64 |  |
+| shibor_3m | float64 |  |
+| shibor_6m | float64 |  |
+| shibor_9m | float64 |  |
+| shibor_1y | float64 |  |
+
+### social_financing
+- 主键: date
+- 存储层: daily, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| date | date |  |
+| total_amount | float64 |  |
+| total_yoy | float64 |  |
+| new_rmb_loans | float64 |  |
+
+---
+
+## 公司事件类（Corporate Events）
+
+### audit_opinion
+- 主键: symbol, report_date
+- 存储层: event, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| report_date | date |  |
+| auditor | string |  |
+| opinion_type | string |  |
+
+### disclosure_date
+- 主键: symbol, report_date
+- 存储层: event, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| report_date | date |  |
+| disclosure_date | date |  |
+| actual_date | date |  |
+| report_type | string |  |
+
+### dividend_detail
+- 主键: symbol, ex_date
+- 存储层: event, 频率: none
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| ex_date | date |  |
+| record_date | date |  |
+| cash_div | float64 |  |
+| stock_div | float64 |  |
+| transfer_div | float64 |  |
+| bonus_distribution | float64 |  |
+| div_describe | string |  |
+
+### equity_pledge
+- 主键: symbol, announce_date, pledgor
+- 存储层: event, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| announce_date | date |  |
+| pledgor | string |  |
+| pledgee | string |  |
+| pledge_shares | float64 |  |
+| pledge_ratio | float64 |  |
+| total_pledge_ratio | float64 |  |
+
+### institutional_research
+- 主键: symbol, survey_date, institution
+- 存储层: event, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| survey_date | date |  |
+| institution | string |  |
+| num_participants | int64 |  |
+| summary | string |  |
+
+### performance_express
+- 主键: symbol, announce_date, period
+- 存储层: event, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| announce_date | date |  |
+| period | string |  |
+| operating_revenue | float64 |  |
+| net_profit | float64 |  |
+| eps | float64 |  |
+| roe | float64 |  |
+
+### performance_forecast
+- 主键: symbol, announce_date, period
+- 存储层: event, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| announce_date | date |  |
+| period | string |  |
+| forecast_type | string |  |
+| net_profit_lower | float64 |  |
+| net_profit_upper | float64 |  |
+| change_ratio_lower | float64 |  |
+| change_ratio_upper | float64 |  |
+
+### repurchase
+- 主键: symbol, announce_date
+- 存储层: event, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| announce_date | date |  |
+| repurchase_shares | float64 |  |
+| repurchase_amount | float64 |  |
+| price_low | float64 |  |
+| price_high | float64 |  |
+| status | string |  |
+
+### restricted_release
+- 主键: symbol, release_date
+- 存储层: event, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| release_date | date |  |
+| release_shares | float64 |  |
+| release_ratio | float64 |  |
+| release_market_value | float64 |  |
+
+### revenue_composition
+- 主键: symbol, report_date, segment_type, segment_name
+- 存储层: event, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| report_date | date |  |
+| segment_type | string |  |
+| segment_name | string |  |
+| revenue | float64 |  |
+| revenue_ratio | float64 |  |
+| cost | float64 |  |
+| profit | float64 |  |
+| profit_ratio | float64 |  |
+
+### share_structure
+- 主键: symbol, fetch_date, share_type
+- 存储层: event, 频率: none
+- **注意**: 仅 Tushare/AKShare 有实现
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| fetch_date | date |  |
+| share_type | string |  |
+| share_count | float64 |  |
+| share_ratio | float64 |  |
+
+### shareholder_changes
+- 主键: symbol, announce_date, shareholder
+- 存储层: event, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| announce_date | date |  |
+| shareholder | string |  |
+| change_shares | float64 |  |
+| change_ratio | float64 |  |
+| change_reason | string |  |
+| after_shares | float64 |  |
+
+### stock_pledge_detail
+- 主键: symbol, announce_date, pledgor
+- 存储层: event, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| announce_date | date |  |
+| pledgor | string |  |
+| pledgee | string |  |
+| pledge_shares | float64 |  |
+| pledge_ratio | float64 |  |
+| total_shares_pledged | float64 |  |
+| total_shares | float64 |  |
+
+---
+
+## 新闻资讯类（News & Events）
+
+### analyst_report
+- 主键: symbol, pub_date, broker
+- 存储层: event, 频率: daily
+- **注意**: 仅 AKShare 有实现
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| pub_date | date |  |
+| title | string |  |
+| author | string |  |
+| broker | string |  |
+| rating | string |  |
+| target_price | float64 |  |
+| url | string |  |
+
+### eco_calendar
+- 主键: date, country, event
+- 存储层: daily, 频率: daily
+- **注意**: 仅 AKShare 有实现
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| date | date |  |
+| country | string |  |
+| event | string |  |
+| value | float64 |  |
+| pre_value | float64 |  |
+| fore_value | float64 |  |
+| importance | string |  |
+
+### insider_trade
+- 主键: symbol, trade_date, trader_name
+- 存储层: event, 频率: daily
+- **注意**: 仅 AKShare 有实现
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| trade_date | date |  |
+| trader_name | string |  |
+| relation | string |  |
+| change_shares | float64 |  |
+| change_price | float64 |  |
+| hold_shares_after | float64 |  |
+| change_type | string |  |
+
+### interactive_qa
+- 主键: symbol, q_date, question
+- 存储层: event, 频率: daily
+- **注意**: 仅 AKShare 有实现
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| q_date | date |  |
+| question | string |  |
+| answer | string |  |
+| source | string |  |
+
+### major_contract
+- 主键: symbol, announce_date, contract_name
+- 存储层: event, 频率: daily
+- **注意**: 仅 AKShare 有实现
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| announce_date | date |  |
+| contract_type | string |  |
+| contract_name | string |  |
+| contract_amount | float64 |  |
+| revenue_ratio | float64 |  |
+| counterpart | string |  |
+
+### news_flash
+- 主键: pub_date, source_id
+- 存储层: daily, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| pub_date | date |  |
+| pub_time | string |  |
+| title | string |  |
+| content | string |  |
+| source | string |  |
+| source_id | string |  |
+
+### news_sentiment_daily
+- 主键: symbol, date
+- 存储层: daily, 频率: daily
+- **注意**: 全部 adapter 返回空
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| date | date |  |
+| sentiment_mean | float64 |  |
+| sentiment_std | float64 |  |
+| news_volume | int64 |  |
+| positive_ratio | float64 |  |
+| sentiment_zscore | float64 |  |
+| source_count | int64 |  |
+
+### policy_news
+- 主键: pub_date, title
+- 存储层: event, 频率: daily
+- **注意**: 全部 adapter 返回空
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| pub_date | date |  |
+| org | string |  |
+| title | string |  |
+| ptype | string |  |
+| url | string |  |
+
+### stock_announcement
+- 主键: symbol, announce_date, title
+- 存储层: event, 频率: daily
+- **注意**: 仅 AKShare 有实现
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| announce_date | date |  |
+| title | string |  |
+| category | string |  |
+| url | string |  |
+
+### stock_news
+- 主键: symbol, pub_date, source_id
+- 存储层: daily, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| pub_date | date |  |
+| title | string |  |
+| content | string |  |
+| url | string |  |
+| source | string |  |
+| source_id | string |  |
+
+---
+
+## 概念板块类（Concept & Industry）
+
+### concept_list
+- 主键: concept_code, fetch_date
+- 存储层: meta, 频率: none
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| concept_code | string |  |
+| concept_name | string |  |
+| stock_count | int64 |  |
+| source | string |  |
+| fetch_date | date |  |
+
+### concept_member
+- 主键: concept_code, symbol, fetch_date
+- 存储层: meta, 频率: none
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| concept_code | string |  |
+| symbol | string |  |
+| include_date | date |  |
+| fetch_date | date |  |
+
+### industry
+- 主键: symbol, fetch_date
+- 存储层: meta, 频率: none
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| industry_l1 | string |  |
+| industry_l2 | string |  |
+| industry_l3 | string |  |
+| source | string |  |
+| fetch_date | date |  |
+
+### name_history
+- 主键: symbol, effective_date
+- 存储层: meta, 频率: none
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| effective_date | date |  |
+| old_name | string |  |
+| new_name | string |  |
+| change_reason | string |  |
+
+### st_history
+- 主键: symbol, date
+- 存储层: meta, 频率: none
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| date | date |  |
+| st_type | string |  |
+| is_st | bool |  |
+
+---
+
+## 基金/ETF/可转债类（Fund & Convertible Bond）
+
+### convert_bond_hist
+- 主键: symbol, date
+- 存储层: daily, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| date | date |  |
+| open | float64 |  |
+| high | float64 |  |
+| low | float64 |  |
+| close | float64 |  |
+| volume | float64 |  |
+| amount | float64 |  |
+| change | float64 |  |
+| change_pct | float64 |  |
+| pre_close | float64 |  |
+
+### convert_bond_list
+- 主键: bond_code, fetch_date
+- 存储层: meta, 频率: none
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| bond_code | string |  |
+| bond_name | string |  |
+| stock_code | string |  |
+| stock_name | string |  |
+| listing_date | date |  |
+| fetch_date | date |  |
+
+### etf_hist
+- 主键: etf_code, date
+- 存储层: daily, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| etf_code | string |  |
+| date | date |  |
+| open | float64 |  |
+| high | float64 |  |
+| low | float64 |  |
+| close | float64 |  |
+| volume | float64 |  |
+| amount | float64 |  |
+
+### etf_list
+- 主键: etf_code, fetch_date
+- 存储层: meta, 频率: none
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| etf_code | string |  |
+| name | string |  |
+| fund_type | string |  |
+| management | string |  |
+| custodian | string |  |
+| listing_date | date |  |
+| fetch_date | date |  |
+
+### fund_nav
+- 主键: fund_code, date
+- 存储层: daily, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| fund_code | string |  |
+| date | date |  |
+| nav | float64 |  |
+| acc_nav | float64 |  |
+| daily_return | float64 |  |
+
+### fund_portfolio
+- 主键: fund_code, date, symbol
+- 存储层: daily, 频率: quarterly
+- **注意**: 仅 AKShare 有实现
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| fund_code | string |  |
+| date | date |  |
+| symbol | string |  |
+| weight | float64 |  |
+| shares | float64 |  |
+| market_value | float64 |  |
+
+### lof_list
+- 主键: lof_code, fetch_date
+- 存储层: meta, 频率: none
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| lof_code | string |  |
+| name | string |  |
+| listing_date | date |  |
+| fetch_date | date |  |
+
+---
+
+## 辅助类（Auxiliary）
+
+> 以下为辅助工具表，非分析核心数据。
+
+### ah_premium
+- 主键: symbol, date
+- 存储层: daily, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| date | date |  |
+| a_price | float64 |  |
+| h_price | float64 |  |
+| exchange_rate | float64 |  |
+| premium_rate | float64 |  |
+
+### dividend
+- 主键: symbol, ex_date
+- 存储层: meta, 频率: none
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| ex_date | date |  |
+| cash_dividend | float64 |  |
+| stock_dividend | float64 |  |
+| stock_split | float64 |  |
+
+### index_components
+- 主键: index_code, date, symbol
+- 存储层: snapshot, 频率: none
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| index_code | string |  |
+| date | date |  |
+| symbol | string |  |
+
+### index_weight
+- 主键: index_code, date, symbol
+- 存储层: daily, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| index_code | string |  |
+| date | date |  |
+| symbol | string |  |
+| weight | float64 |  |
+
+### margin_trading
+- 主键: symbol, date
+- 存储层: daily, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| date | date |  |
+| margin_balance | float64 |  |
+| margin_buy | float64 |  |
+| margin_repay | float64 |  |
+| short_balance | float64 |  |
+| short_sell | float64 |  |
+
+### news_sources
+- 主键: source_id, fetch_date
+- 存储层: meta, 频率: none
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| source_id | string |  |
+| name | string |  |
+| fetch_date | date |  |
+
+### stk_limit_price
+- 主键: symbol, date
+- 存储层: daily, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| date | date |  |
+| limit_up_price | float64 |  |
+| limit_down_price | float64 |  |
+
+### stock_info
+- 主键: symbol, fetch_date
+- 存储层: meta, 频率: none
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| name | string |  |
+| list_date | date |  |
+| fetch_date | date |  |
+
+### stock_suspend
+- 主键: symbol, date
+- 存储层: event, 频率: daily
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| symbol | string |  |
+| date | date |  |
+| suspend_type | string |  |
+| reason | string |  |
+| resume_date | date |  |
+
+### trading_calendar
+- 主键: date, fetch_date
+- 存储层: meta, 频率: none
+
+| 字段 | 类型 | 备注 |
+|------|------|------|
+| date | date |  |
+| is_trading_day | bool | 是否交易日 |
+| fetch_date | date |  |
+
+---
+
+## 数据源可用性概览
+
+| 表名 | 覆盖情况 |
+|------|---------|
+| analyst_report | 仅 AKShare 有实现 |
+| call_auction | 仅 EastMoney/Tushare 有实现 |
+| eco_calendar | 仅 AKShare 有实现 |
+| fund_portfolio | 仅 AKShare 有实现 |
+| insider_trade | 仅 AKShare 有实现 |
+| interactive_qa | 仅 AKShare 有实现 |
+| major_contract | 仅 AKShare 有实现 |
+| news_sentiment_daily | 全部 adapter 返回空 |
+| policy_news | 全部 adapter 返回空 |
+| share_structure | 仅 Tushare/AKShare 有实现 |
+| stock_announcement | 仅 AKShare 有实现 |
+
+---
+
+## 附录：类型差异
+
+| 字段 | field_mapping 类型 | schema 类型 | 状态 |
 |------|-------------------|-------------|------|
-| date | datetime | date | ✅ 兼容 |
-| open, high, low, close, amount | float64 | float64 | ✅ 一致 |
-| volume | **int64** | **float64** | ❌ 不一致 |
-
+| date | date | date | ✅ 已统一 |
+| volume | float64 | float64 | ✅ 已统一（DuckDB 兼容） |
+| open/high/low/close/amount | float64 | float64 | ✅ 一致 |

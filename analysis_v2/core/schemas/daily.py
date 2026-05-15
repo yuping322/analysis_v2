@@ -444,110 +444,6 @@ TABLES.register(INDEX_VALUATION)
 
 # ==================== 新增补充表 ====================
 
-STOCK_HOT_RANK = CacheTable(
-    name="stock_hot_rank",  # DEPRECATED: no data source — all adapters return empty DataFrame
-    partition_by="date",
-    ttl_hours=4,
-    schema={
-        "date": "date",
-        "symbol": "string",
-        "name": "string",
-        "hot_rank": "int64",
-        "hot_score": "float64",
-        "change_pct": "float64",
-    },
-    primary_key=["date", "symbol"],
-    priority="P2",
-    storage_layer="daily",
-    frequency="daily",
-    provider_method="get_stock_hot_rank",
-)
-TABLES.register(STOCK_HOT_RANK)
-
-STOCK_COMMENT = CacheTable(
-    name="stock_comment",  # DEPRECATED: no data source — all adapters return empty DataFrame
-    partition_by="date",
-    ttl_hours=6,
-    schema={
-        "date": "date",
-        "symbol": "string",
-        "name": "string",
-        "rating": "string",
-        "score": "float64",
-        "market_type": "string",
-        "overall_rating": "string",
-    },
-    primary_key=["date", "symbol"],
-    priority="P2",
-    storage_layer="daily",
-    frequency="daily",
-    provider_method="get_stock_comment",
-)
-TABLES.register(STOCK_COMMENT)
-
-ESG_RATING = CacheTable(
-    name="esg_rating",  # DEPRECATED: no data source — all adapters return empty DataFrame
-    partition_by="fetch_date",
-    ttl_hours=24,
-    schema={
-        "fetch_date": "date",
-        "symbol": "string",
-        "name": "string",
-        "esg_score": "float64",
-        "esg_rating": "string",
-        "env_score": "float64",
-        "social_score": "float64",
-        "gov_score": "float64",
-        "source": "string",
-    },
-    primary_key=["symbol", "source", "fetch_date"],
-    priority="P2",
-    storage_layer="meta",
-    frequency="none",
-    provider_method="get_esg_rating",
-)
-TABLES.register(ESG_RATING)
-
-NEW_HIGH_LOW_STAT = CacheTable(
-    name="new_high_low_stat",  # DEPRECATED: no data source — all adapters return empty DataFrame
-    partition_by="date",
-    ttl_hours=6,
-    schema={
-        "date": "date",
-        "new_high_count": "int64",
-        "new_low_count": "int64",
-        "break_high_count": "int64",
-        "break_low_count": "int64",
-    },
-    primary_key=["date"],
-    priority="P2",
-    storage_layer="daily",
-    frequency="daily",
-    provider_method="get_new_high_low_stat",
-    storage_entity_col=None,
-)
-TABLES.register(NEW_HIGH_LOW_STAT)
-
-BELOW_NET_ASSET_STAT = CacheTable(
-    name="below_net_asset_stat",  # DEPRECATED: no data source — all adapters return empty DataFrame
-    partition_by="date",
-    ttl_hours=6,
-    schema={
-        "date": "date",
-        "symbol": "string",
-        "name": "string",
-        "close": "float64",
-        "pb_ratio": "float64",
-        "change_pct": "float64",
-    },
-    primary_key=["date", "symbol"],
-    priority="P2",
-    storage_layer="daily",
-    frequency="daily",
-    provider_method="get_below_net_asset_stat",
-)
-TABLES.register(BELOW_NET_ASSET_STAT)
-
 STOCK_MINUTE = CacheTable(
     name="stock_minute",
     partition_by="date",
@@ -572,7 +468,7 @@ STOCK_MINUTE = CacheTable(
 )
 
 CALL_AUCTION = CacheTable(
-    name="call_auction",  # DEPRECATED: no data source — all adapters return empty (集合竞价无源支持)
+    name="call_auction",  # 集合竞价: EastMoney/Tushare 有实现, AK/BS/JQ/EF 返回空
     partition_by="date",
     ttl_hours=0,
     schema={
@@ -969,66 +865,6 @@ BLOCK_DEAL_SUMMARY = CacheTable(
     storage_entity_col=None,
 )
 
-MARKET_ANOMALIES = CacheTable(
-    name="market_anomalies",  # DEPRECATED: no data source — all adapters return empty DataFrame
-    partition_by="date",
-    ttl_hours=0,
-    schema={
-        "date": "date",
-        "symbol": "string",
-        "name": "string",
-        "time": "string",
-        "change_pct": "float64",
-        "reason": "string",
-        "description": "string",
-    },
-    primary_key=["date", "symbol", "time"],
-    priority="P2",
-    storage_layer="daily",
-    frequency="daily",
-    provider_method="get_market_anomalies",
-)
-
-TECHNICAL_RANKING = CacheTable(
-    name="technical_ranking",  # DEPRECATED: no data source — all adapters return empty DataFrame
-    partition_by="date",
-    ttl_hours=4,
-    schema={
-        "date": "date",
-        "symbol": "string",
-        "name": "string",
-        "close": "float64",
-        "change_pct": "float64",
-        "ranking_type": "string",
-    },
-    primary_key=["date", "symbol", "ranking_type"],
-    priority="P2",
-    storage_layer="daily",
-    frequency="daily",
-    provider_method="get_technical_ranking",
-)
-
-PEER_COMPARISON = CacheTable(
-    name="peer_comparison",  # DEPRECATED: no data source — all adapters return empty DataFrame
-    partition_by="date",
-    ttl_hours=24,
-    schema={
-        "date": "date",
-        "symbol": "string",
-        "comparison_type": "string",
-        "peer_symbol": "string",
-        "peer_name": "string",
-        "indicator_value": "float64",
-        "peer_indicator_value": "float64",
-        "industry_avg": "float64",
-    },
-    primary_key=["date", "symbol", "comparison_type", "peer_symbol"],
-    priority="P2",
-    storage_layer="daily",
-    frequency="daily",
-    provider_method="get_peer_comparison",
-)
-
 TABLES.register(STOCK_MINUTE)
 TABLES.register(CALL_AUCTION)
 TABLES.register(ADJ_FACTOR)
@@ -1050,9 +886,6 @@ TABLES.register(LIMIT_UP_POOL)
 TABLES.register(LIMIT_DOWN_POOL)
 TABLES.register(LIMIT_STATS)
 TABLES.register(BLOCK_DEAL_SUMMARY)
-TABLES.register(MARKET_ANOMALIES)
-TABLES.register(TECHNICAL_RANKING)
-TABLES.register(PEER_COMPARISON)
 
 # ==================== 新增补充表 ====================
 

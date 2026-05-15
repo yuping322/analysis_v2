@@ -13,22 +13,22 @@
 """
 
 import warnings
+
 warnings.filterwarnings("ignore")
 
-import sys
-import os
-import time
 import logging
+import os
+import sys
+import time
 from datetime import datetime, timedelta
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
-import pandas as pd
 import pyarrow.parquet as pq
 
-from analysis_v2.factor_compute.backfill import _precompute_batch_columns, backfill_date
 from analysis_v2.core.cache.store import FactorStore
-from analysis_v2.core.config import FACTOR_CACHE_DIR, CACHE_DIR
+from analysis_v2.core.config import FACTOR_CACHE_DIR
+from analysis_v2.factor_compute.backfill import _precompute_batch_columns, backfill_date
 
 logging.basicConfig(
     level=logging.INFO,

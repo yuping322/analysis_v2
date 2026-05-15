@@ -135,6 +135,7 @@ class SessionDataSource:
         fin_lookback_start = (pd.Timestamp(end_date) - pd.DateOffset(years=5)).strftime(
             "%Y-%m-%d"
         )
+        self._fin_lookback = fin_lookback_start
 
         self._preload_daily(symbols, lookback_start, end_date, max_daily_count)
         self._preload_valuation(symbols, lookback_start, end_date)
@@ -325,22 +326,25 @@ class SessionDataSource:
             logger.error("Session preload stock_valuation failed: %s", e)
             return
 
-        if df.empty:
-            return
+        if not df.empty:
+            for sym, grp in df.groupby("symbol", sort=False):
+                processed = grp.reset_index(drop=True)
+                processed = processed.drop_duplicates(subset="date", keep="last")
+                processed.index = pd.to_datetime(processed["date"])
+                processed.index.name = None
+                self._valuation[str(sym)] = processed
 
-        for sym, grp in df.groupby("symbol", sort=False):
-            processed = grp.reset_index(drop=True)
-            processed = processed.drop_duplicates(subset="date", keep="last")
-            processed.index = pd.to_datetime(processed["date"])
-            processed.index.name = None
-            self._valuation[str(sym)] = processed
+            logger.info(
+                "Cached stock_valuation: %d symbols (%d rows, %.1f MB)",
+                len(self._valuation),
+                len(df),
+                df.memory_usage(deep=True).sum() / 1024 / 1024,
+            )
 
-        logger.info(
-            "Cached stock_valuation: %d symbols (%d rows, %.1f MB)",
-            len(self._valuation),
-            len(df),
-            df.memory_usage(deep=True).sum() / 1024 / 1024,
-        )
+        # 对未预加载到的 symbol 填充空 DataFrame，避免回退到全表扫
+        for sym in symbols:
+            if sym not in self._valuation:
+                self._valuation[sym] = pd.DataFrame()
 
     def _preload_raw_data(self, symbols, end_date, lookback_start):
         base = self._base_dir
@@ -393,44 +397,54 @@ class SessionDataSource:
             except Exception as e:
                 logger.error("Failed to load %s: %s", table, e)
                 raise RuntimeError(f"Failed to load {table}: {e}") from e
-            if df is None or df.empty:
-                continue
-
-            df = df.drop_duplicates(subset=["symbol", date_col], keep="last")
-            df = df.sort_values(["symbol", date_col]).reset_index(drop=True)
 
             self._raw_cache.setdefault(name, {})
-            sort_val = name == "money_flow" or name == "north_holdings"
-            for sym, g in df.groupby("symbol"):
-                if sort_val:
-                    processed = g.sort_values(date_col).set_index(
-                        pd.to_datetime(g[date_col], format="mixed")
-                    )
-                else:
-                    processed = g.set_index(
-                        pd.to_datetime(g[date_col], format="mixed")
-                    )
-                if name.startswith("financial_"):
-                    processed = processed.sort_index()
-                    numeric_cols = processed.select_dtypes(
-                        include="number"
-                    ).columns
-                    if len(numeric_cols) > 0:
-                        processed[numeric_cols] = processed[numeric_cols].ffill()
-                    if name == "financial_balance":
-                        if (
-                            "total_equity" in processed.columns
-                            and "total_assets" in processed.columns
-                            and "total_liabilities" in processed.columns
-                        ):
-                            processed["total_equity"] = processed[
-                                "total_equity"
-                            ].fillna(
-                                processed["total_assets"]
-                                - processed["total_liabilities"]
-                            )
-                self._raw_cache[name][str(sym)] = processed
-            logger.info("  %s cached: %d symbols", name, len(self._raw_cache[name]))
+            if df is not None and not df.empty:
+                df = df.drop_duplicates(subset=["symbol", date_col], keep="last")
+                df = df.sort_values(["symbol", date_col]).reset_index(drop=True)
+
+                sort_val = name == "money_flow" or name == "north_holdings"
+                for sym, g in df.groupby("symbol"):
+                    if sort_val:
+                        processed = g.sort_values(date_col).set_index(
+                            pd.to_datetime(g[date_col], format="mixed")
+                        )
+                    else:
+                        processed = g.set_index(
+                            pd.to_datetime(g[date_col], format="mixed")
+                        )
+                    if name.startswith("financial_"):
+                        processed = processed.sort_index()
+                        numeric_cols = processed.select_dtypes(
+                            include="number"
+                        ).columns
+                        if len(numeric_cols) > 0:
+                            processed[numeric_cols] = processed[numeric_cols].ffill()
+                        if name == "financial_balance":
+                            if (
+                                "total_equity" in processed.columns
+                                and "total_assets" in processed.columns
+                                and "total_liabilities" in processed.columns
+                            ):
+                                processed["total_equity"] = processed[
+                                    "total_equity"
+                                ].fillna(
+                                    processed["total_assets"]
+                                    - processed["total_liabilities"]
+                                )
+                    self._raw_cache[name][str(sym)] = processed
+                cached_count = len(self._raw_cache[name])
+            else:
+                cached_count = 0
+
+            # 对未预加载到的 symbol 填充空 DataFrame，避免后续回退到全表扫
+            for sym in symbols:
+                if sym not in self._raw_cache[name]:
+                    self._raw_cache[name][sym] = pd.DataFrame()
+            logger.info(
+                "  %s cached: %d symbols (+%d empty fill)",
+                name, cached_count, len(symbols) - cached_count,
+            )
 
     def _preload_macro_data(self):
         """预加载无 symbol 列的宏数据表。
@@ -441,13 +455,28 @@ class SessionDataSource:
 
         改为在 __init__ 中一次加载，后续通过 _macro_cache 提供。
         """
-        for name in _KNOWN_MACRO_NO_SYMBOL:
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+
+        def _load_one(name: str):
             try:
-                df = getattr(self._ds, name)()
+                df = getattr(self._ds, name)(
+                    start_date=self._fin_lookback,
+                    end_date=self._end_date,
+                )
                 if df is not None and not df.empty:
-                    self._macro_cache[name] = df
+                    return name, df
             except Exception as e:
                 logger.debug("Preload macro %s failed: %s", name, e)
+            return None
+
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            futures = {ex.submit(_load_one, name): name for name in _KNOWN_MACRO_NO_SYMBOL}
+            for fut in as_completed(futures):
+                result = fut.result()
+                if result is not None:
+                    name, df = result
+                    self._macro_cache[name] = df
+
         if self._macro_cache:
             logger.info(
                 "Cached macro data: %d tables (%.1f MB)",
@@ -524,13 +553,15 @@ class SessionDataSource:
                 for s in symbol
             }
 
-        sym_str = str(symbol)
+        sym_str = str(symbol).lower()
         cached_dict = self._daily.get(sym_str, {})
         adj_key = str(adjust).lower()
         cached = cached_dict.get(adj_key)
         if cached is None:
             cached = cached_dict.get("qfq")
         if cached is not None:
+            if cached.empty:
+                return cached
             if count is not None and len(cached) > count:
                 df = cached.tail(count)
             elif start_date:
@@ -551,9 +582,11 @@ class SessionDataSource:
         if isinstance(symbol, list):
             return {s: self.get_valuation(s, start_date, end_date) for s in symbol}
 
-        sym_str = str(symbol)
+        sym_str = str(symbol).lower()
         cached = self._valuation.get(sym_str)
         if cached is not None:
+            if cached.empty:
+                return cached
             if end_date and start_date:
                 mask = (cached.index >= pd.Timestamp(start_date)) & (
                     cached.index <= pd.Timestamp(end_date)
@@ -569,7 +602,7 @@ class SessionDataSource:
         return self._ds.get_valuation(symbol, start_date=start_date, end_date=end_date)
 
     def get_index_daily(self, symbol, start_date=None, end_date=None, count=None):
-        sym_str = str(symbol)
+        sym_str = str(symbol).lower()
         cached = self._index_daily.get(sym_str)
         if cached is not None:
             if end_date and start_date:
@@ -601,27 +634,47 @@ class SessionDataSource:
             cached = self._raw_cache.get("financial_cashflow", {}).get(symbol_key)
         else:
             cached = None
-        if cached is not None:
-            if period == "ttm":
-                cache_key = f"{table}_{symbol_key}"
-                ttm_cached = self._ttm_cache.get(cache_key)
-                if ttm_cached is not None:
-                    return ttm_cached[columns] if columns else ttm_cached
-                df = cached.copy()
-                flow_cols = ["revenue", "net_profit", "operating_profit", "gross_profit",
-                             "operating_revenue", "total_profit", "net_profit_parent",
-                             "operating_cost", "sell_expense", "admin_expense", "finance_expense",
-                             "cash_from_sale", "cash_from_operate", "invest_loss", "financing_cash"]
-                for col in df.columns:
-                    if col in flow_cols:
-                        df[col] = df[col].rolling(4, min_periods=4).sum()
-                self._ttm_cache[cache_key] = df
-                return df[columns] if columns else df
-            if columns:
-                cols = [c for c in columns if c in cached.columns]
-                return cached[cols]
-            return cached
-        return self._ds.get_financial(symbol, table=table, period=period)
+        if cached is None:
+            import time as _t
+            _t0 = _t.time()
+            result = self._ds.get_financial(symbol, table=table, period=period)
+            _elapsed = _t.time() - _t0
+            if _elapsed > 1.0:
+                logger.warning(
+                    "get_financial CACHE MISS (%.1fs) symbol=%s table=%s",
+                    _elapsed, symbol, table,
+                )
+            # Lazy cache: store result so next factor doesn't hit storage.py
+            raw_table = {"income": "financial_income", "balance": "financial_balance",
+                         "cashflow": "financial_cashflow"}.get(table)
+            if raw_table and result is not None and not result.empty:
+                self._raw_cache.setdefault(raw_table, {})[symbol_key] = result
+            return result
+
+        # Cache hit — handle empty (preloaded but no data for this symbol)
+        if cached.empty:
+            return cached if columns is None else pd.DataFrame(columns=columns)
+
+        # Cache hit
+        if period == "ttm":
+            cache_key = f"{table}_{symbol_key}"
+            ttm_cached = self._ttm_cache.get(cache_key)
+            if ttm_cached is not None:
+                return ttm_cached[columns] if columns else ttm_cached
+            df = cached.copy()
+            flow_cols = ["revenue", "net_profit", "operating_profit", "gross_profit",
+                         "operating_revenue", "total_profit", "net_profit_parent",
+                         "operating_cost", "sell_expense", "admin_expense", "finance_expense",
+                         "cash_from_sale", "cash_from_operate", "invest_loss", "financing_cash"]
+            for col in df.columns:
+                if col in flow_cols:
+                    df[col] = df[col].rolling(4, min_periods=4).sum()
+            self._ttm_cache[cache_key] = df
+            return df[columns] if columns else df
+        if columns:
+            cols = [c for c in columns if c in cached.columns]
+            return cached[cols]
+        return cached
 
     def get_stock_industry(self, symbol):
         cached = self._industry.get(str(symbol).lower())
@@ -638,17 +691,15 @@ class SessionDataSource:
 
             def _reader(symbol=None, start_date=None, end_date=None, **kwargs):
                 if symbol:
-                    sym_str = str(symbol)
+                    sym_str = str(symbol).lower()
                     cache_dict = self._raw_cache.get(raw_table)
                     if cache_dict is not None:
                         cached = cache_dict.get(sym_str)
-                        if cached is None:
-                            cached = cache_dict.get(sym_str.lower())
                         if cached is None and "." in sym_str:
                             cached = cache_dict.get(sym_str.split(".")[0])
-                            if cached is None:
-                                cached = cache_dict.get(sym_str.lower().split(".")[0])
                         if cached is not None:
+                            if cached.empty:
+                                return cached
                             if end_date and start_date:
                                 mask = (cached.index >= pd.Timestamp(start_date)) & (
                                     cached.index <= pd.Timestamp(end_date)

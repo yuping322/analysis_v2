@@ -131,25 +131,6 @@ INTERACTIVE_QA = CacheTable(
     provider_method="get_interactive_qa",
 )
 
-STOCK_HOT_RANK = CacheTable(
-    name="stock_hot_rank",
-    partition_by="date",
-    ttl_hours=4,
-    schema={
-        "date": "date",
-        "symbol": "string",
-        "name": "string",
-        "hot_rank": "int64",
-        "hot_score": "float64",
-        "change_pct": "float64",
-    },
-    primary_key=["date", "symbol"],
-    priority="P2",
-    storage_layer="daily",
-    frequency="daily",
-    provider_method="get_stock_hot_rank",
-)
-
 STOCK_ANNOUNCEMENT = CacheTable(
     name="stock_announcement",
     partition_by="announce_date",
@@ -235,7 +216,6 @@ TABLES.register(ANALYST_REPORT)
 TABLES.register(INSIDER_TRADE)
 TABLES.register(MAJOR_CONTRACT)
 TABLES.register(INTERACTIVE_QA)
-TABLES.register(STOCK_HOT_RANK)
 TABLES.register(STOCK_ANNOUNCEMENT)
 TABLES.register(ECO_CALENDAR)
 TABLES.register(POLICY_NEWS)

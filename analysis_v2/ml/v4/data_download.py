@@ -20,8 +20,8 @@ import argparse
 import logging
 import os
 import time
-from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
 
 import pandas as pd
 import tushare as ts
@@ -122,7 +122,7 @@ def _download_moneyflow(pro, date: str) -> pd.DataFrame:
 def get_all_stocks(pro) -> list[str]:
     """获取全市场股票列表（排除ST、暂停上市等）。"""
     try:
-        df = pro.stock_basic(exchange='', list_status='L')
+        df = pro.stock_basic(exchange="", list_status="L")
         # 只保留 A 股主板+创业板+科创板
         mask = df["ts_code"].str.endswith((".SH", ".SZ"))
         codes = df[mask]["ts_code"].tolist()

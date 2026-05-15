@@ -176,7 +176,6 @@ def test_runner_compute_factors():
 
 def test_backfill():
     """测试 backfill.py 模块：run_backfill, run_batch_backfill"""
-    from pathlib import Path
 
     from analysis_v2.factor_compute.backfill import (
         backfill_date,
@@ -262,7 +261,7 @@ def test_pool():
         panels = load_raw_data(cache_dir, "2026-05-01", "2026-05-08")
         if panels is not None:
             logger.info(f"  加载 {len(panels)} 个交易日数据")
-            logger.info(f"[PASS] pool.load_raw_data() ✓")
+            logger.info("[PASS] pool.load_raw_data() ✓")
         else:
             logger.warning("  pool.load_raw_data() 返回 None")
     except Exception as e:
@@ -301,7 +300,7 @@ def test_audit():
 
     # 测试财务因子注册检查
     fin_reg = check_financial_risk_registration()
-    logger.info(f"[PASS] audit.check_financial_risk_registration() ✓")
+    logger.info("[PASS] audit.check_financial_risk_registration() ✓")
 
     return {"status": "ok", "found": found, "missing": missing}
 
@@ -334,7 +333,7 @@ def test_validation():
     # 测试稳定性审计
     try:
         stab_result = run_stability_audit()
-        logger.info(f"[PASS] validation.run_stability_audit() ✓")
+        logger.info("[PASS] validation.run_stability_audit() ✓")
         results["stability"] = stab_result
     except Exception as e:
         logger.warning(f"  run_stability_audit 失败: {e}")

@@ -235,17 +235,16 @@ def sar(
                 if high_ffill.iloc[i] > ep:
                     ep = high_ffill.iloc[i]
                     af = min(af + af_increment, af_max)
+        elif high_ffill.iloc[i] > sar_raw:
+            trend = 1
+            sar.iloc[i] = ep
+            ep = high_ffill.iloc[i]
+            af = af_start
         else:
-            if high_ffill.iloc[i] > sar_raw:
-                trend = 1
-                sar.iloc[i] = ep
-                ep = high_ffill.iloc[i]
-                af = af_start
-            else:
-                sar.iloc[i] = max(sar_raw, high_ffill.iloc[i - 1], high_ffill.iloc[i])
-                if low_ffill.iloc[i] < ep:
-                    ep = low_ffill.iloc[i]
-                    af = min(af + af_increment, af_max)
+            sar.iloc[i] = max(sar_raw, high_ffill.iloc[i - 1], high_ffill.iloc[i])
+            if low_ffill.iloc[i] < ep:
+                ep = low_ffill.iloc[i]
+                af = min(af + af_increment, af_max)
 
     return sar
 

@@ -17,8 +17,9 @@
 """
 
 from __future__ import annotations
-import sys
+
 import argparse
+import sys
 from pathlib import Path
 
 import pandas as pd
@@ -56,7 +57,7 @@ def read_date_range(start: str, end: str) -> pd.DataFrame:
             df = pd.read_parquet(path)
             frames.append(df)
     if not frames:
-        print(f"[ERR] No data files found")
+        print("[ERR] No data files found")
         sys.exit(1)
     result = pd.concat(frames, ignore_index=True)
     # Drop rows where all factor columns are NaN
@@ -88,7 +89,7 @@ def main():
         if latest_year:
             df = read_date(latest_year)
         else:
-            print(f"[ERR] No data found")
+            print("[ERR] No data found")
             sys.exit(1)
 
     if args.output:

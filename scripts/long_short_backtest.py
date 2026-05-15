@@ -14,8 +14,6 @@ Expected: Market-neutral (near-zero beta), meaningful spread returns.
 from __future__ import annotations
 
 import logging
-import os
-from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -570,28 +568,28 @@ def format_results(result: dict, name: str) -> str:
         f"Max Drawdown:  {result['max_drawdown']*100:.2f}%",
         f"Win Rate:      {result['win_rate']*100:.2f}%",
         f"Trades:        {result['trades']:,}",
-        f"",
-        f"Benchmark Metrics:",
+        "",
+        "Benchmark Metrics:",
         f"  Alpha:           {result.get('alpha', 0)*100:.2f}%/year",
         f"  Beta:            {result.get('beta', 0):.3f}",
         f"  Info Ratio:     {result.get('information_ratio', 0):.3f}",
         f"  Tracking Error: {result.get('tracking_error', 0)*100:.2f}%",
     ]
 
-    if "long_leg" in result and result["long_leg"]:
+    if result.get("long_leg"):
         lr = result["long_leg"]
         lines.extend([
-            f"",
-            f"Long Leg:",
+            "",
+            "Long Leg:",
             f"  Return: {lr.get('total_return', 0)*100:.2f}%",
             f"  Sharpe: {lr.get('sharpe_ratio', 0):.3f}",
         ])
 
-    if "short_leg" in result and result["short_leg"]:
+    if result.get("short_leg"):
         sr = result["short_leg"]
         lines.extend([
-            f"",
-            f"Short Leg:",
+            "",
+            "Short Leg:",
             f"  Return: {sr.get('total_return', 0)*100:.2f}%",
             f"  Sharpe: {sr.get('sharpe_ratio', 0):.3f}",
         ])
@@ -635,10 +633,10 @@ def save_results(result: dict, name: str, output_dir: Path):
         "information_ratio": result.get("information_ratio", 0),
         "tracking_error": result.get("tracking_error", 0),
     }
-    if "long_leg" in result and result["long_leg"]:
+    if result.get("long_leg"):
         summary["long_leg_return"] = result["long_leg"].get("total_return", 0)
         summary["long_leg_sharpe"] = result["long_leg"].get("sharpe_ratio", 0)
-    if "short_leg" in result and result["short_leg"]:
+    if result.get("short_leg"):
         summary["short_leg_return"] = result["short_leg"].get("total_return", 0)
         summary["short_leg_sharpe"] = result["short_leg"].get("sharpe_ratio", 0)
         summary["spread"] = summary.get("long_leg_return", 0) - summary.get(
@@ -676,7 +674,7 @@ def main():
     momentum_wide = pivot_factor(factor_data["factor_momentum"], "factor_momentum")
 
     # Check data coverage
-    logger.info(f"\nData coverage:")
+    logger.info("\nData coverage:")
     logger.info(f"  Close: {len(close_wide):,} dates")
     logger.info(f"  vol_20: {len(vol20_wide):,} dates")
     logger.info(f"  factor_momentum: {len(momentum_wide):,} dates")

@@ -120,9 +120,7 @@ class RegimeDetector:
         # Classify
         # Volatile: high ATR% (>4%) indicates high daily range
         # Also check BB for extreme cases (BB > 0.3 = >7.5% std, very rare)
-        if atr_pct > 4.0:
-            regime = Regime.VOLATILE
-        elif bb_width > 0.3:
+        if atr_pct > 4.0 or bb_width > 0.3:
             regime = Regime.VOLATILE
         elif adx > 25 and bb_width < 0.1:
             regime = Regime.TRENDING

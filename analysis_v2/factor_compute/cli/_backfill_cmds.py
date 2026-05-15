@@ -49,12 +49,7 @@ def _cmd_backfill(args: argparse.Namespace) -> int:
 
     dates = args.dates
     if not dates and args.start and args.end:
-        from analysis_v2.core.cache import FactorStore
-        from analysis_v2.core.config import FACTOR_CACHE_DIR
-
-        store = FactorStore(FACTOR_CACHE_DIR)
-        all_dates = store.list_dates()
-        dates = [d for d in all_dates if args.start <= d <= args.end]
+        dates = _generate_dates_from_range(args.start, args.end)
     elif not dates:
         print("Error: specify --dates or --start + --end")
         return 1
@@ -86,7 +81,7 @@ def _cmd_sequential_backfill(args: argparse.Namespace) -> int:
         return 1
 
     dates = (
-        args.dates if args.dates else _generate_dates_from_range(args.start, args.end)
+        args.dates or _generate_dates_from_range(args.start, args.end)
     )
 
     # 解析 factor_names 参数（支持 --factors 和 --factor-category）
@@ -95,7 +90,6 @@ def _cmd_sequential_backfill(args: argparse.Namespace) -> int:
         factor_names = [f.strip() for f in args.factors.split(",") if f.strip()]
     elif getattr(args, "factor_category", None):
         # 根据类别获取因子列表
-        import analysis_v2.factors.guosheng  # 确保因子注册
         factor_names = [
             f for f in FactorRegistry.list_factors(category=args.factor_category)
             if not f.startswith("alpha")
@@ -148,7 +142,6 @@ def _cmd_batch_backfill(args: argparse.Namespace) -> int:
         factor_names = [f.strip() for f in args.factors.split(",") if f.strip()]
     elif getattr(args, "factor_category", None):
         # 根据类别获取因子列表
-        import analysis_v2.factors.guosheng  # 确保因子注册
         factor_names = [
             f for f in FactorRegistry.list_factors(category=args.factor_category)
             if not f.startswith("alpha")

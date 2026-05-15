@@ -2,8 +2,12 @@
 """多因子组合：从GA挖掘结果中选择低相关因子，组合后做多空回测"""
 from __future__ import annotations
 
-import argparse, logging, sys, time, json
+import argparse
+import logging
+import sys
+import time
 from pathlib import Path
+
 import numpy as np
 import pandas as pd
 
@@ -323,9 +327,9 @@ def main():
     print("-"*80)
     for r in individual_results:
         print(f"{r['name']:<50} {r['ann_return']*100:>+7.2f}% {r['sharpe']:>7.2f} {r['max_dd']*100:>7.1f}% {r['win_rate']*100:>5.0f}%")
-    if 'combo_res' in locals() and combo_res:
+    if "combo_res" in locals() and combo_res:
         print(f"{'>>> EQ-WEIGHTED':<50} {combo_res['ann_return']*100:>+7.2f}% {combo_res['sharpe']:>7.2f} {combo_res['max_dd']*100:>7.1f}% {combo_res['win_rate']*100:>5.0f}%")
-    if 'combo_w_res' in locals() and combo_w_res:
+    if "combo_w_res" in locals() and combo_w_res:
         print(f"{'>>> IC-WEIGHTED':<50} {combo_w_res['ann_return']*100:>+7.2f}% {combo_w_res['sharpe']:>7.2f} {combo_w_res['max_dd']*100:>7.1f}% {combo_w_res['win_rate']*100:>5.0f}%")
     print("-"*80)
 
@@ -336,10 +340,10 @@ def main():
         for r in individual_results:
             summary.append({"strategy":r["name"],"ann_return":r["ann_return"],"sharpe":r["sharpe"],
                           "max_dd":r["max_dd"],"win_rate":r["win_rate"]})
-    if 'combo_res' in locals() and combo_res:
+    if "combo_res" in locals() and combo_res:
         summary.append({"strategy":"EQ-WEIGHTED","ann_return":combo_res["ann_return"],"sharpe":combo_res["sharpe"],
                       "max_dd":combo_res["max_dd"],"win_rate":combo_res["win_rate"]})
-    if 'combo_w_res' in locals() and combo_w_res:
+    if "combo_w_res" in locals() and combo_w_res:
         summary.append({"strategy":"IC-WEIGHTED","ann_return":combo_w_res["ann_return"],"sharpe":combo_w_res["sharpe"],
                       "max_dd":combo_w_res["max_dd"],"win_rate":combo_w_res["win_rate"]})
     pd.DataFrame(summary).to_csv(out/"factor_combination.csv", index=False)

@@ -297,7 +297,7 @@ def main():
 
     # Top 10 overall by IC_IR
     print(f"\n{'─' * 40}")
-    print(f"  Top 10 Champions (by IC_IR)")
+    print("  Top 10 Champions (by IC_IR)")
     print(f"{'─' * 40}")
     sorted_all = sorted(all_results, key=lambda r: r["ic_ir"], reverse=True)
     for i, r in enumerate(sorted_all[:10], 1):

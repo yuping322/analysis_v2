@@ -1340,7 +1340,7 @@ class DataFetcher:
                             df = df[df["date"] == pd.Timestamp(date_str).date()]
                         if not df.empty:
                             rows = self._upsert_write("block_deal_summary", df)
-                            total += rows if rows else 0
+                            total += rows or 0
                         logger.debug(
                             "  block_deal_summary [%s]: %d rows", date_str, rows
                         )

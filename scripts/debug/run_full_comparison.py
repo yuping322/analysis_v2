@@ -29,13 +29,16 @@ if str(PROJECT_ROOT) not in sys.path:
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("full_comparison")
 
-from analysis_v2.ml.v2.data.pit_panel import load_self_factor
-from analysis_v2.ml.v2.pipeline import PipelineConfig, WeakFactorPipelineV2
 from analysis_v2.ml.v2.family.family_map import (
     FAMILY_MAP as ORIGINAL_MAP,
+)
+from analysis_v2.ml.v2.family.family_map import (
     build_auto_family_map,
     merge_family_maps,
 )
+
+from analysis_v2.ml.v2.data.pit_panel import load_self_factor
+from analysis_v2.ml.v2.pipeline import PipelineConfig, WeakFactorPipelineV2
 
 
 def load_data(year_filter: str | None = None):

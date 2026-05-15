@@ -19,6 +19,7 @@ import pandas as pd
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
+
 from analysis_v2.ml.v2.family.family_map import (
     ALL_FACTORS,
     FACTOR_TO_FAMILY,

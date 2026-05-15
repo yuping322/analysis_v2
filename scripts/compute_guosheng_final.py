@@ -6,19 +6,16 @@
 import logging
 import time
 from datetime import datetime, timedelta
-from pathlib import Path
 
 import pandas as pd
 
+from analysis_v2.core.cache.store import FactorStore
 from analysis_v2.core.config import CACHE_DIR
 from analysis_v2.core.symbols import get_commercial_symbols
-from analysis_v2.core.cache.store import FactorStore
-from analysis_v2.data.session_cache import SessionDataSource
 from analysis_v2.data.abstract_data_source import DataSourceContext
+from analysis_v2.data.session_cache import SessionDataSource
 from analysis_v2.factor_compute.data import init_data_source
 from analysis_v2.factors.base import FactorRegistry
-
-import analysis_v2.factors.guosheng
 
 logging.basicConfig(
     level=logging.INFO,
@@ -71,7 +68,7 @@ def main():
             elapsed = time.time() - t0
 
             if df is not None and not df.empty:
-                latest = df.iloc[-1] if hasattr(df, 'iloc') else None
+                latest = df.iloc[-1] if hasattr(df, "iloc") else None
                 if latest is not None:
                     all_results[name] = latest
                     n_valid = latest.notna().sum()
@@ -86,9 +83,9 @@ def main():
     # 写入存储
     if all_results:
         df_out = pd.DataFrame(all_results).T
-        df_out.index.name = 'factor'
+        df_out.index.name = "factor"
         df_out = df_out.reset_index()
-        df_out['date'] = end_date
+        df_out["date"] = end_date
         logger.info(f"写入 {len(all_results)} 个因子到 {output_dir}")
 
         merged, _ = store.merge_and_write(end_date, df_out, force=True)

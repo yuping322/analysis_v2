@@ -8,6 +8,7 @@
 """
 
 from pathlib import Path
+
 import numpy as np
 import pandas as pd
 from scipy.stats import pearsonr, spearmanr
@@ -29,7 +30,8 @@ def load_commercial_multi(lookback_start: str, date: str) -> pd.DataFrame:
     Each CSV has OHLCV + computed factors for all stocks on one date.
     Concatenate multiple CSVs to build time series per stock.
     """
-    import os, glob
+    import glob
+    import os
 
     year = date[:4]
     csv_dir = COMM_DATA_DIR / year
@@ -223,13 +225,13 @@ def main():
         # And our stored factor parquet MASS (momentum.py output)
 
     print(f"\n{'='*70}")
-    print(f"  SUMMARY")
+    print("  SUMMARY")
     print(f"{'='*70}")
     summary = pd.DataFrame(results)
     if not summary.empty:
         print(summary.to_string(index=False))
 
-        print(f"\n  Per-parameter averages:")
+        print("\n  Per-parameter averages:")
         for label in [p[0] for p in params]:
             subset = summary[summary["params"] == label]
             if not subset.empty:

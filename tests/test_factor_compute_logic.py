@@ -378,7 +378,7 @@ def test_validation_api_compatibility():
             logger.info(f"  测试 {i + 1}: {kwargs}")
             # 不实际执行，只检查参数
             sig.bind(**kwargs)
-            logger.info(f"    ✓ 参数兼容")
+            logger.info("    ✓ 参数兼容")
         except TypeError as e:
             logger.warning(f"    ✗ 参数不兼容: {e}")
 
@@ -451,11 +451,11 @@ def run_all_tests():
 
             status = result.get("status", "unknown")
             if status == "ok":
-                print(f"  ✓ 通过")
+                print("  ✓ 通过")
             elif status == "warning":
-                print(f"  ⚠️ 有警告")
+                print("  ⚠️ 有警告")
             elif status == "skipped":
-                print(f"  ~ 跳过")
+                print("  ~ 跳过")
             else:
                 print(f"  ? 未知状态: {status}")
 

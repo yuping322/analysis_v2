@@ -25,6 +25,7 @@ PROJECT_ROOT = str(Path(__file__).resolve().parent.parent.parent.parent)
 DEFAULT_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "validation")
 
 from analysis_v2.core.schemas import get_table_schema
+
 from .comparator import ALL_CONFIGS, compare_sources
 from .sources import available_sources, fetch_from_sources
 from .symbols import get_random_symbols

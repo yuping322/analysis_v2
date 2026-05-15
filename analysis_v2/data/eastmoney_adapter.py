@@ -545,6 +545,9 @@ class EastMoneyDataSource(AbstractDataSource):
                 "市净率": "pb_ratio",
                 "市销率": "ps_ratio",
                 "市现率": "pcf_ratio",
+                "PEG": "peg_ratio",
+                "总股本": "total_shares",
+                "流通股本": "circulating_shares",
             }
             df = self._normalize_df_columns(df, col_map)
             keep_cols = [c for c in col_map.values() if c in df.columns]
@@ -559,8 +562,11 @@ class EastMoneyDataSource(AbstractDataSource):
                     "pb_ratio",
                     "ps_ratio",
                     "pcf_ratio",
+                    "peg_ratio",
                     "market_cap",
                     "circulating_market_cap",
+                    "total_shares",
+                    "circulating_shares",
                 ],
             )
             if start_date:

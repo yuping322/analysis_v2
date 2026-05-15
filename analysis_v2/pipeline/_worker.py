@@ -139,7 +139,7 @@ def _log(msg: str, *, is_error: bool = False) -> None:
 # ── main entry point ─────────────────────────────────────────────────
 
 
-def run_worker(task_id: str) -> int:  # noqa: PLR0915 — lifecycle method, intentionally verbose
+def run_worker(task_id: str) -> int:
     """Execute the task identified by *task_id* in-process.
 
     This is the function called when the worker subprocess starts.

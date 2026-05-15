@@ -139,7 +139,7 @@ class IsLimitFactor(FactorBase):
     @staticmethod
     def _get_limit_pct(symbol: str) -> float:
         """根据股票代码前缀确定涨跌停阈值"""
-        code = symbol.split(".")[0] if "." in symbol else symbol
+        code = symbol.split(".", maxsplit=1)[0] if "." in symbol else symbol
         if not code:
             return 0.10
         # 科创板: 688xxx, 689xxx

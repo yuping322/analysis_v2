@@ -34,7 +34,7 @@ INDEX_SPOT = CacheTable(
         "open": "float64",
         "high": "float64",
         "low": "float64",
-        "prev_close": "float64",
+        "pre_close": "float64",
         "volume": "float64",
         "amount": "float64",
     },

@@ -6,20 +6,17 @@
 
 import logging
 import time
-from datetime import datetime, timedelta
-from pathlib import Path
+from datetime import datetime
 
 import pandas as pd
 
+from analysis_v2.core.cache.store import FactorStore
 from analysis_v2.core.config import CACHE_DIR
 from analysis_v2.core.symbols import get_commercial_symbols
-from analysis_v2.core.cache.store import FactorStore
-from analysis_v2.data.session_cache import SessionDataSource
 from analysis_v2.data.abstract_data_source import DataSourceContext
+from analysis_v2.data.session_cache import SessionDataSource
 from analysis_v2.factor_compute.data import init_data_source
 from analysis_v2.factors.base import FactorRegistry
-
-import analysis_v2.factors.guosheng
 
 logging.basicConfig(
     level=logging.INFO,
@@ -101,7 +98,7 @@ def main():
                 elapsed = time.time() - t0
 
                 if df is not None and not df.empty:
-                    latest = df.iloc[-1] if hasattr(df, 'iloc') else None
+                    latest = df.iloc[-1] if hasattr(df, "iloc") else None
                     if latest is not None:
                         all_results[name] = latest
                         n_valid = latest.notna().sum()
@@ -118,16 +115,16 @@ def main():
         if all_results:
             df_out = pd.DataFrame(all_results).T
             df_out = df_out.reset_index().melt(
-                id_vars='factor',
-                var_name='symbol',
-                value_name='value'
+                id_vars="factor",
+                var_name="symbol",
+                value_name="value"
             )
-            df_out['date'] = date
-            df_out = df_out[['date', 'symbol', 'factor', 'value']]
+            df_out["date"] = date
+            df_out = df_out[["date", "symbol", "factor", "value"]]
             df_out = df_out.pivot_table(
-                index=['date', 'symbol'],
-                columns='factor',
-                values='value'
+                index=["date", "symbol"],
+                columns="factor",
+                values="value"
             ).reset_index()
 
             merged, _ = store.merge_and_write(date, df_out, force=True)

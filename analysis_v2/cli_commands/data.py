@@ -628,6 +628,22 @@ def _cmd_scan(args: argparse.Namespace) -> int:
     return _cmd_scan_internal(args)
 
 
+def _cmd_inventory(args: argparse.Namespace) -> int:
+    """Cache inventory & health check."""
+    from analysis_v2.evaluation.data_quality.inventory import run_inventory
+
+    fmt = "json" if getattr(args, "json", False) else "md"
+    output = run_inventory(output_format=fmt)
+
+    out_path = getattr(args, "output", None)
+    if out_path:
+        Path(out_path).write_text(output, encoding="utf-8")
+        print(f"Inventory written to {out_path}")
+    else:
+        print(output)
+    return 0
+
+
 def _cmd_sync_internal(args: argparse.Namespace) -> int:
     """同步数据（shared impl for sync and background paths）"""
     try:
@@ -651,7 +667,7 @@ def _cmd_sync_internal(args: argparse.Namespace) -> int:
     )
 
     if args.dry_run:
-        print(f"\n(dry-run mode: no data was downloaded)")
+        print("\n(dry-run mode: no data was downloaded)")
         return 0
 
     ok = result.get("ok", 0)
@@ -1131,7 +1147,7 @@ def _cmd_backfill_internal(args: argparse.Namespace) -> int:
             print(f"  Error processing {date_str}: {e}")
 
     # Print summary
-    print(f"\n=== Summary ===")
+    print("\n=== Summary ===")
     print(f"  Total dates scanned: {len(date_info)}")
     print(f"  Dates with changes: {stats['processed']}")
     print(f"  Dates skipped (complete): {stats['skipped']}")
@@ -1139,7 +1155,7 @@ def _cmd_backfill_internal(args: argparse.Namespace) -> int:
     print(f"  Total columns filled: {stats['filled']}")
 
     if args.dry_run:
-        print(f"\n  (dry-run mode: no files were modified)")
+        print("\n  (dry-run mode: no files were modified)")
 
     return 0
 
@@ -1265,6 +1281,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
             ("compare", "多源交叉对比"),
             ("spot-check", "随机数据抽查"),
             ("scan", "扫描表的 null 率"),
+            ("inventory", "缓存清单与健康检查"),
         ]:
             print(f"  analysis-v2 data qa {cmd:<12} # {help_text}")
         return 0
@@ -1364,6 +1381,14 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     p_scan.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
     p_scan.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
     p_scan.set_defaults(handler=_cmd_scan)
+
+    p_inventory = pq_sub.add_parser("inventory", help="缓存清单与健康检查：表目录/存储审计/异常检测")
+    p_inventory.add_argument("--json", action="store_true", help="输出 JSON 格式")
+    p_inventory.add_argument(
+        "--output", "-o", type=str, default=None, dest="output",
+        help="写入文件 (默认 stdout)",
+    )
+    p_inventory.set_defaults(handler=_cmd_inventory)
 
     # ── backfill ─────────────────────────────────────────────────
     pb = sub.add_parser("backfill", help="回填因子 parquet 的缺失列")

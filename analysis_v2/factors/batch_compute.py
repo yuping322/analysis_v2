@@ -16,67 +16,44 @@ import concurrent.futures
 import numpy as np
 import pandas as pd
 
+from ..factor_compute._group_rolling import (
+    rolling_ewm as _rewm,
+)
+from ..factor_compute._group_rolling import (
+    rolling_max as _rmax,
+)
+
+# ── Numba-accelerated group rolling ──
+from ..factor_compute._group_rolling import (
+    rolling_mean as _rm,
+)
+from ..factor_compute._group_rolling import (
+    rolling_min as _rmin,
+)
+from ..factor_compute._group_rolling import (
+    rolling_std as _rs,
+)
+from ..factor_compute._group_rolling import (
+    rolling_sum as _rsum,
+)
+from ..factor_compute._group_rolling import (
+    shift as _rshift,
+)
 from ..indicators.indicators import (
     adx,
     atr,
     bias,
     boll,
     cci,
-    ema,
     garman_klass_volatility,
     highest,
     kdj,
     lowest,
-    ma,
     macd,
     obv,
     parkinson_volatility,
-    roc,
     rogers_satchell_volatility,
     rsi,
-    vwma,
-)
-from ..indicators.indicators import (
-    atr_norm as atr_norm_func,
-)
-from ..indicators.indicators import (
-    cmf as cmf_func,
-)
-from ..indicators.indicators import (
-    downside_risk as downside_risk_func,
-)
-from ..indicators.indicators import (
-    efficiency_ratio as efficiency_ratio_func,
-)
-from ..indicators.indicators import (
-    kama as kama_func,
-)
-from ..indicators.indicators import momentum as momentum_func
-from ..indicators.indicators import (
-    sortino_ratio as sortino_ratio_func,
-)
-from ..indicators.indicators import (
-    var_95 as var_95_func,
-)
-from ..indicators.indicators import (
-    volatility as vol_func,
-)
-
-# ── Numba-accelerated group rolling ──
-from ..factor_compute._group_rolling import (
-    rolling_mean as _rm,
-    rolling_std as _rs,
-    rolling_sum as _rsum,
-    rolling_ewm as _rewm,
-    rolling_ewm_alpha as _rewm_a,
-    rolling_min as _rmin,
-    rolling_max as _rmax,
-    rolling_var as _rvar,
-    rolling_skew as _rskew,
-    rolling_kurt as _rkurt,
-    rolling_rank as _rrank,
-    pct_change as _rpct,
-    shift as _rshift,
 )
 from ..indicators.indicators import (
     atr_norm as atr_norm_func,

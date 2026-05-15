@@ -7,8 +7,8 @@ from datetime import datetime
 from pathlib import Path
 
 from .comparator import ALL_CONFIGS, ComparisonSummary, compare_sources
-from .sources import available_sources, fetch_from_sources
 from .report import write_report_to_md
+from .sources import available_sources, fetch_from_sources
 
 PROJECT_ROOT = str(Path(__file__).resolve().parent.parent.parent.parent)
 DEFAULT_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "validation")

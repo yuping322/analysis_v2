@@ -613,8 +613,9 @@ def load_stock_dict_from_cache(
         if cache_dir is None:
             from ...core.config import CACHE_DIR
             cache_dir = str(CACHE_DIR / "market_data")
-        import pyarrow.parquet as pq
         from pathlib import Path
+
+        import pyarrow.parquet as pq
         base = Path(cache_dir)
         candidates = list(base.rglob("stock_info/*.parquet"))
         if not candidates:

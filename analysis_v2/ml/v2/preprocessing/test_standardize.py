@@ -19,6 +19,7 @@ import numpy as np
 import pandas as pd
 from hypothesis import given, settings
 from hypothesis import strategies as st
+
 from analysis_v2.ml.v2.preprocessing.factor_preprocessor import (
     standardize_factors,
 )

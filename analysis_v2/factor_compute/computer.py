@@ -18,11 +18,8 @@ import pandas as pd
 
 from ..core.config import LOOKBACK_DAYS
 from ..factors.base import FactorRegistry
-from ..factors.industry import (
-    INDUSTRY_FACTORS,
-    SKIP_NEUTRALIZE_FACTORS,
-)
-from ..factors.preprocess import Preprocessor, neutralize_cross_section
+from ..factors.industry import SKIP_NEUTRALIZE_FACTORS
+from ..factors.preprocess import Preprocessor
 
 logger = logging.getLogger(__name__)
 
@@ -316,6 +313,7 @@ _BATCH_COMPUTABLE_FACTORS = {
     "DAVOL20",
     "VROC6",
     "VROC12",
+    "VSTD6",
     "VSTD10",
     "VSTD20",
     "VEMA5",
@@ -350,7 +348,6 @@ _BATCH_COMPUTABLE_FACTORS = {
     "BIAS20",
     "BIAS60",
     "ROC6",
-    "ROC10",
     "ROC12",
     "ROC20",
     "ROC60",
@@ -1117,22 +1114,48 @@ class FactorComputer:
             compute_vwap,
             compute_zscore,
         )
+        from ._group_rolling import (
+            pct_change as _rpct,
+        )
+        from ._group_rolling import (
+            rolling_dot as _rdot,
+        )
+        from ._group_rolling import (
+            rolling_ewm as _rewm,
+        )
+        from ._group_rolling import (
+            rolling_ewm_alpha as _rewm_a,
+        )
+        from ._group_rolling import (
+            rolling_kurt as _rkurt,
+        )
+        from ._group_rolling import (
+            rolling_max as _rmax,
+        )
 
         # ── 导入 numba 加速的 group rolling 函数 ──
         from ._group_rolling import (
             rolling_mean as _rm,
-            rolling_std as _rs,
-            rolling_sum as _rsum,
-            rolling_ewm as _rewm,
-            rolling_ewm_alpha as _rewm_a,
+        )
+        from ._group_rolling import (
             rolling_min as _rmin,
-            rolling_max as _rmax,
-            rolling_var as _rvar,
-            rolling_skew as _rskew,
-            rolling_kurt as _rkurt,
+        )
+        from ._group_rolling import (
             rolling_rank as _rrank,
-            rolling_dot as _rdot,
-            pct_change as _rpct,
+        )
+        from ._group_rolling import (
+            rolling_skew as _rskew,
+        )
+        from ._group_rolling import (
+            rolling_std as _rs,
+        )
+        from ._group_rolling import (
+            rolling_sum as _rsum,
+        )
+        from ._group_rolling import (
+            rolling_var as _rvar,
+        )
+        from ._group_rolling import (
             shift as _rshift,
         )
 
@@ -1846,8 +1869,6 @@ class FactorComputer:
             "kurtosis_20": "Kurtosis20",
             "kurtosis_60": "Kurtosis60",
             "kurtosis_120": "Kurtosis120",
-            "boll_up_ratio": "boll_up_ratio",
-            "boll_down_ratio": "boll_down_ratio",
             "bbic": "BBIC",
             "macdc": "MACDC",
             "emac_10": "EMAC10",
@@ -1933,10 +1954,11 @@ class FactorComputer:
             )
 
         # Direct aliases: one-to-many mappings (volatility_20 -> historical_sigma, daily_standard_deviation)
+        _alias_extras = {}
         if "volatility_20" in result.columns:
             for _alias in ("historical_sigma", "daily_standard_deviation"):
                 if _alias not in result.columns:
-                    result[_alias] = result["volatility_20"]
+                    _alias_extras[_alias] = result["volatility_20"]
 
         # ── 别名列自动生成（替代手写 _ALIAS_MAP 和 _FORCE_OVERWRITE） ──
         # 对 _BATCH_COMPUTABLE_FACTORS 中的因子，自动生成所有 FactorRegistry 注册的别名列
@@ -1945,7 +1967,13 @@ class FactorComputer:
                 continue
             for _alias in FactorRegistry.get_aliases(_bcf_name):
                 if _alias not in result.columns:
-                    result[_alias] = result[_bcf_name]
+                    _alias_extras[_alias] = result[_bcf_name]
+
+        if _alias_extras:
+            result = pd.concat(
+                [result, pd.DataFrame(_alias_extras, index=result.index)],
+                axis=1,
+            )
 
         # 只保留目标日期（当天/最接近前一天）的数据
         result["date"] = pd.to_datetime(result["date"]).dt.strftime("%Y-%m-%d")
@@ -2454,63 +2482,6 @@ class FactorComputer:
             )
         return status, long
 
-    def _neutralize_cs(
-        self,
-        df: pd.DataFrame,
-        factor_cols: list[str],
-        symbols: list[str],
-        date: str,
-    ) -> tuple:
-        """截面中性化（行业+市值）
-
-        Returns:
-            tuple of (DataFrame, status_string)
-        """
-        # 获取行业分类
-        industry_series = self._get_industry_data(symbols)
-        if industry_series is None:
-            logger.error(
-                "Industry data not available, skipping neutralization for %s", date
-            )
-            return df, "skipped_no_industry"
-
-        # 获取市值数据
-        size_df = self._get_size_data(symbols)
-        if size_df is None:
-            logger.error(
-                "Market cap data not available, skipping neutralization for %s", date
-            )
-            return df, "skipped_no_market_cap"
-
-        # 转为宽表格式
-        wide = df.pivot(index="date", columns="symbol", values=factor_cols)
-
-        if wide.columns.nlevels > 1:
-            for col in factor_cols:
-                if col in wide.columns:
-                    wide[col] = neutralize_cross_section(
-                        wide[col], industry_series, size_df
-                    )
-        else:
-            wide = neutralize_cross_section(wide, industry_series, size_df)
-
-        long = wide.stack(future_stack=True).reset_index()
-        long.columns = ["date", "symbol"] + factor_cols
-
-        meta_cols = [
-            c
-            for c in df.columns
-            if c not in ["date", "symbol"] + factor_cols and not c.startswith("raw_")
-        ]
-        if meta_cols:
-            long = long.merge(
-                df[["date", "symbol"] + meta_cols].drop_duplicates(),
-                on=["date", "symbol"],
-                how="left",
-            )
-
-        return long, "applied"
-
     def _get_industry_data(self, symbols: list[str]) -> pd.Series | None:
         """获取行业分类数据"""
         try:
@@ -2552,78 +2523,6 @@ class FactorComputer:
         except Exception as e:
             logger.warning("Failed to load market cap data: %s", e)
             return None
-
-    def _winsorize_cs(self, df: pd.DataFrame, factor_cols: list[str]) -> pd.DataFrame:
-        """截面 winsorize，使用 Preprocessor.winsorize_cs 批量处理"""
-        n = self.postprocess.get("winsorize", {}).get("n", 3.0)
-
-        wide = df.pivot(index="date", columns="symbol", values=factor_cols)
-
-        if wide.columns.nlevels > 1:
-            for col in factor_cols:
-                if col in wide.columns:
-                    wide[col] = self.preprocessor.winsorize_cs(wide[col], n=n)
-        else:
-            wide = self.preprocessor.winsorize_cs(wide, n=n)
-
-        long = wide.stack(future_stack=True).reset_index()
-        long.columns = ["date", "symbol"] + factor_cols
-
-        meta_cols = [
-            c
-            for c in df.columns
-            if c not in ["date", "symbol"] + factor_cols and not c.startswith("raw_")
-        ]
-        if meta_cols:
-            long = long.merge(
-                df[["date", "symbol"] + meta_cols].drop_duplicates(),
-                on=["date", "symbol"],
-                how="left",
-            )
-
-        return long
-
-    def _standardize_cs(self, df: pd.DataFrame, factor_cols: list[str]) -> pd.DataFrame:
-        """截面 standardize，使用 Preprocessor.standardize_cs 批量处理"""
-        method = self.postprocess.get("standardize", {}).get("method", "zscore")
-        winsorize_first = self.postprocess.get("winsorize", {}).get("enabled", True)
-        winsorize_n = self.postprocess.get("winsorize", {}).get("n", 3.0)
-
-        wide = df.pivot(index="date", columns="symbol", values=factor_cols)
-
-        if wide.columns.nlevels > 1:
-            for col in factor_cols:
-                if col in wide.columns:
-                    wide[col] = self.preprocessor.standardize_cs(
-                        wide[col],
-                        method=method,
-                        winsorize_first=winsorize_first,
-                        winsorize_n=winsorize_n,
-                    )
-        else:
-            wide = self.preprocessor.standardize_cs(
-                wide,
-                method=method,
-                winsorize_first=winsorize_first,
-                winsorize_n=winsorize_n,
-            )
-
-        long = wide.stack(future_stack=True).reset_index()
-        long.columns = ["date", "symbol"] + factor_cols
-
-        meta_cols = [
-            c
-            for c in df.columns
-            if c not in ["date", "symbol"] + factor_cols and not c.startswith("raw_")
-        ]
-        if meta_cols:
-            long = long.merge(
-                df[["date", "symbol"] + meta_cols].drop_duplicates(),
-                on=["date", "symbol"],
-                how="left",
-            )
-
-        return long
 
     def _get_factor_cols(self, df: pd.DataFrame) -> list[str]:
         """获取因子列（排除 date, symbol 和 raw_ 前缀列）"""

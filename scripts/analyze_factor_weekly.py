@@ -3,14 +3,11 @@ Factor Analysis: Weekly Multi-Date Deep Dive
 Analyzes factor distributions, cross-day stability, anomalies, sparsity, and correlations.
 """
 
-import os
-import json
-from pathlib import Path
 from datetime import datetime
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import pyarrow.parquet as pq
 from scipy import stats
 
 
@@ -19,12 +16,6 @@ from scipy import stats
 def _build_factor_groups() -> dict[str, list[str]]:
     """从 FactorRegistry 动态获取因子分组，字段名大小写不敏感匹配"""
     try:
-        import analysis_v2.factors.technical
-        import analysis_v2.factors.momentum
-        import analysis_v2.factors.style_value
-        import analysis_v2.factors.volume
-        import analysis_v2.factors.volatility_extended
-
         from analysis_v2.factors.base import FactorRegistry
 
         groups: dict[str, list[str]] = {}
@@ -472,7 +463,7 @@ def write_report(
     lines.append(f"**Total trading days:** {len(ordered_dates)}\n")
     n_stocks = {d: len(dfs[d]) for d in ordered_dates}
     lines.append(
-        f"**Stock count per day:** "
+        "**Stock count per day:** "
         + ", ".join(f"{d}={n}" for d, n in n_stocks.items())
         + "\n"
     )
@@ -574,7 +565,6 @@ def write_report(
     h2("3.3 Day-of-week effect on stability")
     # Annotate dates with day of week
     dow_map = {}
-    import datetime as dt
     for d in ordered_dates:
         dow = pd.Timestamp(d).day_name()
         dow_map[d] = dow
@@ -946,7 +936,7 @@ def compute_factor_correlations(
     # 按组统计
     groups_stats: dict[str, dict] = {}
     for group_name, factors in factor_groups.items():
-        avail = [f for f in factors if f in factor_dates and factor_dates[f]]
+        avail = [f for f in factors if factor_dates.get(f)]
         n_dates = [len(factor_dates[f]) for f in avail]
         groups_stats[group_name] = {
             "n_factors": len(avail),
@@ -1053,7 +1043,7 @@ def compute_factor_correlations(
 
     # Group factors by category (from data)
     groups_in_data: dict[str, list[str]] = {}
-    for f in factor_panels.keys():
+    for f in factor_panels:
         g = data_to_group.get(f, "unknown")
         if g not in groups_in_data:
             groups_in_data[g] = []

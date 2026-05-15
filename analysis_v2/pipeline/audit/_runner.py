@@ -122,5 +122,5 @@ def _build_report(result: PipelineResult) -> dict[str, object]:
 
     return {
         "meta": result.meta,
-        "results": sorted(all_results, key=lambda r: cast(str, r["id"])),
+        "results": sorted(all_results, key=lambda r: cast("str", r["id"])),
     }

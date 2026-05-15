@@ -13,8 +13,8 @@ import pandas as pd
 PROJECT_ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from analysis_v2.factors import FactorRegistry
 from analysis_v2.core.config import INDICES
+from analysis_v2.factors import FactorRegistry
 
 logging.basicConfig(
     level=logging.INFO,

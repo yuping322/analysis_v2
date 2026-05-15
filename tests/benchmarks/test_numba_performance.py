@@ -20,7 +20,7 @@ from __future__ import annotations
 import gc
 import sys
 import time
-from typing import Callable
+from collections.abc import Callable
 
 import numpy as np
 import pandas as pd
@@ -145,18 +145,16 @@ def mass_python(high: np.ndarray, low: np.ndarray, n1: int, n2: int, m: int) -> 
     for i in range(n):
         if i == 0:
             ema1[i] = high[i] - low[i]
-        else:
-            if not np.isnan(ema1[i - 1]):
-                ema1[i] = alpha1 * (high[i] - low[i]) + (1 - alpha1) * ema1[i - 1]
+        elif not np.isnan(ema1[i - 1]):
+            ema1[i] = alpha1 * (high[i] - low[i]) + (1 - alpha1) * ema1[i - 1]
     # 计算 EMA2
     ema2 = np.full(n, np.nan)
     alpha2 = 2 / (n2 + 1)
     for i in range(n):
         if i == 0:
             ema2[i] = ema1[i]
-        else:
-            if not np.isnan(ema1[i]) and not np.isnan(ema2[i - 1]):
-                ema2[i] = alpha2 * ema1[i] + (1 - alpha2) * ema2[i - 1]
+        elif not np.isnan(ema1[i]) and not np.isnan(ema2[i - 1]):
+            ema2[i] = alpha2 * ema1[i] + (1 - alpha2) * ema2[i - 1]
     # 计算比值
     ratio = np.divide(ema1, ema2, out=np.zeros_like(ema1), where=(ema2 != 0))
     # 计算 MASS

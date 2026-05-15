@@ -178,7 +178,7 @@ def single_factor_backtest(
     core_metrics = _extract_core_metrics(stats, returns)
     # vectorbt 1.0.0: stats["Total Trades"] is PER-COLUMN average for
     # multi-column portfolios. Override with the true count.
-    core_metrics["trades_count"] = int(len(pf.trades.records))
+    core_metrics["trades_count"] = len(pf.trades.records)
     # Manually compute Sharpe from the return series — vectorbt's multi-column
     # Sharpe can be inf/nan when per-column returns cancel (frequent with
     # accumulate=False and sparse trading).

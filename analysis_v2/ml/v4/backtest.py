@@ -19,12 +19,9 @@ from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
-from analysis_v2.core.config import CACHE_DIR, PROJECT_ROOT, TRADING_DAYS_PER_YEAR
-from analysis_v2.ml.v4.config import V4Config, DEFAULT_V4_CONFIG
-from analysis_v2.ml.v4.strategy import CombinedStrategy
+from analysis_v2.core.config import CACHE_DIR, PROJECT_ROOT
 
 # v3 评估指标
 from analysis_v2.ml.v3.evaluation.metrics_daily import compute_all_metrics
@@ -32,8 +29,12 @@ from analysis_v2.ml.v3.evaluation.metrics_daily import compute_all_metrics
 # v3 规则过滤 & 打分
 from analysis_v2.ml.v3.live.predictor import (
     apply_hard_rules as _v3_apply_hard_rules,
+)
+from analysis_v2.ml.v3.live.predictor import (
     score_today as _v3_score_today,
 )
+from analysis_v2.ml.v4.config import V4Config
+from analysis_v2.ml.v4.strategy import CombinedStrategy
 
 logging.basicConfig(
     level=logging.INFO,

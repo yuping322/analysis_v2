@@ -354,9 +354,9 @@ def _cmd_golden(args: argparse.Namespace) -> int:
 def _run_replay_impl(**kwargs) -> int:
     """Run replay from kwargs (for --background support)."""
     try:
-        from analysis_v2.timing_engine.replay_verifier import ReplayVerifier
-
         from datetime import date as _date
+
+        from analysis_v2.timing_engine.replay_verifier import ReplayVerifier
 
         symbol = kwargs.get("symbol") or "000001.SZ"
         date_str = (kwargs.get("date") or _date.today().isoformat()).replace("-", "")

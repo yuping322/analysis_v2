@@ -4,7 +4,6 @@ from __future__ import annotations
 import logging
 import sys
 import time
-from pathlib import Path
 
 import pandas as pd
 
@@ -15,7 +14,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-from analysis_v2.core.config import CACHE_DIR, ALL_SYMBOLS_FILE
+from analysis_v2.core.config import ALL_SYMBOLS_FILE, CACHE_DIR
 from analysis_v2.data import TushareDataSource
 
 # 读取股票列表
@@ -43,18 +42,18 @@ def download_and_save(symbol: str, start_date: str, end_date: str) -> dict:
             df = df.reset_index()
 
             # 确保有 date 列
-            if 'date' not in df.columns:
+            if "date" not in df.columns:
                 return {"symbol": symbol, "success": False, "reason": "no date column"}
 
             # 将 ts_code 转换为 symbol 格式
-            if 'ts_code' in df.columns:
-                df['symbol'] = df['ts_code'].apply(
-                    lambda x: x.replace('.SH', '.SH').replace('.SZ', '.SZ')
+            if "ts_code" in df.columns:
+                df["symbol"] = df["ts_code"].apply(
+                    lambda x: x.replace(".SH", ".SH").replace(".SZ", ".SZ")
                     if isinstance(x, str) else x
                 )
 
             # 标准化列名: date, symbol, open, high, low, close, volume, amount
-            cols = ['date', 'symbol', 'open', 'high', 'low', 'close', 'volume', 'amount']
+            cols = ["date", "symbol", "open", "high", "low", "close", "volume", "amount"]
             for col in cols:
                 if col not in df.columns:
                     df[col] = None
@@ -63,7 +62,7 @@ def download_and_save(symbol: str, start_date: str, end_date: str) -> dict:
 
             # 保存到按日期分区的目录
             for _, row in df.iterrows():
-                date_str = str(row['date'])[:10]
+                date_str = str(row["date"])[:10]
                 date_dir = STOCK_DAILY_DIR / f"date={date_str}"
                 date_dir.mkdir(parents=True, exist_ok=True)
 
@@ -74,8 +73,8 @@ def download_and_save(symbol: str, start_date: str, end_date: str) -> dict:
                 if out_file.exists():
                     existing = pd.read_parquet(out_file)
                     # 避免重复
-                    sym_val = row['symbol']
-                    if sym_val and sym_val not in existing['symbol'].values:
+                    sym_val = row["symbol"]
+                    if sym_val and sym_val not in existing["symbol"].values:
                         combined = pd.concat([existing, row_df], ignore_index=True)
                         combined.to_parquet(out_file, index=False)
                 else:

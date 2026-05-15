@@ -29,7 +29,7 @@ STANDARD_COLUMNS = [
 
 REQUIRED_OHLCV = {"open", "high", "low", "close", "amount"}
 REQUIRED_OHLCVA = {"open", "high", "low", "close", "volume", "amount"}
-NUMERIC_COLS = {"open", "high", "low", "close", "volume", "amount", "prev_close"}
+NUMERIC_COLS = {"open", "high", "low", "close", "volume", "amount", "pre_close"}
 
 FIELD_UNITS: dict[str, str] = {
     "open": "元",
@@ -40,13 +40,14 @@ FIELD_UNITS: dict[str, str] = {
     "amount": "元",
 }
 
+# 注意: schema 中 volume 统一用 float64（因 DuckDB 读 Parquet 时 int64 自动升为 float64）
 FIELD_TYPES: dict[str, str] = {
-    "date": "datetime",
+    "date": "date",
     "open": "float64",
     "high": "float64",
     "low": "float64",
     "close": "float64",
-    "volume": "int64",
+    "volume": "float64",
     "amount": "float64",
 }
 
@@ -85,7 +86,7 @@ def normalize_symbol(s: str) -> str:
     # 去掉前缀 sz/sh，转为大写后缀
     if s.startswith("SZ"):
         return s[2:] + ".SZ"
-    elif s.startswith("SH"):
+    if s.startswith("SH"):
         return s[2:] + ".SH"
     # 已经是标准格式（000001.SZ / 600001.SH）
     return s

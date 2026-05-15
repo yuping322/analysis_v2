@@ -17,7 +17,6 @@ import sys
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
 
 # ── 项目路径 ──
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -51,7 +50,7 @@ def main():
         logger.info("No candidates found. Checking intersection...")
         logger.info("  _BATCH_COMPUTABLE_FACTORS: %d", len(_BATCH_COMPUTABLE_FACTORS))
         logger.info("  FactorRegistry factors: %d", len(registered))
-        return
+        return None
 
     logger.info("Found %d batch-computable factors with FactorRegistry entry", len(candidates))
     for c in candidates:

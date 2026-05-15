@@ -15,7 +15,6 @@ import io
 import pstats
 import sys
 import time
-import pprint
 from pathlib import Path
 
 # ── add project root to path ─────────────────────────────────────
@@ -29,15 +28,13 @@ for mod_name in list(sys.modules.keys()):
     if any(k in mod_name for k in ("duckdb", "store", "factor_compute", "data.")):
         del sys.modules[mod_name]
 
-import pandas as pd
 import numpy as np
-from concurrent.futures import ThreadPoolExecutor, as_completed
 
 
 def get_sample_symbols(n: int) -> list[str]:
     """Get n sample stock symbols from a recent trading day."""
-    from analysis_v2.core.store.duckdb import DuckDBEngine
     from analysis_v2.core.config import CACHE_DIR
+    from analysis_v2.core.store.duckdb import DuckDBEngine
 
     engine = DuckDBEngine(str(CACHE_DIR / "market_data"))
     try:
@@ -62,11 +59,10 @@ def get_sample_symbols(n: int) -> list[str]:
 
 def profile_factor_compute(symbols: list[str], date: str = "2026-05-13"):
     """Profile factor computation with cProfile and return stats summary."""
-    from analysis_v2.factor_compute.runner import compute_factors
-    from analysis_v2.core.config import CACHE_DIR
-
     # ── patch to track DuckDB connections ──
     import analysis_v2.core.store.duckdb as duckdb_mod
+    from analysis_v2.core.config import CACHE_DIR
+    from analysis_v2.factor_compute.runner import compute_factors
     _original_connect = duckdb_mod.duckdb.connect
     connect_count = [0]
     connect_times = [0.0]
@@ -218,10 +214,10 @@ def test_batch_sizes():
         print(f"  🔍  _discover_files calls: {summary['discover_files_calls']} ({summary['discover_files_seconds']:.3f}s)")
         print(f"  ⚡  _execute_with_retry calls: {summary['execute_with_retry_calls']} ({summary['execute_with_retry_seconds']:.3f}s)")
         print(f"  Status: {summary['result_status']}")
-        print(f"\n  Top 5 slowest factors:")
+        print("\n  Top 5 slowest factors:")
         for name, (calls, total, max_t) in top5:
             print(f"    {name:40s} {calls:3d} calls  {total:.3f}s total  {max_t:.3f}s max")
-        print(f"\n  cProfile top 30:")
+        print("\n  cProfile top 30:")
         for line in summary["profile_text"].split("\n")[:40]:
             print(f"    {line}")
 
@@ -263,8 +259,6 @@ def test_parallel_strategies():
     print("PARALLEL STRATEGY BENCHMARK (50 stocks)")
     print("=" * 120)
 
-    from analysis_v2.factor_compute.runner import compute_factors
-    from analysis_v2.core.config import CACHE_DIR
 
     strategies = {
         "default (serial=True, outer TPE)": {},
@@ -279,7 +273,6 @@ def test_parallel_strategies():
         # We can't easily change strategy from outside, so let's just
         # time the relevant section with manual timing
         # For now, we rely on the cProfile run above which uses default strategy
-        pass
 
     # For actual strategy testing, we'd need to patch FactorRegistry at runtime
     # This is a simplified version

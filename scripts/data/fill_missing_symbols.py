@@ -18,18 +18,17 @@
     python scripts/data/fill_missing_symbols.py --start 2025-12-15 --end 2026-05-08
 """
 
-import sys
-import os
 import argparse
 import logging
+import os
+import sys
 import time
 import warnings
-from concurrent.futures import ThreadPoolExecutor, as_completed
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-import pandas as pd
 import akshare as ak
+import pandas as pd
 from tqdm import tqdm
 
 logging.basicConfig(

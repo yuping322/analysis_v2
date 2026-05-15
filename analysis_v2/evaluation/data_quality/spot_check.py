@@ -10,9 +10,9 @@ from typing import Any
 import pandas as pd
 
 from .comparator import ALL_CONFIGS, ComparisonSummary, compare_sources
+from .report import write_spot_check_report
 from .sources import available_sources, fetch_from_sources
 from .symbols import get_all_stock_symbols, get_index_constituents, get_random_symbols
-from .report import write_spot_check_report
 
 PROJECT_ROOT = str(Path(__file__).resolve().parent.parent.parent.parent)
 DEFAULT_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "validation")

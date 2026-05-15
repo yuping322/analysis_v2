@@ -45,7 +45,7 @@ def run_batch(
         logger.info("=" * 60)
         logger.info("Experiment: %s", cfg.name)
         logger.info("  Period: %s → %s", cfg.start_date, cfg.end_date)
-        logger.info("  Factors: %s", cfg.factors if cfg.factors else "auto")
+        logger.info("  Factors: %s", cfg.factors or "auto")
         logger.info(
             "  GA: pop=%d, gens=%d, depth=%d",
             cfg.population_size,

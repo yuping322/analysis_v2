@@ -6,20 +6,17 @@
 
 import logging
 import time
-from datetime import datetime, timedelta
-from pathlib import Path
+from datetime import datetime
 
 import pandas as pd
 
+from analysis_v2.core.cache.store import FactorStore
 from analysis_v2.core.config import CACHE_DIR
 from analysis_v2.core.symbols import get_commercial_symbols
-from analysis_v2.core.cache.store import FactorStore
-from analysis_v2.data.session_cache import SessionDataSource
 from analysis_v2.data.abstract_data_source import DataSourceContext
+from analysis_v2.data.session_cache import SessionDataSource
 from analysis_v2.factor_compute.data import init_data_source
 from analysis_v2.factors.base import FactorRegistry
-
-import analysis_v2.factors.guosheng
 
 logging.basicConfig(
     level=logging.INFO,
@@ -69,7 +66,7 @@ def main():
 
             if df is not None and not df.empty:
                 # 取最新值
-                latest = df.iloc[-1] if hasattr(df, 'iloc') else None
+                latest = df.iloc[-1] if hasattr(df, "iloc") else None
                 if latest is not None:
                     results[name] = latest
                     logger.info(f"[{fi+1}/{len(guosheng_factors)}] {name}: OK ({elapsed:.1f}s, {latest.notna().sum()} values)")
@@ -83,10 +80,10 @@ def main():
     # 写入存储
     if results:
         df_out = pd.DataFrame(results).T
-        df_out.index.name = 'factor'
+        df_out.index.name = "factor"
         df_out = df_out.reset_index()
-        df_out['date'] = end_date
-        df_out['symbol'] = df_out.apply(lambda x: x.name if hasattr(x, 'name') else '', axis=1)
+        df_out["date"] = end_date
+        df_out["symbol"] = df_out.apply(lambda x: x.name if hasattr(x, "name") else "", axis=1)
 
         merged, _ = store.merge_and_write(end_date, df_out, force=True)
         logger.info(f"写入 {len(results)} 个因子到 {output_dir}")

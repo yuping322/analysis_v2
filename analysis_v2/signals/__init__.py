@@ -64,26 +64,6 @@ from .events import (
     RestrictedUnlockSignal,
     ShareRepurchaseSignal,
 )
-from .news_signals import (
-    AnalystCoverInitSignal,
-    AnalystDowngradeSignal,
-    AnalystUpgradeSignal,
-    AnnouncementBurstSignal,
-    HotStockEntrySignal,
-    HotStockExitSignal,
-    InsiderClusterBuySignal,
-    InsiderLargeSellSignal,
-    MajorContractSignal,
-    NewsBurstSignal,
-    NewsDroughtSignal,
-    PerformanceWarningSignal,
-    PolicyBenefitSignal,
-    PolicyRiskSignal,
-    RealtimeNewsSpikeSignal,
-    SentimentCrashSignal,
-    SentimentReversalSignal,
-    SentimentSurgeSignal,
-)
 from .extreme import BIASExtremeSignal, CCISignal, KDJSignal, WRSignal
 from .fundamental import (
     CashFlowQualitySignal,
@@ -135,6 +115,26 @@ from .multi_timeframe import (
     MTFCrossSignal,
     MTFMACDSignal,
     MTFRSISignal,
+)
+from .news_signals import (
+    AnalystCoverInitSignal,
+    AnalystDowngradeSignal,
+    AnalystUpgradeSignal,
+    AnnouncementBurstSignal,
+    HotStockEntrySignal,
+    HotStockExitSignal,
+    InsiderClusterBuySignal,
+    InsiderLargeSellSignal,
+    MajorContractSignal,
+    NewsBurstSignal,
+    NewsDroughtSignal,
+    PerformanceWarningSignal,
+    PolicyBenefitSignal,
+    PolicyRiskSignal,
+    RealtimeNewsSpikeSignal,
+    SentimentCrashSignal,
+    SentimentReversalSignal,
+    SentimentSurgeSignal,
 )
 from .patterns import (
     BullishCandleSignal,

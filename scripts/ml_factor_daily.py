@@ -2,8 +2,13 @@
 """日频 LightGBM 因子 — walk-forward 训练 + OOS 多空回测"""
 from __future__ import annotations
 
-import argparse, logging, sys, time, warnings
+import argparse
+import logging
+import sys
+import time
+import warnings
 from pathlib import Path
+
 import numpy as np
 import pandas as pd
 

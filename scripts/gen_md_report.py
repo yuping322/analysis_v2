@@ -1,54 +1,54 @@
 """Generate beautiful markdown report from vectorbt comparison JSON."""
 import json
 
-data = json.load(open('/Users/fengzhi/Downloads/git2/analysis_v2/data_cache/temp/backtest/ga_champions/all_seeds/vectorbt_comparison.json'))
+data = json.load(open("/Users/fengzhi/Downloads/git2/analysis_v2/data_cache/temp/backtest/ga_champions/all_seeds/vectorbt_comparison.json"))
 
 rows = []
-for r in data['results']:
+for r in data["results"]:
     rows.append({
-        'seed': r['seed'],
-        'expression': r['expression'],
-        'total_return': r['total_return'],
-        'annual_return': r['annual_return'],
-        'sharpe_ratio': r['sharpe_ratio'],
-        'max_drawdown': r['max_drawdown'],
-        'win_rate': r['win_rate'],
-        'volatility': r['volatility'],
-        'calmar_ratio': r['calmar_ratio'],
-        'n_trades': r['n_trades'],
-        'alpha': r['alpha'],
-        'beta': r['beta'],
-        'information_ratio': r['information_ratio'],
-        'tracking_error': r['tracking_error'],
-        'up_capture': r['up_capture'],
-        'down_capture': r['down_capture'],
-        'treynor_ratio': r['treynor_ratio'],
-        'relative_drawdown': r['relative_drawdown'],
-        'monthly_win_rate': r['monthly_win_rate'],
-        'best_month': r.get('best_month', ['', 0])[1] if isinstance(r.get('best_month'), list) else 0,
-        'worst_month': r.get('worst_month', ['', 0])[1] if isinstance(r.get('worst_month'), list) else 0,
-        'sharpe_ci_lower': r.get('sharpe_ci_lower', 0),
-        'sharpe_ci_upper': r.get('sharpe_ci_upper', 0),
-        'return_p_value': r.get('return_p_value', 0),
-        'monthly_returns': r.get('monthly_returns', {}),
+        "seed": r["seed"],
+        "expression": r["expression"],
+        "total_return": r["total_return"],
+        "annual_return": r["annual_return"],
+        "sharpe_ratio": r["sharpe_ratio"],
+        "max_drawdown": r["max_drawdown"],
+        "win_rate": r["win_rate"],
+        "volatility": r["volatility"],
+        "calmar_ratio": r["calmar_ratio"],
+        "n_trades": r["n_trades"],
+        "alpha": r["alpha"],
+        "beta": r["beta"],
+        "information_ratio": r["information_ratio"],
+        "tracking_error": r["tracking_error"],
+        "up_capture": r["up_capture"],
+        "down_capture": r["down_capture"],
+        "treynor_ratio": r["treynor_ratio"],
+        "relative_drawdown": r["relative_drawdown"],
+        "monthly_win_rate": r["monthly_win_rate"],
+        "best_month": r.get("best_month", ["", 0])[1] if isinstance(r.get("best_month"), list) else 0,
+        "worst_month": r.get("worst_month", ["", 0])[1] if isinstance(r.get("worst_month"), list) else 0,
+        "sharpe_ci_lower": r.get("sharpe_ci_lower", 0),
+        "sharpe_ci_upper": r.get("sharpe_ci_upper", 0),
+        "return_p_value": r.get("return_p_value", 0),
+        "monthly_returns": r.get("monthly_returns", {}),
     })
 
 def pct(v):
-    if v is None: return '-'
+    if v is None: return "-"
     return f"{v:+.2%}"
 
 def num(v, d=2):
-    if v is None: return '-'
-    if isinstance(v, float) and v != v: return '-'
+    if v is None: return "-"
+    if isinstance(v, float) and v != v: return "-"
     return f"{v:.{d}f}"
 
 def pval(v):
-    if v is None: return '-'
+    if v is None: return "-"
     return f"{v:.3f}"
 
 def nan(v):
-    if v is None: return '-'
-    if isinstance(v, float) and v != v: return '-'
+    if v is None: return "-"
+    if isinstance(v, float) and v != v: return "-"
     return str(v)
 
 out = []
@@ -66,9 +66,9 @@ out.append("")
 out.append("| 种子 | 表达式 | 总收益 | 年化 | Sharpe | 最大回撤 | 胜率 | Calmar | 交易次数 |")
 out.append("|------|--------|--------|------|--------|---------|------|--------|----------|")
 for r in rows:
-    expr = r['expression']
+    expr = r["expression"]
     if len(expr) > 20:
-        expr = expr[:20] + '…'
+        expr = expr[:20] + "…"
     out.append(f"| **{r['seed']}** | `{expr}` | {pct(r['total_return'])} | {pct(r['annual_return'])} | {num(r['sharpe_ratio'],3)} | {pct(r['max_drawdown'])} | {pct(r['win_rate'])} | {num(r['calmar_ratio'],1)} | {r['n_trades']} |")
 out.append("")
 
@@ -87,8 +87,8 @@ out.append("")
 out.append("| 种子 | 月度胜率 | 最佳月 | 最差月 |")
 out.append("|------|---------|--------|--------|")
 for r in rows:
-    bm = r.get('best_month', 0)
-    wm = r.get('worst_month', 0)
+    bm = r.get("best_month", 0)
+    wm = r.get("worst_month", 0)
     out.append(f"| {r['seed']} | {pct(r['monthly_win_rate'])} | {pct(bm)} | {pct(wm)} |")
 out.append("")
 
@@ -106,16 +106,16 @@ out.append("## 🗓️ 五、月度收益热力图")
 out.append("")
 months_map = {}
 for r in rows:
-    mr = r.get('monthly_returns', {})
+    mr = r.get("monthly_returns", {})
     for m, yr_map in mr.items():
         for yr, v in yr_map.items():
             key = f"{yr}-{m}"
             if key not in months_map:
                 months_map[key] = {}
-            months_map[key][r['seed']] = v
+            months_map[key][r["seed"]] = v
 
 all_months = sorted(months_map.keys())
-seeds = [r['seed'] for r in rows]
+seeds = [r["seed"] for r in rows]
 out.append("| 月份 | " + " | ".join(seeds) + " |")
 out.append("|" + "-|" * (len(seeds)+1))
 for m in all_months:

@@ -48,7 +48,7 @@ def print_summary(selected: pd.DataFrame, config: V4Config):
     sep = "=" * 70
 
     print(f"\n{sep}")
-    print(f"  v4 联合择时: v2(周级) + v3(天级)")
+    print("  v4 联合择时: v2(周级) + v3(天级)")
     print(f"  v2 阈值 ≥ {config.v2_percentile:.0%}  |  v3 阈值 ≥ {config.v3_percentile:.0%}  |  Top {config.top_k}")
     print(sep)
 

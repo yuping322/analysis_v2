@@ -16,6 +16,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import pytest
+
 from analysis_v2.ml.v2.preprocessing.factor_preprocessor import (
     winsorize_cross_section,
 )

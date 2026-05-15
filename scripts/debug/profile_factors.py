@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
 """Detailed profiling: init phases, batch compute, and per-FR-factor timing."""
 
-import time
 import cProfile
 import io
 import pstats
-import sys
+import time
 
-import pandas as pd
 import numpy as np
 
 TEST_DATE = "2026-05-13"
@@ -17,9 +15,9 @@ SYMBOLS = ["600519.SH", "000858.SZ", "601318.SH", "002415.SZ", "300750.SZ"]
 def phase_timing():
     """Phase-by-phase timing of initialization and computation."""
     from analysis_v2.core.config import CACHE_DIR
-    from analysis_v2.data.storage import StorageDataSource
-    from analysis_v2.data.session_cache import SessionDataSource
     from analysis_v2.data.abstract_data_source import DataSourceContext
+    from analysis_v2.data.session_cache import SessionDataSource
+    from analysis_v2.data.storage import StorageDataSource
 
     data_dir = str(CACHE_DIR / "market_data")
 
@@ -41,15 +39,15 @@ def phase_timing():
         print(f"  {name}: {t:.2f}s")
 
     # ── Phase 3: FactorComputer init ──
-    from analysis_v2.factor_compute.computer import FactorComputer
     from analysis_v2.factor_compute.config import get_dynamic_factors
 
     all_factors = get_dynamic_factors()
     print(f"\nTotal factors: {len(all_factors)}")
 
     # Group factors
-    from analysis_v2.factor_compute.computer import _BATCH_COMPUTABLE_FACTORS, _BATCH_CATEGORIES
-    from analysis_v2.factors.base import FactorRegistry
+    from analysis_v2.factor_compute.computer import (
+        _BATCH_COMPUTABLE_FACTORS,
+    )
 
     batch_factors = [f for f in all_factors if f in _BATCH_COMPUTABLE_FACTORS]
     fr_factors = [f for f in all_factors if f not in _BATCH_COMPUTABLE_FACTORS]
@@ -116,7 +114,7 @@ def profile_fr_factors(fr_factors):
     print(f"{'Factor':35s} {'Time(s)':10s} {'Cols':6s} {'Errors':8s}")
     print("-" * 60)
     for name, elapsed, n_cols, err in results[:20]:
-        print(f"{name:35s} {elapsed:<10.3f} {n_cols:<6d} {str(err):<8s}")
+        print(f"{name:35s} {elapsed:<10.3f} {n_cols:<6d} {err!s:<8s}")
     print(f"\n  Avg: {np.mean([r[1] for r in results]):.3f}s  "
           f"Median: {np.median([r[1] for r in results]):.3f}s  "
           f"Total: {np.sum([r[1] for r in results]):.1f}s")

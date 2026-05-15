@@ -1,203 +1,196 @@
-# 字段重复与无价值数据报告
+# Schema 字段分析报告（动态生成）
 
-## 目录
-- [A. 跨表重复字段](#a-跨表重复字段)
-- [B. 无价值字段（永远为空）](#b-无价值字段永远为空)
-- [C. 类型不一致](#c-类型不一致)
-- [D. 列名别名不统一](#d-列名别名不统一)
-- [E. 处理建议](#e-处理建议)
+生成时间: 2026-05-15 10:23:00
+
+总表数: 112
+总字段名（去重）: 470
 
 ---
 
 ## A. 跨表重复字段
 
-### A1. OHLCV 基础行情字段（正常重复）
+### A1. OHLCV 基础行情字段
 
 | 字段 | 出现表数 | 出现表 |
 |------|---------|--------|
+| **amount** | 15 | stock_daily, index_daily, market_spot, block_trade, industry_daily, stock_minute, call_auction, index_minute, etf_hist, convert_bond_hist, stock_weekly, stock_monthly, index_weekly, index_monthly, index_spot |
+| **close** | 16 | stock_daily, index_daily, market_spot, block_trade, industry_daily, below_net_asset_stat, stock_minute, index_minute, technical_ranking, etf_hist, convert_bond_hist, stock_weekly, stock_monthly, index_weekly, index_monthly, index_spot |
+| **high** | 12 | stock_daily, index_daily, industry_daily, stock_minute, index_minute, etf_hist, convert_bond_hist, stock_weekly, stock_monthly, index_weekly, index_monthly, index_spot |
+| **low** | 12 | stock_daily, index_daily, industry_daily, stock_minute, index_minute, etf_hist, convert_bond_hist, stock_weekly, stock_monthly, index_weekly, index_monthly, index_spot |
 | **open** | 12 | stock_daily, index_daily, industry_daily, stock_minute, index_minute, etf_hist, convert_bond_hist, stock_weekly, stock_monthly, index_weekly, index_monthly, index_spot |
-| **high** | 12 | 同上 |
-| **low** | 12 | 同上 |
-| **close** | 14 | 同上 + market_spot, below_net_asset_stat |
-| **volume** | 15 | 同上 + market_spot, call_auction, block_trade |
-| **amount** | 16 | 同上 + block_deal_summary |
+| **volume** | 15 | stock_daily, index_daily, market_spot, block_trade, industry_daily, stock_minute, call_auction, index_minute, etf_hist, convert_bond_hist, stock_weekly, stock_monthly, index_weekly, index_monthly, index_spot |
 
-**判定**: ✅ 正常，按不同的标的（个股/指数/行业/ETF）和频率（日/周/月/分钟）自然出现。
+**判定**: ✅ 正常，按不同标的和频率自然出现。
 
 ### A2. 估值/市值字段（跨表冗余）
 
-| 字段 | 出现表 | 判定 |
-|------|--------|------|
-| **pe_ratio** | stock_valuation, market_spot | ✅ 不同场景 |
-| **pb_ratio** | stock_valuation, market_spot, below_net_asset_stat | ✅ 不同场景 |
-| **market_cap** | stock_valuation, market_spot, shareholder_data | ✅ 不同场景 |
-| **circulating_market_cap** | stock_valuation, market_spot | ✅ 不同场景 |
-| **turnover_rate** | stock_daily, market_spot, limit_data, limit_up_pool, limit_down_pool | ✅ 不同场景 |
-| **change_pct** | industry_daily, market_spot, stock_hot_rank, below_net_asset_stat, market_anomalies, technical_ranking, index_spot | ✅ 不同场景 |
-| **float_mkt_cap** | limit_data, limit_up_pool | ⚠️ 同一件事，建议统一 |
+| 字段 | 出现表数 | 出现表 |
+|------|---------|--------|
+| **circulating_market_cap** | 2 | stock_valuation, market_spot |
+| **dv_ratio** | 2 | stock_valuation, daily_basic |
+| **dv_ttm** | 2 | stock_valuation, daily_basic |
+| **market_cap** | 2 | stock_valuation, market_spot |
+| **pb_ratio** | 3 | stock_valuation, market_spot, below_net_asset_stat |
+| **pcf_ratio** | 1 | stock_valuation |
+| **pe_ratio** | 2 | stock_valuation, market_spot |
+| **peg_ratio** | 1 | stock_valuation |
+| **ps_ratio** | 1 | stock_valuation |
+| **total_shares** | 5 | stock_valuation, stock_pledge_detail, financial_income, financial_balance, balance_detailed |
+| **turnover_rate** | 9 | stock_daily, market_spot, limit_data, limit_up_pool, limit_down_pool, daily_basic, index_daily_basic, stock_weekly, stock_monthly |
 
-### A3. 财务字段同名不同口径（⚠️ 需注意）
+### A3. 财务字段同名不同口径
 
-| 字段 | 表1 | 表2 | 表3 | 问题 |
-|------|-----|-----|-----|------|
-| **eps** | performance_express(报告期) | finance_indicators(TTM/加权) | financial_income(基本EPS) | 口径不同，不能直接比较 |
-| **net_profit** | performance_express | finance_indicators | financial_income, goodwill | 同上 |
-| **roe** | performance_express(加权) | finance_indicators(摊薄/ROEJQ) | — | 同上 |
-| **revenue** | finance_indicators | financial_income(operating_revenue) | — | 口径不同 |
+| 字段 | 出现表 |
+|------|--------|
+| **eps** | performance_express(float64), finance_indicators(float64), financial_income(float64), fina_indicator(float64), income_detailed(float64) |
+| **net_profit** | performance_express(float64), finance_indicators(float64), financial_income(float64), goodwill(float64), income_detailed(float64) |
+| **revenue** | revenue_composition(float64), finance_indicators(float64) |
+| **roe** | performance_express(float64), finance_indicators(float64), fina_indicator(float64) |
 
-### A4. 字段命名不一致（❌ 需要对齐）
+### A4. 字段命名不一致
 
-| 问题 | 详情 | 建议 |
-|------|------|------|
-| `_source` vs `source` | 8 张表用 `_source`，esg_rating 用 `source` | 统一为 `_source` |
-| `first_time/last_time` vs `first_limit_time/last_limit_time` | limit_data 用 `first_time`，limit_up_pool 用 `first_limit_time` | 统一为 `first_limit_time` |
-| `net_inflow_super` vs `super_large_net_inflow` | JQ adapter 映射列名为 `net_inflow_super`，但 schema 定义 `super_large_net_inflow` | JQ 输出端需要转换 |
-| `net_profit_parent` vs `adjuested_net_profit` | TS 的 `deduct_parent_netprofit` 映射到 `adjusted_net_profit`，而 AK 的 `PARENT_NETPROFIT` 映射到 `net_profit_parent` | 两个字段不同 |
+- **_source vs source**:
+  - `_source` → stock_daily, stock_valuation, index_daily, money_flow, north_money, limit_data, dragon_tiger, limit_up_pool
+  - `source` → esg_rating, industry, concept_list, stock_news, news_flash, interactive_qa
+- **first_time vs first_limit_time**:
+  - `first_limit_time` → limit_up_pool
+  - `first_time` → limit_data
+- **last_time vs last_limit_time**:
+  - `last_limit_time` → limit_up_pool
+  - `last_time` → limit_data
+- **market_cap vs total_mv**:
+  - `market_cap` → stock_valuation, market_spot
+  - `total_mv` → daily_basic, index_daily_basic
+- **circulating_market_cap vs circ_mv vs float_mkt_cap**:
+  - `circ_mv` → daily_basic
+  - `circulating_market_cap` → stock_valuation, market_spot
+  - `float_mkt_cap` → limit_data, limit_up_pool
+- **net_inflow_super vs super_large_net_inflow**:
+  - `super_large_net_inflow` → money_flow
+- **net_inflow_large vs large_net_inflow**:
+  - `large_net_inflow` → money_flow
+- **hold_shares vs holding_shares**:
+  - `holding_shares` → top_shareholders, institution_holdings, top10_float_shareholders
+  - `hold_shares` → north_holdings
+- **hold_ratio vs holding_ratio**:
+  - `holding_ratio` → top_shareholders, institution_holdings, top10_float_shareholders
+  - `hold_ratio` → north_holdings
 
-### A5. 相同字段名、不同实体含义（⚠️ 使用时注意）
+### A5. 相同字段名、不同实体含义
 
-| 字段 | 含义1 | 含义2 | 含义3 |
-|------|-------|-------|-------|
-| **name** | stock_info.name（股票名） | etf_list.name（ETF名） | limit_up_pool.name（个股名） |
-| **change** | index_spot.change（指数涨跌点） | top_shareholders.change（持股变动） | — |
-| **holding_shares** | top_shareholders（绝对股数） | fund_portfolio（基金持仓股数） | — |
-| **premium_rate** | block_trade（大宗折溢价） | ah_premium（AH溢价率） | convert_bond_hist（转债溢价率） |
+| 字段 | 出现表 |
+|------|--------|
+| **name** | stock_info, etf_list, limit_up_pool, stock_comment, esg_rating, industry, block_trade, news_sources, lof_list, convert_bond_list |
+| **change** | index_spot, top_shareholders, stock_daily |
+| **holding_shares** | top_shareholders, fund_portfolio |
+| **premium_rate** | block_trade, ah_premium, convert_bond_hist |
 
----
+## B. 无数据源表（DEPRECATED - 所有 adapter 返回空 DataFrame）
 
-## B. 无价值字段（永远为空）
+共 **13** 张表：
 
-### B1. 整表无数据源（14 张表）
-
-以下表在 schema 中完整定义，但**所有 adapter 实现均为空 DataFrame**：
-
-| # | 表名 | 字段数 | 定义位置 | 影响 |
-|---|------|--------|---------|------|
-| 1 | **stock_hot_rank** | 5 | daily.py | 热度排名 |
-| 2 | **stock_comment** | 6 | daily.py | 个股点评 |
-| 3 | **new_high_low_stat** | 4 | daily.py | 创新高新低 |
-| 4 | **below_net_asset_stat** | 5 | daily.py | 破净统计 |
-| 5 | **market_anomalies** | 6 | daily.py | 市场异动 |
-| 6 | **technical_ranking** | 5 | daily.py | 技术排名 |
-| 7 | **peer_comparison** | 7 | daily.py | 同业对比 |
-| 8 | **esg_rating** | 6 | daily.py | ESG 评级 |
-| 9 | **dividend_plan** | 7 | event.py | 分红预案 |
-| 10 | **management_holdings** | 5 | event.py | 管理层持股 |
-| 11 | **share_structure** | 4 | event.py | 股本结构 |
-| 12 | **fund_portfolio** | 5 | meta.py | 基金持仓 |
-| 13 | **lof_list** | 5 | meta.py | LOF列表 |
-| 14 | **news_sources / news_data** | 8+5 | meta.py | 新闻数据 |
-
-**合计**: 14 张表，约 **78 个字段** 全部为空。
-
-### B2. 特定数据源返回空的字段
-
-| 表 | 字段 | 缺失源 | 原因 |
-|----|------|--------|------|
-| stock_valuation | **pb_ratio** | BaoStock | API 返回错误码 10004012 |
-| stock_valuation | **pcf_ratio** | BaoStock | 同上 |
-| stock_valuation | **peg_ratio** | EastMoney, Tushare, BaoStock, JoinQuant | 仅 AKShare 有 |
-| stock_valuation | **total_shares** | BaoStock, Tushare | BS 不支持，TS 不请求 |
-| stock_valuation | **circulating_shares** | BaoStock, Tushare | 同上 |
-| bond_yield | **yield_1y, yield_5y, yield_30y** | AKShare | AK 只返回 yield_10y（上游有但未映射到 schema 字段） |
-| north_money | **north_net_inflow, south_net_inflow** | Tushare | TS 只合并返回 net_inflow |
-| financial_income | **interest_expense, interest_income, non_operating_income, non_operating_expense, fair_value_change_income, asset_impairment_loss, minority_interest** | Tushare | TS 的 `_INCOME_COL_MAP` 不包含这些字段 |
-| financial_balance | **capital_reserve, surplus_reserve, undistributed_profit, notes_receivable, prepayments, other_equity_instruments, construction_in_progress** | Tushare | TS 的 `_BALANCE_COL_MAP` 不包含这些字段 |
-| financial_cashflow | **employee_cash, tax_cash** | Tushare | TS 的 `_CASHFLOW_COL_MAP` 不包含 |
-| finance_indicators | **eps_weighted, eps_adjusted, eps_deducted, eps_kc, eps_diluted, eps_yoy** | Tushare, BaoStock, JoinQuant | 大部分源不提供这些 EPS 变体 |
-| call_auction | **全部字段** | AK, EM, TS, JQ | 所有源都不支持集合竞价 |
-
----
+| # | 表名 | 字段数 | 定义位置 |
+|---|------|--------|---------|
+| 1 | **below_net_asset_stat** | 6 | daily.py |
+| 2 | **call_auction** | 8 | daily.py |
+| 3 | **dividend_plan** | 8 | event.py |
+| 4 | **esg_rating** | 9 | daily.py |
+| 5 | **management_holdings** | 7 | event.py |
+| 6 | **market_anomalies** | 7 | daily.py |
+| 7 | **new_high_low_stat** | 5 | daily.py |
+| 8 | **news_data** | 7 | meta.py |
+| 9 | **peer_comparison** | 8 | daily.py |
+| 10 | **share_structure** | 5 | event.py |
+| 11 | **stock_comment** | 7 | daily.py |
+| 12 | **stock_hot_rank** | 6 | daily.py |
+| 13 | **technical_ranking** | 6 | daily.py |
 
 ## C. 类型不一致
 
-### C1. volume 字段类型不一致
+### C1. 跨表类型不一致
 
-| 位置 | 定义类型 | 实际类型 |
-|------|---------|---------|
-| `core/field_mapping.py` FIELD_TYPES | **int64** | — |
-| 所有 schema 定义（stock_daily 等） | **float64** | — |
-| AKShare adapter 输出 | int64 | — |
-| Tushare adapter 输出 | int64 | — |
-| BaoStock adapter 输出 | int64 | — |
+✅ 所有字段在不同表中类型一致。
 
-**影响**: schema 写入 Parquet 时会转为 float64，读取时 get_ddl 也是 float64。虽然 Python 中 int64 ↔ float64 隐式转换不丢精度，但 DuckDB 查询时可能产生类型不匹配警告。
+### C2. FIELD_TYPES vs Schema 类型不一致
 
-### C2. int64 vs float64 在其他字段
+`field_mapping.py:FIELD_TYPES` 中定义的类型与 schema 定义不一致：
 
-以下字段在 schema 中定义类型与常见 adapter 输出不完全一致：
+✅ 完全一致。
 
-| schema 字段 | schema 类型 | 常见 adapter 输出 | 备注 |
-|------------|-------------|-----------------|------|
-| limit_times | int64 | int64 | ✅ 一致 |
-| rank | int64 | int64 | ✅ 一致 |
-| hot_rank | int64 | — | 无数据源 |
-| num_analysts | int64 | float64 | ⚠️ TS 返回 float，schema 要求 int64 |
+## D. 列名别名与适配器映射
 
----
+详见 `normalizers.py` 中的 `_ADAPTER_ALIASES`：
 
-## D. 列名别名不统一
+| 别名映射 | 说明 |
+|---------|------|
+| `hold_shares → holding_shares` | north_holdings → top_shareholders/institution_holdings |
+| `hold_ratio → holding_ratio` | north_holdings → top_shareholders/institution_holdings |
+| `net_inflow_super → super_large_net_inflow` | money_flow schema 名为 super_large_net_inflow |
+| `net_inflow_large → large_net_inflow` | 同上 |
+| `net_inflow_medium → medium_net_inflow` | 同上 |
+| `net_inflow_small → small_net_inflow` | 同上 |
+| `vol → volume` | 部分数据源返回 vol |
+| `first_limit_time → first_time` | limit_up_pool → limit_data |
+| `last_limit_time → last_time` | limit_up_pool → limit_data |
 
-### D1. 同一 canonical 字段，不同 adapter 用不同 upstream 列名
-
-| Canonical 字段 | Adapter | Upstream 列名（原始） |
-|---------------|---------|-------------------|
-| **super_large_net_inflow** | AKShare | `主力净流入-净额` / `net_inflow_super` |
-|  | EastMoney | `超大单净流入-净额` |
-|  | Tushare | `buy_elg_amount - sell_elg_amount`（计算得出） |
-|  | JoinQuant | `net_amount_xl` → `net_inflow_super`（与 schema 列名不一致） |
-| **operating_revenue** | AKShare(EM) | `OPERATE_INCOME` |
-|  | Tushare | `revenue` |
-|  | EastMoney | `营业收入` |
-|  | BaoStock | `revenue` |
-| **net_profit_parent** | AKShare(EM) | `PARENT_NETPROFIT` / `归属于母公司股东的净利润` |
-|  | Tushare | `net_profit_parent` / `parent_netprofit` |
-|  | EastMoney | `归属于母公司股东的净利润` |
-
-### D2. adapter 间列名不一致可能导致的问题
-
-1. **JoinQuant money_flow 列名不匹配**：JQ 输出 `net_inflow_super`，但 schema 定义 `super_large_net_inflow`，意味着 JoinQuant 的资金流数据无法正确写入 cache
-2. **Tushare income 表合并**: TS 的 `operate_cost` 和 `cost` 都映射到 `operating_cost`，`basic_eps` 和 `eps` 都映射到 `eps`，说明上游列名不统一需要适配层清洗
-
----
-
-## E. 处理建议
-
-### E1. 立即可以做的
-
-| 事项 | 操作 | 文件 |
-|------|------|------|
-| 标注 14 张无数据源的表 | 在 schema 定义中加 `# DEPRECATED: no data source` 注释 | daily.py, event.py, meta.py |
-| 修复 JoinQuant money_flow 列名 | 在 `joinquant_adapter.py` 中加 rename: `net_inflow_super`→`super_large_net_inflow` | joinquant_adapter.py |
-| 修复 bond_yield AKShare 映射 | AKShare `yield_cn_1y`→`yield_1y` 等字段对齐 schema | akshare_adapter.py |
-
-### E2. 建议后续跟进
-
-| 事项 | 说明 |
-|------|------|
-| 统一 `_source` 命名 | esg_rating.source → esg_rating._source |
-| 统一 limit table 时间字段 | `first_time/last_time` → `first_limit_time/last_limit_time` |
-| 清理 standalone 空实现 | 14 张空数据表的 adapter 方法全部统一返回 `pd.DataFrame()`，不要分散各处 |
-| 数据源覆盖注册表 | 在 `core/schemas/base.py` 的 CacheTable 中加 `available_sources: list[str]` 字段 |
-
-### E3. 不建议做的
-
-| 事项 | 原因 |
-|------|------|
-| 删除空表的 schema 定义 | 可能以后有数据源接入，保留定义不影响使用 |
-| 合并 stock_valuation + market_spot | 使用场景不同（历史 vs 实时），合并增加复杂度 |
-| 大宽表合并所有字段 | 频率不同、空值爆炸，弊大于利 |
-
----
-
-## 附录：统计摘要
+## E. 统计摘要
 
 | 指标 | 数值 |
 |------|------|
-| 总表数 | 92 |
-| 总字段名（去重） | ~175 |
-| 正常跨表重复字段 | ~15（OHLCV 为主） |
-| 命名不一致 | 5 处 |
-| 类型不一致 | 1 处（volume: int64 vs float64） |
-| 整表无数据源 | 14 张（78 个字段） |
-| 部分数据源缺失字段 | ~25 个 |
+| 总表数 | 112 |
+| 总字段名（去重） | 470 |
+| 正常跨表重复字段（OHLCV为主） | ~6 |
+| 命名不一致 | 9 处 |
+| 类型不一致 | 0 处 |
+| 整表无数据源 | 13 张（89 个字段） |
+
+---
+
+## F. 洞察与建议
+
+### F1. 最高跨表重复字段（非OHLCV）
+
+| 字段 | 出现次数 | 出现表 |
+|------|---------|--------|
+| **report_date** | 17 | revenue_composition, audit_opinion, disclosure_date, finance_indicators, financial_income, financial_balance, financial_cashflow, shareholder, analyst_forecast, goodwill, top_shareholders, institution_holdings, top10_float_shareholders, fina_indicator, income_detailed, balance_detailed, cashflow_detailed |
+| **name** | 15 | block_trade, stock_hot_rank, stock_comment, esg_rating, below_net_asset_stat, limit_up_pool, limit_down_pool, market_anomalies, technical_ranking, dividend_plan, stock_info, etf_list, lof_list, news_sources, index_spot |
+| **fetch_date** | 11 | esg_rating, share_structure, stock_info, industry, trading_calendar, concept_list, concept_member, etf_list, convert_bond_list, lof_list, news_sources |
+| **change_pct** | 10 | stock_daily, market_spot, block_trade, industry_daily, stock_hot_rank, below_net_asset_stat, market_anomalies, technical_ranking, convert_bond_hist, index_spot |
+| **turnover_rate** | 9 | stock_daily, market_spot, limit_data, limit_up_pool, limit_down_pool, daily_basic, index_daily_basic, stock_weekly, stock_monthly |
+| **index_code** | 9 | index_daily, index_valuation, index_minute, index_weight, index_daily_basic, index_weekly, index_monthly, index_components, index_spot |
+| **announce_date** | 9 | equity_pledge, repurchase, performance_forecast, performance_express, shareholder_changes, dividend_plan, stock_pledge_detail, major_contract, stock_announcement |
+| **_source** | 8 | stock_daily, stock_valuation, index_daily, money_flow, north_money, limit_data, dragon_tiger, limit_up_pool |
+| **change** | 6 | stock_daily, convert_bond_hist, top_shareholders, institution_holdings, top10_float_shareholders, index_spot |
+| **source** | 6 | esg_rating, industry, concept_list, stock_news, news_flash, interactive_qa |
+| **title** | 6 | news_data, stock_news, news_flash, analyst_report, stock_announcement, policy_news |
+| **total_shares** | 5 | stock_valuation, stock_pledge_detail, financial_income, financial_balance, balance_detailed |
+| **net_profit** | 5 | performance_express, finance_indicators, financial_income, goodwill, income_detailed |
+| **eps** | 5 | performance_express, finance_indicators, financial_income, fina_indicator, income_detailed |
+| **url** | 5 | news_data, stock_news, analyst_report, stock_announcement, policy_news |
+
+### F2b. 可能有数据但缺少适配器实现的表
+
+这些表的 provider_method 不在任何非 mock 适配器中实现（可能仅依赖 storage 回读）：
+
+- **balance_detailed** (`get_balance_detailed`) — quarterly.py
+- **cashflow_detailed** (`get_cashflow_detailed`) — quarterly.py
+- **daily_basic** (`get_daily_basic`) — daily.py
+- **dividend_detail** (`get_dividend_detail`) — event.py
+- **fina_indicator** (`get_fina_indicator`) — quarterly.py
+- **income_detailed** (`get_income_detailed`) — quarterly.py
+- **index_daily_basic** (`get_index_daily_basic`) — daily.py
+- **stk_limit_price** (`get_limit_price`) — daily.py
+- **stock_pledge_detail** (`get_pledge_detail`) — event.py
+- **stock_suspend** (`get_stock_suspend`) — daily.py
+
+### F3. 建议统一的命名
+
+- _source vs source
+- first_time vs first_limit_time
+- last_time vs last_limit_time
+- market_cap vs total_mv
+- circulating_market_cap vs circ_mv vs float_mkt_cap
+- net_inflow_super vs super_large_net_inflow
+- net_inflow_large vs large_net_inflow
+- hold_shares vs holding_shares
+- hold_ratio vs holding_ratio

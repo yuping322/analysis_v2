@@ -6,17 +6,17 @@
 """
 
 import warnings
+
 warnings.filterwarnings("ignore")
 
-import sys
-import os
-import time
 import logging
+import os
+import sys
+import time
 from datetime import datetime, timedelta
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
-import pandas as pd
 import pyarrow.parquet as pq
 from tqdm import tqdm
 

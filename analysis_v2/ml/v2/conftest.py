@@ -1,9 +1,8 @@
 """Pytest configuration for ml/v2 tests."""
 
 import sys
-from pathlib import Path
-
 import types
+from pathlib import Path
 
 # Fix v2 path alias for tests in analysis_v2/ml/v2/ that use "from v2.xxx import ..."
 # Create a proxy module that redirects v2 imports to analysis_v2.ml.v2

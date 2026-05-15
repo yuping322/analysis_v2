@@ -14,14 +14,23 @@ from __future__ import annotations
 import argparse
 import logging
 import time
-from dataclasses import asdict
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
-from analysis_v2.core.config import CACHE_DIR, PROJECT_ROOT
+from analysis_v2.core.config import PROJECT_ROOT
 from analysis_v2.ml.v3.evaluation.metrics_daily import compute_all_metrics
+from analysis_v2.ml.v3.live.predictor import (
+    apply_hard_rules as _v3_hard_rules,
+)
+
+# v3
+from analysis_v2.ml.v3.live.predictor import (
+    load_latest_model as _v3_load_model,
+)
+from analysis_v2.ml.v3.live.predictor import (
+    score_today as _v3_score,
+)
 from analysis_v2.ml.v4.backtest import (
     DEFAULT_DAILY_DIR,
     DEFAULT_MODEL_DIR,
@@ -31,13 +40,6 @@ from analysis_v2.ml.v4.backtest import (
 )
 from analysis_v2.ml.v4.config import V4Config
 from analysis_v2.ml.v4.strategy import CombinedStrategy
-
-# v3
-from analysis_v2.ml.v3.live.predictor import (
-    load_latest_model as _v3_load_model,
-    apply_hard_rules as _v3_hard_rules,
-    score_today as _v3_score,
-)
 
 logging.basicConfig(
     level=logging.INFO,

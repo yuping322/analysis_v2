@@ -11,14 +11,12 @@ Tests different stock counts and parallelism strategies.
 import gc
 import sys
 import time
-import pprint
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-import pandas as pd
 import numpy as np
 
 # ──────────────────────────────────────────────
@@ -69,8 +67,8 @@ def instrument_class_method(cls, method_name: str, counter_name: str):
 
 
 def get_sample_symbols(n: int, date: str = "2026-05-13") -> list[str]:
-    from analysis_v2.core.store.duckdb import DuckDBEngine
     from analysis_v2.core.config import CACHE_DIR
+    from analysis_v2.core.store.duckdb import DuckDBEngine
 
     engine = DuckDBEngine(str(CACHE_DIR / "market_data"))
     try:
@@ -96,10 +94,10 @@ def run_single(
     date: str = "2026-05-13",
 ) -> dict:
     """Run compute_factors but capture timing breakdown."""
-    from analysis_v2.factor_compute.runner import compute_factors
     from analysis_v2.core.config import CACHE_DIR
     from analysis_v2.core.store.duckdb import DuckDBEngine
-    from analysis_v2.factors.base import FactorRegistry as FR, FactorBase
+    from analysis_v2.factor_compute.runner import compute_factors
+    from analysis_v2.factors.base import FactorBase
 
     # ── instrument key methods ──
     orig_connect = instrument_class_method(
@@ -172,7 +170,7 @@ def test_batch_sizes():
     results = []
 
     print(f"{'='*110}")
-    print(f"  FACTOR COMPUTE PROFILING — batch size sweep")
+    print("  FACTOR COMPUTE PROFILING — batch size sweep")
     print(f"{'='*110}")
 
     for n in sizes:
@@ -191,13 +189,13 @@ def test_batch_sizes():
         for name, data in r["timers"].items():
             if data["total_s"] > 0.01:
                 print(f"    {name:30s}  {data['calls']:>6d} calls  {data['total_s']:>8.3f}s")
-        print(f"\n  Top 10 slowest factors:")
+        print("\n  Top 10 slowest factors:")
         for fname, (calls, total) in list(r["factor_times"].items())[:10]:
             print(f"    {fname:45s}  {calls:>2d} call(s)  {total:.3f}s")
 
     # ── summary table ──
     print(f"\n\n{'='*110}")
-    print(f"  SUMMARY")
+    print("  SUMMARY")
     print(f"{'='*110}")
     header = f"{'stocks':>8s} {'total_s':>10s} {'duckdb_conn':>14s} {'discover':>10s} {'exec_raw':>10s} {'exec_retry':>10s}"
     print(header)

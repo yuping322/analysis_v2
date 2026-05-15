@@ -130,8 +130,8 @@ def extract_event_info(title: str, content: str = "") -> dict:
     text = f"{title} {content}"
     result: dict = {
         "categories": classify_news(title, content),
-        "has_amount": bool(re.search(r'[\d,]+\.?\d*\s*亿[元]?|[\d,]+\.?\d*\s*万[元]?', text)),
-        "has_percentage": bool(re.search(r'[\d.]+%', text)),
+        "has_amount": bool(re.search(r"[\d,]+\.?\d*\s*亿[元]?|[\d,]+\.?\d*\s*万[元]?", text)),
+        "has_percentage": bool(re.search(r"[\d.]+%", text)),
         "matched_policy_industries": [],
     }
     for industry, keywords in POLICY_INDUSTRY_MAP.items():

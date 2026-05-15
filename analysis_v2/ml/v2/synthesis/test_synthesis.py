@@ -8,6 +8,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import pytest
+
 from analysis_v2.ml.v2.synthesis.cross_family import (
     CrossFamilyModel,
     predict_alpha_linear,

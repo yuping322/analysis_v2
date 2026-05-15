@@ -6,17 +6,16 @@
 """
 
 import warnings
+
 warnings.filterwarnings("ignore")
 
-import sys
-import os
-import time
 import logging
+import os
+import sys
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(__file__))
-import analysis_v2.data  # noqa: Fix py_mini_racer
 import akshare as ak
 import pandas as pd
 
@@ -51,7 +50,7 @@ def get_all_symbols() -> list[str]:
     """获取全量A股代码"""
     path = os.path.join(PARTITION_DIR, f"date={FALLBACK_DATE}", "data.parquet")
     df = pd.read_parquet(path)
-    symbols = sorted(df['symbol'].unique())
+    symbols = sorted(df["symbol"].unique())
     logger.info(f"从 {FALLBACK_DATE} 分区获取股票: {len(symbols)} 只")
     return symbols
 
@@ -152,13 +151,13 @@ def main():
     for date_str in missing_dates:
         frames = []
         for sym, df in results.items():
-            if date_str in df['date'].values:
-                day_df = df[df['date'] == date_str].copy()
+            if date_str in df["date"].values:
+                day_df = df[df["date"] == date_str].copy()
                 # 确保必要的列
-                for col in ['open', 'high', 'low', 'close', 'volume', 'amount']:
+                for col in ["open", "high", "low", "close", "volume", "amount"]:
                     if col not in day_df.columns:
                         day_df[col] = None
-                frames.append(day_df[['symbol', 'date', 'open', 'high', 'low', 'close', 'volume', 'amount']])
+                frames.append(day_df[["symbol", "date", "open", "high", "low", "close", "volume", "amount"]])
 
         if frames:
             combined = pd.concat(frames, ignore_index=True)

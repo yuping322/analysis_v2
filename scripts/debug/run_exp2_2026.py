@@ -20,9 +20,10 @@ if str(PROJECT_ROOT) not in sys.path:
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger("exp2")
 
+from scripts.debug.experimental_family_map import build_experimental_family_map
+
 from analysis_v2.ml.v2.data.pit_panel import load_self_factor
 from analysis_v2.ml.v2.pipeline import PipelineConfig, WeakFactorPipelineV2
-from scripts.debug.experimental_family_map import build_experimental_family_map
 
 # 1. 加载数据（全量，然后过滤 2026）
 logger.info("加载自建因子...")
@@ -102,7 +103,7 @@ print("=" * 60)
 print(f"预测数: {len(oof)}")
 print(f"再平衡日: {len(weights)}")
 if beta:
-    print(f"家族 β:")
+    print("家族 β:")
     for f, b in sorted(beta.items(), key=lambda x: -abs(x[1]))[:5]:
         print(f"  {f}: {b:+.4f}")
     print(f"  ({len(beta)} 个家族)")

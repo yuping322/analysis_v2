@@ -27,7 +27,6 @@ import logging
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
 
 import numpy as np
 import pandas as pd
@@ -93,8 +92,12 @@ def run_backtest(
     """回测引擎，支持 OOS 约束（指定模型必须在回测起始日之前训练完毕）。"""
     from analysis_v2.ml.v3.live.predictor import (
         apply_hard_rules as _v3_apply_hard_rules,
-        score_today as _v3_score_today,
+    )
+    from analysis_v2.ml.v3.live.predictor import (
         load_latest_model,
+    )
+    from analysis_v2.ml.v3.live.predictor import (
+        score_today as _v3_score_today,
     )
     from analysis_v2.ml.v4.strategy import CombinedStrategy
 

@@ -16,11 +16,15 @@ from pathlib import Path
 from typing import Any
 
 from .comparator import ALL_CONFIGS, compare_sources
-from .consistency import ANCHOR_DATES, check_historical_consistency, check_timeseries_correlation
+from .consistency import (
+    ANCHOR_DATES,
+    check_historical_consistency,
+    check_timeseries_correlation,
+)
+from .report import write_spot_check_report
 from .sources import available_sources, fetch_from_sources
 from .symbols import get_random_symbols
 from .trust import check_source_warnings, format_trust_matrix, generate_trust_matrix
-from .report import write_spot_check_report
 
 PROJECT_ROOT = str(Path(__file__).resolve().parent.parent.parent.parent)
 DEFAULT_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "validation")

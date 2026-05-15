@@ -24,8 +24,6 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from analysis_v2.backtesting.engine import single_factor_backtest
-from analysis_v2.mining.explore.config import TEMP_CHAMPIONS_DIR
-
 
 INDEX_DATA = PROJECT_ROOT / "data_cache" / "market_data" / "daily" / "index_daily"
 
@@ -237,7 +235,7 @@ def main():
 
     # Run vectorbt backtest for each seed's best champion
     print(f"\n{'=' * 90}")
-    print(f"  Vectorbt Backtest — Best Champion Per Seed")
+    print("  Vectorbt Backtest — Best Champion Per Seed")
     print(f"  Period: {args.start} → {args.end}  |  Top {args.syms} stocks  |  Direction: {args.direction}")
     print(f"{'=' * 90}")
     print(f"  {'Seed':<16} {'Expression':<30} {'Ret':>7} {'Ann':>7} {'Sharpe':>6} {'Win%':>6} {'MDD':>7} {'Calm':>6} {'Trades':>5} {'Alpha':>7}")

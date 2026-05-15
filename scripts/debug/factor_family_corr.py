@@ -1,10 +1,10 @@
 """分析因子家族组内和组间相关性 - 高效版"""
 
+import glob
+
 import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
-import glob
-from collections import Counter
 
 
 def load_factor_data(year: str = "2025", max_days: int = 20, max_factors: int = 200):
@@ -17,7 +17,7 @@ def load_factor_data(year: str = "2025", max_days: int = 20, max_factors: int = 
     # Get columns from first file
     files = glob.glob(f"{factor_dir}/{year}/*/factors.parquet")
     schema = pq.read_schema(files[0])
-    all_cols = [c for c in schema.names if c not in ('date', 'symbol')]
+    all_cols = [c for c in schema.names if c not in ("date", "symbol")]
 
     # Limit columns for speed
     if len(all_cols) > max_factors:
@@ -27,19 +27,19 @@ def load_factor_data(year: str = "2025", max_days: int = 20, max_factors: int = 
     # Simple family classification (avoid heavy build_auto_family_map)
     def classify(col):
         col_lower = col.lower()
-        if any(x in col_lower for x in ['ma_', 'ema_', 'macd', 'boll', 'kdj', 'rsi_', 'cci_', 'atr', 'vol_ma', 'amount_ma']):
-            return 'technical'
-        if any(x in col_lower for x in ['vol_', 'vema', 'vroc', 'vstd', 'davol', 'money_flow', 'tvma', 'tvstd', 'vosc']):
-            return 'emotion'
-        if any(x in col_lower for x in ['bias', 'roc_', 'momentum', 'cci', 'price_', 'rank_', 'trix', 'mass']):
-            return 'momentum'
-        if any(x in col_lower for x in ['pe_', 'pb_', 'ps_', 'pcf_', 'market_cap', 'circulating']):
-            return 'quality'
-        if any(x in col_lower for x in ['volatility', 'atr', 'variance', 'vstd', 'downside']):
-            return 'risk'
-        if any(x in col_lower for x in ['growth', 'turnover']):
-            return 'style'
-        return 'other'
+        if any(x in col_lower for x in ["ma_", "ema_", "macd", "boll", "kdj", "rsi_", "cci_", "atr", "vol_ma", "amount_ma"]):
+            return "technical"
+        if any(x in col_lower for x in ["vol_", "vema", "vroc", "vstd", "davol", "money_flow", "tvma", "tvstd", "vosc"]):
+            return "emotion"
+        if any(x in col_lower for x in ["bias", "roc_", "momentum", "cci", "price_", "rank_", "trix", "mass"]):
+            return "momentum"
+        if any(x in col_lower for x in ["pe_", "pb_", "ps_", "pcf_", "market_cap", "circulating"]):
+            return "quality"
+        if any(x in col_lower for x in ["volatility", "atr", "variance", "vstd", "downside"]):
+            return "risk"
+        if any(x in col_lower for x in ["growth", "turnover"]):
+            return "style"
+        return "other"
 
     family_map = {}
     for col in all_cols:
@@ -146,13 +146,13 @@ def main(year: str = "2025"):
     if df is None:
         return
 
-    print(f"\n=== 组内相关性分析 (Within-Family) ===")
+    print("\n=== 组内相关性分析 (Within-Family) ===")
     within_results = compute_within_family_corr(df, family_map)
     for family, stats in sorted(within_results.items(), key=lambda x: -x[1]["mean_corr"]):
         print(f"{family:12s}: mean={stats['mean_corr']:.3f}, max={stats['max_corr']:.3f}, "
               f"factors={stats['n_factors']}")
 
-    print(f"\n=== 组间相关性分析 (Between-Family) ===")
+    print("\n=== 组间相关性分析 (Between-Family) ===")
     between_results = compute_between_family_corr(df, family_map)
     for (f1, f2), stats in sorted(between_results.items(), key=lambda x: -x[1]["mean_corr"]):
         print(f"{f1:12s} <-> {f2:12s}: mean={stats['mean_corr']:.3f}")
@@ -160,7 +160,7 @@ def main(year: str = "2025"):
     all_within = [v["mean_corr"] for v in within_results.values()]
     all_between = [v["mean_corr"] for v in between_results.values()]
 
-    print(f"\n=== 汇总统计 ===")
+    print("\n=== 汇总统计 ===")
     print(f"组内平均相关性: {np.mean(all_within):.3f} (std: {np.std(all_within):.3f})")
     print(f"组间平均相关性: {np.mean(all_between):.3f} (std: {np.std(all_between):.3f})")
     if np.mean(all_between) > 0:

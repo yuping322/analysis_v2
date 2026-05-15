@@ -35,6 +35,27 @@ _DATE_COLUMN_NAMES: set[str] = {
     "start_date",
     "listing_date",
     "change_date",
+    "pub_date",
+    "q_date",
+    "record_date",
+    "disclosure_date",
+    "actual_date",
+    "resume_date",
+}
+
+# 字段别名映射：不同 adapter 对同一概念的不同命名 → 统一为 canonical 名称。
+# 本映射在列名小写化后、schema 对齐前执行，对 ALL 写入路径生效。
+# 注意：不要在此添加表特定的映射（如 first_limit_time → first_time），
+# 表特定映射应在各自的 adapter 或 normalizers.py 中处理。
+_FIELD_ALIASES: dict[str, str] = {
+    "vol": "volume",
+    "hold_shares": "holding_shares",
+    "hold_ratio": "holding_ratio",
+    "net_inflow_super": "super_large_net_inflow",
+    "net_inflow_large": "large_net_inflow",
+    "net_inflow_medium": "medium_net_inflow",
+    "net_inflow_small": "small_net_inflow",
+    "prev_close": "pre_close",
 }
 
 _SYMBOL_COLUMN_NAMES: set[str] = {
@@ -72,6 +93,7 @@ def normalize_for_storage(
     处理步骤：
     1. 清理索引残留 (__index_level_0__)
     2. 列名小写化、去首尾空格
+    2b. 字段别名统一（不同 adapter 命名差异 → canonical 名称）
     3. symbol 列标准化
     4. 日期列检测并转为 datetime
     5. 按 schema 补全缺失列 + 类型转换
@@ -99,6 +121,11 @@ def normalize_for_storage(
     # 2. 列名小写化 + 去首尾空格
     result.columns = result.columns.str.lower().str.strip()
 
+    # 2b. 字段别名统一：不同 adapter 的命名差异 → canonical 名称
+    for src, tgt in _FIELD_ALIASES.items():
+        if src in result.columns and tgt not in result.columns:
+            result = result.rename(columns={src: tgt})
+
     # 3. symbol 列标准化
     result = _normalize_symbol_column(result)
 
@@ -111,14 +138,17 @@ def normalize_for_storage(
     else:
         result = _basic_numeric_coerce(result)
 
-    # 6. inf/-inf -> NaN
+    # 6. 数据质量校验
+    result = _validate_data_quality(result, schema)
+
+    # 7. inf/-inf -> NaN
     result = _replace_inf_with_nan(result)
 
-    # 7. 列排序
+    # 8. 列排序
     pk_list = _resolve_pk(primary_key)
     result = _order_columns(result, schema, pk_list)
 
-    # 8. 主键去重
+    # 9. 主键去重
     if pk_list:
         pk_present = [c for c in pk_list if c in result.columns]
         if pk_present:
@@ -302,6 +332,70 @@ def _restore_schema_types(df: pd.DataFrame, schema: dict[str, str]) -> pd.DataFr
                 with contextlib.suppress(ValueError, TypeError):
                     target = "float64" if dtype_str == "float64" else "float32"
                     df[col] = pd.to_numeric(df[col], errors="coerce").astype(target)
+    return df
+
+
+def _validate_data_quality(
+    df: pd.DataFrame, schema: dict[str, str] | None
+) -> pd.DataFrame:
+    """数据质量校验：OHLC 一致性 + 业务规则告警（仅警告，不阻断）。"""
+    if df is None or df.empty:
+        return df
+
+    # --- OHLC 一致性 ---
+    has_ohlc = all(c in df.columns for c in ["open", "high", "low", "close"])
+    if has_ohlc:
+        o = df["open"].astype(float)
+        h = df["high"].astype(float)
+        lv = df["low"].astype(float)
+        c = df["close"].astype(float)
+        bad_high_low = (h < lv).sum()
+        bad_high_close = (h < c).sum()
+        bad_close_low = (c < lv).sum()
+        bad_price = (c <= 0).sum()
+
+        if bad_high_low > 0:
+            logger.warning("数据质量: %s 行 high < low", bad_high_low)
+        if bad_high_close > 0:
+            logger.warning("数据质量: %s 行 high < close", bad_high_close)
+        if bad_close_low > 0:
+            logger.warning("数据质量: %s 行 close < low", bad_close_low)
+        if bad_price > 0:
+            logger.warning("数据质量: %s 行 close <= 0", bad_price)
+
+    # --- OHLCVA 零值检查 ---
+    has_vol = "volume" in df.columns
+    has_amt = "amount" in df.columns
+    if has_vol:
+        zero_vol = (df["volume"].astype(float) == 0).sum()
+        if zero_vol > 0 and zero_vol > len(df) * 0.5:
+            logger.warning("数据质量: %s/%s 行 volume=0", zero_vol, len(df))
+
+    # --- 估值业务规则 ---
+    if schema:
+        for col in ("pe_ratio", "pb_ratio", "ps_ratio"):
+            if col in df.columns:
+                vals = pd.to_numeric(df[col], errors="coerce")
+                suspicious = ((vals > 0) & ((vals < 0.5) | (vals > 500))).sum()
+                if suspicious > len(df) * 0.5:
+                    logger.warning(
+                        "数据质量: %s 中 %s/%s 行值异常",
+                        col,
+                        suspicious,
+                        len(df),
+                    )
+        for col in ("roe", "roa"):
+            if col in df.columns:
+                vals = pd.to_numeric(df[col], errors="coerce")
+                suspicious = (vals.abs() > 2).sum()
+                if suspicious > len(df) * 0.5:
+                    logger.warning(
+                        "数据质量: %s 中 %s/%s 行 |值|>200%%",
+                        col,
+                        suspicious,
+                        len(df),
+                    )
+
     return df
 
 

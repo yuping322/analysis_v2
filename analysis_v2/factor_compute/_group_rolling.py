@@ -50,7 +50,7 @@ if _NUMBA_AVAILABLE:
                 g_end += 1
             for i in range(g_start, g_end):
                 k = i - g_start + 1
-                roll_len = w if k > w else k
+                roll_len = min(k, w)
                 left = i - roll_len + 1
                 s = 0.0
                 cnt = 0
@@ -68,7 +68,7 @@ if _NUMBA_AVAILABLE:
         n = len(values)
         result = np.full(n, np.nan)
         # std 至少需要 2 个有效值 (ddof=1)
-        min_effective = minp if minp >= 2 else 2
+        min_effective = max(minp, 2)
         g_start = 0
         for g in range(ng):
             g_end = n if g == ng - 1 else g_start + 1
@@ -76,7 +76,7 @@ if _NUMBA_AVAILABLE:
                 g_end += 1
             for i in range(g_start, g_end):
                 k = i - g_start + 1
-                roll_len = w if k > w else k
+                roll_len = min(k, w)
                 left = i - roll_len + 1
                 vals = np.empty(roll_len)
                 cnt = 0
@@ -108,7 +108,7 @@ if _NUMBA_AVAILABLE:
                 g_end += 1
             for i in range(g_start, g_end):
                 k = i - g_start + 1
-                roll_len = w if k > w else k
+                roll_len = min(k, w)
                 left = i - roll_len + 1
                 s = 0.0
                 cnt = 0
@@ -125,7 +125,7 @@ if _NUMBA_AVAILABLE:
     def _rolling_var(values, gids, ng, w, minp):
         n = len(values)
         result = np.full(n, np.nan)
-        min_effective = minp if minp >= 2 else 2
+        min_effective = max(minp, 2)
         g_start = 0
         for g in range(ng):
             g_end = n if g == ng - 1 else g_start + 1
@@ -133,7 +133,7 @@ if _NUMBA_AVAILABLE:
                 g_end += 1
             for i in range(g_start, g_end):
                 k = i - g_start + 1
-                roll_len = w if k > w else k
+                roll_len = min(k, w)
                 left = i - roll_len + 1
                 vals = np.empty(roll_len)
                 cnt = 0
@@ -158,7 +158,7 @@ if _NUMBA_AVAILABLE:
     def _rolling_skew(values, gids, ng, w, minp):
         n = len(values)
         result = np.full(n, np.nan)
-        min_effective = minp if minp >= 3 else 3  # skew 至少需要 3 个值
+        min_effective = max(minp, 3)  # skew 至少需要 3 个值
         g_start = 0
         for g in range(ng):
             g_end = n if g == ng - 1 else g_start + 1
@@ -166,7 +166,7 @@ if _NUMBA_AVAILABLE:
                 g_end += 1
             for i in range(g_start, g_end):
                 k = i - g_start + 1
-                roll_len = w if k > w else k
+                roll_len = min(k, w)
                 left = i - roll_len + 1
                 vals = np.empty(roll_len)
                 cnt = 0
@@ -197,7 +197,7 @@ if _NUMBA_AVAILABLE:
     def _rolling_kurt(values, gids, ng, w, minp):
         n = len(values)
         result = np.full(n, np.nan)
-        min_effective = minp if minp >= 4 else 4  # kurtosis 至少需要 4 个值
+        min_effective = max(minp, 4)  # kurtosis 至少需要 4 个值
         g_start = 0
         for g in range(ng):
             g_end = n if g == ng - 1 else g_start + 1
@@ -205,7 +205,7 @@ if _NUMBA_AVAILABLE:
                 g_end += 1
             for i in range(g_start, g_end):
                 k = i - g_start + 1
-                roll_len = w if k > w else k
+                roll_len = min(k, w)
                 left = i - roll_len + 1
                 vals = np.empty(roll_len)
                 cnt = 0
@@ -245,14 +245,13 @@ if _NUMBA_AVAILABLE:
                 g_end += 1
             for i in range(g_start, g_end):
                 k = i - g_start + 1
-                roll_len = w if k > w else k
+                roll_len = min(k, w)
                 left = i - roll_len + 1
                 cnt = 0
                 mv = np.inf
                 for j in range(left, i + 1):
                     if not np.isnan(values[j]):
-                        if values[j] < mv:
-                            mv = values[j]
+                        mv = min(mv, values[j])
                         cnt += 1
                 if cnt >= minp:
                     result[i] = mv
@@ -270,14 +269,13 @@ if _NUMBA_AVAILABLE:
                 g_end += 1
             for i in range(g_start, g_end):
                 k = i - g_start + 1
-                roll_len = w if k > w else k
+                roll_len = min(k, w)
                 left = i - roll_len + 1
                 cnt = 0
                 mv = -np.inf
                 for j in range(left, i + 1):
                     if not np.isnan(values[j]):
-                        if values[j] > mv:
-                            mv = values[j]
+                        mv = max(mv, values[j])
                         cnt += 1
                 if cnt >= minp:
                     result[i] = mv
@@ -355,7 +353,7 @@ if _NUMBA_AVAILABLE:
                 g_end += 1
             for i in range(g_start, g_end):
                 k = i - g_start + 1
-                left = i - (w if k > w else k) + 1
+                left = i - (min(k, w)) + 1
                 vals = np.empty(w)
                 cnt = 0
                 for j in range(left, i + 1):

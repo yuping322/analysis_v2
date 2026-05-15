@@ -15,15 +15,12 @@ import logging
 import sys
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
-
-import pandas as pd
 
 # Add project root to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from analysis_v2.data.newsnow_adapter import create_newsnow_data_source
 from analysis_v2.core.config import CACHE_DIR
+from analysis_v2.data.newsnow_adapter import create_newsnow_data_source
 
 logging.basicConfig(
     level=logging.INFO,
@@ -160,7 +157,7 @@ def main():
     total = sum(max(0, v) for v in results.values())
 
     logger.info("=" * 50)
-    logger.info(f"下载完成!")
+    logger.info("下载完成!")
     logger.info(f"  成功: {success} 个源")
     logger.info(f"  空数据: {empty} 个源")
     logger.info(f"  错误: {error} 个源")

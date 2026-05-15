@@ -308,27 +308,6 @@ NEWS_SOURCES = CacheTable(
     custom_storage=True,
 )
 
-NEWS_DATA = CacheTable(
-    name="news_data",  # DEPRECATED: no data source — no actual data fetching implemented
-    partition_by="pub_date",
-    ttl_hours=24,
-    schema={
-        "source_id": "string",
-        "news_id": "string",
-        "title": "string",
-        "url": "string",
-        "mobile_url": "string",
-        "pub_date": "date",
-        "extra": "string",
-    },
-    primary_key=["source_id", "news_id"],
-    priority="P2",
-    storage_layer="meta",
-    frequency="none",
-    provider_method="get_news_data",
-    custom_storage=True,
-)
-
 TABLES.register(ETF_LIST)
 TABLES.register(ETF_HIST)
 TABLES.register(FUND_NAV)
@@ -337,4 +316,4 @@ TABLES.register(CONVERT_BOND_HIST)
 TABLES.register(FUND_PORTFOLIO)
 TABLES.register(LOF_LIST)
 TABLES.register(NEWS_SOURCES)
-TABLES.register(NEWS_DATA)
+# news_data 已废弃（无数据源），被 stock_news/nwes_flash 替代

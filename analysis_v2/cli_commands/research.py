@@ -906,7 +906,7 @@ def _load_benchmark_ret(
             df = pd.read_parquet(p, columns=["index_code", "date", "close"])
             m = df[df["index_code"] == symbol]
             if m.empty:
-                m = df[df["index_code"].isin([symbol, symbol.split(".")[0]])]
+                m = df[df["index_code"].isin([symbol, symbol.split(".", maxsplit=1)[0]])]
             if not m.empty:
                 frames.append(m[["date", "close"]].rename(columns={"date": "dt"}))
         except Exception:
@@ -1639,7 +1639,7 @@ def _cmd_mine_eval_internal(args: argparse.Namespace) -> int:
         expr_str = r["expression"][:33]
         score_str = f"{score:.1f}" if isinstance(score, (int, float)) else str(score or "")
         print(
-            f"  {i:<3} {expr_str:<35} {ic_mean:>+8.4f} {ic_ir:>+7.4f} {score_str:>7} {str(grade or ''):<5}  {status}"
+            f"  {i:<3} {expr_str:<35} {ic_mean:>+8.4f} {ic_ir:>+7.4f} {score_str:>7} {grade or ''!s:<5}  {status}"
         )
 
     if args.backtest:
@@ -1659,7 +1659,7 @@ def _cmd_mine_eval_internal(args: argparse.Namespace) -> int:
                 f"{r.get('max_drawdown', 0):>+7.2%}"
             )
 
-    print(f"\n  Results saved to:")
+    print("\n  Results saved to:")
     print(f"    - {ic_out}")
     print(f"    - {eval_out}")
     if backtest_results:
@@ -2299,8 +2299,8 @@ def _run_ga_explore_seeds_impl(
 ) -> int:
     """Run seed-based GA explorations (extracted for --background support)."""
     try:
-        from analysis_v2.mining.explore.seeds import ALL_SEEDS, list_seeds
         from analysis_v2.mining.explore.batch import run_batch
+        from analysis_v2.mining.explore.seeds import ALL_SEEDS, list_seeds
     except ImportError as e:
         print(f"Error: explore seeds module not available: {e}")
         return 1
@@ -3150,7 +3150,7 @@ def _cmd_ga_explore_vectorbt_internal(args: argparse.Namespace) -> int:
                 f"MDD={res.max_drawdown:>6.2%}  Calmar={getattr(res,'calmar_ratio',0):>5.2f}  "
                 f"Trades={res.trades:>5d}  "
                 f"Alpha={res.alpha:>+.4f}"
-                + (f"  p={getattr(res.stats,'return_p_value',0):.3f}" if getattr(res.stats,'return_p_value',0) > 0 and getattr(res.stats,'return_p_value',0) < 1 else "")
+                + (f"  p={getattr(res.stats,'return_p_value',0):.3f}" if getattr(res.stats,"return_p_value",0) > 0 and getattr(res.stats,"return_p_value",0) < 1 else "")
             )
         except Exception as e:
             print(f"ERROR: {e}")

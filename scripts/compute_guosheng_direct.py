@@ -6,19 +6,16 @@
 import logging
 import time
 from datetime import datetime
-from pathlib import Path
 
 import pandas as pd
 
+from analysis_v2.core.cache.store import FactorStore
 from analysis_v2.core.config import CACHE_DIR
 from analysis_v2.core.symbols import get_commercial_symbols
-from analysis_v2.core.cache.store import FactorStore
-from analysis_v2.data.session_cache import SessionDataSource
 from analysis_v2.data.abstract_data_source import DataSourceContext
+from analysis_v2.data.session_cache import SessionDataSource
 from analysis_v2.factor_compute.data import init_data_source
 from analysis_v2.factors.base import FactorRegistry
-
-import analysis_v2.factors.guosheng
 
 logging.basicConfig(
     level=logging.INFO,
@@ -67,7 +64,7 @@ def main():
 
             if df is not None and not df.empty:
                 # 只取最新一行的值
-                latest = df.iloc[-1] if hasattr(df, 'iloc') else None
+                latest = df.iloc[-1] if hasattr(df, "iloc") else None
                 if latest is not None:
                     all_results[name] = latest
                     n_valid = latest.notna().sum()
@@ -82,18 +79,18 @@ def main():
     # 构建输出 DataFrame
     if all_results:
         df_out = pd.DataFrame(all_results).T
-        df_out.index.name = 'factor'
+        df_out.index.name = "factor"
         df_out = df_out.reset_index()
 
         # 转换为长格式存储
         rows = []
         for _, row in df_out.iterrows():
             for col in df_out.columns:
-                if col in ('factor',):
+                if col in ("factor",):
                     continue
                 rows.append({
-                    'date': end_date,
-                    'symbol': col,
+                    "date": end_date,
+                    "symbol": col,
                     col: row[col]
                 })
 

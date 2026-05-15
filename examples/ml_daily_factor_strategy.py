@@ -294,7 +294,7 @@ def main():
     print(f"  日频 IC:      {ic_metrics['ic_mean']:.4f}")
     print(f"  日频 ICIR:    {ic_metrics['ic_ir']:.4f}")
     print(f"  日频 IC std:  {ic_metrics['ic_std']:.4f}")
-    print(f"\n  ── vectorbt 核心指标 ──")
+    print("\n  ── vectorbt 核心指标 ──")
 
     key_metrics = [
         "Total Return [%]", "Max Drawdown [%]", "Max Drawdown Duration",
@@ -321,7 +321,7 @@ def main():
     calmar = ann_ret / max_dd if max_dd > 0 else np.inf
     win_rate = float((pnl["pnl"] > 0).mean())
 
-    print(f"\n  ── 自定义验证 ──")
+    print("\n  ── 自定义验证 ──")
     print(f"    annualized_return:             {ann_ret*100:+7.2f}%")
     print(f"    sharpe_ratio:                  {sharpe:>7.2f}")
     print(f"    calmar_ratio:                  {calmar:>7.2f}")

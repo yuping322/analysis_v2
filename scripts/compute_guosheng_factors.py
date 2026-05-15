@@ -93,7 +93,7 @@ def main():
     logger.info(f"股票数量: {len(guosheng_factors)} 个因子")
 
     # 执行批量计算
-    logger.info(f"开始计算 57 个因子...")
+    logger.info("开始计算 57 个因子...")
     result = run_batch_backfill(
         start_date=start_date,
         end_date=end_date,

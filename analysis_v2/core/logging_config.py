@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import logging
 import sys
-import warnings
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 

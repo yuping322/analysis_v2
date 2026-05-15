@@ -18,14 +18,14 @@
     python scripts/data/fill_missing_symbols_v2.py --dry-run
 """
 
-import sys
-import os
 import argparse
 import logging
+import os
+import sys
 import time
 import warnings
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime, timedelta
+from datetime import datetime
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
@@ -86,8 +86,9 @@ def batch_fetch_tencent(
 ) -> dict[str, pd.DataFrame]:
     """批量从 Tencent API 获取日线数据"""
     # 需先 import data 模块以修复 py_mini_racer
-    import analysis_v2.data  # noqa: F401
     import akshare as ak
+
+    import analysis_v2.data  # noqa: F401
 
     results: dict[str, pd.DataFrame] = {}
     failed: list[str] = []
@@ -243,7 +244,7 @@ def main():
             f"[dry-run] 需处理 {len(low_dates)} 个分区, "
             f"补 {len(missing_sorted)} 个 symbol"
         )
-        print(f"\n预计操作:")
+        print("\n预计操作:")
         print(f"  Tencent API 请求: ~{len(missing_sorted)} 次")
         print(f"  预计耗时: ~{len(missing_sorted) * args.delay // 60:.0f} 分钟")
         print(f"  写入行数: ~{len(missing_sorted) * len(low_dates)} 行")
@@ -309,7 +310,7 @@ def main():
         if added > 0:
             logger.info(f"  {dt}: {len(df_existing)} → {len(df_combined)} (+{added})")
 
-    logger.info(f"\n=== 完成 ===")
+    logger.info("\n=== 完成 ===")
     logger.info(f"处理 {len(low_dates)} 个分区, 新增 {total_added} 行")
     logger.info(f"Tencent API 返回 {len(tencent_data)}/{len(missing_sorted)} symbol")
 

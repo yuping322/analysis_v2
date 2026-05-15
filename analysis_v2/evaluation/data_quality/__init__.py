@@ -14,6 +14,7 @@ Submodules:
     validation  — Scheduled validation (daily/weekly/trust-matrix)
     verify      — Cache coverage analysis + API cross validation
     coverage    — Per-table column coverage checking
+    inventory   — Cache inventory & health (table-level catalog, storage audit)
 """
 
 from __future__ import annotations
@@ -32,7 +33,9 @@ from .consistency import (
     check_historical_consistency,
     check_timeseries_correlation,
 )
-from .coverage import ALL_TABLES, TABLES, TABLES_EXTRA, check_table, report as coverage_report
+from .coverage import ALL_TABLES, TABLES, TABLES_EXTRA, check_table
+from .coverage import report as coverage_report
+from .inventory import build_inventory, run_inventory, to_markdown
 from .report import write_report_to_md, write_spot_check_report
 from .scan import print_report, scan_table
 from .scoring import (
@@ -78,19 +81,20 @@ __all__ = [
     "ALL_FIELDS",
     "ALL_TABLES",
     "ANCHOR_DATES",
-    "CacheSource",
-    "ComparisonConfig",
-    "ComparisonSummary",
-    "Discrepancy",
-    "FetchResult",
-    "FieldRule",
     "TABLES",
     "TABLES_EXTRA",
     "TABLE_DIRS",
     "TABLE_LABELS",
     "TRUST_DATA_TYPES",
     "TRUST_GRADE_MAP",
+    "CacheSource",
+    "ComparisonConfig",
+    "ComparisonSummary",
+    "Discrepancy",
+    "FetchResult",
+    "FieldRule",
     "available_sources",
+    "build_inventory",
     "check_historical_consistency",
     "check_source_warnings",
     "check_table",
@@ -112,6 +116,7 @@ __all__ = [
     "print_report",
     "print_summary",
     "run_compare",
+    "run_inventory",
     "run_spot_check",
     "run_validation",
     "run_verify_data_quality",
@@ -127,6 +132,7 @@ __all__ = [
     "spot_check_index_coverage",
     "spot_check_timeseries_completeness",
     "spot_check_valuation",
+    "to_markdown",
     "write_report_to_md",
     "write_spot_check_report",
 ]

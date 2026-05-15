@@ -6,15 +6,16 @@ Output: data_cache/temp/macro_factors/YYYY/YYYY-MM-DD/macro_factors.parquet
 """
 
 from __future__ import annotations
+
 import sys
 from pathlib import Path
-import pandas as pd
+
 import numpy as np
+import pandas as pd
 
 PROJECT_ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from analysis_v2.core.config import INDICES
 
 INPUT_DIR = PROJECT_ROOT / "data_cache" / "temp" / "macro_factors"
 OUTPUT_DIR = PROJECT_ROOT / "data_cache" / "temp" / "macro_factors"

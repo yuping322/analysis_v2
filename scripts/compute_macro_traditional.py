@@ -7,12 +7,12 @@ Handles storage data quirks: narrow format, NaN values, Chinese column names.
 """
 
 from __future__ import annotations
+
+import logging
 import sys
 from pathlib import Path
-import logging
 
 import pandas as pd
-import numpy as np
 
 PROJECT_ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
@@ -350,7 +350,7 @@ def main():
             pure = pd.DataFrame(rebuilt, index=trading_days)
         pure.index.name = "date"
 
-    # Now filter for 2023+ 
+    # Now filter for 2023+
     pure = pure[pure.index >= "2010-01-01"]
 
     logger.info("\nCombined pure macro: %d factors x %d dates", len(pure.columns), len(pure))

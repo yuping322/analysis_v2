@@ -284,7 +284,9 @@ def _discover_common_dates() -> list[str]:
 def _build_mapping_pairs():
     """Build A <-> B factor name mapping pairs from factor_mapping.py + known aliases."""
     try:
-        from analysis_factors.factor_mapping import ALL_MAPPINGS  # type: ignore[import-untyped]
+        from analysis_factors.factor_mapping import (
+            ALL_MAPPINGS,  # type: ignore[import-untyped]
+        )
     except ImportError:
         logger.warning(
             "analysis_factors.factor_mapping not available, using direct matching only"

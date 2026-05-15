@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import argparse
 import logging
-import os
 import sys
 import time
 from pathlib import Path
@@ -26,6 +25,7 @@ PROJECT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT))
 
 import importlib.util
+
 _ic_core_spec = importlib.util.spec_from_file_location(
     "ic_core", PROJECT / "analysis_v2" / "core" / "ic_core.py"
 )
@@ -565,7 +565,7 @@ def _compute_and_save_correlation(
             "High correlation pairs saved to %s (%d pairs)", pairs_path, len(high_pairs)
         )
 
-        print(f"\n=== Top 20 High-Correlation Pairs (|corr| > 0.7) ===")
+        print("\n=== Top 20 High-Correlation Pairs (|corr| > 0.7) ===")
         for f1, f2, c in high_pairs[:20]:
             print(f"  {f1:40s} ↔ {f2:40s}  corr={c:+.4f}")
     else:
@@ -686,7 +686,7 @@ def main() -> int:
                     len(high_pairs),
                 )
 
-                print(f"\n=== Top 20 High-Correlation Pairs (|corr| > 0.7) ===")
+                print("\n=== Top 20 High-Correlation Pairs (|corr| > 0.7) ===")
                 for f1, f2, c in high_pairs[:20]:
                     print(f"  {f1:40s} ↔ {f2:40s}  corr={c:+.4f}")
 

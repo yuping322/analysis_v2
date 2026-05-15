@@ -5,13 +5,13 @@
 """
 
 import warnings
+
 warnings.filterwarnings("ignore")
 
-import sys
-import os
-import time
 import logging
-from datetime import datetime
+import os
+import sys
+import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
@@ -49,7 +49,7 @@ def main():
 
     elapsed = time.time() - start_time
 
-    logger.info(f"完成!")
+    logger.info("完成!")
     logger.info(f"处理: {result.get('processed', 0)}")
     logger.info(f"跳过: {result.get('skipped', 0)}")
     logger.info(f"失败: {result.get('failed', 0)}")

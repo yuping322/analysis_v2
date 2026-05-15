@@ -40,16 +40,21 @@ def compute_batch_factor(
     if end_date is None:
         return None
 
+    from .computer import _BATCH_COMPUTABLE_FACTORS
+
     # 解析 canonical 名
     try:
         factor = FactorRegistry.get(name)
         canonical = factor.name
     except ValueError:
-        return None
+        # 商业别名（如 VOL5、MA5）可能未在 FactorRegistry 中注册，
+        # 但直接是 _BATCH_COMPUTABLE_FACTORS 中的条目
+        if name in _BATCH_COMPUTABLE_FACTORS:
+            canonical = name
+        else:
+            return None
 
     # 只在 _BATCH_COMPUTABLE_FACTORS 中才走 batch 分发
-    from .computer import _BATCH_COMPUTABLE_FACTORS
-
     if canonical not in _BATCH_COMPUTABLE_FACTORS and name not in _BATCH_COMPUTABLE_FACTORS:
         return None
 

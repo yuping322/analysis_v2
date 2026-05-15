@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import gc
 import time
+
 import numpy as np
 import pandas as pd
+
 
 def bench(name, func, *args, n_runs=5, **kwargs):
     gc.collect()
@@ -48,8 +50,8 @@ def bench_ic():
         columns=factor.columns,
     )
 
-    from analysis_v2.core.ic_core import cross_sectional_ic
     from analysis_v2.core._ic_kernels import cross_sectional_ic_fast
+    from analysis_v2.core.ic_core import cross_sectional_ic
 
     _, orig = bench("scipy loop", cross_sectional_ic, factor, returns, min_stocks=10)
     _, fast = bench("numba kernel", cross_sectional_ic_fast, factor, returns, min_stocks=10)

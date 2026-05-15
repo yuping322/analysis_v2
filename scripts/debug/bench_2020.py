@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 import logging
-import sys
 import time
 from pathlib import Path
 
@@ -25,7 +24,6 @@ OUTPUT_YEAR_DIR.mkdir(parents=True, exist_ok=True)
 
 # 交易日列表（只取2020年）
 import duckdb
-import pandas as pd
 
 base = str(Path(DATA_DIR) / "daily" / "stock_daily")
 con = duckdb.connect()
