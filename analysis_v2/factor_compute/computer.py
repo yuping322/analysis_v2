@@ -633,7 +633,8 @@ class FactorComputer:
             adjust: 复权类型 ("qfq"/"hfq"/"none")，None 则使用 config 默认值
         """
         # 确保所有因子模块都已注册
-        from .config import BATCH_ADJUST, POSTPROCESS, get_dynamic_factors
+        from ..factors.base import get_dynamic_factors
+        from .config import BATCH_ADJUST, POSTPROCESS
 
         self._qlib_loaded = False
 

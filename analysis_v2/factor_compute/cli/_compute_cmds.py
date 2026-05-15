@@ -67,8 +67,11 @@ def _run_compute_impl(
 
         if isolate:
             result = compute_isolated(
-                dates, symbols_resolved, force=force,
-                data_dir=data_dir, hot_update=hot_update,
+                dates,
+                symbols_resolved,
+                force=force,
+                data_dir=data_dir,
+                hot_update=hot_update,
             )
         elif fast:
             result = compute_batch_fast(dates, symbols_resolved)
@@ -76,8 +79,11 @@ def _run_compute_impl(
             success = 0
             for dt in dates:
                 res = compute_factors(
-                    dt, symbols_resolved, force=force,
-                    data_dir=data_dir, hot_update=hot_update,
+                    dt,
+                    symbols_resolved,
+                    force=force,
+                    data_dir=data_dir,
+                    hot_update=hot_update,
                     retries=retries,
                 )
                 if res["status"] == "success":
@@ -124,12 +130,17 @@ def _cmd_compute(args: argparse.Namespace) -> int:
         return 0
 
     return _run_compute_impl(
-        date=args.date, start=args.start, end=args.end,
-        symbols=args.symbols, scope=args.scope,
+        date=args.date,
+        start=args.start,
+        end=args.end,
+        symbols=args.symbols,
+        scope=args.scope,
         isolate=getattr(args, "isolate", False),
         fast=getattr(args, "fast", False),
-        force=args.force, hot_update=args.hot_update,
-        retries=args.retries, data_dir=args.data_dir,
+        force=args.force,
+        hot_update=args.hot_update,
+        retries=args.retries,
+        data_dir=args.data_dir,
     )
 
 
@@ -196,10 +207,14 @@ def _cmd_recompute(args: argparse.Namespace) -> int:
         return 0
 
     return _run_recompute_impl(
-        start_date=args.start_date, end_date=args.end_date,
-        workers=args.workers, force=args.force,
-        min_days=args.min_days, symbols=args.symbols,
-        limit_dates=args.limit_dates, skip_alpha=args.skip_alpha,
+        start_date=args.start_date,
+        end_date=args.end_date,
+        workers=args.workers,
+        force=args.force,
+        min_days=args.min_days,
+        symbols=args.symbols,
+        limit_dates=args.limit_dates,
+        skip_alpha=args.skip_alpha,
         max_symbols=args.max_symbols,
     )
 
@@ -219,11 +234,15 @@ def _run_pool_impl(
     try:
         from analysis_v2.evaluation.pool import run_factor_pool
     except ImportError as e:
-        print(f"Error: factor_compute.pool module not available: {e}")
+        print(f"Error: evaluation.pool module not available: {e}")
         return 1
 
     result = run_factor_pool(
-        cache_dir, start, end, min_dates, min_stocks,
+        cache_dir,
+        start,
+        end,
+        min_dates,
+        min_stocks,
         output_dir=output_dir,
     )
     print(f"\nFactor pool done: {len(result)} factors evaluated")
@@ -254,8 +273,11 @@ def _cmd_pool(args: argparse.Namespace) -> int:
         return 0
 
     return _run_pool_impl(
-        cache_dir=args.cache_dir, start=args.start, end=args.end,
-        min_dates=args.min_dates, min_stocks=args.min_stocks,
+        cache_dir=args.cache_dir,
+        start=args.start,
+        end=args.end,
+        min_dates=args.min_dates,
+        min_stocks=args.min_stocks,
         output_dir=args.output_dir,
     )
 
@@ -279,7 +301,12 @@ def _run_composite_impl(
         return 1
 
     run_composite_research(
-        cache_dir, start, end, icir_threshold, corr_threshold, max_k=max_factors,
+        cache_dir,
+        start,
+        end,
+        icir_threshold,
+        corr_threshold,
+        max_k=max_factors,
     )
     print("\nComposite research complete.")
     return 0
@@ -307,8 +334,11 @@ def _cmd_composite(args: argparse.Namespace) -> int:
         return 0
 
     return _run_composite_impl(
-        cache_dir=args.cache_dir, start=args.start, end=args.end,
-        icir_threshold=args.icir_threshold, corr_threshold=args.corr_threshold,
+        cache_dir=args.cache_dir,
+        start=args.start,
+        end=args.end,
+        icir_threshold=args.icir_threshold,
+        corr_threshold=args.corr_threshold,
         max_factors=args.max_factors,
     )
 
@@ -407,8 +437,12 @@ def register(sub: argparse._SubParsersAction) -> None:
     pcr.add_argument("--force", action="store_true")
     pcr.add_argument("--hot-update", action="store_true")
     pcr.add_argument("--retries", type=int, default=0, help="失败重试次数 (0=不重试)")
-    pcr.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
-    pcr.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
+    pcr.add_argument(
+        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
+    )
+    pcr.add_argument(
+        "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
+    )
     pcr.set_defaults(handler=_cmd_compute)
 
     # ── recompute ────────────────────────────────────────────
@@ -422,8 +456,12 @@ def register(sub: argparse._SubParsersAction) -> None:
     pcrr.add_argument("--limit-dates", type=int, default=0)
     pcrr.add_argument("--skip-alpha", action="store_true")
     pcrr.add_argument("--max-symbols", type=int, default=0)
-    pcrr.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
-    pcrr.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
+    pcrr.add_argument(
+        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
+    )
+    pcrr.add_argument(
+        "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
+    )
     pcrr.set_defaults(handler=_cmd_recompute)
 
     # ── pool ─────────────────────────────────────────────────
@@ -433,9 +471,17 @@ def register(sub: argparse._SubParsersAction) -> None:
     pcp.add_argument("--end", default="2026-04-30")
     pcp.add_argument("--min-dates", type=int, default=20)
     pcp.add_argument("--min-stocks", type=int, default=50)
-    pcp.add_argument("--output-dir", type=str, help="输出目录（默认 data_cache/temp/evaluation/factor_pool_scan/）")
-    pcp.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
-    pcp.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
+    pcp.add_argument(
+        "--output-dir",
+        type=str,
+        help="输出目录（默认 data_cache/temp/evaluation/factor_pool_scan/）",
+    )
+    pcp.add_argument(
+        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
+    )
+    pcp.add_argument(
+        "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
+    )
     pcp.set_defaults(handler=_cmd_pool)
 
     # ── composite ────────────────────────────────────────────
@@ -446,8 +492,12 @@ def register(sub: argparse._SubParsersAction) -> None:
     pcc.add_argument("--icir-threshold", type=float, default=0.1)
     pcc.add_argument("--corr-threshold", type=float, default=0.5)
     pcc.add_argument("--max-factors", type=int, default=30)
-    pcc.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
-    pcc.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
+    pcc.add_argument(
+        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
+    )
+    pcc.add_argument(
+        "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
+    )
     pcc.set_defaults(handler=_cmd_composite)
 
     # ── backfill ─────────────────────────────────────────────
@@ -504,9 +554,15 @@ def register(sub: argparse._SubParsersAction) -> None:
         default=None,
         help="跳过指定的因子，逗号分隔（如 mom_1y,return_max_1m）",
     )
-    pcb.add_argument("--force", action="store_true", help="强制重新计算（覆盖已有数据）")
-    pcb.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
-    pcb.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
+    pcb.add_argument(
+        "--force", action="store_true", help="强制重新计算（覆盖已有数据）"
+    )
+    pcb.add_argument(
+        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
+    )
+    pcb.add_argument(
+        "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
+    )
     from ._backfill_cmds import _cmd_backfill_dispatch
 
     pcb.set_defaults(handler=_cmd_backfill_dispatch)

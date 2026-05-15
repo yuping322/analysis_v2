@@ -539,7 +539,7 @@ def run_api_monitoring_check() -> str:
     data completeness, and value sanity.
     """
     from analysis_v2.data import _ensure_initialized
-    from analysis_v2.factor_compute.config import get_dynamic_factors
+    from analysis_v2.factors.base import get_dynamic_factors
     from analysis_v2.factors import FactorAPI
 
     _ensure_initialized()

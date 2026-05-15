@@ -72,7 +72,7 @@ print("2. EXACT LINE CHANGES NEEDED IN EACH FILE")
 print("=" * 70)
 
 print("""
-FILE: /Users/fengzhi/Downloads/git2/analysis_v2/analysis_v2/factor_compute/commercial_compare.py
+FILE: /Users/fengzhi/Downloads/git2/analysis_v2/analysis_v2/evaluation/commercial_compare.py
 --------------------------------------------------------------------------------
 Lines 235-239 (CURRENT - BROKEN):
     # VROC
@@ -174,7 +174,7 @@ print("=" * 70)
 print("""
 3 files need changes:
 
-1. commercial_compare.py line 237:
+1. evaluation/commercial_compare.py line 237:
    x.shift(ww)  -->  x.shift(ww-1)
 
 2. computer.py line 718:

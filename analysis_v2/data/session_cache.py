@@ -251,7 +251,7 @@ class SessionDataSource:
     ) -> pd.DataFrame:
         """Load stock_daily with fallback: try date-partitioned first,
         then scan all parquet files if no partitions found."""
-        _daily_cols = DAILY_COLS + ["vol"]  # 兼容 vol 列名
+        _daily_cols = DAILY_COLS
         try:
             df = self._engine.batch_load(
                 table="daily/stock_daily",

@@ -8,8 +8,8 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-# Shared helpers from factor_compute/cli/_utils.py
-from analysis_v2.factor_compute.cli._utils import (
+# Shared helpers
+from analysis_v2.core.cli_utils import (
     _display_width,
     _print_table,
     _to_human,
@@ -17,6 +17,10 @@ from analysis_v2.factor_compute.cli._utils import (
     get_cache_status,
     list_available_factors,
     list_categories,
+    read_cached_factors,
+    read_cached_range,
+    read_single_factor,
+    read_factors_by_api,
 )
 
 # ═══ list ══════════════════════════════════════════════════
@@ -85,21 +89,14 @@ def _cmd_cache(args: argparse.Namespace) -> int:
                 print("No cached data")
                 return 0
             if args.json:
-                from analysis_v2.factor_compute.cli._utils import read_cached_factors
+                pass
             else:
-                from analysis_v2.factor_compute.cli._utils import read_cached_factors
-
                 print(
                     f"\nCache: {FACTOR_CACHE_DIR}  Dates: {len(df)}  "
                     f"Range: {df.iloc[0]['date']} ~ {df.iloc[-1]['date']}"
                 )
                 _print_table(df)
             return 0
-
-        from analysis_v2.factor_compute.cli._utils import (
-            read_cached_factors,
-            read_cached_range,
-        )
 
         symbols = [s.strip() for s in args.symbols.split(",")] if args.symbols else None
         factors = [f.strip() for f in args.factors.split(",")] if args.factors else None
@@ -130,7 +127,6 @@ def _cmd_cache(args: argparse.Namespace) -> int:
 
 def _cmd_series(args: argparse.Namespace) -> int:
     from analysis_v2.data.router import set_default_timeout
-    from analysis_v2.factor_compute.cli._utils import read_single_factor
 
     if hasattr(args, "timeout") and args.timeout:
         set_default_timeout(float(args.timeout))
@@ -146,8 +142,6 @@ def _cmd_series(args: argparse.Namespace) -> int:
 
 
 def _cmd_api(args: argparse.Namespace) -> int:
-    from analysis_v2.factor_compute.cli._utils import read_factors_by_api
-
     symbols = [s.strip() for s in args.symbols.split(",")]
     factors = [f.strip() for f in args.factors.split(",")]
     if not symbols or not factors:

@@ -641,20 +641,7 @@ class FactorRegistry:
     ) -> pd.DataFrame:
         """
         批量计算指定因子
-
-        对 _BATCH_COMPUTABLE_FACTORS 中的技术因子，自动走 batch 向量化路径，
-        确保与 FactorComputer.compute() 数值一致。
         """
-        # 尝试 batch 分发（延迟导入避免循环依赖）
-        try:
-            from ..factor_compute._batch_dispatch import compute_batch_factor
-
-            result = compute_batch_factor(name, symbols, end_date, **kwargs)
-            if result is not None:
-                return result
-        except Exception:
-            pass  # fallback to individual path
-
         factor = cls.get(name)
         if factor is None:
             raise ValueError(f"Unknown factor: {name}")
@@ -777,6 +764,30 @@ class FactorRegistry:
         with cls._lock:
             cls.__factors.clear()
             cls.__aliases.clear()
+
+
+def get_dynamic_factors(exclude_categories: list[str] | None = None) -> list:
+    """运行时动态获取所有因子（包括 import 后注册的冠军因子）。
+
+    与静态列表（import 时快照）不同，此函数每次调用都会重新查询
+    FactorRegistry，因此包含运行时注册的冠军因子。
+    """
+    exclude = set(exclude_categories or [])
+    result = []
+    for f in FactorRegistry.list_factors():
+        try:
+            instance = FactorRegistry.get(f)
+            if instance is not None and instance.category not in exclude:
+                result.append(f)
+        except ValueError:
+            continue
+    return [
+        f
+        for f in result
+        if not f.startswith("ai_")
+        and not f.startswith("qlib_alpha")
+        and not f.startswith("alpha")
+    ]
 
 
 def compute_factor(

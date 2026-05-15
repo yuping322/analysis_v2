@@ -104,16 +104,31 @@ def _run_impl(config: BatchConfig, result: BatchResult) -> None:
     # 交易日
     dates = resolve_trading_dates(data_dir, config.start_date, config.end_date)
     if not dates:
-        # 非交易日退避：尝试将 start_date 解析到最近交易日
-        resolved = _resolve_trading_day(config.start_date)
-        if resolved != config.start_date:
-            logger.info("%s is not a trading day, trying resolved date %s", config.start_date, resolved)
-            dates = resolve_trading_dates(data_dir, resolved, config.end_date)
+        # 非交易日退避：回退到最近交易日
+        resolved_start = _resolve_trading_day(config.start_date)
+        resolved_end = _resolve_trading_day(config.end_date)
+        if resolved_start != config.start_date or resolved_end != config.end_date:
+            logger.info(
+                "No trading dates in %s ~ %s, fallback to %s ~ %s",
+                config.start_date, config.end_date, resolved_start, resolved_end,
+            )
+            config.start_date = resolved_start
+            config.end_date = resolved_end
+            dates = resolve_trading_dates(data_dir, resolved_start, resolved_end)
     if not dates:
-        logger.warning("No trading dates found in range %s ~ %s", config.start_date, config.end_date)
+        logger.warning(
+            "No trading dates found in range %s ~ %s",
+            config.start_date,
+            config.end_date,
+        )
         result.status = "error"
         result.dates_total = 0
         return
+
+    # 非交易日退避到最近交易日（保险兜底）
+    unresolved_dates = [_resolve_trading_day(d) for d in dates]
+    dates = sorted(set(unresolved_dates))
+    result.dates_total = len(dates)
 
     # 因子分类
     all_factors = _resolve_factors(config)
@@ -125,9 +140,38 @@ def _run_impl(config: BatchConfig, result: BatchResult) -> None:
     # 未知 category 校验
     _check_unknown_categories(file_groups)
 
+    # ── Phase 0a: 自动探测 — 损坏 parquet / 全 NaN 列 ──
+    corrupted_count = 0
+    if not config.force:
+        all_nan_cols: set = set()
+        for d in dates:
+            _, nan_cols, is_corrupted = _get_existing_cols(d, output_dir)
+            all_nan_cols.update(nan_cols)
+            if is_corrupted:
+                corrupted_count += 1
+        n_nan = len(all_nan_cols)
+        if corrupted_count:
+            logger.warning(
+                "Phase 0: %d corrupted parquet files renamed, will be recomputed",
+                corrupted_count,
+            )
+        if n_nan:
+            result.dates_nan_refilled = n_nan
+            logger.info(
+                "Phase 0: %d all-NaN columns detected across dates, will be refilled",
+                n_nan,
+            )
+
     logger.info(
-        "Phase 0 done: %d dates, %d batch factors, %d individual factors (%.1fs)",
-        len(dates), len(batch_factors), result.factors_individual, time.time() - t0,
+        "Phase 0 done: %d dates, %d batch factors, %d individual factors (%.1fs)%s%s",
+        len(dates),
+        len(batch_factors),
+        result.factors_individual,
+        time.time() - t0,
+        f", {corrupted_count} corrupted" if corrupted_count else "",
+        f", {result.dates_nan_refilled} all-NaN cols"
+        if result.dates_nan_refilled
+        else "",
     )
     result.phase_timings["phase0_init"] = time.time() - t0
 
@@ -136,47 +180,66 @@ def _run_impl(config: BatchConfig, result: BatchResult) -> None:
     # ── Phase 1: 路径 A — 向量化因子 ──
     t1 = time.time()
     if batch_factors:
-        _phase1_batch(config, batch_factors, dates, result, data_dir, output_dir, processed_dates)
-    result.phase_timings["phase1_batch"] = time.time() - t1
+        _phase1_batch(
+            config, batch_factors, dates, result, data_dir, output_dir, processed_dates
+        )
+    phase1_elapsed = time.time() - t1
+    result.phase_timings["phase1_batch"] = phase1_elapsed
+    logger.info("Phase 1 done: %.1fs", phase1_elapsed)
     gc.collect()
 
     # ── Phase 2: 路径 B — 逐文件组逐日期 ──
     t2 = time.time()
     if file_groups:
-        _phase2_individual(config, file_groups, dates, result, output_dir, processed_dates)
-    result.phase_timings["phase2_individual"] = time.time() - t2
+        _phase2_individual(
+            config, file_groups, dates, result, output_dir, processed_dates
+        )
+    phase2_elapsed = time.time() - t2
+    result.phase_timings["phase2_individual"] = phase2_elapsed
+    logger.info("Phase 2 done: %.1fs", phase2_elapsed)
     gc.collect()
 
     # ── Phase 3: raw_ 展开 + 表达式因子 ──
     t3 = time.time()
     _phase3_raw_and_expr(config, dates, result, output_dir)
-    result.phase_timings["phase3_raw_expr"] = time.time() - t3
+    phase3_elapsed = time.time() - t3
+    result.phase_timings["phase3_raw_expr"] = phase3_elapsed
+    logger.info("Phase 3 done: %.1fs", phase3_elapsed)
     gc.collect()
 
     # ── Phase 3b: Size 衍生因子正交化 ──
     t3b = time.time()
     _compute_size_derived_factors(config, dates, result, output_dir)
-    result.phase_timings["phase3b_size_derived"] = time.time() - t3b
+    phase3b_elapsed = time.time() - t3b
+    result.phase_timings["phase3b_size_derived"] = phase3b_elapsed
+    logger.info("Phase 3b done: %.1fs", phase3b_elapsed)
     gc.collect()
 
     # ── Phase 4: 最终归一化 & 写入 ──
     t4 = time.time()
     _phase4_normalize_write(config, dates, result, output_dir)
-    result.phase_timings["phase4_normalize"] = time.time() - t4
+    phase4_elapsed = time.time() - t4
+    result.phase_timings["phase4_normalize"] = phase4_elapsed
+    logger.info("Phase 4 done: %.1fs", phase4_elapsed)
 
     # ── Phase 5: 后处理 (winsorize / demean) ──
     t5 = time.time()
     if config.postprocess:
         _apply_postprocess(config, dates, output_dir)
-    result.phase_timings["phase5_postprocess"] = time.time() - t5
+    phase5_elapsed = time.time() - t5
+    result.phase_timings["phase5_postprocess"] = phase5_elapsed
+    logger.info("Phase 5 done: %.1fs", phase5_elapsed)
 
     result.dates_processed = len(processed_dates)
     result.peak_memory_mb = _get_peak_memory_mb()
     result.status = "ok" if not result.errors else "partial"
     logger.info(
         "Pipeline done: status=%s, %d/%d dates, %d errors in %.1fs",
-        result.status, result.dates_processed, result.dates_total,
-        len(result.errors), result.elapsed_seconds,
+        result.status,
+        result.dates_processed,
+        result.dates_total,
+        len(result.errors),
+        result.elapsed_seconds,
     )
 
 
@@ -187,9 +250,7 @@ def _validate_config(config: BatchConfig) -> None:
     if not config.start_date or not config.end_date:
         raise ValueError("start_date and end_date are required")
     if config.start_date > config.end_date:
-        raise ValueError(
-            f"start_date {config.start_date} > end_date {config.end_date}"
-        )
+        raise ValueError(f"start_date {config.start_date} > end_date {config.end_date}")
 
     # Symbol 校验：过滤掉 market_data 中不存在的 symbol
     data_dir = str(config.data_dir or _cfg.DEFAULT_DATA_DIR)
@@ -199,7 +260,8 @@ def _validate_config(config: BatchConfig) -> None:
     if len(valid) < len(config.symbols):
         logger.info(
             "Filtered %d invalid symbols: %d remain",
-            len(config.symbols) - len(valid), len(valid),
+            len(config.symbols) - len(valid),
+            len(valid),
         )
         config.symbols[:] = valid
 
@@ -213,13 +275,14 @@ def _filter_valid_symbols(symbols: list[str], data_dir: str) -> list[str]:
         return symbols  # 无法验证时放行
 
     import duckdb
+
     con = duckdb.connect(":memory:")
     try:
         result = con.execute(
             f"""
             SELECT DISTINCT symbol
-            FROM read_parquet({data_dir + '/**/data.parquet'!r}, union_by_name=true, hive_partitioning=true)
-            WHERE symbol IN ({', '.join(repr(s) for s in symbols)})
+            FROM read_parquet({data_dir + "/**/data.parquet"!r}, union_by_name=true, hive_partitioning=true)
+            WHERE symbol IN ({", ".join(repr(s) for s in symbols)})
             """
         ).fetchall()
         valid = {str(row[0]) for row in result}
@@ -234,6 +297,7 @@ def _resolve_trading_day(date: str) -> str:
     """非交易日退避到前一交易日。"""
     try:
         from ..data.abstract_data_source import DataSourceContext
+
         ds = DataSourceContext.get_data_source()
         if ds is None:
             return date
@@ -261,10 +325,7 @@ def _resolve_factors(config: BatchConfig) -> list[str]:
 
         factors = FactorRegistry.list_factors()
         exclude = set(config.exclude_categories or ())
-        factors = [
-            f for f in factors
-            if _get_category(f) not in exclude
-        ]
+        factors = [f for f in factors if _get_category(f) not in exclude]
 
     if config.categories:
         cat_set = set(config.categories)
@@ -277,6 +338,7 @@ def _get_category(name: str) -> str | None:
     """获取因子的 category。"""
     try:
         from ..factors import FactorRegistry
+
         return FactorRegistry.get(name).category
     except Exception:
         return None
@@ -329,8 +391,9 @@ def _phase1_batch(
     import datetime
 
     lookback = config.lookback_days
-    min_date = (datetime.datetime.strptime(dates[0], "%Y-%m-%d")
-                - datetime.timedelta(days=int(lookback * 1.5)))
+    min_date = datetime.datetime.strptime(dates[0], "%Y-%m-%d") - datetime.timedelta(
+        days=int(lookback * 1.5)
+    )
     load_start = min_date.strftime("%Y-%m-%d")
     load_end = dates[-1]
 
@@ -359,11 +422,15 @@ def _phase1_batch(
     if missing_symbols:
         logger.warning(
             "Phase 1: %d/%d symbols missing from OHLCV data: %s...",
-            len(missing_symbols), len(config.symbols), missing_symbols[:5],
+            len(missing_symbols),
+            len(config.symbols),
+            missing_symbols[:5],
         )
 
     # 计算 batch 因子
-    batch_df, batch_errors = compute_batch_factors(daily, batch_factors, hfq_daily=hfq_daily)
+    batch_df, batch_errors = compute_batch_factors(
+        daily, batch_factors, hfq_daily=hfq_daily
+    )
     for group_name, err_msg in batch_errors:
         result.errors.append(f"[Phase 1] Group '{group_name}': {err_msg}")
 
@@ -373,20 +440,37 @@ def _phase1_batch(
 
     # 逐日期切片写入（列级增量：已有列保留，只追加新列）
     batch_df["date_str"] = batch_df["date"].astype(str)
-    for date in dates:
+    for i, date in enumerate(dates):
+        t_date = time.time()
         day_df = batch_df[batch_df["date_str"] == date].copy()
         if day_df.empty:
+            logger.info("Phase 1: %s skipped (no data)", date)
             continue
 
         day_df = day_df.drop(columns=["date_str"], errors="ignore")
         day_df = normalize_output(day_df)
 
         _write_factors_incremental(
-            day_df, date, "factors", config.force, result, output_dir,
+            day_df,
+            date,
+            "factors",
+            config.force,
+            result,
+            output_dir,
         )
         processed_dates.add(date)
+        logger.info(
+            "Phase 1: %s written %d rows (%.1fs) [%d/%d]",
+            date,
+            len(day_df),
+            time.time() - t_date,
+            i + 1,
+            len(dates),
+        )
 
-    logger.info("Phase 1 done: %d dates x %d batch factors", len(dates), len(batch_factors))
+    logger.info(
+        "Phase 1 done: %d dates x %d batch factors", len(dates), len(batch_factors)
+    )
 
 
 def _load_ohlcv(
@@ -405,12 +489,13 @@ def _load_ohlcv(
         return pd.DataFrame()
 
     import duckdb
+
     con = duckdb.connect(":memory:")
     try:
         symbol_list = ", ".join(repr(s) for s in symbols)
         query = f"""
             SELECT date, symbol, open, high, low, close, volume, amount
-            FROM read_parquet({data_dir + '/*/data.parquet'!r}, union_by_name=true, hive_partitioning=true)
+            FROM read_parquet({data_dir + "/*/data.parquet"!r}, union_by_name=true, hive_partitioning=true)
             WHERE symbol IN ({symbol_list})
               AND date BETWEEN '{start}' AND '{end}'
             ORDER BY symbol, date
@@ -442,7 +527,9 @@ def _phase2_individual(
     from ..factors import FactorRegistry
 
     for fg_name, fg_factors in file_groups.items():
-        logger.info("Phase 2: computing file group '%s' (%d factors)", fg_name, len(fg_factors))
+        logger.info(
+            "Phase 2: computing file group '%s' (%d factors)", fg_name, len(fg_factors)
+        )
         fg_start = time.time()
         fg_ok = 0
         fg_fail = 0
@@ -455,7 +542,9 @@ def _phase2_individual(
 
             futures = {}
             for d in dates:
-                future = submit_fn(ex, config, fg_factors, fg_name, d, output_dir, result)
+                future = submit_fn(
+                    ex, config, fg_factors, fg_name, d, output_dir, result
+                )
                 futures[future] = d
 
             for future in as_completed(futures):
@@ -469,16 +558,22 @@ def _phase2_individual(
                     result.dates_failed += 1
 
         elapsed = time.time() - fg_start
-        result.category_results.append({
-            "category": fg_name,
-            "dates": len(dates),
-            "ok": fg_ok,
-            "fail": fg_fail,
-            "elapsed": round(elapsed, 1),
-        })
+        result.category_results.append(
+            {
+                "category": fg_name,
+                "dates": len(dates),
+                "ok": fg_ok,
+                "fail": fg_fail,
+                "elapsed": round(elapsed, 1),
+            }
+        )
         logger.info(
             "File group '%s' done: %d/%d ok, %d fail (%.1fs)",
-            fg_name, fg_ok, len(dates), fg_fail, elapsed,
+            fg_name,
+            fg_ok,
+            len(dates),
+            fg_fail,
+            elapsed,
         )
 
 
@@ -495,6 +590,7 @@ def _submit_normal(
     from ..factors import FactorRegistry
 
     def compute_one_date(date: str):
+        t0 = time.time()
         last_err = None
         for attempt in range(max(1, config.retries + 1)):
             try:
@@ -502,20 +598,37 @@ def _submit_normal(
                     gc.collect()
 
                 # 增量计算：跳过已有完整数据的因子
-                factors_to_compute = _filter_existing_factors(fg_factors, date, fg_name, output_dir)
+                factors_to_compute = _filter_existing_factors(
+                    fg_factors, date, fg_name, output_dir
+                )
                 if not factors_to_compute:
+                    logger.info("Phase 2: %s %s skipped (all exist)", fg_name, date)
                     return date, "ok", None
 
                 ds = _create_session_ds(config.symbols, date)
                 res = FactorRegistry.compute_factors_batch(
-                    factors_to_compute, config.symbols, date,
+                    factors_to_compute,
+                    config.symbols,
+                    date,
                 )
                 merged = _merge_results(res, date, config.symbols)
                 _write_factors(merged, date, fg_name, config.force, result, output_dir)
+                elapsed = time.time() - t0
+                logger.info(
+                    "Phase 2: %s %s done (%d factors, %.1fs)",
+                    fg_name,
+                    date,
+                    len(factors_to_compute),
+                    elapsed,
+                )
                 return date, "ok", None
             except Exception as e:
                 last_err = str(e)
                 continue
+        elapsed = time.time() - t0
+        logger.error(
+            "Phase 2: %s %s FAILED (%.1fs) - %s", fg_name, date, elapsed, last_err
+        )
         return date, "fail", last_err
 
     return executor.submit(compute_one_date, date)
@@ -550,27 +663,56 @@ def _submit_isolated(
             ds = SessionDataSource(get_data_source(), symbols, end_date=date)
             res = FactorRegistry.compute_factors_batch(factors, symbols, date)
             merged = _merge_results(res, date, symbols)
-            _write_factors(merged, date, fg_name, force, result=None, output_dir=output_dir)
+            _write_factors(
+                merged, date, fg_name, force, result=None, output_dir=output_dir
+            )
             return date, "ok", None
         except Exception as e:
             return date, "fail", str(e)
 
+    t0 = time.time()
     ctx = _mp.get_context("spawn")
     q = ctx.Queue()
     p = ctx.Process(
-        target=lambda q: q.put(_isolated_worker(
-            config.symbols, fg_factors, date, fg_name, output_dir, config.force,
-        )),
+        target=lambda q: q.put(
+            _isolated_worker(
+                config.symbols,
+                fg_factors,
+                date,
+                fg_name,
+                output_dir,
+                config.force,
+            )
+        ),
         args=(q,),
     )
     p.start()
     p.join(timeout=600)
+    elapsed = time.time() - t0
     if p.is_alive():
         p.kill()
         p.join()
+        logger.error("Phase 2: %s %s TIMEOUT (%.1fs)", fg_name, date, elapsed)
         future = executor.submit(lambda: (date, "fail", "Isolated process timeout"))
     else:
         date_res = q.get()
+        status = date_res[1]
+        if status == "ok":
+            logger.info(
+                "Phase 2: %s %s done (%d factors, %.1fs) [isolated]",
+                fg_name,
+                date,
+                len(fg_factors),
+                elapsed,
+            )
+        else:
+            logger.error(
+                "Phase 2: %s %s FAILED (%.1fs) - %s [isolated]",
+                fg_name,
+                date,
+                elapsed,
+                date_res[2],
+            )
         future = executor.submit(lambda: date_res)
 
     return future
@@ -580,6 +722,7 @@ def _create_session_ds(symbols: list[str], date: str):
     """创建按日期加载的 SessionDataSource。"""
     from ..data import get_data_source
     from ..data.session_cache import SessionDataSource
+
     base_ds = get_data_source()
     return SessionDataSource(base_ds, symbols, end_date=date)
 
@@ -652,12 +795,17 @@ def _phase3_raw_and_expr(
 
     # 收集所有日期需计算的表达式因子
     exprs = _get_expr_factors(config)
+    if not exprs:
+        logger.info("Phase 3: no expression factors, skipped")
+        return
 
     # 批量展开 raw_ 列
     raw_results = batch_format_raw_data(dates, config.symbols)
     for date, raw_df in raw_results.items():
         result.factors_raw += len(raw_df.columns) - 2  # minus date/symbol
-        _write_factors(raw_df, date, "raw", force=False, result=None, output_dir=output_dir)
+        _write_factors(
+            raw_df, date, "raw", force=False, result=None, output_dir=output_dir
+        )
 
     if exprs:
         for date in dates:
@@ -665,7 +813,9 @@ def _phase3_raw_and_expr(
             if resolved != date:
                 logger.info("Phase 3: %s resolved to %s", date, resolved)
             try:
-                _evaluate_expressions(resolved, config.symbols, exprs, output_dir, result)
+                _evaluate_expressions(
+                    resolved, config.symbols, exprs, output_dir, result
+                )
                 result.factors_expr += len(exprs)
             except Exception as e:
                 logger.warning("Expression eval failed for %s: %s", resolved, e)
@@ -673,11 +823,16 @@ def _phase3_raw_and_expr(
 
 
 def _get_expr_factors(config: BatchConfig) -> list[Any]:
-    """获取表达式因子列表。"""
+    """获取表达式因子列表（按 categories 过滤）。"""
     from ..factors import FactorRegistry
     from ..factors.base import ExpressionFactor
 
     factors = config.factors or FactorRegistry.list_factors()
+    exclude = set(config.exclude_categories or ())
+    factors = [f for f in factors if _get_category(f) not in exclude]
+    if config.categories:
+        cat_set = set(config.categories)
+        factors = [f for f in factors if _get_category(f) in cat_set]
     exprs = []
     for name in factors:
         try:
@@ -767,17 +922,27 @@ def _evaluate_expressions(
     for expr_factor in sorted_exprs:
         try:
             result_df = FactorRegistry.compute_batch(
-                expr_factor.name, symbols, end_date=date,
+                expr_factor.name,
+                symbols,
+                end_date=date,
             )
             if result_df is not None and not result_df.empty:
                 # 写入表达式因子到对应的文件组
                 cat = getattr(expr_factor, "category", None)
-                fg = _cfg.CATEGORY_TO_FILE_GROUP.get(cat, "factors") if cat else "factors"
+                fg = (
+                    _cfg.CATEGORY_TO_FILE_GROUP.get(cat, "factors")
+                    if cat
+                    else "factors"
+                )
                 long_df = result_df.stack().reset_index()
                 long_df.columns = ["date", "symbol", expr_factor.name]
-                _write_factors(long_df, date, fg, force=False, result=result, output_dir=output_dir)
+                _write_factors(
+                    long_df, date, fg, force=False, result=result, output_dir=output_dir
+                )
         except Exception as e:
-            logger.debug("Expression factor %s failed for %s: %s", expr_factor.name, date, e)
+            logger.debug(
+                "Expression factor %s failed for %s: %s", expr_factor.name, date, e
+            )
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -810,7 +975,8 @@ def _compute_size_derived_factors(
         logger.debug("No data source, skipping size derived factors")
         return
 
-    for date in dates:
+    for i, date in enumerate(dates):
+        t_date = time.time()
         try:
             mc_values: dict[str, float] = {}
             for symbol in config.symbols:
@@ -825,16 +991,20 @@ def _compute_size_derived_factors(
                     continue
 
             if len(mc_values) < 5:
-                logger.debug(
-                    "Size derived: insufficient market_cap data for %s (%d symbols)",
-                    date, len(mc_values),
+                logger.info(
+                    "Phase 3b: %s skipped (%d symbols, %.1fs) [%d/%d]",
+                    date,
+                    len(mc_values),
+                    time.time() - t_date,
+                    i + 1,
+                    len(dates),
                 )
                 continue
 
             symbols_list = list(mc_values.keys())
             ln_mc = np.log(np.array([mc_values[s] for s in symbols_list]))
             z = (ln_mc - ln_mc.mean()) / (ln_mc.std() + 1e-12)
-            z3 = z ** 3
+            z3 = z**3
 
             # OLS 正交化: z^3 = beta * z + residual
             z_design = np.column_stack([np.ones_like(z), z])
@@ -845,17 +1015,31 @@ def _compute_size_derived_factors(
             non_linear = z3 - 0.5 * z
 
             rows = []
-            for i, s in enumerate(symbols_list):
-                rows.append({
-                    "date": date,
-                    "symbol": s,
-                    "cube_of_size": float(residual[i]),
-                    "non_linear_size": float(non_linear[i]),
-                })
+            for j, s in enumerate(symbols_list):
+                rows.append(
+                    {
+                        "date": date,
+                        "symbol": s,
+                        "cube_of_size": float(residual[j]),
+                        "non_linear_size": float(non_linear[j]),
+                    }
+                )
             df = pd.DataFrame(rows)
-            _write_factors(df, date, "factors", force=False, result=result, output_dir=output_dir)
+            _write_factors(
+                df, date, "factors", force=False, result=result, output_dir=output_dir
+            )
+            logger.info(
+                "Phase 3b: %s done (%d symbols, %.1fs) [%d/%d]",
+                date,
+                len(symbols_list),
+                time.time() - t_date,
+                i + 1,
+                len(dates),
+            )
         except Exception as e:
-            logger.warning("Size derived factors failed for %s: %s", date, e)
+            logger.error(
+                "Phase 3b: %s FAILED (%.1fs) - %s", date, time.time() - t_date, e
+            )
             result.errors.append(f"[Phase 3b] size_derived {date}: {e}")
 
 
@@ -870,23 +1054,76 @@ def _phase4_normalize_write(
     result: BatchResult,
     output_dir: str,
 ) -> None:
-    """Phase 4: 确保所有输出文件格式统一。"""
+    """Phase 4: 归一化写入 + NaN 列检测 + 别名消歧。"""
     import glob
 
-    for date in dates:
+    for i, date in enumerate(dates):
+        t_date = time.time()
         date_dir = os.path.join(output_dir, date[:4], date)
         if not os.path.isdir(date_dir):
+            logger.info("Phase 4: %s skipped (no dir) [%d/%d]", date, i + 1, len(dates))
             continue
 
-        for parquet_file in glob.glob(os.path.join(date_dir, "*.parquet")):
+        files = glob.glob(os.path.join(date_dir, "*.parquet"))
+        file_count = 0
+        for parquet_file in files:
             try:
                 df = pd.read_parquet(parquet_file)
                 if "date" not in df.columns or "symbol" not in df.columns:
                     continue
                 normalized = normalize_output(df)
-                normalized.to_parquet(parquet_file, index=False)
+
+                # 别名消歧：将大小写/分隔符变体归并为同一列
+                factor_cols = [
+                    c for c in normalized.columns if c not in ("date", "symbol")
+                ]
+                seen_keys: set = set()
+                dedup_cols: list[str] = ["date", "symbol"]
+                for c in sorted(factor_cols):
+                    key = c.lower().replace("_", "")
+                    if key in seen_keys:
+                        continue
+                    seen_keys.add(key)
+                    dedup_cols.append(c)
+                if len(dedup_cols) < len(normalized.columns):
+                    normalized = normalized.loc[:, dedup_cols]
+                    logger.debug(
+                        "[%s] Deduplicated %d alias columns",
+                        date,
+                        len(normalized.columns) - len(dedup_cols),
+                    )
+
+                # 零 IO NaN 检测：通过 parquet stats 检查输出是否仍有全 NaN 列
+                try:
+                    normalized.to_parquet(parquet_file, index=False)
+                    nan_cols = _detect_nan_columns(
+                        date,
+                        parquet_file,
+                        {c for c in normalized.columns if c not in ("date", "symbol")},
+                    )
+                    if nan_cols:
+                        logger.warning(
+                            "[%s] %d all-NaN columns remain after compute: %s",
+                            date,
+                            len(nan_cols),
+                            sorted(nan_cols)[:10],
+                        )
+                except Exception as e:
+                    logger.warning("Write failed for %s: %s", parquet_file, e)
+
+                file_count += 1
             except Exception as e:
-                logger.warning("Normalize failed for %s: %s", parquet_file, e)
+                logger.warning(
+                    "Phase 4: %s normalize failed for %s: %s", date, parquet_file, e
+                )
+        logger.info(
+            "Phase 4: %s done (%d files, %.1fs) [%d/%d]",
+            date,
+            file_count,
+            time.time() - t_date,
+            i + 1,
+            len(dates),
+        )
 
     logger.info("Phase 4 done: normalized %d date directories", len(dates))
 
@@ -906,10 +1143,13 @@ def _apply_postprocess(config: BatchConfig, dates: list[str], output_dir: str) -
 
     factor_cols = lambda df: [c for c in df.columns if c not in ("date", "symbol")]
 
-    for date in dates:
+    for i, date in enumerate(dates):
+        t_date = time.time()
         date_dir = os.path.join(output_dir, date[:4], date)
         if not os.path.isdir(date_dir):
+            logger.info("Phase 5: %s skipped (no dir) [%d/%d]", date, i + 1, len(dates))
             continue
+        file_count = 0
         for parquet_file in _glob.glob(os.path.join(date_dir, "*.parquet")):
             try:
                 df = pd.read_parquet(parquet_file)
@@ -923,8 +1163,19 @@ def _apply_postprocess(config: BatchConfig, dates: list[str], output_dir: str) -
                     for col in factor_cols(df):
                         df[col] = df[col] - df[col].mean()
                 df.to_parquet(parquet_file, index=False)
+                file_count += 1
             except Exception as e:
-                logger.warning("Postprocess failed for %s: %s", parquet_file, e)
+                logger.warning(
+                    "Phase 5: %s postprocess failed for %s: %s", date, parquet_file, e
+                )
+        logger.info(
+            "Phase 5: %s done (%d files, %.1fs) [%d/%d]",
+            date,
+            file_count,
+            time.time() - t_date,
+            i + 1,
+            len(dates),
+        )
 
     logger.info("Phase 5 done: postprocess applied")
 
@@ -933,10 +1184,102 @@ def _get_peak_memory_mb() -> float:
     """获取进程峰值内存（MB）"""
     try:
         import platform, resource
+
         rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
         return rss / (1024 * 1024) if platform.system() == "Darwin" else rss / 1024
     except Exception:
         return 0.0
+
+
+# ═══════════════════════════════════════════════════════════════
+# 运维检测: NaN 列 / 损坏 parquet / 别名消歧
+# ═══════════════════════════════════════════════════════════════
+
+
+def _detect_nan_columns(date: str, parquet_file: str, cols: set) -> set:
+    """零 IO 检测全 NaN 列 — 读取 Parquet metadata null_count。
+
+    不加载实际数据，仅通过 row group statistics 判断列是否全为 null。
+    从 factor_compute/recompute.py _get_nan_columns() 移植。
+    """
+    import pyarrow.parquet as pq
+
+    try:
+        pf = pq.ParquetFile(str(parquet_file))
+        total_rows = pf.metadata.num_rows
+        if total_rows == 0:
+            return set()
+        col_to_idx = {c: i for i, c in enumerate(pf.schema_arrow.names)}
+        nan_cols: set = set()
+        # 检查每列是否在所有 row group 中都为全 null
+        for c in cols:
+            idx = col_to_idx.get(c)
+            if idx is None:
+                continue
+            all_nan = True
+            for rg in range(pf.metadata.num_row_groups):
+                col_meta = pf.metadata.row_group(rg).column(idx)
+                if col_meta.statistics is None:
+                    continue
+                if col_meta.statistics.null_count < col_meta.num_values:
+                    all_nan = False
+                    break
+            if all_nan:
+                nan_cols.add(c)
+        for c in nan_cols:
+            logger.debug("[%s] Column '%s' is all-null", date, c)
+        return nan_cols
+    except Exception:
+        return set()
+
+
+def _get_existing_cols(
+    date: str, output_dir: str, exclude_nan: bool = True
+) -> tuple[set, set, bool]:
+    """检查日期对应的已有 parquet 文件，返回 (existing_cols, nan_cols, is_corrupted)。
+
+    遍历 factors.parquet + factors_*.parquet 合并结果。
+    exclude_nan=True 时 all-NaN 列不视为"已存在"。
+    损坏的 parquet 自动重命名。
+    从 factor_compute/recompute.py get_existing_columns() 移植。
+    """
+    import glob as _glob
+    import pyarrow.parquet as pq
+
+    date_dir = os.path.join(output_dir, date[:4], date)
+    if not os.path.isdir(date_dir):
+        return set(), set(), False
+
+    all_cols: set = set()
+    all_nan: set = set()
+    seen_corrupted = False
+    for parquet_file in _glob.glob(os.path.join(date_dir, "*.parquet")):
+        try:
+            schema = pq.read_schema(parquet_file)
+            cols = set(schema.names) - {"date", "symbol"}
+        except FileNotFoundError:
+            continue
+        except Exception as e:
+            # 损坏 parquet → 重命名
+            corrupted_path = parquet_file + f".corrupted.{int(time.time())}.parquet"
+            try:
+                os.replace(parquet_file, corrupted_path)
+                logger.warning(
+                    "[%s] Corrupted parquet renamed to %s", date, corrupted_path
+                )
+            except Exception:
+                pass
+            seen_corrupted = True
+            continue
+
+        if exclude_nan and cols:
+            nan_cols = _detect_nan_columns(date, parquet_file, cols)
+            all_cols.update(c for c in cols if c not in nan_cols)
+            all_nan.update(nan_cols)
+        else:
+            all_cols.update(cols)
+
+    return all_cols, all_nan, seen_corrupted
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -955,7 +1298,9 @@ def _filter_existing_factors(
     如果文件不存在或 force 模式，返回全量因子。
     """
     year = date[:4]
-    file_name = f"factors_{fg_name}.parquet" if fg_name != "factors" else "factors.parquet"
+    file_name = (
+        f"factors_{fg_name}.parquet" if fg_name != "factors" else "factors.parquet"
+    )
     file_path = os.path.join(output_dir, year, date, file_name)
 
     try:
@@ -993,7 +1338,9 @@ def _write_factors_incremental(
     date_dir = os.path.join(output_dir, year, date)
     os.makedirs(date_dir, exist_ok=True)
 
-    file_name = f"factors_{category}.parquet" if category != "factors" else "factors.parquet"
+    file_name = (
+        f"factors_{category}.parquet" if category != "factors" else "factors.parquet"
+    )
     file_path = os.path.join(date_dir, file_name)
 
     lock = _get_write_lock(file_path)
@@ -1016,7 +1363,8 @@ def _write_factors_incremental(
         existing_cols.discard("symbol")
 
         new_cols = [
-            c for c in df.columns
+            c
+            for c in df.columns
             if c not in existing_cols and c not in ("date", "symbol")
         ]
         if not new_cols:
@@ -1024,8 +1372,14 @@ def _write_factors_incremental(
                 result.dates_skipped += 1
             return
 
-        df_new = df[["date", "symbol"] + new_cols]
+        df_new = df[["date", "symbol"] + new_cols].copy()
         existing_df = pd.read_parquet(file_path)
+
+        # 确保 date 列类型一致：pyarrow 可能将 str 日期推断为 datetime64
+        # 而 normalize_output 以 str 写入，合并前统一为 str
+        existing_df["date"] = existing_df["date"].astype(str)
+        df_new["date"] = df_new["date"].astype(str)
+
         merged = existing_df.merge(df_new, on=["date", "symbol"], how="outer")
         merged = normalize_output(merged)
         merged.to_parquet(file_path, index=False)
@@ -1073,7 +1427,9 @@ def _write_factors(
     os.makedirs(date_dir, exist_ok=True)
 
     # 输出文件名: factors_{category}.parquet, 但 batch 路径 A 保持 factors.parquet
-    file_name = f"factors_{category}.parquet" if category != "factors" else "factors.parquet"
+    file_name = (
+        f"factors_{category}.parquet" if category != "factors" else "factors.parquet"
+    )
     file_path = os.path.join(date_dir, file_name)
 
     lock = _get_write_lock(file_path)

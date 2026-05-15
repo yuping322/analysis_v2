@@ -91,7 +91,7 @@ def _run_champion_mine_impl(
                 "champion_factors module not available — skipping FactorRegistry sync"
             )
             sync_champions_to_factors = None
-        from analysis_v2.factor_compute.config import get_dynamic_factors
+        from analysis_v2.factors.base import get_dynamic_factors
     except ImportError as e:
         print(f"Error: champion-mining module not available: {e}")
         print("  Install with: pip install analysis-v2[mining]")

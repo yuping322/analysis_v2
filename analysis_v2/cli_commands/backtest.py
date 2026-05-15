@@ -17,7 +17,7 @@ from analysis_v2.core.config import (
     TEMP_BACKTEST_DIR,
 )
 from analysis_v2.data import get_index_components
-from analysis_v2.factor_compute.cli._utils import _print_table
+from analysis_v2.core.cli_utils import _print_table
 
 logger = logging.getLogger(__name__)
 
@@ -430,8 +430,6 @@ def _run_backtest_compare_impl(**kwargs) -> int:
             print(df.to_json(orient="records", indent=2))
         else:
             print("\n=== Comparison ===")
-            from analysis_v2.factor_compute.cli._utils import _print_table
-
             _print_table(df)
         return 0
     except Exception as e:

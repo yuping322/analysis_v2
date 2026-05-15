@@ -56,7 +56,9 @@ def test_config():
 
     # 检查 POSTPROCESS 配置
     assert isinstance(POSTPROCESS, dict), "POSTPROCESS 配置类型错误"
-    assert "winsorize" in POSTPROCESS or "neutralize" in POSTPROCESS, "POSTPROCESS 缺少关键步骤"
+    assert "winsorize" in POSTPROCESS or "neutralize" in POSTPROCESS, (
+        "POSTPROCESS 缺少关键步骤"
+    )
 
     # 检查动态因子列表
     dynamic_factors = get_dynamic_factors()
@@ -65,7 +67,9 @@ def test_config():
     # 检查 FLATTEN_CONFIG
     assert isinstance(FLATTEN_CONFIG, dict), "FLATTEN_CONFIG 配置类型错误"
 
-    logger.info(f"[PASS] config — {len(dynamic_factors)} 动态因子, BATCH_ADJUST={BATCH_ADJUST} ✓")
+    logger.info(
+        f"[PASS] config — {len(dynamic_factors)} 动态因子, BATCH_ADJUST={BATCH_ADJUST} ✓"
+    )
     return {"factor_count": len(dynamic_factors), "postprocess": POSTPROCESS}
 
 
@@ -249,7 +253,7 @@ def test_recompute():
 
 def test_pool():
     """测试 pool.py 模块：run_factor_pool"""
-    from analysis_v2.factor_compute.pool import (
+    from analysis_v2.evaluation.pool import (
         fast_ic_eval,
         load_raw_data,
         make_factors,
@@ -324,7 +328,9 @@ def test_validation():
     # 测试因子完整性验证
     try:
         val_result = run_basic_validation(date=TEST_DATE, random_count=3)
-        logger.info(f"[PASS] evaluation.run_basic_validation() — {val_result.get('status', 'unknown')} ✓")
+        logger.info(
+            f"[PASS] evaluation.run_basic_validation() — {val_result.get('status', 'unknown')} ✓"
+        )
         results["validation"] = val_result
     except Exception as e:
         logger.warning(f"  run_validation 失败: {e}")
@@ -349,7 +355,7 @@ def test_validation():
 
 def test_commercial_compare():
     """测试 commercial_compare.py 模块"""
-    from analysis_v2.factor_compute.commercial_compare import (
+    from analysis_v2.evaluation.commercial_compare import (
         compute_batch_factors,
         get_all_symbols,
         get_parquet_files,
@@ -405,7 +411,10 @@ def run_all_tests():
     print("\n[5/13] 测试 raw_formatter.py — format_raw_data")
     try:
         raw_df = test_raw_formatter(ds)
-        results["raw_formatter"] = {"raw_columns": len([c for c in raw_df.columns if c.startswith("raw_")]), "rows": len(raw_df)}
+        results["raw_formatter"] = {
+            "raw_columns": len([c for c in raw_df.columns if c.startswith("raw_")]),
+            "rows": len(raw_df),
+        }
     except Exception as e:
         logger.warning(f"  raw_formatter 失败: {e}")
         results["raw_formatter"] = {"status": "skipped", "error": str(e)}

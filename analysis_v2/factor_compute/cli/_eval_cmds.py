@@ -135,9 +135,16 @@ def _run_evaluate_regular_impl(
     from analysis_v2.evaluation.cli.cmd_evaluate import cmd_evaluate
 
     ns = argparse.Namespace(
-        factors=factors_list, periods=periods_list, workers=w,
-        output=output, output_dir=output_dir,
-        start=start, end=end, quick=quick, top=top, config=config,
+        factors=factors_list,
+        periods=periods_list,
+        workers=w,
+        output=output,
+        output_dir=output_dir,
+        start=start,
+        end=end,
+        quick=quick,
+        top=top,
+        config=config,
     )
     return cmd_evaluate(ns)
 
@@ -218,9 +225,13 @@ def _run_evaluate_expr_impl(
     import argparse
 
     ns = argparse.Namespace(
-        expr_file=expr_file, expr=expr,
-        output_dir=output_dir, output=output,
-        start=start, end=end, periods=periods,
+        expr_file=expr_file,
+        expr=expr,
+        output_dir=output_dir,
+        output=output,
+        start=start,
+        end=end,
+        periods=periods,
     )
     return _cmd_evaluate_expr(ns, expr_file, expr)
 
@@ -260,6 +271,7 @@ def _cmd_evaluate_expr(
     try:
         # Lazy import to avoid matplotlib dependency (evaluation.__init__ imports reporting)
         import importlib
+
         loader_mod = importlib.import_module("analysis_v2.evaluation.cli.loader")
         config_mod = importlib.import_module("analysis_v2.evaluation.cli.config")
         DataLoader = loader_mod.DataLoader
@@ -357,9 +369,9 @@ def _cmd_evaluate_expr(
     print("Expression IC Evaluation Summary")
     print("=" * 90)
     print(
-        df[["factor", "ic_mean", "ic_std", "ic_ir", "ic_pos_ratio", "n_dates"]].to_string(
-            index=False
-        )
+        df[
+            ["factor", "ic_mean", "ic_std", "ic_ir", "ic_pos_ratio", "n_dates"]
+        ].to_string(index=False)
     )
     print("=" * 90)
 
@@ -428,11 +440,11 @@ def _run_compare_impl(
 ) -> int:
     """Run compute-and-compare (extracted for --background support)."""
     try:
-        from analysis_v2.factor_compute.commercial_compare import (
+        from analysis_v2.evaluation.commercial_compare import (
             run_compute_and_compare,
         )
     except ImportError as e:
-        print(f"Error: commercial_compare module not available: {e}")
+        print(f"Error: evaluation.commercial_compare module not available: {e}")
         return 1
 
     combined_metrics = []
@@ -551,7 +563,9 @@ def _run_factor_diff_impl(
     else:
         date_list = None
 
-    result = run_multi_date_comparison(dates=date_list, output_path=output, verbose=True)
+    result = run_multi_date_comparison(
+        dates=date_list, output_path=output, verbose=True
+    )
     if result.empty:
         print("No factor comparison results")
         return 1
@@ -577,7 +591,9 @@ def _cmd_factor_diff(args: argparse.Namespace) -> int:
         return 0
 
     return _run_factor_diff_impl(
-        dates=args.dates, all_dates=args.all, output=args.output,
+        dates=args.dates,
+        all_dates=args.all,
+        output=args.output,
     )
 
 
@@ -627,7 +643,9 @@ def _cmd_full_compare(args: argparse.Namespace) -> int:
         return 0
 
     return _run_full_compare_impl(
-        date=args.date, tolerance=args.tolerance, output=args.output,
+        date=args.date,
+        tolerance=args.tolerance,
+        output=args.output,
     )
 
 
@@ -685,8 +703,12 @@ def register(sub: argparse._SubParsersAction) -> None:
     pev.add_argument(
         "--workers", type=int, default=1, help="并发进程数 (默认=1=不并发)"
     )
-    pev.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
-    pev.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
+    pev.add_argument(
+        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
+    )
+    pev.add_argument(
+        "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
+    )
     from ._validate_cmds import _cmd_validate_dispatch
 
     pev.set_defaults(handler=_cmd_validate_dispatch)
@@ -714,20 +736,30 @@ def register(sub: argparse._SubParsersAction) -> None:
     pei.add_argument(
         "--output", type=str, choices=["csv", "json", "html", "all"], default="csv"
     )
-    pei.add_argument("--output-dir", type=str, help="输出目录（默认 data_cache/temp/evaluation/）")
+    pei.add_argument(
+        "--output-dir", type=str, help="输出目录（默认 data_cache/temp/evaluation/）"
+    )
     pei.add_argument("--start", type=str)
     pei.add_argument("--end", type=str)
     pei.add_argument("--quick", action="store_true")
     pei.add_argument("--top", type=int)
     pei.add_argument("--config", type=str)
-    pei.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
-    pei.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
+    pei.add_argument(
+        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
+    )
+    pei.add_argument(
+        "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
+    )
     pei.set_defaults(handler=_cmd_evaluate)
 
     # ── stability ────────────────────────────────────────────
     pes = sub_e.add_parser("stability", help="多年滚动IC_IR稳定性分析")
-    pes.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
-    pes.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
+    pes.add_argument(
+        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
+    )
+    pes.add_argument(
+        "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
+    )
     pes.set_defaults(handler=_cmd_stability)
 
     # ── compare ──────────────────────────────────────────────
@@ -743,8 +775,12 @@ def register(sub: argparse._SubParsersAction) -> None:
     peco.add_argument("--workers", type=int, default=6, help="并发进程数")
     peco.add_argument("--no-save", action="store_true", help="不保存因子结果")
     peco.add_argument("--no-compare", action="store_true", help="不与商业数据对比")
-    peco.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
-    peco.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
+    peco.add_argument(
+        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
+    )
+    peco.add_argument(
+        "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
+    )
     peco.set_defaults(handler=_cmd_compare)
 
     # ── diff ────────────────────────────────────────────────
@@ -757,8 +793,12 @@ def register(sub: argparse._SubParsersAction) -> None:
     )
     ped.add_argument("--all", action="store_true", help="对比所有公共日期")
     ped.add_argument("--output", type=str, default=None, help="自定义CSV输出路径")
-    ped.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
-    ped.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
+    ped.add_argument(
+        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
+    )
+    ped.add_argument(
+        "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
+    )
     ped.set_defaults(handler=_cmd_factor_diff)
 
     # ── full ────────────────────────────────────────────────
@@ -768,6 +808,10 @@ def register(sub: argparse._SubParsersAction) -> None:
     pef.add_argument("--date", default="2026-04-29", help="日期 YYYY-MM-DD")
     pef.add_argument("--tolerance", type=float, default=0.01, help="匹配容差")
     pef.add_argument("--output", default=None, help="报告输出路径")
-    pef.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
-    pef.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
+    pef.add_argument(
+        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
+    )
+    pef.add_argument(
+        "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
+    )
     pef.set_defaults(handler=_cmd_full_compare)

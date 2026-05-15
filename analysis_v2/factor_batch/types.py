@@ -50,6 +50,7 @@ class BatchResult:
     dates_total: int = 0
     dates_processed: int = 0
     dates_skipped: int = 0  # 已有完整数据
+    dates_nan_refilled: int = 0  # 全 NaN 列数（已在 Phase 0 标记重算）
     dates_failed: int = 0
     factors_total: int = 0
     factors_batch: int = 0  # 路径 A

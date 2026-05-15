@@ -377,9 +377,7 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
     # Rogers-Satchell volatility
     rs_df = compute_rogers_satchell_volatility(daily, window=20)
     if "rogers_satchell_volatility_20" in rs_df.columns:
-        cols["rogers_satchell_volatility_20"] = rs_df[
-            "rogers_satchell_volatility_20"
-        ]
+        cols["rogers_satchell_volatility_20"] = rs_df["rogers_satchell_volatility_20"]
 
     # Downside risk
     dr_df = compute_downside_risk(daily, windows=[5, 20])
@@ -520,7 +518,11 @@ def _load_commercial_csv(comm_dir: str, date: str) -> pd.DataFrame:
         else:
             print(f"  Warning: no symbol column in {csv_path}, columns={df.columns}")
     df["symbol"] = df["symbol"].astype(str)
-    target_cols = [c for c in ["symbol"] + [c for c in df.columns if c != "symbol"] if c in df.columns]
+    target_cols = [
+        c
+        for c in ["symbol"] + [c for c in df.columns if c != "symbol"]
+        if c in df.columns
+    ]
     df = df[target_cols]
     for col in df.columns:
         if col == "symbol":
@@ -554,16 +556,20 @@ def compare_factors(
     """
     if computed.empty and commercial.empty:
         return {
-            "total": 0, "match": 0, "diff": 0,
-            "our_only": 0, "comm_only": 0, "no_data": 0,
+            "total": 0,
+            "match": 0,
+            "diff": 0,
+            "our_only": 0,
+            "comm_only": 0,
+            "no_data": 0,
             "metrics": {},
         }
 
     t0 = time.time()
     result_rows = []
 
-    common_symbols = (
-        set(computed["symbol"].unique()) & set(commercial["symbol"].unique())
+    common_symbols = set(computed["symbol"].unique()) & set(
+        commercial["symbol"].unique()
     )
     our_symbols = set(computed["symbol"].unique())
     comm_symbols = set(commercial["symbol"].unique())
@@ -623,32 +629,36 @@ def compare_factors(
                     comm_only += 1
                 elif abs(our_val) < threshold and abs(comm_val) < threshold:
                     match += 1
-                elif abs(our_val - comm_val) <= tolerance * max(abs(our_val), abs(comm_val)):
+                elif abs(our_val - comm_val) <= tolerance * max(
+                    abs(our_val), abs(comm_val)
+                ):
                     match += 1
                 else:
                     diff += 1
-                    result_rows.append({
-                        "symbol": sym,
-                        "factor": cf_short,
-                        "our_val": round(our_val, 6),
-                        "comm_val": round(comm_val, 6),
-                        "diff": round(our_val - comm_val, 6),
-                        "rel_diff": (
-                            round(
-                                abs(our_val - comm_val) / max(abs(comm_val), 1e-10),
-                                4,
-                            )
-                            if abs(comm_val) > 1e-10
-                            else float("inf")
-                        ),
-                    })
+                    result_rows.append(
+                        {
+                            "symbol": sym,
+                            "factor": cf_short,
+                            "our_val": round(our_val, 6),
+                            "comm_val": round(comm_val, 6),
+                            "diff": round(our_val - comm_val, 6),
+                            "rel_diff": (
+                                round(
+                                    abs(our_val - comm_val) / max(abs(comm_val), 1e-10),
+                                    4,
+                                )
+                                if abs(comm_val) > 1e-10
+                                else float("inf")
+                            ),
+                        }
+                    )
             else:
                 # Our system doesn't have this factor
                 comm_only += 1
 
     match_rate = match / total * 100 if total > 0 else 0
     diff_rate = diff / total * 100 if total > 0 else 0
-    print(f"\n  Comparison results ({tolerance*100:.1f}% tolerance):")
+    print(f"\n  Comparison results ({tolerance * 100:.1f}% tolerance):")
     print(f"    Total comparisons: {total}")
     print(f"    Match: {match} ({match_rate:.1f}%)")
     print(f"    Diff:  {diff} ({diff_rate:.1f}%)")
@@ -754,7 +764,10 @@ def run_compute_and_compare(
 
     print(f"\n[2/3] Computing factors ...")
     result = compute_batch_factors(
-        all_files, date, symbols_per_batch, n_workers,
+        all_files,
+        date,
+        symbols_per_batch,
+        n_workers,
     )
     factors = result["factors"]
     n_syms = result["symbols"]
@@ -776,7 +789,10 @@ def run_compute_and_compare(
             metrics = {}
         else:
             comp_result = compare_factors(
-                factors, commercial, output_dir=output_dir, date=date,
+                factors,
+                commercial,
+                output_dir=output_dir,
+                date=date,
             )
             metrics = comp_result["metrics"]
     else:

@@ -54,6 +54,12 @@ from .capacity_analysis import (
     estimate_trade_capacity_from_factor,
     strategy_concentration_risk,
 )
+from .commercial_compare import (
+    compute_batch_factors,
+    get_all_symbols,
+    get_parquet_files,
+    run_compute_and_compare,
+)
 from .core import Evaluator
 from .data import (
     align_panels,
@@ -91,12 +97,6 @@ from .fdr import FDRController
 from .ic_stability import run_stability_audit
 from .monitoring import FactorMonitor, run_api_monitoring_check
 from .overfitting import OverfittingDetector
-from .commercial_compare import (
-    compute_batch_factors,
-    get_all_symbols,
-    get_parquet_files,
-    run_compute_and_compare,
-)
 from .pool import fast_ic_eval, load_raw_data, run_factor_pool
 from .quality_gate import QualityGate, quantize_factor
 from .registry import FactorRegistry
@@ -167,10 +167,9 @@ __all__ = [
     "classify_column",
     "compute_batch_factors",
     "compute_factor_correlation",
-    "composite_mod",
-    "compute_factor_correlation",
     "compute_factor_orthogonality",
     "compute_ic_weight",
+    "composite_mod",
     "create_summary_table",
     "create_tear_sheet",
     "cross_sectional_ic",
@@ -180,8 +179,10 @@ __all__ = [
     "estimate_strategy_capacity",
     "estimate_trade_capacity_from_factor",
     "fast_ic_eval",
+    "get_all_symbols",
     "get_factor_family",
     "get_family_factors",
+    "get_parquet_files",
     "ic_decay",
     "ic_half_life",
     "ic_ir",
@@ -204,6 +205,7 @@ __all__ = [
     "run_basic_validation",
     "run_comprehensive_validation",
     "run_factor_cleaning_verification",
+    "run_compute_and_compare",
     "run_factor_pool",
     "run_multi_date_comparison",
     "run_stability_audit",

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import sys
 from datetime import datetime
 
 from analysis_v2.core.logging_config import setup_logging
@@ -18,6 +19,30 @@ logger = logging.getLogger(__name__)
 
 
 LOG_DIR = "logs/factor_batch"
+
+
+def main() -> None:
+    """独立入口 — python -m analysis_v2.factor_batch。"""
+    parser = argparse.ArgumentParser(description="因子离线批量计算（新引擎）")
+    parser.add_argument(
+        "--start-date", default=None, help="起始日期 YYYY-MM-DD（默认今天）"
+    )
+    parser.add_argument(
+        "--end-date", default=None, help="结束日期 YYYY-MM-DD（默认今天）"
+    )
+    parser.add_argument(
+        "--categories",
+        nargs="+",
+        default=None,
+        help="按 category 过滤（其他参数在 factor_batch/config.py 中配置）",
+    )
+    parser.add_argument(
+        "--pool",
+        default=None,
+        help="命名池 HS300/ZZ500/ZZ800/CYBZ/ZXBZ/A/AA/SMALL/SMALL_25",
+    )
+    args = parser.parse_args()
+    _run_cli(args)
 
 
 def register(subparsers) -> None:
@@ -47,6 +72,16 @@ def register(subparsers) -> None:
     )
 
 
+def _expand_categories(categories: list[str] | None) -> list[str] | None:
+    """展开逗号分隔的分类为列表，支持空格和逗号两种分隔方式。"""
+    if not categories:
+        return categories
+    expanded: list[str] = []
+    for c in categories:
+        expanded.extend(c.strip().split(","))
+    return [c.strip() for c in expanded if c.strip()]
+
+
 def _run_cli(args: argparse.Namespace) -> None:
     """CLI 入口。"""
     today = datetime.now().strftime("%Y-%m-%d")
@@ -60,12 +95,22 @@ def _run_cli(args: argparse.Namespace) -> None:
     setup_logging(log_dir=LOG_DIR, single_file=log_filename)
     logger.info("Task: %s | Log: %s", task_name, log_filename)
 
+    categories = _expand_categories(args.categories)
+
     config = BatchConfig(
         symbols=_resolve_symbols(args.pool, end_date),
         start_date=args.start_date or today,
         end_date=end_date,
-        categories=args.categories,
+        categories=categories,
     )
+
+    from ..data.abstract_data_source import DataSourceContext
+    from ..data.session_cache import SessionDataSource
+    from ..data.storage import StorageDataSource
+
+    base_ds = StorageDataSource()
+    session_ds = SessionDataSource(base_ds, config.symbols, config.end_date)
+    DataSourceContext.set_data_source(session_ds)
 
     result = run(config)
     _print_result(result)

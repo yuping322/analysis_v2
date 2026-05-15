@@ -527,6 +527,7 @@ def run_factor_pool(
         out_dir = Path(output_dir)
     else:
         from analysis_v2.core.config import TEMP_DIR
+
         out_dir = TEMP_DIR / "evaluation" / "factor_pool_scan"
     os.makedirs(out_dir, exist_ok=True)
 

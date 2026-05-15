@@ -96,6 +96,9 @@ from .abstract_data_source import (
     ValuationMixin,
 )
 
+# Module-level alias so `from ..data import get_data_source` works
+get_data_source = DataSourceContext.get_data_source
+
 # Provider 方法发现（用于 CLI 命令展示）
 from .provider_registry import discover_methods
 
