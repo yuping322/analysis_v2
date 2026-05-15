@@ -46,7 +46,7 @@ class TestBatchConfig:
         assert cfg.end_date == "2024-12-31"
         assert cfg.adjust == "qfq"
         assert cfg.lookback_days == 250
-        assert cfg.workers == 4
+        assert cfg.workers == 1
         assert cfg.force is False
         assert cfg.postprocess is None
         assert cfg.retries == 0
@@ -75,7 +75,7 @@ class TestBatchConfig:
 class TestBatchResult:
     def test_defaults(self):
         r = BatchResult()
-        assert r.status == "ok"
+        assert r.status == ""
         assert r.dates_total == 0
         assert r.dates_processed == 0
         assert r.dates_skipped == 0
@@ -520,9 +520,9 @@ class TestComputeBatchFactors:
             assert col in result.columns
 
     def test_wvad_vdiff_cr_factors(self, daily):
-        result, errors = compute_batch_factors(daily, ["wvad", "vdiff", "cr"])
+        result, errors = compute_batch_factors(daily, ["wvad", "vdiff", "cr_20"])
         assert len(errors) == 0
-        for col in ["wvad", "vdiff", "cr"]:
+        for col in ["wvad", "vdiff", "cr_20"]:
             assert col in result.columns
 
     def test_trix_mass_factors(self, daily):

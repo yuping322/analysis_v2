@@ -112,6 +112,21 @@ def classify_factors(
 
 # ── 默认值 ──
 DEFAULT_LOOKBACK_DAYS = LOOKBACK_DAYS
-DEFAULT_WORKERS = MAX_WORKERS
+DEFAULT_WORKERS = 1
 DEFAULT_ADJUST = "qfq"
 VOLUME_SCALE_FACTOR = 100
+
+# 股票池（None = 从 all_symbols.txt 读取）
+DEFAULT_SYMBOLS: list[str] | None = None
+
+# 因子过滤
+DEFAULT_EXCLUDE_CATEGORIES: tuple[str, ...] = ("intraday",)
+DEFAULT_FACTORS: list[str] | None = None
+
+# 计算行为
+DEFAULT_FORCE: bool = False
+DEFAULT_RETRIES: int = 0
+
+# 功能开关
+DEFAULT_ISOLATE: bool = False
+DEFAULT_BACKGROUND: bool = False

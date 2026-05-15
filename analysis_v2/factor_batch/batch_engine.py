@@ -46,6 +46,9 @@ from ..factor_compute._group_rolling import (
     rolling_var as _rvar,
 )
 from ..factor_compute._group_rolling import (
+    rolling_dot as _rdot,
+)
+from ..factor_compute._group_rolling import (
     shift as _rshift,
 )
 
@@ -120,6 +123,23 @@ def _ret(df: pd.DataFrame) -> np.ndarray:
     return _rpct(df["close"].values, _get_group_labels(df), 1)
 
 
+def _get_vol_base(daily: pd.DataFrame, gl: np.ndarray) -> np.ndarray:
+    """获取量价因子计算用的基础序列。
+
+    优先使用 turnover_rate（换手率），以匹配商业数据标准；
+    然后回退到 turnover, volume/outstanding_share, 最后 raw volume。
+    """
+    if "turnover_rate" in daily.columns and daily["turnover_rate"].notna().any():
+        return daily["turnover_rate"].values
+    if "turnover" in daily.columns:
+        return daily["turnover"].values * 100
+    if "outstanding_share" in daily.columns:
+        os_safe = daily["outstanding_share"].values.copy()
+        os_safe[os_safe == 0] = np.nan
+        return daily["volume"].values / os_safe * 100
+    return daily["volume"].values
+
+
 # ═══════════════════════════════════════════════════════════════
 # 16 个 Group 函数
 # ═══════════════════════════════════════════════════════════════
@@ -136,15 +156,28 @@ def compute_ma_ema_factors(daily: pd.DataFrame) -> pd.DataFrame:
     for span in [5, 10, 12, 20, 26, 120]:
         alpha = 2.0 / (span + 1)
         result[f"ema_{span}"] = _rewm(close, gl, alpha, 1)
+
+    # EMAC: EMA/close (commercial standard ratio)
+    for span in [5, 10, 12, 20, 26, 60, 120]:
+        alpha = 2.0 / (span + 1)
+        ema_val = _rewm(close, gl, alpha, 1)
+        result[f"emac_{span}"] = np.where(close != 0, ema_val / close, 0.0)
+
+    # MAC ratio: MA/close
+    for w in [5, 10, 20, 60, 120]:
+        ma_val = _rm(close, gl, w, 1)
+        result[f"MAC{w}"] = np.where(close != 0, ma_val / close, 0.0)
+
     return result
 
 
 def compute_oscillator_factors(daily: pd.DataFrame) -> pd.DataFrame:
-    """摆动指标组: RSI(6/14), MACD, KDJ"""
+    """摆动指标组: RSI(6/14), MACD, KDJ, EMAC, MACDC, Bear/Bull Power"""
     result = daily[["date", "symbol"]].copy()
     close = daily["close"].values
     high = daily["high"].values
     low = daily["low"].values
+    open_p = daily["open"].values
     gl = _get_group_labels(daily)
 
     # RSI
@@ -157,11 +190,29 @@ def compute_oscillator_factors(daily: pd.DataFrame) -> pd.DataFrame:
     result["macd_dea"] = macd[1]
     result["macd_hist"] = macd[2]
 
+    # MACDC: (MACD histogram / close) * 2
+    dif, dea, hist = macd
+    result["macdc"] = np.where(close != 0, (dif - dea) * 2 / close, 0.0)
+
     # KDJ
     kdj = _kdj(high, low, close, gl)
     result["kdj_k"] = kdj[0]
     result["kdj_d"] = kdj[1]
     result["kdj_j"] = kdj[2]
+
+    # Elder's Bull/Bear Power
+    ema13 = _rewm(close, gl, 2.0 / 14, 1)
+    result["bull_power_raw"] = high - ema13
+    result["bear_power_raw"] = low - ema13
+    result["bull_power"] = np.where(close != 0, (high - ema13) / close, 0.0)
+    result["bear_power"] = np.where(close != 0, (low - ema13) / close, 0.0)
+
+    # MACD cross: EMA(C,5) - EMA(C,10) / close
+    ema5 = _rewm(close, gl, 2.0 / 6, 1)
+    ema10 = _rewm(close, gl, 2.0 / 11, 1)
+    result["emac_5"] = np.where(close != 0, ema5 / close, 0.0)
+    result["emac_10"] = np.where(close != 0, ema10 / close, 0.0)
+    result["emac_12"] = np.where(close != 0, macd[0] / close, 0.0)  # DIF/close
 
     return result
 
@@ -190,21 +241,26 @@ def _macd(close: np.ndarray, gl: np.ndarray) -> tuple[np.ndarray, np.ndarray, np
 def _kdj(
     high: np.ndarray, low: np.ndarray, close: np.ndarray, gl: np.ndarray, n: int = 9
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """KDJ: K, D, J"""
+    """KDJ: K, D, J (group-aware)"""
     hh = _rmax(high, gl, n, 1)
     ll = _rmin(low, gl, n, 1)
     rsv = np.where(hh == ll, 50.0, (close - ll) / (hh - ll) * 100.0)
     k = np.full_like(rsv, 50.0)
     d = np.full_like(rsv, 50.0)
-    for i in range(1, len(rsv)):
-        k[i] = 2.0 / 3 * k[i - 1] + 1.0 / 3 * rsv[i]
-        d[i] = 2.0 / 3 * d[i - 1] + 1.0 / 3 * k[i]
+    ng = int(gl.max()) + 1
+    for g in range(ng):
+        mask = gl == g
+        idx = np.where(mask)[0]
+        for pos, i in enumerate(idx):
+            if pos > 0:
+                k[i] = 2.0 / 3 * k[idx[pos - 1]] + 1.0 / 3 * rsv[i]
+                d[i] = 2.0 / 3 * d[idx[pos - 1]] + 1.0 / 3 * k[i]
     j = 3.0 * k - 2.0 * d
     return k, d, j
 
 
 def compute_atr_factors(daily: pd.DataFrame) -> pd.DataFrame:
-    """ATR 组: ATR14, ATR6, ATR14_raw, ATR6_raw"""
+    """ATR 组: ATR14, ATR6, ATR14_raw, ATR6_raw, ATR_NORM14"""
     result = daily[["date", "symbol"]].copy()
     high = daily["high"].values
     low = daily["low"].values
@@ -219,6 +275,10 @@ def compute_atr_factors(daily: pd.DataFrame) -> pd.DataFrame:
     for w, label in [(14, "ATR14_raw"), (6, "ATR6_raw")]:
         result[label] = _rewm(tr, gl, 1.0 / w, 1)
 
+    # ATR norm: ATR / close (normalized)
+    atr14 = _rewm(tr, gl, 1.0 / 14, 1)
+    result["atr_norm_14"] = np.where(close != 0, atr14 / close, 0.0)
+
     return result
 
 
@@ -232,7 +292,7 @@ def _true_range(high: np.ndarray, low: np.ndarray, close: np.ndarray, gl: np.nda
 
 
 def compute_bollinger_factors(daily: pd.DataFrame) -> pd.DataFrame:
-    """布林带组: BOLL_UP, BOLL, BOLL_DOWN, BOLL_WIDTH"""
+    """布林带组: BOLL_UP, BOLL, BOLL_DOWN, BOLL_WIDTH, BBIC"""
     result = daily[["date", "symbol"]].copy()
     close = daily["close"].values
     gl = _get_group_labels(daily)
@@ -243,11 +303,20 @@ def compute_bollinger_factors(daily: pd.DataFrame) -> pd.DataFrame:
     result["boll"] = ma
     result["boll_down"] = ma - 2 * std
     result["boll_width"] = 2 * std
+
+    # BBIC: BBI/close (Bull&Bear Index)
+    ma3 = _rm(close, gl, 3, 1)
+    ma6 = _rm(close, gl, 6, 1)
+    ma12 = _rm(close, gl, 12, 1)
+    ma24 = _rm(close, gl, 24, 1)
+    bbi = (ma3 + ma6 + ma12 + ma24) / 4
+    result["bbic"] = np.where(close != 0, bbi / close, 0.0)
+
     return result
 
 
 def compute_trend_factors(daily: pd.DataFrame) -> pd.DataFrame:
-    """趋势因子组: BIAS(5/10/20/60), ROC(6/12/20/60/120), Momentum(5/10/20/60/120), CCI"""
+    """趋势因子组: BIAS, ROC, Momentum, CCI, Price/Volume/Rank"""
     result = daily[["date", "symbol"]].copy()
     close = daily["close"].values
     high = daily["high"].values
@@ -269,58 +338,132 @@ def compute_trend_factors(daily: pd.DataFrame) -> pd.DataFrame:
         prev = _rshift(close, gl, w)
         result[f"momentum_{w}"] = close - prev
 
-    # CCI
-    tp = (high + low + close) / 3.0
-    tp_ma = _rm(tp, gl, 14, 1)
-    tp_mad = _mad(tp, tp_ma, gl, 14)
-    result["cci_14"] = np.where(tp_mad != 0, (tp - tp_ma) / (0.015 * tp_mad), 0.0)
+    # CCI (multi-window via batch_compute, always ensure cci_14)
+    try:
+        from ..factors.batch_compute import compute_cci as _batch_cci
+
+        for w in [5, 10, 15, 20, 88]:
+            try:
+                cci_df = _batch_cci(daily, window=w)
+                if cci_df is not None and not cci_df.empty:
+                    col = cci_df.columns[-1]
+                    result[col] = cci_df.iloc[:, 0].values
+            except Exception:
+                continue
+    except ImportError:
+        pass
+
+    # ensure cci_14 is always available
+    if "cci_14" not in result.columns:
+        tp = (high + low + close) / 3.0
+        tp_ma = _rm(tp, gl, 14, 1)
+        tp_mad = _mad(tp, tp_ma, gl, 14)
+        result["cci_14"] = np.where(tp_mad != 0, (tp - tp_ma) / (0.015 * tp_mad), 0.0)
+
+    # Price 1M / 3M / 1Y
+    for d, name in [(21, "price_1m"), (63, "price_3m")]:
+        sma = _rm(close, gl, d, d)
+        result[name] = np.where(sma != 0, close / sma - 1, 0.0)
+    sma_250 = _rm(close, gl, 250, 250)
+    result["price_1y"] = np.where(sma_250 != 0, close / sma_250 - 1, 0.0)
+
+    # Rank 1M (cross-sectional percentile rank, inverted)
+    # Rank 1M: 1 - pct_rank(ret_21), cross-sectional percentile rank per date
+    ret_21 = _rpct(close, gl, 21)
+    rank_1m = 1.0 - pd.Series(ret_21).groupby(daily["date"].values).rank(pct=True, na_option="bottom")
+    result["rank_1m"] = rank_1m.values
 
     return result
 
 
 def _mad(values: np.ndarray, center: np.ndarray, gl: np.ndarray, window: int) -> np.ndarray:
-    """Mean Absolute Deviation"""
-    n = len(values)
-    result = np.full(n, np.nan)
-    ng = int(gl.max()) + 1
-    for g in range(ng):
-        mask = gl == g
-        idx = np.where(mask)[0]
-        for pos, i in enumerate(idx):
-            if pos < 1:
-                continue
-            left = i - min(pos, window - 1) + 1
-            result[i] = np.mean(np.abs(values[left : i + 1] - center[left : i + 1]))
-    return result
+    """Mean Absolute Deviation (vectorized)"""
+    abs_dev = np.abs(values - center)
+    return _rm(abs_dev, gl, window, 1)
 
 
 def compute_volume_price_factors(daily: pd.DataFrame) -> pd.DataFrame:
-    """量价因子组: VOL(5/10/20/60/120/240), VROC(6/12), VSTD(6/10/20), VEMA(5/10/12/26)"""
+    """量价因子组: VOL, VROC, VSTD, VEMA, VOSC, TVMA/TVSTD, davol, VDEA/VMACD, volume_zscore, vwma"""
     result = daily[["date", "symbol"]].copy()
-    volume = daily["volume"].values
-    close = daily["close"].values
     gl = _get_group_labels(daily)
+    close = daily["close"].values
 
+    # Volume base: prefer turnover_rate → turnover → volume/os → volume
+    _vol_base = _get_vol_base(daily, gl)
+    raw_vol = daily["volume"].values if "volume" in daily.columns else _vol_base
+    amount = daily["amount"].values if "amount" in daily.columns else raw_vol * 0
+
+    # VOL (moving average of vol_base)
     for w in [5, 10, 20, 60, 120, 240]:
-        result[f"vol_{w}"] = _rm(volume, gl, w, 1)
+        result[f"vol_{w}"] = _rm(_vol_base, gl, w, 1)
+
+    # DAVOL: normalized volume (vol / vol_ma120)
+    vol_ma_120 = _rm(_vol_base, gl, 120, 1)
+    vol_ma_120_safe = np.where(vol_ma_120 == 0, np.nan, vol_ma_120)
+    for w in [5, 10, 20]:
+        vol_w = _rm(_vol_base, gl, w, 1)
+        result[f"davol_{w}"] = np.where(
+            vol_ma_120_safe != 0, vol_w / vol_ma_120_safe, 0.0
+        )
+
+    # VROC (shift w-1 to match commercial standard)
     for w in [6, 12]:
-        prev = _rshift(volume, gl, w)
-        result[f"vroc_{w}"] = np.where(prev != 0, (volume - prev) / prev * 100, 0.0)
+        shifted = _rshift(_vol_base, gl, w - 1)
+        result[f"vroc_{w}"] = np.where(shifted != 0, (_vol_base - shifted) / shifted * 100, 0.0)
+
+    # VSTD
     for w in [6, 10, 20]:
-        result[f"vstd_{w}"] = _rs(volume, gl, w, 2)
-    for span, alpha in [(5, 2 / 6), (10, 2 / 11), (12, 2 / 13), (26, 2 / 27)]:
-        result[f"vema_{span}"] = _rewm(volume, gl, alpha, 1)
+        result[f"vstd_{w}"] = _rs(_vol_base, gl, w, 2)
 
-    # 量比: VOL / VOL_MA(5)
-    vol5 = _rm(volume, gl, 5, 1)
-    result["vosc"] = np.where(vol5 != 0, (volume - vol5) / vol5 * 100, 0.0)
+    # VEMA
+    for span in [5, 10, 12, 26]:
+        alpha = 2.0 / (span + 1)
+        result[f"vema_{span}"] = _rewm(_vol_base, gl, alpha, 1)
 
-    # TVMA / TVSTD
-    turnover = _turnover_rate(daily, gl)
-    if turnover is not None:
+    # VOSC: (EMA12 - EMA26) / EMA26 * 100 (matching commercial standard)
+    vema12 = _rewm(_vol_base, gl, 2.0 / 13, 1)
+    vema26 = _rewm(_vol_base, gl, 2.0 / 27, 1)
+    result["vosc"] = np.where(vema26 != 0, (vema12 - vema26) / vema26 * 100, 0.0)
+
+    # VDEA / VMACD (volume MACD)
+    vdif = vema12 - vema26
+    vdea = _rewm(vdif, gl, 2.0 / 10, 1)
+    result["vdea"] = vdea
+    result["vmacd"] = 2.0 * (vdif - vdea)
+
+    # TVMA / TVSTD (use amount directly)
+    if "amount" in daily.columns:
         for w in [6, 20]:
-            result[f"tvma_{w}"] = _rm(turnover, gl, w, 1)
-            result[f"tvstd_{w}"] = _rs(turnover, gl, w, 2)
+            result[f"tvma_{w}"] = _rm(amount, gl, w, 1)
+            result[f"tvstd_{w}"] = _rs(amount, gl, w, 2)
+
+    # Volume Z-score
+    vol_ma = _rm(raw_vol, gl, 20, 1)
+    vol_std = _rs(raw_vol, gl, 20, 2)
+    result["volume_zscore_20"] = np.where(vol_std != 0, (raw_vol - vol_ma) / vol_std, 0.0)
+
+    # Volume MA Ratio
+    vol_ma5 = _rm(raw_vol, gl, 5, 1)
+    result["volume_ma_ratio"] = np.where(vol_ma5 != 0, raw_vol / vol_ma5, 0.0)
+
+    # VWMA / Price-VWMA Ratio (VWAP-based)
+    if "amount" in daily.columns:
+        tp = (daily["high"].values + daily["low"].values + close) / 3.0
+        vwap_20 = _rsum(tp * raw_vol, gl, 20, 1) / (_rsum(raw_vol, gl, 20, 1) + 1e-10)
+        result["vwma_20"] = vwap_20
+        result["price_vwma_ratio"] = np.where(vwap_20 != 0, close / vwap_20, 0.0)
+
+    # Volume 1M (21-day sum of raw volume)
+    result["volume_1m"] = _rsum(raw_vol, gl, 21, 1)
+
+    # Average turnover
+    for w, name in [
+        (20, "average_turnover_20d"),
+        (60, "average_turnover_60d"),
+        (120, "average_turnover_120d"),
+    ]:
+        result[name] = _rm(_vol_base, gl, w, 1)
+    result["turnover_volatility"] = _rs(_vol_base, gl, 20, 2)
 
     return result
 
@@ -334,7 +477,7 @@ def _turnover_rate(daily: pd.DataFrame, gl: np.ndarray) -> np.ndarray | None:
 
 
 def compute_arb_psy_vr_factors(daily: pd.DataFrame) -> pd.DataFrame:
-    """AR/BR/PSY/VR 因子组"""
+    """AR/BR/PSY/VR 因子组 + ARBR"""
     result = daily[["date", "symbol"]].copy()
     open_p = daily["open"].values
     high = daily["high"].values
@@ -349,9 +492,13 @@ def compute_arb_psy_vr_factors(daily: pd.DataFrame) -> pd.DataFrame:
     result["ar"] = np.where(o_l != 0, h_o / o_l * 100, 100.0)
 
     # BR
-    h_c = _rsum(high - _rshift(close, gl, 1), gl, 26, 1)
-    c_l = _rsum(_rshift(close, gl, 1) - low, gl, 26, 1)
+    prev_close = _rshift(close, gl, 1)
+    h_c = _rsum(high - prev_close, gl, 26, 1)
+    c_l = _rsum(prev_close - low, gl, 26, 1)
     result["br"] = np.where(c_l != 0, h_c / c_l * 100, 100.0)
+
+    # ARBR
+    result["arbr"] = result["ar"].values - result["br"].values
 
     # PSY
     up_days = _rsum((close > _rshift(close, gl, 1)).astype(float), gl, 12, 1)
@@ -366,7 +513,7 @@ def compute_arb_psy_vr_factors(daily: pd.DataFrame) -> pd.DataFrame:
 
 
 def compute_wvad_vdiff_cr_factors(daily: pd.DataFrame) -> pd.DataFrame:
-    """WVAD/VDIFF/CR 因子组"""
+    """WVAD/MAWVAD/VDIFF/CR/PLRC 因子组"""
     result = daily[["date", "symbol"]].copy()
     open_p = daily["open"].values
     high = daily["high"].values
@@ -375,38 +522,56 @@ def compute_wvad_vdiff_cr_factors(daily: pd.DataFrame) -> pd.DataFrame:
     volume = daily["volume"].values
     gl = _get_group_labels(daily)
 
-    # WVAD
-    wvad = (close - open_p) / (high - low + 1e-10) * volume
-    result["wvad"] = _rsum(wvad, gl, 24, 1)
+    # WVAD (window=6 matching commercial standard)
+    hl = high - low
+    wvad = np.where(hl != 0, (close - open_p) / hl * volume, 0.0)
+    result["wvad"] = _rsum(wvad, gl, 6, 1)
+    result["mawvad"] = _rm(wvad, gl, 6, 1)
 
     # VDIFF (volume diff)
     v_diff = volume - _rshift(volume, gl, 1)
     result["vdiff"] = v_diff
     result["vdiff_ma_6"] = _rm(v_diff, gl, 6, 1)
 
-    # CR (中间价)
-    mid = (high + low) / 2.0
-    prev_mid = _rshift(mid, gl, 1)
-    cr_up = _rsum(np.where(mid > prev_mid, mid - prev_mid, 0.0), gl, 26, 1)
-    cr_down = _rsum(np.where(mid < prev_mid, prev_mid - mid, 0.0), gl, 26, 1)
-    result["cr"] = np.where(cr_down != 0, cr_up / cr_down * 100, 100.0)
+    # CR20 (window=20, using previous mid price, matching commercial standard)
+    prev_mid = (_rshift(high, gl, 1) + _rshift(low, gl, 1)) / 2.0
+    cr_up = _rsum(np.where(high > prev_mid, high - prev_mid, 0.0), gl, 20, 1)
+    cr_down = _rsum(np.where(low < prev_mid, prev_mid - low, 0.0), gl, 20, 1)
+    result["cr_20"] = np.where(cr_down != 0, cr_up / cr_down * 100, 100.0)
+
+    # PLRC (normalized linear regression slope)
+    for w in [6, 12, 24]:
+        x_arr = np.arange(w, dtype=np.float64)
+        x_mean = x_arr.mean()
+        x_centered = x_arr - x_mean
+        denom = np.dot(x_centered, x_centered)
+        close_s = pd.Series(close, index=daily.index)
+        gl_s = pd.Series(gl, index=daily.index)
+        rolling_dot = _rdot(close_s, gl_s, x_centered, w)
+        rolling_mean = _rm(close, gl, w, w)
+        result[f"plrc_{w}"] = np.where(
+            rolling_mean != 0,
+            rolling_dot.values / rolling_mean / denom,
+            0.0,
+        )
 
     return result
 
 
 def compute_trix_mass_factors(daily: pd.DataFrame) -> pd.DataFrame:
-    """TRIX / MASS 因子组"""
+    """TRIX / MASS 因子组 (multi-window TRIX)"""
     result = daily[["date", "symbol"]].copy()
     close = daily["close"].values
     high = daily["high"].values
     low = daily["low"].values
     gl = _get_group_labels(daily)
 
-    # TRIX: TR = EMA(EMA(EMA(close)))
-    alpha_12 = 2.0 / 13
-    tr = _rewm(_rewm(_rewm(close, gl, alpha_12, 1), gl, alpha_12, 1), gl, alpha_12, 1)
-    tr_prev = _rshift(tr, gl, 1)
-    result["trix_5"] = np.where(tr_prev != 0, (tr - tr_prev) / tr_prev * 100, 0.0)
+    # TRIX (multi-window)
+    for w in [5, 10, 15, 20]:
+        alpha = 2.0 / (w + 1)
+        tr = _rewm(_rewm(_rewm(close, gl, alpha, 1), gl, alpha, 1), gl, alpha, 1)
+        tr_prev = _rshift(tr, gl, 1)
+        result[f"trix_{w}"] = np.where(tr_prev != 0, (tr - tr_prev) / tr_prev * 100, 0.0)
 
     # MASS: EMA(diff) / EMA(EMA(diff))
     diff = high - low
@@ -419,16 +584,24 @@ def compute_trix_mass_factors(daily: pd.DataFrame) -> pd.DataFrame:
 
 
 def compute_stat_factors(daily: pd.DataFrame) -> pd.DataFrame:
-    """统计因子组: Sharpe(20), Sortino(20/60/120), Skewness(20), Kurtosis(20)"""
+    """统计因子组: Sharpe(20/60/120), Sortino(20/60/120), Skewness, Kurtosis,
+    Momentum(Barra), CumulativeRange, HistoricalSigma"""
     result = daily[["date", "symbol"]].copy()
     gl = _get_group_labels(daily)
     ret = _ret(daily)
+    close = daily["close"].values
+    high = daily["high"].values
+    low = daily["low"].values
 
-    for w in [20]:
+    _rf_daily = 0.03 / 252
+
+    for w in [20, 60, 120]:
         mean_ret = _rm(ret, gl, w, 1)
         std_ret = _rs(ret, gl, w, 2)
         result[f"sharpe_ratio_{w}"] = np.where(
-            std_ret != 0, mean_ret / std_ret * np.sqrt(252), 0.0
+            std_ret != 0,
+            (mean_ret - _rf_daily) / std_ret * np.sqrt(252),
+            0.0,
         )
         result[f"skewness_{w}"] = _rskew(ret, gl, w, 5)
         result[f"kurtosis_{w}"] = _rkurt(ret, gl, w, 5)
@@ -438,13 +611,37 @@ def compute_stat_factors(daily: pd.DataFrame) -> pd.DataFrame:
         down_std = _rs(down, gl, w, 2)
         mean_ret = _rm(ret, gl, w, 1)
         result[f"sortino_ratio_{w}"] = np.where(
-            down_std != 0, mean_ret / down_std * np.sqrt(252), 0.0
+            down_std != 0,
+            (mean_ret - _rf_daily) / down_std * np.sqrt(252),
+            0.0,
         )
 
-    # 方差
+    # Momentum (Barra: lag=21, halflife=126)
+    shifted_close = _rshift(close, gl, 1)
+    log_ret = pd.Series(np.log(np.where(shifted_close > 0, close / shifted_close, 1.0)))
+    lagged_ret = _rshift(log_ret.values, gl, 21)
+    hl_alpha = 1.0 - np.exp(np.log(0.5) / 126.0)
+    try:
+        momentum_val = _rewm(lagged_ret, gl, hl_alpha, 1)
+        result["momentum"] = momentum_val
+    except Exception:
+        pass
+
+    # Cumulative Range: mean((H-L)/prev_close, 120)
+    prev_close = _rshift(close, gl, 1)
+    daily_range = np.where(prev_close != 0, (high - low) / prev_close, 0.0)
+    result["cumulative_range"] = _rm(daily_range, gl, 120, 1)
+
+    # Historical Sigma: 252-day rolling vol * sqrt(252)
+    result["historical_sigma"] = _rs(ret, gl, 252, 2) * np.sqrt(252)
+
+    # Variance (annualized)
     for w in [20, 60, 120, 250]:
-        result[f"variance_{w}"] = _rvar(ret, gl, w, 2)
+        result[f"variance_{w}"] = _rvar(ret, gl, w, 2) * 252
         result[f"volatility_{w}"] = _rs(ret, gl, w, 2)
+
+    # Fifty-two week close rank (percentile rank, inverted)
+    result["fifty_two_week_close_rank"] = 1.0 - _rrank(close, gl, 252, 1)
 
     return result
 
@@ -469,14 +666,15 @@ def compute_candlestick_factors(daily: pd.DataFrame) -> pd.DataFrame:
         hlo != 0, (close - low) / hlo, 0.5
     )
     result["real_body"] = body
-    # 简单判断: 阳线(1) / 阴线(-1) / 平(0)
     result["candle_direction"] = np.sign(close - open_p)
+    result["high_low_ratio"] = np.where(low != 0, high / low, 0.0)
+    result["close_open_ratio"] = np.where(open_p != 0, close / open_p, 0.0)
 
     return result
 
 
 def compute_price_position_factors(daily: pd.DataFrame) -> pd.DataFrame:
-    """价格位置因子组: Percentile(20/60), MaxDrawdown(20), DistanceToHigh/Low"""
+    """价格位置因子组: Percentile(20/60), MaxDrawdown, DistanceToHigh/Low"""
     result = daily[["date", "symbol"]].copy()
     close = daily["close"].values
     high = daily["high"].values
@@ -504,7 +702,7 @@ def compute_price_position_factors(daily: pd.DataFrame) -> pd.DataFrame:
 
 
 def compute_money_flow_factors(daily: pd.DataFrame) -> pd.DataFrame:
-    """资金流因子组: CMF(20), ForceIndex, VWAP, MFI(14), OBV"""
+    """资金流因子组: CMF, ForceIndex, VWAP, MFI, OBV, OBV_Slope, ForceIndexMA"""
     result = daily[["date", "symbol"]].copy()
     high = daily["high"].values
     low = daily["low"].values
@@ -519,10 +717,12 @@ def compute_money_flow_factors(daily: pd.DataFrame) -> pd.DataFrame:
     # Force Index
     ret = (close - _rshift(close, gl, 1)) * volume
     result["force_index"] = ret
+    result["force_index_ma"] = _rm(ret, gl, 13, 1)
 
     # VWAP
     tp = (high + low + close) / 3.0
-    result["vwap"] = _rsum(tp * volume, gl, 20, 1) / (_rsum(volume, gl, 20, 1) + 1e-10)
+    vwap_20 = _rsum(tp * volume, gl, 20, 1) / (_rsum(volume, gl, 20, 1) + 1e-10)
+    result["vwap"] = vwap_20
 
     # MFI
     tp_ret = tp - _rshift(tp, gl, 1)
@@ -531,16 +731,30 @@ def compute_money_flow_factors(daily: pd.DataFrame) -> pd.DataFrame:
     mfr = np.where(neg_flow != 0, pos_flow / neg_flow, 100.0)
     result["mfi_14"] = 100.0 - 100.0 / (1.0 + mfr)
 
-    # OBV
+    # OBV (cumulative, not rolling)
     obv_signed = np.where(close > _rshift(close, gl, 1), volume, 0.0)
     obv_signed -= np.where(close < _rshift(close, gl, 1), volume, 0.0)
-    result["obv"] = _rsum(obv_signed, gl, 99999, 1)
+    result["obv"] = pd.Series(obv_signed).groupby(gl).cumsum().values
+
+    # OBV Slope
+    try:
+        from ..factors.batch_compute import compute_obv_slope
+
+        obv_slope_df = compute_obv_slope(daily)
+        if "obv_slope" in obv_slope_df.columns:
+            result["obv_slope"] = obv_slope_df["obv_slope"].values
+    except Exception:
+        pass
+
+    # Money Flow (rolling sum of amount)
+    if "amount" in daily.columns:
+        result["money_flow_20"] = _rsum(daily["amount"].values, gl, 20, 1)
 
     return result
 
 
 def compute_aroon_rsrs_factors(daily: pd.DataFrame) -> pd.DataFrame:
-    """Aroon / RSRS 因子组"""
+    """Aroon / RSRS / WillR 因子组"""
     result = daily[["date", "symbol"]].copy()
     high = daily["high"].values
     low = daily["low"].values
@@ -555,6 +769,16 @@ def compute_aroon_rsrs_factors(daily: pd.DataFrame) -> pd.DataFrame:
 
     # RSRS z-score
     result["zscore"] = compute_zscore(daily)
+
+    # RSRS zscore_slope (rolling beta high~low)
+    try:
+        from ..factors.batch_compute import compute_rolling_beta
+
+        beta_df = compute_rolling_beta(daily, window=18)
+        if "zscore_slope" in beta_df.columns:
+            result["zscore_slope"] = beta_df["zscore_slope"].values
+    except Exception:
+        pass
 
     # WillR
     for w in [14]:
@@ -597,11 +821,13 @@ def compute_zscore(daily: pd.DataFrame, window: int = 18) -> np.ndarray:
 
 
 def compute_gs_quant_factors(daily: pd.DataFrame) -> pd.DataFrame:
-    """GS Quant 因子组"""
+    """GS Quant 因子组 + rolling sharpe/sortino"""
     result = daily[["date", "symbol"]].copy()
     close = daily["close"].values
     gl = _get_group_labels(daily)
     ret = _ret(daily)
+
+    _rf_daily = 0.03 / 252
 
     result["gs_volatility_20"] = _rs(ret, gl, 20, 2)
     result["gs_volatility_60"] = _rs(ret, gl, 60, 2)
@@ -611,6 +837,13 @@ def compute_gs_quant_factors(daily: pd.DataFrame) -> pd.DataFrame:
     result["gs_cagr_60"] = _rm(_rpct(close, gl, 1), gl, 60, 1)
     result["gs_max_drawdown_20"] = compute_max_drawdown(close, gl, 20)
 
+    # GS downside deviation & GS rolling sortino
+    down_ret = np.where(ret < 0, ret, 0.0)
+    result["gs_downside_deviation_20"] = _rs(down_ret, gl, 20, 2)
+    result["gs_rolling_sortino_60"] = (
+        _rm(ret, gl, 60, 1) / (_rs(down_ret, gl, 60, 2) + 1e-10)
+    )
+
     return result
 
 
@@ -618,6 +851,115 @@ def compute_max_drawdown(values: np.ndarray, gl: np.ndarray, window: int) -> np.
     """滚动最大回撤"""
     peak = _rmax(values, gl, window, 1)
     return np.where(peak != 0, (values - peak) / peak, 0.0)
+
+
+def compute_risk_metrics(daily: pd.DataFrame) -> pd.DataFrame:
+    """风险指标组: atr_norm, parkinson_vol, garman_klass_vol,
+    rogers_satchell_vol, downside_risk, var_95_20"""
+    result = daily[["date", "symbol"]].copy()
+    gl = _get_group_labels(daily)
+
+    try:
+        from ..factors.batch_compute import (
+            compute_atr_norm,
+            compute_downside_risk,
+            compute_garman_klass_volatility,
+            compute_parkinson_volatility,
+            compute_rogers_satchell_volatility,
+            compute_var_95,
+        )
+
+        atr_df = compute_atr_norm(daily, window=14)
+        if "atr_norm_14" in atr_df.columns:
+            result["atr_norm_14"] = atr_df["atr_norm_14"].values
+
+        pk_df = compute_parkinson_volatility(daily, window=20)
+        if "parkinson_vol_20" in pk_df.columns:
+            result["parkinson_vol_20"] = pk_df["parkinson_vol_20"].values
+
+        gk_df = compute_garman_klass_volatility(daily, window=20)
+        if "garman_klass_vol_20" in gk_df.columns:
+            result["garman_klass_vol_20"] = gk_df["garman_klass_vol_20"].values
+
+        rs_df = compute_rogers_satchell_volatility(daily, window=20)
+        if "rogers_satchell_vol_20" in rs_df.columns:
+            result["rogers_satchell_vol_20"] = rs_df["rogers_satchell_vol_20"].values
+
+        dr_df = compute_downside_risk(daily, window=20)
+        if "downside_risk_20" in dr_df.columns:
+            result["downside_risk_20"] = dr_df["downside_risk_20"].values
+
+        var_df = compute_var_95(daily, window=20)
+        if "var_95_20" in var_df.columns:
+            result["var_95_20"] = var_df["var_95_20"].values
+    except Exception:
+        pass
+
+    return result
+
+
+def compute_momentum_quality_factors(daily: pd.DataFrame) -> pd.DataFrame:
+    """动量质量因子组: log_return, price_change, reversal, efficiency_ratio,
+    kama_ratio, ma_multi_align"""
+    result = daily[["date", "symbol"]].copy()
+    gl = _get_group_labels(daily)
+    close = daily["close"].values
+
+    try:
+        from ..factors.batch_compute import (
+            compute_efficiency_ratio,
+            compute_kama_ratio,
+            compute_log_return,
+            compute_ma_multi_align,
+            compute_momentum_acceleration,
+            compute_price_change,
+            compute_price_momentum_strength,
+            compute_reversal,
+        )
+
+        # Log returns
+        for w in [1, 5]:
+            lr_df = compute_log_return(daily, window=w)
+            if f"log_return_{w}" in lr_df.columns:
+                result[f"log_return_{w}"] = lr_df[f"log_return_{w}"].values
+            pc_df = compute_price_change(daily, window=w)
+            if f"price_change_{w}" in pc_df.columns:
+                result[f"price_change_{w}"] = pc_df[f"price_change_{w}"].values
+
+        # Reversal
+        rev_df = compute_reversal(daily, window=10)
+        if "reversal_10" in rev_df.columns:
+            result["reversal_10"] = rev_df["reversal_10"].values
+
+        # Momentum acceleration
+        ma_df = compute_momentum_acceleration(daily)
+        if "momentum_acceleration" in ma_df.columns:
+            result["momentum_acceleration"] = ma_df["momentum_acceleration"].values
+
+        # Price momentum strength
+        pms_df = compute_price_momentum_strength(daily, window=20)
+        if "price_momentum_strength_20" in pms_df.columns:
+            result["price_momentum_strength_20"] = pms_df["price_momentum_strength_20"].values
+
+        # Efficiency ratio
+        er_df = compute_efficiency_ratio(daily, window=20)
+        if "efficiency_ratio_20" in er_df.columns:
+            result["efficiency_ratio_20"] = er_df["efficiency_ratio_20"].values
+
+        # KAMA ratio
+        kr_df = compute_kama_ratio(daily, window=20)
+        if "kama_ratio_20" in kr_df.columns:
+            result["kama_ratio_20"] = kr_df["kama_ratio_20"].values
+
+        # MA multi-align
+        mma_df = compute_ma_multi_align(daily)
+        if "ma_multi_align" in mma_df.columns:
+            result["ma_multi_align"] = mma_df["ma_multi_align"].values
+
+    except Exception:
+        pass
+
+    return result
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -641,24 +983,26 @@ def compute_talib_factors(daily: pd.DataFrame) -> pd.DataFrame:
     gl = _get_group_labels(daily)
     ng = int(gl.max()) + 1
 
-    talib_factor_fns = [
-        (talib.SMA, [5, 10, 20, 30, 60], "talib_SMA"),
-        (talib.EMA, [5, 10, 20, 30, 60], "talib_EMA"),
-        (talib.RSI, [14], "talib_RSI"),
-        (talib.WILLR, [14], "talib_WILLR"),
-        (talib.MFI, [14], "talib_MFI"),
+    talib_factor_specs: list[tuple] = [
+        (talib.SMA, [5, 10, 20, 30, 60], "talib_SMA", ["close"]),
+        (talib.EMA, [5, 10, 20, 30, 60], "talib_EMA", ["close"]),
+        (talib.RSI, [14], "talib_RSI", ["close"]),
+        (talib.WILLR, [14], "talib_WILLR", ["high", "low", "close"]),
+        (talib.MFI, [14], "talib_MFI", ["high", "low", "close", "volume"]),
     ]
 
-    for fn, windows, prefix in talib_factor_fns:
+    col_map = {"close": close, "high": high, "low": low, "volume": volume}
+
+    for fn, windows, prefix, input_cols in talib_factor_specs:
         for w in windows:
             col_name = f"{prefix}_{w}"
             arr = np.full(len(close), np.nan)
             for g in range(ng):
                 mask = gl == g
-                g_vals = close[mask]
-                if len(g_vals) < w + 1:
+                g_arrs = [col_map[c][mask] for c in input_cols]
+                if len(g_arrs[0]) < w + 1:
                     continue
-                result_arr = fn(g_vals, timeperiod=w)
+                result_arr = fn(*g_arrs, timeperiod=w)
                 if result_arr is not None:
                     arr[mask] = result_arr
             result[col_name] = arr
@@ -681,6 +1025,20 @@ def compute_talib_factors(daily: pd.DataFrame) -> pd.DataFrame:
     result["talib_BBANDS_20_upper"] = arr_up
     result["talib_BBANDS_20_middle"] = arr_mid
     result["talib_BBANDS_20_lower"] = arr_low_arr
+
+    # TA-Lib ROCR (rate of change ratio)
+    for w in [5, 10, 14, 20, 21, 26, 30, 50, 60]:
+        col_name = f"talib_ROCR_{w}"
+        arr = np.full(len(close), np.nan)
+        for g in range(ng):
+            mask = gl == g
+            g_vals = close[mask]
+            if len(g_vals) < w + 1:
+                continue
+            result_arr = talib.ROCR(g_vals, timeperiod=w)
+            if result_arr is not None:
+                arr[mask] = result_arr
+        result[col_name] = arr
 
     return result
 
@@ -760,11 +1118,16 @@ _ALIAS_MAP: dict[str, str] = {
     "vr": "VR",
     "ar": "AR",
     "br": "BR",
-    "cr": "CR",
+    "cr_20": "CR20",
     "wvad": "WVAD",
     "cmf_20": "CMF20",
     "vwap": "VWAP",
     "obv": "OBV",
+    "mawvad": "MAWVAD",
+    "arbr": "ARBR",
+    "bbic": "BBIC",
+    "vdea": "VDEA",
+    "vmacd": "VMACD",
 }
 
 
@@ -783,7 +1146,7 @@ def _apply_alias_map(collector: _BatchCollector, requested: set[str]) -> None:
     # 1. 静态别名映射
     for src, dst in _ALIAS_MAP.items():
         if src in computed and dst not in collector:
-            collector[dst] = collector._data[src]
+            collector[dst] = collector._data[src].copy()
 
     # 2. 自动别名 (FactorRegistry)
     try:
@@ -793,7 +1156,7 @@ def _apply_alias_map(collector: _BatchCollector, requested: set[str]) -> None:
             aliases = FactorRegistry.get_aliases(name)
             for alias in aliases:
                 if alias in requested and alias not in collector:
-                    collector[alias] = collector._data[name]
+                    collector[alias] = collector._data[name].copy()
     except Exception:
         pass
 
@@ -803,54 +1166,120 @@ def _apply_alias_map(collector: _BatchCollector, requested: set[str]) -> None:
 # ═══════════════════════════════════════════════════════════════
 
 _BATCH_GROUPS: dict[str, tuple] = {
-    "ma_ema": (compute_ma_ema_factors, ["ma_5", "ma_10", "ma_20", "ma_60", "ma_120",
-                                        "ema_5", "ema_10", "ema_12", "ema_20", "ema_26", "ema_120",
-                                        "MA5", "MA10", "MA20", "MA60", "MA120"]),
-    "oscillators": (compute_oscillator_factors,
-                    ["rsi_6", "rsi_14", "macd_dif", "macd_dea", "macd_hist",
-                     "kdj_k", "kdj_d", "kdj_j"]),
-    "atr": (compute_atr_factors, ["atr_14", "atr_6", "ATR14_raw", "ATR6_raw"]),
-    "bollinger": (compute_bollinger_factors, ["boll_up", "boll", "boll_down", "boll_width"]),
-    "trend": (compute_trend_factors,
-              ["bias_5", "bias_10", "bias_20", "bias_60",
-               "roc_6", "roc_12", "roc_20", "roc_60", "roc_120",
-               "momentum_5", "momentum_10", "momentum_20", "momentum_60", "momentum_120",
-               "cci_14"]),
-    "vol_price": (compute_volume_price_factors,
-                  ["vol_5", "vol_10", "vol_20", "vol_60", "vol_120", "vol_240",
-                   "vroc_6", "vroc_12", "vstd_6", "vstd_10", "vstd_20",
-                   "vema_5", "vema_10", "vema_12", "vema_26", "vosc",
-                   "tvma_6", "tvma_20", "tvstd_6", "tvstd_20"]),
-    "ar_br_psy_vr": (compute_arb_psy_vr_factors, ["ar", "br", "psy", "vr"]),
-    "wvad_vdiff_cr": (compute_wvad_vdiff_cr_factors, ["wvad", "vdiff", "vdiff_ma_6", "cr"]),
-    "trix_mass": (compute_trix_mass_factors, ["trix_5", "mass"]),
-    "statistics": (compute_stat_factors,
-                   ["sharpe_ratio_20", "sortino_ratio_20", "sortino_ratio_60",
-                    "sortino_ratio_120", "skewness_20", "kurtosis_20",
-                    "variance_20", "variance_60", "variance_120", "variance_250",
-                    "volatility_20", "volatility_60", "volatility_120", "volatility_250"]),
-    "candlestick": (compute_candlestick_factors,
-                    ["body_ratio", "upper_shadow_ratio", "lower_shadow_ratio",
-                     "close_location_value", "real_body", "candle_direction"]),
-    "price_position": (compute_price_position_factors,
-                       ["percentile_20", "percentile_60",
-                        "distance_to_high_20", "distance_to_high_60",
-                        "distance_to_low_20", "distance_to_low_60",
-                        "max_drawdown_20", "breakout_strength_20"]),
-    "money_flow": (compute_money_flow_factors,
-                   ["cmf_20", "force_index", "vwap", "mfi_14", "obv"]),
-    "aroon_rsrs": (compute_aroon_rsrs_factors,
-                   ["aroon_up_14", "aroon_down_14", "aroon_up_25", "aroon_down_25",
-                    "zscore", "willr_14"]),
-    "talib": (compute_talib_factors,
-              ["talib_SMA_5", "talib_SMA_10", "talib_SMA_20", "talib_SMA_30", "talib_SMA_60",
-               "talib_EMA_5", "talib_EMA_10", "talib_EMA_20", "talib_EMA_30", "talib_EMA_60",
-               "talib_RSI_14", "talib_WILLR_14", "talib_MFI_14",
-               "talib_BBANDS_20_upper", "talib_BBANDS_20_middle", "talib_BBANDS_20_lower"]),
-    "gs_quant": (compute_gs_quant_factors,
-                 ["gs_volatility_20", "gs_volatility_60",
-                  "gs_rolling_sharpe_20", "gs_rolling_sharpe_60",
-                  "gs_cagr_20", "gs_cagr_60", "gs_max_drawdown_20"]),
+    "ma_ema": (compute_ma_ema_factors, [
+        "ma_5", "ma_10", "ma_20", "ma_60", "ma_120",
+        "ema_5", "ema_10", "ema_12", "ema_20", "ema_26", "ema_120",
+        "emac_5", "emac_10", "emac_12", "emac_20", "emac_26", "emac_60", "emac_120",
+        "MAC5", "MAC10", "MAC20", "MAC60", "MAC120",
+        "MA5", "MA10", "MA20", "MA60", "MA120",
+    ]),
+    "oscillators": (compute_oscillator_factors, [
+        "rsi_6", "rsi_14", "macd_dif", "macd_dea", "macd_hist",
+        "kdj_k", "kdj_d", "kdj_j",
+        "macdc", "bull_power", "bear_power", "bull_power_raw", "bear_power_raw",
+        "emac_5", "emac_10", "emac_12",
+    ]),
+    "atr": (compute_atr_factors, [
+        "atr_14", "atr_6", "ATR14_raw", "ATR6_raw", "atr_norm_14",
+    ]),
+    "bollinger": (compute_bollinger_factors, [
+        "boll_up", "boll", "boll_down", "boll_width", "bbic",
+    ]),
+    "trend": (compute_trend_factors, [
+        "bias_5", "bias_10", "bias_20", "bias_60",
+        "roc_6", "roc_12", "roc_20", "roc_60", "roc_120",
+        "momentum_5", "momentum_10", "momentum_20", "momentum_60", "momentum_120",
+        "cci_5", "cci_10", "cci_14", "cci_15", "cci_20", "cci_88",
+        "price_1m", "price_3m", "price_1y",
+        "rank_1m",
+    ]),
+    "vol_price": (compute_volume_price_factors, [
+        "vol_5", "vol_10", "vol_20", "vol_60", "vol_120", "vol_240",
+        "vroc_6", "vroc_12", "vstd_6", "vstd_10", "vstd_20",
+        "vema_5", "vema_10", "vema_12", "vema_26", "vosc",
+        "tvma_6", "tvma_20", "tvstd_6", "tvstd_20",
+        "davol_5", "davol_10", "davol_20",
+        "vdea", "vmacd",
+        "volume_zscore_20", "volume_ma_ratio",
+        "vwma_20", "price_vwma_ratio",
+        "volume_1m",
+        "average_turnover_20d", "average_turnover_60d", "average_turnover_120d",
+        "turnover_volatility",
+    ]),
+    "ar_br_psy_vr": (compute_arb_psy_vr_factors, [
+        "ar", "br", "arbr", "psy", "vr",
+    ]),
+    "wvad_vdiff_cr": (compute_wvad_vdiff_cr_factors, [
+        "wvad", "mawvad", "vdiff", "vdiff_ma_6",
+        "cr_20",
+        "plrc_6", "plrc_12", "plrc_24",
+    ]),
+    "trix_mass": (compute_trix_mass_factors, [
+        "trix_5", "trix_10", "trix_15", "trix_20",
+        "mass",
+    ]),
+    "statistics": (compute_stat_factors, [
+        "sharpe_ratio_20", "sharpe_ratio_60", "sharpe_ratio_120",
+        "sortino_ratio_20", "sortino_ratio_60", "sortino_ratio_120",
+        "skewness_20", "kurtosis_20",
+        "variance_20", "variance_60", "variance_120", "variance_250",
+        "volatility_20", "volatility_60", "volatility_120", "volatility_250",
+        "momentum",
+        "cumulative_range",
+        "historical_sigma",
+        "fifty_two_week_close_rank",
+    ]),
+    "candlestick": (compute_candlestick_factors, [
+        "body_ratio", "upper_shadow_ratio", "lower_shadow_ratio",
+        "close_location_value", "real_body", "candle_direction",
+        "high_low_ratio", "close_open_ratio",
+    ]),
+    "price_position": (compute_price_position_factors, [
+        "percentile_20", "percentile_60",
+        "distance_to_high_20", "distance_to_high_60",
+        "distance_to_low_20", "distance_to_low_60",
+        "max_drawdown_20", "breakout_strength_20",
+    ]),
+    "money_flow": (compute_money_flow_factors, [
+        "cmf_20", "force_index", "force_index_ma",
+        "vwap", "mfi_14", "obv", "obv_slope",
+        "money_flow_20",
+    ]),
+    "aroon_rsrs": (compute_aroon_rsrs_factors, [
+        "aroon_up_14", "aroon_down_14", "aroon_up_25", "aroon_down_25",
+        "zscore", "willr_14",
+        "zscore_slope",
+    ]),
+    "talib": (compute_talib_factors, [
+        "talib_SMA_5", "talib_SMA_10", "talib_SMA_20", "talib_SMA_30", "talib_SMA_60",
+        "talib_EMA_5", "talib_EMA_10", "talib_EMA_20", "talib_EMA_30", "talib_EMA_60",
+        "talib_RSI_14", "talib_WILLR_14", "talib_MFI_14",
+        "talib_BBANDS_20_upper", "talib_BBANDS_20_middle", "talib_BBANDS_20_lower",
+    ]),
+    "gs_quant": (compute_gs_quant_factors, [
+        "gs_volatility_20", "gs_volatility_60",
+        "gs_rolling_sharpe_20", "gs_rolling_sharpe_60",
+        "gs_cagr_20", "gs_cagr_60", "gs_max_drawdown_20",
+        "gs_downside_deviation_20", "gs_rolling_sortino_60",
+    ]),
+    "risk_metrics": (compute_risk_metrics, [
+        "atr_norm_14",
+        "parkinson_vol_20",
+        "garman_klass_vol_20",
+        "rogers_satchell_vol_20",
+        "downside_risk_20",
+        "var_95_20",
+    ]),
+    "momentum_quality": (compute_momentum_quality_factors, [
+        "log_return_1", "log_return_5",
+        "price_change_1", "price_change_5",
+        "reversal_10",
+        "momentum_acceleration",
+        "price_momentum_strength_20",
+        "efficiency_ratio_20",
+        "kama_ratio_20",
+        "ma_multi_align",
+    ]),
 }
 
 

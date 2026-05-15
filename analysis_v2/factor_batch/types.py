@@ -2,7 +2,19 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
+
+from .config import (
+    DEFAULT_ADJUST,
+    DEFAULT_BACKGROUND,
+    DEFAULT_EXCLUDE_CATEGORIES,
+    DEFAULT_FORCE,
+    DEFAULT_ISOLATE,
+    DEFAULT_LOOKBACK_DAYS,
+    DEFAULT_RETRIES,
+    DEFAULT_WORKERS,
+)
 
 
 @dataclass
@@ -10,31 +22,31 @@ class BatchConfig:
     """批量计算配置"""
 
     # ── 必需 ──
-    symbols: list[str]  # 股票池
     start_date: str  # "2024-01-01"
     end_date: str  # "2024-12-31" (相同=单日)
 
     # ── 可选 ──
+    symbols: list[str] | None = None  # None = 从 all_symbols.txt 加载
     factors: list[str] | None = None  # None = 全量因子
     categories: list[str] | None = None  # 按 category 过滤
     data_dir: str | None = None  # OHLCV 目录, 默认 MARKET_DATA_DIR
     output_dir: str | None = None  # 因子输出目录, 默认 FACTOR_CACHE_DIR
-    adjust: str = "qfq"  # 复权类型
-    lookback_days: int = 250  # 回溯交易日数
-    workers: int = 4  # Path B 并发度 (ThreadPool)
-    force: bool = False  # 覆盖已有
+    adjust: str = DEFAULT_ADJUST  # 复权类型
+    lookback_days: int = DEFAULT_LOOKBACK_DAYS  # 回溯交易日数
+    workers: int = DEFAULT_WORKERS  # Path B 并发度
+    force: bool = DEFAULT_FORCE  # 覆盖已有
     postprocess: dict | None = None  # {"winsorize": True, "neutralize": True, ...}
-    retries: int = 0  # 每日失败重试
-    exclude_categories: tuple[str, ...] = ("intraday",)  # 默认排除的类别
-    isolate: bool = False  # 子进程隔离模式（防内存泄漏）
-    background: bool = False  # 后台运行
+    retries: int = DEFAULT_RETRIES  # 每日失败重试
+    exclude_categories: tuple[str, ...] = DEFAULT_EXCLUDE_CATEGORIES  # 默认排除的类别
+    isolate: bool = DEFAULT_ISOLATE  # 子进程隔离模式（防内存泄漏）
+    background: bool = DEFAULT_BACKGROUND  # 后台运行
 
 
 @dataclass
 class BatchResult:
     """批量计算结果"""
 
-    status: str = "ok"  # "ok" | "partial" | "error"
+    status: str = ""  # "" | "ok" | "partial" | "error"
     dates_total: int = 0
     dates_processed: int = 0
     dates_skipped: int = 0  # 已有完整数据
@@ -57,4 +69,4 @@ class BatchResult:
 
 
 # 因子组: (组名, 函数引用, 可用因子列表)
-FactorGroup = tuple[str, callable, list[str]]
+FactorGroup = tuple[str, Callable, list[str]]

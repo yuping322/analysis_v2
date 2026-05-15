@@ -28,6 +28,16 @@ logger = logging.getLogger(__name__)
 _INDEX_CODE_RE = re.compile(r"^(000\d{3}\.SH|399\d{3}\.SZ)$")
 
 
+def _get_pool_names() -> frozenset[str]:
+    """Lazily load known stock pool names (cached after first call)."""
+    try:
+        from analysis_v2.core.symbols import get_known_pools
+
+        return frozenset(get_known_pools())
+    except ImportError:
+        return frozenset()
+
+
 def _load_symbols_from_source(
     source: str | None,
     project_root: Path,
@@ -63,6 +73,13 @@ def _load_symbols_from_source(
         else:
             print(f"Warning: all_symbols.txt not found at {path}")
             return None
+
+    # Named pool (e.g. HS300, ZZ500, A, small_25) — resolved dynamically
+    elif source.upper() in _get_pool_names():
+        from analysis_v2.core.symbols import get_stock_pool
+
+        symbols = get_stock_pool(source.upper(), date=date)
+        reason = f"stock pool {source.upper()} ({len(symbols)} symbols)"
 
     # Index code (e.g. 000300.SH, 000905.SH) — try to fetch constituents
     elif _INDEX_CODE_RE.match(source):
@@ -903,9 +920,9 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         type=str,
         help=(
             "股票池来源（省略则默认 all_symbols.txt）：\n"
+            "  命名池: HS300/ZZ500/ZZ800/CYBZ/ZXBZ/A/AA/small/small_25\n"
             "  指数代码如 000300.SH → 自动获取成分股\n"
-            "  文件路径 → 从文件加载（一行一个代码）\n"
-            "  注：若 index_components 数据未就绪，降级为单symbol处理"
+            "  文件路径 → 从文件加载（一行一个代码）"
         ),
     )
     pr.add_argument("--start", type=str)
@@ -933,7 +950,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pb.add_argument(
         "--pool",
         type=str,
-        help="股票池来源（省略则默认 all_symbols.txt，或直接传入指数代码如 000300.SH）",
+        help="股票池来源：命名池(HS300/ZZ500/A等) / 指数代码(000300.SH) / 文件路径 / 省略(=all_symbols.txt)",
     )
     pb.add_argument("--start", type=str)
     pb.add_argument("--end", type=str)

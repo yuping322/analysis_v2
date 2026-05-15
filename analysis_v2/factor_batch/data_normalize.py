@@ -64,8 +64,6 @@ def normalize_ohlcv(
             col_map[col] = "volume"
         elif lower == "pct_chg":
             col_map[col] = "change_pct"
-        elif lower == "turnover":
-            col_map[col] = "turnover_rate"
         elif lower == "ts_code":
             col_map[col] = "symbol"
         elif lower == "trade_date":
@@ -115,18 +113,31 @@ def _normalize_adjust(val: Any) -> str:
 
 
 def _fix_turnover_rate(df: pd.DataFrame) -> None:
-    """turnover_rate 链: turnover_rate > turnover*100 > volume/outstanding_share"""
+    """turnover_rate 链: turnover_rate > turnover > volume/outstanding_share"""
+    # 如果 turnover_rate 不存在但有 turnover 列，先复制
+    if "turnover_rate" not in df.columns:
+        if "turnover" in df.columns:
+            df["turnover_rate"] = pd.to_numeric(df["turnover"], errors="coerce")
+        else:
+            return
+
+    # 从 turnover 填补 NaN/0
     mask = df["turnover_rate"].isna() | (df["turnover_rate"] == 0)
     if mask.any() and "turnover" in df.columns:
         df.loc[mask, "turnover_rate"] = pd.to_numeric(
             df.loc[mask, "turnover"], errors="coerce"
         )
+    # 从 volume/outstanding_share 填补
     mask2 = df["turnover_rate"].isna() | (df["turnover_rate"] == 0)
     if mask2.any() and "volume" in df.columns and "outstanding_share" in df.columns:
         ratio = pd.to_numeric(df["volume"], errors="coerce") / pd.to_numeric(
             df["outstanding_share"], errors="coerce"
         )
         df.loc[mask2, "turnover_rate"] = ratio * 100
+
+    # 清除冗余的 turnover 列
+    if "turnover" in df.columns:
+        df.drop(columns=["turnover"], inplace=True)
 
 
 def normalize_output(df: pd.DataFrame) -> pd.DataFrame:

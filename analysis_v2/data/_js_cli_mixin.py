@@ -21,45 +21,45 @@ class JsCliAdapterMixin:
     Override _build_cmd / _inject_env for per-adapter differences.
     """
 
-    @property  # noqa: N802
+    @property
     @abstractmethod
-    def _CLI_ENV_VAR(self) -> str:
+    def _CLI_ENV_VAR(self) -> str:  # noqa: N802
         """Env var name for CLI path, e.g. ANALYSIS_BIGQUANT_CLI_PATH."""
         ...
 
-    @property  # noqa: N802
+    @property
     @abstractmethod
-    def _CLI_DEFAULT_SUBDIR(self) -> str:
+    def _CLI_DEFAULT_SUBDIR(self) -> str:  # noqa: N802
         """Default subdirectory under webcli/data_source/, e.g. bigquant."""
         ...
 
-    @property  # noqa: N802
+    @property
     @abstractmethod
-    def _CLI_FILENAME(self) -> str:
+    def _CLI_FILENAME(self) -> str:  # noqa: N802
         """JS filename, e.g. bigquant_data_cli.js."""
         ...
 
     def _get_cli_path(self) -> Path:
-        cli_path = os.getenv(self._CLI_ENV_VAR, "")
-        if cli_path and os.path.exists(cli_path):
-            return Path(cli_path)
-        skill_dir = os.path.dirname(
-            os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        env_val = os.getenv(self._CLI_ENV_VAR, "")
+        if env_val:
+            p = Path(env_val)
+            if p.exists():
+                return p
+        default = (
+            Path(__file__).resolve().parent.parent.parent
+            / "webcli"
+            / "data_source"
+            / self._CLI_DEFAULT_SUBDIR
+            / self._CLI_FILENAME
         )
-        default = os.path.join(
-            skill_dir,
-            "webcli",
-            "data_source",
-            self._CLI_DEFAULT_SUBDIR,
-            self._CLI_FILENAME,
-        )
-        if os.path.exists(default):
-            return Path(default)
-        raise FileNotFoundError(
+        if default.exists():
+            return default
+        msg = (
             f"CLI script not found. Set {self._CLI_ENV_VAR} "
             f"or ensure webcli/data_source/{self._CLI_DEFAULT_SUBDIR}/"
             f"{self._CLI_FILENAME} exists."
         )
+        raise FileNotFoundError(msg)
 
     def _build_cmd(self, cli_path: Path, function_name: str,
                    kwargs: dict) -> list[str]:
@@ -81,7 +81,7 @@ class JsCliAdapterMixin:
         env = os.environ.copy()
         self._inject_env(env)
         try:
-            result = subprocess.run(
+            result = subprocess.run(  # noqa: S603
                 cmd, check=False, capture_output=True, text=True,
                 timeout=timeout, env=env,
             )
@@ -93,8 +93,9 @@ class JsCliAdapterMixin:
                 return {"error": "No output from CLI", "function": function_name}
             return json.loads(output)
         except subprocess.TimeoutExpired:
-            return {"error": f"CLI timeout ({timeout}s)", "function": function_name}
-        except Exception as e:
+            timeout_msg = f"CLI timeout ({timeout}s)"
+            return {"error": timeout_msg, "function": function_name}
+        except Exception as e:  # noqa: BLE001
             return {"error": str(e), "function": function_name}
 
     def _parse_result(self, result: dict, index_col: str = "date") -> pd.DataFrame:
@@ -116,7 +117,7 @@ class JsCliAdapterMixin:
     def _check_cli_available(self) -> bool:
         try:
             return self._get_cli_path().exists()
-        except Exception:
+        except Exception:  # noqa: BLE001
             return False
 
     def is_available(self) -> bool:
@@ -124,7 +125,8 @@ class JsCliAdapterMixin:
 
     def _require_available(self):
         if not self.is_available():
-            raise RuntimeError(
+            msg = (
                 f"{type(self).__name__} 数据源未初始化。"
                 f"请配置 {self._CLI_ENV_VAR} 环境变量。"
             )
+            raise RuntimeError(msg)

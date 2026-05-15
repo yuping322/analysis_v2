@@ -7,8 +7,8 @@ from __future__ import annotations
 
 import argparse
 import logging
+from datetime import datetime
 
-from ..core.config import LOOKBACK_DAYS
 from .pipeline import run
 from .types import BatchConfig
 
@@ -23,45 +23,36 @@ def register(subparsers) -> None:
     )
     parser.set_defaults(func=_run_cli)
 
-    parser.add_argument("--symbols", nargs="+", default=None,
-                        help="股票池（默认读 all_symbols.txt）")
-    parser.add_argument("--start-date", required=True,
-                        help="起始日期 YYYY-MM-DD")
-    parser.add_argument("--end-date", required=True,
-                        help="结束日期 YYYY-MM-DD")
-    parser.add_argument("--factors", nargs="+", default=None,
-                        help="因子列表，未指定则全量")
+    parser.add_argument("--start-date", default=None,
+                        help="起始日期 YYYY-MM-DD（默认今天）")
+    parser.add_argument("--end-date", default=None,
+                        help="结束日期 YYYY-MM-DD（默认今天）")
     parser.add_argument("--categories", nargs="+", default=None,
-                        help="按 category 过滤")
-    parser.add_argument("--workers", type=int, default=4,
-                        help="路径 B 并发度")
-    parser.add_argument("--force", action="store_true",
-                        help="覆盖已有文件")
-    parser.add_argument("--isolate", action="store_true",
-                        help="子进程隔离模式")
-    parser.add_argument("--background", action="store_true",
-                        help="后台运行")
+                        help="按 category 过滤（其他参数在 factor_batch/config.py 中配置）")
 
 
 def _run_cli(args: argparse.Namespace) -> None:
     """CLI 入口。"""
-    symbols = args.symbols or _load_default_symbols()
+    today = datetime.now().strftime("%Y-%m-%d")
 
     config = BatchConfig(
-        symbols=symbols,
-        start_date=args.start_date,
-        end_date=args.end_date,
-        factors=args.factors,
+        symbols=_resolve_symbols(),
+        start_date=args.start_date or today,
+        end_date=args.end_date or today,
         categories=args.categories,
-        lookback_days=LOOKBACK_DAYS,
-        workers=args.workers,
-        force=args.force,
-        isolate=args.isolate,
-        background=args.background,
     )
 
     result = run(config)
     _print_result(result)
+
+
+def _resolve_symbols() -> list[str]:
+    """解析股票池。"""
+    from .config import DEFAULT_SYMBOLS
+
+    if DEFAULT_SYMBOLS is not None:
+        return list(DEFAULT_SYMBOLS)
+    return _load_default_symbols()
 
 
 def _load_default_symbols() -> list[str]:

@@ -28,7 +28,7 @@ from .abstract_data_source import (
     ReportPeriod,
 )
 from .utils import bypass_proxy
-from ._error import RETRYABLE_EXCEPTIONS, log_api_error, call_with_timeout
+from ._error import log_api_error, call_with_timeout
 
 logger = logging.getLogger(__name__)
 
