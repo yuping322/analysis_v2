@@ -33,6 +33,7 @@ _initialized = False
 def setup_logging(
     log_dir: str | Path | None = None,
     level: str = "INFO",
+    single_file: str | None = None,
 ) -> logging.Logger:
     """配置全局日志。
 
@@ -43,6 +44,8 @@ def setup_logging(
         log_dir: per-run 日志目录路径。如果为 None，不创建文件 handler。
                  推荐格式: "logs/runs/2025-03-03_221623"
         level: 日志级别 ("DEBUG" / "INFO" / "WARNING" / "ERROR")
+        single_file: 单一日志文件名（相对于 log_dir）。如果指定，只创建一个
+                     FileHandler 写入该文件，不拆分 compute.log / errors.log。
 
     Returns:
         root logger
@@ -57,7 +60,9 @@ def setup_logging(
     if not _initialized:
         _add_console_handler(root, level)
 
-    if log_dir is not None and not _initialized:
+    if single_file is not None and not _initialized:
+        _add_single_file_handler(root, log_dir, single_file, level)
+    elif log_dir is not None and not _initialized:
         _add_file_handlers(root, log_dir, level)
 
     _initialized = True
@@ -97,6 +102,33 @@ def _add_console_handler(root: logging.Logger, level: str) -> None:
         )
     )
     root.addHandler(ch)
+
+
+def _add_single_file_handler(
+    root: logging.Logger,
+    log_dir: str | Path | None,
+    single_file: str,
+    level: str,
+) -> None:
+    """单一文件日志 handler — 所有日志写入一个文件。
+
+    用于 factor-batch 等需要 per-task 完整日志归集的场景。
+    """
+    log_path = Path(log_dir) if log_dir is not None else Path("logs")
+    log_path.mkdir(parents=True, exist_ok=True)
+
+    log_file = log_path / single_file
+    log_level = getattr(logging, level.upper(), logging.INFO)
+
+    fh = logging.FileHandler(str(log_file), encoding="utf-8")
+    fh.setLevel(log_level)
+    fh.setFormatter(
+        logging.Formatter(
+            fmt=_LOG_FORMAT_FILE,
+            datefmt=_LOG_DATE_FORMAT,
+        )
+    )
+    root.addHandler(fh)
 
 
 def _add_file_handlers(root: logging.Logger, log_dir: str | Path, level: str) -> None:

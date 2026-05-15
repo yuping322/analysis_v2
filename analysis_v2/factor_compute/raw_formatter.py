@@ -12,6 +12,31 @@ from .config import FLATTEN_CONFIG
 logger = logging.getLogger(__name__)
 
 
+def batch_format_raw_data(dates: list[str], symbols: list[str]) -> dict[str, pd.DataFrame]:
+    """批量展开原始数据：逐一日期调用 format_raw_data 并合并结果。
+
+    Parameters
+    ----------
+    dates : list[str]
+        日期列表 "YYYY-MM-DD"。
+    symbols : list[str]
+        股票代码列表。
+
+    Returns
+    -------
+    dict[str, pd.DataFrame]
+        {date: raw_df} 每个日期对应的 raw_ 因子 DataFrame。
+    """
+    result: dict[str, pd.DataFrame] = {}
+    for date in dates:
+        try:
+            df = format_raw_data(date, symbols)
+            result[date] = df
+        except Exception as e:
+            logger.warning("batch_format_raw_data failed for %s: %s", date, e)
+    return result
+
+
 def format_raw_data(date: str, symbols: list[str]) -> pd.DataFrame:
     ds = DataSourceContext.get_data_source()
     rows = []

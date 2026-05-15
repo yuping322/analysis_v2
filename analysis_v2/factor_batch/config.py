@@ -120,7 +120,7 @@ VOLUME_SCALE_FACTOR = 100
 DEFAULT_SYMBOLS: list[str] | None = None
 
 # 因子过滤
-DEFAULT_EXCLUDE_CATEGORIES: tuple[str, ...] = ("intraday",)
+DEFAULT_EXCLUDE_CATEGORIES: tuple[str, ...] = ("intraday","ai_gen","champion","expression","custom","qlib","alpha101","alpha191","northbound")
 DEFAULT_FACTORS: list[str] | None = None
 
 # 计算行为

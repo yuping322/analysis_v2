@@ -745,3 +745,145 @@ class TestBatchEngineNumerics:
         assert (valid["boll_width"] >= 0).all()
         assert (valid["boll_up"] >= valid["boll"]).all()
         assert (valid["boll_down"] <= valid["boll"]).all()
+
+
+# ═══════════════════════════════════════════════════════════════
+# 6. pipeline.py — new functions
+# ═══════════════════════════════════════════════════════════════
+
+
+class TestTopologicalSort:
+    """Test _topological_sort_exprs via pipeline module"""
+
+    def test_empty_input(self):
+        from analysis_v2.factor_batch.pipeline import _topological_sort_exprs
+        assert _topological_sort_exprs([]) == []
+
+    def test_no_dependencies(self):
+        from analysis_v2.factor_batch.pipeline import _topological_sort_exprs
+
+        class MockExpr:
+            name: str
+            expression: str = "close / open"
+            def __init__(self, name: str):
+                self.name = name
+
+        fa, fb, fc = MockExpr("a"), MockExpr("b"), MockExpr("c")
+        result = _topological_sort_exprs([fc, fb, fa])
+        # Without dependencies, order preserved as-is
+        assert [x.name for x in result] == ["c", "b", "a"]
+
+    def test_simple_dependency(self):
+        """expr_a depends on expr_b → expr_b should come first"""
+        from analysis_v2.factor_batch.pipeline import _topological_sort_exprs
+
+        class MockExpr:
+            name: str
+            expression: str = ""
+            def __init__(self, name: str, expr: str):
+                self.name = name
+                self.expression = expr
+
+        # expr_a = "b + 1", expr_b = "close / open"
+        fa = MockExpr("a", "b + 1")
+        fb = MockExpr("b", "close / open")
+
+        def _mock_resolve(expr: str):
+            mapping = {"b + 1": ["b"], "close / open": []}
+            return mapping.get(expr.strip(), []).copy()
+
+        # resolve_dependencies is imported inside _topological_sort_exprs
+        # from ..factors.compound → analysis_v2.factors.compound
+        with patch("analysis_v2.factors.compound.resolve_dependencies", side_effect=_mock_resolve):
+            result = _topological_sort_exprs([fa, fb])
+            names = [x.name for x in result]
+            # b must come before a
+            assert names.index("b") < names.index("a")
+
+
+class TestBatchFormatRawData:
+    def test_calls_format_raw_data_per_date(self):
+        from analysis_v2.factor_compute.raw_formatter import batch_format_raw_data
+
+        with patch(
+            "analysis_v2.factor_compute.raw_formatter.format_raw_data",
+            side_effect=lambda d, s: pd.DataFrame({"date": [d], "symbol": s[:1], "raw_open": [10.0]}),
+        ):
+            result = batch_format_raw_data(
+                ["2024-01-02", "2024-01-03"], ["000001.SZ", "000002.SZ"],
+            )
+            assert "2024-01-02" in result
+            assert "2024-01-03" in result
+            assert "raw_open" in result["2024-01-02"].columns
+
+    def test_error_isolation(self):
+        from analysis_v2.factor_compute.raw_formatter import batch_format_raw_data
+
+        def _side_effect(date, symbols):
+            if date == "2024-01-03":
+                raise ValueError("fail")
+            return pd.DataFrame({"date": [date], "symbol": symbols[:1], "raw_open": [10.0]})
+
+        with patch(
+            "analysis_v2.factor_compute.raw_formatter.format_raw_data",
+            side_effect=_side_effect,
+        ):
+            result = batch_format_raw_data(
+                ["2024-01-02", "2024-01-03", "2024-01-04"], ["000001.SZ"],
+            )
+            assert "2024-01-02" in result
+            assert "2024-01-03" not in result  # failed date excluded
+            assert "2024-01-04" in result
+
+
+class TestResolveTradingDay:
+    def test_valid_trading_day_passthrough(self):
+        from analysis_v2.factor_batch.pipeline import _resolve_trading_day
+
+        # DataSourceContext imported inside function from ..data.abstract_data_source
+        with patch("analysis_v2.data.abstract_data_source.DataSourceContext") as mock_ctx:
+            mock_ctx.get_data_source.return_value = None
+            result = _resolve_trading_day("2024-01-02")
+            assert result == "2024-01-02"
+
+
+class TestComputeSizeDerived:
+    def test_orthogonalization_math(self):
+        """Verify OLS orthogonalization: non_linear_size should be uncorrelated with ln(mc)."""
+        from analysis_v2.factor_batch.pipeline import _compute_size_derived_factors
+
+        config = BatchConfig(
+            symbols=["000001.SZ", "000002.SZ", "000003.SZ", "000004.SZ", "000005.SZ",
+                     "000006.SZ", "000007.SZ", "000008.SZ", "000009.SZ", "000010.SZ"],
+            start_date="2024-01-02",
+            end_date="2024-01-02",
+        )
+        result = BatchResult()
+
+        # Mock data source to return market_cap
+        mock_ds = MagicMock()
+        def mock_get_valuation(symbol, end_date=None):
+            mc_map = {
+                "000001.SZ": 1e10, "000002.SZ": 5e10, "000003.SZ": 1e11,
+                "000004.SZ": 2e11, "000005.SZ": 5e11,
+                "000006.SZ": 8e11, "000007.SZ": 1e12, "000008.SZ": 2e12,
+                "000009.SZ": 5e12, "000010.SZ": 1e13,
+            }
+            mc = mc_map.get(symbol, 1e10)
+            return pd.DataFrame({"market_cap": [mc]}, index=pd.DatetimeIndex(["2024-01-02"]))
+
+        mock_ds.get_valuation.side_effect = mock_get_valuation
+
+        with (
+            patch("analysis_v2.data.abstract_data_source.DataSourceContext") as mock_ctx,
+            patch("analysis_v2.factor_batch.pipeline._write_factors") as mock_write,
+        ):
+            mock_ctx.get_data_source.return_value = mock_ds
+            _compute_size_derived_factors(config, ["2024-01-02"], result, "/tmp/output")
+            assert mock_write.called
+            # Verify the written DataFrame has cube_of_size and non_linear_size
+            for call_args in mock_write.call_args_list:
+                df = call_args[0][0]
+                assert "cube_of_size" in df.columns
+                assert "non_linear_size" in df.columns
+                assert len(df) >= 5

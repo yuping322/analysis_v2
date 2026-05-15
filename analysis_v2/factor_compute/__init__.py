@@ -10,7 +10,7 @@ from .complete_financial import (
 )
 from .computer import FactorComputer, FactorResult
 from .data import init_data_source
-from .raw_formatter import format_raw_data
+from .raw_formatter import batch_format_raw_data, format_raw_data
 from .runner import compute_factors, main
 
 __all__ = [

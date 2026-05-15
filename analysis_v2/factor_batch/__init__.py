@@ -5,11 +5,19 @@
 
 from __future__ import annotations
 
+from .data import has_data, init_data_source
 from .pipeline import run
+from .raw_formatter import batch_format_raw_data, format_raw_data
+from .store import get_factor_store
 from .types import BatchConfig, BatchResult
 
 __all__ = [
     "BatchConfig",
     "BatchResult",
+    "batch_format_raw_data",
+    "format_raw_data",
+    "get_factor_store",
+    "has_data",
+    "init_data_source",
     "run",
 ]

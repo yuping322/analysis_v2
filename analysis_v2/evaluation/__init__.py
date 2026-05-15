@@ -38,6 +38,11 @@ from ..core.ic_core import (
 )
 from . import composite as composite_mod
 from . import data_quality as data_quality_mod
+from .audit import (
+    check_parquet_status,
+    run_audit,
+    verify_factors_registered,
+)
 from .cap_stratification import (
     analyze_cap_stratification,
     bt_cap_split,
@@ -86,6 +91,13 @@ from .fdr import FDRController
 from .ic_stability import run_stability_audit
 from .monitoring import FactorMonitor, run_api_monitoring_check
 from .overfitting import OverfittingDetector
+from .commercial_compare import (
+    compute_batch_factors,
+    get_all_symbols,
+    get_parquet_files,
+    run_compute_and_compare,
+)
+from .pool import fast_ic_eval, load_raw_data, run_factor_pool
 from .quality_gate import QualityGate, quantize_factor
 from .registry import FactorRegistry
 from .reporting import create_summary_table, create_tear_sheet, plot_ic_timeseries
@@ -151,7 +163,10 @@ __all__ = [
     "build_auto_family_map",
     "build_factor_panel",
     "build_returns_panel",
+    "check_parquet_status",
     "classify_column",
+    "compute_batch_factors",
+    "compute_factor_correlation",
     "composite_mod",
     "compute_factor_correlation",
     "compute_factor_orthogonality",
@@ -164,6 +179,7 @@ __all__ = [
     "effective_number_of_bets",
     "estimate_strategy_capacity",
     "estimate_trade_capacity_from_factor",
+    "fast_ic_eval",
     "get_factor_family",
     "get_family_factors",
     "ic_decay",
@@ -175,6 +191,7 @@ __all__ = [
     "ic_std",
     "ic_summary",
     "load_market_cap_from_cache",
+    "load_raw_data",
     "merge_family_maps",
     "multiindex_to_panel",
     "panel_to_multiindex",
@@ -183,11 +200,14 @@ __all__ = [
     "quantize_factor",
     "rank_factors",
     "run_api_monitoring_check",
+    "run_audit",
     "run_basic_validation",
     "run_comprehensive_validation",
     "run_factor_cleaning_verification",
+    "run_factor_pool",
     "run_multi_date_comparison",
     "run_stability_audit",
     "strategy_concentration_risk",
     "validate_family_map",
+    "verify_factors_registered",
 ]

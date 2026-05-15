@@ -70,7 +70,7 @@ def normalize_ohlcv(
             col_map[col] = "date"
     df = df.rename(columns=col_map)
 
-    required = {"date", "symbol", "open", "high", "low", "close", "volume"}
+    required = {"date", "symbol", "open", "high", "low", "close", "volume", "amount"}
     for col in required:
         if col not in df.columns:
             df[col] = np.nan
@@ -223,7 +223,7 @@ def resolve_trading_dates(
         result = con.execute(
             """
             SELECT DISTINCT date
-            FROM read_parquet(? || '/*.parquet', union_by_name=true)
+            FROM read_parquet(? || '/*/data.parquet', union_by_name=true, hive_partitioning=true)
             WHERE date BETWEEN ? AND ?
             ORDER BY date
             """,

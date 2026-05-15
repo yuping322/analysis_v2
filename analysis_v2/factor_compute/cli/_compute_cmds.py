@@ -217,7 +217,7 @@ def _run_pool_impl(
 ) -> int:
     """Run factor pool evaluation (extracted for --background support)."""
     try:
-        from analysis_v2.factor_compute.pool import run_factor_pool
+        from analysis_v2.evaluation.pool import run_factor_pool
     except ImportError as e:
         print(f"Error: factor_compute.pool module not available: {e}")
         return 1

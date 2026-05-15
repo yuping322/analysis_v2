@@ -104,11 +104,16 @@ def _run_impl(config: BatchConfig, result: BatchResult) -> None:
     # 交易日
     dates = resolve_trading_dates(data_dir, config.start_date, config.end_date)
     if not dates:
+        # 非交易日退避：尝试将 start_date 解析到最近交易日
+        resolved = _resolve_trading_day(config.start_date)
+        if resolved != config.start_date:
+            logger.info("%s is not a trading day, trying resolved date %s", config.start_date, resolved)
+            dates = resolve_trading_dates(data_dir, resolved, config.end_date)
+    if not dates:
         logger.warning("No trading dates found in range %s ~ %s", config.start_date, config.end_date)
         result.status = "error"
         result.dates_total = 0
         return
-    result.dates_total = len(dates)
 
     # 因子分类
     all_factors = _resolve_factors(config)
@@ -148,6 +153,12 @@ def _run_impl(config: BatchConfig, result: BatchResult) -> None:
     result.phase_timings["phase3_raw_expr"] = time.time() - t3
     gc.collect()
 
+    # ── Phase 3b: Size 衍生因子正交化 ──
+    t3b = time.time()
+    _compute_size_derived_factors(config, dates, result, output_dir)
+    result.phase_timings["phase3b_size_derived"] = time.time() - t3b
+    gc.collect()
+
     # ── Phase 4: 最终归一化 & 写入 ──
     t4 = time.time()
     _phase4_normalize_write(config, dates, result, output_dir)
@@ -179,6 +190,62 @@ def _validate_config(config: BatchConfig) -> None:
         raise ValueError(
             f"start_date {config.start_date} > end_date {config.end_date}"
         )
+
+    # Symbol 校验：过滤掉 market_data 中不存在的 symbol
+    data_dir = str(config.data_dir or _cfg.DEFAULT_DATA_DIR)
+    valid = _filter_valid_symbols(config.symbols, data_dir)
+    if not valid:
+        raise ValueError("No valid symbols found in market data cache")
+    if len(valid) < len(config.symbols):
+        logger.info(
+            "Filtered %d invalid symbols: %d remain",
+            len(config.symbols) - len(valid), len(valid),
+        )
+        config.symbols[:] = valid
+
+
+def _filter_valid_symbols(symbols: list[str], data_dir: str) -> list[str]:
+    """检查哪些 symbol 在 market_data 缓存中存在，过滤无效 symbol。"""
+    import glob
+
+    parquet_files = glob.glob(os.path.join(data_dir, "**/data.parquet"), recursive=True)
+    if not parquet_files:
+        return symbols  # 无法验证时放行
+
+    import duckdb
+    con = duckdb.connect(":memory:")
+    try:
+        result = con.execute(
+            f"""
+            SELECT DISTINCT symbol
+            FROM read_parquet({data_dir + '/**/data.parquet'!r}, union_by_name=true, hive_partitioning=true)
+            WHERE symbol IN ({', '.join(repr(s) for s in symbols)})
+            """
+        ).fetchall()
+        valid = {str(row[0]) for row in result}
+        return [s for s in symbols if s in valid]
+    except Exception:
+        return symbols
+    finally:
+        con.close()
+
+
+def _resolve_trading_day(date: str) -> str:
+    """非交易日退避到前一交易日。"""
+    try:
+        from ..data.abstract_data_source import DataSourceContext
+        ds = DataSourceContext.get_data_source()
+        if ds is None:
+            return date
+        cal = ds.get_trading_calendar(end_date=date, count=1)
+        if cal is not None and len(cal) > 0:
+            last = str(cal[-1].date())
+            if last != date:
+                logger.info("%s 非交易日 → %s", date, last)
+            return last
+    except Exception:
+        pass
+    return date
 
 
 def _resolve_factors(config: BatchConfig) -> list[str]:
@@ -276,8 +343,27 @@ def _phase1_batch(
 
     daily = normalize_ohlcv(daily)
 
+    # 加载 HFQ 数据用于 ATR_raw fallback（对齐 factor_compute）
+    hfq_daily = pd.DataFrame()
+    try:
+        raw_hfq = _load_ohlcv(data_dir, config.symbols, load_start, load_end, "hfq")
+        if not raw_hfq.empty:
+            hfq_daily = normalize_ohlcv(raw_hfq)
+    except Exception:
+        logger.debug("HFQ data load failed, ATR_raw will use QFQ values")
+
+    # Symbol 校验：检查哪些 symbol 在 OHLCV 数据中不存主
+    loaded_symbols = set(daily["symbol"].unique())
+    loaded_lower = {s.lower() for s in loaded_symbols}
+    missing_symbols = [s for s in config.symbols if s.lower() not in loaded_lower]
+    if missing_symbols:
+        logger.warning(
+            "Phase 1: %d/%d symbols missing from OHLCV data: %s...",
+            len(missing_symbols), len(config.symbols), missing_symbols[:5],
+        )
+
     # 计算 batch 因子
-    batch_df, batch_errors = compute_batch_factors(daily, batch_factors)
+    batch_df, batch_errors = compute_batch_factors(daily, batch_factors, hfq_daily=hfq_daily)
     for group_name, err_msg in batch_errors:
         result.errors.append(f"[Phase 1] Group '{group_name}': {err_msg}")
 
@@ -285,7 +371,7 @@ def _phase1_batch(
         logger.warning("Batch computation returned empty result")
         return
 
-    # 逐日期切片写入
+    # 逐日期切片写入（列级增量：已有列保留，只追加新列）
     batch_df["date_str"] = batch_df["date"].astype(str)
     for date in dates:
         day_df = batch_df[batch_df["date_str"] == date].copy()
@@ -295,7 +381,9 @@ def _phase1_batch(
         day_df = day_df.drop(columns=["date_str"], errors="ignore")
         day_df = normalize_output(day_df)
 
-        _write_factors(day_df, date, "factors", config.force, result, output_dir)
+        _write_factors_incremental(
+            day_df, date, "factors", config.force, result, output_dir,
+        )
         processed_dates.add(date)
 
     logger.info("Phase 1 done: %d dates x %d batch factors", len(dates), len(batch_factors))
@@ -311,8 +399,8 @@ def _load_ohlcv(
     """从 parquet / DuckDB 加载 OHLCV 数据。"""
     import glob
 
-    parquet_files = glob.glob(os.path.join(data_dir, "*.parquet"))
-    if not parquet_files:
+    data_glob = os.path.join(data_dir, "**/data.parquet")
+    if not glob.glob(data_glob, recursive=True):
         logger.warning("No parquet files found in %s", data_dir)
         return pd.DataFrame()
 
@@ -321,14 +409,12 @@ def _load_ohlcv(
     try:
         symbol_list = ", ".join(repr(s) for s in symbols)
         query = f"""
-            SELECT date, symbol, open, high, low, close, volume, amount, adjust
-            FROM read_parquet({data_dir + '/*.parquet'!r}, union_by_name=true)
+            SELECT date, symbol, open, high, low, close, volume, amount
+            FROM read_parquet({data_dir + '/*/data.parquet'!r}, union_by_name=true, hive_partitioning=true)
             WHERE symbol IN ({symbol_list})
               AND date BETWEEN '{start}' AND '{end}'
             ORDER BY symbol, date
         """
-        if adjust and adjust != "none":
-            query += f" AND adjust = '{adjust}'"
         df = con.execute(query).fetchdf()
         return df
     finally:
@@ -559,31 +645,31 @@ def _phase3_raw_and_expr(
     对于每个日期，调用 raw_formatter 展开 raw_ 列，再在已有因子 df 上求值表达式因子。
     """
     try:
-        from ..factor_compute.raw_formatter import format_raw_data
+        from .raw_formatter import batch_format_raw_data
     except ImportError:
         logger.debug("raw_formatter not available, skipping Phase 3")
         return
 
     # 收集所有日期需计算的表达式因子
-    expr_factors = _get_expr_factors(config)
+    exprs = _get_expr_factors(config)
 
-    for date in dates:
-        try:
-            raw_df = format_raw_data(date, config.symbols)
-            result.factors_raw += len(raw_df.columns) - 2  # minus date/symbol
-            _write_factors(raw_df, date, "raw", force=False, result=None, output_dir=output_dir)
-        except Exception as e:
-            logger.warning("raw_ expand failed for %s: %s", date, e)
-            result.errors.append(f"[Phase 3] raw_ expand {date}: {e}")
-            continue
+    # 批量展开 raw_ 列
+    raw_results = batch_format_raw_data(dates, config.symbols)
+    for date, raw_df in raw_results.items():
+        result.factors_raw += len(raw_df.columns) - 2  # minus date/symbol
+        _write_factors(raw_df, date, "raw", force=False, result=None, output_dir=output_dir)
 
-        if expr_factors:
+    if exprs:
+        for date in dates:
+            resolved = _resolve_trading_day(date)
+            if resolved != date:
+                logger.info("Phase 3: %s resolved to %s", date, resolved)
             try:
-                _evaluate_expressions(date, config.symbols, expr_factors, output_dir, result)
-                result.factors_expr += len(expr_factors)
+                _evaluate_expressions(resolved, config.symbols, exprs, output_dir, result)
+                result.factors_expr += len(exprs)
             except Exception as e:
-                logger.warning("Expression eval failed for %s: %s", date, e)
-                result.errors.append(f"[Phase 3] expr {date}: {e}")
+                logger.warning("Expression eval failed for %s: %s", resolved, e)
+                result.errors.append(f"[Phase 3] expr {resolved}: {e}")
 
 
 def _get_expr_factors(config: BatchConfig) -> list[Any]:
@@ -603,6 +689,65 @@ def _get_expr_factors(config: BatchConfig) -> list[Any]:
     return exprs
 
 
+def _topological_sort_exprs(expr_factors: list[Any]) -> list[Any]:
+    """按依赖关系拓扑排序表达式因子。
+
+    使用 resolve_dependencies() 提取每个因子的依赖，通过 Kahn 算法排序。
+    检测到循环依赖时记录警告并追加到末尾。
+
+    Parameters
+    ----------
+    expr_factors : list[Any]
+        ExpressionFactor 实例列表。
+
+    Returns
+    -------
+    list[Any]
+        拓扑排序后的因子列表。
+    """
+    from ..factors.compound import resolve_dependencies
+
+    name_to_factor: dict[str, Any] = {}
+    for f in expr_factors:
+        name_to_factor[f.name] = f
+
+    # 构建依赖图
+    dep_graph: dict[str, set[str]] = {}  # factor_name -> set of dependency names
+    for f in expr_factors:
+        deps = resolve_dependencies(f.expression)
+        # 只保留也在 expr_factors 中的依赖（外部因子已通过其他路径计算）
+        dep_graph[f.name] = {d for d in deps if d in name_to_factor}
+
+    # Kahn 算法
+    in_degree: dict[str, int] = {name: len(deps) for name, deps in dep_graph.items()}
+    adj: dict[str, list[str]] = {name: [] for name in dep_graph}  # dep -> dependents
+    for name, deps in dep_graph.items():
+        for dep in deps:
+            adj.setdefault(dep, []).append(name)
+
+    queue = [name for name, deg in in_degree.items() if deg == 0]
+    sorted_names: list[str] = []
+
+    while queue:
+        node = queue.pop(0)
+        sorted_names.append(node)
+        for dependent in adj.get(node, []):
+            in_degree[dependent] -= 1
+            if in_degree[dependent] == 0:
+                queue.append(dependent)
+
+    unsorted = [n for n, deg in in_degree.items() if deg > 0]
+    if unsorted:
+        logger.warning(
+            "Expression factor dependency cycle detected: %s. "
+            "Appending unsorted factors to end.",
+            unsorted,
+        )
+        sorted_names.extend(unsorted)
+
+    return [name_to_factor[n] for n in sorted_names]
+
+
 def _evaluate_expressions(
     date: str,
     symbols: list[str],
@@ -610,10 +755,16 @@ def _evaluate_expressions(
     output_dir: str,
     result: BatchResult | None = None,
 ) -> None:
-    """在已有因子 df 上求值表达式因子。"""
+    """在已有因子 df 上求值表达式因子。
+
+    使用拓扑排序确保 exprA 依赖 exprB 时 exprB 先计算。
+    """
     from ..factors import FactorRegistry
 
-    for expr_factor in expr_factors:
+    # 拓扑排序以确保依赖顺序
+    sorted_exprs = _topological_sort_exprs(expr_factors)
+
+    for expr_factor in sorted_exprs:
         try:
             result_df = FactorRegistry.compute_batch(
                 expr_factor.name, symbols, end_date=date,
@@ -627,6 +778,85 @@ def _evaluate_expressions(
                 _write_factors(long_df, date, fg, force=False, result=result, output_dir=output_dir)
         except Exception as e:
             logger.debug("Expression factor %s failed for %s: %s", expr_factor.name, date, e)
+
+
+# ═══════════════════════════════════════════════════════════════
+# Phase 3b: Size 衍生因子正交化
+# ═══════════════════════════════════════════════════════════════
+
+
+def _compute_size_derived_factors(
+    config: BatchConfig,
+    dates: list[str],
+    result: BatchResult,
+    output_dir: str,
+) -> None:
+    """计算 size 衍生因子：cube_of_size, non_linear_size。
+
+    对每个日期：
+    1. 取所有 symbol 的 market_cap（流通市值）
+    2. z = zscore(ln(market_cap))
+    3. cube_of_size = OLS(z^3 ~ z + intercept) 的残差（正交化）
+    4. non_linear_size = z^3 - 0.5 * z (Barra 公式)
+    """
+    try:
+        from ..data.abstract_data_source import DataSourceContext
+    except ImportError:
+        logger.debug("DataSourceContext not available, skipping size derived factors")
+        return
+
+    ds = DataSourceContext.get_data_source()
+    if ds is None:
+        logger.debug("No data source, skipping size derived factors")
+        return
+
+    for date in dates:
+        try:
+            mc_values: dict[str, float] = {}
+            for symbol in config.symbols:
+                try:
+                    val = ds.get_valuation(symbol, end_date=date)
+                    if val is not None and not val.empty:
+                        row = val.iloc[-1]
+                        mc = row.get("market_cap") or row.get("circulating_market_cap")
+                        if mc is not None and mc > 0:
+                            mc_values[symbol] = float(mc)
+                except Exception:
+                    continue
+
+            if len(mc_values) < 5:
+                logger.debug(
+                    "Size derived: insufficient market_cap data for %s (%d symbols)",
+                    date, len(mc_values),
+                )
+                continue
+
+            symbols_list = list(mc_values.keys())
+            ln_mc = np.log(np.array([mc_values[s] for s in symbols_list]))
+            z = (ln_mc - ln_mc.mean()) / (ln_mc.std() + 1e-12)
+            z3 = z ** 3
+
+            # OLS 正交化: z^3 = beta * z + residual
+            z_design = np.column_stack([np.ones_like(z), z])
+            beta, _, _, _ = np.linalg.lstsq(z_design, z3, rcond=None)
+            residual = z3 - z_design @ beta
+
+            # non_linear_size: Barra 公式 = z^3 - 0.5 * z
+            non_linear = z3 - 0.5 * z
+
+            rows = []
+            for i, s in enumerate(symbols_list):
+                rows.append({
+                    "date": date,
+                    "symbol": s,
+                    "cube_of_size": float(residual[i]),
+                    "non_linear_size": float(non_linear[i]),
+                })
+            df = pd.DataFrame(rows)
+            _write_factors(df, date, "factors", force=False, result=result, output_dir=output_dir)
+        except Exception as e:
+            logger.warning("Size derived factors failed for %s: %s", date, e)
+            result.errors.append(f"[Phase 3b] size_derived {date}: {e}")
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -729,7 +959,9 @@ def _filter_existing_factors(
     file_path = os.path.join(output_dir, year, date, file_name)
 
     try:
-        existing_cols = set(pd.read_parquet(file_path, columns=list))
+        import pyarrow.parquet as pq
+
+        existing_cols = set(pq.ParquetFile(file_path).schema.names)
     except Exception:
         return factors  # 文件不存在或读取失败 → 全量计算
 
@@ -737,6 +969,68 @@ def _filter_existing_factors(
     existing_cols.discard("symbol")
     needed = [f for f in factors if f not in existing_cols]
     return needed
+
+
+def _write_factors_incremental(
+    df: pd.DataFrame,
+    date: str,
+    category: str,
+    force: bool,
+    result: BatchResult | None,
+    output_dir: str | None = None,
+) -> None:
+    """写入因子，支持列级增量：已有列保留，只追加新列。
+
+    用于 Phase 1 向量化计算，避免新增一个 batch 因子时必须 force=True
+    全部重写。
+    """
+    if output_dir is None:
+        from ..core.config import FACTOR_CACHE_DIR
+
+        output_dir = str(FACTOR_CACHE_DIR)
+
+    year = date[:4]
+    date_dir = os.path.join(output_dir, year, date)
+    os.makedirs(date_dir, exist_ok=True)
+
+    file_name = f"factors_{category}.parquet" if category != "factors" else "factors.parquet"
+    file_path = os.path.join(date_dir, file_name)
+
+    lock = _get_write_lock(file_path)
+    with lock:
+        if force or not os.path.exists(file_path):
+            normalized = normalize_output(df)
+            normalized.to_parquet(file_path, index=False)
+            if result:
+                result.rows_written += len(normalized)
+            return
+
+        import pyarrow.parquet as pq
+
+        try:
+            existing_cols = set(pq.ParquetFile(file_path).schema.names)
+        except Exception:
+            existing_cols = set()
+
+        existing_cols.discard("date")
+        existing_cols.discard("symbol")
+
+        new_cols = [
+            c for c in df.columns
+            if c not in existing_cols and c not in ("date", "symbol")
+        ]
+        if not new_cols:
+            if result:
+                result.dates_skipped += 1
+            return
+
+        df_new = df[["date", "symbol"] + new_cols]
+        existing_df = pd.read_parquet(file_path)
+        merged = existing_df.merge(df_new, on=["date", "symbol"], how="outer")
+        merged = normalize_output(merged)
+        merged.to_parquet(file_path, index=False)
+        if result:
+            result.rows_written += len(merged)
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -800,7 +1094,8 @@ def _write_factors(
                 result.errors.append(f"Write {file_path}: {e}")
 
 
-from ..core.config import FACTOR_CACHE_DIR, MARKET_DATA_DIR
+from ..core.config import CACHE_DIR, FACTOR_CACHE_DIR
 
-_cfg.DEFAULT_DATA_DIR = str(MARKET_DATA_DIR)
+# 实际数据是 Hive 分区格式：daily/stock_daily/date=YYYY-MM-DD/data.parquet
+_cfg.DEFAULT_DATA_DIR = str(CACHE_DIR / "market_data" / "daily" / "stock_daily")
 _cfg.DEFAULT_OUTPUT_DIR = str(FACTOR_CACHE_DIR)
