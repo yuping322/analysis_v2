@@ -30,8 +30,16 @@ from .types import BatchConfig, BatchResult
 
 logger = logging.getLogger(__name__)
 
-# 并发写入锁（防止多线程同时写同一 parquet 文件）
-_write_lock = threading.Lock()
+# 每文件写入锁（不同文件并发，同一文件串行）
+_write_locks: dict[str, threading.Lock] = {}
+_write_locks_ctl = threading.Lock()
+
+
+def _get_write_lock(file_path: str) -> threading.Lock:
+    with _write_locks_ctl:
+        if file_path not in _write_locks:
+            _write_locks[file_path] = threading.Lock()
+        return _write_locks[file_path]
 
 
 def run(config: BatchConfig) -> BatchResult:
@@ -774,7 +782,8 @@ def _write_factors(
     file_name = f"factors_{category}.parquet" if category != "factors" else "factors.parquet"
     file_path = os.path.join(date_dir, file_name)
 
-    with _write_lock:
+    lock = _get_write_lock(file_path)
+    with lock:
         if os.path.exists(file_path) and not force:
             if result:
                 result.dates_skipped += 1

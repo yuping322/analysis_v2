@@ -29,16 +29,19 @@ def register(subparsers) -> None:
                         help="结束日期 YYYY-MM-DD（默认今天）")
     parser.add_argument("--categories", nargs="+", default=None,
                         help="按 category 过滤（其他参数在 factor_batch/config.py 中配置）")
+    parser.add_argument("--pool", default=None,
+                        help="命名池 HS300/ZZ500/ZZ800/CYBZ/ZXBZ/A/AA/SMALL/SMALL_25")
 
 
 def _run_cli(args: argparse.Namespace) -> None:
     """CLI 入口。"""
     today = datetime.now().strftime("%Y-%m-%d")
+    end_date = args.end_date or today
 
     config = BatchConfig(
-        symbols=_resolve_symbols(),
+        symbols=_resolve_symbols(args.pool, end_date),
         start_date=args.start_date or today,
-        end_date=args.end_date or today,
+        end_date=end_date,
         categories=args.categories,
     )
 
@@ -46,8 +49,16 @@ def _run_cli(args: argparse.Namespace) -> None:
     _print_result(result)
 
 
-def _resolve_symbols() -> list[str]:
-    """解析股票池。"""
+def _resolve_symbols(pool: str | None, date: str) -> list[str]:
+    """解析股票池。
+
+    Priority: --pool 命名池 → config.py DEFAULT_SYMBOLS → all_symbols.txt
+    """
+    if pool:
+        from ..core.symbols import get_stock_pool
+
+        return get_stock_pool(pool, date=date)
+
     from .config import DEFAULT_SYMBOLS
 
     if DEFAULT_SYMBOLS is not None:

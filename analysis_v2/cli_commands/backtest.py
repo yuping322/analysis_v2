@@ -950,7 +950,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pb.add_argument(
         "--pool",
         type=str,
-        help="股票池来源：命名池(HS300/ZZ500/A等) / 指数代码(000300.SH) / 文件路径 / 省略(=all_symbols.txt)",
+        help="股票池: HS300/ZZ500/A等命名池 | 指数代码 | 文件路径 | 省略默认",
     )
     pb.add_argument("--start", type=str)
     pb.add_argument("--end", type=str)

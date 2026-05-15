@@ -18,7 +18,7 @@ import logging
 logger = logging.getLogger(__name__)
 
 DOMAINS = []
-_domain_names = ("data", "signal", "backtest", "timing", "research", "viz")
+_domain_names = ("data", "pool", "signal", "backtest", "timing", "research", "viz")
 
 data = factor = signal = backtest = timing = research = viz = audit = None
 

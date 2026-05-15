@@ -7,7 +7,6 @@ Used by both data_download (downloading) and factor_compute (computing).
 from __future__ import annotations
 
 import logging
-from functools import lru_cache
 from pathlib import Path
 
 import duckdb
@@ -58,13 +57,13 @@ STOCK_POOL_CONFIG: dict[str, dict] = {
         "exclude_prefixes": ["3", "68", "4", "8"],
         "desc": "中证全指（剔除创业板/科创板/三板/北交所）",
     },
-    "small": {
+    "SMALL": {
         "type": "filtered",
         "index_codes": ["399101.SZ"],
         "exclude_prefixes": ["68", "4", "8"],
         "desc": "中小盘（中小板综指，剔除科创板/三板/北交所）",
     },
-    "small_25": {
+    "SMALL_25": {
         "type": "market_cap",
         "index_codes": ["000002.SH", "399107.SZ"],
         "exclude_prefixes": ["68", "4", "8"],
@@ -100,10 +99,11 @@ def get_stock_pool(pool_name: str, date: str | None = None) -> list[str]:
     config = STOCK_POOL_CONFIG.get(name)
     if config is None:
         known = ", ".join(STOCK_POOL_CONFIG)
-        raise ValueError(f"Unknown stock pool '{pool_name}'. Known pools: {known}")
+        msg = f"Unknown stock pool '{pool_name}'. Known pools: {known}"
+        raise ValueError(msg)
 
-    # Lazy import to avoid circular dependency (analysis_v2.data -> analysis_v2.core.symbols)
-    from analysis_v2.data import get_index_components as _gic
+    # Lazy import to avoid circular dependency
+    from analysis_v2.data import get_index_components as _gic  # noqa: PLC0415
 
     date_str = date or ""
 
@@ -115,10 +115,9 @@ def get_stock_pool(pool_name: str, date: str | None = None) -> list[str]:
             all_raw.extend(raw)
 
     if not all_raw:
-        logger.warning(
-            "No constituents found for pool '%s' (index: %s)", name, config["index_codes"]
-        )
-        return []
+        _msg = "No constituents found for pool '%s' (index: %s), falling back to all_symbols.txt"
+        logger.warning(_msg, name, config["index_codes"])
+        return _read_all_symbols_txt()
 
     # Step 2: add market suffix + deduplicate
     symbols = sorted({_add_market_suffix(s) for s in all_raw})
@@ -144,7 +143,7 @@ def _add_market_suffix(code: str) -> str:
     6xxxxx -> .SH, everything else -> .SZ.
     Safe for codes that already carry a suffix (e.g. 000001.SZ -> 000001.SZ).
     """
-    raw = code.split(".")[0]
+    raw = code.split(".", maxsplit=1)[0]
     return f"{raw}.SH" if raw.startswith("6") else f"{raw}.SZ"
 
 
@@ -180,51 +179,53 @@ def _filter_by_market_cap(
 
     con = duckdb.connect()
     try:
-        # Symbols are validated stock codes (no SQL injection risk)
-        sym_list = ", ".join(f"'{s}'" for s in symbols)
-        rows = con.execute(
-            f"""
-            SELECT symbol, market_cap, circulating_market_cap
-            FROM '{path}'
-            WHERE symbol IN ({sym_list})
-              AND market_cap IS NOT NULL
-              AND market_cap < {max_cap}
-            ORDER BY circulating_market_cap ASC
-            LIMIT {top_n}
-            """
-        ).fetchall()
+        placeholders = ", ".join("?" for _ in symbols)
+        _tbl = f"read_parquet('{path}')"
+        _cond = f"symbol IN ({placeholders})"
+        # ruff: noqa: S608
+        sql = (
+            f"SELECT symbol, market_cap, circulating_market_cap "
+            f"FROM {_tbl} "
+            f"WHERE {_cond} "
+            f"AND market_cap IS NOT NULL "
+            f"AND market_cap < ? "
+            f"ORDER BY circulating_market_cap ASC "
+            f"LIMIT ?"
+        )
+        rows = con.execute(sql, [*symbols, max_cap, top_n]).fetchall()
         return [r[0] for r in rows]
-    except Exception as e:
-        logger.warning("Failed to query market-cap data: %s", e)
+    except Exception:  # noqa: BLE001
+        logger.warning("Failed to query market-cap data for %s", date)
         return symbols
     finally:
         con.close()
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# Legacy symbol loading (unchanged)
+# Default symbol loading
 # ═══════════════════════════════════════════════════════════════════════════════
 
 
-def get_commercial_symbols() -> list[str]:
-    """Get stock symbols from the central all_symbols.txt list.
-
-    Reads from analysis_v2/core/all_symbols.txt,
-    one symbol per line in the format 000001.SZ / 600000.SH.
-    """
-    sym_file = ALL_SYMBOLS_FILE
-    if not sym_file.exists():
+def _read_all_symbols_txt() -> list[str]:
+    """Read symbols from all_symbols.txt, with market-data fallback."""
+    if not ALL_SYMBOLS_FILE.exists():
         logger.warning("all_symbols.txt not found, falling back to market data")
         return [
             s["symbol"]
             for s in _get_symbols_with_data(str(CACHE_DIR / "market_data"), min_days=60)
         ]
-
-    with open(sym_file) as f:
-        syms = sorted(
+    with open(ALL_SYMBOLS_FILE) as f:
+        return sorted(
             line.strip() for line in f if line.strip() and not line.startswith("#")
         )
-    logger.info("Symbol count: %d", len(syms))
+
+
+def get_commercial_symbols() -> list[str]:
+    """Get stock symbols via the SMALL pool, falling back to all_symbols.txt."""
+    syms = get_stock_pool("SMALL")
+    if not syms:
+        syms = _read_all_symbols_txt()
+    logger.info("Commercial symbols: %d", len(syms))
     return syms
 
 
@@ -265,7 +266,7 @@ def resolve_symbol_scope(scope: str) -> list[str]:
 
     Supported scopes:
       - '900': 900 stocks from factors_20240102.csv
-      - 'commercial': commercial symbols list (default)
+      - 'commercial': SMALL pool with all_symbols.txt fallback (default)
       - 'all': all symbols with market data
     """
     if scope == "commercial":
