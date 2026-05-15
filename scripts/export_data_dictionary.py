@@ -25,56 +25,138 @@ def classify_table(table) -> str:
     name = table.name
     storage = table.storage_layer
     if name in (
-        "stock_daily", "stock_weekly", "stock_monthly", "stock_minute",
-        "call_auction", "index_daily", "index_weekly", "index_monthly",
-        "index_minute", "index_spot", "industry_daily", "market_spot",
+        "stock_daily",
+        "stock_weekly",
+        "stock_monthly",
+        "stock_minute",
+        "call_auction",
+        "index_daily",
+        "index_weekly",
+        "index_monthly",
+        "index_minute",
+        "index_spot",
+        "industry_daily",
+        "market_spot",
     ):
         return "行情类（Market Data）"
-    if name in ("stock_valuation", "index_valuation", "adj_factor", "daily_basic", "index_daily_basic"):
+    if name in (
+        "stock_valuation",
+        "index_valuation",
+        "adj_factor",
+        "daily_basic",
+        "index_daily_basic",
+    ):
         return "估值类（Valuation）"
     if name in ("money_flow", "north_money", "north_holdings"):
         return "资金流类（Money Flow）"
     if storage == "daily" and name in (
-        "bond_yield", "cpi_data", "ppi_data", "pmi_index", "gdp_data",
-        "foreign_trade", "m2_supply", "social_financing", "shibor_rate",
-        "gold_price", "crude_oil", "currency_exchange_rate",
-        "macro_indicator", "macro_series",
+        "bond_yield",
+        "cpi_data",
+        "ppi_data",
+        "pmi_index",
+        "gdp_data",
+        "foreign_trade",
+        "m2_supply",
+        "social_financing",
+        "shibor_rate",
+        "gold_price",
+        "crude_oil",
+        "currency_exchange_rate",
+        "macro_indicator",
+        "macro_series",
     ):
         return "宏观类（Macro）"
     if storage == "quarterly":
         if "income" in name or "balance" in name or "cashflow" in name:
             return "财务类（Financial）"
-        if name in ("finance_indicators", "fina_indicator", "shareholder", "analyst_forecast", "goodwill",
-                    "income_detailed", "balance_detailed", "cashflow_detailed"):
+        if name in (
+            "finance_indicators",
+            "fina_indicator",
+            "shareholder",
+            "analyst_forecast",
+            "goodwill",
+            "income_detailed",
+            "balance_detailed",
+            "cashflow_detailed",
+        ):
             return "财务类（Financial）"
-        if name in ("top_shareholders", "top10_float_shareholders", "institution_holdings"):
+        if name in (
+            "top_shareholders",
+            "top10_float_shareholders",
+            "institution_holdings",
+        ):
             return "股东类（Shareholder）"
     if storage == "event":
-        if name in ("equity_pledge", "restricted_release", "repurchase",
-                    "performance_forecast", "performance_express",
-                    "institutional_research", "shareholder_changes",
-                    "dividend_detail", "stock_pledge_detail",
-                    "revenue_composition", "audit_opinion", "disclosure_date",
-                    "share_structure"):
+        if name in (
+            "equity_pledge",
+            "restricted_release",
+            "repurchase",
+            "performance_forecast",
+            "performance_express",
+            "institutional_research",
+            "shareholder_changes",
+            "dividend_detail",
+            "stock_pledge_detail",
+            "revenue_composition",
+            "audit_opinion",
+            "disclosure_date",
+            "share_structure",
+        ):
             return "公司事件类（Corporate Events）"
-    if name in ("stock_news", "news_flash", "analyst_report", "insider_trade",
-                "major_contract", "interactive_qa", "stock_announcement",
-                "eco_calendar", "policy_news", "news_sentiment_daily"):
+    if name in (
+        "stock_news",
+        "news_flash",
+        "analyst_report",
+        "insider_trade",
+        "major_contract",
+        "interactive_qa",
+        "stock_announcement",
+        "eco_calendar",
+        "policy_news",
+        "news_sentiment_daily",
+    ):
         return "新闻资讯类（News & Events）"
-    if name in ("dragon_tiger", "dragon_tiger_detail", "limit_data",
-                "limit_up_pool", "limit_down_pool", "limit_stats",
-                "block_trade", "block_deal_summary"):
+    if name in (
+        "dragon_tiger",
+        "dragon_tiger_detail",
+        "limit_data",
+        "limit_up_pool",
+        "limit_down_pool",
+        "limit_stats",
+        "block_trade",
+        "block_deal_summary",
+    ):
         return "事件类（Trading Events）"
-    if name in ("concept_list", "concept_member", "industry",
-                "st_history", "name_history"):
+    if name in (
+        "concept_list",
+        "concept_member",
+        "industry",
+        "st_history",
+        "name_history",
+    ):
         return "概念板块类（Concept & Industry）"
-    if name in ("etf_list", "etf_hist", "fund_nav", "fund_portfolio",
-                "lof_list", "convert_bond_list", "convert_bond_hist"):
+    if name in (
+        "etf_list",
+        "etf_hist",
+        "fund_nav",
+        "fund_portfolio",
+        "lof_list",
+        "convert_bond_list",
+        "convert_bond_hist",
+    ):
         return "基金/ETF/可转债类（Fund & Convertible Bond）"
-    if name in ("stock_info", "trading_calendar", "dividend",
-                "ah_premium", "margin_trading", "index_components",
-                "index_weight", "stock_suspend", "stk_limit_price",
-                "news_sources"):
+    if name in (
+        "stock_info",
+        "trading_calendar",
+        "dividend",
+        "ah_premium",
+        "margin_trading",
+        "index_components",
+        "index_weight",
+        "stock_suspend",
+        "stk_limit_price",
+        "news_sources",
+    ):
         return "辅助类（Auxiliary）"
     return "其他"
 

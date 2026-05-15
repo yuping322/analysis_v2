@@ -635,15 +635,7 @@ class SessionDataSource:
         else:
             cached = None
         if cached is None:
-            import time as _t
-            _t0 = _t.time()
             result = self._ds.get_financial(symbol, table=table, period=period)
-            _elapsed = _t.time() - _t0
-            if _elapsed > 1.0:
-                logger.warning(
-                    "get_financial CACHE MISS (%.1fs) symbol=%s table=%s",
-                    _elapsed, symbol, table,
-                )
             # Lazy cache: store result so next factor doesn't hit storage.py
             raw_table = {"income": "financial_income", "balance": "financial_balance",
                          "cashflow": "financial_cashflow"}.get(table)

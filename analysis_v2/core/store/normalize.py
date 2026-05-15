@@ -342,10 +342,11 @@ def _validate_data_quality(
     if df is None or df.empty:
         return df
 
+    min_ratio_warn = 0.5
+
     # --- OHLC 一致性 ---
     has_ohlc = all(c in df.columns for c in ["open", "high", "low", "close"])
     if has_ohlc:
-        o = df["open"].astype(float)
         h = df["high"].astype(float)
         lv = df["low"].astype(float)
         c = df["close"].astype(float)
@@ -363,12 +364,10 @@ def _validate_data_quality(
         if bad_price > 0:
             logger.warning("数据质量: %s 行 close <= 0", bad_price)
 
-    # --- OHLCVA 零值检查 ---
-    has_vol = "volume" in df.columns
-    has_amt = "amount" in df.columns
-    if has_vol:
+    # --- volume 零值检查 ---
+    if "volume" in df.columns:
         zero_vol = (df["volume"].astype(float) == 0).sum()
-        if zero_vol > 0 and zero_vol > len(df) * 0.5:
+        if zero_vol > 0 and zero_vol > len(df) * min_ratio_warn:
             logger.warning("数据质量: %s/%s 行 volume=0", zero_vol, len(df))
 
     # --- 估值业务规则 ---
@@ -376,8 +375,9 @@ def _validate_data_quality(
         for col in ("pe_ratio", "pb_ratio", "ps_ratio"):
             if col in df.columns:
                 vals = pd.to_numeric(df[col], errors="coerce")
-                suspicious = ((vals > 0) & ((vals < 0.5) | (vals > 500))).sum()
-                if suspicious > len(df) * 0.5:
+                valid = (vals > 0) & (vals < 0.5) | (vals > 500)
+                suspicious = valid.sum()
+                if suspicious > len(df) * min_ratio_warn:
                     logger.warning(
                         "数据质量: %s 中 %s/%s 行值异常",
                         col,
@@ -388,7 +388,7 @@ def _validate_data_quality(
             if col in df.columns:
                 vals = pd.to_numeric(df[col], errors="coerce")
                 suspicious = (vals.abs() > 2).sum()
-                if suspicious > len(df) * 0.5:
+                if suspicious > len(df) * min_ratio_warn:
                     logger.warning(
                         "数据质量: %s 中 %s/%s 行 |值|>200%%",
                         col,
