@@ -842,7 +842,20 @@ class FactorRegistry:
     ) -> pd.DataFrame:
         """
         批量计算指定因子
+
+        对 _BATCH_COMPUTABLE_FACTORS 中的技术因子，自动走 batch 向量化路径，
+        确保与 FactorComputer.compute() 数值一致。
         """
+        # 尝试 batch 分发（延迟导入避免循环依赖）
+        try:
+            from ..factor_compute._batch_dispatch import compute_batch_factor
+
+            result = compute_batch_factor(name, symbols, end_date, **kwargs)
+            if result is not None:
+                return result
+        except Exception:
+            pass  # fallback to individual path
+
         factor = cls.get(name)
         if factor is None:
             raise ValueError(f"Unknown factor: {name}")
@@ -940,6 +953,24 @@ class FactorRegistry:
                 if factor.category:
                     categories.add(factor.category)
             return list(categories)
+
+    @classmethod
+    def get_aliases(cls, name: str) -> list[str]:
+        """获取指定因子的所有注册别名
+
+        Args:
+            name: 因子的 canonical 名称或别名
+
+        Returns:
+            别名列表（首字母小写），不包含 canonical 名称本身
+        """
+        with cls._lock:
+            canonical = cls.__aliases.get(name.lower(), name.lower())
+            return sorted(
+                alias
+                for alias, canon in cls.__aliases.items()
+                if canon == canonical and alias != canonical
+            )
 
     @classmethod
     def clear(cls) -> None:

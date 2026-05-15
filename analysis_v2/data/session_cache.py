@@ -319,6 +319,7 @@ class SessionDataSource:
                 columns=VALUATION_COLS,
                 max_retries=3,
                 hive_partitioning=True,
+                expand_symbol=True,
             )
         except Exception as e:
             logger.error("Session preload stock_valuation failed: %s", e)
@@ -387,7 +388,7 @@ class SessionDataSource:
                     flat_file=flat_file,
                     extra_where=extra_where,
                     max_retries=2,
-                    expand_symbol=expand_sym,
+                    expand_symbol=True,
                 )
             except Exception as e:
                 logger.error("Failed to load %s: %s", table, e)
@@ -477,14 +478,12 @@ class SessionDataSource:
                 if raw_df is None or raw_df.empty:
                     continue
                 try:
+                    # Use raw_df's identity as cache key so that subsequent
+                    # _normalize_income/balance/cashflow(raw_df) calls hit.
+                    raw_key = ("fin", _df_key(raw_df), len(raw_df))
                     normalized = norm_fn(raw_df)
                     if not normalized.empty:
-                        if norm_cache is _norm_cashflow_cache:
-                            key = (_df_key(normalized), len(normalized))
-                        else:
-                            key = ("fin", _df_key(normalized))
-                        norm_cache[key] = normalized
-                        self._raw_cache[table][sym] = normalized
+                        norm_cache[raw_key] = normalized
                 except Exception:
                     pass
         logger.info(
@@ -592,17 +591,19 @@ class SessionDataSource:
     # ── raw 数据缓存读取 ─────────────────────────────────────────────
 
     def get_financial(self, symbol, table=None, period="quarterly", columns=None):
+        # Normalize to lowercase — cache stores keys in lowercase (from parquet)
+        symbol_key = str(symbol).lower()
         if table == "income":
-            cached = self._raw_cache.get("financial_income", {}).get(str(symbol))
+            cached = self._raw_cache.get("financial_income", {}).get(symbol_key)
         elif table == "balance":
-            cached = self._raw_cache.get("financial_balance", {}).get(str(symbol))
+            cached = self._raw_cache.get("financial_balance", {}).get(symbol_key)
         elif table == "cashflow":
-            cached = self._raw_cache.get("financial_cashflow", {}).get(str(symbol))
+            cached = self._raw_cache.get("financial_cashflow", {}).get(symbol_key)
         else:
             cached = None
         if cached is not None:
             if period == "ttm":
-                cache_key = f"{table}_{symbol}"
+                cache_key = f"{table}_{symbol_key}"
                 ttm_cached = self._ttm_cache.get(cache_key)
                 if ttm_cached is not None:
                     return ttm_cached[columns] if columns else ttm_cached
@@ -623,7 +624,7 @@ class SessionDataSource:
         return self._ds.get_financial(symbol, table=table, period=period)
 
     def get_stock_industry(self, symbol):
-        cached = self._industry.get(str(symbol))
+        cached = self._industry.get(str(symbol).lower())
         if cached is not None:
             return cached
         return self._ds.get_stock_industry(symbol)
@@ -641,8 +642,12 @@ class SessionDataSource:
                     cache_dict = self._raw_cache.get(raw_table)
                     if cache_dict is not None:
                         cached = cache_dict.get(sym_str)
+                        if cached is None:
+                            cached = cache_dict.get(sym_str.lower())
                         if cached is None and "." in sym_str:
                             cached = cache_dict.get(sym_str.split(".")[0])
+                            if cached is None:
+                                cached = cache_dict.get(sym_str.lower().split(".")[0])
                         if cached is not None:
                             if end_date and start_date:
                                 mask = (cached.index >= pd.Timestamp(start_date)) & (

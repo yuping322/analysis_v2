@@ -452,6 +452,115 @@ class Preprocessor:
 winsorize_med = winsorize_series
 standardize_alias = standardize_series
 
+# ── 因子 DataFrame 后处理管线（winsorize → neutralize → standardize） ──
+
+
+def postprocess_factor_df(
+    df: pd.DataFrame,
+    config: dict,
+    factor_cols: list[str],
+    *,
+    skip_cols: set[str] | None = None,
+    preprocessor: Preprocessor | None = None,
+    industry_series: pd.Series | None = None,
+    size_df: pd.DataFrame | None = None,
+) -> tuple[dict[str, str], pd.DataFrame]:
+    """对因子 DataFrame 进行截面后处理 (winsorize → neutralize → standardize)
+
+    标准流程:
+        1. winsorize（去极值，skip size和industry因子）
+        2. neutralize（行业+市值中性化，skip size和industry因子）
+        3. standardize（标准化，skip industry因子）
+
+    所有操作在宽表上完成。
+
+    Args:
+        df: 宽表格式 DataFrame (index=date, columns=因子列, 每个因子列有 symbols 二级列)
+        config: POSTPROCESS 格式的配置字典
+        factor_cols: 需要后处理的因子列名列表
+        skip_cols: 跳过后处理的因子集合
+        preprocessor: Preprocessor 实例
+        industry_series: 行业分类 Series (index=symbols)，用于 neutralize
+        size_df: 市值矩阵 (index=date, columns=symbols)，用于 neutralize
+
+    Returns:
+        (status_dict, postprocessed_df)
+    """
+    from .industry import INDUSTRY_FACTORS, SKIP_NEUTRALIZE_FACTORS
+
+    skip = skip_cols or SKIP_NEUTRALIZE_FACTORS
+    proc = preprocessor or Preprocessor()
+    status: dict[str, str] = {}
+
+    # 1. Winsorize
+    if config.get("winsorize", {}).get("enabled"):
+        winsorize_cols = [c for c in factor_cols if c not in skip]
+        if winsorize_cols:
+            n = config["winsorize"].get("n", 3.0)
+            if df.columns.nlevels > 1:
+                for col in winsorize_cols:
+                    if col in df.columns:
+                        df[col] = proc.winsorize_cs(df[col], n=n)
+            else:
+                df = proc.winsorize_cs(df, n=n)
+            status["winsorize"] = "applied"
+        else:
+            status["winsorize"] = "skipped_all_cols"
+    else:
+        status["winsorize"] = "disabled"
+
+    # 2. Neutralize
+    if config.get("neutralize", {}).get("enabled", False):
+        neutralize_cols = [c for c in factor_cols if c not in skip]
+        if neutralize_cols and industry_series is not None and size_df is not None:
+            if df.columns.nlevels > 1:
+                for col in neutralize_cols:
+                    if col in df.columns:
+                        df[col] = neutralize_cross_section(
+                            df[col], industry_series, size_df
+                        )
+            else:
+                df = neutralize_cross_section(df, industry_series, size_df)
+            status["neutralize"] = "applied"
+        elif neutralize_cols:
+            status["neutralize"] = "skipped_no_data"
+        else:
+            status["neutralize"] = "skipped_all_cols"
+    else:
+        status["neutralize"] = "disabled"
+
+    # 3. Standardize
+    if config.get("standardize", {}).get("enabled"):
+        standardize_cols = [c for c in factor_cols if c not in INDUSTRY_FACTORS]
+        if standardize_cols:
+            method = config["standardize"].get("method", "zscore")
+            winsorize_first = config.get("winsorize", {}).get("enabled", True)
+            winsorize_n = config.get("winsorize", {}).get("n", 3.0)
+            if df.columns.nlevels > 1:
+                for col in standardize_cols:
+                    if col in df.columns:
+                        df[col] = proc.standardize_cs(
+                            df[col],
+                            method=method,
+                            winsorize_first=winsorize_first,
+                            winsorize_n=winsorize_n,
+                        )
+            else:
+                df = proc.standardize_cs(
+                    df,
+                    method=method,
+                    winsorize_first=winsorize_first,
+                    winsorize_n=winsorize_n,
+                )
+            status["standardize"] = "applied"
+        else:
+            status["standardize"] = "skipped_all_cols"
+    else:
+        status["standardize"] = "disabled"
+
+    return status, df
+
+
 __all__ = [
     "Preprocessor",
     "cross_sectional_rank",

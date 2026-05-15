@@ -43,6 +43,11 @@ _BATCH_COMPUTABLE_FACTORS = {
     "ma_20",
     "ma_60",
     "ma_120",
+    "MA5",
+    "MA10",
+    "MA20",
+    "MA60",
+    "MA120",
     # EMA
     "ema_5",
     "ema_10",
@@ -78,11 +83,15 @@ _BATCH_COMPUTABLE_FACTORS = {
     "roc_20",
     "roc_60",
     "roc_120",
+    "ROC10",
     # BIAS
     "bias_5",
     "bias_10",
     "bias_20",
     "bias_60",
+    "BIAS6",
+    "BIAS12",
+    "BIAS24",
     # Momentum
     "momentum_10",
     "momentum_20",
@@ -394,6 +403,148 @@ _BATCH_COMPUTABLE_FACTORS = {
     "willr_14",
     # ── Money Flow Index ──
     "mfi_14",
+    # ── TA-Lib batch factors (avoid per-factor dispatch in individual path) ──
+    "talib_SMA_5",
+    "talib_SMA_10",
+    "talib_SMA_20",
+    "talib_SMA_60",
+    "talib_EMA_12",
+    "talib_EMA_26",
+    "talib_RSI_6",
+    "talib_RSI_14",
+    "talib_RSI_21",
+    "talib_ATR_14",
+    "talib_ATR_21",
+    "talib_CCI_20",
+    "talib_WILLR_14",
+    "talib_OBV",
+    "talib_MFI_14",
+    "talib_AD",
+    "talib_MOM_10",
+    "talib_ROC_12",
+    "talib_STDDEV_20",
+    "talib_VAR_20",
+    "talib_LINEARREG_14",
+    "talib_LINEARREG_SLOPE_14",
+    "talib_LINEARREG_ANGLE_14",
+    "talib_LINEARREG_INTERCEPT_14",
+    "talib_TSF_14",
+    "talib_TYPPRICE",
+    "talib_MEDPRICE",
+    "talib_WCLPRICE",
+    "talib_AVGPRICE",
+    "talib_MAMA",
+    "talib_PPO",
+    "talib_APO",
+    "talib_TRANGE",
+    "talib_ADOSC",
+    "talib_AROONOSC_14",
+    "talib_NATR_14",
+    "talib_NATR_21",
+    "talib_HT_DCPERIOD",
+    "talib_HT_DCPHASE",
+    "talib_HT_TRENDMODE",
+    "talib_ADX_14",
+    "talib_PLUS_DI_14",
+    "talib_MINUS_DI_14",
+    "talib_STOCHRSI_k",
+    "talib_STOCHRSI_d",
+    "talib_BBANDS_20_upper",
+    "talib_BBANDS_20_mid",
+    "talib_BBANDS_20_lower",
+    "talib_MACD_dif",
+    "talib_MACD_dea",
+    "talib_MACD_hist",
+    "talib_MACDEXT_macd",
+    "talib_MACDEXT_signal",
+    "talib_MACDEXT_hist",
+    "talib_MACDFIX_macd",
+    "talib_MACDFIX_signal",
+    "talib_MACDFIX_hist",
+    "talib_STOCH_k",
+    "talib_STOCH_d",
+    "talib_STOCHF_k",
+    "talib_STOCHF_d",
+    "talib_AROON_14_down",
+    "talib_AROON_14_up",
+    "talib_HT_PHASOR_inphase",
+    "talib_HT_PHASOR_quadrature",
+    "talib_HT_SINE_sine",
+    "talib_HT_SINE_leadsine",
+    "talib_T3_5",
+    "talib_T3_10",
+    "talib_T3_14",
+    "talib_T3_20",
+    "talib_T3_21",
+    "talib_T3_26",
+    "talib_T3_30",
+    "talib_T3_50",
+    "talib_T3_60",
+    "talib_CMO_5",
+    "talib_CMO_10",
+    "talib_CMO_14",
+    "talib_CMO_20",
+    "talib_CMO_21",
+    "talib_CMO_26",
+    "talib_CMO_30",
+    "talib_CMO_50",
+    "talib_CMO_60",
+    "talib_ROCP_5",
+    "talib_ROCP_10",
+    "talib_ROCP_14",
+    "talib_ROCP_20",
+    "talib_ROCP_21",
+    "talib_ROCP_26",
+    "talib_ROCP_30",
+    "talib_ROCP_50",
+    "talib_ROCP_60",
+    "talib_ROCR_5",
+    "talib_ROCR_10",
+    "talib_ROCR_14",
+    "talib_ROCR_20",
+    "talib_ROCR_21",
+    "talib_ROCR_26",
+    "talib_ROCR_30",
+    "talib_ROCR_50",
+    "talib_ROCR_60",
+    "talib_ROCR100_5",
+    "talib_ROCR100_10",
+    "talib_ROCR100_14",
+    "talib_ROCR100_20",
+    "talib_ROCR100_21",
+    "talib_ROCR100_26",
+    "talib_ROCR100_30",
+    "talib_ROCR100_50",
+    "talib_ROCR100_60",
+    "talib_TRIX_5",
+    "talib_TRIX_10",
+    "talib_TRIX_14",
+    "talib_TRIX_20",
+    "talib_TRIX_21",
+    "talib_TRIX_26",
+    "talib_TRIX_30",
+    "talib_TRIX_50",
+    "talib_TRIX_60",
+    "talib_ADXR_14",
+    "talib_ADXR_21",
+    "talib_DX_14",
+    "talib_DX_21",
+    "talib_PLUS_DM_14",
+    "talib_PLUS_DM_21",
+    "talib_MINUS_DM_14",
+    "talib_MINUS_DM_21",
+    "talib_BETA_5",
+    "talib_BETA_10",
+    "talib_BETA_20",
+    "talib_CORREL_5",
+    "talib_CORREL_10",
+    "talib_CORREL_20",
+    "talib_MIDPOINT_14",
+    "talib_MIDPOINT_20",
+    "talib_MIDPOINT_30",
+    "talib_MIDPRICE_14",
+    "talib_MIDPRICE_20",
+    "talib_MIDPRICE_30",
 }
 
 
@@ -747,7 +898,7 @@ class FactorComputer:
                     symbols=symbols,
                     end_date=date,
                     count=self.lookback_days,
-                    serial=False,
+                    serial=True,
                 )
                 individual_result = self._merge_results(results, date, symbols)
             except Exception as e:
@@ -1063,7 +1214,11 @@ class FactorComputer:
                     for v in raw_hfq.values()
                     if isinstance(v, pd.DataFrame) and not v.empty
                 ]
-                hfq_daily = pd.concat(dfs).drop_duplicates(["symbol", "date"]) if dfs else pd.DataFrame()
+                hfq_daily = (
+                    pd.concat(dfs).drop_duplicates(["symbol", "date"])
+                    if dfs
+                    else pd.DataFrame()
+                )
             elif isinstance(raw_hfq, pd.DataFrame):
                 hfq_daily = raw_hfq
             else:
@@ -1266,9 +1421,9 @@ class FactorComputer:
         result["vmacd"] = (vdiff - result["vdea"].values).values
 
         # ── Amount Ratio / Volume Ratio ──
-        result["amount_ratio"] = daily["amount"] / _rm(daily["amount"], _g, 5, 1).replace(
-            0, np.nan
-        )
+        result["amount_ratio"] = daily["amount"] / _rm(
+            daily["amount"], _g, 5, 1
+        ).replace(0, np.nan)
         result["vol_ratio"] = daily["volume"] / _rm(daily["volume"], _g, 5, 1).replace(
             0, np.nan
         )
@@ -1357,9 +1512,9 @@ class FactorComputer:
         for w in [20, 60, 120]:
             mean_ret = _rm(_ret, _g, w, 2)
             std_ret = _rs(_ret, _g, w, 2)
-            result[f"sharpe_ratio_{w}"] = (mean_ret - _rf_daily) / std_ret.replace(
-                0, np.nan
-            ) * np.sqrt(252)
+            result[f"sharpe_ratio_{w}"] = (
+                (mean_ret - _rf_daily) / std_ret.replace(0, np.nan) * np.sqrt(252)
+            )
             result[f"variance_{w}"] = _rvar(_ret, _g, w, 2).fillna(0) * 252
             result[f"skewness_{w}"] = _rskew(_ret, _g, w, 5)
             result[f"kurtosis_{w}"] = _rkurt(_ret, _g, w, 5)
@@ -1579,12 +1734,16 @@ class FactorComputer:
             _std = _rs(_ret_grp, _g, _w, 2)
             if "sharpe" in _nm:
                 _mn = _rm(_ret_grp, _g, _w, _w)
-                result[_nm] = (_mn - 0.03 / 252) / _std.replace(0, np.nan) * np.sqrt(252)
+                result[_nm] = (
+                    (_mn - 0.03 / 252) / _std.replace(0, np.nan) * np.sqrt(252)
+                )
             elif "sortino" in _nm:
                 _dn_ret = _ret_grp.clip(upper=0)
                 _dn_std = np.sqrt(_rm(_dn_ret**2, _g, _w, 2))
                 _mn = _rm(_ret_grp, _g, _w, _w)
-                result[_nm] = (_mn - 0.03 / 252) / _dn_std.replace(0, np.nan) * np.sqrt(252)
+                result[_nm] = (
+                    (_mn - 0.03 / 252) / _dn_std.replace(0, np.nan) * np.sqrt(252)
+                )
             elif "downside" in _nm:
                 result[_nm] = np.sqrt(_rm(_ret_grp.clip(upper=0) ** 2, _g, _w, 2))
             else:
@@ -1595,13 +1754,55 @@ class FactorComputer:
         result["gs_max_drawdown"] = _gs_group.transform(
             lambda x: (x / x.expanding().max() - 1).rolling(252, min_periods=20).min()
         )
-        result["gs_cumulative_returns"] = daily["close"] / _rshift(daily["close"], _g, 20) - 1
+        result["gs_cumulative_returns"] = (
+            daily["close"] / _rshift(daily["close"], _g, 20) - 1
+        )
         result["gs_cagr"] = daily["close"] / _rshift(daily["close"], _g, 252) - 1
         result["gs_drawdown_series"] = _gs_group.transform(lambda x: x / x.cummax() - 1)
 
         # ── OHLCV raw fields (from daily data, for commercial CSV alignment) ──
         for col in ["close", "open", "high", "low", "volume", "amount"]:
             result[col] = daily[col].reindex(result.index).values
+
+        # ── TA-Lib batch factors (avoid per-factor dispatch in individual path) ──
+        _talib_requested = {n for n in factor_names if n.startswith("talib_")}
+        if _talib_requested:
+            try:
+                self._compute_talib_batch_factors(daily, _talib_requested, result)
+            except Exception as e:
+                logger.warning("TA-Lib batch computation failed: %s", e)
+
+        # ── Market cap for expression factors (avoids defer-to-individual) ──
+        if "market_cap" in factor_names or "circulating_market_cap" in factor_names:
+            try:
+                val_data = ds.get_valuation(symbols, end_date=date)
+                mc_dict: dict[str, float] = {}
+                cmc_dict: dict[str, float] = {}
+                if isinstance(val_data, dict):
+                    for sym, val in val_data.items():
+                        if isinstance(val, pd.DataFrame) and not val.empty:
+                            if (
+                                "market_cap" in val.columns
+                                and "market_cap" in factor_names
+                            ):
+                                mc = val["market_cap"].dropna()
+                                if not mc.empty:
+                                    mc_dict[sym] = float(mc.iloc[-1])
+                            if (
+                                "circulating_market_cap" in val.columns
+                                and "circulating_market_cap" in factor_names
+                            ):
+                                cmc = val["circulating_market_cap"].dropna()
+                                if not cmc.empty:
+                                    cmc_dict[sym] = float(cmc.iloc[-1])
+                if mc_dict:
+                    result["market_cap"] = daily["symbol"].map(mc_dict).values
+                if cmc_dict:
+                    result["circulating_market_cap"] = (
+                        daily["symbol"].map(cmc_dict).values
+                    )
+            except Exception as e:
+                logger.warning("Failed to load market_cap for expression: %s", e)
 
         # ── Alias mapping: our names → commercial column names ──
         _ALIAS_MAP = {
@@ -1645,11 +1846,6 @@ class FactorComputer:
             "kurtosis_20": "Kurtosis20",
             "kurtosis_60": "Kurtosis60",
             "kurtosis_120": "Kurtosis120",
-            "sharpe_ratio_20": "sharpe_ratio_20",
-            "sharpe_ratio_60": "sharpe_ratio_60",
-            "sharpe_ratio_120": "sharpe_ratio_120",
-            "bear_power": "bear_power",
-            "bull_power": "bull_power",
             "boll_up_ratio": "boll_up_ratio",
             "boll_down_ratio": "boll_down_ratio",
             "bbic": "BBIC",
@@ -1660,22 +1856,12 @@ class FactorComputer:
             "emac_26": "EMAC26",
             "emac_60": "EMAC60",
             "emac_120": "EMAC120",
-            "circulating_market_cap": "circulating_market_cap",
-            "market_cap": "market_cap",
-            "natural_log_of_market_cap": "natural_log_of_market_cap",
-            "cube_of_size": "cube_of_size",
-            "fifty_two_week_close_rank": "fifty_two_week_close_rank",
-            "money_flow_20": "money_flow_20",
-            "average_share_turnover_annual": "average_share_turnover_annual",
-            "share_turnover_monthly": "share_turnover_monthly",
             "single_day_vpt": "single_day_VPT",
             "single_day_vpt_6": "single_day_VPT_6",
             "single_day_vpt_12": "single_day_VPT_12",
             "volume_1m": "Volume1M",
             "aroon_up_25": "arron_up_25",
             "aroon_down_25": "arron_down_25",
-            "boll_up": "boll_up",
-            "boll_down": "boll_down",
             "bias_5": "BIAS5",
             "bias_10": "BIAS10",
             "bias_20": "BIAS20",
@@ -1711,48 +1897,6 @@ class FactorComputer:
             "ATR6_raw": "ATR6",
             "atr_14": "ATR14",
             "atr_6": "ATR6",
-            "atr_norm": "atr_norm",
-            "vol_ratio": "vol_ratio",
-            "amount_ratio": "amount_ratio",
-            "efficiency_ratio_20": "efficiency_ratio_20",
-            "kama_ratio_20": "kama_ratio_20",
-            "ma_multi_align": "ma_multi_align",
-            "vwma_20": "vwma_20",
-            "price_vwma_ratio": "price_vwma_ratio",
-            "obv_slope": "obv_slope",
-            "vwap": "vwap",
-            "rogers_satchell_vol": "rogers_satchell_vol",
-            "downside_risk": "downside_risk",
-            "var_95_20": "var_95_20",
-            "body_ratio": "body_ratio",
-            "upper_shadow_ratio": "upper_shadow_ratio",
-            "lower_shadow_ratio": "lower_shadow_ratio",
-            "close_location_value": "close_location_value",
-            "high_low_ratio": "high_low_ratio",
-            "close_open_ratio": "close_open_ratio",
-            "percentile_20": "percentile_20",
-            "percentile_60": "percentile_60",
-            "distance_to_high_20": "distance_to_high_20",
-            "distance_to_low_20": "distance_to_low_20",
-            "breakout_strength_20": "breakout_strength_20",
-            "max_drawdown_20": "max_drawdown_20",
-            "volume_zscore_20": "volume_zscore_20",
-            "volume_ma_ratio": "volume_ma_ratio",
-            "cmf_20": "cmf_20",
-            "force_index": "force_index",
-            "force_index_ma": "force_index_ma",
-            "log_return_1": "log_return_1",
-            "log_return_5": "log_return_5",
-            "price_change_1": "price_change_1",
-            "price_change_5": "price_change_5",
-            "reversal_10": "reversal_10",
-            "momentum_acceleration": "momentum_acceleration",
-            "price_momentum_strength": "price_momentum_strength",
-            "sortino_ratio_20": "sortino_ratio_20",
-            "sortino_ratio_60": "sortino_ratio_60",
-            "sortino_ratio_120": "sortino_ratio_120",
-            "volatility_120": "volatility_120",
-            "volatility_250": "volatility_250",
             "vstd_6": "VSTD6",
             "vstd_10": "VSTD10",
             "vstd_20": "VSTD20",
@@ -1760,16 +1904,11 @@ class FactorComputer:
             "bias_6": "BIAS6",
             "bias_12": "BIAS12",
             "bias_24": "BIAS24",
-            "average_turnover_20d": "average_turnover_20d",
-            "average_turnover_60d": "average_turnover_60d",
-            "average_turnover_120d": "average_turnover_120d",
-            "turnover_volatility": "turnover_volatility",
             "emac_5": "EMA5",
             "ema_120": "EMA120",
             "ema_5": "a_ema_5",
             "willr_14": "WILLR14",
             "mfi_14": "MFI14",
-            "price_no_fq": "price_no_fq",
         }
 
         # 1) 把 _BatchCollector 里收集的所有列一次性 concat 成 DataFrame
@@ -1793,48 +1932,20 @@ class FactorComputer:
                 axis=1,
             )
 
-        # 3) 强制覆盖：确保 batch compute 版本优先于 FactorRegistry 版本
-        #    商业桥接 (commercial_bridge.py) 可能注册了冲突的 IndicatorFactor/
-        #    ExpressionFactor，这些单窗口值会错误地覆盖 batch 的多窗口计算
-        _FORCE_OVERWRITE = {
-            "vstd_10": "VSTD10",
-            "vstd_20": "VSTD20",
-            "skewness_20": "Skewness20",
-            "skewness_60": "Skewness60",
-            "skewness_120": "Skewness120",
-            "kurtosis_20": "Kurtosis20",
-            "kurtosis_60": "Kurtosis60",
-            "kurtosis_120": "Kurtosis120",
-            "sharpe_ratio_20": "sharpe_ratio_20",
-            "sharpe_ratio_60": "sharpe_ratio_60",
-            "sharpe_ratio_120": "sharpe_ratio_120",
-            "cci_10": "CCI10",
-            "cci_15": "CCI15",
-            "cci_20": "CCI20",
-            "cci_88": "CCI88",
-            "momentum_5": "MOM5",
-            "momentum_10": "MOM10",
-            "momentum_20": "MOM20",
-            "momentum_60": "MOM60",
-            "momentum_120": "MOM120",
-            "ema_120": "EMA120",
-            "willr_14": "WILLR14",
-            "mfi_14": "MFI14",
-            "cci_5": "CCI5",
-            "trix_15": "TRIX15",
-            "trix_20": "TRIX20",
-        }
-        for src, dst in _FORCE_OVERWRITE.items():
-            if src in result.columns:
-                result[dst] = result[src]
-            elif src.lower() in result.columns:
-                result[dst] = result[src.lower()]
-
         # Direct aliases: one-to-many mappings (volatility_20 -> historical_sigma, daily_standard_deviation)
         if "volatility_20" in result.columns:
             for _alias in ("historical_sigma", "daily_standard_deviation"):
                 if _alias not in result.columns:
                     result[_alias] = result["volatility_20"]
+
+        # ── 别名列自动生成（替代手写 _ALIAS_MAP 和 _FORCE_OVERWRITE） ──
+        # 对 _BATCH_COMPUTABLE_FACTORS 中的因子，自动生成所有 FactorRegistry 注册的别名列
+        for _bcf_name in list(result.columns):
+            if _bcf_name not in _BATCH_COMPUTABLE_FACTORS:
+                continue
+            for _alias in FactorRegistry.get_aliases(_bcf_name):
+                if _alias not in result.columns:
+                    result[_alias] = result[_bcf_name]
 
         # 只保留目标日期（当天/最接近前一天）的数据
         result["date"] = pd.to_datetime(result["date"]).dt.strftime("%Y-%m-%d")
@@ -1945,6 +2056,143 @@ class FactorComputer:
             return pd.DataFrame()
 
         return pd.DataFrame(list(all_data.values()))
+
+    def _compute_talib_batch_factors(
+        self,
+        daily: pd.DataFrame,
+        talib_names: set[str],
+        result: _BatchCollector,
+    ) -> None:
+        """Compute TA-Lib factors in batch from the daily DataFrame.
+
+        Eliminates per-factor dispatch overhead from the individual path by
+        computing all talib indicators in one pass through grouped DataFrame.
+
+        Handles multi-output factors (e.g. talib_MACD → _dif/_dea/_hist) by
+        mapping sub-factor names back to their parent factor and distributing
+        the computed outputs.
+        """
+        from ..indicators.talib_wrapper import _TALIB_AVAILABLE
+
+        if not _TALIB_AVAILABLE:
+            return
+
+        from ..factors import FactorRegistry as _FR
+
+        # Map sub-factor names → parent factor name
+        _parent_map: dict[str, str] = {}
+        _standalone: set[str] = set()
+
+        _MULTI_OUTPUT: dict[str, list[str]] = {
+            "talib_MACD": ["dif", "dea", "hist"],
+            "talib_MACDEXT": ["macd", "signal", "hist"],
+            "talib_MACDFIX": ["macd", "signal", "hist"],
+            "talib_STOCH": ["k", "d"],
+            "talib_STOCHF": ["k", "d"],
+            "talib_STOCHRSI": ["k", "d"],
+            "talib_BBANDS_20": ["upper", "mid", "lower"],
+            "talib_AROON_14": ["down", "up"],
+            "talib_HT_PHASOR": ["inphase", "quadrature"],
+            "talib_HT_SINE": ["sine", "leadsine"],
+        }
+
+        for name in sorted(talib_names):
+            matched = False
+            for parent, out_names in _MULTI_OUTPUT.items():
+                for idx, out_name in enumerate(out_names):
+                    if name == f"{parent}_{out_name}":
+                        _parent_map[parent] = parent
+                        matched = True
+                        break
+                if matched:
+                    break
+            if not matched:
+                _standalone.add(name)
+
+        if not _parent_map and not _standalone:
+            return
+
+        # Pre-group data by symbol (done once, reused for all factors)
+        groups = [(n, g) for n, g in daily.groupby("symbol", sort=False)]
+
+        # Compute multi-output parent factors
+        for parent_name in _parent_map:
+            try:
+                f = _FR.get(parent_name)
+            except ValueError:
+                continue
+            if not hasattr(f, "_func"):
+                continue
+            if not getattr(f._func, "__name__", "").startswith("talib_"):
+                continue
+
+            talib_func = f._func
+            inputs = list(f._inputs)
+            params = dict(f._params)
+            output_names = list(f._output_names)
+
+            per_col: dict[str, list[pd.Series]] = {}
+            for _, group in groups:
+                if len(group) < 2:
+                    continue
+                try:
+                    comp = talib_func(group[inputs], **params)
+                except Exception:
+                    continue
+                if isinstance(comp, tuple):
+                    for i, out_name in enumerate(output_names):
+                        col_key = f"{parent_name}_{out_name}"
+                        per_col.setdefault(col_key, []).append(
+                            pd.Series(
+                                np.array(comp[i]).ravel(),
+                                index=group.index,
+                                name=col_key,
+                            )
+                        )
+
+            for col_key, parts in per_col.items():
+                if parts:
+                    result[col_key] = pd.concat(parts).reindex(result.index).values
+
+        # Compute standalone (single-output) talib factors
+        if _standalone:
+            # Pre-load all standalone factor definitions
+            standalone_defs: list[tuple[str, object, list, dict]] = []
+            for name in sorted(_standalone):
+                try:
+                    f = _FR.get(name)
+                except ValueError:
+                    continue
+                if not hasattr(f, "_func"):
+                    continue
+                if not getattr(f._func, "__name__", "").startswith("talib_"):
+                    continue
+                standalone_defs.append(
+                    (name, f._func, list(f._inputs), dict(f._params))
+                )
+
+            for name, talib_func, inputs, params in standalone_defs:
+                parts: list[pd.Series] = []
+                for _, group in groups:
+                    if len(group) < 2:
+                        continue
+                    try:
+                        comp = talib_func(group[inputs], **params)
+                    except Exception:
+                        continue
+                    if isinstance(comp, tuple):
+                        vals = comp[0]
+                    else:
+                        vals = comp
+                    parts.append(
+                        pd.Series(
+                            np.array(vals).ravel(),
+                            index=group.index,
+                            name=name,
+                        )
+                    )
+                if parts:
+                    result[name] = pd.concat(parts).reindex(result.index).values
 
     def _compute_expr_on_batch(
         self,
@@ -2161,78 +2409,35 @@ class FactorComputer:
         Returns:
             tuple of (dict, DataFrame): status dict and the postprocessed DataFrame
         """
+        from ..factors.preprocess import postprocess_factor_df
+
         factor_cols = self._get_factor_cols(df)
-        status: dict[str, str] = {}
-        skip_postprocess = SKIP_NEUTRALIZE_FACTORS
 
         # ── 单次 pivot ──
         wide = df.pivot(index="date", columns="symbol", values=factor_cols)
-        meta_cols = [c for c in df.columns if c not in ["date", "symbol"] + factor_cols and not c.startswith("raw_")]
+        meta_cols = [
+            c
+            for c in df.columns
+            if c not in ["date", "symbol"] + factor_cols and not c.startswith("raw_")
+        ]
 
-        # 1. Winsorize
-        if self.postprocess.get("winsorize", {}).get("enabled"):
-            winsorize_cols = [c for c in factor_cols if c not in skip_postprocess]
-            if winsorize_cols:
-                n = self.postprocess.get("winsorize", {}).get("n", 3.0)
-                if wide.columns.nlevels > 1:
-                    for col in winsorize_cols:
-                        if col in wide.columns:
-                            wide[col] = self.preprocessor.winsorize_cs(wide[col], n=n)
-                else:
-                    wide = self.preprocessor.winsorize_cs(wide, n=n)
-                status["winsorize"] = "applied"
-            else:
-                status["winsorize"] = "skipped_all_cols"
-        else:
-            status["winsorize"] = "disabled"
-
-        # 2. Neutralize
+        # 预加载 neutralize 所需数据
+        industry_series = None
+        size_df = None
         if self.postprocess.get("neutralize", {}).get("enabled", False):
-            neutralize_cols = [c for c in factor_cols if c not in skip_postprocess]
-            if neutralize_cols:
-                industry_series = self._get_industry_data(symbols)
-                size_df = self._get_size_data(symbols)
-                if industry_series is not None and size_df is not None:
-                    if wide.columns.nlevels > 1:
-                        for col in neutralize_cols:
-                            if col in wide.columns:
-                                wide[col] = neutralize_cross_section(
-                                    wide[col], industry_series, size_df
-                                )
-                    else:
-                        wide = neutralize_cross_section(wide, industry_series, size_df)
-                    status["neutralize"] = "applied"
-                else:
-                    status["neutralize"] = "skipped_no_data"
-            else:
-                status["neutralize"] = "skipped_all_cols"
-        else:
-            status["neutralize"] = "disabled"
+            industry_series = self._get_industry_data(symbols)
+            size_df = self._get_size_data(symbols)
 
-        # 3. Standardize
-        if self.postprocess.get("standardize", {}).get("enabled"):
-            standardize_cols = [c for c in factor_cols if c not in INDUSTRY_FACTORS]
-            if standardize_cols:
-                method = self.postprocess.get("standardize", {}).get("method", "zscore")
-                winsorize_first = self.postprocess.get("winsorize", {}).get("enabled", True)
-                winsorize_n = self.postprocess.get("winsorize", {}).get("n", 3.0)
-                if wide.columns.nlevels > 1:
-                    for col in standardize_cols:
-                        if col in wide.columns:
-                            wide[col] = self.preprocessor.standardize_cs(
-                                wide[col], method=method,
-                                winsorize_first=winsorize_first, winsorize_n=winsorize_n,
-                            )
-                else:
-                    wide = self.preprocessor.standardize_cs(
-                        wide, method=method,
-                        winsorize_first=winsorize_first, winsorize_n=winsorize_n,
-                    )
-                status["standardize"] = "applied"
-            else:
-                status["standardize"] = "skipped_all_cols"
-        else:
-            status["standardize"] = "disabled"
+        # 委托给独立后处理函数
+        status, wide = postprocess_factor_df(
+            wide,
+            self.postprocess,
+            factor_cols,
+            skip_cols=SKIP_NEUTRALIZE_FACTORS,
+            preprocessor=self.preprocessor,
+            industry_series=industry_series,
+            size_df=size_df,
+        )
 
         # ── 单次 stack ──
         try:
@@ -2244,7 +2449,8 @@ class FactorComputer:
         if meta_cols:
             long = long.merge(
                 df[["date", "symbol"] + meta_cols].drop_duplicates(),
-                on=["date", "symbol"], how="left",
+                on=["date", "symbol"],
+                how="left",
             )
         return status, long
 

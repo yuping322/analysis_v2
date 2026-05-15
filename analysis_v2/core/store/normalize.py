@@ -212,6 +212,9 @@ def _normalize_symbol_column(df: pd.DataFrame) -> pd.DataFrame:
                 df[col] = df[col].apply(
                     lambda x: _norm_symbol(x) if isinstance(x, str) else x
                 )
+                # 统一为小写，保证所有写入的 symbol 格式一致。
+                # 读取端 (storage.py / batch_load) 已通过 expand_symbol 兼容大小写。
+                df[col] = df[col].str.lower()
         break
     return df
 

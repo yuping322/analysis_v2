@@ -1,0 +1,88 @@
+"""FactorRegistry.compute_batch 的分发器 — 对技术因子走 batch 路径
+
+确保 FactorComputer.compute() 和 FactorRegistry.compute_batch()
+对同一个技术因子名返回一致的数值结果。
+
+使用延迟导入避免与 factors/base.py 的循环依赖。
+"""
+
+from __future__ import annotations
+
+import logging
+
+import pandas as pd
+
+logger = logging.getLogger(__name__)
+
+
+def compute_batch_factor(
+    name: str,
+    symbols: list[str],
+    end_date: str | None = None,
+    **_kwargs,
+) -> pd.DataFrame | None:
+    """尝试用 batch 路径计算因子。
+
+    对 _BATCH_COMPUTABLE_FACTORS 中的因子，创建最小 FactorComputer 实例
+    并调用 batch 向量化计算路径，确保与 FactorComputer.compute() 一致。
+
+    Args:
+        name: 因子名称（canonical 或别名）
+        symbols: 股票代码列表
+        end_date: 截止日期 (YYYY-MM-DD)
+        **kwargs: 忽略（保持与 FactorRegistry.compute_batch 签名兼容）
+
+    Returns:
+        index=Date, columns=Symbols 的 DataFrame，或 None（非 batch 因子则 fallback）
+    """
+    from ..factors.base import FactorRegistry
+
+    if end_date is None:
+        return None
+
+    # 解析 canonical 名
+    try:
+        factor = FactorRegistry.get(name)
+        canonical = factor.name
+    except ValueError:
+        return None
+
+    # 只在 _BATCH_COMPUTABLE_FACTORS 中才走 batch 分发
+    from .computer import _BATCH_COMPUTABLE_FACTORS
+
+    if canonical not in _BATCH_COMPUTABLE_FACTORS and name not in _BATCH_COMPUTABLE_FACTORS:
+        return None
+
+    # 创建最小 FactorComputer
+    from .computer import FactorComputer
+
+    computer = FactorComputer(
+        factor_names=[name],
+        postprocess={},  # 不做后处理，与 individual 路径一致
+    )
+
+    try:
+        result = computer.compute(date=end_date, symbols=symbols)
+    except Exception as e:
+        logger.warning(
+            "Batch dispatch failed for '%s': %s, falling back to individual path", name, e
+        )
+        return None
+
+    if result.df.empty or name not in result.df.columns:
+        return None
+
+    # 转换为 index=Date, columns=Symbols 格式
+    data = result.df[["date", "symbol", name]].dropna(subset=[name])
+    if data.empty:
+        return None
+
+    try:
+        pivot = data.pivot(index="date", columns="symbol", values=name)
+        pivot.index = pd.to_datetime(pivot.index)
+        return pivot
+    except Exception as e:
+        logger.warning(
+            "Batch dispatch pivot failed for '%s': %s, falling back", name, e
+        )
+        return None
