@@ -28,6 +28,9 @@ def _to_storage_symbol(sym: str) -> str:
     # 已有 sz/sh/bj 前缀（小写）
     if sym.startswith(("sz", "sh", "bj")):
         return sym[:2] + sym[2:].zfill(6)
+    # 大写前缀: SZ000001, SH600000
+    if sym.startswith(("SZ", "SH", "BJ")):
+        return sym[:2].lower() + sym[2:].zfill(6)
     # 后缀格式: 000001.SZ, 600000.SH
     if "." in sym:
         code, suffix = sym.split(".", 1)
@@ -141,7 +144,6 @@ class DataNormalizer:
             "收盘": "close",
             "成交量": "volume",
             "成交额": "amount",
-            "涨跌幅": "change_pct",
             # market_spot 市场快照
             "总市值": "market_cap",
             "流通市值": "circulating_market_cap",
@@ -181,7 +183,6 @@ class DataNormalizer:
             "开盘价": "open",
             "最高价": "high",
             "最低价": "low",
-            "收盘价": "close",
             "指数代码": "index_code",
             "涨跌额": "change",
             "成交股数": "volume",
@@ -206,6 +207,8 @@ class DataNormalizer:
             "退市日期": "delist_date",
             "特殊标识": "special_name",
             "行业": "industry",
+            "股票行业": "industry",
+            "所属行业": "industry",
             # 板块与概念
             "板块代码": "concept_code",
             "板块名称": "concept_name",
@@ -317,6 +320,7 @@ class DataNormalizer:
             "接待人员": "staff",
             "接待地点": "location",
             "公告日期": "announce_date",
+            "公告日": "announce_date",
             "解禁时间": "release_date",
             "解禁前一交易日收盘价": "release_price",
             "实际解禁市值": "release_market_value",
@@ -387,37 +391,56 @@ class DataNormalizer:
 
         # 1a2. adapter 返回的英文列名 → schema 标准列名（统一不同 adapter 的命名差异）
         _ADAPTER_ALIASES = {
+            # 通用
+            "ts_code": "symbol",
+            "trade_date": "date",
+            "sec_code": "symbol",
+            # 量价
+            "vol": "volume",
+            "pct_chg": "change_pct",
+            "prev_close": "pre_close",
+            # 机构持仓
             "hold_shares": "holding_shares",
             "hold_ratio": "holding_ratio",
+            # 资金流（不同 adapter 命名差异）
             "net_inflow_super": "super_large_net_inflow",
             "net_inflow_large": "large_net_inflow",
             "net_inflow_medium": "medium_net_inflow",
             "net_inflow_small": "small_net_inflow",
-            "vol": "volume",
+            # 股票信息
+            "outstanding_share": "total_shares",
+            "float_share": "circulating_shares",
+            "instrument": "adjust",
+            "st_code": "stock_code",
+            "st_name": "stock_name",
         }
         for src, tgt in _ADAPTER_ALIASES.items():
             if src in result.columns and tgt not in result.columns:
                 result = result.rename(columns={src: tgt})
 
+        # 1a3. 丢弃 pandas 内部索引列和无关元数据列
+        _DROP_COLS = {"__index_level_0__", "Unnamed: 0", "level_0", "index"}
+        to_drop = [c for c in result.columns if c in _DROP_COLS]
+        if to_drop:
+            result = result.drop(columns=to_drop, errors="ignore")
+
         # 1b. 日期列自动重命名（adapter可能返回date但schema用其他名字）
-        date_aliases = {
-            "report_date": "report_date",
-            "announce_date": "announce_date",
-            "release_date": "release_date",
-            "effective_date": "effective_date",
-            "change_date": "change_date",
-            "survey_date": "survey_date",
-            "ex_date": "ex_date",
-            "fetch_date": "fetch_date",
-        }
-        for target_col, _ in date_aliases.items():
-            if (
-                target_col in schema_def.schema
-                and "date" in result.columns
-                and target_col not in result.columns
-            ):
-                result = result.rename(columns={"date": target_col})
-                break
+        # 仅当 schema 没有 date 列时，才把 data 的 date 列重命名为其他日期列名
+        _DATE_ALIAS_TARGETS = (
+            "report_date",
+            "announce_date",
+            "release_date",
+            "effective_date",
+            "change_date",
+            "survey_date",
+            "ex_date",
+            "fetch_date",
+        )
+        if "date" in result.columns and "date" not in schema_def.schema:
+            for target_col in _DATE_ALIAS_TARGETS:
+                if target_col in schema_def.schema and target_col not in result.columns:
+                    result = result.rename(columns={"date": target_col})
+                    break
 
         # 1c. limit_data/涨跌停: adapter列名 → schema列名
         if table_name == "limit_data":

@@ -58,11 +58,14 @@ def compute_batch_factor(
     if canonical not in _BATCH_COMPUTABLE_FACTORS and name not in _BATCH_COMPUTABLE_FACTORS:
         return None
 
-    # 创建最小 FactorComputer
+    # 使用 canonical 名（而非 alias 名）创建 FactorComputer，
+    # 避免 FactorComputer.compute() 因 alias 不在 _BATCH_COMPUTABLE_FACTORS 中
+    # 而回退到 individual 路径 → FactorRegistry.compute_batch → 递归循环
     from .computer import FactorComputer
 
+    compute_name = canonical
     computer = FactorComputer(
-        factor_names=[name],
+        factor_names=[compute_name],
         postprocess={},  # 不做后处理，与 individual 路径一致
     )
 
@@ -74,8 +77,12 @@ def compute_batch_factor(
         )
         return None
 
-    if result.df.empty or name not in result.df.columns:
+    if result.df.empty or compute_name not in result.df.columns:
         return None
+
+    # 结果列名从 canonical 映射回原始 name（避免调用方 key 不一致）
+    if compute_name != name:
+        result.df = result.df.rename(columns={compute_name: name})
 
     # 转换为 index=Date, columns=Symbols 格式
     data = result.df[["date", "symbol", name]].dropna(subset=[name])

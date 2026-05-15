@@ -19,26 +19,24 @@ from ..core.config import CACHE_DIR, FACTOR_CACHE_DIR
 logger = logging.getLogger(__name__)
 
 
-def _load_our_factors(date: str) -> pd.DataFrame:
-    fp = FACTOR_CACHE_DIR / date[:4] / date / "factors.parquet"
+def _load_own_raw(date_str: str) -> pd.DataFrame:
+    """加载自研因子 parquet，返回基础 DataFrame (未设 index)。"""
+    fp = FACTOR_CACHE_DIR / date_str[:4] / date_str / "factors.parquet"
     df = pd.read_parquet(fp)
     df = df.drop_duplicates(subset="symbol", keep="first")
     df["symbol"] = df["symbol"].str.strip()
-    return df.set_index("symbol").sort_index()
+    return df
 
 
-def _load_commercial_factors(date: str) -> pd.DataFrame:
-    ds = date.replace("-", "")
-    fp = CACHE_DIR / "ml_data" / "factors" / date[:4] / f"factors_{ds}.csv"
+def _load_commercial_raw(date_str: str) -> pd.DataFrame:
+    """加载商业因子 CSV，返回带 symbol 列的基础 DataFrame (未设 index)。"""
+    ds = date_str.replace("-", "")
+    fp = CACHE_DIR / "ml_data" / "factors" / date_str[:4] / f"factors_{ds}.csv"
     df = pd.read_csv(fp)
     df["symbol"] = (
         df["instrument"].str.replace(".XSHE", ".SZ").str.replace(".XSHG", ".SH")
     )
-    df = (
-        df.drop_duplicates(subset="symbol", keep="first")
-        .set_index("symbol")
-        .sort_index()
-    )
+    df = df.drop_duplicates(subset="symbol", keep="first")
     return df
 
 
@@ -106,12 +104,9 @@ def run_factor_cleaning_verification(
     -------
     dict with per-factor correlation results grouped by category.
     """
-    own = _clean_own_factors(_load_our_factors(date))
-    comm = (
-        _clean_commercial_factors(_load_commercial_factors(date))
-        if clean
-        else _load_commercial_factors(date)
-    )
+    own = _clean_own_factors(_load_own_raw(date).set_index("symbol").sort_index())
+    comm_raw = _load_commercial_raw(date).set_index("symbol").sort_index()
+    comm = _clean_commercial_factors(comm_raw) if clean else comm_raw
 
     common = own.index.intersection(comm.index)
     own = own.loc[common]
@@ -393,10 +388,7 @@ def _build_mapping_pairs():
 
 def _load_own_cmp(date_str: str) -> pd.DataFrame:
     """Load our computed factors for comparison (lowercased, deduplicated)."""
-    path = FACTOR_CACHE_DIR / date_str[:4] / date_str / "factors.parquet"
-    if not os.path.exists(path):
-        return pd.DataFrame()
-    df = pd.read_parquet(path)
+    df = _load_own_raw(date_str)
     df["_ticker"] = [_normalize_ticker(t) for t in df["symbol"]]
     factor_cols = [c for c in df.columns if c not in ("date", "symbol", "_ticker")]
     df = df.set_index("_ticker")[factor_cols]
@@ -408,11 +400,7 @@ def _load_own_cmp(date_str: str) -> pd.DataFrame:
 
 def _load_commercial_cmp(date_str: str, clean: bool = True) -> pd.DataFrame:
     """Load commercial (BigQuant) factors for comparison (lowercased, deduplicated)."""
-    ds = date_str.replace("-", "")
-    path = CACHE_DIR / "ml_data" / "factors" / date_str[:4] / f"factors_{ds}.csv"
-    if not os.path.exists(path):
-        return pd.DataFrame()
-    df = pd.read_csv(path)
+    df = _load_commercial_raw(date_str)
     df["_ticker"] = [_normalize_ticker(t) for t in df["instrument"]]
     drop = [
         "instrument",
@@ -871,20 +859,14 @@ def _norm(s):
 
 def _comp_load_commercial(date_str: str) -> pd.DataFrame:
     """Load commercial (BigQuant) CSV data for comprehensive validation."""
-    ds = date_str.replace("-", "")
-    path = CACHE_DIR / "ml_data" / "factors" / date_str[:4] / f"factors_{ds}.csv"
-    df = pd.read_csv(path)
-    df["symbol"] = (
-        df["instrument"].str.replace(".XSHE", ".SZ").str.replace(".XSHG", ".SH")
-    )
+    df = _load_commercial_raw(date_str)
     df["code"] = df["symbol"].apply(_norm)
     return df
 
 
 def _comp_load_own(date_str: str) -> pd.DataFrame:
     """Load own computed factor parquet for comprehensive validation."""
-    path = FACTOR_CACHE_DIR / date_str[:4] / date_str / "factors.parquet"
-    df = pd.read_parquet(path)
+    df = _load_own_raw(date_str)
     df["code"] = df["symbol"].apply(_norm)
     return df
 

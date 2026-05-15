@@ -17,6 +17,7 @@ import pandas as pd
 from scipy import stats
 
 from ..core.ic_core import (
+    align_datetime_index,
     cross_sectional_ic,
     ic_confidence_interval,
     ic_decay,
@@ -252,23 +253,9 @@ class QualityGate:
         returns_by_period: dict[int, pd.DataFrame] | None = None,
     ) -> ICResult:
         """多维度IC分析（支持多周期）"""
-        fp_index = factor_panel.index
-        rp_index = primary_returns.index
-
-        if isinstance(fp_index, pd.DatetimeIndex) and isinstance(
-            rp_index, pd.DatetimeIndex
-        ):
-            if fp_index.tz is not None and rp_index.tz is None:
-                rp_index = rp_index.tz_localize(fp_index.tz)
-            elif fp_index.tz is None and rp_index.tz is not None:
-                fp_index = fp_index.tz_localize(rp_index.tz)
-            elif (
-                fp_index.tz is not None
-                and rp_index.tz is not None
-                and fp_index.tz != rp_index.tz
-            ):
-                fp_index = fp_index.tz_convert(rp_index.tz)
-
+        fp_index, rp_index = align_datetime_index(
+            factor_panel.index, primary_returns.index
+        )
         common_dates = fp_index.intersection(rp_index)
         common_symbols = factor_panel.columns.intersection(primary_returns.columns)
 
@@ -336,23 +323,9 @@ class QualityGate:
         self, factor_panel: pd.DataFrame, returns_panel: pd.DataFrame
     ) -> GroupReturnResult:
         """分组收益分析（含 Q1-Q5、单调性、多空累积，向量化实现）"""
-        fp_index = factor_panel.index
-        rp_index = returns_panel.index
-
-        if isinstance(fp_index, pd.DatetimeIndex) and isinstance(
-            rp_index, pd.DatetimeIndex
-        ):
-            if fp_index.tz is not None and rp_index.tz is None:
-                rp_index = rp_index.tz_localize(fp_index.tz)
-            elif fp_index.tz is None and rp_index.tz is not None:
-                fp_index = fp_index.tz_localize(rp_index.tz)
-            elif (
-                fp_index.tz is not None
-                and rp_index.tz is not None
-                and fp_index.tz != rp_index.tz
-            ):
-                fp_index = fp_index.tz_convert(rp_index.tz)
-
+        fp_index, rp_index = align_datetime_index(
+            factor_panel.index, returns_panel.index
+        )
         common_dates = fp_index.intersection(rp_index)
         common_symbols = factor_panel.columns.intersection(returns_panel.columns)
 
@@ -559,30 +532,21 @@ class QualityGate:
         stability_result: StabilityResult,
         capacity_result: CapacityResult,
     ) -> float:
-        """计算综合得分 (0-100)"""
-        score = 0
+        """计算综合得分 (0-100)，委托给 FactorScorer"""
+        from .scoring import FactorScorer
 
-        # IC得分 (40%)
-        ic_score = min(100, max(0, abs(ic_result.ic_ir) * 100))
-        score += ic_score * 0.4
-
-        # 分组收益得分 (30%)
-        spread_score = min(
-            100, max(0, group_result.spread_return * 10000)
-        )  # 转换为百分比
-        score += spread_score * 0.3
-
-        # 稳定性得分 (20%)
-        stability_score = max(0, 100 - stability_result.seasonality_score * 100)
-        score += stability_score * 0.2
-
-        # 容量得分 (10%)
-        capacity_score = min(
-            100, max(0, capacity_result.adv_based_capacity / 1000000 * 10)
+        scorer = FactorScorer(weights=self.config.get("scoring_weights"))
+        qg_result = QualityGateResult(
+            status="",
+            score=0,
+            ic_analysis=ic_result,
+            group_analysis=group_result,
+            stability_analysis=stability_result,
+            capacity_analysis=capacity_result,
+            warnings=[],
+            recommendations=[],
         )
-        score += capacity_score * 0.1
-
-        return score
+        return scorer.score(qg_result, period=1).total_score
 
     def _determine_status(
         self,

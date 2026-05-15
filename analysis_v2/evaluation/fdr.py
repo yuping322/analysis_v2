@@ -15,7 +15,8 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 from statsmodels.stats.multitest import multipletests
 
-from ..core.ic_core import cross_sectional_ic
+from ..core.ic_core import compute_mean_ic
+from ._utils import split_is_oos
 from .types import DataMiningResult, FDRResult, OutOfSampleResult
 
 if TYPE_CHECKING:
@@ -283,21 +284,23 @@ class FDRController:
             OOS测试结果
         """
         # 数据分割
-        split_ratio = self.config["oos_split_ratio"]
-        n_periods = len(factor_panel)
-        split_point = int(n_periods * (1 - split_ratio))
-
-        is_panel = factor_panel.iloc[:split_point]
-        oos_panel = factor_panel.iloc[split_point:]
-
-        is_returns = returns_panel.loc[is_panel.index]
-        oos_returns = returns_panel.loc[oos_panel.index]
+        result = split_is_oos(
+            factor_panel, returns_panel, self.config["oos_split_ratio"]
+        )
+        if result is None:
+            return OutOfSampleResult(
+                is_significant=False,
+                oos_performance=0,
+                degradation_ratio=0,
+                stability_score=0,
+            )
+        is_panel, is_returns, oos_panel, oos_returns = result
 
         # IS性能
-        is_ic = self._calculate_ic(is_panel, is_returns)
+        is_ic = compute_mean_ic(is_panel, is_returns)
 
         # OOS性能
-        oos_ic = self._calculate_ic(oos_panel, oos_returns)
+        oos_ic = compute_mean_ic(oos_panel, oos_returns)
 
         # 性能衰减
         degradation_ratio = (is_ic - oos_ic) / abs(is_ic) if is_ic != 0 else 0
@@ -311,10 +314,12 @@ class FDRController:
             bootstrap_ics = []
             n_bootstrap = 200
             for _ in range(n_bootstrap):
-                idx = np.random.choice(oos_panel.shape[0], size=oos_panel.shape[0], replace=True)
+                idx = np.random.choice(
+                    oos_panel.shape[0], size=oos_panel.shape[0], replace=True
+                )
                 boot_oos = oos_panel.iloc[idx]
                 boot_ret = oos_returns.iloc[idx]
-                boot_ic = self._calculate_ic(boot_oos, boot_ret)
+                boot_ic = compute_mean_ic(boot_oos, boot_ret)
                 bootstrap_ics.append(boot_ic)
             bootstrap_ics = np.array(bootstrap_ics)
             if bootstrap_ics.std() > 0:
@@ -327,11 +332,3 @@ class FDRController:
             degradation_ratio=degradation_ratio,
             stability_score=stability_score,
         )
-
-    def _calculate_ic(
-        self, factor_panel: pd.DataFrame, returns_panel: pd.DataFrame
-    ) -> float:
-        """计算IC"""
-        ic_series = cross_sectional_ic(factor_panel, returns_panel)
-        valid = ic_series.dropna()
-        return float(valid.mean()) if len(valid) > 0 else 0

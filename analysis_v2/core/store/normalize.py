@@ -48,14 +48,23 @@ _DATE_COLUMN_NAMES: set[str] = {
 # 注意：不要在此添加表特定的映射（如 first_limit_time → first_time），
 # 表特定映射应在各自的 adapter 或 normalizers.py 中处理。
 _FIELD_ALIASES: dict[str, str] = {
+    # Tushare 通用列名
+    "ts_code": "symbol",
+    "trade_date": "date",
+    "sec_code": "symbol",
+    # 量价别名
     "vol": "volume",
+    "pct_chg": "change_pct",
+    "prev_close": "pre_close",
+    "turnover": "turnover_rate",
+    # 机构持仓
     "hold_shares": "holding_shares",
     "hold_ratio": "holding_ratio",
+    # 资金流
     "net_inflow_super": "super_large_net_inflow",
     "net_inflow_large": "large_net_inflow",
     "net_inflow_medium": "medium_net_inflow",
     "net_inflow_small": "small_net_inflow",
-    "prev_close": "pre_close",
 }
 
 _SYMBOL_COLUMN_NAMES: set[str] = {

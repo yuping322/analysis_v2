@@ -10,6 +10,8 @@
 | `compute→store` 流水线四份拷贝 | `runner.py`, `backfill.py(x2)`, `recompute.py` | 一个 `run()` |
 | CLI 18 个子命令 | 运行/回填/补算各一套命令 | 一个 `run` 入口 |
 
+> **符号大小写规范**：整个流水线统一使用小写 symbol（如 `000001.sz`）。`FactorRegistry` 内部也使用小写 key，与 `data_normalize.py` 的 `normalize_symbol().lower()` 输出一致。任何大写 symbol 的输入在 Phase 0 被归一化，不匹配时在 Phase 2 触发 warn 日志。
+
 ## 2. 包结构
 
 ```
@@ -34,7 +36,7 @@ analysis_v2/factor_batch/
 
 ## 3. 架构
 
-### 3.1 二路径模型 + 6 文件组
+### 3.1 二路径模型 + 5 文件组
 
 因子天然属于两条计算路径，基于所需数据源分类。进程启动时通过 `FactorRegistry.get(f).category` 分类一次（共 33 个 category，~1173 个因子）。
 
@@ -49,20 +51,20 @@ analysis_v2/factor_batch/
     │   → 一次加载 OHLCV，Numba group-rolling 一次过
     │   → 输出: factors.parquet
     │
-    └── 路径 B: 逐因子 (需外部数据) → 5 个文件
-        ├── financial (225): financial(111) quality(53) growth(6) guosheng(55)
-        ├── valuation (55):  valuation(12) industry(28) barra(15)
-        ├── sentiment (68):  sentiment(18) northbound(4) news(14) events(7) signal(25)
-        ├── alpha (443):     qlib(94) alpha101(101) alpha191(191) ai_gen(28)
-        │                    champion(10) expression(15) custom(4)
-        └── macro (48):      macro(34) risk_factors(14)
+    └── 路径 B: 逐因子 (需外部数据) → 4 个文件组
+        ├── financial (252): financial+quality+growth+guosheng+valuation+barra
+        │   → 数据源: get_financial + get_valuation + get_index_daily
+        ├── sentiment (68):  sentiment+signal+northbound+news+events
+        │   → 数据源: get_stock_daily + northbound money/news/events
+        ├── market (76):      industry+macro+risk_factors
+        │   → 数据源: get_industry_classification + macro + get_index_daily
+        └── alpha (443):      qlib+alpha101+alpha191+ai_gen+champion+expression+custom
+            → 数据源: 多种 (qlib框架/ML/expression)
         → 按文件组 × 逐日期并发计算
         → SessionDataSource 预加载一次
 
     + raw_ 数据展开 (从数据源拉维度列: valuation/daily/industry/...)
     + 表达式因子 (从已有因子值计算新因子)
-
-    → 每日期目录下 6~7 个 parquet 文件
 ```
 
 ### 3.2 调用层级
@@ -89,22 +91,40 @@ pipeline.run(BatchConfig)
   │         ├─ compute_talib_factors()        # TA-Lib 等效
   │         └─ ...  (共 ~15 个 group 函数)
   │
-  ├─ Phase 2: 路径 B — 按类别逐因子
-  │    ├─ SessionDataSource.preload(symbols, end_date)
-  │    └─ for category in categories_B:
-  │         for date in dates:
-  │           FactorRegistry.compute_factors_batch(cat_factors, symbols, date)
-  │           → merge_and_write(date, result, category=cat_name)
+  ├─ Phase 2: 路径 B — 按文件组逐日期并发
+  │    ├─ for fg_name, fg_factors in file_groups.items():
+  │    │     # 每个文件组顺序执行（组间无依赖）
+  │    │     # 组内日期用 ThreadPoolExecutor 并发
+  │    │     with ThreadPoolExecutor(max_workers=workers) as ex:
+  │    │         futures = {ex.submit(compute_one_date, fg_factors, symbols, date): date
+  │    │                   for date in dates}
+  │    │         for future in as_completed(futures):
+  │    │             merge_and_write(future.result(), category=fg_name)
+  │    │
+  │    └─ compute_one_date(fg_factors, symbols, date):
+  │          # 每次调用创建 SessionDataSource 按日期加载
+  │          ds = SessionDataSource(symbols, date)
+  │          return FactorRegistry.compute_factors_batch(fg_factors, symbols, date)
   │
-  ├─ Phase 3: raw_ 数据展开 + 表达式因子
-  │    ├─ raw_formatter.format_raw_data(date, symbols)
+  ├─ Phase 3: 因子依赖解析 & raw_ 展开 + 表达式因子
+  │    ├─ resolve_dependencies(factor_df)  # 解析因子间依赖图，拓扑排序
+  │    │     # 处理场景: 表达式因子 → 引用 batch 因子 / raw_ 列 / 其他因子
+  │    │     # 循环依赖 → Phase 3 报错退出
+  │    ├─ raw_formatter.batch_format_raw_data(dates, symbols)  # 批量展开 (免逐 stock 查)
+  │    │     # 优化: 按数据源分组批量查询，不是逐 stock 循环
   │    └─ expr_engine.evaluate_expressions(factor_df, expressions)
+  │         # 按依赖拓扑序逐表达式求值
   │
   └─ Phase 4: 最终合并 & 归一化
        ├─ 按 FACTOR_CATEGORY_FILE_MAP 分流写入
        ├─ 列排序: [date, symbol] + factor_cols(sorted)
        ├─ 类型归一: date=str, symbol=str, factor=float64
        └─ 全空列过滤
+
+  # 分类验证：检查是否有未知 category 落入 "other"
+  # 如果 "other" 文件组超过阈值，发出 warning
+  if len(file_groups.get("other", [])) > 5:
+      logger.warning("%d factors in 'other' — check CATEGORY_TO_FILE_GROUP", ...)
 ```
 
 ## 4. 核心接口
@@ -193,11 +213,14 @@ _BATCH_GROUPS: dict[str, tuple[FactorGroupFn, list[str]]] = {
 def compute_batch_factors(
     daily: pd.DataFrame,
     requested: Iterable[str],
-) -> pd.DataFrame:
+) -> tuple[pd.DataFrame, list[tuple[str, str]]]:
     """唯一向量化因子入口。
 
     根据 requested 自动选择需要执行的 group 函数。
     用 _BatchCollector 延迟 concat 避免 pandas 碎片化。
+
+    Returns:
+        (result_df, errors): 因子 DataFrame 和 group 级错误列表
     """
     collector = _BatchCollector(daily[["date", "symbol"]])
 
@@ -205,15 +228,24 @@ def compute_batch_factors(
         needed = [c for c in available if c in requested]
         if not needed:
             continue
-        group_result = func(daily)  # 返回该组所有因子列
+        try:
+            group_result = func(daily)  # 返回该组所有因子列
+        except Exception as e:
+            logger.warning("Group %s failed: %s", group_name, e)
+            errors.append((group_name, str(e)))
+            continue
         for col in needed:
             if col in group_result.columns:
                 collector[col] = group_result[col]
 
+    # ATR HFQ 回退：对 ATR14_raw / ATR6_raw 用 HFQ 数据覆盖
+    if "atr_14" in requested or "ATR14_raw" in requested:
+        _apply_atr_hfq_fallback(collector, daily)
+
     # 别名映射
     _apply_alias_map(collector, requested)
 
-    return collector.build()
+    return collector.build(), errors
 ```
 
 ### 每个 group 函数的内部实现方式
@@ -300,51 +332,62 @@ def normalize_output(df: pd.DataFrame) -> pd.DataFrame:
 
 ## 7. 路径 B 按 file group 分批
 
-不是按原始 category 写文件，而是通过一个映射表将 33 个 category 合并为 5 个文件组。
+不是按原始 category 写文件，而是通过一个映射表将 33 个 category 合并为 4 个文件组。
 
-### 7.1 分类来源
+### 7.1 分组原则
 
-`FactorRegistry` 中每个因子通过 `FactorBase.category` 属性标记类别（自由字符串，无枚举）。运行时 `FactorRegistry.list_categories()` 收集全部唯一值，当前共 33 个：
+| 维度 | 要求 |
+|------|------|
+| 数据源 | 同组 category 共享主要数据源，减少 SessionDataSource 切换 |
+| 文件大小 | 单日期不低于 50KB，避免碎片化 |
+| 业务含义 | 同组因子在分析场景中一起使用 |
 
-```
-alpha191(191)  alpha101(101)  qlib(94)        talib(91)
-technical(102) financial(111)  quality(53)     guosheng(55)
-macro(34)      ai_gen(28)      industry(28)    intraday(27)
-momentum(27)   volume(25)      gs_quant(25)    signal(25)
-sentiment(18)  barra(15)       expression(15)  news(14)
-risk_factors(14)  valuation(12)  champion(10)  volatility(9)
-events(7)      return_derived(7)  candlestick(6)  growth(6)
-money_flow(6)  price_position(6)  custom(4)    northbound(4)
-trend_efficiency(3)
-```
+### 7.2 真实数据源依赖
 
-### 7.2 category → file group 映射
+| category | 主要数据源 |
+|----------|-----------|
+| financial(111), quality(53), growth(6) | `get_financial()` |
+| guosheng(55) | `get_financial()` + `get_valuation()` |
+| valuation(12) | `get_valuation()` |
+| barra(15) | `get_financial()` + `get_valuation()` + `get_index_daily()` |
+| sentiment(18), signal(25) | `get_stock_daily()` only |
+| northbound(4) | `get_north_money_holdings()` |
+| news(14) | `get_news_sentiment_daily()` + 8 种新闻源 |
+| events(7) | `get_shareholder_data()` + `get_dividend()` + 6 种事件源 |
+| industry(28) | `get_industry_classification()` |
+| macro(34) | macro 数据接口 |
+| risk_factors(14) | `get_stock_daily()` + `get_index_daily()` |
+| alpha101/191, qlib(386) | `get_stock_daily()` (via qlib 框架) |
+
+### 7.3 最终分组 (4 组)
 
 ```python
 # config.py
-# 路径 A 的 category 不在此表——走硬编码 (技术/量价类排他性判断)
-# 路径 B 的 category 按数据源依赖合并为 5 个文件组
+# 路径 A 的 category 不在此表——走硬编码 (OHLCV 排他性判断)
+# 路径 B 的 category 合并为 4 个文件组
 
 CATEGORY_TO_FILE_GROUP: dict[str, str] = {
-    # ── financial_statement: 需 get_financial() / get_finance_indicators() ──
+    # ── financial: 基本面 — get_financial() + get_valuation() ──
     "financial":    "financial",
     "quality":      "financial",
     "growth":       "financial",
     "guosheng":     "financial",
+    "valuation":    "financial",
+    "barra":        "financial",
 
-    # ── valuation: 需 get_valuation() / get_stock_industry() ──
-    "valuation":    "valuation",
-    "industry":     "valuation",
-    "barra":        "valuation",
-
-    # ── sentiment: 需 get_north_money_holdings / news / events / money_flow ──
+    # ── sentiment: 情绪/事件 — get_stock_daily + northbound/news/events ──
     "sentiment":    "sentiment",
+    "signal":       "sentiment",
     "northbound":   "sentiment",
     "news":         "sentiment",
     "events":       "sentiment",
-    "signal":       "sentiment",
 
-    # ── alpha: qlib 体系 + AI 生成 + 冠军因子 ──
+    # ── market: 市场环境 — get_industry_classification + macro + index ──
+    "industry":     "market",
+    "macro":        "market",
+    "risk_factors": "market",
+
+    # ── alpha: 量化/衍生 — qlib/ML/expression ──
     "qlib":         "alpha",
     "alpha101":     "alpha",
     "alpha191":     "alpha",
@@ -352,16 +395,22 @@ CATEGORY_TO_FILE_GROUP: dict[str, str] = {
     "champion":     "alpha",
     "expression":   "alpha",
     "custom":       "alpha",
-
-    # ── macro: 宏观 + 风险 ──
-    "macro":        "macro",
-    "risk_factors": "macro",
 }
 # "intraday" — 默认排除 (exclude_categories)
 ```
 
+### 7.4 文件体积验证
 
-### 7.3 运行时分类
+| 文件组 | 因子数 | 单日 (900 只) | 250 天 | 是否达标 |
+|--------|--------|---------------|--------|----------|
+| `factors_financial.parquet` | 252 | ~1.8 MB | ~455 MB | ✓ |
+| `factors_sentiment.parquet` | 68 | ~490 KB | ~122 MB | ✓ |
+| `factors_market.parquet` | 76 | ~547 KB | ~137 MB | ✓ |
+| `factors_alpha.parquet` | 443 | ~3.2 MB | ~798 MB | ✓ |
+
+全部远超 50KB 阈值，无碎文件。
+
+### 7.5 运行时分类
 
 ```python
 from analysis_v2.factors import FactorRegistry
@@ -381,6 +430,7 @@ def classify_factors(factor_names: list[str]) -> tuple[list[str], dict[str, list
     """
     batch: list[str] = []
     groups: dict[str, list[str]] = {}
+    unknown_cats: set[str] = set()
 
     for name in factor_names:
         try:
@@ -396,49 +446,61 @@ def classify_factors(factor_names: list[str]) -> tuple[list[str], dict[str, list
         else:
             fg = CATEGORY_TO_FILE_GROUP.get(cat, "other")
             groups.setdefault(fg, []).append(name)
+            if fg == "other" and cat not in CATEGORY_TO_FILE_GROUP:
+                unknown_cats.add(cat)
+
+    # 未知 category 告警（超过 5 个因子落入 "other" 且含未映射 category）
+    other_factors = groups.get("other", [])
+    if unknown_cats and len(other_factors) > 5:
+        logger.warning(
+            "Unknown categories %%s (%d factors) in 'other' — update CATEGORY_TO_FILE_GROUP",
+            unknown_cats, len(other_factors),
+        )
 
     return batch, groups
 ```
 
-
-### 7.4 pipeline 执行
+### 7.6 pipeline 执行
 
 ```python
-# Phase 2: for each file group, compute all dates
+# Phase 2: 按 4 个文件组逐日期计算 (文件组间顺序，组内日期并发)
+from concurrent.futures import ThreadPoolExecutor, as_completed
+
 batch_factors, file_groups = classify_factors(individual_names)
 
 for fg_name, fg_factors in file_groups.items():
-    for date in dates:
-        result = FactorRegistry.compute_factors_batch(fg_factors, symbols, date)
-        merged = _merge_results(result, date, symbols)
-        store.merge_and_write(date, merged, category=fg_name)
+    logger.info("Computing file group %s (%d factors)", fg_name, len(fg_factors))
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        def compute_date(date):
+            result = FactorRegistry.compute_factors_batch(fg_factors, symbols, date)
+            return date, _merge_results(result, date, symbols)
+
+        futures = {ex.submit(compute_date, d): d for d in dates}
+        for future in as_completed(futures):
+            date, merged = future.result()
+            store.merge_and_write(date, merged, category=fg_name)
 ```
 
-
-### 7.5 输出文件结构（每日期目录）
+### 7.7 输出文件结构
 
 ```
 data_cache/factors/2025/2025-05-15/
     factors.parquet              # 路径 A (~307) + raw_ + expr
-    factors_financial.parquet    # financial + quality + growth + guosheng (~225)
-    factors_valuation.parquet    # valuation + industry + barra (~55)
-    factors_sentiment.parquet    # sentiment + northbound + news + events + signal (~68)
-    factors_alpha.parquet        # qlib + alpha101/191 + ai_gen + champion + expr (~443)
-    factors_macro.parquet        # macro + risk_factors (~48)
-    factors_other.parquet        # 兜底: 未映射的 category
+    factors_financial.parquet    # 基本面 (~252)
+    factors_sentiment.parquet    # 情绪/事件 (~68)
+    factors_market.parquet       # 市场环境 (~76)
+    factors_alpha.parquet        # 量化/衍生 (~443)
+    factors_other.parquet        # 兜底 (新增未映射 category)
 ```
 
+### 7.8 扩展性
 
-### 7.6 扩展性
-
-加一个新 category 只需在一处改代码：
+加一个新 category 只需在一处改代码，不列举因子名：
 
 ```python
-# 新类别 "dividend" → 属于 financial 文件组
+# 新类别 "dividend" → 基本面，因为需要 get_financial
 CATEGORY_TO_FILE_GROUP["dividend"] = "financial"
 ```
-
-不写死因子名，不修改 pipeline 逻辑。
 
 ## 8. 全部优化继承清单
 
@@ -517,13 +579,12 @@ CATEGORY_TO_FILE_GROUP["dividend"] = "financial"
 | Phase 1 | 加载 OHLCV | 30-60s | StorageDataSource 读 Parquet |
 | Phase 1 | 向量化因子计算 (~307 factors) | 120-180s | 16 个 group 函数, Numba 加速 |
 | Phase 1 | 单日切片 + 写入 | 5-10s | merge_and_write → factors.parquet |
-| Phase 2 | SessionDataSource 预加载 | 30-60s | 加载财务/估值/行业数据 |
-| Phase 2 | financial file group (225) | 120-180s | 最慢的文件组 |
-| Phase 2 | alpha file group (443) | 90-150s | 因子多但多为轻量计算 |
-| Phase 2 | sentiment file group (68) | 30-60s | |
-| Phase 2 | valuation file group (55) | 20-40s | |
-| Phase 2 | macro file group (48) | 15-30s | |
-| Phase 2 | 逐文件组写入 | 10-20s | 5 个文件组各一个 parquet |
+| Phase 2 | SessionDataSource 预加载 | 30-60s | 加载财务/估值/行业/情绪数据 |
+| Phase 2 | financial file group (252) | 120-200s | 最重: 财务+估值+风格 |
+| Phase 2 | alpha file group (443) | 90-150s | 因子多但多为轻量 |
+| Phase 2 | market file group (76) | 20-40s | 行业+宏观+风险 |
+| Phase 2 | sentiment file group (68) | 25-45s | 情绪+信号+北向+事件 |
+| Phase 2 | 逐文件组写入 | 10-20s | 4 个文件组各一个 parquet |
 | Phase 3 | raw_ 展开 | 20-30s | 逐 stock 查数据源 |
 | Phase 3 | 表达式因子 | 2-5s | 在已有 df 上求值 |
 | Phase 4 | 最终归一化 + 写 | 5s | 列排序 / dtype 强制 |
@@ -540,11 +601,10 @@ CATEGORY_TO_FILE_GROUP["dividend"] = "financial"
 | Phase 1 | 向量化因子计算 (~307 factors) | 120-180s | 和单日相同! 一次算全部日期 |
 | Phase 1 | 逐日切片 + 写入 | 250×3s = 750s | ~12 min |
 | Phase 2 | SessionDataSource 预加载 | 60s | 加载最后日期的截面数据 |
-| Phase 2 | financial file group | 250×90s = 6.3h | 最重 |
+| Phase 2 | financial file group | 250×100s = 6.9h | 最重: 财务+估值+风格 |
 | Phase 2 | alpha file group | 250×45s = 3.1h | |
-| Phase 2 | sentiment file group | 250×25s = 1.7h | |
-| Phase 2 | valuation file group | 250×15s = 1.0h | |
-| Phase 2 | macro file group | 250×10s = 0.7h | |
+| Phase 2 | market file group | 250×15s = 1.0h | 行业+宏观+风险 |
+| Phase 2 | sentiment file group | 250×20s = 1.4h | 情绪+信号+北向+事件 |
 | Phase 3 | raw_ 展开 | 250×25s = 1.7h | |
 | Phase 3 | 表达式因子 | 250×3s = 12min | |
 | Phase 4 | 最终归一化 | 250×2s = 8min | |
@@ -554,7 +614,7 @@ CATEGORY_TO_FILE_GROUP["dividend"] = "financial"
 
 | 策略 | 效果 |
 |------|------|
-| Phase 2 文件组间顺序, 组内并发 (ThreadPool=4) | financial: 6.3h→1.6h; alpha: 3.1h→0.8h; sentiment: 1.7h→0.4h |
+| Phase 2 文件组间顺序, 组内并发 (ThreadPool=4) | financial: 6.9h→1.7h; alpha: 3.1h→0.8h; sentiment: 1.4h→0.4h; market: 1.0h→0.3h |
 | Phase 2 总耗时 (并发后) | ~3-4 小时 |
 | **优化后合计** | **~5-7 小时** |
 
@@ -602,9 +662,9 @@ Level 5 — 致命错误:
 
 | 阶段 | 峰值内存 | 说明 |
 |------|----------|------|
-| Phase 1 load | ~1.8 GB | 900×400 天 × ~15 OHLCV 列 |
-| Phase 1 compute | ~3 GB | _BatchCollector 累积因子列 |
-| Phase 1 write | ~1.5 GB | 逐日切片后释放 |
+| Phase 1 load | ~80 MB | 900×400 天 × ~15 OHLCV 列 (float64) + date/symbol object 列 |
+| Phase 1 compute | ~1.2 GB | _BatchCollector 累积 ~307 个因子列 (numpy array, 逐 group 计算) |
+| Phase 1 write | ~500 MB | 逐日切片后释放，仅存 1 日数据 |
 | Phase 2 preload | ~2 GB | SessionDataSource 缓存 |
 | Phase 2 compute | ~2.5 GB | 逐因子结果 |
 | Phase 3 raw | ~1.5 GB | 每 stock 查数据源 |
@@ -630,7 +690,49 @@ Level 5 — 致命错误:
 
 迁移策略：旧代码不动。当新包稳定后，`factor compute run/recompute/backfill` 等可改接入 `run()`。
 
-## 13. 实现计划
+### 12.1 迁移验证策略
+
+确保新包与旧 `computer.py` 输出一致：
+
+| 验证层级 | 方法 | 触发时机 |
+|----------|------|----------|
+| 单元测试 | 每个 group 函数入参-输出与 `computer.py` / `batch_compute.py` 同名函数 `assert_frame_equal` | CI / 每次提交 |
+| 集成验证 | 对比同一日期同一股票池的 parquet 输出，按列 diff | 首次部署 |
+| 商业数据对比 | 对 ATR/MA/RSI 列与商业源（Wind/朝阳永续）逐值对比 | 季度 |
+| 浮点误差 | `pytest.approx` 或 `rtol=1e-5, atol=1e-8` | 全部 |
+
+## 13. Schema 演进
+
+因子类别和数据源可能变化，设计如下演进策略：
+
+### 13.1 类别映射新增
+
+```python
+# 新类别 → 新文件组或映射到已有组
+CATEGORY_TO_FILE_GROUP["dividend"] = "financial"
+```
+
+变动后运行 `classify_factors()` 自动适配，无需改流水线。
+
+### 13.2 数据源 schema 变更
+
+| 场景 | 处理方式 |
+|------|----------|
+| 新增字段 | parquet 自动加列，向后兼容 |
+| 删除字段 | parquet 读入后 NaN，`normalize_output` 删全空列 |
+| 类型变更 | `normalize_output` 强制 `date=str, symbol=str, factor=float64` |
+
+### 13.3 存量数据升级
+
+- 不自动重算旧数据
+- `run(force=True)` 覆盖指定日期的全部因子
+- 新增因子按需回补：`run(factors=["new_factor"], start_date="...", force=True)`
+
+### 13.4 版本标记
+
+每个 parquet 文件写入 `__meta__` 属性或文件名后缀（`factors_v2.parquet`），区分不同 schema 世代。
+
+## 14. 实现计划
 
 | 步骤 | 内容 | 文件 | 可验证 |
 |------|------|------|--------|

@@ -63,8 +63,8 @@ VALUATION_COLS = [
     "circulating_market_cap",
 ]
 
-# 预加载的最大历史天数（覆盖最长 lookback 因子 550 天 + 余量）
-MAX_DAILY_LOOKBACK = 600
+# 预加载的最大历史天数（最长 batch 因子 MA120 + 余量）
+MAX_DAILY_LOOKBACK = 300
 
 # 无 symbol 列的宏数据方法（预加载+懒缓存，避免逐因子重复 DuckDB 查询）
 _KNOWN_MACRO_NO_SYMBOL = {
@@ -84,6 +84,19 @@ _KNOWN_MACRO_NO_SYMBOL = {
     "get_macro_series",
     "get_industrial_production",
 }
+
+
+def _coalesce_vol(df: pd.DataFrame) -> pd.DataFrame:
+    """兼容 vol→volume 列名差异（部分数据源 parquet 使用 vol 列名）"""
+    if df.empty:
+        return df
+    if "vol" in df.columns:
+        if "volume" in df.columns:
+            df["volume"] = df["volume"].fillna(df["vol"])
+        else:
+            df = df.rename(columns={"vol": "volume"})
+        df = df.drop(columns=["vol"], errors="ignore")
+    return df
 
 
 class SessionDataSource:
@@ -129,7 +142,7 @@ class SessionDataSource:
 
         self._engine = DuckDBEngine(self._base_dir, memory_limit="1GB")
 
-        lookback_start = (pd.Timestamp(end_date) - pd.DateOffset(years=2)).strftime(
+        lookback_start = (pd.Timestamp(end_date) - pd.DateOffset(months=18)).strftime(
             "%Y-%m-%d"
         )
         fin_lookback_start = (pd.Timestamp(end_date) - pd.DateOffset(years=5)).strftime(
@@ -197,6 +210,10 @@ class SessionDataSource:
             logger.warning("stock_daily empty for %s ~ %s", lookback_start, end_date)
             return
 
+        # 兼容 ts_code→symbol 列名差异
+        if "ts_code" in df.columns and "symbol" not in df.columns:
+            df = df.rename(columns={"ts_code": "symbol"})
+
         # 强制规范化 adjust 列：非标准值全部映射为 qfq
         if "adjust" in df.columns:
             df["adjust"] = df["adjust"].apply(
@@ -234,6 +251,7 @@ class SessionDataSource:
     ) -> pd.DataFrame:
         """Load stock_daily with fallback: try date-partitioned first,
         then scan all parquet files if no partitions found."""
+        _daily_cols = DAILY_COLS + ["vol"]  # 兼容 vol 列名
         try:
             df = self._engine.batch_load(
                 table="daily/stock_daily",
@@ -241,15 +259,16 @@ class SessionDataSource:
                 date_col="date",
                 date_start=lookback_start,
                 date_end=end_date,
-                columns=DAILY_COLS,
+                columns=_daily_cols,
                 max_retries=3,
             )
+            df = _coalesce_vol(df)
         except Exception as e:
             logger.warning(
                 "stock_daily full col query failed, retrying without turnover_rate: %s",
                 e,
             )
-            basic_cols = [c for c in DAILY_COLS if c != "turnover_rate"]
+            basic_cols = [c for c in _daily_cols if c != "turnover_rate"]
             try:
                 df = self._engine.batch_load(
                     table="daily/stock_daily",
@@ -260,6 +279,7 @@ class SessionDataSource:
                     columns=basic_cols,
                     max_retries=3,
                 )
+                df = _coalesce_vol(df)
             except Exception as e:
                 logger.error("Session preload stock_daily failed after retries: %s", e)
                 return pd.DataFrame()
@@ -294,6 +314,7 @@ class SessionDataSource:
                 )
                 if all_files:
                     df = self._engine.query_by_paths(all_files, columns=DAILY_COLS)
+                    df = _coalesce_vol(df)
                     # Filter by date range and symbols in-memory
                     if not df.empty:
                         df["date"] = pd.to_datetime(df["date"], format="mixed")

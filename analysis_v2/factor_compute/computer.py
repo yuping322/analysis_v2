@@ -2009,6 +2009,7 @@ class FactorComputer:
             # 通过 FactorRegistry 解析别名映射（如 MFI14 → mfi_14, talib_SMA_5 → ma_5）
             from ..factors.base import FactorRegistry as _FR
 
+            _resolved: dict[str, pd.Series] = {}
             for name in list(missing):
                 try:
                     f = _FR.get(name)
@@ -2016,11 +2017,16 @@ class FactorComputer:
                     candidates = [f.name] + (f.aliases or [])
                     for c in candidates:
                         if c in result.columns and c != name:
-                            result[name] = result[c]
+                            _resolved[name] = result[c]
                             missing.remove(name)
                             break
                 except ValueError:
                     pass
+
+            if _resolved:
+                result = pd.concat(
+                    [result, pd.DataFrame(_resolved, index=result.index)], axis=1,
+                )
 
             if missing:
                 missing_df = pd.DataFrame(

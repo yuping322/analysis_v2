@@ -9,6 +9,24 @@ from scipy import stats
 from scipy.optimize import curve_fit
 
 
+def align_datetime_index(
+    idx_a: pd.Index,
+    idx_b: pd.Index,
+) -> tuple[pd.Index, pd.Index]:
+    """对齐两个 DatetimeIndex 的时区，返回对齐后的 (idx_a, idx_b)。"""
+    if not isinstance(idx_a, pd.DatetimeIndex) or not isinstance(
+        idx_b, pd.DatetimeIndex
+    ):
+        return idx_a, idx_b
+    if idx_a.tz is not None and idx_b.tz is None:
+        idx_b = idx_b.tz_localize(idx_a.tz)
+    elif idx_a.tz is None and idx_b.tz is not None:
+        idx_a = idx_a.tz_localize(idx_b.tz)
+    elif idx_a.tz is not None and idx_b.tz is not None and idx_a.tz != idx_b.tz:
+        idx_a = idx_a.tz_convert(idx_b.tz)
+    return idx_a, idx_b
+
+
 def cross_sectional_ic(
     factor_panel: pd.DataFrame,
     returns_panel: pd.DataFrame,
@@ -16,22 +34,9 @@ def cross_sectional_ic(
     min_stocks: int = 10,
 ) -> pd.Series:
     """计算截面IC序列，返回每个日期的IC值（缺失日期为NaN）"""
-    fp_index = factor_panel.index
-    rp_index = returns_panel.index
-
-    if isinstance(fp_index, pd.DatetimeIndex) and isinstance(
-        rp_index, pd.DatetimeIndex
-    ):
-        if fp_index.tz is not None and rp_index.tz is None:
-            returns_panel.index = rp_index.tz_localize(fp_index.tz)
-        elif fp_index.tz is None and rp_index.tz is not None:
-            factor_panel.index = fp_index.tz_localize(rp_index.tz)
-        elif (
-            fp_index.tz is not None
-            and rp_index.tz is not None
-            and fp_index.tz != rp_index.tz
-        ):
-            factor_panel.index = fp_index.tz_convert(rp_index.tz)
+    factor_panel.index, returns_panel.index = align_datetime_index(
+        factor_panel.index, returns_panel.index
+    )
 
     common_dates = factor_panel.index.intersection(returns_panel.index)
     common_symbols = factor_panel.columns.intersection(returns_panel.columns)
@@ -64,6 +69,13 @@ def cross_sectional_ic(
 
 
 def ic_mean(ic_series: pd.Series) -> float:
+    valid = ic_series.dropna()
+    return float(valid.mean()) if len(valid) > 0 else 0.0
+
+
+def compute_mean_ic(factor_panel: pd.DataFrame, returns_panel: pd.DataFrame) -> float:
+    """直接从面板计算平均IC，等价于 cross_sectional_ic().dropna().mean() 的简写。"""
+    ic_series = cross_sectional_ic(factor_panel, returns_panel)
     valid = ic_series.dropna()
     return float(valid.mean()) if len(valid) > 0 else 0.0
 

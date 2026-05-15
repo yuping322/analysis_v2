@@ -16,7 +16,8 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-from ..core.ic_core import cross_sectional_ic
+from ..core.ic_core import compute_mean_ic
+from ._utils import split_is_oos
 from .types import (
     EconomicRobustness,
     FeatureStability,
@@ -115,29 +116,16 @@ class OverfittingDetector:
         self, factor_panel: pd.DataFrame, returns_panel: pd.DataFrame
     ) -> PerformanceComparison:
         """比较样本内外性能"""
-        # 数据分割
-        split_ratio = self.config["oos_split_ratio"]
-        n_periods = len(factor_panel)
-        split_point = int(n_periods * (1 - split_ratio))
-
-        is_panel = factor_panel.iloc[:split_point]
-        oos_panel = factor_panel.iloc[split_point:]
-
-        common_is = is_panel.index.intersection(returns_panel.index)
-        common_oos = oos_panel.index.intersection(returns_panel.index)
-        if len(common_is) == 0 or len(common_oos) == 0:
+        result = split_is_oos(
+            factor_panel, returns_panel, self.config["oos_split_ratio"]
+        )
+        if result is None:
             return PerformanceComparison(0, 0, 0, 0, 1.0)
-        common_syms = is_panel.columns.intersection(returns_panel.columns)
-        if len(common_syms) == 0:
-            return PerformanceComparison(0, 0, 0, 0, 1.0)
-        is_panel = is_panel.loc[common_is, common_syms]
-        is_returns = returns_panel.loc[common_is, common_syms]
-        oos_panel = oos_panel.loc[common_oos, common_syms]
-        oos_returns = returns_panel.loc[common_oos, common_syms]
+        is_panel, is_returns, oos_panel, oos_returns = result
 
         # 计算IC
-        is_ic = self._calculate_ic(is_panel, is_returns)
-        oos_ic = self._calculate_ic(oos_panel, oos_returns)
+        is_ic = compute_mean_ic(is_panel, is_returns)
+        oos_ic = compute_mean_ic(oos_panel, oos_returns)
 
         # 性能指标（degradation clamp to 0: OOS 好于 IS 不算衰减）
         performance_ratio = oos_ic / is_ic if is_ic != 0 else 0
@@ -149,7 +137,7 @@ class OverfittingDetector:
             one_date_fv = is_panel.iloc[[i]]
             one_date_rv = is_returns.reindex(index=one_date_fv.index)
             if not one_date_rv.dropna(how="all").empty:
-                ic_val = self._calculate_ic(one_date_fv, one_date_rv)
+                ic_val = compute_mean_ic(one_date_fv, one_date_rv)
                 if not np.isnan(ic_val):
                     is_ics.append(ic_val)
         oos_ics = []
@@ -157,7 +145,7 @@ class OverfittingDetector:
             one_date_fv = oos_panel.iloc[[i]]
             one_date_rv = oos_returns.reindex(index=one_date_fv.index)
             if not one_date_rv.dropna(how="all").empty:
-                ic_val = self._calculate_ic(one_date_fv, one_date_rv)
+                ic_val = compute_mean_ic(one_date_fv, one_date_rv)
                 if not np.isnan(ic_val):
                     oos_ics.append(ic_val)
         if len(is_ics) > 3 and len(oos_ics) > 3:
@@ -246,10 +234,10 @@ class OverfittingDetector:
 
         exp_dates = factor_panel.index[expansion_mask[: len(factor_panel)]]
         rec_dates = factor_panel.index[recession_mask[: len(factor_panel)]]
-        expansion_ic = self._calculate_ic(
+        expansion_ic = compute_mean_ic(
             factor_panel.loc[exp_dates], returns_panel.reindex(index=exp_dates)
         )
-        recession_ic = self._calculate_ic(
+        recession_ic = compute_mean_ic(
             factor_panel.loc[rec_dates], returns_panel.reindex(index=rec_dates)
         )
 
@@ -292,11 +280,11 @@ class OverfittingDetector:
             if len(train_dates) < 10 or len(test_dates) < 5:
                 continue
 
-            train_ic = self._calculate_ic(
+            train_ic = compute_mean_ic(
                 train_panel.loc[train_dates, common_cols_all],
                 returns_panel.loc[train_dates, common_cols_all],
             )
-            test_ic = self._calculate_ic(
+            test_ic = compute_mean_ic(
                 test_panel.loc[test_dates, common_cols_all],
                 returns_panel.loc[test_dates, common_cols_all],
             )
@@ -339,11 +327,11 @@ class OverfittingDetector:
 
             common_is_dates = is_panel.index.intersection(returns_panel.index)
             common_oos_dates = oos_panel.index.intersection(returns_panel.index)
-            is_ic = self._calculate_ic(
+            is_ic = compute_mean_ic(
                 is_panel.loc[common_is_dates, common_cols_all],
                 returns_panel.loc[common_is_dates, common_cols_all],
             )
-            oos_ic = self._calculate_ic(
+            oos_ic = compute_mean_ic(
                 oos_panel.loc[common_oos_dates, common_cols_all],
                 returns_panel.loc[common_oos_dates, common_cols_all],
             )
@@ -440,14 +428,6 @@ class OverfittingDetector:
             recommendations.append("模型表现良好，继续监控")
 
         return recommendations
-
-    def _calculate_ic(
-        self, factor_panel: pd.DataFrame, returns_panel: pd.DataFrame
-    ) -> float:
-        """计算IC"""
-        ic_series = cross_sectional_ic(factor_panel, returns_panel)
-        valid = ic_series.dropna()
-        return float(valid.mean()) if len(valid) > 0 else 0
 
     def _split_time_windows(self, factor_panel: pd.DataFrame) -> list[pd.DataFrame]:
         """分割时间窗口"""

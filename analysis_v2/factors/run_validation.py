@@ -679,9 +679,7 @@ def run_scheduled(output_dir: str | None = None) -> str:
 
 _LIGHTWEIGHT_SELF_EXCLUDE = {
     "__init__.py", "base.py", "factory.py",
-    "run_validation.py", "run_validation_v2.py",
-    "run_validation_fixed.py", "run_scheduled_validation.py",
-    "run_lightweight_validation.py",
+    "run_validation.py",
 }
 
 
