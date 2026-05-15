@@ -24,6 +24,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from ._js_cli_mixin import JsCliAdapterMixin
 from .abstract_data_source import (
     AbstractDataSource,
     AdjustType,
@@ -36,165 +37,93 @@ from .abstract_data_source import (
 logger = logging.getLogger(__name__)
 
 
-def _get_cli_path() -> Path:
-    """获取 CLI 脚本路径"""
-    cli_path = os.getenv("ANALYSIS_JOINQUANT_CLI_PATH", "")
-    if cli_path and os.path.exists(cli_path):
-        return Path(cli_path)
-
-    skill_dir = os.path.dirname(
-        os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    )
-    default_cli = os.path.join(
-        skill_dir, "webcli", "data_source", "joinquant", "joinquant_data_cli.js"
-    )
-    if os.path.exists(default_cli):
-        return Path(default_cli)
-
-    raise FileNotFoundError(
-        "JoinQuant CLI 脚本未找到。"
-        "请设置 ANALYSIS_JOINQUANT_CLI_PATH 环境变量，"
-        "或确保存在 webcli/data_source/joinquant/joinquant_data_cli.js"
-    )
-
-
-def _run_cli(function_name: str, params: dict, timeout: int = 120) -> dict:
-    """调用 JoinQuant CLI 并返回 JSON 结果"""
-    cli_path = _get_cli_path()
-
-    cmd = [
-        "node",
-        str(cli_path),
-        "--function",
-        function_name,
-        "--params",
-        json.dumps(params, ensure_ascii=False),
-    ]
-
-    env = os.environ.copy()
-    session_file = os.getenv("ANALYSIS_JOINQUANT_SESSION_FILE", "")
-    if session_file:
-        env["JOINQUANT_SESSION_FILE"] = session_file
-
-    notebook_url = os.getenv("ANALYSIS_JOINQUANT_NOTEBOOK_URL", "")
-    if notebook_url:
-        env["JOINQUANT_NOTEBOOK_URL"] = notebook_url
-
-    try:
-        result = subprocess.run(
-            cmd,
-            check=False,
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            env=env,
-        )
-
-        if result.returncode != 0:
-            logger.error("CLI error: %s", result.stderr)
-            return {"error": result.stderr.strip(), "function": function_name}
-
-        output = result.stdout.strip()
-        if not output:
-            return {"error": "No output from CLI", "function": function_name}
-
-        for line in reversed(output.split("\n")):
-            line = line.strip()
-            if line.startswith("{") or line.startswith("["):
-                try:
-                    return json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-
-        return {"error": f"无法解析输出: {output[:500]}", "function": function_name}
-
-    except subprocess.TimeoutExpired:
-        return {"error": "执行超时", "function": function_name}
-    except FileNotFoundError as e:
-        return {"error": str(e), "function": function_name}
-    except Exception as e:
-        return {"error": str(e), "function": function_name}
-
-
-def _parse_result(result: dict, index_col: str = "date") -> pd.DataFrame:
-    """解析 CLI 返回结果为 DataFrame"""
-    if result.get("error"):
-        logger.warning("CLI 调用失败: %s", result["error"])
-        return pd.DataFrame()
-
-    if "data" not in result:
-        return pd.DataFrame()
-
-    data = result["data"]
-    if isinstance(data, list) and len(data) > 0:
-        df = pd.DataFrame(data)
-        columns = result.get("columns", [])
-        if columns and len(columns) == len(df.columns):
-            df.columns = columns
-        if index_col and index_col in df.columns:
-            df[index_col] = pd.to_datetime(df[index_col], errors="coerce")
-            df = df.set_index(index_col)
-        return df
-    if isinstance(data, dict):
-        return pd.DataFrame([data])
-    if isinstance(data, list) and len(data) == 0:
-        return pd.DataFrame()
-
-    return pd.DataFrame()
-
-
-class JoinQuantCLIAdapter(AbstractDataSource):
+class JoinQuantCLIAdapter(JsCliAdapterMixin, AbstractDataSource):
     """JoinQuant (聚宽) CLI 数据源实现
 
     通过 JS CLI 调用 JoinQuant Notebook 环境获取数据。
-
-    支持的数据:
-    - 行情数据: get_stock_daily, get_stock_daily_batch, get_stock_minute
-    - 估值数据: get_valuation, get_index_valuation
-    - 财务数据: get_financial, get_finance_indicators, get_dividend
-    - 指数数据: get_index_daily, get_index_components
-    - 行业数据: get_industry_list, get_industry_classification
-    - 交易事件: get_market_spot, get_money_flow, get_dragon_tiger_list, get_limit_up_pool
-    - 辅助数据: get_trading_calendar, get_stock_info
-    - 公司事件: get_restricted_release
-    - 板块概念: get_concept_list, get_concept_constituents, get_stock_industry, get_st_stocks
-    - 基金可转债: get_etf_list, get_etf_hist, get_convert_bond_list, get_convert_bond_hist
-
-    不支持的数据（JoinQuant API 限制）:
-    - 集合竞价数据
-    - 国债收益率、北向资金
-    - 融资融券
-    - 龙虎榜统计、涨跌停统计
-    - 宏观数据
-    - 股东增减持
     """
 
+    _CLI_ENV_VAR = "ANALYSIS_JOINQUANT_CLI_PATH"
+    _CLI_DEFAULT_SUBDIR = "joinquant"
+    _CLI_FILENAME = "joinquant_data_cli.js"
+
     def __init__(self):
-        self._available = self._check_available()
+        self._available = self._check_cli_available()
 
-    def _check_available(self) -> bool:
-        """检查 JoinQuant CLI 是否可用"""
+    def _inject_env(self, env: dict) -> None:
+        session_file = os.getenv("ANALYSIS_JOINQUANT_SESSION_FILE", "")
+        if session_file:
+            env["JOINQUANT_SESSION_FILE"] = session_file
+        notebook_url = os.getenv("ANALYSIS_JOINQUANT_NOTEBOOK_URL", "")
+        if notebook_url:
+            env["JOINQUANT_NOTEBOOK_URL"] = notebook_url
+
+    def _build_cmd(self, cli_path: Path, function_name: str, kwargs: dict) -> list[str]:
+        return [
+            "node",
+            str(cli_path),
+            "--function",
+            function_name,
+            "--params",
+            json.dumps(kwargs, ensure_ascii=False),
+        ]
+
+    def _run_cli(self, function_name: str, kwargs: dict | None = None,
+                 timeout: int = 120) -> dict:
+        cli_path = self._get_cli_path()
+        cmd = self._build_cmd(cli_path, function_name, kwargs or {})
+        env = os.environ.copy()
+        self._inject_env(env)
         try:
-            cli_path = _get_cli_path()
-            return cli_path.exists()
-        except Exception:
-            return False
-
-    def is_available(self) -> bool:
-        return self._available
-
-    def _require_available(self):
-        if not self._available:
-            raise RuntimeError(
-                "JoinQuant CLI 数据源未初始化。"
-                "请配置 ANALYSIS_JOINQUANT_CLI_PATH 环境变量，"
-                "或确保 joinquant_data_cli.js 存在。"
+            result = subprocess.run(
+                cmd, check=False, capture_output=True, text=True,
+                timeout=timeout, env=env,
             )
+            if result.returncode != 0:
+                logger.error("CLI error: %s", result.stderr)
+                return {"error": result.stderr.strip(), "function": function_name}
+            output = result.stdout.strip()
+            if not output:
+                return {"error": "No output from CLI", "function": function_name}
+            for line in reversed(output.split("\n")):
+                line = line.strip()
+                if line.startswith("{") or line.startswith("["):
+                    try:
+                        return json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+            return {"error": f"无法解析输出: {output[:500]}", "function": function_name}
+        except subprocess.TimeoutExpired:
+            return {"error": "执行超时", "function": function_name}
+        except FileNotFoundError as e:
+            return {"error": str(e), "function": function_name}
+        except Exception as e:
+            return {"error": str(e), "function": function_name}
+
+    def _parse_result(self, result: dict, index_col: str = "date") -> pd.DataFrame:
+        if result.get("error"):
+            logger.warning("CLI 调用失败: %s", result["error"])
+            return pd.DataFrame()
+        if "data" not in result:
+            return pd.DataFrame()
+        data = result["data"]
+        if isinstance(data, list) and len(data) > 0:
+            df = pd.DataFrame(data)
+            columns = result.get("columns", [])
+            if columns and len(columns) == len(df.columns):
+                df.columns = columns
+            if index_col and index_col in df.columns:
+                df[index_col] = pd.to_datetime(df[index_col], errors="coerce")
+                df = df.set_index(index_col)
+            return df
+        if isinstance(data, dict):
+            return pd.DataFrame([data])
+        return pd.DataFrame()
 
     def _call(self, function: str, **kwargs) -> dict:
         """调用 CLI 并返回结果"""
         self._require_available()
-        result = _run_cli(function, kwargs)
+        result = self._run_cli(function, kwargs)
         if "error" in result:
             logger.warning("%s 调用失败: %s", function, result["error"])
         return result
@@ -219,7 +148,7 @@ class JoinQuantCLIAdapter(AbstractDataSource):
                 "count": count,
                 "adjust": adjust,
             }
-            result = _run_cli("get_stock_daily_batch", kwargs)
+            result = self._run_cli("get_stock_daily_batch", kwargs)
             if "error" in result:
                 return {s: pd.DataFrame() for s in symbol}
             outputs = {}
@@ -234,8 +163,8 @@ class JoinQuantCLIAdapter(AbstractDataSource):
                 kwargs["start_date"] = start_date
             if end_date:
                 kwargs["end_date"] = end_date
-        result = _run_cli("get_stock_daily", kwargs)
-        return _parse_result(result)
+        result = self._run_cli("get_stock_daily", kwargs)
+        return self._parse_result(result)
 
     def get_stock_minute(
         self,
@@ -244,8 +173,8 @@ class JoinQuantCLIAdapter(AbstractDataSource):
         freq: MinuteFreq = "5min",
     ) -> pd.DataFrame:
         kwargs = {"symbol": symbol, "date": date, "freq": freq}
-        result = _run_cli("get_stock_minute", kwargs)
-        return _parse_result(result)
+        result = self._run_cli("get_stock_minute", kwargs)
+        return self._parse_result(result)
 
     def get_call_auction(
         self,
@@ -270,8 +199,8 @@ class JoinQuantCLIAdapter(AbstractDataSource):
                 result[s] = self.get_valuation(s, start_date, end_date)
             return result
         kwargs = {"symbol": symbol, "start_date": start_date, "end_date": end_date}
-        result = _run_cli("get_valuation", kwargs)
-        return _parse_result(result)
+        result = self._run_cli("get_valuation", kwargs)
+        return self._parse_result(result)
 
     def get_index_valuation(
         self,
@@ -284,8 +213,8 @@ class JoinQuantCLIAdapter(AbstractDataSource):
             "start_date": start_date,
             "end_date": end_date,
         }
-        result = _run_cli("get_index_valuation", kwargs)
-        return _parse_result(result)
+        result = self._run_cli("get_index_valuation", kwargs)
+        return self._parse_result(result)
 
     # ═══════════════════════════════════════════════════════
     # 第三类：财务数据
@@ -298,8 +227,8 @@ class JoinQuantCLIAdapter(AbstractDataSource):
         period: ReportPeriod = "quarterly",
     ) -> pd.DataFrame:
         kwargs = {"symbol": symbol, "table": table, "period": period}
-        result = _run_cli("get_financial", kwargs)
-        return _parse_result(result)
+        result = self._run_cli("get_financial", kwargs)
+        return self._parse_result(result)
 
     def get_finance_indicators(
         self,
@@ -308,16 +237,16 @@ class JoinQuantCLIAdapter(AbstractDataSource):
         end_date: str | None = None,
     ) -> pd.DataFrame:
         kwargs = {"symbol": symbol, "start_date": start_date, "end_date": end_date}
-        result = _run_cli("get_finance_indicators", kwargs)
-        return _parse_result(result)
+        result = self._run_cli("get_finance_indicators", kwargs)
+        return self._parse_result(result)
 
     def get_dividend(
         self,
         symbol: str,
     ) -> pd.DataFrame:
         kwargs = {"symbol": symbol}
-        result = _run_cli("get_dividend", kwargs)
-        return _parse_result(result)
+        result = self._run_cli("get_dividend", kwargs)
+        return self._parse_result(result)
 
     # ═══════════════════════════════════════════════════════
     # 第四类：指数与行业
@@ -338,8 +267,8 @@ class JoinQuantCLIAdapter(AbstractDataSource):
                 kwargs["start_date"] = start_date
             if end_date:
                 kwargs["end_date"] = end_date
-        result = _run_cli("get_index_daily", kwargs)
-        return _parse_result(result)
+        result = self._run_cli("get_index_daily", kwargs)
+        return self._parse_result(result)
 
     def get_index_components(
         self,
@@ -347,7 +276,7 @@ class JoinQuantCLIAdapter(AbstractDataSource):
         date: str,
     ) -> list[str]:
         kwargs = {"index_symbol": index_symbol, "date": date}
-        result = _run_cli("get_index_components", kwargs)
+        result = self._run_cli("get_index_components", kwargs)
         if "data" in result:
             return result["data"]
         return []
@@ -365,7 +294,7 @@ class JoinQuantCLIAdapter(AbstractDataSource):
         level: IndustryLevel = "sw_l1",
     ) -> list[str]:
         kwargs = {"level": level}
-        result = _run_cli("get_industry_list", kwargs)
+        result = self._run_cli("get_industry_list", kwargs)
         if "data" in result:
             return result["data"]
         return []
@@ -376,8 +305,8 @@ class JoinQuantCLIAdapter(AbstractDataSource):
         level: IndustryLevel = "sw_l1",
     ) -> pd.DataFrame:
         kwargs = {"symbols": symbols, "level": level}
-        result = _run_cli("get_industry_classification", kwargs)
-        return _parse_result(result)
+        result = self._run_cli("get_industry_classification", kwargs)
+        return self._parse_result(result)
 
     # ═══════════════════════════════════════════════════════
     # 第五类：宏观与情绪
@@ -395,8 +324,8 @@ class JoinQuantCLIAdapter(AbstractDataSource):
         date: str,
     ) -> pd.DataFrame:
         kwargs = {"date": date}
-        result = _run_cli("get_market_spot", kwargs)
-        return _parse_result(result)
+        result = self._run_cli("get_market_spot", kwargs)
+        return self._parse_result(result)
 
     def get_money_flow(
         self,
@@ -405,8 +334,8 @@ class JoinQuantCLIAdapter(AbstractDataSource):
         end_date: str | None = None,
     ) -> pd.DataFrame:
         kwargs = {"symbol": symbol, "start_date": start_date, "end_date": end_date}
-        result = _run_cli("get_money_flow", kwargs)
-        return _parse_result(result)
+        result = self._run_cli("get_money_flow", kwargs)
+        return self._parse_result(result)
 
     def get_north_money(
         self,
@@ -430,8 +359,8 @@ class JoinQuantCLIAdapter(AbstractDataSource):
         end_date: str | None = None,
     ) -> pd.DataFrame:
         kwargs = {"symbol": symbol, "start_date": start_date, "end_date": end_date}
-        result = _run_cli("get_analyst_forecast", kwargs)
-        return _parse_result(result)
+        result = self._run_cli("get_analyst_forecast", kwargs)
+        return self._parse_result(result)
 
     def get_shareholder_data(
         self,
@@ -440,8 +369,8 @@ class JoinQuantCLIAdapter(AbstractDataSource):
         end_date: str | None = None,
     ) -> pd.DataFrame:
         kwargs = {"symbol": symbol, "start_date": start_date, "end_date": end_date}
-        result = _run_cli("get_shareholder_data", kwargs)
-        return _parse_result(result)
+        result = self._run_cli("get_shareholder_data", kwargs)
+        return self._parse_result(result)
 
     def get_macro_indicator(
         self,
@@ -468,7 +397,7 @@ class JoinQuantCLIAdapter(AbstractDataSource):
             kwargs["end_date"] = end_date
         if count:
             kwargs["count"] = count
-        result = _run_cli("get_trading_calendar", kwargs)
+        result = self._run_cli("get_trading_calendar", kwargs)
         if "data" in result:
             dates = [pd.Timestamp(d) for d in result["data"]]
             return pd.DatetimeIndex(sorted(dates))
@@ -479,7 +408,7 @@ class JoinQuantCLIAdapter(AbstractDataSource):
         symbol: str,
     ) -> dict:
         kwargs = {"symbol": symbol}
-        result = _run_cli("get_stock_info", kwargs)
+        result = self._run_cli("get_stock_info", kwargs)
         if "data" in result:
             return result["data"]
         return {}
@@ -509,8 +438,8 @@ class JoinQuantCLIAdapter(AbstractDataSource):
         date: str,
     ) -> pd.DataFrame:
         kwargs = {"date": date}
-        result = _run_cli("get_dragon_tiger_list", kwargs)
-        return _parse_result(result)
+        result = self._run_cli("get_dragon_tiger_list", kwargs)
+        return self._parse_result(result)
 
     def get_dragon_tiger_summary(
         self,
@@ -525,8 +454,8 @@ class JoinQuantCLIAdapter(AbstractDataSource):
         date: str,
     ) -> pd.DataFrame:
         kwargs = {"date": date}
-        result = _run_cli("get_limit_up_pool", kwargs)
-        return _parse_result(result)
+        result = self._run_cli("get_limit_up_pool", kwargs)
+        return self._parse_result(result)
 
     def get_limit_down_pool(
         self,
@@ -582,8 +511,8 @@ class JoinQuantCLIAdapter(AbstractDataSource):
         end_date: str | None = None,
     ) -> pd.DataFrame:
         kwargs = {"start_date": start_date, "end_date": end_date}
-        result = _run_cli("get_restricted_release", kwargs)
-        return _parse_result(result)
+        result = self._run_cli("get_restricted_release", kwargs)
+        return self._parse_result(result)
 
     def get_goodwill_data(
         self,
@@ -632,23 +561,23 @@ class JoinQuantCLIAdapter(AbstractDataSource):
     def get_concept_list(
         self,
     ) -> pd.DataFrame:
-        result = _run_cli("get_concept_list", {})
-        return _parse_result(result)
+        result = self._run_cli("get_concept_list", {})
+        return self._parse_result(result)
 
     def get_concept_constituents(
         self,
         concept_code: str,
     ) -> pd.DataFrame:
         kwargs = {"concept_code": concept_code}
-        result = _run_cli("get_concept_constituents", kwargs)
-        return _parse_result(result)
+        result = self._run_cli("get_concept_constituents", kwargs)
+        return self._parse_result(result)
 
     def get_stock_industry(
         self,
         symbol: str,
     ) -> dict:
         kwargs = {"symbol": symbol}
-        result = _run_cli("get_stock_industry", kwargs)
+        result = self._run_cli("get_stock_industry", kwargs)
         if "data" in result:
             return result["data"]
         return {}
@@ -662,7 +591,7 @@ class JoinQuantCLIAdapter(AbstractDataSource):
     def get_st_stocks(
         self,
     ) -> list[str]:
-        result = _run_cli("get_st_stocks", {})
+        result = self._run_cli("get_st_stocks", {})
         if "data" in result:
             return result["data"]
         return []
@@ -674,8 +603,8 @@ class JoinQuantCLIAdapter(AbstractDataSource):
     def get_etf_list(
         self,
     ) -> pd.DataFrame:
-        result = _run_cli("get_etf_list", {})
-        return _parse_result(result)
+        result = self._run_cli("get_etf_list", {})
+        return self._parse_result(result)
 
     def get_etf_hist(
         self,
@@ -684,8 +613,8 @@ class JoinQuantCLIAdapter(AbstractDataSource):
         end_date: str | None = None,
     ) -> pd.DataFrame:
         kwargs = {"symbol": symbol, "start_date": start_date, "end_date": end_date}
-        result = _run_cli("get_etf_hist", kwargs)
-        return _parse_result(result)
+        result = self._run_cli("get_etf_hist", kwargs)
+        return self._parse_result(result)
 
     def get_fund_nav(
         self,
@@ -698,8 +627,8 @@ class JoinQuantCLIAdapter(AbstractDataSource):
     def get_convert_bond_list(
         self,
     ) -> pd.DataFrame:
-        result = _run_cli("get_convert_bond_list", {})
-        return _parse_result(result)
+        result = self._run_cli("get_convert_bond_list", {})
+        return self._parse_result(result)
 
     def get_convert_bond_hist(
         self,
@@ -708,8 +637,8 @@ class JoinQuantCLIAdapter(AbstractDataSource):
         end_date: str | None = None,
     ) -> pd.DataFrame:
         kwargs = {"symbol": symbol, "start_date": start_date, "end_date": end_date}
-        result = _run_cli("get_convert_bond_hist", kwargs)
-        return _parse_result(result)
+        result = self._run_cli("get_convert_bond_hist", kwargs)
+        return self._parse_result(result)
 
     def get_fund_portfolio(
         self,

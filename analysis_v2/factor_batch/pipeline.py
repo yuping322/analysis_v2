@@ -236,7 +236,6 @@ def _phase1_batch(
         return
 
     # 逐日期切片写入
-    date_set = set(dates)
     batch_df["date_str"] = batch_df["date"].astype(str)
     for date in dates:
         day_df = batch_df[batch_df["date_str"] == date].copy()
@@ -261,7 +260,6 @@ def _load_ohlcv(
 ) -> pd.DataFrame:
     """从 parquet / DuckDB 加载 OHLCV 数据。"""
     import glob
-    import os
 
     parquet_files = glob.glob(os.path.join(data_dir, "*.parquet"))
     if not parquet_files:
@@ -274,11 +272,13 @@ def _load_ohlcv(
         symbol_list = ", ".join(repr(s) for s in symbols)
         query = f"""
             SELECT date, symbol, open, high, low, close, volume, amount, adjust
-            FROM read_parquet({repr(data_dir + '/*.parquet')}, union_by_name=true)
+            FROM read_parquet({data_dir + '/*.parquet'!r}, union_by_name=true)
             WHERE symbol IN ({symbol_list})
               AND date BETWEEN '{start}' AND '{end}'
             ORDER BY symbol, date
         """
+        if adjust and adjust != "none":
+            query += f" AND adjust = '{adjust}'"
         df = con.execute(query).fetchdf()
         return df
     finally:
@@ -350,8 +350,8 @@ def _phase2_individual(
 
 def _create_session_ds(symbols: list[str], date: str):
     """创建按日期加载的 SessionDataSource。"""
-    from ..data.session_cache import SessionDataSource
     from ..data import get_data_source
+    from ..data.session_cache import SessionDataSource
     base_ds = get_data_source()
     return SessionDataSource(base_ds, symbols, end_date=date)
 
@@ -483,7 +483,6 @@ def _phase4_normalize_write(
 ) -> None:
     """Phase 4: 确保所有输出文件格式统一。"""
     import glob
-    import os
 
     for date in dates:
         date_dir = os.path.join(output_dir, date[:4], date)
@@ -530,7 +529,6 @@ def _write_factors(
     result : BatchResult | None
         用于累加写入统计。
     """
-    import os
 
     from ..core.config import FACTOR_CACHE_DIR
 
@@ -563,8 +561,7 @@ _cfg.DEFAULT_DATA_DIR = _cfg.DEFAULT_DATA_DIR if hasattr(_cfg, "DEFAULT_DATA_DIR
 _cfg.DEFAULT_OUTPUT_DIR = _cfg.DEFAULT_OUTPUT_DIR if hasattr(_cfg, "DEFAULT_OUTPUT_DIR") else None
 
 # 设置默认值
-import os
-from ..core.config import MARKET_DATA_DIR, FACTOR_CACHE_DIR
+from ..core.config import FACTOR_CACHE_DIR, MARKET_DATA_DIR
 
 _cfg.DEFAULT_DATA_DIR = str(MARKET_DATA_DIR)
 _cfg.DEFAULT_OUTPUT_DIR = str(FACTOR_CACHE_DIR)

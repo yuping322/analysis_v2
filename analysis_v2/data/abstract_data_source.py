@@ -19,6 +19,8 @@ from typing import Literal
 
 import pandas as pd
 
+from ._error import log_api_error
+
 # 类型定义
 FinancialTable = Literal["income", "balance", "cashflow"]
 ReportPeriod = Literal["quarterly", "annual", "ttm"]
@@ -2385,14 +2387,85 @@ class AbstractDataSource(
         """
         raise NotImplementedError("Market anomalies not supported by this data source")
 
-    @abstractmethod
-    def is_available(self) -> bool:
-        """检查数据源是否可用
+    # ==================== 基类默认辅助方法 ====================
 
-        Returns:
-            如果数据源可用返回 True，否则返回 False
+    def _normalize_symbol(self, symbol: str | None) -> str | None:
+        """标准化股票代码：去掉交易所后缀"""
+        if symbol is None:
+            return None
+        if "." in symbol:
+            return symbol.split(".", maxsplit=1)[0]
+        return symbol
+
+    def _normalize_date(self, date: str | None) -> str | None:
+        """标准化日期格式：YYYY-MM-DD -> YYYYMMDD"""
+        if date is None:
+            return None
+        if hasattr(date, "strftime"):
+            return date.strftime("%Y%m%d")
+        return date.replace("-", "")
+
+    def _set_datetime_index(
+        self, df: pd.DataFrame, date_col: str = "date"
+    ) -> pd.DataFrame:
+        """将指定日期列设为 DatetimeIndex（含 UTC 时区安全处理）"""
+        if df is None or df.empty:
+            return pd.DataFrame()
+        df = df.copy()
+        if date_col in df.columns:
+            df[date_col] = pd.to_datetime(df[date_col], utc=True).dt.tz_localize(None)
+            df = df.set_index(date_col)
+        df.index = pd.DatetimeIndex(df.index)
+        return df.sort_index()
+
+    def _to_numeric_cols(self, df: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
+        """将指定列转换为数值类型"""
+        for col in cols:
+            if col in df.columns:
+                df[col] = pd.to_numeric(df[col], errors="coerce")
+        return df
+
+    def _normalize_df_columns(
+        self, df: pd.DataFrame, col_map: dict[str, str]
+    ) -> pd.DataFrame:
+        """标准化 DataFrame 列名"""
+        if df is None or df.empty:
+            return pd.DataFrame()
+        return df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+
+    def _empty_df(self) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def _safe_call(self, action: str, fn, *args, default_ret=None, level: str = "error", **kwargs):
+        """执行 API 调用并用统一方式处理错误。
+
+        注意:
+        - API 的 'default' 关键字参数会被 _safe_call 的 default_ret 截获，
+          应通过位置参数传递。
+        - 后处理逻辑（_set_datetime_index 等）不在此方法内包装，
+          调用方需自行处理那些错误（属于代码 bug 而非 API 错误）。
         """
-        ...
+        try:
+            result = fn(*args, **kwargs)
+            if result is None:
+                return default_ret if default_ret is not None else pd.DataFrame()
+            if isinstance(result, pd.DataFrame) and result.empty:
+                return result
+            return result
+        except Exception as e:
+            log_api_error(action, e, level=level)
+            return default_ret if default_ret is not None else pd.DataFrame()
+
+    def is_available(self) -> bool:
+        """检查数据源是否可用（子类可覆盖）"""
+        return getattr(self, "_available", False)
+
+    def _require_available(self):
+        """检查数据源是否可用，不可用则抛出异常"""
+        if not self.is_available():
+            raise RuntimeError(
+                f"{type(self).__name__} 数据源未初始化。"
+            )
 
     def get_supported_markets(self) -> list[str]:
         """获取数据源支持的市场列表

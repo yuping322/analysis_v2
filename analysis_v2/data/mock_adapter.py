@@ -643,12 +643,6 @@ class MockDataSource(AbstractDataSource):
         seed = self._hash_to_int(f"{symbol}_{suffix}_{self._global_seed}")
         return np.random.RandomState(seed)
 
-    def _normalize_symbol(self, symbol: str) -> str:
-        """标准化股票代码：去掉交易所后缀"""
-        if "." in symbol:
-            return symbol.split(".", maxsplit=1)[0]
-        return symbol
-
     def is_available(self) -> bool:
         return True
 

@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import logging
 
+from ..core.config import LOOKBACK_DAYS
 from .pipeline import run
 from .types import BatchConfig
 
@@ -32,10 +33,6 @@ def register(subparsers) -> None:
                         help="因子列表，未指定则全量")
     parser.add_argument("--categories", nargs="+", default=None,
                         help="按 category 过滤")
-    parser.add_argument("--adjust", default="qfq",
-                        help="复权类型 (qfq/hfq/none)")
-    parser.add_argument("--lookback-days", type=int, default=365,
-                        help="回溯天数")
     parser.add_argument("--workers", type=int, default=4,
                         help="路径 B 并发度")
     parser.add_argument("--force", action="store_true",
@@ -56,8 +53,7 @@ def _run_cli(args: argparse.Namespace) -> None:
         end_date=args.end_date,
         factors=args.factors,
         categories=args.categories,
-        adjust=args.adjust,
-        lookback_days=args.lookback_days,
+        lookback_days=LOOKBACK_DAYS,
         workers=args.workers,
         force=args.force,
         isolate=args.isolate,

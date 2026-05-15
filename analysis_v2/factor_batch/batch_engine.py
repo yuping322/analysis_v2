@@ -7,24 +7,46 @@
 from __future__ import annotations
 
 import logging
-from typing import Iterable
+from collections.abc import Iterable
 
 import numpy as np
 import pandas as pd
 
 from ..factor_compute._group_rolling import (
-    rolling_ewm as _rewm,
-    rolling_mean as _rm,
-    rolling_min as _rmin,
-    rolling_max as _rmax,
-    rolling_std as _rs,
-    rolling_sum as _rsum,
-    rolling_var as _rvar,
-    rolling_skew as _rskew,
-    rolling_kurt as _rkurt,
     pct_change as _rpct,
-    shift as _rshift,
+)
+from ..factor_compute._group_rolling import (
+    rolling_ewm_alpha as _rewm,
+)
+from ..factor_compute._group_rolling import (
+    rolling_kurt as _rkurt,
+)
+from ..factor_compute._group_rolling import (
+    rolling_max as _rmax,
+)
+from ..factor_compute._group_rolling import (
+    rolling_mean as _rm,
+)
+from ..factor_compute._group_rolling import (
+    rolling_min as _rmin,
+)
+from ..factor_compute._group_rolling import (
     rolling_rank as _rrank,
+)
+from ..factor_compute._group_rolling import (
+    rolling_skew as _rskew,
+)
+from ..factor_compute._group_rolling import (
+    rolling_std as _rs,
+)
+from ..factor_compute._group_rolling import (
+    rolling_sum as _rsum,
+)
+from ..factor_compute._group_rolling import (
+    rolling_var as _rvar,
+)
+from ..factor_compute._group_rolling import (
+    shift as _rshift,
 )
 
 logger = logging.getLogger(__name__)
@@ -399,7 +421,6 @@ def compute_trix_mass_factors(daily: pd.DataFrame) -> pd.DataFrame:
 def compute_stat_factors(daily: pd.DataFrame) -> pd.DataFrame:
     """统计因子组: Sharpe(20), Sortino(20/60/120), Skewness(20), Kurtosis(20)"""
     result = daily[["date", "symbol"]].copy()
-    close = daily["close"].values
     gl = _get_group_labels(daily)
     ret = _ret(daily)
 
@@ -476,7 +497,6 @@ def compute_price_position_factors(daily: pd.DataFrame) -> pd.DataFrame:
     result["max_drawdown_20"] = np.where(peak != 0, (close - peak) / peak * 100, 0.0)
 
     # Breakout strength
-    hh_20 = _rmax(high, gl, 20, 1)
     close_rank = _rrank(close, gl, 20, 1)
     result["breakout_strength_20"] = close_rank
 
@@ -486,7 +506,6 @@ def compute_price_position_factors(daily: pd.DataFrame) -> pd.DataFrame:
 def compute_money_flow_factors(daily: pd.DataFrame) -> pd.DataFrame:
     """资金流因子组: CMF(20), ForceIndex, VWAP, MFI(14), OBV"""
     result = daily[["date", "symbol"]].copy()
-    open_p = daily["open"].values
     high = daily["high"].values
     low = daily["low"].values
     close = daily["close"].values

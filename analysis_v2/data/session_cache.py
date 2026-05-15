@@ -261,6 +261,7 @@ class SessionDataSource:
                 date_end=end_date,
                 columns=_daily_cols,
                 max_retries=3,
+                expand_symbol=True,
             )
             df = _coalesce_vol(df)
         except Exception as e:
@@ -278,6 +279,7 @@ class SessionDataSource:
                     date_end=end_date,
                     columns=basic_cols,
                     max_retries=3,
+                    expand_symbol=True,
                 )
                 df = _coalesce_vol(df)
             except Exception as e:

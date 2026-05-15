@@ -9,7 +9,6 @@ from __future__ import annotations
 import logging
 import time
 from concurrent.futures import ThreadPoolExecutor
-from concurrent.futures import TimeoutError as FutureTimeoutError
 from datetime import datetime
 
 import akshare as ak
@@ -30,6 +29,7 @@ from .abstract_data_source import (
     ReportPeriod,
 )
 from .utils import bypass_proxy
+from ._error import RETRYABLE_EXCEPTIONS, log_api_error, call_with_timeout
 
 logger = logging.getLogger(__name__)
 
@@ -70,53 +70,6 @@ def _patched_requests_get(url, **kwargs):
 
 requests_module.get = _patched_requests_get
 # ── End session patch ────────────────────────────────────────────────────
-
-
-RETRYABLE_EXCEPTIONS = (
-    ConnectionError,
-    TimeoutError,
-    OSError,
-)
-
-
-def _classify_error(e: Exception) -> str:
-    """分类错误类型
-
-    Returns:
-        "retryable" - 网络超时等可重试错误
-        "api_error" - API接口变更或数据格式错误
-        "unknown" - 其他未知错误
-    """
-    if isinstance(e, RETRYABLE_EXCEPTIONS):
-        return "retryable"
-    if isinstance(e, (KeyError, ValueError, TypeError, IndexError)):
-        return "api_error"
-    return "unknown"
-
-
-def _log_api_error(action: str, e: Exception, level: str = "error") -> None:
-    log_fn = getattr(logging, level)
-    try:
-        if "429" in str(e):
-            log_fn("%s failed (rate limit): %s", action, e)
-        elif "timeout" in str(e).lower() or "timed out" in str(e).lower():
-            log_fn("%s failed (timeout): %s", action, e)
-        else:
-            log_fn("%s failed (unknown, %s): %s", action, type(e).__name__, e)
-    except Exception:
-        log_fn("%s failed (unknown, %s): %s", action, type(e).__name__, e)
-
-
-def _call_ak_with_timeout(fn, timeout: float = 30.0, *args, **kwargs):
-    with ThreadPoolExecutor(max_workers=1) as pool:
-        future = pool.submit(fn, *args, **kwargs)
-        try:
-            return future.result(timeout=timeout)
-        except FutureTimeoutError:
-            logger.warning(
-                "%s timed out after %.0fs", getattr(fn, "__name__", "akshare"), timeout
-            )
-            return None
 
 
 class AKShareDataSource(AbstractDataSource, ESGMixin):
@@ -174,10 +127,6 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         """初始化适配器"""
         self._available = True
 
-    def is_available(self) -> bool:
-        """检查数据源是否可用"""
-        return self._available
-
     def _require_available(self):
         """检查数据源是否可用，不可用则抛出异常"""
         if not self._available:
@@ -232,22 +181,6 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
     # ==================== 辅助方法 ====================
 
-    def _normalize_symbol(self, symbol: str) -> str:
-        """标准化股票代码：去掉交易所后缀"""
-        if symbol is None:
-            return None
-        if "." in symbol:
-            return symbol.split(".", maxsplit=1)[0]
-        return symbol
-
-    def _normalize_date(self, date) -> str:
-        """标准化日期格式：YYYY-MM-DD -> YYYYMMDD"""
-        if date is None:
-            return None
-        if isinstance(date, datetime):
-            return date.strftime("%Y%m%d")
-        return date.replace("-", "")
-
     def _to_report_date(self, date) -> str:
         """将任意日期转换为最近季度末日期（如 20250331），用于季度报告类 API。
         如果日期是未来，返回上一个已完成的报告期。"""
@@ -281,16 +214,6 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             return "sh"
         return "sz"
 
-    def _normalize_df_columns(
-        self, df: pd.DataFrame, col_map: dict[str, str]
-    ) -> pd.DataFrame:
-        """标准化 DataFrame 列名"""
-        if df is None or df.empty:
-            return pd.DataFrame()
-        df = df.copy()
-        df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
-        return df
-
     def _set_datetime_index(
         self, df: pd.DataFrame, date_col: str = "date"
     ) -> pd.DataFrame:
@@ -304,13 +227,6 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             df = df.set_index(date_col)
         df.index = pd.DatetimeIndex(df.index)
         return df.sort_index()
-
-    def _to_numeric_cols(self, df: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
-        """将指定列转换为数值类型"""
-        for col in cols:
-            if col in df.columns:
-                df[col] = pd.to_numeric(df[col], errors="coerce")
-        return df
 
     # ==================== 腾讯 API ====================
 
@@ -359,7 +275,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             return df.sort_index()
         except Exception as e:
-            _log_api_error(f"_fetch_tx_minute for {symbol}", e)
+            log_api_error(f"_fetch_tx_minute for {symbol}", e)
             return pd.DataFrame()
 
     # ==================== 1. 行情数据 ====================
@@ -496,7 +412,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                     )
                     time.sleep(0.1)
                 except Exception as e:
-                    _log_api_error(f"get_stock_daily_batch for {s}", e)
+                    log_api_error(f"get_stock_daily_batch for {s}", e)
                     result[s] = pd.DataFrame()
             return result
 
@@ -523,7 +439,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                     return df.sort_index()
             except Exception as e:
                 fn = fallback.__name__
-                _log_api_error(f"akshare {fn} for {symbol}", e, level="warning")
+                log_api_error(f"akshare {fn} for {symbol}", e, level="warning")
                 continue
 
         return pd.DataFrame()
@@ -549,7 +465,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 df = df[df.index.date == date_ts.date()]
             return df
         except Exception as e:
-            _log_api_error(f"get_stock_minute for {symbol} on {date}", e)
+            log_api_error(f"get_stock_minute for {symbol} on {date}", e)
             return pd.DataFrame()
 
     def get_call_auction(
@@ -665,7 +581,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             return df.sort_index()
         except Exception as e:
-            _log_api_error(f"get_valuation for {symbol}", e)
+            log_api_error(f"get_valuation for {symbol}", e)
             return pd.DataFrame()
 
     def get_index_valuation(
@@ -770,7 +686,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             return result.sort_index()
         except Exception as e:
-            _log_api_error(f"get_index_valuation for {index_symbol}", e)
+            log_api_error(f"get_index_valuation for {index_symbol}", e)
             return pd.DataFrame()
 
     def get_peer_comparison(
@@ -793,7 +709,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
-            _log_api_error(f"get_peer_comparison for {symbol}", e)
+            log_api_error(f"get_peer_comparison for {symbol}", e)
             return pd.DataFrame()
 
     # ==================== 3. 财务数据 ====================
@@ -1070,7 +986,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             return df.sort_index()
         except Exception as e:
-            _log_api_error(f"get_financial for {symbol}, table={table}", e)
+            log_api_error(f"get_financial for {symbol}, table={table}", e)
             return pd.DataFrame()
 
     def get_finance_indicators(
@@ -1189,7 +1105,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             return df.sort_index()
         except Exception as e:
-            _log_api_error(f"get_finance_indicators for {symbol}", e)
+            log_api_error(f"get_finance_indicators for {symbol}", e)
             return pd.DataFrame()
 
     def get_dividend(
@@ -1262,7 +1178,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             return df.sort_index()
         except Exception as e:
-            _log_api_error(f"get_dividend for {symbol}", e)
+            log_api_error(f"get_dividend for {symbol}", e)
             return pd.DataFrame()
 
     def get_dividend_plan(
@@ -1281,7 +1197,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 df = df[df["year"].astype(str) == str(year)]
             return df
         except Exception as e:
-            _log_api_error("get_dividend_plan", e)
+            log_api_error("get_dividend_plan", e)
             return pd.DataFrame()
 
     # ==================== 4. 指数与行业数据 ====================
@@ -1346,7 +1262,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             return df
         except Exception as e:
-            _log_api_error(f"get_index_daily for {symbol}", e)
+            log_api_error(f"get_index_daily for {symbol}", e)
             return pd.DataFrame()
 
     def get_index_components(
@@ -1381,7 +1297,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             # Remove duplicates while preserving order (ak.index_stock_cons may return duplicates)
             return list(dict.fromkeys(normalized))
         except Exception as e:
-            _log_api_error(f"get_index_components for {index_symbol}", e)
+            log_api_error(f"get_index_components for {index_symbol}", e)
             return []
 
     def get_index_spot(
@@ -1435,7 +1351,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 df = df.set_index("symbol")
             return df
         except Exception as e:
-            _log_api_error("get_index_spot", e)
+            log_api_error("get_index_spot", e)
             return pd.DataFrame()
 
     def get_index_minute(
@@ -1499,7 +1415,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             df = self._to_numeric_cols(df, [c for c in numeric_cols if c in df.columns])
             return df.sort_index()
         except Exception as e:
-            _log_api_error(f"get_index_minute for {symbol}", e)
+            log_api_error(f"get_index_minute for {symbol}", e)
             return pd.DataFrame()
 
     def get_industry_daily(
@@ -1579,7 +1495,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             return df_hist
         except Exception as e:
-            _log_api_error(f"get_industry_daily for {industry_name}", e)
+            log_api_error(f"get_industry_daily for {industry_name}", e)
             return pd.DataFrame()
 
     def get_industry_list(
@@ -1600,7 +1516,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             name_col = "name" if "name" in df.columns else df.columns[0]
             return df[name_col].dropna().unique().tolist()
         except Exception as e:
-            _log_api_error(f"get_industry_list for level={level}", e)
+            log_api_error(f"get_industry_list for level={level}", e)
             return []
 
     def get_industry_classification(
@@ -1648,7 +1564,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                             }
                         )
                 except Exception as e:
-                    _log_api_error(f"stock_profile_cninfo for {symbol}", e)
+                    log_api_error(f"stock_profile_cninfo for {symbol}", e)
                     rows.append(
                         {
                             "symbol": symbol,
@@ -1662,7 +1578,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             return pd.DataFrame(rows)
         except Exception as e:
-            _log_api_error("get_industry_classification", e)
+            log_api_error("get_industry_classification", e)
             return pd.DataFrame()
 
     # ==================== 5. 宏观与情绪数据 ====================
@@ -1714,7 +1630,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             return df
         except Exception as e:
-            _log_api_error("get_bond_yield", e)
+            log_api_error("get_bond_yield", e)
             return pd.DataFrame()
 
     def get_market_spot(
@@ -1787,7 +1703,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             return df
         except Exception as e:
-            _log_api_error(f"get_market_spot for {date}", e)
+            log_api_error(f"get_market_spot for {date}", e)
             return pd.DataFrame()
 
     def get_money_flow(
@@ -1854,7 +1770,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             return df
         except Exception as e:
-            _log_api_error(f"get_money_flow for {symbol}", e)
+            log_api_error(f"get_money_flow for {symbol}", e)
             return pd.DataFrame()
 
     def get_north_money(
@@ -1894,7 +1810,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             return df
         except Exception as e:
-            _log_api_error("get_north_money", e)
+            log_api_error("get_north_money", e)
             return pd.DataFrame()
 
     def get_north_money_holdings(
@@ -1949,7 +1865,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             return df
         except Exception as e:
-            _log_api_error(f"get_north_money_holdings for {symbol}", e)
+            log_api_error(f"get_north_money_holdings for {symbol}", e)
             return pd.DataFrame()
 
     def get_stock_hot_rank(self) -> pd.DataFrame:
@@ -1960,7 +1876,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
-            _log_api_error("get_stock_hot_rank", e)
+            log_api_error("get_stock_hot_rank", e)
             return pd.DataFrame()
 
     def get_stock_comment(self, symbol: str | None = None) -> pd.DataFrame:
@@ -1975,7 +1891,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
-            _log_api_error("get_stock_comment", e)
+            log_api_error("get_stock_comment", e)
             return pd.DataFrame()
 
     _TECH_RANKING_MAP = {
@@ -2010,7 +1926,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
-            _log_api_error(f"get_technical_ranking {ranking_type}", e)
+            log_api_error(f"get_technical_ranking {ranking_type}", e)
             return pd.DataFrame()
 
     def get_market_anomalies(self) -> pd.DataFrame:
@@ -2021,7 +1937,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
-            _log_api_error("get_market_anomalies", e)
+            log_api_error("get_market_anomalies", e)
             return pd.DataFrame()
 
     # ==================== 6. 辅助数据 ====================
@@ -2048,7 +1964,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             return pd.DatetimeIndex(sessions)
         except Exception as e:
-            _log_api_error("get_trading_calendar", e)
+            log_api_error("get_trading_calendar", e)
             return pd.DatetimeIndex([])
 
     def get_stock_info(
@@ -2093,7 +2009,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             return info_dict
         except Exception as e:
-            _log_api_error(f"get_stock_info for {symbol}", e)
+            log_api_error(f"get_stock_info for {symbol}", e)
             return {}
 
     def get_ah_premium(
@@ -2150,7 +2066,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             df["date"] = pd.Timestamp.today().date()
             return df
         except Exception as e:
-            _log_api_error(f"get_ah_premium for {symbol}", e)
+            log_api_error(f"get_ah_premium for {symbol}", e)
             return pd.DataFrame()
 
     def get_margin_trading(
@@ -2191,11 +2107,11 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 ed = pd.Timestamp.today().strftime("%Y%m%d")
 
             if is_sh:
-                df = _call_ak_with_timeout(
+                df = call_with_timeout(
                     ak.stock_margin_detail_sse, timeout=30.0, date=sd
                 )
             else:
-                df = _call_ak_with_timeout(
+                df = call_with_timeout(
                     ak.stock_margin_detail_szse, timeout=30.0, date=sd
                 )
 
@@ -2255,7 +2171,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             return df.sort_index()
         except Exception as e:
-            _log_api_error(f"get_margin_trading for {symbol}", e)
+            log_api_error(f"get_margin_trading for {symbol}", e)
             return pd.DataFrame()
 
     def get_analyst_forecast(
@@ -2295,7 +2211,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             df = self._to_numeric_cols(df, [c for c in numeric_cols if c in df.columns])
             return df
         except Exception as e:
-            _log_api_error(f"get_analyst_forecast for {symbol}", e)
+            log_api_error(f"get_analyst_forecast for {symbol}", e)
             return pd.DataFrame()
 
     def get_shareholder_data(
@@ -2362,7 +2278,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             return df.sort_index()
         except Exception as e:
-            _log_api_error(f"get_shareholder_data for {symbol}", e)
+            log_api_error(f"get_shareholder_data for {symbol}", e)
             return pd.DataFrame()
 
     def get_macro_indicator(
@@ -2472,7 +2388,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             return df.sort_index()
 
         except Exception as e:
-            _log_api_error(f"get_macro_indicator for {indicator_type}", e)
+            log_api_error(f"get_macro_indicator for {indicator_type}", e)
             return pd.DataFrame()
 
     def get_new_high_low_stat(self) -> pd.DataFrame:
@@ -2483,7 +2399,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
-            _log_api_error("get_new_high_low_stat", e)
+            log_api_error("get_new_high_low_stat", e)
             return pd.DataFrame()
 
     def get_below_net_asset_stat(self) -> pd.DataFrame:
@@ -2494,7 +2410,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
-            _log_api_error("get_below_net_asset_stat", e)
+            log_api_error("get_below_net_asset_stat", e)
             return pd.DataFrame()
 
     # ==================== 7. 交易事件 ====================
@@ -2532,7 +2448,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             df = self._normalize_df_columns(df, col_map)
             return df
         except Exception as e:
-            _log_api_error(f"get_dragon_tiger_list for {date}", e)
+            log_api_error(f"get_dragon_tiger_list for {date}", e)
             return pd.DataFrame()
 
     def get_dragon_tiger_detail(
@@ -2627,7 +2543,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             result = result[[c for c in schema_cols if c in result.columns]]
             return result.sort_values(["date", "symbol"])
         except Exception as e:
-            _log_api_error("get_dragon_tiger_detail", e)
+            log_api_error("get_dragon_tiger_detail", e)
             return pd.DataFrame()
 
     def get_dragon_tiger_summary(
@@ -2699,7 +2615,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             )
             return result
         except Exception as e:
-            _log_api_error(f"get_dragon_tiger_summary for {symbol}", e)
+            log_api_error(f"get_dragon_tiger_summary for {symbol}", e)
             return pd.DataFrame()
 
     def get_block_deal_summary(self, date: str) -> pd.DataFrame:
@@ -2718,7 +2634,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
-            _log_api_error(f"get_block_deal_summary for {date}", e)
+            log_api_error(f"get_block_deal_summary for {date}", e)
             return pd.DataFrame()
 
     _ZT_POOL_MAP = {
@@ -2747,7 +2663,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
-            _log_api_error(f"get_limit_up_pool for {date}", e)
+            log_api_error(f"get_limit_up_pool for {date}", e)
             return pd.DataFrame()
 
     def get_limit_down_pool(self, date: str) -> pd.DataFrame:
@@ -2760,7 +2676,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
-            _log_api_error(f"get_limit_down_pool for {date}", e)
+            log_api_error(f"get_limit_down_pool for {date}", e)
             return pd.DataFrame()
 
     def get_limit_stats(
@@ -2781,7 +2697,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
-            _log_api_error(f"get_limit_stats for {start_date}-{end_date}", e)
+            log_api_error(f"get_limit_stats for {start_date}-{end_date}", e)
             return pd.DataFrame()
 
     def get_limit_list(
@@ -2803,7 +2719,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
-            _log_api_error(f"get_block_deal for {symbol}", e)
+            log_api_error(f"get_block_deal for {symbol}", e)
             return pd.DataFrame()
 
     # ==================== 8. 公司事件 ====================
@@ -2829,7 +2745,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 df = df[df["股票代码"] == ak_symbol]
             return df
         except Exception as e:
-            _log_api_error(f"get_equity_pledge for {symbol}", e)
+            log_api_error(f"get_equity_pledge for {symbol}", e)
             return pd.DataFrame()
 
     def get_restricted_release(
@@ -2853,7 +2769,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
-            _log_api_error("get_restricted_release", e)
+            log_api_error("get_restricted_release", e)
             return pd.DataFrame()
 
     def get_goodwill_data(
@@ -2879,7 +2795,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 df = df[df["SECURITY_CODE"] == symbol_code]
             return df
         except Exception as e:
-            _log_api_error(f"get_goodwill_data for {symbol}", e)
+            log_api_error(f"get_goodwill_data for {symbol}", e)
             return pd.DataFrame()
 
     def get_repurchase_data(
@@ -2905,7 +2821,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 df = df[df["SECURITY_CODE"] == symbol_code]
             return df
         except Exception as e:
-            _log_api_error(f"get_repurchase_data for {symbol}", e)
+            log_api_error(f"get_repurchase_data for {symbol}", e)
             return pd.DataFrame()
 
     def get_performance_forecast(
@@ -2926,7 +2842,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
-            _log_api_error(f"get_performance_forecast for {symbol}", e)
+            log_api_error(f"get_performance_forecast for {symbol}", e)
             return pd.DataFrame()
 
     def get_performance_express(
@@ -2956,7 +2872,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 df = df[df["SECURITY_CODE"] == symbol_code]
             return df
         except Exception as e:
-            _log_api_error(f"get_performance_express for {symbol}", e)
+            log_api_error(f"get_performance_express for {symbol}", e)
             return pd.DataFrame()
 
     def get_institutional_research(
@@ -2989,7 +2905,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 df = df[df["SECURITY_CODE"] == symbol_code]
             return df
         except Exception as e:
-            _log_api_error(f"get_institutional_research for {symbol}", e)
+            log_api_error(f"get_institutional_research for {symbol}", e)
             return pd.DataFrame()
 
     # ==================== 9. 板块与概念 ====================
@@ -3008,7 +2924,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
-            _log_api_error("get_concept_list", e)
+            log_api_error("get_concept_list", e)
             return pd.DataFrame()
 
     def get_concept_constituents(self, concept_code: str) -> pd.DataFrame:
@@ -3025,7 +2941,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
-            _log_api_error(f"get_concept_constituents for {concept_code}", e)
+            log_api_error(f"get_concept_constituents for {concept_code}", e)
             return pd.DataFrame()
 
     def get_stock_industry(self, symbol: str) -> dict:
@@ -3058,7 +2974,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             result["concept"] = []
             return result
         except Exception as e:
-            _log_api_error(f"get_stock_industry for {symbol}", e)
+            log_api_error(f"get_stock_industry for {symbol}", e)
             info = self.get_stock_info(symbol)
             info["concept"] = []
             return info
@@ -3079,7 +2995,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             code = symbol.rsplit(".", maxsplit=1)[-1] if "." in symbol else symbol
             code = code.zfill(6)
 
-            df = _call_ak_with_timeout(ak.stock_info_sz_change_name, timeout=30.0)
+            df = call_with_timeout(ak.stock_info_sz_change_name, timeout=30.0)
             if df is not None and not df.empty:
                 df_sym = df[df["证券代码"].astype(str).str.zfill(6) == code]
                 if not df_sym.empty:
@@ -3102,7 +3018,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                         df = df.set_index("date")
                         return df.sort_index()
 
-            df = _call_ak_with_timeout(
+            df = call_with_timeout(
                 ak.stock_info_change_name, timeout=30.0, symbol=ak_symbol
             )
             if df is None or df.empty or len(df) < 2:
@@ -3118,7 +3034,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 )
             return pd.DataFrame(rows) if rows else pd.DataFrame()
         except Exception as e:
-            _log_api_error(f"get_name_history for {symbol}", e)
+            log_api_error(f"get_name_history for {symbol}", e)
             return pd.DataFrame()
 
     def get_st_stocks(self) -> list[str]:
@@ -3143,7 +3059,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             codes = df[code_col].tolist()
             return [self._normalize_symbol(c) for c in codes if c]
         except Exception as e:
-            _log_api_error("get_st_stocks", e)
+            log_api_error("get_st_stocks", e)
             return []
 
     # ==================== 10. 基金与可转债 ====================
@@ -3162,7 +3078,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
-            _log_api_error("get_etf_list", e)
+            log_api_error("get_etf_list", e)
             return pd.DataFrame()
 
     def get_etf_hist(
@@ -3222,7 +3138,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             return df.sort_index()
         except Exception as e:
-            _log_api_error(f"get_etf_hist for {symbol}", e)
+            log_api_error(f"get_etf_hist for {symbol}", e)
             return pd.DataFrame()
 
     def get_fund_nav(
@@ -3262,7 +3178,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 df = df[df.index <= pd.Timestamp(end_date)]
             return df.sort_index()
         except Exception as e:
-            _log_api_error(f"get_fund_nav for {symbol}", e)
+            log_api_error(f"get_fund_nav for {symbol}", e)
             return pd.DataFrame()
 
     def get_convert_bond_list(self) -> pd.DataFrame:
@@ -3279,7 +3195,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
-            _log_api_error("get_convert_bond_list", e)
+            log_api_error("get_convert_bond_list", e)
             return pd.DataFrame()
 
     def get_convert_bond_hist(
@@ -3294,7 +3210,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
-            _log_api_error(f"get_convert_bond_hist for {symbol}", e)
+            log_api_error(f"get_convert_bond_hist for {symbol}", e)
             return pd.DataFrame()
 
     def get_fund_portfolio(self, fund_code: str) -> pd.DataFrame:
@@ -3314,7 +3230,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
-            _log_api_error(f"get_fund_portfolio for {fund_code}", e)
+            log_api_error(f"get_fund_portfolio for {fund_code}", e)
             return pd.DataFrame()
 
     def get_lof_list(self) -> pd.DataFrame:
@@ -3331,7 +3247,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
-            _log_api_error("get_lof_list", e)
+            log_api_error("get_lof_list", e)
             return pd.DataFrame()
 
     # ==================== 11. 宏观扩展 ====================
@@ -3359,7 +3275,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             df = self._to_numeric_cols(df, ["ppi_mom", "ppi_yoy"])
             return df
         except Exception as e:
-            _log_api_error("get_ppi_data", e)
+            log_api_error("get_ppi_data", e)
             return pd.DataFrame()
 
     def get_pmi_index(
@@ -3377,7 +3293,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 df = self._set_datetime_index(df, "date")
             return df
         except Exception as e:
-            _log_api_error("get_pmi_index", e)
+            log_api_error("get_pmi_index", e)
             return pd.DataFrame()
 
     def get_m2_supply(
@@ -3399,7 +3315,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             df = self._set_datetime_index(df, "date")
             return df
         except Exception as e:
-            _log_api_error("get_m2_supply", e)
+            log_api_error("get_m2_supply", e)
             return pd.DataFrame()
 
     def get_gdp(
@@ -3479,7 +3395,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 result = result[result.index <= pd.Timestamp(end_date)]
             return result
         except Exception as e:
-            _log_api_error("get_gdp", e)
+            log_api_error("get_gdp", e)
             return pd.DataFrame()
 
     def get_gold_price(
@@ -3540,7 +3456,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 result = result[result.index <= pd.Timestamp(end_date)]
             return result
         except Exception as e:
-            _log_api_error("get_gold_price", e)
+            log_api_error("get_gold_price", e)
             return pd.DataFrame()
 
     def get_crude_oil(
@@ -3571,7 +3487,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 result = result[result.index <= pd.Timestamp(end_date)]
             return result.sort_index()
         except Exception as e:
-            _log_api_error("get_crude_oil", e)
+            log_api_error("get_crude_oil", e)
             return pd.DataFrame()
 
     def get_shibor_rate(
@@ -3669,7 +3585,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 df = df[df.index <= pd.Timestamp(end_date)]
             return df.sort_index()
         except Exception as e:
-            _log_api_error("get_social_financing", e)
+            log_api_error("get_social_financing", e)
             return pd.DataFrame()
 
     def get_foreign_trade(
@@ -3718,7 +3634,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 df = df[df.index <= pd.Timestamp(end_date)]
             return df.sort_index()
         except Exception as e:
-            _log_api_error("get_foreign_trade", e)
+            log_api_error("get_foreign_trade", e)
             return pd.DataFrame()
 
     def get_currency_exchange_rate(
@@ -3758,7 +3674,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                     else:
                         result = result.join(df_cur[[col_name]], how="outer")
                 except Exception as e:
-                    _log_api_error(f"get_currency_exchange_rate({cur_name})", e)
+                    log_api_error(f"get_currency_exchange_rate({cur_name})", e)
                     continue
 
             if result.empty:
@@ -3772,7 +3688,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 result = result[result.index <= pd.Timestamp(end_date)]
             return result
         except Exception as e:
-            _log_api_error("get_currency_exchange_rate", e)
+            log_api_error("get_currency_exchange_rate", e)
             return pd.DataFrame()
 
     def get_macro_series(
@@ -3852,7 +3768,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             return df
         except Exception as e:
-            _log_api_error(f"get_top_shareholders for {symbol}", e)
+            log_api_error(f"get_top_shareholders for {symbol}", e)
             return pd.DataFrame()
 
     def get_top10_float_shareholders(
@@ -3908,7 +3824,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             return df
         except Exception as e:
-            _log_api_error(f"get_top10_float_shareholders for {symbol}", e)
+            log_api_error(f"get_top10_float_shareholders for {symbol}", e)
             return pd.DataFrame()
 
     def get_institution_holdings(
@@ -3969,7 +3885,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             return df.sort_index()
         except Exception as e:
-            _log_api_error(f"get_institution_holdings for {symbol}", e)
+            log_api_error(f"get_institution_holdings for {symbol}", e)
             return pd.DataFrame()
 
     def get_shareholder_changes(
@@ -3989,7 +3905,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
-            _log_api_error(f"get_shareholder_changes for {symbol}", e)
+            log_api_error(f"get_shareholder_changes for {symbol}", e)
             return pd.DataFrame()
 
     # ==================== 28. 高管持股变动 ====================
@@ -4003,7 +3919,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
-            _log_api_error(f"get_management_holdings for {symbol}", e)
+            log_api_error(f"get_management_holdings for {symbol}", e)
             return pd.DataFrame()
 
     # ==================== 29. ESG评级 ====================
@@ -4033,7 +3949,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
-            _log_api_error(f"get_esg_rating {source}", e)
+            log_api_error(f"get_esg_rating {source}", e)
             return pd.DataFrame()
 
     # ==================== 30. 股本结构 ====================
@@ -4047,7 +3963,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
-            _log_api_error(f"get_share_structure for {symbol}", e)
+            log_api_error(f"get_share_structure for {symbol}", e)
             return pd.DataFrame()
 
     # ══════════════════════════════════════════════════════════════
@@ -4088,7 +4004,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df.head(limit)
         except Exception as e:
-            _log_api_error(f"get_stock_news for {symbol}", e)
+            log_api_error(f"get_stock_news for {symbol}", e)
             return pd.DataFrame()
 
     def get_news_flash(self, start_date: str | None = None,
@@ -4132,7 +4048,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                     result = result[result["pub_date"] <= pd.Timestamp(end_date)]
             return result
         except Exception as e:
-            _log_api_error("get_news_flash", e)
+            log_api_error("get_news_flash", e)
             return pd.DataFrame()
 
     def get_analyst_report(self, symbol: str | None = None,
@@ -4165,7 +4081,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df.head(limit)
         except Exception as e:
-            _log_api_error(f"get_analyst_report for {symbol}", e)
+            log_api_error(f"get_analyst_report for {symbol}", e)
             return pd.DataFrame()
 
     def get_insider_trade(self, symbol: str | None = None,
@@ -4202,7 +4118,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             df["change_type"] = df["change_shares"].apply(lambda x: "增持" if x > 0 else "减持" if x < 0 else "不变")
             return df
         except Exception as e:
-            _log_api_error(f"get_insider_trade for {symbol}", e)
+            log_api_error(f"get_insider_trade for {symbol}", e)
             return pd.DataFrame()
 
     def get_major_contract(self, start_date: str | None = None,
@@ -4239,7 +4155,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 df = df[df["announce_date"] <= pd.Timestamp(end_date)]
             return df
         except Exception as e:
-            _log_api_error("get_major_contract", e)
+            log_api_error("get_major_contract", e)
             return pd.DataFrame()
 
     def get_interactive_qa(self, symbol: str, limit: int = 100) -> pd.DataFrame:
@@ -4276,7 +4192,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             result = result.dropna(subset=["question"])
             return result.head(limit)
         except Exception as e:
-            _log_api_error(f"get_interactive_qa for {symbol}", e)
+            log_api_error(f"get_interactive_qa for {symbol}", e)
             return pd.DataFrame()
 
     def get_stock_hot_rank(self, date: str | None = None) -> pd.DataFrame:
@@ -4294,7 +4210,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 df = df[df["date"] == pd.Timestamp(date)]
             return df
         except Exception as e:
-            _log_api_error("get_stock_hot_rank", e)
+            log_api_error("get_stock_hot_rank", e)
             return pd.DataFrame()
 
     def get_stock_announcement(self, symbol: str | None = None,
@@ -4329,7 +4245,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 df = df[df["announce_date"] <= pd.Timestamp(end_date)]
             return df.head(limit)
         except Exception as e:
-            _log_api_error(f"get_stock_announcement for {symbol}", e)
+            log_api_error(f"get_stock_announcement for {symbol}", e)
             return pd.DataFrame()
 
     def get_eco_calendar(self, date: str | None = None,
@@ -4357,7 +4273,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             df = pipeline.fetch_and_link(limit_per_source=limit_per_source)
             return df if df is not None else pd.DataFrame()
         except Exception as e:
-            _log_api_error("get_realtime_news", e)
+            log_api_error("get_realtime_news", e)
             return pd.DataFrame()
 
     def get_realtime_hot(self) -> pd.DataFrame:
@@ -4371,7 +4287,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
             return df
         except Exception as e:
-            _log_api_error("get_realtime_hot", e)
+            log_api_error("get_realtime_hot", e)
             return pd.DataFrame()
 
 
@@ -4843,7 +4759,7 @@ def get_name_history_sina(symbol: str) -> pd.DataFrame:
         ak_symbol = symbol.split(".", maxsplit=1)[0] if "." in symbol else symbol
         code = ak_symbol.zfill(6)
 
-        df_all = _call_ak_with_timeout(ak.stock_info_sz_change_name, timeout=30.0)
+        df_all = call_with_timeout(ak.stock_info_sz_change_name, timeout=30.0)
         if df_all is not None and not df_all.empty:
             df_sym = df_all[df_all["证券代码"].astype(str).str.zfill(6) == code]
             if not df_sym.empty:
@@ -4867,7 +4783,7 @@ def get_name_history_sina(symbol: str) -> pd.DataFrame:
                     df.index = pd.DatetimeIndex(df.index)
                     return df.sort_index()
 
-        df = _call_ak_with_timeout(
+        df = call_with_timeout(
             ak.stock_info_change_name, timeout=30.0, symbol=ak_symbol
         )
         if df is None or df.empty or len(df) < 2:
@@ -5261,7 +5177,7 @@ def get_stock_daily_sina(
                 df = df.tail(count)
             return df.sort_index() if not df.empty else pd.DataFrame()
         except Exception as e:
-            _log_api_error(f"get_stock_daily_sina (falling back to tx) for {symbol}", e)
+            log_api_error(f"get_stock_daily_sina (falling back to tx) for {symbol}", e)
 
     # 2. 回退到腾讯 ak.stock_zh_a_hist_tx（在当前环境 East Money 常 ConnectionError）
     # 注意：腾讯 API 返回的 "amount" 列实际是成交量（手），不是成交额
@@ -5307,7 +5223,7 @@ def get_stock_daily_sina(
             df = df.tail(count)
         return df.sort_index() if not df.empty else pd.DataFrame()
     except Exception as e:
-        _log_api_error(f"get_stock_daily_sina fallback for {symbol}", e)
+        log_api_error(f"get_stock_daily_sina fallback for {symbol}", e)
         return pd.DataFrame()
 
 
@@ -5371,5 +5287,5 @@ def get_stock_daily_tx(
             df = df.tail(count)
         return df.sort_index() if not df.empty else pd.DataFrame()
     except Exception as e:
-        _log_api_error(f"get_stock_daily_tx for {symbol}", e)
+        log_api_error(f"get_stock_daily_tx for {symbol}", e)
         return pd.DataFrame()

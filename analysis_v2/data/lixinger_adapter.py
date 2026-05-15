@@ -263,30 +263,6 @@ class LixingerDataSource(AbstractDataSource):
         if not self._available:
             raise RuntimeError("理杏仁 Token 未配置，请设置环境变量 LIXINGER_TOKEN")
 
-    def _normalize_symbol(self, symbol: str) -> str:
-        """标准化股票代码：去掉交易所后缀，只保留 6 位数字"""
-        if "." in symbol:
-            return symbol.split(".", maxsplit=1)[0]
-        return symbol
-
-    def _set_datetime_index(
-        self, df: pd.DataFrame, date_col: str = "date"
-    ) -> pd.DataFrame:
-        if df is None or df.empty:
-            return pd.DataFrame()
-        df = df.copy()
-        if date_col in df.columns:
-            df[date_col] = pd.to_datetime(df[date_col], utc=True).dt.tz_localize(None)
-            df = df.set_index(date_col)
-        df.index = pd.DatetimeIndex(df.index)
-        return df.sort_index()
-
-    def _to_numeric_cols(self, df: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
-        for col in cols:
-            if col in df.columns:
-                df[col] = pd.to_numeric(df[col], errors="coerce")
-        return df
-
     def _query(self, api_suffix: str, params: dict) -> dict:
         try:
             resp = self._client.query_api(api_suffix, params)

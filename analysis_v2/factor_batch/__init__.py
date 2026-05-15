@@ -9,7 +9,7 @@ from .pipeline import run
 from .types import BatchConfig, BatchResult
 
 __all__ = [
-    "run",
     "BatchConfig",
     "BatchResult",
+    "run",
 ]

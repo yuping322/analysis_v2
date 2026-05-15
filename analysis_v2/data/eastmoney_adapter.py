@@ -10,7 +10,6 @@ import logging
 import socket
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from concurrent.futures import TimeoutError as FutureTimeoutError
 from contextlib import contextmanager
 from datetime import datetime
 
@@ -29,6 +28,7 @@ from .abstract_data_source import (
     ReportPeriod,
 )
 from .utils import bypass_proxy
+from ._error import RETRYABLE_EXCEPTIONS, log_api_error, call_with_timeout
 
 logger = logging.getLogger(__name__)
 
@@ -45,42 +45,6 @@ def _network_timeout(seconds: float = _NETWORK_TIMEOUT):
         yield
     finally:
         socket.setdefaulttimeout(old)
-
-
-RETRYABLE_EXCEPTIONS = (ConnectionError, TimeoutError, OSError, socket.timeout)
-
-
-def _classify_error(e: Exception) -> str:
-    if isinstance(e, RETRYABLE_EXCEPTIONS):
-        return "retryable"
-    if isinstance(e, (KeyError, ValueError, TypeError, IndexError)):
-        return "api_error"
-    return "unknown"
-
-
-def _log_api_error(action: str, e: Exception, level: str = "error") -> None:
-    log_fn = getattr(logging, level)
-    try:
-        if "429" in str(e):
-            log_fn("%s failed (rate limit): %s", action, e)
-        elif "timeout" in str(e).lower() or "timed out" in str(e).lower():
-            log_fn("%s failed (timeout): %s", action, e)
-        else:
-            log_fn("%s failed (unknown, %s): %s", action, type(e).__name__, e)
-    except Exception:
-        log_fn("%s failed (unknown, %s): %s", action, type(e).__name__, e)
-
-
-def _call_ak_em_timeout(fn, timeout: float = 30.0, *args, **kwargs):
-    with ThreadPoolExecutor(max_workers=1) as pool:
-        future = pool.submit(fn, *args, **kwargs)
-        try:
-            return future.result(timeout=timeout)
-        except FutureTimeoutError:
-            logger.warning(
-                "%s timed out after %.0fs", getattr(fn, "__name__", "akshare"), timeout
-            )
-            return None
 
 
 def _parse_stock_count(raw: str) -> float:
@@ -134,31 +98,9 @@ class EastMoneyDataSource(AbstractDataSource):
         self._consecutive_failures: int = 0
         socket.setdefaulttimeout(_NETWORK_TIMEOUT)
 
-    def is_available(self) -> bool:
-        return self._available
-
-    def _require_available(self):
-        if not self._available:
-            raise RuntimeError("akshare is not available")
-
-    @staticmethod
     def _safe_ak_call(fn, *args, **kwargs):
         with _network_timeout():
             return fn(*args, **kwargs)
-
-    def _normalize_symbol(self, symbol: str | None) -> str | None:
-        if symbol is None:
-            return None
-        if "." in symbol:
-            return symbol.split(".")[0]
-        return symbol
-
-    def _normalize_date(self, date) -> str:
-        if date is None:
-            return None
-        if isinstance(date, datetime):
-            return date.strftime("%Y%m%d")
-        return date.replace("-", "")
 
     def _to_report_date(self, date) -> str:
         """将任意日期转换为最近季度末日期（如 20250331），用于季度报告类 API。
@@ -187,15 +129,6 @@ class EastMoneyDataSource(AbstractDataSource):
             return f"{year}0630"
         return f"{year}0930"
 
-    def _normalize_df_columns(
-        self, df: pd.DataFrame, col_map: dict[str, str]
-    ) -> pd.DataFrame:
-        if df is None or df.empty:
-            return pd.DataFrame()
-        df = df.copy()
-        df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
-        return df
-
     def _set_datetime_index(
         self, df: pd.DataFrame, date_col: str = "date"
     ) -> pd.DataFrame:
@@ -208,12 +141,6 @@ class EastMoneyDataSource(AbstractDataSource):
             df = df.set_index(date_col)
         df.index = pd.DatetimeIndex(df.index)
         return df.sort_index()
-
-    def _to_numeric_cols(self, df: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
-        for col in cols:
-            if col in df.columns:
-                df[col] = pd.to_numeric(df[col], errors="coerce")
-        return df
 
     def _estimate_start_date(self, count: int) -> str | None:
         end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
@@ -324,7 +251,7 @@ class EastMoneyDataSource(AbstractDataSource):
                     )
                     time.sleep(0.1)
                 except Exception as e:
-                    _log_api_error(f"get_stock_daily_batch for {s}", e)
+                    log_api_error(f"get_stock_daily_batch for {s}", e)
                     result[s] = pd.DataFrame()
             return result
         now = time.time()
@@ -399,7 +326,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 self._consecutive_failures = 0
                 return df
         except Exception as e:
-            _log_api_error(f"get_stock_daily for {symbol}", e)
+            log_api_error(f"get_stock_daily for {symbol}", e)
 
         # EastMoney API failed — always try Tencent fallback
         logger.warning(
@@ -463,7 +390,7 @@ class EastMoneyDataSource(AbstractDataSource):
             self._daily_cache[cache_key] = df
             return df
         except Exception as e:
-            _log_api_error(f"get_stock_minute for {symbol}", e)
+            log_api_error(f"get_stock_minute for {symbol}", e)
             return pd.DataFrame()
 
     def get_call_auction(self, symbol: str, date: str) -> pd.DataFrame:
@@ -497,7 +424,7 @@ class EastMoneyDataSource(AbstractDataSource):
             )
             return df.sort_index()
         except Exception as e:
-            _log_api_error(f"get_call_auction for {symbol} on {date}", e)
+            log_api_error(f"get_call_auction for {symbol} on {date}", e)
             return pd.DataFrame()
 
     # ==================== 2. 估值数据 ====================
@@ -523,7 +450,7 @@ class EastMoneyDataSource(AbstractDataSource):
                     df = self.get_valuation(sym, start_date, end_date)
                     return sym, df
                 except Exception as e:
-                    _log_api_error(f"get_valuation_batch for {sym}", e)
+                    log_api_error(f"get_valuation_batch for {sym}", e)
                     return sym, pd.DataFrame()
 
             with ThreadPoolExecutor(max_workers=max_workers) as executor:
@@ -577,7 +504,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 return pd.DataFrame()
             return df.sort_index()
         except Exception as e:
-            _log_api_error(f"get_valuation for {symbol}", e)
+            log_api_error(f"get_valuation for {symbol}", e)
             return pd.DataFrame()
 
     def get_index_valuation(
@@ -681,7 +608,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 return pd.DataFrame()
             return result.sort_index()
         except Exception as e:
-            _log_api_error(f"get_index_valuation for {index_symbol}", e)
+            log_api_error(f"get_index_valuation for {index_symbol}", e)
             return pd.DataFrame()
 
     # ==================== 3. 财务数据 ====================
@@ -835,7 +762,7 @@ class EastMoneyDataSource(AbstractDataSource):
                         df[new] = df[old]
             return df.sort_index()
         except Exception as e:
-            _log_api_error(f"get_financial for {symbol}, table={table}", e)
+            log_api_error(f"get_financial for {symbol}, table={table}", e)
             return pd.DataFrame()
 
     def get_finance_indicators(
@@ -933,7 +860,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 return pd.DataFrame()
             return df.sort_index()
         except Exception as e:
-            _log_api_error(f"get_finance_indicators for {symbol}", e)
+            log_api_error(f"get_finance_indicators for {symbol}", e)
             return pd.DataFrame()
 
     def get_dividend(self, symbol: str) -> pd.DataFrame:
@@ -991,7 +918,7 @@ class EastMoneyDataSource(AbstractDataSource):
             )
             return df.sort_index()
         except Exception as e:
-            _log_api_error(f"get_dividend for {symbol}", e)
+            log_api_error(f"get_dividend for {symbol}", e)
             return pd.DataFrame()
 
     # ==================== 4. 指数与行业 ====================
@@ -1062,7 +989,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 df = df.tail(count)
             return df
         except Exception as e:
-            _log_api_error(f"get_index_daily for {symbol}", e)
+            log_api_error(f"get_index_daily for {symbol}", e)
             return pd.DataFrame()
 
     def get_index_components(self, index_symbol: str, date: str) -> list[str]:
@@ -1091,7 +1018,7 @@ class EastMoneyDataSource(AbstractDataSource):
             ]
             return list(dict.fromkeys(result))
         except Exception as e:
-            _log_api_error(f"get_index_components for {index_symbol}", e)
+            log_api_error(f"get_index_components for {index_symbol}", e)
             return []
 
     def get_index_spot(
@@ -1145,7 +1072,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 df = df.set_index("symbol")
             return df
         except Exception as e:
-            _log_api_error("get_index_spot", e)
+            log_api_error("get_index_spot", e)
             return pd.DataFrame()
 
     def get_index_minute(
@@ -1209,7 +1136,7 @@ class EastMoneyDataSource(AbstractDataSource):
             df = self._to_numeric_cols(df, [c for c in numeric_cols if c in df.columns])
             return df.sort_index()
         except Exception as e:
-            _log_api_error(f"get_index_minute for {symbol}", e)
+            log_api_error(f"get_index_minute for {symbol}", e)
             return pd.DataFrame()
 
     def get_industry_daily(
@@ -1272,7 +1199,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 df_hist = df_hist[df_hist.index <= pd.Timestamp(end_date)]
             return df_hist
         except Exception as e:
-            _log_api_error(f"get_industry_daily for {industry_name}", e)
+            log_api_error(f"get_industry_daily for {industry_name}", e)
             return pd.DataFrame()
 
     def get_industry_list(self, level: IndustryLevel = "sw_l1") -> list[str]:
@@ -1284,7 +1211,7 @@ class EastMoneyDataSource(AbstractDataSource):
             name_col = "name" if "name" in df.columns else df.columns[0]
             return df[name_col].dropna().unique().tolist()
         except Exception as e:
-            _log_api_error(f"get_industry_list for level={level}", e)
+            log_api_error(f"get_industry_list for level={level}", e)
             return []
 
     def get_industry_classification(
@@ -1324,7 +1251,7 @@ class EastMoneyDataSource(AbstractDataSource):
                             }
                         )
                 except Exception as e:
-                    _log_api_error(f"stock_profile_cninfo for {symbol}", e)
+                    log_api_error(f"stock_profile_cninfo for {symbol}", e)
                     rows.append(
                         {
                             "symbol": symbol,
@@ -1336,7 +1263,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 time.sleep(0.1)
             return pd.DataFrame(rows)
         except Exception as e:
-            _log_api_error("get_industry_classification", e)
+            log_api_error("get_industry_classification", e)
             return pd.DataFrame()
 
     # ==================== 5. 宏观与情绪 ====================
@@ -1381,7 +1308,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 df = df[df.index <= pd.Timestamp(end_date)]
             return df
         except Exception as e:
-            _log_api_error("get_bond_yield", e)
+            log_api_error("get_bond_yield", e)
             return pd.DataFrame()
 
     def get_market_spot(self, date: str) -> pd.DataFrame:
@@ -1439,7 +1366,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 df = df.set_index("symbol")
             return df
         except Exception as e:
-            _log_api_error(f"get_market_spot for {date}", e)
+            log_api_error(f"get_market_spot for {date}", e)
             return pd.DataFrame()
 
     def get_money_flow(
@@ -1494,7 +1421,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 df = df[df.index <= pd.Timestamp(end_date)]
             return df
         except Exception as e:
-            _log_api_error(f"get_money_flow for {symbol}", e)
+            log_api_error(f"get_money_flow for {symbol}", e)
             return pd.DataFrame()
 
     def get_north_money(
@@ -1528,7 +1455,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 df = df[df.index <= pd.Timestamp(end_date)]
             return df
         except Exception as e:
-            _log_api_error("get_north_money", e)
+            log_api_error("get_north_money", e)
             return pd.DataFrame()
 
     def get_south_money(
@@ -1562,7 +1489,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 df = df[df.index <= pd.Timestamp(end_date)]
             return df
         except Exception as e:
-            _log_api_error("get_south_money", e)
+            log_api_error("get_south_money", e)
             return pd.DataFrame()
 
     def get_north_money_holdings(
@@ -1597,7 +1524,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 df = df[df.index <= pd.Timestamp(end_date)]
             return df
         except Exception as e:
-            _log_api_error(f"get_north_money_holdings for {symbol}", e)
+            log_api_error(f"get_north_money_holdings for {symbol}", e)
             return pd.DataFrame()
 
     def get_analyst_forecast(
@@ -1629,7 +1556,7 @@ class EastMoneyDataSource(AbstractDataSource):
             )
             return df
         except Exception as e:
-            _log_api_error(f"get_analyst_forecast for {symbol}", e)
+            log_api_error(f"get_analyst_forecast for {symbol}", e)
             return pd.DataFrame()
 
     def get_shareholder_data(
@@ -1691,7 +1618,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 df = df[df.index <= pd.Timestamp(end_date)]
             return df.sort_index()
         except Exception as e:
-            _log_api_error(f"get_shareholder_data for {symbol}", e)
+            log_api_error(f"get_shareholder_data for {symbol}", e)
             return pd.DataFrame()
 
     def get_macro_indicator(
@@ -1747,7 +1674,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 df = df[df.index <= pd.Timestamp(end_date)]
             return df.sort_index()
         except Exception as e:
-            _log_api_error(f"get_macro_indicator for {indicator_type}", e)
+            log_api_error(f"get_macro_indicator for {indicator_type}", e)
             return pd.DataFrame()
 
     # ==================== 6. 辅助数据 ====================
@@ -1774,7 +1701,7 @@ class EastMoneyDataSource(AbstractDataSource):
 
             return pd.DatetimeIndex(sessions)
         except Exception as e:
-            _log_api_error("get_trading_calendar", e)
+            log_api_error("get_trading_calendar", e)
             return pd.DatetimeIndex([])
 
     def get_stock_info(self, symbol: str) -> dict:
@@ -1802,7 +1729,7 @@ class EastMoneyDataSource(AbstractDataSource):
             info_dict.setdefault("special_name", None)
             return info_dict
         except Exception as e:
-            _log_api_error(f"get_stock_info for {symbol}", e)
+            log_api_error(f"get_stock_info for {symbol}", e)
             return {}
 
     def get_ah_premium(
@@ -1844,7 +1771,7 @@ class EastMoneyDataSource(AbstractDataSource):
                     df = df[df["symbol"] == sym]
             return df
         except Exception as e:
-            _log_api_error(f"get_ah_premium for {symbol}", e)
+            log_api_error(f"get_ah_premium for {symbol}", e)
             return pd.DataFrame()
 
     def get_margin_trading(
@@ -1945,7 +1872,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 df = df[df.index <= pd.Timestamp(end_date)]
             return df.sort_index()
         except Exception as e:
-            _log_api_error(f"get_margin_trading for {symbol}", e)
+            log_api_error(f"get_margin_trading for {symbol}", e)
             return pd.DataFrame()
 
     # ==================== 7. 交易事件 ====================
@@ -1984,7 +1911,7 @@ class EastMoneyDataSource(AbstractDataSource):
             df = self._normalize_df_columns(df, col_map)
             return df
         except Exception as e:
-            _log_api_error(f"get_dragon_tiger_list for {date}", e)
+            log_api_error(f"get_dragon_tiger_list for {date}", e)
             return pd.DataFrame()
 
     def get_dragon_tiger_summary(
@@ -2056,7 +1983,7 @@ class EastMoneyDataSource(AbstractDataSource):
             )
             return result
         except Exception as e:
-            _log_api_error(f"get_dragon_tiger_summary for {symbol}", e)
+            log_api_error(f"get_dragon_tiger_summary for {symbol}", e)
             return pd.DataFrame()
 
     def get_limit_up_pool(self, date: str) -> pd.DataFrame:
@@ -2086,7 +2013,7 @@ class EastMoneyDataSource(AbstractDataSource):
             df = self._normalize_df_columns(df, col_map)
             return df
         except Exception as e:
-            _log_api_error(f"get_limit_up_pool for {date}", e)
+            log_api_error(f"get_limit_up_pool for {date}", e)
             return pd.DataFrame()
 
     def get_limit_down_pool(self, date: str) -> pd.DataFrame:
@@ -2104,7 +2031,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 return pd.DataFrame()
             return df
         except Exception as e:
-            _log_api_error(f"get_limit_down_pool for {date}", e)
+            log_api_error(f"get_limit_down_pool for {date}", e)
             return pd.DataFrame()
 
     def get_limit_stats(
@@ -2127,7 +2054,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 return pd.DataFrame()
             return df
         except Exception as e:
-            _log_api_error("get_limit_stats", e)
+            log_api_error("get_limit_stats", e)
             return pd.DataFrame()
 
     def get_limit_list(
@@ -2227,7 +2154,7 @@ class EastMoneyDataSource(AbstractDataSource):
             )
             return result.sort_index()
         except Exception as e:
-            _log_api_error(f"get_limit_list for {symbol}", e)
+            log_api_error(f"get_limit_list for {symbol}", e)
             return pd.DataFrame()
 
     def get_block_deal(
@@ -2258,7 +2185,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 df = df[df["SECURITY_CODE"] == symbol_code]
             return df
         except Exception as e:
-            _log_api_error(f"get_block_deal for {symbol}", e)
+            log_api_error(f"get_block_deal for {symbol}", e)
             return pd.DataFrame()
 
     def get_block_deal_summary(self, date: str) -> pd.DataFrame:
@@ -2275,7 +2202,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 return pd.DataFrame()
             return df
         except Exception as e:
-            _log_api_error(f"get_block_deal_summary for {date}", e)
+            log_api_error(f"get_block_deal_summary for {date}", e)
             return pd.DataFrame()
 
     # ==================== 8. 公司事件 ====================
@@ -2297,7 +2224,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 return pd.DataFrame()
             return df
         except Exception as e:
-            _log_api_error(f"get_equity_pledge for {symbol}", e)
+            log_api_error(f"get_equity_pledge for {symbol}", e)
             return pd.DataFrame()
 
     def get_restricted_release(
@@ -2328,7 +2255,7 @@ class EastMoneyDataSource(AbstractDataSource):
                     df = df[df["代码"] == symbol_code]
             return df
         except Exception as e:
-            _log_api_error("get_restricted_release", e)
+            log_api_error("get_restricted_release", e)
             return pd.DataFrame()
 
     def get_goodwill_data(
@@ -2375,7 +2302,7 @@ class EastMoneyDataSource(AbstractDataSource):
             )
             return df.sort_index()
         except Exception as e:
-            _log_api_error(f"get_goodwill_data for {symbol}", e)
+            log_api_error(f"get_goodwill_data for {symbol}", e)
             return pd.DataFrame()
 
     def get_repurchase_data(
@@ -2402,7 +2329,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 df = df[df["SECURITY_CODE"] == symbol_code]
             return df
         except Exception as e:
-            _log_api_error(f"get_repurchase_data for {symbol}", e)
+            log_api_error(f"get_repurchase_data for {symbol}", e)
             return pd.DataFrame()
 
     def get_performance_forecast(
@@ -2433,7 +2360,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 df = df[df["代码"] == ak_symbol]
             return df
         except Exception as e:
-            _log_api_error(f"get_performance_forecast for {symbol}", e)
+            log_api_error(f"get_performance_forecast for {symbol}", e)
             return pd.DataFrame()
 
     def get_performance_express(
@@ -2464,7 +2391,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 df = df[df["代码"] == ak_symbol]
             return df
         except Exception as e:
-            _log_api_error(f"get_performance_express for {symbol}", e)
+            log_api_error(f"get_performance_express for {symbol}", e)
             return pd.DataFrame()
 
     def get_institutional_research(
@@ -2497,7 +2424,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 df = df[df["SECURITY_CODE"] == symbol_code]
             return df
         except Exception as e:
-            _log_api_error(f"get_institutional_research for {symbol}", e)
+            log_api_error(f"get_institutional_research for {symbol}", e)
             return pd.DataFrame()
 
     # ==================== 9. 板块与概念 ====================
@@ -2516,7 +2443,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 return pd.DataFrame()
             return df
         except Exception as e:
-            _log_api_error("get_concept_list", e)
+            log_api_error("get_concept_list", e)
             return pd.DataFrame()
 
     def get_concept_constituents(self, concept_code: str) -> pd.DataFrame:
@@ -2533,7 +2460,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 return pd.DataFrame()
             return df
         except Exception as e:
-            _log_api_error(f"get_concept_constituents for {concept_code}", e)
+            log_api_error(f"get_concept_constituents for {concept_code}", e)
             return pd.DataFrame()
 
     def get_stock_industry(self, symbol: str) -> dict:
@@ -2558,7 +2485,7 @@ class EastMoneyDataSource(AbstractDataSource):
             code = symbol.rsplit(".", maxsplit=1)[-1] if "." in symbol else symbol
             code = code.zfill(6)
 
-            df = _call_ak_em_timeout(ak.stock_info_sz_change_name, timeout=30.0)
+            df = call_with_timeout(ak.stock_info_sz_change_name, timeout=30.0)
             if df is not None and not df.empty:
                 df_sym = df[df["证券代码"].astype(str).str.zfill(6) == code]
                 if not df_sym.empty:
@@ -2581,7 +2508,7 @@ class EastMoneyDataSource(AbstractDataSource):
                         df = df.set_index("date")
                         return df.sort_index()
 
-            df = _call_ak_em_timeout(
+            df = call_with_timeout(
                 ak.stock_info_change_name, timeout=30.0, symbol=ak_symbol
             )
             if df is None or df.empty or len(df) < 2:
@@ -2597,7 +2524,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 )
             return pd.DataFrame(rows) if rows else pd.DataFrame()
         except Exception as e:
-            _log_api_error(f"get_name_history for {symbol}", e)
+            log_api_error(f"get_name_history for {symbol}", e)
             return pd.DataFrame()
 
     def get_st_stocks(self) -> list[str]:
@@ -2631,7 +2558,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 return []
             return st_df[code_col].tolist()
         except Exception as e:
-            _log_api_error("get_st_stocks", e)
+            log_api_error("get_st_stocks", e)
             return []
 
     # ==================== 10. 基金与可转债 ====================
@@ -2645,7 +2572,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 return pd.DataFrame()
             return df
         except Exception as e:
-            _log_api_error("get_etf_list", e)
+            log_api_error("get_etf_list", e)
             return pd.DataFrame()
 
     def get_etf_hist(
@@ -2703,7 +2630,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 df = df.rename(columns={vol_col: "volume"})
             return df.sort_index()
         except Exception as e:
-            _log_api_error(f"get_etf_hist for {symbol}", e)
+            log_api_error(f"get_etf_hist for {symbol}", e)
             return pd.DataFrame()
 
     def get_fund_nav(
@@ -2743,7 +2670,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 df = df[df.index <= pd.Timestamp(end_date)]
             return df.sort_index()
         except Exception as e:
-            _log_api_error(f"get_fund_nav for {symbol}", e)
+            log_api_error(f"get_fund_nav for {symbol}", e)
             return pd.DataFrame()
 
     def get_convert_bond_list(self) -> pd.DataFrame:
@@ -2760,7 +2687,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 return pd.DataFrame()
             return df
         except Exception as e:
-            _log_api_error("get_convert_bond_list", e)
+            log_api_error("get_convert_bond_list", e)
             return pd.DataFrame()
 
     def get_convert_bond_hist(
@@ -2797,7 +2724,7 @@ class EastMoneyDataSource(AbstractDataSource):
             df = self._to_numeric_cols(df, ["hold_ratio", "hold_shares", "hold_amount"])
             return df
         except Exception as e:
-            _log_api_error(f"get_fund_portfolio for {fund_code}", e)
+            log_api_error(f"get_fund_portfolio for {fund_code}", e)
             return pd.DataFrame()
 
     def get_lof_list(self) -> pd.DataFrame:
@@ -2814,7 +2741,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 return pd.DataFrame()
             return df
         except Exception as e:
-            _log_api_error("get_lof_list", e)
+            log_api_error("get_lof_list", e)
             return pd.DataFrame()
 
     # ==================== 11. 宏观扩展 ====================
@@ -2846,7 +2773,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 df = self._set_datetime_index(df, "date")
             return df
         except Exception as e:
-            _log_api_error("get_ppi_data", e)
+            log_api_error("get_ppi_data", e)
             return pd.DataFrame()
 
     def get_pmi_index(
@@ -2871,7 +2798,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 df = self._set_datetime_index(df, "date")
             return df
         except Exception as e:
-            _log_api_error("get_pmi_index", e)
+            log_api_error("get_pmi_index", e)
             return pd.DataFrame()
 
     def get_gdp(
@@ -2896,7 +2823,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 df = self._set_datetime_index(df, "date")
             return df
         except Exception as e:
-            _log_api_error("get_gdp", e)
+            log_api_error("get_gdp", e)
             return pd.DataFrame()
 
     def get_m2_supply(
@@ -2926,7 +2853,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 df = self._set_datetime_index(df, "date")
             return df
         except Exception as e:
-            _log_api_error("get_m2_supply", e)
+            log_api_error("get_m2_supply", e)
             return pd.DataFrame()
 
     def get_gold_price(
@@ -2955,9 +2882,9 @@ class EastMoneyDataSource(AbstractDataSource):
                 df = df[df.index <= pd.Timestamp(end_date)]
             return df.sort_index()
         except Exception as e:
-            _log_api_error("get_gold_price", e)
+            log_api_error("get_gold_price", e)
             return pd.DataFrame()
-            _log_api_error("get_gold_price", e)
+            log_api_error("get_gold_price", e)
             return pd.DataFrame()
 
     def get_crude_oil(
@@ -2990,7 +2917,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 df = df[df.index <= pd.Timestamp(end_date)]
             return df.sort_index()
         except Exception as e:
-            _log_api_error("get_crude_oil", e)
+            log_api_error("get_crude_oil", e)
             return pd.DataFrame()
 
     def get_shibor_rate(
@@ -3034,7 +2961,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 df = df[df.index <= pd.Timestamp(end_date)]
             return df
         except Exception as e:
-            _log_api_error("get_social_financing", e)
+            log_api_error("get_social_financing", e)
             return pd.DataFrame()
 
     def get_foreign_trade(
@@ -3069,7 +2996,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 df = df[df.index <= pd.Timestamp(end_date)]
             return df
         except Exception as e:
-            _log_api_error("get_foreign_trade", e)
+            log_api_error("get_foreign_trade", e)
             return pd.DataFrame()
 
     def get_currency_exchange_rate(
@@ -3101,7 +3028,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 df = df[df.index <= pd.Timestamp(end_date)]
             return df.sort_index()
         except Exception as e:
-            _log_api_error("get_currency_exchange_rate", e)
+            log_api_error("get_currency_exchange_rate", e)
             return pd.DataFrame()
 
     def get_macro_series(
@@ -3198,7 +3125,7 @@ class EastMoneyDataSource(AbstractDataSource):
             )
             return df.sort_values(by="report_date", ascending=False)
         except Exception as e:
-            _log_api_error(f"get_top_shareholders for {symbol}", e)
+            log_api_error(f"get_top_shareholders for {symbol}", e)
             return pd.DataFrame()
 
     def get_top10_float_shareholders(
@@ -3233,7 +3160,7 @@ class EastMoneyDataSource(AbstractDataSource):
             df = self._to_numeric_cols(df, ["hold_shares", "hold_ratio", "hold_amount"])
             return df.sort_values(by="date", ascending=False)
         except Exception as e:
-            _log_api_error(f"get_top10_float_shareholders for {symbol}", e)
+            log_api_error(f"get_top10_float_shareholders for {symbol}", e)
             return pd.DataFrame()
 
     def get_institution_holdings(
@@ -3284,7 +3211,7 @@ class EastMoneyDataSource(AbstractDataSource):
             )
             return df.sort_index()
         except Exception as e:
-            _log_api_error(f"get_institution_holdings for {symbol}", e)
+            log_api_error(f"get_institution_holdings for {symbol}", e)
             return pd.DataFrame()
 
     def get_shareholder_changes(
@@ -3339,7 +3266,7 @@ class EastMoneyDataSource(AbstractDataSource):
             df = self._to_numeric_cols(df, ["change_shares", "after_shares"])
             return df.sort_values(by="announce_date", ascending=False)
         except Exception as e:
-            _log_api_error(f"get_shareholder_changes for {symbol}", e)
+            log_api_error(f"get_shareholder_changes for {symbol}", e)
             return pd.DataFrame()
 
 

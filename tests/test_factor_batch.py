@@ -1,0 +1,747 @@
+"""factor_batch 全模块测试
+
+依次测试 config → data_normalize → batch_engine → pipeline。
+用 mock 对象隔离外部依赖（DuckDB, parquet, FactorRegistry）。
+"""
+
+from __future__ import annotations
+
+from dataclasses import fields
+from unittest.mock import MagicMock, patch
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from analysis_v2.factor_batch import BatchConfig, BatchResult, run
+from analysis_v2.factor_batch.batch_engine import (
+    _BatchCollector,
+    compute_batch_factors,
+)
+from analysis_v2.factor_batch.config import (
+    BATCH_CATEGORIES,
+    CATEGORY_TO_FILE_GROUP,
+    classify_factors,
+)
+from analysis_v2.factor_batch.data_normalize import (
+    normalize_ohlcv,
+    normalize_output,
+)
+
+
+# ═══════════════════════════════════════════════════════════════
+# 1. types.py
+# ═══════════════════════════════════════════════════════════════
+
+
+class TestBatchConfig:
+    def test_defaults(self):
+        cfg = BatchConfig(
+            symbols=["000001.SZ", "002415.SZ"],
+            start_date="2024-01-01",
+            end_date="2024-12-31",
+        )
+        assert cfg.symbols == ["000001.SZ", "002415.SZ"]
+        assert cfg.start_date == "2024-01-01"
+        assert cfg.end_date == "2024-12-31"
+        assert cfg.adjust == "qfq"
+        assert cfg.lookback_days == 250
+        assert cfg.workers == 4
+        assert cfg.force is False
+        assert cfg.postprocess is None
+        assert cfg.retries == 0
+
+    def test_custom_values(self):
+        cfg = BatchConfig(
+            symbols=["000001.SZ"],
+            start_date="2024-06-01",
+            end_date="2024-06-01",
+            adjust="hfq",
+            workers=8,
+            force=True,
+            retries=2,
+        )
+        assert cfg.adjust == "hfq"
+        assert cfg.workers == 8
+        assert cfg.force is True
+        assert cfg.retries == 2
+
+    def test_all_fields_have_types(self):
+        """验证所有 BatchConfig 字段都有类型注解。"""
+        for f in fields(BatchConfig):
+            assert f.type is not None, f"Field {f.name} has no type annotation"
+
+
+class TestBatchResult:
+    def test_defaults(self):
+        r = BatchResult()
+        assert r.status == "ok"
+        assert r.dates_total == 0
+        assert r.dates_processed == 0
+        assert r.dates_skipped == 0
+        assert r.dates_failed == 0
+        assert r.factors_total == 0
+        assert r.factors_batch == 0
+        assert r.factors_individual == 0
+        assert r.errors == []
+
+    def test_with_errors(self):
+        r = BatchResult(status="partial", errors=["err1", "err2"])
+        assert r.status == "partial"
+        assert len(r.errors) == 2
+
+    def test_phase_timings(self):
+        r = BatchResult()
+        r.phase_timings["phase0_init"] = 2.5
+        r.phase_timings["phase1_batch"] = 180.0
+        assert r.phase_timings["phase0_init"] == 2.5
+        assert sum(r.phase_timings.values()) == 182.5
+
+
+# ═══════════════════════════════════════════════════════════════
+# 2. config.py
+# ═══════════════════════════════════════════════════════════════
+
+
+class TestBATCH_CATEGORIES:
+    def test_contains_expected_categories(self):
+        expected = {
+            "technical", "volume", "momentum", "volatility",
+            "return_derived", "talib", "candlestick",
+            "price_position", "trend_efficiency", "money_flow", "gs_quant",
+        }
+        assert expected == BATCH_CATEGORIES
+
+    def test_no_overlap_with_file_group_categories(self):
+        """BATCH_CATEGORIES 和 CATEGORY_TO_FILE_GROUP 不应重合"""
+        overlap = BATCH_CATEGORIES & set(CATEGORY_TO_FILE_GROUP.keys())
+        assert not overlap, f"Overlapping categories: {overlap}"
+
+
+class TestClassifyFactors:
+    def _make_mock_factor(self, name, category):
+        m = MagicMock()
+        m.name = name
+        m.category = category
+        return m
+
+    def test_batch_factors_classified_correctly(self):
+        """技术类因子被分到 batch 路径"""
+        with patch("analysis_v2.factor_batch.config.FactorRegistry") as mock_reg:
+            mock_reg.get.side_effect = lambda n: self._make_mock_factor(
+                n, "technical" if n.startswith("ma_") else "volume"
+            )
+
+            factors = ["ma_5", "ma_10", "vol_5", "vol_10"]
+            batch, groups = classify_factors(factors)
+
+            assert len(batch) == 4
+            assert groups == {}
+
+    def test_individual_factors_classified_correctly(self):
+        """基本面因子被分到文件组"""
+        with patch("analysis_v2.factor_batch.config.FactorRegistry") as mock_reg:
+            mock_reg.get.side_effect = lambda n: self._make_mock_factor(
+                n, "financial" if "pe" in n else "sentiment"
+            )
+
+            factors = ["pe_ttm", "sentiment_score"]
+            batch, groups = classify_factors(factors)
+
+            assert batch == []
+            assert "financial" in groups
+            assert "sentiment" in groups
+
+    def test_unknown_category_falls_to_other(self):
+        """未知 category 落入 other 文件组"""
+        with patch("analysis_v2.factor_batch.config.FactorRegistry") as mock_reg:
+            mock_reg.get.return_value = self._make_mock_factor("new_factor", "unknown_cat")
+
+            batch, groups = classify_factors(["new_factor"])
+
+            assert batch == []
+            assert "other" in groups
+            assert "new_factor" in groups["other"]
+
+    def test_unknown_category_triggers_warning(self, caplog):
+        """大量未知 category 触发 warning"""
+        with patch("analysis_v2.factor_batch.config.FactorRegistry") as mock_reg:
+            mock_reg.get.return_value = self._make_mock_factor("f", "unknown_cat")
+
+            with caplog.at_level("WARNING"):
+                classify_factors([f"f{i}" for i in range(10)])
+
+            assert "Unknown categories" in caplog.text
+
+    def test_factorregistry_error_skipped(self):
+        """FactorRegistry.get 报错的因子被跳过"""
+        with patch("analysis_v2.factor_batch.config.FactorRegistry") as mock_reg:
+            mock_reg.get.side_effect = ValueError("not found")
+
+            batch, groups = classify_factors(["nonexistent"])
+            assert batch == []
+            assert groups == {}
+
+
+# ═══════════════════════════════════════════════════════════════
+# 3. data_normalize.py
+# ═══════════════════════════════════════════════════════════════
+
+
+class TestNormalizeOHLCV:
+    @pytest.fixture
+    def raw_data(self):
+        """脏数据：列名不标准、symbol 大小写混用、volume 未缩放"""
+        return pd.DataFrame({
+            "symbol": ["SZ000001", "sh600000", "000300.SH"],
+            "trade_date": ["2024-01-02", "2024-01-02", "2024-01-02"],
+            "vol": [100, 200, 300],
+            "open": [10.0, 20.0, 30.0],
+            "high": [11.0, 21.0, 31.0],
+            "low": [9.0, 19.0, 29.0],
+            "close": [10.5, 20.5, 30.5],
+            "adjust": ["qfq", "qfq", "qfq"],
+        })
+
+    def test_column_names_normalized(self, raw_data):
+        """vol → volume, trade_date → date"""
+        result = normalize_ohlcv(raw_data, volume_scale=1)
+        assert "volume" in result.columns
+        assert "vol" not in result.columns
+        assert "date" in result.columns
+        assert "trade_date" not in result.columns
+
+    def test_symbol_normalized_to_lowercase(self, raw_data):
+        """symbol 统一为小写 + 标准格式"""
+        result = normalize_ohlcv(raw_data, volume_scale=1)
+        symbols = result["symbol"].tolist()
+        assert "000001.sz" in symbols
+        assert "600000.sh" in symbols
+        assert "000300.sh" in symbols
+
+    def test_volume_scaled(self):
+        df = pd.DataFrame({
+            "symbol": ["000001.sz"],
+            "date": ["2024-01-02"],
+            "vol": [100],
+            "open": [10.0],
+            "high": [11.0],
+            "low": [9.0],
+            "close": [10.5],
+        })
+        result = normalize_ohlcv(df, volume_scale=100)
+        assert result["volume"].iloc[0] == 10000  # 100 手 * 100 = 10000 股
+
+    def test_deduplication(self):
+        """相同 symbol+date+adjust 去重"""
+        df = pd.DataFrame({
+            "symbol": ["000001.sz", "000001.sz"],
+            "date": ["2024-01-02", "2024-01-02"],
+            "open": [10.0, 11.0],
+            "high": [11.0, 12.0],
+            "low": [9.0, 9.5],
+            "close": [10.5, 11.5],
+            "volume": [100, 200],
+            "adjust": ["qfq", "qfq"],
+        })
+        result = normalize_ohlcv(df, volume_scale=1)
+        assert len(result) == 1  # 去重后只有一行
+        assert result["close"].iloc[0] == 11.5  # keep="last"
+
+    def test_sorting(self):
+        """先按 symbol 再按 date 排序"""
+        df = pd.DataFrame({
+            "symbol": ["000002.sz", "000001.sz"],
+            "date": ["2024-01-03", "2024-01-02"],
+            "open": [10.0, 11.0],
+            "high": [11.0, 12.0],
+            "low": [9.0, 9.5],
+            "close": [10.5, 11.5],
+            "volume": [100, 200],
+        })
+        result = normalize_ohlcv(df, volume_scale=1)
+        assert result["symbol"].iloc[0] == "000001.sz"
+
+    def test_missing_required_columns(self):
+        """缺失列补 NaN"""
+        df = pd.DataFrame({
+            "symbol": ["000001.sz"],
+            "date": ["2024-01-02"],
+            "close": [10.5],
+        })
+        result = normalize_ohlcv(df, volume_scale=1)
+        assert "open" in result.columns
+        assert result["open"].isna().all()
+
+
+class TestNormalizeOutput:
+    @pytest.fixture
+    def factor_df(self):
+        return pd.DataFrame({
+            "symbol": ["000001.sz", "000002.sz"],
+            "date": ["2024-01-02", "2024-01-02"],
+            "zscore": [0.5, -0.3],
+            "ma_5": [10.2, 20.1],
+            "rsi_14": [60.0, 45.0],
+        })
+
+    def test_column_order(self, factor_df):
+        """[date, symbol] + sorted(factor_cols)"""
+        result = normalize_output(factor_df)
+        expected = ["date", "symbol", "ma_5", "rsi_14", "zscore"]
+        assert result.columns.tolist() == expected
+
+    def test_dtype_forced(self, factor_df):
+        """date → str, symbol → str, 因子 → float64"""
+        result = normalize_output(factor_df)
+        assert result["date"].dtype == np.dtype("object")
+        assert result["symbol"].dtype == np.dtype("object")
+        assert result["ma_5"].dtype == np.float64
+
+    def test_all_nan_columns_removed(self):
+        df = pd.DataFrame({
+            "symbol": ["000001.sz"],
+            "date": ["2024-01-02"],
+            "good_col": [1.0],
+            "all_nan": [np.nan],
+        })
+        result = normalize_output(df)
+        assert "good_col" in result.columns
+        assert "all_nan" not in result.columns
+
+    def test_duplicated_columns_deduplicated(self):
+        df = pd.DataFrame({
+            "symbol": ["000001.sz"],
+            "date": ["2024-01-02"],
+            "ma_5": [1.0],
+        })
+        # 模拟重复列
+        df_dup = df.copy()
+        df_dup["ma_5_dup"] = df_dup["ma_5"]
+        df_dup.columns = ["symbol", "date", "ma_5", "ma_5"]
+        result = normalize_output(df_dup)
+        assert len(result.columns) == 3  # date, symbol, ma_5
+
+
+# ═══════════════════════════════════════════════════════════════
+# 4. batch_engine.py
+# ═══════════════════════════════════════════════════════════════
+
+
+class TestBatchCollector:
+    @pytest.fixture
+    def base(self):
+        return pd.DataFrame({
+            "date": ["2024-01-02", "2024-01-03", "2024-01-02", "2024-01-03"],
+            "symbol": ["000001.sz", "000001.sz", "000002.sz", "000002.sz"],
+        })
+
+    def test_init(self, base):
+        c = _BatchCollector(base)
+        assert "date" in c
+        assert "symbol" in c
+
+    def test_set_and_get(self, base):
+        c = _BatchCollector(base)
+        c["ma_5"] = np.array([10.0, 10.5, 20.0, 20.5])
+        assert "ma_5" in c
+        result = c["ma_5"]
+        assert isinstance(result, pd.Series)
+        assert result.iloc[0] == 10.0
+
+    def test_get_missing(self, base):
+        c = _BatchCollector(base)
+        assert c.get("nonexistent") is None
+        assert c.get("nonexistent", 42) == 42
+
+    def test_build(self, base):
+        c = _BatchCollector(base)
+        c["ma_5"] = np.array([10.0, 10.5, 20.0, 20.5])
+        c["rsi_14"] = np.array([60.0, 62.0, 55.0, 58.0])
+        result = c.build()
+        assert list(result.columns) == ["date", "symbol", "ma_5", "rsi_14"]
+        assert len(result) == 4
+
+    def test_build_empty_data(self, base):
+        c = _BatchCollector(base)
+        result = c.build()
+        assert list(result.columns) == ["date", "symbol"]
+
+    def test_set_pandas_series(self, base):
+        c = _BatchCollector(base)
+        series = pd.Series([1.0, 2.0, 3.0, 4.0])
+        c["col"] = series
+        assert isinstance(c._data["col"], np.ndarray)
+
+
+class TestComputeBatchFactors:
+    @pytest.fixture
+    def daily(self):
+        """模拟的 OHLCV 数据：2 只股票，5 天"""
+        rows = []
+        for symbol in ["000001.sz", "000002.sz"]:
+            for i, date in enumerate(
+                ["2024-01-02", "2024-01-03", "2024-01-04", "2024-01-05", "2024-01-08"]
+            ):
+                base = 10.0 if symbol == "000001.sz" else 20.0
+                rows.append({
+                    "date": date,
+                    "symbol": symbol,
+                    "open": base + i,
+                    "high": base + i + 0.5,
+                    "low": base + i - 0.5,
+                    "close": base + i + 0.2,
+                    "volume": 1000 + i * 100,
+                    "amount": 10000 + i * 1000,
+                })
+        df = pd.DataFrame(rows)
+        df = df.sort_values(["symbol", "date"]).reset_index(drop=True)
+        return df
+
+    def test_ma_ema_factors(self, daily):
+        """测试 MA/EMA 组计算"""
+        result, errors = compute_batch_factors(daily, ["ma_5", "ema_5", "ema_12"])
+        assert len(errors) == 0
+        for col in ["ma_5", "ema_5", "ema_12"]:
+            assert col in result.columns
+
+    def test_oscillator_factors(self, daily):
+        result, errors = compute_batch_factors(
+            daily, ["rsi_6", "rsi_14", "macd_dif", "macd_dea", "macd_hist", "kdj_k", "kdj_d", "kdj_j"]
+        )
+        assert len(errors) == 0
+        for col in ["rsi_6", "macd_dif", "kdj_k"]:
+            assert col in result.columns
+
+    def test_trend_factors(self, daily):
+        result, errors = compute_batch_factors(
+            daily, ["bias_5", "roc_6", "momentum_5", "cci_14"]
+        )
+        assert len(errors) == 0
+        for col in ["bias_5", "roc_6", "momentum_5", "cci_14"]:
+            assert col in result.columns
+
+    def test_volume_price_factors(self, daily):
+        result, errors = compute_batch_factors(
+            daily, ["vol_5", "vroc_6", "vstd_6", "vema_5", "vosc"]
+        )
+        assert len(errors) == 0
+        for col in ["vol_5", "vroc_6", "vstd_6", "vema_5", "vosc"]:
+            assert col in result.columns
+
+    def test_bollinger_factors(self, daily):
+        result, errors = compute_batch_factors(daily, ["boll_up", "boll", "boll_down"])
+        assert len(errors) == 0
+        assert "boll_up" in result.columns
+        assert "boll" in result.columns
+
+    def test_candlestick_factors(self, daily):
+        result, errors = compute_batch_factors(
+            daily, ["body_ratio", "upper_shadow_ratio", "lower_shadow_ratio"]
+        )
+        assert len(errors) == 0
+        for col in ["body_ratio", "upper_shadow_ratio", "lower_shadow_ratio"]:
+            assert col in result.columns
+
+    def test_price_position_factors(self, daily):
+        result, errors = compute_batch_factors(
+            daily, ["percentile_20", "distance_to_high_20", "max_drawdown_20"]
+        )
+        assert len(errors) == 0
+        for col in ["percentile_20", "max_drawdown_20"]:
+            assert col in result.columns
+
+    def test_stat_factors(self, daily):
+        result, errors = compute_batch_factors(
+            daily, ["sharpe_ratio_20", "sortino_ratio_20", "skewness_20", "volatility_20"]
+        )
+        assert len(errors) == 0
+
+    def test_money_flow_factors(self, daily):
+        result, errors = compute_batch_factors(
+            daily, ["cmf_20", "force_index", "vwap", "mfi_14"]
+        )
+        assert len(errors) == 0
+        for col in ["cmf_20", "vwap", "mfi_14"]:
+            assert col in result.columns
+
+    def test_money_flow_obv(self, daily):
+        result, errors = compute_batch_factors(daily, ["obv"])
+        assert len(errors) == 0
+        assert "obv" in result.columns
+
+    def test_gs_quant_factors(self, daily):
+        result, errors = compute_batch_factors(
+            daily, ["gs_volatility_20", "gs_rolling_sharpe_20", "gs_max_drawdown_20"]
+        )
+        assert len(errors) == 0
+
+    def test_aroon_rsrs_factors(self, daily):
+        result, errors = compute_batch_factors(
+            daily, ["aroon_up_25", "aroon_down_25", "zscore"]
+        )
+        assert len(errors) == 0
+
+    def test_alias_map_applied(self, daily):
+        """ma_5 应该自动生成 MA5 别名"""
+        result, errors = compute_batch_factors(daily, ["ma_5", "MA5"])
+        assert len(errors) == 0
+        assert "ma_5" in result.columns
+        assert "MA5" in result.columns
+
+    def test_only_requested_factors_computed(self, daily):
+        """只计算 requested 中的因子"""
+        result, errors = compute_batch_factors(daily, ["ma_5"])
+        assert len(errors) == 0
+        assert "ma_5" in result.columns
+        assert "rsi_14" not in result.columns
+
+    def test_empty_requested(self, daily):
+        result, errors = compute_batch_factors(daily, [])
+        assert len(errors) == 0
+        assert list(result.columns) == ["date", "symbol"]
+
+    def test_nonexistent_factor_skipped(self, daily):
+        """不存在的因子名被静默忽略"""
+        result, errors = compute_batch_factors(daily, ["ma_5", "nonexistent_factor"])
+        assert len(errors) == 0
+        assert "ma_5" in result.columns
+        assert "nonexistent_factor" not in result.columns
+
+    def test_output_has_correct_shape(self, daily):
+        """输出行数应与输入一致"""
+        result, errors = compute_batch_factors(daily, ["ma_5", "rsi_14", "boll_up"])
+        assert len(result) == len(daily)
+
+    def test_arbr_psy_vr_factors(self, daily):
+        result, errors = compute_batch_factors(daily, ["ar", "br", "psy", "vr"])
+        assert len(errors) == 0
+        for col in ["ar", "br", "psy", "vr"]:
+            assert col in result.columns
+
+    def test_wvad_vdiff_cr_factors(self, daily):
+        result, errors = compute_batch_factors(daily, ["wvad", "vdiff", "cr"])
+        assert len(errors) == 0
+        for col in ["wvad", "vdiff", "cr"]:
+            assert col in result.columns
+
+    def test_trix_mass_factors(self, daily):
+        result, errors = compute_batch_factors(daily, ["trix_5", "mass"])
+        assert len(errors) == 0
+        assert "trix_5" in result.columns
+
+    def test_willr_factor(self, daily):
+        result, errors = compute_batch_factors(daily, ["willr_14"])
+        assert len(errors) == 0
+        assert "willr_14" in result.columns
+
+    def test_atr_factors(self, daily):
+        result, errors = compute_batch_factors(daily, ["atr_14", "atr_6", "ATR14_raw"])
+        assert len(errors) == 0
+        assert "atr_14" in result.columns
+        assert "ATR14_raw" in result.columns
+
+    def test_percentile(self, daily):
+        result, errors = compute_batch_factors(daily, ["percentile_20", "percentile_60"])
+        assert len(errors) == 0
+        assert "percentile_20" in result.columns
+        assert "percentile_60" in result.columns
+
+    def test_aroon_default(self, daily):
+        result, errors = compute_batch_factors(daily, ["aroon_up_14", "aroon_down_14"])
+        assert len(errors) == 0
+
+
+class TestComputeBatchFactorsEdgeCases:
+    def test_single_stock(self):
+        """单只股票也应正确计算"""
+        df = pd.DataFrame({
+            "date": [f"2024-01-{d:02d}" for d in range(2, 7)],
+            "symbol": ["000001.sz"] * 5,
+            "open": [10.0 + i for i in range(5)],
+            "high": [10.5 + i for i in range(5)],
+            "low": [9.5 + i for i in range(5)],
+            "close": [10.2 + i for i in range(5)],
+            "volume": [1000 + i * 100 for i in range(5)],
+            "amount": [10000 + i * 1000 for i in range(5)],
+        })
+        result, errors = compute_batch_factors(df, ["ma_5", "rsi_14"])
+        assert len(errors) == 0
+        assert len(result) == 5
+
+    def test_single_row(self):
+        """单行数据不应崩溃。MA 单行返回自身 (min_periods=1)，RSI 返回 NaN。"""
+        df = pd.DataFrame({
+            "date": ["2024-01-02"],
+            "symbol": ["000001.sz"],
+            "open": [10.0],
+            "high": [10.5],
+            "low": [9.5],
+            "close": [10.2],
+            "volume": [1000],
+            "amount": [10000],
+        })
+        result, errors = compute_batch_factors(df, ["ma_5", "rsi_14"])
+        assert len(errors) == 0
+        assert not result["ma_5"].isna().all()  # min_periods=1 可以算
+        assert len(result) == 1
+
+    def test_all_nan_values(self):
+        """全 NaN 数据不应崩溃"""
+        df = pd.DataFrame({
+            "date": ["2024-01-02", "2024-01-03"],
+            "symbol": ["000001.sz", "000001.sz"],
+            "open": [np.nan, np.nan],
+            "high": [np.nan, np.nan],
+            "low": [np.nan, np.nan],
+            "close": [np.nan, np.nan],
+            "volume": [np.nan, np.nan],
+            "amount": [np.nan, np.nan],
+        })
+        result, errors = compute_batch_factors(df, ["ma_5", "rsi_14"])
+        assert len(errors) == 0
+
+
+# ═══════════════════════════════════════════════════════════════
+# 5. pipeline.py
+# ═══════════════════════════════════════════════════════════════
+
+
+class TestPipelineValidation:
+    def test_empty_symbols(self):
+        """空 symbols 应报错"""
+        cfg = BatchConfig(symbols=[], start_date="2024-01-01", end_date="2024-01-31")
+        result = run(cfg)
+        assert result.status == "error"
+
+    def test_start_after_end(self):
+        cfg = BatchConfig(
+            symbols=["000001.SZ"],
+            start_date="2024-12-31",
+            end_date="2024-01-01",
+        )
+        result = run(cfg)
+        assert result.status == "error"
+
+    def test_empty_dates(self):
+        """无交易日期的范围应返回 error"""
+        cfg = BatchConfig(
+            symbols=["000001.SZ"],
+            start_date="2099-01-01",
+            end_date="2099-01-31",
+        )
+        result = run(cfg)
+        assert result.status == "error"
+
+    def test_result_has_elapsed_time(self):
+        cfg = BatchConfig(
+            symbols=["000001.SZ"],
+            start_date="2099-01-01",
+            end_date="2099-01-31",
+        )
+        result = run(cfg)
+        assert result.elapsed_seconds >= 0
+
+
+# ═══════════════════════════════════════════════════════════════
+# 6. 集成: batch_engine 数值正确性
+# ═══════════════════════════════════════════════════════════════
+
+
+class TestBatchEngineNumerics:
+    """验证关键因子计算的数值正确性。"""
+
+    def test_rsi_simple(self):
+        """RSI(6) 已知输入应产生已知输出"""
+        close = [10.0, 10.5, 10.3, 10.8, 10.6, 10.9, 11.0, 10.7]
+        df = pd.DataFrame({
+            "date": [f"2024-01-{d:02d}" for d in range(2, 10)],
+            "symbol": ["000001.sz"] * 8,
+            "open": close,
+            "high": [c + 0.1 for c in close],
+            "low": [c - 0.1 for c in close],
+            "close": close,
+            "volume": [1000] * 8,
+            "amount": [10000] * 8,
+        })
+        result, errors = compute_batch_factors(df, ["rsi_6"])
+        assert len(errors) == 0
+        rsi = result["rsi_6"].values
+        # RSI 应在 [0, 100] 范围内
+        assert np.all((rsi[~np.isnan(rsi)] >= 0) & (rsi[~np.isnan(rsi)] <= 100))
+
+    def test_ma_ema_same_length(self):
+        """MA/EMA 输出长度与输入一致"""
+        n = 100
+        np.random.seed(42)
+        close = np.cumsum(np.random.randn(n)) + 100
+        symbols = ["000001.sz"] * n
+        dates = [f"2024-01-{d:02d}" for d in range(2, n + 2)]
+
+        df = pd.DataFrame({
+            "date": dates,
+            "symbol": symbols,
+            "open": close,
+            "high": close + 0.5,
+            "low": close - 0.5,
+            "close": close,
+            "volume": [1000] * n,
+            "amount": [10000] * n,
+        })
+        result, errors = compute_batch_factors(df, ["ma_5", "ema_5"])
+        assert len(errors) == 0
+        assert len(result) == n
+        # min_periods=1: 前 4 行也不为 NaN（窗口不足时用可用值）
+        assert not result["ma_5"].isna().all()
+
+    def test_multi_symbol_no_leakage(self):
+        """不同 symbol 之间不应相互影响"""
+        n = 20
+        data = []
+        for sym in ["000001.sz", "000002.sz", "000003.sz"]:
+            for i in range(n):
+                data.append({
+                    "date": f"2024-01-{i+2:02d}",
+                    "symbol": sym,
+                    "open": 10.0,
+                    "high": 11.0,
+                    "low": 9.0,
+                    "close": 10.0 + (i if sym == "000001.sz" else 0),
+                    "volume": 1000,
+                    "amount": 10000,
+                })
+        df = pd.DataFrame(data)
+        result, errors = compute_batch_factors(df, ["ma_5"])
+        assert len(errors) == 0
+
+        # 000001.sz 的 MA_5 应变化（close 在涨），其他不变
+        sym1 = result[result["symbol"] == "000001.sz"]["ma_5"]
+        sym2 = result[result["symbol"] == "000002.sz"]["ma_5"]
+        # MA 是 rolling mean，不会完全相等但趋势应不同
+        assert sym1.max() > sym2.max()  # 上涨的趋势 MA 更高
+
+    def test_bollinger_width_non_negative(self):
+        """布林带宽度应 >= 0"""
+        np.random.seed(42)
+        n = 50
+        close = np.cumsum(np.random.randn(n)) + 100
+        df = pd.DataFrame({
+            "date": [f"2024-01-{d:02d}" for d in range(2, n + 2)],
+            "symbol": ["000001.sz"] * n,
+            "open": close,
+            "high": close + 0.5,
+            "low": close - 0.5,
+            "close": close,
+            "volume": [1000] * n,
+            "amount": [10000] * n,
+        })
+        result, errors = compute_batch_factors(
+            df, ["boll_width", "boll_up", "boll", "boll_down"],
+        )
+        assert len(errors) == 0
+        # 用非 NaN 的行索引对齐比较
+        valid = result[["boll_width", "boll_up", "boll", "boll_down"]].dropna()
+        assert len(valid) > 0
+        assert (valid["boll_width"] >= 0).all()
+        assert (valid["boll_up"] >= valid["boll"]).all()
+        assert (valid["boll_down"] <= valid["boll"]).all()

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
 
 
 @dataclass
@@ -21,7 +20,7 @@ class BatchConfig:
     data_dir: str | None = None  # OHLCV 目录, 默认 MARKET_DATA_DIR
     output_dir: str | None = None  # 因子输出目录, 默认 FACTOR_CACHE_DIR
     adjust: str = "qfq"  # 复权类型
-    lookback_days: int = 365  # 回溯天数
+    lookback_days: int = 250  # 回溯交易日数
     workers: int = 4  # Path B 并发度 (ThreadPool)
     force: bool = False  # 覆盖已有
     postprocess: dict | None = None  # {"winsorize": True, "neutralize": True, ...}

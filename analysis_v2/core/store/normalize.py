@@ -130,6 +130,15 @@ def normalize_for_storage(
     # 2. 列名小写化 + 去首尾空格
     result.columns = result.columns.str.lower().str.strip()
 
+    # 2a. 去重小写化后重复的列名（如 talib_AD / talib_ad、VOL5 / vol5），保留首个
+    if result.columns.duplicated().any():
+        _dupes = result.columns[result.columns.duplicated()].unique().tolist()
+        logger.warning(
+            "Dropping %d duplicate column(s) after lowercasing: %s",
+            len(_dupes), _dupes[:5],
+        )
+        result = result.loc[:, ~result.columns.duplicated(keep="first")]
+
     # 2b. 字段别名统一：不同 adapter 的命名差异 → canonical 名称
     for src, tgt in _FIELD_ALIASES.items():
         if src in result.columns and tgt not in result.columns:
@@ -201,6 +210,10 @@ def compat_after_read(
 
     # 2. 列名小写化
     result.columns = result.columns.str.lower().str.strip()
+
+    # 2a. 去重小写化后重复的列名，保留首个
+    if result.columns.duplicated().any():
+        result = result.loc[:, ~result.columns.duplicated(keep="first")]
 
     # 3. symbol 列标准化
     result = _normalize_symbol_column(result)

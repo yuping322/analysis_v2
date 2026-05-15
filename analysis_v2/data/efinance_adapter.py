@@ -48,30 +48,6 @@ class EFinanceDataSource(AbstractDataSource):
         except ImportError:
             return False
 
-    def _normalize_symbol(self, symbol: str) -> str:
-        code = symbol
-        if "." in code:
-            code = code.split(".")[0]
-        return code
-
-    def _set_datetime_index(
-        self, df: pd.DataFrame, date_col: str = "date"
-    ) -> pd.DataFrame:
-        if df is None or df.empty:
-            return pd.DataFrame()
-        df = df.copy()
-        if date_col in df.columns:
-            df[date_col] = pd.to_datetime(df[date_col])
-            df = df.set_index(date_col)
-        df.index = pd.DatetimeIndex(df.index)
-        return df.sort_index()
-
-    def _to_numeric_cols(self, df: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
-        for col in cols:
-            if col in df.columns:
-                df[col] = pd.to_numeric(df[col], errors="coerce")
-        return df
-
     # ==================== 1. 行情数据 ====================
 
     def get_stock_daily(

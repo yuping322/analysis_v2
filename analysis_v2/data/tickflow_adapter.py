@@ -199,12 +199,6 @@ class TickFlowDataSource(AbstractDataSource):
                 "TickFlow SDK 未安装或不可用，请运行: pip install tickflow"
             )
 
-    def _normalize_symbol(self, symbol: str) -> str:
-        """标准化股票代码：去掉交易所后缀，只保留数字部分"""
-        if "." in symbol:
-            return symbol.split(".", maxsplit=1)[0]
-        return symbol
-
     def _to_tickflow_symbol(self, symbol: str, is_index: bool = False) -> str:
         """转换为 TickFlow 格式的 symbol
 
@@ -223,26 +217,6 @@ class TickFlowDataSource(AbstractDataSource):
                 return f"{code}.SZ"
             return _symbol_to_tickflow(symbol)
         return _symbol_to_tickflow(symbol)
-
-    def _set_datetime_index(
-        self, df: pd.DataFrame, date_col: str = "date"
-    ) -> pd.DataFrame:
-        """将指定日期列设为 DatetimeIndex"""
-        if df is None or df.empty:
-            return pd.DataFrame()
-        df = df.copy()
-        if date_col in df.columns:
-            df[date_col] = pd.to_datetime(df[date_col])
-            df = df.set_index(date_col)
-        df.index = pd.DatetimeIndex(df.index)
-        return df.sort_index()
-
-    def _to_numeric_cols(self, df: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
-        """将指定列转换为数值类型"""
-        for col in cols:
-            if col in df.columns:
-                df[col] = pd.to_numeric(df[col], errors="coerce")
-        return df
 
     def _adjust_to_tickflow(self, adjust: AdjustType) -> str:
         """将内部复权类型映射到 TickFlow 复权类型"""
