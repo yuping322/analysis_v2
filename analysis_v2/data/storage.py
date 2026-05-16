@@ -122,6 +122,14 @@ def _index_code_variants(code: str) -> list[str]:
     return [code, f"{code}.SH", f"{code}.SZ"]
 
 
+def _etf_code_variants(code: str) -> list[str]:
+    """Return all possible formats of an ETF code for matching.
+
+    ETF codes follow the same format as index codes.
+    """
+    return _index_code_variants(code)
+
+
 def _set_date_index(df: pd.DataFrame, col: str = "date") -> pd.DataFrame:
     """Normalize to DatetimeIndex."""
     if df.empty or col not in df.columns:
@@ -740,8 +748,83 @@ class StorageDataSource(AbstractDataSource):
         symbol: str,
         start_date: str | None = None,
         end_date: str | None = None,
+        count: int | None = None,
     ) -> pd.DataFrame:
-        raise NotImplementedError("ETF data not stored yet")
+        import datetime as dt
+
+        etf_codes = _etf_code_variants(symbol)
+
+        if start_date is not None and not isinstance(start_date, str):
+            start_date = pd.Timestamp(start_date).strftime("%Y-%m-%d")
+        if end_date is not None and not isinstance(end_date, str):
+            end_date = pd.Timestamp(end_date).strftime("%Y-%m-%d")
+
+        base = str(self._manager.base_dir / "daily" / "etf_hist")
+        end = end_date or "2099-12-31"
+
+        if count and not start_date:
+            end_dt = (
+                dt.datetime.strptime(str(end_date), "%Y-%m-%d")
+                if end_date
+                else dt.date.today()
+            )
+            start_dt = end_dt - dt.timedelta(days=int(count * 1.5) + 60)
+            start = start_dt.strftime("%Y-%m-%d")
+        else:
+            start = start_date or "1900-01-01"
+
+        start = str(start) if not isinstance(start, str) else start
+        end = str(end) if not isinstance(end, str) else end
+
+        all_dirs = sorted(glob.glob(os.path.join(base, "date=*")))
+        date_parts = []
+        prefix = "date="
+        for d in all_dirs:
+            dn = os.path.basename(d)
+            dt_str = dn[len(prefix):]
+            if len(dt_str) == 10 and start <= dt_str <= end:
+                date_parts.append(dt_str)
+
+        if not date_parts:
+            return pd.DataFrame()
+
+        for code in etf_codes:
+            frames = []
+            for dt_str in date_parts:
+                part_dir = os.path.join(base, f"date={dt_str}")
+                parq = sorted(glob.glob(os.path.join(part_dir, "*.parquet")))
+                if not parq:
+                    continue
+                seg = pd.read_parquet(
+                    parq[0],
+                    columns=[
+                        "etf_code",
+                        "date",
+                        "open",
+                        "high",
+                        "low",
+                        "close",
+                        "volume",
+                        "amount",
+                    ],
+                )
+                m = seg["etf_code"].isin(etf_codes)
+                if not m.any():
+                    continue
+                frames.append(seg[m])
+            if not frames:
+                continue
+            df = pd.concat(frames, ignore_index=True)
+            df["date"] = pd.to_datetime(df["date"])
+            df = df.sort_values("date").drop_duplicates(subset="date", keep="last")
+            if count and len(df) > count:
+                df = df.tail(count)
+            df = df.set_index(pd.to_datetime(df["date"]))
+            if "date" in df.columns:
+                df = df.drop(columns=["date"])
+            return df
+
+        return pd.DataFrame()
 
     def get_fund_nav(
         self,

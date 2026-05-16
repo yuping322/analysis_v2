@@ -147,7 +147,6 @@ class PledgeRiskScoreFactor(FactorBase):
             if df is None or df.empty or "total_pledge_ratio" not in df.columns:
                 return pd.Series(dtype=float)
 
-
             pledge = df["total_pledge_ratio"]
             if "announce_date" in df.columns:
                 pledge.index = pd.to_datetime(df["announce_date"])
@@ -167,7 +166,7 @@ class RestrictedUnlockImpactFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         try:
-            df = self.data_source.get_restricted_release()
+            df = self.data_source.get_restricted_release(symbol)
             if df is None or df.empty or "symbol" not in df.columns:
                 return pd.Series(dtype=float)
             df = df[df["symbol"] == symbol]
@@ -176,7 +175,11 @@ class RestrictedUnlockImpactFactor(FactorBase):
             val = df.set_index("release_date")["release_market_value"]
             try:
                 val_df = self.data_source.get_valuation(symbol, end_date=end_date)
-                if val_df is not None and not val_df.empty and "circulating_market_cap" in val_df.columns:
+                if (
+                    val_df is not None
+                    and not val_df.empty
+                    and "circulating_market_cap" in val_df.columns
+                ):
                     circ_cap = val_df["circulating_market_cap"].iloc[-1]
                     if circ_cap > 0:
                         val = val / circ_cap
@@ -201,9 +204,13 @@ class PerformanceSurpriseFactor(FactorBase):
             if df is None or df.empty:
                 return pd.Series(dtype=float)
 
-
-            if "change_ratio_lower" in df.columns and "change_ratio_upper" in df.columns:
-                df["_surprise"] = (df["change_ratio_upper"] + df["change_ratio_lower"]) / 2
+            if (
+                "change_ratio_lower" in df.columns
+                and "change_ratio_upper" in df.columns
+            ):
+                df["_surprise"] = (
+                    df["change_ratio_upper"] + df["change_ratio_lower"]
+                ) / 2
                 if "announce_date" in df.columns:
                     df["announce_date"] = pd.to_datetime(df["announce_date"])
                     result = df.set_index("announce_date")["_surprise"]
@@ -227,14 +234,17 @@ class RepurchaseIntensityFactor(FactorBase):
             if df is None or df.empty:
                 return pd.Series(dtype=float)
 
-
             if "repurchase_amount" in df.columns:
                 amount = df["repurchase_amount"]
                 if "announce_date" in df.columns:
                     amount.index = pd.to_datetime(df["announce_date"])
                 try:
                     val_df = self.data_source.get_valuation(symbol, end_date=end_date)
-                    if val_df is not None and not val_df.empty and "circulating_market_cap" in val_df.columns:
+                    if (
+                        val_df is not None
+                        and not val_df.empty
+                        and "circulating_market_cap" in val_df.columns
+                    ):
                         circ_cap = val_df["circulating_market_cap"].iloc[-1]
                         if circ_cap > 0:
                             amount = amount / circ_cap
@@ -255,11 +265,17 @@ class AuditOpinionScoreFactor(FactorBase):
     error_policy = "tolerant"
 
     _OPINION_MAP = {
-        "标准无保留意见": 1.0, "标准无保留": 1.0,
-        "无保留意见": 1.0, "无保留": 1.0,
-        "保留意见": 0.0, "保留": 0.0,
-        "否定意见": -1.0, "否定": -1.0,
-        "无法表示意见": -1.0, "无法表示": -1.0, "拒绝表示": -1.0,
+        "标准无保留意见": 1.0,
+        "标准无保留": 1.0,
+        "无保留意见": 1.0,
+        "无保留": 1.0,
+        "保留意见": 0.0,
+        "保留": 0.0,
+        "否定意见": -1.0,
+        "否定": -1.0,
+        "无法表示意见": -1.0,
+        "无法表示": -1.0,
+        "拒绝表示": -1.0,
     }
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -268,7 +284,6 @@ class AuditOpinionScoreFactor(FactorBase):
             if df is None or df.empty or "opinion_type" not in df.columns:
                 return pd.Series(dtype=float)
 
-
             df["_score"] = df["opinion_type"].map(self._OPINION_MAP).fillna(0.0)
             if "report_date" in df.columns:
                 result = df.set_index("report_date")["_score"]
@@ -276,5 +291,3 @@ class AuditOpinionScoreFactor(FactorBase):
             return pd.Series(dtype=float)
         except Exception:
             return pd.Series(dtype=float)
-
-

@@ -678,7 +678,7 @@ class ShiborBetaFactor(FactorBase):
             return pd.Series(dtype=float)
         stock_ret = stock_df["close"].pct_change(fill_method=None)
 
-        macro_df = self.data_source.get_macro_indicator("shibor")
+        macro_df = self.data_source.get_macro_indicator(indicator_type="shibor")
         if macro_df.empty:
             return pd.Series(dtype=float)
         shibor_change = macro_df["shibor"].diff()

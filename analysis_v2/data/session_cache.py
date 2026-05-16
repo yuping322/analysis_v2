@@ -161,7 +161,9 @@ class SessionDataSource:
         self._macro_cache: dict[str, pd.DataFrame] = {}
         self._industry: dict[str, dict] = {}
         self._ttm_cache: dict[str, dict[str, pd.DataFrame]] = {}
-        self._cache_stats: defaultdict[str, defaultdict[str, int]] = defaultdict(lambda: defaultdict(int))
+        self._cache_stats: defaultdict[str, defaultdict[str, int]] = defaultdict(
+            lambda: defaultdict(int)
+        )
         self._end_date = end_date
 
         # Clear financial compute cache from previous session
@@ -214,9 +216,7 @@ class SessionDataSource:
 
         self._pre_normalize_financial()
 
-        self._raw_method_map = {
-            m: t.name for m, t in build_method_table_map().items()
-        }
+        self._raw_method_map = {m: t.name for m, t in build_method_table_map().items()}
         # 预填充缓存字典（即使预加载为空，_reader 也能懒缓存 DuckDB 结果）
         for table_name in self._raw_method_map.values():
             self._raw_cache.setdefault(table_name, {})
@@ -441,6 +441,7 @@ class SessionDataSource:
                 "daily",
                 "quarterly",
                 "event",
+                "meta",
             ):
                 continue
             if t.session_cache_enabled:
@@ -499,9 +500,7 @@ class SessionDataSource:
                         )
                     if name.startswith("financial_"):
                         processed = processed.sort_index()
-                        numeric_cols = processed.select_dtypes(
-                            include="number"
-                        ).columns
+                        numeric_cols = processed.select_dtypes(include="number").columns
                         if len(numeric_cols) > 0:
                             processed[numeric_cols] = processed[numeric_cols].ffill()
                         if name == "financial_balance":
@@ -527,7 +526,9 @@ class SessionDataSource:
                     self._raw_cache[name][sym] = pd.DataFrame()
             logger.info(
                 "  %s cached: %d symbols (+%d empty fill)",
-                name, cached_count, len(symbols) - cached_count,
+                name,
+                cached_count,
+                len(symbols) - cached_count,
             )
 
     def _preload_macro_data(self):
@@ -554,7 +555,9 @@ class SessionDataSource:
             return None
 
         with ThreadPoolExecutor(max_workers=8) as ex:
-            futures = {ex.submit(_load_one, name): name for name in _KNOWN_MACRO_NO_SYMBOL}
+            futures = {
+                ex.submit(_load_one, name): name for name in _KNOWN_MACRO_NO_SYMBOL
+            }
             for fut in as_completed(futures):
                 result = fut.result()
                 if result is not None:
@@ -599,9 +602,7 @@ class SessionDataSource:
                         norm_cache[raw_key] = normalized
                 except Exception:
                     pass
-        logger.info(
-            "Financial data pre-normalized: income/balance/cashflow"
-        )
+        logger.info("Financial data pre-normalized: income/balance/cashflow")
 
     # ── 首次 miss → batch 加载 ──────────────────────────────────────
 
@@ -642,7 +643,9 @@ class SessionDataSource:
 
         logger.info(
             "Batch loading %s: %d uncached symbols (first miss: %s)",
-            raw_table, len(uncached), symbol,
+            raw_table,
+            len(uncached),
+            symbol,
         )
         try:
             df = self._engine.batch_load(
@@ -675,7 +678,9 @@ class SessionDataSource:
 
             logger.info(
                 "Batch-loaded %s: %d/%d symbols cached",
-                raw_table, len(uncached), len(self._symbols),
+                raw_table,
+                len(uncached),
+                len(self._symbols),
             )
             return _slice_by_date(
                 cache_dict.get(str(symbol).lower()), start_date, end_date
@@ -789,7 +794,12 @@ class SessionDataSource:
     # ── raw 数据缓存读取 ─────────────────────────────────────────────
 
     def _process_financial_cache_hit(
-        self, df, table, symbol_key, period, columns=None,
+        self,
+        df,
+        table,
+        symbol_key,
+        period,
+        columns=None,
     ):
         """处理 get_financial 缓存命中后的 TTM / 列选择逻辑。"""
         if df.empty:
@@ -802,10 +812,21 @@ class SessionDataSource:
                 return ttm_cached[columns] if columns else ttm_cached
             df = df.copy()
             flow_cols = {
-                "revenue", "net_profit", "operating_profit", "gross_profit",
-                "operating_revenue", "total_profit", "net_profit_parent",
-                "operating_cost", "sell_expense", "admin_expense", "finance_expense",
-                "cash_from_sale", "cash_from_operate", "invest_loss", "financing_cash",
+                "revenue",
+                "net_profit",
+                "operating_profit",
+                "gross_profit",
+                "operating_revenue",
+                "total_profit",
+                "net_profit_parent",
+                "operating_cost",
+                "sell_expense",
+                "admin_expense",
+                "finance_expense",
+                "cash_from_sale",
+                "cash_from_operate",
+                "invest_loss",
+                "financing_cash",
             }
             for col in df.columns:
                 if col in flow_cols:
@@ -841,7 +862,8 @@ class SessionDataSource:
 
         logger.info(
             "Batch loading financial %s: %d uncached symbols",
-            raw_table, len(uncached),
+            raw_table,
+            len(uncached),
         )
         try:
             df = self._engine.batch_load(
@@ -975,6 +997,7 @@ class SessionDataSource:
             return _reader
 
         if name in _KNOWN_MACRO_NO_SYMBOL:
+
             def _macro_reader(start_date=None, end_date=None, **kwargs):
                 df = self._macro_cache.get(name)
                 if df is not None:
@@ -990,15 +1013,24 @@ class SessionDataSource:
                         elif "date" in result.columns:
                             result = result[result["date"] >= pd.Timestamp(start_date)]
                     return result
-                return getattr(self._ds, name)(
+                result = getattr(self._ds, name)(
                     start_date=start_date, end_date=end_date, **kwargs
                 )
+                if result is not None and not result.empty:
+                    self._macro_cache[name] = result
+                return result
+
             return _macro_reader
 
         try:
             return getattr(self._ds, name)
         except AttributeError:
-            logger.warning("Accessing unknown attribute '%s' on session cache, returning empty", name)
+            logger.warning(
+                "Accessing unknown attribute '%s' on session cache, returning empty",
+                name,
+            )
+
             def _empty(*args, **kwargs):
                 return pd.DataFrame()
+
             return _empty

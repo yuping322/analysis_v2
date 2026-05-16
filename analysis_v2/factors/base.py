@@ -742,7 +742,7 @@ class FactorRegistry:
         else:
             from concurrent.futures import ThreadPoolExecutor, as_completed
 
-            nw = min(n, os.cpu_count() or 8)
+            nw = min(n, 4, os.cpu_count() or 8)
             with ThreadPoolExecutor(max_workers=nw) as ex:
                 fs = [ex.submit(_comp, name) for name in names]
                 for f in as_completed(fs):

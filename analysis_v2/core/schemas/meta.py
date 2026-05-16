@@ -61,6 +61,7 @@ DIVIDEND = CacheTable(
     name="dividend",
     partition_by="ex_date",
     ttl_hours=720,
+    session_cache_enabled=True,
     schema={
         "symbol": "string",
         "ex_date": "date",

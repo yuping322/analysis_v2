@@ -29,6 +29,7 @@ RESTRICTED_RELEASE = CacheTable(
     name="restricted_release",
     partition_by="release_date",
     ttl_hours=720,
+    session_cache_enabled=True,
     schema={
         "symbol": "string",
         "release_date": "date",
@@ -66,6 +67,7 @@ PERFORMANCE_FORECAST = CacheTable(
     name="performance_forecast",
     partition_by="announce_date",
     ttl_hours=720,
+    session_cache_enabled=True,
     schema={
         "symbol": "string",
         "announce_date": "date",
@@ -174,6 +176,7 @@ AUDIT_OPINION = CacheTable(
     name="audit_opinion",
     partition_by="report_date",
     ttl_hours=720,
+    session_cache_enabled=True,
     schema={
         "symbol": "string",
         "report_date": "date",

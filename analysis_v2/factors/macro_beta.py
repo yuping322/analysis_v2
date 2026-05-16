@@ -283,11 +283,6 @@ class LiquidityBetaFactor(MacroSensitivityBase):
         return self._get_daily_price(symbol, end_date=end_date, **kwargs)
 
 
-FactorRegistry.register(
-    "gold_beta", GoldBetaFactor, aliases=["黄金敏感度", "gold_beta"]
-)
-
-
 class OilBetaFactor(MacroSensitivityBase):
     """原油敏感度因子：资产收益率对油价变化的敏感度"""
 
