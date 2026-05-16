@@ -195,6 +195,7 @@ class SessionDataSource:
         self._lookback_start = lookback_start
         self._batch_loading_events: dict[str, threading.Event] = {}
         self._batch_lock = threading.Lock()
+        self._empty_tables: set[str] = set()
 
         # 构建表元信息映射，供 batch 加载用
         self._table_info: dict[str, dict] = {}
@@ -221,6 +222,13 @@ class SessionDataSource:
         for table_name in self._raw_method_map.values():
             self._raw_cache.setdefault(table_name, {})
 
+        # 标记完全空表：预加载后某张表所有 symbol 都是空 DataFrame，后续访问不再触发 loading
+        for table_name, cache_dict in self._raw_cache.items():
+            if cache_dict and all(
+                isinstance(df, pd.DataFrame) and df.empty for df in cache_dict.values()
+            ):
+                self._empty_tables.add(table_name)
+
     def clear(self):
         """Release all cached data to free memory."""
         self._daily.clear()
@@ -246,7 +254,29 @@ class SessionDataSource:
             )
         except Exception as e:
             logger.warning("Failed to preload index daily: %s", e)
-            return
+            df = pd.DataFrame()
+        if df.empty:
+            logger.info(
+                "Index daily empty from DuckDB for %s~%s, trying fallback",
+                lookback_start,
+                end_date,
+            )
+            # 回退：从底层数据源逐指数加载并拼装缓存
+            # A-share 常见基准指数
+            index_codes = ["000300.SH", "000905.SH", "000016.SH", "000688.SH", "399001.SZ"]
+            fallback_dfs = []
+            for ic in index_codes:
+                try:
+                    idf = self._ds.get_index_daily(ic, start_date=lookback_start, end_date=end_date)
+                    if idf is not None and not idf.empty and "close" in idf.columns:
+                        idf = idf[["close"]].copy()
+                        idf["index_code"] = ic.lower()
+                        idf.index.name = None
+                        fallback_dfs.append(idf)
+                except Exception:
+                    continue
+            if fallback_dfs:
+                df = pd.concat(fallback_dfs).reset_index()
         if df.empty:
             return
         df = df.rename(columns={"index_code": "symbol"})
@@ -614,18 +644,36 @@ class SessionDataSource:
         线程安全：使用 _batch_lock + threading.Event 确保只有一个线程
         执行 batch 加载，其余线程等待完成后直接从缓存读取。
         """
+        # 无锁 double-check：可能在等待锁期间另一个线程已加载完成
+        cache_dict = self._raw_cache.get(raw_table, {})
+        cached = cache_dict.get(str(symbol).lower())
+        if cached is not None:
+            return _slice_by_date(cached, start_date, end_date)
+
         with self._batch_lock:
+            # lock 内 double-check：另一个线程已加载完成
+            cache_dict = self._raw_cache.get(raw_table, {})
+            cached = cache_dict.get(str(symbol).lower())
+            if cached is not None:
+                return _slice_by_date(cached, start_date, end_date)
+
             load_event = self._batch_loading_events.get(raw_table)
             if load_event is None:
+                # 当前线程作为 designated loader
                 load_event = threading.Event()
                 self._batch_loading_events[raw_table] = load_event
-
-            if load_event.is_set():
-                # 另一个线程已经加载完成
+            elif not load_event.is_set():
+                # 已有 designated loader，等待其完成
+                self._batch_lock.release()
+                try:
+                    load_event.wait()
+                finally:
+                    self._batch_lock.acquire()
                 cache_dict = self._raw_cache.get(raw_table, {})
                 return _slice_by_date(
                     cache_dict.get(str(symbol).lower()), start_date, end_date
                 )
+            # else: load_event.is_set() → 已加载完成，继续执行后续读取
 
         # 第一个触发此路径的线程是 designated loader
         cache_dict = self._raw_cache.setdefault(raw_table, {})
@@ -840,14 +888,32 @@ class SessionDataSource:
 
     def _batch_load_financial_table(self, raw_table, symbol_key):
         """批量加载单张财务表（首次 miss 时触发）。"""
+        # 无锁 double-check：可能在等待锁期间另一个线程已加载完成
+        cache_dict = self._raw_cache.get(raw_table, {})
+        cached = cache_dict.get(symbol_key)
+        if cached is not None:
+            return cached
+
         with self._batch_lock:
+            # lock 内 double-check：另一个线程已加载完成
+            cache_dict = self._raw_cache.get(raw_table, {})
+            cached = cache_dict.get(symbol_key)
+            if cached is not None:
+                return cached
+
             load_event = self._batch_loading_events.get(raw_table)
             if load_event is None:
                 load_event = threading.Event()
                 self._batch_loading_events[raw_table] = load_event
-
-            if load_event.is_set():
+            elif not load_event.is_set():
+                # 已有 designated loader，等待其完成
+                self._batch_lock.release()
+                try:
+                    load_event.wait()
+                finally:
+                    self._batch_lock.acquire()
                 return self._raw_cache.get(raw_table, {}).get(symbol_key)
+            # else: load_event.is_set() → 已加载完成，继续执行后续读取
 
         cache_dict = self._raw_cache.setdefault(raw_table, {})
         table_info = self._table_info.get(raw_table)
@@ -955,8 +1021,12 @@ class SessionDataSource:
         _map = self.__dict__.get("_raw_method_map")
         raw_table = _map.get(name) if _map else None
         if raw_table:
+            _empty = self.__dict__.get("_empty_tables")
 
             def _reader(symbol=None, start_date=None, end_date=None, **kwargs):
+                if _empty and raw_table in _empty:
+                    self._cache_stats[raw_table]["hit"] += 1
+                    return pd.DataFrame()
                 if symbol:
                     sym_str = str(symbol).lower()
                     cache_dict = self._raw_cache.get(raw_table)

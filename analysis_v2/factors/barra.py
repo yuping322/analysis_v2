@@ -60,6 +60,7 @@ class BetaFactor(FactorBase):
 
     name = "beta"
     category = "barra"
+    min_data_count = 252
     description = "CAPM贝塔（指数加权，半衰期63，窗口252）"
     detail = (
         "数据来源：get_stock_daily（个股日线close），get_index_daily（沪深300指数日线close，默认000300.SH）\n"
@@ -121,6 +122,81 @@ class BetaFactor(FactorBase):
 
         return beta
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        **kwargs,
+    ) -> pd.DataFrame:
+        """向量化批量计算 Beta 因子。
+
+        一次性获取所有股票日线 + 指数日线，用 DataFrame 列运算替代逐标的 for 循环。
+        """
+        # 处理 start_date → count 估算（与基类 compute_batch 一致）
+        start_date_str = kwargs.pop("start_date", None)
+        if start_date_str and "count" not in kwargs:
+            start_dt = pd.Timestamp(start_date_str)
+            end_dt = pd.Timestamp(end_date) if end_date else pd.Timestamp.now()
+            est_days = max(int((end_dt - start_dt).days * 0.7), 252)
+            kwargs["count"] = est_days * 4
+
+        count = kwargs.get("count")
+        window = int(kwargs.get("window", 252))
+        halflife = int(kwargs.get("halflife", 63))
+        index_code = kwargs.get("index_code", "000300.SH")
+
+        need_count = (count + window if count else window + 10) + 20
+
+        # 1. 指数日线 — 只获取一次（原逐标的方式要 913 次）
+        market_df = self.data_source.get_index_daily(
+            index_code, end_date=end_date, count=need_count,
+        )
+        if market_df.empty or "close" not in market_df.columns:
+            return pd.DataFrame()
+        market_ret = market_df["close"].astype(float).pct_change(fill_method=None)
+
+        # 2. 批量获取所有股票日线（返回 dict {symbol: DataFrame}）
+        all_daily = self.data_source.get_stock_daily(
+            symbols, end_date=end_date, count=need_count, adjust="qfq",
+        )
+
+        # 3. 构建收益率 DataFrame（列 = 有足够数据的股票）
+        stock_list = []
+        for sym in symbols:
+            df = all_daily.get(sym)
+            if df is None or df.empty or "close" not in df.columns:
+                continue
+            ret = df["close"].astype(float).pct_change(fill_method=None)
+            common = ret.index.intersection(market_ret.index)
+            if len(common) >= max(window, self.min_data_count):
+                stock_list.append(ret.loc[common].rename(sym))
+
+        if not stock_list:
+            return pd.DataFrame()
+
+        stock_returns = pd.concat(stock_list, axis=1, join="outer")
+        aligned_market = market_ret.reindex(stock_returns.index)
+
+        # 4. 向量化 EWMA beta: cov(r_i, r_m) / var(r_m)
+        covariance = (
+            stock_returns.multiply(aligned_market, axis=0)
+            .ewm(halflife=halflife, ignore_na=True)
+            .mean()
+        )
+        market_variance = (
+            (aligned_market**2)
+            .ewm(halflife=halflife, ignore_na=True)
+            .mean()
+            .replace(0, np.nan)
+        )
+        beta = covariance.div(market_variance, axis=0)
+
+        if count and count > 0:
+            beta = beta.tail(count)
+
+        return beta
+
 
 @FactorRegistry.register("raw_beta", aliases=["RAW_BETA", "raw_beta"])
 class RawBetaFactor(FactorBase):
@@ -128,6 +204,7 @@ class RawBetaFactor(FactorBase):
 
     name = "raw_beta"
     category = "barra"
+    min_data_count = 252
     description = "原始贝塔: 252日简单OLS回归β (不EWM衰减, 对标商业源raw_beta)"
     detail = (
         "数据来源：get_stock_daily（个股日线close），get_index_daily（沪深300指数日线close）\n"
@@ -257,6 +334,7 @@ class ResidualVolatilityFactor(FactorBase):
 
     name = "residual_volatility"
     category = "barra"
+    min_data_count = 252
     description = "残差波动率（0.74*日波动率 + 0.16*累积区间 + 0.10*历史波动率）"
     detail = (
         "数据来源：get_stock_daily（个股日线close/high/low），get_index_daily（市场指数close）\n"
@@ -334,6 +412,98 @@ class ResidualVolatilityFactor(FactorBase):
         residual_vol = residual_vol.iloc[window - 1 :]
 
         if count is not None and count > 0:
+            residual_vol = residual_vol.tail(count)
+
+        return residual_vol
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        **kwargs,
+    ) -> pd.DataFrame:
+        """向量化批量计算残差波动率因子。
+
+        一次性获取所有股票日线 + 指数日线，用 DataFrame 列运算替代逐标的 for 循环。
+        """
+        # 处理 start_date → count 估算
+        start_date_str = kwargs.pop("start_date", None)
+        if start_date_str and "count" not in kwargs:
+            start_dt = pd.Timestamp(start_date_str)
+            end_dt = pd.Timestamp(end_date) if end_date else pd.Timestamp.now()
+            est_days = max(int((end_dt - start_dt).days * 0.7), 252)
+            kwargs["count"] = est_days * 4
+
+        count = kwargs.get("count")
+        window = int(kwargs.get("window", 252))
+        index_code = kwargs.get("index_code", "000300.SH")
+
+        need_count = (count + window if count else window + 10) + 20
+
+        # 1. 指数日线 — 只获取一次
+        market_df = self.data_source.get_index_daily(
+            index_code, end_date=end_date, count=need_count,
+        )
+        if market_df.empty or "close" not in market_df.columns:
+            return pd.DataFrame()
+        market_ret = market_df["close"].astype(float).pct_change(fill_method=None)
+
+        # 2. 批量获取所有股票日线
+        all_daily = self.data_source.get_stock_daily(
+            symbols, end_date=end_date, count=need_count, adjust="qfq",
+        )
+
+        # 3. 构建 close/high/low DataFrame（列 = 有足够数据的股票）
+        close_list = []
+        high_list = []
+        low_list = []
+        for sym in symbols:
+            df = all_daily.get(sym)
+            if df is None or df.empty:
+                continue
+            required_cols = {"close", "high", "low"}
+            if not required_cols.issubset(set(df.columns)):
+                continue
+            ret = df["close"].astype(float).pct_change(fill_method=None)
+            common = ret.index.intersection(market_ret.index)
+            if len(common) < max(window, self.min_data_count):
+                continue
+            close_list.append(df["close"].astype(float).loc[common].rename(sym))
+            high_list.append(df["high"].astype(float).loc[common].rename(sym))
+            low_list.append(df["low"].astype(float).loc[common].rename(sym))
+
+        if not close_list:
+            return pd.DataFrame()
+
+        close_df = pd.concat(close_list, axis=1, join="outer")
+        high_df = pd.concat(high_list, axis=1, join="outer")
+        low_df = pd.concat(low_list, axis=1, join="outer")
+        aligned_market = market_ret.reindex(close_df.index)
+
+        # 4. 向量化计算三个组件
+        returns = close_df.pct_change(fill_method=None)
+        excess_returns = returns.sub(aligned_market, axis=0)
+
+        daily_std = excess_returns.rolling(window).std()
+        cumulative_range = (
+            (high_df - low_df).div(close_df.shift(1))
+            .replace([np.inf, -np.inf], np.nan)
+            .rolling(window)
+            .mean()
+        )
+        historical_sigma = returns.rolling(window).std()
+
+        residual_vol = (
+            0.74 * daily_std
+            + 0.16 * cumulative_range
+            + 0.10 * historical_sigma
+        )
+
+        # 去除前 window-1 个不稳定值
+        residual_vol = residual_vol.iloc[window - 1 :]
+
+        if count and count > 0:
             residual_vol = residual_vol.tail(count)
 
         return residual_vol

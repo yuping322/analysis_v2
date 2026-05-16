@@ -62,13 +62,12 @@ def run(config: BatchConfig) -> BatchResult:
     result = BatchResult()
 
     try:
-        _run_impl(config, result)
+        _run_impl(config, result, start_time)
     except Exception as e:
         logger.exception("Fatal error in pipeline")
         result.status = "error"
         result.errors.append(str(e))
 
-    result.elapsed_seconds = time.time() - start_time
     return result
 
 
@@ -78,13 +77,12 @@ def _run_background(config: BatchConfig) -> BatchResult:
     result.status = "background"
 
     def _bg_worker():
-        start = time.time()
+        start_time = time.time()
         try:
-            _run_impl(config, result)
+            _run_impl(config, result, start_time)
         except Exception as e:
             result.status = "error"
             result.errors.append(str(e))
-        result.elapsed_seconds = time.time() - start
 
     t = threading.Thread(target=_bg_worker, daemon=True)
     t.start()
@@ -92,7 +90,9 @@ def _run_background(config: BatchConfig) -> BatchResult:
     return result
 
 
-def _run_impl(config: BatchConfig, result: BatchResult) -> None:
+def _run_impl(config: BatchConfig, result: BatchResult, start_time: float | None = None) -> None:
+    if start_time is None:
+        start_time = time.time()
     """流水线内部实现。"""
     # ── Phase 0: 初始化 ──
     t0 = time.time()
@@ -232,6 +232,7 @@ def _run_impl(config: BatchConfig, result: BatchResult) -> None:
 
     result.dates_processed = len(processed_dates)
     result.peak_memory_mb = _get_peak_memory_mb()
+    result.elapsed_seconds = time.time() - start_time
     result.status = "ok" if not result.errors else "partial"
     logger.info(
         "Pipeline done: status=%s, %d/%d dates, %d errors in %.1fs",
@@ -305,7 +306,7 @@ def _resolve_trading_day(date: str) -> str:
         if cal is not None and len(cal) > 0:
             last = str(cal[-1].date())
             if last != date:
-                logger.info("%s 非交易日 → %s", date, last)
+                logger.debug("%s 非交易日 → %s", date, last)
             return last
     except Exception:
         pass
@@ -318,16 +319,13 @@ def _resolve_factors(config: BatchConfig) -> list[str]:
     如果 config.factors 未指定，则从 FactorRegistry 获取全量因子。
     如果 config.categories 指定，只保留匹配的因子。
     """
-    if config.factors:
-        factors = list(config.factors)
-    else:
-        from ..factors import FactorRegistry
+    from ..factors import FactorRegistry
 
-        factors = FactorRegistry.list_factors()
-        exclude = set(config.exclude_categories or ())
-        if config.categories:
-            exclude -= set(config.categories)
-        factors = [f for f in factors if _get_category(f) not in exclude]
+    factors = list(config.factors) if config.factors else FactorRegistry.list_factors()
+    exclude = set(config.exclude_categories or ())
+    if config.categories:
+        exclude -= set(config.categories)
+    factors = [f for f in factors if _get_category(f) not in exclude]
 
     if config.categories:
         cat_set = set(config.categories)
@@ -809,10 +807,12 @@ def _phase3_raw_and_expr(
     from ..data.session_cache import SessionDataSource
     from ..data.storage import StorageDataSource
 
-    session_ds = SessionDataSource(
-        StorageDataSource(), config.symbols, end_date=dates[-1],
-    )
-    DataSourceContext.set_data_source(session_ds)
+    current_ds = DataSourceContext.get_data_source()
+    if not isinstance(current_ds, SessionDataSource):
+        session_ds = SessionDataSource(
+            StorageDataSource(), config.symbols, end_date=dates[-1],
+        )
+        DataSourceContext.set_data_source(session_ds)
     # ──────────────────────────────────────────────────────
 
     # 批量展开 raw_ 列

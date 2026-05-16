@@ -293,12 +293,6 @@ class FactorDiscovery:
                 "variance_",
                 "skewness_",
                 "kurtosis_",
-                "vol_",
-                "davol_",
-                "vstd_",
-                "vroc_",
-                "tvma_",
-                "tvstd_",
                 "downside_",
                 "var_",
                 "parkinson_",
@@ -306,7 +300,17 @@ class FactorDiscovery:
             )
         ):
             return "risk"
-        if factor_name.startswith("money_flow_"):
+        if any(
+            factor_name.startswith(p)
+            for p in (
+                "money_flow_",
+                "davol_",
+                "vstd_",
+                "vroc_",
+                "tvma_",
+                "tvstd_",
+            )
+        ):
             return "technical"
         if factor_name.startswith("zscore") or factor_name in (
             "score",
@@ -314,7 +318,7 @@ class FactorDiscovery:
             "factor_momentum",
         ):
             return "composite"
-        if factor_name.endswith("_ratio") or factor_name in (
+        if factor_name in (
             "body_ratio",
             "close_location_value",
             "high_low_ratio",

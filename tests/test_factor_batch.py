@@ -106,9 +106,8 @@ class TestBatchResult:
 class TestBATCH_CATEGORIES:
     def test_contains_expected_categories(self):
         expected = {
-            "technical", "volume", "momentum", "volatility",
-            "return_derived", "talib", "candlestick",
-            "price_position", "trend_efficiency", "money_flow", "gs_quant",
+            "technical", "momentum", "volatility",
+            "return_derived", "talib", "gs_quant",
         }
         assert expected == BATCH_CATEGORIES
 
@@ -129,7 +128,7 @@ class TestClassifyFactors:
         """技术类因子被分到 batch 路径"""
         with patch("analysis_v2.factor_batch.config.FactorRegistry") as mock_reg:
             mock_reg.get.side_effect = lambda n: self._make_mock_factor(
-                n, "technical" if n.startswith("ma_") else "volume"
+                n, "technical" if "ma_" in n or "vol_" in n else "volume"
             )
 
             factors = ["ma_5", "ma_10", "vol_5", "vol_10"]

@@ -52,6 +52,10 @@ class FactorBase(ABC):
     detail: str = ""
     aliases: list[str] | None = None
 
+    # 最小数据行数：compute_batch 预检过滤，行数不足的 symbol 直接跳过不派发到线程池
+    # 0 表示不检查（默认）。设置此值可避免大量 symbol 空跑线程池的开销。
+    min_data_count: int = 0
+
     # 统一错误处理策略: "strict" 严格模式, "tolerant" 容错模式(默认)
     error_policy: str = "strict"
 
@@ -134,6 +138,29 @@ class FactorBase(ABC):
                 )
             except (TypeError, ValueError):
                 pass
+
+        # 数据量预检：min_data_count > 0 时快速检查缓存，跳过数据不足的 symbol
+        min_count = self.min_data_count
+        if min_count > 0:
+            sufficient = []
+            _ds = self.data_source
+            for sym in symbols:
+                df = _ds.get_stock_daily(sym, end_date=end_date)
+                if df is not None and not df.empty and len(df) >= min_count:
+                    sufficient.append(sym)
+                else:
+                    computed[sym] = pd.Series(dtype=float)
+            if len(sufficient) < len(symbols):
+                logger.info(
+                    "      %s: pre-filter %d→%d symbols (need ≥%d rows)",
+                    self.name,
+                    len(symbols),
+                    len(sufficient),
+                    min_count,
+                )
+                if not sufficient:
+                    return pd.DataFrame()
+                symbols = sufficient
 
         if serial:
             for i, s in enumerate(symbols):

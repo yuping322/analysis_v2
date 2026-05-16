@@ -168,11 +168,14 @@ class LongTermPredictedEarningsGrowthFactor(FactorBase):
         "使用场景/局限": "适用于长期成长性评估；多年期预测准确率更低；中国A股分析师覆盖深度有限；建议结合短期预测综合判断",
     }
 
+    _warned = False
+
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        logger.warning(
-            "long_term_predicted_earnings_growth not available for %s: "
-            "requires multi-year analyst EPS forecast (year+1, year+2). "
-            "Consider Tushare Pro forecast API.",
-            symbol,
-        )
+        if not self._warned:
+            logger.warning(
+                "long_term_predicted_earnings_growth not available: "
+                "requires multi-year analyst EPS forecast (year+1, year+2). "
+                "Consider Tushare Pro forecast API.",
+            )
+            type(self)._warned = True
         return pd.Series(dtype=float)

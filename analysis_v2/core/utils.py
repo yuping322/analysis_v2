@@ -328,9 +328,9 @@ def calc_ttm(series: pd.Series) -> pd.Series:
     discrete = series.diff()
     discrete[is_q1] = series[is_q1]
 
-    # 检测是否为年报数据（仅12月有值），打印警告
+    # 检测是否为年报数据（仅12月有值），只警告一次
     report_months = set(series.index.month)
-    if report_months == {12}:
+    if report_months == {12} and not calc_ttm._warned:
         import logging
 
         logger = logging.getLogger(__name__)
@@ -338,6 +338,7 @@ def calc_ttm(series: pd.Series) -> pd.Series:
             "TTM calculation may be incorrect for annual-only data "
             "(only month=12 found). Use quarterly data (months 3,6,9,12) for proper TTM."
         )
+        calc_ttm._warned = True
 
     # TTM 是最近 4 个独立季度的和
     return discrete.rolling(window=4, min_periods=4).sum()
