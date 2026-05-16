@@ -20,7 +20,7 @@ def _get_money_series(df, data_source, symbol, end_date, kwargs):
 @FactorRegistry.register("vol_5", aliases=["VOL5", "vol5"])
 class VOL5Factor(FactorBase):
     name = "vol_5"
-    category = "volume"
+    category = "technical"
     description = "5日成交量均值"
     detail = (
         "数据来源：从 self.data_source 获取日线行情数据\n"
@@ -51,7 +51,7 @@ class VOL5Factor(FactorBase):
 @FactorRegistry.register("vol_10", aliases=["VOL10", "vol10"])
 class VOL10Factor(FactorBase):
     name = "vol_10"
-    category = "volume"
+    category = "technical"
     description = "10日成交量均值"
     detail = (
         "数据来源：从 self.data_source 获取日线行情数据\n"
@@ -82,7 +82,7 @@ class VOL10Factor(FactorBase):
 @FactorRegistry.register("vol_20", aliases=["VOL_MA20", "vol_ma20"])
 class VOL20Factor(FactorBase):
     name = "vol_20"
-    category = "volume"
+    category = "technical"
     description = "20日成交量均值"
     detail = (
         "数据来源：从 self.data_source 获取日线行情数据\n"
@@ -113,7 +113,7 @@ class VOL20Factor(FactorBase):
 @FactorRegistry.register("vol_60", aliases=["VOL_MA60", "vol_ma60"])
 class VOL60Factor(FactorBase):
     name = "vol_60"
-    category = "volume"
+    category = "technical"
     description = "60日成交量均值"
     detail = (
         "数据来源：从 self.data_source 获取日线行情数据\n"
@@ -144,7 +144,7 @@ class VOL60Factor(FactorBase):
 @FactorRegistry.register("vol_120", aliases=["VOL_MA120", "vol_ma120"])
 class VOL120Factor(FactorBase):
     name = "vol_120"
-    category = "volume"
+    category = "technical"
     description = "120日成交量均值"
     detail = (
         "数据来源：从 self.data_source 获取日线行情数据\n"
@@ -175,7 +175,7 @@ class VOL120Factor(FactorBase):
 @FactorRegistry.register("vol_240", aliases=["VOL240", "vol240"])
 class VOL240Factor(FactorBase):
     name = "vol_240"
-    category = "volume"
+    category = "technical"
     description = "240日成交量均值"
     detail = (
         "数据来源：从 self.data_source 获取日线行情数据\n"
@@ -207,7 +207,7 @@ class VOL240Factor(FactorBase):
 @FactorRegistry.register("davol_5", aliases=["DAVOL5", "davol5"])
 class DAVOL5Factor(FactorBase):
     name = "davol_5"
-    category = "volume"
+    category = "technical"
     description = "5日成交量偏离度"
     detail = (
         "数据来源：从 self.data_source 获取日线行情数据\n"
@@ -239,7 +239,7 @@ class DAVOL5Factor(FactorBase):
 @FactorRegistry.register("davol_10", aliases=["DAVOL10", "davol10"])
 class DAVOL10Factor(FactorBase):
     name = "davol_10"
-    category = "volume"
+    category = "technical"
     description = "10日成交量偏离度"
     detail = (
         "数据来源：从 self.data_source 获取日线行情数据\n"
@@ -271,7 +271,7 @@ class DAVOL10Factor(FactorBase):
 @FactorRegistry.register("davol_20", aliases=["DAVOL20", "davol20"])
 class DAVOL20Factor(FactorBase):
     name = "davol_20"
-    category = "volume"
+    category = "technical"
     description = "20日成交量偏离度"
     detail = (
         "数据来源：从 self.data_source 获取日线行情数据\n"
@@ -303,7 +303,7 @@ class DAVOL20Factor(FactorBase):
 @FactorRegistry.register("a_vstd_10", aliases=["VSTD10", "vstd10", "vstd_10"])
 class VSTD10Factor(FactorBase):
     name = "a_vstd_10"
-    category = "volume"
+    category = "technical"
     description = "10日成交量标准差"
     detail = (
         "数据来源：从 self.data_source 获取日线行情数据\n"
@@ -333,7 +333,7 @@ class VSTD10Factor(FactorBase):
 @FactorRegistry.register("a_vstd_20", aliases=["VSTD20", "vstd20", "vstd_20"])
 class VSTD20Factor(FactorBase):
     name = "a_vstd_20"
-    category = "volume"
+    category = "technical"
     description = "20日成交量标准差"
     detail = (
         "数据来源：从 self.data_source 获取日线行情数据\n"
@@ -363,7 +363,7 @@ class VSTD20Factor(FactorBase):
 @FactorRegistry.register("a_vroc_6", aliases=["VROC6", "vroc6", "vroc_6"])
 class VROC6Factor(FactorBase):
     name = "a_vroc_6"
-    category = "volume"
+    category = "technical"
     description = "6日成交量变动率"
     detail = (
         "数据来源：从 self.data_source 获取日线行情数据\n"
@@ -394,7 +394,7 @@ class VROC6Factor(FactorBase):
 @FactorRegistry.register("vroc_12", aliases=["VROC12", "vroc12"])
 class VROC12Factor(FactorBase):
     name = "vroc_12"
-    category = "volume"
+    category = "technical"
     description = "12日成交量变动率"
     detail = (
         "数据来源：从 self.data_source 获取日线行情数据\n"
@@ -425,7 +425,7 @@ class VROC12Factor(FactorBase):
 @FactorRegistry.register("vema_5", aliases=["VEMA5", "vema5"])
 class VEMA5Factor(FactorBase):
     name = "vema_5"
-    category = "volume"
+    category = "technical"
     description = "5日成交量指数移动平均"
     detail = (
         "数据来源：从 self.data_source 获取日线行情数据\n"
@@ -456,7 +456,7 @@ class VEMA5Factor(FactorBase):
 @FactorRegistry.register("vema_10", aliases=["VEMA10", "vema10"])
 class VEMA10Factor(FactorBase):
     name = "vema_10"
-    category = "volume"
+    category = "technical"
     description = "10日成交量指数移动平均"
     detail = (
         "数据来源：从 self.data_source 获取日线行情数据\n"
@@ -487,7 +487,7 @@ class VEMA10Factor(FactorBase):
 @FactorRegistry.register("vema_12", aliases=["VEMA12", "vema12"])
 class VEMA12Factor(FactorBase):
     name = "vema_12"
-    category = "volume"
+    category = "technical"
     description = "12日成交量指数移动平均"
     detail = (
         "数据来源：从 self.data_source 获取日线行情数据\n"
@@ -518,7 +518,7 @@ class VEMA12Factor(FactorBase):
 @FactorRegistry.register("vema_26", aliases=["VEMA26", "vema26"])
 class VEMA26Factor(FactorBase):
     name = "vema_26"
-    category = "volume"
+    category = "technical"
     description = "26日成交量指数移动平均"
     detail = (
         "数据来源：从 self.data_source 获取日线行情数据\n"
@@ -549,7 +549,7 @@ class VEMA26Factor(FactorBase):
 @FactorRegistry.register("vosc", aliases=["VOSC", "vosc"])
 class VOSCFactor(FactorBase):
     name = "vosc"
-    category = "volume"
+    category = "technical"
     description = "成交量震荡指标"
     detail = (
         "数据来源：从 self.data_source 获取日线行情数据\n"
@@ -583,7 +583,7 @@ class VOSCFactor(FactorBase):
 @FactorRegistry.register("tvma_6", aliases=["TVMA6", "tvma6"])
 class TVMA6Factor(FactorBase):
     name = "tvma_6"
-    category = "volume"
+    category = "technical"
     description = "6日成交额均值"
     detail = (
         "数据来源：从 self.data_source 获取日线行情数据\n"
@@ -616,7 +616,7 @@ class TVMA6Factor(FactorBase):
 @FactorRegistry.register("tvma_20", aliases=["TVMA20", "tvma20"])
 class TVMA20Factor(FactorBase):
     name = "tvma_20"
-    category = "volume"
+    category = "technical"
     description = "20日成交额均值"
     detail = (
         "数据来源：从 self.data_source 获取日线行情数据\n"
@@ -649,7 +649,7 @@ class TVMA20Factor(FactorBase):
 @FactorRegistry.register("tvstd_6", aliases=["TVSTD6", "tvstd6"])
 class TVSTD6Factor(FactorBase):
     name = "tvstd_6"
-    category = "volume"
+    category = "technical"
     description = "6日成交额标准差"
     detail = (
         "数据来源：从 self.data_source 获取日线行情数据\n"
@@ -682,7 +682,7 @@ class TVSTD6Factor(FactorBase):
 @FactorRegistry.register("tvstd_20", aliases=["TVSTD20", "tvstd20"])
 class TVSTD20Factor(FactorBase):
     name = "tvstd_20"
-    category = "volume"
+    category = "technical"
     description = "20日成交额标准差"
     detail = (
         "数据来源：从 self.data_source 获取日线行情数据\n"
@@ -715,7 +715,7 @@ class TVSTD20Factor(FactorBase):
 @FactorRegistry.register("money_flow_20", aliases=["MONEYFLOW20", "moneyflow20"])
 class MoneyFlow20Factor(FactorBase):
     name = "money_flow_20"
-    category = "volume"
+    category = "technical"
     description = "20日资金流均值"
     detail = (
         "数据来源：从 self.data_source 获取日线行情数据\n"

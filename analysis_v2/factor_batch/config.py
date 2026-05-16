@@ -12,15 +12,10 @@ logger = logging.getLogger(__name__)
 # ── 路径 A: 向量化 (纯 OHLCV 派生) 的 category ──
 BATCH_CATEGORIES: set[str] = {
     "technical",
-    "volume",
     "momentum",
     "volatility",
     "return_derived",
     "talib",
-    "candlestick",
-    "price_position",
-    "trend_efficiency",
-    "money_flow",
     "gs_quant",
 }
 

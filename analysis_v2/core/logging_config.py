@@ -59,13 +59,12 @@ def setup_logging(
 
     if not _initialized:
         _add_console_handler(root, level)
+        _initialized = True
 
-    if single_file is not None and not _initialized:
+    if single_file is not None:
         _add_single_file_handler(root, log_dir, single_file, level)
-    elif log_dir is not None and not _initialized:
+    elif log_dir is not None:
         _add_file_handlers(root, log_dir, level)
-
-    _initialized = True
     return logging.getLogger("analysis_v2")
 
 

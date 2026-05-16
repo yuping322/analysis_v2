@@ -325,6 +325,8 @@ def _resolve_factors(config: BatchConfig) -> list[str]:
 
         factors = FactorRegistry.list_factors()
         exclude = set(config.exclude_categories or ())
+        if config.categories:
+            exclude -= set(config.categories)
         factors = [f for f in factors if _get_category(f) not in exclude]
 
     if config.categories:
@@ -819,6 +821,8 @@ def _get_expr_factors(config: BatchConfig) -> list[Any]:
 
     factors = config.factors or FactorRegistry.list_factors()
     exclude = set(config.exclude_categories or ())
+    if config.categories:
+        exclude -= set(config.categories)
     factors = [f for f in factors if _get_category(f) not in exclude]
     if config.categories:
         cat_set = set(config.categories)

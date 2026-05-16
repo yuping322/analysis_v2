@@ -25,7 +25,8 @@ STOCK_WEEKLY = CacheTable(
     frequency="weekly",
     provider_method="get_stock_weekly",
     custom_storage=True,
-    session_cache_enabled=True,
+    # 零消费者表，从 session_cache 移除。可由 stock_daily resample 获得
+    session_cache_enabled=False,
     flatten_enabled=True,
     flatten_max_lag=120,
     flatten_fields=["close", "open", "high", "low", "volume", "amount"],
@@ -52,7 +53,7 @@ STOCK_MONTHLY = CacheTable(
     frequency="monthly",
     provider_method="get_stock_monthly",
     custom_storage=True,
-    session_cache_enabled=True,
+    session_cache_enabled=False,
     flatten_enabled=True,
     flatten_max_lag=60,
     flatten_fields=["close", "open", "high", "low", "volume", "amount"],
@@ -77,7 +78,7 @@ INDEX_WEEKLY = CacheTable(
     frequency="weekly",
     provider_method="get_index_weekly",
     custom_storage=True,
-    session_cache_enabled=True,
+    session_cache_enabled=False,
 )
 
 INDEX_MONTHLY = CacheTable(
@@ -99,7 +100,7 @@ INDEX_MONTHLY = CacheTable(
     frequency="monthly",
     provider_method="get_index_monthly",
     custom_storage=True,
-    session_cache_enabled=True,
+    session_cache_enabled=False,
 )
 
 TABLES.register(STOCK_WEEKLY)

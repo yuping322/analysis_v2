@@ -17,7 +17,7 @@ from .base import FactorBase, FactorRegistry
 @FactorRegistry.register("percentile_20", aliases=["PERCENTILE_20"])
 class Percentile20Factor(FactorBase):
     name = "percentile_20"
-    category = "price_position"
+    category = "technical"
     description = "20日价格分位数（当前价格在20日区间中的位置）"
     detail = (
         "数据来源：get_stock_daily（个股日线close，前复权）\n"
@@ -54,7 +54,7 @@ class Percentile20Factor(FactorBase):
 @FactorRegistry.register("percentile_60", aliases=["PERCENTILE_60"])
 class Percentile60Factor(FactorBase):
     name = "percentile_60"
-    category = "price_position"
+    category = "technical"
     description = "60日价格分位数"
     detail = (
         "数据来源：get_stock_daily（个股日线close，前复权）\n"
@@ -91,7 +91,7 @@ class Percentile60Factor(FactorBase):
 @FactorRegistry.register("distance_to_high_20", aliases=["DIST_HIGH_20"])
 class DistanceToHigh20Factor(FactorBase):
     name = "distance_to_high_20"
-    category = "price_position"
+    category = "technical"
     description = "距离20日高点的幅度"
     detail = (
         "数据来源：get_stock_daily（个股日线close/high，前复权）\n"
@@ -122,7 +122,7 @@ class DistanceToHigh20Factor(FactorBase):
 @FactorRegistry.register("distance_to_low_20", aliases=["DIST_LOW_20"])
 class DistanceToLow20Factor(FactorBase):
     name = "distance_to_low_20"
-    category = "price_position"
+    category = "technical"
     description = "距离20日低点的幅度"
     detail = (
         "数据来源：get_stock_daily（个股日线close/low，前复权）\n"
@@ -153,7 +153,7 @@ class DistanceToLow20Factor(FactorBase):
 @FactorRegistry.register("breakout_strength_20", aliases=["BREAKOUT_STRENGTH_20"])
 class BreakoutStrength20Factor(FactorBase):
     name = "breakout_strength_20"
-    category = "price_position"
+    category = "technical"
     description = "ATR归一化突破强度"
     detail = (
         "数据来源：get_stock_daily（个股日线close/high/low，前复权）\n"
@@ -189,7 +189,7 @@ class BreakoutStrength20Factor(FactorBase):
 @FactorRegistry.register("max_drawdown_20", aliases=["MAX_DRAWDOWN_20"])
 class MaxDrawdown20Factor(FactorBase):
     name = "max_drawdown_20"
-    category = "price_position"
+    category = "technical"
     description = "20日最大回撤"
     detail = (
         "数据来源：get_stock_daily（个股日线close，前复权）\n"

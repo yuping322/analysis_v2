@@ -359,7 +359,9 @@ class ExpressionFactor(FactorBase):
 
     def _evaluate_expression(self, df: pd.DataFrame) -> pd.Series:
         """委托给 expression.evaluator.evaluate_expression"""
-        return evaluate_expression(self.expression, df, ExpressionFactor._expression_funcs)
+        return evaluate_expression(
+            self.expression, df, ExpressionFactor._expression_funcs
+        )
 
     def _build_context(self, df: pd.DataFrame) -> dict[str, Any]:
         """委托给 expression.evaluator.build_context"""
@@ -647,9 +649,7 @@ class FactorRegistry:
         factor = cls.get(name)
         if factor is None:
             raise ValueError(f"Unknown factor: {name}")
-        return factor.compute_batch(
-            symbols, end_date=end_date, serial=serial, **kwargs
-        )
+        return factor.compute_batch(symbols, end_date=end_date, serial=serial, **kwargs)
 
     @classmethod
     def compute_factors_batch(
@@ -677,6 +677,7 @@ class FactorRegistry:
         """
         results = {}
         errors = []
+        _timings: list[tuple[str, float]] = []
         _lock = threading.Lock()
         from ..data.abstract_data_source import DataSourceContext
 
@@ -690,15 +691,19 @@ class FactorRegistry:
                 t0 = time.perf_counter()
                 df = cls.compute_batch(name, symbols, end_date=end_date, **kwargs_)
                 elapsed = time.perf_counter() - t0
-                if elapsed > 5:
-                    logger.info(
-                        "  factor '%s' took %.1fs (%d symbols)", name, elapsed, len(symbols)
-                    )
+                logger.info(
+                    "    factor '%s' took %.1fs (%d symbols)",
+                    name,
+                    elapsed,
+                    len(symbols),
+                )
                 with _lock:
                     results[name] = df
+                    _timings.append((name, elapsed))
             except Exception as e:
                 with _lock:
                     results[name] = pd.DataFrame()
+                    _timings.append((name, 0.0))
                     if collect_errors:
                         errors.append(
                             {"factor": name, "symbol": "ALL", "error": str(e)}
@@ -716,6 +721,12 @@ class FactorRegistry:
                 fs = [ex.submit(_comp, name) for name in names]
                 for f in as_completed(fs):
                     f.result()
+
+        if _timings:
+            _timings.sort(key=lambda x: x[1], reverse=True)
+            total = sum(t for _, t in _timings)
+            detail = ", ".join(f"{n}={t:.1f}s" for n, t in _timings)
+            logger.info("  factor timings [total=%.1fs]: %s", total, detail)
 
         if collect_errors:
             return {"results": results, "errors": errors}

@@ -138,7 +138,8 @@ MONEY_FLOW = CacheTable(
     concurrent_fetch=True,
     fetch_workers=8,
     fetch_batch_size=500,
-    session_cache_enabled=True,
+    # 无因子直接调用 get_money_flow()，只被 raw_formatter 间接消费。移出预加载
+    session_cache_enabled=False,
     flatten_enabled=True,
     flatten_max_lag=20,
     flatten_fields=["net_inflow", "super_large_net_inflow", "large_net_inflow"],

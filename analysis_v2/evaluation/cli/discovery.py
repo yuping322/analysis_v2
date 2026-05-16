@@ -307,7 +307,7 @@ class FactorDiscovery:
         ):
             return "risk"
         if factor_name.startswith("money_flow_"):
-            return "money_flow"
+            return "technical"
         if factor_name.startswith("zscore") or factor_name in (
             "score",
             "combined_factor",
@@ -350,7 +350,7 @@ class FactorDiscovery:
             or factor_name.startswith("obv_")
             or factor_name.startswith("vwma_")
         ):
-            return "money_flow"
+            return "technical"
         if (
             factor_name.endswith("_lag0")
             or factor_name.endswith("_lag1")

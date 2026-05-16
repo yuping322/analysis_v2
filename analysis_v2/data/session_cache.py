@@ -16,6 +16,8 @@
 from __future__ import annotations
 
 import logging
+import threading
+from collections import defaultdict
 
 import pandas as pd
 
@@ -65,6 +67,41 @@ VALUATION_COLS = [
 
 # 预加载的最大历史天数（最长 batch 因子 MA120 + 余量）
 MAX_DAILY_LOOKBACK = 300
+
+# 懒缓存写回的大小阈值（超过此大小的结果不写回 _raw_cache，避免内存泄漏）
+_MAX_LAZY_CACHE_BYTES = 50 * 1024 * 1024  # 50MB
+
+
+def _slice_by_date(df, start_date, end_date):
+    """按日期范围切片 DataFrame（index 须为 DatetimeIndex）。"""
+    if df is None or df.empty:
+        return df
+    if end_date and start_date:
+        mask = (df.index >= pd.Timestamp(start_date)) & (
+            df.index <= pd.Timestamp(end_date)
+        )
+        return df[mask]
+    if end_date:
+        return df[df.index <= pd.Timestamp(end_date)]
+    if start_date:
+        return df[df.index >= pd.Timestamp(start_date)]
+    return df
+
+
+def _should_lazy_cache(df) -> bool:
+    """判断是否值得将结果懒缓存到 _raw_cache。
+
+    超过 _MAX_LAZY_CACHE_BYTES 的结果不写回，避免大表（如 money_flow）
+    全量缓存导致内存膨胀。
+    """
+    if df is None:
+        return False
+    try:
+        size = df.memory_usage(deep=True).sum()
+        return size <= _MAX_LAZY_CACHE_BYTES
+    except Exception:
+        return True
+
 
 # 无 symbol 列的宏数据方法（预加载+懒缓存，避免逐因子重复 DuckDB 查询）
 _KNOWN_MACRO_NO_SYMBOL = {
@@ -124,6 +161,7 @@ class SessionDataSource:
         self._macro_cache: dict[str, pd.DataFrame] = {}
         self._industry: dict[str, dict] = {}
         self._ttm_cache: dict[str, dict[str, pd.DataFrame]] = {}
+        self._cache_stats: defaultdict[str, defaultdict[str, int]] = defaultdict(lambda: defaultdict(int))
         self._end_date = end_date
 
         # Clear financial compute cache from previous session
@@ -149,6 +187,24 @@ class SessionDataSource:
             "%Y-%m-%d"
         )
         self._fin_lookback = fin_lookback_start
+
+        # 存储供首次 miss → batch 加载使用
+        self._symbols = list(symbols)
+        self._lookback_start = lookback_start
+        self._batch_loading_events: dict[str, threading.Event] = {}
+        self._batch_lock = threading.Lock()
+
+        # 构建表元信息映射，供 batch 加载用
+        self._table_info: dict[str, dict] = {}
+        for t in _TABLES.list_all().values():
+            if t.provider_method:
+                self._table_info[t.name] = {
+                    "path": f"{t.storage_layer}/{t.name}",
+                    "date_col": t.partition_by,
+                    "freq": "QE" if t.frequency == "quarterly" else "D",
+                    "flat_file": t.session_cache_flat_file,
+                    "extra_where": t.session_cache_extra_where,
+                }
 
         self._preload_daily(symbols, lookback_start, end_date, max_daily_count)
         self._preload_valuation(symbols, lookback_start, end_date)
@@ -223,7 +279,7 @@ class SessionDataSource:
         df = df.drop_duplicates(subset=["symbol", "date", "adjust"], keep="last")
 
         for sym, group in df.groupby("symbol", sort=False):
-            sym_str = str(sym)
+            sym_str = str(sym).lower()
             self._daily.setdefault(sym_str, {})
             for adj_type, adj_group in group.groupby("adjust"):
                 sub_df = adj_group.reset_index(drop=True)
@@ -233,6 +289,11 @@ class SessionDataSource:
                 sub_df.index = pd.to_datetime(sub_df["date"])
                 sub_df.index.name = None
                 self._daily[sym_str][str(adj_type).lower()] = sub_df
+
+        # 对未预加载到的 symbol 填充空 qfq DataFrame，避免回退到全表扫
+        for sym in symbols:
+            if sym not in self._daily:
+                self._daily[sym] = {"qfq": pd.DataFrame()}
 
         total_rows = sum(
             len(df) for sym_dict in self._daily.values() for df in sym_dict.values()
@@ -542,6 +603,87 @@ class SessionDataSource:
             "Financial data pre-normalized: income/balance/cashflow"
         )
 
+    # ── 首次 miss → batch 加载 ──────────────────────────────────────
+
+    def _batch_load_table_on_miss(
+        self, raw_table: str, symbol, start_date=None, end_date=None
+    ):
+        """首次 miss 时 batch 加载全表，避免逐 symbol 回退到 DuckDB。
+
+        线程安全：使用 _batch_lock + threading.Event 确保只有一个线程
+        执行 batch 加载，其余线程等待完成后直接从缓存读取。
+        """
+        with self._batch_lock:
+            load_event = self._batch_loading_events.get(raw_table)
+            if load_event is None:
+                load_event = threading.Event()
+                self._batch_loading_events[raw_table] = load_event
+
+            if load_event.is_set():
+                # 另一个线程已经加载完成
+                cache_dict = self._raw_cache.get(raw_table, {})
+                return _slice_by_date(
+                    cache_dict.get(str(symbol).lower()), start_date, end_date
+                )
+
+        # 第一个触发此路径的线程是 designated loader
+        cache_dict = self._raw_cache.setdefault(raw_table, {})
+        table_info = self._table_info.get(raw_table)
+        if table_info is None:
+            load_event.set()
+            return None
+
+        uncached = [s for s in self._symbols if s not in cache_dict]
+        if not uncached:
+            load_event.set()
+            return _slice_by_date(
+                cache_dict.get(str(symbol).lower()), start_date, end_date
+            )
+
+        logger.info(
+            "Batch loading %s: %d uncached symbols (first miss: %s)",
+            raw_table, len(uncached), symbol,
+        )
+        try:
+            df = self._engine.batch_load(
+                table=table_info["path"],
+                symbols=uncached,
+                date_col=table_info["date_col"],
+                date_start=self._fin_lookback,
+                date_end=self._end_date,
+                freq=table_info["freq"],
+                flat_file=table_info["flat_file"],
+                extra_where=table_info["extra_where"],
+                max_retries=2,
+                expand_symbol=True,
+            )
+
+            if df is not None and not df.empty:
+                df = df.drop_duplicates(
+                    subset=["symbol", table_info["date_col"]], keep="last"
+                )
+                for sym, g in df.groupby("symbol"):
+                    processed = g.set_index(
+                        pd.to_datetime(g[table_info["date_col"]], format="mixed")
+                    )
+                    if _should_lazy_cache(processed):
+                        cache_dict[str(sym).lower()] = processed
+
+            for s in uncached:
+                if s not in cache_dict:
+                    cache_dict[s] = pd.DataFrame()
+
+            logger.info(
+                "Batch-loaded %s: %d/%d symbols cached",
+                raw_table, len(uncached), len(self._symbols),
+            )
+            return _slice_by_date(
+                cache_dict.get(str(symbol).lower()), start_date, end_date
+            )
+        finally:
+            load_event.set()
+            self._batch_loading_events.pop(raw_table, None)
+
     # ── 缓存读取 ──────────────────────────────────────────────────────
 
     def _try_raw_cache(self, table_name, symbol):
@@ -646,56 +788,144 @@ class SessionDataSource:
 
     # ── raw 数据缓存读取 ─────────────────────────────────────────────
 
-    def get_financial(self, symbol, table=None, period="quarterly", columns=None):
-        # Normalize to lowercase — cache stores keys in lowercase (from parquet)
-        symbol_key = str(symbol).lower()
-        if table == "income":
-            cached = self._raw_cache.get("financial_income", {}).get(symbol_key)
-        elif table == "balance":
-            cached = self._raw_cache.get("financial_balance", {}).get(symbol_key)
-        elif table == "cashflow":
-            cached = self._raw_cache.get("financial_cashflow", {}).get(symbol_key)
-        else:
-            cached = None
-        if cached is None:
-            result = self._ds.get_financial(symbol, table=table, period=period)
-            # Lazy cache: store result so next factor doesn't hit storage.py
-            raw_table = {"income": "financial_income", "balance": "financial_balance",
-                         "cashflow": "financial_cashflow"}.get(table)
-            if raw_table and result is not None and not result.empty:
-                self._raw_cache.setdefault(raw_table, {})[symbol_key] = result
-            return result
+    def _process_financial_cache_hit(
+        self, df, table, symbol_key, period, columns=None,
+    ):
+        """处理 get_financial 缓存命中后的 TTM / 列选择逻辑。"""
+        if df.empty:
+            return df if columns is None else pd.DataFrame(columns=columns)
 
-        # Cache hit — handle empty (preloaded but no data for this symbol)
-        if cached.empty:
-            return cached if columns is None else pd.DataFrame(columns=columns)
-
-        # Cache hit
         if period == "ttm":
             cache_key = f"{table}_{symbol_key}"
             ttm_cached = self._ttm_cache.get(cache_key)
             if ttm_cached is not None:
                 return ttm_cached[columns] if columns else ttm_cached
-            df = cached.copy()
-            flow_cols = ["revenue", "net_profit", "operating_profit", "gross_profit",
-                         "operating_revenue", "total_profit", "net_profit_parent",
-                         "operating_cost", "sell_expense", "admin_expense", "finance_expense",
-                         "cash_from_sale", "cash_from_operate", "invest_loss", "financing_cash"]
+            df = df.copy()
+            flow_cols = {
+                "revenue", "net_profit", "operating_profit", "gross_profit",
+                "operating_revenue", "total_profit", "net_profit_parent",
+                "operating_cost", "sell_expense", "admin_expense", "finance_expense",
+                "cash_from_sale", "cash_from_operate", "invest_loss", "financing_cash",
+            }
             for col in df.columns:
                 if col in flow_cols:
                     df[col] = df[col].rolling(4, min_periods=4).sum()
             self._ttm_cache[cache_key] = df
             return df[columns] if columns else df
         if columns:
-            cols = [c for c in columns if c in cached.columns]
-            return cached[cols]
-        return cached
+            cols = [c for c in columns if c in df.columns]
+            return df[cols]
+        return df
+
+    def _batch_load_financial_table(self, raw_table, symbol_key):
+        """批量加载单张财务表（首次 miss 时触发）。"""
+        with self._batch_lock:
+            load_event = self._batch_loading_events.get(raw_table)
+            if load_event is None:
+                load_event = threading.Event()
+                self._batch_loading_events[raw_table] = load_event
+
+            if load_event.is_set():
+                return self._raw_cache.get(raw_table, {}).get(symbol_key)
+
+        cache_dict = self._raw_cache.setdefault(raw_table, {})
+        table_info = self._table_info.get(raw_table)
+        if table_info is None:
+            load_event.set()
+            return None
+
+        uncached = [s for s in self._symbols if s not in cache_dict]
+        if not uncached:
+            load_event.set()
+            return cache_dict.get(symbol_key)
+
+        logger.info(
+            "Batch loading financial %s: %d uncached symbols",
+            raw_table, len(uncached),
+        )
+        try:
+            df = self._engine.batch_load(
+                table=table_info["path"],
+                symbols=uncached,
+                date_col=table_info["date_col"],
+                date_start=self._fin_lookback,
+                date_end=self._end_date,
+                freq=table_info["freq"],
+                flat_file=table_info["flat_file"],
+                extra_where=table_info["extra_where"],
+                max_retries=2,
+                expand_symbol=True,
+            )
+
+            if df is not None and not df.empty:
+                df = df.drop_duplicates(
+                    subset=["symbol", table_info["date_col"]], keep="last"
+                )
+                for sym, g in df.groupby("symbol"):
+                    processed = g.sort_values(table_info["date_col"]).set_index(
+                        pd.to_datetime(g[table_info["date_col"]], format="mixed")
+                    )
+                    numeric_cols = processed.select_dtypes(include="number").columns
+                    if len(numeric_cols) > 0:
+                        processed[numeric_cols] = processed[numeric_cols].ffill()
+                    if _should_lazy_cache(processed):
+                        cache_dict[str(sym).lower()] = processed
+
+            for s in uncached:
+                if s not in cache_dict:
+                    cache_dict[s] = pd.DataFrame()
+
+            logger.info("Batch-loaded %s: %d symbols", raw_table, len(uncached))
+            return cache_dict.get(symbol_key)
+        finally:
+            load_event.set()
+            self._batch_loading_events.pop(raw_table, None)
+
+    def get_financial(self, symbol, table=None, period="quarterly", columns=None):
+        symbol_key = str(symbol).lower()
+        raw_table_map = {
+            "income": "financial_income",
+            "balance": "financial_balance",
+            "cashflow": "financial_cashflow",
+        }
+        raw_table = raw_table_map.get(table)
+
+        if raw_table:
+            cached = self._raw_cache.get(raw_table, {}).get(symbol_key)
+            if cached is not None:
+                self._cache_stats["financial"]["hit"] += 1
+                return self._process_financial_cache_hit(
+                    cached, table, symbol_key, period, columns
+                )
+
+        # 首次 miss → batch 加载全表
+        if raw_table:
+            self._cache_stats["financial"]["miss"] += 1
+            batch_cached = self._batch_load_financial_table(raw_table, symbol_key)
+            if batch_cached is not None and not batch_cached.empty:
+                self._cache_stats["financial"]["hit"] += 1
+                return self._process_financial_cache_hit(
+                    batch_cached, table, symbol_key, period, columns
+                )
+
+        self._cache_stats["financial"]["miss"] += 1
+        result = self._ds.get_financial(symbol, table=table, period=period)
+        if raw_table and result is not None:
+            if _should_lazy_cache(result):
+                self._raw_cache.setdefault(raw_table, {})[symbol_key] = result
+        return result
 
     def get_stock_industry(self, symbol):
-        cached = self._industry.get(str(symbol).lower())
+        sym_str = str(symbol).lower()
+        cached = self._industry.get(sym_str)
         if cached is not None:
+            self._cache_stats["industry"]["hit"] += 1
             return cached
-        return self._ds.get_stock_industry(symbol)
+        self._cache_stats["industry"]["miss"] += 1
+        result = self._ds.get_stock_industry(symbol)
+        if result is not None:
+            self._industry[sym_str] = result
+        return result
 
     # ── 其余方法透传 ──────────────────────────────────────────────────
 
@@ -713,18 +943,19 @@ class SessionDataSource:
                         if cached is None and "." in sym_str:
                             cached = cache_dict.get(sym_str.split(".")[0])
                         if cached is not None:
+                            self._cache_stats[raw_table]["hit"] += 1
                             if cached.empty:
                                 return cached
-                            if end_date and start_date:
-                                mask = (cached.index >= pd.Timestamp(start_date)) & (
-                                    cached.index <= pd.Timestamp(end_date)
-                                )
-                                return cached[mask]
-                            if end_date:
-                                return cached[cached.index <= pd.Timestamp(end_date)]
-                            if start_date:
-                                return cached[cached.index >= pd.Timestamp(start_date)]
-                            return cached
+                            return _slice_by_date(cached, start_date, end_date)
+
+                    self._cache_stats[raw_table]["miss"] += 1
+                    # 首次 miss → batch 加载全表
+                    batch_result = self._batch_load_table_on_miss(
+                        raw_table, symbol, start_date, end_date
+                    )
+                    if batch_result is not None:
+                        self._cache_stats[raw_table]["hit"] += 1
+                        return batch_result
 
                 result = (
                     getattr(self._ds, name)(
@@ -735,9 +966,10 @@ class SessionDataSource:
                         start_date=start_date, end_date=end_date, **kwargs
                     )
                 )
-                # 懒缓存 DuckDB 结果到 _raw_cache（包含空结果，避免重复查询）
+                # 自适应懒缓存：大结果不写回，避免内存泄漏
                 if symbol and cache_dict is not None:
-                    cache_dict[sym_str] = result
+                    if _should_lazy_cache(result):
+                        cache_dict[sym_str] = result
                 return result
 
             return _reader

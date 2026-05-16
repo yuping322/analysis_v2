@@ -94,15 +94,16 @@ class DEGM8YFactor(FactorBase):
         if len(degm) == 0:
             return pd.Series(dtype=float)
 
-        rolling_result = pd.Series(dtype=float)
+        values = []
+        indices = []
         for i in range(7, len(degm)):
             window = degm.iloc[i - 7 : i + 1]
             if len(window) >= 4:
                 val = (1 + window).prod() ** (1 / 8) - 1
-                rolling_result = pd.concat(
-                    [rolling_result, pd.Series([val], index=[degm.index[i]])]
-                )
+                values.append(val)
+                indices.append(degm.index[i])
 
+        rolling_result = pd.Series(values, index=indices, dtype=float)
         return _apply_filter(rolling_result, end_date, **kwargs)
 
 
@@ -134,13 +135,16 @@ class RoeTTM8YFactor(FactorBase):
 
         roe = roe.sort_index() / 100.0
 
-        result = pd.Series(dtype=float)
+        values = []
+        indices = []
         for i in range(7, len(roe)):
             window = roe.iloc[i - 7 : i + 1]
             if window.notna().all() and (1 + window).gt(0).all():
                 val = (1 + window).prod() ** (1 / 8) - 1
-                result = pd.concat([result, pd.Series([val], index=[roe.index[i]])])
+                values.append(val)
+                indices.append(roe.index[i])
 
+        result = pd.Series(values, index=indices, dtype=float)
         return _apply_filter(result, end_date, **kwargs)
 
 
@@ -172,13 +176,16 @@ class RoaTTM8YFactor(FactorBase):
 
         roa = roa.sort_index() / 100.0
 
-        result = pd.Series(dtype=float)
+        values = []
+        indices = []
         for i in range(7, len(roa)):
             window = roa.iloc[i - 7 : i + 1]
             if window.notna().all() and (1 + window).gt(0).all():
                 val = (1 + window).prod() ** (1 / 8) - 1
-                result = pd.concat([result, pd.Series([val], index=[roa.index[i]])])
+                values.append(val)
+                indices.append(roa.index[i])
 
+        result = pd.Series(values, index=indices, dtype=float)
         return _apply_filter(result, end_date, **kwargs)
 
 

@@ -38,7 +38,7 @@ logger = logging.getLogger(__name__)
 @FactorRegistry.register("efficiency_ratio_20", aliases=["ER_20"])
 class EfficiencyRatio20Factor(FactorBase):
     name = "efficiency_ratio_20"
-    category = "trend_efficiency"
+    category = "technical"
     description = "20日趋势效率（1=完美单边趋势，0=纯震荡）"
     detail = (
         "数据来源：get_stock_daily（个股日线close，前复权）\n"
@@ -72,7 +72,7 @@ class EfficiencyRatio20Factor(FactorBase):
 @FactorRegistry.register("kama_ratio_20", aliases=["KAMA_RATIO_20"])
 class KAMARatio20Factor(FactorBase):
     name = "kama_ratio_20"
-    category = "trend_efficiency"
+    category = "technical"
     description = "价格相对KAMA的偏离度"
     detail = (
         "数据来源：get_stock_daily（个股日线close，前复权）\n"
@@ -107,7 +107,7 @@ class KAMARatio20Factor(FactorBase):
 @FactorRegistry.register("ma_multi_align", aliases=["MA_MULTI_ALIGN"])
 class MAMultiAlignFactor(FactorBase):
     name = "ma_multi_align"
-    category = "trend_efficiency"
+    category = "technical"
     description = "均线多头排列强度（5>10>20>60）"
     detail = (
         "数据来源：get_stock_daily（个股日线close，前复权）\n"

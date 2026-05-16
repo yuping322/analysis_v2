@@ -60,7 +60,7 @@ class IndicatorFactor(FactorBase):
         inputs: list[str] | None = None,
         params: dict[str, Any] | None = None,
         output_names: list[str] | None = None,
-        category: str = "technical",
+        category: str = "talib",
         description: str = "",
         detail: str = "",
         default_count: int = DEFAULT_COUNT,

@@ -17,7 +17,7 @@ from .base import FactorBase, FactorRegistry
 @FactorRegistry.register("body_ratio", aliases=["BODY_RATIO"])
 class BodyRatioFactor(FactorBase):
     name = "body_ratio"
-    category = "candlestick"
+    category = "technical"
     description = "K线实体强度（实体占日内振幅的比例）"
     detail = (
         "数据来源：get_stock_daily（个股日线open/close/high/low，前复权）\n"
@@ -53,7 +53,7 @@ class BodyRatioFactor(FactorBase):
 @FactorRegistry.register("upper_shadow_ratio", aliases=["UPPER_SHADOW_RATIO"])
 class UpperShadowRatioFactor(FactorBase):
     name = "upper_shadow_ratio"
-    category = "candlestick"
+    category = "technical"
     description = "上影线比例（上影线占日内振幅的比例）"
     detail = (
         "数据来源：get_stock_daily（个股日线open/close/high/low，前复权）\n"
@@ -87,7 +87,7 @@ class UpperShadowRatioFactor(FactorBase):
 @FactorRegistry.register("lower_shadow_ratio", aliases=["LOWER_SHADOW_RATIO"])
 class LowerShadowRatioFactor(FactorBase):
     name = "lower_shadow_ratio"
-    category = "candlestick"
+    category = "technical"
     description = "下影线比例（下影线占日内振幅的比例）"
     detail = (
         "数据来源：get_stock_daily（个股日线open/close/high/low，前复权）\n"
@@ -123,7 +123,7 @@ class LowerShadowRatioFactor(FactorBase):
 )
 class CloseLocationValueFactor(FactorBase):
     name = "close_location_value"
-    category = "candlestick"
+    category = "technical"
     description = "收盘位于日内区间的位置（0=最低，1=最高）"
     detail = (
         "数据来源：get_stock_daily（个股日线close/high/low，前复权）\n"
@@ -157,7 +157,7 @@ class CloseLocationValueFactor(FactorBase):
 @FactorRegistry.register("high_low_ratio", aliases=["HIGH_LOW_RATIO"])
 class HighLowRatioFactor(FactorBase):
     name = "high_low_ratio"
-    category = "candlestick"
+    category = "technical"
     description = "日内波幅（最高价/最低价 - 1）"
     detail = (
         "数据来源：get_stock_daily（个股日线high/low，前复权）\n"
@@ -187,7 +187,7 @@ class HighLowRatioFactor(FactorBase):
 @FactorRegistry.register("close_open_ratio", aliases=["CLOSE_OPEN_RATIO"])
 class CloseOpenRatioFactor(FactorBase):
     name = "close_open_ratio"
-    category = "candlestick"
+    category = "technical"
     description = "收盘/开盘比（收盘价相对开盘价的变化）"
     detail = (
         "数据来源：get_stock_daily（个股日线close/open，前复权）\n"

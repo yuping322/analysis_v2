@@ -17,7 +17,7 @@ from .base import FactorBase, FactorRegistry
 @FactorRegistry.register("volume_zscore_20", aliases=["VOL_ZSCORE_20"])
 class VolumeZScore20Factor(FactorBase):
     name = "volume_zscore_20"
-    category = "volume"
+    category = "technical"
     description = "成交量Z-Score（相对20日均量的标准差倍数）"
     detail = (
         "数据来源：日线行情 (stock_daily: volume)\n"
@@ -50,7 +50,7 @@ class VolumeZScore20Factor(FactorBase):
 @FactorRegistry.register("volume_ma_ratio", aliases=["VOL_MA_RATIO"])
 class VolumeMARatioFactor(FactorBase):
     name = "volume_ma_ratio"
-    category = "volume"
+    category = "technical"
     description = "当日量能vs近期均量（10日）"
     detail = (
         "数据来源：日线行情 (stock_daily: volume)\n"
