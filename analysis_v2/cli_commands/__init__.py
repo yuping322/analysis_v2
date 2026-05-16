@@ -19,7 +19,9 @@ logger = logging.getLogger(__name__)
 DOMAINS = []
 _domain_names = ("data", "pool", "signal", "backtest", "timing", "research", "viz")
 
-data = signal = backtest = timing = research = viz = audit = factor_batch = factor = None
+data = signal = backtest = timing = research = viz = audit = factor_batch = factor = (
+    None
+)
 
 # Factor batch domain — batch engine in factor_batch/cli/ (Layer 1)
 try:
@@ -34,9 +36,9 @@ try:
 except ImportError as e:
     logger.warning("Failed to load factor_batch domain: %s", e)
 
-# Factor domain — factor_compute CLI (Layer 1)
+# Factor domain — cli_commands/factor/ (精简版, 无 factor_compute 依赖)
 try:
-    from analysis_v2.factor_compute.cli.adapter import register as _factor_register
+    from analysis_v2.cli_commands.factor.adapter import register as _factor_register
 
     class _FactorModule:
         def register(self, subparsers):

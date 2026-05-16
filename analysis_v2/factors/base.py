@@ -11,7 +11,7 @@ import re
 import threading
 import time
 from abc import ABC, abstractmethod
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any, Callable
 from unittest.mock import MagicMock
 
@@ -684,26 +684,27 @@ class FactorRegistry:
         _main_ds = DataSourceContext.get_data_source()
 
         def _comp(name):
-            try:
-                DataSourceContext.set_data_source(_main_ds)
-                kwargs_ = dict(kwargs)
-                kwargs_["serial"] = serial
-                t0 = time.perf_counter()
-                df = cls.compute_batch(name, symbols, end_date=end_date, **kwargs_)
-                elapsed = time.perf_counter() - t0
-                logger.info(
-                    "    factor '%s' took %.1fs (%d symbols)",
-                    name,
-                    elapsed,
-                    len(symbols),
-                )
-                with _lock:
-                    results[name] = df
-                    _timings.append((name, elapsed))
-            except Exception as e:
-                with _lock:
-                    results[name] = pd.DataFrame()
-                    _timings.append((name, 0.0))
+        try:
+            DataSourceContext.set_data_source(_main_ds)
+            kwargs_ = dict(kwargs)
+            kwargs_["serial"] = serial
+            t0 = time.perf_counter()
+            df = cls.compute_batch(name, symbols, end_date=end_date, **kwargs_)
+            elapsed = time.perf_counter() - t0
+            logger.info(
+                "    factor '%s' took %.1fs (%d symbols)",
+                name,
+                elapsed,
+                len(symbols),
+            )
+            with _lock:
+                results[name] = df
+                _timings.append((name, elapsed))
+        except Exception as e:
+            logger.error("    factor '%s' FAILED: %s", name, e, exc_info=True)
+            with _lock:
+                results[name] = pd.DataFrame()
+                _timings.append((name, 0.0))
                     if collect_errors:
                         errors.append(
                             {"factor": name, "symbol": "ALL", "error": str(e)}

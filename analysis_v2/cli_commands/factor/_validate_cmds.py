@@ -517,6 +517,3 @@ def _cmd_validate_dispatch(args: argparse.Namespace) -> int:
         print(f"Task submitted: {task_id}")
         return 0
     return _cmd_validate_dispatch_internal(args)
-
-
-# ═══ Register subparsers ════════════════════════════════════

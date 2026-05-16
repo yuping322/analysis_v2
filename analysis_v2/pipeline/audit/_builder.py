@@ -102,11 +102,11 @@ def _parallel_tasks(
         _task("factor_list_categories", py + ["factor", "list", "--categories"]),
         _task("factor_list_status", py + ["factor", "list", "--status"]),
         _task(
-            "factor_compute_expr_functions",
+            "factor_expr_functions",
             py + ["factor", "compute", "expr", "functions"],
         ),
         _task(
-            "factor_compute_expr_compile",
+            "factor_expr_compile",
             py
             + [
                 "factor",
@@ -117,7 +117,7 @@ def _parallel_tasks(
             ],
         ),
         _task(
-            "factor_compute_api",
+            "factor_api",
             py
             + [
                 "factor",
@@ -134,7 +134,7 @@ def _parallel_tasks(
             ],
         ),
         _task(
-            "factor_compute_series",
+            "factor_series",
             py
             + [
                 "factor",
@@ -183,7 +183,7 @@ def _parallel_tasks(
         ),
         _task("factor_eval_diff", py + ["factor", "eval", "diff", "--all"]),
         _task(
-            "factor_compute_backfill_dryrun",
+            "factor_backfill_dryrun",
             py
             + [
                 "factor",
@@ -358,7 +358,7 @@ def _parallel_tasks(
                     ],
                 ),
                 _task(
-                    "heavy_factor_compute_run",
+                    "heavy_factor_run",
                     py
                     + [
                         "factor",
@@ -372,7 +372,7 @@ def _parallel_tasks(
                     ],
                 ),
                 _task(
-                    "heavy_factor_compute_pool",
+                    "heavy_factor_pool",
                     py
                     + [
                         "factor",
@@ -389,7 +389,7 @@ def _parallel_tasks(
                     ],
                 ),
                 _task(
-                    "heavy_factor_compute_recompute",
+                    "heavy_factor_recompute",
                     py
                     + [
                         "factor",
@@ -406,7 +406,7 @@ def _parallel_tasks(
                     ],
                 ),
                 _task(
-                    "heavy_factor_compute_composite",
+                    "heavy_factor_composite",
                     py
                     + [
                         "factor",

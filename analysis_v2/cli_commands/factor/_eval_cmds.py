@@ -294,7 +294,9 @@ def _cmd_evaluate_expr(
         print("Error: no market data loaded")
         return 1
 
-    print(f"Market data: {close_panel.shape[0]} dates × {close_panel.shape[1]} symbols")
+    print(
+        f"Market data: {close_panel.shape[0]} dates \xd7 {close_panel.shape[1]} symbols"
+    )
 
     # ── 3. Build returns panel ─────────────────────────────────────────────────
     periods_raw = getattr(args, "periods", None)
@@ -467,7 +469,7 @@ def _run_compare_impl(
         for m in combined_metrics:
             print(
                 f"  {m['date']}: {m['symbols']} symbols, {m['elapsed_s']}s, "
-                f"{m['result_rows']} rows × {m['result_cols']} cols"
+                f"{m['result_rows']} rows \xd7 {m['result_cols']} cols"
             )
         cache_dir = (
             Path(__file__).resolve().parents[4] / "data_cache" / "temp" / "compare"

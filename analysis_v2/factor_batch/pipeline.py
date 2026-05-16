@@ -789,7 +789,18 @@ def _phase3_raw_and_expr(
         logger.info("Phase 3: no expression factors, skipped")
         return
 
-    # 复用已有 DataSource（CLI 入口已创建并设置到 DataSourceContext）
+    # ── 初始化 SessionDataSource 加速 raw_ 数据读取 ──
+    # raw_ 展开需要逐 symbol 逐类型访问数据（行情/估值/财务/资金流等）。
+    # 无 SessionDataSource 时每项访问都触发 DuckDB 查询，极慢。
+    from ..data.abstract_data_source import DataSourceContext
+    from ..data.session_cache import SessionDataSource
+    from ..data.storage import StorageDataSource
+
+    session_ds = SessionDataSource(
+        StorageDataSource(), config.symbols, end_date=dates[-1],
+    )
+    DataSourceContext.set_data_source(session_ds)
+    # ──────────────────────────────────────────────────────
 
     # 批量展开 raw_ 列
     raw_results = batch_format_raw_data(dates, config.symbols)
