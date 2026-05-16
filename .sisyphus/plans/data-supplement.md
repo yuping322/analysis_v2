@@ -79,7 +79,7 @@
 - [ ] 全部 41 张注册表在 `data_cache/market_data/` 下都有非空 parquet 文件
 - [ ] stock_daily 覆盖 2016-01 ~ 2026-04 的交易日数据
 - [ ] 至少 2 个依赖新数据的因子（如负债率、经营现金流）可以正常 compute
-- [ ] 运行 `python -m analysis_v2.factor_compute.runner --date 2026-04-28` 成功且产出因子文件
+- [ ] 运行 `analysis-v2 factor-batch` 成功且产出因子文件
 
 ### Must Have
 - stock_daily 10 年覆盖

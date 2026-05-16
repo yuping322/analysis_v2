@@ -300,7 +300,7 @@ def step5_verify(names):
             )
 
     # 5c. 动态因子列表包含冠军
-    from analysis_v2.factor_compute.config import get_dynamic_factors
+    from analysis_v2.factors.base import get_dynamic_factors
 
     dynamic = get_dynamic_factors(exclude_categories={"intraday"})
     found = [n for n in names if n in dynamic]

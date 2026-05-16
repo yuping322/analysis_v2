@@ -37,7 +37,7 @@
 ## 三、根因分析
 
 ### 假设1: 因子计算脚本问题
-因子计算（`factor_compute`）在2025年12月期间可能：
+因子计算（`factor_batch`）在2025年12月期间可能：
 1. 被中断或超时
 2. 处理了错误的股票列表
 3. 存在日期范围边界问题
@@ -68,14 +68,14 @@
 ### 方案A: 重新计算缺失日期（推荐）
 ```bash
 # 使用 backfill 模块重新计算 2025-12 的因子数据
-python -m analysis_v2.factor_compute.backfill --start 2025-12-02 --end 2025-12-30
+analysis-v2 factor-batch --start-date 2025-12-02 --end-date 2025-12-30
 ```
 
 ### 方案B: 使用 batch_backfill
 ```bash
 python -c "
-from analysis_v2.factor_compute.backfill import run_batch_backfill
-result = run_batch_backfill(
+from analysis_v2.factor_batch.pipeline import run as batch_run
+result = batch_run(
     start_date='2025-12-02',
     end_date='2025-12-30',
     batch_size=200

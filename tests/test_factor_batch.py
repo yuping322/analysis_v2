@@ -803,10 +803,10 @@ class TestTopologicalSort:
 
 class TestBatchFormatRawData:
     def test_calls_format_raw_data_per_date(self):
-        from analysis_v2.factor_compute.raw_formatter import batch_format_raw_data
+        from analysis_v2.factor_batch.raw_formatter import batch_format_raw_data
 
         with patch(
-            "analysis_v2.factor_compute.raw_formatter.format_raw_data",
+            "analysis_v2.factor_batch.raw_formatter.format_raw_data",
             side_effect=lambda d, s: pd.DataFrame({"date": [d], "symbol": s[:1], "raw_open": [10.0]}),
         ):
             result = batch_format_raw_data(
@@ -817,7 +817,7 @@ class TestBatchFormatRawData:
             assert "raw_open" in result["2024-01-02"].columns
 
     def test_error_isolation(self):
-        from analysis_v2.factor_compute.raw_formatter import batch_format_raw_data
+        from analysis_v2.factor_batch.raw_formatter import batch_format_raw_data
 
         def _side_effect(date, symbols):
             if date == "2024-01-03":
@@ -825,7 +825,7 @@ class TestBatchFormatRawData:
             return pd.DataFrame({"date": [date], "symbol": symbols[:1], "raw_open": [10.0]})
 
         with patch(
-            "analysis_v2.factor_compute.raw_formatter.format_raw_data",
+            "analysis_v2.factor_batch.raw_formatter.format_raw_data",
             side_effect=_side_effect,
         ):
             result = batch_format_raw_data(

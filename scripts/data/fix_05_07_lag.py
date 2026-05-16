@@ -7,7 +7,7 @@ import pandas as pd
 
 from analysis_v2.core.cache.store import FactorStore
 from analysis_v2.core.config import FACTOR_CACHE_DIR
-from analysis_v2.factor_compute.raw_formatter import format_raw_data
+from analysis_v2.factor_batch.raw_formatter import format_raw_data
 
 # 读取现有的因子数据
 fp = Path(f"{FACTOR_CACHE_DIR}/2026/2026-05-07/factors.parquet")

@@ -132,7 +132,7 @@
 - 大幅修改 `cli_commands/research.py` (+891 行)
 - 修改 `cli_commands/backtest.py` (+366 行)
 - 修改 `cli_commands/data.py` (+389 行)
-- 修改 `factor_compute/cli/_eval_cmds.py` (+301 行)
+- 修改 `factor_batch/cli.py` (重构)
 
 **风险评估**:
 - ⚠️ **CLI 命令大规模重构**: 多文件同时修改，测试覆盖不足。

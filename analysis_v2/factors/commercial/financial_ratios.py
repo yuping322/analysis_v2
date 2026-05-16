@@ -13,8 +13,10 @@ from analysis_v2.core.fin_cache import (
     _norm_balance_cache,
     _norm_cashflow_cache,
     _norm_income_cache,
+    get_col as _cached_col,
+    get_ttm as _cached_ttm,
 )
-from analysis_v2.core.utils import calc_ttm, safe_divide
+from analysis_v2.core.utils import safe_divide
 from analysis_v2.factors.base import FactorBase, FactorRegistry
 
 _NS = "fr"
@@ -162,12 +164,7 @@ def _get_financial_data(symbol: str, end_date: str, data_source) -> tuple:
 
 
 def _get_col(df: pd.DataFrame, candidates: list[str]) -> pd.Series | None:
-    if df is None or df.empty:
-        return None
-    for col in candidates:
-        if col in df.columns:
-            return df[col].astype(float)
-    return None
+    return _cached_col(df, candidates, "fr")
 
 
 def _get_revenue(income: pd.DataFrame) -> pd.Series | None:
@@ -357,7 +354,7 @@ class TotalOperatingRevenuePerShareTTMFactor(FactorBase):
         if rev is None or shares is None:
             return pd.Series(dtype=float)
 
-        rev_ttm = calc_ttm(rev)
+        rev_ttm = _cached_ttm(rev, "fr")
         common_idx = rev_ttm.index.intersection(shares.index)
         if len(common_idx) == 0:
             return pd.Series(dtype=float)
@@ -397,7 +394,7 @@ class TotalOperatingCostTTMFactor(FactorBase):
         if cost is None:
             return pd.Series(dtype=float)
 
-        result = calc_ttm(cost)
+        result = _cached_ttm(cost, "fr")
         return _apply_filter(result, end_date, **kwargs)
 
 
@@ -473,8 +470,8 @@ class NetProfitToTotalOperateRevenueTTMFactor(FactorBase):
         if np_col is None or rev is None:
             return pd.Series(dtype=float)
 
-        np_ttm = calc_ttm(np_col)
-        rev_ttm = calc_ttm(rev)
+        np_ttm = _cached_ttm(np_col, "fr")
+        rev_ttm = _cached_ttm(rev, "fr")
         common_idx = np_ttm.index.intersection(rev_ttm.index)
         if len(common_idx) == 0:
             return pd.Series(dtype=float)
@@ -562,7 +559,7 @@ class SalesToPriceRatioFactor(FactorBase):
         if market_cap is None:
             return pd.Series(dtype=float)
 
-        rev_ttm = calc_ttm(rev)
+        rev_ttm = _cached_ttm(rev, "fr")
         common_idx = rev_ttm.index.intersection(market_cap.index)
         if len(common_idx) == 0:
             return pd.Series(dtype=float)

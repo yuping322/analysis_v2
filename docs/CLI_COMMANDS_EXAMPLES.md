@@ -181,9 +181,7 @@ result = handle.wait(timeout=120)  # 等待完成
 | `data_meta_list_providers` | `analysis-v2 data meta list-providers` | ~2 | 0 |
 | `factor_list_categories` | `analysis-v2 factor list --categories` | ~8 | 0 |
 | `factor_list_status` | `analysis-v2 factor list --status` | ~7 | 0 |
-| `factor_compute_expr_functions` | `analysis-v2 factor compute expr functions` | ~7 | 0 |
-| `factor_compute_expr_compile` | `analysis-v2 factor compute expr compile "RSI(CLOSE,14)"` | ~6 | 0 |
-| `factor_compute_backfill_dryrun` | `analysis-v2 factor compute backfill --mode raw --dry-run --start 2025-01-01 --end 2025-01-05` | ~1 | 0 |
+| `factor_batch_run` | `analysis-v2 factor-batch --start-date 2025-01-01 --end-date 2025-01-05` | ~1 | 0 |
 | `signal_list` | `analysis-v2 signal list --json` | ~5 | 0 |
 | `backtest_strategy_list` | `analysis-v2 backtest strategy --list` | ~6 | 0 |
 | `research_champions` | `analysis-v2 research champions --top 5` | ~7 | 0 |
@@ -342,14 +340,14 @@ CLI 层为**薄适配器**，业务逻辑在 Layer 1-2：
 ```
 Layer 0  core, data, data_download
 Layer 1  factors, evaluation, indicators
-Layer 2  signals, factor_compute, backtesting, timing_engine
+Layer 2  signals, factor_batch, backtesting, timing_engine
 Layer 3  cli_commands/, pipeline/, visualization/, mining, ml
 
 CLI 只做：解析参数 → 调用 Layer 1-2 函数 → 格式化输出
          ↑ 薄适配器
 ```
 
-因子相关命令已迁移至 `analysis_v2/factor_compute/cli/`（Layer 1）。
+因子相关命令已迁移至 `analysis_v2/factor_batch/cli/`（Layer 1）。
 审计流水线已迁移至 `analysis_v2/pipeline/audit/`（Layer 3）。
 
 ---

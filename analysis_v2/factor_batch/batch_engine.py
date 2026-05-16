@@ -14,17 +14,41 @@ import pandas as pd
 
 from ._group_rolling import (
     pct_change as _rpct,
+)
+from ._group_rolling import (
     rolling_dot as _rdot,
+)
+from ._group_rolling import (
     rolling_ewm_alpha as _rewm,
+)
+from ._group_rolling import (
     rolling_kurt as _rkurt,
+)
+from ._group_rolling import (
     rolling_max as _rmax,
+)
+from ._group_rolling import (
     rolling_mean as _rm,
+)
+from ._group_rolling import (
     rolling_min as _rmin,
+)
+from ._group_rolling import (
     rolling_rank as _rrank,
+)
+from ._group_rolling import (
     rolling_skew as _rskew,
+)
+from ._group_rolling import (
     rolling_std as _rs,
+)
+from ._group_rolling import (
     rolling_sum as _rsum,
+)
+from ._group_rolling import (
     rolling_var as _rvar,
+)
+from ._group_rolling import (
     shift as _rshift,
 )
 
@@ -204,7 +228,9 @@ def _rsi(close: np.ndarray, gl: np.ndarray, window: int) -> np.ndarray:
     return 100.0 - 100.0 / (1.0 + rs)
 
 
-def _macd(close: np.ndarray, gl: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def _macd(
+    close: np.ndarray, gl: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """MACD: DIF, DEA, HIST"""
     ema12 = _rewm(close, gl, 2.0 / 13, 1)
     ema26 = _rewm(close, gl, 2.0 / 27, 1)
@@ -258,7 +284,9 @@ def compute_atr_factors(daily: pd.DataFrame) -> pd.DataFrame:
     return result
 
 
-def _true_range(high: np.ndarray, low: np.ndarray, close: np.ndarray, gl: np.ndarray) -> np.ndarray:
+def _true_range(
+    high: np.ndarray, low: np.ndarray, close: np.ndarray, gl: np.ndarray
+) -> np.ndarray:
     """True Range"""
     prev_close = _rshift(close, gl, 1)
     hml = high - low
@@ -349,7 +377,9 @@ def compute_trend_factors(daily: pd.DataFrame) -> pd.DataFrame:
     # Rank 1M (cross-sectional percentile rank, inverted)
     # Rank 1M: 1 - pct_rank(ret_21), cross-sectional percentile rank per date
     ret_21 = _rpct(close, gl, 21)
-    rank_1m = 1.0 - pd.Series(ret_21).groupby(daily["date"].values).rank(pct=True, na_option="bottom")
+    rank_1m = 1.0 - pd.Series(ret_21).groupby(daily["date"].values).rank(
+        pct=True, na_option="bottom"
+    )
     result["rank_1m"] = rank_1m.values
 
     # BIAS extended windows (6, 12, 24)
@@ -371,7 +401,9 @@ def compute_trend_factors(daily: pd.DataFrame) -> pd.DataFrame:
     return result
 
 
-def _mad(values: np.ndarray, center: np.ndarray, gl: np.ndarray, window: int) -> np.ndarray:
+def _mad(
+    values: np.ndarray, center: np.ndarray, gl: np.ndarray, window: int
+) -> np.ndarray:
     """Mean Absolute Deviation (vectorized)"""
     abs_dev = np.abs(values - center)
     return _rm(abs_dev, gl, window, 1)
@@ -404,7 +436,9 @@ def compute_volume_price_factors(daily: pd.DataFrame) -> pd.DataFrame:
     # VROC (shift w-1 to match commercial standard)
     for w in [6, 12]:
         shifted = _rshift(_vol_base, gl, w - 1)
-        result[f"vroc_{w}"] = np.where(shifted != 0, (_vol_base - shifted) / shifted * 100, 0.0)
+        result[f"vroc_{w}"] = np.where(
+            shifted != 0, (_vol_base - shifted) / shifted * 100, 0.0
+        )
 
     # VSTD
     for w in [6, 10, 20]:
@@ -435,7 +469,9 @@ def compute_volume_price_factors(daily: pd.DataFrame) -> pd.DataFrame:
     # Volume Z-score
     vol_ma = _rm(raw_vol, gl, 20, 1)
     vol_std = _rs(raw_vol, gl, 20, 2)
-    result["volume_zscore_20"] = np.where(vol_std != 0, (raw_vol - vol_ma) / vol_std, 0.0)
+    result["volume_zscore_20"] = np.where(
+        vol_std != 0, (raw_vol - vol_ma) / vol_std, 0.0
+    )
 
     # Volume MA Ratio
     vol_ma5 = _rm(raw_vol, gl, 5, 1)
@@ -513,8 +549,9 @@ def compute_arb_psy_vr_factors(daily: pd.DataFrame) -> pd.DataFrame:
 
     # AR
     h_o = _rsum(high - open_p, gl, 26, 1)
-    o_l = np.where(_rsum(open_p - low, gl, 26, 1) != 0,
-                   _rsum(open_p - low, gl, 26, 1), np.nan)
+    o_l = np.where(
+        _rsum(open_p - low, gl, 26, 1) != 0, _rsum(open_p - low, gl, 26, 1), np.nan
+    )
     result["ar"] = h_o / o_l * 100
 
     # BR
@@ -533,7 +570,9 @@ def compute_arb_psy_vr_factors(daily: pd.DataFrame) -> pd.DataFrame:
 
     # VR
     vol_up = _rsum(np.where(close > _rshift(close, gl, 1), volume, 0.0), gl, 26, 1)
-    vol_down_raw = _rsum(np.where(close < _rshift(close, gl, 1), volume, 0.0), gl, 26, 1)
+    vol_down_raw = _rsum(
+        np.where(close < _rshift(close, gl, 1), volume, 0.0), gl, 26, 1
+    )
     vol_down_safe = np.where(vol_down_raw != 0, vol_down_raw, np.nan)
     result["vr"] = vol_up / vol_down_safe * 100
 
@@ -599,7 +638,9 @@ def compute_trix_mass_factors(daily: pd.DataFrame) -> pd.DataFrame:
         alpha = 2.0 / (w + 1)
         tr = _rewm(_rewm(_rewm(close, gl, alpha, 1), gl, alpha, 1), gl, alpha, 1)
         tr_prev = _rshift(tr, gl, 1)
-        result[f"trix_{w}"] = np.where(tr_prev != 0, (tr - tr_prev) / tr_prev * 100, 0.0)
+        result[f"trix_{w}"] = np.where(
+            tr_prev != 0, (tr - tr_prev) / tr_prev * 100, 0.0
+        )
 
     # MASS: EMA(diff) / EMA(EMA(diff))
     diff = high - low
@@ -690,9 +731,7 @@ def compute_candlestick_factors(daily: pd.DataFrame) -> pd.DataFrame:
     result["upper_shadow_ratio"] = np.where(hlo != 0, upper / hlo, 0.0)
     lower = np.minimum(close, open_p) - low
     result["lower_shadow_ratio"] = np.where(hlo != 0, lower / hlo, 0.0)
-    result["close_location_value"] = np.where(
-        hlo != 0, (close - low) / hlo, 0.5
-    )
+    result["close_location_value"] = np.where(hlo != 0, (close - low) / hlo, 0.5)
     result["real_body"] = body
     result["candle_direction"] = np.sign(close - open_p)
     result["high_low_ratio"] = np.where(low != 0, high / low, 0.0)
@@ -715,7 +754,9 @@ def compute_price_position_factors(daily: pd.DataFrame) -> pd.DataFrame:
         result[f"percentile_{w}"] = np.where(
             hh != ll, (close - ll) / (hh - ll) * 100, 50.0
         )
-        result[f"distance_to_high_{w}"] = np.where(hh != 0, (close - hh) / hh * 100, 0.0)
+        result[f"distance_to_high_{w}"] = np.where(
+            hh != 0, (close - hh) / hh * 100, 0.0
+        )
         result[f"distance_to_low_{w}"] = np.where(ll != 0, (close - ll) / ll * 100, 0.0)
 
     # Max Drawdown
@@ -812,7 +853,9 @@ def compute_aroon_rsrs_factors(daily: pd.DataFrame) -> pd.DataFrame:
     for w in [14]:
         hh = _rmax(high, gl, w, 1)
         ll = _rmin(low, gl, w, 1)
-        result[f"willr_{w}"] = np.where(hh != ll, (hh - close) / (hh - ll) * -100, -50.0)
+        result[f"willr_{w}"] = np.where(
+            hh != ll, (hh - close) / (hh - ll) * -100, -50.0
+        )
 
     return result
 
@@ -889,9 +932,10 @@ def compute_gs_quant_factors(daily: pd.DataFrame) -> pd.DataFrame:
     cummax_s = pd.Series(close).groupby(gl).transform("expanding").max().values
     dd = np.where(cummax_s != 0, close / cummax_s - 1, 0.0)
     result["gs_max_drawdown"] = (
-        pd.Series(dd).groupby(gl).transform(
-            lambda x: x.rolling(252, min_periods=20).min()
-        ).values
+        pd.Series(dd)
+        .groupby(gl)
+        .transform(lambda x: x.rolling(252, min_periods=20).min())
+        .values
     )
 
     # gs_cumulative_returns: close / shift(close, 20) - 1
@@ -919,9 +963,7 @@ def compute_gs_quant_factors(daily: pd.DataFrame) -> pd.DataFrame:
         0.0,
     )
     result["gs_rolling_sharpe_60"] = result["gs_rolling_sharpe"]
-    result["gs_cagr_20"] = np.where(
-        shifted_20 != 0, close / shifted_20 - 1, 0.0
-    )
+    result["gs_cagr_20"] = np.where(shifted_20 != 0, close / shifted_20 - 1, 0.0)
     result["gs_cagr_60"] = result["gs_cagr"]
     result["gs_max_drawdown_20"] = compute_max_drawdown(close, gl, 20)
     result["gs_downside_deviation_20"] = result["gs_downside_deviation"]
@@ -1022,7 +1064,9 @@ def compute_momentum_quality_factors(daily: pd.DataFrame) -> pd.DataFrame:
         # Price momentum strength
         pms_df = compute_price_momentum_strength(daily, window=20)
         if "price_momentum_strength_20" in pms_df.columns:
-            result["price_momentum_strength_20"] = pms_df["price_momentum_strength_20"].values
+            result["price_momentum_strength_20"] = pms_df[
+                "price_momentum_strength_20"
+            ].values
 
         # Efficiency ratio
         er_df = compute_efficiency_ratio(daily, window=20)
@@ -1257,135 +1301,365 @@ def _apply_alias_map(collector: _BatchCollector, requested: set[str]) -> None:
 # ═══════════════════════════════════════════════════════════════
 
 _BATCH_GROUPS: dict[str, tuple] = {
-    "ma_ema": (compute_ma_ema_factors, [
-        "ma_5", "ma_10", "ma_20", "ma_60", "ma_120",
-        "ema_5", "ema_10", "ema_12", "ema_20", "ema_26", "ema_120",
-        "emac_5", "emac_10", "emac_12", "emac_20", "emac_26", "emac_60", "emac_120",
-        "MAC5", "MAC10", "MAC20", "MAC60", "MAC120",
-        "MA5", "MA10", "MA20", "MA60", "MA120",
-    ]),
-    "oscillators": (compute_oscillator_factors, [
-        "rsi_6", "rsi_14", "macd_dif", "macd_dea", "macd_hist",
-        "kdj_k", "kdj_d", "kdj_j",
-        "macdc", "bull_power", "bear_power", "bull_power_raw", "bear_power_raw",
-        "emac_5", "emac_10", "emac_12",
-    ]),
-    "atr": (compute_atr_factors, [
-        "atr_14", "atr_6", "ATR14_raw", "ATR6_raw", "atr_norm_14",
-    ]),
-    "bollinger": (compute_bollinger_factors, [
-        "boll_up", "boll", "boll_down", "boll_width", "bbic",
-    ]),
-    "trend": (compute_trend_factors, [
-        "bias_5", "bias_6", "bias_10", "bias_12", "bias_20", "bias_24", "bias_60",
-        "roc_6", "roc_10", "roc_12", "roc_20", "roc_60", "roc_120",
-        "momentum_5", "momentum_10", "momentum_20", "momentum_60", "momentum_120",
-        "cci_5", "cci_10", "cci_14", "cci_15", "cci_20", "cci_88",
-        "price_1m", "price_3m", "price_1y",
-        "rank_1m",
-        "single_day_vpt", "single_day_vpt_6", "single_day_vpt_12",
-    ]),
-    "vol_price": (compute_volume_price_factors, [
-        "vol_5", "vol_10", "vol_20", "vol_60", "vol_120", "vol_240",
-        "vol_ma_5", "vol_ma_10", "vol_ma_20",
-        "amount_ma_5", "amount_ma_10", "amount_ma_20",
-        "vroc_6", "vroc_12", "vstd_6", "vstd_10", "vstd_20",
-        "vema_5", "vema_10", "vema_12", "vema_26", "vosc",
-        "tvma_6", "tvma_20", "tvstd_6", "tvstd_20",
-        "davol_5", "davol_10", "davol_20",
-        "vdea", "vmacd",
-        "volume_zscore_20", "volume_ma_ratio",
-        "vol_ratio", "amount_ratio",
-        "vwma_20", "price_vwma_ratio",
-        "volume_1m",
-        "average_turnover_20d", "average_turnover_60d", "average_turnover_120d",
-        "average_share_turnover_annual", "share_turnover_monthly",
-        "average_share_turnover_quarterly",
-        "turnover_volatility",
-        "close", "open", "high", "low", "volume", "amount",
-    ]),
-    "ar_br_psy_vr": (compute_arb_psy_vr_factors, [
-        "ar", "br", "arbr", "psy", "vr",
-    ]),
-    "wvad_vdiff_cr": (compute_wvad_vdiff_cr_factors, [
-        "wvad", "mawvad", "vdiff", "vdiff_ma_6",
-        "cr_20",
-        "plrc_6", "plrc_12", "plrc_24",
-    ]),
-    "trix_mass": (compute_trix_mass_factors, [
-        "trix_5", "trix_10", "trix_15", "trix_20",
-        "mass",
-    ]),
-    "statistics": (compute_stat_factors, [
-        "sharpe_ratio_20", "sharpe_ratio_60", "sharpe_ratio_120",
-        "sortino_ratio_20", "sortino_ratio_60", "sortino_ratio_120",
-        "skewness_20", "skewness_60", "skewness_120",
-        "kurtosis_20", "kurtosis_60", "kurtosis_120",
-        "variance_20", "variance_60", "variance_120", "variance_250",
-        "volatility_20", "volatility_60", "volatility_120", "volatility_250",
-        "momentum",
-        "cumulative_range",
-        "historical_sigma",
-        "fifty_two_week_close_rank",
-    ]),
-    "candlestick": (compute_candlestick_factors, [
-        "body_ratio", "upper_shadow_ratio", "lower_shadow_ratio",
-        "close_location_value", "real_body", "candle_direction",
-        "high_low_ratio", "close_open_ratio",
-    ]),
-    "price_position": (compute_price_position_factors, [
-        "percentile_20", "percentile_60",
-        "distance_to_high_20", "distance_to_high_60",
-        "distance_to_low_20", "distance_to_low_60",
-        "max_drawdown_20", "breakout_strength_20",
-    ]),
-    "money_flow": (compute_money_flow_factors, [
-        "cmf_20", "force_index", "force_index_ma",
-        "vwap", "mfi_14", "obv", "obv_slope",
-        "money_flow_20",
-    ]),
-    "aroon_rsrs": (compute_aroon_rsrs_factors, [
-        "aroon_up_14", "aroon_down_14", "aroon_up_25", "aroon_down_25",
-        "zscore", "willr_14",
-        "zscore_slope",
-    ]),
-    "talib": (compute_talib_factors, [
-        "talib_SMA_5", "talib_SMA_10", "talib_SMA_20", "talib_SMA_30", "talib_SMA_60",
-        "talib_EMA_5", "talib_EMA_10", "talib_EMA_20", "talib_EMA_30", "talib_EMA_60",
-        "talib_RSI_14", "talib_WILLR_14", "talib_MFI_14",
-        "talib_BBANDS_20_upper", "talib_BBANDS_20_middle", "talib_BBANDS_20_lower",
-        "talib_ROCR_5", "talib_ROCR_10", "talib_ROCR_14", "talib_ROCR_20",
-        "talib_ROCR_21", "talib_ROCR_26", "talib_ROCR_30", "talib_ROCR_50", "talib_ROCR_60",
-    ]),
-    "gs_quant": (compute_gs_quant_factors, [
-        "gs_volatility", "gs_rolling_volatility",
-        "gs_rolling_sharpe", "gs_rolling_sortino",
-        "gs_downside_deviation", "gs_rolling_returns",
-        "gs_max_drawdown", "gs_cumulative_returns",
-        "gs_cagr", "gs_drawdown_series",
-        "gs_volatility_20", "gs_volatility_60",
-        "gs_rolling_sharpe_20", "gs_rolling_sharpe_60",
-        "gs_cagr_20", "gs_cagr_60", "gs_max_drawdown_20",
-        "gs_downside_deviation_20", "gs_rolling_sortino_60",
-    ]),
-    "risk_metrics": (compute_risk_metrics, [
-        "atr_norm_14",
-        "parkinson_vol_20",
-        "garman_klass_vol_20",
-        "rogers_satchell_vol_20",
-        "downside_risk_20",
-        "var_95_20",
-    ]),
-    "momentum_quality": (compute_momentum_quality_factors, [
-        "log_return_1", "log_return_5",
-        "price_change_1", "price_change_5",
-        "reversal_10",
-        "momentum_acceleration",
-        "price_momentum_strength_20",
-        "efficiency_ratio_20",
-        "kama_ratio_20",
-        "ma_multi_align",
-    ]),
+    "ma_ema": (
+        compute_ma_ema_factors,
+        [
+            "ma_5",
+            "ma_10",
+            "ma_20",
+            "ma_60",
+            "ma_120",
+            "ema_5",
+            "ema_10",
+            "ema_12",
+            "ema_20",
+            "ema_26",
+            "ema_120",
+            "emac_5",
+            "emac_10",
+            "emac_12",
+            "emac_20",
+            "emac_26",
+            "emac_60",
+            "emac_120",
+            "MAC5",
+            "MAC10",
+            "MAC20",
+            "MAC60",
+            "MAC120",
+            "MA5",
+            "MA10",
+            "MA20",
+            "MA60",
+            "MA120",
+        ],
+    ),
+    "oscillators": (
+        compute_oscillator_factors,
+        [
+            "rsi_6",
+            "rsi_14",
+            "macd_dif",
+            "macd_dea",
+            "macd_hist",
+            "kdj_k",
+            "kdj_d",
+            "kdj_j",
+            "macdc",
+            "bull_power",
+            "bear_power",
+            "bull_power_raw",
+            "bear_power_raw",
+            "emac_5",
+            "emac_10",
+            "emac_12",
+        ],
+    ),
+    "atr": (
+        compute_atr_factors,
+        [
+            "atr_14",
+            "atr_6",
+            "ATR14_raw",
+            "ATR6_raw",
+            "atr_norm_14",
+        ],
+    ),
+    "bollinger": (
+        compute_bollinger_factors,
+        [
+            "boll_up",
+            "boll",
+            "boll_down",
+            "boll_width",
+            "bbic",
+        ],
+    ),
+    "trend": (
+        compute_trend_factors,
+        [
+            "bias_5",
+            "bias_6",
+            "bias_10",
+            "bias_12",
+            "bias_20",
+            "bias_24",
+            "bias_60",
+            "roc_6",
+            "roc_10",
+            "roc_12",
+            "roc_20",
+            "roc_60",
+            "roc_120",
+            "momentum_5",
+            "momentum_10",
+            "momentum_20",
+            "momentum_60",
+            "momentum_120",
+            "cci_5",
+            "cci_10",
+            "cci_14",
+            "cci_15",
+            "cci_20",
+            "cci_88",
+            "price_1m",
+            "price_3m",
+            "price_1y",
+            "rank_1m",
+            "single_day_vpt",
+            "single_day_vpt_6",
+            "single_day_vpt_12",
+        ],
+    ),
+    "vol_price": (
+        compute_volume_price_factors,
+        [
+            "vol_5",
+            "vol_10",
+            "vol_20",
+            "vol_60",
+            "vol_120",
+            "vol_240",
+            "vol_ma_5",
+            "vol_ma_10",
+            "vol_ma_20",
+            "amount_ma_5",
+            "amount_ma_10",
+            "amount_ma_20",
+            "vroc_6",
+            "vroc_12",
+            "vstd_6",
+            "vstd_10",
+            "vstd_20",
+            "vema_5",
+            "vema_10",
+            "vema_12",
+            "vema_26",
+            "vosc",
+            "tvma_6",
+            "tvma_20",
+            "tvstd_6",
+            "tvstd_20",
+            "davol_5",
+            "davol_10",
+            "davol_20",
+            "vdea",
+            "vmacd",
+            "volume_zscore_20",
+            "volume_ma_ratio",
+            "vol_ratio",
+            "amount_ratio",
+            "vwma_20",
+            "price_vwma_ratio",
+            "volume_1m",
+            "average_turnover_20d",
+            "average_turnover_60d",
+            "average_turnover_120d",
+            "average_share_turnover_annual",
+            "share_turnover_monthly",
+            "average_share_turnover_quarterly",
+            "turnover_volatility",
+            "close",
+            "open",
+            "high",
+            "low",
+            "volume",
+            "amount",
+        ],
+    ),
+    "ar_br_psy_vr": (
+        compute_arb_psy_vr_factors,
+        [
+            "ar",
+            "br",
+            "arbr",
+            "psy",
+            "vr",
+        ],
+    ),
+    "wvad_vdiff_cr": (
+        compute_wvad_vdiff_cr_factors,
+        [
+            "wvad",
+            "mawvad",
+            "vdiff",
+            "vdiff_ma_6",
+            "cr_20",
+            "plrc_6",
+            "plrc_12",
+            "plrc_24",
+        ],
+    ),
+    "trix_mass": (
+        compute_trix_mass_factors,
+        [
+            "trix_5",
+            "trix_10",
+            "trix_15",
+            "trix_20",
+            "mass",
+        ],
+    ),
+    "statistics": (
+        compute_stat_factors,
+        [
+            "sharpe_ratio_20",
+            "sharpe_ratio_60",
+            "sharpe_ratio_120",
+            "sortino_ratio_20",
+            "sortino_ratio_60",
+            "sortino_ratio_120",
+            "skewness_20",
+            "skewness_60",
+            "skewness_120",
+            "kurtosis_20",
+            "kurtosis_60",
+            "kurtosis_120",
+            "variance_20",
+            "variance_60",
+            "variance_120",
+            "variance_250",
+            "volatility_20",
+            "volatility_60",
+            "volatility_120",
+            "volatility_250",
+            "momentum",
+            "cumulative_range",
+            "historical_sigma",
+            "fifty_two_week_close_rank",
+        ],
+    ),
+    "candlestick": (
+        compute_candlestick_factors,
+        [
+            "body_ratio",
+            "upper_shadow_ratio",
+            "lower_shadow_ratio",
+            "close_location_value",
+            "real_body",
+            "candle_direction",
+            "high_low_ratio",
+            "close_open_ratio",
+        ],
+    ),
+    "price_position": (
+        compute_price_position_factors,
+        [
+            "percentile_20",
+            "percentile_60",
+            "distance_to_high_20",
+            "distance_to_high_60",
+            "distance_to_low_20",
+            "distance_to_low_60",
+            "max_drawdown_20",
+            "breakout_strength_20",
+        ],
+    ),
+    "money_flow": (
+        compute_money_flow_factors,
+        [
+            "cmf_20",
+            "force_index",
+            "force_index_ma",
+            "vwap",
+            "mfi_14",
+            "obv",
+            "obv_slope",
+            "money_flow_20",
+        ],
+    ),
+    "aroon_rsrs": (
+        compute_aroon_rsrs_factors,
+        [
+            "aroon_up_14",
+            "aroon_down_14",
+            "aroon_up_25",
+            "aroon_down_25",
+            "zscore",
+            "willr_14",
+            "zscore_slope",
+        ],
+    ),
+    "talib": (
+        compute_talib_factors,
+        [
+            "talib_SMA_5",
+            "talib_SMA_10",
+            "talib_SMA_20",
+            "talib_SMA_30",
+            "talib_SMA_60",
+            "talib_EMA_5",
+            "talib_EMA_10",
+            "talib_EMA_20",
+            "talib_EMA_30",
+            "talib_EMA_60",
+            "talib_RSI_14",
+            "talib_WILLR_14",
+            "talib_MFI_14",
+            "talib_BBANDS_20_upper",
+            "talib_BBANDS_20_middle",
+            "talib_BBANDS_20_lower",
+            "talib_ROCR_5",
+            "talib_ROCR_10",
+            "talib_ROCR_14",
+            "talib_ROCR_20",
+            "talib_ROCR_21",
+            "talib_ROCR_26",
+            "talib_ROCR_30",
+            "talib_ROCR_50",
+            "talib_ROCR_60",
+        ],
+    ),
+    "gs_quant": (
+        compute_gs_quant_factors,
+        [
+            "gs_volatility",
+            "gs_rolling_volatility",
+            "gs_rolling_sharpe",
+            "gs_rolling_sortino",
+            "gs_downside_deviation",
+            "gs_rolling_returns",
+            "gs_max_drawdown",
+            "gs_cumulative_returns",
+            "gs_cagr",
+            "gs_drawdown_series",
+            "gs_volatility_20",
+            "gs_volatility_60",
+            "gs_rolling_sharpe_20",
+            "gs_rolling_sharpe_60",
+            "gs_cagr_20",
+            "gs_cagr_60",
+            "gs_max_drawdown_20",
+            "gs_downside_deviation_20",
+            "gs_rolling_sortino_60",
+        ],
+    ),
+    "risk_metrics": (
+        compute_risk_metrics,
+        [
+            "atr_norm_14",
+            "parkinson_vol_20",
+            "garman_klass_vol_20",
+            "rogers_satchell_vol_20",
+            "downside_risk_20",
+            "var_95_20",
+        ],
+    ),
+    "momentum_quality": (
+        compute_momentum_quality_factors,
+        [
+            "log_return_1",
+            "log_return_5",
+            "price_change_1",
+            "price_change_5",
+            "reversal_10",
+            "momentum_acceleration",
+            "price_momentum_strength_20",
+            "efficiency_ratio_20",
+            "kama_ratio_20",
+            "ma_multi_align",
+        ],
+    ),
 }
 
 

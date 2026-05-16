@@ -1,8 +1,7 @@
 """CLI domain modules — each exposes a `register(subparsers)` function.
 
-7 domains organized by 4-layer architecture:
+6 domains organized by 4-layer architecture:
 - data:     Layer 0 · 数据管理 (data_download)
-- factor:   Layer 1 · 因子计算与评估 (factors → evaluation)  [via factor_compute/cli/]
 - signal:   Layer 2 · 信号检测 (signals)
 - backtest: Layer 2 · 回测+组合+风控 (backtesting)
 - timing:   Layer 2 · 择时引擎 (timing_engine)
@@ -20,22 +19,9 @@ logger = logging.getLogger(__name__)
 DOMAINS = []
 _domain_names = ("data", "pool", "signal", "backtest", "timing", "research", "viz")
 
-data = factor = signal = backtest = timing = research = viz = audit = factor_batch = None
+data = signal = backtest = timing = research = viz = audit = factor_batch = None
 
-# Factor domain is now in factor_compute/cli/ (Layer 1 thin adapter)
-try:
-    from analysis_v2.factor_compute.cli import register as _factor_register
-
-    class _FactorModule:
-        def register(self, subparsers):
-            _factor_register(subparsers)
-
-    factor = _FactorModule()
-    DOMAINS.append(factor)
-except ImportError as e:
-    logger.warning("Failed to load factor domain: %s", e)
-
-# Factor batch domain — new batch engine in factor_batch/cli/ (Layer 1)
+# Factor batch domain — batch engine in factor_batch/cli/ (Layer 1)
 try:
     from analysis_v2.factor_batch.cli import register as _factor_batch_register
 
@@ -87,7 +73,6 @@ __all__ = [
     "audit",
     "backtest",
     "data",
-    "factor",
     "factor_batch",
     "research",
     "signal",

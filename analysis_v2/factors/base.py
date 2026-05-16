@@ -6,8 +6,10 @@ from __future__ import annotations
 
 import ast
 import logging
+import os
 import re
 import threading
+import time
 from abc import ABC, abstractmethod
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable
@@ -685,7 +687,13 @@ class FactorRegistry:
                 DataSourceContext.set_data_source(_main_ds)
                 kwargs_ = dict(kwargs)
                 kwargs_["serial"] = serial
+                t0 = time.perf_counter()
                 df = cls.compute_batch(name, symbols, end_date=end_date, **kwargs_)
+                elapsed = time.perf_counter() - t0
+                if elapsed > 5:
+                    logger.info(
+                        "  factor '%s' took %.1fs (%d symbols)", name, elapsed, len(symbols)
+                    )
                 with _lock:
                     results[name] = df
             except Exception as e:

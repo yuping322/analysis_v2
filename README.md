@@ -11,7 +11,7 @@ Layer 3  应用层
 
 Layer 2  执行层
   backtesting(←portfolio+risk), timing_engine(←realtime),
-  signals, factor_compute
+  signals, factor_batch
   信号检测 → 因子批量计算 → 回测/择时 → 组合分析 → 风控
 
 Layer 1  计算层
@@ -51,7 +51,7 @@ data_fetch → core/store → data → indicators → factors/expression
 | **信号检测** | `factors` → `signals` → `timing_engine` | 因子值 → 交易信号 → 择时引擎 |
 | **回测分析** | `signals/factors` → `backtesting` → `evaluation` | 信号 → 回测(含组合优化+风控) → 评估 |
 | **研究挖掘** | `factors/evaluation` → `mining` → `ml` → `visualization` | 因子发现 → ML模型 → 可视化报告 |
-| **批量离线** | `data/data_fetch` → `factor_compute` → `core/store` | 定时批量算因子，结果写入 Parquet |
+| **批量离线** | `data/factor_batch` → `core/store` | 定时批量算因子，结果写入 Parquet |
 
 ## 包目录结构
 
@@ -149,12 +149,12 @@ analysis_v2/
 │   ├── regime.py         #   状态识别
 │   └── ...               #   25+信号模块
 │
-├── factor_compute/       # Layer 2: 批量离线因子计算
-│   ├── runner.py         #   统一入口
-│   ├── computer.py       #   FactorComputer
-│   ├── config.py         #   因子计算配置
+├── factor_batch/         # Layer 2: 批量离线因子计算（新引擎）
+│   ├── pipeline.py       #   统一入口 run()
+│   ├── batch_engine.py   #   向量化因子批处理引擎
 │   ├── raw_formatter.py  #   原始数据展开
-│   └── data.py           #   StorageDataSource初始化
+│   ├── data.py           #   StorageDataSource初始化
+│   └── config.py         #   因子计算配置
 │
 ├── mining/               # Layer 3: GA因子挖掘
 │   ├── genetic.py        #   遗传算法挖掘器
@@ -184,7 +184,7 @@ analysis_v2/
 └── cli_commands/         # CLI命令 (薄胶水层，按4层架构7领域)
     ├── __init__.py        #   7领域注册，容错加载
     ├── data.py            #   Layer 0 · 数据管理 (fetch/quality/validate/compare/test/spot-check)
-    ├── factor.py          #   Layer 1 · 因子计算与评估 (pool/composite/recompute/compute/evaluate/...)
+    ├── factor_batch.py    #   Layer 1 · 因子批量计算 (factor-batch 子命令)
     ├── signal.py          #   Layer 2 · 信号检测 (list/detect/scan)
     ├── backtest.py        #   Layer 2 · 回测+组合+风控 (run/batch/compare/walk-forward/optimize/...)
     ├── timing.py          #   Layer 2 · 择时引擎 (scan/live/calibrate/golden/replay)
@@ -210,8 +210,7 @@ Layer 2 ┌───────────────────────
          │ timing_engine  → core, data, signals        │
          │ signals        → core, data, indicators,    │
          │                  factors                    │
-         │ factor_compute → core, data, data_fetch,    │
-         │                  factors                    │
+          │ factor_batch   → core, data, factors        │
          └──────────────────────────────────────────────┘
 
 Layer 1 ┌──────────────────────────────────────────────┐
@@ -327,7 +326,7 @@ analysis-v2                        4层架构CLI
 | `core/pipeline.py` → `timing_engine/pipeline.py` | 修复Layer 0→2违规 |
 | CLI: `select.py` → `factor.py` + `backtest.py` | 按架构层拆分 (Layer 1 / Layer 2) |
 | CLI: `timing.py` → `signal.py` + `timing.py` | 信号检测 / 择时引擎分离 |
-| Standalone CLI → `cli_commands/*` bridge | factor_compute/runner, timing_engine/cli 桥接 |
+| Standalone CLI → `cli_commands/*` bridge | factor_batch/cli, timing_engine/cli 桥接 |
 | `run_*.py` scripts → CLI wrappers + LEGACY | 16个脚本标记废弃/包装 |
 
 已删除的兼容包：`formula/`, `realtime/`, `portfolio/`, `risk/`, `store/`, `strategies/`, `reporting/`, `types_integration.py`

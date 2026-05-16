@@ -207,66 +207,6 @@ class TestAliasMapping:
         assert "bear_power" in result.columns
 
 
-class TestBATCHALIASMAPConsistency:
-    """Verify BATCH_ALIAS_MAP is consistent with _BATCH_COMPUTABLE_FACTORS."""
-
-    def test_all_alias_keys_in_batch_computable(self):
-        """Every non-identity key in BATCH_ALIAS_MAP must exist in _BATCH_COMPUTABLE_FACTORS."""
-        from analysis_v2.factor_compute.computer import _BATCH_COMPUTABLE_FACTORS
-
-        missing = []
-        for our_name, comm_name in BATCH_ALIAS_MAP.items():
-            if our_name == comm_name:
-                continue
-            if our_name not in _BATCH_COMPUTABLE_FACTORS:
-                missing.append((our_name, comm_name))
-        assert not missing, (
-            f"BATCH_ALIAS_MAP keys not found in _BATCH_COMPUTABLE_FACTORS: {missing}"
-        )
-
-    def test_commercial_names_in_batch_computable(self):
-        """Commercial name values should be in the computable set."""
-        from analysis_v2.factor_compute.computer import _BATCH_COMPUTABLE_FACTORS
-
-        missing = []
-        for our_name, comm_name in BATCH_ALIAS_MAP.items():
-            if our_name != comm_name and comm_name not in _BATCH_COMPUTABLE_FACTORS:
-                missing.append((our_name, comm_name))
-        assert not missing, (
-            f"Commercial names not in _BATCH_COMPUTABLE_FACTORS: {missing}"
-        )
-
-    def test_batch_extra_factors_are_computable(self):
-        """Every BATCH_EXTRA_FACTORS entry must be in _BATCH_COMPUTABLE_FACTORS."""
-        from analysis_v2.factors.commercial.batch_extension import BATCH_EXTRA_FACTORS
-
-        from analysis_v2.factor_compute.computer import _BATCH_COMPUTABLE_FACTORS
-
-        missing = [f for f in BATCH_EXTRA_FACTORS if f not in _BATCH_COMPUTABLE_FACTORS]
-        assert not missing, (
-            f"BATCH_EXTRA_FACTORS missing from _BATCH_COMPUTABLE_FACTORS: {missing}"
-        )
-
-    def test_all_identity_mappings_have_commented_notes(self):
-        """Identity keys not in _BATCH_COMPUTABLE_FACTORS should be known exceptions."""
-        from analysis_v2.factor_compute.computer import _BATCH_COMPUTABLE_FACTORS
-
-        identity_missing = []
-        for our_name, comm_name in BATCH_ALIAS_MAP.items():
-            if our_name == comm_name and our_name not in _BATCH_COMPUTABLE_FACTORS:
-                identity_missing.append(our_name)
-        known_exceptions = {
-            "circulating_market_cap",
-            "market_cap",
-            "natural_log_of_market_cap",
-            "cube_of_size",
-            "price_no_fq",
-        }
-        unexpected = [f for f in identity_missing if f not in known_exceptions]
-        assert not unexpected, (
-            f"Unexpected identity mappings missing from _BATCH_COMPUTABLE_FACTORS: {unexpected}"
-        )
-
 
 class TestFullMockPipeline:
     """End-to-end mock pipeline test combining all components."""

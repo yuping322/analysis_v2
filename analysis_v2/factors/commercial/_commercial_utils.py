@@ -8,20 +8,15 @@ from __future__ import annotations
 
 import pandas as pd
 
-from analysis_v2.core.utils import calc_ttm
+from analysis_v2.core.fin_cache import get_col as _cached_col, get_ttm as _cached_ttm
 
 
 def _col(df: pd.DataFrame, candidates: list[str]) -> pd.Series | None:
-    if df is None or df.empty:
-        return None
-    for col in candidates:
-        if col in df.columns:
-            return df[col].astype(float)
-    return None
+    return _cached_col(df, candidates, "commercial")
 
 
 def _ttm(series: pd.Series) -> pd.Series:
-    return calc_ttm(series)
+    return _cached_ttm(series, "commercial")
 
 
 def _apply_filter(

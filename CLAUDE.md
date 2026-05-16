@@ -12,7 +12,7 @@
 
 ```
 Layer 3  应用层    cli_commands, ml, mining, visualization
-Layer 2  执行层    backtesting, timing_engine, signals, factor_compute
+Layer 2  执行层    backtesting, timing_engine, signals, factor_batch
 Layer 1  计算层    factors, evaluation, indicators
 Layer 0  基础层    core, data, data_download
 ```
@@ -32,7 +32,7 @@ analysis_v2/
 ├── timing_engine/ # 择时引擎
 ├── backtesting/   # 回测、组合优化、风控
 ├── evaluation/    # 因子评估（IC、FDR、Tear Sheet）
-├── factor_compute/# 批量因子计算
+├── factor_batch/  # 批量因子计算（新引擎）
 ├── mining/        # 遗传算法因子挖掘
 ├── ml/            # 机器学习（LightGBM、XGBoost）
 ├── cli_commands/  # CLI 子命令

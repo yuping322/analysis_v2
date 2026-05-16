@@ -605,7 +605,6 @@ def _submit_normal(
                     logger.info("Phase 2: %s %s skipped (all exist)", fg_name, date)
                     return date, "ok", None
 
-                ds = _create_session_ds(config.symbols, date)
                 res = FactorRegistry.compute_factors_batch(
                     factors_to_compute,
                     config.symbols,
@@ -657,10 +656,7 @@ def _submit_isolated(
         try:
             # 子进程内重新导入
             from ..factors import FactorRegistry
-            from ..data import get_data_source
-            from ..data.session_cache import SessionDataSource
 
-            ds = SessionDataSource(get_data_source(), symbols, end_date=date)
             res = FactorRegistry.compute_factors_batch(factors, symbols, date)
             merged = _merge_results(res, date, symbols)
             _write_factors(
@@ -717,14 +713,6 @@ def _submit_isolated(
 
     return future
 
-
-def _create_session_ds(symbols: list[str], date: str):
-    """创建按日期加载的 SessionDataSource。"""
-    from ..data import get_data_source
-    from ..data.session_cache import SessionDataSource
-
-    base_ds = get_data_source()
-    return SessionDataSource(base_ds, symbols, end_date=date)
 
 
 def _merge_results(
@@ -798,6 +786,8 @@ def _phase3_raw_and_expr(
     if not exprs:
         logger.info("Phase 3: no expression factors, skipped")
         return
+
+    # 复用已有 DataSource（CLI 入口已创建并设置到 DataSourceContext）
 
     # 批量展开 raw_ 列
     raw_results = batch_format_raw_data(dates, config.symbols)
@@ -1434,20 +1424,44 @@ def _write_factors(
 
     lock = _get_write_lock(file_path)
     with lock:
-        if os.path.exists(file_path) and not force:
-            if result:
-                result.dates_skipped += 1
-            return
-
-        try:
+        if force or not os.path.exists(file_path):
             normalized = normalize_output(df)
             normalized.to_parquet(file_path, index=False)
             if result:
                 result.rows_written += len(normalized)
-        except Exception as e:
-            logger.warning("Write failed for %s: %s", file_path, e)
+            return
+
+        import pyarrow.parquet as pq
+
+        try:
+            existing_cols = set(pq.ParquetFile(file_path).schema.names)
+        except Exception:
+            existing_cols = set()
+
+        existing_cols.discard("date")
+        existing_cols.discard("symbol")
+
+        new_cols = [
+            c
+            for c in df.columns
+            if c not in existing_cols and c not in ("date", "symbol")
+        ]
+        if not new_cols:
             if result:
-                result.errors.append(f"Write {file_path}: {e}")
+                result.dates_skipped += 1
+            return
+
+        df_new = df[["date", "symbol"] + new_cols].copy()
+        existing_df = pd.read_parquet(file_path)
+
+        existing_df["date"] = existing_df["date"].astype(str)
+        df_new["date"] = df_new["date"].astype(str)
+
+        merged = existing_df.merge(df_new, on=["date", "symbol"], how="outer")
+        merged = normalize_output(merged)
+        merged.to_parquet(file_path, index=False)
+        if result:
+            result.rows_written += len(merged)
 
 
 from ..core.config import CACHE_DIR, FACTOR_CACHE_DIR

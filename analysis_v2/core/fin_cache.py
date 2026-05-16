@@ -16,6 +16,8 @@ import threading
 import weakref
 from typing import Any
 
+import pandas as pd
+
 logger = logging.getLogger(__name__)
 
 _norm_income_cache: dict[tuple[str, int, int], Any] = {}
@@ -75,3 +77,36 @@ def clear() -> None:
             n_ttm,
             n_keys,
         )
+
+
+def get_ttm(series: pd.Series, namespace: str = "default") -> pd.Series:
+    """计算 TTM 并缓存结果，避免相同 series 重复计算。"""
+    if series is None or series.empty:
+        return pd.Series(dtype=float)
+    key = (namespace, _df_key(series), len(series))
+    cached = _ttm_cache.get(key)
+    if cached is not None:
+        return cached
+    from analysis_v2.core.utils import calc_ttm as _calc_ttm
+
+    result = _calc_ttm(series)
+    _ttm_cache[key] = result
+    return result
+
+
+def get_col(
+    df: pd.DataFrame, candidates: list[str], namespace: str = "default"
+) -> pd.Series | None:
+    """从 DataFrame 按候选列名查找 Series 并缓存结果。"""
+    if df is None or df.empty:
+        return None
+    key = (namespace, _df_key(df), len(df), tuple(candidates))
+    cached = _col_cache.get(key)
+    if cached is not None:
+        return cached
+    for col in candidates:
+        if col in df.columns:
+            result = df[col].astype(float)
+            _col_cache[key] = result
+            return result
+    return None

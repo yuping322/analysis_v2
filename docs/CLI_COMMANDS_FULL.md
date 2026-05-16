@@ -2,7 +2,7 @@
 
 > 生成时间: 2026-05-11
 > 框架版本: analysis-v2 (4层架构量化研究框架)
-> 文档分支已更新: `factor` 命令迁移至 `factor_compute/cli/`（Phase 1 重构），`audit` 命令迁移至 `pipeline/audit/`（Phase 2 重构）
+> `factor` 命令已迁移至 `factor_batch/cli/`，`audit` 命令迁移至 `pipeline/audit/`
 
 ---
 
@@ -110,7 +110,7 @@ usage: analysis-v2 data qa [-h] [--json]
 
 ## 3. factor（Layer 1）
 
-> **重构说明**：因子相关命令已从 `cli_commands/factor.py`（1633行）迁移至 `factor_compute/cli/`（Layer 1）。CLI 层仅保留薄适配器，所有业务逻辑在下层模块。
+> **重构说明**：因子相关命令已从 `cli_commands/factor.py`（1633行）迁移至 `factor_batch/cli/`（Layer 1）。
 
 ### factor
 

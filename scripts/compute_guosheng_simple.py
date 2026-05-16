@@ -16,7 +16,7 @@ from analysis_v2.core.config import CACHE_DIR
 from analysis_v2.core.symbols import get_commercial_symbols
 from analysis_v2.data.abstract_data_source import DataSourceContext
 from analysis_v2.data.session_cache import SessionDataSource
-from analysis_v2.factor_compute.data import init_data_source
+from analysis_v2.factor_batch import init_data_source
 from analysis_v2.factors.base import FactorRegistry
 
 logging.basicConfig(

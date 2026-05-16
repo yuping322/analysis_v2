@@ -14,7 +14,8 @@ from __future__ import annotations
 
 import pandas as pd
 
-from analysis_v2.core.utils import calc_ttm, safe_divide
+from analysis_v2.core.fin_cache import get_ttm as _cached_ttm
+from analysis_v2.core.utils import safe_divide
 from analysis_v2.factors.base import FactorBase, FactorRegistry
 from analysis_v2.factors.commercial._commercial_utils import _apply_filter, _col
 
@@ -583,7 +584,7 @@ class RoeTTMFactor(FactorBase):
         if np_parent is None or te is None:
             return pd.Series(dtype=float)
 
-        np_ttm = calc_ttm(np_parent)
+        np_ttm = _cached_ttm(np_parent, "fextra")
 
         common = np_ttm.index.intersection(te.index)
         if len(common) == 0:
@@ -631,7 +632,7 @@ class RoaTTMFactor(FactorBase):
         if np_parent is None or ta is None:
             return pd.Series(dtype=float)
 
-        np_ttm = calc_ttm(np_parent)
+        np_ttm = _cached_ttm(np_parent, "fextra")
 
         common = np_ttm.index.intersection(ta.index)
         if len(common) == 0:

@@ -22,8 +22,6 @@ from ..factor_batch._group_rolling import (
 from ..factor_batch._group_rolling import (
     rolling_max as _rmax,
 )
-
-# ── Numba-accelerated group rolling ──
 from ..factor_batch._group_rolling import (
     rolling_mean as _rm,
 )
@@ -39,6 +37,8 @@ from ..factor_batch._group_rolling import (
 from ..factor_batch._group_rolling import (
     shift as _rshift,
 )
+
+# ── Numba-accelerated group rolling ──
 from ..indicators.indicators import (
     adx,
     atr,
@@ -392,7 +392,6 @@ def compute_vol_ratio(
             f"'amount' (unit: currency) is not a valid substitute due to different dimensions."
         )
 
-    grouped = df.groupby("symbol")["volume"]
     vol_short = _rm(df["volume"], df["symbol"], short_window, 1)
     vol_long = _rm(df["volume"], df["symbol"], long_window, 1)
 
@@ -452,17 +451,6 @@ def compute_vwap(df: pd.DataFrame, window: int = 20) -> pd.DataFrame:
     pv_sum = _rsum(pv, df["symbol"], window, 1)
     vol_sum = _rsum(df["volume"], df["symbol"], window, 1).replace(0, np.nan)
     result[f"vwap_{window}"] = pv_sum / vol_sum
-    return result
-    pv = df["close"] * df["volume"]
-    pv_sum = pv.groupby(df["symbol"]).transform(
-        lambda x: x.rolling(window, min_periods=1).sum()
-    )
-    vol_sum = (
-        df["volume"]
-        .groupby(df["symbol"])
-        .transform(lambda x: x.rolling(window, min_periods=1).sum())
-    )
-    result[f"vwap_{window}"] = pv_sum / vol_sum.replace(0, np.nan)
     return result
 
 
@@ -532,7 +520,7 @@ def compute_rogers_satchell_volatility(
     """计算Rogers-Satchell波动率"""
     result = df[["date", "symbol"]].copy()
     if df.empty:
-        result["rogers_satchell_vol"] = pd.Series(dtype=float)
+        result[f"rogers_satchell_vol_{window}"] = pd.Series(dtype=float)
         return result
     grouped = df.groupby("symbol")
 
@@ -541,7 +529,7 @@ def compute_rogers_satchell_volatility(
             g["open"], g["high"], g["low"], g["close"], window, annualize
         )
 
-    result["rogers_satchell_vol"] = _apply_per_symbol(grouped, _group)
+    result[f"rogers_satchell_vol_{window}"] = _apply_per_symbol(grouped, _group)
     return result
 
 
@@ -551,52 +539,9 @@ def compute_downside_risk(
     """计算下行风险"""
     result = df[["date", "symbol"]].copy()
     if df.empty:
-        result["downside_risk"] = pd.Series(dtype=float)
+        result[f"downside_risk_{window}"] = pd.Series(dtype=float)
         return result
-    result["downside_risk"] = df.groupby("symbol")["close"].transform(
-        lambda x: downside_risk_func(x, window, annualize)
-    )
-    return result
-
-
-def compute_var_95(df: pd.DataFrame, window: int = 20) -> pd.DataFrame:
-    """计算95% VaR"""
-    result = df[["date", "symbol"]].copy()
-    if df.empty:
-        result[f"var_95_{window}"] = pd.Series(dtype=float)
-        return result
-    result[f"var_95_{window}"] = df.groupby("symbol")["close"].transform(
-        lambda x: var_95_func(x, window)
-    )
-    return result
-
-
-def compute_efficiency_ratio(df: pd.DataFrame, window: int = 20) -> pd.DataFrame:
-    """计算趋势效率比率"""
-    result = df[["date", "symbol"]].copy()
-    if df.empty:
-        result[f"efficiency_ratio_{window}"] = pd.Series(dtype=float)
-        return result
-    result[f"efficiency_ratio_{window}"] = df.groupby("symbol")["close"].transform(
-        lambda x: efficiency_ratio_func(x, window)
-    )
-    return result
-
-
-def compute_sortino_ratio(
-    df: pd.DataFrame, window: int = 20, annualize: bool = True
-) -> pd.DataFrame:
-    """计算滚动Sortino比率"""
-    result = df[["date", "symbol"]].copy()
-    if df.empty:
-        result[f"sortino_ratio_{window}"] = pd.Series(dtype=float)
-        return result
-    result[f"sortino_ratio_{window}"] = df.groupby("symbol")["close"].transform(
-        lambda x: sortino_ratio_func(x, window, annualize)
-    )
-    return result
-    grouped = df.groupby("symbol")["close"]
-    result["downside_risk"] = grouped.transform(
+    result[f"downside_risk_{window}"] = df.groupby("symbol")["close"].transform(
         lambda x: downside_risk_func(x, window, annualize)
     )
     return result
@@ -677,10 +622,9 @@ def compute_cmf(df: pd.DataFrame, window: int = 20) -> pd.DataFrame:
     clv = ((df["close"] - df["low"]) - (df["high"] - df["close"])) / (2 * safe_range)
     clv = clv.fillna(0)
     mf = clv * df["volume"]
-    result[f"cmf_{window}"] = (
-        _rsum(mf, df["symbol"], window, 1)
-        / _rsum(df["volume"], df["symbol"], window, 1).replace(0, np.nan)
-    )
+    result[f"cmf_{window}"] = _rsum(mf, df["symbol"], window, 1) / _rsum(
+        df["volume"], df["symbol"], window, 1
+    ).replace(0, np.nan)
     return result
 
 
@@ -704,14 +648,6 @@ def compute_force_index_ma(df: pd.DataFrame) -> pd.DataFrame:
     prev_close = _rshift(df["close"], df["symbol"], 1)
     fi = (df["close"] - prev_close) * df["volume"]
     result["force_index_ma"] = _rewm(fi, df["symbol"], 13, 1).values
-    return result
-    prev_close = df.groupby("symbol")["close"].shift(1)
-    fi = (df["close"] - prev_close) * df["volume"]
-    result["force_index_ma"] = (
-        fi.groupby(df["symbol"])
-        .transform(lambda x: x.ewm(span=13, adjust=False).mean())
-        .values
-    )
     return result
 
 
@@ -747,14 +683,14 @@ def compute_atr_norm(df: pd.DataFrame, window: int = 14) -> pd.DataFrame:
     """计算ATR标准化"""
     result = df[["date", "symbol"]].copy()
     if df.empty:
-        result["atr_norm"] = pd.Series(dtype=float)
+        result[f"atr_norm_{window}"] = pd.Series(dtype=float)
         return result
     grouped = df.groupby("symbol")
 
     def _group(g):
         return atr_norm_func(g["high"], g["low"], g["close"], window)
 
-    result["atr_norm"] = _apply_per_symbol(grouped, _group)
+    result[f"atr_norm_{window}"] = _apply_per_symbol(grouped, _group)
     return result
 
 
@@ -1241,11 +1177,11 @@ def compute_price_momentum_strength(
 
     result = df[["date", "symbol"]].copy()
     if df.empty:
-        result["price_momentum_strength"] = pd.Series(dtype=float)
+        result[f"price_momentum_strength_{window}"] = pd.Series(dtype=float)
         return result
-    result["price_momentum_strength"] = df.groupby("symbol")[price_col].transform(
-        lambda x: price_momentum_strength(x, window)
-    )
+    result[f"price_momentum_strength_{window}"] = df.groupby("symbol")[
+        price_col
+    ].transform(lambda x: price_momentum_strength(x, window))
     return result
 
 
@@ -1274,80 +1210,6 @@ def compute_macd_cross(df: pd.DataFrame, price_col: str = "close") -> pd.DataFra
         result["macdc"] = pd.Series(dtype=float)
         return result
     result["macdc"] = df.groupby("symbol")[price_col].transform(lambda x: macd_cross(x))
-    return result
-
-
-# ===== Volatility Group =====
-def compute_parkinson_vol(df, window=20):
-    from ..indicators.indicators import parkinson_vol
-
-    result = df[["date", "symbol"]].copy()
-    if df.empty:
-        result[f"parkinson_vol_{window}"] = pd.Series(dtype=float)
-        return result
-
-    def _func(g):
-        return parkinson_vol(g["high"], g["low"], window)
-
-    result[f"parkinson_vol_{window}"] = (
-        df.groupby("symbol").apply(_func).reset_index(level=0, drop=True)
-    )
-    return result
-
-
-def compute_garman_klass_vol(df, window=20):
-    from ..indicators.indicators import garman_klass_vol
-
-    result = df[["date", "symbol"]].copy()
-    if df.empty:
-        result[f"garman_klass_vol_{window}"] = pd.Series(dtype=float)
-        return result
-
-    def _func(g):
-        return garman_klass_vol(g["open"], g["high"], g["low"], g["close"], window)
-
-    result[f"garman_klass_vol_{window}"] = (
-        df.groupby("symbol").apply(_func).reset_index(level=0, drop=True)
-    )
-    return result
-
-
-def compute_variance(df, window=20, annualize=True):
-    from ..indicators.indicators import variance
-
-    result = df[["date", "symbol"]].copy()
-    if df.empty:
-        result[f"variance_{window}"] = pd.Series(dtype=float)
-        return result
-    result[f"variance_{window}"] = df.groupby("symbol")["close"].transform(
-        lambda x: variance(x, window, annualize)
-    )
-    return result
-
-
-def compute_skewness(df, window=20):
-    from ..indicators.indicators import skewness
-
-    result = df[["date", "symbol"]].copy()
-    if df.empty:
-        result[f"skewness_{window}"] = pd.Series(dtype=float)
-        return result
-    result[f"skewness_{window}"] = df.groupby("symbol")["close"].transform(
-        lambda x: skewness(x, window)
-    )
-    return result
-
-
-def compute_kurtosis(df, window=20):
-    from ..indicators.indicators import kurtosis
-
-    result = df[["date", "symbol"]].copy()
-    if df.empty:
-        result[f"kurtosis_{window}"] = pd.Series(dtype=float)
-        return result
-    result[f"kurtosis_{window}"] = df.groupby("symbol")["close"].transform(
-        lambda x: kurtosis(x, window)
-    )
     return result
 
 

@@ -2,7 +2,7 @@
 
 ## 1. 目标
 
-从行情数据到因子值的一份可维护实现。解决现有 `factor_compute/` 的三个核心问题：
+从行情数据到因子值的一份可维护实现。`factor_batch` 取代原有 `factor_compute/`，解决以下核心问题：
 
 | 问题 | 现状 | 目标 |
 |------|------|------|
@@ -28,7 +28,7 @@ analysis_v2/factor_batch/
 **不包含**（留在旧代码 / 其他包）：
 - 因子评估 / IC 分析 → `evaluation/`
 - 商业数据对比 → `evaluation/`
-- 因子审计 → `factor_compute/audit.py`
+- 因子审计 → `evaluation/`
 
 **包含在 CLI 层**（`cli.py`）：
 - 进程隔离模式 (`--isolate`)
@@ -504,7 +504,7 @@ CATEGORY_TO_FILE_GROUP["dividend"] = "financial"
 
 ## 8. 全部优化继承清单
 
-从现有 `factor_compute/` 提取，全部在新包中复用。
+从原有 `factor_compute/` 提取，全部在新包中复用。
 
 ### 8.1 性能关键 (Tier 1)
 
@@ -620,7 +620,7 @@ CATEGORY_TO_FILE_GROUP["dividend"] = "financial"
 
 ### 9.3 对比现状
 
-| 指标 | 现状 (factor_compute) | 新方案 (factor_batch) |
+| 指标 | 过去 (factor_compute) | 现在 (factor_batch) |
 |------|----------------------|----------------------|
 | 单日全量 | ~8-15 min | ~5-7 min |
 | 250 天大批量 | ~20-30 hours (重复 IO) | ~5-7 hours |
@@ -675,9 +675,9 @@ Level 5 — 致命错误:
 - Path B 按 category 分批，避免所有因子同时展开
 - `_BatchCollector` 使用 numpy array (比 pandas Series 省内存)
 
-## 12. 与现有 factor_compute 的关系
+## 12. factor_compute → factor_batch 迁移总结
 
-| | factor_compute (旧) | factor_batch (新) |
+| | factor_compute (已删除) | factor_batch (新) |
 |---|---|---|
 | 职责 | 计算+回填+审计+对比+评估+池 | 仅计算+存储 |
 | 入口 | 18 个子命令 | 1 个 `run` |

@@ -112,7 +112,7 @@ data_cache/factors/
 
 ### 按 category 分流
 
-在 `factor_compute/runner.py:compute_factors()` 中：
+在 `factor_batch/pipeline.py:run()` 中：
 
 ```python
 if FACTOR_CATEGORY_FILE_MAP:
@@ -304,10 +304,10 @@ df = store.read("2026-01-05", "factors", factors=["ma_5", "volume_ratio"])
 |------|------|------|
 | `core/cache/store.py` — `FactorStore` | **已完成** | 多进程/单进程写入、原子 merge、文件锁、损坏恢复 |
 | `core/config.py` — `FACTOR_CATEGORY_FILE_MAP` | **已完成** | category→filename 映射，自动生成 `FACTOR_READ_ORDER` |
-| `factor_compute/runner.py` — 按 category 分流 | **已完成** | compute 时根据 category 写入对应文件 |
+| `factor_batch/pipeline.py` — 按 category 分流 | **已完成** | compute 时根据 category 写入对应文件 |
 | `core/cache/store.py` — `read_multi()` | **已完成** | 优先级合并读取 |
 | `core/store/normalize.py` — 兼容性处理 | **已完成** | 读取后类型统一 |
-| `factor_compute/backfill.py` — 补算 | **已完成** | 支持 `--factor-category` 过滤 |
+| `factor_batch/pipeline.py` — 补算 | **已完成** | 支持 `--factor-category` 过滤 |
 | 迁移脚本 | **不需要** | 旧格式 = 当前默认格式 |
 
 ## 后续升级点

@@ -836,7 +836,7 @@ Max Concurrent: 4 (Waves 1-2)
   - File: `analysis_v2/formula/compiler.py`, `analysis_v2/formula/lexer.py`, `analysis_v2/formula/parser.py`
 
   **Must NOT do**:
-  - Don't execute compiled formulas against real data (that's factor_compute's job)
+  - Don't execute compiled formulas against real data (that's factor_batch's job)
   - Don't implement full MyLanguage spec — subset is sufficient
 
   **Recommended Agent Profile**:
@@ -895,19 +895,19 @@ Max Concurrent: 4 (Waves 1-2)
 - [ ] 13. Formula compiler — integration with factor computation
 
   **What to do**:
-  - Bridge compiled formulas to `analysis_v2/factor_compute/`:
-    - Convert compiled AST to factor_compute-compatible format
+  - Bridge compiled formulas to `analysis_v2/factor_batch/`:
+    - Convert compiled AST to factor_batch-compatible format
     - Execute compiled formulas against OHLCV data
     - Cache compiled formula results
   - Add `compute_formula(formula_str, ohlcv_data)` → factor Series/DataFrame
   - File: `analysis_v2/formula/compute.py`
 
   **Must NOT do**:
-  - Don't reimplement factor computation — delegate to factor_compute
+  - Don't reimplement factor computation — delegate to factor_batch
 
   **Recommended Agent Profile**:
   - **Category**: `unspecified-high`
-    - Reason: Integration work across formula compiler and factor_compute
+    - Reason: Integration work across formula compiler and factor_batch
   - **Skills**: []
 
   **Parallelization**:
@@ -917,7 +917,7 @@ Max Concurrent: 4 (Waves 1-2)
   - **Blocked By**: Task 12
 
   **References**:
-  - `analysis_v2/factor_compute/computer.py` — Factor computation interface
+  - `analysis_v2/factor_batch/batch_engine.py` — Factor computation interface
   - FactorHub `factor_service.py` — Factor calculation patterns
 
   **Acceptance Criteria**:
