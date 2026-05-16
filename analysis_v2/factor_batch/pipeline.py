@@ -530,7 +530,11 @@ def _phase2_individual(
 
     for fg_name, fg_factors in file_groups.items():
         logger.info(
-            "Phase 2: computing file group '%s' (%d factors)", fg_name, len(fg_factors)
+            "Phase 2: computing file group '%s' (%d factors, %d dates, %d workers)",
+            fg_name,
+            len(fg_factors),
+            len(dates),
+            config.workers,
         )
         fg_start = time.time()
         fg_ok = 0
@@ -594,15 +598,24 @@ def _submit_normal(
     def compute_one_date(date: str):
         t0 = time.time()
         last_err = None
+
+        factors_to_compute = _filter_existing_factors(
+            fg_factors, date, fg_name, output_dir
+        )
+        logger.info(
+            "Phase 2: %s %s starting (%d/%d factors to compute, %d symbols) ...",
+            fg_name,
+            date,
+            len(factors_to_compute),
+            len(fg_factors),
+            len(config.symbols),
+        )
+
         for attempt in range(max(1, config.retries + 1)):
             try:
                 if attempt > 0:
                     gc.collect()
 
-                # 增量计算：跳过已有完整数据的因子
-                factors_to_compute = _filter_existing_factors(
-                    fg_factors, date, fg_name, output_dir
-                )
                 if not factors_to_compute:
                     logger.info("Phase 2: %s %s skipped (all exist)", fg_name, date)
                     return date, "ok", None

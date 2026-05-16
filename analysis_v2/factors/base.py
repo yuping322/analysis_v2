@@ -136,16 +136,36 @@ class FactorBase(ABC):
                 pass
 
         if serial:
-            for s in symbols:
+            for i, s in enumerate(symbols):
                 sym, result, err = _compute_one(s)
                 computed[sym] = result
+                if (i + 1) % 100 == 0:
+                    logger.info(
+                        "      %s: %d/%d symbols done (%.0f%%)",
+                        self.name,
+                        i + 1,
+                        len(symbols),
+                        (i + 1) / len(symbols) * 100,
+                    )
         else:
             workers = max(1, (os.cpu_count() or 8) // 4)
+            _done_count = 0
+            _done_lock = threading.Lock()
             with ThreadPoolExecutor(max_workers=workers) as ex:
                 futures = {ex.submit(_compute_one, s): s for s in symbols}
                 for fut in as_completed(futures):
                     sym, result, err = fut.result()
                     computed[sym] = result
+                    with _done_lock:
+                        _done_count += 1
+                        if _done_count % 100 == 0:
+                            logger.info(
+                                "      %s: %d/%d symbols done (%.0f%%)",
+                                self.name,
+                                _done_count,
+                                len(symbols),
+                                _done_count / len(symbols) * 100,
+                            )
 
         if self.error_policy == "strict" and errors:
             raise FactorComputeError(
@@ -684,27 +704,32 @@ class FactorRegistry:
         _main_ds = DataSourceContext.get_data_source()
 
         def _comp(name):
-        try:
-            DataSourceContext.set_data_source(_main_ds)
-            kwargs_ = dict(kwargs)
-            kwargs_["serial"] = serial
-            t0 = time.perf_counter()
-            df = cls.compute_batch(name, symbols, end_date=end_date, **kwargs_)
-            elapsed = time.perf_counter() - t0
-            logger.info(
-                "    factor '%s' took %.1fs (%d symbols)",
-                name,
-                elapsed,
-                len(symbols),
-            )
-            with _lock:
-                results[name] = df
-                _timings.append((name, elapsed))
-        except Exception as e:
-            logger.error("    factor '%s' FAILED: %s", name, e, exc_info=True)
-            with _lock:
-                results[name] = pd.DataFrame()
-                _timings.append((name, 0.0))
+            try:
+                DataSourceContext.set_data_source(_main_ds)
+                kwargs_ = dict(kwargs)
+                kwargs_["serial"] = serial
+                logger.info(
+                    "      factor '%s' starting (%d symbols) ...",
+                    name,
+                    len(symbols),
+                )
+                t0 = time.perf_counter()
+                df = cls.compute_batch(name, symbols, end_date=end_date, **kwargs_)
+                elapsed = time.perf_counter() - t0
+                logger.info(
+                    "    factor '%s' took %.1fs (%d symbols)",
+                    name,
+                    elapsed,
+                    len(symbols),
+                )
+                with _lock:
+                    results[name] = df
+                    _timings.append((name, elapsed))
+            except Exception as e:
+                logger.error("    factor '%s' FAILED: %s", name, e, exc_info=True)
+                with _lock:
+                    results[name] = pd.DataFrame()
+                    _timings.append((name, 0.0))
                     if collect_errors:
                         errors.append(
                             {"factor": name, "symbol": "ALL", "error": str(e)}
