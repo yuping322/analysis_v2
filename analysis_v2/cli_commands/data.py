@@ -1274,17 +1274,54 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pq_sub = pq.add_subparsers(dest="qa_action")
 
     def _cmd_qa(args: argparse.Namespace) -> int:
-        print("\nQA commands (use --json for machine-readable output):")
-        for cmd, help_text in [
-            ("quality", "五维数据质量评分卡"),
-            ("validate", "数据质量定时校验"),
-            ("compare", "多源交叉对比"),
-            ("spot-check", "随机数据抽查"),
-            ("scan", "扫描表的 null 率"),
-            ("inventory", "缓存清单与健康检查"),
-        ]:
-            print(f"  analysis-v2 data qa {cmd:<12} # {help_text}")
-        return 0
+        """Run all QA subcommands in sequence."""
+        exit_code = 0
+
+        sections = [
+            ("quality", "Five-dimension quality scorecard", _run_quality_impl, {
+                "samples": 10, "output_dir": DEFAULT_QA_OUTPUT_DIR, "no_cache": False,
+            }),
+            ("validate", "Scheduled data validation", _run_validation_impl, {
+                "mode": "daily", "output_dir": DEFAULT_VALIDATION_OUTPUT_DIR,
+                "no_cache": False,
+            }),
+            ("compare", "Multi-source cross-comparison", _run_compare_impl, {
+                "method": "stock_daily", "symbol": "000001.SZ", "sources": "",
+                "start_date": "", "end_date": "", "count": None, "adjust": "qfq",
+                "output_dir": DEFAULT_QA_OUTPUT_DIR,
+            }),
+            ("spot-check", "Random spot check", _run_spot_check_impl, {
+                "mode": "quick", "date": None, "samples": 10, "sources": None,
+                "output_dir": DEFAULT_QA_OUTPUT_DIR,
+            }),
+        ]
+
+        for name, title, fn, kwargs in sections:
+            print(f"\n{'=' * 60}")
+            print(f"{title} ({name})")
+            print(f"{'=' * 60}")
+            if fn(**kwargs) != 0:
+                exit_code = 1
+
+        # scan — uses _cmd_scan_internal which expects a Namespace
+        print(f"\n{'=' * 60}")
+        print("Scan table null rates (scan)")
+        print(f"{'=' * 60}")
+        scan_ns = argparse.Namespace(
+            table=None, layer=None, latest_only=False, json=False,
+        )
+        if _cmd_scan_internal(scan_ns) != 0:
+            exit_code = 1
+
+        # inventory — uses _cmd_inventory with default json=False, output=None
+        print(f"\n{'=' * 60}")
+        print("Cache inventory & health check (inventory)")
+        print(f"{'=' * 60}")
+        inv_ns = argparse.Namespace(json=False, output=None)
+        if _cmd_inventory(inv_ns) != 0:
+            exit_code = 1
+
+        return exit_code
 
     pq.set_defaults(handler=_cmd_qa)
 

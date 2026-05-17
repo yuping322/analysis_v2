@@ -780,7 +780,15 @@ class SessionDataSource:
         if cached is not None:
             if cached.empty:
                 return cached
-            if count is not None and len(cached) > count:
+            if count is not None and len(cached) < count:
+                return self._ds.get_stock_daily(
+                    symbol,
+                    start_date=start_date,
+                    end_date=end_date,
+                    count=count,
+                    adjust=adjust,
+                )
+            if count is not None:
                 df = cached.tail(count)
             elif start_date:
                 df = cached[cached.index >= pd.Timestamp(start_date)]
@@ -823,6 +831,13 @@ class SessionDataSource:
         sym_str = str(symbol).lower()
         cached = self._index_daily.get(sym_str)
         if cached is not None:
+            if count is not None and len(cached) < count:
+                return self._ds.get_index_daily(
+                    symbol,
+                    start_date=start_date,
+                    end_date=end_date,
+                    count=count,
+                )
             if end_date and start_date:
                 mask = (cached.index >= pd.Timestamp(start_date)) & (
                     cached.index <= pd.Timestamp(end_date)
