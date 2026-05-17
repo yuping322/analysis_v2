@@ -1,4 +1,4 @@
-"""Factor CLI — eval commands: ic, stability, compare, diff, full."""
+"""Factor CLI — eval 全面评估：校验 + IC + 稳定性 + 商业对比。"""
 
 from __future__ import annotations
 
@@ -7,6 +7,9 @@ import datetime
 import logging
 from pathlib import Path
 from typing import NamedTuple
+
+from analysis_v2.core.config import TEMP_EVALUATION_DIR
+from analysis_v2.core.run_context import get_run_context, has_run_context
 
 logger = logging.getLogger(__name__)
 
@@ -22,19 +25,6 @@ class ParsedExpr(NamedTuple):
 
 
 def parse_expr_file(path: str | Path) -> list[ParsedExpr]:
-    """
-    Parse expression file.
-
-    Each line format:
-      - ``factor_name = expression``  (named expression)
-      - ``expression``                (anonymous, auto-numbered)
-
-    Lines starting with ``#`` are comments.
-    Empty lines are skipped.
-
-    Returns:
-        list[ParsedExpr]
-    """
     path = Path(path)
     if not path.exists():
         raise FileNotFoundError(f"Expression file not found: {path}")
@@ -66,18 +56,6 @@ def parse_expr_file(path: str | Path) -> list[ParsedExpr]:
 
 
 def parse_expr_string(expr_str: str) -> list[ParsedExpr]:
-    """
-    Parse comma-separated expression string from CLI --expr argument.
-
-    Handles commas inside parentheses by counting depth.
-
-    Args:
-        expr_str: comma-separated expressions,
-            e.g. "rank(volume), close / sma(close, 20)"
-
-    Returns:
-        list[ParsedExpr]
-    """
     results: list[ParsedExpr] = []
     parts = _split_by_top_level_commas(expr_str)
     for i, part in enumerate(parts):
@@ -89,7 +67,6 @@ def parse_expr_string(expr_str: str) -> list[ParsedExpr]:
 
 
 def _split_by_top_level_commas(s: str) -> list[str]:
-    """Split string by commas that are not inside parentheses."""
     parts: list[str] = []
     depth = 0
     start = 0
@@ -105,10 +82,10 @@ def _split_by_top_level_commas(s: str) -> list[str]:
     return parts
 
 
-# ═══ eval ic ════════════════════════════════════════════════
+# ═══ IC evaluation (parquet factors) ═════════════════════════
 
 
-def _run_evaluate_regular_impl(
+def _run_ic_impl(
     factors: str | None = None,
     periods: str | None = None,
     workers: int = 0,
@@ -120,7 +97,7 @@ def _run_evaluate_regular_impl(
     top: int | None = None,
     config: str | None = None,
 ) -> int:
-    """Regular factor IC evaluation (extracted for --background support)."""
+    """Regular factor IC evaluation."""
     if factors:
         factors_list = [f.strip() for f in factors.split(",")]
     else:
@@ -149,70 +126,10 @@ def _run_evaluate_regular_impl(
     return cmd_evaluate(ns)
 
 
-def _cmd_evaluate(args: argparse.Namespace) -> int:
-    expr_file = getattr(args, "expr_file", None)
-    expr_str = getattr(args, "expr", None)
-
-    if getattr(args, "background", False):
-        from analysis_v2.pipeline import submit_callable
-
-        if expr_file or expr_str:
-            kwargs = {
-                "expr_file": expr_file,
-                "expr": expr_str,
-                "output_dir": getattr(args, "output_dir", None),
-                "output": getattr(args, "output", "csv"),
-                "start": getattr(args, "start", None),
-                "end": getattr(args, "end", None),
-                "periods": getattr(args, "periods", None),
-            }
-            task_id = submit_callable(
-                name=f"eval-expr:{Path(expr_file).stem if expr_file else 'inline'}",
-                fn=_run_evaluate_expr_impl,
-                kwargs=kwargs,
-                timeout=getattr(args, "timeout", 7200),
-            )
-            print(f"Task submitted: {task_id}")
-            return 0
-
-        kwargs = {
-            "factors": args.factors,
-            "periods": args.periods,
-            "workers": args.workers,
-            "output": args.output,
-            "output_dir": getattr(args, "output_dir", None),
-            "start": getattr(args, "start", None),
-            "end": getattr(args, "end", None),
-            "quick": getattr(args, "quick", False),
-            "top": getattr(args, "top", None),
-            "config": getattr(args, "config", None),
-        }
-        task_id = submit_callable(
-            name=f"eval-ic:{args.factors or 'all'}",
-            fn=_run_evaluate_regular_impl,
-            kwargs=kwargs,
-            timeout=getattr(args, "timeout", 7200),
-        )
-        print(f"Task submitted: {task_id}")
-        return 0
-
-    # ── expression file / --expr mode ─────────────────────────────────────────
-    if expr_file or expr_str:
-        return _cmd_evaluate_expr(args, expr_file, expr_str)
-
-    # ── regular factor evaluation ─────────────────────────────────────────────
-    if args.factors:
-        args.factors = [f.strip() for f in args.factors.split(",")]
-    if args.periods:
-        args.periods = [int(p.strip()) for p in args.periods.split(",")]
-    if args.workers == 0:
-        args.workers = "auto"
-    from analysis_v2.evaluation.cli.cmd_evaluate import cmd_evaluate
-
-    return cmd_evaluate(args)
+# ═══ IC evaluation (expressions) ═════════════════════════════
 
 
-def _run_evaluate_expr_impl(
+def _run_expr_impl(
     expr_file: str | None = None,
     expr: str | None = None,
     output_dir: str | None = None,
@@ -247,7 +164,6 @@ def _cmd_evaluate_expr(
     Loads raw market data, evaluates each expression, computes IC series,
     and prints a summary table.
     """
-    # ── 1. Parse expressions ─────────────────────────────────────────────────
     parsed: list[ParsedExpr] = []
     if expr_file:
         try:
@@ -267,9 +183,7 @@ def _cmd_evaluate_expr(
 
     print(f"Evaluating {len(parsed)} expression(s) ...")
 
-    # ── 2. Load market data panel ─────────────────────────────────────────────
     try:
-        # Lazy import to avoid matplotlib dependency (evaluation.__init__ imports reporting)
         import importlib
 
         loader_mod = importlib.import_module("analysis_v2.evaluation.cli.loader")
@@ -298,7 +212,6 @@ def _cmd_evaluate_expr(
         f"Market data: {close_panel.shape[0]} dates \xd7 {close_panel.shape[1]} symbols"
     )
 
-    # ── 3. Build returns panel ─────────────────────────────────────────────────
     periods_raw = getattr(args, "periods", None)
     if periods_raw:
         eval_periods = [int(p.strip()) for p in periods_raw.split(",")]
@@ -309,7 +222,6 @@ def _cmd_evaluate_expr(
 
     returns_dict = build_returns_panel(close_panel, periods=eval_periods)
 
-    # ── 4. Evaluate each expression ────────────────────────────────────────────
     from analysis_v2.core.ic_core import cross_sectional_ic, ic_summary
     from analysis_v2.factors.expression.safe_eval import (
         eval_on_extended_panel,
@@ -328,10 +240,8 @@ def _cmd_evaluate_expr(
                 logger.warning("Expression '%s' produced all-NaN — skipping", pe.expr)
                 continue
 
-            # Convert to DataFrame for cross_sectional_ic
             factor_df = factor_panel.to_frame(name=pe.name)
 
-            # Use period=1 returns for primary IC
             rp = returns_dict.get(1, close_panel.pct_change().shift(-1))
             ic_series = cross_sectional_ic(factor_df, rp, method="rank", min_stocks=10)
             stats_dict = ic_summary(ic_series)
@@ -361,7 +271,6 @@ def _cmd_evaluate_expr(
         print("No expressions produced valid IC results")
         return 1
 
-    # ── 5. Print summary table ────────────────────────────────────────────────
     import pandas as pd
 
     df = pd.DataFrame(rows)
@@ -377,7 +286,6 @@ def _cmd_evaluate_expr(
     )
     print("=" * 90)
 
-    # Save if output dir specified
     output_dir = getattr(args, "output_dir", None)
     if output_dir:
         output_dir = Path(output_dir)
@@ -386,20 +294,17 @@ def _cmd_evaluate_expr(
         df.to_csv(out_path, index=False)
         print(f"\nResults saved to {out_path}")
 
-    # Print format
     fmt = getattr(args, "output", "csv")
     if fmt != "csv" and fmt != "all":
-        # Only CSV currently supported for expr mode
         pass
 
     return 0
 
 
-# ═══ eval stability ═════════════════════════════════════════
+# ═══ IC stability analysis ═════════════════════════════════
 
 
 def _run_stability_impl() -> int:
-    """Run IC stability analysis (extracted for --background support)."""
     try:
         from analysis_v2.evaluation.ic_stability import run_ic_stability_analysis
     except ImportError as e:
@@ -413,23 +318,7 @@ def _run_stability_impl() -> int:
     return 0
 
 
-def _cmd_stability(args: argparse.Namespace) -> int:
-    if getattr(args, "background", False):
-        from analysis_v2.pipeline import submit_callable
-
-        task_id = submit_callable(
-            name="stability",
-            fn=_run_stability_impl,
-            kwargs={},
-            timeout=getattr(args, "timeout", 7200),
-        )
-        print(f"Task submitted: {task_id}")
-        return 0
-
-    return _run_stability_impl()
-
-
-# ═══ eval compare ══════════════════════════════════════════
+# ═══ Commercial comparison (compute + compare) ════════════════
 
 
 def _run_compare_impl(
@@ -440,9 +329,9 @@ def _run_compare_impl(
     no_save: bool = False,
     no_compare: bool = False,
 ) -> int:
-    """Run compute-and-compare (extracted for --background support)."""
+    """Batch compute factors then compare with commercial data."""
     try:
-        from analysis_v2.evaluation.commercial_compare import (
+        from analysis_v2.evaluation.factor_comparison.commercial_compare import (
             run_compute_and_compare,
         )
     except ImportError as e:
@@ -483,73 +372,12 @@ def _run_compare_impl(
     return 0
 
 
-def _cmd_compare(args: argparse.Namespace) -> int:
-    if getattr(args, "background", False):
-        from analysis_v2.pipeline import submit_callable
-
-        # Expand date ranges upfront (needs to be serializable)
-        dates = []
-        for d in args.dates:
-            if ".." in d:
-                parts = d.split("..")
-                start = datetime.date.fromisoformat(parts[0])
-                end = datetime.date.fromisoformat(parts[1])
-                cur = start
-                while cur <= end:
-                    dates.append(cur.isoformat())
-                    cur += datetime.timedelta(days=1)
-            else:
-                dates.append(d)
-
-        kwargs = {
-            "dates": dates,
-            "lookback": args.lookback,
-            "batch_size": args.batch_size,
-            "workers": args.workers,
-            "no_save": args.no_save,
-            "no_compare": args.no_compare,
-        }
-        task_id = submit_callable(
-            name=f"compare:{dates[0]}_{dates[-1]}" if dates else "compare",
-            fn=_run_compare_impl,
-            kwargs=kwargs,
-            timeout=getattr(args, "timeout", 7200),
-        )
-        print(f"Task submitted: {task_id}")
-        return 0
-
-    dates = []
-    for d in args.dates:
-        if ".." in d:
-            parts = d.split("..")
-            start = datetime.date.fromisoformat(parts[0])
-            end = datetime.date.fromisoformat(parts[1])
-            cur = start
-            while cur <= end:
-                dates.append(cur.isoformat())
-                cur += datetime.timedelta(days=1)
-        else:
-            dates.append(d)
-
-    return _run_compare_impl(
-        dates=dates,
-        lookback=args.lookback,
-        batch_size=args.batch_size,
-        workers=args.workers,
-        no_save=args.no_save,
-        no_compare=args.no_compare,
-    )
-
-
-# ═══ eval diff ══════════════════════════════════════════════
-
-
 def _run_factor_diff_impl(
     dates: str | None = None,
     all_dates: bool = False,
     output: str | None = None,
 ) -> int:
-    """Run factor diff comparison (extracted for --background support)."""
+    """Multi-date factor quality comparison (A/B grading)."""
     try:
         from analysis_v2.evaluation.factor_quality import (
             run_multi_date_comparison,
@@ -574,42 +402,16 @@ def _run_factor_diff_impl(
     return 0
 
 
-def _cmd_factor_diff(args: argparse.Namespace) -> int:
-    if getattr(args, "background", False):
-        from analysis_v2.pipeline import submit_callable
-
-        kwargs = {
-            "dates": args.dates,
-            "all_dates": args.all,
-            "output": args.output,
-        }
-        task_id = submit_callable(
-            name="factor-diff",
-            fn=_run_factor_diff_impl,
-            kwargs=kwargs,
-            timeout=getattr(args, "timeout", 7200),
-        )
-        print(f"Task submitted: {task_id}")
-        return 0
-
-    return _run_factor_diff_impl(
-        dates=args.dates,
-        all_dates=args.all,
-        output=args.output,
-    )
-
-
-# ═══ eval full ═══════════════════════════════════════════════
-
-
 def _run_full_compare_impl(
     date: str = "2026-04-29",
     tolerance: float = 0.01,
     output: str | None = None,
 ) -> int:
-    """Run full factor comparison (extracted for --background support)."""
+    """Single-date categorized factor comparison with Markdown report."""
     try:
-        from analysis_v2.evaluation.full_compare import run_full_compare
+        from analysis_v2.evaluation.factor_comparison.full_compare import (
+            run_full_compare,
+        )
     except ImportError:
         print("Error: full_compare module not available")
         return 1
@@ -626,194 +428,175 @@ def _run_full_compare_impl(
     return 0
 
 
-def _cmd_full_compare(args: argparse.Namespace) -> int:
+# ═══ Orchestrator ════════════════════════════════════════════
+
+
+def _run_eval_impl(
+    date: str | None = None,
+    start: str | None = None,
+    end: str | None = None,
+    full: bool = False,
+    stability: bool = False,
+    compare: bool = False,
+    factors: str | None = None,
+    periods: str = "1,5,10,20",
+    tolerance: float = 0.01,
+    output: str | None = None,
+    expr_file: str | None = None,
+    expr: str | None = None,
+) -> int:
+    """Factor evaluation pipeline: validate → IC → (opt) stability → (opt) compare."""
+    eval_date = date or datetime.date.today().isoformat()
+
+    # Expression mode: IC-only for ad-hoc expressions
+    if expr_file or expr:
+        import argparse
+
+        ns = argparse.Namespace(
+            expr_file=expr_file,
+            expr=expr,
+            output_dir=output,
+            output="csv",
+            start=start,
+            end=end,
+            periods=periods,
+        )
+        return _cmd_evaluate_expr(ns, expr_file, expr)
+
+    print(f"\n{'=' * 60}")
+    print(f"Factor Evaluation — {eval_date}")
+    print(f"{'=' * 60}")
+
+    # Phase 1: Validate
+    print("\n[Phase 1/4] Validation")
+    print("-" * 40)
+    try:
+        from analysis_v2.evaluation.factor_quality import run_basic_validation
+
+        report = run_basic_validation(
+            random_count=20, date_count=3, date=eval_date
+        )
+        print(report)
+    except ImportError as e:
+        print(f"  [SKIP] validation module not available: {e}")
+
+    # Phase 2: IC
+    print("\n[Phase 2/4] IC Evaluation")
+    print("-" * 40)
+    _run_ic_impl(
+        factors=factors,
+        periods=periods,
+        workers=0,
+        output="csv",
+        output_dir=output,
+        start=start,
+        end=end,
+        quick=False,
+        top=None,
+        config=None,
+    )
+
+    # Phase 3: Stability
+    run_stab = full or stability
+    if run_stab:
+        print("\n[Phase 3/4] IC Stability Analysis")
+        print("-" * 40)
+        _run_stability_impl()
+    else:
+        print("\n[Phase 3/4] IC Stability — skipped (use --stability or --full)")
+
+    # Phase 4: Compare
+    run_cmp = full or compare
+    if run_cmp:
+        print("\n[Phase 4/4] Commercial Data Comparison")
+        print("-" * 40)
+        _run_full_compare_impl(date=eval_date, tolerance=tolerance, output=output)
+    else:
+        print("\n[Phase 4/4] Commercial Comparison — skipped (use --compare or --full)")
+
+    print(f"\n{'=' * 60}")
+    print(f"Evaluation complete — {eval_date}")
+    print(f"{'=' * 60}")
+    return 0
+
+
+def _cmd_eval(args: argparse.Namespace) -> int:
+    if not getattr(args, "output", None) and has_run_context():
+        ctx = get_run_context()
+        args.output = str(ctx.output_dir(TEMP_EVALUATION_DIR))
+
     if getattr(args, "background", False):
-        from analysis_v2.pipeline import submit_callable
+        from ..pipeline import submit_callable
 
         kwargs = {
-            "date": args.date,
-            "tolerance": args.tolerance,
-            "output": args.output,
+            k: getattr(args, k)
+            for k in (
+                "date",
+                "start",
+                "end",
+                "full",
+                "stability",
+                "compare",
+                "factors",
+                "periods",
+                "tolerance",
+                "output",
+                "expr_file",
+                "expr",
+            )
         }
         task_id = submit_callable(
-            name=f"full-compare:{args.date}",
-            fn=_run_full_compare_impl,
+            name=f"eval:{args.date or 'today'}",
+            fn=_run_eval_impl,
             kwargs=kwargs,
             timeout=getattr(args, "timeout", 7200),
         )
         print(f"Task submitted: {task_id}")
         return 0
 
-    return _run_full_compare_impl(
+    return _run_eval_impl(
         date=args.date,
+        start=args.start,
+        end=args.end,
+        full=args.full,
+        stability=args.stability,
+        compare=args.compare,
+        factors=args.factors,
+        periods=args.periods,
         tolerance=args.tolerance,
         output=args.output,
+        expr_file=getattr(args, "expr_file", None),
+        expr=getattr(args, "expr", None),
     )
 
 
-# ═══ Register subparsers ════════════════════════════════════
+# ═══ Register ════════════════════════════════════════════════
 
 
 def register(sub: argparse._SubParsersAction) -> None:
-    # ── eval (with nested subparsers) ─────────────────────────
-    pe = sub.add_parser("eval", help="评估因子")
-    sub_e = pe.add_subparsers(dest="eval_action", required=True)
+    pe = sub.add_parser("eval", help="因子全面评估：校验 + IC + 稳定性 + 商业对比")
 
-    # ── validate ─────────────────────────────────────────────
-    pev = sub_e.add_parser("validate", help="因子校验（--check-type 选择类型）")
-    pev.add_argument(
-        "--check-type",
-        choices=["default", "comprehensive", "mapping", "quality", "cleaning"],
-        default="default",
-        help="校验类型: default=标准校验, comprehensive=跨日稳定性+IC+分布, "
-        "mapping=单日映射验证, quality=财报数据质量, cleaning=清洗前后对比",
-    )
-    pev.add_argument("--random", type=int, default=20, help="随机因子数 (default)")
-    pev.add_argument("--dates", type=int, default=3, help="日期数 (default)")
-    pev.add_argument("--stability", action="store_true", help="稳定性审计 (default)")
-    pev.add_argument("--api", action="store_true", help="API 审计 (default)")
-    pev.add_argument(
-        "--mode",
-        choices=["mock", "real", "auto"],
-        default="auto",
-        help="mock=模拟外部依赖, real=真实数据, auto=自动",
-    )
-    pev.add_argument("--date", default=None, help="日期 YYYY-MM-DD (mapping/cleaning)")
-    pev.add_argument("--date1", default="2026-04-28", help="第一天 (comprehensive)")
-    pev.add_argument("--date2", default="2026-04-29", help="第二天 (comprehensive)")
-    pev.add_argument("--symbols", type=int, default=90, help="采样股票数量 (quality)")
-    pev.add_argument("--tolerance", type=float, default=0.05, help="比对容差 (quality)")
-    pev.add_argument(
-        "--tables",
-        nargs="+",
-        choices=["income", "balance", "cashflow"],
-        default=["income", "balance", "cashflow"],
-        help="财报表 (quality)",
-    )
-    pev.add_argument(
-        "--output", type=str, default=None, help="报告输出路径 (quality/cleaning)"
-    )
-    pev.add_argument(
-        "--no-clean", action="store_true", help="跳过商业端清洗 (cleaning)"
-    )
-    pev.add_argument(
-        "--start", type=str, default=None, help="日期范围起始 (用于并发验证)"
-    )
-    pev.add_argument(
-        "--end", type=str, default=None, help="日期范围结束 (用于并发验证)"
-    )
-    pev.add_argument(
-        "--workers", type=int, default=1, help="并发进程数 (默认=1=不并发)"
-    )
-    pev.add_argument(
-        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
-    )
-    pev.add_argument(
-        "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
-    )
-    from ._validate_cmds import _cmd_validate_dispatch
+    pe.add_argument("--date", type=str, default=None,
+                    help="评估日期 YYYY-MM-DD（默认今天）")
+    pe.add_argument("--start", type=str, default=None, help="日期范围起始")
+    pe.add_argument("--end", type=str, default=None, help="日期范围结束")
 
-    pev.set_defaults(handler=_cmd_validate_dispatch)
+    pe.add_argument("--full", action="store_true",
+                    help="完整评估（含稳定性 + 商业对比）")
+    pe.add_argument("--stability", action="store_true",
+                    help="包含多年滚动IC_IR稳定性分析")
+    pe.add_argument("--compare", action="store_true", help="包含商业数据对比")
 
-    # ── ic / evaluate ───────────────────────────────────────
-    pei = sub_e.add_parser(
-        "ic",
-        help="IC评估打分（支持因子文件或表达式）",
-    )
-    pei.add_argument(
-        "--expr-file",
-        type=str,
-        default=None,
-        help="表达式文件路径，每行一个表达式，支持 '#' 注释和 '因子名 = 表达式' 格式",
-    )
-    pei.add_argument(
-        "--expr",
-        type=str,
-        default=None,
-        help="逗号分隔的表达式列表，e.g. 'rank(volume), close / ma(close, 20)'",
-    )
-    pei.add_argument("--factors", type=str)
-    pei.add_argument("--periods", type=str)
-    pei.add_argument("--workers", type=int, default=0)
-    pei.add_argument(
-        "--output", type=str, choices=["csv", "json", "html", "all"], default="csv"
-    )
-    pei.add_argument(
-        "--output-dir", type=str, help="输出目录（默认 data_cache/temp/evaluation/）"
-    )
-    pei.add_argument("--start", type=str)
-    pei.add_argument("--end", type=str)
-    pei.add_argument("--quick", action="store_true")
-    pei.add_argument("--top", type=int)
-    pei.add_argument("--config", type=str)
-    pei.add_argument(
-        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
-    )
-    pei.add_argument(
-        "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
-    )
-    pei.set_defaults(handler=_cmd_evaluate)
+    pe.add_argument("--expr-file", type=str, default=None, help="表达式文件路径")
+    pe.add_argument("--expr", type=str, default=None, help="逗号分隔的表达式列表")
 
-    # ── stability ────────────────────────────────────────────
-    pes = sub_e.add_parser("stability", help="多年滚动IC_IR稳定性分析")
-    pes.add_argument(
-        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
-    )
-    pes.add_argument(
-        "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
-    )
-    pes.set_defaults(handler=_cmd_stability)
+    pe.add_argument("--factors", type=str, help="逗号分隔因子名（用于IC评估）")
+    pe.add_argument("--periods", type=str, default="1,5,10,20", help="远期收益周期")
 
-    # ── compare ──────────────────────────────────────────────
-    peco = sub_e.add_parser("compare", help="分批并发算因子 + 与商业数据对比")
-    peco.add_argument(
-        "dates",
-        type=str,
-        nargs="+",
-        help="日期(s) 如 2026-03-04 或 2026-03-01..2026-03-07",
-    )
-    peco.add_argument("--lookback", default="2025-06-01", help="回看起始日期")
-    peco.add_argument("--batch-size", type=int, default=400, help="每批股票数")
-    peco.add_argument("--workers", type=int, default=6, help="并发进程数")
-    peco.add_argument("--no-save", action="store_true", help="不保存因子结果")
-    peco.add_argument("--no-compare", action="store_true", help="不与商业数据对比")
-    peco.add_argument(
-        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
-    )
-    peco.add_argument(
-        "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
-    )
-    peco.set_defaults(handler=_cmd_compare)
+    pe.add_argument("--tolerance", type=float, default=0.01, help="商业数据比对容差")
+    pe.add_argument("--output", type=str, help="输出目录")
 
-    # ── diff ────────────────────────────────────────────────
-    ped = sub_e.add_parser("diff", help="对比A/B两套因子数据质量")
-    ped.add_argument(
-        "--dates",
-        type=str,
-        default=None,
-        help='逗号分隔日期, 如 "2026-01-05,2026-03-05"',
-    )
-    ped.add_argument("--all", action="store_true", help="对比所有公共日期")
-    ped.add_argument("--output", type=str, default=None, help="自定义CSV输出路径")
-    ped.add_argument(
-        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
-    )
-    ped.add_argument(
-        "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
-    )
-    ped.set_defaults(handler=_cmd_factor_diff)
+    pe.add_argument("--background", action="store_true", help="作为后台任务提交")
+    pe.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数")
 
-    # ── full ────────────────────────────────────────────────
-    pef = sub_e.add_parser(
-        "full", help="全面因子对比（我方 vs 商业 CSV），含 Markdown 报告"
-    )
-    pef.add_argument("--date", default="2026-04-29", help="日期 YYYY-MM-DD")
-    pef.add_argument("--tolerance", type=float, default=0.01, help="匹配容差")
-    pef.add_argument("--output", default=None, help="报告输出路径")
-    pef.add_argument(
-        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
-    )
-    pef.add_argument(
-        "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
-    )
-    pef.set_defaults(handler=_cmd_full_compare)
+    pe.set_defaults(handler=_cmd_eval)

@@ -406,7 +406,6 @@ def create_summary_table(qg_result: QualityGateResult) -> pd.DataFrame:
         [
             {
                 "status": qg_result.status,
-                "score": qg_result.score,
                 "ic_mean": round(ic.ic_mean, 4),
                 "ic_std": round(ic.ic_std, 4),
                 "ic_ir": round(ic.ic_ir, 4),

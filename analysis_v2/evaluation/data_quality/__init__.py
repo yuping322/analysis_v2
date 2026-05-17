@@ -38,8 +38,8 @@ from .coverage import report as coverage_report
 from .inventory import build_inventory, run_inventory, to_markdown
 from .report import write_report_to_md, write_spot_check_report
 from .scan import print_report, scan_table
-from .scoring import (
-    generate_quality_report,
+from .scoring_core import generate_quality_report
+from .scoring_rules import (
     score_accuracy,
     score_availability,
     score_completeness,

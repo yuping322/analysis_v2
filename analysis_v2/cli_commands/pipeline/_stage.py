@@ -1,9 +1,15 @@
-"""Pipeline core — Task, Stage, PipelineResult dataclasses."""
+"""Pipeline stages — Step, Stage, and execution engines.
+
+Originally split across _core.py and _runner.py; merged here with
+``Task`` renamed to ``Step`` for clarity vs background tasks.
+"""
 
 from __future__ import annotations
 
 import subprocess
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
@@ -20,8 +26,8 @@ class StageStatus(Enum):
 
 
 @dataclass
-class TaskResult:
-    task_id: str
+class StepResult:
+    step_id: str
     argv: list[str]
     exit_code: int
     elapsed_seconds: float
@@ -34,8 +40,8 @@ class TaskResult:
 
 
 @dataclass
-class Task:
-    """A single executable task (CLI subprocess call)."""
+class Step:
+    """A single executable step (CLI subprocess call) within a stage."""
 
     id: str
     argv: list[str]
@@ -44,8 +50,7 @@ class Task:
     env: dict[str, str] | None = None
     cwd: Path | None = None
 
-    def run(self, cwd: Path | None = None) -> TaskResult:
-        """Execute the task as a subprocess."""
+    def run(self, cwd: Path | None = None) -> StepResult:
         import os
 
         env = self.env or os.environ.copy()
@@ -84,8 +89,8 @@ class Task:
         MAX_OUT = 12000
         if len(out) > MAX_OUT:
             out = out[: MAX_OUT - 20] + "\n... [truncated]"
-        return TaskResult(
-            task_id=self.id,
+        return StepResult(
+            step_id=self.id,
             argv=self.argv,
             exit_code=exit_code,
             elapsed_seconds=round(elapsed, 3),
@@ -96,10 +101,10 @@ class Task:
 
 @dataclass
 class Stage:
-    """A pipeline stage containing one or more tasks."""
+    """A pipeline stage containing one or more steps."""
 
     name: str
-    tasks: list[Task]
+    tasks: list[Step]
     runner: Literal["sequential", "parallel", "dag"] = "parallel"
     max_workers: int = 10
     on_failure: Literal["stop", "continue", "skip-dependents"] = "stop"
@@ -107,18 +112,14 @@ class Stage:
 
 @dataclass
 class StageResult:
-    """Result of a single stage execution."""
-
     stage: Stage
     status: StageStatus
-    results: list[TaskResult]
+    results: list[StepResult]
     elapsed: float
 
 
 @dataclass
 class PipelineResult:
-    """Aggregated result of a full pipeline run."""
-
     pipeline_name: str
     stages: list[StageResult]
     total_elapsed: float
@@ -141,7 +142,7 @@ class PipelineResult:
                     "elapsed_s": round(sr.elapsed, 3),
                     "tasks": [
                         {
-                            "id": r.task_id,
+                            "id": r.step_id,
                             "exit_code": r.exit_code,
                             "elapsed_s": r.elapsed_seconds,
                             "ok": r.ok,
@@ -152,3 +153,77 @@ class PipelineResult:
                 for sr in self.stages
             ],
         }
+
+
+# ── runners ──────────────────────────────────────────────────────────
+
+
+def run_stage_sequential(
+    tasks: list[Step],
+    cwd: Path | None = None,
+    on_failure: str = "stop",
+) -> tuple[list[StepResult], float]:
+    results = []
+    t0 = time.perf_counter()
+    for task in tasks:
+        r = task.run(cwd=cwd)
+        results.append(r)
+        if not r.ok and on_failure == "stop":
+            break
+    return results, time.perf_counter() - t0
+
+
+def run_stage_parallel(
+    tasks: list[Step],
+    max_workers: int = 10,
+    cwd: Path | None = None,
+    timeout: int = 600,
+) -> tuple[list[StepResult], float]:
+    results: list[StepResult] = []
+    t0 = time.perf_counter()
+    with ThreadPoolExecutor(max_workers=max_workers) as ex:
+        futures = {ex.submit(task.run, cwd): task for task in tasks}
+        for fut in as_completed(futures, timeout=timeout):
+            task = futures[fut]
+            try:
+                results.append(fut.result(timeout=timeout))
+            except FutureTimeout:
+                results.append(
+                    StepResult(
+                        step_id=task.id,
+                        argv=task.argv,
+                        exit_code=124,
+                        elapsed_seconds=float(timeout),
+                        output="",
+                        error=f"timeout after {timeout}s",
+                    )
+                )
+    return results, time.perf_counter() - t0
+
+
+def run_stage(
+    stage: Stage,
+    cwd: Path | None = None,
+) -> tuple[list[StepResult], float, StageStatus]:
+    if stage.runner == "sequential":
+        results, elapsed = run_stage_sequential(
+            stage.tasks, cwd=cwd, on_failure=stage.on_failure
+        )
+    elif stage.runner == "parallel":
+        results, elapsed = run_stage_parallel(
+            stage.tasks,
+            max_workers=stage.max_workers,
+            cwd=cwd,
+        )
+    else:
+        raise ValueError(f"Unknown runner: {stage.runner!r}")
+
+    ok_count = sum(1 for r in results if r.ok)
+    if ok_count == len(results):
+        status = StageStatus.SUCCESS
+    elif ok_count == 0:
+        status = StageStatus.FAILED
+    else:
+        status = StageStatus.PARTIAL
+
+    return results, elapsed, status

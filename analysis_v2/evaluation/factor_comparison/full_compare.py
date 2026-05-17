@@ -13,8 +13,8 @@ from datetime import datetime
 import numpy as np
 import pandas as pd
 
-from ..core.cache import FactorStore
-from ..core.config import CACHE_DIR
+from ...core.cache import FactorStore
+from ...core.config import CACHE_DIR
 
 logger = logging.getLogger(__name__)
 

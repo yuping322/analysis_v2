@@ -1,8 +1,8 @@
 """因子计算数据读取封装
 
 Contract: This module provides READ-ONLY access to cached market data.
-It MUST NOT import from data_download or trigger any data download.
-Factor computation reads pre-downloaded Parquet files only.
+计算核心 (pipeline.py) 只读 Parquet 文件，不触发数据下载。
+数据下载的编排由 CLI 层 (cli.py) 负责，计算前自动完成。
 """
 
 from __future__ import annotations

@@ -17,6 +17,14 @@ from .templates import (
 )
 
 strategy_registry = StrategyRegistry()
+strategy_registry.register(EqualWeightStrategy)
+strategy_registry.register(MarketCapWeightStrategy)
+strategy_registry.register(MomentumStrategy)
+strategy_registry.register(MeanReversionStrategy)
+strategy_registry.register(RegimeAwareStrategy)
+strategy_registry.register(MultiFactorLayeredStrategy)
+strategy_registry.register(TopKRankStrategy)
+strategy_registry.register(SignalTimingStrategy)
 
 __all__ = [
     "BaseStrategy",

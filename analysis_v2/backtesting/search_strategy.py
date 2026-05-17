@@ -12,7 +12,7 @@ from typing import Any
 
 import pandas as pd
 
-from .strategies.base import BaseStrategy
+from analysis_v2.backtesting.strategies.base import BaseStrategy
 
 
 @dataclass

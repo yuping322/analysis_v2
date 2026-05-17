@@ -7,6 +7,8 @@ import logging
 import re
 
 from analysis_v2.core.cli_utils import _to_human, _to_json
+from analysis_v2.core.config import TEMP_EVALUATION_DIR
+from analysis_v2.core.run_context import get_run_context, has_run_context
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +26,7 @@ def _run_pool_impl(
 ) -> int:
     """Run factor pool evaluation (extracted for --background support)."""
     try:
-        from analysis_v2.evaluation.pool import run_factor_pool
+        from analysis_v2.evaluation.fast_batch_evaluator import run_factor_pool
     except ImportError as e:
         print(f"Error: evaluation.pool module not available: {e}")
         return 1
@@ -44,8 +46,13 @@ def _run_pool_impl(
 
 
 def _cmd_pool(args: argparse.Namespace) -> int:
+    # Use RunContext output dir when no explicit --output-dir is given
+    if not getattr(args, "output_dir", None) and has_run_context():
+        ctx = get_run_context()
+        args.output_dir = str(ctx.output_dir(TEMP_EVALUATION_DIR / "factor_pool_scan"))
+
     if getattr(args, "background", False):
-        from analysis_v2.pipeline import submit_callable
+        from ..pipeline import submit_callable
 
         kwargs = {
             "cache_dir": args.cache_dir,
@@ -106,7 +113,7 @@ def _run_composite_impl(
 
 def _cmd_composite(args: argparse.Namespace) -> int:
     if getattr(args, "background", False):
-        from analysis_v2.pipeline import submit_callable
+        from ..pipeline import submit_callable
 
         kwargs = {
             "cache_dir": args.cache_dir,

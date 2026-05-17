@@ -27,6 +27,7 @@ from analysis_v2.core.transform import (
     safe_std as _safe_std,
 )
 from analysis_v2.core.types import MiningResult
+from analysis_v2.mining._expr_utils import count_nodes, expr_depth
 
 try:
     from deap import base, creator, tools
@@ -43,20 +44,6 @@ BINARY_OPS = ["+", "-", "*", "/"]
 WINDOW_OPTIONS = [5, 10, 20, 60]
 MAX_NODES_PENALTY = 50
 
-
-def count_nodes(expr: str) -> int:
-    return len(re.findall(r"[a-zA-Z_]\w*|[-+*/()]|\d+\.?\d*", expr))
-
-
-def expr_depth(expr: str) -> int:
-    d = m = 0
-    for ch in expr:
-        if ch == "(":
-            d += 1
-            m = max(m, d)
-        elif ch == ")":
-            d -= 1
-    return m
 
 
 def count_factor_refs(expr: str, factor_names: set[str]) -> int:
@@ -205,11 +192,6 @@ class RobustGeneticMiner:
             return None, None, None
         if returns is None:
             return None, None, None
-
-        n_factors = count_factor_refs(expr, self.factor_set)
-        complexity_penalty = min(1.0, count_nodes(expr) / MAX_NODES_PENALTY)
-        depth_penalty = max(0, expr_depth(expr) - self.max_depth) * 0.15
-        multi_factor_penalty = max(0, n_factors - 2) * 0.05
 
         try:
             f_panel = fv.unstack()

@@ -86,6 +86,24 @@ def safe_median(x: pd.Series, w: int) -> pd.Series:
     return x.rolling(w, min_periods=max(1, w // 2)).median()
 
 
+def safe_skew(x: pd.Series, w: int) -> pd.Series:
+    return x.rolling(w, min_periods=max(1, w // 2)).skew()
+
+
+def safe_kurt(x: pd.Series, w: int) -> pd.Series:
+    return x.rolling(w, min_periods=max(1, w // 2)).kurt()
+
+
+def safe_delta(x: pd.Series, w: int) -> pd.Series:
+    return x.diff(w)
+
+
+def safe_boll(x: pd.Series, w: int) -> pd.Series:
+    m = safe_sma(x, w)
+    s = safe_std(x, w)
+    return (x - (m - 2 * s)) / ((m + 2 * s) - (m - 2 * s) + 1e-12)
+
+
 SAFE_EXPR_FUNCS = {
     "log": safe_log,
     "sqrt": safe_sqrt,
@@ -106,4 +124,8 @@ SAFE_EXPR_FUNCS = {
     "max": safe_max,
     "min": safe_min,
     "median": safe_median,
+    "skew": safe_skew,
+    "kurt": safe_kurt,
+    "delta": safe_delta,
+    "boll": safe_boll,
 }

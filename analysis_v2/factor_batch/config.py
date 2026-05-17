@@ -105,6 +105,17 @@ def classify_factors(
     return batch, groups
 
 
+# ── 自动回填: 慢变因子分类（季报/年报驱动，发布前需回填）──
+# 这些分类全部映射到 CATEGORY_TO_FILE_GROUP 的 "financial" 文件组
+# 管线末尾自动执行跨日期值传播（ffill + bfill）
+BACKFILL_CATEGORIES: set[str] = {
+    "financial",  # 纯财报: ROE, ROA, EPS, 资产负债, 现金流等  (~122 因子)
+    "quality",    # 财报衍生: ACCA, DSRI, GMI, 周转率, 质量打分等 (~73 因子)
+    "growth",     # 财报同比: 营收/利润增长率 (~5 因子)
+    "guosheng",   # 国盛金工: yoy_bps, yoy_eps, yoy_roe, 杠杆等 (~59 因子, 含 ~13 日频)
+    "barra",      # Barra 风险: earnings_yield, book_to_price 等 (~15 因子, 含 ~10 日频)
+}
+
 # ── 默认值 ──
 DEFAULT_LOOKBACK_DAYS = LOOKBACK_DAYS
 DEFAULT_WORKERS = 1

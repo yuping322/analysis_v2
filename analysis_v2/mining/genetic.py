@@ -13,24 +13,30 @@ import pandas as pd
 
 from analysis_v2.core.ic_core import cross_sectional_ic
 from analysis_v2.core.transform import (
+    safe_boll as _safe_boll,
+    safe_delta as _safe_delta,
+    safe_ema as _safe_ema,
+    safe_kurt as _safe_kurt,
     safe_log as _safe_log,
-    safe_sqrt as _safe_sqrt,
-    safe_rank as _safe_rank,
-    safe_zscore as _safe_zscore,
-    safe_sign as _safe_sign,
+    safe_macd as _safe_macd,
+    safe_max as _safe_max,
+    safe_min as _safe_min,
+    safe_momentum as _safe_momentum,
     safe_negate as _safe_negate,
     safe_inverse as _safe_inverse,
-    safe_sma as _safe_sma,
-    safe_ema as _safe_ema,
-    safe_std as _safe_std,
-    safe_min as _safe_min,
-    safe_max as _safe_max,
-    safe_rsi as _safe_rsi,
-    safe_macd as _safe_macd,
-    safe_momentum as _safe_momentum,
+    safe_rank as _safe_rank,
     safe_roc as _safe_roc,
+    safe_rsi as _safe_rsi,
+    safe_sign as _safe_sign,
+    safe_skew as _safe_skew,
+    safe_sma as _safe_sma,
+    safe_sqrt as _safe_sqrt,
+    safe_std as _safe_std,
+    safe_zscore as _safe_zscore,
 )
 from analysis_v2.core.types import MiningResult
+
+from analysis_v2.mining._expr_utils import count_nodes, expr_depth
 
 logger = logging.getLogger(__name__)
 
@@ -65,43 +71,6 @@ COMPOSITE_WEIGHTS = {
 IC_ROLLING_WINDOW = 20
 MAX_NODES_PENALTY = 50
 
-
-# _safe_* functions migrated to analysis_v2.core.transform
-
-
-def _safe_skew(x: pd.Series, w: int) -> pd.Series:
-    return x.rolling(w, min_periods=max(1, w // 2)).skew()
-
-
-def _safe_kurt(x: pd.Series, w: int) -> pd.Series:
-    return x.rolling(w, min_periods=max(1, w // 2)).kurt()
-
-
-def _safe_delta(x: pd.Series, w: int) -> pd.Series:
-    return x.diff(w)
-
-
-def _safe_boll(x: pd.Series, w: int) -> pd.Series:
-    m = _safe_sma(x, w)
-    s = _safe_std(x, w)
-    return (x - (m - 2 * s)) / ((m + 2 * s) - (m - 2 * s) + 1e-12)
-
-
-def count_nodes(expr: str) -> int:
-    tokens = re.findall(r"[a-zA-Z_]\w*|[-+*/()]|\d+\.?\d*", expr)
-    return len(tokens)
-
-
-def expr_depth(expr: str) -> int:
-    max_depth = 0
-    current = 0
-    for ch in expr:
-        if ch == "(":
-            current += 1
-            max_depth = max(max_depth, current)
-        elif ch == ")":
-            current -= 1
-    return max_depth
 
 
 class GeneticMiner:

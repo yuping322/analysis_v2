@@ -7,6 +7,8 @@
 - Phase 2: 路径 B 逐文件组逐日期并发
 - Phase 3: raw_ 展开 + 表达式因子
 - Phase 4: 最终合并 & 归一化写入
+- Phase 5: 后处理 (winsorize / demean)
+- Phase 6: 慢变因子自动回填 (跨日期值传播)
 """
 
 from __future__ import annotations
@@ -235,6 +237,13 @@ def _run_impl(
     result.phase_timings["phase5_postprocess"] = phase5_elapsed
     logger.info("Phase 5 done: %.1fs", phase5_elapsed)
 
+    # ── Phase 6: 慢变因子自动回填 ──
+    t6 = time.time()
+    _phase6_backfill(dates, output_dir)
+    phase6_elapsed = time.time() - t6
+    result.phase_timings["phase6_backfill"] = phase6_elapsed
+    logger.info("Phase 6 done: %.1fs", phase6_elapsed)
+
     result.dates_processed = len(processed_dates)
     result.peak_memory_mb = _get_peak_memory_mb()
     result.elapsed_seconds = time.time() - start_time
@@ -445,7 +454,23 @@ def _phase1_batch(
 
     # 逐日期切片写入（列级增量：已有列保留，只追加新列）
     batch_df["date_str"] = batch_df["date"].astype(str)
+    # 提前计算 batch 因子列名集合（排除元数据列）
+    batch_col_names: set[str] = {
+        c for c in batch_df.columns
+        if c not in ("date", "symbol", "date_str")
+    }
     for i, date in enumerate(dates):
+        # 前置跳过：如果该日期所有 batch 因子列都已存在（非 force 模式）
+        if not config.force:
+            existing_cols, _, _ = _get_existing_cols(date, output_dir)
+            if batch_col_names.issubset(existing_cols):
+                result.dates_skipped += 1
+                logger.debug(
+                    "Phase 1: %s skipped (all %d batch factors exist) [%d/%d]",
+                    date, len(batch_col_names), i + 1, len(dates),
+                )
+                continue
+
         t_date = time.time()
         day_df = batch_df[batch_df["date_str"] == date].copy()
         if day_df.empty:
@@ -732,6 +757,18 @@ def _submit_isolated(
     return future
 
 
+def _is_backfill_category(factor_name: str) -> bool:
+    """判断因子是否属于慢变回填分类（季报/年报驱动型）。"""
+    from ..factors import FactorRegistry
+    from .config import BACKFILL_CATEGORIES
+
+    try:
+        cat = FactorRegistry.get(factor_name).category
+        return cat in BACKFILL_CATEGORIES
+    except (ValueError, KeyError):
+        return False
+
+
 def _merge_results(
     results: dict[str, pd.DataFrame],
     date: str,
@@ -748,11 +785,13 @@ def _merge_results(
             continue
         # panel: index=Date, columns=Symbols
         panel = panel.ffill()
-        # 只取请求日期所在行，不存在则取最后一行
         date_str = str(date)
         idx_str = panel.index.astype(str)
         if date_str in idx_str.values:
             panel = panel.loc[idx_str == date_str]
+        elif _is_backfill_category(factor_name):
+            # 慢变因子：目标日期不在季报索引 → NaN，由 Phase 6 backfill 回填
+            panel = pd.DataFrame(index=[date_str], columns=panel.columns)
         else:
             panel = panel.iloc[-1:]
         # 宽→长：stack columns (symbols) 转 rows，按请求的 symbol 顺序
@@ -1524,6 +1563,18 @@ def _write_factors(
         merged.to_parquet(file_path, index=False)
         if result:
             result.rows_written += len(merged)
+
+
+def _phase6_backfill(dates: list[str], output_dir: str) -> None:
+    """Phase 6: 慢变因子自动回填 — 跨日期值传播。
+
+    对 BACKFILL_CATEGORIES 中定义的季报/年报驱动型因子，
+    按 symbol + date 排序后做 ffill + bfill，将新发布的报告值
+    传播到历史空白日期。
+    """
+    from .backfill import backfill_slow_factors
+
+    backfill_slow_factors(dates, output_dir)
 
 
 from ..core.config import CACHE_DIR, FACTOR_CACHE_DIR, TEMP_AUDIT_DIR

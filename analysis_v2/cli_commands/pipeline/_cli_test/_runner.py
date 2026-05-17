@@ -1,24 +1,29 @@
-"""Audit pipeline runner — executes preflight → parallel → dependents stages."""
+"""CLI test runner — executes preflight → parallel → dependents stages."""
 
 from __future__ import annotations
 
 import json
 import time
 from pathlib import Path
+from typing import cast
 
-from analysis_v2.pipeline import PipelineResult, StageResult, StageStatus, run_stage
+from analysis_v2.cli_commands.pipeline import (
+    PipelineResult,
+    StageResult,
+    StageStatus,
+    run_stage,
+)
 
-from ._builder import AuditOptions, AuditStageBuilder
+from ._builder import CliTestOptions, CliTestStageBuilder
 
-REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent.parent
 OUT_JSON_DEFAULT = REPO_ROOT / "data_cache" / "temp" / "cli_audit_results.json"
 
 
-def run_audit_pipeline(
-    opts: AuditOptions, output_path: Path | None = None
+def run_cli_test_pipeline(
+    opts: CliTestOptions, output_path: Path | None = None
 ) -> PipelineResult:
-    """Run the full 3-stage audit pipeline and write JSON report."""
-    builder = AuditStageBuilder(opts)
+    builder = CliTestStageBuilder(opts)
     preflight, parallel, dependents = builder.build()
     all_stage_results: list[StageResult] = []
     t0 = time.perf_counter()
@@ -37,7 +42,7 @@ def run_audit_pipeline(
         failed = sum(1 for sr in all_stage_results for r in sr.results if not r.ok)
         succeeded = sum(1 for sr in all_stage_results for r in sr.results if r.ok)
         return PipelineResult(
-            pipeline_name="audit",
+            pipeline_name="cli-test",
             stages=all_stage_results,
             total_elapsed=total_elapsed,
             failed_count=failed,
@@ -74,7 +79,7 @@ def run_audit_pipeline(
     succeeded = sum(1 for sr in all_stage_results for r in sr.results if r.ok)
 
     result = PipelineResult(
-        pipeline_name="audit",
+        pipeline_name="cli-test",
         stages=all_stage_results,
         total_elapsed=total_elapsed,
         failed_count=failed,
@@ -91,7 +96,6 @@ def run_audit_pipeline(
         },
     )
 
-    # write JSON report
     out = output_path or OUT_JSON_DEFAULT
     out.parent.mkdir(parents=True, exist_ok=True)
     report = _build_report(result)
@@ -105,20 +109,18 @@ def run_audit_pipeline(
 
 
 def _build_report(result: PipelineResult) -> dict[str, object]:
-    """Convert PipelineResult to the flat JSON structure expected by original audit.py."""
     all_results = []
     for sr in result.stages:
         for r in sr.results:
             all_results.append(
                 {
-                    "id": r.task_id,
+                    "id": r.step_id,
                     "argv": r.argv,
                     "exit_code": r.exit_code,
                     "seconds": round(r.elapsed_seconds, 3),
                     "output": r.output,
                 }
             )
-    from typing import cast
 
     return {
         "meta": result.meta,

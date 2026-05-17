@@ -53,8 +53,6 @@ def _read_json(path: Path) -> dict | None:
     try:
         return json.loads(raw)
     except json.JSONDecodeError:
-        # File was written partially (crash during write).  Try to
-        # recover by re-parsing with 1-chunk (raw_decode).
         try:
             decoder = json.JSONDecoder()
             doc, _ = decoder.raw_decode(raw)
@@ -189,7 +187,6 @@ def list_task_ids() -> list[str]:
     for d in TASKS_DIR.iterdir():
         if d.is_dir():
             entries.append(d.name)
-    # rough sort: prefer hex-timestamp prefix when possible
     entries.sort(reverse=True)
     return entries
 

@@ -1,4 +1,4 @@
-"""Audit stage builder — assembles preflight / parallel / dependents stages."""
+"""CLI test stage builder — assembles preflight / parallel / dependents stages."""
 
 from __future__ import annotations
 
@@ -11,14 +11,14 @@ from analysis_v2.core.config import (
     TEMP_BACKTEST_DIR,
     TEMP_CALIBRATION_DIR,
 )
-from analysis_v2.pipeline import Stage, Task
+from analysis_v2.cli_commands.pipeline import Stage, Step
 
-REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent.parent
 DEFAULT_WORKERS = 10
 
 
 @dataclass
-class AuditOptions:
+class CliTestOptions:
     include_heavy: bool = False
     include_slow: bool = False
     include_data_fetch_test: bool = False
@@ -31,23 +31,22 @@ def _py() -> list[str]:
     return [sys.executable, "-m", "analysis_v2.cli"]
 
 
-def _task(task_id: str, argv: list[str], timeout: int = 600) -> Task:
-    return Task(id=task_id, argv=argv, timeout=timeout)
+def _step(step_id: str, argv: list[str], timeout: int = 600) -> Step:
+    return Step(id=step_id, argv=argv, timeout=timeout)
 
 
-def _task_with_opts(task_id: str, argv: list[str], opts: AuditOptions) -> Task:
-    return Task(id=task_id, argv=argv, timeout=opts.cmd_timeout)
+def _step_with_opts(step_id: str, argv: list[str], opts: CliTestOptions) -> Step:
+    return Step(id=step_id, argv=argv, timeout=opts.cmd_timeout)
 
 
 # ─── command definitions ─────────────────────────────────────
 
 
 def _preflight_tasks(
-    opts: AuditOptions,
-) -> list[Task]:
-    """Phase 0 — sequential, runs before anything else."""
+    opts: CliTestOptions,
+) -> list[Step]:
     return [
-        _task(
+        _step(
             "00_preflight_backtest",
             _py()
             + [
@@ -69,14 +68,13 @@ def _preflight_tasks(
 
 
 def _parallel_tasks(
-    opts: AuditOptions,
-) -> list[Task]:
-    """Phase 1 — bulk of audit jobs, run concurrently."""
+    opts: CliTestOptions,
+) -> list[Step]:
     py = _py()
-    tasks: list[Task] = [
-        _task("data_meta_list_sources", py + ["data", "meta", "list-sources"]),
-        _task("data_meta_list_providers", py + ["data", "meta", "list-providers"]),
-        _task(
+    tasks: list[Step] = [
+        _step("data_meta_list_sources", py + ["data", "meta", "list-sources"]),
+        _step("data_meta_list_providers", py + ["data", "meta", "list-providers"]),
+        _step(
             "data_fetch_daily",
             py
             + [
@@ -92,20 +90,20 @@ def _parallel_tasks(
                 "2025-01-20",
             ],
         ),
-        _task("data_qa_quality", py + ["data", "qa", "quality", "--samples", "2"]),
-        _task("data_qa_validate", py + ["data", "qa", "validate", "--mode", "daily"]),
-        _task(
+        _step("data_qa_quality", py + ["data", "qa", "quality", "--samples", "2"]),
+        _step("data_qa_validate", py + ["data", "qa", "validate", "--mode", "daily"]),
+        _step(
             "data_qa_compare",
             py + ["data", "qa", "compare", "--symbol", "600000.SH", "--count", "5"],
         ),
-        _task("data_qa_scan", py + ["data", "qa", "scan", "--latest-only"]),
-        _task("factor_list_categories", py + ["factor", "list", "--categories"]),
-        _task("factor_list_status", py + ["factor", "list", "--status"]),
-        _task(
+        _step("data_qa_scan", py + ["data", "qa", "scan", "--latest-only"]),
+        _step("factor_list_categories", py + ["factor", "list", "--categories"]),
+        _step("factor_list_status", py + ["factor", "list", "--status"]),
+        _step(
             "factor_expr_functions",
             py + ["factor", "compute", "expr", "functions"],
         ),
-        _task(
+        _step(
             "factor_expr_compile",
             py
             + [
@@ -116,7 +114,7 @@ def _parallel_tasks(
                 "MA(CLOSE,5) / MA(CLOSE,10) - 1",
             ],
         ),
-        _task(
+        _step(
             "factor_api",
             py
             + [
@@ -133,7 +131,7 @@ def _parallel_tasks(
                 "2025-01-28",
             ],
         ),
-        _task(
+        _step(
             "factor_series",
             py
             + [
@@ -150,7 +148,7 @@ def _parallel_tasks(
                 "5",
             ],
         ),
-        _task(
+        _step(
             "factor_eval_ic",
             py
             + [
@@ -166,7 +164,7 @@ def _parallel_tasks(
                 "--quick",
             ],
         ),
-        _task(
+        _step(
             "factor_eval_validate",
             py
             + [
@@ -181,8 +179,8 @@ def _parallel_tasks(
                 "2024-01-15",
             ],
         ),
-        _task("factor_eval_diff", py + ["factor", "eval", "diff", "--all"]),
-        _task(
+        _step("factor_eval_diff", py + ["factor", "eval", "diff", "--all"]),
+        _step(
             "factor_backfill_dryrun",
             py
             + [
@@ -198,8 +196,8 @@ def _parallel_tasks(
                 "2025-01-10",
             ],
         ),
-        _task("signal_list", py + ["signal", "list", "--json"]),
-        _task(
+        _step("signal_list", py + ["signal", "list", "--json"]),
+        _step(
             "signal_detect",
             py
             + [
@@ -213,7 +211,7 @@ def _parallel_tasks(
                 "2025-05-05",
             ],
         ),
-        _task(
+        _step(
             "signal_scan",
             py
             + [
@@ -227,7 +225,7 @@ def _parallel_tasks(
                 "2025-05-05",
             ],
         ),
-        _task(
+        _step(
             "backtest_batch",
             py
             + [
@@ -243,7 +241,7 @@ def _parallel_tasks(
                 "2025-03-01",
             ],
         ),
-        _task(
+        _step(
             "backtest_compare",
             py
             + [
@@ -261,7 +259,7 @@ def _parallel_tasks(
                 "2025-03-01",
             ],
         ),
-        _task(
+        _step(
             "backtest_walk_forward",
             py
             + [
@@ -281,8 +279,8 @@ def _parallel_tasks(
                 "2025-03-01",
             ],
         ),
-        _task("backtest_strategy_list", py + ["backtest", "strategy", "--list"]),
-        _task(
+        _step("backtest_strategy_list", py + ["backtest", "strategy", "--list"]),
+        _step(
             "timing_calibrate_quick",
             py
             + [
@@ -295,7 +293,7 @@ def _parallel_tasks(
                 str(TEMP_CALIBRATION_DIR),
             ],
         ),
-        _task(
+        _step(
             "timing_replay",
             py
             + [
@@ -309,14 +307,14 @@ def _parallel_tasks(
                 "50",
             ],
         ),
-        _task("research_champions", py + ["research", "champions", "--top", "5"]),
-        _task(
+        _step("research_champions", py + ["research", "champions", "--top", "5"]),
+        _step(
             "research_dedup",
             py + ["research", "dedup", "--threshold", "0.8", "--date", "2025-01-15"],
         ),
-        _task("research_explore_dryrun", py + ["research", "explore", "--dry-run"]),
-        _task("research_champions_sync", py + ["research", "champions-sync"]),
-        _task(
+        _step("research_explore_dryrun", py + ["research", "explore", "--dry-run"]),
+        _step("research_champions_sync", py + ["research", "champions-sync"]),
+        _step(
             "research_tear_sheet",
             py
             + [
@@ -335,13 +333,12 @@ def _parallel_tasks(
     ]
 
     if opts.include_data_fetch_test:
-        tasks.append(_task("data_fetch_test", py + ["data", "fetch", "--test"]))
+        tasks.append(_step("data_fetch_test", py + ["data", "fetch", "--test"]))
 
-    # heavy
     if opts.include_heavy:
         tasks.extend(
             [
-                _task(
+                _step(
                     "heavy_factor_eval_compare",
                     py
                     + [
@@ -357,7 +354,7 @@ def _parallel_tasks(
                         "--no-compare",
                     ],
                 ),
-                _task(
+                _step(
                     "heavy_factor_run",
                     py
                     + [
@@ -371,7 +368,7 @@ def _parallel_tasks(
                         "--fast",
                     ],
                 ),
-                _task(
+                _step(
                     "heavy_factor_pool",
                     py
                     + [
@@ -388,7 +385,7 @@ def _parallel_tasks(
                         "20",
                     ],
                 ),
-                _task(
+                _step(
                     "heavy_factor_recompute",
                     py
                     + [
@@ -405,7 +402,7 @@ def _parallel_tasks(
                         "2",
                     ],
                 ),
-                _task(
+                _step(
                     "heavy_factor_composite",
                     py
                     + [
@@ -420,7 +417,7 @@ def _parallel_tasks(
                         "8",
                     ],
                 ),
-                _task(
+                _step(
                     "heavy_research_mine",
                     py
                     + [
@@ -438,7 +435,7 @@ def _parallel_tasks(
                         "2025-02-01",
                     ],
                 ),
-                _task(
+                _step(
                     "heavy_research_champion_mine",
                     py
                     + [
@@ -460,7 +457,7 @@ def _parallel_tasks(
                         "/tmp/champion_mine_audit",
                     ],
                 ),
-                _task(
+                _step(
                     "heavy_research_weekly",
                     py
                     + [
@@ -472,7 +469,7 @@ def _parallel_tasks(
                         "2025-01-15",
                     ],
                 ),
-                _task(
+                _step(
                     "heavy_research_ml",
                     py
                     + [
@@ -488,7 +485,7 @@ def _parallel_tasks(
                         "3",
                     ],
                 ),
-                _task(
+                _step(
                     "heavy_research_full_run",
                     py
                     + [
@@ -505,21 +502,20 @@ def _parallel_tasks(
                         "--ignore-errors",
                     ],
                 ),
-                _task("heavy_research_validate", py + ["research", "validate"]),
+                _step("heavy_research_validate", py + ["research", "validate"]),
             ]
         )
 
-    # slow
     if opts.include_slow:
         tasks.extend(
             [
-                _task(
+                _step(
                     "data_qa_spot_check",
                     py
                     + ["data", "qa", "spot-check", "--mode", "quick", "--samples", "2"],
                 ),
-                _task("factor_eval_stability", py + ["factor", "eval", "stability"]),
-                _task(
+                _step("factor_eval_stability", py + ["factor", "eval", "stability"]),
+                _step(
                     "timing_scan",
                     py
                     + [
@@ -533,13 +529,13 @@ def _parallel_tasks(
                         "2025-01-02",
                     ],
                 ),
-                _task("research_ensemble", py + ["research", "ensemble"]),
+                _step("research_ensemble", py + ["research", "ensemble"]),
             ]
         )
 
     if opts.include_full_compare:
         tasks.append(
-            _task(
+            _step(
                 "factor_eval_full",
                 py
                 + [
@@ -558,22 +554,21 @@ def _parallel_tasks(
 
 
 def _dependents_tasks(
-    opts: AuditOptions,
-) -> list[Task]:
-    """Phase 2 — sequential, runs after parallel (depends on its output)."""
+    opts: CliTestOptions,
+) -> list[Step]:
     py = _py()
     bt_ret = TEMP_BACKTEST_DIR / "rsi_14_returns.csv"
     bt_json = TEMP_BACKTEST_DIR / "rsi_14_result.json"
     return [
-        _task(
+        _step(
             "backtest_risk_drawdown",
             py + ["backtest", "risk", "drawdown", "--returns", str(bt_ret)],
         ),
-        _task(
+        _step(
             "backtest_risk_volatility",
             py + ["backtest", "risk", "volatility", "--returns", str(bt_ret)],
         ),
-        _task(
+        _step(
             "backtest_optimize",
             py
             + [
@@ -585,7 +580,7 @@ def _dependents_tasks(
                 str(bt_ret),
             ],
         ),
-        _task(
+        _step(
             "viz_equity_curve",
             py
             + [
@@ -600,7 +595,7 @@ def _dependents_tasks(
                 "rsi_14",
             ],
         ),
-        _task(
+        _step(
             "research_report",
             py
             + [
@@ -613,7 +608,7 @@ def _dependents_tasks(
                 "--overview",
             ],
         ),
-        _task(
+        _step(
             "timing_golden",
             py
             + [
@@ -625,8 +620,7 @@ def _dependents_tasks(
                 str(TEMP_AUDIT_DIR / "cli_audit_golden_config.json"),
             ],
         ),
-        # shell command via bash
-        Task(
+        Step(
             id="backtest_analyze_holdings",
             argv=[
                 "bash",
@@ -644,11 +638,11 @@ def _dependents_tasks(
 # ─── builder ─────────────────────────────────────────────────
 
 
-class AuditStageBuilder:
-    """Builds the 3-stage audit pipeline from AuditOptions."""
+class CliTestStageBuilder:
+    """Builds the 3-stage CLI test pipeline from CliTestOptions."""
 
-    def __init__(self, opts: AuditOptions | None = None) -> None:
-        self.opts = opts or AuditOptions()
+    def __init__(self, opts: CliTestOptions | None = None) -> None:
+        self.opts = opts or CliTestOptions()
 
     def build(self) -> tuple[Stage, Stage, Stage]:
         return (

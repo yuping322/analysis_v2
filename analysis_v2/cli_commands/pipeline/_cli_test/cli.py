@@ -1,16 +1,16 @@
-"""Audit CLI — thin adapter, delegates to pipeline/audit/_runner."""
+"""CLI test CLI — thin adapter, delegates to pipeline/_cli_test/_runner."""
 
 from __future__ import annotations
 
 import argparse
 from pathlib import Path
 
-from ._builder import AuditOptions
-from ._runner import OUT_JSON_DEFAULT, run_audit_pipeline
+from ._builder import CliTestOptions
+from ._runner import OUT_JSON_DEFAULT, run_cli_test_pipeline
 
 
 def _cmd_run(args: argparse.Namespace) -> int:
-    opts = AuditOptions(
+    opts = CliTestOptions(
         include_heavy=args.include_heavy,
         include_slow=args.include_slow,
         include_data_fetch_test=args.data_fetch_test,
@@ -19,18 +19,18 @@ def _cmd_run(args: argparse.Namespace) -> int:
         cmd_timeout=args.timeout,
     )
     output_path = Path(args.output) if args.output else None
-    result = run_audit_pipeline(opts, output_path=output_path)
+    result = run_cli_test_pipeline(opts, output_path=output_path)
     return 1 if result.failed_count else 0
 
 
-def register(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
+def register(subparsers: argparse._SubParsersAction) -> None:
     p = subparsers.add_parser(
-        "audit",
-        help="并发 CLI 审计/自检工具 — 批量执行代表性命令并生成报告",
+        "cli-test",
+        help="并发 CLI 自检工具 — 批量执行代表性命令并生成报告",
     )
-    sub = p.add_subparsers(dest="audit_action", required=True)
+    sub = p.add_subparsers(dest="cli_test_action", required=True)
 
-    pr = sub.add_parser("run", help="执行审计命令并输出 JSON 报告")
+    pr = sub.add_parser("run", help="执行自检命令并输出 JSON 报告")
     pr.add_argument(
         "--workers",
         "-w",

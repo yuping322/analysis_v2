@@ -1,57 +1,33 @@
-from __future__ import annotations
-
 #!/usr/bin/env python3
-"""
-analysis_v2 CLI - Main entry point
+"""analysis_v2 CLI - Main entry point
 
 7 domains organized by 4-layer architecture:
+  data, factor, signal, backtest, timing, research, viz
 
-  data      Layer 0 · 数据管理
-    analysis-v2 data meta list-sources
-    analysis-v2 data meta list-providers
-    analysis-v2 data fetch --type daily --symbols 000001.SZ
-    analysis-v2 data fetch --type daily --symbols 000001.SZ --test
-    analysis-v2 data qa quality
-    analysis-v2 data qa validate
-    analysis-v2 data qa compare
-    analysis-v2 data qa spot-check
-    analysis-v2 data qa scan
-
-  factor    Layer 1 · 因子计算与评估
-    analysis-v2 factor compute run --date ...
-    analysis-v2 factor eval ic --quick
-    analysis-v2 factor compute expr compile "SMA(CLOSE,5)"
-    analysis-v2 factor list
-
-  signal    Layer 2 · 信号检测
-    analysis-v2 signal list
-    analysis-v2 signal detect --name golden_cross --symbol 000001.SZ
-
-  backtest  Layer 2 · 回测+组合+风控
-    analysis-v2 backtest run --factor ma_5
-    analysis-v2 backtest optimize --method risk_parity
-    analysis-v2 backtest risk drawdown
-
-  timing    Layer 2 · 择时引擎
-    analysis-v2 timing scan --scan-type pre_market
-    analysis-v2 timing live
-    analysis-v2 timing calibrate
-
-  research  Layer 3 · 研究挖掘
-    analysis-v2 research weekly
-    analysis-v2 research mine --generations 50
-    analysis-v2 research tear-sheet --factor rsi_14
-
-  viz       Layer 3 · 可视化
-    analysis-v2 viz chart equity-curve --input result.csv
-
+Each run auto-generates a unique run_id and writes logs to logs/<run_id>/.
 """
 
+from __future__ import annotations
+
 import argparse
+import logging
 import sys
 
 from .cli_commands import DOMAINS
 from .core.logging_config import setup_logging
+from .core.run_context import get_run_context, init_run_context
+
+logger = logging.getLogger(__name__)
+
+
+def _extract_command(argv: list[str]) -> str:
+    """Extract "domain subcommand" string from raw argv for run_id generation."""
+    parts: list[str] = []
+    for a in argv[1:]:
+        if a.startswith("-"):
+            break
+        parts.append(a)
+    return " ".join(parts) if parts else "unknown"
 
 
 def main() -> int:
@@ -60,7 +36,7 @@ def main() -> int:
         description="量化分析与因子研究命令行工具 | 4层架构: data→factor→signal→backtest/timing→research→viz",
     )
     parser.add_argument(
-        "--log-dir", type=str, default=None, help="per-run 日志目录路径（默认不写文件）"
+        "--log-dir", type=str, default=None, help="per-run 日志目录（默认自动 logs/<run_id>/）"
     )
     parser.add_argument("--verbose", action="store_true", help="DEBUG 级别日志")
     sub = parser.add_subparsers(dest="domain", required=True)
@@ -70,8 +46,25 @@ def main() -> int:
 
     args = parser.parse_args()
 
+    # Resolve domain + command for run_id
+    domain = args.domain
+    cmd_str = _extract_command(sys.argv)
+    command = cmd_str[len(domain) + 1:] if cmd_str.startswith(domain + " ") else cmd_str
+
+    # Initialize RunContext (generates unique run_id)
+    init_run_context(domain, command, log_dir_override=args.log_dir)
+    ctx = get_run_context()
+
+    # Setup logging: console always, file logs to logs/<run_id>/ by default
     level = "DEBUG" if args.verbose else "INFO"
-    setup_logging(log_dir=args.log_dir, level=level)
+    log_dir_arg = args.log_dir if args.log_dir else None
+    if log_dir_arg:
+        setup_logging(log_dir=log_dir_arg, level=level)
+    else:
+        setup_logging(run_id=ctx.run_id, level=level)
+
+    logger.info("run_id=%s domain=%s command=%s log_dir=%s",
+                 ctx.run_id, domain, command, ctx.log_dir)
 
     handler = getattr(args, "handler", None)
     if handler is None:

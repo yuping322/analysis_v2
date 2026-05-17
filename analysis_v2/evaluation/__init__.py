@@ -54,7 +54,7 @@ from .capacity_analysis import (
     estimate_trade_capacity_from_factor,
     strategy_concentration_risk,
 )
-from .commercial_compare import (
+from .factor_comparison.commercial_compare import (
     compute_batch_factors,
     get_all_symbols,
     get_parquet_files,
@@ -95,9 +95,9 @@ from .family_map import (
 )
 from .fdr import FDRController
 from .ic_stability import run_stability_audit
-from .monitoring import FactorMonitor, run_api_monitoring_check
+from .monitoring import FactorMonitor
 from .overfitting import OverfittingDetector
-from .pool import fast_ic_eval, load_raw_data, run_factor_pool
+from .fast_batch_evaluator import fast_ic_eval, load_raw_data, run_factor_pool
 from .quality_gate import QualityGate, quantize_factor
 from .registry import FactorRegistry
 from .reporting import create_summary_table, create_tear_sheet, plot_ic_timeseries
@@ -198,9 +198,7 @@ __all__ = [
     "panel_to_multiindex",
     "partial_ic",
     "plot_ic_timeseries",
-    "quantize_factor",
     "rank_factors",
-    "run_api_monitoring_check",
     "run_audit",
     "run_basic_validation",
     "run_comprehensive_validation",

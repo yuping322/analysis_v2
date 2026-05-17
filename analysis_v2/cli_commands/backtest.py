@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from analysis_v2.core.cli_utils import _print_table
 from analysis_v2.core.config import (
     DEFAULT_BACKTEST_END,
     DEFAULT_EARLIEST_DATE,
@@ -20,8 +21,8 @@ from analysis_v2.core.config import (
     TEMP_BACKTEST_DIR,
 )
 from analysis_v2.core.logging_config import setup_logging
+from analysis_v2.core.run_context import get_run_context, has_run_context
 from analysis_v2.data import get_index_components
-from analysis_v2.core.cli_utils import _print_table
 
 logger = logging.getLogger(__name__)
 
@@ -153,36 +154,29 @@ def _run_backtest_single_impl(
 
     t_start = time.time()
     proj_root = Path(__file__).parent.parent.parent
+
     if output_dir:
         out_dir = Path(output_dir)
+        if not out_dir.is_absolute():
+            out_dir = proj_root / out_dir
+        out_dir.mkdir(parents=True, exist_ok=True)
+    elif has_run_context():
+        ctx = get_run_context()
+        out_dir = ctx.output_dir(TEMP_BACKTEST_DIR)
     else:
-        out_dir = proj_root / "data_cache" / "temp" / "backtest"
-
-    if not out_dir.is_absolute():
-        out_dir = proj_root / out_dir
-    out_dir.mkdir(parents=True, exist_ok=True)
-
-    if not output_dir:
-        run_id = f"{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
-        out_dir = out_dir / run_id
+        out_dir = TEMP_BACKTEST_DIR
         out_dir.mkdir(parents=True, exist_ok=True)
 
-    log_dir = proj_root / "logs" / "backtest" / out_dir.name
-    setup_logging(log_dir=str(log_dir), level="INFO")
+    # File logging already set up by cli.py via RunContext; re-call only
+    # if running standalone (no RunContext) — harmless idempotent call.
+    if not has_run_context():
+        setup_logging(level="INFO")
 
     logger.info(
         "backtest run start | factor=%s symbols=%s pool=%s start=%s end=%s "
         "benchmark=%s n_quantiles=%d direction=%s commission=%.4f capital=%.0f",
-        factor,
-        symbols,
-        pool,
-        start,
-        end,
-        benchmark,
-        n_quantiles,
-        direction,
-        commission,
-        capital,
+        factor, symbols, pool, start, end,
+        benchmark, n_quantiles, direction, commission, capital,
     )
     logger.info("output dir: %s", out_dir)
 
@@ -314,7 +308,7 @@ def _cmd_backtest_single(args: argparse.Namespace) -> int:
         else args.benchmark
     )
     if getattr(args, "background", False):
-        from analysis_v2.pipeline import submit_callable
+        from .pipeline import submit_callable
 
         kwargs = {
             "factor": args.factor,
@@ -478,7 +472,7 @@ def _run_backtest_batch_impl(
 
 def _cmd_backtest_batch(args: argparse.Namespace) -> int:
     if getattr(args, "background", False):
-        from analysis_v2.pipeline import submit_callable
+        from .pipeline import submit_callable
 
         kwargs = {
             "factors": args.factors,
@@ -612,7 +606,7 @@ def _run_backtest_compare_impl(**kwargs) -> int:
 
 def _cmd_backtest_compare(args: argparse.Namespace) -> int:
     if getattr(args, "background", False):
-        from analysis_v2.pipeline import submit_callable
+        from .pipeline import submit_callable
 
         task_id = submit_callable(
             name="backtest:compare",
@@ -796,7 +790,7 @@ def _run_backtest_walk_forward_impl(
 
 def _cmd_backtest_walk_forward(args: argparse.Namespace) -> int:
     if getattr(args, "background", False):
-        from analysis_v2.pipeline import submit_callable
+        from .pipeline import submit_callable
 
         kwargs = {
             "factor": args.factor,
@@ -1068,8 +1062,8 @@ def _cmd_risk(args: argparse.Namespace) -> int:
 
 def _cmd_strategy(args: argparse.Namespace) -> int:
     try:
+        from analysis_v2.backtesting.strategies import strategy_registry
         from analysis_v2.data import _ensure_initialized
-        from analysis_v2.mining import strategy_registry
 
         if args.list:
             strategies = strategy_registry.list()
@@ -1088,12 +1082,13 @@ def _cmd_strategy(args: argparse.Namespace) -> int:
                 for s in strategies:
                     print(f"  - {s.name if hasattr(s, 'name') else s}")
             return 0
-        if args.run:
+        strategy_name = args.run or getattr(args, "strategy_name", None)
+        if strategy_name:
             _ensure_initialized()
             symbols = (
                 [s.strip() for s in args.symbols.split(",")] if args.symbols else None
             )
-            strategy = strategy_registry.get(args.name)(
+            strategy = strategy_registry.get(strategy_name)(
                 symbols=symbols, start=args.start, end=args.end
             )
             result = strategy.run()
@@ -1120,18 +1115,58 @@ def _cmd_strategy(args: argparse.Namespace) -> int:
         return 1
 
 
+# ═══ Unified run dispatch ═══════════════════════════════════════
+
+
+def _cmd_run(args: argparse.Namespace) -> int:
+    mode = args.mode
+    if mode == "single":
+        return _cmd_backtest_single(args)
+    elif mode == "batch":
+        return _cmd_backtest_batch(args)
+    elif mode == "compare":
+        return _cmd_backtest_compare(args)
+    elif mode == "walkforward":
+        return _cmd_backtest_walk_forward(args)
+    elif mode == "strategy":
+        return _cmd_strategy(args)
+    return 1
+
+
 # ═══ Register ═══════════════════════════════════════════════
 
 
+def _cmd_risk_size(args: argparse.Namespace) -> int:
+    from analysis_v2.backtesting import kelly_criterion
+
+    if args.win_rate is None or args.avg_win is None or args.avg_loss is None:
+        print("Error: --win-rate, --avg-win, --avg-loss required")
+        return 1
+    result = kelly_criterion(
+        win_rate=args.win_rate, win_loss_ratio=args.avg_win / args.avg_loss
+    )
+    if args.json:
+        print(json.dumps({"kelly_fraction": result}, indent=2))
+    else:
+        print(f"  Kelly Fraction: {result:.4f}")
+    return 0
+
+
 def register(subparsers: argparse._SubParsersAction) -> None:
-    p = subparsers.add_parser("backtest", help="回测/组合/风控/策略")
+    p = subparsers.add_parser("backtest", help="回测/组合/风控")
     p.add_argument("--json", action="store_true", help="输出 JSON 格式")
     p.add_argument("--verbose", action="store_true", help="详细日志")
     sub = p.add_subparsers(dest="action", required=True)
 
-    # ── run ──
-    pr = sub.add_parser("run", help="单因子回测")
-    pr.add_argument("--factor", type=str, required=True)
+    # ── run (merged Layer 1: single | batch | compare | walkforward | strategy) ──
+    pr = sub.add_parser("run", help="回测运行（单因子/批量/对比/步进/策略）")
+    pr.add_argument(
+        "--mode",
+        choices=["single", "batch", "compare", "walkforward", "strategy"],
+        default="single",
+    )
+
+    # Common args
     pr.add_argument(
         "--symbols", type=str, help="逗号分隔的股票代码，如 000001.SZ,600519.SH"
     )
@@ -1147,6 +1182,15 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     )
     pr.add_argument("--start", type=str)
     pr.add_argument("--end", type=str)
+    pr.add_argument(
+        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
+    )
+    pr.add_argument(
+        "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
+    )
+
+    # Mode: single
+    pr.add_argument("--factor", type=str)
     pr.add_argument("--benchmark", type=str, default="000300.SH")
     pr.add_argument("--n-quantiles", type=int, default=5)
     pr.add_argument(
@@ -1155,70 +1199,25 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pr.add_argument("--commission", type=float, default=0.0003)
     pr.add_argument("--capital", type=float, default=1_000_000)
     pr.add_argument("--output-dir", type=str, default=None)
-    pr.add_argument(
-        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
-    )
-    pr.add_argument(
-        "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
-    )
-    pr.set_defaults(handler=_cmd_backtest_single)
 
-    # ── batch ──
-    pb = sub.add_parser("batch", help="批量回测")
-    pb.add_argument("--factors", type=str, required=True)
-    pb.add_argument("--symbols", type=str, help="逗号分隔的股票代码")
-    pb.add_argument(
-        "--pool",
-        type=str,
-        help="股票池: HS300/ZZ500/A等命名池 | 指数代码 | 文件路径 | 省略默认",
-    )
-    pb.add_argument("--start", type=str)
-    pb.add_argument("--end", type=str)
-    pb.add_argument("--n-quantiles", type=int, default=5)
-    pb.add_argument(
-        "--direction", type=str, default="long", choices=["long", "short", "both"]
-    )
-    pb.add_argument(
-        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
-    )
-    pb.add_argument(
-        "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
-    )
-    pb.set_defaults(handler=_cmd_backtest_batch)
+    # Mode: batch
+    pr.add_argument("--factors", type=str)
 
-    # ── compare ──
-    pc = sub.add_parser("compare", help="因子对比")
-    pc.add_argument("--factor1", type=str, required=True)
-    pc.add_argument("--factor2", type=str, required=True)
-    pc.add_argument("--symbols", type=str)
-    pc.add_argument("--start", type=str)
-    pc.add_argument("--end", type=str)
-    pc.add_argument("--json", action="store_true", help="输出 JSON 格式")
-    pc.add_argument(
-        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
-    )
-    pc.add_argument(
-        "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
-    )
-    pc.set_defaults(handler=_cmd_backtest_compare)
+    # Mode: compare
+    pr.add_argument("--factor1", type=str)
+    pr.add_argument("--factor2", type=str)
 
-    # ── walk-forward ──
-    pw = sub.add_parser("walk-forward", help="步进优化回测")
-    pw.add_argument("--factor", type=str, required=True)
-    pw.add_argument("--symbols", type=str)
-    pw.add_argument("--train", type=int, default=24)
-    pw.add_argument("--test", type=int, default=6)
-    pw.add_argument("--start", type=str)
-    pw.add_argument("--end", type=str)
-    pw.add_argument(
-        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
-    )
-    pw.add_argument(
-        "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
-    )
-    pw.set_defaults(handler=_cmd_backtest_walk_forward)
+    # Mode: walkforward
+    pr.add_argument("--train", type=int, default=24)
+    pr.add_argument("--test", type=int, default=6)
 
-    # ── optimize ──
+    # Mode: strategy
+    pr.add_argument("--list", action="store_true")
+    pr.add_argument("--strategy-name", type=str)
+
+    pr.set_defaults(handler=_cmd_run)
+
+    # ── optimize (Layer 3, keep) ──
     po = sub.add_parser("optimize", help="组合优化")
     po.add_argument(
         "--method",
@@ -1229,7 +1228,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     po.add_argument("--constraints", type=str)
     po.set_defaults(handler=_cmd_optimize)
 
-    # ── analyze ──
+    # ── analyze (Layer 3, keep) ──
     pa = sub.add_parser("analyze", help="组合分析")
     pa.add_argument("--holdings", type=str, required=True)
     pa.add_argument("--industry", action="store_true")
@@ -1238,22 +1237,10 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pa.add_argument("--diversification", action="store_true")
     pa.set_defaults(handler=_cmd_analyze)
 
-    # ── risk ──
-    prisk = sub.add_parser("risk", help="风控分析")
-    prisk.add_argument("type", choices=["volatility", "drawdown", "size", "benchmark"])
-    prisk.add_argument("--returns", type=str)
-    prisk.add_argument("--benchmark-csv", dest="benchmark", type=str)
+    # ── risk size (standalone, Layer 2 removed — integrated into run output) ──
+    prisk = sub.add_parser("risk", help="风控分析（仅剩凯利公式仓位计算）")
+    prisk.add_argument("type", choices=["size"])
     prisk.add_argument("--win-rate", type=float)
     prisk.add_argument("--avg-win", type=float)
     prisk.add_argument("--avg-loss", type=float)
-    prisk.set_defaults(handler=_cmd_risk)
-
-    # ── strategy ──
-    pst = sub.add_parser("strategy", help="策略管理")
-    pst.add_argument("--list", action="store_true")
-    pst.add_argument("--run", type=str)
-    pst.add_argument("--name", type=str)
-    pst.add_argument("--symbols", type=str)
-    pst.add_argument("--start", type=str)
-    pst.add_argument("--end", type=str)
-    pst.set_defaults(handler=_cmd_strategy)
+    prisk.set_defaults(handler=_cmd_risk_size)

@@ -360,14 +360,12 @@ class ReplayVerifier:
         return f"{d[:4]}-{d[4:6]}-{d[6:8]}"
 
     def _create_data_source(self):
-        """用于信号检测的数据源 — baostock 优先，避免 akshare/py_mini_racer 慢速。"""
+        """创建信号检测的数据源。"""
         import pandas as pd
 
         from ..data.router import AutoDataSource
 
-        ds = AutoDataSource(
-            priority={"daily_ohlcv": ["baostock"], "minute": ["baostock"]}
-        )
+        ds = AutoDataSource()
         for src in ds._sources.values():
             if hasattr(src, "get_trading_calendar"):
                 src.get_trading_calendar = lambda **kw: pd.DatetimeIndex([])

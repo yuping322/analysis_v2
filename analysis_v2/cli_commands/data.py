@@ -19,6 +19,8 @@ DEFAULT_VALIDATION_OUTPUT_DIR = os.path.join(
 )
 DEFAULT_QA_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "qa")
 
+from analysis_v2.core.run_context import get_run_context, has_run_context
+
 logger = logging.getLogger(__name__)
 
 
@@ -300,7 +302,7 @@ def _cmd_fetch(args: argparse.Namespace) -> int:
 
     if getattr(args, "background", False):
         from analysis_v2.core.field_mapping import normalize_symbol
-        from analysis_v2.pipeline import submit_callable
+        from .pipeline import submit_callable
 
         _sym = (
             ",".join(
@@ -389,7 +391,7 @@ def _cmd_test_common(args: argparse.Namespace) -> int:
 def _run_quality_impl(**kwargs) -> int:
     """Run quality report from kwargs (for --background support)."""
     try:
-        from analysis_v2.evaluation.data_quality.scoring import generate_quality_report
+        from analysis_v2.evaluation.data_quality.scoring_core import generate_quality_report
 
         report = generate_quality_report(
             samples=kwargs.get("samples", 10),
@@ -410,8 +412,13 @@ def _run_quality_impl(**kwargs) -> int:
 
 def _cmd_quality(args: argparse.Namespace) -> int:
     """Five-dimension data quality scorecard."""
+    if args.output_dir == DEFAULT_QA_OUTPUT_DIR and has_run_context():
+        from analysis_v2.core.config import TEMP_QA_DIR
+
+        args.output_dir = str(get_run_context().output_dir(TEMP_QA_DIR))
+
     if getattr(args, "background", False):
-        from analysis_v2.pipeline import submit_callable
+        from .pipeline import submit_callable
 
         task_id = submit_callable(
             name="data:quality",
@@ -454,8 +461,13 @@ def _run_validation_impl(**kwargs) -> int:
 
 def _cmd_validate(args: argparse.Namespace) -> int:
     """Scheduled data quality validation."""
+    if args.output_dir == DEFAULT_VALIDATION_OUTPUT_DIR and has_run_context():
+        from analysis_v2.core.config import TEMP_VALIDATION_DIR
+
+        args.output_dir = str(get_run_context().output_dir(TEMP_VALIDATION_DIR))
+
     if getattr(args, "background", False):
-        from analysis_v2.pipeline import submit_callable
+        from .pipeline import submit_callable
 
         task_id = submit_callable(
             name="data:validate",
@@ -505,9 +517,14 @@ def _cmd_compare(args: argparse.Namespace) -> int:
     """Multi-source cross-comparison."""
     from analysis_v2.core.field_mapping import normalize_symbol
 
+    if args.output_dir == DEFAULT_QA_OUTPUT_DIR and has_run_context():
+        from analysis_v2.core.config import TEMP_COMPARE_DIR
+
+        args.output_dir = str(get_run_context().output_dir(TEMP_COMPARE_DIR))
+
     _sym = normalize_symbol(args.symbol) if args.symbol else None
     if getattr(args, "background", False):
-        from analysis_v2.pipeline import submit_callable
+        from .pipeline import submit_callable
 
         task_id = submit_callable(
             name="data:compare",
@@ -562,8 +579,13 @@ def _run_spot_check_impl(**kwargs) -> int:
 
 def _cmd_spot_check(args: argparse.Namespace) -> int:
     """Random spot-check of data quality."""
+    if args.output_dir == DEFAULT_QA_OUTPUT_DIR and has_run_context():
+        from analysis_v2.core.config import TEMP_QA_DIR
+
+        args.output_dir = str(get_run_context().output_dir(TEMP_QA_DIR))
+
     if getattr(args, "background", False):
-        from analysis_v2.pipeline import submit_callable
+        from .pipeline import submit_callable
 
         task_id = submit_callable(
             name="data:spot-check",
@@ -624,7 +646,7 @@ def _run_scan_impl(**kwargs) -> int:
 def _cmd_scan(args: argparse.Namespace) -> int:
     """Scan null rates across all tables or a specific table."""
     if getattr(args, "background", False):
-        from analysis_v2.pipeline import submit_callable
+        from .pipeline import submit_callable
 
         task_id = submit_callable(
             name="data:scan",
@@ -701,7 +723,7 @@ def _run_sync_impl(**kwargs) -> int:
 def _cmd_sync(args: argparse.Namespace) -> int:
     """同步数据：daily/bulk/all"""
     if getattr(args, "background", False):
-        from analysis_v2.pipeline import submit_callable
+        from .pipeline import submit_callable
 
         task_id = submit_callable(
             name="data:sync",
@@ -769,7 +791,7 @@ def _run_staged_impl(**kwargs) -> int:
 def _cmd_staged(args: argparse.Namespace) -> int:
     """分阶段下载数据：每阶段独立配置 table/symbols/workers/日期范围"""
     if getattr(args, "background", False):
-        from analysis_v2.pipeline import submit_callable
+        from .pipeline import submit_callable
 
         task_id = submit_callable(
             name="data:staged",
@@ -917,7 +939,7 @@ def _run_phase1_impl(**kwargs) -> int:
 def _cmd_phase1(args: argparse.Namespace) -> int:
     """Phase 1: Tushare 分批下载（指数/月K线/事件/ETF/集合竞价）"""
     if getattr(args, "background", False):
-        from analysis_v2.pipeline import submit_callable
+        from .pipeline import submit_callable
 
         task_id = submit_callable(
             name="data:phase1",
@@ -1035,7 +1057,7 @@ def _run_phase2_impl(**kwargs) -> int:
 def _cmd_phase2(args: argparse.Namespace) -> int:
     """Phase 2: Lixinger 分批下载（宏观/股东/备份表）"""
     if getattr(args, "background", False):
-        from analysis_v2.pipeline import submit_callable
+        from .pipeline import submit_callable
 
         task_id = submit_callable(
             name="data:phase2",
@@ -1193,7 +1215,7 @@ def _run_backfill_impl(**kwargs) -> int:
 def _cmd_backfill(args: argparse.Namespace) -> int:
     """Backfill missing columns across factor parquet files."""
     if getattr(args, "background", False):
-        from analysis_v2.pipeline import submit_callable
+        from .pipeline import submit_callable
 
         task_id = submit_callable(
             name="data:backfill",
@@ -1382,8 +1404,11 @@ def register(subparsers: argparse._SubParsersAction) -> None:
 
     def _cmd_qa(args: argparse.Namespace) -> int:
         """Run all QA subcommands in sequence."""
+        qa_overall_timeout = 4800  # 整体超时秒数（80分钟），超时后自动跳过剩余步骤
+
         exit_code = 0
         step_timeout = getattr(args, "step_timeout", 600)
+        qa_start = time.monotonic()
 
         sections = [
             (
@@ -1436,6 +1461,15 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         ]
 
         for name, title, fn, kwargs in sections:
+            elapsed = time.monotonic() - qa_start
+            if elapsed >= qa_overall_timeout:
+                logger.warning(
+                    "QA 整体超时 %ss，跳过步骤: %s (已运行 %ds)",
+                    qa_overall_timeout, name, int(elapsed),
+                )
+                print(f"\n[跳过] 整体超时 {qa_overall_timeout}s，剩余步骤已跳过 ({name})")
+                break
+
             print(f"\n{'=' * 60}")
             print(f"{title} ({name})")
             print(f"{'=' * 60}")
@@ -1453,25 +1487,35 @@ def register(subparsers: argparse._SubParsersAction) -> None:
                 exit_code = 1
 
         # scan — uses _cmd_scan_internal which expects a Namespace
-        print(f"\n{'=' * 60}")
-        print("Scan table null rates (scan)")
-        print(f"{'=' * 60}")
-        scan_ns = argparse.Namespace(
-            table=None,
-            layer=None,
-            latest_only=False,
-            json=False,
-        )
-        if _cmd_scan_internal(scan_ns) != 0:
-            exit_code = 1
+        elapsed = time.monotonic() - qa_start
+        if elapsed < qa_overall_timeout:
+            print(f"\n{'=' * 60}")
+            print("Scan table null rates (scan)")
+            print(f"{'=' * 60}")
+            scan_ns = argparse.Namespace(
+                table=None,
+                layer=None,
+                latest_only=False,
+                json=False,
+            )
+            if _cmd_scan_internal(scan_ns) != 0:
+                exit_code = 1
+        else:
+            logger.warning("QA 整体超时 %ss，跳过步骤: scan", qa_overall_timeout)
+            print(f"\n[跳过] 整体超时 {qa_overall_timeout}s，跳过 scan")
 
         # inventory — uses _cmd_inventory with default json=False, output=None
-        print(f"\n{'=' * 60}")
-        print("Cache inventory & health check (inventory)")
-        print(f"{'=' * 60}")
-        inv_ns = argparse.Namespace(json=False, output=None)
-        if _cmd_inventory(inv_ns) != 0:
-            exit_code = 1
+        elapsed = time.monotonic() - qa_start
+        if elapsed < qa_overall_timeout:
+            print(f"\n{'=' * 60}")
+            print("Cache inventory & health check (inventory)")
+            print(f"{'=' * 60}")
+            inv_ns = argparse.Namespace(json=False, output=None)
+            if _cmd_inventory(inv_ns) != 0:
+                exit_code = 1
+        else:
+            logger.warning("QA 整体超时 %ss，跳过步骤: inventory", qa_overall_timeout)
+            print(f"\n[跳过] 整体超时 {qa_overall_timeout}s，跳过 inventory")
 
         return exit_code
 

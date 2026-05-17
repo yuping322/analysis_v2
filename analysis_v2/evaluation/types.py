@@ -110,7 +110,6 @@ class CapacityResult:
 @dataclass
 class QualityGateResult:
     status: str
-    score: float
     ic_analysis: ICResult
     group_analysis: GroupReturnResult
     stability_analysis: StabilityResult
@@ -297,7 +296,6 @@ class EvaluationResult:
                     "rolling_ic_mean": stb.rolling_ic_mean,
                     "turnover_ratio": stb.turnover_ratio,
                     "coverage_ratio": cap.coverage_ratio,
-                    "score": self.quality_gate.score,
                     "status": self.quality_gate.status,
                 }
             )
@@ -307,6 +305,25 @@ class EvaluationResult:
         return pd.DataFrame([data])
 
     def to_dict(self) -> dict[str, Any]:
-        from dataclasses import asdict
+        import numpy as np
+        import pandas as pd
 
-        return asdict(self)
+        def _convert(v):
+            if isinstance(v, (pd.Series, pd.DataFrame, np.ndarray)):
+                return None
+            if isinstance(v, Enum):
+                return v.value
+            if hasattr(v, "isoformat"):
+                return str(v)
+            return v
+
+        result = {}
+        for f in dataclasses.fields(self):
+            val = getattr(self, f.name)
+            if isinstance(val, (list, tuple)):
+                result[f.name] = [_convert(x) for x in val]
+            elif isinstance(val, dict):
+                result[f.name] = {k: _convert(v) for k, v in val.items()}
+            else:
+                result[f.name] = _convert(val)
+        return result

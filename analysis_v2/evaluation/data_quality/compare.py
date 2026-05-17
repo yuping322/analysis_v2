@@ -178,11 +178,11 @@ def compare_sources_cli(
         if config_ctor is None:
             print(f"Unknown method '{method}'")
             return []
-        method_name = config_ctor().method
-        from analysis_v2.data.router import _METHOD_PRIORITY
+        from .source_registry import registry
 
-        preferred = _METHOD_PRIORITY.get(method_name, [])
-        src_list = [s for s in preferred if s in all_sources]
+        src_list = [
+            s for s in registry.get_qa_sources(method) if s in all_sources
+        ]
         if not src_list:
             src_list = all_sources[:3]
 

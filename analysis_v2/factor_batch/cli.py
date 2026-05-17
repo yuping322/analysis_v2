@@ -1,6 +1,11 @@
 """CLI 适配器 — factor-batch 子命令
 
 提供 `register(subparsers)` 函数供主 CLI 集成。
+
+完整流程:
+  1. 确保市场数据 (OHLCV) 缓存存在，不存在则自动下载
+  2. 调用 pipeline.run() 计算因子 (Phase 0-5)
+  3. 自动回填慢变因子 (Phase 6)
 """
 
 from __future__ import annotations
@@ -11,6 +16,7 @@ import sys
 from datetime import datetime
 
 from analysis_v2.core.logging_config import setup_logging
+from analysis_v2.core.run_context import get_run_context, has_run_context
 
 from .pipeline import run
 from .types import BatchConfig
@@ -41,6 +47,12 @@ def main() -> None:
         default=None,
         help="命名池 HS300/ZZ500/ZZ800/CYBZ/ZXBZ/A/AA/SMALL/SMALL_25",
     )
+    parser.add_argument(
+        "--force", action="store_true", help="强制重算所有因子，覆盖已有缓存"
+    )
+    parser.add_argument(
+        "--symbols", type=str, default=None, help="股票代码，逗号分隔"
+    )
     args = parser.parse_args()
     _run_cli(args)
 
@@ -70,6 +82,12 @@ def register(subparsers) -> None:
         default=None,
         help="命名池 HS300/ZZ500/ZZ800/CYBZ/ZXBZ/A/AA/SMALL/SMALL_25",
     )
+    parser.add_argument(
+        "--force", action="store_true", help="强制重算所有因子，覆盖已有缓存"
+    )
+    parser.add_argument(
+        "--symbols", type=str, default=None, help="股票代码，逗号分隔"
+    )
 
 
 def _expand_categories(categories: list[str] | None) -> list[str] | None:
@@ -86,22 +104,36 @@ def _run_cli(args: argparse.Namespace) -> None:
     """CLI 入口。"""
     today = datetime.now().strftime("%Y-%m-%d")
     end_date = args.end_date or today
+    start_date = args.start_date or today
 
-    # ── 自动生成任务名 + 日志文件 ──
+    # ── 日志设置 ──
     task_name = _generate_task_name(args)
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    log_filename = f"{task_name}_{timestamp}.log"
+    if has_run_context():
+        # Called from main CLI — logging already set up via RunContext
+        ctx = get_run_context()
+        logger.info("Task: %s | run_id: %s", task_name, ctx.run_id)
+    else:
+        # Standalone invocation — set up own log file
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        log_filename = f"{task_name}_{timestamp}.log"
+        setup_logging(log_dir=LOG_DIR, single_file=log_filename)
+        logger.info("Task: %s | Log: %s", task_name, log_filename)
 
-    setup_logging(log_dir=LOG_DIR, single_file=log_filename)
-    logger.info("Task: %s | Log: %s", task_name, log_filename)
+    # ── 解析 symbols ──
+    symbols = _resolve_symbols(args, end_date)
 
+    # ── Step 1: 确保市场数据缓存存在 ──
+    _ensure_market_data(start_date, end_date, symbols)
+
+    # ── 构建 BatchConfig ──
     categories = _expand_categories(args.categories)
 
     config = BatchConfig(
-        symbols=_resolve_symbols(args.pool, end_date),
-        start_date=args.start_date or today,
+        symbols=symbols,
+        start_date=start_date,
         end_date=end_date,
         categories=categories,
+        force=args.force,
     )
 
     from ..data.abstract_data_source import DataSourceContext
@@ -116,15 +148,18 @@ def _run_cli(args: argparse.Namespace) -> None:
     _print_result(result)
 
 
-def _resolve_symbols(pool: str | None, date: str) -> list[str]:
+def _resolve_symbols(args: argparse.Namespace, date: str) -> list[str]:
     """解析股票池。
 
-    Priority: --pool 命名池 → config.py DEFAULT_SYMBOLS → all_symbols.txt
+    优先级: --symbols > --pool > config.DEFAULT_SYMBOLS > all_symbols.txt
     """
-    if pool:
+    if args.symbols:
+        return [s.strip() for s in args.symbols.split(",") if s.strip()]
+
+    if args.pool:
         from ..core.symbols import get_stock_pool
 
-        return get_stock_pool(pool, date=date)
+        return get_stock_pool(args.pool, date=date)
 
     from .config import DEFAULT_SYMBOLS
 
@@ -142,6 +177,49 @@ def _load_default_symbols() -> list[str]:
             return [line.strip() for line in f if line.strip()]
     except Exception:
         return ["000001.SZ", "002415.SZ", "002594.SZ"]
+
+
+def _ensure_market_data(
+    start_date: str, end_date: str, symbols: list[str]
+) -> None:
+    """确保 OHLCV 原始行情数据存在，不存在则自动下载。
+
+    通过快速扫描 parquet 分区检测数据是否存在。
+    缺失时调用 DataFetcher 补拉 stock_daily 表。
+    """
+    import glob
+    import os
+
+    from ..core.config import CACHE_DIR
+
+    data_path = os.path.join(CACHE_DIR, "market_data", "daily", "stock_daily")
+    parquet_files = glob.glob(
+        os.path.join(data_path, "**/data.parquet"), recursive=True
+    )
+    if parquet_files:
+        logger.debug("Market data cache found: %d parquet files", len(parquet_files))
+        return
+
+    logger.info("Market data cache empty, auto-downloading stock_daily...")
+    try:
+        from ..data_download.fetcher import DataFetcher
+
+        fetcher = DataFetcher()
+        fetcher.fetch(
+            symbols=symbols,
+            start_date=start_date,
+            end_date=end_date,
+            tables=["stock_daily"],
+            force=False,
+        )
+        logger.info("Market data download complete")
+    except ImportError:
+        logger.warning(
+            "data_download module not available, "
+            "skipping auto-download. Run 'analysis-v2 data sync' manually."
+        )
+    except Exception as e:
+        logger.warning("Auto-download failed: %s", e)
 
 
 def _generate_task_name(args: argparse.Namespace) -> str:

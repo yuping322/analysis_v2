@@ -15,5 +15,5 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     sub = p.add_subparsers(dest="action", required=True)
 
     r1(sub)  # pool / composite / api / series / expr
-    r2(sub)  # eval (ic / stability / compare / diff / full / validate)
+    r2(sub)  # eval (全面评估：校验 + IC + 稳定性 + 商业对比)
     r3(sub)  # list / audit

@@ -444,6 +444,13 @@ class BacktestResult:
     daily_return_dates: list[str] = field(default_factory=list)
     factor_quality: FactorQualitySummary | None = None
 
+    # Layer 2 — drawdown detail (from compute_max_drawdown / calculate_ulcer_index)
+    drawdown_start_date: Any = None
+    drawdown_end_date: Any = None
+    recovery_days: int = 0
+    ulcer_index: float = 0.0
+    downside_deviation: float = 0.0
+
     # ── Backward-compatible flat field accessors ──
 
     @property
@@ -710,6 +717,15 @@ class BacktestResult:
             "annual_return_ci_upper": self.stats.annual_return_ci_upper,
             "return_t_stat": self.stats.return_t_stat,
             "return_p_value": self.stats.return_p_value,
+            "drawdown_start_date": str(self.drawdown_start_date)
+            if self.drawdown_start_date
+            else None,
+            "drawdown_end_date": str(self.drawdown_end_date)
+            if self.drawdown_end_date
+            else None,
+            "recovery_days": self.recovery_days,
+            "ulcer_index": self.ulcer_index,
+            "downside_deviation": self.downside_deviation,
         }
 
     @classmethod
@@ -774,6 +790,11 @@ class BacktestResult:
             return_t_stat=data.get("return_t_stat", 0.0),
             return_p_value=data.get("return_p_value", 0.0),
         )
+        core_fields["drawdown_start_date"] = data.get("drawdown_start_date")
+        core_fields["drawdown_end_date"] = data.get("drawdown_end_date")
+        core_fields["recovery_days"] = data.get("recovery_days", 0)
+        core_fields["ulcer_index"] = data.get("ulcer_index", 0.0)
+        core_fields["downside_deviation"] = data.get("downside_deviation", 0.0)
         cfg = data.get("run_config", {})
         core_fields["config_data"] = BacktestConfigData(
             initial_capital=cfg.get("initial_capital", 1_000_000),

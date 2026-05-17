@@ -152,6 +152,32 @@ from analysis_v2.backtesting.trade_analyzer import (
     rebuild_round_trips,
 )
 
+# Strategy parameter search
+from analysis_v2.backtesting.search_strategy import (
+    SearchConfig,
+    SearchResult,
+    enumerate_templates,
+    forward_selection,
+    random_search,
+)
+# Strategy templates and registry
+from analysis_v2.backtesting.strategies import (
+    BaseStrategy,
+    EqualWeightStrategy,
+    FactorProfile,
+    MarketCapWeightStrategy,
+    MeanReversionStrategy,
+    MomentumStrategy,
+    MultiFactorLayeredStrategy,
+    ProfileManager,
+    RegimeAwareStrategy,
+    SignalTimingStrategy,
+    StrategyMetadata,
+    StrategyRegistry,
+    TopKRankStrategy,
+    profile_to_strategy,
+    strategy_registry,
+)
 # New exports from refactored modules
 from analysis_v2.backtesting.types import (
     HoldingEntry,
@@ -328,4 +354,26 @@ __all__ = [
     "SignalLoaderWithFilter",
     # High-level framework
     "BacktestFramework",
+    # Strategy parameter search
+    "SearchConfig",
+    "SearchResult",
+    "enumerate_templates",
+    "forward_selection",
+    "random_search",
+    # Strategy templates and registry
+    "BaseStrategy",
+    "EqualWeightStrategy",
+    "FactorProfile",
+    "MarketCapWeightStrategy",
+    "MeanReversionStrategy",
+    "MomentumStrategy",
+    "MultiFactorLayeredStrategy",
+    "ProfileManager",
+    "RegimeAwareStrategy",
+    "SignalTimingStrategy",
+    "StrategyMetadata",
+    "StrategyRegistry",
+    "TopKRankStrategy",
+    "profile_to_strategy",
+    "strategy_registry",
 ]

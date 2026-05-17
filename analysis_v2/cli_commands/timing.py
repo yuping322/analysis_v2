@@ -9,6 +9,7 @@ import sys
 from datetime import date
 
 from analysis_v2.core.config import TEMP_CALIBRATION_DIR
+from analysis_v2.core.run_context import get_run_context, has_run_context
 
 logger = logging.getLogger(__name__)
 
@@ -197,7 +198,7 @@ def _cmd_scan_internal(args: argparse.Namespace) -> int:
 
 def _cmd_scan(args: argparse.Namespace) -> int:
     if getattr(args, "background", False):
-        from analysis_v2.pipeline import submit_callable
+        from .pipeline import submit_callable
 
         task_id = submit_callable(
             name="timing:scan",
@@ -303,8 +304,13 @@ def _run_calibrate_impl(**kwargs) -> int:
 
 
 def _cmd_calibrate(args: argparse.Namespace) -> int:
+    # Use RunContext output dir when no explicit --output is given
+    output = args.output
+    if output == str(TEMP_CALIBRATION_DIR) and has_run_context():
+        output = str(get_run_context().output_dir(TEMP_CALIBRATION_DIR))
+
     if getattr(args, "background", False):
-        from analysis_v2.pipeline import submit_callable
+        from .pipeline import submit_callable
 
         task_id = submit_callable(
             name="timing:calibrate",
@@ -313,7 +319,7 @@ def _cmd_calibrate(args: argparse.Namespace) -> int:
                 "symbol": args.symbol,
                 "days": args.days,
                 "quick": args.quick,
-                "output": args.output,
+                "output": output,
             },
             timeout=getattr(args, "timeout", 7200),
         )
@@ -323,7 +329,7 @@ def _cmd_calibrate(args: argparse.Namespace) -> int:
         symbol=args.symbol,
         days=args.days,
         quick=args.quick,
-        output=args.output,
+        output=output,
     )
 
 
@@ -405,7 +411,7 @@ def _run_replay_impl(**kwargs) -> int:
 
 def _cmd_replay(args: argparse.Namespace) -> int:
     if getattr(args, "background", False):
-        from analysis_v2.pipeline import submit_callable
+        from .pipeline import submit_callable
 
         task_id = submit_callable(
             name="timing:replay",

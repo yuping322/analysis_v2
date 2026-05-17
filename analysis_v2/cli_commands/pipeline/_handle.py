@@ -103,7 +103,6 @@ class TaskHandle:
             os.kill(pid, signal.SIGTERM)
             return True
         except ProcessLookupError:
-            # already dead
             pass
         except PermissionError:
             pass
@@ -121,11 +120,10 @@ class TaskHandle:
         deadline = time.time() + grace
         while time.time() < deadline:
             try:
-                os.kill(pid, 0)  # check if alive
+                os.kill(pid, 0)
                 time.sleep(0.5)
             except ProcessLookupError:
                 return True
-        # still alive → SIGKILL
         try:
             os.kill(pid, signal.SIGKILL)
             return True

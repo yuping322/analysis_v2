@@ -76,7 +76,7 @@ class Evaluator:
         factor_data: Any,
         close_data: pd.DataFrame,
         factor_name: str = "factor",
-        periods: list[int] = (1, 5, 10, 20),
+        periods: tuple[int, ...] = (1, 5, 10, 20),
     ) -> EvaluationResult:
         """
         完整因子评估流程。
@@ -117,7 +117,7 @@ class Evaluator:
         self,
         factors_data: dict[str, Any],
         close_data: pd.DataFrame,
-        periods: list[int] = (1, 5, 10, 20),
+        periods: tuple[int, ...] = (1, 5, 10, 20),
     ) -> dict[str, EvaluationResult]:
         """
         批量评估多个因子。
@@ -199,7 +199,68 @@ class Evaluator:
         alpha: float = 0.05,
     ) -> list[QualityGateResult]:
         """对多个因子结果做 FDR 校正。"""
-        return self._quality_gate.apply_fdr_correction(results, alpha)
+        if not results:
+            return results
+
+        p_values = []
+        valid_indices = []
+
+        for i, r in enumerate(results):
+            p = r.ic_analysis.ic_significance
+            if 0 < p < 1:
+                p_values.append(p)
+                valid_indices.append(i)
+
+        if not p_values:
+            return results
+
+        old_alpha = self._fdr.config.get("alpha")
+        self._fdr.config["alpha"] = alpha
+        fdr_result = self._fdr.correct_multiple_testing(p_values)
+        if old_alpha is not None:
+            self._fdr.config["alpha"] = old_alpha
+        else:
+            del self._fdr.config["alpha"]
+
+        updated = list(results)
+        from .types import ICResult, QualityGateResult
+        for idx, rej, fdr_p in zip(valid_indices, fdr_result.rejected, fdr_result.corrected_pvalues, strict=False):
+            result = updated[idx]
+            ic = result.ic_analysis
+            updated_ic = ICResult(
+                ic_mean=ic.ic_mean,
+                ic_std=ic.ic_std,
+                ic_ir=ic.ic_ir,
+                ic_positive_ratio=ic.ic_positive_ratio,
+                ic_significance=fdr_p,
+                rolling_ic=ic.rolling_ic,
+                ic_decay=ic.ic_decay,
+                ic_by_period=ic.ic_by_period,
+                ic_half_life=ic.ic_half_life,
+                ic_ci_lower=ic.ic_ci_lower,
+                ic_ci_upper=ic.ic_ci_upper,
+                ic_nw_t_stat=ic.ic_nw_t_stat,
+                ic_nw_p_value=ic.ic_nw_p_value,
+                monthly_ic=ic.monthly_ic,
+            )
+            new_status = result.status
+            warnings = list(result.warnings)
+            recs = list(result.recommendations)
+            if not rej and result.status == "PASSED":
+                new_status = "WARNING"
+                warnings.append(f"FDR 校正未通过 (adjusted p={fdr_p:.4f})")
+                recs.append("多重比较后不再显著，考虑降低因子数量或提高阈值")
+
+            updated[idx] = QualityGateResult(
+                status=new_status,
+                ic_analysis=updated_ic,
+                group_analysis=result.group_analysis,
+                stability_analysis=result.stability_analysis,
+                capacity_analysis=result.capacity_analysis,
+                warnings=warnings,
+                recommendations=recs,
+            )
+        return updated
 
     def _rolling_check(
         self,

@@ -223,9 +223,6 @@ class QualityGate:
             factor_panel, primary_returns, ic_result
         )
         capacity_result = self._analyze_capacity(factor_panel)
-        score = self._calculate_score(
-            ic_result, group_result, stability_result, capacity_result
-        )
         status = self._determine_status(
             ic_result,
             group_result,
@@ -237,7 +234,6 @@ class QualityGate:
 
         return QualityGateResult(
             status=status,
-            score=score,
             ic_analysis=ic_result,
             group_analysis=group_result,
             stability_analysis=stability_result,
@@ -512,42 +508,6 @@ class QualityGate:
             else 0
         )
 
-    def _calculate_turnover_ratio(self, factor_panel: pd.DataFrame) -> float:
-        """计算因子换手率"""
-        if len(factor_panel) < 2:
-            return 0
-
-        # 计算相邻时期的因子变化
-        changes = factor_panel.diff().abs()
-        avg_change = changes.mean().mean()
-
-        # 相对换手率
-        avg_value = factor_panel.abs().mean().mean()
-        return avg_change / avg_value if avg_value > 0 else 0
-
-    def _calculate_score(
-        self,
-        ic_result: ICResult,
-        group_result: GroupReturnResult,
-        stability_result: StabilityResult,
-        capacity_result: CapacityResult,
-    ) -> float:
-        """计算综合得分 (0-100)，委托给 FactorScorer"""
-        from .scoring import FactorScorer
-
-        scorer = FactorScorer(weights=self.config.get("scoring_weights"))
-        qg_result = QualityGateResult(
-            status="",
-            score=0,
-            ic_analysis=ic_result,
-            group_analysis=group_result,
-            stability_analysis=stability_result,
-            capacity_analysis=capacity_result,
-            warnings=[],
-            recommendations=[],
-        )
-        return scorer.score(qg_result, period=1).total_score
-
     def _determine_status(
         self,
         ic_result: ICResult,
@@ -557,10 +517,8 @@ class QualityGate:
         warnings: list[str],
         recommendations: list[str],
     ) -> str:
-        """确定检验状态"""
         status = "PASSED"
 
-        # IC检查
         if ic_result.ic_ir < self.config["ic_ir_threshold"]:
             warnings.append(f"IC IR过低: {ic_result.ic_ir:.3f}")
             status = "WARNING"
@@ -574,7 +532,6 @@ class QualityGate:
                 warnings.append(f"IC不显著 (p={ic_result.ic_significance:.3f})")
             status = "FAILED"
 
-        # 分组收益检查
         if abs(group_result.spread_return) < self.config["spread_threshold"]:
             warnings.append(f"分组利差过小: {group_result.spread_return:.3f}")
             status = "WARNING"
@@ -583,7 +540,6 @@ class QualityGate:
             warnings.append(f"分组利差t统计不显著: {group_result.spread_t_stat:.2f}")
             status = "WARNING"
 
-        # 稳定性检查
         if stability_result.seasonality_score > self.config["seasonality_max"]:
             warnings.append(f"季节性过强: {stability_result.seasonality_score:.3f}")
             recommendations.append("考虑季节性调整")
@@ -592,75 +548,19 @@ class QualityGate:
             warnings.append(f"因子换手率过高: {stability_result.turnover_ratio:.3f}")
             recommendations.append("考虑降低因子频率")
 
-        # 容量检查
         if capacity_result.adv_based_capacity < self.config["capacity_min"]:
             warnings.append(f"容量过小: {capacity_result.adv_based_capacity:,.0f}")
             recommendations.append("评估容量限制")
 
         return status
 
-    def apply_fdr_correction(
-        self, gate_results: list[QualityGateResult], alpha: float | None = None
-    ) -> list[QualityGateResult]:
-        """
-        对多个因子的检验结果做 FDR (Benjamini-Hochberg) 校正，控制假阳性。
-        """
-        from statsmodels.stats.multitest import fdrcorrection
+    def _calculate_turnover_ratio(self, factor_panel: pd.DataFrame) -> float:
+        if len(factor_panel) < 2:
+            return 0
 
-        if alpha is None:
-            alpha = self.config.get("fdr_alpha", 0.05)
+        changes = factor_panel.diff().abs()
+        avg_change = changes.mean().mean()
 
-        p_values = []
-        valid_indices = []
+        avg_value = factor_panel.abs().mean().mean()
+        return avg_change / avg_value if avg_value > 0 else 0
 
-        for i, r in enumerate(gate_results):
-            p = r.ic_analysis.ic_significance
-            if 0 < p < 1:
-                p_values.append(p)
-                valid_indices.append(i)
-
-        if not p_values:
-            return gate_results
-
-        rejected, fdr_pvals = fdrcorrection(p_values, alpha=alpha)
-
-        updated = list(gate_results)
-        for idx, rej, fdr_p in zip(valid_indices, rejected, fdr_pvals, strict=False):
-            result = updated[idx]
-            ic = result.ic_analysis
-            # 更新 ICResult 中的 ic_significance 为 FDR 调整后的 p 值
-            updated_ic = ICResult(
-                ic_mean=ic.ic_mean,
-                ic_std=ic.ic_std,
-                ic_ir=ic.ic_ir,
-                ic_positive_ratio=ic.ic_positive_ratio,
-                ic_significance=fdr_p,
-                rolling_ic=ic.rolling_ic,
-                ic_decay=ic.ic_decay,
-                ic_by_period=ic.ic_by_period,
-                ic_half_life=ic.ic_half_life,
-                ic_ci_lower=ic.ic_ci_lower,
-                ic_ci_upper=ic.ic_ci_upper,
-                ic_nw_t_stat=ic.ic_nw_t_stat,
-                ic_nw_p_value=ic.ic_nw_p_value,
-                monthly_ic=ic.monthly_ic,
-            )
-            new_status = result.status
-            if not rej and result.status == "PASSED":
-                new_status = "WARNING"
-                result.warnings.append(f"FDR 校正未通过 (adjusted p={fdr_p:.4f})")
-                result.recommendations.append(
-                    "多重比较后不再显著，考虑降低因子数量或提高阈值"
-                )
-
-            updated[idx] = QualityGateResult(
-                status=new_status,
-                score=result.score,
-                ic_analysis=updated_ic,
-                group_analysis=result.group_analysis,
-                stability_analysis=result.stability_analysis,
-                capacity_analysis=result.capacity_analysis,
-                warnings=result.warnings,
-                recommendations=result.recommendations,
-            )
-        return updated

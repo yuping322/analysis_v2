@@ -276,6 +276,7 @@ def build_inventory() -> dict[str, Any]:
         "factors": {"years": len(factors), "files": sum(t["file_count"] for t in factors.values()), "size_mb": round(sum(t["size_mb"] for t in factors.values()), 1)},
         "repurchase": {"categories": len(repurchase), "files": sum(t["files"] for t in repurchase.values()), "size_mb": round(sum(t["size_mb"] for t in repurchase.values()), 1)},
         "ai_gen": {"dirs": ai_gen["total_dirs"], "files": ai_gen["file_count"]},
+        "other": {"dirs": len(other["details"]), "size_mb": other["total_mb"], "details": other["details"]},
     }
 
     grand = sum(v["size_mb"] for v in totals.values() if isinstance(v, dict) and "size_mb" in v)
@@ -348,6 +349,7 @@ def to_markdown(inv: dict) -> str:
     p(f"| Factors | {t['factors']['years']} 年 {t['factors']['files']}+ 文件 | ~{t['factors']['size_mb']:.0f}MB |")
     p(f"| Repurchase | {t['repurchase']['categories']} 类 {t['repurchase']['files']}+ 文件 | ~{t['repurchase']['size_mb']:.0f}MB |")
     p(f"| AI Gen | {t['ai_gen']['dirs']} 目录 {t['ai_gen']['files']} 文件 | — |")
+    p(f"| Other | {t['other']['dirs']} 目录 | ~{t['other']['size_mb']:.0f}MB |")
     p("")
     p(f"**缓存总量**: ~{t['grand_total_mb']:.0f}MB (~{t['grand_total_mb']/1024:.1f}GB)\n")
     p("---\n")

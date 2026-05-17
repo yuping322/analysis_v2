@@ -10,9 +10,14 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from analysis_v2.core.config import DEFAULT_POOL_END, DEFAULT_POOL_START
+from analysis_v2.core.config import (
+    DEFAULT_POOL_END,
+    DEFAULT_POOL_START,
+    TEMP_BACKTEST_CHAMPIONS_DIR,
+)
+from analysis_v2.core.run_context import get_run_context, has_run_context
 from analysis_v2.factors.expression.safe_eval import eval_on_panel
-from analysis_v2.mining.dedup import compute_rank_ic
+from analysis_v2.mining.discovery import compute_rank_ic
 
 logger = logging.getLogger(__name__)
 
@@ -54,7 +59,7 @@ def _run_weekly_impl(
 
 def _cmd_weekly(args: argparse.Namespace) -> int:
     if getattr(args, "background", False):
-        from analysis_v2.pipeline import submit_callable
+        from .pipeline import submit_callable
 
         kwargs = {
             "cache_dir": args.cache_dir,
@@ -179,7 +184,7 @@ def _run_champion_mine_impl(
 def _cmd_champion_mine(args: argparse.Namespace) -> int:
     """GA 挖掘 → 去重 → 注册到 FactorRegistry (全自动闭环)"""
     if getattr(args, "background", False):
-        from analysis_v2.pipeline import submit_callable
+        from .pipeline import submit_callable
 
         _sym = _norm_symbols(args.symbols)
         kwargs = {
@@ -333,7 +338,7 @@ def _run_mine_impl(
 
 def _cmd_mine(args: argparse.Namespace) -> int:
     if getattr(args, "background", False):
-        from analysis_v2.pipeline import submit_callable
+        from .pipeline import submit_callable
 
         kwargs = {
             "population": args.population,
@@ -379,7 +384,7 @@ def _cmd_champions(args: argparse.Namespace) -> int:
         # Backtest mode
         if getattr(args, "backtest", False):
             if getattr(args, "background", False):
-                from analysis_v2.pipeline import submit_callable
+                from .pipeline import submit_callable
 
                 kwargs = {
                     "top": args.top,
@@ -473,10 +478,17 @@ def _cmd_champions_backtest(args: argparse.Namespace, champions: list, registry)
 
         start_date = getattr(args, "start", None) or "2026-01-05"
         end_date = getattr(args, "end", None) or "2026-05-08"
-        output_dir = Path(
-            getattr(args, "output", None) or "data_cache/temp/backtest_champions"
-        )
-        output_dir.mkdir(parents=True, exist_ok=True)
+        output = getattr(args, "output", None)
+        if output:
+            output_dir = Path(output)
+            output_dir.mkdir(parents=True, exist_ok=True)
+        elif has_run_context():
+            output_dir = get_run_context().output_dir(
+                TEMP_BACKTEST_CHAMPIONS_DIR
+            )
+        else:
+            output_dir = Path("data_cache/temp/backtest_champions")
+            output_dir.mkdir(parents=True, exist_ok=True)
         n_quantiles = getattr(args, "n_quantiles", 5)
         commission = getattr(args, "commission", 0.0003)
         initial_capital = getattr(args, "capital", 1_000_000)
@@ -1130,7 +1142,7 @@ def _print_dedup_result(result: dict, args: argparse.Namespace) -> None:
 def _cmd_mine_eval(args: argparse.Namespace) -> int:
     """Evaluate factor expressions: IC analysis + optional backtest."""
     if getattr(args, "background", False):
-        from analysis_v2.pipeline import submit_callable
+        from .pipeline import submit_callable
 
         kwargs = {
             "factor_file": args.factor_file,
@@ -1552,8 +1564,13 @@ def _cmd_mine_eval_internal(args: argparse.Namespace) -> int:
         print(f"{'─' * 65}\n")
 
     # ── 6. 输出汇总 ────────────────────────────────────────────────
+    from analysis_v2.core.config import TEMP_MINE_EVAL_DIR
+
     output_dir = Path(args.output)
-    output_dir.mkdir(parents=True, exist_ok=True)
+    if args.output == "data_cache/temp/mine_eval" and has_run_context():
+        output_dir = get_run_context().output_dir(TEMP_MINE_EVAL_DIR)
+    else:
+        output_dir.mkdir(parents=True, exist_ok=True)
 
     # 保存 IC 结果
     ic_out = output_dir / "ic_results.json"
@@ -1785,13 +1802,14 @@ def _run_explore_impl(
 ) -> int:
     """Run batch explore (extracted for --background support)."""
     try:
-        from analysis_v2.mining.batch_explore import run_batch_explore
+        from analysis_v2.mining.explore.batch import run_batch
+        from analysis_v2.mining.explore.config import DEFAULT_EXPERIMENTS_2026
 
-        result = run_batch_explore(dry_run=dry_run, parallel=parallel)
-        print(f"Explore done: {result}")
+        run_batch(DEFAULT_EXPERIMENTS_2026, dry_run=dry_run)
+        print("Explore done.")
         return 0
     except ImportError:
-        print("Error: batch_explore module not available.")
+        print("Error: explore module not available.")
         return 1
     except Exception as e:
         logger.error("Explore failed: %s", e)
@@ -1801,7 +1819,7 @@ def _run_explore_impl(
 
 def _cmd_explore(args: argparse.Namespace) -> int:
     if getattr(args, "background", False):
-        from analysis_v2.pipeline import submit_callable
+        from .pipeline import submit_callable
 
         kwargs = {
             "dry_run": getattr(args, "dry_run", False),
@@ -1840,7 +1858,7 @@ def _run_validate_oos_impl() -> int:
 
 def _cmd_validate_oos(args: argparse.Namespace) -> int:
     if getattr(args, "background", False):
-        from analysis_v2.pipeline import submit_callable
+        from .pipeline import submit_callable
 
         task_id = submit_callable(
             name="validate-oos",
@@ -1872,7 +1890,7 @@ def _run_ensemble_impl() -> int:
 
 def _cmd_ensemble(args: argparse.Namespace) -> int:
     if getattr(args, "background", False):
-        from analysis_v2.pipeline import submit_callable
+        from .pipeline import submit_callable
 
         task_id = submit_callable(
             name="ensemble",
@@ -1915,7 +1933,7 @@ def _run_ml_impl(
 
 def _cmd_ml(args: argparse.Namespace) -> int:
     if getattr(args, "background", False):
-        from analysis_v2.pipeline import submit_callable
+        from .pipeline import submit_callable
 
         kwargs = {
             "train_end": getattr(args, "train_end", None),
@@ -2025,7 +2043,7 @@ def _run_full_run_impl(
 def _cmd_full_run(args: argparse.Namespace) -> int:
     """Run full research pipeline: weekly -> explore -> validate -> ensemble -> ml -> report."""
     if getattr(args, "background", False):
-        from analysis_v2.pipeline import submit_callable
+        from .pipeline import submit_callable
 
         kwargs = {
             "cache_dir": args.cache_dir,
@@ -2195,7 +2213,7 @@ def _run_ga_explore_run_impl(
 def _cmd_ga_explore_run(args: argparse.Namespace) -> int:
     _sym = _norm_symbols(args.symbols)
     if getattr(args, "background", False):
-        from analysis_v2.pipeline import submit_callable
+        from .pipeline import submit_callable
 
         kwargs = {
             "name": args.name,
@@ -2258,7 +2276,7 @@ def _run_ga_explore_batch_impl(dry_run: bool = False) -> int:
 
 def _cmd_ga_explore_batch(args: argparse.Namespace) -> int:
     if getattr(args, "background", False):
-        from analysis_v2.pipeline import submit_callable
+        from .pipeline import submit_callable
 
         task_id = submit_callable(
             name="ga-explore-batch",
@@ -2353,7 +2371,7 @@ def _run_ga_explore_seeds_impl(
 def _cmd_ga_explore_seeds(args: argparse.Namespace) -> int:
     _sym = _norm_symbols(args.symbols)
     if getattr(args, "background", False) and not args.list:
-        from analysis_v2.pipeline import submit_callable
+        from .pipeline import submit_callable
 
         kwargs = {
             "names": args.names, "list_only": False, "dry_run": args.dry_run,
@@ -2441,7 +2459,7 @@ def _cmd_ga_explore_clear(args: argparse.Namespace) -> int:
 def _cmd_ga_explore_backtest(args: argparse.Namespace) -> int:
     """IC + Spread evaluation for GA champion factors."""
     if getattr(args, "background", False):
-        from analysis_v2.pipeline import submit_callable
+        from .pipeline import submit_callable
 
         kwargs = {
             "champions_dir": args.champions_dir,
@@ -2801,7 +2819,7 @@ def _cmd_ga_explore_backtest_internal(args: argparse.Namespace) -> int:
 def _cmd_ga_explore_vectorbt(args: argparse.Namespace) -> int:
     """Full vectorbt backtest on GA champion factors."""
     if getattr(args, "background", False):
-        from analysis_v2.pipeline import submit_callable
+        from .pipeline import submit_callable
 
         kwargs = {
             "champions_dir": args.champions_dir,
