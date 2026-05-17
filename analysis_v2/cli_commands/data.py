@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
+import io
 import json
 import logging
 import os
+import signal
 import time
 from pathlib import Path
 
@@ -249,9 +252,7 @@ def _cmd_fetch_auto(args: argparse.Namespace) -> int:
         from datetime import datetime, timedelta
 
         end_date = datetime.now().strftime("%Y-%m-%d")
-        start_date = (datetime.now() - timedelta(days=years * 365)).strftime(
-            "%Y-%m-%d"
-        )
+        start_date = (datetime.now() - timedelta(days=years * 365)).strftime("%Y-%m-%d")
 
         print(f"自动补全模式: {table_name} ({start_date} ~ {end_date})")
 
@@ -298,8 +299,18 @@ def _cmd_fetch(args: argparse.Namespace) -> int:
         return _cmd_test_common(args)
 
     if getattr(args, "background", False):
+        from analysis_v2.core.field_mapping import normalize_symbol
         from analysis_v2.pipeline import submit_callable
 
+        _sym = (
+            ",".join(
+                normalize_symbol(s.strip())
+                for s in (args.symbols or "").split(",")
+                if s.strip()
+            )
+            if args.symbols
+            else None
+        )
         task_id = submit_callable(
             name="data:fetch",
             fn=_run_fetch_impl,
@@ -307,7 +318,7 @@ def _cmd_fetch(args: argparse.Namespace) -> int:
                 "type": args.type,
                 "auto": getattr(args, "auto", False),
                 "years": getattr(args, "years", 3),
-                "symbols": args.symbols,
+                "symbols": _sym,
                 "method": args.method,
                 "positional": args.positional,
                 "kwargs": args.kwargs,
@@ -492,6 +503,9 @@ def _run_compare_impl(**kwargs) -> int:
 
 def _cmd_compare(args: argparse.Namespace) -> int:
     """Multi-source cross-comparison."""
+    from analysis_v2.core.field_mapping import normalize_symbol
+
+    _sym = normalize_symbol(args.symbol) if args.symbol else None
     if getattr(args, "background", False):
         from analysis_v2.pipeline import submit_callable
 
@@ -500,7 +514,7 @@ def _cmd_compare(args: argparse.Namespace) -> int:
             fn=_run_compare_impl,
             kwargs={
                 "method": args.method,
-                "symbol": args.symbol,
+                "symbol": _sym,
                 "sources": args.sources,
                 "start_date": args.start_date,
                 "end_date": args.end_date,
@@ -514,7 +528,7 @@ def _cmd_compare(args: argparse.Namespace) -> int:
         return 0
     return _run_compare_impl(
         method=args.method,
-        symbol=args.symbol,
+        symbol=_sym,
         sources=args.sources,
         start_date=args.start_date,
         end_date=args.end_date,
@@ -1122,16 +1136,24 @@ def _cmd_backfill_internal(args: argparse.Namespace) -> int:
                 continue
 
             if args.dry_run:
-                print(f"  [DRY RUN] {date_str}: would fill {len(missing_cols)} missing columns")
+                print(
+                    f"  [DRY RUN] {date_str}: would fill {len(missing_cols)} missing columns"
+                )
                 stats["processed"] += 1
                 stats["filled"] += len(missing_cols)
                 continue
 
             # Add missing columns aligned by symbol
             for col in missing_cols:
-                if col in baseline_df.columns and "symbol" in df.columns and "symbol" in baseline_df.columns:
+                if (
+                    col in baseline_df.columns
+                    and "symbol" in df.columns
+                    and "symbol" in baseline_df.columns
+                ):
                     aligned = baseline_df[["symbol", col]].dropna()
-                    df = df.merge(aligned, on="symbol", how="left", suffixes=("", "_new"))
+                    df = df.merge(
+                        aligned, on="symbol", how="left", suffixes=("", "_new")
+                    )
                     df[col] = df[col + "_new"].fillna(df[col])
                     df = df.drop(columns=[col + "_new"])
 
@@ -1226,9 +1248,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pf.add_argument(
         "--auto", action="store_true", help="自动补全模式 (配合 --type 使用)"
     )
-    pf.add_argument(
-        "--years", type=int, default=3, help="自动补全年数 (默认 3 年)"
-    )
+    pf.add_argument("--years", type=int, default=3, help="自动补全年数 (默认 3 年)")
     pf.add_argument("--symbols", type=str, help="股票代码，逗号分隔")
     pf.add_argument("--source", type=str, default="auto", help="数据源名称")
     pf.add_argument("--start", type=str, help="起始日期")
@@ -1237,11 +1257,16 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pf.add_argument(
         "--test", action="store_true", help="测试所有适配器连通性（无需其他参数）"
     )
-    pf.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
-    pf.add_argument("--background-timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
     pf.add_argument(
-        "--list-tables", action="store_true", help="列出所有可用表并退出"
+        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
     )
+    pf.add_argument(
+        "--background-timeout",
+        type=int,
+        default=7200,
+        help="后台任务超时秒数（默认 7200）",
+    )
+    pf.add_argument("--list-tables", action="store_true", help="列出所有可用表并退出")
     # 手动模式参数
     pf.add_argument(
         "args",
@@ -1264,43 +1289,167 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     ps.add_argument(
         "--workers", type=int, default=None, help="并发数（默认使用计划设定值）"
     )
-    ps.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
-    ps.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
+    ps.add_argument(
+        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
+    )
+    ps.add_argument(
+        "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
+    )
     ps.set_defaults(handler=_cmd_sync)
 
     # ── qa (quality) ─────────────────────────────────────────────
     pq = sub.add_parser("qa", help="质量：评分/校验/对比/抽查/扫描")
     pq.add_argument("--json", action="store_true", help="输出 JSON 格式")
+    pq.add_argument(
+        "--step-timeout",
+        type=int,
+        default=600,
+        help="每个 QA 步骤的超时秒数（默认 600），超时后强制终止该步骤",
+    )
     pq_sub = pq.add_subparsers(dest="qa_action")
+
+    def _run_qa_step_with_timeout(step_name: str, fn, kwargs: dict, timeout: int = 600):
+        """在子进程中运行 QA 步骤，超时可真正 kill。
+
+        使用 os.fork()：子进程执行步骤，父进程监控。
+        超时后父进程 SIGTERM → SIGKILL 子进程，然后继续下一步。
+
+        返回 (exit_code, output_text, timed_out)。
+        """
+        import json
+        import tempfile
+
+        # 临时文件用于子进程 → 父进程传递结果（避免 pipe 缓冲区限制）
+        tmp = tempfile.NamedTemporaryFile(mode="w", delete=False, suffix=".json")
+        tmp.close()
+        tmp_path = tmp.name
+
+        child_pid = os.fork()
+        if child_pid == 0:
+            # 子进程：执行 QA 步骤
+            buf = io.StringIO()
+            try:
+                with contextlib.redirect_stdout(buf):
+                    ec = fn(**kwargs)
+                result = {"exit_code": ec, "output": buf.getvalue(), "timed_out": False}
+            except Exception as e:
+                result = {
+                    "exit_code": 1,
+                    "output": f"{type(e).__name__}: {e}",
+                    "timed_out": False,
+                }
+            with open(tmp_path, "w") as f:
+                json.dump(result, f)
+            os._exit(0)
+
+        # 父进程：等待子进程，超时则 kill
+        deadline = time.monotonic() + timeout
+        child_done = False
+        while time.monotonic() < deadline:
+            pid, _ = os.waitpid(child_pid, os.WNOHANG)
+            if pid == child_pid:
+                child_done = True
+                break
+            time.sleep(0.1)
+
+        if not child_done:
+            # 超时 —— 杀子进程
+            os.kill(child_pid, signal.SIGTERM)
+            time.sleep(5)
+            try:
+                os.kill(child_pid, signal.SIGKILL)
+                os.waitpid(child_pid, 0)
+            except OSError:
+                pass
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+            return 1, f"[超时 — {step_name} 超过 {timeout}s 限制，已强制终止]", True
+
+        # 子进程正常完成，读取结果
+        try:
+            with open(tmp_path) as f:
+                result = json.load(f)
+            os.unlink(tmp_path)
+            return result["exit_code"], result["output"], result["timed_out"]
+        except Exception:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+            return 1, f"[错误 — {step_name} 无法读取子进程结果]", False
 
     def _cmd_qa(args: argparse.Namespace) -> int:
         """Run all QA subcommands in sequence."""
         exit_code = 0
+        step_timeout = getattr(args, "step_timeout", 600)
 
         sections = [
-            ("quality", "Five-dimension quality scorecard", _run_quality_impl, {
-                "samples": 10, "output_dir": DEFAULT_QA_OUTPUT_DIR, "no_cache": False,
-            }),
-            ("validate", "Scheduled data validation", _run_validation_impl, {
-                "mode": "daily", "output_dir": DEFAULT_VALIDATION_OUTPUT_DIR,
-                "no_cache": False,
-            }),
-            ("compare", "Multi-source cross-comparison", _run_compare_impl, {
-                "method": "stock_daily", "symbol": "000001.SZ", "sources": "",
-                "start_date": "", "end_date": "", "count": None, "adjust": "qfq",
-                "output_dir": DEFAULT_QA_OUTPUT_DIR,
-            }),
-            ("spot-check", "Random spot check", _run_spot_check_impl, {
-                "mode": "quick", "date": None, "samples": 10, "sources": None,
-                "output_dir": DEFAULT_QA_OUTPUT_DIR,
-            }),
+            (
+                "quality",
+                "Five-dimension quality scorecard",
+                _run_quality_impl,
+                {
+                    "samples": 10,
+                    "output_dir": DEFAULT_QA_OUTPUT_DIR,
+                    "no_cache": False,
+                },
+            ),
+            (
+                "validate",
+                "Scheduled data validation",
+                _run_validation_impl,
+                {
+                    "mode": "daily",
+                    "output_dir": DEFAULT_VALIDATION_OUTPUT_DIR,
+                    "no_cache": False,
+                },
+            ),
+            (
+                "compare",
+                "Multi-source cross-comparison",
+                _run_compare_impl,
+                {
+                    "method": "stock_daily",
+                    "symbol": "000001.SZ",
+                    "sources": "",
+                    "start_date": "",
+                    "end_date": "",
+                    "count": None,
+                    "adjust": "qfq",
+                    "output_dir": DEFAULT_QA_OUTPUT_DIR,
+                },
+            ),
+            (
+                "spot-check",
+                "Random spot check",
+                _run_spot_check_impl,
+                {
+                    "mode": "quick",
+                    "date": None,
+                    "samples": 10,
+                    "sources": None,
+                    "output_dir": DEFAULT_QA_OUTPUT_DIR,
+                },
+            ),
         ]
 
         for name, title, fn, kwargs in sections:
             print(f"\n{'=' * 60}")
             print(f"{title} ({name})")
             print(f"{'=' * 60}")
-            if fn(**kwargs) != 0:
+            try:
+                ec, output, timed_out = _run_qa_step_with_timeout(
+                    name, fn, kwargs, step_timeout
+                )
+                print(output)
+                if timed_out:
+                    print(f"[超时 — {name} 超过 {step_timeout}s 限制，已强制终止]")
+                if ec != 0:
+                    exit_code = 1
+            except Exception as e:
+                print(f"步骤 {name} 异常: {e}")
                 exit_code = 1
 
         # scan — uses _cmd_scan_internal which expects a Namespace
@@ -1308,7 +1457,10 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         print("Scan table null rates (scan)")
         print(f"{'=' * 60}")
         scan_ns = argparse.Namespace(
-            table=None, layer=None, latest_only=False, json=False,
+            table=None,
+            layer=None,
+            latest_only=False,
+            json=False,
         )
         if _cmd_scan_internal(scan_ns) != 0:
             exit_code = 1
@@ -1336,8 +1488,12 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     )
     p_quality.add_argument("--no-cache", action="store_true", help="禁用缓存")
     p_quality.add_argument("--json", action="store_true", help="输出 JSON 格式")
-    p_quality.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
-    p_quality.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
+    p_quality.add_argument(
+        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
+    )
+    p_quality.add_argument(
+        "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
+    )
     p_quality.set_defaults(handler=_cmd_quality)
 
     p_validate = pq_sub.add_parser("validate", help="数据质量定时校验")
@@ -1357,8 +1513,12 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     )
     p_validate.add_argument("--no-cache", action="store_true", help="禁用缓存")
     p_validate.add_argument("--json", action="store_true", help="输出 JSON 格式")
-    p_validate.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
-    p_validate.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
+    p_validate.add_argument(
+        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
+    )
+    p_validate.add_argument(
+        "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
+    )
     p_validate.set_defaults(handler=_cmd_validate)
 
     p_compare = pq_sub.add_parser("compare", help="多源交叉对比")
@@ -1381,8 +1541,12 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         help="输出目录",
     )
     p_compare.add_argument("--json", action="store_true", help="输出 JSON 格式")
-    p_compare.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
-    p_compare.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
+    p_compare.add_argument(
+        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
+    )
+    p_compare.add_argument(
+        "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
+    )
     p_compare.set_defaults(handler=_cmd_compare)
 
     p_spot = pq_sub.add_parser("spot-check", help="随机数据抽查")
@@ -1400,8 +1564,12 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         help="输出目录",
     )
     p_spot.add_argument("--json", action="store_true", help="输出 JSON 格式")
-    p_spot.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
-    p_spot.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
+    p_spot.add_argument(
+        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
+    )
+    p_spot.add_argument(
+        "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
+    )
     p_spot.set_defaults(handler=_cmd_spot_check)
 
     p_scan = pq_sub.add_parser("scan", help="扫描所有表的 null 率")
@@ -1415,14 +1583,24 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         help="过滤层 (daily 或 quarterly)",
     )
     p_scan.add_argument("--json", action="store_true", help="输出 JSON 格式")
-    p_scan.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
-    p_scan.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
+    p_scan.add_argument(
+        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
+    )
+    p_scan.add_argument(
+        "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
+    )
     p_scan.set_defaults(handler=_cmd_scan)
 
-    p_inventory = pq_sub.add_parser("inventory", help="缓存清单与健康检查：表目录/存储审计/异常检测")
+    p_inventory = pq_sub.add_parser(
+        "inventory", help="缓存清单与健康检查：表目录/存储审计/异常检测"
+    )
     p_inventory.add_argument("--json", action="store_true", help="输出 JSON 格式")
     p_inventory.add_argument(
-        "--output", "-o", type=str, default=None, dest="output",
+        "--output",
+        "-o",
+        type=str,
+        default=None,
+        dest="output",
         help="写入文件 (默认 stdout)",
     )
     p_inventory.set_defaults(handler=_cmd_inventory)
@@ -1447,6 +1625,10 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         dest="cache_dir",
         help="因子缓存目录",
     )
-    pb.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
-    pb.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
+    pb.add_argument(
+        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
+    )
+    pb.add_argument(
+        "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
+    )
     pb.set_defaults(handler=_cmd_backfill)

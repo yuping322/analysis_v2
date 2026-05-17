@@ -21,17 +21,8 @@ from scipy import stats
 
 logger = logging.getLogger(__name__)
 
-from ..core.utils import safe_divide
+from ..core.utils import normalize_date_str, safe_divide
 from .base import SignalBase
-
-
-def _normalize_date(date: str | None) -> str:
-    """统一日期格式为 YYYY-MM-DD"""
-    if date is None:
-        return datetime.now().strftime("%Y-%m-%d")
-    if "-" not in date:
-        return f"{date[:4]}-{date[4:6]}-{date[6:8]}"
-    return date
 
 
 def compute_crowding_ratio(
@@ -56,7 +47,7 @@ def compute_crowding_ratio(
     Dict[str, float]
         {'crowding_ratio': 拥挤率百分比, 'description': 描述}
     """
-    date = _normalize_date(date)
+    date = normalize_date_str(date) or datetime.now().strftime("%Y-%m-%d")
 
     try:
         df = data_source.get_market_spot(date)
@@ -121,7 +112,7 @@ def compute_gisi(
     pd.DataFrame
         包含 GSISI 指标和择时信号
     """
-    end_date = _normalize_date(end_date)
+    end_date = normalize_date_str(end_date) or datetime.now().strftime("%Y-%m-%d")
 
     if start_date is None:
         need_days = window + pct_window + 50
@@ -130,7 +121,7 @@ def compute_gisi(
             "%Y-%m-%d"
         )
     else:
-        start_date = _normalize_date(start_date)
+        start_date = normalize_date_str(start_date) or datetime.now().strftime("%Y-%m-%d")
 
     try:
         index_df = data_source.get_index_daily(
@@ -250,7 +241,7 @@ def compute_fed_model(
     Dict[str, float]
         {'fed_value': FED值, 'pe': PE值, 'bond_rate': 国债收益率, 'description': 描述}
     """
-    date = _normalize_date(date)
+    date = normalize_date_str(date) or datetime.now().strftime("%Y-%m-%d")
 
     try:
         val_df = data_source.get_index_valuation(
@@ -372,7 +363,7 @@ def compute_below_net_ratio(
     Dict[str, float]
         {'below_net_ratio': 破净占比, 'below_net_count': 破净股数量, 'description': 描述}
     """
-    date = _normalize_date(date)
+    date = normalize_date_str(date) or datetime.now().strftime("%Y-%m-%d")
 
     try:
         df = data_source.get_market_spot(date)
@@ -429,7 +420,7 @@ def compute_new_high_ratio(
     Dict[str, float]
         {'new_high_ratio': 创新高占比, 'description': 描述}
     """
-    date = _normalize_date(date)
+    date = normalize_date_str(date) or datetime.now().strftime("%Y-%m-%d")
 
     try:
         df = data_source.get_market_spot(date)
@@ -538,7 +529,7 @@ class CrowdingRatioSignal(SignalBase):
         end_date: str | None = None,
     ) -> pd.DataFrame:
         """检测拥挤率信号"""
-        date = _normalize_date(end_date)
+        date = normalize_date_str(end_date) or datetime.now().strftime("%Y-%m-%d")
         result = compute_crowding_ratio(self.data_source, date, self.threshold_pct)
 
         crowding = result.get("crowding_ratio", 0.0)
@@ -643,7 +634,7 @@ class FedModelSignal(SignalBase):
         end_date: str | None = None,
     ) -> pd.DataFrame:
         """检测FED模型信号"""
-        date = _normalize_date(end_date)
+        date = normalize_date_str(end_date) or datetime.now().strftime("%Y-%m-%d")
         result = compute_fed_model(self.data_source, date, self.index_code)
 
         fed_value = result.get("fed_value", 0.0)
@@ -716,7 +707,7 @@ class GrahamIndexSignal(SignalBase):
         end_date: str | None = None,
     ) -> pd.DataFrame:
         """检测格雷厄姆指数信号"""
-        date = _normalize_date(end_date)
+        date = normalize_date_str(end_date) or datetime.now().strftime("%Y-%m-%d")
         result = compute_graham_index(self.data_source, date, self.index_code)
 
         graham = result.get("graham_index", 0.0)
@@ -769,7 +760,7 @@ class BelowNetRatioSignal(SignalBase):
         end_date: str | None = None,
     ) -> pd.DataFrame:
         """检测破净占比信号"""
-        date = _normalize_date(end_date)
+        date = normalize_date_str(end_date) or datetime.now().strftime("%Y-%m-%d")
         result = compute_below_net_ratio(self.data_source, date)
 
         ratio = result.get("below_net_ratio", 0.0)
@@ -826,7 +817,7 @@ class NewHighRatioSignal(SignalBase):
         end_date: str | None = None,
     ) -> pd.DataFrame:
         """检测创新高占比信号"""
-        date = _normalize_date(end_date)
+        date = normalize_date_str(end_date) or datetime.now().strftime("%Y-%m-%d")
         result = compute_new_high_ratio(self.data_source, date, self.window)
 
         ratio = result.get("new_high_ratio", 0.0)

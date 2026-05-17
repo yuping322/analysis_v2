@@ -19,75 +19,33 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from analysis_v2.core.transform import (
+    safe_log,
+    safe_sqrt,
+    safe_rank,
+    safe_zscore,
+    safe_sign,
+    safe_negate,
+    safe_inverse,
+    safe_sma,
+    safe_ema,
+    safe_std,
+    safe_rsi,
+    safe_macd,
+    safe_momentum,
+    safe_roc,
+)
+
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
-# 安全操作符
+# 安全操作符（迁移自 analysis_v2.core.transform）
 # ---------------------------------------------------------------------------
 
 WINDOWS = [3, 5, 10, 20, 30, 60, 120, 240]
 
 
-def _lr(x: pd.Series) -> pd.Series:
-    return np.log(x.abs().clip(lower=1e-12))
-
-
-def _sr(x: pd.Series) -> pd.Series:
-    return np.sqrt(x.clip(lower=0))
-
-
-def _rk(x: pd.Series) -> pd.Series:
-    return x.rank(pct=True) if x.notna().sum() >= 2 else pd.Series(np.nan, index=x.index)
-
-
-def _zs(x: pd.Series) -> pd.Series:
-    v = x.notna().sum()
-    return (x - x.mean()) / (x.std() + 1e-12) if v >= 2 else pd.Series(np.nan, index=x.index)
-
-
-def _sg(x: pd.Series) -> pd.Series:
-    return np.sign(x)
-
-
-def _ng(x: pd.Series) -> pd.Series:
-    return -x
-
-
-def _iv(x: pd.Series) -> pd.Series:
-    return 1.0 / x.clip(lower=1e-12)
-
-
-def _sma(x: pd.Series, w: int) -> pd.Series:
-    return x.rolling(w, min_periods=max(1, w // 2)).mean()
-
-
-def _ema(x: pd.Series, w: int) -> pd.Series:
-    return x.ewm(span=w, min_periods=max(1, w // 2), ignore_na=True).mean()
-
-
-def _std(x: pd.Series, w: int) -> pd.Series:
-    return x.rolling(w, min_periods=max(1, w // 2)).std()
-
-
-def _rsi(x: pd.Series, w: int) -> pd.Series:
-    d = x.diff()
-    g = d.clip(lower=0).rolling(w, min_periods=max(1, w // 2)).mean()
-    l = (-d.clip(upper=0)).rolling(w, min_periods=max(1, w // 2)).mean()
-    return 100 - 100 / (1 + g / (l + 1e-12))
-
-
-def _macd(x: pd.Series, w: int) -> pd.Series:
-    return x.ewm(span=w // 2, min_periods=1).mean() - x.ewm(span=w, min_periods=1).mean()
-
-
-def _mom(x: pd.Series, w: int) -> pd.Series:
-    return x - x.shift(w)
-
-
-def _roc(x: pd.Series, w: int) -> pd.Series:
-    return x.pct_change(w, fill_method=None)
-
-
+# backtest.py 独有的操作符（core/transform.py 未收编的保持原位）
 def _skw(x: pd.Series, w: int) -> pd.Series:
     return x.rolling(w, min_periods=max(1, w // 2)).skew()
 
@@ -109,16 +67,16 @@ def _del(x: pd.Series, w: int) -> pd.Series:
 
 
 def _bol(x: pd.Series, w: int) -> pd.Series:
-    m = _sma(x, w)
-    s = _std(x, w)
+    m = safe_sma(x, w)
+    s = safe_std(x, w)
     return (x - (m - 2 * s)) / ((m + 2 * s) - (m - 2 * s) + 1e-12)
 
 
 SAFE: dict[str, Any] = {
-    "log": _lr, "sqrt": _sr, "abs": np.abs, "rank": _rk,
-    "zscore": _zs, "sign": _sg, "neg": _ng, "inv": _iv,
-    "sma": _sma, "ema": _ema, "std": _std, "rsi": _rsi,
-    "macd": _macd, "momentum": _mom, "roc": _roc,
+    "log": safe_log, "sqrt": safe_sqrt, "abs": np.abs, "rank": safe_rank,
+    "zscore": safe_zscore, "sign": safe_sign, "neg": safe_negate, "inv": safe_inverse,
+    "sma": safe_sma, "ema": safe_ema, "std": safe_std, "rsi": safe_rsi,
+    "macd": safe_macd, "momentum": safe_momentum, "roc": safe_roc,
     "skew": _skw, "kurt": _kur, "min": _min, "max": _max,
     "delta": _del, "boll": _bol,
 }
@@ -171,14 +129,6 @@ def safe_eval(expr: str, panel: pd.DataFrame) -> pd.Series | None:
     safe.update({
         "np": np,
         "pd": pd,
-        "abs": np.abs,
-        "log": lambda x: np.log(np.abs(x).clip(lower=1e-12)),
-        "sqrt": lambda x: np.sqrt(x.clip(lower=0)),
-        "rank": lambda x: x.rank(pct=True),
-        "zscore": lambda x: (x - x.mean()) / (x.std() + 1e-12),
-        "sma": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).mean(),
-        "ema": lambda x, w=5: x.ewm(span=w, min_periods=1).mean(),
-        "std": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).std(),
     })
 
     try:

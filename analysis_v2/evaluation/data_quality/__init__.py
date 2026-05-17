@@ -46,6 +46,7 @@ from .scoring import (
     score_consistency,
     score_freshness,
 )
+from .source_registry import SourceMeta, SourceRegistry, registry
 from .sources import FetchResult, available_sources, create_source, fetch_from_sources
 from .spot_check import (
     run_spot_check,
@@ -93,6 +94,8 @@ __all__ = [
     "Discrepancy",
     "FetchResult",
     "FieldRule",
+    "SourceMeta",
+    "SourceRegistry",
     "available_sources",
     "build_inventory",
     "check_historical_consistency",
@@ -115,6 +118,7 @@ __all__ = [
     "grade_from_score",
     "print_report",
     "print_summary",
+    "registry",
     "run_compare",
     "run_inventory",
     "run_spot_check",

@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import logging
+import socket
 import time
 
 import pandas as pd
@@ -35,6 +36,7 @@ class EFinanceDataSource(AbstractDataSource):
         try:
             import efinance as ef
 
+            socket.setdefaulttimeout(15)
             self._efinance = ef
         except ImportError:
             raise RuntimeError("efinance 未安装。运行: pip install efinance")

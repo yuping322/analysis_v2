@@ -173,10 +173,11 @@ def _cmd_expr(args: argparse.Namespace) -> int:
                 )
                 print(f"  --formula '{func_name}(CLOSE, {window})'")
                 return 1
+        from analysis_v2.core.field_mapping import normalize_symbol
         from analysis_v2.data import _ensure_initialized, get_stock_daily
 
         _ensure_initialized()
-        ohlcv = get_stock_daily(args.symbol, end_date=args.end, count=args.count)
+        ohlcv = get_stock_daily(normalize_symbol(args.symbol), end_date=args.end, count=args.count)
         if ohlcv is None or ohlcv.empty:
             print(f"No OHLCV data for {args.symbol}")
             return 1

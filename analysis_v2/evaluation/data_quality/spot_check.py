@@ -11,7 +11,8 @@ import pandas as pd
 
 from .comparator import ALL_CONFIGS, ComparisonSummary, compare_sources
 from .report import write_spot_check_report
-from .sources import available_sources, fetch_from_sources
+from .source_registry import registry
+from .sources import fetch_from_sources
 from .symbols import get_all_stock_symbols, get_index_constituents, get_random_symbols
 
 PROJECT_ROOT = str(Path(__file__).resolve().parent.parent.parent.parent)
@@ -32,10 +33,7 @@ def _color(val: str, color: str) -> str:
 
 
 def _pick_spot_check_sources() -> list[str]:
-    """Pick the best available sources for spot checking."""
-    all_src = available_sources()
-    preferred = ["eastmoney", "baostock", "akshare"]
-    return [s for s in preferred if s in all_src] or all_src[:3]
+    return registry.get_qa_sources("stock_daily")
 
 
 def _guess_recent_date() -> str:
@@ -317,9 +315,7 @@ def run_spot_check(
         print("\n▸ 财务抽测 ...")
         syms = get_random_symbols(n, seed=44)
         if syms:
-            fin_sources = [
-                s for s in source_list if s in ("eastmoney", "akshare", "baostock")
-            ]
+            fin_sources = [s for s in source_list if s in ("eastmoney", "akshare")]
             if fin_sources:
                 sec = spot_check_finance(syms, fin_sources)
                 sections.append(sec)

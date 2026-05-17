@@ -12,34 +12,42 @@ from analysis_v2.core.config import TEMP_CALIBRATION_DIR
 
 logger = logging.getLogger(__name__)
 
-_VALID_SYMBOL_RE = re.compile(r"^\d{6}\.(SH|SZ)$", re.IGNORECASE)
+_VALID_SYMBOL_RE = re.compile(r"^\d{6}\.(SH|SZ|BJ)$", re.IGNORECASE)
 
 
 def _validate_symbol(symbol: str) -> str:
-    if not _VALID_SYMBOL_RE.match(symbol):
+    from analysis_v2.core.field_mapping import normalize_symbol
+
+    try:
+        norm = normalize_symbol(symbol)
+    except ValueError:
+        norm = symbol.upper()
+    if not _VALID_SYMBOL_RE.match(norm):
         msg = (
             f"Invalid symbol: '{symbol}'. "
             f"Expected format: 6 digits followed by .SH or .SZ (e.g. '600000.SH', '000001.SZ')"
         )
         print(f"Error: {msg}", file=sys.stderr)
         sys.exit(1)
-    return symbol.upper()
+    return norm
 
 
 # ═══ Helpers ═════════════════════════════════════════════════
 
 
 def _parse_symbols(args):
+    from analysis_v2.core.field_mapping import normalize_symbol
     from analysis_v2.timing_engine.config import DEFAULT_WATCHLIST
 
     if args.symbols:
-        return [s.strip() for s in args.symbols.split(",") if s.strip()]
+        return [normalize_symbol(s.strip()) for s in args.symbols.split(",") if s.strip()]
     if args.symbol:
-        return [args.symbol]
+        return [normalize_symbol(args.symbol)]
     return list(DEFAULT_WATCHLIST)
 
 
 def _parse_positions(positions_str):
+    from analysis_v2.core.field_mapping import normalize_symbol
     from analysis_v2.timing_engine.position_monitor import Position
 
     positions = []
@@ -54,7 +62,7 @@ def _parse_positions(positions_str):
         try:
             positions.append(
                 Position(
-                    symbol=parts[0].strip(),
+                    symbol=normalize_symbol(parts[0].strip()),
                     entry_price=float(parts[1]),
                     quantity=float(parts[2]),
                 )

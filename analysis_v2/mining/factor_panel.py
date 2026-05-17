@@ -173,9 +173,11 @@ def build_factor_panel(
     # ── Step 7: Winsorize + standardize ───────────────────────────────
     factor_only = [c for c in factor_names if c in panel.columns]
     if winsorize:
-        _winsorize_panel(panel, factor_only)
+        from analysis_v2.factors.preprocess import winsorize_panel as _pan_ws
+        _pan_ws(panel, factor_only)
     if standardize:
-        _standardize_panel(panel, factor_only)
+        from analysis_v2.factors.preprocess import standardize_panel as _pan_zs
+        _pan_zs(panel, factor_only)
 
     # ── Step 8: Drop fully-null rows, fill sparse nulls ──────────────
     panel = panel.dropna(subset=factor_only, how="all")
@@ -294,35 +296,8 @@ def _find_market_data_dir(cache_root: Path) -> Path | None:
     return None
 
 
-def _winsorize_panel(panel: pd.DataFrame, factor_cols: list[str]) -> None:
-    """Cross-sectional winsorization (MAD-based, 3-sigma)."""
-    for col in factor_cols:
-        if col not in panel.columns:
-            continue
-        for date_val, group in panel.groupby("date"):
-            vals = panel.loc[group.index, col]
-            med = vals.median()
-            mad = (vals - med).abs().median()
-            if mad < 1e-12:
-                continue
-            upper = med + 3.0 * mad * 1.4826
-            lower = med - 3.0 * mad * 1.4826
-            panel.loc[group.index, col] = vals.clip(lower, upper)
-
-
-def _standardize_panel(panel: pd.DataFrame, factor_cols: list[str]) -> None:
-    """Cross-sectional z-score standardization."""
-    for col in factor_cols:
-        if col not in panel.columns:
-            continue
-        for date_val, group in panel.groupby("date"):
-            vals = panel.loc[group.index, col]
-            mean = vals.mean()
-            std = vals.std()
-            if std < 1e-12:
-                panel.loc[group.index, col] = 0.0
-            else:
-                panel.loc[group.index, col] = (vals - mean) / std
+# _winsorize_panel / _standardize_panel migrated to
+# analysis_v2.factors.preprocess.winsorize_panel / standardize_panel
 
 
 def list_available_factors_in_range(

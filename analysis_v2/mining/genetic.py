@@ -12,6 +12,24 @@ import numpy as np
 import pandas as pd
 
 from analysis_v2.core.ic_core import cross_sectional_ic
+from analysis_v2.core.transform import (
+    safe_log as _safe_log,
+    safe_sqrt as _safe_sqrt,
+    safe_rank as _safe_rank,
+    safe_zscore as _safe_zscore,
+    safe_sign as _safe_sign,
+    safe_negate as _safe_negate,
+    safe_inverse as _safe_inverse,
+    safe_sma as _safe_sma,
+    safe_ema as _safe_ema,
+    safe_std as _safe_std,
+    safe_min as _safe_min,
+    safe_max as _safe_max,
+    safe_rsi as _safe_rsi,
+    safe_macd as _safe_macd,
+    safe_momentum as _safe_momentum,
+    safe_roc as _safe_roc,
+)
 from analysis_v2.core.types import MiningResult
 
 logger = logging.getLogger(__name__)
@@ -48,56 +66,7 @@ IC_ROLLING_WINDOW = 20
 MAX_NODES_PENALTY = 50
 
 
-def _safe_log(x: pd.Series) -> pd.Series:
-    return np.log(x.abs().clip(lower=1e-12))
-
-
-def _safe_sqrt(x: pd.Series) -> pd.Series:
-    return np.sqrt(x.clip(lower=0))
-
-
-def _safe_rank(x: pd.Series) -> pd.Series:
-    if x.notna().sum() < 2:
-        return pd.Series(np.nan, index=x.index)
-    return x.rank(pct=True)
-
-
-def _safe_zscore(x: pd.Series) -> pd.Series:
-    valid = x.notna().sum()
-    if valid < 2:
-        return pd.Series(np.nan, index=x.index)
-    return (x - x.mean()) / (x.std() + 1e-12)
-
-
-def _safe_sma(x: pd.Series, w: int) -> pd.Series:
-    return x.rolling(w, min_periods=w // 2).mean()
-
-
-def _safe_ema(x: pd.Series, w: int) -> pd.Series:
-    return x.ewm(span=w, min_periods=w // 2).mean()
-
-
-def _safe_std(x: pd.Series, w: int) -> pd.Series:
-    return x.rolling(w, min_periods=max(1, w // 2)).std()
-
-
-def _safe_rsi(x: pd.Series, w: int) -> pd.Series:
-    d = x.diff()
-    g = d.clip(lower=0).rolling(w, min_periods=max(1, w // 2)).mean()
-    l = (-d.clip(upper=0)).rolling(w, min_periods=max(1, w // 2)).mean()
-    return 100 - 100 / (1 + g / (l + 1e-12))
-
-
-def _safe_macd(x: pd.Series, w: int) -> pd.Series:
-    return x.ewm(span=w // 2, min_periods=1).mean() - x.ewm(span=w, min_periods=1).mean()
-
-
-def _safe_momentum(x: pd.Series, w: int) -> pd.Series:
-    return x - x.shift(w)
-
-
-def _safe_roc(x: pd.Series, w: int) -> pd.Series:
-    return x.pct_change(w, fill_method=None)
+# _safe_* functions migrated to analysis_v2.core.transform
 
 
 def _safe_skew(x: pd.Series, w: int) -> pd.Series:
@@ -106,14 +75,6 @@ def _safe_skew(x: pd.Series, w: int) -> pd.Series:
 
 def _safe_kurt(x: pd.Series, w: int) -> pd.Series:
     return x.rolling(w, min_periods=max(1, w // 2)).kurt()
-
-
-def _safe_min(x: pd.Series, w: int) -> pd.Series:
-    return x.rolling(w, min_periods=max(1, w // 2)).min()
-
-
-def _safe_max(x: pd.Series, w: int) -> pd.Series:
-    return x.rolling(w, min_periods=max(1, w // 2)).max()
 
 
 def _safe_delta(x: pd.Series, w: int) -> pd.Series:
@@ -281,9 +242,9 @@ class GeneticMiner:
             "abs": np.abs,
             "rank": _safe_rank,
             "zscore": _safe_zscore,
-            "sign": np.sign,
-            "neg": lambda x: -x,
-            "inv": lambda x: 1.0 / x.clip(lower=1e-12),
+            "sign": _safe_sign,
+            "neg": _safe_negate,
+            "inv": _safe_inverse,
             "sma": _safe_sma,
             "ema": _safe_ema,
             "std": _safe_std,

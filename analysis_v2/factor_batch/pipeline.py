@@ -494,7 +494,7 @@ def _load_ohlcv(
     try:
         symbol_list = ", ".join(repr(s) for s in symbols)
         query = f"""
-            SELECT date, symbol, open, high, low, close, volume, amount
+            SELECT date, symbol, open, high, low, close, amount, COALESCE(volume, vol) as volume
             FROM read_parquet({data_dir + "/*/data.parquet"!r}, union_by_name=true, hive_partitioning=true)
             WHERE symbol IN ({symbol_list})
               AND date BETWEEN '{start}' AND '{end}'

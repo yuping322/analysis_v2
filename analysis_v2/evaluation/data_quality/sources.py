@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib
 import logging
 import os
+import threading
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, TimeoutError, as_completed
@@ -14,6 +15,7 @@ from typing import Any
 import pandas as pd
 
 logger = logging.getLogger(__name__)
+
 
 # 自动扫描 data 目录下的所有 *_adapter.py 文件
 def _discover_adapters() -> list[tuple[str, str]]:
@@ -42,7 +44,9 @@ def _discover_adapters() -> list[tuple[str, str]]:
             continue
 
         module_name = item.stem  # e.g., "akshare_adapter"
-        source_name = module_name.replace("_adapter", "").replace("_data", "")  # e.g., "akshare"
+        source_name = module_name.replace("_adapter", "").replace(
+            "_data", ""
+        )  # e.g., "akshare"
 
         # 跳过 mock 和非数据源适配器
         if source_name == "mock" or source_name == "data":
@@ -52,7 +56,9 @@ def _discover_adapters() -> list[tuple[str, str]]:
         try:
             module = importlib.import_module(f"analysis_v2.data.{module_name}")
             for attr_name in dir(module):
-                if attr_name.endswith("DataSource") or attr_name.endswith("DataAdapter"):
+                if attr_name.endswith("DataSource") or attr_name.endswith(
+                    "DataAdapter"
+                ):
                     cls = getattr(module, attr_name)
                     if isinstance(cls, type) and not attr_name.startswith("_"):
                         # 跳过 AbstractDataSource
@@ -180,8 +186,6 @@ def fetch_from_sources(
     def _fetch_one(src_name: str) -> tuple[str, FetchResult]:
         t0 = time.monotonic()
         try:
-            from concurrent.futures import ThreadPoolExecutor as InnerPool
-            from concurrent.futures import TimeoutError as InnerTimeout
 
             def _init_and_call():
                 try:
@@ -205,20 +209,27 @@ def fetch_from_sources(
                 except Exception as e:
                     return None, f"{type(e).__name__}: {e}"
 
-            inner = InnerPool(max_workers=1)
-            inner_fut = inner.submit(_init_and_call)
-            try:
-                data, err_msg = inner_fut.result(timeout=per_source_timeout)
-            except InnerTimeout:
-                inner_fut.cancel()
-                inner.shutdown(wait=False)
+            # 使用 daemon thread + join(timeout) 避免嵌套线程池的孤儿线程问题。
+            # 注意：daemon thread 只保证主线程不卡死，不释放底层网络资源。
+            # 真正的保护依赖各适配器的 HTTP 级超时配置。
+            result_holder: dict = {}
+
+            def _wrapper():
+                result_holder["result"] = _init_and_call()
+
+            t = threading.Thread(target=_wrapper, daemon=True)
+            t.start()
+            t.join(timeout=per_source_timeout)
+
+            if t.is_alive():
+                # 线程仍在运行（底层网络调用未响应），daemon 属性确保不阻止进程退出
                 elapsed = time.monotonic() - t0
                 return src_name, FetchResult(
                     src_name, None, f"Timeout ({per_source_timeout}s)", elapsed
                 )
 
-            inner.shutdown(wait=False)
             elapsed = time.monotonic() - t0
+            data, err_msg = result_holder.get("result", (None, "Unknown error"))
             if err_msg:
                 return src_name, FetchResult(src_name, None, err_msg, elapsed)
             if data is None or (isinstance(data, pd.DataFrame) and data.empty):

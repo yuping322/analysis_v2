@@ -22,6 +22,7 @@ from .consistency import (
     check_timeseries_correlation,
 )
 from .report import write_spot_check_report
+from .source_registry import registry
 from .sources import available_sources, fetch_from_sources
 from .symbols import get_random_symbols
 from .trust import check_source_warnings, format_trust_matrix, generate_trust_matrix
@@ -38,17 +39,7 @@ def _guess_recent_date() -> str:
 
 
 def _pick_sources(method: str) -> list[str]:
-    all_src = available_sources()
-    preferred_map = {
-        "stock_daily": ["eastmoney", "tushare", "baostock", "akshare"],
-        "valuation": ["eastmoney", "tushare", "lixinger", "akshare"],
-        "finance_indicators": ["eastmoney", "akshare"],
-        "north_money": ["eastmoney", "tushare"],
-        "index_daily": ["eastmoney", "akshare"],
-        "money_flow": ["eastmoney"],
-    }
-    preferred = preferred_map.get(method, all_src[:3])
-    return [s for s in preferred if s in all_src] or all_src[:3]
+    return registry.get_qa_sources(method)
 
 
 def _color(val: str, color: str) -> str:

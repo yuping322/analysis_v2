@@ -55,6 +55,8 @@ def _load_symbols_from_source(
 
     Returns None only when no symbols could be resolved at all.
     """
+    from analysis_v2.core.field_mapping import normalize_symbol
+
     symbols: list[str] | None = None
     reason = ""
 
@@ -65,7 +67,7 @@ def _load_symbols_from_source(
             path = project_root / "core" / "all_symbols.txt"
         if path.exists():
             symbols = [
-                line.strip()
+                normalize_symbol(line.strip())
                 for line in path.read_text(encoding="utf-8").splitlines()
                 if line.strip()
             ]
@@ -78,7 +80,7 @@ def _load_symbols_from_source(
     elif source.upper() in _get_pool_names():
         from analysis_v2.core.symbols import get_stock_pool
 
-        symbols = get_stock_pool(source.upper(), date=date)
+        symbols = [normalize_symbol(s) for s in get_stock_pool(source.upper(), date=date)]
         reason = f"stock pool {source.upper()} ({len(symbols)} symbols)"
 
     # Index code (e.g. 000300.SH, 000905.SH) — try to fetch constituents
@@ -86,23 +88,19 @@ def _load_symbols_from_source(
         try:
             raw = get_index_components(source, date or "")  # type: ignore[name-defined]
             if raw:
-                # Raw codes have no market suffix; 6xxxxx → .SH, rest → .SZ
-                symbols = [
-                    f"{sym}.SH" if sym.startswith("6") else f"{sym}.SZ" for sym in raw
-                ]
+                symbols = [normalize_symbol(sym) for sym in raw]
                 reason = f"index {source} constituents ({len(symbols)} symbols)"
             else:
-                # Index lookup empty → fall back to single-stock bare symbol
-                symbols = [source]
+                symbols = [normalize_symbol(source)]
                 reason = f"single symbol ({source})"
         except (ImportError, LookupError, OSError) as exc:
             print(f"Warning: get_index_components('{source}') failed: {exc}")
-            symbols = [source]
+            symbols = [normalize_symbol(source)]
             reason = f"single symbol ({source})"
 
     # Comma-separated list
     elif "," in source:
-        symbols = [s.strip() for s in source.split(",") if s.strip()]
+        symbols = [normalize_symbol(s.strip()) for s in source.split(",") if s.strip()]
         reason = f"--symbols comma-list ({len(symbols)} symbols)"
 
     # File path
@@ -110,14 +108,14 @@ def _load_symbols_from_source(
         p = Path(source)
         if p.exists() and p.is_file():
             symbols = [
-                line.strip()
+                normalize_symbol(line.strip())
                 for line in p.read_text(encoding="utf-8").splitlines()
                 if line.strip()
             ]
             reason = f"{p} ({len(symbols)} symbols)"
         else:
             # Bare single stock symbol
-            symbols = [source]
+            symbols = [normalize_symbol(source)]
             reason = f"single symbol ({source})"
 
     if symbols:
@@ -230,6 +228,9 @@ def _run_backtest_single_impl(
 
 
 def _cmd_backtest_single(args: argparse.Namespace) -> int:
+    from analysis_v2.core.field_mapping import normalize_symbol
+
+    _bench = normalize_symbol(args.benchmark) if args.benchmark and args.benchmark.lower() != "none" else args.benchmark
     if getattr(args, "background", False):
         from analysis_v2.pipeline import submit_callable
 
@@ -239,7 +240,7 @@ def _cmd_backtest_single(args: argparse.Namespace) -> int:
             "pool": args.pool,
             "start": args.start,
             "end": args.end,
-            "benchmark": args.benchmark,
+            "benchmark": _bench,
             "n_quantiles": args.n_quantiles,
             "direction": args.direction,
             "commission": args.commission,
@@ -262,7 +263,7 @@ def _cmd_backtest_single(args: argparse.Namespace) -> int:
         pool=args.pool,
         start=args.start,
         end=args.end,
-        benchmark=args.benchmark,
+        benchmark=_bench,
         n_quantiles=args.n_quantiles,
         direction=args.direction,
         commission=args.commission,
@@ -457,10 +458,11 @@ def _cmd_backtest_compare(args: argparse.Namespace) -> int:
         print(f"Task submitted: {task_id}")
         return 0
     from analysis_v2.backtesting import compare_strategies, strategies_to_dataframe
+    from analysis_v2.core.field_mapping import normalize_symbol
     from analysis_v2.data import get_stock_daily
     from analysis_v2.factors import FactorAPI
 
-    symbols = [s.strip() for s in args.symbols.split(",")] if args.symbols else None
+    symbols = [normalize_symbol(s.strip()) for s in args.symbols.split(",")] if args.symbols else None
     factor_names = [args.factor1, args.factor2]
     start, end = args.start or DEFAULT_EARLIEST_DATE, args.end or DEFAULT_BACKTEST_END
     try:

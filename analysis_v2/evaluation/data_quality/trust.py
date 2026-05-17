@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Any
 
 from .comparator import ALL_CONFIGS, compare_sources
+from .source_registry import registry
 from .sources import available_sources, fetch_from_sources
 
 TRUST_DATA_TYPES = [
@@ -76,7 +77,9 @@ def get_source_reliability(source: str, method: str) -> dict | None:
 
 
 def check_source_warnings(sources: list[str], method: str) -> list[str]:
-    warnings = []
+    # 先查客观元数据问题（hanging / missing token）
+    warnings = registry.check_warnings(sources)
+    # 再叠加主观可靠性评分
     for s in sources:
         info = get_source_reliability(s, method)
         if info:

@@ -17,6 +17,15 @@ import numpy as np
 import pandas as pd
 
 from analysis_v2.core.ic_core import cross_sectional_ic
+from analysis_v2.core.transform import (
+    safe_log as _safe_log,
+    safe_sqrt as _safe_sqrt,
+    safe_rank as _safe_rank,
+    safe_zscore as _safe_zscore,
+    safe_sma as _safe_sma,
+    safe_ema as _safe_ema,
+    safe_std as _safe_std,
+)
 from analysis_v2.core.types import MiningResult
 
 try:
@@ -33,34 +42,6 @@ ROLLING_OPS = ["sma", "ema", "std"]
 BINARY_OPS = ["+", "-", "*", "/"]
 WINDOW_OPTIONS = [5, 10, 20, 60]
 MAX_NODES_PENALTY = 50
-
-
-def _safe_log(x):
-    return np.log(x.abs().clip(lower=1e-12))
-
-
-def _safe_sqrt(x):
-    return np.sqrt(x.clip(lower=0))
-
-
-def _safe_rank(x):
-    return x.rank(pct=True)
-
-
-def _safe_zscore(x):
-    return (x - x.mean()) / (x.std() + 1e-12)
-
-
-def _safe_sma(x, w):
-    return x.rolling(w, min_periods=w // 2).mean()
-
-
-def _safe_ema(x, w):
-    return x.ewm(span=w, min_periods=w // 2).mean()
-
-
-def _safe_std(x, w):
-    return x.rolling(w, min_periods=w // 2).std()
 
 
 def count_nodes(expr: str) -> int:

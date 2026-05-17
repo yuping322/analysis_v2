@@ -15,6 +15,8 @@
 
 from __future__ import annotations
 
+import re
+
 import pandas as pd
 
 STANDARD_COLUMNS = [
@@ -75,21 +77,43 @@ AMOUNT_ALIASES = {"amount", "money"}
 
 
 def normalize_symbol(s: str) -> str:
-    """标准化 symbol 格式：统一为 000001.SZ / 600001.SH 格式
+    """标准化 symbol 格式：统一为 000001.SZ / 600000.SH / 600000.BJ 格式
 
     处理不同数据源的格式差异：
-    - sz000001 -> 000001.SZ
-    - SZ000001 -> 000001.SZ
-    - 000001.sz -> 000001.SZ
+    - sz000001 / SZ000001 -> 000001.SZ
+    - sh600000 / SH600000 -> 600000.SH
+    - bj600000 / BJ600000 -> 600000.BJ
+    - 000001.XSHE -> 000001.SZ
+    - 600000.XSHG -> 600000.SH
+    - 600000.sh / 600000.SH -> 600000.SH （大写归一）
+    - 600000（纯数字6位）-> 推断交易所：6→SH，0/3/4→SZ，8→BJ
     """
     s = s.upper().strip()
-    # 去掉前缀 sz/sh，转为大写后缀
-    if s.startswith("SZ"):
-        return s[2:] + ".SZ"
-    if s.startswith("SH"):
-        return s[2:] + ".SH"
-    # 已经是标准格式（000001.SZ / 600001.SH）
-    return s
+    # 前缀格式: sz000001 -> 000001.SZ
+    for prefix, exchange in [("SZ", ".SZ"), ("SH", ".SH"), ("BJ", ".BJ")]:
+        if s.startswith(prefix) and len(s) > 2 and s[2:].isdigit():
+            return s[2:] + exchange
+    # 后缀格式: 000001.XSHE -> 000001.SZ
+    for suffix, exchange in [(".XSHE", ".SZ"), (".XSHG", ".SH")]:
+        if s.endswith(suffix):
+            code = s[:-5]
+            if code.isdigit():
+                return code + exchange
+    # 标准格式已带 .SH/.SZ/.BJ：归一化大小写
+    if re.match(r"^\d{6}\.(SH|SZ|BJ)$", s):
+        return s
+    # 纯数字格式: 首位推断交易所
+    if s.isdigit() and len(s) >= 6:
+        code = s[:6]
+        if code.startswith(("6", "5")):
+            return code + ".SH"
+        elif code.startswith(("0", "3", "2")):
+            return code + ".SZ"
+        elif code.startswith(("8", "4")):
+            return code + ".BJ"
+    raise ValueError(
+        f"无法解析 symbol 格式: {s!r}。期望格式: 600000.SH / 000001.SZ 或 6位数字代码"
+    )
 
 
 def normalize_symbols(symbols: list[str] | set[str]) -> set[str]:

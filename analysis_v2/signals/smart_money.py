@@ -18,7 +18,7 @@ from datetime import datetime, timedelta
 import numpy as np
 import pandas as pd
 
-from ..core.utils import safe_divide
+from ..core.utils import normalize_date_str, safe_divide
 from .base import SignalBase
 
 logger = logging.getLogger(__name__)
@@ -27,14 +27,6 @@ logger = logging.getLogger(__name__)
 _EMPTY_SIGNAL = pd.DataFrame(
     columns=["date", "type", "direction", "strength", "metadata"]
 )
-
-
-def _normalize_date(date: str | None) -> str:
-    if date is None:
-        return datetime.now().strftime("%Y-%m-%d")
-    if "-" not in date:
-        return f"{date[:4]}-{date[4:6]}-{date[6:8]}"
-    return date
 
 
 def _get_trading_days(data_source, end_date: str, count: int) -> list:
@@ -69,7 +61,7 @@ class DragonTigerSignal(SignalBase):
         symbol: str,
         end_date: str | None = None,
     ) -> pd.DataFrame:
-        end_date = _normalize_date(end_date)
+        end_date = normalize_date_str(end_date) or datetime.now().strftime("%Y-%m-%d")
         try:
             dt_df = self.data_source.get_dragon_tiger_list(end_date)
             if dt_df is None or dt_df.empty:
@@ -137,7 +129,7 @@ class BlockDealSignal(SignalBase):
         symbol: str,
         end_date: str | None = None,
     ) -> pd.DataFrame:
-        end_date = _normalize_date(end_date)
+        end_date = normalize_date_str(end_date) or datetime.now().strftime("%Y-%m-%d")
         try:
             end_dt = datetime.strptime(end_date, "%Y-%m-%d")
             start_dt = end_dt - timedelta(days=30)
@@ -212,7 +204,7 @@ class MarginBalanceSignal(SignalBase):
         symbol: str,
         end_date: str | None = None,
     ) -> pd.DataFrame:
-        end_date = _normalize_date(end_date)
+        end_date = normalize_date_str(end_date) or datetime.now().strftime("%Y-%m-%d")
         try:
             end_dt = datetime.strptime(end_date, "%Y-%m-%d")
             start_dt = end_dt - timedelta(days=int(self.window * 2))
@@ -318,7 +310,7 @@ class NorthFlowStockSignal(SignalBase):
         symbol: str,
         end_date: str | None = None,
     ) -> pd.DataFrame:
-        end_date = _normalize_date(end_date)
+        end_date = normalize_date_str(end_date) or datetime.now().strftime("%Y-%m-%d")
         try:
             dates = _get_trading_days(self.data_source, end_date, 30)
             if len(dates) < 5:
@@ -415,7 +407,7 @@ class InstitutionalHoldingSignal(SignalBase):
         symbol: str,
         end_date: str | None = None,
     ) -> pd.DataFrame:
-        end_date = _normalize_date(end_date)
+        end_date = normalize_date_str(end_date) or datetime.now().strftime("%Y-%m-%d")
         try:
             end_dt = datetime.strptime(end_date, "%Y-%m-%d")
             start_dt = end_dt - timedelta(days=365)
@@ -512,7 +504,7 @@ class InsiderTradeSignal(SignalBase):
         symbol: str,
         end_date: str | None = None,
     ) -> pd.DataFrame:
-        end_date = _normalize_date(end_date)
+        end_date = normalize_date_str(end_date) or datetime.now().strftime("%Y-%m-%d")
         try:
             end_dt = datetime.strptime(end_date, "%Y-%m-%d")
             start_dt = end_dt - timedelta(days=365)

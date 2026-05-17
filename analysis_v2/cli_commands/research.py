@@ -19,6 +19,15 @@ logger = logging.getLogger(__name__)
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 
 
+def _norm_symbols(raw: str | None) -> str | None:
+    """Normalize comma-separated symbol string at CLI entry point."""
+    if not raw:
+        return raw
+    from analysis_v2.core.field_mapping import normalize_symbol
+
+    return ",".join(normalize_symbol(s.strip()) for s in raw.split(",") if s.strip())
+
+
 # ═══ Weekly Pipeline (P0) ════════════════════════════════
 
 
@@ -172,8 +181,9 @@ def _cmd_champion_mine(args: argparse.Namespace) -> int:
     if getattr(args, "background", False):
         from analysis_v2.pipeline import submit_callable
 
+        _sym = _norm_symbols(args.symbols)
         kwargs = {
-            "symbols": args.symbols,
+            "symbols": _sym,
             "population": args.population,
             "generations": args.generations,
             "top_k": args.top_k,
@@ -194,7 +204,7 @@ def _cmd_champion_mine(args: argparse.Namespace) -> int:
         return 0
 
     return _run_champion_mine_impl(
-        symbols=args.symbols, population=args.population,
+        symbols=_norm_symbols(args.symbols), population=args.population,
         generations=args.generations, top_k=args.top_k,
         horizon=args.horizon, corr_threshold=args.corr_threshold,
         start=args.start, end=args.end, output=args.output,
@@ -1337,23 +1347,9 @@ def _cmd_mine_eval_internal(args: argparse.Namespace) -> int:
                 return None
             if isinstance(node, ast.Call) and not isinstance(node.func, ast.Name):
                 return None
+        from analysis_v2.core.transform import SAFE_EXPR_FUNCS
         safe = {c: panel[c] for c in panel.columns}
-        safe.update(
-            {
-                "abs": np.abs,
-                "log": lambda x: np.log(np.abs(x).clip(lower=1e-12)),
-                "sqrt": lambda x: np.sqrt(x.clip(lower=0)),
-                "rank": lambda x: x.rank(pct=True),
-                "zscore": lambda x: (x - x.mean()) / (x.std() + 1e-12),
-                "sma": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).mean(),
-                "ema": lambda x, w=5: x.ewm(span=w, min_periods=1).mean(),
-                "std": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).std(),
-                "mean": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).mean(),
-                "max": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).max(),
-                "min": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).min(),
-                "median": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).median(),
-            }
-        )
+        safe.update(SAFE_EXPR_FUNCS)
         try:
             r = eval(expr, {"__builtins__": {}}, safe)
             if isinstance(r, pd.Series):
@@ -2197,6 +2193,7 @@ def _run_ga_explore_run_impl(
 
 
 def _cmd_ga_explore_run(args: argparse.Namespace) -> int:
+    _sym = _norm_symbols(args.symbols)
     if getattr(args, "background", False):
         from analysis_v2.pipeline import submit_callable
 
@@ -2209,7 +2206,7 @@ def _cmd_ga_explore_run(args: argparse.Namespace) -> int:
             "pop": args.pop,
             "gens": args.gens,
             "depth": args.depth,
-            "symbols": args.symbols,
+            "symbols": _sym,
             "top_k": args.top_k,
             "eval_sample_ratio": args.eval_sample_ratio,
             "no_winsorize": args.no_winsorize,
@@ -2229,7 +2226,7 @@ def _cmd_ga_explore_run(args: argparse.Namespace) -> int:
         name=args.name, start=args.start, end=args.end,
         factors=args.factors, horizon=args.horizon,
         pop=args.pop, gens=args.gens, depth=args.depth,
-        symbols=args.symbols, top_k=args.top_k,
+        symbols=_sym, top_k=args.top_k,
         eval_sample_ratio=args.eval_sample_ratio,
         no_winsorize=args.no_winsorize, no_standardize=args.no_standardize,
         ml_factors=args.ml_factors, factor_coverage=args.factor_coverage,
@@ -2354,13 +2351,14 @@ def _run_ga_explore_seeds_impl(
 
 
 def _cmd_ga_explore_seeds(args: argparse.Namespace) -> int:
+    _sym = _norm_symbols(args.symbols)
     if getattr(args, "background", False) and not args.list:
         from analysis_v2.pipeline import submit_callable
 
         kwargs = {
             "names": args.names, "list_only": False, "dry_run": args.dry_run,
             "pop": args.pop, "gens": args.gens, "depth": args.depth,
-            "symbols": args.symbols, "horizon": args.horizon,
+            "symbols": _sym, "horizon": args.horizon,
             "top_k": args.top_k, "eval_sample_ratio": args.eval_sample_ratio,
             "no_winsorize": args.no_winsorize, "no_standardize": args.no_standardize,
         }
@@ -2375,7 +2373,7 @@ def _cmd_ga_explore_seeds(args: argparse.Namespace) -> int:
     return _run_ga_explore_seeds_impl(
         names=args.names, list_only=args.list, dry_run=args.dry_run,
         pop=args.pop, gens=args.gens, depth=args.depth,
-        symbols=args.symbols, horizon=args.horizon,
+        symbols=_sym, horizon=args.horizon,
         top_k=args.top_k, eval_sample_ratio=args.eval_sample_ratio,
         no_winsorize=args.no_winsorize, no_standardize=args.no_standardize,
     )
@@ -2657,25 +2655,9 @@ def _cmd_ga_explore_backtest_internal(args: argparse.Namespace) -> int:
                 return None
             if isinstance(node, ast.Call) and not isinstance(node.func, ast.Name):
                 return None
+        from analysis_v2.core.transform import SAFE_EXPR_FUNCS
         safe = {c: panel[c] for c in panel.columns}
-        safe.update(
-            {
-                "abs": np.abs,
-                "log": lambda x: np.log(np.abs(x).clip(lower=1e-12)),
-                "sqrt": lambda x: np.sqrt(x.clip(lower=0)),
-                "rank": lambda x: x.rank(pct=True),
-                "zscore": lambda x: (x - x.mean()) / (x.std() + 1e-12),
-                "sma": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).mean(),
-                "ema": lambda x, w=5: x.ewm(span=w, min_periods=1).mean(),
-                "std": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).std(),
-                "mean": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).mean(),
-                "max": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).max(),
-                "min": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).min(),
-                "median": lambda x, w=5: x.rolling(
-                    w, min_periods=max(1, w // 2)
-                ).median(),
-            }
-        )
+        safe.update(SAFE_EXPR_FUNCS)
         try:
             r = eval(expr, {"__builtins__": {}}, safe)
             if isinstance(r, pd.Series):
@@ -2688,19 +2670,19 @@ def _cmd_ga_explore_backtest_internal(args: argparse.Namespace) -> int:
         aligned = pd.DataFrame({"factor": factor_s, "ret": ret_s}).dropna()
         if aligned.empty:
             return 0.0, 0.0, 0.0
-        ic_series = []
+        ic_vals = []
         for dt, grp in aligned.groupby(level="date"):
             if len(grp) < 20:
                 continue
             try:
                 ic = grp["factor"].corr(grp["ret"])
                 if not pd.isna(ic):
-                    ic_series.append(ic)
+                    ic_vals.append(ic)
             except Exception:
                 continue
-        if not ic_series:
+        if not ic_vals:
             return 0.0, 0.0, 0.0
-        arr = np.array(ic_series)
+        arr = np.array(ic_vals)
         return (
             float(arr.mean()),
             float(arr.mean() / (arr.std() + 1e-12)),
@@ -3044,25 +3026,9 @@ def _cmd_ga_explore_vectorbt_internal(args: argparse.Namespace) -> int:
                 return None
             if isinstance(node, ast.Call) and not isinstance(node.func, ast.Name):
                 return None
+        from analysis_v2.core.transform import SAFE_EXPR_FUNCS
         safe = {c: panel[c] for c in panel.columns}
-        safe.update(
-            {
-                "abs": np.abs,
-                "log": lambda x: np.log(np.abs(x).clip(lower=1e-12)),
-                "sqrt": lambda x: np.sqrt(x.clip(lower=0)),
-                "rank": lambda x: x.rank(pct=True),
-                "zscore": lambda x: (x - x.mean()) / (x.std() + 1e-12),
-                "sma": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).mean(),
-                "ema": lambda x, w=5: x.ewm(span=w, min_periods=1).mean(),
-                "std": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).std(),
-                "mean": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).mean(),
-                "max": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).max(),
-                "min": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).min(),
-                "median": lambda x, w=5: x.rolling(
-                    w, min_periods=max(1, w // 2)
-                ).median(),
-            }
-        )
+        safe.update(SAFE_EXPR_FUNCS)
         try:
             r = eval(expr, {"__builtins__": {}}, safe)
             if isinstance(r, pd.Series):

@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     import pandas as pd
 
-
 def compute_rank_ic(factor_wide: pd.DataFrame, rets: pd.DataFrame) -> pd.Series:
     """Compute daily cross-sectional rank IC between factor and forward returns.
 

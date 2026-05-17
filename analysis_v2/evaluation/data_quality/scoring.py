@@ -27,7 +27,8 @@ DEFAULT_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "validatio
 from analysis_v2.core.schemas import get_table_schema
 
 from .comparator import ALL_CONFIGS, compare_sources
-from .sources import available_sources, fetch_from_sources
+from .source_registry import registry
+from .sources import fetch_from_sources
 from .symbols import get_random_symbols
 
 
@@ -50,7 +51,9 @@ _KNOWN_STALE: dict[str, str] = {
 }
 
 
-def _get_field_categories(table_name: str, parquet_columns: list[str]) -> tuple[set[str], set[str], set[str]]:
+def _get_field_categories(
+    table_name: str, parquet_columns: list[str]
+) -> tuple[set[str], set[str], set[str]]:
     """Return (required_fields, optional_fields, missing_fields) based on schema definition.
 
     - required: fields in both schema and parquet (should have values)
@@ -66,8 +69,8 @@ def _get_field_categories(table_name: str, parquet_columns: list[str]) -> tuple[
     parquet_cols = set(parquet_columns)
 
     required = schema_fields & parquet_cols  # 必填：schema中有且parquet中也有
-    optional = parquet_cols - schema_fields   # 可选：parquet中有但schema中没有
-    missing = schema_fields - parquet_cols    # 缺失：schema中有但parquet中没有
+    optional = parquet_cols - schema_fields  # 可选：parquet中有但schema中没有
+    missing = schema_fields - parquet_cols  # 缺失：schema中有但parquet中没有
 
     return required, optional, missing
 
@@ -233,14 +236,14 @@ def score_completeness() -> dict[str, Any]:
         "top_shareholders": "uv run analysis-v2 data staged",
     }
 
-    # 数据源参数 - 从环境变量检测实际配置
+    # 数据源参数 - 从 registry 获取 token 配置
     def _check_token(env_var: str) -> bool:
         return bool(os.environ.get(env_var))
 
     _SOURCE_PARAMS = {
-        "tushare": ("ANALYSIS_TUSHARE_TOKEN", "环境变量"),
+        "tushare": (registry.get_token_env("tushare") or "", "环境变量"),
         "eastmoney": (None, "无需 Token，公开 API"),
-        "lixinger": ("ANALYSIS_LIXINGER_TOKEN", "环境变量"),
+        "lixinger": (registry.get_token_env("lixinger") or "", "环境变量"),
         "akshare": (None, "无需 Token，公开 API"),
         "baostock": (None, "无需 Token，公开 API"),
         "NBS": (None, "国家统计局，公开数据"),
@@ -308,8 +311,8 @@ def score_completeness() -> dict[str, Any]:
                             all_columns = list(sample_df.columns)
 
                         # Determine field categories based on schema
-                        required_fields, optional_fields, missing_fields = _get_field_categories(
-                            table_name, list(sample_df.columns)
+                        required_fields, optional_fields, missing_fields = (
+                            _get_field_categories(table_name, list(sample_df.columns))
                         )
 
                         for col in sample_df.columns:
@@ -319,9 +322,15 @@ def score_completeness() -> dict[str, Any]:
                             # Aggregate null rates across files (keep the higher rate for consistency)
                             if col in null_rates:
                                 existing = null_rates[col]["rate"]
-                                null_rates[col] = {"rate": max(existing, rate), "optional": is_optional}
+                                null_rates[col] = {
+                                    "rate": max(existing, rate),
+                                    "optional": is_optional,
+                                }
                             else:
-                                null_rates[col] = {"rate": rate, "optional": is_optional}
+                                null_rates[col] = {
+                                    "rate": rate,
+                                    "optional": is_optional,
+                                }
                 except Exception:
                     pass
 
@@ -335,7 +344,9 @@ def score_completeness() -> dict[str, Any]:
                 "primary_key": _PRIMARY_KEYS.get(table_name, "-"),
                 "null_rates": null_rates,
                 "columns": all_columns,
-                "fill_cmd": _FILL_CMD_MAP.get(table_name, "uv run analysis-v2 data staged"),
+                "fill_cmd": _FILL_CMD_MAP.get(
+                    table_name, "uv run analysis-v2 data staged"
+                ),
                 "cache_path": str(table_dir.relative_to(base)),
             }
 
@@ -347,8 +358,8 @@ def score_completeness() -> dict[str, Any]:
             try:
                 df = pd.read_parquet(f)
                 null_rates = {}
-                required_fields, optional_fields, missing_fields = _get_field_categories(
-                    table_name, list(df.columns)
+                required_fields, optional_fields, missing_fields = (
+                    _get_field_categories(table_name, list(df.columns))
                 )
                 for col in df.columns:
                     null_count = df[col].isna().sum()
@@ -364,7 +375,9 @@ def score_completeness() -> dict[str, Any]:
                     "primary_key": _PRIMARY_KEYS.get(table_name, "-"),
                     "min_date": None,
                     "max_date": None,
-                    "fill_cmd": _FILL_CMD_MAP.get(table_name, "uv run analysis-v2 data staged"),
+                    "fill_cmd": _FILL_CMD_MAP.get(
+                        table_name, "uv run analysis-v2 data staged"
+                    ),
                     "cache_path": str(f.relative_to(base)),
                 }
             except Exception:
@@ -388,14 +401,17 @@ def score_completeness() -> dict[str, Any]:
                         if not all_columns:
                             all_columns = list(df.columns)
                         if not null_rates:
-                            required_fields, optional_fields, missing_fields = _get_field_categories(
-                                table_name, list(df.columns)
+                            required_fields, optional_fields, missing_fields = (
+                                _get_field_categories(table_name, list(df.columns))
                             )
                             for col in df.columns:
                                 null_count = df[col].isna().sum()
                                 rate = round(null_count / len(df) * 100, 2)
                                 is_optional = col in optional_fields
-                                null_rates[col] = {"rate": rate, "optional": is_optional}
+                                null_rates[col] = {
+                                    "rate": rate,
+                                    "optional": is_optional,
+                                }
                 except Exception:
                     pass
             table_stats[table_name] = {
@@ -407,7 +423,9 @@ def score_completeness() -> dict[str, Any]:
                 "primary_key": _PRIMARY_KEYS.get(table_name, "-"),
                 "min_date": None,
                 "max_date": None,
-                "fill_cmd": _FILL_CMD_MAP.get(table_name, "uv run analysis-v2 data staged"),
+                "fill_cmd": _FILL_CMD_MAP.get(
+                    table_name, "uv run analysis-v2 data staged"
+                ),
                 "cache_path": str(table_dir.relative_to(base)),
             }
 
@@ -441,7 +459,9 @@ def score_completeness() -> dict[str, Any]:
                     if "symbol" in df.columns:
                         total_symbols.update(df["symbol"].dropna().unique())
                     if "report_date" in df.columns:
-                        dates = pd.to_datetime(df["report_date"], errors="coerce").dropna()
+                        dates = pd.to_datetime(
+                            df["report_date"], errors="coerce"
+                        ).dropna()
                         if len(dates):
                             d_min = dates.min()
                             d_max = dates.max()
@@ -452,8 +472,8 @@ def score_completeness() -> dict[str, Any]:
                     if not all_columns:
                         all_columns = list(df.columns)
                     if not null_rates:
-                        required_fields, optional_fields, missing_fields = _get_field_categories(
-                            table_name, list(df.columns)
+                        required_fields, optional_fields, missing_fields = (
+                            _get_field_categories(table_name, list(df.columns))
                         )
                         for col in df.columns:
                             null_count = df[col].isna().sum()
@@ -472,7 +492,9 @@ def score_completeness() -> dict[str, Any]:
                 "primary_key": _PRIMARY_KEYS.get(table_name, "-"),
                 "null_rates": null_rates,
                 "columns": all_columns,
-                "fill_cmd": _FILL_CMD_MAP.get(table_name, "uv run analysis-v2 data phase2 --batch 2"),
+                "fill_cmd": _FILL_CMD_MAP.get(
+                    table_name, "uv run analysis-v2 data phase2 --batch 2"
+                ),
                 "cache_path": str(table_dir.relative_to(base)),
             }
 
@@ -530,23 +552,7 @@ def score_accuracy(
     数据来源: 实时请求 API (akshare, eastmoney, tushare 等)
     原理: 同一只股票同一时期从多个数据源获取数据，验证字段值是否一致
     """
-    import os
-
-    _TOKEN_SOURCES = {
-        "tushare": "ANALYSIS_TUSHARE_TOKEN",
-        "lixinger": "ANALYSIS_LIXINGER_TOKEN",
-    }
-
-    def _has_token(s):
-        env_var = _TOKEN_SOURCES.get(s)
-        return env_var is None or bool(os.environ.get(env_var))
-
-    # Exclude baostock (login hangs in headless), lixinger/tushare (require tokens)
-    sources = [
-        s
-        for s in available_sources()
-        if s in ("eastmoney", "akshare", "tushare") and _has_token(s)
-    ]
+    sources = registry.get_qa_sources("stock_daily")
     if len(sources) < 2:
         return {"score": 0.5, "weight": 0.35, "error": "数据源不足，无法交叉比对"}
 
@@ -574,18 +580,20 @@ def score_accuracy(
         # Collect field-level discrepancies
         for d in summary.discrepancies:
             if not d.within_tolerance:  # Only collect actual failures
-                all_discrepancies.append({
-                    "symbol": d.symbol,
-                    "date": d.date,
-                    "field": d.field,
-                    "field_label": d.field_label,
-                    "source_a": d.source_a,
-                    "source_b": d.source_b,
-                    "value_a": d.value_a,
-                    "value_b": d.value_b,
-                    "abs_diff": d.abs_diff,
-                    "rel_diff": d.rel_diff,
-                })
+                all_discrepancies.append(
+                    {
+                        "symbol": d.symbol,
+                        "date": d.date,
+                        "field": d.field,
+                        "field_label": d.field_label,
+                        "source_a": d.source_a,
+                        "source_b": d.source_b,
+                        "value_a": d.value_a,
+                        "value_b": d.value_b,
+                        "abs_diff": d.abs_diff,
+                        "rel_diff": d.rel_diff,
+                    }
+                )
 
     score = total_passed / total_checks if total_checks else 0.0
     return {
@@ -744,18 +752,10 @@ def score_availability() -> dict[str, Any]:
     原理: 对每个数据源发送请求，成功响应计 1 分
     """
 
-    # Adaptors that need special tokens — skip if token is missing
-    _TOKEN_SOURCES = {
-        "tushare": "ANALYSIS_TUSHARE_TOKEN",
-        "lixinger": "ANALYSIS_LIXINGER_TOKEN",
-    }
-
-    # baostock login hangs, exclude from availability test
-    _HANGING_SOURCES = {"baostock"}
-
-    # Include all sources in availability test regardless of token,
-    # so we can track which ones fail.
-    sources = [s for s in available_sources() if s not in _HANGING_SOURCES]
+    # 用 registry 获取所有可用源（排除 hanging，但不排除缺 token 的——记录它们的失败）
+    sources = registry.get_all_sources(
+        available_only=True, exclude_hanging=True, exclude_missing_token=False
+    )
     if not sources:
         return {"score": 0.0, "weight": 0.10, "error": "无可用数据源"}
 
@@ -929,10 +929,16 @@ def generate_quality_report(
     lines.append("## 评分维度说明")
     lines.append("\n| 维度 | 含义 | 评分逻辑 | 数据来源 |")
     lines.append("|------|------|----------|----------|")
-    lines.append("| 完整性 | 本地存储了多少表、数据覆盖多广 | (覆盖表数/预期表数)×60% + (交易日数/252)×40% | 本地缓存 |")
+    lines.append(
+        "| 完整性 | 本地存储了多少表、数据覆盖多广 | (覆盖表数/预期表数)×60% + (交易日数/252)×40% | 本地缓存 |"
+    )
     lines.append("| 准确性 | 多源数据是否一致 | 通过项/总检查项 | 实时请求 |")
-    lines.append("| 时效性 | 数据有多新 | ≤2天=100%, 3-7天=80%, 8-30天=50%, 31-90天=20%, >90天=0% | 本地缓存 |")
-    lines.append("| 一致性 | 连续交易日涨跌是否异常 | 1 - (异常跳变数/总检查数)，涨跌幅>20%视为异常 | 本地缓存 |")
+    lines.append(
+        "| 时效性 | 数据有多新 | ≤2天=100%, 3-7天=80%, 8-30天=50%, 31-90天=20%, >90天=0% | 本地缓存 |"
+    )
+    lines.append(
+        "| 一致性 | 连续交易日涨跌是否异常 | 1 - (异常跳变数/总检查数)，涨跌幅>20%视为异常 | 本地缓存 |"
+    )
     lines.append("| 可用性 | 上游API是否可用 | 成功数/总数 | 实时请求 |")
 
     for key, _ in scorers:
@@ -961,8 +967,12 @@ def generate_quality_report(
                 lines.append(f"| {src_name} | {param_desc} | {status} |")
 
             lines.append("\n### 数据表覆盖 (本地缓存)")
-            lines.append("\n| 表名 | 类型 | 记录数 | 行数 | 字段列表 | 主键 | 时间范围 | 缓存路径 | 补充命令 |")
-            lines.append("|------|------|--------|------|----------|------|----------|----------|----------|")
+            lines.append(
+                "\n| 表名 | 类型 | 记录数 | 行数 | 字段列表 | 主键 | 时间范围 | 缓存路径 | 补充命令 |"
+            )
+            lines.append(
+                "|------|------|--------|------|----------|------|----------|----------|----------|"
+            )
             for tname, tinfo in r.get("tables", {}).items():
                 t = tinfo.get("type", "")
                 fill_cmd = tinfo.get("fill_cmd", "data staged")
@@ -984,7 +994,9 @@ def generate_quality_report(
                         f"| {tname} | {t} | {record_count} | {rows:,} | {cols_str} | {pk} | {time_range} | `{cache_path}` | `{fill_cmd}` |"
                     )
                 elif t == "meta":
-                    lines.append(f"| {tname} | {t} | - | {rows:,} | {cols_str} | {pk} | - | `{cache_path}` | `{fill_cmd}` |")
+                    lines.append(
+                        f"| {tname} | {t} | - | {rows:,} | {cols_str} | {pk} | - | `{cache_path}` | `{fill_cmd}` |"
+                    )
                 elif t == "quarterly":
                     lines.append(
                         f"| {tname} | {t} | {record_count} 期 | {rows:,} | {cols_str} | {pk} | {time_range} | `{cache_path}` | `{fill_cmd}` |"
@@ -1006,7 +1018,9 @@ def generate_quality_report(
                     sorted_nulls = []
                     for col, info in null_rates.items():
                         if isinstance(info, dict):
-                            sorted_nulls.append((col, info["rate"], info.get("optional", False)))
+                            sorted_nulls.append(
+                                (col, info["rate"], info.get("optional", False))
+                            )
                         else:
                             sorted_nulls.append((col, info, False))
                     sorted_nulls.sort(key=lambda x: x[1], reverse=True)
@@ -1046,14 +1060,27 @@ def generate_quality_report(
                 lines.append("\n**不同步字段统计** (按差异次数排序):")
                 lines.append("\n| 字段 | 中文名 | 差异次数 |")
                 lines.append("|------|--------|----------|")
-                for field_name, count in sorted(field_counts.items(), key=lambda x: -x[1]):
+                for field_name, count in sorted(
+                    field_counts.items(), key=lambda x: -x[1]
+                ):
                     # Try to get field label from discrepancies
-                    label = next((d["field_label"] for d in discrepancies if d["field"] == field_name), field_name)
+                    label = next(
+                        (
+                            d["field_label"]
+                            for d in discrepancies
+                            if d["field"] == field_name
+                        ),
+                        field_name,
+                    )
                     lines.append(f"| {field_name} | {label} | {count} |")
 
                 lines.append("\n### 详细差异记录")
-                lines.append("\n| 股票 | 日期 | 字段 | 数据源A | 数据源B | 值A | 值B | 绝对差 | 相对差 |")
-                lines.append("|------|------|------|--------|--------|-----|-----|--------|--------|")
+                lines.append(
+                    "\n| 股票 | 日期 | 字段 | 数据源A | 数据源B | 值A | 值B | 绝对差 | 相对差 |"
+                )
+                lines.append(
+                    "|------|------|------|--------|--------|-----|-----|--------|--------|"
+                )
                 for d in discrepancies[:50]:  # Limit to 50 rows
                     lines.append(
                         f"| {d['symbol']} | {d['date']} | {d['field']} | "
@@ -1115,7 +1142,9 @@ def generate_quality_report(
 
         elif key == "availability":
             lines.append("\n**评分公式**: 成功响应数 / 总数据源数")
-            lines.append("\n**测试方法**: 对每个数据源发送 `get_stock_daily` 请求，20秒超时")
+            lines.append(
+                "\n**测试方法**: 对每个数据源发送 `get_stock_daily` 请求，20秒超时"
+            )
             lines.append(f"\n- 数据源: {r.get('success', 0)}/{r.get('total', 0)} 可用")
             lines.append(f"- 平均响应时间: {r.get('avg_response_time', 0):.3f}s")
             lines.append("\n| 数据源 | 状态 | 响应时间 |")

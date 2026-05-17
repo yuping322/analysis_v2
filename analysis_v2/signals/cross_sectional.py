@@ -16,7 +16,7 @@ from datetime import datetime, timedelta
 
 import pandas as pd
 
-from ..core.utils import safe_divide
+from ..core.utils import normalize_date_str, safe_divide
 from .base import SignalBase
 
 logger = logging.getLogger(__name__)
@@ -25,14 +25,6 @@ logger = logging.getLogger(__name__)
 _EMPTY_SIGNAL = pd.DataFrame(
     columns=["date", "type", "direction", "strength", "metadata"]
 )
-
-
-def _normalize_date(date: str | None) -> str:
-    if date is None:
-        return datetime.now().strftime("%Y-%m-%d")
-    if "-" not in date:
-        return f"{date[:4]}-{date[4:6]}-{date[6:8]}"
-    return date
 
 
 class IndustryMomentumSignal(SignalBase):
@@ -55,7 +47,7 @@ class IndustryMomentumSignal(SignalBase):
         symbol: str,
         end_date: str | None = None,
     ) -> pd.DataFrame:
-        end_date = _normalize_date(end_date)
+        end_date = normalize_date_str(end_date) or datetime.now().strftime("%Y-%m-%d")
         try:
             end_dt = datetime.strptime(end_date, "%Y-%m-%d")
             start_dt = end_dt - timedelta(days=int(self.window * 1.5))
@@ -144,7 +136,7 @@ class SectorRelativeSignal(SignalBase):
         symbol: str,
         end_date: str | None = None,
     ) -> pd.DataFrame:
-        end_date = _normalize_date(end_date)
+        end_date = normalize_date_str(end_date) or datetime.now().strftime("%Y-%m-%d")
         try:
             end_dt = datetime.strptime(end_date, "%Y-%m-%d")
             start_dt = end_dt - timedelta(days=int(self.window * 1.5))
@@ -235,7 +227,7 @@ class LimitUpDownSignal(SignalBase):
         symbol: str,
         end_date: str | None = None,
     ) -> pd.DataFrame:
-        end_date = _normalize_date(end_date)
+        end_date = normalize_date_str(end_date) or datetime.now().strftime("%Y-%m-%d")
         try:
             up_pool_df = self.data_source.get_limit_up_pool(end_date)
             down_pool_df = self.data_source.get_limit_down_pool(end_date)
@@ -341,7 +333,7 @@ class NorthFlowSignal(SignalBase):
         symbol: str,
         end_date: str | None = None,
     ) -> pd.DataFrame:
-        end_date = _normalize_date(end_date)
+        end_date = normalize_date_str(end_date) or datetime.now().strftime("%Y-%m-%d")
         try:
             end_dt = datetime.strptime(end_date, "%Y-%m-%d")
             start_dt = end_dt - timedelta(days=40)
@@ -425,7 +417,7 @@ class InstitutionalFlowSignal(SignalBase):
         symbol: str,
         end_date: str | None = None,
     ) -> pd.DataFrame:
-        end_date = _normalize_date(end_date)
+        end_date = normalize_date_str(end_date) or datetime.now().strftime("%Y-%m-%d")
         try:
             end_dt = datetime.strptime(end_date, "%Y-%m-%d")
             start_dt = end_dt - timedelta(days=90)

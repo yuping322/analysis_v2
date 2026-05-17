@@ -44,7 +44,7 @@ class TushareDataSource(AbstractDataSource):
 
             self._ts = ts
             ts.set_token(self._token)
-            self._pro = ts.pro_api()
+            self._pro = ts.pro_api(timeout=30)
         except ImportError:
             raise RuntimeError("tushare 未安装。运行: pip install tushare")
 
@@ -2578,34 +2578,58 @@ class TushareDataSource(AbstractDataSource):
     # 新闻与事件数据 (NewsEventMixin) — 需要单独权限
     # ══════════════════════════════════════════════════════════════
 
-    def get_stock_news(self, symbol: str, start_date: str | None = None,
-                       end_date: str | None = None, limit: int = 100) -> pd.DataFrame:
+    def get_stock_news(
+        self,
+        symbol: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        limit: int = 100,
+    ) -> pd.DataFrame:
         logger.warning("get_stock_news not available in Tushare Pro; use AKShare")
         return pd.DataFrame()
 
-    def get_news_flash(self, start_date: str | None = None,
-                       end_date: str | None = None,
-                       sources: list[str] | None = None) -> pd.DataFrame:
+    def get_news_flash(
+        self,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        sources: list[str] | None = None,
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             src = sources[0] if sources and len(sources) > 0 else "sina"
             ts_src_map = {
-                "sina": "sina", "wallstreetcn": "wallstreetcn", "cls": "cls",
-                "eastmoney": "eastmoney", "10jqka": "10jqka",
-                "yuncaijing": "yuncaijing", "fenghuang": "fenghuang",
-                "jinrongjie": "jinrongjie", "yicai": "yicai",
+                "sina": "sina",
+                "wallstreetcn": "wallstreetcn",
+                "cls": "cls",
+                "eastmoney": "eastmoney",
+                "10jqka": "10jqka",
+                "yuncaijing": "yuncaijing",
+                "fenghuang": "fenghuang",
+                "jinrongjie": "jinrongjie",
+                "yicai": "yicai",
             }
             api_src = ts_src_map.get(src, src)
             if start_date and end_date:
-                df = self._pro.news(src=api_src, start_date=start_date, end_date=end_date)
+                df = self._pro.news(
+                    src=api_src, start_date=start_date, end_date=end_date
+                )
             else:
                 df = self._pro.news(src=api_src)
             if df is None or df.empty:
                 return pd.DataFrame()
-            col_map = {"datetime": "pub_time", "content": "content", "title": "title", "channels": "source_id"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            col_map = {
+                "datetime": "pub_time",
+                "content": "content",
+                "title": "title",
+                "channels": "source_id",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "pub_time" in df.columns:
-                df["pub_date"] = pd.to_datetime(df["pub_time"], errors="coerce").dt.normalize()
+                df["pub_date"] = pd.to_datetime(
+                    df["pub_time"], errors="coerce"
+                ).dt.normalize()
             if "title" not in df.columns and "content" in df.columns:
                 df["title"] = df["content"].str[:80]
             df["source_id"] = api_src
@@ -2614,10 +2638,13 @@ class TushareDataSource(AbstractDataSource):
             logger.warning(f"get_news_flash (tushare): {e}")
             return pd.DataFrame()
 
-    def get_analyst_report(self, symbol: str | None = None,
-                           start_date: str | None = None,
-                           end_date: str | None = None,
-                           limit: int = 100) -> pd.DataFrame:
+    def get_analyst_report(
+        self,
+        symbol: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        limit: int = 100,
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             params = {}
@@ -2631,12 +2658,19 @@ class TushareDataSource(AbstractDataSource):
             if df is None or df.empty:
                 return pd.DataFrame()
             col_map = {
-                "trade_date": "pub_date", "title": "title", "abstr": "title",
-                "report_type": "report_type", "author": "author",
-                "name": "name", "ts_code": "symbol",
-                "inst_csname": "broker", "url": "url",
+                "trade_date": "pub_date",
+                "title": "title",
+                "abstr": "title",
+                "report_type": "report_type",
+                "author": "author",
+                "name": "name",
+                "ts_code": "symbol",
+                "inst_csname": "broker",
+                "url": "url",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "pub_date" in df.columns:
                 df["pub_date"] = pd.to_datetime(df["pub_date"], errors="coerce")
             return df.head(limit)
@@ -2644,14 +2678,18 @@ class TushareDataSource(AbstractDataSource):
             logger.warning(f"get_analyst_report (tushare): {e}")
             return pd.DataFrame()
 
-    def get_insider_trade(self, symbol: str | None = None,
-                          start_date: str | None = None,
-                          end_date: str | None = None) -> pd.DataFrame:
+    def get_insider_trade(
+        self,
+        symbol: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
         logger.warning("get_insider_trade not available in Tushare Pro; use AKShare")
         return pd.DataFrame()
 
-    def get_major_contract(self, start_date: str | None = None,
-                           end_date: str | None = None) -> pd.DataFrame:
+    def get_major_contract(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         logger.warning("get_major_contract not available in Tushare Pro; use AKShare")
         return pd.DataFrame()
 
@@ -2663,10 +2701,14 @@ class TushareDataSource(AbstractDataSource):
             try:
                 df_sh = self._pro.irm_qa_sh(ts_code=sym)
                 if df_sh is not None and not df_sh.empty:
-                    df_sh = df_sh.rename(columns={
-                        "ts_code": "symbol", "q": "question", "a": "answer",
-                        "pub_time": "q_date",
-                    })
+                    df_sh = df_sh.rename(
+                        columns={
+                            "ts_code": "symbol",
+                            "q": "question",
+                            "a": "answer",
+                            "pub_time": "q_date",
+                        }
+                    )
                     df_sh["source"] = "sse"
                     frames.append(df_sh)
             except Exception:
@@ -2674,10 +2716,14 @@ class TushareDataSource(AbstractDataSource):
             try:
                 df_sz = self._pro.irm_qa_sz(ts_code=sym)
                 if df_sz is not None and not df_sz.empty:
-                    df_sz = df_sz.rename(columns={
-                        "ts_code": "symbol", "q": "question", "a": "answer",
-                        "pub_time": "q_date",
-                    })
+                    df_sz = df_sz.rename(
+                        columns={
+                            "ts_code": "symbol",
+                            "q": "question",
+                            "a": "answer",
+                            "pub_time": "q_date",
+                        }
+                    )
                     df_sz["source"] = "szse"
                     frames.append(df_sz)
             except Exception:
@@ -2696,11 +2742,14 @@ class TushareDataSource(AbstractDataSource):
         logger.warning("get_stock_hot_rank not available in Tushare Pro; use AKShare")
         return pd.DataFrame()
 
-    def get_stock_announcement(self, symbol: str | None = None,
-                               category: str | None = None,
-                               start_date: str | None = None,
-                               end_date: str | None = None,
-                               limit: int = 500) -> pd.DataFrame:
+    def get_stock_announcement(
+        self,
+        symbol: str | None = None,
+        category: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        limit: int = 500,
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             params = {}
@@ -2714,12 +2763,19 @@ class TushareDataSource(AbstractDataSource):
             if df is None or df.empty:
                 return pd.DataFrame()
             col_map = {
-                "ts_code": "symbol", "name": "name", "title": "title",
-                "ann_date": "announce_date", "url": "url",
+                "ts_code": "symbol",
+                "name": "name",
+                "title": "title",
+                "ann_date": "announce_date",
+                "url": "url",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "announce_date" in df.columns:
-                df["announce_date"] = pd.to_datetime(df["announce_date"], errors="coerce")
+                df["announce_date"] = pd.to_datetime(
+                    df["announce_date"], errors="coerce"
+                )
             if category and "category" not in df.columns:
                 pass
             return df.head(limit)
@@ -2727,8 +2783,9 @@ class TushareDataSource(AbstractDataSource):
             logger.warning(f"get_stock_announcement (tushare): {e}")
             return pd.DataFrame()
 
-    def get_eco_calendar(self, date: str | None = None,
-                         country: str | None = None) -> pd.DataFrame:
+    def get_eco_calendar(
+        self, date: str | None = None, country: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             params = {}
@@ -2740,12 +2797,18 @@ class TushareDataSource(AbstractDataSource):
             if df is None or df.empty:
                 return pd.DataFrame()
             col_map = {
-                "date": "date", "time": "time", "currency": "currency",
-                "country": "country", "event": "event",
-                "value": "value", "pre_value": "pre_value",
+                "date": "date",
+                "time": "time",
+                "currency": "currency",
+                "country": "country",
+                "event": "event",
+                "value": "value",
+                "pre_value": "pre_value",
                 "fore_value": "fore_value",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" in df.columns:
                 df["date"] = pd.to_datetime(df["date"], errors="coerce")
             for col in ["value", "pre_value", "fore_value"]:
@@ -2756,8 +2819,9 @@ class TushareDataSource(AbstractDataSource):
             logger.warning(f"get_eco_calendar (tushare): {e}")
             return pd.DataFrame()
 
-    def get_policy_news(self, start_date: str | None = None,
-                        end_date: str | None = None) -> pd.DataFrame:
+    def get_policy_news(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             params = {}
@@ -2769,25 +2833,38 @@ class TushareDataSource(AbstractDataSource):
             if df is None or df.empty:
                 return pd.DataFrame()
             col_map = {
-                "pubtime": "pub_date", "title": "title", "url": "url",
-                "puborg": "org", "ptype": "ptype",
+                "pubtime": "pub_date",
+                "title": "title",
+                "url": "url",
+                "puborg": "org",
+                "ptype": "ptype",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "pub_date" in df.columns:
-                df["pub_date"] = pd.to_datetime(df["pub_date"], errors="coerce").dt.normalize()
+                df["pub_date"] = pd.to_datetime(
+                    df["pub_date"], errors="coerce"
+                ).dt.normalize()
             return df
         except Exception as e:
             logger.warning(f"get_policy_news (tushare): {e}")
             return pd.DataFrame()
 
-    def get_news_sentiment_daily(self, symbol: str | None = None,
-                                  start_date: str | None = None,
-                                  end_date: str | None = None) -> pd.DataFrame:
-        logger.warning("get_news_sentiment_daily not available in Tushare; read from parquet")
+    def get_news_sentiment_daily(
+        self,
+        symbol: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
+        logger.warning(
+            "get_news_sentiment_daily not available in Tushare; read from parquet"
+        )
         return pd.DataFrame()
 
-    def get_realtime_news(self, sources: list[str] | None = None,
-                          limit_per_source: int = 20) -> pd.DataFrame:
+    def get_realtime_news(
+        self, sources: list[str] | None = None, limit_per_source: int = 20
+    ) -> pd.DataFrame:
         logger.warning("get_realtime_news not available in Tushare; use NewsNow")
         return pd.DataFrame()
 

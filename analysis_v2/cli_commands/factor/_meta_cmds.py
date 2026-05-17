@@ -99,7 +99,8 @@ def _cmd_cache(args: argparse.Namespace) -> int:
                 _print_table(df)
             return 0
 
-        symbols = [s.strip() for s in args.symbols.split(",")] if args.symbols else None
+        from analysis_v2.core.field_mapping import normalize_symbol
+        symbols = [normalize_symbol(s.strip()) for s in args.symbols.split(",")] if args.symbols else None
         factors = [f.strip() for f in args.factors.split(",")] if args.factors else None
         if args.date:
             result = read_cached_factors(args.date, symbols=symbols, factors=factors)
@@ -143,7 +144,8 @@ def _cmd_series(args: argparse.Namespace) -> int:
 
 
 def _cmd_api(args: argparse.Namespace) -> int:
-    symbols = [s.strip() for s in args.symbols.split(",")]
+    from analysis_v2.core.field_mapping import normalize_symbol
+    symbols = [normalize_symbol(s.strip()) for s in args.symbols.split(",")]
     factors = [f.strip() for f in args.factors.split(",")]
     if not symbols or not factors:
         print("Error: --symbols and --factors required")

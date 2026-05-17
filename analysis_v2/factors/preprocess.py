@@ -290,6 +290,78 @@ def standardize_cross_section(
     return df.apply(_standardize, axis=axis)
 
 
+# ── Long-format Panel 级别预处理（MultiIndex(date,symbol) + factor columns） ──
+
+
+def winsorize_panel(
+    panel: pd.DataFrame,
+    factor_cols: list[str],
+    n: float = 3.0,
+) -> pd.DataFrame:
+    """对长格式 Panel (MultiIndex(date,symbol)) 的 factor 列做逐日期 MAD 缩尾
+
+    Parameters
+    ----------
+    panel : pd.DataFrame
+        MultiIndex(date, symbol) + factor columns.
+    factor_cols : list[str]
+        需要处理的因子列名.
+    n : float, default 3.0
+        MAD multiplier.
+
+    Returns
+    -------
+    pd.DataFrame
+    """
+    for col in factor_cols:
+        if col not in panel.columns:
+            continue
+
+        def _clip(s: pd.Series) -> pd.Series:
+            med = s.median()
+            mad = (s - med).abs().median()
+            if mad < 1e-12:
+                return s
+            upper = med + n * mad * 1.4826
+            lower = med - n * mad * 1.4826
+            return s.clip(lower, upper)
+
+        panel[col] = panel.groupby("date")[col].transform(_clip)
+    return panel
+
+
+def standardize_panel(
+    panel: pd.DataFrame,
+    factor_cols: list[str],
+) -> pd.DataFrame:
+    """对长格式 Panel (MultiIndex(date,symbol)) 的 factor 列做逐日期 z-score
+
+    Parameters
+    ----------
+    panel : pd.DataFrame
+        MultiIndex(date, symbol) + factor columns.
+    factor_cols : list[str]
+        需要处理的因子列名.
+
+    Returns
+    -------
+    pd.DataFrame
+    """
+    for col in factor_cols:
+        if col not in panel.columns:
+            continue
+
+        def _zscore(s: pd.Series) -> pd.Series:
+            m = s.mean()
+            st = s.std()
+            if st < 1e-12:
+                return pd.Series(0.0, index=s.index)
+            return (s - m) / st
+
+        panel[col] = panel.groupby("date")[col].transform(_zscore)
+    return panel
+
+
 def neutralize_cross_section(
     factor_df: pd.DataFrame,
     industry_series: pd.Series,
@@ -446,6 +518,23 @@ class Preprocessor:
         """Cross-sectional rank"""
         return cross_sectional_rank(df)
 
+    @staticmethod
+    def winsorize_panel(
+        panel: pd.DataFrame,
+        factor_cols: list[str],
+        n: float = 3.0,
+    ) -> pd.DataFrame:
+        """Panel winsorization (MultiIndex format)"""
+        return winsorize_panel(panel, factor_cols, n=n)
+
+    @staticmethod
+    def standardize_panel(
+        panel: pd.DataFrame,
+        factor_cols: list[str],
+    ) -> pd.DataFrame:
+        """Panel standardization (MultiIndex format)"""
+        return standardize_panel(panel, factor_cols)
+
 
 # ── 向后兼容的别名 ────────────────────────────────────────────────
 
@@ -568,8 +657,10 @@ __all__ = [
     "neutralize_series",
     "standardize_alias",
     "standardize_cross_section",
+    "standardize_panel",
     "standardize_series",
     "winsorize_cross_section",
     "winsorize_med",
+    "winsorize_panel",
     "winsorize_series",
 ]

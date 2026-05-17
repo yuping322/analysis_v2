@@ -94,9 +94,11 @@ def build_explore_panel(
         c for c in panel.columns if c not in {"date", "symbol", "returns"}
     ]
     if winsorize:
-        _winsorize_panel(panel, all_factor_cols)
+        from analysis_v2.factors.preprocess import winsorize_panel as _pan_ws
+        _pan_ws(panel, all_factor_cols)
     if standardize:
-        _standardize_panel(panel, all_factor_cols)
+        from analysis_v2.factors.preprocess import standardize_panel as _pan_zs
+        _pan_zs(panel, all_factor_cols)
 
     # ── Step 5: Add forward returns ───────────────────────────────────
     panel = _add_forward_returns(
@@ -315,44 +317,8 @@ def _limit_symbols(panel: pd.DataFrame, max_symbols: int) -> pd.DataFrame:
     return panel
 
 
-def _winsorize_panel(panel: pd.DataFrame, factor_cols: list[str]) -> None:
-    """Cross-sectional winsorization (MAD-based, 3-sigma). Modifies panel in-place.
-
-    Uses groupby.transform for C-accelerated per-date operations — 100x+ faster
-    than manual MultiIndex assignment for large column counts.
-    """
-    cols = [c for c in factor_cols if c in panel.columns]
-    if not cols:
-        return
-    for col in cols:
-
-        def _clip(series: pd.Series) -> pd.Series:
-            med = series.median()
-            mad = (series - med).abs().median()
-            if mad < 1e-12:
-                return series
-            upper = med + 3.0 * mad * 1.4826
-            lower = med - 3.0 * mad * 1.4826
-            return series.clip(lower, upper)
-
-        panel[col] = panel.groupby("date")[col].transform(_clip)
-
-
-def _standardize_panel(panel: pd.DataFrame, factor_cols: list[str]) -> None:
-    """Cross-sectional z-score standardization. Modifies panel in-place."""
-    cols = [c for c in factor_cols if c in panel.columns]
-    if not cols:
-        return
-    for col in cols:
-
-        def _zscore(series: pd.Series) -> pd.Series:
-            mean = series.mean()
-            std = series.std()
-            if std < 1e-12:
-                return pd.Series(0.0, index=series.index)
-            return (series - mean) / std
-
-        panel[col] = panel.groupby("date")[col].transform(_zscore)
+# _winsorize_panel / _standardize_panel migrated to
+# analysis_v2.factors.preprocess.winsorize_panel / standardize_panel
 
 
 def _add_forward_returns(
@@ -634,9 +600,11 @@ def build_ml_explore_panel(
         c for c in panel.columns if c not in {"date", "symbol", "returns"}
     ]
     if winsorize:
-        _winsorize_panel(panel, all_factor_cols)
+        from analysis_v2.factors.preprocess import winsorize_panel as _pan_ws
+        _pan_ws(panel, all_factor_cols)
     if standardize:
-        _standardize_panel(panel, all_factor_cols)
+        from analysis_v2.factors.preprocess import standardize_panel as _pan_zs
+        _pan_zs(panel, all_factor_cols)
 
     # ── Step 9: Final cleanup ────────────────────────────────────────────
     panel = panel.drop(columns=["pchg"], errors="ignore")

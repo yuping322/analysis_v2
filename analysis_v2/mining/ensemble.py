@@ -39,6 +39,7 @@ def build_panel(start: str, end: str, symbols: int = 500) -> pd.DataFrame:
     )
 
 
+from analysis_v2.core.transform import SAFE_EXPR_FUNCS
 from analysis_v2.factors.expression.evaluator import is_safe
 
 
@@ -50,15 +51,7 @@ def compute_expr(transform: str | None, factor: str, panel: pd.DataFrame) -> pd.
         return pd.Series(np.nan, index=panel.index)
 
     safe = {c: panel[c] for c in panel.columns}
-    safe.update(
-        {
-            "log": lambda x: np.log(x.abs().clip(lower=1e-12)),
-            "sqrt": lambda x: np.sqrt(x.clip(lower=0)),
-            "abs": np.abs,
-            "rank": lambda x: x.rank(pct=True),
-            "zscore": lambda x: (x - x.mean()) / (x.std() + 1e-12),
-        }
-    )
+    safe.update(SAFE_EXPR_FUNCS)
     try:
         r = eval(expr, {"__builtins__": {}}, safe)
         return (
