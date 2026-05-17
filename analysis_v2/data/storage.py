@@ -258,6 +258,16 @@ class StorageDataSource(AbstractDataSource):
                 "amount",
                 "adjust",
             ]
+            # 字段别名映射（与 _FIELD_ALIASES 一致，避免循环导入）
+            _alias_map = {
+                "ts_code": "symbol",
+                "trade_date": "date",
+                "sec_code": "symbol",
+                "vol": "volume",
+                "pct_chg": "change_pct",
+                "prev_close": "pre_close",
+                "turnover": "turnover_rate",
+            }
             valid_syms = _symbol_variants(sym)
             segs = []
             for pf in parq:
@@ -268,6 +278,16 @@ class StorageDataSource(AbstractDataSource):
                         seg = pd.read_parquet(pf)
                     except Exception:
                         continue
+                    # 处理 schema 漂移：列名别名映射
+                    seg.columns = seg.columns.str.lower().str.strip()
+                    for _src, _tgt in _alias_map.items():
+                        if _src not in seg.columns:
+                            continue
+                        if _tgt in seg.columns:
+                            seg[_tgt] = seg[_tgt].fillna(seg[_src])
+                        else:
+                            seg = seg.rename(columns={_src: _tgt})
+                        seg = seg.drop(columns=[_src], errors="ignore")
                     if "date" not in seg.columns:
                         seg["date"] = pd.to_datetime(dt)
                 if sym_col not in seg.columns:

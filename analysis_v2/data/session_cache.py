@@ -263,11 +263,19 @@ class SessionDataSource:
             )
             # 回退：从底层数据源逐指数加载并拼装缓存
             # A-share 常见基准指数
-            index_codes = ["000300.SH", "000905.SH", "000016.SH", "000688.SH", "399001.SZ"]
+            index_codes = [
+                "000300.SH",
+                "000905.SH",
+                "000016.SH",
+                "000688.SH",
+                "399001.SZ",
+            ]
             fallback_dfs = []
             for ic in index_codes:
                 try:
-                    idf = self._ds.get_index_daily(ic, start_date=lookback_start, end_date=end_date)
+                    idf = self._ds.get_index_daily(
+                        ic, start_date=lookback_start, end_date=end_date
+                    )
                     if idf is not None and not idf.empty and "close" in idf.columns:
                         idf = idf[["close"]].copy()
                         idf["index_code"] = ic.lower()
@@ -644,14 +652,15 @@ class SessionDataSource:
         线程安全：使用 _batch_lock + threading.Event 确保只有一个线程
         执行 batch 加载，其余线程等待完成后直接从缓存读取。
         """
-        # 无锁 double-check：可能在等待锁期间另一个线程已加载完成
         cache_dict = self._raw_cache.get(raw_table, {})
         cached = cache_dict.get(str(symbol).lower())
         if cached is not None:
             return _slice_by_date(cached, start_date, end_date)
 
+        should_load = False
+        load_event = None
+
         with self._batch_lock:
-            # lock 内 double-check：另一个线程已加载完成
             cache_dict = self._raw_cache.get(raw_table, {})
             cached = cache_dict.get(str(symbol).lower())
             if cached is not None:
@@ -659,23 +668,19 @@ class SessionDataSource:
 
             load_event = self._batch_loading_events.get(raw_table)
             if load_event is None:
-                # 当前线程作为 designated loader
                 load_event = threading.Event()
                 self._batch_loading_events[raw_table] = load_event
-            elif not load_event.is_set():
-                # 已有 designated loader，等待其完成
-                self._batch_lock.release()
-                try:
-                    load_event.wait()
-                finally:
-                    self._batch_lock.acquire()
-                cache_dict = self._raw_cache.get(raw_table, {})
-                return _slice_by_date(
-                    cache_dict.get(str(symbol).lower()), start_date, end_date
-                )
-            # else: load_event.is_set() → 已加载完成，继续执行后续读取
+                should_load = True
 
-        # 第一个触发此路径的线程是 designated loader
+        if not should_load:
+            if load_event is not None:
+                load_event.wait()
+            cache_dict = self._raw_cache.get(raw_table, {})
+            return _slice_by_date(
+                cache_dict.get(str(symbol).lower()), start_date, end_date
+            )
+
+        # 当前线程是 designated loader
         cache_dict = self._raw_cache.setdefault(raw_table, {})
         table_info = self._table_info.get(raw_table)
         if table_info is None:
@@ -903,14 +908,15 @@ class SessionDataSource:
 
     def _batch_load_financial_table(self, raw_table, symbol_key):
         """批量加载单张财务表（首次 miss 时触发）。"""
-        # 无锁 double-check：可能在等待锁期间另一个线程已加载完成
         cache_dict = self._raw_cache.get(raw_table, {})
         cached = cache_dict.get(symbol_key)
         if cached is not None:
             return cached
 
+        should_load = False
+        load_event = None
+
         with self._batch_lock:
-            # lock 内 double-check：另一个线程已加载完成
             cache_dict = self._raw_cache.get(raw_table, {})
             cached = cache_dict.get(symbol_key)
             if cached is not None:
@@ -920,21 +926,19 @@ class SessionDataSource:
             if load_event is None:
                 load_event = threading.Event()
                 self._batch_loading_events[raw_table] = load_event
-            elif not load_event.is_set():
-                # 已有 designated loader，等待其完成
-                self._batch_lock.release()
-                try:
-                    load_event.wait()
-                finally:
-                    self._batch_lock.acquire()
-                return self._raw_cache.get(raw_table, {}).get(symbol_key)
-            # else: load_event.is_set() → 已加载完成，继续执行后续读取
+                should_load = True
 
+        if not should_load:
+            if load_event is not None:
+                load_event.wait()
+            return self._raw_cache.get(raw_table, {}).get(symbol_key)
+
+        # 当前线程是 designated loader
         cache_dict = self._raw_cache.setdefault(raw_table, {})
         table_info = self._table_info.get(raw_table)
         if table_info is None:
             load_event.set()
-            return None
+            return pd.DataFrame()
 
         uncached = [s for s in self._symbols if s not in cache_dict]
         if not uncached:

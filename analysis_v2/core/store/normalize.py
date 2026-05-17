@@ -185,6 +185,7 @@ def compat_after_read(
     处理步骤：
     1. 清理索引残留
     2. 列名小写化
+    2b. 字段别名统一（不同数据源别名 → canonical，含 union 共存合并）
     3. symbol 列标准化
     4. 日期列归一化
     5. int->float 兼容（按 schema 还原类型）
@@ -214,6 +215,17 @@ def compat_after_read(
     # 2a. 去重小写化后重复的列名，保留首个
     if result.columns.duplicated().any():
         result = result.loc[:, ~result.columns.duplicated(keep="first")]
+
+    # 2b. 不同数据源列别名 → canonical（额外处理 union_by_name 的列共存）
+    for src, tgt in _FIELD_ALIASES.items():
+        if src not in result.columns:
+            continue
+        if tgt in result.columns:
+            # 两个列都存在：合并（src 填补 tgt 的空缺）
+            result[tgt] = result[tgt].fillna(result[src])
+        else:
+            result = result.rename(columns={src: tgt})
+        result = result.drop(columns=[src], errors="ignore")
 
     # 3. symbol 列标准化
     result = _normalize_symbol_column(result)

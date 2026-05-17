@@ -90,7 +90,9 @@ def _run_background(config: BatchConfig) -> BatchResult:
     return result
 
 
-def _run_impl(config: BatchConfig, result: BatchResult, start_time: float | None = None) -> None:
+def _run_impl(
+    config: BatchConfig, result: BatchResult, start_time: float | None = None
+) -> None:
     if start_time is None:
         start_time = time.time()
     """流水线内部实现。"""
@@ -110,7 +112,10 @@ def _run_impl(config: BatchConfig, result: BatchResult, start_time: float | None
         if resolved_start != config.start_date or resolved_end != config.end_date:
             logger.info(
                 "No trading dates in %s ~ %s, fallback to %s ~ %s",
-                config.start_date, config.end_date, resolved_start, resolved_end,
+                config.start_date,
+                config.end_date,
+                resolved_start,
+                resolved_end,
             )
             config.start_date = resolved_start
             config.end_date = resolved_end
@@ -727,7 +732,6 @@ def _submit_isolated(
     return future
 
 
-
 def _merge_results(
     results: dict[str, pd.DataFrame],
     date: str,
@@ -810,7 +814,9 @@ def _phase3_raw_and_expr(
     current_ds = DataSourceContext.get_data_source()
     if not isinstance(current_ds, SessionDataSource):
         session_ds = SessionDataSource(
-            StorageDataSource(), config.symbols, end_date=dates[-1],
+            StorageDataSource(),
+            config.symbols,
+            end_date=dates[-1],
         )
         DataSourceContext.set_data_source(session_ds)
     # ──────────────────────────────────────────────────────
@@ -1209,6 +1215,22 @@ def _get_peak_memory_mb() -> float:
         return 0.0
 
 
+def _write_audit_log(event_type: str, data: dict) -> None:
+    """写入审计日志到 TEMP_AUDIT_DIR。"""
+    import json
+    from datetime import datetime
+
+    try:
+        _audit_dir = TEMP_AUDIT_DIR
+        _audit_dir.mkdir(parents=True, exist_ok=True)
+        log_file = _audit_dir / f"pipeline_{datetime.now().strftime('%Y%m%d')}.jsonl"
+        record = {"ts": datetime.now().isoformat(), "event": event_type, **data}
+        with open(log_file, "a") as f:
+            f.write(json.dumps(record, ensure_ascii=False) + "\n")
+    except Exception:
+        pass
+
+
 # ═══════════════════════════════════════════════════════════════
 # 运维检测: NaN 列 / 损坏 parquet / 别名消歧
 # ═══════════════════════════════════════════════════════════════
@@ -1273,17 +1295,29 @@ def _get_existing_cols(
     seen_corrupted = False
     for parquet_file in _glob.glob(os.path.join(date_dir, "*.parquet")):
         try:
-            schema = pq.read_schema(parquet_file)
-            cols = set(schema.names) - {"date", "symbol"}
+            pf = pq.ParquetFile(parquet_file)
+            cols = set(pf.schema_arrow.names) - {"date", "symbol"}
+            # 数据完整性校验：尝试读取第一个 column chunk
+            if pf.metadata.num_row_groups > 0:
+                pf.read_row_group(0, columns=list(cols)[:1] if cols else None)
         except FileNotFoundError:
             continue
         except Exception as e:
-            # 损坏 parquet → 重命名
+            # 损坏 parquet → 重命名 + 审计日志
             corrupted_path = parquet_file + f".corrupted.{int(time.time())}.parquet"
             try:
                 os.replace(parquet_file, corrupted_path)
                 logger.warning(
-                    "[%s] Corrupted parquet renamed to %s", date, corrupted_path
+                    "[%s] Corrupted parquet renamed to %s: %s", date, corrupted_path, e
+                )
+                _write_audit_log(
+                    "corrupted_parquet",
+                    {
+                        "date": date,
+                        "original": parquet_file,
+                        "renamed_to": corrupted_path,
+                        "error": str(e),
+                    },
                 )
             except Exception:
                 pass
@@ -1492,7 +1526,7 @@ def _write_factors(
             result.rows_written += len(merged)
 
 
-from ..core.config import CACHE_DIR, FACTOR_CACHE_DIR
+from ..core.config import CACHE_DIR, FACTOR_CACHE_DIR, TEMP_AUDIT_DIR
 
 # 实际数据是 Hive 分区格式：daily/stock_daily/date=YYYY-MM-DD/data.parquet
 _cfg.DEFAULT_DATA_DIR = str(CACHE_DIR / "market_data" / "daily" / "stock_daily")

@@ -30,6 +30,8 @@ FACTORS_DIR = DATA_CACHE_DIR / "factors"
 REPURCHASE_DIR = DATA_CACHE_DIR / "repurchase"
 AI_GEN_DIR = DATA_CACHE_DIR / "ai_gen_plugin_data"
 
+_KNOWN_DIRS = {MARKET_DATA_DIR, FACTORS_DIR, REPURCHASE_DIR, AI_GEN_DIR}
+
 _DAYS_SINCE_CUTOFFS = {
     "daily": 7,
     "event": 30,
@@ -211,6 +213,26 @@ def scan_ai_gen() -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
+# Other (uncategorized) directories scanner
+# ---------------------------------------------------------------------------
+
+
+def scan_other() -> dict[str, Any]:
+    """Scan CACHE_DIR subdirs not covered by known scanners."""
+    details: dict[str, float] = {}
+    total_mb = 0.0
+    for d in sorted(DATA_CACHE_DIR.iterdir()):
+        if not d.is_dir():
+            continue
+        if d in _KNOWN_DIRS:
+            continue
+        mb = _size_mb(d)
+        details[d.name] = mb
+        total_mb += mb
+    return {"total_mb": round(total_mb, 1), "details": details}
+
+
+# ---------------------------------------------------------------------------
 # Analysis / health checks
 # ---------------------------------------------------------------------------
 
@@ -233,6 +255,7 @@ def build_inventory() -> dict[str, Any]:
     factors = scan_factors()
     repurchase = scan_repurchase()
     ai_gen = scan_ai_gen()
+    other = scan_other()
 
     # Merge into unified market list
     all_market: dict[str, dict] = {}

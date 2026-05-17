@@ -90,15 +90,10 @@ def get_all_symbols(all_files: list[str], date: str) -> list[str]:
     if not all_files:
         return []
     conn = duckdb.connect()
-    file_list = ", ".join(
-        f"'{f.replace(chr(39), chr(39) + chr(39))}'" for f in all_files
-    )
-    date_escaped = date.replace(chr(39), chr(39) + chr(39))
-    syms = conn.execute(f"""
-        SELECT DISTINCT symbol FROM read_parquet([{file_list}])
-        WHERE date = '{date_escaped}'::DATE
-        ORDER BY symbol
-    """).fetchall()
+    syms = conn.execute(
+        "SELECT DISTINCT symbol FROM read_parquet(?) WHERE date = ?::DATE ORDER BY symbol",
+        [all_files, date],
+    ).fetchall()
     conn.close()
     return [s[0] for s in syms]
 
@@ -110,17 +105,12 @@ def _compute_batch_factors_impl(batch_symbols, batch_id, all_files, date):
     t0 = time.time()
 
     conn = duckdb.connect()
-    file_list = ", ".join(
-        f"'{f.replace(chr(39), chr(39) + chr(39))}'" for f in all_files
-    )
-    sym_str = ", ".join(
-        f"'{s.replace(chr(39), chr(39) + chr(39))}'" for s in batch_symbols
-    )
-    daily = conn.execute(f"""
-        SELECT * FROM read_parquet([{file_list}])
-        WHERE symbol IN ({sym_str})
-        ORDER BY symbol, date
-    """).fetchdf()
+    placeholders = ", ".join("?" for _ in batch_symbols)
+    # ruff: noqa: S608 — placeholders are only ? characters, no injection risk
+    daily = conn.execute(
+        f"SELECT * FROM read_parquet(?) WHERE symbol IN ({placeholders}) ORDER BY symbol, date",
+        [all_files, *batch_symbols],
+    ).fetchdf()
     conn.close()
 
     t1 = time.time()

@@ -6,6 +6,9 @@ import argparse
 import json
 import logging
 import re
+import time
+import uuid
+from datetime import datetime
 from pathlib import Path
 
 import pandas as pd
@@ -16,6 +19,7 @@ from analysis_v2.core.config import (
     DEFAULT_RECOMPUTE_START,
     TEMP_BACKTEST_DIR,
 )
+from analysis_v2.core.logging_config import setup_logging
 from analysis_v2.data import get_index_components
 from analysis_v2.core.cli_utils import _print_table
 
@@ -80,7 +84,9 @@ def _load_symbols_from_source(
     elif source.upper() in _get_pool_names():
         from analysis_v2.core.symbols import get_stock_pool
 
-        symbols = [normalize_symbol(s) for s in get_stock_pool(source.upper(), date=date)]
+        symbols = [
+            normalize_symbol(s) for s in get_stock_pool(source.upper(), date=date)
+        ]
         reason = f"stock pool {source.upper()} ({len(symbols)} symbols)"
 
     # Index code (e.g. 000300.SH, 000905.SH) — try to fetch constituents
@@ -145,14 +151,41 @@ def _run_backtest_single_impl(
     from analysis_v2.data import get_index_daily, get_stock_daily
     from analysis_v2.factors import FactorAPI
 
+    t_start = time.time()
     proj_root = Path(__file__).parent.parent.parent
     if output_dir:
         out_dir = Path(output_dir)
     else:
         out_dir = proj_root / "data_cache" / "temp" / "backtest"
+
     if not out_dir.is_absolute():
         out_dir = proj_root / out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
+
+    if not output_dir:
+        run_id = f"{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
+        out_dir = out_dir / run_id
+        out_dir.mkdir(parents=True, exist_ok=True)
+
+    log_dir = proj_root / "logs" / "backtest" / out_dir.name
+    setup_logging(log_dir=str(log_dir), level="INFO")
+
+    logger.info(
+        "backtest run start | factor=%s symbols=%s pool=%s start=%s end=%s "
+        "benchmark=%s n_quantiles=%d direction=%s commission=%.4f capital=%.0f",
+        factor,
+        symbols,
+        pool,
+        start,
+        end,
+        benchmark,
+        n_quantiles,
+        direction,
+        commission,
+        capital,
+    )
+    logger.info("output dir: %s", out_dir)
+
     try:
         api = FactorAPI()
 
@@ -165,16 +198,29 @@ def _run_backtest_single_impl(
             syms = _load_symbols_from_source(pool, proj_root, date=end_dt)
 
         if not syms:
+            logger.warning("No symbols resolved from source")
             print("Error: no symbols in universe (check --pool / --symbols)")
             return 1
+
+        logger.info("symbols resolved: %d symbols", len(syms))
 
         start_dt, end_dt = (
             start or DEFAULT_EARLIEST_DATE,
             end or DEFAULT_BACKTEST_END,
         )
+        t0 = time.time()
         factor_data = api.get_factors(
             securities=syms, factors=[factor], start_date=start_dt, end_date=end_dt
         ).data[factor]
+        logger.info(
+            "factor data loaded | shape=%s date_range=[%s, %s] elapsed=%.1fs",
+            factor_data.shape,
+            str(factor_data.index[0])[:10] if len(factor_data) > 0 else "N/A",
+            str(factor_data.index[-1])[:10] if len(factor_data) > 0 else "N/A",
+            time.time() - t0,
+        )
+
+        t0 = time.time()
         close_dfs = []
         for sym in syms:
             df = get_stock_daily(sym, start_date=start_dt, end_date=end_dt)
@@ -185,11 +231,27 @@ def _run_backtest_single_impl(
             if close_dfs
             else pd.DataFrame()
         )
+        logger.info(
+            "ohlcv loaded | symbols_with_data=%d shape=%s elapsed=%.1fs",
+            len(close_dfs),
+            ohlcv.shape,
+            time.time() - t0,
+        )
+
         bench = None
         if benchmark and benchmark.lower() != "none":
+            t0 = time.time()
             bm = get_index_daily(benchmark, start_dt, end_dt)
             if bm is not None and not bm.empty and "close" in bm.columns:
                 bench = bm["close"].pct_change().dropna()
+                logger.info(
+                    "benchmark loaded | %s len=%d elapsed=%.1fs",
+                    benchmark,
+                    len(bench),
+                    time.time() - t0,
+                )
+
+        t0 = time.time()
         result = single_factor_backtest(
             ohlcv=ohlcv,
             factor=factor_data,
@@ -200,13 +262,22 @@ def _run_backtest_single_impl(
             direction=direction,
             benchmark=bench,
         )
+        logger.info(
+            "backtest completed | return=%.4f sharpe=%.4f dd=%.4f elapsed=%.1fs",
+            result.total_return,
+            result.sharpe_ratio,
+            result.max_drawdown,
+            time.time() - t0,
+        )
+
+        t0 = time.time()
         result.save(str(out_dir / f"{factor}_result.json"))
         returns_csv_path = out_dir / f"{factor}_returns.csv"
         equity = pd.Series(result.equity_curve)
         if len(equity) > 1:
             rets = equity.pct_change().dropna()
             rets.to_csv(str(returns_csv_path), index=True, header=["return"])
-            print(f"  Saved returns: {returns_csv_path}")
+            logger.info("returns saved: %s", returns_csv_path)
         from analysis_v2.visualization.markdown_report import MarkdownReportGenerator
 
         report = MarkdownReportGenerator(result)
@@ -214,12 +285,19 @@ def _run_backtest_single_impl(
         if result.trade_analysis:
             report.add_trade_analysis()
         report.save(str(out_dir / f"{factor}_report.md"))
+        logger.info("results saved | elapsed=%.1fs", time.time() - t0)
+
+        summary = (
+            f"\n=== {factor} ===\n"
+            f"  Return: {result.total_return:.2%}  Sharpe: {result.sharpe_ratio:.3f}  "
+            f"DD: {result.max_drawdown:.2%}\n"
+            f"  Output: {out_dir}/"
+        )
+        logger.info("total elapsed: %.1fs", time.time() - t_start)
         if json_output:
             print(json.dumps(result.to_dict(), indent=2))
         else:
-            print(
-                f"\n=== {factor} ===\n  Return: {result.total_return:.2%}  Sharpe: {result.sharpe_ratio:.3f}  DD: {result.max_drawdown:.2%}\n  Output: {out_dir}/"
-            )
+            print(summary)
         return 0
     except Exception as e:
         logger.error("Backtest failed: %s", e, exc_info=True)
@@ -230,7 +308,11 @@ def _run_backtest_single_impl(
 def _cmd_backtest_single(args: argparse.Namespace) -> int:
     from analysis_v2.core.field_mapping import normalize_symbol
 
-    _bench = normalize_symbol(args.benchmark) if args.benchmark and args.benchmark.lower() != "none" else args.benchmark
+    _bench = (
+        normalize_symbol(args.benchmark)
+        if args.benchmark and args.benchmark.lower() != "none"
+        else args.benchmark
+    )
     if getattr(args, "background", False):
         from analysis_v2.pipeline import submit_callable
 
@@ -288,8 +370,23 @@ def _run_backtest_batch_impl(
     from analysis_v2.data import get_stock_daily
     from analysis_v2.factors import FactorAPI
 
+    t_start = time.time()
     proj_root = Path(__file__).parent.parent.parent
     factors_list = [f.strip() for f in factors.split(",")]
+
+    run_id = f"batch_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
+    log_dir = proj_root / "logs" / "backtest" / run_id
+    setup_logging(log_dir=str(log_dir), level="INFO")
+
+    logger.info(
+        "batch backtest start | factors=%s n_factors=%d symbols=%s pool=%s start=%s end=%s",
+        factors,
+        len(factors_list),
+        symbols,
+        pool,
+        start,
+        end,
+    )
 
     end_dt = end or DEFAULT_BACKTEST_END
     if not symbols and not pool:
@@ -300,15 +397,27 @@ def _run_backtest_batch_impl(
         syms = _load_symbols_from_source(pool, proj_root, date=end_dt)
 
     if not syms:
+        logger.warning("No symbols resolved from source")
         print("Error: no symbols in universe (check --pool / --symbols)")
         return 1
 
+    logger.info("symbols resolved: %d symbols", len(syms))
+
     start_dt = start or DEFAULT_EARLIEST_DATE
     try:
+        t0 = time.time()
         api = FactorAPI()
         result = api.get_factors(
             securities=syms, factors=factors_list, start_date=start_dt, end_date=end_dt
         )
+        logger.info(
+            "factors loaded | loaded=%d/%d elapsed=%.1fs",
+            len(result.data),
+            len(factors_list),
+            time.time() - t0,
+        )
+
+        t0 = time.time()
         close_dfs = []
         for sym in syms:
             df = get_stock_daily(sym, start_date=start_dt, end_date=end_dt)
@@ -319,9 +428,17 @@ def _run_backtest_batch_impl(
             if close_dfs
             else pd.DataFrame()
         )
+        logger.info(
+            "ohlcv loaded | symbols_with_data=%d shape=%s elapsed=%.1fs",
+            len(close_dfs),
+            ohlcv.shape,
+            time.time() - t0,
+        )
+
         results = {}
         for f in factors_list:
             if f in result.data:
+                t0 = time.time()
                 r = single_factor_backtest(
                     ohlcv=ohlcv,
                     factor=result.data[f],
@@ -331,6 +448,20 @@ def _run_backtest_batch_impl(
                     bootstrap_samples=100,
                 )
                 results[f] = r
+                logger.info(
+                    "factor %s | return=%.4f sharpe=%.4f dd=%.4f elapsed=%.1fs",
+                    f,
+                    r.total_return,
+                    r.sharpe_ratio,
+                    r.max_drawdown,
+                    time.time() - t0,
+                )
+
+        logger.info(
+            "batch completed | %d factors total=%.1fs",
+            len(results),
+            time.time() - t_start,
+        )
         if json_output:
             print(json.dumps({k: v.to_dict() for k, v in results.items()}, indent=2))
         else:
@@ -386,15 +517,32 @@ def _run_backtest_compare_impl(**kwargs) -> int:
     from analysis_v2.data import get_stock_daily
     from analysis_v2.factors import FactorAPI
 
+    t_start = time.time()
     symbols = (
         [s.strip() for s in kwargs["symbols"].split(",")]
         if kwargs.get("symbols")
         else None
     )
     factor_names = [kwargs["factor1"], kwargs["factor2"]]
+
+    proj_root = Path(__file__).parent.parent.parent
+    run_id = f"compare_{factor_names[0]}_vs_{factor_names[1]}_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
+    log_dir = proj_root / "logs" / "backtest" / run_id
+    setup_logging(log_dir=str(log_dir), level="INFO")
+
+    logger.info(
+        "compare backtest start | factor1=%s factor2=%s symbols=%s start=%s end=%s",
+        kwargs.get("factor1"),
+        kwargs.get("factor2"),
+        kwargs.get("symbols"),
+        kwargs.get("start"),
+        kwargs.get("end"),
+    )
+
     import pandas as pd
 
     try:
+        t0 = time.time()
         api = FactorAPI()
         result = api.get_factors(
             securities=symbols,
@@ -402,6 +550,14 @@ def _run_backtest_compare_impl(**kwargs) -> int:
             start_date=kwargs.get("start"),
             end_date=kwargs.get("end"),
         )
+        logger.info(
+            "factors loaded | loaded=%d/%d elapsed=%.1fs",
+            len(result.data),
+            len(factor_names),
+            time.time() - t0,
+        )
+
+        t0 = time.time()
         close_dfs = []
         for sym in symbols or []:
             df = get_stock_daily(
@@ -414,12 +570,20 @@ def _run_backtest_compare_impl(**kwargs) -> int:
             if close_dfs
             else pd.DataFrame()
         )
+        logger.info(
+            "ohlcv loaded | symbols_with_data=%d shape=%s elapsed=%.1fs",
+            len(close_dfs),
+            ohlcv.shape,
+            time.time() - t0,
+        )
+
         factors_dict = {
             name: result.data[name] for name in factor_names if name in result.data
         }
         strategies = {
             name: {"factor_names": [name], "direction": "long"} for name in factors_dict
         }
+        t0 = time.time()
         results = compare_strategies(
             ohlcv=ohlcv,
             factors=factors_dict,
@@ -427,6 +591,13 @@ def _run_backtest_compare_impl(**kwargs) -> int:
             bootstrap_samples=100,
         )
         df = strategies_to_dataframe(results)
+        logger.info(
+            "compare completed | strategies=%d elapsed=%.1fs total=%.1fs",
+            len(results),
+            time.time() - t0,
+            time.time() - t_start,
+        )
+
         if kwargs.get("json", False):
             print(df.to_json(orient="records", indent=2))
         else:
@@ -434,6 +605,7 @@ def _run_backtest_compare_impl(**kwargs) -> int:
             _print_table(df)
         return 0
     except Exception as e:
+        logger.error("Compare backtest failed: %s", e, exc_info=True)
         print(f"Error: {e}")
         return 1
 
@@ -462,7 +634,11 @@ def _cmd_backtest_compare(args: argparse.Namespace) -> int:
     from analysis_v2.data import get_stock_daily
     from analysis_v2.factors import FactorAPI
 
-    symbols = [normalize_symbol(s.strip()) for s in args.symbols.split(",")] if args.symbols else None
+    symbols = (
+        [normalize_symbol(s.strip()) for s in args.symbols.split(",")]
+        if args.symbols
+        else None
+    )
     factor_names = [args.factor1, args.factor2]
     start, end = args.start or DEFAULT_EARLIEST_DATE, args.end or DEFAULT_BACKTEST_END
     try:
@@ -523,14 +699,41 @@ def _run_backtest_walk_forward_impl(
     from analysis_v2.data import get_stock_daily
     from analysis_v2.factors import FactorAPI
 
+    t_start = time.time()
     syms = [s.strip() for s in symbols.split(",")] if symbols else None
     start_dt, end_dt = start or DEFAULT_RECOMPUTE_START, end or DEFAULT_BACKTEST_END
+
+    proj_root = Path(__file__).parent.parent.parent
+    run_id = (
+        f"wf_{factor}_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
+    )
+    log_dir = proj_root / "logs" / "backtest" / run_id
+    setup_logging(log_dir=str(log_dir), level="INFO")
+
+    logger.info(
+        "walk-forward backtest start | factor=%s symbols=%s start=%s end=%s train=%d test=%d",
+        factor,
+        symbols,
+        start,
+        end,
+        train,
+        test,
+    )
+
     try:
+        t0 = time.time()
         api = FactorAPI()
         result = api.get_factors(
             securities=syms, factors=[factor], start_date=start_dt, end_date=end_dt
         )
         factor_data = result.data[factor]
+        logger.info(
+            "factor data loaded | shape=%s elapsed=%.1fs",
+            factor_data.shape,
+            time.time() - t0,
+        )
+
+        t0 = time.time()
         close_dfs = []
         for sym in syms or []:
             df = get_stock_daily(sym, start_date=start_dt, end_date=end_dt)
@@ -541,6 +744,13 @@ def _run_backtest_walk_forward_impl(
             if close_dfs
             else pd.DataFrame()
         )
+        logger.info(
+            "ohlcv loaded | symbols_with_data=%d shape=%s elapsed=%.1fs",
+            len(close_dfs),
+            ohlcv.shape,
+            time.time() - t0,
+        )
+
         total_months = train + test
         if total_months <= 0:
             print("Error: --train + --test must be > 0")
@@ -552,6 +762,7 @@ def _run_backtest_walk_forward_impl(
             min_test_days=test * 21,
             expanding=True,
         )
+        t0 = time.time()
         wf_result = walk_forward_backtest(
             ohlcv,
             factor_data,
@@ -561,6 +772,15 @@ def _run_backtest_walk_forward_impl(
             n_quantiles=5,
             direction="long",
         )
+        logger.info(
+            "walk-forward completed | oos_sharpe=%.4f oos_return=%.4f stability=%.4f elapsed=%.1fs total=%.1fs",
+            wf_result.avg_oos_sharpe,
+            wf_result.avg_oos_return,
+            wf_result.stability_score,
+            time.time() - t0,
+            time.time() - t_start,
+        )
+
         if json_output:
             print(json.dumps(wf_result.__dict__, indent=2, default=str))
         else:
@@ -934,7 +1154,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     )
     pr.add_argument("--commission", type=float, default=0.0003)
     pr.add_argument("--capital", type=float, default=1_000_000)
-    pr.add_argument("--output-dir", type=str, default=str(TEMP_BACKTEST_DIR))
+    pr.add_argument("--output-dir", type=str, default=None)
     pr.add_argument(
         "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
     )

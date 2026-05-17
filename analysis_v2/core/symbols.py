@@ -115,9 +115,9 @@ def get_stock_pool(pool_name: str, date: str | None = None) -> list[str]:
             all_raw.extend(raw)
 
     if not all_raw:
-        _msg = "No constituents found for pool '%s' (index: %s), falling back to all_symbols.txt"
+        _msg = "No constituents found for pool '%s' (index: %s)"
         logger.warning(_msg, name, config["index_codes"])
-        return _read_all_symbols_txt()
+        return []
 
     # Step 2: add market suffix + deduplicate
     symbols = sorted({_add_market_suffix(s) for s in all_raw})
