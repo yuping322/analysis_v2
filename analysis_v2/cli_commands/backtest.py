@@ -8,18 +8,14 @@ import logging
 import re
 import time
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from analysis_v2.core.cli_utils import _print_table
-from analysis_v2.core.config import (
-    DEFAULT_BACKTEST_END,
-    DEFAULT_EARLIEST_DATE,
-    DEFAULT_RECOMPUTE_START,
-    TEMP_BACKTEST_DIR,
-)
+from analysis_v2.core.config import TEMP_BACKTEST_DIR
 from analysis_v2.core.logging_config import setup_logging
 from analysis_v2.core.run_context import get_run_context, has_run_context
 from analysis_v2.data import get_index_components
@@ -154,18 +150,19 @@ def _run_backtest_single_impl(
 
     t_start = time.time()
     proj_root = Path(__file__).parent.parent.parent
+    run_id = f"bt_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
 
     if output_dir:
         out_dir = Path(output_dir)
         if not out_dir.is_absolute():
             out_dir = proj_root / out_dir
-        out_dir.mkdir(parents=True, exist_ok=True)
+        out_dir = out_dir / run_id
     elif has_run_context():
         ctx = get_run_context()
-        out_dir = ctx.output_dir(TEMP_BACKTEST_DIR)
+        out_dir = ctx.output_dir(TEMP_BACKTEST_DIR) / run_id
     else:
-        out_dir = TEMP_BACKTEST_DIR
-        out_dir.mkdir(parents=True, exist_ok=True)
+        out_dir = TEMP_BACKTEST_DIR / run_id
+    out_dir.mkdir(parents=True, exist_ok=True)
 
     # File logging already set up by cli.py via RunContext; re-call only
     # if running standalone (no RunContext) — harmless idempotent call.
@@ -175,15 +172,23 @@ def _run_backtest_single_impl(
     logger.info(
         "backtest run start | factor=%s symbols=%s pool=%s start=%s end=%s "
         "benchmark=%s n_quantiles=%d direction=%s commission=%.4f capital=%.0f",
-        factor, symbols, pool, start, end,
-        benchmark, n_quantiles, direction, commission, capital,
+        factor,
+        symbols,
+        pool,
+        start,
+        end,
+        benchmark,
+        n_quantiles,
+        direction,
+        commission,
+        capital,
     )
     logger.info("output dir: %s", out_dir)
 
     try:
         api = FactorAPI()
 
-        end_dt = end or DEFAULT_BACKTEST_END
+        end_dt = end or datetime.now().strftime("%Y-%m-%d")
         if not symbols and not pool:
             syms = _load_symbols_from_source(None, proj_root)
         elif symbols and not pool:
@@ -198,10 +203,9 @@ def _run_backtest_single_impl(
 
         logger.info("symbols resolved: %d symbols", len(syms))
 
-        start_dt, end_dt = (
-            start or DEFAULT_EARLIEST_DATE,
-            end or DEFAULT_BACKTEST_END,
-        )
+        today = datetime.now()
+        start_dt = start or (today - timedelta(days=90)).strftime("%Y-%m-%d")
+        end_dt = end or today.strftime("%Y-%m-%d")
         t0 = time.time()
         factor_data = api.get_factors(
             securities=syms, factors=[factor], start_date=start_dt, end_date=end_dt
@@ -265,33 +269,197 @@ def _run_backtest_single_impl(
         )
 
         t0 = time.time()
-        result.save(str(out_dir / f"{factor}_result.json"))
-        returns_csv_path = out_dir / f"{factor}_returns.csv"
         equity = pd.Series(result.equity_curve)
+        rets = (
+            equity.pct_change().dropna() if len(equity) > 1 else pd.Series(dtype=float)
+        )
+
+        # Layer 2: drawdown / volatility / ulcer
+        from analysis_v2.backtesting.risk_drawdown import (
+            calculate_ulcer_index,
+            compute_max_drawdown,
+        )
+        from analysis_v2.backtesting.risk_volatility import (
+            calculate_downside_deviation,
+        )
+
         if len(equity) > 1:
-            rets = equity.pct_change().dropna()
-            rets.to_csv(str(returns_csv_path), index=True, header=["return"])
-            logger.info("returns saved: %s", returns_csv_path)
+            dd_result = compute_max_drawdown(equity)
+            result.drawdown_start_date = str(dd_result.start_date)
+            result.drawdown_end_date = str(dd_result.end_date)
+            result.recovery_days = dd_result.recovery_days
+            result.ulcer_index = calculate_ulcer_index(equity)
+            result.downside_deviation = calculate_downside_deviation(rets)
+
+        # ── output 目录结构 ──────────────────────────────
+        out_dir = Path(out_dir)
+        data_dir = out_dir / "data"
+        analysis_dir = out_dir / "analysis"
+        data_dir.mkdir(parents=True, exist_ok=True)
+        analysis_dir.mkdir(parents=True, exist_ok=True)
+
+        result.backtest_id = run_id
+
+        # 1. 完整结果
+        result.save(str(out_dir / "result.json"))
+        (out_dir / "config.json").write_text(
+            json.dumps(result.run_config, indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )
+
+        # 2. 数据文件
+        if len(equity) > 1:
+            equity.to_frame("equity").to_csv(str(data_dir / "equity_curve.csv"))
+            rets.to_frame("return").to_csv(str(data_dir / "daily_returns.csv"))
+
+        if result.daily_returns:
+            pd.Series(result.daily_returns).to_frame("daily_return").to_csv(
+                str(data_dir / "daily_pnl.csv"), index=False
+            )
+
+        if result.equity_dates and len(equity) > 1:
+            pd.DataFrame({"date": result.equity_dates, "equity": equity.values}).to_csv(
+                str(data_dir / "equity_with_dates.csv"), index=False
+            )
+
+        monthly = result.period.monthly_returns
+        if monthly:
+            pd.Series(monthly).to_frame("return").to_csv(
+                str(data_dir / "monthly_returns.csv")
+            )
+
+        ta = result.trade.trade_analysis
+        if ta and ta.get("round_trips"):
+            pd.DataFrame(ta["round_trips"]).to_csv(
+                str(data_dir / "trades.csv"), index=False
+            )
+
+        # 3. 分析文件
+        sizing_lines: list[str] = []
+        trade = result.trade.trade_analysis
+        payoff = trade.get("payoff_ratio", 0.0) if trade else 0.0
+        if result.win_rate > 0 and payoff > 0:
+            from analysis_v2.backtesting import kelly_criterion
+
+            kelly = kelly_criterion(win_rate=result.win_rate, win_loss_ratio=payoff)
+            half = kelly_criterion(
+                win_rate=result.win_rate, win_loss_ratio=payoff, fraction=0.5
+            )
+            quarter = kelly_criterion(
+                win_rate=result.win_rate, win_loss_ratio=payoff, fraction=0.25
+            )
+            sizing_lines.extend(
+                [
+                    f"win_rate: {result.win_rate:.4f}",
+                    f"payoff_ratio: {payoff:.4f}",
+                    f"kelly_full: {kelly:.4f}",
+                    f"kelly_half: {half:.4f}",
+                    f"kelly_quarter: {quarter:.4f}",
+                ]
+            )
+        if len(rets) > 20:
+            vol = float(rets.std())
+            target_pos = 0.15 / vol if vol > 0 else 0
+            sizing_lines.append(f"target_vol_position(15%): {target_pos:.4f}")
+            sizing_lines.append(f"daily_volatility: {vol:.6f}")
+        if sizing_lines:
+            (analysis_dir / "risk_sizing.txt").write_text(
+                "\n".join(sizing_lines), encoding="utf-8"
+            )
+
+        if len(result.equity_curve) > 1:
+            from analysis_v2.backtesting import calculate_concentration
+
+            conc = calculate_concentration({"portfolio": 1.0})
+            conc["total_return"] = result.total_return
+            conc["annual_return"] = result.annual_return
+            conc["sharpe_ratio"] = result.sharpe_ratio
+            conc["max_drawdown"] = result.max_drawdown
+            conc["volatility"] = result.volatility
+            conc["win_rate"] = result.win_rate
+            conc["calmar_ratio"] = result.calmar_ratio
+            conc["trades"] = result.trades
+            conc["ulcer_index"] = result.ulcer_index
+            (analysis_dir / "summary.csv").write_text(
+                "\n".join(f"{k},{v}" for k, v in conc.items()), encoding="utf-8"
+            )
+
+        if result.benchmark_returns:
+            bm = pd.Series(result.benchmark_returns)
+            bm.to_frame("benchmark_return").to_csv(
+                str(data_dir / "benchmark_returns.csv")
+            )
+
+        # 4. summary.json — 核心指标快照
+        summary = {
+            "task_id": run_id,
+            "factor": factor,
+            "total_return": result.total_return,
+            "annual_return": result.annual_return,
+            "sharpe_ratio": result.sharpe_ratio,
+            "max_drawdown": result.max_drawdown,
+            "volatility": result.volatility,
+            "win_rate": result.win_rate,
+            "calmar_ratio": result.calmar_ratio,
+            "trades": result.trades,
+            "ulcer_index": result.ulcer_index,
+            "downside_deviation": result.downside_deviation,
+            "alpha": result.alpha,
+            "beta": result.beta,
+            "information_ratio": result.information_ratio,
+            "tracking_error": result.tracking_error,
+            "kelly_full": kelly if result.win_rate > 0 and payoff > 0 else 0,
+            "kelly_half": half if result.win_rate > 0 and payoff > 0 else 0,
+        }
+        (out_dir / "summary.json").write_text(
+            json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8"
+        )
+
+        # 5. Markdown 报告
         from analysis_v2.visualization.markdown_report import MarkdownReportGenerator
 
         report = MarkdownReportGenerator(result)
         report.add_overview().add_benchmark_comparison().add_period_breakdown().add_risk_metrics()
-        if result.trade_analysis:
+        if result.trade.trade_analysis:
             report.add_trade_analysis()
-        report.save(str(out_dir / f"{factor}_report.md"))
-        logger.info("results saved | elapsed=%.1fs", time.time() - t0)
+        report.save(str(out_dir / "report.md"))
+        logger.info("results saved to %s/ | elapsed=%.1fs", out_dir, time.time() - t0)
 
-        summary = (
-            f"\n=== {factor} ===\n"
-            f"  Return: {result.total_return:.2%}  Sharpe: {result.sharpe_ratio:.3f}  "
-            f"DD: {result.max_drawdown:.2%}\n"
-            f"  Output: {out_dir}/"
-        )
         logger.info("total elapsed: %.1fs", time.time() - t_start)
         if json_output:
             print(json.dumps(result.to_dict(), indent=2))
         else:
-            print(summary)
+            lines = [
+                f"\n=== {factor} ===",
+                f"  Return: {result.total_return:.2%}  Sharpe: {result.sharpe_ratio:.3f}  "
+                f"DD: {result.max_drawdown:.2%}",
+            ]
+            if result.ulcer_index:
+                lines.append(
+                    f"  Drawdown: {result.max_drawdown:.2%} | "
+                    f"Start: {result.drawdown_start_date} | "
+                    f"End: {result.drawdown_end_date}"
+                    f" | Recovery: {result.recovery_days}d"
+                )
+                lines.append(f"  Ulcer Index: {result.ulcer_index:.4f}")
+            lines.append(
+                f"  Volatility: {result.volatility:.2%}  "
+                f"Downside: {result.downside_deviation:.2%}"
+            )
+            if result.benchmark_returns:
+                lines.append(
+                    f"  Alpha: {result.alpha:.4f}  Beta: {result.beta:.3f}  IR:"
+                    f" {result.information_ratio:.3f}  TE: {result.tracking_error:.2%}"
+                )
+            lines.append(f"  Output: {out_dir}/")
+            print("\n".join(lines))
+        if not json_output:
+            print(f"\n[{run_id}] 结果已保存到 {out_dir}/")
+            print(f"  summary.json      核心指标")
+            print(f"  result.json       完整结果")
+            print(f"  report.md         详细报告")
+            print(f"  data/             时序数据 (equity/returns/trades)")
+            print(f"  analysis/         分析结果 (sizing/summary)")
         return 0
     except Exception as e:
         logger.error("Backtest failed: %s", e, exc_info=True)
@@ -382,7 +550,8 @@ def _run_backtest_batch_impl(
         end,
     )
 
-    end_dt = end or DEFAULT_BACKTEST_END
+    today = datetime.now()
+    end_dt = end or today.strftime("%Y-%m-%d")
     if not symbols and not pool:
         syms = _load_symbols_from_source(None, proj_root)
     elif symbols and not pool:
@@ -397,7 +566,7 @@ def _run_backtest_batch_impl(
 
     logger.info("symbols resolved: %d symbols", len(syms))
 
-    start_dt = start or DEFAULT_EARLIEST_DATE
+    start_dt = start or (today - timedelta(days=90)).strftime("%Y-%m-%d")
     try:
         t0 = time.time()
         api = FactorAPI()
@@ -634,7 +803,9 @@ def _cmd_backtest_compare(args: argparse.Namespace) -> int:
         else None
     )
     factor_names = [args.factor1, args.factor2]
-    start, end = args.start or DEFAULT_EARLIEST_DATE, args.end or DEFAULT_BACKTEST_END
+    today = datetime.now()
+    start = args.start or (today - timedelta(days=90)).strftime("%Y-%m-%d")
+    end = args.end or today.strftime("%Y-%m-%d")
     try:
         api = FactorAPI()
         result = api.get_factors(
@@ -695,7 +866,9 @@ def _run_backtest_walk_forward_impl(
 
     t_start = time.time()
     syms = [s.strip() for s in symbols.split(",")] if symbols else None
-    start_dt, end_dt = start or DEFAULT_RECOMPUTE_START, end or DEFAULT_BACKTEST_END
+    today = datetime.now()
+    start_dt = start or (today - timedelta(days=90)).strftime("%Y-%m-%d")
+    end_dt = end or today.strftime("%Y-%m-%d")
 
     proj_root = Path(__file__).parent.parent.parent
     run_id = (
@@ -936,130 +1109,6 @@ def _cmd_analyze(args: argparse.Namespace) -> int:
         return 1
 
 
-def _cmd_risk(args: argparse.Namespace) -> int:
-    from analysis_v2.backtesting import (
-        calculate_benchmark_comparison,
-        compute_max_drawdown,
-        compute_volatility_from_prices,
-        kelly_criterion,
-    )
-    from analysis_v2.backtesting.risk_drawdown import calculate_ulcer_index
-
-    def _load_csv(path, label="file"):
-        try:
-            return pd.read_csv(path)
-        except FileNotFoundError:
-            print(f"Error: {label} not found: {path}")
-            return None
-        except Exception as e:
-            print(f"Error loading {label} from {path}: {e}")
-            return None
-
-    def _load_returns(path):
-        p = Path(path)
-        if not p.exists():
-            print(f"Error: returns file not found: {path}")
-            return None
-        suffix = p.suffix.lower()
-        if suffix == ".json":
-            try:
-                data = json.loads(p.read_text(encoding="utf-8"))
-                eq = pd.Series(data.get("equity_curve", []))
-                if len(eq) > 1:
-                    rets = eq.pct_change().dropna()
-                    rets.index.name = "date"
-                    return rets.reset_index(drop=True)
-                print("Error: JSON file has no usable equity_curve data")
-                return None
-            except (json.JSONDecodeError, KeyError) as e:
-                print(f"Error reading JSON returns from {path}: {e}")
-                return None
-        elif suffix == ".csv":
-            rets = _load_csv(path, "returns file")
-            if rets is None:
-                return None
-            col = rets.columns[0] if len(rets.columns) == 1 else "return"
-            if col in rets.columns:
-                return pd.Series(rets[col].dropna().values)
-            return pd.Series(rets.iloc[:, 0].dropna().values)
-        else:
-            print(f"Error: unsupported returns file format: {suffix}")
-            print("  Supported formats: .csv, .json")
-            print(
-                "  Hint: Run 'backtest run' first to generate a result JSON/returns CSV"
-            )
-            return None
-
-    if args.type in ("volatility", "drawdown", "benchmark"):
-        if not args.returns:
-            print(f"Error: --returns required for risk type '{args.type}'")
-            print("  Hint: Use 'backtest run --factor <name> --symbols <syms>' first")
-            print(
-                f"  Then pass the result JSON file: --returns {TEMP_BACKTEST_DIR / '<factor>_result.json'!s}"
-            )
-            print(
-                f"  Or pass a returns CSV: --returns {TEMP_BACKTEST_DIR / '<factor>_returns.csv'!s}"
-            )
-            return 1
-    if args.type == "benchmark" and not args.benchmark:
-        print("Error: --benchmark-csv required for 'benchmark' risk type")
-        return 1
-
-    if args.type == "volatility":
-        returns = _load_returns(args.returns)
-        if returns is None:
-            return 1
-        prices = (1 + returns).cumprod()
-        result = compute_volatility_from_prices(prices)
-    elif args.type == "drawdown":
-        returns = _load_returns(args.returns)
-        if returns is None:
-            return 1
-        prices = (1 + returns).cumprod()
-        result = compute_max_drawdown(prices)
-        print(f"  Ulcer Index: {calculate_ulcer_index(prices):.4f}")
-    elif args.type == "size":
-        if args.win_rate is None or args.avg_win is None or args.avg_loss is None:
-            print(
-                "Error: --win-rate, --avg-win, --avg-loss required for 'size' risk type"
-            )
-            return 1
-        result = kelly_criterion(
-            win_rate=args.win_rate, avg_win=args.avg_win, avg_loss=args.avg_loss
-        )
-    elif args.type == "benchmark":
-        returns = _load_returns(args.returns)
-        if returns is None:
-            return 1
-        benchmark = _load_csv(args.benchmark, "benchmark file")
-        if benchmark is None:
-            return 1
-        bench_col = benchmark.columns[0] if len(benchmark.columns) == 1 else "return"
-        bench_series = pd.Series(benchmark[bench_col].dropna().values)
-        result = calculate_benchmark_comparison(returns, bench_series)
-    else:
-        if args.returns:
-            returns = _load_returns(args.returns)
-        else:
-            returns = pd.Series(dtype=float)
-        if returns is None:
-            return 1
-        prices = (1 + returns).cumprod()
-        result = compute_volatility_from_prices(prices)
-    if args.json:
-        print(
-            json.dumps(
-                result.to_dict() if hasattr(result, "to_dict") else result, indent=2
-            )
-        )
-    elif isinstance(result, dict):
-        for k, v in result.items():
-            print(f"  {k}: {v}")
-    else:
-        print(result)
-    return 0
-
-
 def _cmd_strategy(args: argparse.Namespace) -> int:
     try:
         from analysis_v2.backtesting.strategies import strategy_registry
@@ -1082,7 +1131,7 @@ def _cmd_strategy(args: argparse.Namespace) -> int:
                 for s in strategies:
                     print(f"  - {s.name if hasattr(s, 'name') else s}")
             return 0
-        strategy_name = args.run or getattr(args, "strategy_name", None)
+        strategy_name = getattr(args, "strategy_name", None)
         if strategy_name:
             _ensure_initialized()
             symbols = (
@@ -1122,13 +1171,13 @@ def _cmd_run(args: argparse.Namespace) -> int:
     mode = args.mode
     if mode == "single":
         return _cmd_backtest_single(args)
-    elif mode == "batch":
+    if mode == "batch":
         return _cmd_backtest_batch(args)
-    elif mode == "compare":
+    if mode == "compare":
         return _cmd_backtest_compare(args)
-    elif mode == "walkforward":
+    if mode == "walkforward":
         return _cmd_backtest_walk_forward(args)
-    elif mode == "strategy":
+    if mode == "strategy":
         return _cmd_strategy(args)
     return 1
 

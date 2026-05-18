@@ -66,7 +66,7 @@ class DataLoader:
                 df = pd.read_parquet(fp)
                 if "close" not in df.columns or df.empty:
                     continue
-                close_series[date_str] = df.set_index("symbol")["close"]
+                close_series[date_str] = df.drop_duplicates(subset="symbol").set_index("symbol")["close"]
             except Exception as e:
                 logger.debug("Failed to read %s: %s", fp, e)
                 continue

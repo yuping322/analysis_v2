@@ -74,12 +74,17 @@ from .factor_correlation import (
     compute_factor_orthogonality,
     effective_number_of_bets,
     partial_ic,
+    run_correlation_report,
 )
 from .factor_quality import (
     run_basic_validation,
     run_comprehensive_validation,
     run_factor_cleaning_verification,
     run_multi_date_comparison,
+)
+from .factor_returns import (
+    compute_factor_returns,
+    print_returns_report,
 )
 from .family_map import (
     ALL_FACTORS,
@@ -168,6 +173,7 @@ __all__ = [
     "compute_batch_factors",
     "compute_factor_correlation",
     "compute_factor_orthogonality",
+    "compute_factor_returns",
     "compute_ic_weight",
     "composite_mod",
     "create_summary_table",
@@ -198,12 +204,14 @@ __all__ = [
     "panel_to_multiindex",
     "partial_ic",
     "plot_ic_timeseries",
+    "print_returns_report",
     "rank_factors",
     "run_audit",
     "run_basic_validation",
     "run_comprehensive_validation",
     "run_factor_cleaning_verification",
     "run_compute_and_compare",
+    "run_correlation_report",
     "run_factor_pool",
     "run_multi_date_comparison",
     "run_stability_audit",

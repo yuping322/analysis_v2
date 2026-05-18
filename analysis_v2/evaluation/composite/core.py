@@ -39,6 +39,7 @@ _OUT_DIR = os.path.join(
     os.path.dirname(__file__),
     "..",
     "..",
+    "..",
     "data_cache",
     "temp",
     "evaluation",
@@ -50,6 +51,7 @@ ALL_IC_CSV = os.path.join(_OUT_DIR, "all_factors_ic.csv")
 
 from .clustering import compute_correlation, cluster_factors
 from .builder import load_panels
+from .evaluation import run_enumeration
 
 
 

@@ -161,6 +161,8 @@ class EvaluationConfig(BaseModel):
             overrides.setdefault("data", {})["start_date"] = args.start
         if getattr(args, "end", None):
             overrides.setdefault("data", {})["end_date"] = args.end
+        if getattr(args, "factor_dir", None):
+            overrides.setdefault("data", {})["factor_dir"] = args.factor_dir
         if getattr(args, "quick", False):
             overrides.setdefault("evaluation", {})["quick"] = True
         if getattr(args, "top", None):

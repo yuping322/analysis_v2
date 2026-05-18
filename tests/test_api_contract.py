@@ -184,6 +184,237 @@ class TestMixinInheritance:
         print("✓ AbstractDataSource inherits from all required mixins")
 
 
+class TestFactorReturnTypeConsistency:
+    """Test that factor compute methods return consistent types."""
+
+    def test_abstract_compute_return_type(self):
+        """Verify FactorBase.compute abstract method declares pd.Series | pd.DataFrame."""
+        from analysis_v2.factors.base import FactorBase
+
+        sig = inspect.signature(FactorBase.compute)
+        return_annotation = sig.return_annotation
+        assert return_annotation != inspect.Parameter.empty, (
+            "FactorBase.compute must have a return type annotation"
+        )
+        # Check that the return type is Union[pd.Series, pd.DataFrame]
+        import typing
+
+        origin = typing.get_origin(return_annotation)
+        args = typing.get_args(return_annotation)
+        assert origin is not None, (
+            f"Expected Union type, got {return_annotation}"
+        )
+        assert pd.Series in args, f"Expected pd.Series in return type, got {args}"
+        assert pd.DataFrame in args, f"Expected pd.DataFrame in return type, got {args}"
+
+    def test_expression_factor_compute_return_type(self):
+        """Verify ExpressionFactor.compute has consistent return annotation."""
+        import typing
+        from analysis_v2.factors.base import ExpressionFactor
+
+        sig = inspect.signature(ExpressionFactor.compute)
+        return_annotation = sig.return_annotation
+        origin = typing.get_origin(return_annotation)
+        args = typing.get_args(return_annotation)
+        assert pd.Series in args or pd.DataFrame in args, (
+            f"ExpressionFactor.compute should return pd.Series | pd.DataFrame, got {return_annotation}"
+        )
+
+    def test_compute_factor_returns_series_or_dataframe(self):
+        """Test that compute_factor returns pd.Series when the underlying factor does."""
+        from analysis_v2.factors.base import FactorRegistry, FactorBase
+
+        # Create a simple factor that returns a Series
+        class TestFactor(FactorBase):
+            name = "test_contract_factor"
+            category = "test"
+
+            def compute(self, symbol, end_date=None, **kwargs):
+                return pd.Series([1.0, 2.0, 3.0], name=symbol)
+
+        FactorRegistry.register("test_contract_factor", TestFactor)
+        try:
+            result = FactorRegistry.get("test_contract_factor").compute("000001")
+            assert isinstance(result, pd.Series), (
+                f"Expected pd.Series, got {type(result)}"
+            )
+        finally:
+            FactorRegistry.clear()
+
+
+class TestAbstractDataSourceSignatureConflicts:
+    """Test for known signature conflicts between Mixins and AbstractDataSource."""
+
+    def test_get_stock_hot_rank_signature_consistent(self):
+        """P0: Verify get_stock_hot_rank has consistent signature between
+        NewsEventMixin and AbstractDataSource."""
+        from analysis_v2.data.abstract_data_source import AbstractDataSource, NewsEventMixin
+
+        # Both should have the date parameter
+        ds_sig = inspect.signature(AbstractDataSource.get_stock_hot_rank)
+        mixin_sig = inspect.signature(NewsEventMixin.get_stock_hot_rank)
+
+        ds_params = list(ds_sig.parameters.keys())
+        mixin_params = list(mixin_sig.parameters.keys())
+
+        # The mixin has 'date' parameter, the AbstractDataSource override should too
+        assert "date" in mixin_params, (
+            f"NewsEventMixin.get_stock_hot_rank should have 'date' param, got {mixin_params}"
+        )
+        assert "date" in ds_params, (
+            f"P0 BUG: AbstractDataSource.get_stock_hot_rank override is missing 'date' "
+            f"parameter from NewsEventMixin. Mixin params: {mixin_params}, "
+            f"AbstractDataSource params: {ds_params}"
+        )
+
+    def test_router_category_covers_all_abstract_methods(self):
+        """Verify _ROUTER_CATEGORY covers all abstract methods of AbstractDataSource."""
+        from analysis_v2.data.abstract_data_source import AbstractDataSource
+        from analysis_v2.data.router import _ROUTER_CATEGORY
+
+        # Collect all abstract method names (including from mixins)
+        abstract_methods = set()
+        for cls in AbstractDataSource.__mro__:
+            if cls is object:
+                continue
+            for name, member in inspect.getmembers(cls):
+                if (inspect.isfunction(member) or inspect.ismethod(member)) and getattr(
+                    member, "__isabstractmethod__", False
+                ):
+                    abstract_methods.add(name)
+
+        router_methods = set(_ROUTER_CATEGORY.keys())
+
+        missing = abstract_methods - router_methods
+        assert not missing, (
+            f"_ROUTER_CATEGORY is missing {len(missing)} abstract methods: {sorted(missing)}"
+        )
+
+    def test_no_abstract_method_signature_conflicts(self):
+        """Verify no method in AbstractDataSource changes a Mixin's signature."""
+        from analysis_v2.data.abstract_data_source import (
+            AbstractDataSource,
+            NewsEventMixin,
+        )
+
+        # Check methods that exist in both Mixin and AbstractDataSource
+        mixin_methods = {}
+        for name, member in inspect.getmembers(NewsEventMixin):
+            if inspect.isfunction(member):
+                mixin_methods[name] = inspect.signature(member)
+
+        ds_methods = {}
+        for name, member in inspect.getmembers(AbstractDataSource):
+            if inspect.isfunction(member):
+                ds_methods[name] = inspect.signature(member)
+
+        conflicts = []
+        for name in set(mixin_methods.keys()) & set(ds_methods.keys()):
+            mixin_sig = mixin_methods[name]
+            ds_sig = ds_methods[name]
+            mixin_params = list(mixin_sig.parameters.keys())
+            ds_params = list(ds_sig.parameters.keys())
+            if mixin_params != ds_params:
+                conflicts.append(
+                    f"  {name}: Mixin({mixin_params}) vs AbstractDataSource({ds_params})"
+                )
+
+        assert not conflicts, (
+            f"Signature conflicts found between Mixins and AbstractDataSource:\n"
+            + "\n".join(conflicts)
+        )
+
+
+class TestErrorHandlingContract:
+    """Test that API methods handle invalid inputs with consistent error types."""
+
+    def test_unknown_factor_raises_value_error(self):
+        """Verify FactorRegistry.get raises ValueError for unknown factors."""
+        from analysis_v2.factors.base import FactorRegistry
+
+        try:
+            FactorRegistry.get("nonexistent_factor_xyz_12345")
+            assert False, "Should have raised ValueError"
+        except ValueError as e:
+            assert "nonexistent_factor_xyz_12345" in str(e).lower() or "unknown" in str(e).lower(), (
+                f"Error message should mention the factor name, got: {e}"
+            )
+        except Exception as e:
+            assert False, (
+                f"Expected ValueError, got {type(e).__name__}: {e}"
+            )
+
+    def test_compute_factor_unknown_raises_value_error(self):
+        """Verify compute_factor raises ValueError for unknown factors."""
+        from analysis_v2.factors.base import compute_factor
+
+        try:
+            compute_factor("nonexistent_factor_xyz_12345", "000001")
+            assert False, "Should have raised ValueError"
+        except ValueError:
+            pass
+        except Exception as e:
+            assert False, (
+                f"Expected ValueError, got {type(e).__name__}: {e}"
+            )
+
+    def test_register_expression_invalid_syntax_raises_value_error(self):
+        """Verify FactorRegistry.register_expression raises ValueError for bad syntax."""
+        from analysis_v2.factors.base import FactorRegistry
+
+        try:
+            FactorRegistry.register_expression(
+                name="test_bad_expr",
+                expression="close + + open",  # invalid syntax
+            )
+            assert False, "Should have raised ValueError for bad expression syntax"
+        except ValueError:
+            pass
+        except Exception as e:
+            assert False, (
+                f"Expected ValueError, got {type(e).__name__}: {e}"
+            )
+
+    def test_mock_data_source_missing_method_raises_not_implemented(self):
+        """Verify optional methods raise NotImplementedError when not implemented."""
+        from analysis_v2.data.mock_adapter import MockDataSource
+
+        ds = MockDataSource(seed=42)
+
+        # get_index_weight is optional (not abstract in Mixin, has raise NotImplementedError)
+        try:
+            ds.get_index_weight("000300", "2024-01-01")
+            # If it doesn't raise, that's also acceptable (optional method)
+        except NotImplementedError:
+            pass  # Expected for optional unimplemented methods
+        except Exception as e:
+            # Any other exception type is unexpected for an unimplemented optional method
+            assert isinstance(e, NotImplementedError), (
+                f"Expected NotImplementedError for optional method, got {type(e).__name__}: {e}"
+            )
+
+    def test_compute_batch_returns_dataframe_for_empty_symbols(self):
+        """Verify compute_batch returns empty DataFrame for empty symbol list."""
+        from analysis_v2.factors.base import FactorRegistry, FactorBase
+
+        class EmptyTestFactor(FactorBase):
+            name = "test_empty_factor"
+            category = "test"
+
+            def compute(self, symbol, end_date=None, **kwargs):
+                return pd.Series([1.0], name=symbol)
+
+        FactorRegistry.register("test_empty_factor", EmptyTestFactor)
+        try:
+            result = FactorRegistry.compute_batch("test_empty_factor", [])
+            assert isinstance(result, pd.DataFrame), (
+                f"Expected pd.DataFrame for empty symbols, got {type(result)}"
+            )
+            assert result.empty, f"Expected empty DataFrame, got shape {result.shape}"
+        finally:
+            FactorRegistry.clear()
+
+
 if __name__ == "__main__":
     # Run tests manually
     print("=" * 80)
@@ -205,6 +436,29 @@ if __name__ == "__main__":
     # Test 4: Mixin inheritance
     test2 = TestMixinInheritance()
     test2.test_abstract_data_source_inheritance()
+
+    # Test 5: Factor return types
+    print("\n--- Factor Return Type Consistency ---")
+    test3 = TestFactorReturnTypeConsistency()
+    test3.test_abstract_compute_return_type()
+    test3.test_expression_factor_compute_return_type()
+    test3.test_compute_factor_returns_series_or_dataframe()
+
+    # Test 6: Signature conflicts
+    print("\n--- Signature Conflicts ---")
+    test4 = TestAbstractDataSourceSignatureConflicts()
+    test4.test_get_stock_hot_rank_signature_consistent()
+    test4.test_router_category_covers_all_abstract_methods()
+    test4.test_no_abstract_method_signature_conflicts()
+
+    # Test 7: Error handling
+    print("\n--- Error Handling Contract ---")
+    test5 = TestErrorHandlingContract()
+    test5.test_unknown_factor_raises_value_error()
+    test5.test_compute_factor_unknown_raises_value_error()
+    test5.test_register_expression_invalid_syntax_raises_value_error()
+    test5.test_mock_data_source_missing_method_raises_not_implemented()
+    test5.test_compute_batch_returns_dataframe_for_empty_symbols()
 
     print("\n" + "=" * 80)
     print("All tests passed!")
