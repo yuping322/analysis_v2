@@ -705,3 +705,57 @@ class ShiborBetaFactor(FactorBase):
         if count:
             beta = beta.tail(count)
         return beta
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        use_process: bool = False,
+        **kwargs,
+    ) -> pd.DataFrame:
+        window = kwargs.get("window", 60)
+        count = kwargs.get("count")
+
+        macro_df = self.data_source.get_macro_indicator(indicator_type="shibor")
+        if macro_df.empty:
+            return pd.DataFrame(index=pd.DatetimeIndex([]), columns=symbols)
+        shibor_change = _read_col(macro_df, "shibor").diff()
+
+        fetch_count = max(count + 50, 500) if count else 500
+        try:
+            dfs = self.data_source.get_stock_daily(
+                symbols, end_date=end_date, count=fetch_count
+            )
+        except Exception:  # noqa: BLE001
+            logger.debug("compute_batch: batch stock fetch failed")
+            dfs = {}
+
+        results = {}
+        if isinstance(dfs, dict):
+            for sym, df in dfs.items():
+                if df is None or df.empty or "close" not in df.columns:
+                    continue
+                stock_ret = df["close"].pct_change(fill_method=None)
+                stock_ret.index = pd.to_datetime(stock_ret.index.date)
+                stock_start = stock_ret.index.min()
+                stock_end = stock_ret.index.max()
+                shibor = shibor_change[
+                    (shibor_change.index >= stock_start)
+                    & (shibor_change.index <= stock_end)
+                ]
+                combo = pd.DataFrame({"stock": stock_ret, "macro": shibor}).dropna()
+                if len(combo) < window:
+                    continue
+                cov = combo["stock"].rolling(window).cov(combo["macro"])
+                var = combo["macro"].rolling(window).var()
+                beta = cov / var
+                if end_date:
+                    beta = beta[beta.index <= pd.Timestamp(end_date)]
+                if count:
+                    beta = beta.tail(count)
+                results[sym] = beta
+
+        if not results:
+            return pd.DataFrame()
+        return pd.DataFrame(results)

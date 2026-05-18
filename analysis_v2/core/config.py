@@ -80,10 +80,13 @@ FACTOR_CATEGORY_FILE_MAP: dict[str, str] = {
 }
 
 
-def _update_read_order():
+FACTOR_READ_ORDER: list[str] = []
+
+
+def _update_read_order() -> None:
     global FACTOR_READ_ORDER
     extra = sorted({f"{v}.parquet" for v in FACTOR_CATEGORY_FILE_MAP.values()})
-    FACTOR_READ_ORDER = ["macro_factors.parquet"] + extra + [_FACTOR_BASE_FILE]
+    FACTOR_READ_ORDER = ["macro_factors.parquet", *extra, _FACTOR_BASE_FILE]
 
 
 _update_read_order()
@@ -180,6 +183,14 @@ INDICES = [
     "399001.SZ",  # 深证成指
     "000688.SH",  # 科创50
     "399673.SZ",  # 创业板50
+    "000906.SH",  # 中证800
+    "000985.SH",  # 中证全指
+    "000002.SH",  # 上证A指
+    "399107.SZ",  # 深证A指
+    "399005.SZ",  # 中小板指
+    "399101.SZ",  # 中小板综
+    "399102.SZ",  # 创业板综
+    "399303.SZ",  # 国证2000
 ]
 
 # 指数代码映射（universe -> index code）
@@ -195,6 +206,8 @@ INDEX_MAP = {
     "cyb50": "399673.SZ",
     "szcz": "399001.SZ",
     "szzs": "000001.SH",
+    "cybz_all": "399102.SZ",
+    "gz2000": "399303.SZ",
 }
 
 # 指数中文名称映射（用于 stock_index_pe_lg / stock_index_pb_lg 等需要中文名的 API）
@@ -216,6 +229,11 @@ INDEX_NAME_MAP = {
     "000009": "上证380",
     "000010": "上证180",
     "000015": "红利指数",
+    "000002": "上证A指",
+    "399107": "深证A指",
+    "399101": "中小板综",
+    "399102": "创业板综",
+    "399303": "国证2000",
 }
 
 # =====================================================================
@@ -757,133 +775,133 @@ def get_family_names() -> list[str]:
 
 
 __all__ = [
-    # 环境
-    "ENV",
-    "IS_DEV",
-    "IS_PROD",
-    # 路径
-    "PROJECT_ROOT",
-    "CACHE_DIR",
-    "FACTOR_CACHE_DIR",
-    "MARKET_DATA_DIR",
-    "ML_DATA_DIR",
-    "ML_MODELS_DIR",
-    "CALIBRATION_DIR",
-    "LOG_DIR",
-    "TMP_DIR",
-    "TEMP_DIR",
-    "TEMP_BACKTEST_DIR",
-    "TEMP_CALIBRATION_DIR",
-    "TEMP_EVALUATION_DIR",
-    "TEMP_REPORTS_DIR",
-    "TEMP_ML_DIR",
-    "TEMP_MINING_DIR",
-    "TEMP_AUDIT_DIR",
-    "TEMP_PIPELINE_DIR",
-    "TEMP_GA_BATCH_DIR",
-    "TEMP_GA_OUTPUT_DIR",
-    "TEMP_CHAMPIONS_DIR",
-    "TEMP_ML_V2_DIR",
-    "TEMP_ML_V3_DIR",
-    "TEMP_ML_V2_RESEARCH_DIR",
-    "TEMP_ML_V2_RULE_SEARCH_DIR",
-    "TEMP_QA_DIR",
-    "TEMP_VALIDATION_DIR",
-    "TEMP_COMPARE_DIR",
-    "TEMP_IC_ANALYSIS_DIR",
-    "TEMP_BACKTEST_CHAMPIONS_DIR",
-    "TEMP_MINE_EVAL_DIR",
-    "TEMP_FACTOR_VERIFICATION_DIR",
-    "TEMP_FACTORS_2020_2024_DIR",
-    "TEMP_WALK_FORWARD_DIR",
-    "TEMP_ML_ENSEMBLE_DIR",
-    "TEMP_ML_FACTOR_DAILY_DIR",
-    "TEMP_MINING_RESULTS_V5_DIR",
-    "TEMP_PROFILES_DIR",
-    "OUTPUT_DIR",
-    "EVALUATION_DIR",
+    "AI_GEN_OUTPUT_DIR",
     "ALL_SYMBOLS_FILE",
-    # 交易日历
-    "TRADING_DAYS_PER_YEAR",
-    "TRADING_DAYS_PER_MONTH",
-    "TRADING_DAYS_PER_QUARTER",
-    "TIMEZONE",
-    # 指数与标的
-    "DEFAULT_BENCHMARK_INDEX",
-    "INDICES",
-    "INDEX_MAP",
-    "INDEX_NAME_MAP",
-    # 数据源
-    "DEFAULT_DATA_SOURCE",
-    "DEFAULT_ADJUST_TYPE",
-    "DEFAULT_INDUSTRY_LEVEL",
-    "TUSHARE_TOKEN",
+    "API_BATCH_SIZE",
     # API 配置
     "API_CONNECT_TIMEOUT",
+    "API_RATE_LIMIT_DELAY",
     "API_READ_TIMEOUT",
     "API_REQUEST_TIMEOUT",
-    "API_RETRY_MAX_ATTEMPTS",
     "API_RETRY_DELAY",
-    "API_RATE_LIMIT_DELAY",
-    "API_BATCH_SIZE",
-    # DuckDB
-    "DUCKDB_THREADS",
-    "DUCKDB_MEMORY",
-    "DUCKDB_DATABASE_MODE",
-    # 文件锁
-    "FILE_LOCK_TIMEOUT",
-    "MERGE_LOCK_TIMEOUT",
+    "API_RETRY_MAX_ATTEMPTS",
+    "CACHE_DIR",
+    "CALIBRATION_DIR",
     # 缓存
     "DATA_CACHE_MAX_ITEMS",
     "DATA_CACHE_TTL_SECONDS",
-    # 日志
-    "LOG_LEVEL",
-    "LOG_FORMAT",
-    "LOG_DATE_FORMAT",
-    "LOG_TO_CONSOLE",
-    "LOG_TO_FILE",
-    "LOG_MAX_BYTES",
-    "LOG_BACKUP_COUNT",
-    # Feature Flags
-    "WINSORIZE_FIRST",
-    "QLIB_ENABLED",
+    "DEFAULT_ADJUST_TYPE",
+    "DEFAULT_BACKTEST_END",
+    "DEFAULT_BATCH_BACKFILL_END",
+    "DEFAULT_BATCH_BACKFILL_START",
+    # 指数与标的
+    "DEFAULT_BENCHMARK_INDEX",
+    "DEFAULT_COMPUTE_DATE",
+    "DEFAULT_COUNT",
+    # 数据源
+    "DEFAULT_DATA_SOURCE",
+    # 默认时间
+    "DEFAULT_EARLIEST_DATE",
+    "DEFAULT_EARLIEST_DATE_YMD",
+    "DEFAULT_FUND_PORTFOLIO_YEAR",
+    "DEFAULT_INDUSTRY_LEVEL",
+    "DEFAULT_LOOKBACK_DATE",
+    "DEFAULT_POOL_END",
+    "DEFAULT_POOL_START",
+    "DEFAULT_RECOMPUTE_END",
+    "DEFAULT_RECOMPUTE_START",
+    "DEFAULT_VERIFY_DATE",
+    "DUCKDB_DATABASE_MODE",
+    "DUCKDB_MEMORY",
+    # DuckDB
+    "DUCKDB_THREADS",
+    # 环境
+    "ENV",
+    "EVALUATION_DIR",
+    "FACTOR_CACHE_DIR",
+    "FACTOR_CATEGORY_FILE_MAP",
+    "FACTOR_FALLBACK_COUNT",
+    # 因子家族
+    "FACTOR_FAMILY_MAP",
+    # 因子存储
+    "FACTOR_READ_ORDER",
+    "FACTOR_WRITE_CATEGORY",
+    # 文件锁
+    "FILE_LOCK_TIMEOUT",
+    "INDEX_MAP",
+    "INDEX_NAME_MAP",
+    "INDICES",
+    "IS_DEV",
+    "IS_PROD",
     # 商业数据源
     "JK2BT_API_KEY",
     "JK2BT_DATA_LICENSE",
     "LIXINGER_TOKEN",
-    "AI_GEN_OUTPUT_DIR",
-    "TUSHARE_TOKEN",
-    "TICKFLOW_API_KEY",
+    "LOG_BACKUP_COUNT",
+    "LOG_DATE_FORMAT",
+    "LOG_DIR",
+    "LOG_FORMAT",
+    # 日志
+    "LOG_LEVEL",
+    "LOG_MAX_BYTES",
+    "LOG_TO_CONSOLE",
+    "LOG_TO_FILE",
+    # Daily Job
+    "LOOKBACK_DAYS",
+    "MARKET_DATA_DIR",
+    "MAX_FETCH_COUNT",
+    "MAX_WORKERS",
+    "MERGE_LOCK_TIMEOUT",
+    "ML_DATA_DIR",
+    "ML_MODELS_DIR",
     # Mootdx
     "MOOTDX_BESTIP",
     "MOOTDX_TIMEOUT",
-    # Daily Job
-    "LOOKBACK_DAYS",
-    "DEFAULT_COUNT",
-    "FACTOR_FALLBACK_COUNT",
-    "MAX_FETCH_COUNT",
-    "MAX_WORKERS",
-    # 默认时间
-    "DEFAULT_EARLIEST_DATE",
-    "DEFAULT_EARLIEST_DATE_YMD",
-    "DEFAULT_RECOMPUTE_START",
-    "DEFAULT_RECOMPUTE_END",
-    "DEFAULT_BACKTEST_END",
-    "DEFAULT_POOL_START",
-    "DEFAULT_POOL_END",
-    "DEFAULT_VERIFY_DATE",
-    "DEFAULT_LOOKBACK_DATE",
-    "DEFAULT_BATCH_BACKFILL_START",
-    "DEFAULT_BATCH_BACKFILL_END",
-    "DEFAULT_FUND_PORTFOLIO_YEAR",
-    "DEFAULT_COMPUTE_DATE",
-    # 因子家族
-    "FACTOR_FAMILY_MAP",
+    "OUTPUT_DIR",
+    # 路径
+    "PROJECT_ROOT",
+    "QLIB_ENABLED",
+    "TEMP_AUDIT_DIR",
+    "TEMP_BACKTEST_CHAMPIONS_DIR",
+    "TEMP_BACKTEST_DIR",
+    "TEMP_CALIBRATION_DIR",
+    "TEMP_CHAMPIONS_DIR",
+    "TEMP_COMPARE_DIR",
+    "TEMP_DIR",
+    "TEMP_EVALUATION_DIR",
+    "TEMP_FACTORS_2020_2024_DIR",
+    "TEMP_FACTOR_VERIFICATION_DIR",
+    "TEMP_GA_BATCH_DIR",
+    "TEMP_GA_OUTPUT_DIR",
+    "TEMP_IC_ANALYSIS_DIR",
+    "TEMP_MINE_EVAL_DIR",
+    "TEMP_MINING_DIR",
+    "TEMP_MINING_RESULTS_V5_DIR",
+    "TEMP_ML_DIR",
+    "TEMP_ML_ENSEMBLE_DIR",
+    "TEMP_ML_FACTOR_DAILY_DIR",
+    "TEMP_ML_V2_DIR",
+    "TEMP_ML_V2_RESEARCH_DIR",
+    "TEMP_ML_V2_RULE_SEARCH_DIR",
+    "TEMP_ML_V3_DIR",
+    "TEMP_PIPELINE_DIR",
+    "TEMP_PROFILES_DIR",
+    "TEMP_QA_DIR",
+    "TEMP_REPORTS_DIR",
+    "TEMP_VALIDATION_DIR",
+    "TEMP_WALK_FORWARD_DIR",
+    "TICKFLOW_API_KEY",
+    "TIMEZONE",
+    "TMP_DIR",
+    "TRADING_DAYS_PER_MONTH",
+    "TRADING_DAYS_PER_QUARTER",
+    # 交易日历
+    "TRADING_DAYS_PER_YEAR",
+    "TUSHARE_TOKEN",
+    "TUSHARE_TOKEN",
+    # Feature Flags
+    "WINSORIZE_FIRST",
     "get_all_factors",
     "get_factors_by_family",
     "get_family_names",
-    # 因子存储
-    "FACTOR_READ_ORDER",
-    "FACTOR_WRITE_CATEGORY",
-    "FACTOR_CATEGORY_FILE_MAP",
 ]

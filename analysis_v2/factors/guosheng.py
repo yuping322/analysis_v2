@@ -123,16 +123,13 @@ class _ProxyFactor(FactorBase):
         self.description = description
         self.detail = detail
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        # 直接从 registry 取底层因子对象，避免 proxy 自指导致无限递归
-        # 情形：本 proxy 名为 "foo"，target_name 也为 "foo"，指向同名已有因子
-        # 但若已有因子先于本 proxy 注册，registry.get(name) 会返回本 proxy 自身
+    def _resolve_target(self):
+        """从 registry 查找底层因子对象，避免 proxy 自指导致无限递归。"""
         try:
             target = FactorRegistry.get(self.target_name)
         except ValueError:
             target = None
         if target is None or getattr(target, "name", None) == self.name:
-            # 自指：同名已有因子被本 proxy 覆盖，查找原始实现
             all_cats = FactorRegistry.list_categories()
             for cat in all_cats:
                 for candidate in FactorRegistry.list_factors(category=cat):
@@ -147,9 +144,25 @@ class _ProxyFactor(FactorBase):
                 else:
                     continue
                 break
+        return target
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        target = self._resolve_target()
         if target is None:
             return pd.Series(dtype=float)
         return target.compute(symbol, end_date=end_date, **kwargs)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        **kwargs,
+    ) -> pd.DataFrame:
+        target = self._resolve_target()
+        if target is None:
+            return pd.DataFrame()
+        return target.compute_batch(symbols, end_date=end_date, serial=serial, **kwargs)
 
 
 # ─────────────────────────────────────────────────────────────────
@@ -355,50 +368,255 @@ class _RoicProxy(_ProxyFactor):
 # ── P2: ExpressionFactor（价格/量简单计算，5 个）
 # ─────────────────────────────────────────────────────────────────
 
-FactorRegistry.register_expression(
-    "clo_5d_60d",
-    expression="MA(close, 5) / MA(close, 60)",
-    description="5 日均价 / 60 日均价",
-    category="guosheng",
-    aliases=["clo_5d_60d"],
-    detail="5 日简单移动均价除以 60 日简单移动均价，反映短期均价对长期均价的偏离。",
-)
 
-FactorRegistry.register_expression(
+@FactorRegistry.register("clo_5d_60d", aliases=["clo_5d_60d"], category="guosheng")
+class _Clo5d60dFactor(FactorBase):
+    """5 日均价 / 60 日均价"""
+
+    name = "clo_5d_60d"
+    category = "guosheng"
+    description = "5 日均价 / 60 日均价"
+
+    def compute(self, symbol, end_date=None, **kwargs):
+        count = kwargs.get("count")
+        need_count = (count + 60 if count else 120) + 10
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=need_count, adjust="qfq"
+        )
+        if df.empty or "close" not in df.columns:
+            return pd.Series(dtype=float)
+        close = df["close"].astype(float)
+        result = close.rolling(5).mean() / close.rolling(60).mean()
+        if count is not None and count > 0:
+            result = result.tail(count)
+        return result
+
+    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
+        count = kwargs.get("count")
+        need_count = (count + 60 if count else 120) + 10
+        all_daily = self.data_source.get_stock_daily(
+            symbols,
+            end_date=end_date,
+            count=need_count,
+            adjust="qfq",
+        )
+        close_list = []
+        for sym in symbols:
+            df = all_daily.get(sym)
+            if df is None or df.empty or "close" not in df.columns:
+                continue
+            close_list.append(df["close"].astype(float).rename(sym))
+        if not close_list:
+            return pd.DataFrame()
+        close_df = pd.concat(close_list, axis=1, join="outer")
+        result = close_df.rolling(5).mean() / close_df.rolling(60).mean()
+        if count and count > 0:
+            result = result.tail(count)
+        return result
+
+
+@FactorRegistry.register(
     "close_max_div_min_1m",
-    expression="HHV(high, 20) / LLV(low, 20)",
-    description="20 日最高价 / 20 日最低价",
-    category="guosheng",
     aliases=["close_max_div_min_1m"],
-    detail="过去 20 个交易日最高价除以最低价，反映月内价格振幅。",
-)
-
-FactorRegistry.register_expression(
-    "amt_1m_3m",
-    expression="MA(volume, 20) / MA(volume, 60)",
-    description="20 日日均成交量 / 60 日日均成交量",
     category="guosheng",
-    aliases=["amt_1m_3m"],
-    detail="过去 1 个月日均成交量除以过去 3 个月日均成交量，反映成交活跃度变化。",
 )
+class _CloseMaxDivMin1mFactor(FactorBase):
+    """20 日最高价 / 20 日最低价"""
 
-FactorRegistry.register_expression(
+    name = "close_max_div_min_1m"
+    category = "guosheng"
+    description = "20 日最高价 / 20 日最低价"
+
+    def compute(self, symbol, end_date=None, **kwargs):
+        count = kwargs.get("count")
+        need_count = (count + 20 if count else 120) + 10
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=need_count, adjust="qfq"
+        )
+        if df.empty:
+            return pd.Series(dtype=float)
+        if "high" not in df.columns or "low" not in df.columns:
+            return pd.Series(dtype=float)
+        high = df["high"].astype(float)
+        low = df["low"].astype(float)
+        result = high.rolling(20).max() / low.rolling(20).min()
+        if count is not None and count > 0:
+            result = result.tail(count)
+        return result
+
+    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
+        count = kwargs.get("count")
+        need_count = (count + 20 if count else 120) + 10
+        all_daily = self.data_source.get_stock_daily(
+            symbols,
+            end_date=end_date,
+            count=need_count,
+            adjust="qfq",
+        )
+        high_list, low_list = [], []
+        for sym in symbols:
+            df = all_daily.get(sym)
+            if df is None or df.empty:
+                continue
+            if "high" not in df.columns or "low" not in df.columns:
+                continue
+            high_list.append(df["high"].astype(float).rename(sym))
+            low_list.append(df["low"].astype(float).rename(sym))
+        if not high_list:
+            return pd.DataFrame()
+        high_df = pd.concat(high_list, axis=1, join="outer")
+        low_df = pd.concat(low_list, axis=1, join="outer")
+        result = high_df.rolling(20).max() / low_df.rolling(20).min()
+        if count and count > 0:
+            result = result.tail(count)
+        return result
+
+
+@FactorRegistry.register("amt_1m_3m", aliases=["amt_1m_3m"], category="guosheng")
+class _Amt1m3mFactor(FactorBase):
+    """20 日日均成交量 / 60 日日均成交量"""
+
+    name = "amt_1m_3m"
+    category = "guosheng"
+    description = "20 日日均成交量 / 60 日日均成交量"
+
+    def compute(self, symbol, end_date=None, **kwargs):
+        count = kwargs.get("count")
+        need_count = (count + 60 if count else 120) + 10
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=need_count, adjust="qfq"
+        )
+        if df.empty or "volume" not in df.columns:
+            return pd.Series(dtype=float)
+        volume = df["volume"].astype(float)
+        result = volume.rolling(20).mean() / volume.rolling(60).mean()
+        if count is not None and count > 0:
+            result = result.tail(count)
+        return result
+
+    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
+        count = kwargs.get("count")
+        need_count = (count + 60 if count else 120) + 10
+        all_daily = self.data_source.get_stock_daily(
+            symbols,
+            end_date=end_date,
+            count=need_count,
+            adjust="qfq",
+        )
+        vol_list = []
+        for sym in symbols:
+            df = all_daily.get(sym)
+            if df is None or df.empty or "volume" not in df.columns:
+                continue
+            vol_list.append(df["volume"].astype(float).rename(sym))
+        if not vol_list:
+            return pd.DataFrame()
+        volume_df = pd.concat(vol_list, axis=1, join="outer")
+        result = volume_df.rolling(20).mean() / volume_df.rolling(60).mean()
+        if count and count > 0:
+            result = result.tail(count)
+        return result
+
+
+@FactorRegistry.register(
     "ln_volume_mean_1m",
-    expression="np_log(MA(volume, 20))",
-    description="20 日成交量对数均值",
-    category="guosheng",
     aliases=["ln_volume_mean_1m"],
-    detail="过去 20 日成交量的对数均值，反映成交量的对数平均水平。",
-)
-
-FactorRegistry.register_expression(
-    "return_max_1m",
-    expression="HHV(close / close.shift(1) - 1, 20)",
-    description="过去 20 日单日最高涨幅",
     category="guosheng",
-    aliases=["return_max_1m"],
-    detail="过去 20 个交易日中单日最高涨幅（保留最近 20 日的序列值）。",
 )
+class _LnVolumeMean1mFactor(FactorBase):
+    """20 日成交量对数均值"""
+
+    name = "ln_volume_mean_1m"
+    category = "guosheng"
+    description = "20 日成交量对数均值"
+
+    def compute(self, symbol, end_date=None, **kwargs):
+        count = kwargs.get("count")
+        need_count = (count + 20 if count else 120) + 10
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=need_count, adjust="qfq"
+        )
+        if df.empty or "volume" not in df.columns:
+            return pd.Series(dtype=float)
+        volume = df["volume"].astype(float)
+        result = np.log(volume.rolling(20).mean())
+        if count is not None and count > 0:
+            result = result.tail(count)
+        return result
+
+    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
+        count = kwargs.get("count")
+        need_count = (count + 20 if count else 120) + 10
+        all_daily = self.data_source.get_stock_daily(
+            symbols,
+            end_date=end_date,
+            count=need_count,
+            adjust="qfq",
+        )
+        vol_list = []
+        for sym in symbols:
+            df = all_daily.get(sym)
+            if df is None or df.empty or "volume" not in df.columns:
+                continue
+            vol_list.append(df["volume"].astype(float).rename(sym))
+        if not vol_list:
+            return pd.DataFrame()
+        volume_df = pd.concat(vol_list, axis=1, join="outer")
+        result = np.log(volume_df.rolling(20).mean())
+        if count and count > 0:
+            result = result.tail(count)
+        return result
+
+
+@FactorRegistry.register(
+    "return_max_1m",
+    aliases=["return_max_1m"],
+    category="guosheng",
+)
+class _ReturnMax1mFactor(FactorBase):
+    """过去 20 日单日最高涨幅"""
+
+    name = "return_max_1m"
+    category = "guosheng"
+    description = "过去 20 日单日最高涨幅"
+
+    def compute(self, symbol, end_date=None, **kwargs):
+        count = kwargs.get("count")
+        need_count = (count + 20 if count else 120) + 10
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=need_count, adjust="qfq"
+        )
+        if df.empty or "close" not in df.columns:
+            return pd.Series(dtype=float)
+        close = df["close"].astype(float)
+        result = close.pct_change(fill_method=None).rolling(20).max()
+        if count is not None and count > 0:
+            result = result.tail(count)
+        return result
+
+    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
+        count = kwargs.get("count")
+        need_count = (count + 20 if count else 120) + 10
+        all_daily = self.data_source.get_stock_daily(
+            symbols,
+            end_date=end_date,
+            count=need_count,
+            adjust="qfq",
+        )
+        close_list = []
+        for sym in symbols:
+            df = all_daily.get(sym)
+            if df is None or df.empty or "close" not in df.columns:
+                continue
+            close_list.append(df["close"].astype(float).rename(sym))
+        if not close_list:
+            return pd.DataFrame()
+        close_df = pd.concat(close_list, axis=1, join="outer")
+        result = close_df.pct_change(fill_method=None).rolling(20).max()
+        if count and count > 0:
+            result = result.tail(count)
+        return result
+
 
 # ─────────────────────────────────────────────────────────────────
 # ── P3: 新实现的 YoY 因子（18 个成长）
@@ -593,9 +811,7 @@ class _YoYTotEquityFactor(FactorBase):
 # 单季度 YoY 因子（7 个：_q 后缀）─────────────────────────────────
 
 
-@FactorRegistry.register(
-    "yoy_orps_q", aliases=["yoy_orps_q"], category="guosheng"
-)
+@FactorRegistry.register("yoy_orps_q", aliases=["yoy_orps_q"], category="guosheng")
 class _YoYorpsQFactor(FactorBase):
     """单季度每股营业收入 YoY"""
 
@@ -683,9 +899,7 @@ class _YoYocfpsFactor(FactorBase):
         return _apply_filter(_calc_yoy_growth(ocfps), end_date, **kwargs)
 
 
-@FactorRegistry.register(
-    "yoy_ocfps_q", aliases=["yoy_ocfps_q"], category="guosheng"
-)
+@FactorRegistry.register("yoy_ocfps_q", aliases=["yoy_ocfps_q"], category="guosheng")
 class _YoYocfpsQFactor(FactorBase):
     """单季度每股经营现金流 YoY"""
 
@@ -859,9 +1073,7 @@ class _YoYroeFactor(FactorBase):
 # ─────────────────────────────────────────────────────────────────
 
 
-@FactorRegistry.register(
-    "eps_adjust", aliases=["eps_adjust"], category="guosheng"
-)
+@FactorRegistry.register("eps_adjust", aliases=["eps_adjust"], category="guosheng")
 class _EpsAdjustProxy(_ProxyFactor):
     """扣非净利润 / 总股本（别名指向 adjusted_profit_per_share）"""
 
@@ -889,9 +1101,7 @@ class _GrossMarginRatioProxy(_ProxyFactor):
         )
 
 
-@FactorRegistry.register(
-    "grossprofit", aliases=["grossprofit"], category="guosheng"
-)
+@FactorRegistry.register("grossprofit", aliases=["grossprofit"], category="guosheng")
 class _GrossProfitProxy(_ProxyFactor):
     """(营业收入 - 营业支出) / 营业收入（等价于 gross_profit_margin_pct）"""
 
@@ -1211,10 +1421,11 @@ class _CorrCloseTurnoverFactor(FactorBase):
         # 优先取 turnover_rate（部分数据源有），没有则用 amount/volume 估算换手率
         if "turnover_rate" in df.columns:
             turnover = df["turnover_rate"]
-        elif "amount" in df.columns and "volume" in df.columns and (df["close"] > 0).any():  # noqa: E501
-            # 估算：成交额 / 收盘价 ≈ 成交量，再 / 总股本(估算) → 近似换手率
-            # 这里简化为直接用 amount / volume 作为代理（相对换手率）
-            # 只用相对量也能捕捉 close 与换手行为的相关系数
+        elif (
+            "amount" in df.columns
+            and "volume" in df.columns
+            and (df["close"] > 0).any()
+        ):
             turnover = pd.Series(
                 df["amount"].to_numpy() / df["volume"].to_numpy(),
                 index=df.index,
@@ -1223,17 +1434,49 @@ class _CorrCloseTurnoverFactor(FactorBase):
             return pd.Series(dtype=float)
         turnover = turnover.astype(float)
 
-        result = pd.Series(dtype=float, index=close.index)
-        window = _WINDOW_REVERSAL
-        corr_threshold = 1e-10
-        for i in range(window - 1, len(close)):
-            c_slice = close.iloc[i - window + 1 : i + 1]
-            t_slice = turnover.iloc[i - window + 1 : i + 1]
-            if c_slice.std() > corr_threshold and t_slice.std() > corr_threshold:
-                corr = c_slice.corr(t_slice)
-                if not np.isnan(corr):
-                    result.iloc[i] = corr
+        result = close.rolling(_WINDOW_REVERSAL).corr(turnover)
         return _apply_filter(result, end_date, **kwargs)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        **kwargs,
+    ) -> pd.DataFrame:
+        count = kwargs.get("count", 60)
+        need_count = count + _WINDOW_REVERSAL + 10
+        all_daily = self.data_source.get_stock_daily(
+            symbols, end_date=end_date, count=need_count,
+        )
+        result = {}
+        for sym in symbols:
+            df = all_daily.get(sym)
+            if df is None or df.empty or len(df) < _WINDOW_REVERSAL:
+                continue
+            if "close" not in df.columns:
+                continue
+            close = df["close"]
+            if "turnover_rate" in df.columns:
+                turnover = df["turnover_rate"]
+            elif "amount" in df.columns and "volume" in df.columns:
+                turnover = pd.Series(
+                    df["amount"].to_numpy() / df["volume"].to_numpy(),
+                    index=df.index,
+                )
+            else:
+                continue
+            result[sym] = close.rolling(_WINDOW_REVERSAL).corr(turnover.astype(float))
+
+        if not result:
+            return pd.DataFrame()
+        out = pd.DataFrame(result)
+        if end_date:
+            out = out[out.index <= pd.Timestamp(end_date)]
+        cnt = kwargs.get("count")
+        if cnt is not None and cnt > 0:
+            out = out.tail(cnt)
+        return out
 
 
 # ─────────────────────────────────────────────────────────────────
@@ -1392,9 +1635,7 @@ class _AssetTurnoverProxy(_ProxyFactor):
         )
 
 
-@FactorRegistry.register(
-    "inv_turnover", aliases=["inv_turnover"], category="guosheng"
-)
+@FactorRegistry.register("inv_turnover", aliases=["inv_turnover"], category="guosheng")
 class _InvTurnoverFactor(FactorBase):
     """营业成本 TTM / 平均存货"""
 
@@ -1454,9 +1695,7 @@ class _FinaExpRatioFactor(FactorBase):
         return _apply_filter(ratio, end_date, **kwargs)
 
 
-@FactorRegistry.register(
-    "fix_ratio", aliases=["fix_ratio"], category="guosheng"
-)
+@FactorRegistry.register("fix_ratio", aliases=["fix_ratio"], category="guosheng")
 class _FixRatioFactor(FactorBase):
     """固定资产 / 归属母公司股东权益"""
 
@@ -1574,9 +1813,7 @@ class _Mom1yProxy(_ProxyFactor):
         )
 
 
-@FactorRegistry.register(
-    "reverse_1m", aliases=["reverse_1m"], category="guosheng"
-)
+@FactorRegistry.register("reverse_1m", aliases=["reverse_1m"], category="guosheng")
 class _Reverse1mFactor(FactorBase):
     """20 日收益率（反转因子，负值为反转）"""
 
@@ -1592,6 +1829,36 @@ class _Reverse1mFactor(FactorBase):
         close = df["close"]
         result = close / close.shift(_WINDOW_REVERSAL) - 1
         return _apply_filter(result, end_date, **kwargs)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        **kwargs,
+    ) -> pd.DataFrame:
+        all_daily = self.data_source.get_stock_daily(
+            symbols, end_date=end_date, count=60,
+        )
+        close_list = []
+        for sym in symbols:
+            df = all_daily.get(sym)
+            if df is None or df.empty or len(df) < _WINDOW_VOLATILITY:
+                continue
+            if "close" not in df.columns:
+                continue
+            close_list.append(df["close"].astype(float).rename(sym))
+
+        if not close_list:
+            return pd.DataFrame()
+        close_df = pd.concat(close_list, axis=1, join="outer")
+        result = close_df / close_df.shift(_WINDOW_REVERSAL) - 1
+        if end_date:
+            result = result[result.index <= pd.Timestamp(end_date)]
+        cnt = kwargs.get("count")
+        if cnt is not None and cnt > 0:
+            result = result.tail(cnt)
+        return result
 
 
 # ─────────────────────────────────────────────────────────────────
@@ -1719,9 +1986,7 @@ def _run_ff_regression(
     return results
 
 
-@FactorRegistry.register(
-    "gs_ivol_60", aliases=["gs_ivol_60"], category="guosheng"
-)
+@FactorRegistry.register("gs_ivol_60", aliases=["gs_ivol_60"], category="guosheng")
 class _GsIVolFactor(FactorBase):
     """
     Fama-French 三因子回归残差波动率（60 日窗口）
@@ -1767,9 +2032,7 @@ class _GsIVolFactor(FactorBase):
         ).to_frame(self.name)
 
 
-@FactorRegistry.register(
-    "gs_ivr_60", aliases=["gs_ivr_60"], category="guosheng"
-)
+@FactorRegistry.register("gs_ivr_60", aliases=["gs_ivr_60"], category="guosheng")
 class _GsIVrFactor(FactorBase):
     """
     特异度：1 - R²（FF 三因子回归，60 日窗口）
@@ -1828,6 +2091,39 @@ class _GsRetStd20Factor(FactorBase):
             return pd.Series(dtype=float)
 
         return _apply_filter(ret.rolling(20).std(), end_date, **kwargs)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        **kwargs,
+    ) -> pd.DataFrame:
+        all_daily = self.data_source.get_stock_daily(
+            symbols, end_date=end_date, count=40,
+        )
+        ret_list = []
+        for sym in symbols:
+            df = all_daily.get(sym)
+            if df is None or df.empty or len(df) < _WINDOW_VOLATILITY:
+                continue
+            if "close" not in df.columns:
+                continue
+            ret = df["close"].astype(float).pct_change(fill_method=None)
+            if len(ret.dropna()) < _WINDOW_REVERSAL:
+                continue
+            ret_list.append(ret.rename(sym))
+
+        if not ret_list:
+            return pd.DataFrame()
+        ret_df = pd.concat(ret_list, axis=1, join="outer")
+        result = ret_df.rolling(20).std()
+        if end_date:
+            result = result[result.index <= pd.Timestamp(end_date)]
+        cnt = kwargs.get("count")
+        if cnt is not None and cnt > 0:
+            result = result.tail(cnt)
+        return result
 
 
 __all__ = []

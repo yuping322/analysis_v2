@@ -9,7 +9,7 @@ import logging
 import numpy as np
 import pandas as pd
 
-from ..core.fin_cache import (
+from analysis_v2.core.fin_cache import (
     _col_cache,
     _df_key,
     _norm_balance_cache,
@@ -17,7 +17,8 @@ from ..core.fin_cache import (
     _norm_income_cache,
     _ttm_cache,
 )
-from ..core.utils import calc_ttm, safe_divide
+from analysis_v2.core.utils import calc_ttm, safe_divide
+
 from .base import FactorBase, FactorRegistry
 
 logger = logging.getLogger(__name__)
@@ -274,6 +275,483 @@ def _get_revenue(income: pd.DataFrame) -> pd.Series | None:
     )
 
 
+# ── Batch compute helpers ──────────────────────────────────────────
+
+
+_SQ_NORMALIZERS = {
+    "income": _normalize_income,
+    "balance": _normalize_balance,
+    "cashflow": _normalize_cashflow,
+}
+
+
+def _batch_financial_factor(
+    symbols: list[str],
+    data_source,
+    tables: list[str],
+    extract_fn,
+    end_date: str | None = None,
+    count: int | None = None,
+) -> pd.DataFrame:
+    table_data = {}
+    for tbl in tables:
+        table_data[tbl] = data_source.get_financial_batch(symbols, table=tbl)
+
+    results = {}
+    for sym in symbols:
+        norm = {}
+        ok = True
+        for tbl in tables:
+            raw = table_data[tbl].get(sym)
+            if raw is None or raw.empty:
+                ok = False
+                break
+            norm[tbl] = _SQ_NORMALIZERS[tbl](raw)
+        if not ok:
+            continue
+
+        series = extract_fn(norm)
+        if series is None or series.empty:
+            continue
+
+        if end_date:
+            series = series[series.index <= pd.Timestamp(end_date)]
+        if count is not None and count > 0:
+            series = series.tail(count)
+        results[sym] = series
+
+    if not results:
+        return pd.DataFrame()
+    return pd.concat(results, axis=1, join="outer")
+
+
+def _batch_single_ttm(column: str):
+    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
+        return _batch_financial_factor(
+            symbols,
+            self.data_source,
+            ["income"],
+            lambda d: (
+                _calc_ttm(d["income"][column].astype(float))
+                if column in d["income"].columns
+                else None
+            ),
+            end_date,
+            kwargs.get("count"),
+        )
+
+    return _batch
+
+
+def _batch_single_avg(column: str):
+    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
+        return _batch_financial_factor(
+            symbols,
+            self.data_source,
+            ["income"],
+            lambda d: (
+                _calc_avg_q(d["income"][column].astype(float))
+                if column in d["income"].columns
+                else None
+            ),
+            end_date,
+            kwargs.get("count"),
+        )
+
+    return _batch
+
+
+def _batch_single_value(column: str):
+    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
+        return _batch_financial_factor(
+            symbols,
+            self.data_source,
+            ["income"],
+            lambda d: (
+                d["income"][column].astype(float)
+                if column in d["income"].columns
+                else None
+            ),
+            end_date,
+            kwargs.get("count"),
+        )
+
+    return _batch
+
+
+def _batch_balance_value(column: str):
+    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
+        return _batch_financial_factor(
+            symbols,
+            self.data_source,
+            ["balance"],
+            lambda d: (
+                d["balance"][column].astype(float)
+                if column in d["balance"].columns
+                else None
+            ),
+            end_date,
+            kwargs.get("count"),
+        )
+
+    return _batch
+
+
+def _batch_income_ttm_per_share(value_columns: list[str]):
+    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
+        def _extract(d):
+            inc = d["income"]
+            v = None
+            for col in value_columns:
+                if col in inc.columns:
+                    v = _calc_ttm(inc[col].astype(float))
+                    break
+            if v is None:
+                return None
+            bal = d.get("balance")
+            ts = None
+            if bal is not None and "total_shares" in bal.columns:
+                ts = bal["total_shares"].astype(float)
+            if ts is None:
+                ts = (
+                    inc["total_shares"].astype(float)
+                    if "total_shares" in inc.columns
+                    else None
+                )
+            if ts is None:
+                return None
+            common = v.index.intersection(ts.index)
+            if len(common) == 0:
+                return None
+            return safe_divide(v.loc[common], ts.loc[common])
+
+        return _batch_financial_factor(
+            symbols,
+            self.data_source,
+            ["income", "balance"],
+            _extract,
+            end_date,
+            kwargs.get("count"),
+        )
+
+    return _batch
+
+
+def _batch_income_ratio(col_a: str, col_b: str):
+    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
+        return _batch_financial_factor(
+            symbols,
+            self.data_source,
+            ["income"],
+            lambda d: (
+                safe_divide(
+                    d["income"][col_a].astype(float), d["income"][col_b].astype(float)
+                )
+                if col_a in d["income"].columns and col_b in d["income"].columns
+                else None
+            ),
+            end_date,
+            kwargs.get("count"),
+        )
+
+    return _batch
+
+
+def _batch_dual_income_balance(
+    income_col: str,
+    balance_col: str,
+    transform=None,
+):
+    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
+        def _extract(d):
+            inc, bal = d["income"], d["balance"]
+            if income_col not in inc.columns or balance_col not in bal.columns:
+                return None
+            v = safe_divide(
+                inc[income_col].astype(float), bal[balance_col].astype(float)
+            )
+            if transform is not None:
+                v = transform(v)
+            return v
+
+        return _batch_financial_factor(
+            symbols,
+            self.data_source,
+            ["income", "balance"],
+            _extract,
+            end_date,
+            kwargs.get("count"),
+        )
+
+    return _batch
+
+
+def _batch_dual_income_balance_per_share(income_col: str):
+    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
+        def _extract(d):
+            inc, bal = d["income"], d["balance"]
+            if income_col not in inc.columns:
+                return None
+            ts = (
+                bal["total_shares"].astype(float)
+                if "total_shares" in bal.columns
+                else inc["total_shares"].astype(float)
+                if "total_shares" in inc.columns
+                else None
+            )
+            if ts is None:
+                return None
+            v = inc[income_col].astype(float)
+            common = v.index.intersection(ts.index)
+            if len(common) == 0:
+                return None
+            return safe_divide(v.loc[common], ts.loc[common])
+
+        return _batch_financial_factor(
+            symbols,
+            self.data_source,
+            ["income", "balance"],
+            _extract,
+            end_date,
+            kwargs.get("count"),
+        )
+
+    return _batch
+
+
+def _batch_income_ttm_revenue_ratio(col_a: str):
+    """col_a TTM / revenue TTM (revenue with fallback via _get_revenue)"""
+
+    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
+        def _extract(d):
+            inc = d["income"]
+            if col_a not in inc.columns:
+                return None
+            revenue = _get_revenue(inc)
+            if revenue is None:
+                return None
+            common = inc[col_a].index.intersection(revenue.index)
+            if len(common) < 4:
+                return None
+            a_ttm = _calc_ttm(inc[col_a].astype(float).loc[common])
+            r_ttm = _calc_ttm(revenue.loc[common])
+            return safe_divide(a_ttm, r_ttm)
+
+        return _batch_financial_factor(
+            symbols,
+            self.data_source,
+            ["income"],
+            _extract,
+            end_date,
+            kwargs.get("count"),
+        )
+
+    return _batch
+
+
+def _batch_balance_ratio(numerator: str, denominator: str):
+    """Simple balance ratio: numerator / denominator"""
+
+    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
+        return _batch_financial_factor(
+            symbols,
+            self.data_source,
+            ["balance"],
+            lambda d: (
+                safe_divide(
+                    d["balance"][numerator].astype(float),
+                    d["balance"][denominator].astype(float),
+                )
+                if numerator in d["balance"].columns
+                and denominator in d["balance"].columns
+                else None
+            ),
+            end_date,
+            kwargs.get("count"),
+        )
+
+    return _batch
+
+
+def _batch_balance_custom(extract_fn):
+    """Custom balance ratio with multi-column computation"""
+
+    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
+        return _batch_financial_factor(
+            symbols,
+            self.data_source,
+            ["balance"],
+            extract_fn,
+            end_date,
+            kwargs.get("count"),
+        )
+
+    return _batch
+
+
+def _batch_balance_custom_two(extract_fn):
+    """Custom ratio using balance + income, extract_fn(income, balance)->Series"""
+
+    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
+        return _batch_financial_factor(
+            symbols,
+            self.data_source,
+            ["income", "balance"],
+            lambda d: extract_fn(d["income"], d["balance"]),
+            end_date,
+            kwargs.get("count"),
+        )
+
+    return _batch
+
+
+def _batch_cashflow_custom_two(extract_fn):
+    """Custom ratio using cashflow + balance, extract_fn(cashflow, balance)->Series"""
+
+    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
+        return _batch_financial_factor(
+            symbols,
+            self.data_source,
+            ["cashflow", "balance"],
+            lambda d: extract_fn(d["cashflow"], d["balance"]),
+            end_date,
+            kwargs.get("count"),
+        )
+
+    return _batch
+
+
+def _batch_cashflow_income_two(extract_fn):
+    """Custom ratio using cashflow + income, extract_fn(cashflow, income)->Series"""
+
+    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
+        return _batch_financial_factor(
+            symbols,
+            self.data_source,
+            ["cashflow", "income"],
+            lambda d: extract_fn(d["cashflow"], d["income"]),
+            end_date,
+            kwargs.get("count"),
+        )
+
+    return _batch
+
+
+def _batch_income_ttm_over_balance_value(income_col: str, balance_col: str):
+    """income_col TTM / balance_col value"""
+
+    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
+        def _extract(d):
+            inc, bal = d["income"], d["balance"]
+            if income_col not in inc.columns or balance_col not in bal.columns:
+                return None
+            common = inc[income_col].index.intersection(bal[balance_col].index)
+            if len(common) < 4:
+                return None
+            v = _calc_ttm(inc[income_col].astype(float).loc[common])
+            b = bal[balance_col].astype(float).loc[common]
+            return safe_divide(v, b)
+
+        return _batch_financial_factor(
+            symbols,
+            self.data_source,
+            ["income", "balance"],
+            _extract,
+            end_date,
+            kwargs.get("count"),
+        )
+
+    return _batch
+
+
+def _batch_income_ttm_over_balance_avg(income_col: str, balance_col: str):
+    """income_col TTM / avg(balance_col, 4)"""
+
+    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
+        def _extract(d):
+            inc, bal = d["income"], d["balance"]
+            if income_col not in inc.columns or balance_col not in bal.columns:
+                return None
+            common = inc[income_col].index.intersection(bal[balance_col].index)
+            if len(common) < 4:
+                return None
+            v = _calc_ttm(inc[income_col].astype(float).loc[common])
+            b_avg = _calc_avg_q(bal[balance_col].astype(float).loc[common])
+            return safe_divide(v, b_avg)
+
+        return _batch_financial_factor(
+            symbols,
+            self.data_source,
+            ["income", "balance"],
+            _extract,
+            end_date,
+            kwargs.get("count"),
+        )
+
+    return _batch
+
+
+def _batch_revenue_ttm_over_balance_avg(balance_col: str):
+    """revenue TTM / avg(balance_col, 4) (revenue with fallback)"""
+
+    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
+        def _extract(d):
+            inc, bal = d["income"], d["balance"]
+            if balance_col not in bal.columns:
+                return None
+            revenue = _get_revenue(inc)
+            if revenue is None:
+                return None
+            common = revenue.index.intersection(bal[balance_col].index)
+            if len(common) < 4:
+                return None
+            r_ttm = _calc_ttm(revenue.loc[common])
+            b_avg = _calc_avg_q(bal[balance_col].astype(float).loc[common])
+            return safe_divide(r_ttm, b_avg)
+
+        return _batch_financial_factor(
+            symbols,
+            self.data_source,
+            ["income", "balance"],
+            _extract,
+            end_date,
+            kwargs.get("count"),
+        )
+
+    return _batch
+
+
+def _batch_cashflow_ttm_income_ratio(cf_col: str, use_goods_service: bool = False):
+    """cashflow col TTM / revenue TTM"""
+
+    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
+        def _extract(d):
+            inc, cf = d["income"], d["cashflow"]
+            revenue = _get_revenue(inc)
+            if revenue is None:
+                return None
+            cf_col_name = "goods_service_cash" if use_goods_service else cf_col
+            if cf_col_name not in cf.columns:
+                return None
+            common = cf[cf_col_name].index.intersection(revenue.index)
+            if len(common) < 4:
+                return None
+            cf_ttm = _calc_ttm(cf[cf_col_name].astype(float).loc[common])
+            r_ttm = _calc_ttm(revenue.loc[common])
+            return safe_divide(cf_ttm, r_ttm)
+
+        return _batch_financial_factor(
+            symbols,
+            self.data_source,
+            ["income", "cashflow"],
+            _extract,
+            end_date,
+            kwargs.get("count"),
+        )
+
+    return _batch
+
+
 @FactorRegistry.register(
     "ACCA",
     aliases=["ACCA", "现金流资产比和资产回报率之差"],
@@ -374,6 +852,33 @@ class DEGMFactor(FactorBase):
         result = result.clip(lower=-10, upper=10)
         return _apply_filter(result, end_date, **kwargs)
 
+    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
+        def _extract(d):
+            inc = d["income"]
+            rev = _get_revenue(inc)
+            if rev is None or "operating_cost" not in inc.columns:
+                return None
+            common = rev.index.intersection(inc["operating_cost"].index)
+            if len(common) < 8:
+                return None
+            r = rev.loc[common]
+            c = inc["operating_cost"].astype(float).loc[common]
+            ttm_rev = _calc_ttm(r)
+            ttm_cost = _calc_ttm(c)
+            gm = safe_divide(ttm_rev - ttm_cost, ttm_rev)
+            gm_ly = gm.shift(4)
+            gm_ratio = safe_divide(gm, gm_ly.replace(0, np.nan))
+            return (gm_ratio - 1).clip(lower=-10, upper=10)
+
+        return _batch_financial_factor(
+            symbols,
+            self.data_source,
+            ["income"],
+            _extract,
+            end_date,
+            kwargs.get("count"),
+        )
+
 
 @FactorRegistry.register(
     "degm_ttm_8y",
@@ -410,7 +915,7 @@ class DEGM8YFactor(FactorBase):
 
         one_plus_degm = 1 + degm
         cumulative_product = one_plus_degm.rolling(window=8, min_periods=4).apply(
-            lambda x: np.prod(x), raw=True
+            np.prod, raw=True
         )
         result = cumulative_product ** (1.0 / 8) - 1
         return _apply_filter(result, end_date, **kwargs)
@@ -469,6 +974,29 @@ class DSRIFactor(FactorBase):
         result = safe_divide(ar_ratio, ar_ratio_prev)
         return _apply_filter(result, end_date, **kwargs)
 
+    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
+        def _extract(d):
+            inc, bal = d["income"], d["balance"]
+            rev = _get_revenue(inc)
+            if rev is None or "accounts_receivable" not in bal.columns:
+                return None
+            common = rev.index.intersection(bal["accounts_receivable"].index)
+            if len(common) == 0:
+                return None
+            ar_ratio = safe_divide(
+                bal["accounts_receivable"].astype(float).loc[common], rev.loc[common]
+            )
+            return safe_divide(ar_ratio, ar_ratio.shift(4))
+
+        return _batch_financial_factor(
+            symbols,
+            self.data_source,
+            ["income", "balance"],
+            _extract,
+            end_date,
+            kwargs.get("count"),
+        )
+
 
 @FactorRegistry.register(
     "GMI",
@@ -519,6 +1047,30 @@ class GMIFactor(FactorBase):
         result = safe_divide(gross_margin_prev, gross_margin)
         return _apply_filter(result, end_date, **kwargs)
 
+    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
+        def _extract(d):
+            inc = d["income"]
+            rev = _get_revenue(inc)
+            if rev is None or "operating_cost" not in inc.columns:
+                return None
+            common = rev.index.intersection(inc["operating_cost"].index)
+            if len(common) == 0:
+                return None
+            gm = safe_divide(
+                rev.loc[common] - inc["operating_cost"].astype(float).loc[common],
+                rev.loc[common],
+            )
+            return safe_divide(gm.shift(4), gm)
+
+        return _batch_financial_factor(
+            symbols,
+            self.data_source,
+            ["income"],
+            _extract,
+            end_date,
+            kwargs.get("count"),
+        )
+
 
 @FactorRegistry.register(
     "LVGI",
@@ -562,6 +1114,29 @@ class LVGIFactor(FactorBase):
         dar_prev = dar.shift(4)
         result = safe_divide(dar, dar_prev)
         return _apply_filter(result, end_date, **kwargs)
+
+    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
+        def _extract(d):
+            bal = d["balance"]
+            if (
+                "total_liabilities" not in bal.columns
+                or "total_assets" not in bal.columns
+            ):
+                return None
+            dar = safe_divide(
+                bal["total_liabilities"].astype(float),
+                bal["total_assets"].astype(float),
+            )
+            return safe_divide(dar, dar.shift(4))
+
+        return _batch_financial_factor(
+            symbols,
+            self.data_source,
+            ["balance"],
+            _extract,
+            end_date,
+            kwargs.get("count"),
+        )
 
 
 @FactorRegistry.register(
@@ -609,6 +1184,29 @@ class MLEVFactor(FactorBase):
         denominator = non_current_liab + market_cap_aligned
         result = safe_divide(non_current_liab, denominator)
         return _apply_filter(result, end_date, **kwargs)
+
+    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
+        bal_data = self.data_source.get_financial_batch(symbols, table="balance")
+        results = {}
+        for sym in symbols:
+            raw = bal_data.get(sym)
+            if raw is None or raw.empty:
+                continue
+            bal = _normalize_balance(raw)
+            if bal.empty:
+                continue
+            ncl = bal.get(
+                "non_current_liabilities", pd.Series(np.nan, index=bal.index)
+            ).astype(float)
+            val = self.data_source.get_valuation(sym)
+            if val.empty or "market_cap" not in val.columns:
+                continue
+            mc = val["market_cap"].astype(float).reindex(ncl.index, method="ffill")
+            result = safe_divide(ncl, ncl + mc)
+            results[sym] = result
+        if not results:
+            return pd.DataFrame()
+        return pd.concat(results, axis=1, join="outer")
 
 
 @FactorRegistry.register("OperatingCycle")
@@ -723,6 +1321,22 @@ class ROAEBITTTMFactor(FactorBase):
         result = safe_divide(ttm_ebit, avg_assets)
         return _apply_filter(result, end_date, **kwargs)
 
+    compute_batch = _batch_balance_custom_two(
+        lambda inc, bal: (
+            safe_divide(
+                _calc_ttm(inc["total_profit"].astype(float))
+                + _calc_ttm(
+                    inc.get("interest_expense", pd.Series(0.0, index=inc.index)).astype(
+                        float
+                    )
+                ),
+                _calc_avg_q(bal["total_assets"].astype(float)),
+            )
+            if "total_profit" in inc.columns and "total_assets" in bal.columns
+            else None
+        )
+    )
+
 
 # ============================================================================
 # 现金流类 (28-36)
@@ -784,6 +1398,30 @@ class SGAIFactor(FactorBase):
         result = safe_divide(sga_ratio, sga_ratio_prev)
         return _apply_filter(result, end_date, **kwargs)
 
+    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
+        def _extract(d):
+            inc = d["income"]
+            rev = _get_revenue(inc)
+            if rev is None:
+                return None
+            se = inc.get("sale_expense", pd.Series(0.0, index=inc.index)).astype(float)
+            ae = inc.get("admin_expense", pd.Series(0.0, index=inc.index)).astype(float)
+            sga = se + ae
+            common = rev.index.intersection(sga.index)
+            if len(common) == 0:
+                return None
+            sga_ratio = safe_divide(sga.loc[common], rev.loc[common])
+            return safe_divide(sga_ratio, sga_ratio.shift(4))
+
+        return _batch_financial_factor(
+            symbols,
+            self.data_source,
+            ["income"],
+            _extract,
+            end_date,
+            kwargs.get("count"),
+        )
+
 
 @FactorRegistry.register(
     "SGI",
@@ -822,6 +1460,23 @@ class SGIFactor(FactorBase):
         revenue_prev = revenue.shift(4)
         result = safe_divide(revenue, revenue_prev)
         return _apply_filter(result, end_date, **kwargs)
+
+    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
+        def _extract(d):
+            inc = d["income"]
+            rev = _get_revenue(inc)
+            if rev is None:
+                return None
+            return safe_divide(rev, rev.shift(4))
+
+        return _batch_financial_factor(
+            symbols,
+            self.data_source,
+            ["income"],
+            _extract,
+            end_date,
+            kwargs.get("count"),
+        )
 
 
 @FactorRegistry.register(
@@ -947,6 +1602,43 @@ class AccountReceivableTurnoverRateFactor(FactorBase):
         result = safe_divide(ttm_revenue, avg_ar)
         return _apply_filter(result, end_date, **kwargs)
 
+    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
+        def _extract(d):
+            inc, bal = d["income"], d["balance"]
+            rev = _get_revenue(inc)
+            if rev is None:
+                return None
+            ar = bal.get("accounts_receivable", pd.Series(0.0, index=bal.index)).astype(
+                float
+            )
+            nr = bal.get("notes_receivable", pd.Series(0.0, index=bal.index)).astype(
+                float
+            )
+            adv = bal.get("advance_receipts", pd.Series(0.0, index=bal.index)).astype(
+                float
+            )
+            cl_bal = bal.get(
+                "contract_liability", pd.Series(0.0, index=bal.index)
+            ).astype(float)
+            total_ar = ar + nr + adv + cl_bal
+            if (total_ar == 0).all():
+                return None
+            common = rev.index.intersection(total_ar.index)
+            if len(common) < 4:
+                return None
+            return safe_divide(
+                _calc_ttm(rev.loc[common]), _calc_avg_q(total_ar.loc[common])
+            )
+
+        return _batch_financial_factor(
+            symbols,
+            self.data_source,
+            ["income", "balance"],
+            _extract,
+            end_date,
+            kwargs.get("count"),
+        )
+
 
 @FactorRegistry.register(
     "quality_accounts_payable_turnover_days",
@@ -1064,6 +1756,38 @@ class AccountsPayableTurnoverRateFactor(FactorBase):
         result = safe_divide(ttm_cost, avg_ap)
         return _apply_filter(result, end_date, **kwargs)
 
+    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
+        def _extract(d):
+            inc, bal = d["income"], d["balance"]
+            if "operating_cost" not in inc.columns:
+                return None
+            ap = bal.get("accounts_payable", pd.Series(0.0, index=bal.index)).astype(
+                float
+            )
+            npay = bal.get("notes_payable", pd.Series(0.0, index=bal.index)).astype(
+                float
+            )
+            prep = bal.get("prepayments", pd.Series(0.0, index=bal.index)).astype(float)
+            total_ap = ap + npay + prep
+            if (total_ap == 0).all():
+                return None
+            cost = inc["operating_cost"].astype(float)
+            common = cost.index.intersection(total_ap.index)
+            if len(common) < 4:
+                return None
+            return safe_divide(
+                _calc_ttm(cost.loc[common]), _calc_avg_q(total_ap.loc[common])
+            )
+
+        return _batch_financial_factor(
+            symbols,
+            self.data_source,
+            ["income", "balance"],
+            _extract,
+            end_date,
+            kwargs.get("count"),
+        )
+
 
 @FactorRegistry.register(
     "adjusted_profit_to_total_profit",
@@ -1104,6 +1828,8 @@ class AdjustedProfitToTotalProfitFactor(FactorBase):
 
         result = safe_divide(adjusted_profit, total_profit)
         return _apply_filter(result, end_date, **kwargs)
+
+    compute_batch = _batch_income_ratio("adjusted_net_profit", "total_profit")
 
 
 @FactorRegistry.register(
@@ -1154,6 +1880,8 @@ class AdminExpenseRateFactor(FactorBase):
         ttm_revenue = _calc_ttm(revenue)
         result = safe_divide(ttm_admin, ttm_revenue)
         return _apply_filter(result, end_date, **kwargs)
+
+    compute_batch = _batch_income_ttm_revenue_ratio("admin_expense")
 
 
 @FactorRegistry.register(
@@ -1210,6 +1938,8 @@ class CashRateOfSalesFactor(FactorBase):
         result = safe_divide(ttm_nocf, ttm_revenue)
         return _apply_filter(result, end_date, **kwargs)
 
+    compute_batch = _batch_cashflow_ttm_income_ratio("net_operate_cash_flow")
+
 
 @FactorRegistry.register(
     "cash_to_current_liability",
@@ -1258,6 +1988,18 @@ class CashToCurrentLiabilityFactor(FactorBase):
         avg_cl = _calc_avg_q(current_liab)
         result = safe_divide(cash_eq, avg_cl)
         return _apply_filter(result, end_date, **kwargs)
+
+    compute_batch = _batch_balance_custom(
+        lambda d: (
+            safe_divide(
+                d["balance"]["cash_equivalents"].astype(float),
+                _calc_avg_q(d["balance"]["current_liabilities"].astype(float)),
+            )
+            if "cash_equivalents" in d["balance"].columns
+            and "current_liabilities" in d["balance"].columns
+            else None
+        )
+    )
 
 
 @FactorRegistry.register(
@@ -1328,6 +2070,40 @@ class CFOToEVFactor(FactorBase):
         result = safe_divide(ttm_nocf, ev)
         return _apply_filter(result, end_date, **kwargs)
 
+    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
+        cf_data = self.data_source.get_financial_batch(symbols, table="cashflow")
+        bal_data = self.data_source.get_financial_batch(symbols, table="balance")
+        results = {}
+        for sym in symbols:
+            cf_raw = cf_data.get(sym)
+            bal_raw = bal_data.get(sym)
+            if cf_raw is None or cf_raw.empty or bal_raw is None or bal_raw.empty:
+                continue
+            cf = _normalize_cashflow(cf_raw)
+            bal = _normalize_balance(bal_raw)
+            if cf.empty or bal.empty or "net_operate_cash_flow" not in cf.columns:
+                continue
+            nocf = cf["net_operate_cash_flow"].astype(float)
+            tl = bal.get(
+                "total_liabilities", pd.Series(np.nan, index=bal.index)
+            ).astype(float)
+            mon = bal.get("monetary_fund", pd.Series(0.0, index=bal.index)).astype(
+                float
+            )
+            common = nocf.index.intersection(tl.index).intersection(mon.index)
+            if len(common) < 4:
+                continue
+            ttm_nocf = _calc_ttm(nocf.loc[common])
+            val = self.data_source.get_valuation(sym)
+            if val.empty or "market_cap" not in val.columns:
+                continue
+            mc = val["market_cap"].astype(float).reindex(common).astype(float)
+            ev = mc + tl.loc[common] - mon.loc[common]
+            results[sym] = safe_divide(ttm_nocf, ev)
+        if not results:
+            return pd.DataFrame()
+        return pd.concat(results, axis=1, join="outer")
+
 
 @FactorRegistry.register(
     "current_asset_turnover_rate",
@@ -1380,6 +2156,8 @@ class CurrentAssetTurnoverRateFactor(FactorBase):
         result = safe_divide(ttm_revenue, avg_ca)
         return _apply_filter(result, end_date, **kwargs)
 
+    compute_batch = _batch_revenue_ttm_over_balance_avg("current_assets")
+
 
 @FactorRegistry.register(
     "current_ratio",
@@ -1430,6 +2208,8 @@ class CurrentRatioFactor(FactorBase):
 
         return ratio
 
+    compute_batch = _batch_balance_ratio("current_assets", "current_liabilities")
+
 
 @FactorRegistry.register(
     "debt_to_asset_ratio",
@@ -1470,6 +2250,8 @@ class DebtToAssetRatioQualityFactor(FactorBase):
 
         result = safe_divide(total_liab, total_assets)
         return _apply_filter(result, end_date, **kwargs)
+
+    compute_batch = _batch_balance_ratio("total_liabilities", "total_assets")
 
 
 @FactorRegistry.register(
@@ -1513,6 +2295,8 @@ class DebtToEquityRatioFactor(FactorBase):
             ratio = ratio.tail(count)
 
         return ratio
+
+    compute_batch = _batch_balance_ratio("total_liabilities", "total_equity")
 
 
 @FactorRegistry.register(
@@ -1559,6 +2343,24 @@ class DebtToTangibleEquityRatioFactor(FactorBase):
         tangible_equity = total_equity - intangible_assets - goodwill
         result = safe_divide(total_liab, tangible_equity)
         return _apply_filter(result, end_date, **kwargs)
+
+    compute_batch = _batch_balance_custom(
+        lambda d: (
+            safe_divide(
+                d["balance"]["total_liabilities"].astype(float),
+                d["balance"]["total_equity"].astype(float)
+                - d["balance"]
+                .get("intangible_assets", pd.Series(0.0, index=d["balance"].index))
+                .astype(float)
+                - d["balance"]
+                .get("goodwill", pd.Series(0.0, index=d["balance"].index))
+                .astype(float),
+            )
+            if "total_liabilities" in d["balance"].columns
+            and "total_equity" in d["balance"].columns
+            else None
+        )
+    )
 
 
 # ============================================================================
@@ -1608,6 +2410,8 @@ class EquityToAssetRatioFactor(FactorBase):
 
         return ratio
 
+    compute_batch = _batch_balance_ratio("total_equity", "total_assets")
+
 
 @FactorRegistry.register(
     "equity_to_fixed_asset_ratio",
@@ -1653,6 +2457,27 @@ class EquityToFixedAssetRatioFactor(FactorBase):
         fixed_total = fa + em + cip
         result = safe_divide(total_equity, fixed_total)
         return _apply_filter(result, end_date, **kwargs)
+
+    compute_batch = _batch_balance_custom(
+        lambda d: (
+            safe_divide(
+                d["balance"]["total_equity"].astype(float),
+                d["balance"]
+                .get("fixed_assets", pd.Series(0.0, index=d["balance"].index))
+                .astype(float)
+                + d["balance"]
+                .get("engineering_materials", pd.Series(0.0, index=d["balance"].index))
+                .astype(float)
+                + d["balance"]
+                .get(
+                    "construction_in_progress", pd.Series(0.0, index=d["balance"].index)
+                )
+                .astype(float),
+            )
+            if "total_equity" in d["balance"].columns
+            else None
+        )
+    )
 
 
 @FactorRegistry.register(
@@ -1704,6 +2529,17 @@ class EquityTurnoverRateFactor(FactorBase):
         ttm_revenue = _calc_ttm(revenue)
         result = safe_divide(total_equity, ttm_revenue)
         return _apply_filter(result, end_date, **kwargs)
+
+    compute_batch = _batch_balance_custom_two(
+        lambda inc, bal: (
+            safe_divide(
+                bal["total_equity"].astype(float),
+                _calc_ttm(_get_revenue(inc).astype(float)),
+            )
+            if "total_equity" in bal.columns and _get_revenue(inc) is not None
+            else None
+        )
+    )
 
 
 # ============================================================================
@@ -1760,6 +2596,8 @@ class FinancialExpenseRateFactor(FactorBase):
         result = safe_divide(ttm_fin, ttm_revenue)
         return _apply_filter(result, end_date, **kwargs)
 
+    compute_batch = _batch_income_ttm_revenue_ratio("financial_expense")
+
 
 @FactorRegistry.register(
     "financial_liability_ratio",
@@ -1810,6 +2648,21 @@ class FinancialLiabilityFactor(FactorBase):
 
         return ratio
 
+    compute_batch = _batch_balance_custom(
+        lambda d: (
+            safe_divide(
+                d["balance"]["total_liabilities"].astype(float)
+                - d["balance"]
+                .get("accounts_payable", pd.Series(0.0, index=d["balance"].index))
+                .astype(float),
+                d["balance"]["total_assets"].astype(float),
+            )
+            if "total_assets" in d["balance"].columns
+            and "total_liabilities" in d["balance"].columns
+            else None
+        )
+    )
+
 
 @FactorRegistry.register(
     "fixed_asset_ratio",
@@ -1855,6 +2708,27 @@ class FixedAssetRatioFactor(FactorBase):
         fixed_total = fa + em + cip
         result = safe_divide(fixed_total, total_assets)
         return _apply_filter(result, end_date, **kwargs)
+
+    compute_batch = _batch_balance_custom(
+        lambda d: (
+            safe_divide(
+                d["balance"]
+                .get("fixed_assets", pd.Series(0.0, index=d["balance"].index))
+                .astype(float)
+                + d["balance"]
+                .get("engineering_materials", pd.Series(0.0, index=d["balance"].index))
+                .astype(float)
+                + d["balance"]
+                .get(
+                    "construction_in_progress", pd.Series(0.0, index=d["balance"].index)
+                )
+                .astype(float),
+                d["balance"]["total_assets"].astype(float),
+            )
+            if "total_assets" in d["balance"].columns
+            else None
+        )
+    )
 
 
 @FactorRegistry.register(
@@ -1920,6 +2794,27 @@ class FixedAssetsTurnoverRateFactor(FactorBase):
         result = safe_divide(ttm_revenue, avg_fixed)
         return _apply_filter(result, end_date, **kwargs)
 
+    compute_batch = _batch_balance_custom_two(
+        lambda inc, bal: (
+            safe_divide(
+                _calc_ttm(_get_revenue(inc).astype(float)),
+                _calc_avg_q(
+                    bal.get("fixed_assets", pd.Series(0.0, index=bal.index)).astype(
+                        float
+                    )
+                    + bal.get(
+                        "engineering_materials", pd.Series(0.0, index=bal.index)
+                    ).astype(float)
+                    + bal.get(
+                        "construction_in_progress", pd.Series(0.0, index=bal.index)
+                    ).astype(float)
+                ),
+            )
+            if _get_revenue(inc) is not None
+            else None
+        )
+    )
+
 
 @FactorRegistry.register(
     "goods_service_cash_to_operating_revenue_ttm",
@@ -1975,6 +2870,10 @@ class GoodsServiceCashToOperatingRevenueTTMFactor(FactorBase):
         result = safe_divide(ttm_gsc, ttm_revenue)
         return _apply_filter(result, end_date, **kwargs)
 
+    compute_batch = _batch_cashflow_ttm_income_ratio(
+        "goods_service_cash", use_goods_service=True
+    )
+
 
 @FactorRegistry.register(
     "gross_income_ratio_ttm",
@@ -2022,6 +2921,8 @@ class GrossIncomeRatioTTMQualityFactor(FactorBase):
         ttm_cost = _calc_ttm(cost)
         result = safe_divide(ttm_revenue - ttm_cost, ttm_revenue)
         return _apply_filter(result, end_date, **kwargs)
+
+    compute_batch = _batch_income_ttm_revenue_ratio("operating_cost")
 
 
 @FactorRegistry.register(
@@ -2071,6 +2972,25 @@ class IntangibleAssetRatioFactor(FactorBase):
         intangible_total = ia + gw + rd
         result = safe_divide(intangible_total, total_assets)
         return _apply_filter(result, end_date, **kwargs)
+
+    compute_batch = _batch_balance_custom_two(
+        lambda inc, bal: (
+            safe_divide(
+                bal.get("intangible_assets", pd.Series(0.0, index=bal.index)).astype(
+                    float
+                )
+                + bal.get("goodwill", pd.Series(0.0, index=bal.index)).astype(float)
+                + (
+                    inc["rd_expense"].astype(float).reindex(bal.index).fillna(0.0)
+                    if not inc.empty and "rd_expense" in inc.columns
+                    else pd.Series(0.0, index=bal.index)
+                ),
+                bal["total_assets"].astype(float),
+            )
+            if not bal.empty and "total_assets" in bal.columns
+            else None
+        )
+    )
 
 
 @FactorRegistry.register(
@@ -2156,6 +3076,17 @@ class InventoryTurnoverRateFactor(FactorBase):
         result = safe_divide(ttm_cost, inventory)
         return _apply_filter(result, end_date, **kwargs)
 
+    compute_batch = _batch_balance_custom_two(
+        lambda inc, bal: (
+            safe_divide(
+                _calc_ttm(inc["operating_cost"].astype(float)),
+                bal["inventory"].astype(float),
+            )
+            if "operating_cost" in inc.columns and "inventory" in bal.columns
+            else None
+        )
+    )
+
 
 @FactorRegistry.register(
     "invest_income_associates_to_total_profit",
@@ -2196,6 +3127,8 @@ class InvestIncomeAssociatesToTotalProfitFactor(FactorBase):
 
         result = safe_divide(invest_income, total_profit)
         return _apply_filter(result, end_date, **kwargs)
+
+    compute_batch = _batch_income_ratio("invest_income_associates", "total_profit")
 
 
 @FactorRegistry.register(
@@ -2239,6 +3172,8 @@ class LeverageQualityFactor(FactorBase):
             ratio = ratio.tail(count)
 
         return ratio
+
+    compute_batch = _batch_balance_ratio("total_assets", "total_equity")
 
 
 @FactorRegistry.register("liquidity")
@@ -2304,6 +3239,8 @@ class LongDebtToAssetRatioFactor(FactorBase):
         result = safe_divide(long_term_debt, total_assets)
         return _apply_filter(result, end_date, **kwargs)
 
+    compute_batch = _batch_balance_ratio("long_term_debt", "total_assets")
+
 
 @FactorRegistry.register(
     "long_debt_to_working_capital_ratio",
@@ -2351,6 +3288,24 @@ class LongDebtToWorkingCapitalRatioFactor(FactorBase):
         working_capital = current_assets - current_liabilities
         result = safe_divide(non_current_liab, working_capital)
         return _apply_filter(result, end_date, **kwargs)
+
+    compute_batch = _batch_balance_custom(
+        lambda d: (
+            safe_divide(
+                d["balance"]
+                .get(
+                    "non_current_liabilities",
+                    pd.Series(np.nan, index=d["balance"].index),
+                )
+                .astype(float),
+                d["balance"]["current_assets"].astype(float)
+                - d["balance"]["current_liabilities"].astype(float),
+            )
+            if "current_assets" in d["balance"].columns
+            and "current_liabilities" in d["balance"].columns
+            else None
+        )
+    )
 
 
 # ============================================================================
@@ -2408,6 +3363,26 @@ class LongTermDebtRatioFactor(FactorBase):
 
         return ratio
 
+    compute_batch = _batch_balance_custom(
+        lambda d: (
+            safe_divide(
+                (
+                    d["balance"]["long_term_debt"].astype(float)
+                    if "long_term_debt" in d["balance"].columns
+                    else d["balance"]["total_liabilities"].astype(float)
+                    - d["balance"]
+                    .get(
+                        "current_liabilities", pd.Series(0.0, index=d["balance"].index)
+                    )
+                    .astype(float)
+                ),
+                d["balance"]["total_assets"].astype(float),
+            )
+            if "total_assets" in d["balance"].columns
+            else None
+        )
+    )
+
 
 @FactorRegistry.register(
     "long_term_debt_to_asset_ratio",
@@ -2446,6 +3421,8 @@ class LongTermDebtToAssetRatioQualityFactor(FactorBase):
 
         result = safe_divide(non_current_liab, total_assets)
         return _apply_filter(result, end_date, **kwargs)
+
+    compute_batch = _batch_balance_ratio("non_current_liabilities", "total_assets")
 
 
 @FactorRegistry.register(
@@ -2560,6 +3537,28 @@ class NetNonOperatingIncomeToTotalProfitFactor(FactorBase):
         result = safe_divide(net_noi, total_profit)
         return _apply_filter(result, end_date, **kwargs)
 
+    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
+        def _extract(d):
+            inc = d["income"]
+            if "total_profit" not in inc.columns:
+                return None
+            noi = inc.get(
+                "non_operating_income", pd.Series(0.0, index=inc.index)
+            ).astype(float)
+            noe = inc.get(
+                "non_operating_expense", pd.Series(0.0, index=inc.index)
+            ).astype(float)
+            return safe_divide(noi - noe, inc["total_profit"].astype(float))
+
+        return _batch_financial_factor(
+            symbols,
+            self.data_source,
+            ["income"],
+            _extract,
+            end_date,
+            kwargs.get("count"),
+        )
+
 
 @FactorRegistry.register(
     "net_operate_cash_flow_to_asset",
@@ -2613,6 +3612,17 @@ class NetOperateCashFlowToAssetFactor(FactorBase):
         ttm_nocf = _calc_ttm(nocf)
         result = safe_divide(ttm_nocf, total_assets)
         return _apply_filter(result, end_date, **kwargs)
+
+    compute_batch = _batch_cashflow_custom_two(
+        lambda cf, bal: (
+            safe_divide(
+                _calc_ttm(cf["net_operate_cash_flow"].astype(float)),
+                bal["total_assets"].astype(float),
+            )
+            if "net_operate_cash_flow" in cf.columns and "total_assets" in bal.columns
+            else None
+        )
+    )
 
 
 @FactorRegistry.register(
@@ -2671,6 +3681,20 @@ class NetOperateCashFlowToNetDebtFactor(FactorBase):
         result = safe_divide(nocf, net_debt)
         return _apply_filter(result, end_date, **kwargs)
 
+    compute_batch = _batch_cashflow_custom_two(
+        lambda cf, bal: (
+            safe_divide(
+                cf["net_operate_cash_flow"].astype(float),
+                bal["total_liabilities"].astype(float)
+                - bal.get("monetary_fund", pd.Series(0.0, index=bal.index)).astype(
+                    float
+                ),
+            )
+            if "net_operate_cash_flow" in cf.columns
+            else None
+        )
+    )
+
 
 @FactorRegistry.register(
     "net_operate_cash_flow_to_operate_income",
@@ -2722,6 +3746,19 @@ class NetOperateCashFlowToOperateIncomeFactor(FactorBase):
 
         result = safe_divide(nocf, net_operate_income)
         return _apply_filter(result, end_date, **kwargs)
+
+    compute_batch = _batch_cashflow_income_two(
+        lambda cf, inc: (
+            safe_divide(
+                cf["net_operate_cash_flow"].astype(float),
+                inc.get(
+                    "net_operate_income", pd.Series(np.nan, index=inc.index)
+                ).astype(float),
+            )
+            if "net_operate_cash_flow" in cf.columns
+            else None
+        )
+    )
 
 
 @FactorRegistry.register(
@@ -2777,6 +3814,18 @@ class NetOperateCashFlowToTotalCurrentLiabilityFactor(FactorBase):
         result = safe_divide(ttm_nocf, current_liab)
         return _apply_filter(result, end_date, **kwargs)
 
+    compute_batch = _batch_cashflow_custom_two(
+        lambda cf, bal: (
+            safe_divide(
+                _calc_ttm(cf["net_operate_cash_flow"].astype(float)),
+                bal["current_liabilities"].astype(float),
+            )
+            if "net_operate_cash_flow" in cf.columns
+            and "current_liabilities" in bal.columns
+            else None
+        )
+    )
+
 
 @FactorRegistry.register(
     "net_operate_cash_flow_to_total_liability",
@@ -2830,6 +3879,18 @@ class NetOperateCashFlowToTotalLiabilityFactor(FactorBase):
         result = safe_divide(nocf, total_liab)
         return _apply_filter(result, end_date, **kwargs)
 
+    compute_batch = _batch_cashflow_custom_two(
+        lambda cf, bal: (
+            safe_divide(
+                cf["net_operate_cash_flow"].astype(float),
+                bal["total_liabilities"].astype(float),
+            )
+            if "net_operate_cash_flow" in cf.columns
+            and "total_liabilities" in bal.columns
+            else None
+        )
+    )
+
 
 @FactorRegistry.register(
     "net_profit_ratio",
@@ -2880,6 +3941,8 @@ class NetProfitRatioQualityFactor(FactorBase):
         result = safe_divide(ttm_profit, ttm_revenue)
         return _apply_filter(result, end_date, **kwargs)
 
+    compute_batch = _batch_income_ttm_revenue_ratio("net_profit")
+
 
 @FactorRegistry.register(
     "non_current_asset_ratio",
@@ -2918,6 +3981,19 @@ class NonCurrentAssetRatioFactor(FactorBase):
 
         result = safe_divide(nca, total_assets)
         return _apply_filter(result, end_date, **kwargs)
+
+    compute_batch = _batch_balance_custom(
+        lambda d: (
+            safe_divide(
+                d["balance"]
+                .get("non_current_assets", pd.Series(np.nan, index=d["balance"].index))
+                .astype(float),
+                d["balance"]["total_assets"].astype(float),
+            )
+            if "total_assets" in d["balance"].columns
+            else None
+        )
+    )
 
 
 @FactorRegistry.register(
@@ -2969,6 +4045,8 @@ class OperatingCostToOperatingRevenueRatioFactor(FactorBase):
         result = safe_divide(ttm_cost, ttm_revenue)
         return _apply_filter(result, end_date, **kwargs)
 
+    compute_batch = _batch_income_ttm_revenue_ratio("operating_cost")
+
 
 @FactorRegistry.register(
     "operating_profit_ratio",
@@ -3018,6 +4096,8 @@ class OperatingProfitRatioFactor(FactorBase):
         ttm_revenue = _calc_ttm(revenue)
         result = safe_divide(ttm_op, ttm_revenue)
         return _apply_filter(result, end_date, **kwargs)
+
+    compute_batch = _batch_income_ttm_revenue_ratio("operating_profit")
 
 
 @FactorRegistry.register(
@@ -3069,6 +4149,8 @@ class OperatingProfitToOperatingRevenueFactor(FactorBase):
         result = safe_divide(ttm_op, ttm_revenue)
         return _apply_filter(result, end_date, **kwargs)
 
+    compute_batch = _batch_income_ttm_revenue_ratio("operating_profit")
+
 
 @FactorRegistry.register(
     "operating_profit_to_total_profit",
@@ -3109,6 +4191,8 @@ class OperatingProfitToTotalProfitFactor(FactorBase):
 
         result = safe_divide(net_operate_income, total_profit)
         return _apply_filter(result, end_date, **kwargs)
+
+    compute_batch = _batch_income_ratio("net_operate_income", "total_profit")
 
 
 @FactorRegistry.register(
@@ -3160,6 +4244,8 @@ class OperatingTaxToOperatingRevenueRatioTTMFactor(FactorBase):
         result = safe_divide(ttm_tax, ttm_revenue)
         return _apply_filter(result, end_date, **kwargs)
 
+    compute_batch = _batch_income_ttm_revenue_ratio("operating_tax")
+
 
 @FactorRegistry.register(
     "profit_margin_ttm",
@@ -3207,6 +4293,8 @@ class ProfitMarginTTMFactor(FactorBase):
 
         result = safe_divide(op, revenue)
         return _apply_filter(result, end_date, **kwargs)
+
+    compute_batch = _batch_income_ratio("operating_profit", "total_revenue")
 
 
 # ============================================================================
@@ -3259,6 +4347,21 @@ class QuickRatioFactor(FactorBase):
             ratio = ratio.tail(count)
 
         return ratio
+
+    compute_batch = _batch_balance_custom(
+        lambda d: (
+            safe_divide(
+                d["balance"]["current_assets"].astype(float)
+                - d["balance"]["inventory"].astype(float),
+                d["balance"]["current_liabilities"].astype(float),
+            )
+            if all(
+                c in d["balance"].columns
+                for c in ["current_assets", "current_liabilities", "inventory"]
+            )
+            else None
+        )
+    )
 
 
 # (已删除) rnoa_ttm 与 financials.py 的 rnoa_ttm 同名但公式不同。financials.py 使用直接法（NOA = total_assets - current_liab）更可靠，保留该版本
@@ -3361,6 +4464,8 @@ class ROATTMQualityFactor(FactorBase):
         result = safe_divide(ttm_profit, total_assets)
         return _apply_filter(result, end_date, **kwargs)
 
+    compute_batch = _batch_income_ttm_over_balance_value("net_profit", "total_assets")
+
 
 @FactorRegistry.register(
     "roa_ttm_8y",
@@ -3405,7 +4510,7 @@ class ROATTM8YFactor(FactorBase):
 
         one_plus_roa = 1 + roa
         cumulative_product = one_plus_roa.rolling(window=32, min_periods=16).apply(
-            lambda x: np.nanprod(x), raw=True
+            np.nanprod, raw=True
         )
         result = cumulative_product ** (1.0 / 8) - 1
         return _apply_filter(result, end_date, **kwargs)
@@ -3462,6 +4567,8 @@ class ROETTMQualityFactor(FactorBase):
         result = safe_divide(ttm_profit, avg_equity)
         return _apply_filter(result, end_date, **kwargs)
 
+    compute_batch = _batch_income_ttm_over_balance_avg("net_profit", "total_equity")
+
 
 @FactorRegistry.register(
     "roe_ttm_8y",
@@ -3506,7 +4613,7 @@ class ROETTM8YFactor(FactorBase):
 
         one_plus_roe = 1 + roe
         cumulative_product = one_plus_roe.rolling(window=32, min_periods=16).apply(
-            lambda x: np.nanprod(x), raw=True
+            np.nanprod, raw=True
         )
         result = cumulative_product ** (1.0 / 8) - 1
         return _apply_filter(result, end_date, **kwargs)
@@ -3613,6 +4720,63 @@ class ROICTTMQualityFactor(FactorBase):
         result = safe_divide(ttm_profit, avg_ic)
         return _apply_filter(result, end_date, **kwargs)
 
+    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
+        """ROIC TTM batch: ttm(net_profit_parent) / avg(invested_capital, 4)"""
+
+        def _extract(d):
+            inc, bal = d["income"], d["balance"]
+            if "net_profit_parent" not in inc.columns:
+                return None
+            npp = inc["net_profit_parent"].astype(float)
+            eq = bal.get("total_equity", pd.Series(np.nan, index=bal.index)).astype(
+                float
+            )
+            tl = bal.get(
+                "total_liabilities", pd.Series(np.nan, index=bal.index)
+            ).astype(float)
+            ap = bal.get("accounts_payable", pd.Series(0.0, index=bal.index)).astype(
+                float
+            )
+            adv = bal.get("advance_receipts", pd.Series(0.0, index=bal.index)).astype(
+                float
+            )
+            ep = bal.get("employee_payables", pd.Series(0.0, index=bal.index)).astype(
+                float
+            )
+            tp = bal.get("tax_payables", pd.Series(0.0, index=bal.index)).astype(float)
+            op = bal.get("other_payables", pd.Series(0.0, index=bal.index)).astype(
+                float
+            )
+            di = bal.get("deferred_income", pd.Series(0.0, index=bal.index)).astype(
+                float
+            )
+            ocl = bal.get(
+                "other_current_liabilities", pd.Series(0.0, index=bal.index)
+            ).astype(float)
+            ncl = bal.get(
+                "non_current_liabilities", pd.Series(np.nan, index=bal.index)
+            ).astype(float)
+            ltd = bal.get("long_term_debt", pd.Series(0.0, index=bal.index)).astype(
+                float
+            )
+            bp = bal.get("bonds_payable", pd.Series(0.0, index=bal.index)).astype(float)
+            ifc = ap + adv + ep + tp + op + di + ocl
+            ifnc = ncl - ltd - bp
+            ic = eq + tl - ifc - ifnc
+            common = npp.index.intersection(ic.index)
+            if len(common) < 4:
+                return None
+            return safe_divide(_calc_ttm(npp.loc[common]), _calc_avg_q(ic.loc[common]))
+
+        return _batch_financial_factor(
+            symbols,
+            self.data_source,
+            ["income", "balance"],
+            _extract,
+            end_date,
+            kwargs.get("count"),
+        )
+
 
 @FactorRegistry.register(
     "sale_expense_to_operating_revenue",
@@ -3662,6 +4826,8 @@ class SaleExpenseToOperatingRevenueFactor(FactorBase):
         ttm_revenue = _calc_ttm(revenue)
         result = safe_divide(ttm_sale, ttm_revenue)
         return _apply_filter(result, end_date, **kwargs)
+
+    compute_batch = _batch_income_ttm_revenue_ratio("sale_expense")
 
 
 # (已删除) super_quick_ratio 与 quick_ratio 完全重复（公式相同），统一使用 quick_ratio
@@ -3754,6 +4920,17 @@ class TotalAssetTurnoverRateFactor(FactorBase):
         result = safe_divide(ttm_revenue, total_assets)
         return _apply_filter(result, end_date, **kwargs)
 
+    compute_batch = _batch_balance_custom_two(
+        lambda inc, bal: (
+            safe_divide(
+                _calc_ttm(_get_revenue(inc).astype(float)),
+                bal["total_assets"].astype(float),
+            )
+            if _get_revenue(inc) is not None and "total_assets" in bal.columns
+            else None
+        )
+    )
+
 
 @FactorRegistry.register(
     "total_profit_to_cost_ratio",
@@ -3806,81 +4983,106 @@ class TotalProfitToCostRatioFactor(FactorBase):
         result = safe_divide(total_profit, total_cost)
         return _apply_filter(result, end_date, **kwargs)
 
+    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
+        def _extract(d):
+            inc = d["income"]
+            if "total_profit" not in inc.columns:
+                return None
+            tp = inc["total_profit"].astype(float)
+            oc = inc.get("operating_cost", pd.Series(0.0, index=inc.index)).astype(
+                float
+            )
+            fe = inc.get("financial_expense", pd.Series(0.0, index=inc.index)).astype(
+                float
+            )
+            se = inc.get("sale_expense", pd.Series(0.0, index=inc.index)).astype(float)
+            ae = inc.get("admin_expense", pd.Series(0.0, index=inc.index)).astype(float)
+            return safe_divide(tp, oc + fe + se + ae)
+
+        return _batch_financial_factor(
+            symbols,
+            self.data_source,
+            ["income"],
+            _extract,
+            end_date,
+            kwargs.get("count"),
+        )
+
 
 __all__ = [
-    # 周转率类
-    "QualityAccountsPayableTurnoverDaysFactor",
+    "ACCAFactor",
     "AccountReceivableTurnoverDaysFactor",
-    "InventoryTurnoverDaysFactor",
-    "InventoryTurnoverRateFactor",
     "AccountReceivableTurnoverRateFactor",
     "AccountsPayableTurnoverRateFactor",
-    "OperatingCycleFactor",
-    "TotalAssetTurnoverRateFactor",
-    "CurrentAssetTurnoverRateFactor",
-    "FixedAssetsTurnoverRateFactor",
-    "EquityTurnoverRateFactor",
-    # 利润率类
-    "NetProfitRatioQualityFactor",
-    "GrossIncomeRatioTTMQualityFactor",
-    "OperatingProfitRatioFactor",
-    "OperatingProfitToOperatingRevenueFactor",
-    "SaleExpenseToOperatingRevenueFactor",
+    "AdjustedProfitToTotalProfitFactor",
     "AdminExpenseRateFactor",
-    "FinancialExpenseRateFactor",
-    "OperatingTaxToOperatingRevenueRatioTTMFactor",
-    "OperatingCostToOperatingRevenueRatioFactor",
-    "DEGMFactor",
-    "ProfitMarginTTMFactor",
-    # 回报率类
-    "ROATTMQualityFactor",
-    "ROETTMQualityFactor",
-    "ROICTTMQualityFactor",
-    "ROAEBITTTMFactor",
     # 现金流类
     "CFOToEVFactor",
-    "NetOperateCashFlowToOperateIncomeFactor",
-    "NetOperateCashFlowToNetDebtFactor",
-    "NetOperateCashFlowToAssetFactor",
-    "NetOperateCashFlowToTotalLiabilityFactor",
-    "NetOperateCashFlowToTotalCurrentLiabilityFactor",
     "CashRateOfSalesFactor",
-    "ACCAFactor",
-    # 资产结构类
-    "FixedAssetRatioFactor",
-    "IntangibleAssetRatioFactor",
-    "NonCurrentAssetRatioFactor",
+    "CashToCurrentLiabilityFactor",
+    "CurrentAssetTurnoverRateFactor",
+    "CurrentRatioFactor",
+    "DEGM8YFactor",
+    "DEGMFactor",
+    "DSRIFactor",
     "DebtToAssetRatioQualityFactor",
-    "EquityToFixedAssetRatioFactor",
-    "LongDebtToAssetRatioFactor",
-    "LongTermDebtToAssetRatioQualityFactor",
-    "LongDebtToWorkingCapitalRatioFactor",
-    # 杠杆类
-    "MLEVFactor",
     "DebtToEquityRatioFactor",
     "DebtToTangibleEquityRatioFactor",
     "EquityToAssetRatioFactor",
-    "LeverageQualityFactor",
-    "CurrentRatioFactor",
-    "LiquidityFactor",
-    "LongTermDebtRatioFactor",
+    "EquityToFixedAssetRatioFactor",
+    "EquityTurnoverRateFactor",
+    "FinancialExpenseRateFactor",
     "FinancialLiabilityFactor",
-    "QuickRatioFactor",
-    # 其他质量指标
-    "NetNonOperatingIncomeToTotalProfitFactor",
-    "OperatingProfitToTotalProfitFactor",
-    "AdjustedProfitToTotalProfitFactor",
-    "TotalProfitToCostRatioFactor",
+    # 资产结构类
+    "FixedAssetRatioFactor",
+    "FixedAssetsTurnoverRateFactor",
+    "GMIFactor",
     "GoodsServiceCashToOperatingRevenueTTMFactor",
-    "CashToCurrentLiabilityFactor",
+    "GrossIncomeRatioTTMQualityFactor",
+    "IntangibleAssetRatioFactor",
+    "InventoryTurnoverDaysFactor",
+    "InventoryTurnoverRateFactor",
     "InvestIncomeAssociatesToTotalProfitFactor",
     "LVGIFactor",
-    "SGIFactor",
-    "GMIFactor",
-    "DSRIFactor",
-    "SGAIFactor",
-    "ROETTM8YFactor",
-    "ROATTM8YFactor",
-    "DEGM8YFactor",
+    "LeverageQualityFactor",
+    "LiquidityFactor",
+    "LongDebtToAssetRatioFactor",
+    "LongDebtToWorkingCapitalRatioFactor",
+    "LongTermDebtRatioFactor",
+    "LongTermDebtToAssetRatioQualityFactor",
+    # 杠杆类
+    "MLEVFactor",
     "MaximumMarginFactor",
+    # 其他质量指标
+    "NetNonOperatingIncomeToTotalProfitFactor",
+    "NetOperateCashFlowToAssetFactor",
+    "NetOperateCashFlowToNetDebtFactor",
+    "NetOperateCashFlowToOperateIncomeFactor",
+    "NetOperateCashFlowToTotalCurrentLiabilityFactor",
+    "NetOperateCashFlowToTotalLiabilityFactor",
+    # 利润率类
+    "NetProfitRatioQualityFactor",
+    "NonCurrentAssetRatioFactor",
+    "OperatingCostToOperatingRevenueRatioFactor",
+    "OperatingCycleFactor",
+    "OperatingProfitRatioFactor",
+    "OperatingProfitToOperatingRevenueFactor",
+    "OperatingProfitToTotalProfitFactor",
+    "OperatingTaxToOperatingRevenueRatioTTMFactor",
+    "ProfitMarginTTMFactor",
+    # 周转率类
+    "QualityAccountsPayableTurnoverDaysFactor",
+    "QuickRatioFactor",
+    "ROAEBITTTMFactor",
+    "ROATTM8YFactor",
+    # 回报率类
+    "ROATTMQualityFactor",
+    "ROETTM8YFactor",
+    "ROETTMQualityFactor",
+    "ROICTTMQualityFactor",
+    "SGAIFactor",
+    "SGIFactor",
+    "SaleExpenseToOperatingRevenueFactor",
+    "TotalAssetTurnoverRateFactor",
+    "TotalProfitToCostRatioFactor",
 ]

@@ -22,15 +22,69 @@ import pandas as pd
 
 logger = logging.getLogger(__name__)
 
+from analysis_v2.core.config import WARMUP_MARGIN
+from analysis_v2.core.utils import safe_divide
+from analysis_v2.core.utils import trim_result as _trim_result
 from analysis_v2.data.abstract_data_source import AbstractDataSource, DataSourceContext
 
-from ..core.config import WARMUP_MARGIN
-from ..core.utils import safe_divide
-from ..core.utils import trim_result as _trim_result
 from .base import FactorBase, FactorRegistry
 
 # 默认无风险利率（年化）
 DEFAULT_RISK_FREE_RATE = 0.03
+
+# 批量获取数据的起始日期估算常量
+_BATCH_DAYS_ESTIMATE = 500
+
+
+def _batch_risk_compute(
+    symbols: list[str],
+    end_date: str | None,
+    count: int | None,
+    window: int,
+    data_source,
+    compute_func,
+) -> pd.DataFrame:
+    """批量计算风险因子（共享数据获取 + 向量化 rolling）。
+
+    一次性获取所有股票日线，构建统一的收益率 DataFrame，
+    由调用方传入 compute_func 处理 rolling 逻辑。
+
+    Args:
+        symbols: 股票代码列表
+        end_date: 结束日期
+        count: 返回行数
+        window: rolling 窗口
+        data_source: 数据源实例
+        compute_func: callable(returns_df: pd.DataFrame, window: int) -> pd.DataFrame
+
+    Returns:
+        因子值 DataFrame (index=date, columns=symbols)
+    """
+    fetch_count = max((count or 0) + window + WARMUP_MARGIN, _BATCH_DAYS_ESTIMATE)
+    all_daily = data_source.get_stock_daily(
+        symbols, end_date=end_date, count=fetch_count, adjust="qfq"
+    )
+
+    ret_list = []
+    for sym in symbols:
+        df = all_daily.get(sym)
+        if df is None or df.empty or "close" not in df.columns:
+            continue
+        ret = df["close"].astype(float).pct_change(fill_method=None)
+        if len(ret) >= window + 5:
+            ret_list.append(ret.rename(sym))
+
+    if not ret_list:
+        return pd.DataFrame()
+
+    returns_df = pd.concat(ret_list, axis=1, join="outer")
+    result = compute_func(returns_df, window)
+
+    if count and count > 0:
+        result = result.tail(count)
+
+    return result
+
 
 CNE6_STYLE_FACTORS = [
     "beta",
@@ -102,8 +156,8 @@ def _shrinkage_cov(
     Returns:
         Shrunk covariance matrix.
     """
-    n = len(returns)
-    p = returns.shape[1]
+    len(returns)
+    returns.shape[1]
 
     sample_cov = returns.cov()
 
@@ -151,9 +205,7 @@ def _ledoit_wolf_shrinkage(
         phi += np.sum((np.outer(X_std[k], X_std[k]) - sample_corr) ** 2)
     phi = phi / (n * n * p)
 
-    shrinkage = max(0, min(1, phi / delta)) if delta > 0 else 0
-
-    return shrinkage
+    return max(0, min(1, phi / delta)) if delta > 0 else 0
 
 
 def _ewma_cov(
@@ -172,7 +224,7 @@ def _ewma_cov(
     if halflife is None:
         halflife = 20
 
-    alpha = 1 - np.exp(-np.log(2) / halflife)
+    1 - np.exp(-np.log(2) / halflife)
 
     factors = returns.columns
     n = len(factors)
@@ -435,9 +487,7 @@ def compute_style_factor_returns_real(
         return pd.DataFrame()
 
     result_df = pd.DataFrame(factor_return_list)
-    result_df.set_index("date", inplace=True)
-
-    return result_df
+    return result_df.set_index("date")
 
 
 def _calculate_factor_exposures(
@@ -477,9 +527,7 @@ def _calculate_factor_exposures(
         exposures["liquidity"] = _calculate_liquidity(stocks, date_str, data_source)
 
     exposures = exposures.fillna(0)
-    exposures = exposures.replace([np.inf, -np.inf], 0)
-
-    return exposures
+    return exposures.replace([np.inf, -np.inf], 0)
 
 
 def _calculate_beta(
@@ -892,6 +940,32 @@ class SharpeRatio20RiskFactor(FactorBase):
             result = result.where(ann_std_safe >= 1e-10, other=np.nan)
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        **kwargs,
+    ) -> pd.DataFrame:
+        rf = DEFAULT_RISK_FREE_RATE
+
+        def _sharpe(r, w):
+            ann_mean = r.rolling(w).mean() * 252
+            ann_std = r.rolling(w).std() * np.sqrt(252)
+            ann_std = ann_std.replace(0, np.nan)
+            with np.errstate(divide="ignore", invalid="ignore"):
+                result = (ann_mean - rf) / ann_std
+                return result.where(ann_std >= 1e-10, other=np.nan)
+
+        return _batch_risk_compute(
+            symbols,
+            end_date,
+            kwargs.get("count"),
+            20,
+            self.data_source,
+            _sharpe,
+        )
+
 
 @FactorRegistry.register("sharpe_ratio_60", aliases=["SHARPE_RATIO_60"])
 class SharpeRatio60RiskFactor(FactorBase):
@@ -928,6 +1002,32 @@ class SharpeRatio60RiskFactor(FactorBase):
             result = (ann_mean - rf) / ann_std_safe
             result = result.where(ann_std_safe >= 1e-10, other=np.nan)
         return _trim_result(result, count)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        **kwargs,
+    ) -> pd.DataFrame:
+        rf = DEFAULT_RISK_FREE_RATE
+
+        def _sharpe(r, w):
+            ann_mean = r.rolling(w).mean() * 252
+            ann_std = r.rolling(w).std() * np.sqrt(252)
+            ann_std = ann_std.replace(0, np.nan)
+            with np.errstate(divide="ignore", invalid="ignore"):
+                result = (ann_mean - rf) / ann_std
+                return result.where(ann_std >= 1e-10, other=np.nan)
+
+        return _batch_risk_compute(
+            symbols,
+            end_date,
+            kwargs.get("count"),
+            60,
+            self.data_source,
+            _sharpe,
+        )
 
 
 @FactorRegistry.register("sharpe_ratio_120", aliases=["SHARPE_RATIO_120"])
@@ -966,287 +1066,323 @@ class SharpeRatio120RiskFactor(FactorBase):
             result = result.where(ann_std_safe >= 1e-10, other=np.nan)
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        **kwargs,
+    ) -> pd.DataFrame:
+        rf = DEFAULT_RISK_FREE_RATE
 
-# ── Variance 方差 ────────────────────────────────────────────────────
+        def _sharpe(r, w):
+            ann_mean = r.rolling(w).mean() * 252
+            ann_std = r.rolling(w).std() * np.sqrt(252)
+            ann_std = ann_std.replace(0, np.nan)
+            with np.errstate(divide="ignore", invalid="ignore"):
+                result = (ann_mean - rf) / ann_std
+                return result.where(ann_std >= 1e-10, other=np.nan)
+
+        return _batch_risk_compute(
+            symbols,
+            end_date,
+            kwargs.get("count"),
+            120,
+            self.data_source,
+            _sharpe,
+        )
+
+
+# ── Variance / Skewness / Kurtosis (批量辅助) ──────────────────────
+
+
+def _rolling_compute(
+    symbol,
+    end_date,
+    data_source,
+    count,
+    window,
+    agg_func,
+    annualize=1.0,
+):
+    fetch_count = max((count or 0) + WARMUP_MARGIN, 250) if count else 250
+    df = data_source.get_stock_daily(
+        symbol,
+        end_date=end_date,
+        count=fetch_count,
+        adjust="qfq",
+    )
+    if df.empty:
+        return pd.Series(dtype=float)
+    returns = df["close"].pct_change(fill_method=None).dropna()
+    result = getattr(returns.rolling(window=window), agg_func)()
+    if annualize != 1.0:
+        result *= annualize
+    return _trim_result(result, count)
+
+
+# ── Variance 方差 ──────────────────────────────────────────────────
 
 
 @FactorRegistry.register("variance_20", aliases=["VARIANCE_20"])
 class Variance20RiskFactor(FactorBase):
     name = "variance_20"
     category = "risk_factors"
-    description = "20日年化收益方差"
-    detail = (
-        "数据来源：日线行情 (stock_daily: close)\n"
-        "构造/计算方法：\n"
-        "1. 日收益率序列 [r₁, r₂, ..., rₙ]\n"
-        "2. 方差 = Σ(rᵢ - r̄)² / (n-1)（样本方差）\n"
-        "3. 波动率 = √方差 × √252（年化）\n"
-        "注：n通常为20、60、120、250对应不同期限\n"
-        "经济含义：20日年化收益方差，衡量短期价格波动风险\n"
-        "符号处理/解读：值越高短期波动越大，风险越高\n"
-        "缺失处理：至少需要前50+20个交易日数据，不足时返回空序列\n"
-        "使用场景/局限：用于短期风险度量和波动率分析"
-    )
+    description = "20日年化方差"
+    detail = "日收益率20日滚动方差，年化乘252。衡量价格波动幅度，方差越大风险越高"
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+    def compute(self, symbol, end_date=None, **kwargs):
+        return _rolling_compute(
+            symbol,
+            end_date,
+            self.data_source,
+            kwargs.get("count"),
+            20,
+            "var",
+            252,
         )
-        if df.empty:
-            return pd.Series(dtype=float)
-        returns = df["close"].pct_change(fill_method=None)
-        result = returns.rolling(window=20).var() * 252
-        return _trim_result(result, count)
+
+    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
+        return _batch_risk_compute(
+            symbols,
+            end_date,
+            kwargs.get("count"),
+            20,
+            self.data_source,
+            lambda r, w: r.rolling(w).var() * 252,
+        )
 
 
 @FactorRegistry.register("variance_60", aliases=["VARIANCE_60"])
 class Variance60RiskFactor(FactorBase):
     name = "variance_60"
     category = "risk_factors"
-    description = "60日年化收益方差"
-    detail = (
-        "数据来源：日线行情 (stock_daily: close)\n"
-        "构造/计算方法：\n"
-        "1. 日收益率序列 [r₁, r₂, ..., rₙ]\n"
-        "2. 方差 = Σ(rᵢ - r̄)² / (n-1)（样本方差）\n"
-        "3. 波动率 = √方差 × √252（年化）\n"
-        "注：n通常为20、60、120、250对应不同期限\n"
-        "经济含义：60日年化收益方差，衡量中期价格波动风险\n"
-        "符号处理/解读：值越高中期波动越大，风险越高\n"
-        "缺失处理：至少需要前50+60个交易日数据，不足时返回空序列\n"
-        "使用场景/局限：用于中期风险度量和波动率分析"
-    )
+    description = "60日年化方差"
+    detail = "日收益率60日滚动方差，年化乘252。衡量价格波动幅度，方差越大风险越高"
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+    def compute(self, symbol, end_date=None, **kwargs):
+        return _rolling_compute(
+            symbol,
+            end_date,
+            self.data_source,
+            kwargs.get("count"),
+            60,
+            "var",
+            252,
         )
-        if df.empty:
-            return pd.Series(dtype=float)
-        returns = df["close"].pct_change(fill_method=None)
-        result = returns.rolling(window=60).var() * 252
-        return _trim_result(result, count)
+
+    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
+        return _batch_risk_compute(
+            symbols,
+            end_date,
+            kwargs.get("count"),
+            60,
+            self.data_source,
+            lambda r, w: r.rolling(w).var() * 252,
+        )
 
 
 @FactorRegistry.register("variance_120", aliases=["VARIANCE_120"])
 class Variance120RiskFactor(FactorBase):
     name = "variance_120"
     category = "risk_factors"
-    description = "120日年化收益方差"
-    detail = (
-        "数据来源：日线行情 (stock_daily: close)\n"
-        "构造/计算方法：\n"
-        "1. 日收益率序列 [r₁, r₂, ..., rₙ]\n"
-        "2. 方差 = Σ(rᵢ - r̄)² / (n-1)（样本方差）\n"
-        "3. 波动率 = √方差 × √252（年化）\n"
-        "注：n通常为20、60、120、250对应不同期限\n"
-        "经济含义：120日年化收益方差，衡量长期价格波动风险\n"
-        "符号处理/解读：值越高长期波动越大，风险越高\n"
-        "缺失处理：至少需要前50+120个交易日数据，不足时返回空序列\n"
-        "使用场景/局限：用于长期风险度量和波动率分析"
-    )
+    description = "120日年化方差"
+    detail = "日收益率120日滚动方差，年化乘252。衡量价格波动幅度，方差越大风险越高"
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+    def compute(self, symbol, end_date=None, **kwargs):
+        return _rolling_compute(
+            symbol,
+            end_date,
+            self.data_source,
+            kwargs.get("count"),
+            120,
+            "var",
+            252,
         )
-        if df.empty:
-            return pd.Series(dtype=float)
-        returns = df["close"].pct_change(fill_method=None)
-        result = returns.rolling(window=120).var() * 252
-        return _trim_result(result, count)
+
+    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
+        return _batch_risk_compute(
+            symbols,
+            end_date,
+            kwargs.get("count"),
+            120,
+            self.data_source,
+            lambda r, w: r.rolling(w).var() * 252,
+        )
 
 
-# ── Skewness 偏度 ────────────────────────────────────────────────────
+# ── Skewness 偏度 ─────────────────────────────────────────────────
 
 
 @FactorRegistry.register("skewness_20", aliases=["SKEWNESS_20"])
 class Skewness20RiskFactor(FactorBase):
     name = "skewness_20"
     category = "risk_factors"
-    description = "个股收益的20日偏度"
-    detail = (
-        "数据来源：日线行情 (stock_daily: close)\n"
-        "构造/计算方法：\n"
-        "1. 偏度 = Σ((rᵢ - r̄)/σ)³ / n（收益率分布的对称性）\n"
-        "2. 峰度 = Σ((rᵢ - r̄)/σ)⁴ / n - 3（相对于正态分布的尖峰厚尾程度）\n"
-        "注：偏度衡量分布对称性，峰度衡量尾部风险（>0肥尾，<0瘦尾）\n"
-        "经济含义：个股收益的20日偏度，衡量收益分布不对称性\n"
-        "符号处理/解读：正偏度表示右尾长（偶发大正收益），负偏度表示左尾长（偶发大负收益）\n"
-        "缺失处理：至少需要前50+20个交易日数据，不足时返回空序列\n"
-        "使用场景/局限：用于分析收益分布特征和尾部风险"
-    )
+    description = "20日收益率偏度"
+    detail = "日收益率20日滚动偏度。正偏=右尾长(偶尔大涨)，负偏=左尾长(偶尔大跌)"
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+    def compute(self, symbol, end_date=None, **kwargs):
+        return _rolling_compute(
+            symbol,
+            end_date,
+            self.data_source,
+            kwargs.get("count"),
+            20,
+            "skew",
         )
-        if df.empty:
-            return pd.Series(dtype=float)
-        returns = df["close"].pct_change(fill_method=None)
-        result = returns.rolling(window=20).skew()
-        return _trim_result(result, count)
+
+    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
+        return _batch_risk_compute(
+            symbols,
+            end_date,
+            kwargs.get("count"),
+            20,
+            self.data_source,
+            lambda r, w: r.rolling(w).skew(),
+        )
 
 
 @FactorRegistry.register("skewness_60", aliases=["SKEWNESS_60"])
 class Skewness60RiskFactor(FactorBase):
     name = "skewness_60"
     category = "risk_factors"
-    description = "个股收益的60日偏度"
-    detail = (
-        "数据来源：日线行情 (stock_daily: close)\n"
-        "构造/计算方法：\n"
-        "1. 偏度 = Σ((rᵢ - r̄)/σ)³ / n（收益率分布的对称性）\n"
-        "2. 峰度 = Σ((rᵢ - r̄)/σ)⁴ / n - 3（相对于正态分布的尖峰厚尾程度）\n"
-        "注：偏度衡量分布对称性，峰度衡量尾部风险（>0肥尾，<0瘦尾）\n"
-        "经济含义：个股收益的60日偏度，中期收益分布不对称性\n"
-        "符号处理/解读：正偏度表示右尾长，负偏度表示左尾长\n"
-        "缺失处理：至少需要前50+60个交易日数据，不足时返回空序列\n"
-        "使用场景/局限：用于中期收益分布特征分析"
-    )
+    description = "60日收益率偏度"
+    detail = "日收益率60日滚动偏度。正偏=右尾长(偶尔大涨)，负偏=左尾长(偶尔大跌)"
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+    def compute(self, symbol, end_date=None, **kwargs):
+        return _rolling_compute(
+            symbol,
+            end_date,
+            self.data_source,
+            kwargs.get("count"),
+            60,
+            "skew",
         )
-        if df.empty:
-            return pd.Series(dtype=float)
-        returns = df["close"].pct_change(fill_method=None)
-        result = returns.rolling(window=60).skew()
-        return _trim_result(result, count)
+
+    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
+        return _batch_risk_compute(
+            symbols,
+            end_date,
+            kwargs.get("count"),
+            60,
+            self.data_source,
+            lambda r, w: r.rolling(w).skew(),
+        )
 
 
 @FactorRegistry.register("skewness_120", aliases=["SKEWNESS_120"])
 class Skewness120RiskFactor(FactorBase):
     name = "skewness_120"
     category = "risk_factors"
-    description = "个股收益的120日偏度"
-    detail = (
-        "数据来源：日线行情 (stock_daily: close)\n"
-        "构造/计算方法：\n"
-        "1. 偏度 = Σ((rᵢ - r̄)/σ)³ / n（收益率分布的对称性）\n"
-        "2. 峰度 = Σ((rᵢ - r̄)/σ)⁴ / n - 3（相对于正态分布的尖峰厚尾程度）\n"
-        "注：偏度衡量分布对称性，峰度衡量尾部风险（>0肥尾，<0瘦尾）\n"
-        "经济含义：个股收益的120日偏度，长期收益分布不对称性\n"
-        "符号处理/解读：正偏度表示右尾长，负偏度表示左尾长\n"
-        "缺失处理：至少需要前50+120个交易日数据，不足时返回空序列\n"
-        "使用场景/局限：用于长期收益分布特征分析"
-    )
+    description = "120日收益率偏度"
+    detail = "日收益率120日滚动偏度。正偏=右尾长(偶尔大涨)，负偏=左尾长(偶尔大跌)"
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+    def compute(self, symbol, end_date=None, **kwargs):
+        return _rolling_compute(
+            symbol,
+            end_date,
+            self.data_source,
+            kwargs.get("count"),
+            120,
+            "skew",
         )
-        if df.empty:
-            return pd.Series(dtype=float)
-        returns = df["close"].pct_change(fill_method=None)
-        result = returns.rolling(window=120).skew()
-        return _trim_result(result, count)
+
+    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
+        return _batch_risk_compute(
+            symbols,
+            end_date,
+            kwargs.get("count"),
+            120,
+            self.data_source,
+            lambda r, w: r.rolling(w).skew(),
+        )
 
 
-# ── Kurtosis 峰度 ────────────────────────────────────────────────────
+# ── Kurtosis 峰度 ─────────────────────────────────────────────────
 
 
 @FactorRegistry.register("kurtosis_20", aliases=["KURTOSIS_20"])
 class Kurtosis20RiskFactor(FactorBase):
     name = "kurtosis_20"
     category = "risk_factors"
-    description = "个股收益的20日峰度"
-    detail = (
-        "数据来源：日线行情 (stock_daily: close)\n"
-        "构造/计算方法：\n"
-        "1. 偏度 = Σ((rᵢ - r̄)/σ)³ / n（收益率分布的对称性）\n"
-        "2. 峰度 = Σ((rᵢ - r̄)/σ)⁴ / n - 3（相对于正态分布的尖峰厚尾程度）\n"
-        "注：偏度衡量分布对称性，峰度衡量尾部风险（>0肥尾，<0瘦尾）\n"
-        "经济含义：个股收益的20日峰度，衡量收益分布的尖峰厚尾特征\n"
-        "符号处理/解读：值>3表示肥尾（极端值概率高于正态分布），<3表示瘦尾\n"
-        "缺失处理：至少需要前50+20个交易日数据，不足时返回空序列\n"
-        "使用场景/局限：用于分析极端收益风险（尾部风险）"
-    )
+    description = "20日收益率峰度"
+    detail = "日收益率20日滚动峰度。高峰度=极端收益概率高，尖峰厚尾"
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+    def compute(self, symbol, end_date=None, **kwargs):
+        return _rolling_compute(
+            symbol,
+            end_date,
+            self.data_source,
+            kwargs.get("count"),
+            20,
+            "kurt",
         )
-        if df.empty:
-            return pd.Series(dtype=float)
-        returns = df["close"].pct_change(fill_method=None)
-        result = returns.rolling(window=20).kurt()
-        return _trim_result(result, count)
+
+    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
+        return _batch_risk_compute(
+            symbols,
+            end_date,
+            kwargs.get("count"),
+            20,
+            self.data_source,
+            lambda r, w: r.rolling(w).kurt(),
+        )
 
 
 @FactorRegistry.register("kurtosis_60", aliases=["KURTOSIS_60"])
 class Kurtosis60RiskFactor(FactorBase):
     name = "kurtosis_60"
     category = "risk_factors"
-    description = "个股收益的60日峰度"
-    detail = (
-        "数据来源：日线行情 (stock_daily: close)\n"
-        "构造/计算方法：\n"
-        "1. 偏度 = Σ((rᵢ - r̄)/σ)³ / n（收益率分布的对称性）\n"
-        "2. 峰度 = Σ((rᵢ - r̄)/σ)⁴ / n - 3（相对于正态分布的尖峰厚尾程度）\n"
-        "注：偏度衡量分布对称性，峰度衡量尾部风险（>0肥尾，<0瘦尾）\n"
-        "经济含义：个股收益的60日峰度，中期收益分布的尖峰厚尾特征\n"
-        "符号处理/解读：>3肥尾（极端值多），<3瘦尾\n"
-        "缺失处理：至少需要前50+60个交易日数据，不足时返回空序列\n"
-        "使用场景/局限：用于中期尾部风险分析"
-    )
+    description = "60日收益率峰度"
+    detail = "日收益率60日滚动峰度。高峰度=极端收益概率高，尖峰厚尾"
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+    def compute(self, symbol, end_date=None, **kwargs):
+        return _rolling_compute(
+            symbol,
+            end_date,
+            self.data_source,
+            kwargs.get("count"),
+            60,
+            "kurt",
         )
-        if df.empty:
-            return pd.Series(dtype=float)
-        returns = df["close"].pct_change(fill_method=None)
-        result = returns.rolling(window=60).kurt()
-        return _trim_result(result, count)
+
+    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
+        return _batch_risk_compute(
+            symbols,
+            end_date,
+            kwargs.get("count"),
+            60,
+            self.data_source,
+            lambda r, w: r.rolling(w).kurt(),
+        )
 
 
 @FactorRegistry.register("kurtosis_120", aliases=["KURTOSIS_120"])
 class Kurtosis120RiskFactor(FactorBase):
     name = "kurtosis_120"
     category = "risk_factors"
-    description = "个股收益的120日峰度"
-    detail = (
-        "数据来源：日线行情 (stock_daily: close)\n"
-        "构造/计算方法：\n"
-        "1. 偏度 = Σ((rᵢ - r̄)/σ)³ / n（收益率分布的对称性）\n"
-        "2. 峰度 = Σ((rᵢ - r̄)/σ)⁴ / n - 3（相对于正态分布的尖峰厚尾程度）\n"
-        "注：偏度衡量分布对称性，峰度衡量尾部风险（>0肥尾，<0瘦尾）\n"
-        "经济含义：个股收益的120日峰度，长期收益分布的尖峰厚尾特征\n"
-        "符号处理/解读：>3肥尾（极端值多），<3瘦尾\n"
-        "缺失处理：至少需要前50+120个交易日数据，不足时返回空序列\n"
-        "使用场景/局限：用于长期尾部风险分析"
-    )
+    description = "120日收益率峰度"
+    detail = "日收益率120日滚动峰度。高峰度=极端收益概率高，尖峰厚尾"
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+    def compute(self, symbol, end_date=None, **kwargs):
+        return _rolling_compute(
+            symbol,
+            end_date,
+            self.data_source,
+            kwargs.get("count"),
+            120,
+            "kurt",
         )
-        if df.empty:
-            return pd.Series(dtype=float)
-        returns = df["close"].pct_change(fill_method=None)
-        result = returns.rolling(window=120).kurt()
-        return _trim_result(result, count)
+
+    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
+        return _batch_risk_compute(
+            symbols,
+            end_date,
+            kwargs.get("count"),
+            120,
+            self.data_source,
+            lambda r, w: r.rolling(w).kurt(),
+        )
 
 
 __all__ = [

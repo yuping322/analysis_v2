@@ -9,7 +9,7 @@ import logging
 import numpy as np
 import pandas as pd
 
-from ..core.fin_cache import (
+from analysis_v2.core.fin_cache import (
     _col_cache,
     _df_key,
     _norm_balance_cache,
@@ -17,7 +17,8 @@ from ..core.fin_cache import (
     _norm_income_cache,
     _ttm_cache,
 )
-from ..core.utils import calc_ttm, safe_divide
+from analysis_v2.core.utils import calc_ttm, safe_divide
+
 from .base import FactorBase, FactorRegistry
 
 logger = logging.getLogger(__name__)
@@ -59,6 +60,253 @@ def _get_revenue(income: pd.DataFrame) -> pd.Series | None:
     return _get_col(
         income, ["total_revenue", "operating_revenue", "营业总收入", "营业收入"]
     )
+
+
+# ── Batch compute helpers ──────────────────────────────────────────
+
+
+def _batch_financial_factor(
+    symbols: list[str],
+    data_source,
+    tables: list[str],
+    extract_fn,
+    end_date: str | None = None,
+    count: int | None = None,
+) -> pd.DataFrame:
+    _NORM = {
+        "income": _normalize_income,
+        "balance": _normalize_balance,
+        "cashflow": _normalize_cashflow,
+    }
+    table_data = {}
+    for tbl in tables:
+        table_data[tbl] = data_source.get_financial_batch(symbols, table=tbl)
+
+    results = {}
+    for sym in symbols:
+        norm = {}
+        ok = True
+        for tbl in tables:
+            raw = table_data[tbl].get(sym)
+            if raw is None or raw.empty:
+                ok = False
+                break
+            norm[tbl] = _NORM[tbl](raw)
+        if not ok:
+            continue
+
+        series = extract_fn(norm)
+        if series is None or series.empty:
+            continue
+
+        if end_date:
+            series = series[series.index <= pd.Timestamp(end_date)]
+        if count is not None and count > 0:
+            series = series.tail(count)
+        results[sym] = series
+
+    if not results:
+        return pd.DataFrame()
+    return pd.concat(results, axis=1, join="outer")
+
+
+def _batch_single_ttm(column: str):
+    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
+        return _batch_financial_factor(
+            symbols,
+            self.data_source,
+            ["income"],
+            lambda d: (
+                _ttm(d["income"][column].astype(float))
+                if column in d["income"].columns
+                else None
+            ),
+            end_date,
+            kwargs.get("count"),
+        )
+
+    return _batch
+
+
+def _batch_single_ttm_abs(column: str):
+    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
+        return _batch_financial_factor(
+            symbols,
+            self.data_source,
+            ["income"],
+            lambda d: (
+                _ttm(d["income"][column].astype(float).abs())
+                if column in d["income"].columns
+                else None
+            ),
+            end_date,
+            kwargs.get("count"),
+        )
+
+    return _batch
+
+
+def _batch_single_ttm_choose(columns: list[str]):
+    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
+        def _extract(d):
+            for col in columns:
+                if col in d["income"].columns:
+                    return _ttm(d["income"][col].astype(float))
+            return None
+
+        return _batch_financial_factor(
+            symbols,
+            self.data_source,
+            ["income"],
+            _extract,
+            end_date,
+            kwargs.get("count"),
+        )
+
+    return _batch
+
+
+def _batch_ttm_diff(plus_col: str, minus_col: str):
+    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
+        def _extract(d):
+            inc = d["income"]
+            if plus_col not in inc.columns or minus_col not in inc.columns:
+                return None
+            return _ttm(inc[plus_col].astype(float) - inc[minus_col].astype(float))
+
+        return _batch_financial_factor(
+            symbols,
+            self.data_source,
+            ["income"],
+            _extract,
+            end_date,
+            kwargs.get("count"),
+        )
+
+    return _batch
+
+
+def _batch_cashflow_ttm(column: str):
+    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
+        return _batch_financial_factor(
+            symbols,
+            self.data_source,
+            ["cashflow"],
+            lambda d: (
+                _ttm(d["cashflow"][column].astype(float))
+                if column in d["cashflow"].columns
+                else None
+            ),
+            end_date,
+            kwargs.get("count"),
+        )
+
+    return _batch
+
+
+def _batch_single_value(column: str):
+    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
+        return _batch_financial_factor(
+            symbols,
+            self.data_source,
+            ["income"],
+            lambda d: (
+                d["income"][column].astype(float)
+                if column in d["income"].columns
+                else None
+            ),
+            end_date,
+            kwargs.get("count"),
+        )
+
+    return _batch
+
+
+def _batch_balance_value(column: str):
+    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
+        return _batch_financial_factor(
+            symbols,
+            self.data_source,
+            ["balance"],
+            lambda d: (
+                d["balance"][column].astype(float)
+                if column in d["balance"].columns
+                else None
+            ),
+            end_date,
+            kwargs.get("count"),
+        )
+
+    return _batch
+
+
+def _batch_per_share_ttm(value_columns: list[str]):
+    """Factory: income col → _ttm → ÷ total_shares (needs income+balance)."""
+
+    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
+        def _extract(d):
+            inc, bal = d["income"], d["balance"]
+            for col in value_columns:
+                if col in inc.columns:
+                    v = _ttm(inc[col].astype(float))
+                    ts = _get_total_shares(inc, bal)
+                    if ts is None:
+                        return None
+                    common = v.index.intersection(ts.index)
+                    if len(common) == 0:
+                        return None
+                    return safe_divide(v.loc[common], ts.loc[common])
+            return None
+
+        return _batch_financial_factor(
+            symbols,
+            self.data_source,
+            ["income", "balance"],
+            _extract,
+            end_date,
+            kwargs.get("count"),
+        )
+
+    return _batch
+
+
+def _batch_cashflow_per_share_ttm(cashflow_columns: list[list[str]]):
+    """Factory: cashflow col (with fallbacks) → _ttm → ÷ total_shares."""
+
+    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
+        def _extract(d):
+            cf = d["cashflow"]
+            v = None
+            for cols in cashflow_columns:
+                for col in cols:
+                    if col in cf.columns:
+                        v = cf[col].astype(float)
+                        break
+                if v is not None:
+                    break
+            if v is None:
+                return None
+            v_ttm = _ttm(v)
+            ts = _get_total_shares(
+                d.get("income", pd.DataFrame()), d.get("balance", pd.DataFrame())
+            )
+            if ts is None:
+                return None
+            common = v_ttm.index.intersection(ts.index)
+            if len(common) == 0:
+                return None
+            return safe_divide(v_ttm.loc[common], ts.loc[common])
+
+        return _batch_financial_factor(
+            symbols,
+            self.data_source,
+            ["cashflow", "income", "balance"],
+            _extract,
+            end_date,
+            kwargs.get("count"),
+        )
+
+    return _batch
 
 
 _FIN_INCOME_EN_COLS = {
@@ -679,6 +927,8 @@ class AdministrationExpenseTTMFactor(FactorBase):
 
         return result
 
+    compute_batch = _batch_single_ttm("admin_expense")
+
 
 @FactorRegistry.register(
     "asset_impairment_loss_ttm",
@@ -720,6 +970,8 @@ class AssetImpairmentLossTTMFactor(FactorBase):
             result = result.tail(count)
 
         return result
+
+    compute_batch = _batch_single_ttm_abs("asset_impairment_loss")
 
 
 @FactorRegistry.register("capital_reserve_fund_per_share", aliases=["每股资本公积金"])
@@ -928,6 +1180,10 @@ class CashflowPerShareTTMFactor(FactorBase):
             series = series.tail(count)
 
         return series
+
+    compute_batch = _batch_cashflow_per_share_ttm(
+        [["net_increase_cash"], ["operating_cash_flow"]]
+    )
 
 
 @FactorRegistry.register(
@@ -1166,6 +1422,8 @@ class EPSTTMFactor(FactorBase):
 
         return series
 
+    compute_batch = _batch_per_share_ttm(["net_profit_parent", "net_profit"])
+
 
 @FactorRegistry.register("financial_assets", aliases=["金融资产"])
 class FinancialAssetsFactor(FactorBase):
@@ -1257,6 +1515,8 @@ class FinancialExpenseTTMFactor(FactorBase):
             result = result.tail(count)
 
         return result
+
+    compute_batch = _batch_single_ttm("financial_expense")
 
 
 @FactorRegistry.register("financial_liability", aliases=["金融负债"])
@@ -1405,6 +1665,8 @@ class GoodsSaleCashTTMFactor(FactorBase):
 
         return result
 
+    compute_batch = _batch_cashflow_ttm("goods_sale_cash")
+
 
 @FactorRegistry.register(
     "gross_income_ratio",
@@ -1543,6 +1805,8 @@ class GrossProfitTTMFactor(FactorBase):
             series = series.tail(count)
 
         return series
+
+    compute_batch = _batch_ttm_diff("total_revenue", "operating_cost")
 
 
 @FactorRegistry.register(
@@ -2225,6 +2489,8 @@ class NetFinanceCashFlowTTMFactor(FactorBase):
 
         return series
 
+    compute_batch = _batch_cashflow_ttm("financing_cash_flow")
+
 
 @FactorRegistry.register(
     "short_term_predicted_earnings_growth",
@@ -2473,6 +2739,8 @@ class NetInvestCashFlowTTMFactor(FactorBase):
 
         return series
 
+    compute_batch = _batch_cashflow_ttm("invest_cash_flow")
+
 
 @FactorRegistry.register(
     "net_operate_cash_flow_per_share",
@@ -2574,6 +2842,8 @@ class NetOperateCashFlowTTMFactor(FactorBase):
             result = result.tail(count)
 
         return result
+
+    compute_batch = _batch_cashflow_ttm("operating_cash_flow")
 
 
 @FactorRegistry.register(
@@ -2762,6 +3032,10 @@ class NetProfitTTMFactor(FactorBase):
 
         return result
 
+    compute_batch = _batch_single_ttm_choose(
+        ["adjusted_net_profit", "net_profit_parent", "net_profit"]
+    )
+
 
 @FactorRegistry.register("net_working_capital", aliases=["净运营资本"])
 class NetWorkingCapitalFactor(FactorBase):
@@ -2855,6 +3129,8 @@ class NonOperatingNetProfitTTMFactor(FactorBase):
             series = series.tail(count)
 
         return series
+
+    compute_batch = _batch_single_ttm("non_operating_net_profit")
 
 
 @FactorRegistry.register("non_recurring_gain_loss", aliases=["非经常性损益"])
@@ -2951,6 +3227,8 @@ class NpParentCompanyOwnersTTMFactor(FactorBase):
             series = series.tail(count)
 
         return series
+
+    compute_batch = _batch_single_ttm("net_profit_parent")
 
 
 @FactorRegistry.register(
@@ -3159,6 +3437,8 @@ class OperatingCostTTMFactor(FactorBase):
             series = series.tail(count)
 
         return series
+
+    compute_batch = _batch_single_ttm("operating_cost")
 
 
 @FactorRegistry.register(
@@ -3388,6 +3668,8 @@ class OperatingProfitPerShareTTMFactor(FactorBase):
 
         return series
 
+    compute_batch = _batch_per_share_ttm(["operating_profit"])
+
 
 @FactorRegistry.register(
     "operating_profit_ttm",
@@ -3426,6 +3708,8 @@ class OperatingProfitTTMFactor(FactorBase):
             result = result.tail(count)
 
         return result
+
+    compute_batch = _batch_single_ttm("operating_profit")
 
 
 @FactorRegistry.register(
@@ -3529,6 +3813,8 @@ class OperatingRevenuePerShareTTMFactor(FactorBase):
 
         return series
 
+    compute_batch = _batch_per_share_ttm(["operating_revenue", "total_revenue"])
+
 
 @FactorRegistry.register(
     "operating_revenue_ttm",
@@ -3573,6 +3859,8 @@ class OperatingRevenueTTMFactor(FactorBase):
             result = result.tail(count)
 
         return result
+
+    compute_batch = _batch_single_ttm("operating_revenue")
 
 
 @FactorRegistry.register("retained_earnings", aliases=["留存收益"])
@@ -3796,6 +4084,42 @@ class RNOATTMFactor(FactorBase):
 
         return result
 
+    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
+        def _extract(d):
+            inc, bal = d["income"], d["balance"]
+            op_col = (
+                "total_profit"
+                if "total_profit" in inc.columns
+                else ("net_profit" if "net_profit" in inc.columns else None)
+            )
+            if (
+                op_col is None
+                or "total_assets" not in bal.columns
+                or "current_liabilities" not in bal.columns
+            ):
+                return None
+            op = inc[op_col].astype(float)
+            noa = bal["total_assets"].astype(float) - bal["current_liabilities"].astype(
+                float
+            )
+            common = op.index.intersection(noa.index)
+            if len(common) < 4:
+                return None
+            op = op.loc[common]
+            noa = noa.loc[common]
+            ttm = op.rolling(4, min_periods=4).sum()
+            avg = (noa + noa.shift(4)) / 2
+            return safe_divide(ttm, avg)
+
+        return _batch_financial_factor(
+            symbols,
+            self.data_source,
+            ["income", "balance"],
+            _extract,
+            end_date,
+            kwargs.get("count"),
+        )
+
 
 @FactorRegistry.register(
     "roa_ebit_ttm",
@@ -3855,6 +4179,33 @@ class ROAEBITTTMFactor(FactorBase):
             result = result.tail(count)
 
         return result
+
+    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
+        def _extract(d):
+            if (
+                "total_profit" not in d["income"].columns
+                or "total_assets" not in d["balance"].columns
+            ):
+                return None
+            tp = d["income"]["total_profit"].astype(float)
+            ta = d["balance"]["total_assets"].astype(float)
+            common = tp.index.intersection(ta.index)
+            if len(common) < 4:
+                return None
+            tp = tp.loc[common]
+            ta = ta.loc[common]
+            ttm = tp.rolling(4, min_periods=4).sum()
+            avg = (ta + ta.shift(4)) / 2
+            return safe_divide(ttm, avg)
+
+        return _batch_financial_factor(
+            symbols,
+            self.data_source,
+            ["income", "balance"],
+            _extract,
+            end_date,
+            kwargs.get("count"),
+        )
 
 
 @FactorRegistry.register("roa_pct", aliases=["roa_percentage", "ROA%", "总资产收益率%"])
@@ -3973,6 +4324,33 @@ class ROATTMFactor(FactorBase):
             result = result.tail(count)
 
         return result
+
+    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
+        def _extract(d):
+            if (
+                "net_profit" not in d["income"].columns
+                or "total_assets" not in d["balance"].columns
+            ):
+                return None
+            np_ = d["income"]["net_profit"].astype(float)
+            ta = d["balance"]["total_assets"].astype(float)
+            common = np_.index.intersection(ta.index)
+            if len(common) < 4:
+                return None
+            np_ = np_.loc[common]
+            ta = ta.loc[common]
+            ttm = np_.rolling(4, min_periods=4).sum()
+            avg = (ta + ta.shift(4)) / 2
+            return safe_divide(ttm, avg)
+
+        return _batch_financial_factor(
+            symbols,
+            self.data_source,
+            ["income", "balance"],
+            _extract,
+            end_date,
+            kwargs.get("count"),
+        )
 
 
 @FactorRegistry.register(
@@ -4168,6 +4546,38 @@ class ROICTTMFactor(FactorBase):
 
         return result
 
+    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
+        def _extract(d):
+            inc, bal = d["income"], d["balance"]
+            if "total_profit" not in inc.columns or "total_equity" not in bal.columns:
+                return None
+            tp = inc["total_profit"].astype(float)
+            te = bal["total_equity"].astype(float)
+            tl = bal.get("total_liabilities", pd.Series(0.0, index=bal.index)).astype(
+                float
+            )
+            ap = bal.get("accounts_payable", pd.Series(0.0, index=bal.index)).astype(
+                float
+            )
+            ic = te + tl - ap
+            common = tp.index.intersection(ic.index)
+            if len(common) < 4:
+                return None
+            tp = tp.loc[common]
+            ic = ic.loc[common]
+            ttm = tp.rolling(4, min_periods=4).sum()
+            avg = (ic + ic.shift(4)) / 2
+            return safe_divide(ttm, avg)
+
+        return _batch_financial_factor(
+            symbols,
+            self.data_source,
+            ["income", "balance"],
+            _extract,
+            end_date,
+            kwargs.get("count"),
+        )
+
 
 @FactorRegistry.register("sale_expense_ttm", aliases=["销售费用TTM"])
 class SaleExpenseTTMFactor(FactorBase):
@@ -4203,6 +4613,8 @@ class SaleExpenseTTMFactor(FactorBase):
             series = series.tail(count)
 
         return series
+
+    compute_batch = _batch_single_ttm("sale_expense")
 
 
 @FactorRegistry.register("sales_to_price_ratio", aliases=["营收市值比"])
@@ -4500,6 +4912,8 @@ class TotalOperatingCostTTMFactor(FactorBase):
 
         return result
 
+    compute_batch = _batch_single_ttm("total_operating_cost")
+
 
 @FactorRegistry.register(
     "total_operating_revenue_per_share", aliases=["每股营业总收入"]
@@ -4605,6 +5019,8 @@ class TotalOperatingRevenuePerShareTTMFactor(FactorBase):
 
         return series
 
+    compute_batch = _batch_per_share_ttm(["total_revenue", "operating_revenue"])
+
 
 @FactorRegistry.register("total_operating_revenue_ttm", aliases=["营业总收入TTM"])
 class TotalOperatingRevenueTTMFactor(FactorBase):
@@ -4642,6 +5058,8 @@ class TotalOperatingRevenueTTMFactor(FactorBase):
             series = series.tail(count)
 
         return series
+
+    compute_batch = _batch_single_ttm("total_operating_revenue")
 
 
 @FactorRegistry.register("total_profit_growth_rate", aliases=["利润总额增长率"])
@@ -4714,6 +5132,8 @@ class TotalProfitTTMFactor(FactorBase):
 
         return series
 
+    compute_batch = _batch_single_ttm("total_profit")
+
 
 @FactorRegistry.register("value_change_profit_ttm", aliases=["价值变动净收益TTM"])
 class ValueChangeProfitTTMFactor(FactorBase):
@@ -4759,105 +5179,114 @@ class ValueChangeProfitTTMFactor(FactorBase):
 
         return series
 
+    compute_batch = _batch_single_ttm_choose(
+        [
+            "fair_value_change_income",
+            "value_change_profit",
+            "价值变动净收益",
+            "公允价值变动收益",
+        ]
+    )
+
 
 __all__ = [
-    # TTM 类基础因子
-    "NetWorkingCapitalFactor",
-    "TotalOperatingRevenueTTMFactor",
-    "OperatingProfitTTMFactor",
-    "NetOperateCashFlowTTMFactor",
-    "OperatingRevenueTTMFactor",
-    "SaleExpenseTTMFactor",
-    "GrossProfitTTMFactor",
-    "TotalOperatingCostTTMFactor",
-    "NonOperatingNetProfitTTMFactor",
-    "NetInvestCashFlowTTMFactor",
-    "FinancialExpenseTTMFactor",
+    # 周转率类
+    "AccountReceivableTurnoverFactor",
+    "AccountsPayableTurnoverDaysFactor",
+    "AdjustedProfitFactor",
+    "AdjustedProfitPerShareFactor",
     "AdministrationExpenseTTMFactor",
-    "NetInterestExpenseFactor",
-    "ValueChangeProfitTTMFactor",
-    "TotalProfitTTMFactor",
-    "NetFinanceCashFlowTTMFactor",
-    "NetProfitTTMFactor",
-    "OperateNetIncomeFactor",
-    "EBITDAFactor",
     "AssetImpairmentLossTTMFactor",
-    "NpParentCompanyOwnersTTMFactor",
-    "OperatingCostTTMFactor",
-    "NonRecurringGainLossFactor",
-    "GoodsSaleCashTTMFactor",
-    # 资产负债类
-    "InterestFreeCurrentLiabilityFactor",
-    "InterestCarryCurrentLiabilityFactor",
-    "EBITFactor",
-    "NetDebtFactor",
-    "RetainedEarningsFactor",
-    "FinancialAssetsFactor",
-    "OperatingAssetsFactor",
-    "FinancialLiabilityFactor",
-    "OperatingLiabilityFactor",
+    "CapitalReserveFundPerShareFactor",
+    "CashAndEquivalentsPerShareFactor",
     # 估值比率类
     "CashFlowToPriceRatioFactor",
-    "SalesToPriceRatioFactor",
-    # 成长因子扩展
-    "TotalAssetGrowthRateFactor",
-    "NetOperateCashflowGrowthRateFactor",
-    "TotalProfitGrowthRateFactor",
+    "CashflowPerShareTTMFactor",
+    "EBITDAFactor",
+    "EBITFactor",
+    # EPS
+    "EPSFactor",
+    "EPSTTMFactor",
+    "FinancialAssetsFactor",
+    "FinancialExpenseTTMFactor",
+    "FinancialLiabilityFactor",
     "FinancingCashGrowthRateFactor",
-    "NetAssetGrowthRateFactor",
-    "PEGFactor",
+    "GoodsSaleCashTTMFactor",
+    # 利润率类
+    "GrossIncomeRatioFactor",
+    "GrossProfitMarginPctFactor",
+    "GrossProfitTTMFactor",
     "IncNetProfitYOYFactor",
     "IncOpProfitYOYFactor",
     "IncReturnFactor",
     "IncRevenueYOYFactor",
     "IncTotalRevenueYOYFactor",
-    # 每股因子扩展
-    "TotalOperatingRevenuePerShareTTMFactor",
-    "CashAndEquivalentsPerShareFactor",
-    "SurplusReserveFundPerShareFactor",
-    "RetainedProfitPerShareFactor",
-    "OperatingRevenuePerShareTTMFactor",
-    "NetAssetPerShareFactor",
-    "TotalOperatingRevenuePerShareFactor",
-    "RetainedEarningsPerShareFactor",
-    "OperatingProfitPerShareTTMFactor",
-    "EPSTTMFactor",
-    "CashflowPerShareTTMFactor",
-    "OperatingProfitPerShareFactor",
-    "CapitalReserveFundPerShareFactor",
-    "AdjustedProfitFactor",
-    "AdjustedProfitPerShareFactor",
-    "NetOperateCashFlowPerShareFactor",
-    "OperatingRevenuePerShareFactor",
-    "TotalOperatingCostPerShareFactor",
-    "NetAssetsPerShareFactor",
-    # 周转率类
-    "AccountReceivableTurnoverFactor",
-    "AccountsPayableTurnoverDaysFactor",
-    "InventoryTurnoverFactor",
+    "InterestCarryCurrentLiabilityFactor",
+    # 资产负债类
+    "InterestFreeCurrentLiabilityFactor",
     "InventoryTurnoverDaysFactor",
-    "TotalAssetTurnoverFactor",
-    "OperatingCycleFactor",
-    # 利润率类
-    "GrossIncomeRatioFactor",
-    "GrossProfitMarginPctFactor",
+    "InventoryTurnoverFactor",
+    "LongTermPredictedEarningsGrowthFactor",
+    "NetAssetGrowthRateFactor",
+    "NetAssetPerShareFactor",
+    "NetAssetsPerShareFactor",
+    "NetDebtFactor",
+    "NetFinanceCashFlowTTMFactor",
+    "NetInterestExpenseFactor",
+    "NetInvestCashFlowTTMFactor",
+    "NetOperateCashFlowPerShareFactor",
+    "NetOperateCashFlowTTMFactor",
+    "NetOperateCashflowGrowthRateFactor",
     "NetProfitMarginPctFactor",
     "NetProfitRatioFactor",
-    # ROE/ROA/ROIC
-    "ROEFactor",
-    "ROEPctFactor",
-    "ROATTMFactor",
-    "ROAPctFactor",
-    "ROAEBITTTMFactor",
-    "ROICTTMFactor",
-    "RNOATTMFactor",
+    "NetProfitTTMFactor",
+    # TTM 类基础因子
+    "NetWorkingCapitalFactor",
+    "NonOperatingNetProfitTTMFactor",
+    "NonRecurringGainLossFactor",
+    "NpParentCompanyOwnersTTMFactor",
     # 现金流比率
     "OCFTOOpProfitFactor",
     "OCFTORevenueFactor",
-    # EPS
-    "EPSFactor",
+    "OperateNetIncomeFactor",
+    "OperatingAssetsFactor",
+    "OperatingCostTTMFactor",
+    "OperatingCycleFactor",
+    "OperatingLiabilityFactor",
+    "OperatingProfitPerShareFactor",
+    "OperatingProfitPerShareTTMFactor",
+    "OperatingProfitTTMFactor",
+    "OperatingRevenuePerShareFactor",
+    "OperatingRevenuePerShareTTMFactor",
+    "OperatingRevenueTTMFactor",
+    "PEGFactor",
+    "PredictedEarningsToPriceRatioFactor",
+    "RNOATTMFactor",
+    "ROAEBITTTMFactor",
+    "ROAPctFactor",
+    "ROATTMFactor",
+    # ROE/ROA/ROIC
+    "ROEFactor",
+    "ROEPctFactor",
+    "ROICTTMFactor",
+    "RetainedEarningsFactor",
+    "RetainedEarningsPerShareFactor",
+    "RetainedProfitPerShareFactor",
+    "SaleExpenseTTMFactor",
+    "SalesToPriceRatioFactor",
     # 预测类
     "ShortTermPredictedEarningsGrowthFactor",
-    "LongTermPredictedEarningsGrowthFactor",
-    "PredictedEarningsToPriceRatioFactor",
+    "SurplusReserveFundPerShareFactor",
+    # 成长因子扩展
+    "TotalAssetGrowthRateFactor",
+    "TotalAssetTurnoverFactor",
+    "TotalOperatingCostPerShareFactor",
+    "TotalOperatingCostTTMFactor",
+    "TotalOperatingRevenuePerShareFactor",
+    # 每股因子扩展
+    "TotalOperatingRevenuePerShareTTMFactor",
+    "TotalOperatingRevenueTTMFactor",
+    "TotalProfitGrowthRateFactor",
+    "TotalProfitTTMFactor",
+    "ValueChangeProfitTTMFactor",
 ]

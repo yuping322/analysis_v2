@@ -13,7 +13,11 @@ from analysis_v2.core.fin_cache import (
     _norm_balance_cache,
     _norm_cashflow_cache,
     _norm_income_cache,
+)
+from analysis_v2.core.fin_cache import (
     get_col as _cached_col,
+)
+from analysis_v2.core.fin_cache import (
     get_ttm as _cached_ttm,
 )
 from analysis_v2.core.utils import safe_divide
@@ -805,3 +809,34 @@ class AverageShareTurnoverQuarterlyFactor(FactorBase):
             df["turnover_rate"].astype(float).rolling(window=60, min_periods=60).mean()
         )
         return _apply_filter(result, end_date, **kwargs)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        **kwargs,
+    ) -> pd.DataFrame:
+        count = kwargs.get("count")
+        fetch_count = max(count + 60, 300) if count else 300
+        all_daily = self.data_source.get_stock_daily(
+            symbols,
+            end_date=end_date,
+            count=fetch_count,
+            adjust="qfq",
+        )
+        turnover_list = []
+        for sym in symbols:
+            df = all_daily.get(sym)
+            if df is None or df.empty or "turnover_rate" not in df.columns:
+                continue
+            turnover_list.append(df["turnover_rate"].astype(float).rename(sym))
+        if not turnover_list:
+            return pd.DataFrame()
+        turnover_df = pd.concat(turnover_list, axis=1, join="outer")
+        result = turnover_df.rolling(window=60, min_periods=60).mean()
+        if end_date:
+            result = result[result.index <= pd.Timestamp(end_date)]
+        if count is not None and count > 0:
+            result = result.tail(count)
+        return result

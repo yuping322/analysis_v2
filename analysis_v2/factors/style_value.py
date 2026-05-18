@@ -24,8 +24,9 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from ..core.config import FACTOR_FALLBACK_COUNT
-from ..core.utils import safe_divide
+from analysis_v2.core.config import FACTOR_FALLBACK_COUNT
+from analysis_v2.core.utils import safe_divide
+
 from .base import FactorBase, FactorRegistry
 
 
@@ -84,6 +85,22 @@ def _validate_valuation_data(df: pd.DataFrame, symbol: str) -> dict:
         result["message"] = f"{symbol}: 发现 {len(result['issues'])} 个数据质量问题"
 
     return result
+
+
+def _light_validate(df: pd.DataFrame) -> pd.DataFrame:
+    """轻量验证，只处理极端异常值（用于单股 compute 模式）"""
+    if df is None or df.empty:
+        return df
+    df = df.copy()
+    if "pe_ratio" in df.columns:
+        df.loc[(df["pe_ratio"] < -100) | (df["pe_ratio"] > 1000), "pe_ratio"] = np.nan
+    if "pb_ratio" in df.columns:
+        df.loc[(df["pb_ratio"] < -10) | (df["pb_ratio"] > 100), "pb_ratio"] = np.nan
+    if "market_cap" in df.columns:
+        df.loc[df["market_cap"] <= 0, "market_cap"] = np.nan
+    if "circulating_market_cap" in df.columns:
+        df.loc[df["circulating_market_cap"] <= 0, "circulating_market_cap"] = np.nan
+    return df
 
 
 def _clean_valuation_data(df: pd.DataFrame) -> pd.DataFrame:
@@ -153,6 +170,30 @@ class MarketCapFactor(FactorBase):
 
         return series
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        **kwargs,
+    ) -> pd.DataFrame:
+        all_val = self.data_source.get_valuation(symbols, end_date=end_date)
+        result = {}
+        for sym in symbols:
+            df = all_val.get(sym)
+            if df is None or df.empty or "market_cap" not in df.columns:
+                continue
+            result[sym] = df["market_cap"].astype(float)
+        if not result:
+            return pd.DataFrame()
+        out = pd.DataFrame(result)
+        if end_date:
+            out = out[out.index <= pd.Timestamp(end_date)]
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            out = out.tail(count)
+        return out
+
 
 @FactorRegistry.register(
     "circulating_market_cap", aliases=["circulating_market_cap", "CMCAP", "流通市值"]
@@ -191,6 +232,30 @@ class CirculatingMarketCapFactor(FactorBase):
 
         return series
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        **kwargs,
+    ) -> pd.DataFrame:
+        all_val = self.data_source.get_valuation(symbols, end_date=end_date)
+        result = {}
+        for sym in symbols:
+            df = all_val.get(sym)
+            if df is None or df.empty or "circulating_market_cap" not in df.columns:
+                continue
+            result[sym] = df["circulating_market_cap"].astype(float)
+        if not result:
+            return pd.DataFrame()
+        out = pd.DataFrame(result)
+        if end_date:
+            out = out[out.index <= pd.Timestamp(end_date)]
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            out = out.tail(count)
+        return out
+
 
 @FactorRegistry.register("pe_ratio", aliases=["pe_ratio", "PE", "市盈率"])
 class PERatioFactor(FactorBase):
@@ -226,6 +291,30 @@ class PERatioFactor(FactorBase):
             series = series.tail(count)
 
         return series
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        **kwargs,
+    ) -> pd.DataFrame:
+        all_val = self.data_source.get_valuation(symbols, end_date=end_date)
+        result = {}
+        for sym in symbols:
+            df = all_val.get(sym)
+            if df is None or df.empty or "pe_ratio" not in df.columns:
+                continue
+            result[sym] = df["pe_ratio"].astype(float)
+        if not result:
+            return pd.DataFrame()
+        out = pd.DataFrame(result)
+        if end_date:
+            out = out[out.index <= pd.Timestamp(end_date)]
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            out = out.tail(count)
+        return out
 
 
 @FactorRegistry.register("pb_ratio", aliases=["pb_ratio", "PB", "市净率"])
@@ -263,6 +352,30 @@ class PBRatioFactor(FactorBase):
 
         return series
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        **kwargs,
+    ) -> pd.DataFrame:
+        all_val = self.data_source.get_valuation(symbols, end_date=end_date)
+        result = {}
+        for sym in symbols:
+            df = all_val.get(sym)
+            if df is None or df.empty or "pb_ratio" not in df.columns:
+                continue
+            result[sym] = df["pb_ratio"].astype(float)
+        if not result:
+            return pd.DataFrame()
+        out = pd.DataFrame(result)
+        if end_date:
+            out = out[out.index <= pd.Timestamp(end_date)]
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            out = out.tail(count)
+        return out
+
 
 @FactorRegistry.register("ps_ratio", aliases=["ps_ratio", "PS", "市销率"])
 class PSRatioFactor(FactorBase):
@@ -299,6 +412,30 @@ class PSRatioFactor(FactorBase):
 
         return series
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        **kwargs,
+    ) -> pd.DataFrame:
+        all_val = self.data_source.get_valuation(symbols, end_date=end_date)
+        result = {}
+        for sym in symbols:
+            df = all_val.get(sym)
+            if df is None or df.empty or "ps_ratio" not in df.columns:
+                continue
+            result[sym] = df["ps_ratio"].astype(float)
+        if not result:
+            return pd.DataFrame()
+        out = pd.DataFrame(result)
+        if end_date:
+            out = out[out.index <= pd.Timestamp(end_date)]
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            out = out.tail(count)
+        return out
+
 
 @FactorRegistry.register("pcf_ratio", aliases=["pcf_ratio", "PCF", "市现率"])
 class PCFRatioFactor(FactorBase):
@@ -334,6 +471,30 @@ class PCFRatioFactor(FactorBase):
             series = series.tail(count)
 
         return series
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        **kwargs,
+    ) -> pd.DataFrame:
+        all_val = self.data_source.get_valuation(symbols, end_date=end_date)
+        result = {}
+        for sym in symbols:
+            df = all_val.get(sym)
+            if df is None or df.empty or "pcf_ratio" not in df.columns:
+                continue
+            result[sym] = df["pcf_ratio"].astype(float)
+        if not result:
+            return pd.DataFrame()
+        out = pd.DataFrame(result)
+        if end_date:
+            out = out[out.index <= pd.Timestamp(end_date)]
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            out = out.tail(count)
+        return out
 
 
 @FactorRegistry.register(
@@ -377,6 +538,38 @@ class TurnoverRatioFactor(FactorBase):
 
         return series
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        **kwargs,
+    ) -> pd.DataFrame:
+        count = kwargs.get("count")
+        fetch_count = (
+            count if count is not None and count > 0 else FACTOR_FALLBACK_COUNT
+        )
+        all_daily = self.data_source.get_stock_daily(
+            symbols,
+            end_date=end_date,
+            count=fetch_count,
+            adjust="qfq",
+        )
+        turnover_list = []
+        for sym in symbols:
+            df = all_daily.get(sym)
+            if df is None or df.empty or "turnover_rate" not in df.columns:
+                continue
+            turnover_list.append(df["turnover_rate"].astype(float).rename(sym))
+        if not turnover_list:
+            return pd.DataFrame()
+        out = pd.concat(turnover_list, axis=1, join="outer")
+        if end_date:
+            out = out[out.index <= pd.Timestamp(end_date)]
+        if count is not None and count > 0:
+            out = out.tail(count)
+        return out
+
 
 @FactorRegistry.register("capitalization", aliases=["capitalization", "总股本"])
 class CapitalizationFactor(FactorBase):
@@ -409,8 +602,8 @@ class CapitalizationFactor(FactorBase):
         if "market_cap" not in val_df.columns or "close" not in daily_df.columns:
             return pd.Series(dtype=float)
 
-        _validate_valuation_data(val_df, symbol)
-        val_df = _clean_valuation_data(val_df)
+        # 使用轻量验证替代复杂校验
+        val_df = _light_validate(val_df)
 
         mc = val_df["market_cap"].astype(float)
         close = daily_df["close"].astype(float)
@@ -431,6 +624,49 @@ class CapitalizationFactor(FactorBase):
             cap = cap.tail(count)
 
         return cap
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        **kwargs,
+    ) -> pd.DataFrame:
+        count = kwargs.get("count")
+        fetch_count = (
+            count if count is not None and count > 0 else FACTOR_FALLBACK_COUNT
+        )
+        all_val = self.data_source.get_valuation(symbols, end_date=end_date)
+        all_daily = self.data_source.get_stock_daily(
+            symbols,
+            end_date=end_date,
+            count=fetch_count,
+            adjust="none",
+        )
+        result = {}
+        for sym in symbols:
+            val = all_val.get(sym)
+            daily = all_daily.get(sym)
+            if val is None or val.empty or daily is None or daily.empty:
+                continue
+            if "market_cap" not in val.columns or "close" not in daily.columns:
+                continue
+            val = _light_validate(val)
+            mc = val["market_cap"].astype(float)
+            mc = mc.where(mc > 0, np.nan)
+            close = daily["close"].astype(float)
+            common = mc.index.intersection(close.index)
+            if len(common) == 0:
+                continue
+            result[sym] = safe_divide(mc.loc[common], close.loc[common])
+        if not result:
+            return pd.DataFrame()
+        out = pd.DataFrame(result)
+        if end_date:
+            out = out[out.index <= pd.Timestamp(end_date)]
+        if count is not None and count > 0:
+            out = out.tail(count)
+        return out
 
 
 @FactorRegistry.register("circulating_cap", aliases=["circulating_cap", "流通股本"])
@@ -467,8 +703,8 @@ class CirculatingCapFactor(FactorBase):
         ):
             return pd.Series(dtype=float)
 
-        _validate_valuation_data(val_df, symbol)
-        val_df = _clean_valuation_data(val_df)
+        # 使用轻量验证替代复杂校验
+        val_df = _light_validate(val_df)
 
         cmc = val_df["circulating_market_cap"].astype(float)
         close = daily_df["close"].astype(float)
@@ -489,6 +725,51 @@ class CirculatingCapFactor(FactorBase):
             cap = cap.tail(count)
 
         return cap
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        **kwargs,
+    ) -> pd.DataFrame:
+        count = kwargs.get("count")
+        fetch_count = (
+            count if count is not None and count > 0 else FACTOR_FALLBACK_COUNT
+        )
+        all_val = self.data_source.get_valuation(symbols, end_date=end_date)
+        all_daily = self.data_source.get_stock_daily(
+            symbols,
+            end_date=end_date,
+            count=fetch_count,
+            adjust="none",
+        )
+        result = {}
+        for sym in symbols:
+            val = all_val.get(sym)
+            daily = all_daily.get(sym)
+            if val is None or val.empty or daily is None or daily.empty:
+                continue
+            if "circulating_market_cap" not in val.columns:
+                continue
+            if "close" not in daily.columns:
+                continue
+            val = _light_validate(val)
+            cmc = val["circulating_market_cap"].astype(float)
+            cmc = cmc.where(cmc > 0, np.nan)
+            close = daily["close"].astype(float)
+            common = cmc.index.intersection(close.index)
+            if len(common) == 0:
+                continue
+            result[sym] = safe_divide(cmc.loc[common], close.loc[common])
+        if not result:
+            return pd.DataFrame()
+        out = pd.DataFrame(result)
+        if end_date:
+            out = out[out.index <= pd.Timestamp(end_date)]
+        if count is not None and count > 0:
+            out = out.tail(count)
+        return out
 
 
 @FactorRegistry.register(

@@ -2,18 +2,20 @@
 
 from __future__ import annotations
 
-import argparse
 import datetime
 import logging
 import shutil
 import tempfile
 from pathlib import Path
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 
 import pandas as pd
 
 from analysis_v2.core.config import TEMP_EVALUATION_DIR
 from analysis_v2.core.run_context import get_run_context, has_run_context
+
+if TYPE_CHECKING:
+    import argparse
 
 logger = logging.getLogger(__name__)
 
@@ -31,7 +33,8 @@ class ParsedExpr(NamedTuple):
 def parse_expr_file(path: str | Path) -> list[ParsedExpr]:
     path = Path(path)
     if not path.exists():
-        raise FileNotFoundError(f"Expression file not found: {path}")
+        msg = f"Expression file not found: {path}"
+        raise FileNotFoundError(msg)
 
     results: list[ParsedExpr] = []
     counter = 1
@@ -103,14 +106,8 @@ def _run_ic_impl(
     factor_dir: str | None = None,
 ) -> int:
     """Regular factor IC evaluation."""
-    if factors:
-        factors_list = [f.strip() for f in factors.split(",")]
-    else:
-        factors_list = None
-    if periods:
-        periods_list = [int(p.strip()) for p in periods.split(",")]
-    else:
-        periods_list = None
+    factors_list = [f.strip() for f in factors.split(",")] if factors else None
+    periods_list = [int(p.strip()) for p in periods.split(",")] if periods else None
     w = "auto" if workers == 0 else workers
     import argparse
 
@@ -175,19 +172,15 @@ def _cmd_evaluate_expr(
         try:
             parsed = parse_expr_file(expr_file)
         except FileNotFoundError:
-            print(f"Error: expression file not found: {expr_file}")
             return 1
-        except Exception as e:
-            print(f"Error reading expression file: {e}")
+        except Exception:
             return 1
     if expr_str:
         parsed.extend(parse_expr_string(expr_str))
 
     if not parsed:
-        print("Error: no expressions provided (use --expr-file or --expr)")
         return 1
 
-    print(f"Evaluating {len(parsed)} expression(s) ...")
 
     try:
         import importlib
@@ -206,17 +199,12 @@ def _cmd_evaluate_expr(
         end = getattr(args, "end", None) or None
         close_panel = loader.load_extended_panel(start_date=start, end_date=end)
         raw_columns = loader._raw_columns if hasattr(loader, "_raw_columns") else {}
-    except Exception as e:
-        print(f"Error loading market data: {e}")
+    except Exception:
         return 1
 
     if close_panel.empty:
-        print("Error: no market data loaded")
         return 1
 
-    print(
-        f"Market data: {close_panel.shape[0]} dates \xd7 {close_panel.shape[1]} symbols"
-    )
 
     periods_raw = getattr(args, "periods", None)
     if periods_raw:
@@ -265,16 +253,11 @@ def _cmd_evaluate_expr(
                 "n_dates": stats_dict["n_dates"],
             }
             rows.append(row)
-            print(
-                f"  [{pe.name}] IC_mean={stats_dict['ic_mean']:.4f}, "
-                f"IC_IR={stats_dict['ic_ir']:.2f}, n_dates={stats_dict['n_dates']}"
-            )
         except Exception as e:
-            logger.error("Expression '%s' failed: %s", pe.expr, e)
+            logger.exception("Expression '%s' failed: %s", pe.expr, e)
             continue
 
     if not rows:
-        print("No expressions produced valid IC results")
         return 1
 
     import pandas as pd
@@ -282,15 +265,6 @@ def _cmd_evaluate_expr(
     df = pd.DataFrame(rows)
     df = df.sort_values("ic_mean", ascending=False).reset_index(drop=True)
 
-    print("\n" + "=" * 90)
-    print("Expression IC Evaluation Summary")
-    print("=" * 90)
-    print(
-        df[
-            ["factor", "ic_mean", "ic_std", "ic_ir", "ic_pos_ratio", "n_dates"]
-        ].to_string(index=False)
-    )
-    print("=" * 90)
 
     output_dir = getattr(args, "output_dir", None)
     if output_dir:
@@ -298,10 +272,9 @@ def _cmd_evaluate_expr(
         output_dir.mkdir(parents=True, exist_ok=True)
         out_path = output_dir / "expr_ic_results.csv"
         df.to_csv(out_path, index=False)
-        print(f"\nResults saved to {out_path}")
 
     fmt = getattr(args, "output", "csv")
-    if fmt != "csv" and fmt != "all":
+    if fmt not in {"csv", "all"}:
         pass
 
     return 0
@@ -313,14 +286,10 @@ def _cmd_evaluate_expr(
 def _run_stability_impl() -> int:
     try:
         from analysis_v2.evaluation.ic_stability import run_ic_stability_analysis
-    except ImportError as e:
-        print(f"Error: ic_stability module not available: {e}")
+    except ImportError:
         return 1
 
-    result = run_ic_stability_analysis()
-    print(
-        f"IC stability analysis done: {len(result.get('ensemble', result))} candidates"
-    )
+    run_ic_stability_analysis()
     return 0
 
 
@@ -340,8 +309,7 @@ def _run_compare_impl(
         from analysis_v2.evaluation.factor_comparison.commercial_compare import (
             run_compute_and_compare,
         )
-    except ImportError as e:
-        print(f"Error: evaluation.commercial_compare module not available: {e}")
+    except ImportError:
         return 1
 
     combined_metrics = []
@@ -358,14 +326,8 @@ def _run_compare_impl(
             combined_metrics.append(result["metrics"])
 
     if len(dates) > 1:
-        print(f"\n{'=' * 90}")
-        print(f"Multi-date summary ({len(dates)} dates):")
-        print(f"{'=' * 90}")
-        for m in combined_metrics:
-            print(
-                f"  {m['date']}: {m['symbols']} symbols, {m['elapsed_s']}s, "
-                f"{m['result_rows']} rows \xd7 {m['result_cols']} cols"
-            )
+        for _m in combined_metrics:
+            pass
         cache_dir = (
             Path(__file__).resolve().parents[4] / "data_cache" / "temp" / "compare"
         )
@@ -389,7 +351,6 @@ def _run_factor_diff_impl(
             run_multi_date_comparison,
         )
     except ImportError:
-        print("Error: evaluation.factor_quality module not available")
         return 1
 
     if all_dates:
@@ -403,7 +364,6 @@ def _run_factor_diff_impl(
         dates=date_list, output_path=output, verbose=True
     )
     if result.empty:
-        print("No factor comparison results")
         return 1
     return 0
 
@@ -419,18 +379,11 @@ def _run_full_compare_impl(
             run_full_compare,
         )
     except ImportError:
-        print("Error: full_compare module not available")
         return 1
 
-    result = run_full_compare(date, tolerance=tolerance, output=output)
-    print(f"\nFull compare for {date}:")
-    print(f"  Overlapping: {result['total_overlapping']}")
-    print(
-        f"  MATCH: {result['match']} | DIFF: {result['diff']} | NO_DATA: {result['no_data']}"
-    )
-    print(f"  Our-only: {result['our_only']} | Comm-only: {result['comm_only']}")
+    run_full_compare(date, tolerance=tolerance, output=output)
     if output:
-        print(f"  Report: {output}")
+        pass
     return 0
 
 
@@ -477,7 +430,6 @@ def _load_panels(
             logger.info("Limiting factor panels to %d factors", max_factors)
 
     if not names:
-        print("  No factors found.")
         return None, None
 
     loader = DataLoader(factor_dir=fdir, market_dir=mdir)
@@ -486,18 +438,15 @@ def _load_panels(
 
     factor_panels = loader.load_factor_panels(names, start_date=d_start, end_date=d_end)
     if not factor_panels:
-        print("  No factor data loaded.")
         return None, None
 
-    loaded = sum(1 for p in factor_panels.values() if not p.empty)
-    print(f"  Loaded {loaded} / {len(names)} factor panels")
+    sum(1 for p in factor_panels.values() if not p.empty)
 
     close_panel = loader.load_close_panel(start_date=d_start, end_date=d_end)
     returns_dict = build_returns_panel(close_panel, periods=[1])
     returns_panel = returns_dict.get(1)
 
     if returns_panel is None or returns_panel.empty:
-        print("  No returns data available.")
         return factor_panels, None
 
     return factor_panels, returns_panel
@@ -522,11 +471,15 @@ def _eval_and_cache_exprs(
     if expr_str:
         parsed.extend(parse_expr_string(expr_str))
     if not parsed:
-        raise ValueError("No expressions provided")
+        msg = "No expressions provided"
+        raise ValueError(msg)
 
-    from analysis_v2.evaluation.cli.loader import DataLoader
     from analysis_v2.evaluation.cli.config import EvaluationConfig
-    from analysis_v2.factors.expression.evaluator import evaluate_panel_expression, is_safe
+    from analysis_v2.evaluation.cli.loader import DataLoader
+    from analysis_v2.factors.expression.evaluator import (
+        evaluate_panel_expression,
+        is_safe,
+    )
 
     config = EvaluationConfig.defaults()
     loader = DataLoader(
@@ -537,7 +490,8 @@ def _eval_and_cache_exprs(
     raw_columns: dict = getattr(loader, "_raw_columns", {})
 
     if close_panel.empty:
-        raise RuntimeError("No market data loaded")
+        msg = "No market data loaded"
+        raise RuntimeError(msg)
 
     # Evaluate each expression to a (date × symbol) panel
     factor_panels: dict[str, pd.DataFrame] = {}
@@ -552,7 +506,8 @@ def _eval_and_cache_exprs(
         factor_panels[pe.name] = series.unstack("symbol")
 
     if not factor_panels:
-        raise RuntimeError("All expressions produced invalid results")
+        msg = "All expressions produced invalid results"
+        raise RuntimeError(msg)
 
     # Write to a temp factor directory (same layout as data_cache/factors)
     tmp_dir = Path(tempfile.mkdtemp(prefix="expr_eval_"))
@@ -570,10 +525,7 @@ def _eval_and_cache_exprs(
         for name, panel in factor_panels.items():
             if date_str in panel.index:
                 row = panel.loc[date_str].dropna().to_frame(name)
-                if combined is None:
-                    combined = row
-                else:
-                    combined = combined.join(row, how="outer")
+                combined = row if combined is None else combined.join(row, how="outer")
 
         if combined is not None and not combined.empty:
             combined.index.name = "symbol"
@@ -605,6 +557,8 @@ def _run_eval_impl(
     expr: str | None = None,
     correlation: bool = False,
     skip_returns: bool = False,
+    factor_dir: str | None = None,
+    workers: int = 4,
 ) -> int:
     """Factor evaluation pipeline.
 
@@ -621,32 +575,26 @@ def _run_eval_impl(
             tmp_factor_dir = _eval_and_cache_exprs(expr_file, expr, start, end)
             factors = None  # evaluate all expression factors
             # Override factor_dir so the pipeline reads from temp cache
-            # We pass it via _run_ic_impl / _run_eval_impl parameters
 
-        print(f"\n{'=' * 60}")
-        print(f"Factor Evaluation — {eval_date}")
-        print(f"{'=' * 60}")
+        # CLI-supplied factor_dir beats default; temp dir beats CLI dir
+        effective_factor_dir = tmp_factor_dir or factor_dir or None
+
 
         # Phase 1: Validate
-        print("\n[Phase 1/6] Validation")
-        print("-" * 40)
         try:
             from analysis_v2.evaluation.factor_quality import run_basic_validation
 
-            report = run_basic_validation(
+            run_basic_validation(
                 random_count=20, date_count=3, date=eval_date
             )
-            print(report)
-        except ImportError as e:
-            print(f"  [SKIP] validation module not available: {e}")
+        except ImportError:
+            pass
 
         # Phase 2: IC
-        print("\n[Phase 2/6] IC Evaluation")
-        print("-" * 40)
         _run_ic_impl(
             factors=factors,
             periods=periods,
-            workers=0,
+            workers=0 if workers == 1 else workers,  # workers=1 means auto-detect
             output="csv",
             output_dir=output,
             start=start,
@@ -654,22 +602,19 @@ def _run_eval_impl(
             quick=False,
             top=None,
             config=None,
-            factor_dir=tmp_factor_dir,
+            factor_dir=effective_factor_dir,
         )
 
         # Phase 2b: Factor Returns
         if not skip_returns:
-            print("\n[Phase 2b/6] Factor Returns (Long-Short)")
-            print("-" * 40)
             factor_panels, returns_panel = _load_panels(
                 eval_date,
                 factors_filter=factors,
                 start=start,
                 end=end,
-                factor_dir=tmp_factor_dir,
+                factor_dir=effective_factor_dir,
             )
             if factor_panels:
-                # Filter out empty/all-NaN panels
                 factor_panels = {
                     k: v for k, v in factor_panels.items()
                     if not v.empty and not v.isna().all().all()
@@ -687,44 +632,34 @@ def _run_eval_impl(
                     out_path.parent.mkdir(parents=True, exist_ok=True)
                     ret_df.to_csv(out_path, index=False)
             else:
-                print("  [SKIP] No factor/return data available.")
+                pass
         else:
-            print("\n[Phase 2b/6] Factor Returns — skipped (--skip-returns)")
             factor_panels = None
 
         # Phase 3: Stability
         run_stab = full or stability
         if run_stab:
-            print("\n[Phase 3/6] IC Stability Analysis")
-            print("-" * 40)
             _run_stability_impl()
         else:
-            print("\n[Phase 3/6] IC Stability — skipped (use --stability or --full)")
+            pass
 
         # Phase 4: Compare
         run_cmp = full or compare
         if run_cmp:
-            print("\n[Phase 4/6] Commercial Data Comparison")
-            print("-" * 40)
             _run_full_compare_impl(date=eval_date, tolerance=tolerance, output=output)
         else:
-            print(
-                "\n[Phase 4/6] Commercial Comparison — skipped"
-                " (use --compare or --full)"
-            )
+            pass
 
         # Phase 5: Correlation
         run_corr = full or correlation
         if run_corr:
-            print("\n[Phase 5/6] Factor Correlation")
-            print("-" * 40)
             if factor_panels is None:
                 factor_panels, _ = _load_panels(
                     eval_date,
                     factors_filter=factors,
                     start=start,
                     end=end,
-                    factor_dir=tmp_factor_dir,
+                    factor_dir=effective_factor_dir,
                 )
                 if factor_panels:
                     factor_panels = {
@@ -738,16 +673,10 @@ def _run_eval_impl(
 
                 run_correlation_report(factor_panels)
             else:
-                print("  [SKIP] Insufficient factor panels for correlation.")
+                pass
         else:
-            print(
-                "\n[Phase 5/6] Factor Correlation — skipped"
-                " (use --correlation or --full)"
-            )
+            pass
 
-        print(f"\n{'=' * 60}")
-        print(f"Evaluation complete — {eval_date}")
-        print(f"{'=' * 60}")
         return 0
 
     finally:
@@ -761,7 +690,7 @@ def _cmd_eval(args: argparse.Namespace) -> int:
         args.output = str(ctx.output_dir(TEMP_EVALUATION_DIR))
 
     if getattr(args, "background", False):
-        from ..pipeline import submit_callable
+        from analysis_v2.cli_commands.pipeline import submit_callable
 
         kwargs = {
             k: getattr(args, k)
@@ -780,15 +709,16 @@ def _cmd_eval(args: argparse.Namespace) -> int:
                 "expr",
                 "correlation",
                 "skip_returns",
+                "factor_dir",
+                "workers",
             )
         }
-        task_id = submit_callable(
+        submit_callable(
             name=f"eval:{args.date or 'today'}",
             fn=_run_eval_impl,
             kwargs=kwargs,
             timeout=getattr(args, "timeout", 7200),
         )
-        print(f"Task submitted: {task_id}")
         return 0
 
     return _run_eval_impl(
@@ -806,6 +736,8 @@ def _cmd_eval(args: argparse.Namespace) -> int:
         expr=getattr(args, "expr", None),
         correlation=getattr(args, "correlation", False),
         skip_returns=getattr(args, "skip_returns", False),
+        factor_dir=getattr(args, "factor_dir", None),
+        workers=getattr(args, "workers", 1),
     )
 
 
@@ -833,8 +765,10 @@ def register(sub: argparse._SubParsersAction) -> None:
     pe.add_argument("--expr-file", type=str, default=None, help="表达式文件路径")
     pe.add_argument("--expr", type=str, default=None, help="逗号分隔的表达式列表")
 
+    pe.add_argument("--factor-dir", type=str, default=None, help="因子数据目录（默认 data_cache/factors）")
     pe.add_argument("--factors", type=str, help="逗号分隔因子名")
     pe.add_argument("--periods", type=str, default="1,5,10,20", help="远期收益周期")
+    pe.add_argument("--workers", type=int, default=4, help="并行 worker 数（默认 4，设为 1 则串行）")
 
     pe.add_argument("--tolerance", type=float, default=0.01, help="商业数据比对容差")
     pe.add_argument("--output", type=str, help="输出目录")

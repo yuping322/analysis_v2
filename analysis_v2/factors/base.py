@@ -5,24 +5,55 @@
 from __future__ import annotations
 
 import ast
+import contextlib
 import logging
 import os
-import re
 import threading
 import time
 from abc import ABC, abstractmethod
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import Any, Callable
-from unittest.mock import MagicMock
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pandas as pd
 
-from ..core.config import DEFAULT_COUNT
-from ..indicators import talib_wrapper
+from analysis_v2.core.config import DEFAULT_COUNT
+
 from .expression.evaluator import build_context, evaluate_expression
 
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from types import CodeType
+
 logger = logging.getLogger(__name__)
+
+
+def _process_batch(
+    symbols: list[str], factor_name: str, end_date: str | None, kwargs: dict
+) -> dict:
+    """
+    多进程批处理入口（顶层函数，pickle 可序列化）
+
+    在子进程中重新初始化数据源，逐个计算因子并返回结果字典。
+    """
+    from analysis_v2.data.abstract_data_source import DataSourceContext
+
+    _ds = DataSourceContext.get_data_source()
+    DataSourceContext.set_data_source(_ds)
+
+    # 延迟导入避免顺序问题
+    from .base import FactorRegistry
+
+    results = {}
+    for sym in symbols:
+        try:
+            # FactorRegistry.get() 返回的是已创建好的实例
+            factor_inst = FactorRegistry.get(factor_name)
+            result = factor_inst.compute(sym, end_date=end_date, **kwargs)
+            results[sym] = result
+        except Exception:
+            results[sym] = pd.Series(dtype=float)
+    return results
 
 
 class FactorBase(ABC):
@@ -86,6 +117,7 @@ class FactorBase(ABC):
         symbols: list[str],
         end_date: str | None = None,
         serial: bool = False,
+        use_process: bool = False,
         **kwargs,
     ) -> pd.DataFrame:
         """
@@ -116,7 +148,7 @@ class FactorBase(ABC):
         computed = {}
         errors = []
         error_lock = threading.Lock()
-        from ..data.abstract_data_source import DataSourceContext
+        from analysis_v2.data.abstract_data_source import DataSourceContext
 
         _main_ds = DataSourceContext.get_data_source()
 
@@ -130,14 +162,12 @@ class FactorBase(ABC):
                 return sym, pd.Series(dtype=float), e
 
         if not serial and len(symbols) > 8:
-            try:
+            with contextlib.suppress(TypeError, ValueError):
                 self.data_source.get_stock_daily(
                     symbols,
                     end_date=end_date,
                     count=kwargs.get("count"),
                 )
-            except (TypeError, ValueError):
-                pass
 
         # 数据量预检：min_data_count > 0 时快速检查缓存，跳过数据不足的 symbol
         min_count = self.min_data_count
@@ -175,29 +205,63 @@ class FactorBase(ABC):
                         (i + 1) / len(symbols) * 100,
                     )
         else:
-            workers = max(1, (os.cpu_count() or 8) // 4)
+            workers = max(1, (os.cpu_count() or 8) // 2)
             _done_count = 0
             _done_lock = threading.Lock()
-            with ThreadPoolExecutor(max_workers=workers) as ex:
-                futures = {ex.submit(_compute_one, s): s for s in symbols}
-                for fut in as_completed(futures):
-                    sym, result, err = fut.result()
-                    computed[sym] = result
-                    with _done_lock:
-                        _done_count += 1
-                        if _done_count % 100 == 0:
-                            logger.info(
-                                "      %s: %d/%d symbols done (%.0f%%)",
-                                self.name,
-                                _done_count,
-                                len(symbols),
-                                _done_count / len(symbols) * 100,
-                            )
+
+            if use_process:
+                # 多进程模式：绕过 GIL，适合 CPU 密集型计算
+                # 使用 spawn 避免子进程继承父进程状态
+                import multiprocessing as mp
+
+                ctx = mp.get_context("spawn")
+                # 分批处理避免序列化开销
+                batch_size = max(10, len(symbols) // workers)
+                batches = [
+                    symbols[i : i + batch_size]
+                    for i in range(0, len(symbols), batch_size)
+                ]
+
+                with ProcessPoolExecutor(max_workers=workers, mp_context=ctx) as ex:
+                    futures = {
+                        ex.submit(_process_batch, b, self.name, end_date, kwargs): b
+                        for b in batches
+                    }
+                    for fut in as_completed(futures):
+                        batch_results = fut.result()
+                        for sym, result in batch_results.items():
+                            computed[sym] = result
+                        with _done_lock:
+                            _done_count += len(batch_results)
+                            if _done_count % 100 == 0:
+                                logger.info(
+                                    "      %s: %d/%d symbols done (%.0f%%)",
+                                    self.name,
+                                    _done_count,
+                                    len(symbols),
+                                    _done_count / len(symbols) * 100,
+                                )
+            else:
+                # 线程模式：适合 I/O 密集型
+                with ThreadPoolExecutor(max_workers=workers) as ex:
+                    futures = {ex.submit(_compute_one, s): s for s in symbols}
+                    for fut in as_completed(futures):
+                        sym, result, _err = fut.result()
+                        computed[sym] = result
+                        with _done_lock:
+                            _done_count += 1
+                            if _done_count % 100 == 0:
+                                logger.info(
+                                    "      %s: %d/%d symbols done (%.0f%%)",
+                                    self.name,
+                                    _done_count,
+                                    len(symbols),
+                                    _done_count / len(symbols) * 100,
+                                )
 
         if self.error_policy == "strict" and errors:
-            raise FactorComputeError(
-                f"Factor '{self.name}' compute failed: {errors[0]['error']}"
-            )
+            msg = f"Factor '{self.name}' compute failed: {errors[0]['error']}"
+            raise FactorComputeError(msg)
 
         results = {}
         is_multi_col = False
@@ -308,10 +372,8 @@ class FactorBase(ABC):
                 dups.sum(),
             )
             concatenated = concatenated.loc[~dups]
-        try:
+        with contextlib.suppress(TypeError):
             concatenated = concatenated.sort_index()
-        except TypeError:
-            pass
         return _filter_by_start(concatenated)
 
     @property
@@ -322,7 +384,7 @@ class FactorBase(ABC):
     @property
     def data_source(self):
         """获取数据源"""
-        from ..data.abstract_data_source import DataSourceContext
+        from analysis_v2.data.abstract_data_source import DataSourceContext
 
         return DataSourceContext.get_data_source()
 
@@ -368,7 +430,47 @@ class ExpressionFactor(FactorBase):
         self.category = category
         self.dependencies = dependencies or []
         self.detail = detail or getattr(type(self), "detail", "")
-        self._compiled_code: str | None = None
+        self._compiled_code: CodeType | None = self._compile_expression(expression)
+
+    @staticmethod
+    def _compile_expression(expression: str) -> CodeType:
+        """预编译表达式为 code object，避免运行时重复解析"""
+        tree = ast.parse(expression, mode="eval")
+        for node in ast.walk(tree):
+            if isinstance(
+                node,
+                (
+                    ast.Import,
+                    ast.ImportFrom,
+                    ast.FunctionDef,
+                    ast.AsyncFunctionDef,
+                    ast.ClassDef,
+                    ast.Lambda,
+                    ast.Assign,
+                    ast.AnnAssign,
+                    ast.AugAssign,
+                    ast.Delete,
+                    ast.For,
+                    ast.AsyncFor,
+                    ast.While,
+                    ast.If,
+                    ast.With,
+                    ast.AsyncWith,
+                    ast.Try,
+                    ast.Raise,
+                    ast.Assert,
+                    ast.Global,
+                    ast.Nonlocal,
+                    ast.Await,
+                    ast.NamedExpr,
+                ),
+            ):
+                msg = f"表达式包含禁止的操作: {type(node).__name__}"
+                raise ValueError(msg)
+            if isinstance(node, ast.Attribute) and node.attr.startswith("_"):
+                msg = f"表达式访问私有属性: {node.attr}"
+                raise ValueError(msg)
+        return compile(tree, "<expression>", "eval")
 
     def compute(
         self,
@@ -405,10 +507,22 @@ class ExpressionFactor(FactorBase):
         return result
 
     def _evaluate_expression(self, df: pd.DataFrame) -> pd.Series:
-        """委托给 expression.evaluator.evaluate_expression"""
-        return evaluate_expression(
-            self.expression, df, ExpressionFactor._expression_funcs
-        )
+        """使用预编译的 code object 计算表达式"""
+        if self._compiled_code is None:
+            return evaluate_expression(self.expression, df, self._expression_funcs)
+        context = self._build_context(df)
+        with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+            result = eval(self._compiled_code, {"__builtins__": {}}, context)
+        if isinstance(result, tuple):
+            result = result[0]
+        if isinstance(result, pd.DataFrame):
+            result = result.iloc[:, 0]
+        elif isinstance(result, (int, float, np.number)):
+            result = pd.Series([float(result)] * len(df), index=df.index)
+        elif not isinstance(result, pd.Series):
+            result = pd.Series(result)
+        result = result.replace([np.inf, -np.inf], np.nan)
+        return result.clip(lower=-1e15, upper=1e15)
 
     def _build_context(self, df: pd.DataFrame) -> dict[str, Any]:
         """委托给 expression.evaluator.build_context"""
@@ -615,9 +729,8 @@ class FactorRegistry:
         try:
             ast.parse(expression, mode="eval")
         except SyntaxError as e:
-            raise ValueError(
-                f"Expression syntax error for factor '{name}': {expression}\n{e}"
-            )
+            msg = f"Expression syntax error for factor '{name}': {expression}\n{e}"
+            raise ValueError(msg)
 
         factor = ExpressionFactor(
             name=name,
@@ -678,7 +791,8 @@ class FactorRegistry:
             name = cls.__aliases.get(name_lower, name_lower)
             factor = cls.__factors.get(name)
             if factor is None:
-                raise ValueError(f"Unknown factor: {name}")
+                msg = f"Unknown factor: {name}"
+                raise ValueError(msg)
             return factor
 
     @classmethod
@@ -695,7 +809,8 @@ class FactorRegistry:
         """
         factor = cls.get(name)
         if factor is None:
-            raise ValueError(f"Unknown factor: {name}")
+            msg = f"Unknown factor: {name}"
+            raise ValueError(msg)
         return factor.compute_batch(symbols, end_date=end_date, serial=serial, **kwargs)
 
     @classmethod
@@ -726,7 +841,7 @@ class FactorRegistry:
         errors = []
         _timings: list[tuple[str, float]] = []
         _lock = threading.Lock()
-        from ..data.abstract_data_source import DataSourceContext
+        from analysis_v2.data.abstract_data_source import DataSourceContext
 
         _main_ds = DataSourceContext.get_data_source()
 
@@ -767,7 +882,10 @@ class FactorRegistry:
             for name in names:
                 _comp(name)
         else:
-            from concurrent.futures import ThreadPoolExecutor, as_completed
+            from concurrent.futures import (
+                ThreadPoolExecutor,
+                as_completed,
+            )
 
             nw = min(n, 4, os.cpu_count() or 8)
             with ThreadPoolExecutor(max_workers=nw) as ex:
@@ -883,7 +1001,8 @@ def compute_factor(
     """
     factor = FactorRegistry.get(factor_name)
     if factor is None:
-        raise ValueError(f"Unknown factor: {factor_name}")
+        msg = f"Unknown factor: {factor_name}"
+        raise ValueError(msg)
     return factor.compute(symbol, end_date, **kwargs)
 
 

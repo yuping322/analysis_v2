@@ -95,6 +95,66 @@ class MacroSensitivityBase(MacroFactorBase):
             beta = beta.tail(count)
         return beta
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        use_process: bool = False,
+        **kwargs,
+    ) -> pd.DataFrame:
+        window = kwargs.get("window", 60)
+        count = kwargs.get("count")
+
+        macro = self._get_macro_series(end_date=end_date, **kwargs)
+        if macro.empty:
+            return pd.DataFrame(index=pd.DatetimeIndex([]), columns=symbols)
+
+        fetch_count = max(count + 50, 500) if count else 500
+
+        prices: dict[str, pd.Series] = {}
+        try:
+            dfs = self.data_source.get_stock_daily(
+                symbols, end_date=end_date, count=fetch_count
+            )
+            if isinstance(dfs, dict):
+                for sym, df in dfs.items():
+                    if df is not None and not df.empty and "close" in df.columns:
+                        prices[sym] = df["close"]
+        except Exception:  # noqa: BLE001
+            logger.debug("compute_batch: batch stock fetch failed")
+
+        remaining = [s for s in symbols if s not in prices]
+        for sym in remaining:
+            price = self._get_daily_price(sym, end_date=end_date, **kwargs)
+            if not price.empty:
+                prices[sym] = price
+
+        results = {}
+        for sym in symbols:
+            price = prices.get(sym)
+            if price is None or price.empty:
+                continue
+
+            asset_ret = price.pct_change(fill_method=None)
+            df = pd.DataFrame({"asset": asset_ret, "macro": macro}).dropna()
+            if len(df) < window:
+                continue
+
+            cov = df["asset"].rolling(window).cov(df["macro"])
+            var = df["macro"].rolling(window).var()
+            beta = cov / var
+
+            if end_date:
+                beta = beta[beta.index <= pd.Timestamp(end_date)]
+            if count:
+                beta = beta.tail(count)
+            results[sym] = beta
+
+        if not results:
+            return pd.DataFrame()
+        return pd.DataFrame(results)
+
     def _get_daily_price(
         self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
@@ -218,8 +278,7 @@ class OilBetaFactor(MacroSensitivityBase):
 
     def _get_macro_series(self, end_date=None, **kwargs) -> pd.Series:  # noqa: ARG002
         df = self.data_source.get_crude_oil()
-        series = _read_col(df, "crude_oil_change_pct")
-        return series
+        return _read_col(df, "crude_oil_change_pct")
 
     def _get_price_series(
         self, symbol: str, end_date: str | None = None, **kwargs

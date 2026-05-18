@@ -13,13 +13,15 @@ from __future__ import annotations
 import dataclasses
 import threading
 from abc import ABC, abstractmethod
-from collections.abc import Callable
 from contextlib import contextmanager
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 import pandas as pd
 
 from ._error import log_api_error
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 # 类型定义
 FinancialTable = Literal["income", "balance", "cashflow"]
@@ -200,6 +202,30 @@ class FinancialMixin(ABC):
     def get_financial(
         self, symbol: str, table: FinancialTable, period: ReportPeriod = "quarterly"
     ) -> pd.DataFrame: ...
+
+    def get_financial_batch(
+        self,
+        symbols: list[str],
+        table: FinancialTable,
+        period: ReportPeriod = "quarterly",
+    ) -> dict[str, pd.DataFrame]:
+        """批量获取多只股票的财务报表数据（默认实现：逐 symbol 调用 get_financial）。
+
+        Args:
+            symbols: 股票代码列表
+            table: 报表类型
+            period: 报告周期
+
+        Returns:
+            dict[str, pd.DataFrame]，key 为股票代码，value 为对应 DataFrame。
+        """
+        result = {}
+        for sym in symbols:
+            df = self.get_financial(sym, table=table, period=period)
+            if not df.empty:
+                result[sym] = df
+        return result
+
     @abstractmethod
     def get_finance_indicators(
         self, symbol: str, start_date: str | None = None, end_date: str | None = None
@@ -719,11 +745,13 @@ class RealTimeMixin:
 
     def connect(self) -> bool:
         """建立实时数据连接"""
-        raise NotImplementedError("Real-time not supported by this data source")
+        msg = "Real-time not supported by this data source"
+        raise NotImplementedError(msg)
 
     def disconnect(self) -> None:
         """断开实时数据连接"""
-        raise NotImplementedError("Real-time not supported by this data source")
+        msg = "Real-time not supported by this data source"
+        raise NotImplementedError(msg)
 
     def is_connected(self) -> bool:
         """检查实时连接状态"""
@@ -735,7 +763,8 @@ class RealTimeMixin:
         on_tick: Callable[[str, pd.DataFrame], None],
     ) -> None:
         """订阅逐笔成交数据"""
-        raise NotImplementedError("Real-time not supported by this data source")
+        msg = "Real-time not supported by this data source"
+        raise NotImplementedError(msg)
 
     def subscribe_quotes(
         self,
@@ -743,11 +772,13 @@ class RealTimeMixin:
         on_quote: Callable[[str, pd.DataFrame], None],
     ) -> None:
         """订阅实时快照（5档行情）"""
-        raise NotImplementedError("Real-time not supported by this data source")
+        msg = "Real-time not supported by this data source"
+        raise NotImplementedError(msg)
 
     def unsubscribe(self, symbols: list[str] | None = None) -> None:
         """取消订阅"""
-        raise NotImplementedError("Real-time not supported by this data source")
+        msg = "Real-time not supported by this data source"
+        raise NotImplementedError(msg)
 
 
 class ESGMixin(ABC):
@@ -2253,7 +2284,8 @@ class AbstractDataSource(
             DataFrame 列: symbol, name, esg_score, esg_rating, env_score,
                           social_score, gov_score, source
         """
-        raise NotImplementedError("ESG rating not supported by this data source")
+        msg = "ESG rating not supported by this data source"
+        raise NotImplementedError(msg)
 
     def get_stock_hot_rank(self) -> pd.DataFrame:
         """获取个股热度排行
@@ -2261,7 +2293,8 @@ class AbstractDataSource(
         Returns:
             DataFrame 列: date, symbol, name, hot_rank, hot_score, change_pct
         """
-        raise NotImplementedError("Stock hot rank not supported by this data source")
+        msg = "Stock hot rank not supported by this data source"
+        raise NotImplementedError(msg)
 
     def get_stock_comment(
         self,
@@ -2275,7 +2308,8 @@ class AbstractDataSource(
         Returns:
             DataFrame 列: symbol, name, rating, score, market_type, overall_rating
         """
-        raise NotImplementedError("Stock comment not supported by this data source")
+        msg = "Stock comment not supported by this data source"
+        raise NotImplementedError(msg)
 
     def get_technical_ranking(
         self,
@@ -2292,7 +2326,8 @@ class AbstractDataSource(
         Returns:
             DataFrame 列: symbol, name, close, change_pct, 以及其他排行相关字段
         """
-        raise NotImplementedError("Technical ranking not supported by this data source")
+        msg = "Technical ranking not supported by this data source"
+        raise NotImplementedError(msg)
 
     def get_dividend_plan(
         self,
@@ -2309,7 +2344,8 @@ class AbstractDataSource(
             DataFrame 列: symbol, name, dividend_plan, cash_dividend,
                           stock_dividend, ex_date, record_date, announce_date
         """
-        raise NotImplementedError("Dividend plan not supported by this data source")
+        msg = "Dividend plan not supported by this data source"
+        raise NotImplementedError(msg)
 
     def get_management_holdings(
         self,
@@ -2324,8 +2360,9 @@ class AbstractDataSource(
             DataFrame 列: symbol, name, change_date, shareholder_name,
                           position, change_shares, change_ratio, change_reason
         """
+        msg = "Management holdings not supported by this data source"
         raise NotImplementedError(
-            "Management holdings not supported by this data source"
+            msg
         )
 
     def get_share_structure(
@@ -2340,7 +2377,8 @@ class AbstractDataSource(
         Returns:
             DataFrame 列: 股本类型、数量、占比等
         """
-        raise NotImplementedError("Share structure not supported by this data source")
+        msg = "Share structure not supported by this data source"
+        raise NotImplementedError(msg)
 
     def get_new_high_low_stat(self) -> pd.DataFrame:
         """获取创新高新低股票统计
@@ -2349,7 +2387,8 @@ class AbstractDataSource(
             DataFrame 列: date, new_high_count, new_low_count,
                           break_high_count, break_low_count
         """
-        raise NotImplementedError("New high/low stat not supported by this data source")
+        msg = "New high/low stat not supported by this data source"
+        raise NotImplementedError(msg)
 
     def get_below_net_asset_stat(self) -> pd.DataFrame:
         """获取破净股统计
@@ -2357,8 +2396,9 @@ class AbstractDataSource(
         Returns:
             DataFrame 列: date, symbol, name, close, pb_ratio, change_pct
         """
+        msg = "Below net asset stat not supported by this data source"
         raise NotImplementedError(
-            "Below net asset stat not supported by this data source"
+            msg
         )
 
     def get_peer_comparison(
@@ -2377,7 +2417,8 @@ class AbstractDataSource(
         Returns:
             DataFrame 列: 根据 comparison_type 不同，返回对应的同行比较指标
         """
-        raise NotImplementedError("Peer comparison not supported by this data source")
+        msg = "Peer comparison not supported by this data source"
+        raise NotImplementedError(msg)
 
     def get_market_anomalies(self) -> pd.DataFrame:
         """获取盘口异动数据
@@ -2385,7 +2426,8 @@ class AbstractDataSource(
         Returns:
             DataFrame 列: symbol, name, time, change_pct, reason, description
         """
-        raise NotImplementedError("Market anomalies not supported by this data source")
+        msg = "Market anomalies not supported by this data source"
+        raise NotImplementedError(msg)
 
     # ==================== 基类默认辅助方法 ====================
 
@@ -2463,8 +2505,9 @@ class AbstractDataSource(
     def _require_available(self):
         """检查数据源是否可用，不可用则抛出异常"""
         if not self.is_available():
+            msg = f"{type(self).__name__} 数据源未初始化。"
             raise RuntimeError(
-                f"{type(self).__name__} 数据源未初始化。"
+                msg
             )
 
     def get_supported_markets(self) -> list[str]:
@@ -2607,13 +2650,15 @@ class DataSourceContext:
 
             ds = MootdxDataSource(**kwargs)
         else:
+            msg = f"数据源 '{source}' 不存在或不支持实时行情。当前仅 'mootdx' 可用"
             raise RuntimeError(
-                f"数据源 '{source}' 不存在或不支持实时行情。当前仅 'mootdx' 可用"
+                msg
             )
 
         if not isinstance(ds, RealTimeMixin):
+            msg = f"数据源 '{source}' 未实现 RealTimeMixin，无法提供实时行情"
             raise RuntimeError(
-                f"数据源 '{source}' 未实现 RealTimeMixin，无法提供实时行情"
+                msg
             )
         return ds
 
@@ -2639,7 +2684,8 @@ class DataSourceContext:
 
 def _default_session_factory_impl() -> tuple[AbstractDataSource, list[str], str]:
     """默认懒加载工厂：使用 commercial symbols + 今日日期."""
-    from ..core.symbols import get_commercial_symbols
+    from analysis_v2.core.symbols import get_commercial_symbols
+
     from .storage import StorageDataSource
 
     base_ds = StorageDataSource()

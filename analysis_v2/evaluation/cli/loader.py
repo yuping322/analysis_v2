@@ -18,6 +18,11 @@ logger = logging.getLogger(__name__)
 
 META_COLUMNS = frozenset({"date", "symbol"})
 
+CSV_NON_FACTOR_COLUMNS = frozenset({
+    "instrument", "trade_date", "close", "open", "high", "low", "volume", "amount",
+    "is_suspended", "is_st", "risk_flag", "is_limit", "future_return_1d", "price_no_fq",
+})
+
 
 class DataLoader:
     """
@@ -31,6 +36,7 @@ class DataLoader:
         self.factor_dir = Path(factor_dir)
         self.market_dir = Path(market_dir)
         self._schema_cache: dict[str, set[str]] = {}
+        self._raw_columns: dict[str, pd.DataFrame] = {}
 
     # ── 收盘价面板 ─────────────────────────────────────────────
 
@@ -144,11 +150,11 @@ class DataLoader:
         # Build multi-index columns panel: each column becomes a sub-column
         # For backwards compatibility with eval_on_panel, keep the primary close panel
         # and store additional columns in _raw_columns dict for eval_on_panel lookup
-        first_date = sorted(per_date.keys())[0]
-        all_symbols = set()
+        sorted(per_date.keys())[0]
+        symbol_set: set[str] = set()
         for df in per_date.values():
-            all_symbols.update(df.index)
-        all_symbols = sorted(all_symbols)
+            symbol_set.update(df.index)
+        sorted(symbol_set)
 
         # Primary panel: close prices
         close_data: dict[str, pd.Series] = {}
@@ -197,6 +203,10 @@ class DataLoader:
         """
         加载指定因子的面板数据。
 
+        支持两种数据源:
+        1. Parquet: {factor_dir}/{category}/{date}/factors.parquet
+        2. CSV: {factor_dir}/**/factors_YYYYMMDD.csv (回退)
+
         Args:
             factor_names: 要加载的因子名列表
             start_date: 起始日期 (含)
@@ -208,17 +218,40 @@ class DataLoader:
         if not factor_names:
             return {}
 
+        # ── 优先尝试 parquet ──
+        panels = self._load_factor_panels_from_parquet(
+            factor_names, start_date, end_date
+        )
+        if panels:
+            return panels
+
+        # ── 回退到 CSV ──
+        panels = self._load_factor_panels_from_csv(
+            factor_names, start_date, end_date
+        )
+        if panels:
+            logger.info(
+                "Loaded %d factor panels from CSV (%d requested)",
+                len(panels), len(factor_names),
+            )
+        return panels
+
+    def _load_factor_panels_from_parquet(
+        self,
+        factor_names: list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> dict[str, pd.DataFrame]:
+        """从 parquet 文件加载因子面板"""
         import pyarrow.parquet as pq
 
-        # 收集需要读取的 parquet 文件
         parquet_files = sorted(
             glob.glob(str(self.factor_dir / "*" / "*" / "factors.parquet"))
         )
+        if not parquet_files:
+            return {}
 
-        # 按日期过滤
         filtered_files = self._filter_by_date(parquet_files, start_date, end_date)
-
-        # 分批读取，每批只读需要的列
         raw: dict[str, dict[str, pd.Series]] = {}
 
         for fp in filtered_files:
@@ -230,14 +263,11 @@ class DataLoader:
                 cols_to_read = ["date", "symbol"] + [
                     f for f in factor_names if f in existing
                 ]
-
                 if len(cols_to_read) <= 2:
-                    continue  # 没有任何需要的因子在这个文件中
-
+                    continue
                 df = pd.read_parquet(fp, columns=cols_to_read)
                 if df.empty:
                     continue
-
                 df = df.drop_duplicates(subset=["symbol"], keep="first")
                 idx = df.set_index("symbol")
                 raw[date_str] = {
@@ -247,7 +277,60 @@ class DataLoader:
                 logger.debug("Failed to read %s: %s", fp, e)
                 continue
 
-        # 转置为 date×symbol 面板
+        return self._build_panels_from_raw(raw, factor_names)
+
+    @staticmethod
+    def _csv_symbol_to_market(symbol: str) -> str:
+        """600000.XSHG → sh600000, 000001.XSHE → sz000001"""
+        if symbol.endswith(".XSHG"):
+            return "sh" + symbol[: -len(".XSHG")]
+        if symbol.endswith(".XSHE"):
+            return "sz" + symbol[: -len(".XSHE")]
+        return symbol
+
+    def _load_factor_panels_from_csv(
+        self,
+        factor_names: list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> dict[str, pd.DataFrame]:
+        """从 CSV 文件加载因子面板"""
+        csv_files = sorted(
+            glob.glob(str(self.factor_dir / "**" / "factors_*.csv"), recursive=True)
+        )
+        if not csv_files:
+            return {}
+
+        filtered_files = self._filter_csv_by_date(csv_files, start_date, end_date)
+        raw: dict[str, dict[str, pd.Series]] = {}
+
+        for fp in filtered_files:
+            try:
+                date_str = self._extract_date_from_csv(fp)
+                # 只读取需要的列
+                usecols_set = {"instrument", "trade_date"}.union(factor_names)
+                df = pd.read_csv(fp, usecols=usecols_set)
+                df = df.rename(columns={"instrument": "symbol", "trade_date": "date"})
+                # 转换符号格式: 600000.XSHG → sh600000
+                df["symbol"] = df["symbol"].astype(str).map(self._csv_symbol_to_market)
+                df = df.drop_duplicates(subset=["symbol"], keep="first")
+                present = [c for c in factor_names if c in df.columns]
+                if not present:
+                    continue
+                idx = df.set_index("symbol")
+                raw[date_str] = {f: idx[f].dropna() for f in present}
+            except Exception as e:
+                logger.debug("Failed to read CSV %s: %s", fp, e)
+                continue
+
+        return self._build_panels_from_raw(raw, factor_names)
+
+    @staticmethod
+    def _build_panels_from_raw(
+        raw: dict[str, dict[str, pd.Series]],
+        factor_names: list[str],
+    ) -> dict[str, pd.DataFrame]:
+        """从原始数据构建 date×symbol 面板"""
         panels: dict[str, pd.DataFrame] = {}
         for fname in factor_names:
             data = {
@@ -267,25 +350,18 @@ class DataLoader:
             if not clean:
                 continue
             panel = pd.DataFrame(
-                dict(
-                    (
-                        k,
-                        v.reindex(
+                {
+                    k: v.reindex(
                             sorted(set().union(*[v.index for v in clean.values()]))
-                        ),
-                    )
+                        )
                     for k, v in clean.items()
-                )
+                }
             ).T
             panel = panel.dropna(how="all", axis=1)
             panel.index = pd.to_datetime(panel.index)
             panel.index.name = "date"
             panel = panel.sort_index().sort_index(axis=1)
             panels[fname] = panel
-
-        logger.info(
-            "Loaded %d factor panels (%d requested)", len(panels), len(factor_names)
-        )
         return panels
 
     # ── 对齐 ───────────────────────────────────────────────────
@@ -334,7 +410,8 @@ class DataLoader:
         parts = filepath.split("date=")
         if len(parts) >= 2:
             return parts[1].split("/")[0]
-        raise ValueError(f"Cannot extract Hive date from: {filepath}")
+        msg = f"Cannot extract Hive date from: {filepath}"
+        raise ValueError(msg)
 
     @staticmethod
     def _extract_date_from_path(filepath: str) -> str:
@@ -343,7 +420,8 @@ class DataLoader:
         for p in parts:
             if len(p) == 10 and p[4] == "-" and p[7] == "-":
                 return p
-        raise ValueError(f"Cannot extract date from: {filepath}")
+        msg = f"Cannot extract date from: {filepath}"
+        raise ValueError(msg)
 
     @staticmethod
     def _filter_by_date(
@@ -351,7 +429,7 @@ class DataLoader:
         start_date: str | None,
         end_date: str | None,
     ) -> list[str]:
-        """按日期范围过滤文件列表"""
+        """按日期范围过滤 parquet 文件列表"""
         if not start_date and not end_date:
             return files
 
@@ -360,6 +438,36 @@ class DataLoader:
             try:
                 date_str = DataLoader._extract_date_from_path(fp)
             except ValueError:
+                continue
+            if start_date and date_str < start_date:
+                continue
+            if end_date and date_str > end_date:
+                continue
+            result.append(fp)
+        return result
+
+    @staticmethod
+    def _extract_date_from_csv(filepath: str) -> str:
+        """从 CSV 文件名提取日期: factors_YYYYMMDD.csv → YYYY-MM-DD"""
+        name = Path(filepath).stem
+        date_part = name.split("_")[-1]
+        return f"{date_part[:4]}-{date_part[4:6]}-{date_part[6:8]}"
+
+    @staticmethod
+    def _filter_csv_by_date(
+        files: list[str],
+        start_date: str | None,
+        end_date: str | None,
+    ) -> list[str]:
+        """按日期范围过滤 CSV 文件列表"""
+        if not start_date and not end_date:
+            return files
+
+        result = []
+        for fp in files:
+            try:
+                date_str = DataLoader._extract_date_from_csv(fp)
+            except Exception:
                 continue
             if start_date and date_str < start_date:
                 continue

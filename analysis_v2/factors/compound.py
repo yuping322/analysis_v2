@@ -14,15 +14,16 @@ from __future__ import annotations
 import ast
 import logging
 import re
+from types import CodeType
 from typing import Any
 
 import numpy as np
 import pandas as pd
 
-from .expression.evaluator import _validate_ast
+from analysis_v2.core.config import DEFAULT_COUNT
 
-from ..core.config import DEFAULT_COUNT
 from .base import ExpressionFactor, FactorRegistry
+from .expression.evaluator import _validate_ast
 
 logger = logging.getLogger(__name__)
 
@@ -341,16 +342,26 @@ class CompoundExpressionFactor(ExpressionFactor):
 
         context = self._build_compound_context(symbol, end_date, df)
 
-        try:
-            tree = ast.parse(self.expression, mode="eval")
-        except SyntaxError:
-            return pd.Series(dtype=float)
+        # 使用预编译的 code object，避免重复解析
+        if self._compiled_code is None:
+            try:
+                tree = ast.parse(self.expression, mode="eval")
+            except SyntaxError:
+                return pd.Series(dtype=float)
+            _validate_ast(tree)
+            self._compiled_code = compile(tree, "<expression>", "eval")
+        elif not isinstance(self._compiled_code, CodeType):
+            # 预编译失败，回退到运行时解析
+            try:
+                tree = ast.parse(self.expression, mode="eval")
+            except SyntaxError:
+                return pd.Series(dtype=float)
+            _validate_ast(tree)
+            self._compiled_code = compile(tree, "<expression>", "eval")
 
-        _validate_ast(tree)
         try:
             with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
-                code = compile(tree, "<expression>", "eval")
-                result = eval(code, {"__builtins__": {}}, context)
+                result = eval(self._compiled_code, {"__builtins__": {}}, context)
         except (NameError, KeyError, TypeError, ZeroDivisionError) as e:
             logger.debug(
                 "CompoundExpression '%s' eval failed (%s): %s",
@@ -360,7 +371,7 @@ class CompoundExpressionFactor(ExpressionFactor):
             )
             return pd.Series(dtype=float)
         except Exception as e:
-            logger.error(
+            logger.exception(
                 "CompoundExpression '%s' unexpected error: %s",
                 self.name,
                 e,
@@ -401,10 +412,17 @@ class CompoundExpressionFactor(ExpressionFactor):
 
         # 2b. Valuation columns (market_cap, pe_ratio, etc. — not in stock_daily)
         valuation_cols = [
-            "market_cap", "circulating_market_cap",
-            "pe_ratio", "pb_ratio", "ps_ratio", "pcf_ratio", "peg_ratio",
-            "dv_ratio", "dv_ttm",
-            "total_shares", "circulating_shares",
+            "market_cap",
+            "circulating_market_cap",
+            "pe_ratio",
+            "pb_ratio",
+            "ps_ratio",
+            "pcf_ratio",
+            "peg_ratio",
+            "dv_ratio",
+            "dv_ttm",
+            "total_shares",
+            "circulating_shares",
         ]
         try:
             val_df = self.data_source.get_valuation(symbol, end_date=end_date)

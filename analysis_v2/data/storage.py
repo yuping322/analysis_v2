@@ -15,8 +15,9 @@ import os
 
 import pandas as pd
 
-from ..core.config import CACHE_DIR
-from ..core.store import StoreManager
+from analysis_v2.core.config import CACHE_DIR
+from analysis_v2.core.store import StoreManager
+
 from .abstract_data_source import (
     AbstractDataSource,
     AdjustType,
@@ -151,7 +152,7 @@ class StorageDataSource(AbstractDataSource):
     def __init__(self, base_dir: str | None = None, table_registry=None):
         base_dir = base_dir or str(CACHE_DIR / "market_data")
         if table_registry is None:
-            from ..core.schemas import TABLES as _T
+            from analysis_v2.core.schemas import TABLES as _T
             table_registry = _T
         self._manager = StoreManager(base_dir, table_registry=table_registry)
         self._hot_update = False
@@ -323,10 +324,12 @@ class StorageDataSource(AbstractDataSource):
     def get_stock_minute(
         self, symbol: str, date: str, freq: MinuteFreq = "5min"
     ) -> pd.DataFrame:
-        raise NotImplementedError("Minute data not stored in market_data")
+        msg = "Minute data not stored in market_data"
+        raise NotImplementedError(msg)
 
     def get_call_auction(self, symbol: str, date: str) -> pd.DataFrame:
-        raise NotImplementedError("Call auction data not stored in market_data")
+        msg = "Call auction data not stored in market_data"
+        raise NotImplementedError(msg)
 
     def get_valuation(
         self,
@@ -384,6 +387,40 @@ class StorageDataSource(AbstractDataSource):
             )
         return _set_date_index(df, "report_date")
 
+    def get_financial_batch(
+        self,
+        symbols: list[str],
+        table: FinancialTable,
+        period: ReportPeriod = "quarterly",
+    ) -> dict[str, pd.DataFrame]:
+        tbl_name = f"financial_{table}"
+        all_variants = []
+        for sym in symbols:
+            all_variants.extend(_symbol_variants(sym))
+        where = {"symbol": list(dict.fromkeys(all_variants))}
+        if period != "ttm":
+            where["report_type"] = period
+        df = self._manager.read(tbl_name, where=where, order_by=["report_date DESC"])
+        if df.empty and period != "ttm":
+            del where["report_type"]
+            df = self._manager.read(
+                tbl_name, where=where, order_by=["report_date DESC"]
+            )
+        if df.empty:
+            return {}
+        result = {}
+        for sym in symbols:
+            sym_df = df[df["symbol"].isin(_symbol_variants(sym))]
+            if sym_df.empty:
+                continue
+            sym_df = sym_df.sort_values("report_date").drop_duplicates(
+                subset="report_date", keep="last"
+            )
+            result[sym] = sym_df.set_index(
+                pd.to_datetime(sym_df["report_date"])
+            ).drop(columns=["symbol", "report_date"], errors="ignore")
+        return result
+
     def get_index_daily(
         self,
         symbol: str,
@@ -430,7 +467,7 @@ class StorageDataSource(AbstractDataSource):
         if not date_parts:
             return pd.DataFrame()
 
-        for code in index_codes:
+        for _code in index_codes:
             frames = []
             for dt_str in date_parts:
                 part_dir = os.path.join(base, f"date={dt_str}")
@@ -473,12 +510,30 @@ class StorageDataSource(AbstractDataSource):
         if "." not in index_symbol:
             index_codes.append(f"{index_symbol}.SH")
             index_codes.append(f"{index_symbol}.SZ")
-        for code in index_codes:
-            df = self._manager.read(
-                "index_components", where={"index_code": code, "date": date}
+
+        def _read_for_date(query_date: str) -> list[str]:
+            for code in index_codes:
+                df = self._manager.read(
+                    "index_components", where={"index_code": code, "date": query_date}
+                )
+                if not df.empty:
+                    return df["symbol"].tolist()
+            return []
+
+        # 如果日期为空或查询结果为空，回退到最新有数据的日期
+        if date:
+            result = _read_for_date(date)
+            if result:
+                return result
+
+        latest_date = self._manager.latest_partition_value("index_components")
+        if latest_date and latest_date != date:
+            logger.warning(
+                "No index_components for %s on %s, falling back to %s",
+                index_symbol, date or "(empty)", latest_date,
             )
-            if not df.empty:
-                return df["symbol"].tolist()
+            return _read_for_date(latest_date)
+
         return []
 
     def get_industry_daily(
@@ -761,7 +816,8 @@ class StorageDataSource(AbstractDataSource):
         return df[df["is_st"]]["symbol"].unique().tolist()
 
     def get_etf_list(self) -> pd.DataFrame:
-        raise NotImplementedError("ETF data not stored yet")
+        msg = "ETF data not stored yet"
+        raise NotImplementedError(msg)
 
     def get_etf_hist(
         self,
@@ -808,7 +864,7 @@ class StorageDataSource(AbstractDataSource):
         if not date_parts:
             return pd.DataFrame()
 
-        for code in etf_codes:
+        for _code in etf_codes:
             frames = []
             for dt_str in date_parts:
                 part_dir = os.path.join(base, f"date={dt_str}")
@@ -852,10 +908,12 @@ class StorageDataSource(AbstractDataSource):
         start_date: str | None = None,
         end_date: str | None = None,
     ) -> pd.DataFrame:
-        raise NotImplementedError("Fund nav data not stored yet")
+        msg = "Fund nav data not stored yet"
+        raise NotImplementedError(msg)
 
     def get_convert_bond_list(self) -> pd.DataFrame:
-        raise NotImplementedError("Convertible bond data not stored yet")
+        msg = "Convertible bond data not stored yet"
+        raise NotImplementedError(msg)
 
     def get_convert_bond_hist(
         self,
@@ -863,13 +921,16 @@ class StorageDataSource(AbstractDataSource):
         start_date: str | None = None,
         end_date: str | None = None,
     ) -> pd.DataFrame:
-        raise NotImplementedError("Convertible bond data not stored yet")
+        msg = "Convertible bond data not stored yet"
+        raise NotImplementedError(msg)
 
     def get_fund_portfolio(self, fund_code: str) -> pd.DataFrame:
-        raise NotImplementedError("Fund portfolio data not stored yet")
+        msg = "Fund portfolio data not stored yet"
+        raise NotImplementedError(msg)
 
     def get_lof_list(self) -> pd.DataFrame:
-        raise NotImplementedError("LOF data not stored yet")
+        msg = "LOF data not stored yet"
+        raise NotImplementedError(msg)
 
     def get_cpi_data(
         self, start_date: str | None = None, end_date: str | None = None
@@ -1073,10 +1134,10 @@ def _make_storage_reader(table):
 
 
 def _auto_generate_storage_readers():
-    from ..core.schemas import TABLES as _T
+    from analysis_v2.core.schemas import TABLES as _T
 
     # Force import of news_event so its tables are registered before auto-generation
-    from ..core.schemas import news_event  # noqa: F401
+    from analysis_v2.core.schemas import news_event  # noqa: F401
 
     auto_methods = set()
     for _table in _T.list_all().values():
