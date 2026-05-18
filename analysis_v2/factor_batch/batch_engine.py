@@ -893,6 +893,10 @@ def compute_zscore(daily: pd.DataFrame, window: int = 18) -> np.ndarray:
 
 def compute_gs_quant_factors(daily: pd.DataFrame) -> pd.DataFrame:
     """GS Quant 因子组 — 公式/窗口/命名对齐 factor_compute。"""
+    if not daily.empty:
+        daily = daily.sort_values(["symbol", "date"], kind="mergesort").reset_index(
+            drop=True
+        )
     result = daily[["date", "symbol"]].copy()
     close = daily["close"].values
     gl = _get_group_labels(daily)
@@ -928,8 +932,8 @@ def compute_gs_quant_factors(daily: pd.DataFrame) -> pd.DataFrame:
     # gs_rolling_returns: mean(ret, 20)
     result["gs_rolling_returns"] = _rm(ret, gl, 20, 5)
 
-    # gs_max_drawdown: expanding cummax → rolling 252d min
-    cummax_s = pd.Series(close).groupby(gl).transform("expanding").max().values
+    # gs_max_drawdown: groupwise running max (cummax) → rolling 252d min
+    cummax_s = pd.Series(close).groupby(gl).cummax().values
     dd = np.where(cummax_s != 0, close / cummax_s - 1, 0.0)
     result["gs_max_drawdown"] = (
         pd.Series(dd)

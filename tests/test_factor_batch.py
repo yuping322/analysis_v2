@@ -17,6 +17,7 @@ from analysis_v2.factor_batch import BatchConfig, BatchResult, run
 from analysis_v2.factor_batch.batch_engine import (
     _BatchCollector,
     compute_batch_factors,
+    compute_gs_quant_factors,
 )
 from analysis_v2.factor_batch.config import (
     BATCH_CATEGORIES,
@@ -474,6 +475,13 @@ class TestComputeBatchFactors:
             daily, ["gs_volatility_20", "gs_rolling_sharpe_20", "gs_max_drawdown_20"]
         )
         assert len(errors) == 0
+
+    def test_gs_quant_row_order_invariant(self, daily):
+        """乱序输入应与先按 symbol,date 排序后再算一致（cummax 等依赖时序）。"""
+        shuffled = daily.sample(frac=1.0, random_state=42).reset_index(drop=True)
+        ref = compute_gs_quant_factors(daily.copy())
+        got = compute_gs_quant_factors(shuffled)
+        pd.testing.assert_frame_equal(ref, got, check_dtype=False)
 
     def test_aroon_rsrs_factors(self, daily):
         result, errors = compute_batch_factors(

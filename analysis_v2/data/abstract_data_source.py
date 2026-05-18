@@ -2287,8 +2287,11 @@ class AbstractDataSource(
         msg = "ESG rating not supported by this data source"
         raise NotImplementedError(msg)
 
-    def get_stock_hot_rank(self) -> pd.DataFrame:
+    def get_stock_hot_rank(self, date: str | None = None) -> pd.DataFrame:
         """获取个股热度排行
+
+        Args:
+            date: 日期 (None 表示当日)，与 NewsEventMixin 签名对齐
 
         Returns:
             DataFrame 列: date, symbol, name, hot_rank, hot_score, change_pct

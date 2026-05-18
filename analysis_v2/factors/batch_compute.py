@@ -6,6 +6,12 @@
 3. 内部按 symbol 分组，使用 indicators/indicators.py 的纯函数
 4. 不负责数据获取和存储
 
+面板形态:
+- 默认约定为「列」中含 date、symbol。
+- 对 compute_ma / compute_ema / compute_rsi / compute_obv / compute_vol_ratio 额外支持
+  二层 MultiIndex (date, symbol)，结果会视情况还原为相同索引形态。
+- 其余 compute_* 仍须使用列形态（与历史行为一致）。
+
 性能优化: 使用 _group_rolling 模块（numba 加速）替换 groupby().transform(lambda) 调用。
 """
 
@@ -79,6 +85,37 @@ from ..indicators.indicators import (
 )
 
 
+def _coerce_panel_columns(df: pd.DataFrame) -> tuple[pd.DataFrame, bool]:
+    """Return (frame with date/symbol columns, whether to restore MultiIndex on output).
+
+    Supports the common (date, symbol) MultiIndex layout used in panel tests.
+    """
+    if "date" in df.columns and "symbol" in df.columns:
+        return df, False
+    if isinstance(df.index, pd.MultiIndex) and df.index.nlevels >= 2:
+        out = df.reset_index()
+        if "date" not in out.columns or "symbol" not in out.columns:
+            msg = (
+                "MultiIndex panel must expose 'date' and 'symbol' (index names or "
+                f"after reset_index); got index names={df.index.names!r}"
+            )
+            raise ValueError(msg)
+        return out, True
+    msg = (
+        "batch_compute expects columns 'date' and 'symbol', or a 2-level MultiIndex "
+        f"with those levels; got columns={list(df.columns)!r} index={type(df.index).__name__}"
+    )
+    raise ValueError(msg)
+
+
+def _maybe_restore_midx(result: pd.DataFrame, restore: bool) -> pd.DataFrame:
+    if not restore:
+        return result
+    if "date" in result.columns and "symbol" in result.columns:
+        return result.set_index(["date", "symbol"]).sort_index()
+    return result
+
+
 def _apply_per_symbol(grouped, func, parallel=True, max_workers=None):
     """对每个 symbol 分组应用函数，返回对齐原始索引的 DataFrame。
 
@@ -123,6 +160,7 @@ def compute_ma(
     df: pd.DataFrame, window: int = None, price_col: str = "close", windows: list = None
 ) -> pd.DataFrame:
     """计算移动平均，支持单个窗口或多个窗口"""
+    df, restore_midx = _coerce_panel_columns(df)
     result = df[["date", "symbol"]].copy()
 
     if df.empty:
@@ -131,7 +169,7 @@ def compute_ma(
                 result[f"ma_{w}"] = pd.Series(dtype=float)
         elif window:
             result[f"ma_{window}"] = pd.Series(dtype=float)
-        return result
+        return _maybe_restore_midx(result, restore_midx)
 
     # 确定要计算的窗口列表
     if windows is None:
@@ -139,23 +177,25 @@ def compute_ma(
 
     for w in windows:
         result[f"ma_{w}"] = _rm(df[price_col], df["symbol"], w, 1)
-    return result
+    return _maybe_restore_midx(result, restore_midx)
 
 
 def compute_ema(df: pd.DataFrame, span: int, price_col: str = "close") -> pd.DataFrame:
     """计算指数移动平均"""
+    df, restore_midx = _coerce_panel_columns(df)
     result = df[["date", "symbol"]].copy()
     if df.empty:
         result[f"ema_{span}"] = pd.Series(dtype=float)
-        return result
+        return _maybe_restore_midx(result, restore_midx)
     result[f"ema_{span}"] = _rewm(df[price_col], df["symbol"], span, 1)
-    return result
+    return _maybe_restore_midx(result, restore_midx)
 
 
 def compute_rsi(
     df: pd.DataFrame, window: int = None, price_col: str = "close", windows: list = None
 ) -> pd.DataFrame:
     """计算RSI，支持单个窗口或多个窗口"""
+    df, restore_midx = _coerce_panel_columns(df)
     result = df[["date", "symbol"]].copy()
 
     if df.empty:
@@ -164,7 +204,7 @@ def compute_rsi(
                 result[f"rsi_{w}"] = pd.Series(dtype=float)
         elif window:
             result[f"rsi_{window}"] = pd.Series(dtype=float)
-        return result
+        return _maybe_restore_midx(result, restore_midx)
 
     # 确定要计算的窗口列表
     if windows is None:
@@ -174,7 +214,7 @@ def compute_rsi(
         result[f"rsi_{w}"] = (
             df.groupby("symbol")[price_col].transform(lambda x: rsi(x, w)).fillna(100.0)
         )
-    return result
+    return _maybe_restore_midx(result, restore_midx)
 
 
 def compute_macd(
@@ -359,18 +399,22 @@ def compute_cci(df: pd.DataFrame, window: int = 14) -> pd.DataFrame:
 
 def compute_obv(df: pd.DataFrame) -> pd.DataFrame:
     """计算能量潮"""
+    df, restore_midx = _coerce_panel_columns(df)
     result = df[["date", "symbol"]].copy()
     if df.empty:
         result["obv"] = pd.Series(dtype=float)
-        return result
+        return _maybe_restore_midx(result, restore_midx)
     direction = np.sign(df["close"].groupby(df["symbol"]).diff())
     direction = direction.fillna(0)
     result["obv"] = (df["volume"] * direction).groupby(df["symbol"]).cumsum()
-    return result
+    return _maybe_restore_midx(result, restore_midx)
 
 
 def compute_vol_ratio(
-    df: pd.DataFrame, short_window: int = 5, long_window: int = 20
+    df: pd.DataFrame,
+    short_window: int = 5,
+    long_window: int = 20,
+    window: int | None = None,
 ) -> pd.DataFrame:
     """计算成交量比率
 
@@ -380,10 +424,13 @@ def compute_vol_ratio(
         - 腾讯API: 无volume，通过 amount/close 推算
         - 两种API的 volume 值在量级上是等价的（都是股数）
     """
+    if window is not None:
+        short_window = window
+    df, restore_midx = _coerce_panel_columns(df)
     result = df[["date", "symbol"]].copy()
     if df.empty:
         result[f"vol_ratio_{short_window}_{long_window}"] = pd.Series(dtype=float)
-        return result
+        return _maybe_restore_midx(result, restore_midx)
 
     if "volume" not in df.columns:
         raise ValueError(
@@ -396,7 +443,7 @@ def compute_vol_ratio(
     vol_long = _rm(df["volume"], df["symbol"], long_window, 1)
 
     result[f"vol_ratio_{short_window}_{long_window}"] = vol_short / vol_long
-    return result
+    return _maybe_restore_midx(result, restore_midx)
 
 
 def compute_adx(df: pd.DataFrame, window: int = 14) -> pd.DataFrame:

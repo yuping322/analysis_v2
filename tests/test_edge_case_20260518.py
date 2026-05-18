@@ -632,16 +632,18 @@ class TestMultiSymbolPanelDegenerateCases:
             assert "000001.SZ" in symbols_in_result
             assert "600519.SH" in symbols_in_result
             # Penny stock MA should be ~1 (not 5000, not NaN for all)
-            ma_penny = result.xs("000001.SZ", level="symbol").dropna()
+            ma_penny = result.xs("000001.SZ", level="symbol").dropna(how="all")
             if len(ma_penny) > 0:
-                assert ma_penny.iloc[-1] < 10, (
-                    f"Penny stock MA should be small, got {ma_penny.iloc[-1]:.2f}"
+                last_penny = float(ma_penny["ma_5"].iloc[-1])
+                assert last_penny < 10, (
+                    f"Penny stock MA should be small, got {last_penny:.2f}"
                 )
             # Premium stock MA should be ~5000
-            ma_premium = result.xs("600519.SH", level="symbol").dropna()
+            ma_premium = result.xs("600519.SH", level="symbol").dropna(how="all")
             if len(ma_premium) > 0:
-                assert ma_premium.iloc[-1] > 100, (
-                    f"Premium stock MA should be large, got {ma_premium.iloc[-1]:.2f}"
+                last_prem = float(ma_premium["ma_5"].iloc[-1])
+                assert last_prem > 100, (
+                    f"Premium stock MA should be large, got {last_prem:.2f}"
                 )
         except Exception as e:
             pytest.fail(f"Batch MA across wide price range should not raise: {e}")

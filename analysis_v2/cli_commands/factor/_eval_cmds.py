@@ -777,3 +777,77 @@ def register(sub: argparse._SubParsersAction) -> None:
     pe.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数")
 
     pe.set_defaults(handler=_cmd_eval)
+
+    register_eval_by_index(sub)
+
+
+# ═══ eval-by-index ════════════════════════════════════════════
+
+
+def _cmd_eval_by_index(args: argparse.Namespace) -> int:
+    """按指数分组评估因子"""
+    from analysis_v2.cli_commands.factor.eval_by_index import evaluate_index
+
+    indices = getattr(args, "indices", None)
+    if not indices:
+        return 1
+
+    index_list = [i.strip().upper() for i in indices.split(",")]
+    start = getattr(args, "start", None) or "2026-02-01"
+    end = getattr(args, "end", None) or "2026-05-15"
+    factor_names_str = getattr(args, "factors", None)
+    factor_names = [f.strip() for f in factor_names_str.split(",")] if factor_names_str else None
+
+    output_dir = getattr(args, "output", None)
+    from pathlib import Path
+    output_path = Path(output_dir) if output_dir else None
+
+    all_results = []
+    for idx in index_list:
+        print(f"\n{'='*60}\nEvaluating: {idx}\n{'='*60}")
+        result = evaluate_index(
+            pool_name=idx,
+            start_date=start,
+            end_date=end,
+            factor_names=factor_names,
+            output_dir=output_path,
+        )
+        if not result.empty:
+            all_results.append(result)
+            print(f"\nTop 5 by IC_IR:")
+            print(result.head(5).to_string(index=False))
+        else:
+            print(f"No results for {idx}")
+
+    if all_results:
+        combined = pd.concat(all_results, ignore_index=True)
+        if output_path:
+            pivot = combined.pivot_table(
+                index="factor",
+                columns="pool",
+                values="ic_ir",
+                aggfunc="mean",
+            )
+            pivot.to_csv(output_path / f"ic_ir_matrix_{start}_{end}.csv")
+            print(f"\nSaved IC_IR matrix to {output_path}")
+
+    return 0
+
+
+def register_eval_by_index(sub: argparse._SubParsersAction) -> None:
+    """注册 eval-by-index 子命令"""
+    pe = sub.add_parser(
+        "eval-by-index",
+        help="按指数分组评估因子（支持 HS300, ZZ500, ZZ1000 等）",
+    )
+    pe.add_argument("--indices", type=str, required=True,
+                    help="逗号分隔的指数名称（如 HS300,ZZ500,ZZ1000）")
+    pe.add_argument("--start", type=str, default="2026-02-01",
+                    help="起始日期 YYYY-MM-DD")
+    pe.add_argument("--end", type=str, default="2026-05-15",
+                    help="截止日期 YYYY-MM-DD")
+    pe.add_argument("--factors", type=str, default=None,
+                    help="逗号分隔的因子名（默认全部）")
+    pe.add_argument("--output", type=str, default=None,
+                    help="输出目录")
+    pe.set_defaults(handler=_cmd_eval_by_index)

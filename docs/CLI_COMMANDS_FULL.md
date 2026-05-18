@@ -213,6 +213,40 @@ usage: analysis-v2 factor eval [-h]
   full                全面因子对比（我方 vs 商业 CSV），含 Markdown 报告（支持 --background）
 ```
 
+### factor eval-by-index
+
+按指数分组评估因子 IC/IR 表现。支持 HS300、ZZ500、ZZ1000、CYBZ 等指数。
+
+```
+usage: analysis-v2 factor eval-by-index [-h] --indices INDICES
+                                        [--start START] [--end END]
+                                        [--factors FACTORS] [--output OUTPUT]
+
+  --indices INDICES    逗号分隔的指数名称（如 HS300,ZZ500,ZZ1000,CYBZ）
+  --start START        起始日期 YYYY-MM-DD（默认 2026-02-01）
+  --end END            截止日期 YYYY-MM-DD（默认 2026-05-15）
+  --factors FACTORS    逗号分隔的因子名（默认全部）
+  --output OUTPUT      输出目录
+```
+
+**可用指数**: HS300, ZZ500, ZZ800, SZ50, ZZ1000, KC50, CYBZ, CYBZ_ALL, ZXBZ, A, AA, SMALL, GZ2000
+
+**示例**:
+```bash
+# 评估沪深300、中证500、中证1000、创业板指的因子表现
+analysis-v2 factor eval-by-index --indices HS300,ZZ500,ZZ1000,CYBZ
+
+# 评估指定日期范围
+analysis-v2 factor eval-by-index --indices HS300 --start 2026-02-01 --end 2026-05-15
+
+# 评估特定因子
+analysis-v2 factor eval-by-index --indices HS300,ZZ500 --factors volume_1,pe_ratio,rsi_14
+```
+
+**输出文件**:
+- `{pool}_{start}_{end}.csv` - 每个指数的因子评估结果
+- `ic_ir_matrix_{start}_{end}.csv` - IC_IR 透视表（因子 x 指数）
+
 ---
 
 ## 4. signal（Layer 2）

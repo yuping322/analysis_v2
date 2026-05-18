@@ -189,32 +189,30 @@ class TestFactorReturnTypeConsistency:
 
     def test_abstract_compute_return_type(self):
         """Verify FactorBase.compute abstract method declares pd.Series | pd.DataFrame."""
-        from analysis_v2.factors.base import FactorBase
-
-        sig = inspect.signature(FactorBase.compute)
-        return_annotation = sig.return_annotation
-        assert return_annotation != inspect.Parameter.empty, (
-            "FactorBase.compute must have a return type annotation"
-        )
-        # Check that the return type is Union[pd.Series, pd.DataFrame]
         import typing
 
+        from analysis_v2.factors.base import FactorBase
+
+        hints = typing.get_type_hints(FactorBase.compute)
+        return_annotation = hints.get("return")
+        assert return_annotation is not None, (
+            "FactorBase.compute must have a return type annotation"
+        )
         origin = typing.get_origin(return_annotation)
         args = typing.get_args(return_annotation)
-        assert origin is not None, (
-            f"Expected Union type, got {return_annotation}"
-        )
+        assert origin is not None, f"Expected Union type, got {return_annotation}"
         assert pd.Series in args, f"Expected pd.Series in return type, got {args}"
         assert pd.DataFrame in args, f"Expected pd.DataFrame in return type, got {args}"
 
     def test_expression_factor_compute_return_type(self):
         """Verify ExpressionFactor.compute has consistent return annotation."""
         import typing
+
         from analysis_v2.factors.base import ExpressionFactor
 
-        sig = inspect.signature(ExpressionFactor.compute)
-        return_annotation = sig.return_annotation
-        origin = typing.get_origin(return_annotation)
+        hints = typing.get_type_hints(ExpressionFactor.compute)
+        return_annotation = hints.get("return")
+        assert return_annotation is not None
         args = typing.get_args(return_annotation)
         assert pd.Series in args or pd.DataFrame in args, (
             f"ExpressionFactor.compute should return pd.Series | pd.DataFrame, got {return_annotation}"
@@ -365,7 +363,7 @@ class TestErrorHandlingContract:
         try:
             FactorRegistry.register_expression(
                 name="test_bad_expr",
-                expression="close + + open",  # invalid syntax
+                expression="close +",  # incomplete expression → SyntaxError
             )
             assert False, "Should have raised ValueError for bad expression syntax"
         except ValueError:
