@@ -109,16 +109,26 @@ def compute_factor_correlation(
     avg_corr = sum(daily_corrs) / len(daily_corrs)
     np.fill_diagonal(avg_corr.values, 1.0)
 
+    # 处理 NaN：常数因子会导致 NaN → 视为 0 相关
+    has_nan = avg_corr.isna().any().any()
+    if has_nan:
+        avg_corr = avg_corr.fillna(0)
+        np.fill_diagonal(avg_corr.values, 1.0)
+
     # 特征值分析
-    eigenvalues = np.linalg.eigvalsh(avg_corr.values)
+    try:
+        eigenvalues = np.linalg.eigvalsh(avg_corr.values)
+    except np.linalg.LinAlgError:
+        eigenvalues = np.array([])
+
     condition_number = (
         eigenvalues[-1] / max(eigenvalues[0], 1e-10)
-        if len(eigenvalues) > 0
-        else float("inf")
+        if len(eigenvalues) > 0 and np.isfinite(eigenvalues).all()
+        else float("nan")
     )
 
     # 有效自由度 (Effective Number of Bets via eigenvalue entropy)
-    if eigenvalues.sum() > 0:
+    if eigenvalues.sum() > 0 and np.all(np.isfinite(eigenvalues)):
         weights = eigenvalues / eigenvalues.sum()
         entropy = -np.sum(weights * np.log(weights + 1e-10))
         enb = np.exp(entropy)

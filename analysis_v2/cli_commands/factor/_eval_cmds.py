@@ -668,6 +668,12 @@ def _run_eval_impl(
                 end=end,
                 factor_dir=tmp_factor_dir,
             )
+            if factor_panels:
+                # Filter out empty/all-NaN panels
+                factor_panels = {
+                    k: v for k, v in factor_panels.items()
+                    if not v.empty and not v.isna().all().all()
+                }
             if factor_panels and returns_panel is not None:
                 from analysis_v2.evaluation.factor_returns import (
                     compute_factor_returns,
@@ -720,6 +726,11 @@ def _run_eval_impl(
                     end=end,
                     factor_dir=tmp_factor_dir,
                 )
+                if factor_panels:
+                    factor_panels = {
+                        k: v for k, v in factor_panels.items()
+                        if not v.empty and not v.isna().all().all()
+                    }
             if factor_panels and len(factor_panels) >= 2:
                 from analysis_v2.evaluation.factor_correlation import (
                     run_correlation_report,

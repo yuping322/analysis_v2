@@ -324,7 +324,7 @@ class SessionDataSource:
                 sub_df = sub_df.drop(columns=["adjust"], errors="ignore")
                 if max_count is not None and len(sub_df) > max_count:
                     sub_df = sub_df.tail(max_count)
-                sub_df.index = pd.to_datetime(sub_df["date"])
+                sub_df.index = pd.to_datetime(sub_df["date"], format="mixed")
                 sub_df.index.name = None
                 self._daily[sym_str][str(adj_type).lower()] = sub_df
 

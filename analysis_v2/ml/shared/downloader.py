@@ -8,6 +8,10 @@ v2/v3 共用 OSS 因子数据下载器
     python3 -m analysis_v2.ml.shared.downloader daily  2024-01-01 2024-12-31
     python3 -m analysis_v2.ml.shared.downloader weekly 2024-01-01 2026-04-30
     python3 -m analysis_v2.ml.shared.downloader daily  2024-01-01 2024-12-31 --overwrite
+    python3 -m analysis_v2.ml.shared.downloader daily  2024-01-01 2026-12-31 \\
+        --all-market
+    python3 -m analysis_v2.ml.shared.downloader daily  2024-01-01 2026-12-31 \\
+        --all-market --overwrite
 """
 
 from __future__ import annotations
@@ -29,8 +33,11 @@ logger = logging.getLogger(__name__)
 # ── 路径配置 ──────────────────────────────────────────────────────────────────
 
 OSS_PREFIX = "uploads/"
+OSS_PREFIX_ALL = "uploads_all/"
 OUTPUT_DIR_DAILY = str(CACHE_DIR / "ml_data" / "factors")
+OUTPUT_DIR_DAILY_ALL = str(CACHE_DIR / "ml_data" / "factors_all")
 OUTPUT_DIR_WEEKLY = str(CACHE_DIR / "ml_data" / "factors_weekly")
+OUTPUT_DIR_WEEKLY_ALL = str(CACHE_DIR / "ml_data" / "factors_weekly_all")
 MARKET_DATA_DIR = str(CACHE_DIR / "market_data" / "daily" / "stock_daily")
 
 
@@ -439,13 +446,28 @@ def main():
     start = sys.argv[2]
     end = sys.argv[3]
     overwrite = "--overwrite" in sys.argv
+    all_market = "--all-market" in sys.argv
 
     t0 = time.time()
 
     if mode == "daily":
-        stats = download_daily(start, end, overwrite)
+        if all_market:
+            stats = download_daily(
+                start, end, overwrite,
+                oss_prefix=OSS_PREFIX_ALL,
+                out_dir=OUTPUT_DIR_DAILY_ALL,
+            )
+        else:
+            stats = download_daily(start, end, overwrite)
     elif mode == "weekly":
-        stats = download_weekly(start, end, overwrite)
+        if all_market:
+            stats = download_weekly(
+                start, end, overwrite,
+                oss_prefix=OSS_PREFIX_ALL,
+                out_dir=OUTPUT_DIR_WEEKLY_ALL,
+            )
+        else:
+            stats = download_weekly(start, end, overwrite)
     else:
         print(f"未知模式: {mode}，可用: daily, weekly")
         return
