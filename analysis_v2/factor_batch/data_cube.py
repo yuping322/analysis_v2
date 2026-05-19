@@ -64,6 +64,15 @@ SUBKEY_INDUSTRY_SW_L2 = "sw_l2"
 SUBKEY_INDUSTRY_SW_L3 = "sw_l3"
 SUBKEY_INDUSTRY_ZHONGXIN_L1 = "zhongxin_l1"
 
+IndustryLevel = Literal["sw_l1", "sw_l2", "sw_l3", "zhongxin_l1"]
+
+_SUBKEY_TO_LEVEL: dict[IndustryLevel, str] = {
+    "sw_l1": SUBKEY_INDUSTRY_SW_L1,
+    "sw_l2": SUBKEY_INDUSTRY_SW_L2,
+    "sw_l3": SUBKEY_INDUSTRY_SW_L3,
+    "zhongxin_l1": SUBKEY_INDUSTRY_ZHONGXIN_L1,
+}
+
 # 适配器友好的默认宏观指标占位（任选实现；失败则跳过 market 层）
 DEFAULT_MACRO_INDICATORS: list[str] = ["cpi", "ppi", "m2", "shibor"]
 
@@ -555,16 +564,6 @@ def register_standard_data_cubes(
                 ),
                 ind,
             )
-
-
-IndustryLevel = Literal["sw_l1", "sw_l2", "sw_l3", "zhongxin_l1"]
-
-_SUBKEY_TO_LEVEL: dict[IndustryLevel, str] = {
-    "sw_l1": SUBKEY_INDUSTRY_SW_L1,
-    "sw_l2": SUBKEY_INDUSTRY_SW_L2,
-    "sw_l3": SUBKEY_INDUSTRY_SW_L3,
-    "zhongxin_l1": SUBKEY_INDUSTRY_ZHONGXIN_L1,
-}
 
 
 def build_industry_cube(

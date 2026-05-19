@@ -273,9 +273,8 @@ class IndustryDummyFactor(Factor):
     """
 
     industry_name: str = ""
-    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {
-        "industry_data": ("industry", "industry_name", "sw_l1"),
-    }
+    industry_key: str = ""
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {}
     detail = (
         "数据来源：industry data cube（行业分类立方体）或 get_industry_classification\n"
         "构造/计算方法：\n1. 获取股票的申万一级行业分类\n"
@@ -296,11 +295,10 @@ class IndustryDummyFactor(Factor):
         if syms.size == 0:
             return np.array([], dtype=np.float32)
 
-        cube_industry = ctx.get("industry_data")
-        if cube_industry is not None and len(cube_industry) == len(syms):
-            return (
-                (np.asarray(cube_industry) == self.industry_name).astype(np.float32)
-            )
+        if self.industry_key:
+            one_hot = ctx.get_field(self.industry_key)
+            if one_hot is not None and len(one_hot) == len(syms):
+                return one_hot.astype(np.float32)
 
         uniq = tuple(sorted({str(s) for s in syms}))
         raw_map = dict(_industry_symbol_raw_map(uniq))
@@ -395,13 +393,17 @@ def _make_industry_class(
         (IndustryDummyFactor,),
         {
             "industry_name": industry_name,
+            "industry_key": industry_key,
             "category": "industry",
             "description": (
                 f"申万一级行业因子: {industry_name} "
                 f"(1=属于该行业, 0=不属于)"
             ),
+            "inputs": {
+                industry_key: ("industry", f"industry_{industry_key}", "sw_l1"),
+            },
             "detail": (
-                "数据来源：get_industry_classification（行业分类接口）\n"
+                "数据来源：industry data cube（行业分类立方体）或 get_industry_classification\n"
                 "构造/计算方法：\n1. 获取股票的申万一级行业分类\n"
                 "2. 若与目标行业匹配则值为1，否则为0\n"
                 "公式：industry_dummy = 1 if stock_industry == target_industry else 0\n"
