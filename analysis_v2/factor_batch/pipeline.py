@@ -561,6 +561,14 @@ def _resolve_factors(config: BatchConfig) -> list[str]:
         if skipped:
             logger.info("skip_factors excluded %d factors", skipped)
         factors = filtered
+
+    if config.exclude_factors:
+        excluded = set(config.exclude_factors)
+        filtered = [f for f in factors if f not in excluded]
+        skipped = len(factors) - len(filtered)
+        if skipped:
+            logger.info("exclude_factors excluded %d factors", skipped)
+        factors = filtered
     return factors
 
 
