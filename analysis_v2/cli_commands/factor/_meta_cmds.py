@@ -250,9 +250,6 @@ def _cmd_info(args: argparse.Namespace) -> int:
     if isinstance(fac, Factor):
         input_map = fac.batch_input_map()
         cube_sources = [src for src, col, sub in input_map.values()]
-        cube_info = {}
-        for local_name, (src, col, sub) in input_map.items():
-            cube_info[local_name] = f"{src}|{sub} → {col}"
         info["来源 Cube"] = ", ".join(set(cube_sources)) if cube_sources else "—"
         info["输入字段"] = ", ".join(input_map.keys()) if input_map else "—"
 

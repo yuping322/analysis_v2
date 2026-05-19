@@ -153,6 +153,7 @@ def _run_impl(
                 data_source=_ds,
                 adjust=config.adjust or "qfq",
                 data_dir=data_dir,
+                populate_industry=True,
             )
         else:
             logger.debug("DataCubeRegistry: skip (no active DataSourceContext)")
