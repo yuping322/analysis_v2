@@ -9,7 +9,7 @@ import logging
 logger = logging.getLogger(__name__)
 
 # Shared helpers
-from analysis_v2.core.cli_utils import (
+from analysis_v2.cli_commands._shared import (
     _display_width,
     _print_table,
     _to_human,
@@ -22,6 +22,7 @@ from analysis_v2.core.cli_utils import (
     read_single_factor,
     read_factors_by_api,
 )
+from analysis_v2.data._error import API_EXCEPTIONS, _MUST_RERAISE
 
 
 # ═══ list ══════════════════════════════════════════════════
@@ -72,7 +73,7 @@ def _cmd_list(args: argparse.Namespace) -> int:
     except ImportError as e:
         print(f"Error: factor listing module not available: {e}")
         return 1
-    except Exception as e:
+    except API_EXCEPTIONS as e:
         print(f"Error: {e}")
         return 1
 
@@ -119,7 +120,7 @@ def _cmd_cache(args: argparse.Namespace) -> int:
     except ImportError as e:
         print(f"Error: cache module not available: {e}")
         return 1
-    except Exception as e:
+    except API_EXCEPTIONS as e:
         print(f"Error: {e}")
         return 1
 
@@ -221,7 +222,76 @@ def _cmd_audit(args: argparse.Namespace) -> int:
     return 0
 
 
-# ═══ Register subparsers ════════════════════════════════════
+# ═══ info ══════════════════════════════════════════════════
+
+
+def _cmd_info(args: argparse.Namespace) -> int:
+    from analysis_v2.factors import FactorRegistry
+    from analysis_v2.factors.base import Factor
+
+    try:
+        fac = FactorRegistry.get(args.name)
+    except ValueError as e:
+        print(f"Error: {e}")
+        similar = _suggest_similar(args.name)
+        if similar:
+            print(f"相似因子: {', '.join(similar[:5])}")
+        return 1
+
+    aliases = FactorRegistry.get_aliases(fac.name)
+
+    info = {
+        "名称": fac.name,
+        "Category": fac.category,
+        "Description": fac.description,
+        "别名": aliases if aliases else [],
+    }
+
+    if isinstance(fac, Factor):
+        input_map = fac.batch_input_map()
+        cube_sources = [src for src, col, sub in input_map.values()]
+        cube_info = {}
+        for local_name, (src, col, sub) in input_map.items():
+            cube_info[local_name] = f"{src}|{sub} → {col}"
+        info["来源 Cube"] = ", ".join(set(cube_sources)) if cube_sources else "—"
+        info["输入字段"] = ", ".join(input_map.keys()) if input_map else "—"
+
+        from analysis_v2.factor_batch.group_builder import make_group_key
+        try:
+            info["计算组键"] = make_group_key(input_map)
+        except Exception:
+            info["计算组键"] = "—"
+
+    info["slow_varying"] = _check_slow_varying(fac)
+    info["min_data_count"] = fac.min_data_count
+
+    if args.json:
+        print(json.dumps(info, indent=2, ensure_ascii=False))
+    else:
+        print(f"\n{'─' * 40}")
+        for k, v in info.items():
+            if isinstance(v, list):
+                v = ", ".join(v) if v else "—"
+            print(f"  {k}: {v}")
+        print(f"{'─' * 40}\n")
+    return 0
+
+
+def _suggest_similar(name: str) -> list[str]:
+    from analysis_v2.factors import FactorRegistry
+
+    all_names = FactorRegistry.list_factors()
+    name_lower = name.lower()
+    return [n for n in all_names if name_lower in n.lower()][:5]
+
+
+def _check_slow_varying(fac) -> str:
+    from analysis_v2.factor_batch.config import needs_backfill
+
+    try:
+        return "True" if needs_backfill(fac.name) else "False"
+    except Exception:
+        return "N/A"
 
 
 def register(sub: argparse._SubParsersAction) -> None:
@@ -245,3 +315,9 @@ def register(sub: argparse._SubParsersAction) -> None:
     pau.add_argument("--date", type=str, required=True, help="日期 YYYY-MM-DD")
     pau.add_argument("--json", action="store_true", help="输出 JSON")
     pau.set_defaults(handler=_cmd_audit)
+
+    # ── info ──────────────────────────────────────────────────
+    pi = sub.add_parser("info", help="查看因子详细信息")
+    pi.add_argument("name", type=str, help="因子名称或别名")
+    pi.add_argument("--json", action="store_true", help="输出 JSON")
+    pi.set_defaults(handler=_cmd_info)

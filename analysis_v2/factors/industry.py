@@ -9,9 +9,15 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
+from typing import ClassVar
+
+import numpy as np
 import pandas as pd
 
-from .base import FactorBase, FactorRegistry
+from analysis_v2.data.abstract_data_source import DataSourceContext
+
+from .base import Factor, FactorRegistry
 
 # 申万一级行业分类 - 官方28个行业
 # 数据来源：jk2bt.data.market.industry_sw.SW_LEVEL1_CODES 或聚宽接口
@@ -45,6 +51,8 @@ SHENWAN_L1_INDUSTRIES: dict[str, str] = {
     "机械设备": "machinery",
     "环保": "environmental_protection",
 }
+
+_INDUSTRY_MIN_WIDE_COLS = 2
 
 
 # 证监会行业分类 → 申万一级行业分类映射
@@ -179,23 +187,28 @@ def compute_industry_factors(
     """
     if industry_data is None:
         if data_source is None:
-            raise ValueError("Must provide either industry_data or data_source")
+            _err = "Must provide either industry_data or data_source"
+            raise ValueError(_err)
         industry_data = data_source.get_industry_classification(symbols)
 
     if industry_data.empty:
         result_data = []
         for symbol in symbols:
             row = {"symbol": symbol}
-            for ind_name in SHENWAN_L1_INDUSTRIES:
-                row[SHENWAN_L1_INDUSTRIES[ind_name]] = 0
+            for col_key in SHENWAN_L1_INDUSTRIES.values():
+                row[col_key] = 0
             result_data.append(row)
         return pd.DataFrame(result_data)
 
     if "symbol" not in industry_data.columns or "industry" not in industry_data.columns:
-        if len(industry_data.columns) >= 2 and industry_data.columns[0] in (
-            "symbol",
-            "code",
-            "stock_code",
+        if (
+            len(industry_data.columns) >= _INDUSTRY_MIN_WIDE_COLS
+            and industry_data.columns[0]
+            in (
+                "symbol",
+                "code",
+                "stock_code",
+            )
         ):
             industry_data = industry_data.iloc[:, :2].copy()
             industry_data.columns = ["symbol", "industry"]
@@ -203,7 +216,11 @@ def compute_industry_factors(
             industry_data = pd.DataFrame({"symbol": symbols, "industry": "Unknown"})
 
     industry_map = dict(
-        zip(industry_data["symbol"].astype(str), industry_data["industry"])
+        zip(
+            industry_data["symbol"].astype(str),
+            industry_data["industry"],
+            strict=True,
+        )
     )
 
     result_data = []
@@ -228,7 +245,27 @@ def get_industry_factor_names() -> list[str]:
     return list(SHENWAN_L1_INDUSTRIES.values())
 
 
-class IndustryDummyFactor(FactorBase):
+@lru_cache(maxsize=128)
+def _industry_symbol_raw_map(
+    symbols_key: tuple[str, ...],
+) -> tuple[tuple[str, str], ...]:
+    """按 symbol 元组缓存行业原始分类（tuple 便于 lru_cache）。"""
+    ds = DataSourceContext.get_data_source()
+    out = dict.fromkeys(symbols_key, "Unknown")
+    df = ds.get_industry_classification(list(symbols_key))
+    if df is not None and not df.empty:
+        if "symbol" in df.columns and "industry" in df.columns:
+            for _, row in df.iterrows():
+                out[str(row["symbol"])] = str(row.get("industry", "Unknown"))
+        elif len(df.columns) >= _INDUSTRY_MIN_WIDE_COLS:
+            tmp = df.iloc[:, :2].copy()
+            tmp.columns = ["symbol", "industry"]
+            for _, row in tmp.iterrows():
+                out[str(row["symbol"])] = str(row["industry"])
+    return tuple(sorted(out.items()))
+
+
+class IndustryDummyFactor(Factor):
     """
     申万一级行业虚拟变量因子基类
 
@@ -236,8 +273,11 @@ class IndustryDummyFactor(FactorBase):
     """
 
     industry_name: str = ""
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {
+        "industry_data": ("industry", "industry_name", "sw_l1"),
+    }
     detail = (
-        "数据来源：get_industry_classification（行业分类接口）\n"
+        "数据来源：industry data cube（行业分类立方体）或 get_industry_classification\n"
         "构造/计算方法：\n1. 获取股票的申万一级行业分类\n"
         "2. 若与目标行业匹配则值为1，否则为0\n"
         "公式：industry_dummy = 1 if stock_industry == target_industry else 0\n"
@@ -251,11 +291,32 @@ class IndustryDummyFactor(FactorBase):
     category = "industry"
     description = "行业虚拟变量因子"
 
+    def evaluate(self, ctx):
+        syms = np.asarray(ctx.group_labels, dtype=object)
+        if syms.size == 0:
+            return np.array([], dtype=np.float32)
+
+        cube_industry = ctx.get("industry_data")
+        if cube_industry is not None and len(cube_industry) == len(syms):
+            return (
+                (np.asarray(cube_industry) == self.industry_name).astype(np.float32)
+            )
+
+        uniq = tuple(sorted({str(s) for s in syms}))
+        raw_map = dict(_industry_symbol_raw_map(uniq))
+        target = self.industry_name
+        vnorm = np.fromiter(
+            (normalize_industry_name(raw_map.get(str(s), "Unknown")) for s in syms),
+            dtype=object,
+            count=len(syms),
+        )
+        return (vnorm == target).astype(np.float32)
+
     def compute(
         self,
         symbol: str,
         end_date: str | None = None,
-        **kwargs,
+        **kwargs,  # noqa: ARG002
     ) -> pd.Series:
         """
         返回 1 如果股票属于该行业，0 否则
@@ -277,7 +338,7 @@ class IndustryDummyFactor(FactorBase):
         self,
         symbols: list[str],
         end_date: str | None = None,
-        **kwargs,
+        **kwargs,  # noqa: ARG002
     ) -> pd.DataFrame:
         """
         批量计算行业虚拟变量
@@ -294,7 +355,7 @@ class IndustryDummyFactor(FactorBase):
                 "symbol" not in industry_data.columns
                 or "industry" not in industry_data.columns
             ):
-                if len(industry_data.columns) >= 2:
+                if len(industry_data.columns) >= _INDUSTRY_MIN_WIDE_COLS:
                     industry_data = industry_data.iloc[:, :2].copy()
                     industry_data.columns = ["symbol", "industry"]
                 else:
@@ -303,7 +364,11 @@ class IndustryDummyFactor(FactorBase):
                     )
 
             industry_map = dict(
-                zip(industry_data["symbol"].astype(str), industry_data["industry"])
+                zip(
+                    industry_data["symbol"].astype(str),
+                    industry_data["industry"],
+                    strict=True,
+                )
             )
 
             result = {}
@@ -331,7 +396,10 @@ def _make_industry_class(
         {
             "industry_name": industry_name,
             "category": "industry",
-            "description": f"申万一级行业因子: {industry_name} (1=属于该行业, 0=不属于)",
+            "description": (
+                f"申万一级行业因子: {industry_name} "
+                f"(1=属于该行业, 0=不属于)"
+            ),
             "detail": (
                 "数据来源：get_industry_classification（行业分类接口）\n"
                 "构造/计算方法：\n1. 获取股票的申万一级行业分类\n"
