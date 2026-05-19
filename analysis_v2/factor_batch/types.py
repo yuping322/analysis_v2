@@ -38,6 +38,7 @@ class BatchConfig:
     postprocess: dict | None = None  # {"winsorize": True, "neutralize": True, ...}
     retries: int = DEFAULT_RETRIES  # 每日失败重试
     exclude_categories: tuple[str, ...] = DEFAULT_EXCLUDE_CATEGORIES  # 默认排除的类别
+    exclude_factors: list[str] | None = None  # 要排除的具体因子名列表
     isolate: bool = DEFAULT_ISOLATE  # 子进程隔离模式（防内存泄漏）
     background: bool = DEFAULT_BACKGROUND  # 后台运行
 

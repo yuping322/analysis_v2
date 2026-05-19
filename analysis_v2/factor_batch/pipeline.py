@@ -279,15 +279,16 @@ def _filter_valid_symbols(symbols: list[str], data_dir: str) -> list[str]:
 
     con = duckdb.connect(":memory:")
     try:
+        symbol_list_lower = ", ".join(repr(s.lower()) for s in symbols)
         result = con.execute(
             f"""
-            SELECT DISTINCT symbol
+            SELECT DISTINCT LOWER(symbol) as symbol
             FROM read_parquet({data_dir + "/**/data.parquet"!r}, union_by_name=true, hive_partitioning=true)
-            WHERE symbol IN ({", ".join(repr(s) for s in symbols)})
+            WHERE LOWER(symbol) IN ({symbol_list_lower})
             """
         ).fetchall()
         valid = {str(row[0]) for row in result}
-        return [s for s in symbols if s in valid]
+        return [s for s in symbols if s.lower() in valid]
     except Exception:
         return symbols
     finally:
@@ -330,6 +331,14 @@ def _resolve_factors(config: BatchConfig) -> list[str]:
     if config.categories:
         cat_set = set(config.categories)
         factors = [f for f in factors if _get_category(f) in cat_set]
+
+    # 排除指定的慢因子
+    if config.exclude_factors:
+        skip = set(config.exclude_factors)
+        before = len(factors)
+        factors = [f for f in factors if f not in skip]
+        if len(factors) < before:
+            logger.info("Excluded %d slow factors: %s", before - len(factors), sorted(skip)[:10])
 
     return factors
 
@@ -492,11 +501,11 @@ def _load_ohlcv(
 
     con = duckdb.connect(":memory:")
     try:
-        symbol_list = ", ".join(repr(s) for s in symbols)
+        symbol_list_lower = ", ".join(repr(s.lower()) for s in symbols)
         query = f"""
-            SELECT date, symbol, open, high, low, close, volume, amount
+            SELECT date, symbol, open, high, low, close, amount, volume
             FROM read_parquet({data_dir + "/*/data.parquet"!r}, union_by_name=true, hive_partitioning=true)
-            WHERE symbol IN ({symbol_list})
+            WHERE LOWER(symbol) IN ({symbol_list_lower})
               AND date BETWEEN '{start}' AND '{end}'
             ORDER BY symbol, date
         """
