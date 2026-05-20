@@ -23,10 +23,18 @@ from .base import FactorBase, FactorRegistry
 
 def ts_rank(series: pd.Series, window: int) -> pd.Series:
     """Rolling rank of the last value within the window, normalized to [0,1]."""
-    return series.rolling(window).apply(
-        lambda x: pd.Series(x).rank().iloc[-1] / len(x) if len(x) > 0 else np.nan,
-        raw=False,
-    )
+    values = np.asarray(series.values, dtype=np.float64)
+    n = len(values)
+    if n < window:
+        return pd.Series(np.full(n, np.nan), index=series.index)
+    result = np.full(n, np.nan, dtype=np.float64)
+    for i in range(window - 1, n):
+        w = values[i - window + 1 : i + 1]
+        valid = ~np.isnan(w)
+        nv = np.sum(valid)
+        if nv > 0:
+            result[i] = np.sum(w[valid] < w[-1]) / nv
+    return pd.Series(result, index=series.index)
 
 
 def ts_sum(series: pd.Series, window: int) -> pd.Series:
@@ -56,28 +64,34 @@ def ts_min(series: pd.Series, window: int) -> pd.Series:
 
 def ts_argmax(series: pd.Series, window: int) -> pd.Series:
     """Rolling index of max value (0-based within window), NaN-safe."""
-
-    def _argmax_safe(x):
-        valid = ~np.isnan(x)
-        if not valid.any():
-            return np.nan
-        valid_idx = np.where(valid)[0]
-        return valid_idx[np.argmax(x[valid])]
-
-    return series.rolling(window).apply(_argmax_safe, raw=True)
+    values = np.asarray(series.values, dtype=np.float64)
+    n = len(values)
+    if n < window:
+        return pd.Series(np.full(n, np.nan), index=series.index)
+    result = np.full(n, np.nan, dtype=np.float64)
+    for i in range(window - 1, n):
+        w = values[i - window + 1 : i + 1]
+        valid = ~np.isnan(w)
+        nv = np.sum(valid)
+        if nv > 0:
+            result[i] = np.where(valid)[0][np.argmax(w[valid])]
+    return pd.Series(result, index=series.index)
 
 
 def ts_argmin(series: pd.Series, window: int) -> pd.Series:
     """Rolling index of min value (0-based within window), NaN-safe."""
-
-    def _argmin_safe(x):
-        valid = ~np.isnan(x)
-        if not valid.any():
-            return np.nan
-        valid_idx = np.where(valid)[0]
-        return valid_idx[np.argmin(x[valid])]
-
-    return series.rolling(window).apply(_argmin_safe, raw=True)
+    values = np.asarray(series.values, dtype=np.float64)
+    n = len(values)
+    if n < window:
+        return pd.Series(np.full(n, np.nan), index=series.index)
+    result = np.full(n, np.nan, dtype=np.float64)
+    for i in range(window - 1, n):
+        w = values[i - window + 1 : i + 1]
+        valid = ~np.isnan(w)
+        nv = np.sum(valid)
+        if nv > 0:
+            result[i] = np.where(valid)[0][np.argmin(w[valid])]
+    return pd.Series(result, index=series.index)
 
 
 def ts_sma(series: pd.Series, window: int, weight: int = 1) -> pd.Series:
@@ -177,9 +191,19 @@ def _ternary(
 
 def decay_linear(series: pd.Series, window: int) -> pd.Series:
     """Weighted moving average with linearly decaying weights."""
-    weights = np.arange(1, window + 1, dtype=float)
-    weights = weights / weights.sum()
-    return series.rolling(window).apply(lambda x: np.dot(x, weights), raw=True)
+    values = np.asarray(series.values, dtype=np.float64)
+    n = len(values)
+    if n < window:
+        return pd.Series(np.full(n, np.nan), index=series.index)
+    weights = np.arange(1, window + 1, dtype=np.float64)
+    weights = weights / np.sum(weights)
+    result = np.full(n, np.nan, dtype=np.float64)
+    for i in range(window - 1, n):
+        w = values[i - window + 1 : i + 1]
+        if np.any(np.isnan(w)):
+            continue
+        result[i] = np.dot(w, weights)
+    return pd.Series(result, index=series.index)
 
 
 # =====================================================================

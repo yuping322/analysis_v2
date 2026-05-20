@@ -399,6 +399,84 @@ if _NUMBA_AVAILABLE:
         return result
 
     @njit(cache=True)
+    def _rolling_argmax(values, gids, ng, w):
+        """Group-aware rolling argmax (0 = most recent, w-1 = oldest)."""
+        n = len(values)
+        result = np.full(n, np.nan)
+        g_start = 0
+        for g in range(ng):
+            g_end = n if g == ng - 1 else g_start + 1
+            while g_end < n and gids[g_end] == g:
+                g_end += 1
+            for i in range(g_start, g_end):
+                if i - g_start < w - 1:
+                    continue
+                left = i - w + 1
+                max_idx = 0
+                max_val = values[left]
+                for j in range(left + 1, i + 1):
+                    if not np.isnan(values[j]) and (np.isnan(max_val) or values[j] > max_val):
+                        max_val = values[j]
+                        max_idx = j - left
+                if not np.isnan(max_val):
+                    result[i] = float(w - 1 - max_idx)
+            g_start = g_end
+        return result
+
+    @njit(cache=True)
+    def _rolling_argmin(values, gids, ng, w):
+        """Group-aware rolling argmin (0 = most recent, w-1 = oldest)."""
+        n = len(values)
+        result = np.full(n, np.nan)
+        g_start = 0
+        for g in range(ng):
+            g_end = n if g == ng - 1 else g_start + 1
+            while g_end < n and gids[g_end] == g:
+                g_end += 1
+            for i in range(g_start, g_end):
+                if i - g_start < w - 1:
+                    continue
+                left = i - w + 1
+                min_idx = 0
+                min_val = values[left]
+                for j in range(left + 1, i + 1):
+                    if not np.isnan(values[j]) and (np.isnan(min_val) or values[j] < min_val):
+                        min_val = values[j]
+                        min_idx = j - left
+                if not np.isnan(min_val):
+                    result[i] = float(w - 1 - min_idx)
+            g_start = g_end
+        return result
+
+    @njit(cache=True)
+    def _rolling_slope(values, gids, ng, w, minp):
+        """Group-aware rolling slope (linear regression via least squares)."""
+        n = len(values)
+        result = np.full(n, np.nan)
+        g_start = 0
+        for g in range(ng):
+            g_end = n if g == ng - 1 else g_start + 1
+            while g_end < n and gids[g_end] == g:
+                g_end += 1
+            x_vals = np.arange(w, dtype=np.float64)
+            x_mean = (w - 1) / 2.0
+            x_var = (w * w - 1) / 12.0
+            for i in range(g_start, g_end):
+                if i - g_start < w - 1:
+                    continue
+                left = i - w + 1
+                cnt = 0
+                s_xy = 0.0
+                for j in range(left, i + 1):
+                    if not np.isnan(values[j]):
+                        s_xy += (x_vals[j - left] - x_mean) * values[j]
+                        cnt += 1
+                if cnt >= minp and x_var > 0:
+                    result[i] = s_xy / (cnt * x_var)
+            g_start = g_end
+        return result
+
+    @njit(cache=True)
     def _rolling_rsi(values, gids, ng, w, minp):
         """Group-aware RSI. Matches pandas: diff → clip → rolling_mean."""
         n = len(values)
@@ -652,6 +730,30 @@ if _NUMBA_AVAILABLE:
             index=values.index if isinstance(values, pd.Series) else None,
         )
 
+    def rolling_argmax(values, group_labels, window) -> pd.Series:
+        v = _to_float64(values)
+        g, ng = _get_group_ids(group_labels)
+        return pd.Series(
+            _rolling_argmax(v, g, ng, window),
+            index=values.index if isinstance(values, pd.Series) else None,
+        )
+
+    def rolling_argmin(values, group_labels, window) -> pd.Series:
+        v = _to_float64(values)
+        g, ng = _get_group_ids(group_labels)
+        return pd.Series(
+            _rolling_argmin(v, g, ng, window),
+            index=values.index if isinstance(values, pd.Series) else None,
+        )
+
+    def rolling_slope(values, group_labels, window, min_periods=1) -> pd.Series:
+        v = _to_float64(values)
+        g, ng = _get_group_ids(group_labels)
+        return pd.Series(
+            _rolling_slope(v, g, ng, window, min_periods),
+            index=values.index if isinstance(values, pd.Series) else None,
+        )
+
     def rolling_rsi(values, group_labels, window, min_periods=None) -> pd.Series:
         if min_periods is None:
             min_periods = max(1, window // 2)
@@ -807,6 +909,39 @@ else:
             result.values,
             index=values.index if isinstance(values, pd.Series) else None,
         )
+
+    def rolling_argmax(values, group_labels, window) -> pd.Series:
+        v = np.asarray(values)
+        g = np.asarray(group_labels)
+        df = pd.DataFrame({"_v": v, "_g": g})
+        def _argmax_series(x, w=window):
+            return x.rolling(w, min_periods=w).apply(
+                lambda y: float(w - 1 - np.argmax(y)) if np.all(np.isfinite(y)) else np.nan,
+                raw=True,
+            )
+        return df.groupby("_g")["_v"].transform(_argmax_series)
+
+    def rolling_argmin(values, group_labels, window) -> pd.Series:
+        v = np.asarray(values)
+        g = np.asarray(group_labels)
+        df = pd.DataFrame({"_v": v, "_g": g})
+        def _argmin_series(x, w=window):
+            return x.rolling(w, min_periods=w).apply(
+                lambda y: float(w - 1 - np.argmin(y)) if np.all(np.isfinite(y)) else np.nan,
+                raw=True,
+            )
+        return df.groupby("_g")["_v"].transform(_argmin_series)
+
+    def rolling_slope(values, group_labels, window, min_periods=1) -> pd.Series:
+        v = np.asarray(values)
+        g = np.asarray(group_labels)
+        df = pd.DataFrame({"_v": v, "_g": g})
+        def _slope_series(x, w=window, mp=min_periods):
+            return x.rolling(w, min_periods=mp).apply(
+                lambda y: np.polyfit(range(len(y)), y, 1)[0] if len(y) >= 2 else np.nan,
+                raw=True,
+            )
+        return df.groupby("_g")["_v"].transform(_slope_series)
 
     def _rsi_series(x, w, mp):
         d = x.diff()

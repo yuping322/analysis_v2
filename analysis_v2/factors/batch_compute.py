@@ -787,30 +787,19 @@ def compute_zscore(df: pd.DataFrame, window: int = 18) -> pd.DataFrame:
 
 
 def compute_aroon(df: pd.DataFrame, window: int = 25) -> pd.DataFrame:
-    """计算Aroon指标"""
+    """计算Aroon指标（使用 numba group-rolling 加速）。"""
     result = df[["date", "symbol"]].copy()
     if df.empty:
         result[f"aroon_up_{window}"] = pd.Series(dtype=float)
         result[f"aroon_down_{window}"] = pd.Series(dtype=float)
         return result
-    grouped = df.groupby("symbol")
 
-    def _group(g):
-        w = window
-        up = w - g["high"].rolling(w).apply(lambda x: (w - 1) - np.argmax(x), raw=True)
-        down = w - g["low"].rolling(w).apply(lambda x: (w - 1) - np.argmin(x), raw=True)
-        return pd.DataFrame(
-            {
-                f"aroon_up_{w}": up / w * 100,
-                f"aroon_down_{w}": down / w * 100,
-            }
-        )
+    from analysis_v2.factor_batch._group_rolling import rolling_argmax, rolling_argmin
 
-    aroon_df = _apply_per_symbol(grouped, _group)
-    result[f"aroon_up_{window}"] = aroon_df[f"aroon_up_{window}"].reindex(result.index)
-    result[f"aroon_down_{window}"] = aroon_df[f"aroon_down_{window}"].reindex(
-        result.index
-    )
+    up = window - rolling_argmax(df["high"].values, df["symbol"].values, window)
+    down = window - rolling_argmin(df["low"].values, df["symbol"].values, window)
+    result[f"aroon_up_{window}"] = pd.Series(up.values / window * 100, index=df.index)
+    result[f"aroon_down_{window}"] = pd.Series(down.values / window * 100, index=df.index)
     return result
 
 

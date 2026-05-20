@@ -27,7 +27,11 @@ import pandas as pd
 from . import config as _cfg
 from .batch_engine import compute_batch_factors
 from .config import classify_factors
-from .duckdb_parquet import get_shared_connection, query_distinct_symbols, query_long_ohlcv
+from .duckdb_parquet import (
+    get_shared_connection,
+    query_distinct_symbols,
+    query_long_ohlcv,
+)
 from .data_normalize import normalize_ohlcv, normalize_output, resolve_trading_dates
 from .types import BatchConfig, BatchResult
 
@@ -1499,18 +1503,22 @@ def _phase3_raw_and_expr(
         )
 
     if exprs:
-        for date in dates:
-            resolved = _resolve_trading_day(date)
-            if resolved != date:
-                logger.info("Phase 3: %s resolved to %s", date, resolved)
-            try:
-                _evaluate_expressions(
-                    resolved, config.symbols, exprs, output_dir, result
-                )
-                result.factors_expr += len(exprs)
-            except API_EXCEPTIONS as e:
-                logger.warning("Expression eval failed for %s: %s", resolved, e)
-                result.errors.append(f"[Phase 3] expr {resolved}: {e}")
+        try:
+            _evaluate_expressions_panel(config, dates, exprs, result, output_dir)
+        except API_EXCEPTIONS as e:
+            logger.warning("Panel expression eval failed, falling back: %s", e)
+            for date in dates:
+                resolved = _resolve_trading_day(date)
+                if resolved != date:
+                    logger.info("Phase 3: %s resolved to %s", date, resolved)
+                try:
+                    _evaluate_expressions(
+                        resolved, config.symbols, exprs, output_dir, result
+                    )
+                    result.factors_expr += len(exprs)
+                except API_EXCEPTIONS as e2:
+                    logger.warning("Expression eval failed for %s: %s", resolved, e2)
+                    result.errors.append(f"[Phase 3] expr {resolved}: {e2}")
 
 
 def _get_expr_factors(config: BatchConfig) -> list[Any]:
@@ -1609,7 +1617,6 @@ def _evaluate_expressions(
     """
     from ..factors import FactorRegistry
 
-    # 拓扑排序以确保依赖顺序
     sorted_exprs = _topological_sort_exprs(expr_factors)
 
     for expr_factor in sorted_exprs:
@@ -1620,7 +1627,6 @@ def _evaluate_expressions(
                 end_date=date,
             )
             if result_df is not None and not result_df.empty:
-                # 写入表达式因子到对应的文件组
                 cat = getattr(expr_factor, "category", None)
                 fg = (
                     _cfg.CATEGORY_TO_FILE_GROUP.get(cat, "factors")
@@ -1636,6 +1642,62 @@ def _evaluate_expressions(
             logger.debug(
                 "Expression factor %s failed for %s: %s", expr_factor.name, date, e
             )
+
+
+def _evaluate_expressions_panel(
+    config: BatchConfig,
+    dates: list[str],
+    expr_factors: list[Any],
+    result: BatchResult,
+    output_dir: str,
+) -> None:
+    """使用 ExprEvaluator 面板级求值表达式因子（替代逐日期逐 symbol 调用）。"""
+    try:
+        from .expr_evaluator import ExprEvaluator
+        from .panel_store import PanelStore
+    except ImportError:
+        logger.debug("ExprEvaluator not available, falling back to per-date eval")
+        for date in dates:
+            _evaluate_expressions(date, config.symbols, expr_factors, output_dir, result)
+        return
+
+    data_dir = str(config.data_dir or _cfg.DEFAULT_DATA_DIR)
+    panel = PanelStore(
+        symbols=config.symbols,
+        start=dates[0],
+        end=dates[-1],
+        fields={"ohlcv"},
+        adjust=config.adjust,
+    )
+    if panel.ohlcv.empty:
+        logger.warning("PanelStore returned empty OHLCV for expression eval")
+        return
+
+    evaluator = ExprEvaluator(panel.ohlcv)
+    sorted_exprs = _topological_sort_exprs(expr_factors)
+
+    for expr_factor in sorted_exprs:
+        expr = getattr(expr_factor, "expression", None) or ""
+        if not expr:
+            continue
+        try:
+            series = evaluator.evaluate(expr)
+            if series is None:
+                continue
+            df = series.reset_index()
+            df.columns = ["date", "symbol", expr_factor.name] if df.shape[1] == 3 else ["date", "symbol", expr_factor.name]
+            for date in dates:
+                day_df = df[df["date"] == pd.Timestamp(date)]
+                if day_df.empty:
+                    continue
+                cat = getattr(expr_factor, "category", None)
+                fg = _cfg.CATEGORY_TO_FILE_GROUP.get(cat, "factors") if cat else "factors"
+                _write_factors(
+                    day_df, date, fg, force=False, result=result, output_dir=output_dir
+                )
+            result.factors_expr += 1
+        except Exception:
+            logger.debug("Panel expr eval failed: %s", expr, exc_info=True)
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -1747,65 +1809,45 @@ def _phase4_normalize_write(
 
     for i, date in enumerate(dates):
         t_date = time.time()
-        date_dir = os.path.join(output_dir, date[:4], date)
-        if not os.path.isdir(date_dir):
+        category_dirs = sorted(glob.glob(os.path.join(output_dir, "*", date[:4], date)))
+        if not category_dirs:
             logger.info("Phase 4: %s skipped (no dir) [%d/%d]", date, i + 1, len(dates))
             continue
 
-        files = glob.glob(os.path.join(date_dir, "*.parquet"))
         file_count = 0
-        for parquet_file in files:
-            try:
-                df = pd.read_parquet(parquet_file)
-                if "date" not in df.columns or "symbol" not in df.columns:
-                    continue
-                normalized = normalize_output(df)
-
-                # 别名消歧：将大小写/分隔符变体归并为同一列
-                factor_cols = [
-                    c for c in normalized.columns if c not in ("date", "symbol")
-                ]
-                seen_keys: set = set()
-                dedup_cols: list[str] = ["date", "symbol"]
-                for c in sorted(factor_cols):
-                    key = c.lower().replace("_", "")
-                    if key in seen_keys:
-                        continue
-                    seen_keys.add(key)
-                    dedup_cols.append(c)
-                if len(dedup_cols) < len(normalized.columns):
-                    normalized = normalized.loc[:, dedup_cols]
-                    logger.debug(
-                        "[%s] Deduplicated %d alias columns",
-                        date,
-                        len(normalized.columns) - len(dedup_cols),
-                    )
-
-                # 零 IO NaN 检测：通过 parquet stats 检查输出是否仍有全 NaN 列
+        all_cols: dict[str, pd.Series] = {}
+        for cat_dir in category_dirs:
+            for col_file in sorted(glob.glob(os.path.join(cat_dir, "*.parquet"))):
                 try:
-                    normalized.to_parquet(parquet_file, index=False)
-                    nan_cols = _detect_nan_columns(
-                        date,
-                        parquet_file,
-                        {c for c in normalized.columns if c not in ("date", "symbol")},
-                    )
-                    if nan_cols:
-                        logger.warning(
-                            "[%s] %d all-NaN columns remain after compute: %s",
-                            date,
-                            len(nan_cols),
-                            sorted(nan_cols)[:10],
-                        )
-                except API_EXCEPTIONS as e:
-                    logger.warning("Write failed for %s: %s", parquet_file, e)
+                    col_df = pd.read_parquet(col_file)
+                    if "date" not in col_df.columns or "symbol" not in col_df.columns:
+                        continue
+                    factor_cols = [c for c in col_df.columns if c not in ("date", "symbol")]
+                    for col in factor_cols:
+                        seen_key = col.lower().replace("_", "")
+                        if seen_key not in all_cols:
+                            all_cols[seen_key] = col_df[["date", "symbol", col]]
+                except API_EXCEPTIONS:
+                    continue
 
-                file_count += 1
-            except API_EXCEPTIONS as e:
-                logger.warning(
-                    "Phase 4: %s normalize failed for %s: %s", date, parquet_file, e
-                )
+        if not all_cols:
+            logger.info("Phase 4: %s empty after merge [%d/%d]", date, i + 1, len(dates))
+            continue
+
+        base = next(iter(all_cols.values()))[["date", "symbol"]].copy()
+        for seen_key, col_df in all_cols.items():
+            col_name = [c for c in col_df.columns if c not in ("date", "symbol")][0]
+            base = base.merge(col_df, on=["date", "symbol"], how="left")
+
+        base = normalize_output(base)
+        merged_file = os.path.join(output_dir, date[:4], date, "factors.parquet")
+        merged_dir = os.path.dirname(merged_file)
+        os.makedirs(merged_dir, exist_ok=True)
+        base.to_parquet(merged_file, index=False)
+
+        file_count = len(all_cols)
         logger.info(
-            "Phase 4: %s done (%d files, %.1fs) [%d/%d]",
+            "Phase 4: %s done (%d factor cols, %.1fs) [%d/%d]",
             date,
             file_count,
             time.time() - t_date,
@@ -2060,10 +2102,10 @@ def _write_factors_incremental(
     result: BatchResult | None,
     output_dir: str | None = None,
 ) -> None:
-    """写入因子，支持列级增量：已有列保留，只追加新列。
+    """写入因子，支持列级增量：每列独立 parquet，避免全表读改写。
 
-    用于 Phase 1 向量化计算，避免新增一个 batch 因子时必须 force=True
-    全部重写。
+    因子列各自存储为 {category}/{year}/{date}/{col_name}.parquet，
+    DuckDB 通过 read_parquet('*', union_by_name=true) 自动合并。
     """
     if output_dir is None:
         from ..core.config import FACTOR_CACHE_DIR
@@ -2071,56 +2113,31 @@ def _write_factors_incremental(
         output_dir = str(FACTOR_CACHE_DIR)
 
     year = date[:4]
-    date_dir = os.path.join(output_dir, year, date)
+    date_dir = os.path.join(output_dir, category, year, date)
     os.makedirs(date_dir, exist_ok=True)
 
-    file_name = (
-        f"factors_{category}.parquet" if category != "factors" else "factors.parquet"
-    )
-    file_path = os.path.join(date_dir, file_name)
+    if force:
+        import glob as _glob
+        for old in _glob.glob(os.path.join(date_dir, "*.parquet")):
+            try:
+                os.remove(old)
+            except OSError:
+                pass
 
-    lock = _get_write_lock(file_path)
-    with lock:
-        if force or not os.path.exists(file_path):
-            normalized = normalize_output(df)
-            normalized.to_parquet(file_path, index=False)
-            if result:
-                result.rows_written += len(normalized)
-            return
+    factor_cols = [c for c in df.columns if c not in ("date", "symbol")]
+    if not factor_cols:
+        return
 
-        import pyarrow.parquet as pq
+    dfn = normalize_output(df)
+    for col in factor_cols:
+        col_path = os.path.join(date_dir, f"{col}.parquet")
+        col_df = dfn[["date", "symbol", col]].dropna(subset=[col])
+        if col_df.empty:
+            continue
+        col_df.to_parquet(col_path, index=False)
 
-        try:
-            existing_cols = set(pq.ParquetFile(file_path).schema.names)
-        except API_EXCEPTIONS:
-            existing_cols = set()
-
-        existing_cols.discard("date")
-        existing_cols.discard("symbol")
-
-        new_cols = [
-            c
-            for c in df.columns
-            if c not in existing_cols and c not in ("date", "symbol")
-        ]
-        if not new_cols:
-            if result:
-                result.dates_skipped += 1
-            return
-
-        df_new = df[["date", "symbol"] + new_cols].copy()
-        existing_df = pd.read_parquet(file_path)
-
-        # 确保 date 列类型一致：pyarrow 可能将 str 日期推断为 datetime64
-        # 而 normalize_output 以 str 写入，合并前统一为 str
-        existing_df["date"] = existing_df["date"].astype(str)
-        df_new["date"] = df_new["date"].astype(str)
-
-        merged = existing_df.merge(df_new, on=["date", "symbol"], how="outer")
-        merged = normalize_output(merged)
-        merged.to_parquet(file_path, index=False)
-        if result:
-            result.rows_written += len(merged)
+    if result:
+        result.rows_written += len(dfn)
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -2136,78 +2153,38 @@ def _write_factors(
     result: BatchResult | None,
     output_dir: str | None = None,
 ) -> None:
-    """将因子 DataFrame 写入 parquet 文件。
-
-    Parameters
-    ----------
-    df : pd.DataFrame
-        归一化后的因子数据。
-    date : str
-        日期 "YYYY-MM-DD"。
-    category : str
-        文件组名 (如 "factors", "financial", "alpha")。
-    force : bool
-        是否覆盖已有文件。
-    result : BatchResult | None
-        用于累加写入统计。
-    output_dir : str | None
-        输出目录，默认 FACTOR_CACHE_DIR。
-    """
+    """将因子 DataFrame 写入每列独立 parquet（支持列级增量）。"""
     if output_dir is None:
         from ..core.config import FACTOR_CACHE_DIR
 
         output_dir = str(FACTOR_CACHE_DIR)
 
     year = date[:4]
-    date_dir = os.path.join(output_dir, year, date)
+    date_dir = os.path.join(output_dir, category, year, date)
     os.makedirs(date_dir, exist_ok=True)
 
-    # 输出文件名: factors_{category}.parquet, 但 batch 路径 A 保持 factors.parquet
-    file_name = (
-        f"factors_{category}.parquet" if category != "factors" else "factors.parquet"
-    )
-    file_path = os.path.join(date_dir, file_name)
+    if force:
+        import glob as _glob
+        for old in _glob.glob(os.path.join(date_dir, "*.parquet")):
+            try:
+                os.remove(old)
+            except OSError:
+                pass
 
-    lock = _get_write_lock(file_path)
-    with lock:
-        if force or not os.path.exists(file_path):
-            normalized = normalize_output(df)
-            normalized.to_parquet(file_path, index=False)
-            if result:
-                result.rows_written += len(normalized)
-            return
+    factor_cols = [c for c in df.columns if c not in ("date", "symbol")]
+    if not factor_cols:
+        return
 
-        import pyarrow.parquet as pq
+    dfn = normalize_output(df)
+    for col in factor_cols:
+        col_path = os.path.join(date_dir, f"{col}.parquet")
+        col_df = dfn[["date", "symbol", col]].dropna(subset=[col])
+        if col_df.empty:
+            continue
+        col_df.to_parquet(col_path, index=False)
 
-        try:
-            existing_cols = set(pq.ParquetFile(file_path).schema.names)
-        except API_EXCEPTIONS:
-            existing_cols = set()
-
-        existing_cols.discard("date")
-        existing_cols.discard("symbol")
-
-        new_cols = [
-            c
-            for c in df.columns
-            if c not in existing_cols and c not in ("date", "symbol")
-        ]
-        if not new_cols:
-            if result:
-                result.dates_skipped += 1
-            return
-
-        df_new = df[["date", "symbol"] + new_cols].copy()
-        existing_df = pd.read_parquet(file_path)
-
-        existing_df["date"] = existing_df["date"].astype(str)
-        df_new["date"] = df_new["date"].astype(str)
-
-        merged = existing_df.merge(df_new, on=["date", "symbol"], how="outer")
-        merged = normalize_output(merged)
-        merged.to_parquet(file_path, index=False)
-        if result:
-            result.rows_written += len(merged)
+    if result:
+        result.rows_written += len(dfn)
 
 
 def _phase6_backfill(dates: list[str], output_dir: str) -> None:

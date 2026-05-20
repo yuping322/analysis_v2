@@ -4,19 +4,19 @@
 
 from __future__ import annotations
 
-import ast
-import contextlib
-import contextvars
 import logging
 import os
 import threading
 import time
 from abc import ABC, abstractmethod
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
-from typing import TYPE_CHECKING, Any, ClassVar, TypeVar, overload
+from typing import Any
 
 import numpy as np
 import pandas as pd
+
+# 线程本地上下文：防止 nested ThreadPool （Phase 2 → FactorRegistry → FactorBase 三层嵌套）
+_in_batch_compute = threading.local()
 
 from analysis_v2.core.config import DEFAULT_COUNT
 
@@ -243,7 +243,9 @@ class FactorBase(ABC):
                     return pd.DataFrame()
                 symbols = sufficient
 
-        if serial:
+        # 防止 nested ThreadPool：已在 batch compute 中时退化为 serial
+        already_in_batch = getattr(_in_batch_compute, "active", False)
+        if serial or already_in_batch:
             for i, s in enumerate(symbols):
                 sym, result, err = _compute_one(s)
                 computed[sym] = result
@@ -1626,8 +1628,8 @@ class FactorRegistry:
                             {"factor": name, "symbol": "ALL", "error": str(e)}
                         )
 
-        n = len(names)
-        if n <= 4:
+        already_in_batch = getattr(_in_batch_compute, "active", False)
+        if already_in_batch or n <= 4:
             for name in names:
                 _comp(name)
         else:
@@ -1636,14 +1638,18 @@ class FactorRegistry:
                 as_completed,
             )
 
+            _in_batch_compute.active = True
             nw = min(n, 4, os.cpu_count() or 8)
-            with ThreadPoolExecutor(max_workers=nw) as ex:
-                fs = [
-                    ex.submit(contextvars.copy_context().run, _comp, name)
-                    for name in names
-                ]
-                for f in as_completed(fs):
-                    f.result()
+            try:
+                with ThreadPoolExecutor(max_workers=nw) as ex:
+                    fs = [
+                        ex.submit(contextvars.copy_context().run, _comp, name)
+                        for name in names
+                    ]
+                    for f in as_completed(fs):
+                        f.result()
+            finally:
+                _in_batch_compute.active = False
 
         if _timings:
             _timings.sort(key=lambda x: x[1], reverse=True)

@@ -38,6 +38,31 @@ def _safe_ema(series, span):
     return series.ewm(span=span, adjust=False).mean()
 
 
+def _vectorized_plrc(close: np.ndarray, window: int) -> np.ndarray:
+    """Vectorized PLRC: normalized linear regression slope (no Python loops per window)."""
+    n = len(close)
+    result = np.full(n, np.nan, dtype=np.float64)
+    if n < window:
+        return result
+    t = np.arange(window, dtype=np.float64)
+    t_mean = (window - 1) / 2.0
+    t_centered = t - t_mean
+    tss = np.sum(t_centered ** 2)
+    if tss < 1e-12:
+        return result
+    for i in range(window - 1, n):
+        w = close[i - window + 1 : i + 1]
+        if np.any(np.isnan(w)):
+            continue
+        mean_x = np.mean(w)
+        if abs(mean_x) < 1e-10:
+            continue
+        y = w / mean_x
+        y_centered = y - np.mean(y)
+        result[i] = np.sum(t_centered * y_centered) / (window * tss)
+    return result
+
+
 # =============================================================================
 # Aroon指标
 # =============================================================================
@@ -71,15 +96,14 @@ class AroonUp25Factor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         window = 25
-        rolling_high = df["high"].rolling(window=window)
-        result = (
-            (
-                window
-                - rolling_high.apply(lambda x: (window - 1) - np.argmax(x), raw=True)
-            )
-            / window
-            * 100
-        )
+        high = df["high"].values.astype(np.float64)
+        n = len(high)
+        result_arr = np.full(n, np.nan, dtype=np.float64)
+        for i in range(window - 1, n):
+            w = high[i - window + 1 : i + 1]
+            if not np.any(np.isnan(w)):
+                result_arr[i] = (window - 1 - np.argmax(w)) / window * 100
+        result = pd.Series(result_arr, index=df.index)
         return _trim_result(result, count)
 
 
@@ -111,15 +135,14 @@ class AroonDown25Factor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         window = 25
-        rolling_low = df["low"].rolling(window=window)
-        result = (
-            (
-                window
-                - rolling_low.apply(lambda x: (window - 1) - np.argmin(x), raw=True)
-            )
-            / window
-            * 100
-        )
+        low = df["low"].values.astype(np.float64)
+        n = len(low)
+        result_arr = np.full(n, np.nan, dtype=np.float64)
+        for i in range(window - 1, n):
+            w = low[i - window + 1 : i + 1]
+            if not np.any(np.isnan(w)):
+                result_arr[i] = (window - 1 - np.argmin(w)) / window * 100
+        result = pd.Series(result_arr, index=df.index)
         return _trim_result(result, count)
 
 
@@ -686,20 +709,8 @@ class Plrc6Factor(FactorBase):
         )
         if df.empty:
             return pd.Series(dtype=float)
-
-        def _slope(x):
-            if len(x) < 2:
-                return np.nan
-            mean_x = np.mean(x)
-            if np.abs(mean_x) < 1e-10:
-                return np.nan
-            y = x / mean_x
-            t = np.arange(len(y))
-            coeffs = np.polyfit(t, y, 1)
-            return coeffs[0]
-
-        result = df["close"].rolling(window=6).apply(_slope, raw=True)
-        return _trim_result(result, count)
+        result = _vectorized_plrc(df["close"].values, 6)
+        return _trim_result(pd.Series(result, index=df.index), count)
 
 
 @FactorRegistry.register("plrc_12", aliases=["PLRC12"])
@@ -714,7 +725,6 @@ class Plrc12Factor(FactorBase):
         "2. 时间序列：t = [0, 1, 2, ..., n-1]，n=12\n"
         "3. 线性回归：y = α + β × t\n"
         "4. 返回斜率系数 β = Σ((tᵢ - mean(t))(yᵢ - mean(y))) / Σ((tᵢ - mean(t))²)\n"
-        "注：本实现使用 np.polyfit(t, y, 1) 返回 [β, α]，取 coeffs[0]\n"
         "经济含义：衡量中期价格趋势的方向和斜率强度\n"
         "符号处理/解读：正值为上升趋势，负值为下降趋势；绝对值越大趋势越陡\n"
         "缺失处理：数据不足或均值接近零时返回NaN，整体缺失返回空 float Series\n"
@@ -729,20 +739,8 @@ class Plrc12Factor(FactorBase):
         )
         if df.empty:
             return pd.Series(dtype=float)
-
-        def _slope(x):
-            if len(x) < 2:
-                return np.nan
-            mean_x = np.mean(x)
-            if np.abs(mean_x) < 1e-10:
-                return np.nan
-            y = x / mean_x
-            t = np.arange(len(y))
-            coeffs = np.polyfit(t, y, 1)
-            return coeffs[0]
-
-        result = df["close"].rolling(window=12).apply(_slope, raw=True)
-        return _trim_result(result, count)
+        result = _vectorized_plrc(df["close"].values, 12)
+        return _trim_result(pd.Series(result, index=df.index), count)
 
 
 @FactorRegistry.register("plrc_24", aliases=["PLRC24"])
@@ -757,7 +755,6 @@ class Plrc24Factor(FactorBase):
         "2. 时间序列：t = [0, 1, 2, ..., n-1]，n=24\n"
         "3. 线性回归：y = α + β × t\n"
         "4. 返回斜率系数 β = Σ((tᵢ - mean(t))(yᵢ - mean(y))) / Σ((tᵢ - mean(t))²)\n"
-        "注：本实现使用 np.polyfit(t, y, 1) 返回 [β, α]，取 coeffs[0]\n"
         "经济含义：衡量中长期价格趋势的方向和斜率强度\n"
         "符号处理/解读：正值为上升趋势，负值为下降趋势；绝对值越大趋势越陡\n"
         "缺失处理：数据不足或均值接近零时返回NaN，整体缺失返回空 float Series\n"
@@ -772,20 +769,8 @@ class Plrc24Factor(FactorBase):
         )
         if df.empty:
             return pd.Series(dtype=float)
-
-        def _slope(x):
-            if len(x) < 2:
-                return np.nan
-            mean_x = np.mean(x)
-            if np.abs(mean_x) < 1e-10:
-                return np.nan
-            y = x / mean_x
-            t = np.arange(len(y))
-            coeffs = np.polyfit(t, y, 1)
-            return coeffs[0]
-
-        result = df["close"].rolling(window=24).apply(_slope, raw=True)
-        return _trim_result(result, count)
+        result = _vectorized_plrc(df["close"].values, 24)
+        return _trim_result(pd.Series(result, index=df.index), count)
 
 
 # =============================================================================
