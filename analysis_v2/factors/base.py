@@ -56,6 +56,10 @@ class FactorBase(ABC):
     # 0 表示不检查（默认）。设置此值可避免大量 symbol 空跑线程池的开销。
     min_data_count: int = 0
 
+    # 因子计算所需的额外回溯窗口（交易日数），用于 compute_batch 估算 count。
+    # 默认 252（1 年），大窗口因子（如 Barra momentum=504）应重写。
+    lookback_margin: int = 252
+
     # 统一错误处理策略: "strict" 严格模式, "tolerant" 容错模式(默认)
     error_policy: str = "strict"
 
@@ -84,6 +88,7 @@ class FactorBase(ABC):
     def compute_batch(
         self,
         symbols: list[str],
+        start_date: str | None = None,
         end_date: str | None = None,
         serial: bool = False,
         **kwargs,
@@ -98,20 +103,22 @@ class FactorBase(ABC):
 
         Args:
             symbols: 股票代码列表
+            start_date: 起始日期（可选）。传入后返回 [start_date, end_date] 区间的因子值
             end_date: 结束日期
             serial: True 时顺序执行（避免嵌套线程池 GIL 竞争）
-            **kwargs: 其他参数
+            **kwargs: 其他参数（如 count）
 
         Returns:
             因子值矩阵 (index=Date, columns=Symbols)
             如果因子返回 DataFrame（如 macd, kdj, boll, adx），会展开为多列
         """
-        start_date_str = kwargs.pop("start_date", None)
-        if start_date_str and "count" not in kwargs:
-            start = pd.Timestamp(start_date_str)
+        # 兼容旧调用方式（start_date 仍在 kwargs 中）
+        start_date = start_date or kwargs.pop("start_date", None)
+        if start_date and "count" not in kwargs:
+            start = pd.Timestamp(start_date)
             end = pd.Timestamp(end_date) if end_date else pd.Timestamp.now()
             estimated_trading_days = max(int((end - start).days * 0.7), 252)
-            kwargs["count"] = estimated_trading_days * 4
+            kwargs["count"] = estimated_trading_days + self.lookback_margin
 
         computed = {}
         errors = []

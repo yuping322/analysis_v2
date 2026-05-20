@@ -18,6 +18,10 @@ from analysis_v2.factor_batch.batch_engine import (
     _BatchCollector,
     compute_batch_factors,
 )
+from analysis_v2.factor_batch.batch_vector_engine import (
+    compute_gs_quant_factors,
+    get_engine_batch_groups,
+)
 from analysis_v2.factor_batch.config import (
     BATCH_CATEGORIES,
     CATEGORY_TO_FILE_GROUP,

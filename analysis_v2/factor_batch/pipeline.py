@@ -358,6 +358,31 @@ def _get_category(name: str) -> str | None:
         return None
 
 
+def _estimate_factor_window(factor) -> int:
+    """推断因子的最小数据窗口（交易日数）。
+
+    返回 0 表示快照类（走 get_financial/valuation），不需要 OHLCV lookback。
+    """
+    cat = getattr(factor, "category", "")
+
+    if cat in (
+        "financial", "quality", "growth", "valuation",
+        "industry", "macro", "events", "multi_factor",
+    ):
+        return 0
+
+    if cat == "barra":
+        name = getattr(factor, "name", "")
+        if "momentum" in name or "relative_strength" in name:
+            return 504 + 21
+        if "raw_beta" in name:
+            return 504
+        return 252
+
+    # 技术/情绪/资金流类：大多数 window <= 120，保守取 120
+    return 120
+
+
 def _check_unknown_categories(file_groups: dict[str, list[str]]) -> None:
     """检查是否有大量因子落入 'other' 文件组。"""
     other = file_groups.get("other", [])
@@ -549,13 +574,14 @@ def _phase2_individual(
     output_dir: str,
     processed_dates: set[str],
 ) -> None:
-    """路径 B：按文件组顺序，组内日期并发。
+    """路径 B：按文件组顺序，组内按 lookback 分组后日期分块批量计算。
 
-    每个文件组内部用 ThreadPoolExecutor 并发处理日期（或子进程隔离）。
     文件组之间顺序执行（组间无依赖，但避免同时加载过多数据源）。
+    每个文件组内：
+      1. 因子按 lookback window 分组（快照 / 小窗口 / 大窗口）
+      2. 每组一次 chunked compute 出多日面板
+      3. 统一 ffill 后按日期并发切片写入
     """
-    from ..factors import FactorRegistry
-
     for fg_name, fg_factors in file_groups.items():
         logger.info(
             "Phase 2: computing file group '%s' (%d factors, %d dates, %d workers)",
@@ -565,31 +591,15 @@ def _phase2_individual(
             config.workers,
         )
         fg_start = time.time()
-        fg_ok = 0
-        fg_fail = 0
 
-        with ThreadPoolExecutor(max_workers=config.workers) as ex:
-            if config.isolate:
-                submit_fn = _submit_isolated
-            else:
-                submit_fn = _submit_normal
-
-            futures = {}
-            for d in dates:
-                future = submit_fn(
-                    ex, config, fg_factors, fg_name, d, output_dir, result
-                )
-                futures[future] = d
-
-            for future in as_completed(futures):
-                date, status, err = future.result()
-                if status == "ok":
-                    fg_ok += 1
-                    processed_dates.add(date)
-                else:
-                    fg_fail += 1
-                    result.errors.append(f"[Phase 2] {fg_name} {date}: {err}")
-                    result.dates_failed += 1
+        if config.isolate:
+            fg_ok, fg_fail = _phase2_isolated_chunks(
+                config, fg_factors, fg_name, dates, result, output_dir, processed_dates
+            )
+        else:
+            fg_ok, fg_fail = _phase2_normal_chunks(
+                config, fg_factors, fg_name, dates, result, output_dir, processed_dates
+            )
 
         elapsed = time.time() - fg_start
         result.category_results.append(
@@ -601,14 +611,85 @@ def _phase2_individual(
                 "elapsed": round(elapsed, 1),
             }
         )
+
+
+def _phase2_normal_chunks(
+    config: BatchConfig,
+    fg_factors: list[str],
+    fg_name: str,
+    dates: list[str],
+    result: BatchResult,
+    output_dir: str,
+    processed_dates: set[str],
+) -> tuple[int, int]:
+    """正常模式：按 lookback 分组 → chunked compute → ffill → 切片写入。"""
+    sub_groups = _split_by_lookback(fg_factors)
+
+    all_res: dict[str, pd.DataFrame] = {}
+    for sub_key, sub_factors, max_window in sub_groups:
         logger.info(
-            "File group '%s' done: %d/%d ok, %d fail (%.1fs)",
-            fg_name,
-            fg_ok,
-            len(dates),
-            fg_fail,
-            elapsed,
+            "Phase 2: %s/%s (%d factors, window=%d) computing ...",
+            fg_name, sub_key, len(sub_factors), max_window,
         )
+        t0 = time.time()
+        sub_res = _chunked_compute(
+            sub_factors, config.symbols, dates, max_window, config,
+        )
+        all_res.update(sub_res)
+        logger.info(
+            "Phase 2: %s/%s done (%.1fs), %d factor panels",
+            fg_name, sub_key, time.time() - t0, len(sub_res),
+        )
+
+    # 多日面板统一 ffill
+    for name, panel in all_res.items():
+        if panel is not None and not panel.empty:
+            all_res[name] = panel.ffill()
+
+    # 按日期并发切片写入
+    ok, fail = _write_multi_date_slices(
+        all_res, fg_factors, fg_name, dates, config, result, output_dir,
+        processed_dates,
+    )
+    logger.info(
+        "File group '%s' done: %d/%d ok, %d fail",
+        fg_name, ok, ok + fail, fail,
+    )
+    return ok, fail
+
+
+def _phase2_isolated_chunks(
+    config: BatchConfig,
+    fg_factors: list[str],
+    fg_name: str,
+    dates: list[str],
+    result: BatchResult,
+    output_dir: str,
+    processed_dates: set[str],
+) -> tuple[int, int]:
+    """隔离模式：子进程隔离，沿用逐日期方式确保内存隔离。"""
+    import multiprocessing as _mp
+
+    ok, fail = 0, 0
+    with ThreadPoolExecutor(max_workers=config.workers) as ex:
+        futures = {}
+        for d in dates:
+            future = _submit_isolated(
+                ex, config, fg_factors, fg_name, d, output_dir, result,
+            )
+            futures[future] = d
+
+        for future in as_completed(futures):
+            date, status, err = future.result()
+            if status == "ok":
+                ok += 1
+                processed_dates.add(date)
+            else:
+                fail += 1
+                result.errors.append(f"[Phase 2] {fg_name} {date}: {err}")
+                result.dates_failed += 1
+
+    return ok, fail
 
 
 def _submit_normal(
@@ -757,6 +838,162 @@ def _submit_isolated(
     return future
 
 
+def _split_by_lookback(factors: list[str]) -> list[tuple[str, list[str], int]]:
+    """按因子 lookback window 分组，相同 window 级别的因子可共用一个 chunk 策略。
+
+    返回 [(group_key, factor_list, max_window), ...]
+    """
+    from ..factors import FactorRegistry
+
+    buckets: dict[str, tuple[list[str], int]] = {
+        "snapshot": ([], 0),
+        "window_120": ([], 120),
+        "window_504": ([], 504 + 21),
+    }
+
+    for fname in factors:
+        factor = FactorRegistry.get(fname)
+        if factor is None:
+            buckets["snapshot"][0].append(fname)
+            continue
+
+        window = _estimate_factor_window(factor)
+        if window == 0:
+            buckets["snapshot"][0].append(fname)
+        elif window <= 120:
+            buckets["window_120"][0].append(fname)
+        else:
+            buckets["window_504"][0].append(fname)
+
+    return [
+        (k, flist, w)
+        for k, (flist, w) in buckets.items()
+        if flist
+    ]
+
+
+def _chunked_compute(
+    factors: list[str],
+    symbols: list[str],
+    dates: list[str],
+    max_lookback: int,
+    config: BatchConfig,
+) -> dict[str, pd.DataFrame]:
+    """按日期 chunk 批量计算因子，返回多日面板。
+
+    max_lookback=0 时一次性全区间计算（快照类因子）。
+    """
+    from ..factors import FactorRegistry
+
+    if max_lookback == 0:
+        return FactorRegistry.compute_factors_batch(
+            factors, symbols,
+            end_date=dates[-1], start_date=dates[0],
+        )
+
+    chunk_size = max(60, max_lookback // 2)
+    results: dict[str, pd.DataFrame] = {}
+    chunk_start_idx = 0
+
+    while chunk_start_idx < len(dates):
+        chunk_end_idx = min(chunk_start_idx + chunk_size, len(dates))
+        chunk_dates = dates[chunk_start_idx:chunk_end_idx]
+
+        need_count = len(chunk_dates) + max_lookback + 60
+
+        chunk_res = FactorRegistry.compute_factors_batch(
+            factors, symbols,
+            end_date=chunk_dates[-1],
+            start_date=chunk_dates[0],
+            count=need_count,
+        )
+
+        # 验证覆盖：起始日期缺数据则扩展 count 重试
+        first_date = pd.Timestamp(chunk_dates[0])
+        for name, panel in chunk_res.items():
+            if panel is None or panel.empty:
+                continue
+            panel_first = panel.first_valid_index()
+            if panel_first is None:
+                continue
+            if pd.Timestamp(panel_first) > first_date:
+                gap_days = (pd.Timestamp(panel_first) - first_date).days
+                extra_count = need_count + int(gap_days * 1.5)
+                retry = FactorRegistry.compute_factors_batch(
+                    [name], symbols,
+                    end_date=chunk_dates[-1],
+                    start_date=chunk_dates[0],
+                    count=extra_count,
+                )
+                chunk_res[name] = retry.get(name, panel)
+
+        # 合并到总结果（只保留 chunk 区间内的日期）
+        chunk_start_str = chunk_dates[0]
+        for name, panel in chunk_res.items():
+            if panel is None or panel.empty:
+                continue
+            panel = panel.loc[panel.index >= chunk_start_str]
+            if name not in results:
+                results[name] = panel
+            else:
+                results[name] = pd.concat([results[name], panel])
+
+        chunk_start_idx = chunk_end_idx
+
+    return results
+
+
+def _write_multi_date_slices(
+    all_res: dict[str, pd.DataFrame],
+    factors: list[str],
+    fg_name: str,
+    dates: list[str],
+    config: BatchConfig,
+    result: BatchResult,
+    output_dir: str,
+    processed_dates: set[str],
+) -> tuple[int, int]:
+    """从多日面板按日期切片，并发写入 parquet。"""
+    ok, fail = 0, 0
+    workers = min(config.workers or 4, 8)
+
+    def _slice_one_date(date: str):
+        factors_to_compute = _filter_existing_factors(
+            factors, date, fg_name, output_dir
+        )
+        if not factors_to_compute:
+            logger.info("Phase 2: %s %s skipped (all exist)", fg_name, date)
+            return date, "ok", None
+
+        filtered_res = {
+            n: p for n, p in all_res.items()
+            if n in factors_to_compute and p is not None and not p.empty
+        }
+        if not filtered_res:
+            return date, "ok", None
+
+        merged = _extract_date_from_panels(filtered_res, str(date), config.symbols)
+        if merged.empty:
+            return date, "ok", None
+
+        _write_factors(merged, date, fg_name, config.force, result, output_dir)
+        return date, "ok", None
+
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        futures = {ex.submit(_slice_one_date, d): d for d in dates}
+        for future in as_completed(futures):
+            date, status, err = future.result()
+            if status == "ok":
+                ok += 1
+                processed_dates.add(date)
+            else:
+                fail += 1
+                result.errors.append(f"[Phase 2] {fg_name} {date}: {err}")
+                result.dates_failed += 1
+
+    return ok, fail
+
+
 def _is_backfill_category(factor_name: str) -> bool:
     """判断因子是否属于慢变回填分类（季报/年报驱动型）。"""
     from ..factors import FactorRegistry
@@ -812,6 +1049,45 @@ def _merge_results(
         result_df = frames[0]
         for f in frames[1:]:
             result_df = result_df.merge(f, on=["date", "symbol"], how="outer")
+    return result_df
+
+
+def _extract_date_from_panels(
+    results: dict[str, pd.DataFrame],
+    date_str: str,
+    symbols: list[str],
+) -> pd.DataFrame:
+    """从已 ffill 的多日面板提取单日期，merge 为长格式 DataFrame。
+
+    输入: {factor_name: DataFrame(index=Date, columns=Symbols)} (已 ffill)
+    输出: DataFrame(date, symbol, factor1, factor2, ...)
+    """
+    frames: list[pd.DataFrame] = []
+    for factor_name, panel in results.items():
+        if panel is None or panel.empty:
+            continue
+        idx_str = panel.index.astype(str)
+        if date_str in idx_str.values:
+            row = panel.loc[idx_str == date_str]
+        elif _is_backfill_category(factor_name):
+            row = pd.DataFrame(index=[date_str], columns=panel.columns)
+        else:
+            row = panel.iloc[-1:]
+        long_df = row.stack().reset_index()
+        long_df.columns = ["date", "symbol", factor_name]
+        long_df = long_df[long_df["symbol"].isin(symbols)]
+        frames.append(long_df)
+
+    if not frames:
+        if symbols:
+            return pd.DataFrame({"date": [date_str] * len(symbols), "symbol": symbols})
+        return pd.DataFrame()
+
+    if len(frames) == 1:
+        return frames[0]
+    result_df = frames[0]
+    for f in frames[1:]:
+        result_df = result_df.merge(f, on=["date", "symbol"], how="outer")
     return result_df
 
 
