@@ -423,7 +423,50 @@ def cum_over_avg_to_panel(
     return out
 
 
+def _raw_yoy_growth_to_panel(
+    dates_ns: np.ndarray,
+    symbols: np.ndarray,
+    values: np.ndarray,
+) -> np.ndarray:
+    """逐 symbol 从日频面板提取季频跳点，计算 raw YoY 比率 (val / val.shift(4))，ffill 回日频。"""
+    n = len(values)
+    out = np.full(n, np.nan, dtype=np.float64)
+    if n == 0:
+        return out
+
+    sym_obj = symbols.astype(object, copy=False)
+    dates_ord = pd.to_datetime(dates_ns)
+    uniq = pd.unique(sym_obj)
+
+    for sym in uniq:
+        m = sym_obj == sym
+        d_sub = dates_ord[m]
+        v_sub = np.asarray(values[m], dtype=np.float64)
+        ord_idx = np.argsort(pd.DatetimeIndex(d_sub).asi8)
+        ds = pd.DatetimeIndex(pd.DatetimeIndex(d_sub)[ord_idx])
+        vals = v_sub[ord_idx]
+        jmp = _float_jump_mask(vals)
+        dsp = ds.to_numpy()[jmp]
+        vjmp = vals[jmp]
+        if dsp.size < 5:  # need at least 5 quarters to shift by 4
+            continue
+        # raw ratio: current / 4-quarters-ago
+        ratio = vjmp[4:] / vjmp[:-4]
+        daily_series = pd.Series(
+            np.where(np.isfinite(ratio), ratio, np.nan),
+            index=pd.DatetimeIndex(dsp[4:]),
+        )
+        daily_series = daily_series.reindex(ds, method="ffill")
+        out[m] = np.where(
+            np.isfinite(daily_series.to_numpy()),
+            daily_series.to_numpy(),
+            np.nan,
+        )
+    return out
+
+
 __all__ = [
+    "_raw_yoy_growth_to_panel",
     "cum_over_avg_to_panel",
     "dual_column_fallback_ttm_to_panel",
     "dual_column_fallback_yoy_growth_to_panel",

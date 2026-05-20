@@ -152,6 +152,7 @@ from .api import CachedFactorAPI, CachedQueryBuilder, FactorAPI, FactorResult
 from .base import Factor, FactorBase, FactorRegistry
 from .context import DataContext
 from .factory import IndicatorFactor, create_factor, register_all_talib
+from .interface import ExpressionPanelFactor, FactorEngine, PanelFactor
 from .macro_base import MacroFactorBase
 from .pipeline import FactorPipeline, PostProcessStep
 from .preprocess import Preprocessor
@@ -160,14 +161,17 @@ __all__ = [
     "CachedFactorAPI",
     "CachedQueryBuilder",
     "DataContext",
+    "ExpressionPanelFactor",
     "Factor",
     "FactorAPI",
     "FactorBase",
+    "FactorEngine",
     "FactorPipeline",
     "FactorRegistry",
     "FactorResult",
     "IndicatorFactor",
     "MacroFactorBase",
+    "PanelFactor",
     "PostProcessStep",
     "Preprocessor",
     "create_factor",

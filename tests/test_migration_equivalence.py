@@ -14,6 +14,7 @@ from analysis_v2.factor_batch.data_cube import DataCubeRegistry
 from analysis_v2.factors import FactorRegistry
 from analysis_v2.factors.context import DataContext
 from analysis_v2.factors.migration_scope import (
+    EXCLUDED_CATEGORIES,
     FactorScopeEntry,
     iter_implemented_factors,
     iter_smoke_factors,
@@ -86,6 +87,8 @@ def _compute_vs_batch(
     return mx, n
 
 
+@pytest.mark.migration
+@pytest.mark.migration_ohlcv
 @pytest.mark.parametrize("entry", _l1_smoke_cases(), ids=lambda e: e.name)
 def test_l1_compute_matches_compute_batch_smoke(entry: FactorScopeEntry) -> None:
     """冒烟：单股与批量路径全序列（或行业标量）对齐。"""
@@ -96,6 +99,7 @@ def test_l1_compute_matches_compute_batch_smoke(entry: FactorScopeEntry) -> None
 
 
 @pytest.mark.slow
+@pytest.mark.migration
 @pytest.mark.parametrize("entry", _l1_full_cases(), ids=lambda e: e.name)
 def test_l1_compute_matches_compute_batch_full(entry: FactorScopeEntry) -> None:
     """全量已实现因子：compute vs compute_batch。"""
@@ -261,3 +265,90 @@ def test_valuation_compute_batch_prefers_registered_data_cube() -> None:
         assert out[sym].notna().any()
     finally:
         DataCubeRegistry.clear()
+
+
+# ── golden snapshot 对账 ──────────────────────────────────────────────
+
+
+def _golden_cases() -> list[str]:
+    """返回已存在 golden snapshot 的因子名。"""
+    import os
+
+    golden_dir = os.path.join(os.path.dirname(__file__), "golden")
+    if not os.path.isdir(golden_dir):
+        return []
+    names: list[str] = []
+    for f in sorted(os.listdir(golden_dir)):
+        if f.endswith(".npy"):
+            names.append(f[:-4])
+    return names
+
+
+@pytest.mark.slow
+@pytest.mark.migration
+@pytest.mark.parametrize("factor_name", _golden_cases())
+def test_golden_snapshot_matches_compute(factor_name: str) -> None:
+    """已生成 golden snapshot 的因子：当前 compute 输出与快照一致。"""
+    import os
+
+    golden_dir = os.path.join(os.path.dirname(__file__), "golden")
+    npy_path = os.path.join(golden_dir, f"{factor_name}.npy")
+    golden = np.load(npy_path)
+
+    entry = None
+    for e in iter_implemented_factors():
+        if e.name == factor_name:
+            entry = e
+            break
+    if entry is None or entry.skip_reason:
+        pytest.skip("factor excluded from implemented scope")
+
+    fac = FactorRegistry.get(factor_name)
+    mock = make_migration_mock_data_source(entry.input_tier, symbols=["000001.SZ"])
+    count = max(120, 280) if entry.input_tier == "gs_quant" else 100
+
+    with patch.object(DataSourceContext, "get_data_source", return_value=mock):
+        single = fac.compute("000001.SZ", end_date="2024-03-15", count=count)
+
+    values = single.dropna().to_numpy(dtype=np.float64)
+    min_len = min(len(values), len(golden))
+    diff = np.abs(values[:min_len] - golden[:min_len])
+    mx = float(np.max(diff))
+
+    assert mx < entry.threshold, (
+        f"{factor_name}: golden diff={mx:.2e} > thr={entry.threshold:.1e}"
+    )
+
+
+@pytest.mark.migration
+def test_golden_directory_has_snapshots() -> None:
+    """确保 golden/ 目录至少存在冒烟因子的快照。"""
+    import os
+
+    golden_dir = os.path.join(os.path.dirname(__file__), "golden")
+    if not os.path.isdir(golden_dir):
+        pytest.skip("golden/ directory not found (run generate_golden_snapshots.py first)")
+    npy_files = [f for f in os.listdir(golden_dir) if f.endswith(".npy")]
+    smoke_names = {e.name for e in iter_smoke_factors() if not e.skip_reason}
+    missing = smoke_names - set(f[:-4] for f in npy_files)
+    assert not missing, (
+        f"Missing golden snapshots for smoke factors: {missing}\n"
+        f"Run: python scripts/debug/generate_golden_snapshots.py --smoke"
+    )
+
+
+@pytest.mark.migration
+def test_excluded_categories_inventory() -> None:
+    """EXCLUDED_CATEGORIES 审计：确保死类别已清理且记录在案。"""
+    dead_categories = {
+        "style_quality", "style_growth", "news_sentiment", "qlib_alpha",
+        "alpha", "analyst", "commercial", "risk", "trend_efficiency",
+        "volume_extended",
+    }
+    remaining = {c for c in dead_categories if c in EXCLUDED_CATEGORIES}
+    assert not remaining, (
+        f"Dead categories still in EXCLUDED_CATEGORIES: {remaining}"
+    )
+    assert len(EXCLUDED_CATEGORIES) <= 20, (
+        f"EXCLUDED_CATEGORIES should be ≤ 20 (was {len(EXCLUDED_CATEGORIES)})"
+    )

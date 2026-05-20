@@ -27,19 +27,19 @@ InputTier = Literal[
 ]
 
 # §6.2 ❌ — 未纳入统一 evaluate 验收
+# 只保留仍有因子使用此 category 且未完成迁移的类目。
+# 已清理 10 个死类别（因子实际使用其他 category 名）：
+#   style_quality→quality, style_growth→growth, news_sentiment→sentiment,
+#   qlib_alpha→alpha101/alpha191, analyst→sentiment, commercial→financial 等,
+#   risk→risk_factors, trend_efficiency→technical, volume_extended→technical, alpha(无使用)
 EXCLUDED_CATEGORIES: frozenset[str] = frozenset(
     {
-        "style_quality",
-        "style_growth",
         "barra",
         "guosheng",
-        "signal",  # signal_factors moved to signals/ sub-package
+        "signal",
         "northbound",
         "news",
-        "news_sentiment",
         "qlib",
-        "qlib_alpha",
-        "alpha",
         "alpha101",
         "alpha191",
         "ai_gen",
@@ -47,13 +47,8 @@ EXCLUDED_CATEGORIES: frozenset[str] = frozenset(
         "compound",
         "expression",
         "intraday",
-        "analyst",
-        "commercial",
         "events",
         "custom",
-        "risk",
-        "trend_efficiency",
-        "volume_extended",
     }
 )
 

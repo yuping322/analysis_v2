@@ -19,7 +19,9 @@ from analysis_v2.core.fin_cache import (
 )
 from analysis_v2.core.utils import calc_ttm, safe_divide
 
-from .base import Factor, FactorBase, FactorRegistry
+from typing import ClassVar
+
+from .base import Factor, FactorRegistry
 from .compute_fallback_factor import ComputeFallbackFactor, PHASE1_ANCHOR_CLOSE
 from .context import DataContext
 from .financial_cube_bases import (

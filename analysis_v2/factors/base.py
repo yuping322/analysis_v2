@@ -13,6 +13,8 @@ from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_compl
 import ast
 from typing import TYPE_CHECKING, Any, TypeVar, overload
 
+import contextlib
+import contextvars
 import numpy as np
 import pandas as pd
 
@@ -1596,6 +1598,7 @@ class FactorRegistry:
         from analysis_v2.data.abstract_data_source import DataSourceContext
 
         _main_ds = DataSourceContext.get_data_source()
+        n = len(names)
 
         def _comp(name):
             try:

@@ -53,6 +53,9 @@ def main() -> None:
     parser.add_argument(
         "--symbols", type=str, default=None, help="股票代码，逗号分隔"
     )
+    parser.add_argument(
+        "--output-dir", type=str, default=None, help="因子输出目录"
+    )
     args = parser.parse_args()
     _run_cli(args)
 
@@ -87,6 +90,9 @@ def register(subparsers) -> None:
     )
     parser.add_argument(
         "--symbols", type=str, default=None, help="股票代码，逗号分隔"
+    )
+    parser.add_argument(
+        "--output-dir", type=str, default=None, help="因子输出目录"
     )
 
 
@@ -134,6 +140,7 @@ def _run_cli(args: argparse.Namespace) -> None:
         end_date=end_date,
         categories=categories,
         force=args.force,
+        output_dir=args.output_dir,
     )
 
     from ..data.abstract_data_source import DataSourceContext

@@ -51,6 +51,7 @@ from analysis_v2.factors.financial_cube_bases import (
     FinancialCubeYoYGrowthFactor,
 )
 from analysis_v2.factors.financial_panel_utils import (
+    _raw_yoy_growth_to_panel,
     ttm_aligned_to_panel,
 )
 

@@ -23,6 +23,7 @@ import pandas as pd
 logger = logging.getLogger(__name__)
 
 from analysis_v2.core.utils import safe_divide
+from analysis_v2.core.config import LOOKBACK_DAYS
 from analysis_v2.data.abstract_data_source import AbstractDataSource, DataSourceContext
 
 from ..factor_batch._group_rolling import (
@@ -37,6 +38,8 @@ from .base import Factor, FactorRegistry
 
 # 默认无风险利率（年化）
 DEFAULT_RISK_FREE_RATE = 0.03
+
+_BATCH_DAYS_ESTIMATE = LOOKBACK_DAYS
 
 CNE6_STYLE_FACTORS = [
     "beta",

@@ -81,6 +81,12 @@ markers = [
     "slow: marks tests as slow (deselect with '-m \"not slow\"')",
     "integration: marks tests as integration tests",
     "smoke: marks tests as smoke tests (fast, run by default)",
+    "migration: migration equivalence tests (factor compute vs evaluate)",
+    "migration_ohlcv: migration tests for OHLCV input tier",
+    "migration_financial: migration tests for financial input tier",
+    "migration_valuation: migration tests for valuation input tier",
+    "migration_macro: migration tests for macro input tier",
+    "migration_mixed: migration tests for mixed input tier",
 ]
 
 [tool.ruff]

@@ -20,7 +20,7 @@ from analysis_v2.core.fin_cache import (
 )
 from analysis_v2.core.utils import calc_ttm, safe_divide
 
-from .base import DataContext, Factor, FactorBase, FactorRegistry
+from .base import DataContext, Factor, FactorRegistry
 from .financial_cube_bases import (
     FinancialCashflowCubeTTM,
     FinancialCubePanelYieldFactor,
@@ -37,7 +37,14 @@ from .financial_cube_bases import (
 )
 
 from .compute_fallback_factor import ComputeFallbackFactor, PHASE1_ANCHOR_CLOSE
-from .financial_panel_utils import quarterly_shift1_avg_to_panel
+from .financial_panel_utils import (
+    cum_over_avg_to_panel,
+    panel_yoy_shift_to_panel,
+    quarterly_shift1_avg_to_panel,
+    ttm_aligned_to_panel,
+    ttm_over_ttm_to_panel,
+    ttm_yoy_growth_to_panel,
+)
 
 logger = logging.getLogger(__name__)
 

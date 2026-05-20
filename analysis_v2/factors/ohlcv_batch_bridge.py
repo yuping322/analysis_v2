@@ -297,20 +297,25 @@ def register_bridged_vector_factors() -> None:
     然后注册仅存在于引擎输出中、尚未在 FactorRegistry 登记的名称。"""
     invalidate_vector_bridge_targets_cache()
     targets = build_canonical_vector_batch_targets()
+    skipped = 0
+    replaced = 0
     for canon in sorted(targets.keys()):
         try:
             inst = FactorRegistry.get(canon)
         except ValueError:
             continue
         if isinstance(inst, Factor):
-            logger.debug("Skipping bridge for %s: already Factor subclass", canon)
+            skipped += 1
             continue
         gid, batch_col = targets[canon]
         cls_ = _make_bridged_class(canon, gid, batch_col, inst)
         aliases = list(inst.aliases) if inst.aliases else []
         FactorRegistry.register(canon, cls_, aliases=aliases)
+        replaced += 1
+        logger.debug("Bridged %s as VectorBridged factor", canon)
 
     # Second pass: register engine-only factor names not in FactorRegistry.
+    new_engine_only = 0
     daily = _dummy_daily_for_probe()
     for gid, (fn, names) in get_engine_batch_groups().items():
         try:
@@ -341,3 +346,11 @@ def register_bridged_vector_factors() -> None:
                 },
             )
             FactorRegistry.register(spec_n, cls_)
+            new_engine_only += 1
+
+    logger.info(
+        "Bridge summary: %d skipped (already Factor), %d replaced, %d new engine-only",
+        skipped,
+        replaced,
+        new_engine_only,
+    )

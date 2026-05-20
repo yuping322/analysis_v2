@@ -20,14 +20,29 @@ def _registry(repopulate_factor_registry_after_contract_clear):  # noqa: ANN001
     return None
 
 
-# 与 ``batch_vector_engine`` 公式强一致的组（gs_quant / risk 等另路径不测）
-_L3_ENGINE_GROUPS: frozenset[str] = frozenset({"ma_ema", "atr", "oscillators"})
+# evaluate vs engine group 对齐测试覆盖所有 16 个引擎组
+_L3_ENGINE_GROUPS: frozenset[str] = frozenset({
+    "ma_ema", "oscillators", "atr", "bollinger", "trend", "vol_price",
+    "ar_br_psy_vr", "wvad_vdiff_cr", "trix_mass", "statistics",
+    "candlestick", "price_position", "money_flow", "aroon_rsrs",
+    "risk_metrics", "momentum_quality",
+})
 
 _L3_ATOL_BY_GROUP: dict[str, float] = {
     "bollinger": 5e-3,
     "trend": 1e-3,
     "oscillators": 1e-3,
     "volume": 1e-3,
+    "ar_br_psy_vr": 1e-3,
+    "wvad_vdiff_cr": 1e-3,
+    "trix_mass": 1e-3,
+    "statistics": 5e-3,
+    "candlestick": 1e-5,
+    "price_position": 1e-3,
+    "money_flow": 1e-3,
+    "aroon_rsrs": 1e-3,
+    "risk_metrics": 1e-3,
+    "momentum_quality": 1e-3,
 }
 
 
