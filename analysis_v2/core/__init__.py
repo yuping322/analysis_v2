@@ -53,9 +53,6 @@ from .field_mapping import (
 # 策略配置
 from .strategy_config import StrategyConfig
 
-# 统一面板数据容器
-from .panel import PanelData
-
 # 数据结构
 from .types import (
     OHLCV,
@@ -119,8 +116,6 @@ def __getattr__(name):
 __all__ = [
     # 配置模块
     "config",
-    # 面板数据容器
-    "PanelData",
     # 接口
     "DataSource",
     "AbstractDataSource",

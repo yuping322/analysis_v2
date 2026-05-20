@@ -514,3 +514,41 @@ scripts/verify_migration.py --all 报告：ok ≥ 1100 / fail = 0 / blocked ≤ 
 
 analysis-v2 factor-batch run --start 2026-04-01 --end 2026-04-30（5000 stocks × 30 dates）端到端时间 ≤ 当前 baseline 的 50%
 Phase 2 compute_factors_batch 调用次数 ≤ 100（当前 ~8000）
+
+
+
+python -m analysis_v2.factor_batch \
+  --start-date 2026-05-06 \
+  --end-date 2026-05-06 \
+  --symbols 000001.SZ,000002.SZ,000063.SZ,000100.SZ,000157.SZ,000166.SZ,000301.SZ,000333.SZ,000338.SZ,000408.SZ \
+  --categories technical \
+  --output-dir data_cache/tmp/factors_test
+
+    alpha101        101 factors
+  champion        10 factors
+  growth          5 factors
+  alpha191        191 factors
+  sentiment       18 factors
+  signal          25 factors
+  events          7 factors
+  guosheng        59 factors
+  intraday        27 factors
+  news            14 factors
+  return_derived  7 factors
+  talib           91 factors
+  gs_quant        25 factors
+  qlib            94 factors
+  valuation       12 factors
+  macro           34 factors
+  technical       210 factors
+  quality         52 factors
+  momentum        27 factors
+  industry        28 factors
+  ai_gen          28 factors
+  financial       110 factors
+  risk_factors    14 factors
+  expression      16 factors
+  northbound      4 factors
+  barra           13 factors
+  custom          4 factors
+  volatility      9 factors

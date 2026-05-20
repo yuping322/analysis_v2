@@ -86,14 +86,13 @@ def _symbol_variants(sym: str) -> list[str]:
     if "." in sym:
         code, suffix = sym.split(".", maxsplit=1)
         suffix_upper = suffix.upper()
-        # Lowercase prefix variants
+        suffix_lower = suffix.lower()
         variants.extend([f"sz{code}", f"sh{code}", code])
-        # Uppercase suffix variants (most common in stored data)
         variants.extend([f"SZ{code}", f"SH{code}", f"{code}.{suffix_upper}"])
+        variants.extend([f"{code}.{suffix_lower}"])
     elif sym.isdigit() and len(sym) == 6:
-        # Pure 6-digit: add both exchange suffixes
         variants.extend([f"sz{sym}", f"sh{sym}", f"SZ{sym}", f"SH{sym}"])
-        variants.extend([f"{sym}.SZ", f"{sym}.SH"])
+        variants.extend([f"{sym}.SZ", f"{sym}.SH", f"{sym}.sz", f"{sym}.sh"])
     # Remove duplicates while preserving order
     seen = set()
     result = []

@@ -1,144 +1,108 @@
 """
 分析师一致预期因子
 
-BLOCKED_BY_DATA: 需要 analyst_forecast cube (eps_mean, eps_max, eps_min, year)。
-当前数据源返回的 analyst_forecast 数据未建立 Phase 1 数据立方体。
+数据源: analyst cube (forecast) — 正在构建中。
 """
 
 from __future__ import annotations
 
 import numpy as np
-import pandas as pd
 
-from .base import FactorRegistry
-from .compute_fallback_factor import PHASE1_ANCHOR_CLOSE, ComputeFallbackFactor
+from .base import Factor, FactorRegistry
 
 
 @FactorRegistry.register(
     "analyst_eps_growth", aliases=["analyst_eps_growth", "预期EPS增长"]
 )
-class AnalystEpsGrowthFactor(ComputeFallbackFactor):
+class AnalystEpsGrowthFactor(Factor):
     """分析师一致预期 EPS 增长率因子。
 
-    BLOCKED_BY_DATA: 需要 analyst_forecast cube (eps_mean, year)。
+    数据源: analyst cube (forecast, analyst_eps_mean, analyst_year)。
     """
 
     name = "analyst_eps_growth"
     category = "sentiment"
     description = "分析师一致预期下一年度 EPS 增长率"
     detail = (
-        "数据来源：分析师预测 (analyst_forecast: eps_mean)，按年份字段过滤\n"
+        "数据来源：analyst cube (forecast): eps_mean, year\n"
         "构造/计算方法：\n"
         "1. 获取分析师预测的EPS共识值\n"
         "2. 预期增长率 = (预测EPS - 当前EPS) / |当前EPS| x 100%\n"
         "注：反映市场对盈利增长的预期\n"
         "经济含义：分析师一致预期的下一年度EPS相对于本年度的增长率\n"
         "符号处理/解读：正值表示市场预期盈利增长，负值表示预期下降\n"
-        "缺失处理：当年或下年预测数据缺失时返回空序列；当前EPS过小（<1e-6）时返回NaN\n"
+        "缺失处理：当年或下年预测数据缺失时返回NaN；当前EPS过小（<1e-6）时返回NaN\n"
         "使用场景/局限：用于衡量市场一致盈利预期，是成长因子的重要组成部分"
     )
-    inputs = PHASE1_ANCHOR_CLOSE
+    inputs = {
+        "eps_mean": ("analyst", "analyst_eps_mean", "forecast"),
+        "year": ("analyst", "analyst_year", "forecast"),
+    }
 
-    def compute(
-        self,
-        symbol: str,
-        end_date: str | None = None,
-        **kwargs,
-    ) -> pd.Series:
-        df = self.data_source.get_analyst_forecast(symbol)
-        if df.empty or "eps_mean" not in df.columns:
-            return pd.Series(dtype=float)
+    def evaluate(self, ctx):
+        eps = ctx["eps_mean"]
+        years = ctx["year"]
+        gl = ctx.group_labels
 
-        if "year" not in df.columns and "report_date" in df.columns:
-            df = df.copy()
-            df["year"] = pd.to_datetime(df["report_date"]).dt.year
+        n = len(eps)
+        result = np.full(n, np.nan, dtype=np.float32)
 
-        ref_date = pd.Timestamp(end_date) if end_date else pd.Timestamp.now()
-        current_year = ref_date.year
-        if "year" not in df.columns:
-            return pd.Series(dtype=float)
-        y1 = df[df["year"] == current_year]
-        y2 = df[df["year"] == current_year + 1]
+        for g in np.unique(gl):
+            mask = gl == g
+            idx = np.flatnonzero(mask)
+            ys = years[mask]
+            es = eps[mask]
+            valid = ~(np.isnan(ys) | np.isnan(es))
+            if not np.any(valid):
+                continue
+            uniq_years = np.unique(ys[valid].astype(np.int64))
+            if len(uniq_years) < 2:
+                continue
+            y_cur, y_next = uniq_years[-2], uniq_years[-1]
+            mask_cur = (ys == y_cur) & valid
+            mask_next = (ys == y_next) & valid
+            if not np.any(mask_cur) or not np.any(mask_next):
+                continue
+            ec = es[np.flatnonzero(mask_cur)[-1]]
+            en = es[np.flatnonzero(mask_next)[-1]]
+            if abs(ec) < 1e-6:
+                continue
+            growth = (en - ec) / abs(ec)
+            # Broadcast to all rows in this group
+            result[idx] = growth
 
-        if y1.empty or y2.empty:
-            return pd.Series(dtype=float)
-
-        eps1 = y1["eps_mean"].iloc[0]
-        eps2 = y2["eps_mean"].iloc[0]
-
-        eps1_abs = np.abs(eps1)
-        if eps1_abs < 1e-6:
-            growth = np.nan
-        else:
-            growth = (eps2 - eps1) / eps1_abs
-
-        ref_date_norm = (
-            pd.Timestamp(end_date).normalize()
-            if end_date
-            else pd.Timestamp.now().normalize()
-        )
-        return pd.Series([growth], index=[ref_date_norm])
+        return result
 
 
 @FactorRegistry.register(
     "analyst_consensus_strength", aliases=["analyst_consensus_strength", "预期一致度"]
 )
-class AnalystConsensusStrengthFactor(ComputeFallbackFactor):
+class AnalystConsensusStrengthFactor(Factor):
     """分析师预测一致度因子 (1 - (Max-Min)/Mean)。
 
-    BLOCKED_BY_DATA: 需要 analyst_forecast cube (eps_mean, eps_max, eps_min, year)。
+    数据源: analyst cube (forecast, analyst_eps_mean, analyst_eps_max, analyst_eps_min)。
     """
 
     name = "analyst_consensus_strength"
     category = "sentiment"
     description = "分析师预测一致度：1 - (最高价-最低价)/均值"
     detail = (
-        "数据来源：分析师预测 (analyst_forecast: eps_mean, eps_max, eps_min)\n"
+        "数据来源：analyst cube (forecast): eps_mean, eps_max, eps_min\n"
         "构造/计算方法：1 - (最高预测-最低预测) / |预测均值|，值越接近1表示分析师分歧越小\n"
         "经济含义：分析师预测一致度，衡量市场对该股票盈利预期的分歧程度\n"
         "符号处理/解读：值越接近1表示分析师观点越一致；越低表示分歧越大\n"
-        "缺失处理：eps_mean为0或最大值/最小值字段缺失时返回空序列\n"
+        "缺失处理：eps_mean为0或最大值/最小值字段缺失时返回NaN\n"
         "使用场景/局限：用于衡量市场预期不确定性，分歧大往往意味着未来波动性高"
     )
-    inputs = PHASE1_ANCHOR_CLOSE
+    inputs = {
+        "eps_mean": ("analyst", "analyst_eps_mean", "forecast"),
+        "eps_max": ("analyst", "analyst_eps_max", "forecast"),
+        "eps_min": ("analyst", "analyst_eps_min", "forecast"),
+    }
 
-    def compute(
-        self,
-        symbol: str,
-        end_date: str | None = None,
-        **kwargs,
-    ) -> pd.Series:
-        df = self.data_source.get_analyst_forecast(symbol)
-        if df.empty:
-            return pd.Series(dtype=float)
-
-        if "year" not in df.columns and "report_date" in df.columns:
-            df = df.copy()
-            df["year"] = pd.to_datetime(df["report_date"]).dt.year
-
-        ref_date = pd.Timestamp(end_date) if end_date else pd.Timestamp.now()
-        current_year = ref_date.year
-        if "year" in df.columns:
-            y = df[df["year"] == current_year]
-            if y.empty:
-                y = df.iloc[0:1]
-        else:
-            y = df.iloc[0:1]
-
-        row = y.iloc[0]
-        mean_val = row["eps_mean"]
-        if mean_val == 0 or np.isnan(mean_val):
-            return pd.Series(dtype=float)
-
-        if "eps_max" in row and "eps_min" in row:
-            spread = row["eps_max"] - row["eps_min"]
-            strength = 1 - spread / np.abs(mean_val)
-        else:
-            strength = np.nan
-
-        ref_date_norm = (
-            pd.Timestamp(end_date).normalize()
-            if end_date
-            else pd.Timestamp.now().normalize()
-        )
-        return pd.Series([strength], index=[ref_date_norm])
+    def evaluate(self, ctx):
+        spread = ctx["eps_max"] - ctx["eps_min"]
+        mean = np.abs(ctx["eps_mean"])
+        with np.errstate(divide="ignore", invalid="ignore"):
+            strength = 1.0 - spread / mean
+        return strength.astype(np.float32)

@@ -17,7 +17,6 @@ from analysis_v2.factor_batch.engine_group_specs import ENGINE_GROUP_SPECS
 @pytest.fixture(autouse=True)
 def _reload_factors_and_clear_eval_cache():
     import analysis_v2.factors.technical as technical_mod
-    from analysis_v2.factors.legacy_factor_delegate import register_legacy_factor_delegates
     from analysis_v2.factors.ohlcv_batch_bridge import (
         register_bridged_vector_factors,
         register_synthetic_vector_output_factors,
@@ -26,7 +25,6 @@ def _reload_factors_and_clear_eval_cache():
     importlib.reload(technical_mod)
     register_synthetic_vector_output_factors()
     register_bridged_vector_factors()
-    register_legacy_factor_delegates()
     _invalidate_auto_groups_cache()
     yield
     _invalidate_auto_groups_cache()

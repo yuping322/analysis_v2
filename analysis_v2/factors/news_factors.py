@@ -16,7 +16,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from .base import FactorRegistry
+from ..factor_batch._group_rolling import rolling_mean
+from .base import Factor, FactorRegistry
 from .compute_fallback_factor import ComputeFallbackFactor, PHASE1_ANCHOR_CLOSE
 
 
@@ -27,36 +28,28 @@ def _ensure_date_col(df: pd.DataFrame, date_col: str = "date") -> pd.DataFrame:
     return df
 
 # ═══════════════════════════════════════════════════════════════
-# 新闻情感因子 (依赖 news_sentiment_daily 缓存表)
+# 新闻情感因子 (依赖 news cube: news_sentiment_mean)
 # NOTE: news_sentiment_score / news_sentiment_raw 已在
-#       news_sentiment_factor.py 中注册，此处只注册新增因子
+#       news_sentiment_factor.py 中注册为 Factor
 # ═══════════════════════════════════════════════════════════════
 
 
 @FactorRegistry.register("news_sentiment_trend", aliases=["NEWS_SENTIMENT_TREND"])
-class NewsSentimentTrendFactor(ComputeFallbackFactor):
+class NewsSentimentTrendFactor(Factor):
     name = "news_sentiment_trend"
     category = "news"
     description = "情感动量: 5日均值 - 20日均值"
     detail = "衡量短期情感相对长期的变化方向"
     error_policy = "tolerant"
-    inputs = PHASE1_ANCHOR_CLOSE
-    # BLOCKED_BY_DATA: news cube not yet built
+    inputs = {"sentiment": ("news", "news_sentiment_mean", "daily")}
+    params = {"fast": 5, "slow": 20}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        try:
-            df = self.data_source.get_news_sentiment_daily(symbol=symbol, end_date=end_date)
-            if df is None or df.empty or "sentiment_mean" not in df.columns:
-                return pd.Series(dtype=float)
-
-            if "date" in df.columns:
-                df = df.set_index("date")
-            raw = df["sentiment_mean"].sort_index()
-            ma5 = raw.rolling(5, min_periods=3).mean()
-            ma20 = raw.rolling(20, min_periods=5).mean()
-            return (ma5 - ma20).fillna(0.0)
-        except Exception:
-            return pd.Series(dtype=float)
+    def evaluate(self, ctx):
+        s = ctx["sentiment"]
+        gl = ctx.group_labels
+        ma5 = rolling_mean(s, gl, 5, min_periods=3).values
+        ma20 = rolling_mean(s, gl, 20, min_periods=5).values
+        return (ma5 - ma20).astype(np.float32)
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -64,51 +57,34 @@ class NewsSentimentTrendFactor(ComputeFallbackFactor):
 # ═══════════════════════════════════════════════════════════════
 
 @FactorRegistry.register("news_volume", aliases=["NEWS_VOLUME"])
-class NewsVolumeFactor(ComputeFallbackFactor):
+class NewsVolumeFactor(Factor):
     name = "news_volume"
     category = "news"
     description = "个股日新闻量"
     detail = "当日被新闻提及的次数，衡量市场关注度"
     error_policy = "tolerant"
-    inputs = PHASE1_ANCHOR_CLOSE
-    # BLOCKED_BY_DATA: news cube not yet built
+    inputs = {"volume": ("news", "news_news_volume", "daily")}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        try:
-            df = self.data_source.get_news_sentiment_daily(symbol=symbol, end_date=end_date)
-            if df is None or df.empty or "news_volume" not in df.columns:
-                return pd.Series(dtype=float)
-
-            series = df.set_index("date")["news_volume"] if "date" in df.columns else df["news_volume"]
-            return series.sort_index().astype(float)
-        except Exception:
-            return pd.Series(dtype=float)
+    def evaluate(self, ctx):
+        return ctx["volume"].astype(np.float32)
 
 
 @FactorRegistry.register("news_burst_intensity", aliases=["NEWS_BURST"])
-class NewsBurstIntensityFactor(ComputeFallbackFactor):
+class NewsBurstIntensityFactor(Factor):
     name = "news_burst_intensity"
     category = "news"
     description = "新闻爆发度: 当日量 / 20日均量"
     detail = ">2 表示新闻关注度异常爆发"
     error_policy = "tolerant"
-    inputs = PHASE1_ANCHOR_CLOSE
-    # BLOCKED_BY_DATA: news cube not yet built
+    inputs = {"volume": ("news", "news_news_volume", "daily")}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        try:
-            df = self.data_source.get_news_sentiment_daily(symbol=symbol, end_date=end_date)
-            if df is None or df.empty or "news_volume" not in df.columns:
-                return pd.Series(dtype=float)
-
-            if "date" in df.columns:
-                df = df.set_index("date")
-            vol = df["news_volume"].sort_index().astype(float)
-            ma20 = vol.rolling(20, min_periods=5).mean().replace(0, np.nan)
+    def evaluate(self, ctx):
+        vol = ctx["volume"]
+        gl = ctx.group_labels
+        ma20 = rolling_mean(vol, gl, 20, min_periods=5).values
+        with np.errstate(divide="ignore", invalid="ignore"):
             ratio = vol / ma20
-            return ratio.fillna(1.0)
-        except Exception:
-            return pd.Series(dtype=float)
+        return np.where(np.isfinite(ratio), ratio, 1.0).astype(np.float32)
 
 
 @FactorRegistry.register("news_heat_rank", aliases=["NEWS_HEAT"])
@@ -119,7 +95,7 @@ class NewsHeatRankFactor(ComputeFallbackFactor):
     detail = "从 stock_hot_rank 表读取，1 为最热"
     error_policy = "tolerant"
     inputs = PHASE1_ANCHOR_CLOSE
-    # BLOCKED_BY_DATA: news cube not yet built
+    # BLOCKED_BY_DATA: stock_hot_rank cube not yet built
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         try:
@@ -160,7 +136,7 @@ class AnalystRatingScoreFactor(ComputeFallbackFactor):
     detail = "当日所有覆盖研报评级的平均分"
     error_policy = "tolerant"
     inputs = PHASE1_ANCHOR_CLOSE
-    # BLOCKED_BY_DATA: news cube not yet built
+    # BLOCKED_BY_DATA: analyst_report cube not yet built
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         try:
@@ -185,7 +161,7 @@ class AnalystRatingChangeFactor(ComputeFallbackFactor):
     detail = "正值表示上调，负值表示下调"
     error_policy = "tolerant"
     inputs = PHASE1_ANCHOR_CLOSE
-    # BLOCKED_BY_DATA: news cube not yet built
+    # BLOCKED_BY_DATA: analyst_report cube not yet built
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         try:
@@ -212,7 +188,7 @@ class AnalystAttentionFactor(ComputeFallbackFactor):
     detail = "反映机构关注度"
     error_policy = "tolerant"
     inputs = PHASE1_ANCHOR_CLOSE
-    # BLOCKED_BY_DATA: news cube not yet built
+    # BLOCKED_BY_DATA: analyst_report cube not yet built
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         try:
@@ -243,7 +219,7 @@ class InsiderBuyIntensityFactor(ComputeFallbackFactor):
     detail = "内部人增持的相对力度"
     error_policy = "tolerant"
     inputs = PHASE1_ANCHOR_CLOSE
-    # BLOCKED_BY_DATA: news cube not yet built
+    # BLOCKED_BY_DATA: insider_trade cube not yet built
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         try:
@@ -273,7 +249,7 @@ class InsiderSellIntensityFactor(ComputeFallbackFactor):
     detail = "内部人减持的相对力度"
     error_policy = "tolerant"
     inputs = PHASE1_ANCHOR_CLOSE
-    # BLOCKED_BY_DATA: news cube not yet built
+    # BLOCKED_BY_DATA: insider_trade cube not yet built
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         try:
@@ -303,7 +279,7 @@ class InsiderNetRatioFactor(ComputeFallbackFactor):
     detail = "正值=内部人净买入，负值=净卖出"
     error_policy = "tolerant"
     inputs = PHASE1_ANCHOR_CLOSE
-    # BLOCKED_BY_DATA: news cube not yet built
+    # BLOCKED_BY_DATA: insider_trade cube not yet built
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         try:
@@ -339,7 +315,7 @@ class ContractAmountImpactFactor(ComputeFallbackFactor):
     detail = "合同相对规模，越高表明对业绩影响越大"
     error_policy = "tolerant"
     inputs = PHASE1_ANCHOR_CLOSE
-    # BLOCKED_BY_DATA: news cube not yet built
+    # BLOCKED_BY_DATA: major_contract cube not yet built
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         try:
@@ -370,7 +346,7 @@ class AnnouncementCountFactor(ComputeFallbackFactor):
     detail = "衡量信息披露密集度"
     error_policy = "tolerant"
     inputs = PHASE1_ANCHOR_CLOSE
-    # BLOCKED_BY_DATA: news cube not yet built
+    # BLOCKED_BY_DATA: stock_announcement cube not yet built
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         try:
@@ -403,7 +379,7 @@ class QASentimentFactor(ComputeFallbackFactor):
     detail = "从问答文本中提取情感分数，反映公司沟通态度"
     error_policy = "tolerant"
     inputs = PHASE1_ANCHOR_CLOSE
-    # BLOCKED_BY_DATA: news cube not yet built
+    # BLOCKED_BY_DATA: interactive_qa cube not yet built
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         try:
@@ -433,7 +409,7 @@ class PolicyExposureFactor(ComputeFallbackFactor):
     detail = "基于行业匹配政策标签，衡量政策相关性"
     error_policy = "tolerant"
     inputs = PHASE1_ANCHOR_CLOSE
-    # BLOCKED_BY_DATA: news cube not yet built
+    # BLOCKED_BY_DATA: policy_news cube not yet built
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         try:

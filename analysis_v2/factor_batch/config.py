@@ -79,6 +79,7 @@ DEFAULT_SYMBOLS: list[str] | None = None
 DEFAULT_EXCLUDE_CATEGORIES: tuple[str, ...] = (
     "ai_gen",
     "champion",
+    "intraday",
     "qlib",
     "alpha101",
     "alpha191",

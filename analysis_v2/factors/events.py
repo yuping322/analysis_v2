@@ -13,11 +13,12 @@
 
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 
 from analysis_v2.data._error import API_EXCEPTIONS
 
-from .base import FactorRegistry
+from .base import Factor, FactorRegistry
 from .compute_fallback_factor import PHASE1_ANCHOR_CLOSE, ComputeFallbackFactor
 
 __all__ = [
@@ -34,43 +35,27 @@ __all__ = [
 @FactorRegistry.register(
     "shareholder_count_change", aliases=["shareholder_count_change", "股东人数变化"]
 )
-class ShareholderCountChangeFactor(ComputeFallbackFactor):
+class ShareholderCountChangeFactor(Factor):
     """股东人数变化因子：人数减少通常被视为筹码趋于集中，利好价格。
 
-    BLOCKED_BY_DATA: 需要 shareholder_data cube (num_shareholders_change)。
+    数据源: events cube (shareholder, events_num_shareholders_change)。
     """
 
     name = "shareholder_count_change"
     category = "events"
     description = "股东人数较上期变化比例（取负值，正值代表人数减少）"
     detail = (
-        "数据来源：股东名册类接口 `get_shareholder_data`，列 `num_shareholders_change` 表示相对上一报告期的"
-        "股东人数变化比例（具体为百分比数值还是小数需与数据源约定；本实现按百分比口径除以 100 转为小数变化率）。"
+        "数据来源：events cube (shareholder, events_num_shareholders_change)\n"
         "经济含义：户数减少常解读为筹码向较少股东集中，市场往往给予正向价格预期；人数增加则相反。"
         "符号处理：实现中对原变化率取负号，使「人数减少」对应因子值为正、「人数增加」为负，便于统一按"
         "「高因子值偏利好」的方向与其他因子组合。"
-        "缺失：`num_shareholders_change` 不存在或行为空序列时返回空 float Series；可通过 kwargs 中的 `count` 截断尾部窗口。"
+        "缺失：字段不存在或为空时返回 NaN。"
         "局限：披露低频、且可能滞后；不宜单独作为高频择时信号，宜配合流动性、市值与行业等因素使用。"
     )
-    inputs = PHASE1_ANCHOR_CLOSE
+    inputs = {"change": ("events", "events_num_shareholders_change", "shareholder")}
 
-    def compute(
-        self,
-        symbol: str,
-        end_date: str | None = None,
-        **kwargs,
-    ) -> pd.Series:
-        df = self.data_source.get_shareholder_data(symbol, end_date=end_date)
-        if df.empty or "num_shareholders_change" not in df.columns:
-            return pd.Series(dtype=float)
-
-        # 取负值：人数减少（筹码集中）为正向因子
-        result = -df["num_shareholders_change"] / 100.0
-
-        count = kwargs.get("count")
-        if count:
-            result = result.tail(count)
-        return result
+    def evaluate(self, ctx):
+        return (-ctx["change"] / 100.0).astype(np.float32)
 
 
 @FactorRegistry.register(
@@ -79,19 +64,19 @@ class ShareholderCountChangeFactor(ComputeFallbackFactor):
 class DividendYieldTrailingFactor(ComputeFallbackFactor):
     """滚动股息率因子：过去12个月分红额 / 当前市值。
 
-    BLOCKED_BY_DATA: 需要 dividend (cash_dividend) + valuation (market_cap) 数据立方体。
+    BLOCKED_BY_DATA: 需要 events/dividend cube (events_cash_dividend) + valuation cube (market_cap) — 多源跨cube对齐暂走fallback。
     """
 
     name = "dividend_yield_trailing"
     category = "events"
     description = "过去12个月累计现金分红 / 当前市值"
     detail = (
-        "构造：对 `get_dividend` 返回的 `cash_dividend` 按自然日展铺为日频（非分红日填 0），"
-        "对 `365D` 滚动窗口求和得到近似「过去十二个月累计每股（或每单位）现金分红」序列，再与 `get_valuation` "
-        "中的 `market_cap` 按日期对齐（优先交集索引，否则将分红序列按市值交易日向前填充）后相除得到股息率。"
+        "构造：对 dividend 数据中的 cash_dividend 按自然日展铺为日频（非分红日填 0），"
+        "对 365D 滚动窗口求和得到近似「过去十二个月累计每股（或每单位）现金分红」序列，再与 valuation "
+        "中的 market_cap 按日期对齐（优先交集索引，否则将分红序列按市值交易日向前填充）后相除得到股息率。"
         "经济含义：数值越高表示静态现金回报相对市值越厚，偏价值/红利风格；极低或为零可能为成长或未稳定分红阶段。"
         "注意：分红与市值的时间对齐、除权除息处理依赖数据源；本实现未显式做税后或分红再投资假设。"
-        "缺失：分红或市值任一缺失则链条薄弱，可能得到空或稀疏序列；`end_date` 会截断市值侧索引。"
+        "缺失：分红或市值任一缺失则链条薄弱，可能得到空或稀疏序列；end_date 会截断市值侧索引。"
         "局限：Trailing 窗口对一次性大额特别分红敏感；高股息可能伴随盈利下滑或陷阱，需结合盈利质量。"
     )
     inputs = PHASE1_ANCHOR_CLOSE
@@ -141,10 +126,10 @@ class DividendYieldTrailingFactor(ComputeFallbackFactor):
 
 
 @FactorRegistry.register("pledge_risk_score", aliases=["PLEDGE_RISK"])
-class PledgeRiskScoreFactor(ComputeFallbackFactor):
+class PledgeRiskScoreFactor(Factor):
     """股权质押风险评分因子。
 
-    BLOCKED_BY_DATA: 需要 equity_pledge cube (total_pledge_ratio)。
+    数据源: events cube (pledge, events_total_pledge_ratio)。
     """
 
     name = "pledge_risk_score"
@@ -156,28 +141,17 @@ class PledgeRiskScoreFactor(ComputeFallbackFactor):
         "值越高，质押风险越大"
     )
     error_policy = "tolerant"
-    inputs = PHASE1_ANCHOR_CLOSE
+    inputs = {"pledge_ratio": ("events", "events_total_pledge_ratio", "pledge")}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        try:
-            df = self.data_source.get_equity_pledge(symbol)
-            if df is None or df.empty or "total_pledge_ratio" not in df.columns:
-                return pd.Series(dtype=float)
-
-            pledge = df["total_pledge_ratio"]
-            if "announce_date" in df.columns:
-                pledge.index = pd.to_datetime(df["announce_date"])
-            score = pledge.apply(lambda x: min(1.0, x / 0.5))
-            return score.sort_index().astype(float)
-        except API_EXCEPTIONS:
-            return pd.Series(dtype=float)
+    def evaluate(self, ctx):
+        return np.minimum(1.0, ctx["pledge_ratio"] / 0.5).astype(np.float32)
 
 
 @FactorRegistry.register("restricted_unlock_impact", aliases=["UNLOCK_IMPACT"])
 class RestrictedUnlockImpactFactor(ComputeFallbackFactor):
     """限售解禁冲击度因子。
 
-    BLOCKED_BY_DATA: 需要 restricted_release cube (release_market_value) + valuation (circulating_market_cap)。
+    BLOCKED_BY_DATA: 需要 events/restricted cube (events_release_market_value) + valuation cube (circulating_market_cap) — 多源跨cube对齐暂走fallback。
     """
 
     name = "restricted_unlock_impact"
@@ -214,10 +188,10 @@ class RestrictedUnlockImpactFactor(ComputeFallbackFactor):
 
 
 @FactorRegistry.register("performance_surprise", aliases=["PERF_SURPRISE"])
-class PerformanceSurpriseFactor(ComputeFallbackFactor):
+class PerformanceSurpriseFactor(Factor):
     """业绩超预期因子。
 
-    BLOCKED_BY_DATA: 需要 performance_forecast cube (change_ratio_lower, change_ratio_upper)。
+    数据源: events cube (forecast, events_change_ratio_lower, events_change_ratio_upper)。
     """
 
     name = "performance_surprise"
@@ -225,35 +199,20 @@ class PerformanceSurpriseFactor(ComputeFallbackFactor):
     description = "业绩超预期: (实际增速 - 预告上限) / 预告范围"
     detail = "正值=超预期，负值=不及预期"
     error_policy = "tolerant"
-    inputs = PHASE1_ANCHOR_CLOSE
+    inputs = {
+        "ratio_lower": ("events", "events_change_ratio_lower", "forecast"),
+        "ratio_upper": ("events", "events_change_ratio_upper", "forecast"),
+    }
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        try:
-            df = self.data_source.get_performance_forecast(symbol)
-            if df is None or df.empty:
-                return pd.Series(dtype=float)
-
-            if (
-                "change_ratio_lower" in df.columns
-                and "change_ratio_upper" in df.columns
-            ):
-                df["_surprise"] = (
-                    df["change_ratio_upper"] + df["change_ratio_lower"]
-                ) / 2
-                if "announce_date" in df.columns:
-                    df["announce_date"] = pd.to_datetime(df["announce_date"])
-                    result = df.set_index("announce_date")["_surprise"]
-                    return result.sort_index().astype(float)
-            return pd.Series(dtype=float)
-        except API_EXCEPTIONS:
-            return pd.Series(dtype=float)
+    def evaluate(self, ctx):
+        return ((ctx["ratio_upper"] + ctx["ratio_lower"]) / 2.0).astype(np.float32)
 
 
 @FactorRegistry.register("repurchase_intensity", aliases=["REPO_INTENSITY"])
 class RepurchaseIntensityFactor(ComputeFallbackFactor):
     """回购力度因子。
 
-    BLOCKED_BY_DATA: 需要 repurchase_data cube (repurchase_amount) + valuation (circulating_market_cap)。
+    BLOCKED_BY_DATA: 需要 events/repurchase cube (events_repurchase_amount) + valuation cube (circulating_market_cap) — 多源跨cube对齐暂走fallback。
     """
 
     name = "repurchase_intensity"
@@ -292,10 +251,13 @@ class RepurchaseIntensityFactor(ComputeFallbackFactor):
 
 
 @FactorRegistry.register("audit_opinion_score", aliases=["AUDIT_OPINION"])
-class AuditOpinionScoreFactor(ComputeFallbackFactor):
+class AuditOpinionScoreFactor(Factor):
     """审计意见评分因子。
 
-    BLOCKED_BY_DATA: 需要 audit_opinion cube (opinion_type)。
+    数据源: events cube (audit, events_opinion_type)。
+
+    NOTE: events_opinion_type 为数值编码（1=标准无保留, 0=保留, -1=否定/无法表示），
+    直接透传即可。
     """
 
     name = "audit_opinion_score"
@@ -303,32 +265,7 @@ class AuditOpinionScoreFactor(ComputeFallbackFactor):
     description = "审计意见评分: 标准无保留=1, 保留=0, 否定/无法表示=-1"
     detail = "衡量财务报告质量"
     error_policy = "tolerant"
-    inputs = PHASE1_ANCHOR_CLOSE
+    inputs = {"opinion": ("events", "events_opinion_type", "audit")}
 
-    _OPINION_MAP = {
-        "标准无保留意见": 1.0,
-        "标准无保留": 1.0,
-        "无保留意见": 1.0,
-        "无保留": 1.0,
-        "保留意见": 0.0,
-        "保留": 0.0,
-        "否定意见": -1.0,
-        "否定": -1.0,
-        "无法表示意见": -1.0,
-        "无法表示": -1.0,
-        "拒绝表示": -1.0,
-    }
-
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        try:
-            df = self.data_source.get_audit_opinion(symbol)
-            if df is None or df.empty or "opinion_type" not in df.columns:
-                return pd.Series(dtype=float)
-
-            df["_score"] = df["opinion_type"].map(self._OPINION_MAP).fillna(0.0)
-            if "report_date" in df.columns:
-                result = df.set_index("report_date")["_score"]
-                return result.sort_index().astype(float)
-            return pd.Series(dtype=float)
-        except API_EXCEPTIONS:
-            return pd.Series(dtype=float)
+    def evaluate(self, ctx):
+        return ctx["opinion"].astype(np.float32)

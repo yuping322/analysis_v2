@@ -1,0 +1,8 @@
+{
+  "name": "shibor_overnight",
+  "symbol": "000001.SZ",
+  "end_date": "2024-03-15",
+  "count": 100,
+  "input_tier": "macro",
+  "threshold": 1e-05
+}

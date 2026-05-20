@@ -5,24 +5,23 @@ predicted_earnings_to_price_ratio, short_term_predicted_earnings_growth,
 long_term_predicted_earnings_growth
 
 数据源:
-  - analyst_forecast (eps_mean) — 分析师一致预期EPS
-  - stock_daily (close) — 收盘价
-  - finance_indicators (eps) — 历史EPS
+  - analyst cube (forecast) — 分析师一致预期EPS
+  - OHLCV (close) — 收盘价
+  - financial cube — 历史EPS
 
 注意: 当前 analyst_forecast 仅包含 eps_mean 和 num_analysts，
 不包含多年期预测数据。long_term_predicted_* 暂时返回空。
-
-BLOCKED_BY_DATA: 需要 analyst_forecast + valuation + finance_indicators 数据立方体。
 """
 
 from __future__ import annotations
 
 import logging
 
+import numpy as np
 import pandas as pd
 
 from analysis_v2.core.utils import safe_divide
-from analysis_v2.factors.base import FactorRegistry
+from analysis_v2.factors.base import Factor, FactorRegistry
 from analysis_v2.factors.commercial._commercial_utils import _col
 from analysis_v2.factors.compute_fallback_factor import (
     PHASE1_ANCHOR_CLOSE,
@@ -34,74 +33,42 @@ logger = logging.getLogger(__name__)
 
 # ============================================================================
 #  1. predicted_earnings_to_price_ratio = eps_mean / close
-#  BLOCKED_BY_DATA: 需要 analyst_forecast cube (eps_mean)
 # ============================================================================
 @FactorRegistry.register(
     "predicted_earnings_to_price_ratio",
     aliases=["predicted_earnings_to_price_ratio", "预测EPS/C"],
 )
-class PredictedEarningsToPriceFactor(ComputeFallbackFactor):
+class PredictedEarningsToPriceFactor(Factor):
     """分析师预测EPS / 收盘价因子。
 
-    BLOCKED_BY_DATA: 需要 analyst_forecast cube (eps_mean)。
+    数据源: analyst cube (forecast, analyst_eps_mean) + OHLCV (close)。
     """
 
     name = "predicted_earnings_to_price_ratio"
     category = "valuation"
     description = "分析师预测EPS / 收盘价"
     detail = {
-        "数据来源": "分析师一致预期: get_analyst_forecast(eps_mean); 个股日行情: get_stock_daily(close)",
+        "数据来源": "analyst cube (forecast, eps_mean); OHLCV (close)",
         "构造/计算方法": "预测EPS / 收盘价 = eps_mean / close，用于计算预测市盈率(P/E)的倒数",
         "经济含义": "衡量基于分析师预测的估值水平，是预测PEG和成长股估值的基础指标",
         "符号处理/解读": "值越高表示相对估值越便宜；类比PE的倒数(E/P)；需结合行业平均比较",
-        "缺失处理": "若分析师预测或收盘价数据缺失或为空，返回空Series",
+        "缺失处理": "若分析师预测或收盘价数据缺失或为空，返回NaN",
         "使用场景/局限": "适用于估值分析和价值筛选；依赖分析师预测准确性；预测可能过于乐观；中国A股分析师覆盖有限",
     }
-    inputs = PHASE1_ANCHOR_CLOSE
+    inputs = {
+        "eps_mean": ("analyst", "analyst_eps_mean", "forecast"),
+        "close": ("ohlcv", "close", "qfq"),
+    }
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        forecast = self.data_source.get_analyst_forecast(symbol, end_date=end_date)
-        if forecast is None or forecast.empty:
-            return pd.Series(dtype=float)
-
-        eps_fc = _col(forecast, ["eps_mean", "eps"])
-        if eps_fc is None or eps_fc.dropna().empty:
-            return pd.Series(dtype=float)
-
-        daily = self.data_source.get_stock_daily(
-            [symbol],
-            end_date=end_date,
-            adjust="none",
-        )
-        if daily is None or daily.empty or "close" not in daily.columns:
-            return pd.Series(dtype=float)
-
-        daily = daily.set_index("date") if "date" in daily.columns else daily
-        close = daily["close"].astype(float)
-
-        result = pd.Series(dtype=float)
-        for dt in eps_fc.index:
-            dt_ts = pd.Timestamp(dt)
-            available = close[close.index <= dt_ts]
-            if available.empty:
-                continue
-            latest_close = available.iloc[-1]
-            val = safe_divide(
-                pd.Series([eps_fc.loc[dt]]), pd.Series([latest_close])
-            ).iloc[0]
-            result = pd.concat([result, pd.Series([val], index=[dt_ts])])
-
-        if end_date:
-            result = result[result.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            result = result.tail(count)
-        return result
+    def evaluate(self, ctx):
+        with np.errstate(divide="ignore", invalid="ignore"):
+            ratio = ctx["eps_mean"] / ctx["close"]
+        return ratio.astype(np.float32)
 
 
 # ============================================================================
 #  2. short_term_predicted_earnings_growth = (eps_fc - eps_hist) / |eps_hist|
-#  BLOCKED_BY_DATA: 需要 analyst_forecast + finance_indicators cubes
+#  BLOCKED_BY_DATA: 需要 analyst forecast cube + financial cube — 多源跨cube对齐暂走fallback
 # ============================================================================
 @FactorRegistry.register(
     "short_term_predicted_earnings_growth",
@@ -110,14 +77,14 @@ class PredictedEarningsToPriceFactor(ComputeFallbackFactor):
 class ShortTermPredictedEarningsGrowthFactor(ComputeFallbackFactor):
     """短期预测盈利增长因子。
 
-    BLOCKED_BY_DATA: 需要 analyst_forecast cube (eps_mean) + finance_indicators cube (eps)。
+    BLOCKED_BY_DATA: 需要 analyst cube (forecast, eps_mean) + financial cube (eps) — 多源跨cube对齐暂走fallback。
     """
 
     name = "short_term_predicted_earnings_growth"
     category = "growth"
     description = "(当年预测EPS - 上年EPS) / |上年EPS|"
     detail = {
-        "数据来源": "分析师一致预期: get_analyst_forecast(eps_mean); 历史财务指标: get_finance_indicators(eps)",
+        "数据来源": "分析师一致预期: analyst cube (forecast, eps_mean); 历史财务指标: financial cube (eps)",
         "构造/计算方法": "(当年预测EPS - 上年历史EPS) / |上年EPS|，衡量盈利增长变化率",
         "经济含义": "衡量分析师预测的短期盈利增长能力，反映市场对企业业绩改善的预期",
         "符号处理/解读": "正值表示预期盈利增长；负值表示预期盈利下滑；绝对值越大变化幅度越大",
@@ -168,7 +135,7 @@ class ShortTermPredictedEarningsGrowthFactor(ComputeFallbackFactor):
 
 # ============================================================================
 #  3. long_term_predicted_earnings_growth — 需多年期预测，暂无数据
-#  BLOCKED_BY_DATA: 需要多年期 analyst_forecast cube (eps_mean_year+1, eps_mean_year+2)
+#  BLOCKED_BY_DATA: 需要多年期 analyst_forecast cube — 当前数据源暂不支持
 # ============================================================================
 @FactorRegistry.register(
     "long_term_predicted_earnings_growth",
@@ -177,8 +144,7 @@ class ShortTermPredictedEarningsGrowthFactor(ComputeFallbackFactor):
 class LongTermPredictedEarningsGrowthFactor(ComputeFallbackFactor):
     """长期预测盈利增长因子。
 
-    BLOCKED_BY_DATA: 需要多年期分析师预测数据: get_analyst_forecast(eps_mean_year+1, eps_mean_year+2)。
-    当前数据源暂不支持。
+    BLOCKED_BY_DATA: 需要多年期分析师预测数据 — 当前数据源暂不支持。
     """
 
     name = "long_term_predicted_earnings_growth"
@@ -187,7 +153,7 @@ class LongTermPredictedEarningsGrowthFactor(ComputeFallbackFactor):
         "(下年预测EPS - 当年预测EPS) / |当年预测EPS| — 需多年期分析预测，暂无数据"
     )
     detail = {
-        "数据来源": "需要多年期分析师预测数据: get_analyst_forecast(eps_mean_year+1, eps_mean_year+2) — 当前数据源暂不支持",
+        "数据来源": "需要多年期分析师预测数据 — 当前数据源暂不支持",
         "构造/计算方法": "(下年预测EPS - 当年预测EPS) / |当年预测EPS|，设计公式如上述，当前返回空Series",
         "经济含义": "衡量分析师预测的长期(跨年度)盈利增长能力，反映企业持续成长性预期",
         "符号处理/解读": "正值表示预期长期增长；负值表示预期长期衰退；该指标是PEG估值的重要组成",

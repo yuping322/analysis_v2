@@ -149,7 +149,7 @@ def _apply_per_symbol(
     parallel: bool = True,
     max_workers: int | None = None,
 ) -> pd.DataFrame | pd.Series:
-    """对每个 symbol 分组应用函数，返回对齐原始索引的结果（语义对齐 panel_batch_compute）。"""
+    """对每个 symbol 分组应用函数，返回对齐原始索引的结果（语义对齐旧实现）。"""
     if hasattr(grouped, "obj") and grouped.obj.empty:
         obj = grouped.obj
         sample = func(obj.iloc[:0]) if len(obj) == 0 else func(obj.iloc[:1])
@@ -399,7 +399,7 @@ def _cci_window(tp: np.ndarray, gl: np.ndarray, window: int) -> np.ndarray:
 
 
 def _rolling_beta_zscore_slope(daily: pd.DataFrame, window: int = 18) -> pd.Series:
-    """High ~ Low 滚动回归斜率，与 panel_batch_compute.compute_rolling_beta 一致。"""
+    """High ~ Low 滚动回归斜率，与旧实现一致。"""
     grouped = daily.groupby("symbol", sort=False)
 
     def _group(g: pd.DataFrame) -> pd.Series:
@@ -486,7 +486,7 @@ def compute_trend_factors(
         prev = _rshift(close, gl, w)
         result[f"momentum_{w}"] = close - prev
 
-    # CCI (multi-window, 与 panel_batch_compute / indicators 口径一致)
+    # CCI (multi-window, 与 indicators 口径一致)
     tp = (high + low + close) / 3.0
     for w in [5, 10, 15, 20, 88]:
         result[f"cci_{w}"] = _cci_window(tp, gl, w)
@@ -942,7 +942,7 @@ def compute_money_flow_factors(
     obv_val = pd.Series(obv_signed).groupby(gl).cumsum().values
     result["obv"] = obv_val
 
-    # OBV Slope（5 日：obv.shift(5) - obv，与 panel_batch_compute 一致）
+    # OBV Slope（5 日：obv.shift(5) - obv）
     obv_lag5 = pd.Series(obv_val).groupby(gl).shift(5).values
     result["obv_slope"] = obv_lag5 - obv_val
 

@@ -123,7 +123,6 @@ register_lazy("analysis_v2.factors.guosheng", order=2)
 
 
 def _run_bridges() -> None:
-    from .legacy_factor_delegate import register_legacy_factor_delegates
     from .ohlcv_batch_bridge import (
         register_bridged_vector_factors,
         register_synthetic_vector_output_factors,
@@ -131,7 +130,6 @@ def _run_bridges() -> None:
 
     register_synthetic_vector_output_factors()
     register_bridged_vector_factors()
-    register_legacy_factor_delegates()
 
 
 register_post_hook(_run_bridges, order=3, name="_bridges")
@@ -152,7 +150,6 @@ from .api import CachedFactorAPI, CachedQueryBuilder, FactorAPI, FactorResult
 from .base import Factor, FactorBase, FactorRegistry
 from .context import DataContext
 from .factory import IndicatorFactor, create_factor, register_all_talib
-from .interface import ExpressionPanelFactor, FactorEngine, PanelFactor
 from .macro_base import MacroFactorBase
 from .pipeline import FactorPipeline, PostProcessStep
 from .preprocess import Preprocessor
@@ -161,17 +158,14 @@ __all__ = [
     "CachedFactorAPI",
     "CachedQueryBuilder",
     "DataContext",
-    "ExpressionPanelFactor",
     "Factor",
     "FactorAPI",
     "FactorBase",
-    "FactorEngine",
     "FactorPipeline",
     "FactorRegistry",
     "FactorResult",
     "IndicatorFactor",
     "MacroFactorBase",
-    "PanelFactor",
     "PostProcessStep",
     "Preprocessor",
     "create_factor",
