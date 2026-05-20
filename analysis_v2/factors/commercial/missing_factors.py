@@ -17,7 +17,13 @@ import numpy as np
 import pandas as pd
 
 from analysis_v2.core.utils import safe_divide
-from analysis_v2.factors.base import FactorBase, FactorRegistry
+from analysis_v2.factors.base import Factor, FactorRegistry
+from analysis_v2.data._error import API_EXCEPTIONS, _MUST_RERAISE
+
+def _eval_fallback(self, ctx):
+    """默认 evaluate。"""
+    from ..compute_fallback_factor import _evaluate_via_compute
+    return _evaluate_via_compute(self, ctx)
 
 
 def _get_balance_with_non_current(
@@ -77,7 +83,8 @@ def _get_valuation(data_source, symbol: str, end_date: str | None = None):
 # 1. price_no_fq: 不复权价格
 # ================================================================
 @FactorRegistry.register("price_no_fq", aliases=["不复权价格", "原始价格"])
-class PriceNoFQFactor(FactorBase):
+class PriceNoFQFactor(Factor):
+    evaluate = _eval_fallback
     """不复权价格 — 读取 stock_daily 中 adjust='none' 行的 close"""
 
     name = "price_no_fq"
@@ -112,7 +119,8 @@ class PriceNoFQFactor(FactorBase):
 # 2. is_limit: 涨跌停标记
 # ================================================================
 @FactorRegistry.register("is_limit", aliases=["涨跌停", "limit_status"])
-class IsLimitFactor(FactorBase):
+class IsLimitFactor(Factor):
+    evaluate = _eval_fallback
     """涨跌停标记 — 优先 get_limit_list(), 回退到价格涨幅阈值检测"""
 
     name = "is_limit"
@@ -194,14 +202,14 @@ class IsLimitFactor(FactorBase):
                 result.loc[unmatched & result.index.isin(
                     close[limit_up | limit_down].index
                 )] = 1.0
-            except Exception:
+            except API_EXCEPTIONS:
                 pass
 
             if end_date:
                 result = result[result.index <= pd.Timestamp(end_date)]
             result = result.tail(count)
             return result
-        except Exception:
+        except API_EXCEPTIONS:
             return pd.Series(dtype=float)
 
 
@@ -209,7 +217,8 @@ class IsLimitFactor(FactorBase):
 # 3. market_leverage: 非流动负债/(非流动负债+市值)
 # ================================================================
 @FactorRegistry.register("market_leverage", aliases=["市场杠杆", "MLEV_alt"])
-class MarketLeverageFactor(FactorBase):
+class MarketLeverageFactor(Factor):
+    evaluate = _eval_fallback
     """市场杠杆 — 非流动负债/(非流动负债+总市值)
 
     non_current_liabilities 从 balance sheet 通过 total_liabilities - current_liabilities 近似

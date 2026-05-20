@@ -597,7 +597,7 @@ def build_industry_cube(
         raw = tmp
 
     industry_map: dict[str, str] = dict(
-        zip(raw["symbol"].astype(str), raw["industry"].astype(str), strict=False)
+        zip(raw["symbol"].astype(str), raw["industry"].astype(str))
     )
 
     if level == "sw_l1":

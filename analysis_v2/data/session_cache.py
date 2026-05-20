@@ -65,8 +65,8 @@ VALUATION_COLS = [
     "circulating_market_cap",
 ]
 
-# 预加载的最大历史天数（最长 batch 因子 MA120 + 余量）
-MAX_DAILY_LOOKBACK = 300
+# 预加载的最大历史天数（覆盖 Vol250 / 52Week 等大窗口因子 + 余量）
+MAX_DAILY_LOOKBACK = 1000
 
 # 懒缓存写回的大小阈值（超过此大小的结果不写回 _raw_cache，避免内存泄漏）
 _MAX_LAZY_CACHE_BYTES = 50 * 1024 * 1024  # 50MB
@@ -785,20 +785,17 @@ class SessionDataSource:
         if cached is not None:
             if cached.empty:
                 return cached
-            if count is not None and len(cached) < count:
-                return self._ds.get_stock_daily(
-                    symbol,
-                    start_date=start_date,
-                    end_date=end_date,
-                    count=count,
-                    adjust=adjust,
-                )
+            df = cached
+            if end_date:
+                df = df[df.index <= pd.Timestamp(end_date)]
             if count is not None:
-                df = cached.tail(count)
+                if len(df) < count:
+                    return self._ds.get_stock_daily(
+                        symbol, start_date=start_date, end_date=end_date, count=count, adjust=adjust
+                    )
+                df = df.tail(count)
             elif start_date:
-                df = cached[cached.index >= pd.Timestamp(start_date)]
-            else:
-                df = cached
+                df = df[df.index >= pd.Timestamp(start_date)]
             return df
         return self._ds.get_stock_daily(
             symbol, start_date=start_date, end_date=end_date, count=count, adjust=adjust

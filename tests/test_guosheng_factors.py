@@ -48,7 +48,9 @@ def fresh_registry() -> None:
     missing. Reload guosheng.py before each test to ensure all 59 factors are
     present.
     """
-    if "guosheng" not in FactorRegistry.list_categories():
+    if "guosheng" not in FactorRegistry.list_categories() or len(
+        FactorRegistry.list_factors(category="guosheng")
+    ) != 59:
         importlib.reload(_gs)
 
 

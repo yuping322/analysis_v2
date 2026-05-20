@@ -98,6 +98,7 @@ class GeneticMiner:
         early_stop_patience: int = 5,
         eval_sample_ratio: float = 1.0,
         seed: int | None = 42,
+        use_fast_eval: bool = True,
     ):
         if not DEAP_AVAILABLE:
             raise ImportError(
@@ -125,10 +126,28 @@ class GeneticMiner:
             except Exception:
                 pass
 
+        self._fast_evaluator = None
+        if use_fast_eval and self._is_multi_stock():
+            self._init_fast_evaluator()
+
         self._setup_deap()
         self._population = None
         self._halloffame = None
         self._logbook = None
+
+    def _init_fast_evaluator(self):
+        """Initialize the numba-backed fast expression evaluator."""
+        try:
+            from analysis_v2.factor_batch.expr_evaluator import ExprEvaluator
+
+            self._fast_evaluator = ExprEvaluator(self.data)
+            logger.info("Fast expression evaluator initialized")
+        except Exception:
+            logger.warning(
+                "Fast evaluator init failed, falling back to pandas eval",
+                exc_info=True,
+            )
+            self._fast_evaluator = None
 
     def _setup_deap(self):
         """Setup DEAP toolbox with genetic operators."""
@@ -201,6 +220,13 @@ class GeneticMiner:
     def _compute_expr(
         self, expr: str, data: pd.DataFrame | None = None
     ) -> pd.Series | None:
+        # Fast path: use numba-backed expression evaluator (full data, no sampling)
+        if data is None and self._fast_evaluator is not None:
+            result = self._fast_evaluator.evaluate(expr)
+            if result is not None:
+                return result
+            # Fall through to slow path if evaluator returned None
+
         data = data if data is not None else self.data
         safe_dict: dict[str, Any] = {}
         for col in data.columns:

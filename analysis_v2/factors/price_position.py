@@ -12,10 +12,13 @@ import pandas as pd
 from ..core.config import WARMUP_MARGIN
 from ..core.utils import trim_result as _trim_result
 from .base import FactorBase, FactorRegistry
+from .compute_fallback_factor import PHASE1_ANCHOR_CLOSE, ComputeFallbackFactor
+from analysis_v2.factor_batch._group_rolling import rolling_max, rolling_min
 
 
 @FactorRegistry.register("percentile_20", aliases=["PERCENTILE_20"])
-class Percentile20Factor(FactorBase):
+class Percentile20Factor(ComputeFallbackFactor):
+    inputs = PHASE1_ANCHOR_CLOSE
     name = "percentile_20"
     category = "technical"
     description = "20日价格分位数（当前价格在20日区间中的位置）"
@@ -31,6 +34,16 @@ class Percentile20Factor(FactorBase):
         "缺失处理：数据不足20日或close列缺失时返回空Series\n"
         "使用场景/局限：用于判断短期超买超卖状态和价格位置"
     )
+
+    def evaluate(self, ctx):
+        close = ctx.close
+        grp = ctx.group_labels
+        lo = rolling_min(close, grp, 20)
+        hi = rolling_max(close, grp, 20)
+        denom = hi - lo
+        with np.errstate(divide="ignore", invalid="ignore"):
+            out = np.where(denom == 0, 0.5, (close - lo) / denom)
+        return np.asarray(out, dtype=np.float32)
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")

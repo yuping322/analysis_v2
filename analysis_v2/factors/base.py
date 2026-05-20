@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import ast
 import contextlib
+import contextvars
 import logging
 import os
 import threading
@@ -130,6 +131,12 @@ class FactorBase(ABC):
     # 最小数据行数：compute_batch 预检过滤，行数不足的 symbol 直接跳过不派发到线程池
     # 0 表示不检查（默认）。设置此值可避免大量 symbol 空跑线程池的开销。
     min_data_count: int = 0
+
+    # 因子需要的最小历史天数（含 warmup）。
+    # PanelStore 会取全量因子 max(min_history) + WARMUP_MARGIN 来加载面板。
+    # 各因子覆盖此值 = 实际需要的 rolling 窗口。
+    # 例如 MA20 -> 20, Vol250 -> 250, Sharpe60 -> 60, 52Week -> 250
+    min_history: int = 0
 
     # 统一错误处理策略: "strict" 严格模式, "tolerant" 容错模式(默认)
     error_policy: str = "strict"
@@ -1631,7 +1638,10 @@ class FactorRegistry:
 
             nw = min(n, 4, os.cpu_count() or 8)
             with ThreadPoolExecutor(max_workers=nw) as ex:
-                fs = [ex.submit(_comp, name) for name in names]
+                fs = [
+                    ex.submit(contextvars.copy_context().run, _comp, name)
+                    for name in names
+                ]
                 for f in as_completed(fs):
                     f.result()
 

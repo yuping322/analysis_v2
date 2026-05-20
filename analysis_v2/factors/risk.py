@@ -60,24 +60,35 @@ def _batch_risk_compute(
     Returns:
         因子值 DataFrame (index=date, columns=symbols)
     """
-    fetch_count = max((count or 0) + window + WARMUP_MARGIN, _BATCH_DAYS_ESTIMATE)
-    all_daily = data_source.get_stock_daily(
-        symbols, end_date=end_date, count=fetch_count, adjust="qfq"
+    from analysis_v2.factor_batch.phase2_cache import get_cached_returns
+
+    norm_symbols = [str(s).lower() for s in symbols]
+    returns_df = get_cached_returns(
+        norm_symbols, end_date, data_source, adjust="qfq"
     )
+    if returns_df is None or returns_df.empty:
+        fetch_count = max((count or 0) + window + WARMUP_MARGIN, window + 5)
+        all_daily = data_source.get_stock_daily(
+            norm_symbols, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
+        if not isinstance(all_daily, dict):
+            return pd.DataFrame()
+        ret_list = []
+        for sym in norm_symbols:
+            df = all_daily.get(sym) or all_daily.get(sym.upper())
+            if df is None or df.empty or "close" not in df.columns:
+                continue
+            ret = df["close"].astype(float).pct_change(fill_method=None)
+            if len(ret) >= window + 5:
+                ret_list.append(ret.rename(sym))
+        if not ret_list:
+            return pd.DataFrame()
+        returns_df = pd.concat(ret_list, axis=1, join="outer")
 
-    ret_list = []
-    for sym in symbols:
-        df = all_daily.get(sym)
-        if df is None or df.empty or "close" not in df.columns:
-            continue
-        ret = df["close"].astype(float).pct_change(fill_method=None)
-        if len(ret) >= window + 5:
-            ret_list.append(ret.rename(sym))
-
-    if not ret_list:
-        return pd.DataFrame()
-
-    returns_df = pd.concat(ret_list, axis=1, join="outer")
+    sym_map = {str(s).lower(): s for s in symbols}
+    returns_df = returns_df.rename(
+        columns={c: sym_map[c] for c in returns_df.columns if c in sym_map}
+    )
     result = compute_func(returns_df, window)
 
     if count and count > 0:

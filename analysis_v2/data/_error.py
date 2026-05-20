@@ -14,6 +14,27 @@ RETRYABLE_EXCEPTIONS = (
     OSError,
 )
 
+# 通用 API 异常捕获元组 — 涵盖数据源、因子计算、IO 等场景
+API_EXCEPTIONS = (
+    ValueError,
+    KeyError,
+    TypeError,
+    IndexError,
+    RuntimeError,
+    ConnectionError,
+    TimeoutError,
+    OSError,
+    ImportError,
+    AttributeError,
+)
+
+# 必须传播的异常（不可被 API_EXCEPTIONS 吞没）
+_MUST_RERAISE = (
+    KeyboardInterrupt,
+    SystemExit,
+    MemoryError,
+)
+
 # 共享线程池，避免每次调用创建新线程
 _EXECUTOR = ThreadPoolExecutor(max_workers=4)
 

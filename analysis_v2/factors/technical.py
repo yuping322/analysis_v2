@@ -17,7 +17,8 @@ from ..core.config import WARMUP_MARGIN
 from ..core.utils import safe_divide
 from ..core.utils import trim_result as _trim_result
 from ..indicators import atr, boll, boll_width, ema, kdj, ma, macd, momentum, roc, rsi
-from .base import FactorBase, FactorRegistry
+from ..factor_batch._group_rolling import rolling_mean
+from .base import Factor, FactorBase, FactorRegistry
 
 
 def _plrc_slope(close_series, window):
@@ -35,7 +36,7 @@ def _plrc_slope(close_series, window):
 
 
 @FactorRegistry.register("ma_5", aliases=["MA5", "ma5"])
-class MA5Factor(FactorBase):
+class MA5Factor(Factor):
     name = "ma_5"
     category = "technical"
     description = "5日移动平均线"
@@ -48,17 +49,11 @@ class MA5Factor(FactorBase):
         "公式：MA(n) = Σ(Closeᵢ) / n，i 从 t-n+1 到 t\n"
         "注：本实现调用 indicators.ma(df['close'], 5)"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"window": 5}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        result = ma(df["close"], 5)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        return rolling_mean(ctx["close"], ctx.group_labels, self.params["window"]).values
 
 
 @FactorRegistry.register("ma_10", aliases=["MA10", "ma10"])

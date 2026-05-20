@@ -1,0 +1,181 @@
+# tach configuration — enforces Layer N → Layer N-1 single-direction dependencies
+# See: https://github.com/gauge-sh/tach
+#
+# Layer mapping:
+#   L0: core, data, data_download
+#   L1: factors, evaluation, indicators, factor_batch
+#   L2: signals, backtesting, timing_engine
+#   L3: cli_commands, ml, mining, visualization
+#
+# Each layer may only import from the same layer or lower layers.
+
+layers = ["L3", "L2", "L1", "L0"]
+
+exclude = [
+    "analysis_v2/**/__pycache__",
+    "tests/**",
+    "examples/**",
+    "scripts/**",
+]
+
+[[modules]]
+path = "analysis_v2.core"
+depends_on = ["analysis_v2.core"]
+layer = "L0"
+
+[[modules]]
+path = "analysis_v2.data"
+depends_on = ["analysis_v2.core", "analysis_v2.data"]
+layer = "L0"
+
+[[modules]]
+path = "analysis_v2.data_download"
+depends_on = [
+    "analysis_v2.core",
+    "analysis_v2.data",
+    "analysis_v2.data_download",
+]
+layer = "L0"
+
+[[modules]]
+path = "analysis_v2.factors"
+depends_on = [
+    "analysis_v2.core",
+    "analysis_v2.data",
+    "analysis_v2.factors",
+    "analysis_v2.indicators",
+    "analysis_v2.factor_batch",
+]
+layer = "L1"
+
+[[modules]]
+path = "analysis_v2.indicators"
+depends_on = [
+    "analysis_v2.core",
+    "analysis_v2.data",
+    "analysis_v2.indicators",
+]
+layer = "L1"
+
+[[modules]]
+path = "analysis_v2.factor_batch"
+depends_on = [
+    "analysis_v2.core",
+    "analysis_v2.data",
+    "analysis_v2.indicators",
+    "analysis_v2.factor_batch",
+]
+layer = "L1"
+
+[[modules]]
+path = "analysis_v2.evaluation"
+depends_on = [
+    "analysis_v2.core",
+    "analysis_v2.data",
+    "analysis_v2.factors",
+    "analysis_v2.indicators",
+    "analysis_v2.factor_batch",
+    "analysis_v2.evaluation",
+]
+layer = "L1"
+
+[[modules]]
+path = "analysis_v2.signals"
+depends_on = [
+    "analysis_v2.core",
+    "analysis_v2.data",
+    "analysis_v2.factors",
+    "analysis_v2.indicators",
+    "analysis_v2.factor_batch",
+    "analysis_v2.signals",
+]
+layer = "L2"
+
+[[modules]]
+path = "analysis_v2.backtesting"
+depends_on = [
+    "analysis_v2.core",
+    "analysis_v2.data",
+    "analysis_v2.factors",
+    "analysis_v2.indicators",
+    "analysis_v2.factor_batch",
+    "analysis_v2.signals",
+    "analysis_v2.backtesting",
+]
+layer = "L2"
+
+[[modules]]
+path = "analysis_v2.timing_engine"
+depends_on = [
+    "analysis_v2.core",
+    "analysis_v2.data",
+    "analysis_v2.factors",
+    "analysis_v2.indicators",
+    "analysis_v2.factor_batch",
+    "analysis_v2.signals",
+    "analysis_v2.timing_engine",
+]
+layer = "L2"
+
+[[modules]]
+path = "analysis_v2.cli_commands"
+depends_on = [
+    "analysis_v2.core",
+    "analysis_v2.data",
+    "analysis_v2.factors",
+    "analysis_v2.indicators",
+    "analysis_v2.factor_batch",
+    "analysis_v2.evaluation",
+    "analysis_v2.signals",
+    "analysis_v2.backtesting",
+    "analysis_v2.timing_engine",
+    "analysis_v2.mining",
+    "analysis_v2.ml",
+    "analysis_v2.visualization",
+    "analysis_v2.cli_commands",
+]
+layer = "L3"
+
+[[modules]]
+path = "analysis_v2.mining"
+depends_on = [
+    "analysis_v2.core",
+    "analysis_v2.data",
+    "analysis_v2.factors",
+    "analysis_v2.indicators",
+    "analysis_v2.factor_batch",
+    "analysis_v2.evaluation",
+    "analysis_v2.signals",
+    "analysis_v2.backtesting",
+    "analysis_v2.mining",
+]
+layer = "L3"
+
+[[modules]]
+path = "analysis_v2.ml"
+depends_on = [
+    "analysis_v2.core",
+    "analysis_v2.data",
+    "analysis_v2.factors",
+    "analysis_v2.indicators",
+    "analysis_v2.factor_batch",
+    "analysis_v2.evaluation",
+    "analysis_v2.signals",
+    "analysis_v2.backtesting",
+    "analysis_v2.mining",
+    "analysis_v2.ml",
+]
+layer = "L3"
+
+[[modules]]
+path = "analysis_v2.visualization"
+depends_on = [
+    "analysis_v2.core",
+    "analysis_v2.data",
+    "analysis_v2.factors",
+    "analysis_v2.evaluation",
+    "analysis_v2.signals",
+    "analysis_v2.backtesting",
+    "analysis_v2.visualization",
+]
+layer = "L3"

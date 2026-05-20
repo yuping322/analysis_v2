@@ -318,3 +318,13 @@ def resolve_symbol_scope(scope: str) -> list[str]:
 
     logger.warning("Unknown scope '%s', falling back to commercial", scope)
     return get_commercial_symbols()
+
+
+def normalize_stock_symbol(raw: str) -> str:
+    """标准化股票代码为 ``000001.SZ`` / ``600000.SH`` 格式（与股票池后缀一致）。"""
+    from .field_mapping import normalize_symbol
+
+    s = str(raw).strip()
+    if s.isdigit() and len(s) < 6:
+        s = s.zfill(6)
+    return normalize_symbol(s)

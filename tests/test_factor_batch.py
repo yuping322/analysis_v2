@@ -20,9 +20,9 @@ from analysis_v2.factor_batch.batch_engine import (
     compute_gs_quant_factors,
 )
 from analysis_v2.factor_batch.config import (
-    BATCH_CATEGORIES,
-    CATEGORY_TO_FILE_GROUP,
-    classify_factors,
+    get_file_group_for_category as _test_get_fg,
+    is_vectorizable_factor as _test_vec,
+    needs_backfill as _test_backfill,
 )
 from analysis_v2.factor_batch.data_normalize import (
     normalize_ohlcv,
@@ -100,87 +100,153 @@ class TestBatchResult:
 
 
 # ═══════════════════════════════════════════════════════════════
-# 2. config.py
+# 2. config.py — new API
 # ═══════════════════════════════════════════════════════════════
 
 
-class TestBATCH_CATEGORIES:
-    def test_contains_expected_categories(self):
-        expected = {
-            "technical", "momentum", "volatility",
-            "return_derived", "talib", "gs_quant",
-        }
-        assert expected == BATCH_CATEGORIES
+class TestGetFileGroupForCategory:
+    def test_known_categories(self):
+        assert _test_get_fg("quality") == "financial"
+        assert _test_get_fg("growth") == "financial"
+        assert _test_get_fg("signal") == "sentiment"
+        assert _test_get_fg("northbound") == "sentiment"
+        assert _test_get_fg("industry") == "market"
+        assert _test_get_fg("alpha101") == "alpha"
 
-    def test_no_overlap_with_file_group_categories(self):
-        """BATCH_CATEGORIES 和 CATEGORY_TO_FILE_GROUP 不应重合"""
-        overlap = BATCH_CATEGORIES & set(CATEGORY_TO_FILE_GROUP.keys())
-        assert not overlap, f"Overlapping categories: {overlap}"
+    def test_unknown_category_returns_itself(self):
+        assert _test_get_fg("unknown_cat") == "unknown_cat"
 
 
-class TestClassifyFactors:
-    def _make_mock_factor(self, name, category):
+class TestIsVectorizableFactor:
+    def _make_vec_mock(self, batch_input_map=None):
+        m = MagicMock()
+        from analysis_v2.factors.base import Factor
+        m.__class__ = Factor
+        if batch_input_map is not None:
+            m.batch_input_map.return_value = batch_input_map
+        else:
+            m.batch_input_map.return_value = {}
+        return m
+
+    def test_ohlcv_input_returns_true(self):
+        """factor with ohlcv input should be vectorizable"""
+        mock_factor = self._make_vec_mock(
+            batch_input_map={"close": ("ohlcv", "close", "qfq")}
+        )
+        with patch("analysis_v2.factors.FactorRegistry") as mock_reg:
+            mock_reg.get.return_value = mock_factor
+            assert _test_vec("some_factor") is True
+
+    def test_no_ohlcv_input_returns_false(self):
+        mock_factor = self._make_vec_mock(
+            batch_input_map={"pe": ("financial", "pe_ttm", "quarterly")}
+        )
+        with patch("analysis_v2.factors.FactorRegistry") as mock_reg:
+            mock_reg.get.return_value = mock_factor
+            assert _test_vec("some_factor") is False
+
+    def test_empty_input_map_returns_false(self):
+        mock_factor = self._make_vec_mock(batch_input_map={})
+        with patch("analysis_v2.factors.FactorRegistry") as mock_reg:
+            mock_reg.get.return_value = mock_factor
+            assert _test_vec("some_factor") is False
+
+    def test_nonexistent_factor_returns_false(self):
+        with patch("analysis_v2.factors.FactorRegistry") as mock_reg:
+            mock_reg.get.side_effect = ValueError("not found")
+            assert _test_vec("nonexistent_factor") is False
+
+
+class TestNeedsBackfill:
+    def _make_backfill_mock(self, batch_input_map=None):
+        m = MagicMock()
+        from analysis_v2.factors.base import Factor
+        m.__class__ = Factor
+        if batch_input_map is not None:
+            m.batch_input_map.return_value = batch_input_map
+        else:
+            m.batch_input_map.return_value = {}
+        return m
+
+    def test_financial_input_returns_true(self):
+        mock_factor = self._make_backfill_mock(
+            batch_input_map={"pe": ("financial", "pe_ttm", "quarterly")}
+        )
+        with patch("analysis_v2.factors.FactorRegistry") as mock_reg:
+            mock_reg.get.return_value = mock_factor
+            assert _test_backfill("some_factor") is True
+
+    def test_valuation_input_returns_true(self):
+        mock_factor = self._make_backfill_mock(
+            batch_input_map={"pb": ("valuation", "pb", "quarterly")}
+        )
+        with patch("analysis_v2.factors.FactorRegistry") as mock_reg:
+            mock_reg.get.return_value = mock_factor
+            assert _test_backfill("some_factor") is True
+
+    def test_ohlcv_input_returns_false(self):
+        mock_factor = self._make_backfill_mock(
+            batch_input_map={"close": ("ohlcv", "close", "qfq")}
+        )
+        with patch("analysis_v2.factors.FactorRegistry") as mock_reg:
+            mock_reg.get.return_value = mock_factor
+            assert _test_backfill("some_factor") is False
+
+    def test_nonexistent_factor_returns_false(self):
+        with patch("analysis_v2.factors.FactorRegistry") as mock_reg:
+            mock_reg.get.side_effect = ValueError("not found")
+            assert _test_backfill("nonexistent_factor") is False
+
+
+class TestBuildUnifiedGroups:
+    def _make_mock_factor(self, name, category, is_expression=False, is_lazy=False,
+                          is_vector_bridge=False, batch_input_map=None):
         m = MagicMock()
         m.name = name
         m.category = category
+        if is_expression:
+            from analysis_v2.factors.base import ExpressionFactor
+            m.__class__ = ExpressionFactor
+        else:
+            from analysis_v2.factors.base import Factor
+            m.__class__ = Factor
+        if is_lazy:
+            m.is_lazy.return_value = True
+        else:
+            m.is_lazy = lambda: False
+        if is_vector_bridge:
+            type(m)._is_vector_bridge = True
+        if batch_input_map is not None:
+            m.batch_input_map.return_value = batch_input_map
         return m
 
-    def test_batch_factors_classified_correctly(self):
-        """技术类因子被分到 batch 路径"""
-        with patch("analysis_v2.factor_batch.config.FactorRegistry") as mock_reg:
+    def test_empty_input(self):
+        from analysis_v2.factor_batch.group_builder import build_unified_groups
+        assert build_unified_groups([]) == {}
+
+    def test_nonexistent_factors_skipped(self):
+        from analysis_v2.factor_batch.group_builder import build_unified_groups
+        result = build_unified_groups(["nonexistent"])
+        assert result == {}
+
+    def test_engine_group_matched(self):
+        """ma_5 matches engine_ma_ema group"""
+        from analysis_v2.factor_batch.group_builder import build_unified_groups
+        result = build_unified_groups(["ma_5", "ma_10"])
+        assert "engine_ma_ema" in result
+        assert len(result["engine_ma_ema"]) == 2
+
+    def test_individual_fallback(self):
+        """Factors with no inputs fall to individual group"""
+        from analysis_v2.factor_batch.group_builder import build_unified_groups
+        from analysis_v2.factors.base import Factor
+
+        with patch("analysis_v2.factors.FactorRegistry") as mock_reg:
             mock_reg.get.side_effect = lambda n: self._make_mock_factor(
-                n, "technical" if "ma_" in n or "vol_" in n else "volume"
+                n, "unknown", batch_input_map={}
             )
-
-            factors = ["ma_5", "ma_10", "vol_5", "vol_10"]
-            batch, groups = classify_factors(factors)
-
-            assert len(batch) == 4
-            assert groups == {}
-
-    def test_individual_factors_classified_correctly(self):
-        """基本面因子被分到文件组"""
-        with patch("analysis_v2.factor_batch.config.FactorRegistry") as mock_reg:
-            mock_reg.get.side_effect = lambda n: self._make_mock_factor(
-                n, "financial" if "pe" in n else "sentiment"
-            )
-
-            factors = ["pe_ttm", "sentiment_score"]
-            batch, groups = classify_factors(factors)
-
-            assert batch == []
-            assert "financial" in groups
-            assert "sentiment" in groups
-
-    def test_unknown_category_falls_to_other(self):
-        """未知 category 落入 other 文件组"""
-        with patch("analysis_v2.factor_batch.config.FactorRegistry") as mock_reg:
-            mock_reg.get.return_value = self._make_mock_factor("new_factor", "unknown_cat")
-
-            batch, groups = classify_factors(["new_factor"])
-
-            assert batch == []
-            assert "other" in groups
-            assert "new_factor" in groups["other"]
-
-    def test_unknown_category_triggers_warning(self, caplog):
-        """大量未知 category 触发 warning"""
-        with patch("analysis_v2.factor_batch.config.FactorRegistry") as mock_reg:
-            mock_reg.get.return_value = self._make_mock_factor("f", "unknown_cat")
-
-            with caplog.at_level("WARNING"):
-                classify_factors([f"f{i}" for i in range(10)])
-
-            assert "Unknown categories" in caplog.text
-
-    def test_factorregistry_error_skipped(self):
-        """FactorRegistry.get 报错的因子被跳过"""
-        with patch("analysis_v2.factor_batch.config.FactorRegistry") as mock_reg:
-            mock_reg.get.side_effect = ValueError("not found")
-
-            batch, groups = classify_factors(["nonexistent"])
-            assert batch == []
-            assert groups == {}
+            result = build_unified_groups(["some_factor"])
+            assert "individual" in result
 
 
 # ═══════════════════════════════════════════════════════════════

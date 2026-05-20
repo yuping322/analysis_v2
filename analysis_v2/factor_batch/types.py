@@ -50,6 +50,7 @@ class BatchConfig:
     isolate: bool = DEFAULT_ISOLATE  # 子进程隔离模式（防内存泄漏）
     background: bool = DEFAULT_BACKGROUND  # 后台运行
     ohlcv_source: Literal["auto", "parquet", "session"] = "auto"
+    skip_batch: bool = False  # True: 跳过 Phase1 向量化（仅路径 B）
 
 
 @dataclass

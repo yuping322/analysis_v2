@@ -6,16 +6,19 @@ K线特征因子
 
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 
 from ..core.config import WARMUP_MARGIN
 from ..core.utils import safe_divide
 from ..core.utils import trim_result as _trim_result
-from .base import FactorBase, FactorRegistry
+from .base import Factor, FactorBase, FactorRegistry
+from .compute_fallback_factor import PHASE1_OHLC, ComputeFallbackFactor
 
 
 @FactorRegistry.register("body_ratio", aliases=["BODY_RATIO"])
-class BodyRatioFactor(FactorBase):
+class BodyRatioFactor(ComputeFallbackFactor):
+    inputs = PHASE1_OHLC
     name = "body_ratio"
     category = "technical"
     description = "K线实体强度（实体占日内振幅的比例）"
@@ -34,6 +37,13 @@ class BodyRatioFactor(FactorBase):
         "缺失处理：振幅为0时返回NaN（由safe_divide处理）\n"
         "使用场景/局限：用于K线形态识别和单日多空力量对比分析"
     )
+
+    def evaluate(self, ctx):
+        body = ctx.close - ctx.open
+        amp = ctx.high - ctx.low
+        with np.errstate(divide="ignore", invalid="ignore"):
+            out = np.where(amp == 0, np.nan, body / amp)
+        return np.clip(out, -1, 1).astype(np.float32)
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")

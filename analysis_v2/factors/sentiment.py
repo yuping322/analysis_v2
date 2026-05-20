@@ -151,6 +151,40 @@ class AverageTurnover20dFactor(FactorBase):
         result = df["turnover_rate"].rolling(window=20).mean()
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,  # noqa: ARG002
+        use_process: bool = False,  # noqa: ARG002
+        **kwargs,
+    ) -> pd.DataFrame:
+        count = kwargs.get("count")
+        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
+
+        dfs = self.data_source.get_stock_daily(
+            symbols, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
+        if not isinstance(dfs, dict):
+            return super().compute_batch(symbols, end_date=end_date, **kwargs)
+
+        pieces = []
+        for sym in symbols:
+            df = dfs.get(sym)
+            if df is None or df.empty or "turnover_rate" not in df.columns:
+                continue
+            pieces.append(df["turnover_rate"].rename(sym))
+
+        if not pieces:
+            return pd.DataFrame()
+
+        wide = pd.concat(pieces, axis=1)
+        result = wide.rolling(20).mean()
+
+        if count:
+            result = result.tail(count)
+        return result
+
 
 @FactorRegistry.register(
     "average_turnover_60d", aliases=["AVERAGE_TURNOVER_60D", "avg_turnover_60d"]

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterable
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -1726,3 +1727,124 @@ def compute_batch_factors(
     _apply_alias_map(collector, requested_set)
 
     return collector.build(), errors
+
+
+def expand_engine_column_set(column: str) -> frozenset[str]:
+    """将单列名包装为 frozenset，供 bridge 的 ``only_columns=`` 使用。"""
+    return frozenset({column})
+
+
+_AUTO_GROUPS_CACHE: dict[str, tuple[Any, list[str]]] | None = None
+
+
+def _invalidate_auto_groups_cache() -> None:
+    global _AUTO_GROUPS_CACHE
+    _AUTO_GROUPS_CACHE = None
+
+
+def _engine_managed_factor_names() -> frozenset[str]:
+    from .engine_group_specs import ENGINE_GROUP_SPECS
+
+    return frozenset(n for _, _, names in ENGINE_GROUP_SPECS for n in names)
+
+
+def build_batch_groups() -> dict[str, tuple[Any, list[str]]]:
+    """构建 Phase1 ``eval_*`` 分组（排除向量引擎组产出的因子名）。"""
+    global _AUTO_GROUPS_CACHE
+    if _AUTO_GROUPS_CACHE is not None:
+        return _AUTO_GROUPS_CACHE
+
+    from collections import defaultdict
+    from typing import Any as _Any
+
+    from ..factors import FactorRegistry
+    from ..factors.base import ExpressionFactor, Factor
+    from ..factors.context import DataContext
+    from .group_builder import make_group_key
+
+    engine_names = _engine_managed_factor_names()
+    buckets: dict[str, list[str]] = defaultdict(list)
+    seen: set[str] = set()
+
+    for cat in FactorRegistry.list_categories():
+        for fname in FactorRegistry.list_factors(category=cat):
+            if fname in seen or fname in engine_names:
+                continue
+            seen.add(fname)
+            try:
+                fac = FactorRegistry.get(fname)
+            except (ValueError, KeyError):
+                continue
+            fac_cls = type(fac)
+            if getattr(fac_cls, "_is_vector_bridge", False):
+                continue
+            if isinstance(fac, ExpressionFactor):
+                continue
+            if not isinstance(fac, Factor):
+                continue
+            input_map = fac.batch_input_map()
+            if not input_map:
+                continue
+            buckets[make_group_key(input_map)].append(fname)
+
+    result: dict[str, tuple[_Any, list[str]]] = {}
+
+    def _make_runner(fnames: list[str]):
+        def _run(daily: pd.DataFrame) -> pd.DataFrame:
+            from ..factors import FactorRegistry as _FR
+            from ..factors.context import DataContext as _DC
+
+            panel = daily.reset_index(drop=True)
+            base = panel[["date", "symbol"]].copy()
+            fac0 = _FR.get(fnames[0])
+            ctx = _DC.from_df(
+                panel,
+                fac0.batch_input_map(),
+                mode="batch",
+                symbol_col="symbol",
+            )
+            out_cols: dict[str, np.ndarray] = {}
+            base_map = fac0.batch_input_map()
+            for n in fnames:
+                fac = _FR.get(n)
+                imap = fac.batch_input_map()
+                if imap != base_map:
+                    ctx_n = _DC.from_df(
+                        panel, imap, mode="batch", symbol_col="symbol"
+                    )
+                    out_cols[n] = np.asarray(fac.evaluate(ctx_n), dtype=float)
+                else:
+                    out_cols[n] = np.asarray(fac.evaluate(ctx), dtype=float)
+            return pd.concat([base, pd.DataFrame(out_cols)], axis=1)
+
+        return _run
+
+    for key, fnames in sorted(buckets.items()):
+        if not fnames:
+            continue
+        result[f"eval_{key}"] = (_make_runner(list(fnames)), list(fnames))
+
+    _AUTO_GROUPS_CACHE = result
+    return result
+
+
+def _compute_fallback_context_from_daily(daily: pd.DataFrame):
+    """从 OHLCV 面板构造 ``DataContext``（供 compute fallback 测试/调试）。"""
+    from ..factors.context import DataContext
+
+    panel = daily.reset_index(drop=True)
+    data: dict[str, np.ndarray] = {}
+    for col in panel.columns:
+        if col in ("date", "symbol"):
+            continue
+        if pd.api.types.is_numeric_dtype(panel[col]):
+            data[col] = panel[col].to_numpy(dtype=np.float32, copy=False)
+    data["__date__"] = pd.to_datetime(panel["date"], errors="coerce").to_numpy(
+        dtype="datetime64[ns]"
+    )
+    data["__symbol__"] = panel["symbol"].astype(str).to_numpy(copy=False)
+    return DataContext(
+        data=data,
+        group_labels=panel["symbol"].to_numpy(copy=False),
+        mode="batch",
+    )

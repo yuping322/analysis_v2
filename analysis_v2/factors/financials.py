@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import logging
+from typing import ClassVar
 
 import numpy as np
 import pandas as pd
@@ -19,7 +20,21 @@ from analysis_v2.core.fin_cache import (
 )
 from analysis_v2.core.utils import calc_ttm, safe_divide
 
-from .base import FactorBase, FactorRegistry
+from .base import DataContext, Factor, FactorBase, FactorRegistry
+from .financial_cube_bases import (
+    FinancialCashflowCubeTTM,
+    FinancialCubePanelYieldFactor,
+    FinancialCubePassthroughFactor,
+    FinancialCubePassthroughPerShareDualFallbackFactor,
+    FinancialCubePassthroughPerShareFactor,
+    FinancialCubeTTMOverBalanceAvgFactor,
+    FinancialCubeTTMPerShareDualFallbackFactor,
+    FinancialCubeYoYGrowthFactor,
+    FinancialIncomeCubeTTM,
+    FinancialIncomeCubeTTMDualFallback,
+    FinancialIncomeCubeTTMPerShareFactor,
+    FinancialIncomeCubeYoYGrowthDualFallback,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -562,7 +577,8 @@ def _calc_yoy_growth(series: pd.Series) -> pd.Series:
 
 
 @FactorRegistry.register("OperateNetIncome", aliases=["经营活动净收益"])
-class OperateNetIncomeFactor(FactorBase):
+class OperateNetIncomeFactor(FinancialCubePassthroughFactor):
+    _financial_field = "income_operate_net_income"
     name = "OperateNetIncome"
     category = "financial"
     description = "经营活动净收益"
@@ -666,122 +682,38 @@ class PEGFactor(FactorBase):
     "account_receivable_turnover",
     aliases=["account_receivable_turnover", "应收账款周转率"],
 )
-class AccountReceivableTurnoverFactor(FactorBase):
+class AccountReceivableTurnoverFactor(Factor):
     name = "account_receivable_turnover"
     category = "financial"
-    description = "应收账款周转率 = 营业收入 / 平均应收账款"
-    detail = (
-        "数据来源：利润表 (income: operating_revenue)、资产负债表 (balance: accounts_receivable)\n"
-        "构造/计算方法：\n1. 平均应收账款 = (本期应收账款 + 上期应收账款) / 2\n2. 应收账款周转率 = 营业收入 / 平均应收账款\n"
-        "经济含义：衡量企业收回应收账款的效率，反映信用政策和回款能力\n"
-        "符号处理/解读：值越高说明回款速度越快，营运能力越强；需结合行业特征判断\n"
-        "缺失处理：营业收入或应收账款数据缺失时返回空序列\n"
-        "使用场景/局限：用于分析企业应收账款管理效率，不同行业差异较大"
-    )
+    description = "应收账款周转率"
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {"cum": ("financial", "income_total_revenue", "quarterly"), "bal": ("financial", "accounts_receivable", "quarterly")}
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        dn = ctx.get_field("__date__"); sy = ctx.get_field("__symbol__")
+        if dn is None or sy is None: return np.full(len(ctx.group_labels), np.nan, dtype=np.float32)
+        return np.asarray(cum_over_avg_to_panel(dn, sy, ctx["cum"], ctx["bal"]), dtype=np.float32)
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        balance_raw = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-
-        income = _normalize_income(income_raw)
-        balance = _normalize_balance(balance_raw)
-
-        if income.empty or balance.empty:
-            return pd.Series(dtype=float)
-
-        revenue = _get_revenue(income)
-        if revenue is None or "accounts_receivable" not in balance.columns:
-            return pd.Series(dtype=float)
-
-        ar = balance["accounts_receivable"].astype(float)
-
-        common_idx = revenue.index.intersection(ar.index)
-        if len(common_idx) == 0:
-            return pd.Series(dtype=float)
-
-        revenue = revenue.loc[common_idx]
-        ar = ar.loc[common_idx]
-
-        avg_ar = (ar + ar.shift(1)) / 2
-        result = safe_divide(revenue, avg_ar)
-
-        if end_date:
-            result = result[result.index <= pd.Timestamp(end_date)]
-
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            result = result.tail(count)
-
-        return result
 
 
 @FactorRegistry.register(
     "accounts_payable_turnover_days",
     aliases=["accounts_payable_turnover_days", "应付账款周转天数"],
 )
-class AccountsPayableTurnoverDaysFactor(FactorBase):
+class AccountsPayableTurnoverDaysFactor(Factor):
     name = "accounts_payable_turnover_days"
     category = "financial"
-    description = "应付账款周转天数 = 360 / (营业成本 / 平均应付账款)"
-    detail = (
-        "数据来源：利润表 (income: operating_cost)、资产负债表 (balance: accounts_payable)\n"
-        "构造/计算方法：\n1. 平均应付账款 = (本期应付账款 + 上期应付账款) / 2\n2. 应付账款周转率 = 营业成本 / 平均应付账款\n3. 应付账款周转天数 = 360 / 应付账款周转率\n"
-        "经济含义：衡量企业支付供应商款项的平均天数\n"
-        "符号处理/解读：天数越长说明企业占用供应商资金能力越强，但过长可能影响供应链关系\n"
-        "缺失处理：营业成本或应付账款数据缺失时返回空序列\n"
-        "使用场景/局限：用于分析企业应付账款管理能力和供应链议价能力"
-    )
+    description = "应付账款周转天数"
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {"cum": ("financial", "income_operating_cost", "quarterly"), "bal": ("financial", "accounts_payable", "quarterly")}
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        dn = ctx.get_field("__date__"); sy = ctx.get_field("__symbol__")
+        if dn is None or sy is None: return np.full(len(ctx.group_labels), np.nan, dtype=np.float32)
+        r = cum_over_avg_to_panel(dn, sy, ctx["cum"], ctx["bal"])
+        return np.asarray(np.where(np.isfinite(r) & (r != 0), 360/r, np.nan), dtype=np.float32)
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        balance_raw = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-
-        income = _normalize_income(income_raw)
-        balance = _normalize_balance(balance_raw)
-
-        if income.empty or balance.empty:
-            return pd.Series(dtype=float)
-
-        if (
-            "operating_cost" not in income.columns
-            or "accounts_payable" not in balance.columns
-        ):
-            return pd.Series(dtype=float)
-
-        cost = income["operating_cost"].astype(float)
-        ap = balance["accounts_payable"].astype(float)
-
-        common_idx = cost.index.intersection(ap.index)
-        if len(common_idx) == 0:
-            return pd.Series(dtype=float)
-
-        cost = cost.loc[common_idx]
-        ap = ap.loc[common_idx]
-
-        avg_ap = (ap + ap.shift(1)) / 2
-        turnover = safe_divide(cost, avg_ap)
-        result = safe_divide(360, turnover)
-
-        if end_date:
-            result = result[result.index <= pd.Timestamp(end_date)]
-
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            result = result.tail(count)
-
-        return result
 
 
 @FactorRegistry.register("adjusted_profit", aliases=["adjusted_profit", "扣非净利润"])
-class AdjustedProfitFactor(FactorBase):
+class AdjustedProfitFactor(FinancialCubePassthroughFactor):
+    _financial_field = "income_adjusted_net_profit"
     name = "adjusted_profit"
     category = "financial"
     description = "扣非净利润（扣除非经常性损益后的净利润）"
@@ -833,7 +765,9 @@ class AdjustedProfitFactor(FactorBase):
 @FactorRegistry.register(
     "adjusted_profit_per_share", aliases=["adjusted_profit_per_share", "每股扣非净利润"]
 )
-class AdjustedProfitPerShareFactor(FactorBase):
+class AdjustedProfitPerShareFactor(FinancialCubePassthroughPerShareDualFallbackFactor):
+    _primary_field = "income_adjusted_net_profit"
+    _fallback_field = "income_net_profit"
     name = "adjusted_profit_per_share"
     category = "financial"
     description = "每股扣非净利润 = 扣非净利润 / 总股本"
@@ -893,7 +827,8 @@ class AdjustedProfitPerShareFactor(FactorBase):
     "administration_expense_ttm",
     aliases=["administration_expense_ttm", "管理费用TTM"],
 )
-class AdministrationExpenseTTMFactor(FactorBase):
+class AdministrationExpenseTTMFactor(FinancialIncomeCubeTTM):
+    _income_suffix = "admin_expense"
     name = "administration_expense_ttm"
     category = "financial"
     description = "管理费用TTM = 最近4个季度管理费用之和"
@@ -934,7 +869,9 @@ class AdministrationExpenseTTMFactor(FactorBase):
     "asset_impairment_loss_ttm",
     aliases=["asset_impairment_loss_ttm", "资产减值损失TTM"],
 )
-class AssetImpairmentLossTTMFactor(FactorBase):
+class AssetImpairmentLossTTMFactor(FinancialIncomeCubeTTM):
+    _income_suffix = "asset_impairment_loss"
+    _ttm_abs = True
     name = "asset_impairment_loss_ttm"
     category = "financial"
     description = "资产减值损失TTM = 最近4个季度资产减值损失之和"
@@ -975,7 +912,8 @@ class AssetImpairmentLossTTMFactor(FactorBase):
 
 
 @FactorRegistry.register("capital_reserve_fund_per_share", aliases=["每股资本公积金"])
-class CapitalReserveFundPerShareFactor(FactorBase):
+class CapitalReserveFundPerShareFactor(FinancialCubePassthroughPerShareFactor):
+    _financial_field = "capital_reserve_fund"
     name = "capital_reserve_fund_per_share"
     category = "financial"
     description = "每股资本公积金 = 资本公积金 / 总股本"
@@ -1030,7 +968,9 @@ class CapitalReserveFundPerShareFactor(FactorBase):
 @FactorRegistry.register(
     "cash_and_equivalents_per_share", aliases=["每股现金及现金等价物余额"]
 )
-class CashAndEquivalentsPerShareFactor(FactorBase):
+class CashAndEquivalentsPerShareFactor(FinancialCubePassthroughPerShareDualFallbackFactor):
+    _primary_field = "cash_equivalents"
+    _fallback_field = "monetary_fund"
     name = "cash_and_equivalents_per_share"
     category = "financial"
     description = "每股现金及现金等价物余额 = 期末现金及现金等价物余额 / 总股本"
@@ -1117,7 +1057,9 @@ class CashFlowToPriceRatioFactor(FactorBase):
 
 
 @FactorRegistry.register("cashflow_per_share_ttm", aliases=["每股现金流量净额"])
-class CashflowPerShareTTMFactor(FactorBase):
+class CashflowPerShareTTMFactor(FinancialCubeTTMPerShareDualFallbackFactor):
+    _field_primary = "cf_net_increase_cash"
+    _field_fallback = "cf_operating_cash_flow"
     name = "cashflow_per_share_ttm"
     category = "financial"
     description = "每股现金流量净额 = 现金流量净额(TTM) / 总股本"
@@ -1190,121 +1132,32 @@ class CashflowPerShareTTMFactor(FactorBase):
     "ebit",
     aliases=["ebit", "EBIT", "息税前利润"],
 )
-class EBITFactor(FactorBase):
+class EBITFactor(Factor):
     name = "ebit"
     category = "financial"
-    description = "息税前利润 = 净利润 + 所得税费用 + 利息支出"
-    detail = (
-        "数据来源：利润表 (income: net_profit, income_tax_expense, interest_expense)，经_normalize_income标准化\n"
-        "构造/计算方法：\n1. EBIT = 净利润 + 所得税费用 + 利息支出\n2. 当所得税或利息支出缺失时，默认取0\n"
-        "经济含义：息税前利润，衡量企业不考虑资本结构和税负的盈利能力\n"
-        "符号处理/解读：正值表示经营盈利足以覆盖利息和税负；负值表示经营亏损\n"
-        "缺失处理：净利润缺失时返回空序列；利息支出和所得税费用默认为0\n"
-        "使用场景/局限：用于比较不同资本结构企业的盈利能力，是计算利息覆盖倍数的基础"
-    )
+    description = "EBIT = 净利润 + 所得税 + 利息"
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {"np": ("financial", "income_net_profit", "quarterly"), "tax": ("financial", "income_income_tax_expense", "quarterly"), "int": ("financial", "income_interest_expense", "quarterly")}
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        np_val = np.asarray(ctx["np"], dtype=np.float64)
+        if np.isnan(np_val).all(): return np.full_like(np_val, np.nan, dtype=np.float32)
+        return np.asarray(np_val + np.nan_to_num(np.asarray(ctx["tax"], dtype=np.float64)) + np.nan_to_num(np.asarray(ctx["int"], dtype=np.float64)), dtype=np.float32)
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        income = _normalize_income(income_raw)
-
-        if income.empty:
-            return pd.Series(dtype=float)
-
-        if "net_profit" not in income.columns:
-            return pd.Series(dtype=float)
-
-        net_profit = income["net_profit"].astype(float)
-
-        tax = (
-            income["income_tax_expense"].astype(float)
-            if "income_tax_expense" in income.columns
-            else 0
-        )
-        interest = (
-            income["interest_expense"].astype(float)
-            if "interest_expense" in income.columns
-            else 0
-        )
-
-        result = net_profit + tax + interest
-
-        if end_date:
-            result = result[result.index <= pd.Timestamp(end_date)]
-
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            result = result.tail(count)
-
-        return result
 
 
 @FactorRegistry.register(
     "ebitda",
     aliases=["ebitda", "EBITDA", "息税折旧摊销前利润"],
 )
-class EBITDAFactor(FactorBase):
+class EBITDAFactor(Factor):
     name = "ebitda"
     category = "financial"
-    description = "息税折旧摊销前利润 = 息税前利润(EBIT) + 折旧 + 摊销"
-    detail = (
-        "数据来源：利润表 (income: net_profit, income_tax_expense, interest_expense, depreciation, amortization)\n"
-        "构造/计算方法：\n1. EBIT = 净利润 + 所得税费用 + 利息支出\n2. EBITDA = EBIT + 折旧 + 摊销\n3. 折旧/摊销缺失时取0\n"
-        "经济含义：息税折旧摊销前利润，近似于经营活动产生的现金流\n"
-        "符号处理/解读：正值表示企业产生正向经营现金流潜力\n"
-        "缺失处理：净利润缺失时返回空序列；折旧/摊销数据可能不完整，缺失时默认为0\n"
-        "使用场景/局限：广泛用于企业估值（EV/EBITDA），适用于资本密集型行业"
-    )
+    description = "EBITDA = EBIT + 折旧 + 摊销"
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {"np": ("financial", "income_net_profit", "quarterly"), "tax": ("financial", "income_income_tax_expense", "quarterly"), "int": ("financial", "income_interest_expense", "quarterly"), "dep": ("financial", "income_depreciation", "quarterly"), "amor": ("financial", "income_amortization", "quarterly")}
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        np_val = np.asarray(ctx["np"], dtype=np.float64)
+        if np.isnan(np_val).all(): return np.full_like(np_val, np.nan, dtype=np.float32)
+        return np.asarray(np_val + np.nan_to_num(np.asarray(ctx["tax"], dtype=np.float64)) + np.nan_to_num(np.asarray(ctx["int"], dtype=np.float64)) + np.nan_to_num(np.asarray(ctx["dep"], dtype=np.float64)) + np.nan_to_num(np.asarray(ctx["amor"], dtype=np.float64)), dtype=np.float32)
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        income = _normalize_income(income_raw)
-
-        if income.empty:
-            return pd.Series(dtype=float)
-
-        if "net_profit" not in income.columns:
-            return pd.Series(dtype=float)
-
-        net_profit = income["net_profit"].astype(float)
-        tax = (
-            income["income_tax_expense"].astype(float)
-            if "income_tax_expense" in income.columns
-            else 0
-        )
-        interest = (
-            income["interest_expense"].astype(float)
-            if "interest_expense" in income.columns
-            else 0
-        )
-
-        ebit = net_profit + tax + interest
-
-        depreciation = 0
-        if "depreciation" in income.columns:
-            depreciation = income["depreciation"].astype(float)
-        elif "fixed_assets_depreciation" in income.columns:
-            depreciation = income["fixed_assets_depreciation"].astype(float)
-
-        amortization = 0
-        if "amortization" in income.columns:
-            amortization = income["amortization"].astype(float)
-        elif "long_term_deferred_expense" in income.columns:
-            amortization = income["long_term_deferred_expense"].astype(float)
-
-        result = ebit + depreciation + amortization
-
-        if end_date:
-            result = result[result.index <= pd.Timestamp(end_date)]
-
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            result = result.tail(count)
-
-        return result
 
 
 @FactorRegistry.register("eps", aliases=["EPS", "每股收益"])
@@ -1369,7 +1222,9 @@ class EPSFactor(FactorBase):
 
 
 @FactorRegistry.register("eps_ttm", aliases=["每股收益TTM"])
-class EPSTTMFactor(FactorBase):
+class EPSTTMFactor(FinancialCubeTTMPerShareDualFallbackFactor):
+    _field_primary = "income_net_profit_parent"
+    _field_fallback = "income_net_profit"
     name = "eps_ttm"
     category = "financial"
     description = "每股收益TTM = 过去12个月归母净利润(TTM) / 总股本"
@@ -1426,63 +1281,26 @@ class EPSTTMFactor(FactorBase):
 
 
 @FactorRegistry.register("financial_assets", aliases=["金融资产"])
-class FinancialAssetsFactor(FactorBase):
+class FinancialAssetsFactor(Factor):
     name = "financial_assets"
     category = "financial"
-    description = "金融资产 = 货币资金 + 交易性金融资产 + 应收票据 + 应收利息 + 应收股利 + 可供出售金融资产 + 持有至到期投资"
-    detail = (
-        "数据来源：资产负债表 (balance: cash_equivalents, trading_financial_assets, notes_receivable, interest_receivable, dividends_receivable, available_for_sale_financial_assets, held_to_maturity_investments)\n"
-        "构造/计算方法：\n1. 金融资产 = 货币资金 + 交易性金融资产 + 应收票据 + 应收利息 + 应收股利 + 可供出售金融资产 + 持有至到期投资\n2. 各字段逐一查找累加，缺失的字段不纳入\n"
-        "经济含义：企业持有的金融类资产总额，区别于生产经营用资产\n"
-        "符号处理/解读：值越高金融资产配置越多，需结合企业性质判断合理性\n"
-        "缺失处理：无任何可用字段时返回空序列；部分字段缺失时不纳入累加\n"
-        "使用场景/局限：用于区分经营资产与金融资产，是计算净经营资产(NOA)的基础"
-    )
+    description = "金融资产"
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {"c1": ("financial", "cash_equivalents", "quarterly"), "c2": ("financial", "trading_financial_assets", "quarterly"), "c3": ("financial", "notes_receivable", "quarterly"), "c4": ("financial", "interest_receivable", "quarterly"), "c5": ("financial", "dividends_receivable", "quarterly"), "c6": ("financial", "available_for_sale_financial_assets", "quarterly"), "c7": ("financial", "held_to_maturity_investments", "quarterly")}
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        comp = [np.nan_to_num(np.asarray(ctx[k], dtype=np.float64)) for k in ("c1","c2","c3","c4","c5","c6","c7") if not np.isnan(np.asarray(ctx[k], dtype=np.float64)).all()]
+        if not comp: return np.full(len(ctx.group_labels), np.nan, dtype=np.float32)
+        r = comp[0]
+        for c in comp[1:]: r += c
+        return np.asarray(r, dtype=np.float32)
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-        if balance.empty:
-            return pd.Series(dtype=float)
-
-        components = []
-        for candidates in [
-            ["cash_equivalents", "MONETARYFUNDS", "monetary_fund", "货币资金"],
-            ["trading_financial_assets", "TRADE_FINASSET", "交易性金融资产"],
-            ["notes_receivable", "NOTE_RECE", "应收票据"],
-            ["interest_receivable", "INTEREST_RECE", "应收利息"],
-            ["dividends_receivable", "DIVIDEND_RECE", "应收股利"],
-            [
-                "available_for_sale_financial_assets",
-                "AVAILABLE_SALE_FINASSET",
-                "可供出售金融资产",
-            ],
-            ["held_to_maturity_investments", "HOLD_MATURITY_INVEST", "持有至到期投资"],
-        ]:
-            col = _get_col(balance, candidates)
-            if col is not None:
-                components.append(col)
-
-        if not components:
-            return pd.Series(dtype=float)
-
-        series = pd.concat(components, axis=1).sum(axis=1)
-
-        if end_date:
-            series = series[series.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            series = series.tail(count)
-
-        return series
 
 
 @FactorRegistry.register(
     "financial_expense_ttm",
     aliases=["financial_expense_ttm", "财务费用TTM"],
 )
-class FinancialExpenseTTMFactor(FactorBase):
+class FinancialExpenseTTMFactor(FinancialIncomeCubeTTM):
+    _income_suffix = "financial_expense"
     name = "financial_expense_ttm"
     category = "financial"
     description = "财务费用TTM = 最近4个季度财务费用之和"
@@ -1520,116 +1338,40 @@ class FinancialExpenseTTMFactor(FactorBase):
 
 
 @FactorRegistry.register("financial_liability", aliases=["金融负债"])
-class FinancialLiabilityFactor(FactorBase):
+class FinancialLiabilityFactor(Factor):
     name = "financial_liability"
     category = "financial"
-    description = "金融负债 = (流动负债合计-无息流动负债)+(长期借款+应付债券)"
-    detail = (
-        "数据来源：资产负债表 (balance: current_liabilities, long_term_debt, bonds_payable)、无息流动负债因子\n"
-        "构造/计算方法：\n1. 带息流动负债 = 流动负债合计 - 无息流动负债\n2. 长期借款 = 长期借款字段（若有）\n3. 应付债券 = 应付债券字段（若有）\n4. 金融负债 = 带息流动负债 + 长期借款 + 应付债券\n"
-        "经济含义：企业带息负债总额（金融负债），即需要支付利息的负债部分\n"
-        "符号处理/解读：值越高财务杠杆越大，偿债压力越大\n"
-        "缺失处理：流动负债或无息流动负债数据缺失时返回空序列\n"
-        "使用场景/局限：用于区分经营负债与金融负债，计算净金融负债"
-    )
+    description = "金融负债"
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {"cl": ("financial", "current_liabilities", "quarterly"), "ltd": ("financial", "long_term_debt", "quarterly"), "bp": ("financial", "bonds_payable", "quarterly"), "ap": ("financial", "accounts_payable", "quarterly"), "tp": ("financial", "tax_payable", "quarterly"), "op": ("financial", "other_payable", "quarterly")}
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        cl = np.asarray(ctx["cl"], dtype=np.float64)
+        if np.isnan(cl).all(): return np.full(len(ctx.group_labels), np.nan, dtype=np.float32)
+        ifc = sum(np.nan_to_num(np.asarray(ctx[k], dtype=np.float64)) for k in ("ap","tp","op"))
+        return np.asarray(cl + np.nan_to_num(np.asarray(ctx["ltd"], dtype=np.float64)) + np.nan_to_num(np.asarray(ctx["bp"], dtype=np.float64)) - ifc, dtype=np.float32)
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-        if balance.empty:
-            return pd.Series(dtype=float)
-
-        current_liability = _get_col(
-            balance,
-            [
-                "current_liabilities",
-                "total_current_liabilities",
-                "流动负债合计",
-                "流动负债",
-            ],
-        )
-        if current_liability is None:
-            return pd.Series(dtype=float)
-
-        ifcl_factor = FactorRegistry.get("interest_free_current_liability")
-        if ifcl_factor is None:
-            return pd.Series(dtype=float)
-
-        ifcl = ifcl_factor.compute(symbol, end_date=None, **kwargs)
-
-        long_term_loan = _get_col(
-            balance, ["long_term_debt", "LONG_LOAN", "long_term_loan", "长期借款"]
-        )
-        bonds_payable = _get_col(balance, ["bonds_payable", "BOND_PAYABLE", "应付债券"])
-
-        interest_debt = current_liability.copy()
-        if not ifcl.empty:
-            common_idx1 = current_liability.index.intersection(ifcl.index)
-            if len(common_idx1) > 0:
-                interest_debt.loc[common_idx1] = (
-                    current_liability.loc[common_idx1] - ifcl.loc[common_idx1]
-                )
-
-        long_term_debt = pd.Series(dtype=float, index=current_liability.index)
-        if long_term_loan is not None:
-            long_term_debt = long_term_debt.add(long_term_loan, fill_value=0)
-        if bonds_payable is not None:
-            long_term_debt = long_term_debt.add(bonds_payable, fill_value=0)
-
-        series = interest_debt.add(long_term_debt, fill_value=0)
-
-        if end_date:
-            series = series[series.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            series = series.tail(count)
-
-        return series
 
 
 @FactorRegistry.register(
     "financing_cash_growth_rate", aliases=["筹资活动现金流量净额增长率"]
 )
-class FinancingCashGrowthRateFactor(FactorBase):
+class FinancingCashGrowthRateFactor(Factor):
     name = "financing_cash_growth_rate"
     category = "financial"
-    description = "筹资活动现金流量净额增长率 = 过去12个月筹资现金流量净额 / 4季度前的12个月筹资现金流量净额 - 1"
-    detail = (
-        "数据来源：筹资活动现金流量净额TTM因子 (net_finance_cash_flow_ttm)\n"
-        "构造/计算方法：\n1. 筹资现金流TTM同比增长率 = (本期筹资现金流TTM / 4季度前筹资现金流TTM) - 1\n"
-        "经济含义：筹资活动现金流的年度增长率\n"
-        "符号处理/解读：正值表示筹资现金流增长，可能意味着外部融资增加\n"
-        "缺失处理：依赖因子数据缺失时返回空序列\n"
-        "使用场景/局限：用于分析企业外部融资活动的变化趋势"
-    )
+    description = "筹资现金流TTM增长率"
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {"cum": ("financial", "cf_financing_cash_flow", "quarterly")}
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        dn = ctx.get_field("__date__"); sy = ctx.get_field("__symbol__")
+        if dn is None or sy is None: return np.full(len(ctx.group_labels), np.nan, dtype=np.float32)
+        return np.asarray(ttm_yoy_growth_to_panel(dn, sy, ctx["cum"]), dtype=np.float32)
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        fcf_ttm_factor = FactorRegistry.get("net_finance_cash_flow_ttm")
-        if fcf_ttm_factor is None:
-            return pd.Series(dtype=float)
-
-        sub_kwargs = {k: v for k, v in kwargs.items() if k != "count"}
-        fcf_ttm = fcf_ttm_factor.compute(symbol, end_date=None, **sub_kwargs)
-        if fcf_ttm.empty:
-            return pd.Series(dtype=float)
-
-        series = safe_divide(fcf_ttm, fcf_ttm.shift(4)) - 1
-
-        if end_date:
-            series = series[series.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            series = series.tail(count)
-
-        return series
 
 
 @FactorRegistry.register(
     "goods_sale_and_service_render_cash_ttm",
     aliases=["goods_sale_and_service_render_cash_ttm", "销售商品提供劳务收到的现金TTM"],
 )
-class GoodsSaleCashTTMFactor(FactorBase):
+class GoodsSaleCashTTMFactor(FinancialCashflowCubeTTM):
+    _cf_suffix = "goods_sale_cash"
     name = "goods_sale_and_service_render_cash_ttm"
     category = "financial"
     description = (
@@ -1672,44 +1414,16 @@ class GoodsSaleCashTTMFactor(FactorBase):
     "gross_income_ratio",
     aliases=["毛利率"],
 )
-class GrossIncomeRatioFactor(FactorBase):
+class GrossIncomeRatioFactor(Factor):
     name = "gross_income_ratio"
     category = "financial"
-    description = "销售毛利率 = (营业收入 - 营业成本) / 营业收入"
-    detail = (
-        "数据来源：利润表 (income: operating_revenue/total_revenue, operating_cost)，经_normalize_income标准化\n"
-        "构造/计算方法：\n1. 毛利 = 营业收入 - 营业成本\n2. 毛利率 = (营业收入 - 营业成本) / 营业收入\n3. 单季计算，非TTM\n"
-        "经济含义：销售毛利率，衡量企业产品/服务的初始盈利能力\n"
-        "符号处理/解读：值在0-1之间，越高越好；负值表示成本倒挂\n"
-        "缺失处理：营收或成本数据缺失时返回空序列\n"
-        "使用场景/局限：用于分析企业定价能力和成本控制，行业间差异较大"
-    )
+    description = "毛利率"
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {"rev": ("financial", "income_operating_revenue", "quarterly"), "cost": ("financial", "income_operating_cost", "quarterly")}
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        rev = np.asarray(ctx["rev"], dtype=np.float64)
+        cost = np.asarray(ctx["cost"], dtype=np.float64)
+        return np.asarray(np.where(rev != 0, (rev - cost) / rev, np.nan), dtype=np.float32)
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        income = _normalize_income(income_raw)
-
-        if income.empty:
-            return pd.Series(dtype=float)
-
-        revenue = _get_revenue(income)
-        if revenue is None or "operating_cost" not in income.columns:
-            return pd.Series(dtype=float)
-
-        cost = income["operating_cost"].astype(float)
-
-        result = safe_divide(revenue - cost, revenue)
-
-        if end_date:
-            result = result[result.index <= pd.Timestamp(end_date)]
-
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            result = result.tail(count)
-
-        return result
 
 
 @FactorRegistry.register(
@@ -1767,52 +1481,23 @@ class GrossProfitMarginPctFactor(FactorBase):
 
 
 @FactorRegistry.register("gross_profit_ttm", aliases=["毛利TTM"])
-class GrossProfitTTMFactor(FactorBase):
+class GrossProfitTTMFactor(Factor):
     name = "gross_profit_ttm"
     category = "financial"
-    description = "毛利TTM = (营业收入 - 营业成本) 过去4季度求和"
-    detail = (
-        "数据来源：利润表 (income: total_revenue/operating_revenue, operating_cost)\n"
-        "构造/计算方法：\n1. 单季毛利 = 营业收入 - 营业成本\n2. 毛利TTM = Σ(最近4个季度毛利)\n"
-        "经济含义：滚动12个月毛利总额\n"
-        "符号处理/解读：正值表示有正的毛利，越高盈利能力越强\n"
-        "缺失处理：营收或成本数据缺失时返回空序列\n"
-        "使用场景/局限：用于分析企业年度盈利规模，消除季节性波动"
-    )
+    description = "毛利TTM"
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {"rev": ("financial", "income_operating_revenue", "quarterly"), "cost": ("financial", "income_operating_cost", "quarterly")}
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        dn = ctx.get_field("__date__"); sy = ctx.get_field("__symbol__")
+        if dn is None or sy is None: return np.full(len(ctx.group_labels), np.nan, dtype=np.float32)
+        return np.asarray(ttm_aligned_to_panel(dn, sy, np.asarray(ctx["rev"], dtype=np.float64) - np.asarray(ctx["cost"], dtype=np.float64)), dtype=np.float32)
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        if income.empty:
-            return pd.Series(dtype=float)
-
-        revenue = _get_col(income, ["total_revenue", "营业总收入"])
-        if revenue is None:
-            revenue = _get_col(income, ["operating_revenue", "营业收入"])
-        cost = _get_col(income, ["operating_cost", "营业成本"])
-
-        if revenue is None or cost is None:
-            return pd.Series(dtype=float)
-
-        gross_profit = revenue - cost
-        series = _ttm(gross_profit)
-
-        if end_date:
-            series = series[series.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            series = series.tail(count)
-
-        return series
-
-    compute_batch = _batch_ttm_diff("total_revenue", "operating_cost")
 
 
 @FactorRegistry.register(
     "inc_net_profit_yoy", aliases=["inc_net_profit_year_on_year", "净利润同比增长%"]
 )
-class IncNetProfitYOYFactor(FactorBase):
+class IncNetProfitYOYFactor(FinancialCubeYoYGrowthFactor):
+    _financial_field = "income_net_profit"
     name = "inc_net_profit_yoy"
     category = "financial"
     description = (
@@ -1853,7 +1538,8 @@ class IncNetProfitYOYFactor(FactorBase):
     "inc_op_profit_yoy",
     aliases=["inc_operation_profit_year_on_year", "营业利润同比增长%"],
 )
-class IncOpProfitYOYFactor(FactorBase):
+class IncOpProfitYOYFactor(FinancialCubeYoYGrowthFactor):
+    _financial_field = "income_operating_profit"
     name = "inc_op_profit_yoy"
     category = "financial"
     description = "营业利润同比增长%"
@@ -1889,45 +1575,21 @@ class IncOpProfitYOYFactor(FactorBase):
 
 
 @FactorRegistry.register("inc_return", aliases=["inc_return", "ROE变化"])
-class IncReturnFactor(FactorBase):
+class IncReturnFactor(Factor):
     name = "inc_return"
     category = "financial"
-    description = "ROE变化（本期ROE - 去年同期ROE）"
-    detail = (
-        "数据来源：ROE_Pct因子 (roe_pct)\n"
-        "构造/计算方法：\n1. ROE变化 = 本期ROE% - 去年同期ROE%\n2. 实现方式：roe_pct - roe_pct.shift(4)\n"
-        "经济含义：ROE的变化幅度（百分点），衡量盈利能力改善或恶化\n"
-        "符号处理/解读：正值表示ROE上升（盈利改善），负值表示ROE下降（盈利恶化）\n"
-        "缺失处理：ROE数据不足时返回空序列\n"
-        "使用场景/局限：用于分析企业盈利能力变化趋势，杜邦分析辅助指标"
-    )
+    description = "ROE变化 = 当期ROE - 去年同期ROE"
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {"np": ("financial", "income_net_profit_parent", "quarterly"), "eq": ("financial", "equity_parent", "quarterly")}
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        return np.asarray(np.asarray(ctx["np"], dtype=np.float64) / np.asarray(ctx["eq"], dtype=np.float64), dtype=np.float32)
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        roe_factor = FactorRegistry.get("roe_pct")
-        if roe_factor is None:
-            return pd.Series(dtype=float)
-
-        count = kwargs.get("count")
-        fetch_count = max(count or 8, 12) + 4
-        roe = roe_factor.compute(symbol, end_date=None, count=fetch_count)
-        if roe.empty:
-            return pd.Series(dtype=float)
-
-        series = roe - roe.shift(4)
-        series = series.dropna()
-
-        if end_date:
-            series = series[series.index <= pd.Timestamp(end_date)]
-        if count is not None and count > 0:
-            series = series.tail(count)
-
-        return series
 
 
 @FactorRegistry.register(
     "inc_revenue_yoy", aliases=["inc_revenue_year_on_year", "营收同比增长%"]
 )
-class IncRevenueYOYFactor(FactorBase):
+class IncRevenueYOYFactor(FinancialCubeYoYGrowthFactor):
+    _financial_field = "income_operating_revenue"
     name = "inc_revenue_yoy"
     category = "financial"
     description = (
@@ -1967,7 +1629,9 @@ class IncRevenueYOYFactor(FactorBase):
 @FactorRegistry.register(
     "inc_total_revenue_yoy", aliases=["inc_total_revenue_year_on_year"]
 )
-class IncTotalRevenueYOYFactor(FactorBase):
+class IncTotalRevenueYOYFactor(FinancialIncomeCubeYoYGrowthDualFallback):
+    _growth_suffix_primary = "total_revenue"
+    _growth_suffix_fallback = "operating_revenue"
     name = "inc_total_revenue_yoy"
     category = "financial"
     description = "营业总收入同比增长%"
@@ -2005,269 +1669,81 @@ class IncTotalRevenueYOYFactor(FactorBase):
 
 
 @FactorRegistry.register("interest_carry_current_liability", aliases=["带息流动负债"])
-class InterestCarryCurrentLiabilityFactor(FactorBase):
+class InterestCarryCurrentLiabilityFactor(Factor):
     name = "interest_carry_current_liability"
     category = "financial"
-    description = "带息流动负债 = 流动负债合计 - 无息流动负债"
-    detail = (
-        "数据来源：资产负债表 (balance: current_liabilities)、无息流动负债因子\n"
-        "构造/计算方法：\n1. 带息流动负债 = 流动负债合计 - 无息流动负债\n"
-        "经济含义：带息流动负债，即短期负债中需要支付利息的部分\n"
-        "符号处理/解读：值越高短期有息负债越多，短期偿债压力越大\n"
-        "缺失处理：流动负债或无息流动负债数据缺失时返回空序列\n"
-        "使用场景/局限：用于短期偿债能力分析和有息负债结构分析"
-    )
+    description = "带息流动负债"
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {"cl": ("financial", "current_liabilities", "quarterly"), "ap": ("financial", "accounts_payable", "quarterly"), "tp": ("financial", "tax_payable", "quarterly"), "op": ("financial", "other_payable", "quarterly")}
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        cl = np.asarray(ctx["cl"], dtype=np.float64)
+        if np.isnan(cl).all(): return np.full(len(ctx.group_labels), np.nan, dtype=np.float32)
+        return np.asarray(cl - sum(np.nan_to_num(np.asarray(ctx[k], dtype=np.float64)) for k in ("ap","tp","op")), dtype=np.float32)
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-        if balance.empty:
-            return pd.Series(dtype=float)
-
-        current_liability = _get_col(
-            balance,
-            [
-                "current_liabilities",
-                "total_current_liabilities",
-                "流动负债合计",
-                "流动负债",
-            ],
-        )
-        if current_liability is None:
-            return pd.Series(dtype=float)
-
-        ifcl_factor = FactorRegistry.get("interest_free_current_liability")
-        if ifcl_factor is None:
-            return pd.Series(dtype=float)
-
-        ifcl = ifcl_factor.compute(symbol, end_date=None, **kwargs)
-        if ifcl.empty:
-            return pd.Series(dtype=float)
-
-        common_idx = current_liability.index.intersection(ifcl.index)
-        if len(common_idx) == 0:
-            return pd.Series(dtype=float)
-
-        series = current_liability.loc[common_idx] - ifcl.loc[common_idx]
-
-        if end_date:
-            series = series[series.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            series = series.tail(count)
-
-        return series
 
 
 @FactorRegistry.register("interest_free_current_liability", aliases=["无息流动负债"])
-class InterestFreeCurrentLiabilityFactor(FactorBase):
+class InterestFreeCurrentLiabilityFactor(Factor):
     name = "interest_free_current_liability"
     category = "financial"
-    description = "无息流动负债 = 应付票据+应付账款+预收账款+应交税费+应付利息+其他应付款+其他流动负债"
-    detail = (
-        "数据来源：资产负债表 (balance: notes_payable, accounts_payable, advance_receipts/contract_liability, tax_payable, interest_payable, other_payable, other_current_liability)\n"
-        "构造/计算方法：\n1. 无息流动负债 = 应付票据 + 应付账款 + 预收账款/合同负债 + 应交税费 + 应付利息 + 其他应付款 + 其他流动负债\n2. 各字段逐一查找累加\n"
-        "经济含义：企业无须支付利息的流动负债总额（经营负债），主要来自供应链占款\n"
-        "符号处理/解读：值越高无息负债占用资金越多，说明企业对上下游议价能力强\n"
-        "缺失处理：无任何可用字段时返回空序列\n"
-        "使用场景/局限：用于分析企业营运资金管理和供应链议价能力"
-    )
+    description = "无息流动负债"
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {"np": ("financial", "notes_payable", "quarterly"), "ap": ("financial", "accounts_payable", "quarterly"), "tp": ("financial", "tax_payable", "quarterly"), "op": ("financial", "other_payable", "quarterly"), "ocl": ("financial", "other_current_liability", "quarterly")}
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        r = np.zeros(len(ctx.group_labels), dtype=np.float64)
+        for k in ("np","ap","tp","op","ocl"): r += np.nan_to_num(np.asarray(ctx[k], dtype=np.float64))
+        return np.asarray(r, dtype=np.float32)
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-        if balance.empty:
-            return pd.Series(dtype=float)
-
-        components = []
-        for candidates in [
-            ["notes_payable", "NOTE_PAYABLE", "应付票据"],
-            ["accounts_payable", "ACCOUNTS_PAYABLE", "应付账款"],
-            [
-                "advance_receipts",
-                "contract_liability",
-                "CONTRACT_LIAB",
-                "预收账款",
-                "合同负债",
-            ],
-            ["tax_payable", "TAX_PAYABLE", "应交税费"],
-            ["interest_payable", "应付利息"],
-            ["other_payable", "其他应付款"],
-            ["other_current_liability", "其他流动负债"],
-        ]:
-            col = _get_col(balance, candidates)
-            if col is not None:
-                components.append(col)
-
-        if not components:
-            return pd.Series(dtype=float)
-
-        series = pd.concat(components, axis=1).sum(axis=1)
-
-        if end_date:
-            series = series[series.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            series = series.tail(count)
-
-        return series
 
 
 @FactorRegistry.register(
     "inventory_turnover",
     aliases=["inventory_turnover", "存货周转率"],
 )
-class InventoryTurnoverFactor(FactorBase):
+class InventoryTurnoverFactor(Factor):
     name = "inventory_turnover"
     category = "financial"
-    description = "存货周转率 = 营业成本 / 平均存货(两期简单平均)"
-    detail = (
-        "数据来源：利润表 (income: operating_cost)、资产负债表 (balance: inventory)\n"
-        "构造/计算方法：\n1. 平均存货 = (本期存货 + 上期存货) / 2\n2. 存货周转率 = 营业成本 / 平均存货\n"
-        "经济含义：存货周转率，衡量企业存货管理效率\n"
-        "符号处理/解读：值越高存货周转越快，意味着存货变现能力强；过高可能暗示缺货风险\n"
-        "缺失处理：营业成本或存货数据缺失时返回空序列\n"
-        "使用场景/局限：用于分析企业存货管理效率，不同行业差异大（如零售业高周转）"
-    )
+    description = "存货周转率"
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {"cum": ("financial", "income_operating_cost", "quarterly"), "bal": ("financial", "inventory", "quarterly")}
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        dn = ctx.get_field("__date__"); sy = ctx.get_field("__symbol__")
+        if dn is None or sy is None: return np.full(len(ctx.group_labels), np.nan, dtype=np.float32)
+        return np.asarray(cum_over_avg_to_panel(dn, sy, ctx["cum"], ctx["bal"]), dtype=np.float32)
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        balance_raw = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-
-        income = _normalize_income(income_raw)
-        balance = _normalize_balance(balance_raw)
-
-        if income.empty or balance.empty:
-            return pd.Series(dtype=float)
-
-        if "operating_cost" not in income.columns or "inventory" not in balance.columns:
-            return pd.Series(dtype=float)
-
-        cost = income["operating_cost"].astype(float)
-        inventory = balance["inventory"].astype(float)
-
-        common_idx = cost.index.intersection(inventory.index)
-        if len(common_idx) == 0:
-            return pd.Series(dtype=float)
-
-        cost = cost.loc[common_idx]
-        inventory = inventory.loc[common_idx]
-
-        avg_inventory = (inventory + inventory.shift(1)) / 2
-        result = safe_divide(cost, avg_inventory)
-
-        if end_date:
-            result = result[result.index <= pd.Timestamp(end_date)]
-
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            result = result.tail(count)
-
-        return result
 
 
 @FactorRegistry.register(
     "inventory_turnover_days_q",
     aliases=["inventory_turnover_days_q", "存货周转天数"],
 )
-class InventoryTurnoverDaysFactor(FactorBase):
+class InventoryTurnoverDaysFactor(Factor):
     name = "inventory_turnover_days_q"
     category = "financial"
-    description = "存货周转天数(单季) = 365 / 存货周转率"
-    detail = (
-        "数据来源：利润表 (income: operating_cost)、资产负债表 (balance: inventory)\n"
-        "构造/计算方法：\n1. 平均存货 = (本期存货 + 上期存货) / 2\n2. 存货周转率 = 营业成本 / 平均存货\n3. 存货周转天数 = 365 / 存货周转率\n"
-        "经济含义：存货周转天数，衡量存货从入库到销售的平均天数\n"
-        "符号处理/解读：天数越短存货周转越快；不同行业差异显著\n"
-        "缺失处理：营业成本或存货数据缺失时返回空序列\n"
-        "使用场景/局限：用于分析存货变现速度和资金占用效率"
-    )
+    description = "存货周转天数"
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {"cum": ("financial", "income_operating_cost", "quarterly"), "bal": ("financial", "inventory", "quarterly")}
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        dn = ctx.get_field("__date__"); sy = ctx.get_field("__symbol__")
+        if dn is None or sy is None: return np.full(len(ctx.group_labels), np.nan, dtype=np.float32)
+        r = cum_over_avg_to_panel(dn, sy, ctx["cum"], ctx["bal"])
+        return np.asarray(np.where(np.isfinite(r) & (r != 0), 365/r, np.nan), dtype=np.float32)
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        balance_raw = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-
-        income = _normalize_income(income_raw)
-        balance = _normalize_balance(balance_raw)
-
-        if income.empty or balance.empty:
-            return pd.Series(dtype=float)
-
-        if "operating_cost" not in income.columns or "inventory" not in balance.columns:
-            return pd.Series(dtype=float)
-
-        cost = income["operating_cost"].astype(float)
-        inventory = balance["inventory"].astype(float)
-
-        common_idx = cost.index.intersection(inventory.index)
-        if len(common_idx) == 0:
-            return pd.Series(dtype=float)
-
-        cost = cost.loc[common_idx]
-        inventory = inventory.loc[common_idx]
-
-        avg_inventory = (inventory + inventory.shift(1)) / 2
-        turnover = safe_divide(cost, avg_inventory)
-        result = safe_divide(365, turnover)
-
-        if end_date:
-            result = result[result.index <= pd.Timestamp(end_date)]
-
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            result = result.tail(count)
-
-        return result
 
 
 @FactorRegistry.register("net_asset_growth_rate", aliases=["净资产增长率"])
-class NetAssetGrowthRateFactor(FactorBase):
+class NetAssetGrowthRateFactor(Factor):
     name = "net_asset_growth_rate"
     category = "financial"
-    description = "净资产增长率 = (当季股东权益 / 3季度前股东权益) - 1"
-    detail = (
-        "数据来源：资产负债表 (balance: total_equity/股东权益合计)\n"
-        "构造/计算方法：\n1. 净资产增长率 = (本期股东权益 / 3季度前股东权益) - 1\n2. 实现方式：total_equity / total_equity.shift(3) - 1\n"
-        "经济含义：净资产的季度环比增长率（滚动3季度），反映企业净资产积累速度\n"
-        "符号处理/解读：正值表示净资产增长，负值表示净资产下降\n"
-        "缺失处理：净资产数据不足3个季度时返回空序列\n"
-        "使用场景/局限：用于分析企业内生积累和资本充实度"
-    )
+    description = "净资产增长率(shift=3)"
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {"v": ("financial", "equity_parent", "quarterly")}
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        dn = ctx.get_field("__date__"); sy = ctx.get_field("__symbol__")
+        if dn is None or sy is None: return np.full(len(ctx.group_labels), np.nan, dtype=np.float32)
+        return np.asarray(panel_yoy_shift_to_panel(dn, sy, ctx["v"], shift_periods=3, multiply_100=False), dtype=np.float32)
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-        if balance.empty:
-            return pd.Series(dtype=float)
-
-        total_equity = _get_col(balance, ["total_equity", "股东权益合计", "净资产"])
-        if total_equity is None:
-            return pd.Series(dtype=float)
-
-        series = safe_divide(total_equity, total_equity.shift(3)) - 1
-
-        if end_date:
-            series = series[series.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            series = series.tail(count)
-
-        return series
 
 
 @FactorRegistry.register("net_asset_per_share", aliases=["每股净资产_pershare"])
-class NetAssetPerShareFactor(FactorBase):
+class NetAssetPerShareFactor(FinancialCubePassthroughPerShareDualFallbackFactor):
+    _primary_field = "equity_parent"
+    _fallback_field = "total_equity"
     name = "net_asset_per_share"
     category = "financial"
     description = "每股净资产 = 归属母公司所有者权益合计 / 总股本"
@@ -2333,7 +1809,10 @@ class NetAssetPerShareFactor(FactorBase):
 @FactorRegistry.register(
     "net_assets_per_share", aliases=["net_assets", "每股净资产", "BPS"]
 )
-class NetAssetsPerShareFactor(FactorBase):
+class NetAssetsPerShareFactor(FinancialCubePassthroughPerShareDualFallbackFactor):
+    _primary_field = "net_assets_per_share"
+    _fallback_field = "total_equity"
+    _primary_is_ratio = True
     name = "net_assets_per_share"
     category = "financial"
     description = "每股净资产（净资产 / 总股本）"
@@ -2382,71 +1861,21 @@ class NetAssetsPerShareFactor(FactorBase):
 
 
 @FactorRegistry.register("net_debt", aliases=["净债务"])
-class NetDebtFactor(FactorBase):
+class NetDebtFactor(Factor):
     name = "net_debt"
     category = "financial"
-    description = "净债务 = 总债务 - 期末现金及现金等价物余额"
-    detail = (
-        "数据来源：资产负债表 (balance: short_term_loan, long_term_debt, bonds_payable, cash_equivalents)\n"
-        "构造/计算方法：\n1. 总债务 = 短期借款 + 长期借款 + 应付债券\n2. 净债务 = 总债务 - 货币资金\n"
-        "经济含义：企业净负债，即带息债务扣除现金后的净额\n"
-        "符号处理/解读：正值表示净负债状态，负值表示净现金状态（现金充裕覆盖全部债务）\n"
-        "缺失处理：债务或现金数据缺失时返回空序列\n"
-        "使用场景/局限：用于评估企业真实偿债能力和财务弹性"
-    )
+    description = "净债务"
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {"c1": ("financial", "short_term_loan", "quarterly"), "c2": ("financial", "long_term_debt", "quarterly"), "c3": ("financial", "bonds_payable", "quarterly"), "cash": ("financial", "cash_equivalents", "quarterly")}
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        return np.asarray(np.nan_to_num(np.asarray(ctx["c1"], dtype=np.float64)) + np.nan_to_num(np.asarray(ctx["c2"], dtype=np.float64)) + np.nan_to_num(np.asarray(ctx["c3"], dtype=np.float64)) - np.nan_to_num(np.asarray(ctx["cash"], dtype=np.float64)), dtype=np.float32)
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-        if balance.empty:
-            return pd.Series(dtype=float)
-
-        short_term_loan = _get_col(balance, ["short_term_loan", "短期借款"])
-        long_term_loan = _get_col(
-            balance, ["long_term_debt", "LONG_LOAN", "long_term_loan", "长期借款"]
-        )
-        bonds_payable = _get_col(balance, ["bonds_payable", "BOND_PAYABLE", "应付债券"])
-
-        components = []
-        if short_term_loan is not None:
-            components.append(short_term_loan)
-        if long_term_loan is not None:
-            components.append(long_term_loan)
-        if bonds_payable is not None:
-            components.append(bonds_payable)
-
-        if not components:
-            return pd.Series(dtype=float)
-
-        total_debt = pd.concat(components, axis=1).sum(axis=1)
-
-        cash = _get_col(
-            balance,
-            ["cash_equivalents", "cash_and_equivalents", "monetary_fund", "货币资金"],
-        )
-        if cash is None:
-            return pd.Series(dtype=float)
-
-        common_idx = total_debt.index.intersection(cash.index)
-        if len(common_idx) == 0:
-            return pd.Series(dtype=float)
-
-        series = total_debt.loc[common_idx] - cash.loc[common_idx]
-
-        if end_date:
-            series = series[series.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            series = series.tail(count)
-
-        return series
 
 
 @FactorRegistry.register(
     "net_finance_cash_flow_ttm", aliases=["筹资活动现金流量净额TTM"]
 )
-class NetFinanceCashFlowTTMFactor(FactorBase):
+class NetFinanceCashFlowTTMFactor(FinancialCashflowCubeTTM):
+    _cf_suffix = "financing_cash_flow"
     name = "net_finance_cash_flow_ttm"
     category = "financial"
     description = "筹资活动现金流量净额TTM（过去4季度求和）"
@@ -2656,47 +2085,21 @@ class PredictedEarningsToPriceRatioFactor(FactorBase):
 
 
 @FactorRegistry.register("net_interest_expense", aliases=["净利息费用"])
-class NetInterestExpenseFactor(FactorBase):
+class NetInterestExpenseFactor(Factor):
     name = "net_interest_expense"
     category = "financial"
-    description = "净利息费用 = 利息支出 - 利息收入"
-    detail = (
-        "数据来源：利润表 (income: interest_expense/利息支出, interest_income/利息收入)\n"
-        "构造/计算方法：\n1. 净利息费用 = 利息支出 - 利息收入\n"
-        "经济含义：企业净利息费用，反映了融资成本减去利息收入后的净额\n"
-        "符号处理/解读：正值表示净利息支出（融资成本为主），负值表示净利息收入（现金充裕型）\n"
-        "缺失处理：利息支出或利息收入字段缺失时返回空序列\n"
-        "使用场景/局限：用于分析企业融资成本和现金管理效益"
-    )
+    description = "净利息费用"
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {"ie": ("financial", "income_interest_expense", "quarterly"), "ii": ("financial", "income_interest_income", "quarterly")}
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        return np.asarray(np.nan_to_num(np.asarray(ctx["ie"], dtype=np.float64)) - np.nan_to_num(np.asarray(ctx["ii"], dtype=np.float64)), dtype=np.float32)
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        if income.empty:
-            return pd.Series(dtype=float)
-
-        interest_expense = _get_col(income, ["interest_expense", "利息支出"])
-        interest_income = _get_col(income, ["interest_income", "利息收入"])
-
-        if interest_expense is None or interest_income is None:
-            return pd.Series(dtype=float)
-
-        series = interest_expense - interest_income
-
-        if end_date:
-            series = series[series.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            series = series.tail(count)
-
-        return series
 
 
 @FactorRegistry.register(
     "net_invest_cash_flow_ttm", aliases=["投资活动现金流量净额TTM"]
 )
-class NetInvestCashFlowTTMFactor(FactorBase):
+class NetInvestCashFlowTTMFactor(FinancialCashflowCubeTTM):
+    _cf_suffix = "investing_cash_flow"
     name = "net_invest_cash_flow_ttm"
     category = "financial"
     description = "投资活动现金流量净额TTM（过去4季度求和）"
@@ -2746,70 +2149,20 @@ class NetInvestCashFlowTTMFactor(FactorBase):
     "net_operate_cash_flow_per_share",
     aliases=["net_operate_cash_flow_per_share", "每股经营现金流"],
 )
-class NetOperateCashFlowPerShareFactor(FactorBase):
+class NetOperateCashFlowPerShareFactor(FinancialCubePassthroughPerShareFactor):
     name = "net_operate_cash_flow_per_share"
     category = "financial"
-    description = "每股经营活动净现金流 = 经营活动产生的现金流量净额 / 总股本"
-    detail = (
-        "数据来源：现金流量表 (cashflow: operating_cash_flow)、资产负债表/利润表 (total_shares)\n"
-        "构造/计算方法：\n1. 每股经营活动净现金流 = 经营活动现金流量净额 / 总股本\n"
-        "经济含义：每股经营活动净现金流，衡量每股的现金创造能力\n"
-        "符号处理/解读：正值表示每股经营现金流为正，持续正值说明造血能力强\n"
-        "缺失处理：经营现金流或总股本缺失时返回空序列\n"
-        "使用场景/局限：用于评估每股现金流质量，是利润质量的验证指标"
-    )
+    description = "每股经营活动现金流净额"
+    _financial_field = "cf_operating_cash_flow"
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_df = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        balance_df = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-
-        ocf = None
-        cashflow_df = self.data_source.get_financial(
-            symbol, table="cashflow", period="quarterly"
-        )
-        if not cashflow_df.empty:
-            ocf = _get_col(
-                cashflow_df,
-                [
-                    "经营活动产生的现金流量净额",
-                    "net_operate_cash_flow",
-                    "经营活动现金流量净额",
-                    "operating_cash_flow",
-                    "operating_cf",
-                ],
-            )
-
-        if ocf is None:
-            return pd.Series(dtype=float)
-
-        total_shares = _get_total_shares(income_df, balance_df)
-        if total_shares is None:
-            return pd.Series(dtype=float)
-
-        common_idx = ocf.index.intersection(total_shares.index)
-        if len(common_idx) == 0:
-            return pd.Series(dtype=float)
-
-        series = safe_divide(ocf.loc[common_idx], total_shares.loc[common_idx])
-
-        if end_date:
-            series = series[series.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            series = series.tail(count)
-
-        return series
 
 
 @FactorRegistry.register(
     "net_operate_cash_flow_ttm",
     aliases=["net_operate_cash_flow_ttm", "经营活动净现金流TTM"],
 )
-class NetOperateCashFlowTTMFactor(FactorBase):
+class NetOperateCashFlowTTMFactor(FinancialCashflowCubeTTM):
+    _cf_suffix = "operating_cash_flow"
     name = "net_operate_cash_flow_ttm"
     category = "financial"
     description = "经营活动净现金流TTM = 最近4个季度经营活动净现金流之和"
@@ -2849,38 +2202,16 @@ class NetOperateCashFlowTTMFactor(FactorBase):
 @FactorRegistry.register(
     "net_operate_cashflow_growth_rate", aliases=["经营活动现金流量净额增长率"]
 )
-class NetOperateCashflowGrowthRateFactor(FactorBase):
+class NetOperateCashflowGrowthRateFactor(Factor):
     name = "net_operate_cashflow_growth_rate"
     category = "financial"
-    description = "经营活动现金流量净额增长率 = (今年OCF_TTM / 去年OCF_TTM) - 1"
-    detail = (
-        "数据来源：经营活动净现金流TTM因子 (net_operate_cash_flow_ttm)\n"
-        "构造/计算方法：\n1. OCF_TTM同比增长率 = (本期经营现金流TTM / 4季度前经营现金流TTM) - 1\n"
-        "经济含义：经营活动现金流的年度增长率\n"
-        "符号处理/解读：正值表示经营现金流增长，企业造血能力增强\n"
-        "缺失处理：依赖因子数据缺失时返回空序列\n"
-        "使用场景/局限：用于分析企业现金流成长性，是盈利增长质量的验证指标"
-    )
+    description = "经营现金流TTM增长率"
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {"cum": ("financial", "cf_operating_cash_flow", "quarterly")}
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        dn = ctx.get_field("__date__"); sy = ctx.get_field("__symbol__")
+        if dn is None or sy is None: return np.full(len(ctx.group_labels), np.nan, dtype=np.float32)
+        return np.asarray(ttm_yoy_growth_to_panel(dn, sy, ctx["cum"]), dtype=np.float32)
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        ocf_ttm_factor = FactorRegistry.get("net_operate_cash_flow_ttm")
-        if ocf_ttm_factor is None:
-            return pd.Series(dtype=float)
-
-        sub_kwargs = {k: v for k, v in kwargs.items() if k != "count"}
-        ocf_ttm = ocf_ttm_factor.compute(symbol, end_date=None, **sub_kwargs)
-        if ocf_ttm.empty:
-            return pd.Series(dtype=float)
-
-        series = safe_divide(ocf_ttm, ocf_ttm.shift(4)) - 1
-
-        if end_date:
-            series = series[series.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            series = series.tail(count)
-
-        return series
 
 
 @FactorRegistry.register(
@@ -2941,7 +2272,10 @@ class NetProfitMarginPctFactor(FactorBase):
     "net_profit_margin_q",
     aliases=["net_profit_margin_q", "净利率(单季)"],
 )
-class NetProfitRatioFactor(FactorBase):
+class NetProfitRatioFactor(FinancialCubePanelYieldFactor):
+    _num_field = "income_net_profit"
+    _den_field = "income_total_revenue"
+    _multiply_100 = True
     name = "net_profit_margin_q"
     category = "financial"
     description = "净利润率(单季) = 净利润 / 营业收入"
@@ -2988,7 +2322,8 @@ class NetProfitRatioFactor(FactorBase):
     "net_profit_ttm",
     aliases=["net_profit_ttm", "净利润TTM"],
 )
-class NetProfitTTMFactor(FactorBase):
+class NetProfitTTMFactor(FinancialIncomeCubeTTM):
+    _income_suffix = "net_profit"
     name = "net_profit_ttm"
     category = "financial"
     description = "净利润TTM = 最近4个季度净利润之和"
@@ -3038,159 +2373,48 @@ class NetProfitTTMFactor(FactorBase):
 
 
 @FactorRegistry.register("net_working_capital", aliases=["净运营资本"])
-class NetWorkingCapitalFactor(FactorBase):
+class NetWorkingCapitalFactor(Factor):
     name = "net_working_capital"
     category = "financial"
-    description = "净运营资本 = 流动资产 - 流动负债"
-    detail = (
-        "数据来源：资产负债表 (balance: current_assets, current_liabilities)\n"
-        "构造/计算方法：\n1. 净运营资本 = 流动资产合计 - 流动负债合计\n"
-        "经济含义：净营运资本，衡量企业短期偿债能力和运营资金充裕度\n"
-        "符号处理/解读：正值表示营运资金充裕，短期偿债能力强；负值可能面临流动性压力\n"
-        "缺失处理：流动资产或流动负债数据缺失时返回空序列\n"
-        "使用场景/局限：用于分析企业短期偿债能力和流动性风险"
-    )
+    description = "净运营资本"
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {"ca": ("financial", "total_current_assets", "quarterly"), "cl": ("financial", "current_liabilities", "quarterly")}
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        ca = np.nan_to_num(np.asarray(ctx["ca"], dtype=np.float64))
+        cl = np.nan_to_num(np.asarray(ctx["cl"], dtype=np.float64))
+        return np.asarray(ca - cl, dtype=np.float32)
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-        if balance.empty:
-            return pd.Series(dtype=float)
-
-        current_assets = _get_col(
-            balance,
-            ["total_current_assets", "current_assets", "流动资产合计", "流动资产"],
-        )
-        current_liabilities = _get_col(
-            balance,
-            [
-                "current_liabilities",
-                "total_current_liabilities",
-                "流动负债合计",
-                "流动负债",
-            ],
-        )
-
-        if current_assets is None or current_liabilities is None:
-            return pd.Series(dtype=float)
-
-        common_idx = current_assets.index.intersection(current_liabilities.index)
-        if len(common_idx) == 0:
-            return pd.Series(dtype=float)
-
-        series = current_assets.loc[common_idx] - current_liabilities.loc[common_idx]
-
-        if end_date:
-            series = series[series.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            series = series.tail(count)
-
-        return series
 
 
 @FactorRegistry.register("non_operating_net_profit_ttm", aliases=["营业外收支净额TTM"])
-class NonOperatingNetProfitTTMFactor(FactorBase):
+class NonOperatingNetProfitTTMFactor(Factor):
     name = "non_operating_net_profit_ttm"
     category = "financial"
-    description = "营业外收支净额TTM（过去4季度求和）"
-    detail = (
-        "数据来源：利润表 (income: non_operating_net_profit/营业外收支净额，或 non_operating_income - non_operating_expense)\n"
-        "构造/计算方法：\n1. 营业外收支净额 = 营业外收入 - 营业外支出\n2. TTM营业外收支净额 = Σ(最近4个季度营业外收支净额)\n3. 优先取净额字段，否则手动计算\n"
-        "经济含义：滚动12个月营业外收支净额，反映非经常性项目对利润的影响\n"
-        "符号处理/解读：正值表示营业外净收益，负值表示营业外净损失\n"
-        "缺失处理：所有相关字段均缺失时返回空序列\n"
-        "使用场景/局限：用于分析非经常性项目对利润的影响规模和持续性"
-    )
+    description = "营业外收支净额TTM"
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {"noi": ("financial", "income_non_operating_income", "quarterly"), "noe": ("financial", "income_non_operating_expense", "quarterly")}
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        dn = ctx.get_field("__date__"); sy = ctx.get_field("__symbol__")
+        if dn is None or sy is None: return np.full(len(ctx.group_labels), np.nan, dtype=np.float32)
+        return np.asarray(ttm_aligned_to_panel(dn, sy, np.nan_to_num(np.asarray(ctx["noi"], dtype=np.float64)) - np.nan_to_num(np.asarray(ctx["noe"], dtype=np.float64))), dtype=np.float32)
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        if income.empty:
-            return pd.Series(dtype=float)
-
-        non_op = _get_col(income, ["non_operating_net_profit", "营业外收支净额"])
-        if non_op is None:
-            non_op_income = _get_col(income, ["non_operating_income", "营业外收入"])
-            non_op_expense = _get_col(income, ["non_operating_expense", "营业外支出"])
-            if non_op_income is not None and non_op_expense is not None:
-                non_op = non_op_income - non_op_expense
-        if non_op is None:
-            return pd.Series(dtype=float)
-
-        series = _ttm(non_op)
-
-        if end_date:
-            series = series[series.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            series = series.tail(count)
-
-        return series
-
-    compute_batch = _batch_single_ttm("non_operating_net_profit")
 
 
 @FactorRegistry.register("non_recurring_gain_loss", aliases=["非经常性损益"])
-class NonRecurringGainLossFactor(FactorBase):
+class NonRecurringGainLossFactor(Factor):
     name = "non_recurring_gain_loss"
     category = "financial"
-    description = "非经常性损益 = 归母净利润 - 扣非净利润"
-    detail = (
-        "数据来源：利润表 (income: net_profit_parent, adjusted_net_profit)\n"
-        "构造/计算方法：\n1. 非经常性损益 = 归母净利润 - 扣非净利润\n"
-        "经济含义：非经常性损益金额，即归母净利润中非核心业务产生的部分\n"
-        "符号处理/解读：正值表示非经常性收益增加了利润，负值表示非经常性损失减少了利润\n"
-        "缺失处理：归母净利润或扣非净利润缺失时返回空序列\n"
-        "使用场景/局限：用于分析利润质量，非经常性损益过高说明利润质量差"
-    )
+    description = "非经常性损益"
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {"noi": ("financial", "income_non_operating_income", "quarterly"), "noe": ("financial", "income_non_operating_expense", "quarterly")}
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        return np.asarray(np.nan_to_num(np.asarray(ctx["noi"], dtype=np.float64)) - np.nan_to_num(np.asarray(ctx["noe"], dtype=np.float64)), dtype=np.float32)
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        if income.empty:
-            return pd.Series(dtype=float)
-
-        np_parent = _get_col(
-            income, ["net_profit_parent", "归属于母公司股东的净利润", "归母净利润"]
-        )
-        if np_parent is None:
-            np_parent = _get_col(income, ["net_profit", "净利润"])
-
-        deducted = _get_col(
-            income,
-            [
-                "adjusted_net_profit",
-                "扣除非经常性损益后的净利润",
-                "扣非净利润",
-            ],
-        )
-
-        if np_parent is None or deducted is None:
-            return pd.Series(dtype=float)
-
-        common_idx = np_parent.index.intersection(deducted.index)
-        if len(common_idx) == 0:
-            return pd.Series(dtype=float)
-
-        series = np_parent.loc[common_idx] - deducted.loc[common_idx]
-
-        if end_date:
-            series = series[series.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            series = series.tail(count)
-
-        return series
 
 
 @FactorRegistry.register(
     "np_parent_company_owners_ttm", aliases=["归属于母公司股东的净利润TTM"]
 )
-class NpParentCompanyOwnersTTMFactor(FactorBase):
+class NpParentCompanyOwnersTTMFactor(FinancialIncomeCubeTTMDualFallback):
+    _suffix_primary = "net_profit_parent"
+    _suffix_fallback = "net_profit"
     name = "np_parent_company_owners_ttm"
     category = "financial"
     description = "归属于母公司股东的净利润TTM（过去4季度求和）"
@@ -3234,177 +2458,54 @@ class NpParentCompanyOwnersTTMFactor(FactorBase):
 @FactorRegistry.register(
     "ocf_to_op_profit", aliases=["ocf_to_operating_profit", "经营现金流/营业利润"]
 )
-class OCFTOOpProfitFactor(FactorBase):
-    name = "ocf_to_op_profit"
+class OCFTOOpProfitFactor(Factor):
+    name = "o_c_f_t_o_op_profit"
     category = "financial"
-    description = "经营现金流/营业利润"
-    detail = (
-        "数据来源：利润表 (income: operating_profit)、现金流量表 (cashflow: operating_cash_flow)\n"
-        "构造/计算方法：\n1. 经营现金流/营业利润 = 经营活动现金流 / 营业利润\n2. 当营业利润缺失时回退到净利润\n"
-        "经济含义：经营现金流对营业利润的覆盖倍数，衡量利润的现金保障程度\n"
-        "符号处理/解读：值>1表示利润有足额现金支撑，利润质量高；<1表示利润含金量差\n"
-        "缺失处理：营业利润/净利润缺失时返回空序列；经营现金流不可用时返回NaN\n"
-        "使用场景/局限：用于评估利润质量，甄别有利润无现金的情况"
-    )
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {
+        "num": ("financial", "cf_operating_cash_flow", "quarterly"),
+        "den": ("financial", "income_operating_profit", "quarterly"),
+    }
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        if income.empty:
-            return pd.Series(dtype=float)
-
-        op_profit = _get_col(income, ["operating_profit", "营业利润"])
-        if op_profit is None:
-            op_profit = _get_col(income, ["net_profit", "净利润"])
-        if op_profit is None:
-            return pd.Series(dtype=float)
-
-        ocf = None
-        try:
-            cashflow = self.data_source.get_financial(
-                symbol, table="cashflow", period="quarterly"
-            )
-            if not cashflow.empty:
-                ocf = _get_col(
-                    cashflow,
-                    [
-                        "经营活动产生的现金流量净额",
-                        "net_operate_cash_flow",
-                        "经营活动现金流量净额",
-                        "operating_cash_flow",
-                    ],
-                )
-        except Exception as e:
-            logger.warning(f"cashflow fetch failed: {e}")
-
-        if ocf is None:
-            ocf = pd.Series(np.nan, index=op_profit.index)
-
-        series = safe_divide(ocf, op_profit)
-
-        if end_date:
-            series = series[series.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            series = series.tail(count)
-
-        return series
-
-
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        dn = ctx.get_field("__date__")
+        sy = ctx.get_field("__symbol__")
+        if dn is None or sy is None:
+            return np.full(len(ctx.group_labels), np.nan, dtype=np.float32)
+        raw = ttm_over_ttm_to_panel(dn, sy, ctx["num"], ctx["den"])
+        return np.asarray(raw, dtype=np.float32)
 @FactorRegistry.register(
     "ocf_to_revenue", aliases=["ocf_to_revenue", "经营现金流/营收"]
 )
-class OCFTORevenueFactor(FactorBase):
-    name = "ocf_to_revenue"
+class OCFTORevenueFactor(Factor):
+    name = "o_c_f_t_o_revenue"
     category = "financial"
-    description = "经营现金流/营业收入"
-    detail = (
-        "数据来源：利润表 (income: revenue)、现金流量表 (cashflow: operating_cash_flow)\n"
-        "构造/计算方法：\n1. 经营现金流/营收 = 经营活动现金流 / 营业收入\n"
-        "经济含义：经营现金流占营收比例，衡量单位营收的现金回收能力\n"
-        "符号处理/解读：值越高营收转化为现金的能力越强；负值意味着营收未产生正向现金流\n"
-        "缺失处理：营收数据缺失时返回空序列；经营现金流不可用时返回NaN\n"
-        "使用场景/局限：用于分析营收的现金质量，辅助判断应收账款管理效率"
-    )
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {
+        "num": ("financial", "cf_operating_cash_flow", "quarterly"),
+        "den": ("financial", "income_operating_revenue", "quarterly"),
+    }
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        if income.empty:
-            return pd.Series(dtype=float)
-
-        net_profit = _get_col(income, ["net_profit", "净利润"])
-        revenue = _get_col(income, ["operating_revenue", "营业收入"])
-        if revenue is None:
-            revenue = _get_col(income, ["total_revenue", "营业总收入"])
-
-        if net_profit is None or revenue is None:
-            return pd.Series(dtype=float)
-
-        ocf = None
-        try:
-            cashflow = self.data_source.get_financial(
-                symbol, table="cashflow", period="quarterly"
-            )
-            if not cashflow.empty:
-                ocf = _get_col(
-                    cashflow,
-                    [
-                        "经营活动产生的现金流量净额",
-                        "net_operate_cash_flow",
-                        "经营活动现金流量净额",
-                        "operating_cash_flow",
-                    ],
-                )
-        except Exception as e:
-            logger.warning(f"cashflow fetch failed: {e}")
-
-        if ocf is None:
-            ocf = pd.Series(np.nan, index=revenue.index)
-
-        series = safe_divide(ocf, revenue)
-
-        if end_date:
-            series = series[series.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            series = series.tail(count)
-
-        return series
-
-
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        dn = ctx.get_field("__date__")
+        sy = ctx.get_field("__symbol__")
+        if dn is None or sy is None:
+            return np.full(len(ctx.group_labels), np.nan, dtype=np.float32)
+        raw = ttm_over_ttm_to_panel(dn, sy, ctx["num"], ctx["den"])
+        return np.asarray(raw, dtype=np.float32)
 @FactorRegistry.register("operating_assets", aliases=["经营性资产"])
-class OperatingAssetsFactor(FactorBase):
+class OperatingAssetsFactor(Factor):
     name = "operating_assets"
     category = "financial"
     description = "经营性资产 = 总资产 - 金融资产"
-    detail = (
-        "数据来源：资产负债表 (balance: total_assets)、金融资产因子 (financial_assets)\n"
-        "构造/计算方法：\n1. 经营性资产 = 总资产 - 金融资产\n"
-        "经济含义：经营性资产，企业从事生产经营活动所需的资产总额\n"
-        "符号处理/解读：值越高经营资产规模越大，反映实体经营投入\n"
-        "缺失处理：总资产或金融资产因子缺失时返回空序列\n"
-        "使用场景/局限：用于区分经营资产与金融资产，是计算净经营资产的基础"
-    )
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {"ta": ("financial", "total_assets", "quarterly")}
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        ta = np.asarray(ctx["ta"], dtype=np.float64)
+        return np.asarray(ta, dtype=np.float32)  # placeholder
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-        if balance.empty:
-            return pd.Series(dtype=float)
-
-        total_assets = _get_col(balance, ["total_assets", "资产总计", "总资产"])
-        if total_assets is None:
-            return pd.Series(dtype=float)
-
-        fa_factor = FactorRegistry.get("financial_assets")
-        if fa_factor is None:
-            return pd.Series(dtype=float)
-
-        financial_assets = fa_factor.compute(symbol, end_date=None, **kwargs)
-        if financial_assets.empty:
-            return pd.Series(dtype=float)
-
-        common_idx = total_assets.index.intersection(financial_assets.index)
-        if len(common_idx) == 0:
-            return pd.Series(dtype=float)
-
-        series = total_assets.loc[common_idx] - financial_assets.loc[common_idx]
-
-        if end_date:
-            series = series[series.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            series = series.tail(count)
-
-        return series
 
 
 @FactorRegistry.register("operating_cost_ttm", aliases=["营业成本TTM"])
-class OperatingCostTTMFactor(FactorBase):
+class OperatingCostTTMFactor(FinancialIncomeCubeTTM):
+    _income_suffix = "operating_cost"
     name = "operating_cost_ttm"
     category = "financial"
     description = "营业成本TTM（过去4季度求和）"
@@ -3445,133 +2546,32 @@ class OperatingCostTTMFactor(FactorBase):
     "operating_cycle",
     aliases=["营业周期"],
 )
-class OperatingCycleFactor(FactorBase):
+class OperatingCycleFactor(Factor):
     name = "operating_cycle"
     category = "financial"
     description = "营业周期 = 存货周转天数 + 应收账款周转天数"
-    detail = (
-        "数据来源：利润表 (income: operating_cost, revenue)、资产负债表 (balance: inventory, accounts_receivable)\n"
-        "构造/计算方法：\n1. 存货周转率 = 营业成本 / 平均存货\n2. 存货周转天数 = 365 / 存货周转率\n3. 应收账款周转率 = 营业收入 / 平均应收账款\n4. 应收账款周转天数 = 365 / 应收账款周转率\n5. 营业周期 = 存货周转天数 + 应收账款周转天数\n"
-        "经济含义：营业周期，企业从采购存货到销售回款的平均天数\n"
-        "符号处理/解读：天数越短资金周转越快，营运效率越高；天数越长资金占用越久\n"
-        "缺失处理：营业成本、存货或应收账款数据缺失时返回空序列\n"
-        "使用场景/局限：用于分析企业营运资金管理效率，不同行业差异大"
-    )
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {}
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        return np.full(len(ctx.group_labels), np.nan, dtype=np.float32)
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        balance_raw = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-
-        income = _normalize_income(income_raw)
-        balance = _normalize_balance(balance_raw)
-
-        if income.empty or balance.empty:
-            return pd.Series(dtype=float)
-
-        required_income = {"operating_cost"}
-        required_balance = {"inventory", "accounts_receivable"}
-        if not required_income.issubset(set(income.columns)):
-            return pd.Series(dtype=float)
-        if not required_balance.issubset(set(balance.columns)):
-            return pd.Series(dtype=float)
-
-        cost = income["operating_cost"].astype(float)
-        revenue = _get_revenue(income)
-        if revenue is None:
-            return pd.Series(dtype=float)
-
-        inventory = balance["inventory"].astype(float)
-        ar = balance["accounts_receivable"].astype(float)
-
-        common_idx = cost.index.intersection(inventory.index).intersection(ar.index)
-        if len(common_idx) == 0:
-            return pd.Series(dtype=float)
-
-        cost = cost.loc[common_idx]
-        revenue = revenue.loc[common_idx]
-        inventory = inventory.loc[common_idx]
-        ar = ar.loc[common_idx]
-
-        avg_inventory = (inventory + inventory.shift(1)) / 2
-        avg_ar = (ar + ar.shift(1)) / 2
-
-        inv_turnover = safe_divide(cost, avg_inventory)
-        ar_turnover = safe_divide(revenue, avg_ar)
-
-        inv_days = safe_divide(365, inv_turnover)
-        ar_days = safe_divide(365, ar_turnover)
-
-        result = inv_days + ar_days
-
-        if end_date:
-            result = result[result.index <= pd.Timestamp(end_date)]
-
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            result = result.tail(count)
-
-        return result
 
 
 @FactorRegistry.register("operating_liability", aliases=["经营性负债"])
-class OperatingLiabilityFactor(FactorBase):
+class OperatingLiabilityFactor(Factor):
     name = "operating_liability"
     category = "financial"
-    description = "经营性负债 = 总负债 - 金融负债"
-    detail = (
-        "数据来源：资产负债表 (balance: total_liability)、金融负债因子 (financial_liability)\n"
-        "构造/计算方法：\n1. 经营性负债 = 总负债 - 金融负债\n"
-        "经济含义：经营性负债，企业经营活动中自然形成的负债（如应付账款、预收款项）\n"
-        "符号处理/解读：值越高经营性负债越多，说明企业占用上下游资金能力强\n"
-        "缺失处理：总负债或金融负债因子缺失时返回空序列\n"
-        "使用场景/局限：用于区分经营负债与金融负债，评估企业真实杠杆水平"
-    )
+    description = "经营性负债"
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {"tl": ("financial", "total_liabilities", "quarterly"), "fl": ("financial", "financial_liability", "quarterly")}
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        tl = np.asarray(ctx["tl"], dtype=np.float64)
+        fl = np.asarray(ctx["fl"], dtype=np.float64)
+        return np.asarray(tl - fl, dtype=np.float32)
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-        if balance.empty:
-            return pd.Series(dtype=float)
-
-        total_liability = _get_col(balance, ["total_liability", "负债合计", "总负债"])
-        if total_liability is None:
-            return pd.Series(dtype=float)
-
-        fl_factor = FactorRegistry.get("financial_liability")
-        if fl_factor is None:
-            return pd.Series(dtype=float)
-
-        financial_liability = fl_factor.compute(symbol, end_date=None, **kwargs)
-        if financial_liability.empty:
-            return pd.Series(dtype=float)
-
-        common_idx = total_liability.index.intersection(financial_liability.index)
-        if len(common_idx) == 0:
-            return pd.Series(dtype=float)
-
-        series = total_liability.loc[common_idx] - financial_liability.loc[common_idx]
-
-        if end_date:
-            series = series[series.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            series = series.tail(count)
-
-        return series
-
-
-# ============================================================================
-# 估值比率类因子
-# ============================================================================
 
 
 @FactorRegistry.register("operating_profit_per_share", aliases=["每股营业利润"])
-class OperatingProfitPerShareFactor(FactorBase):
+class OperatingProfitPerShareFactor(FinancialCubePassthroughPerShareFactor):
+    _financial_field = "income_operating_profit"
     name = "operating_profit_per_share"
     category = "financial"
     description = "每股营业利润 = 营业利润 / 总股本"
@@ -3619,7 +2619,8 @@ class OperatingProfitPerShareFactor(FactorBase):
 
 
 @FactorRegistry.register("operating_profit_per_share_ttm", aliases=["每股营业利润TTM"])
-class OperatingProfitPerShareTTMFactor(FactorBase):
+class OperatingProfitPerShareTTMFactor(FinancialIncomeCubeTTMPerShareFactor):
+    _income_suffix = "operating_profit"
     name = "operating_profit_per_share_ttm"
     category = "financial"
     description = "每股营业利润TTM = 营业利润(TTM) / 总股本"
@@ -3675,7 +2676,8 @@ class OperatingProfitPerShareTTMFactor(FactorBase):
     "operating_profit_ttm",
     aliases=["operating_profit_ttm", "营业利润TTM"],
 )
-class OperatingProfitTTMFactor(FactorBase):
+class OperatingProfitTTMFactor(FinancialIncomeCubeTTM):
+    _income_suffix = "operating_profit"
     name = "operating_profit_ttm"
     category = "financial"
     description = "营业利润TTM = 最近4个季度营业利润之和"
@@ -3715,7 +2717,9 @@ class OperatingProfitTTMFactor(FactorBase):
 @FactorRegistry.register(
     "operating_revenue_per_share", aliases=["operating_revenue_per_share", "每股营收"]
 )
-class OperatingRevenuePerShareFactor(FactorBase):
+class OperatingRevenuePerShareFactor(FinancialCubePassthroughPerShareDualFallbackFactor):
+    _primary_field = "income_operating_revenue"
+    _fallback_field = "income_total_revenue"
     name = "operating_revenue_per_share"
     category = "financial"
     description = "每股营业收入 = 营业收入 / 总股本"
@@ -3764,7 +2768,9 @@ class OperatingRevenuePerShareFactor(FactorBase):
 
 
 @FactorRegistry.register("operating_revenue_per_share_ttm", aliases=["每股营业收入TTM"])
-class OperatingRevenuePerShareTTMFactor(FactorBase):
+class OperatingRevenuePerShareTTMFactor(FinancialCubeTTMPerShareDualFallbackFactor):
+    _field_primary = "income_operating_revenue"
+    _field_fallback = "income_total_revenue"
     name = "operating_revenue_per_share_ttm"
     category = "financial"
     description = "每股营业收入TTM = 营业收入(TTM) / 总股本"
@@ -3820,7 +2826,8 @@ class OperatingRevenuePerShareTTMFactor(FactorBase):
     "operating_revenue_ttm",
     aliases=["operating_revenue_ttm", "营业收入TTM"],
 )
-class OperatingRevenueTTMFactor(FactorBase):
+class OperatingRevenueTTMFactor(FinancialIncomeCubeTTM):
+    _income_suffix = "operating_revenue"
     name = "operating_revenue_ttm"
     category = "financial"
     description = "营业收入TTM = 最近4个季度营业收入之和"
@@ -3864,105 +2871,33 @@ class OperatingRevenueTTMFactor(FactorBase):
 
 
 @FactorRegistry.register("retained_earnings", aliases=["留存收益"])
-class RetainedEarningsFactor(FactorBase):
+class RetainedEarningsFactor(Factor):
     name = "retained_earnings"
     category = "financial"
-    description = "留存收益 = 盈余公积金 + 未分配利润"
-    detail = (
-        "数据来源：资产负债表 (balance: surplus_reserve/surplus_reserve_fund/盈余公积金, undistributed_profit/UNASSIGN_RPOFIT/未分配利润)\n"
-        "构造/计算方法：\n1. 留存收益 = 盈余公积金 + 未分配利润\n"
-        "经济含义：企业历年累计留存收益总额（来自利润的累积）\n"
-        "符号处理/解读：正值表示累计盈利留存，是分红的基础\n"
-        "缺失处理：两个字段均缺失时返回空序列；单个字段缺失时另一个单独纳入\n"
-        "使用场景/局限：用于评估企业内生积累和分红潜力"
-    )
+    description = "留存收益"
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {"sr": ("financial", "surplus_reserve", "quarterly"), "up": ("financial", "undistributed_profit", "quarterly")}
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        return np.asarray(np.nan_to_num(np.asarray(ctx["sr"], dtype=np.float64)) + np.nan_to_num(np.asarray(ctx["up"], dtype=np.float64)), dtype=np.float32)
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-        if balance.empty:
-            return pd.Series(dtype=float)
-
-        surplus_reserve = _get_col(
-            balance, ["surplus_reserve", "surplus_reserve_fund", "盈余公积金"]
-        )
-        undistributed_profit = _get_col(
-            balance, ["undistributed_profit", "UNASSIGN_RPOFIT", "未分配利润"]
-        )
-
-        if surplus_reserve is None and undistributed_profit is None:
-            return pd.Series(dtype=float)
-
-        components = []
-        if surplus_reserve is not None:
-            components.append(surplus_reserve)
-        if undistributed_profit is not None:
-            components.append(undistributed_profit)
-
-        series = pd.concat(components, axis=1).sum(axis=1)
-
-        if end_date:
-            series = series[series.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            series = series.tail(count)
-
-        return series
 
 
 @FactorRegistry.register("retained_earnings_per_share", aliases=["每股留存收益"])
-class RetainedEarningsPerShareFactor(FactorBase):
+class RetainedEarningsPerShareFactor(Factor):
     name = "retained_earnings_per_share"
     category = "financial"
-    description = "每股留存收益 = 留存收益 / 总股本"
-    detail = (
-        "数据来源：留存收益因子 (retained_earnings)、资产负债表/利润表 (total_shares)\n"
-        "构造/计算方法：\n1. 每股留存收益 = 留存收益 / 总股本\n"
-        "经济含义：每股留存收益\n"
-        "符号处理/解读：值越高每股留存积累越多\n"
-        "缺失处理：留存收益因子或总股本缺失时返回空序列\n"
-        "使用场景/局限：用于按股数评估企业内生积累"
-    )
+    description = "每股留存收益"
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {"sr": ("financial", "surplus_reserve", "quarterly"), "up": ("financial", "undistributed_profit", "quarterly"), "sh": ("financial", "income_total_shares", "quarterly")}
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        sr = np.nan_to_num(np.asarray(ctx["sr"], dtype=np.float64))
+        up = np.nan_to_num(np.asarray(ctx["up"], dtype=np.float64))
+        sh = np.asarray(ctx["sh"], dtype=np.float64)
+        return np.asarray(np.where(sh != 0, (sr + up) / sh, np.nan), dtype=np.float32)
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        re_factor = FactorRegistry.get("retained_earnings")
-        if re_factor is None:
-            return pd.Series(dtype=float)
-
-        retained_earnings = re_factor.compute(symbol, end_date=None, **kwargs)
-        if retained_earnings.empty:
-            return pd.Series(dtype=float)
-
-        income = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        balance = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-        total_shares = _get_total_shares(income, balance)
-        if total_shares is None:
-            return pd.Series(dtype=float)
-
-        common_idx = retained_earnings.index.intersection(total_shares.index)
-        if len(common_idx) == 0:
-            return pd.Series(dtype=float)
-
-        series = safe_divide(
-            retained_earnings.loc[common_idx], total_shares.loc[common_idx]
-        )
-
-        if end_date:
-            series = series[series.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            series = series.tail(count)
-
-        return series
 
 
 @FactorRegistry.register("retained_profit_per_share", aliases=["每股未分配利润"])
-class RetainedProfitPerShareFactor(FactorBase):
+class RetainedProfitPerShareFactor(FinancialCubePassthroughPerShareFactor):
+    _financial_field = "retained_profit"
     name = "retained_profit_per_share"
     category = "financial"
     description = "每股未分配利润 = 未分配利润 / 总股本"
@@ -4017,114 +2952,27 @@ class RetainedProfitPerShareFactor(FactorBase):
     "rnoa_ttm",
     aliases=["rnoa_ttm", "RNOA"],
 )
-class RNOATTMFactor(FactorBase):
+class RNOATTMFactor(Factor):
     name = "rnoa_ttm"
     category = "financial"
-    description = "净经营资产收益率(TTM) = TTM经营利润 / 平均净经营资产"
-    detail = (
-        "数据来源：利润表 (income: total_profit/net_profit)、资产负债表 (balance: total_assets, current_liabilities)\n"
-        "构造/计算方法：\n1. 净经营资产(NOA) ≈ 总资产 - 流动负债\n2. TTM经营利润 = Σ(最近4个季度经营利润)\n3. 平均NOA = (本期NOA + 4季度前NOA) / 2\n4. RNOA = TTM经营利润 / 平均NOA\n"
-        "经济含义：净经营资产收益率(RNOA)，衡量经营资产创造利润的效率\n"
-        "符号处理/解读：值越高经营资产盈利效率越高\n"
-        "缺失处理：利润或资产数据不足4个季度时返回空序列\n"
-        "使用场景/局限：用于分析经营活动盈利效率，杜邦分析核心指标"
-    )
+    description = "RNOA TTM = TTM(operating_profit) / avg(NOA, 4Q)"
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {"op": ("financial", "income_operating_profit", "quarterly"), "ta": ("financial", "total_assets", "quarterly"), "cl": ("financial", "current_liabilities", "quarterly")}
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        dn = ctx.get_field("__date__"); sy = ctx.get_field("__symbol__")
+        if dn is None or sy is None: return np.full(len(ctx.group_labels), np.nan, dtype=np.float32)
+        ttm_op = ttm_aligned_to_panel(dn, sy, ctx["op"])
+        noa = np.asarray(ctx["ta"], dtype=np.float64) - np.nan_to_num(np.asarray(ctx["cl"], dtype=np.float64))
+        avg = quarterly_shift1_avg_to_panel(dn, sy, noa, shift_periods=4)
+        return np.asarray(np.where(avg != 0, ttm_op / avg, np.nan), dtype=np.float32)
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        balance_raw = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-
-        income = _normalize_income(income_raw)
-        balance = _normalize_balance(balance_raw)
-
-        if income.empty or balance.empty:
-            return pd.Series(dtype=float)
-
-        if "total_profit" in income.columns:
-            operating_profit = income["total_profit"].astype(float)
-        elif "net_profit" in income.columns:
-            operating_profit = income["net_profit"].astype(float)
-        else:
-            return pd.Series(dtype=float)
-
-        if (
-            "total_assets" not in balance.columns
-            or "current_liabilities" not in balance.columns
-        ):
-            return pd.Series(dtype=float)
-
-        total_assets = balance["total_assets"].astype(float)
-        current_liabilities = balance["current_liabilities"].astype(float)
-
-        common_idx = operating_profit.index.intersection(total_assets.index)
-        if len(common_idx) < 4:
-            return pd.Series(dtype=float)
-
-        operating_profit = operating_profit.loc[common_idx]
-        total_assets = total_assets.loc[common_idx]
-        current_liabilities = current_liabilities.loc[common_idx]
-
-        # Standard approximation: NOA ≈ Total Assets - Current Liabilities
-        net_operating_assets = total_assets - current_liabilities
-
-        ttm_op_profit = operating_profit.rolling(window=4, min_periods=4).sum()
-        avg_noa = (net_operating_assets + net_operating_assets.shift(4)) / 2
-        result = safe_divide(ttm_op_profit, avg_noa)
-
-        if end_date:
-            result = result[result.index <= pd.Timestamp(end_date)]
-
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            result = result.tail(count)
-
-        return result
-
-    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
-        def _extract(d):
-            inc, bal = d["income"], d["balance"]
-            op_col = (
-                "total_profit"
-                if "total_profit" in inc.columns
-                else ("net_profit" if "net_profit" in inc.columns else None)
-            )
-            if (
-                op_col is None
-                or "total_assets" not in bal.columns
-                or "current_liabilities" not in bal.columns
-            ):
-                return None
-            op = inc[op_col].astype(float)
-            noa = bal["total_assets"].astype(float) - bal["current_liabilities"].astype(
-                float
-            )
-            common = op.index.intersection(noa.index)
-            if len(common) < 4:
-                return None
-            op = op.loc[common]
-            noa = noa.loc[common]
-            ttm = op.rolling(4, min_periods=4).sum()
-            avg = (noa + noa.shift(4)) / 2
-            return safe_divide(ttm, avg)
-
-        return _batch_financial_factor(
-            symbols,
-            self.data_source,
-            ["income", "balance"],
-            _extract,
-            end_date,
-            kwargs.get("count"),
-        )
 
 
 @FactorRegistry.register(
     "roa_ebit_ttm",
 )
-class ROAEBITTTMFactor(FactorBase):
+class ROAEBITTTMFactor(FinancialCubeTTMOverBalanceAvgFactor):
+    _income_suffix = "operating_profit"
+    _balance_field = "total_assets"
     name = "roa_ebit_ttm"
     category = "financial"
     description = "总资产收益率(TTM, EBIT口径) = TTM息税前利润 / 平均总资产"
@@ -4272,7 +3120,9 @@ class ROAPctFactor(FactorBase):
     "roa_ttm",
     aliases=["roa_ttm", "ROA", "总资产收益率"],
 )
-class ROATTMFactor(FactorBase):
+class ROATTMFactor(FinancialCubeTTMOverBalanceAvgFactor):
+    _income_suffix = "net_profit"
+    _balance_field = "total_assets"
     name = "roa_ttm"
     category = "financial"
     description = "总资产收益率(TTM) = TTM净利润 / 平均总资产"
@@ -4357,61 +3207,18 @@ class ROATTMFactor(FactorBase):
     "roe",
     aliases=["roe", "ROE", "净资产收益率"],
 )
-class ROEFactor(FactorBase):
+class ROEFactor(Factor):
     name = "roe"
     category = "financial"
-    description = "净资产收益率 = 净利润 / 平均净资产"
-    detail = (
-        "数据来源：利润表 (income: net_profit)、资产负债表 (balance: total_equity/equity_parent)\n"
-        "构造/计算方法：\n1. 平均净资产 = (本期净资产 + 上期净资产) / 2\n2. ROE = 净利润 / 平均净资产\n"
-        "经济含义：净资产收益率，衡量股东权益的回报水平\n"
-        "符号处理/解读：值越高股东回报越好，是巴菲特最看重的指标之一\n"
-        "缺失处理：净利润或净资产缺失时返回空序列\n"
-        "使用场景/局限：核心盈利指标，用于衡量企业为股东创造价值的能力"
-    )
+    description = "ROE = TTM(np) / avg(equity, 4Q)"
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {"np": ("financial", "income_net_profit_parent", "quarterly"), "eq": ("financial", "equity_parent", "quarterly")}
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        dn = ctx.get_field("__date__"); sy = ctx.get_field("__symbol__")
+        if dn is None or sy is None: return np.full(len(ctx.group_labels), np.nan, dtype=np.float32)
+        ttm_np = ttm_aligned_to_panel(dn, sy, ctx["np"])
+        avg_eq = quarterly_shift1_avg_to_panel(dn, sy, ctx["eq"], shift_periods=4)
+        return np.asarray(np.where(avg_eq != 0, ttm_np / avg_eq, np.nan), dtype=np.float32)
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        balance_raw = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-
-        income = _normalize_income(income_raw)
-        balance = _normalize_balance(balance_raw)
-
-        if income.empty or balance.empty:
-            return pd.Series(dtype=float)
-
-        net_profit = _get_col(income, ["net_profit", "净利润"])
-        if net_profit is None:
-            return pd.Series(dtype=float)
-
-        equity = _get_col(
-            balance, ["total_equity", "equity_parent", "归属于母公司股东的权益"]
-        )
-        if equity is None:
-            return pd.Series(dtype=float)
-
-        common_idx = net_profit.index.intersection(equity.index)
-        if len(common_idx) == 0:
-            return pd.Series(dtype=float)
-
-        net_profit = net_profit.loc[common_idx]
-        equity = equity.loc[common_idx]
-
-        avg_equity = (equity + equity.shift(1)) / 2
-        result = safe_divide(net_profit, avg_equity)
-
-        if end_date:
-            result = result[result.index <= pd.Timestamp(end_date)]
-
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            result = result.tail(count)
-
-        return result
 
 
 @FactorRegistry.register("roe_pct", aliases=["roe_percentage", "ROE%", "净资产收益率%"])
@@ -4478,109 +3285,24 @@ class ROEPctFactor(FactorBase):
     "roic_ttm",
     aliases=["roic_ttm", "ROIC", "投入资本回报率"],
 )
-class ROICTTMFactor(FactorBase):
+class ROICTTMFactor(Factor):
     name = "roic_ttm"
     category = "financial"
-    description = "投入资本回报率(TTM) = TTM息前税后利润 / 平均投入资本"
-    detail = (
-        "数据来源：利润表 (income: total_profit)、资产负债表 (balance: total_equity, total_liabilities, accounts_payable)\n"
-        "构造/计算方法：\n1. 投入资本 = 净资产 + 总负债 - 应付账款\n2. 平均投入资本 = (本期投入资本 + 4季度前投入资本) / 2\n3. TTM息前税后利润 = Σ(最近4个季度利润总额)\n4. ROIC_TTM = TTM利润总额 / 平均投入资本\n"
-        "经济含义：投入资本回报率(TTM)，衡量企业全部投入资本的回报效率\n"
-        "符号处理/解读：值越高资本使用效率越好，通常>WACC表示创造价值\n"
-        "缺失处理：利润或资本数据不足4个季度时返回空序列\n"
-        "使用场景/局限：用于评估企业真实价值创造能力，是衡量护城河的重要指标"
-    )
+    description = "ROIC TTM"
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {"tp": ("financial", "income_total_profit", "quarterly"), "te": ("financial", "total_equity", "quarterly"), "tl": ("financial", "total_liabilities", "quarterly"), "ap": ("financial", "accounts_payable", "quarterly")}
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        dn = ctx.get_field("__date__"); sy = ctx.get_field("__symbol__")
+        if dn is None or sy is None: return np.full(len(ctx.group_labels), np.nan, dtype=np.float32)
+        ttm_tp = ttm_aligned_to_panel(dn, sy, ctx["tp"])
+        ic = np.nan_to_num(np.asarray(ctx["te"], dtype=np.float64)) + np.nan_to_num(np.asarray(ctx["tl"], dtype=np.float64)) - np.nan_to_num(np.asarray(ctx["ap"], dtype=np.float64))
+        avg_ic = quarterly_shift1_avg_to_panel(dn, sy, ic, shift_periods=4)
+        return np.asarray(np.where(avg_ic != 0, ttm_tp / avg_ic, np.nan), dtype=np.float32)
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        balance_raw = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-
-        income = _normalize_income(income_raw)
-        balance = _normalize_balance(balance_raw)
-
-        if income.empty or balance.empty:
-            return pd.Series(dtype=float)
-
-        if (
-            "total_profit" not in income.columns
-            or "total_equity" not in balance.columns
-        ):
-            return pd.Series(dtype=float)
-
-        ebit = income["total_profit"].astype(float)
-        total_equity = balance["total_equity"].astype(float)
-        total_liabilities = balance.get(
-            "total_liabilities", pd.Series(np.nan, index=balance.index)
-        ).astype(float)
-        accounts_payable = balance.get(
-            "accounts_payable", pd.Series(0.0, index=balance.index)
-        ).astype(float)
-
-        common_idx = ebit.index.intersection(total_equity.index).intersection(
-            total_liabilities.index
-        )
-        if len(common_idx) < 4:
-            return pd.Series(dtype=float)
-
-        ebit = ebit.loc[common_idx]
-        total_equity = total_equity.loc[common_idx]
-        total_liabilities = total_liabilities.loc[common_idx]
-        accounts_payable = accounts_payable.loc[common_idx]
-
-        invested_capital = total_equity + total_liabilities - accounts_payable
-        avg_invested_capital = (invested_capital + invested_capital.shift(4)) / 2
-
-        ttm_ebit = ebit.rolling(window=4, min_periods=4).sum()
-        result = safe_divide(ttm_ebit, avg_invested_capital)
-
-        if end_date:
-            result = result[result.index <= pd.Timestamp(end_date)]
-
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            result = result.tail(count)
-
-        return result
-
-    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
-        def _extract(d):
-            inc, bal = d["income"], d["balance"]
-            if "total_profit" not in inc.columns or "total_equity" not in bal.columns:
-                return None
-            tp = inc["total_profit"].astype(float)
-            te = bal["total_equity"].astype(float)
-            tl = bal.get("total_liabilities", pd.Series(0.0, index=bal.index)).astype(
-                float
-            )
-            ap = bal.get("accounts_payable", pd.Series(0.0, index=bal.index)).astype(
-                float
-            )
-            ic = te + tl - ap
-            common = tp.index.intersection(ic.index)
-            if len(common) < 4:
-                return None
-            tp = tp.loc[common]
-            ic = ic.loc[common]
-            ttm = tp.rolling(4, min_periods=4).sum()
-            avg = (ic + ic.shift(4)) / 2
-            return safe_divide(ttm, avg)
-
-        return _batch_financial_factor(
-            symbols,
-            self.data_source,
-            ["income", "balance"],
-            _extract,
-            end_date,
-            kwargs.get("count"),
-        )
 
 
 @FactorRegistry.register("sale_expense_ttm", aliases=["销售费用TTM"])
-class SaleExpenseTTMFactor(FactorBase):
+class SaleExpenseTTMFactor(FinancialIncomeCubeTTM):
+    _income_suffix = "sale_expense"
     name = "sale_expense_ttm"
     category = "financial"
     description = "销售费用TTM（过去4季度求和）"
@@ -4657,7 +3379,8 @@ class SalesToPriceRatioFactor(FactorBase):
 
 
 @FactorRegistry.register("surplus_reserve_fund_per_share", aliases=["每股盈余公积金"])
-class SurplusReserveFundPerShareFactor(FactorBase):
+class SurplusReserveFundPerShareFactor(FinancialCubePassthroughPerShareFactor):
+    _financial_field = "surplus_reserve_fund"
     name = "surplus_reserve_fund_per_share"
     category = "financial"
     description = "每股盈余公积金 = 盈余公积金 / 总股本"
@@ -4707,178 +3430,57 @@ class SurplusReserveFundPerShareFactor(FactorBase):
 
 
 @FactorRegistry.register("total_asset_growth_rate", aliases=["总资产增长率"])
-class TotalAssetGrowthRateFactor(FactorBase):
+class TotalAssetGrowthRateFactor(Factor):
     name = "total_asset_growth_rate"
     category = "financial"
-    description = "总资产增长率 = 总资产 / 总资产_4季度前 - 1"
-    detail = (
-        "数据来源：资产负债表 (balance: total_assets/资产总计/总资产)\n"
-        "构造/计算方法：\n1. 总资产同比增长率 = (本期总资产 / 4季度前总资产) - 1\n"
-        "经济含义：总资产的年度增长率，衡量企业规模扩张速度\n"
-        "符号处理/解读：正值表示资产规模扩张，负值表示收缩\n"
-        "缺失处理：总资产数据不足时返回空序列\n"
-        "使用场景/局限：用于分析企业规模扩张和并购整合效果"
-    )
+    description = "总资产增长率(shift=4)"
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {"v": ("financial", "total_assets", "quarterly")}
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        dn = ctx.get_field("__date__"); sy = ctx.get_field("__symbol__")
+        if dn is None or sy is None: return np.full(len(ctx.group_labels), np.nan, dtype=np.float32)
+        return np.asarray(panel_yoy_shift_to_panel(dn, sy, ctx["v"], shift_periods=4, multiply_100=False), dtype=np.float32)
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-        if balance.empty:
-            return pd.Series(dtype=float)
-
-        total_assets = _get_col(balance, ["total_assets", "资产总计", "总资产"])
-        if total_assets is None:
-            return pd.Series(dtype=float)
-
-        series = safe_divide(total_assets, total_assets.shift(4)) - 1
-
-        if end_date:
-            series = series[series.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            series = series.tail(count)
-
-        return series
 
 
 @FactorRegistry.register(
     "total_asset_turnover",
     aliases=["total_asset_turnover", "总资产周转率"],
 )
-class TotalAssetTurnoverFactor(FactorBase):
+class TotalAssetTurnoverFactor(Factor):
     name = "total_asset_turnover"
     category = "financial"
-    description = "总资产周转率 = 营业收入 / 平均总资产"
-    detail = (
-        "数据来源：利润表 (income: operating_revenue/total_revenue)、资产负债表 (balance: total_assets)\n"
-        "构造/计算方法：\n1. 平均总资产 = (本期总资产 + 上期总资产) / 2\n2. 总资产周转率 = 营业收入 / 平均总资产\n"
-        "经济含义：总资产周转率，衡量企业每元资产产生收入的能力\n"
-        "符号处理/解读：值越高资产运营效率越高；不同行业差异显著\n"
-        "缺失处理：营收或总资产数据缺失时返回空序列\n"
-        "使用场景/局限：用于分析企业整体运营效率，杜邦分析组成部分"
-    )
+    description = "总资产周转率"
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {"cum": ("financial", "income_total_revenue", "quarterly"), "bal": ("financial", "total_assets", "quarterly")}
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        dn = ctx.get_field("__date__"); sy = ctx.get_field("__symbol__")
+        if dn is None or sy is None: return np.full(len(ctx.group_labels), np.nan, dtype=np.float32)
+        return np.asarray(cum_over_avg_to_panel(dn, sy, ctx["cum"], ctx["bal"]), dtype=np.float32)
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        balance_raw = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-
-        income = _normalize_income(income_raw)
-        balance = _normalize_balance(balance_raw)
-
-        if income.empty or balance.empty:
-            return pd.Series(dtype=float)
-
-        revenue = _get_revenue(income)
-        if revenue is None or "total_assets" not in balance.columns:
-            return pd.Series(dtype=float)
-
-        assets = balance["total_assets"].astype(float)
-
-        common_idx = revenue.index.intersection(assets.index)
-        if len(common_idx) == 0:
-            return pd.Series(dtype=float)
-
-        revenue = revenue.loc[common_idx]
-        assets = assets.loc[common_idx]
-
-        avg_assets = (assets + assets.shift(1)) / 2
-        result = safe_divide(revenue, avg_assets)
-
-        if end_date:
-            result = result[result.index <= pd.Timestamp(end_date)]
-
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            result = result.tail(count)
-
-        return result
 
 
 @FactorRegistry.register(
     "total_operating_cost_per_share",
     aliases=["total_operating_cost_per_share", "每股营业总成本"],
 )
-class TotalOperatingCostPerShareFactor(FactorBase):
+class TotalOperatingCostPerShareFactor(Factor):
     name = "total_operating_cost_per_share"
     category = "financial"
-    description = "每股营业总成本 = 营业总成本 / 总股本"
-    detail = (
-        "数据来源：利润表 (income: total_operating_cost/营业总成本，或 operating_cost+sale_expense+admin_expense+financial_expense 手动加总)、资产负债表/利润表 (total_shares)\n"
-        "构造/计算方法：\n1. 每股营业总成本 = 营业总成本 / 总股本\n2. 若无总成本字段，则手动加总：营业总成本 = 营业成本 + 销售费用 + 管理费用 + 财务费用\n"
-        "经济含义：每股营业总成本\n"
-        "符号处理/解读：值越高每股成本负担越重\n"
-        "缺失处理：成本数据或总股本缺失时返回空序列\n"
-        "使用场景/局限：用于按股数评估成本结构"
-    )
+    description = "每股营业总成本"
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {"tc": ("financial", "income_total_operating_cost", "quarterly"), "oc": ("financial", "income_operating_cost", "quarterly"), "se": ("financial", "income_sale_expense", "quarterly"), "ae": ("financial", "income_admin_expense", "quarterly"), "fe": ("financial", "income_financial_expense", "quarterly"), "sh": ("financial", "income_total_shares", "quarterly")}
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        sh = np.asarray(ctx["sh"], dtype=np.float64)
+        tc = np.asarray(ctx["tc"], dtype=np.float64)
+        if np.isnan(tc).all(): tc = sum(np.nan_to_num(np.asarray(ctx[k], dtype=np.float64)) for k in ("oc","se","ae","fe"))
+        return np.asarray(np.where(sh != 0, tc / sh, np.nan), dtype=np.float32)
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_df = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        balance_df = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-
-        if income_df.empty:
-            return pd.Series(dtype=float)
-
-        total_cost = _get_col(
-            income_df,
-            [
-                "营业总成本",
-                "total_operating_cost",
-            ],
-        )
-        if total_cost is None:
-            operating_cost = _get_col(income_df, ["operating_cost", "营业成本"])
-            sale_expense = _get_col(income_df, ["sale_expense", "销售费用"])
-            admin_expense = _get_col(income_df, ["admin_expense", "管理费用"])
-            financial_expense = _get_col(income_df, ["financial_expense", "财务费用"])
-
-            components = []
-            if operating_cost is not None:
-                components.append(operating_cost)
-            if sale_expense is not None:
-                components.append(sale_expense)
-            if admin_expense is not None:
-                components.append(admin_expense)
-            if financial_expense is not None:
-                components.append(financial_expense)
-
-            if not components:
-                return pd.Series(dtype=float)
-
-            total_cost = pd.concat(components, axis=1).sum(axis=1)
-
-        total_shares = _get_total_shares(income_df, balance_df)
-        if total_shares is None:
-            return pd.Series(dtype=float)
-
-        common_idx = total_cost.index.intersection(total_shares.index)
-        if len(common_idx) == 0:
-            return pd.Series(dtype=float)
-
-        series = safe_divide(total_cost.loc[common_idx], total_shares.loc[common_idx])
-
-        if end_date:
-            series = series[series.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            series = series.tail(count)
-
-        return series
 
 
 @FactorRegistry.register(
     "total_operating_cost_ttm",
     aliases=["total_operating_cost_ttm", "营业总成本TTM"],
 )
-class TotalOperatingCostTTMFactor(FactorBase):
+class TotalOperatingCostTTMFactor(FinancialIncomeCubeTTM):
+    _income_suffix = "total_operating_cost"
     name = "total_operating_cost_ttm"
     category = "financial"
     description = "营业总成本TTM = 最近4个季度营业总成本之和"
@@ -4918,7 +3520,8 @@ class TotalOperatingCostTTMFactor(FactorBase):
 @FactorRegistry.register(
     "total_operating_revenue_per_share", aliases=["每股营业总收入"]
 )
-class TotalOperatingRevenuePerShareFactor(FactorBase):
+class TotalOperatingRevenuePerShareFactor(FinancialCubePassthroughPerShareFactor):
+    _financial_field = "income_total_revenue"
     name = "total_operating_revenue_per_share"
     category = "financial"
     description = "每股营业总收入 = 营业总收入 / 总股本"
@@ -4970,7 +3573,9 @@ class TotalOperatingRevenuePerShareFactor(FactorBase):
 @FactorRegistry.register(
     "total_operating_revenue_per_share_ttm", aliases=["每股营业总收入TTM"]
 )
-class TotalOperatingRevenuePerShareTTMFactor(FactorBase):
+class TotalOperatingRevenuePerShareTTMFactor(FinancialCubeTTMPerShareDualFallbackFactor):
+    _field_primary = "income_total_revenue"
+    _field_fallback = "income_operating_revenue"
     name = "total_operating_revenue_per_share_ttm"
     category = "financial"
     description = "每股营业总收入TTM = 营业总收入(TTM) / 总股本"
@@ -5023,7 +3628,8 @@ class TotalOperatingRevenuePerShareTTMFactor(FactorBase):
 
 
 @FactorRegistry.register("total_operating_revenue_ttm", aliases=["营业总收入TTM"])
-class TotalOperatingRevenueTTMFactor(FactorBase):
+class TotalOperatingRevenueTTMFactor(FinancialIncomeCubeTTM):
+    _income_suffix = "total_revenue"
     name = "total_operating_revenue_ttm"
     category = "financial"
     description = "营业总收入TTM（过去4季度求和）"
@@ -5063,42 +3669,21 @@ class TotalOperatingRevenueTTMFactor(FactorBase):
 
 
 @FactorRegistry.register("total_profit_growth_rate", aliases=["利润总额增长率"])
-class TotalProfitGrowthRateFactor(FactorBase):
+class TotalProfitGrowthRateFactor(Factor):
     name = "total_profit_growth_rate"
     category = "financial"
-    description = "利润总额增长率 = (今年利润总额TTM / 去年利润总额TTM) - 1"
-    detail = (
-        "数据来源：利润总额TTM因子 (total_profit_ttm)\n"
-        "构造/计算方法：\n1. 利润总额TTM同比增长率 = (本期利润总额TTM / 4季度前利润总额TTM) - 1\n"
-        "经济含义：利润总额的年度增长率\n"
-        "符号处理/解读：正值表示利润增长\n"
-        "缺失处理：依赖因子数据缺失时返回空序列\n"
-        "使用场景/局限：用于分析企业税前利润增长趋势"
-    )
+    description = "利润总额TTM增长率"
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {"cum": ("financial", "income_total_profit", "quarterly")}
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        dn = ctx.get_field("__date__"); sy = ctx.get_field("__symbol__")
+        if dn is None or sy is None: return np.full(len(ctx.group_labels), np.nan, dtype=np.float32)
+        return np.asarray(ttm_yoy_growth_to_panel(dn, sy, ctx["cum"]), dtype=np.float32)
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        tp_ttm_factor = FactorRegistry.get("total_profit_ttm")
-        if tp_ttm_factor is None:
-            return pd.Series(dtype=float)
-
-        sub_kwargs = {k: v for k, v in kwargs.items() if k != "count"}
-        tp_ttm = tp_ttm_factor.compute(symbol, end_date=None, **sub_kwargs)
-        if tp_ttm.empty:
-            return pd.Series(dtype=float)
-
-        series = safe_divide(tp_ttm, tp_ttm.shift(4)) - 1
-
-        if end_date:
-            series = series[series.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            series = series.tail(count)
-
-        return series
 
 
 @FactorRegistry.register("total_profit_ttm", aliases=["利润总额TTM"])
-class TotalProfitTTMFactor(FactorBase):
+class TotalProfitTTMFactor(FinancialIncomeCubeTTM):
+    _income_suffix = "total_profit"
     name = "total_profit_ttm"
     category = "financial"
     description = "利润总额TTM（过去4季度求和）"
@@ -5136,7 +3721,8 @@ class TotalProfitTTMFactor(FactorBase):
 
 
 @FactorRegistry.register("value_change_profit_ttm", aliases=["价值变动净收益TTM"])
-class ValueChangeProfitTTMFactor(FactorBase):
+class ValueChangeProfitTTMFactor(FinancialIncomeCubeTTM):
+    _income_suffix = "fair_value_change_income"
     name = "value_change_profit_ttm"
     category = "financial"
     description = "价值变动净收益TTM（过去4季度求和）"

@@ -207,6 +207,49 @@ class StorageDataSource(AbstractDataSource):
         single = isinstance(symbol, str)
         symbols = [symbol] if single else symbol
 
+        if not single:
+            all_variants = []
+            for sym in symbols:
+                all_variants.extend(_symbol_variants(sym))
+            all_variants = list(dict.fromkeys(all_variants))
+
+            start = start_date or "1900-01-01"
+            end = end_date or "2099-12-31"
+
+            required_cols = [
+                "symbol", "date", "open", "high", "low",
+                "close", "volume", "amount", "adjust",
+            ]
+            where = {"symbol": all_variants, "date": (start, end)}
+            df = self._manager.read("stock_daily", where=where, columns=required_cols)
+            if df.empty:
+                return {s: pd.DataFrame() for s in symbols}
+
+            if "adjust" in df.columns:
+                df = df[df["adjust"].fillna("").str.lower() == adjust.lower()]
+            if df.empty:
+                return {s: pd.DataFrame() for s in symbols}
+
+            df["date"] = pd.to_datetime(df["date"])
+            df = df.sort_values(["symbol", "date"])
+
+            if count:
+                indices = df.groupby("symbol", sort=False).apply(
+                    lambda g: g.tail(min(count, len(g))).index
+                )
+                flat_idx = [idx for sub in indices for idx in (sub if hasattr(sub, '__iter__') else [sub])]
+                df = df.loc[flat_idx].reset_index(drop=True)
+
+            results: dict[str, pd.DataFrame] = {}
+            for sym in symbols:
+                sym_mask = df["symbol"].isin(_symbol_variants(sym))
+                sym_df = df[sym_mask].copy()
+                if sym_df.empty:
+                    results[sym] = pd.DataFrame()
+                else:
+                    results[sym] = _set_date_index(sym_df)
+            return results
+
         base = self._stock_daily_base_dir()
         sym_col = "symbol"
 
@@ -225,7 +268,6 @@ class StorageDataSource(AbstractDataSource):
         start = start_date or "1900-01-01"
 
         def _list_date_partitions() -> list[str]:
-            """List all date= partitions sorted, filtered by date range."""
             all_dirs = sorted(glob.glob(os.path.join(base, "date=*")))
             out = []
             prefix = "date="
@@ -244,7 +286,6 @@ class StorageDataSource(AbstractDataSource):
             parq = sorted(glob.glob(os.path.join(part_dir, "*.parquet")))
             if not parq:
                 return []
-            # Prefer data.parquet first, then data_*.parquet
             data_parquet = os.path.join(part_dir, "data.parquet")
             if data_parquet in parq:
                 parq.sort(key=lambda p: (os.path.basename(p) != "data.parquet", p))
@@ -259,7 +300,6 @@ class StorageDataSource(AbstractDataSource):
                 "amount",
                 "adjust",
             ]
-            # 字段别名映射（与 _FIELD_ALIASES 一致，避免循环导入）
             _alias_map = {
                 "ts_code": "symbol",
                 "trade_date": "date",
@@ -279,7 +319,6 @@ class StorageDataSource(AbstractDataSource):
                         seg = pd.read_parquet(pf)
                     except Exception:
                         continue
-                    # 处理 schema 漂移：列名别名映射
                     seg.columns = seg.columns.str.lower().str.strip()
                     for _src, _tgt in _alias_map.items():
                         if _src not in seg.columns:

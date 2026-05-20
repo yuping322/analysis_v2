@@ -17,7 +17,9 @@ Layer 3: 资产宏观暴露因子
 from __future__ import annotations
 
 import logging
+import os
 from abc import abstractmethod
+from concurrent.futures import ThreadPoolExecutor
 
 import pandas as pd
 
@@ -110,46 +112,49 @@ class MacroSensitivityBase(MacroFactorBase):
         if macro.empty:
             return pd.DataFrame(index=pd.DatetimeIndex([]), columns=symbols)
 
-        fetch_count = max(count + 50, 500) if count else 500
+        from analysis_v2.factor_batch.phase2_cache import get_cached_returns
 
-        prices: dict[str, pd.Series] = {}
-        try:
-            dfs = self.data_source.get_stock_daily(
-                symbols, end_date=end_date, count=fetch_count
+        norm_symbols = [str(s).lower() for s in symbols]
+        returns_df = get_cached_returns(
+            norm_symbols, end_date, self.data_source, adjust="qfq"
+        )
+        if returns_df is None or returns_df.empty:
+            logger.warning(
+                "%s compute_batch: no Phase2 returns for %d symbols",
+                self.name,
+                len(symbols),
             )
-            if isinstance(dfs, dict):
-                for sym, df in dfs.items():
-                    if df is not None and not df.empty and "close" in df.columns:
-                        prices[sym] = df["close"]
-        except Exception:  # noqa: BLE001
-            logger.debug("compute_batch: batch stock fetch failed")
+            return pd.DataFrame()
 
-        remaining = [s for s in symbols if s not in prices]
-        for sym in remaining:
-            price = self._get_daily_price(sym, end_date=end_date, **kwargs)
-            if not price.empty:
-                prices[sym] = price
-
-        results = {}
-        for sym in symbols:
-            price = prices.get(sym)
-            if price is None or price.empty:
-                continue
-
-            asset_ret = price.pct_change(fill_method=None)
+        def _compute_one(sym: str) -> pd.Series | None:
+            sym_l = str(sym).lower()
+            if sym_l not in returns_df.columns:
+                return None
+            asset_ret = returns_df[sym_l].dropna()
             df = pd.DataFrame({"asset": asset_ret, "macro": macro}).dropna()
             if len(df) < window:
-                continue
-
+                return None
             cov = df["asset"].rolling(window).cov(df["macro"])
             var = df["macro"].rolling(window).var()
             beta = cov / var
-
             if end_date:
                 beta = beta[beta.index <= pd.Timestamp(end_date)]
             if count:
                 beta = beta.tail(count)
-            results[sym] = beta
+            return beta
+
+        workers = max(1, (os.cpu_count() or 8) // 2)
+        results = {}
+        if serial or len(symbols) < 32:
+            for sym in symbols:
+                beta = _compute_one(sym)
+                if beta is not None:
+                    results[sym] = beta
+        else:
+            with ThreadPoolExecutor(max_workers=workers) as ex:
+                for sym, beta in zip(symbols, ex.map(_compute_one, symbols)):
+                    if beta is not None:
+                        results[sym] = beta
 
         if not results:
             return pd.DataFrame()
@@ -159,8 +164,24 @@ class MacroSensitivityBase(MacroFactorBase):
         self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         """通过数据源获取日频收盘价，自动判断 symbol 类型"""
+        from analysis_v2.core.config import WARMUP_MARGIN
+        from analysis_v2.factor_batch.phase2_cache import get_active_cache
+
         count = kwargs.get("count")
-        fetch_count = max(count + 50, 500) if count else 500
+        window = kwargs.get("window", 60)
+        fetch_count = max((count or 0) + window + WARMUP_MARGIN, window + 5)
+
+        cache = get_active_cache()
+        if (
+            cache is not None
+            and cache.returns_df is not None
+            and not cache.returns_df.empty
+        ):
+            sym_l = str(symbol).lower()
+            if sym_l in cache.returns_df.columns:
+                ret = cache.returns_df[sym_l].dropna()
+                if not ret.empty:
+                    return (1.0 + ret).cumprod()
 
         # 1. 先试个股（最常见，且 SessionDataSource 已缓存，即便不是个股也很快）
 

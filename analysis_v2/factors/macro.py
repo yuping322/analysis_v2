@@ -11,6 +11,8 @@ Layer 2: 宏观状态/周期因子 — 基于 Layer 1 合成的 Regime
 from __future__ import annotations
 
 import logging
+import os
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import pandas as pd
@@ -722,39 +724,61 @@ class ShiborBetaFactor(FactorBase):
             return pd.DataFrame(index=pd.DatetimeIndex([]), columns=symbols)
         shibor_change = _read_col(macro_df, "shibor").diff()
 
-        fetch_count = max(count + 50, 500) if count else 500
-        try:
-            dfs = self.data_source.get_stock_daily(
-                symbols, end_date=end_date, count=fetch_count
+        from analysis_v2.factor_batch.phase2_cache import (
+            get_cached_returns,
+            get_cached_shibor_change,
+        )
+
+        cached_shibor = get_cached_shibor_change(self.data_source)
+        if cached_shibor is not None and not cached_shibor.empty:
+            shibor_change = cached_shibor
+
+        norm_symbols = [str(s).lower() for s in symbols]
+        returns_df = get_cached_returns(
+            norm_symbols, end_date, self.data_source, adjust="qfq"
+        )
+        if returns_df is None or returns_df.empty:
+            logger.warning(
+                "ShiborBeta compute_batch: no cached returns for %d symbols",
+                len(symbols),
             )
-        except Exception:  # noqa: BLE001
-            logger.debug("compute_batch: batch stock fetch failed")
-            dfs = {}
+            return pd.DataFrame()
+
+        def _compute_one(sym: str) -> pd.Series | None:
+            sym_l = str(sym).lower()
+            if sym_l not in returns_df.columns:
+                return None
+            stock_ret = returns_df[sym_l].dropna()
+            stock_start = stock_ret.index.min()
+            stock_end = stock_ret.index.max()
+            shibor = shibor_change[
+                (shibor_change.index >= stock_start)
+                & (shibor_change.index <= stock_end)
+            ]
+            combo = pd.DataFrame({"stock": stock_ret, "macro": shibor}).dropna()
+            if len(combo) < window:
+                return None
+            cov = combo["stock"].rolling(window).cov(combo["macro"])
+            var = combo["macro"].rolling(window).var()
+            beta = cov / var
+            if end_date:
+                beta = beta[beta.index <= pd.Timestamp(end_date)]
+            if count:
+                beta = beta.tail(count)
+            return beta
 
         results = {}
-        if isinstance(dfs, dict):
-            for sym, df in dfs.items():
-                if df is None or df.empty or "close" not in df.columns:
-                    continue
-                stock_ret = df["close"].pct_change(fill_method=None)
-                stock_ret.index = pd.to_datetime(stock_ret.index.date)
-                stock_start = stock_ret.index.min()
-                stock_end = stock_ret.index.max()
-                shibor = shibor_change[
-                    (shibor_change.index >= stock_start)
-                    & (shibor_change.index <= stock_end)
-                ]
-                combo = pd.DataFrame({"stock": stock_ret, "macro": shibor}).dropna()
-                if len(combo) < window:
-                    continue
-                cov = combo["stock"].rolling(window).cov(combo["macro"])
-                var = combo["macro"].rolling(window).var()
-                beta = cov / var
-                if end_date:
-                    beta = beta[beta.index <= pd.Timestamp(end_date)]
-                if count:
-                    beta = beta.tail(count)
-                results[sym] = beta
+        workers = max(1, (os.cpu_count() or 8) // 2)
+        if serial or len(symbols) < 32:
+            for sym in symbols:
+                beta = _compute_one(sym)
+                if beta is not None:
+                    results[sym] = beta
+        else:
+            with ThreadPoolExecutor(max_workers=workers) as ex:
+                for sym, beta in zip(symbols, ex.map(_compute_one, symbols)):
+                    if beta is not None:
+                        results[sym] = beta
 
         if not results:
             return pd.DataFrame()

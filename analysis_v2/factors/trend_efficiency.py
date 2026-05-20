@@ -30,13 +30,20 @@ except ImportError:
 
 from ..core.config import WARMUP_MARGIN
 from ..core.utils import trim_result as _trim_result
-from .base import FactorBase, FactorRegistry
+from .base import Factor, FactorRegistry
+from analysis_v2.data._error import API_EXCEPTIONS, _MUST_RERAISE
+
+def _eval_fallback(self, ctx):
+    from .compute_fallback_factor import _evaluate_via_compute
+    return _evaluate_via_compute(self, ctx)
+
 
 logger = logging.getLogger(__name__)
 
 
 @FactorRegistry.register("efficiency_ratio_20", aliases=["ER_20"])
-class EfficiencyRatio20Factor(FactorBase):
+class EfficiencyRatio20Factor(Factor):
+    evaluate = _eval_fallback
     name = "efficiency_ratio_20"
     category = "technical"
     description = "20日趋势效率（1=完美单边趋势，0=纯震荡）"
@@ -70,7 +77,8 @@ class EfficiencyRatio20Factor(FactorBase):
 
 
 @FactorRegistry.register("kama_ratio_20", aliases=["KAMA_RATIO_20"])
-class KAMARatio20Factor(FactorBase):
+class KAMARatio20Factor(Factor):
+    evaluate = _eval_fallback
     name = "kama_ratio_20"
     category = "technical"
     description = "价格相对KAMA的偏离度"
@@ -105,7 +113,8 @@ class KAMARatio20Factor(FactorBase):
 
 
 @FactorRegistry.register("ma_multi_align", aliases=["MA_MULTI_ALIGN"])
-class MAMultiAlignFactor(FactorBase):
+class MAMultiAlignFactor(Factor):
+    evaluate = _eval_fallback
     name = "ma_multi_align"
     category = "technical"
     description = "均线多头排列强度（5>10>20>60）"
@@ -187,7 +196,7 @@ def _kama(close: pd.Series, period: int = 20) -> pd.Series:
                 "KAMA: numba returned invalid result, using pure Python fallback"
             )
             result = _kama_python(close.values, period)
-    except Exception as e:
+    except API_EXCEPTIONS as e:
         logger.debug("KAMA: numba unavailable: %s, using pure Python fallback", e)
         result = _kama_python(close.values, period)
 

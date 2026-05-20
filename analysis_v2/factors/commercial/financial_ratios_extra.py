@@ -12,19 +12,28 @@
 
 from __future__ import annotations
 
+from typing import ClassVar
+
+import numpy as np
 import pandas as pd
 
 from analysis_v2.core.fin_cache import get_ttm as _cached_ttm
 from analysis_v2.core.utils import safe_divide
-from analysis_v2.factors.base import FactorBase, FactorRegistry
+from analysis_v2.factors.base import Factor, FactorRegistry
 from analysis_v2.factors.commercial._commercial_utils import _apply_filter, _col
+from analysis_v2.factors.context import DataContext
+
+def _eval_fallback(self, ctx):
+    """默认 evaluate。"""
+    from ..compute_fallback_factor import _evaluate_via_compute
+    return _evaluate_via_compute(self, ctx)
 
 
 # ============================================================================
 #  1. 长期负债 / 总资产
 # ============================================================================
 @FactorRegistry.register("long_debt_to_asset_ratio", aliases=["长期负债与总资产比"])
-class LongDebtToAssetRatioFactor(FactorBase):
+class LongDebtToAssetRatioFactor(Factor):
     name = "long_debt_to_asset_ratio"
     category = "financial"
     description = "长期负债/总资产 = long_term_debt / total_assets"
@@ -36,6 +45,14 @@ class LongDebtToAssetRatioFactor(FactorBase):
         "缺失处理": "若长期负债或总资产字段缺失，返回空Series",
         "使用场景/局限": "适用于资本结构分析和偿债能力评估；重资产行业通常该比率较高；需结合行业特点解读",
     }
+
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {
+        "ltd": ("financial", "long_term_debt", "quarterly"),
+        "ta": ("financial", "total_assets", "quarterly"),
+    }
+
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        return np.asarray(safe_divide(ctx["ltd"], ctx["ta"]), dtype=np.float32)
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         balance = self.data_source.get_financial(
@@ -64,7 +81,7 @@ class LongDebtToAssetRatioFactor(FactorBase):
 @FactorRegistry.register(
     "long_debt_to_working_capital_ratio", aliases=["长期负债与营运资本比"]
 )
-class LongDebtToWorkingCapitalRatioFactor(FactorBase):
+class LongDebtToWorkingCapitalRatioFactor(Factor):
     name = "long_debt_to_working_capital_ratio"
     category = "financial"
     description = (
@@ -78,6 +95,19 @@ class LongDebtToWorkingCapitalRatioFactor(FactorBase):
         "缺失处理": "若长期负债、流动资产或流动负债字段缺失，返回空Series",
         "使用场景/局限": "适用于流动性风险评估；营运资本为负时需谨慎解读；结合流动比率综合判断",
     }
+
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {
+        "ltd": ("financial", "long_term_debt", "quarterly"),
+        "ca": ("financial", "current_assets", "quarterly"),
+        "cl": ("financial", "current_liabilities", "quarterly"),
+    }
+
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        ltd = ctx["ltd"].astype(np.float64)
+        ca = ctx["ca"].astype(np.float64)
+        cl = ctx["cl"].astype(np.float64)
+        wc = ca - cl
+        return np.asarray(safe_divide(ltd, wc), dtype=np.float32)
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         balance = self.data_source.get_financial(
@@ -106,7 +136,7 @@ class LongDebtToWorkingCapitalRatioFactor(FactorBase):
 #  3. 超速动比率 = (货币资金+交易性金融资产)/流动负债
 # ============================================================================
 @FactorRegistry.register("super_quick_ratio", aliases=["超速动比率"])
-class SuperQuickRatioFactor(FactorBase):
+class SuperQuickRatioFactor(Factor):
     name = "super_quick_ratio"
     category = "financial"
     description = "超速动比率 = (cash_equivalents + trading_financial_assets) / current_liabilities"
@@ -118,6 +148,19 @@ class SuperQuickRatioFactor(FactorBase):
         "缺失处理": "若货币资金或流动负债字段缺失，返回空Series；交易性金融资产缺失时仅用货币资金计算",
         "使用场景/局限": "适用于极端流动性风险评估；金融企业该指标解读方式不同；仅反映时点数据",
     }
+
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {
+        "cash": ("financial", "cash_equivalents", "quarterly"),
+        "tfa": ("financial", "trading_financial_assets", "quarterly"),
+        "cl": ("financial", "current_liabilities", "quarterly"),
+    }
+
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        cash = ctx["cash"].astype(np.float64)
+        tfa = ctx["tfa"].astype(np.float64)
+        cl = ctx["cl"].astype(np.float64)
+        num = cash + np.nan_to_num(tfa, nan=0.0)
+        return np.asarray(safe_divide(num, cl), dtype=np.float32)
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         balance = self.data_source.get_financial(
@@ -150,7 +193,7 @@ class SuperQuickRatioFactor(FactorBase):
 #  4. 经营CF / 总市值
 # ============================================================================
 @FactorRegistry.register("cash_earnings_to_price_ratio", aliases=["现金流市值比"])
-class CashEarningsToPriceRatioFactor(FactorBase):
+class CashEarningsToPriceRatioFactor(Factor):
     name = "cash_earnings_to_price_ratio"
     category = "financial"
     description = "经营CF/总市值 = operating_cash_flow / market_cap"
@@ -162,6 +205,14 @@ class CashEarningsToPriceRatioFactor(FactorBase):
         "缺失处理": "若经营现金流或市值数据缺失，返回空Series",
         "使用场景/局限": "适用于价值投资筛选；现金流为负时该指标失去意义；需结合行业特点比较",
     }
+
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {
+        "ocf": ("financial", "cf_operating_cash_flow", "quarterly"),
+        "mcap": ("valuation", "market_cap", ""),
+    }
+
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        return np.asarray(safe_divide(ctx["ocf"], ctx["mcap"]), dtype=np.float32)
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         cashflow = self.data_source.get_financial(
@@ -199,7 +250,7 @@ class CashEarningsToPriceRatioFactor(FactorBase):
     "net_operate_cash_flow_to_total_liability",
     aliases=["经营现金流与总负债比"],
 )
-class NetOperateCashFlowToTotalLiabilityFactor(FactorBase):
+class NetOperateCashFlowToTotalLiabilityFactor(Factor):
     name = "net_operate_cash_flow_to_total_liability"
     category = "financial"
     description = "经营CF TTM/总负债 = operating_cash_flow / total_liabilities"
@@ -211,6 +262,14 @@ class NetOperateCashFlowToTotalLiabilityFactor(FactorBase):
         "缺失处理": "若经营现金流或总负债字段缺失，返回空Series",
         "使用场景/局限": "适用于偿债能力综合评估；适合杜邦分析体系；现金流为负时该指标失效",
     }
+
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {
+        "ocf": ("financial", "cf_operating_cash_flow", "quarterly"),
+        "tl": ("financial", "total_liabilities", "quarterly"),
+    }
+
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        return np.asarray(safe_divide(ctx["ocf"], ctx["tl"]), dtype=np.float32)
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         balance = self.data_source.get_financial(
@@ -246,7 +305,7 @@ class NetOperateCashFlowToTotalLiabilityFactor(FactorBase):
     "net_operate_cash_flow_to_total_current_liability",
     aliases=["经营现金流与流动负债比"],
 )
-class NetOperateCashFlowToTotalCurrentLiabilityFactor(FactorBase):
+class NetOperateCashFlowToTotalCurrentLiabilityFactor(Factor):
     name = "net_operate_cash_flow_to_total_current_liability"
     category = "financial"
     description = "经营CF TTM/流动负债 = operating_cash_flow / current_liabilities"
@@ -258,6 +317,14 @@ class NetOperateCashFlowToTotalCurrentLiabilityFactor(FactorBase):
         "缺失处理": "若经营现金流或流动负债字段缺失，返回空Series",
         "使用场景/局限": "适用于短期流动性风险评估；与流动比率结合使用效果更佳；需注意季节性波动",
     }
+
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {
+        "ocf": ("financial", "cf_operating_cash_flow", "quarterly"),
+        "cl": ("financial", "current_liabilities", "quarterly"),
+    }
+
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        return np.asarray(safe_divide(ctx["ocf"], ctx["cl"]), dtype=np.float32)
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         balance = self.data_source.get_financial(
@@ -293,7 +360,7 @@ class NetOperateCashFlowToTotalCurrentLiabilityFactor(FactorBase):
     "net_operate_cash_flow_to_net_debt",
     aliases=["经营现金流与净债务比"],
 )
-class NetOperateCashFlowToNetDebtFactor(FactorBase):
+class NetOperateCashFlowToNetDebtFactor(Factor):
     name = "net_operate_cash_flow_to_net_debt"
     category = "financial"
     description = "经营CF TTM/净债务 = operating_cash_flow / (total_liabilities - cash_equivalents)"
@@ -305,6 +372,19 @@ class NetOperateCashFlowToNetDebtFactor(FactorBase):
         "缺失处理": "若经营现金流、负债合计或货币资金字段缺失，返回空Series",
         "使用场景/局限": "适用于深度信用分析；该指标是债权人关注的核心指标；现金流为负时该指标失效",
     }
+
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {
+        "ocf": ("financial", "cf_operating_cash_flow", "quarterly"),
+        "tl": ("financial", "total_liabilities", "quarterly"),
+        "cash": ("financial", "cash_equivalents", "quarterly"),
+    }
+
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        ocf = ctx["ocf"].astype(np.float64)
+        tl = ctx["tl"].astype(np.float64)
+        cash = ctx["cash"].astype(np.float64)
+        net_debt = tl - cash
+        return np.asarray(safe_divide(ocf, net_debt), dtype=np.float32)
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         balance = self.data_source.get_financial(
@@ -342,7 +422,7 @@ class NetOperateCashFlowToNetDebtFactor(FactorBase):
     "net_operating_cash_flow_coverage",
     aliases=["经营现金流覆盖比率"],
 )
-class NetOperatingCashFlowCoverageFactor(FactorBase):
+class NetOperatingCashFlowCoverageFactor(Factor):
     name = "net_operating_cash_flow_coverage"
     category = "financial"
     description = "经营CF/总负债 = operating_cash_flow / total_liabilities"
@@ -354,6 +434,14 @@ class NetOperatingCashFlowCoverageFactor(FactorBase):
         "缺失处理": "若经营现金流或总负债字段缺失，返回空Series",
         "使用场景/局限": "适用于综合偿债能力评估；该指标属于静态指标，需结合动态分析；现金流波动时需谨慎",
     }
+
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {
+        "ocf": ("financial", "cf_operating_cash_flow", "quarterly"),
+        "tl": ("financial", "total_liabilities", "quarterly"),
+    }
+
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        return np.asarray(safe_divide(ctx["ocf"], ctx["tl"]), dtype=np.float32)
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         balance = self.data_source.get_financial(
@@ -383,10 +471,11 @@ class NetOperatingCashFlowCoverageFactor(FactorBase):
 
 
 # ============================================================================
-#  9. 存货周转率 = 营业成本 / 平均存货
+#  9. 存货周转率 = 营业成本 / 平均存货  ← 复杂，保留 _eval_fallback
 # ============================================================================
 @FactorRegistry.register("inventory_turnover_rate", aliases=["存货周转率"])
-class InventoryTurnoverRateFactor(FactorBase):
+class InventoryTurnoverRateFactor(Factor):
+    evaluate = _eval_fallback
     name = "inventory_turnover_rate"
     category = "financial"
     description = "存货周转率 = 营业成本 / 平均存货"
@@ -427,10 +516,11 @@ class InventoryTurnoverRateFactor(FactorBase):
 
 
 # ============================================================================
-#  10. 总资产周转率TTM = 营收TTM / 平均总资产
+#  10. 总资产周转率TTM = 营收TTM / 平均总资产  ← 复杂，保留 _eval_fallback
 # ============================================================================
 @FactorRegistry.register("asset_turnover_ttm", aliases=["总资产周转率TTM"])
-class AssetTurnoverTTMFactor(FactorBase):
+class AssetTurnoverTTMFactor(Factor):
+    evaluate = _eval_fallback
     name = "asset_turnover_ttm"
     category = "financial"
     description = "总资产周转率TTM = 营业收入 / 平均总资产"
@@ -476,7 +566,7 @@ class AssetTurnoverTTMFactor(FactorBase):
 #  11. 流动比率 = 流动资产 / 流动负债
 # ============================================================================
 @FactorRegistry.register("current_ratio", aliases=["流动比率"])
-class CurrentRatioFactor(FactorBase):
+class CurrentRatioFactor(Factor):
     name = "current_ratio"
     category = "financial"
     description = "流动比率 = 流动资产 / 流动负债"
@@ -488,6 +578,14 @@ class CurrentRatioFactor(FactorBase):
         "缺失处理": "若流动资产或流动负债字段缺失，返回空Series",
         "使用场景/局限": "适用于短期流动性风险评估；历史数据适合趋势分析；需注意季节性波动和行业特性",
     }
+
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {
+        "ca": ("financial", "current_assets", "quarterly"),
+        "cl": ("financial", "current_liabilities", "quarterly"),
+    }
+
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        return np.asarray(safe_divide(ctx["ca"], ctx["cl"]), dtype=np.float32)
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         balance = self.data_source.get_financial(
@@ -514,7 +612,7 @@ class CurrentRatioFactor(FactorBase):
 #  12. 速动比率 = (流动资产 - 存货) / 流动负债
 # ============================================================================
 @FactorRegistry.register("quick_ratio", aliases=["速动比率"])
-class QuickRatioFactor(FactorBase):
+class QuickRatioFactor(Factor):
     name = "quick_ratio"
     category = "financial"
     description = "速动比率 = (流动资产 - 存货) / 流动负债"
@@ -526,6 +624,19 @@ class QuickRatioFactor(FactorBase):
         "缺失处理": "若流动资产、存货或流动负债任一字段缺失，返回空Series",
         "使用场景/局限": "适用于保守流动性分析；零售等存货密集型行业尤为重要；需与流动比率结合解读",
     }
+
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {
+        "ca": ("financial", "current_assets", "quarterly"),
+        "inv": ("financial", "inventory", "quarterly"),
+        "cl": ("financial", "current_liabilities", "quarterly"),
+    }
+
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        ca = ctx["ca"].astype(np.float64)
+        inv = ctx["inv"].astype(np.float64)
+        cl = ctx["cl"].astype(np.float64)
+        qa = ca - inv
+        return np.asarray(safe_divide(qa, cl), dtype=np.float32)
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         balance = self.data_source.get_financial(
@@ -551,10 +662,11 @@ class QuickRatioFactor(FactorBase):
 
 
 # ============================================================================
-#  13. ROE TTM = 净利润TTM / 平均净资产
+#  13. ROE TTM = 净利润TTM / 平均净资产  ← 复杂，保留 _eval_fallback
 # ============================================================================
 @FactorRegistry.register("roe_ttm", aliases=["净资产收益率TTM"])
-class RoeTTMFactor(FactorBase):
+class RoeTTMFactor(Factor):
+    evaluate = _eval_fallback
     name = "roe_ttm"
     category = "financial"
     description = "ROE TTM = 净利润TTM / 平均净资产"
@@ -599,10 +711,11 @@ class RoeTTMFactor(FactorBase):
 
 
 # ============================================================================
-#  14. ROA TTM = 净利润TTM / 平均总资产
+#  14. ROA TTM = 净利润TTM / 平均总资产  ← 复杂，保留 _eval_fallback
 # ============================================================================
 @FactorRegistry.register("roa_ttm", aliases=["总资产收益率TTM"])
-class RoaTTMFactor(FactorBase):
+class RoaTTMFactor(Factor):
+    evaluate = _eval_fallback
     name = "roa_ttm"
     category = "financial"
     description = "ROA TTM = 净利润TTM / 平均总资产"
@@ -650,7 +763,7 @@ class RoaTTMFactor(FactorBase):
 #  15. ROIC TTM = 营业利润*(1-0.25) / (净债务 + 净资产)
 # ============================================================================
 @FactorRegistry.register("roic_ttm", aliases=["投入资本回报率TTM"])
-class RoicTTMFactor(FactorBase):
+class RoicTTMFactor(Factor):
     name = "roic_ttm"
     category = "financial"
     description = "ROIC TTM = 营业利润*(1-0.25) / (净债务+净资产)"
@@ -662,6 +775,22 @@ class RoicTTMFactor(FactorBase):
         "缺失处理": "若营业利润、负债合计、货币资金或净资产任一字段缺失，返回空Series",
         "使用场景/局限": "适用于价值投资评估；成长股筛选常用指标；公式中0.25为简化税率假设，与实际可能有差异",
     }
+
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {
+        "op": ("financial", "income_operating_profit", "quarterly"),
+        "tl": ("financial", "total_liabilities", "quarterly"),
+        "cash": ("financial", "cash_equivalents", "quarterly"),
+        "te": ("financial", "total_equity", "quarterly"),
+    }
+
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        op = ctx["op"].astype(np.float64)
+        tl = ctx["tl"].astype(np.float64)
+        cash = ctx["cash"].astype(np.float64)
+        te = ctx["te"].astype(np.float64)
+        net_debt = tl - cash
+        invested = net_debt + te
+        return np.asarray(safe_divide(op * 0.75, invested), dtype=np.float32)
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income = self.data_source.get_financial(

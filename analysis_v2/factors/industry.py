@@ -365,7 +365,6 @@ class IndustryDummyFactor(Factor):
                 zip(
                     industry_data["symbol"].astype(str),
                     industry_data["industry"],
-                    strict=True,
                 )
             )
 

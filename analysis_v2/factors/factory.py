@@ -30,12 +30,11 @@ import inspect
 from collections.abc import Callable
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
 from ..core.config import DEFAULT_COUNT
 from .base import FactorBase, FactorRegistry
-
-# ── 列提取映射 ──────────────────────────────────────────────────
 
 _COLS: dict[str, Callable[[pd.DataFrame], pd.Series]] = {
     "close": lambda df: df["close"],
@@ -45,6 +44,19 @@ _COLS: dict[str, Callable[[pd.DataFrame], pd.Series]] = {
     "volume": lambda df: df["volume"],
     "amount": lambda df: df["amount"],
 }
+
+
+def _assign_to_group_mask(
+    out: np.ndarray, mask: np.ndarray, values: np.ndarray
+) -> None:
+    """将较短的分组序列右对齐写入 mask 为 True 的位置。"""
+    if values.size == 0:
+        return
+    idx = np.flatnonzero(mask)
+    if idx.size == 0:
+        return
+    n = min(values.size, idx.size)
+    out[idx[-n:]] = values[-n:]
 
 
 # ── 通用因子类 ──────────────────────────────────────────────────

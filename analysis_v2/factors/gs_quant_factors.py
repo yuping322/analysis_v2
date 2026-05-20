@@ -9,10 +9,13 @@ from __future__ import annotations
 
 import logging
 
+import numpy as np
 import pandas as pd
 
 from ..indicators import gs_quant as gs
-from .factory import FactorRegistry
+from .base import Factor
+from .compute_fallback_factor import PHASE1_ANCHOR_CLOSE
+from .factory import FactorRegistry, _assign_to_group_mask
 
 logger = logging.getLogger(__name__)
 
@@ -86,31 +89,118 @@ def gs_excess_kurtosis_wrapper(close: pd.Series) -> pd.Series:
 
 
 def gs_autocorrelation_wrapper(close: pd.Series, lags: int = 5) -> pd.Series:
-    returns = close.pct_change(fill_method=None).dropna()
+    returns = close.pct_change(fill_method=None)
     result = returns.rolling(window=lags * 2 + 1).apply(
         lambda x: pd.Series(x).autocorr(lag=lags), raw=False
     )
     result.name = "autocorrelation"
-    return result
+    return result.reindex(close.index)
+
+
+_autocorrelation_wrapper = gs_autocorrelation_wrapper
 
 
 def gs_partial_autocorrelation_wrapper(close: pd.Series, lags: int = 5) -> pd.Series:
-    returns = close.pct_change(fill_method=None).dropna()
-    try:
-        from statsmodels.tsa.stattools import pacf as statsmodels_pacf
+    returns = close.pct_change(fill_method=None)
+    window = lags * 2 + 1
 
-        pacf_values = statsmodels_pacf(returns, nlags=lags)
-        result = pd.Series(pacf_values[lags], index=returns.index)
+    def _pacf_at_lag(x: np.ndarray) -> float:
+        if len(x) <= lags:
+            return np.nan
+        try:
+            from statsmodels.tsa.stattools import pacf as statsmodels_pacf
+
+            vals = statsmodels_pacf(x, nlags=lags)
+            return float(vals[lags])
+        except Exception:
+            return float(pd.Series(x).autocorr(lag=lags))
+
+    try:
+        result = returns.rolling(window=window).apply(_pacf_at_lag, raw=True)
     except Exception as e:
         logger.debug(
             "gs_partial_autocorrelation_wrapper: statsmodels failed, using fallback: %s",
             e,
         )
-        result = returns.rolling(window=lags * 2 + 1).apply(
+        result = returns.rolling(window=window).apply(
             lambda x: pd.Series(x).autocorr(lag=lags), raw=False
         )
     result.name = "partial_autocorrelation"
-    return result
+    return result.reindex(close.index)
+
+
+_partial_autocorrelation_wrapper = gs_partial_autocorrelation_wrapper
+
+
+def _evaluate_close_rolling_factor(
+    ctx,
+    wrapper,
+    *,
+    lags: int = 5,
+) -> np.ndarray:
+    close = ctx.close
+    grp = ctx.group_labels
+    out = np.full(len(close), np.nan, dtype=np.float64)
+    for g in np.unique(grp):
+        mask = grp == g
+        ser = pd.Series(close[mask], dtype=float)
+        if len(ser) < 2:
+            continue
+        computed = wrapper(ser, lags=lags)
+        if computed is None or len(computed) == 0:
+            continue
+        _assign_to_group_mask(out, mask, np.asarray(computed, dtype=float))
+    return out.astype(np.float32)
+
+
+class GsAutocorrelationFactor(Factor):
+    inputs = PHASE1_ANCHOR_CLOSE
+    name = "gs_autocorrelation"
+    category = "gs_quant"
+    description = "自相关"
+    detail = (
+        "数据来源：从 self.data_source 获取日线行情数据\n"
+        "构造/计算方法：\n"
+        "1. 收益率：r = Close/Close.shift(1) - 1\n"
+        "2. 自相关系数：ACF(lag) = Cov(r[t], r[t-lag]) / Var(r)\n"
+        "3. 使用指定滞后期数（默认5）计算\n"
+        "经济含义：衡量收益率序列的动量/反转效应\n"
+        "符号处理/解读：正值表示动量，负值表示反转，0表示随机\n"
+        "缺失处理：窗口内数据不足时返回NaN\n"
+        "使用场景/局限：用于市场有效性和趋势分析\n"
+    )
+    params = {"lags": 5}
+
+    def evaluate(self, ctx):
+        lags = int(self.params.get("lags", 5))
+        return _evaluate_close_rolling_factor(
+            ctx, gs_autocorrelation_wrapper, lags=lags
+        )
+
+
+class GsPartialAutocorrelationFactor(Factor):
+    inputs = PHASE1_ANCHOR_CLOSE
+    name = "gs_partial_autocorrelation"
+    category = "gs_quant"
+    description = "偏自相关"
+    detail = (
+        "数据来源：从 self.data_source 获取日线行情数据\n"
+        "构造/计算方法：\n"
+        "1. 收益率：r = Close/Close.shift(1) - 1\n"
+        "2. 偏自相关：PACF(lag) = Cov(r[t], r[t-lag] | r[t-1], ..., r[t-lag+1]) / Var(r[t] | r[t-1], ..., r[t-lag+1])\n"
+        "3. 使用指定滞后期数（默认5）计算\n"
+        "经济含义：剔除中间滞后后的直接自相关\n"
+        "符号处理/解读：正值表示动量，负值表示反转\n"
+        "缺失处理：窗口内数据不足时返回NaN\n"
+        "使用场景/局限：用于识别真实滞后结构\n"
+    )
+    params = {"lags": 5}
+
+    def evaluate(self, ctx):
+        lags = int(self.params.get("lags", 5))
+        return _evaluate_close_rolling_factor(
+            ctx, gs_partial_autocorrelation_wrapper, lags=lags
+        )
 
 
 # ── 风险度量 ────────────────────────────────────────────────────
@@ -557,43 +647,17 @@ FactorRegistry.register(
 
 FactorRegistry.register(
     "gs_autocorrelation",
-    gs_autocorrelation_wrapper,
-    inputs=["close"],
-    params={"lags": 5},
-    category="gs_quant",
-    description="自相关",
-    detail=(
-        "数据来源：从 self.data_source 获取日线行情数据\n"
-        "构造/计算方法：\n"
-        "1. 收益率：r = Close/Close.shift(1) - 1\n"
-        "2. 自相关系数：ACF(lag) = Cov(r[t], r[t-lag]) / Var(r)\n"
-        "3. 使用指定滞后期数（默认5）计算\n"
-        "经济含义：衡量收益率序列的动量/反转效应\n"
-        "符号处理/解读：正值表示动量，负值表示反转，0表示随机\n"
-        "缺失处理：窗口内数据不足时返回NaN\n"
-        "使用场景/局限：用于市场有效性和趋势分析\n"
-    ),
+    GsAutocorrelationFactor(),
+    aliases=["gs_autocorrelation"],
 )
 
 FactorRegistry.register(
     "gs_partial_autocorrelation",
-    gs_partial_autocorrelation_wrapper,
-    inputs=["close"],
-    params={"lags": 5},
-    category="gs_quant",
-    description="偏自相关",
-    detail=(
-        "数据来源：从 self.data_source 获取日线行情数据\n"
-        "构造/计算方法：\n"
-        "1. 收益率：r = Close/Close.shift(1) - 1\n"
-        "2. 偏自相关：PACF(lag) = Cov(r[t], r[t-lag] | r[t-1], ..., r[t-lag+1]) / Var(r[t] | r[t-1], ..., r[t-lag+1])\n"
-        "3. 使用Yule-Walker或类似方法估计，排除中间滞后项的间接影响\n"
-        "经济含义：衡量在控制其他滞后影响后，特定滞后期收益率的直接相关性\n"
-        "符号处理/解读：正值表示直接动量效应\n"
-        "缺失处理：statsmodels不可用时回退到普通自相关\n"
-        "使用场景/局限：用于时间序列建模（ARIMA定阶）\n"
-    ),
+    GsPartialAutocorrelationFactor(),
+    aliases=["gs_partial_autocorrelation"],
 )
+
+# legacy wrappers kept for direct indicator use — registered above as Factor
 
 # ── 收益序列 ────────────────────────────────────────────────────
 

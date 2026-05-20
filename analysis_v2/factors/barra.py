@@ -1735,7 +1735,7 @@ class RelativeStrengthFactor(FactorBase):
         std = np.std(vals[mask])
         z_scores = np.zeros_like(vals) if std < 1e-10 else (vals - mean) / std
         return pd.DataFrame(
-            [dict(zip(last_vals.index[mask], z_scores[mask], strict=False))],
+            [dict(zip(last_vals.index[mask], z_scores[mask]))],
             index=[mom_result.index[-1]],
         )
 

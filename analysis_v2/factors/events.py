@@ -15,7 +15,13 @@ from __future__ import annotations
 
 import pandas as pd
 
-from .base import FactorBase, FactorRegistry
+from .base import Factor, FactorRegistry
+from analysis_v2.data._error import API_EXCEPTIONS, _MUST_RERAISE
+
+def _eval_fallback(self, ctx):
+    from .compute_fallback_factor import _evaluate_via_compute
+    return _evaluate_via_compute(self, ctx)
+
 
 __all__ = [
     "AuditOpinionScoreFactor",
@@ -31,7 +37,8 @@ __all__ = [
 @FactorRegistry.register(
     "shareholder_count_change", aliases=["shareholder_count_change", "股东人数变化"]
 )
-class ShareholderCountChangeFactor(FactorBase):
+class ShareholderCountChangeFactor(Factor):
+    evaluate = _eval_fallback
     """股东人数变化因子：人数减少通常被视为筹码趋于集中，利好价格。"""
 
     name = "shareholder_count_change"
@@ -69,7 +76,8 @@ class ShareholderCountChangeFactor(FactorBase):
 @FactorRegistry.register(
     "dividend_yield_trailing", aliases=["dividend_yield_trailing", "股息率"]
 )
-class DividendYieldTrailingFactor(FactorBase):
+class DividendYieldTrailingFactor(Factor):
+    evaluate = _eval_fallback
     """滚动股息率因子：过去12个月分红额 / 当前市值。"""
 
     name = "dividend_yield_trailing"
@@ -130,7 +138,8 @@ class DividendYieldTrailingFactor(FactorBase):
 
 
 @FactorRegistry.register("pledge_risk_score", aliases=["PLEDGE_RISK"])
-class PledgeRiskScoreFactor(FactorBase):
+class PledgeRiskScoreFactor(Factor):
+    evaluate = _eval_fallback
     name = "pledge_risk_score"
     category = "events"
     description = "股权质押风险评分"
@@ -152,12 +161,13 @@ class PledgeRiskScoreFactor(FactorBase):
                 pledge.index = pd.to_datetime(df["announce_date"])
             score = pledge.apply(lambda x: min(1.0, x / 0.5))
             return score.sort_index().astype(float)
-        except Exception:
+        except API_EXCEPTIONS:
             return pd.Series(dtype=float)
 
 
 @FactorRegistry.register("restricted_unlock_impact", aliases=["UNLOCK_IMPACT"])
-class RestrictedUnlockImpactFactor(FactorBase):
+class RestrictedUnlockImpactFactor(Factor):
+    evaluate = _eval_fallback
     name = "restricted_unlock_impact"
     category = "events"
     description = "限售解禁冲击度: 解禁市值 / 流通市值"
@@ -183,15 +193,16 @@ class RestrictedUnlockImpactFactor(FactorBase):
                     circ_cap = val_df["circulating_market_cap"].iloc[-1]
                     if circ_cap > 0:
                         val = val / circ_cap
-            except Exception:
+            except API_EXCEPTIONS:
                 pass
             return val.sort_index().astype(float)
-        except Exception:
+        except API_EXCEPTIONS:
             return pd.Series(dtype=float)
 
 
 @FactorRegistry.register("performance_surprise", aliases=["PERF_SURPRISE"])
-class PerformanceSurpriseFactor(FactorBase):
+class PerformanceSurpriseFactor(Factor):
+    evaluate = _eval_fallback
     name = "performance_surprise"
     category = "events"
     description = "业绩超预期: (实际增速 - 预告上限) / 预告范围"
@@ -216,12 +227,13 @@ class PerformanceSurpriseFactor(FactorBase):
                     result = df.set_index("announce_date")["_surprise"]
                     return result.sort_index().astype(float)
             return pd.Series(dtype=float)
-        except Exception:
+        except API_EXCEPTIONS:
             return pd.Series(dtype=float)
 
 
 @FactorRegistry.register("repurchase_intensity", aliases=["REPO_INTENSITY"])
-class RepurchaseIntensityFactor(FactorBase):
+class RepurchaseIntensityFactor(Factor):
+    evaluate = _eval_fallback
     name = "repurchase_intensity"
     category = "events"
     description = "回购力度: 回购金额 / 流通市值"
@@ -248,16 +260,17 @@ class RepurchaseIntensityFactor(FactorBase):
                         circ_cap = val_df["circulating_market_cap"].iloc[-1]
                         if circ_cap > 0:
                             amount = amount / circ_cap
-                except Exception:
+                except API_EXCEPTIONS:
                     pass
                 return amount.sort_index().astype(float)
             return pd.Series(dtype=float)
-        except Exception:
+        except API_EXCEPTIONS:
             return pd.Series(dtype=float)
 
 
 @FactorRegistry.register("audit_opinion_score", aliases=["AUDIT_OPINION"])
-class AuditOpinionScoreFactor(FactorBase):
+class AuditOpinionScoreFactor(Factor):
+    evaluate = _eval_fallback
     name = "audit_opinion_score"
     category = "events"
     description = "审计意见评分: 标准无保留=1, 保留=0, 否定/无法表示=-1"
@@ -289,5 +302,5 @@ class AuditOpinionScoreFactor(FactorBase):
                 result = df.set_index("report_date")["_score"]
                 return result.sort_index().astype(float)
             return pd.Series(dtype=float)
-        except Exception:
+        except API_EXCEPTIONS:
             return pd.Series(dtype=float)

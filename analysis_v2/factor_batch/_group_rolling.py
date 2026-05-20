@@ -398,6 +398,104 @@ if _NUMBA_AVAILABLE:
             g_start = g_end
         return result
 
+    @njit(cache=True)
+    def _rolling_rsi(values, gids, ng, w, minp):
+        """Group-aware RSI. Matches pandas: diff → clip → rolling_mean."""
+        n = len(values)
+        result = np.full(n, np.nan)
+        g_start = 0
+        for g in range(ng):
+            g_end = n if g == ng - 1 else g_start + 1
+            while g_end < n and gids[g_end] == g:
+                g_end += 1
+            for i in range(g_start, g_end):
+                if i - g_start < 1:
+                    continue
+                left = max(g_start + 1, i - w + 1)
+                gain_sum = 0.0
+                loss_sum = 0.0
+                cnt = 0
+                for j in range(left, i + 1):
+                    d = values[j] - values[j - 1]
+                    if not np.isnan(d):
+                        if d > 0:
+                            gain_sum += d
+                        elif d < 0:
+                            loss_sum -= d
+                        cnt += 1
+                if cnt >= minp:
+                    avg_gain = gain_sum / cnt
+                    avg_loss = loss_sum / cnt
+                    rs = avg_gain / (avg_loss + 1e-12)
+                    result[i] = 100.0 - 100.0 / (1.0 + rs)
+            g_start = g_end
+        return result
+
+    @njit(cache=True)
+    def _rolling_macd(values, gids, ng, w, minp):
+        """MACD = ewm(span=w//2) - ewm(span=w), computed in one pass."""
+        n = len(values)
+        result = np.full(n, np.nan)
+        g_start = 0
+        for g in range(ng):
+            g_end = n if g == ng - 1 else g_start + 1
+            while g_end < n and gids[g_end] == g:
+                g_end += 1
+            fast_span = max(w // 2, 1)
+            alpha_fast = 2.0 / (fast_span + 1)
+            alpha_slow = 2.0 / (w + 1)
+            ema_fast = np.nan
+            ema_slow = np.nan
+            cnt = 0
+            for i in range(g_start, g_end):
+                if not np.isnan(values[i]):
+                    if np.isnan(ema_fast):
+                        ema_fast = values[i]
+                        ema_slow = values[i]
+                    else:
+                        ema_fast = values[i] * alpha_fast + ema_fast * (1 - alpha_fast)
+                        ema_slow = values[i] * alpha_slow + ema_slow * (1 - alpha_slow)
+                    cnt += 1
+                result[i] = ema_fast - ema_slow
+                if cnt < minp:
+                    result[i] = np.nan
+            g_start = g_end
+        return result
+
+    @njit(cache=True)
+    def _rolling_median(values, gids, ng, w, minp):
+        """Group-aware rolling median (insertion sort per window)."""
+        n = len(values)
+        result = np.full(n, np.nan)
+        g_start = 0
+        for g in range(ng):
+            g_end = n if g == ng - 1 else g_start + 1
+            while g_end < n and gids[g_end] == g:
+                g_end += 1
+            buf = np.empty(w)
+            for i in range(g_start, g_end):
+                k = i - g_start + 1
+                roll_len = min(k, w)
+                left = i - roll_len + 1
+                cnt = 0
+                for j in range(left, i + 1):
+                    if not np.isnan(values[j]):
+                        buf[cnt] = values[j]
+                        cnt += 1
+                if cnt >= minp:
+                    for jj in range(cnt - 1):
+                        for kk in range(jj + 1, cnt):
+                            if buf[jj] > buf[kk]:
+                                tmp = buf[jj]
+                                buf[jj] = buf[kk]
+                                buf[kk] = tmp
+                    if cnt % 2 == 1:
+                        result[i] = buf[cnt // 2]
+                    else:
+                        result[i] = (buf[cnt // 2 - 1] + buf[cnt // 2]) / 2.0
+            g_start = g_end
+        return result
+
 else:
     # fallback — 无 numba 时用纯 pandas (慢路径)
     def _group_ids(labels):
@@ -554,6 +652,36 @@ if _NUMBA_AVAILABLE:
             index=values.index if isinstance(values, pd.Series) else None,
         )
 
+    def rolling_rsi(values, group_labels, window, min_periods=None) -> pd.Series:
+        if min_periods is None:
+            min_periods = max(1, window // 2)
+        v = _to_float64(values)
+        g, ng = _get_group_ids(group_labels)
+        return pd.Series(
+            _rolling_rsi(v, g, ng, window, min_periods),
+            index=values.index if isinstance(values, pd.Series) else None,
+        )
+
+    def rolling_macd(values, group_labels, window, min_periods=None) -> pd.Series:
+        if min_periods is None:
+            min_periods = 1
+        v = _to_float64(values)
+        g, ng = _get_group_ids(group_labels)
+        return pd.Series(
+            _rolling_macd(v, g, ng, window, min_periods),
+            index=values.index if isinstance(values, pd.Series) else None,
+        )
+
+    def rolling_median(values, group_labels, window, min_periods=None) -> pd.Series:
+        if min_periods is None:
+            min_periods = max(1, window // 2)
+        v = _to_float64(values)
+        g, ng = _get_group_ids(group_labels)
+        return pd.Series(
+            _rolling_median(v, g, ng, window, min_periods),
+            index=values.index if isinstance(values, pd.Series) else None,
+        )
+
 else:
     # ── Fallback: pure pandas (slow, but functional) ──
 
@@ -678,6 +806,45 @@ else:
         return pd.Series(
             result.values,
             index=values.index if isinstance(values, pd.Series) else None,
+        )
+
+    def _rsi_series(x, w, mp):
+        d = x.diff()
+        gain = d.clip(lower=0).rolling(w, min_periods=mp).mean()
+        loss = (-d.clip(upper=0)).rolling(w, min_periods=mp).mean()
+        return 100.0 - 100.0 / (1.0 + gain / (loss + 1e-12))
+
+    def rolling_rsi(values, group_labels, window, min_periods=None) -> pd.Series:
+        if min_periods is None:
+            min_periods = max(1, window // 2)
+        v = np.asarray(values)
+        g = np.asarray(group_labels)
+        df = pd.DataFrame({"_v": v, "_g": g})
+        return df.groupby("_g")["_v"].transform(
+            lambda x, w=window, mp=min_periods: _rsi_series(x, w, mp)
+        )
+
+    def rolling_macd(values, group_labels, window, min_periods=None) -> pd.Series:
+        if min_periods is None:
+            min_periods = 1
+        v = np.asarray(values)
+        g = np.asarray(group_labels)
+        df = pd.DataFrame({"_v": v, "_g": g})
+        def _macd_series(x, w=window, mp=min_periods):
+            fast_span = w // 2
+            f = x.ewm(span=fast_span, adjust=False, min_periods=mp).mean()
+            s = x.ewm(span=w, adjust=False, min_periods=mp).mean()
+            return f - s
+        return df.groupby("_g")["_v"].transform(_macd_series)
+
+    def rolling_median(values, group_labels, window, min_periods=None) -> pd.Series:
+        if min_periods is None:
+            min_periods = max(1, window // 2)
+        v = np.asarray(values)
+        g = np.asarray(group_labels)
+        df = pd.DataFrame({"_v": v, "_g": g})
+        return df.groupby("_g")["_v"].transform(
+            lambda x: x.rolling(window, min_periods=min_periods).median()
         )
 
 

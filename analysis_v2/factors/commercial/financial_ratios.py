@@ -6,6 +6,9 @@
 
 from __future__ import annotations
 
+from typing import ClassVar
+
+import numpy as np
 import pandas as pd
 
 from analysis_v2.core.fin_cache import (
@@ -21,7 +24,21 @@ from analysis_v2.core.fin_cache import (
     get_ttm as _cached_ttm,
 )
 from analysis_v2.core.utils import safe_divide
-from analysis_v2.factors.base import FactorBase, FactorRegistry
+from analysis_v2.factor_batch._group_rolling import rolling_mean as _rolling_mean
+from analysis_v2.factors.base import Factor, FactorRegistry
+from analysis_v2.factors.context import DataContext
+from analysis_v2.factors.financial_cube_bases import (
+    FinancialCubePanelYieldFactor,
+    FinancialCubePassthroughPerShareFactor,
+    FinancialCubeYoYGrowthFactor,
+    FinancialIncomeCubeTTM,
+    FinancialIncomeCubeTTMPerShareFactor,
+)
+
+def _eval_fallback(self, ctx):
+    """默认 evaluate。"""
+    from ..compute_fallback_factor import _evaluate_via_compute
+    return _evaluate_via_compute(self, ctx)
 
 _NS = "fr"
 
@@ -207,7 +224,7 @@ def _apply_filter(
 
 
 # ============================================================================
-# Factor 1: 营业利润/营业总收入
+# Factor 1: 营业利润/营业总收入  → FinancialCubePanelYieldFactor
 # ============================================================================
 
 
@@ -215,7 +232,9 @@ def _apply_filter(
     "operating_profit_to_operating_revenue",
     aliases=["营业利润/营业总收入"],
 )
-class OperatingProfitToOperatingRevenueFactor(FactorBase):
+class OperatingProfitToOperatingRevenueFactor(FinancialCubePanelYieldFactor):
+    _num_field = "income_operating_profit"
+    _den_field = "income_operating_revenue"
     name = "operating_profit_to_operating_revenue"
     category = "financial"
     description = "营业利润/营业总收入 = 营业利润 / 营业总收入"
@@ -225,7 +244,8 @@ class OperatingProfitToOperatingRevenueFactor(FactorBase):
         "经济含义：衡量企业主营业务盈利能力，反映核心业务的利润产出效率\n"
         "符号处理/解读：比值越高，表明主营业务盈利能力越强；负值表示主营业务亏损\n"
         "缺失处理：分子或分母为空时返回空序列\n"
-        "使用场景/局限：适用于评估主业盈利能力，但需结合行业特性对比分析"
+        "使用场景/局限：适用于评估主业盈利能力，但需结合行业特性对比分析\n"
+        "批量路径：财务立方体列 income_operating_profit / income_operating_revenue。"
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -247,7 +267,7 @@ class OperatingProfitToOperatingRevenueFactor(FactorBase):
 
 
 # ============================================================================
-# Factor 2: 营业利润/利润总额
+# Factor 2: 营业利润/利润总额  → FinancialCubePanelYieldFactor
 # ============================================================================
 
 
@@ -255,7 +275,9 @@ class OperatingProfitToOperatingRevenueFactor(FactorBase):
     "operating_profit_to_total_profit",
     aliases=["营业利润/利润总额"],
 )
-class OperatingProfitToTotalProfitFactor(FactorBase):
+class OperatingProfitToTotalProfitFactor(FinancialCubePanelYieldFactor):
+    _num_field = "income_operating_profit"
+    _den_field = "income_total_profit"
     name = "operating_profit_to_total_profit"
     category = "financial"
     description = "营业利润/利润总额 = 营业利润 / 利润总额"
@@ -265,7 +287,8 @@ class OperatingProfitToTotalProfitFactor(FactorBase):
         "经济含义：衡量营业利润在利润总额中的占比，反映企业盈利结构的健康度\n"
         "符号处理/解读：比值接近1表明盈利主要来自主营业务；比值低可能表明依赖非营业损益\n"
         "缺失处理：分子或分母为空时返回空序列\n"
-        "使用场景/局限：用于判断盈利质量，值过低需关注非经常损益来源"
+        "使用场景/局限：用于判断盈利质量，值过低需关注非经常损益来源\n"
+        "批量路径：财务立方体列 income_operating_profit / income_total_profit。"
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -287,7 +310,7 @@ class OperatingProfitToTotalProfitFactor(FactorBase):
 
 
 # ============================================================================
-# Factor 3: 营业总收入/总股本
+# Factor 3: 营业总收入/总股本  → FinancialCubePassthroughPerShareFactor
 # ============================================================================
 
 
@@ -295,7 +318,8 @@ class OperatingProfitToTotalProfitFactor(FactorBase):
     "total_operating_revenue_per_share",
     aliases=["营业总收入/总股本"],
 )
-class TotalOperatingRevenuePerShareFactor(FactorBase):
+class TotalOperatingRevenuePerShareFactor(FinancialCubePassthroughPerShareFactor):
+    _financial_field = "income_operating_revenue"
     name = "total_operating_revenue_per_share"
     category = "financial"
     description = "营业总收入/总股本 = 营业总收入 / 总股本"
@@ -305,7 +329,8 @@ class TotalOperatingRevenuePerShareFactor(FactorBase):
         "经济含义：衡量每股对应的营业收入规模，反映公司业务规模\n"
         "符号处理/解读：数值越高，每股营业收入越大\n"
         "缺失处理：分子或分母为空时返回空序列\n"
-        "使用场景/局限：需结合每股收益综合评估，避免因股本变动导致失真"
+        "使用场景/局限：需结合每股收益综合评估，避免因股本变动导致失真\n"
+        "批量路径：财务立方体列 income_operating_revenue / income_total_shares。"
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -327,7 +352,7 @@ class TotalOperatingRevenuePerShareFactor(FactorBase):
 
 
 # ============================================================================
-# Factor 4: 营业总收入TTM/总股本
+# Factor 4: 营业总收入TTM/总股本  → FinancialIncomeCubeTTMPerShareFactor
 # ============================================================================
 
 
@@ -335,7 +360,8 @@ class TotalOperatingRevenuePerShareFactor(FactorBase):
     "total_operating_revenue_per_share_ttm",
     aliases=["营业总收入TTM/总股本"],
 )
-class TotalOperatingRevenuePerShareTTMFactor(FactorBase):
+class TotalOperatingRevenuePerShareTTMFactor(FinancialIncomeCubeTTMPerShareFactor):
+    _income_suffix = "operating_revenue"
     name = "total_operating_revenue_per_share_ttm"
     category = "financial"
     description = "营业总收入TTM/总股本 = 营业总收入TTM / 总股本"
@@ -345,7 +371,8 @@ class TotalOperatingRevenuePerShareTTMFactor(FactorBase):
         "经济含义：剔除季节性影响后的每股营业收入，更准确反映业务规模\n"
         "符号处理/解读：数值越高，每股营收规模越大\n"
         "缺失处理：分子或分母为空时返回空序列\n"
-        "使用场景/局限：相比单季数据更稳定，但需注意股本变动影响"
+        "使用场景/局限：相比单季数据更稳定，但需注意股本变动影响\n"
+        "批量路径：财务立方体列 income_operating_revenue → TTM / income_total_shares。"
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -368,7 +395,7 @@ class TotalOperatingRevenuePerShareTTMFactor(FactorBase):
 
 
 # ============================================================================
-# Factor 5: 营业总成本TTM
+# Factor 5: 营业总成本TTM  → FinancialIncomeCubeTTM
 # ============================================================================
 
 
@@ -376,7 +403,8 @@ class TotalOperatingRevenuePerShareTTMFactor(FactorBase):
     "total_operating_cost_ttm",
     aliases=["营业总成本TTM"],
 )
-class TotalOperatingCostTTMFactor(FactorBase):
+class TotalOperatingCostTTMFactor(FinancialIncomeCubeTTM):
+    _income_suffix = "operating_cost"
     name = "total_operating_cost_ttm"
     category = "financial"
     description = "营业总成本TTM = 最近4个季度营业成本之和"
@@ -386,7 +414,8 @@ class TotalOperatingCostTTMFactor(FactorBase):
         "经济含义：反映企业最近一年的运营成本总规模\n"
         "符号处理/解读：与收入对比可评估成本控制能力；绝对值大小反映运营规模\n"
         "缺失处理：成本数据为空时返回空序列\n"
-        "使用场景/局限：适合纵向成本趋势分析，行业间不可直接对比"
+        "使用场景/局限：适合纵向成本趋势分析，行业间不可直接对比\n"
+        "批量路径：财务立方体列 income_operating_cost → TTM。"
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -403,7 +432,7 @@ class TotalOperatingCostTTMFactor(FactorBase):
 
 
 # ============================================================================
-# Factor 6: 营业成本/营业总收入
+# Factor 6: 营业成本/营业总收入  → FinancialCubePanelYieldFactor
 # ============================================================================
 
 
@@ -411,7 +440,9 @@ class TotalOperatingCostTTMFactor(FactorBase):
     "operating_cost_to_operating_revenue_ratio",
     aliases=["营业成本/营业总收入"],
 )
-class OperatingCostToOperatingRevenueRatioFactor(FactorBase):
+class OperatingCostToOperatingRevenueRatioFactor(FinancialCubePanelYieldFactor):
+    _num_field = "income_operating_cost"
+    _den_field = "income_operating_revenue"
     name = "operating_cost_to_operating_revenue_ratio"
     category = "financial"
     description = "营业成本/营业总收入 = 营业成本 / 营业总收入"
@@ -421,7 +452,8 @@ class OperatingCostToOperatingRevenueRatioFactor(FactorBase):
         "经济含义：衡量收入中用于覆盖成本的比例，反映成本控制能力\n"
         "符号处理/解读：比值越低，盈利能力空间越大；高于1表示亏损\n"
         "缺失处理：分子或分母为空时返回空序列\n"
-        "使用场景/局限：需结合行业平均水平对比，不同行业差异较大"
+        "使用场景/局限：需结合行业平均水平对比，不同行业差异较大\n"
+        "批量路径：财务立方体列 income_operating_cost / income_operating_revenue。"
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -443,7 +475,7 @@ class OperatingCostToOperatingRevenueRatioFactor(FactorBase):
 
 
 # ============================================================================
-# Factor 7: 净利润TTM/营业总收入TTM
+# Factor 7: 净利润TTM/营业总收入TTM  ← 复杂，保留 _eval_fallback
 # ============================================================================
 
 
@@ -451,7 +483,8 @@ class OperatingCostToOperatingRevenueRatioFactor(FactorBase):
     "net_profit_to_total_operate_revenue_ttm",
     aliases=["净利润TTM/营业总收入TTM"],
 )
-class NetProfitToTotalOperateRevenueTTMFactor(FactorBase):
+class NetProfitToTotalOperateRevenueTTMFactor(Factor):
+    evaluate = _eval_fallback
     name = "net_profit_to_total_operate_revenue_ttm"
     category = "financial"
     description = "净利润TTM/营业总收入TTM = 净利润TTM / 营业总收入TTM"
@@ -485,7 +518,7 @@ class NetProfitToTotalOperateRevenueTTMFactor(FactorBase):
 
 
 # ============================================================================
-# Factor 8: 利润总额/营业总成本
+# Factor 8: 利润总额/营业总成本  → FinancialCubePanelYieldFactor
 # ============================================================================
 
 
@@ -493,7 +526,9 @@ class NetProfitToTotalOperateRevenueTTMFactor(FactorBase):
     "total_profit_to_cost_ratio",
     aliases=["利润总额/营业总成本"],
 )
-class TotalProfitToCostRatioFactor(FactorBase):
+class TotalProfitToCostRatioFactor(FinancialCubePanelYieldFactor):
+    _num_field = "income_total_profit"
+    _den_field = "income_operating_cost"
     name = "total_profit_to_cost_ratio"
     category = "financial"
     description = "利润总额/营业总成本 = 利润总额 / 营业成本"
@@ -503,7 +538,8 @@ class TotalProfitToCostRatioFactor(FactorBase):
         "经济含义：衡量成本投入产出比，反映盈利效率\n"
         "符号处理/解读：高于1表示盈利，低于1表示亏损；越高效率越好\n"
         "缺失处理：分子或分母为空时返回空序列\n"
-        "使用场景/局限：需结合行业平均对比，成本结构差异会影响比值"
+        "使用场景/局限：需结合行业平均对比，成本结构差异会影响比值\n"
+        "批量路径：财务立方体列 income_total_profit / income_operating_cost。"
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -525,7 +561,7 @@ class TotalProfitToCostRatioFactor(FactorBase):
 
 
 # ============================================================================
-# Factor 9: 营业收入TTM/总市值
+# Factor 9: 营业收入TTM/总市值  ← 需valuation data，保留 _eval_fallback
 # ============================================================================
 
 
@@ -533,7 +569,8 @@ class TotalProfitToCostRatioFactor(FactorBase):
     "sales_to_price_ratio",
     aliases=["营业收入TTM/总市值"],
 )
-class SalesToPriceRatioFactor(FactorBase):
+class SalesToPriceRatioFactor(Factor):
+    evaluate = _eval_fallback
     name = "sales_to_price_ratio"
     category = "financial"
     description = "营业收入TTM/总市值 = 营业收入TTM / 总市值"
@@ -573,7 +610,7 @@ class SalesToPriceRatioFactor(FactorBase):
 
 
 # ============================================================================
-# Factor 10: 总资产增长率 (同比)
+# Factor 10: 总资产增长率 (同比)  ← 资产负债表，需季度shift，保留 _eval_fallback
 # ============================================================================
 
 
@@ -581,7 +618,8 @@ class SalesToPriceRatioFactor(FactorBase):
     "total_asset_growth_rate",
     aliases=["总资产增长率"],
 )
-class TotalAssetGrowthRateFactor(FactorBase):
+class TotalAssetGrowthRateFactor(Factor):
+    evaluate = _eval_fallback
     name = "total_asset_growth_rate"
     category = "financial"
     description = (
@@ -610,7 +648,7 @@ class TotalAssetGrowthRateFactor(FactorBase):
 
 
 # ============================================================================
-# Factor 11: 营业利润增长率 (同比)
+# Factor 11: 营业利润增长率 (同比)  → FinancialCubeYoYGrowthFactor
 # ============================================================================
 
 
@@ -618,7 +656,9 @@ class TotalAssetGrowthRateFactor(FactorBase):
     "operating_profit_growth_rate",
     aliases=["营业利润增长率"],
 )
-class OperatingProfitGrowthRateFactor(FactorBase):
+class OperatingProfitGrowthRateFactor(FinancialCubeYoYGrowthFactor):
+    _financial_field = "income_operating_profit"
+    _multiply_100 = False
     name = "operating_profit_growth_rate"
     category = "financial"
     description = (
@@ -630,7 +670,8 @@ class OperatingProfitGrowthRateFactor(FactorBase):
         "经济含义：反映主营业务盈利能力的变化趋势\n"
         "符号处理/解读：正值为增长，负值为下降；高增长表明盈利改善\n"
         "缺失处理：数据为空时返回空序列；去年同期为0时用绝对值处理\n"
-        "使用场景/局限：适合成长股筛选，但需注意基数效应导致的波动"
+        "使用场景/局限：适合成长股筛选，但需注意基数效应导致的波动\n"
+        "批量路径：财务立方体列 income_operating_profit → TTM → YoY。"
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -647,7 +688,7 @@ class OperatingProfitGrowthRateFactor(FactorBase):
 
 
 # ============================================================================
-# Factor 12: 营收增长率 (同比)
+# Factor 12: 营收增长率 (同比)  → FinancialCubeYoYGrowthFactor
 # ============================================================================
 
 
@@ -655,7 +696,9 @@ class OperatingProfitGrowthRateFactor(FactorBase):
     "sales_growth",
     aliases=["营收增长率"],
 )
-class SalesGrowthFactor(FactorBase):
+class SalesGrowthFactor(FinancialCubeYoYGrowthFactor):
+    _financial_field = "income_operating_revenue"
+    _multiply_100 = False
     name = "sales_growth"
     category = "financial"
     description = (
@@ -667,7 +710,8 @@ class SalesGrowthFactor(FactorBase):
         "经济含义：反映收入规模的变化趋势，衡量企业成长性\n"
         "符号处理/解读：正值为收入增长，负值为下降；高增长表明市场扩张\n"
         "缺失处理：数据为空时返回空序列\n"
-        "使用场景/局限：适合成长股筛选，但需注意季节性和基数效应"
+        "使用场景/局限：适合成长股筛选，但需注意季节性和基数效应\n"
+        "批量路径：财务立方体列 income_operating_revenue → TTM → YoY。"
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -684,7 +728,7 @@ class SalesGrowthFactor(FactorBase):
 
 
 # ============================================================================
-# Factor 13: 非流动资产/总资产
+# Factor 13: 非流动资产/总资产  → FinancialCubePanelYieldFactor
 # ============================================================================
 
 
@@ -692,7 +736,9 @@ class SalesGrowthFactor(FactorBase):
     "non_current_asset_ratio",
     aliases=["非流动资产/总资产"],
 )
-class NonCurrentAssetRatioFactor(FactorBase):
+class NonCurrentAssetRatioFactor(FinancialCubePanelYieldFactor):
+    _num_field = "non_current_assets"
+    _den_field = "total_assets"
     name = "non_current_asset_ratio"
     category = "financial"
     description = "非流动资产/总资产 = 非流动资产 / 总资产"
@@ -702,7 +748,8 @@ class NonCurrentAssetRatioFactor(FactorBase):
         "经济含义：反映企业资产结构中固定资产、长期投资等占比\n"
         "符号处理/解读：比值高表明资产较重（重资产行业）；低表明资产较轻（轻资产行业）\n"
         "缺失处理：分子或分母为空时返回空序列\n"
-        "使用场景/局限：行业差异大，需行业对比；重资产公司折旧敏感"
+        "使用场景/局限：行业差异大，需行业对比；重资产公司折旧敏感\n"
+        "批量路径：财务立方体列 non_current_assets / total_assets。"
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -732,7 +779,7 @@ class NonCurrentAssetRatioFactor(FactorBase):
 
 
 # ============================================================================
-# Factor 14: 销售费用/营业总收入
+# Factor 14: 销售费用/营业总收入  → FinancialCubePanelYieldFactor
 # ============================================================================
 
 
@@ -740,7 +787,9 @@ class NonCurrentAssetRatioFactor(FactorBase):
     "sale_expense_to_operating_revenue",
     aliases=["销售费用/营业总收入"],
 )
-class SaleExpenseToOperatingRevenueFactor(FactorBase):
+class SaleExpenseToOperatingRevenueFactor(FinancialCubePanelYieldFactor):
+    _num_field = "income_sale_expense"
+    _den_field = "income_operating_revenue"
     name = "sale_expense_to_operating_revenue"
     category = "financial"
     description = "销售费用/营业总收入 = 销售费用 / 营业总收入"
@@ -750,7 +799,8 @@ class SaleExpenseToOperatingRevenueFactor(FactorBase):
         "经济含义：衡量销售投入效率，反映营销成本占比\n"
         "符号处理/解读：比值越低表明销售效率越高；需结合收入增长综合判断\n"
         "缺失处理：分子或分母为空时返回空序列\n"
-        "使用场景/局限：不同行业销售费用率差异大，适合行业内部对比"
+        "使用场景/局限：不同行业销售费用率差异大，适合行业内部对比\n"
+        "批量路径：财务立方体列 income_sale_expense / income_operating_revenue。"
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -772,7 +822,7 @@ class SaleExpenseToOperatingRevenueFactor(FactorBase):
 
 
 # ============================================================================
-# Factor 15: 季均换手率 (60日均值)
+# Factor 15: 季均换手率 (60日均值)  → OHLCV custom evaluate
 # ============================================================================
 
 
@@ -780,10 +830,14 @@ class SaleExpenseToOperatingRevenueFactor(FactorBase):
     "average_share_turnover_quarterly",
     aliases=["季均换手率"],
 )
-class AverageShareTurnoverQuarterlyFactor(FactorBase):
+class AverageShareTurnoverQuarterlyFactor(Factor):
     name = "average_share_turnover_quarterly"
     category = "financial"
     description = "季均换手率 = 60日换手率均值"
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {
+        "turnover_rate": ("ohlcv", "turnover_rate", "qfq"),
+        "volume": ("ohlcv", "volume", "qfq"),
+    }
     detail = (
         "数据来源：股票日线数据（stock_daily）\n"
         "构造/计算方法：60日换手率滚动均值\n"
@@ -792,6 +846,14 @@ class AverageShareTurnoverQuarterlyFactor(FactorBase):
         "缺失处理：数据不足60日返回空序列\n"
         "使用场景/局限：不适用于大盘股频繁发行赎回场景；结合市值综合判断"
     )
+
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        tr = ctx["turnover_rate"]
+        tr_arr = np.asarray(tr, dtype=np.float64)
+        if np.all(np.isnan(tr_arr)):
+            vol = np.asarray(ctx["volume"], dtype=np.float64)
+            return _rolling_mean(vol, ctx.group_labels, 60, 1).to_numpy(dtype=np.float32, copy=False)
+        return _rolling_mean(tr_arr, ctx.group_labels, 60, 1).to_numpy(dtype=np.float32, copy=False)
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")

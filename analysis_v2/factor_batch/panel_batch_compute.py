@@ -1,0 +1,1336 @@
+"""批量计算函数 - 多symbol DataFrame批量计算指标
+
+.. deprecated::
+    此模块已被 ``batch_vector_engine`` 替代。新版引擎提供了向量化 compute_*
+    函数，语义一致且性能更优（全市场一次计算，避免逐 symbol 分组）。
+
+    迁移到 batch_vector_engine 后，本文件仅保留用于：
+    - 评估/对比场景：``evaluation/factor_comparison/commercial_compare.py``
+    - 测试代码：``tests/test_edge_case_20260518.py``
+
+    生产流水线不应新增对本模块的依赖。待商业对比验证完成后可删除。
+
+设计原则:
+1. 输入 DataFrame: [date, symbol, open, high, low, close, volume, ...]
+2. 输出 DataFrame: [date, symbol, factor1, factor2, ...]
+3. 内部按 symbol 分组，使用 indicators/indicators.py 的纯函数
+4. 不负责数据获取和存储
+
+面板形态:
+- 默认约定为「列」中含 date、symbol。
+- 对 compute_ma / compute_ema / compute_rsi / compute_obv / compute_vol_ratio 额外支持
+  二层 MultiIndex (date, symbol)，结果会视情况还原为相同索引形态。
+- 其余 compute_* 仍须使用列形态（与历史行为一致）。
+
+性能优化: 使用 _group_rolling 模块（numba 加速）替换 groupby().transform(lambda) 调用。
+"""
+
+from __future__ import annotations
+
+import concurrent.futures
+
+import numpy as np
+import pandas as pd
+
+from ._group_rolling import (
+    rolling_ewm as _rewm,
+)
+from ._group_rolling import (
+    rolling_max as _rmax,
+)
+from ._group_rolling import (
+    rolling_mean as _rm,
+)
+from ._group_rolling import (
+    rolling_min as _rmin,
+)
+from ._group_rolling import (
+    rolling_std as _rs,
+)
+from ._group_rolling import (
+    rolling_sum as _rsum,
+)
+from ._group_rolling import (
+    shift as _rshift,
+)
+
+# ── Numba-accelerated group rolling ──
+from ..indicators.indicators import (
+    adx,
+    atr,
+    bias,
+    boll,
+    cci,
+    garman_klass_volatility,
+    highest,
+    kdj,
+    lowest,
+    macd,
+    obv,
+    parkinson_volatility,
+    rogers_satchell_volatility,
+    rsi,
+)
+from ..indicators.indicators import (
+    atr_norm as atr_norm_func,
+)
+from ..indicators.indicators import (
+    downside_risk as downside_risk_func,
+)
+from ..indicators.indicators import (
+    efficiency_ratio as efficiency_ratio_func,
+)
+from ..indicators.indicators import (
+    kama as kama_func,
+)
+from ..indicators.indicators import momentum as momentum_func
+from ..indicators.indicators import (
+    sortino_ratio as sortino_ratio_func,
+)
+from ..indicators.indicators import (
+    var_95 as var_95_func,
+)
+from ..indicators.indicators import (
+    volatility as vol_func,
+)
+
+
+def _coerce_panel_columns(df: pd.DataFrame) -> tuple[pd.DataFrame, bool]:
+    """Return (frame with date/symbol columns, whether to restore MultiIndex on output).
+
+    Supports the common (date, symbol) MultiIndex layout used in panel tests.
+    """
+    if "date" in df.columns and "symbol" in df.columns:
+        return df, False
+    if isinstance(df.index, pd.MultiIndex) and df.index.nlevels >= 2:
+        out = df.reset_index()
+        if "date" not in out.columns or "symbol" not in out.columns:
+            msg = (
+                "MultiIndex panel must expose 'date' and 'symbol' (index names or "
+                f"after reset_index); got index names={df.index.names!r}"
+            )
+            raise ValueError(msg)
+        return out, True
+    msg = (
+        "panel_batch_compute expects columns 'date' and 'symbol', or a 2-level MultiIndex "
+        f"with those levels; got columns={list(df.columns)!r} index={type(df.index).__name__}"
+    )
+    raise ValueError(msg)
+
+
+def _maybe_restore_midx(result: pd.DataFrame, restore: bool) -> pd.DataFrame:
+    if not restore:
+        return result
+    if "date" in result.columns and "symbol" in result.columns:
+        return result.set_index(["date", "symbol"]).sort_index()
+    return result
+
+
+def _apply_per_symbol(grouped, func, parallel=True, max_workers=None):
+    """对每个 symbol 分组应用函数，返回对齐原始索引的 DataFrame。
+
+    使用 pd.concat 而非 grouped.apply，避免单 symbol 时 pandas 返回 DataFrame 而非 Series 的问题。
+    支持并行处理以提升性能。
+    """
+    # Handle empty input
+    if hasattr(grouped, "obj") and grouped.obj.empty:
+        obj = grouped.obj
+        # Return empty DataFrame/Series with same structure
+        sample = func(obj.iloc[:0]) if len(obj) == 0 else func(obj.iloc[:1])
+        if isinstance(sample, pd.DataFrame):
+            return pd.DataFrame(columns=sample.columns)
+        return pd.Series(dtype=float)
+
+    groups = list(grouped)
+    if not parallel or len(groups) == 1:
+        # Sequential processing
+        parts = []
+        for name, group in groups:
+            result = func(group)
+            result.index = group.index
+            parts.append(result)
+        return pd.concat(parts).reindex(grouped.obj.index)
+
+    # Parallel processing via threads (nested functions + ThreadPoolExecutor
+    # avoid the PicklingError that ProcessPoolExecutor would cause;
+    # pandas/numpy C extensions release the GIL during compute)
+    def process_group(name_group):
+        name, group = name_group
+        result = func(group)
+        result.index = group.index
+        return result
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:
+        parts = list(executor.map(process_group, groups))
+
+    return pd.concat(parts).reindex(grouped.obj.index)
+
+
+def compute_ma(
+    df: pd.DataFrame, window: int = None, price_col: str = "close", windows: list = None
+) -> pd.DataFrame:
+    """计算移动平均，支持单个窗口或多个窗口"""
+    df, restore_midx = _coerce_panel_columns(df)
+    result = df[["date", "symbol"]].copy()
+
+    if df.empty:
+        if windows:
+            for w in windows:
+                result[f"ma_{w}"] = pd.Series(dtype=float)
+        elif window:
+            result[f"ma_{window}"] = pd.Series(dtype=float)
+        return _maybe_restore_midx(result, restore_midx)
+
+    # 确定要计算的窗口列表
+    if windows is None:
+        windows = [window] if window else [5, 10, 20, 60]
+
+    for w in windows:
+        result[f"ma_{w}"] = _rm(df[price_col], df["symbol"], w, 1)
+    return _maybe_restore_midx(result, restore_midx)
+
+
+def compute_ema(df: pd.DataFrame, span: int, price_col: str = "close") -> pd.DataFrame:
+    """计算指数移动平均"""
+    df, restore_midx = _coerce_panel_columns(df)
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"ema_{span}"] = pd.Series(dtype=float)
+        return _maybe_restore_midx(result, restore_midx)
+    result[f"ema_{span}"] = _rewm(df[price_col], df["symbol"], span, 1)
+    return _maybe_restore_midx(result, restore_midx)
+
+
+def compute_rsi(
+    df: pd.DataFrame, window: int = None, price_col: str = "close", windows: list = None
+) -> pd.DataFrame:
+    """计算RSI，支持单个窗口或多个窗口"""
+    df, restore_midx = _coerce_panel_columns(df)
+    result = df[["date", "symbol"]].copy()
+
+    if df.empty:
+        if windows:
+            for w in windows:
+                result[f"rsi_{w}"] = pd.Series(dtype=float)
+        elif window:
+            result[f"rsi_{window}"] = pd.Series(dtype=float)
+        return _maybe_restore_midx(result, restore_midx)
+
+    # 确定要计算的窗口列表
+    if windows is None:
+        windows = [window] if window else [14]
+
+    for w in windows:
+        result[f"rsi_{w}"] = (
+            df.groupby("symbol")[price_col].transform(lambda x: rsi(x, w)).fillna(100.0)
+        )
+    return _maybe_restore_midx(result, restore_midx)
+
+
+def compute_macd(
+    df: pd.DataFrame,
+    fast: int = 12,
+    slow: int = 26,
+    signal: int = 9,
+    price_col: str = "close",
+) -> pd.DataFrame:
+    """计算MACD"""
+    for col in ["high", "low", price_col]:
+        if col not in df.columns:
+            raise KeyError(
+                f"compute_macd requires '{col}' column, but got columns: {list(df.columns)}"
+            )
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result["macd_dif"] = pd.Series(dtype=float)
+        result["macd_dea"] = pd.Series(dtype=float)
+        result["macd_hist"] = pd.Series(dtype=float)
+        return result
+    grouped = df.groupby("symbol")
+
+    def _macd_group(g):
+        dif, dea, macd_vals = macd(g[price_col], fast, slow, signal)
+        return pd.DataFrame({"macd_dif": dif, "macd_dea": dea, "macd_hist": macd_vals})
+
+    macd_df = _apply_per_symbol(grouped, _macd_group)
+    result["macd_dif"] = macd_df["macd_dif"].reindex(result.index)
+    result["macd_dea"] = macd_df["macd_dea"].reindex(result.index)
+    result["macd_hist"] = macd_df["macd_hist"].reindex(result.index)
+    return result
+
+
+def compute_volatility(
+    df: pd.DataFrame,
+    window: int = 20,
+    price_col: str = "close",
+    annualize: bool = True,
+    clip: float | None = None,
+) -> pd.DataFrame:
+    """计算历史波动率"""
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"volatility_{window}"] = pd.Series(dtype=float)
+        return result
+    result[f"volatility_{window}"] = _rs(df[price_col], df["symbol"], window, 2) * (
+        np.sqrt(252) if annualize else 1.0
+    )
+    return result
+
+
+def compute_momentum(
+    df: pd.DataFrame, window: int = 10, price_col: str = "close"
+) -> pd.DataFrame:
+    """计算动量"""
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"momentum_{window}"] = pd.Series(dtype=float)
+        return result
+    result[f"momentum_{window}"] = _rshift(df[price_col], df["symbol"], window).rsub(
+        df[price_col]
+    )
+    return result
+
+
+def compute_roc(
+    df: pd.DataFrame, window: int = 12, price_col: str = "close"
+) -> pd.DataFrame:
+    """计算变动率"""
+    required_cols = ["date", "symbol", price_col]
+    missing_cols = [col for col in required_cols if col not in df.columns]
+    if missing_cols:
+        raise ValueError(f"compute_roc 缺少必需的列: {', '.join(missing_cols)}")
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"roc_{window}"] = pd.Series(dtype=float)
+        return result
+    shifted = _rshift(df[price_col], df["symbol"], window).replace(0, np.nan)
+    result[f"roc_{window}"] = (df[price_col] - shifted) / shifted * 100
+    return result
+
+
+def compute_atr(df: pd.DataFrame, window: int = 14) -> pd.DataFrame:
+    """计算平均真实波幅"""
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"atr_{window}"] = pd.Series(dtype=float)
+        return result
+
+    # 检查必需的列是否存在
+    required_cols = ["high", "low", "close"]
+    missing_cols = [col for col in required_cols if col not in df.columns]
+    if missing_cols:
+        raise ValueError(f"compute_atr 缺少必需的列: {', '.join(missing_cols)}")
+
+    grouped = df.groupby("symbol")
+
+    def _atr_group(g):
+        return atr(g["high"], g["low"], g["close"], window)
+
+    result[f"atr_{window}"] = _apply_per_symbol(grouped, _atr_group)
+    return result
+
+
+def compute_boll(
+    df: pd.DataFrame, window: int = 20, num_std: float = 2.0, price_col: str = "close"
+) -> pd.DataFrame:
+    """计算布林带
+
+    Note: boll_up/boll_down 除以 close 以对齐商业数据源格式。
+    """
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result["boll_up"] = pd.Series(dtype=float)
+        result["boll"] = pd.Series(dtype=float)
+        result["boll_down"] = pd.Series(dtype=float)
+        result["boll_width"] = pd.Series(dtype=float)
+        return result
+    grouped = df.groupby("symbol")
+
+    def _boll_group(g):
+        upper, mid, lower = boll(g[price_col], window, num_std)
+        close_series = g[price_col]
+        return pd.DataFrame(
+            {
+                "boll_up": upper / close_series,
+                "boll": mid / close_series,
+                "boll_down": lower / close_series,
+                "boll_width": (upper - lower) / close_series,
+            }
+        )
+
+    boll_df = _apply_per_symbol(grouped, _boll_group)
+    result["boll_up"] = boll_df["boll_up"].reindex(result.index)
+    result["boll"] = boll_df["boll"].reindex(result.index)
+    result["boll_down"] = boll_df["boll_down"].reindex(result.index)
+    result["boll_width"] = boll_df["boll_width"].reindex(result.index)
+    return result
+
+
+def compute_kdj(df: pd.DataFrame, n: int = 9, m1: int = 3, m2: int = 3) -> pd.DataFrame:
+    """计算KDJ"""
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result["kdj_k"] = pd.Series(dtype=float)
+        result["kdj_d"] = pd.Series(dtype=float)
+        result["kdj_j"] = pd.Series(dtype=float)
+        return result
+    grouped = df.groupby("symbol")
+
+    def _kdj_group(g):
+        k, d, j = kdj(g["high"], g["low"], g["close"], n, m1, m2)
+        return pd.DataFrame({"kdj_k": k, "kdj_d": d, "kdj_j": j})
+
+    kdj_df = _apply_per_symbol(grouped, _kdj_group)
+    result["kdj_k"] = kdj_df["kdj_k"].reindex(result.index)
+    result["kdj_d"] = kdj_df["kdj_d"].reindex(result.index)
+    result["kdj_j"] = kdj_df["kdj_j"].reindex(result.index)
+    return result
+
+
+def compute_cci(df: pd.DataFrame, window: int = 14) -> pd.DataFrame:
+    """计算CCI"""
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"cci_{window}"] = pd.Series(dtype=float)
+        return result
+    tp = (df["high"] + df["low"] + df["close"]) / 3
+    tp_ma = tp.groupby(df["symbol"]).transform(
+        lambda x: x.rolling(window, min_periods=1).mean()
+    )
+    md = (
+        (tp - tp_ma)
+        .abs()
+        .groupby(df["symbol"])
+        .transform(lambda x: x.rolling(window, min_periods=1).mean())
+    )
+    result[f"cci_{window}"] = (tp - tp_ma) / (0.015 * md.replace(0, np.nan))
+    return result
+
+
+def compute_obv(df: pd.DataFrame) -> pd.DataFrame:
+    """计算能量潮"""
+    df, restore_midx = _coerce_panel_columns(df)
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result["obv"] = pd.Series(dtype=float)
+        return _maybe_restore_midx(result, restore_midx)
+    direction = np.sign(df["close"].groupby(df["symbol"]).diff())
+    direction = direction.fillna(0)
+    result["obv"] = (df["volume"] * direction).groupby(df["symbol"]).cumsum()
+    return _maybe_restore_midx(result, restore_midx)
+
+
+def compute_vol_ratio(
+    df: pd.DataFrame,
+    short_window: int = 5,
+    long_window: int = 20,
+    window: int | None = None,
+) -> pd.DataFrame:
+    """计算成交量比率
+
+    Note:
+        volume 和 amount 的关系：
+        - 新浪API: volume=成交量(股), amount=成交额(元)
+        - 腾讯API: 无volume，通过 amount/close 推算
+        - 两种API的 volume 值在量级上是等价的（都是股数）
+    """
+    if window is not None:
+        short_window = window
+    df, restore_midx = _coerce_panel_columns(df)
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"vol_ratio_{short_window}_{long_window}"] = pd.Series(dtype=float)
+        return _maybe_restore_midx(result, restore_midx)
+
+    if "volume" not in df.columns:
+        raise ValueError(
+            f"compute_vol_ratio requires 'volume' column (unit: shares), "
+            f"but got columns: {list(df.columns)}. "
+            f"'amount' (unit: currency) is not a valid substitute due to different dimensions."
+        )
+
+    vol_short = _rm(df["volume"], df["symbol"], short_window, 1)
+    vol_long = _rm(df["volume"], df["symbol"], long_window, 1)
+
+    result[f"vol_ratio_{short_window}_{long_window}"] = vol_short / vol_long
+    return _maybe_restore_midx(result, restore_midx)
+
+
+def compute_adx(df: pd.DataFrame, window: int = 14) -> pd.DataFrame:
+    """计算ADX"""
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"adx_{window}"] = pd.Series(dtype=float)
+        result[f"plus_di_{window}"] = pd.Series(dtype=float)
+        result[f"minus_di_{window}"] = pd.Series(dtype=float)
+        return result
+    grouped = df.groupby("symbol")
+
+    def _adx_group(g):
+        adx_val, plus_di_val, minus_di_val = adx(
+            g["high"], g["low"], g["close"], window
+        )
+        return pd.DataFrame(
+            {
+                f"adx_{window}": adx_val,
+                f"plus_di_{window}": plus_di_val,
+                f"minus_di_{window}": minus_di_val,
+            }
+        )
+
+    adx_df = _apply_per_symbol(grouped, _adx_group)
+    result[f"adx_{window}"] = adx_df[f"adx_{window}"].reindex(result.index)
+    result[f"plus_di_{window}"] = adx_df[f"plus_di_{window}"].reindex(result.index)
+    result[f"minus_di_{window}"] = adx_df[f"minus_di_{window}"].reindex(result.index)
+    return result
+
+
+def compute_bias(
+    df: pd.DataFrame, window: int = 10, price_col: str = "close"
+) -> pd.DataFrame:
+    """计算乖离率"""
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"bias_{window}"] = pd.Series(dtype=float)
+        return result
+    sma = _rm(df[price_col], df["symbol"], window, window)
+    result[f"bias_{window}"] = (df[price_col] - sma) / sma.replace(0, np.nan) * 100
+    return result
+
+
+def compute_vwap(df: pd.DataFrame, window: int = 20) -> pd.DataFrame:
+    """计算VWAP"""
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"vwap_{window}"] = pd.Series(dtype=float)
+        return result
+    pv = df["close"] * df["volume"]
+    pv_sum = _rsum(pv, df["symbol"], window, 1)
+    vol_sum = _rsum(df["volume"], df["symbol"], window, 1).replace(0, np.nan)
+    result[f"vwap_{window}"] = pv_sum / vol_sum
+    return result
+
+
+def compute_hhv(
+    df: pd.DataFrame, window: int = 20, price_col: str = "close"
+) -> pd.DataFrame:
+    """计算最高价"""
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"hhv_{window}"] = pd.Series(dtype=float)
+        return result
+    result[f"hhv_{window}"] = _rmax(df[price_col], df["symbol"], window, window)
+    return result
+
+
+def compute_llv(
+    df: pd.DataFrame, window: int = 20, price_col: str = "close"
+) -> pd.DataFrame:
+    """计算最低价"""
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"llv_{window}"] = pd.Series(dtype=float)
+        return result
+    result[f"llv_{window}"] = _rmin(df[price_col], df["symbol"], window, window)
+    return result
+
+
+def compute_parkinson_volatility(
+    df: pd.DataFrame, window: int = 20, annualize: bool = True
+) -> pd.DataFrame:
+    """计算Parkinson波动率"""
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"parkinson_vol_{window}"] = pd.Series(dtype=float)
+        return result
+    grouped = df.groupby("symbol")
+
+    def _group(g):
+        return parkinson_volatility(g["high"], g["low"], window, annualize)
+
+    result[f"parkinson_vol_{window}"] = _apply_per_symbol(grouped, _group)
+    return result
+
+
+def compute_garman_klass_volatility(
+    df: pd.DataFrame, window: int = 20, annualize: bool = True
+) -> pd.DataFrame:
+    """计算Garman-Klass波动率"""
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"garman_klass_vol_{window}"] = pd.Series(dtype=float)
+        return result
+    grouped = df.groupby("symbol")
+
+    def _group(g):
+        return garman_klass_volatility(
+            g["open"], g["high"], g["low"], g["close"], window, annualize
+        )
+
+    result[f"garman_klass_vol_{window}"] = _apply_per_symbol(grouped, _group)
+    return result
+
+
+def compute_rogers_satchell_volatility(
+    df: pd.DataFrame, window: int = 20, annualize: bool = True
+) -> pd.DataFrame:
+    """计算Rogers-Satchell波动率"""
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"rogers_satchell_vol_{window}"] = pd.Series(dtype=float)
+        return result
+    grouped = df.groupby("symbol")
+
+    def _group(g):
+        return rogers_satchell_volatility(
+            g["open"], g["high"], g["low"], g["close"], window, annualize
+        )
+
+    result[f"rogers_satchell_vol_{window}"] = _apply_per_symbol(grouped, _group)
+    return result
+
+
+def compute_downside_risk(
+    df: pd.DataFrame, window: int = 20, annualize: bool = True
+) -> pd.DataFrame:
+    """计算下行风险"""
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"downside_risk_{window}"] = pd.Series(dtype=float)
+        return result
+    result[f"downside_risk_{window}"] = df.groupby("symbol")["close"].transform(
+        lambda x: downside_risk_func(x, window, annualize)
+    )
+    return result
+
+
+def compute_var_95(df: pd.DataFrame, window: int = 20) -> pd.DataFrame:
+    """计算95% VaR"""
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"var_95_{window}"] = pd.Series(dtype=float)
+        return result
+    grouped = df.groupby("symbol")["close"]
+    result[f"var_95_{window}"] = grouped.transform(lambda x: var_95_func(x, window))
+    return result
+
+
+def compute_efficiency_ratio(df: pd.DataFrame, window: int = 20) -> pd.DataFrame:
+    """计算趋势效率比率"""
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"efficiency_ratio_{window}"] = pd.Series(dtype=float)
+        return result
+    grouped = df.groupby("symbol")["close"]
+    result[f"efficiency_ratio_{window}"] = grouped.transform(
+        lambda x: efficiency_ratio_func(x, window)
+    )
+    return result
+
+
+def compute_kama(df: pd.DataFrame, window: int = 20) -> pd.DataFrame:
+    """计算KAMA（Kaufman自适应移动平均）"""
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"kama_{window}"] = pd.Series(dtype=float)
+        return result
+    grouped = df.groupby("symbol")["close"]
+    result[f"kama_{window}"] = grouped.transform(lambda x: kama_func(x, window))
+    return result
+
+
+def compute_kama_ratio(df: pd.DataFrame, window: int = 20) -> pd.DataFrame:
+    """计算KAMA偏离度 (close/kama - 1)"""
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"kama_ratio_{window}"] = pd.Series(dtype=float)
+        return result
+    kama_val = df.groupby("symbol")["close"].transform(lambda x: kama_func(x, window))
+    result[f"kama_ratio_{window}"] = df["close"] / kama_val - 1
+    return result
+
+
+def compute_ma_multi_align(df: pd.DataFrame) -> pd.DataFrame:
+    """计算均线多头排列强度"""
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result["ma_multi_align"] = pd.Series(dtype=float)
+        return result
+    ma5 = _rm(df["close"], df["symbol"], 5, 5)
+    ma10 = _rm(df["close"], df["symbol"], 10, 10)
+    ma20 = _rm(df["close"], df["symbol"], 20, 20)
+    ma60 = _rm(df["close"], df["symbol"], 60, 60)
+    score = (
+        (ma5 > ma10).astype(float)
+        + (ma10 > ma20).astype(float)
+        + (ma20 > ma60).astype(float)
+    ) / 3.0
+    result["ma_multi_align"] = score
+    return result
+
+
+def compute_cmf(df: pd.DataFrame, window: int = 20) -> pd.DataFrame:
+    """计算Chaikin Money Flow"""
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"cmf_{window}"] = pd.Series(dtype=float)
+        return result
+    safe_range = (df["high"] - df["low"]).replace(0, np.nan)
+    clv = ((df["close"] - df["low"]) - (df["high"] - df["close"])) / (2 * safe_range)
+    clv = clv.fillna(0)
+    mf = clv * df["volume"]
+    result[f"cmf_{window}"] = _rsum(mf, df["symbol"], window, 1) / _rsum(
+        df["volume"], df["symbol"], window, 1
+    ).replace(0, np.nan)
+    return result
+
+
+def compute_force_index(df: pd.DataFrame) -> pd.DataFrame:
+    """计算强力指数"""
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result["force_index"] = pd.Series(dtype=float)
+        return result
+    prev_close = df.groupby("symbol")["close"].shift(1)
+    result["force_index"] = ((df["close"] - prev_close) * df["volume"]).values
+    return result
+
+
+def compute_force_index_ma(df: pd.DataFrame) -> pd.DataFrame:
+    """计算强力指数均线（13日EMA）"""
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result["force_index_ma"] = pd.Series(dtype=float)
+        return result
+    prev_close = _rshift(df["close"], df["symbol"], 1)
+    fi = (df["close"] - prev_close) * df["volume"]
+    result["force_index_ma"] = _rewm(fi, df["symbol"], 13, 1).values
+    return result
+
+
+def compute_obv_slope(df: pd.DataFrame) -> pd.DataFrame:
+    """计算OBV斜率（5日变化量）"""
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result["obv_slope"] = pd.Series(dtype=float)
+        return result
+    direction = np.sign(df["close"].groupby(df["symbol"]).diff())
+    direction = direction.fillna(0)
+    obv_val = (df["volume"] * direction).groupby(df["symbol"]).cumsum()
+    result["obv_slope"] = obv_val.groupby(df["symbol"]).shift(5) - obv_val
+    return result
+
+
+def compute_sortino_ratio(
+    df: pd.DataFrame, window: int = 20, annualize: bool = True
+) -> pd.DataFrame:
+    """计算滚动Sortino比率"""
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"sortino_ratio_{window}"] = pd.Series(dtype=float)
+        return result
+    grouped = df.groupby("symbol")["close"]
+    result[f"sortino_ratio_{window}"] = grouped.transform(
+        lambda x: sortino_ratio_func(x, window, annualize)
+    )
+    return result
+
+
+def compute_atr_norm(df: pd.DataFrame, window: int = 14) -> pd.DataFrame:
+    """计算ATR标准化"""
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"atr_norm_{window}"] = pd.Series(dtype=float)
+        return result
+    grouped = df.groupby("symbol")
+
+    def _group(g):
+        return atr_norm_func(g["high"], g["low"], g["close"], window)
+
+    result[f"atr_norm_{window}"] = _apply_per_symbol(grouped, _group)
+    return result
+
+
+def compute_rolling_beta(df: pd.DataFrame, window: int = 18) -> pd.DataFrame:
+    """计算High ~ Low的滚动回归斜率(beta)"""
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result["zscore_slope"] = pd.Series(dtype=float)
+        return result
+    grouped = df.groupby("symbol")
+
+    def _group(g):
+        h = g["high"].values.astype(float)
+        l = g["low"].values.astype(float)
+        n = len(h)
+        if n < window:
+            return pd.Series(np.nan, index=g.index, dtype=float)
+        h_win = np.lib.stride_tricks.sliding_window_view(h, window)
+        l_win = np.lib.stride_tricks.sliding_window_view(l, window)
+        sum_x = l_win.sum(axis=1)
+        sum_y = h_win.sum(axis=1)
+        sum_xy = (l_win * h_win).sum(axis=1)
+        sum_xx = (l_win * l_win).sum(axis=1)
+        denom = window * sum_xx - sum_x * sum_x
+        beta = np.where(denom != 0, (window * sum_xy - sum_x * sum_y) / denom, np.nan)
+        result_series = pd.Series(index=g.index, dtype=float)
+        result_series.iloc[window - 1 :] = beta
+        return result_series
+
+    result["zscore_slope"] = _apply_per_symbol(grouped, _group)
+    return result
+
+
+def compute_zscore(df: pd.DataFrame, window: int = 18) -> pd.DataFrame:
+    """计算RSRS Z-Score"""
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result["zscore"] = pd.Series(dtype=float)
+        return result
+    beta_df = compute_rolling_beta(df, window)
+    beta = beta_df["zscore_slope"]
+    beta_mean = _rm(beta, df["symbol"], window, window // 2)
+    beta_std = _rs(beta, df["symbol"], window, window // 2)
+    denom = beta_std.replace(0, np.nan)
+    result["zscore"] = (beta - beta_mean) / denom
+    return result
+
+
+def compute_aroon(df: pd.DataFrame, window: int = 25) -> pd.DataFrame:
+    """计算Aroon指标"""
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"aroon_up_{window}"] = pd.Series(dtype=float)
+        result[f"aroon_down_{window}"] = pd.Series(dtype=float)
+        return result
+    grouped = df.groupby("symbol")
+
+    def _group(g):
+        w = window
+        up = w - g["high"].rolling(w).apply(lambda x: (w - 1) - np.argmax(x), raw=True)
+        down = w - g["low"].rolling(w).apply(lambda x: (w - 1) - np.argmin(x), raw=True)
+        return pd.DataFrame(
+            {
+                f"aroon_up_{w}": up / w * 100,
+                f"aroon_down_{w}": down / w * 100,
+            }
+        )
+
+    aroon_df = _apply_per_symbol(grouped, _group)
+    result[f"aroon_up_{window}"] = aroon_df[f"aroon_up_{window}"].reindex(result.index)
+    result[f"aroon_down_{window}"] = aroon_df[f"aroon_down_{window}"].reindex(
+        result.index
+    )
+    return result
+
+
+def compute_all_technical(
+    df: pd.DataFrame, target_date: pd.Timestamp | None = None, **kwargs
+) -> pd.DataFrame:
+    """计算所有技术指标（批量）
+
+    Args:
+        df: 原始行情数据 [date, symbol, open, high, low, close, volume]
+        target_date: 目标日期，如果为None则取最新日期
+        **kwargs: 兼容历史参数
+
+    Returns:
+        包含所有技术指标的 DataFrame
+    """
+    if df.empty:
+        return pd.DataFrame()
+
+    df = df.copy()
+    df = df.sort_values(["symbol", "date"]).reset_index(drop=True)
+
+    # 检测 date 列是否是整数索引
+    date_is_int = df["date"].dtype in [np.int64, np.int32, np.int_]
+    if date_is_int:
+        # 整数日期不需要转换，保持原样用于滚动计算
+        if target_date is None:
+            target_idx = df["date"].max()
+        else:
+            # target_date 是 Timestamp，需要找到对应的整数索引
+            # 由于整数日期不代表真实日期，我们直接用最大值
+            target_idx = df["date"].max()
+    else:
+        df["date"] = pd.to_datetime(df["date"])
+        if target_date is None:
+            target_idx = None
+        else:
+            target_idx = None
+
+    # 初始化合并结果，避免冗余中间 DataFrame
+    merged = df[["date", "symbol"]].copy()
+
+    # 创建分组对象供后续使用
+    grouped = df.groupby("symbol")
+
+    # MA
+    for w in [5, 10, 20, 60]:
+        merged[f"ma_{w}"] = _rm(df["close"], df["symbol"], w, 1)
+
+    # EMA
+    for w in [5, 10, 20]:
+        merged[f"ema_{w}"] = _rewm(df["close"], df["symbol"], w, 1)
+
+    # RSI
+    merged["rsi_14"] = df.groupby("symbol")["close"].transform(lambda x: rsi(x, 14))
+
+    # MACD — 直接解包结果，避免中间 DataFrame
+    def _macd_group(g):
+        dif, dea, macd_vals = macd(g["close"])
+        return pd.DataFrame({"macd_dif": dif, "macd_dea": dea, "macd_hist": macd_vals})
+
+    macd_cols = _apply_per_symbol(grouped, _macd_group)
+    for _col in ["macd_dif", "macd_dea", "macd_hist"]:
+        merged[_col] = macd_cols[_col]
+
+    # Volatility
+    for w in [20, 60]:
+        merged[f"volatility_{w}"] = df.groupby("symbol")["close"].transform(
+            lambda x: vol_func(x, w)
+        )
+
+    # Momentum
+    for w in [5, 10, 20, 60]:
+        merged[f"momentum_{w}"] = df.groupby("symbol")["close"].transform(
+            lambda x: momentum_func(x, w)
+        )
+
+    # Vol ratio
+    grouped_vol = df.groupby("symbol")["volume"]
+    vol_short = grouped_vol.transform(lambda x: x.rolling(5).mean())
+    vol_long = grouped_vol.transform(lambda x: x.rolling(20).mean())
+    merged["vol_ratio_5_20"] = vol_short / vol_long
+
+    # Bollinger
+    def _boll_group(g):
+        upper, mid, lower = boll(g["close"], 20, 2.0)
+        return pd.DataFrame(
+            {
+                "boll_up": upper / g["close"],
+                "boll": mid,
+                "boll_down": lower / g["close"],
+                "boll_width": (upper - lower) / g["close"],
+            }
+        )
+
+    boll_df = _apply_per_symbol(grouped, _boll_group)
+    merged["boll_up"] = boll_df["boll_up"]
+    merged["boll"] = boll_df["boll"]
+    merged["boll_down"] = boll_df["boll_down"]
+    merged["boll_width"] = boll_df["boll_width"]
+
+    # ADX
+    def _adx_group(g):
+        adx_val, plus_di_val, minus_di_val = adx(g["high"], g["low"], g["close"], 14)
+        return pd.DataFrame(
+            {"adx_14": adx_val, "plus_di_14": plus_di_val, "minus_di_14": minus_di_val}
+        )
+
+    adx_df = _apply_per_symbol(grouped, _adx_group)
+    merged["adx_14"] = adx_df["adx_14"]
+    merged["plus_di_14"] = adx_df["plus_di_14"]
+    merged["minus_di_14"] = adx_df["minus_di_14"]
+
+    # CCI
+    def _cci_group(g):
+        return cci(g["high"], g["low"], g["close"], 14)
+
+    merged["cci_14"] = _apply_per_symbol(grouped, _cci_group)
+
+    # OBV
+    def _obv_group(g):
+        return obv(g["close"], g["volume"])
+
+    merged["obv"] = _apply_per_symbol(grouped, _obv_group)
+
+    # Bias
+    for w in [5, 10, 20]:
+        merged[f"bias_{w}"] = df.groupby("symbol")["close"].transform(
+            lambda x: bias(x, w)
+        )
+
+    # HHV / LLV
+    for w in [20, 60]:
+        merged[f"hhv_{w}"] = df.groupby("symbol")["close"].transform(
+            lambda x: highest(x, w)
+        )
+        merged[f"llv_{w}"] = df.groupby("symbol")["close"].transform(
+            lambda x: lowest(x, w)
+        )
+
+    # 过滤到目标日期：使用每个 symbol 自己的最新日期，避免不同 row counts 时丢失数据
+    if date_is_int:
+        merged = merged.sort_values(["symbol", "date"]).groupby("symbol").tail(1)
+    elif target_date is not None:
+        merged = merged[merged["date"] == pd.Timestamp(target_date)]
+    else:
+        merged = merged.sort_values(["symbol", "date"]).groupby("symbol").tail(1)
+
+    return merged
+
+
+def compute_body_ratio(df: pd.DataFrame) -> pd.DataFrame:
+    """K线实体占比"""
+    from ..indicators.indicators import body_ratio
+
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result["body_ratio"] = pd.Series(dtype=float)
+        return result
+    result["body_ratio"] = body_ratio(df["open"], df["close"], df["high"], df["low"])
+    return result
+
+
+def compute_upper_shadow_ratio(df: pd.DataFrame) -> pd.DataFrame:
+    """上影线占比"""
+    from ..indicators.indicators import upper_shadow_ratio
+
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result["upper_shadow_ratio"] = pd.Series(dtype=float)
+        return result
+    result["upper_shadow_ratio"] = upper_shadow_ratio(
+        df["high"], df["open"], df["close"], df["low"]
+    )
+    return result
+
+
+def compute_lower_shadow_ratio(df: pd.DataFrame) -> pd.DataFrame:
+    """下影线占比"""
+    from ..indicators.indicators import lower_shadow_ratio
+
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result["lower_shadow_ratio"] = pd.Series(dtype=float)
+        return result
+    result["lower_shadow_ratio"] = lower_shadow_ratio(
+        df["low"], df["open"], df["close"], df["high"]
+    )
+    return result
+
+
+def compute_close_location(df: pd.DataFrame) -> pd.DataFrame:
+    """收盘价位置"""
+    from ..indicators.indicators import close_location_value
+
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result["close_location_value"] = pd.Series(dtype=float)
+        return result
+    result["close_location_value"] = close_location_value(
+        df["high"], df["low"], df["close"]
+    )
+    return result
+
+
+def compute_high_low_ratio(df: pd.DataFrame) -> pd.DataFrame:
+    """高低价比"""
+    from ..indicators.indicators import high_low_ratio
+
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result["high_low_ratio"] = pd.Series(dtype=float)
+        return result
+    result["high_low_ratio"] = high_low_ratio(df["high"], df["low"])
+    return result
+
+
+def compute_close_open_ratio(df: pd.DataFrame) -> pd.DataFrame:
+    """收开比"""
+    from ..indicators.indicators import close_open_ratio
+
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result["close_open_ratio"] = pd.Series(dtype=float)
+        return result
+    result["close_open_ratio"] = close_open_ratio(df["close"], df["open"])
+    return result
+
+
+def compute_percentile_rank(
+    df: pd.DataFrame, window: int = 20, price_col: str = "close"
+) -> pd.DataFrame:
+    """价格百分位"""
+    from ..indicators.indicators import percentile_rank
+
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"percentile_{window}"] = pd.Series(dtype=float)
+        return result
+    result[f"percentile_{window}"] = df.groupby("symbol")[price_col].transform(
+        lambda x: percentile_rank(x, window)
+    )
+    return result
+
+
+def compute_distance_to_high(
+    df: pd.DataFrame, window: int = 20, price_col: str = "close"
+) -> pd.DataFrame:
+    """距高点距离"""
+    from ..indicators.indicators import distance_to_high
+
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"distance_to_high_{window}"] = pd.Series(dtype=float)
+        return result
+    result[f"distance_to_high_{window}"] = df.groupby("symbol")[price_col].transform(
+        lambda x: distance_to_high(x, window)
+    )
+    return result
+
+
+def compute_distance_to_low(
+    df: pd.DataFrame, window: int = 20, price_col: str = "close"
+) -> pd.DataFrame:
+    """距低点距离"""
+    from ..indicators.indicators import distance_to_low
+
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"distance_to_low_{window}"] = pd.Series(dtype=float)
+        return result
+    result[f"distance_to_low_{window}"] = df.groupby("symbol")[price_col].transform(
+        lambda x: distance_to_low(x, window)
+    )
+    return result
+
+
+def compute_breakout_strength(
+    df: pd.DataFrame, window: int = 20, price_col: str = "close"
+) -> pd.DataFrame:
+    """突破强度"""
+    from ..indicators.indicators import breakout_strength
+
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"breakout_strength_{window}"] = pd.Series(dtype=float)
+        return result
+    result[f"breakout_strength_{window}"] = df.groupby("symbol")[price_col].transform(
+        lambda x: breakout_strength(x, window)
+    )
+    return result
+
+
+def compute_max_drawdown(
+    df: pd.DataFrame, window: int = 20, price_col: str = "close"
+) -> pd.DataFrame:
+    """最大回撤"""
+    from ..indicators.indicators import max_drawdown
+
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"max_drawdown_{window}"] = pd.Series(dtype=float)
+        return result
+    result[f"max_drawdown_{window}"] = df.groupby("symbol")[price_col].transform(
+        lambda x: max_drawdown(x, window)
+    )
+    return result
+
+
+def compute_volume_zscore(
+    df: pd.DataFrame, window: int = 20, vol_col: str = "volume"
+) -> pd.DataFrame:
+    """成交量Z-Score"""
+    from ..indicators.indicators import volume_zscore
+
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"volume_zscore_{window}"] = pd.Series(dtype=float)
+        return result
+    result[f"volume_zscore_{window}"] = df.groupby("symbol")[vol_col].transform(
+        lambda x: volume_zscore(x, window)
+    )
+    return result
+
+
+def compute_volume_ma_ratio(
+    df: pd.DataFrame, window: int = 20, vol_col: str = "volume"
+) -> pd.DataFrame:
+    """量比(volume/MA)"""
+    from ..indicators.indicators import volume_ma_ratio
+
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result["volume_ma_ratio"] = pd.Series(dtype=float)
+        return result
+    result["volume_ma_ratio"] = df.groupby("symbol")[vol_col].transform(
+        lambda x: volume_ma_ratio(x, window)
+    )
+    return result
+
+
+def compute_log_return(
+    df: pd.DataFrame, window: int = 1, price_col: str = "close"
+) -> pd.DataFrame:
+    """对数收益率"""
+    from ..indicators.indicators import log_return
+
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"log_return_{window}"] = pd.Series(dtype=float)
+        return result
+    result[f"log_return_{window}"] = df.groupby("symbol")[price_col].transform(
+        lambda x: log_return(x, window)
+    )
+    return result
+
+
+def compute_price_change(
+    df: pd.DataFrame, window: int = 1, price_col: str = "close"
+) -> pd.DataFrame:
+    """价格变化"""
+    from ..indicators.indicators import price_change
+
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"price_change_{window}"] = pd.Series(dtype=float)
+        return result
+    result[f"price_change_{window}"] = df.groupby("symbol")[price_col].transform(
+        lambda x: price_change(x, window)
+    )
+    return result
+
+
+def compute_reversal(
+    df: pd.DataFrame, window: int = 10, price_col: str = "close"
+) -> pd.DataFrame:
+    """反转因子"""
+    from ..indicators.indicators import reversal
+
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"reversal_{window}"] = pd.Series(dtype=float)
+        return result
+    result[f"reversal_{window}"] = df.groupby("symbol")[price_col].transform(
+        lambda x: reversal(x, window)
+    )
+    return result
+
+
+def compute_momentum_acceleration(
+    df: pd.DataFrame, price_col: str = "close"
+) -> pd.DataFrame:
+    """动量加速度"""
+    from ..indicators.indicators import momentum_acceleration
+
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result["momentum_acceleration"] = pd.Series(dtype=float)
+        return result
+    result["momentum_acceleration"] = df.groupby("symbol")[price_col].transform(
+        lambda x: momentum_acceleration(x)
+    )
+    return result
+
+
+def compute_price_momentum_strength(
+    df: pd.DataFrame, window: int = 20, price_col: str = "close"
+) -> pd.DataFrame:
+    """动量强度"""
+    from ..indicators.indicators import price_momentum_strength
+
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"price_momentum_strength_{window}"] = pd.Series(dtype=float)
+        return result
+    result[f"price_momentum_strength_{window}"] = df.groupby("symbol")[
+        price_col
+    ].transform(lambda x: price_momentum_strength(x, window))
+    return result
+
+
+def compute_ema_cross(
+    df: pd.DataFrame, fast: int = 12, slow: int = 26, price_col: str = "close"
+) -> pd.DataFrame:
+    """EMA交叉比"""
+    from ..indicators.indicators import ema_cross
+
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"emac_{fast}"] = pd.Series(dtype=float)
+        return result
+    result[f"emac_{fast}"] = df.groupby("symbol")[price_col].transform(
+        lambda x: ema_cross(x, fast, slow)
+    )
+    return result
+
+
+def compute_macd_cross(df: pd.DataFrame, price_col: str = "close") -> pd.DataFrame:
+    """MACD交叉比"""
+    from ..indicators.indicators import macd_cross
+
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result["macdc"] = pd.Series(dtype=float)
+        return result
+    result["macdc"] = df.groupby("symbol")[price_col].transform(lambda x: macd_cross(x))
+    return result
+
+
+def compute_volatility_ext(df, window=20, annualize=True):
+    """Extended volatility (wrapper for non-standard windows like 120, 250)"""
+    from ..indicators.indicators import volatility
+
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"volatility_{window}"] = pd.Series(dtype=float)
+        return result
+    result[f"volatility_{window}"] = df.groupby("symbol")["close"].transform(
+        lambda x: volatility(x, window, annualize)
+    )
+    return result
+
+
+# ===== Candlestick Group =====
+def compute_candlestick(df):
+    from ..indicators.indicators import (
+        body_ratio,
+        close_location_value,
+        close_open_ratio,
+        high_low_ratio,
+        lower_shadow_ratio,
+        upper_shadow_ratio,
+    )
+
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        for col in [
+            "body_ratio",
+            "upper_shadow_ratio",
+            "lower_shadow_ratio",
+            "close_location_value",
+            "high_low_ratio",
+            "close_open_ratio",
+        ]:
+            result[col] = pd.Series(dtype=float)
+        return result
+    result["body_ratio"] = body_ratio(df["open"], df["close"], df["high"], df["low"])
+    result["upper_shadow_ratio"] = upper_shadow_ratio(
+        df["high"], df["open"], df["close"], df["low"]
+    )
+    result["lower_shadow_ratio"] = lower_shadow_ratio(
+        df["low"], df["open"], df["close"], df["high"]
+    )
+    result["close_location_value"] = close_location_value(
+        df["high"], df["low"], df["close"]
+    )
+    result["high_low_ratio"] = high_low_ratio(df["high"], df["low"])
+    result["close_open_ratio"] = close_open_ratio(df["close"], df["open"])
+    return result
+
+
+# ===== Price Position Group =====
+def compute_percentile(df, window=20):
+    from ..indicators.indicators import percentile_rank
+
+    result = df[["date", "symbol"]].copy()
+    if df.empty:
+        result[f"percentile_{window}"] = pd.Series(dtype=float)
+        return result
+    result[f"percentile_{window}"] = df.groupby("symbol")["close"].transform(
+        lambda x: percentile_rank(x, window)
+    )
+    return result

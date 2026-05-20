@@ -27,7 +27,7 @@ import pandas as pd
 from . import config as _cfg
 from .batch_engine import compute_batch_factors
 from .config import classify_factors
-from .duckdb_parquet import query_distinct_symbols, query_long_ohlcv
+from .duckdb_parquet import get_shared_connection, query_distinct_symbols, query_long_ohlcv
 from .data_normalize import normalize_ohlcv, normalize_output, resolve_trading_dates
 from .types import BatchConfig, BatchResult
 
@@ -105,6 +105,20 @@ def _run_impl(
 
     data_dir = str(config.data_dir or _cfg.DEFAULT_DATA_DIR)
     output_dir = str(config.output_dir or _cfg.DEFAULT_OUTPUT_DIR)
+
+    from ..data.abstract_data_source import DataSourceContext
+    from ..data.session_cache import SessionDataSource
+    from ..data.storage import StorageDataSource
+
+    current_ds = DataSourceContext.get_data_source()
+    if current_ds is not None and not isinstance(current_ds, SessionDataSource):
+        DataSourceContext.set_data_source(
+            SessionDataSource(
+                StorageDataSource(),
+                list(config.symbols),
+                end_date=config.end_date,
+            )
+        )
 
     # 交易日
     dates = resolve_trading_dates(data_dir, config.start_date, config.end_date)
@@ -235,10 +249,12 @@ def _run_impl(
 
     # ── Phase 1: 路径 A — 向量化因子 ──
     t1 = time.time()
-    if batch_factors:
+    if batch_factors and not config.skip_batch:
         _phase1_batch(
             config, batch_factors, dates, result, data_dir, output_dir, processed_dates
         )
+    elif batch_factors and config.skip_batch:
+        logger.info("Phase 1 skipped (skip_batch=True)")
     phase1_elapsed = time.time() - t1
     result.phase_timings["phase1_batch"] = phase1_elapsed
     logger.info("Phase 1 done: %.1fs", phase1_elapsed)
@@ -350,17 +366,13 @@ def _filter_valid_symbols(symbols: list[str], data_dir: str) -> list[str]:
     if not parquet_files:
         return symbols  # 无法验证时放行
 
-    import duckdb
-
-    con = duckdb.connect(":memory:")
+    con = get_shared_connection()
     try:
         found = query_distinct_symbols(con, data_dir + "/**/data.parquet", symbols)
         valid = {str(s) for s in found}
         return [s for s in symbols if s in valid]
     except API_EXCEPTIONS:
         return symbols
-    finally:
-        con.close()
 
 
 def _resolve_trading_day(date: str) -> str:
@@ -939,21 +951,16 @@ def _load_ohlcv(
         logger.warning("No parquet files found in %s", data_dir)
         return pd.DataFrame()
 
-    import duckdb
-
-    con = duckdb.connect(":memory:")
-    try:
-        return query_long_ohlcv(
-            con,
-            data_dir + "/*/data.parquet",
-            list(symbols),
-            start,
-            end,
-            adjust=adjust,
-            include_amount=True,
-        )
-    finally:
-        con.close()
+    con = get_shared_connection()
+    return query_long_ohlcv(
+        con,
+        data_dir + "/*/data.parquet",
+        list(symbols),
+        start,
+        end,
+        adjust=adjust,
+        include_amount=True,
+    )
 
 
 def _compute_one_stock_phase2b_worker(
@@ -1074,8 +1081,6 @@ def _phase2B_by_stock(
     import tempfile
     from pathlib import Path
 
-    import duckdb
-
     all_factors = tuple(dict.fromkeys(f for fg in file_groups.values() for f in fg))
     temp_dir = Path(tempfile.mkdtemp(prefix="phase2b_stock_"))
     data_dir = str(config.data_dir or _cfg.DEFAULT_DATA_DIR)
@@ -1111,40 +1116,37 @@ def _phase2B_by_stock(
             return
 
         globs = str(temp_dir / "*.parquet")
-        con = duckdb.connect(":memory:")
+        con = get_shared_connection()
         try:
-            try:
-                con.execute(
-                    f"""
-                    CREATE OR REPLACE TABLE all_phase2b AS
-                    SELECT *,
-                      strftime(cast(date AS TIMESTAMP), '%Y-%m-%d') AS date_str
-                    FROM read_parquet({globs!r}, union_by_name=true)
-                    """
-                )
-            except API_EXCEPTIONS as e:
-                logger.warning("Phase2B: merge read_parquet failed: %s", e)
-            else:
-                for date in dates:
-                    full = con.execute(
-                        "SELECT * FROM all_phase2b WHERE date_str = ?",
-                        [date],
-                    ).df()
-                    if full.empty:
+            con.execute(
+                f"""
+                CREATE OR REPLACE TABLE all_phase2b AS
+                SELECT *,
+                  strftime(cast(date AS TIMESTAMP), '%Y-%m-%d') AS date_str
+                FROM read_parquet({globs!r}, union_by_name=true)
+                """
+            )
+        except API_EXCEPTIONS as e:
+            logger.warning("Phase2B: merge read_parquet failed: %s", e)
+        else:
+            for date in dates:
+                full = con.execute(
+                    "SELECT * FROM all_phase2b WHERE date_str = ?",
+                    [date],
+                ).df()
+                if full.empty:
+                    continue
+                for fg_name, fg_list in file_groups.items():
+                    use = ["date", "symbol"] + [
+                        c for c in fg_list if c in full.columns
+                    ]
+                    if len(use) <= 2:
                         continue
-                    for fg_name, fg_list in file_groups.items():
-                        use = ["date", "symbol"] + [
-                            c for c in fg_list if c in full.columns
-                        ]
-                        if len(use) <= 2:
-                            continue
-                        sub = full[use]
-                        _write_factors(
-                            sub, date, fg_name, config.force, result, output_dir
-                        )
-                    processed_dates.add(date)
-        finally:
-            con.close()
+                    sub = full[use]
+                    _write_factors(
+                        sub, date, fg_name, config.force, result, output_dir
+                    )
+                processed_dates.add(date)
     finally:
         shutil.rmtree(temp_dir, ignore_errors=True)
 
@@ -1269,7 +1271,7 @@ def _submit_normal(
                     msg = "No DataSourceContext for Phase 2"
                     raise RuntimeError(msg)
                 with phase2_cache_scope(
-                    list(config.symbols),
+                    [s.lower() for s in config.symbols],
                     date,
                     ds,
                     adjust=config.adjust or "qfq",
@@ -1649,75 +1651,70 @@ def _compute_size_derived_factors(
 ) -> None:
     """计算 size 衍生因子：cube_of_size, non_linear_size。
 
-    对每个日期：
-    1. 取所有 symbol 的 market_cap（流通市值）
-    2. z = zscore(ln(market_cap))
-    3. cube_of_size = OLS(z^3 ~ z + intercept) 的残差（正交化）
-    4. non_linear_size = z^3 - 0.5 * z (Barra 公式)
+    使用 PanelStore 批量加载 valuation 数据，消除 N×M 循环。
     """
     try:
-        from ..data.abstract_data_source import DataSourceContext
+        from .panel_store import PanelStore
     except ImportError:
-        logger.debug("DataSourceContext not available, skipping size derived factors")
+        logger.debug("PanelStore not available, skipping size derived factors")
         return
 
-    ds = DataSourceContext.get_data_source()
-    if ds is None:
-        logger.debug("No data source, skipping size derived factors")
+    try:
+        panel = PanelStore(
+            symbols=config.symbols,
+            start=dates[0] if dates else config.start_date,
+            end=dates[-1] if dates else config.end_date,
+            fields={"valuation"},
+        )
+    except Exception:
+        logger.debug("PanelStore init failed for Phase 3b", exc_info=True)
         return
+
+    if panel.valuation.empty:
+        logger.debug("No valuation data for Phase 3b")
+        return
+
+    df = panel.valuation.reset_index()
+    mc_col = "market_cap" if "market_cap" in df.columns else "circulating_market_cap"
+    if mc_col not in df.columns:
+        logger.debug("No market_cap data for Phase 3b")
+        return
+
+    df = df[["date", "symbol", mc_col]].dropna()
+    if df.empty:
+        return
+
+    df[mc_col] = pd.to_numeric(df[mc_col], errors="coerce")
+    df = df[df[mc_col] > 0]
 
     for i, date in enumerate(dates):
         t_date = time.time()
         try:
-            mc_values: dict[str, float] = {}
-            for symbol in config.symbols:
-                try:
-                    val = ds.get_valuation(symbol, end_date=date)
-                    if val is not None and not val.empty:
-                        row = val.iloc[-1]
-                        mc = row.get("market_cap") or row.get("circulating_market_cap")
-                        if mc is not None and mc > 0:
-                            mc_values[symbol] = float(mc)
-                except API_EXCEPTIONS:
-                    continue
-
-            if len(mc_values) < 5:
+            day = df[df["date"] == pd.Timestamp(date)].copy()
+            if len(day) < 5:
                 logger.info(
                     "Phase 3b: %s skipped (%d symbols, %.1fs) [%d/%d]",
-                    date,
-                    len(mc_values),
-                    time.time() - t_date,
-                    i + 1,
-                    len(dates),
+                    date, len(day), time.time() - t_date, i + 1, len(dates),
                 )
                 continue
 
-            symbols_list = list(mc_values.keys())
-            ln_mc = np.log(np.array([mc_values[s] for s in symbols_list]))
+            ln_mc = np.log(day[mc_col].values.astype(np.float64))
             z = (ln_mc - ln_mc.mean()) / (ln_mc.std() + 1e-12)
             z3 = z**3
 
-            # OLS 正交化: z^3 = beta * z + residual
             z_design = np.column_stack([np.ones_like(z), z])
             beta, _, _, _ = np.linalg.lstsq(z_design, z3, rcond=None)
             residual = z3 - z_design @ beta
-
-            # non_linear_size: Barra 公式 = z^3 - 0.5 * z
             non_linear = z3 - 0.5 * z
 
-            rows = []
-            for j, s in enumerate(symbols_list):
-                rows.append(
-                    {
-                        "date": date,
-                        "symbol": s,
-                        "cube_of_size": float(residual[j]),
-                        "non_linear_size": float(non_linear[j]),
-                    }
-                )
-            df = pd.DataFrame(rows)
+            out = pd.DataFrame({
+                "date": date,
+                "symbol": day["symbol"].values,
+                "cube_of_size": residual.astype(np.float32),
+                "non_linear_size": non_linear.astype(np.float32),
+            })
             _write_factors(
-                df, date, "factors", force=False, result=result, output_dir=output_dir
+                out, date, "factors", force=False, result=result, output_dir=output_dir
             )
             logger.info(
                 "Phase 3b: %s done (%d symbols, %.1fs) [%d/%d]",

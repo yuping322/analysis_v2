@@ -27,7 +27,7 @@ import pandas as pd
 from analysis_v2.core.config import FACTOR_FALLBACK_COUNT
 from analysis_v2.core.utils import safe_divide
 
-from .base import FactorBase, FactorRegistry
+from .base import Factor, FactorBase, FactorRegistry
 
 
 def _validate_valuation_data(df: pd.DataFrame, symbol: str) -> dict:
@@ -136,7 +136,7 @@ def _clean_valuation_data(df: pd.DataFrame) -> pd.DataFrame:
 
 
 @FactorRegistry.register("market_cap", aliases=["market_cap", "MCAP", "总市值"])
-class MarketCapFactor(FactorBase):
+class MarketCapFactor(Factor):
     name = "market_cap"
     category = "valuation"
     description = "总市值（亿元）"
@@ -148,51 +148,10 @@ class MarketCapFactor(FactorBase):
         "缺失处理：缺失时通过 _clean_valuation_data 置为 NaN，空数据返回空 Series\n"
         "使用场景/局限：常用于市值分层、风格划分；受股价波动影响，且含非流通部分\n"
     )
+    inputs = {"market_cap": ("valuation", "market_cap", "")}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        df = self.data_source.get_valuation(symbol, end_date=end_date)
-        if df.empty:
-            return pd.Series(dtype=float)
-
-        _validate_valuation_data(df, symbol)
-        df = _clean_valuation_data(df)
-
-        if "market_cap" not in df.columns:
-            return pd.Series(dtype=float)
-
-        series = df["market_cap"].astype(float)
-        if end_date:
-            series = series[series.index <= pd.Timestamp(end_date)]
-
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            series = series.tail(count)
-
-        return series
-
-    def compute_batch(
-        self,
-        symbols: list[str],
-        end_date: str | None = None,
-        serial: bool = False,
-        **kwargs,
-    ) -> pd.DataFrame:
-        all_val = self.data_source.get_valuation(symbols, end_date=end_date)
-        result = {}
-        for sym in symbols:
-            df = all_val.get(sym)
-            if df is None or df.empty or "market_cap" not in df.columns:
-                continue
-            result[sym] = df["market_cap"].astype(float)
-        if not result:
-            return pd.DataFrame()
-        out = pd.DataFrame(result)
-        if end_date:
-            out = out[out.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            out = out.tail(count)
-        return out
+    def evaluate(self, ctx):
+        return np.asarray(ctx["market_cap"], dtype=np.float32)
 
 
 @FactorRegistry.register(

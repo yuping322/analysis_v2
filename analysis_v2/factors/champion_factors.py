@@ -28,6 +28,7 @@ from .compound import (
     register_missing_dependency,
     resolve_dependencies,
 )
+from analysis_v2.data._error import API_EXCEPTIONS, _MUST_RERAISE
 
 logger = logging.getLogger(__name__)
 
@@ -59,8 +60,8 @@ def sync_champions_to_factors(champions_path: str | None = None) -> int:
 
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except Exception as exc:
-        logger.error("Failed to read champion registry %s: %s", path, exc)
+    except API_EXCEPTIONS as exc:
+        logger.exception("Failed to read champion registry %s: %s", path, exc)
         return 0
 
     champions = data.get("champions", [])
@@ -109,8 +110,8 @@ def sync_champions_to_factors(champions_path: str | None = None) -> int:
                 deps,
             )
             registered += 1
-        except Exception as exc:
-            logger.error(
+        except API_EXCEPTIONS as exc:
+            logger.exception(
                 "Failed to register champion factor '%s' (%s): %s",
                 name,
                 expression,
@@ -134,7 +135,7 @@ def unregister_champion_factors() -> int:
             if name.lower() in FactorRegistry._FactorRegistry__aliases:
                 FactorRegistry._FactorRegistry__aliases.pop(name.lower(), None)
             count += 1
-        except Exception:
+        except API_EXCEPTIONS:
             pass
     if count:
         logger.info("Unregistered %d champion factors", count)

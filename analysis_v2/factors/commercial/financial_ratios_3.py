@@ -11,8 +11,13 @@ from __future__ import annotations
 import pandas as pd
 
 from analysis_v2.core.utils import safe_divide
-from analysis_v2.factors.base import FactorBase, FactorRegistry
+from analysis_v2.factors.base import Factor, FactorRegistry
 from analysis_v2.factors.commercial._commercial_utils import _apply_filter, _col
+
+def _eval_fallback(self, ctx):
+    """默认 evaluate。"""
+    from ..compute_fallback_factor import _evaluate_via_compute
+    return _evaluate_via_compute(self, ctx)
 
 
 def _geomean_8y(series: pd.Series) -> pd.Series:
@@ -36,7 +41,8 @@ def _rolling_std(series: pd.Series, periods: int = 8) -> pd.Series:
 #     DEGM = (gross_margin_t - gross_margin_{t-4}) / |gross_margin_{t-4}|
 # ============================================================================
 @FactorRegistry.register("DEGM", aliases=["degm", "毛利率增长率"])
-class DEGMFactor(FactorBase):
+class DEGMFactor(Factor):
+    evaluate = _eval_fallback
     name = "DEGM"
     category = "quality"
     description = "毛利率增长率: (gm_t - gm_{t-4}) / |gm_{t-4}|"
@@ -65,7 +71,8 @@ class DEGMFactor(FactorBase):
 
 
 @FactorRegistry.register("DEGM_8y", aliases=["degm_8y", "8年复合毛利率增长"])
-class DEGM8YFactor(FactorBase):
+class DEGM8YFactor(Factor):
+    evaluate = _eval_fallback
     name = "DEGM_8y"
     category = "quality"
     description = "(1 + DEGM)^(1/8) - 1: 8年复合毛利率增长率"
@@ -111,7 +118,8 @@ class DEGM8YFactor(FactorBase):
 #  2. roe_ttm_8y — 8年几何平均ROE
 # ============================================================================
 @FactorRegistry.register("roe_ttm_8y", aliases=["roe_ttm_8y", "8年滚动ROE"])
-class RoeTTM8YFactor(FactorBase):
+class RoeTTM8YFactor(Factor):
+    evaluate = _eval_fallback
     name = "roe_ttm_8y"
     category = "financial"
     description = "ROE TTM 8年几何平均值"
@@ -152,7 +160,8 @@ class RoeTTM8YFactor(FactorBase):
 #  3. roa_ttm_8y — 8年几何平均ROA
 # ============================================================================
 @FactorRegistry.register("roa_ttm_8y", aliases=["roa_ttm_8y", "8年滚动ROA"])
-class RoaTTM8YFactor(FactorBase):
+class RoaTTM8YFactor(Factor):
+    evaluate = _eval_fallback
     name = "roa_ttm_8y"
     category = "financial"
     description = "ROA TTM 8年几何平均值"
@@ -195,7 +204,8 @@ class RoaTTM8YFactor(FactorBase):
 @FactorRegistry.register(
     "margin_stability", aliases=["margin_stability", "毛利率标准差"]
 )
-class MarginStabilityFactor(FactorBase):
+class MarginStabilityFactor(Factor):
+    evaluate = _eval_fallback
     name = "margin_stability"
     category = "financial"
     description = "毛利率近N期标准差 (默认8期)，衡量盈利稳定性"

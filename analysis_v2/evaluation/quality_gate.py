@@ -110,7 +110,7 @@ def quantile_turnover(
     new_names = pd.Series(
         [
             a - b if isinstance(a, set) and isinstance(b, set) else set()
-            for a, b in zip(quant_names, name_shifted, strict=False)
+            for a, b in zip(quant_names, name_shifted):
         ],
         index=quant_names.index,
     ).dropna()

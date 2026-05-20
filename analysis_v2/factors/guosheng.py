@@ -33,11 +33,32 @@ import pandas as pd
 from sklearn.linear_model import LinearRegression
 
 from analysis_v2.core.utils import calc_ttm, safe_divide
-from analysis_v2.factors.base import FactorBase, FactorRegistry
+from analysis_v2.factor_batch._group_rolling import (
+    pct_change,
+    rolling_max,
+    rolling_mean,
+    rolling_min,
+    rolling_std,
+    shift,
+)
+from analysis_v2.factors.base import Factor, FactorBase, FactorRegistry
+from analysis_v2.factors.financial_cube_bases import (
+    FinancialCubePanelYieldFactor,
+    FinancialCubePanelYoYFactor,
+    FinancialCubePassthroughPerShareFactor,
+    FinancialCubeTTMOverBalanceFactor,
+    FinancialCubeTTMOverTTMFactor,
+    FinancialCubeYoYGrowthFactor,
+)
+from analysis_v2.factors.financial_panel_utils import (
+    ttm_aligned_to_panel,
+)
 
 if TYPE_CHECKING:
     import statsmodels.api as sm  # noqa: F401
     from statsmodels import regression  # noqa: F401
+
+    from analysis_v2.factors.context import DataContext
 
 logger = logging.getLogger(__name__)
 
@@ -177,29 +198,14 @@ class _ProxyFactor(FactorBase):
     aliases=["流动比率"],
     category="guosheng",
 )
-class _CurrentRatioFactor(FactorBase):
+class _CurrentRatioFactor(FinancialCubePanelYieldFactor):
     """流动资产 / 流动负债（guosheng 杠杆因子）"""
 
+    _num_field = "total_current_assets"
+    _den_field = "total_current_liabilities"
     name = "current_ratio"
     category = "guosheng"
     description = "流动资产 / 流动负债（guosheng 杠杆因子）"
-
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-        if balance.empty:
-            return pd.Series(dtype=float)
-
-        ca = _col(balance, ["current_assets", "流动资产合计", "流动资产"])
-        cl = _col(balance, ["current_liabilities", "流动负债合计", "流动负债"])
-        if ca is None or cl is None:
-            return pd.Series(dtype=float)
-
-        ratio = _safe_ratio(ca, cl)
-        if ratio is None:
-            return pd.Series(dtype=float)
-        return _apply_filter(ratio, end_date, **kwargs)
 
 
 @FactorRegistry.register(
@@ -370,49 +376,20 @@ class _RoicProxy(_ProxyFactor):
 
 
 @FactorRegistry.register("clo_5d_60d", aliases=["clo_5d_60d"], category="guosheng")
-class _Clo5d60dFactor(FactorBase):
+class _Clo5d60dFactor(Factor):
     """5 日均价 / 60 日均价"""
 
+    inputs = {"close": ("ohlcv", "close", "qfq")}
     name = "clo_5d_60d"
     category = "guosheng"
     description = "5 日均价 / 60 日均价"
 
-    def compute(self, symbol, end_date=None, **kwargs):
-        count = kwargs.get("count")
-        need_count = (count + 60 if count else 120) + 10
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=need_count, adjust="qfq"
-        )
-        if df.empty or "close" not in df.columns:
-            return pd.Series(dtype=float)
-        close = df["close"].astype(float)
-        result = close.rolling(5).mean() / close.rolling(60).mean()
-        if count is not None and count > 0:
-            result = result.tail(count)
-        return result
-
-    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
-        count = kwargs.get("count")
-        need_count = (count + 60 if count else 120) + 10
-        all_daily = self.data_source.get_stock_daily(
-            symbols,
-            end_date=end_date,
-            count=need_count,
-            adjust="qfq",
-        )
-        close_list = []
-        for sym in symbols:
-            df = all_daily.get(sym)
-            if df is None or df.empty or "close" not in df.columns:
-                continue
-            close_list.append(df["close"].astype(float).rename(sym))
-        if not close_list:
-            return pd.DataFrame()
-        close_df = pd.concat(close_list, axis=1, join="outer")
-        result = close_df.rolling(5).mean() / close_df.rolling(60).mean()
-        if count and count > 0:
-            result = result.tail(count)
-        return result
+    def evaluate(self, ctx):
+        close = ctx.close
+        grp = ctx.group_labels
+        ma5 = rolling_mean(close, grp, 5)
+        ma60 = rolling_mean(close, grp, 60)
+        return ma5 / ma60
 
 
 @FactorRegistry.register(
@@ -420,102 +397,41 @@ class _Clo5d60dFactor(FactorBase):
     aliases=["close_max_div_min_1m"],
     category="guosheng",
 )
-class _CloseMaxDivMin1mFactor(FactorBase):
+class _CloseMaxDivMin1mFactor(Factor):
     """20 日最高价 / 20 日最低价"""
 
+    inputs = {
+        "high": ("ohlcv", "high", "qfq"),
+        "low": ("ohlcv", "low", "qfq"),
+    }
     name = "close_max_div_min_1m"
     category = "guosheng"
     description = "20 日最高价 / 20 日最低价"
 
-    def compute(self, symbol, end_date=None, **kwargs):
-        count = kwargs.get("count")
-        need_count = (count + 20 if count else 120) + 10
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=need_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        if "high" not in df.columns or "low" not in df.columns:
-            return pd.Series(dtype=float)
-        high = df["high"].astype(float)
-        low = df["low"].astype(float)
-        result = high.rolling(20).max() / low.rolling(20).min()
-        if count is not None and count > 0:
-            result = result.tail(count)
-        return result
-
-    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
-        count = kwargs.get("count")
-        need_count = (count + 20 if count else 120) + 10
-        all_daily = self.data_source.get_stock_daily(
-            symbols,
-            end_date=end_date,
-            count=need_count,
-            adjust="qfq",
-        )
-        high_list, low_list = [], []
-        for sym in symbols:
-            df = all_daily.get(sym)
-            if df is None or df.empty:
-                continue
-            if "high" not in df.columns or "low" not in df.columns:
-                continue
-            high_list.append(df["high"].astype(float).rename(sym))
-            low_list.append(df["low"].astype(float).rename(sym))
-        if not high_list:
-            return pd.DataFrame()
-        high_df = pd.concat(high_list, axis=1, join="outer")
-        low_df = pd.concat(low_list, axis=1, join="outer")
-        result = high_df.rolling(20).max() / low_df.rolling(20).min()
-        if count and count > 0:
-            result = result.tail(count)
-        return result
+    def evaluate(self, ctx):
+        high = ctx.high
+        low = ctx.low
+        grp = ctx.group_labels
+        max20 = rolling_max(high, grp, 20)
+        min20 = rolling_min(low, grp, 20)
+        return max20 / min20
 
 
 @FactorRegistry.register("amt_1m_3m", aliases=["amt_1m_3m"], category="guosheng")
-class _Amt1m3mFactor(FactorBase):
+class _Amt1m3mFactor(Factor):
     """20 日日均成交量 / 60 日日均成交量"""
 
+    inputs = {"volume": ("ohlcv", "volume", "qfq")}
     name = "amt_1m_3m"
     category = "guosheng"
     description = "20 日日均成交量 / 60 日日均成交量"
 
-    def compute(self, symbol, end_date=None, **kwargs):
-        count = kwargs.get("count")
-        need_count = (count + 60 if count else 120) + 10
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=need_count, adjust="qfq"
-        )
-        if df.empty or "volume" not in df.columns:
-            return pd.Series(dtype=float)
-        volume = df["volume"].astype(float)
-        result = volume.rolling(20).mean() / volume.rolling(60).mean()
-        if count is not None and count > 0:
-            result = result.tail(count)
-        return result
-
-    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
-        count = kwargs.get("count")
-        need_count = (count + 60 if count else 120) + 10
-        all_daily = self.data_source.get_stock_daily(
-            symbols,
-            end_date=end_date,
-            count=need_count,
-            adjust="qfq",
-        )
-        vol_list = []
-        for sym in symbols:
-            df = all_daily.get(sym)
-            if df is None or df.empty or "volume" not in df.columns:
-                continue
-            vol_list.append(df["volume"].astype(float).rename(sym))
-        if not vol_list:
-            return pd.DataFrame()
-        volume_df = pd.concat(vol_list, axis=1, join="outer")
-        result = volume_df.rolling(20).mean() / volume_df.rolling(60).mean()
-        if count and count > 0:
-            result = result.tail(count)
-        return result
+    def evaluate(self, ctx):
+        volume = ctx.volume
+        grp = ctx.group_labels
+        ma20 = rolling_mean(volume, grp, 20)
+        ma60 = rolling_mean(volume, grp, 60)
+        return ma20 / ma60
 
 
 @FactorRegistry.register(
@@ -523,49 +439,19 @@ class _Amt1m3mFactor(FactorBase):
     aliases=["ln_volume_mean_1m"],
     category="guosheng",
 )
-class _LnVolumeMean1mFactor(FactorBase):
+class _LnVolumeMean1mFactor(Factor):
     """20 日成交量对数均值"""
 
+    inputs = {"volume": ("ohlcv", "volume", "qfq")}
     name = "ln_volume_mean_1m"
     category = "guosheng"
     description = "20 日成交量对数均值"
 
-    def compute(self, symbol, end_date=None, **kwargs):
-        count = kwargs.get("count")
-        need_count = (count + 20 if count else 120) + 10
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=need_count, adjust="qfq"
-        )
-        if df.empty or "volume" not in df.columns:
-            return pd.Series(dtype=float)
-        volume = df["volume"].astype(float)
-        result = np.log(volume.rolling(20).mean())
-        if count is not None and count > 0:
-            result = result.tail(count)
-        return result
-
-    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
-        count = kwargs.get("count")
-        need_count = (count + 20 if count else 120) + 10
-        all_daily = self.data_source.get_stock_daily(
-            symbols,
-            end_date=end_date,
-            count=need_count,
-            adjust="qfq",
-        )
-        vol_list = []
-        for sym in symbols:
-            df = all_daily.get(sym)
-            if df is None or df.empty or "volume" not in df.columns:
-                continue
-            vol_list.append(df["volume"].astype(float).rename(sym))
-        if not vol_list:
-            return pd.DataFrame()
-        volume_df = pd.concat(vol_list, axis=1, join="outer")
-        result = np.log(volume_df.rolling(20).mean())
-        if count and count > 0:
-            result = result.tail(count)
-        return result
+    def evaluate(self, ctx):
+        volume = ctx.volume
+        grp = ctx.group_labels
+        ma20 = rolling_mean(volume, grp, 20)
+        return np.log(ma20)
 
 
 @FactorRegistry.register(
@@ -573,49 +459,19 @@ class _LnVolumeMean1mFactor(FactorBase):
     aliases=["return_max_1m"],
     category="guosheng",
 )
-class _ReturnMax1mFactor(FactorBase):
+class _ReturnMax1mFactor(Factor):
     """过去 20 日单日最高涨幅"""
 
+    inputs = {"close": ("ohlcv", "close", "qfq")}
     name = "return_max_1m"
     category = "guosheng"
     description = "过去 20 日单日最高涨幅"
 
-    def compute(self, symbol, end_date=None, **kwargs):
-        count = kwargs.get("count")
-        need_count = (count + 20 if count else 120) + 10
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=need_count, adjust="qfq"
-        )
-        if df.empty or "close" not in df.columns:
-            return pd.Series(dtype=float)
-        close = df["close"].astype(float)
-        result = close.pct_change(fill_method=None).rolling(20).max()
-        if count is not None and count > 0:
-            result = result.tail(count)
-        return result
-
-    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
-        count = kwargs.get("count")
-        need_count = (count + 20 if count else 120) + 10
-        all_daily = self.data_source.get_stock_daily(
-            symbols,
-            end_date=end_date,
-            count=need_count,
-            adjust="qfq",
-        )
-        close_list = []
-        for sym in symbols:
-            df = all_daily.get(sym)
-            if df is None or df.empty or "close" not in df.columns:
-                continue
-            close_list.append(df["close"].astype(float).rename(sym))
-        if not close_list:
-            return pd.DataFrame()
-        close_df = pd.concat(close_list, axis=1, join="outer")
-        result = close_df.pct_change(fill_method=None).rolling(20).max()
-        if count and count > 0:
-            result = result.tail(count)
-        return result
+    def evaluate(self, ctx):
+        close = ctx.close
+        grp = ctx.group_labels
+        ret = pct_change(close, grp, 1)
+        return rolling_max(ret, grp, 20)
 
 
 # ─────────────────────────────────────────────────────────────────
@@ -697,7 +553,9 @@ class _YoYOPProxy(_ProxyFactor):
 
 
 @FactorRegistry.register("yoy_bps", aliases=["yoy_bps"], category="guosheng")
-class _YoYBpsFactor(FactorBase):
+class _YoYBpsFactor(FinancialCubePanelYoYFactor):
+    _financial_field = "total_equity"
+    _multiply_100 = True
     """
     BPS YoY = (当期 BPS - 去年同期 BPS) / |去年同期 BPS|
     BPS = 归属母公司股东权益 / 总股本
@@ -707,31 +565,10 @@ class _YoYBpsFactor(FactorBase):
     category = "guosheng"
     description = "每股账面价值同比增速"
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_df = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        balance_df = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-        if income_df.empty or balance_df.empty:
-            return pd.Series(dtype=float)
-
-        equity_parent = _col(balance_df, ["equity_parent", "归属于母公司股东权益合计"])
-        total_shares = _col(balance_df, ["total_shares", "总股本", "期末总股本"])
-        if total_shares is None:
-            total_shares = _col(income_df, ["total_shares", "总股本", "期末总股本"])
-        if equity_parent is None or total_shares is None:
-            return pd.Series(dtype=float)
-
-        bps = _safe_ratio(_ttm(equity_parent), _ttm(total_shares))
-        if bps is None:
-            return pd.Series(dtype=float)
-        return _apply_filter(_calc_yoy_growth(bps), end_date, **kwargs)
-
 
 @FactorRegistry.register("yoy_orps", aliases=["yoy_orps"], category="guosheng")
-class _YoYorpsFactor(FactorBase):
+class _YoYorpsFactor(FinancialCubeYoYGrowthFactor):
+    _financial_field = "income_operating_revenue"
     """
     每股营业收入 YoY = (orps_curr / orps_prev) - 1
     ORPS = 营业总收入 TTM / 总权益 TTM
@@ -741,128 +578,56 @@ class _YoYorpsFactor(FactorBase):
     category = "guosheng"
     description = "每股营业收入同比增速"
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_df = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        balance_df = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-        if income_df.empty or balance_df.empty:
-            return pd.Series(dtype=float)
-
-        revenue = _col(income_df, ["total_revenue", "operating_revenue"])
-        equity = _col(balance_df, ["total_equity"])
-        if revenue is None or equity is None:
-            return pd.Series(dtype=float)
-
-        orps = _safe_ratio(_ttm(revenue), _ttm(equity))
-        if orps is None:
-            return pd.Series(dtype=float)
-        return _apply_filter(_calc_yoy_growth(orps), end_date, **kwargs)
-
 
 @FactorRegistry.register("yoy_eps", aliases=["yoy_eps"], category="guosheng")
-class _YoYepsFactor(FactorBase):
+class _YoYepsFactor(FinancialCubeYoYGrowthFactor):
+    _financial_field = "income_net_profit_parent"
     """每股收益 YoY（TTM EPS 同比增速）"""
 
     name = "yoy_eps"
     category = "guosheng"
     description = "每股收益同比增速"
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_df = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        if income_df.empty:
-            return pd.Series(dtype=float)
-
-        eps = _col(income_df, ["eps", "每股收益"])
-        if eps is None:
-            return pd.Series(dtype=float)
-
-        return _apply_filter(_calc_yoy_growth(_ttm(eps)), end_date, **kwargs)
-
 
 @FactorRegistry.register(
     "yoy_tot_equity", aliases=["yoy_tot_equity"], category="guosheng"
 )
-class _YoYTotEquityFactor(FactorBase):
+class _YoYTotEquityFactor(FinancialCubePanelYoYFactor):
+    _financial_field = "total_equity"
+    _multiply_100 = True
     """股东权益同比增速 = (当期权益 - 去年同期权益) / |去年同期权益|"""
 
     name = "yoy_tot_equity"
     category = "guosheng"
     description = "股东权益同比增速"
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance_df = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-        if balance_df.empty:
-            return pd.Series(dtype=float)
-
-        equity = _col(balance_df, ["total_equity", "股东权益", "股东权益合计"])
-        if equity is None:
-            return pd.Series(dtype=float)
-
-        return _apply_filter(_calc_yoy_growth(_ttm(equity)), end_date, **kwargs)
-
 
 # 单季度 YoY 因子（7 个：_q 后缀）─────────────────────────────────
 
 
 @FactorRegistry.register("yoy_orps_q", aliases=["yoy_orps_q"], category="guosheng")
-class _YoYorpsQFactor(FactorBase):
+class _YoYorpsQFactor(FinancialCubePanelYoYFactor):
+    _financial_field = "income_operating_revenue"
     """单季度每股营业收入 YoY"""
 
     name = "yoy_orps_q"
     category = "guosheng"
     description = "单季度每股营业收入同比增速"
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_df = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        balance_df = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-        if income_df.empty or balance_df.empty:
-            return pd.Series(dtype=float)
-
-        revenue = _col(income_df, ["total_revenue", "operating_revenue"])
-        equity = _col(balance_df, ["total_equity"])
-        if revenue is None or equity is None:
-            return pd.Series(dtype=float)
-
-        orps = _safe_ratio(revenue, equity)
-        if orps is None:
-            return pd.Series(dtype=float)
-        return _apply_filter(_calc_yoy_growth(orps), end_date, **kwargs)
-
 
 @FactorRegistry.register("yoy_eps_q", aliases=["yoy_eps_q"], category="guosheng")
-class _YoYepsQFactor(FactorBase):
+class _YoYepsQFactor(FinancialCubePanelYoYFactor):
+    _financial_field = "income_net_profit_parent"
     """单季度每股收益 YoY"""
 
     name = "yoy_eps_q"
     category = "guosheng"
     description = "单季度每股收益同比增速"
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_df = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        if income_df.empty:
-            return pd.Series(dtype=float)
-
-        eps = _col(income_df, ["eps", "每股收益"])
-        if eps is None:
-            return pd.Series(dtype=float)
-        return _apply_filter(_calc_yoy_growth(eps), end_date, **kwargs)
-
 
 @FactorRegistry.register("yoy_ocfps", aliases=["yoy_ocfps"], category="guosheng")
-class _YoYocfpsFactor(FactorBase):
+class _YoYocfpsFactor(FinancialCubeYoYGrowthFactor):
+    _financial_field = "cf_net_operate_cash_flow"
     """
     每股经营现金流 YoY = (OCFPS_curr / OCFPS_prev) - 1
     OCFPS = (营业利润 + 利息支出) / 总股本
@@ -872,180 +637,89 @@ class _YoYocfpsFactor(FactorBase):
     category = "guosheng"
     description = "每股经营现金流同比增速"
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_df = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        balance_df = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-        if income_df.empty or balance_df.empty:
-            return pd.Series(dtype=float)
-
-        op_profit = _col(income_df, ["operating_profit", "营业利润"])
-        interest_exp = _col(income_df, ["interest_expense", "利息支出"])
-        equity = _col(balance_df, ["total_equity"])
-        if op_profit is None or equity is None:
-            return pd.Series(dtype=float)
-
-        if interest_exp is not None:
-            interest_exp = interest_exp.fillna(0)
-        else:
-            interest_exp = pd.Series(0.0, index=op_profit.index)
-
-        ocfps = _safe_ratio(_ttm(op_profit) + _ttm(interest_exp), _ttm(equity))
-        if ocfps is None:
-            return pd.Series(dtype=float)
-        return _apply_filter(_calc_yoy_growth(ocfps), end_date, **kwargs)
-
 
 @FactorRegistry.register("yoy_ocfps_q", aliases=["yoy_ocfps_q"], category="guosheng")
-class _YoYocfpsQFactor(FactorBase):
+class _YoYocfpsQFactor(FinancialCubePanelYoYFactor):
+    _financial_field = "cf_net_operate_cash_flow"
     """单季度每股经营现金流 YoY"""
 
     name = "yoy_ocfps_q"
     category = "guosheng"
     description = "单季度每股经营现金流同比增速"
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_df = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        balance_df = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-        if income_df.empty or balance_df.empty:
-            return pd.Series(dtype=float)
-
-        op_profit = _col(income_df, ["operating_profit", "营业利润"])
-        interest_exp = _col(income_df, ["interest_expense", "利息支出"])
-        equity = _col(balance_df, ["total_equity"])
-        if op_profit is None or equity is None:
-            return pd.Series(dtype=float)
-
-        if interest_exp is not None:
-            interest_exp = interest_exp.fillna(0)
-        else:
-            interest_exp = pd.Series(0.0, index=op_profit.index)
-
-        ocfps = _safe_ratio(op_profit + interest_exp, equity)
-        if ocfps is None:
-            return pd.Series(dtype=float)
-        return _apply_filter(_calc_yoy_growth(ocfps), end_date, **kwargs)
-
 
 @FactorRegistry.register("yoy_np_q", aliases=["yoy_np_q"], category="guosheng")
-class _YoYnpQFactor(FactorBase):
+class _YoYnpQFactor(FinancialCubePanelYoYFactor):
+    _financial_field = "income_net_profit_parent"
     """单季度净利润 YoY"""
 
     name = "yoy_np_q"
     category = "guosheng"
     description = "单季度净利润同比增速"
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_df = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        if income_df.empty:
-            return pd.Series(dtype=float)
-
-        net_profit = _col(income_df, ["net_profit", "净利润"])
-        if net_profit is None:
-            return pd.Series(dtype=float)
-        return _apply_filter(_calc_yoy_growth(net_profit), end_date, **kwargs)
-
 
 @FactorRegistry.register("yoy_or_q", aliases=["yoy_or_q"], category="guosheng")
-class _YoYorQFactor(FactorBase):
+class _YoYorQFactor(FinancialCubePanelYoYFactor):
+    _financial_field = "income_operating_revenue"
     """单季度营业收入 YoY"""
 
     name = "yoy_or_q"
     category = "guosheng"
     description = "单季度营业收入同比增速"
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_df = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        if income_df.empty:
-            return pd.Series(dtype=float)
-
-        revenue = _col(income_df, ["total_revenue", "operating_revenue"])
-        if revenue is None:
-            return pd.Series(dtype=float)
-        return _apply_filter(_calc_yoy_growth(revenue), end_date, **kwargs)
-
 
 @FactorRegistry.register("yoy_op_q", aliases=["yoy_op_q"], category="guosheng")
-class _YoYopQFactor(FactorBase):
+class _YoYopQFactor(FinancialCubePanelYoYFactor):
+    _financial_field = "income_operating_profit"
     """单季度营业利润 YoY"""
 
     name = "yoy_op_q"
     category = "guosheng"
     description = "单季度营业利润同比增速"
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_df = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        if income_df.empty:
-            return pd.Series(dtype=float)
-
-        op_profit = _col(income_df, ["operating_profit", "营业利润"])
-        if op_profit is None:
-            return pd.Series(dtype=float)
-        return _apply_filter(_calc_yoy_growth(op_profit), end_date, **kwargs)
-
 
 @FactorRegistry.register("yoy_ocf", aliases=["yoy_ocf"], category="guosheng")
-class _YoYocfFactor(FactorBase):
+class _YoYocfFactor(FinancialCubeYoYGrowthFactor):
+    _financial_field = "cf_net_operate_cash_flow"
     """经营现金流 YoY"""
 
     name = "yoy_ocf"
     category = "guosheng"
     description = "经营现金流同比增速"
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        cashflow_df = self.data_source.get_financial(
-            symbol, table="cashflow", period="quarterly"
-        )
-        if cashflow_df.empty:
-            return pd.Series(dtype=float)
-
-        ocf = _col(cashflow_df, ["operating_cash_flow", "经营活动产生的现金流量净额"])
-        if ocf is None:
-            return pd.Series(dtype=float)
-        return _apply_filter(_calc_yoy_growth(ocf), end_date, **kwargs)
-
 
 @FactorRegistry.register("yoy_ocf_q", aliases=["yoy_ocf_q"], category="guosheng")
-class _YoYocfQFactor(FactorBase):
+class _YoYocfQFactor(FinancialCubePanelYoYFactor):
+    _financial_field = "cf_net_operate_cash_flow"
     """单季度经营现金流 YoY"""
 
     name = "yoy_ocf_q"
     category = "guosheng"
     description = "单季度经营现金流同比增速"
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        cashflow_df = self.data_source.get_financial(
-            symbol, table="cashflow", period="quarterly"
-        )
-        if cashflow_df.empty:
-            return pd.Series(dtype=float)
-
-        ocf = _col(cashflow_df, ["operating_cash_flow", "经营活动产生的现金流量净额"])
-        if ocf is None:
-            return pd.Series(dtype=float)
-        return _apply_filter(_calc_yoy_growth(ocf), end_date, **kwargs)
-
 
 @FactorRegistry.register("yoy_roe", aliases=["yoy_roe"], category="guosheng")
-class _YoYroeFactor(FactorBase):
+class _YoYroeFactor(Factor):
     """ROE YoY = (当期 ROE - 去年同期 ROE) / |去年同期 ROE|"""
 
     name = "yoy_roe"
     category = "guosheng"
     description = "ROE 同比变化（guosheng 版）"
+    inputs = {
+        "net_profit": ("financial", "income_net_profit", "quarterly"),
+        "equity": ("financial", "total_equity", "quarterly"),
+    }
+
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        dn = ctx.get_field("__date__")
+        sy = ctx.get_field("__symbol__")
+        if dn is None or sy is None:
+            return np.full(len(ctx.group_labels), np.nan, dtype=np.float32)
+        np_ttm = ttm_aligned_to_panel(dn, sy, ctx["net_profit"])
+        eq = np.asarray(ctx["equity"], dtype=np.float64)
+        roe_ratio = np.where(eq != 0, np_ttm / eq, np.nan)
+        raw = _raw_yoy_growth_to_panel(dn, sy, roe_ratio)
+        return (np.asarray(raw, dtype=np.float32) * 100.0).astype(np.float32)
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income_df = self.data_source.get_financial(
@@ -1119,34 +793,29 @@ class _GrossProfitProxy(_ProxyFactor):
     aliases=["grossprofit_assets"],
     category="guosheng",
 )
-class _GrossProfitAssetsFactor(FactorBase):
+class _GrossProfitAssetsFactor(Factor):
     """毛利 TTM / 总资产"""
 
     name = "grossprofit_assets"
     category = "guosheng"
     description = "毛利 TTM / 总资产（guosheng 盈利因子）"
+    inputs = {
+        "rev": ("financial", "income_operating_revenue", "quarterly"),
+        "cost": ("financial", "income_operating_cost", "quarterly"),
+        "assets": ("financial", "total_assets", "quarterly"),
+    }
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_df = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        balance_df = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-        if income_df.empty or balance_df.empty:
-            return pd.Series(dtype=float)
-
-        revenue = _col(income_df, ["total_revenue", "operating_revenue"])
-        cost = _col(income_df, ["total_operating_cost", "operating_cost"])
-        assets = _col(balance_df, ["total_assets"])
-        if revenue is None or cost is None or assets is None:
-            return pd.Series(dtype=float)
-
-        gross_profit = _ttm(revenue) - _ttm(cost)
-        ratio = _safe_ratio(gross_profit, _ttm(assets))
-        if ratio is None:
-            return pd.Series(dtype=float)
-        return _apply_filter(ratio, end_date, **kwargs)
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        dn = ctx.get_field("__date__")
+        sy = ctx.get_field("__symbol__")
+        if dn is None or sy is None:
+            return np.full(len(ctx.group_labels), np.nan, dtype=np.float32)
+        rev_ttm = ttm_aligned_to_panel(dn, sy, ctx["rev"])
+        cost_ttm = ttm_aligned_to_panel(dn, sy, ctx["cost"])
+        assets_vals = np.asarray(ctx["assets"], dtype=np.float64)
+        gp = rev_ttm - cost_ttm
+        out = np.where(assets_vals != 0, gp / assets_vals, np.nan)
+        return np.asarray(out, dtype=np.float32)
 
 
 # ─────────────────────────────────────────────────────────────────
@@ -1159,31 +828,14 @@ class _GrossProfitAssetsFactor(FactorBase):
     aliases=["current_liab_ratio"],
     category="guosheng",
 )
-class _CurrentLiabRatioFactor(FactorBase):
+class _CurrentLiabRatioFactor(FinancialCubePanelYieldFactor):
     """流动负债 / 总资产"""
 
+    _num_field = "total_current_liabilities"
+    _den_field = "total_assets"
     name = "current_liab_ratio"
     category = "guosheng"
     description = "流动负债 / 总资产（guosheng 杠杆因子）"
-
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance_df = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-        if balance_df.empty:
-            return pd.Series(dtype=float)
-
-        curr_liab = _col(
-            balance_df, ["total_current_liabilities", "流动负债合计", "流动负债"]
-        )
-        total_assets = _col(balance_df, ["total_assets", "资产总计"])
-        if curr_liab is None or total_assets is None:
-            return pd.Series(dtype=float)
-
-        ratio = _safe_ratio(_ttm(curr_liab), _ttm(total_assets))
-        if ratio is None:
-            return pd.Series(dtype=float)
-        return _apply_filter(ratio, end_date, **kwargs)
 
 
 # ─────────────────────────────────────────────────────────────────
@@ -1192,7 +844,7 @@ class _CurrentLiabRatioFactor(FactorBase):
 
 
 @FactorRegistry.register("fcffp", aliases=["fcffp"], category="guosheng")
-class _FCFFPFactor(FactorBase):
+class _FCFFPFactor(Factor):
     """
     FCFF / 总市值
     FCFF = 经营现金流 TTM + 利息支出 × 0.75 - 非流动资产增量 TTM
@@ -1205,6 +857,38 @@ class _FCFFPFactor(FactorBase):
         "FCFF = 经营现金流 TTM + 利息支出 × 0.75 - NCA增量（4季度前至今）\n"
         "计算时使用 5 个季度的 NCA 数据来估算增量"
     )
+    inputs = {
+        "ocf": ("financial", "cf_net_operate_cash_flow", "quarterly"),
+        "nca": ("financial", "total_non_current_assets", "quarterly"),
+        "interest": ("financial", "income_interest_expense", "quarterly"),
+        "mcap": ("valuation", "market_cap", ""),
+    }
+
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        dn = ctx.get_field("__date__")
+        sy = ctx.get_field("__symbol__")
+        if dn is None or sy is None:
+            return np.full(len(ctx.group_labels), np.nan, dtype=np.float32)
+        ocf_ttm = ttm_aligned_to_panel(dn, sy, ctx["ocf"])
+        nca_ttm = ttm_aligned_to_panel(dn, sy, ctx["nca"])
+        interest_vals = np.asarray(ctx["interest"], dtype=np.float64)
+        interest_vals = np.where(np.isfinite(interest_vals), interest_vals, 0)
+        interest_ttm = ttm_aligned_to_panel(dn, sy, interest_vals)
+        sym_obj = np.asarray(sy, dtype=object)
+        nca_incr = np.full(len(nca_ttm), np.nan, dtype=np.float64)
+        for s in pd.unique(sym_obj):
+            mask = sym_obj == s
+            d_sub = pd.to_datetime(dn[mask])
+            ord_idx = np.argsort(pd.DatetimeIndex(d_sub).asi8)
+            vals = nca_ttm[mask][ord_idx]
+            prev = np.roll(vals, 4)
+            prev[:4] = vals[:4]
+            nca_tmp = vals - prev
+            nca_incr[mask] = nca_tmp
+        fcff = ocf_ttm + interest_ttm * 0.75 - nca_incr
+        mcap = np.asarray(ctx["mcap"], dtype=np.float64)
+        out = np.where(mcap != 0, fcff / mcap, np.nan)
+        return np.asarray(out, dtype=np.float32)
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income_df = self.data_source.get_financial(
@@ -1243,44 +927,22 @@ class _FCFFPFactor(FactorBase):
 
 
 @FactorRegistry.register("ocfp", aliases=["ocfp"], category="guosheng")
-class _OCFPFactor(FactorBase):
-    """(营业利润 + 利息支出) / 总市值"""
+class _OCFPFactor(FinancialCubePassthroughPerShareFactor):
+    """OCF / 总股本"""
 
+    _financial_field = "cf_net_operate_cash_flow"
     name = "ocfp"
     category = "guosheng"
-    description = "营业利润与利息支出之和 / 总市值（guosheng 价值因子）"
-
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_df = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        val_df = self.data_source.get_valuation(symbol, end_date=end_date)
-        if income_df.empty or val_df.empty:
-            return pd.Series(dtype=float)
-
-        op_profit = _col(income_df, ["operating_profit", "营业利润"])
-        interest_exp = _col(income_df, ["interest_expense", "利息支出"])
-        market_cap = _col(val_df, ["market_cap"])
-        if op_profit is None or market_cap is None:
-            return pd.Series(dtype=float)
-        if interest_exp is not None:
-            interest_exp = interest_exp.fillna(0)
-        else:
-            interest_exp = pd.Series(0.0, index=op_profit.index)
-
-        ratio = _safe_ratio(_ttm(op_profit) + _ttm(interest_exp), market_cap)
-        if ratio is None:
-            return pd.Series(dtype=float)
-        return _apply_filter(ratio, end_date, **kwargs)
+    description = "OCF / 总股本（guosheng 价值因子）"
 
 
 @FactorRegistry.register(
     "value_residual", aliases=["value_residual"], category="guosheng"
 )
-class _ValueResidualFactor(FactorBase):
+class _ValueResidualFactor(Factor):
     """
     Log(总市值) 对 Log(总资产)、Log(净利润)、Log(负债) 截面回归残差。
-    是截面因子，单股票 compute 返回空，调用方应使用 compute_batch。
+    是截面因子，单股票 compute 返回空。
     """
 
     name = "value_residual"
@@ -1290,77 +952,56 @@ class _ValueResidualFactor(FactorBase):
         "log(总市值) ~ log(总资产) + log(净利润) + log(负债)\n"
         "残差 = log(总市值) - 预测值，反映剔除价值基本面后的市场定价偏差"
     )
+    inputs = {
+        "mcap": ("valuation", "market_cap", ""),
+        "ta": ("financial", "total_assets", "quarterly"),
+        "tl": ("financial", "total_liabilities", "quarterly"),
+        "np": ("financial", "income_net_profit", "quarterly"),
+    }
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:  # noqa: ARG002
-        return pd.Series(dtype=float)
-
-    def compute_batch(
-        self,
-        symbols: list[str],
-        end_date: str | None = None,
-        serial: bool = False,  # noqa: ARG002, FBT001, FBT002
-        **kwargs,  # noqa: ARG002
-    ) -> pd.DataFrame:
-        """批量计算：对 symbols 群体做截面回归"""
-        if end_date is None:
-            return pd.DataFrame(index=pd.Index(symbols, name="symbol"))
-
-        market_caps: dict[str, float] = {}
-        total_assets_dict: dict[str, float] = {}
-        total_liab_dict: dict[str, float] = {}
-        net_profit_dict: dict[str, float] = {}
-
-        for sym in symbols:
-            val_df = self.data_source.get_valuation(sym, end_date=end_date)
-            inc_df = self.data_source.get_financial(
-                sym, table="income", period="quarterly"
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        dn = ctx.get_field("__date__")
+        sy = ctx.get_field("__symbol__")
+        if dn is None or sy is None:
+            return np.full(len(ctx.group_labels), np.nan, dtype=np.float32)
+        mcap = np.asarray(ctx["mcap"], dtype=np.float64)
+        ta = np.asarray(ctx["ta"], dtype=np.float64)
+        tl = np.asarray(ctx["tl"], dtype=np.float64)
+        np_vals = np.asarray(ctx["np"], dtype=np.float64)
+        out = np.full(len(mcap), np.nan, dtype=np.float32)
+        dts = pd.to_datetime(dn)
+        for dt in pd.unique(dts):
+            mask = dts == dt
+            if mask.sum() < _MIN_STOCKS:
+                continue
+            mc_d = mcap[mask]
+            ta_d = ta[mask]
+            tl_d = tl[mask]
+            np_d = np_vals[mask]
+            ok = (
+                (mc_d > 0)
+                & np.isfinite(mc_d)
+                & (ta_d > 0)
+                & np.isfinite(ta_d)
+                & (tl_d > 0)
+                & np.isfinite(tl_d)
+                & (np_d > 0)
+                & np.isfinite(np_d)
             )
-            bal_df = self.data_source.get_financial(
-                sym, table="balance", period="quarterly"
+            if ok.sum() < _MIN_STOCKS:
+                continue
+            idx = np.flatnonzero(mask)[ok]
+            x = np.column_stack(
+                [np.log(ta_d[ok]), np.log(tl_d[ok]), np.log(np_d[ok])]
             )
-
-            mc = _col(val_df, ["market_cap"])
-            ta = _col(bal_df, ["total_assets"])
-            tl = _col(bal_df, ["total_liabilities"])
-            np_ = _col(inc_df, ["net_profit", "净利润"])
-
-            if mc is not None and len(mc) > 0:
-                market_caps[sym] = float(mc.iloc[-1])
-            if ta is not None and len(ta) > 0:
-                total_assets_dict[sym] = float(ta.iloc[-1])
-            if tl is not None and len(tl) > 0:
-                total_liab_dict[sym] = float(tl.iloc[-1])
-            if np_ is not None and len(np_) > 0:
-                net_profit_dict[sym] = float(np_.iloc[-1])
-
-        valid_syms = [
-            s
-            for s in symbols
-            if s in market_caps
-            and s in total_assets_dict
-            and s in total_liab_dict
-            and s in net_profit_dict
-            and market_caps[s] > 0
-            and total_assets_dict[s] > 0
-            and total_liab_dict[s] > 0
-            and net_profit_dict[s] > 0
-        ]
-
-        if len(valid_syms) < _MIN_STOCKS:
-            return pd.DataFrame(index=pd.Index(symbols, name="symbol"))
-
-        log_mc = np.log(np.array([market_caps[s] for s in valid_syms]))
-        log_ta = np.log(np.array([total_assets_dict[s] for s in valid_syms]))
-        log_tl = np.log(np.array([total_liab_dict[s] for s in valid_syms]))
-        log_np = np.log(np.array([net_profit_dict[s] for s in valid_syms]))
-
-        x = np.column_stack([log_ta, log_tl, log_np])
-        model = LinearRegression().fit(x, log_mc)
-        residuals = log_mc - model.predict(x)
-
-        return pd.Series(residuals, index=pd.Index(valid_syms, name="symbol")).to_frame(
-            self.name
-        )
+            y = np.log(mc_d[ok])
+            try:
+                model = LinearRegression().fit(x, y)
+                residuals = y - model.predict(x)
+                out[idx] = residuals.astype(np.float32)
+            except Exception:
+                continue
+        return out
 
 
 # ─────────────────────────────────────────────────────────────────
@@ -1401,12 +1042,30 @@ class _TurnoverMean1mProxy(_ProxyFactor):
     aliases=["corr_close_turnover"],
     category="guosheng",
 )
-class _CorrCloseTurnoverFactor(FactorBase):
+class CorrCloseTurnoverFactor(Factor):
     """收盘价与换手率相关系数（20 日窗口）"""
 
+    inputs = {
+        "close": ("ohlcv", "close", "qfq"),
+        "turnover_rate": ("ohlcv", "turnover_rate", "qfq"),
+    }
     name = "corr_close_turnover"
     category = "guosheng"
     description = "收盘价与换手率相关系数（20 日窗口，guosheng 流动性因子）"
+
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        close = ctx.close
+        turnover_rate = ctx.turnover_rate
+        grp = ctx.group_labels
+        df = pd.DataFrame(
+            {"close": close, "turnover_rate": turnover_rate, "_g": grp}
+        )
+        out = np.full(len(close), np.nan, dtype=np.float64)
+        for _, block in df.groupby("_g", sort=False):
+            idx = block.index.to_numpy()
+            rc = block["close"].rolling(20, min_periods=20).corr(block["turnover_rate"])
+            out[idx] = rc.to_numpy()
+        return out.astype(np.float32)
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", 60)
@@ -1487,137 +1146,50 @@ class _CorrCloseTurnoverFactor(FactorBase):
 @FactorRegistry.register(
     "safexp_operrev", aliases=["safexp_operrev"], category="guosheng"
 )
-class _SafexpOperrevFactor(FactorBase):
+class _SafexpOperrevFactor(FinancialCubeTTMOverTTMFactor):
     """(销售费用 + 管理费用 + 财务费用) / 营业收入"""
 
+    _num_suffix = "sale_expense"
+    _den_suffix = "operating_revenue"
     name = "safexp_operrev"
     category = "guosheng"
     description = "(销售+管理+财务费用) / 营业收入（guosheng 质量因子）"
-
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_df = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        if income_df.empty:
-            return pd.Series(dtype=float)
-
-        sale_exp = _col(income_df, ["sale_expense", "销售费用"])
-        admin_exp = _col(income_df, ["admin_expense", "管理费用"])
-        fin_exp = _col(income_df, ["financial_expense", "财务费用"])
-        revenue = _col(income_df, ["total_revenue", "operating_revenue"])
-
-        if revenue is None:
-            return pd.Series(dtype=float)
-
-        total_exp = pd.Series(0.0, index=revenue.index)
-        if sale_exp is not None:
-            total_exp = total_exp + sale_exp.fillna(0)
-        if admin_exp is not None:
-            total_exp = total_exp + admin_exp.fillna(0)
-        if fin_exp is not None:
-            total_exp = total_exp + fin_exp.fillna(0)
-
-        ratio = _safe_ratio(_ttm(total_exp), _ttm(revenue))
-        if ratio is None:
-            return pd.Series(dtype=float)
-        return _apply_filter(ratio, end_date, **kwargs)
 
 
 @FactorRegistry.register(
     "adm_exp_ratio", aliases=["adm_exp_ratio"], category="guosheng"
 )
-class _AdmExpRatioFactor(FactorBase):
+class _AdmExpRatioFactor(FinancialCubeTTMOverTTMFactor):
     """管理费用 / 营业收入"""
 
+    _num_suffix = "admin_expense"
+    _den_suffix = "operating_revenue"
     name = "adm_exp_ratio"
     category = "guosheng"
     description = "管理费用 / 营业收入（guosheng 质量因子）"
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_df = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        if income_df.empty:
-            return pd.Series(dtype=float)
-
-        admin_exp = _col(income_df, ["admin_expense", "管理费用"])
-        revenue = _col(income_df, ["total_revenue", "operating_revenue"])
-        if admin_exp is None or revenue is None:
-            return pd.Series(dtype=float)
-
-        ratio = _safe_ratio(_ttm(admin_exp.fillna(0)), _ttm(revenue))
-        if ratio is None:
-            return pd.Series(dtype=float)
-        return _apply_filter(ratio, end_date, **kwargs)
-
 
 @FactorRegistry.register("bps", aliases=["bps"], category="guosheng")
-class _BpsFactor(FactorBase):
-    """
-    BPS = (归属母公司权益 - 其他权益工具) / 总股本
-    近似于 net_asset_per_share（区别在于使用 equity_parent 而非 total_equity）
-    """
+class _BpsFactor(FinancialCubePassthroughPerShareFactor):
+    """BPS = 归属母公司权益 / 总股本"""
 
+    _financial_field = "equity_parent"
     name = "bps"
     category = "guosheng"
     description = "每股净资产（归属母公司权益 / 总股本，guosheng 质量因子）"
-
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_df = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        balance_df = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-        if income_df.empty or balance_df.empty:
-            return pd.Series(dtype=float)
-
-        equity_parent = _col(balance_df, ["equity_parent", "归属于母公司股东权益合计"])
-        other_equity = _col(balance_df, ["other_equity_instruments", "其他权益工具"])
-        total_shares = _col(balance_df, ["total_shares", "总股本", "期末总股本"])
-        if total_shares is None:
-            total_shares = _col(income_df, ["total_shares", "总股本", "期末总股本"])
-        if equity_parent is None or total_shares is None:
-            return pd.Series(dtype=float)
-
-        if other_equity is not None:
-            equity_parent = equity_parent - other_equity.fillna(0)
-
-        bps = _safe_ratio(_ttm(equity_parent), _ttm(total_shares))
-        if bps is None:
-            return pd.Series(dtype=float)
-        return _apply_filter(bps, end_date, **kwargs)
 
 
 @FactorRegistry.register(
     "currency_ratio", aliases=["currency_ratio"], category="guosheng"
 )
-class _CurrencyRatioFactor(FactorBase):
-    """经营活动现金净流量 / 净利润"""
+class _CurrencyRatioFactor(FinancialCubePanelYieldFactor):
+    """现金比率：货币资金 / 流动负债"""
 
+    _num_field = "cash_equivalents"
+    _den_field = "total_current_liabilities"
     name = "currency_ratio"
     category = "guosheng"
-    description = "经营现金流 / 净利润（guosheng 质量因子）"
-
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_df = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        cashflow_df = self.data_source.get_financial(
-            symbol, table="cashflow", period="quarterly"
-        )
-        if income_df.empty or cashflow_df.empty:
-            return pd.Series(dtype=float)
-
-        net_profit = _col(income_df, ["net_profit", "净利润"])
-        ocf = _col(cashflow_df, ["operating_cash_flow", "经营活动产生的现金流量净额"])
-        if net_profit is None or ocf is None:
-            return pd.Series(dtype=float)
-
-        ratio = _safe_ratio(_ttm(ocf), _ttm(net_profit))
-        if ratio is None:
-            return pd.Series(dtype=float)
-        return _apply_filter(ratio, end_date, **kwargs)
+    description = "现金比率：货币资金 / 流动负债（guosheng 质量因子）"
 
 
 @FactorRegistry.register(
@@ -1636,89 +1208,51 @@ class _AssetTurnoverProxy(_ProxyFactor):
 
 
 @FactorRegistry.register("inv_turnover", aliases=["inv_turnover"], category="guosheng")
-class _InvTurnoverFactor(FactorBase):
-    """营业成本 TTM / 平均存货"""
+class _InvTurnoverFactor(FinancialCubeTTMOverBalanceFactor):
+    """营业成本 TTM / 存货"""
 
+    _income_suffix = "operating_cost"
+    _balance_field = "inventory"
     name = "inv_turnover"
     category = "guosheng"
-    description = "营业成本 TTM / 平均存货（guosheng 质量因子）"
-
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_df = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        balance_df = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-        if income_df.empty or balance_df.empty:
-            return pd.Series(dtype=float)
-
-        cost = _col(income_df, ["total_operating_cost", "operating_cost"])
-        inventory = _col(balance_df, ["inventory", "存货"])
-        if cost is None or inventory is None:
-            return pd.Series(dtype=float)
-
-        cost_ttm = _ttm(cost)
-        inv = inventory.fillna(0)
-        avg_inv = (inv + inv.shift(4)) / 2
-        ratio = _safe_ratio(cost_ttm, avg_inv)
-        if ratio is None:
-            return pd.Series(dtype=float)
-        return _apply_filter(ratio, end_date, **kwargs)
+    description = "营业成本 TTM / 存货（guosheng 质量因子）"
 
 
 @FactorRegistry.register(
     "fina_exp_ratio", aliases=["fina_exp_ratio"], category="guosheng"
 )
-class _FinaExpRatioFactor(FactorBase):
+class _FinaExpRatioFactor(FinancialCubeTTMOverTTMFactor):
     """财务费用 / 营业收入"""
 
+    _num_suffix = "financial_expense"
+    _den_suffix = "operating_revenue"
     name = "fina_exp_ratio"
     category = "guosheng"
     description = "财务费用 / 营业收入（guosheng 质量因子）"
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_df = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        if income_df.empty:
-            return pd.Series(dtype=float)
-
-        fin_exp = _col(income_df, ["financial_expense", "财务费用"])
-        revenue = _col(income_df, ["total_revenue", "operating_revenue"])
-        if fin_exp is None or revenue is None:
-            return pd.Series(dtype=float)
-
-        ratio = _safe_ratio(_ttm(fin_exp.fillna(0)), _ttm(revenue))
-        if ratio is None:
-            return pd.Series(dtype=float)
-        return _apply_filter(ratio, end_date, **kwargs)
-
 
 @FactorRegistry.register("fix_ratio", aliases=["fix_ratio"], category="guosheng")
-class _FixRatioFactor(FactorBase):
-    """固定资产 / 归属母公司股东权益"""
+class _FixRatioFactor(Factor):
+    """(固定资产 + 在建工程 + 工程物资) / 总资产"""
 
     name = "fix_ratio"
     category = "guosheng"
-    description = "固定资产 / 归属母公司股东权益（guosheng 质量因子）"
+    description = "(固定资产 + 在建工程 + 工程物资) / 总资产（guosheng 质量因子）"
+    inputs = {
+        "fixed": ("financial", "fixed_assets", "quarterly"),
+        "cip": ("financial", "cip", "quarterly"),
+        "eng_mat": ("financial", "engineering_materials", "quarterly"),
+        "ta": ("financial", "total_assets", "quarterly"),
+    }
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance_df = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-        if balance_df.empty:
-            return pd.Series(dtype=float)
-
-        fixed_assets = _col(balance_df, ["fixed_assets", "固定资产"])
-        equity_parent = _col(balance_df, ["equity_parent", "归属于母公司股东权益合计"])
-        if fixed_assets is None or equity_parent is None:
-            return pd.Series(dtype=float)
-
-        ratio = _safe_ratio(_ttm(fixed_assets), _ttm(equity_parent))
-        if ratio is None:
-            return pd.Series(dtype=float)
-        return _apply_filter(ratio, end_date, **kwargs)
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        fixed = np.asarray(ctx["fixed"], dtype=np.float64)
+        cip = np.asarray(ctx["cip"], dtype=np.float64)
+        eng_mat = np.asarray(ctx["eng_mat"], dtype=np.float64)
+        ta = np.asarray(ctx["ta"], dtype=np.float64)
+        num = fixed + np.where(np.isfinite(cip), cip, 0.0) + np.where(np.isfinite(eng_mat), eng_mat, 0.0)
+        out = np.where(ta != 0, num / ta, np.nan)
+        return np.asarray(out, dtype=np.float32)
 
 
 @FactorRegistry.register(
@@ -1726,63 +1260,38 @@ class _FixRatioFactor(FactorBase):
     aliases=["networkcap_assets"],
     category="guosheng",
 )
-class _NetworkcapAssetsFactor(FactorBase):
-    """净运营资本 / 总资产"""
+class _NetworkcapAssetsFactor(Factor):
+    """净运营资本 / 总资产 = (流动资产 - 流动负债) / 总资产"""
 
     name = "networkcap_assets"
     category = "guosheng"
     description = "净运营资本 / 总资产（guosheng 质量因子）"
+    inputs = {
+        "ca": ("financial", "total_current_assets", "quarterly"),
+        "cl": ("financial", "total_current_liabilities", "quarterly"),
+        "ta": ("financial", "total_assets", "quarterly"),
+    }
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance_df = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-        if balance_df.empty:
-            return pd.Series(dtype=float)
-
-        curr_assets = _col(
-            balance_df, ["total_current_assets", "流动资产合计", "流动资产"]
-        )
-        curr_liab = _col(
-            balance_df, ["total_current_liabilities", "流动负债合计", "流动负债"]
-        )
-        total_assets = _col(balance_df, ["total_assets", "资产总计"])
-        if curr_assets is None or curr_liab is None or total_assets is None:
-            return pd.Series(dtype=float)
-
-        net_capital = _ttm(curr_assets.fillna(0)) - _ttm(curr_liab.fillna(0))
-        ratio = _safe_ratio(net_capital, _ttm(total_assets))
-        if ratio is None:
-            return pd.Series(dtype=float)
-        return _apply_filter(ratio, end_date, **kwargs)
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        ca = np.asarray(ctx["ca"], dtype=np.float64)
+        cl = np.asarray(ctx["cl"], dtype=np.float64)
+        ta = np.asarray(ctx["ta"], dtype=np.float64)
+        net_capital = ca - cl
+        out = np.where(ta != 0, net_capital / ta, np.nan)
+        return np.asarray(out, dtype=np.float32)
 
 
 @FactorRegistry.register(
     "moneycap_assets", aliases=["moneycap_assets"], category="guosheng"
 )
-class _MoneycapAssetsFactor(FactorBase):
+class _MoneycapAssetsFactor(FinancialCubePanelYieldFactor):
     """货币资金 / 总资产"""
 
+    _num_field = "cash_equivalents"
+    _den_field = "total_assets"
     name = "moneycap_assets"
     category = "guosheng"
     description = "货币资金 / 总资产（guosheng 质量因子）"
-
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance_df = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-        if balance_df.empty:
-            return pd.Series(dtype=float)
-
-        cash = _col(balance_df, ["cash_equivalents", "货币资金"])
-        total_assets = _col(balance_df, ["total_assets", "资产总计"])
-        if cash is None or total_assets is None:
-            return pd.Series(dtype=float)
-
-        ratio = _safe_ratio(_ttm(cash), _ttm(total_assets))
-        if ratio is None:
-            return pd.Series(dtype=float)
-        return _apply_filter(ratio, end_date, **kwargs)
 
 
 # ─────────────────────────────────────────────────────────────────
@@ -1814,51 +1323,19 @@ class _Mom1yProxy(_ProxyFactor):
 
 
 @FactorRegistry.register("reverse_1m", aliases=["reverse_1m"], category="guosheng")
-class _Reverse1mFactor(FactorBase):
+class _Reverse1mFactor(Factor):
     """20 日收益率（反转因子，负值为反转）"""
 
+    inputs = {"close": ("ohlcv", "close", "qfq")}
     name = "reverse_1m"
     category = "guosheng"
     description = "20 日收益率（guosheng 反转因子，负值为反转）"
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=60)
-        if df is None or df.empty or len(df) < _WINDOW_VOLATILITY:
-            return pd.Series(dtype=float)
-
-        close = df["close"]
-        result = close / close.shift(_WINDOW_REVERSAL) - 1
-        return _apply_filter(result, end_date, **kwargs)
-
-    def compute_batch(
-        self,
-        symbols: list[str],
-        end_date: str | None = None,
-        serial: bool = False,
-        **kwargs,
-    ) -> pd.DataFrame:
-        all_daily = self.data_source.get_stock_daily(
-            symbols, end_date=end_date, count=60,
-        )
-        close_list = []
-        for sym in symbols:
-            df = all_daily.get(sym)
-            if df is None or df.empty or len(df) < _WINDOW_VOLATILITY:
-                continue
-            if "close" not in df.columns:
-                continue
-            close_list.append(df["close"].astype(float).rename(sym))
-
-        if not close_list:
-            return pd.DataFrame()
-        close_df = pd.concat(close_list, axis=1, join="outer")
-        result = close_df / close_df.shift(_WINDOW_REVERSAL) - 1
-        if end_date:
-            result = result[result.index <= pd.Timestamp(end_date)]
-        cnt = kwargs.get("count")
-        if cnt is not None and cnt > 0:
-            result = result.tail(cnt)
-        return result
+    def evaluate(self, ctx):
+        close = ctx.close
+        grp = ctx.group_labels
+        shifted = shift(close, grp, 20)
+        return close / shifted - 1
 
 
 # ─────────────────────────────────────────────────────────────────
@@ -2073,57 +1550,19 @@ class _GsIVrFactor(FactorBase):
 @FactorRegistry.register(
     "gs_ret_std_20", aliases=["gs_ret_std_20"], category="guosheng"
 )
-class _GsRetStd20Factor(FactorBase):
+class GsRetStd20Factor(Factor):
     """20 日收益率标准差"""
 
+    inputs = {"close": ("ohlcv", "close", "qfq")}
     name = "gs_ret_std_20"
     category = "guosheng"
     description = "20 日日收益率标准差（guosheng 波动性因子）"
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=40)
-        if df is None or df.empty or len(df) < _WINDOW_VOLATILITY:
-            return pd.Series(dtype=float)
-
-        close = df["close"]
-        ret = (close / close.shift(1) - 1).dropna()
-        if len(ret) < _WINDOW_REVERSAL:
-            return pd.Series(dtype=float)
-
-        return _apply_filter(ret.rolling(20).std(), end_date, **kwargs)
-
-    def compute_batch(
-        self,
-        symbols: list[str],
-        end_date: str | None = None,
-        serial: bool = False,
-        **kwargs,
-    ) -> pd.DataFrame:
-        all_daily = self.data_source.get_stock_daily(
-            symbols, end_date=end_date, count=40,
-        )
-        ret_list = []
-        for sym in symbols:
-            df = all_daily.get(sym)
-            if df is None or df.empty or len(df) < _WINDOW_VOLATILITY:
-                continue
-            if "close" not in df.columns:
-                continue
-            ret = df["close"].astype(float).pct_change(fill_method=None)
-            if len(ret.dropna()) < _WINDOW_REVERSAL:
-                continue
-            ret_list.append(ret.rename(sym))
-
-        if not ret_list:
-            return pd.DataFrame()
-        ret_df = pd.concat(ret_list, axis=1, join="outer")
-        result = ret_df.rolling(20).std()
-        if end_date:
-            result = result[result.index <= pd.Timestamp(end_date)]
-        cnt = kwargs.get("count")
-        if cnt is not None and cnt > 0:
-            result = result.tail(cnt)
-        return result
+    def evaluate(self, ctx):
+        close = ctx.close
+        grp = ctx.group_labels
+        ret = pct_change(close, grp, 1)
+        return rolling_std(ret, grp, 20, min_periods=20)
 
 
 __all__ = []
