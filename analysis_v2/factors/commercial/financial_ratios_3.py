@@ -117,7 +117,6 @@ class DEGM8YFactor(Factor):
 # ============================================================================
 #  2. roe_ttm_8y — 8年几何平均ROE
 # ============================================================================
-@FactorRegistry.register("roe_ttm_8y", aliases=["roe_ttm_8y", "8年滚动ROE"])
 class RoeTTM8YFactor(Factor):
     evaluate = _eval_fallback
     name = "roe_ttm_8y"
@@ -159,7 +158,6 @@ class RoeTTM8YFactor(Factor):
 # ============================================================================
 #  3. roa_ttm_8y — 8年几何平均ROA
 # ============================================================================
-@FactorRegistry.register("roa_ttm_8y", aliases=["roa_ttm_8y", "8年滚动ROA"])
 class RoaTTM8YFactor(Factor):
     evaluate = _eval_fallback
     name = "roa_ttm_8y"

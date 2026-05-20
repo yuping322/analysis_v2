@@ -473,7 +473,6 @@ class NetOperatingCashFlowCoverageFactor(Factor):
 # ============================================================================
 #  9. 存货周转率 = 营业成本 / 平均存货  ← 复杂，保留 _eval_fallback
 # ============================================================================
-@FactorRegistry.register("inventory_turnover_rate", aliases=["存货周转率"])
 class InventoryTurnoverRateFactor(Factor):
     evaluate = _eval_fallback
     name = "inventory_turnover_rate"
@@ -664,7 +663,6 @@ class QuickRatioFactor(Factor):
 # ============================================================================
 #  13. ROE TTM = 净利润TTM / 平均净资产  ← 复杂，保留 _eval_fallback
 # ============================================================================
-@FactorRegistry.register("roe_ttm", aliases=["净资产收益率TTM"])
 class RoeTTMFactor(Factor):
     evaluate = _eval_fallback
     name = "roe_ttm"
@@ -713,7 +711,6 @@ class RoeTTMFactor(Factor):
 # ============================================================================
 #  14. ROA TTM = 净利润TTM / 平均总资产  ← 复杂，保留 _eval_fallback
 # ============================================================================
-@FactorRegistry.register("roa_ttm", aliases=["总资产收益率TTM"])
 class RoaTTMFactor(Factor):
     evaluate = _eval_fallback
     name = "roa_ttm"

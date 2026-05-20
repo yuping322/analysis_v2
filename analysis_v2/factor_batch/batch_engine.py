@@ -1099,6 +1099,31 @@ def compute_momentum_quality_factors(daily: pd.DataFrame) -> pd.DataFrame:
 # ═══════════════════════════════════════════════════════════════
 
 
+def _talib_per_group(
+    ng: int,
+    gl: np.ndarray,
+    col_map: dict[str, np.ndarray],
+    fn,
+    input_cols: list[str],
+    nan_arr: np.ndarray,
+    **kwargs,
+) -> np.ndarray:
+    """逐 group 调用 TA-Lib 函数，返回填充后的数组。"""
+    arr = nan_arr.copy()
+    for g in range(ng):
+        mask = gl == g
+        g_arrs = [col_map[c][mask] for c in input_cols]
+        min_len = kwargs.get("min_len", max(kwargs.get("timeperiod", 0) + 1, 2))
+        if len(g_arrs[0]) < min_len:
+            continue
+        result_arr = fn(*g_arrs, **kwargs)
+        if result_arr is not None:
+            if isinstance(result_arr, tuple):
+                result_arr = result_arr[0]
+            arr[mask] = result_arr
+    return arr
+
+
 def compute_talib_factors(daily: pd.DataFrame) -> pd.DataFrame:
     """TA-Lib 因子组 (单次 groupby, 批量调用)"""
     result = daily[["date", "symbol"]].copy()
@@ -1109,68 +1134,262 @@ def compute_talib_factors(daily: pd.DataFrame) -> pd.DataFrame:
         return result
 
     close = daily["close"].values
+    open_ = daily.get("open")
     high = daily["high"].values
     low = daily["low"].values
     volume = daily["volume"].values
     gl = _get_group_labels(daily)
     ng = int(gl.max()) + 1
+    nan = np.full(len(close), np.nan)
 
-    talib_factor_specs: list[tuple] = [
-        (talib.SMA, [5, 10, 20, 30, 60], "talib_SMA", ["close"]),
-        (talib.EMA, [5, 10, 20, 30, 60], "talib_EMA", ["close"]),
-        (talib.RSI, [14], "talib_RSI", ["close"]),
-        (talib.WILLR, [14], "talib_WILLR", ["high", "low", "close"]),
-        (talib.MFI, [14], "talib_MFI", ["high", "low", "close", "volume"]),
+    col_map = {
+        "close": close, "high": high, "low": low, "volume": volume,
+    }
+    if open_ is not None:
+        col_map["open"] = open_.values
+
+    pg = lambda fn, cols, **kw: _talib_per_group(ng, gl, col_map, fn, list(cols), nan, **kw)
+
+    # ── 通用单输出因子 (fn, windows, prefix, input_cols) ────────────
+    # windows=[] 表示无 timeperiod 参数
+    _CT = ["close"]
+    _HC = ["high", "low", "close"]
+    _HL = ["high", "low"]
+    _HCV = ["high", "low", "close", "volume"]
+    _OC = ["close", "volume"]
+    _OC4 = ["open", "high", "low", "close"]
+
+    _P5914 = [5, 10, 14, 20, 21, 26, 30, 50, 60, 120]
+
+    _TP_SPECS: list[tuple] = [
+        # ── close-only, timeperiod ──
+        (talib.SMA, [5, 10, 20, 30, 60], "talib_SMA", _CT),
+        (talib.EMA, [5, 10, 12, 20, 26, 30, 60], "talib_EMA", _CT),
+        (talib.RSI, [6, 14, 21], "talib_RSI", _CT),
+        (talib.MOM, [10], "talib_MOM", _CT),
+        (talib.ROC, [12], "talib_ROC", _CT),
+        (talib.STDDEV, [20], "talib_STDDEV", _CT),
+        (talib.VAR, [20], "talib_VAR", _CT),
+        (talib.LINEARREG, [14], "talib_LINEARREG", _CT),
+        (talib.LINEARREG_SLOPE, [14], "talib_LINEARREG_SLOPE", _CT),
+        (talib.LINEARREG_ANGLE, [14], "talib_LINEARREG_ANGLE", _CT),
+        (talib.LINEARREG_INTERCEPT, [14], "talib_LINEARREG_INTERCEPT", _CT),
+        (talib.TSF, [14], "talib_TSF", _CT),
+        (talib.CMO, _P5914, "talib_CMO", _CT),
+        (talib.ROCP, _P5914, "talib_ROCP", _CT),
+        (talib.ROCR, _P5914, "talib_ROCR", _CT),
+        (talib.ROCR100, _P5914, "talib_ROCR100", _CT),
+        (talib.TRIX, _P5914, "talib_TRIX", _CT),
+        (talib.MIDPOINT, [14, 20, 30], "talib_MIDPOINT", _CT),
+        # ── HLC, timeperiod ──
+        (talib.ATR, [14, 21], "talib_ATR", _HC),
+        (talib.NATR, [14, 21], "talib_NATR", _HC),
+        (talib.ADX, [14], "talib_ADX", _HC),
+        (talib.ADXR, [14, 21], "talib_ADXR", _HC),
+        (talib.DX, [14, 21], "talib_DX", _HC),
+        (talib.PLUS_DI, [14], "talib_PLUS_DI", _HC),
+        (talib.MINUS_DI, [14], "talib_MINUS_DI", _HC),
+        (talib.CCI, [20], "talib_CCI", _HC),
+        (talib.WILLR, [14], "talib_WILLR", _HC),
+        (talib.MFI, [14], "talib_MFI", _HCV),
+        # ── HL, timeperiod ──
+        (talib.AROONOSC, [14], "talib_AROONOSC", _HL),
+        (talib.PLUS_DM, [14, 21], "talib_PLUS_DM", _HL),
+        (talib.MINUS_DM, [14, 21], "talib_MINUS_DM", _HL),
+        (talib.MIDPRICE, [14, 20, 30], "talib_MIDPRICE", _HL),
+        # ── no timeperiod ──
+        (talib.TRANGE, [], "talib_TRANGE", _HC),
+        (talib.TYPPRICE, [], "talib_TYPPRICE", _HC),
+        (talib.WCLPRICE, [], "talib_WCLPRICE", _HC),
+        (talib.MEDPRICE, [], "talib_MEDPRICE", _HL),
+        (talib.AVGPRICE, [], "talib_AVGPRICE", _OC4),
+        (talib.OBV, [], "talib_OBV", _OC),
+        (talib.AD, [], "talib_AD", _HCV),
     ]
 
-    col_map = {"close": close, "high": high, "low": low, "volume": volume}
+    for fn, windows, prefix, input_cols in _TP_SPECS:
+        if not windows:
+            col_name = prefix
+            result[col_name] = pg(fn, input_cols)
+        else:
+            for w in windows:
+                col_name = f"{prefix}_{w}"
+                result[col_name] = pg(fn, input_cols, timeperiod=w)
 
-    for fn, windows, prefix, input_cols in talib_factor_specs:
-        for w in windows:
-            col_name = f"{prefix}_{w}"
-            arr = np.full(len(close), np.nan)
-            for g in range(ng):
-                mask = gl == g
-                g_arrs = [col_map[c][mask] for c in input_cols]
-                if len(g_arrs[0]) < w + 1:
-                    continue
-                result_arr = fn(*g_arrs, timeperiod=w)
-                if result_arr is not None:
-                    arr[mask] = result_arr
-            result[col_name] = arr
+    # ── 特殊参数因子 ──────────────────────────────────────────────────
 
-    # BBANDS
-    arr_up, arr_mid, arr_low_arr = (
-        np.full(len(close), np.nan),
-        np.full(len(close), np.nan),
-        np.full(len(close), np.nan),
-    )
+    # T3: vfactor=0.7 (非标准 timeperiod 调用方式)
+    for p in _P5914:
+        result[f"talib_T3_{p}"] = pg(talib.T3, _CT, timeperiod=p, vfactor=0.7)
+
+    # PPO / APO: fastperiod/slowperiod/matype
+    for fn, prefix in [(talib.PPO, "talib_PPO"), (talib.APO, "talib_APO")]:
+        result[prefix] = pg(fn, _CT, fastperiod=12, slowperiod=26, matype=0)
+
+    # MAMA
+    result["talib_MAMA"] = pg(talib.MAMA, _CT, fastlimit=0.5, slowlimit=0.05)
+
+    # ADOSC
+    result["talib_ADOSC"] = pg(talib.ADOSC, _HCV, fastperiod=3, slowperiod=10)
+
+    # HT_* (Hilbert Transform, 无参数)
+    for fn, prefix in [
+        (talib.HT_DCPERIOD, "talib_HT_DCPERIOD"),
+        (talib.HT_DCPHASE, "talib_HT_DCPHASE"),
+        (talib.HT_TRENDMODE, "talib_HT_TRENDMODE"),
+    ]:
+        result[prefix] = pg(fn, _CT)
+
+    # ── 多输出因子 ────────────────────────────────────────────────────
+
+    # BBANDS → upper/middle/lower
+    arr_up, arr_mid, arr_low_arr = nan.copy(), nan.copy(), nan.copy()
     for g in range(ng):
         mask = gl == g
-        g_vals = close[mask]
-        if len(g_vals) < 21:
+        gv = close[mask]
+        if len(gv) < 21:
             continue
-        up, mid, low_b = talib.BBANDS(g_vals, timeperiod=20, nbdevup=2, nbdevdn=2)
-        arr_up[mask] = up
-        arr_mid[mask] = mid
-        arr_low_arr[mask] = low_b
+        up, mid, low_b = talib.BBANDS(gv, timeperiod=20, nbdevup=2, nbdevdn=2)
+        if up is not None:
+            arr_up[mask] = up
+            arr_mid[mask] = mid
+            arr_low_arr[mask] = low_b
     result["talib_BBANDS_20_upper"] = arr_up
     result["talib_BBANDS_20_middle"] = arr_mid
     result["talib_BBANDS_20_lower"] = arr_low_arr
 
-    # TA-Lib ROCR (rate of change ratio)
-    for w in [5, 10, 14, 20, 21, 26, 30, 50, 60]:
-        col_name = f"talib_ROCR_{w}"
-        arr = np.full(len(close), np.nan)
-        for g in range(ng):
-            mask = gl == g
-            g_vals = close[mask]
-            if len(g_vals) < w + 1:
-                continue
-            result_arr = talib.ROCR(g_vals, timeperiod=w)
-            if result_arr is not None:
-                arr[mask] = result_arr
-        result[col_name] = arr
+    # MACD → dif/dea/hist
+    a_dif, a_dea, a_hist = nan.copy(), nan.copy(), nan.copy()
+    for g in range(ng):
+        mask = gl == g
+        gv = close[mask]
+        if len(gv) < 27:
+            continue
+        dif, dea, hist = talib.MACD(gv, fastperiod=12, slowperiod=26, signalperiod=9)
+        if dif is not None:
+            a_dif[mask] = dif
+            a_dea[mask] = dea
+            a_hist[mask] = hist
+    result["talib_MACD_dif"] = a_dif
+    result["talib_MACD_dea"] = a_dea
+    result["talib_MACD_hist"] = a_hist
+
+    # STOCH → k/d
+    a_sk, a_sd = nan.copy(), nan.copy()
+    for g in range(ng):
+        mask = gl == g
+        if len(high[mask]) < 15:
+            continue
+        k, d = talib.STOCH(
+            high[mask], low[mask], close[mask],
+            fastk_period=14, slowk_period=3, slowd_period=3,
+        )
+        if k is not None:
+            a_sk[mask] = k
+            a_sd[mask] = d
+    result["talib_STOCH_k"] = a_sk
+    result["talib_STOCH_d"] = a_sd
+
+    # STOCHF → k/d
+    a_skf, a_sdf = nan.copy(), nan.copy()
+    for g in range(ng):
+        mask = gl == g
+        if len(high[mask]) < 15:
+            continue
+        k, d = talib.STOCHF(high[mask], low[mask], close[mask], fastk_period=14, fastd_period=3)
+        if k is not None:
+            a_skf[mask] = k
+            a_sdf[mask] = d
+    result["talib_STOCHF_k"] = a_skf
+    result["talib_STOCHF_d"] = a_sdf
+
+    # STOCHRSI → k/d
+    a_srk, a_srd = nan.copy(), nan.copy()
+    for g in range(ng):
+        mask = gl == g
+        gv = close[mask]
+        if len(gv) < 30:
+            continue
+        k, d = talib.STOCHRSI(gv, timeperiod=14, fastk_period=14, fastd_period=3, fastd_matype=0)
+        if k is not None:
+            a_srk[mask] = k
+            a_srd[mask] = d
+    result["talib_STOCHRSI_k"] = a_srk
+    result["talib_STOCHRSI_d"] = a_srd
+
+    # AROON_14 → down/up
+    a_adown, a_aup = nan.copy(), nan.copy()
+    for g in range(ng):
+        mask = gl == g
+        if len(high[mask]) < 15:
+            continue
+        down, up = talib.AROON(high[mask], low[mask], timeperiod=14)
+        if down is not None:
+            a_adown[mask] = down
+            a_aup[mask] = up
+    result["talib_AROON_14_down"] = a_adown
+    result["talib_AROON_14_up"] = a_aup
+
+    # HT_PHASOR → inphase/quadrature
+    a_hpi, a_hpq = nan.copy(), nan.copy()
+    for g in range(ng):
+        mask = gl == g
+        gv = close[mask]
+        if len(gv) < 2:
+            continue
+        ip, qd = talib.HT_PHASOR(gv)
+        if ip is not None:
+            a_hpi[mask] = ip
+            a_hpq[mask] = qd
+    result["talib_HT_PHASOR_inphase"] = a_hpi
+    result["talib_HT_PHASOR_quadrature"] = a_hpq
+
+    # HT_SINE → sine/leadsine
+    a_hss, a_hsl = nan.copy(), nan.copy()
+    for g in range(ng):
+        mask = gl == g
+        gv = close[mask]
+        if len(gv) < 2:
+            continue
+        sn, ls = talib.HT_SINE(gv)
+        if sn is not None:
+            a_hss[mask] = sn
+            a_hsl[mask] = ls
+    result["talib_HT_SINE_sine"] = a_hss
+    result["talib_HT_SINE_leadsine"] = a_hsl
+
+    # MACDEXT → macd/signal/hist
+    a_xm, a_xs, a_xh = nan.copy(), nan.copy(), nan.copy()
+    for g in range(ng):
+        mask = gl == g
+        gv = close[mask]
+        if len(gv) < 27:
+            continue
+        m, s, h = talib.MACDEXT(gv, fastperiod=12, slowperiod=26, signalperiod=9,
+                                fastmatype=0, slowmatype=0, signalmatype=0)
+        if m is not None:
+            a_xm[mask] = m
+            a_xs[mask] = s
+            a_xh[mask] = h
+    result["talib_MACDEXT_macd"] = a_xm
+    result["talib_MACDEXT_signal"] = a_xs
+    result["talib_MACDEXT_hist"] = a_xh
+
+    # MACDFIX → macd/signal/hist
+    a_fm, a_fs, a_fh = nan.copy(), nan.copy(), nan.copy()
+    for g in range(ng):
+        mask = gl == g
+        gv = close[mask]
+        if len(gv) < 27:
+            continue
+        m, s, h = talib.MACDFIX(gv, signalperiod=9)
+        if m is not None:
+            a_fm[mask] = m
+            a_fs[mask] = s
+            a_fh[mask] = h
+    result["talib_MACDFIX_macd"] = a_fm
+    result["talib_MACDFIX_signal"] = a_fs
+    result["talib_MACDFIX_hist"] = a_fh
 
     return result
 
@@ -1588,31 +1807,153 @@ _BATCH_GROUPS: dict[str, tuple] = {
     "talib": (
         compute_talib_factors,
         [
-            "talib_SMA_5",
-            "talib_SMA_10",
-            "talib_SMA_20",
-            "talib_SMA_30",
-            "talib_SMA_60",
-            "talib_EMA_5",
-            "talib_EMA_10",
-            "talib_EMA_20",
-            "talib_EMA_30",
-            "talib_EMA_60",
-            "talib_RSI_14",
-            "talib_WILLR_14",
-            "talib_MFI_14",
-            "talib_BBANDS_20_upper",
-            "talib_BBANDS_20_middle",
+            "talib_AD",
+            "talib_ADOSC",
+            "talib_ADXR_14",
+            "talib_ADXR_21",
+            "talib_ADX_14",
+            "talib_APO",
+            "talib_AROONOSC_14",
+            "talib_AROON_14_down",
+            "talib_AROON_14_up",
+            "talib_ATR_14",
+            "talib_ATR_21",
+            "talib_AVGPRICE",
             "talib_BBANDS_20_lower",
-            "talib_ROCR_5",
+            "talib_BBANDS_20_middle",
+            "talib_BBANDS_20_upper",
+            "talib_CCI_20",
+            "talib_CMO_10",
+            "talib_CMO_120",
+            "talib_CMO_14",
+            "talib_CMO_20",
+            "talib_CMO_21",
+            "talib_CMO_26",
+            "talib_CMO_30",
+            "talib_CMO_5",
+            "talib_CMO_50",
+            "talib_CMO_60",
+            "talib_DX_14",
+            "talib_DX_21",
+            "talib_EMA_10",
+            "talib_EMA_12",
+            "talib_EMA_20",
+            "talib_EMA_26",
+            "talib_EMA_30",
+            "talib_EMA_5",
+            "talib_EMA_60",
+            "talib_HT_DCPERIOD",
+            "talib_HT_DCPHASE",
+            "talib_HT_PHASOR_inphase",
+            "talib_HT_PHASOR_quadrature",
+            "talib_HT_SINE_leadsine",
+            "talib_HT_SINE_sine",
+            "talib_HT_TRENDMODE",
+            "talib_LINEARREG_14",
+            "talib_LINEARREG_ANGLE_14",
+            "talib_LINEARREG_INTERCEPT_14",
+            "talib_LINEARREG_SLOPE_14",
+            "talib_MACDEXT_hist",
+            "talib_MACDEXT_macd",
+            "talib_MACDEXT_signal",
+            "talib_MACDFIX_hist",
+            "talib_MACDFIX_macd",
+            "talib_MACDFIX_signal",
+            "talib_MACD_dea",
+            "talib_MACD_dif",
+            "talib_MACD_hist",
+            "talib_MAMA",
+            "talib_MEDPRICE",
+            "talib_MFI_14",
+            "talib_MIDPOINT_14",
+            "talib_MIDPOINT_20",
+            "talib_MIDPOINT_30",
+            "talib_MIDPRICE_14",
+            "talib_MIDPRICE_20",
+            "talib_MIDPRICE_30",
+            "talib_MINUS_DI_14",
+            "talib_MINUS_DM_14",
+            "talib_MINUS_DM_21",
+            "talib_MOM_10",
+            "talib_NATR_14",
+            "talib_NATR_21",
+            "talib_OBV",
+            "talib_PLUS_DI_14",
+            "talib_PLUS_DM_14",
+            "talib_PLUS_DM_21",
+            "talib_PPO",
+            "talib_ROCP_10",
+            "talib_ROCP_120",
+            "talib_ROCP_14",
+            "talib_ROCP_20",
+            "talib_ROCP_21",
+            "talib_ROCP_26",
+            "talib_ROCP_30",
+            "talib_ROCP_5",
+            "talib_ROCP_50",
+            "talib_ROCP_60",
+            "talib_ROCR100_10",
+            "talib_ROCR100_120",
+            "talib_ROCR100_14",
+            "talib_ROCR100_20",
+            "talib_ROCR100_21",
+            "talib_ROCR100_26",
+            "talib_ROCR100_30",
+            "talib_ROCR100_5",
+            "talib_ROCR100_50",
+            "talib_ROCR100_60",
             "talib_ROCR_10",
+            "talib_ROCR_120",
             "talib_ROCR_14",
             "talib_ROCR_20",
             "talib_ROCR_21",
             "talib_ROCR_26",
             "talib_ROCR_30",
+            "talib_ROCR_5",
             "talib_ROCR_50",
             "talib_ROCR_60",
+            "talib_ROC_12",
+            "talib_RSI_14",
+            "talib_RSI_21",
+            "talib_RSI_6",
+            "talib_SMA_10",
+            "talib_SMA_20",
+            "talib_SMA_30",
+            "talib_SMA_5",
+            "talib_SMA_60",
+            "talib_STDDEV_20",
+            "talib_STOCHF_d",
+            "talib_STOCHF_k",
+            "talib_STOCHRSI_d",
+            "talib_STOCHRSI_k",
+            "talib_STOCH_d",
+            "talib_STOCH_k",
+            "talib_T3_10",
+            "talib_T3_120",
+            "talib_T3_14",
+            "talib_T3_20",
+            "talib_T3_21",
+            "talib_T3_26",
+            "talib_T3_30",
+            "talib_T3_5",
+            "talib_T3_50",
+            "talib_T3_60",
+            "talib_TRANGE",
+            "talib_TRIX_10",
+            "talib_TRIX_120",
+            "talib_TRIX_14",
+            "talib_TRIX_20",
+            "talib_TRIX_21",
+            "talib_TRIX_26",
+            "talib_TRIX_30",
+            "talib_TRIX_5",
+            "talib_TRIX_50",
+            "talib_TRIX_60",
+            "talib_TSF_14",
+            "talib_TYPPRICE",
+            "talib_VAR_20",
+            "talib_WCLPRICE",
+            "talib_WILLR_14",
         ],
     ),
     "gs_quant": (

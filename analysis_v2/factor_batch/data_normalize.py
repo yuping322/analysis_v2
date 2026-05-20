@@ -183,7 +183,7 @@ def normalize_output(df: pd.DataFrame) -> pd.DataFrame:
             result[col] = result[col].astype(str)
     for col in factor_cols:
         if col in result.columns:
-            result[col] = pd.to_numeric(result[col], errors="coerce")
+            result[col] = pd.to_numeric(result[col], errors="ignore")
 
     # 4. 全空列过滤
     before = result.shape[1]

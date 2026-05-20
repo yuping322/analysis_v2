@@ -111,9 +111,6 @@ def _shrinkage_cov(
     Returns:
         Shrunk covariance matrix.
     """
-    len(returns)
-    returns.shape[1]
-
     sample_cov = returns.cov()
 
     target = np.diag(np.diag(sample_cov.values))
@@ -178,8 +175,6 @@ def _ewma_cov(
     """
     if halflife is None:
         halflife = 20
-
-    1 - np.exp(-np.log(2) / halflife)
 
     factors = returns.columns
     n = len(factors)

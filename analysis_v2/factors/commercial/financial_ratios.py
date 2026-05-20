@@ -565,10 +565,6 @@ class TotalProfitToCostRatioFactor(FinancialCubePanelYieldFactor):
 # ============================================================================
 
 
-@FactorRegistry.register(
-    "sales_to_price_ratio",
-    aliases=["营业收入TTM/总市值"],
-)
 class SalesToPriceRatioFactor(Factor):
     evaluate = _eval_fallback
     name = "sales_to_price_ratio"
@@ -614,10 +610,6 @@ class SalesToPriceRatioFactor(Factor):
 # ============================================================================
 
 
-@FactorRegistry.register(
-    "total_asset_growth_rate",
-    aliases=["总资产增长率"],
-)
 class TotalAssetGrowthRateFactor(Factor):
     evaluate = _eval_fallback
     name = "total_asset_growth_rate"

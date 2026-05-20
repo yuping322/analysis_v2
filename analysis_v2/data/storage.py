@@ -359,8 +359,46 @@ class StorageDataSource(AbstractDataSource):
     def get_stock_minute(
         self, symbol: str, date: str, freq: MinuteFreq = "5min"
     ) -> pd.DataFrame:
-        msg = "Minute data not stored in market_data"
-        raise NotImplementedError(msg)
+        import glob as _glob
+
+        base = os.path.join(CACHE_DIR, "market_data", "daily", "stock_minute")
+        date_dir = os.path.join(base, f"date={date}")
+        if not os.path.isdir(date_dir):
+            return pd.DataFrame()
+
+        parq = sorted(_glob.glob(os.path.join(date_dir, "*.parquet")))
+        if not parq:
+            return pd.DataFrame()
+        data_parquet = os.path.join(date_dir, "data.parquet")
+        if data_parquet in parq:
+            parq.sort(key=lambda p: (os.path.basename(p) != "data.parquet", p))
+
+        segs = []
+        for pf in parq:
+            try:
+                seg = pd.read_parquet(pf)
+            except Exception:
+                continue
+            if seg.empty:
+                continue
+            if "date" in seg.columns:
+                seg["date"] = pd.to_datetime(seg["date"])
+            seg.columns = seg.columns.str.lower().str.strip()
+            if "ts_code" in seg.columns:
+                seg = seg.rename(columns={"ts_code": "symbol"})
+            if "symbol" in seg.columns:
+                seg["symbol"] = seg["symbol"].str.lower().str.strip()
+                valid_syms = {symbol.lower().strip(), symbol.upper().strip()}
+                seg = seg[seg["symbol"].isin(valid_syms)]
+            if "freq" in seg.columns:
+                seg = seg[seg["freq"] == freq]
+            segs.append(seg)
+
+        if not segs:
+            return pd.DataFrame()
+        result = pd.concat(segs, ignore_index=True)
+        rows = (result["symbol"] != "").sum() if "symbol" in result.columns else len(result)
+        return result[:rows] if isinstance(rows, int) and rows > 0 else result
 
     def get_call_auction(self, symbol: str, date: str) -> pd.DataFrame:
         msg = "Call auction data not stored in market_data"

@@ -63,6 +63,12 @@ SUBKEY_INDUSTRY_SW_L1 = "sw_l1"
 SUBKEY_INDUSTRY_SW_L2 = "sw_l2"
 SUBKEY_INDUSTRY_SW_L3 = "sw_l3"
 SUBKEY_INDUSTRY_ZHONGXIN_L1 = "zhongxin_l1"
+SUBKEY_NEWS_DEFAULT = "daily"
+SUBKEY_INDEX_DEFAULT = "daily"
+SUBKEY_NORTH_HOLDINGS = "holdings"
+SUBKEY_ANALYST_FORECAST = "forecast"
+SUBKEY_EXTERNAL_CSV = "external_csv"
+SUBKEY_EVENTS_DEFAULT = "default"
 
 IndustryLevel = Literal["sw_l1", "sw_l2", "sw_l3", "zhongxin_l1"]
 
@@ -197,6 +203,420 @@ def build_sentiment_north_money_cube(
         trading_dates=trading_dates,
         column_prefix="sentiment_",
     )
+
+
+def build_news_cube(
+    *,
+    symbols: list[str],
+    trading_dates: list[str],
+    start_date: str,
+    end_date: str,
+    data_source: AbstractDataSource,
+) -> pd.DataFrame:
+    """Layer D-news: 新闻情绪日频数据 → broadcast 到全市场。"""
+    news: pd.DataFrame | None = None
+    try:
+        news = data_source.get_news_sentiment_daily(
+            symbol=None, start_date=start_date, end_date=end_date
+        )
+    except API_EXCEPTIONS as e:
+        logger.debug("build_news_cube: %s", e)
+        return pd.DataFrame(columns=["date", "symbol"])
+    if news is None or getattr(news, "empty", True):
+        return pd.DataFrame(columns=["date", "symbol"])
+    return broadcast_features_to_universe(
+        news if isinstance(news, pd.DataFrame) else pd.DataFrame(),
+        symbols=symbols,
+        trading_dates=trading_dates,
+        column_prefix="news_",
+    )
+
+
+def build_index_cube(
+    *,
+    symbols: list[str],
+    trading_dates: list[str],
+    start_date: str,
+    end_date: str,
+    data_source: AbstractDataSource,
+    index_codes: list[str] | None = None,
+) -> pd.DataFrame:
+    """Layer D-index: 市场指数日线 → broadcast 到全市场。"""
+    codes = index_codes or ["000300.SH", "000001.SH"]
+    frames: list[pd.DataFrame] = []
+    for code in codes:
+        try:
+            idf = data_source.get_index_daily(
+                code, start_date=start_date, end_date=end_date
+            )
+        except API_EXCEPTIONS as e:
+            logger.debug("build_index_cube: %s: %s", code, e)
+            continue
+        if idf is None or getattr(idf, "empty", True):
+            continue
+        idf = _standardize_daily_frame(idf)
+        if idf is None:
+            continue
+        for col in ["open", "high", "low", "close", "volume", "amount"]:
+            if col in idf.columns:
+                idf = idf.rename(columns={col: f"index_{col}"})
+        frames.append(idf)
+    if not frames:
+        return pd.DataFrame(columns=["date", "symbol"])
+    combined = frames[0]
+    for f in frames[1:]:
+        combined = combined.merge(f, on="date", how="outer")
+    return broadcast_features_to_universe(
+        combined,
+        symbols=symbols,
+        trading_dates=trading_dates,
+        column_prefix="",
+    )
+
+
+def build_north_holdings_cube(
+    *,
+    symbols: list[str],
+    trading_dates: list[str],
+    start_date: str,
+    end_date: str,
+    data_source: AbstractDataSource,
+) -> pd.DataFrame:
+    """Layer D-north-holdings: 北向资金个股持仓 → date×symbol 面板。"""
+    rows: list[pd.DataFrame] = []
+    for sym in symbols:
+        try:
+            df = data_source.get_north_money_holdings(sym, end_date=end_date)
+        except API_EXCEPTIONS as e:
+            logger.debug("build_north_holdings_cube: %s: %s", sym, e)
+            continue
+        if df is None or getattr(df, "empty", True):
+            continue
+        df = _standardize_daily_frame(df)
+        if df is None:
+            continue
+        df["symbol"] = sym
+        rows.append(df)
+    if not rows:
+        return pd.DataFrame(columns=["date", "symbol"])
+    panel = pd.concat(rows, ignore_index=True)
+    td = pd.DatetimeIndex([pd.Timestamp(d) for d in trading_dates])
+    panel = panel[panel["date"].isin(td)]
+    for col in list(panel.columns):
+        if col not in ("date", "symbol"):
+            panel = panel.rename(columns={col: f"sentiment_{col}"})
+    return panel
+
+
+def _build_per_symbol_events_cube(
+    *,
+    symbols: list[str],
+    trading_dates: list[str],
+    end_date: str,
+    data_source: AbstractDataSource,
+    fetch_func: Any,
+    cube_name: str,
+) -> pd.DataFrame:
+    """通用 per-stock 事件 cube 构建器。"""
+    rows: list[pd.DataFrame] = []
+    for sym in symbols:
+        try:
+            df = fetch_func(data_source, sym, end_date)
+        except API_EXCEPTIONS as e:
+            logger.debug("%s: %s: %s", cube_name, sym, e)
+            continue
+        if df is None or getattr(df, "empty", True):
+            continue
+        df = _standardize_daily_frame(df)
+        if df is None:
+            continue
+        df["symbol"] = sym
+        rows.append(df)
+    if not rows:
+        return pd.DataFrame(columns=["date", "symbol"])
+    panel = pd.concat(rows, ignore_index=True)
+    td = pd.DatetimeIndex([pd.Timestamp(d) for d in trading_dates])
+    panel = panel[panel["date"].isin(td)]
+    for col in list(panel.columns):
+        if col not in ("date", "symbol"):
+            panel = panel.rename(columns={col: f"events_{col}"})
+    return panel
+
+
+def _fetch_shareholder(ds: Any, sym: str, end_date: str) -> pd.DataFrame:
+    return ds.get_shareholder_data(sym, end_date=end_date)
+
+
+def _fetch_equity_pledge(ds: Any, sym: str, end_date: str) -> pd.DataFrame:
+    return ds.get_equity_pledge(sym)
+
+
+def _fetch_restricted_release(ds: Any, sym: str, end_date: str) -> pd.DataFrame:  # noqa: ARG001
+    return ds.get_restricted_release(symbol=None)
+
+
+def _fetch_performance_forecast(ds: Any, sym: str, end_date: str) -> pd.DataFrame:
+    return ds.get_performance_forecast(sym)
+
+
+def _fetch_repurchase(ds: Any, sym: str, end_date: str) -> pd.DataFrame:
+    return ds.get_repurchase_data(sym)
+
+
+def _fetch_audit_opinion(ds: Any, sym: str, end_date: str) -> pd.DataFrame:
+    return ds.get_audit_opinion(sym)
+
+
+def _fetch_dividend(ds: Any, sym: str, end_date: str) -> pd.DataFrame:  # noqa: ARG001
+    return ds.get_dividend(sym)
+
+
+def build_shareholder_cube(
+    *,
+    symbols: list[str],
+    trading_dates: list[str],
+    start_date: str,
+    end_date: str,
+    data_source: AbstractDataSource,
+) -> pd.DataFrame:
+    """Layer D-events: 股东户数数据 → date×symbol 面板。"""
+    return _build_per_symbol_events_cube(
+        symbols=symbols, trading_dates=trading_dates, end_date=end_date,
+        data_source=data_source, fetch_func=_fetch_shareholder,
+        cube_name="build_shareholder_cube",
+    )
+
+
+def build_equity_pledge_cube(
+    *,
+    symbols: list[str],
+    trading_dates: list[str],
+    start_date: str,
+    end_date: str,
+    data_source: AbstractDataSource,
+) -> pd.DataFrame:
+    """Layer D-events: 股权质押数据 → date×symbol 面板。"""
+    return _build_per_symbol_events_cube(
+        symbols=symbols, trading_dates=trading_dates, end_date=end_date,
+        data_source=data_source, fetch_func=_fetch_equity_pledge,
+        cube_name="build_equity_pledge_cube",
+    )
+
+
+def build_restricted_release_cube(
+    *,
+    symbols: list[str],
+    trading_dates: list[str],
+    start_date: str,
+    end_date: str,
+    data_source: AbstractDataSource,
+) -> pd.DataFrame:
+    """Layer D-events: 限售解禁数据 → date×symbol 面板（全市场查询后过滤）。"""
+    try:
+        df = data_source.get_restricted_release(symbol=None)
+    except API_EXCEPTIONS as e:
+        logger.debug("build_restricted_release_cube: %s", e)
+        return pd.DataFrame(columns=["date", "symbol"])
+    if df is None or getattr(df, "empty", True):
+        return pd.DataFrame(columns=["date", "symbol"])
+    if "symbol" in df.columns:
+        df = df[df["symbol"].isin(symbols)]
+    df = _standardize_daily_frame(df)
+    if df is None:
+        return pd.DataFrame(columns=["date", "symbol"])
+    td = pd.DatetimeIndex([pd.Timestamp(d) for d in trading_dates])
+    df = df[df["date"].isin(td)]
+    for col in list(df.columns):
+        if col not in ("date", "symbol"):
+            df = df.rename(columns={col: f"events_{col}"})
+    return df
+
+
+def build_performance_forecast_cube(
+    *,
+    symbols: list[str],
+    trading_dates: list[str],
+    start_date: str,
+    end_date: str,
+    data_source: AbstractDataSource,
+) -> pd.DataFrame:
+    """Layer D-events: 业绩预告数据 → date×symbol 面板。"""
+    return _build_per_symbol_events_cube(
+        symbols=symbols, trading_dates=trading_dates, end_date=end_date,
+        data_source=data_source, fetch_func=_fetch_performance_forecast,
+        cube_name="build_performance_forecast_cube",
+    )
+
+
+def build_repurchase_cube(
+    *,
+    symbols: list[str],
+    trading_dates: list[str],
+    start_date: str,
+    end_date: str,
+    data_source: AbstractDataSource,
+) -> pd.DataFrame:
+    """Layer D-events: 回购数据 → date×symbol 面板。"""
+    return _build_per_symbol_events_cube(
+        symbols=symbols, trading_dates=trading_dates, end_date=end_date,
+        data_source=data_source, fetch_func=_fetch_repurchase,
+        cube_name="build_repurchase_cube",
+    )
+
+
+def build_audit_opinion_cube(
+    *,
+    symbols: list[str],
+    trading_dates: list[str],
+    start_date: str,
+    end_date: str,
+    data_source: AbstractDataSource,
+) -> pd.DataFrame:
+    """Layer D-events: 审计意见数据 → date×symbol 面板。"""
+    return _build_per_symbol_events_cube(
+        symbols=symbols, trading_dates=trading_dates, end_date=end_date,
+        data_source=data_source, fetch_func=_fetch_audit_opinion,
+        cube_name="build_audit_opinion_cube",
+    )
+
+
+def build_dividend_cube(
+    *,
+    symbols: list[str],
+    trading_dates: list[str],
+    start_date: str,
+    end_date: str,
+    data_source: AbstractDataSource,
+) -> pd.DataFrame:
+    """Layer D-events: 分红数据 → date×symbol 面板。"""
+    return _build_per_symbol_events_cube(
+        symbols=symbols, trading_dates=trading_dates, end_date=end_date,
+        data_source=data_source, fetch_func=_fetch_dividend,
+        cube_name="build_dividend_cube",
+    )
+
+
+def build_analyst_forecast_cube(
+    *,
+    symbols: list[str],
+    trading_dates: list[str],
+    start_date: str,
+    end_date: str,
+    data_source: AbstractDataSource,
+) -> pd.DataFrame:
+    """Layer D-analyst: 分析师一致预期 → date×symbol 面板。"""
+    rows: list[pd.DataFrame] = []
+    for sym in symbols:
+        try:
+            df = data_source.get_analyst_forecast(sym, end_date=end_date)
+        except API_EXCEPTIONS as e:
+            logger.debug("build_analyst_forecast_cube: %s: %s", sym, e)
+            continue
+        if df is None or getattr(df, "empty", True):
+            continue
+        date_col = None
+        for c in ["report_date", "pub_date", "date", "announce_date"]:
+            if c in df.columns:
+                date_col = c
+                break
+        if date_col is None:
+            continue
+        keep_cols = [date_col]
+        for c in ["eps_mean", "eps_min", "eps_max", "year"]:
+            if c in df.columns:
+                keep_cols.append(c)
+        out = df[keep_cols].copy()
+        out = out.rename(columns={date_col: "date"})
+        out["date"] = pd.to_datetime(out["date"], errors="coerce")
+        out["symbol"] = sym
+        rows.append(out)
+    if not rows:
+        return pd.DataFrame(columns=["date", "symbol"])
+    panel = pd.concat(rows, ignore_index=True)
+    td = pd.DatetimeIndex([pd.Timestamp(d) for d in trading_dates])
+    panel = panel[panel["date"].isin(td)]
+    for col in list(panel.columns):
+        if col not in ("date", "symbol"):
+            panel = panel.rename(columns={col: f"analyst_{col}"})
+    return panel
+
+
+def build_external_csv_cube(
+    *,
+    symbols: list[str],
+    trading_dates: list[str],
+    start_date: str,
+    end_date: str,
+    data_source: AbstractDataSource,  # noqa: ARG001
+    csv_dir: str | None = None,
+    csv_files: dict[str, str] | None = None,
+) -> pd.DataFrame:
+    """Layer D-external: 外部 CSV 数据 → date×symbol 面板。"""
+    if csv_dir is None and csv_files is None:
+        return pd.DataFrame(columns=["date", "symbol"])
+    from pathlib import Path
+
+    files_to_load: dict[str, str] = {}
+    if csv_files:
+        files_to_load = csv_files
+    elif csv_dir:
+        csv_path = Path(csv_dir)
+        if csv_path.exists():
+            for csv_file in sorted(csv_path.glob("*.csv")):
+                col_name = csv_file.stem
+                files_to_load[col_name] = str(csv_file)
+    if not files_to_load:
+        return pd.DataFrame(columns=["date", "symbol"])
+    frames: list[pd.DataFrame] = []
+    for col_name, file_path in files_to_load.items():
+        try:
+            df = pd.read_csv(file_path, dtype={"symbol": str})
+        except Exception as e:
+            logger.debug("build_external_csv_cube: %s: %s", file_path, e)
+            continue
+        if df.empty:
+            continue
+        sym_col = None
+        for c in ["symbol", "code", "stock_code", "ts_code"]:
+            if c in df.columns:
+                sym_col = c
+                break
+        if sym_col is None and df.index.name in ("symbol", "code"):
+            df = df.reset_index()
+            sym_col = "symbol" if df.index.name == "symbol" else "code"
+        if sym_col is None:
+            continue
+        val_col = None
+        for c in [col_name, "value", "score", "factor_value"]:
+            if c in df.columns:
+                val_col = c
+                break
+        if val_col is None:
+            val_col = [c for c in df.columns if c != sym_col][0]
+        date_col = None
+        for c in ["date", "trade_date", "report_date"]:
+            if c in df.columns:
+                date_col = c
+                break
+        if date_col:
+            out = df[[sym_col, date_col, val_col]].copy()
+            out = out.rename(columns={sym_col: "symbol", date_col: "date", val_col: f"ext_{col_name}"})
+            out["date"] = pd.to_datetime(out["date"], errors="coerce")
+        else:
+            out = df[[sym_col, val_col]].copy()
+            out = out.rename(columns={sym_col: "symbol", val_col: f"ext_{col_name}"})
+            date_frames = [out.assign(date=pd.Timestamp(d)) for d in trading_dates]
+            out = pd.concat(date_frames, ignore_index=True)
+        frames.append(out)
+    if not frames:
+        return pd.DataFrame(columns=["date", "symbol"])
+    panel = frames[0]
+    for f in frames[1:]:
+        panel = panel.merge(f, on=["date", "symbol"], how="outer")
+    td = pd.DatetimeIndex([pd.Timestamp(d) for d in trading_dates])
+    panel = panel[panel["date"].isin(td)]
+    panel = panel[panel["symbol"].isin(symbols)]
+    return panel.reset_index(drop=True)
 
 
 def build_ohlcv_cube(
@@ -442,6 +862,13 @@ def register_standard_data_cubes(
     populate_industry: bool = False,
     industry_level: IndustryLevel = "sw_l1",
     macro_indicators: list[str] | None = None,
+    populate_news: bool = False,
+    populate_index: bool = False,
+    populate_north_holdings: bool = False,
+    populate_events: bool = False,
+    populate_analyst_forecast: bool = False,
+    populate_external_csv: bool = False,
+    external_csv_dir: str | None = None,
 ) -> None:
     """将流水线区间内的 Layer B/C/D 立方体写入 ``DataCubeRegistry``。
 
@@ -563,6 +990,87 @@ def register_standard_data_cubes(
                     _SUBKEY_TO_LEVEL[industry_level],
                 ),
                 ind,
+            )
+
+    if populate_news:
+        nws = build_news_cube(
+            symbols=symbols, trading_dates=trading_dates,
+            start_date=start_date, end_date=end_date,
+            data_source=data_source,
+        )
+        if not nws.empty:
+            DataCubeRegistry.register(
+                DataCubeRegistry.build_key("news", start_date, end_date, SUBKEY_NEWS_DEFAULT),
+                nws,
+            )
+
+    if populate_index:
+        idx = build_index_cube(
+            symbols=symbols, trading_dates=trading_dates,
+            start_date=start_date, end_date=end_date,
+            data_source=data_source,
+        )
+        if not idx.empty:
+            DataCubeRegistry.register(
+                DataCubeRegistry.build_key("index", start_date, end_date, SUBKEY_INDEX_DEFAULT),
+                idx,
+            )
+
+    if populate_north_holdings:
+        nh = build_north_holdings_cube(
+            symbols=symbols, trading_dates=trading_dates,
+            start_date=start_date, end_date=end_date,
+            data_source=data_source,
+        )
+        if not nh.empty:
+            DataCubeRegistry.register(
+                DataCubeRegistry.build_key("sentiment", start_date, end_date, SUBKEY_NORTH_HOLDINGS),
+                nh,
+            )
+
+    if populate_events:
+        for evt_type, evt_builder in [
+            ("shareholder", build_shareholder_cube),
+            ("dividend", build_dividend_cube),
+            ("pledge", build_equity_pledge_cube),
+            ("restricted", build_restricted_release_cube),
+            ("forecast", build_performance_forecast_cube),
+            ("repurchase", build_repurchase_cube),
+            ("audit", build_audit_opinion_cube),
+        ]:
+            evt = evt_builder(
+                symbols=symbols, trading_dates=trading_dates,
+                start_date=start_date, end_date=end_date,
+                data_source=data_source,
+            )
+            if not evt.empty:
+                DataCubeRegistry.register(
+                    DataCubeRegistry.build_key("events", start_date, end_date, evt_type),
+                    evt,
+                )
+
+    if populate_analyst_forecast:
+        af = build_analyst_forecast_cube(
+            symbols=symbols, trading_dates=trading_dates,
+            start_date=start_date, end_date=end_date,
+            data_source=data_source,
+        )
+        if not af.empty:
+            DataCubeRegistry.register(
+                DataCubeRegistry.build_key("analyst", start_date, end_date, SUBKEY_ANALYST_FORECAST),
+                af,
+            )
+
+    if populate_external_csv:
+        ext = build_external_csv_cube(
+            symbols=symbols, trading_dates=trading_dates,
+            start_date=start_date, end_date=end_date,
+            data_source=data_source, csv_dir=external_csv_dir,
+        )
+        if not ext.empty:
+            DataCubeRegistry.register(
+                DataCubeRegistry.build_key("external", start_date, end_date, SUBKEY_EXTERNAL_CSV),
+                ext,
             )
 
 

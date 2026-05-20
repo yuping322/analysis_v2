@@ -360,7 +360,7 @@ def evaluate_panel_expression(
     safe_dict.update({
         "abs": np.abs,
         "log": lambda x: np.log(np.abs(x).clip(lower=1e-12)),
-        "sqrt": lambda x: np.sqrt(np.clip(x, lower=0)),
+        "sqrt": lambda x: np.sqrt(np.clip(x, a_min=0)),
         "rank": lambda x: x.rank(axis=0, pct=True),
         "zscore": lambda x: (x - x.mean()) / (x.std() + 1e-12),
         "sma": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).mean(),

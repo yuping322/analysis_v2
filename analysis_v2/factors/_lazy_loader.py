@@ -121,8 +121,6 @@ def _load_one(entry: _LazyEntry) -> bool:
         logger.warning(
             "Failed to load factor module %s", entry.module_path, exc_info=True
         )
-        with _LOCK:
-            _LOADED.add(entry.module_path)
         return False
 
     with _LOCK:
@@ -218,30 +216,6 @@ def try_load_for_factor(name: str) -> bool:
             _load_one(entry)
 
     return FactorRegistry._lookup(name) is not None
-
-    # Phase 1: heuristic — try modules whose path matches the factor name
-    hints = _name_hints(name_lower)
-    for entry in unloaded:
-        mod_lower = entry.module_path.lower()
-        if any(h in mod_lower for h in hints):
-            _ensure_prerequisites_loaded(entry.order)
-            _load_one(entry)
-            try:
-                FactorRegistry.get(name)
-                return True
-            except ValueError:
-                continue
-
-    # Phase 2: load all remaining in order
-    for entry in unloaded:
-        if entry.module_path not in _LOADED:
-            _load_one(entry)
-
-    try:
-        FactorRegistry.get(name)
-        return True
-    except ValueError:
-        return False
 
 
 def _ensure_prerequisites_loaded(min_order: int) -> None:

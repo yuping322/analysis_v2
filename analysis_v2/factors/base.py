@@ -705,7 +705,10 @@ class Factor(FactorBase):
                 )
                 continue
 
-            if source not in {"financial", "valuation", "market", "sentiment", "industry"}:
+            if source not in {
+                "financial", "valuation", "market", "sentiment", "industry",
+                "news", "analyst", "events", "external",
+            }:
                 msg = f"未知 inputs 来源: {source}"
                 raise NotImplementedError(msg)
             if not start_date or not end_date:
@@ -719,13 +722,27 @@ class Factor(FactorBase):
             part = DataCubeRegistry.get(key)
             if part is None:
                 from analysis_v2.factor_batch.data_cube import (  # noqa: PLC0415
+                    SUBKEY_ANALYST_FORECAST,
+                    SUBKEY_EVENTS_DEFAULT,
+                    SUBKEY_EXTERNAL_CSV,
                     SUBKEY_FINANCIAL_ANNUAL,
                     SUBKEY_FINANCIAL_QUARTERLY,
                     SUBKEY_MARKET_MACRO_BUNDLE,
+                    SUBKEY_NEWS_DEFAULT,
                     SUBKEY_SENTIMENT_NORTH,
+                    build_analyst_forecast_cube,
+                    build_audit_opinion_cube,
+                    build_dividend_cube,
+                    build_equity_pledge_cube,
+                    build_external_csv_cube,
                     build_financial_cube,
                     build_market_macro_broadcast_cube,
+                    build_news_cube,
+                    build_performance_forecast_cube,
+                    build_repurchase_cube,
+                    build_restricted_release_cube,
                     build_sentiment_north_money_cube,
+                    build_shareholder_cube,
                     build_valuation_cube,
                 )
 
@@ -776,30 +793,78 @@ class Factor(FactorBase):
                         end_date=end_date,
                         data_source=self.data_source,
                     )
-                else:  # sentiment or industry
-                    if source == "industry":
-                        from analysis_v2.factor_batch.data_cube import (  # noqa: PLC0415
-                            SUBKEY_INDUSTRY_SW_L1,
-                            build_industry_cube,
-                        )
-                        per = subkey or SUBKEY_INDUSTRY_SW_L1
-                        part = build_industry_cube(
-                            symbols=list(symbol_set),
-                            trading_dates=tds,
-                            data_source=self.data_source,
-                            level=per,
-                        )
-                    else:
-                        if subkey and subkey != SUBKEY_SENTIMENT_NORTH:
-                            msg = f"未注册数据立方体: {key}"
-                            raise NotImplementedError(msg)
-                        part = build_sentiment_north_money_cube(
-                            symbols=list(symbol_set),
-                            trading_dates=tds,
-                            start_date=start_date,
-                            end_date=end_date,
-                            data_source=self.data_source,
-                        )
+                elif source == "sentiment":
+                    if subkey and subkey != SUBKEY_SENTIMENT_NORTH:
+                        msg = f"未注册数据立方体: {key}"
+                        raise NotImplementedError(msg)
+                    part = build_sentiment_north_money_cube(
+                        symbols=list(symbol_set),
+                        trading_dates=tds,
+                        start_date=start_date,
+                        end_date=end_date,
+                        data_source=self.data_source,
+                    )
+                elif source == "industry":
+                    from analysis_v2.factor_batch.data_cube import (  # noqa: PLC0415
+                        SUBKEY_INDUSTRY_SW_L1,
+                        build_industry_cube,
+                    )
+                    per = subkey or SUBKEY_INDUSTRY_SW_L1
+                    part = build_industry_cube(
+                        symbols=list(symbol_set),
+                        trading_dates=tds,
+                        data_source=self.data_source,
+                        level=per,
+                    )
+                elif source == "news":
+                    part = build_news_cube(
+                        symbols=list(symbol_set),
+                        trading_dates=tds,
+                        start_date=start_date,
+                        end_date=end_date,
+                        data_source=self.data_source,
+                    )
+                elif source == "analyst":
+                    part = build_analyst_forecast_cube(
+                        symbols=list(symbol_set),
+                        trading_dates=tds,
+                        start_date=start_date,
+                        end_date=end_date,
+                        data_source=self.data_source,
+                    )
+                elif source == "events":
+                    evt_type = subkey or SUBKEY_EVENTS_DEFAULT
+                    evt_builders = {
+                        "shareholder": build_shareholder_cube,
+                        "dividend": build_dividend_cube,
+                        "pledge": build_equity_pledge_cube,
+                        "restricted": build_restricted_release_cube,
+                        "forecast": build_performance_forecast_cube,
+                        "repurchase": build_repurchase_cube,
+                        "audit": build_audit_opinion_cube,
+                    }
+                    builder = evt_builders.get(evt_type)
+                    if builder is None:
+                        msg = f"未注册数据立方体: {key}"
+                        raise NotImplementedError(msg)
+                    part = builder(
+                        symbols=list(symbol_set),
+                        trading_dates=tds,
+                        start_date=start_date,
+                        end_date=end_date,
+                        data_source=self.data_source,
+                    )
+                elif source == "external":
+                    import os as _os
+                    csv_dir = _os.environ.get("ANALYSIS_AI_GEN_DIR")
+                    part = build_external_csv_cube(
+                        symbols=list(symbol_set),
+                        trading_dates=tds,
+                        start_date=start_date,
+                        end_date=end_date,
+                        data_source=self.data_source,
+                        csv_dir=csv_dir,
+                    )
 
             if part is None or part.empty:
                 empty_df = (
@@ -922,14 +987,28 @@ class Factor(FactorBase):
 
         if phase2_specs:
             from analysis_v2.factor_batch.data_cube import (
+                SUBKEY_ANALYST_FORECAST,
+                SUBKEY_EVENTS_DEFAULT,
+                SUBKEY_EXTERNAL_CSV,
                 SUBKEY_FINANCIAL_ANNUAL,
                 SUBKEY_FINANCIAL_QUARTERLY,
                 SUBKEY_MARKET_MACRO_BUNDLE,
+                SUBKEY_NEWS_DEFAULT,
                 SUBKEY_SENTIMENT_NORTH,
                 DataCubeRegistry,
+                build_analyst_forecast_cube,
+                build_audit_opinion_cube,
+                build_dividend_cube,
+                build_equity_pledge_cube,
+                build_external_csv_cube,
                 build_financial_cube,
                 build_market_macro_broadcast_cube,
+                build_news_cube,
+                build_performance_forecast_cube,
+                build_repurchase_cube,
+                build_restricted_release_cube,
                 build_sentiment_north_money_cube,
+                build_shareholder_cube,
                 build_valuation_cube,
             )
 
@@ -1088,6 +1167,120 @@ class Factor(FactorBase):
                         ser_u.reindex(master_dates).astype(float).to_numpy(),
                         dtype=np.float32,
                     )
+            elif source == "news":
+                sk = DataCubeRegistry.build_key("news", start_s, end_s, SUBKEY_NEWS_DEFAULT)
+                ndf = DataCubeRegistry.get(sk)
+                if ndf is None or ndf.empty:
+                    ndf = build_news_cube(
+                        symbols=[symbol],
+                        trading_dates=trading_list,
+                        start_date=start_s,
+                        end_date=end_s,
+                        data_source=self.data_source,
+                    )
+                if ndf is None or ndf.empty:
+                    data[name] = np.full(len(master_dates), np.nan, dtype=np.float32)
+                    continue
+                subn = ndf[ndf["symbol"].astype(str) == str(symbol)].copy()
+                if subn.empty:
+                    data[name] = np.full(len(master_dates), np.nan, dtype=np.float32)
+                    continue
+                subn["_d"] = pd.to_datetime(subn["date"], errors="coerce")
+                subn = subn.set_index("_d").reindex(master_dates)
+                if field not in subn.columns:
+                    data[name] = np.full(len(master_dates), np.nan, dtype=np.float32)
+                else:
+                    data[name] = np.asarray(subn[field].to_numpy(), dtype=np.float32)
+            elif source == "analyst":
+                sk = DataCubeRegistry.build_key(
+                    "analyst", start_s, end_s, SUBKEY_ANALYST_FORECAST,
+                )
+                adf = DataCubeRegistry.get(sk)
+                if adf is None or adf.empty:
+                    adf = build_analyst_forecast_cube(
+                        symbols=[symbol],
+                        trading_dates=trading_list,
+                        start_date=start_s,
+                        end_date=end_s,
+                        data_source=self.data_source,
+                    )
+                if adf is None or adf.empty:
+                    data[name] = np.full(len(master_dates), np.nan, dtype=np.float32)
+                    continue
+                suba = adf[adf["symbol"].astype(str) == str(symbol)].copy()
+                if suba.empty:
+                    data[name] = np.full(len(master_dates), np.nan, dtype=np.float32)
+                    continue
+                suba["_d"] = pd.to_datetime(suba["date"], errors="coerce")
+                suba = suba.set_index("_d").reindex(master_dates)
+                if field not in suba.columns:
+                    data[name] = np.full(len(master_dates), np.nan, dtype=np.float32)
+                else:
+                    data[name] = np.asarray(suba[field].to_numpy(), dtype=np.float32)
+            elif source == "events":
+                evt_type = adjust or SUBKEY_EVENTS_DEFAULT
+                evt_builders = {
+                    "shareholder": build_shareholder_cube,
+                    "dividend": build_dividend_cube,
+                    "pledge": build_equity_pledge_cube,
+                    "restricted": build_restricted_release_cube,
+                    "forecast": build_performance_forecast_cube,
+                    "repurchase": build_repurchase_cube,
+                    "audit": build_audit_opinion_cube,
+                }
+                builder = evt_builders.get(evt_type)
+                if builder is None:
+                    return None, None
+                sk = DataCubeRegistry.build_key("events", start_s, end_s, evt_type)
+                edf = DataCubeRegistry.get(sk)
+                if edf is None or edf.empty:
+                    edf = builder(
+                        symbols=[symbol],
+                        trading_dates=trading_list,
+                        start_date=start_s,
+                        end_date=end_s,
+                        data_source=self.data_source,
+                    )
+                if edf is None or edf.empty:
+                    data[name] = np.full(len(master_dates), np.nan, dtype=np.float32)
+                    continue
+                sube = edf[edf["symbol"].astype(str) == str(symbol)].copy()
+                if sube.empty:
+                    data[name] = np.full(len(master_dates), np.nan, dtype=np.float32)
+                    continue
+                sube["_d"] = pd.to_datetime(sube["date"], errors="coerce")
+                sube = sube.set_index("_d").reindex(master_dates)
+                if field not in sube.columns:
+                    data[name] = np.full(len(master_dates), np.nan, dtype=np.float32)
+                else:
+                    data[name] = np.asarray(sube[field].to_numpy(), dtype=np.float32)
+            elif source == "external":
+                import os as _os
+                csv_dir = _os.environ.get("ANALYSIS_AI_GEN_DIR")
+                sk = DataCubeRegistry.build_key("external", start_s, end_s, SUBKEY_EXTERNAL_CSV)
+                xdf = DataCubeRegistry.get(sk)
+                if xdf is None or xdf.empty:
+                    xdf = build_external_csv_cube(
+                        symbols=[symbol],
+                        trading_dates=trading_list,
+                        start_date=start_s,
+                        end_date=end_s,
+                        data_source=self.data_source,
+                        csv_dir=csv_dir,
+                    )
+                if xdf is None or xdf.empty:
+                    data[name] = np.full(len(master_dates), np.nan, dtype=np.float32)
+                    continue
+                subx = xdf[xdf["symbol"].astype(str) == str(symbol)].copy()
+                if subx.empty:
+                    data[name] = np.full(len(master_dates), np.nan, dtype=np.float32)
+                    continue
+                subx["_d"] = pd.to_datetime(subx["date"], errors="coerce")
+                subx = subx.set_index("_d").reindex(master_dates)
+                if field not in subx.columns:
+                    data[name] = np.full(len(master_dates), np.nan, dtype=np.float32)
+                else:
+                    data[name] = np.asarray(subx[field].to_numpy(), dtype=np.float32)
 
         return data, data_index
 
@@ -1356,7 +1549,7 @@ class FactorRegistry:
     @classmethod
     def _register_alias_locked(cls, alias_lower: str, canonical: str):
         """线程安全的别名注册，检测并警告冲突，跳过自我引用"""
-        if alias_lower == canonical:
+        if alias_lower == canonical or alias_lower == canonical.lower():
             return  # 自我引用（别名键与因子名完全相同），避免冗余
         existing = cls.__aliases.get(alias_lower)
         if existing is not None and existing != canonical:

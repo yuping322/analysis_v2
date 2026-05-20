@@ -324,6 +324,7 @@ def register_bridged_vector_factors() -> None:
             logger.debug("vector probe 2nd-pass skip group %s: %s", gid, e)
             continue
         colset = set(gdf.columns)
+        group_category = "talib" if gid == "talib" else "technical"
         for spec_n in names:
             try:
                 FactorRegistry.get(spec_n)
@@ -340,7 +341,7 @@ def register_bridged_vector_factors() -> None:
                 {
                     "_group_id": gid,
                     "_batch_column": batch_col,
-                    "category": "technical",
+                    "category": group_category,
                     "description": f"向量引擎因子 {spec_n}",
                     "detail": "",
                 },

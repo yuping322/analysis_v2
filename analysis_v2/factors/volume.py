@@ -495,6 +495,7 @@ class VOSCFactor(Factor):
 class TVMA6Factor(ComputeFallbackFactor):
     name = "tvma_6"
     category = "technical"
+    inputs = PHASE1_CLOSE_VOL
     description = "6日成交额均值"
     detail = (
         "数据来源：从 self.data_source 获取日线行情数据\n"
@@ -525,6 +526,7 @@ class TVMA6Factor(ComputeFallbackFactor):
 class TVMA20Factor(ComputeFallbackFactor):
     name = "tvma_20"
     category = "technical"
+    inputs = PHASE1_CLOSE_VOL
     description = "20日成交额均值"
     detail = (
         "数据来源：从 self.data_source 获取日线行情数据\n"
@@ -555,6 +557,7 @@ class TVMA20Factor(ComputeFallbackFactor):
 class TVSTD6Factor(ComputeFallbackFactor):
     name = "tvstd_6"
     category = "technical"
+    inputs = PHASE1_CLOSE_VOL
     description = "6日成交额标准差"
     detail = (
         "数据来源：从 self.data_source 获取日线行情数据\n"
@@ -585,6 +588,7 @@ class TVSTD6Factor(ComputeFallbackFactor):
 class TVSTD20Factor(ComputeFallbackFactor):
     name = "tvstd_20"
     category = "technical"
+    inputs = PHASE1_CLOSE_VOL
     description = "20日成交额标准差"
     detail = (
         "数据来源：从 self.data_source 获取日线行情数据\n"
@@ -615,6 +619,7 @@ class TVSTD20Factor(ComputeFallbackFactor):
 class MoneyFlow20Factor(ComputeFallbackFactor):
     name = "money_flow_20"
     category = "technical"
+    inputs = PHASE1_CLOSE_VOL
     description = "20日资金流均值"
     detail = (
         "数据来源：从 self.data_source 获取日线行情数据\n"
