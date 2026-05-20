@@ -334,222 +334,13 @@ def _batch_financial_factor(
     return pd.concat(results, axis=1, join="outer")
 
 
-def _batch_single_ttm(column: str):
-    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
-        return _batch_financial_factor(
-            symbols,
-            self.data_source,
-            ["income"],
-            lambda d: (
-                _calc_ttm(d["income"][column].astype(float))
-                if column in d["income"].columns
-                else None
-            ),
-            end_date,
-            kwargs.get("count"),
-        )
-
-    return _batch
 
 
-def _batch_single_avg(column: str):
-    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
-        return _batch_financial_factor(
-            symbols,
-            self.data_source,
-            ["income"],
-            lambda d: (
-                _calc_avg_q(d["income"][column].astype(float))
-                if column in d["income"].columns
-                else None
-            ),
-            end_date,
-            kwargs.get("count"),
-        )
-
-    return _batch
 
 
-def _batch_single_value(column: str):
-    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
-        return _batch_financial_factor(
-            symbols,
-            self.data_source,
-            ["income"],
-            lambda d: (
-                d["income"][column].astype(float)
-                if column in d["income"].columns
-                else None
-            ),
-            end_date,
-            kwargs.get("count"),
-        )
-
-    return _batch
 
 
-def _batch_balance_value(column: str):
-    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
-        return _batch_financial_factor(
-            symbols,
-            self.data_source,
-            ["balance"],
-            lambda d: (
-                d["balance"][column].astype(float)
-                if column in d["balance"].columns
-                else None
-            ),
-            end_date,
-            kwargs.get("count"),
-        )
 
-    return _batch
-
-
-def _batch_income_ttm_per_share(value_columns: list[str]):
-    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
-        def _extract(d):
-            inc = d["income"]
-            v = None
-            for col in value_columns:
-                if col in inc.columns:
-                    v = _calc_ttm(inc[col].astype(float))
-                    break
-            if v is None:
-                return None
-            bal = d.get("balance")
-            ts = None
-            if bal is not None and "total_shares" in bal.columns:
-                ts = bal["total_shares"].astype(float)
-            if ts is None:
-                ts = (
-                    inc["total_shares"].astype(float)
-                    if "total_shares" in inc.columns
-                    else None
-                )
-            if ts is None:
-                return None
-            common = v.index.intersection(ts.index)
-            if len(common) == 0:
-                return None
-            return safe_divide(v.loc[common], ts.loc[common])
-
-        return _batch_financial_factor(
-            symbols,
-            self.data_source,
-            ["income", "balance"],
-            _extract,
-            end_date,
-            kwargs.get("count"),
-        )
-
-    return _batch
-
-
-def _batch_income_ratio(col_a: str, col_b: str):
-    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
-        return _batch_financial_factor(
-            symbols,
-            self.data_source,
-            ["income"],
-            lambda d: (
-                safe_divide(
-                    d["income"][col_a].astype(float), d["income"][col_b].astype(float)
-                )
-                if col_a in d["income"].columns and col_b in d["income"].columns
-                else None
-            ),
-            end_date,
-            kwargs.get("count"),
-        )
-
-    return _batch
-
-
-def _batch_dual_income_balance(
-    income_col: str,
-    balance_col: str,
-    transform=None,
-):
-    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
-        def _extract(d):
-            inc, bal = d["income"], d["balance"]
-            if income_col not in inc.columns or balance_col not in bal.columns:
-                return None
-            v = safe_divide(
-                inc[income_col].astype(float), bal[balance_col].astype(float)
-            )
-            if transform is not None:
-                v = transform(v)
-            return v
-
-        return _batch_financial_factor(
-            symbols,
-            self.data_source,
-            ["income", "balance"],
-            _extract,
-            end_date,
-            kwargs.get("count"),
-        )
-
-    return _batch
-
-
-def _batch_dual_income_balance_per_share(income_col: str):
-    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
-        def _extract(d):
-            inc, bal = d["income"], d["balance"]
-            if income_col not in inc.columns:
-                return None
-            ts = (
-                bal["total_shares"].astype(float)
-                if "total_shares" in bal.columns
-                else inc["total_shares"].astype(float)
-                if "total_shares" in inc.columns
-                else None
-            )
-            if ts is None:
-                return None
-            v = inc[income_col].astype(float)
-            common = v.index.intersection(ts.index)
-            if len(common) == 0:
-                return None
-            return safe_divide(v.loc[common], ts.loc[common])
-
-        return _batch_financial_factor(
-            symbols,
-            self.data_source,
-            ["income", "balance"],
-            _extract,
-            end_date,
-            kwargs.get("count"),
-        )
-
-    return _batch
-
-
-def _batch_balance_ratio(numerator: str, denominator: str):
-    """Simple balance ratio: numerator / denominator"""
-
-    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
-        return _batch_financial_factor(
-            symbols,
-            self.data_source,
-            ["balance"],
-            lambda d: (
-                safe_divide(
-                    d["balance"][numerator].astype(float),
-                    d["balance"][denominator].astype(float),
-                )
-                if numerator in d["balance"].columns
-                and denominator in d["balance"].columns
-                else None
-            ),
-            end_date,
-            kwargs.get("count"),
-        )
-
-    return _batch
 
 
 def _batch_balance_custom(extract_fn):
@@ -3052,8 +2843,6 @@ class InvestIncomeAssociatesToTotalProfitFactor(Factor):
         result = safe_divide(invest_income, total_profit)
         return _apply_filter(result, end_date, **kwargs)
 
-    compute_batch = _batch_income_ratio("invest_income_associates", "total_profit")
-
 
 @FactorRegistry.register(
     "leverage_quality",
@@ -3151,8 +2940,6 @@ class LongDebtToAssetRatioFactor(Factor):
 
         result = safe_divide(long_term_debt, total_assets)
         return _apply_filter(result, end_date, **kwargs)
-
-    compute_batch = _batch_balance_ratio("long_term_debt", "total_assets")
 
 
 @FactorRegistry.register(
@@ -4168,8 +3955,6 @@ class OperatingProfitToTotalProfitFactor(Factor):
         result = safe_divide(net_operate_income, total_profit)
         return _apply_filter(result, end_date, **kwargs)
 
-    compute_batch = _batch_income_ratio("net_operate_income", "total_profit")
-
 
 @FactorRegistry.register(
     "operating_tax_to_operating_revenue_ratio_ttm",
@@ -4294,8 +4079,6 @@ class ProfitMarginTTMFactor(Factor):
 
         result = safe_divide(op, revenue)
         return _apply_filter(result, end_date, **kwargs)
-
-    compute_batch = _batch_income_ratio("operating_profit", "total_revenue")
 
 
 # ============================================================================

@@ -181,25 +181,6 @@ def _batch_single_ttm_choose(columns: list[str]):
     return _batch
 
 
-def _batch_ttm_diff(plus_col: str, minus_col: str):
-    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
-        def _extract(d):
-            inc = d["income"]
-            if plus_col not in inc.columns or minus_col not in inc.columns:
-                return None
-            return _ttm(inc[plus_col].astype(float) - inc[minus_col].astype(float))
-
-        return _batch_financial_factor(
-            symbols,
-            self.data_source,
-            ["income"],
-            _extract,
-            end_date,
-            kwargs.get("count"),
-        )
-
-    return _batch
-
 
 def _batch_cashflow_ttm(column: str):
     def _batch(self, symbols, end_date=None, serial=False, **kwargs):
@@ -219,40 +200,6 @@ def _batch_cashflow_ttm(column: str):
     return _batch
 
 
-def _batch_single_value(column: str):
-    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
-        return _batch_financial_factor(
-            symbols,
-            self.data_source,
-            ["income"],
-            lambda d: (
-                d["income"][column].astype(float)
-                if column in d["income"].columns
-                else None
-            ),
-            end_date,
-            kwargs.get("count"),
-        )
-
-    return _batch
-
-
-def _batch_balance_value(column: str):
-    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
-        return _batch_financial_factor(
-            symbols,
-            self.data_source,
-            ["balance"],
-            lambda d: (
-                d["balance"][column].astype(float)
-                if column in d["balance"].columns
-                else None
-            ),
-            end_date,
-            kwargs.get("count"),
-        )
-
-    return _batch
 
 
 _FIN_INCOME_EN_COLS = {
