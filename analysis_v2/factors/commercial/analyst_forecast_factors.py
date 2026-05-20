@@ -20,7 +20,6 @@ import logging
 import numpy as np
 import pandas as pd
 
-from analysis_v2.core.utils import safe_divide
 from analysis_v2.factors.base import Factor, FactorRegistry
 from analysis_v2.factors.commercial._commercial_utils import _col
 from analysis_v2.factors.compute_fallback_factor import (

@@ -22,7 +22,6 @@ import numpy as np
 from ..factor_batch._group_rolling import pct_change, shift
 from .base import Factor, FactorRegistry
 
-
 # ── north_net_inflow ──────────────────────────────────────────────────
 
 

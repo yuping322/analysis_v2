@@ -1789,11 +1789,11 @@ def _write_factors_incremental(
             except OSError:
                 pass
 
-    factor_cols = [c for c in df.columns if c not in ("date", "symbol")]
+    dfn = normalize_output(df)
+    factor_cols = [c for c in dfn.columns if c not in ("date", "symbol")]
     if not factor_cols:
         return
 
-    dfn = normalize_output(df)
     for col in factor_cols:
         col_path = os.path.join(date_dir, f"{col}.parquet")
         col_df = dfn[["date", "symbol", col]].dropna(subset=[col])
@@ -1830,11 +1830,11 @@ def _write_factors(
             except OSError:
                 pass
 
-    factor_cols = [c for c in df.columns if c not in ("date", "symbol")]
+    dfn = normalize_output(df)
+    factor_cols = [c for c in dfn.columns if c not in ("date", "symbol")]
     if not factor_cols:
         return
 
-    dfn = normalize_output(df)
     for col in factor_cols:
         col_path = os.path.join(date_dir, f"{col}.parquet")
         col_df = dfn[["date", "symbol", col]].dropna(subset=[col])

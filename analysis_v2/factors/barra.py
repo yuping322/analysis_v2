@@ -26,9 +26,11 @@ from analysis_v2.core.utils import safe_divide
 
 from ..factor_batch._group_rolling import (
     pct_change,
+    rolling_cov,
     rolling_ewm_alpha,
     rolling_mean,
     rolling_std,
+    rolling_var,
     shift,
 )
 from .base import Factor, FactorRegistry
@@ -59,17 +61,15 @@ def _calc_yoy_growth_quarter_aware(series: pd.Series) -> pd.Series:
 
 
 # =====================================================================
-# Beta因子 — BLOCKED_BY_DATA: 需要指数日线 cube
+# Beta因子 — Factor + evaluate (OHLCV + index cube)
 # =====================================================================
 
 
 @FactorRegistry.register("beta", aliases=["beta", "Beta", "贝塔"])
-class BetaFactor(ComputeFallbackFactor):
+class BetaFactor(Factor):
     """CAPM Beta因子，使用指数加权协方差/方差，半衰期63日，窗口252日。
 
-    BLOCKED_BY_DATA: 需要 index 数据立方体（指数日线 close）与 OHLCV 对齐。
-    当前 _fetch_inputs_batch 中 index 来源需与 ohlcv 主轴宽表同时存在，
-    且 EWMA beta 的横截面计算需要 per-symbol 的协方差对齐，暂走 fallback。
+    数据源: OHLCV close + index cube daily close。
     """
 
     name = "beta"
@@ -77,70 +77,43 @@ class BetaFactor(ComputeFallbackFactor):
     min_data_count = 252
     description = "CAPM贝塔（指数加权，半衰期63，窗口252）"
     detail = (
-        "数据来源：get_stock_daily（个股日线close），get_index_daily（沪深300指数日线close，默认000300.SH）\n"
+        "数据来源：OHLCV (close qfq)，index cube (close daily, 默认沪深300)\n"
         "构造/计算方法：\n1. 个股日收益率：r_i = Close_t / Close_{t-1} - 1\n"
         "2. 市场日收益率：r_m = IndexClose_t / IndexClose_{t-1} - 1\n"
         "3. Beta = EWM_cov(r_i, r_m) / EWM_var(r_m)，其中EWM使用半衰期63日的指数加权滚动\n"
         "注：通常使用120-250日滚动窗口估计\n"
         "经济含义：衡量个股相对市场的系统性风险敞口，贝塔>1表示弹性大于市场\n"
         "符号处理/解读：正值越高表示系统性风险越大，通常0.5~1.5之间\n"
-        "缺失处理：数据不足252日时返回空Series\n"
+        "缺失处理：数据不足252日时返回NaN\n"
         "使用场景/局限：Barra风险模型核心因子，用于风险归因和预期收益估计；EWMA对极端值敏感"
     )
-    inputs = PHASE1_ANCHOR_CLOSE
+    inputs = {
+        "close": ("ohlcv", "close", "qfq"),
+        "index_close": ("index", "close", "daily"),
+    }
+    params = {"window": 252, "halflife": 63}
 
-    def compute(
-        self,
-        symbol: str,
-        end_date: str | None = None,
-        window: int = 252,
-        halflife: int = 63,
-        index_code: str = "000300.SH",
-        **kwargs,
-    ) -> pd.Series:
-        count = kwargs.get("count")
-        need_count = (count + window if count else window + 10) + 20
-
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=need_count, adjust="qfq"
-        )
-        if df.empty or "close" not in df.columns:
-            return pd.Series(dtype=float)
-
-        close = df["close"].astype(float)
-        stock_returns = close.pct_change(fill_method=None)
-
-        index_df = self.data_source.get_index_daily(
-            index_code, end_date=end_date, count=need_count
-        )
-        if index_df.empty or "close" not in index_df.columns:
-            return pd.Series(dtype=float)
-
-        market_returns = index_df["close"].astype(float).pct_change(fill_method=None)
-
-        common_idx = stock_returns.index.intersection(market_returns.index)
-        if len(common_idx) < window:
-            return pd.Series(dtype=float)
-
-        stock_returns = stock_returns.loc[common_idx]
-        market_returns = market_returns.loc[common_idx]
-
-        covariance = (stock_returns * market_returns).ewm(halflife=halflife).mean()
-        market_variance = (market_returns**2).ewm(halflife=halflife).mean()
-
-        beta = safe_divide(covariance, market_variance)
-
-        if count is not None and count > 0:
-            beta = beta.tail(count)
-
-        return beta
+    def evaluate(self, ctx):
+        stock_ret = pct_change(ctx["close"], ctx.group_labels, 1).values
+        idx_ret = pct_change(ctx["index_close"], ctx.group_labels, 1).values
+        halflife = self.params["halflife"]
+        alpha = 1.0 - np.exp(-np.log(2) / halflife)
+        cov = rolling_ewm_alpha(
+            stock_ret * idx_ret, ctx.group_labels, alpha
+        ).values
+        var = rolling_ewm_alpha(
+            idx_ret * idx_ret, ctx.group_labels, alpha
+        ).values
+        with np.errstate(divide="ignore", invalid="ignore"):
+            beta = cov / var
+        return beta.astype(np.float32)
 
 
 @FactorRegistry.register("raw_beta", aliases=["RAW_BETA", "raw_beta"])
-class RawBetaFactor(ComputeFallbackFactor):
+class RawBetaFactor(Factor):
     """原始贝塔 — 简单OLS回归, 不做EWM衰减, window=252, 对标商业源 raw_beta
 
-    BLOCKED_BY_DATA: 需要 index 数据立方体与 OHLCV 对齐。
+    数据源: OHLCV close + index cube daily close。
     """
 
     name = "raw_beta"
@@ -148,7 +121,7 @@ class RawBetaFactor(ComputeFallbackFactor):
     min_data_count = 252
     description = "原始贝塔: 252日简单OLS回归beta (不EWM衰减, 对标商业源raw_beta)"
     detail = (
-        "数据来源：get_stock_daily（个股日线close），get_index_daily（沪深300指数日线close）\n"
+        "数据来源：OHLCV (close qfq)，index cube (close daily)\n"
         "构造/计算方法：\n1. 个股日收益率：r_i = Close_t / Close_{t-1} - 1\n"
         "2. 市场日收益率：r_m = IndexClose_t / IndexClose_{t-1} - 1\n"
         "3. Beta = Cov(r_i, r_m) / Var(r_m)，使用252日滚动窗口简单协方差/方差\n"
@@ -156,52 +129,23 @@ class RawBetaFactor(ComputeFallbackFactor):
         "注：与BetaFactor不同，此处使用等权OLS回归，无指数衰减，对远端数据敏感度更高\n"
         "经济含义：与BetaFactor相同，但使用等权OLS回归，对远端数据敏感度更高\n"
         "符号处理/解读：同BetaFactor，正值表示正向市场暴露\n"
-        "缺失处理：数据不足252日或min_periods=20不满足时返回空Series\n"
+        "缺失处理：数据不足252日或min_periods=20不满足时返回NaN\n"
         "使用场景/局限：对标商业数据源raw_beta，用于验证和比对；不适用于快速变化的市场环境"
     )
-    inputs = PHASE1_ANCHOR_CLOSE
+    inputs = {
+        "close": ("ohlcv", "close", "qfq"),
+        "index_close": ("index", "close", "daily"),
+    }
+    params = {"window": 252}
 
-    def compute(
-        self,
-        symbol: str,
-        end_date: str | None = None,
-        index_code: str = "000300.SH",
-        **kwargs,
-    ) -> pd.Series:
-        count = kwargs.get("count", 1)
-        need_count = max(504, count + 252 + 20)
-
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=need_count, adjust="qfq"
-        )
-        if df is None or df.empty or len(df) < 252:
-            return pd.Series(dtype=float)
-
-        stock_ret = df["close"].astype(float).pct_change(fill_method=None)
-
-        index_df = self.data_source.get_index_daily(
-            index_code, end_date=end_date, count=need_count
-        )
-        if index_df.empty or "close" not in index_df.columns:
-            return pd.Series(dtype=float)
-
-        market_ret = index_df["close"].astype(float).pct_change(fill_method=None)
-
-        common_idx = stock_ret.index.intersection(market_ret.index)
-        if len(common_idx) < 252:
-            return pd.Series(dtype=float)
-
-        stock_ret = stock_ret.loc[common_idx]
-        market_ret = market_ret.loc[common_idx]
-
-        rolling_cov = stock_ret.rolling(252, min_periods=20).cov(market_ret)
-        rolling_var = market_ret.rolling(252, min_periods=20).var().replace(0, np.nan)
-        raw_beta = safe_divide(rolling_cov, rolling_var)
-
-        if count and count > 0:
-            raw_beta = raw_beta.tail(count)
-
-        return raw_beta
+    def evaluate(self, ctx):
+        ret = pct_change(ctx["close"], ctx.group_labels, 1).values
+        idx_ret = pct_change(ctx["index_close"], ctx.group_labels, 1).values
+        cov = rolling_cov(ret, idx_ret, ctx.group_labels, 252, min_periods=20).values
+        var = rolling_var(idx_ret, ctx.group_labels, 252, min_periods=20).values
+        with np.errstate(divide="ignore", invalid="ignore"):
+            raw_beta = cov / var
+        return raw_beta.astype(np.float32)
 
 
 # =====================================================================
@@ -249,10 +193,10 @@ class MomentumFactor(Factor):
 @FactorRegistry.register(
     "residual_volatility", aliases=["residual_volatility", "残差波动率"]
 )
-class ResidualVolatilityFactor(ComputeFallbackFactor):
+class ResidualVolatilityFactor(Factor):
     """残差波动率：0.74*daily_std + 0.16*cumulative_range + 0.10*historical_sigma。
 
-    BLOCKED_BY_DATA: 需要 index 数据立方体（市场收益率）与 OHLCV 对齐。
+    数据源: OHLCV (close/high/low) + index cube daily close。
     """
 
     name = "residual_volatility"
@@ -260,7 +204,7 @@ class ResidualVolatilityFactor(ComputeFallbackFactor):
     min_data_count = 252
     description = "残差波动率（0.74*日波动率 + 0.16*累积区间 + 0.10*历史波动率）"
     detail = (
-        "数据来源：get_stock_daily（个股日线close/high/low），get_index_daily（市场指数close）\n"
+        "数据来源：OHLCV (close/high/low qfq)，index cube (close daily)\n"
         "构造/计算方法：\n1. 超额收益：r_excess = r_stock - r_market（个股收益率减市场收益率）\n"
         "2. daily_std = Std(r_excess)，252日滚动标准差\n"
         "3. cumulative_range = mean((High - Low) / Close.shift(1))，252日均值\n"
@@ -268,77 +212,35 @@ class ResidualVolatilityFactor(ComputeFallbackFactor):
         "5. residual_volatility = 0.74 x daily_std + 0.16 x cumulative_range + 0.10 x historical_sigma\n"
         "经济含义：度量个股无法被市场因子解释的特质波动风险\n"
         "符号处理/解读：正值越大表示特质波动率越高，风险越大\n"
-        "缺失处理：不足252日数据或缺少high/low列时返回空Series\n"
+        "缺失处理：不足252日数据或缺少high/low列时返回NaN\n"
         "使用场景/局限：Barra风险模型核心因子，用于风险分解和波动率预测"
     )
-    inputs = PHASE1_ANCHOR_CLOSE
+    inputs = {
+        "close": ("ohlcv", "close", "qfq"),
+        "high": ("ohlcv", "high", "qfq"),
+        "low": ("ohlcv", "low", "qfq"),
+        "index_close": ("index", "close", "daily"),
+    }
+    params = {"window": 252}
 
-    def compute(
-        self,
-        symbol: str,
-        end_date: str | None = None,
-        window: int = 252,
-        index_code: str = "000300.SH",
-        **kwargs,
-    ) -> pd.Series:
-        count = kwargs.get("count")
-        need_count = (count + window if count else window + 10) + 20
+    def evaluate(self, ctx):
+        w = self.params["window"]
+        gl = ctx.group_labels
+        ret = pct_change(ctx["close"], gl, 1).values
+        idx_ret = pct_change(ctx["index_close"], gl, 1).values
+        excess = ret - idx_ret
 
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=need_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
+        daily_std = rolling_std(excess, gl, w).values
 
-        required_cols = {"close", "high", "low"}
-        if not required_cols.issubset(set(df.columns)):
-            return pd.Series(dtype=float)
+        prev_close = shift(ctx["close"], gl, 1).values
+        cr = (ctx["high"] - ctx["low"]) / prev_close
+        cr = np.where(np.isinf(cr), np.nan, cr)
+        cumulative_range = rolling_mean(cr, gl, w).values
 
-        close = df["close"].astype(float)
-        high = df["high"].astype(float)
-        low = df["low"].astype(float)
+        hist_sigma = rolling_std(ret, gl, w).values
 
-        returns = close.pct_change(fill_method=None)
-
-        index_df = self.data_source.get_index_daily(
-            index_code, end_date=end_date, count=need_count
-        )
-        if index_df.empty or "close" not in index_df.columns:
-            return pd.Series(dtype=float)
-
-        market_returns = index_df["close"].astype(float).pct_change(fill_method=None)
-
-        common_idx = returns.index.intersection(market_returns.index)
-        if len(common_idx) < window:
-            return pd.Series(dtype=float)
-
-        returns = returns.loc[common_idx]
-        market_returns = market_returns.loc[common_idx]
-        close_aligned = close.loc[common_idx]
-        high_aligned = high.loc[common_idx]
-        low_aligned = low.loc[common_idx]
-
-        excess_returns = returns - market_returns
-
-        daily_std = excess_returns.rolling(window).std()
-
-        cumulative_range = safe_divide(
-            high_aligned - low_aligned, close_aligned.shift(1)
-        )
-        cumulative_range = cumulative_range.rolling(window).mean()
-
-        historical_sigma = returns.rolling(window).std()
-
-        residual_vol = (
-            0.74 * daily_std + 0.16 * cumulative_range + 0.10 * historical_sigma
-        )
-
-        residual_vol = residual_vol.iloc[window - 1 :]
-
-        if count is not None and count > 0:
-            residual_vol = residual_vol.tail(count)
-
-        return residual_vol
+        rv = 0.74 * daily_std + 0.16 * cumulative_range + 0.10 * hist_sigma
+        return rv.astype(np.float32)
 
 
 # =====================================================================

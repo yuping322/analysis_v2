@@ -18,7 +18,7 @@ import pandas as pd
 
 from ..factor_batch._group_rolling import rolling_mean
 from .base import Factor, FactorRegistry
-from .compute_fallback_factor import ComputeFallbackFactor, PHASE1_ANCHOR_CLOSE
+from .compute_fallback_factor import PHASE1_ANCHOR_CLOSE, ComputeFallbackFactor
 
 
 def _ensure_date_col(df: pd.DataFrame, date_col: str = "date") -> pd.DataFrame:

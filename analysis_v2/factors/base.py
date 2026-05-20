@@ -717,7 +717,7 @@ class Factor(FactorBase):
             subkey = adjust or ""
             key = DataCubeRegistry.build_key(source, start_date, end_date, subkey)
             part = DataCubeRegistry.get(key)
-            if part is None or part.empty:
+            if part is None:
                 from analysis_v2.factor_batch.data_cube import (  # noqa: PLC0415
                     SUBKEY_FINANCIAL_ANNUAL,
                     SUBKEY_FINANCIAL_QUARTERLY,
@@ -802,8 +802,14 @@ class Factor(FactorBase):
                         )
 
             if part is None or part.empty:
+                empty_df = (
+                    part if part is not None
+                    else pd.DataFrame(columns=["date", "symbol"])
+                )
+                DataCubeRegistry.register(key, empty_df)
                 msg = f"无法构建数据立方体: {key}"
                 raise NotImplementedError(msg)
+            DataCubeRegistry.register(key, part)
             part_f = part[part["symbol"].isin(symbol_set)].copy()
             part_f = self._tail_per_symbol_by_date(part_f, fetch_count)
             merge_cols = [

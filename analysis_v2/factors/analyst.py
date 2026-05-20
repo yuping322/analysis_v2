@@ -80,7 +80,7 @@ class AnalystEpsGrowthFactor(Factor):
 class AnalystConsensusStrengthFactor(Factor):
     """分析师预测一致度因子 (1 - (Max-Min)/Mean)。
 
-    数据源: analyst cube (forecast, analyst_eps_mean, analyst_eps_max, analyst_eps_min)。
+    数据源: analyst cube (forecast, eps_mean, eps_max, eps_min).
     """
 
     name = "analyst_consensus_strength"
