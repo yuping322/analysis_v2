@@ -128,7 +128,9 @@ _LEGACY_MAP: dict[str, str] = {
 def is_vectorizable_factor(factor_name: str) -> bool:
     """自动判定因子是否可向量化（替代 BATCH_CATEGORIES）。
 
-    规则：因子有 batch_input_map() 声明且包含 OHLCV 输入 → 可向量化。
+    规则（满足任一即可）：
+    1. 因子有 batch_input_map() 声明且包含 OHLCV 输入
+    2. 因子在向量引擎组的产出列表中
     """
     from ..factors import FactorRegistry
     from ..factors.base import Factor
@@ -136,13 +138,18 @@ def is_vectorizable_factor(factor_name: str) -> bool:
     try:
         fac = FactorRegistry.get(factor_name)
     except (ValueError, KeyError):
-        return False
-    if not isinstance(fac, Factor):
-        return False
-    input_map = fac.batch_input_map()
-    if not input_map:
-        return False
-    return any(src == "ohlcv" for src, _, _ in input_map.values())
+        from .batch_engine import _engine_managed_factor_names
+
+        return factor_name in _engine_managed_factor_names()
+
+    if isinstance(fac, Factor):
+        input_map = fac.batch_input_map()
+        if input_map and any(src == "ohlcv" for src, _, _ in input_map.values()):
+            return True
+
+    from .batch_engine import _engine_managed_factor_names
+
+    return factor_name in _engine_managed_factor_names()
 
 
 def get_file_group_for_category(category: str) -> str:

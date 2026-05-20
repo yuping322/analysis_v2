@@ -11,14 +11,9 @@ import analysis_v2.factors.momentum as _momentum_mod
 import analysis_v2.factors.style_value as _style_value_mod
 import analysis_v2.factors.technical as _technical_mod
 from analysis_v2.factors import FactorRegistry
-from analysis_v2.factors.ohlcv_batch_bridge import (
-    register_bridged_vector_factors,
-    register_synthetic_vector_output_factors,
-)
 
 _REGISTRY_PROBE_NAMES = (
     "ma_5",
-    "macd_dif",
     "market_cap",
     "cci_20",
     "ebit",
@@ -45,5 +40,3 @@ def repopulate_factor_registry_after_contract_clear() -> None:
     importlib.reload(_style_value_mod)
     importlib.reload(_momentum_mod)
     importlib.reload(_financials_mod)
-    register_synthetic_vector_output_factors()
-    register_bridged_vector_factors()

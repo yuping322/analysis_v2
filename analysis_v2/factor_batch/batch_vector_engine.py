@@ -1,6 +1,6 @@
 """向量化引擎组实现：16 个 ``compute_*`` 函数与 ``get_engine_batch_groups()``。
 
-供 ``VectorBatchBridgedFactor``、``batch_vector_registry`` 及迁移对照测试使用；
+供 ``EngineDelegatedFactor``、``batch_vector_registry`` 及迁移对照测试使用；
 Phase 1 主入口调度仅通过 ``batch_engine.build_batch_groups()`` 的 ``eval_*`` 分组。
 """
 
@@ -105,7 +105,9 @@ def _get_group_labels(df: pd.DataFrame) -> np.ndarray:
 
 def _ret(df: pd.DataFrame) -> np.ndarray:
     """日收益率 (pct_change)。"""
-    return _rpct(df["close"].values, _get_group_labels(df), 1)
+    return np.asarray(
+        _rpct(df["close"].values, _get_group_labels(df), 1), dtype=float
+    )
 
 
 def _get_vol_base(daily: pd.DataFrame, gl: np.ndarray) -> np.ndarray:
@@ -1017,6 +1019,125 @@ def compute_zscore(daily: pd.DataFrame, window: int = 18) -> np.ndarray:
     return np.where(std != 0, (close - ma) / std, 0.0)
 
 
+def _compute_expanding_risk_factors(
+    close: np.ndarray, gids: np.ndarray, ng: int, ret: np.ndarray
+) -> dict[str, np.ndarray]:
+    """Compute expanding-window risk/statistics factors for gs_quant group."""
+    n = len(close)
+    rf_daily = 0.03 / 252
+
+    names = [
+        "gs_sharpe_ratio", "gs_sortino_ratio", "gs_calmar_ratio", "gs_mar_ratio",
+        "gs_omega_ratio", "gs_var_historical", "gs_es_historical",
+        "gs_drawdown_duration", "gs_average_drawdown", "gs_average_recovery_time",
+        "gs_skewness", "gs_kurtosis", "gs_excess_kurtosis",
+    ]
+    out = {k: np.full(n, np.nan, dtype=np.float64) for k in names}
+
+    for g in range(ng):
+        mask = gids == g
+        idx = np.where(mask)[0]
+        c = close[mask]
+        r = ret[mask]
+        n_sym = len(c)
+        if n_sym < 3:
+            continue
+
+        r_eff = r[1:]
+        cum_ret = np.cumsum(r_eff)
+        cum_ret2 = np.cumsum(r_eff**2)
+        cum_ret3 = np.cumsum(r_eff**3)
+        cum_ret4 = np.cumsum(r_eff**4)
+        down = np.where(r_eff < 0, r_eff, 0.0)
+        cum_down2 = np.cumsum(down**2)
+        cum_down_count = np.cumsum((r_eff < 0).astype(np.float64))
+        cum_pos = np.cumsum(np.where(r_eff > 0, r_eff, 0.0))
+        cum_neg = np.cumsum(np.where(r_eff < 0, -r_eff, 0.0))
+        cummax_c = np.maximum.accumulate(c)
+        dd = np.where(cummax_c != 0, c / cummax_c - 1, 0.0)
+
+        peak_idx = 0
+        in_dd = False
+        trough_idx = 0
+        dd_durations: list[int] = []
+        recovery_times: list[int] = []
+
+        for i in range(2, n_sym):
+            j = i - 1
+            n_ret = j + 1
+            mean_r = cum_ret[j] / n_ret
+            samp_var = 0.0
+            if n_ret >= 2:
+                samp_var = (cum_ret2[j] - cum_ret[j] ** 2 / n_ret) / (n_ret - 1)
+
+            if samp_var > 1e-15:
+                std_r = np.sqrt(samp_var)
+                out["gs_sharpe_ratio"][idx[i]] = (mean_r - rf_daily) / std_r * np.sqrt(252)
+                if n_ret >= 3:
+                    pop_var = samp_var * (n_ret - 1) / n_ret
+                    m3 = cum_ret3[j] / n_ret - 3 * mean_r * cum_ret2[j] / n_ret + 2 * mean_r**3
+                    if pop_var > 1e-15:
+                        g1 = m3 / pop_var**1.5
+                        out["gs_skewness"][idx[i]] = np.sqrt(n_ret * (n_ret - 1)) / (n_ret - 2) * g1
+                if n_ret >= 4:
+                    pop_var2 = samp_var * (n_ret - 1) / n_ret
+                    m4 = (cum_ret4[j] / n_ret - 4 * mean_r * cum_ret3[j] / n_ret
+                          + 6 * mean_r**2 * cum_ret2[j] / n_ret - 3 * mean_r**4)
+                    if pop_var2 > 1e-15:
+                        g2 = m4 / pop_var2**2 - 3
+                        adj_kurt = (n_ret - 1) / ((n_ret - 2) * (n_ret - 3)) * ((n_ret + 1) * g2 + 6)
+                        out["gs_kurtosis"][idx[i]] = adj_kurt
+                        out["gs_excess_kurtosis"][idx[i]] = adj_kurt
+
+            if cum_down_count[j] >= 2:
+                down_var = cum_down2[j] / cum_down_count[j]
+                if down_var > 1e-15:
+                    out["gs_sortino_ratio"][idx[i]] = (mean_r - rf_daily) / np.sqrt(down_var) * np.sqrt(252)
+
+            if cum_neg[j] > 1e-15:
+                out["gs_omega_ratio"][idx[i]] = cum_pos[j] / cum_neg[j]
+
+            min_dd = np.min(dd[1 : i + 1])
+            if min_dd < -1e-15 and n_ret >= 20:
+                total_ret = c[i] / c[0] - 1
+                if total_ret > -1:
+                    cagr = (1 + total_ret) ** (252.0 / n_sym) - 1
+                    out["gs_calmar_ratio"][idx[i]] = cagr / abs(min_dd)
+                    out["gs_mar_ratio"][idx[i]] = out["gs_calmar_ratio"][idx[i]]
+
+            if n_ret >= 20:
+                rets = r_eff[: j + 1]
+                var_val = np.percentile(rets, 5)
+                out["gs_var_historical"][idx[i]] = -var_val
+                tail = rets[rets <= var_val]
+                if len(tail) > 0:
+                    out["gs_es_historical"][idx[i]] = -np.mean(tail)
+
+            if c[i] > c[peak_idx]:
+                if in_dd:
+                    recovery_times.append(i - trough_idx)
+                    dd_durations.append(trough_idx - peak_idx)
+                    in_dd = False
+                peak_idx = i
+                trough_idx = i
+            elif c[i] < c[peak_idx]:
+                if not in_dd:
+                    in_dd = True
+                    trough_idx = i
+                elif c[i] < c[trough_idx]:
+                    trough_idx = i
+
+            neg_dd = dd[1 : i + 1][dd[1 : i + 1] < -1e-10]
+            if len(neg_dd) > 0:
+                out["gs_average_drawdown"][idx[i]] = np.mean(np.abs(neg_dd))
+            if dd_durations:
+                out["gs_drawdown_duration"][idx[i]] = float(max(dd_durations))
+            if recovery_times:
+                out["gs_average_recovery_time"][idx[i]] = float(np.mean(recovery_times))
+
+    return {k: v.astype(np.float32) for k, v in out.items()}
+
+
 def compute_gs_quant_factors(
     daily: pd.DataFrame, *, only_columns: frozenset[str] | None = None
 ) -> pd.DataFrame:
@@ -1028,6 +1149,7 @@ def compute_gs_quant_factors(
     result = daily[["date", "symbol"]].copy()
     close = daily["close"].values
     gl = _get_group_labels(daily)
+    ng = gl.max() + 1 if len(gl) > 0 else 0
     ret = _ret(daily)
 
     _rf_daily = 0.03 / 252
@@ -1100,6 +1222,12 @@ def compute_gs_quant_factors(
     result["gs_max_drawdown_20"] = compute_max_drawdown(close, gl, 20)
     result["gs_downside_deviation_20"] = result["gs_downside_deviation"]
     result["gs_rolling_sortino_60"] = result["gs_rolling_sortino"]
+
+    # Expanding-window risk factors (migrated from Phase 2 serial path)
+    if ng > 0:
+        expanding = _compute_expanding_risk_factors(close, gl, ng, ret)
+        for k, v in expanding.items():
+            result[k] = v
 
     return _prune_engine_columns(result, only_columns)
 

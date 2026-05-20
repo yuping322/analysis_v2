@@ -20,14 +20,8 @@ from analysis_v2.factor_batch.batch_vector_engine import get_engine_batch_groups
 def _reload_technical_factors_after_registry_clear():
     """其它用例可能 FactorRegistry.clear()；重载 technical 以恢复 MA 等注册。"""
     import analysis_v2.factors.technical as technical_mod
-    from analysis_v2.factors.ohlcv_batch_bridge import (
-        register_bridged_vector_factors,
-        register_synthetic_vector_output_factors,
-    )
 
     importlib.reload(technical_mod)
-    register_synthetic_vector_output_factors()
-    register_bridged_vector_factors()
     _invalidate_auto_groups_cache()
 
 

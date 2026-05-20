@@ -79,13 +79,6 @@ def build_unified_groups(
             groups[f"engine_{engine_gid}"].append(fac)
             continue
 
-        # Vector bridge factors → 也归入引擎组
-        if getattr(type(fac), "_is_vector_bridge", False):
-            engine_gid = _match_engine_group(fac.name)
-            if engine_gid:
-                groups[f"engine_{engine_gid}"].append(fac)
-                continue
-
         # Expression factors (need topological sort)
         if isinstance(fac, ExpressionFactor):
             groups["expressions"].append(fac)

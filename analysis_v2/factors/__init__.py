@@ -73,8 +73,8 @@ _CORE_MODULES = [
 for _mod in _CORE_MODULES:
     register_lazy(_mod, order=0)
 
-# qlib_alpha is heavy (292 factors) but core
-register_lazy("analysis_v2.factors.qlib_alpha", order=0)
+# qlib_alpha is heavy (292 factors) but core — split into qlib/ package
+register_lazy("analysis_v2.factors.qlib", order=0)
 
 # trend_efficiency: optional (numba dependency)
 register_lazy("analysis_v2.factors.trend_efficiency", order=0, optional=True)
@@ -118,32 +118,6 @@ register_lazy(
 
 # ── Group 2: guosheng (must come after commercial.register_all) ──
 register_lazy("analysis_v2.factors.guosheng", order=2)
-
-# ── Group 3: Bridge registrations (after all static factors) ──
-
-
-def _run_bridges() -> None:
-    from .ohlcv_batch_bridge import (
-        register_bridged_vector_factors,
-        register_synthetic_vector_output_factors,
-    )
-
-    register_synthetic_vector_output_factors()
-    register_bridged_vector_factors()
-
-
-register_post_hook(_run_bridges, order=3, name="_bridges")
-
-# ── Group 4: Signal factor bridge (signals → factors) ──
-
-
-def _register_signal_bridge() -> None:
-    from analysis_v2.signals.signal_factors import _registered_count  # noqa: F401, PLC0415
-
-
-register_post_hook(_register_signal_bridge, order=4, name="_signal_bridge")
-
-
 
 # ── Public API (always available, no factor submodule imports needed) ──
 from .api import CachedFactorAPI, CachedQueryBuilder, FactorAPI, FactorResult
