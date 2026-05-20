@@ -10,9 +10,9 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from ..core.config import WARMUP_MARGIN
-from ..core.utils import safe_divide, trim_result as _trim_result
-
+from analysis_v2.core.config import WARMUP_MARGIN
+from analysis_v2.core.utils import safe_divide
+from analysis_v2.core.utils import trim_result as _trim_result
 from analysis_v2.factor_batch._group_rolling import (
     rolling_ewm_alpha,
     rolling_mean,

@@ -1,5 +1,8 @@
 """
 分析师一致预期因子
+
+BLOCKED_BY_DATA: 需要 analyst_forecast cube (eps_mean, eps_max, eps_min, year)。
+当前数据源返回的 analyst_forecast 数据未建立 Phase 1 数据立方体。
 """
 
 from __future__ import annotations
@@ -7,14 +10,18 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from .base import FactorBase, FactorRegistry
+from .base import FactorRegistry
+from .compute_fallback_factor import PHASE1_ANCHOR_CLOSE, ComputeFallbackFactor
 
 
 @FactorRegistry.register(
     "analyst_eps_growth", aliases=["analyst_eps_growth", "预期EPS增长"]
 )
-class AnalystEpsGrowthFactor(FactorBase):
-    """分析师一致预期 EPS 增长率因子"""
+class AnalystEpsGrowthFactor(ComputeFallbackFactor):
+    """分析师一致预期 EPS 增长率因子。
+
+    BLOCKED_BY_DATA: 需要 analyst_forecast cube (eps_mean, year)。
+    """
 
     name = "analyst_eps_growth"
     category = "sentiment"
@@ -23,13 +30,14 @@ class AnalystEpsGrowthFactor(FactorBase):
         "数据来源：分析师预测 (analyst_forecast: eps_mean)，按年份字段过滤\n"
         "构造/计算方法：\n"
         "1. 获取分析师预测的EPS共识值\n"
-        "2. 预期增长率 = (预测EPS - 当前EPS) / |当前EPS| × 100%\n"
+        "2. 预期增长率 = (预测EPS - 当前EPS) / |当前EPS| x 100%\n"
         "注：反映市场对盈利增长的预期\n"
         "经济含义：分析师一致预期的下一年度EPS相对于本年度的增长率\n"
         "符号处理/解读：正值表示市场预期盈利增长，负值表示预期下降\n"
         "缺失处理：当年或下年预测数据缺失时返回空序列；当前EPS过小（<1e-6）时返回NaN\n"
         "使用场景/局限：用于衡量市场一致盈利预期，是成长因子的重要组成部分"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
 
     def compute(
         self,
@@ -75,8 +83,11 @@ class AnalystEpsGrowthFactor(FactorBase):
 @FactorRegistry.register(
     "analyst_consensus_strength", aliases=["analyst_consensus_strength", "预期一致度"]
 )
-class AnalystConsensusStrengthFactor(FactorBase):
-    """分析师预测一致度因子 (1 - (Max-Min)/Mean)"""
+class AnalystConsensusStrengthFactor(ComputeFallbackFactor):
+    """分析师预测一致度因子 (1 - (Max-Min)/Mean)。
+
+    BLOCKED_BY_DATA: 需要 analyst_forecast cube (eps_mean, eps_max, eps_min, year)。
+    """
 
     name = "analyst_consensus_strength"
     category = "sentiment"
@@ -89,6 +100,7 @@ class AnalystConsensusStrengthFactor(FactorBase):
         "缺失处理：eps_mean为0或最大值/最小值字段缺失时返回空序列\n"
         "使用场景/局限：用于衡量市场预期不确定性，分歧大往往意味着未来波动性高"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
 
     def compute(
         self,

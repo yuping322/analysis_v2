@@ -44,7 +44,6 @@ from .base import Factor, FactorRegistry
 from .compute_fallback_factor import (
     PHASE1_CLOSE_VOL,
     PHASE1_OHLC,
-    PHASE1_OHLC_VOL,
 )
 
 
@@ -433,8 +432,7 @@ class CR20Factor(Factor):
         rise_sum = rolling_sum(rise, gl, n).values
         fall_sum = rolling_sum(fall, gl, n).values
         with np.errstate(divide="ignore", invalid="ignore"):
-            result = np.where(fall_sum == 0.0, 100.0, rise_sum / fall_sum * 100.0)
-        return result
+            return np.where(fall_sum == 0.0, 100.0, rise_sum / fall_sum * 100.0)
 
 
 # =============================================================================
@@ -898,12 +896,11 @@ class TRIX5Factor(Factor):
         tr3 = rolling_ewm(tr2, gl, span).values
         tr3_shift = shift(tr3, gl, 1).values
         with np.errstate(divide="ignore", invalid="ignore"):
-            result = np.where(
+            return np.where(
                 np.abs(tr3_shift) < 1e-10,
                 np.nan,
                 (tr3 - tr3_shift) / tr3_shift * 100.0,
             )
-        return result
 
 
 @FactorRegistry.register("trix_10", aliases=["TRIX10"])
@@ -935,12 +932,11 @@ class TRIX10Factor(Factor):
         tr3 = rolling_ewm(tr2, gl, span).values
         tr3_shift = shift(tr3, gl, 1).values
         with np.errstate(divide="ignore", invalid="ignore"):
-            result = np.where(
+            return np.where(
                 np.abs(tr3_shift) < 1e-10,
                 np.nan,
                 (tr3 - tr3_shift) / tr3_shift * 100.0,
             )
-        return result
 
 
 __all__ = [
@@ -956,17 +952,17 @@ __all__ = [
     "CR20Factor",
     "FiftyTwoWeekCloseRankFactor",
     "MASSFactor",
-    "Plrc6Factor",
     "Plrc12Factor",
     "Plrc24Factor",
+    "Plrc6Factor",
     "Price1mFactor",
-    "Price3mFactor",
     "Price1yFactor",
+    "Price3mFactor",
     "Rank1mFactor",
-    "SingleDayVPTFactor",
-    "SingleDayVPT6Factor",
     "SingleDayVPT12Factor",
-    "TRIX5Factor",
+    "SingleDayVPT6Factor",
+    "SingleDayVPTFactor",
     "TRIX10Factor",
+    "TRIX5Factor",
     "Volume1MFactor",
 ]

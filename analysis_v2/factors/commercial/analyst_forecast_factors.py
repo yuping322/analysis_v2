@@ -11,6 +11,8 @@ long_term_predicted_earnings_growth
 
 注意: 当前 analyst_forecast 仅包含 eps_mean 和 num_analysts，
 不包含多年期预测数据。long_term_predicted_* 暂时返回空。
+
+BLOCKED_BY_DATA: 需要 analyst_forecast + valuation + finance_indicators 数据立方体。
 """
 
 from __future__ import annotations
@@ -20,20 +22,30 @@ import logging
 import pandas as pd
 
 from analysis_v2.core.utils import safe_divide
-from analysis_v2.factors.base import FactorBase, FactorRegistry
+from analysis_v2.factors.base import FactorRegistry
 from analysis_v2.factors.commercial._commercial_utils import _col
+from analysis_v2.factors.compute_fallback_factor import (
+    PHASE1_ANCHOR_CLOSE,
+    ComputeFallbackFactor,
+)
 
 logger = logging.getLogger(__name__)
 
 
 # ============================================================================
 #  1. predicted_earnings_to_price_ratio = eps_mean / close
+#  BLOCKED_BY_DATA: 需要 analyst_forecast cube (eps_mean)
 # ============================================================================
 @FactorRegistry.register(
     "predicted_earnings_to_price_ratio",
     aliases=["predicted_earnings_to_price_ratio", "预测EPS/C"],
 )
-class PredictedEarningsToPriceFactor(FactorBase):
+class PredictedEarningsToPriceFactor(ComputeFallbackFactor):
+    """分析师预测EPS / 收盘价因子。
+
+    BLOCKED_BY_DATA: 需要 analyst_forecast cube (eps_mean)。
+    """
+
     name = "predicted_earnings_to_price_ratio"
     category = "valuation"
     description = "分析师预测EPS / 收盘价"
@@ -45,6 +57,7 @@ class PredictedEarningsToPriceFactor(FactorBase):
         "缺失处理": "若分析师预测或收盘价数据缺失或为空，返回空Series",
         "使用场景/局限": "适用于估值分析和价值筛选；依赖分析师预测准确性；预测可能过于乐观；中国A股分析师覆盖有限",
     }
+    inputs = PHASE1_ANCHOR_CLOSE
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         forecast = self.data_source.get_analyst_forecast(symbol, end_date=end_date)
@@ -88,12 +101,18 @@ class PredictedEarningsToPriceFactor(FactorBase):
 
 # ============================================================================
 #  2. short_term_predicted_earnings_growth = (eps_fc - eps_hist) / |eps_hist|
+#  BLOCKED_BY_DATA: 需要 analyst_forecast + finance_indicators cubes
 # ============================================================================
 @FactorRegistry.register(
     "short_term_predicted_earnings_growth",
     aliases=["short_term_predicted_earnings_growth", "短期预测盈利增长"],
 )
-class ShortTermPredictedEarningsGrowthFactor(FactorBase):
+class ShortTermPredictedEarningsGrowthFactor(ComputeFallbackFactor):
+    """短期预测盈利增长因子。
+
+    BLOCKED_BY_DATA: 需要 analyst_forecast cube (eps_mean) + finance_indicators cube (eps)。
+    """
+
     name = "short_term_predicted_earnings_growth"
     category = "growth"
     description = "(当年预测EPS - 上年EPS) / |上年EPS|"
@@ -105,6 +124,7 @@ class ShortTermPredictedEarningsGrowthFactor(FactorBase):
         "缺失处理": "若预测EPS或历史EPS缺失或为空，返回空Series；上年EPS为0时跳过计算",
         "使用场景/局限": "适用于成长股筛选和盈利预测；依赖分析师预测准确性；注意基数效应；高增长未必代表估值合理",
     }
+    inputs = PHASE1_ANCHOR_CLOSE
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         forecast = self.data_source.get_analyst_forecast(symbol, end_date=end_date)
@@ -148,12 +168,19 @@ class ShortTermPredictedEarningsGrowthFactor(FactorBase):
 
 # ============================================================================
 #  3. long_term_predicted_earnings_growth — 需多年期预测，暂无数据
+#  BLOCKED_BY_DATA: 需要多年期 analyst_forecast cube (eps_mean_year+1, eps_mean_year+2)
 # ============================================================================
 @FactorRegistry.register(
     "long_term_predicted_earnings_growth",
     aliases=["long_term_predicted_earnings_growth", "长期预测盈利增长"],
 )
-class LongTermPredictedEarningsGrowthFactor(FactorBase):
+class LongTermPredictedEarningsGrowthFactor(ComputeFallbackFactor):
+    """长期预测盈利增长因子。
+
+    BLOCKED_BY_DATA: 需要多年期分析师预测数据: get_analyst_forecast(eps_mean_year+1, eps_mean_year+2)。
+    当前数据源暂不支持。
+    """
+
     name = "long_term_predicted_earnings_growth"
     category = "growth"
     description = (
@@ -167,6 +194,7 @@ class LongTermPredictedEarningsGrowthFactor(FactorBase):
         "缺失处理": "当前数据源不支持多年期预测，返回空Series并记录warning日志；未来可接入Tushare Pro多年期预测",
         "使用场景/局限": "适用于长期成长性评估；多年期预测准确率更低；中国A股分析师覆盖深度有限；建议结合短期预测综合判断",
     }
+    inputs = PHASE1_ANCHOR_CLOSE
 
     _warned = False
 

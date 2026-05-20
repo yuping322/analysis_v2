@@ -15,13 +15,10 @@ from __future__ import annotations
 
 import pandas as pd
 
-from .base import Factor, FactorRegistry
-from analysis_v2.data._error import API_EXCEPTIONS, _MUST_RERAISE
+from analysis_v2.data._error import API_EXCEPTIONS
 
-def _eval_fallback(self, ctx):
-    from .compute_fallback_factor import _evaluate_via_compute
-    return _evaluate_via_compute(self, ctx)
-
+from .base import FactorRegistry
+from .compute_fallback_factor import PHASE1_ANCHOR_CLOSE, ComputeFallbackFactor
 
 __all__ = [
     "AuditOpinionScoreFactor",
@@ -37,9 +34,11 @@ __all__ = [
 @FactorRegistry.register(
     "shareholder_count_change", aliases=["shareholder_count_change", "股东人数变化"]
 )
-class ShareholderCountChangeFactor(Factor):
-    evaluate = _eval_fallback
-    """股东人数变化因子：人数减少通常被视为筹码趋于集中，利好价格。"""
+class ShareholderCountChangeFactor(ComputeFallbackFactor):
+    """股东人数变化因子：人数减少通常被视为筹码趋于集中，利好价格。
+
+    BLOCKED_BY_DATA: 需要 shareholder_data cube (num_shareholders_change)。
+    """
 
     name = "shareholder_count_change"
     category = "events"
@@ -53,6 +52,7 @@ class ShareholderCountChangeFactor(Factor):
         "缺失：`num_shareholders_change` 不存在或行为空序列时返回空 float Series；可通过 kwargs 中的 `count` 截断尾部窗口。"
         "局限：披露低频、且可能滞后；不宜单独作为高频择时信号，宜配合流动性、市值与行业等因素使用。"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
 
     def compute(
         self,
@@ -76,9 +76,11 @@ class ShareholderCountChangeFactor(Factor):
 @FactorRegistry.register(
     "dividend_yield_trailing", aliases=["dividend_yield_trailing", "股息率"]
 )
-class DividendYieldTrailingFactor(Factor):
-    evaluate = _eval_fallback
-    """滚动股息率因子：过去12个月分红额 / 当前市值。"""
+class DividendYieldTrailingFactor(ComputeFallbackFactor):
+    """滚动股息率因子：过去12个月分红额 / 当前市值。
+
+    BLOCKED_BY_DATA: 需要 dividend (cash_dividend) + valuation (market_cap) 数据立方体。
+    """
 
     name = "dividend_yield_trailing"
     category = "events"
@@ -92,6 +94,7 @@ class DividendYieldTrailingFactor(Factor):
         "缺失：分红或市值任一缺失则链条薄弱，可能得到空或稀疏序列；`end_date` 会截断市值侧索引。"
         "局限：Trailing 窗口对一次性大额特别分红敏感；高股息可能伴随盈利下滑或陷阱，需结合盈利质量。"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
 
     def compute(
         self,
@@ -138,8 +141,12 @@ class DividendYieldTrailingFactor(Factor):
 
 
 @FactorRegistry.register("pledge_risk_score", aliases=["PLEDGE_RISK"])
-class PledgeRiskScoreFactor(Factor):
-    evaluate = _eval_fallback
+class PledgeRiskScoreFactor(ComputeFallbackFactor):
+    """股权质押风险评分因子。
+
+    BLOCKED_BY_DATA: 需要 equity_pledge cube (total_pledge_ratio)。
+    """
+
     name = "pledge_risk_score"
     category = "events"
     description = "股权质押风险评分"
@@ -149,6 +156,7 @@ class PledgeRiskScoreFactor(Factor):
         "值越高，质押风险越大"
     )
     error_policy = "tolerant"
+    inputs = PHASE1_ANCHOR_CLOSE
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         try:
@@ -166,13 +174,18 @@ class PledgeRiskScoreFactor(Factor):
 
 
 @FactorRegistry.register("restricted_unlock_impact", aliases=["UNLOCK_IMPACT"])
-class RestrictedUnlockImpactFactor(Factor):
-    evaluate = _eval_fallback
+class RestrictedUnlockImpactFactor(ComputeFallbackFactor):
+    """限售解禁冲击度因子。
+
+    BLOCKED_BY_DATA: 需要 restricted_release cube (release_market_value) + valuation (circulating_market_cap)。
+    """
+
     name = "restricted_unlock_impact"
     category = "events"
     description = "限售解禁冲击度: 解禁市值 / 流通市值"
     detail = "值越高，潜在减持压力越大"
     error_policy = "tolerant"
+    inputs = PHASE1_ANCHOR_CLOSE
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         try:
@@ -201,13 +214,18 @@ class RestrictedUnlockImpactFactor(Factor):
 
 
 @FactorRegistry.register("performance_surprise", aliases=["PERF_SURPRISE"])
-class PerformanceSurpriseFactor(Factor):
-    evaluate = _eval_fallback
+class PerformanceSurpriseFactor(ComputeFallbackFactor):
+    """业绩超预期因子。
+
+    BLOCKED_BY_DATA: 需要 performance_forecast cube (change_ratio_lower, change_ratio_upper)。
+    """
+
     name = "performance_surprise"
     category = "events"
     description = "业绩超预期: (实际增速 - 预告上限) / 预告范围"
     detail = "正值=超预期，负值=不及预期"
     error_policy = "tolerant"
+    inputs = PHASE1_ANCHOR_CLOSE
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         try:
@@ -232,13 +250,18 @@ class PerformanceSurpriseFactor(Factor):
 
 
 @FactorRegistry.register("repurchase_intensity", aliases=["REPO_INTENSITY"])
-class RepurchaseIntensityFactor(Factor):
-    evaluate = _eval_fallback
+class RepurchaseIntensityFactor(ComputeFallbackFactor):
+    """回购力度因子。
+
+    BLOCKED_BY_DATA: 需要 repurchase_data cube (repurchase_amount) + valuation (circulating_market_cap)。
+    """
+
     name = "repurchase_intensity"
     category = "events"
     description = "回购力度: 回购金额 / 流通市值"
     detail = "值越高，公司对自身信心越强"
     error_policy = "tolerant"
+    inputs = PHASE1_ANCHOR_CLOSE
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         try:
@@ -269,13 +292,18 @@ class RepurchaseIntensityFactor(Factor):
 
 
 @FactorRegistry.register("audit_opinion_score", aliases=["AUDIT_OPINION"])
-class AuditOpinionScoreFactor(Factor):
-    evaluate = _eval_fallback
+class AuditOpinionScoreFactor(ComputeFallbackFactor):
+    """审计意见评分因子。
+
+    BLOCKED_BY_DATA: 需要 audit_opinion cube (opinion_type)。
+    """
+
     name = "audit_opinion_score"
     category = "events"
     description = "审计意见评分: 标准无保留=1, 保留=0, 否定/无法表示=-1"
     detail = "衡量财务报告质量"
     error_policy = "tolerant"
+    inputs = PHASE1_ANCHOR_CLOSE
 
     _OPINION_MAP = {
         "标准无保留意见": 1.0,

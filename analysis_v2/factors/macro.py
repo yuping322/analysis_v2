@@ -17,7 +17,8 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pandas as pd
 
-from .base import FactorBase, FactorRegistry
+from .base import FactorRegistry
+from .compute_fallback_factor import ComputeFallbackFactor, PHASE1_ANCHOR_CLOSE
 from .macro_base import MACRO_PUBLISH_LAG, MacroFactorBase
 
 logger = logging.getLogger(__name__)
@@ -647,24 +648,29 @@ class MacroStressIndexFactor(MacroFactorBase):
 
 
 @FactorRegistry.register("shibor_beta", aliases=["shibor_beta", "利率敏感度"])
-class ShiborBetaFactor(FactorBase):
-    """利率敏感度因子：个股收益率对 Shibor 隔夜利率变化的敏感度。"""
+class ShiborBetaFactor(ComputeFallbackFactor):
+    """利率敏感度因子：个股收益率对 Shibor 隔夜利率变化的敏感度。
+
+    BLOCKED_BY_DATA: 需要 macro_indicator (shibor) 数据立方体。
+    Shibor 变化率属于宏观时间序列，与 OHLCV 面板对齐需要特殊的 index reindex 逻辑。
+    """
 
     name = "shibor_beta"
     category = "macro"
     description = "股票收益率对 Shibor 隔夜利率变化的 60 日回归系数"
     detail = (
         "数据来源：get_stock_daily（个股日线close），get_macro_indicator（shibor隔夜利率）\n"
-        "构造/计算方法：\n1. 个股日收益率：r_stock = Closeₜ / Closeₜ₋₁ - 1\n"
-        "2. Shibor变化：ΔShibor = Shiborₜ - Shiborₜ₋₁\n"
-        "3. Beta = Cov(r_stock, ΔShibor) / Var(ΔShibor)，60日滚动窗口\n"
-        "或使用OLS回归：Beta = Σ(r - r̄)(ΔShibor - mean(ΔShibor)) / Σ(ΔShibor - mean(ΔShibor))²\n"
+        "构造/计算方法：\n1. 个股日收益率：r_stock = Close_t / Close_{t-1} - 1\n"
+        "2. Shibor变化：Delta_Shibor = Shibor_t - Shibor_{t-1}\n"
+        "3. Beta = Cov(r_stock, Delta_Shibor) / Var(Delta_Shibor)，60日滚动窗口\n"
+        "或使用OLS回归：Beta = Sum(r - r_bar)(Delta_Shibor - mean(Delta_Shibor)) / Sum(Delta_Shibor - mean(Delta_Shibor))^2\n"
         "注：Beta表示对货币市场利率变化的敏感度\n"
         "经济含义：度量个股对货币市场利率变化的敏感程度，反映利率风险敞口\n"
         "符号处理/解读：负值表示利率上升时股价下跌（大多数股票），正值表示利率上升时股价反而上涨\n"
         "缺失处理：数据不足60日或Shibor数据缺失时返回空Series\n"
         "使用场景/局限：用于宏观风险暴露分析，了解持仓组合的利率敏感性；Shibor隔夜利率变动较小可能导致beta不稳定"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
 
     def compute(
         self,
@@ -707,79 +713,3 @@ class ShiborBetaFactor(FactorBase):
         if count:
             beta = beta.tail(count)
         return beta
-
-    def compute_batch(
-        self,
-        symbols: list[str],
-        end_date: str | None = None,
-        serial: bool = False,
-        use_process: bool = False,
-        **kwargs,
-    ) -> pd.DataFrame:
-        window = kwargs.get("window", 60)
-        count = kwargs.get("count")
-
-        macro_df = self.data_source.get_macro_indicator(indicator_type="shibor")
-        if macro_df.empty:
-            return pd.DataFrame(index=pd.DatetimeIndex([]), columns=symbols)
-        shibor_change = _read_col(macro_df, "shibor").diff()
-
-        from analysis_v2.factor_batch.phase2_cache import (
-            get_cached_returns,
-            get_cached_shibor_change,
-        )
-
-        cached_shibor = get_cached_shibor_change(self.data_source)
-        if cached_shibor is not None and not cached_shibor.empty:
-            shibor_change = cached_shibor
-
-        norm_symbols = [str(s).lower() for s in symbols]
-        returns_df = get_cached_returns(
-            norm_symbols, end_date, self.data_source, adjust="qfq"
-        )
-        if returns_df is None or returns_df.empty:
-            logger.warning(
-                "ShiborBeta compute_batch: no cached returns for %d symbols",
-                len(symbols),
-            )
-            return pd.DataFrame()
-
-        def _compute_one(sym: str) -> pd.Series | None:
-            sym_l = str(sym).lower()
-            if sym_l not in returns_df.columns:
-                return None
-            stock_ret = returns_df[sym_l].dropna()
-            stock_start = stock_ret.index.min()
-            stock_end = stock_ret.index.max()
-            shibor = shibor_change[
-                (shibor_change.index >= stock_start)
-                & (shibor_change.index <= stock_end)
-            ]
-            combo = pd.DataFrame({"stock": stock_ret, "macro": shibor}).dropna()
-            if len(combo) < window:
-                return None
-            cov = combo["stock"].rolling(window).cov(combo["macro"])
-            var = combo["macro"].rolling(window).var()
-            beta = cov / var
-            if end_date:
-                beta = beta[beta.index <= pd.Timestamp(end_date)]
-            if count:
-                beta = beta.tail(count)
-            return beta
-
-        results = {}
-        workers = max(1, (os.cpu_count() or 8) // 2)
-        if serial or len(symbols) < 32:
-            for sym in symbols:
-                beta = _compute_one(sym)
-                if beta is not None:
-                    results[sym] = beta
-        else:
-            with ThreadPoolExecutor(max_workers=workers) as ex:
-                for sym, beta in zip(symbols, ex.map(_compute_one, symbols)):
-                    if beta is not None:
-                        results[sym] = beta
-
-        if not results:
-            return pd.DataFrame()
-        return pd.DataFrame(results)

@@ -22,7 +22,8 @@ import pandas as pd
 
 from ..core.config import DEFAULT_COUNT
 from ..core.utils import trim_result as _trim_result
-from .base import FactorBase, FactorRegistry
+from .base import FactorRegistry
+from .compute_fallback_factor import PHASE1_ANCHOR_CLOSE, ComputeFallbackFactor
 
 STALE_DATA_DATE = pd.Timestamp("2024-08-16")
 
@@ -43,8 +44,17 @@ def _check_data_freshness(df: pd.DataFrame, factor_name: str) -> None:
         )
 
 
+# ── north_net_inflow ──────────────────────────────────────────────────
+# BLOCKED_BY_DATA: 北向资金持仓 cube 未建 (hold_shares)
+
+
 @FactorRegistry.register("north_net_inflow", aliases=["NORTH_NET_INFLOW"])
-class NorthNetInflowFactor(FactorBase):
+class NorthNetInflowFactor(ComputeFallbackFactor):
+    """北向资金净流入因子。
+
+    BLOCKED_BY_DATA: 需要 north_money_holdings cube (hold_shares)。
+    """
+
     name = "north_net_inflow"
     category = "northbound"
     description = "北向资金净流入"
@@ -56,6 +66,7 @@ class NorthNetInflowFactor(FactorBase):
         "缺失处理：空数据或缺少 hold_shares 列时返回空 Series；数据过时(2024-08-16后)发出 UserWarning\n"
         "使用场景/局限：无法区分资金流动与公司行为(送股/拆股)导致的持仓变化；akshare 数据源已停更"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -73,19 +84,29 @@ class NorthNetInflowFactor(FactorBase):
         return _trim_result(result, count)
 
 
+# ── north_flow_ratio ─────────────────────────────────────────────────
+# BLOCKED_BY_DATA: 北向资金持仓 + OHLCV 对齐
+
+
 @FactorRegistry.register("north_flow_ratio", aliases=["NORTH_FLOW_RATIO"])
-class NorthFlowRatioFactor(FactorBase):
+class NorthFlowRatioFactor(ComputeFallbackFactor):
+    """北向资金流向比率因子。
+
+    BLOCKED_BY_DATA: 需要 north_money_holdings cube (hold_amount, hold_shares)。
+    """
+
     name = "north_flow_ratio"
     category = "northbound"
     description = "北向资金流向比率 = (buy - sell) / (buy + sell)"
     detail = (
         "数据来源：akshare 北向资金个股持仓 + OHLCV 日线行情(前复权)\n"
-        "构造/计算方法：持仓变化量 × 收盘价 = 估计净买入额；分母 = 持仓市值绝对值 + 净买入绝对值\n"
+        "构造/计算方法：持仓变化量 x 收盘价 = 估计净买入额；分母 = 持仓市值绝对值 + 净买入绝对值\n"
         "经济含义：衡量北向资金交易方向的相对强度，消除规模影响\n"
         "符号处理/解读：取值范围[-1, 1]，正值偏向买入、负值偏向卖出；绝对值越大方向越明确\n"
         "缺失处理：分母为零时返回 NaN；行情数据缺失时返回空 Series；数据过时发出警告\n"
         "使用场景/局限：净买入为估计值(非逐笔数据)，精度受限于日频与收盘价近似；需要行情数据对齐持仓日期"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -100,9 +121,6 @@ class NorthFlowRatioFactor(FactorBase):
             hold_shares = north_df["hold_shares"].astype(float)
 
             ohlcv_count = count + 20 if count else DEFAULT_COUNT
-            # FIX: Use north_df's max date as end_date for OHLCV to ensure date overlap
-            # When end_date is None, get_stock_daily returns current data (2026) which
-            # doesn't overlap with north_df (2017-2024), causing all NaN values
             ohlcv_end_date = end_date or north_df.index.max()
             ohlcv_df = self.data_source.get_stock_daily(
                 symbol, end_date=ohlcv_end_date, count=ohlcv_count, adjust="qfq"
@@ -110,7 +128,6 @@ class NorthFlowRatioFactor(FactorBase):
             if ohlcv_df.empty:
                 return pd.Series(dtype=float)
 
-            # Use bfill to fill earlier dates with later prices
             close = ohlcv_df["close"].reindex(north_df.index, method="bfill")
             net_buy_estimate = hold_shares.diff() * close
             denominator = hold_amount.abs() + net_buy_estimate.abs()
@@ -124,8 +141,17 @@ class NorthFlowRatioFactor(FactorBase):
         return _trim_result(result, count)
 
 
+# ── north_momentum ────────────────────────────────────────────────────
+# BLOCKED_BY_DATA: 北向资金持仓 cube
+
+
 @FactorRegistry.register("north_momentum", aliases=["NORTH_MOMENTUM"])
-class NorthMomentumFactor(FactorBase):
+class NorthMomentumFactor(ComputeFallbackFactor):
+    """北向资金动量因子。
+
+    BLOCKED_BY_DATA: 需要 north_money_holdings cube (hold_shares)。
+    """
+
     name = "north_momentum"
     category = "northbound"
     description = "北向资金动量因子（20日）"
@@ -137,6 +163,7 @@ class NorthMomentumFactor(FactorBase):
         "缺失处理：空数据或缺少 hold_shares 列时返回空 Series；数据过时发出警告\n"
         "使用场景/局限：窗口期固定20日，对短期拐点不敏感；同受公司行为影响"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -153,8 +180,17 @@ class NorthMomentumFactor(FactorBase):
         return _trim_result(result, count)
 
 
+# ── north_stock_flow ──────────────────────────────────────────────────
+# BLOCKED_BY_DATA: 北向资金持仓 cube
+
+
 @FactorRegistry.register("north_stock_flow", aliases=["NORTH_STOCK_FLOW"])
-class NorthStockFlowFactor(FactorBase):
+class NorthStockFlowFactor(ComputeFallbackFactor):
+    """个股北向资金流向因子。
+
+    BLOCKED_BY_DATA: 需要 north_money_holdings cube (hold_amount)。
+    """
+
     name = "north_stock_flow"
     category = "northbound"
     description = "个股北向资金流向（持股市值变化）"
@@ -166,6 +202,7 @@ class NorthStockFlowFactor(FactorBase):
         "缺失处理：空数据或缺少 hold_amount 列时返回空 Series；数据过时发出警告\n"
         "使用场景/局限：持股市值变化同时包含股价涨跌因素，不能单纯反映资金净流向"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")

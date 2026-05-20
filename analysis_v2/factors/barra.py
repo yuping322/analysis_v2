@@ -24,7 +24,15 @@ import pandas as pd
 
 from analysis_v2.core.utils import safe_divide
 
-from .base import FactorBase, FactorRegistry
+from ..factor_batch._group_rolling import (
+    pct_change,
+    rolling_ewm_alpha,
+    rolling_mean,
+    rolling_std,
+    shift,
+)
+from .base import Factor, FactorRegistry
+from .compute_fallback_factor import PHASE1_ANCHOR_CLOSE, ComputeFallbackFactor
 
 
 def _get_col(df: pd.DataFrame, candidates: list[str]):
@@ -51,13 +59,18 @@ def _calc_yoy_growth_quarter_aware(series: pd.Series) -> pd.Series:
 
 
 # =====================================================================
-# Beta因子
+# Beta因子 — BLOCKED_BY_DATA: 需要指数日线 cube
 # =====================================================================
 
 
 @FactorRegistry.register("beta", aliases=["beta", "Beta", "贝塔"])
-class BetaFactor(FactorBase):
-    """CAPM Beta因子，使用指数加权协方差/方差，半衰期63日，窗口252日。"""
+class BetaFactor(ComputeFallbackFactor):
+    """CAPM Beta因子，使用指数加权协方差/方差，半衰期63日，窗口252日。
+
+    BLOCKED_BY_DATA: 需要 index 数据立方体（指数日线 close）与 OHLCV 对齐。
+    当前 _fetch_inputs_batch 中 index 来源需与 ohlcv 主轴宽表同时存在，
+    且 EWMA beta 的横截面计算需要 per-symbol 的协方差对齐，暂走 fallback。
+    """
 
     name = "beta"
     category = "barra"
@@ -65,15 +78,16 @@ class BetaFactor(FactorBase):
     description = "CAPM贝塔（指数加权，半衰期63，窗口252）"
     detail = (
         "数据来源：get_stock_daily（个股日线close），get_index_daily（沪深300指数日线close，默认000300.SH）\n"
-        "构造/计算方法：\n1. 个股日收益率：rᵢ = Closeₜ / Closeₜ₋₁ - 1\n"
-        "2. 市场日收益率：rₘ = IndexCloseₜ / IndexCloseₜ₋₁ - 1\n"
-        "3. Beta = EWM_cov(rᵢ, rₘ) / EWM_var(rₘ)，其中EWM使用半衰期63日的指数加权滚动\n"
+        "构造/计算方法：\n1. 个股日收益率：r_i = Close_t / Close_{t-1} - 1\n"
+        "2. 市场日收益率：r_m = IndexClose_t / IndexClose_{t-1} - 1\n"
+        "3. Beta = EWM_cov(r_i, r_m) / EWM_var(r_m)，其中EWM使用半衰期63日的指数加权滚动\n"
         "注：通常使用120-250日滚动窗口估计\n"
         "经济含义：衡量个股相对市场的系统性风险敞口，贝塔>1表示弹性大于市场\n"
         "符号处理/解读：正值越高表示系统性风险越大，通常0.5~1.5之间\n"
         "缺失处理：数据不足252日时返回空Series\n"
         "使用场景/局限：Barra风险模型核心因子，用于风险归因和预期收益估计；EWMA对极端值敏感"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
 
     def compute(
         self,
@@ -116,114 +130,36 @@ class BetaFactor(FactorBase):
 
         beta = safe_divide(covariance, market_variance)
 
-        # EWMA values are valid from the start; no need to trim
-
         if count is not None and count > 0:
-            beta = beta.tail(count)
-
-        return beta
-
-    def compute_batch(
-        self,
-        symbols: list[str],
-        end_date: str | None = None,
-        serial: bool = False,
-        **kwargs,
-    ) -> pd.DataFrame:
-        """向量化批量计算 Beta 因子。
-
-        一次性获取所有股票日线 + 指数日线，用 DataFrame 列运算替代逐标的 for 循环。
-        """
-        # 处理 start_date → count 估算（与基类 compute_batch 一致）
-        start_date_str = kwargs.pop("start_date", None)
-        if start_date_str and "count" not in kwargs:
-            start_dt = pd.Timestamp(start_date_str)
-            end_dt = pd.Timestamp(end_date) if end_date else pd.Timestamp.now()
-            est_days = max(int((end_dt - start_dt).days * 0.7), 252)
-            kwargs["count"] = est_days * 4
-
-        count = kwargs.get("count")
-        window = int(kwargs.get("window", 252))
-        halflife = int(kwargs.get("halflife", 63))
-        index_code = kwargs.get("index_code", "000300.SH")
-
-        need_count = (count + window if count else window + 10) + 20
-
-        # 1. 指数日线 — 只获取一次（原逐标的方式要 913 次）
-        market_df = self.data_source.get_index_daily(
-            index_code,
-            end_date=end_date,
-            count=need_count,
-        )
-        if market_df.empty or "close" not in market_df.columns:
-            return pd.DataFrame()
-        market_ret = market_df["close"].astype(float).pct_change(fill_method=None)
-
-        # 2. 批量获取所有股票日线（返回 dict {symbol: DataFrame}）
-        all_daily = self.data_source.get_stock_daily(
-            symbols,
-            end_date=end_date,
-            count=need_count,
-            adjust="qfq",
-        )
-
-        # 3. 构建收益率 DataFrame（列 = 有足够数据的股票）
-        stock_list = []
-        for sym in symbols:
-            df = all_daily.get(sym)
-            if df is None or df.empty or "close" not in df.columns:
-                continue
-            ret = df["close"].astype(float).pct_change(fill_method=None)
-            common = ret.index.intersection(market_ret.index)
-            if len(common) >= max(window, self.min_data_count):
-                stock_list.append(ret.loc[common].rename(sym))
-
-        if not stock_list:
-            return pd.DataFrame()
-
-        stock_returns = pd.concat(stock_list, axis=1, join="outer")
-        aligned_market = market_ret.reindex(stock_returns.index)
-
-        # 4. 向量化 EWMA beta: cov(r_i, r_m) / var(r_m)
-        covariance = (
-            stock_returns.multiply(aligned_market, axis=0)
-            .ewm(halflife=halflife, ignore_na=True)
-            .mean()
-        )
-        market_variance = (
-            (aligned_market**2)
-            .ewm(halflife=halflife, ignore_na=True)
-            .mean()
-            .replace(0, np.nan)
-        )
-        beta = covariance.div(market_variance, axis=0)
-
-        if count and count > 0:
             beta = beta.tail(count)
 
         return beta
 
 
 @FactorRegistry.register("raw_beta", aliases=["RAW_BETA", "raw_beta"])
-class RawBetaFactor(FactorBase):
-    """原始贝塔 — 简单OLS回归, 不做EWM衰减, window=252, 对标商业源 raw_beta"""
+class RawBetaFactor(ComputeFallbackFactor):
+    """原始贝塔 — 简单OLS回归, 不做EWM衰减, window=252, 对标商业源 raw_beta
+
+    BLOCKED_BY_DATA: 需要 index 数据立方体与 OHLCV 对齐。
+    """
 
     name = "raw_beta"
     category = "barra"
     min_data_count = 252
-    description = "原始贝塔: 252日简单OLS回归β (不EWM衰减, 对标商业源raw_beta)"
+    description = "原始贝塔: 252日简单OLS回归beta (不EWM衰减, 对标商业源raw_beta)"
     detail = (
         "数据来源：get_stock_daily（个股日线close），get_index_daily（沪深300指数日线close）\n"
-        "构造/计算方法：\n1. 个股日收益率：rᵢ = Closeₜ / Closeₜ₋₁ - 1\n"
-        "2. 市场日收益率：rₘ = IndexCloseₜ / IndexCloseₜ₋₁ - 1\n"
-        "3. Beta = Cov(rᵢ, rₘ) / Var(rₘ)，使用252日滚动窗口简单协方差/方差\n"
-        "4. 或使用OLS回归：Beta = Σ(rᵢ - r̄)(rₘ - r̄ₘ) / Σ(rₘ - r̄ₘ)²\n"
+        "构造/计算方法：\n1. 个股日收益率：r_i = Close_t / Close_{t-1} - 1\n"
+        "2. 市场日收益率：r_m = IndexClose_t / IndexClose_{t-1} - 1\n"
+        "3. Beta = Cov(r_i, r_m) / Var(r_m)，使用252日滚动窗口简单协方差/方差\n"
+        "4. 或使用OLS回归：Beta = Sum(r_i - r_bar)(r_m - r_bar_m) / Sum(r_m - r_bar_m)^2\n"
         "注：与BetaFactor不同，此处使用等权OLS回归，无指数衰减，对远端数据敏感度更高\n"
         "经济含义：与BetaFactor相同，但使用等权OLS回归，对远端数据敏感度更高\n"
         "符号处理/解读：同BetaFactor，正值表示正向市场暴露\n"
         "缺失处理：数据不足252日或min_periods=20不满足时返回空Series\n"
         "使用场景/局限：对标商业数据源raw_beta，用于验证和比对；不适用于快速变化的市场环境"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
 
     def compute(
         self,
@@ -267,69 +203,14 @@ class RawBetaFactor(FactorBase):
 
         return raw_beta
 
-    def compute_batch(
-        self,
-        symbols: list[str],
-        end_date: str | None = None,
-        serial: bool = False,
-        **kwargs,
-    ) -> pd.DataFrame:
-        count = kwargs.get("count", 1)
-        index_code = kwargs.get("index_code", "000300.SH")
-        need_count = max(504, (count or 0) + 252 + 20)
-
-        market_df = self.data_source.get_index_daily(
-            index_code,
-            end_date=end_date,
-            count=need_count,
-        )
-        if market_df.empty or "close" not in market_df.columns:
-            return pd.DataFrame()
-        market_ret = market_df["close"].astype(float).pct_change(fill_method=None)
-        market_var = market_ret.rolling(252, min_periods=20).var().replace(0, np.nan)
-
-        all_daily = self.data_source.get_stock_daily(
-            symbols,
-            end_date=end_date,
-            count=need_count,
-            adjust="qfq",
-        )
-
-        ret_list = []
-        for sym in symbols:
-            df = all_daily.get(sym)
-            if df is None or df.empty or "close" not in df.columns:
-                continue
-            ret = df["close"].astype(float).pct_change(fill_method=None)
-            common = ret.index.intersection(market_ret.index)
-            if len(common) >= 252:
-                ret_list.append(ret.loc[common].rename(sym))
-
-        if not ret_list:
-            return pd.DataFrame()
-
-        stock_returns = pd.concat(ret_list, axis=1, join="outer")
-        aligned_market = market_ret.reindex(stock_returns.index)
-
-        rolling_cov = stock_returns.rolling(252, min_periods=20).cov(
-            aligned_market, axis=0
-        )
-        rolling_var = market_var.reindex(stock_returns.index)
-        raw_beta = safe_divide(rolling_cov, rolling_var)
-
-        if count and count > 0:
-            raw_beta = raw_beta.tail(count)
-
-        return raw_beta
-
 
 # =====================================================================
-# 动量因子（Barra风格）
+# 动量因子（Barra风格）— Factor + evaluate
 # =====================================================================
 
 
 @FactorRegistry.register("momentum", aliases=["momentum", "Momentum", "动量"])
-class MomentumFactor(FactorBase):
+class MomentumFactor(Factor):
     """Barra动量因子：滞后21日的过去504日对数收益率指数加权平均，半衰期126日。"""
 
     name = "momentum"
@@ -337,123 +218,42 @@ class MomentumFactor(FactorBase):
     description = "动量因子（Barra风格：滞后21日，504日窗口，半衰期126）"
     detail = (
         "数据来源：get_stock_daily（个股日线close，前复权）\n"
-        "构造/计算方法：\n1. 日对数收益率：Rₜ = ln(Closeₜ / Closeₜ₋₁)\n"
-        "2. 滞后21日：Rₜ₋₂₁ = Rₜ.shift(21)\n"
-        "3. 动量 = EWM(Rₜ₋₂₁, halflife=126)，即滞后收益的指数加权移动平均\n"
+        "构造/计算方法：\n1. 日对数收益率：R_t = ln(Close_t / Close_{t-1})\n"
+        "2. 滞后21日：R_{t-21} = R_t.shift(21)\n"
+        "3. 动量 = EWM(R_{t-21}, halflife=126)，即滞后收益的指数加权移动平均\n"
         "注：Barra使用横截面回归或最大化IC方法确定因子暴露；滞后21日为避免短期反转污染\n"
         "经济含义：捕捉剔除短期反转效应后的中期价格趋势动量\n"
         "符号处理/解读：正值表示个股在过去504日有正向趋势（扣除最近21日），越大动量越强\n"
         "缺失处理：数据不足504+21日时返回空Series\n"
         "使用场景/局限：Barra CNE5/CNE6标准动量因子，用于截面选股和风险模型；滞后21日为避免短期反转污染"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"lag": 21, "halflife": 126}
 
-    def compute(
-        self,
-        symbol: str,
-        end_date: str | None = None,
-        window: int = 504,
-        lag: int = 21,
-        halflife: int = 126,
-        **kwargs,
-    ) -> pd.Series:
-        count = kwargs.get("count")
-        need_count = (count + window + lag if count else window + lag + 10) + 20
-
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=need_count, adjust="qfq"
+    def evaluate(self, ctx):
+        prev_close = shift(ctx["close"], ctx.group_labels, 1).values
+        with np.errstate(divide="ignore", invalid="ignore"):
+            log_returns = np.log(ctx["close"] / prev_close)
+        lagged = shift(log_returns, ctx.group_labels, 21).values
+        alpha = 1.0 - np.exp(-np.log(2) / 126)
+        return rolling_ewm_alpha(lagged, ctx.group_labels, alpha).values.astype(
+            np.float32
         )
-        if df.empty or "close" not in df.columns:
-            return pd.Series(dtype=float)
-
-        close = df["close"].astype(float)
-
-        log_returns = np.log(safe_divide(close, close.shift(1)))
-        lagged = log_returns.shift(lag)
-
-        momentum = lagged.ewm(halflife=halflife).mean()
-
-        # Only trim if we have enough data
-        if len(momentum) > window + lag - 1:
-            momentum = momentum.iloc[window + lag - 1 :]
-
-        if count is not None and count > 0:
-            momentum = momentum.tail(count)
-
-        return momentum
-
-    def compute_batch(
-        self,
-        symbols: list[str],
-        end_date: str | None = None,
-        serial: bool = False,
-        **kwargs,
-    ) -> pd.DataFrame:
-        """向量化批量计算 Momentum 因子。
-
-        一次性获取所有股票日线，用 DataFrame 列运算替代逐标的 for 循环。
-        """
-        start_date_str = kwargs.pop("start_date", None)
-        if start_date_str and "count" not in kwargs:
-            start_dt = pd.Timestamp(start_date_str)
-            end_dt = pd.Timestamp(end_date) if end_date else pd.Timestamp.now()
-            est_days = max(int((end_dt - start_dt).days * 0.7), 252)
-            kwargs["count"] = est_days * 4
-
-        count = kwargs.get("count")
-        window = int(kwargs.get("window", 504))
-        lag = int(kwargs.get("lag", 21))
-        halflife = int(kwargs.get("halflife", 126))
-        need_count = (count + window + lag if count else window + lag + 10) + 20
-
-        # 批量获取所有股票日线（返回 dict {symbol: DataFrame}）
-        all_daily = self.data_source.get_stock_daily(
-            symbols,
-            end_date=end_date,
-            count=need_count,
-            adjust="qfq",
-        )
-
-        # 构建 close DataFrame（列 = 有足够数据的股票）
-        close_list = []
-        for sym in symbols:
-            df = all_daily.get(sym)
-            if df is None or df.empty or "close" not in df.columns:
-                continue
-            close = df["close"].astype(float)
-            if len(close) >= max(window + lag, self.min_data_count):
-                close_list.append(close.rename(sym))
-
-        if not close_list:
-            return pd.DataFrame()
-
-        close_df = pd.concat(close_list, axis=1, join="outer")
-
-        # 向量化计算：对数收益率 → 滞后 → EWMA
-        log_returns = np.log(safe_divide(close_df, close_df.shift(1)))
-        lagged = log_returns.shift(lag)
-        momentum = lagged.ewm(halflife=halflife).mean()
-
-        # 去除前 window + lag - 1 个不稳定值
-        min_valid = max(0, window + lag - 1)
-        if len(momentum) > min_valid:
-            momentum = momentum.iloc[min_valid:]
-
-        if count and count > 0:
-            momentum = momentum.tail(count)
-
-        return momentum
 
 
 # =====================================================================
-# 残差波动率因子
+# 残差波动率因子 — BLOCKED_BY_DATA
 # =====================================================================
 
 
 @FactorRegistry.register(
     "residual_volatility", aliases=["residual_volatility", "残差波动率"]
 )
-class ResidualVolatilityFactor(FactorBase):
-    """残差波动率：0.74*daily_std + 0.16*cumulative_range + 0.10*historical_sigma。"""
+class ResidualVolatilityFactor(ComputeFallbackFactor):
+    """残差波动率：0.74*daily_std + 0.16*cumulative_range + 0.10*historical_sigma。
+
+    BLOCKED_BY_DATA: 需要 index 数据立方体（市场收益率）与 OHLCV 对齐。
+    """
 
     name = "residual_volatility"
     category = "barra"
@@ -465,12 +265,13 @@ class ResidualVolatilityFactor(FactorBase):
         "2. daily_std = Std(r_excess)，252日滚动标准差\n"
         "3. cumulative_range = mean((High - Low) / Close.shift(1))，252日均值\n"
         "4. historical_sigma = Std(r_stock)，252日滚动标准差\n"
-        "5. residual_volatility = 0.74 × daily_std + 0.16 × cumulative_range + 0.10 × historical_sigma\n"
+        "5. residual_volatility = 0.74 x daily_std + 0.16 x cumulative_range + 0.10 x historical_sigma\n"
         "经济含义：度量个股无法被市场因子解释的特质波动风险\n"
         "符号处理/解读：正值越大表示特质波动率越高，风险越大\n"
         "缺失处理：不足252日数据或缺少high/low列时返回空Series\n"
         "使用场景/局限：Barra风险模型核心因子，用于风险分解和波动率预测"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
 
     def compute(
         self,
@@ -539,110 +340,14 @@ class ResidualVolatilityFactor(FactorBase):
 
         return residual_vol
 
-    def compute_batch(
-        self,
-        symbols: list[str],
-        end_date: str | None = None,
-        serial: bool = False,
-        **kwargs,
-    ) -> pd.DataFrame:
-        """向量化批量计算残差波动率因子。
-
-        一次性获取所有股票日线 + 指数日线，用 DataFrame 列运算替代逐标的 for 循环。
-        """
-        # 处理 start_date → count 估算
-        start_date_str = kwargs.pop("start_date", None)
-        if start_date_str and "count" not in kwargs:
-            start_dt = pd.Timestamp(start_date_str)
-            end_dt = pd.Timestamp(end_date) if end_date else pd.Timestamp.now()
-            est_days = max(int((end_dt - start_dt).days * 0.7), 252)
-            kwargs["count"] = est_days * 4
-
-        count = kwargs.get("count")
-        window = int(kwargs.get("window", 252))
-        index_code = kwargs.get("index_code", "000300.SH")
-
-        need_count = (count + window if count else window + 10) + 20
-
-        # 1. 指数日线 — 只获取一次
-        market_df = self.data_source.get_index_daily(
-            index_code,
-            end_date=end_date,
-            count=need_count,
-        )
-        if market_df.empty or "close" not in market_df.columns:
-            return pd.DataFrame()
-        market_ret = market_df["close"].astype(float).pct_change(fill_method=None)
-
-        # 2. 批量获取所有股票日线
-        all_daily = self.data_source.get_stock_daily(
-            symbols,
-            end_date=end_date,
-            count=need_count,
-            adjust="qfq",
-        )
-
-        # 3. 构建 close/high/low DataFrame（列 = 有足够数据的股票）
-        close_list = []
-        high_list = []
-        low_list = []
-        for sym in symbols:
-            df = all_daily.get(sym)
-            if df is None or df.empty:
-                continue
-            required_cols = {"close", "high", "low"}
-            if not required_cols.issubset(set(df.columns)):
-                continue
-            ret = df["close"].astype(float).pct_change(fill_method=None)
-            common = ret.index.intersection(market_ret.index)
-            if len(common) < max(window, self.min_data_count):
-                continue
-            close_list.append(df["close"].astype(float).loc[common].rename(sym))
-            high_list.append(df["high"].astype(float).loc[common].rename(sym))
-            low_list.append(df["low"].astype(float).loc[common].rename(sym))
-
-        if not close_list:
-            return pd.DataFrame()
-
-        close_df = pd.concat(close_list, axis=1, join="outer")
-        high_df = pd.concat(high_list, axis=1, join="outer")
-        low_df = pd.concat(low_list, axis=1, join="outer")
-        aligned_market = market_ret.reindex(close_df.index)
-
-        # 4. 向量化计算三个组件
-        returns = close_df.pct_change(fill_method=None)
-        excess_returns = returns.sub(aligned_market, axis=0)
-
-        daily_std = excess_returns.rolling(window).std()
-        cumulative_range = (
-            (high_df - low_df)
-            .div(close_df.shift(1))
-            .replace([np.inf, -np.inf], np.nan)
-            .rolling(window)
-            .mean()
-        )
-        historical_sigma = returns.rolling(window).std()
-
-        residual_vol = (
-            0.74 * daily_std + 0.16 * cumulative_range + 0.10 * historical_sigma
-        )
-
-        # 去除前 window-1 个不稳定值
-        residual_vol = residual_vol.iloc[window - 1 :]
-
-        if count and count > 0:
-            residual_vol = residual_vol.tail(count)
-
-        return residual_vol
-
 
 # =====================================================================
-# 累积区间因子（残差波动率组件）
+# 累积区间因子（残差波动率组件）— Factor + evaluate
 # =====================================================================
 
 
 @FactorRegistry.register("cumulative_range", aliases=["cumulative_range"])
-class CumulativeRangeFactor(FactorBase):
+class CumulativeRangeFactor(Factor):
     """累积区间：(high - low) / close.shift(1) 的滚动均值。"""
 
     name = "cumulative_range"
@@ -657,92 +362,28 @@ class CumulativeRangeFactor(FactorBase):
         "缺失处理：缺少high/low列时返回空Series\n"
         "使用场景/局限：作为残差波动率的子分量使用，也可单独用于衡量日内波动特征"
     )
+    inputs = {
+        "close": ("ohlcv", "close", "qfq"),
+        "high": ("ohlcv", "high", "qfq"),
+        "low": ("ohlcv", "low", "qfq"),
+    }
+    params = {"window": 252}
 
-    def compute(
-        self,
-        symbol: str,
-        end_date: str | None = None,
-        window: int = 252,
-        **kwargs,
-    ) -> pd.Series:
-        count = kwargs.get("count")
-        need_count = (count + window if count else window + 10) + 20
-
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=need_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-
-        required_cols = {"close", "high", "low"}
-        if not required_cols.issubset(set(df.columns)):
-            return pd.Series(dtype=float)
-
-        close = df["close"].astype(float)
-        high = df["high"].astype(float)
-        low = df["low"].astype(float)
-
-        cr = (high - low) / close.shift(1)
-        cr = cr.replace([np.inf, -np.inf], np.nan)
-        result = cr.rolling(window).mean()
-
-        result = result.iloc[window - 1 :]
-
-        if count is not None and count > 0:
-            result = result.tail(count)
-
-        return result
-
-    def compute_batch(
-        self,
-        symbols: list[str],
-        end_date: str | None = None,
-        serial: bool = False,
-        **kwargs,
-    ) -> pd.DataFrame:
-        count = kwargs.get("count")
-        window = int(kwargs.get("window", 252))
-        need_count = ((count or 0) + window if count else window + 10) + 20
-
-        all_daily = self.data_source.get_stock_daily(
-            symbols,
-            end_date=end_date,
-            count=need_count,
-            adjust="qfq",
-        )
-
-        cr_list = []
-        for sym in symbols:
-            df = all_daily.get(sym)
-            if df is None or df.empty:
-                continue
-            if not {"close", "high", "low"}.issubset(set(df.columns)):
-                continue
-            cr = (df["high"].astype(float) - df["low"].astype(float)) / df[
-                "close"
-            ].astype(float).shift(1)
-            cr = cr.replace([np.inf, -np.inf], np.nan)
-            cr_list.append(cr.rename(sym))
-
-        if not cr_list:
-            return pd.DataFrame()
-
-        cr_df = pd.concat(cr_list, axis=1, join="outer")
-        result = cr_df.rolling(window).mean()
-
-        if count and count > 0:
-            result = result.tail(count)
-
-        return result
+    def evaluate(self, ctx):
+        w = 252
+        prev_close = shift(ctx["close"], ctx.group_labels, 1).values
+        cr = (ctx["high"] - ctx["low"]) / prev_close
+        cr = np.where(np.isinf(cr), np.nan, cr)
+        return rolling_mean(cr, ctx.group_labels, w).values.astype(np.float32)
 
 
 # =====================================================================
-# 历史波动率因子（残差波动率组件）
+# 历史波动率因子（残差波动率组件）— Factor + evaluate
 # =====================================================================
 
 
 @FactorRegistry.register("historical_sigma", aliases=["historical_sigma"])
-class HistoricalSigmaFactor(FactorBase):
+class HistoricalSigmaFactor(Factor):
     """历史波动率：收益率的滚动标准差。"""
 
     name = "historical_sigma"
@@ -757,77 +398,16 @@ class HistoricalSigmaFactor(FactorBase):
         "缺失处理：不足252日数据时返回空Series\n"
         "使用场景/局限：作为残差波动率的子分量使用，也可独立用于波动率分析"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"window": 252}
 
-    def compute(
-        self,
-        symbol: str,
-        end_date: str | None = None,
-        window: int = 252,
-        **kwargs,
-    ) -> pd.Series:
-        count = kwargs.get("count")
-        need_count = (count + window if count else window + 10) + 20
-
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=need_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-
-        if "close" not in df.columns:
-            return pd.Series(dtype=float)
-
-        close = df["close"].astype(float)
-        returns = close.pct_change(fill_method=None)
-        result = returns.rolling(window).std()
-
-        result = result.iloc[window - 1 :]
-
-        if count is not None and count > 0:
-            result = result.tail(count)
-
-        return result
-
-    def compute_batch(
-        self,
-        symbols: list[str],
-        end_date: str | None = None,
-        serial: bool = False,
-        **kwargs,
-    ) -> pd.DataFrame:
-        count = kwargs.get("count")
-        window = int(kwargs.get("window", 252))
-        need_count = ((count or 0) + window if count else window + 10) + 20
-
-        all_daily = self.data_source.get_stock_daily(
-            symbols,
-            end_date=end_date,
-            count=need_count,
-            adjust="qfq",
-        )
-
-        ret_list = []
-        for sym in symbols:
-            df = all_daily.get(sym)
-            if df is None or df.empty or "close" not in df.columns:
-                continue
-            ret = df["close"].astype(float).pct_change(fill_method=None)
-            ret_list.append(ret.rename(sym))
-
-        if not ret_list:
-            return pd.DataFrame()
-
-        ret_df = pd.concat(ret_list, axis=1, join="outer")
-        result = ret_df.rolling(window).std()
-
-        if count and count > 0:
-            result = result.tail(count)
-
-        return result
+    def evaluate(self, ctx):
+        ret = pct_change(ctx["close"], ctx.group_labels, 1).values
+        return rolling_std(ret, ctx.group_labels, 252).values.astype(np.float32)
 
 
 # =====================================================================
-# 流动性因子（Barra风格）
+# 流动性因子（Barra风格）— Factor + evaluate
 # =====================================================================
 
 
@@ -835,7 +415,7 @@ class HistoricalSigmaFactor(FactorBase):
     "liquidity_barra",
     aliases=["流动性"],
 )
-class LiquidityBarraFactor(FactorBase):
+class LiquidityBarraFactor(Factor):
     """流动性因子：0.35*月换手对数 + 0.35*季换手对数 + 0.30*年换手对数。"""
 
     name = "liquidity_barra"
@@ -846,117 +426,58 @@ class LiquidityBarraFactor(FactorBase):
         "构造/计算方法：\n1. monthly_turnover = mean(turnover_rate)，21日滚动均值\n"
         "2. quarterly_turnover = mean(turnover_rate)，63日滚动均值\n"
         "3. annual_turnover = mean(turnover_rate)，252日滚动均值\n"
-        "4. liquidity = 0.35 × ln(monthly_turnover) + 0.35 × ln(quarterly_turnover) + 0.30 × ln(annual_turnover)\n"
+        "4. liquidity = 0.35 x ln(monthly_turnover) + 0.35 x ln(quarterly_turnover) + 0.30 x ln(annual_turnover)\n"
         "经济含义：度量个股的交易活跃度和流动性水平，换手率越高流动性越好\n"
         "符号处理/解读：值越大表示流动性越好（换手率越高）；负值表示换手率低于1%\n"
         "缺失处理：缺少turnover_rate列时返回空Series\n"
         "使用场景/局限：Barra风险模型流动性因子；换手率极低时对数可能为负，需注意极端值处理"
     )
+    inputs = {
+        "close": ("ohlcv", "close", "qfq"),
+        "turnover_rate": ("ohlcv", "turnover_rate", "qfq"),
+    }
+    params = {}
 
-    def compute(
-        self,
-        symbol: str,
-        end_date: str | None = None,
-        **kwargs,
-    ) -> pd.Series:
-        count = kwargs.get("count")
-        need_count = (count + 252 if count else 260) + 10
-
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=need_count, adjust="qfq"
-        )
-        if df.empty or "turnover_rate" not in df.columns:
-            return pd.Series(dtype=float)
-
-        turnover = df["turnover_rate"].astype(float)
-
-        monthly_turnover = turnover.rolling(21).mean()
-        quarterly_turnover = turnover.rolling(63).mean()
-        annual_turnover = turnover.rolling(252).mean()
-
+    def evaluate(self, ctx):
+        to = ctx["turnover_rate"]
+        gl = ctx.group_labels
+        monthly = rolling_mean(to, gl, 21).values
+        quarterly = rolling_mean(to, gl, 63).values
+        annual = rolling_mean(to, gl, 252).values
         with np.errstate(divide="ignore", invalid="ignore"):
-            monthly_log = np.log(monthly_turnover)
-            quarterly_log = np.log(quarterly_turnover)
-            annual_log = np.log(annual_turnover)
-
-        liquidity = 0.35 * monthly_log + 0.35 * quarterly_log + 0.30 * annual_log
-
-        if len(liquidity) > 251:
-            liquidity = liquidity.iloc[251:]
-
-        if count is not None and count > 0:
-            liquidity = liquidity.tail(count)
-
-        return liquidity
-
-    def compute_batch(
-        self,
-        symbols: list[str],
-        end_date: str | None = None,
-        serial: bool = False,
-        **kwargs,
-    ) -> pd.DataFrame:
-        count = kwargs.get("count")
-        need_count = ((count or 0) + 252 if count else 260) + 10
-
-        all_daily = self.data_source.get_stock_daily(
-            symbols,
-            end_date=end_date,
-            count=need_count,
-            adjust="qfq",
-        )
-
-        to_list = []
-        for sym in symbols:
-            df = all_daily.get(sym)
-            if df is None or df.empty or "turnover_rate" not in df.columns:
-                continue
-            to_list.append(df["turnover_rate"].astype(float).rename(sym))
-
-        if not to_list:
-            return pd.DataFrame()
-
-        turnover_df = pd.concat(to_list, axis=1, join="outer")
-
-        monthly = turnover_df.rolling(21).mean()
-        quarterly = turnover_df.rolling(63).mean()
-        annual = turnover_df.rolling(252).mean()
-
-        with np.errstate(divide="ignore", invalid="ignore"):
-            monthly_log = np.log(monthly)
-            quarterly_log = np.log(quarterly)
-            annual_log = np.log(annual)
-
-        liquidity = 0.35 * monthly_log + 0.35 * quarterly_log + 0.30 * annual_log
-
-        if count and count > 0:
-            liquidity = liquidity.tail(count)
-
-        return liquidity
+            return (
+                0.35 * np.log(monthly)
+                + 0.35 * np.log(quarterly)
+                + 0.30 * np.log(annual)
+            ).astype(np.float32)
 
 
 # =====================================================================
-# 盈利收益率因子
+# 盈利收益率因子 — BLOCKED_BY_DATA: financial + valuation cubes
 # =====================================================================
 
 
 @FactorRegistry.register("earnings_yield", aliases=["earnings_yield", "盈利收益率"])
-class EarningsYieldFactor(FactorBase):
-    """盈利收益率：净利润 / 市值。"""
+class EarningsYieldFactor(ComputeFallbackFactor):
+    """盈利收益率：净利润 / 市值。
+
+    BLOCKED_BY_DATA: 需要 financial (income, net_profit) + valuation (market_cap) 数据立方体。
+    """
 
     name = "earnings_yield"
     category = "barra"
     description = "盈利收益率（净利润 / 市值）"
     detail = (
         "数据来源：get_valuation（market_cap），get_financial（income表，net_profit，季度频率）\n"
-        "构造/计算方法：\n1. TTM净利润：若>=4个季度则用近4季滚动求和，否则单季×4年化\n"
+        "构造/计算方法：\n1. TTM净利润：若>=4个季度则用近4季滚动求和，否则单季x4年化\n"
         "2. earnings_yield = TTM_net_profit / market_cap\n"
-        "公式：earnings_yield = Σ(net_profitₜ₋ᵢ, i=0..3) / market_cap  或  (net_profit × 4) / market_cap\n"
+        "公式：earnings_yield = Sum(net_profit_{t-i}, i=0..3) / market_cap  或  (net_profit x 4) / market_cap\n"
         "经济含义：市盈率（PE）的倒数，衡量单位市值的盈利能力，值越高表示估值越低\n"
         "符号处理/解读：正值越高表示盈利收益率越好；负值表示公司亏损\n"
         "缺失处理：市值<=0或net_profit数据缺失时返回空Series\n"
         "使用场景/局限：Barra CNE5/CNE6风格因子，用于价值型选股；亏损公司的earnings_yield为负值需特殊处理"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
 
     def compute(
         self,
@@ -1007,64 +528,20 @@ class EarningsYieldFactor(FactorBase):
 
         return earnings_yield
 
-    def compute_batch(
-        self,
-        symbols: list[str],
-        end_date: str | None = None,
-        serial: bool = False,
-        **kwargs,
-    ) -> pd.DataFrame:
-        all_val = self.data_source.get_valuation(symbols, end_date=end_date)
-        result = {}
-        for sym in symbols:
-            val = all_val.get(sym)
-            if val is None or val.empty or "market_cap" not in val.columns:
-                continue
-            mc = (
-                val["market_cap"]
-                .astype(float)
-                .where(val["market_cap"].astype(float) > 0, np.nan)
-            )
-
-            fin = self.data_source.get_financial(
-                sym, table="income", period="quarterly"
-            )
-            if fin.empty or "net_profit" not in fin.columns:
-                continue
-            np_ = fin["net_profit"].astype(float)
-
-            common = np_.index.intersection(mc.index)
-            if len(common) == 0:
-                continue
-            np_ = np_.loc[common]
-            mc = mc.loc[common]
-
-            annualized = (
-                np_.rolling(window=4, min_periods=1).sum() if len(np_) >= 4 else np_ * 4
-            )
-            result[sym] = safe_divide(annualized, mc)
-
-        if not result:
-            return pd.DataFrame()
-        out = pd.DataFrame(result)
-        if end_date:
-            out = out[out.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count and count > 0:
-            out = out.tail(count)
-        return out
-
 
 # =====================================================================
-# 账面市值比
+# 账面市值比 — BLOCKED_BY_DATA: financial + valuation cubes
 # =====================================================================
 
 
 @FactorRegistry.register(
     "book_to_price", aliases=["book_to_price", "book_to_market", "B/P", "账面市值比"]
 )
-class BookToPriceFactor(FactorBase):
-    """账面市值比：净资产 / 市值。"""
+class BookToPriceFactor(ComputeFallbackFactor):
+    """账面市值比：净资产 / 市值。
+
+    BLOCKED_BY_DATA: 需要 financial (balance, total_equity) + valuation (market_cap) 数据立方体。
+    """
 
     name = "book_to_price"
     category = "barra"
@@ -1079,6 +556,7 @@ class BookToPriceFactor(FactorBase):
         "缺失处理：市值<=0或净资产数据缺失时返回空Series\n"
         "使用场景/局限：Barra CNE5/CNE6标准价值因子，常与earnings_yield联合使用"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
 
     def compute(
         self,
@@ -1133,70 +611,19 @@ class BookToPriceFactor(FactorBase):
 
         return book_to_price
 
-    def compute_batch(
-        self,
-        symbols: list[str],
-        end_date: str | None = None,
-        serial: bool = False,
-        **kwargs,
-    ) -> pd.DataFrame:
-        all_val = self.data_source.get_valuation(symbols, end_date=end_date)
-        result = {}
-        for sym in symbols:
-            val = all_val.get(sym)
-            if val is None or val.empty or "market_cap" not in val.columns:
-                continue
-            mc = (
-                val["market_cap"]
-                .astype(float)
-                .where(val["market_cap"].astype(float) > 0, np.nan)
-            )
-
-            fin = self.data_source.get_financial(
-                sym, table="balance", period="quarterly"
-            )
-            if fin.empty:
-                continue
-            te = _get_col(
-                fin,
-                [
-                    "total_equity",
-                    "equity_parent",
-                    "股东权益合计",
-                    "股东权益",
-                    "所有者权益合计",
-                    "净资产",
-                    "归属于母公司股东的权益",
-                ],
-            )
-            if te is None:
-                continue
-            te = te.reindex(mc.index).ffill().dropna()
-            mc = mc.dropna()
-            common = te.index.intersection(mc.index)
-            if len(common) == 0:
-                continue
-            result[sym] = safe_divide(te.loc[common], mc.loc[common])
-
-        if not result:
-            return pd.DataFrame()
-        out = pd.DataFrame(result)
-        if end_date:
-            out = out[out.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count and count > 0:
-            out = out.tail(count)
-        return out
-
 
 # =====================================================================
-# Size因子（市值对数）
+# Size因子（市值对数）— BLOCKED_BY_DATA: valuation cube
 # =====================================================================
 
 
 @FactorRegistry.register("size", aliases=["size", "Size", "规模"])
-class SizeFactor(FactorBase):
-    """规模因子：ln(市值)。"""
+class SizeFactor(ComputeFallbackFactor):
+    """规模因子：ln(市值)。
+
+    BLOCKED_BY_DATA: 需要 valuation (market_cap) 数据立方体。
+    迁移后可用: inputs={"market_cap": ("valuation", "market_cap", "")} + np.log.
+    """
 
     name = "size"
     category = "barra"
@@ -1211,6 +638,7 @@ class SizeFactor(FactorBase):
         "缺失处理：市值<=0时设为NaN\n"
         "使用场景/局限：Barra风险模型核心因子，截面选股中常做市值中性化处理；对数变换降低偏度"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
 
     def compute(
         self,
@@ -1238,48 +666,20 @@ class SizeFactor(FactorBase):
 
         return result
 
-    def compute_batch(
-        self,
-        symbols: list[str],
-        end_date: str | None = None,
-        serial: bool = False,
-        **kwargs,
-    ) -> pd.DataFrame:
-        all_val = self.data_source.get_valuation(symbols, end_date=end_date)
-        result = {}
-        for sym in symbols:
-            df = all_val.get(sym)
-            if df is None or df.empty or "market_cap" not in df.columns:
-                continue
-            mc = df["market_cap"].astype(float)
-            valid = mc > 0
-            s = pd.Series(dtype=float, index=mc.index)
-            s[valid] = np.log(mc[valid])
-            result[sym] = s
-
-        if not result:
-            return pd.DataFrame()
-
-        out = pd.DataFrame(result)
-        if end_date:
-            out = out[out.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            out = out.tail(count)
-        return out
-
 
 # =====================================================================
-# 非线性市值因子
+# 非线性市值因子 — BLOCKED_BY_DATA: valuation cube
 # =====================================================================
 
 
 @FactorRegistry.register("non_linear_size", aliases=["non_linear_size", "非线性市值"])
-class NonLinearSizeFactor(FactorBase):
+class NonLinearSizeFactor(ComputeFallbackFactor):
     """非线性市值因子：residuals(z^3 ~ z)，z = zscore(ln(market_cap))。
 
     截面正交化：先 z-score 市值对数，再对 z^3 与 z 做 OLS 回归取残差。
     此公式匹配商业参考数据（非原始 size^3 - 0.5*size）。
+
+    BLOCKED_BY_DATA: 需要 valuation (market_cap) 数据立方体。
     """
 
     name = "non_linear_size"
@@ -1288,13 +688,14 @@ class NonLinearSizeFactor(FactorBase):
     detail = (
         "数据来源：get_valuation（market_cap）\n"
         "构造/计算方法：\n1. z = zscore(ln(market_cap))，对数市值做z-score标准化\n"
-        "2. non_linear_size = z³ - 0.5 × z\n"
-        "注：商业版本使用z³对z的截面OLS残差近似正交化\n"
+        "2. non_linear_size = z^3 - 0.5 x z\n"
+        "注：商业版本使用z^3对z的截面OLS残差近似正交化\n"
         "经济含义：捕捉市值因子中的非线性成分（中等市值公司的特殊表现）\n"
         "符号处理/解读：正值表示中等市值公司特征，负值表示极大规模或极小规模的偏离\n"
         "缺失处理：市值<=0时设为NaN\n"
-        "使用场景/局限：Barra风险模型因子，与size因子正交使用；商业数据版本使用z³的截面正交化而非简单公式"
+        "使用场景/局限：Barra风险模型因子，与size因子正交使用；商业数据版本使用z^3的截面正交化而非简单公式"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
 
     def compute(
         self,
@@ -1325,45 +726,18 @@ class NonLinearSizeFactor(FactorBase):
 
         return non_linear_size
 
-    def compute_batch(
-        self,
-        symbols: list[str],
-        end_date: str | None = None,
-        serial: bool = False,
-        **kwargs,
-    ) -> pd.DataFrame:
-        all_val = self.data_source.get_valuation(symbols, end_date=end_date)
-        result = {}
-        for sym in symbols:
-            df = all_val.get(sym)
-            if df is None or df.empty or "market_cap" not in df.columns:
-                continue
-            mc = df["market_cap"].astype(float)
-            valid = mc > 0
-            size = pd.Series(dtype=float, index=mc.index)
-            size[valid] = np.log(mc[valid])
-            result[sym] = size**3 - 0.5 * size
-
-        if not result:
-            return pd.DataFrame()
-
-        out = pd.DataFrame(result)
-        if end_date:
-            out = out[out.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            out = out.tail(count)
-        return out
-
 
 # =====================================================================
-# 盈利能力因子（Barra CNE6）
+# 盈利能力因子（Barra CNE6）— BLOCKED_BY_DATA: financial cube
 # =====================================================================
 
 
 @FactorRegistry.register("profitability", aliases=["profitability", "盈利能力"])
-class ProfitabilityFactor(FactorBase):
-    """盈利能力因子：Barra CNE6公式 = operating_profit / total_equity。"""
+class ProfitabilityFactor(ComputeFallbackFactor):
+    """盈利能力因子：Barra CNE6公式 = operating_profit / total_equity。
+
+    BLOCKED_BY_DATA: 需要 financial (balance + income) 数据立方体。
+    """
 
     name = "profitability"
     category = "barra"
@@ -1378,6 +752,7 @@ class ProfitabilityFactor(FactorBase):
         "缺失处理：净资产<=0或财务数据缺失时返回空Series\n"
         "使用场景/局限：Barra CNE6风格因子，用于筛选高盈利质量公司；需注意金融行业杠杆较高导致净资产偏低"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
 
     def compute(
         self,
@@ -1446,79 +821,19 @@ class ProfitabilityFactor(FactorBase):
 
         return profitability
 
-    def compute_batch(
-        self,
-        symbols: list[str],
-        end_date: str | None = None,
-        serial: bool = False,
-        **kwargs,
-    ) -> pd.DataFrame:
-        result = {}
-        for sym in symbols:
-            bal = self.data_source.get_financial(
-                sym, table="balance", period="quarterly"
-            )
-            if bal.empty:
-                continue
-            te = _get_col(
-                bal,
-                [
-                    "total_equity",
-                    "equity_parent",
-                    "股东权益合计",
-                    "股东权益",
-                    "所有者权益合计",
-                    "净资产",
-                    "归属于母公司股东的权益",
-                ],
-            )
-            if te is None:
-                continue
-            te = te.where(te > 0, np.nan)
-
-            inc = self.data_source.get_financial(
-                sym, table="income", period="quarterly"
-            )
-            if inc.empty:
-                continue
-            op = _get_col(
-                inc,
-                [
-                    "operating_profit",
-                    "total_profit",
-                    "net_profit",
-                    "营业利润",
-                    "利润总额",
-                    "净利润",
-                ],
-            )
-            if op is None:
-                continue
-
-            common = op.index.intersection(te.index)
-            if len(common) == 0:
-                continue
-            result[sym] = safe_divide(op.loc[common], te.loc[common])
-
-        if not result:
-            return pd.DataFrame()
-        out = pd.DataFrame(result)
-        if end_date:
-            out = out[out.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count and count > 0:
-            out = out.tail(count)
-        return out
-
 
 # =====================================================================
-# 成长因子（Barra CNE6）
+# 成长因子（Barra CNE6）— BLOCKED_BY_DATA: financial cube
 # =====================================================================
 
 
 @FactorRegistry.register("growth", aliases=["growth", "成长"])
-class GrowthFactor(FactorBase):
-    """成长因子：Barra CNE6公式 = 营收增长率（同比）或 (revenue_t - revenue_t-4) / (|revenue_t| + |revenue_t-4|)。"""
+class GrowthFactor(ComputeFallbackFactor):
+    """成长因子：Barra CNE6公式 = 营收增长率（同比）或 (revenue_t - revenue_t-4) / (|revenue_t| + |revenue_t-4|)。
+
+    BLOCKED_BY_DATA: 需要 financial (income, operating_revenue) 数据立方体。
+    且季度感知的同比增长需要 per-symbol quarter-aware groupby，不适合纯向量化。
+    """
 
     name = "growth"
     category = "barra"
@@ -1527,12 +842,13 @@ class GrowthFactor(FactorBase):
         "数据来源：get_financial（income表，operating_revenue/revenue，季度频率）\n"
         "构造/计算方法：\n1. 按季度分组，计算同比增长率：(revenue_t - revenue_{t-4}) / |revenue_{t-4}|\n"
         "2. 分母取绝对值避免正负收入变化率计算歧义\n"
-        "公式：growth = (Revenueₜ - Revenueₜ₋₄) / |Revenueₜ₋₄|\n"
+        "公式：growth = (Revenue_t - Revenue_{t-4}) / |Revenue_{t-4}|\n"
         "经济含义：衡量公司营收的同比增长速度，反映业务扩张能力\n"
         "符号处理/解读：正值表示营收同比增长，越大成长性越好；负值表示同比下滑\n"
         "缺失处理：营收数据不足2个完整年度或数据缺失时返回空Series\n"
         "使用场景/局限：Barra CNE6成长因子；同比计算避免了季节性影响，但需至少4个季度数据"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
 
     def compute(
         self,
@@ -1564,53 +880,18 @@ class GrowthFactor(FactorBase):
 
         return growth
 
-    def compute_batch(
-        self,
-        symbols: list[str],
-        end_date: str | None = None,
-        serial: bool = False,
-        **kwargs,
-    ) -> pd.DataFrame:
-        result = {}
-        for sym in symbols:
-            fin = self.data_source.get_financial(
-                sym, table="income", period="quarterly"
-            )
-            if fin.empty:
-                continue
-            rev = _get_col(
-                fin,
-                [
-                    "operating_revenue",
-                    "revenue",
-                    "营业收入",
-                    "营业总收入",
-                    "total_revenue",
-                ],
-            )
-            if rev is None:
-                continue
-            result[sym] = _calc_yoy_growth_quarter_aware(rev)
-
-        if not result:
-            return pd.DataFrame()
-        out = pd.DataFrame(result)
-        if end_date:
-            out = out[out.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count and count > 0:
-            out = out.tail(count)
-        return out
-
 
 # =====================================================================
-# 杠杆因子（Barra CNE6）
+# 杠杆因子（Barra CNE6）— BLOCKED_BY_DATA: financial cube
 # =====================================================================
 
 
 @FactorRegistry.register("leverage", aliases=["leverage", "杠杆"])
-class LeverageFactor(FactorBase):
-    """杠杆因子：Barra CNE6公式 = total_debt / total_assets。"""
+class LeverageFactor(ComputeFallbackFactor):
+    """杠杆因子：Barra CNE6公式 = total_debt / total_assets。
+
+    BLOCKED_BY_DATA: 需要 financial (balance, total_liabilities + total_assets) 数据立方体。
+    """
 
     name = "leverage"
     category = "barra"
@@ -1625,6 +906,7 @@ class LeverageFactor(FactorBase):
         "缺失处理：总资产<=0或财务数据缺失时返回空Series\n"
         "使用场景/局限：Barra CNE6风格因子；金融行业天生高杠杆，跨行业比较需注意"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
 
     def compute(
         self,
@@ -1658,50 +940,22 @@ class LeverageFactor(FactorBase):
 
         return leverage
 
-    def compute_batch(
-        self,
-        symbols: list[str],
-        end_date: str | None = None,
-        serial: bool = False,
-        **kwargs,
-    ) -> pd.DataFrame:
-        result = {}
-        for sym in symbols:
-            fin = self.data_source.get_financial(
-                sym, table="balance", period="quarterly"
-            )
-            if fin.empty:
-                continue
-            if (
-                "total_liabilities" not in fin.columns
-                or "total_assets" not in fin.columns
-            ):
-                continue
-            tl = fin["total_liabilities"].astype(float)
-            ta = (
-                fin["total_assets"]
-                .astype(float)
-                .where(fin["total_assets"].astype(float) > 0, np.nan)
-            )
-            result[sym] = safe_divide(tl, ta)
 
-        if not result:
-            return pd.DataFrame()
-        out = pd.DataFrame(result)
-        if end_date:
-            out = out[out.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count and count > 0:
-            out = out.tail(count)
-        return out
+# =====================================================================
+# 相对强度因子 — BLOCKED_BY_OP: 跨因子依赖
+# =====================================================================
 
 
 @FactorRegistry.register(
     "relative_strength",
     aliases=["relative_strength", "RELATIVE_STRENGTH"],
 )
-class RelativeStrengthFactor(FactorBase):
-    """相对强度：动量因子的截面标准化值"""
+class RelativeStrengthFactor(ComputeFallbackFactor):
+    """相对强度：动量因子的截面标准化值
+
+    BLOCKED_BY_OP: 依赖 momentum 因子的全截面 compute_batch 结果做 Z-score，
+    当前 Factor + evaluate 范式不直接支持跨因子取数。
+    """
 
     name = "relative_strength"
     category = "barra"
@@ -1709,35 +963,14 @@ class RelativeStrengthFactor(FactorBase):
     detail = (
         "数据来源：调用momentum因子的compute_batch获取全市场动量数据\n"
         "构造/计算方法：\n1. 获取全截面momentum因子最新值\n"
-        "2. Z-score标准化：z = (x - μ) / σ\n"
+        "2. Z-score标准化：z = (x - mu) / sigma\n"
         "公式：relative_strength = (momentum - mean(momentum)) / std(momentum)\n"
         "经济含义：衡量个股动量在全市场中的相对排名位置\n"
         "符号处理/解读：正值表示动量高于市场平均水平，负值表示低于平均水平\n"
         "缺失处理：截面有效值不足5个时返回空DataFrame\n"
         "使用场景/局限：用于截面选股排序，需要批量计算；单只股票compute退化为NaN"
     )
-
-    def compute_batch(
-        self, symbols: list[str], end_date: str | None = None, **kwargs
-    ) -> pd.DataFrame:
-        momentum_factor = FactorRegistry.get("momentum")
-        if momentum_factor is None:
-            return pd.DataFrame()
-        mom_result = momentum_factor.compute_batch(symbols, end_date=end_date, **kwargs)
-        if mom_result.empty:
-            return pd.DataFrame()
-        last_vals = mom_result.iloc[-1]
-        vals = last_vals.values.astype(float)
-        mask = np.isfinite(vals)
-        if mask.sum() < 5:
-            return pd.DataFrame()
-        mean = np.mean(vals[mask])
-        std = np.std(vals[mask])
-        z_scores = np.zeros_like(vals) if std < 1e-10 else (vals - mean) / std
-        return pd.DataFrame(
-            [dict(zip(last_vals.index[mask], z_scores[mask]))],
-            index=[mom_result.index[-1]],
-        )
+    inputs = PHASE1_ANCHOR_CLOSE
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         """回退到单个stock时返回NaN（需要截面数据）"""

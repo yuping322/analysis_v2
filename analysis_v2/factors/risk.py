@@ -22,19 +22,18 @@ import pandas as pd
 
 logger = logging.getLogger(__name__)
 
-from analysis_v2.core.config import WARMUP_MARGIN
 from analysis_v2.core.utils import safe_divide
 from analysis_v2.data.abstract_data_source import AbstractDataSource, DataSourceContext
 
-from .base import Factor, FactorRegistry
 from ..factor_batch._group_rolling import (
     pct_change,
+    rolling_kurt,
     rolling_mean,
+    rolling_skew,
     rolling_std,
     rolling_var,
-    rolling_skew,
-    rolling_kurt,
 )
+from .base import Factor, FactorRegistry
 
 # 默认无风险利率（年化）
 DEFAULT_RISK_FREE_RATE = 0.03

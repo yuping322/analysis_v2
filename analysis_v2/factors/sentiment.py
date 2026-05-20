@@ -19,16 +19,15 @@
 from __future__ import annotations
 
 import numpy as np
-import pandas as pd
 
-from .base import Factor, FactorRegistry
 from ..factor_batch._group_rolling import (
+    rolling_ewm,
     rolling_mean,
     rolling_std,
     rolling_sum,
-    rolling_ewm,
     shift,
 )
+from .base import Factor, FactorRegistry
 
 
 @FactorRegistry.register("ar", aliases=["AR", "ar_indicator"])
@@ -86,13 +85,21 @@ class ARBRFactor(Factor):
         # AR
         ho = ctx["high"] - ctx["open"]
         ol = np.maximum(ctx["open"] - ctx["low"], 0.0001)
-        ar = rolling_sum(ho, ctx.group_labels, w).values / rolling_sum(ol, ctx.group_labels, w).values * 100
+        ar = (
+            rolling_sum(ho, ctx.group_labels, w).values
+            / rolling_sum(ol, ctx.group_labels, w).values
+            * 100
+        )
         # BR
         prev_close = shift(ctx["close"], ctx.group_labels, 1).values
         hc = np.maximum(ctx["high"] - prev_close, 0)
         cl = np.maximum(prev_close - ctx["low"], 0)
         cl_safe = np.where(cl < 1e-12, 1e-12, cl)
-        br = rolling_sum(hc, ctx.group_labels, w).values / rolling_sum(cl_safe, ctx.group_labels, w).values * 100
+        br = (
+            rolling_sum(hc, ctx.group_labels, w).values
+            / rolling_sum(cl_safe, ctx.group_labels, w).values
+            * 100
+        )
         return (ar - br).astype(np.float32)
 
 
@@ -111,11 +118,16 @@ class AverageTurnover120dFactor(Factor):
         "缺失处理：缺少 turnover_rate 列时返回空 Series；窗口初期返回 NaN\n"
         "使用场景/局限：长期平均对短期活跃度变化不敏感；适合作为风格因子或风险因子使用"
     )
-    inputs = {"close": ("ohlcv", "close", "qfq"), "turnover_rate": ("ohlcv", "turnover_rate", "qfq")}
+    inputs = {
+        "close": ("ohlcv", "close", "qfq"),
+        "turnover_rate": ("ohlcv", "turnover_rate", "qfq"),
+    }
     params = {"window": 120}
 
     def evaluate(self, ctx):
-        return rolling_mean(ctx["turnover_rate"], ctx.group_labels, 120).values.astype(np.float32)
+        return rolling_mean(ctx["turnover_rate"], ctx.group_labels, 120).values.astype(
+            np.float32
+        )
 
 
 @FactorRegistry.register(
@@ -133,11 +145,16 @@ class AverageTurnover20dFactor(Factor):
         "缺失处理：缺少 turnover_rate 列时返回空 Series；窗口初期返回 NaN\n"
         "使用场景/局限：短期指标对事件驱动型放量敏感，可用于捕捉短期热度变化"
     )
-    inputs = {"close": ("ohlcv", "close", "qfq"), "turnover_rate": ("ohlcv", "turnover_rate", "qfq")}
+    inputs = {
+        "close": ("ohlcv", "close", "qfq"),
+        "turnover_rate": ("ohlcv", "turnover_rate", "qfq"),
+    }
     params = {"window": 20}
 
     def evaluate(self, ctx):
-        return rolling_mean(ctx["turnover_rate"], ctx.group_labels, 20).values.astype(np.float32)
+        return rolling_mean(ctx["turnover_rate"], ctx.group_labels, 20).values.astype(
+            np.float32
+        )
 
 
 @FactorRegistry.register(
@@ -155,11 +172,16 @@ class AverageTurnover60dFactor(Factor):
         "缺失处理：缺少 turnover_rate 列时返回空 Series；窗口初期返回 NaN\n"
         "使用场景/局限：介于20日和120日之间，适合中期交易活跃度评估"
     )
-    inputs = {"close": ("ohlcv", "close", "qfq"), "turnover_rate": ("ohlcv", "turnover_rate", "qfq")}
+    inputs = {
+        "close": ("ohlcv", "close", "qfq"),
+        "turnover_rate": ("ohlcv", "turnover_rate", "qfq"),
+    }
     params = {"window": 60}
 
     def evaluate(self, ctx):
-        return rolling_mean(ctx["turnover_rate"], ctx.group_labels, 60).values.astype(np.float32)
+        return rolling_mean(ctx["turnover_rate"], ctx.group_labels, 60).values.astype(
+            np.float32
+        )
 
 
 @FactorRegistry.register("br", aliases=["BR", "br_indicator"])
@@ -208,11 +230,16 @@ class TurnoverVolatilityFactor(Factor):
         "缺失处理：缺少 turnover_rate 列时返回空 Series；窗口初期返回 NaN\n"
         "使用场景/局限：可用于识别资金进出异常放量/缩量的时期；不反映换手率方向"
     )
-    inputs = {"close": ("ohlcv", "close", "qfq"), "turnover_rate": ("ohlcv", "turnover_rate", "qfq")}
+    inputs = {
+        "close": ("ohlcv", "close", "qfq"),
+        "turnover_rate": ("ohlcv", "turnover_rate", "qfq"),
+    }
     params = {"window": 20}
 
     def evaluate(self, ctx):
-        return rolling_std(ctx["turnover_rate"], ctx.group_labels, 20).values.astype(np.float32)
+        return rolling_std(ctx["turnover_rate"], ctx.group_labels, 20).values.astype(
+            np.float32
+        )
 
 
 @FactorRegistry.register("psy", aliases=["PSY", "psy_indicator"])
@@ -235,7 +262,9 @@ class PSYFactor(Factor):
         w = 12
         prev_close = shift(ctx["close"], ctx.group_labels, 1).values
         up_days = (ctx["close"] > prev_close).astype(np.float32)
-        return (rolling_sum(up_days, ctx.group_labels, w).values / w * 100).astype(np.float32)
+        return (rolling_sum(up_days, ctx.group_labels, w).values / w * 100).astype(
+            np.float32
+        )
 
 
 @FactorRegistry.register("vr", aliases=["VR", "volume_ratio"])
@@ -266,8 +295,14 @@ class VRFactor(Factor):
         bvs = np.where(c < prev_close, vol, 0.0).astype(np.float64)
         cvs = np.where(c == prev_close, vol, 0.0).astype(np.float64)
         cvs_half = cvs * 0.5
-        num = rolling_sum(avs, ctx.group_labels, w).values + rolling_sum(cvs_half, ctx.group_labels, w).values
-        den = rolling_sum(bvs, ctx.group_labels, w).values + rolling_sum(cvs_half, ctx.group_labels, w).values
+        num = (
+            rolling_sum(avs, ctx.group_labels, w).values
+            + rolling_sum(cvs_half, ctx.group_labels, w).values
+        )
+        den = (
+            rolling_sum(bvs, ctx.group_labels, w).values
+            + rolling_sum(cvs_half, ctx.group_labels, w).values
+        )
         den_safe = np.where(den == 0, np.nan, den)
         return (num / den_safe * 100).astype(np.float32)
 
