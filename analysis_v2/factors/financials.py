@@ -36,6 +36,9 @@ from .financial_cube_bases import (
     FinancialIncomeCubeYoYGrowthDualFallback,
 )
 
+from .compute_fallback_factor import ComputeFallbackFactor, PHASE1_ANCHOR_CLOSE
+from .financial_panel_utils import quarterly_shift1_avg_to_panel
+
 logger = logging.getLogger(__name__)
 
 _NS = "fin"
@@ -494,9 +497,9 @@ class OperateNetIncomeFactor(FinancialCubePassthroughFactor):
 # TODO: PEG = PE / (np_parent_ttm growth * 100)，涉及跨数据源
 # (valuation pe_ratio + np_parent_company_owners_ttm factor)，
 # 暂无合适 Mixin，待后续迁移。
-@FactorRegistry.register("PEG", aliases=["市盈率相对盈利增长比率"])
-class PEGFactor(FactorBase):
-    name = "PEG"
+@FactorRegistry.register("peg", aliases=["PEG", "市盈率相对盈利增长比率"])
+class PEGFactor(ComputeFallbackFactor):
+    name = "peg"
     category = "financial"
     description = "市盈率相对盈利增长比率 = PE / (归母公司净利润TTM增长率 * 100)"
     detail = (
@@ -507,6 +510,8 @@ class PEGFactor(FactorBase):
         "缺失处理：PE或归母净利润TTM缺失时返回空序列\n"
         "使用场景/局限：适用于净利润持续增长的公司，不适用于亏损或周期性强且波动大的公司"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
+    # BLOCKED_BY_OP: cross-factor dependency (FactorRegistry.get("np_parent_company_owners_ttm"))
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         valuation = self.data_source.get_valuation(symbol, end_date=end_date)
@@ -1025,64 +1030,28 @@ class EBITDAFactor(Factor):
 # TODO: EPS 涉及 finance_indicators → income eps → 手动计算三级回退，
 # 且 finance_indicators 不在财务立方体中，暂无合适 Mixin。
 @FactorRegistry.register("eps", aliases=["EPS", "每股收益"])
-class EPSFactor(FactorBase):
+class EPSFactor(Factor):
     name = "eps"
     category = "financial"
     description = "每股收益（净利润 / 总股本）"
     detail = (
-        "数据来源：财务指标表 (finance_indicators: eps)，回退到利润表 (income: eps/basic_eps/每股收益)，再回退到净利润/总股本计算\n"
-        "构造/计算方法：\n1. EPS = 基本每股收益 = 净利润 / 总股本\n2. 优先取财务指标表eps字段\n3. 其次取利润表eps/basic_eps字段\n4. 最后手动计算：EPS = 净利润 / 总股本\n"
+        "数据来源：利润表 (income: net_profit / total_shares)\n"
+        "构造/计算方法：\n1. EPS = 净利润 / 总股本\n2. 数据来源于 financial cube 中的 income_net_profit 与 income_total_shares\n"
         "经济含义：每股净利润（基本每股收益）\n"
         "符号处理/解读：正值表示每股盈利，负值表示每股亏损\n"
-        "缺失处理：三级数据源依次回退，全部缺失时返回空序列\n"
+        "缺失处理：净利润或总股本数据缺失时返回空序列\n"
         "使用场景/局限：核心估值指标，用于计算市盈率(PE)，是投资者最关注的盈利指标之一"
     )
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {
+        "num": ("financial", "income_net_profit", "quarterly"),
+        "den": ("financial", "income_total_shares", "quarterly"),
+    }
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        indicators = self.data_source.get_finance_indicators(symbol, end_date=end_date)
-        if not indicators.empty and "eps" in indicators.columns:
-            series = indicators["eps"].astype(float)
-            if end_date:
-                series = series[series.index <= pd.Timestamp(end_date)]
-            count = kwargs.get("count")
-            if count is not None and count > 0:
-                series = series.tail(count)
-            return series
-
-        income = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        if income.empty:
-            return pd.Series(dtype=float)
-
-        eps_col = _get_col(income, ["eps", "basic_eps", "每股收益"])
-        if eps_col is not None:
-            series = eps_col
-            if end_date:
-                series = series[series.index <= pd.Timestamp(end_date)]
-            count = kwargs.get("count")
-            if count is not None and count > 0:
-                series = series.tail(count)
-            return series
-
-        net_profit = _get_col(income, ["net_profit", "净利润"])
-        balance = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-        total_shares = _get_total_shares(income, balance)
-
-        if net_profit is None or total_shares is None:
-            return pd.Series(dtype=float)
-
-        series = safe_divide(net_profit, total_shares)
-
-        if end_date:
-            series = series[series.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            series = series.tail(count)
-
-        return series
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        num = np.asarray(ctx["num"], dtype=np.float64)
+        den = np.asarray(ctx["den"], dtype=np.float64)
+        out = np.where(den != 0, num / den, np.nan)
+        return np.asarray(out, dtype=np.float32)
 
 
 @FactorRegistry.register("eps_ttm", aliases=["每股收益TTM"])
@@ -1288,59 +1257,31 @@ class GrossIncomeRatioFactor(Factor):
 
 
 @FactorRegistry.register(
-    "gross_profit_margin_pct", aliases=["gross_profit_margin_pct", "毛利率%"]
+    "gross_profit_margin_pct",
+    aliases=["gross_profit_margin_pct", "毛利率", "销售毛利率%"],
 )
-# TODO: 优先取 finance_indicators.gross_profit_margin，回退利润表手动计算，
-# finance_indicators 不在财务立方体中，暂无合适 Mixin。
-class GrossProfitMarginPctFactor(FactorBase):
+class GrossProfitMarginPctFactor(Factor):
     name = "gross_profit_margin_pct"
     category = "financial"
     description = "销售毛利率%（(营业收入 - 营业成本) / 营业收入 * 100）"
     detail = (
-        "数据来源：财务指标表 (gross_profit_margin)，回退到利润表手动计算\n"
-        "构造/计算方法：\n1. 毛利率 = (营业收入 - 营业成本) / 营业收入\n2. 毛利率% = 毛利率 × 100\n3. 优先取财务指标表gross_profit_margin字段，回退手动计算\n"
+        "数据来源：利润表 (income: operating_revenue / operating_cost)\n"
+        "构造/计算方法：\n1. 毛利率 = (营业收入 - 营业成本) / 营业收入\n2. 毛利率% = 毛利率 × 100\n3. 数据来源于 financial cube 中的 income_operating_revenue 与 income_operating_cost\n"
         "经济含义：毛利率的百分比表示\n"
         "符号处理/解读：值越高产品盈利能力越强；负值表示成本倒挂\n"
-        "缺失处理：优先取财务指标，不可用时回退利润表计算\n"
+        "缺失处理：营收或成本数据缺失时返回空序列\n"
         "使用场景/局限：毛利率分析是盈利能力分析的核心"
     )
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {
+        "rev": ("financial", "income_operating_revenue", "quarterly"),
+        "cost": ("financial", "income_operating_cost", "quarterly"),
+    }
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        indicators = self.data_source.get_finance_indicators(symbol, end_date=end_date)
-        if not indicators.empty and "gross_profit_margin" in indicators.columns:
-            series = (
-                pd.to_numeric(indicators["gross_profit_margin"], errors="coerce") * 100
-            )
-            if end_date:
-                series = series[series.index <= pd.Timestamp(end_date)]
-            count = kwargs.get("count")
-            if count is not None and count > 0:
-                series = series.tail(count)
-            return series
-
-        income = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        if income.empty:
-            return pd.Series(dtype=float)
-
-        revenue = _get_col(income, ["operating_revenue", "营业收入"])
-        if revenue is None:
-            revenue = _get_col(income, ["total_revenue", "营业总收入"])
-        cost = _get_col(income, ["operating_cost", "营业成本"])
-
-        if revenue is None or cost is None:
-            return pd.Series(dtype=float)
-
-        series = safe_divide(revenue - cost, revenue) * 100
-
-        if end_date:
-            series = series[series.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            series = series.tail(count)
-
-        return series
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        rev = np.asarray(ctx["rev"], dtype=np.float64)
+        cost = np.asarray(ctx["cost"], dtype=np.float64)
+        out = np.where(rev != 0, (rev - cost) / rev * 100.0, np.nan)
+        return np.asarray(out, dtype=np.float32)
 
 
 @FactorRegistry.register("gross_profit_ttm", aliases=["毛利TTM"])
@@ -1789,7 +1730,7 @@ class NetFinanceCashFlowTTMFactor(FinancialCashflowCubeTTM):
     aliases=["短期预测盈利增长率", "short_term_eps_growth"],
 )
 # TODO: 依赖 analyst_forecast 数据源，不在财务立方体中，暂无合适 Mixin。
-class ShortTermPredictedEarningsGrowthFactor(FactorBase):
+class ShortTermPredictedEarningsGrowthFactor(ComputeFallbackFactor):
     name = "short_term_predicted_earnings_growth"
     category = "financial"
     description = "短期预测盈利增长率 = (当年预测EPS - 上年实际EPS) / |上年实际EPS|"
@@ -1801,6 +1742,8 @@ class ShortTermPredictedEarningsGrowthFactor(FactorBase):
         "缺失处理：预测或实际数据缺失时返回空序列；上年EPS过小（<1e-10）时返回NaN\n"
         "使用场景/局限：用于衡量市场短期盈利预期，辅助判断业绩拐点"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
+    # BLOCKED_BY_DATA: analyst_forecast cube not yet built
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         af = self.data_source.get_analyst_forecast(symbol, end_date=end_date)
@@ -1849,8 +1792,7 @@ class ShortTermPredictedEarningsGrowthFactor(FactorBase):
     "long_term_predicted_earnings_growth",
     aliases=["长期预测盈利增长率", "long_term_eps_growth"],
 )
-# TODO: 依赖 analyst_forecast 数据源，不在财务立方体中，暂无合适 Mixin。
-class LongTermPredictedEarningsGrowthFactor(FactorBase):
+class LongTermPredictedEarningsGrowthFactor(ComputeFallbackFactor):
     name = "long_term_predicted_earnings_growth"
     category = "financial"
     description = "长期预测盈利增长率 = (下年预测EPS - 当年预测EPS) / |当年预测EPS|"
@@ -1862,6 +1804,8 @@ class LongTermPredictedEarningsGrowthFactor(FactorBase):
         "缺失处理：预测数据不足两期时返回空序列\n"
         "使用场景/局限：用于衡量市场长期盈利预期，关注分析师一致预期的变化趋势"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
+    # BLOCKED_BY_DATA: analyst_forecast cube not yet built
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         af = self.data_source.get_analyst_forecast(symbol, end_date=end_date)
@@ -1899,9 +1843,7 @@ class LongTermPredictedEarningsGrowthFactor(FactorBase):
     "predicted_earnings_to_price_ratio",
     aliases=["预测市盈率倒数", "forward_earnings_yield"],
 )
-# TODO: 依赖 analyst_forecast + close 价格数据，跨数据源组合，
-# 暂无合适 Mixin。
-class PredictedEarningsToPriceRatioFactor(FactorBase):
+class PredictedEarningsToPriceRatioFactor(ComputeFallbackFactor):
     name = "predicted_earnings_to_price_ratio"
     category = "financial"
     description = "预测市盈率倒数 = 当年预测EPS / 最新收盘价"
@@ -1913,6 +1855,8 @@ class PredictedEarningsToPriceRatioFactor(FactorBase):
         "缺失处理：预测数据或收盘价缺失时返回空序列\n"
         "使用场景/局限：用于前瞻性估值分析，比历史PE更具时效性"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
+    # BLOCKED_BY_DATA: analyst_forecast cube not yet built
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         af = self.data_source.get_analyst_forecast(symbol, end_date=end_date)
@@ -2084,58 +2028,28 @@ class NetOperateCashflowGrowthRateFactor(Factor):
 @FactorRegistry.register(
     "net_profit_margin_pct", aliases=["net_profit_margin_pct", "净利率%"]
 )
-# TODO: 优先取 finance_indicators.net_profit_margin，回退利润表手动计算，
-# finance_indicators 不在财务立方体中。已有 NetProfitRatioFactor (FinancialCubePanelYieldFactor)
-# 作为 cube 路径替代，但计算口径不同（单季 vs 百分比），待统一。
-class NetProfitMarginPctFactor(FactorBase):
+class NetProfitMarginPctFactor(Factor):
     name = "net_profit_margin_pct"
     category = "financial"
     description = "净利润率%（净利润 / 营业收入 * 100）"
     detail = (
-        "数据来源：财务指标表 (net_profit_margin)，回退到利润表手动计算\n"
-        "构造/计算方法：\n1. 净利润率 = 净利润 / 营业收入\n2. 净利润率% = 净利润率 × 100\n3. 优先取财务指标表net_profit_margin字段，回退手动计算\n"
+        "数据来源：利润表 (income: net_profit / operating_revenue)\n"
+        "构造/计算方法：\n1. 净利润率 = 净利润 / 营业收入\n2. 净利润率% = 净利润率 × 100\n3. 数据来源于 financial cube 中的 income_net_profit 与 income_operating_revenue\n"
         "经济含义：净利润率（百分比），衡量企业最终盈利能力\n"
         "符号处理/解读：值越高净利润率越高，综合盈利能力越强\n"
-        "缺失处理：优先取财务指标，不可用时回退利润表计算\n"
+        "缺失处理：净利润或营收数据缺失时返回空序列\n"
         "使用场景/局限：核心盈利指标，反映企业成本费用控制综合效果"
     )
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {
+        "num": ("financial", "income_net_profit", "quarterly"),
+        "den": ("financial", "income_operating_revenue", "quarterly"),
+    }
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        indicators = self.data_source.get_finance_indicators(symbol, end_date=end_date)
-        if not indicators.empty and "net_profit_margin" in indicators.columns:
-            series = (
-                pd.to_numeric(indicators["net_profit_margin"], errors="coerce") * 100
-            )
-            if end_date:
-                series = series[series.index <= pd.Timestamp(end_date)]
-            count = kwargs.get("count")
-            if count is not None and count > 0:
-                series = series.tail(count)
-            return series
-
-        income = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        if income.empty:
-            return pd.Series(dtype=float)
-
-        net_profit = _get_col(income, ["net_profit", "净利润"])
-        revenue = _get_col(income, ["operating_revenue", "营业收入"])
-        if revenue is None:
-            revenue = _get_col(income, ["total_revenue", "营业总收入"])
-
-        if net_profit is None or revenue is None:
-            return pd.Series(dtype=float)
-
-        series = safe_divide(net_profit, revenue) * 100
-
-        if end_date:
-            series = series[series.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            series = series.tail(count)
-
-        return series
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        num = np.asarray(ctx["num"], dtype=np.float64)
+        den = np.asarray(ctx["den"], dtype=np.float64)
+        out = np.where(den != 0, num / den * 100.0, np.nan)
+        return np.asarray(out, dtype=np.float32)
 
 
 @FactorRegistry.register(
@@ -2924,63 +2838,33 @@ class ROAEBITTTMFactor(FinancialCubeTTMOverBalanceAvgFactor):
 # finance_indicators 不在财务立方体中。已有 ROATTMFactor (FinancialCubeTTMOverBalanceAvgFactor)
 # 作为 cube 路径替代，但计算口径不同（年化单季 × 100 vs TTM），待统一。
 @FactorRegistry.register("roa_pct", aliases=["roa_percentage", "ROA%", "总资产收益率%"])
-class ROAPctFactor(FactorBase):
+class ROAPctFactor(Factor):
     name = "roa_pct"
     category = "financial"
-    description = "总资产收益率%（净利润 / 总资产 * 100）"
+    description = "总资产收益率%（净利润 / 平均总资产 * 4 * 100）"
     detail = (
-        "数据来源：财务指标表 (roa)，回退到利润表+资产负债表手动计算\n"
-        "构造/计算方法：\n1. 平均总资产 = (本期总资产 + 上期总资产) / 2\n2. 单季ROA = 净利润 / 平均总资产\n3. 年化ROA% = 单季ROA × 4 × 100\n4. 优先取财务指标表roa字段，回退手动计算\n"
+        "数据来源：利润表 (income: net_profit)、资产负债表 (balance: total_assets)\n"
+        "构造/计算方法：\n1. 平均总资产 = (本期总资产 + 上期总资产) / 2\n2. 单季ROA = 净利润 / 平均总资产\n3. 年化ROA% = 单季ROA × 4 × 100\n4. 数据来源于 financial cube 中的 income_net_profit 与 total_assets\n"
         "经济含义：总资产收益率（百分比年化）\n"
         "符号处理/解读：值越高总资产回报率越高\n"
-        "缺失处理：优先取财务指标，不可用时回退手动计算\n"
+        "缺失处理：利润或资产数据缺失时返回空序列\n"
         "使用场景/局限：衡量企业整体资产利用效率"
     )
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {
+        "np": ("financial", "income_net_profit", "quarterly"),
+        "ta": ("financial", "total_assets", "quarterly"),
+    }
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        indicators = self.data_source.get_finance_indicators(symbol, end_date=end_date)
-        if not indicators.empty and "roa" in indicators.columns:
-            series = pd.to_numeric(indicators["roa"], errors="coerce") * 100
-            if end_date:
-                series = series[series.index <= pd.Timestamp(end_date)]
-            count = kwargs.get("count")
-            if count is not None and count > 0:
-                series = series.tail(count)
-            return series
-
-        income = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        balance = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-
-        if income.empty or balance.empty:
-            return pd.Series(dtype=float)
-
-        net_profit = _get_col(income, ["net_profit", "净利润"])
-        total_assets = _get_col(balance, ["total_assets", "资产总计", "总资产"])
-
-        if net_profit is None or total_assets is None:
-            return pd.Series(dtype=float)
-
-        common_idx = net_profit.index.intersection(total_assets.index)
-        if len(common_idx) == 0:
-            return pd.Series(dtype=float)
-
-        avg_assets = (
-            total_assets.loc[common_idx] + total_assets.loc[common_idx].shift(1)
-        ) / 2
-        # Annualize quarterly ROA to match indicator path
-        series = safe_divide(net_profit.loc[common_idx], avg_assets) * 4 * 100
-
-        if end_date:
-            series = series[series.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            series = series.tail(count)
-
-        return series
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        dn = ctx.get_field("__date__")
+        sy = ctx.get_field("__symbol__")
+        if dn is None or sy is None:
+            return np.full(len(ctx.group_labels), np.nan, dtype=np.float32)
+        np_ = np.asarray(ctx["np"], dtype=np.float64)
+        ta = np.asarray(ctx["ta"], dtype=np.float64)
+        avg_assets = quarterly_shift1_avg_to_panel(dn, sy, ta, shift_periods=1)
+        out = np.where(avg_assets != 0, np_ / avg_assets * 4.0 * 100.0, np.nan)
+        return np.asarray(out, dtype=np.float32)
 
 
 @FactorRegistry.register(
@@ -3092,63 +2976,33 @@ class ROEFactor(Factor):
 # finance_indicators 不在财务立方体中。已有 ROEFactor 作为 cube 路径替代，
 # 但计算口径不同（年化单季 × 100 vs TTM），待统一。
 @FactorRegistry.register("roe_pct", aliases=["roe_percentage", "ROE%", "净资产收益率%"])
-class ROEPctFactor(FactorBase):
+class ROEPctFactor(Factor):
     name = "roe_pct"
     category = "financial"
-    description = "净资产收益率%（净利润 / 净资产 * 100）"
+    description = "净资产收益率%（净利润 / 平均净资产 * 4 * 100）"
     detail = (
-        "数据来源：财务指标表 (roe)，回退到利润表+资产负债表手动计算\n"
-        "构造/计算方法：\n1. 平均净资产 = (本期净资产 + 上期净资产) / 2\n2. 单季ROE = 净利润 / 平均净资产\n3. 年化ROE% = 单季ROE × 4 × 100\n4. 优先取财务指标表roe字段，回退手动计算\n"
+        "数据来源：利润表 (income: net_profit)、资产负债表 (balance: total_equity)\n"
+        "构造/计算方法：\n1. 平均净资产 = (本期净资产 + 上期净资产) / 2\n2. 单季ROE = 净利润 / 平均净资产\n3. 年化ROE% = 单季ROE × 4 × 100\n4. 数据来源于 financial cube 中的 income_net_profit 与 total_equity\n"
         "经济含义：净资产收益率（百分比年化）\n"
         "符号处理/解读：值越高股东回报率越高\n"
-        "缺失处理：优先取财务指标，不可用时回退手动计算\n"
+        "缺失处理：利润或净资产数据缺失时返回空序列\n"
         "使用场景/局限：核心盈利指标，杜邦分析的核心"
     )
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {
+        "np": ("financial", "income_net_profit", "quarterly"),
+        "te": ("financial", "total_equity", "quarterly"),
+    }
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        indicators = self.data_source.get_finance_indicators(symbol, end_date=end_date)
-        if not indicators.empty and "roe" in indicators.columns:
-            series = pd.to_numeric(indicators["roe"], errors="coerce") * 100
-            if end_date:
-                series = series[series.index <= pd.Timestamp(end_date)]
-            count = kwargs.get("count")
-            if count is not None and count > 0:
-                series = series.tail(count)
-            return series
-
-        income = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        balance = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-
-        if income.empty or balance.empty:
-            return pd.Series(dtype=float)
-
-        net_profit = _get_col(income, ["net_profit", "净利润"])
-        total_equity = _get_col(balance, ["total_equity", "股东权益合计", "净资产"])
-
-        if net_profit is None or total_equity is None:
-            return pd.Series(dtype=float)
-
-        common_idx = net_profit.index.intersection(total_equity.index)
-        if len(common_idx) == 0:
-            return pd.Series(dtype=float)
-
-        avg_equity = (
-            total_equity.loc[common_idx] + total_equity.loc[common_idx].shift(1)
-        ) / 2
-        # Annualize quarterly ROE to match indicator path
-        series = safe_divide(net_profit.loc[common_idx], avg_equity) * 4 * 100
-
-        if end_date:
-            series = series[series.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            series = series.tail(count)
-
-        return series
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        dn = ctx.get_field("__date__")
+        sy = ctx.get_field("__symbol__")
+        if dn is None or sy is None:
+            return np.full(len(ctx.group_labels), np.nan, dtype=np.float32)
+        np_ = np.asarray(ctx["np"], dtype=np.float64)
+        te = np.asarray(ctx["te"], dtype=np.float64)
+        avg_equity = quarterly_shift1_avg_to_panel(dn, sy, te, shift_periods=1)
+        out = np.where(avg_equity != 0, np_ / avg_equity * 4.0 * 100.0, np.nan)
+        return np.asarray(out, dtype=np.float32)
 
 
 @FactorRegistry.register(

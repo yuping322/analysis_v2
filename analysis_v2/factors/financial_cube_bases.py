@@ -593,10 +593,110 @@ class FinancialBalanceTTMYoYGrowthFactor(Factor):
         return np.asarray(raw, dtype=np.float32)
 
 
+class FinancialCubeCustomEvalFactor(Factor):
+    """多列财务数据 + 自定义 evaluate。
+
+    子类声明:
+        _financial_inputs: dict[str, str]  # input_name → financial_field
+        例如 {"assets": "total_assets", "liabilities": "total_liabilities"}
+
+    Mixin 自动将 _financial_inputs 转为 Factor.inputs 并注入 ctx。
+    """
+
+    _financial_inputs: ClassVar[dict[str, str]]
+
+    def __init_subclass__(cls, **kw):  # type: ignore[no-untyped-def]
+        super().__init_subclass__(**kw)
+        fin = getattr(cls, "_financial_inputs", {})
+        if fin:
+            base_inputs = getattr(cls, "inputs", {})
+            if callable(base_inputs):
+                base_inputs = {}
+            for key, field in fin.items():
+                base_inputs[key] = ("financial", field, "quarterly")
+            cls.inputs = base_inputs  # type: ignore[misc]
+
+
+class FinancialCubeTTMOverValuationFactor(Factor):
+    """TTM(income字段) / valuation字段。
+
+    子类声明:
+        _numerator_suffix: str  (income 或 cf 后缀)
+        _numerator_source: str = "income"  (income/cashflow/balance)
+        _denominator_field: str  (valuation 字段名, 如 "market_cap")
+    """
+
+    _numerator_suffix: ClassVar[str]
+    _numerator_source: ClassVar[str] = "income"
+    _denominator_field: ClassVar[str]
+
+    def __init_subclass__(cls, **kw):  # type: ignore[no-untyped-def]
+        super().__init_subclass__(**kw)
+        src = getattr(cls, "_numerator_source", "income")
+        prefix = (
+            "cf_" if src == "cashflow" else ("income_" if src == "income" else "")
+        )
+        num_field = f"{prefix}{cls._numerator_suffix}" if prefix else cls._numerator_suffix
+        cls.inputs = {  # type: ignore[misc]
+            "num": ("financial", num_field, "quarterly"),
+            "den": ("valuation", cls._denominator_field, ""),
+        }
+
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        import numpy as np
+
+        return np.where(
+            ctx["den"] != 0, ctx["num"] / ctx["den"], np.nan
+        ).astype(np.float32)
+
+
+class FinancialCubeMultiBalanceFormulaFactor(Factor):
+    """多列财务数据，子类实现 evaluate 做任意 numpy 运算。
+
+    子类声明 _formula_inputs: dict[str, tuple[str, str, str]]
+    例如 {"ca": ("financial", "current_assets", "quarterly"), ...}
+    """
+
+    _formula_inputs: ClassVar[dict[str, tuple[str, str, str]]]
+
+    def __init_subclass__(cls, **kw):  # type: ignore[no-untyped-def]
+        super().__init_subclass__(**kw)
+        fi = getattr(cls, "_formula_inputs", {})
+        if fi:
+            cls.inputs = dict(fi)  # type: ignore[misc]
+
+
+class FinancialCubeTTMOverSumBalanceFactor(Factor):
+    """TTM(income字段) / 多列 balance 之和。
+
+    子类声明:
+        _income_suffix: str
+        _balance_fields: list[str]  (balance 列名列表, 会被求和)
+    """
+
+    _income_suffix: ClassVar[str]
+    _balance_fields: ClassVar[list[str]]
+
+    def __init_subclass__(cls, **kw):  # type: ignore[no-untyped-def]
+        super().__init_subclass__(**kw)
+        bf = getattr(cls, "_balance_fields", [])
+        cls.inputs = {"num": ("financial", f"income_{cls._income_suffix}", "quarterly")}  # type: ignore[misc]
+        for i, field in enumerate(bf):
+            cls.inputs[f"bal_{i}"] = ("financial", field, "quarterly")
+
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        import numpy as np
+
+        denom = sum(ctx[f"bal_{i}"] for i in range(len(self._balance_fields)))
+        return np.where(denom != 0, ctx["num"] / denom, np.nan).astype(np.float32)
+
+
 __all__ = [
     "FinancialBalanceTTMYoYGrowthFactor",
     "FinancialCashflowCubeTTM",
     "FinancialCashflowCubeTTMOverBalanceFactor",
+    "FinancialCubeCustomEvalFactor",
+    "FinancialCubeMultiBalanceFormulaFactor",
     "FinancialCubePanelYieldFactor",
     "FinancialCubePanelYoYFactor",
     "FinancialCubePassthroughFactor",
@@ -605,6 +705,8 @@ __all__ = [
     "FinancialCubeTTMDeltaOverTTMFactor",
     "FinancialCubeTTMOverBalanceAvgFactor",
     "FinancialCubeTTMOverBalanceFactor",
+    "FinancialCubeTTMOverSumBalanceFactor",
+    "FinancialCubeTTMOverValuationFactor",
     "FinancialCubeTTMPerShareDualFallbackFactor",
     "FinancialCubeTTMOverTTMFactor",
     "FinancialCubeYoYGrowthFactor",

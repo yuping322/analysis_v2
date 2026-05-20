@@ -303,6 +303,7 @@ def register_bridged_vector_factors() -> None:
         except ValueError:
             continue
         if isinstance(inst, Factor):
+            logger.debug("Skipping bridge for %s: already Factor subclass", canon)
             continue
         gid, batch_col = targets[canon]
         cls_ = _make_bridged_class(canon, gid, batch_col, inst)

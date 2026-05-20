@@ -179,6 +179,73 @@ if _NUMBA_AVAILABLE:
                             result[sym, d] = col[sym] - mean_val
         return result
 
+    @njit(cache=True)
+    def _cross_sectional_regress_residual(matrix, regressor_cube):
+        """OLS residual per date column. Returns y - X beta (with intercept).
+
+        matrix[sym, date]:              dependent variable
+        regressor_cube[sym, k, date]:   k regressors (first column is intercept)
+        """
+        n_sym, n_dates = matrix.shape
+        n_coef = regressor_cube.shape[1]
+        result = np.full_like(matrix, np.nan)
+        eps = 1e-12
+
+        for d in range(n_dates):
+            valid_idx = np.empty(n_sym, dtype=np.int64)
+            cnt = 0
+            for s in range(n_sym):
+                y_val = matrix[s, d]
+                if np.isnan(y_val):
+                    continue
+                ok = True
+                for k in range(n_coef):
+                    if np.isnan(regressor_cube[s, k, d]):
+                        ok = False
+                        break
+                if ok:
+                    valid_idx[cnt] = s
+                    cnt += 1
+
+            if cnt < n_coef + 1:
+                continue
+
+            XtX = np.zeros((n_coef, n_coef))
+            Xty = np.zeros(n_coef)
+
+            for i in range(cnt):
+                s = valid_idx[i]
+                y_val = matrix[s, d]
+
+                for k in range(n_coef):
+                    x_val = regressor_cube[s, k, d]
+                    Xty[k] += x_val * y_val
+                    for j in range(k, n_coef):
+                        v = x_val * regressor_cube[s, j, d]
+                        XtX[k, j] += v
+                        if j != k:
+                            XtX[j, k] += v
+
+            degenerate = False
+            for k in range(n_coef):
+                if XtX[k, k] < eps:
+                    degenerate = True
+                    break
+            if degenerate:
+                continue
+
+            beta, _, _, _ = np.linalg.lstsq(XtX, Xty)
+
+            for i in range(cnt):
+                s = valid_idx[i]
+                y_val = matrix[s, d]
+                pred = 0.0
+                for k in range(n_coef):
+                    pred += beta[k] * regressor_cube[s, k, d]
+                result[s, d] = y_val - pred
+
+        return result
+
 else:
 
     def _cross_sectional_winsorize(matrix, n=3.0):
@@ -213,6 +280,34 @@ else:
                 if mask.sum() > 0:
                     mean_val = col[mask].mean()
                     result[mask, d] = col[mask] - mean_val
+        return result
+
+    def _cross_sectional_regress_residual(matrix, regressor_cube):
+        """Pure-numpy fallback: OLS residual per date column."""
+        n_sym, n_dates = matrix.shape
+        n_coef = regressor_cube.shape[1]
+        result = np.full_like(matrix, np.nan)
+
+        for d in range(n_dates):
+            y = matrix[:, d]
+            valid = ~np.isnan(y)
+            for k in range(n_coef):
+                valid &= ~np.isnan(regressor_cube[:, k, d])
+            n_valid = valid.sum()
+            if n_valid < n_coef + 1:
+                continue
+
+            X = regressor_cube[valid, :, d]
+            y_valid = y[valid]
+
+            try:
+                beta, _res, _rank, _sv = np.linalg.lstsq(X, y_valid, rcond=None)
+            except np.linalg.LinAlgError:
+                continue
+
+            pred = X @ beta
+            result[valid, d] = y_valid - pred
+
         return result
 
 
@@ -294,3 +389,109 @@ def cs_demean(series: pd.Series, by: pd.Series) -> pd.Series:
     cats, _ = pd.factorize(by_first, sort=True)
     ng = int(cats.max()) + 1 if len(cats) > 0 else 0
     return matrix_to_panel(_cross_sectional_demean(mat, cats, ng), syms, dates)
+
+
+def cs_regress_residual(
+    series: pd.Series,
+    regressors: pd.DataFrame,
+    intercept: bool = True,
+) -> pd.Series:
+    """Cross-sectional OLS residual per date.
+
+    For each date, regresses ``series`` on ``regressors`` (plus intercept)
+    and returns the residual.  Useful for factor orthogonalization (e.g.
+    Barra-style risk factor neutralization).
+
+    Args:
+        series: Factor values with MultiIndex (date, symbol).
+        regressors: DataFrame with same MultiIndex; each column is one
+            regressor (e.g. log(market_cap), industry dummies, ...).
+        intercept: If True (default), prepend an intercept column.
+
+    Returns:
+        Residual series with same index.
+    """
+    mat, syms, dates = panel_to_matrix(series)
+    n_reg = len(regressors.columns)
+    n_cols = n_reg + (1 if intercept else 0)
+
+    # build regressor cube (n_sym × n_cols × n_dates)
+    cube = np.empty((len(syms), n_cols, len(dates)))
+    cube.fill(np.nan)
+
+    col_idx = 0
+    if intercept:
+        # intercept column: 1.0 for every (symbol, date) that appears
+        ones = pd.Series(1.0, index=series.index)
+        ones_mat, _, _ = panel_to_matrix(ones)
+        cube[:, 0, :] = ones_mat
+        col_idx = 1
+
+    for col_name in regressors.columns:
+        reg_series = regressors[col_name]
+        if not isinstance(reg_series, pd.Series):
+            reg_series = pd.Series(reg_series, index=series.index)
+        reg_mat, rs, rd = panel_to_matrix(reg_series)
+        # align to canonical symbols/dates
+        if not rs.equals(syms) or not rd.equals(dates):
+            reg_mat = _align_matrix(reg_mat, rs, rd, syms, dates)
+        cube[:, col_idx, :] = reg_mat
+        col_idx += 1
+
+    return matrix_to_panel(
+        _cross_sectional_regress_residual(mat, cube), syms, dates
+    )
+
+
+def cs_neutralize(
+    series: pd.Series,
+    by: pd.Series,
+) -> pd.Series:
+    """Cross-sectional neutralization by categorical groups.
+
+    Regresses factor values on one-hot encoded group dummies (with intercept)
+    and returns the residual.  Equivalent to subtracting group-adjusted mean.
+
+    Args:
+        series: Factor values with MultiIndex (date, symbol).
+        by: Categorical group labels with same index (e.g. industry sector).
+
+    Returns:
+        Residual series with same index.
+    """
+    # factorize to integers, then one-hot encode (drop first to avoid Dummy Trap)
+    codes, _ = by.factorize(sort=True)
+    cats_sorted = sorted(set(codes) - {-1})
+    if len(cats_sorted) < 2:
+        # only one group or all -1: cannot neutralize
+        mat, syms, dates = panel_to_matrix(series)
+        result = np.full_like(mat, np.nan)
+        return matrix_to_panel(result, syms, dates)
+
+    dummies = pd.get_dummies(codes, drop_first=True)
+    dummies.index = series.index
+    dummies.columns = [f"_g{c}" for c in dummies.columns]
+
+    return cs_regress_residual(series, dummies, intercept=True)
+
+
+def _align_matrix(
+    mat: np.ndarray,
+    src_syms: pd.Index,
+    src_dates: pd.Index,
+    tgt_syms: pd.Index,
+    tgt_dates: pd.Index,
+) -> np.ndarray:
+    """Reindex a (symbols × dates) matrix to a canonical symbol/date order."""
+    out = np.full((len(tgt_syms), len(tgt_dates)), np.nan)
+    sym_map = {s: i for i, s in enumerate(src_syms)}
+    date_map = {d: j for j, d in enumerate(src_dates)}
+    for ti, s in enumerate(tgt_syms):
+        si = sym_map.get(s)
+        if si is None:
+            continue
+        for tj, d in enumerate(tgt_dates):
+            dj = date_map.get(d)
+            if dj is not None:
+                out[ti, tj] = mat[si, dj]
+    return out

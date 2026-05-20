@@ -1,7 +1,7 @@
-"""因子批量计算主流水线 — 4 阶段版本
+"""因子批量计算主流水线
 
 Phase A: 初始化 + DataCube + 因子分类
-Phase B: 统一因子计算（原 Phase 1+2+3+3b）
+Phase B: 统一因子计算（B1 批量 + B2 独立 + B3 衍生，B4 已合入 B3）
 Phase C: 后处理 + 归一化写入（原 Phase 4+6）
 Phase D: 慢因子回填（原 Phase 5）
 """
@@ -18,7 +18,7 @@ import pandas as pd
 from . import config as _cfg
 from ._pipeline_core import (
     _phase1_batch, _phase2_individual, _phase2B_by_stock,
-    _phase3_raw_and_expr, _compute_size_derived_factors,
+    _phase3_raw_and_expr,
     _apply_postprocess, _phase4_normalize_write, _phase6_backfill,
 )
 from ._pipeline_helpers import (
@@ -172,8 +172,6 @@ def _phase_b_unified_compute(config, dates, result, processed_dates, batch_facto
             _phase2_individual(config, file_groups, dates, result, output_dir, processed_dates)
     gc.collect()
     _phase3_raw_and_expr(config, dates, result, output_dir)
-    gc.collect()
-    _compute_size_derived_factors(config, dates, result, output_dir)
     gc.collect()
 
 

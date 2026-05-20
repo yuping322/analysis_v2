@@ -20,11 +20,12 @@ import pandas as pd
 
 from ..data.news.entity_linking import stock_name_to_code
 from ..data.news.sentiment_scorer import score_sentiment
-from .base import FactorBase, FactorRegistry
+from .base import FactorRegistry
+from .compute_fallback_factor import ComputeFallbackFactor, PHASE1_ANCHOR_CLOSE
 
 
 @FactorRegistry.register("news_sentiment_score", aliases=["NEWS_SENTIMENT"])
-class NewsSentimentFactor(FactorBase):
+class NewsSentimentFactor(ComputeFallbackFactor):
     name = "news_sentiment_score"
     category = "sentiment"
     description = "新闻情感得分（实体链接+情感分析）"
@@ -42,6 +43,8 @@ class NewsSentimentFactor(FactorBase):
         "缺失处理：无新闻数据或实体链接失败时返回空 Series；z-score最小窗口5日，不满足填充0\n"
         "使用场景/局限：依赖新闻源覆盖范围，可能遗漏重要新闻；情感模型准确度影响因子质量"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
+    # BLOCKED_BY_DATA: news cube not yet built
 
     def compute(
         self,
@@ -109,7 +112,7 @@ class NewsSentimentFactor(FactorBase):
 
 
 @FactorRegistry.register("news_sentiment_raw", aliases=["NEWS_SENTIMENT_RAW"])
-class NewsSentimentRawFactor(FactorBase):
+class NewsSentimentRawFactor(ComputeFallbackFactor):
     name = "news_sentiment_raw"
     category = "sentiment"
     description = "新闻情感原始得分（未经标准化）"
@@ -124,6 +127,8 @@ class NewsSentimentRawFactor(FactorBase):
         "缺失处理：无新闻数据或实体链接失败时返回空 Series\n"
         "使用场景/局限：原始分跨股票不可直接比较(情感评分分布因股而异)；适合与标准化版本结合分析"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
+    # BLOCKED_BY_DATA: news cube not yet built
 
     def compute(
         self,

@@ -62,7 +62,7 @@ def _assign_to_group_mask(
 # ── 通用因子类 ──────────────────────────────────────────────────
 
 
-class IndicatorFactor(FactorBase):
+class IndicatorFactor(FactorBase):  # PERMANENT: structural base class for TA-Lib/indicator wrapping
     """将任意可调用对象包装为因子。"""
 
     def __init__(

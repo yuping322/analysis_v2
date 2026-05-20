@@ -17,8 +17,13 @@ import pandas as pd
 from ..core.parallel import get_process_pool, get_thread_pool
 from ..data._error import API_EXCEPTIONS
 from . import config as _cfg
-from .data_normalize import normalize_output, resolve_trading_dates
-from .duckdb_parquet import get_shared_connection
+from .batch_engine import compute_batch_factors
+from .data_normalize import normalize_ohlcv, normalize_output, resolve_trading_dates
+from .duckdb_parquet import (
+    get_shared_connection,
+    query_distinct_symbols,
+    query_long_ohlcv,
+)
 from .types import BatchConfig, BatchResult
 
 logger = logging.getLogger(__name__)
@@ -358,6 +363,8 @@ def _phase1_batch(
             daily["date"].max(),
         )
 
+        _feed_ohlcv_to_session(daily, config.adjust)
+
         hfq_daily = pd.DataFrame()
         try:
             raw_hfq = _load_ohlcv_panel(
@@ -458,6 +465,8 @@ def _phase1_batch(
             daily["date"].max(),
         )
 
+        _feed_ohlcv_to_session(daily, config.adjust)
+
         hfq_daily = pd.DataFrame()
         try:
             raw_hfq = _load_ohlcv_panel(
@@ -513,6 +522,39 @@ def _phase1_batch(
     logger.info(
         "=" * 60
     )
+
+def _feed_ohlcv_to_session(daily: pd.DataFrame, adjust: str = "qfq") -> None:
+    """将 B1 已加载的 OHLCV 数据注入 SessionDataSource 缓存，供 B2 复用。"""
+    from ..data.abstract_data_source import DataSourceContext
+    from ..data.session_cache import SessionDataSource
+
+    ds = DataSourceContext.get_data_source()
+    if not isinstance(ds, SessionDataSource):
+        return
+
+    if "adjust" not in daily.columns:
+        df = daily.copy()
+        df["adjust"] = adjust
+    else:
+        df = daily.copy()
+        df["adjust"] = df["adjust"].apply(
+            lambda x: x if x in ("qfq", "hfq", "none") else adjust
+        )
+
+    for sym, group in df.groupby("symbol", sort=False):
+        sym_str = str(sym).lower()
+        ds._daily.setdefault(sym_str, {})
+        for adj_type, adj_group in group.groupby("adjust"):
+            sub_df = adj_group.reset_index(drop=True)
+            sub_df = sub_df.drop(columns=["adjust"], errors="ignore")
+            sub_df.index = pd.to_datetime(sub_df["date"], format="mixed")
+            sub_df.index.name = None
+            ds._daily[sym_str][str(adj_type).lower()] = sub_df
+
+    logger.info(
+        "Session warmed: %d symbols from B1 OHLCV", len(df["symbol"].unique())
+    )
+
 
 def _load_ohlcv_from_session(
     symbols: list[str],
@@ -1117,26 +1159,24 @@ def _phase3_raw_and_expr(
     result: BatchResult,
     output_dir: str,
 ) -> None:
-    """Phase 3: 解析因子依赖 → 展开 raw_ 列 → 求值表达式因子。
+    """Phase 3: raw_ 列展开 + 表达式因子 + size_derived 衍生因子。
 
-    如今还没有 FactorRegistry 的运行时依赖图，做简化实现：
-    对于每个日期，调用 raw_formatter 展开 raw_ 列，再在已有因子 df 上求值表达式因子。
+    合并原 B4 (size_derived) 到此处，复用同一份 SessionDataSource 缓存。
+    表达式因子依赖 B1/B2 的计算结果，因此本阶段必须在 B1+B2 之后。
     """
     try:
         from .raw_formatter import batch_format_raw_data
     except ImportError:
-        logger.debug("raw_formatter not available, skipping Phase 3")
-        return
+        batch_format_raw_data = None
 
-    # 收集所有日期需计算的表达式因子
     exprs = _get_expr_factors(config)
-    if not exprs:
-        logger.info("Phase 3: no expression factors, skipped")
+
+    if batch_format_raw_data is None and not exprs:
+        logger.debug("raw_formatter not available and no exprs, skipping Phase 3")
+        _compute_size_derived_factors(config, dates, result, output_dir)
         return
 
     # ── 初始化 SessionDataSource 加速 raw_ 数据读取 ──
-    # raw_ 展开需要逐 symbol 逐类型访问数据（行情/估值/财务/资金流等）。
-    # 无 SessionDataSource 时每项访问都触发 DuckDB 查询，极慢。
     from ..data.abstract_data_source import DataSourceContext
     from ..data.session_cache import SessionDataSource
     from ..data.storage import StorageDataSource
@@ -1152,13 +1192,15 @@ def _phase3_raw_and_expr(
     # ──────────────────────────────────────────────────────
 
     # 批量展开 raw_ 列
-    raw_results = batch_format_raw_data(dates, config.symbols)
-    for date, raw_df in raw_results.items():
-        result.factors_raw += len(raw_df.columns) - 2  # minus date/symbol
-        _write_factors(
-            raw_df, date, "raw", force=False, result=None, output_dir=output_dir
-        )
+    if batch_format_raw_data is not None:
+        raw_results = batch_format_raw_data(dates, config.symbols)
+        for date, raw_df in raw_results.items():
+            result.factors_raw += len(raw_df.columns) - 2
+            _write_factors(
+                raw_df, date, "raw", force=False, result=None, output_dir=output_dir
+            )
 
+    # 表达式因子
     if exprs:
         try:
             _evaluate_expressions_panel(config, dates, exprs, result, output_dir)
@@ -1176,6 +1218,9 @@ def _phase3_raw_and_expr(
                 except API_EXCEPTIONS as e2:
                     logger.warning("Expression eval failed for %s: %s", resolved, e2)
                     result.errors.append(f"[Phase 3] expr {resolved}: {e2}")
+
+    # size_derived 衍生因子
+    _compute_size_derived_factors(config, dates, result, output_dir)
 
 def _get_expr_factors(config: BatchConfig) -> list[Any]:
     """获取表达式因子列表（按 categories 过滤）。"""
@@ -1428,7 +1473,7 @@ def _compute_size_derived_factors(
             logger.info(
                 "Phase 3b: %s done (%d symbols, %.1fs) [%d/%d]",
                 date,
-                len(symbols_list),
+                len(day),
                 time.time() - t_date,
                 i + 1,
                 len(dates),
@@ -1813,7 +1858,7 @@ def _phase6_backfill(dates: list[str], output_dir: str) -> None:
 
 
 from ..data._error import API_EXCEPTIONS
-from ..core.config import CACHE_DIR, FACTOR_CACHE_DIR
+from ..core.config import CACHE_DIR, FACTOR_CACHE_DIR, TEMP_AUDIT_DIR
 from . import config as _cfg
 _cfg.DEFAULT_DATA_DIR = str(CACHE_DIR / "market_data" / "daily" / "stock_daily")
 _cfg.DEFAULT_OUTPUT_DIR = str(FACTOR_CACHE_DIR)

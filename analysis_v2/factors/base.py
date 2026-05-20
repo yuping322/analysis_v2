@@ -1102,7 +1102,7 @@ def _invalidate_auto_batch_groups_cache() -> None:
         fn()
 
 
-class ExpressionFactor(FactorBase):
+class ExpressionFactor(FactorBase):  # PERMANENT: expression engine uses FactorBase contract
     """表达式因子 - 通过字符串表达式计算因子
 
     **实现范式**：继承 `FactorBase`，由表达式引擎在 ``compute`` 中对单券 OHLCV

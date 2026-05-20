@@ -125,6 +125,7 @@ def _calc_yoy_growth(series: pd.Series) -> pd.Series:
 # ─────────────────────────────────────────────────────────────────
 
 
+# PERMANENT: structural proxy pattern, not a real factor
 class _ProxyFactor(FactorBase):
     """代理已有因子，只注册别名指向目标因子。"""
 
@@ -1463,10 +1464,13 @@ def _run_ff_regression(
     return results
 
 
-# BLOCKED_BY_OP: FF 三因子回归需要 statsmodels OLS，compute_batch
-# 中按股票逐只回归，暂时无法用 Factor + evaluate(ctx) 表达。
+# BLOCKED_BY_OP: FF 三因子回归需要截面 SMB/HML 构建 + statsmodels OLS,
+# compute_batch 中按股票逐只回归 + 截面排序，暂时无法用 Factor + evaluate(ctx) 表达.
+from .compute_fallback_factor import ComputeFallbackFactor, PHASE1_ANCHOR_CLOSE
+
+
 @FactorRegistry.register("gs_ivol_60", aliases=["gs_ivol_60"], category="guosheng")
-class _GsIVolFactor(FactorBase):
+class _GsIVolFactor(ComputeFallbackFactor):
     """
     Fama-French 三因子回归残差波动率（60 日窗口）
     ivol = std(残差)，残差 = 股票日收益 - β×RM_rf - γ×SMB - δ×HML
@@ -1482,6 +1486,7 @@ class _GsIVolFactor(FactorBase):
         "3. 对每只股票 OLS 回归：ret ~ RM_rf + SMB + HML\n"
         "4. 取残差 std 作为 ivol\n"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:  # noqa: ARG002
         return pd.Series(dtype=float)
@@ -1511,10 +1516,10 @@ class _GsIVolFactor(FactorBase):
         ).to_frame(self.name)
 
 
-# BLOCKED_BY_OP: FF 三因子回归需要 statsmodels OLS，compute_batch
-# 中按股票逐只回归，暂时无法用 Factor + evaluate(ctx) 表达。
+# BLOCKED_BY_OP: FF 三因子回归需要截面 SMB/HML 构建 + statsmodels OLS,
+# compute_batch 中按股票逐只回归 + 截面排序，暂时无法用 Factor + evaluate(ctx) 表达.
 @FactorRegistry.register("gs_ivr_60", aliases=["gs_ivr_60"], category="guosheng")
-class _GsIVrFactor(FactorBase):
+class _GsIVrFactor(ComputeFallbackFactor):
     """
     特异度：1 - R²（FF 三因子回归，60 日窗口）
     """
@@ -1522,6 +1527,7 @@ class _GsIVrFactor(FactorBase):
     name = "gs_ivr_60"
     category = "guosheng"
     description = "特异度：1 - R²（FF 三因子回归，60 日，guosheng 波动性因子）"
+    inputs = PHASE1_ANCHOR_CLOSE
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:  # noqa: ARG002
         return pd.Series(dtype=float)

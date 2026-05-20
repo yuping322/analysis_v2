@@ -35,7 +35,7 @@ MACRO_PUBLISH_LAG: dict[str, int] = {
 }
 
 
-class MacroFactorBase(FactorBase):
+class MacroFactorBase(FactorBase):  # PERMANENT: macro factors have own compute/forward-fill pattern
     """宏观因子基类
 
     纯宏观因子（Layer 1, Layer 2）忽略 symbol 参数，返回宏观时间序列。

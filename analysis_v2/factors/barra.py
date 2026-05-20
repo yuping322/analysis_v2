@@ -453,183 +453,94 @@ class LiquidityBarraFactor(Factor):
 
 
 # =====================================================================
-# 盈利收益率因子 — BLOCKED_BY_DATA: financial + valuation cubes
+# 盈利收益率因子 — Factor + evaluate (financial + valuation cubes)
 # =====================================================================
+
+from analysis_v2.factors.financial_panel_utils import ttm_aligned_to_panel  # noqa: E402
 
 
 @FactorRegistry.register("earnings_yield", aliases=["earnings_yield", "盈利收益率"])
-class EarningsYieldFactor(ComputeFallbackFactor):
-    """盈利收益率：净利润 / 市值。
-
-    BLOCKED_BY_DATA: 需要 financial (income, net_profit) + valuation (market_cap) 数据立方体。
-    """
+class EarningsYieldFactor(Factor):
+    """盈利收益率：净利润 / 市值。"""
 
     name = "earnings_yield"
     category = "barra"
     description = "盈利收益率（净利润 / 市值）"
     detail = (
-        "数据来源：get_valuation（market_cap），get_financial（income表，net_profit，季度频率）\n"
-        "构造/计算方法：\n1. TTM净利润：若>=4个季度则用近4季滚动求和，否则单季x4年化\n"
+        "数据来源：valuation 立方体（market_cap），financial 立方体（income, net_profit, quarterly）\n"
+        "构造/计算方法：\n1. TTM净利润：近4季滚动求和\n"
         "2. earnings_yield = TTM_net_profit / market_cap\n"
-        "公式：earnings_yield = Sum(net_profit_{t-i}, i=0..3) / market_cap  或  (net_profit x 4) / market_cap\n"
+        "公式：earnings_yield = Sum(net_profit_{t-i}, i=0..3) / market_cap\n"
         "经济含义：市盈率（PE）的倒数，衡量单位市值的盈利能力，值越高表示估值越低\n"
         "符号处理/解读：正值越高表示盈利收益率越好；负值表示公司亏损\n"
-        "缺失处理：市值<=0或net_profit数据缺失时返回空Series\n"
+        "缺失处理：市值<=0或net_profit数据缺失时返回NaN\n"
         "使用场景/局限：Barra CNE5/CNE6风格因子，用于价值型选股；亏损公司的earnings_yield为负值需特殊处理"
     )
-    inputs = PHASE1_ANCHOR_CLOSE
+    inputs = {
+        "market_cap": ("valuation", "market_cap", ""),
+        "net_profit": ("financial", "income_net_profit", "quarterly"),
+    }
 
-    def compute(
-        self,
-        symbol: str,
-        end_date: str | None = None,
-        **kwargs,
-    ) -> pd.Series:
-        val_df = self.data_source.get_valuation(symbol, end_date=end_date)
-        if val_df.empty or "market_cap" not in val_df.columns:
-            return pd.Series(dtype=float)
-
-        market_cap = val_df["market_cap"].astype(float)
-        market_cap = market_cap.where(market_cap > 0, np.nan)
-
-        fin_df = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        if fin_df.empty:
-            return pd.Series(dtype=float)
-
-        if "net_profit" not in fin_df.columns:
-            return pd.Series(dtype=float)
-
-        net_profit = fin_df["net_profit"].astype(float)
-
-        common_idx = net_profit.index.intersection(market_cap.index)
-        if len(common_idx) == 0:
-            return pd.Series(dtype=float)
-
-        net_profit = net_profit.loc[common_idx]
-        market_cap = market_cap.loc[common_idx]
-
-        # Use TTM (trailing 4 quarters) if available, otherwise annualize single quarter
-        if len(net_profit) >= 4:
-            annualized_profit = net_profit.rolling(window=4, min_periods=1).sum()
-        else:
-            annualized_profit = net_profit * 4
-        earnings_yield = safe_divide(annualized_profit, market_cap)
-
-        if end_date:
-            earnings_yield = earnings_yield[
-                earnings_yield.index <= pd.Timestamp(end_date)
-            ]
-
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            earnings_yield = earnings_yield.tail(count)
-
-        return earnings_yield
+    def evaluate(self, ctx):
+        dn = ctx.get_field("__date__")
+        sy = ctx.get_field("__symbol__")
+        if dn is None or sy is None:
+            return np.full(len(ctx.group_labels), np.nan, dtype=np.float32)
+        np_ttm = ttm_aligned_to_panel(dn, sy, ctx["net_profit"])
+        mcap = np.asarray(ctx["market_cap"], dtype=np.float64)
+        out = np.where(mcap > 0, np_ttm / mcap, np.nan)
+        return np.asarray(out, dtype=np.float32)
 
 
 # =====================================================================
-# 账面市值比 — BLOCKED_BY_DATA: financial + valuation cubes
+# 账面市值比 — Factor + evaluate (financial + valuation cubes)
 # =====================================================================
 
 
 @FactorRegistry.register(
     "book_to_price", aliases=["book_to_price", "book_to_market", "B/P", "账面市值比"]
 )
-class BookToPriceFactor(ComputeFallbackFactor):
-    """账面市值比：净资产 / 市值。
-
-    BLOCKED_BY_DATA: 需要 financial (balance, total_equity) + valuation (market_cap) 数据立方体。
-    """
+class BookToPriceFactor(Factor):
+    """账面市值比：净资产 / 市值。"""
 
     name = "book_to_price"
     category = "barra"
     description = "账面市值比（净资产 / 市值）"
     detail = (
-        "数据来源：get_valuation（market_cap），get_financial（balance表，total_equity，季度频率）\n"
+        "数据来源：valuation 立方体（market_cap），financial 立方体（balance, total_equity, quarterly）\n"
         "构造/计算方法：\n1. BookToPrice = total_equity / market_cap\n"
-        "2. 净资产前向填充对齐交易日\n"
         "注：ln(BP) 标准化（账面市值比的对数）常用于Barra风格\n"
         "经济含义：市净率（PB）的倒数，衡量单位市价的账面价值含量；高B/P表示价值型股票\n"
         "符号处理/解读：正值越高表示估值越低（价值型）；净资产为负时比值为负\n"
-        "缺失处理：市值<=0或净资产数据缺失时返回空Series\n"
+        "缺失处理：市值<=0或净资产数据缺失时返回NaN\n"
         "使用场景/局限：Barra CNE5/CNE6标准价值因子，常与earnings_yield联合使用"
     )
-    inputs = PHASE1_ANCHOR_CLOSE
+    inputs = {
+        "market_cap": ("valuation", "market_cap", ""),
+        "total_equity": ("financial", "total_equity", "quarterly"),
+    }
 
-    def compute(
-        self,
-        symbol: str,
-        end_date: str | None = None,
-        **kwargs,
-    ) -> pd.Series:
-        val_df = self.data_source.get_valuation(symbol, end_date=end_date)
-        if val_df.empty or "market_cap" not in val_df.columns:
-            return pd.Series(dtype=float)
-
-        market_cap = val_df["market_cap"].astype(float)
-        market_cap = market_cap.where(market_cap > 0, np.nan)
-
-        fin_df = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-        if fin_df.empty:
-            return pd.Series(dtype=float)
-
-        total_equity = _get_col(
-            fin_df,
-            [
-                "total_equity",
-                "equity_parent",
-                "股东权益合计",
-                "股东权益",
-                "所有者权益合计",
-                "净资产",
-                "归属于母公司股东的权益",
-            ],
-        )
-        if total_equity is None:
-            return pd.Series(dtype=float)
-
-        total_equity = total_equity.reindex(market_cap.index).ffill()
-        common_idx = total_equity.dropna().index.intersection(market_cap.dropna().index)
-        if len(common_idx) == 0:
-            return pd.Series(dtype=float)
-
-        total_equity = total_equity.loc[common_idx]
-        market_cap = market_cap.loc[common_idx]
-
-        book_to_price = safe_divide(total_equity, market_cap)
-
-        if end_date:
-            book_to_price = book_to_price[book_to_price.index <= pd.Timestamp(end_date)]
-
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            book_to_price = book_to_price.tail(count)
-
-        return book_to_price
+    def evaluate(self, ctx):
+        mcap = np.asarray(ctx["market_cap"], dtype=np.float64)
+        te = np.asarray(ctx["total_equity"], dtype=np.float64)
+        out = np.where(mcap > 0, te / mcap, np.nan)
+        return np.asarray(out, dtype=np.float32)
 
 
 # =====================================================================
-# Size因子（市值对数）— BLOCKED_BY_DATA: valuation cube
+# Size因子（市值对数）— Factor + evaluate
 # =====================================================================
 
 
 @FactorRegistry.register("size", aliases=["size", "Size", "规模"])
-class SizeFactor(ComputeFallbackFactor):
-    """规模因子：ln(市值)。
-
-    BLOCKED_BY_DATA: 需要 valuation (market_cap) 数据立方体。
-    迁移后可用: inputs={"market_cap": ("valuation", "market_cap", "")} + np.log.
-    """
+class SizeFactor(Factor):
+    """规模因子：ln(市值)。"""
 
     name = "size"
     category = "barra"
     description = "规模因子（市值对数）"
     detail = (
-        "数据来源：get_valuation（market_cap）\n"
+        "数据来源：valuation 立方体（market_cap）\n"
         "构造/计算方法：\n1. Ln(MarketCap) 标准化后的负值（对数市值取负使得小市值因子值为正）\n"
         "2. size = ln(market_cap)\n"
         "注：Barra风格中通常取负值，使小市值因子值为正，便于与因子IC方向一致\n"
@@ -638,55 +549,30 @@ class SizeFactor(ComputeFallbackFactor):
         "缺失处理：市值<=0时设为NaN\n"
         "使用场景/局限：Barra风险模型核心因子，截面选股中常做市值中性化处理；对数变换降低偏度"
     )
-    inputs = PHASE1_ANCHOR_CLOSE
+    inputs = {"market_cap": ("valuation", "market_cap", "")}
 
-    def compute(
-        self,
-        symbol: str,
-        end_date: str | None = None,
-        **kwargs,
-    ) -> pd.Series:
-        df = self.data_source.get_valuation(symbol, end_date=end_date)
-        if df.empty or "market_cap" not in df.columns:
-            return pd.Series(dtype=float)
-
-        market_cap = df["market_cap"].astype(float)
-
-        valid = market_cap > 0
-        result = pd.Series(dtype=float, index=market_cap.index)
-        result[valid] = np.log(market_cap[valid])
-        result[~valid] = np.nan
-
-        if end_date:
-            result = result[result.index <= pd.Timestamp(end_date)]
-
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            result = result.tail(count)
-
-        return result
+    def evaluate(self, ctx):
+        return np.log(ctx["market_cap"]).astype(np.float32)
 
 
 # =====================================================================
-# 非线性市值因子 — BLOCKED_BY_DATA: valuation cube
+# 非线性市值因子 — Factor + evaluate
 # =====================================================================
 
 
 @FactorRegistry.register("non_linear_size", aliases=["non_linear_size", "非线性市值"])
-class NonLinearSizeFactor(ComputeFallbackFactor):
+class NonLinearSizeFactor(Factor):
     """非线性市值因子：residuals(z^3 ~ z)，z = zscore(ln(market_cap))。
 
     截面正交化：先 z-score 市值对数，再对 z^3 与 z 做 OLS 回归取残差。
     此公式匹配商业参考数据（非原始 size^3 - 0.5*size）。
-
-    BLOCKED_BY_DATA: 需要 valuation (market_cap) 数据立方体。
     """
 
     name = "non_linear_size"
     category = "barra"
     description = "非线性市值（正交化市值立方）"
     detail = (
-        "数据来源：get_valuation（market_cap）\n"
+        "数据来源：valuation 立方体（market_cap）\n"
         "构造/计算方法：\n1. z = zscore(ln(market_cap))，对数市值做z-score标准化\n"
         "2. non_linear_size = z^3 - 0.5 x z\n"
         "注：商业版本使用z^3对z的截面OLS残差近似正交化\n"
@@ -695,250 +581,131 @@ class NonLinearSizeFactor(ComputeFallbackFactor):
         "缺失处理：市值<=0时设为NaN\n"
         "使用场景/局限：Barra风险模型因子，与size因子正交使用；商业数据版本使用z^3的截面正交化而非简单公式"
     )
-    inputs = PHASE1_ANCHOR_CLOSE
+    inputs = {"market_cap": ("valuation", "market_cap", "")}
 
-    def compute(
-        self,
-        symbol: str,
-        end_date: str | None = None,
-        **kwargs,
-    ) -> pd.Series:
-        val_df = self.data_source.get_valuation(symbol, end_date=end_date)
-        if val_df.empty or "market_cap" not in val_df.columns:
-            return pd.Series(dtype=float)
-
-        market_cap = val_df["market_cap"].astype(float)
-
-        valid = market_cap > 0
-        size = pd.Series(dtype=float, index=market_cap.index)
-        size[valid] = np.log(market_cap[valid])
-
-        non_linear_size = size**3 - 0.5 * size
-
-        if end_date:
-            non_linear_size = non_linear_size[
-                non_linear_size.index <= pd.Timestamp(end_date)
-            ]
-
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            non_linear_size = non_linear_size.tail(count)
-
-        return non_linear_size
+    def evaluate(self, ctx):
+        size = np.log(ctx["market_cap"])
+        return (size**3 - 0.5 * size).astype(np.float32)
 
 
 # =====================================================================
-# 盈利能力因子（Barra CNE6）— BLOCKED_BY_DATA: financial cube
+# 盈利能力因子（Barra CNE6）— Factor + evaluate (financial cube)
 # =====================================================================
 
 
 @FactorRegistry.register("profitability", aliases=["profitability", "盈利能力"])
-class ProfitabilityFactor(ComputeFallbackFactor):
-    """盈利能力因子：Barra CNE6公式 = operating_profit / total_equity。
-
-    BLOCKED_BY_DATA: 需要 financial (balance + income) 数据立方体。
-    """
+class ProfitabilityFactor(Factor):
+    """盈利能力因子：Barra CNE6公式 = operating_profit / total_equity。"""
 
     name = "profitability"
     category = "barra"
     description = "盈利能力因子（营业利润/净资产）"
     detail = (
-        "数据来源：get_financial（balance表，total_equity；income表，operating_profit，季度频率）\n"
+        "数据来源：financial 立方体（balance, total_equity；income, operating_profit, quarterly）\n"
         "构造/计算方法：\n1. profitability = operating_profit / total_equity\n"
         "2. 净资产>0时计算，否则NaN\n"
         "公式：ROE变体 = 营业利润 / 净资产（Barra CNE6公式）\n"
         "经济含义：衡量公司对股东权益的回报效率，ROE的变体（使用营业利润而非净利润）\n"
         "符号处理/解读：正值越高表示盈利能力越强；负值表示经营亏损\n"
-        "缺失处理：净资产<=0或财务数据缺失时返回空Series\n"
+        "缺失处理：净资产<=0或财务数据缺失时返回NaN\n"
         "使用场景/局限：Barra CNE6风格因子，用于筛选高盈利质量公司；需注意金融行业杠杆较高导致净资产偏低"
     )
-    inputs = PHASE1_ANCHOR_CLOSE
+    inputs = {
+        "operating_profit": ("financial", "income_operating_profit", "quarterly"),
+        "total_equity": ("financial", "total_equity", "quarterly"),
+    }
 
-    def compute(
-        self,
-        symbol: str,
-        end_date: str | None = None,
-        **kwargs,
-    ) -> pd.Series:
-        fin_balance = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-        if fin_balance.empty:
-            return pd.Series(dtype=float)
-
-        total_equity = _get_col(
-            fin_balance,
-            [
-                "total_equity",
-                "equity_parent",
-                "股东权益合计",
-                "股东权益",
-                "所有者权益合计",
-                "净资产",
-                "归属于母公司股东的权益",
-            ],
-        )
-        if total_equity is None:
-            return pd.Series(dtype=float)
-
-        total_equity = total_equity.where(total_equity > 0, np.nan)
-
-        fin_income = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        if fin_income.empty:
-            return pd.Series(dtype=float)
-
-        operating_profit = _get_col(
-            fin_income,
-            [
-                "operating_profit",
-                "total_profit",
-                "net_profit",
-                "营业利润",
-                "利润总额",
-                "净利润",
-            ],
-        )
-        if operating_profit is None:
-            return pd.Series(dtype=float)
-
-        common_idx = operating_profit.index.intersection(total_equity.index)
-        if len(common_idx) == 0:
-            return pd.Series(dtype=float)
-
-        operating_profit = operating_profit.loc[common_idx]
-        total_equity = total_equity.loc[common_idx]
-
-        profitability = safe_divide(operating_profit, total_equity)
-
-        if end_date:
-            profitability = profitability[profitability.index <= pd.Timestamp(end_date)]
-
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            profitability = profitability.tail(count)
-
-        return profitability
+    def evaluate(self, ctx):
+        op = np.asarray(ctx["operating_profit"], dtype=np.float64)
+        te = np.asarray(ctx["total_equity"], dtype=np.float64)
+        out = np.where(te > 0, op / te, np.nan)
+        return np.asarray(out, dtype=np.float32)
 
 
 # =====================================================================
-# 成长因子（Barra CNE6）— BLOCKED_BY_DATA: financial cube
+# 成长因子（Barra CNE6）— Factor + evaluate (financial cube)
 # =====================================================================
 
 
 @FactorRegistry.register("growth", aliases=["growth", "成长"])
-class GrowthFactor(ComputeFallbackFactor):
-    """成长因子：Barra CNE6公式 = 营收增长率（同比）或 (revenue_t - revenue_t-4) / (|revenue_t| + |revenue_t-4|)。
-
-    BLOCKED_BY_DATA: 需要 financial (income, operating_revenue) 数据立方体。
-    且季度感知的同比增长需要 per-symbol quarter-aware groupby，不适合纯向量化。
-    """
+class GrowthFactor(Factor):
+    """成长因子：Barra CNE6公式 = 营收同比增长率（quarter-aware YoY）。"""
 
     name = "growth"
     category = "barra"
     description = "成长因子（营收同比增长率）"
     detail = (
-        "数据来源：get_financial（income表，operating_revenue/revenue，季度频率）\n"
+        "数据来源：financial 立方体（income, operating_revenue, quarterly）\n"
         "构造/计算方法：\n1. 按季度分组，计算同比增长率：(revenue_t - revenue_{t-4}) / |revenue_{t-4}|\n"
         "2. 分母取绝对值避免正负收入变化率计算歧义\n"
         "公式：growth = (Revenue_t - Revenue_{t-4}) / |Revenue_{t-4}|\n"
         "经济含义：衡量公司营收的同比增长速度，反映业务扩张能力\n"
         "符号处理/解读：正值表示营收同比增长，越大成长性越好；负值表示同比下滑\n"
-        "缺失处理：营收数据不足2个完整年度或数据缺失时返回空Series\n"
+        "缺失处理：营收数据不足2个完整年度或数据缺失时返回NaN\n"
         "使用场景/局限：Barra CNE6成长因子；同比计算避免了季节性影响，但需至少4个季度数据"
     )
-    inputs = PHASE1_ANCHOR_CLOSE
+    inputs = {
+        "operating_revenue": ("financial", "income_operating_revenue", "quarterly"),
+    }
 
-    def compute(
-        self,
-        symbol: str,
-        end_date: str | None = None,
-        **kwargs,
-    ) -> pd.Series:
-        fin_df = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        if fin_df.empty:
-            return pd.Series(dtype=float)
-
-        revenue = _get_col(
-            fin_df,
-            ["operating_revenue", "revenue", "营业收入", "营业总收入", "total_revenue"],
-        )
-        if revenue is None:
-            return pd.Series(dtype=float)
-
-        growth = _calc_yoy_growth_quarter_aware(revenue)
-
-        if end_date:
-            growth = growth[growth.index <= pd.Timestamp(end_date)]
-
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            growth = growth.tail(count)
-
-        return growth
+    def evaluate(self, ctx):
+        dn = ctx.get_field("__date__")
+        sy = ctx.get_field("__symbol__")
+        if dn is None or sy is None:
+            return np.full(len(ctx.group_labels), np.nan, dtype=np.float32)
+        rev = np.asarray(ctx["operating_revenue"], dtype=np.float64)
+        out = np.full(len(rev), np.nan, dtype=np.float32)
+        dts = pd.to_datetime(dn)
+        sym_obj = np.asarray(sy, dtype=object)
+        for s in pd.unique(sym_obj):
+            mask = sym_obj == s
+            idx = np.flatnonzero(mask)
+            idx_sort = idx[np.argsort(dts[mask].asi8)]
+            rev_s = rev[idx_sort]
+            d_s = dts[idx_sort]
+            for i in range(len(rev_s)):
+                curr_q = d_s[i].quarter
+                for j in range(i - 1, -1, -1):
+                    if d_s[j].quarter == curr_q:
+                        prev = rev_s[j]
+                        if np.isfinite(prev) and prev != 0:
+                            out[idx_sort[i]] = (rev_s[i] - prev) / abs(prev)
+                        break
+        return out
 
 
 # =====================================================================
-# 杠杆因子（Barra CNE6）— BLOCKED_BY_DATA: financial cube
+# 杠杆因子（Barra CNE6）— Factor + evaluate (financial cube)
 # =====================================================================
 
 
 @FactorRegistry.register("leverage", aliases=["leverage", "杠杆"])
-class LeverageFactor(ComputeFallbackFactor):
-    """杠杆因子：Barra CNE6公式 = total_debt / total_assets。
-
-    BLOCKED_BY_DATA: 需要 financial (balance, total_liabilities + total_assets) 数据立方体。
-    """
+class LeverageFactor(Factor):
+    """杠杆因子：Barra CNE6公式 = total_debt / total_assets。"""
 
     name = "leverage"
     category = "barra"
     description = "杠杆因子（总负债/总资产）"
     detail = (
-        "数据来源：get_financial（balance表，total_liabilities/total_assets，季度频率）\n"
+        "数据来源：financial 立方体（balance, total_liabilities + total_assets, quarterly）\n"
         "构造/计算方法：\n1. leverage = total_liabilities / total_assets\n"
         "2. 总资产>0时计算，否则NaN\n"
         "公式：leverage = 总负债 / 总资产（Barra CNE6公式）\n"
         "经济含义：资产负债率，衡量公司财务杠杆水平和偿债风险\n"
         "符号处理/解读：取值范围[0,1]，越接近1表示负债越高、财务杠杆越大\n"
-        "缺失处理：总资产<=0或财务数据缺失时返回空Series\n"
+        "缺失处理：总资产<=0或财务数据缺失时返回NaN\n"
         "使用场景/局限：Barra CNE6风格因子；金融行业天生高杠杆，跨行业比较需注意"
     )
-    inputs = PHASE1_ANCHOR_CLOSE
+    inputs = {
+        "total_liabilities": ("financial", "total_liabilities", "quarterly"),
+        "total_assets": ("financial", "total_assets", "quarterly"),
+    }
 
-    def compute(
-        self,
-        symbol: str,
-        end_date: str | None = None,
-        **kwargs,
-    ) -> pd.Series:
-        fin_df = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-        if fin_df.empty:
-            return pd.Series(dtype=float)
-
-        required = ["total_liabilities", "total_assets"]
-        if not all(col in fin_df.columns for col in required):
-            return pd.Series(dtype=float)
-
-        total_liabilities = fin_df["total_liabilities"].astype(float)
-        total_assets = fin_df["total_assets"].astype(float)
-
-        total_assets = total_assets.where(total_assets > 0, np.nan)
-
-        leverage = safe_divide(total_liabilities, total_assets)
-
-        if end_date:
-            leverage = leverage[leverage.index <= pd.Timestamp(end_date)]
-
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            leverage = leverage.tail(count)
-
-        return leverage
+    def evaluate(self, ctx):
+        tl = np.asarray(ctx["total_liabilities"], dtype=np.float64)
+        ta = np.asarray(ctx["total_assets"], dtype=np.float64)
+        out = np.where(ta > 0, tl / ta, np.nan)
+        return np.asarray(out, dtype=np.float32)
 
 
 # =====================================================================

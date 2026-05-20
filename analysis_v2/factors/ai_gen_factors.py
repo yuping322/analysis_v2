@@ -32,7 +32,8 @@ from typing import ClassVar
 
 import pandas as pd
 
-from .base import FactorBase, FactorRegistry
+from .base import FactorRegistry
+from .compute_fallback_factor import ComputeFallbackFactor, PHASE1_ANCHOR_CLOSE
 
 logger = logging.getLogger(__name__)
 
@@ -198,7 +199,7 @@ AI_GEN_SPARSE_FACTORS: list[str] = [
 # ── FactorBase 实现 ───────────────────────────────────────────────────────
 
 
-class AiGenFactor(FactorBase):
+class AiGenFactor(ComputeFallbackFactor):
     """AI-Gen 插件因子 — 从预生成的 CSV 文件读取值。
 
     重写 compute_batch() 批量计算时只读一次 CSV，
@@ -223,6 +224,8 @@ class AiGenFactor(FactorBase):
     )
 
     error_policy: ClassVar[str] = "tolerant"
+    inputs = PHASE1_ANCHOR_CLOSE
+    # BLOCKED_BY_DATA: external_csv cube not yet built
 
     def __init__(
         self,

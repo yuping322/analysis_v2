@@ -923,7 +923,7 @@ class TestResolveTradingDay:
 class TestComputeSizeDerived:
     def test_orthogonalization_math(self):
         """Verify OLS orthogonalization: non_linear_size should be uncorrelated with ln(mc)."""
-        from analysis_v2.factor_batch.pipeline import _compute_size_derived_factors
+        from analysis_v2.factor_batch._pipeline_core import _compute_size_derived_factors
 
         config = BatchConfig(
             symbols=["000001.SZ", "000002.SZ", "000003.SZ", "000004.SZ", "000005.SZ",
@@ -949,7 +949,7 @@ class TestComputeSizeDerived:
 
         with (
             patch("analysis_v2.data.abstract_data_source.DataSourceContext") as mock_ctx,
-            patch("analysis_v2.factor_batch.pipeline._write_factors") as mock_write,
+            patch("analysis_v2.factor_batch._pipeline_core._write_factors") as mock_write,
         ):
             mock_ctx.get_data_source.return_value = mock_ds
             _compute_size_derived_factors(config, ["2024-01-02"], result, "/tmp/output")

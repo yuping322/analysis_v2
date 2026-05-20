@@ -252,7 +252,7 @@ def register_missing_dependency(name: str) -> bool:
 # ── CompoundExpressionFactor ─────────────────────────────────────────────
 
 
-class CompoundExpressionFactor(ExpressionFactor):
+class CompoundExpressionFactor(ExpressionFactor):  # PERMANENT: inherits ExpressionFactor's FactorBase contract; compound compute graph
     """Expression factor that can reference other registered factors.
 
     Resolves variable references through multiple strategies:
