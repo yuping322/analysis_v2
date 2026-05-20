@@ -24,7 +24,12 @@ logger = logging.getLogger(__name__)
 
 from ..core.config import FACTOR_FALLBACK_COUNT
 from ..core.utils import safe_divide, trim_result
-from .base import FactorBase, FactorRegistry
+from .base import FactorRegistry
+from .compute_fallback_factor import (
+    PHASE1_ANCHOR_CLOSE,
+    PHASE1_OHLC,
+    ComputeFallbackFactor,
+)
 
 
 def _compute_rolling_beta(
@@ -66,9 +71,10 @@ def _compute_rolling_beta(
 
 
 @FactorRegistry.register("zscore", aliases=["zscore", "ZSCORE", "RSRS_Z"])
-class ZScoreFactor(FactorBase):
+class ZScoreFactor(ComputeFallbackFactor):
     """RSRS Z-Score因子（阻力支撑相对强度Z分数）"""
 
+    inputs = PHASE1_OHLC
     name = "zscore"
     category = "custom"
     description = "RSRS择时Z-Score因子，线性回归High on Low后标准化斜率"
@@ -133,9 +139,10 @@ class ZScoreFactor(FactorBase):
 
 
 @FactorRegistry.register("zscore_slope", aliases=["zscore_slope", "RSRS_slope"])
-class ZScoreSlopeFactor(FactorBase):
+class ZScoreSlopeFactor(ComputeFallbackFactor):
     """RSRS斜率因子（返回原始斜率beta，可选平滑）"""
 
+    inputs = PHASE1_OHLC
     name = "zscore_slope"
     category = "custom"
     description = "RSRS斜率因子，线性回归High on Low的斜率beta"
@@ -198,9 +205,10 @@ class ZScoreSlopeFactor(FactorBase):
 
 
 @FactorRegistry.register("score", aliases=["score", "SCORE", "综合得分"])
-class ScoreFactor(FactorBase):
+class ScoreFactor(ComputeFallbackFactor):
     """多因子综合评分因子"""
 
+    inputs = PHASE1_ANCHOR_CLOSE
     name = "score"
     category = "custom"
     description = "多因子综合评分，Z-Score标准化，扩展窗口，估值因子取反"
@@ -371,7 +379,8 @@ def get_single_factor_list(
 
 
 @FactorRegistry.register("combined_factor", aliases=["COMBINED_FACTOR"])
-class CombinedFactor(FactorBase):
+class CombinedFactor(ComputeFallbackFactor):
+    inputs = PHASE1_ANCHOR_CLOSE
     name = "combined_factor"
     category = "custom"
     description = "多因子组合因子"
@@ -448,7 +457,8 @@ class CombinedFactor(FactorBase):
 
 
 @FactorRegistry.register("factor_momentum", aliases=["FACTOR_MOMENTUM"])
-class FactorMomentumFactor(FactorBase):
+class FactorMomentumFactor(ComputeFallbackFactor):
+    inputs = PHASE1_ANCHOR_CLOSE
     name = "factor_momentum"
     category = "momentum"
     description = "因子动量因子"

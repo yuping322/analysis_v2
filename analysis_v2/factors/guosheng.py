@@ -1463,6 +1463,8 @@ def _run_ff_regression(
     return results
 
 
+# BLOCKED_BY_OP: FF 三因子回归需要 statsmodels OLS，compute_batch
+# 中按股票逐只回归，暂时无法用 Factor + evaluate(ctx) 表达。
 @FactorRegistry.register("gs_ivol_60", aliases=["gs_ivol_60"], category="guosheng")
 class _GsIVolFactor(FactorBase):
     """
@@ -1509,6 +1511,8 @@ class _GsIVolFactor(FactorBase):
         ).to_frame(self.name)
 
 
+# BLOCKED_BY_OP: FF 三因子回归需要 statsmodels OLS，compute_batch
+# 中按股票逐只回归，暂时无法用 Factor + evaluate(ctx) 表达。
 @FactorRegistry.register("gs_ivr_60", aliases=["gs_ivr_60"], category="guosheng")
 class _GsIVrFactor(FactorBase):
     """

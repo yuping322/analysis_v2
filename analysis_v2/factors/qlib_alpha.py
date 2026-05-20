@@ -30,10 +30,12 @@ def ts_rank(series: pd.Series, window: int) -> pd.Series:
     result = np.full(n, np.nan, dtype=np.float64)
     for i in range(window - 1, n):
         w = values[i - window + 1 : i + 1]
+        if np.isnan(w[-1]):
+            continue
         valid = ~np.isnan(w)
         nv = np.sum(valid)
         if nv > 0:
-            result[i] = np.sum(w[valid] < w[-1]) / nv
+            result[i] = np.sum(w[valid] <= w[-1]) / nv
     return pd.Series(result, index=series.index)
 
 

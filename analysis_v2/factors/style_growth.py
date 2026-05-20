@@ -9,56 +9,22 @@
   revenue_growth         营业收入TTM同比增长率         TTM营业收入 / 上年TTM - 1
   earnings_growth        盈利增长率                    np_parent_growth 的别名
 
-所有因子共享相同的计算管线:
-  1. 通过 `AbstractDataSource.get_financial()` 获取利润表季度原始数据
-  2. 对累计值做差分 → 单季值
-  3. 滚动 4 期求和 → TTM 值
-  4. (TTM / 上年TTM绝对值) - 1 → 同比增长率
-
-数据接口:
-  - get_financial(table="income", period="quarterly") → 利润表季度数据
+通过财务立方体 Mixin 实现 TTM YoY 增长计算。
 """
 
 from __future__ import annotations
 
-import pandas as pd
-
-from ..core.utils import safe_divide
-from .base import FactorBase, FactorRegistry
-
-
-def _find_column(df: pd.DataFrame, candidates: list[str]) -> str | None:
-    """在 DataFrame 中查找匹配的列名。"""
-    for col in candidates:
-        if col in df.columns:
-            return col
-    return None
-
-
-def _calc_ttm_growth(series: pd.Series) -> pd.Series:
-    """
-    计算 TTM 同比增长率。
-    1. 对累计值去累计得到单季值
-    2. 滚动4期求和得到 TTM
-    3. TTM / 4期前TTM - 1
-    """
-    if series.empty or len(series) < 2:
-        return pd.Series(dtype=float)
-
-    series = series.sort_index()
-    is_q1 = series.index.month == 3
-    discrete = series.diff()
-    discrete[is_q1] = series[is_q1]
-    ttm = discrete.rolling(window=4, min_periods=4).sum()
-    prev_ttm = ttm.shift(4)
-    return safe_divide(ttm - prev_ttm, prev_ttm.abs())
+from .base import FactorRegistry
+from .financial_cube_bases import FinancialIncomeCubeYoYGrowthDualFallback
 
 
 @FactorRegistry.register(
     "np_parent_growth",
     aliases=["np_parent_company_owners_growth_rate", "净利润增长率"],
 )
-class NpParentGrowthFactor(FactorBase):
+class NpParentGrowthFactor(FinancialIncomeCubeYoYGrowthDualFallback):
+    _growth_suffix_primary = "net_profit_parent"
+    _growth_suffix_fallback = "net_profit"
     name = "np_parent_growth"
     category = "growth"
     description = "归母净利润同比增长率 (YoY)"
@@ -77,43 +43,14 @@ class NpParentGrowthFactor(FactorBase):
         "建议结合扣非净利润因子使用以排除噪音。"
     )
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        df = self.data_source.get_financial(symbol, table="income", period="quarterly")
-        if df.empty:
-            return pd.Series(dtype=float)
-
-        np_col = _find_column(
-            df,
-            [
-                "net_profit_parent",
-                "归属于母公司股东的净利润",
-                "归母净利润",
-                "净利润(归属母公司股东的净利润)",
-            ],
-        )
-        if np_col is None:
-            np_col = _find_column(df, ["net_profit", "净利润"])
-        if np_col is None:
-            return pd.Series(dtype=float)
-
-        net_profit = df[np_col].astype(float)
-        growth = _calc_ttm_growth(net_profit)
-
-        if end_date:
-            growth = growth[growth.index <= pd.Timestamp(end_date)]
-
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            growth = growth.tail(count)
-
-        return growth
-
 
 @FactorRegistry.register(
     "revenue_growth",
     aliases=["营收增长率", "sales_growth"],
 )
-class RevenueGrowthFactor(FactorBase):
+class RevenueGrowthFactor(FinancialIncomeCubeYoYGrowthDualFallback):
+    _growth_suffix_primary = "operating_revenue"
+    _growth_suffix_fallback = "total_revenue"
     name = "revenue_growth"
     category = "growth"
     description = "营业收入TTM同比增长率"
@@ -131,38 +68,15 @@ class RevenueGrowthFactor(FactorBase):
         "且并购并表带来的收入增长并不反映内生增长能力。"
     )
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        df = self.data_source.get_financial(symbol, table="income", period="quarterly")
-        if df.empty:
-            return pd.Series(dtype=float)
-
-        rev_col = _find_column(
-            df,
-            ["operating_revenue", "营业收入", "营业总收入"],
-        )
-        if rev_col is None:
-            rev_col = _find_column(df, ["total_revenue"])
-        if rev_col is None:
-            return pd.Series(dtype=float)
-
-        revenue = df[rev_col].astype(float)
-        growth = _calc_ttm_growth(revenue)
-
-        if end_date:
-            growth = growth[growth.index <= pd.Timestamp(end_date)]
-
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            growth = growth.tail(count)
-
-        return growth
-
 
 @FactorRegistry.register(
     "earnings_growth",
     aliases=["earnings_growth", "盈利增长率"],
 )
-class EarningsGrowthFactor(FactorBase):
+class EarningsGrowthFactor(FinancialIncomeCubeYoYGrowthDualFallback):
+    """盈利增长率 — 与 np_parent_growth 相同计算逻辑，语义上作为盈利增长率别名。"""
+    _growth_suffix_primary = "net_profit_parent"
+    _growth_suffix_fallback = "net_profit"
     name = "earnings_growth"
     category = "growth"
     description = "盈利增长率 (同归母净利润增长率)"
@@ -176,12 +90,6 @@ class EarningsGrowthFactor(FactorBase):
         "适用于策略中语义需要明确表达盈利增长而非归母净利润增长的场景；"
         "局限性与归母净利润增长率因子一致。"
     )
-
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        factor = FactorRegistry.get("np_parent_growth")
-        if factor is None:
-            return pd.Series(dtype=float)
-        return factor.compute(symbol, end_date=end_date, **kwargs)
 
 
 __all__ = [

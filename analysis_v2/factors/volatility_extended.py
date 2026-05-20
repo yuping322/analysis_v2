@@ -11,14 +11,25 @@ import numpy as np
 import pandas as pd
 
 from ..core.config import WARMUP_MARGIN
-from ..core.utils import safe_divide
-from ..core.utils import trim_result as _trim_result
-from ..indicators.indicators import volatility
-from .base import FactorBase, FactorRegistry
+from ..core.utils import safe_divide, trim_result as _trim_result
+
+from analysis_v2.factor_batch._group_rolling import (
+    rolling_ewm_alpha,
+    rolling_mean,
+    rolling_std,
+    shift,
+)
+
+from .base import Factor, FactorRegistry
+from .compute_fallback_factor import (
+    PHASE1_ANCHOR_CLOSE,
+    PHASE1_OHLC,
+    ComputeFallbackFactor,
+)
 
 
 @FactorRegistry.register("atr_norm", aliases=["ATR_NORM"])
-class ATRNormFactor(FactorBase):
+class ATRNormFactor(Factor):
     name = "atr_norm"
     category = "volatility"
     description = "ATR标准化（ATR相对价格水平）"
@@ -35,29 +46,27 @@ class ATRNormFactor(FactorBase):
         "缺失处理：至少需要前14+1笔数据计算首个ATR值，不足时返回NaN；返回时截断至请求长度\n"
         "使用场景/局限：跨股票波动率横向比较（消除了价格尺度差异）；适用于止损设定、仓位管理；极端低价股因分母小可能导致值偏高"
     )
+    inputs = PHASE1_OHLC
+    params = {"window": 14}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-
-        from ..indicators import atr
-
-        atr_val = atr(df["high"], df["low"], df["close"], 14)
-        result = (
-            safe_divide(atr_val, df["close"])
-            .clip(lower=0, upper=1)
-            .replace([np.inf, -np.inf], np.nan)
-        )
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        high = ctx["high"]
+        low = ctx["low"]
+        close = ctx["close"]
+        grp = ctx.group_labels
+        prev_close = shift(close, grp, 1)
+        tr1 = high - low
+        tr2 = np.abs(high - prev_close)
+        tr3 = np.abs(low - prev_close)
+        tr = np.maximum(np.maximum(tr1, tr2), tr3)
+        atr_val = rolling_ewm_alpha(tr, grp, alpha=1.0 / 14, min_periods=14)
+        result = np.where(np.abs(close) > 1e-10, atr_val / close, np.nan)
+        result = np.clip(result, 0, 1)
+        return np.where(np.isfinite(result), result, np.nan)
 
 
 @FactorRegistry.register("parkinson_vol_20", aliases=["PARKINSON_VOL_20"])
-class ParkinsonVol20Factor(FactorBase):
+class ParkinsonVol20Factor(Factor):
     name = "parkinson_vol_20"
     category = "volatility"
     description = "Parkinson波动率（基于高低价的高效波动率估计）"
@@ -74,26 +83,22 @@ class ParkinsonVol20Factor(FactorBase):
         "缺失处理：至少需要前20笔数据，不足时返回NaN；返回时截断至请求长度\n"
         "使用场景/局限：比收盘价波动率更高效，适用于包含日内极值信息的波动率估计；在趋势市中可能低估真实波动（因忽略跳空）"
     )
+    inputs = PHASE1_OHLC
+    params = {"window": 20}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-
-        hl_ratio = safe_divide(df["high"], df["low"]).clip(lower=1e-10)
+    def evaluate(self, ctx):
+        high = ctx["high"]
+        low = ctx["low"]
+        grp = ctx.group_labels
+        hl_ratio = np.where(np.abs(low) > 1e-10, high / low, np.nan)
+        hl_ratio = np.clip(hl_ratio, 1e-10, None)
         log_hl = np.log(hl_ratio) ** 2
-        result = np.sqrt(log_hl.rolling(window=20).mean() / (4 * np.log(2))) * np.sqrt(
-            252
-        )
-        return _trim_result(result, count)
+        mean_log_hl = rolling_mean(log_hl, grp, 20)
+        return np.sqrt(mean_log_hl / (4 * np.log(2))) * np.sqrt(252)
 
 
 @FactorRegistry.register("garman_klass_vol_20", aliases=["GARMAN_KLASS_VOL_20"])
-class GarmanKlassVol20Factor(FactorBase):
+class GarmanKlassVol20Factor(Factor):
     name = "garman_klass_vol_20"
     category = "volatility"
     description = "Garman-Klass波动率（基于OHLC的高效波动率估计）"
@@ -111,29 +116,29 @@ class GarmanKlassVol20Factor(FactorBase):
         "缺失处理：至少需要前20笔数据，不足时返回NaN；滚动均值取max(0, ·)避免负方差；返回时截断至请求长度\n"
         "使用场景/局限：最有效的OHLC波动率估计量之一，适用于量化研究中的波动率建模；在开盘跳空较大时仍有偏差"
     )
+    inputs = PHASE1_OHLC
+    params = {"window": 20}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-
-        hl_ratio = safe_divide(df["high"], df["low"]).clip(lower=1e-10)
-        co_ratio = safe_divide(df["close"], df["open"]).clip(lower=1e-10)
+    def evaluate(self, ctx):
+        high = ctx["high"]
+        low = ctx["low"]
+        close = ctx["close"]
+        open_ = ctx["open"]
+        grp = ctx.group_labels
+        hl_ratio = np.where(np.abs(low) > 1e-10, high / low, np.nan)
+        hl_ratio = np.clip(hl_ratio, 1e-10, None)
+        co_ratio = np.where(np.abs(open_) > 1e-10, close / open_, np.nan)
+        co_ratio = np.clip(co_ratio, 1e-10, None)
         log_hl = np.log(hl_ratio) ** 2
         log_co = np.log(co_ratio) ** 2
         gk = 0.5 * log_hl - (2 * np.log(2) - 1) * log_co
-        gk_mean = gk.rolling(window=20).mean()
+        gk_mean = rolling_mean(gk, grp, 20)
         gk_mean = np.maximum(gk_mean, 0)
-        result = np.sqrt(gk_mean) * np.sqrt(252)
-        return _trim_result(result, count)
+        return np.sqrt(gk_mean) * np.sqrt(252)
 
 
 @FactorRegistry.register("downside_risk", aliases=["DOWNSIDE_RISK"])
-class DownsideRiskFactor(FactorBase):
+class DownsideRiskFactor(Factor):
     name = "downside_risk"
     category = "volatility"
     description = "下行风险（仅计算负收益的标准差）"
@@ -150,35 +155,23 @@ class DownsideRiskFactor(FactorBase):
         "缺失处理：窗口内负收益样本数<2时返回0；至少需要前20笔数据；返回时截断至请求长度\n"
         "使用场景/局限：风险预算、下行风险规避策略、Sortino比率计算组件；窗口较短时估计不稳定，建议结合较长周期使用"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
+    params = {"window": 20}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-
-        returns = safe_divide(df["close"], df["close"].shift(1))
-        with np.errstate(divide="ignore", invalid="ignore"):
-            log_returns = np.log(returns)
-        returns = pd.Series(log_returns, index=df.index)
-
-        def _downside_std(x):
-            negative = x[x < 0]
-            if len(negative) < 2:
-                return 0.0
-            return negative.std()
-
-        result = returns.rolling(window=20).apply(_downside_std, raw=False) * np.sqrt(
-            252
-        )
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        close = ctx["close"]
+        grp = ctx.group_labels
+        prev_close = shift(close, grp, 1)
+        ratio = np.where(np.abs(prev_close) > 1e-10, close / prev_close, np.nan)
+        ratio = np.clip(ratio, 1e-10, 1e10)
+        log_ret = np.log(ratio)
+        neg_ret = np.where(log_ret < 0, log_ret, np.nan)
+        std_neg = rolling_std(neg_ret, grp, 20, min_periods=2)
+        return np.where(np.isnan(std_neg), 0.0, std_neg) * np.sqrt(252)
 
 
 @FactorRegistry.register("var_95_20", aliases=["VAR_95_20"])
-class VaR95_20Factor(FactorBase):
+class VaR95_20Factor(ComputeFallbackFactor):
     name = "var_95_20"
     category = "volatility"
     description = "20日95% VaR（在险价值）"
@@ -194,6 +187,8 @@ class VaR95_20Factor(FactorBase):
         "缺失处理：窗口内有效值<2或唯一值≤1时返回NaN；需满20个min_periods才计算；返回时截断至请求长度\n"
         "使用场景/局限：风险限额设定、组合风险监控；历史模拟法假设历史分布可重复，极端行情下VaR可能低估尾部风险"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
+    params = {"window": 20, "confidence": 0.95}
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -224,7 +219,7 @@ class VaR95_20Factor(FactorBase):
 
 
 @FactorRegistry.register("volatility_20", aliases=["VOLATILITY_20"])
-class Volatility20Factor(FactorBase):
+class Volatility20Factor(Factor):
     name = "volatility_20"
     category = "volatility"
     description = "20日年化波动率"
@@ -241,21 +236,18 @@ class Volatility20Factor(FactorBase):
         "缺失处理：至少需要前20笔数据计算首个有效值，不足时返回NaN；返回时截断至请求长度\n"
         "使用场景/局限：短期波动率度量，用于风险评价、波动率择时；窗口较短，对突发事件反应灵敏但噪音较大"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
+    params = {"window": 20}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        result = volatility(df["close"], window=20, annualize=True)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        close = ctx["close"]
+        grp = ctx.group_labels
+        log_ret = np.log(close / shift(close, grp, 1))
+        return rolling_std(log_ret, grp, 20) * np.sqrt(252)
 
 
 @FactorRegistry.register("volatility_60", aliases=["VOLATILITY_60"])
-class Volatility60Factor(FactorBase):
+class Volatility60Factor(Factor):
     name = "volatility_60"
     category = "volatility"
     description = "60日年化波动率"
@@ -272,21 +264,18 @@ class Volatility60Factor(FactorBase):
         "缺失处理：至少需要前60笔数据计算首个有效值，不足时返回NaN；返回时截断至请求长度\n"
         "使用场景/局限：中期波动率度量，用于组合风险预算、波动率趋势判断；相比20日更平滑，但滞后性更大"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
+    params = {"window": 60}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        result = volatility(df["close"], window=60, annualize=True)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        close = ctx["close"]
+        grp = ctx.group_labels
+        log_ret = np.log(close / shift(close, grp, 1))
+        return rolling_std(log_ret, grp, 60) * np.sqrt(252)
 
 
 @FactorRegistry.register("volatility_120", aliases=["VOLATILITY_120"])
-class Volatility120Factor(FactorBase):
+class Volatility120Factor(Factor):
     name = "volatility_120"
     category = "volatility"
     description = "120日年化波动率"
@@ -303,21 +292,18 @@ class Volatility120Factor(FactorBase):
         "缺失处理：至少需要前120笔数据计算首个有效值，不足时返回NaN；返回时截断至请求长度\n"
         "使用场景/局限：中长期波动率度量，用于大类资产配置、波动率长期趋势研判；对短期突变反应迟钝"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
+    params = {"window": 120}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        result = volatility(df["close"], window=120, annualize=True)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        close = ctx["close"]
+        grp = ctx.group_labels
+        log_ret = np.log(close / shift(close, grp, 1))
+        return rolling_std(log_ret, grp, 120) * np.sqrt(252)
 
 
 @FactorRegistry.register("volatility_250", aliases=["VOLATILITY_250"])
-class Volatility250Factor(FactorBase):
+class Volatility250Factor(Factor):
     name = "volatility_250"
     category = "volatility"
     description = "250日年化波动率"
@@ -334,27 +320,11 @@ class Volatility250Factor(FactorBase):
         "缺失处理：至少需要前250笔数据计算首个有效值，不足时返回NaN；返回时截断至请求长度\n"
         "使用场景/局限：长期波动率度量，用于因子风险模型、长期资本成本估算、衍生品定价参考；对近期波动变化最不敏感"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
+    params = {"window": 250}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        result = volatility(df["close"], window=250, annualize=True)
-        return _trim_result(result, count)
-
-
-__all__ = [
-    "ATRNormFactor",
-    "DownsideRiskFactor",
-    "GarmanKlassVol20Factor",
-    "ParkinsonVol20Factor",
-    "VaR95_20Factor",
-    "Volatility20Factor",
-    "Volatility60Factor",
-    "Volatility120Factor",
-    "Volatility250Factor",
-]
+    def evaluate(self, ctx):
+        close = ctx["close"]
+        grp = ctx.group_labels
+        log_ret = np.log(close / shift(close, grp, 1))
+        return rolling_std(log_ret, grp, 250) * np.sqrt(252)

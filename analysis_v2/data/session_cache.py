@@ -786,8 +786,8 @@ class SessionDataSource:
             if cached.empty:
                 return cached
             df = cached
-            if end_date:
-                df = df[df.index <= pd.Timestamp(end_date)]
+            effective_end = pd.Timestamp(end_date) if end_date else pd.Timestamp(self._end_date)
+            df = df[df.index <= effective_end]
             if count is not None:
                 if len(df) < count:
                     return self._ds.get_stock_daily(

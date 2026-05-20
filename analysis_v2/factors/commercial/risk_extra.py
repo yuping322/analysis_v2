@@ -8,7 +8,11 @@ import numpy as np
 import pandas as pd
 
 from analysis_v2.core.utils import safe_divide
-from analysis_v2.factors.base import FactorBase, FactorRegistry
+from analysis_v2.factors.base import FactorRegistry
+from analysis_v2.factors.compute_fallback_factor import (
+    ComputeFallbackFactor,
+    PHASE1_ANCHOR_CLOSE,
+)
 
 
 def _get_market_returns(data_source, market_index_symbol, end_date, count=500):
@@ -29,11 +33,12 @@ def _get_market_returns(data_source, market_index_symbol, end_date, count=500):
 
 
 @FactorRegistry.register("raw_beta", aliases=["RAW_BETA"])
-class RawBetaFactor(FactorBase):
+class RawBetaFactor(ComputeFallbackFactor):
     """原始贝塔 — 简单OLS回归, 不做EWM衰减, window=252"""
 
     name = "raw_beta"
     category = "risk_factors"
+    inputs = PHASE1_ANCHOR_CLOSE
     description = "原始贝塔: 252日简单OLS回归β (不EWM衰减)"
     market_index_symbol = "000300.SH"
     detail = {
@@ -66,11 +71,12 @@ class RawBetaFactor(FactorBase):
 
 
 @FactorRegistry.register("relative_strength", aliases=["RELATIVE_STRENGTH"])
-class RelativeStrengthFactor(FactorBase):
+class RelativeStrengthFactor(ComputeFallbackFactor):
     """相对强度 — 个股累计收益 / 市场累计收益"""
 
     name = "relative_strength"
     category = "momentum"
+    inputs = PHASE1_ANCHOR_CLOSE
     description = "相对强度: 个股累计收益 / 市场累计收益 (20日)"
     market_index_symbol = "000300.SH"
     detail = {
@@ -101,11 +107,12 @@ class RelativeStrengthFactor(FactorBase):
 
 
 @FactorRegistry.register("maximum_margin", aliases=["MAXIMUM_MARGIN"])
-class MaximumMarginFactor(FactorBase):
+class MaximumMarginFactor(ComputeFallbackFactor):
     """最大涨幅 — 20日内最大单日涨幅"""
 
     name = "maximum_margin"
     category = "risk_factors"
+    inputs = PHASE1_ANCHOR_CLOSE
     description = "最大涨幅: 20日滚动最大单日收益率"
     detail = {
         "数据来源": "个股日收益率: get_stock_daily(close).pct_change()",

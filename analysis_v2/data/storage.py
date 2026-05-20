@@ -234,11 +234,8 @@ class StorageDataSource(AbstractDataSource):
             df = df.sort_values(["symbol", "date"])
 
             if count:
-                indices = df.groupby("symbol", sort=False).apply(
-                    lambda g: g.tail(min(count, len(g))).index
-                )
-                flat_idx = [idx for sub in indices for idx in (sub if hasattr(sub, '__iter__') else [sub])]
-                df = df.loc[flat_idx].reset_index(drop=True)
+                last_idx = df.groupby("symbol", sort=False).tail(count).index
+                df = df.loc[last_idx].reset_index(drop=True)
 
             results: dict[str, pd.DataFrame] = {}
             for sym in symbols:

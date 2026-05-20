@@ -21,81 +21,85 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from ..core.config import WARMUP_MARGIN
-from ..core.utils import trim_result as _trim_result
-from .base import FactorBase, FactorRegistry
+from .base import Factor, FactorRegistry
+from ..factor_batch._group_rolling import (
+    rolling_mean,
+    rolling_std,
+    rolling_sum,
+    rolling_ewm,
+    shift,
+)
 
 
 @FactorRegistry.register("ar", aliases=["AR", "ar_indicator"])
-class ARFactor(FactorBase):
+class ARFactor(Factor):
     name = "ar"
     category = "sentiment"
     description = "人气指标 = N日内(最高价-开市价)之和 / N日内(开市价-最低价)之和 * 100"
     detail = (
         "数据来源：OHLCV 日线行情(前复权)\n"
-        "构造/计算方法：\n1. AR = Σ(High - Open) / Σ(Open - Low) × 100（26日）\n2. BR = Σ(High - Close₋₁) / Σ(Close₋₁ - Low) × 100（26日）\n注：AR反映开盘价与最高最低的关系，BR反映昨日收盘与今日高低的关系\n"
+        "构造/计算方法：\n1. AR = Sum(High - Open) / Sum(Open - Low) x 100（26日）\n2. BR = Sum(High - Close_{-1}) / Sum(Close_{-1} - Low) x 100（26日）\n注：AR反映开盘价与最高最低的关系，BR反映昨日收盘与今日高低的关系\n"
         "经济含义：以开盘价为基准衡量多空双方力量对比\n"
         "符号处理/解读：AR>100 多方占优，AR<100 空方占优；AR>150 为超买，AR<60 为超卖\n"
         "缺失处理：行情缺失返回空 Series；通过 count+50 预留 warmup 窗口\n"
         "使用场景/局限：适用于震荡行情，单边趋势中参考价值下降；分母最小0.0001避免除零"
     )
+    inputs = {
+        "open": ("ohlcv", "open", "qfq"),
+        "high": ("ohlcv", "high", "qfq"),
+        "low": ("ohlcv", "low", "qfq"),
+    }
+    params = {"window": 26}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        window = 26
-        ho = df["high"] - df["open"]
-        ol = np.maximum(df["open"] - df["low"], 0.0001)
-        result = ho.rolling(window=window).sum() / ol.rolling(window=window).sum() * 100
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        w = 26
+        ho = ctx["high"] - ctx["open"]
+        ol = np.maximum(ctx["open"] - ctx["low"], 0.0001)
+        ho_sum = rolling_sum(ho, ctx.group_labels, w).values
+        ol_sum = rolling_sum(ol, ctx.group_labels, w).values
+        return (ho_sum / ol_sum * 100).astype(np.float32)
 
 
 @FactorRegistry.register("a_arbr", aliases=["ARBR"])
-class ARBRFactor(FactorBase):
+class ARBRFactor(Factor):
     name = "a_arbr"
     category = "sentiment"
     description = "ARBR = AR - BR"
     detail = (
         "数据来源：OHLCV 日线行情(前复权)\n"
-        "构造/计算方法：\n1. AR = Σ(High - Open) / Σ(Open - Low) × 100（26日）\n2. BR = Σ(High - Close₋₁) / Σ(Close₋₁ - Low) × 100（26日）\n3. ARBR = AR - BR\n注：AR反映开盘价与最高最低的关系，BR反映昨日收盘与今日高低的关系\n"
+        "构造/计算方法：\n1. AR = Sum(High - Open) / Sum(Open - Low) x 100（26日）\n2. BR = Sum(High - Close_{-1}) / Sum(Close_{-1} - Low) x 100（26日）\n3. ARBR = AR - BR\n注：AR反映开盘价与最高最低的关系，BR反映昨日收盘与今日高低的关系\n"
         "经济含义：AR衡量多方气势(以开盘价为锚)，BR衡量市场主动买入意愿(以昨收为锚)；差值反映情绪偏差\n"
         "符号处理/解读：AR-BR为正表示多方力量强于市场人气延续；为负表示人气不足\n"
         "缺失处理：行情缺失返回空 Series\n"
         "使用场景/局限：AR与BR结合使用可识别情绪背离；计算依赖前收盘价，上市首日数据不可用"
     )
+    inputs = {
+        "open": ("ohlcv", "open", "qfq"),
+        "high": ("ohlcv", "high", "qfq"),
+        "low": ("ohlcv", "low", "qfq"),
+        "close": ("ohlcv", "close", "qfq"),
+    }
+    params = {"window": 26}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        window = 26
-        ho = df["high"] - df["open"]
-        ol = np.maximum(df["open"] - df["low"], 0.0001)
-        ar = ho.rolling(window=window).sum() / ol.rolling(window=window).sum() * 100
-        prev_close = df["close"].shift(1)
-        hc = np.maximum(df["high"] - prev_close, 0)
-        cl = np.maximum(prev_close - df["low"], 0)
-        cl_safe = cl.replace(0, 1e-12)
-        br = (
-            hc.rolling(window=window).sum() / cl_safe.rolling(window=window).sum() * 100
-        )
-        result = ar - br
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        w = 26
+        # AR
+        ho = ctx["high"] - ctx["open"]
+        ol = np.maximum(ctx["open"] - ctx["low"], 0.0001)
+        ar = rolling_sum(ho, ctx.group_labels, w).values / rolling_sum(ol, ctx.group_labels, w).values * 100
+        # BR
+        prev_close = shift(ctx["close"], ctx.group_labels, 1).values
+        hc = np.maximum(ctx["high"] - prev_close, 0)
+        cl = np.maximum(prev_close - ctx["low"], 0)
+        cl_safe = np.where(cl < 1e-12, 1e-12, cl)
+        br = rolling_sum(hc, ctx.group_labels, w).values / rolling_sum(cl_safe, ctx.group_labels, w).values * 100
+        return (ar - br).astype(np.float32)
 
 
 @FactorRegistry.register(
     "average_turnover_120d", aliases=["AVERAGE_TURNOVER_120D", "avg_turnover_120d"]
 )
-class AverageTurnover120dFactor(FactorBase):
+class AverageTurnover120dFactor(Factor):
     name = "average_turnover_120d"
     category = "sentiment"
     description = "120日平均换手率"
@@ -107,25 +111,17 @@ class AverageTurnover120dFactor(FactorBase):
         "缺失处理：缺少 turnover_rate 列时返回空 Series；窗口初期返回 NaN\n"
         "使用场景/局限：长期平均对短期活跃度变化不敏感；适合作为风格因子或风险因子使用"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq"), "turnover_rate": ("ohlcv", "turnover_rate", "qfq")}
+    params = {"window": 120}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        if "turnover_rate" not in df.columns:
-            return pd.Series(dtype=float)
-        result = df["turnover_rate"].rolling(window=120).mean()
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        return rolling_mean(ctx["turnover_rate"], ctx.group_labels, 120).values.astype(np.float32)
 
 
 @FactorRegistry.register(
     "average_turnover_20d", aliases=["AVERAGE_TURNOVER_20D", "avg_turnover_20d"]
 )
-class AverageTurnover20dFactor(FactorBase):
+class AverageTurnover20dFactor(Factor):
     name = "average_turnover_20d"
     category = "sentiment"
     description = "20日平均换手率"
@@ -137,59 +133,17 @@ class AverageTurnover20dFactor(FactorBase):
         "缺失处理：缺少 turnover_rate 列时返回空 Series；窗口初期返回 NaN\n"
         "使用场景/局限：短期指标对事件驱动型放量敏感，可用于捕捉短期热度变化"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq"), "turnover_rate": ("ohlcv", "turnover_rate", "qfq")}
+    params = {"window": 20}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        if "turnover_rate" not in df.columns:
-            return pd.Series(dtype=float)
-        result = df["turnover_rate"].rolling(window=20).mean()
-        return _trim_result(result, count)
-
-    def compute_batch(
-        self,
-        symbols: list[str],
-        end_date: str | None = None,
-        serial: bool = False,  # noqa: ARG002
-        use_process: bool = False,  # noqa: ARG002
-        **kwargs,
-    ) -> pd.DataFrame:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-
-        dfs = self.data_source.get_stock_daily(
-            symbols, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if not isinstance(dfs, dict):
-            return super().compute_batch(symbols, end_date=end_date, **kwargs)
-
-        pieces = []
-        for sym in symbols:
-            df = dfs.get(sym)
-            if df is None or df.empty or "turnover_rate" not in df.columns:
-                continue
-            pieces.append(df["turnover_rate"].rename(sym))
-
-        if not pieces:
-            return pd.DataFrame()
-
-        wide = pd.concat(pieces, axis=1)
-        result = wide.rolling(20).mean()
-
-        if count:
-            result = result.tail(count)
-        return result
+    def evaluate(self, ctx):
+        return rolling_mean(ctx["turnover_rate"], ctx.group_labels, 20).values.astype(np.float32)
 
 
 @FactorRegistry.register(
     "average_turnover_60d", aliases=["AVERAGE_TURNOVER_60D", "avg_turnover_60d"]
 )
-class AverageTurnover60dFactor(FactorBase):
+class AverageTurnover60dFactor(Factor):
     name = "average_turnover_60d"
     category = "sentiment"
     description = "60日平均换手率"
@@ -201,23 +155,15 @@ class AverageTurnover60dFactor(FactorBase):
         "缺失处理：缺少 turnover_rate 列时返回空 Series；窗口初期返回 NaN\n"
         "使用场景/局限：介于20日和120日之间，适合中期交易活跃度评估"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq"), "turnover_rate": ("ohlcv", "turnover_rate", "qfq")}
+    params = {"window": 60}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        if "turnover_rate" not in df.columns:
-            return pd.Series(dtype=float)
-        result = df["turnover_rate"].rolling(window=60).mean()
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        return rolling_mean(ctx["turnover_rate"], ctx.group_labels, 60).values.astype(np.float32)
 
 
 @FactorRegistry.register("br", aliases=["BR", "br_indicator"])
-class BRFactor(FactorBase):
+class BRFactor(Factor):
     name = "br"
     category = "sentiment"
     description = (
@@ -225,71 +171,32 @@ class BRFactor(FactorBase):
     )
     detail = (
         "数据来源：OHLCV 日线行情(前复权)\n"
-        "构造/计算方法：\n1. BR = Σ(High - Close₋₁) / Σ(Close₋₁ - Low) × 100（26日）\n注：BR反映昨日收盘与今日高低的关系\n"
+        "构造/计算方法：\n1. BR = Sum(High - Close_{-1}) / Sum(Close_{-1} - Low) x 100（26日）\n注：BR反映昨日收盘与今日高低的关系\n"
         "经济含义：以昨日收盘价为基准衡量市场主动买入意愿\n"
         "符号处理/解读：BR>100 买入意愿强，BR<100 买入意愿弱；BR>300 为超买，BR<50 为超卖\n"
         "缺失处理：行情缺失返回空 Series；分母最小值限1e-12避免除零\n"
         "使用场景/局限：与AR配合使用(ARBR)；依赖前收盘价，新股首个交易日不可用"
     )
+    inputs = {
+        "high": ("ohlcv", "high", "qfq"),
+        "low": ("ohlcv", "low", "qfq"),
+        "close": ("ohlcv", "close", "qfq"),
+    }
+    params = {"window": 26}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        window = 26
-        prev_close = df["close"].shift(1)
-        hc = np.maximum(df["high"] - prev_close, 0)
-        cl = np.maximum(prev_close - df["low"], 0)
-        cl_safe = cl.replace(0, 1e-12)
-        result = (
-            hc.rolling(window=window).sum() / cl_safe.rolling(window=window).sum() * 100
-        )
-        return _trim_result(result, count)
-
-
-# (已删除) share_turnover_20d 与 average_turnover_20d 完全重复，统一使用 average_turnover_20d
-# @FactorRegistry.register("share_turnover_20d", aliases=["SHARE_TURNOVER_20D"])
-# class ShareTurnover20dFactor(FactorBase):
-#     name = "share_turnover_20d"
-#     category = "sentiment"
-#     description = "20日股份换手率"
-#
-#     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-#         count = kwargs.get("count")
-#         fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-#         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
-#         if df.empty:
-#             return pd.Series(dtype=float)
-#         if 'turnover_rate' not in df.columns:
-#             return pd.Series(dtype=float)
-#         result = df['turnover_rate'].rolling(window=20).mean()
-#         return _trim_result(result, count)
-
-# (已删除) share_turnover_60d 与 average_turnover_60d 完全重复，统一使用 average_turnover_60d
-# @FactorRegistry.register("share_turnover_60d", aliases=["SHARE_TURNOVER_60D"])
-# class ShareTurnover60dFactor(FactorBase):
-#     name = "share_turnover_60d"
-#     category = "sentiment"
-#     description = "60日股份换手率"
-#
-#     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-#         count = kwargs.get("count")
-#         fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-#         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
-#         if df.empty:
-#             return pd.Series(dtype=float)
-#         if 'turnover_rate' not in df.columns:
-#             return pd.Series(dtype=float)
-#         result = df['turnover_rate'].rolling(window=60).mean()
-#         return _trim_result(result, count)
+    def evaluate(self, ctx):
+        w = 26
+        prev_close = shift(ctx["close"], ctx.group_labels, 1).values
+        hc = np.maximum(ctx["high"] - prev_close, 0)
+        cl = np.maximum(prev_close - ctx["low"], 0)
+        cl_safe = np.where(cl < 1e-12, 1e-12, cl)
+        hc_sum = rolling_sum(hc, ctx.group_labels, w).values
+        cl_sum = rolling_sum(cl_safe, ctx.group_labels, w).values
+        return (hc_sum / cl_sum * 100).astype(np.float32)
 
 
 @FactorRegistry.register("turnover_volatility", aliases=["TURNOVER_VOLATILITY"])
-class TurnoverVolatilityFactor(FactorBase):
+class TurnoverVolatilityFactor(Factor):
     name = "turnover_volatility"
     category = "sentiment"
     description = "换手率相对波动率 = 20个交易日个股换手率的标准差"
@@ -301,117 +208,102 @@ class TurnoverVolatilityFactor(FactorBase):
         "缺失处理：缺少 turnover_rate 列时返回空 Series；窗口初期返回 NaN\n"
         "使用场景/局限：可用于识别资金进出异常放量/缩量的时期；不反映换手率方向"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq"), "turnover_rate": ("ohlcv", "turnover_rate", "qfq")}
+    params = {"window": 20}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        if "turnover_rate" not in df.columns:
-            return pd.Series(dtype=float)
-        result = df["turnover_rate"].rolling(window=20).std()
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        return rolling_std(ctx["turnover_rate"], ctx.group_labels, 20).values.astype(np.float32)
 
 
 @FactorRegistry.register("psy", aliases=["PSY", "psy_indicator"])
-class PSYFactor(FactorBase):
+class PSYFactor(Factor):
     name = "psy"
     category = "sentiment"
     description = "心理线指标 = 12日内上涨的天数 / 12 * 100"
     detail = (
         "数据来源：OHLCV 日线行情(前复权)\n"
-        "构造/计算方法：\n1. 上涨日 = Closeₜ > Closeₜ₋₁\n2. PSY = 上涨日数 / 总日数 × 100（通常26日）\n"
+        "构造/计算方法：\n1. 上涨日 = Close_t > Close_{t-1}\n2. PSY = 上涨日数 / 总日数 x 100（通常26日）\n"
         "经济含义：反映市场投资者的心理倾向，衡量上涨天数占比\n"
         "符号处理/解读：PSY>75 为超买区域，PSY<25 为超卖区域；极端值预示反转\n"
         "缺失处理：行情缺失返回空 Series；窗口初期返回 NaN\n"
         "使用场景/局限：简单直观的情绪指标，适合与其他技术指标结合使用；周期可调整"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"window": 12}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        up_days = (df["close"] > df["close"].shift(1)).astype(int)
-        result = up_days.rolling(window=12).sum() / 12 * 100
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        w = 12
+        prev_close = shift(ctx["close"], ctx.group_labels, 1).values
+        up_days = (ctx["close"] > prev_close).astype(np.float32)
+        return (rolling_sum(up_days, ctx.group_labels, w).values / w * 100).astype(np.float32)
 
 
 @FactorRegistry.register("vr", aliases=["VR", "volume_ratio"])
-class VRFactor(FactorBase):
+class VRFactor(Factor):
     name = "vr"
     category = "sentiment"
     description = "成交量比率"
     detail = (
         "数据来源：OHLCV 日线行情(前复权)\n"
-        "构造/计算方法：(26日内上涨日成交量之和+0.5×平盘日成交量之和)/(26日内下跌日成交量之和+0.5×平盘日成交量之和)×100\n"
+        "构造/计算方法：(26日内上涨日成交量之和+0.5x平盘日成交量之和)/(26日内下跌日成交量之和+0.5x平盘日成交量之和)x100\n"
         "经济含义：以量能变化衡量市场热度，区分上涨放量与下跌放量\n"
         "符号处理/解读：VR>150 市场过热，VR<70 市场低迷；高位宜谨慎，低位可关注\n"
         "缺失处理：行情或成交量缺失返回空 Series；分母为零时返回 NaN\n"
         "使用场景/局限：适合中期趋势判断；平盘日成交量折半处理"
     )
+    inputs = {
+        "close": ("ohlcv", "close", "qfq"),
+        "volume": ("ohlcv", "volume", "qfq"),
+    }
+    params = {"window": 26}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        window = 26
-        prev_close = df["close"].shift(1)
-        avs = (df["close"] > prev_close).astype(int) * df["volume"]
-        bvs = (df["close"] < prev_close).astype(int) * df["volume"]
-        cvs = (df["close"] == prev_close).astype(int) * df["volume"]
-        numerator = (
-            avs.rolling(window=window).sum() + 0.5 * cvs.rolling(window=window).sum()
-        )
-        denominator = (
-            bvs.rolling(window=window).sum() + 0.5 * cvs.rolling(window=window).sum()
-        )
-        result = (numerator / denominator.replace(0, np.nan)) * 100
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        w = 26
+        prev_close = shift(ctx["close"], ctx.group_labels, 1).values
+        vol = ctx["volume"]
+        c = ctx["close"]
+        avs = np.where(c > prev_close, vol, 0.0).astype(np.float64)
+        bvs = np.where(c < prev_close, vol, 0.0).astype(np.float64)
+        cvs = np.where(c == prev_close, vol, 0.0).astype(np.float64)
+        cvs_half = cvs * 0.5
+        num = rolling_sum(avs, ctx.group_labels, w).values + rolling_sum(cvs_half, ctx.group_labels, w).values
+        den = rolling_sum(bvs, ctx.group_labels, w).values + rolling_sum(cvs_half, ctx.group_labels, w).values
+        den_safe = np.where(den == 0, np.nan, den)
+        return (num / den_safe * 100).astype(np.float32)
 
 
 @FactorRegistry.register("wvad", aliases=["WVAD"])
-class WVADFactor(FactorBase):
+class WVADFactor(Factor):
     name = "wvad"
     category = "sentiment"
     description = "威廉变异离散量"
     detail = (
         "数据来源：OHLCV 日线行情(前复权)\n"
-        "构造/计算方法：(收盘价-开盘价)/(最高价-最低价)×成交量，6日滚动求和\n"
+        "构造/计算方法：(收盘价-开盘价)/(最高价-最低价)x成交量，6日滚动求和\n"
         "经济含义：将收盘价在当日区间的位置与成交量结合，衡量资金累积/派发\n"
         "符号处理/解读：正值=资金累积(收盘偏高价)，负值=资金派发(收盘偏低价)\n"
         "缺失处理：行情缺失返回空 Series；最高-最低为零时返回 NaN\n"
         "使用场景/局限：综合价格与成交量的离散指标；需避免极低波动日导致的异常值"
     )
+    inputs = {
+        "open": ("ohlcv", "open", "qfq"),
+        "high": ("ohlcv", "high", "qfq"),
+        "low": ("ohlcv", "low", "qfq"),
+        "close": ("ohlcv", "close", "qfq"),
+        "volume": ("ohlcv", "volume", "qfq"),
+    }
+    params = {"window": 6}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        window = 6
-        hl = df["high"] - df["low"]
-        hl_safe = hl.replace(0, np.nan)
-        co_vol = (df["close"] - df["open"]) / hl_safe * df["volume"]
-        result = co_vol.rolling(window=window).sum()
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        w = 6
+        hl = ctx["high"] - ctx["low"]
+        hl_safe = np.where(hl == 0, np.nan, hl)
+        co_vol = (ctx["close"] - ctx["open"]) / hl_safe * ctx["volume"]
+        return rolling_sum(co_vol, ctx.group_labels, w).values.astype(np.float32)
 
 
 @FactorRegistry.register("mawvad", aliases=["MAWVAD"])
-class MAWVADFactor(FactorBase):
+class MAWVADFactor(Factor):
     name = "mawvad"
     category = "sentiment"
     description = "因子WVAD的6日均值"
@@ -423,26 +315,26 @@ class MAWVADFactor(FactorBase):
         "缺失处理：行情缺失返回空 Series\n"
         "使用场景/局限：双平滑导致信号滞后；适合识别中期资金流向趋势而非短期拐点"
     )
+    inputs = {
+        "open": ("ohlcv", "open", "qfq"),
+        "high": ("ohlcv", "high", "qfq"),
+        "low": ("ohlcv", "low", "qfq"),
+        "close": ("ohlcv", "close", "qfq"),
+        "volume": ("ohlcv", "volume", "qfq"),
+    }
+    params = {"window": 6}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        window = 6
-        hl = df["high"] - df["low"]
-        hl_safe = hl.replace(0, np.nan)
-        co_vol = (df["close"] - df["open"]) / hl_safe * df["volume"]
-        wvad = co_vol.rolling(window=window).sum()
-        result = wvad.rolling(window=6).mean()
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        w = 6
+        hl = ctx["high"] - ctx["low"]
+        hl_safe = np.where(hl == 0, np.nan, hl)
+        co_vol = (ctx["close"] - ctx["open"]) / hl_safe * ctx["volume"]
+        wvad = rolling_sum(co_vol, ctx.group_labels, w).values
+        return rolling_mean(wvad, ctx.group_labels, w).values.astype(np.float32)
 
 
 @FactorRegistry.register("vdiff", aliases=["VDIFF"])
-class VDIFFFactor(FactorBase):
+class VDIFFFactor(Factor):
     name = "vdiff"
     category = "sentiment"
     description = "VMACD中间变量(成交量快慢线差值)"
@@ -454,23 +346,17 @@ class VDIFFFactor(FactorBase):
         "缺失处理：行情或成交量缺失返回空 Series\n"
         "使用场景/局限：VMACD的中间变量，通常与VDEA、VMACD配合使用；不宜单独作为交易信号"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq"), "volume": ("ohlcv", "volume", "qfq")}
+    params = {}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        vema12 = df["volume"].ewm(span=12, adjust=False).mean()
-        vema26 = df["volume"].ewm(span=26, adjust=False).mean()
-        result = vema12 - vema26
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        vema12 = rolling_ewm(ctx["volume"], ctx.group_labels, 12).values
+        vema26 = rolling_ewm(ctx["volume"], ctx.group_labels, 26).values
+        return (vema12 - vema26).astype(np.float32)
 
 
 @FactorRegistry.register("vdea", aliases=["VDEA"])
-class VDEAFactor(FactorBase):
+class VDEAFactor(Factor):
     name = "vdea"
     category = "sentiment"
     description = "VMACD中间变量(成交量信号线)"
@@ -482,24 +368,18 @@ class VDEAFactor(FactorBase):
         "缺失处理：行情或成交量缺失返回空 Series\n"
         "使用场景/局限：VMACD的中间变量，用于与VDIFF交叉判断成交量变化趋势"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq"), "volume": ("ohlcv", "volume", "qfq")}
+    params = {}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        vema12 = df["volume"].ewm(span=12, adjust=False).mean()
-        vema26 = df["volume"].ewm(span=26, adjust=False).mean()
+    def evaluate(self, ctx):
+        vema12 = rolling_ewm(ctx["volume"], ctx.group_labels, 12).values
+        vema26 = rolling_ewm(ctx["volume"], ctx.group_labels, 26).values
         vdiff = vema12 - vema26
-        result = vdiff.ewm(span=9, adjust=False).mean()
-        return _trim_result(result, count)
+        return rolling_ewm(vdiff, ctx.group_labels, 9).values.astype(np.float32)
 
 
 @FactorRegistry.register("vmacd", aliases=["VMACD"])
-class VMACDFactor(FactorBase):
+class VMACDFactor(Factor):
     name = "vmacd"
     category = "sentiment"
     description = "成交量指数平滑异同移动平均线(柱状线)"
@@ -511,21 +391,15 @@ class VMACDFactor(FactorBase):
         "缺失处理：行情或成交量缺失返回空 Series\n"
         "使用场景/局限：与价格MACD结合使用可判断量价配合情况；EMA参数固定(12,26,9)"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq"), "volume": ("ohlcv", "volume", "qfq")}
+    params = {}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        vema12 = df["volume"].ewm(span=12, adjust=False).mean()
-        vema26 = df["volume"].ewm(span=26, adjust=False).mean()
+    def evaluate(self, ctx):
+        vema12 = rolling_ewm(ctx["volume"], ctx.group_labels, 12).values
+        vema26 = rolling_ewm(ctx["volume"], ctx.group_labels, 26).values
         vdiff = vema12 - vema26
-        vdea = vdiff.ewm(span=9, adjust=False).mean()
-        result = vdiff - vdea
-        return _trim_result(result, count)
+        vdea = rolling_ewm(vdiff, ctx.group_labels, 9).values
+        return (vdiff - vdea).astype(np.float32)
 
 
 __all__ = [

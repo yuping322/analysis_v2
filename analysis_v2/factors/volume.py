@@ -3,12 +3,16 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from ..core.config import WARMUP_MARGIN
 from ..core.field_mapping import require_columns
-from ..core.utils import safe_divide
-from ..core.utils import trim_result as _trim_result
-from ..indicators import ema, ma
-from .base import FactorBase, FactorRegistry
+from ..indicators import ma
+from ..factor_batch._group_rolling import (
+    pct_change,
+    rolling_ewm,
+    rolling_mean,
+    rolling_std,
+)
+from .base import Factor, FactorRegistry
+from .compute_fallback_factor import PHASE1_CLOSE_VOL, ComputeFallbackFactor
 
 
 def _get_money_series(df, data_source, symbol, end_date, kwargs):
@@ -18,7 +22,7 @@ def _get_money_series(df, data_source, symbol, end_date, kwargs):
 
 
 @FactorRegistry.register("vol_5", aliases=["VOL5", "vol5"])
-class VOL5Factor(FactorBase):
+class VOL5Factor(Factor):
     name = "vol_5"
     category = "technical"
     description = "5日成交量均值"
@@ -34,22 +38,17 @@ class VOL5Factor(FactorBase):
         "缺失处理：缺失时返回空 float Series\n"
         "使用场景/局限：短期趋势判断，与价格结合判断量价关系；仅反映成交量大小，不反映方向性\n"
     )
+    inputs = PHASE1_CLOSE_VOL
+    params = {"window": 5}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
-        result = ma(series, 5)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        return rolling_mean(
+            ctx["volume"], ctx.group_labels, self.params["window"]
+        ).values
 
 
 @FactorRegistry.register("vol_10", aliases=["VOL10", "vol10"])
-class VOL10Factor(FactorBase):
+class VOL10Factor(Factor):
     name = "vol_10"
     category = "technical"
     description = "10日成交量均值"
@@ -65,22 +64,17 @@ class VOL10Factor(FactorBase):
         "缺失处理：缺失时返回空 float Series\n"
         "使用场景/局限：中期趋势判断，与价格结合判断量价关系；仅反映成交量大小，不反映方向性\n"
     )
+    inputs = PHASE1_CLOSE_VOL
+    params = {"window": 10}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
-        result = ma(series, 10)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        return rolling_mean(
+            ctx["volume"], ctx.group_labels, self.params["window"]
+        ).values
 
 
 @FactorRegistry.register("vol_20", aliases=["VOL_MA20", "vol_ma20"])
-class VOL20Factor(FactorBase):
+class VOL20Factor(Factor):
     name = "vol_20"
     category = "technical"
     description = "20日成交量均值"
@@ -96,22 +90,17 @@ class VOL20Factor(FactorBase):
         "缺失处理：缺失时返回空 float Series\n"
         "使用场景/局限：中长期趋势判断，与价格结合判断量价关系；仅反映成交量大小，不反映方向性\n"
     )
+    inputs = PHASE1_CLOSE_VOL
+    params = {"window": 20}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
-        result = ma(series, 20)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        return rolling_mean(
+            ctx["volume"], ctx.group_labels, self.params["window"]
+        ).values
 
 
 @FactorRegistry.register("vol_60", aliases=["VOL_MA60", "vol_ma60"])
-class VOL60Factor(FactorBase):
+class VOL60Factor(Factor):
     name = "vol_60"
     category = "technical"
     description = "60日成交量均值"
@@ -127,22 +116,17 @@ class VOL60Factor(FactorBase):
         "缺失处理：缺失时返回空 float Series\n"
         "使用场景/局限：长期趋势判断，与价格结合判断量价关系；仅反映成交量大小，不反映方向性\n"
     )
+    inputs = PHASE1_CLOSE_VOL
+    params = {"window": 60}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
-        result = ma(series, 60)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        return rolling_mean(
+            ctx["volume"], ctx.group_labels, self.params["window"]
+        ).values
 
 
 @FactorRegistry.register("vol_120", aliases=["VOL_MA120", "vol_ma120"])
-class VOL120Factor(FactorBase):
+class VOL120Factor(Factor):
     name = "vol_120"
     category = "technical"
     description = "120日成交量均值"
@@ -158,22 +142,17 @@ class VOL120Factor(FactorBase):
         "缺失处理：缺失时返回空 float Series\n"
         "使用场景/局限：长期趋势判断，与价格结合判断量价关系；仅反映成交量大小，不反映方向性\n"
     )
+    inputs = PHASE1_CLOSE_VOL
+    params = {"window": 120}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
-        result = ma(series, 120)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        return rolling_mean(
+            ctx["volume"], ctx.group_labels, self.params["window"]
+        ).values
 
 
 @FactorRegistry.register("vol_240", aliases=["VOL240", "vol240"])
-class VOL240Factor(FactorBase):
+class VOL240Factor(Factor):
     name = "vol_240"
     category = "technical"
     description = "240日成交量均值"
@@ -189,23 +168,17 @@ class VOL240Factor(FactorBase):
         "缺失处理：缺失时返回空 float Series\n"
         "使用场景/局限：超长期趋势判断，作为成交量基准线参考；与短期均线配合使用效果更佳\n"
     )
+    inputs = PHASE1_CLOSE_VOL
+    params = {"window": 240}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        # 需要额外获取240天数据用于warmup
-        fetch_count = max(count + 240, 490) if count else 490
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
-        result = ma(series, 240)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        return rolling_mean(
+            ctx["volume"], ctx.group_labels, self.params["window"]
+        ).values
 
 
 @FactorRegistry.register("davol_5", aliases=["DAVOL5", "davol5"])
-class DAVOL5Factor(FactorBase):
+class DAVOL5Factor(Factor):
     name = "davol_5"
     category = "technical"
     description = "5日成交量偏离度"
@@ -221,23 +194,19 @@ class DAVOL5Factor(FactorBase):
         "缺失处理：缺失时返回空 float Series\n"
         "使用场景/局限：识别成交量异常放量或缩量，辅助判断趋势转折；分母为零时以NaN处理\n"
     )
+    inputs = PHASE1_CLOSE_VOL
+    params = {"short_window": 5, "long_window": 120}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
-        vol_ma_long = ma(series, 120).replace(0, np.nan)
-        result = ma(series, 5) / vol_ma_long
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        vol = ctx["volume"]
+        vol_ma_short = rolling_mean(vol, ctx.group_labels, self.params["short_window"])
+        vol_ma_long = rolling_mean(vol, ctx.group_labels, self.params["long_window"])
+        long_safe = np.where(vol_ma_long.values != 0, vol_ma_long.values, np.nan)
+        return vol_ma_short.values / long_safe
 
 
 @FactorRegistry.register("davol_10", aliases=["DAVOL10", "davol10"])
-class DAVOL10Factor(FactorBase):
+class DAVOL10Factor(Factor):
     name = "davol_10"
     category = "technical"
     description = "10日成交量偏离度"
@@ -253,23 +222,19 @@ class DAVOL10Factor(FactorBase):
         "缺失处理：缺失时返回空 float Series\n"
         "使用场景/局限：识别成交量异常放量或缩量，辅助判断趋势转折；分母为零时以NaN处理\n"
     )
+    inputs = PHASE1_CLOSE_VOL
+    params = {"short_window": 10, "long_window": 120}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
-        vol_ma_long = ma(series, 120).replace(0, np.nan)
-        result = ma(series, 10) / vol_ma_long
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        vol = ctx["volume"]
+        vol_ma_short = rolling_mean(vol, ctx.group_labels, self.params["short_window"])
+        vol_ma_long = rolling_mean(vol, ctx.group_labels, self.params["long_window"])
+        long_safe = np.where(vol_ma_long.values != 0, vol_ma_long.values, np.nan)
+        return vol_ma_short.values / long_safe
 
 
 @FactorRegistry.register("davol_20", aliases=["DAVOL20", "davol20"])
-class DAVOL20Factor(FactorBase):
+class DAVOL20Factor(Factor):
     name = "davol_20"
     category = "technical"
     description = "20日成交量偏离度"
@@ -285,23 +250,19 @@ class DAVOL20Factor(FactorBase):
         "缺失处理：缺失时返回空 float Series\n"
         "使用场景/局限：识别成交量异常放量或缩量，辅助判断趋势转折；分母为零时以NaN处理\n"
     )
+    inputs = PHASE1_CLOSE_VOL
+    params = {"short_window": 20, "long_window": 120}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
-        vol_ma_long = ma(series, 120).replace(0, np.nan)
-        result = ma(series, 20) / vol_ma_long
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        vol = ctx["volume"]
+        vol_ma_short = rolling_mean(vol, ctx.group_labels, self.params["short_window"])
+        vol_ma_long = rolling_mean(vol, ctx.group_labels, self.params["long_window"])
+        long_safe = np.where(vol_ma_long.values != 0, vol_ma_long.values, np.nan)
+        return vol_ma_short.values / long_safe
 
 
 @FactorRegistry.register("a_vstd_10", aliases=["VSTD10", "vstd10", "vstd_10"])
-class VSTD10Factor(FactorBase):
+class VSTD10Factor(Factor):
     name = "a_vstd_10"
     category = "technical"
     description = "10日成交量标准差"
@@ -317,21 +278,17 @@ class VSTD10Factor(FactorBase):
         "缺失处理：缺失时返回空 float Series\n"
         "使用场景/局限：判断成交量稳定性，辅助识别突破或变盘信号；仅使用原始成交量，不涉及换手率\n"
     )
+    inputs = PHASE1_CLOSE_VOL
+    params = {"window": 10}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        result = df["volume"].rolling(window=10).std()
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        return rolling_std(
+            ctx["volume"], ctx.group_labels, self.params["window"]
+        ).values
 
 
 @FactorRegistry.register("a_vstd_20", aliases=["VSTD20", "vstd20", "vstd_20"])
-class VSTD20Factor(FactorBase):
+class VSTD20Factor(Factor):
     name = "a_vstd_20"
     category = "technical"
     description = "20日成交量标准差"
@@ -347,21 +304,17 @@ class VSTD20Factor(FactorBase):
         "缺失处理：缺失时返回空 float Series\n"
         "使用场景/局限：判断成交量稳定性，辅助识别突破或变盘信号；仅使用原始成交量，不涉及换手率\n"
     )
+    inputs = PHASE1_CLOSE_VOL
+    params = {"window": 20}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        result = df["volume"].rolling(window=20).std()
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        return rolling_std(
+            ctx["volume"], ctx.group_labels, self.params["window"]
+        ).values
 
 
 @FactorRegistry.register("a_vroc_6", aliases=["VROC6", "vroc6", "vroc_6"])
-class VROC6Factor(FactorBase):
+class VROC6Factor(Factor):
     name = "a_vroc_6"
     category = "technical"
     description = "6日成交量变动率"
@@ -377,22 +330,18 @@ class VROC6Factor(FactorBase):
         "缺失处理：缺失时返回空 float Series\n"
         "使用场景/局限：短期量能变化监测，捕捉突然放量/缩量信号；前值接近零时可能产生极端值\n"
     )
+    inputs = PHASE1_CLOSE_VOL
+    params = {"periods": 5}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+    def evaluate(self, ctx):
+        return (
+            pct_change(ctx["volume"], ctx.group_labels, self.params["periods"]).values
+            * 100
         )
-        if df.empty:
-            return pd.Series(dtype=float)
-        series6 = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
-        result = safe_divide(series6 - series6.shift(5), series6.shift(5)) * 100
-        return _trim_result(result, count)
 
 
 @FactorRegistry.register("vroc_12", aliases=["VROC12", "vroc12"])
-class VROC12Factor(FactorBase):
+class VROC12Factor(Factor):
     name = "vroc_12"
     category = "technical"
     description = "12日成交量变动率"
@@ -408,22 +357,18 @@ class VROC12Factor(FactorBase):
         "缺失处理：缺失时返回空 float Series\n"
         "使用场景/局限：中期量能变化监测，捕捉放量/缩量趋势；前值接近零时可能产生极端值\n"
     )
+    inputs = PHASE1_CLOSE_VOL
+    params = {"periods": 11}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+    def evaluate(self, ctx):
+        return (
+            pct_change(ctx["volume"], ctx.group_labels, self.params["periods"]).values
+            * 100
         )
-        if df.empty:
-            return pd.Series(dtype=float)
-        series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
-        result = safe_divide(series - series.shift(11), series.shift(11)) * 100
-        return _trim_result(result, count)
 
 
 @FactorRegistry.register("vema_5", aliases=["VEMA5", "vema5"])
-class VEMA5Factor(FactorBase):
+class VEMA5Factor(Factor):
     name = "vema_5"
     category = "technical"
     description = "5日成交量指数移动平均"
@@ -439,22 +384,15 @@ class VEMA5Factor(FactorBase):
         "缺失处理：缺失时返回空 float Series\n"
         "使用场景/局限：短期量能趋势判断，适合捕捉快速变化的量能信号；指数加权特性使滞后性较MA更小\n"
     )
+    inputs = PHASE1_CLOSE_VOL
+    params = {"span": 5}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
-        result = ema(series, 5)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        return rolling_ewm(ctx["volume"], ctx.group_labels, self.params["span"]).values
 
 
 @FactorRegistry.register("vema_10", aliases=["VEMA10", "vema10"])
-class VEMA10Factor(FactorBase):
+class VEMA10Factor(Factor):
     name = "vema_10"
     category = "technical"
     description = "10日成交量指数移动平均"
@@ -470,22 +408,15 @@ class VEMA10Factor(FactorBase):
         "缺失处理：缺失时返回空 float Series\n"
         "使用场景/局限：中期量能趋势判断，适合捕捉快速变化的量能信号；指数加权特性使滞后性较MA更小\n"
     )
+    inputs = PHASE1_CLOSE_VOL
+    params = {"span": 10}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
-        result = ema(series, 10)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        return rolling_ewm(ctx["volume"], ctx.group_labels, self.params["span"]).values
 
 
 @FactorRegistry.register("vema_12", aliases=["VEMA12", "vema12"])
-class VEMA12Factor(FactorBase):
+class VEMA12Factor(Factor):
     name = "vema_12"
     category = "technical"
     description = "12日成交量指数移动平均"
@@ -501,22 +432,15 @@ class VEMA12Factor(FactorBase):
         "缺失处理：缺失时返回空 float Series\n"
         "使用场景/局限：中期量能趋势判断，常用于与26日EMA配合计算量能指标（如VOSC）\n"
     )
+    inputs = PHASE1_CLOSE_VOL
+    params = {"span": 12}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
-        result = ema(series, 12)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        return rolling_ewm(ctx["volume"], ctx.group_labels, self.params["span"]).values
 
 
 @FactorRegistry.register("vema_26", aliases=["VEMA26", "vema26"])
-class VEMA26Factor(FactorBase):
+class VEMA26Factor(Factor):
     name = "vema_26"
     category = "technical"
     description = "26日成交量指数移动平均"
@@ -532,22 +456,15 @@ class VEMA26Factor(FactorBase):
         "缺失处理：缺失时返回空 float Series\n"
         "使用场景/局限：中长期量能趋势判断，常用于与12日EMA配合计算量能指标（如VOSC）\n"
     )
+    inputs = PHASE1_CLOSE_VOL
+    params = {"span": 26}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
-        result = ema(series, 26)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        return rolling_ewm(ctx["volume"], ctx.group_labels, self.params["span"]).values
 
 
 @FactorRegistry.register("vosc", aliases=["VOSC", "vosc"])
-class VOSCFactor(FactorBase):
+class VOSCFactor(Factor):
     name = "vosc"
     category = "technical"
     description = "成交量震荡指标"
@@ -563,25 +480,19 @@ class VOSCFactor(FactorBase):
         "缺失处理：缺失时返回空 float Series\n"
         "使用场景/局限：判断成交量趋势方向和强度，辅助识别量能拐点；分母为零时以NaN处理\n"
     )
+    inputs = PHASE1_CLOSE_VOL
+    params = {"short_span": 12, "long_span": 26}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        series = df["turnover_rate"] if "turnover_rate" in df.columns else df["volume"]
-        vema12 = ema(series, 12)
-        vema26 = ema(series, 26)
-        vema26_safe = vema26.replace(0, np.nan)
-        result = (vema12 - vema26) / vema26_safe * 100
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        vol = ctx["volume"]
+        vema12 = rolling_ewm(vol, ctx.group_labels, self.params["short_span"])
+        vema26 = rolling_ewm(vol, ctx.group_labels, self.params["long_span"])
+        vema26_safe = np.where(vema26.values != 0, vema26.values, np.nan)
+        return (vema12.values - vema26.values) / vema26_safe * 100
 
 
 @FactorRegistry.register("tvma_6", aliases=["TVMA6", "tvma6"])
-class TVMA6Factor(FactorBase):
+class TVMA6Factor(ComputeFallbackFactor):
     name = "tvma_6"
     category = "technical"
     description = "6日成交额均值"
@@ -599,22 +510,19 @@ class TVMA6Factor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
         df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+            symbol, end_date=end_date, count=250, adjust="qfq"
         )
         if df.empty:
             return pd.Series(dtype=float)
         money = _get_money_series(df, self.data_source, symbol, end_date, kwargs)
         if money.empty:
             return pd.Series(dtype=float)
-        result = ma(money, 6)
-        return _trim_result(result, count)
+        return ma(money, 6)
 
 
 @FactorRegistry.register("tvma_20", aliases=["TVMA20", "tvma20"])
-class TVMA20Factor(FactorBase):
+class TVMA20Factor(ComputeFallbackFactor):
     name = "tvma_20"
     category = "technical"
     description = "20日成交额均值"
@@ -632,22 +540,19 @@ class TVMA20Factor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
         df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+            symbol, end_date=end_date, count=250, adjust="qfq"
         )
         if df.empty:
             return pd.Series(dtype=float)
         money = _get_money_series(df, self.data_source, symbol, end_date, kwargs)
         if money.empty:
             return pd.Series(dtype=float)
-        result = ma(money, 20)
-        return _trim_result(result, count)
+        return ma(money, 20)
 
 
 @FactorRegistry.register("tvstd_6", aliases=["TVSTD6", "tvstd6"])
-class TVSTD6Factor(FactorBase):
+class TVSTD6Factor(ComputeFallbackFactor):
     name = "tvstd_6"
     category = "technical"
     description = "6日成交额标准差"
@@ -665,22 +570,19 @@ class TVSTD6Factor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
         df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+            symbol, end_date=end_date, count=250, adjust="qfq"
         )
         if df.empty:
             return pd.Series(dtype=float)
         money = _get_money_series(df, self.data_source, symbol, end_date, kwargs)
         if money.empty:
             return pd.Series(dtype=float)
-        result = money.rolling(window=6).std()
-        return _trim_result(result, count)
+        return money.rolling(window=6).std()
 
 
 @FactorRegistry.register("tvstd_20", aliases=["TVSTD20", "tvstd20"])
-class TVSTD20Factor(FactorBase):
+class TVSTD20Factor(ComputeFallbackFactor):
     name = "tvstd_20"
     category = "technical"
     description = "20日成交额标准差"
@@ -698,22 +600,19 @@ class TVSTD20Factor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
         df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+            symbol, end_date=end_date, count=250, adjust="qfq"
         )
         if df.empty:
             return pd.Series(dtype=float)
         money = _get_money_series(df, self.data_source, symbol, end_date, kwargs)
         if money.empty:
             return pd.Series(dtype=float)
-        result = money.rolling(window=20).std()
-        return _trim_result(result, count)
+        return money.rolling(window=20).std()
 
 
 @FactorRegistry.register("money_flow_20", aliases=["MONEYFLOW20", "moneyflow20"])
-class MoneyFlow20Factor(FactorBase):
+class MoneyFlow20Factor(ComputeFallbackFactor):
     name = "money_flow_20"
     category = "technical"
     description = "20日资金流均值"
@@ -731,15 +630,12 @@ class MoneyFlow20Factor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
         df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+            symbol, end_date=end_date, count=250, adjust="qfq"
         )
         if df.empty:
             return pd.Series(dtype=float)
         money = _get_money_series(df, self.data_source, symbol, end_date, kwargs)
         if money.empty:
             return pd.Series(dtype=float)
-        result = ma(money, 20)
-        return _trim_result(result, count)
+        return ma(money, 20)

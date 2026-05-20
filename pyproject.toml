@@ -101,6 +101,7 @@ ignore = ["COM812", "ISC001", "RUF001", "RUF002", "RUF003"]
 "analysis_v2/factors/price_position.py" = ["RUF012", "PD011", "E501", "PLR2004"]
 "analysis_v2/factors/money_flow.py" = ["RUF012", "PD011", "E501", "PLR2004"]
 "analysis_v2/factors/return_derived.py" = ["RUF012", "PD011", "E501", "PLR2004"]
+"analysis_v2/factor_batch/pipeline.py" = ["PLR0912", "PLR0915", "C901"]
 "analysis_v2/factor_batch/batch_engine.py" = [
     "BLE001",
     "C901",

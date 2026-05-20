@@ -255,75 +255,6 @@ def _batch_balance_value(column: str):
     return _batch
 
 
-def _batch_per_share_ttm(value_columns: list[str]):
-    """Factory: income col → _ttm → ÷ total_shares (needs income+balance)."""
-
-    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
-        def _extract(d):
-            inc, bal = d["income"], d["balance"]
-            for col in value_columns:
-                if col in inc.columns:
-                    v = _ttm(inc[col].astype(float))
-                    ts = _get_total_shares(inc, bal)
-                    if ts is None:
-                        return None
-                    common = v.index.intersection(ts.index)
-                    if len(common) == 0:
-                        return None
-                    return safe_divide(v.loc[common], ts.loc[common])
-            return None
-
-        return _batch_financial_factor(
-            symbols,
-            self.data_source,
-            ["income", "balance"],
-            _extract,
-            end_date,
-            kwargs.get("count"),
-        )
-
-    return _batch
-
-
-def _batch_cashflow_per_share_ttm(cashflow_columns: list[list[str]]):
-    """Factory: cashflow col (with fallbacks) → _ttm → ÷ total_shares."""
-
-    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
-        def _extract(d):
-            cf = d["cashflow"]
-            v = None
-            for cols in cashflow_columns:
-                for col in cols:
-                    if col in cf.columns:
-                        v = cf[col].astype(float)
-                        break
-                if v is not None:
-                    break
-            if v is None:
-                return None
-            v_ttm = _ttm(v)
-            ts = _get_total_shares(
-                d.get("income", pd.DataFrame()), d.get("balance", pd.DataFrame())
-            )
-            if ts is None:
-                return None
-            common = v_ttm.index.intersection(ts.index)
-            if len(common) == 0:
-                return None
-            return safe_divide(v_ttm.loc[common], ts.loc[common])
-
-        return _batch_financial_factor(
-            symbols,
-            self.data_source,
-            ["cashflow", "income", "balance"],
-            _extract,
-            end_date,
-            kwargs.get("count"),
-        )
-
-    return _batch
-
-
 _FIN_INCOME_EN_COLS = {
     "total_revenue",
     "operating_revenue",
@@ -613,6 +544,9 @@ class OperateNetIncomeFactor(FinancialCubePassthroughFactor):
         return series
 
 
+# TODO: PEG = PE / (np_parent_ttm growth * 100)，涉及跨数据源
+# (valuation pe_ratio + np_parent_company_owners_ttm factor)，
+# 暂无合适 Mixin，待后续迁移。
 @FactorRegistry.register("PEG", aliases=["市盈率相对盈利增长比率"])
 class PEGFactor(FactorBase):
     name = "PEG"
@@ -1023,7 +957,7 @@ class CashAndEquivalentsPerShareFactor(FinancialCubePassthroughPerShareDualFallb
 
 
 @FactorRegistry.register("cash_flow_to_price_ratio", aliases=["现金流市值比"])
-class CashFlowToPriceRatioFactor(FactorBase):
+class CashFlowToPriceRatioFactor(Factor):
     name = "cash_flow_to_price_ratio"
     category = "financial"
     description = "现金流市值比 = 1 / pcf_ratio(ttm)"
@@ -1035,25 +969,11 @@ class CashFlowToPriceRatioFactor(FactorBase):
         "缺失处理：PCF数据缺失时返回空序列\n"
         "使用场景/局限：用于现金流角度估值，比PE更难被操纵，但PCF数据可得性可能有限"
     )
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {"val": ("valuation", "pcf_ratio", "")}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        valuation = self.data_source.get_valuation(symbol, end_date=end_date)
-        if valuation.empty:
-            return pd.Series(dtype=float)
-
-        if "pcf_ratio" not in valuation.columns:
-            return pd.Series(dtype=float)
-
-        pcf = valuation["pcf_ratio"].astype(float)
-        series = safe_divide(1.0, pcf)
-
-        if end_date:
-            series = series[series.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            series = series.tail(count)
-
-        return series
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        val = np.asarray(ctx["val"], dtype=np.float64)
+        return np.where(val != 0, 1.0 / val, np.nan).astype(np.float32)
 
 
 @FactorRegistry.register("cashflow_per_share_ttm", aliases=["每股现金流量净额"])
@@ -1123,11 +1043,6 @@ class CashflowPerShareTTMFactor(FinancialCubeTTMPerShareDualFallbackFactor):
 
         return series
 
-    compute_batch = _batch_cashflow_per_share_ttm(
-        [["net_increase_cash"], ["operating_cash_flow"]]
-    )
-
-
 @FactorRegistry.register(
     "ebit",
     aliases=["ebit", "EBIT", "息税前利润"],
@@ -1160,6 +1075,8 @@ class EBITDAFactor(Factor):
 
 
 
+# TODO: EPS 涉及 finance_indicators → income eps → 手动计算三级回退，
+# 且 finance_indicators 不在财务立方体中，暂无合适 Mixin。
 @FactorRegistry.register("eps", aliases=["EPS", "每股收益"])
 class EPSFactor(FactorBase):
     name = "eps"
@@ -1276,9 +1193,6 @@ class EPSTTMFactor(FinancialCubeTTMPerShareDualFallbackFactor):
             series = series.tail(count)
 
         return series
-
-    compute_batch = _batch_per_share_ttm(["net_profit_parent", "net_profit"])
-
 
 @FactorRegistry.register("financial_assets", aliases=["金融资产"])
 class FinancialAssetsFactor(Factor):
@@ -1429,6 +1343,8 @@ class GrossIncomeRatioFactor(Factor):
 @FactorRegistry.register(
     "gross_profit_margin_pct", aliases=["gross_profit_margin_pct", "毛利率%"]
 )
+# TODO: 优先取 finance_indicators.gross_profit_margin，回退利润表手动计算，
+# finance_indicators 不在财务立方体中，暂无合适 Mixin。
 class GrossProfitMarginPctFactor(FactorBase):
     name = "gross_profit_margin_pct"
     category = "financial"
@@ -1925,6 +1841,7 @@ class NetFinanceCashFlowTTMFactor(FinancialCashflowCubeTTM):
     "short_term_predicted_earnings_growth",
     aliases=["短期预测盈利增长率", "short_term_eps_growth"],
 )
+# TODO: 依赖 analyst_forecast 数据源，不在财务立方体中，暂无合适 Mixin。
 class ShortTermPredictedEarningsGrowthFactor(FactorBase):
     name = "short_term_predicted_earnings_growth"
     category = "financial"
@@ -1985,6 +1902,7 @@ class ShortTermPredictedEarningsGrowthFactor(FactorBase):
     "long_term_predicted_earnings_growth",
     aliases=["长期预测盈利增长率", "long_term_eps_growth"],
 )
+# TODO: 依赖 analyst_forecast 数据源，不在财务立方体中，暂无合适 Mixin。
 class LongTermPredictedEarningsGrowthFactor(FactorBase):
     name = "long_term_predicted_earnings_growth"
     category = "financial"
@@ -2034,6 +1952,8 @@ class LongTermPredictedEarningsGrowthFactor(FactorBase):
     "predicted_earnings_to_price_ratio",
     aliases=["预测市盈率倒数", "forward_earnings_yield"],
 )
+# TODO: 依赖 analyst_forecast + close 价格数据，跨数据源组合，
+# 暂无合适 Mixin。
 class PredictedEarningsToPriceRatioFactor(FactorBase):
     name = "predicted_earnings_to_price_ratio"
     category = "financial"
@@ -2217,6 +2137,9 @@ class NetOperateCashflowGrowthRateFactor(Factor):
 @FactorRegistry.register(
     "net_profit_margin_pct", aliases=["net_profit_margin_pct", "净利率%"]
 )
+# TODO: 优先取 finance_indicators.net_profit_margin，回退利润表手动计算，
+# finance_indicators 不在财务立方体中。已有 NetProfitRatioFactor (FinancialCubePanelYieldFactor)
+# 作为 cube 路径替代，但计算口径不同（单季 vs 百分比），待统一。
 class NetProfitMarginPctFactor(FactorBase):
     name = "net_profit_margin_pct"
     category = "financial"
@@ -2669,9 +2592,6 @@ class OperatingProfitPerShareTTMFactor(FinancialIncomeCubeTTMPerShareFactor):
 
         return series
 
-    compute_batch = _batch_per_share_ttm(["operating_profit"])
-
-
 @FactorRegistry.register(
     "operating_profit_ttm",
     aliases=["operating_profit_ttm", "营业利润TTM"],
@@ -2818,9 +2738,6 @@ class OperatingRevenuePerShareTTMFactor(FinancialCubeTTMPerShareDualFallbackFact
             series = series.tail(count)
 
         return series
-
-    compute_batch = _batch_per_share_ttm(["operating_revenue", "total_revenue"])
-
 
 @FactorRegistry.register(
     "operating_revenue_ttm",
@@ -3056,6 +2973,9 @@ class ROAEBITTTMFactor(FinancialCubeTTMOverBalanceAvgFactor):
         )
 
 
+# TODO: 优先取 finance_indicators.roa，回退利润表+资产负债表手动计算年化单季 ROA，
+# finance_indicators 不在财务立方体中。已有 ROATTMFactor (FinancialCubeTTMOverBalanceAvgFactor)
+# 作为 cube 路径替代，但计算口径不同（年化单季 × 100 vs TTM），待统一。
 @FactorRegistry.register("roa_pct", aliases=["roa_percentage", "ROA%", "总资产收益率%"])
 class ROAPctFactor(FactorBase):
     name = "roa_pct"
@@ -3221,6 +3141,9 @@ class ROEFactor(Factor):
 
 
 
+# TODO: 优先取 finance_indicators.roe，回退利润表+资产负债表手动计算年化单季 ROE，
+# finance_indicators 不在财务立方体中。已有 ROEFactor 作为 cube 路径替代，
+# 但计算口径不同（年化单季 × 100 vs TTM），待统一。
 @FactorRegistry.register("roe_pct", aliases=["roe_percentage", "ROE%", "净资产收益率%"])
 class ROEPctFactor(FactorBase):
     name = "roe_pct"
@@ -3340,7 +3263,7 @@ class SaleExpenseTTMFactor(FinancialIncomeCubeTTM):
 
 
 @FactorRegistry.register("sales_to_price_ratio", aliases=["营收市值比"])
-class SalesToPriceRatioFactor(FactorBase):
+class SalesToPriceRatioFactor(Factor):
     name = "sales_to_price_ratio"
     category = "financial"
     description = "营收市值比 = 1 / ps_ratio(ttm)"
@@ -3352,25 +3275,11 @@ class SalesToPriceRatioFactor(FactorBase):
         "缺失处理：PS数据缺失时返回空序列\n"
         "使用场景/局限：用于营收角度估值，适合成长初期尚未盈利的公司"
     )
+    inputs: ClassVar[dict[str, tuple[str, str, str]]] = {"val": ("valuation", "ps_ratio", "")}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        valuation = self.data_source.get_valuation(symbol, end_date=end_date)
-        if valuation.empty:
-            return pd.Series(dtype=float)
-
-        if "ps_ratio" not in valuation.columns:
-            return pd.Series(dtype=float)
-
-        ps = valuation["ps_ratio"].astype(float)
-        series = safe_divide(1.0, ps)
-
-        if end_date:
-            series = series[series.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            series = series.tail(count)
-
-        return series
+    def evaluate(self, ctx: DataContext) -> np.ndarray:
+        val = np.asarray(ctx["val"], dtype=np.float64)
+        return np.where(val != 0, 1.0 / val, np.nan).astype(np.float32)
 
 
 # ============================================================================
@@ -3623,9 +3532,6 @@ class TotalOperatingRevenuePerShareTTMFactor(FinancialCubeTTMPerShareDualFallbac
             series = series.tail(count)
 
         return series
-
-    compute_batch = _batch_per_share_ttm(["total_revenue", "operating_revenue"])
-
 
 @FactorRegistry.register("total_operating_revenue_ttm", aliases=["营业总收入TTM"])
 class TotalOperatingRevenueTTMFactor(FinancialIncomeCubeTTM):

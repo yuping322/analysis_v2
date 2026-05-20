@@ -7,15 +7,13 @@
 
 from __future__ import annotations
 
-import pandas as pd
-
-from ..core.config import WARMUP_MARGIN
-from ..core.utils import trim_result as _trim_result
-from .base import FactorBase, FactorRegistry
+from ..factor_batch._group_rolling import rolling_mean, rolling_std
+from .base import Factor, FactorRegistry
+from .compute_fallback_factor import PHASE1_CLOSE_VOL
 
 
 @FactorRegistry.register("volume_zscore_20", aliases=["VOL_ZSCORE_20"])
-class VolumeZScore20Factor(FactorBase):
+class VolumeZScore20Factor(Factor):
     name = "volume_zscore_20"
     category = "technical"
     description = "成交量Z-Score（相对20日均量的标准差倍数）"
@@ -31,24 +29,18 @@ class VolumeZScore20Factor(FactorBase):
         "缺失处理：至少需要前20笔数据才能计算首个有效值，不足时返回NaN；返回时截断至请求长度\n"
         "使用场景/局限：用于量能异常检测、放量突破/缩量见底信号确认、量价配合分析；极端行情下Z值可能失真"
     )
+    inputs = PHASE1_CLOSE_VOL
+    params = {"window": 20}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-
-        vol_mean = df["volume"].rolling(window=20).mean()
-        vol_std = df["volume"].rolling(window=20).std()
-        result = (df["volume"] - vol_mean) / (vol_std + 1e-12)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        vol = ctx["volume"]
+        vol_mean = rolling_mean(vol, ctx.group_labels, self.params["window"])
+        vol_std = rolling_std(vol, ctx.group_labels, self.params["window"])
+        return (vol - vol_mean.values) / (vol_std.values + 1e-12)
 
 
 @FactorRegistry.register("volume_ma_ratio", aliases=["VOL_MA_RATIO"])
-class VolumeMARatioFactor(FactorBase):
+class VolumeMARatioFactor(Factor):
     name = "volume_ma_ratio"
     category = "technical"
     description = "当日量能vs近期均量（10日）"
@@ -63,16 +55,10 @@ class VolumeMARatioFactor(FactorBase):
         "缺失处理：至少需要前10笔数据才能计算首个有效值，不足时返回NaN；返回时截断至请求长度\n"
         "使用场景/局限：适用于短期量能突变检测、日内放量异动监控；窗口较短，对噪音敏感，可配合成交量Z值使用"
     )
+    inputs = PHASE1_CLOSE_VOL
+    params = {"window": 10}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-
-        vol_ma = df["volume"].rolling(window=10).mean()
-        result = df["volume"] / (vol_ma + 1e-12)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        vol = ctx["volume"]
+        vol_ma = rolling_mean(vol, ctx.group_labels, self.params["window"])
+        return vol / (vol_ma.values + 1e-12)

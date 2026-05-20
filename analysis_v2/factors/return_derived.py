@@ -7,16 +7,15 @@
 from __future__ import annotations
 
 import numpy as np
-import pandas as pd
 
-from ..core.config import WARMUP_MARGIN
-from ..core.utils import safe_divide
-from ..core.utils import trim_result as _trim_result
-from .base import FactorBase, FactorRegistry
+from analysis_v2.factor_batch._group_rolling import pct_change, shift
+
+from .base import Factor, FactorRegistry
+from .compute_fallback_factor import PHASE1_ANCHOR_CLOSE
 
 
 @FactorRegistry.register("log_return_1", aliases=["LOG_RET_1"])
-class LogReturn1Factor(FactorBase):
+class LogReturn1Factor(Factor):
     name = "log_return_1"
     category = "return_derived"
     description = "日对数收益率"
@@ -33,25 +32,20 @@ class LogReturn1Factor(FactorBase):
         "缺失处理：前日收盘价缺失时返回NaN\n"
         "使用场景/局限：用于需要收益率可加性的分析和统计建模"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
+    params = {"periods": 1}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-
-        ratio = safe_divide(df["close"], df["close"].shift(1))
-        ratio = ratio.clip(lower=1e-10, upper=1e10)
-        with np.errstate(divide="ignore", invalid="ignore"):
-            result = np.log(ratio)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        close = ctx["close"]
+        grp = ctx.group_labels
+        prev_close = shift(close, grp, 1)
+        ratio = np.where(np.abs(prev_close) > 1e-10, close / prev_close, np.nan)
+        ratio = np.clip(ratio, 1e-10, 1e10)
+        return np.log(ratio)
 
 
 @FactorRegistry.register("log_return_5", aliases=["LOG_RET_5"])
-class LogReturn5Factor(FactorBase):
+class LogReturn5Factor(Factor):
     name = "log_return_5"
     category = "return_derived"
     description = "5日对数收益率"
@@ -68,25 +62,20 @@ class LogReturn5Factor(FactorBase):
         "缺失处理：5日前收盘价缺失时返回NaN\n"
         "使用场景/局限：用于捕捉周度级别价格动量或反转"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
+    params = {"periods": 5}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-
-        ratio = safe_divide(df["close"], df["close"].shift(5))
-        ratio = ratio.clip(lower=1e-10, upper=1e10)
-        with np.errstate(divide="ignore", invalid="ignore"):
-            result = np.log(ratio)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        close = ctx["close"]
+        grp = ctx.group_labels
+        prev_close = shift(close, grp, 5)
+        ratio = np.where(np.abs(prev_close) > 1e-10, close / prev_close, np.nan)
+        ratio = np.clip(ratio, 1e-10, 1e10)
+        return np.log(ratio)
 
 
 @FactorRegistry.register("price_change_1", aliases=["PCT_CHANGE_1"])
-class PriceChange1Factor(FactorBase):
+class PriceChange1Factor(Factor):
     name = "price_change_1"
     category = "return_derived"
     description = "1日涨跌幅"
@@ -103,22 +92,15 @@ class PriceChange1Factor(FactorBase):
         "缺失处理：前日收盘价缺失时返回NaN\n"
         "使用场景/局限：通用日收益率指标，广泛用于各类因子计算的基础组件"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
+    params = {"periods": 1}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-
-        result = df["close"].pct_change(1, fill_method=None)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        return pct_change(ctx["close"], ctx.group_labels, 1)
 
 
 @FactorRegistry.register("price_change_5", aliases=["PCT_CHANGE_5"])
-class PriceChange5Factor(FactorBase):
+class PriceChange5Factor(Factor):
     name = "price_change_5"
     category = "return_derived"
     description = "5日涨跌幅"
@@ -135,22 +117,15 @@ class PriceChange5Factor(FactorBase):
         "缺失处理：5日前收盘价缺失时返回NaN\n"
         "使用场景/局限：用于短期动量/反转策略和周度绩效评估"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
+    params = {"periods": 5}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-
-        result = df["close"].pct_change(5, fill_method=None)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        return pct_change(ctx["close"], ctx.group_labels, 5)
 
 
 @FactorRegistry.register("reversal_10", aliases=["REVERSAL_10"])
-class Reversal10Factor(FactorBase):
+class Reversal10Factor(Factor):
     name = "reversal_10"
     category = "return_derived"
     description = "10日反转信号（过去10日涨幅的反向）"
@@ -167,23 +142,19 @@ class Reversal10Factor(FactorBase):
         "缺失处理：10日前收盘价缺失时返回NaN\n"
         "使用场景/局限：用于短期反转策略（A股市场显著的短期反转效应）"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
+    params = {"periods": 10}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-
-        ret_10 = safe_divide(df["close"], df["close"].shift(10)) - 1
-        result = -ret_10
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        close = ctx["close"]
+        grp = ctx.group_labels
+        prev_close = shift(close, grp, 10)
+        ret_10 = np.where(np.abs(prev_close) > 1e-10, close / prev_close - 1, np.nan)
+        return -ret_10
 
 
 @FactorRegistry.register("momentum_acceleration", aliases=["MOM_ACCEL"])
-class MomentumAccelerationFactor(FactorBase):
+class MomentumAccelerationFactor(Factor):
     name = "momentum_acceleration"
     category = "return_derived"
     description = "短期动量与长期动量之差（5日 vs 20日）"
@@ -200,24 +171,21 @@ class MomentumAccelerationFactor(FactorBase):
         "缺失处理：20日前收盘价缺失时返回NaN\n"
         "使用场景/局限：用于捕捉动量趋势的变化拐点，识别趋势加速或衰减"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
+    params = {"short_periods": 5, "long_periods": 20}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-
-        mom_short = safe_divide(df["close"], df["close"].shift(5)) - 1
-        mom_long = safe_divide(df["close"], df["close"].shift(20)) - 1
-        result = mom_short - mom_long
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        close = ctx["close"]
+        grp = ctx.group_labels
+        prev5 = shift(close, grp, 5)
+        prev20 = shift(close, grp, 20)
+        mom_short = np.where(np.abs(prev5) > 1e-10, close / prev5 - 1, np.nan)
+        mom_long = np.where(np.abs(prev20) > 1e-10, close / prev20 - 1, np.nan)
+        return mom_short - mom_long
 
 
 @FactorRegistry.register("price_momentum_strength", aliases=["MOM_STRENGTH"])
-class PriceMomentumStrengthFactor(FactorBase):
+class PriceMomentumStrengthFactor(Factor):
     name = "price_momentum_strength"
     category = "return_derived"
     description = "价格动量强度（20日收益率的绝对值）"
@@ -234,16 +202,8 @@ class PriceMomentumStrengthFactor(FactorBase):
         "缺失处理：20日前收盘价缺失时返回NaN\n"
         "使用场景/局限：用于筛选强势趋势股，过滤震荡横盘股票"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
+    params = {"periods": 20}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-
-        ret_20 = safe_divide(df["close"], df["close"].shift(20)) - 1
-        result = ret_20.abs()
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        return np.abs(pct_change(ctx["close"], ctx.group_labels, 20))

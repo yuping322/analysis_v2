@@ -11,9 +11,18 @@ import pandas as pd
 
 from ..core.config import WARMUP_MARGIN
 from ..core.utils import trim_result as _trim_result
-from .base import FactorBase, FactorRegistry
-from .compute_fallback_factor import PHASE1_ANCHOR_CLOSE, ComputeFallbackFactor
-from analysis_v2.factor_batch._group_rolling import rolling_max, rolling_min
+from .base import Factor, FactorRegistry
+from .compute_fallback_factor import (
+    PHASE1_ANCHOR_CLOSE,
+    PHASE1_OHLC,
+    ComputeFallbackFactor,
+)
+from analysis_v2.factor_batch._group_rolling import (
+    rolling_ewm_alpha,
+    rolling_max,
+    rolling_min,
+    shift,
+)
 
 
 @FactorRegistry.register("percentile_20", aliases=["PERCENTILE_20"])
@@ -65,7 +74,9 @@ class Percentile20Factor(ComputeFallbackFactor):
 
 
 @FactorRegistry.register("percentile_60", aliases=["PERCENTILE_60"])
-class Percentile60Factor(FactorBase):
+class Percentile60Factor(Factor):
+    inputs = PHASE1_ANCHOR_CLOSE
+    params = {"window": 60}
     name = "percentile_60"
     category = "technical"
     description = "60日价格分位数"
@@ -82,27 +93,21 @@ class Percentile60Factor(FactorBase):
         "使用场景/局限：用于中期趋势判断和支撑阻力位识别"
     )
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-
-        def _percentile(x):
-            clean = x[~np.isnan(x)]
-            if len(clean) == 0 or np.isclose(clean.min(), clean.max()):
-                return 0.5
-            return (x[-1] - x.min()) / (x.max() - x.min())
-
-        result = df["close"].rolling(window=60).apply(_percentile, raw=True)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        close = ctx.close
+        grp = ctx.group_labels
+        lo = rolling_min(close, grp, 60)
+        hi = rolling_max(close, grp, 60)
+        denom = hi - lo
+        with np.errstate(divide="ignore", invalid="ignore"):
+            out = np.where(denom == 0, 0.5, (close - lo) / denom)
+        return np.asarray(out, dtype=np.float32)
 
 
 @FactorRegistry.register("distance_to_high_20", aliases=["DIST_HIGH_20"])
-class DistanceToHigh20Factor(FactorBase):
+class DistanceToHigh20Factor(Factor):
+    inputs = PHASE1_OHLC
+    params = {"window": 20}
     name = "distance_to_high_20"
     category = "technical"
     description = "距离20日高点的幅度"
@@ -117,23 +122,18 @@ class DistanceToHigh20Factor(FactorBase):
         "使用场景/局限：用于判断股价是否接近近期阻力位，结合成交量判断突破有效性"
     )
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-
-        high_20 = df["high"].rolling(window=20).max()
-        high_20_safe = high_20.replace(0, np.nan)
-        result = (high_20 - df["close"]) / high_20_safe
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        grp = ctx.group_labels
+        hi = rolling_max(ctx.high, grp, 20)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            out = np.where(hi == 0, np.nan, (hi - ctx.close) / hi)
+        return out.astype(np.float32)
 
 
 @FactorRegistry.register("distance_to_low_20", aliases=["DIST_LOW_20"])
-class DistanceToLow20Factor(FactorBase):
+class DistanceToLow20Factor(Factor):
+    inputs = PHASE1_OHLC
+    params = {"window": 20}
     name = "distance_to_low_20"
     category = "technical"
     description = "距离20日低点的幅度"
@@ -148,23 +148,18 @@ class DistanceToLow20Factor(FactorBase):
         "使用场景/局限：用于判断股价是否远离近期支撑位，识别趋势反转信号"
     )
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-
-        low_20 = df["low"].rolling(window=20).min()
-        low_20_safe = low_20.replace(0, np.nan)
-        result = (df["close"] - low_20) / low_20_safe
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        grp = ctx.group_labels
+        lo = rolling_min(ctx.low, grp, 20)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            out = np.where(lo == 0, np.nan, (ctx.close - lo) / lo)
+        return out.astype(np.float32)
 
 
 @FactorRegistry.register("breakout_strength_20", aliases=["BREAKOUT_STRENGTH_20"])
-class BreakoutStrength20Factor(FactorBase):
+class BreakoutStrength20Factor(Factor):
+    inputs = PHASE1_OHLC
+    params = {"window": 20, "atr_period": 14}
     name = "breakout_strength_20"
     category = "technical"
     description = "ATR归一化突破强度"
@@ -182,25 +177,36 @@ class BreakoutStrength20Factor(FactorBase):
         "使用场景/局限：用于识别和量化趋势突破信号的强度，适用于趋势跟踪策略"
     )
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+    def evaluate(self, ctx):
+        high = ctx.high
+        low = ctx.low
+        close = ctx.close
+        grp = ctx.group_labels
+
+        # Previous day's 20-day high (exclude current day)
+        prev_high = shift(high, grp, 1)
+        prev_high_20 = rolling_max(prev_high, grp, 20)
+
+        # True Range
+        prev_close = shift(close, grp, 1)
+        tr = np.maximum(
+            high - low,
+            np.maximum(
+                np.abs(high - prev_close),
+                np.abs(low - prev_close),
+            ),
         )
-        if df.empty:
-            return pd.Series(dtype=float)
 
-        from ..indicators import atr
+        # ATR via Wilder smoothing (EMA with alpha = 1/14)
+        atr_val = rolling_ewm_alpha(tr, grp, 1.0 / 14)
 
-        prev_high_20 = df["high"].shift(1).rolling(window=20).max()
-        atr_val = atr(df["high"], df["low"], df["close"], 14)
-        result = (df["close"] - prev_high_20) / (atr_val + 1e-12)
-        return _trim_result(result, count)
+        out = (close - prev_high_20) / (atr_val + 1e-12)
+        return out.astype(np.float32)
 
 
 @FactorRegistry.register("max_drawdown_20", aliases=["MAX_DRAWDOWN_20"])
-class MaxDrawdown20Factor(FactorBase):
+class MaxDrawdown20Factor(ComputeFallbackFactor):
+    inputs = PHASE1_ANCHOR_CLOSE
     name = "max_drawdown_20"
     category = "technical"
     description = "20日最大回撤"

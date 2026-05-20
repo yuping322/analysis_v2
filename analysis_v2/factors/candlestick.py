@@ -12,7 +12,7 @@ import pandas as pd
 from ..core.config import WARMUP_MARGIN
 from ..core.utils import safe_divide
 from ..core.utils import trim_result as _trim_result
-from .base import Factor, FactorBase, FactorRegistry
+from .base import Factor, FactorRegistry
 from .compute_fallback_factor import PHASE1_OHLC, ComputeFallbackFactor
 
 
@@ -61,7 +61,8 @@ class BodyRatioFactor(ComputeFallbackFactor):
 
 
 @FactorRegistry.register("upper_shadow_ratio", aliases=["UPPER_SHADOW_RATIO"])
-class UpperShadowRatioFactor(FactorBase):
+class UpperShadowRatioFactor(Factor):
+    inputs = PHASE1_OHLC
     name = "upper_shadow_ratio"
     category = "technical"
     description = "上影线比例（上影线占日内振幅的比例）"
@@ -79,23 +80,17 @@ class UpperShadowRatioFactor(FactorBase):
         "使用场景/局限：用于判断日内冲高回落压力和顶部形态识别"
     )
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-
-        upper_shadow = df["high"] - df[["open", "close"]].max(axis=1)
-        amplitude = df["high"] - df["low"]
-        result = safe_divide(upper_shadow, amplitude)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        upper_shadow = ctx.high - np.maximum(ctx.open, ctx.close)
+        amp = ctx.high - ctx.low
+        with np.errstate(divide="ignore", invalid="ignore"):
+            out = np.where(amp == 0, np.nan, upper_shadow / amp)
+        return out.astype(np.float32)
 
 
 @FactorRegistry.register("lower_shadow_ratio", aliases=["LOWER_SHADOW_RATIO"])
-class LowerShadowRatioFactor(FactorBase):
+class LowerShadowRatioFactor(Factor):
+    inputs = PHASE1_OHLC
     name = "lower_shadow_ratio"
     category = "technical"
     description = "下影线比例（下影线占日内振幅的比例）"
@@ -113,25 +108,19 @@ class LowerShadowRatioFactor(FactorBase):
         "使用场景/局限：用于判断日内探底回升力度和底部形态识别"
     )
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-
-        lower_shadow = df[["open", "close"]].min(axis=1) - df["low"]
-        amplitude = df["high"] - df["low"]
-        result = safe_divide(lower_shadow, amplitude)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        lower_shadow = np.minimum(ctx.open, ctx.close) - ctx.low
+        amp = ctx.high - ctx.low
+        with np.errstate(divide="ignore", invalid="ignore"):
+            out = np.where(amp == 0, np.nan, lower_shadow / amp)
+        return out.astype(np.float32)
 
 
 @FactorRegistry.register(
     "close_location_value", aliases=["CLV", "close_location_value"]
 )
-class CloseLocationValueFactor(FactorBase):
+class CloseLocationValueFactor(Factor):
+    inputs = PHASE1_OHLC
     name = "close_location_value"
     category = "technical"
     description = "收盘位于日内区间的位置（0=最低，1=最高）"
@@ -149,23 +138,17 @@ class CloseLocationValueFactor(FactorBase):
         "使用场景/局限：用于衡量日内多空优势和次交易日方向判断，也是计算OBV等指标的基础"
     )
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-
-        amplitude = df["high"] - df["low"]
-        numerator = df["close"] - df["low"]
-        result = safe_divide(numerator, amplitude)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        amp = ctx.high - ctx.low
+        num = ctx.close - ctx.low
+        with np.errstate(divide="ignore", invalid="ignore"):
+            out = np.where(amp == 0, np.nan, num / amp)
+        return out.astype(np.float32)
 
 
 @FactorRegistry.register("high_low_ratio", aliases=["HIGH_LOW_RATIO"])
-class HighLowRatioFactor(FactorBase):
+class HighLowRatioFactor(Factor):
+    inputs = PHASE1_OHLC
     name = "high_low_ratio"
     category = "technical"
     description = "日内波幅（最高价/最低价 - 1）"
@@ -181,21 +164,15 @@ class HighLowRatioFactor(FactorBase):
         "使用场景/局限：用于衡量日内波动率和市场情绪剧烈程度"
     )
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-
-        result = safe_divide(df["high"], df["low"]) - 1
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        with np.errstate(divide="ignore", invalid="ignore"):
+            out = ctx.high / ctx.low - 1.0
+        return out.astype(np.float32)
 
 
 @FactorRegistry.register("close_open_ratio", aliases=["CLOSE_OPEN_RATIO"])
-class CloseOpenRatioFactor(FactorBase):
+class CloseOpenRatioFactor(Factor):
+    inputs = PHASE1_OHLC
     name = "close_open_ratio"
     category = "technical"
     description = "收盘/开盘比（收盘价相对开盘价的变化）"
@@ -210,14 +187,7 @@ class CloseOpenRatioFactor(FactorBase):
         "使用场景/局限：用于日内涨跌幅分析和K线形态识别"
     )
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-
-        result = safe_divide(df["close"], df["open"]) - 1
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        with np.errstate(divide="ignore", invalid="ignore"):
+            out = ctx.close / ctx.open - 1.0
+        return out.astype(np.float32)

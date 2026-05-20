@@ -24,78 +24,20 @@ logger = logging.getLogger(__name__)
 
 from analysis_v2.core.config import WARMUP_MARGIN
 from analysis_v2.core.utils import safe_divide
-from analysis_v2.core.utils import trim_result as _trim_result
 from analysis_v2.data.abstract_data_source import AbstractDataSource, DataSourceContext
 
-from .base import FactorBase, FactorRegistry
+from .base import Factor, FactorRegistry
+from ..factor_batch._group_rolling import (
+    pct_change,
+    rolling_mean,
+    rolling_std,
+    rolling_var,
+    rolling_skew,
+    rolling_kurt,
+)
 
 # 默认无风险利率（年化）
 DEFAULT_RISK_FREE_RATE = 0.03
-
-# 批量获取数据的起始日期估算常量
-_BATCH_DAYS_ESTIMATE = 500
-
-
-def _batch_risk_compute(
-    symbols: list[str],
-    end_date: str | None,
-    count: int | None,
-    window: int,
-    data_source,
-    compute_func,
-) -> pd.DataFrame:
-    """批量计算风险因子（共享数据获取 + 向量化 rolling）。
-
-    一次性获取所有股票日线，构建统一的收益率 DataFrame，
-    由调用方传入 compute_func 处理 rolling 逻辑。
-
-    Args:
-        symbols: 股票代码列表
-        end_date: 结束日期
-        count: 返回行数
-        window: rolling 窗口
-        data_source: 数据源实例
-        compute_func: callable(returns_df: pd.DataFrame, window: int) -> pd.DataFrame
-
-    Returns:
-        因子值 DataFrame (index=date, columns=symbols)
-    """
-    from analysis_v2.factor_batch.phase2_cache import get_cached_returns
-
-    norm_symbols = [str(s).lower() for s in symbols]
-    returns_df = get_cached_returns(
-        norm_symbols, end_date, data_source, adjust="qfq"
-    )
-    if returns_df is None or returns_df.empty:
-        fetch_count = max((count or 0) + window + WARMUP_MARGIN, window + 5)
-        all_daily = data_source.get_stock_daily(
-            norm_symbols, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if not isinstance(all_daily, dict):
-            return pd.DataFrame()
-        ret_list = []
-        for sym in norm_symbols:
-            df = all_daily.get(sym) or all_daily.get(sym.upper())
-            if df is None or df.empty or "close" not in df.columns:
-                continue
-            ret = df["close"].astype(float).pct_change(fill_method=None)
-            if len(ret) >= window + 5:
-                ret_list.append(ret.rename(sym))
-        if not ret_list:
-            return pd.DataFrame()
-        returns_df = pd.concat(ret_list, axis=1, join="outer")
-
-    sym_map = {str(s).lower(): s for s in symbols}
-    returns_df = returns_df.rename(
-        columns={c: sym_map[c] for c in returns_df.columns if c in sym_map}
-    )
-    result = compute_func(returns_df, window)
-
-    if count and count > 0:
-        result = result.tail(count)
-
-    return result
-
 
 CNE6_STYLE_FACTORS = [
     "beta",
@@ -915,485 +857,230 @@ def eigenvalue_decomposition(
 # ── Sharpe Ratio 夏普比率 ────────────────────────────────────────────
 
 
+def _sharpe_eval(ctx, window: int) -> np.ndarray:
+    """向量化计算夏普比率。"""
+    ret = pct_change(ctx["close"], ctx.group_labels, 1).values
+    ann_mean = rolling_mean(ret, ctx.group_labels, window).values * 252
+    ann_std = rolling_std(ret, ctx.group_labels, window).values * np.sqrt(252)
+    ann_std_safe = np.where(ann_std < 1e-10, np.nan, ann_std)
+    rf = DEFAULT_RISK_FREE_RATE
+    with np.errstate(divide="ignore", invalid="ignore"):
+        result = (ann_mean - rf) / ann_std_safe
+        result = np.where(ann_std_safe >= 1e-10, result, np.nan)
+    return result.astype(np.float32)
+
+
 @FactorRegistry.register("sharpe_ratio_20", aliases=["SHARPE_RATIO_20"])
-class SharpeRatio20RiskFactor(FactorBase):
+class SharpeRatio20RiskFactor(Factor):
     name = "sharpe_ratio_20"
     category = "risk_factors"
     description = "20日夏普比率 = (Rp - Rf) / Sigma_p"
     detail = (
         "数据来源：日线行情 (stock_daily: close)\n"
         "构造/计算方法：\n"
-        "1. 日收益率：rₜ = Closeₜ / Closeₜ₋₁ - 1\n"
-        "2. 超额收益：excess = rₜ - Rf（Rf为无风险利率，日频，年化3%）\n"
-        "3. 夏普比率 = mean(excess) / std(excess) × √252\n"
+        "1. 日收益率：r_t = Close_t / Close_{t-1} - 1\n"
+        "2. 超额收益：excess = r_t - Rf（Rf为无风险利率，日频，年化3%）\n"
+        "3. 夏普比率 = mean(excess) / std(excess) x sqrt(252)\n"
         "注：衡量单位风险获得的超额收益，年化后更直观\n"
         "经济含义：衡量单位风险获得的超额回报，20日短期风险调整后收益\n"
         "符号处理/解读：正值表示风险调整后为正收益；负值表示跑输无风险利率\n"
         "缺失处理：至少需要前50+20个交易日数据，不足时返回空序列\n"
         "使用场景/局限：短期风险调整收益评估，用于动量策略和风险评价"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"window": 20}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        returns = df["close"].pct_change(fill_method=None).dropna()
-        rf = DEFAULT_RISK_FREE_RATE
-        ann_mean = returns.rolling(window=20).mean() * 252
-        ann_std = returns.rolling(window=20).std() * np.sqrt(252)
-        ann_std_safe = ann_std.replace(0, np.nan)
-        with np.errstate(divide="ignore", invalid="ignore"):
-            result = (ann_mean - rf) / ann_std_safe
-            result = result.where(ann_std_safe >= 1e-10, other=np.nan)
-        return _trim_result(result, count)
-
-    def compute_batch(
-        self,
-        symbols: list[str],
-        end_date: str | None = None,
-        serial: bool = False,
-        **kwargs,
-    ) -> pd.DataFrame:
-        rf = DEFAULT_RISK_FREE_RATE
-
-        def _sharpe(r, w):
-            ann_mean = r.rolling(w).mean() * 252
-            ann_std = r.rolling(w).std() * np.sqrt(252)
-            ann_std = ann_std.replace(0, np.nan)
-            with np.errstate(divide="ignore", invalid="ignore"):
-                result = (ann_mean - rf) / ann_std
-                return result.where(ann_std >= 1e-10, other=np.nan)
-
-        return _batch_risk_compute(
-            symbols,
-            end_date,
-            kwargs.get("count"),
-            20,
-            self.data_source,
-            _sharpe,
-        )
+    def evaluate(self, ctx):
+        return _sharpe_eval(ctx, 20)
 
 
 @FactorRegistry.register("sharpe_ratio_60", aliases=["SHARPE_RATIO_60"])
-class SharpeRatio60RiskFactor(FactorBase):
+class SharpeRatio60RiskFactor(Factor):
     name = "sharpe_ratio_60"
     category = "risk_factors"
     description = "60日夏普比率 = (Rp - Rf) / Sigma_p"
     detail = (
         "数据来源：日线行情 (stock_daily: close)\n"
         "构造/计算方法：\n"
-        "1. 日收益率：rₜ = Closeₜ / Closeₜ₋₁ - 1\n"
-        "2. 超额收益：excess = rₜ - Rf（Rf为无风险利率，日频，年化3%）\n"
-        "3. 夏普比率 = mean(excess) / std(excess) × √252\n"
+        "1. 日收益率：r_t = Close_t / Close_{t-1} - 1\n"
+        "2. 超额收益：excess = r_t - Rf（Rf为无风险利率，日频，年化3%）\n"
+        "3. 夏普比率 = mean(excess) / std(excess) x sqrt(252)\n"
         "注：衡量单位风险获得的超额收益，年化后更直观\n"
         "经济含义：中期风险调整后收益，60日夏普比率\n"
         "符号处理/解读：正值表示风险调整后为正收益，负值表示跑输无风险利率\n"
         "缺失处理：至少需要前50+60个交易日数据，不足时返回空序列\n"
         "使用场景/局限：中期风险调整收益评估，比20日更平滑"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"window": 60}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        returns = df["close"].pct_change(fill_method=None).dropna()
-        rf = DEFAULT_RISK_FREE_RATE
-        ann_mean = returns.rolling(window=60).mean() * 252
-        ann_std = returns.rolling(window=60).std() * np.sqrt(252)
-        ann_std_safe = ann_std.replace(0, np.nan)
-        with np.errstate(divide="ignore", invalid="ignore"):
-            result = (ann_mean - rf) / ann_std_safe
-            result = result.where(ann_std_safe >= 1e-10, other=np.nan)
-        return _trim_result(result, count)
-
-    def compute_batch(
-        self,
-        symbols: list[str],
-        end_date: str | None = None,
-        serial: bool = False,
-        **kwargs,
-    ) -> pd.DataFrame:
-        rf = DEFAULT_RISK_FREE_RATE
-
-        def _sharpe(r, w):
-            ann_mean = r.rolling(w).mean() * 252
-            ann_std = r.rolling(w).std() * np.sqrt(252)
-            ann_std = ann_std.replace(0, np.nan)
-            with np.errstate(divide="ignore", invalid="ignore"):
-                result = (ann_mean - rf) / ann_std
-                return result.where(ann_std >= 1e-10, other=np.nan)
-
-        return _batch_risk_compute(
-            symbols,
-            end_date,
-            kwargs.get("count"),
-            60,
-            self.data_source,
-            _sharpe,
-        )
+    def evaluate(self, ctx):
+        return _sharpe_eval(ctx, 60)
 
 
 @FactorRegistry.register("sharpe_ratio_120", aliases=["SHARPE_RATIO_120"])
-class SharpeRatio120RiskFactor(FactorBase):
+class SharpeRatio120RiskFactor(Factor):
     name = "sharpe_ratio_120"
     category = "risk_factors"
     description = "120日夏普比率 = (Rp - Rf) / Sigma_p"
     detail = (
         "数据来源：日线行情 (stock_daily: close)\n"
         "构造/计算方法：\n"
-        "1. 日收益率：rₜ = Closeₜ / Closeₜ₋₁ - 1\n"
-        "2. 超额收益：excess = rₜ - Rf（Rf为无风险利率，日频，年化3%）\n"
-        "3. 夏普比率 = mean(excess) / std(excess) × √252\n"
+        "1. 日收益率：r_t = Close_t / Close_{t-1} - 1\n"
+        "2. 超额收益：excess = r_t - Rf（Rf为无风险利率，日频，年化3%）\n"
+        "3. 夏普比率 = mean(excess) / std(excess) x sqrt(252)\n"
         "注：衡量单位风险获得的超额收益，年化后更直观\n"
         "经济含义：长期风险调整后收益，120日夏普比率\n"
         "符号处理/解读：正值表示风险调整后为正收益，负值表示跑输无风险利率\n"
         "缺失处理：至少需要前50+120个交易日数据，不足时返回空序列\n"
         "使用场景/局限：长期风险调整收益评估，用于基金绩效评价"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"window": 120}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        returns = df["close"].pct_change(fill_method=None).dropna()
-        rf = DEFAULT_RISK_FREE_RATE
-        ann_mean = returns.rolling(window=120).mean() * 252
-        ann_std = returns.rolling(window=120).std() * np.sqrt(252)
-        ann_std_safe = ann_std.replace(0, np.nan)
-        with np.errstate(divide="ignore", invalid="ignore"):
-            result = (ann_mean - rf) / ann_std_safe
-            result = result.where(ann_std_safe >= 1e-10, other=np.nan)
-        return _trim_result(result, count)
-
-    def compute_batch(
-        self,
-        symbols: list[str],
-        end_date: str | None = None,
-        serial: bool = False,
-        **kwargs,
-    ) -> pd.DataFrame:
-        rf = DEFAULT_RISK_FREE_RATE
-
-        def _sharpe(r, w):
-            ann_mean = r.rolling(w).mean() * 252
-            ann_std = r.rolling(w).std() * np.sqrt(252)
-            ann_std = ann_std.replace(0, np.nan)
-            with np.errstate(divide="ignore", invalid="ignore"):
-                result = (ann_mean - rf) / ann_std
-                return result.where(ann_std >= 1e-10, other=np.nan)
-
-        return _batch_risk_compute(
-            symbols,
-            end_date,
-            kwargs.get("count"),
-            120,
-            self.data_source,
-            _sharpe,
-        )
-
-
-# ── Variance / Skewness / Kurtosis (批量辅助) ──────────────────────
-
-
-def _rolling_compute(
-    symbol,
-    end_date,
-    data_source,
-    count,
-    window,
-    agg_func,
-    annualize=1.0,
-):
-    fetch_count = max((count or 0) + WARMUP_MARGIN, 250) if count else 250
-    df = data_source.get_stock_daily(
-        symbol,
-        end_date=end_date,
-        count=fetch_count,
-        adjust="qfq",
-    )
-    if df.empty:
-        return pd.Series(dtype=float)
-    returns = df["close"].pct_change(fill_method=None).dropna()
-    result = getattr(returns.rolling(window=window), agg_func)()
-    if annualize != 1.0:
-        result *= annualize
-    return _trim_result(result, count)
+    def evaluate(self, ctx):
+        return _sharpe_eval(ctx, 120)
 
 
 # ── Variance 方差 ──────────────────────────────────────────────────
 
 
+def _variance_eval(ctx, window: int) -> np.ndarray:
+    ret = pct_change(ctx["close"], ctx.group_labels, 1).values
+    return (rolling_var(ret, ctx.group_labels, window).values * 252).astype(np.float32)
+
+
 @FactorRegistry.register("variance_20", aliases=["VARIANCE_20"])
-class Variance20RiskFactor(FactorBase):
+class Variance20RiskFactor(Factor):
     name = "variance_20"
     category = "risk_factors"
     description = "20日年化方差"
     detail = "日收益率20日滚动方差，年化乘252。衡量价格波动幅度，方差越大风险越高"
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"window": 20}
 
-    def compute(self, symbol, end_date=None, **kwargs):
-        return _rolling_compute(
-            symbol,
-            end_date,
-            self.data_source,
-            kwargs.get("count"),
-            20,
-            "var",
-            252,
-        )
-
-    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
-        return _batch_risk_compute(
-            symbols,
-            end_date,
-            kwargs.get("count"),
-            20,
-            self.data_source,
-            lambda r, w: r.rolling(w).var() * 252,
-        )
+    def evaluate(self, ctx):
+        return _variance_eval(ctx, 20)
 
 
 @FactorRegistry.register("variance_60", aliases=["VARIANCE_60"])
-class Variance60RiskFactor(FactorBase):
+class Variance60RiskFactor(Factor):
     name = "variance_60"
     category = "risk_factors"
     description = "60日年化方差"
     detail = "日收益率60日滚动方差，年化乘252。衡量价格波动幅度，方差越大风险越高"
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"window": 60}
 
-    def compute(self, symbol, end_date=None, **kwargs):
-        return _rolling_compute(
-            symbol,
-            end_date,
-            self.data_source,
-            kwargs.get("count"),
-            60,
-            "var",
-            252,
-        )
-
-    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
-        return _batch_risk_compute(
-            symbols,
-            end_date,
-            kwargs.get("count"),
-            60,
-            self.data_source,
-            lambda r, w: r.rolling(w).var() * 252,
-        )
+    def evaluate(self, ctx):
+        return _variance_eval(ctx, 60)
 
 
 @FactorRegistry.register("variance_120", aliases=["VARIANCE_120"])
-class Variance120RiskFactor(FactorBase):
+class Variance120RiskFactor(Factor):
     name = "variance_120"
     category = "risk_factors"
     description = "120日年化方差"
     detail = "日收益率120日滚动方差，年化乘252。衡量价格波动幅度，方差越大风险越高"
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"window": 120}
 
-    def compute(self, symbol, end_date=None, **kwargs):
-        return _rolling_compute(
-            symbol,
-            end_date,
-            self.data_source,
-            kwargs.get("count"),
-            120,
-            "var",
-            252,
-        )
-
-    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
-        return _batch_risk_compute(
-            symbols,
-            end_date,
-            kwargs.get("count"),
-            120,
-            self.data_source,
-            lambda r, w: r.rolling(w).var() * 252,
-        )
+    def evaluate(self, ctx):
+        return _variance_eval(ctx, 120)
 
 
 # ── Skewness 偏度 ─────────────────────────────────────────────────
 
 
+def _skewness_eval(ctx, window: int) -> np.ndarray:
+    ret = pct_change(ctx["close"], ctx.group_labels, 1).values
+    return rolling_skew(ret, ctx.group_labels, window).values.astype(np.float32)
+
+
 @FactorRegistry.register("skewness_20", aliases=["SKEWNESS_20"])
-class Skewness20RiskFactor(FactorBase):
+class Skewness20RiskFactor(Factor):
     name = "skewness_20"
     category = "risk_factors"
     description = "20日收益率偏度"
     detail = "日收益率20日滚动偏度。正偏=右尾长(偶尔大涨)，负偏=左尾长(偶尔大跌)"
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"window": 20}
 
-    def compute(self, symbol, end_date=None, **kwargs):
-        return _rolling_compute(
-            symbol,
-            end_date,
-            self.data_source,
-            kwargs.get("count"),
-            20,
-            "skew",
-        )
-
-    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
-        return _batch_risk_compute(
-            symbols,
-            end_date,
-            kwargs.get("count"),
-            20,
-            self.data_source,
-            lambda r, w: r.rolling(w).skew(),
-        )
+    def evaluate(self, ctx):
+        return _skewness_eval(ctx, 20)
 
 
 @FactorRegistry.register("skewness_60", aliases=["SKEWNESS_60"])
-class Skewness60RiskFactor(FactorBase):
+class Skewness60RiskFactor(Factor):
     name = "skewness_60"
     category = "risk_factors"
     description = "60日收益率偏度"
     detail = "日收益率60日滚动偏度。正偏=右尾长(偶尔大涨)，负偏=左尾长(偶尔大跌)"
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"window": 60}
 
-    def compute(self, symbol, end_date=None, **kwargs):
-        return _rolling_compute(
-            symbol,
-            end_date,
-            self.data_source,
-            kwargs.get("count"),
-            60,
-            "skew",
-        )
-
-    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
-        return _batch_risk_compute(
-            symbols,
-            end_date,
-            kwargs.get("count"),
-            60,
-            self.data_source,
-            lambda r, w: r.rolling(w).skew(),
-        )
+    def evaluate(self, ctx):
+        return _skewness_eval(ctx, 60)
 
 
 @FactorRegistry.register("skewness_120", aliases=["SKEWNESS_120"])
-class Skewness120RiskFactor(FactorBase):
+class Skewness120RiskFactor(Factor):
     name = "skewness_120"
     category = "risk_factors"
     description = "120日收益率偏度"
     detail = "日收益率120日滚动偏度。正偏=右尾长(偶尔大涨)，负偏=左尾长(偶尔大跌)"
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"window": 120}
 
-    def compute(self, symbol, end_date=None, **kwargs):
-        return _rolling_compute(
-            symbol,
-            end_date,
-            self.data_source,
-            kwargs.get("count"),
-            120,
-            "skew",
-        )
-
-    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
-        return _batch_risk_compute(
-            symbols,
-            end_date,
-            kwargs.get("count"),
-            120,
-            self.data_source,
-            lambda r, w: r.rolling(w).skew(),
-        )
+    def evaluate(self, ctx):
+        return _skewness_eval(ctx, 120)
 
 
 # ── Kurtosis 峰度 ─────────────────────────────────────────────────
 
 
+def _kurtosis_eval(ctx, window: int) -> np.ndarray:
+    ret = pct_change(ctx["close"], ctx.group_labels, 1).values
+    return rolling_kurt(ret, ctx.group_labels, window).values.astype(np.float32)
+
+
 @FactorRegistry.register("kurtosis_20", aliases=["KURTOSIS_20"])
-class Kurtosis20RiskFactor(FactorBase):
+class Kurtosis20RiskFactor(Factor):
     name = "kurtosis_20"
     category = "risk_factors"
     description = "20日收益率峰度"
     detail = "日收益率20日滚动峰度。高峰度=极端收益概率高，尖峰厚尾"
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"window": 20}
 
-    def compute(self, symbol, end_date=None, **kwargs):
-        return _rolling_compute(
-            symbol,
-            end_date,
-            self.data_source,
-            kwargs.get("count"),
-            20,
-            "kurt",
-        )
-
-    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
-        return _batch_risk_compute(
-            symbols,
-            end_date,
-            kwargs.get("count"),
-            20,
-            self.data_source,
-            lambda r, w: r.rolling(w).kurt(),
-        )
+    def evaluate(self, ctx):
+        return _kurtosis_eval(ctx, 20)
 
 
 @FactorRegistry.register("kurtosis_60", aliases=["KURTOSIS_60"])
-class Kurtosis60RiskFactor(FactorBase):
+class Kurtosis60RiskFactor(Factor):
     name = "kurtosis_60"
     category = "risk_factors"
     description = "60日收益率峰度"
     detail = "日收益率60日滚动峰度。高峰度=极端收益概率高，尖峰厚尾"
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"window": 60}
 
-    def compute(self, symbol, end_date=None, **kwargs):
-        return _rolling_compute(
-            symbol,
-            end_date,
-            self.data_source,
-            kwargs.get("count"),
-            60,
-            "kurt",
-        )
-
-    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
-        return _batch_risk_compute(
-            symbols,
-            end_date,
-            kwargs.get("count"),
-            60,
-            self.data_source,
-            lambda r, w: r.rolling(w).kurt(),
-        )
+    def evaluate(self, ctx):
+        return _kurtosis_eval(ctx, 60)
 
 
 @FactorRegistry.register("kurtosis_120", aliases=["KURTOSIS_120"])
-class Kurtosis120RiskFactor(FactorBase):
+class Kurtosis120RiskFactor(Factor):
     name = "kurtosis_120"
     category = "risk_factors"
     description = "120日收益率峰度"
     detail = "日收益率120日滚动峰度。高峰度=极端收益概率高，尖峰厚尾"
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"window": 120}
 
-    def compute(self, symbol, end_date=None, **kwargs):
-        return _rolling_compute(
-            symbol,
-            end_date,
-            self.data_source,
-            kwargs.get("count"),
-            120,
-            "kurt",
-        )
-
-    def compute_batch(self, symbols, end_date=None, serial=False, **kwargs):
-        return _batch_risk_compute(
-            symbols,
-            end_date,
-            kwargs.get("count"),
-            120,
-            self.data_source,
-            lambda r, w: r.rolling(w).kurt(),
-        )
+    def evaluate(self, ctx):
+        return _kurtosis_eval(ctx, 120)
 
 
 __all__ = [

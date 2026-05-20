@@ -31,19 +31,16 @@ except ImportError:
 from ..core.config import WARMUP_MARGIN
 from ..core.utils import trim_result as _trim_result
 from .base import Factor, FactorRegistry
-from analysis_v2.data._error import API_EXCEPTIONS, _MUST_RERAISE
-
-def _eval_fallback(self, ctx):
-    from .compute_fallback_factor import _evaluate_via_compute
-    return _evaluate_via_compute(self, ctx)
-
+from .compute_fallback_factor import PHASE1_ANCHOR_CLOSE, ComputeFallbackFactor
+from analysis_v2.factor_batch._group_rolling import rolling_mean, rolling_sum, shift
+from analysis_v2.data._error import API_EXCEPTIONS, _MUST_RERAISE  # noqa: F401
 
 logger = logging.getLogger(__name__)
 
 
 @FactorRegistry.register("efficiency_ratio_20", aliases=["ER_20"])
 class EfficiencyRatio20Factor(Factor):
-    evaluate = _eval_fallback
+    inputs = PHASE1_ANCHOR_CLOSE
     name = "efficiency_ratio_20"
     category = "technical"
     description = "20日趋势效率（1=完美单边趋势，0=纯震荡）"
@@ -61,6 +58,16 @@ class EfficiencyRatio20Factor(Factor):
         "使用场景/局限：用于过滤震荡市场、识别趋势行情；是KAMA自适应均线的核心输入"
     )
 
+    def evaluate(self, ctx):
+        close = ctx.close
+        grp = ctx.group_labels
+        price_change = np.abs(close - shift(close, grp, 20))
+        daily_diff = np.abs(close - shift(close, grp, 1))
+        total_movement = rolling_sum(daily_diff, grp, 20)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            out = price_change / (total_movement + 1e-12)
+        return np.clip(out, 0, 1).astype(np.float32)
+
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
@@ -77,8 +84,8 @@ class EfficiencyRatio20Factor(Factor):
 
 
 @FactorRegistry.register("kama_ratio_20", aliases=["KAMA_RATIO_20"])
-class KAMARatio20Factor(Factor):
-    evaluate = _eval_fallback
+class KAMARatio20Factor(ComputeFallbackFactor):
+    inputs = PHASE1_ANCHOR_CLOSE
     name = "kama_ratio_20"
     category = "technical"
     description = "价格相对KAMA的偏离度"
@@ -114,7 +121,7 @@ class KAMARatio20Factor(Factor):
 
 @FactorRegistry.register("ma_multi_align", aliases=["MA_MULTI_ALIGN"])
 class MAMultiAlignFactor(Factor):
-    evaluate = _eval_fallback
+    inputs = PHASE1_ANCHOR_CLOSE
     name = "ma_multi_align"
     category = "technical"
     description = "均线多头排列强度（5>10>20>60）"
@@ -131,6 +138,20 @@ class MAMultiAlignFactor(Factor):
         "缺失处理：均线计算需要足够数据，不足60日部分返回NaN\n"
         "使用场景/局限：用于判断中长期趋势的多空方向和强度，是趋势跟随策略的基础信号"
     )
+
+    def evaluate(self, ctx):
+        close = ctx.close
+        grp = ctx.group_labels
+        ma5 = rolling_mean(close, grp, 5)
+        ma10 = rolling_mean(close, grp, 10)
+        ma20 = rolling_mean(close, grp, 20)
+        ma60 = rolling_mean(close, grp, 60)
+        score = (
+            (ma5 > ma10).astype(np.float64)
+            + (ma10 > ma20).astype(np.float64)
+            + (ma20 > ma60).astype(np.float64)
+        ) / 3.0
+        return score.astype(np.float32)
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")

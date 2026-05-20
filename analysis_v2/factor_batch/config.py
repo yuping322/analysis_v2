@@ -4,52 +4,10 @@ from __future__ import annotations
 
 import logging
 
-from ..core.config import LOOKBACK_DAYS, MAX_WORKERS
+from ..core.config import LOOKBACK_DAYS
 
 logger = logging.getLogger(__name__)
 
-# DEPRECATED: 保留用于向后兼容，新代码请使用 is_vectorizable_factor()
-# ── 路径 A: 向量化 (纯 OHLCV 派生) 的 category ──
-BATCH_CATEGORIES: set[str] = {
-    "technical",
-    "momentum",
-    "volatility",
-    "return_derived",
-    "talib",
-    "gs_quant",
-}
-
-# DEPRECATED: 保留用于向后兼容，新代码请使用 get_file_group_for_category()
-# ── 路径 B: category → 文件组映射 ──
-CATEGORY_TO_FILE_GROUP: dict[str, str] = {
-    # financial: 基本面
-    "financial": "financial",
-    "quality": "financial",
-    "growth": "financial",
-    "guosheng": "financial",
-    "valuation": "financial",
-    "barra": "financial",
-    # sentiment: 情绪/事件
-    "sentiment": "sentiment",
-    "signal": "sentiment",
-    "northbound": "sentiment",
-    "news": "sentiment",
-    "events": "sentiment",
-    # market: 市场环境
-    "industry": "market",
-    "macro": "market",
-    "risk_factors": "market",
-    # alpha: 量化/衍生
-    "qlib": "alpha",
-    "alpha101": "alpha",
-    "alpha191": "alpha",
-    "ai_gen": "alpha",
-    "champion": "alpha",
-    "expression": "alpha",
-    "custom": "alpha",
-    # 其他映射
-    "multi_factor": "other",
-}
 
 
 def classify_factors(
@@ -108,18 +66,6 @@ def classify_factors(
     return batch, groups
 
 
-# DEPRECATED: 保留用于向后兼容，新代码请使用 needs_backfill()
-# ── 自动回填: 慢变因子分类（季报/年报驱动，发布前需回填）──
-# 这些分类全部映射到 CATEGORY_TO_FILE_GROUP 的 "financial" 文件组
-# 管线末尾自动执行跨日期值传播（ffill + bfill）
-BACKFILL_CATEGORIES: set[str] = {
-    "financial",  # 纯财报: ROE, ROA, EPS, 资产负债, 现金流等  (~122 因子)
-    "quality",  # 财报衍生: ACCA, DSRI, GMI, 周转率, 质量打分等 (~73 因子)
-    "growth",  # 财报同比: 营收/利润增长率 (~5 因子)
-    "guosheng",  # 国盛金工: yoy_bps, yoy_eps, yoy_roe, 杠杆等 (~59 因子, 含 ~13 日频)
-    "barra",  # Barra 风险: earnings_yield, book_to_price 等 (~15 因子, 含 ~10 日频)
-}
-
 # ── 默认值 ──
 DEFAULT_LOOKBACK_DAYS = LOOKBACK_DAYS
 DEFAULT_WORKERS = 1
@@ -131,15 +77,11 @@ DEFAULT_SYMBOLS: list[str] | None = None
 
 # 因子过滤
 DEFAULT_EXCLUDE_CATEGORIES: tuple[str, ...] = (
-    "intraday",
     "ai_gen",
     "champion",
-    "expression",
-    "custom",
     "qlib",
     "alpha101",
     "alpha191",
-    "northbound",
 )
 DEFAULT_FACTORS: list[str] | None = None
 

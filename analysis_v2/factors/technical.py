@@ -16,9 +16,24 @@ logger = logging.getLogger(__name__)
 from ..core.config import WARMUP_MARGIN
 from ..core.utils import safe_divide
 from ..core.utils import trim_result as _trim_result
-from ..indicators import atr, boll, boll_width, ema, kdj, ma, macd, momentum, roc, rsi
-from ..factor_batch._group_rolling import rolling_mean
-from .base import Factor, FactorBase, FactorRegistry
+from ..indicators import boll, kdj, macd
+from ..factor_batch._group_rolling import (
+    rolling_argmin,
+    rolling_ewm,
+    rolling_mean,
+    rolling_rsi,
+    rolling_std,
+    rolling_sum,
+    shift,
+)
+from .base import Factor, FactorRegistry
+from .compute_fallback_factor import (
+    PHASE1_ANCHOR_CLOSE,
+    PHASE1_CLOSE_TURNOVER,
+    PHASE1_CLOSE_VOL,
+    PHASE1_OHLC,
+    ComputeFallbackFactor,
+)
 
 
 def _plrc_slope(close_series, window):
@@ -33,6 +48,17 @@ def _plrc_slope(close_series, window):
         return coeffs[0]
 
     return close_series.rolling(window=window).apply(_slope, raw=True)
+
+
+def _safe_div(a: np.ndarray, b: np.ndarray, fill: float = np.nan) -> np.ndarray:
+    """numpy safe division: a / b, fill where |b| <= 1e-12 or non-finite."""
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return np.where(np.abs(b) > 1e-12, a / b, fill)
+
+
+# =============================================================================
+# MA5Factor (already migrated)
+# =============================================================================
 
 
 @FactorRegistry.register("ma_5", aliases=["MA5", "ma5"])
@@ -56,8 +82,13 @@ class MA5Factor(Factor):
         return rolling_mean(ctx["close"], ctx.group_labels, self.params["window"]).values
 
 
+# =============================================================================
+# MA 系列 (SMA)
+# =============================================================================
+
+
 @FactorRegistry.register("ma_10", aliases=["MA10", "ma10"])
-class MA10Factor(FactorBase):
+class MA10Factor(Factor):
     name = "ma_10"
     category = "technical"
     description = "10日移动平均线"
@@ -70,21 +101,15 @@ class MA10Factor(FactorBase):
         "公式：MA(n) = Σ(Closeᵢ) / n，i 从 t-n+1 到 t\n"
         "注：本实现调用 indicators.ma(df['close'], 10)"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"window": 10}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        result = ma(df["close"], 10)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        return rolling_mean(ctx["close"], ctx.group_labels, self.params["window"]).values
 
 
 @FactorRegistry.register("ma_20", aliases=["MA20", "ma20"])
-class MA20Factor(FactorBase):
+class MA20Factor(Factor):
     name = "ma_20"
     category = "technical"
     description = "20日移动平均线"
@@ -97,21 +122,15 @@ class MA20Factor(FactorBase):
         "公式：MA(n) = Σ(Closeᵢ) / n，i 从 t-n+1 到 t\n"
         "注：本实现调用 indicators.ma(df['close'], 20)"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"window": 20}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        result = ma(df["close"], 20)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        return rolling_mean(ctx["close"], ctx.group_labels, self.params["window"]).values
 
 
 @FactorRegistry.register("ma_60", aliases=["MA60", "ma60"])
-class MA60Factor(FactorBase):
+class MA60Factor(Factor):
     name = "ma_60"
     category = "technical"
     description = "60日均线"
@@ -124,21 +143,15 @@ class MA60Factor(FactorBase):
         "公式：MA(n) = Σ(Closeᵢ) / n，i 从 t-n+1 到 t\n"
         "注：本实现调用 indicators.ma(df['close'], 60)"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"window": 60}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        result = ma(df["close"], 60)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        return rolling_mean(ctx["close"], ctx.group_labels, self.params["window"]).values
 
 
 @FactorRegistry.register("ma_120", aliases=["MA120", "ma120"])
-class MA120Factor(FactorBase):
+class MA120Factor(Factor):
     name = "ma_120"
     category = "technical"
     description = "120日均线"
@@ -151,21 +164,20 @@ class MA120Factor(FactorBase):
         "公式：MA(n) = Σ(Closeᵢ) / n，i 从 t-n+1 到 t\n"
         "注：本实现调用 indicators.ma(df['close'], 120)"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"window": 120}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        result = ma(df["close"], 120)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        return rolling_mean(ctx["close"], ctx.group_labels, self.params["window"]).values
+
+
+# =============================================================================
+# EMA 系列
+# =============================================================================
 
 
 @FactorRegistry.register("a_ema_5", aliases=["ema_5"])
-class EMA5Factor(FactorBase):
+class EMA5Factor(Factor):
     name = "a_ema_5"
     category = "technical"
     description = "5日指数移动平均线"
@@ -178,21 +190,15 @@ class EMA5Factor(FactorBase):
         "公式：EMA(n) = α × Closeₜ + (1-α) × EMA(n)ₜ₋₁，其中 α = 2/(n+1)\n"
         "注：本实现调用 indicators.ema(df['close'], 5)"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"span": 5}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        result = ema(df["close"], 5)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        return rolling_ewm(ctx["close"], ctx.group_labels, self.params["span"]).values
 
 
 @FactorRegistry.register("ema_12", aliases=["EMA12", "ema12"])
-class EMA12Factor(FactorBase):
+class EMA12Factor(Factor):
     name = "ema_12"
     category = "technical"
     description = "12日指数移动平均线"
@@ -205,21 +211,15 @@ class EMA12Factor(FactorBase):
         "公式：EMA(n) = αₙ × Closeₜ + (1-αₙ) × EMA(n)ₜ₋₁，其中 αₙ = 2/(n+1)\n"
         "注：本实现调用 indicators.ema(df['close'], 12)"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"span": 12}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        result = ema(df["close"], 12)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        return rolling_ewm(ctx["close"], ctx.group_labels, self.params["span"]).values
 
 
 @FactorRegistry.register("ema_10", aliases=["EMA10", "ema10"])
-class EMA10Factor(FactorBase):
+class EMA10Factor(Factor):
     name = "ema_10"
     category = "technical"
     description = "10日指数移动平均线"
@@ -232,21 +232,15 @@ class EMA10Factor(FactorBase):
         "公式：EMA(n) = αₙ × Closeₜ + (1-αₙ) × EMA(n)ₜ₋₁，其中 αₙ = 2/(n+1)\n"
         "注：本实现调用 indicators.ema(df['close'], 10)"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"span": 10}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        result = ema(df["close"], 10)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        return rolling_ewm(ctx["close"], ctx.group_labels, self.params["span"]).values
 
 
 @FactorRegistry.register("ema_20", aliases=["EMA20", "ema20"])
-class EMA20Factor(FactorBase):
+class EMA20Factor(Factor):
     name = "ema_20"
     category = "technical"
     description = "20日指数移动平均线"
@@ -259,21 +253,15 @@ class EMA20Factor(FactorBase):
         "公式：EMA(n) = αₙ × Closeₜ + (1-αₙ) × EMA(n)ₜ₋₁，其中 αₙ = 2/(n+1)\n"
         "注：本实现调用 indicators.ema(df['close'], 20)"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"span": 20}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        result = ema(df["close"], 20)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        return rolling_ewm(ctx["close"], ctx.group_labels, self.params["span"]).values
 
 
 @FactorRegistry.register("ema_26", aliases=["EMA26", "ema26"])
-class EMA26Factor(FactorBase):
+class EMA26Factor(Factor):
     name = "ema_26"
     category = "technical"
     description = "26日指数移动平均线"
@@ -286,21 +274,20 @@ class EMA26Factor(FactorBase):
         "公式：EMA(n) = αₙ × Closeₜ + (1-αₙ) × EMA(n)ₜ₋₁，其中 αₙ = 2/(n+1)\n"
         "注：本实现调用 indicators.ema(df['close'], 26)"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"span": 26}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        result = ema(df["close"], 26)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        return rolling_ewm(ctx["close"], ctx.group_labels, self.params["span"]).values
+
+
+# =============================================================================
+# MACD (多列输出，保留 ComputeFallbackFactor)
+# =============================================================================
 
 
 @FactorRegistry.register("macd", aliases=["MACD"])
-class MACDFactor(FactorBase):
+class MACDFactor(ComputeFallbackFactor):
     name = "macd"
     category = "technical"
     description = "MACD指标"
@@ -318,6 +305,7 @@ class MACDFactor(FactorBase):
         "- MACD = 2 × (DIF - DEA)\n"
         "注：本实现调用 indicators.macd(df['close'])"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
 
     def compute(
         self, symbol: str, end_date: str | None = None, **kwargs
@@ -335,8 +323,13 @@ class MACDFactor(FactorBase):
         return _trim_result(result, count)
 
 
+# =============================================================================
+# RSI 系列
+# =============================================================================
+
+
 @FactorRegistry.register("rsi_6", aliases=["RSI6", "rsi6"])
-class RSI6Factor(FactorBase):
+class RSI6Factor(Factor):
     name = "rsi_6"
     category = "technical"
     description = "6日RSI"
@@ -352,21 +345,15 @@ class RSI6Factor(FactorBase):
         "公式：RSI(n) = 100 × AvgGain / (AvgGain + AvgLoss)\n"
         "注：本实现调用 indicators.rsi(df['close'], 6)"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"window": 6}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        result = rsi(df["close"], 6)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        return rolling_rsi(ctx["close"], ctx.group_labels, self.params["window"]).values
 
 
 @FactorRegistry.register("rsi_14", aliases=["RSI14", "rsi14"])
-class RSI14Factor(FactorBase):
+class RSI14Factor(Factor):
     name = "rsi_14"
     category = "technical"
     description = "14日RSI"
@@ -382,21 +369,20 @@ class RSI14Factor(FactorBase):
         "公式：RSI(n) = 100 × AvgGain / (AvgGain + AvgLoss)\n"
         "注：本实现调用 indicators.rsi(df['close'], 14)"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"window": 14}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        result = rsi(df["close"], 14)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        return rolling_rsi(ctx["close"], ctx.group_labels, self.params["window"]).values
+
+
+# =============================================================================
+# KDJ (多列输出，保留 ComputeFallbackFactor)
+# =============================================================================
 
 
 @FactorRegistry.register("kdj", aliases=["KDJ"])
-class KDJFactor(FactorBase):
+class KDJFactor(ComputeFallbackFactor):
     name = "kdj"
     category = "technical"
     description = "KDJ指标"
@@ -415,6 +401,7 @@ class KDJFactor(FactorBase):
         "- J = 3K - 2D\n"
         "注：本实现调用 indicators.kdj(df['high'], df['low'], df['close'])"
     )
+    inputs = PHASE1_OHLC
 
     def compute(
         self, symbol: str, end_date: str | None = None, **kwargs
@@ -432,8 +419,13 @@ class KDJFactor(FactorBase):
         return _trim_result(result, count)
 
 
+# =============================================================================
+# Boll (多列输出，保留 ComputeFallbackFactor)
+# =============================================================================
+
+
 @FactorRegistry.register("boll", aliases=["BOLL"])
-class BollFactor(FactorBase):
+class BollFactor(ComputeFallbackFactor):
     name = "boll"
     category = "technical"
     description = "布林带"
@@ -451,6 +443,7 @@ class BollFactor(FactorBase):
         "- Lower = MA - k × σ（k=2）\n"
         "注：本实现调用 indicators.boll(df['close'])"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
 
     def compute(
         self, symbol: str, end_date: str | None = None, **kwargs
@@ -470,8 +463,13 @@ class BollFactor(FactorBase):
         return _trim_result(result, count)
 
 
+# =============================================================================
+# ATR 系列
+# =============================================================================
+
+
 @FactorRegistry.register("atr_14", aliases=["ATR14", "atr14"])
-class ATR14Factor(FactorBase):
+class ATR14Factor(Factor):
     name = "atr_14"
     category = "technical"
     description = "14日平均真实波幅"
@@ -486,21 +484,64 @@ class ATR14Factor(FactorBase):
         "- ATR(n) = Σ(TRᵢ) / n\n"
         "注：本实现调用 indicators.atr(df['high'], df['low'], df['close'], 14)"
     )
+    inputs = PHASE1_OHLC
+    params = {"window": 14}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+    def evaluate(self, ctx):
+        high = ctx["high"]
+        low = ctx["low"]
+        close = ctx["close"]
+        w = self.params["window"]
+        prev_close = shift(close, ctx.group_labels, 1).values
+        tr = np.maximum(
+            high - low,
+            np.maximum(
+                np.abs(high - prev_close), np.abs(low - prev_close)
+            ),
         )
-        if df.empty:
-            return pd.Series(dtype=float)
-        result = atr(df["high"], df["low"], df["close"], 14)
-        return _trim_result(result, count)
+        return rolling_mean(tr, ctx.group_labels, w).values
+
+
+@FactorRegistry.register("atr_6", aliases=["ATR6", "atr6"])
+class ATR6Factor(Factor):
+    name = "atr_6"
+    category = "technical"
+    description = "6日ATR"
+    detail = (
+        "数据来源：日线行情数据中的最高价（high）、最低价（low）、收盘价（close）。\n"
+        "构造/计算方法：\n"
+        "1. 计算真实波幅 TRₜ = max(Hₜ - Lₜ, |Hₜ - Cₜ₋₁|, |Lₜ - Cₜ₋₁|)\n"
+        "2. 计算6日ATR：ATR(6) = ΣTRᵢ / 6，i 从 t-5 到 t\n"
+        "公式：\n"
+        "- TRₜ = max(Hₜ - Lₜ, |Hₜ - Cₜ₋₁|, |Lₜ - Cₜ₋₁|)\n"
+        "- ATR(n) = Σ(TRᵢ) / n\n"
+        "注：本实现调用 indicators.atr(df['high'], df['low'], df['close'], 6)"
+    )
+    inputs = PHASE1_OHLC
+    params = {"window": 6}
+
+    def evaluate(self, ctx):
+        high = ctx["high"]
+        low = ctx["low"]
+        close = ctx["close"]
+        w = self.params["window"]
+        prev_close = shift(close, ctx.group_labels, 1).values
+        tr = np.maximum(
+            high - low,
+            np.maximum(
+                np.abs(high - prev_close), np.abs(low - prev_close)
+            ),
+        )
+        return rolling_mean(tr, ctx.group_labels, w).values
+
+
+# =============================================================================
+# Aroon
+# =============================================================================
 
 
 @FactorRegistry.register("aroon_down", aliases=["AROON_DOWN", "aroon_down"])
-class AroonDownFactor(FactorBase):
+class AroonDownFactor(Factor):
     name = "aroon_down"
     category = "technical"
     description = "阿隆下降指标"
@@ -515,26 +556,13 @@ class AroonDownFactor(FactorBase):
         "其中 Days_since_low = n - 1 - argmin(Lowᵢ)，i 从 t-n+1 到 t\n"
         "注：本实现 rolling_low.apply(lambda x: (window - 1) - np.argmin(x), raw=True)"
     )
+    inputs = {"low": ("ohlcv", "low", "qfq")}
+    params = {"window": 25}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        window = 25
-        rolling_low = df["low"].rolling(window=window)
-        result = (
-            (
-                window
-                - rolling_low.apply(lambda x: (window - 1) - np.argmin(x), raw=True)
-            )
-            / window
-            * 100
-        )
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        w = self.params["window"]
+        argmin_result = rolling_argmin(ctx["low"], ctx.group_labels, w).values
+        return (w - argmin_result) / w * 100
 
 
 # (已删除) _cci 函数统一使用 indicators.cci，此处定义未在 technical.py 中被调用，故移除
@@ -551,7 +579,7 @@ class AroonDownFactor(FactorBase):
 
 
 @FactorRegistry.register("MAC5", aliases=["mac5"])
-class MAC5Factor(FactorBase):
+class MAC5Factor(Factor):
     name = "MAC5"
     category = "technical"
     description = "收盘价与5日SMA的比值"
@@ -563,22 +591,17 @@ class MAC5Factor(FactorBase):
         "公式：MAC(n) = SMA(n) / Closeₜ = (ΣCᵢ / n) / Cₜ，i 从 t-n+1 到 t\n"
         "注：本实现 df['close'].rolling(5, min_periods=5).mean() / df['close']"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"window": 5}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        ma5 = df["close"].rolling(5, min_periods=5).mean()
-        result = safe_divide(ma5, df["close"])
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        w = self.params["window"]
+        ma = rolling_mean(ctx["close"], ctx.group_labels, w).values
+        return _safe_div(ma, ctx["close"])
 
 
 @FactorRegistry.register("MAC10", aliases=["mac10"])
-class MAC10Factor(FactorBase):
+class MAC10Factor(Factor):
     name = "MAC10"
     category = "technical"
     description = "收盘价与10日SMA的比值"
@@ -590,22 +613,17 @@ class MAC10Factor(FactorBase):
         "公式：MAC(n) = SMA(n) / Closeₜ = (ΣCᵢ / n) / Cₜ，i 从 t-n+1 到 t\n"
         "注：本实现 df['close'].rolling(10, min_periods=10).mean() / df['close']"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"window": 10}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        ma10 = df["close"].rolling(10, min_periods=10).mean()
-        result = safe_divide(ma10, df["close"])
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        w = self.params["window"]
+        ma = rolling_mean(ctx["close"], ctx.group_labels, w).values
+        return _safe_div(ma, ctx["close"])
 
 
 @FactorRegistry.register("MAC20", aliases=["mac20"])
-class MAC20Factor(FactorBase):
+class MAC20Factor(Factor):
     name = "MAC20"
     category = "technical"
     description = "收盘价与20日SMA的比值"
@@ -617,22 +635,17 @@ class MAC20Factor(FactorBase):
         "公式：MAC(n) = SMA(n) / Closeₜ = (ΣCᵢ / n) / Cₜ，i 从 t-n+1 到 t\n"
         "注：本实现 df['close'].rolling(20, min_periods=20).mean() / df['close']"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"window": 20}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        ma20 = df["close"].rolling(20, min_periods=20).mean()
-        result = safe_divide(ma20, df["close"])
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        w = self.params["window"]
+        ma = rolling_mean(ctx["close"], ctx.group_labels, w).values
+        return _safe_div(ma, ctx["close"])
 
 
 @FactorRegistry.register("MAC60", aliases=["mac60"])
-class MAC60Factor(FactorBase):
+class MAC60Factor(Factor):
     name = "MAC60"
     category = "technical"
     description = "收盘价与60日SMA的比值"
@@ -644,22 +657,17 @@ class MAC60Factor(FactorBase):
         "公式：MAC(n) = SMA(n) / Closeₜ = (ΣCᵢ / n) / Cₜ，i 从 t-n+1 到 t\n"
         "注：本实现 df['close'].rolling(60, min_periods=60).mean() / df['close']"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"window": 60}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        ma60 = df["close"].rolling(60, min_periods=60).mean()
-        result = safe_divide(ma60, df["close"])
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        w = self.params["window"]
+        ma = rolling_mean(ctx["close"], ctx.group_labels, w).values
+        return _safe_div(ma, ctx["close"])
 
 
 @FactorRegistry.register("MAC120", aliases=["mac120"])
-class MAC120Factor(FactorBase):
+class MAC120Factor(Factor):
     name = "MAC120"
     category = "technical"
     description = "收盘价与120日SMA的比值"
@@ -671,92 +679,30 @@ class MAC120Factor(FactorBase):
         "公式：MAC(n) = SMA(n) / Closeₜ = (ΣCᵢ / n) / Cₜ，i 从 t-n+1 到 t\n"
         "注：本实现 df['close'].rolling(120, min_periods=120).mean() / df['close']"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"window": 120}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        ma120 = df["close"].rolling(120, min_periods=120).mean()
-        result = safe_divide(ma120, df["close"])
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        w = self.params["window"]
+        ma = rolling_mean(ctx["close"], ctx.group_labels, w).values
+        return _safe_div(ma, ctx["close"])
 
 
 # (已删除) mac_10 与 ma_10 完全重复，统一使用 ma_10
-# @FactorRegistry.register("mac_10", aliases=["MAC10", "mac10"])
-# class MAC10Factor(FactorBase):
-#     name = "mac_10"
-#     category = "technical"
-#     description = "10日移动平均线"
-#
-#     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-#         count = kwargs.get("count")
-#         fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-#         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
-#         if df.empty:
-#             return pd.Series(dtype=float)
-#         result = ma(df['close'], 10)
-#         return _trim_result(result, count)
-
-
 # (已删除) mac_20 与 ma_20 完全重复，统一使用 ma_20
-# @FactorRegistry.register("mac_20", aliases=["MAC20", "mac20"])
-# class MAC20Factor(FactorBase):
-#     name = "mac_20"
-#     category = "technical"
-#     description = "20日移动平均线"
-#
-#     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-#         count = kwargs.get("count")
-#         fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-#         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
-#         if df.empty:
-#             return pd.Series(dtype=float)
-#         result = ma(df['close'], 20)
-#         return _trim_result(result, count)
-
-
 # (已删除) mac_60 与 ma_60 完全重复，统一使用 ma_60
-# @FactorRegistry.register("mac_60", aliases=["MAC60", "mac60"])
-# class MAC60Factor(FactorBase):
-#     name = "mac_60"
-#     category = "technical"
-#     description = "60日长周期均线"
-#
-#     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-#         count = kwargs.get("count")
-#         fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-#         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
-#         if df.empty:
-#             return pd.Series(dtype=float)
-#         result = ma(df['close'], 60)
-#         return _trim_result(result, count)
-
-
 # (已删除) mac_120 与 ma_120 完全重复，统一使用 ma_120
-# @FactorRegistry.register("mac_120", aliases=["MAC120", "mac120"])
-# class MAC120Factor(FactorBase):
-#     name = "mac_120"
-#     category = "technical"
-#     description = "120日长周期均线"
-#
-#     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-#         count = kwargs.get("count")
-#         fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-#         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
-#         if df.empty:
-#             return pd.Series(dtype=float)
-#         result = ma(df['close'], 120)
-#         return _trim_result(result, count)
+
+
+# =============================================================================
+# 换手率
+# =============================================================================
 
 
 @FactorRegistry.register(
     "average_share_turnover_annual", aliases=["AVERAGE_SHARE_TURNOVER_ANNUAL"]
 )
-class AverageShareTurnoverAnnualFactor(FactorBase):
+class AverageShareTurnoverAnnualFactor(Factor):
     name = "average_share_turnover_annual"
     category = "technical"
     description = "年均换手率"
@@ -768,24 +714,15 @@ class AverageShareTurnoverAnnualFactor(FactorBase):
         "公式：Average_Annual_Turnover = Σ(turnover_rateᵢ) / 240，i 从 t-239 到 t\n"
         "注：本实现 df['turnover_rate'].rolling(window=240).mean()"
     )
+    inputs = PHASE1_CLOSE_TURNOVER
+    params = {"window": 240}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        # 需要额外获取240天数据用于warmup
-        fetch_count = max(count + 240, 490) if count else 490
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        if "turnover_rate" not in df.columns:
-            return pd.Series(dtype=float)
-        result = df["turnover_rate"].rolling(window=240).mean()
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        return rolling_mean(ctx["turnover_rate"], ctx.group_labels, self.params["window"]).values
 
 
 @FactorRegistry.register("share_turnover_monthly", aliases=["SHARE_TURNOVER_MONTHLY"])
-class ShareTurnoverMonthlyFactor(FactorBase):
+class ShareTurnoverMonthlyFactor(Factor):
     name = "share_turnover_monthly"
     category = "technical"
     description = "月均换手率"
@@ -797,23 +734,20 @@ class ShareTurnoverMonthlyFactor(FactorBase):
         "公式：Average_Monthly_Turnover = Σ(turnover_rateᵢ) / 21，i 从 t-20 到 t\n"
         "注：本实现 df['turnover_rate'].rolling(window=21).mean()"
     )
+    inputs = PHASE1_CLOSE_TURNOVER
+    params = {"window": 21}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        if "turnover_rate" not in df.columns:
-            return pd.Series(dtype=float)
-        result = df["turnover_rate"].rolling(window=21).mean()
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        return rolling_mean(ctx["turnover_rate"], ctx.group_labels, self.params["window"]).values
+
+
+# =============================================================================
+# Boll 子列引用 (保留 ComputeFallbackFactor，依赖 boll 因子实例)
+# =============================================================================
 
 
 @FactorRegistry.register("boll_up", aliases=["BOLL_UP"])
-class BollUpFactor(FactorBase):
+class BollUpFactor(ComputeFallbackFactor):
     name = "boll_up"
     category = "technical"
     description = "布林带上轨 (boll 因子的子列引用)"
@@ -826,6 +760,7 @@ class BollUpFactor(FactorBase):
         "公式：Boll_Upper = MA(20) + 2 × σ(20)\n"
         "注：本实现直接引用 boll 因子的 boll_upper 列"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         try:
@@ -841,7 +776,7 @@ class BollUpFactor(FactorBase):
 
 
 @FactorRegistry.register("boll_down", aliases=["BOLL_DOWN"])
-class BollDownFactor(FactorBase):
+class BollDownFactor(ComputeFallbackFactor):
     name = "boll_down"
     category = "technical"
     description = "布林带下轨 (boll 因子的子列引用)"
@@ -854,6 +789,7 @@ class BollDownFactor(FactorBase):
         "公式：Boll_Lower = MA(20) - 2 × σ(20)\n"
         "注：本实现直接引用 boll 因子的 boll_lower 列"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         try:
@@ -868,36 +804,13 @@ class BollDownFactor(FactorBase):
         return result_df["boll_lower"]
 
 
-@FactorRegistry.register("atr_6", aliases=["ATR6", "atr6"])
-class ATR6Factor(FactorBase):
-    name = "atr_6"
-    category = "technical"
-    description = "6日ATR"
-    detail = (
-        "数据来源：日线行情数据中的最高价（high）、最低价（low）、收盘价（close）。\n"
-        "构造/计算方法：\n"
-        "1. 计算真实波幅 TRₜ = max(Hₜ - Lₜ, |Hₜ - Cₜ₋₁|, |Lₜ - Cₜ₋₁|)\n"
-        "2. 计算6日ATR：ATR(6) = ΣTRᵢ / 6，i 从 t-5 到 t\n"
-        "公式：\n"
-        "- TRₜ = max(Hₜ - Lₜ, |Hₜ - Cₜ₋₁|, |Lₜ - Cₜ₋₁|)\n"
-        "- ATR(n) = Σ(TRᵢ) / n\n"
-        "注：本实现调用 indicators.atr(df['high'], df['low'], df['close'], 6)"
-    )
-
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        result = atr(df["high"], df["low"], df["close"], 6)
-        return _trim_result(result, count)
+# =============================================================================
+# Boll 宽度
+# =============================================================================
 
 
 @FactorRegistry.register("boll_width", aliases=["BOLL_WIDTH"])
-class BollWidthFactor(FactorBase):
+class BollWidthFactor(Factor):
     name = "boll_width"
     category = "technical"
     description = "布林带宽度"
@@ -911,21 +824,21 @@ class BollWidthFactor(FactorBase):
         "公式：Boll_Width = (Upper - Lower) = 4 × σ（窗口20，倍数2）\n"
         "注：本实现调用 indicators.boll_width(df['close'], window=20, num_std=2.0, relative=False)"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"window": 20}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        result = boll_width(df["close"], window=20, num_std=2.0, relative=False)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        w = self.params["window"]
+        return rolling_std(ctx["close"], ctx.group_labels, w).values * 4.0
+
+
+# =============================================================================
+# 成交量/成交额比率
+# =============================================================================
 
 
 @FactorRegistry.register("vol_ratio", aliases=["VOL_RATIO"])
-class VolRatioFactor(FactorBase):
+class VolRatioFactor(Factor):
     name = "vol_ratio"
     category = "technical"
     description = "成交量比率"
@@ -937,23 +850,17 @@ class VolRatioFactor(FactorBase):
         "公式：Vol_Ratio = Volumeₜ / MA(Volume, 5)\n"
         "注：本实现 df['volume'] / df['volume'].rolling(window=5).mean()"
     )
+    inputs = PHASE1_CLOSE_VOL
+    params = {"window": 5}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        window = 5
-        vol_ma = df["volume"].rolling(window=window).mean()
-        result = safe_divide(df["volume"], vol_ma)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        w = self.params["window"]
+        vol_ma = rolling_mean(ctx["volume"], ctx.group_labels, w).values
+        return _safe_div(ctx["volume"], vol_ma)
 
 
 @FactorRegistry.register("vwap", aliases=["VWAP"])
-class VWAPFactor(FactorBase):
+class VWAPFactor(Factor):
     name = "vwap"
     category = "technical"
     description = "成交量加权平均价"
@@ -967,24 +874,19 @@ class VWAPFactor(FactorBase):
         "公式：VWAP(n) = Σ(Closeᵢ × Volumeᵢ) / ΣVolumeᵢ，i 从 t-n+1 到 t\n"
         "注：本实现 (df['close'] * df['volume']).rolling(window=20).sum() / df['volume'].rolling(window=20).sum()"
     )
+    inputs = PHASE1_CLOSE_VOL
+    params = {"window": 20}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        window = 20
-        cv = df["close"] * df["volume"]
-        vol_sum = df["volume"].rolling(window=window).sum()
-        result = safe_divide(cv.rolling(window=window).sum(), vol_sum)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        w = self.params["window"]
+        cv = ctx["close"] * ctx["volume"]
+        cv_sum = rolling_sum(cv, ctx.group_labels, w).values
+        vol_sum = rolling_sum(ctx["volume"], ctx.group_labels, w).values
+        return _safe_div(cv_sum, vol_sum)
 
 
 @FactorRegistry.register("amount_ratio", aliases=["AMOUNT_RATIO"])
-class AmountRatioFactor(FactorBase):
+class AmountRatioFactor(ComputeFallbackFactor):
     name = "amount_ratio"
     category = "technical"
     description = "成交额比率"
@@ -1000,6 +902,7 @@ class AmountRatioFactor(FactorBase):
         "公式：Amount_Ratio = Dataₜ / MA(Data, 5)\n"
         "注：本实现若 amount 存在则用 amount，否则降级为 volume"
     )
+    inputs = PHASE1_CLOSE_VOL
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -1030,7 +933,7 @@ class AmountRatioFactor(FactorBase):
 
 
 @FactorRegistry.register("roc_6", aliases=["ROC6"])
-class ROC6Factor(FactorBase):
+class ROC6Factor(Factor):
     name = "roc_6"
     category = "technical"
     description = "6日变动速率"
@@ -1042,21 +945,17 @@ class ROC6Factor(FactorBase):
         "公式：ROC(n) = (Closeₜ / Closeₜ₋ₙ - 1) × 100\n"
         "注：本实现调用 indicators.roc(df['close'], 6)"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"periods": 6}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        result = roc(df["close"], 6)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        n = self.params["periods"]
+        shifted = shift(ctx["close"], ctx.group_labels, n).values
+        return (ctx["close"] / shifted - 1) * 100
 
 
 @FactorRegistry.register("roc_10", aliases=["ROC_10"])
-class ROC10Factor(FactorBase):
+class ROC10Factor(Factor):
     name = "roc_10"
     category = "technical"
     description = "10日变动速率"
@@ -1068,21 +967,17 @@ class ROC10Factor(FactorBase):
         "公式：ROC(n) = (Closeₜ / Closeₜ₋ₙ - 1) × 100\n"
         "注：本实现调用 indicators.roc(df['close'], 10)"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"periods": 10}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        result = roc(df["close"], 10)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        n = self.params["periods"]
+        shifted = shift(ctx["close"], ctx.group_labels, n).values
+        return (ctx["close"] / shifted - 1) * 100
 
 
 @FactorRegistry.register("roc_12", aliases=["ROC12"])
-class ROC12Factor(FactorBase):
+class ROC12Factor(Factor):
     name = "roc_12"
     category = "technical"
     description = "12日变动速率"
@@ -1094,21 +989,17 @@ class ROC12Factor(FactorBase):
         "公式：ROC(n) = (Closeₜ / Closeₜ₋ₙ - 1) × 100\n"
         "注：本实现调用 indicators.roc(df['close'], 12)"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"periods": 12}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        result = roc(df["close"], 12)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        n = self.params["periods"]
+        shifted = shift(ctx["close"], ctx.group_labels, n).values
+        return (ctx["close"] / shifted - 1) * 100
 
 
 @FactorRegistry.register("roc_20", aliases=["ROC20"])
-class ROC20Factor(FactorBase):
+class ROC20Factor(Factor):
     name = "roc_20"
     category = "technical"
     description = "20日变动速率"
@@ -1120,21 +1011,17 @@ class ROC20Factor(FactorBase):
         "公式：ROC(n) = (Closeₜ / Closeₜ₋ₙ - 1) × 100\n"
         "注：本实现调用 indicators.roc(df['close'], 20)"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"periods": 20}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        result = roc(df["close"], 20)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        n = self.params["periods"]
+        shifted = shift(ctx["close"], ctx.group_labels, n).values
+        return (ctx["close"] / shifted - 1) * 100
 
 
 @FactorRegistry.register("roc_60", aliases=["ROC60"])
-class ROC60Factor(FactorBase):
+class ROC60Factor(Factor):
     name = "roc_60"
     category = "technical"
     description = "60日变动速率"
@@ -1146,21 +1033,17 @@ class ROC60Factor(FactorBase):
         "公式：ROC(n) = (Closeₜ / Closeₜ₋ₙ - 1) × 100\n"
         "注：本实现调用 indicators.roc(df['close'], 60)"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"periods": 60}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        result = roc(df["close"], 60)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        n = self.params["periods"]
+        shifted = shift(ctx["close"], ctx.group_labels, n).values
+        return (ctx["close"] / shifted - 1) * 100
 
 
 @FactorRegistry.register("roc_120", aliases=["ROC120"])
-class ROC120Factor(FactorBase):
+class ROC120Factor(Factor):
     name = "roc_120"
     category = "technical"
     description = "120日变动速率"
@@ -1172,17 +1055,13 @@ class ROC120Factor(FactorBase):
         "公式：ROC(n) = (Closeₜ / Closeₜ₋ₙ - 1) × 100\n"
         "注：本实现调用 indicators.roc(df['close'], 120)"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"periods": 120}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        result = roc(df["close"], 120)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        n = self.params["periods"]
+        shifted = shift(ctx["close"], ctx.group_labels, n).values
+        return (ctx["close"] / shifted - 1) * 100
 
 
 # =============================================================================
@@ -1191,7 +1070,7 @@ class ROC120Factor(FactorBase):
 
 
 @FactorRegistry.register("bias_5", aliases=["BIAS5"])
-class BIAS5Factor(FactorBase):
+class BIAS5Factor(Factor):
     name = "bias_5"
     category = "technical"
     description = "5日乖离率"
@@ -1203,22 +1082,17 @@ class BIAS5Factor(FactorBase):
         "公式：BIAS(n) = (Closeₜ - MA(n)) / MA(n) × 100\n"
         "注：本实现 (df['close'] - ma(df['close'], 5)) / ma(df['close'], 5) * 100"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"window": 5}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        ma_val = ma(df["close"], 5)
-        result = safe_divide(df["close"] - ma_val, ma_val) * 100
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        w = self.params["window"]
+        ma = rolling_mean(ctx["close"], ctx.group_labels, w).values
+        return _safe_div(ctx["close"] - ma, ma) * 100
 
 
 @FactorRegistry.register("bias_10", aliases=["BIAS10"])
-class BIAS10Factor(FactorBase):
+class BIAS10Factor(Factor):
     name = "bias_10"
     category = "technical"
     description = "10日乖离率"
@@ -1230,22 +1104,17 @@ class BIAS10Factor(FactorBase):
         "公式：BIAS(n) = (Closeₜ - MA(n)) / MA(n) × 100\n"
         "注：本实现 (df['close'] - ma(df['close'], 10)) / ma(df['close'], 10) * 100"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"window": 10}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        ma_val = ma(df["close"], 10)
-        result = safe_divide(df["close"] - ma_val, ma_val) * 100
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        w = self.params["window"]
+        ma = rolling_mean(ctx["close"], ctx.group_labels, w).values
+        return _safe_div(ctx["close"] - ma, ma) * 100
 
 
 @FactorRegistry.register("bias_20", aliases=["BIAS20"])
-class BIAS20Factor(FactorBase):
+class BIAS20Factor(Factor):
     name = "bias_20"
     category = "technical"
     description = "20日乖离率"
@@ -1257,22 +1126,17 @@ class BIAS20Factor(FactorBase):
         "公式：BIAS(n) = (Closeₜ - MA(n)) / MA(n) × 100\n"
         "注：本实现 (df['close'] - ma(df['close'], 20)) / ma(df['close'], 20) * 100"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"window": 20}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        ma_val = ma(df["close"], 20)
-        result = safe_divide(df["close"] - ma_val, ma_val) * 100
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        w = self.params["window"]
+        ma = rolling_mean(ctx["close"], ctx.group_labels, w).values
+        return _safe_div(ctx["close"] - ma, ma) * 100
 
 
 @FactorRegistry.register("bias_60", aliases=["BIAS60"])
-class BIAS60Factor(FactorBase):
+class BIAS60Factor(Factor):
     name = "bias_60"
     category = "technical"
     description = "60日乖离率"
@@ -1284,22 +1148,17 @@ class BIAS60Factor(FactorBase):
         "公式：BIAS(n) = (Closeₜ - MA(n)) / MA(n) × 100\n"
         "注：本实现 (df['close'] - ma(df['close'], 60)) / ma(df['close'], 60) * 100"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"window": 60}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        ma_val = ma(df["close"], 60)
-        result = safe_divide(df["close"] - ma_val, ma_val) * 100
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        w = self.params["window"]
+        ma = rolling_mean(ctx["close"], ctx.group_labels, w).values
+        return _safe_div(ctx["close"] - ma, ma) * 100
 
 
 @FactorRegistry.register("bias_6", aliases=["BIAS6"])
-class BIAS6Factor(FactorBase):
+class BIAS6Factor(Factor):
     name = "bias_6"
     category = "technical"
     description = "6日乖离率"
@@ -1311,22 +1170,17 @@ class BIAS6Factor(FactorBase):
         "公式：BIAS(n) = (Closeₜ - MA(n)) / MA(n) × 100\n"
         "注：本实现 (df['close'] - ma(df['close'], 6)) / ma(df['close'], 6) * 100"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"window": 6}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        ma_val = ma(df["close"], 6)
-        result = safe_divide(df["close"] - ma_val, ma_val) * 100
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        w = self.params["window"]
+        ma = rolling_mean(ctx["close"], ctx.group_labels, w).values
+        return _safe_div(ctx["close"] - ma, ma) * 100
 
 
 @FactorRegistry.register("bias_12", aliases=["BIAS12"])
-class BIAS12Factor(FactorBase):
+class BIAS12Factor(Factor):
     name = "bias_12"
     category = "technical"
     description = "12日乖离率"
@@ -1338,22 +1192,17 @@ class BIAS12Factor(FactorBase):
         "公式：BIAS(n) = (Closeₜ - MA(n)) / MA(n) × 100\n"
         "注：本实现 (df['close'] - ma(df['close'], 12)) / ma(df['close'], 12) * 100"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"window": 12}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        ma_val = ma(df["close"], 12)
-        result = safe_divide(df["close"] - ma_val, ma_val) * 100
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        w = self.params["window"]
+        ma = rolling_mean(ctx["close"], ctx.group_labels, w).values
+        return _safe_div(ctx["close"] - ma, ma) * 100
 
 
 @FactorRegistry.register("bias_24", aliases=["BIAS24"])
-class BIAS24Factor(FactorBase):
+class BIAS24Factor(Factor):
     name = "bias_24"
     category = "technical"
     description = "24日乖离率"
@@ -1365,18 +1214,13 @@ class BIAS24Factor(FactorBase):
         "公式：BIAS(n) = (Closeₜ - MA(n)) / MA(n) × 100\n"
         "注：本实现 (df['close'] - ma(df['close'], 24)) / ma(df['close'], 24) * 100"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"window": 24}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        ma_val = ma(df["close"], 24)
-        result = safe_divide(df["close"] - ma_val, ma_val) * 100
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        w = self.params["window"]
+        ma = rolling_mean(ctx["close"], ctx.group_labels, w).values
+        return _safe_div(ctx["close"] - ma, ma) * 100
 
 
 # =============================================================================
@@ -1385,7 +1229,7 @@ class BIAS24Factor(FactorBase):
 
 
 @FactorRegistry.register("momentum_10", aliases=["MOMENTUM10"])
-class Momentum10Factor(FactorBase):
+class Momentum10Factor(Factor):
     name = "momentum_10"
     category = "technical"
     description = "10日动量"
@@ -1397,17 +1241,13 @@ class Momentum10Factor(FactorBase):
         "公式：Momentum(n) = Closeₜ - Closeₜ₋ₙ\n"
         "注：本实现调用 indicators.momentum(df['close'], 10)"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"periods": 10}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        result = momentum(df["close"], 10)
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        n = self.params["periods"]
+        shifted = shift(ctx["close"], ctx.group_labels, n).values
+        return ctx["close"] / shifted - 1
 
 
 # =============================================================================
@@ -1416,7 +1256,7 @@ class Momentum10Factor(FactorBase):
 
 
 @FactorRegistry.register("emac_5", aliases=["EMA5", "EMAC5", "ema5"])
-class EMAC5Factor(FactorBase):
+class EMAC5Factor(Factor):
     name = "emac_5"
     category = "technical"
     description = "收盘价与5日EMA的比值"
@@ -1428,22 +1268,17 @@ class EMAC5Factor(FactorBase):
         "公式：EMAC(n) = EMA(n) / Closeₜ\n"
         "注：本实现 df['close'].ewm(span=5, adjust=False).mean() / df['close']"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"span": 5}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        ema5 = df["close"].ewm(span=5, adjust=False).mean()
-        result = safe_divide(ema5, df["close"])
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        span = self.params["span"]
+        ema = rolling_ewm(ctx["close"], ctx.group_labels, span).values
+        return _safe_div(ema, ctx["close"])
 
 
 @FactorRegistry.register("emac_10", aliases=["EMAC10"])
-class EMAC10Factor(FactorBase):
+class EMAC10Factor(Factor):
     name = "emac_10"
     category = "technical"
     description = "收盘价与10日EMA的比值"
@@ -1455,22 +1290,17 @@ class EMAC10Factor(FactorBase):
         "公式：EMAC(n) = EMA(n) / Closeₜ\n"
         "注：本实现 df['close'].ewm(span=10, adjust=False).mean() / df['close']"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"span": 10}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        ema10 = df["close"].ewm(span=10, adjust=False).mean()
-        result = safe_divide(ema10, df["close"])
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        span = self.params["span"]
+        ema = rolling_ewm(ctx["close"], ctx.group_labels, span).values
+        return _safe_div(ema, ctx["close"])
 
 
 @FactorRegistry.register("emac_12", aliases=["EMAC12"])
-class EMAC12Factor(FactorBase):
+class EMAC12Factor(Factor):
     name = "emac_12"
     category = "technical"
     description = "收盘价与12日EMA的比值"
@@ -1482,22 +1312,17 @@ class EMAC12Factor(FactorBase):
         "公式：EMAC(n) = EMA(n) / Closeₜ\n"
         "注：本实现 df['close'].ewm(span=12, adjust=False).mean() / df['close']"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"span": 12}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        ema12 = df["close"].ewm(span=12, adjust=False).mean()
-        result = safe_divide(ema12, df["close"])
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        span = self.params["span"]
+        ema = rolling_ewm(ctx["close"], ctx.group_labels, span).values
+        return _safe_div(ema, ctx["close"])
 
 
 @FactorRegistry.register("emac_20", aliases=["EMAC20"])
-class EMAC20Factor(FactorBase):
+class EMAC20Factor(Factor):
     name = "emac_20"
     category = "technical"
     description = "收盘价与20日EMA的比值"
@@ -1509,22 +1334,17 @@ class EMAC20Factor(FactorBase):
         "公式：EMAC(n) = EMA(n) / Closeₜ\n"
         "注：本实现 df['close'].ewm(span=20, adjust=False).mean() / df['close']"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"span": 20}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        ema20 = df["close"].ewm(span=20, adjust=False).mean()
-        result = safe_divide(ema20, df["close"])
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        span = self.params["span"]
+        ema = rolling_ewm(ctx["close"], ctx.group_labels, span).values
+        return _safe_div(ema, ctx["close"])
 
 
 @FactorRegistry.register("emac_26", aliases=["EMAC26"])
-class EMAC26Factor(FactorBase):
+class EMAC26Factor(Factor):
     name = "emac_26"
     category = "technical"
     description = "收盘价与26日EMA的比值"
@@ -1536,22 +1356,17 @@ class EMAC26Factor(FactorBase):
         "公式：EMAC(n) = EMA(n) / Closeₜ\n"
         "注：本实现 df['close'].ewm(span=26, adjust=False).mean() / df['close']"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"span": 26}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        ema26 = df["close"].ewm(span=26, adjust=False).mean()
-        result = safe_divide(ema26, df["close"])
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        span = self.params["span"]
+        ema = rolling_ewm(ctx["close"], ctx.group_labels, span).values
+        return _safe_div(ema, ctx["close"])
 
 
 @FactorRegistry.register("emac_120", aliases=["EMAC120"])
-class EMAC120Factor(FactorBase):
+class EMAC120Factor(Factor):
     name = "emac_120"
     category = "technical"
     description = "收盘价与120日EMA的比值"
@@ -1563,22 +1378,17 @@ class EMAC120Factor(FactorBase):
         "公式：EMAC(n) = EMA(n) / Closeₜ\n"
         "注：本实现 df['close'].ewm(span=120, adjust=False).mean() / df['close']"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"span": 120}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        ema120 = df["close"].ewm(span=120, adjust=False).mean()
-        result = safe_divide(ema120, df["close"])
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        span = self.params["span"]
+        ema = rolling_ewm(ctx["close"], ctx.group_labels, span).values
+        return _safe_div(ema, ctx["close"])
 
 
 @FactorRegistry.register("emac_60", aliases=["EMAC60"])
-class EMAC60Factor(FactorBase):
+class EMAC60Factor(Factor):
     name = "emac_60"
     category = "technical"
     description = "收盘价与60日EMA的比值"
@@ -1590,27 +1400,22 @@ class EMAC60Factor(FactorBase):
         "公式：EMAC(n) = EMA(n) / Closeₜ\n"
         "注：本实现 df['close'].ewm(span=60, adjust=False).mean() / df['close']"
     )
+    inputs = {"close": ("ohlcv", "close", "qfq")}
+    params = {"span": 60}
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        ema60 = df["close"].ewm(span=60, adjust=False).mean()
-        result = safe_divide(ema60, df["close"])
-        return _trim_result(result, count)
+    def evaluate(self, ctx):
+        span = self.params["span"]
+        ema = rolling_ewm(ctx["close"], ctx.group_labels, span).values
+        return _safe_div(ema, ctx["close"])
 
 
 # =============================================================================
-# MACDC MACD柱状图变化
+# MACDC MACD柱状图变化 (保留 ComputeFallbackFactor)
 # =============================================================================
 
 
 @FactorRegistry.register("macdc", aliases=["MACDC"])
-class MACDCFactor(FactorBase):
+class MACDCFactor(ComputeFallbackFactor):
     name = "macdc"
     category = "technical"
     description = "MACD柱状图 / 收盘价 (商业平台标准)"
@@ -1626,6 +1431,7 @@ class MACDCFactor(FactorBase):
         "公式：MACDC = (DIF - DEA) × 2 / Closeₜ\n"
         "注：本实现 macd(df['close'])后取hist列除以df['close']"
     )
+    inputs = PHASE1_ANCHOR_CLOSE
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -1635,6 +1441,6 @@ class MACDCFactor(FactorBase):
         )
         if df.empty:
             return pd.Series(dtype=float)
-        dif, dea, hist = macd(df["close"])
+        _dif, _dea, hist = macd(df["close"])
         result = safe_divide(hist, df["close"])
         return _trim_result(result, count)

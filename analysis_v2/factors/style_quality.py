@@ -22,8 +22,8 @@ from analysis_v2.core.utils import calc_ttm, safe_divide
 from .base import Factor, FactorBase, FactorRegistry
 from .context import DataContext
 from .financial_cube_bases import (
+    FinancialCubePanelYieldFactor,
     FinancialCubeTTMOverBalanceFactor,
-    FinancialCubeTTMOverBalanceAvgFactor,
 )
 from .financial_panel_utils import (
     dual_column_fallback_ttm_to_panel,
@@ -528,36 +528,6 @@ def _batch_dual_income_balance_per_share(income_col: str):
     return _batch
 
 
-def _batch_income_ttm_revenue_ratio(col_a: str):
-    """col_a TTM / revenue TTM (revenue with fallback via _get_revenue)"""
-
-    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
-        def _extract(d):
-            inc = d["income"]
-            if col_a not in inc.columns:
-                return None
-            revenue = _get_revenue(inc)
-            if revenue is None:
-                return None
-            common = inc[col_a].index.intersection(revenue.index)
-            if len(common) < 4:
-                return None
-            a_ttm = _calc_ttm(inc[col_a].astype(float).loc[common])
-            r_ttm = _calc_ttm(revenue.loc[common])
-            return safe_divide(a_ttm, r_ttm)
-
-        return _batch_financial_factor(
-            symbols,
-            self.data_source,
-            ["income"],
-            _extract,
-            end_date,
-            kwargs.get("count"),
-        )
-
-    return _batch
-
-
 def _batch_balance_ratio(numerator: str, denominator: str):
     """Simple balance ratio: numerator / denominator"""
 
@@ -630,142 +600,12 @@ def _batch_cashflow_custom_two(extract_fn):
     return _batch
 
 
-def _batch_cashflow_income_two(extract_fn):
-    """Custom ratio using cashflow + income, extract_fn(cashflow, income)->Series"""
-
-    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
-        return _batch_financial_factor(
-            symbols,
-            self.data_source,
-            ["cashflow", "income"],
-            lambda d: extract_fn(d["cashflow"], d["income"]),
-            end_date,
-            kwargs.get("count"),
-        )
-
-    return _batch
-
-
-def _batch_income_ttm_over_balance_value(income_col: str, balance_col: str):
-    """income_col TTM / balance_col value"""
-
-    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
-        def _extract(d):
-            inc, bal = d["income"], d["balance"]
-            if income_col not in inc.columns or balance_col not in bal.columns:
-                return None
-            common = inc[income_col].index.intersection(bal[balance_col].index)
-            if len(common) < 4:
-                return None
-            v = _calc_ttm(inc[income_col].astype(float).loc[common])
-            b = bal[balance_col].astype(float).loc[common]
-            return safe_divide(v, b)
-
-        return _batch_financial_factor(
-            symbols,
-            self.data_source,
-            ["income", "balance"],
-            _extract,
-            end_date,
-            kwargs.get("count"),
-        )
-
-    return _batch
-
-
-def _batch_income_ttm_over_balance_avg(income_col: str, balance_col: str):
-    """income_col TTM / avg(balance_col, 4)"""
-
-    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
-        def _extract(d):
-            inc, bal = d["income"], d["balance"]
-            if income_col not in inc.columns or balance_col not in bal.columns:
-                return None
-            common = inc[income_col].index.intersection(bal[balance_col].index)
-            if len(common) < 4:
-                return None
-            v = _calc_ttm(inc[income_col].astype(float).loc[common])
-            b_avg = _calc_avg_q(bal[balance_col].astype(float).loc[common])
-            return safe_divide(v, b_avg)
-
-        return _batch_financial_factor(
-            symbols,
-            self.data_source,
-            ["income", "balance"],
-            _extract,
-            end_date,
-            kwargs.get("count"),
-        )
-
-    return _batch
-
-
-def _batch_revenue_ttm_over_balance_avg(balance_col: str):
-    """revenue TTM / avg(balance_col, 4) (revenue with fallback)"""
-
-    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
-        def _extract(d):
-            inc, bal = d["income"], d["balance"]
-            if balance_col not in bal.columns:
-                return None
-            revenue = _get_revenue(inc)
-            if revenue is None:
-                return None
-            common = revenue.index.intersection(bal[balance_col].index)
-            if len(common) < 4:
-                return None
-            r_ttm = _calc_ttm(revenue.loc[common])
-            b_avg = _calc_avg_q(bal[balance_col].astype(float).loc[common])
-            return safe_divide(r_ttm, b_avg)
-
-        return _batch_financial_factor(
-            symbols,
-            self.data_source,
-            ["income", "balance"],
-            _extract,
-            end_date,
-            kwargs.get("count"),
-        )
-
-    return _batch
-
-
-def _batch_cashflow_ttm_income_ratio(cf_col: str, use_goods_service: bool = False):
-    """cashflow col TTM / revenue TTM"""
-
-    def _batch(self, symbols, end_date=None, serial=False, **kwargs):
-        def _extract(d):
-            inc, cf = d["income"], d["cashflow"]
-            revenue = _get_revenue(inc)
-            if revenue is None:
-                return None
-            cf_col_name = "goods_service_cash" if use_goods_service else cf_col
-            if cf_col_name not in cf.columns:
-                return None
-            common = cf[cf_col_name].index.intersection(revenue.index)
-            if len(common) < 4:
-                return None
-            cf_ttm = _calc_ttm(cf[cf_col_name].astype(float).loc[common])
-            r_ttm = _calc_ttm(revenue.loc[common])
-            return safe_divide(cf_ttm, r_ttm)
-
-        return _batch_financial_factor(
-            symbols,
-            self.data_source,
-            ["income", "cashflow"],
-            _extract,
-            end_date,
-            kwargs.get("count"),
-        )
-
-    return _batch
-
-
 @FactorRegistry.register(
     "ACCA",
     aliases=["ACCA", "现金流资产比和资产回报率之差"],
 )
 class ACCAFactor(FactorBase):
+    # TODO: NEED_CUSTOM_MIXIN — complex logic not matched by any existing Mixin
     name = "ACCA"
     category = "quality"
     description = "现金流资产比和资产回报率之差 = 现金流资产比 - 资产回报率"
@@ -812,6 +652,7 @@ class ACCAFactor(FactorBase):
     aliases=["degm_ttm", "毛利率增长(TTM)"],
 )
 class DEGMFactor(FactorBase):
+    # TODO: NEED_CUSTOM_MIXIN — complex logic not matched by any existing Mixin
     name = "DEGM"
     category = "quality"
     description = "毛利率增长率(DEGM) = (今年毛利率(TTM) / 去年毛利率(TTM)) - 1"
@@ -894,6 +735,7 @@ class DEGMFactor(FactorBase):
     aliases=["degm_ttm_8y", "长期毛利率增长(TTM)"],
 )
 class DEGM8YFactor(FactorBase):
+    # TODO: NEED_CUSTOM_MIXIN — complex logic not matched by any existing Mixin
     name = "DEGM_8y"
     category = "quality"
     description = "长期毛利率增长 = 过去8年(1+DEGM)的累乘 ^ (1/8) - 1"
@@ -935,6 +777,7 @@ class DEGM8YFactor(FactorBase):
     aliases=["DSRI", "应收账款指数"],
 )
 class DSRIFactor(FactorBase):
+    # TODO: NEED_CUSTOM_MIXIN — complex logic not matched by any existing Mixin
     name = "DSRI"
     category = "quality"
     description = (
@@ -1012,6 +855,7 @@ class DSRIFactor(FactorBase):
     aliases=["GMI", "毛利率指数"],
 )
 class GMIFactor(FactorBase):
+    # TODO: NEED_CUSTOM_MIXIN — complex logic not matched by any existing Mixin
     name = "GMI"
     category = "quality"
     description = "毛利率指数 = 上期(年报)毛利率 / 本期(年报)毛利率"
@@ -1086,6 +930,7 @@ class GMIFactor(FactorBase):
     aliases=["LVGI", "财务杠杆指数"],
 )
 class LVGIFactor(FactorBase):
+    # TODO: NEED_CUSTOM_MIXIN — complex logic not matched by any existing Mixin
     name = "LVGI"
     category = "quality"
     description = "财务杠杆指数 = 本期(年报)资产负债率 / 上期(年报)资产负债率"
@@ -1153,6 +998,7 @@ class LVGIFactor(FactorBase):
     aliases=["MLEV"],
 )
 class MLEVFactor(FactorBase):
+    # TODO: NEED_CUSTOM_MIXIN — complex logic not matched by any existing Mixin
     name = "MLEV"
     category = "quality"
     description = "市场杠杆 = 非流动负债合计 / (非流动负债合计 + 总市值)"
@@ -1220,6 +1066,7 @@ class MLEVFactor(FactorBase):
 
 @FactorRegistry.register("OperatingCycle")
 class OperatingCycleFactor(FactorBase):
+    # TODO: NEED_CUSTOM_MIXIN — complex logic not matched by any existing Mixin
     name = "OperatingCycle"
     category = "quality"
     description = "营业周期 = 应收账款周转天数 + 存货周转天数"
@@ -1272,6 +1119,7 @@ class OperatingCycleFactor(FactorBase):
 
 @FactorRegistry.register("ROAEBITTTM")
 class ROAEBITTTMFactor(FactorBase):
+    # TODO: NEED_CUSTOM_MIXIN — complex logic not matched by any existing Mixin
     name = "ROAEBITTTM"
     category = "quality"
     description = (
@@ -1357,6 +1205,7 @@ class ROAEBITTTMFactor(FactorBase):
     aliases=["SGAI", "销售管理费用指数"],
 )
 class SGAIFactor(FactorBase):
+    # TODO: NEED_CUSTOM_MIXIN — complex logic not matched by any existing Mixin
     name = "SGAI"
     category = "quality"
     description = "销售管理费用指数 = 本期销售管理费用占营业收入比例 / 上期销售管理费用占营业收入比例"
@@ -1437,6 +1286,7 @@ class SGAIFactor(FactorBase):
     aliases=["SGI", "营业收入指数"],
 )
 class SGIFactor(FactorBase):
+    # TODO: NEED_CUSTOM_MIXIN — complex logic not matched by any existing Mixin
     name = "SGI"
     category = "quality"
     description = "营业收入指数 = 本期(年报)营业收入 / 上期(年报)营业收入"
@@ -1493,6 +1343,7 @@ class SGIFactor(FactorBase):
     aliases=["account_receivable_turnover_days", "应收账款周转天数"],
 )
 class AccountReceivableTurnoverDaysFactor(FactorBase):
+    # TODO: NEED_CUSTOM_MIXIN — complex logic not matched by any existing Mixin
     name = "account_receivable_turnover_days"
     category = "quality"
     description = "应收账款周转天数 = 360 / 应收账款周转率"
@@ -1522,6 +1373,7 @@ class AccountReceivableTurnoverDaysFactor(FactorBase):
     aliases=["account_receivable_turnover_rate"],
 )
 class AccountReceivableTurnoverRateFactor(FactorBase):
+    # TODO: NEED_CUSTOM_MIXIN — complex logic not matched by any existing Mixin
     name = "account_receivable_turnover_rate"
     category = "quality"
     description = (
@@ -1654,6 +1506,7 @@ class AccountReceivableTurnoverRateFactor(FactorBase):
     aliases=["quality_accounts_payable_turnover_days"],
 )
 class QualityAccountsPayableTurnoverDaysFactor(FactorBase):
+    # TODO: NEED_CUSTOM_MIXIN — complex logic not matched by any existing Mixin
     name = "quality_accounts_payable_turnover_days"
     category = "quality"
     description = "应付账款周转天数 = 360 / 应付账款周转率"
@@ -1683,6 +1536,7 @@ class QualityAccountsPayableTurnoverDaysFactor(FactorBase):
     aliases=["accounts_payable_turnover_rate", "应付账款周转率"],
 )
 class AccountsPayableTurnoverRateFactor(FactorBase):
+    # TODO: NEED_CUSTOM_MIXIN — complex logic not matched by any existing Mixin
     name = "accounts_payable_turnover_rate"
     category = "quality"
     description = (
@@ -1802,7 +1656,7 @@ class AccountsPayableTurnoverRateFactor(FactorBase):
     "adjusted_profit_to_total_profit",
     aliases=["adjusted_profit_to_total_profit"],
 )
-class AdjustedProfitToTotalProfitFactor(FactorBase):
+class AdjustedProfitToTotalProfitFactor(FinancialCubePanelYieldFactor):
     name = "adjusted_profit_to_total_profit"
     category = "quality"
     description = "扣除非经常损益后的净利润 / 利润总额"
@@ -1818,27 +1672,8 @@ class AdjustedProfitToTotalProfitFactor(FactorBase):
         "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
         "使用场景/局限：用于评估企业盈利的可持续性，避免一次性损益的干扰\n"
     )
-
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        income = _normalize_income(income_raw)
-
-        if income.empty:
-            return pd.Series(dtype=float)
-        if "total_profit" not in income.columns:
-            return pd.Series(dtype=float)
-
-        total_profit = income["total_profit"].astype(float)
-        adjusted_profit = income.get(
-            "adjusted_net_profit", pd.Series(np.nan, index=income.index)
-        ).astype(float)
-
-        result = safe_divide(adjusted_profit, total_profit)
-        return _apply_filter(result, end_date, **kwargs)
-
-    compute_batch = _batch_income_ratio("adjusted_net_profit", "total_profit")
+    _num_field: ClassVar[str] = "income_adjusted_net_profit"
+    _den_field: ClassVar[str] = "income_total_profit"
 
 
 @FactorRegistry.register(
@@ -1905,9 +1740,6 @@ class AdminExpenseRateFactor(Factor):
         ttm_revenue = _calc_ttm(revenue)
         result = safe_divide(ttm_admin, ttm_revenue)
         return _apply_filter(result, end_date, **kwargs)
-
-    compute_batch = _batch_income_ttm_revenue_ratio("admin_expense")
-
 
 @FactorRegistry.register(
     "cash_rate_of_sales",
@@ -1978,9 +1810,6 @@ class CashRateOfSalesFactor(Factor):
         ttm_revenue = _calc_ttm(revenue)
         result = safe_divide(ttm_nocf, ttm_revenue)
         return _apply_filter(result, end_date, **kwargs)
-
-    compute_batch = _batch_cashflow_ttm_income_ratio("net_operate_cash_flow")
-
 
 @FactorRegistry.register(
     "cash_to_current_liability",
@@ -2091,6 +1920,7 @@ class CashToCurrentLiabilityFactor(Factor):
     aliases=["cfo_to_ev", "经营活动产生的现金流量净额与企业价值之比TTM"],
 )
 class CFOToEVFactor(FactorBase):
+    # TODO: NEED_CUSTOM_MIXIN — complex logic not matched by any existing Mixin
     name = "cfo_to_ev"
     category = "quality"
     description = "经营活动产生的现金流量净额与企业价值之比TTM = 经营活动现金流量净额TTM / 企业价值"
@@ -2283,14 +2113,11 @@ class CurrentAssetTurnoverRateFactor(Factor):
         result = safe_divide(ttm_revenue, avg_ca)
         return _apply_filter(result, end_date, **kwargs)
 
-    compute_batch = _batch_revenue_ttm_over_balance_avg("current_assets")
-
-
 @FactorRegistry.register(
     "current_ratio",
     aliases=["current_ratio", "流动比率"],
 )
-class CurrentRatioFactor(FactorBase):
+class CurrentRatioFactor(FinancialCubePanelYieldFactor):
     name = "current_ratio"
     category = "quality"
     description = "流动比率 = 流动资产 / 流动负债"
@@ -2306,43 +2133,15 @@ class CurrentRatioFactor(FactorBase):
         "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
         "使用场景/局限：适用于评估企业短期偿债能力，但存货变现能力可能影响实际偿付能力\n"
     )
-
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance_raw = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-        balance = _normalize_balance(balance_raw)
-        if balance.empty:
-            return pd.Series(dtype=float)
-
-        if (
-            "current_assets" not in balance.columns
-            or "current_liabilities" not in balance.columns
-        ):
-            return pd.Series(dtype=float)
-
-        ratio = safe_divide(
-            balance["current_assets"].astype(float),
-            balance["current_liabilities"].astype(float),
-        )
-
-        if end_date:
-            ratio = ratio[ratio.index <= pd.Timestamp(end_date)]
-
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            ratio = ratio.tail(count)
-
-        return ratio
-
-    compute_batch = _batch_balance_ratio("current_assets", "current_liabilities")
+    _num_field: ClassVar[str] = "current_assets"
+    _den_field: ClassVar[str] = "current_liabilities"
 
 
 @FactorRegistry.register(
     "debt_to_asset_ratio",
     aliases=["debt_to_asset_ratio", "debt_to_asset", "债务总资产比"],
 )
-class DebtToAssetRatioQualityFactor(FactorBase):
+class DebtToAssetRatioQualityFactor(FinancialCubePanelYieldFactor):
     name = "debt_to_asset_ratio"
     category = "quality"
     description = "债务总资产比 = 负债合计 / 总资产"
@@ -2358,34 +2157,15 @@ class DebtToAssetRatioQualityFactor(FactorBase):
         "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
         "使用场景/局限：广泛应用于企业财务风险分析，不同行业合理负债水平不同\n"
     )
-
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance_raw = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-        balance = _normalize_balance(balance_raw)
-
-        if (
-            balance.empty
-            or "total_liabilities" not in balance.columns
-            or "total_assets" not in balance.columns
-        ):
-            return pd.Series(dtype=float)
-
-        total_liab = balance["total_liabilities"].astype(float)
-        total_assets = balance["total_assets"].astype(float)
-
-        result = safe_divide(total_liab, total_assets)
-        return _apply_filter(result, end_date, **kwargs)
-
-    compute_batch = _batch_balance_ratio("total_liabilities", "total_assets")
+    _num_field: ClassVar[str] = "total_liabilities"
+    _den_field: ClassVar[str] = "total_assets"
 
 
 @FactorRegistry.register(
     "debt_to_equity_ratio",
     aliases=["debt_to_equity_ratio", "产权比率"],
 )
-class DebtToEquityRatioFactor(FactorBase):
+class DebtToEquityRatioFactor(FinancialCubePanelYieldFactor):
     name = "debt_to_equity_ratio"
     category = "quality"
     description = "产权比率 = 总负债 / 总权益"
@@ -2401,29 +2181,8 @@ class DebtToEquityRatioFactor(FactorBase):
         "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
         "使用场景/局限：用于评估企业长期偿债能力和资本结构合理性\n"
     )
-
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        df = self.data_source.get_financial(symbol, table="balance", period="quarterly")
-        if df.empty:
-            return pd.Series(dtype=float)
-
-        if "total_liabilities" not in df.columns or "total_equity" not in df.columns:
-            return pd.Series(dtype=float)
-
-        ratio = safe_divide(
-            df["total_liabilities"].astype(float), df["total_equity"].astype(float)
-        )
-
-        if end_date:
-            ratio = ratio[ratio.index <= pd.Timestamp(end_date)]
-
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            ratio = ratio.tail(count)
-
-        return ratio
-
-    compute_batch = _batch_balance_ratio("total_liabilities", "total_equity")
+    _num_field: ClassVar[str] = "total_liabilities"
+    _den_field: ClassVar[str] = "total_equity"
 
 
 @FactorRegistry.register(
@@ -2511,7 +2270,7 @@ class DebtToTangibleEquityRatioFactor(Factor):
     "equity_ratio",
     aliases=["equity_to_asset_ratio"],
 )
-class EquityToAssetRatioFactor(FactorBase):
+class EquityToAssetRatioFactor(FinancialCubePanelYieldFactor):
     name = "equity_ratio"
     category = "quality"
     description = "权益资产比 = 所有者权益 / 总资产"
@@ -2527,29 +2286,8 @@ class EquityToAssetRatioFactor(FactorBase):
         "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
         "使用场景/局限：与资产负债率互补，两者之和为1\n"
     )
-
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        df = self.data_source.get_financial(symbol, table="balance", period="quarterly")
-        if df.empty:
-            return pd.Series(dtype=float)
-
-        if "total_equity" not in df.columns or "total_assets" not in df.columns:
-            return pd.Series(dtype=float)
-
-        ratio = safe_divide(
-            df["total_equity"].astype(float), df["total_assets"].astype(float)
-        )
-
-        if end_date:
-            ratio = ratio[ratio.index <= pd.Timestamp(end_date)]
-
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            ratio = ratio.tail(count)
-
-        return ratio
-
-    compute_batch = _batch_balance_ratio("total_equity", "total_assets")
+    _num_field: ClassVar[str] = "total_equity"
+    _den_field: ClassVar[str] = "total_assets"
 
 
 @FactorRegistry.register(
@@ -2778,14 +2516,12 @@ class FinancialExpenseRateFactor(Factor):
         result = safe_divide(ttm_fin, ttm_revenue)
         return _apply_filter(result, end_date, **kwargs)
 
-    compute_batch = _batch_income_ttm_revenue_ratio("financial_expense")
-
-
 @FactorRegistry.register(
     "financial_liability_ratio",
     aliases=["financial_liability_ratio"],
 )
 class FinancialLiabilityFactor(FactorBase):
+    # TODO: NEED_CUSTOM_MIXIN — complex logic not matched by any existing Mixin
     name = "financial_liability_ratio"
     category = "quality"
     description = "财务负债率 = (总负债 - 应付账款) / 总资产"
@@ -2930,6 +2666,7 @@ class FixedAssetRatioFactor(Factor):
     aliases=["fixed_assets_turnover_rate", "固定资产周转率"],
 )
 class FixedAssetsTurnoverRateFactor(FactorBase):
+    # TODO: NEED_CUSTOM_MIXIN — complex logic not matched by any existing Mixin
     name = "fixed_assets_turnover_rate"
     category = "quality"
     description = "固定资产周转率 = 过去12个月营业收入 / 过去12个月平均(固定资产+工程物资+在建工程)"
@@ -3080,11 +2817,6 @@ class GoodsServiceCashToOperatingRevenueTTMFactor(Factor):
         result = safe_divide(ttm_gsc, ttm_revenue)
         return _apply_filter(result, end_date, **kwargs)
 
-    compute_batch = _batch_cashflow_ttm_income_ratio(
-        "goods_service_cash", use_goods_service=True
-    )
-
-
 @FactorRegistry.register(
     "gross_income_ratio_ttm",
     aliases=["销售毛利率TTM"],
@@ -3148,14 +2880,12 @@ class GrossIncomeRatioTTMQualityFactor(Factor):
         result = safe_divide(ttm_revenue - ttm_cost, ttm_revenue)
         return _apply_filter(result, end_date, **kwargs)
 
-    compute_batch = _batch_income_ttm_revenue_ratio("operating_cost")
-
-
 @FactorRegistry.register(
     "intangible_asset_ratio",
     aliases=["intangible_asset_ratio", "无形资产比率"],
 )
 class IntangibleAssetRatioFactor(FactorBase):
+    # TODO: NEED_CUSTOM_MIXIN — complex logic not matched by any existing Mixin
     name = "intangible_asset_ratio"
     category = "quality"
     description = "无形资产比率 = (无形资产 + 研发支出 + 商誉) / 总资产"
@@ -3224,6 +2954,7 @@ class IntangibleAssetRatioFactor(FactorBase):
     aliases=["inventory_turnover_days"],
 )
 class InventoryTurnoverDaysFactor(FactorBase):
+    # TODO: NEED_CUSTOM_MIXIN — complex logic not matched by any existing Mixin
     name = "inventory_turnover_days"
     category = "quality"
     description = "存货周转天数 = 365 / 存货周转率"
@@ -3252,7 +2983,7 @@ class InventoryTurnoverDaysFactor(FactorBase):
     "inventory_turnover_rate",
     aliases=["inventory_turnover_rate"],
 )
-class InventoryTurnoverRateFactor(FactorBase):
+class InventoryTurnoverRateFactor(FinancialCubeTTMOverBalanceFactor):
     name = "inventory_turnover_rate"
     category = "quality"
     description = "存货周转率 = 营业成本(TTM) / 存货"
@@ -3268,50 +2999,8 @@ class InventoryTurnoverRateFactor(FactorBase):
         "缺失处理：数据不足4个季度或财务字段不足时返回空 float Series\n"
         "使用场景/局限：适用于同行业对比和存货管理效率分析\n"
     )
-
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        balance_raw = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-        income = _normalize_income(income_raw)
-        balance = _normalize_balance(balance_raw)
-
-        if income.empty or balance.empty:
-            return pd.Series(dtype=float)
-        if "operating_cost" not in income.columns or "inventory" not in balance.columns:
-            logger.debug(
-                "inventory_turnover_rate: 缺少operating_cost或inventory字段, symbol=%s",
-                symbol,
-            )
-            return pd.Series(dtype=float)
-
-        cost = income["operating_cost"].astype(float)
-        inventory = balance["inventory"].astype(float)
-
-        common_idx = cost.index.intersection(inventory.index)
-        if len(common_idx) < 4:
-            return pd.Series(dtype=float)
-
-        cost = cost.loc[common_idx]
-        inventory = inventory.loc[common_idx]
-
-        ttm_cost = _calc_ttm(cost)
-        result = safe_divide(ttm_cost, inventory)
-        return _apply_filter(result, end_date, **kwargs)
-
-    compute_batch = _batch_balance_custom_two(
-        lambda inc, bal: (
-            safe_divide(
-                _calc_ttm(inc["operating_cost"].astype(float)),
-                bal["inventory"].astype(float),
-            )
-            if "operating_cost" in inc.columns and "inventory" in bal.columns
-            else None
-        )
-    )
+    _income_suffix: ClassVar[str] = "operating_cost"
+    _balance_field: ClassVar[str] = "inventory"
 
 
 @FactorRegistry.register(
@@ -3370,7 +3059,7 @@ class InvestIncomeAssociatesToTotalProfitFactor(Factor):
     "leverage_quality",
     aliases=["leverage_quality", "杠杆率"],
 )
-class LeverageQualityFactor(FactorBase):
+class LeverageQualityFactor(FinancialCubePanelYieldFactor):
     name = "leverage_quality"
     category = "quality"
     description = "杠杆率 = 总资产 / 净资产"
@@ -3386,33 +3075,13 @@ class LeverageQualityFactor(FactorBase):
         "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
         "使用场景/局限：广泛用于评估企业财务风险和资本结构\n"
     )
-
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        df = self.data_source.get_financial(symbol, table="balance", period="quarterly")
-        if df.empty:
-            return pd.Series(dtype=float)
-
-        if "total_assets" not in df.columns or "total_equity" not in df.columns:
-            return pd.Series(dtype=float)
-
-        ratio = safe_divide(
-            df["total_assets"].astype(float), df["total_equity"].astype(float)
-        )
-
-        if end_date:
-            ratio = ratio[ratio.index <= pd.Timestamp(end_date)]
-
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            ratio = ratio.tail(count)
-
-        return ratio
-
-    compute_batch = _batch_balance_ratio("total_assets", "total_equity")
+    _num_field: ClassVar[str] = "total_assets"
+    _den_field: ClassVar[str] = "total_equity"
 
 
 @FactorRegistry.register("liquidity")
 class LiquidityFactor(FactorBase):
+    # TODO: NEED_CUSTOM_MIXIN — complex logic not matched by any existing Mixin
     name = "liquidity"
     category = "quality"
     description = "流动性 (同流动比率)"
@@ -3491,6 +3160,7 @@ class LongDebtToAssetRatioFactor(Factor):
     aliases=["long_debt_to_working_capital_ratio", "长期负债与营运资金比率"],
 )
 class LongDebtToWorkingCapitalRatioFactor(FactorBase):
+    # TODO: NEED_CUSTOM_MIXIN — complex logic not matched by any existing Mixin
     name = "long_debt_to_working_capital_ratio"
     category = "quality"
     description = (
@@ -3562,6 +3232,7 @@ class LongDebtToWorkingCapitalRatioFactor(FactorBase):
     aliases=["long_term_debt_to_asset_ratio"],
 )
 class LongTermDebtRatioFactor(FactorBase):
+    # TODO: NEED_CUSTOM_MIXIN — complex logic not matched by any existing Mixin
     name = "long_term_debt_ratio"
     category = "quality"
     description = "长期负债率 = 长期负债 / 总资产"
@@ -3632,7 +3303,7 @@ class LongTermDebtRatioFactor(FactorBase):
     "long_term_debt_to_asset_ratio",
     aliases=["long_term_debt_to_asset_ratio"],
 )
-class LongTermDebtToAssetRatioQualityFactor(FactorBase):
+class LongTermDebtToAssetRatioQualityFactor(FinancialCubePanelYieldFactor):
     name = "long_term_debt_to_asset_ratio"
     category = "quality"
     description = "长期负债与资产总计之比 = 非流动负债合计 / 总资产"
@@ -3648,25 +3319,8 @@ class LongTermDebtToAssetRatioQualityFactor(FactorBase):
         "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
         "使用场景/局限：适用于评估企业长期偿债能力和资本结构\n"
     )
-
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance_raw = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-        balance = _normalize_balance(balance_raw)
-
-        if balance.empty or "total_assets" not in balance.columns:
-            return pd.Series(dtype=float)
-
-        total_assets = balance["total_assets"].astype(float)
-        non_current_liab = balance.get(
-            "non_current_liabilities", pd.Series(np.nan, index=balance.index)
-        ).astype(float)
-
-        result = safe_divide(non_current_liab, total_assets)
-        return _apply_filter(result, end_date, **kwargs)
-
-    compute_batch = _batch_balance_ratio("non_current_liabilities", "total_assets")
+    _num_field: ClassVar[str] = "non_current_liabilities"
+    _den_field: ClassVar[str] = "total_assets"
 
 
 @FactorRegistry.register(
@@ -3674,6 +3328,7 @@ class LongTermDebtToAssetRatioQualityFactor(FactorBase):
     aliases=["maximum_margin", "最大盈利水平"],
 )
 class MaximumMarginFactor(FactorBase):
+    # TODO: NEED_CUSTOM_MIXIN — complex logic not matched by any existing Mixin
     name = "maximum_margin"
     category = "quality"
     description = "最大盈利水平 = max(margin_stability, DEGM_8y)"
@@ -3899,6 +3554,7 @@ class NetOperateCashFlowToAssetFactor(Factor):
     aliases=["net_operate_cash_flow_to_net_debt"],
 )
 class NetOperateCashFlowToNetDebtFactor(FactorBase):
+    # TODO: NEED_CUSTOM_MIXIN — complex logic not matched by any existing Mixin
     name = "net_operate_cash_flow_to_net_debt"
     category = "quality"
     description = "经营活动产生现金流量净额 / 净债务"
@@ -4024,20 +3680,6 @@ class NetOperateCashFlowToOperateIncomeFactor(Factor):
 
         result = safe_divide(nocf, net_operate_income)
         return _apply_filter(result, end_date, **kwargs)
-
-    compute_batch = _batch_cashflow_income_two(
-        lambda cf, inc: (
-            safe_divide(
-                cf["net_operate_cash_flow"].astype(float),
-                inc.get(
-                    "net_operate_income", pd.Series(np.nan, index=inc.index)
-                ).astype(float),
-            )
-            if "net_operate_cash_flow" in cf.columns
-            else None
-        )
-    )
-
 
 @FactorRegistry.register(
     "net_operate_cash_flow_to_total_current_liability",
@@ -4258,14 +3900,11 @@ class NetProfitRatioQualityFactor(Factor):
         result = safe_divide(ttm_profit, ttm_revenue)
         return _apply_filter(result, end_date, **kwargs)
 
-    compute_batch = _batch_income_ttm_revenue_ratio("net_profit")
-
-
 @FactorRegistry.register(
     "non_current_asset_ratio",
     aliases=["non_current_asset_ratio", "非流动资产比率"],
 )
-class NonCurrentAssetRatioFactor(FactorBase):
+class NonCurrentAssetRatioFactor(FinancialCubePanelYieldFactor):
     name = "non_current_asset_ratio"
     category = "quality"
     description = "非流动资产比率 = 非流动资产合计 / 总资产"
@@ -4281,36 +3920,8 @@ class NonCurrentAssetRatioFactor(FactorBase):
         "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
         "使用场景/局限：用于分析企业资产结构和流动性特征\n"
     )
-
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance_raw = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-        balance = _normalize_balance(balance_raw)
-
-        if balance.empty or "total_assets" not in balance.columns:
-            return pd.Series(dtype=float)
-
-        total_assets = balance["total_assets"].astype(float)
-        nca = balance.get(
-            "non_current_assets", pd.Series(np.nan, index=balance.index)
-        ).astype(float)
-
-        result = safe_divide(nca, total_assets)
-        return _apply_filter(result, end_date, **kwargs)
-
-    compute_batch = _batch_balance_custom(
-        lambda d: (
-            safe_divide(
-                d["balance"]
-                .get("non_current_assets", pd.Series(np.nan, index=d["balance"].index))
-                .astype(float),
-                d["balance"]["total_assets"].astype(float),
-            )
-            if "total_assets" in d["balance"].columns
-            else None
-        )
-    )
+    _num_field: ClassVar[str] = "non_current_assets"
+    _den_field: ClassVar[str] = "total_assets"
 
 
 @FactorRegistry.register(
@@ -4378,9 +3989,6 @@ class OperatingCostToOperatingRevenueRatioFactor(Factor):
         result = safe_divide(ttm_cost, ttm_revenue)
         return _apply_filter(result, end_date, **kwargs)
 
-    compute_batch = _batch_income_ttm_revenue_ratio("operating_cost")
-
-
 @FactorRegistry.register(
     "operating_profit_ratio",
     aliases=["operating_profit_ratio", "营业利润率"],
@@ -4446,9 +4054,6 @@ class OperatingProfitRatioFactor(Factor):
         result = safe_divide(ttm_op, ttm_revenue)
         return _apply_filter(result, end_date, **kwargs)
 
-    compute_batch = _batch_income_ttm_revenue_ratio("operating_profit")
-
-
 @FactorRegistry.register(
     "operating_profit_to_operating_revenue",
     aliases=["operating_profit_to_operating_revenue", "营业利润与营业总收入之比"],
@@ -4513,9 +4118,6 @@ class OperatingProfitToOperatingRevenueFactor(Factor):
         ttm_revenue = _calc_ttm(revenue)
         result = safe_divide(ttm_op, ttm_revenue)
         return _apply_filter(result, end_date, **kwargs)
-
-    compute_batch = _batch_income_ttm_revenue_ratio("operating_profit")
-
 
 @FactorRegistry.register(
     "operating_profit_to_total_profit",
@@ -4634,9 +4236,6 @@ class OperatingTaxToOperatingRevenueRatioTTMFactor(Factor):
         result = safe_divide(ttm_tax, ttm_revenue)
         return _apply_filter(result, end_date, **kwargs)
 
-    compute_batch = _batch_income_ttm_revenue_ratio("operating_tax")
-
-
 @FactorRegistry.register(
     "profit_margin_ttm",
     aliases=["profit_margin_ttm", "销售利润率TTM"],
@@ -4709,6 +4308,7 @@ class ProfitMarginTTMFactor(Factor):
     aliases=["quick_ratio", "速动比率"],
 )
 class QuickRatioFactor(FactorBase):
+    # TODO: NEED_CUSTOM_MIXIN — complex logic not matched by any existing Mixin
     name = "quick_ratio"
     category = "quality"
     description = "速动比率 = (流动资产 - 存货) / 流动负债"
@@ -4869,14 +4469,12 @@ class ROATTMQualityFactor(FinancialCubeTTMOverBalanceFactor):
         result = safe_divide(ttm_profit, total_assets)
         return _apply_filter(result, end_date, **kwargs)
 
-    compute_batch = _batch_income_ttm_over_balance_value("net_profit", "total_assets")
-
-
 @FactorRegistry.register(
     "roa_ttm_8y",
     aliases=["roa_ttm_8y", "长期资产回报率TTM"],
 )
 class ROATTM8YFactor(FactorBase):
+    # TODO: NEED_CUSTOM_MIXIN — complex logic not matched by any existing Mixin
     name = "roa_ttm_8y"
     category = "quality"
     description = (
@@ -5001,14 +4599,12 @@ class ROETTMQualityFactor(Factor):
         result = safe_divide(ttm_profit, avg_equity)
         return _apply_filter(result, end_date, **kwargs)
 
-    compute_batch = _batch_income_ttm_over_balance_avg("net_profit", "total_equity")
-
-
 @FactorRegistry.register(
     "roe_ttm_8y",
     aliases=["roe_ttm_8y", "长期权益回报率TTM"],
 )
 class ROETTM8YFactor(FactorBase):
+    # TODO: NEED_CUSTOM_MIXIN — complex logic not matched by any existing Mixin
     name = "roe_ttm_8y"
     category = "quality"
     description = (
@@ -5058,6 +4654,7 @@ class ROETTM8YFactor(FactorBase):
     aliases=["quality_roic_ttm", "投资资本回报率TTM"],
 )
 class ROICTTMQualityFactor(FactorBase):
+    # TODO: NEED_CUSTOM_MIXIN — complex logic not matched by any existing Mixin
     name = "quality_roic_ttm"
     category = "quality"
     description = "投资资本回报率TTM = 归母股东净利润(TTM) / 前4季度投资资本均值"
@@ -5277,9 +4874,6 @@ class SaleExpenseToOperatingRevenueFactor(Factor):
         result = safe_divide(ttm_sale, ttm_revenue)
         return _apply_filter(result, end_date, **kwargs)
 
-    compute_batch = _batch_income_ttm_revenue_ratio("sale_expense")
-
-
 # (已删除) super_quick_ratio 与 quick_ratio 完全重复（公式相同），统一使用 quick_ratio
 # @FactorRegistry.register(
 #     "super_quick_ratio",
@@ -5402,6 +4996,7 @@ class TotalAssetTurnoverRateFactor(Factor):
     aliases=["total_profit_to_cost_ratio", "成本费用利润率"],
 )
 class TotalProfitToCostRatioFactor(FactorBase):
+    # TODO: NEED_CUSTOM_MIXIN — complex logic not matched by any existing Mixin
     name = "total_profit_to_cost_ratio"
     category = "quality"
     description = "成本费用利润率 = 利润总额 / (营业成本+财务费用+销售费用+管理费用)"

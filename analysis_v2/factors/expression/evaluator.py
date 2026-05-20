@@ -16,6 +16,28 @@ import pandas as pd
 
 from .functions import EXPRESSION_FUNCS
 
+try:
+    from analysis_v2.factor_batch._cross_sectional_kernels import (
+        cs_rank,
+        cs_winsorize,
+        cs_zscore,
+    )
+    from analysis_v2.factor_batch._group_rolling import (
+        pct_change,
+        rolling_corr,
+        rolling_cov,
+        rolling_ewm,
+        rolling_mean,
+        rolling_rank,
+        rolling_slope,
+        rolling_std,
+        rolling_sum,
+        shift,
+    )
+    _OPS_AVAILABLE = True
+except ImportError:
+    _OPS_AVAILABLE = False
+
 logger = logging.getLogger(__name__)
 
 _RESERVED = {
@@ -357,3 +379,91 @@ def evaluate_panel_expression(
         return result.replace([np.inf, -np.inf], np.nan)
     except Exception:
         return pd.Series(np.nan, index=panel.index)
+
+
+# ═══════════════════════════════════════════════════════════════
+# 统一 compile() — 合并现有 4 条求值路径
+# ═══════════════════════════════════════════════════════════════
+
+
+def _group_labels(s: pd.Series | pd.DataFrame) -> np.ndarray:
+    """从 MultiIndex (date, symbol) 中提取 symbol 分组标签。"""
+    if isinstance(s.index, pd.MultiIndex):
+        cats, _ = pd.factorize(s.index.get_level_values("symbol"), sort=True)
+        return cats.astype(np.int64)
+    return np.zeros(len(s), dtype=np.int64)
+
+
+_builtin_compile = compile
+
+
+def compile_expr(expression: str, functions: dict | None = None) -> callable:
+    """编译表达式为可复用的 panel 求值函数。
+
+    Args:
+        expression: Python 字符串表达式（如 "rank(close / sma(close, 20))"）
+        functions: 可选的额外函数字典
+
+    Returns:
+        fn(panel: pd.DataFrame) -> pd.Series
+
+    内置函数映射:
+      sma / mean → ts.mean       rank → cs_rank
+      ema        → ts.ewm_mean   zscore → cs_zscore
+      std        → ts.std        winsorize → cs_winsorize
+      sum        → ts.sum
+      corr(a,b,w) → ts.corr
+      slope(x,w)  → ts.slope
+      pct_change  → ts.pct_change
+      shift       → ts.shift
+
+    使用:
+        fn = compile_expr("rank(close / sma(close, 20))")
+        result = fn(panel)
+    """
+    if not _OPS_AVAILABLE:
+        raise ImportError("factor_batch ops 不可用")
+
+    if not is_safe(expression):
+        raise ValueError(f"表达式包含不安全的操作: {expression}")
+
+    tree = ast.parse(expression, mode="eval")
+
+    def _eval(panel: pd.DataFrame) -> pd.Series:
+        gl = _group_labels(panel)
+        safe_dict: dict = {c: panel[c] for c in panel.columns}
+        safe_dict.update({
+            "abs": np.abs,
+            "log": lambda x: np.log(np.abs(np.asarray(x, dtype=float)).clip(min=1e-12)),
+            "sqrt": lambda x: np.sqrt(np.clip(np.asarray(x, dtype=float), a_min=0)),
+            "clip": lambda x, lo, hi: np.clip(np.asarray(x, dtype=float), lo, hi),
+            "sign": np.sign,
+            "where": np.where,
+            "rank": lambda x: cs_rank(x) if isinstance(x, pd.Series) else pd.Series(x).rank(pct=True).values,
+            "zscore": lambda x: cs_zscore(x) if isinstance(x, pd.Series) else (x - np.nanmean(x)) / (np.nanstd(x) + 1e-12),
+            "winsorize": lambda x, n=3.0: cs_winsorize(x, n) if isinstance(x, pd.Series) else x,
+            "sma": lambda x, w: rolling_mean(x, gl, w),
+            "mean": lambda x, w: rolling_mean(x, gl, w),
+            "ema": lambda x, w: rolling_ewm(x, gl, w),
+            "std": lambda x, w: rolling_std(x, gl, w),
+            "sum": lambda x, w: rolling_sum(x, gl, w),
+            "ts_rank": lambda x, w: rolling_rank(x, gl, w),
+            "corr": lambda a, b, w: rolling_corr(a, b, gl, w),
+            "cov": lambda a, b, w: rolling_cov(a, b, gl, w),
+            "slope": lambda x, w: rolling_slope(x, gl, w),
+            "pct_change": lambda x, p=1: pct_change(x, gl, p),
+            "shift": lambda x, p=1: shift(x, gl, p),
+        })
+        if functions:
+            safe_dict.update(functions)
+
+        with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+            result = eval(_builtin_compile(tree, "<expr>", "eval"), {"__builtins__": {}}, safe_dict)
+        if isinstance(result, pd.DataFrame):
+            result = result.stack()
+            result.index.names = ["date", "symbol"]
+        elif not isinstance(result, pd.Series):
+            result = pd.Series(result, index=panel.index)
+        return result.replace([np.inf, -np.inf], np.nan)
+
+    return _eval

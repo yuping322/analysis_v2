@@ -472,7 +472,7 @@ if _NUMBA_AVAILABLE:
                         s_xy += (x_vals[j - left] - x_mean) * values[j]
                         cnt += 1
                 if cnt >= minp and x_var > 0:
-                    result[i] = s_xy / (cnt * x_var)
+                    result[i] = s_xy / (w * x_var)
             g_start = g_end
         return result
 
@@ -571,6 +571,141 @@ if _NUMBA_AVAILABLE:
                         result[i] = buf[cnt // 2]
                     else:
                         result[i] = (buf[cnt // 2 - 1] + buf[cnt // 2]) / 2.0
+            g_start = g_end
+        return result
+
+    # ── 5 个新增 numba 内核 (2026-05) ──
+
+    @njit(cache=True)
+    def _rolling_corr(a, b, gids, ng, w, minp):
+        """Group-aware rolling Pearson correlation between a and b."""
+        n = len(a)
+        result = np.full(n, np.nan)
+        g_start = 0
+        for g in range(ng):
+            g_end = n if g == ng - 1 else g_start + 1
+            while g_end < n and gids[g_end] == g:
+                g_end += 1
+            for i in range(g_start, g_end):
+                if i - g_start < w - 1:
+                    continue
+                left = i - w + 1
+                cnt = 0
+                s_a = 0.0; s_b = 0.0; s_aa = 0.0; s_bb = 0.0; s_ab = 0.0
+                for j in range(left, i + 1):
+                    if not np.isnan(a[j]) and not np.isnan(b[j]):
+                        s_a += a[j]; s_b += b[j]
+                        s_aa += a[j] * a[j]; s_bb += b[j] * b[j]
+                        s_ab += a[j] * b[j]
+                        cnt += 1
+                if cnt >= minp:
+                    mean_a = s_a / cnt; mean_b = s_b / cnt
+                    var_a = s_aa / cnt - mean_a * mean_a
+                    var_b = s_bb / cnt - mean_b * mean_b
+                    denom = np.sqrt(var_a * var_b)
+                    if denom > 1e-12:
+                        result[i] = (s_ab / cnt - mean_a * mean_b) / denom
+            g_start = g_end
+        return result
+
+    @njit(cache=True)
+    def _rolling_cov(a, b, gids, ng, w, minp):
+        """Group-aware rolling sample covariance (ddof=1, matches pandas)."""
+        n = len(a)
+        result = np.full(n, np.nan)
+        g_start = 0
+        for g in range(ng):
+            g_end = n if g == ng - 1 else g_start + 1
+            while g_end < n and gids[g_end] == g:
+                g_end += 1
+            for i in range(g_start, g_end):
+                if i - g_start < w - 1:
+                    continue
+                left = i - w + 1
+                cnt = 0; s_a = 0.0; s_b = 0.0; s_ab = 0.0
+                for j in range(left, i + 1):
+                    if not np.isnan(a[j]) and not np.isnan(b[j]):
+                        s_a += a[j]; s_b += b[j]; s_ab += a[j] * b[j]
+                        cnt += 1
+                if cnt >= minp and cnt > 1:
+                    pop_cov = s_ab / cnt - (s_a / cnt) * (s_b / cnt)
+                    result[i] = pop_cov * cnt / (cnt - 1)
+            g_start = g_end
+        return result
+
+    @njit(cache=True)
+    def _rolling_decay_linear(values, gids, ng, w):
+        """Linear decay weighted sum: weights = [w, w-1, ..., 1] / sum(1..w)."""
+        n = len(values)
+        result = np.full(n, np.nan)
+        weight_sum = w * (w + 1) / 2.0
+        g_start = 0
+        for g in range(ng):
+            g_end = n if g == ng - 1 else g_start + 1
+            while g_end < n and gids[g_end] == g:
+                g_end += 1
+            for i in range(g_start, g_end):
+                if i - g_start < w - 1:
+                    continue
+                left = i - w + 1
+                s = 0.0
+                for j in range(left, i + 1):
+                    if not np.isnan(values[j]):
+                        s += values[j] * (w - (j - left))
+                result[i] = s / weight_sum
+            g_start = g_end
+        return result
+
+    @njit(cache=True)
+    def _rolling_prod(values, gids, ng, w, minp):
+        """Group-aware rolling product (multiply)."""
+        n = len(values)
+        result = np.full(n, np.nan)
+        g_start = 0
+        for g in range(ng):
+            g_end = n if g == ng - 1 else g_start + 1
+            while g_end < n and gids[g_end] == g:
+                g_end += 1
+            for i in range(g_start, g_end):
+                if i - g_start < w - 1:
+                    continue
+                left = i - w + 1
+                cnt = 0; prod = 1.0
+                for j in range(left, i + 1):
+                    if not np.isnan(values[j]):
+                        prod *= values[j]; cnt += 1
+                if cnt >= minp:
+                    result[i] = prod
+            g_start = g_end
+        return result
+
+    @njit(cache=True)
+    def _rolling_ols_resid(y, X, gids, ng, w, minp):
+        """Rolling OLS residual: y ~ alpha + beta*X, returns y - (alpha + beta*X[i])."""
+        n = len(y)
+        result = np.full(n, np.nan)
+        g_start = 0
+        for g in range(ng):
+            g_end = n if g == ng - 1 else g_start + 1
+            while g_end < n and gids[g_end] == g:
+                g_end += 1
+            for i in range(g_start, g_end):
+                if i - g_start < w - 1:
+                    continue
+                left = i - w + 1
+                cnt = 0; s_y = 0.0; s_X = 0.0; s_yy = 0.0; s_XX = 0.0; s_yX = 0.0
+                for j in range(left, i + 1):
+                    if not np.isnan(y[j]) and not np.isnan(X[j]):
+                        s_y += y[j]; s_X += X[j]
+                        s_yy += y[j] * y[j]; s_XX += X[j] * X[j]
+                        s_yX += y[j] * X[j]; cnt += 1
+                if cnt >= minp:
+                    mean_y = s_y / cnt; mean_X = s_X / cnt
+                    var_X = s_XX / cnt - mean_X * mean_X
+                    if var_X > 1e-12:
+                        beta = (s_yX / cnt - mean_y * mean_X) / var_X
+                        alpha = mean_y - beta * mean_X
+                        result[i] = y[i] - (alpha + beta * X[i])
             g_start = g_end
         return result
 
@@ -784,6 +919,49 @@ if _NUMBA_AVAILABLE:
             index=values.index if isinstance(values, pd.Series) else None,
         )
 
+    def rolling_corr(a, b, group_labels, window, min_periods=1) -> pd.Series:
+        arr_a = _to_float64(a)
+        arr_b = _to_float64(b)
+        g, ng = _get_group_ids(group_labels)
+        return pd.Series(
+            _rolling_corr(arr_a, arr_b, g, ng, window, min_periods),
+            index=a.index if isinstance(a, pd.Series) else None,
+        )
+
+    def rolling_cov(a, b, group_labels, window, min_periods=1) -> pd.Series:
+        arr_a = _to_float64(a)
+        arr_b = _to_float64(b)
+        g, ng = _get_group_ids(group_labels)
+        return pd.Series(
+            _rolling_cov(arr_a, arr_b, g, ng, window, min_periods),
+            index=a.index if isinstance(a, pd.Series) else None,
+        )
+
+    def rolling_decay_linear(values, group_labels, window) -> pd.Series:
+        v = _to_float64(values)
+        g, ng = _get_group_ids(group_labels)
+        return pd.Series(
+            _rolling_decay_linear(v, g, ng, window),
+            index=values.index if isinstance(values, pd.Series) else None,
+        )
+
+    def rolling_prod(values, group_labels, window, min_periods=1) -> pd.Series:
+        v = _to_float64(values)
+        g, ng = _get_group_ids(group_labels)
+        return pd.Series(
+            _rolling_prod(v, g, ng, window, min_periods),
+            index=values.index if isinstance(values, pd.Series) else None,
+        )
+
+    def rolling_ols_resid(y, X, group_labels, window, min_periods=1) -> pd.Series:
+        arr_y = _to_float64(y)
+        arr_X = _to_float64(X)
+        g, ng = _get_group_ids(group_labels)
+        return pd.Series(
+            _rolling_ols_resid(arr_y, arr_X, g, ng, window, min_periods),
+            index=y.index if isinstance(y, pd.Series) else None,
+        )
+
 else:
     # ── Fallback: pure pandas (slow, but functional) ──
 
@@ -980,6 +1158,84 @@ else:
         df = pd.DataFrame({"_v": v, "_g": g})
         return df.groupby("_g")["_v"].transform(
             lambda x: x.rolling(window, min_periods=min_periods).median()
+        )
+
+    def rolling_corr(a, b, group_labels, window, min_periods=1) -> pd.Series:
+        arr_a = np.asarray(a, dtype=float)
+        arr_b = np.asarray(b, dtype=float)
+        g = np.asarray(group_labels)
+        df = pd.DataFrame({"_a": arr_a, "_b": arr_b, "_g": g})
+        def _corr_series(x, w=window, mp=min_periods):
+            return x["_a"].rolling(w, min_periods=mp).corr(x["_b"])
+        result = df.groupby("_g").apply(_corr_series)
+        return pd.Series(
+            result.values,
+            index=a.index if isinstance(a, pd.Series) else None,
+        )
+
+    def rolling_cov(a, b, group_labels, window, min_periods=1) -> pd.Series:
+        arr_a = np.asarray(a, dtype=float)
+        arr_b = np.asarray(b, dtype=float)
+        g = np.asarray(group_labels)
+        df = pd.DataFrame({"_a": arr_a, "_b": arr_b, "_g": g})
+        def _cov_series(x, w=window, mp=min_periods):
+            return x["_a"].rolling(w, min_periods=mp).cov(x["_b"])
+        result = df.groupby("_g").apply(_cov_series)
+        return pd.Series(
+            result.values,
+            index=a.index if isinstance(a, pd.Series) else None,
+        )
+
+    def rolling_decay_linear(values, group_labels, window) -> pd.Series:
+        v = np.asarray(values, dtype=float)
+        g = np.asarray(group_labels)
+        weights = np.arange(window, 0, -1, dtype=float)
+        ws = weights.sum()
+        df = pd.DataFrame({"_v": v, "_g": g})
+        def _decay(x, w=window, wt=weights, wsum=ws):
+            return x.rolling(w, min_periods=w).apply(
+                lambda y: np.dot(y, wt) / wsum if np.all(np.isfinite(y)) else np.nan,
+                raw=True,
+            )
+        return df.groupby("_g")["_v"].transform(_decay)
+
+    def rolling_prod(values, group_labels, window, min_periods=1) -> pd.Series:
+        v = np.asarray(values, dtype=float)
+        g = np.asarray(group_labels)
+        df = pd.DataFrame({"_v": v, "_g": g})
+        return df.groupby("_g")["_v"].transform(
+            lambda x: x.rolling(window, min_periods=min_periods).apply(
+                np.prod, raw=True
+            )
+        )
+
+    def rolling_ols_resid(y, X, group_labels, window, min_periods=1) -> pd.Series:
+        arr_y = np.asarray(y, dtype=float)
+        arr_X = np.asarray(X, dtype=float)
+        g = np.asarray(group_labels)
+        df = pd.DataFrame({"_y": arr_y, "_X": arr_X, "_g": g})
+        def _ols_resid(x, w=window, mp=min_periods):
+            yv = x["_y"].values
+            Xv = x["_X"].values
+            resid = np.full(len(yv), np.nan)
+            for i in range(len(yv)):
+                if i < w - 1:
+                    continue
+                left = i - w + 1
+                yw = yv[left:i + 1]; Xw = Xv[left:i + 1]
+                valid = ~(np.isnan(yw) | np.isnan(Xw))
+                if valid.sum() < mp:
+                    continue
+                yw = yw[valid]; Xw = Xw[valid]
+                A = np.vstack([Xw, np.ones(len(Xw))]).T
+                coeff, *_ = np.linalg.lstsq(A, yw, rcond=None)
+                beta, alpha = coeff[0], coeff[1]
+                resid[i] = yv[i] - (alpha + beta * Xv[i])
+            return pd.Series(resid, index=x.index)
+        result = df.groupby("_g").apply(_ols_resid)
+        return pd.Series(
+            result.values,
+            index=y.index if isinstance(y, pd.Series) else None,
         )
 
 
