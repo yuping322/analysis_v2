@@ -603,35 +603,93 @@ def test_cci_vs_pandas_groupby():
 
 ### 2.6 不在此次迁移范围的因子
 
-| 类别 | 文件 | 因子数 | 原因 |
-|------|------|--------|------|
-| 财务报表 | `financials.py` | 88 | 需 DataCube Layer B: pub_date 对齐 + normalize → ffill |
-| 质量风格 | `style_quality.py` | 71 | 同上，依赖多个财务表 join |
-| 价值风格 | `style_value.py` | 11 | 需 DataCube Layer C: 估值数据对齐 |
-| 成长风格 | `style_growth.py` | 3 | 同上 |
-| Guosheng 财务 | `guosheng.py`（大部分） | ~50 | 依赖财务 + 估值 + normalize |
-| Barra 风格 | `barra.py`（大部分） | 13 | 需 index_close + financial cube + cross-sectional |
-| 事件驱动 | `events.py` | 7 | 需特殊数据源（股东/质押/解禁/回购） |
-| 北向资金 | `northbound.py` | 4 | 需北向资金流向数据 |
-| 新闻/NLP | `news_factors.py` | 14 | 需 NLP 数据源 |
-| 宏观因子 | `macro.py` | 6 | 需宏观数据源 |
-| 分析师 | `analyst.py` | 2 | 需分析师预测数据 |
-| Qlib Alpha | `qlib_alpha.py` | 292 | 独立 pandas 路径，非 OHLCV |
-| TA-Lib | `technical_talib.py` | 68 | IndicatorFactor 包装，继承默认 compute_batch |
-| KAMARatio | `trend_efficiency.py` | 1 | 状态递归计算，不适合向量化 |
+#### 基础设施现状
 
-**远期迁移路线图（Phase 3）**：
+> 调研日期：2026-05 — `factor_batch/` 模块已完成 DataCube 层搭建。
+
+`DataCubeRegistry`（`factor_batch/data_cube.py:1138`）已为所有非 OHLCV 数据源构建了统一的注册-查询机制，`register_standard_data_cubes()`（同文件:848）通过 16 个布尔 flag 控制加载。关键组件：
+
+| 基础设施 | 模块/位置 | 状态 |
+|----------|----------|------|
+| DataCubeRegistry | `factor_batch/data_cube.py` | ✅ 进程级单例，key 格式 `source\|start\|end\|subkey` |
+| OHLCV Layer A | `build_ohlcv_cube()`（data_cube.py:622） | ✅ DuckDB 直读 parquet |
+| Financial Layer B | `build_financial_cube()`（data_cube.py:728） | ✅ `pub_date` 对齐交易日、`ffill`、支持 `normalize_tables=True` 对齐 `financials` 模块 |
+| Valuation Layer C | `build_valuation_cube()`（data_cube.py:799） | ✅ 按交易日 reindex + ffill |
+| Macro Layer D | `build_market_macro_broadcast_cube()`（:154） | ✅ 全市场广播 |
+| Sentiment Layer D | `build_sentiment_north_money_cube()`（:185） | ✅ 北向资金日频 |
+| News Layer D | `build_news_cube()`（:208） | ✅ 新闻情绪日频广播 |
+| Index Layer D | `build_index_cube()`（:235） | ✅ 指数（沪深300/上证）广播 |
+| North Holdings D | `build_north_holdings_cube()`（:277） | ✅ 个股北向持仓 |
+| Events Layer D (7种) | 7 builders（:374~496） | ✅ 股东/股权质押/限售解禁/业绩预告/回购/审计/分红 |
+| Analyst Layer D | `build_analyst_forecast_cube()`（:499） | ✅ 分析师一致预期 |
+| Industry Layer D | `build_industry_cube()`（:1077） | ✅ SW L1/L2/L3 + 中信行业 |
+| 财务算子 | `_financial_ops.py` | ✅ TTM/YoY/QoQ/avgq/lag |
+| Pipeline 慢因子回填 | `backfill.py` | ✅ 5 类（financial/quality/growth/guosheng/barra）跨日期 ffill+bfill |
+| Pipeline 原始数据展开 | `raw_formatter.py` | ✅ 10 种 raw_* 列展开（每日/估值/财务/资金流/北向/行业/股东/分析师） |
+
+#### 不可迁移原因分解
+
+阻碍向量化的三类原因：
+
+1. **数据维度不匹配**：PanelContext 仅支持 OHLCV 时序数据。财务/估值是多表 join 后的分批发布数据，需 `pub_date` 对齐 + `ffill` + TTM/YoY 算子。
+2. **PanelContext 无 DataCube 接入**：当前 `PanelContext` 只暴露 `ctx.close / ctx.high / ...`，没有 `ctx.financial_field(name)` / `ctx.valuation_field(name)` 等访问器。即使 DataCube 已架构就绪，PanelContext 尚未集成。
+3. **纯架构选择**：Qlib Alpha、TA-Lib 已有独立计算路径，在 pipeline 中正常工作，迁移收益低。
+
+#### 因子类别详情
+
+| 类别 | 文件 | 因子数 | 不可迁移原因 | 已有基础设施 | 缺少的关键环节 |
+|------|------|--------|-------------|-------------|---------------|
+| 财务报表 | `financials.py` | 88 | DataCube Layer B 已建，但 PanelContext 无 financial 字段访问器 | ✅ `build_financial_cube()` pub_date 对齐 + normalize + ffill；✅ `_financial_ops.py` TTM/YoY/QoQ；✅ Pipeline backfill | `ctx.financial_field(name)` — 从注册的 financial cube 按需读取字段 |
+| 质量风格 | `style_quality.py` | 71 | 同上，依赖多个财务表 income/balance/cashflow join | 同上 | 同上 |
+| 价值风格 | `style_value.py` | 11 | DataCube Layer C 已建，但 PanelContext 无 valuation 访问器 | ✅ `build_valuation_cube()` 交易日 reindex + ffill | `ctx.valuation_field(name)` |
+| 成长风格 | `style_growth.py` | 3 | 同上，依赖估值数据 | 同上 | 同上 |
+| Guosheng 财务 | `guosheng.py`（大部分） | ~50 | 依赖财务 + 估值 + normalize；DataCube 已支持 `normalize_tables=True` | ✅ 三者都已建 | `ctx.financial_field()` + `ctx.valuation_field()` |
+| Barra 风格 | `barra.py`（大部分） | 13 | 需 index_close（Layer D-index）+ financial cube + cross-sectional neutralization | ✅ `build_index_cube()`；✅ financial cube；✅ `_cross_sectional_kernels.py` | PanelContext 统一接入上述依赖 |
+| 事件驱动 | `events.py` | 7 | 需 7 类事件数据源 | ✅ 7 个 builder 均已在 data_cube.py 实现 | PanelContext + events cube 集成 |
+| 北向资金 | `northbound.py` | 4 | 需北向资金流向 + 持仓 | ✅ `build_sentiment_north_money_cube()` + `build_north_holdings_cube()` | PanelContext + sentiment cube 集成 |
+| 新闻/NLP | `news_factors.py` | 14 | 需新闻情绪日频数据 | ✅ `build_news_cube()` | PanelContext + news cube 集成 |
+| 宏观因子 | `macro.py` | 6 | 需宏观指标广播 | ✅ `build_market_macro_broadcast_cube()` | PanelContext + macro cube 集成 |
+| 分析师 | `analyst.py` | 2 | 需分析师一致预期 | ✅ `build_analyst_forecast_cube()` | PanelContext + analyst cube 集成 |
+| Qlib Alpha | `qlib_alpha.py` | 292 | 独立 pandas/numpy 计算路径；已在 pipeline 中通过 `panel_utils.py` 分组函数正常工作 | ✅ `panel_utils._COLUMN_REGISTRY` 已有 qlib 组函数 | 无需迁移 — 已有独立高效路径 |
+| TA-Lib | `technical_talib.py` | 68 | `IndicatorFactor` 包装（`factory.py:53`），继承父类默认 `compute_batch()`（逐 symbol ThreadPoolExecutor） | ✅ 已在 pipeline 中作为 `talib` category 计算 | 无需迁移 — TA-Lib 本身就是二进制加速，向量化收益有限 |
+| KAMARatio | `trend_efficiency.py` | 1 | 状态递归计算（Kalman 滤波式），不适合向量化 | — | 无法向量化，保留 `compute()` |
+
+#### 关键结论
+
+**DataCube 层已经就绪** — financial、valuation、macro、sentiment、news、index、events、analyst、industry 的 cube builder 全部实现。真正的缺失环节是 **PanelContext 没有 DataCube 字段访问器**。
+
+**Pipeline 已能计算这些因子** — 所有不可迁移因子都通过默认的逐 symbol `compute_batch()`（`FactorBase` 继承）在 pipeline 中正常工作。financial/quality/growth/guosheng/barra 类还会自动触发 `backfill.py` 的跨日期 ffill+bfill。
+
+**迁移的 ROI 判断**：
+- 财务/估值/Barra 类（~236 因子）迁移收益高（跨截面、多日期），需 PanelContext + DataCube 集成
+- Qlib Alpha（292 因子）已有独立高效组函数路径，不动
+- TA-Lib（68 因子）本身是二进制加速，逐 symbol 执行已够快，不动
+- KAMARatio（1 因子）架构限制，不动
+
+#### PanelContext + DataCube 集成路线
 
 ```
-PanelContext 集成 DataCubeRegistry
-  ├── ctx.financial_field("income_ebit")  → Layer B 财务字段
-  ├── ctx.valuation_field("pe_ratio")     → Layer C 估值字段
-  ├── ctx.macro_field("cpi")              → Layer D macro 广播
-  └── ctx.sentiment_field("north_flow")   → Layer D sentiment 广播
+PanelContext 新增 DataCube 访问方法:
+  ctx.financial("income_ebit")     → Layer B，按 pub_date 对齐后返回 ndarray
+  ctx.valuation("pe_ratio")         → Layer C，按交易日 reindex 后返回 ndarray
+  ctx.macro("cpi")                  → Layer D，广播后返回 ndarray
+  ctx.sentiment("north_flow")       → Layer D，广播后返回 ndarray
+  ctx.index("close_000300")         → Layer D，指数收盘价广播
+  ctx.industry("sw_l1")             → Layer D，one-hot 编码
+  ctx.events("shareholder")         → Layer D，按 symbol 对齐
+  ctx.analyst("eps_mean")           → Layer D，按 symbol 对齐
+  ctx.news("sentiment_score")       → Layer D，广播后返回 ndarray
       │
       └──→ 迁移 financials + style_quality + style_value
-            + style_growth + guosheng (~173 个)
+            + style_growth + guosheng + barra + events
+            + northbound + news + macro + analyst（~269 因子）
 ```
+
+实现关键点：
+- `PanelContext` 加载时，通过 `DataCubeRegistry.get()` 获取已注册的 cubes
+- `financial` cube 需额外处理 `pub_date` 对齐（预加载时统一做一次 `reindex(union).ffill()`）
+- `_financial_ops.py` 的 TTM/YoY/QoQ 算子需适配到 ndarray 或保持 per-symbol apply
+- Barra 的 cross-sectional neutralization 可复用 `_cross_sectional_kernels.py`
 
 ### 2.7 预估工作量
 

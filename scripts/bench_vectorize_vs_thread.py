@@ -30,6 +30,21 @@ for _name in [
 from analysis_v2.factors.base import FactorRegistry
 import analysis_v2.factors.technical  # noqa: F401  # trigger registration
 
+# ── TRACE: monitor compute_batch changes ──
+_orig_cb_dispatch = FactorRegistry.compute_batch.__func__
+import traceback as _tb
+def _traced_cb_dispatch(cls, name, symbols, **kwargs):
+    factor = FactorRegistry._FactorRegistry__factors.get(name)
+    if factor:
+        cb = factor.compute_batch
+        cb_func = getattr(cb, '__func__', cb)
+        from analysis_v2.factors.base import FactorBase
+        if cb_func is FactorBase.compute_batch:
+            print(f"[BASE_CB] {name} using BASE compute_batch in thread!", flush=True)
+            _tb.print_stack(limit=10, file=sys.stdout)
+    return _orig_cb_dispatch(cls, name, symbols, **kwargs)
+FactorRegistry.compute_batch = classmethod(_traced_cb_dispatch)
+
 END_DATE = "2026-05-15"
 N_TRIALS = 3
 
@@ -102,6 +117,11 @@ def _trial(factor_names: list[str], symbols: list[str], day_count: int) -> dict:
 
 
 def main() -> None:
+    print(f"[TRACE] main() called, sys.argv={sys.argv}", flush=True)
+    if "--profile" in sys.argv:
+        _detailed_profile()
+        return
+    print("[TRACE] main() falling through to benchmark", flush=True)
     # --- verify candidates ---
     registered = set(FactorRegistry.list_factors())
     vec_c = [n for n in VEC_CANDIDATES if n in registered]
@@ -243,11 +263,17 @@ def _detailed_profile(end_date: str = END_DATE) -> None:
       2) Thread same: SAME vec factors forced to use default FactorBase.compute_batch (per-stock)
       3) Thread nat:  native thread factors (MACD, RSI, etc.)
     """
+    print("[TRACE2] _detailed_profile started", flush=True)
     from analysis_v2.data.session_cache import SessionDataSource
+    print("[TRACE2] imports done 1/5", flush=True)
     from analysis_v2.factors.base import FactorRegistry, FactorBase
+    print("[TRACE2] imports done 2/5", flush=True)
     from analysis_v2.factors._panel_ctx import clear_batch_ctx
+    print("[TRACE2] imports done 3/5", flush=True)
     from analysis_v2.data.abstract_data_source import DataSourceContext
+    print("[TRACE2] imports done 4/5", flush=True)
     import analysis_v2.factors._vectorize as vec_mod
+    print("[TRACE2] imports done 5/5", flush=True)
 
     n_stocks, n_days, n_factors = 5, 10, 5
     syms = SYMBOLS[:n_stocks]
@@ -265,13 +291,20 @@ def _detailed_profile(end_date: str = END_DATE) -> None:
     print(f"Thread fact:  {thread_picked}")
     print("=" * 72)
 
+    # DEBUG: check ma5 factor state
+    _ma5 = FactorRegistry.get("ma_5")
+    print(f"\n[DEBUG] ma5 type={type(_ma5).__name__}, compute_batch={type(_ma5.compute_batch).__name__}, is_overridden={_ma5.compute_batch.__func__ is not FactorBase.compute_batch}")
+    print(f"[DEBUG] FactorBase.compute_batch id={id(FactorBase.compute_batch)}")
+    print(f"[DEBUG] MA5Factor.compute_batch id={id(type(_ma5).compute_batch)}")
+
     logging.getLogger("analysis_v2.factors.base").setLevel(logging.INFO)
 
     # ─── Warmup ───
     print("\n[Warmup] Loading data into session cache...")
-    FactorRegistry.compute_factors_batch(
+    result = FactorRegistry.compute_factors_batch(
         names=["ma_5"], symbols=syms, end_date=end_date, count=60, serial=True,
     )
+    print(f"[DEBUG] Warmup result: {type(result)}")
     clear_batch_ctx()
 
     def _time_load_and_run(names, syms, n_days, label, force_thread=False):
@@ -312,15 +345,42 @@ def _detailed_profile(end_date: str = END_DATE) -> None:
         saved_batches = {}
         if force_thread:
             for vn in names:
-                cls = FactorRegistry.get(vn)
-                saved_batches[vn] = cls.compute_batch
-                cls.compute_batch = FactorBase.compute_batch
+                inst = FactorRegistry.get(vn)
+                saved_batches[vn] = inst.compute_batch
+                # Set on the CLASS, not the instance, to avoid shadowing
+                type(inst).compute_batch = FactorBase.compute_batch
+
+        # Debug: check factor state
+        for vn in names:
+            inst = FactorRegistry.get(vn)
+            cb = inst.compute_batch
+            cb_func = cb.__func__ if hasattr(cb, '__func__') else cb
+            is_base = cb_func is FactorBase.compute_batch
+            print(f"[DEBUG_CB] {vn}: cb={type(cb).__name__}, func={cb_func.__name__ if hasattr(cb_func, '__name__') else '?'}, is_base={is_base}", flush=True)
+            if is_base:
+                import traceback as _tb
+                print(f"[WHEN_BASE] {vn} is BASE, stack:", flush=True)
+                _tb.print_stack(limit=15, file=sys.stdout)
+
+        # ── Force thread path if requested (monkey-patch compute_batch) ──
+        saved_batches = {}
+        if force_thread:
+            for vn in names:
+                inst = FactorRegistry.get(vn)
+                saved_batches[vn] = inst.compute_batch
+                # Set on the CLASS, not the instance, to avoid shadowing
+                type(inst).compute_batch = FactorBase.compute_batch
 
         # ── Run ──
         t0 = time.perf_counter()
-        FactorRegistry.compute_factors_batch(
-            names=names, symbols=syms, end_date=end_date, count=n_days, serial=True,
-        )
+        try:  # noqa: SIM105
+            FactorRegistry.compute_factors_batch(
+                names=names, symbols=syms, end_date=end_date, count=n_days, serial=True,
+            )
+        except Exception:
+            import traceback
+            traceback.print_exc()
+            raise
         total = time.perf_counter() - t0
 
         # ── Restore patches ──
@@ -404,9 +464,5 @@ def _detailed_profile(end_date: str = END_DATE) -> None:
           f"different factors (more complex indicators)")
 
 
-def main() -> None:
-    if "--profile" in sys.argv:
-        _detailed_profile()
-        return
-
-    # --- verify candidates ---
+if __name__ == "__main__":
+    main()

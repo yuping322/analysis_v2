@@ -68,7 +68,7 @@ class PanelContext:
         self.count = count
         self.start_date = start_date
         self._cache: dict[str, Any] = {}
-        self._cache_lock = threading.Lock()
+        self._cache_lock = threading.RLock()
         self._gl: np.ndarray | None = None
         self._close: np.ndarray | None = None
         self._high: np.ndarray | None = None
