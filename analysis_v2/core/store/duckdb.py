@@ -37,7 +37,7 @@ class DuckDBEngine:
         self,
         base_dir: str | Path,
         threads: int = 4,
-        memory_limit: str = "4GB",
+        memory_limit: str = "256MB",
     ):
         self.base_dir = Path(base_dir)
         self.threads = threads
@@ -276,6 +276,10 @@ class DuckDBEngine:
             self._local.conn = duckdb.connect(database=":memory:")
             self._local.conn.execute(f"SET threads={self.threads}")
             self._local.conn.execute(f"SET memory_limit='{self.memory_limit}'")
+            try:
+                self._local.conn.execute("SET statement_timeout=120000")
+            except Exception:
+                pass
         return self._local.conn
 
     def _glob_path(
@@ -413,6 +417,10 @@ class DuckDBEngine:
             try:
                 conn.execute(f"SET threads={self.threads}")
                 conn.execute(f"SET memory_limit='{self.memory_limit}'")
+                try:
+                    conn.execute("SET statement_timeout=120000")
+                except Exception:
+                    pass
                 return conn.execute(sql).fetchdf()
             except Exception as e:
                 last_err = e

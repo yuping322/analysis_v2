@@ -232,26 +232,14 @@ def _ensure_initialized() -> None:
         elif DEFAULT_DATA_SOURCE == "session":
             from datetime import date
 
-            from ..core.config import LOOKBACK_DAYS, MARKET_DATA_DIR
+            from ..core.config import LOOKBACK_DAYS
             from ..core.schemas import TABLES
-            from ..core.symbols import _get_symbols_with_data, _read_all_symbols_txt
+            from ..core.symbols import _read_all_symbols_txt
             from .session_cache import SessionDataSource
             from .storage import StorageDataSource
 
             base_ds = StorageDataSource(table_registry=TABLES)
-
-            # 合并 all_symbols.txt 和 parquet 扫描，保证全量覆盖
-            txt_symbols = _read_all_symbols_txt()
-            parquet_symbols = [
-                s["symbol"]
-                for s in _get_symbols_with_data(
-                    str(MARKET_DATA_DIR), min_days=60
-                )
-            ]
-            all_symbols_set = {s.lower() for s in txt_symbols}
-            extra = [s for s in parquet_symbols if s not in all_symbols_set]
-            symbols = txt_symbols + extra
-
+            symbols = _read_all_symbols_txt()
             end_date = date.today().strftime("%Y-%m-%d")
             _init_and_register(
                 "session",

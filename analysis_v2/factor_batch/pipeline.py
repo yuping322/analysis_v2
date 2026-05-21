@@ -15,11 +15,16 @@ import logging
 import os
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import (
+    FIRST_COMPLETED,
+    ThreadPoolExecutor,
+    as_completed,
+)
+from concurrent.futures import (
+    wait as fut_wait,
+)
 from dataclasses import dataclass, field
-from typing import Any
 
-import numpy as np
 import pandas as pd
 
 from . import config as _cfg
@@ -113,12 +118,16 @@ def _run_background(config: BatchConfig) -> BatchResult:
 def _prepare_data(config: BatchConfig, result: BatchResult) -> _PipelineCtx | None:
     """Stage 1: 校验、交易日解析、因子分类、损坏/NaN 探测。"""
     t0 = time.time()
+
+    t = time.time()
     _validate_config(config)
+    result.phase_timings["stage1_prepare/validate_config"] = time.time() - t
 
     data_dir = str(config.data_dir or _cfg.DEFAULT_DATA_DIR)
     output_dir = str(config.output_dir or _cfg.DEFAULT_OUTPUT_DIR)
 
     # 交易日
+    t = time.time()
     dates = resolve_trading_dates(data_dir, config.start_date, config.end_date)
     if not dates:
         # 非交易日退避：回退到最近交易日
@@ -147,17 +156,19 @@ def _prepare_data(config: BatchConfig, result: BatchResult) -> _PipelineCtx | No
     unresolved_dates = [_resolve_trading_day(d) for d in dates]
     dates = sorted(set(unresolved_dates))
     result.dates_total = len(dates)
+    result.phase_timings["stage1_prepare/resolve_dates"] = time.time() - t
 
     # 因子分类
+    t = time.time()
     all_factors = _resolve_factors(config)
     result.factors_total = len(all_factors)
     file_groups = classify_factors(all_factors)
     result.factors_individual = sum(len(v) for v in file_groups.values())
-
-    # 未知 category 校验
     _check_unknown_categories(file_groups)
+    result.phase_timings["stage1_prepare/classify_factors"] = time.time() - t
 
     # 自动探测 — 损坏 parquet / 全 NaN 列
+    t = time.time()
     corrupted_count = 0
     if not config.force:
         all_nan_cols: set = set()
@@ -178,6 +189,7 @@ def _prepare_data(config: BatchConfig, result: BatchResult) -> _PipelineCtx | No
                 "Stage 1: %d all-NaN columns detected across dates, will be refilled",
                 n_nan,
             )
+    result.phase_timings["stage1_prepare/detect_corruption"] = time.time() - t
 
     logger.info(
         "Stage 1 done: %d dates, %d factors in %d file groups (%.1fs)%s%s",
@@ -228,8 +240,13 @@ def _compute_all_factors(ctx: _PipelineCtx, result: BatchResult) -> None:
     # ── Phase 0: file_groups 因子（慢组 bfill 合并在写入步骤）──
     t2 = time.time()
     _phase2_individual(
-        ctx.config, ctx.file_groups, ctx.dates, result,
-        ctx.output_dir, ctx.processed_dates, slow_groups=slow_groups,
+        ctx.config,
+        ctx.file_groups,
+        ctx.dates,
+        result,
+        ctx.output_dir,
+        ctx.processed_dates,
+        slow_groups=slow_groups,
     )
     phase2_elapsed = time.time() - t2
     result.phase_timings["stage2_file_groups"] = phase2_elapsed
@@ -254,7 +271,7 @@ def _compute_all_factors(ctx: _PipelineCtx, result: BatchResult) -> None:
     # ── Phase post: 后处理（winsorize/demean）— 归一化之前 ──
     t5 = time.time()
     if ctx.config.postprocess:
-        _apply_postprocess(ctx.config, ctx.dates, ctx.output_dir)
+        _apply_postprocess(ctx.config, ctx.dates, ctx.output_dir, result)
     phase5_elapsed = time.time() - t5
     result.phase_timings["stage2_postprocess"] = phase5_elapsed
     logger.info("Phase post done: %.1fs", phase5_elapsed)
@@ -458,9 +475,12 @@ def _phase2_individual(
         if fg_name not in slow_groups:
             ordered_fg[fg_name] = fg_factors
 
-    for fg_name, fg_factors in ordered_fg.items():
+    total_groups = len(ordered_fg)
+    for fg_idx, (fg_name, fg_factors) in enumerate(ordered_fg.items(), 1):
         logger.info(
-            "Phase 2: computing file group '%s' (%d factors, %d dates, %d workers)%s",
+            "[%d/%d] computing file group '%s' (%d factors, %d dates, %d workers)%s",
+            fg_idx,
+            total_groups,
             fg_name,
             len(fg_factors),
             len(dates),
@@ -483,6 +503,7 @@ def _phase2_individual(
             )
             if is_slow:
                 from .backfill import _ffill_bfill_file_group
+
                 _ffill_bfill_file_group(dates, output_dir, fg_name)
         else:
             fg_ok, fg_fail = _phase2_multi_date(
@@ -497,6 +518,15 @@ def _phase2_individual(
             )
 
         elapsed = time.time() - fg_start
+        logger.info(
+            "[%d/%d] file group '%s' done: %d ok, %d fail, %.1fs",
+            fg_idx,
+            total_groups,
+            fg_name,
+            fg_ok,
+            fg_fail,
+            elapsed,
+        )
         result.category_results.append(
             {
                 "category": fg_name,
@@ -506,6 +536,7 @@ def _phase2_individual(
                 "elapsed": round(elapsed, 1),
             }
         )
+        gc.collect()
 
 
 def _phase2_multi_date(
@@ -518,32 +549,101 @@ def _phase2_multi_date(
     processed_dates: set[str],
     backfill: bool = False,
 ) -> tuple[int, int]:
-    """正常模式：一次 compute_factors_batch 覆盖全日期区间，然后切片写入。"""
+    """正常模式：按 chunk_days 分块计算，每块独立 compute → ffill → write → free。
+
+    避免一次性 compute 全日期区间导致 results dict 内存峰值过高。
+    """
     from ..factors import FactorRegistry
 
-    res = FactorRegistry.compute_factors_batch(
-        fg_factors,
-        config.symbols,
-        start_date=dates[0],
-        end_date=dates[-1],
+    chunk_size = max(config.chunk_days or 20, 1)
+
+    logger.info(
+        "  [%s] computing %d factors over %d dates (%s – %s) in chunks of %d%s",
+        fg_name,
+        len(fg_factors),
+        len(dates),
+        dates[0],
+        dates[-1],
+        chunk_size,
+        " [backfill]" if backfill else "",
+    )
+    t0 = time.time()
+    ok, fail = 0, 0
+    s2_compute = 0.0
+    s2_fillna = 0.0
+    s2_write = 0.0
+
+    for chunk_idx in range(0, len(dates), chunk_size):
+        chunk_dates = dates[chunk_idx : chunk_idx + chunk_size]
+        chunk_start, chunk_end = chunk_dates[0], chunk_dates[-1]
+
+        t = time.time()
+        res = FactorRegistry.compute_factors_batch(
+            fg_factors,
+            config.symbols,
+            start_date=chunk_start,
+            end_date=chunk_end,
+        )
+        compute_elapsed = time.time() - t
+        s2_compute += compute_elapsed
+        non_empty = sum(1 for v in res.values() if v is not None and not v.empty)
+        logger.info(
+            "  [%s] chunk %d/%d compute: %d/%d results, %.1fs (%s – %s)",
+            fg_name,
+            chunk_idx // chunk_size + 1,
+            (len(dates) + chunk_size - 1) // chunk_size,
+            non_empty,
+            len(fg_factors),
+            compute_elapsed,
+            chunk_start,
+            chunk_end,
+        )
+
+        t = time.time()
+        for name, panel in res.items():
+            if panel is not None and not panel.empty:
+                if backfill:
+                    res[name] = panel.ffill().bfill()
+                else:
+                    res[name] = panel.ffill()
+        s2_fillna += time.time() - t
+
+        t = time.time()
+        chunk_ok, chunk_fail = _write_multi_date_slices(
+            res,
+            fg_factors,
+            fg_name,
+            chunk_dates,
+            config,
+            result,
+            output_dir,
+            processed_dates,
+        )
+        s2_write += time.time() - t
+        ok += chunk_ok
+        fail += chunk_fail
+
+        # Free chunk results immediately to keep memory low
+        del res
+        gc.collect()
+
+    result.phase_timings["stage2_file_groups/compute"] = (
+        result.phase_timings.get("stage2_file_groups/compute", 0.0) + s2_compute
+    )
+    result.phase_timings["stage2_file_groups/fillna"] = (
+        result.phase_timings.get("stage2_file_groups/fillna", 0.0) + s2_fillna
+    )
+    result.phase_timings["stage2_file_groups/write"] = (
+        result.phase_timings.get("stage2_file_groups/write", 0.0) + s2_write
     )
 
-    for name, panel in res.items():
-        if panel is not None and not panel.empty:
-            if backfill:
-                res[name] = panel.ffill().bfill()
-            else:
-                res[name] = panel.ffill()
-
-    ok, fail = _write_multi_date_slices(
-        res,
-        fg_factors,
+    elapsed = time.time() - t0
+    logger.info(
+        "  [%s] write done: %d ok, %d fail, %.1fs total",
         fg_name,
-        dates,
-        config,
-        result,
-        output_dir,
-        processed_dates,
+        ok,
+        fail,
+        elapsed,
     )
     return ok, fail
 
@@ -607,7 +707,6 @@ def _submit_isolated(
         force: bool,
     ) -> tuple[str, str, str | None]:
         try:
-            # 子进程内重新导入
             from ..factors import FactorRegistry
 
             res = FactorRegistry.compute_factors_batch(factors, symbols, date)
@@ -679,14 +778,16 @@ def _write_multi_date_slices(
 ) -> tuple[int, int]:
     """从多日面板按日期切片，并发写入 parquet。"""
     ok, fail = 0, 0
+    total = len(dates)
     workers = min(config.workers or 4, 8)
+    _log_interval = max(total // 5, 1)
 
     def _slice_one_date(date: str):
         factors_to_compute = _filter_existing_factors(
             factors, date, fg_name, output_dir
         )
         if not factors_to_compute:
-            logger.info("Phase 2: %s %s skipped (all exist)", fg_name, date)
+            logger.info("  [%s] %s skipped (all exist)", fg_name, date)
             return date, "ok", None
 
         filtered_res = {
@@ -704,17 +805,54 @@ def _write_multi_date_slices(
         _write_factors(merged, date, fg_name, config.force, result, output_dir)
         return date, "ok", None
 
+    _write_timeout = 120
+
     with ThreadPoolExecutor(max_workers=workers) as ex:
-        futures = {ex.submit(_slice_one_date, d): d for d in dates}
-        for future in as_completed(futures):
-            date, status, err = future.result()
-            if status == "ok":
-                ok += 1
-                processed_dates.add(date)
-            else:
-                fail += 1
-                result.errors.append(f"[Phase 2] {fg_name} {date}: {err}")
-                result.dates_failed += 1
+        futures_map = {ex.submit(_slice_one_date, d): d for d in dates}
+        pending = set(futures_map)
+        processed = 0
+        while pending:
+            done, pending = fut_wait(
+                pending, timeout=_write_timeout, return_when=FIRST_COMPLETED
+            )
+            if not done:
+                stuck_dates = [futures_map[f] for f in pending]
+                logger.error(
+                    "  [%s] %d/%d dates TIMEOUT after %ds: %s",
+                    fg_name,
+                    len(pending),
+                    total,
+                    _write_timeout,
+                    stuck_dates[:10] if len(stuck_dates) > 10 else stuck_dates,
+                )
+                for f in pending:
+                    f.cancel()
+                fail += len(pending)
+                result.errors.append(
+                    f"[Phase 2] {fg_name} TIMEOUT: {len(pending)} dates lost"
+                )
+                result.dates_failed += len(pending)
+                break
+            for future in done:
+                date, status, err = future.result()
+                done_count = ok + fail + len(pending)
+                processed += 1
+                if status == "ok":
+                    ok += 1
+                    processed_dates.add(date)
+                else:
+                    fail += 1
+                    result.errors.append(f"[Phase 2] {fg_name} {date}: {err}")
+                    result.dates_failed += 1
+                if processed % _log_interval == 0 or processed == total:
+                    logger.info(
+                        "  [%s] write progress: %d/%d dates (ok=%d fail=%d)",
+                        fg_name,
+                        processed,
+                        total,
+                        ok,
+                        fail,
+                    )
 
     return ok, fail
 
@@ -842,6 +980,7 @@ def _phase_raw(
 
     current_ds = DataSourceContext.get_data_source()
     restore = False
+    t = time.time()
     if not isinstance(current_ds, SessionDataSource):
         session_ds = SessionDataSource(
             StorageDataSource(),
@@ -850,26 +989,25 @@ def _phase_raw(
         )
         DataSourceContext.set_data_source(session_ds)
         restore = True
+    result.phase_timings["stage2_raw/init_session"] = time.time() - t
 
+    s2raw_write = 0.0
     try:
+        t = time.time()
         raw_results = batch_format_raw_data(dates, config.symbols)
+        result.phase_timings["stage2_raw/format"] = time.time() - t
+
         for date, raw_df in raw_results.items():
             result.factors_raw += len(raw_df.columns) - 2  # minus date/symbol
+            t = time.time()
             _write_factors(
                 raw_df, date, "raw", force=False, result=None, output_dir=output_dir
             )
+            s2raw_write += time.time() - t
     finally:
         if restore:
             DataSourceContext.set_data_source(current_ds)
-
-
-
-
-
-
-
-
-
+    result.phase_timings["stage2_raw/write"] = s2raw_write
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -889,6 +1027,11 @@ def _phase4_normalize_write(
     """Phase 4: 归一化写入 + NaN 列检测 + 别名消歧。"""
     import glob
 
+    s3_read = 0.0
+    s3_normalize = 0.0
+    s3_write = 0.0
+    s3_nan_detect = 0.0
+
     for i, date in enumerate(dates):
         t_date = time.time()
         date_dir = os.path.join(output_dir, date[:4], date)
@@ -900,9 +1043,13 @@ def _phase4_normalize_write(
         file_count = 0
         for parquet_file in files:
             try:
+                t = time.time()
                 df = pd.read_parquet(parquet_file)
+                s3_read += time.time() - t
                 if "date" not in df.columns or "symbol" not in df.columns:
                     continue
+
+                t = time.time()
                 normalized = normalize_output(df)
 
                 # 别名消歧：将大小写/分隔符变体归并为同一列
@@ -924,15 +1071,21 @@ def _phase4_normalize_write(
                         date,
                         len(normalized.columns) - len(dedup_cols),
                     )
+                s3_normalize += time.time() - t
 
                 # 零 IO NaN 检测：通过 parquet stats 检查输出是否仍有全 NaN 列
                 try:
+                    t = time.time()
                     normalized.to_parquet(parquet_file, index=False)
+                    s3_write += time.time() - t
+
+                    t = time.time()
                     nan_cols = _detect_nan_columns(
                         date,
                         parquet_file,
                         {c for c in normalized.columns if c not in ("date", "symbol")},
                     )
+                    s3_nan_detect += time.time() - t
                     if nan_cols:
                         logger.warning(
                             "[%s] %d all-NaN columns remain after compute: %s",
@@ -957,6 +1110,10 @@ def _phase4_normalize_write(
             len(dates),
         )
 
+    result.phase_timings["stage3_write/read"] = s3_read
+    result.phase_timings["stage3_write/normalize"] = s3_normalize
+    result.phase_timings["stage3_write/write"] = s3_write
+    result.phase_timings["stage3_write/nan_detect"] = s3_nan_detect
     logger.info("Phase 4 done: normalized %d date directories", len(dates))
 
 
@@ -972,8 +1129,8 @@ def _phase_cross_sectional(
     output_dir: str,
 ) -> None:
     """横截面变换：按日期执行 CrossSectionalFactor 截面变换。"""
-    from ..factors.base import CrossSectionalFactor
     from ..factors import FactorRegistry
+    from ..factors.base import CrossSectionalFactor
 
     cross_factors: list[CrossSectionalFactor] = []
     for name in FactorRegistry.list_factors():
@@ -987,11 +1144,17 @@ def _phase_cross_sectional(
 
     import glob as _glob
     import os as _os
+
     from ..data.abstract_data_source import DataSourceContext
 
     data_source = DataSourceContext.get_data_source()
     min_stocks = 30
     transformed_count = 0
+
+    s2cross_read = 0.0
+    s2cross_merge = 0.0
+    s2cross_transform = 0.0
+    s2cross_write = 0.0
 
     for date in dates:
         year = date[:4]
@@ -999,6 +1162,7 @@ def _phase_cross_sectional(
         if not _os.path.isdir(date_dir):
             continue
 
+        t = time.time()
         df_parts = []
         for parquet_file in sorted(_glob.glob(_os.path.join(date_dir, "*.parquet"))):
             try:
@@ -1007,14 +1171,18 @@ def _phase_cross_sectional(
                     df_parts.append(part)
             except Exception:
                 continue
+        s2cross_read += time.time() - t
 
         if not df_parts:
             continue
 
+        t = time.time()
         daily = df_parts[0]
+        daily["date"] = pd.to_datetime(daily["date"])
         for part in df_parts[1:]:
             part_cols = [c for c in part.columns if c not in daily.columns]
             if "date" in part.columns and "symbol" in part.columns:
+                part["date"] = pd.to_datetime(part["date"])
                 daily = daily.merge(
                     part[["date", "symbol"] + part_cols],
                     on=["date", "symbol"],
@@ -1022,15 +1190,15 @@ def _phase_cross_sectional(
                 )
 
         df_columns = {
-            c: daily[c].values
-            for c in daily.columns
-            if c not in ("date", "symbol")
+            c: daily[c].values for c in daily.columns if c not in ("date", "symbol")
         }
         date_symbols = list(daily["symbol"].values)
+        s2cross_merge += time.time() - t
 
         if len(date_symbols) < min_stocks:
             continue
 
+        t = time.time()
         new_columns: dict[str, pd.Series] = {}
         for factor in cross_factors:
             deps = factor.depends_on or []
@@ -1046,10 +1214,12 @@ def _phase_cross_sectional(
                 logger.exception(
                     "[%s] CrossSectionalFactor %s failed", date, factor.name
                 )
+        s2cross_transform += time.time() - t
 
         if not new_columns:
             continue
 
+        t = time.time()
         file_path = _os.path.join(date_dir, "factors_cross_sectional.parquet")
         df_new = pd.DataFrame({"date": date, "symbol": date_symbols})
         for col_name, series in new_columns.items():
@@ -1073,8 +1243,14 @@ def _phase_cross_sectional(
                 df_new.to_parquet(file_path, index=False)
         else:
             df_new.to_parquet(file_path, index=False)
+        s2cross_write += time.time() - t
 
         transformed_count += len(new_columns)
+
+    result.phase_timings["stage2_cross_sectional/read"] = s2cross_read
+    result.phase_timings["stage2_cross_sectional/merge"] = s2cross_merge
+    result.phase_timings["stage2_cross_sectional/transform"] = s2cross_transform
+    result.phase_timings["stage2_cross_sectional/write"] = s2cross_write
 
     if transformed_count:
         logger.info(
@@ -1091,7 +1267,9 @@ def _phase_cross_sectional(
 # ═══════════════════════════════════════════════════════════════
 
 
-def _apply_postprocess(config: BatchConfig, dates: list[str], output_dir: str) -> None:
+def _apply_postprocess(
+    config: BatchConfig, dates: list[str], output_dir: str, result: BatchResult
+) -> None:
     """后处理：winsorize / demean"""
     pp = config.postprocess
     if not pp:
@@ -1100,6 +1278,10 @@ def _apply_postprocess(config: BatchConfig, dates: list[str], output_dir: str) -
     import glob as _glob
 
     factor_cols = lambda df: [c for c in df.columns if c not in ("date", "symbol")]
+
+    s2post_read = 0.0
+    s2post_compute = 0.0
+    s2post_write = 0.0
 
     for i, date in enumerate(dates):
         t_date = time.time()
@@ -1110,9 +1292,13 @@ def _apply_postprocess(config: BatchConfig, dates: list[str], output_dir: str) -
         file_count = 0
         for parquet_file in _glob.glob(os.path.join(date_dir, "*.parquet")):
             try:
+                t = time.time()
                 df = pd.read_parquet(parquet_file)
+                s2post_read += time.time() - t
                 if df.empty:
                     continue
+
+                t = time.time()
                 if pp.get("winsorize"):
                     for col in factor_cols(df):
                         lo, hi = df[col].quantile(0.01), df[col].quantile(0.99)
@@ -1120,7 +1306,11 @@ def _apply_postprocess(config: BatchConfig, dates: list[str], output_dir: str) -
                 if pp.get("demean"):
                     for col in factor_cols(df):
                         df[col] = df[col] - df[col].mean()
+                s2post_compute += time.time() - t
+
+                t = time.time()
                 df.to_parquet(parquet_file, index=False)
+                s2post_write += time.time() - t
                 file_count += 1
             except Exception as e:
                 logger.warning(
@@ -1135,6 +1325,9 @@ def _apply_postprocess(config: BatchConfig, dates: list[str], output_dir: str) -
             len(dates),
         )
 
+    result.phase_timings["stage2_postprocess/read"] = s2post_read
+    result.phase_timings["stage2_postprocess/compute"] = s2post_compute
+    result.phase_timings["stage2_postprocess/write"] = s2post_write
     logger.info("Phase 5 done: postprocess applied")
 
 
@@ -1196,7 +1389,10 @@ def _detect_nan_columns(date: str, parquet_file: str, cols: set) -> set:
                 col_meta = pf.metadata.row_group(rg).column(idx)
                 if col_meta.statistics is None:
                     continue
-                if col_meta.statistics.null_count is not None and col_meta.statistics.null_count < col_meta.num_values:
+                if (
+                    col_meta.statistics.null_count is not None
+                    and col_meta.statistics.null_count < col_meta.num_values
+                ):
                     all_nan = False
                     break
             if all_nan:

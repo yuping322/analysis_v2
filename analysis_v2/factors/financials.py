@@ -313,8 +313,60 @@ def _calc_yoy_growth(series: pd.Series) -> pd.Series:
     return safe_divide(series - series.shift(4), series.shift(4).abs())
 
 
+class _SerialComputeBatchMixin:
+    """串行 compute_batch + 逐股票日志，用于定位卡住的股票。"""
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        total = len(symbols)
+        logger.info("  [%s] serial compute %d symbols [debug mode]", self.name, total)
+
+        results = {}
+        for i, sym in enumerate(symbols, 1):
+            logger.info("    [%s] computing '%s' (%d/%d)", self.name, sym, i, total)
+            results[sym] = self.compute(sym, end_date=end_date, **kwargs)
+
+        series_list = []
+        for symbol, series in results.items():
+            if isinstance(series, pd.Series):
+                s = series.rename(symbol)
+            else:
+                s = pd.Series(series, name=symbol)
+            dups = s.index.duplicated(keep="last")
+            if dups.any():
+                s = s[~dups]
+            series_list.append(s)
+
+        if not series_list:
+            return pd.DataFrame()
+
+        concatenated = pd.concat(series_list, axis=1, sort=False)
+        dups = concatenated.index.duplicated(keep="last")
+        if dups.any():
+            concatenated = concatenated.loc[~dups]
+        try:
+            concatenated = concatenated.sort_index()
+        except TypeError:
+            pass
+
+        if start_date:
+            try:
+                start_ts = pd.Timestamp(start_date)
+                concatenated = concatenated.loc[concatenated.index >= start_ts]
+            except Exception:
+                pass
+
+        return concatenated
+
+
 @FactorRegistry.register("OperateNetIncome", aliases=["经营活动净收益"])
-class OperateNetIncomeFactor(FactorBase):
+class OperateNetIncomeFactor(_SerialComputeBatchMixin, FactorBase):
     name = "OperateNetIncome"
     category = "financial"
     description = "经营活动净收益"
@@ -350,7 +402,7 @@ class OperateNetIncomeFactor(FactorBase):
 
 
 @FactorRegistry.register("PEG", aliases=["市盈率相对盈利增长比率"])
-class PEGFactor(FactorBase):
+class PEGFactor(_SerialComputeBatchMixin, FactorBase):
     name = "PEG"
     category = "financial"
     description = "市盈率相对盈利增长比率 = PE / (归母公司净利润TTM增长率 * 100)"
@@ -418,7 +470,7 @@ class PEGFactor(FactorBase):
     "account_receivable_turnover",
     aliases=["account_receivable_turnover", "应收账款周转率"],
 )
-class AccountReceivableTurnoverFactor(FactorBase):
+class AccountReceivableTurnoverFactor(_SerialComputeBatchMixin, FactorBase):
     name = "account_receivable_turnover"
     category = "financial"
     description = "应收账款周转率 = 营业收入 / 平均应收账款"
@@ -475,7 +527,7 @@ class AccountReceivableTurnoverFactor(FactorBase):
     "accounts_payable_turnover_days",
     aliases=["accounts_payable_turnover_days", "应付账款周转天数"],
 )
-class AccountsPayableTurnoverDaysFactor(FactorBase):
+class AccountsPayableTurnoverDaysFactor(_SerialComputeBatchMixin, FactorBase):
     name = "accounts_payable_turnover_days"
     category = "financial"
     description = "应付账款周转天数 = 360 / (营业成本 / 平均应付账款)"
@@ -3783,7 +3835,7 @@ class RNOATTMFactor(FactorBase):
         # Standard approximation: NOA ≈ Total Assets - Current Liabilities
         net_operating_assets = total_assets - current_liabilities
 
-        ttm_op_profit = _cached_ttm(operating_profit)
+        ttm_op_profit = _ttm(operating_profit)
         avg_noa = (net_operating_assets + net_operating_assets.shift(4)) / 2
         result = safe_divide(ttm_op_profit, avg_noa)
 
@@ -3843,7 +3895,7 @@ class ROAEBITTTMFactor(FactorBase):
         ebit = ebit.loc[common_idx]
         total_assets = total_assets.loc[common_idx]
 
-        ttm_ebit = _cached_ttm(ebit)
+        ttm_ebit = _ttm(ebit)
         avg_assets = (total_assets + total_assets.shift(4)) / 2
         result = safe_divide(ttm_ebit, avg_assets)
 
@@ -3961,7 +4013,7 @@ class ROATTMFactor(FactorBase):
         net_profit = net_profit.loc[common_idx]
         total_assets = total_assets.loc[common_idx]
 
-        ttm_profit = _cached_ttm(net_profit)
+        ttm_profit = _ttm(net_profit)
         avg_assets = (total_assets + total_assets.shift(4)) / 2
         result = safe_divide(ttm_profit, avg_assets)
 
@@ -4156,7 +4208,7 @@ class ROICTTMFactor(FactorBase):
         invested_capital = total_equity + total_liabilities - accounts_payable
         avg_invested_capital = (invested_capital + invested_capital.shift(4)) / 2
 
-        ttm_ebit = _cached_ttm(ebit)
+        ttm_ebit = _ttm(ebit)
         result = safe_divide(ttm_ebit, avg_invested_capital)
 
         if end_date:

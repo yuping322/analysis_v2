@@ -11,7 +11,7 @@ import threading
 import time
 from abc import ABC, abstractmethod
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import pandas as pd
@@ -198,21 +198,49 @@ class FactorBase(ABC):
             workers = max(1, (os.cpu_count() or 8) // 4)
             _done_count = 0
             _done_lock = threading.Lock()
+            logger.info(
+                "      %s: parallel compute %d symbols (%d workers) ...",
+                self.name, len(symbols), workers,
+            )
+            from concurrent.futures import FIRST_COMPLETED
+            from concurrent.futures import wait as fut_wait
+
+            _symbol_timeout = 60
+
             with ThreadPoolExecutor(max_workers=workers) as ex:
-                futures = {ex.submit(_compute_one, s): s for s in symbols}
-                for fut in as_completed(futures):
-                    sym, result, err = fut.result()
-                    computed[sym] = result
-                    with _done_lock:
-                        _done_count += 1
-                        if _done_count % 100 == 0:
-                            logger.info(
-                                "      %s: %d/%d symbols done (%.0f%%)",
-                                self.name,
-                                _done_count,
-                                len(symbols),
-                                _done_count / len(symbols) * 100,
-                            )
+                futures_map = {ex.submit(_compute_one, s): s for s in symbols}
+                pending = set(futures_map)
+                while pending:
+                    done, pending = fut_wait(
+                        pending, timeout=_symbol_timeout, return_when=FIRST_COMPLETED
+                    )
+                    if not done:
+                        stuck = len(pending)
+                        logger.error(
+                            "      %s: %d/%d symbols TIMEOUT after %ds, "
+                            "skipping remaining: %s",
+                            self.name,
+                            stuck,
+                            len(symbols),
+                            _symbol_timeout,
+                            [futures_map[f] for f in pending][:10],
+                        )
+                        for f in pending:
+                            f.cancel()
+                        break
+                    for fut in done:
+                        sym, result, _err = fut.result()
+                        computed[sym] = result
+                        with _done_lock:
+                            _done_count += 1
+                            if _done_count % 100 == 0:
+                                logger.info(
+                                    "      %s: %d/%d symbols done (%.0f%%)",
+                                    self.name,
+                                    _done_count,
+                                    len(symbols),
+                                    _done_count / len(symbols) * 100,
+                                )
 
         if self.error_policy == "strict" and errors:
             raise FactorComputeError(
@@ -588,6 +616,7 @@ class FactorRegistry:
     __aliases: dict[str, str] = {}
     _lock = threading.RLock()
     _lazy_loader: Callable[[str], bool] | None = None
+    _fully_loaded: bool = False
 
     @classmethod
     def register(
@@ -943,7 +972,7 @@ class FactorRegistry:
             try:
                 DataSourceContext.set_data_source(_main_ds)
                 kwargs_ = dict(kwargs)
-                kwargs_["serial"] = serial
+                kwargs_["serial"] = serial or (n > 4)
                 logger.info(
                     "      factor '%s' starting (%d symbols) ...",
                     name,
@@ -983,19 +1012,74 @@ class FactorRegistry:
                 for name in names:
                     _comp(name)
             else:
-                from concurrent.futures import ThreadPoolExecutor, as_completed
+                from concurrent.futures import (
+                    FIRST_COMPLETED,
+                    ThreadPoolExecutor,
+                )
+                from concurrent.futures import (
+                    wait as fut_wait,
+                )
+
+                _factor_timeout = 300
 
                 nw = min(n, 4, os.cpu_count() or 8)
                 with ThreadPoolExecutor(max_workers=nw) as ex:
+                    for i, name in enumerate(names, 1):
+                        logger.info("  queuing factor [%d/%d] '%s' ...", i, n, name)
                     fs = [ex.submit(_comp, name) for name in names]
-                    for f in as_completed(fs):
-                        f.result()
+                    name_by_future: dict[object, str] = dict(
+                        zip(fs, names, strict=True)
+                    )
+                    pending = set(fs)
+                    while pending:
+                        done, pending = fut_wait(
+                            pending,
+                            timeout=_factor_timeout,
+                            return_when=FIRST_COMPLETED,
+                        )
+                        if not done:
+                            stuck = len(pending)
+                            stuck_names = [
+                                name_by_future[f] for f in pending
+                            ]
+                            logger.error(
+                                "  %d/%d factors TIMEOUT after %ds: %s",
+                                stuck,
+                                len(names),
+                                _factor_timeout,
+                                stuck_names,
+                            )
+                            for f in pending:
+                                f.cancel()
+                            with _lock:
+                                for nm in stuck_names:
+                                    if nm not in results:
+                                        results[nm] = pd.DataFrame()
+                                        _timings.append((nm, -1.0))
+                            break
+                        for f in done:
+                            f.result()
 
             if _timings:
                 _timings.sort(key=lambda x: x[1], reverse=True)
                 total = sum(t for _, t in _timings)
                 detail = ", ".join(f"{n}={t:.1f}s" for n, t in _timings)
                 logger.info("  factor timings [total=%.1fs]: %s", total, detail)
+
+                slow_threshold = 30.0
+                for name, t in _timings:
+                    if t >= slow_threshold:
+                        logger.warning(
+                            "  SLOW factor '%s' took %.1fs (≥%.0fs threshold)",
+                            name, t, slow_threshold,
+                        )
+
+                top_n = min(10, len(_timings))
+                top_detail = ", ".join(
+                    f"#{i} {n}={t:.1f}s"
+                    for i, (n, t) in enumerate(_timings[:top_n], 1)
+                )
+                logger.info("  top %d slowest: %s", top_n, top_detail)
 
             if collect_errors:
                 return {"results": results, "errors": errors}
@@ -1006,8 +1090,9 @@ class FactorRegistry:
     @classmethod
     def _ensure_loaded(cls) -> None:
         """触发惰性加载，确保所有因子模块已导入。"""
-        if not cls.__factors and cls._lazy_loader is not None:
+        if not cls._fully_loaded and cls._lazy_loader is not None:
             cls._lazy_loader("")
+            cls._fully_loaded = True
 
     @classmethod
     def list_factors(cls, category: str | None = None) -> list[str]:

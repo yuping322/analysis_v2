@@ -346,9 +346,77 @@ def _print_result(result) -> None:
 
     # Phase timings
     if result.phase_timings:
+        TOP_LEVEL_STAGES = [
+            "stage1_prepare",
+            "stage2_file_groups",
+            "stage2_raw",
+            "stage2_cross_sectional",
+            "stage2_postprocess",
+            "stage3_write",
+        ]
+
+        children: dict[str, dict[str, float]] = {}
+        for k, v in result.phase_timings.items():
+            if "/" in k:
+                parent, child = k.split("/", 1)
+                children.setdefault(parent, {})[child] = v
+
         print("\nPhase timings:")
-        for phase, elapsed in result.phase_timings.items():
-            print(f"  {phase:35s} {elapsed:6.1f}s")
+        for stage in TOP_LEVEL_STAGES:
+            total = result.phase_timings.get(stage)
+            if total is None:
+                continue
+            print(f"  {stage:35s} {total:6.1f}s")
+            for child, elapsed in sorted(children.get(stage, {}).items()):
+                print(f"    \u2514\u2500 {child:31s} {elapsed:6.1f}s")
+
+        total_phases = sum(result.phase_timings.get(s, 0.0) for s in TOP_LEVEL_STAGES)
+        print(f"  {'─' * 35}")
+        print(f"  {'TOTAL':35s} {total_phases:6.1f}s")
+
+        # I/O vs Compute breakdown
+        read_ops = {
+            "detect_corruption",
+            "resolve_dates",
+            "init_session",
+            "read",
+            "nan_detect",
+        }
+        write_ops = {"write"}
+        compute_ops = {
+            "validate_config",
+            "classify_factors",
+            "compute",
+            "fillna",
+            "format",
+            "merge",
+            "transform",
+            "normalize",
+        }
+
+        read_io = sum(
+            v
+            for k, v in result.phase_timings.items()
+            if "/" in k and k.split("/", 1)[1] in read_ops
+        )
+        write_io = sum(
+            v
+            for k, v in result.phase_timings.items()
+            if "/" in k and k.split("/", 1)[1] in write_ops
+        )
+        compute = sum(
+            v
+            for k, v in result.phase_timings.items()
+            if "/" in k and k.split("/", 1)[1] in compute_ops
+        )
+        other = total_phases - read_io - write_io - compute
+
+        print(f"  {'─' * 35}")
+        print(f"  {'Read I/O':35s} ~{read_io:6.1f}s")
+        print(f"  {'Write I/O':35s} ~{write_io:6.1f}s")
+        print(f"  {'Compute':35s} ~{compute:6.1f}s")
+        if other > 0.1:
+            print(f"  {'Other':35s} ~{other:6.1f}s")
 
     # Phase 2 category timings
     if result.category_results:
