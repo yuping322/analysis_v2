@@ -11,6 +11,7 @@ output window size, not I/O volume. The main variable is stock count.
 
 Usage:
     uv run python scripts/bench_vectorize_vs_thread.py
+    uv run python scripts/bench_vectorize_vs_thread.py --profile
 """
 
 from __future__ import annotations
@@ -234,5 +235,178 @@ def main() -> None:
           f"The 'days' value only limits output rows. Main lever is stock count.")
 
 
-if __name__ == "__main__":
-    main()
+def _detailed_profile(end_date: str = END_DATE) -> None:
+    """Run one combination with granular internal timing to see where time goes.
+
+    Three scenarios:
+      1) Vec path:    vec factors via overridden compute_batch (numba group-rolling)
+      2) Thread same: SAME vec factors forced to use default FactorBase.compute_batch (per-stock)
+      3) Thread nat:  native thread factors (MACD, RSI, etc.)
+    """
+    from analysis_v2.data.session_cache import SessionDataSource
+    from analysis_v2.factors.base import FactorRegistry, FactorBase
+    from analysis_v2.factors._panel_ctx import clear_batch_ctx
+    from analysis_v2.data.abstract_data_source import DataSourceContext
+    import analysis_v2.factors._vectorize as vec_mod
+
+    n_stocks, n_days, n_factors = 5, 10, 5
+    syms = SYMBOLS[:n_stocks]
+
+    registered = set(FactorRegistry.list_factors())
+    vec_c = [n for n in VEC_CANDIDATES if n in registered]
+    thread_c = [n for n in THREAD_CANDIDATES if n in registered]
+    vec_picked = _pick(vec_c, n_factors)
+    thread_picked = _pick(thread_c, n_factors)
+
+    print("\n" + "=" * 72)
+    print("## DETAILED PROFILE (internal time breakdown)")
+    print(f"S={n_stocks}, D={n_days}, F={n_factors}, end_date={end_date}")
+    print(f"Vec factors:  {vec_picked}")
+    print(f"Thread fact:  {thread_picked}")
+    print("=" * 72)
+
+    logging.getLogger("analysis_v2.factors.base").setLevel(logging.INFO)
+
+    # ─── Warmup ───
+    print("\n[Warmup] Loading data into session cache...")
+    FactorRegistry.compute_factors_batch(
+        names=["ma_5"], symbols=syms, end_date=end_date, count=60, serial=True,
+    )
+    clear_batch_ctx()
+
+    def _time_load_and_run(names, syms, n_days, label, force_thread=False):
+        """Time data_load vs compute+overhead for one scenario."""
+        load_times = []
+        io_times = []
+
+        # ── Patch data I/O ──
+        # For vec path: get_or_create_ctx is the data load entry point
+        orig_get_or_create = vec_mod.get_or_create_ctx
+        def _timed_get_or_create(ctx, symbols, end_date, start_date, data_source, **kw):
+            t0 = time.perf_counter()
+            r = orig_get_or_create(ctx, symbols, end_date, start_date, data_source, **kw)
+            load_times.append(time.perf_counter() - t0)
+            return r
+        vec_mod.get_or_create_ctx = _timed_get_or_create
+
+        # For thread path: patch SessionDataSource to measure per-stock I/O
+        ds = DataSourceContext.get_data_source()
+        _patched_ds = False
+        orig_underlying_get = None
+        if ds and isinstance(ds, SessionDataSource) and hasattr(ds, '_ds'):
+            underlying = ds._ds
+            orig_underlying_get = underlying.get_stock_daily
+            def _make_timed(sym_arg):
+                # Capture symbol name from outer scope
+                pass
+            _orig = orig_underlying_get
+            def _timed_get_stock_daily(symbol, **kw):
+                t0 = time.perf_counter()
+                r = _orig(symbol, **kw)
+                io_times.append((str(symbol), time.perf_counter() - t0))
+                return r
+            underlying.get_stock_daily = _timed_get_stock_daily
+            _patched_ds = True
+
+        # ── Force thread path if requested (monkey-patch compute_batch) ──
+        saved_batches = {}
+        if force_thread:
+            for vn in names:
+                cls = FactorRegistry.get(vn)
+                saved_batches[vn] = cls.compute_batch
+                cls.compute_batch = FactorBase.compute_batch
+
+        # ── Run ──
+        t0 = time.perf_counter()
+        FactorRegistry.compute_factors_batch(
+            names=names, symbols=syms, end_date=end_date, count=n_days, serial=True,
+        )
+        total = time.perf_counter() - t0
+
+        # ── Restore patches ──
+        vec_mod.get_or_create_ctx = orig_get_or_create
+        if _patched_ds:
+            underlying.get_stock_daily = orig_underlying_get
+        if saved_batches:
+            for vn, orig_cb in saved_batches.items():
+                FactorRegistry.get(vn).compute_batch = orig_cb
+
+        # ── Compute breakdown ──
+        data_total = sum(load_times) + sum(t[1] for t in io_times)
+        compute_total = total - data_total
+
+        # Per-stock detail
+        by_stock = {}
+        for sym, t in io_times:
+            by_stock.setdefault(sym, 0.0)
+            by_stock[sym] += t
+
+        return {
+            "label": label,
+            "total": total,
+            "data_load": data_total,
+            "compute_oh": compute_total,
+            "data_pct": data_total / total * 100 if total else 0,
+            "n_stock_io": len(io_times),
+            "n_stocks_unique": len(by_stock),
+            "avg_stock_io": sum(by_stock.values()) / len(by_stock) if by_stock else 0,
+        }
+
+    # ─── Scenario 1: Vec path ───
+    r1 = _time_load_and_run(vec_picked, syms, n_days, "Vec (MA/EMA)")
+    clear_batch_ctx()
+
+    # ─── Scenario 2: Same factors, forced thread path ───
+    r2 = _time_load_and_run(vec_picked, syms, n_days,
+                            f"Thread-same ({n_factors} MA/EMA forced per-stock)",
+                            force_thread=True)
+    clear_batch_ctx()
+
+    # ─── Scenario 3: Native thread factors ───
+    r3 = _time_load_and_run(thread_picked, syms, n_days, f"Thread-native (MACD/RSI/...)")
+    clear_batch_ctx()
+
+    # ─── Print results ───
+    print(f"\n{'─'*72}")
+    print(f"### Time breakdown (S={n_stocks}, D={n_days})")
+    print(f"{'Scenario':<50s} {'Total':>8s} {'Data':>8s} {'Compute':>8s} {'Data%':>7s}")
+    print(f"{'─'*50} {'─'*8} {'─'*8} {'─'*8} {'─'*7}")
+    for r in [r1, r2, r3]:
+        sp = ""
+        if r is r2:
+            sp = f"  ({r1['total']/r['total']:.1f}x vs vec)"
+        elif r is r3:
+            sp = f"  ({r1['total']/r['total']:.1f}x vs vec)"
+        print(f"{r['label']:<50s} {r['total']:>7.3f}s {r['data_load']:>7.3f}s "
+              f"{r['compute_oh']:>7.3f}s {r['data_pct']:>6.0f}%{sp}")
+    print(f"{'─'*72}")
+    print(f"Stock I/O detail:")
+    print(f"  Vec path:                      get_or_create_ctx called "
+          f"{r1['n_stock_io']} time(s)")
+    print(f"  Thread-same (forced per-stock): {r2['n_stock_io']} data_source calls across "
+          f"{r2['n_stocks_unique']} stocks")
+    print(f"  Thread-native:                 {r3['n_stock_io']} data_source calls across "
+          f"{r3['n_stocks_unique']} stocks")
+    print()
+
+    logging.getLogger("analysis_v2.factors.base").setLevel(logging.WARNING)
+
+    # Print key insight
+    print("### Key Observations")
+    print(f"  1. Data loading: negligible after warmup (cache hit) — {r1['data_pct']:.0f}% / "
+          f"{r2['data_pct']:.0f}% / {r3['data_pct']:.0f}% of total)")
+    print(f"  2. Same factors, same serial=True: vec={r1['total']:.3f}s vs "
+          f"forced-per-stock={r2['total']:.3f}s")
+    if r2['total'] > 0:
+        print(f"     → {r2['total']/r1['total']:.1f}x slowdown from numba→per-stock (PURE overhead of "
+              f"per-stock Python loop + per-stock Series construction)")
+    print(f"  3. Thread-native vs vec: {r3['total']/r1['total']:.1f}x — but this is contaminated by "
+          f"different factors (more complex indicators)")
+
+
+def main() -> None:
+    if "--profile" in sys.argv:
+        _detailed_profile()
+        return
+
+    # --- verify candidates ---

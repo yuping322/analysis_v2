@@ -29,10 +29,15 @@ import pandas as pd
 
 from ._group_rolling import (
     pct_change as _rpct,
+    rolling_argmax as _rargmax,
+    rolling_argmin as _rargmin,
     rolling_ewm_alpha as _rewm,
     rolling_max as _rmax,
     rolling_mean as _rm,
     rolling_min as _rmin,
+    rolling_slope as _rslope,
+    rolling_std as _rstd,
+    rolling_sum as _rsum,
     shift as _rshift,
 )
 
@@ -70,6 +75,8 @@ class PanelContext:
         self._low: np.ndarray | None = None
         self._open: np.ndarray | None = None
         self._volume: np.ndarray | None = None
+        self._amount: np.ndarray | None = None
+        self._turnover_rate: np.ndarray | None = None
 
     # ── lazy 数据属性 ──
 
@@ -109,6 +116,30 @@ class PanelContext:
             self._volume = self.daily["volume"].to_numpy(dtype=float)
         return self._volume
 
+    @property
+    def amount(self) -> np.ndarray:
+        if self._amount is None:
+            col = next((c for c in ["amount"] if c in self.daily), None)
+            self._amount = (
+                self.daily[col].to_numpy(dtype=float)
+                if col
+                else np.zeros(len(self.daily))
+            )
+        return self._amount
+
+    @property
+    def turnover_rate(self) -> np.ndarray:
+        if self._turnover_rate is None:
+            col = next(
+                (c for c in ["turnover_rate", "turn"] if c in self.daily), None
+            )
+            self._turnover_rate = (
+                self.daily[col].to_numpy(dtype=float)
+                if col
+                else np.zeros(len(self.daily))
+            )
+        return self._turnover_rate
+
     # ── 缓存中间量 ──
 
     def _lazy(self, key: str, fn):
@@ -117,6 +148,8 @@ class PanelContext:
                 if key not in self._cache:
                     self._cache[key] = fn()
         return self._cache[key]
+
+    # ── 基础指标 ──
 
     def ma(self, window: int) -> np.ndarray:
         return self._lazy(
@@ -205,3 +238,323 @@ class PanelContext:
             return np.maximum(np.maximum(hml, hmc), lmc)
 
         return self._lazy("tr", _compute)
+
+    # ── P1 优先级方法 ──
+
+    def roc(self, periods: int) -> np.ndarray:
+        """Rate of Change: pct_change(close, periods)"""
+        return self._lazy(
+            f"roc_{periods}",
+            lambda: _rpct(self.close, self.gl, periods).to_numpy(dtype=float),
+        )
+
+    def bias(self, window: int) -> np.ndarray:
+        """BIAS 乖离率: (close - MA) / MA * 100"""
+        return self._lazy(
+            f"bias_{window}",
+            lambda: np.where(
+                self.ma(window) != 0,
+                (self.close - self.ma(window)) / self.ma(window) * 100.0,
+                0.0,
+            ),
+        )
+
+    def boll(
+        self, window: int = 20, num_std: float = 2.0
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        """Bollinger Bands: (upper, mid, lower, width)"""
+
+        def _compute():
+            mid = self.ma(window)
+            std = _rstd(self.close, self.gl, window, 2).to_numpy(dtype=float)
+            upper = mid + num_std * std
+            lower = mid - num_std * std
+            width = np.where(mid != 0, (upper - lower) / mid, 0.0)
+            return upper, mid, lower, width
+
+        return self._lazy(f"boll_{window}_{num_std}", _compute)
+
+    def atr(self, window: int) -> np.ndarray:
+        """Average True Range (Wilder's smoothing)"""
+        return self._lazy(
+            f"atr_{window}",
+            lambda: _rewm(
+                self.true_range(), self.gl, 1.0 / window, 1
+            ).to_numpy(dtype=float),
+        )
+
+    def cci(self, window: int) -> np.ndarray:
+        """Commodity Channel Index: (TP - MA(TP)) / (0.015 * MAD(TP))"""
+
+        def _compute():
+            tp = (self.high + self.low + self.close) / 3.0
+            ma_tp = _rm(tp, self.gl, window, 1).to_numpy(dtype=float)
+            mad = _rm(np.abs(tp - ma_tp), self.gl, window, 1).to_numpy(dtype=float)
+            m = np.where(mad != 0, mad, 1e-10)
+            return (tp - ma_tp) / (0.015 * m)
+
+        return self._lazy(f"cci_{window}", _compute)
+
+    # ── P2 优先级方法 ──
+
+    def willr(self, window: int) -> np.ndarray:
+        """Williams %R: (HH - close) / (HH - LL) * -100"""
+
+        def _compute():
+            hh = _rmax(self.high, self.gl, window, 1).to_numpy(dtype=float)
+            ll = _rmin(self.low, self.gl, window, 1).to_numpy(dtype=float)
+            denom = hh - ll
+            return np.where(denom != 0, (hh - self.close) / denom * -100.0, -50.0)
+
+        return self._lazy(f"willr_{window}", _compute)
+
+    def aroon(self, window: int) -> tuple[np.ndarray, np.ndarray]:
+        """Aroon: (up, down) both in 0-100"""
+
+        def _compute():
+            arg_high = _rargmax(self.high, self.gl, window).to_numpy(dtype=float)
+            arg_low = _rargmin(self.low, self.gl, window).to_numpy(dtype=float)
+            w = float(window - 1)
+            aroon_up = np.where(w != 0, (w - arg_high) / w * 100.0, 0.0)
+            aroon_down = np.where(w != 0, (w - arg_low) / w * 100.0, 0.0)
+            return aroon_up, aroon_down
+
+        return self._lazy(f"aroon_{window}", _compute)
+
+    def trix(self, span: int) -> np.ndarray:
+        """Triple-smoothed EMA rate of change"""
+
+        def _compute():
+            alpha = 2.0 / (span + 1)
+            e1 = _rewm(self.close, self.gl, alpha, 1).to_numpy(dtype=float)
+            e2 = _rewm(e1, self.gl, alpha, 1).to_numpy(dtype=float)
+            e3 = _rewm(e2, self.gl, alpha, 1).to_numpy(dtype=float)
+            prev_e3 = _rshift(e3, self.gl, 1)
+            return np.where(prev_e3 != 0, (e3 - prev_e3) / prev_e3 * 100.0, 0.0)
+
+        return self._lazy(f"trix_{span}", _compute)
+
+    def mass(self, window: int = 25, ema_span: int = 9) -> np.ndarray:
+        """Mass Index: rolling sum of EMA(HL) / EMA(EMA(HL))"""
+
+        def _compute():
+            hl = self.high - self.low
+            alpha = 2.0 / (ema_span + 1)
+            e1 = _rewm(hl, self.gl, alpha, 1).to_numpy(dtype=float)
+            e2 = _rewm(e1, self.gl, alpha, 1).to_numpy(dtype=float)
+            ratio = np.where(e2 != 0, e1 / e2, 0.0)
+            return _rsum(ratio, self.gl, window, 1).to_numpy(dtype=float)
+
+        return self._lazy(f"mass_{window}_{ema_span}", _compute)
+
+    # ── P3: 情绪指标 ──
+
+    def ar(self, window: int = 26) -> np.ndarray:
+        """AR 人气指标: sum(H-O) / sum(O-L) * 100"""
+
+        def _compute():
+            ho = self.high - self.open_
+            ol = np.maximum(self.open_ - self.low, 0.0001)
+            sum_ho = _rsum(ho, self.gl, window, 1).to_numpy(dtype=float)
+            sum_ol = _rsum(ol, self.gl, window, 1).to_numpy(dtype=float)
+            return np.where(sum_ol != 0, sum_ho / sum_ol * 100.0, 100.0)
+
+        return self._lazy(f"ar_{window}", _compute)
+
+    def br(self, window: int = 26) -> np.ndarray:
+        """BR 意愿指标: sum(H-PC) / sum(PC-L) * 100, PC = prev close"""
+
+        def _compute():
+            pc = _rshift(self.close, self.gl, 1)
+            h_pc = np.maximum(self.high - pc, 0.0)
+            pc_l = np.maximum(pc - self.low, 0.0)
+            sum_h = _rsum(h_pc, self.gl, window, 1).to_numpy(dtype=float)
+            sum_l = _rsum(pc_l, self.gl, window, 1).to_numpy(dtype=float)
+            return np.where(sum_l != 0, sum_h / sum_l * 100.0, 100.0)
+
+        return self._lazy(f"br_{window}", _compute)
+
+    def psy(self, window: int = 12) -> np.ndarray:
+        """PSY 心理线: 上涨天数 / window * 100"""
+
+        def _compute():
+            ret = _rpct(self.close, self.gl, 1)
+            up = np.where(ret > 0, 1.0, 0.0)
+            return _rm(up, self.gl, window, 1).to_numpy(dtype=float) * 100.0
+
+        return self._lazy(f"psy_{window}", _compute)
+
+    def vr(self, window: int = 26) -> np.ndarray:
+        """VR 成交量变异率: (AV + 0.5*CV) / (BV + 0.5*CV) * 100"""
+
+        def _compute():
+            diff = self.close - self.open_
+            av_mask = diff > 0
+            bv_mask = diff < 0
+            cv_mask = diff == 0
+            av = np.where(av_mask, self.volume, 0.0)
+            bv = np.where(bv_mask, self.volume, 0.0)
+            cv = np.where(cv_mask, self.volume, 0.0)
+            sum_av = _rsum(av, self.gl, window, 1).to_numpy(dtype=float)
+            sum_bv = _rsum(bv, self.gl, window, 1).to_numpy(dtype=float)
+            sum_cv = _rsum(cv, self.gl, window, 1).to_numpy(dtype=float)
+            denom = sum_bv + 0.5 * sum_cv
+            return np.where(denom != 0, (sum_av + 0.5 * sum_cv) / denom * 100.0, 100.0)
+
+        return self._lazy(f"vr_{window}", _compute)
+
+    def wvad(self, window: int = 6) -> np.ndarray:
+        """WVAD 威廉变异离散量: rolling sum of (C-O)/(H-L) * V"""
+
+        def _compute():
+            denom = np.where(self.high != self.low, self.high - self.low, 1.0)
+            wad = (self.close - self.open_) / denom * self.volume
+            return _rsum(wad, self.gl, window, 1).to_numpy(dtype=float)
+
+        return self._lazy(f"wvad_{window}", _compute)
+
+    # ── P3: 资金流 ──
+
+    def force_index(self) -> np.ndarray:
+        """Force Index: (close - prev_close) * volume"""
+
+        def _compute():
+            prev_c = _rshift(self.close, self.gl, 1)
+            return (self.close - prev_c) * self.volume
+
+        return self._lazy("force_index", _compute)
+
+    def force_index_ma(self, span: int = 13) -> np.ndarray:
+        """Force Index EMA smoothed"""
+        return self._lazy(
+            f"force_index_ma_{span}",
+            lambda: _rewm(
+                self.force_index(), self.gl, 2.0 / (span + 1), 1
+            ).to_numpy(dtype=float),
+        )
+
+    # ── P3: 统计/波动率 ──
+
+    def _returns(self) -> np.ndarray:
+        """每日对数收益率"""
+        return self._lazy(
+            "returns",
+            lambda: _rpct(self.close, self.gl, 1).to_numpy(dtype=float),
+        )
+
+    def sharpe(self, window: int = 20, rf: float = 0.02) -> np.ndarray:
+        """Annualized Sharpe Ratio"""
+
+        def _compute():
+            ret = self._returns()
+            mu = _rm(ret, self.gl, window, 1).to_numpy(dtype=float) * 252.0
+            sigma = _rstd(ret, self.gl, window, 2).to_numpy(dtype=float) * np.sqrt(252.0)
+            return np.where(sigma != 0, (mu - rf) / sigma, 0.0)
+
+        return self._lazy(f"sharpe_{window}", _compute)
+
+    def sortino(self, window: int = 20, rf: float = 0.02) -> np.ndarray:
+        """Annualized Sortino Ratio (downside deviation)"""
+
+        def _compute():
+            ret = self._returns()
+            mu = _rm(ret, self.gl, window, 1).to_numpy(dtype=float) * 252.0
+            downside = np.where(ret < 0, ret, 0.0)
+            sigma_d = (
+                _rstd(downside, self.gl, window, 2).to_numpy(dtype=float)
+                * np.sqrt(252.0)
+            )
+            return np.where(sigma_d != 0, (mu - rf) / sigma_d, 0.0)
+
+        return self._lazy(f"sortino_{window}", _compute)
+
+    def volatility(self, window: int = 20) -> np.ndarray:
+        """Annualized volatility of returns"""
+        return self._lazy(
+            f"volatility_{window}",
+            lambda: _rstd(self._returns(), self.gl, window, 2).to_numpy(dtype=float)
+            * np.sqrt(252.0),
+        )
+
+    def parkinson_vol(self, window: int = 20) -> np.ndarray:
+        """Annualized Parkinson volatility (high-low based)"""
+
+        def _compute():
+            hl_ratio = np.log(np.where(self.low != 0, self.high / self.low, 1.0))
+            var = _rm(hl_ratio**2, self.gl, window, 1).to_numpy(dtype=float) / (
+                4.0 * np.log(2.0)
+            )
+            return np.sqrt(np.maximum(var, 0.0)) * np.sqrt(252.0)
+
+        return self._lazy(f"parkinson_vol_{window}", _compute)
+
+    # ── P3: 价格位置 ──
+
+    def distance_to_high(self, window: int) -> np.ndarray:
+        """(最高价_max - close) / 最高价_max"""
+        hh = _rmax(self.high, self.gl, window, 1).to_numpy(dtype=float)
+        return np.where(hh != 0, (hh - self.close) / hh, 0.0)
+
+    def distance_to_low(self, window: int) -> np.ndarray:
+        """(close - 最低价_min) / 最低价_min"""
+        ll = _rmin(self.low, self.gl, window, 1).to_numpy(dtype=float)
+        return np.where(ll != 0, (self.close - ll) / ll, 0.0)
+
+    def plrc(self, window: int) -> np.ndarray:
+        """Price Linear Regression Slope (价格线性回归斜率)"""
+        return self._lazy(
+            f"plrc_{window}",
+            lambda: _rslope(self.close, self.gl, window, 1).to_numpy(dtype=float),
+        )
+
+    def efficiency_ratio(self, window: int) -> np.ndarray:
+        """Efficiency Ratio: |close - close.shift(N)| / sum(|diff|)"""
+
+        def _compute():
+            direction = np.abs(self.close - _rshift(self.close, self.gl, window))
+            vol = _rsum(np.abs(_rpct(self.close, self.gl, 1)), self.gl, window, 1)
+            return np.where(vol.to_numpy(dtype=float) != 0,
+                            direction / vol.to_numpy(dtype=float), 0.0)
+
+        return self._lazy(f"efficiency_ratio_{window}", _compute)
+
+
+# ── 批次共享 context registry ──
+
+class LazyPanelCtx:
+    """延迟构建 PanelContext，首次访问属性时才触发数据加载。"""
+
+    def __init__(self, builder):
+        self._builder = builder
+        self._ctx: PanelContext | None = None
+        self._lock = threading.Lock()
+
+    def _ensure(self) -> PanelContext:
+        if self._ctx is None:
+            with self._lock:
+                if self._ctx is None:
+                    self._ctx = self._builder()
+        return self._ctx
+
+    def __getattr__(self, name):
+        return getattr(self._ensure(), name)
+
+
+_batch_ctx: LazyPanelCtx | None = None
+
+
+def set_batch_ctx_builder(builder):
+    """注册一个 builder，供 get_or_create_ctx 在批次计算中复用。"""
+    global _batch_ctx
+    _batch_ctx = LazyPanelCtx(builder)
+
+
+def get_batch_ctx():
+    """返回当前批次的共享 LazyPanelCtx，无批次时返回 None。"""
+    return _batch_ctx
+
+
+def clear_batch_ctx():
+    """清除批次 context，通常在 compute_factors_batch 结束时调用。"""
+    global _batch_ctx
+    _batch_ctx = None
