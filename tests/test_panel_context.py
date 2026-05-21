@@ -35,17 +35,19 @@ def panel_2stock() -> pd.DataFrame:
     for sym in ["000001.SZ", "000002.SZ"]:
         price = 100 * np.cumprod(1 + rng.randn(10) * 0.01)
         for i, d in enumerate(dates):
-            rows.append({
-                "date": d,
-                "symbol": sym,
-                "open": price[i] * (1 + rng.randn() * 0.002),
-                "high": price[i] * 1.015,
-                "low": price[i] * 0.985,
-                "close": price[i],
-                "volume": abs(rng.randn() * 1e6 + 5e6),
-                "amount": abs(rng.randn() * 1e7 + 5e7),
-                "turnover_rate": abs(rng.randn() * 0.05 + 0.1),
-            })
+            rows.append(
+                {
+                    "date": d,
+                    "symbol": sym,
+                    "open": price[i] * (1 + rng.randn() * 0.002),
+                    "high": price[i] * 1.015,
+                    "low": price[i] * 0.985,
+                    "close": price[i],
+                    "volume": abs(rng.randn() * 1e6 + 5e6),
+                    "amount": abs(rng.randn() * 1e7 + 5e7),
+                    "turnover_rate": abs(rng.randn() * 0.05 + 0.1),
+                }
+            )
     return pd.DataFrame(rows)
 
 
@@ -55,6 +57,7 @@ def ctx(panel_2stock) -> PanelContext:
 
 
 # ── Test Init ──
+
 
 class TestPanelContextInit:
     def test_empty_daily(self):
@@ -73,6 +76,7 @@ class TestPanelContextInit:
 
 
 # ── Test Lazy Data Properties ──
+
 
 class TestLazyProperties:
     def test_close(self, ctx):
@@ -104,21 +108,38 @@ class TestLazyProperties:
         assert np.any(t > 0)
 
     def test_amount_fallback_no_column(self):
-        df = pd.DataFrame({"date": [pd.Timestamp("2024-01-01")], "symbol": ["A"],
-                           "open": [10.0], "high": [11.0], "low": [9.0],
-                           "close": [10.0], "volume": [1e6]})
+        df = pd.DataFrame(
+            {
+                "date": [pd.Timestamp("2024-01-01")],
+                "symbol": ["A"],
+                "open": [10.0],
+                "high": [11.0],
+                "low": [9.0],
+                "close": [10.0],
+                "volume": [1e6],
+            }
+        )
         ctx = PanelContext(df)
         assert np.all(ctx.amount == 0.0)
 
     def test_turnover_fallback_no_column(self):
-        df = pd.DataFrame({"date": [pd.Timestamp("2024-01-01")], "symbol": ["A"],
-                           "open": [10.0], "high": [11.0], "low": [9.0],
-                           "close": [10.0], "volume": [1e6]})
+        df = pd.DataFrame(
+            {
+                "date": [pd.Timestamp("2024-01-01")],
+                "symbol": ["A"],
+                "open": [10.0],
+                "high": [11.0],
+                "low": [9.0],
+                "close": [10.0],
+                "volume": [1e6],
+            }
+        )
         ctx = PanelContext(df)
         assert np.all(ctx.turnover_rate == 0.0)
 
 
 # ── Test Lazy Computed Properties (multi-symbol) ──
+
 
 class TestLazyAcrossSymbols:
     """验证 per-symbol group 意识：不同 symbol 的值在边界不应串扰。"""
@@ -138,6 +159,7 @@ class TestLazyAcrossSymbols:
 
 
 # ── Test Existing Cached Methods ──
+
 
 class TestExistingMethods:
     def test_ma(self, ctx):
@@ -179,10 +201,13 @@ class TestExistingMethods:
     def test_true_range(self, ctx):
         tr = ctx.true_range()
         assert len(tr) == 20
-        assert np.all(tr[~np.isnan(tr)] >= 0)  # 有效值非负（第一行和 symbol 边界可能为 NaN）
+        assert np.all(
+            tr[~np.isnan(tr)] >= 0
+        )  # 有效值非负（第一行和 symbol 边界可能为 NaN）
 
 
 # ── Test Cache Hit ──
+
 
 class TestCache:
     def test_ma_cache_hit(self, ctx):
@@ -211,6 +236,7 @@ class TestCache:
 
 
 # ── Test P1 Methods ──
+
 
 class TestP1Methods:
     def test_roc(self, ctx):
@@ -251,6 +277,7 @@ class TestP1Methods:
 
 # ── Test P2 Methods ──
 
+
 class TestP2Methods:
     def test_willr(self, ctx):
         r = ctx.willr(14)
@@ -281,6 +308,7 @@ class TestP2Methods:
 
 
 # ── Test P3 Methods ──
+
 
 class TestP3Methods:
     def test_ar(self, ctx):
@@ -350,6 +378,7 @@ class TestP3Methods:
 
 # ── Test LazyPanelCtx ──
 
+
 class TestLazyPanelCtx:
     def test_defer_load(self, panel_2stock):
         built = []
@@ -402,6 +431,7 @@ class TestLazyPanelCtx:
 
 # ── Test Batch Registry ──
 
+
 class TestBatchRegistry:
     def setup_method(self):
         clear_batch_ctx()
@@ -431,6 +461,7 @@ class TestBatchRegistry:
 
 
 # ── Test Thread Safety ──
+
 
 class TestThreadSafety:
     def test_concurrent_lazy(self, panel_2stock):
@@ -467,9 +498,7 @@ class TestThreadSafety:
             except Exception as e:
                 errors.append(e)
 
-        threads = [
-            threading.Thread(target=worker, args=(f"k{i}",)) for i in range(20)
-        ]
+        threads = [threading.Thread(target=worker, args=(f"k{i}",)) for i in range(20)]
         for t in threads:
             t.start()
         for t in threads:
@@ -483,6 +512,7 @@ class TestThreadSafety:
 
 # ── Test vec_to_wide integration ──
 
+
 class TestVecToWide:
     def test_basic(self, ctx):
         from analysis_v2.factors._vectorize import vec_to_wide
@@ -492,28 +522,25 @@ class TestVecToWide:
         )
         assert isinstance(result, pd.DataFrame)
         assert "000001.SZ" in result.columns
-        assert result.index.name is None  # index is DatetimeIndex
+        assert isinstance(result.index, pd.DatetimeIndex)
         assert len(result) == 5  # count=5 tail
 
     def test_start_date_filter(self, ctx):
         from analysis_v2.factors._vectorize import vec_to_wide
 
-        result = vec_to_wide(
-            ctx.ma(5), ctx, ["000001.SZ"], "2024-01-05", "test"
-        )
+        result = vec_to_wide(ctx.ma(5), ctx, ["000001.SZ"], "2024-01-05", "test")
         assert len(result) > 0
 
     def test_missing_symbol(self, ctx):
         from analysis_v2.factors._vectorize import vec_to_wide
 
-        result = vec_to_wide(
-            ctx.ma(5), ctx, ["999999.SZ"], None, "test"
-        )
+        result = vec_to_wide(ctx.ma(5), ctx, ["999999.SZ"], None, "test")
         assert "999999.SZ" in result.columns
         assert result["999999.SZ"].empty
 
 
 # ── Test Cross-symbol No Leak ──
+
 
 class TestCrossSymbolNoLeak:
     """Verification that values for symbol A don't bleed into symbol B."""
@@ -524,11 +551,17 @@ class TestCrossSymbolNoLeak:
         rows = []
         for sym, price in [("000001.SZ", 100.0), ("000002.SZ", 200.0)]:
             for d in dates:
-                rows.append({
-                    "date": d, "symbol": sym,
-                    "open": price, "high": price + 2, "low": price - 2,
-                    "close": price, "volume": 1e6,
-                })
+                rows.append(
+                    {
+                        "date": d,
+                        "symbol": sym,
+                        "open": price,
+                        "high": price + 2,
+                        "low": price - 2,
+                        "close": price,
+                        "volume": 1e6,
+                    }
+                )
         return pd.DataFrame(rows)
 
     def test_ma_isolated_per_symbol(self):

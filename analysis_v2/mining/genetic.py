@@ -193,6 +193,7 @@ class GeneticMiner:
         if self._is_multi_stock():
             dates = self.data.index.get_level_values(0).unique()
             n_dates = max(5, int(len(dates) * self.eval_sample_ratio))
+            n_dates = min(n_dates, len(dates))
             sampled_dates = random.sample(list(dates), n_dates)
             return self.data.loc[sampled_dates]
         idx = random.sample(list(range(n_total)), n_sample)
@@ -480,11 +481,12 @@ class GeneticMiner:
 
         for w in WINDOW_OPTIONS:
             sw = str(w)
-            if sw in expr:
+            if re.search(rf'\b{sw}\b', expr):
                 if random.random() < indpb:
                     others = [x for x in WINDOW_OPTIONS if x != w]
                     if others:
-                        expr = expr.replace(sw, str(random.choice(others)), 1)
+                        new_w = str(random.choice(others))
+                        expr = re.sub(rf'\b{sw}\b', new_w, expr, count=1)
                     break
 
         if random.random() < 0.3:
@@ -497,10 +499,11 @@ class GeneticMiner:
 
         if random.random() < 0.3 and var_names:
             for var in var_names:
-                if var in expr and random.random() < indpb:
+                if re.search(rf'\b{re.escape(var)}\b', expr) and random.random() < indpb:
                     others = [v for v in var_names if v != var]
                     if others:
-                        expr = expr.replace(var, random.choice(others), 1)
+                        new_var = random.choice(others)
+                        expr = re.sub(rf'\b{re.escape(var)}\b', new_var, expr, count=1)
                     break
 
         return (creator.Individual([expr]),)

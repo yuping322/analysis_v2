@@ -173,6 +173,8 @@ class ExprEvaluator:
         # ts_index is sorted by (symbol, date). self.index is (date, symbol).
         # Both have the same level names, so get_indexer matches by full tuple.
         self._ts_to_orig = self.index.get_indexer(self._ts_index)
+        if np.any(self._ts_to_orig == -1):
+            raise ValueError("Index mismatch: some entries in _ts_index not found in self.index")
         self._orig_to_ts = np.argsort(self._ts_to_orig)
 
     # ── Public API ──

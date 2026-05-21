@@ -250,8 +250,9 @@ class ScoreFactor(FactorBase):
         score: pd.Series | None = None
 
         for factor_name, weight in zip(factors, weights):
-            factor = FactorRegistry.get(factor_name)
-            if factor is None:
+            try:
+                factor = FactorRegistry.get(factor_name)
+            except ValueError:
                 continue
 
             try:
@@ -345,8 +346,9 @@ def get_single_factor_list(
     if symbols is None:
         return pd.DataFrame()
 
-    factor = FactorRegistry.get(factor_name)
-    if factor is None:
+    try:
+        factor = FactorRegistry.get(factor_name)
+    except ValueError:
         return pd.DataFrame()
 
     result = {}
@@ -408,14 +410,16 @@ class CombinedFactor(FactorBase):
 
         factor_values = {}
         for factor_name in factors:
-            factor = FactorRegistry.get(factor_name)
-            if factor is not None:
-                try:
-                    value = factor.compute(symbol, end_date, **kwargs)
-                    if isinstance(value, pd.Series) and not value.empty:
-                        factor_values[factor_name] = value
-                except Exception as e:
-                    logger.warning(f"CombinedFactor: {factor_name} failed: {e}")
+            try:
+                factor = FactorRegistry.get(factor_name)
+            except ValueError:
+                continue
+            try:
+                value = factor.compute(symbol, end_date, **kwargs)
+                if isinstance(value, pd.Series) and not value.empty:
+                    factor_values[factor_name] = value
+            except Exception as e:
+                logger.warning(f"CombinedFactor: {factor_name} failed: {e}")
 
         if not factor_values:
             return pd.Series(dtype=float)
@@ -479,8 +483,9 @@ class FactorMomentumFactor(FactorBase):
     ) -> pd.Series:
         from .base import FactorRegistry
 
-        factor = FactorRegistry.get(factor_name)
-        if factor is None:
+        try:
+            factor = FactorRegistry.get(factor_name)
+        except ValueError:
             return pd.Series(dtype=float)
 
         try:

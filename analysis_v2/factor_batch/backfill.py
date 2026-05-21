@@ -15,17 +15,9 @@ import os
 
 import pandas as pd
 
-from .config import get_file_group_for_category
+from .config import BACKFILL_CATEGORIES as _BACKFILL_CATEGORIES, get_file_group_for_category
 
 logger = logging.getLogger(__name__)
-
-_BACKFILL_CATEGORIES: set[str] = {
-    "financial",
-    "quality",
-    "growth",
-    "guosheng",
-    "barra",
-}
 
 
 def backfill_slow_factors(

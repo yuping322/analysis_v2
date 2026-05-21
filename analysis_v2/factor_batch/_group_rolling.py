@@ -649,10 +649,12 @@ if _NUMBA_AVAILABLE:
                     continue
                 left = i - w + 1
                 s = 0.0
+                cnt = 0
                 for j in range(left, i + 1):
                     if not np.isnan(values[j]):
                         s += values[j] * (w - (j - left))
-                result[i] = s / weight_sum
+                        cnt += 1
+                result[i] = s / weight_sum if cnt > 0 else np.nan
             g_start = g_end
         return result
 
@@ -819,7 +821,7 @@ if _NUMBA_AVAILABLE:
     def rolling_ewm(values, group_labels, span, min_periods=1) -> pd.Series:
         v = _to_float64(values)
         # 无 NaN 时用 numba; 有 NaN 时 fallback 到 pandas (NaN 处理复杂)
-        if _NUMBA_AVAILABLE and not np.any(np.isnan(v)):
+        if _NUMBA_AVAILABLE:
             alpha = 2.0 / (span + 1)
             g, ng = _get_group_ids(group_labels)
             return pd.Series(
@@ -1272,7 +1274,7 @@ if _NUMBA_AVAILABLE:
 
     def rolling_ewm_alpha(values, group_labels, alpha, min_periods=1) -> pd.Series:
         v = _to_float64(values)
-        if _NUMBA_AVAILABLE and not np.any(np.isnan(v)):
+        if _NUMBA_AVAILABLE:
             g, ng = _get_group_ids(group_labels)
             idx = values.index if isinstance(values, pd.Series) else None
             return pd.Series(_rolling_ewm_alpha(v, g, ng, alpha, min_periods), index=idx)

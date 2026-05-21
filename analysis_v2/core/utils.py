@@ -151,7 +151,7 @@ def normalize_date(date: str | pd.Timestamp | datetime | None) -> pd.Timestamp |
         raise ValueError(msg) from e
 
 
-def normalize_date_str(date: str | pd.Timestamp | datetime | None) -> str:
+def normalize_date_str(date: str | pd.Timestamp | datetime | None) -> str | None:
     """
     统一日期格式为 YYYY-MM-DD 字符串
 
@@ -333,7 +333,7 @@ def calc_ttm(series: pd.Series) -> pd.Series:
 
     # 检测是否为年报数据（仅12月有值），只警告一次
     report_months = set(series.index.month)
-    if report_months == {12} and not calc_ttm._warned:
+    if report_months == {12} and not getattr(calc_ttm, "_warned", False):
         import logging
 
         logger = logging.getLogger(__name__)
@@ -492,9 +492,7 @@ def ensure_datetime_index(
     df = df.copy()
     if date_col in df.columns:
         df[date_col] = pd.to_datetime(df[date_col])
-        df = df.set_index(date_col)
-        if drop_col and date_col in df.columns:
-            df = df.drop(columns=[date_col], errors="ignore")
+        df = df.set_index(date_col, drop=drop_col)
     df.index = pd.DatetimeIndex(df.index)
     return df.sort_index()
 

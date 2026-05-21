@@ -504,7 +504,7 @@ class QualityGate:
         ic_part = 50.0 + 50.0 * float(np.tanh(ic_result.ic_mean * 15.0))
         grp_part = 50.0 + 50.0 * float(np.tanh(group_result.spread_return * 80.0))
         stb_part = 50.0 + 50.0 * float(
-            np.tanh((stability_result.rolling_ic_mean or 0.0) * 15.0)
+            np.tanh((0.0 if pd.isna(stability_result.rolling_ic_mean) else stability_result.rolling_ic_mean) * 15.0)
         )
         cap_part = float(
             np.clip(

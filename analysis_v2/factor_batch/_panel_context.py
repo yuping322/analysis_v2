@@ -18,6 +18,8 @@
     emac12 = ctx.emac(12)         # 内部 ctx.ema(12) → 复用缓存
 """
 
+# ruff: noqa: PLW0603
+
 from __future__ import annotations
 
 import logging
@@ -29,15 +31,35 @@ import pandas as pd
 
 from ._group_rolling import (
     pct_change as _rpct,
+)
+from ._group_rolling import (
     rolling_argmax as _rargmax,
+)
+from ._group_rolling import (
     rolling_argmin as _rargmin,
+)
+from ._group_rolling import (
     rolling_ewm_alpha as _rewm,
+)
+from ._group_rolling import (
     rolling_max as _rmax,
+)
+from ._group_rolling import (
     rolling_mean as _rm,
+)
+from ._group_rolling import (
     rolling_min as _rmin,
+)
+from ._group_rolling import (
     rolling_slope as _rslope,
+)
+from ._group_rolling import (
     rolling_std as _rstd,
+)
+from ._group_rolling import (
     rolling_sum as _rsum,
+)
+from ._group_rolling import (
     shift as _rshift,
 )
 
@@ -130,9 +152,7 @@ class PanelContext:
     @property
     def turnover_rate(self) -> np.ndarray:
         if self._turnover_rate is None:
-            col = next(
-                (c for c in ["turnover_rate", "turn"] if c in self.daily), None
-            )
+            col = next((c for c in ["turnover_rate", "turn"] if c in self.daily), None)
             self._turnover_rate = (
                 self.daily[col].to_numpy(dtype=float)
                 if col
@@ -278,9 +298,9 @@ class PanelContext:
         """Average True Range (Wilder's smoothing)"""
         return self._lazy(
             f"atr_{window}",
-            lambda: _rewm(
-                self.true_range(), self.gl, 1.0 / window, 1
-            ).to_numpy(dtype=float),
+            lambda: _rewm(self.true_range(), self.gl, 1.0 / window, 1).to_numpy(
+                dtype=float
+            ),
         )
 
     def cci(self, window: int) -> np.ndarray:
@@ -428,9 +448,9 @@ class PanelContext:
         """Force Index EMA smoothed"""
         return self._lazy(
             f"force_index_ma_{span}",
-            lambda: _rewm(
-                self.force_index(), self.gl, 2.0 / (span + 1), 1
-            ).to_numpy(dtype=float),
+            lambda: _rewm(self.force_index(), self.gl, 2.0 / (span + 1), 1).to_numpy(
+                dtype=float
+            ),
         )
 
     # ── P3: 统计/波动率 ──
@@ -448,7 +468,8 @@ class PanelContext:
         def _compute():
             ret = self._returns()
             mu = _rm(ret, self.gl, window, 1).to_numpy(dtype=float) * 252.0
-            sigma = _rstd(ret, self.gl, window, 2).to_numpy(dtype=float) * np.sqrt(252.0)
+            sd = _rstd(ret, self.gl, window, 2).to_numpy(dtype=float)
+            sigma = sd * np.sqrt(252.0)
             return np.where(sigma != 0, (mu - rf) / sigma, 0.0)
 
         return self._lazy(f"sharpe_{window}", _compute)
@@ -460,10 +481,8 @@ class PanelContext:
             ret = self._returns()
             mu = _rm(ret, self.gl, window, 1).to_numpy(dtype=float) * 252.0
             downside = np.where(ret < 0, ret, 0.0)
-            sigma_d = (
-                _rstd(downside, self.gl, window, 2).to_numpy(dtype=float)
-                * np.sqrt(252.0)
-            )
+            sd = _rstd(downside, self.gl, window, 2).to_numpy(dtype=float)
+            sigma_d = sd * np.sqrt(252.0)
             return np.where(sigma_d != 0, (mu - rf) / sigma_d, 0.0)
 
         return self._lazy(f"sortino_{window}", _compute)
@@ -472,8 +491,10 @@ class PanelContext:
         """Annualized volatility of returns"""
         return self._lazy(
             f"volatility_{window}",
-            lambda: _rstd(self._returns(), self.gl, window, 2).to_numpy(dtype=float)
-            * np.sqrt(252.0),
+            lambda: (
+                _rstd(self._returns(), self.gl, window, 2).to_numpy(dtype=float)
+                * np.sqrt(252.0)
+            ),
         )
 
     def parkinson_vol(self, window: int = 20) -> np.ndarray:
@@ -513,13 +534,17 @@ class PanelContext:
         def _compute():
             direction = np.abs(self.close - _rshift(self.close, self.gl, window))
             vol = _rsum(np.abs(_rpct(self.close, self.gl, 1)), self.gl, window, 1)
-            return np.where(vol.to_numpy(dtype=float) != 0,
-                            direction / vol.to_numpy(dtype=float), 0.0)
+            return np.where(
+                vol.to_numpy(dtype=float) != 0,
+                direction / vol.to_numpy(dtype=float),
+                0.0,
+            )
 
         return self._lazy(f"efficiency_ratio_{window}", _compute)
 
 
 # ── 批次共享 context registry ──
+
 
 class LazyPanelCtx:
     """延迟构建 PanelContext，首次访问属性时才触发数据加载。"""

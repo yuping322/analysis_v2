@@ -86,7 +86,7 @@ FACTOR_READ_ORDER: list[str] = []
 def _update_read_order() -> None:
     global FACTOR_READ_ORDER
     extra = sorted({f"{v}.parquet" for v in FACTOR_CATEGORY_FILE_MAP.values()})
-    FACTOR_READ_ORDER = ["macro_factors.parquet", *extra, _FACTOR_BASE_FILE]
+    FACTOR_READ_ORDER = [*extra, _FACTOR_BASE_FILE]
 
 
 _update_read_order()
@@ -240,8 +240,8 @@ INDEX_NAME_MAP = {
 # 4. 数据源
 # =====================================================================
 
-# 默认数据源: "akshare" | "eastmoney" | "baostock" | "tushare" | "efinance" | "jk2bt" | "lixinger" | "joinquant" | "storage" | "auto"
-DEFAULT_DATA_SOURCE = get_env("DEFAULT_DATA_SOURCE", "storage")
+# 默认数据源: "akshare" | "eastmoney" | "baostock" | "tushare" | "efinance" | "jk2bt" | "lixinger" | "joinquant" | "storage" | "session" | "auto"
+DEFAULT_DATA_SOURCE = get_env("DEFAULT_DATA_SOURCE", "session")
 
 # 默认复权类型
 DEFAULT_ADJUST_TYPE = "qfq"
@@ -341,14 +341,12 @@ LIXINGER_TOKEN = get_env("LIXINGER_TOKEN", "")
 
 # AI-Gen 插件因子输出目录
 # 环境变量: ANALYSIS_AI_GEN_DIR
-# 默认: PROJECT_ROOT/../lixinger-openapi/output/daily (回退: tests/mock_ai_gen_output)
+# 默认: (回退: 空字符串)
 AI_GEN_OUTPUT_DIR = get_env("AI_GEN_DIR", "")
 
 # =====================================================================
 # 11c. Tushare 数据源配置
 # =====================================================================
-
-TUSHARE_TOKEN = get_env("TUSHARE_TOKEN", "")
 
 # =====================================================================
 # 11d. TickFlow 数据源配置

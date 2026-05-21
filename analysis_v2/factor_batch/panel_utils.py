@@ -1000,9 +1000,7 @@ def compute_trend_factors(
     # Rank 1M (cross-sectional percentile rank, inverted)
     # Rank 1M: 1 - pct_rank(ret_21), cross-sectional percentile rank per date
     ret_21 = _rpct(close, gl, 21)
-    rank_1m = 1.0 - pd.Series(ret_21).groupby(daily["date"].values).rank(
-        pct=True, na_option="bottom"
-    )
+    rank_1m = 1.0 - pd.Series(ret_21).groupby(daily["date"].values).rank(pct=True)
     result["rank_1m"] = rank_1m.values
 
     # BIAS extended windows (6, 12, 24)
@@ -1153,6 +1151,8 @@ def _turnover_rate(daily: pd.DataFrame, gl: np.ndarray) -> np.ndarray | None:
     if "turnover_rate" in daily.columns:
         return daily["turnover_rate"].values
     if "amount" in daily.columns and "volume" in daily.columns:
+        # BUG: volume/amount = 1/avg_price, not turnover rate
+        # Correct: volume / outstanding_shares
         return daily["volume"].values / daily["amount"].values
     return None
 
@@ -1637,7 +1637,7 @@ def _compute_expanding_risk_factors(
             if min_dd < -1e-15 and n_ret >= 20:
                 total_ret = c[i] / c[0] - 1
                 if total_ret > -1:
-                    cagr = (1 + total_ret) ** (252.0 / n_sym) - 1
+                    cagr = (1 + total_ret) ** (252.0 / i) - 1
                     out["gs_calmar_ratio"][idx[i]] = cagr / abs(min_dd)
                     out["gs_mar_ratio"][idx[i]] = out["gs_calmar_ratio"][idx[i]]
 

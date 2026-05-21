@@ -89,7 +89,7 @@ def ts_sma(series: pd.Series, window: int, weight: int = 1) -> pd.Series:
     """
     if window <= 0:
         return pd.Series(np.nan, index=series.index)
-    return series.rolling(window).mean()
+    return _sma(series, window, weight)
 
 
 def corr(s1: pd.Series, s2: pd.Series, window: int) -> pd.Series:
@@ -654,8 +654,10 @@ class Alpha101_008(FactorBase):
         high = df["high"].astype(float)
         low = df["low"].astype(float)
         close = df["close"].astype(float)
+        volume = df["volume"].astype(float)
 
-        hl_ratio = safe_divide(high - low, ts_mean(close, 5))
+        hl_ratio = safe_divide(high - low, safe_divide(close, volume))
+        hl_ratio = safe_divide(hl_ratio, ts_mean(close, 5))
         result = -1 * ts_rank(delay(hl_ratio, 2), 8)
 
         if end_date:
@@ -693,7 +695,7 @@ class Alpha101_011(FactorBase):
         ret = returns(close)
 
         result = (
-            ts_rank(volume, 32) * (1 - close.rank(pct=True)) * (1 - ret.rank(pct=True))
+            ts_rank(volume, 32) * (1 - ts_rank(close, 32)) * (1 - ts_rank(ret, 32))
         )
 
         if end_date:
@@ -1462,7 +1464,7 @@ class Alpha101_032(FactorBase):
 
         result = (
             -1
-            * ts_rank(open_.rank(pct=True), 10)
+            * ts_rank(open_, 10).rank(pct=True)
             * abs_val(delta(close, 3)).rank(pct=True)
             * -1
         )
@@ -1577,7 +1579,7 @@ class Alpha101_035(FactorBase):
 
         result = (
             -1
-            * ts_rank(abs_val(safe_divide(delta(close, 12), open_)).rank(pct=True), 20)
+            * ts_rank(abs_val(safe_divide(delta(close, 12), open_)), 20).rank(pct=True)
             * sign(delta(close, 12))
             * -1
         )
@@ -2567,9 +2569,9 @@ class Alpha101_062(FactorBase):
         result = (
             -1
             * (
-                safe_divide(ts_sum(close, 7), close).rank(pct=True)
-                * (1 - ts_rank(volume, 9).rank(pct=True))
-            )
+                    abs_val(safe_divide(ts_sum(close, 7), close)).rank(pct=True)
+                    * (1 - ts_rank(volume, 9).rank(pct=True))
+                )
             * -1
         )
 

@@ -132,8 +132,6 @@ def _prepare_data(config: BatchConfig, result: BatchResult) -> _PipelineCtx | No
                 resolved_start,
                 resolved_end,
             )
-            config.start_date = resolved_start
-            config.end_date = resolved_end
             dates = resolve_trading_dates(data_dir, resolved_start, resolved_end)
     if not dates:
         logger.warning(
@@ -329,7 +327,7 @@ def _validate_config(config: BatchConfig) -> None:
             len(config.symbols) - len(valid),
             len(valid),
         )
-        config.symbols[:] = valid
+        config.symbols = list(valid)
 
 
 def _filter_valid_symbols(symbols: list[str], data_dir: str) -> list[str]:
@@ -843,6 +841,7 @@ def _phase_raw(
     from ..data.storage import StorageDataSource
 
     current_ds = DataSourceContext.get_data_source()
+    restore = False
     if not isinstance(current_ds, SessionDataSource):
         session_ds = SessionDataSource(
             StorageDataSource(),
@@ -850,14 +849,18 @@ def _phase_raw(
             end_date=dates[-1],
         )
         DataSourceContext.set_data_source(session_ds)
+        restore = True
 
-    # 批量展开 raw_ 列
-    raw_results = batch_format_raw_data(dates, config.symbols)
-    for date, raw_df in raw_results.items():
-        result.factors_raw += len(raw_df.columns) - 2  # minus date/symbol
-        _write_factors(
-            raw_df, date, "raw", force=False, result=None, output_dir=output_dir
-        )
+    try:
+        raw_results = batch_format_raw_data(dates, config.symbols)
+        for date, raw_df in raw_results.items():
+            result.factors_raw += len(raw_df.columns) - 2  # minus date/symbol
+            _write_factors(
+                raw_df, date, "raw", force=False, result=None, output_dir=output_dir
+            )
+    finally:
+        if restore:
+            DataSourceContext.set_data_source(current_ds)
 
 
 
@@ -1193,7 +1196,7 @@ def _detect_nan_columns(date: str, parquet_file: str, cols: set) -> set:
                 col_meta = pf.metadata.row_group(rg).column(idx)
                 if col_meta.statistics is None:
                     continue
-                if col_meta.statistics.null_count < col_meta.num_values:
+                if col_meta.statistics.null_count is not None and col_meta.statistics.null_count < col_meta.num_values:
                     all_nan = False
                     break
             if all_nan:

@@ -171,9 +171,7 @@ def compute_rsi(
         windows = [window] if window else [14]
 
     for w in windows:
-        result[f"rsi_{w}"] = (
-            df.groupby("symbol")[price_col].transform(lambda x: rsi(x, w)).fillna(100.0)
-        )
+        result[f"rsi_{w}"] = df.groupby("symbol")[price_col].transform(lambda x: rsi(x, w))
     return result
 
 
@@ -660,7 +658,7 @@ def compute_obv_slope(df: pd.DataFrame) -> pd.DataFrame:
     direction = np.sign(df["close"].groupby(df["symbol"]).diff())
     direction = direction.fillna(0)
     obv_val = (df["volume"] * direction).groupby(df["symbol"]).cumsum()
-    result["obv_slope"] = obv_val.groupby(df["symbol"]).shift(5) - obv_val
+    result["obv_slope"] = obv_val - obv_val.groupby(df["symbol"]).shift(5)
     return result
 
 

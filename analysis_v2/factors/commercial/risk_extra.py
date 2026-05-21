@@ -22,7 +22,10 @@ def _get_market_returns(data_source, market_index_symbol, end_date, count=500):
         )
         if idx is not None and not idx.empty:
             close_col = "close" if "close" in idx.columns else idx.columns[0]
-            return idx[close_col].pct_change()
+            ret = idx[close_col].pct_change()
+            if "date" in idx.columns:
+                ret.index = pd.to_datetime(idx["date"])
+            return ret
     except Exception:
         pass
     return None
@@ -51,6 +54,8 @@ class RawBetaFactor(FactorBase):
             return pd.Series(dtype=float)
 
         stock_ret = df["close"].pct_change()
+        if "date" in df.columns:
+            stock_ret.index = pd.to_datetime(df["date"])
         market_ret = _get_market_returns(
             self.data_source, self.market_index_symbol, end_date, count=500
         )
@@ -88,6 +93,8 @@ class RelativeStrengthFactor(FactorBase):
             return pd.Series(dtype=float)
 
         ret = df["close"].pct_change().fillna(0)
+        if "date" in df.columns:
+            ret.index = pd.to_datetime(df["date"])
         cum_ret = (1 + ret).cumprod()
         market_ret = _get_market_returns(
             self.data_source, self.market_index_symbol, end_date, count=300

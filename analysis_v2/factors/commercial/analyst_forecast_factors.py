@@ -69,7 +69,7 @@ class PredictedEarningsToPriceFactor(FactorBase):
         result = pd.Series(dtype=float)
         for dt in eps_fc.index:
             dt_ts = pd.Timestamp(dt)
-            available = close[close.index <= dt_ts]
+            available = close[close.index < dt_ts]
             if available.empty:
                 continue
             latest_close = available.iloc[-1]

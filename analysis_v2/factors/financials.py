@@ -3783,7 +3783,7 @@ class RNOATTMFactor(FactorBase):
         # Standard approximation: NOA ≈ Total Assets - Current Liabilities
         net_operating_assets = total_assets - current_liabilities
 
-        ttm_op_profit = operating_profit.rolling(window=4, min_periods=4).sum()
+        ttm_op_profit = _cached_ttm(operating_profit)
         avg_noa = (net_operating_assets + net_operating_assets.shift(4)) / 2
         result = safe_divide(ttm_op_profit, avg_noa)
 
@@ -3843,7 +3843,7 @@ class ROAEBITTTMFactor(FactorBase):
         ebit = ebit.loc[common_idx]
         total_assets = total_assets.loc[common_idx]
 
-        ttm_ebit = ebit.rolling(window=4, min_periods=4).sum()
+        ttm_ebit = _cached_ttm(ebit)
         avg_assets = (total_assets + total_assets.shift(4)) / 2
         result = safe_divide(ttm_ebit, avg_assets)
 
@@ -3961,7 +3961,7 @@ class ROATTMFactor(FactorBase):
         net_profit = net_profit.loc[common_idx]
         total_assets = total_assets.loc[common_idx]
 
-        ttm_profit = net_profit.rolling(window=4, min_periods=4).sum()
+        ttm_profit = _cached_ttm(net_profit)
         avg_assets = (total_assets + total_assets.shift(4)) / 2
         result = safe_divide(ttm_profit, avg_assets)
 
@@ -4156,7 +4156,7 @@ class ROICTTMFactor(FactorBase):
         invested_capital = total_equity + total_liabilities - accounts_payable
         avg_invested_capital = (invested_capital + invested_capital.shift(4)) / 2
 
-        ttm_ebit = ebit.rolling(window=4, min_periods=4).sum()
+        ttm_ebit = _cached_ttm(ebit)
         result = safe_divide(ttm_ebit, avg_invested_capital)
 
         if end_date:

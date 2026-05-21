@@ -166,6 +166,7 @@ class IsLimitFactor(FactorBase):
 
             dates = pd.to_datetime(df["date"])
             close = pd.to_numeric(df["close"], errors="coerce")
+            close.index = dates
             result = pd.Series(0.0, index=dates, dtype=float)
             if len(result) == 0:
                 return pd.Series(dtype=float)

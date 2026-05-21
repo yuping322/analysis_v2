@@ -436,7 +436,7 @@ class AssetTurnoverTTMFactor(FactorBase):
     description = "总资产周转率TTM = 营业收入 / 平均总资产"
     detail = {
         "数据来源": "利润表: operating_revenue(营业收入); 资产负债表: total_assets(资产总计)",
-        "构造/计算方法": "营业收入 / 平均总资产 = operating_revenue / ((total_assets + total_assets.shift(1)) / 2)",
+        "构造/计算方法": "营业收入(单季) / 平均总资产 = operating_revenue / ((total_assets + total_assets.shift(1)) / 2)，注意：此因子使用单季营收而非TTM",
         "经济含义": "衡量总资产的周转效率，反映企业利用全部资产产生收入的运营能力",
         "符号处理/解读": "比值越高表示资产利用效率越高，运营能力越强；不同行业差异显著",
         "缺失处理": "若营业收入或总资产字段缺失，返回空Series",

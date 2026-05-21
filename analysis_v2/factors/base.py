@@ -829,8 +829,6 @@ class FactorRegistry:
         批量计算指定因子
         """
         factor = cls.get(name)
-        if factor is None:
-            raise ValueError(f"Unknown factor: {name}")
         return factor.compute_batch(
             symbols,
             end_date=end_date,
@@ -923,9 +921,11 @@ class FactorRegistry:
         # 注册共享 PanelContext builder（延迟构建，首个因子触发时才加载数据）
         max_min_history = 0
         for name in names:
-            factor = cls.get(name)
-            if factor is not None:
+            try:
+                factor = cls.get(name)
                 max_min_history = max(max_min_history, factor.min_history)
+            except ValueError:
+                continue
 
         from ._panel_ctx import clear_batch_ctx, set_batch_ctx_builder
 
@@ -1108,8 +1108,6 @@ def compute_factor(
         pe = compute_factor("PE", "000001.SZ")  # 使用别名
     """
     factor = FactorRegistry.get(factor_name)
-    if factor is None:
-        raise ValueError(f"Unknown factor: {factor_name}")
     return factor.compute(symbol, end_date, **kwargs)
 
 
@@ -1134,15 +1132,12 @@ def compute_factors(
     for name in factor_names:
         try:
             factor = FactorRegistry.get(name)
-            if factor is None:
-                result[name] = pd.Series(dtype=float)
+            computed = factor.compute(symbol, end_date)
+            if isinstance(computed, pd.DataFrame):
+                for col in computed.columns:
+                    result[f"{name}_{col}"] = computed[col]
             else:
-                computed = factor.compute(symbol, end_date)
-                if isinstance(computed, pd.DataFrame):
-                    for col in computed.columns:
-                        result[f"{name}_{col}"] = computed[col]
-                else:
-                    result[name] = computed
+                result[name] = computed
         except Exception as e:
             logger.warning(
                 "compute_factors: factor '%s' compute failed for %s: %s",
