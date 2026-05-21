@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import ast
+import inspect
 import logging
 import os
 import threading
@@ -200,7 +201,9 @@ class FactorBase(ABC):
             _done_lock = threading.Lock()
             logger.info(
                 "      %s: parallel compute %d symbols (%d workers) ...",
-                self.name, len(symbols), workers,
+                self.name,
+                len(symbols),
+                workers,
             )
             from concurrent.futures import FIRST_COMPLETED
             from concurrent.futures import wait as fut_wait
@@ -949,24 +952,31 @@ class FactorRegistry:
 
         # 注册共享 PanelContext builder（延迟构建，首个因子触发时才加载数据）
         max_min_history = 0
+        _needs_panel_ctx = False
         for name in names:
             try:
                 factor = cls.get(name)
                 max_min_history = max(max_min_history, factor.min_history)
+                if (
+                    not _needs_panel_ctx
+                    and "_ctx" in inspect.signature(factor.compute_batch).parameters
+                ):
+                    _needs_panel_ctx = True
             except ValueError:
                 continue
 
         from ._panel_ctx import clear_batch_ctx, set_batch_ctx_builder
 
-        set_batch_ctx_builder(
-            lambda: cls._build_shared_panel_ctx(
-                symbols,
-                start_date,
-                end_date,
-                max_min_history,
-                count=kwargs.get("count"),
+        if _needs_panel_ctx:
+            set_batch_ctx_builder(
+                lambda: cls._build_shared_panel_ctx(
+                    symbols,
+                    start_date,
+                    end_date,
+                    max_min_history,
+                    count=kwargs.get("count"),
+                )
             )
-        )
 
         def _comp(name):
             try:
@@ -1022,7 +1032,7 @@ class FactorRegistry:
 
                 _factor_timeout = 300
 
-                nw = min(n, 4, os.cpu_count() or 8)
+                nw = min(n, 2, os.cpu_count() or 8)
                 with ThreadPoolExecutor(max_workers=nw) as ex:
                     for i, name in enumerate(names, 1):
                         logger.info("  queuing factor [%d/%d] '%s' ...", i, n, name)
@@ -1039,9 +1049,7 @@ class FactorRegistry:
                         )
                         if not done:
                             stuck = len(pending)
-                            stuck_names = [
-                                name_by_future[f] for f in pending
-                            ]
+                            stuck_names = [name_by_future[f] for f in pending]
                             logger.error(
                                 "  %d/%d factors TIMEOUT after %ds: %s",
                                 stuck,
@@ -1071,13 +1079,14 @@ class FactorRegistry:
                     if t >= slow_threshold:
                         logger.warning(
                             "  SLOW factor '%s' took %.1fs (≥%.0fs threshold)",
-                            name, t, slow_threshold,
+                            name,
+                            t,
+                            slow_threshold,
                         )
 
                 top_n = min(10, len(_timings))
                 top_detail = ", ".join(
-                    f"#{i} {n}={t:.1f}s"
-                    for i, (n, t) in enumerate(_timings[:top_n], 1)
+                    f"#{i} {n}={t:.1f}s" for i, (n, t) in enumerate(_timings[:top_n], 1)
                 )
                 logger.info("  top %d slowest: %s", top_n, top_detail)
 

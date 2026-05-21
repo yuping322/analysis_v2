@@ -9,7 +9,6 @@ from ..core.config import LOOKBACK_DAYS
 logger = logging.getLogger(__name__)
 
 
-
 def classify_factors(
     factor_names: list[str],
 ) -> dict[str, list[str]]:
@@ -86,6 +85,9 @@ DEFAULT_FORCE: bool = False
 DEFAULT_MODE: str = "full"
 DEFAULT_RETRIES: int = 0
 DEFAULT_CHUNK_DAYS: int = 100
+
+# 因子分批：将同一文件组的因子拆成多批计算，降低峰值内存（对 market 组尤其重要）
+DEFAULT_FACTOR_BATCH_SIZE: int = 15
 # Phase 2B: by_date | by_stock | auto（auto: 区间>30 交易日则 by_stock）
 DEFAULT_COMPUTATION_MODE: str = "by_date"
 DEFAULT_STOCK_WORKERS: int = 4

@@ -153,7 +153,7 @@ def _prepare_data(config: BatchConfig, result: BatchResult) -> _PipelineCtx | No
         return None
 
     # 非交易日退避到最近交易日（保险兜底）
-    unresolved_dates = [_resolve_trading_day(d) for d in dates]
+    unresolved_dates = _resolve_trading_days_batch(dates)
     dates = sorted(set(unresolved_dates))
     result.dates_total = len(dates)
     result.phase_timings["stage1_prepare/resolve_dates"] = time.time() - t
@@ -393,6 +393,34 @@ def _resolve_trading_day(date: str) -> str:
     return date
 
 
+def _resolve_trading_days_batch(dates: list[str]) -> list[str]:
+    """Batch resolve: fetch calendar once, map all dates via O(1) lookup."""
+    try:
+        from ..data.abstract_data_source import DataSourceContext
+
+        ds = DataSourceContext.get_data_source()
+        if ds is None:
+            return dates
+        cal = ds.get_trading_calendar()
+        if cal is None or len(cal) == 0:
+            return dates
+        cal_strs = set(str(d.date()) for d in cal)
+        resolved: list[str] = []
+        for d in dates:
+            if d in cal_strs:
+                resolved.append(d)
+                continue
+            target = pd.Timestamp(d)
+            while target.strftime("%Y-%m-%d") not in cal_strs:
+                target -= pd.Timedelta(days=1)
+            prev = target.strftime("%Y-%m-%d")
+            logger.debug("%s 非交易日 → %s", d, prev)
+            resolved.append(prev)
+        return resolved
+    except Exception:
+        return dates
+
+
 def _resolve_factors(config: BatchConfig) -> list[str]:
     """解析最终因子列表。
 
@@ -556,15 +584,18 @@ def _phase2_multi_date(
     from ..factors import FactorRegistry
 
     chunk_size = max(config.chunk_days or 20, 1)
+    factor_batch_size = max(config.factor_batch_size or 10, 1)
 
     logger.info(
-        "  [%s] computing %d factors over %d dates (%s – %s) in chunks of %d%s",
+        "  [%s] computing %d factors over %d dates (%s – %s) in chunks of %d"
+        ", factor batches of %d%s",
         fg_name,
         len(fg_factors),
         len(dates),
         dates[0],
         dates[-1],
         chunk_size,
+        factor_batch_size,
         " [backfill]" if backfill else "",
     )
     t0 = time.time()
@@ -577,55 +608,62 @@ def _phase2_multi_date(
         chunk_dates = dates[chunk_idx : chunk_idx + chunk_size]
         chunk_start, chunk_end = chunk_dates[0], chunk_dates[-1]
 
-        t = time.time()
-        res = FactorRegistry.compute_factors_batch(
-            fg_factors,
-            config.symbols,
-            start_date=chunk_start,
-            end_date=chunk_end,
-        )
-        compute_elapsed = time.time() - t
-        s2_compute += compute_elapsed
-        non_empty = sum(1 for v in res.values() if v is not None and not v.empty)
-        logger.info(
-            "  [%s] chunk %d/%d compute: %d/%d results, %.1fs (%s – %s)",
-            fg_name,
-            chunk_idx // chunk_size + 1,
-            (len(dates) + chunk_size - 1) // chunk_size,
-            non_empty,
-            len(fg_factors),
-            compute_elapsed,
-            chunk_start,
-            chunk_end,
-        )
+        num_batches = (len(fg_factors) + factor_batch_size - 1) // factor_batch_size
+        for sub_start in range(0, len(fg_factors), factor_batch_size):
+            sub_factors = fg_factors[sub_start : sub_start + factor_batch_size]
+            batch_idx = sub_start // factor_batch_size + 1
 
-        t = time.time()
-        for name, panel in res.items():
-            if panel is not None and not panel.empty:
-                if backfill:
-                    res[name] = panel.ffill().bfill()
-                else:
-                    res[name] = panel.ffill()
-        s2_fillna += time.time() - t
+            t = time.time()
+            res = FactorRegistry.compute_factors_batch(
+                sub_factors,
+                config.symbols,
+                start_date=chunk_start,
+                end_date=chunk_end,
+            )
+            compute_elapsed = time.time() - t
+            s2_compute += compute_elapsed
+            non_empty = sum(1 for v in res.values() if v is not None and not v.empty)
+            logger.info(
+                "  [%s] chunk %d/%d batch %d/%d: %d/%d results, %.1fs (%s – %s)",
+                fg_name,
+                chunk_idx // chunk_size + 1,
+                (len(dates) + chunk_size - 1) // chunk_size,
+                batch_idx,
+                num_batches,
+                non_empty,
+                len(sub_factors),
+                compute_elapsed,
+                chunk_start,
+                chunk_end,
+            )
 
-        t = time.time()
-        chunk_ok, chunk_fail = _write_multi_date_slices(
-            res,
-            fg_factors,
-            fg_name,
-            chunk_dates,
-            config,
-            result,
-            output_dir,
-            processed_dates,
-        )
-        s2_write += time.time() - t
-        ok += chunk_ok
-        fail += chunk_fail
+            t = time.time()
+            for name, panel in res.items():
+                if panel is not None and not panel.empty:
+                    if backfill:
+                        res[name] = panel.ffill().bfill()
+                    else:
+                        res[name] = panel.ffill()
+            s2_fillna += time.time() - t
 
-        # Free chunk results immediately to keep memory low
-        del res
-        gc.collect()
+            t = time.time()
+            sub_ok, sub_fail = _write_multi_date_slices(
+                res,
+                sub_factors,
+                fg_name,
+                chunk_dates,
+                config,
+                result,
+                output_dir,
+                processed_dates,
+            )
+            s2_write += time.time() - t
+            ok += sub_ok
+            fail += sub_fail
+
+            # Free sub-batch results immediately to keep memory low
+            del res
+            gc.collect()
 
     result.phase_timings["stage2_file_groups/compute"] = (
         result.phase_timings.get("stage2_file_groups/compute", 0.0) + s2_compute
@@ -648,54 +686,19 @@ def _phase2_multi_date(
     return ok, fail
 
 
-def _phase2_isolated(
-    config: BatchConfig,
-    fg_factors: list[str],
-    fg_name: str,
-    dates: list[str],
-    result: BatchResult,
-    output_dir: str,
-    processed_dates: set[str],
-) -> tuple[int, int]:
-    """隔离模式：逐日期子进程计算，确保内存隔离。"""
-    ok, fail = 0, 0
-    with ThreadPoolExecutor(max_workers=config.workers) as ex:
-        futures = {}
-        for d in dates:
-            future = _submit_isolated(
-                ex,
-                config,
-                fg_factors,
-                fg_name,
-                d,
-                output_dir,
-                result,
-            )
-            futures[future] = d
-
-        for future in as_completed(futures):
-            date, status, err = future.result()
-            if status == "ok":
-                ok += 1
-                processed_dates.add(date)
-            else:
-                fail += 1
-                result.errors.append(f"[Phase 2] {fg_name} {date}: {err}")
-                result.dates_failed += 1
-
-    return ok, fail
-
-
-def _submit_isolated(
-    executor: ThreadPoolExecutor,
-    config: BatchConfig,
-    fg_factors: list[str],
-    fg_name: str,
+def _run_isolated_process(
+    symbols: list[str],
+    factors: list[str],
     date: str,
+    fg_name: str,
     output_dir: str,
-    result: BatchResult,
-):
-    """在子进程中提交日期计算任务（内存隔离）。"""
+    force: bool,
+) -> tuple[str, str, str | None]:
+    """在子进程中计算单日因子，返回 (date, status, err_msg)。
+
+    由 _phase2_isolated 通过 ThreadPoolExecutor.submit() 调用，
+    实现日期间并行。
+    """
     import multiprocessing as _mp
 
     def _isolated_worker(
@@ -723,14 +726,7 @@ def _submit_isolated(
     q = ctx.Queue()
     p = ctx.Process(
         target=lambda q: q.put(
-            _isolated_worker(
-                config.symbols,
-                fg_factors,
-                date,
-                fg_name,
-                output_dir,
-                config.force,
-            )
+            _isolated_worker(symbols, factors, date, fg_name, output_dir, force)
         ),
         args=(q,),
     )
@@ -741,29 +737,65 @@ def _submit_isolated(
         p.kill()
         p.join()
         logger.error("Phase 2: %s %s TIMEOUT (%.1fs)", fg_name, date, elapsed)
-        future = executor.submit(lambda: (date, "fail", "Isolated process timeout"))
-    else:
-        date_res = q.get()
-        status = date_res[1]
-        if status == "ok":
-            logger.info(
-                "Phase 2: %s %s done (%d factors, %.1fs) [isolated]",
-                fg_name,
-                date,
-                len(fg_factors),
-                elapsed,
-            )
-        else:
-            logger.error(
-                "Phase 2: %s %s FAILED (%.1fs) - %s [isolated]",
-                fg_name,
-                date,
-                elapsed,
-                date_res[2],
-            )
-        future = executor.submit(lambda: date_res)
+        return date, "fail", "Isolated process timeout"
 
-    return future
+    date_res = q.get()
+    status = date_res[1]
+    if status == "ok":
+        logger.info(
+            "Phase 2: %s %s done (%d factors, %.1fs) [isolated]",
+            fg_name,
+            date,
+            len(factors),
+            elapsed,
+        )
+    else:
+        logger.error(
+            "Phase 2: %s %s FAILED (%.1fs) - %s [isolated]",
+            fg_name,
+            date,
+            elapsed,
+            date_res[2],
+        )
+    return date_res
+
+
+def _phase2_isolated(
+    config: BatchConfig,
+    fg_factors: list[str],
+    fg_name: str,
+    dates: list[str],
+    result: BatchResult,
+    output_dir: str,
+    processed_dates: set[str],
+) -> tuple[int, int]:
+    """隔离模式：逐日期子进程计算，确保内存隔离。"""
+    ok, fail = 0, 0
+    with ThreadPoolExecutor(max_workers=config.workers) as ex:
+        futures = {}
+        for d in dates:
+            future = ex.submit(
+                _run_isolated_process,
+                config.symbols,
+                fg_factors,
+                d,
+                fg_name,
+                output_dir,
+                config.force,
+            )
+            futures[future] = d
+
+        for future in as_completed(futures):
+            date, status, err = future.result()
+            if status == "ok":
+                ok += 1
+                processed_dates.add(date)
+            else:
+                fail += 1
+                result.errors.append(f"[Phase 2] {fg_name} {date}: {err}")
+                result.dates_failed += 1
+
+    return ok, fail
 
 
 def _write_multi_date_slices(
@@ -835,7 +867,6 @@ def _write_multi_date_slices(
                 break
             for future in done:
                 date, status, err = future.result()
-                done_count = ok + fail + len(pending)
                 processed += 1
                 if status == "ok":
                     ok += 1
@@ -897,8 +928,19 @@ def _merge_results(
         # 宽→长：stack columns (symbols) 转 rows，按请求的 symbol 顺序
         long_df = panel.stack().reset_index()
         long_df.columns = ["date", "symbol", factor_name]
+        # 统一 date 列为字符串类型，避免 merge 时 datetime64 vs object 冲突
+        long_df["date"] = (
+            pd.to_datetime(long_df["date"], errors="coerce")
+            .dt.strftime("%Y-%m-%d")
+            .fillna(date_str)
+        )
         # 只保留请求的 symbol
         long_df = long_df[long_df["symbol"].isin(symbols)]
+        # 去重：某些因子（如 regime）在 index.astype(str) 匹配时可能产生
+        # 重复的 (date, symbol) 对，outer merge 会指数级膨胀行数
+        long_df = long_df.drop_duplicates(subset=["date", "symbol"])
+        if long_df.empty:
+            continue
         frames.append(long_df)
 
     if not frames:
@@ -936,7 +978,12 @@ def _extract_date_from_panels(
             row = panel.iloc[-1:]
         long_df = row.stack().reset_index()
         long_df.columns = ["date", "symbol", factor_name]
+        long_df["date"] = date_str
         long_df = long_df[long_df["symbol"].isin(symbols)]
+        # 去重：多行匹配同一日期时产生重复 (date, symbol) 对
+        long_df = long_df.drop_duplicates(subset=["date", "symbol"])
+        if long_df.empty:
+            continue
         frames.append(long_df)
 
     if not frames:
@@ -1065,11 +1112,12 @@ def _phase4_normalize_write(
                     seen_keys.add(key)
                     dedup_cols.append(c)
                 if len(dedup_cols) < len(normalized.columns):
+                    removed = len(normalized.columns) - len(dedup_cols)
                     normalized = normalized.loc[:, dedup_cols]
                     logger.debug(
                         "[%s] Deduplicated %d alias columns",
                         date,
-                        len(normalized.columns) - len(dedup_cols),
+                        removed,
                     )
                 s3_normalize += time.time() - t
 

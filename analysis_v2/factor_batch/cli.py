@@ -14,6 +14,7 @@ import argparse
 import logging
 import os
 import sys
+import time
 from datetime import datetime
 
 from analysis_v2.core.logging_config import setup_logging
@@ -173,6 +174,9 @@ def _expand_categories(categories: list[str] | None) -> list[str] | None:
 
 def _run_cli(args: argparse.Namespace) -> None:
     """CLI 入口。"""
+    t_wall_start = time.time()
+    cli_timings: dict[str, float] = {}
+
     today = datetime.now().strftime("%Y-%m-%d")
     end_date = args.end_date or today
     start_date = args.start_date or today
@@ -199,10 +203,14 @@ def _run_cli(args: argparse.Namespace) -> None:
         logger.info("Task: %s | Log: %s", task_name, log_filename)
 
     # ── 解析 symbols ──
+    t = time.time()
     symbols = _resolve_symbols(args, end_date)
+    cli_timings["cli/resolve_symbols"] = time.time() - t
 
     # ── Step 1: 确保市场数据缓存存在 ──
+    t = time.time()
     _ensure_market_data(start_date, end_date, symbols)
+    cli_timings["cli/ensure_market_data"] = time.time() - t
 
     # ── 构建 BatchConfig ──
     categories = _expand_categories(args.categories)
@@ -231,12 +239,36 @@ def _run_cli(args: argparse.Namespace) -> None:
     from ..data.session_cache import SessionDataSource
     from ..data.storage import StorageDataSource
 
+    t = time.time()
     base_ds = StorageDataSource()
     session_ds = SessionDataSource(base_ds, config.symbols, config.end_date)
     DataSourceContext.set_data_source(session_ds)
+    cli_timings["cli/setup_datasource"] = time.time() - t
 
     result = run(config)
+
+    # Merge CLI timings into result for unified phase_timings
+    result.phase_timings.update(cli_timings)
+
+    t_print_start = time.time()
     _print_result(result)
+    cli_timings["cli/print_result"] = time.time() - t_print_start
+
+    # ── Wall-clock summary ──
+    total_wall = time.time() - t_wall_start
+    cli_setup_total = sum(cli_timings.values())
+    pipeline_elapsed = result.elapsed_seconds
+    unaccounted = total_wall - cli_setup_total - pipeline_elapsed
+    print("\n═══ Wall Clock ═══")
+    print(f"  {'CLI setup':30s} {cli_setup_total:6.1f}s")
+    for k, v in cli_timings.items():
+        label = k.replace("cli/", "    └─ ")
+        print(f"  {label:30s} {v:6.1f}s")
+    print(f"  {'Pipeline':30s} {pipeline_elapsed:6.1f}s")
+    if abs(unaccounted) > 0.05:
+        print(f"  {'Unaccounted':30s} {unaccounted:6.1f}s")
+    print(f"  {'─' * 30}")
+    print(f"  {'TOTAL':30s} {total_wall:6.1f}s")
 
 
 def _resolve_symbols(args: argparse.Namespace, date: str) -> list[str]:

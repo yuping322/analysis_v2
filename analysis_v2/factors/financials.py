@@ -18,7 +18,8 @@ from ..core.fin_cache import (
     _ttm_cache,
 )
 from ..core.utils import calc_ttm, safe_divide
-from .base import FactorBase, FactorRegistry
+from ..data._error import API_EXCEPTIONS
+from .base import FactorBase, FactorComputeError, FactorRegistry
 
 logger = logging.getLogger(__name__)
 
@@ -314,7 +315,9 @@ def _calc_yoy_growth(series: pd.Series) -> pd.Series:
 
 
 class _SerialComputeBatchMixin:
-    """串行 compute_batch + 逐股票日志，用于定位卡住的股票。"""
+    """串行 compute_batch + 逐股票日志 + 超时，用于定位卡住的股票。"""
+
+    _symbol_timeout = 120
 
     def compute_batch(
         self,
@@ -324,13 +327,47 @@ class _SerialComputeBatchMixin:
         start_date: str | None = None,
         **kwargs,
     ) -> pd.DataFrame:
+        from concurrent.futures import ThreadPoolExecutor
+        from concurrent.futures import TimeoutError as FutureTimeoutError
+
         total = len(symbols)
         logger.info("  [%s] serial compute %d symbols [debug mode]", self.name, total)
 
         results = {}
+        errors = []
+
         for i, sym in enumerate(symbols, 1):
             logger.info("    [%s] computing '%s' (%d/%d)", self.name, sym, i, total)
-            results[sym] = self.compute(sym, end_date=end_date, **kwargs)
+            with ThreadPoolExecutor(max_workers=1) as ex:
+                fut = ex.submit(self.compute, sym, end_date=end_date, **kwargs)
+                try:
+                    results[sym] = fut.result(timeout=self._symbol_timeout)
+                except API_EXCEPTIONS as e:
+                    logger.warning("    [%s] '%s' FAILED: %s", self.name, sym, e)
+                    results[sym] = pd.Series(dtype=float)
+                    errors.append({"symbol": sym, "error": str(e)})
+                except FutureTimeoutError:
+                    logger.error(
+                        "    [%s] '%s' TIMEOUT after %ds",
+                        self.name, sym, self._symbol_timeout,
+                    )
+                    fut.cancel()
+                    results[sym] = pd.Series(dtype=float)
+                    errors.append({"symbol": sym, "error": "TIMEOUT"})
+                except Exception as e:
+                    logger.error("    [%s] '%s' ERROR: %s", self.name, sym, e)
+                    results[sym] = pd.Series(dtype=float)
+                    errors.append({"symbol": sym, "error": str(e)})
+
+        if self.error_policy == "strict" and errors:
+            raise FactorComputeError(
+                f"Factor '{self.name}' compute failed: {errors[0]['error']}"
+            )
+        if errors and self.error_policy == "tolerant":
+            logger.warning(
+                "  [%s] %d/%d errors (tolerant). First: %s",
+                self.name, len(errors), total, errors[:3],
+            )
 
         series_list = []
         for symbol, series in results.items():
