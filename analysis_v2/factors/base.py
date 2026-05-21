@@ -324,6 +324,18 @@ class FactorBase(ABC):
             pass
         return _filter_by_start(concatenated)
 
+    @staticmethod
+    def _standardize_daily(df: pd.DataFrame, symbol: str) -> pd.DataFrame:
+        """统一单只股票日线 DataFrame 格式：整数索引、确保 date 列、设置 symbol。"""
+        if "date" in df.columns:
+            df = df.reset_index(drop=True)
+        else:
+            df = df.reset_index()
+            if df.columns[0] not in ("date", "symbol"):
+                df = df.rename(columns={df.columns[0]: "date"})
+        df["symbol"] = symbol
+        return df
+
     @property
     def params(self) -> dict[str, Any]:
         """返回因子可调参数（子类可重写）"""
@@ -708,9 +720,59 @@ class FactorRegistry:
         if factor is None:
             raise ValueError(f"Unknown factor: {name}")
         return factor.compute_batch(
-            symbols, end_date=end_date, serial=serial,
-            start_date=start_date, **kwargs,
+            symbols,
+            end_date=end_date,
+            serial=serial,
+            start_date=start_date,
+            **kwargs,
         )
+
+    @classmethod
+    def _build_shared_panel_ctx(
+        cls,
+        symbols: list[str],
+        start_date: str | None,
+        end_date: str | None,
+        max_min_history: int,
+        count: int | None = None,
+    ):
+        """构建共享 PanelContext，供 compute_factors_batch 中所有因子复用。
+
+        一次性加载全量 OHLCV 面板数据（按 symbol/date 排序），
+        所有因子通过 _ctx 参数共享，避免重复 I/O 和中间量重复计算。
+        """
+        from ..data.abstract_data_source import DataSourceContext
+        from ._panel_ctx import PanelContext
+
+        ds = DataSourceContext.get_data_source()
+
+        if start_date and not count:
+            start = pd.Timestamp(start_date)
+            end = pd.Timestamp(end_date) if end_date else pd.Timestamp.now()
+            count = max(int((end - start).days * 0.7), 252) + max_min_history
+        fetch_count = max((count or 300) + 50, 250)
+
+        raw = ds.get_stock_daily(
+            symbols, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
+        if not isinstance(raw, dict):
+            return PanelContext(pd.DataFrame(), count=count, start_date=start_date)
+
+        parts: list[pd.DataFrame] = []
+        for sym in symbols:
+            df = raw.get(sym)
+            if df is None or df.empty:
+                continue
+            parts.append(FactorBase._standardize_daily(df, sym))
+
+        if not parts:
+            return PanelContext(pd.DataFrame(), count=count, start_date=start_date)
+
+        panel = pd.concat(parts, ignore_index=True)
+        panel = panel.sort_values(["symbol", "date"], kind="mergesort").reset_index(
+            drop=True
+        )
+        return PanelContext(panel, count=count, start_date=start_date)
 
     @classmethod
     def compute_factors_batch(
@@ -746,6 +808,20 @@ class FactorRegistry:
 
         _main_ds = DataSourceContext.get_data_source()
 
+        # 构建共享 PanelContext：取所有因子的 max(min_history) 保证数据覆盖
+        max_min_history = 0
+        for name in names:
+            factor = cls.get(name)
+            if factor is not None:
+                max_min_history = max(max_min_history, factor.min_history)
+        shared_ctx = cls._build_shared_panel_ctx(
+            symbols,
+            start_date,
+            end_date,
+            max_min_history,
+            count=kwargs.get("count"),
+        )
+
         def _comp(name):
             try:
                 DataSourceContext.set_data_source(_main_ds)
@@ -758,8 +834,12 @@ class FactorRegistry:
                 )
                 t0 = time.perf_counter()
                 df = cls.compute_batch(
-                    name, symbols,
-                    end_date=end_date, start_date=start_date, **kwargs_,
+                    name,
+                    symbols,
+                    end_date=end_date,
+                    start_date=start_date,
+                    _ctx=shared_ctx,
+                    **kwargs_,
                 )
                 elapsed = time.perf_counter() - t0
                 logger.info(

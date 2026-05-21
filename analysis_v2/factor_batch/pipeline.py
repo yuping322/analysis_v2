@@ -1,13 +1,11 @@
 """因子批量计算主流水线
 
-提供 run() 作为统一入口。分 5 个阶段执行：
+提供 run() 作为统一入口。按业务逻辑分三个阶段：
 
-- Phase 0: 初始化 & 因子分类
-- Phase 2: 路径 B 逐文件组逐日期并发
-- Phase 3: raw_ 展开 + 表达式因子
-- Phase 4: 最终合并 & 归一化写入
-- Phase 5: 后处理 (winsorize / demean)
-- Phase 6: 慢变因子自动回填 (跨日期值传播)
+- Stage 1: 数据准备 (_prepare_data) — 校验、交易日解析、因子分类、损坏探测
+- Stage 2: 因子计算 (_compute_all_factors) — 慢因子先行 → 回填 → 快因子 → raw →
+  表达式 → size → 后处理
+- Stage 3: 写入 (_write_output) — 归一化、去重、写盘、NaN 检测
 """
 
 from __future__ import annotations
@@ -18,6 +16,7 @@ import os
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
@@ -27,6 +26,22 @@ from . import config as _cfg
 from .config import classify_factors
 from .data_normalize import normalize_output, resolve_trading_dates
 from .types import BatchConfig, BatchResult
+
+# ═══════════════════════════════════════════════════════════════
+# 流水线上下文
+# ═══════════════════════════════════════════════════════════════
+
+
+@dataclass
+class _PipelineCtx:
+    """流水线上下文：Stage 1 产出，Stage 2/3 消费。"""
+
+    config: BatchConfig
+    dates: list[str]
+    output_dir: str
+    file_groups: dict[str, list[str]]
+    processed_dates: set[str] = field(default_factory=set)
+
 
 logger = logging.getLogger(__name__)
 
@@ -90,13 +105,13 @@ def _run_background(config: BatchConfig) -> BatchResult:
     return result
 
 
-def _run_impl(
-    config: BatchConfig, result: BatchResult, start_time: float | None = None
-) -> None:
-    if start_time is None:
-        start_time = time.time()
-    """流水线内部实现。"""
-    # ── Phase 0: 初始化 ──
+# ═══════════════════════════════════════════════════════════════
+# Stage 1: 数据准备
+# ═══════════════════════════════════════════════════════════════
+
+
+def _prepare_data(config: BatchConfig, result: BatchResult) -> _PipelineCtx | None:
+    """Stage 1: 校验、交易日解析、因子分类、损坏/NaN 探测。"""
     t0 = time.time()
     _validate_config(config)
 
@@ -128,7 +143,7 @@ def _run_impl(
         )
         result.status = "error"
         result.dates_total = 0
-        return
+        return None
 
     # 非交易日退避到最近交易日（保险兜底）
     unresolved_dates = [_resolve_trading_day(d) for d in dates]
@@ -144,7 +159,7 @@ def _run_impl(
     # 未知 category 校验
     _check_unknown_categories(file_groups)
 
-    # ── Phase 0a: 自动探测 — 损坏 parquet / 全 NaN 列 ──
+    # 自动探测 — 损坏 parquet / 全 NaN 列
     corrupted_count = 0
     if not config.force:
         all_nan_cols: set = set()
@@ -156,18 +171,18 @@ def _run_impl(
         n_nan = len(all_nan_cols)
         if corrupted_count:
             logger.warning(
-                "Phase 0: %d corrupted parquet files renamed, will be recomputed",
+                "Stage 1: %d corrupted parquet files renamed, will be recomputed",
                 corrupted_count,
             )
         if n_nan:
             result.dates_nan_refilled = n_nan
             logger.info(
-                "Phase 0: %d all-NaN columns detected across dates, will be refilled",
+                "Stage 1: %d all-NaN columns detected across dates, will be refilled",
                 n_nan,
             )
 
     logger.info(
-        "Phase 0 done: %d dates, %d factors in %d file groups (%.1fs)%s%s",
+        "Stage 1 done: %d dates, %d factors in %d file groups (%.1fs)%s%s",
         len(dates),
         result.factors_total,
         len(file_groups),
@@ -177,60 +192,140 @@ def _run_impl(
         if result.dates_nan_refilled
         else "",
     )
-    result.phase_timings["phase0_init"] = time.time() - t0
+    result.phase_timings["stage1_prepare"] = time.time() - t0
 
-    processed_dates: set[str] = set()
+    return _PipelineCtx(
+        config=config,
+        dates=dates,
+        output_dir=output_dir,
+        file_groups=file_groups,
+    )
 
-    # ── Phase 2: 路径 B — 逐文件组逐日期 ──
+
+# ═══════════════════════════════════════════════════════════════
+# Stage 2: 因子计算
+# ═══════════════════════════════════════════════════════════════
+
+
+def _get_slow_file_groups() -> set[str]:
+    """需要优先计算 + 立即回填的文件组（季报/年报驱动型因子）。"""
+    from .backfill import _BACKFILL_CATEGORIES
+    from .config import get_file_group_for_category
+
+    return {get_file_group_for_category(cat) for cat in _BACKFILL_CATEGORIES}
+
+
+def _compute_all_factors(ctx: _PipelineCtx, result: BatchResult) -> None:
+    """Stage 2: 慢因子先行 → 回填 → 快因子 → raw → 表达式 → size → 后处理。
+
+    关键顺序：
+    - 慢变因子（financial/quality/growth 等）先算并立即跨日期回填，
+      使表达式因子计算时已有完整的季报值。
+    - 后处理（winsorize/demean）在归一化之前执行。
+    """
+    slow_groups = _get_slow_file_groups()
+
+    # 分离慢/快文件组
+    slow_fg = {k: v for k, v in ctx.file_groups.items() if k in slow_groups}
+    fast_fg = {k: v for k, v in ctx.file_groups.items() if k not in slow_groups}
+
+    # ── 2a-c: 文件组因子（慢先行 → 回填 → 快）──
     t2 = time.time()
-    if file_groups:
-        _phase2_individual(
-            config, file_groups, dates, result, output_dir, processed_dates
+    if slow_fg:
+        logger.info(
+            "Stage 2a: computing slow factors (%d groups: %s)",
+            len(slow_fg),
+            ", ".join(sorted(slow_fg)),
         )
+        _phase2_individual(
+            ctx.config, slow_fg, ctx.dates, result, ctx.output_dir, ctx.processed_dates
+        )
+
+    if slow_fg:
+        logger.info("Stage 2b: backfilling slow factors across dates")
+        _phase6_backfill(ctx.dates, ctx.output_dir)
+
+    if fast_fg:
+        logger.info(
+            "Stage 2c: computing remaining factors (%d groups: %s)",
+            len(fast_fg),
+            ", ".join(sorted(fast_fg)),
+        )
+        _phase2_individual(
+            ctx.config, fast_fg, ctx.dates, result, ctx.output_dir, ctx.processed_dates
+        )
+
     phase2_elapsed = time.time() - t2
-    result.phase_timings["phase2_individual"] = phase2_elapsed
-    logger.info("Phase 2 done: %.1fs", phase2_elapsed)
+    result.phase_timings["stage2_file_groups"] = phase2_elapsed
+    logger.info("Stage 2a-c done: %.1fs", phase2_elapsed)
     gc.collect()
 
-    # ── Phase 3: raw_ 展开 + 表达式因子 ──
+    # ── 2d-e: raw 展开 + 表达式因子 ──
     t3 = time.time()
-    _phase3_raw_and_expr(config, dates, result, output_dir)
+    _phase3_raw_and_expr(ctx.config, ctx.dates, result, ctx.output_dir)
     phase3_elapsed = time.time() - t3
-    result.phase_timings["phase3_raw_expr"] = phase3_elapsed
-    logger.info("Phase 3 done: %.1fs", phase3_elapsed)
+    result.phase_timings["stage2_raw_expr"] = phase3_elapsed
+    logger.info("Stage 2d-e done: %.1fs", phase3_elapsed)
     gc.collect()
 
-    # ── Phase 3b: Size 衍生因子正交化 ──
+    # ── 2f: size 衍生因子 ──
     t3b = time.time()
-    _compute_size_derived_factors(config, dates, result, output_dir)
+    _compute_size_derived_factors(ctx.config, ctx.dates, result, ctx.output_dir)
     phase3b_elapsed = time.time() - t3b
-    result.phase_timings["phase3b_size_derived"] = phase3b_elapsed
-    logger.info("Phase 3b done: %.1fs", phase3b_elapsed)
+    result.phase_timings["stage2_size"] = phase3b_elapsed
+    logger.info("Stage 2f done: %.1fs", phase3b_elapsed)
     gc.collect()
 
-    # ── Phase 4: 最终归一化 & 写入 ──
-    t4 = time.time()
-    _phase4_normalize_write(config, dates, result, output_dir)
-    phase4_elapsed = time.time() - t4
-    result.phase_timings["phase4_normalize"] = phase4_elapsed
-    logger.info("Phase 4 done: %.1fs", phase4_elapsed)
+    # ── 2f.2: 横截面变换 ──
+    t_cs = time.time()
+    _phase_cross_sectional(ctx.config, ctx.dates, result, ctx.output_dir)
+    cs_elapsed = time.time() - t_cs
+    result.phase_timings["stage2_cross_sectional"] = cs_elapsed
+    logger.info("Stage 2f.2 done: %.1fs", cs_elapsed)
 
-    # ── Phase 5: 后处理 (winsorize / demean) ──
+    # ── 2g: 后处理（winsorize/demean）— 归一化之前 ──
     t5 = time.time()
-    if config.postprocess:
-        _apply_postprocess(config, dates, output_dir)
+    if ctx.config.postprocess:
+        _apply_postprocess(ctx.config, ctx.dates, ctx.output_dir)
     phase5_elapsed = time.time() - t5
-    result.phase_timings["phase5_postprocess"] = phase5_elapsed
-    logger.info("Phase 5 done: %.1fs", phase5_elapsed)
+    result.phase_timings["stage2_postprocess"] = phase5_elapsed
+    logger.info("Stage 2g done: %.1fs", phase5_elapsed)
 
-    # ── Phase 6: 慢变因子自动回填 ──
-    t6 = time.time()
-    _phase6_backfill(dates, output_dir)
-    phase6_elapsed = time.time() - t6
-    result.phase_timings["phase6_backfill"] = phase6_elapsed
-    logger.info("Phase 6 done: %.1fs", phase6_elapsed)
 
-    result.dates_processed = len(processed_dates)
+# ═══════════════════════════════════════════════════════════════
+# Stage 3: 写入
+# ═══════════════════════════════════════════════════════════════
+
+
+def _write_output(ctx: _PipelineCtx, result: BatchResult) -> None:
+    """Stage 3: 归一化、去重别名、写盘、NaN 检测。"""
+    t4 = time.time()
+    _phase4_normalize_write(ctx.config, ctx.dates, result, ctx.output_dir)
+    phase4_elapsed = time.time() - t4
+    result.phase_timings["stage3_write"] = phase4_elapsed
+    logger.info("Stage 3 done: %.1fs", phase4_elapsed)
+
+
+# ═══════════════════════════════════════════════════════════════
+# 流水线入口
+# ═══════════════════════════════════════════════════════════════
+
+
+def _run_impl(
+    config: BatchConfig, result: BatchResult, start_time: float | None = None
+) -> None:
+    """流水线内部实现：数据准备 → 因子计算 → 写入。"""
+    if start_time is None:
+        start_time = time.time()
+
+    ctx = _prepare_data(config, result)
+    if ctx is None:
+        return
+
+    _compute_all_factors(ctx, result)
+    _write_output(ctx, result)
+
+    result.dates_processed = len(ctx.processed_dates)
     result.peak_memory_mb = _get_peak_memory_mb()
     result.elapsed_seconds = time.time() - start_time
     result.status = "ok" if not result.errors else "partial"
@@ -377,7 +472,6 @@ def _phase2_individual(
     compute_batch 内部已处理日期区间（start_date/end_date）和 count 估算。
     pipeline 层只需传日期区间，不再逐日期循环。
     """
-    from ..factors import FactorRegistry
 
     for fg_name, fg_factors in file_groups.items():
         logger.info(
@@ -1104,6 +1198,23 @@ def _phase4_normalize_write(
 
 
 # ═══════════════════════════════════════════════════════════════
+# Phase 4.5: 横截面变换
+# ═══════════════════════════════════════════════════════════════
+
+
+def _phase_cross_sectional(
+    config: BatchConfig,
+    dates: list[str],
+    result: BatchResult,
+    output_dir: str,
+) -> None:
+    """横截面变换：对需要截面数据的因子做 rank/zscore/OLS/FF3 后处理。"""
+    from .cross_sectional import run_cross_sectional_phase
+
+    run_cross_sectional_phase(dates, config.symbols, output_dir, result)
+
+
+# ═══════════════════════════════════════════════════════════════
 # Phase 5: 后处理
 # ═══════════════════════════════════════════════════════════════
 
@@ -1158,7 +1269,8 @@ def _apply_postprocess(config: BatchConfig, dates: list[str], output_dir: str) -
 def _get_peak_memory_mb() -> float:
     """获取进程峰值内存（MB）"""
     try:
-        import platform, resource
+        import platform
+        import resource
 
         rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
         return rss / (1024 * 1024) if platform.system() == "Darwin" else rss / 1024
@@ -1235,6 +1347,7 @@ def _get_existing_cols(
     从 factor_compute/recompute.py get_existing_columns() 移植。
     """
     import glob as _glob
+
     import pyarrow.parquet as pq
 
     date_dir = os.path.join(output_dir, date[:4], date)

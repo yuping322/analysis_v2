@@ -1149,51 +1149,26 @@ class LeverageFactor(FactorBase):
     aliases=["relative_strength", "RELATIVE_STRENGTH"],
 )
 class RelativeStrengthFactor(FactorBase):
-    """相对强度：动量因子的截面标准化值"""
+    """相对强度：momentum 因子值（pipeline 横截面阶段做 z-score）。"""
 
     name = "relative_strength"
     category = "barra"
-    description = "相对强度（动量因子的截面Z-score标准化）"
+    description = "相对强度（momentum 因子的单股值，横截面阶段做 z-score）"
     detail = (
-        "数据来源：调用momentum因子的compute_batch获取全市场动量数据\n"
-        "构造/计算方法：\n1. 获取全截面momentum因子最新值\n"
-        "2. Z-score标准化：z = (x - μ) / σ\n"
-        "公式：relative_strength = (momentum - mean(momentum)) / std(momentum)\n"
+        "数据来源：委托给 momentum 因子获取单只股票的动量值\n"
+        "构造/计算方法：\n"
+        "1. 获取单股 momentum 因子值\n"
+        "2. pipeline 横截面阶段做全市场 z-score：z = (x - μ) / σ\n"
         "经济含义：衡量个股动量在全市场中的相对排名位置\n"
         "符号处理/解读：正值表示动量高于市场平均水平，负值表示低于平均水平\n"
-        "缺失处理：截面有效值不足5个时返回空DataFrame\n"
-        "使用场景/局限：用于截面选股排序，需要批量计算；单只股票compute退化为NaN"
+        "缺失处理：截面有效值不足 5 个时跳过\n"
     )
 
-    def compute_batch(
-        self, symbols: list[str], end_date: str | None = None, **kwargs
-    ) -> pd.DataFrame:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         momentum_factor = FactorRegistry.get("momentum")
         if momentum_factor is None:
-            return pd.DataFrame()
-        mom_result = momentum_factor.compute_batch(symbols, end_date=end_date, **kwargs)
-        if mom_result.empty:
-            return pd.DataFrame()
-        last_vals = mom_result.iloc[-1]
-        vals = last_vals.values.astype(float)
-        mask = np.isfinite(vals)
-        if mask.sum() < 5:
-            return pd.DataFrame()
-        mean = np.mean(vals[mask])
-        std = np.std(vals[mask])
-        if std < 1e-10:
-            z_scores = np.zeros_like(vals)
-        else:
-            z_scores = (vals - mean) / std
-        result = pd.DataFrame(
-            [dict(zip(last_vals.index[mask], z_scores[mask]))],
-            index=[mom_result.index[-1]],
-        )
-        return result
-
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        """回退到单个stock时返回NaN（需要截面数据）"""
-        return pd.Series(dtype=float)
+            return pd.Series(dtype=float)
+        return momentum_factor.compute(symbol, end_date=end_date, **kwargs)
 
 
 __all__ = [

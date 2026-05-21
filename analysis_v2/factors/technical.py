@@ -18,6 +18,8 @@ from ..core.utils import safe_divide
 from ..core.utils import trim_result as _trim_result
 from ..indicators import atr, boll, boll_width, ema, kdj, ma, macd, momentum, roc, rsi
 from .base import FactorBase, FactorRegistry
+from ._vectorize import get_or_create_ctx, vec_to_wide
+
 
 
 def _plrc_slope(close_series, window):
@@ -60,6 +62,17 @@ class MA5Factor(FactorBase):
         result = ma(df["close"], 5)
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        return vec_to_wide(ctx.ma(5), ctx, symbols, start_date, self.name, **kwargs)
 
 @FactorRegistry.register("ma_10", aliases=["MA10", "ma10"])
 class MA10Factor(FactorBase):
@@ -87,6 +100,17 @@ class MA10Factor(FactorBase):
         result = ma(df["close"], 10)
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        return vec_to_wide(ctx.ma(10), ctx, symbols, start_date, self.name, **kwargs)
 
 @FactorRegistry.register("ma_20", aliases=["MA20", "ma20"])
 class MA20Factor(FactorBase):
@@ -114,6 +138,17 @@ class MA20Factor(FactorBase):
         result = ma(df["close"], 20)
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        return vec_to_wide(ctx.ma(20), ctx, symbols, start_date, self.name, **kwargs)
 
 @FactorRegistry.register("ma_60", aliases=["MA60", "ma60"])
 class MA60Factor(FactorBase):
@@ -141,6 +176,17 @@ class MA60Factor(FactorBase):
         result = ma(df["close"], 60)
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        return vec_to_wide(ctx.ma(60), ctx, symbols, start_date, self.name, **kwargs)
 
 @FactorRegistry.register("ma_120", aliases=["MA120", "ma120"])
 class MA120Factor(FactorBase):
@@ -168,6 +214,17 @@ class MA120Factor(FactorBase):
         result = ma(df["close"], 120)
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        return vec_to_wide(ctx.ma(120), ctx, symbols, start_date, self.name, **kwargs)
 
 @FactorRegistry.register("a_ema_5", aliases=["ema_5"])
 class EMA5Factor(FactorBase):
@@ -195,6 +252,17 @@ class EMA5Factor(FactorBase):
         result = ema(df["close"], 5)
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        return vec_to_wide(ctx.ema(5), ctx, symbols, start_date, self.name, **kwargs)
 
 @FactorRegistry.register("ema_12", aliases=["EMA12", "ema12"])
 class EMA12Factor(FactorBase):
@@ -222,6 +290,17 @@ class EMA12Factor(FactorBase):
         result = ema(df["close"], 12)
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        return vec_to_wide(ctx.ema(12), ctx, symbols, start_date, self.name, **kwargs)
 
 @FactorRegistry.register("ema_10", aliases=["EMA10", "ema10"])
 class EMA10Factor(FactorBase):
@@ -249,6 +328,17 @@ class EMA10Factor(FactorBase):
         result = ema(df["close"], 10)
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        return vec_to_wide(ctx.ema(10), ctx, symbols, start_date, self.name, **kwargs)
 
 @FactorRegistry.register("ema_20", aliases=["EMA20", "ema20"])
 class EMA20Factor(FactorBase):
@@ -276,6 +366,17 @@ class EMA20Factor(FactorBase):
         result = ema(df["close"], 20)
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        return vec_to_wide(ctx.ema(20), ctx, symbols, start_date, self.name, **kwargs)
 
 @FactorRegistry.register("ema_26", aliases=["EMA26", "ema26"])
 class EMA26Factor(FactorBase):
@@ -303,6 +404,17 @@ class EMA26Factor(FactorBase):
         result = ema(df["close"], 26)
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        return vec_to_wide(ctx.ema(26), ctx, symbols, start_date, self.name, **kwargs)
 
 @FactorRegistry.register("macd", aliases=["MACD"])
 class MACDFactor(FactorBase):
@@ -581,6 +693,17 @@ class MAC5Factor(FactorBase):
         result = safe_divide(ma5, df["close"])
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        return vec_to_wide(ctx.mac(5), ctx, symbols, start_date, self.name, **kwargs)
 
 @FactorRegistry.register("MAC10", aliases=["mac10"])
 class MAC10Factor(FactorBase):
@@ -608,6 +731,17 @@ class MAC10Factor(FactorBase):
         result = safe_divide(ma10, df["close"])
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        return vec_to_wide(ctx.mac(10), ctx, symbols, start_date, self.name, **kwargs)
 
 @FactorRegistry.register("MAC20", aliases=["mac20"])
 class MAC20Factor(FactorBase):
@@ -635,6 +769,17 @@ class MAC20Factor(FactorBase):
         result = safe_divide(ma20, df["close"])
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        return vec_to_wide(ctx.mac(20), ctx, symbols, start_date, self.name, **kwargs)
 
 @FactorRegistry.register("MAC60", aliases=["mac60"])
 class MAC60Factor(FactorBase):
@@ -662,6 +807,17 @@ class MAC60Factor(FactorBase):
         result = safe_divide(ma60, df["close"])
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        return vec_to_wide(ctx.mac(60), ctx, symbols, start_date, self.name, **kwargs)
 
 @FactorRegistry.register("MAC120", aliases=["mac120"])
 class MAC120Factor(FactorBase):
@@ -689,74 +845,17 @@ class MAC120Factor(FactorBase):
         result = safe_divide(ma120, df["close"])
         return _trim_result(result, count)
 
-
-# (已删除) mac_10 与 ma_10 完全重复，统一使用 ma_10
-# @FactorRegistry.register("mac_10", aliases=["MAC10", "mac10"])
-# class MAC10Factor(FactorBase):
-#     name = "mac_10"
-#     category = "technical"
-#     description = "10日移动平均线"
-#
-#     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-#         count = kwargs.get("count")
-#         fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-#         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
-#         if df.empty:
-#             return pd.Series(dtype=float)
-#         result = ma(df['close'], 10)
-#         return _trim_result(result, count)
-
-
-# (已删除) mac_20 与 ma_20 完全重复，统一使用 ma_20
-# @FactorRegistry.register("mac_20", aliases=["MAC20", "mac20"])
-# class MAC20Factor(FactorBase):
-#     name = "mac_20"
-#     category = "technical"
-#     description = "20日移动平均线"
-#
-#     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-#         count = kwargs.get("count")
-#         fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-#         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
-#         if df.empty:
-#             return pd.Series(dtype=float)
-#         result = ma(df['close'], 20)
-#         return _trim_result(result, count)
-
-
-# (已删除) mac_60 与 ma_60 完全重复，统一使用 ma_60
-# @FactorRegistry.register("mac_60", aliases=["MAC60", "mac60"])
-# class MAC60Factor(FactorBase):
-#     name = "mac_60"
-#     category = "technical"
-#     description = "60日长周期均线"
-#
-#     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-#         count = kwargs.get("count")
-#         fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-#         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
-#         if df.empty:
-#             return pd.Series(dtype=float)
-#         result = ma(df['close'], 60)
-#         return _trim_result(result, count)
-
-
-# (已删除) mac_120 与 ma_120 完全重复，统一使用 ma_120
-# @FactorRegistry.register("mac_120", aliases=["MAC120", "mac120"])
-# class MAC120Factor(FactorBase):
-#     name = "mac_120"
-#     category = "technical"
-#     description = "120日长周期均线"
-#
-#     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-#         count = kwargs.get("count")
-#         fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-#         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
-#         if df.empty:
-#             return pd.Series(dtype=float)
-#         result = ma(df['close'], 120)
-#         return _trim_result(result, count)
-
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        return vec_to_wide(ctx.mac(120), ctx, symbols, start_date, self.name, **kwargs)
 
 @FactorRegistry.register(
     "average_share_turnover_annual", aliases=["AVERAGE_SHARE_TURNOVER_ANNUAL"]
@@ -1446,6 +1545,17 @@ class EMAC5Factor(FactorBase):
         result = safe_divide(ema5, df["close"])
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        return vec_to_wide(ctx.emac(5), ctx, symbols, start_date, self.name, **kwargs)
 
 @FactorRegistry.register("emac_10", aliases=["EMAC10"])
 class EMAC10Factor(FactorBase):
@@ -1473,6 +1583,17 @@ class EMAC10Factor(FactorBase):
         result = safe_divide(ema10, df["close"])
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        return vec_to_wide(ctx.emac(10), ctx, symbols, start_date, self.name, **kwargs)
 
 @FactorRegistry.register("emac_12", aliases=["EMAC12"])
 class EMAC12Factor(FactorBase):
@@ -1500,6 +1621,17 @@ class EMAC12Factor(FactorBase):
         result = safe_divide(ema12, df["close"])
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        return vec_to_wide(ctx.emac(12), ctx, symbols, start_date, self.name, **kwargs)
 
 @FactorRegistry.register("emac_20", aliases=["EMAC20"])
 class EMAC20Factor(FactorBase):
@@ -1527,6 +1659,17 @@ class EMAC20Factor(FactorBase):
         result = safe_divide(ema20, df["close"])
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        return vec_to_wide(ctx.emac(20), ctx, symbols, start_date, self.name, **kwargs)
 
 @FactorRegistry.register("emac_26", aliases=["EMAC26"])
 class EMAC26Factor(FactorBase):
@@ -1554,6 +1697,17 @@ class EMAC26Factor(FactorBase):
         result = safe_divide(ema26, df["close"])
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        return vec_to_wide(ctx.emac(26), ctx, symbols, start_date, self.name, **kwargs)
 
 @FactorRegistry.register("emac_120", aliases=["EMAC120"])
 class EMAC120Factor(FactorBase):
@@ -1581,6 +1735,17 @@ class EMAC120Factor(FactorBase):
         result = safe_divide(ema120, df["close"])
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        return vec_to_wide(ctx.emac(120), ctx, symbols, start_date, self.name, **kwargs)
 
 @FactorRegistry.register("emac_60", aliases=["EMAC60"])
 class EMAC60Factor(FactorBase):
@@ -1608,6 +1773,17 @@ class EMAC60Factor(FactorBase):
         result = safe_divide(ema60, df["close"])
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        return vec_to_wide(ctx.emac(60), ctx, symbols, start_date, self.name, **kwargs)
 
 # =============================================================================
 # MACDC MACD柱状图变化

@@ -1,0 +1,113 @@
+"""向量化批计算工具函数
+
+get_or_create_ctx — 获取或创建 PanelContext
+vec_to_wide    — 向量化结果 → wide DataFrame
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+logger = logging.getLogger(__name__)
+
+
+def get_or_create_ctx(
+    ctx: object | None,
+    symbols: list[str],
+    end_date: str | None,
+    start_date: str | None,
+    data_source: Any,
+    min_history: int = 0,
+    **kwargs: Any,
+):
+    """获取或创建 PanelContext。
+
+    若调用方通过 ctx 传入共享上下文，直接复用（数据只加载一次）；
+    否则从 data_source 批量取数并创建新的 PanelContext。
+    """
+    if ctx is not None:
+        return ctx
+
+    from ._panel_ctx import PanelContext
+
+    count = kwargs.get("count")
+    if start_date and not count:
+        start = pd.Timestamp(start_date)
+        end = pd.Timestamp(end_date) if end_date else pd.Timestamp.now()
+        count = max(int((end - start).days * 0.7), 252) + min_history
+    fetch_count = max((count or 300) + 50, 250)
+
+    raw = data_source.get_stock_daily(
+        symbols, end_date=end_date, count=fetch_count, adjust="qfq"
+    )
+    if not isinstance(raw, dict):
+        return PanelContext(pd.DataFrame(), count=count, start_date=start_date)
+    parts: list[pd.DataFrame] = []
+    for sym in symbols:
+        df = raw.get(sym)
+        if df is None or df.empty:
+            continue
+        from .base import FactorBase
+
+        parts.append(FactorBase._standardize_daily(df, sym))
+    if not parts:
+        return PanelContext(pd.DataFrame(), count=count, start_date=start_date)
+    panel = pd.concat(parts, ignore_index=True)
+    panel = panel.sort_values(
+        ["symbol", "date"], kind="mergesort"
+    ).reset_index(drop=True)
+    return PanelContext(panel, count=count, start_date=start_date)
+
+
+def vec_to_wide(
+    result_vec: np.ndarray,
+    ctx: Any,
+    symbols: list[str],
+    start_date: str | None,
+    name: str,
+    **kwargs: Any,
+) -> pd.DataFrame:
+    """将向量化结果转为 wide DataFrame（index=date, columns=symbols）。
+
+    Args:
+        result_vec: 与 ctx.daily 行数对齐的计算结果数组。
+        ctx: PanelContext 实例。
+        symbols: 股票代码列表。
+        start_date: 起始日期过滤。
+        name: 因子名称（仅用于 Series name）。
+        **kwargs: count 等参数。
+
+    Returns:
+        DataFrame，index 为日期，columns 为 symbol。
+    """
+    daily = ctx.daily
+    dates = pd.to_datetime(daily["date"])
+    syms = daily["symbol"].to_numpy()
+
+    out: dict[str, pd.Series] = {}
+    for sym in symbols:
+        mask = syms == sym
+        if mask.any():
+            out[sym] = pd.Series(
+                np.asarray(result_vec)[mask],
+                index=dates[mask],
+                name=name,
+            )
+        else:
+            out[sym] = pd.Series(dtype=float)
+
+    frame = pd.DataFrame(out)
+
+    _start = start_date or (ctx.start_date if hasattr(ctx, "start_date") else None)
+    if _start and not frame.empty:
+        frame = frame.loc[frame.index >= pd.Timestamp(_start)]
+
+    _count = kwargs.get("count") or (ctx.count if hasattr(ctx, "count") else None)
+    if _count and not frame.empty:
+        frame = frame.tail(int(_count))
+
+    return frame
