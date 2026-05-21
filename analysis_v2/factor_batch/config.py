@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 
 def classify_factors(
     factor_names: list[str],
-) -> tuple[list[str], dict[str, list[str]]]:
+) -> dict[str, list[str]]:
     """一次分类，复用全程。
 
     Parameters
@@ -22,19 +22,12 @@ def classify_factors(
 
     Returns
     -------
-    batch_factors : list[str]
-        路径 A 因子列表（走向量化 batch）。
-    file_groups : dict[str, list[str]]
-        路径 B {文件组名: [因子名]}。
-
-    Notes
-    -----
-    使用 is_vectorizable_factor() 自动判定路径 A，使用
-    get_file_group_for_category() 自动映射文件组。
+    dict[str, list[str]]
+        {文件组名: [因子名]}。所有因子都按文件组归类，
+        不再区分 batch/individual 路径。
     """
     from ..factors import FactorRegistry
 
-    batch: list[str] = []
     groups: dict[str, list[str]] = {}
     unknown_cats: set[str] = set()
 
@@ -43,17 +36,19 @@ def classify_factors(
             f = FactorRegistry.get(name)
         except ValueError:
             continue
+
+        # 横截面变换因子由 _phase_cross_sectional 处理，跳过常规计算路径
+        if getattr(f, "cross_sectional", False):
+            continue
+
         cat = f.category
         if not cat:
             continue
 
-        if is_vectorizable_factor(name):
-            batch.append(name)
-        else:
-            fg = get_file_group_for_category(cat)
-            groups.setdefault(fg, []).append(name)
-            if cat not in _LEGACY_MAP:
-                unknown_cats.add(cat)
+        fg = get_file_group_for_category(cat)
+        groups.setdefault(fg, []).append(name)
+        if cat not in _LEGACY_MAP:
+            unknown_cats.add(cat)
 
     other_factors = groups.get("other", [])
     if unknown_cats and len(other_factors) > 5:
@@ -63,7 +58,7 @@ def classify_factors(
             len(other_factors),
         )
 
-    return batch, groups
+    return groups
 
 
 # ── 默认值 ──
@@ -101,6 +96,25 @@ DEFAULT_BACKGROUND: bool = False
 
 # ── 自动检测 ──
 
+# 路径 A: 可向量化的 category（batch 批量计算）
+BATCH_CATEGORIES: set[str] = {
+    "technical",
+    "momentum",
+    "volatility",
+    "return_derived",
+    "talib",
+    "gs_quant",
+}
+
+# 自动回填: 慢变因子分类（季报/年报驱动）
+BACKFILL_CATEGORIES: set[str] = {
+    "financial",
+    "quality",
+    "growth",
+    "guosheng",
+    "barra",
+}
+
 _LEGACY_MAP: dict[str, str] = {
     "quality": "financial",
     "growth": "financial",
@@ -128,28 +142,15 @@ _LEGACY_MAP: dict[str, str] = {
 def is_vectorizable_factor(factor_name: str) -> bool:
     """自动判定因子是否可向量化（替代 BATCH_CATEGORIES）。
 
-    规则（满足任一即可）：
-    1. 因子有 batch_input_map() 声明且包含 OHLCV 输入
-    2. 因子在向量引擎组的产出列表中
+    规则：根据因子的 category 判定。
     """
     from ..factors import FactorRegistry
-    from ..factors.base import Factor
 
     try:
         fac = FactorRegistry.get(factor_name)
     except (ValueError, KeyError):
-        from .batch_engine import _engine_managed_factor_names
-
-        return factor_name in _engine_managed_factor_names()
-
-    if isinstance(fac, Factor):
-        input_map = fac.batch_input_map()
-        if input_map and any(src == "ohlcv" for src, _, _ in input_map.values()):
-            return True
-
-    from .batch_engine import _engine_managed_factor_names
-
-    return factor_name in _engine_managed_factor_names()
+        return False
+    return fac.category in BATCH_CATEGORIES
 
 
 def get_file_group_for_category(category: str) -> str:
@@ -163,19 +164,12 @@ def get_file_group_for_category(category: str) -> str:
 def needs_backfill(factor_name: str) -> bool:
     """自动判定因子是否需要慢因子回填（替代 BACKFILL_CATEGORIES）。
 
-    规则：因子声明了 financial 或 valuation 输入 → 需要回填。
+    规则：根据因子的 category 判定。
     """
     from ..factors import FactorRegistry
-    from ..factors.base import Factor
 
     try:
         fac = FactorRegistry.get(factor_name)
     except (ValueError, KeyError):
         return False
-    if not isinstance(fac, Factor):
-        return False
-    input_map = fac.batch_input_map()
-    if not input_map:
-        return False
-    slow_sources = {"financial", "valuation", "market"}
-    return any(src in slow_sources for src, _, _ in input_map.values())
+    return fac.category in BACKFILL_CATEGORIES

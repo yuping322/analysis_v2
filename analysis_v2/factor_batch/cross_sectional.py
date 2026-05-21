@@ -1,18 +1,12 @@
-"""横截面变换阶段
-
-在单股因子计算完成后，对指定因子做全市场横截面变换：
-- rank: 百分位排名
-- zscore: 截面标准化
-- ols_residual: 截面回归残差
-- ff3: Fama-French 三因子回归（ivol / ivr）
+"""横截面变换纯函数与注册表
 
 所有变换函数都是纯函数：接收 (date, symbols, data_source) 返回 {col: Series}。
+被 factors/cross_sectional.py 引用注册为 CrossSectionalFactor。
 """
 
 from __future__ import annotations
 
 import logging
-import os
 from collections.abc import Callable
 
 import numpy as np
@@ -35,7 +29,10 @@ _EPS = 1e-10
 
 def _cs_rank(values: np.ndarray) -> np.ndarray:
     """百分位排名（1 - ascending rank）。"""
-    n_valid = float((~np.isnan(values)).sum())
+    mask = ~np.isnan(values)
+    n_valid = float(mask.sum())
+    if n_valid == 0:
+        return np.full_like(values, np.nan)
     return 1.0 - stats.rankdata(values, nan_policy="omit") / n_valid
 
 
@@ -132,9 +129,7 @@ def transform_value_residual(
                 bal = data_source.get_financial(
                     sym, table="balance", period="quarterly"
                 )
-                inc = data_source.get_financial(
-                    sym, table="income", period="quarterly"
-                )
+                inc = data_source.get_financial(sym, table="income", period="quarterly")
                 ta = _col(bal, ["total_assets"])
                 tl = _col(bal, ["total_liabilities"])
                 np_ = _col(inc, ["net_profit", "净利润"])
@@ -339,152 +334,3 @@ CROSS_SECTIONAL_REGISTRY: dict[str, dict] = {
 # ─────────────────────────────────────────────────────────────────
 # 入口
 # ─────────────────────────────────────────────────────────────────
-
-
-def run_cross_sectional_phase(
-    dates: list[str],
-    symbols: list[str],
-    output_dir: str,
-    result=None,  # noqa: ARG001
-) -> None:
-    """横截面变换阶段入口。
-
-    对每个日期，加载已有 parquet，检查依赖，运行变换，写回结果。
-    """
-    from analysis_v2.data.abstract_data_source import DataSourceContext  # noqa: PLC0415
-
-    data_source = DataSourceContext.get_data_source()
-
-    if len(symbols) < _MIN_STOCKS:
-        logger.warning(
-            "Cross-sectional phase skipped: only %d symbols (< %d)",
-            len(symbols),
-            _MIN_STOCKS,
-        )
-        return
-
-    transformed_count = 0
-
-    for date in dates:
-        year = date[:4]
-        date_dir = os.path.join(output_dir, year, date)
-        if not os.path.isdir(date_dir):
-            continue
-
-        # 加载当天所有 parquet 文件
-        import glob as _glob
-
-        df_parts = []
-        for parquet_file in sorted(_glob.glob(os.path.join(date_dir, "*.parquet"))):
-            try:
-                part = pd.read_parquet(parquet_file)
-                if not part.empty:
-                    df_parts.append(part)
-            except Exception:
-                logger.debug("Failed to read %s, skipping", parquet_file)
-                continue
-
-        if not df_parts:
-            continue
-
-        # 合并所有文件
-        daily = df_parts[0]
-        for part in df_parts[1:]:
-            part_cols = [c for c in part.columns if c not in daily.columns]
-            if "date" not in part.columns and "symbol" not in part.columns:
-                continue
-            cols_to_merge = ["date", "symbol"] + part_cols
-            daily = daily.merge(
-                part[cols_to_merge], on=["date", "symbol"], how="outer"
-            )
-
-        # 构建列数据字典
-        df_columns: dict[str, np.ndarray] = {}
-        for col in daily.columns:
-            if col not in ("date", "symbol"):
-                df_columns[col] = daily[col].values
-
-        # 获取 symbol 顺序
-        date_symbols = list(daily["symbol"].values)
-
-        # 执行变换（每组 transform_fn 只执行一次）
-        seen_fns: set[int] = set()
-        new_columns: dict[str, pd.Series] = {}
-
-        for col_name, entry in CROSS_SECTIONAL_REGISTRY.items():
-            fn_id = id(entry["transform_fn"])
-            if fn_id in seen_fns:
-                continue
-            seen_fns.add(fn_id)
-
-            # 检查依赖
-            deps = entry.get("depends_on", [])
-            if deps and not all(d in df_columns for d in deps):
-                logger.debug(
-                    "[%s] Skip %s: missing deps %s",
-                    date,
-                    col_name,
-                    [d for d in deps if d not in df_columns],
-                )
-                continue
-
-            try:
-                fn = entry["transform_fn"]
-                # 传递额外关键字（对于需要 data_source 的函数）
-                result_cols = fn(
-                    date, date_symbols, df_columns, data_source=data_source
-                )
-                new_columns.update(result_cols)
-            except Exception:
-                logger.exception("[%s] Transform %s failed", date, col_name)
-
-        if not new_columns:
-            continue
-
-        # 写入结果到 factors_cross_sectional.parquet
-        _write_cross_sectional(date, date_dir, new_columns, date_symbols)
-        transformed_count += len(new_columns)
-
-    if transformed_count:
-        logger.info(
-            "Cross-sectional phase: %d columns transformed across %d dates",
-            transformed_count,
-            len(dates),
-        )
-    else:
-        logger.info("Cross-sectional phase: no transforms applied")
-
-
-def _write_cross_sectional(
-    date: str,
-    date_dir: str,
-    new_columns: dict[str, pd.Series],
-    symbols: list[str],
-) -> None:
-    """将横截面结果写入 factors_cross_sectional.parquet。"""
-    file_path = os.path.join(date_dir, "factors_cross_sectional.parquet")
-
-    df_new = pd.DataFrame({"date": date, "symbol": symbols})
-    for col_name, series in new_columns.items():
-        df_new[col_name] = series.values
-
-    if os.path.exists(file_path):
-        try:
-            existing = pd.read_parquet(file_path)
-            existing["date"] = existing["date"].astype(str)
-            df_new["date"] = df_new["date"].astype(str)
-            merged = existing.merge(
-                df_new, on=["date", "symbol"], how="outer", suffixes=("", "_cs")
-            )
-            # 新列值优先（_cs 覆盖旧值）
-            for col_name in new_columns:
-                cs_col = col_name + "_cs"
-                if cs_col in merged.columns:
-                    merged[col_name] = merged[cs_col].fillna(merged[col_name])
-                    merged = merged.drop(columns=[cs_col])
-            merged.to_parquet(file_path, index=False)
-            return
-        except Exception:  # noqa: BLE001, S110
-            pass
-
-    df_new.to_parquet(file_path, index=False)

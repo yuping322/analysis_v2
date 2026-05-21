@@ -7,20 +7,18 @@ from __future__ import annotations
 import ast
 import logging
 import os
-import re
 import threading
 import time
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import Any, Callable
-from unittest.mock import MagicMock
+from typing import Any
 
-import numpy as np
 import pandas as pd
 
+from analysis_v2.data._error import API_EXCEPTIONS
+
 from ..core.config import DEFAULT_COUNT
-from ..indicators import talib_wrapper
-from analysis_v2.data._error import API_EXCEPTIONS, _MUST_RERAISE
 from .expression.evaluator import build_context, evaluate_expression
 
 logger = logging.getLogger(__name__)
@@ -65,6 +63,16 @@ class FactorBase(ABC):
 
     # 统一错误处理策略: "strict" 严格模式, "tolerant" 容错模式(默认)
     error_policy: str = "strict"
+
+    # ── 管道编排元数据 ──
+    # 计算相位：数字越小越先执行。0=基础因子, 1=截面衍生, 2=截面变换
+    phase: int = 0
+    # 是否需要跨日期回填（季报/年报驱动型因子在写入时做 ffill+bfill）
+    needs_backfill: bool = False
+    # 是否为截面因子（compute_batch 内需读取全市场截面数据）
+    cross_sectional: bool = False
+    # 截面因子依赖的输入列名列表
+    depends_on: list[str] | None = None
 
     @abstractmethod
     def compute(
@@ -140,14 +148,16 @@ class FactorBase(ABC):
                 return sym, pd.Series(dtype=float), e
 
         if not serial and len(symbols) > 8:
-            try:
-                self.data_source.get_stock_daily(
-                    symbols,
-                    end_date=end_date,
-                    count=kwargs.get("count"),
-                )
-            except (TypeError, ValueError):
-                pass
+            ds = self.data_source
+            if ds is not None:
+                try:
+                    ds.get_stock_daily(
+                        symbols,
+                        end_date=end_date,
+                        count=kwargs.get("count"),
+                    )
+                except (TypeError, ValueError):
+                    pass
 
         # 数据量预检：min_data_count > 0 时快速检查缓存，跳过数据不足的 symbol
         min_count = self.min_data_count
@@ -461,6 +471,94 @@ class ExpressionFactor(FactorBase):
 ExpressionFactor.register_default_funcs()
 
 
+class CrossSectionalFactor(FactorBase):
+    """横截面变换因子 — 依赖全市场截面数据。
+
+    这种因子不按个股独立 compute，而是读取已有因子列的截面值，
+    做截面运算（rank / zscore / OLS 残差 / FF3 回归）后输出新列。
+
+    子类需设置:
+    - cs_transform: 变换函数 (date, symbols, df_columns, data_source)
+    - depends_on: 依赖的因子列名列表
+    """
+
+    name: str = ""
+    category: str = "guosheng"
+    cross_sectional: bool = True
+    phase: int = 2
+    description: str = ""
+
+    # 变换函数签名: (date, symbols, df_columns, data_source=None) -> {col: Series}
+    cs_transform = None
+    depends_on: list[str] | None = None
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        """通过 factor_store 读取依赖列，应用截面变换。
+
+        从 output_dir 加载当天所有因子 parquet，合并后做截面变换。
+        此方法由 _phase_cross_sectional 调用（或直接通过 FactorRegistry）。
+        """
+        import glob as _glob
+        import os as _os
+
+        output_dir = kwargs.get("output_dir")
+        if output_dir is None:
+            return pd.DataFrame()
+        ds = self.data_source
+
+        date_str = end_date or start_date
+        date_dir = _os.path.join(output_dir, date_str[:4], date_str)
+        if not _os.path.isdir(date_dir):
+            return pd.DataFrame()
+
+        df_parts: list[pd.DataFrame] = []
+        for f in sorted(_glob.glob(_os.path.join(date_dir, "*.parquet"))):
+            try:
+                part = pd.read_parquet(f)
+                if not part.empty:
+                    df_parts.append(part)
+            except Exception:
+                continue
+        if not df_parts:
+            return pd.DataFrame()
+
+        daily = df_parts[0]
+        for part in df_parts[1:]:
+            cols = [c for c in part.columns if c not in daily.columns]
+            if "date" in part.columns and "symbol" in part.columns:
+                daily = daily.merge(
+                    part[["date", "symbol"] + cols],
+                    on=["date", "symbol"],
+                    how="outer",
+                )
+
+        df_columns = {
+            c: daily[c].values for c in daily.columns if c not in ("date", "symbol")
+        }
+        date_symbols = list(daily["symbol"].values)
+
+        if self.cs_transform is None:
+            return pd.DataFrame()
+        result_cols = self.cs_transform(
+            date_str, date_symbols, df_columns, data_source=ds
+        )
+        if not result_cols:
+            return pd.DataFrame()
+
+        result = pd.DataFrame({"date": date_str, "symbol": date_symbols})
+        for col_name, series in result_cols.items():
+            result[col_name] = series.values
+        result = result[result["symbol"].isin(symbols)]
+        return result
+
+
 class FactorRegistry:
     """
     因子注册表（线程安全）
@@ -489,6 +587,7 @@ class FactorRegistry:
     __factors: dict[str, FactorBase] = {}
     __aliases: dict[str, str] = {}
     _lock = threading.RLock()
+    _lazy_loader: Callable[[str], bool] | None = None
 
     @classmethod
     def register(
@@ -682,6 +781,15 @@ class FactorRegistry:
         ExpressionFactor.register_func(name, func)
 
     @classmethod
+    def set_lazy_loader(cls, loader: Callable[[str], bool]) -> None:
+        """设置惰性加载回调。
+
+        FactorRegistry.get() 在因子不存在时会调用此回调尝试加载更多模块。
+        回调接收因子名（小写），返回 True 表示有新的模块被加载（应重试查找）。
+        """
+        cls._lazy_loader = loader
+
+    @classmethod
     def get(cls, name: str) -> FactorBase:
         """
         获取因子
@@ -695,13 +803,17 @@ class FactorRegistry:
         Raises:
             ValueError: 如果因子不存在
         """
-        with cls._lock:
-            name_lower = name.lower()
-            name = cls.__aliases.get(name_lower, name_lower)
-            factor = cls.__factors.get(name)
-            if factor is None:
-                raise ValueError(f"Unknown factor: {name}")
-            return factor
+        name_lower = name.lower()
+        while True:
+            with cls._lock:
+                canonical = cls.__aliases.get(name_lower, name_lower)
+                factor = cls.__factors.get(canonical)
+            if factor is not None:
+                return factor
+            if cls._lazy_loader is not None and cls._lazy_loader(name_lower):
+                continue
+            break
+        raise ValueError(f"Unknown factor: {name}")
 
     @classmethod
     def compute_batch(
@@ -808,18 +920,23 @@ class FactorRegistry:
 
         _main_ds = DataSourceContext.get_data_source()
 
-        # 构建共享 PanelContext：取所有因子的 max(min_history) 保证数据覆盖
+        # 注册共享 PanelContext builder（延迟构建，首个因子触发时才加载数据）
         max_min_history = 0
         for name in names:
             factor = cls.get(name)
             if factor is not None:
                 max_min_history = max(max_min_history, factor.min_history)
-        shared_ctx = cls._build_shared_panel_ctx(
-            symbols,
-            start_date,
-            end_date,
-            max_min_history,
-            count=kwargs.get("count"),
+
+        from ._panel_ctx import clear_batch_ctx, set_batch_ctx_builder
+
+        set_batch_ctx_builder(
+            lambda: cls._build_shared_panel_ctx(
+                symbols,
+                start_date,
+                end_date,
+                max_min_history,
+                count=kwargs.get("count"),
+            )
         )
 
         def _comp(name):
@@ -838,7 +955,6 @@ class FactorRegistry:
                     symbols,
                     end_date=end_date,
                     start_date=start_date,
-                    _ctx=shared_ctx,
                     **kwargs_,
                 )
                 elapsed = time.perf_counter() - t0
@@ -861,28 +977,37 @@ class FactorRegistry:
                             {"factor": name, "symbol": "ALL", "error": str(e)}
                         )
 
-        n = len(names)
-        if n <= 4:
-            for name in names:
-                _comp(name)
-        else:
-            from concurrent.futures import ThreadPoolExecutor, as_completed
+        try:
+            n = len(names)
+            if n <= 4:
+                for name in names:
+                    _comp(name)
+            else:
+                from concurrent.futures import ThreadPoolExecutor, as_completed
 
-            nw = min(n, 4, os.cpu_count() or 8)
-            with ThreadPoolExecutor(max_workers=nw) as ex:
-                fs = [ex.submit(_comp, name) for name in names]
-                for f in as_completed(fs):
-                    f.result()
+                nw = min(n, 4, os.cpu_count() or 8)
+                with ThreadPoolExecutor(max_workers=nw) as ex:
+                    fs = [ex.submit(_comp, name) for name in names]
+                    for f in as_completed(fs):
+                        f.result()
 
-        if _timings:
-            _timings.sort(key=lambda x: x[1], reverse=True)
-            total = sum(t for _, t in _timings)
-            detail = ", ".join(f"{n}={t:.1f}s" for n, t in _timings)
-            logger.info("  factor timings [total=%.1fs]: %s", total, detail)
+            if _timings:
+                _timings.sort(key=lambda x: x[1], reverse=True)
+                total = sum(t for _, t in _timings)
+                detail = ", ".join(f"{n}={t:.1f}s" for n, t in _timings)
+                logger.info("  factor timings [total=%.1fs]: %s", total, detail)
 
-        if collect_errors:
-            return {"results": results, "errors": errors}
-        return results
+            if collect_errors:
+                return {"results": results, "errors": errors}
+            return results
+        finally:
+            clear_batch_ctx()
+
+    @classmethod
+    def _ensure_loaded(cls) -> None:
+        """触发惰性加载，确保所有因子模块已导入。"""
+        if not cls.__factors and cls._lazy_loader is not None:
+            cls._lazy_loader("")
 
     @classmethod
     def list_factors(cls, category: str | None = None) -> list[str]:
@@ -895,6 +1020,7 @@ class FactorRegistry:
         Returns:
             因子名称列表
         """
+        cls._ensure_loaded()
         with cls._lock:
             factors = list(cls.__factors.keys())
             if category:
@@ -904,6 +1030,7 @@ class FactorRegistry:
     @classmethod
     def list_categories(cls) -> list[str]:
         """列出所有类别"""
+        cls._ensure_loaded()
         with cls._lock:
             categories = set()
             for factor in cls.__factors.values():

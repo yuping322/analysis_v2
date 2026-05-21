@@ -29,10 +29,20 @@ import pandas as pd
 
 from ..factor_batch._group_rolling import (
     pct_change as _rpct,
+)
+from ..factor_batch._group_rolling import (
     rolling_ewm_alpha as _rewm,
+)
+from ..factor_batch._group_rolling import (
     rolling_max as _rmax,
+)
+from ..factor_batch._group_rolling import (
     rolling_mean as _rm,
+)
+from ..factor_batch._group_rolling import (
     rolling_min as _rmin,
+)
+from ..factor_batch._group_rolling import (
     shift as _rshift,
 )
 
@@ -205,3 +215,44 @@ class PanelContext:
             return np.maximum(np.maximum(hml, hmc), lmc)
 
         return self._lazy("tr", _compute)
+
+
+class LazyPanelCtx:
+    """延迟构建 PanelContext，首次访问属性时才触发数据加载。"""
+
+    def __init__(self, builder):
+        self._builder = builder
+        self._ctx: PanelContext | None = None
+        self._lock = threading.Lock()
+
+    def _ensure(self) -> PanelContext:
+        if self._ctx is None:
+            with self._lock:
+                if self._ctx is None:
+                    self._ctx = self._builder()
+        return self._ctx
+
+    def __getattr__(self, name):
+        return getattr(self._ensure(), name)
+
+
+# ---- 批次共享 context registry ----
+
+_batch_ctx: LazyPanelCtx | None = None
+
+
+def set_batch_ctx_builder(builder):
+    """注册一个 builder，供 get_or_create_ctx 在批次计算中复用。"""
+    global _batch_ctx
+    _batch_ctx = LazyPanelCtx(builder)
+
+
+def get_batch_ctx():
+    """返回当前批次的共享 LazyPanelCtx，无批次时返回 None。"""
+    return _batch_ctx
+
+
+def clear_batch_ctx():
+    """清除批次 context，通常在 compute_factors_batch 结束时调用。"""
+    global _batch_ctx
+    _batch_ctx = None

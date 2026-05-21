@@ -1135,9 +1135,12 @@ def compute_volume_price_factors(
 
     # OHLCV raw fields (for expression factors / commercial alignment)
     result["close"] = close
-    result["open"] = daily["open"].values
-    result["high"] = daily["high"].values
-    result["low"] = daily["low"].values
+    if "open" in daily.columns:
+        result["open"] = daily["open"].values
+    if "high" in daily.columns:
+        result["high"] = daily["high"].values
+    if "low" in daily.columns:
+        result["low"] = daily["low"].values
     if "volume" in daily.columns:
         result["volume"] = daily["volume"].values
     if "amount" in daily.columns:
@@ -1318,8 +1321,8 @@ def compute_stat_factors(
     try:
         momentum_val = _rewm(lagged_ret, gl, hl_alpha, 1)
         result["momentum"] = momentum_val
-    except API_EXCEPTIONS:
-        pass
+    except API_EXCEPTIONS as e:
+        logger.debug("compute_stat_factors: momentum failed: %s", e)
 
     # Cumulative Range: mean((H-L)/prev_close, 120)
     prev_close = _rshift(close, gl, 1)
@@ -2267,6 +2270,77 @@ def compute_talib_factors(
             result["talib_MACDFIX_hist"] = a_fh
 
     return _prune_engine_columns(result, only_columns)
+
+
+def compute_batch_factors(
+    daily: pd.DataFrame,
+    requested: list[str],
+) -> tuple[pd.DataFrame, list[str]]:
+    """批量计算因子列，按组函数分组调用。
+
+    Parameters
+    ----------
+    daily : pd.DataFrame
+        OHLCV 数据，包含 date, symbol, open, high, low, close, volume 等列。
+    requested : list[str]
+        请求的因子列名。支持别名（如 MA5 → ma_5）。
+
+    Returns
+    -------
+    result : pd.DataFrame
+        包含 [date, symbol] + 请求的因子列。
+    errors : list[str]
+        计算过程中的错误信息。
+    """
+    alias_map: dict[str, str] = {}
+    normalized: list[str] = []
+
+    def _key_match(name: str) -> str | None:
+        if name in _COLUMN_REGISTRY:
+            return name
+        name_lower = name.lower().replace("_", "")
+        for key in _COLUMN_REGISTRY:
+            if key == name:
+                return key
+            if key.lower().replace("_", "") == name_lower:
+                return key
+        return None
+
+    for name in requested:
+        match = _key_match(name)
+        if match is not None:
+            if match != name:
+                alias_map[name] = match
+            normalized.append(match)
+
+    if not normalized:
+        return daily[["date", "symbol"]].copy(), []
+
+    groups: dict[str, list[str]] = {}
+    for name in normalized:
+        fn = _COLUMN_REGISTRY[name]
+        fn_name = fn.__name__
+        groups.setdefault(fn_name, []).append(name)
+
+    base_cols = ["date", "symbol"]
+    result = daily[base_cols].copy()
+    errors: list[str] = []
+
+    for fn_name, cols in groups.items():
+        try:
+            fn = _COLUMN_REGISTRY[cols[0]]
+            group_result = fn(daily, only_columns=set(cols))
+            for col in cols:
+                if col in group_result.columns:
+                    result[col] = group_result[col]
+        except Exception as e:
+            errors.append(f"{fn_name}: {e}")
+
+    for alias, target in alias_map.items():
+        if target in result.columns:
+            result[alias] = result[target]
+
+    return result, errors
 
 
 # ═══════════════════════════════════════════════════════════════

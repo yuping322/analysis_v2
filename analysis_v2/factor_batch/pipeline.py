@@ -3,8 +3,8 @@
 提供 run() 作为统一入口。按业务逻辑分三个阶段：
 
 - Stage 1: 数据准备 (_prepare_data) — 校验、交易日解析、因子分类、损坏探测
-- Stage 2: 因子计算 (_compute_all_factors) — 慢因子先行 → 回填 → 快因子 → raw →
-  表达式 → size → 后处理
+- Stage 2: 因子计算 (_compute_all_factors) — Phase 0 (file_groups) →
+   raw → cross → post
 - Stage 3: 写入 (_write_output) — 归一化、去重、写盘、NaN 检测
 """
 
@@ -216,80 +216,50 @@ def _get_slow_file_groups() -> set[str]:
 
 
 def _compute_all_factors(ctx: _PipelineCtx, result: BatchResult) -> None:
-    """Stage 2: 慢因子先行 → 回填 → 快因子 → raw → 表达式 → size → 后处理。
+    """Stage 2: 因子计算（按 phase 编排）。
 
-    关键顺序：
-    - 慢变因子（financial/quality/growth 等）先算并立即跨日期回填，
-      使表达式因子计算时已有完整的季报值。
-    - 后处理（winsorize/demean）在归一化之前执行。
+    Phase | 内容
+    ------|------
+    0     | file_groups 因子（慢组写入时自动 bfill，消除独立回填）
+    raw   | raw_ 列展开
+    cross | 横截面变换（rank/zscore/FF3，注：size 衍生因子已注册为 FactorBase）
+    post  | winsorize/demean（归一化之前）
     """
     slow_groups = _get_slow_file_groups()
 
-    # 分离慢/快文件组
-    slow_fg = {k: v for k, v in ctx.file_groups.items() if k in slow_groups}
-    fast_fg = {k: v for k, v in ctx.file_groups.items() if k not in slow_groups}
-
-    # ── 2a-c: 文件组因子（慢先行 → 回填 → 快）──
+    # ── Phase 0: file_groups 因子（慢组 bfill 合并在写入步骤）──
     t2 = time.time()
-    if slow_fg:
-        logger.info(
-            "Stage 2a: computing slow factors (%d groups: %s)",
-            len(slow_fg),
-            ", ".join(sorted(slow_fg)),
-        )
-        _phase2_individual(
-            ctx.config, slow_fg, ctx.dates, result, ctx.output_dir, ctx.processed_dates
-        )
-
-    if slow_fg:
-        logger.info("Stage 2b: backfilling slow factors across dates")
-        _phase6_backfill(ctx.dates, ctx.output_dir)
-
-    if fast_fg:
-        logger.info(
-            "Stage 2c: computing remaining factors (%d groups: %s)",
-            len(fast_fg),
-            ", ".join(sorted(fast_fg)),
-        )
-        _phase2_individual(
-            ctx.config, fast_fg, ctx.dates, result, ctx.output_dir, ctx.processed_dates
-        )
-
+    _phase2_individual(
+        ctx.config, ctx.file_groups, ctx.dates, result,
+        ctx.output_dir, ctx.processed_dates, slow_groups=slow_groups,
+    )
     phase2_elapsed = time.time() - t2
     result.phase_timings["stage2_file_groups"] = phase2_elapsed
-    logger.info("Stage 2a-c done: %.1fs", phase2_elapsed)
+    logger.info("Phase 0 file groups done: %.1fs", phase2_elapsed)
     gc.collect()
 
-    # ── 2d-e: raw 展开 + 表达式因子 ──
+    # ── Phase raw: raw_ 数据展开 ──
     t3 = time.time()
-    _phase3_raw_and_expr(ctx.config, ctx.dates, result, ctx.output_dir)
+    _phase_raw(ctx.config, ctx.dates, result, ctx.output_dir)
     phase3_elapsed = time.time() - t3
-    result.phase_timings["stage2_raw_expr"] = phase3_elapsed
-    logger.info("Stage 2d-e done: %.1fs", phase3_elapsed)
+    result.phase_timings["stage2_raw"] = phase3_elapsed
+    logger.info("Phase raw done: %.1fs", phase3_elapsed)
     gc.collect()
 
-    # ── 2f: size 衍生因子 ──
-    t3b = time.time()
-    _compute_size_derived_factors(ctx.config, ctx.dates, result, ctx.output_dir)
-    phase3b_elapsed = time.time() - t3b
-    result.phase_timings["stage2_size"] = phase3b_elapsed
-    logger.info("Stage 2f done: %.1fs", phase3b_elapsed)
-    gc.collect()
-
-    # ── 2f.2: 横截面变换 ──
+    # ── Phase cross: 横截面变换（通过 CrossSectionalFactor 注册表发现）──
     t_cs = time.time()
     _phase_cross_sectional(ctx.config, ctx.dates, result, ctx.output_dir)
     cs_elapsed = time.time() - t_cs
     result.phase_timings["stage2_cross_sectional"] = cs_elapsed
-    logger.info("Stage 2f.2 done: %.1fs", cs_elapsed)
+    logger.info("Phase cross done: %.1fs", cs_elapsed)
 
-    # ── 2g: 后处理（winsorize/demean）— 归一化之前 ──
+    # ── Phase post: 后处理（winsorize/demean）— 归一化之前 ──
     t5 = time.time()
     if ctx.config.postprocess:
         _apply_postprocess(ctx.config, ctx.dates, ctx.output_dir)
     phase5_elapsed = time.time() - t5
     result.phase_timings["stage2_postprocess"] = phase5_elapsed
-    logger.info("Stage 2g done: %.1fs", phase5_elapsed)
+    logger.info("Phase post done: %.1fs", phase5_elapsed)
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -466,22 +436,42 @@ def _phase2_individual(
     result: BatchResult,
     output_dir: str,
     processed_dates: set[str],
+    slow_groups: set[str] | None = None,
 ) -> None:
     """路径 B：每个文件组一次性多日批量计算，然后按日期切片写入。
 
     compute_batch 内部已处理日期区间（start_date/end_date）和 count 估算。
     pipeline 层只需传日期区间，不再逐日期循环。
-    """
 
+    Parameters
+    ----------
+    slow_groups : set[str] | None
+        需要回填的文件组集合。慢因子写入时做 ffill+bfill（消除独立回填阶段）。
+    """
+    if slow_groups is None:
+        slow_groups = set()
+
+    # 按 慢组优先 排序（慢组无依赖关系，仅为保持行为稳定）
+    ordered_fg: dict[str, list[str]] = {}
+    for fg_name in sorted(slow_groups):
+        if fg_name in file_groups:
+            ordered_fg[fg_name] = file_groups[fg_name]
     for fg_name, fg_factors in file_groups.items():
+        if fg_name not in slow_groups:
+            ordered_fg[fg_name] = fg_factors
+
+    for fg_name, fg_factors in ordered_fg.items():
         logger.info(
-            "Phase 2: computing file group '%s' (%d factors, %d dates, %d workers)",
+            "Phase 2: computing file group '%s' (%d factors, %d dates, %d workers)%s",
             fg_name,
             len(fg_factors),
             len(dates),
             config.workers,
+            " [backfill]" if fg_name in slow_groups else "",
         )
         fg_start = time.time()
+
+        is_slow = fg_name in slow_groups
 
         if config.isolate:
             fg_ok, fg_fail = _phase2_isolated(
@@ -493,6 +483,9 @@ def _phase2_individual(
                 output_dir,
                 processed_dates,
             )
+            if is_slow:
+                from .backfill import _ffill_bfill_file_group
+                _ffill_bfill_file_group(dates, output_dir, fg_name)
         else:
             fg_ok, fg_fail = _phase2_multi_date(
                 config,
@@ -502,6 +495,7 @@ def _phase2_individual(
                 result,
                 output_dir,
                 processed_dates,
+                backfill=is_slow,
             )
 
         elapsed = time.time() - fg_start
@@ -524,6 +518,7 @@ def _phase2_multi_date(
     result: BatchResult,
     output_dir: str,
     processed_dates: set[str],
+    backfill: bool = False,
 ) -> tuple[int, int]:
     """正常模式：一次 compute_factors_batch 覆盖全日期区间，然后切片写入。"""
     from ..factors import FactorRegistry
@@ -535,10 +530,12 @@ def _phase2_multi_date(
         end_date=dates[-1],
     )
 
-    # 多日面板统一 ffill
     for name, panel in res.items():
         if panel is not None and not panel.empty:
-            res[name] = panel.ffill()
+            if backfill:
+                res[name] = panel.ffill().bfill()
+            else:
+                res[name] = panel.ffill()
 
     ok, fail = _write_multi_date_slices(
         res,
@@ -727,11 +724,11 @@ def _write_multi_date_slices(
 def _is_backfill_category(factor_name: str) -> bool:
     """判断因子是否属于慢变回填分类（季报/年报驱动型）。"""
     from ..factors import FactorRegistry
-    from .config import BACKFILL_CATEGORIES
+    from .backfill import _BACKFILL_CATEGORIES
 
     try:
         cat = FactorRegistry.get(factor_name).category
-        return cat in BACKFILL_CATEGORIES
+        return cat in _BACKFILL_CATEGORIES
     except (ValueError, KeyError):
         return False
 
@@ -787,9 +784,9 @@ def _extract_date_from_panels(
     date_str: str,
     symbols: list[str],
 ) -> pd.DataFrame:
-    """从已 ffill 的多日面板提取单日期，merge 为长格式 DataFrame。
+    """从已 ffill/bfill 的多日面板提取单日期，merge 为长格式 DataFrame。
 
-    输入: {factor_name: DataFrame(index=Date, columns=Symbols)} (已 ffill)
+    输入: {factor_name: DataFrame(index=Date, columns=Symbols)} (已 ffill/bfill)
     输出: DataFrame(date, symbol, factor1, factor2, ...)
     """
     frames: list[pd.DataFrame] = []
@@ -799,8 +796,6 @@ def _extract_date_from_panels(
         idx_str = panel.index.astype(str)
         if date_str in idx_str.values:
             row = panel.loc[idx_str == date_str]
-        elif _is_backfill_category(factor_name):
-            row = pd.DataFrame(index=[date_str], columns=panel.columns)
         else:
             row = panel.iloc[-1:]
         long_df = row.stack().reset_index()
@@ -826,32 +821,23 @@ def _extract_date_from_panels(
 # ═══════════════════════════════════════════════════════════════
 
 
-def _phase3_raw_and_expr(
+def _phase_raw(
     config: BatchConfig,
     dates: list[str],
     result: BatchResult,
     output_dir: str,
 ) -> None:
-    """Phase 3: 解析因子依赖 → 展开 raw_ 列 → 求值表达式因子。
+    """Phase raw: 展开 raw_ 列。
 
-    如今还没有 FactorRegistry 的运行时依赖图，做简化实现：
-    对于每个日期，调用 raw_formatter 展开 raw_ 列，再在已有因子 df 上求值表达式因子。
+    对每个日期调用 raw_formatter 展开结构化数据行情/估值/财务等列。
     """
     try:
         from .raw_formatter import batch_format_raw_data
     except ImportError:
-        logger.debug("raw_formatter not available, skipping Phase 3")
-        return
-
-    # 收集所有日期需计算的表达式因子
-    exprs = _get_expr_factors(config)
-    if not exprs:
-        logger.info("Phase 3: no expression factors, skipped")
+        logger.debug("raw_formatter not available, skipping Phase raw")
         return
 
     # ── 初始化 SessionDataSource 加速 raw_ 数据读取 ──
-    # raw_ 展开需要逐 symbol 逐类型访问数据（行情/估值/财务/资金流等）。
-    # 无 SessionDataSource 时每项访问都触发 DuckDB 查询，极慢。
     from ..data.abstract_data_source import DataSourceContext
     from ..data.session_cache import SessionDataSource
     from ..data.storage import StorageDataSource
@@ -864,7 +850,6 @@ def _phase3_raw_and_expr(
             end_date=dates[-1],
         )
         DataSourceContext.set_data_source(session_ds)
-    # ──────────────────────────────────────────────────────
 
     # 批量展开 raw_ 列
     raw_results = batch_format_raw_data(dates, config.symbols)
@@ -874,247 +859,22 @@ def _phase3_raw_and_expr(
             raw_df, date, "raw", force=False, result=None, output_dir=output_dir
         )
 
-    if exprs:
-        for date in dates:
-            resolved = _resolve_trading_day(date)
-            if resolved != date:
-                logger.info("Phase 3: %s resolved to %s", date, resolved)
-            try:
-                _evaluate_expressions(
-                    resolved, config.symbols, exprs, output_dir, result
-                )
-                result.factors_expr += len(exprs)
-            except Exception as e:
-                logger.warning("Expression eval failed for %s: %s", resolved, e)
-                result.errors.append(f"[Phase 3] expr {resolved}: {e}")
 
 
-def _get_expr_factors(config: BatchConfig) -> list[Any]:
-    """获取表达式因子列表（按 categories 过滤）。"""
-    from ..factors import FactorRegistry
-    from ..factors.base import ExpressionFactor
-
-    factors = config.factors or FactorRegistry.list_factors()
-    exclude = set(config.exclude_categories or ())
-    if config.categories:
-        exclude -= set(config.categories)
-    factors = [f for f in factors if _get_category(f) not in exclude]
-    if config.categories:
-        cat_set = set(config.categories)
-        factors = [f for f in factors if _get_category(f) in cat_set]
-    exprs = []
-    for name in factors:
-        try:
-            f = FactorRegistry.get(name)
-            if isinstance(f, ExpressionFactor):
-                exprs.append(f)
-        except Exception:
-            continue
-    return exprs
 
 
-def _topological_sort_exprs(expr_factors: list[Any]) -> list[Any]:
-    """按依赖关系拓扑排序表达式因子。
-
-    使用 resolve_dependencies() 提取每个因子的依赖，通过 Kahn 算法排序。
-    检测到循环依赖时记录警告并追加到末尾。
-
-    Parameters
-    ----------
-    expr_factors : list[Any]
-        ExpressionFactor 实例列表。
-
-    Returns
-    -------
-    list[Any]
-        拓扑排序后的因子列表。
-    """
-    from ..factors.compound import resolve_dependencies
-
-    name_to_factor: dict[str, Any] = {}
-    for f in expr_factors:
-        name_to_factor[f.name] = f
-
-    # 构建依赖图
-    dep_graph: dict[str, set[str]] = {}  # factor_name -> set of dependency names
-    for f in expr_factors:
-        deps = resolve_dependencies(f.expression)
-        # 只保留也在 expr_factors 中的依赖（外部因子已通过其他路径计算）
-        dep_graph[f.name] = {d for d in deps if d in name_to_factor}
-
-    # Kahn 算法
-    in_degree: dict[str, int] = {name: len(deps) for name, deps in dep_graph.items()}
-    adj: dict[str, list[str]] = {name: [] for name in dep_graph}  # dep -> dependents
-    for name, deps in dep_graph.items():
-        for dep in deps:
-            adj.setdefault(dep, []).append(name)
-
-    queue = [name for name, deg in in_degree.items() if deg == 0]
-    sorted_names: list[str] = []
-
-    while queue:
-        node = queue.pop(0)
-        sorted_names.append(node)
-        for dependent in adj.get(node, []):
-            in_degree[dependent] -= 1
-            if in_degree[dependent] == 0:
-                queue.append(dependent)
-
-    unsorted = [n for n, deg in in_degree.items() if deg > 0]
-    if unsorted:
-        logger.warning(
-            "Expression factor dependency cycle detected: %s. "
-            "Appending unsorted factors to end.",
-            unsorted,
-        )
-        sorted_names.extend(unsorted)
-
-    return [name_to_factor[n] for n in sorted_names]
 
 
-def _evaluate_expressions(
-    date: str,
-    symbols: list[str],
-    expr_factors: list[Any],
-    output_dir: str,
-    result: BatchResult | None = None,
-) -> None:
-    """在已有因子 df 上求值表达式因子。
-
-    使用拓扑排序确保 exprA 依赖 exprB 时 exprB 先计算。
-    """
-    from ..factors import FactorRegistry
-
-    # 拓扑排序以确保依赖顺序
-    sorted_exprs = _topological_sort_exprs(expr_factors)
-
-    for expr_factor in sorted_exprs:
-        try:
-            result_df = FactorRegistry.compute_batch(
-                expr_factor.name,
-                symbols,
-                end_date=date,
-            )
-            if result_df is not None and not result_df.empty:
-                # 写入表达式因子到对应的文件组
-                cat = getattr(expr_factor, "category", None)
-                fg = (
-                    _cfg.CATEGORY_TO_FILE_GROUP.get(cat, "factors")
-                    if cat
-                    else "factors"
-                )
-                long_df = result_df.stack().reset_index()
-                long_df.columns = ["date", "symbol", expr_factor.name]
-                _write_factors(
-                    long_df, date, fg, force=False, result=result, output_dir=output_dir
-                )
-        except Exception as e:
-            logger.debug(
-                "Expression factor %s failed for %s: %s", expr_factor.name, date, e
-            )
 
 
-# ═══════════════════════════════════════════════════════════════
-# Phase 3b: Size 衍生因子正交化
-# ═══════════════════════════════════════════════════════════════
-
-
-def _compute_size_derived_factors(
-    config: BatchConfig,
-    dates: list[str],
-    result: BatchResult,
-    output_dir: str,
-) -> None:
-    """计算 size 衍生因子：cube_of_size, non_linear_size。
-
-    对每个日期：
-    1. 取所有 symbol 的 market_cap（流通市值）
-    2. z = zscore(ln(market_cap))
-    3. cube_of_size = OLS(z^3 ~ z + intercept) 的残差（正交化）
-    4. non_linear_size = z^3 - 0.5 * z (Barra 公式)
-    """
-    try:
-        from ..data.abstract_data_source import DataSourceContext
-    except ImportError:
-        logger.debug("DataSourceContext not available, skipping size derived factors")
-        return
-
-    ds = DataSourceContext.get_data_source()
-    if ds is None:
-        logger.debug("No data source, skipping size derived factors")
-        return
-
-    for i, date in enumerate(dates):
-        t_date = time.time()
-        try:
-            mc_values: dict[str, float] = {}
-            for symbol in config.symbols:
-                try:
-                    val = ds.get_valuation(symbol, end_date=date)
-                    if val is not None and not val.empty:
-                        row = val.iloc[-1]
-                        mc = row.get("market_cap") or row.get("circulating_market_cap")
-                        if mc is not None and mc > 0:
-                            mc_values[symbol] = float(mc)
-                except Exception:
-                    continue
-
-            if len(mc_values) < 5:
-                logger.info(
-                    "Phase 3b: %s skipped (%d symbols, %.1fs) [%d/%d]",
-                    date,
-                    len(mc_values),
-                    time.time() - t_date,
-                    i + 1,
-                    len(dates),
-                )
-                continue
-
-            symbols_list = list(mc_values.keys())
-            ln_mc = np.log(np.array([mc_values[s] for s in symbols_list]))
-            z = (ln_mc - ln_mc.mean()) / (ln_mc.std() + 1e-12)
-            z3 = z**3
-
-            # OLS 正交化: z^3 = beta * z + residual
-            z_design = np.column_stack([np.ones_like(z), z])
-            beta, _, _, _ = np.linalg.lstsq(z_design, z3, rcond=None)
-            residual = z3 - z_design @ beta
-
-            # non_linear_size: Barra 公式 = z^3 - 0.5 * z
-            non_linear = z3 - 0.5 * z
-
-            rows = []
-            for j, s in enumerate(symbols_list):
-                rows.append(
-                    {
-                        "date": date,
-                        "symbol": s,
-                        "cube_of_size": float(residual[j]),
-                        "non_linear_size": float(non_linear[j]),
-                    }
-                )
-            df = pd.DataFrame(rows)
-            _write_factors(
-                df, date, "factors", force=False, result=result, output_dir=output_dir
-            )
-            logger.info(
-                "Phase 3b: %s done (%d symbols, %.1fs) [%d/%d]",
-                date,
-                len(symbols_list),
-                time.time() - t_date,
-                i + 1,
-                len(dates),
-            )
-        except Exception as e:
-            logger.error(
-                "Phase 3b: %s FAILED (%.1fs) - %s", date, time.time() - t_date, e
-            )
-            result.errors.append(f"[Phase 3b] size_derived {date}: {e}")
 
 
 # ═══════════════════════════════════════════════════════════════
 # Phase 4: 最终归一化 & 写入
 # ═══════════════════════════════════════════════════════════════
+
+# 注：size 衍生因子（cube_of_size, non_linear_size）已迁移到
+# factors/size_derived.py 作为 FactorBase 子类，通过 file_groups 自动计算。
 
 
 def _phase4_normalize_write(
@@ -1208,10 +968,119 @@ def _phase_cross_sectional(
     result: BatchResult,
     output_dir: str,
 ) -> None:
-    """横截面变换：对需要截面数据的因子做 rank/zscore/OLS/FF3 后处理。"""
-    from .cross_sectional import run_cross_sectional_phase
+    """横截面变换：按日期执行 CrossSectionalFactor 截面变换。"""
+    from ..factors.base import CrossSectionalFactor
+    from ..factors import FactorRegistry
 
-    run_cross_sectional_phase(dates, config.symbols, output_dir, result)
+    cross_factors: list[CrossSectionalFactor] = []
+    for name in FactorRegistry.list_factors():
+        f = FactorRegistry.get(name)
+        if isinstance(f, CrossSectionalFactor):
+            cross_factors.append(f)
+
+    if not cross_factors:
+        logger.info("Phase cross: no CrossSectionalFactor registered")
+        return
+
+    import glob as _glob
+    import os as _os
+    from ..data.abstract_data_source import DataSourceContext
+
+    data_source = DataSourceContext.get_data_source()
+    min_stocks = 30
+    transformed_count = 0
+
+    for date in dates:
+        year = date[:4]
+        date_dir = _os.path.join(output_dir, year, date)
+        if not _os.path.isdir(date_dir):
+            continue
+
+        df_parts = []
+        for parquet_file in sorted(_glob.glob(_os.path.join(date_dir, "*.parquet"))):
+            try:
+                part = pd.read_parquet(parquet_file)
+                if not part.empty:
+                    df_parts.append(part)
+            except Exception:
+                continue
+
+        if not df_parts:
+            continue
+
+        daily = df_parts[0]
+        for part in df_parts[1:]:
+            part_cols = [c for c in part.columns if c not in daily.columns]
+            if "date" in part.columns and "symbol" in part.columns:
+                daily = daily.merge(
+                    part[["date", "symbol"] + part_cols],
+                    on=["date", "symbol"],
+                    how="outer",
+                )
+
+        df_columns = {
+            c: daily[c].values
+            for c in daily.columns
+            if c not in ("date", "symbol")
+        }
+        date_symbols = list(daily["symbol"].values)
+
+        if len(date_symbols) < min_stocks:
+            continue
+
+        new_columns: dict[str, pd.Series] = {}
+        for factor in cross_factors:
+            deps = factor.depends_on or []
+            if deps and not all(d in df_columns for d in deps):
+                continue
+            try:
+                result_cols = factor.cs_transform(
+                    date, date_symbols, df_columns, data_source=data_source
+                )
+                if result_cols:
+                    new_columns.update(result_cols)
+            except Exception:
+                logger.exception(
+                    "[%s] CrossSectionalFactor %s failed", date, factor.name
+                )
+
+        if not new_columns:
+            continue
+
+        file_path = _os.path.join(date_dir, "factors_cross_sectional.parquet")
+        df_new = pd.DataFrame({"date": date, "symbol": date_symbols})
+        for col_name, series in new_columns.items():
+            df_new[col_name] = series.values
+
+        if _os.path.exists(file_path):
+            try:
+                existing = pd.read_parquet(file_path)
+                existing["date"] = existing["date"].astype(str)
+                df_new["date"] = df_new["date"].astype(str)
+                merged = existing.merge(
+                    df_new, on=["date", "symbol"], how="outer", suffixes=("", "_cs")
+                )
+                for col_name in new_columns:
+                    cs_col = col_name + "_cs"
+                    if cs_col in merged.columns:
+                        merged[col_name] = merged[cs_col].fillna(merged[col_name])
+                        merged = merged.drop(columns=[cs_col])
+                merged.to_parquet(file_path, index=False)
+            except Exception:
+                df_new.to_parquet(file_path, index=False)
+        else:
+            df_new.to_parquet(file_path, index=False)
+
+        transformed_count += len(new_columns)
+
+    if transformed_count:
+        logger.info(
+            "Phase cross: %d columns transformed across %d dates",
+            transformed_count,
+            len(dates),
+        )
+    else:
+        logger.info("Phase cross: no transforms applied")
 
 
 # ═══════════════════════════════════════════════════════════════

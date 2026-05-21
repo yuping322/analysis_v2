@@ -42,9 +42,6 @@ from .preprocess import (
 
 logger = logging.getLogger(__name__)
 
-from .industry import NEUTRALIZE_ENABLED_FACTORS, NEUTRALIZE_SKIP_FACTORS
-
-
 class PostProcessStep:
     """后处理步骤定义"""
 
@@ -222,6 +219,8 @@ class FactorPipeline:
 
     def _should_neutralize(self, factor_name: str) -> bool:
         """判断因子是否需要中性化（白名单控制）"""
+        from .industry import NEUTRALIZE_ENABLED_FACTORS, NEUTRALIZE_SKIP_FACTORS
+
         if factor_name in NEUTRALIZE_SKIP_FACTORS:
             return False
         if not NEUTRALIZE_ENABLED_FACTORS:

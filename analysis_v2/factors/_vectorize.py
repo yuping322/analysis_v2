@@ -32,7 +32,11 @@ def get_or_create_ctx(
     if ctx is not None:
         return ctx
 
-    from ._panel_ctx import PanelContext
+    from ._panel_ctx import PanelContext, get_batch_ctx
+
+    batch_ctx = get_batch_ctx()
+    if batch_ctx is not None:
+        return batch_ctx
 
     count = kwargs.get("count")
     if start_date and not count:
@@ -45,6 +49,10 @@ def get_or_create_ctx(
         symbols, end_date=end_date, count=fetch_count, adjust="qfq"
     )
     if not isinstance(raw, dict):
+        logger.warning(
+            "get_stock_daily returned %s, expected dict — returning empty context",
+            type(raw).__name__,
+        )
         return PanelContext(pd.DataFrame(), count=count, start_date=start_date)
     parts: list[pd.DataFrame] = []
     for sym in symbols:
@@ -57,9 +65,9 @@ def get_or_create_ctx(
     if not parts:
         return PanelContext(pd.DataFrame(), count=count, start_date=start_date)
     panel = pd.concat(parts, ignore_index=True)
-    panel = panel.sort_values(
-        ["symbol", "date"], kind="mergesort"
-    ).reset_index(drop=True)
+    panel = panel.sort_values(["symbol", "date"], kind="mergesort").reset_index(
+        drop=True
+    )
     return PanelContext(panel, count=count, start_date=start_date)
 
 
