@@ -110,7 +110,7 @@ def quantile_turnover(
     new_names = pd.Series(
         [
             a - b if isinstance(a, set) and isinstance(b, set) else set()
-            for a, b in zip(quant_names, name_shifted, strict=False)
+            for a, b in zip(quant_names, name_shifted)
         ],
         index=quant_names.index,
     ).dropna()
@@ -492,6 +492,35 @@ class QualityGate:
             avg_effective_stocks=avg_effective,
             value_distribution=value_dist,
         )
+
+    def _calculate_score(
+        self,
+        ic_result: ICResult,
+        group_result: GroupReturnResult,
+        stability_result: StabilityResult,
+        capacity_result: CapacityResult,
+    ) -> float:
+        """合成 0–100 质量分（单元测试与诊断用）。"""
+        ic_part = 50.0 + 50.0 * float(np.tanh(ic_result.ic_mean * 15.0))
+        grp_part = 50.0 + 50.0 * float(np.tanh(group_result.spread_return * 80.0))
+        stb_part = 50.0 + 50.0 * float(
+            np.tanh((stability_result.rolling_ic_mean or 0.0) * 15.0)
+        )
+        cap_part = float(
+            np.clip(
+                40.0
+                + 30.0
+                * float(
+                    np.tanh(
+                        np.log1p(max(capacity_result.dollar_capacity, 0.0) / 1e8)
+                    )
+                ),
+                0.0,
+                100.0,
+            )
+        )
+        score = (ic_part + grp_part + stb_part + cap_part) / 4.0
+        return float(np.clip(score, 0.0, 100.0))
 
     def _calculate_seasonality_score(self, factor_panel: pd.DataFrame) -> float:
         """计算季节性得分"""

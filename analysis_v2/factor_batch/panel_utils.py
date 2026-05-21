@@ -1,14 +1,10 @@
-"""向量化引擎组实现：16 个 ``compute_*`` 函数与 ``get_engine_batch_groups()``。
-
-供 ``EngineDelegatedFactor``、``batch_vector_registry`` 及迁移对照测试使用；
-Phase 1 主入口调度仅通过 ``batch_engine.build_batch_groups()`` 的 ``eval_*`` 分组。
-"""
+"""向量化因子工具模块：18 个 ``compute_*`` 组函数。"""
 
 from __future__ import annotations
 
 import concurrent.futures
 import logging
-from collections.abc import Callable  # noqa: TC003
+from collections.abc import Callable
 
 import numpy as np
 import pandas as pd
@@ -92,10 +88,507 @@ from ._group_rolling import (
 from ._group_rolling import (
     shift as _rshift,
 )
-from .engine_group_specs import ENGINE_GROUP_SPECS
 from analysis_v2.data._error import API_EXCEPTIONS, _MUST_RERAISE
 
 logger = logging.getLogger(__name__)
+
+# ═══════════════════════════════════════════════════════════════
+# 列名 → 组函数注册表
+# ═══════════════════════════════════════════════════════════════
+
+_GROUP_SPEC: list[tuple[str, list[str]]] = [
+    (
+        "ma_ema",
+        [
+            "ma_5",
+            "ma_10",
+            "ma_20",
+            "ma_60",
+            "ma_120",
+            "ema_5",
+            "ema_10",
+            "ema_12",
+            "ema_20",
+            "ema_26",
+            "ema_120",
+            "emac_5",
+            "emac_10",
+            "emac_12",
+            "emac_20",
+            "emac_26",
+            "emac_60",
+            "emac_120",
+            "MAC5",
+            "MAC10",
+            "MAC20",
+            "MAC60",
+            "MAC120",
+        ],
+    ),
+    (
+        "oscillators",
+        [
+            "rsi_6",
+            "rsi_14",
+            "macd_dif",
+            "macd_dea",
+            "macd_hist",
+            "kdj_k",
+            "kdj_d",
+            "kdj_j",
+            "macdc",
+            "bull_power",
+            "bear_power",
+            "bull_power_raw",
+            "bear_power_raw",
+            "emac_5",
+            "emac_10",
+            "emac_12",
+        ],
+    ),
+    (
+        "atr",
+        ["atr_14", "atr_6", "ATR14_raw", "ATR6_raw", "atr_norm_14"],
+    ),
+    (
+        "bollinger",
+        ["boll_up", "boll", "boll_down", "boll_width", "bbic"],
+    ),
+    (
+        "trend",
+        [
+            "bias_5",
+            "bias_6",
+            "bias_10",
+            "bias_12",
+            "bias_20",
+            "bias_24",
+            "bias_60",
+            "roc_6",
+            "roc_10",
+            "roc_12",
+            "roc_20",
+            "roc_60",
+            "roc_120",
+            "momentum_5",
+            "momentum_10",
+            "momentum_20",
+            "momentum_60",
+            "momentum_120",
+            "cci_5",
+            "cci_10",
+            "cci_14",
+            "cci_15",
+            "cci_20",
+            "cci_88",
+            "price_1m",
+            "price_3m",
+            "price_1y",
+            "rank_1m",
+            "single_day_vpt",
+            "single_day_vpt_6",
+            "single_day_vpt_12",
+        ],
+    ),
+    (
+        "vol_price",
+        [
+            "vol_5",
+            "vol_10",
+            "vol_20",
+            "vol_60",
+            "vol_120",
+            "vol_240",
+            "vol_ma_5",
+            "vol_ma_10",
+            "vol_ma_20",
+            "amount_ma_5",
+            "amount_ma_10",
+            "amount_ma_20",
+            "vroc_6",
+            "vroc_12",
+            "vstd_6",
+            "vstd_10",
+            "vstd_20",
+            "vema_5",
+            "vema_10",
+            "vema_12",
+            "vema_26",
+            "vosc",
+            "davol_5",
+            "davol_10",
+            "davol_20",
+            "vdea",
+            "vmacd",
+            "volume_zscore_20",
+            "volume_ma_ratio",
+            "vol_ratio",
+            "amount_ratio",
+            "volume_1m",
+            "average_turnover_20d",
+            "average_turnover_60d",
+            "average_turnover_120d",
+            "average_share_turnover_annual",
+            "share_turnover_monthly",
+            "average_share_turnover_quarterly",
+            "turnover_volatility",
+            "close",
+            "open",
+            "high",
+            "low",
+            "volume",
+            "amount",
+        ],
+    ),
+    (
+        "ar_br_psy_vr",
+        ["ar", "br", "arbr", "psy", "vr"],
+    ),
+    (
+        "wvad_vdiff_cr",
+        [
+            "wvad",
+            "mawvad",
+            "vdiff",
+            "vdiff_ma_6",
+            "cr_20",
+            "plrc_6",
+            "plrc_12",
+            "plrc_24",
+        ],
+    ),
+    (
+        "trix_mass",
+        ["trix_5", "trix_10", "trix_15", "trix_20", "mass"],
+    ),
+    (
+        "statistics",
+        [
+            "sharpe_ratio_20",
+            "sharpe_ratio_60",
+            "sharpe_ratio_120",
+            "sortino_ratio_20",
+            "sortino_ratio_60",
+            "sortino_ratio_120",
+            "skewness_20",
+            "skewness_60",
+            "skewness_120",
+            "kurtosis_20",
+            "kurtosis_60",
+            "kurtosis_120",
+            "variance_20",
+            "variance_60",
+            "variance_120",
+            "variance_250",
+            "volatility_20",
+            "volatility_60",
+            "volatility_120",
+            "volatility_250",
+            "momentum",
+            "cumulative_range",
+            "historical_sigma",
+            "fifty_two_week_close_rank",
+        ],
+    ),
+    (
+        "candlestick",
+        [
+            "body_ratio",
+            "upper_shadow_ratio",
+            "lower_shadow_ratio",
+            "close_location_value",
+            "real_body",
+            "candle_direction",
+            "high_low_ratio",
+            "close_open_ratio",
+        ],
+    ),
+    (
+        "price_position",
+        [
+            "percentile_20",
+            "percentile_60",
+            "distance_to_high_20",
+            "distance_to_high_60",
+            "distance_to_low_20",
+            "distance_to_low_60",
+            "max_drawdown_20",
+            "breakout_strength_20",
+        ],
+    ),
+    (
+        "money_flow",
+        [
+            "cmf_20",
+            "force_index",
+            "force_index_ma",
+            "vwap",
+            "mfi_14",
+            "obv",
+            "obv_slope",
+        ],
+    ),
+    (
+        "aroon_rsrs",
+        [
+            "aroon_up_14",
+            "aroon_down_14",
+            "aroon_up_25",
+            "aroon_down_25",
+            "zscore",
+            "willr_14",
+            "zscore_slope",
+        ],
+    ),
+    (
+        "talib",
+        [
+            "talib_AD",
+            "talib_ADOSC",
+            "talib_ADXR_14",
+            "talib_ADXR_21",
+            "talib_ADX_14",
+            "talib_APO",
+            "talib_AROONOSC_14",
+            "talib_AROON_14_down",
+            "talib_AROON_14_up",
+            "talib_ATR_14",
+            "talib_ATR_21",
+            "talib_AVGPRICE",
+            "talib_BBANDS_20_lower",
+            "talib_BBANDS_20_middle",
+            "talib_BBANDS_20_upper",
+            "talib_CCI_20",
+            "talib_CMO_10",
+            "talib_CMO_120",
+            "talib_CMO_14",
+            "talib_CMO_20",
+            "talib_CMO_21",
+            "talib_CMO_26",
+            "talib_CMO_30",
+            "talib_CMO_5",
+            "talib_CMO_50",
+            "talib_CMO_60",
+            "talib_DX_14",
+            "talib_DX_21",
+            "talib_EMA_10",
+            "talib_EMA_12",
+            "talib_EMA_20",
+            "talib_EMA_26",
+            "talib_EMA_30",
+            "talib_EMA_5",
+            "talib_EMA_60",
+            "talib_HT_DCPERIOD",
+            "talib_HT_DCPHASE",
+            "talib_HT_PHASOR_inphase",
+            "talib_HT_PHASOR_quadrature",
+            "talib_HT_SINE_leadsine",
+            "talib_HT_SINE_sine",
+            "talib_HT_TRENDMODE",
+            "talib_LINEARREG_14",
+            "talib_LINEARREG_ANGLE_14",
+            "talib_LINEARREG_INTERCEPT_14",
+            "talib_LINEARREG_SLOPE_14",
+            "talib_MACDEXT_hist",
+            "talib_MACDEXT_macd",
+            "talib_MACDEXT_signal",
+            "talib_MACDFIX_hist",
+            "talib_MACDFIX_macd",
+            "talib_MACDFIX_signal",
+            "talib_MACD_dea",
+            "talib_MACD_dif",
+            "talib_MACD_hist",
+            "talib_MAMA",
+            "talib_MEDPRICE",
+            "talib_MFI_14",
+            "talib_MIDPOINT_14",
+            "talib_MIDPOINT_20",
+            "talib_MIDPOINT_30",
+            "talib_MIDPRICE_14",
+            "talib_MIDPRICE_20",
+            "talib_MIDPRICE_30",
+            "talib_MINUS_DI_14",
+            "talib_MINUS_DM_14",
+            "talib_MINUS_DM_21",
+            "talib_MOM_10",
+            "talib_NATR_14",
+            "talib_NATR_21",
+            "talib_OBV",
+            "talib_PLUS_DI_14",
+            "talib_PLUS_DM_14",
+            "talib_PLUS_DM_21",
+            "talib_PPO",
+            "talib_ROCP_10",
+            "talib_ROCP_120",
+            "talib_ROCP_14",
+            "talib_ROCP_20",
+            "talib_ROCP_21",
+            "talib_ROCP_26",
+            "talib_ROCP_30",
+            "talib_ROCP_5",
+            "talib_ROCP_50",
+            "talib_ROCP_60",
+            "talib_ROCR100_10",
+            "talib_ROCR100_120",
+            "talib_ROCR100_14",
+            "talib_ROCR100_20",
+            "talib_ROCR100_21",
+            "talib_ROCR100_26",
+            "talib_ROCR100_30",
+            "talib_ROCR100_5",
+            "talib_ROCR100_50",
+            "talib_ROCR100_60",
+            "talib_ROCR_10",
+            "talib_ROCR_120",
+            "talib_ROCR_14",
+            "talib_ROCR_20",
+            "talib_ROCR_21",
+            "talib_ROCR_26",
+            "talib_ROCR_30",
+            "talib_ROCR_5",
+            "talib_ROCR_50",
+            "talib_ROCR_60",
+            "talib_ROC_12",
+            "talib_RSI_14",
+            "talib_RSI_21",
+            "talib_RSI_6",
+            "talib_SMA_10",
+            "talib_SMA_20",
+            "talib_SMA_30",
+            "talib_SMA_5",
+            "talib_SMA_60",
+            "talib_STDDEV_20",
+            "talib_STOCHF_d",
+            "talib_STOCHF_k",
+            "talib_STOCHRSI_d",
+            "talib_STOCHRSI_k",
+            "talib_STOCH_d",
+            "talib_STOCH_k",
+            "talib_T3_10",
+            "talib_T3_120",
+            "talib_T3_14",
+            "talib_T3_20",
+            "talib_T3_21",
+            "talib_T3_26",
+            "talib_T3_30",
+            "talib_T3_5",
+            "talib_T3_50",
+            "talib_T3_60",
+            "talib_TRANGE",
+            "talib_TRIX_10",
+            "talib_TRIX_120",
+            "talib_TRIX_14",
+            "talib_TRIX_20",
+            "talib_TRIX_21",
+            "talib_TRIX_26",
+            "talib_TRIX_30",
+            "talib_TRIX_5",
+            "talib_TRIX_50",
+            "talib_TRIX_60",
+            "talib_TSF_14",
+            "talib_TYPPRICE",
+            "talib_VAR_20",
+            "talib_WCLPRICE",
+            "talib_WILLR_14",
+        ],
+    ),
+    (
+        "gs_quant",
+        [
+            "gs_volatility",
+            "gs_rolling_volatility",
+            "gs_rolling_sharpe",
+            "gs_rolling_sortino",
+            "gs_downside_deviation",
+            "gs_rolling_returns",
+            "gs_max_drawdown",
+            "gs_cumulative_returns",
+            "gs_cagr",
+            "gs_drawdown_series",
+            "gs_volatility_20",
+            "gs_volatility_60",
+            "gs_rolling_sharpe_20",
+            "gs_rolling_sharpe_60",
+            "gs_cagr_20",
+            "gs_cagr_60",
+            "gs_max_drawdown_20",
+            "gs_downside_deviation_20",
+            "gs_rolling_sortino_60",
+            "gs_sharpe_ratio",
+            "gs_sortino_ratio",
+            "gs_calmar_ratio",
+            "gs_mar_ratio",
+            "gs_omega_ratio",
+            "gs_var_historical",
+            "gs_es_historical",
+            "gs_drawdown_duration",
+            "gs_average_drawdown",
+            "gs_average_recovery_time",
+            "gs_skewness",
+            "gs_kurtosis",
+            "gs_excess_kurtosis",
+        ],
+    ),
+    (
+        "risk_metrics",
+        [
+            "atr_norm_14",
+            "parkinson_vol_20",
+            "garman_klass_vol_20",
+            "rogers_satchell_vol_20",
+            "downside_risk_20",
+            "var_95_20",
+        ],
+    ),
+    (
+        "momentum_quality",
+        [
+            "log_return_1",
+            "log_return_5",
+            "price_change_1",
+            "price_change_5",
+            "reversal_10",
+            "momentum_acceleration",
+            "price_momentum_strength_20",
+            "efficiency_ratio_20",
+            "kama_ratio_20",
+            "ma_multi_align",
+        ],
+    ),
+]
+
+# 列名 → 组函数
+_COLUMN_REGISTRY: dict[str, Callable[..., pd.DataFrame]] = {}
+
+
+def _build_column_registry() -> None:
+    """从 _GROUP_SPEC 构建列名 → 组函数的映射。"""
+    _fn_map = {
+        "ma_ema": compute_ma_ema_factors,
+        "oscillators": compute_oscillator_factors,
+        "atr": compute_atr_factors,
+        "bollinger": compute_bollinger_factors,
+        "trend": compute_trend_factors,
+        "vol_price": compute_volume_price_factors,
+        "ar_br_psy_vr": compute_arb_psy_vr_factors,
+        "wvad_vdiff_cr": compute_wvad_vdiff_cr_factors,
+        "trix_mass": compute_trix_mass_factors,
+        "statistics": compute_stat_factors,
+        "candlestick": compute_candlestick_factors,
+        "price_position": compute_price_position_factors,
+        "money_flow": compute_money_flow_factors,
+        "aroon_rsrs": compute_aroon_rsrs_factors,
+        "talib": compute_talib_factors,
+        "gs_quant": compute_gs_quant_factors,
+        "risk_metrics": compute_risk_metrics,
+        "momentum_quality": compute_momentum_quality_factors,
+    }
+    for group_id, col_names in _GROUP_SPEC:
+        fn = _fn_map.get(group_id)
+        if fn is None:
+            continue
+        for col_name in col_names:
+            _COLUMN_REGISTRY[col_name] = fn
 
 
 def _get_group_labels(df: pd.DataFrame) -> np.ndarray:
@@ -105,9 +598,7 @@ def _get_group_labels(df: pd.DataFrame) -> np.ndarray:
 
 def _ret(df: pd.DataFrame) -> np.ndarray:
     """日收益率 (pct_change)。"""
-    return np.asarray(
-        _rpct(df["close"].values, _get_group_labels(df), 1), dtype=float
-    )
+    return np.asarray(_rpct(df["close"].values, _get_group_labels(df), 1), dtype=float)
 
 
 def _get_vol_base(daily: pd.DataFrame, gl: np.ndarray) -> np.ndarray:
@@ -168,7 +659,9 @@ def _apply_per_symbol(
             parts.append(result)
         return pd.concat(parts).reindex(grouped.obj.index)
 
-    def process_group(name_group: tuple[object, pd.DataFrame]) -> pd.DataFrame | pd.Series:
+    def process_group(
+        name_group: tuple[object, pd.DataFrame],
+    ) -> pd.DataFrame | pd.Series:
         _name, group = name_group
         result = func(group)
         result.index = group.index
@@ -1294,9 +1787,7 @@ def compute_risk_metrics(
     def _atr_g(g: pd.DataFrame) -> pd.Series:
         return _ind_atr_norm(g["high"], g["low"], g["close"], 14)
 
-    result["atr_norm_14"] = _apply_per_symbol(grouped_sym, _atr_g).reindex(
-        daily.index
-    )
+    result["atr_norm_14"] = _apply_per_symbol(grouped_sym, _atr_g).reindex(daily.index)
 
     def _pk_g(g: pd.DataFrame) -> pd.Series:
         return _ind_parkinson(g["high"], g["low"], 20, True)
@@ -1306,9 +1797,7 @@ def compute_risk_metrics(
     )
 
     def _gk_g(g: pd.DataFrame) -> pd.Series:
-        return _ind_garman_klass(
-            g["open"], g["high"], g["low"], g["close"], 20, True
-        )
+        return _ind_garman_klass(g["open"], g["high"], g["low"], g["close"], 20, True)
 
     result["garman_klass_vol_20"] = _apply_per_symbol(grouped_sym, _gk_g).reindex(
         daily.index
@@ -1433,7 +1922,10 @@ def compute_talib_factors(
     nan = np.full(len(close), np.nan)
 
     col_map: dict[str, np.ndarray] = {
-        "close": close, "high": high, "low": low, "volume": volume,
+        "close": close,
+        "high": high,
+        "low": low,
+        "volume": volume,
     }
     if open_ is not None:
         col_map["open"] = open_.values
@@ -1532,7 +2024,9 @@ def compute_talib_factors(
 
     # ── 多输出因子 ──
     need_bb = _engine_wants(
-        _BW, "talib_BBANDS_20_upper", "talib_BBANDS_20_middle",
+        _BW,
+        "talib_BBANDS_20_upper",
+        "talib_BBANDS_20_middle",
         "talib_BBANDS_20_lower",
     )
     if need_bb:
@@ -1555,7 +2049,10 @@ def compute_talib_factors(
             result["talib_BBANDS_20_lower"] = arr_low_arr
 
     need_macd = _engine_wants(
-        _BW, "talib_MACD_dif", "talib_MACD_dea", "talib_MACD_hist",
+        _BW,
+        "talib_MACD_dif",
+        "talib_MACD_dea",
+        "talib_MACD_hist",
     )
     if need_macd:
         a_dif, a_dea, a_hist = nan.copy(), nan.copy(), nan.copy()
@@ -1565,7 +2062,10 @@ def compute_talib_factors(
             if len(gv) < 27:
                 continue
             dif, dea, hist = talib.MACD(
-                gv, fastperiod=12, slowperiod=26, signalperiod=9,
+                gv,
+                fastperiod=12,
+                slowperiod=26,
+                signalperiod=9,
             )
             if dif is not None:
                 a_dif[mask] = dif
@@ -1586,8 +2086,12 @@ def compute_talib_factors(
             if len(high[mask]) < 15:
                 continue
             k, d = talib.STOCH(
-                high[mask], low[mask], close[mask],
-                fastk_period=14, slowk_period=3, slowd_period=3,
+                high[mask],
+                low[mask],
+                close[mask],
+                fastk_period=14,
+                slowk_period=3,
+                slowd_period=3,
             )
             if k is not None:
                 a_sk[mask] = k
@@ -1605,8 +2109,11 @@ def compute_talib_factors(
             if len(high[mask]) < 15:
                 continue
             k, d = talib.STOCHF(
-                high[mask], low[mask], close[mask],
-                fastk_period=14, fastd_period=3,
+                high[mask],
+                low[mask],
+                close[mask],
+                fastk_period=14,
+                fastd_period=3,
             )
             if k is not None:
                 a_skf[mask] = k
@@ -1625,8 +2132,11 @@ def compute_talib_factors(
             if len(gv) < 30:
                 continue
             k, d = talib.STOCHRSI(
-                gv, timeperiod=14, fastk_period=14,
-                fastd_period=3, fastd_matype=0,
+                gv,
+                timeperiod=14,
+                fastk_period=14,
+                fastd_period=3,
+                fastd_matype=0,
             )
             if k is not None:
                 a_srk[mask] = k
@@ -1637,7 +2147,9 @@ def compute_talib_factors(
             result["talib_STOCHRSI_d"] = a_srd
 
     need_aroon = _engine_wants(
-        _BW, "talib_AROON_14_down", "talib_AROON_14_up",
+        _BW,
+        "talib_AROON_14_down",
+        "talib_AROON_14_up",
     )
     if need_aroon:
         a_adown, a_aup = nan.copy(), nan.copy()
@@ -1655,7 +2167,9 @@ def compute_talib_factors(
             result["talib_AROON_14_up"] = a_aup
 
     need_hp = _engine_wants(
-        _BW, "talib_HT_PHASOR_inphase", "talib_HT_PHASOR_quadrature",
+        _BW,
+        "talib_HT_PHASOR_inphase",
+        "talib_HT_PHASOR_quadrature",
     )
     if need_hp:
         a_hpi, a_hpq = nan.copy(), nan.copy()
@@ -1674,7 +2188,9 @@ def compute_talib_factors(
             result["talib_HT_PHASOR_quadrature"] = a_hpq
 
     need_hs = _engine_wants(
-        _BW, "talib_HT_SINE_sine", "talib_HT_SINE_leadsine",
+        _BW,
+        "talib_HT_SINE_sine",
+        "talib_HT_SINE_leadsine",
     )
     if need_hs:
         a_hss, a_hsl = nan.copy(), nan.copy()
@@ -1693,7 +2209,9 @@ def compute_talib_factors(
             result["talib_HT_SINE_leadsine"] = a_hsl
 
     need_macdext = _engine_wants(
-        _BW, "talib_MACDEXT_macd", "talib_MACDEXT_signal",
+        _BW,
+        "talib_MACDEXT_macd",
+        "talib_MACDEXT_signal",
         "talib_MACDEXT_hist",
     )
     if need_macdext:
@@ -1704,8 +2222,13 @@ def compute_talib_factors(
             if len(gv) < 27:
                 continue
             m, s, h = talib.MACDEXT(
-                gv, fastperiod=12, slowperiod=26, signalperiod=9,
-                fastmatype=0, slowmatype=0, signalmatype=0,
+                gv,
+                fastperiod=12,
+                slowperiod=26,
+                signalperiod=9,
+                fastmatype=0,
+                slowmatype=0,
+                signalmatype=0,
             )
             if m is not None:
                 a_xm[mask] = m
@@ -1719,7 +2242,9 @@ def compute_talib_factors(
             result["talib_MACDEXT_hist"] = a_xh
 
     need_macdfix = _engine_wants(
-        _BW, "talib_MACDFIX_macd", "talib_MACDFIX_signal",
+        _BW,
+        "talib_MACDFIX_macd",
+        "talib_MACDFIX_signal",
         "talib_MACDFIX_hist",
     )
     if need_macdfix:
@@ -1744,23 +2269,8 @@ def compute_talib_factors(
     return _prune_engine_columns(result, only_columns)
 
 
-_ENGINE_FN_CACHE: dict[str, tuple[Callable[..., pd.DataFrame], list[str]]] | None = None
+# ═══════════════════════════════════════════════════════════════
+# 模块初始化：构建列名 → 组函数映射
+# ═══════════════════════════════════════════════════════════════
 
-
-def invalidate_engine_fn_cache() -> None:
-    """清空 ``get_engine_batch_groups`` 缓存（注册因子变化时由 batch_engine 调用）。"""
-    global _ENGINE_FN_CACHE
-    _ENGINE_FN_CACHE = None
-
-
-def get_engine_batch_groups() -> dict[
-    str, tuple[Callable[..., pd.DataFrame], list[str]]
-]:
-    """group_id → (引擎函数, 覆盖的列名列表)。"""
-    global _ENGINE_FN_CACHE
-    if _ENGINE_FN_CACHE is None:
-        _ENGINE_FN_CACHE = {
-            gid: (globals()[fn_name], names)
-            for gid, fn_name, names in ENGINE_GROUP_SPECS
-        }
-    return _ENGINE_FN_CACHE
+_build_column_registry()

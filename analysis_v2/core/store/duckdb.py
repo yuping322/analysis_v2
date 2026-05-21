@@ -490,10 +490,13 @@ class DuckDBEngine:
                     expanded.add(f"sz{code}")
                     expanded.add(f"sh{code}")
                     expanded.add(f"{code}.{suffix.upper()}")
+                    expanded.add(f"{code}.{suffix.lower()}")
                 elif len(s) <= 6:
                     expanded.add(s.lower())
                     expanded.add(f"sz{s}")
                     expanded.add(f"sh{s}")
+                    expanded.add(f"{s}.sz")
+                    expanded.add(f"{s}.sh")
             sym_list = ", ".join(self._fmt(x) for x in sorted(expanded, key=str))
         else:
             sym_list = (

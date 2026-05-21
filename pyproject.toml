@@ -13,29 +13,48 @@ dependencies = [
     "scipy>=1.9.0",
     "statsmodels>=0.14.0",
     "pyarrow>=14.0.0",
-    "TA-Lib>=0.4.24",
+    "duckdb>=1.5.2",
+    "pydantic>=2.0.0",
+    "pydantic-settings>=2.0.0",
     "python-dotenv>=1.0.0",
     "pyyaml>=6.0.0",
     "pytz>=2024.0",
-    "oss2>=2.19.1",
-    "akshare>=1.18.60",
-    "tushare>=1.4.29",
-    "efinance>=0.5.0",
-    "pydantic>=2.0.0",
-    "pydantic-settings>=2.0.0",
-    "duckdb>=1.5.2",
-    "deap>=1.4.4",
 ]
 
 [project.scripts]
 analysis-v2 = "analysis_v2.cli:main"
 
+[project.entry-points."analysis_v2.factors"]
+
 [project.optional-dependencies]
-core = [
-    "pydantic>=2.0.0",
-    "pydantic-settings>=2.0.0",
-    "exchange_calendars>=3.5.0",
+# --- Data adapters ---
+akshare = ["akshare>=1.18.60"]
+tushare = ["tushare>=1.4.29"]
+efinance = ["efinance>=0.5.0"]
+
+# --- Storage ---
+oss = ["oss2>=2.19.1"]
+
+# --- Technical analysis ---
+talib = ["TA-Lib>=0.4.24"]
+prod = ["ta>=0.10.0"]
+pyqlib = ["pyqlib; python_version < '3.13'"]
+
+# --- ML & mining ---
+ml = [
+    "lightgbm>=4.0",
+    "xgboost>=2.0",
+    "scikit-learn>=1.5",
 ]
+mining = ["deap>=1.4.4"]
+
+# --- Backtesting ---
+backtesting = ["vectorbt>=0.25.0"]
+
+# --- Visualization ---
+viz = ["matplotlib>=3.6.0", "plotly>=5.0.0"]
+
+# --- Development ---
 dev = [
     "pytest>=7.0.0",
     "pytest-cov>=4.0.0",
@@ -43,49 +62,10 @@ dev = [
     "mypy>=1.0.0",
     "pre-commit>=3.0.0",
 ]
-viz = [
-    "matplotlib>=3.6.0",
-    "plotly>=5.0.0",
-]
-prod = [
-    "pyqlib; python_version < '3.13'",
-    "ta>=0.10.0",
-]
-ml = [
-    "lightgbm>=4.0",
-    "xgboost>=2.0",
-    "scikit-learn>=1.5",
-    "duckdb>=1.0",
-    "oss2>=2.18.0",
-    "python-dotenv>=1.0.0",
-]
-backtesting = [
-    "vectorbt>=0.25.0",
-]
-mining = [
-    "deap>=1.3.0",
-]
-integration = [
-    "analysis_v2[backtesting]",
-    "analysis_v2[mining]",
-]
+
+# --- Composite: install everything ---
 all = [
-    "statsmodels>=0.14.0",
-    "pyarrow>=14.0.0",
-    "TA-Lib>=0.4.24",
-    "pydantic>=2.0.0",
-    "pydantic-settings>=2.0.0",
-    "python-dotenv>=1.0.0",
-    "pyyaml>=6.0.0",
-    "pytest>=7.0.0",
-    "pytest-cov>=4.0.0",
-    "ruff>=0.1.0",
-    "mypy>=1.0.0",
-    "pre-commit>=3.0.0",
-    "matplotlib>=3.6.0",
-    "plotly>=5.0.0",
-    "pyqlib; python_version < '3.13'",
-    "ta>=0.10.0",
+    "analysis_v2[akshare,tushare,efinance,oss,talib,prod,pyqlib,ml,mining,backtesting,viz,dev]",
 ]
 
 [tool.setuptools.packages.find]
@@ -96,11 +76,17 @@ analysis_v2 = ["*.yaml", "*.yml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-v --tb=short --cov=analysis_v2 --cov-report=term-missing --ignore=analysis_v2/data/test_bigquant_data.py --ignore=analysis_v2/ml/v2/research/test_simple_strategy.py"
+addopts = "-v --tb=short --cov=analysis_v2 --cov-report=term-missing"
 markers = [
     "slow: marks tests as slow (deselect with '-m \"not slow\"')",
     "integration: marks tests as integration tests",
     "smoke: marks tests as smoke tests (fast, run by default)",
+    "migration: migration equivalence tests (factor compute vs evaluate)",
+    "migration_ohlcv: migration tests for OHLCV input tier",
+    "migration_financial: migration tests for financial input tier",
+    "migration_valuation: migration tests for valuation input tier",
+    "migration_macro: migration tests for macro input tier",
+    "migration_mixed: migration tests for mixed input tier",
 ]
 
 [tool.ruff]
@@ -112,7 +98,49 @@ ignore = ["COM812", "ISC001", "RUF001", "RUF002", "RUF003"]
 
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["F401", "E402", "PLC0415"]
-"tests/**/*" = ["S101", "PLR2004", "ARG001", "E501", "RUF012", "I001", "F401", "PLC0415", "PERF203", "TRY300", "S110"]
+"analysis_v2/factors/style_value.py" = ["E501", "PLR2004", "C901", "PLR0912"]
+"analysis_v2/factors/momentum.py" = ["RUF012", "PD011", "E501", "PLR2004"]
+"analysis_v2/factors/technical.py" = ["RUF012", "PD011", "E501", "PLR2004"]
+"analysis_v2/factors/volume.py" = ["RUF012", "PD011", "E501", "PLR2004"]
+"analysis_v2/factors/volatility_extended.py" = ["RUF012", "PD011", "E501", "PLR2004"]
+"analysis_v2/factors/candlestick.py" = ["RUF012", "PD011", "E501", "PLR2004"]
+"analysis_v2/factors/price_position.py" = ["RUF012", "PD011", "E501", "PLR2004"]
+"analysis_v2/factors/money_flow.py" = ["RUF012", "PD011", "E501", "PLR2004"]
+"analysis_v2/factors/return_derived.py" = ["RUF012", "PD011", "E501", "PLR2004"]
+"analysis_v2/factor_batch/pipeline.py" = ["PLR0912", "PLR0915", "C901"]
+"analysis_v2/factor_batch/batch_engine.py" = [
+    "BLE001",
+    "C901",
+    "E501",
+    "N814",
+    "PERF203",
+    "PLC0415",
+    "PLR0912",
+    "PLR0915",
+    "PLW0603",
+    "S110",
+    "SIM105",
+    "TID252",
+]
+"tests/**/*" = ["S101", "PLR2004", "ARG001", "E501", "RUF012", "I001", "F401", "PLC0415", "PERF203", "TRY300", "S110", "T201"]
+"analysis_v2/cli_commands/_console.py" = ["T201"]
+"analysis_v2/cli_commands/pipeline/__init__.py" = ["T201"]
+"analysis_v2/cli_commands/pipeline/_background.py" = ["T201"]
+"analysis_v2/timing_engine/examples/**/*" = ["T201"]
+"analysis_v2/timing_engine/demo.py" = ["T201"]
+"analysis_v2/timing_engine/multi_day_verifier.py" = ["T201"]
+"analysis_v2/timing_engine/out_of_sample.py" = ["T201"]
+"analysis_v2/evaluation/ic_stability.py" = ["T201"]
+"analysis_v2/evaluation/data_quality/validation.py" = ["T201"]
+"analysis_v2/mining/ensemble.py" = ["T201"]
+"analysis_v2/mining/walk_forward.py" = ["T201"]
+"analysis_v2/ml/v2/**/*" = ["T201"]
+"analysis_v2/ml/v3/scripts/**/*" = ["T201"]
+"analysis_v2/ml/cluster/**/*" = ["T201"]
+"analysis_v2/backtesting/engine.py" = ["T201"]
+"analysis_v2/data/__init__.py" = ["T201"]
+"examples/**/*" = ["T201"]
+"scripts/**/*" = ["T201"]
 
 [tool.mypy]
 python_version = "3.10"
@@ -137,4 +165,5 @@ ignore_errors = true
 [dependency-groups]
 dev = [
     "hypothesis>=6.152.6",
+    "tach",
 ]

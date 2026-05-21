@@ -10,6 +10,7 @@ from __future__ import annotations
 import glob
 import logging
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 
@@ -17,6 +18,12 @@ logger = logging.getLogger(__name__)
 
 # 已知的元数据列（非因子列）
 META_COLUMNS = frozenset({"date", "symbol"})
+
+# CSV 文件中非因子列（含元数据、行情、标志位）
+CSV_NON_FACTOR_COLUMNS = frozenset({
+    "instrument", "trade_date", "close", "open", "high", "low", "volume", "amount",
+    "is_suspended", "is_st", "risk_flag", "is_limit", "future_return_1d", "price_no_fq",
+})
 
 
 class FactorDiscovery:
@@ -43,7 +50,7 @@ class FactorDiscovery:
 
     def build_factor_index(self) -> pd.DataFrame:
         """
-        扫描 parquet 文件，构建因子索引表。
+        扫描 parquet 或 CSV 文件，构建因子索引表。
 
         Returns:
             pd.DataFrame: columns = [
@@ -51,31 +58,52 @@ class FactorDiscovery:
                 "n_dates", "n_stocks_avg", "category"
             ]
         """
+        records: dict[str, dict[str, Any]] = {}
+
+        # ── 尝试 parquet ──
         parquet_files = sorted(
             glob.glob(str(self.factor_dir / "*" / "*" / "factors.parquet"))
         )
-        if not parquet_files:
-            logger.warning("No factor parquet files found in %s", self.factor_dir)
-            return pd.DataFrame(
+        if parquet_files:
+            records.update(self._discover_from_parquet(parquet_files))
+
+        # ── 尝试 CSV ──
+        if not records:
+            csv_records = self._discover_from_csv()
+            if csv_records:
+                records = csv_records
+
+        if not records:
+            logger.warning("No factors discovered in %s", self.factor_dir)
+            self._index = pd.DataFrame(
                 columns=[
-                    "factor_name",
-                    "first_date",
-                    "last_date",
-                    "n_dates",
-                    "n_stocks_avg",
-                    "category",
+                    "factor_name", "first_date", "last_date",
+                    "n_dates", "category",
                 ]
             )
+            return self._index
 
-        # 采样扫描 (只读列名 + 前1行，最快方式)
-        records: dict[str, dict[str, any]] = {}
+        self._index = pd.DataFrame(list(records.values()))
+        self._index = self._index.sort_values("factor_name").reset_index(drop=True)
+        logger.info(
+            "Factor index built: %d factors found in %d categories",
+            len(self._index),
+            self._index["category"].nunique(),
+        )
+        return self._index
+
+    def _discover_from_parquet(
+        self, parquet_files: list[str]
+    ) -> dict[str, dict[str, any]]:
+        """从 parquet 文件扫描因子名"""
+        import pyarrow.parquet as pq
+
+        records: dict[str, dict[str, Any]] = {}
         sampled = parquet_files[:: self.sample_step]
 
         for fp in sampled:
             try:
                 date_str = self._extract_date(fp)
-                import pyarrow.parquet as pq
-
                 cols = pq.read_schema(fp).names
                 cols = [c for c in cols if c not in META_COLUMNS]
             except Exception:
@@ -96,13 +124,10 @@ class FactorDiscovery:
                     rec["last_date"] = max(rec["last_date"], date_str)
                     rec["n_dates"] += 1
 
-        # 如果采样不够密集，补充扫描尾部(最新)文件确保全量发现
         tail_files = parquet_files[-self.sample_step :]
         for fp in tail_files:
             try:
                 date_str = self._extract_date(fp)
-                import pyarrow.parquet as pq
-
                 cols = pq.read_schema(fp).names
                 cols = [c for c in cols if c not in META_COLUMNS]
             except Exception:
@@ -119,27 +144,48 @@ class FactorDiscovery:
                 else:
                     records[col]["last_date"] = date_str
 
-        if not records:
-            logger.warning("No factors discovered in %s", self.factor_dir)
-            self._index = pd.DataFrame(
-                columns=[
-                    "factor_name",
-                    "first_date",
-                    "last_date",
-                    "n_dates",
-                    "category",
-                ]
-            )
-            return self._index
+        return records
 
-        self._index = pd.DataFrame(list(records.values()))
-        self._index = self._index.sort_values("factor_name").reset_index(drop=True)
-        logger.info(
-            "Factor index built: %d factors found in %d categories",
-            len(self._index),
-            self._index["category"].nunique(),
+    def _discover_from_csv(self) -> dict[str, dict[str, any]]:
+        """从 CSV 文件扫描因子名"""
+        csv_files = sorted(
+            glob.glob(str(self.factor_dir / "**" / "factors_*.csv"), recursive=True)
         )
-        return self._index
+        if not csv_files:
+            return {}
+
+        records: dict[str, dict[str, Any]] = {}
+        for fp in csv_files:
+            try:
+                date_str = self._extract_date_from_csv(fp)
+                df = pd.read_csv(fp, nrows=0)  # only header
+                cols = [c for c in df.columns if c not in CSV_NON_FACTOR_COLUMNS]
+            except Exception:
+                continue
+
+            for col in cols:
+                if col not in records:
+                    records[col] = {
+                        "factor_name": col,
+                        "first_date": date_str,
+                        "last_date": date_str,
+                        "n_dates": 1,
+                        "category": self._infer_category(col),
+                    }
+                else:
+                    rec = records[col]
+                    rec["first_date"] = min(rec["first_date"], date_str)
+                    rec["last_date"] = max(rec["last_date"], date_str)
+                    rec["n_dates"] += 1
+
+        return records
+
+    @staticmethod
+    def _extract_date_from_csv(filepath: str) -> str:
+        """从 CSV 文件名提取日期: factors_YYYYMMDD.csv → YYYY-MM-DD"""
+        name = Path(filepath).stem  # factors_20260506
+        date_part = name.split("_")[-1]  # 20260506
+        return f"{date_part[:4]}-{date_part[4:6]}-{date_part[6:8]}"
 
     # ── 查询 ──────────────────────────────────────────────────────
 
@@ -213,7 +259,8 @@ class FactorDiscovery:
             # 匹配 YYYY-MM-DD 格式
             if len(p) == 10 and p[4] == "-" and p[7] == "-":
                 return p
-        raise ValueError(f"Cannot extract date from path: {filepath}")
+        msg = f"Cannot extract date from path: {filepath}"
+        raise ValueError(msg)
 
     @staticmethod
     def _infer_category(factor_name: str) -> str:
@@ -349,16 +396,11 @@ class FactorDiscovery:
         ):
             return "tech"
         if (
-            factor_name.startswith("cmf_")
-            or factor_name.startswith("force_index")
-            or factor_name.startswith("obv_")
-            or factor_name.startswith("vwma_")
+            factor_name.startswith(("cmf_", "force_index", "obv_", "vwma_"))
         ):
             return "technical"
         if (
-            factor_name.endswith("_lag0")
-            or factor_name.endswith("_lag1")
-            or factor_name.endswith("_lag2")
+            factor_name.endswith(("_lag0", "_lag1", "_lag2"))
         ):
             # raw_* already caught above; these are in the raw category
             return "raw"
@@ -383,5 +425,4 @@ class FactorDiscovery:
             )
             .reset_index()
         )
-        summary = summary.sort_values("count", ascending=False)
-        return summary
+        return summary.sort_values("count", ascending=False)

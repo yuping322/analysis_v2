@@ -15,9 +15,17 @@ import os
 
 import pandas as pd
 
-from .config import BACKFILL_CATEGORIES, CATEGORY_TO_FILE_GROUP
+from .config import get_file_group_for_category
 
 logger = logging.getLogger(__name__)
+
+_BACKFILL_CATEGORIES: set[str] = {
+    "financial",
+    "quality",
+    "growth",
+    "guosheng",
+    "barra",
+}
 
 
 def backfill_slow_factors(
@@ -36,17 +44,17 @@ def backfill_slow_factors(
     output_dir : str
         因子缓存根目录（如 data_cache/factors）。
     categories : set[str] | None
-        要回填的分类，None 使用 config.BACKFILL_CATEGORIES。
+        要回填的分类，None 使用默认集合。
     """
     if categories is None:
-        categories = BACKFILL_CATEGORIES
+        categories = _BACKFILL_CATEGORIES
 
     if not categories:
         return
 
     groups: dict[str, list[str]] = {}
     for cat in categories:
-        fg = CATEGORY_TO_FILE_GROUP.get(cat, cat)
+        fg = get_file_group_for_category(cat)
         groups.setdefault(fg, []).append(cat)
 
     logger.info(

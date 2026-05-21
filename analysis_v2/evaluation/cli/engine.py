@@ -6,6 +6,7 @@ EvaluationEngine — 评估引擎
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 import tempfile
@@ -70,7 +71,6 @@ def _evaluate_single(
 
     这是核心评估函数，被串行和并行两种模式共用。
     """
-    from analysis_v2.evaluation import Evaluator
 
     # 对齐数据
     common_dates = factor_panel.index.intersection(close_panel.index)
@@ -86,30 +86,25 @@ def _evaluate_single(
     cp_aligned = close_panel.loc[common_dates, common_stocks]
 
     try:
-        evaluator = Evaluator(config=config.get_evaluator_config())
-        result = evaluator.evaluate(
-            fp_aligned,
-            cp_aligned,
-            factor_name=factor_name,
-            periods=list(config.evaluation.periods),
-        )
+        from analysis_v2.evaluation.quality_gate import QualityGate
+        from analysis_v2.evaluation.scoring import FactorScorer
+
+        cfg = config.evaluation
+        rp_dict = build_returns_panel(cp_aligned, periods=list(cfg.periods))
+        qg = QualityGate({"periods": list(cfg.periods)})
+        quality = qg.validate_factor(fp_aligned, rp_dict, factor_name=factor_name)
     except Exception as e:
-        logger.error("%s evaluation failed: %s", factor_name, e)
+        logger.exception("%s evaluation failed: %s", factor_name, e)
         return None
 
-    # 提取结果
-    qg = result.quality_gate
-    if qg is None:
-        return None
-
-    ic = qg.ic_analysis
-    grp = qg.group_analysis
-    stb = qg.stability_analysis
-    cap = qg.capacity_analysis
+    ic = quality.ic_analysis
+    grp = quality.group_analysis
+    stb = quality.stability_analysis
+    cap = quality.capacity_analysis
 
     row: dict[str, Any] = {
         "factor": factor_name,
-        "status": qg.status,
+        "status": quality.status,
         "n_dates": len(fp_aligned),
         "n_stocks_avg": int(fp_aligned.notna().sum(axis=1).mean()),
         "ic_mean": ic.ic_mean,
@@ -134,25 +129,19 @@ def _evaluate_single(
         "avg_stocks": cap.avg_effective_stocks,
     }
 
-    if result.score:
-        row["total_score"] = result.score.total_score
-        row["grade"] = result.score.grade
-        dims = result.score.dimension_scores
+    try:
+        scorer = FactorScorer(weights=config.scoring.weights)
+        score = scorer.score(quality, period=cfg.periods[0], factor_name=factor_name)
+        row["total_score"] = score.total_score
+        row["grade"] = score.grade
+        dims = score.dimension_scores
         row["score_ic"] = dims.get("ic", 0)
         row["score_ir"] = dims.get("ir", 0)
         row["score_spread"] = dims.get("spread", 0)
         row["score_stability"] = dims.get("stability", 0)
         row["score_capacity"] = dims.get("capacity", 0)
-
-    if result.overfitting:
-        of = result.overfitting
-        pc = of.performance_comparison
-        row["is_overfitted"] = of.is_overfitted
-        row["oof_conf"] = of.confidence_level
-        row["is_ic"] = pc.is_performance
-        row["oos_ic"] = pc.oos_performance
-        row["perf_ratio"] = pc.performance_ratio
-        row["degradation"] = pc.degradation
+    except Exception:
+        pass
 
     return row
 
@@ -366,7 +355,5 @@ class EvaluationEngine:
             ) as pool:
                 return pool.map(_evaluate_worker, factor_names)
         finally:
-            try:
+            with contextlib.suppress(OSError):
                 os.unlink(close_path)
-            except OSError:
-                pass

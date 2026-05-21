@@ -7,13 +7,16 @@ from __future__ import annotations
 import logging
 import os
 import threading
-from collections.abc import Generator, Iterable
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 import pandas as pd
+
+if TYPE_CHECKING:
+    from collections.abc import Generator, Iterable
 
 logger = logging.getLogger(__name__)
 
@@ -103,7 +106,7 @@ def validate_ohlcv(df: pd.DataFrame) -> bool:
     if df.empty:
         return False
     required_cols = {"open", "high", "low", "close", "volume"}
-    df_cols = set(col.lower() for col in df.columns)
+    df_cols = {col.lower() for col in df.columns}
     return required_cols.issubset(df_cols)
 
 
@@ -342,6 +345,35 @@ def calc_ttm(series: pd.Series) -> pd.Series:
 
     # TTM 是最近 4 个独立季度的和
     return discrete.rolling(window=4, min_periods=4).sum()
+
+
+def calc_ttm_batch(
+    series_dict: dict[str, pd.Series],
+) -> dict[str, pd.Series]:
+    """
+    批量计算 TTM (Trailing Twelve Months)。
+
+    对多个财务指标Series批量计算TTM，避免逐个调用 calc_ttm 的开销。
+
+    Args:
+        series_dict: dict[str, pd.Series]，key为指标名，value为财务报表序列
+
+    Returns:
+        dict[str, pd.Series]，TTM计算后的结果
+    """
+    result = {}
+    for name, series in series_dict.items():
+        if series is None or series.empty:
+            result[name] = series
+            continue
+        s = series.copy()
+        s.index = pd.to_datetime(s.index)
+        s = s.sort_index()
+        is_q1 = s.index.month == 3
+        discrete = s.diff()
+        discrete[is_q1] = s[is_q1]
+        result[name] = discrete.rolling(window=4, min_periods=4).sum()
+    return result
 
 
 def trim_result(result, count):

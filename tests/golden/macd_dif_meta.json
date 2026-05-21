@@ -1,0 +1,8 @@
+{
+  "name": "macd_dif",
+  "symbol": "000001.SZ",
+  "end_date": "2024-03-15",
+  "count": 100,
+  "input_tier": "ohlcv",
+  "threshold": 1e-05
+}

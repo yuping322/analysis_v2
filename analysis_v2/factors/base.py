@@ -20,6 +20,7 @@ import pandas as pd
 
 from ..core.config import DEFAULT_COUNT
 from ..indicators import talib_wrapper
+from analysis_v2.data._error import API_EXCEPTIONS, _MUST_RERAISE
 from .expression.evaluator import build_context, evaluate_expression
 
 logger = logging.getLogger(__name__)
@@ -56,9 +57,11 @@ class FactorBase(ABC):
     # 0 表示不检查（默认）。设置此值可避免大量 symbol 空跑线程池的开销。
     min_data_count: int = 0
 
-    # 因子计算所需的额外回溯窗口（交易日数），用于 compute_batch 估算 count。
-    # 默认 252（1 年），大窗口因子（如 Barra momentum=504）应重写。
-    lookback_margin: int = 252
+    # 因子需要的最小历史天数（含 warmup）。
+    # PanelStore 会取全量因子 max(min_history) + WARMUP_MARGIN 来加载面板。
+    # 各因子覆盖此值 = 实际需要的 rolling 窗口。
+    # 例如 MA20 -> 20, Vol250 -> 250, Sharpe60 -> 60, 52Week -> 250
+    min_history: int = 0
 
     # 统一错误处理策略: "strict" 严格模式, "tolerant" 容错模式(默认)
     error_policy: str = "strict"
@@ -88,9 +91,9 @@ class FactorBase(ABC):
     def compute_batch(
         self,
         symbols: list[str],
-        start_date: str | None = None,
         end_date: str | None = None,
         serial: bool = False,
+        start_date: str | None = None,
         **kwargs,
     ) -> pd.DataFrame:
         """
@@ -118,7 +121,7 @@ class FactorBase(ABC):
             start = pd.Timestamp(start_date)
             end = pd.Timestamp(end_date) if end_date else pd.Timestamp.now()
             estimated_trading_days = max(int((end - start).days * 0.7), 252)
-            kwargs["count"] = estimated_trading_days + self.lookback_margin
+            kwargs["count"] = estimated_trading_days + self.min_history
 
         computed = {}
         errors = []
@@ -131,7 +134,7 @@ class FactorBase(ABC):
             try:
                 DataSourceContext.set_data_source(_main_ds)
                 return sym, self.compute(sym, end_date=end_date, **kwargs), None
-            except Exception as e:
+            except API_EXCEPTIONS as e:
                 with error_lock:
                     errors.append({"symbol": sym, "error": str(e)})
                 return sym, pd.Series(dtype=float), e
@@ -256,11 +259,11 @@ class FactorBase(ABC):
                 )
 
         def _filter_by_start(df: pd.DataFrame) -> pd.DataFrame:
-            if start_date_str and not df.empty:
+            if start_date and not df.empty:
                 try:
                     if df.index.inferred_type != "datetime64":
                         df.index = pd.to_datetime(df.index, errors="coerce")
-                    start_ts = pd.Timestamp(start_date_str)
+                    start_ts = pd.Timestamp(start_date)
                     df = df.loc[df.index >= start_ts]
                 except Exception:
                     pass
@@ -695,6 +698,7 @@ class FactorRegistry:
         symbols: list[str],
         end_date: str | None = None,
         serial: bool = False,
+        start_date: str | None = None,
         **kwargs,
     ) -> pd.DataFrame:
         """
@@ -703,7 +707,10 @@ class FactorRegistry:
         factor = cls.get(name)
         if factor is None:
             raise ValueError(f"Unknown factor: {name}")
-        return factor.compute_batch(symbols, end_date=end_date, serial=serial, **kwargs)
+        return factor.compute_batch(
+            symbols, end_date=end_date, serial=serial,
+            start_date=start_date, **kwargs,
+        )
 
     @classmethod
     def compute_factors_batch(
@@ -713,6 +720,7 @@ class FactorRegistry:
         end_date: str | None = None,
         collect_errors: bool = False,
         serial: bool = False,
+        start_date: str | None = None,
         **kwargs,
     ) -> dict[str, pd.DataFrame]:
         """
@@ -724,6 +732,7 @@ class FactorRegistry:
             end_date: 结束日期
             collect_errors: 如果为True，返回结果中包含错误报告
             serial: True 时子因子顺序执行，避免嵌套线程池 GIL 竞争
+            start_date: 起始日期（可选）
 
         Returns:
             如果 collect_errors=False: {factor_name: DataFrame}
@@ -748,7 +757,10 @@ class FactorRegistry:
                     len(symbols),
                 )
                 t0 = time.perf_counter()
-                df = cls.compute_batch(name, symbols, end_date=end_date, **kwargs_)
+                df = cls.compute_batch(
+                    name, symbols,
+                    end_date=end_date, start_date=start_date, **kwargs_,
+                )
                 elapsed = time.perf_counter() - t0
                 logger.info(
                     "    factor '%s' took %.1fs (%d symbols)",

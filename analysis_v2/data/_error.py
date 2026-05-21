@@ -14,8 +14,25 @@ RETRYABLE_EXCEPTIONS = (
     OSError,
 )
 
-API_EXCEPTIONS = (ValueError, KeyError, TypeError, IndexError)
-_MUST_RERAISE = (KeyboardInterrupt, SystemExit)
+API_EXCEPTIONS = (
+    ValueError,
+    KeyError,
+    TypeError,
+    IndexError,
+    RuntimeError,
+    ConnectionError,
+    TimeoutError,
+    OSError,
+    ImportError,
+    AttributeError,
+)
+
+# 必须传播的异常（不可被 API_EXCEPTIONS 吞没）
+_MUST_RERAISE = (
+    KeyboardInterrupt,
+    SystemExit,
+    MemoryError,
+)
 
 # 共享线程池，避免每次调用创建新线程
 _EXECUTOR = ThreadPoolExecutor(max_workers=4)

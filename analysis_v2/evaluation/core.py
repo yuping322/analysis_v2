@@ -224,7 +224,7 @@ class Evaluator:
 
         updated = list(results)
         from .types import ICResult, QualityGateResult
-        for idx, rej, fdr_p in zip(valid_indices, fdr_result.rejected, fdr_result.corrected_pvalues, strict=False):
+        for idx, rej, fdr_p in zip(valid_indices, fdr_result.rejected, fdr_result.corrected_pvalues):
             result = updated[idx]
             ic = result.ic_analysis
             updated_ic = ICResult(

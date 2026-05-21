@@ -112,6 +112,12 @@ class OverfittingDetector:
             recommendations=recommendations,
         )
 
+    def _calculate_ic(
+        self, factor_panel: pd.DataFrame, returns_panel: pd.DataFrame
+    ) -> float:
+        """全样本平均截面 IC（与 detect_overfitting 使用的定义一致）。"""
+        return compute_mean_ic(factor_panel, returns_panel)
+
     def _compare_performance(
         self, factor_panel: pd.DataFrame, returns_panel: pd.DataFrame
     ) -> PerformanceComparison:

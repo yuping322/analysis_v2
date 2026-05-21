@@ -186,7 +186,7 @@ def plot_quantile_returns_bar(
     ax.set_ylabel("Mean Return (bps)")
     ax.set_xlabel("Quantile")
 
-    for bar, v in zip(bars, values, strict=False):
+    for bar, v in zip(bars, values):
         ax.text(
             bar.get_x() + bar.get_width() / 2,
             bar.get_height() + max(values) * 0.02,
@@ -251,7 +251,7 @@ def plot_decay_curve(
     ax.set_xlabel("Holding Period (days)")
     ax.set_ylabel("IC")
     max_abs = max(abs(v) for v in values) if values else 0.01
-    for p, v in zip(periods, values, strict=False):
+    for p, v in zip(periods, values):
         ax.text(str(p), v + max_abs * 0.02, f"{v:.4f}", ha="center", fontsize=9)
     return ax
 

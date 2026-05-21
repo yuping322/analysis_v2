@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import sys
 from datetime import datetime
 
@@ -50,11 +51,43 @@ def main() -> None:
     parser.add_argument(
         "--force", action="store_true", help="强制重算所有因子，覆盖已有缓存"
     )
+    parser.add_argument("--symbols", type=str, default=None, help="股票代码，逗号分隔")
+    parser.add_argument("--output-dir", type=str, default=None, help="因子输出目录")
     parser.add_argument(
-        "--symbols", type=str, default=None, help="股票代码，逗号分隔"
+        "--chunk-days",
+        type=int,
+        default=None,
+        help="Phase1 OHLCV 分块窗口（交易日），调小降内存（默认 100）",
     )
     parser.add_argument(
-        "--output-dir", default=None, help="因子输出目录（默认 data_cache/factors）"
+        "--lookback-days",
+        type=int,
+        default=None,
+        help="回溯交易日数，调小降内存（默认 250）",
+    )
+    parser.add_argument(
+        "--computation-mode",
+        type=str,
+        default=None,
+        choices=["by_date", "by_stock", "auto"],
+        help="Phase2 计算模式：by_date / by_stock / auto（默认 by_date）",
+    )
+    parser.add_argument(
+        "--stock-workers",
+        type=int,
+        default=None,
+        help="Phase2B 进程数，调小降内存（默认 4）",
+    )
+    parser.add_argument(
+        "--skip-batch",
+        action="store_true",
+        help="跳过 Phase1 向量化计算，只走逐因子路径（降内存）",
+    )
+    parser.add_argument(
+        "--duckdb-memory",
+        type=str,
+        default=None,
+        help="DuckDB 内存上限，如 1GB / 512MB（默认 4GB）",
     )
     args = parser.parse_args()
     _run_cli(args)
@@ -88,11 +121,43 @@ def register(subparsers) -> None:
     parser.add_argument(
         "--force", action="store_true", help="强制重算所有因子，覆盖已有缓存"
     )
+    parser.add_argument("--symbols", type=str, default=None, help="股票代码，逗号分隔")
+    parser.add_argument("--output-dir", type=str, default=None, help="因子输出目录")
     parser.add_argument(
-        "--symbols", type=str, default=None, help="股票代码，逗号分隔"
+        "--chunk-days",
+        type=int,
+        default=None,
+        help="Phase1 OHLCV 分块窗口（交易日），调小降内存（默认 100）",
     )
     parser.add_argument(
-        "--output-dir", default=None, help="因子输出目录（默认 data_cache/factors）"
+        "--lookback-days",
+        type=int,
+        default=None,
+        help="回溯交易日数，调小降内存（默认 250）",
+    )
+    parser.add_argument(
+        "--computation-mode",
+        type=str,
+        default=None,
+        choices=["by_date", "by_stock", "auto"],
+        help="Phase2 计算模式：by_date / by_stock / auto（默认 by_date）",
+    )
+    parser.add_argument(
+        "--stock-workers",
+        type=int,
+        default=None,
+        help="Phase2B 进程数，调小降内存（默认 4）",
+    )
+    parser.add_argument(
+        "--skip-batch",
+        action="store_true",
+        help="跳过 Phase1 向量化计算，只走逐因子路径（降内存）",
+    )
+    parser.add_argument(
+        "--duckdb-memory",
+        type=str,
+        default=None,
+        help="DuckDB 内存上限，如 1GB / 512MB（默认 4GB）",
     )
 
 
@@ -111,6 +176,14 @@ def _run_cli(args: argparse.Namespace) -> None:
     today = datetime.now().strftime("%Y-%m-%d")
     end_date = args.end_date or today
     start_date = args.start_date or today
+
+    # ── DuckDB 内存限制 ──
+    # 必须在 get_shared_connection() 首次调用前设置，否则连接已用默认值创建
+    if args.duckdb_memory:
+        os.environ["ANALYSIS_DUCKDB_MEMORY"] = args.duckdb_memory
+        from . import duckdb_parquet as _dp  # noqa: PLC0415
+
+        _dp._SHARED_MEMORY = args.duckdb_memory  # noqa: SLF001
 
     # ── 日志设置 ──
     task_name = _generate_task_name(args)
@@ -134,14 +207,25 @@ def _run_cli(args: argparse.Namespace) -> None:
     # ── 构建 BatchConfig ──
     categories = _expand_categories(args.categories)
 
-    config = BatchConfig(
-        symbols=symbols,
-        start_date=start_date,
-        end_date=end_date,
-        categories=categories,
-        force=args.force,
-        output_dir=args.output_dir,
-    )
+    config_kwargs: dict = {
+        "symbols": symbols,
+        "start_date": start_date,
+        "end_date": end_date,
+        "categories": categories,
+        "force": args.force,
+        "output_dir": args.output_dir,
+    }
+    if args.chunk_days is not None:
+        config_kwargs["chunk_days"] = args.chunk_days
+    if args.lookback_days is not None:
+        config_kwargs["lookback_days"] = args.lookback_days
+    if args.computation_mode is not None:
+        config_kwargs["computation_mode"] = args.computation_mode
+    if args.stock_workers is not None:
+        config_kwargs["stock_workers"] = args.stock_workers
+    if args.skip_batch:
+        config_kwargs["skip_batch"] = True
+    config = BatchConfig(**config_kwargs)
 
     from ..data.abstract_data_source import DataSourceContext
     from ..data.session_cache import SessionDataSource
@@ -186,9 +270,7 @@ def _load_default_symbols() -> list[str]:
         return ["000001.SZ", "002415.SZ", "002594.SZ"]
 
 
-def _ensure_market_data(
-    start_date: str, end_date: str, symbols: list[str]
-) -> None:
+def _ensure_market_data(start_date: str, end_date: str, symbols: list[str]) -> None:
     """确保 OHLCV 原始行情数据存在，不存在则自动下载。
 
     通过快速扫描 parquet 分区检测数据是否存在。
@@ -261,3 +343,23 @@ def _print_result(result) -> None:
         print(f"Errors ({len(result.errors)}):")
         for err in result.errors[:5]:
             print(f"  - {err}")
+
+    # Phase timings
+    if result.phase_timings:
+        print("\nPhase timings:")
+        for phase, elapsed in result.phase_timings.items():
+            print(f"  {phase:35s} {elapsed:6.1f}s")
+
+    # Phase 2 category timings
+    if result.category_results:
+        sorted_cats = sorted(
+            result.category_results, key=lambda x: -x.get("elapsed", 0)
+        )
+        print("\nPhase 2 category timings:")
+        for cr in sorted_cats:
+            ok = cr.get("ok", 0)
+            dates_n = cr.get("dates", 0)
+            fail = cr.get("fail", 0)
+            elapsed = cr.get("elapsed", 0)
+            category = cr.get("category", "?")
+            print(f"  {category:20s} {elapsed:6.1f}s (ok={ok}/{dates_n}, fail={fail})")

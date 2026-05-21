@@ -9,9 +9,17 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
+from typing import ClassVar
+
+import numpy as np
 import pandas as pd
 
+from analysis_v2.data.abstract_data_source import DataSourceContext
+
 from .base import FactorBase, FactorRegistry
+
+_INDUSTRY_MIN_WIDE_COLS = 2
 
 # 申万一级行业分类 - 官方28个行业
 # 数据来源：jk2bt.data.market.industry_sw.SW_LEVEL1_CODES 或聚宽接口
@@ -226,6 +234,26 @@ def get_industry_name_mapping() -> dict[str, str]:
 def get_industry_factor_names() -> list[str]:
     """获取所有行业因子名称列表"""
     return list(SHENWAN_L1_INDUSTRIES.values())
+
+
+@lru_cache(maxsize=128)
+def _industry_symbol_raw_map(
+    symbols_key: tuple[str, ...],
+) -> tuple[tuple[str, str], ...]:
+    """按 symbol 元组缓存行业原始分类（tuple 便于 lru_cache）。"""
+    ds = DataSourceContext.get_data_source()
+    out = dict.fromkeys(symbols_key, "Unknown")
+    df = ds.get_industry_classification(list(symbols_key))
+    if df is not None and not df.empty:
+        if "symbol" in df.columns and "industry" in df.columns:
+            for _, row in df.iterrows():
+                out[str(row["symbol"])] = str(row.get("industry", "Unknown"))
+        elif len(df.columns) >= _INDUSTRY_MIN_WIDE_COLS:
+            tmp = df.iloc[:, :2].copy()
+            tmp.columns = ["symbol", "industry"]
+            for _, row in tmp.iterrows():
+                out[str(row["symbol"])] = str(row["industry"])
+    return tuple(sorted(out.items()))
 
 
 class IndustryDummyFactor(FactorBase):

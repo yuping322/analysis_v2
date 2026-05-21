@@ -80,10 +80,13 @@ FACTOR_CATEGORY_FILE_MAP: dict[str, str] = {
 }
 
 
-def _update_read_order():
+FACTOR_READ_ORDER: list[str] = []
+
+
+def _update_read_order() -> None:
     global FACTOR_READ_ORDER
     extra = sorted({f"{v}.parquet" for v in FACTOR_CATEGORY_FILE_MAP.values()})
-    FACTOR_READ_ORDER = ["macro_factors.parquet"] + extra + [_FACTOR_BASE_FILE]
+    FACTOR_READ_ORDER = ["macro_factors.parquet", *extra, _FACTOR_BASE_FILE]
 
 
 _update_read_order()
@@ -180,6 +183,14 @@ INDICES = [
     "399001.SZ",  # 深证成指
     "000688.SH",  # 科创50
     "399673.SZ",  # 创业板50
+    "000906.SH",  # 中证800
+    "000985.SH",  # 中证全指
+    "000002.SH",  # 上证A指
+    "399107.SZ",  # 深证A指
+    "399005.SZ",  # 中小板指
+    "399101.SZ",  # 中小板综
+    "399102.SZ",  # 创业板综
+    "399303.SZ",  # 国证2000
 ]
 
 # 指数代码映射（universe -> index code）
@@ -195,6 +206,8 @@ INDEX_MAP = {
     "cyb50": "399673.SZ",
     "szcz": "399001.SZ",
     "szzs": "000001.SH",
+    "cybz_all": "399102.SZ",
+    "gz2000": "399303.SZ",
 }
 
 # 指数中文名称映射（用于 stock_index_pe_lg / stock_index_pb_lg 等需要中文名的 API）
@@ -216,6 +229,11 @@ INDEX_NAME_MAP = {
     "000009": "上证380",
     "000010": "上证180",
     "000015": "红利指数",
+    "000002": "上证A指",
+    "399107": "深证A指",
+    "399101": "中小板综",
+    "399102": "创业板综",
+    "399303": "国证2000",
 }
 
 # =====================================================================

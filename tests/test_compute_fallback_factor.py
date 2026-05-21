@@ -10,8 +10,8 @@ from analysis_v2.factors.context import DataContext
 from analysis_v2.factors.price_position import Percentile20Factor
 from analysis_v2.factor_batch.batch_engine import (
     _compute_fallback_context_from_daily,
-    compute_batch_factors,
 )
+from analysis_v2.factor_batch.panel_utils import compute_candlestick_factors
 
 
 def test_body_ratio_evaluate_vectorized():
@@ -81,7 +81,6 @@ def test_compute_batch_factors_body_ratio_column():
             "volume": np.ones(30) * 1e6,
         }
     )
-    out, errs = compute_batch_factors(daily, ["body_ratio"])
+    out = compute_candlestick_factors(daily)
     assert "body_ratio" in out.columns
     assert not out["body_ratio"].isna().all()
-    assert not errs or all("body_ratio" not in e[0] for e in errs)

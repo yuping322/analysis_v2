@@ -4,15 +4,20 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import Literal
 
 from .config import (
     DEFAULT_ADJUST,
     DEFAULT_BACKGROUND,
+    DEFAULT_CHUNK_DAYS,
+    DEFAULT_COMPUTATION_MODE,
     DEFAULT_EXCLUDE_CATEGORIES,
     DEFAULT_FORCE,
     DEFAULT_ISOLATE,
     DEFAULT_LOOKBACK_DAYS,
+    DEFAULT_MODE,
     DEFAULT_RETRIES,
+    DEFAULT_STOCK_WORKERS,
     DEFAULT_WORKERS,
 )
 
@@ -35,11 +40,17 @@ class BatchConfig:
     lookback_days: int = DEFAULT_LOOKBACK_DAYS  # 回溯交易日数
     workers: int = DEFAULT_WORKERS  # Path B 并发度
     force: bool = DEFAULT_FORCE  # 覆盖已有
+    mode: str = DEFAULT_MODE  # "full" | "incremental"
     postprocess: dict | None = None  # {"winsorize": True, "neutralize": True, ...}
     retries: int = DEFAULT_RETRIES  # 每日失败重试
+    chunk_days: int = DEFAULT_CHUNK_DAYS  # Phase1 分块交易日窗口；<=0 表示不分块
+    computation_mode: str = DEFAULT_COMPUTATION_MODE  # Phase2: by_date | by_stock | auto
+    stock_workers: int = DEFAULT_STOCK_WORKERS  # Phase2B 进程池大小
     exclude_categories: tuple[str, ...] = DEFAULT_EXCLUDE_CATEGORIES  # 默认排除的类别
     isolate: bool = DEFAULT_ISOLATE  # 子进程隔离模式（防内存泄漏）
     background: bool = DEFAULT_BACKGROUND  # 后台运行
+    ohlcv_source: Literal["auto", "parquet", "session"] = "auto"
+    skip_batch: bool = False  # True: 跳过 Phase1 向量化（仅路径 B）
 
 
 @dataclass
@@ -60,7 +71,13 @@ class BatchResult:
     rows_written: int = 0
     peak_memory_mb: float = 0.0
     elapsed_seconds: float = 0.0
+    factors_failed: int = 0
+    factors_written_cols: int = 0
+    written_factor_cols: set[str] = field(default_factory=set)
+    failed_factor_names: set[str] = field(default_factory=set)
+    missing_batch_factors: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
 
     # 按阶段耗时
     phase_timings: dict[str, float] = field(default_factory=dict)
