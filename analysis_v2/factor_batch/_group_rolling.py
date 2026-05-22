@@ -187,9 +187,12 @@ if _NUMBA_AVAILABLE:
                         m3 += d * d * d
                     std = np.sqrt(m2 / (cnt - 1))
                     if std > 1e-15:
-                        result[i] = (m3 / cnt) / (std * std * std) * (
-                            cnt * (cnt - 1)
-                        ) / (cnt - 2)
+                        result[i] = (
+                            (m3 / cnt)
+                            / (std * std * std)
+                            * (cnt * (cnt - 1))
+                            / (cnt - 2)
+                        )
             g_start = g_end
         return result
 
@@ -228,8 +231,11 @@ if _NUMBA_AVAILABLE:
                         m4 += d * d * d * d
                     var = m2 / (cnt - 1)
                     if var > 1e-15:
-                        k_val = (m4 * cnt * (cnt + 1) / (cnt - 1) / (cnt - 2) / (cnt - 3) / (var * var)
-                                 - 3 * (cnt - 1) * (cnt - 1) / (cnt - 2) / (cnt - 3))
+                        k_val = m4 * cnt * (cnt + 1) / (cnt - 1) / (cnt - 2) / (
+                            cnt - 3
+                        ) / (var * var) - 3 * (cnt - 1) * (cnt - 1) / (cnt - 2) / (
+                            cnt - 3
+                        )
                         result[i] = k_val
             g_start = g_end
         return result
@@ -415,7 +421,9 @@ if _NUMBA_AVAILABLE:
                 max_idx = 0
                 max_val = values[left]
                 for j in range(left + 1, i + 1):
-                    if not np.isnan(values[j]) and (np.isnan(max_val) or values[j] > max_val):
+                    if not np.isnan(values[j]) and (
+                        np.isnan(max_val) or values[j] > max_val
+                    ):
                         max_val = values[j]
                         max_idx = j - left
                 if not np.isnan(max_val):
@@ -440,7 +448,9 @@ if _NUMBA_AVAILABLE:
                 min_idx = 0
                 min_val = values[left]
                 for j in range(left + 1, i + 1):
-                    if not np.isnan(values[j]) and (np.isnan(min_val) or values[j] < min_val):
+                    if not np.isnan(values[j]) and (
+                        np.isnan(min_val) or values[j] < min_val
+                    ):
                         min_val = values[j]
                         min_idx = j - left
                 if not np.isnan(min_val):
@@ -591,15 +601,22 @@ if _NUMBA_AVAILABLE:
                     continue
                 left = i - w + 1
                 cnt = 0
-                s_a = 0.0; s_b = 0.0; s_aa = 0.0; s_bb = 0.0; s_ab = 0.0
+                s_a = 0.0
+                s_b = 0.0
+                s_aa = 0.0
+                s_bb = 0.0
+                s_ab = 0.0
                 for j in range(left, i + 1):
                     if not np.isnan(a[j]) and not np.isnan(b[j]):
-                        s_a += a[j]; s_b += b[j]
-                        s_aa += a[j] * a[j]; s_bb += b[j] * b[j]
+                        s_a += a[j]
+                        s_b += b[j]
+                        s_aa += a[j] * a[j]
+                        s_bb += b[j] * b[j]
                         s_ab += a[j] * b[j]
                         cnt += 1
                 if cnt >= minp:
-                    mean_a = s_a / cnt; mean_b = s_b / cnt
+                    mean_a = s_a / cnt
+                    mean_b = s_b / cnt
                     var_a = s_aa / cnt - mean_a * mean_a
                     var_b = s_bb / cnt - mean_b * mean_b
                     denom = np.sqrt(var_a * var_b)
@@ -622,10 +639,15 @@ if _NUMBA_AVAILABLE:
                 if i - g_start < w - 1:
                     continue
                 left = i - w + 1
-                cnt = 0; s_a = 0.0; s_b = 0.0; s_ab = 0.0
+                cnt = 0
+                s_a = 0.0
+                s_b = 0.0
+                s_ab = 0.0
                 for j in range(left, i + 1):
                     if not np.isnan(a[j]) and not np.isnan(b[j]):
-                        s_a += a[j]; s_b += b[j]; s_ab += a[j] * b[j]
+                        s_a += a[j]
+                        s_b += b[j]
+                        s_ab += a[j] * b[j]
                         cnt += 1
                 if cnt >= minp and cnt > 1:
                     pop_cov = s_ab / cnt - (s_a / cnt) * (s_b / cnt)
@@ -672,10 +694,12 @@ if _NUMBA_AVAILABLE:
                 if i - g_start < w - 1:
                     continue
                 left = i - w + 1
-                cnt = 0; prod = 1.0
+                cnt = 0
+                prod = 1.0
                 for j in range(left, i + 1):
                     if not np.isnan(values[j]):
-                        prod *= values[j]; cnt += 1
+                        prod *= values[j]
+                        cnt += 1
                 if cnt >= minp:
                     result[i] = prod
             g_start = g_end
@@ -695,14 +719,23 @@ if _NUMBA_AVAILABLE:
                 if i - g_start < w - 1:
                     continue
                 left = i - w + 1
-                cnt = 0; s_y = 0.0; s_X = 0.0; s_yy = 0.0; s_XX = 0.0; s_yX = 0.0
+                cnt = 0
+                s_y = 0.0
+                s_X = 0.0
+                s_yy = 0.0
+                s_XX = 0.0
+                s_yX = 0.0
                 for j in range(left, i + 1):
                     if not np.isnan(y[j]) and not np.isnan(X[j]):
-                        s_y += y[j]; s_X += X[j]
-                        s_yy += y[j] * y[j]; s_XX += X[j] * X[j]
-                        s_yX += y[j] * X[j]; cnt += 1
+                        s_y += y[j]
+                        s_X += X[j]
+                        s_yy += y[j] * y[j]
+                        s_XX += X[j] * X[j]
+                        s_yX += y[j] * X[j]
+                        cnt += 1
                 if cnt >= minp:
-                    mean_y = s_y / cnt; mean_X = s_X / cnt
+                    mean_y = s_y / cnt
+                    mean_X = s_X / cnt
                     var_X = s_XX / cnt - mean_X * mean_X
                     if var_X > 1e-12:
                         beta = (s_yX / cnt - mean_y * mean_X) / var_X
@@ -758,64 +791,64 @@ if _NUMBA_AVAILABLE:
         v = _to_float64(values)
         g, ng = _get_group_ids(group_labels)
         return pd.Series(
-            _rolling_mean(v, g, ng, window, min_periods), index=values.index
-            if isinstance(values, pd.Series) else None
+            _rolling_mean(v, g, ng, window, min_periods),
+            index=values.index if isinstance(values, pd.Series) else None,
         )
 
     def rolling_std(values, group_labels, window, min_periods=2) -> pd.Series:
         v = _to_float64(values)
         g, ng = _get_group_ids(group_labels)
         return pd.Series(
-            _rolling_std(v, g, ng, window, min_periods), index=values.index
-            if isinstance(values, pd.Series) else None
+            _rolling_std(v, g, ng, window, min_periods),
+            index=values.index if isinstance(values, pd.Series) else None,
         )
 
     def rolling_sum(values, group_labels, window, min_periods=1) -> pd.Series:
         v = _to_float64(values)
         g, ng = _get_group_ids(group_labels)
         return pd.Series(
-            _rolling_sum(v, g, ng, window, min_periods), index=values.index
-            if isinstance(values, pd.Series) else None
+            _rolling_sum(v, g, ng, window, min_periods),
+            index=values.index if isinstance(values, pd.Series) else None,
         )
 
     def rolling_var(values, group_labels, window, min_periods=2) -> pd.Series:
         v = _to_float64(values)
         g, ng = _get_group_ids(group_labels)
         return pd.Series(
-            _rolling_var(v, g, ng, window, min_periods), index=values.index
-            if isinstance(values, pd.Series) else None
+            _rolling_var(v, g, ng, window, min_periods),
+            index=values.index if isinstance(values, pd.Series) else None,
         )
 
     def rolling_skew(values, group_labels, window, min_periods=5) -> pd.Series:
         v = _to_float64(values)
         g, ng = _get_group_ids(group_labels)
         return pd.Series(
-            _rolling_skew(v, g, ng, window, min_periods), index=values.index
-            if isinstance(values, pd.Series) else None
+            _rolling_skew(v, g, ng, window, min_periods),
+            index=values.index if isinstance(values, pd.Series) else None,
         )
 
     def rolling_kurt(values, group_labels, window, min_periods=5) -> pd.Series:
         v = _to_float64(values)
         g, ng = _get_group_ids(group_labels)
         return pd.Series(
-            _rolling_kurt(v, g, ng, window, min_periods), index=values.index
-            if isinstance(values, pd.Series) else None
+            _rolling_kurt(v, g, ng, window, min_periods),
+            index=values.index if isinstance(values, pd.Series) else None,
         )
 
     def rolling_min(values, group_labels, window, min_periods=1) -> pd.Series:
         v = _to_float64(values)
         g, ng = _get_group_ids(group_labels)
         return pd.Series(
-            _rolling_min(v, g, ng, window, min_periods), index=values.index
-            if isinstance(values, pd.Series) else None
+            _rolling_min(v, g, ng, window, min_periods),
+            index=values.index if isinstance(values, pd.Series) else None,
         )
 
     def rolling_max(values, group_labels, window, min_periods=1) -> pd.Series:
         v = _to_float64(values)
         g, ng = _get_group_ids(group_labels)
         return pd.Series(
-            _rolling_max(v, g, ng, window, min_periods), index=values.index
-            if isinstance(values, pd.Series) else None
+            _rolling_max(v, g, ng, window, min_periods),
+            index=values.index if isinstance(values, pd.Series) else None,
         )
 
     def rolling_ewm(values, group_labels, span, min_periods=1) -> pd.Series:
@@ -825,8 +858,8 @@ if _NUMBA_AVAILABLE:
             alpha = 2.0 / (span + 1)
             g, ng = _get_group_ids(group_labels)
             return pd.Series(
-                _rolling_ewm(v, g, ng, alpha, min_periods), index=values.index
-                if isinstance(values, pd.Series) else None
+                _rolling_ewm(v, g, ng, alpha, min_periods),
+                index=values.index if isinstance(values, pd.Series) else None,
             )
         # fallback
         df = pd.DataFrame({"_v": v, "_g": np.asarray(group_labels)})
@@ -838,24 +871,24 @@ if _NUMBA_AVAILABLE:
         v = _to_float64(values)
         g, ng = _get_group_ids(group_labels)
         return pd.Series(
-            _pct_change(v, g, ng, periods), index=values.index
-            if isinstance(values, pd.Series) else None
+            _pct_change(v, g, ng, periods),
+            index=values.index if isinstance(values, pd.Series) else None,
         )
 
     def shift(values, group_labels, periods=1) -> pd.Series:
         v = _to_float64(values)
         g, ng = _get_group_ids(group_labels)
         return pd.Series(
-            _shift(v, g, ng, periods), index=values.index
-            if isinstance(values, pd.Series) else None
+            _shift(v, g, ng, periods),
+            index=values.index if isinstance(values, pd.Series) else None,
         )
 
     def rolling_rank(values, group_labels, window, min_periods=1) -> pd.Series:
         v = _to_float64(values)
         g, ng = _get_group_ids(group_labels)
         return pd.Series(
-            _rolling_rank(v, g, ng, window, min_periods), index=values.index
-            if isinstance(values, pd.Series) else None
+            _rolling_rank(v, g, ng, window, min_periods),
+            index=values.index if isinstance(values, pd.Series) else None,
         )
 
     def rolling_dot(values, group_labels, coeffs, window) -> pd.Series:
@@ -971,15 +1004,16 @@ else:
         """Wrap a pandas groupby operation as fallback."""
 
         def decorator(values, group_labels, *args, **kwargs_inner):
-            df = pd.DataFrame(
-                {"_v": values, "_g": group_labels}
-            )
+            df = pd.DataFrame({"_v": values, "_g": group_labels})
+            _w = kwargs_inner.get("window", 20)
+            _m = kwargs_inner.get("min_periods", 1)
             result = df.groupby("_g")["_v"].transform(
-                lambda x, w=kwargs_inner.get("window", 20), m=kwargs_inner.get(
-                    "min_periods", 1
-                ): getattr(x.rolling(w, min_periods=m), func_groupby)()
+                lambda x, w=_w, m=_m: getattr(x.rolling(w, min_periods=m), func_groupby)()
             )
-            return pd.Series(result.values, index=values.index if isinstance(values, pd.Series) else None)
+            return pd.Series(
+                result.values,
+                index=values.index if isinstance(values, pd.Series) else None,
+            )
 
         return decorator
 
@@ -1094,33 +1128,43 @@ else:
         v = np.asarray(values)
         g = np.asarray(group_labels)
         df = pd.DataFrame({"_v": v, "_g": g})
+
         def _argmax_series(x, w=window):
             return x.rolling(w, min_periods=w).apply(
-                lambda y: float(w - 1 - np.argmax(y)) if np.all(np.isfinite(y)) else np.nan,
+                lambda y: (
+                    float(w - 1 - np.argmax(y)) if np.all(np.isfinite(y)) else np.nan
+                ),
                 raw=True,
             )
+
         return df.groupby("_g")["_v"].transform(_argmax_series)
 
     def rolling_argmin(values, group_labels, window) -> pd.Series:
         v = np.asarray(values)
         g = np.asarray(group_labels)
         df = pd.DataFrame({"_v": v, "_g": g})
+
         def _argmin_series(x, w=window):
             return x.rolling(w, min_periods=w).apply(
-                lambda y: float(w - 1 - np.argmin(y)) if np.all(np.isfinite(y)) else np.nan,
+                lambda y: (
+                    float(w - 1 - np.argmin(y)) if np.all(np.isfinite(y)) else np.nan
+                ),
                 raw=True,
             )
+
         return df.groupby("_g")["_v"].transform(_argmin_series)
 
     def rolling_slope(values, group_labels, window, min_periods=1) -> pd.Series:
         v = np.asarray(values)
         g = np.asarray(group_labels)
         df = pd.DataFrame({"_v": v, "_g": g})
+
         def _slope_series(x, w=window, mp=min_periods):
             return x.rolling(w, min_periods=mp).apply(
                 lambda y: np.polyfit(range(len(y)), y, 1)[0] if len(y) >= 2 else np.nan,
                 raw=True,
             )
+
         return df.groupby("_g")["_v"].transform(_slope_series)
 
     def _rsi_series(x, w, mp):
@@ -1145,11 +1189,13 @@ else:
         v = np.asarray(values)
         g = np.asarray(group_labels)
         df = pd.DataFrame({"_v": v, "_g": g})
+
         def _macd_series(x, w=window, mp=min_periods):
             fast_span = w // 2
             f = x.ewm(span=fast_span, adjust=False, min_periods=mp).mean()
             s = x.ewm(span=w, adjust=False, min_periods=mp).mean()
             return f - s
+
         return df.groupby("_g")["_v"].transform(_macd_series)
 
     def rolling_median(values, group_labels, window, min_periods=None) -> pd.Series:
@@ -1167,8 +1213,10 @@ else:
         arr_b = np.asarray(b, dtype=float)
         g = np.asarray(group_labels)
         df = pd.DataFrame({"_a": arr_a, "_b": arr_b, "_g": g})
+
         def _corr_series(x, w=window, mp=min_periods):
             return x["_a"].rolling(w, min_periods=mp).corr(x["_b"])
+
         result = df.groupby("_g").apply(_corr_series)
         return pd.Series(
             result.values,
@@ -1180,8 +1228,10 @@ else:
         arr_b = np.asarray(b, dtype=float)
         g = np.asarray(group_labels)
         df = pd.DataFrame({"_a": arr_a, "_b": arr_b, "_g": g})
+
         def _cov_series(x, w=window, mp=min_periods):
             return x["_a"].rolling(w, min_periods=mp).cov(x["_b"])
+
         result = df.groupby("_g").apply(_cov_series)
         return pd.Series(
             result.values,
@@ -1194,11 +1244,13 @@ else:
         weights = np.arange(window, 0, -1, dtype=float)
         ws = weights.sum()
         df = pd.DataFrame({"_v": v, "_g": g})
+
         def _decay(x, w=window, wt=weights, wsum=ws):
             return x.rolling(w, min_periods=w).apply(
                 lambda y: np.dot(y, wt) / wsum if np.all(np.isfinite(y)) else np.nan,
                 raw=True,
             )
+
         return df.groupby("_g")["_v"].transform(_decay)
 
     def rolling_prod(values, group_labels, window, min_periods=1) -> pd.Series:
@@ -1216,6 +1268,7 @@ else:
         arr_X = np.asarray(X, dtype=float)
         g = np.asarray(group_labels)
         df = pd.DataFrame({"_y": arr_y, "_X": arr_X, "_g": g})
+
         def _ols_resid(x, w=window, mp=min_periods):
             yv = x["_y"].values
             Xv = x["_X"].values
@@ -1224,16 +1277,19 @@ else:
                 if i < w - 1:
                     continue
                 left = i - w + 1
-                yw = yv[left:i + 1]; Xw = Xv[left:i + 1]
+                yw = yv[left : i + 1]
+                Xw = Xv[left : i + 1]
                 valid = ~(np.isnan(yw) | np.isnan(Xw))
                 if valid.sum() < mp:
                     continue
-                yw = yw[valid]; Xw = Xw[valid]
+                yw = yw[valid]
+                Xw = Xw[valid]
                 A = np.vstack([Xw, np.ones(len(Xw))]).T
                 coeff, *_ = np.linalg.lstsq(A, yw, rcond=None)
                 beta, alpha = coeff[0], coeff[1]
                 resid[i] = yv[i] - (alpha + beta * Xv[i])
             return pd.Series(resid, index=x.index)
+
         result = df.groupby("_g").apply(_ols_resid)
         return pd.Series(
             result.values,
@@ -1277,7 +1333,9 @@ if _NUMBA_AVAILABLE:
         if _NUMBA_AVAILABLE:
             g, ng = _get_group_ids(group_labels)
             idx = values.index if isinstance(values, pd.Series) else None
-            return pd.Series(_rolling_ewm_alpha(v, g, ng, alpha, min_periods), index=idx)
+            return pd.Series(
+                _rolling_ewm_alpha(v, g, ng, alpha, min_periods), index=idx
+            )
         df = pd.DataFrame({"_v": v, "_g": np.asarray(group_labels)})
         return df.groupby("_g")["_v"].transform(
             lambda x: x.ewm(alpha=alpha, adjust=False, min_periods=min_periods).mean()
@@ -1291,4 +1349,105 @@ else:
         df = pd.DataFrame({"_v": v, "_g": g})
         return df.groupby("_g")["_v"].transform(
             lambda x: x.ewm(alpha=alpha, adjust=False, min_periods=min_periods).mean()
+        )
+
+
+# ═══════════════════════════════════════════════════════════════
+# 新增 4 个 numba kernel 函数 (2026-05)
+# ═══════════════════════════════════════════════════════════════
+
+if _NUMBA_AVAILABLE:
+
+    @njit(cache=True)
+    def _decumulate_quarterly(values, gids, ng, report_months, fill_na=np.nan):
+        n = len(values)
+        result = np.full(n, fill_na)
+        g_start = 0
+        for g in range(ng):
+            g_end = n if g == ng - 1 else g_start + 1
+            while g_end < n and gids[g_end] == g:
+                g_end += 1
+            prev = np.nan
+            for i in range(g_start, g_end):
+                if not np.isnan(values[i]):
+                    if report_months[i] == 3:
+                        result[i] = values[i]
+                    elif not np.isnan(prev):
+                        result[i] = values[i] - prev
+                    prev = values[i]
+            g_start = g_end
+        return result
+
+    @njit(cache=True)
+    def _rolling_sum_n_kernel(values, gids, ng, n, minp):
+        n_vals = len(values)
+        result = np.full(n_vals, np.nan)
+        g_start = 0
+        for g in range(ng):
+            g_end = n_vals if g == ng - 1 else g_start + 1
+            while g_end < n_vals and gids[g_end] == g:
+                g_end += 1
+            for i in range(g_start, g_end):
+                if i - g_start < n - 1:
+                    continue
+                left = i - n + 1
+                s = 0.0
+                cnt = 0
+                for j in range(left, i + 1):
+                    if not np.isnan(values[j]):
+                        s += values[j]
+                        cnt += 1
+                if cnt >= minp:
+                    result[i] = s
+            g_start = g_end
+        return result
+
+    @njit(cache=True)
+    def _shift_n_kernel(values, gids, ng, n):
+        n_vals = len(values)
+        result = np.full(n_vals, np.nan)
+        g_start = 0
+        for g in range(ng):
+            g_end = n_vals if g == ng - 1 else g_start + 1
+            while g_end < n_vals and gids[g_end] == g:
+                g_end += 1
+            for i in range(g_start, g_end):
+                j = i - n
+                if j >= g_start:
+                    result[i] = values[j]
+            g_start = g_end
+        return result
+
+    @njit(cache=True)
+    def _group_ratio_change(v1, v2):
+        n = len(v1)
+        result = np.empty(n, dtype=np.float64)
+        for i in range(n):
+            denom = abs(v2[i])
+            if denom == 0.0:
+                result[i] = 0.0
+            else:
+                result[i] = (v1[i] - v2[i]) / denom
+        return result
+
+    def group_rolling_sum_n(values, gids, ng, n_periods, minp) -> pd.Series:
+        v = _to_float64(values)
+        return pd.Series(
+            _rolling_sum_n_kernel(v, gids, ng, n_periods, minp),
+            index=values.index if isinstance(values, pd.Series) else None,
+        )
+
+    def group_shift_n(values, gids, ng, n) -> pd.Series:
+        v = _to_float64(values)
+        return pd.Series(
+            _shift_n_kernel(v, gids, ng, n),
+            index=values.index if isinstance(values, pd.Series) else None,
+        )
+
+    def group_ratio_change(v1, v2) -> pd.Series:
+        a1 = _to_float64(v1)
+        a2 = _to_float64(v2)
+        return pd.Series(
+            _group_ratio_change(a1, a2),
+            index=v1.index if isinstance(v1, pd.Series) else None,
         )

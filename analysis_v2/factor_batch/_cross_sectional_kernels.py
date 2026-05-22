@@ -145,7 +145,9 @@ if _NUMBA_AVAILABLE:
             if cnt % 2 == 1:
                 mad = abs_devs[dev_order[cnt // 2]]
             else:
-                mad = (abs_devs[dev_order[cnt // 2 - 1]] + abs_devs[dev_order[cnt // 2]]) / 2.0
+                mad = (
+                    abs_devs[dev_order[cnt // 2 - 1]] + abs_devs[dev_order[cnt // 2]]
+                ) / 2.0
             if mad < 1e-12:
                 continue
             scale = mad * 1.4826
@@ -168,10 +170,12 @@ if _NUMBA_AVAILABLE:
         for d in range(n_dates):
             col = matrix[:, d]
             for g in range(ng):
-                s = 0.0; cnt = 0
+                s = 0.0
+                cnt = 0
                 for sym in range(n_sym):
                     if gids[sym] == g and not np.isnan(col[sym]):
-                        s += col[sym]; cnt += 1
+                        s += col[sym]
+                        cnt += 1
                 if cnt > 0:
                     mean_val = s / cnt
                     for sym in range(n_sym):
@@ -438,9 +442,7 @@ def cs_regress_residual(
         cube[:, col_idx, :] = reg_mat
         col_idx += 1
 
-    return matrix_to_panel(
-        _cross_sectional_regress_residual(mat, cube), syms, dates
-    )
+    return matrix_to_panel(_cross_sectional_regress_residual(mat, cube), syms, dates)
 
 
 def cs_neutralize(

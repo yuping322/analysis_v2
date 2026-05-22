@@ -13,7 +13,6 @@ from __future__ import annotations
 import argparse
 import logging
 import os
-import sys
 import time
 from datetime import datetime
 
@@ -66,19 +65,7 @@ def main() -> None:
         default=None,
         help="回溯交易日数，调小降内存（默认 250）",
     )
-    parser.add_argument(
-        "--computation-mode",
-        type=str,
-        default=None,
-        choices=["by_date", "by_stock", "auto"],
-        help="Phase2 计算模式：by_date / by_stock / auto（默认 by_date）",
-    )
-    parser.add_argument(
-        "--stock-workers",
-        type=int,
-        default=None,
-        help="Phase2B 进程数，调小降内存（默认 4）",
-    )
+
     parser.add_argument(
         "--skip-batch",
         action="store_true",
@@ -136,19 +123,7 @@ def register(subparsers) -> None:
         default=None,
         help="回溯交易日数，调小降内存（默认 250）",
     )
-    parser.add_argument(
-        "--computation-mode",
-        type=str,
-        default=None,
-        choices=["by_date", "by_stock", "auto"],
-        help="Phase2 计算模式：by_date / by_stock / auto（默认 by_date）",
-    )
-    parser.add_argument(
-        "--stock-workers",
-        type=int,
-        default=None,
-        help="Phase2B 进程数，调小降内存（默认 4）",
-    )
+
     parser.add_argument(
         "--skip-batch",
         action="store_true",
@@ -187,7 +162,7 @@ def _run_cli(args: argparse.Namespace) -> None:
         os.environ["ANALYSIS_DUCKDB_MEMORY"] = args.duckdb_memory
         from . import duckdb_parquet as _dp  # noqa: PLC0415
 
-        _dp._SHARED_MEMORY = args.duckdb_memory  # noqa: SLF001
+        _dp._SHARED_MEMORY = args.duckdb_memory
 
     # ── 日志设置 ──
     task_name = _generate_task_name(args)
@@ -227,10 +202,6 @@ def _run_cli(args: argparse.Namespace) -> None:
         config_kwargs["chunk_days"] = args.chunk_days
     if args.lookback_days is not None:
         config_kwargs["lookback_days"] = args.lookback_days
-    if args.computation_mode is not None:
-        config_kwargs["computation_mode"] = args.computation_mode
-    if args.stock_workers is not None:
-        config_kwargs["stock_workers"] = args.stock_workers
     if args.skip_batch:
         config_kwargs["skip_batch"] = True
     config = BatchConfig(**config_kwargs)

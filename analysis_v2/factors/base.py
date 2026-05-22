@@ -196,7 +196,7 @@ class FactorBase(ABC):
                         (i + 1) / len(symbols) * 100,
                     )
         else:
-            workers = max(1, (os.cpu_count() or 8) // 4)
+            workers = max(1, min((os.cpu_count() or 8) // 2, 16))
             _done_count = 0
             _done_lock = threading.Lock()
             logger.info(
@@ -577,7 +577,10 @@ class CrossSectionalFactor(FactorBase):
 
         if self.cs_transform is None:
             return pd.DataFrame()
-        result_cols = self.cs_transform(
+        transform_fn = self.cs_transform
+        if hasattr(transform_fn, "__func__"):
+            transform_fn = transform_fn.__func__
+        result_cols = transform_fn(
             date_str, date_symbols, df_columns, data_source=ds
         )
         if not result_cols:
@@ -887,6 +890,12 @@ class FactorRegistry:
         end_date: str | None,
         max_min_history: int,
         count: int | None = None,
+        # ── 新增 ──
+        include_financial: bool = False,
+        include_valuation: bool = False,
+        include_broadcast: bool = False,
+        include_events: bool = False,
+        include_industry: bool = False,
     ):
         """构建共享 PanelContext，供 compute_factors_batch 中所有因子复用。
 
@@ -908,7 +917,18 @@ class FactorRegistry:
             symbols, end_date=end_date, count=fetch_count, adjust="qfq"
         )
         if not isinstance(raw, dict):
-            return PanelContext(pd.DataFrame(), count=count, start_date=start_date)
+            return PanelContext(
+                pd.DataFrame(),
+                count=count,
+                start_date=start_date,
+                include_financial=include_financial,
+                include_valuation=include_valuation,
+                include_broadcast=include_broadcast,
+                include_events=include_events,
+                include_industry=include_industry,
+                symbols=symbols,
+                data_source=ds,
+            )
 
         parts: list[pd.DataFrame] = []
         for sym in symbols:
@@ -918,13 +938,37 @@ class FactorRegistry:
             parts.append(FactorBase._standardize_daily(df, sym))
 
         if not parts:
-            return PanelContext(pd.DataFrame(), count=count, start_date=start_date)
+            return PanelContext(
+                pd.DataFrame(),
+                count=count,
+                start_date=start_date,
+                include_financial=include_financial,
+                include_valuation=include_valuation,
+                include_broadcast=include_broadcast,
+                include_events=include_events,
+                include_industry=include_industry,
+                symbols=symbols,
+                data_source=ds,
+            )
 
         panel = pd.concat(parts, ignore_index=True)
         panel = panel.sort_values(["symbol", "date"], kind="mergesort").reset_index(
             drop=True
         )
-        return PanelContext(panel, count=count, start_date=start_date)
+        return PanelContext(
+            panel,
+            count=count,
+            start_date=start_date,
+            include_financial=include_financial,
+            include_valuation=include_valuation,
+            include_broadcast=include_broadcast,
+            include_events=include_events,
+            include_industry=include_industry,
+            symbols=symbols,
+            start_dt=pd.Timestamp(start_date) if start_date else None,
+            end_dt=pd.Timestamp(end_date) if end_date else None,
+            data_source=ds,
+        )
 
     @classmethod
     def compute_factors_batch(
@@ -975,24 +1019,87 @@ class FactorRegistry:
             except ValueError:
                 continue
 
+        # Determine which non-OHLCV data types are needed based on factor categories
+        category_data_map = {
+            "financials": {"financial", "valuation"},
+            "style_quality": {"financial", "valuation"},
+            "style_value": {"valuation"},
+            "style_growth": {"financial", "valuation"},
+            "guosheng": {"financial", "valuation"},
+            "barra": {"financial", "valuation", "broadcast"},
+            "macro": {"broadcast"},
+            "sentiment": {"broadcast"},
+            "news": {"broadcast"},
+            "events": {"events"},
+            "northbound": {"events", "broadcast"},
+            "industry": {"industry"},
+        }
+
+        need_financial = False
+        need_valuation = False
+        need_broadcast = False
+        need_events = False
+        need_industry = False
+
+        for name in names:
+            try:
+                factor = cls.get(name)
+                cat = factor.category or ""
+                needed = category_data_map.get(cat, set())
+                if "financial" in needed:
+                    need_financial = True
+                if "valuation" in needed:
+                    need_valuation = True
+                if "broadcast" in needed:
+                    need_broadcast = True
+                if "events" in needed:
+                    need_events = True
+                if "industry" in needed:
+                    need_industry = True
+            except ValueError:
+                continue
+
         from ._panel_ctx import clear_batch_ctx, set_batch_ctx_builder
 
         if _needs_panel_ctx:
-            set_batch_ctx_builder(
-                lambda: cls._build_shared_panel_ctx(
-                    symbols,
-                    start_date,
-                    end_date,
-                    max_min_history,
-                    count=kwargs.get("count"),
-                )
+            has_data_needs = (
+                need_financial
+                or need_valuation
+                or need_broadcast
+                or need_events
+                or need_industry
             )
+            if has_data_needs:
+                set_batch_ctx_builder(
+                    lambda: cls._build_shared_panel_ctx(
+                        symbols,
+                        start_date,
+                        end_date,
+                        max_min_history,
+                        count=kwargs.get("count"),
+                        include_financial=need_financial,
+                        include_valuation=need_valuation,
+                        include_broadcast=need_broadcast,
+                        include_events=need_events,
+                        include_industry=need_industry,
+                    )
+                )
+            else:
+                set_batch_ctx_builder(
+                    lambda: cls._build_shared_panel_ctx(
+                        symbols,
+                        start_date,
+                        end_date,
+                        max_min_history,
+                        count=kwargs.get("count"),
+                    )
+                )
 
         def _comp(name):
             try:
                 DataSourceContext.set_data_source(_main_ds)
                 kwargs_ = dict(kwargs)
-                kwargs_["serial"] = serial or (n > 4)
+                kwargs_["serial"] = serial
                 logger.info(
                     "      factor '%s' starting (%d symbols) ...",
                     name,
@@ -1027,56 +1134,8 @@ class FactorRegistry:
                         )
 
         try:
-            n = len(names)
-            if n <= 4:
-                for name in names:
-                    _comp(name)
-            else:
-                from concurrent.futures import (
-                    FIRST_COMPLETED,
-                    ThreadPoolExecutor,
-                )
-                from concurrent.futures import (
-                    wait as fut_wait,
-                )
-
-                _factor_timeout = 300
-
-                nw = min(n, 2, os.cpu_count() or 8)
-                with ThreadPoolExecutor(max_workers=nw) as ex:
-                    for i, name in enumerate(names, 1):
-                        logger.info("  queuing factor [%d/%d] '%s' ...", i, n, name)
-                    fs = [ex.submit(_comp, name) for name in names]
-                    name_by_future: dict[object, str] = dict(
-                        zip(fs, names, strict=True)
-                    )
-                    pending = set(fs)
-                    while pending:
-                        done, pending = fut_wait(
-                            pending,
-                            timeout=_factor_timeout,
-                            return_when=FIRST_COMPLETED,
-                        )
-                        if not done:
-                            stuck = len(pending)
-                            stuck_names = [name_by_future[f] for f in pending]
-                            logger.error(
-                                "  %d/%d factors TIMEOUT after %ds: %s",
-                                stuck,
-                                len(names),
-                                _factor_timeout,
-                                stuck_names,
-                            )
-                            for f in pending:
-                                f.cancel()
-                            with _lock:
-                                for nm in stuck_names:
-                                    if nm not in results:
-                                        results[nm] = pd.DataFrame()
-                                        _timings.append((nm, -1.0))
-                            break
-                        for f in done:
-                            f.result()
+            for name in names:
+                _comp(name)
 
             if _timings:
                 _timings.sort(key=lambda x: x[1], reverse=True)

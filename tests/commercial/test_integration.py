@@ -207,7 +207,6 @@ class TestAliasMapping:
         assert "bear_power" in result.columns
 
 
-
 class TestFullMockPipeline:
     """End-to-end mock pipeline test combining all components."""
 

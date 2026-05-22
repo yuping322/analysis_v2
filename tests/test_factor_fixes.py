@@ -114,7 +114,9 @@ class TestQlibFactorFixes:
             # 前 13 个值应该是 NaN（rolling window 尚未填满）
             assert result.iloc[:13].isna().all(), "First 13 values should be NaN"
             # 后面的值应该是数值
-            assert result.iloc[13:].notna().any(), "Some values after window should be valid"
+            assert result.iloc[13:].notna().any(), (
+                "Some values after window should be valid"
+            )
 
 
 class TestTimeAlignmentFixes:

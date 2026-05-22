@@ -72,7 +72,11 @@ class TestRSRSSignalEdgeCases:
         from analysis_v2.signals.rsrs import RSSRSSignal
 
         df = pd.DataFrame(
-            {"high": [10.0, 11.0, 10.5], "low": [9.0, 10.0, 9.5], "close": [9.5, 10.5, 10.0]},
+            {
+                "high": [10.0, 11.0, 10.5],
+                "low": [9.0, 10.0, 9.5],
+                "close": [9.5, 10.5, 10.0],
+            },
             index=pd.to_datetime(["2024-01-01", "2024-01-02", "2024-01-03"]),
         )
         ds = self._mock_data_source(df)
@@ -80,7 +84,9 @@ class TestRSRSSignalEdgeCases:
 
         result = signal.detect("TEST")
         assert isinstance(result, pd.DataFrame)
-        assert len(result) == 0, "RSRS with insufficient data should return empty DataFrame"
+        assert len(result) == 0, (
+            "RSRS with insufficient data should return empty DataFrame"
+        )
 
     def test_rsrs_constant_price_series(self):
         """RSRS when high and low are perfectly flat (no variation).
@@ -94,7 +100,11 @@ class TestRSRSSignalEdgeCases:
         n = 60
         flat_price = 10.0
         df = pd.DataFrame(
-            {"high": [flat_price] * n, "low": [flat_price] * n, "close": [flat_price] * n},
+            {
+                "high": [flat_price] * n,
+                "low": [flat_price] * n,
+                "close": [flat_price] * n,
+            },
             index=pd.bdate_range("2024-01-01", periods=n),
         )
         ds = self._mock_data_source(df)
@@ -160,7 +170,9 @@ class TestRSRSSignalEdgeCases:
             assert isinstance(result, pd.DataFrame)
             # Strength should be capped at 1.0
             if len(result) > 0:
-                assert (result["strength"] <= 1.0).all(), "Signal strength must be capped at 1.0"
+                assert (result["strength"] <= 1.0).all(), (
+                    "Signal strength must be capped at 1.0"
+                )
         except (OverflowError, FloatingPointError) as e:
             pytest.fail(f"RSRS with extreme slope should not raise: {e}")
 
@@ -214,7 +226,13 @@ class TestRSRSSignalEdgeCases:
         result = signal.detect("TEST")
         assert isinstance(result, pd.DataFrame)
         # Should return empty DataFrame with correct columns, not raise
-        assert list(result.columns) == ["date", "type", "direction", "strength", "metadata"]
+        assert list(result.columns) == [
+            "date",
+            "type",
+            "direction",
+            "strength",
+            "metadata",
+        ]
 
     def test_rsrs_window_equals_data_length(self):
         """RSRS with window = len(df) - 1 — only one valid beta computation possible."""
@@ -328,7 +346,9 @@ class TestBacktestMetricsEdgeCases:
         assert not np.isinf(result.sortino_ratio), (
             f"Sortino with all negative returns should not be inf, got {result.sortino_ratio}"
         )
-        assert result.sharpe_ratio < 0, "Sharpe ratio should be negative for losing strategy"
+        assert result.sharpe_ratio < 0, (
+            "Sharpe ratio should be negative for losing strategy"
+        )
 
     def test_metrics_compound_return_overflow(self):
         """Long holding period with consistent positive returns — product overflow to inf.
@@ -484,11 +504,14 @@ class TestPanelGroupbyDegenerateCases:
         DataFrame.set_index() silently accepts duplicates.
         """
         # Manually create a MultiIndex with duplicate entries
-        dup_index = pd.MultiIndex.from_tuples([
-            (pd.Timestamp("2024-01-01"), "000001.SZ"),
-            (pd.Timestamp("2024-01-01"), "000001.SZ"),  # duplicate!
-            (pd.Timestamp("2024-01-02"), "000001.SZ"),
-        ], names=["date", "symbol"])
+        dup_index = pd.MultiIndex.from_tuples(
+            [
+                (pd.Timestamp("2024-01-01"), "000001.SZ"),
+                (pd.Timestamp("2024-01-01"), "000001.SZ"),  # duplicate!
+                (pd.Timestamp("2024-01-02"), "000001.SZ"),
+            ],
+            names=["date", "symbol"],
+        )
 
         df = pd.DataFrame({"close": [100.0, 101.0, 102.0]}, index=dup_index)
 
@@ -500,7 +523,9 @@ class TestPanelGroupbyDegenerateCases:
             assert isinstance(result, (pd.Series, pd.DataFrame))
         except (ValueError, RuntimeError) as e:
             # Should not raise without explanation
-            pytest.fail(f"Panel with duplicate (date, symbol) should be handled gracefully: {e}")
+            pytest.fail(
+                f"Panel with duplicate (date, symbol) should be handled gracefully: {e}"
+            )
 
     def test_panel_nan_column_propagation_in_groupby(self):
         """Panel where one column is all NaN — does it propagate to rank() results?

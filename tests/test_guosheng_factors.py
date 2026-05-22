@@ -228,16 +228,15 @@ class TestGuoshengProxyTargets:
     def test_no_proxy_self_reference(self) -> None:
         """No _ProxyFactor should resolve to itself."""
         for name in FactorRegistry.list_factors(category="guosheng"):
-                f = FactorRegistry.get(name)
-                if isinstance(f, _ProxyFactor):
-                    assert f.target_name != f.name, (
-                        f"Proxy '{name}' has self-referential "
-                        f"target_name='{f.target_name}'"
-                    )
-                    assert f is not FactorRegistry.get(f.target_name), (
-                        f"Proxy '{name}' resolves to itself via "
-                        f"target_name='{f.target_name}'"
-                    )
+            f = FactorRegistry.get(name)
+            if isinstance(f, _ProxyFactor):
+                assert f.target_name != f.name, (
+                    f"Proxy '{name}' has self-referential target_name='{f.target_name}'"
+                )
+                assert f is not FactorRegistry.get(f.target_name), (
+                    f"Proxy '{name}' resolves to itself via "
+                    f"target_name='{f.target_name}'"
+                )
 
 
 # ─────────────────────────────────────────────────────────────────
@@ -275,17 +274,14 @@ class TestGuoshengExpressionFactors:
             f = FactorRegistry.get(name)
             result = f.compute("SYM001", end_date="2024-12-31")
             assert isinstance(result, pd.Series), (
-                f"Factor '{name}'.compute() returned {type(result)}, "
-                f"expected pd.Series"
+                f"Factor '{name}'.compute() returned {type(result)}, expected pd.Series"
             )
 
     def test_expression_compute_batch_returns_df(self) -> None:
         """Each expression factor compute_batch() returns a DataFrame."""
         for name in self.EXPRESSION_FACTORS:
             f = FactorRegistry.get(name)
-            result = f.compute_batch(
-                ["SYM001", "SYM002"], end_date="2024-12-31"
-            )
+            result = f.compute_batch(["SYM001", "SYM002"], end_date="2024-12-31")
             assert isinstance(result, pd.DataFrame), (
                 f"Factor '{name}'.compute_batch() returned {type(result)}, "
                 f"expected pd.DataFrame"
@@ -409,7 +405,8 @@ class TestGuoshengComputeReturnTypes:
                 failures.append((name, err))
         # Allow empty data (returns empty Series) but not exceptions
         unhandled = [
-            (n, e) for n, e in failures
+            (n, e)
+            for n, e in failures
             if "Series is ambiguous" in e or "recursion" in e or "KeyError" in e
         ]
         assert not unhandled, f"Unhandled exceptions: {unhandled}"

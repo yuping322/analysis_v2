@@ -100,6 +100,12 @@ class IndicatorFactor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
 
+        # 部分数据源不提供 high/low，talib BETA/CORREL 等需要 high/low 列
+        if "high" not in df.columns:
+            df["high"] = df["close"]
+        if "low" not in df.columns:
+            df["low"] = df["close"]
+
         # 合并固定参数 + 运行时参数（运行时优先）
         params = {**self._params, **kwargs}
 

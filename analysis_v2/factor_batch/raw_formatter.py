@@ -38,7 +38,10 @@ def batch_format_raw_data(
             logger.warning("batch_format_raw_data failed for %s: %s", date, e)
         logger.info(
             "batch_format_raw_data: date %d/%d (%s) done in %.1fs",
-            i, len(dates), date, _time.time() - t0,
+            i,
+            len(dates),
+            date,
+            _time.time() - t0,
         )
     return result
 
@@ -65,6 +68,7 @@ def format_raw_data(date: str, symbols: list[str]) -> pd.DataFrame:
 # ═══════════════════════════════════════════════════════════════
 # SessionDataSource 批量展开 — 直接访问内部缓存
 # ═══════════════════════════════════════════════════════════════
+
 
 def _expand_via_cache(rows: list[dict], ds, date: str) -> None:
     """对每个数据源批量展开，避免 per-symbol × per-formatter 嵌套函数调用。"""
@@ -139,7 +143,9 @@ def _extract_daily(rows: list[dict], daily_cache, target_ts: pd.Timestamp) -> No
 
 
 def _extract_valuation(
-    rows: list[dict], valuation_cache, target_ts: pd.Timestamp,
+    rows: list[dict],
+    valuation_cache,
+    target_ts: pd.Timestamp,
 ) -> None:
     """估值：_valuation 缓存 + numpy .to_numpy() 取代 iterrows。"""
     cfg = FLATTEN_CONFIG.get("valuation", {})
@@ -169,7 +175,9 @@ def _extract_valuation(
 
 
 def _extract_lagged_tables(
-    rows: list[dict], raw_cache, target_ts: pd.Timestamp,
+    rows: list[dict],
+    raw_cache,
+    target_ts: pd.Timestamp,
 ) -> None:
     """raw_cache 中需要多期 lag 的表（如 money_flow）。"""
     _lagged_names = {"money_flow"}
@@ -179,12 +187,20 @@ def _extract_lagged_tables(
         if not cfg.get("enabled"):
             continue
         _extract_table_lagged(
-            rows, raw_cache.get(table_name, {}), target_ts, table_name, cfg,
+            rows,
+            raw_cache.get(table_name, {}),
+            target_ts,
+            table_name,
+            cfg,
         )
 
 
 def _extract_table_lagged(
-    rows: list[dict], cache: dict, target_ts: pd.Timestamp, table_name: str, cfg: dict,
+    rows: list[dict],
+    cache: dict,
+    target_ts: pd.Timestamp,
+    table_name: str,
+    cfg: dict,
 ) -> None:
     """从缓存中提取单张表的多期 lag 数据。"""
     max_lag = cfg.get("max_lag", 1)
@@ -210,13 +226,22 @@ def _extract_table_lagged(
 
 
 def _extract_single_tables(
-    rows: list[dict], raw_cache, target_ts: pd.Timestamp,
+    rows: list[dict],
+    raw_cache,
+    target_ts: pd.Timestamp,
 ) -> None:
     """raw_cache 中只需最新期的表（财务指标、股东户数、分析师预测、财务状况表等）。"""
     _single_names = {
-        "finance_indicators", "north_holdings", "shareholder",
-        "analyst_forecast", "financial_income", "financial_balance",
+        "finance_indicators",
+        "north_holdings",
+        "shareholder",
+        "analyst_forecast",
+        "financial_income",
+        "financial_balance",
         "financial_cashflow",
+        "restricted_release",
+        "performance_forecast",
+        "audit_opinion",
     }
     for table_name, cfg in FLATTEN_CONFIG.items():
         if table_name not in _single_names:
@@ -224,12 +249,20 @@ def _extract_single_tables(
         if not cfg.get("enabled"):
             continue
         _extract_table_single(
-            rows, raw_cache.get(table_name, {}), table_name, cfg, target_ts,
+            rows,
+            raw_cache.get(table_name, {}),
+            table_name,
+            cfg,
+            target_ts,
         )
 
 
 def _extract_table_single(
-    rows: list[dict], cache: dict, table_name: str, cfg: dict, target_ts: pd.Timestamp,
+    rows: list[dict],
+    cache: dict,
+    table_name: str,
+    cfg: dict,
+    target_ts: pd.Timestamp,
 ) -> None:
     """从缓存中提取单张表的最新期数据（需按日期过滤避免前视偏差）。"""
     fields = cfg["fields"]
@@ -272,6 +305,7 @@ def _extract_industry(rows: list[dict], ds) -> None:
 # Fallback：通过方法调用逐 symbol 展开（非 SessionDataSource）
 # ═══════════════════════════════════════════════════════════════
 
+
 def _expand_via_methods(rows: list[dict], ds, date: str) -> None:
     """逐 symbol 方法调用，兼容原始行为。"""
     _format_ops = [
@@ -283,6 +317,9 @@ def _expand_via_methods(rows: list[dict], ds, date: str) -> None:
         ("industry", _fmt_industry),
         ("shareholder", _fmt_latest),
         ("analyst_forecast", _fmt_latest),
+        ("restricted_release", _fmt_latest),
+        ("performance_forecast", _fmt_latest),
+        ("audit_opinion", _fmt_latest),
         ("financial_income", _fmt_latest),
         ("financial_balance", _fmt_latest),
         ("financial_cashflow", _fmt_latest),
@@ -370,6 +407,9 @@ def _fmt_latest(row, ds, symbol, date, cfg, prefix):
         "north_holdings": "get_north_money_holdings",
         "shareholder": "get_shareholder_data",
         "analyst_forecast": "get_analyst_forecast",
+        "restricted_release": "get_restricted_release",
+        "performance_forecast": "get_performance_forecast",
+        "audit_opinion": "get_audit_opinion",
         "financial_income": ("get_financial", "income"),
         "financial_balance": ("get_financial", "balance"),
         "financial_cashflow": ("get_financial", "cashflow"),

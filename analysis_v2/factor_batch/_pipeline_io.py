@@ -38,6 +38,7 @@ def write_factors(
     os.makedirs(date_dir, exist_ok=True)
     if force:
         import glob as _glob
+
         for old in _glob.glob(os.path.join(date_dir, "*.parquet")):
             try:
                 os.remove(old)
@@ -67,12 +68,14 @@ def write_factors_incremental(
 ) -> None:
     if output_dir is None:
         from ..core.config import FACTOR_CACHE_DIR
+
         output_dir = str(FACTOR_CACHE_DIR)
     year = date[:4]
     date_dir = os.path.join(output_dir, category, year, date)
     os.makedirs(date_dir, exist_ok=True)
     if force:
         import glob as _glob
+
         for old in _glob.glob(os.path.join(date_dir, "*.parquet")):
             try:
                 os.remove(old)
@@ -163,7 +166,9 @@ def load_ohlcv_panel(
     adjust: str,
     config=None,
 ) -> pd.DataFrame:
-    mode = (getattr(config, "ohlcv_source", None) or "auto").lower() if config else "auto"
+    mode = (
+        (getattr(config, "ohlcv_source", None) or "auto").lower() if config else "auto"
+    )
     if mode in ("auto", "session"):
         panel = load_ohlcv_from_session(symbols, start, end, adjust)
         if not panel.empty:
@@ -210,7 +215,7 @@ def _load_ohlcv_duckdb(
     con = get_shared_connection()
     sym_list = ", ".join(repr(str(s).lower()) for s in symbols)
     sql = f"""
-        SELECT * FROM read_parquet({os.path.join(data_dir, '**', 'data.parquet')!r},
+        SELECT * FROM read_parquet({os.path.join(data_dir, "**", "data.parquet")!r},
                                   union_by_name=true)
         WHERE lower(symbol) IN ({sym_list})
           AND date >= '{start}' AND date <= '{end}'

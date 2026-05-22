@@ -534,7 +534,7 @@ class SessionDataSource:
                 # e.g. index_daily uses index_code (handled by _preload_index_daily).
                 if "symbol" not in t.schema:
                     continue
-                freq = "QE" if t.frequency == "quarterly" else "D"
+                freq = "D"
                 table_path = f"{t.storage_layer}/{t.name}"
                 tables.append(
                     (
@@ -598,7 +598,7 @@ class SessionDataSource:
                                     processed["total_assets"]
                                     - processed["total_liabilities"]
                                 )
-                    self._raw_cache[name][str(sym)] = processed
+                    self._raw_cache[name][str(sym).lower()] = processed
                 cached_count = len(self._raw_cache[name])
             else:
                 cached_count = 0
@@ -929,6 +929,7 @@ class SessionDataSource:
                 )
             except Exception as e:
                 logger.warning("Lazy-load index daily for %s failed: %s", sym_str, e)
+                self._index_daily.pop(sym_str, None)
                 return
 
         if not df.empty:
@@ -939,6 +940,8 @@ class SessionDataSource:
                 )
                 processed.index.name = None
                 self._index_daily[str(sym)] = processed
+        else:
+            self._index_daily.pop(sym_str, None)
 
     def get_daily(
         self,
@@ -1046,7 +1049,7 @@ class SessionDataSource:
     def _ensure_datetime_index(self, df: pd.DataFrame) -> pd.DataFrame:
         """确保 DataFrame 索引是 DatetimeIndex（防御性处理）。"""
         if df.empty or df.index.empty:
-            return df
+            return pd.DataFrame(index=pd.DatetimeIndex([], name=df.index.name))
         if isinstance(df.index, pd.DatetimeIndex):
             return df
         # 尝试转换
@@ -1064,7 +1067,7 @@ class SessionDataSource:
         sym_str = str(symbol).lower()
         cached = self._index_daily.get(sym_str)
         if cached is not None:
-            if count is not None and not cached.empty and len(cached) < count:
+            if count is not None and (cached.empty or len(cached) < count):
                 self._reload_index_daily(symbol)
                 reloaded = self._index_daily.get(sym_str)
                 if reloaded is not None and not reloaded.empty:

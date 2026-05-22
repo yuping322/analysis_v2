@@ -62,7 +62,7 @@ def classify_factors(
 
 # ── 默认值 ──
 DEFAULT_LOOKBACK_DAYS = LOOKBACK_DAYS
-DEFAULT_WORKERS = 1
+DEFAULT_WORKERS = 4
 DEFAULT_ADJUST = "qfq"
 VOLUME_SCALE_FACTOR = 100
 
@@ -88,10 +88,6 @@ DEFAULT_CHUNK_DAYS: int = 100
 
 # 因子分批：将同一文件组的因子拆成多批计算，降低峰值内存（对 market 组尤其重要）
 DEFAULT_FACTOR_BATCH_SIZE: int = 15
-# Phase 2B: by_date | by_stock | auto（auto: 区间>30 交易日则 by_stock）
-DEFAULT_COMPUTATION_MODE: str = "by_date"
-DEFAULT_STOCK_WORKERS: int = 4
-
 # 功能开关
 DEFAULT_ISOLATE: bool = False
 DEFAULT_BACKGROUND: bool = False

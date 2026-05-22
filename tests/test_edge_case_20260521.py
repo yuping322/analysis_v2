@@ -2,7 +2,7 @@
 
 测试目标：
 1. 表达式引擎的边界条件和错误处理
-2. Parser 的异常输入处理  
+2. Parser 的异常输入处理
 3. Panel 表达式的边缘情况
 
 角度选择：表达式求值器是量化系统的核心，错误处理不当会导致严重问题。
@@ -27,18 +27,21 @@ class TestLexerEdgeCases:
     def test_empty_expression_tokenize(self):
         """空字符串应返回空 token 列表"""
         from analysis_v2.factors.expression.lexer import tokenize
+
         tokens = tokenize("")
         assert tokens == []
 
     def test_whitespace_only_tokenize(self):
         """只有空白的表达式应返回空 token 列表"""
         from analysis_v2.factors.expression.lexer import tokenize
+
         tokens = tokenize("   \t\n  ")
         assert tokens == []
 
     def test_single_number_tokenize(self):
         """单个数字"""
         from analysis_v2.factors.expression.lexer import tokenize
+
         tokens = tokenize("42")
         assert len(tokens) == 1
         assert tokens[0] == ("NUMBER", "42")
@@ -46,6 +49,7 @@ class TestLexerEdgeCases:
     def test_scientific_notation_number(self):
         """科学计数法数字"""
         from analysis_v2.factors.expression.lexer import tokenize
+
         tokens = tokenize("1.5e-10")
         assert len(tokens) == 1
         assert tokens[0][0] == "NUMBER"
@@ -54,6 +58,7 @@ class TestLexerEdgeCases:
     def test_negative_number_tokenize(self):
         """负数会被 tokenize 为 OP + NUMBER"""
         from analysis_v2.factors.expression.lexer import tokenize
+
         tokens = tokenize("-42")
         # -42 会被解析为 OP + NUMBER，这是正确的行为
         assert tokens == [("OP", "-"), ("NUMBER", "42")]
@@ -61,6 +66,7 @@ class TestLexerEdgeCases:
     def test_dot_prefixed_number_rejected(self):
         """.5 开头的小数会被拒绝（设计决定）"""
         from analysis_v2.factors.expression.lexer import tokenize
+
         with pytest.raises(ValueError, match="Unexpected character"):
             tokenize(".5")
 
@@ -71,6 +77,7 @@ class TestParserEdgeCases:
     def test_parse_empty_tokens(self):
         """空 token 列表应报错"""
         from analysis_v2.factors.expression.parser import parse
+
         with pytest.raises(ValueError, match="Unexpected end"):
             parse([])
 
@@ -78,6 +85,7 @@ class TestParserEdgeCases:
         """右括号不匹配"""
         from analysis_v2.factors.expression.lexer import tokenize
         from analysis_v2.factors.expression.parser import parse
+
         tokens = tokenize("CLOSE + OPEN)")
         with pytest.raises(ValueError, match="Unexpected tokens"):
             parse(tokens)
@@ -86,6 +94,7 @@ class TestParserEdgeCases:
         """参数间缺少逗号"""
         from analysis_v2.factors.expression.lexer import tokenize
         from analysis_v2.factors.expression.parser import parse
+
         tokens = tokenize("SMA(CLOSE 5)")
         with pytest.raises(ValueError, match="Expected COMMA"):
             parse(tokens)
@@ -94,6 +103,7 @@ class TestParserEdgeCases:
         """表达式后有多余内容"""
         from analysis_v2.factors.expression.lexer import tokenize
         from analysis_v2.factors.expression.parser import parse
+
         tokens = tokenize("CLOSE + OPEN extra garbage")
         with pytest.raises(ValueError, match="Unexpected tokens"):
             parse(tokens)
@@ -102,6 +112,7 @@ class TestParserEdgeCases:
         """无效的操作符组合"""
         from analysis_v2.factors.expression.lexer import tokenize
         from analysis_v2.factors.expression.parser import parse
+
         tokens = tokenize("CLOSE ++ OPEN")
         with pytest.raises(ValueError, match="Unexpected token"):
             parse(tokens)
@@ -110,6 +121,7 @@ class TestParserEdgeCases:
         """深度嵌套函数调用"""
         from analysis_v2.factors.expression.lexer import tokenize
         from analysis_v2.factors.expression.parser import parse
+
         expr = "SMA(SMA(SMA(SMA(SMA(CLOSE, 5), 5), 5), 5), 5)"
         tokens = tokenize(expr)
         node = parse(tokens)
@@ -120,6 +132,7 @@ class TestParserEdgeCases:
         """逻辑操作符 && 和 || 应该被转换为 & 和 |"""
         from analysis_v2.factors.expression.lexer import tokenize
         from analysis_v2.factors.expression.parser import parse
+
         tokens = tokenize("CLOSE > OPEN && VOLUME > 1000")
         node = parse(tokens)
         python_code = node.to_python()
@@ -136,9 +149,9 @@ class TestParserBugUnbalancedParentheses:
         """
         from analysis_v2.factors.expression.lexer import tokenize
         from analysis_v2.factors.expression.parser import parse
-        
+
         tokens = tokenize("(CLOSE + OPEN")
-        
+
         # 当前行为：解析成功（bug！）
         # 预期行为：应该抛出 ValueError
         # 如果这个断言通过，说明 bug 仍然存在
@@ -160,29 +173,35 @@ class TestASTValidationEdgeCases:
     def ohlcv(self):
         """简单 OHLCV 数据"""
         dates = pd.date_range("2024-01-01", periods=5, freq="D")
-        return pd.DataFrame({
-            "open": [1.0, 2.0, 3.0, 4.0, 5.0],
-            "high": [1.5, 2.5, 3.5, 4.5, 5.5],
-            "low": [0.5, 1.5, 2.5, 3.5, 4.5],
-            "close": [1.0, 2.0, 3.0, 4.0, 5.0],
-            "volume": [100, 200, 300, 400, 500],
-        }, index=dates)
+        return pd.DataFrame(
+            {
+                "open": [1.0, 2.0, 3.0, 4.0, 5.0],
+                "high": [1.5, 2.5, 3.5, 4.5, 5.5],
+                "low": [0.5, 1.5, 2.5, 3.5, 4.5],
+                "close": [1.0, 2.0, 3.0, 4.0, 5.0],
+                "volume": [100, 200, 300, 400, 500],
+            },
+            index=dates,
+        )
 
     def test_private_attribute_rejected(self, ohlcv):
         """私有属性访问应该被拒绝"""
         from analysis_v2.factors.expression.evaluator import evaluate_expression
+
         with pytest.raises(ValueError, match="私有属性"):
             evaluate_expression("df._private", ohlcv)
 
     def test_lambda_rejected(self, ohlcv):
         """Lambda 表达式应该被拒绝"""
         from analysis_v2.factors.expression.evaluator import evaluate_expression
+
         with pytest.raises(ValueError, match="禁止"):
             evaluate_expression("lambda x: x", ohlcv)
 
     def test_function_def_rejected(self, ohlcv):
         """函数定义应该被拒绝"""
         from analysis_v2.factors.expression.evaluator import evaluate_expression
+
         with pytest.raises(ValueError, match="禁止"):
             evaluate_expression("def foo(): pass", ohlcv)
 
@@ -193,17 +212,20 @@ class TestASTValidationBugDangerousBuiltins:
     def test_ast_validate_bug_exec_not_blocked(self, ohlcv=None):
         """【BUG】exec() 应该被拦截但实际没有"""
         from analysis_v2.factors.expression.evaluator import evaluate_expression
-        
+
         # 创建简单的 DataFrame
         dates = pd.date_range("2024-01-01", periods=5, freq="D")
-        ohlcv = pd.DataFrame({
-            "open": [1.0, 2.0, 3.0, 4.0, 5.0],
-            "high": [1.5, 2.5, 3.5, 4.5, 5.5],
-            "low": [0.5, 1.5, 2.5, 3.5, 4.5],
-            "close": [1.0, 2.0, 3.0, 4.0, 5.0],
-            "volume": [100, 200, 300, 400, 500],
-        }, index=dates)
-        
+        ohlcv = pd.DataFrame(
+            {
+                "open": [1.0, 2.0, 3.0, 4.0, 5.0],
+                "high": [1.5, 2.5, 3.5, 4.5, 5.5],
+                "low": [0.5, 1.5, 2.5, 3.5, 4.5],
+                "close": [1.0, 2.0, 3.0, 4.0, 5.0],
+                "volume": [100, 200, 300, 400, 500],
+            },
+            index=dates,
+        )
+
         # BUG: 这个调用应该抛出 ValueError，但实际上执行了（虽然 globals 受限）
         try:
             result = evaluate_expression('exec("1+1")', ohlcv)
@@ -215,16 +237,19 @@ class TestASTValidationBugDangerousBuiltins:
     def test_ast_validate_bug_import_not_blocked(self, ohlcv=None):
         """【BUG】__import__() 应该被拦截但实际没有"""
         from analysis_v2.factors.expression.evaluator import evaluate_expression
-        
+
         dates = pd.date_range("2024-01-01", periods=5, freq="D")
-        ohlcv = pd.DataFrame({
-            "open": [1.0, 2.0, 3.0, 4.0, 5.0],
-            "high": [1.5, 2.5, 3.5, 4.5, 5.5],
-            "low": [0.5, 1.5, 2.5, 3.5, 4.5],
-            "close": [1.0, 2.0, 3.0, 4.0, 5.0],
-            "volume": [100, 200, 300, 400, 500],
-        }, index=dates)
-        
+        ohlcv = pd.DataFrame(
+            {
+                "open": [1.0, 2.0, 3.0, 4.0, 5.0],
+                "high": [1.5, 2.5, 3.5, 4.5, 5.5],
+                "low": [0.5, 1.5, 2.5, 3.5, 4.5],
+                "close": [1.0, 2.0, 3.0, 4.0, 5.0],
+                "volume": [100, 200, 300, 400, 500],
+            },
+            index=dates,
+        )
+
         # BUG: __import__ 应该被拦截
         try:
             result = evaluate_expression('__import__("os")', ohlcv)
@@ -239,11 +264,13 @@ class TestPanelSafeEdgeCases:
     def test_safe_check_import_rejected(self):
         """import 应该被 is_safe 拒绝"""
         from analysis_v2.factors.expression.evaluator import is_safe
+
         assert not is_safe("import os")
 
     def test_safe_check_subscript_allowed(self):
         """下标访问应该被允许"""
         from analysis_v2.factors.expression.evaluator import is_safe
+
         assert is_safe("df['close']")
 
 
@@ -253,6 +280,7 @@ class TestPanelSafeBugDangerousFunctions:
     def test_panel_safe_bug_exec(self):
         """【BUG】is_safe('exec(...)') 返回 True 但应该返回 False"""
         from analysis_v2.factors.expression.evaluator import is_safe
+
         # BUG: is_safe 允许 exec()
         # 如果这是 True，说明 bug 存在
         result = is_safe("exec('print(1)')")
@@ -264,6 +292,7 @@ class TestPanelSafeBugDangerousFunctions:
     def test_panel_safe_bug_open(self):
         """【BUG】is_safe('open(...)') 返回 True 但应该返回 False"""
         from analysis_v2.factors.expression.evaluator import is_safe
+
         result = is_safe("open('/etc/passwd')")
         pass
 
@@ -274,17 +303,21 @@ class TestEvaluatorEdgeCases:
     @pytest.fixture
     def ohlcv(self):
         dates = pd.date_range("2024-01-01", periods=5, freq="D")
-        return pd.DataFrame({
-            "open": [1.0, 2.0, 3.0, 4.0, 5.0],
-            "high": [1.5, 2.5, 3.5, 4.5, 5.5],
-            "low": [0.5, 1.5, 2.5, 3.5, 4.5],
-            "close": [1.0, 2.0, 3.0, 4.0, 5.0],
-            "volume": [100, 200, 300, 400, 500],
-        }, index=dates)
+        return pd.DataFrame(
+            {
+                "open": [1.0, 2.0, 3.0, 4.0, 5.0],
+                "high": [1.5, 2.5, 3.5, 4.5, 5.5],
+                "low": [0.5, 1.5, 2.5, 3.5, 4.5],
+                "close": [1.0, 2.0, 3.0, 4.0, 5.0],
+                "volume": [100, 200, 300, 400, 500],
+            },
+            index=dates,
+        )
 
     def test_division_by_zero_returns_nan(self, ohlcv):
         """除零应该返回 NaN 而不是 inf"""
         from analysis_v2.factors.expression.evaluator import evaluate_expression
+
         result = evaluate_expression("close / 0", ohlcv)
         # inf 应该被替换为 nan
         assert result.isna().all() or not np.isinf(result).any()
@@ -292,6 +325,7 @@ class TestEvaluatorEdgeCases:
     def test_large_result_clipped(self, ohlcv):
         """超大数据应该被裁剪到合理范围"""
         from analysis_v2.factors.expression.evaluator import evaluate_expression
+
         result = evaluate_expression("close * 1e20", ohlcv)
         assert result.max() <= 1e15
         assert result.min() >= -1e15
@@ -299,6 +333,7 @@ class TestEvaluatorEdgeCases:
     def test_build_context_includes_all_shortcuts(self, ohlcv):
         """context 应该包含所有快捷方式"""
         from analysis_v2.factors.expression.evaluator import build_context
+
         ctx = build_context(ohlcv)
         # 大写和小写
         assert "close" in ctx

@@ -98,3 +98,106 @@ def lag(series: pd.Series, n: int = 1) -> pd.Series:
     discrete = s.diff()
     discrete[is_q1] = s[is_q1]
     return discrete.shift(n - 1)
+
+
+# ═══════════════════════════════════════════════════════════════
+# ndarray 版财务算子（无 pandas 依赖，用于向量化因子计算）
+# ═══════════════════════════════════════════════════════════════
+
+
+def ttm_ndarray(
+    values: np.ndarray,
+    gl: np.ndarray,
+    report_months: np.ndarray,
+    fill_na: float = np.nan,
+) -> np.ndarray:
+    """TTM rolling 4Q sum for flat ndarray + group labels.
+
+    Args:
+        values: ndarray of quarterly cumulative values (flat, per row)
+        gl: ndarray of group labels (same length as values)
+        report_months: ndarray of report month (3/6/9/12, same length as values)
+        fill_na: fill value for NaN
+
+    Returns:
+        ndarray of TTM values (same length as values)
+    """
+    if values is None or len(values) == 0 or np.all(np.isnan(values)):
+        return values
+    from ._group_rolling import (  # noqa: PLC0415
+        _decumulate_quarterly,
+        group_rolling_sum_n,
+    )
+
+    ng = int(gl.max()) + 1 if len(gl) > 0 else 0
+    decum = _decumulate_quarterly(values, gl, ng, report_months, fill_na)
+    return group_rolling_sum_n(decum, gl, 4, 4).to_numpy(dtype=float)
+
+
+def yoy_ndarray(
+    values: np.ndarray,
+    gl: np.ndarray,
+    report_months: np.ndarray,
+    fill_na: float = np.nan,
+) -> np.ndarray:
+    """YoY growth rate for flat ndarray + group labels.
+
+    (decumulated_current - decumulated_lag_4) / |decumulated_lag_4|
+    """
+    if values is None or len(values) == 0 or np.all(np.isnan(values)):
+        return values
+    from ._group_rolling import (  # noqa: PLC0415
+        _decumulate_quarterly,
+        group_ratio_change,
+        group_shift_n,
+    )
+
+    ng = int(gl.max()) + 1 if len(gl) > 0 else 0
+    decum = _decumulate_quarterly(values, gl, ng, report_months, fill_na)
+    lagged = group_shift_n(decum, gl, 4).to_numpy(dtype=float)
+    return group_ratio_change(decum, lagged).to_numpy(dtype=float)
+
+
+def qoq_ndarray(
+    values: np.ndarray,
+    gl: np.ndarray,
+    report_months: np.ndarray,
+    fill_na: float = np.nan,
+) -> np.ndarray:
+    """QoQ growth rate for flat ndarray + group labels.
+
+    decumulated_current / decumulated_lag_1 - 1
+    """
+    if values is None or len(values) == 0 or np.all(np.isnan(values)):
+        return values
+    from ._group_rolling import (  # noqa: PLC0415
+        _decumulate_quarterly,
+        group_ratio_change,
+        group_shift_n,
+    )
+
+    ng = int(gl.max()) + 1 if len(gl) > 0 else 0
+    decum = _decumulate_quarterly(values, gl, ng, report_months, fill_na)
+    lagged = group_shift_n(decum, gl, 1).to_numpy(dtype=float)
+    return group_ratio_change(decum, lagged).to_numpy(dtype=float)
+
+
+def lag_ndarray(
+    values: np.ndarray,
+    gl: np.ndarray,
+    report_months: np.ndarray,
+    n: int = 1,
+    fill_na: float = np.nan,
+) -> np.ndarray:
+    """Lag N periods of decumulated values.
+
+    n=1: most recent single-quarter value
+    n=4: 4 quarters ago
+    """
+    if values is None or len(values) == 0 or np.all(np.isnan(values)):
+        return values
+    from ._group_rolling import _decumulate_quarterly, group_shift_n  # noqa: PLC0415
+
+    ng = int(gl.max()) + 1 if len(gl) > 0 else 0
+    decum = _decumulate_quarterly(values, gl, ng, report_months, fill_na)
+    return group_shift_n(decum, gl, n - 1).to_numpy(dtype=float)

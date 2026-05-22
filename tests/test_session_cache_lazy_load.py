@@ -21,35 +21,41 @@ def mock_base_ds():
     return MagicMock()
 
 
-_SAMPLE_DAILY = pd.DataFrame({
-    "symbol": ["000001.sz"],
-    "date": ["2024-01-02"],
-    "open": [10.0],
-    "high": [11.0],
-    "low": [9.0],
-    "close": [10.5],
-    "volume": [1_000_000],
-    "amount": [10_000_000],
-    "turnover_rate": [0.01],
-    "adjust": ["qfq"],
-})
+_SAMPLE_DAILY = pd.DataFrame(
+    {
+        "symbol": ["000001.sz"],
+        "date": ["2024-01-02"],
+        "open": [10.0],
+        "high": [11.0],
+        "low": [9.0],
+        "close": [10.5],
+        "volume": [1_000_000],
+        "amount": [10_000_000],
+        "turnover_rate": [0.01],
+        "adjust": ["qfq"],
+    }
+)
 
-_SAMPLE_VALUATION = pd.DataFrame({
-    "symbol": ["000001.sz"],
-    "date": ["2024-01-02"],
-    "pe_ratio": [15.0],
-    "pb_ratio": [1.5],
-    "ps_ratio": [2.0],
-    "pcf_ratio": [10.0],
-    "market_cap": [1e9],
-    "circulating_market_cap": [8e8],
-})
+_SAMPLE_VALUATION = pd.DataFrame(
+    {
+        "symbol": ["000001.sz"],
+        "date": ["2024-01-02"],
+        "pe_ratio": [15.0],
+        "pb_ratio": [1.5],
+        "ps_ratio": [2.0],
+        "pcf_ratio": [10.0],
+        "market_cap": [1e9],
+        "circulating_market_cap": [8e8],
+    }
+)
 
-_SAMPLE_INDEX = pd.DataFrame({
-    "index_code": ["000300.sh"],
-    "date": ["2024-01-02"],
-    "close": [3500.0],
-})
+_SAMPLE_INDEX = pd.DataFrame(
+    {
+        "index_code": ["000300.sh"],
+        "date": ["2024-01-02"],
+        "close": [3500.0],
+    }
+)
 
 
 def _build_session(mock_base_ds, symbols, patches_extra=None):
@@ -86,7 +92,9 @@ class TestLazyLoadDailyThreadSafety:
         """5 threads miss cache → _load_daily_fallback called exactly once."""
         ds = _build_session(MagicMock(), symbols=["000001.sz"])
 
-        with patch.object(ds, "_load_daily_fallback", return_value=_SAMPLE_DAILY) as mock_load:
+        with patch.object(
+            ds, "_load_daily_fallback", return_value=_SAMPLE_DAILY
+        ) as mock_load:
             errors = []
             n_threads = 5
             barrier = threading.Barrier(n_threads, timeout=5)
@@ -114,7 +122,9 @@ class TestLazyLoadDailyThreadSafety:
         """After one thread loads, other threads hit cache without DuckDB."""
         ds = _build_session(MagicMock(), symbols=["000001.sz"])
 
-        with patch.object(ds, "_load_daily_fallback", return_value=_SAMPLE_DAILY) as mock_load:
+        with patch.object(
+            ds, "_load_daily_fallback", return_value=_SAMPLE_DAILY
+        ) as mock_load:
             # First call — triggers lazy-load
             ds.get_stock_daily("000001.sz")
             assert mock_load.call_count == 1
@@ -131,7 +141,9 @@ class TestLazyLoadValuationThreadSafety:
     def test_concurrent_miss_duplicates_suppressed(self):
         ds = _build_session(MagicMock(), symbols=["000001.sz"])
 
-        with patch.object(ds._engine, "batch_load", return_value=_SAMPLE_VALUATION) as mock_load:
+        with patch.object(
+            ds._engine, "batch_load", return_value=_SAMPLE_VALUATION
+        ) as mock_load:
             errors = []
             n_threads = 5
             barrier = threading.Barrier(n_threads, timeout=5)
@@ -162,7 +174,9 @@ class TestLazyLoadIndexDailyThreadSafety:
     def test_concurrent_miss_duplicates_suppressed(self):
         ds = _build_session(MagicMock(), symbols=["000001.sz"])
 
-        with patch.object(ds._engine, "batch_load", return_value=_SAMPLE_INDEX) as mock_load:
+        with patch.object(
+            ds._engine, "batch_load", return_value=_SAMPLE_INDEX
+        ) as mock_load:
             errors = []
             n_threads = 5
             barrier = threading.Barrier(n_threads, timeout=5)
@@ -189,7 +203,9 @@ class TestLazyLoadIndexDailyThreadSafety:
     def test_subsequent_calls_hit_cache(self):
         ds = _build_session(MagicMock(), symbols=["000001.sz"])
 
-        with patch.object(ds._engine, "batch_load", return_value=_SAMPLE_INDEX) as mock_load:
+        with patch.object(
+            ds._engine, "batch_load", return_value=_SAMPLE_INDEX
+        ) as mock_load:
             ds.get_index_daily("000300.sh")
             assert mock_load.call_count == 1
 

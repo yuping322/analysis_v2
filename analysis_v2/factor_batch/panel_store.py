@@ -19,10 +19,19 @@ from analysis_v2.data.storage import _symbol_variants
 logger = logging.getLogger(__name__)
 
 OHLCV_FIELDS = frozenset({"open", "high", "low", "close", "volume", "amount"})
-VALUATION_FIELDS = frozenset({
-    "market_cap", "circulating_market_cap", "pe_ratio", "pb_ratio",
-    "ps_ratio", "pcf_ratio", "dv_ratio", "dv_ttm", "turnover_ratio",
-})
+VALUATION_FIELDS = frozenset(
+    {
+        "market_cap",
+        "circulating_market_cap",
+        "pe_ratio",
+        "pb_ratio",
+        "ps_ratio",
+        "pcf_ratio",
+        "dv_ratio",
+        "dv_ttm",
+        "turnover_ratio",
+    }
+)
 
 
 class PanelStore:
@@ -94,11 +103,25 @@ class PanelStore:
         return df
 
     def _load_ohlcv(self):
-        cols = ["symbol", "date", "open", "high", "low", "close", "volume", "amount", "adjust"]
+        cols = [
+            "symbol",
+            "date",
+            "open",
+            "high",
+            "low",
+            "close",
+            "volume",
+            "amount",
+            "adjust",
+        ]
         df = self._manager.read("stock_daily", where=self._build_where(), columns=cols)
         if df.empty:
-            logger.warning("PanelStore: no OHLCV data for %d symbols [%s ~ %s]",
-                           len(self.symbols), self.start, self.end)
+            logger.warning(
+                "PanelStore: no OHLCV data for %d symbols [%s ~ %s]",
+                len(self.symbols),
+                self.start,
+                self.end,
+            )
             self.ohlcv = pd.DataFrame()
             return
 
@@ -111,8 +134,11 @@ class PanelStore:
             df[c] = pd.to_numeric(df[c], errors="coerce").astype(np.float32)
 
         self.ohlcv = self._to_multiindex(df)
-        logger.debug("PanelStore: loaded OHLCV %d rows x %d cols",
-                     len(self.ohlcv), len(self.ohlcv.columns))
+        logger.debug(
+            "PanelStore: loaded OHLCV %d rows x %d cols",
+            len(self.ohlcv),
+            len(self.ohlcv.columns),
+        )
 
     def _load_valuation(self):
         df = self._manager.read("stock_valuation", where=self._build_where())

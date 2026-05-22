@@ -61,21 +61,25 @@ def build_context(
     Returns:
         上下文字典
     """
+    # 部分数据源不提供 high/low，fallback 到 close
+    _high = df["high"] if "high" in df.columns else df["close"]
+    _low = df["low"] if "low" in df.columns else df["close"]
+
     context: dict[str, Any] = {
         "df": df,
         "open": df["open"],
-        "high": df["high"],
-        "low": df["low"],
+        "high": _high,
+        "low": _low,
         "close": df["close"],
         "volume": df["volume"],
         "O": df["open"],
-        "H": df["high"],
-        "L": df["low"],
+        "H": _high,
+        "L": _low,
         "C": df["close"],
         "V": df["volume"],
         "OPEN": df["open"],
-        "HIGH": df["high"],
-        "LOW": df["low"],
+        "HIGH": _high,
+        "LOW": _low,
         "CLOSE": df["close"],
         "VOLUME": df["volume"],
         "np": _safe_np,
@@ -345,6 +349,11 @@ def evaluate_panel_expression(
         "ema": lambda x, w: x.ewm(span=w, min_periods=max(1, w // 2)).mean(),
         "std": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).std(),
         "mean": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).mean(),
+        "ts_mean": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).mean(),
+        "ts_std": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).std(),
+        "ts_sum": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).sum(),
+        "ts_min": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).min(),
+        "ts_max": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).max(),
     })
 
     try:

@@ -104,7 +104,9 @@ class TestSparseSignalGenerator:
         assert len(exit_dates) > 0
         # Exit should be the next Friday from each entry (calendar-aligned)
         for ed in exit_dates:
-            assert ed.weekday() == 4, f"Exit date {ed} should be a Friday, got weekday {ed.weekday()}"
+            assert ed.weekday() == 4, (
+                f"Exit date {ed} should be a Friday, got weekday {ed.weekday()}"
+            )
 
     def test_overlapping(self, factor_wide):
         dates = pd.bdate_range("2022-01-03", periods=100)

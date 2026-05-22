@@ -100,6 +100,7 @@ def resolve_factors(config: BatchConfig) -> list[str]:
 def get_category(name: str) -> str | None:
     try:
         from ..factors import FactorRegistry
+
         return FactorRegistry.get(name).category
     except API_EXCEPTIONS:
         return None
@@ -109,7 +110,8 @@ def check_unknown_categories(file_groups: dict[str, list[str]]) -> None:
     other = file_groups.get("other", [])
     if len(other) > 5:
         logger.warning(
-            "%d factors in 'other' file group", len(other),
+            "%d factors in 'other' file group",
+            len(other),
         )
 
 
@@ -217,9 +219,7 @@ def filter_existing_factors(
     return [f for f in factors if f not in existing_cols]
 
 
-def needs_recompute(
-    date: str, factor_names: list[str], output_dir: str
-) -> list[str]:
+def needs_recompute(date: str, factor_names: list[str], output_dir: str) -> list[str]:
     existing, nan_cols, _ = get_existing_cols(date, output_dir)
     return [f for f in factor_names if f not in existing or f in nan_cols]
 

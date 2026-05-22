@@ -22,7 +22,9 @@ import pandas as pd
 import pytest
 
 # Use relative path to indicators.py
-_indicators_path = Path(__file__).parent.parent / "analysis_v2" / "indicators" / "indicators.py"
+_indicators_path = (
+    Path(__file__).parent.parent / "analysis_v2" / "indicators" / "indicators.py"
+)
 _spec = importlib.util.spec_from_file_location(
     "_ind",
     str(_indicators_path),
@@ -175,7 +177,9 @@ class TestTypePollutionInOHLCV:
             result = ma(close_series, 5)
             # pandas converts string "100.0" to float 100.0 and computes MA
             assert isinstance(result, pd.Series)
-            assert result.notna().any(), "MA on string series should produce some valid values"
+            assert result.notna().any(), (
+                "MA on string series should produce some valid values"
+            )
         except (TypeError, ValueError):
             # If it raises, that's also acceptable behavior
             pass
@@ -385,7 +389,9 @@ class TestExtremeValuesPropagation:
         if result.notna().any():
             # All non-NaN values should be close to 0
             valid = result.dropna()
-            assert (valid.abs() < 1e-10).all(), f"BIAS on constant prices should be ~0, got {valid.unique()[:5]}"
+            assert (valid.abs() < 1e-10).all(), (
+                f"BIAS on constant prices should be ~0, got {valid.unique()[:5]}"
+            )
 
 
 # ============================================================================

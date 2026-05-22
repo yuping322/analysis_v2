@@ -1,4 +1,5 @@
-"""数据立方体 — Layer A/B/C/D 宽表构建与注册表（Phase C）
+"""DEPRECATED — 数据立方体 Layer A/B/C/D 宽表构建与注册表（Phase C）
+已废弃，请使用 ``factor_batch._data_loaders`` 替代。
 
 Layer A: OHLCV 日频宽表
 Layer B: 财务季报按 pub_date 对齐交易日并 ffill
@@ -29,19 +30,28 @@ balance 无前缀、cashflow 列为 ``cf_*``，income 列为 ``income_*``。
 列名仍为英文再接前缀。
 """
 
-# ruff: noqa: S608, C901, PLR0913, E501, PLC0415, SLF001, S112
+# ruff: noqa: C901, PLR0913, PLC0415
 
 from __future__ import annotations
 
 import logging
+import warnings
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 import duckdb
 import pandas as pd
 
+from analysis_v2.data._error import API_EXCEPTIONS
+
 from .duckdb_parquet import query_long_ohlcv
-from analysis_v2.data._error import API_EXCEPTIONS, _MUST_RERAISE
+
+warnings.warn(
+    "factor_batch.data_cube is deprecated. "
+    "Use factor_batch._data_loaders for data loading functions instead.",
+    DeprecationWarning,
+    stacklevel=2,
+)
 
 if TYPE_CHECKING:
     from analysis_v2.data.abstract_data_source import AbstractDataSource
@@ -122,9 +132,7 @@ def broadcast_features_to_universe(
         return pd.DataFrame(columns=["date", "symbol"])
 
     numeric_cols = [
-        c
-        for c in std.columns
-        if c != "date" and pd.api.types.is_numeric_dtype(std[c])
+        c for c in std.columns if c != "date" and pd.api.types.is_numeric_dtype(std[c])
     ]
     if not numeric_cols:
         return pd.DataFrame(columns=["date", "symbol"])
@@ -167,7 +175,7 @@ def build_market_macro_broadcast_cube(
         macro = data_source.get_macro_series(
             inds, start_date=start_date, end_date=end_date
         )
-    except API_EXCEPTIONS as e:  # noqa: BLE001
+    except API_EXCEPTIONS as e:
         logger.debug("build_market_macro_broadcast_cube: get_macro_series: %s", e)
         return pd.DataFrame(columns=["date", "symbol"])
     if macro is None or getattr(macro, "empty", True):
@@ -194,7 +202,7 @@ def build_sentiment_north_money_cube(
     nm: pd.DataFrame | None = None
     try:
         nm = data_source.get_north_money(start_date=start_date, end_date=end_date)
-    except API_EXCEPTIONS as e:  # noqa: BLE001
+    except API_EXCEPTIONS as e:
         logger.debug("build_sentiment_north_money_cube: %s", e)
         return pd.DataFrame(columns=["date", "symbol"])
     return broadcast_features_to_universe(
@@ -381,8 +389,11 @@ def build_shareholder_cube(
 ) -> pd.DataFrame:
     """Layer D-events: 股东户数数据 → date×symbol 面板。"""
     return _build_per_symbol_events_cube(
-        symbols=symbols, trading_dates=trading_dates, end_date=end_date,
-        data_source=data_source, fetch_func=_fetch_shareholder,
+        symbols=symbols,
+        trading_dates=trading_dates,
+        end_date=end_date,
+        data_source=data_source,
+        fetch_func=_fetch_shareholder,
         cube_name="build_shareholder_cube",
     )
 
@@ -397,8 +408,11 @@ def build_equity_pledge_cube(
 ) -> pd.DataFrame:
     """Layer D-events: 股权质押数据 → date×symbol 面板。"""
     return _build_per_symbol_events_cube(
-        symbols=symbols, trading_dates=trading_dates, end_date=end_date,
-        data_source=data_source, fetch_func=_fetch_equity_pledge,
+        symbols=symbols,
+        trading_dates=trading_dates,
+        end_date=end_date,
+        data_source=data_source,
+        fetch_func=_fetch_equity_pledge,
         cube_name="build_equity_pledge_cube",
     )
 
@@ -442,8 +456,11 @@ def build_performance_forecast_cube(
 ) -> pd.DataFrame:
     """Layer D-events: 业绩预告数据 → date×symbol 面板。"""
     return _build_per_symbol_events_cube(
-        symbols=symbols, trading_dates=trading_dates, end_date=end_date,
-        data_source=data_source, fetch_func=_fetch_performance_forecast,
+        symbols=symbols,
+        trading_dates=trading_dates,
+        end_date=end_date,
+        data_source=data_source,
+        fetch_func=_fetch_performance_forecast,
         cube_name="build_performance_forecast_cube",
     )
 
@@ -458,8 +475,11 @@ def build_repurchase_cube(
 ) -> pd.DataFrame:
     """Layer D-events: 回购数据 → date×symbol 面板。"""
     return _build_per_symbol_events_cube(
-        symbols=symbols, trading_dates=trading_dates, end_date=end_date,
-        data_source=data_source, fetch_func=_fetch_repurchase,
+        symbols=symbols,
+        trading_dates=trading_dates,
+        end_date=end_date,
+        data_source=data_source,
+        fetch_func=_fetch_repurchase,
         cube_name="build_repurchase_cube",
     )
 
@@ -474,8 +494,11 @@ def build_audit_opinion_cube(
 ) -> pd.DataFrame:
     """Layer D-events: 审计意见数据 → date×symbol 面板。"""
     return _build_per_symbol_events_cube(
-        symbols=symbols, trading_dates=trading_dates, end_date=end_date,
-        data_source=data_source, fetch_func=_fetch_audit_opinion,
+        symbols=symbols,
+        trading_dates=trading_dates,
+        end_date=end_date,
+        data_source=data_source,
+        fetch_func=_fetch_audit_opinion,
         cube_name="build_audit_opinion_cube",
     )
 
@@ -490,8 +513,11 @@ def build_dividend_cube(
 ) -> pd.DataFrame:
     """Layer D-events: 分红数据 → date×symbol 面板。"""
     return _build_per_symbol_events_cube(
-        symbols=symbols, trading_dates=trading_dates, end_date=end_date,
-        data_source=data_source, fetch_func=_fetch_dividend,
+        symbols=symbols,
+        trading_dates=trading_dates,
+        end_date=end_date,
+        data_source=data_source,
+        fetch_func=_fetch_dividend,
         cube_name="build_dividend_cube",
     )
 
@@ -600,7 +626,13 @@ def build_external_csv_cube(
                 break
         if date_col:
             out = df[[sym_col, date_col, val_col]].copy()
-            out = out.rename(columns={sym_col: "symbol", date_col: "date", val_col: f"ext_{col_name}"})
+            out = out.rename(
+                columns={
+                    sym_col: "symbol",
+                    date_col: "date",
+                    val_col: f"ext_{col_name}",
+                }
+            )
             out["date"] = pd.to_datetime(out["date"], errors="coerce")
         else:
             out = df[[sym_col, val_col]].copy()
@@ -824,7 +856,7 @@ def build_valuation_cube(
             raw = data_source.get_valuation(
                 sym, start_date=start_date, end_date=end_date
             )
-        except API_EXCEPTIONS:  # noqa: BLE001
+        except API_EXCEPTIONS:
             continue
         if raw is None or getattr(raw, "empty", True):
             continue
@@ -889,9 +921,7 @@ def register_standard_data_cubes(
     adj = adjust or SUBKEY_OHLCV_QFQ
 
     if data_dir:
-        ohlcv = build_ohlcv_cube(
-            data_dir, symbols, start_date, end_date, adjust=adj
-        )
+        ohlcv = build_ohlcv_cube(data_dir, symbols, start_date, end_date, adjust=adj)
         if ohlcv is not None and not ohlcv.empty:
             DataCubeRegistry.register(
                 DataCubeRegistry.build_key("ohlcv", start_date, end_date, adj),
@@ -994,7 +1024,9 @@ def register_standard_data_cubes(
         if not ind.empty:
             DataCubeRegistry.register(
                 DataCubeRegistry.build_key(
-                    "industry", start_date, end_date,
+                    "industry",
+                    start_date,
+                    end_date,
                     _SUBKEY_TO_LEVEL[industry_level],
                 ),
                 ind,
@@ -1002,37 +1034,49 @@ def register_standard_data_cubes(
 
     if populate_news:
         nws = build_news_cube(
-            symbols=symbols, trading_dates=trading_dates,
-            start_date=start_date, end_date=end_date,
+            symbols=symbols,
+            trading_dates=trading_dates,
+            start_date=start_date,
+            end_date=end_date,
             data_source=data_source,
         )
         if not nws.empty:
             DataCubeRegistry.register(
-                DataCubeRegistry.build_key("news", start_date, end_date, SUBKEY_NEWS_DEFAULT),
+                DataCubeRegistry.build_key(
+                    "news", start_date, end_date, SUBKEY_NEWS_DEFAULT
+                ),
                 nws,
             )
 
     if populate_index:
         idx = build_index_cube(
-            symbols=symbols, trading_dates=trading_dates,
-            start_date=start_date, end_date=end_date,
+            symbols=symbols,
+            trading_dates=trading_dates,
+            start_date=start_date,
+            end_date=end_date,
             data_source=data_source,
         )
         if not idx.empty:
             DataCubeRegistry.register(
-                DataCubeRegistry.build_key("index", start_date, end_date, SUBKEY_INDEX_DEFAULT),
+                DataCubeRegistry.build_key(
+                    "index", start_date, end_date, SUBKEY_INDEX_DEFAULT
+                ),
                 idx,
             )
 
     if populate_north_holdings:
         nh = build_north_holdings_cube(
-            symbols=symbols, trading_dates=trading_dates,
-            start_date=start_date, end_date=end_date,
+            symbols=symbols,
+            trading_dates=trading_dates,
+            start_date=start_date,
+            end_date=end_date,
             data_source=data_source,
         )
         if not nh.empty:
             DataCubeRegistry.register(
-                DataCubeRegistry.build_key("sentiment", start_date, end_date, SUBKEY_NORTH_HOLDINGS),
+                DataCubeRegistry.build_key(
+                    "sentiment", start_date, end_date, SUBKEY_NORTH_HOLDINGS
+                ),
                 nh,
             )
 
@@ -1047,37 +1091,50 @@ def register_standard_data_cubes(
             ("audit", build_audit_opinion_cube),
         ]:
             evt = evt_builder(
-                symbols=symbols, trading_dates=trading_dates,
-                start_date=start_date, end_date=end_date,
+                symbols=symbols,
+                trading_dates=trading_dates,
+                start_date=start_date,
+                end_date=end_date,
                 data_source=data_source,
             )
             if not evt.empty:
                 DataCubeRegistry.register(
-                    DataCubeRegistry.build_key("events", start_date, end_date, evt_type),
+                    DataCubeRegistry.build_key(
+                        "events", start_date, end_date, evt_type
+                    ),
                     evt,
                 )
 
     if populate_analyst_forecast:
         af = build_analyst_forecast_cube(
-            symbols=symbols, trading_dates=trading_dates,
-            start_date=start_date, end_date=end_date,
+            symbols=symbols,
+            trading_dates=trading_dates,
+            start_date=start_date,
+            end_date=end_date,
             data_source=data_source,
         )
         if not af.empty:
             DataCubeRegistry.register(
-                DataCubeRegistry.build_key("analyst", start_date, end_date, SUBKEY_ANALYST_FORECAST),
+                DataCubeRegistry.build_key(
+                    "analyst", start_date, end_date, SUBKEY_ANALYST_FORECAST
+                ),
                 af,
             )
 
     if populate_external_csv:
         ext = build_external_csv_cube(
-            symbols=symbols, trading_dates=trading_dates,
-            start_date=start_date, end_date=end_date,
-            data_source=data_source, csv_dir=external_csv_dir,
+            symbols=symbols,
+            trading_dates=trading_dates,
+            start_date=start_date,
+            end_date=end_date,
+            data_source=data_source,
+            csv_dir=external_csv_dir,
         )
         if not ext.empty:
             DataCubeRegistry.register(
-                DataCubeRegistry.build_key("external", start_date, end_date, SUBKEY_EXTERNAL_CSV),
+                DataCubeRegistry.build_key(
+                    "external", start_date, end_date, SUBKEY_EXTERNAL_CSV
+                ),
                 ext,
             )
 
@@ -1132,7 +1189,11 @@ def build_industry_cube(
         d_str = str(d.date())
         for sym in symbols:
             ind_name = norm_map.get(str(sym), "")
-            row: dict[str, str | float] = {"date": d_str, "symbol": sym, "industry_name": ind_name}
+            row: dict[str, str | float] = {
+                "date": d_str,
+                "symbol": sym,
+                "industry_name": ind_name,
+            }
             for cn, ck in industry_keys.items():
                 row[f"industry_{ck}"] = 1.0 if ind_name == cn else 0.0
             rows.append(row)

@@ -542,6 +542,7 @@ class TestTimingEngineBugs:
         assert has_lock, "OutputBus应该用_lock保护线程安全"
         # 验证锁在工作方法中被使用
         import inspect
+
         source = inspect.getsource(OutputBus)
         assert "with self._lock:" in source, "emit方法应该使用锁保护"
 

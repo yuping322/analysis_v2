@@ -209,11 +209,11 @@ class TestFactorReturnTypeConsistency:
 
             origin = typing.get_origin(return_annotation)
             args = typing.get_args(return_annotation)
-            assert origin is not None, (
-                f"Expected Union type, got {return_annotation}"
-            )
+            assert origin is not None, f"Expected Union type, got {return_annotation}"
             assert pd.Series in args, f"Expected pd.Series in return type, got {args}"
-            assert pd.DataFrame in args, f"Expected pd.DataFrame in return type, got {args}"
+            assert pd.DataFrame in args, (
+                f"Expected pd.DataFrame in return type, got {args}"
+            )
 
     def test_expression_factor_compute_return_type(self):
         """Verify ExpressionFactor.compute has consistent return annotation."""
@@ -223,7 +223,9 @@ class TestFactorReturnTypeConsistency:
         return_annotation = sig.return_annotation
         if isinstance(return_annotation, str):
             # PEP 563: from __future__ import annotations makes this a string
-            assert "pd.Series" in return_annotation or "pd.DataFrame" in return_annotation, (
+            assert (
+                "pd.Series" in return_annotation or "pd.DataFrame" in return_annotation
+            ), (
                 f"ExpressionFactor.compute should return pd.Series | pd.DataFrame, got {return_annotation}"
             )
         else:
@@ -262,7 +264,10 @@ class TestAbstractDataSourceSignatureConflicts:
     def test_get_stock_hot_rank_signature_consistent(self):
         """P0: Verify get_stock_hot_rank has consistent signature between
         NewsEventMixin and AbstractDataSource."""
-        from analysis_v2.data.abstract_data_source import AbstractDataSource, NewsEventMixin
+        from analysis_v2.data.abstract_data_source import (
+            AbstractDataSource,
+            NewsEventMixin,
+        )
 
         # Both should have the date parameter
         ds_sig = inspect.signature(AbstractDataSource.get_stock_hot_rank)
@@ -350,13 +355,12 @@ class TestErrorHandlingContract:
             FactorRegistry.get("nonexistent_factor_xyz_12345")
             assert False, "Should have raised ValueError"
         except ValueError as e:
-            assert "nonexistent_factor_xyz_12345" in str(e).lower() or "unknown" in str(e).lower(), (
-                f"Error message should mention the factor name, got: {e}"
-            )
+            assert (
+                "nonexistent_factor_xyz_12345" in str(e).lower()
+                or "unknown" in str(e).lower()
+            ), f"Error message should mention the factor name, got: {e}"
         except Exception as e:
-            assert False, (
-                f"Expected ValueError, got {type(e).__name__}: {e}"
-            )
+            assert False, f"Expected ValueError, got {type(e).__name__}: {e}"
 
     def test_compute_factor_unknown_raises_value_error(self):
         """Verify compute_factor raises ValueError for unknown factors."""
@@ -368,9 +372,7 @@ class TestErrorHandlingContract:
         except ValueError:
             pass
         except Exception as e:
-            assert False, (
-                f"Expected ValueError, got {type(e).__name__}: {e}"
-            )
+            assert False, f"Expected ValueError, got {type(e).__name__}: {e}"
 
     def test_register_expression_invalid_syntax_raises_value_error(self):
         """Verify FactorRegistry.register_expression raises ValueError for bad syntax."""
@@ -385,9 +387,7 @@ class TestErrorHandlingContract:
         except ValueError:
             pass
         except Exception as e:
-            assert False, (
-                f"Expected ValueError, got {type(e).__name__}: {e}"
-            )
+            assert False, f"Expected ValueError, got {type(e).__name__}: {e}"
 
     def test_mock_data_source_missing_method_raises_not_implemented(self):
         """Verify optional methods raise NotImplementedError when not implemented."""
@@ -587,15 +587,21 @@ class TestFactorMetadataFields:
 
         # Check class attributes
         assert hasattr(FactorBase, "phase"), "FactorBase missing 'phase' attribute"
-        assert hasattr(FactorBase, "needs_backfill"), "FactorBase missing 'needs_backfill'"
-        assert hasattr(FactorBase, "cross_sectional"), "FactorBase missing 'cross_sectional'"
+        assert hasattr(FactorBase, "needs_backfill"), (
+            "FactorBase missing 'needs_backfill'"
+        )
+        assert hasattr(FactorBase, "cross_sectional"), (
+            "FactorBase missing 'cross_sectional'"
+        )
         assert hasattr(FactorBase, "depends_on"), "FactorBase missing 'depends_on'"
 
     def test_factor_phase_default_is_zero(self):
         """Default phase should be 0 (base factor)."""
         from analysis_v2.factors.base import FactorBase
 
-        assert FactorBase.phase == 0, f"Default phase should be 0, got {FactorBase.phase}"
+        assert FactorBase.phase == 0, (
+            f"Default phase should be 0, got {FactorBase.phase}"
+        )
 
 
 class TestDataSourceContextThreadSafety:
@@ -640,7 +646,9 @@ class TestFactorRegistryThreadSafety:
                 errors.append(e)
 
         # Run 10 concurrent registrations
-        threads = [threading.Thread(target=register_factor, args=(i,)) for i in range(10)]
+        threads = [
+            threading.Thread(target=register_factor, args=(i,)) for i in range(10)
+        ]
         for t in threads:
             t.start()
         for t in threads:

@@ -21,6 +21,7 @@ _REGISTRY_PROBE_NAMES = (
     "non_operating_net_profit_ttm",
 )
 
+
 def factor_registry_probe_ok() -> bool:
     try:
         for name in _REGISTRY_PROBE_NAMES:
@@ -28,6 +29,7 @@ def factor_registry_probe_ok() -> bool:
     except ValueError:
         return False
     return True
+
 
 @pytest.fixture(autouse=True)
 def repopulate_factor_registry_after_contract_clear() -> None:

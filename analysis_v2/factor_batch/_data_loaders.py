@@ -1,0 +1,504 @@
+"""Pure-function ndarray loaders aligned to a daily_ref grid.
+
+Each function takes a ``daily_ref`` DataFrame (OHLCV long-format with [date, symbol])
+and returns ``dict[str, np.ndarray]`` where each array has ``len(daily_ref)`` rows.
+"""
+
+# ruff: noqa: C901, PLR0912, PLR0913, PLR0915, FBT001, FBT002
+
+from __future__ import annotations
+
+import logging
+from typing import TYPE_CHECKING, Any
+
+import numpy as np
+import pandas as pd
+
+from analysis_v2.data._error import API_EXCEPTIONS
+
+from .data_cube import (
+    FinancialTable,
+    IndustryLevel,
+    ReportPeriod,
+    _financial_frame_with_pub,
+    _merge_financial_tables,
+    _standardize_daily_frame,
+)
+
+if TYPE_CHECKING:
+    from analysis_v2.data.abstract_data_source import AbstractDataSource
+
+logger = logging.getLogger(__name__)
+
+
+def _date_str(dt: pd.Timestamp | None) -> str | None:
+    if dt is None:
+        return None
+    return str(dt.date())
+
+
+def _broadcast_to_ref(
+    daily_data: pd.DataFrame,
+    daily_ref: pd.DataFrame,
+    prefix: str = "",
+) -> dict[str, np.ndarray]:
+    """Broadcast date-indexed daily data to the daily_ref grid."""
+    std = _standardize_daily_frame(daily_data)
+    if std is None:
+        return {}
+    numeric_cols = [
+        c for c in std.columns if c != "date" and pd.api.types.is_numeric_dtype(std[c])
+    ]
+    if not numeric_cols:
+        return {}
+    ref_dates = pd.DatetimeIndex(sorted(pd.to_datetime(daily_ref["date"].unique())))
+    feat = (
+        std.drop_duplicates(subset=["date"])
+        .set_index("date")[numeric_cols]
+        .sort_index()
+    )
+    feat = feat.reindex(ref_dates.union(feat.index)).ffill().reindex(ref_dates)
+    daily_ref_dt = pd.to_datetime(daily_ref["date"].values)
+    result: dict[str, np.ndarray] = {}
+    for col in numeric_cols:
+        prefixed = f"{prefix}{col}"
+        lookup = dict(zip(feat.index, feat[col].values, strict=False))
+        vals = np.array([lookup.get(d, np.nan) for d in daily_ref_dt], dtype=float)
+        result[prefixed] = vals
+    return result
+
+
+def load_financial_columns(
+    symbols: list[str],
+    start_dt: pd.Timestamp | None,
+    end_dt: pd.Timestamp | None,
+    data_source: AbstractDataSource,
+    daily_ref: pd.DataFrame,
+    fields: set[str] | None = None,
+    period: ReportPeriod = "quarterly",
+    normalize_tables: bool = False,
+) -> dict[str, np.ndarray]:
+    """Load financial data (income/balance/cashflow), align to daily_ref grid.
+
+    Per symbol: fetch three tables, merge via ``_merge_financial_tables``,
+    align by pub_date → trading dates with forward fill.
+
+    Includes ``_report_month`` key with report-period month (3/6/9/12).
+    """
+    if daily_ref.empty:
+        return {}
+
+    income_map = data_source.get_financial_batch(symbols, "income", period=period)
+    balance_map = data_source.get_financial_batch(symbols, "balance", period=period)
+    cash_map = data_source.get_financial_batch(symbols, "cashflow", period=period)
+
+    traders: dict[FinancialTable, Any] | None = None
+    if normalize_tables:
+        from analysis_v2.factors import financials as fin  # noqa: PLC0415
+
+        traders = {
+            "income": fin._normalize_income,
+            "balance": fin._normalize_balance,
+            "cashflow": fin._normalize_cashflow,
+        }
+
+    ref_idx = pd.MultiIndex.from_frame(daily_ref[["date", "symbol"]])
+    all_series: dict[str, list[pd.Series]] = {}
+    all_rm: list[pd.Series] = []
+
+    for sym in symbols:
+        sym_data: dict[FinancialTable, pd.DataFrame] = {}
+        if sym in income_map:
+            sym_data["income"] = income_map[sym]
+        if sym in balance_map:
+            sym_data["balance"] = balance_map[sym]
+        if sym in cash_map:
+            sym_data["cashflow"] = cash_map[sym]
+        if not sym_data:
+            continue
+
+        # Extract report_month from raw data (before normalization)
+        rm_series: pd.Series | None = None
+        for tbl in sym_data.values():
+            if "report_date" in tbl.columns:
+                framed = _financial_frame_with_pub(tbl)
+                if framed is not None:
+                    pub = pd.to_datetime(framed["pub_date"], errors="coerce")
+                    rd = pd.to_datetime(framed["report_date"], errors="coerce")
+                    rm = pd.Series(
+                        rd.dt.month.astype(float).values, index=pub
+                    ).sort_index()
+                    rm_series = rm
+                    break
+
+        if normalize_tables and traders is not None:
+            for lbl in ("income", "balance", "cashflow"):
+                raw_t = sym_data.get(lbl)
+                if raw_t is None:
+                    continue
+                fn = traders[lbl]
+                norm_df = fn(raw_t)
+                if norm_df is not None and not getattr(norm_df, "empty", True):
+                    sym_data[lbl] = norm_df
+
+        combined = _merge_financial_tables(sym_data, fields)
+        if combined is None or combined.empty:
+            continue
+
+        if start_dt is not None:
+            combined = combined.loc[combined.index >= start_dt]
+        if end_dt is not None:
+            combined = combined.loc[combined.index <= end_dt]
+        if combined.empty:
+            continue
+
+        sym_mask = daily_ref["symbol"] == sym
+        sym_dates = pd.DatetimeIndex(daily_ref.loc[sym_mask, "date"].values)
+        sym_ref_idx = ref_idx[sym_mask.values]
+
+        union_idx = combined.index.union(sym_dates).sort_values()
+        aligned = combined.reindex(union_idx).ffill().reindex(sym_dates)
+
+        for col in aligned.columns:
+            if col not in all_series:
+                all_series[col] = []
+            all_series[col].append(
+                pd.Series(aligned[col].values, index=sym_ref_idx),
+            )
+
+        if rm_series is not None:
+            rm_union = rm_series.index.union(sym_dates).sort_values()
+            aligned_rm = rm_series.reindex(rm_union).ffill().reindex(sym_dates)
+            all_rm.append(pd.Series(aligned_rm.values, index=sym_ref_idx))
+
+    result: dict[str, np.ndarray] = {}
+    for col, series_list in all_series.items():
+        combined_s = pd.concat(series_list)
+        result[col] = combined_s.reindex(ref_idx).values
+
+    if all_rm:
+        combined_rm = pd.concat(all_rm)
+        result["_report_month"] = combined_rm.reindex(ref_idx).values
+
+    return result
+
+
+def load_valuation_columns(
+    symbols: list[str],
+    start_dt: pd.Timestamp | None,
+    end_dt: pd.Timestamp | None,
+    data_source: AbstractDataSource,
+    daily_ref: pd.DataFrame,
+    fields: set[str] | None = None,
+) -> dict[str, np.ndarray]:
+    """Load valuation data, align to daily_ref grid."""
+    if daily_ref.empty:
+        return {}
+
+    ref_idx = pd.MultiIndex.from_frame(daily_ref[["date", "symbol"]])
+    all_series: dict[str, list[pd.Series]] = {}
+    start_str = _date_str(start_dt)
+    end_str = _date_str(end_dt)
+
+    for sym in symbols:
+        try:
+            raw = data_source.get_valuation(
+                sym,
+                start_date=start_str,
+                end_date=end_str,
+            )
+        except API_EXCEPTIONS:
+            continue
+        if raw is None or getattr(raw, "empty", True):
+            continue
+        if not isinstance(raw, pd.DataFrame):
+            continue
+        if isinstance(raw.index, pd.DatetimeIndex):
+            df = raw.sort_index()
+        elif "date" in raw.columns:
+            dt_idx = pd.to_datetime(raw["date"], errors="coerce")
+            df = raw.set_index(dt_idx).sort_index()
+        else:
+            continue
+
+        sym_mask = daily_ref["symbol"] == sym
+        sym_dates = pd.DatetimeIndex(daily_ref.loc[sym_mask, "date"].values)
+        sym_ref_idx = ref_idx[sym_mask.values]
+
+        union_idx = df.index.union(sym_dates).sort_values()
+        aligned = df.reindex(union_idx).ffill().reindex(sym_dates)
+
+        if fields is not None:
+            keep = [c for c in aligned.columns if c in fields]
+            aligned = aligned[keep]
+            if aligned.empty:
+                continue
+
+        for col in aligned.columns:
+            if col not in all_series:
+                all_series[col] = []
+            all_series[col].append(
+                pd.Series(aligned[col].values, index=sym_ref_idx),
+            )
+
+    result: dict[str, np.ndarray] = {}
+    for col, series_list in all_series.items():
+        combined_s = pd.concat(series_list)
+        result[col] = combined_s.reindex(ref_idx).values
+    return result
+
+
+def load_broadcast_columns(
+    _symbols: list[str],
+    start_dt: pd.Timestamp | None,
+    end_dt: pd.Timestamp | None,
+    data_source: AbstractDataSource,
+    daily_ref: pd.DataFrame,
+    include_macro: bool = False,
+    include_sentiment: bool = False,
+    include_news: bool = False,
+    include_index: bool = False,
+) -> dict[str, np.ndarray]:
+    """Load broadcast data (macro/sentiment/news/index), broadcast to all symbols."""
+    if daily_ref.empty:
+        return {}
+
+    result: dict[str, np.ndarray] = {}
+    start_str = _date_str(start_dt)
+    end_str = _date_str(end_dt)
+
+    if include_macro:
+        try:
+            macro = data_source.get_macro_series(
+                ["cpi", "ppi", "m2", "shibor"],
+                start_date=start_str,
+                end_date=end_str,
+            )
+        except API_EXCEPTIONS:
+            macro = None
+        if macro is not None and not getattr(macro, "empty", True):
+            result.update(_broadcast_to_ref(macro, daily_ref, "macro_"))
+
+    if include_sentiment:
+        try:
+            nm = data_source.get_north_money(
+                start_date=start_str,
+                end_date=end_str,
+            )
+        except API_EXCEPTIONS:
+            nm = None
+        if nm is not None and not getattr(nm, "empty", True):
+            result.update(_broadcast_to_ref(nm, daily_ref, "sentiment_"))
+
+    if include_news:
+        try:
+            news = data_source.get_news_sentiment_daily(
+                symbol=None,
+                start_date=start_str,
+                end_date=end_str,
+            )
+        except API_EXCEPTIONS:
+            news = None
+        if news is not None and not getattr(news, "empty", True):
+            result.update(_broadcast_to_ref(news, daily_ref, "news_"))
+
+    if include_index:
+        index_codes = ["000300.SH", "000001.SH"]
+        frames: list[pd.DataFrame] = []
+        for code in index_codes:
+            try:
+                idf = data_source.get_index_daily(
+                    code,
+                    start_date=start_str,
+                    end_date=end_str,
+                )
+            except API_EXCEPTIONS:
+                continue
+            if idf is None or getattr(idf, "empty", True):
+                continue
+            idf = _standardize_daily_frame(idf)
+            if idf is None:
+                continue
+            for col in ["open", "high", "low", "close", "volume", "amount"]:
+                if col in idf.columns:
+                    idf = idf.rename(columns={col: f"index_{col}"})
+            frames.append(idf)
+        if frames:
+            combined = frames[0]
+            for f in frames[1:]:
+                combined = combined.merge(f, on="date", how="outer")
+            result.update(_broadcast_to_ref(combined, daily_ref, ""))
+
+    return result
+
+
+def load_events_columns(
+    symbols: list[str],
+    _start_dt: pd.Timestamp | None,
+    end_dt: pd.Timestamp | None,
+    data_source: AbstractDataSource,
+    daily_ref: pd.DataFrame,
+) -> dict[str, np.ndarray]:
+    """Load event data, align to daily_ref grid.
+
+    Fetches shareholder, equity_pledge, restricted_release, performance_forecast,
+    repurchase, audit_opinion, and dividend data.  Each column gets an
+    ``events_{type}_`` prefix to prevent collisions.
+    """
+    if daily_ref.empty:
+        return {}
+
+    ref_idx = pd.MultiIndex.from_frame(daily_ref[["date", "symbol"]])
+    trading_dates_set = set(pd.to_datetime(daily_ref["date"].unique()))
+    all_series: dict[str, pd.Series] = {}
+
+    def _process(
+        prefix: str,
+        sym: str,
+        df: pd.DataFrame,
+    ) -> None:
+        std = _standardize_daily_frame(df)
+        if std is None:
+            return
+        dt = pd.to_datetime(std["date"].values)
+        mask = np.array([d in trading_dates_set for d in dt])
+        if not mask.any():
+            return
+        dt = dt[mask]
+        std = std.iloc[mask]
+        for col in std.columns:
+            if col in ("date", "symbol"):
+                continue
+            key = f"events_{prefix}_{col}"
+            idx = pd.MultiIndex.from_arrays([dt, [sym] * len(std)])
+            s = pd.Series(std[col].values, index=idx)
+            if key in all_series:
+                all_series[key] = pd.concat([all_series[key], s])
+            else:
+                all_series[key] = s
+
+    end_str = _date_str(end_dt)
+
+    # Shareholder
+    for sym in symbols:
+        try:
+            df = data_source.get_shareholder_data(sym, end_date=end_str)
+        except API_EXCEPTIONS:
+            continue
+        if df is not None and not getattr(df, "empty", True):
+            _process("shareholder", sym, df)
+
+    # Equity pledge
+    for sym in symbols:
+        try:
+            df = data_source.get_equity_pledge(sym)
+        except API_EXCEPTIONS:
+            continue
+        if df is not None and not getattr(df, "empty", True):
+            _process("pledge", sym, df)
+
+    # Restricted release (global query, filter by symbol)
+    try:
+        rr_df = data_source.get_restricted_release(symbol=None)
+    except API_EXCEPTIONS:
+        pass
+    else:
+        if rr_df is not None and not getattr(rr_df, "empty", True):
+            if "symbol" in rr_df.columns:
+                rr_df = rr_df[rr_df["symbol"].isin(symbols)]
+                for sym in symbols:
+                    sym_rr = rr_df[rr_df["symbol"] == sym]
+                    if not sym_rr.empty:
+                        _process("restricted", sym, sym_rr)
+
+    # Performance forecast
+    for sym in symbols:
+        try:
+            df = data_source.get_performance_forecast(sym)
+        except API_EXCEPTIONS:
+            continue
+        if df is not None and not getattr(df, "empty", True):
+            _process("forecast", sym, df)
+
+    # Repurchase
+    for sym in symbols:
+        try:
+            df = data_source.get_repurchase_data(sym)
+        except API_EXCEPTIONS:
+            continue
+        if df is not None and not getattr(df, "empty", True):
+            _process("repurchase", sym, df)
+
+    # Audit opinion
+    for sym in symbols:
+        try:
+            df = data_source.get_audit_opinion(sym)
+        except API_EXCEPTIONS:
+            continue
+        if df is not None and not getattr(df, "empty", True):
+            _process("audit", sym, df)
+
+    # Dividend
+    for sym in symbols:
+        try:
+            df = data_source.get_dividend(sym)
+        except API_EXCEPTIONS:
+            continue
+        if df is not None and not getattr(df, "empty", True):
+            _process("dividend", sym, df)
+
+    result: dict[str, np.ndarray] = {}
+    for key, s in all_series.items():
+        result[key] = s.reindex(ref_idx).values
+    return result
+
+
+def load_industry_columns(
+    symbols: list[str],
+    data_source: AbstractDataSource,
+    daily_ref: pd.DataFrame,
+    level: IndustryLevel = "sw_l1",
+) -> dict[str, np.ndarray]:
+    """Load industry classification, one-hot encode, align to daily_ref grid."""
+    if daily_ref.empty:
+        return {}
+
+    try:
+        raw = data_source.get_industry_classification(symbols, level=level)  # type: ignore[arg-type]
+    except API_EXCEPTIONS:
+        return {}
+    if raw is None or getattr(raw, "empty", True) or "symbol" not in raw.columns:
+        return {}
+
+    if "industry" not in raw.columns and len(raw.columns) >= 2:
+        tmp = raw.copy()
+        tmp.columns = ["symbol", "industry"]
+        raw = tmp
+
+    industry_map = dict(
+        zip(raw["symbol"].astype(str), raw["industry"].astype(str), strict=False),
+    )
+
+    if level == "sw_l1":
+        from analysis_v2.factors.industry import (  # noqa: PLC0415
+            SHENWAN_L1_INDUSTRIES,
+            normalize_industry_name,
+        )
+
+        norm_map = {s: normalize_industry_name(v) for s, v in industry_map.items()}
+        industry_keys = SHENWAN_L1_INDUSTRIES
+    else:
+        norm_map = industry_map
+        unique_industries = sorted(set(norm_map.values()) - {"Unknown", ""})
+        industry_keys = {k: k for k in unique_industries}
+
+    sym_str = daily_ref["symbol"].astype(str).values
+    ind_names = np.array([norm_map.get(s, "") for s in sym_str], dtype=object)
+
+    result: dict[str, np.ndarray] = {
+        "industry_name": ind_names,
+    }
+    for cn in industry_keys:
+        result[f"industry_{cn}"] = np.where(ind_names == cn, 1.0, 0.0)
+
+    return result

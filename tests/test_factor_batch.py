@@ -49,7 +49,7 @@ class TestBatchConfig:
         assert cfg.end_date == "2024-12-31"
         assert cfg.adjust == "qfq"
         assert cfg.lookback_days == 250
-        assert cfg.workers == 1
+        assert cfg.workers == 4
         assert cfg.force is False
         assert cfg.postprocess is None
         assert cfg.retries == 0
@@ -784,12 +784,8 @@ class TestMergeResultsDedup:
     def test_duplicate_date_symbol_deduped(self):
         """单因子内部有重复 (date, symbol) 对 → 去重"""
         symbols = ["A", "B"]
-        idx = pd.DatetimeIndex(
-            [pd.Timestamp("2024-01-03"), pd.Timestamp("2024-01-03")]
-        )
-        panel = pd.DataFrame(
-            [[1.0, 2.0], [10.0, 20.0]], index=idx, columns=symbols
-        )
+        idx = pd.DatetimeIndex([pd.Timestamp("2024-01-03"), pd.Timestamp("2024-01-03")])
+        panel = pd.DataFrame([[1.0, 2.0], [10.0, 20.0]], index=idx, columns=symbols)
         results = {"f1": panel, "f2": panel.copy()}
         # 两个 factor 都有重复行 → 去重后每个 symbol 只有一行
         df = _merge_results(results, "2024-01-03", symbols)
@@ -838,9 +834,7 @@ class TestMergeResultsDedup:
     def test_dedup_keeps_first(self):
         """去重保留第一条记录 (drop_duplicates keep='first' 默认)"""
         symbols = ["A"]
-        idx = pd.DatetimeIndex(
-            [pd.Timestamp("2024-01-03"), pd.Timestamp("2024-01-03")]
-        )
+        idx = pd.DatetimeIndex([pd.Timestamp("2024-01-03"), pd.Timestamp("2024-01-03")])
         panel = pd.DataFrame([[100.0], [999.0]], index=idx, columns=symbols)
         results = {"f1": panel}
         df = _merge_results(results, "2024-01-03", symbols)
@@ -1103,6 +1097,7 @@ class TestComputeBatchStartDate:
 
         class SimpleFactor(FactorBase):
             """test factor"""
+
             name = factor_name
             category = "technical"
             min_history = _window + 50
@@ -1119,10 +1114,14 @@ class TestComputeBatchStartDate:
         """传入 start_date 后返回多日 panel，只包含 [start_date, end_date] 区间的日期。"""
         from analysis_v2.data.abstract_data_source import DataSourceContext
 
-        
         factor = self._make_simple_factor(window=5)
 
-        with patch.object(DataSourceContext, "get_data_source", return_value=MagicMock()), patch.object(DataSourceContext, "set_data_source"):
+        with (
+            patch.object(
+                DataSourceContext, "get_data_source", return_value=MagicMock()
+            ),
+            patch.object(DataSourceContext, "set_data_source"),
+        ):
             result = factor.compute_batch(
                 ["000001.sz"],
                 start_date="2024-01-02",
@@ -1141,10 +1140,14 @@ class TestComputeBatchStartDate:
         """不传 start_date：行为和旧版一致，返回全部历史数据。"""
         from analysis_v2.data.abstract_data_source import DataSourceContext
 
-        
         factor = self._make_simple_factor(window=5)
 
-        with patch.object(DataSourceContext, "get_data_source", return_value=MagicMock()), patch.object(DataSourceContext, "set_data_source"):
+        with (
+            patch.object(
+                DataSourceContext, "get_data_source", return_value=MagicMock()
+            ),
+            patch.object(DataSourceContext, "set_data_source"),
+        ):
             result = factor.compute_batch(
                 ["000001.sz"],
                 end_date="2024-03-29",
@@ -1160,9 +1163,12 @@ class TestComputeBatchStartDate:
         factor = self._make_simple_factor(window=5)
 
         # 直接调用 compute_batch，通过 mock compute 验证 count 被注入
-        with patch.object(factor.__class__, "compute", wraps=factor.compute) as mock_compute:
+        with patch.object(
+            factor.__class__, "compute", wraps=factor.compute
+        ) as mock_compute:
             with patch.object(
-                type(factor), "data_source",
+                type(factor),
+                "data_source",
                 new_callable=MagicMock,
             ):
                 factor.compute_batch(
@@ -1184,7 +1190,9 @@ class TestComputeBatchStartDate:
         """显式传 count 时透传到 compute。"""
         factor = self._make_simple_factor(window=5)
 
-        with patch.object(factor.__class__, "compute", wraps=factor.compute) as mock_compute:
+        with patch.object(
+            factor.__class__, "compute", wraps=factor.compute
+        ) as mock_compute:
             factor.compute_batch(
                 ["000001.sz"],
                 start_date="2024-01-02",
@@ -1199,10 +1207,14 @@ class TestComputeBatchStartDate:
         """旧式 start_date 放在 kwargs 中仍可工作（向后兼容）。"""
         from analysis_v2.data.abstract_data_source import DataSourceContext
 
-        
         factor = self._make_simple_factor(window=5)
 
-        with patch.object(DataSourceContext, "get_data_source", return_value=MagicMock()), patch.object(DataSourceContext, "set_data_source"):
+        with (
+            patch.object(
+                DataSourceContext, "get_data_source", return_value=MagicMock()
+            ),
+            patch.object(DataSourceContext, "set_data_source"),
+        ):
             result = factor.compute_batch(
                 ["000001.sz"],
                 end_date="2024-03-29",
@@ -1257,7 +1269,12 @@ class TestPhase2MultiDate:
             mock_wmds.return_value = (4, 0)
 
             ok, fail = _phase2_multi_date(
-                config, fg_factors, fg_name, dates, result, output_dir,
+                config,
+                fg_factors,
+                fg_name,
+                dates,
+                result,
+                output_dir,
                 processed_dates,
             )
 
@@ -1299,7 +1316,12 @@ class TestPhase2MultiDate:
             mock_wmds.return_value = (4, 0)
 
             _phase2_multi_date(
-                config, fg_factors, fg_name, dates, result, output_dir,
+                config,
+                fg_factors,
+                fg_name,
+                dates,
+                result,
+                output_dir,
                 processed_dates,
             )
 
@@ -1332,9 +1354,7 @@ class TestPhase2MultiDate:
                 "analysis_v2.factors.FactorRegistry.compute_factors_batch",
                 return_value=mock_res,
             ),
-            patch(
-                "analysis_v2.factor_batch.pipeline._write_factors"
-            ) as mock_write,
+            patch("analysis_v2.factor_batch.pipeline._write_factors") as mock_write,
             patch(
                 "analysis_v2.factor_batch.pipeline._filter_existing_factors",
                 return_value=["ma_5"],
@@ -1342,7 +1362,12 @@ class TestPhase2MultiDate:
         ):
             _os.makedirs(output_dir, exist_ok=True)
             ok, fail = _phase2_multi_date(
-                config, fg_factors, fg_name, dates, result, output_dir,
+                config,
+                fg_factors,
+                fg_name,
+                dates,
+                result,
+                output_dir,
                 processed_dates,
             )
 
@@ -1357,14 +1382,13 @@ class TestComputeBatchWithRealFactors:
 
     def test_registry_compute_batch_passes_start_date(self):
         """FactorRegistry.compute_batch 正确传递 start_date 给因子。"""
-        with patch.object(
-            FactorRegistry, "get", return_value=None
-        ) as mock_get:
+        with patch.object(FactorRegistry, "get", return_value=None) as mock_get:
             # get 返回 None → ValueError，但验证参数传递
             pass
 
         # 简单验证：FactorRegistry.compute_batch 接受 start_date 参数
         import inspect
+
         sig = inspect.signature(FactorRegistry.compute_batch)
         params = list(sig.parameters.keys())
         assert "start_date" in params
@@ -1373,7 +1397,124 @@ class TestComputeBatchWithRealFactors:
     def test_registry_compute_factors_batch_has_start_date(self):
         """FactorRegistry.compute_factors_batch 接受 start_date 参数。"""
         import inspect
+
         sig = inspect.signature(FactorRegistry.compute_factors_batch)
         params = list(sig.parameters.keys())
         assert "start_date" in params
         assert "end_date" in params
+
+
+# ═══════════════════════════════════════════════════════════════
+# 9. 并发简化验证
+# ═══════════════════════════════════════════════════════════════
+
+
+class TestConcurrencySimplification:
+    """验证并发简化改动的正确性。"""
+
+    def test_batch_config_no_computation_mode(self):
+        """BatchConfig 不再有 computation_mode 字段。"""
+        assert not hasattr(BatchConfig, "computation_mode")
+        cfg = BatchConfig(
+            symbols=["000001.SZ"],
+            start_date="2024-01-01",
+            end_date="2024-01-31",
+        )
+        assert not hasattr(cfg, "computation_mode")
+
+    def test_batch_config_no_stock_workers(self):
+        """BatchConfig 不再有 stock_workers 字段。"""
+        assert not hasattr(BatchConfig, "stock_workers")
+        cfg = BatchConfig(
+            symbols=["000001.SZ"],
+            start_date="2024-01-01",
+            end_date="2024-01-31",
+        )
+        assert not hasattr(cfg, "stock_workers")
+
+    def test_default_workers_is_4(self):
+        """DEFAULT_WORKERS 默认值为 4。"""
+        from analysis_v2.factor_batch.config import DEFAULT_WORKERS
+
+        assert DEFAULT_WORKERS == 4
+
+    def test_phase2_isolated_not_importable(self):
+        """_phase2_isolated 函数已删除，不可导入。"""
+        import importlib
+
+        mod = importlib.import_module("analysis_v2.factor_batch.pipeline")
+        assert not hasattr(mod, "_phase2_isolated")
+
+    def test_run_isolated_process_not_importable(self):
+        """_run_isolated_process 函数已删除，不可导入。"""
+        import importlib
+
+        mod = importlib.import_module("analysis_v2.factor_batch.pipeline")
+        assert not hasattr(mod, "_run_isolated_process")
+
+    def test_config_no_default_computation_mode(self):
+        """config 模块不再有 DEFAULT_COMPUTATION_MODE 常量。"""
+        import importlib
+
+        mod = importlib.import_module("analysis_v2.factor_batch.config")
+        assert not hasattr(mod, "DEFAULT_COMPUTATION_MODE")
+
+    def test_config_no_default_stock_workers(self):
+        """config 模块不再有 DEFAULT_STOCK_WORKERS 常量。"""
+        import importlib
+
+        mod = importlib.import_module("analysis_v2.factor_batch.config")
+        assert not hasattr(mod, "DEFAULT_STOCK_WORKERS")
+
+    def test_cli_no_computation_mode_arg(self):
+        """CLI argparse 不再接受 --computation-mode 参数。"""
+        import ast
+        import inspect
+
+        from analysis_v2.factor_batch import cli as cli_module
+
+        source = inspect.getsource(cli_module)
+        assert "computation.mode" not in source
+        assert "stock.workers" not in source
+
+    def test_phase2_individual_no_isolate_branch(self):
+        """_phase2_individual 不再有条件分支，仅调用 _phase2_multi_date。"""
+        import ast
+        import inspect
+
+        from analysis_v2.factor_batch.pipeline import _phase2_individual
+
+        source = inspect.getsource(_phase2_individual)
+        tree = ast.parse(source)
+
+        # 确认源码中不再有 config.isolate 字样
+        assert "isolate" not in source
+
+    def test_compute_factors_batch_no_threadpool(self):
+        """compute_factors_batch 不再创建 ThreadPoolExecutor。"""
+        import inspect
+        import textwrap
+
+        func = FactorRegistry.compute_factors_batch
+        source = inspect.getsource(func)
+        source = textwrap.dedent(source)
+
+        # 确认源码中不再有 ThreadPoolExecutor 字样
+        assert "ThreadPoolExecutor" not in source
+
+    def test_compute_batch_workers_formula(self):
+        """L3 workers 公式为 max(1, min(cpu//2, 16))。"""
+        import os
+
+        from analysis_v2.factors.base import FactorBase
+
+        # 检查 compute_batch 中的 workers 计算逻辑
+        import ast
+        import inspect
+
+        source = inspect.getsource(FactorBase.compute_batch)
+        # 应使用 cpu // 2 而非 cpu // 4
+        assert "os.cpu_count() or 8) // 2" in source
+        # 应有上限 16
+        assert "min((" in source
+        assert ", 16)" in source

@@ -170,9 +170,7 @@ def normalize_output(df: pd.DataFrame) -> pd.DataFrame:
 
     # 1+2. 列顺序 & dtype 强制
     id_cols = ["date", "symbol"]
-    factor_cols = sorted(
-        [c for c in result.columns if c not in id_cols], key=str.lower
-    )
+    factor_cols = sorted([c for c in result.columns if c not in id_cols], key=str.lower)
     ordered = id_cols + factor_cols
     ordered = [c for c in ordered if c in result.columns]
     result = result[ordered]
@@ -186,7 +184,9 @@ def normalize_output(df: pd.DataFrame) -> pd.DataFrame:
             try:
                 result[col] = pd.to_numeric(result[col])
             except (ValueError, TypeError):
-                logger.warning(f"Column '{col}' could not be converted to numeric, skipping")
+                logger.warning(
+                    f"Column '{col}' could not be converted to numeric, skipping"
+                )
 
     # 4. 全空列过滤
     before = result.shape[1]

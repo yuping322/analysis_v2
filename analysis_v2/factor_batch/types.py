@@ -10,7 +10,6 @@ from .config import (
     DEFAULT_ADJUST,
     DEFAULT_BACKGROUND,
     DEFAULT_CHUNK_DAYS,
-    DEFAULT_COMPUTATION_MODE,
     DEFAULT_EXCLUDE_CATEGORIES,
     DEFAULT_FACTOR_BATCH_SIZE,
     DEFAULT_FORCE,
@@ -18,7 +17,6 @@ from .config import (
     DEFAULT_LOOKBACK_DAYS,
     DEFAULT_MODE,
     DEFAULT_RETRIES,
-    DEFAULT_STOCK_WORKERS,
     DEFAULT_WORKERS,
 )
 
@@ -45,10 +43,6 @@ class BatchConfig:
     postprocess: dict | None = None  # {"winsorize": True, "neutralize": True, ...}
     retries: int = DEFAULT_RETRIES  # 每日失败重试
     chunk_days: int = DEFAULT_CHUNK_DAYS  # Phase1 分块交易日窗口；<=0 表示不分块
-    computation_mode: str = (
-        DEFAULT_COMPUTATION_MODE  # Phase2: by_date | by_stock | auto
-    )
-    stock_workers: int = DEFAULT_STOCK_WORKERS  # Phase2B 进程池大小
     exclude_categories: tuple[str, ...] = DEFAULT_EXCLUDE_CATEGORIES  # 默认排除的类别
     isolate: bool = DEFAULT_ISOLATE  # 子进程隔离模式（防内存泄漏）
     background: bool = DEFAULT_BACKGROUND  # 后台运行

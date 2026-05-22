@@ -18,7 +18,6 @@ import time
 from concurrent.futures import (
     FIRST_COMPLETED,
     ThreadPoolExecutor,
-    as_completed,
 )
 from concurrent.futures import (
     wait as fut_wait,
@@ -519,31 +518,16 @@ def _phase2_individual(
 
         is_slow = fg_name in slow_groups
 
-        if config.isolate:
-            fg_ok, fg_fail = _phase2_isolated(
-                config,
-                fg_factors,
-                fg_name,
-                dates,
-                result,
-                output_dir,
-                processed_dates,
-            )
-            if is_slow:
-                from .backfill import _ffill_bfill_file_group
-
-                _ffill_bfill_file_group(dates, output_dir, fg_name)
-        else:
-            fg_ok, fg_fail = _phase2_multi_date(
-                config,
-                fg_factors,
-                fg_name,
-                dates,
-                result,
-                output_dir,
-                processed_dates,
-                backfill=is_slow,
-            )
+        fg_ok, fg_fail = _phase2_multi_date(
+            config,
+            fg_factors,
+            fg_name,
+            dates,
+            result,
+            output_dir,
+            processed_dates,
+            backfill=is_slow,
+        )
 
         elapsed = time.time() - fg_start
         logger.info(
@@ -614,12 +598,20 @@ def _phase2_multi_date(
             batch_idx = sub_start // factor_batch_size + 1
 
             t = time.time()
-            res = FactorRegistry.compute_factors_batch(
-                sub_factors,
-                config.symbols,
-                start_date=chunk_start,
-                end_date=chunk_end,
-            )
+            if backfill:
+                res = FactorRegistry.compute_factors_batch(
+                    sub_factors,
+                    config.symbols,
+                    start_date=None,
+                    end_date=chunk_end,
+                )
+            else:
+                res = FactorRegistry.compute_factors_batch(
+                    sub_factors,
+                    config.symbols,
+                    start_date=chunk_start,
+                    end_date=chunk_end,
+                )
             compute_elapsed = time.time() - t
             s2_compute += compute_elapsed
             non_empty = sum(1 for v in res.values() if v is not None and not v.empty)
@@ -683,118 +675,6 @@ def _phase2_multi_date(
         fail,
         elapsed,
     )
-    return ok, fail
-
-
-def _run_isolated_process(
-    symbols: list[str],
-    factors: list[str],
-    date: str,
-    fg_name: str,
-    output_dir: str,
-    force: bool,
-) -> tuple[str, str, str | None]:
-    """在子进程中计算单日因子，返回 (date, status, err_msg)。
-
-    由 _phase2_isolated 通过 ThreadPoolExecutor.submit() 调用，
-    实现日期间并行。
-    """
-    import multiprocessing as _mp
-
-    def _isolated_worker(
-        symbols: list[str],
-        factors: list[str],
-        date: str,
-        fg_name: str,
-        output_dir: str,
-        force: bool,
-    ) -> tuple[str, str, str | None]:
-        try:
-            from ..factors import FactorRegistry
-
-            res = FactorRegistry.compute_factors_batch(factors, symbols, date)
-            merged = _merge_results(res, date, symbols)
-            _write_factors(
-                merged, date, fg_name, force, result=None, output_dir=output_dir
-            )
-            return date, "ok", None
-        except Exception as e:
-            return date, "fail", str(e)
-
-    t0 = time.time()
-    ctx = _mp.get_context("spawn")
-    q = ctx.Queue()
-    p = ctx.Process(
-        target=lambda q: q.put(
-            _isolated_worker(symbols, factors, date, fg_name, output_dir, force)
-        ),
-        args=(q,),
-    )
-    p.start()
-    p.join(timeout=600)
-    elapsed = time.time() - t0
-    if p.is_alive():
-        p.kill()
-        p.join()
-        logger.error("Phase 2: %s %s TIMEOUT (%.1fs)", fg_name, date, elapsed)
-        return date, "fail", "Isolated process timeout"
-
-    date_res = q.get()
-    status = date_res[1]
-    if status == "ok":
-        logger.info(
-            "Phase 2: %s %s done (%d factors, %.1fs) [isolated]",
-            fg_name,
-            date,
-            len(factors),
-            elapsed,
-        )
-    else:
-        logger.error(
-            "Phase 2: %s %s FAILED (%.1fs) - %s [isolated]",
-            fg_name,
-            date,
-            elapsed,
-            date_res[2],
-        )
-    return date_res
-
-
-def _phase2_isolated(
-    config: BatchConfig,
-    fg_factors: list[str],
-    fg_name: str,
-    dates: list[str],
-    result: BatchResult,
-    output_dir: str,
-    processed_dates: set[str],
-) -> tuple[int, int]:
-    """隔离模式：逐日期子进程计算，确保内存隔离。"""
-    ok, fail = 0, 0
-    with ThreadPoolExecutor(max_workers=config.workers) as ex:
-        futures = {}
-        for d in dates:
-            future = ex.submit(
-                _run_isolated_process,
-                config.symbols,
-                fg_factors,
-                d,
-                fg_name,
-                output_dir,
-                config.force,
-            )
-            futures[future] = d
-
-        for future in as_completed(futures):
-            date, status, err = future.result()
-            if status == "ok":
-                ok += 1
-                processed_dates.add(date)
-            else:
-                fail += 1
-                result.errors.append(f"[Phase 2] {fg_name} {date}: {err}")
-                result.dates_failed += 1
-
     return ok, fail
 
 

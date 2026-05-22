@@ -28,6 +28,7 @@ from analysis_v2.factor_batch._group_rolling import (
     rolling_min,
     rolling_max,
     rolling_ewm,
+    rolling_sum,
     pct_change,
     shift,
     rolling_rank,
@@ -49,6 +50,7 @@ _EPS = 1e-12
 
 # ── Operator type constants ──
 
+
 class OpType:
     ELEMENTWISE = "elementwise"
     TIME_SERIES = "time_series"
@@ -58,32 +60,34 @@ class OpType:
 
 # ── Allowed AST nodes ──
 
-_ALLOWED_NODES = frozenset({
-    ast.Expression,
-    ast.BinOp,
-    ast.UnaryOp,
-    ast.Add,
-    ast.Sub,
-    ast.Mult,
-    ast.Div,
-    ast.FloorDiv,
-    ast.Mod,
-    ast.Pow,
-    ast.USub,
-    ast.UAdd,
-    ast.Not,
-    ast.Invert,
-    ast.Name,
-    ast.Constant,
-    ast.Load,
-    ast.Call,
-    ast.Gt,
-    ast.GtE,
-    ast.Lt,
-    ast.LtE,
-    ast.Eq,
-    ast.NotEq,
-})
+_ALLOWED_NODES = frozenset(
+    {
+        ast.Expression,
+        ast.BinOp,
+        ast.UnaryOp,
+        ast.Add,
+        ast.Sub,
+        ast.Mult,
+        ast.Div,
+        ast.FloorDiv,
+        ast.Mod,
+        ast.Pow,
+        ast.USub,
+        ast.UAdd,
+        ast.Not,
+        ast.Invert,
+        ast.Name,
+        ast.Constant,
+        ast.Load,
+        ast.Call,
+        ast.Gt,
+        ast.GtE,
+        ast.Lt,
+        ast.LtE,
+        ast.Eq,
+        ast.NotEq,
+    }
+)
 
 
 def _safe_inv(x: np.ndarray) -> np.ndarray:
@@ -94,51 +98,56 @@ def _safe_inv(x: np.ndarray) -> np.ndarray:
 
 OPERATOR_MAP: dict[str, tuple[Callable, str, list[str]]] = {
     # Element-wise unary
-    "log":      (np.log,        OpType.ELEMENTWISE, []),
-    "sqrt":     (np.sqrt,       OpType.ELEMENTWISE, []),
-    "abs":      (np.abs,        OpType.ELEMENTWISE, []),
-    "sign":     (np.sign,       OpType.ELEMENTWISE, []),
-    "neg":      (np.negative,   OpType.ELEMENTWISE, []),
-    "inv":      (_safe_inv,     OpType.ELEMENTWISE, []),
+    "log": (np.log, OpType.ELEMENTWISE, []),
+    "sqrt": (np.sqrt, OpType.ELEMENTWISE, []),
+    "abs": (np.abs, OpType.ELEMENTWISE, []),
+    "sign": (np.sign, OpType.ELEMENTWISE, []),
+    "neg": (np.negative, OpType.ELEMENTWISE, []),
+    "inv": (_safe_inv, OpType.ELEMENTWISE, []),
     # Time-series rolling
-    "sma":      (rolling_mean,   OpType.TIME_SERIES, ["window"]),
-    "mean":     (rolling_mean,   OpType.TIME_SERIES, ["window"]),
-    "ema":      (rolling_ewm,    OpType.TIME_SERIES, ["span"]),
-    "std":      (rolling_std,    OpType.TIME_SERIES, ["window"]),
-    "var":      (rolling_var,    OpType.TIME_SERIES, ["window"]),
-    "skew":     (rolling_skew,   OpType.TIME_SERIES, ["window"]),
-    "kurt":     (rolling_kurt,   OpType.TIME_SERIES, ["window"]),
-    "min":      (rolling_min,    OpType.TIME_SERIES, ["window"]),
-    "max":      (rolling_max,    OpType.TIME_SERIES, ["window"]),
-    "rsi":      (rolling_rsi,    OpType.TIME_SERIES, ["window"]),
-    "macd":     (rolling_macd,   OpType.TIME_SERIES, ["window"]),
+    "sma": (rolling_mean, OpType.TIME_SERIES, ["window"]),
+    "mean": (rolling_mean, OpType.TIME_SERIES, ["window"]),
+    "ts_mean": (rolling_mean, OpType.TIME_SERIES, ["window"]),
+    "ema": (rolling_ewm, OpType.TIME_SERIES, ["span"]),
+    "std": (rolling_std, OpType.TIME_SERIES, ["window"]),
+    "ts_std": (rolling_std, OpType.TIME_SERIES, ["window"]),
+    "var": (rolling_var, OpType.TIME_SERIES, ["window"]),
+    "ts_sum": (rolling_sum, OpType.TIME_SERIES, ["window"]),
+    "skew": (rolling_skew, OpType.TIME_SERIES, ["window"]),
+    "kurt": (rolling_kurt, OpType.TIME_SERIES, ["window"]),
+    "min": (rolling_min, OpType.TIME_SERIES, ["window"]),
+    "ts_min": (rolling_min, OpType.TIME_SERIES, ["window"]),
+    "max": (rolling_max, OpType.TIME_SERIES, ["window"]),
+    "ts_max": (rolling_max, OpType.TIME_SERIES, ["window"]),
+    "rsi": (rolling_rsi, OpType.TIME_SERIES, ["window"]),
+    "macd": (rolling_macd, OpType.TIME_SERIES, ["window"]),
     # momentum = x - shift(x): handled via pandas fallback in GA
     # roc = x / shift(x) - 1: handled via pandas fallback in GA
     # delta = x - shift(x): handled via pandas fallback in GA
-    "rank_ts":  (rolling_rank,   OpType.TIME_SERIES, ["window"]),
-    "median":   (rolling_median, OpType.TIME_SERIES, ["window"]),
+    "rank_ts": (rolling_rank, OpType.TIME_SERIES, ["window"]),
+    "median": (rolling_median, OpType.TIME_SERIES, ["window"]),
     # Cross-sectional (per date)
-    "rank":     (_cross_sectional_rank,   OpType.CROSS_SECTIONAL, []),
-    "zscore":   (_cross_sectional_zscore, OpType.CROSS_SECTIONAL, []),
+    "rank": (_cross_sectional_rank, OpType.CROSS_SECTIONAL, []),
+    "zscore": (_cross_sectional_zscore, OpType.CROSS_SECTIONAL, []),
 }
 
 # Element-wise binary & unary operator functions
 
 _ELEMENTWISE_BINARY: dict[type, Callable] = {
-    ast.Add:      lambda a, b: a + b,
-    ast.Sub:      lambda a, b: a - b,
-    ast.Mult:     lambda a, b: a * b,
-    ast.Div:      lambda a, b: a / b,
+    ast.Add: lambda a, b: a + b,
+    ast.Sub: lambda a, b: a - b,
+    ast.Mult: lambda a, b: a * b,
+    ast.Div: lambda a, b: a / b,
     ast.FloorDiv: lambda a, b: a // b,
-    ast.Mod:      lambda a, b: a % b,
-    ast.Pow:      lambda a, b: a ** b,
+    ast.Mod: lambda a, b: a % b,
+    ast.Pow: lambda a, b: a**b,
 }
 
 _ELEMENTWISE_UNARY: dict[type, Callable] = {
-    ast.USub:     lambda a: -a,
-    ast.UAdd:     lambda a: a,
-    ast.Not:      lambda a: ~a,
-    ast.Invert:   lambda a: ~a,
+    ast.USub: lambda a: -a,
+    ast.UAdd: lambda a: a,
+    ast.Not: lambda a: ~a,
+    ast.Invert: lambda a: ~a,
 }
 
 
@@ -174,7 +183,9 @@ class ExprEvaluator:
         # Both have the same level names, so get_indexer matches by full tuple.
         self._ts_to_orig = self.index.get_indexer(self._ts_index)
         if np.any(self._ts_to_orig == -1):
-            raise ValueError("Index mismatch: some entries in _ts_index not found in self.index")
+            raise ValueError(
+                "Index mismatch: some entries in _ts_index not found in self.index"
+            )
         self._orig_to_ts = np.argsort(self._ts_to_orig)
 
     # ── Public API ──
@@ -256,7 +267,9 @@ class ExprEvaluator:
 
     @staticmethod
     def _apply_binary(
-        op_fn: Callable, left: Any, right: Any,
+        op_fn: Callable,
+        left: Any,
+        right: Any,
     ) -> pd.Series | float:
         if isinstance(left, pd.Series) and isinstance(right, pd.Series):
             result = op_fn(left.values, right.values)
@@ -308,7 +321,9 @@ class ExprEvaluator:
 
     @staticmethod
     def _apply_elementwise(
-        kernel: Callable, arg: pd.Series, **params: Any,
+        kernel: Callable,
+        arg: pd.Series,
+        **params: Any,
     ) -> pd.Series:
         if params:
             result = kernel(arg.values, **params)
@@ -317,7 +332,10 @@ class ExprEvaluator:
         return pd.Series(np.asarray(result, dtype=np.float64), index=arg.index)
 
     def _apply_timeseries(
-        self, kernel: Callable, arg: pd.Series, **params: Any,
+        self,
+        kernel: Callable,
+        arg: pd.Series,
+        **params: Any,
     ) -> pd.Series:
         ts_values = arg.values[self._ts_to_orig]
         symbol_labels = self._ts_index.get_level_values("symbol")
@@ -328,7 +346,10 @@ class ExprEvaluator:
         return pd.Series(orig_values, index=self.index)
 
     def _apply_cross_sectional(
-        self, kernel: Callable, arg: pd.Series, **params: Any,
+        self,
+        kernel: Callable,
+        arg: pd.Series,
+        **params: Any,
     ) -> pd.Series:
         matrix, symbols, dates = panel_to_matrix(arg)
         if params:

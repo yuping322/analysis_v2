@@ -25,6 +25,7 @@ import pytest
 # Test 1: 量级差异极大的因子组合
 # ============================================================================
 
+
 class TestFactorMagnitudeDifference:
     """测试量级差异极大的因子组合时的数值精度问题"""
 
@@ -138,7 +139,9 @@ class TestFactorMagnitudeDifference:
                 low_precision = result.iloc[idx]
 
                 # 比较相对误差
-                error = abs(float(high_precision) - low_precision) / (abs(float(high_precision)) + 1e-20)
+                error = abs(float(high_precision) - low_precision) / (
+                    abs(float(high_precision)) + 1e-20
+                )
 
                 # 如果误差超过 1e-10，说明存在累积误差
                 assert error < 1e-10, (
@@ -154,6 +157,7 @@ class TestFactorMagnitudeDifference:
 # ============================================================================
 # Test 2: 大值求和溢出检测
 # ============================================================================
+
 
 class TestLargeValueSumOverflow:
     """测试大值求和时的溢出问题"""
@@ -198,7 +202,7 @@ class TestLargeValueSumOverflow:
         # 创建量级为万亿的因子面板
         market_cap = pd.DataFrame(
             np.random.uniform(1e11, 1e13, size=(n_days, n_symbols)),
-            columns=[f"Symbol_{i}" for i in range(n_symbols)]
+            columns=[f"Symbol_{i}" for i in range(n_symbols)],
         )
 
         # 对每一天计算市值加权因子 (模拟组合构建)
@@ -224,7 +228,9 @@ class TestLargeValueSumOverflow:
         from analysis_v2.indicators.indicators import ma
 
         # 创建每日大额交易量序列
-        daily_volume = pd.Series(np.random.uniform(1e9, 1e10, size=1000), dtype=np.float64)
+        daily_volume = pd.Series(
+            np.random.uniform(1e9, 1e10, size=1000), dtype=np.float64
+        )
 
         # 计算累计成交量
         cumulative_volume = daily_volume.cumsum()
@@ -234,7 +240,9 @@ class TestLargeValueSumOverflow:
         volume_changes = np.diff(cumulative_volume)
 
         # 与原始日交易量比较
-        relative_diffs = np.abs(volume_changes - daily_volume.iloc[1:]) / (daily_volume.iloc[1:] + 1)
+        relative_diffs = np.abs(volume_changes - daily_volume.iloc[1:]) / (
+            daily_volume.iloc[1:] + 1
+        )
 
         max_error = relative_diffs.max()
 
@@ -248,6 +256,7 @@ class TestLargeValueSumOverflow:
 # ============================================================================
 # Test 3: 小值相乘下溢检测
 # ============================================================================
+
 
 class TestSmallValueUnderflow:
     """测试小值相乘时的下溢问题"""
@@ -265,7 +274,7 @@ class TestSmallValueUnderflow:
         for f in factors:
             result *= f
 
-        expected = small_value ** 10  # ~1e-2000
+        expected = small_value**10  # ~1e-2000
 
         # 检查结果
         # 如果 result 变成 0，说明发生了下溢
@@ -329,6 +338,7 @@ class TestSmallValueUnderflow:
 # Test 4: 综合数值稳定性测试
 # ============================================================================
 
+
 class TestComprehensiveNumericalStability:
     """综合数值稳定性测试"""
 
@@ -342,17 +352,17 @@ class TestComprehensiveNumericalStability:
 
         # 混合正常值和极端值
         base = np.random.randn(n_days, n_symbols) * 100 + 1000
-        base[:, 0] = 1e15   # 极大值
+        base[:, 0] = 1e15  # 极大值
         base[:, 1] = 1e-15  # 极小值
-        base[:, 2] = -1e15   # 负极大值
-        base[:, 3] = np.nan   # 缺失值
-        base[:, 4] = np.inf   # 无穷大
+        base[:, 2] = -1e15  # 负极大值
+        base[:, 3] = np.nan  # 缺失值
+        base[:, 4] = np.inf  # 无穷大
         base[:, 5] = -np.inf  # 负无穷大
 
         panel = pd.DataFrame(base, columns=[f"Symbol_{i}" for i in range(n_symbols)])
 
         # 对每一天进行排名
-        ranks = panel.rank(axis=1, na_option='keep')
+        ranks = panel.rank(axis=1, na_option="keep")
 
         # 检查非极端值的排名是否正常
         # 正常值应该分布在 6-50 之间 (排除 6 个极端值)
@@ -368,9 +378,9 @@ class TestComprehensiveNumericalStability:
         assert max_rank <= n_symbols, f"FAIL: 排名超出范围: {max_rank}"
 
         # 极端值的排名应该是 NaN
-        assert pd.isna(ranks['Symbol_3'].iloc[0]), "FAIL: NaN 应该保持为 NaN"
-        assert pd.isna(ranks['Symbol_4'].iloc[0]), "FAIL: +inf 应该保持为 NaN"
-        assert pd.isna(ranks['Symbol_5'].iloc[0]), "FAIL: -inf 应该保持为 NaN"
+        assert pd.isna(ranks["Symbol_3"].iloc[0]), "FAIL: NaN 应该保持为 NaN"
+        assert pd.isna(ranks["Symbol_4"].iloc[0]), "FAIL: +inf 应该保持为 NaN"
+        assert pd.isna(ranks["Symbol_5"].iloc[0]), "FAIL: -inf 应该保持为 NaN"
 
     def test_factor_neutralization_with_precision_loss(self):
         """测试因子中性化时的精度损失"""
@@ -380,7 +390,9 @@ class TestComprehensiveNumericalStability:
         n = 1000
 
         # 原始因子 (行业因子)
-        industry_factor = pd.Series(np.random.choice([1, 2, 3, 4, 5], n), dtype=np.float64)
+        industry_factor = pd.Series(
+            np.random.choice([1, 2, 3, 4, 5], n), dtype=np.float64
+        )
 
         # 股票特质因子
         idio_factor = pd.Series(np.random.randn(n) * 0.01, dtype=np.float64)
@@ -392,7 +404,7 @@ class TestComprehensiveNumericalStability:
         # 中性化后的收益应该只包含特质部分
 
         # 按行业分组计算平均收益
-        industry_mean = returns.groupby(industry_factor).transform('mean')
+        industry_mean = returns.groupby(industry_factor).transform("mean")
 
         # 中性化收益
         neutralized = returns - industry_mean
@@ -438,6 +450,7 @@ class TestComprehensiveNumericalStability:
 # Test 5: 时间序列边界测试
 # ============================================================================
 
+
 class TestTimeSeriesBoundaryPrecision:
     """时间序列边界精度测试"""
 
@@ -449,9 +462,13 @@ class TestTimeSeriesBoundaryPrecision:
         prices = pd.Series([100.0])
         # 连续涨停 10 天 (每天 +10%)
         for _ in range(10):
-            prices = pd.concat([prices, pd.Series([prices.iloc[-1] * 1.1])], ignore_index=True)
+            prices = pd.concat(
+                [prices, pd.Series([prices.iloc[-1] * 1.1])], ignore_index=True
+            )
         # 一天跌去 99%
-        prices = pd.concat([prices, pd.Series([prices.iloc[-1] * 0.01])], ignore_index=True)
+        prices = pd.concat(
+            [prices, pd.Series([prices.iloc[-1] * 0.01])], ignore_index=True
+        )
 
         # 计算百分比变化
         pct_changes = prices.pct_change()
@@ -480,9 +497,9 @@ class TestTimeSeriesBoundaryPrecision:
         log_returns_zero = np.log(prices_with_zero / prices_with_zero.shift(1))
 
         # 检查是否产生 inf 或 nan
-        assert np.isinf(log_returns_zero.iloc[1]) or np.isnan(log_returns_zero.iloc[1]), (
-            "FAIL: 价格为0时应该产生 inf 或 nan"
-        )
+        assert np.isinf(log_returns_zero.iloc[1]) or np.isnan(
+            log_returns_zero.iloc[1]
+        ), "FAIL: 价格为0时应该产生 inf 或 nan"
 
     def test_rolling_corr_extreme_values(self):
         """测试滚动相关性的极端值"""
@@ -518,6 +535,7 @@ class TestTimeSeriesBoundaryPrecision:
 # ============================================================================
 # 清理和汇总
 # ============================================================================
+
 
 class TestSummary:
     """测试结果汇总"""

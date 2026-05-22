@@ -128,11 +128,7 @@ def build_returns_df_extended(
 
     symbols = _norm_symbols(symbols)
     min_bars = max(min_bars, _BATCH_DAYS_ESTIMATE)
-    ds = (
-        data_source._ds
-        if isinstance(data_source, SessionDataSource)
-        else data_source
-    )
+    ds = data_source._ds if isinstance(data_source, SessionDataSource) else data_source
     all_daily = ds.get_stock_daily(
         symbols, end_date=end_date, count=min_bars, adjust=adjust
     )

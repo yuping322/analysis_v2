@@ -15,7 +15,10 @@ import os
 
 import pandas as pd
 
-from .config import BACKFILL_CATEGORIES as _BACKFILL_CATEGORIES, get_file_group_for_category
+from .config import (
+    BACKFILL_CATEGORIES as _BACKFILL_CATEGORIES,
+    get_file_group_for_category,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -96,9 +99,7 @@ def _ffill_bfill_file_group(
     if len(dfs) <= 1:
         return
 
-    combined = pd.concat(
-        [d for d in dfs if not d.empty], ignore_index=True
-    )
+    combined = pd.concat([d for d in dfs if not d.empty], ignore_index=True)
     combined = combined.drop_duplicates(subset=["symbol", "date"], keep="last")
     if combined.empty:
         return
@@ -112,9 +113,8 @@ def _ffill_bfill_file_group(
     combined = combined.sort_values(["symbol", "date"])
 
     for col in factor_cols:
-        combined[col] = (
-            combined.groupby("symbol")[col]
-            .transform(lambda x: x.ffill().bfill())
+        combined[col] = combined.groupby("symbol")[col].transform(
+            lambda x: x.ffill().bfill()
         )
 
     n_after = combined[factor_cols].isna().sum().sum()

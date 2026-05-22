@@ -93,10 +93,7 @@ def cci_python(
     for i in range(window - 1, n):
         tp = (high[i] + low[i] + close[i]) / 3
         window_tp = np.array(
-            [
-                (high[j] + low[j] + close[j]) / 3
-                for j in range(i - window + 1, i + 1)
-            ]
+            [(high[j] + low[j] + close[j]) / 3 for j in range(i - window + 1, i + 1)]
         )
         sma = np.mean(window_tp)
         mad = np.mean(np.abs(window_tp - sma))
@@ -136,7 +133,9 @@ def slope_python(close: np.ndarray, window: int) -> np.ndarray:
     return result
 
 
-def mass_python(high: np.ndarray, low: np.ndarray, n1: int, n2: int, m: int) -> np.ndarray:
+def mass_python(
+    high: np.ndarray, low: np.ndarray, n1: int, n2: int, m: int
+) -> np.ndarray:
     """MASS 指标 - 原始 Python 实现"""
     n = len(high)
     # 计算 EMA1
@@ -221,7 +220,10 @@ def cci_numba(
 ) -> np.ndarray:
     """CCI - Numba 包装器"""
     return _cci_numba_impl(
-        high.astype(np.float64), low.astype(np.float64), close.astype(np.float64), window
+        high.astype(np.float64),
+        low.astype(np.float64),
+        close.astype(np.float64),
+        window,
     )
 
 
@@ -276,7 +278,9 @@ def slope_numba(close: np.ndarray, window: int) -> np.ndarray:
 
 
 @njit(cache=True)
-def _mass_numba_impl(high: np.ndarray, low: np.ndarray, n1: int, n2: int, m: int) -> np.ndarray:
+def _mass_numba_impl(
+    high: np.ndarray, low: np.ndarray, n1: int, n2: int, m: int
+) -> np.ndarray:
     """MASS 指标 - Numba 加速实现"""
     n = len(high)
     ema1 = np.full(n, np.nan)
@@ -305,7 +309,9 @@ def _mass_numba_impl(high: np.ndarray, low: np.ndarray, n1: int, n2: int, m: int
     return result
 
 
-def mass_numba(high: np.ndarray, low: np.ndarray, n1: int, n2: int, m: int) -> np.ndarray:
+def mass_numba(
+    high: np.ndarray, low: np.ndarray, n1: int, n2: int, m: int
+) -> np.ndarray:
     """MASS 指标 - Numba 包装器"""
     return _mass_numba_impl(high.astype(np.float64), low.astype(np.float64), n1, n2, m)
 
@@ -317,7 +323,16 @@ def mass_numba(high: np.ndarray, low: np.ndarray, n1: int, n2: int, m: int) -> n
 
 def aroon_pandas(high: pd.Series, window: int) -> pd.Series:
     """Aroon - pandas rolling.apply 模式 (现有代码)"""
-    return (window - high.rolling(window).apply(lambda x: (window - 1) - np.argmax(x), raw=True)) / window * 100
+    return (
+        (
+            window
+            - high.rolling(window).apply(
+                lambda x: (window - 1) - np.argmax(x), raw=True
+            )
+        )
+        / window
+        * 100
+    )
 
 
 def cci_pandas(
@@ -326,7 +341,9 @@ def cci_pandas(
     """CCI - pandas rolling.apply 模式 (现有代码)"""
     tp = (high + low + close) / 3
     ma_tp = tp.rolling(window=window).mean()
-    md = tp.rolling(window=window).apply(lambda x: np.abs(x - x.mean()).mean(), raw=True)
+    md = tp.rolling(window=window).apply(
+        lambda x: np.abs(x - x.mean()).mean(), raw=True
+    )
     return (tp - ma_tp) / (0.015 * md.replace(0, np.nan))
 
 
@@ -409,7 +426,9 @@ def run_benchmark(
     return BenchmarkResult(func_name, times, result)
 
 
-def compare_results(result1: np.ndarray, result2: np.ndarray, rtol: float = 1e-5, atol: float = 1e-8) -> bool:
+def compare_results(
+    result1: np.ndarray, result2: np.ndarray, rtol: float = 1e-5, atol: float = 1e-8
+) -> bool:
     """比较两个结果数组是否相等"""
     # 处理 NaN
     mask1 = np.isnan(result1)
@@ -420,9 +439,7 @@ def compare_results(result1: np.ndarray, result2: np.ndarray, rtol: float = 1e-5
     valid_mask = ~mask1
     if not np.any(valid_mask):
         return True
-    return np.allclose(
-        result1[valid_mask], result2[valid_mask], rtol=rtol, atol=atol
-    )
+    return np.allclose(result1[valid_mask], result2[valid_mask], rtol=rtol, atol=atol)
 
 
 # =============================================================================
@@ -435,33 +452,43 @@ def test_aroon(data_sizes: list[int] = [1000, 10000]) -> dict:
     results = {}
     for n in data_sizes:
         df = generate_test_data(n)
-        print(f"\n{'='*60}")
+        print(f"\n{'=' * 60}")
         print(f"Aroon 指标测试 - 数据规模: {n}")
-        print(f"{'='*60}")
+        print(f"{'=' * 60}")
 
         # Pandas 实现
-        bench_pandas = run_benchmark(aroon_pandas, (df["high"], 25), n_runs=3, name="aroon_pandas")
-        print(f"Pandas rolling.apply: {bench_pandas.avg_time*1000:.2f}ms")
+        bench_pandas = run_benchmark(
+            aroon_pandas, (df["high"], 25), n_runs=3, name="aroon_pandas"
+        )
+        print(f"Pandas rolling.apply: {bench_pandas.avg_time * 1000:.2f}ms")
 
         # 纯 Python 实现
         bench_python = run_benchmark(
             aroon_python, (df["high"].values, 25), n_runs=3, name="aroon_python"
         )
-        print(f"纯 Python loop:     {bench_python.avg_time*1000:.2f}ms")
+        print(f"纯 Python loop:     {bench_python.avg_time * 1000:.2f}ms")
 
         # Numba 实现
         bench_numba = run_benchmark(
             aroon_numba, (df["high"].values, 25), n_runs=3, name="aroon_numba"
         )
-        print(f"Numba @njit:        {bench_numba.avg_time*1000:.2f}ms")
+        print(f"Numba @njit:        {bench_numba.avg_time * 1000:.2f}ms")
 
         # 正确性验证
         valid = compare_results(bench_python.result, bench_numba.result)
         print(f"\n正确性验证 (Python vs Numba): {'PASS' if valid else 'FAIL'}")
 
         # 加速比
-        speedup_vs_python = bench_python.avg_time / bench_numba.avg_time if bench_numba.avg_time > 0 else 0
-        speedup_vs_pandas = bench_pandas.avg_time / bench_numba.avg_time if bench_numba.avg_time > 0 else 0
+        speedup_vs_python = (
+            bench_python.avg_time / bench_numba.avg_time
+            if bench_numba.avg_time > 0
+            else 0
+        )
+        speedup_vs_pandas = (
+            bench_pandas.avg_time / bench_numba.avg_time
+            if bench_numba.avg_time > 0
+            else 0
+        )
         print(f"加速比 vs Python:   {speedup_vs_python:.1f}x")
         print(f"加速比 vs Pandas:   {speedup_vs_pandas:.1f}x")
 
@@ -482,35 +509,52 @@ def test_cci(data_sizes: list[int] = [1000, 10000]) -> dict:
     results = {}
     for n in data_sizes:
         df = generate_test_data(n)
-        print(f"\n{'='*60}")
+        print(f"\n{'=' * 60}")
         print(f"CCI 指标测试 - 数据规模: {n}")
-        print(f"{'='*60}")
+        print(f"{'=' * 60}")
 
         # Pandas 实现
         bench_pandas = run_benchmark(
-            cci_pandas, (df["high"], df["low"], df["close"], 14), n_runs=3, name="cci_pandas"
+            cci_pandas,
+            (df["high"], df["low"], df["close"], 14),
+            n_runs=3,
+            name="cci_pandas",
         )
-        print(f"Pandas rolling.apply: {bench_pandas.avg_time*1000:.2f}ms")
+        print(f"Pandas rolling.apply: {bench_pandas.avg_time * 1000:.2f}ms")
 
         # 纯 Python 实现
         bench_python = run_benchmark(
-            cci_python, (df["high"].values, df["low"].values, df["close"].values, 14), n_runs=3, name="cci_python"
+            cci_python,
+            (df["high"].values, df["low"].values, df["close"].values, 14),
+            n_runs=3,
+            name="cci_python",
         )
-        print(f"纯 Python loop:     {bench_python.avg_time*1000:.2f}ms")
+        print(f"纯 Python loop:     {bench_python.avg_time * 1000:.2f}ms")
 
         # Numba 实现
         bench_numba = run_benchmark(
-            cci_numba, (df["high"].values, df["low"].values, df["close"].values, 14), n_runs=3, name="cci_numba"
+            cci_numba,
+            (df["high"].values, df["low"].values, df["close"].values, 14),
+            n_runs=3,
+            name="cci_numba",
         )
-        print(f"Numba @njit:        {bench_numba.avg_time*1000:.2f}ms")
+        print(f"Numba @njit:        {bench_numba.avg_time * 1000:.2f}ms")
 
         # 正确性验证
         valid = compare_results(bench_python.result, bench_numba.result)
         print(f"\n正确性验证 (Python vs Numba): {'PASS' if valid else 'FAIL'}")
 
         # 加速比
-        speedup_vs_python = bench_python.avg_time / bench_numba.avg_time if bench_numba.avg_time > 0 else 0
-        speedup_vs_pandas = bench_pandas.avg_time / bench_numba.avg_time if bench_numba.avg_time > 0 else 0
+        speedup_vs_python = (
+            bench_python.avg_time / bench_numba.avg_time
+            if bench_numba.avg_time > 0
+            else 0
+        )
+        speedup_vs_pandas = (
+            bench_pandas.avg_time / bench_numba.avg_time
+            if bench_numba.avg_time > 0
+            else 0
+        )
         print(f"加速比 vs Python:   {speedup_vs_python:.1f}x")
         print(f"加速比 vs Pandas:   {speedup_vs_pandas:.1f}x")
 
@@ -531,35 +575,46 @@ def test_percentile_rank(data_sizes: list[int] = [1000, 10000]) -> dict:
     results = {}
     for n in data_sizes:
         df = generate_test_data(n)
-        print(f"\n{'='*60}")
+        print(f"\n{'=' * 60}")
         print(f"百分位排名测试 - 数据规模: {n}")
-        print(f"{'='*60}")
+        print(f"{'=' * 60}")
 
         # Pandas 实现
         bench_pandas = run_benchmark(
             percentile_rank_pandas, (df["close"], 250), n_runs=3, name="pr_pandas"
         )
-        print(f"Pandas rolling.apply: {bench_pandas.avg_time*1000:.2f}ms")
+        print(f"Pandas rolling.apply: {bench_pandas.avg_time * 1000:.2f}ms")
 
         # 纯 Python 实现
         bench_python = run_benchmark(
-            percentile_rank_python, (df["close"].values, 250), n_runs=3, name="pr_python"
+            percentile_rank_python,
+            (df["close"].values, 250),
+            n_runs=3,
+            name="pr_python",
         )
-        print(f"纯 Python loop:     {bench_python.avg_time*1000:.2f}ms")
+        print(f"纯 Python loop:     {bench_python.avg_time * 1000:.2f}ms")
 
         # Numba 实现
         bench_numba = run_benchmark(
             percentile_rank_numba, (df["close"].values, 250), n_runs=3, name="pr_numba"
         )
-        print(f"Numba @njit:        {bench_numba.avg_time*1000:.2f}ms")
+        print(f"Numba @njit:        {bench_numba.avg_time * 1000:.2f}ms")
 
         # 正确性验证
         valid = compare_results(bench_python.result, bench_numba.result)
         print(f"\n正确性验证 (Python vs Numba): {'PASS' if valid else 'FAIL'}")
 
         # 加速比
-        speedup_vs_python = bench_python.avg_time / bench_numba.avg_time if bench_numba.avg_time > 0 else 0
-        speedup_vs_pandas = bench_pandas.avg_time / bench_numba.avg_time if bench_numba.avg_time > 0 else 0
+        speedup_vs_python = (
+            bench_python.avg_time / bench_numba.avg_time
+            if bench_numba.avg_time > 0
+            else 0
+        )
+        speedup_vs_pandas = (
+            bench_pandas.avg_time / bench_numba.avg_time
+            if bench_numba.avg_time > 0
+            else 0
+        )
         print(f"加速比 vs Python:   {speedup_vs_python:.1f}x")
         print(f"加速比 vs Pandas:   {speedup_vs_pandas:.1f}x")
 
@@ -580,33 +635,43 @@ def test_slope(data_sizes: list[int] = [1000, 10000]) -> dict:
     results = {}
     for n in data_sizes:
         df = generate_test_data(n)
-        print(f"\n{'='*60}")
+        print(f"\n{'=' * 60}")
         print(f"线性回归斜率测试 - 数据规模: {n}")
-        print(f"{'='*60}")
+        print(f"{'=' * 60}")
 
         # Pandas 实现
-        bench_pandas = run_benchmark(slope_pandas, (df["close"], 12), n_runs=3, name="slope_pandas")
-        print(f"Pandas rolling.apply: {bench_pandas.avg_time*1000:.2f}ms")
+        bench_pandas = run_benchmark(
+            slope_pandas, (df["close"], 12), n_runs=3, name="slope_pandas"
+        )
+        print(f"Pandas rolling.apply: {bench_pandas.avg_time * 1000:.2f}ms")
 
         # 纯 Python 实现
         bench_python = run_benchmark(
             slope_python, (df["close"].values, 12), n_runs=3, name="slope_python"
         )
-        print(f"纯 Python loop:     {bench_python.avg_time*1000:.2f}ms")
+        print(f"纯 Python loop:     {bench_python.avg_time * 1000:.2f}ms")
 
         # Numba 实现
         bench_numba = run_benchmark(
             slope_numba, (df["close"].values, 12), n_runs=3, name="slope_numba"
         )
-        print(f"Numba @njit:        {bench_numba.avg_time*1000:.2f}ms")
+        print(f"Numba @njit:        {bench_numba.avg_time * 1000:.2f}ms")
 
         # 正确性验证
         valid = compare_results(bench_python.result, bench_numba.result)
         print(f"\n正确性验证 (Python vs Numba): {'PASS' if valid else 'FAIL'}")
 
         # 加速比
-        speedup_vs_python = bench_python.avg_time / bench_numba.avg_time if bench_numba.avg_time > 0 else 0
-        speedup_vs_pandas = bench_pandas.avg_time / bench_numba.avg_time if bench_numba.avg_time > 0 else 0
+        speedup_vs_python = (
+            bench_python.avg_time / bench_numba.avg_time
+            if bench_numba.avg_time > 0
+            else 0
+        )
+        speedup_vs_pandas = (
+            bench_pandas.avg_time / bench_numba.avg_time
+            if bench_numba.avg_time > 0
+            else 0
+        )
         print(f"加速比 vs Python:   {speedup_vs_python:.1f}x")
         print(f"加速比 vs Pandas:   {speedup_vs_pandas:.1f}x")
 
@@ -627,28 +692,38 @@ def test_mass(data_sizes: list[int] = [1000, 10000]) -> dict:
     results = {}
     for n in data_sizes:
         df = generate_test_data(n)
-        print(f"\n{'='*60}")
+        print(f"\n{'=' * 60}")
         print(f"MASS 指标测试 - 数据规模: {n}")
-        print(f"{'='*60}")
+        print(f"{'=' * 60}")
 
         # 纯 Python 实现
         bench_python = run_benchmark(
-            mass_python, (df["high"].values, df["low"].values, 9, 9, 25), n_runs=3, name="mass_python"
+            mass_python,
+            (df["high"].values, df["low"].values, 9, 9, 25),
+            n_runs=3,
+            name="mass_python",
         )
-        print(f"纯 Python loop:     {bench_python.avg_time*1000:.2f}ms")
+        print(f"纯 Python loop:     {bench_python.avg_time * 1000:.2f}ms")
 
         # Numba 实现
         bench_numba = run_benchmark(
-            mass_numba, (df["high"].values, df["low"].values, 9, 9, 25), n_runs=3, name="mass_numba"
+            mass_numba,
+            (df["high"].values, df["low"].values, 9, 9, 25),
+            n_runs=3,
+            name="mass_numba",
         )
-        print(f"Numba @njit:        {bench_numba.avg_time*1000:.2f}ms")
+        print(f"Numba @njit:        {bench_numba.avg_time * 1000:.2f}ms")
 
         # 正确性验证
         valid = compare_results(bench_python.result, bench_numba.result)
         print(f"\n正确性验证 (Python vs Numba): {'PASS' if valid else 'FAIL'}")
 
         # 加速比
-        speedup_vs_python = bench_python.avg_time / bench_numba.avg_time if bench_numba.avg_time > 0 else 0
+        speedup_vs_python = (
+            bench_python.avg_time / bench_numba.avg_time
+            if bench_numba.avg_time > 0
+            else 0
+        )
         print(f"加速比 vs Python:   {speedup_vs_python:.1f}x")
 
         results[n] = {
@@ -675,7 +750,9 @@ def run_all_benchmarks(data_sizes: list[int] = None) -> dict:
     print("Numba 性能基准测试")
     print("=" * 70)
     print(f"数据规模: {data_sizes}")
-    print(f"Numba 可用: {'Yes' if 'numba' in sys.modules and hasattr(sys.modules['numba'], 'njit') else 'No'}")
+    print(
+        f"Numba 可用: {'Yes' if 'numba' in sys.modules and hasattr(sys.modules['numba'], 'njit') else 'No'}"
+    )
 
     all_results = {}
 
@@ -690,7 +767,9 @@ def run_all_benchmarks(data_sizes: list[int] = None) -> dict:
     print("\n" + "=" * 70)
     print("测试汇总")
     print("=" * 70)
-    print(f"{'函数':<20} {'数据量':>8} {'Pandas':>10} {'Python':>10} {'Numba':>10} {'加速比':>8}")
+    print(
+        f"{'函数':<20} {'数据量':>8} {'Pandas':>10} {'Python':>10} {'Numba':>10} {'加速比':>8}"
+    )
     print("-" * 70)
 
     for func_name, func_results in all_results.items():
@@ -700,9 +779,13 @@ def run_all_benchmarks(data_sizes: list[int] = None) -> dict:
             numba_ms = r.get("numba_ms", 0)
             speedup = r.get("speedup_vs_python", 0)
             if pandas_ms > 0:
-                print(f"{func_name:<20} {n:>8} {pandas_ms:>9.2f}ms {python_ms:>9.2f}ms {numba_ms:>9.2f}ms {speedup:>7.1f}x")
+                print(
+                    f"{func_name:<20} {n:>8} {pandas_ms:>9.2f}ms {python_ms:>9.2f}ms {numba_ms:>9.2f}ms {speedup:>7.1f}x"
+                )
             else:
-                print(f"{func_name:<20} {n:>8} {'N/A':>10} {python_ms:>9.2f}ms {numba_ms:>9.2f}ms {speedup:>7.1f}x")
+                print(
+                    f"{func_name:<20} {n:>8} {'N/A':>10} {python_ms:>9.2f}ms {numba_ms:>9.2f}ms {speedup:>7.1f}x"
+                )
 
     return all_results
 

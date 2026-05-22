@@ -29,13 +29,16 @@ class TestExpressionFunctionRegistry:
         """volatility functions should be accessible via expression engine."""
         # Note: These are separate factor classes, not expression functions
         # But their rolling window variants should work
-        assert "STD" in EXPRESSION_FUNCS, "STD (standard deviation) should be registered"
+        assert "STD" in EXPRESSION_FUNCS, (
+            "STD (standard deviation) should be registered"
+        )
         assert "AVE" in EXPRESSION_FUNCS, "AVE (average) should be registered"
 
     def test_cached_ttm_function_available(self):
         """Cached TTM calculation should be available for financial factors."""
         # Check get_ttm is importable (source of _cached_ttm)
         from analysis_v2.core.fin_cache import get_ttm
+
         assert callable(get_ttm), "get_ttm should be callable"
 
 

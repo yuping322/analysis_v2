@@ -67,7 +67,9 @@ class TestNewsNowDataSourceSources:
         redirect_sources = sources[sources["source_id"] == "cls"]
         # cls should redirect to cls-telegraph, so cls itself should not appear
         # (unless it's also defined as a real source)
-        assert len(redirect_sources) == 0 or redirect_sources["source_id"].iloc[0] != "cls"
+        assert (
+            len(redirect_sources) == 0 or redirect_sources["source_id"].iloc[0] != "cls"
+        )
 
     def test_get_news_sources_has_finance_sources(self, newsnow_ds):
         """Verify at least one finance source is available."""

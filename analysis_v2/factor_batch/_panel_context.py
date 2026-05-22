@@ -18,7 +18,7 @@
     emac12 = ctx.emac(12)         # 内部 ctx.ema(12) → 复用缓存
 """
 
-# ruff: noqa: PLW0603
+# ruff: noqa: PLW0603, PLR0913, FBT001, FBT002, FBT003
 
 from __future__ import annotations
 
@@ -85,6 +85,16 @@ class PanelContext:
         daily: pd.DataFrame,
         count: int | None = None,
         start_date: str | None = None,
+        # ── 非 OHLCV 数据 ──
+        include_financial: bool = False,
+        include_valuation: bool = False,
+        include_broadcast: bool = False,
+        include_events: bool = False,
+        include_industry: bool = False,
+        symbols: list[str] | None = None,
+        start_dt: str | None = None,
+        end_dt: str | None = None,
+        data_source: str | None = None,
     ):
         self.daily = daily
         self.count = count
@@ -99,6 +109,78 @@ class PanelContext:
         self._volume: np.ndarray | None = None
         self._amount: np.ndarray | None = None
         self._turnover_rate: np.ndarray | None = None
+
+        self._fin_cache: dict[str, np.ndarray] = {}
+        self._val_cache: dict[str, np.ndarray] = {}
+        self._bcast_cache: dict[str, np.ndarray] = {}
+        self._evt_cache: dict[str, np.ndarray] = {}
+        self._ind_cache: dict[str, np.ndarray] = {}
+
+        if include_financial and symbols is not None and data_source is not None:
+            self._load_financial(symbols, start_dt, end_dt, data_source)
+        if include_valuation and symbols is not None and data_source is not None:
+            self._load_valuation(symbols, start_dt, end_dt, data_source)
+        if include_broadcast and symbols is not None and data_source is not None:
+            self._load_broadcast(symbols, start_dt, end_dt, data_source)
+        if include_events and symbols is not None and data_source is not None:
+            self._load_events(symbols, start_dt, end_dt, data_source)
+        if include_industry and symbols is not None and data_source is not None:
+            self._load_industry(symbols, data_source)
+
+    # ── 非 OHLCV 数据加载 ──
+
+    def _load_financial(self, symbols, start_dt, end_dt, data_source):
+        from ._data_loaders import load_financial_columns  # noqa: PLC0415
+
+        result = load_financial_columns(
+            symbols,
+            start_dt,
+            end_dt,
+            data_source,
+            daily_ref=self.daily,
+            period="quarterly",
+            normalize_tables=True,
+        )
+        self._report_months = result.pop(
+            "_report_month", np.full(len(self.daily), np.nan)
+        )
+        self._fin_cache = result
+
+    def _load_valuation(self, symbols, start_dt, end_dt, data_source):
+        from ._data_loaders import load_valuation_columns  # noqa: PLC0415
+
+        self._val_cache = load_valuation_columns(
+            symbols, start_dt, end_dt, data_source, daily_ref=self.daily
+        )
+
+    def _load_broadcast(self, symbols, start_dt, end_dt, data_source):
+        from ._data_loaders import load_broadcast_columns  # noqa: PLC0415
+
+        self._bcast_cache = load_broadcast_columns(
+            symbols,
+            start_dt,
+            end_dt,
+            data_source,
+            daily_ref=self.daily,
+            include_macro=True,
+            include_sentiment=True,
+            include_news=True,
+            include_index=True,
+        )
+
+    def _load_events(self, symbols, start_dt, end_dt, data_source):
+        from ._data_loaders import load_events_columns  # noqa: PLC0415
+
+        self._evt_cache = load_events_columns(
+            symbols, start_dt, end_dt, data_source, daily_ref=self.daily
+        )
+
+    def _load_industry(self, symbols, data_source):
+        from ._data_loaders import load_industry_columns  # noqa: PLC0415
+
+        self._ind_cache = load_industry_columns(
+            symbols, data_source, daily_ref=self.daily
+        )
 
     # ── lazy 数据属性 ──
 
@@ -541,6 +623,90 @@ class PanelContext:
             )
 
         return self._lazy(f"efficiency_ratio_{window}", _compute)
+
+    # ── 非 OHLCV 数据访问器 ──
+
+    def fin(self, name: str) -> np.ndarray:
+        if name in self._fin_cache:
+            return self._fin_cache[name]
+        return np.full(len(self.daily), np.nan, dtype=float)
+
+    def fin_ttm(self, name: str) -> np.ndarray:
+        return self._lazy(
+            f"fin_ttm_{name}",
+            lambda: self._compute_fin_ttm(name),
+        )
+
+    def _compute_fin_ttm(self, name):
+        val = self.fin(name)
+        if not hasattr(self, "_report_months"):
+            return np.full(len(self.daily), np.nan, dtype=float)
+        from ._financial_ops import ttm_ndarray  # noqa: PLC0415
+
+        return ttm_ndarray(val, self.gl, self._report_months)
+
+    def fin_yoy(self, name: str) -> np.ndarray:
+        return self._lazy(
+            f"fin_yoy_{name}",
+            lambda: self._compute_fin_yoy(name),
+        )
+
+    def _compute_fin_yoy(self, name):
+        val = self.fin(name)
+        if not hasattr(self, "_report_months"):
+            return np.full(len(self.daily), np.nan, dtype=float)
+        from ._financial_ops import yoy_ndarray  # noqa: PLC0415
+
+        return yoy_ndarray(val, self.gl, self._report_months)
+
+    def fin_qoq(self, name: str) -> np.ndarray:
+        return self._lazy(
+            f"fin_qoq_{name}",
+            lambda: self._compute_fin_qoq(name),
+        )
+
+    def _compute_fin_qoq(self, name):
+        val = self.fin(name)
+        if not hasattr(self, "_report_months"):
+            return np.full(len(self.daily), np.nan, dtype=float)
+        from ._financial_ops import qoq_ndarray  # noqa: PLC0415
+
+        return qoq_ndarray(val, self.gl, self._report_months)
+
+    def fin_lag(self, name: str, n: int = 1) -> np.ndarray:
+        return self._lazy(
+            f"fin_lag{n}_{name}",
+            lambda: self._compute_fin_lag(name, n),
+        )
+
+    def _compute_fin_lag(self, name, n):
+        val = self.fin(name)
+        if not hasattr(self, "_report_months"):
+            return np.full(len(self.daily), np.nan, dtype=float)
+        from ._financial_ops import lag_ndarray  # noqa: PLC0415
+
+        return lag_ndarray(val, self.gl, self._report_months, n)
+
+    def val(self, name: str) -> np.ndarray:
+        if name in self._val_cache:
+            return self._val_cache[name]
+        return np.full(len(self.daily), np.nan, dtype=float)
+
+    def bcast(self, name: str) -> np.ndarray:
+        if name in self._bcast_cache:
+            return self._bcast_cache[name]
+        return np.full(len(self.daily), np.nan, dtype=float)
+
+    def evt(self, name: str) -> np.ndarray:
+        if name in self._evt_cache:
+            return self._evt_cache[name]
+        return np.full(len(self.daily), np.nan, dtype=float)
+
+    def ind_is(self, name: str) -> np.ndarray:
+        key = f"industry_{name}"
+        if key in self._ind_cache:
+            return (self._ind_cache[key] > 0.5).astype(bool)
+        return np.full(len(self.daily), False, dtype=bool)
 
 
 # ── 批次共享 context registry ──

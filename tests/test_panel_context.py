@@ -13,6 +13,8 @@ from __future__ import annotations
 import threading
 import time
 
+from unittest.mock import MagicMock
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -589,3 +591,137 @@ class TestCrossSymbolNoLeak:
         # Let's just check values are close for all valid entries
         assert len(valid_a) > 0
         assert np.allclose(valid_a, valid_a[0], rtol=0.01)  # all same
+
+
+# ── Test Non-OHLCV Accessors (fin, val, bcast, evt, ind_is) ──
+
+
+class TestNonOHLCVAccessors:
+    """Without _load_*, accessors should return NaN/False arrays."""
+
+    def test_fin_returns_nan_without_data(self, panel_2stock):
+        ctx = PanelContext(panel_2stock)
+        result = ctx.fin("net_profit")
+        assert isinstance(result, np.ndarray)
+        assert len(result) == len(panel_2stock)
+        assert np.all(np.isnan(result))
+
+    def test_val_returns_nan_without_data(self, panel_2stock):
+        ctx = PanelContext(panel_2stock)
+        result = ctx.val("pe_ttm")
+        assert isinstance(result, np.ndarray)
+        assert len(result) == len(panel_2stock)
+        assert np.all(np.isnan(result))
+
+    def test_bcast_returns_nan_without_data(self, panel_2stock):
+        ctx = PanelContext(panel_2stock)
+        result = ctx.bcast("macro_cpi")
+        assert isinstance(result, np.ndarray)
+        assert len(result) == len(panel_2stock)
+        assert np.all(np.isnan(result))
+
+    def test_evt_returns_nan_without_data(self, panel_2stock):
+        ctx = PanelContext(panel_2stock)
+        result = ctx.evt("events_shareholder_holder")
+        assert isinstance(result, np.ndarray)
+        assert len(result) == len(panel_2stock)
+        assert np.all(np.isnan(result))
+
+    def test_ind_is_returns_false_without_data(self, panel_2stock):
+        ctx = PanelContext(panel_2stock)
+        result = ctx.ind_is("银行")
+        assert isinstance(result, np.ndarray)
+        assert result.dtype == bool
+        assert len(result) == len(panel_2stock)
+        assert not result.any()
+
+
+# ── Test Financial Derived Operations (fin_ttm, fin_yoy, fin_qoq, fin_lag) ──
+
+
+class TestFinancialDerivedOps:
+    """Without _load_financial, derived ops should return NaN."""
+
+    def test_fin_ttm_returns_nan_without_data(self, panel_2stock):
+        ctx = PanelContext(panel_2stock)
+        result = ctx.fin_ttm("net_profit")
+        assert isinstance(result, np.ndarray)
+        assert np.all(np.isnan(result))
+
+    def test_fin_yoy_returns_nan_without_data(self, panel_2stock):
+        ctx = PanelContext(panel_2stock)
+        result = ctx.fin_yoy("net_profit")
+        assert isinstance(result, np.ndarray)
+        assert np.all(np.isnan(result))
+
+    def test_fin_qoq_returns_nan_without_data(self, panel_2stock):
+        ctx = PanelContext(panel_2stock)
+        result = ctx.fin_qoq("net_profit")
+        assert isinstance(result, np.ndarray)
+        assert np.all(np.isnan(result))
+
+    def test_fin_lag_returns_nan_without_data(self, panel_2stock):
+        ctx = PanelContext(panel_2stock)
+        result = ctx.fin_lag("net_profit")
+        assert isinstance(result, np.ndarray)
+        assert np.all(np.isnan(result))
+
+
+# ── Test Init with include_* parameters ──
+
+
+class TestInitWithIncludeFlags:
+    def test_init_with_include_flags(self, panel_2stock):
+        ctx = PanelContext(
+            panel_2stock,
+            include_financial=True,
+            symbols=["000001.SZ", "600000.SH"],
+            start_dt=pd.Timestamp("2024-01-01"),
+            end_dt=pd.Timestamp("2024-01-10"),
+            data_source=MagicMock(),
+        )
+        assert ctx._fin_cache == {}
+
+
+# ── Test Backward Compatibility ──
+
+
+class TestBackwardCompatibility:
+    def test_backward_compatibility_init(self, panel_2stock):
+        ctx = PanelContext(panel_2stock, count=60, start_date="2024-01-01")
+        assert ctx.count == 60
+        assert ctx.start_date == "2024-01-01"
+        assert hasattr(ctx, "close")
+        assert hasattr(ctx, "ma")
+
+
+# ── Test GL Property ──
+
+
+class TestGLProperty:
+    def test_gl_unchanged(self, panel_2stock):
+        ctx = PanelContext(panel_2stock)
+        assert isinstance(ctx.gl, np.ndarray)
+        assert len(ctx.gl) == len(panel_2stock)
+
+
+# ── Test Non-OHLCV Cache Mock (integration-style) ──
+
+
+class TestNonOHLCVCacheMock:
+    def test_fin_returns_mocked_values(self, panel_2stock):
+        ctx = PanelContext(panel_2stock)
+        fake_vals = np.ones(len(panel_2stock)) * 42.0
+        ctx._fin_cache["net_profit"] = fake_vals
+        result = ctx.fin("net_profit")
+        np.testing.assert_array_equal(result, fake_vals)
+
+    def test_ind_is_returns_bool_with_mocked_data(self, panel_2stock):
+        ctx = PanelContext(panel_2stock)
+        fake_vals = np.zeros(len(panel_2stock))
+        fake_vals[:5] = 1.0
+        ctx._ind_cache["industry_银行"] = fake_vals
+        result = ctx.ind_is("银行")
+        assert result.dtype == bool
+        assert result[:5].all()
+        assert not result[5:].any()

@@ -159,7 +159,7 @@ class TestLimitUpDownCascadeIndicators:
         from analysis_v2.indicators.indicators import ema
 
         # Tiny prices that compound upward — EMA should not underflow
-        prices = pd.Series([1e-10 * (1.10 ** i) for i in range(200)])
+        prices = pd.Series([1e-10 * (1.10**i) for i in range(200)])
         result = ema(prices, span=12)
         assert not np.isinf(result).any(), "EMA must not produce inf"
         # After 200 bars, EMA should be a positive finite number
@@ -255,13 +255,15 @@ class TestFormulaExpressionEdgeCases:
         for d in dates:
             ret = rng.normal(0.0005, 0.015)
             close = price * (1 + ret)
-            records.append({
-                "open": round(price, 2),
-                "high": round(close * 1.01, 2),
-                "low": round(close * 0.99, 2),
-                "close": round(close, 2),
-                "volume": int(rng.integers(100000, 1000000)),
-            })
+            records.append(
+                {
+                    "open": round(price, 2),
+                    "high": round(close * 1.01, 2),
+                    "low": round(close * 0.99, 2),
+                    "close": round(close, 2),
+                    "volume": int(rng.integers(100000, 1000000)),
+                }
+            )
             price = close
         return pd.DataFrame(records, index=dates)
 
@@ -409,10 +411,10 @@ class TestFormulaExpressionEdgeCases:
         from analysis_v2.factors.expression.evaluator import evaluate_panel_expression
 
         dates = pd.bdate_range("2024-01-01", periods=5)
-        idx = pd.MultiIndex.from_product([dates, ["000001.SZ"]], names=["date", "symbol"])
-        df = pd.DataFrame(
-            {"close": [100.0, 101.0, 102.0, 103.0, 104.0]}, index=idx
+        idx = pd.MultiIndex.from_product(
+            [dates, ["000001.SZ"]], names=["date", "symbol"]
         )
+        df = pd.DataFrame({"close": [100.0, 101.0, 102.0, 103.0, 104.0]}, index=idx)
 
         # Simple math passes is_safe
         try:
@@ -421,7 +423,9 @@ class TestFormulaExpressionEdgeCases:
             # Should return actual values, not NaN
             assert result.notna().any(), "Simple math should produce valid results"
         except Exception as e:
-            pytest.fail(f"Panel expression on single-symbol MultiIndex should not raise: {e}")
+            pytest.fail(
+                f"Panel expression on single-symbol MultiIndex should not raise: {e}"
+            )
 
         # Method calls like .shift() are rejected by is_safe → returns NaN
         result2 = evaluate_panel_expression("close / close.shift(1) - 1", df)
@@ -480,9 +484,7 @@ class TestFormulaExpressionEdgeCases:
         # Note: close.shift(1) uses attribute-based call on non-np,
         # which is_safe rejects. This is by design for panel evaluation.
         # Simple math without method calls should pass.
-        assert is_safe("close * 2"), (
-            "Simple math without method calls should be safe"
-        )
+        assert is_safe("close * 2"), "Simple math without method calls should be safe"
         assert not is_safe("close.shift(1)"), (
             "Attribute calls on non-np objects are rejected by is_safe"
         )
@@ -498,13 +500,9 @@ class TestFormulaExpressionEdgeCases:
 
         # exec/open pass is_safe but fail at eval time due to __builtins__: {}
         result_exec = evaluate_panel_expression("exec('x=1')", df)
-        assert result_exec.isna().all(), (
-            "exec should fail at runtime producing NaN"
-        )
+        assert result_exec.isna().all(), "exec should fail at runtime producing NaN"
         result_open = evaluate_panel_expression("open('/etc/passwd')", df)
-        assert result_open.isna().all(), (
-            "open should fail at runtime producing NaN"
-        )
+        assert result_open.isna().all(), "open should fail at runtime producing NaN"
 
 
 # ═══════════════════════════════════════════════════════════════════════════════════
@@ -540,15 +538,17 @@ class TestMultiSymbolPanelDegenerateCases:
                 low = close * (1 - abs(rng.normal(0, 0.01)))
                 open_ = low + rng.uniform(0, 1) * (high - low)
                 volume = rng.integers(100000, 10000000)
-                records.append({
-                    "date": d,
-                    "symbol": sym,
-                    "open": round(open_, 2),
-                    "high": round(high, 2),
-                    "low": round(low, 2),
-                    "close": round(close, 2),
-                    "volume": volume,
-                })
+                records.append(
+                    {
+                        "date": d,
+                        "symbol": sym,
+                        "open": round(open_, 2),
+                        "high": round(high, 2),
+                        "low": round(low, 2),
+                        "close": round(close, 2),
+                        "volume": volume,
+                    }
+                )
                 price = close
 
         return pd.DataFrame(records).set_index(["date", "symbol"])
@@ -563,7 +563,9 @@ class TestMultiSymbolPanelDegenerateCases:
             assert isinstance(result, pd.DataFrame)
             assert len(result) == len(panel)
         except Exception as e:
-            pytest.fail(f"Batch MA on single-row-per-symbol panel should not raise: {e}")
+            pytest.fail(
+                f"Batch MA on single-row-per-symbol panel should not raise: {e}"
+            )
 
     def test_batch_compute_ema_single_row_per_symbol(self):
         """Compute EMA on a panel with 1 row per symbol."""
@@ -575,7 +577,9 @@ class TestMultiSymbolPanelDegenerateCases:
             assert isinstance(result, pd.DataFrame)
             assert len(result) == len(panel)
         except Exception as e:
-            pytest.fail(f"Batch EMA on single-row-per-symbol panel should not raise: {e}")
+            pytest.fail(
+                f"Batch EMA on single-row-per-symbol panel should not raise: {e}"
+            )
 
     def test_batch_compute_rsi_on_tiny_panel(self):
         """Compute RSI on a panel with 2 rows × 2 symbols — minimal viable input."""
@@ -603,24 +607,34 @@ class TestMultiSymbolPanelDegenerateCases:
         price = 1.0
         for d in dates:
             price = price * (1 + np.random.normal(0.0005, 0.02))
-            records_a.append({
-                "date": d, "symbol": "000001.SZ",
-                "open": round(price * 0.99, 3), "high": round(price * 1.01, 3),
-                "low": round(price * 0.98, 3), "close": round(price, 3),
-                "volume": np.random.randint(1e7, 1e8),
-            })
+            records_a.append(
+                {
+                    "date": d,
+                    "symbol": "000001.SZ",
+                    "open": round(price * 0.99, 3),
+                    "high": round(price * 1.01, 3),
+                    "low": round(price * 0.98, 3),
+                    "close": round(price, 3),
+                    "volume": np.random.randint(1e7, 1e8),
+                }
+            )
 
         # Stock B: premium stock ~5000 RMB (like Kweichow Moutai)
         records_b = []
         price = 5000.0
         for d in dates:
             price = price * (1 + np.random.normal(0.0005, 0.02))
-            records_b.append({
-                "date": d, "symbol": "600519.SH",
-                "open": round(price * 0.99, 2), "high": round(price * 1.01, 2),
-                "low": round(price * 0.98, 2), "close": round(price, 2),
-                "volume": np.random.randint(1e5, 1e6),
-            })
+            records_b.append(
+                {
+                    "date": d,
+                    "symbol": "600519.SH",
+                    "open": round(price * 0.99, 2),
+                    "high": round(price * 1.01, 2),
+                    "low": round(price * 0.98, 2),
+                    "close": round(price, 2),
+                    "volume": np.random.randint(1e5, 1e6),
+                }
+            )
 
         panel = pd.DataFrame(records_a + records_b).set_index(["date", "symbol"])
 
@@ -660,7 +674,9 @@ class TestMultiSymbolPanelDegenerateCases:
             assert isinstance(result, pd.DataFrame)
             # The NaN symbol should produce NaN results, not crash
         except Exception as e:
-            pytest.fail(f"Batch MA with all-NaN close for some symbols should not raise: {e}")
+            pytest.fail(
+                f"Batch MA with all-NaN close for some symbols should not raise: {e}"
+            )
 
     def test_batch_compute_zero_volume_column(self):
         """Batch compute volume-dependent indicator with all-zero volume for a symbol."""
@@ -690,7 +706,7 @@ class TestMultiSymbolPanelDegenerateCases:
 
         empty_midx = pd.DataFrame(
             columns=["open", "high", "low", "close", "volume"],
-            index=pd.MultiIndex.from_tuples([], names=["date", "symbol"])
+            index=pd.MultiIndex.from_tuples([], names=["date", "symbol"]),
         )
         try:
             result = compute_ma(empty_midx, window=5, price_col="close")
