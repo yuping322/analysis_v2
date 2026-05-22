@@ -232,7 +232,7 @@ def normalize_factors_cross_sectional(
             continue
 
         s = result[col]
-        if s.dtype not in (float, int, np.float64, np.int64, "float64", "int64"):
+        if not np.issubdtype(s.dtype, np.number):
             continue
 
         if s.isna().all():
@@ -338,11 +338,19 @@ def normalize_panel_cross_sectional(
             mean = result.mean(axis=1)
             std = result.std(axis=1, ddof=0)
             safe_std = std.replace(0, np.nan)
-            result = result.sub(mean, axis=0).div(safe_std, axis=0).fillna(0)
+            result = result.sub(mean, axis=0).div(safe_std, axis=0)
         elif method == "rank":
             ranks = result.rank(axis=1, method="average", na_option="keep")
-            n = result.shape[1]
-            result = (ranks - 1) / (n - 1) if n > 1 else ranks * 0.0 + 0.5
+            n = ranks.notna().sum(axis=1)
+            result = pd.DataFrame(
+                np.where(
+                    n.values[:, None] > 1,
+                    (ranks - 1).div(n - 1, axis=0),
+                    0.5,
+                ),
+                index=result.index,
+                columns=result.columns,
+            )
 
     logger.debug("Panel cross-sectional %s applied", method)
     return result

@@ -1,6 +1,7 @@
 """Equivalence tests for barra + events factors: compute() vs compute_batch()."""
 from __future__ import annotations
 
+import os
 import re
 import numpy as np
 import pytest
@@ -14,9 +15,12 @@ SYMBOLS = ["000001.SZ", "600000.SH"]
 END_DATE = "2026-05-15"
 
 
+_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _factor_names = []
-for fpath in ["analysis_v2/factors/barra.py", "analysis_v2/factors/events.py"]:
-    content = open(fpath).read()
+for fname in ["barra.py", "events.py"]:
+    fpath = os.path.join(_root, "analysis_v2/factors", fname)
+    with open(fpath) as f:
+        content = f.read()
     for m in re.finditer(r'@FactorRegistry\.register\(\s*"([^"]+)"', content):
         _factor_names.append(m.group(1))
 

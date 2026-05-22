@@ -143,6 +143,7 @@ class PanelContext:
     def _col_or_zeros(self, col: str, dtype=np.float64) -> np.ndarray:
         if col in self.daily.columns:
             return self.daily[col].to_numpy(dtype=dtype)
+        logger.warning("Column '%s' not found in daily data, filling with zeros", col)
         return np.zeros(len(self.daily), dtype=dtype)
 
     # ── 非 OHLCV 数据加载 ──
@@ -231,9 +232,8 @@ class PanelContext:
     def gl(self) -> np.ndarray:
         if self._gl is None:
             if "symbol" not in self.daily.columns:
-                self._gl = np.zeros(len(self.daily), dtype=int)
-            else:
-                self._gl = _pd_factorize(self.daily["symbol"].to_numpy())
+                raise ValueError("PanelContext.daily must contain 'symbol' column for group operations")
+            self._gl = _pd_factorize(self.daily["symbol"].to_numpy())
         return self._gl
 
     @property
@@ -591,7 +591,7 @@ class PanelContext:
             lambda: _rpct(self.close, self.gl, 1).to_numpy(dtype=float),
         )
 
-    def sharpe(self, window: int = 20, rf: float = 0.03) -> np.ndarray:
+    def sharpe(self, window: int = 20, rf: float = 0.02) -> np.ndarray:
         """Annualized Sharpe Ratio"""
 
         def _compute():
@@ -725,7 +725,7 @@ class PanelContext:
 
     def _compute_fin_ttm(self, name):
         if self.daily.empty:
-            return np.array([], dtype=float)
+            return self.fin(name)
         val = self.fin(name)
         if not hasattr(self, "_report_months"):
             return np.full(len(self.daily), np.nan, dtype=float)
@@ -741,7 +741,7 @@ class PanelContext:
 
     def _compute_fin_yoy(self, name):
         if self.daily.empty:
-            return np.array([], dtype=float)
+            return self.fin(name)
         val = self.fin(name)
         if not hasattr(self, "_report_months"):
             return np.full(len(self.daily), np.nan, dtype=float)
@@ -756,6 +756,8 @@ class PanelContext:
         )
 
     def _compute_fin_qoq(self, name):
+        if self.daily.empty:
+            return np.array([], dtype=float)
         val = self.fin(name)
         if not hasattr(self, "_report_months"):
             return np.full(len(self.daily), np.nan, dtype=float)
@@ -770,6 +772,8 @@ class PanelContext:
         )
 
     def _compute_fin_lag(self, name, n):
+        if self.daily.empty:
+            return np.array([], dtype=float)
         val = self.fin(name)
         if not hasattr(self, "_report_months"):
             return np.full(len(self.daily), np.nan, dtype=float)

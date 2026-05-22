@@ -749,7 +749,7 @@ class NaturalLogOfMarketCapFactor(FactorBase):
             **kwargs,
         )
         mc = ctx.val("market_cap")
-        result = np.log(mc)
+        result = np.where(mc > 0, np.log(mc), np.nan)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 

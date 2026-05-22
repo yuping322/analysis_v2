@@ -1,6 +1,7 @@
 """Equivalence tests for financials factors (batch 1/4): compute() vs compute_batch()."""
 from __future__ import annotations
 
+import os
 import re
 
 import numpy as np
@@ -77,7 +78,8 @@ def _extract_first_n_factors(n: int) -> list[str]:
     in_decorator = False
     single_line_pat = re.compile(r'@FactorRegistry\.register\("([^"]+)"')
     multi_line_pat = re.compile(r'"([^"]+)"')
-    with open("analysis_v2/factors/financials.py") as fh:
+    _root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(_root, "analysis_v2/factors/financials.py")) as fh:
         for line in fh:
             stripped = line.strip()
             if in_decorator:

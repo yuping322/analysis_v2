@@ -19,7 +19,10 @@ from __future__ import annotations
 import logging
 from abc import abstractmethod
 
+import numpy as np
 import pandas as pd
+
+from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
 from .base import FactorRegistry
 from .macro_base import MacroFactorBase
@@ -94,6 +97,46 @@ class MacroSensitivityBase(MacroFactorBase):
         if count:
             beta = beta.tail(count)
         return beta
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        ctx = get_or_create_ctx(
+            _ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs
+        )
+        if ctx.daily.empty:
+            return vec_to_wide(np.array([]), ctx, symbols, start_date, self.name, **kwargs)
+
+        window = kwargs.get("window", 60)
+
+        macro = self._get_macro_series(end_date=end_date, **kwargs)
+        if macro.empty:
+            return vec_to_wide(
+                np.full(len(ctx.daily), np.nan), ctx, symbols, start_date, self.name, **kwargs
+            )
+
+        macro_arr = macro.reindex(ctx.daily["date"]).fillna(0).to_numpy()
+
+        df = ctx.daily.copy()
+        df["macro"] = macro_arr
+        df["log_ret"] = df.groupby("symbol", sort=False)["close"].transform(
+            lambda x: np.log(x) - np.log(x.shift(1))
+        )
+
+        beta_list = []
+        for _sym, g in df.groupby("symbol", sort=False):
+            cov = g["log_ret"].rolling(window).cov(g["macro"])
+            var = g["macro"].rolling(window).var()
+            beta_list.append(cov / var)
+        beta = pd.concat(beta_list).reindex(df.index).to_numpy()
+
+        return vec_to_wide(beta, ctx, symbols, start_date, self.name, **kwargs)
 
     def _get_daily_price(
         self, symbol: str, end_date: str | None = None, **kwargs

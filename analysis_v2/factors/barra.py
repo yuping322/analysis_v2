@@ -326,37 +326,36 @@ class MomentumFactor(FactorBase):
         _ctx=None,
         **kwargs,
     ) -> pd.DataFrame:
-        """向量化批量计算动量因子（PanelContext 版本）。"""
-        ctx = get_or_create_ctx(
-            _ctx,
-            symbols,
-            end_date,
-            start_date,
-            self.data_source,
-            self.min_history,
-            **kwargs,
-        )
-        from ..factor_batch._group_rolling import (
-            rolling_ewm_alpha as _rewm,
-            shift as _rshift,
-        )
-
-        window = int(kwargs.get("window", 504))
-        lag = int(kwargs.get("lag", 21))
-        halflife = int(kwargs.get("halflife", 126))
-        alpha = 2.0 / (halflife + 1)
-
-        log_ret = np.log(
-            np.where(
-                ctx.close != 0,
-                ctx.close / _rshift(ctx.close, ctx.gl, 1).astype(float),
-                np.nan,
-            )
-        )
-        lagged = _rshift(log_ret, ctx.gl, lag).astype(float)
-        momentum = _rewm(lagged, ctx.gl, alpha, 1).to_numpy(dtype=float)
-
-        return vec_to_wide(momentum, ctx, symbols, start_date, self.name, **kwargs)
+        results = {}
+        for sym in symbols:
+            results[sym] = self.compute(sym, end_date=end_date, **kwargs)
+        series_list = []
+        for symbol, series in results.items():
+            if isinstance(series, pd.Series) and not series.empty:
+                s = series.rename(symbol)
+                dups = s.index.duplicated(keep="last")
+                if dups.any():
+                    s = s[~dups]
+                series_list.append(s)
+        if not series_list:
+            return pd.DataFrame()
+        frame = pd.concat(series_list, axis=1, sort=False)
+        dup_idx = frame.index.duplicated(keep="last")
+        if dup_idx.any():
+            frame = frame.loc[~dup_idx]
+        try:
+            frame = frame.sort_index()
+        except TypeError:
+            pass
+        if start_date:
+            try:
+                frame = frame.loc[frame.index >= pd.Timestamp(start_date)]
+            except Exception:
+                pass
+        _count = kwargs.get("count")
+        if _count and not frame.empty:
+            frame = frame.tail(int(_count))
+        return frame
 
 
 # =====================================================================

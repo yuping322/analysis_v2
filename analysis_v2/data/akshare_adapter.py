@@ -1731,38 +1731,38 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 "日期": "date",
                 "主力净流入-净额": "net_inflow",
                 "主力净流入-净占比": "net_inflow_pct",
-                "小单净流入-净额": "net_inflow_small",
-                "小单净流入-净占比": "net_inflow_small_pct",
-                "中单净流入-净额": "net_inflow_medium",
-                "中单净流入-净占比": "net_inflow_medium_pct",
-                "大单净流入-净额": "net_inflow_large",
-                "大单净流入-净占比": "net_inflow_large_pct",
-                "超大单净流入-净额": "net_inflow_super",
-                "超大单净流入-净占比": "net_inflow_super_pct",
+                "小单净流入-净额": "small_net_inflow",
+                "小单净流入-净占比": "small_net_inflow_pct",
+                "中单净流入-净额": "medium_net_inflow",
+                "中单净流入-净占比": "medium_net_inflow_pct",
+                "大单净流入-净额": "large_net_inflow",
+                "大单净流入-净占比": "large_net_inflow_pct",
+                "超大单净流入-净额": "super_large_net_inflow",
+                "超大单净流入-净占比": "super_large_net_inflow_pct",
             }
 
             df = self._normalize_df_columns(df, col_map)
             standard_cols = [
                 "date",
                 "net_inflow",
-                "net_inflow_small",
-                "net_inflow_medium",
-                "net_inflow_large",
-                "net_inflow_super",
+                "small_net_inflow",
+                "medium_net_inflow",
+                "large_net_inflow",
+                "super_large_net_inflow",
             ]
             df = df[[c for c in standard_cols if c in df.columns]]
             df = self._set_datetime_index(df, "date")
             numeric_cols = [
                 "net_inflow",
                 "net_inflow_pct",
-                "net_inflow_small",
-                "net_inflow_small_pct",
-                "net_inflow_medium",
-                "net_inflow_medium_pct",
-                "net_inflow_large",
-                "net_inflow_large_pct",
-                "net_inflow_super",
-                "net_inflow_super_pct",
+                "small_net_inflow",
+                "small_net_inflow_pct",
+                "medium_net_inflow",
+                "medium_net_inflow_pct",
+                "large_net_inflow",
+                "large_net_inflow_pct",
+                "super_large_net_inflow",
+                "super_large_net_inflow_pct",
             ]
             df = self._to_numeric_cols(df, [c for c in numeric_cols if c in df.columns])
 

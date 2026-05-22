@@ -321,6 +321,108 @@ class ScoreFactor(FactorBase):
 
         return score
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        factors = kwargs.get("factors")
+        weights = kwargs.get("weights")
+        if factors is None:
+            factors = ["pe_ratio", "pb_ratio", "roe", "inc_revenue_year_on_year"]
+            weights = [0.25, 0.25, 0.25, 0.25]
+
+        if weights is None:
+            weights = [1.0 / len(factors)] * len(factors)
+
+        if len(factors) != len(weights):
+            weights = [1.0 / len(factors)] * len(factors)
+
+        score_df: pd.DataFrame | None = None
+
+        for factor_name, weight in zip(factors, weights, strict=False):
+            try:
+                factor = FactorRegistry.get(factor_name)
+            except ValueError:
+                continue
+
+            try:
+                if hasattr(factor, "compute_batch"):
+                    factor_df = factor.compute_batch(
+                        symbols,
+                        end_date=end_date,
+                        start_date=start_date,
+                        _ctx=_ctx,
+                        **kwargs,
+                    )
+                else:
+                    factor_df = get_single_factor_list(
+                        factor_name, symbols, end_date=end_date, **kwargs
+                    )
+            except Exception as e:
+                logger.debug(
+                    "ScoreFactor: factor '%s' compute_batch failed: %s",
+                    factor_name,
+                    e,
+                )
+                continue
+
+            if factor_df is None or factor_df.empty:
+                continue
+
+            # Forward fill for low-frequency factors
+            if len(factor_df) < 100:
+                factor_df = factor_df.reindex(
+                    pd.date_range(
+                        factor_df.index.min(), factor_df.index.max(), freq="B"
+                    )
+                ).ffill()
+
+            # Per-symbol expanding Z-score
+            mean_vals = factor_df.apply(
+                lambda col: col.expanding(min_periods=1).mean().shift(1)
+            )
+            std_vals = factor_df.apply(
+                lambda col: col.expanding(min_periods=2).std().shift(1)
+            )
+
+            rolling_mean = factor_df.apply(
+                lambda col: col.rolling(window=20, min_periods=5).mean().shift(1)
+            )
+            rolling_std = factor_df.apply(
+                lambda col: col.rolling(window=20, min_periods=5).std().shift(1)
+            )
+
+            mean_vals = mean_vals.fillna(rolling_mean)
+            std_vals = std_vals.fillna(rolling_std)
+
+            normalized = safe_divide(
+                factor_df - mean_vals,
+                std_vals,
+                fill_value=0.0,
+                near_zero_threshold=1e-12,
+            )
+
+            if factor_name in self._valuation_factors:
+                normalized = -normalized
+
+            if score_df is None:
+                score_df = normalized * weight
+            else:
+                score_df = score_df + normalized * weight
+
+        if score_df is None:
+            return pd.DataFrame()
+
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            score_df = score_df.tail(count)
+
+        return score_df.dropna(how="all")
+
 
 def get_single_factor_list(
     factor_name: str,

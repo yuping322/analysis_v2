@@ -526,72 +526,7 @@ class PEGFactor(_SerialComputeBatchMixin, FactorBase):
 
         return series
 
-    def compute_batch(
-        self,
-        symbols: list[str],
-        end_date: str | None = None,
-        serial: bool = False,
-        start_date: str | None = None,
-        _ctx: object | None = None,
-        **kwargs,
-    ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx
-
-        ctx = get_or_create_ctx(
-            _ctx,
-            symbols,
-            end_date,
-            start_date,
-            self.data_source,
-            self.min_history,
-            include_financial=True,
-            include_valuation=True,
-            **kwargs,
-        )
-        pe = ctx.val("pe_ratio")
-        np_parent_ttm_factor = FactorRegistry.get("np_parent_company_owners_ttm")
-        np_parent_ttm_df = np_parent_ttm_factor.compute_batch(
-            symbols, end_date=end_date, _ctx=ctx, **kwargs
-        )
-        daily = ctx.daily
-        dates = pd.to_datetime(daily["date"])
-        syms = daily["symbol"].to_numpy()
-        out = {}
-        for sym in symbols:
-            mask = syms == sym
-            if mask.any():
-                pe_sym = pe[mask]
-                sym_dates = dates[mask]
-                pe_series = pd.Series(pe_sym, index=sym_dates)
-
-                if sym in np_parent_ttm_df.columns:
-                    np_ttm_aligned = np_parent_ttm_df[sym].reindex(sym_dates)
-                    np_ttm_series = np_ttm_aligned.astype(float)
-                else:
-                    np_ttm_series = pd.Series(np.nan, index=sym_dates)
-
-                np_growth = safe_divide(np_ttm_series, np_ttm_series.shift(4)) - 1
-                valid = (pe_series > 0) & (np_growth > 0)
-                result = pd.Series(index=sym_dates, dtype=float)
-                result[valid] = safe_divide(pe_series[valid], np_growth[valid] * 100)
-                invalid = ~valid
-                if invalid.any():
-                    safe_growth = np_growth.replace(0, 0.001).abs()
-                    safe_growth = safe_growth.where(np_growth > 0, 0.001)
-                    result[invalid] = safe_divide(
-                        pe_series[invalid], safe_growth[invalid] * 100
-                    )
-                out[sym] = result
-            else:
-                out[sym] = pd.Series(dtype=float)
-        frame = pd.DataFrame(out)
-        _start = start_date or (ctx.start_date if hasattr(ctx, "start_date") else None)
-        if _start and not frame.empty:
-            frame = frame.loc[frame.index >= pd.Timestamp(_start)]
-        _count = kwargs.get("count") or (ctx.count if hasattr(ctx, "count") else None)
-        if _count and not frame.empty:
-            frame = frame.tail(int(_count))
-        return frame
+    # compute_batch inherited from _SerialComputeBatchMixin
 
 
 # ============================================================================
@@ -3163,31 +3098,36 @@ class NetAssetGrowthRateFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
-
-        ctx = get_or_create_ctx(
-            _ctx,
-            symbols,
-            end_date,
-            start_date,
-            self.data_source,
-            self.min_history,
-            include_financial=True,
-            **kwargs,
-        )
-        total_equity = ctx.fin("total_equity")
-        gl = ctx.gl
-        ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.factor_batch._group_rolling import group_shift_n
-
-        equity_lag3 = group_shift_n(total_equity, gl, ng, 3).to_numpy(dtype=float)
-        with np.errstate(divide="ignore", invalid="ignore"):
-            result = np.where(
-                np.abs(equity_lag3) > 1e-12,
-                total_equity / equity_lag3 - 1,
-                np.nan,
-            )
-        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+        results = {}
+        for sym in symbols:
+            results[sym] = self.compute(sym, end_date=end_date, **kwargs)
+        series_list = []
+        for symbol, series in results.items():
+            if isinstance(series, pd.Series) and not series.empty:
+                s = series.rename(symbol)
+                dups = s.index.duplicated(keep="last")
+                if dups.any():
+                    s = s[~dups]
+                series_list.append(s)
+        if not series_list:
+            return pd.DataFrame()
+        frame = pd.concat(series_list, axis=1, sort=False)
+        dup_idx = frame.index.duplicated(keep="last")
+        if dup_idx.any():
+            frame = frame.loc[~dup_idx]
+        try:
+            frame = frame.sort_index()
+        except TypeError:
+            pass
+        if start_date:
+            try:
+                frame = frame.loc[frame.index >= pd.Timestamp(start_date)]
+            except Exception:
+                pass
+        _count = kwargs.get("count")
+        if _count and not frame.empty:
+            frame = frame.tail(int(_count))
+        return frame
 
 
 @FactorRegistry.register("net_asset_per_share", aliases=["每股净资产_pershare"])

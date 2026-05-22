@@ -324,4 +324,6 @@ class TestCrossSymbolLeak:
         assert np.all(shifted[mb][1:] == 200.0)
         # 关键: B 的第一条不应该是 A 的最后一条
         first_b_idx = np.where(mb)[0][0]
-        assert not np.isnan(shifted[first_b_idx]) or shifted[first_b_idx] != 100.0
+        assert np.isnan(shifted[first_b_idx]), (
+            f"Expected NaN for first B entry (no cross-symbol leak), got {shifted[first_b_idx]}"
+        )

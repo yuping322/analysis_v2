@@ -229,9 +229,10 @@ class SuperQuickRatioFactor(FactorBase):
         cash = ctx.fin("cash_equivalents")
         tfa = ctx.fin("trading_financial_assets")
         cl = ctx.fin("current_liabilities")
-        numerator = np.nan_to_num(cash, nan=0.0)
-        if tfa is not None:
-            numerator = numerator + np.nan_to_num(tfa, nan=0.0)
+        numerator = cash.copy()
+        has_tfa = not np.all(np.isnan(tfa))
+        if has_tfa:
+            numerator = np.where(np.isnan(numerator), 0.0, numerator) + np.where(np.isnan(tfa), 0.0, tfa)
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(cl != 0, numerator / cl, np.nan)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
@@ -1160,17 +1161,13 @@ class RoicTTMFactor(FactorBase):
             include_valuation=True,
             **kwargs,
         )
-        op = ctx.fin("operating_profit")
+        op_ttm = ctx.fin_ttm("operating_profit")
         tl = ctx.fin("total_liabilities")
         cash = ctx.fin("cash_equivalents")
         te = ctx.fin("total_equity")
-        gl = ctx.gl
-        ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        report_months = ctx._report_months
-        decum_op = _decumulate_quarterly(op, gl, ng, report_months, np.nan)
         net_debt = tl - cash
         invested_capital = net_debt + te
-        numerator = decum_op * 0.75
+        numerator = op_ttm * 0.75
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(
                 np.abs(invested_capital) > 1e-12, numerator / invested_capital, np.nan

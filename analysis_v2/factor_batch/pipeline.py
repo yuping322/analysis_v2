@@ -28,7 +28,11 @@ import pandas as pd
 
 from . import config as _cfg
 from .config import classify_factors
-from .data_normalize import normalize_factors_cross_sectional, normalize_output, resolve_trading_dates
+from .data_normalize import (
+    normalize_factors_cross_sectional,
+    normalize_output,
+    resolve_trading_dates,
+)
 from .types import BatchConfig, BatchResult
 
 
@@ -92,7 +96,7 @@ def _preload_cache(cache: _PhaseResultCache, dates: list[str], output_dir: str) 
                 if fname == "factors.parquet":
                     category = "factors"
                 elif fname.startswith("factors_") and fname.endswith(".parquet"):
-                    category = fname[len("factors_"):-len(".parquet")]
+                    category = fname[len("factors_") : -len(".parquet")]
                 else:
                     continue
                 df = pd.read_parquet(parquet_file)
@@ -393,7 +397,13 @@ def _compute_all_factors(ctx: _PipelineCtx, result: BatchResult) -> None:
 def _write_output(ctx: _PipelineCtx, result: BatchResult) -> None:
     """Stage 3: 归一化、去重别名、写盘、NaN 检测。"""
     t4 = time.time()
-    _phase4_normalize_write(ctx.config, ctx.dates, result, ctx.output_dir, cache=ctx.cache)
+    _phase4_normalize_write(
+        ctx.config,
+        ctx.dates,
+        result,
+        ctx.output_dir,
+        cache=ctx.cache,
+    )
     phase4_elapsed = time.time() - t4
     result.phase_timings["stage3_write"] = phase4_elapsed
     logger.info("Stage 3 done: %.1fs", phase4_elapsed)
@@ -836,7 +846,15 @@ def _write_multi_date_slices(
         if merged.empty:
             return date, "ok", None
 
-        _write_factors(merged, date, fg_name, config.force, result, output_dir, cache=cache)
+        _write_factors(
+            merged,
+            date,
+            fg_name,
+            config.force,
+            result,
+            output_dir,
+            cache=cache,
+        )
         return date, "ok", None
 
     _write_timeout = 120
@@ -978,7 +996,7 @@ def _extract_date_from_panels(
             row = panel.loc[idx_str == date_str]
         else:
             row = panel.iloc[-1:]
-        long_df = row.stack(future_stack=True).reset_index()
+        long_df = row.stack(dropna=False).reset_index()
         long_df.columns = ["date", "symbol", factor_name]
         long_df["date"] = date_str
         long_df = long_df[long_df["symbol"].isin(symbols)]
@@ -1058,7 +1076,15 @@ def _phase_raw(
 
             result.factors_raw += len(raw_df.columns) - 2
             t = time.time()
-            _write_factors(raw_df, date, "raw", force=False, result=None, output_dir=output_dir, cache=cache)
+            _write_factors(
+                raw_df,
+                date,
+                "raw",
+                force=False,
+                result=None,
+                output_dir=output_dir,
+                cache=cache,
+            )
             s2raw_write += time.time() - t
     finally:
         if restore:
@@ -1099,7 +1125,9 @@ def _phase4_normalize_write(
             import glob
 
             if not os.path.isdir(date_dir):
-                logger.info("Phase 4: %s skipped (no dir) [%d/%d]", date, i + 1, len(dates))
+                logger.info(
+                    "Phase 4: %s skipped (no dir) [%d/%d]", date, i + 1, len(dates)
+                )
                 continue
             entries = [
                 (p, pd.read_parquet(p))
@@ -1116,7 +1144,9 @@ def _phase4_normalize_write(
                 # 构造写入路径
                 if cache is not None:
                     file_name = (
-                        f"factors_{path_or_category}.parquet" if path_or_category != "factors" else "factors.parquet"
+                        f"factors_{path_or_category}.parquet"
+                        if path_or_category != "factors"
+                        else "factors.parquet"
                     )
                     parquet_file = os.path.join(date_dir, file_name)
                 else:
@@ -1149,7 +1179,8 @@ def _phase4_normalize_write(
                 # 横截面归一化（跳过 raw_* 列、常数列、哑变量）
                 if config.normalize_method != "none":
                     normalized = normalize_factors_cross_sectional(
-                        normalized, method=config.normalize_method,
+                        normalized,
+                        method=config.normalize_method,
                     )
                 s3_normalize += time.time() - t
 
@@ -1179,7 +1210,9 @@ def _phase4_normalize_write(
                 file_count += 1
             except Exception as e:
                 logger.warning(
-                    "Phase 4: %s normalize failed: %s", date, e,
+                    "Phase 4: %s normalize failed: %s",
+                    date,
+                    e,
                 )
         logger.info(
             "Phase 4: %s done (%d files, %.1fs) [%d/%d]",
@@ -1251,7 +1284,9 @@ def _phase_cross_sectional(
 
             if not _os.path.isdir(date_dir):
                 continue
-            for parquet_file in sorted(_glob.glob(_os.path.join(date_dir, "*.parquet"))):
+            for parquet_file in sorted(
+                _glob.glob(_os.path.join(date_dir, "*.parquet"))
+            ):
                 try:
                     part = pd.read_parquet(parquet_file)
                     if not part.empty:
@@ -1428,7 +1463,9 @@ def _apply_postprocess(
 
             date_dir = os.path.join(output_dir, date[:4], date)
             if not os.path.isdir(date_dir):
-                logger.info("Phase 5: %s skipped (no dir) [%d/%d]", date, i + 1, len(dates))
+                logger.info(
+                    "Phase 5: %s skipped (no dir) [%d/%d]", date, i + 1, len(dates)
+                )
                 continue
             for parquet_file in _glob.glob(os.path.join(date_dir, "*.parquet")):
                 try:
@@ -1454,7 +1491,10 @@ def _apply_postprocess(
                     file_count += 1
                 except Exception as e:
                     logger.warning(
-                        "Phase 5: %s postprocess failed for %s: %s", date, parquet_file, e
+                        "Phase 5: %s postprocess failed for %s: %s",
+                        date,
+                        parquet_file,
+                        e,
                     )
         logger.info(
             "Phase 5: %s done (%d files, %.1fs) [%d/%d]",
@@ -1714,7 +1754,9 @@ def _write_factors_incremental(
             logger.warning(
                 "REJECTED %s: new data has %d symbols vs existing %d. "
                 "Use --force to override.",
-                file_path, len(new_symbols), len(existing_symbols),
+                file_path,
+                len(new_symbols),
+                len(existing_symbols),
             )
             if result:
                 result.dates_skipped += 1
@@ -1723,7 +1765,9 @@ def _write_factors_incremental(
             logger.warning(
                 "REJECTED %s: new data has %d rows vs existing %d. "
                 "Use --force to override.",
-                file_path, len(df_new), len(existing_df),
+                file_path,
+                len(df_new),
+                len(existing_df),
             )
             if result:
                 result.dates_skipped += 1
@@ -1830,7 +1874,9 @@ def _write_factors(
             logger.warning(
                 "REJECTED %s: new data has %d symbols vs existing %d. "
                 "Use --force to override.",
-                file_path, len(new_symbols), len(existing_symbols),
+                file_path,
+                len(new_symbols),
+                len(existing_symbols),
             )
             if result:
                 result.dates_skipped += 1
@@ -1841,7 +1887,9 @@ def _write_factors(
             logger.warning(
                 "REJECTED %s: new data has %d rows vs existing %d. "
                 "Use --force to override.",
-                file_path, len(df_new), len(existing_df),
+                file_path,
+                len(df_new),
+                len(existing_df),
             )
             if result:
                 result.dates_skipped += 1

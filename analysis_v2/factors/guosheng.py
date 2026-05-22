@@ -1415,6 +1415,60 @@ class _CorrCloseTurnoverFactor(FactorBase):
                     result.iloc[i] = corr
         return _apply_filter(result, end_date, **kwargs)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+
+        daily = ctx.daily
+        if daily.empty:
+            return pd.DataFrame()
+
+        close = daily["close"].to_numpy(dtype=float)
+
+        if "turnover_rate" in daily.columns:
+            turnover = daily["turnover_rate"].to_numpy(dtype=float)
+        elif "amount" in daily.columns and "volume" in daily.columns:
+            turnover = safe_divide(
+                daily["amount"].to_numpy(dtype=float),
+                daily["volume"].to_numpy(dtype=float),
+                fill_value=0.0,
+            )
+        else:
+            return pd.DataFrame()
+
+        df = pd.DataFrame({
+            "symbol": daily["symbol"],
+            "date": pd.to_datetime(daily["date"]),
+            "close": close,
+            "turnover": turnover,
+        })
+
+        def _rolling_corr(group: pd.DataFrame) -> pd.Series:
+            return group["close"].rolling(window=_WINDOW_REVERSAL).corr(
+                group["turnover"]
+            )
+
+        df["corr"] = df.groupby("symbol", group_keys=False).apply(_rolling_corr)
+        result_vec = df["corr"].to_numpy()
+
+        return vec_to_wide(result_vec, ctx, symbols, start_date, self.name, **kwargs)
+
 
 # ─────────────────────────────────────────────────────────────────
 # ── P3: 质量新增 9 个
@@ -1848,6 +1902,31 @@ def _compute_ff_factors(
     return stock_rets, bench_ret, smb, hml
 
 
+def _run_single_ff_ols(
+    sym: str,
+    ret: np.ndarray,
+    x: np.ndarray,
+    mode: str,
+) -> tuple[str, float | None]:
+    """Run a single FF regression (intended to be called from a worker thread)."""
+    import statsmodels.api as sm  # noqa: PLC0415
+    from statsmodels import regression  # noqa: PLC0415
+
+    x = sm.add_constant(x)
+    try:
+        model = regression.linear_model.OLS(ret, x).fit()
+        if mode == "ivol":
+            residual = ret - x @ model.params
+            ivol = float(np.std(residual, ddof=1))
+            return sym, ivol if not np.isnan(ivol) else None
+        # ivr
+        ivr = 1 - float(model.rsquared)
+        return sym, ivr if not np.isnan(ivr) else None
+    except Exception:
+        logger.debug("FF regression failed for %s", sym)
+        return sym, None
+
+
 def _run_ff_regression(
     stock_rets: dict[str, np.ndarray],
     bench_ret: np.ndarray,
@@ -1861,34 +1940,33 @@ def _run_ff_regression(
     Args:
         mode: "ivol" 返回残差 std，"ivr" 返回 1 - R²
     """
-    import statsmodels.api as sm  # noqa: PLC0415
-    from statsmodels import regression  # noqa: PLC0415
+    from concurrent.futures import ThreadPoolExecutor  # noqa: PLC0415
 
     results: dict[str, float] = {}
 
-    for i, sym in enumerate(list(stock_rets.keys())):
-        ret = stock_rets[sym]
-        if len(ret) != len(bench_ret) or len(bench_ret) == 0:
-            continue
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        futures = []
+        for i, sym in enumerate(list(stock_rets.keys())):
+            ret = stock_rets[sym]
+            if len(ret) != len(bench_ret) or len(bench_ret) == 0:
+                continue
+            smb_i = smb[i] * bench_ret
+            hml_i = hml[i] * bench_ret
+            x = np.column_stack([bench_ret, smb_i, hml_i])
+            futures.append(
+                executor.submit(
+                    _run_single_ff_ols,
+                    sym,
+                    ret,
+                    x,
+                    mode,
+                )
+            )
 
-        smb_i = smb[i] * bench_ret
-        hml_i = hml[i] * bench_ret
-        x = np.column_stack([bench_ret, smb_i, hml_i])
-        x = sm.add_constant(x)
-        try:
-            model = regression.linear_model.OLS(ret, x).fit()
-            if mode == "ivol":
-                residual = ret - x @ model.params
-                ivol = float(np.std(residual, ddof=1))
-                if not np.isnan(ivol):
-                    results[sym] = ivol
-            else:  # ivr
-                ivr = 1 - float(model.rsquared)
-                if not np.isnan(ivr):
-                    results[sym] = ivr
-        except Exception:  # noqa: BLE001
-            logger.debug("FF regression failed for %s", sym)
-            continue
+        for fut in futures:
+            sym, val = fut.result()
+            if val is not None:
+                results[sym] = val
 
     return results
 

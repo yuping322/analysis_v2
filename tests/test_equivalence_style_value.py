@@ -1,8 +1,8 @@
 """Equivalence tests for style_value factors: compute() vs compute_batch()."""
 from __future__ import annotations
 
+import os
 import re
-
 import numpy as np
 import pytest
 
@@ -72,7 +72,9 @@ def _test_factor_equivalence(factor_name: str):
             pytest.fail(msg)
 
 
-_content = open("analysis_v2/factors/style_value.py").read()
+_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+with open(os.path.join(_root, "analysis_v2/factors/style_value.py")) as f:
+    _content = f.read()
 _factor_names = re.findall(
     r'@FactorRegistry\.register\((?:[^"]*?)"([^"]+)"', _content, re.DOTALL
 )

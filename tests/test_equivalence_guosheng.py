@@ -1,6 +1,7 @@
 """Equivalence tests for guosheng factors: compute() vs compute_batch()."""
 from __future__ import annotations
 
+import os
 import re
 import numpy as np
 import pytest
@@ -14,8 +15,9 @@ SYMBOLS = ["000001.SZ", "600000.SH"]
 END_DATE = "2026-05-15"
 
 
+_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _factor_names = []
-with open("analysis_v2/factors/guosheng.py") as fh:
+with open(os.path.join(_root, "analysis_v2/factors/guosheng.py")) as fh:
     for line in fh:
         m = re.search(r'@FactorRegistry\.register\("([^"]+)"', line)
         if m:

@@ -1,6 +1,7 @@
 """Equivalence tests for financials factors (batch 2/4): compute() vs compute_batch()."""
 from __future__ import annotations
 
+import os
 import re
 import numpy as np
 import pytest
@@ -14,8 +15,8 @@ SYMBOLS = ["000001.SZ", "600000.SH"]
 END_DATE = "2026-05-15"
 
 
-_extracted = []
-with open("analysis_v2/factors/financials.py") as fh:
+_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+with open(os.path.join(_root, "analysis_v2/factors/financials.py")) as fh:
     text = fh.read()
 _extracted = re.findall(r'@FactorRegistry\.register\s*\(\s*"([^"]+)"', text)
 _factor_names = _extracted[28:56]

@@ -806,25 +806,36 @@ class MLEVFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
-
-        ctx = get_or_create_ctx(
-            _ctx,
-            symbols,
-            end_date,
-            start_date,
-            self.data_source,
-            self.min_history,
-            include_financial=True,
-            include_valuation=True,
-            **kwargs,
-        )
-        ncl = ctx.fin("non_current_liabilities")
-        market_cap = ctx.val("market_cap")
-        with np.errstate(divide="ignore", invalid="ignore"):
-            denominator = ncl + market_cap
-            result = np.where(denominator != 0, ncl / denominator, np.nan)
-        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+        results = {}
+        for sym in symbols:
+            results[sym] = self.compute(sym, end_date=end_date, **kwargs)
+        series_list = []
+        for symbol, series in results.items():
+            if isinstance(series, pd.Series) and not series.empty:
+                s = series.rename(symbol)
+                dups = s.index.duplicated(keep="last")
+                if dups.any():
+                    s = s[~dups]
+                series_list.append(s)
+        if not series_list:
+            return pd.DataFrame()
+        frame = pd.concat(series_list, axis=1, sort=False)
+        dup_idx = frame.index.duplicated(keep="last")
+        if dup_idx.any():
+            frame = frame.loc[~dup_idx]
+        try:
+            frame = frame.sort_index()
+        except TypeError:
+            pass
+        if start_date:
+            try:
+                frame = frame.loc[frame.index >= pd.Timestamp(start_date)]
+            except Exception:
+                pass
+        _count = kwargs.get("count")
+        if _count and not frame.empty:
+            frame = frame.tail(int(_count))
+        return frame
 
 
 @FactorRegistry.register("OperatingCycle")
@@ -1366,6 +1377,7 @@ class AccountsPayableTurnoverRateFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
+        from analysis_v2.factor_batch._group_rolling import rolling_mean  # noqa: PLC0415
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(
@@ -1383,7 +1395,7 @@ class AccountsPayableTurnoverRateFactor(FactorBase):
         npay = np.nan_to_num(ctx.fin("notes_payable"), nan=0.0)
         prep = np.nan_to_num(ctx.fin("prepayments"), nan=0.0)
         total_ap = ap + npay + prep
-        avg_ap = total_ap / 4.0
+        avg_ap = rolling_mean(total_ap, ctx.gl, window=4, min_periods=4).to_numpy(dtype=float)
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(np.abs(avg_ap) > 1e-12, cost_ttm / avg_ap, np.nan)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
@@ -1675,23 +1687,36 @@ class CashToCurrentLiabilityFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
-
-        ctx = get_or_create_ctx(
-            _ctx,
-            symbols,
-            end_date,
-            start_date,
-            self.data_source,
-            self.min_history,
-            include_financial=True,
-            **kwargs,
-        )
-        cash_eq = ctx.fin("cash_equivalents")
-        avg_cl = ctx.fin_ttm("current_liabilities") / 4.0
-        with np.errstate(divide="ignore", invalid="ignore"):
-            result = np.where(np.abs(avg_cl) > 1e-12, cash_eq / avg_cl, np.nan)
-        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+        results = {}
+        for sym in symbols:
+            results[sym] = self.compute(sym, end_date=end_date, **kwargs)
+        series_list = []
+        for symbol, series in results.items():
+            if isinstance(series, pd.Series) and not series.empty:
+                s = series.rename(symbol)
+                dups = s.index.duplicated(keep="last")
+                if dups.any():
+                    s = s[~dups]
+                series_list.append(s)
+        if not series_list:
+            return pd.DataFrame()
+        frame = pd.concat(series_list, axis=1, sort=False)
+        dup_idx = frame.index.duplicated(keep="last")
+        if dup_idx.any():
+            frame = frame.loc[~dup_idx]
+        try:
+            frame = frame.sort_index()
+        except TypeError:
+            pass
+        if start_date:
+            try:
+                frame = frame.loc[frame.index >= pd.Timestamp(start_date)]
+            except Exception:
+                pass
+        _count = kwargs.get("count")
+        if _count and not frame.empty:
+            frame = frame.tail(int(_count))
+        return frame
 
 
 @FactorRegistry.register(

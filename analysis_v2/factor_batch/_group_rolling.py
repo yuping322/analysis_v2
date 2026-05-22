@@ -583,6 +583,43 @@ if _NUMBA_AVAILABLE:
             g_start = g_end
         return result
 
+    @njit(cache=True)
+    def _rolling_quantile(values, gids, ng, w, q):
+        """Per-group rolling quantile (linear interpolation, matches numpy)."""
+        n = len(values)
+        result = np.full(n, np.nan)
+        g_start = 0
+        for g in range(ng):
+            g_end = n if g == ng - 1 else g_start + 1
+            while g_end < n and gids[g_end] == g:
+                g_end += 1
+            buf = np.empty(w)
+            for i in range(g_start, g_end):
+                k = i - g_start + 1
+                roll_len = min(k, w)
+                left = i - roll_len + 1
+                cnt = 0
+                for j in range(left, i + 1):
+                    if not np.isnan(values[j]):
+                        buf[cnt] = values[j]
+                        cnt += 1
+                if cnt > 0:
+                    for jj in range(cnt - 1):
+                        for kk in range(jj + 1, cnt):
+                            if buf[jj] > buf[kk]:
+                                tmp = buf[jj]
+                                buf[jj] = buf[kk]
+                                buf[kk] = tmp
+                    pos = q * (cnt - 1)
+                    idx = int(pos)
+                    frac = pos - idx
+                    if idx + 1 < cnt:
+                        result[i] = buf[idx] + frac * (buf[idx + 1] - buf[idx])
+                    else:
+                        result[i] = buf[idx]
+            g_start = g_end
+        return result
+
     # ── 5 个新增 numba 内核 (2026-05) ──
 
     @njit(cache=True)
@@ -953,6 +990,14 @@ if _NUMBA_AVAILABLE:
             index=values.index if isinstance(values, pd.Series) else None,
         )
 
+    def rolling_quantile(values, group_labels, window, q, min_periods=1) -> pd.Series:
+        v = _to_float64(values)
+        g, ng = _get_group_ids(group_labels)
+        return pd.Series(
+            _rolling_quantile(v, g, ng, window, q),
+            index=values.index if isinstance(values, pd.Series) else None,
+        )
+
     def rolling_corr(a, b, group_labels, window, min_periods=1) -> pd.Series:
         arr_a = _to_float64(a)
         arr_b = _to_float64(b)
@@ -1207,6 +1252,14 @@ else:
         df = pd.DataFrame({"_v": v, "_g": g})
         return df.groupby("_g")["_v"].transform(
             lambda x: x.rolling(window, min_periods=min_periods).median()
+        )
+
+    def rolling_quantile(values, group_labels, window, q, min_periods=1) -> pd.Series:
+        v = np.asarray(values, dtype=float)
+        g = np.asarray(group_labels)
+        df = pd.DataFrame({"_v": v, "_g": g})
+        return df.groupby("_g")["_v"].transform(
+            lambda x: x.rolling(window, min_periods=min_periods).quantile(q)
         )
 
     def rolling_corr(a, b, group_labels, window, min_periods=1) -> pd.Series:

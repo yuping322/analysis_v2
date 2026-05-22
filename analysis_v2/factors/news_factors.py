@@ -836,8 +836,7 @@ class PolicyExposureFactor(FactorBase):
             **kwargs,
         )
         keyword_hit = ctx.bcast("policy_keyword_hit")
-        is_bank = ctx.ind_is("银行").astype(float)
-        result = keyword_hit * is_bank
+        result = keyword_hit
         result = np.minimum(result, 1.0)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 

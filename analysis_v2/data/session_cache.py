@@ -168,6 +168,8 @@ class SessionDataSource:
         self._industry: dict[str, dict] = {}
         self._trading_calendar: pd.DatetimeIndex | None = None
         self._ttm_cache: dict[str, dict[str, pd.DataFrame]] = {}
+        self._full_table_cache: dict[str, pd.DataFrame] = {}
+        self._misc_cache: dict[str, dict] = {}
         self._cache_stats: defaultdict[str, defaultdict[str, int]] = defaultdict(
             lambda: defaultdict(int)
         )
@@ -870,28 +872,26 @@ class SessionDataSource:
                 uncached, lookback_start, self._end_date, None
             )
 
-        if df.empty:
-            return
+            if not df.empty:
+                if "ts_code" in df.columns and "symbol" not in df.columns:
+                    df = df.rename(columns={"ts_code": "symbol"})
+                if "adjust" in df.columns:
+                    df["adjust"] = df["adjust"].apply(
+                        lambda x: x if x in ("qfq", "hfq", "none") else "qfq"
+                    )
+                df = df.drop_duplicates(subset=["symbol", "date", "adjust"], keep="last")
 
-        if "ts_code" in df.columns and "symbol" not in df.columns:
-            df = df.rename(columns={"ts_code": "symbol"})
-        if "adjust" in df.columns:
-            df["adjust"] = df["adjust"].apply(
-                lambda x: x if x in ("qfq", "hfq", "none") else "qfq"
-            )
-        df = df.drop_duplicates(subset=["symbol", "date", "adjust"], keep="last")
-
-        for sym, group in df.groupby("symbol", sort=False):
-            sym_key = str(sym).lower()
-            self._daily.setdefault(sym_key, {})
-            for adj_type, adj_group in group.groupby("adjust"):
-                sub_df = adj_group.reset_index(drop=True)
-                sub_df = sub_df.drop(columns=["adjust"], errors="ignore")
-                sub_df.index = pd.to_datetime(sub_df["date"], format="mixed")
-                sub_df.index.name = None
-                self._daily[sym_key][str(adj_type).lower()] = sub_df
-            if not self._daily[sym_key]:
-                self._daily[sym_key]["qfq"] = pd.DataFrame()
+                for sym, group in df.groupby("symbol", sort=False):
+                    sym_key = str(sym).lower()
+                    self._daily.setdefault(sym_key, {})
+                    for adj_type, adj_group in group.groupby("adjust"):
+                        sub_df = adj_group.reset_index(drop=True)
+                        sub_df = sub_df.drop(columns=["adjust"], errors="ignore")
+                        sub_df.index = pd.to_datetime(sub_df["date"], format="mixed")
+                        sub_df.index.name = None
+                        self._daily[sym_key][str(adj_type).lower()] = sub_df
+                    if not self._daily[sym_key]:
+                        self._daily[sym_key]["qfq"] = pd.DataFrame()
 
     def _reload_valuation_for_symbol(self, symbol):
         """Lazy-load stock_valuation via DuckDB, populate _valuation.
@@ -936,14 +936,14 @@ class SessionDataSource:
                 logger.error("Lazy-load valuation batch failed: %s", e)
                 return
 
-        if df is not None and not df.empty:
-            processed = df.drop_duplicates(subset=["symbol", "date"], keep="last")
-            processed = processed.reset_index(drop=True)
-            processed.index = pd.to_datetime(processed["date"])
-            processed.index.name = None
-            for sym_key, group in processed.groupby("symbol", sort=False):
-                sk = str(sym_key).lower()
-                self._valuation[sk] = group.copy()
+            if df is not None and not df.empty:
+                processed = df.drop_duplicates(subset=["symbol", "date"], keep="last")
+                processed = processed.reset_index(drop=True)
+                processed.index = pd.to_datetime(processed["date"])
+                processed.index.name = None
+                for sym_key, group in processed.groupby("symbol", sort=False):
+                    sk = str(sym_key).lower()
+                    self._valuation[sk] = group.copy()
 
     def _reload_index_daily(self, symbol):
         """Lazy-load index_daily for a single index via DuckDB, populate _index_daily."""
@@ -1209,6 +1209,44 @@ class SessionDataSource:
         if columns:
             cols = [c for c in columns if c in df.columns]
             return df[cols]
+        return df
+
+    def _get_from_raw_cache(self, table_name, symbol, start_date=None, end_date=None):
+        sym_str = str(symbol).lower()
+        cache_dict = self._raw_cache.get(table_name, {})
+        cached = cache_dict.get(sym_str)
+        if cached is None and "." in sym_str:
+            cached = cache_dict.get(sym_str.split(".")[0])
+        if cached is not None:
+            return _slice_by_date(cached, start_date, end_date)
+        result = self._batch_load_table_on_miss(
+            table_name, symbol, start_date, end_date
+        )
+        if result is not None:
+            return result
+        return pd.DataFrame()
+
+    def _get_full_table_from_cache(self, table_name, start_date=None, end_date=None):
+        cached = self._full_table_cache.get(table_name)
+        if cached is not None:
+            return _slice_by_date(cached, start_date, end_date)
+        cache_dict = self._raw_cache.get(table_name, {})
+        if cache_dict:
+            frames = []
+            for sym_str, df in cache_dict.items():
+                if df is not None and not df.empty and not sym_str.startswith("_"):
+                    clean = df.copy()
+                    clean["symbol"] = sym_str
+                    frames.append(clean)
+            if frames:
+                result = pd.concat(frames)
+                self._full_table_cache[table_name] = result
+                return _slice_by_date(result, start_date, end_date)
+        df = self._ds.get_restricted_release(
+            symbol=None, start_date=start_date, end_date=end_date
+        )
+        if df is not None and not df.empty:
+            self._full_table_cache[table_name] = df
         return df
 
     def _batch_load_financial_table(self, raw_table, symbol_key):

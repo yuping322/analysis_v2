@@ -335,7 +335,7 @@ class IndexIndustryMixin(ABC):
                 - open: 今开
                 - high: 最高
                 - low: 最低
-                - pre_close: 昨收
+                - prev_close: 昨收
                 - volume: 成交量
                 - amount: 成交额
         """
@@ -1467,7 +1467,7 @@ class AbstractDataSource(
                 - open: 今开
                 - high: 最高
                 - low: 最低
-                - pre_close: 昨收
+                - prev_close: 昨收
                 - volume: 成交量
                 - amount: 成交额
         """

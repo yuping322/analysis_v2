@@ -57,6 +57,8 @@ def _should_skip_factor(name: str, count: int) -> str | None:
         return "insufficient_data"
     if name.startswith(QLIB_FACTOR_PREFIX):
         return "qlib_slow"
+    if name.startswith(CHAMPION_FACTOR_PREFIX):
+        return "champion"
     return None
 
 
@@ -253,6 +255,8 @@ def main():
                 skipped["insufficient_data"] += 1
             elif skip_reason == "qlib_slow":
                 skipped["qlib_slow"] += 1
+            elif skip_reason == "champion":
+                skipped["champion"] += 1
             results.append(
                 {"name": name, "is_vec": is_vec, "error": f"skipped_{skip_reason}"}
             )

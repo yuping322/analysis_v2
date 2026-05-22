@@ -2009,7 +2009,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 "名称": "name",
                 "最新价": "close",
                 "涨跌幅": "change_pct",
-                "连板数": "limit_count",
+                "连板数": "limit_times",
                 "封板资金": "limit_amount",
                 "首次封板时间": "first_limit_time",
                 "最后封板时间": "last_limit_time",
@@ -2161,7 +2161,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 "名称": "name",
                 "最新价": "close",
                 "涨跌幅": "change_pct",
-                "连板数": "limit_count",
+                "连板数": "limit_times",
                 "封板资金": "limit_amount",
                 "首次封板时间": "first_limit_time",
                 "最后封板时间": "last_limit_time",
@@ -2173,7 +2173,7 @@ class EastMoneyDataSource(AbstractDataSource):
                 result = result.set_index("date")
                 result.index = pd.DatetimeIndex(result.index)
             result = self._to_numeric_cols(
-                result, ["close", "change_pct", "limit_count", "limit_amount"]
+                result, ["close", "change_pct", "limit_times", "limit_amount"]
             )
             return result.sort_index()
         except Exception as e:

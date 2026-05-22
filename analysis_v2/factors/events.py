@@ -170,13 +170,14 @@ class DividendYieldTrailingFactor(FactorBase):
         cash_div = ctx.evt("events_dividend_cash_dividend")
         market_cap = ctx.val("market_cap")
 
+        from analysis_v2.factor_batch._group_rolling import rolling_sum  # noqa: PLC0415
+
         cash_div_filled = np.where(np.isnan(cash_div), 0.0, cash_div)
 
         window = 252
-        n = len(cash_div_filled)
-        trailing = np.full(n, np.nan, dtype=float)
-        for i in range(window - 1, n):
-            trailing[i] = np.sum(cash_div_filled[i - window + 1 : i + 1])
+        trailing = rolling_sum(
+            cash_div_filled, ctx.gl, window=window, min_periods=window
+        ).to_numpy(dtype=float)
 
         result = np.where(market_cap > 0, trailing / market_cap, np.nan)
 
@@ -410,13 +411,14 @@ class RepurchaseIntensityFactor(FactorBase):
         repurchase_amt = ctx.evt("events_repurchase_repurchase_amount")
         circ_cap = ctx.val("circulating_market_cap")
 
+        from analysis_v2.factor_batch._group_rolling import rolling_sum  # noqa: PLC0415
+
         repurchase_filled = np.where(np.isnan(repurchase_amt), 0.0, repurchase_amt)
 
         window = 252
-        n = len(repurchase_filled)
-        trailing = np.full(n, np.nan, dtype=float)
-        for i in range(window - 1, n):
-            trailing[i] = np.sum(repurchase_filled[i - window + 1 : i + 1])
+        trailing = rolling_sum(
+            repurchase_filled, ctx.gl, window=window, min_periods=window
+        ).to_numpy(dtype=float)
 
         result = np.where(circ_cap > 0, trailing / circ_cap, np.nan)
 
