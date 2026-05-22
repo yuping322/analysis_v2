@@ -123,8 +123,6 @@ def _read_existing_df(
         df = cache.get(date, category)
         if df is not None:
             return df
-    if os.path.exists(file_path):
-        return pd.read_parquet(file_path)
     return None
 
 
@@ -429,6 +427,14 @@ def _run_impl(
     cache = _PhaseResultCache(ctx.output_dir)
     _preload_cache(cache, ctx.dates, ctx.output_dir)
     ctx.cache = cache
+
+    # 预加载 AI-Gen 因子 CSV 数据到内存缓存
+    try:
+        from ..factors.ai_gen_factors import AiGenFactor
+
+        AiGenFactor.preload_dates(ctx.dates)
+    except Exception:
+        pass
 
     try:
         _compute_all_factors(ctx, result)
@@ -1256,8 +1262,6 @@ def _phase_cross_sectional(
         logger.info("Phase cross: no CrossSectionalFactor registered")
         return
 
-    import os as _os
-
     from ..data.abstract_data_source import DataSourceContext
 
     data_source = DataSourceContext.get_data_source()
@@ -1270,8 +1274,6 @@ def _phase_cross_sectional(
     s2cross_write = 0.0
 
     for date in dates:
-        year = date[:4]
-        date_dir = _os.path.join(output_dir, year, date)
 
         t = time.time()
         df_parts = []
@@ -1280,19 +1282,10 @@ def _phase_cross_sectional(
                 if not df.empty:
                     df_parts.append(df)
         else:
-            import glob as _glob
-
-            if not _os.path.isdir(date_dir):
-                continue
-            for parquet_file in sorted(
-                _glob.glob(_os.path.join(date_dir, "*.parquet"))
-            ):
-                try:
-                    part = pd.read_parquet(parquet_file)
-                    if not part.empty:
-                        df_parts.append(part)
-                except Exception:
-                    continue
+            logger.debug(
+                "[%s] No cache for cross-sectional, skipping date", date
+            )
+            continue
         s2cross_read += time.time() - t
 
         if not df_parts:
@@ -1365,27 +1358,6 @@ def _phase_cross_sectional(
                 cache.put(date, "cross_sectional", merged)
             else:
                 cache.put(date, "cross_sectional", df_new)
-        else:
-            file_path = _os.path.join(date_dir, "factors_cross_sectional.parquet")
-            _os.makedirs(date_dir, exist_ok=True)
-            if _os.path.exists(file_path):
-                try:
-                    existing = pd.read_parquet(file_path)
-                    existing["date"] = existing["date"].astype(str)
-                    df_new["date"] = df_new["date"].astype(str)
-                    merged = existing.merge(
-                        df_new, on=["date", "symbol"], how="outer", suffixes=("", "_cs")
-                    )
-                    for col_name in new_columns:
-                        cs_col = col_name + "_cs"
-                        if cs_col in merged.columns:
-                            merged[col_name] = merged[cs_col].fillna(merged[col_name])
-                            merged = merged.drop(columns=[cs_col])
-                    merged.to_parquet(file_path, index=False)
-                except Exception:
-                    df_new.to_parquet(file_path, index=False)
-            else:
-                df_new.to_parquet(file_path, index=False)
         s2cross_write += time.time() - t
 
         transformed_count += len(new_columns)

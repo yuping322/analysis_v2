@@ -323,39 +323,46 @@ class MomentumFactor(FactorBase):
         end_date: str | None = None,
         serial: bool = False,
         start_date: str | None = None,
-        _ctx=None,
+        _ctx: object | None = None,
+        window: int = 504,
+        lag: int = 21,
+        halflife: int = 126,
         **kwargs,
     ) -> pd.DataFrame:
-        results = {}
-        for sym in symbols:
-            results[sym] = self.compute(sym, end_date=end_date, **kwargs)
-        series_list = []
-        for symbol, series in results.items():
-            if isinstance(series, pd.Series) and not series.empty:
-                s = series.rename(symbol)
-                dups = s.index.duplicated(keep="last")
-                if dups.any():
-                    s = s[~dups]
-                series_list.append(s)
-        if not series_list:
-            return pd.DataFrame()
-        frame = pd.concat(series_list, axis=1, sort=False)
-        dup_idx = frame.index.duplicated(keep="last")
-        if dup_idx.any():
-            frame = frame.loc[~dup_idx]
-        try:
-            frame = frame.sort_index()
-        except TypeError:
-            pass
-        if start_date:
-            try:
-                frame = frame.loc[frame.index >= pd.Timestamp(start_date)]
-            except Exception:
-                pass
-        _count = kwargs.get("count")
-        if _count and not frame.empty:
-            frame = frame.tail(int(_count))
-        return frame
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+        from analysis_v2.factor_batch._group_rolling import shift as _rshift
+
+        _provided = {}
+        if start_date is None and kwargs.get("count") is None:
+            from analysis_v2.core.config import WARMUP_MARGIN
+
+            _provided["count"] = window + lag + 30 - WARMUP_MARGIN
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs, **_provided,
+        )
+        if _provided:
+            ctx.count = None
+        prev_close = _rshift(ctx.close, ctx.gl, 1).to_numpy(dtype=float)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            ratio = np.where(prev_close > 1e-12, ctx.close / prev_close, np.nan)
+        ratio = np.where(np.isfinite(ratio), ratio, np.nan)
+        log_ret = np.log(ratio)
+        lagged = _rshift(log_ret, ctx.gl, lag).to_numpy(dtype=float)
+        _halflife = kwargs.get("halflife", 126)
+        df = pd.DataFrame({"_v": lagged, "_g": np.asarray(ctx.gl)})
+        momentum = df.groupby("_g")["_v"].transform(
+            lambda x: x.ewm(halflife=_halflife, adjust=True).mean()
+        ).to_numpy(dtype=float)
+        return vec_to_wide(
+            momentum, ctx, symbols, start_date, self.name,
+            window=window, lag=lag, halflife=halflife, **kwargs,
+        )
 
 
 # =====================================================================
@@ -582,17 +589,37 @@ class CumulativeRangeFactor(FactorBase):
         end_date: str | None = None,
         serial: bool = False,
         start_date: str | None = None,
-        _ctx=None,
+        _ctx: object | None = None,
+        window: int = 252,
         **kwargs,
     ) -> pd.DataFrame:
-        result = {}
-        for symbol in symbols:
-            series = self.compute(symbol, end_date=end_date, serial=serial, **kwargs)
-            if not series.empty:
-                result[symbol] = series
-        if not result:
-            return pd.DataFrame()
-        return pd.DataFrame(result)
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+        from analysis_v2.factor_batch._group_rolling import (
+            rolling_mean as _rm,
+            shift as _rshift,
+        )
+
+        _provided = {}
+        if start_date is None and kwargs.get("count") is None:
+            from analysis_v2.core.config import WARMUP_MARGIN
+
+            _provided["count"] = window + 30 - WARMUP_MARGIN
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs, **_provided,
+        )
+        if _provided:
+            ctx.count = None
+        prev_close = _rshift(ctx.close, ctx.gl, 1).to_numpy(dtype=float)
+        cr = np.where(prev_close != 0, (ctx.high - ctx.low) / prev_close, np.nan)
+        cr = np.where(np.isinf(cr), np.nan, cr)
+        result = _rm(cr, ctx.gl, window, window).to_numpy(dtype=float)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, window=window, **kwargs)
 
 
 # =====================================================================
@@ -653,17 +680,35 @@ class HistoricalSigmaFactor(FactorBase):
         end_date: str | None = None,
         serial: bool = False,
         start_date: str | None = None,
-        _ctx=None,
+        _ctx: object | None = None,
+        window: int = 252,
         **kwargs,
     ) -> pd.DataFrame:
-        result = {}
-        for symbol in symbols:
-            series = self.compute(symbol, end_date=end_date, serial=serial, **kwargs)
-            if not series.empty:
-                result[symbol] = series
-        if not result:
-            return pd.DataFrame()
-        return pd.DataFrame(result)
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+        from analysis_v2.factor_batch._group_rolling import (
+            rolling_std as _rstd,
+            pct_change as _rpct,
+        )
+
+        _provided = {}
+        if start_date is None and kwargs.get("count") is None:
+            from analysis_v2.core.config import WARMUP_MARGIN
+
+            _provided["count"] = window + 30 - WARMUP_MARGIN
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs, **_provided,
+        )
+        if _provided:
+            ctx.count = None
+        ret = _rpct(ctx.close, ctx.gl, 1).to_numpy(dtype=float)
+        result = _rstd(ret, ctx.gl, window, window).to_numpy(dtype=float)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, window=window, **kwargs)
 
 
 # =====================================================================
