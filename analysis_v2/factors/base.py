@@ -580,9 +580,7 @@ class CrossSectionalFactor(FactorBase):
         transform_fn = self.cs_transform
         if hasattr(transform_fn, "__func__"):
             transform_fn = transform_fn.__func__
-        result_cols = transform_fn(
-            date_str, date_symbols, df_columns, data_source=ds
-        )
+        result_cols = transform_fn(date_str, date_symbols, df_columns, data_source=ds)
         if not result_cols:
             return pd.DataFrame()
 
@@ -896,6 +894,7 @@ class FactorRegistry:
         include_broadcast: bool = False,
         include_events: bool = False,
         include_industry: bool = False,
+        include_analyst: bool = False,
     ):
         """构建共享 PanelContext，供 compute_factors_batch 中所有因子复用。
 
@@ -926,6 +925,7 @@ class FactorRegistry:
                 include_broadcast=include_broadcast,
                 include_events=include_events,
                 include_industry=include_industry,
+                include_analyst=include_analyst,
                 symbols=symbols,
                 data_source=ds,
             )
@@ -947,6 +947,7 @@ class FactorRegistry:
                 include_broadcast=include_broadcast,
                 include_events=include_events,
                 include_industry=include_industry,
+                include_analyst=include_analyst,
                 symbols=symbols,
                 data_source=ds,
             )
@@ -964,6 +965,7 @@ class FactorRegistry:
             include_broadcast=include_broadcast,
             include_events=include_events,
             include_industry=include_industry,
+            include_analyst=include_analyst,
             symbols=symbols,
             start_dt=pd.Timestamp(start_date) if start_date else None,
             end_dt=pd.Timestamp(end_date) if end_date else None,
@@ -1033,6 +1035,7 @@ class FactorRegistry:
             "events": {"events"},
             "northbound": {"events", "broadcast"},
             "industry": {"industry"},
+            "analyst": {"analyst"},
         }
 
         need_financial = False
@@ -1040,6 +1043,7 @@ class FactorRegistry:
         need_broadcast = False
         need_events = False
         need_industry = False
+        need_analyst = False
 
         for name in names:
             try:
@@ -1056,6 +1060,8 @@ class FactorRegistry:
                     need_events = True
                 if "industry" in needed:
                     need_industry = True
+                if "analyst" in needed:
+                    need_analyst = True
             except ValueError:
                 continue
 
@@ -1068,6 +1074,7 @@ class FactorRegistry:
                 or need_broadcast
                 or need_events
                 or need_industry
+                or need_analyst
             )
             if has_data_needs:
                 set_batch_ctx_builder(
@@ -1082,6 +1089,7 @@ class FactorRegistry:
                         include_broadcast=need_broadcast,
                         include_events=need_events,
                         include_industry=need_industry,
+                        include_analyst=need_analyst,
                     )
                 )
             else:
@@ -1134,8 +1142,32 @@ class FactorRegistry:
                         )
 
         try:
-            for name in names:
-                _comp(name)
+            n = len(names)
+            if n <= 4:
+                for name in names:
+                    _comp(name)
+            else:
+                from concurrent.futures import FIRST_COMPLETED
+                from concurrent.futures import wait as fut_wait
+
+                _factor_timeout = 300
+                nw = min(n, 2, os.cpu_count() or 8)
+                with ThreadPoolExecutor(max_workers=nw) as ex:
+                    for i, name in enumerate(names, 1):
+                        logger.info("  queuing factor [%d/%d] '%s' ...", i, n, name)
+                    fs = [ex.submit(_comp, name) for name in names]
+                    name_by_future: dict[object, str] = {}
+                    for f, name in zip(fs, names, strict=True):
+                        name_by_future[f] = name
+                    pending = set(fs)
+                    while pending:
+                        done, pending = fut_wait(
+                            pending,
+                            timeout=_factor_timeout,
+                            return_when=FIRST_COMPLETED,
+                        )
+                        for f in done:
+                            _ = f.result()
 
             if _timings:
                 _timings.sort(key=lambda x: x[1], reverse=True)

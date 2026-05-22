@@ -502,3 +502,70 @@ def load_industry_columns(
         result[f"industry_{cn}"] = np.where(ind_names == cn, 1.0, 0.0)
 
     return result
+
+
+def load_analyst_columns(
+    symbols: list[str],
+    start_dt: pd.Timestamp | None,
+    end_dt: pd.Timestamp | None,
+    data_source: AbstractDataSource,
+    daily_ref: pd.DataFrame,
+) -> dict[str, np.ndarray]:
+    """Load analyst forecast data, align to daily_ref grid.
+
+    Fetches analyst consensus forecasts and aligns columns like
+    ``analyst_eps_mean``, ``analyst_revenue_mean`` etc. to
+    the ``daily_ref`` (date, symbol) grid.
+    """
+    if daily_ref.empty:
+        return {}
+
+    ref_idx = pd.MultiIndex.from_frame(daily_ref[["date", "symbol"]])
+    all_series: dict[str, list[pd.Series]] = {}
+
+    _start_str = _date_str(start_dt)
+    _end_str = _date_str(end_dt)
+
+    for sym in symbols:
+        try:
+            raw = data_source.get_analyst_forecast(
+                sym,
+                start_date=_start_str,
+                end_date=_end_str,
+            )
+        except API_EXCEPTIONS:
+            continue
+        if raw is None or getattr(raw, "empty", True):
+            continue
+        std = _standardize_daily_frame(raw)
+        if std is None or std.empty:
+            continue
+
+        sym_mask = daily_ref["symbol"] == sym
+        sym_dates = pd.DatetimeIndex(daily_ref.loc[sym_mask, "date"].values)
+        sym_ref_idx = ref_idx[sym_mask.values]
+
+        aligned = std.set_index("date")
+        aligned = (
+            aligned.reindex(
+                aligned.index.union(sym_dates),
+            )
+            .ffill()
+            .reindex(sym_dates)
+        )
+
+        for col in aligned.columns:
+            if col == "symbol":
+                continue
+            key = f"analyst_{col}"
+            if key not in all_series:
+                all_series[key] = []
+            all_series[key].append(
+                pd.Series(aligned[col].values, index=sym_ref_idx),
+            )
+
+    result: dict[str, np.ndarray] = {}
+    for col, series_list in all_series.items():
+        combined_s = pd.concat(series_list)
+        result[col] = combined_s.reindex(ref_idx).values
+    return result

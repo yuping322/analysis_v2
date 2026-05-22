@@ -19,12 +19,17 @@ def two_stock_panel():
         for d in dates:
             np.random.seed(42)
             base = 10.0 + (0 if sym == "000001.SZ" else 2.0)
-            rows.append({
-                "date": d, "symbol": sym,
-                "open": base, "high": base + 0.5, "low": base - 0.5,
-                "close": base + np.random.randn() * 0.2,
-                "volume": 1000000,
-            })
+            rows.append(
+                {
+                    "date": d,
+                    "symbol": sym,
+                    "open": base,
+                    "high": base + 0.5,
+                    "low": base - 0.5,
+                    "close": base + np.random.randn() * 0.2,
+                    "volume": 1000000,
+                }
+            )
     df = pd.DataFrame(rows)
     return df.sort_values(["symbol", "date"]).reset_index(drop=True)
 
@@ -35,8 +40,14 @@ def mock_data_source():
     ds = MagicMock()
     ds.get_financial_batch.return_value = {}
     ds.get_valuation.return_value = pd.DataFrame()
-    for method in ["get_stock_daily", "get_financial", "get_valuation",
-                   "get_macro", "get_index_data", "get_news_sentiment"]:
+    for method in [
+        "get_stock_daily",
+        "get_financial",
+        "get_valuation",
+        "get_macro",
+        "get_index_data",
+        "get_news_sentiment",
+    ]:
         getattr(ds, method).return_value = pd.DataFrame()
     return ds
 
@@ -50,7 +61,8 @@ def test_panel_context_with_financial_flag(two_stock_panel, mock_data_source):
     from analysis_v2.factor_batch._panel_context import PanelContext
 
     ctx = PanelContext(
-        two_stock_panel, count=10,
+        two_stock_panel,
+        count=10,
         include_financial=True,
         symbols=["000001.SZ", "600000.SH"],
         start_dt=pd.Timestamp("2024-01-01"),
@@ -70,7 +82,8 @@ def test_panel_context_with_valuation_flag(two_stock_panel, mock_data_source):
     from analysis_v2.factor_batch._panel_context import PanelContext
 
     ctx = PanelContext(
-        two_stock_panel, count=10,
+        two_stock_panel,
+        count=10,
         include_valuation=True,
         symbols=["000001.SZ", "600000.SH"],
         start_dt=pd.Timestamp("2024-01-01"),
@@ -92,8 +105,14 @@ def test_vec_to_wide_with_nan_fin_data(two_stock_panel):
 
     ctx = PanelContext(two_stock_panel, count=10)
     result_np = np.full(len(two_stock_panel), np.nan)
-    df = vec_to_wide(result_np, ctx, ["000001.SZ", "600000.SH"],
-                     start_date="2024-01-02", name="test_factor", count=10)
+    df = vec_to_wide(
+        result_np,
+        ctx,
+        ["000001.SZ", "600000.SH"],
+        start_date="2024-01-02",
+        name="test_factor",
+        count=10,
+    )
     assert isinstance(df, pd.DataFrame)
     assert list(df.columns) == ["000001.SZ", "600000.SH"]
     assert df.isna().all().all()
@@ -114,8 +133,14 @@ def test_vec_to_wide_with_fin_data(two_stock_panel):
     fin_result[:half] = 1.0
     fin_result[half:] = 2.0
 
-    df = vec_to_wide(fin_result, ctx, ["000001.SZ", "600000.SH"],
-                     start_date="2024-01-02", name="fake_fin", count=10)
+    df = vec_to_wide(
+        fin_result,
+        ctx,
+        ["000001.SZ", "600000.SH"],
+        start_date="2024-01-02",
+        name="fake_fin",
+        count=10,
+    )
     sym1 = df["000001.SZ"].dropna()
     assert len(sym1) > 0
     assert np.allclose(sym1.values, 1.0)
@@ -135,11 +160,13 @@ def test_load_financial_columns_with_mock(two_stock_panel):
     from analysis_v2.factor_batch._data_loaders import load_financial_columns
 
     mock_ds = MagicMock()
-    mock_income = pd.DataFrame({
-        "pub_date": pd.to_datetime(["2024-01-05", "2024-01-12"]),
-        "net_profit": [100.0, 200.0],
-        "total_revenue": [1000.0, 2000.0],
-    })
+    mock_income = pd.DataFrame(
+        {
+            "pub_date": pd.to_datetime(["2024-01-05", "2024-01-12"]),
+            "net_profit": [100.0, 200.0],
+            "total_revenue": [1000.0, 2000.0],
+        }
+    )
 
     def side_effect(symbols, table, period="quarterly"):
         if table == "income":
@@ -150,8 +177,10 @@ def test_load_financial_columns_with_mock(two_stock_panel):
 
     result = load_financial_columns(
         ["000001.SZ", "600000.SH"],
-        pd.Timestamp("2024-01-01"), pd.Timestamp("2024-01-15"),
-        mock_ds, two_stock_panel,
+        pd.Timestamp("2024-01-01"),
+        pd.Timestamp("2024-01-15"),
+        mock_ds,
+        two_stock_panel,
         fields={"net_profit", "total_revenue"},
         period="quarterly",
     )
@@ -164,18 +193,18 @@ def test_load_financial_columns_with_mock(two_stock_panel):
 # ── Test 6: financial_ops ttm with synthetic series data ──
 
 
-def test_financial_ops_ttm():
-    """Test ttm with synthetic cumulative quarterly series data."""
-    from analysis_v2.factor_batch._financial_ops import ttm
+def test_financial_ops_ttm_ndarray():
+    """Test ttm_ndarray with synthetic cumulative quarterly ndarray data."""
+    from analysis_v2.factor_batch._financial_ops import ttm_ndarray
 
-    dates = pd.to_datetime(["2024-03-31", "2024-06-30",
-                            "2024-09-30", "2024-12-31"])
-    values = pd.Series([10.0, 25.0, 45.0, 80.0], index=dates)
-    result = ttm(values)
+    values = np.array([10.0, 25.0, 45.0, 80.0])
+    gl = np.array([0, 0, 0, 0], dtype=np.int64)
+    months = np.array([3.0, 6.0, 9.0, 12.0])
+    result = ttm_ndarray(values, gl, months)
     assert len(result) == 4
     discrete_q = [10.0, 15.0, 20.0, 35.0]
     expected_ttm_q4 = sum(discrete_q)
-    assert np.isclose(result.iloc[-1], expected_ttm_q4, atol=1e-6)
+    assert np.isclose(result[-1], expected_ttm_q4, atol=1e-6)
 
 
 # ── Test 7: PanelContext fin() with mocked cache ──

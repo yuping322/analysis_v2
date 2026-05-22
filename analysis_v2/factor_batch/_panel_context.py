@@ -91,10 +91,11 @@ class PanelContext:
         include_broadcast: bool = False,
         include_events: bool = False,
         include_industry: bool = False,
+        include_analyst: bool = False,
         symbols: list[str] | None = None,
-        start_dt: str | None = None,
-        end_dt: str | None = None,
-        data_source: str | None = None,
+        start_dt: pd.Timestamp | None = None,
+        end_dt: pd.Timestamp | None = None,
+        data_source: Any | None = None,
     ):
         self.daily = daily
         self.count = count
@@ -115,6 +116,7 @@ class PanelContext:
         self._bcast_cache: dict[str, np.ndarray] = {}
         self._evt_cache: dict[str, np.ndarray] = {}
         self._ind_cache: dict[str, np.ndarray] = {}
+        self._analyst_cache: dict[str, np.ndarray] = {}
 
         if include_financial and symbols is not None and data_source is not None:
             self._load_financial(symbols, start_dt, end_dt, data_source)
@@ -126,6 +128,8 @@ class PanelContext:
             self._load_events(symbols, start_dt, end_dt, data_source)
         if include_industry and symbols is not None and data_source is not None:
             self._load_industry(symbols, data_source)
+        if include_analyst and symbols is not None and data_source is not None:
+            self._load_analyst(symbols, start_dt, end_dt, data_source)
 
     # ── 非 OHLCV 数据加载 ──
 
@@ -180,6 +184,13 @@ class PanelContext:
 
         self._ind_cache = load_industry_columns(
             symbols, data_source, daily_ref=self.daily
+        )
+
+    def _load_analyst(self, symbols, start_dt, end_dt, data_source):
+        from ._data_loaders import load_analyst_columns  # noqa: PLC0415
+
+        self._analyst_cache = load_analyst_columns(
+            symbols, start_dt, end_dt, data_source, daily_ref=self.daily
         )
 
     # ── lazy 数据属性 ──
@@ -707,6 +718,11 @@ class PanelContext:
         if key in self._ind_cache:
             return (self._ind_cache[key] > 0.5).astype(bool)
         return np.full(len(self.daily), False, dtype=bool)
+
+    def analyst(self, name: str) -> np.ndarray:
+        if name in self._analyst_cache:
+            return self._analyst_cache[name]
+        return np.full(len(self.daily), np.nan, dtype=float)
 
 
 # ── 批次共享 context registry ──

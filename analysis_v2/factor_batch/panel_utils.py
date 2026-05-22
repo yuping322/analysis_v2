@@ -793,8 +793,8 @@ def _rsi(close: np.ndarray, gl: np.ndarray, window: int) -> np.ndarray:
     ret = _rpct(close, gl, 1)
     gain = np.where(ret > 0, ret, 0.0)
     loss = np.where(ret < 0, -ret, 0.0)
-    avg_gain = _rewm(gain, gl, 1.0 / window, 1)
-    avg_loss = _rewm(loss, gl, 1.0 / window, 1)
+    avg_gain = _rewm(gain, gl, 1.0 / window, window)
+    avg_loss = _rewm(loss, gl, 1.0 / window, window)
     rs = np.where(avg_loss == 0, 100.0, avg_gain / avg_loss)
     return 100.0 - 100.0 / (1.0 + rs)
 

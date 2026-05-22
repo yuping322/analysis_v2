@@ -1490,8 +1490,8 @@ class TestConcurrencySimplification:
         # 确认源码中不再有 config.isolate 字样
         assert "isolate" not in source
 
-    def test_compute_factors_batch_no_threadpool(self):
-        """compute_factors_batch 不再创建 ThreadPoolExecutor。"""
+    def test_compute_factors_batch_threadpool_condition(self):
+        """compute_factors_batch 仅在 n > 4 时使用 ThreadPoolExecutor。"""
         import inspect
         import textwrap
 
@@ -1499,8 +1499,10 @@ class TestConcurrencySimplification:
         source = inspect.getsource(func)
         source = textwrap.dedent(source)
 
-        # 确认源码中不再有 ThreadPoolExecutor 字样
-        assert "ThreadPoolExecutor" not in source
+        # ThreadPoolExecutor 应该存在于源码（用于 n > 4 的情况）
+        assert "ThreadPoolExecutor" in source
+        # 应该有 n <= 4 条件判断
+        assert "n <= 4" in source
 
     def test_compute_batch_workers_formula(self):
         """L3 workers 公式为 max(1, min(cpu//2, 16))。"""

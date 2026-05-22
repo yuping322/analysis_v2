@@ -131,7 +131,7 @@ def ttm_ndarray(
 
     ng = int(gl.max()) + 1 if len(gl) > 0 else 0
     decum = _decumulate_quarterly(values, gl, ng, report_months, fill_na)
-    return group_rolling_sum_n(decum, gl, 4, 4).to_numpy(dtype=float)
+    return group_rolling_sum_n(decum, gl, ng, 4, 4).to_numpy(dtype=float)
 
 
 def yoy_ndarray(
@@ -154,7 +154,7 @@ def yoy_ndarray(
 
     ng = int(gl.max()) + 1 if len(gl) > 0 else 0
     decum = _decumulate_quarterly(values, gl, ng, report_months, fill_na)
-    lagged = group_shift_n(decum, gl, 4).to_numpy(dtype=float)
+    lagged = group_shift_n(decum, gl, ng, 4).to_numpy(dtype=float)
     return group_ratio_change(decum, lagged).to_numpy(dtype=float)
 
 
@@ -178,7 +178,7 @@ def qoq_ndarray(
 
     ng = int(gl.max()) + 1 if len(gl) > 0 else 0
     decum = _decumulate_quarterly(values, gl, ng, report_months, fill_na)
-    lagged = group_shift_n(decum, gl, 1).to_numpy(dtype=float)
+    lagged = group_shift_n(decum, gl, ng, 1).to_numpy(dtype=float)
     return group_ratio_change(decum, lagged).to_numpy(dtype=float)
 
 
@@ -200,4 +200,4 @@ def lag_ndarray(
 
     ng = int(gl.max()) + 1 if len(gl) > 0 else 0
     decum = _decumulate_quarterly(values, gl, ng, report_months, fill_na)
-    return group_shift_n(decum, gl, n - 1).to_numpy(dtype=float)
+    return group_shift_n(decum, gl, ng, n - 1).to_numpy(dtype=float)

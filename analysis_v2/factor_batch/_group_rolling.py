@@ -1008,7 +1008,9 @@ else:
             _w = kwargs_inner.get("window", 20)
             _m = kwargs_inner.get("min_periods", 1)
             result = df.groupby("_g")["_v"].transform(
-                lambda x, w=_w, m=_m: getattr(x.rolling(w, min_periods=m), func_groupby)()
+                lambda x, w=_w, m=_m: getattr(
+                    x.rolling(w, min_periods=m), func_groupby
+                )()
             )
             return pd.Series(
                 result.values,
@@ -1451,3 +1453,60 @@ if _NUMBA_AVAILABLE:
             _group_ratio_change(a1, a2),
             index=v1.index if isinstance(v1, pd.Series) else None,
         )
+
+else:
+
+    def _decumulate_quarterly_pandas(values, gids, _ng, report_months, fill_na=np.nan):
+        """Pandas fallback for quarterly decumulation."""
+        arr = np.asarray(values)
+        rm = np.asarray(report_months)
+        df = pd.DataFrame({"_v": arr, "_g": gids, "_rm": rm})
+
+        def _decum_group(grp):
+            v = grp["_v"].values
+            m = grp["_rm"].values
+            result = np.full_like(v, fill_na, dtype=np.float64)
+            prev = np.nan
+            for i in range(len(v)):
+                if not np.isnan(v[i]):
+                    if m[i] == 3:
+                        result[i] = v[i]
+                    elif not np.isnan(prev):
+                        result[i] = v[i] - prev
+                    prev = v[i]
+            return pd.Series(result, index=grp.index)
+
+        result = df.groupby("_g", sort=False).apply(_decum_group)
+        return result.values
+
+    def _decumulate_quarterly(values, gids, ng, report_months, fill_na=np.nan):
+        return _decumulate_quarterly_pandas(values, gids, ng, report_months, fill_na)
+
+    def group_rolling_sum_n(values, gids, _ng, n_periods, minp) -> pd.Series:
+        v = _to_float64(values)
+        g = np.asarray(gids)
+        df = pd.DataFrame({"_v": v, "_g": g})
+        result = df.groupby("_g", sort=False)["_v"].transform(
+            lambda x: x.rolling(window=n_periods, min_periods=minp).sum()
+        )
+        return pd.Series(
+            result.values,
+            index=values.index if isinstance(values, pd.Series) else None,
+        )
+
+    def group_shift_n(values, gids, _ng, n) -> pd.Series:
+        v = _to_float64(values)
+        g = np.asarray(gids)
+        df = pd.DataFrame({"_v": v, "_g": g})
+        result = df.groupby("_g", sort=False)["_v"].transform(lambda x: x.shift(n))
+        return pd.Series(
+            result.values,
+            index=values.index if isinstance(values, pd.Series) else None,
+        )
+
+    def group_ratio_change(v1, v2) -> pd.Series:
+        a1 = _to_float64(v1)
+        a2 = _to_float64(v2)
+        denom = np.abs(a2)
+        result = np.where(denom != 0, (a1 - a2) / denom, 0.0)
+        return pd.Series(result, index=v1.index if isinstance(v1, pd.Series) else None)
