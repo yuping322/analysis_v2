@@ -3,7 +3,8 @@
 
 Usage:
     uv run python scripts/bench_vectorize_vs_thread.py            # quick matrix
-    uv run python scripts/bench_vectorize_vs_thread.py --profile  # detailed breakdown
+    uv run python scripts/bench_vectorize_vs_thread.py --profile  # detailed breakdown (S=10)
+    uv run python scripts/bench_vectorize_vs_thread.py --large    # large sample (S=100, D=60)
 """
 
 from __future__ import annotations
@@ -324,10 +325,129 @@ def _detailed_profile() -> None:
 
 # ==================================================================
 
+def _large_profile() -> None:
+    """Large sample test: 100 stocks, 60 days, 10 factors."""
+    from analysis_v2.factors._panel_ctx import clear_batch_ctx
+
+    n_stocks, n_days, n_factors = 100, 60, 10
+    syms = SYMBOLS[:n_stocks]
+
+    registered = set(FactorRegistry.list_factors())
+    vec_c = [n for n in VEC if n in registered]
+    thread_c = [n for n in THREAD if n in registered]
+    vec_picked = _pick(vec_c, n_factors)
+    thread_picked = _pick(thread_c, n_factors)
+
+    print(f"\n{'='*72}")
+    print(f"LARGE SAMPLE PROFILE: S={n_stocks} D={n_days} F={n_factors}")
+    print(f"{'='*72}")
+    print(f"  vec:    {vec_picked}")
+    print(f"  thread: {thread_picked}")
+    print(f"  cpu_count={os.cpu_count()}")
+    print(f"  stock_workers=cpu//4={max(1,(os.cpu_count()or 8)//4)}")
+    print()
+
+    # ---- Warm up cache ----
+    print("Warming up cache...")
+    t_warm = time.perf_counter()
+    FactorRegistry.compute_factors_batch(
+        names=["ma_5"], symbols=syms[:10], end_date=END_DATE, count=30)
+    print(f"  Warmup done: {time.perf_counter() - t_warm:.2f}s\n")
+
+    def _run_with_timing(label, names, force_thread=False, serial=True):
+        """Run with detailed I/O vs compute timing."""
+        clear_batch_ctx()
+
+        # Monkey-patch vec factors → FactorBase.compute_batch for "same factors" test
+        saved = {}
+        if force_thread:
+            for vn in names:
+                f = FactorRegistry.get(vn)
+                if f and "compute_batch" in type(f).__dict__:
+                    saved[vn] = type(f).compute_batch
+                    type(f).compute_batch = FactorBase.compute_batch
+
+        # Measure build_panel separately (cold)
+        t_panel = {}
+        with _timer("build_panel_cold", t_panel):
+            ctx = FactorRegistry._build_shared_panel_ctx(
+                syms, None, END_DATE, 0, count=n_days,
+            )
+        build_cold = t_panel["build_panel_cold"]
+
+        # Clear and re-run full compute (warm)
+        clear_batch_ctx()
+
+        t0 = time.perf_counter()
+        results = FactorRegistry.compute_factors_batch(
+            names=names, symbols=syms, end_date=END_DATE,
+            count=n_days, serial=serial,
+        )
+        total = time.perf_counter() - t0
+
+        # Re-measure warm build_panel
+        t_warm_panel = {}
+        with _timer("build_panel_warm", t_warm_panel):
+            _ = FactorRegistry._build_shared_panel_ctx(
+                syms, None, END_DATE, 0, count=n_days,
+            )
+        build_warm = t_warm_panel["build_panel_warm"]
+
+        for vn, orig_cb in saved.items():
+            type(FactorRegistry.get(vn)).compute_batch = orig_cb
+
+        total_rows = sum(len(df) for df in results.values())
+        total_cells = sum(df.size for df in results.values())
+        compute_time = total - build_warm
+
+        print(f"  {label}:")
+        print(f"    Total={total:.3f}s  (build_cold={build_cold:.3f}s, build_warm={build_warm:.3f}s, compute={compute_time:.3f}s)")
+        print(f"    rows={total_rows:,}, cells={total_cells:,}")
+
+        return {
+            "total": total, "label": label, "rows": total_rows, "cells": total_cells,
+            "build_cold": build_cold, "build_warm": build_warm, "compute": compute_time
+        }
+
+    # Serial tests
+    print("## Serial Mode (serial=True)")
+    print("-" * 72)
+    r1 = _run_with_timing("Vec serial", vec_picked)
+    r2 = _run_with_timing("Vec→thread (forced)", vec_picked, force_thread=True)
+    r3 = _run_with_timing("Thread native", thread_picked)
+
+    # Parallel tests
+    print("\n## Parallel Mode (serial=False)")
+    print("-" * 72)
+    r4 = _run_with_timing("Vec parallel", vec_picked, serial=False)
+    r5 = _run_with_timing("Vec→thread (forced)", vec_picked, force_thread=True, serial=False)
+    r6 = _run_with_timing("Thread native", thread_picked, serial=False)
+
+    # Summary
+    print(f"\n{'='*72}")
+    print("## Summary (excluding cold I/O)")
+    print(f"{'='*72}")
+    print(f"| Mode     | Vec (s) | Thread (s) | Thread/Vec | Vec Compute | Thread Compute |")
+    print(f"|----------|---------|------------|------------|-------------|----------------|")
+
+    def _sp(v1, v2):
+        return f"{v2/v1:.2f}x" if v1 > 0 else "-"
+
+    for vec_r, th_r, vec_star_r, name in [
+        (r1, r3, r2, "Serial"),
+        (r4, r6, r5, "Parallel"),
+    ]:
+        print(f"| {name:8s} | {vec_r['total']:.3f}  | {th_r['total']:.3f}     | {_sp(vec_r['total'], th_r['total']):>9} | "
+              f"{vec_r['compute']:.3f}      | {th_r['compute']:.3f}           |")
+
+
 def main() -> None:
     if "--profile" in sys.argv:
         logging.getLogger("analysis_v2.factors.base").setLevel(logging.INFO)
         _detailed_profile()
+    elif "--large" in sys.argv:
+        logging.getLogger("analysis_v2.factors.base").setLevel(logging.WARNING)
+        _large_profile()
     else:
         _run_benchmark()
 
