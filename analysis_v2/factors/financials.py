@@ -6915,37 +6915,14 @@ class TotalOperatingCostPerShareFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
-
-        ctx = get_or_create_ctx(
-            _ctx,
-            symbols,
-            end_date,
-            start_date,
-            self.data_source,
-            self.min_history,
-            include_financial=True,
-            **kwargs,
-        )
-        total_cost = ctx.fin("total_operating_cost")
-        total_shares = ctx.fin("total_shares")
-        with np.errstate(divide="ignore", invalid="ignore"):
-            result = np.where(
-                np.abs(total_shares) > 1e-12,
-                np.where(
-                    np.isnan(total_cost),
-                    (
-                        np.nan_to_num(ctx.fin("operating_cost"), nan=0.0)
-                        + np.nan_to_num(ctx.fin("sale_expense"), nan=0.0)
-                        + np.nan_to_num(ctx.fin("admin_expense"), nan=0.0)
-                        + np.nan_to_num(ctx.fin("financial_expense"), nan=0.0)
-                    )
-                    / total_shares,
-                    total_cost / total_shares,
-                ),
-                np.nan,
-            )
-        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+        result = {}
+        for symbol in symbols:
+            series = self.compute(symbol, end_date=end_date, serial=serial, **kwargs)
+            if not series.empty:
+                result[symbol] = series
+        if not result:
+            return pd.DataFrame()
+        return pd.DataFrame(result)
 
 
 @FactorRegistry.register("total_operating_revenue_ttm", aliases=["营业总收入TTM"])

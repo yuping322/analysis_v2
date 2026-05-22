@@ -248,10 +248,6 @@ class AiGenFactor(FactorBase):
         return env_dir or AI_GEN_OUTPUT_DIR
 
     def _read_csv(self, end_date) -> pd.DataFrame | None:
-        base_dir = self._resolve_dir()
-        if not base_dir:
-            logger.warning("AI_GEN_OUTPUT_DIR is not set")
-            return None
         if end_date is None:
             return None
         date_str = pd.Timestamp(end_date).strftime("%Y-%m-%d")
@@ -259,29 +255,43 @@ class AiGenFactor(FactorBase):
         if cache_key in self._csv_cache:
             self._csv_cache.move_to_end(cache_key)
             return self._csv_cache[cache_key]
-        csv_path = Path(base_dir) / date_str / f"{self._csv_basename}.csv"
-        if not csv_path.exists():
-            logger.debug("CSV not found: %s", csv_path)
-            return None
-        try:
-            df = pd.read_csv(csv_path, dtype={"symbol": str})
-            if "symbol" not in df.columns:
-                logger.warning(
-                    "CSV %s missing 'symbol' column (has: %s)",
-                    csv_path,
-                    list(df.columns),
-                )
-                return None
-            df = df.set_index("symbol")
-            self._csv_cache[cache_key] = df
-            self._csv_cache.move_to_end(cache_key)
-            # LRU eviction
-            while len(self._csv_cache) > self._CACHE_MAXSIZE:
-                self._csv_cache.popitem(last=False)
-            return df
-        except Exception:
-            logger.warning("Failed to read %s", csv_path, exc_info=True)
-            return None
+        return None
+
+    @classmethod
+    def preload_dates(
+        cls, dates: list[str], base_dir: str | None = None
+    ) -> int:
+        base_dir = base_dir or AI_GEN_OUTPUT_DIR
+        if not base_dir or not Path(base_dir).exists():
+            return 0
+        loaded = 0
+        basenames = {v[0] for v in FACTOR_MAP.values()}
+        for date_str in dates:
+            for basename in basenames:
+                cache_key = (date_str, basename)
+                if cache_key in cls._csv_cache:
+                    continue
+                csv_path = Path(base_dir) / date_str / f"{basename}.csv"
+                if not csv_path.exists():
+                    continue
+                try:
+                    df = pd.read_csv(csv_path, dtype={"symbol": str})
+                    if "symbol" not in df.columns:
+                        continue
+                    df = df.set_index("symbol")
+                    cls._csv_cache[cache_key] = df
+                    cls._csv_cache.move_to_end(cache_key)
+                    while len(cls._csv_cache) > cls._CACHE_MAXSIZE:
+                        cls._csv_cache.popitem(last=False)
+                    loaded += 1
+                except Exception:
+                    logger.warning(
+                        "Failed to read %s", csv_path, exc_info=True
+                    )
+                    continue
+        if loaded:
+            logger.info("Preloaded %d AI-Gen CSV files into cache", loaded)
+        return loaded
 
     def compute(self, symbol: str, end_date=None, **kwargs) -> pd.Series:
         result = self.compute_batch([symbol], end_date=end_date, **kwargs)

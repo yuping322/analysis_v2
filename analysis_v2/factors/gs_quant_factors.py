@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 
+import numpy as np
 import pandas as pd
 
 from ..indicators import gs_quant as gs
@@ -436,7 +437,7 @@ class GSRollingSharpeFactor(FactorBase):
     min_history = 60
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        from ..core.config import WARMUP_MARGIN
+        from analysis_v2.core.config import WARMUP_MARGIN
 
         count = kwargs.get("count")
         fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
@@ -458,10 +459,16 @@ class GSRollingSharpeFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
+        from analysis_v2.factor_batch._group_rolling import (
+            pct_change as _rpct,
+        )
+        from analysis_v2.factor_batch._group_rolling import (
+            rolling_mean as _rm,
+        )
+        from analysis_v2.factor_batch._group_rolling import (
+            rolling_std as _rs,
+        )
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
-        from ..factor_batch._group_rolling import pct_change as _rpct
-        from ..factor_batch._group_rolling import rolling_mean as _rm
-        from ..factor_batch._group_rolling import rolling_std as _rs
 
         ctx = get_or_create_ctx(
             _ctx,
@@ -509,7 +516,7 @@ class GSRollingSortinoFactor(FactorBase):
     min_history = 60
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        from ..core.config import WARMUP_MARGIN
+        from analysis_v2.core.config import WARMUP_MARGIN
 
         count = kwargs.get("count")
         fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
@@ -531,9 +538,13 @@ class GSRollingSortinoFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
+        from analysis_v2.factor_batch._group_rolling import (
+            pct_change as _rpct,
+        )
+        from analysis_v2.factor_batch._group_rolling import (
+            rolling_mean as _rm,
+        )
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
-        from ..factor_batch._group_rolling import pct_change as _rpct
-        from ..factor_batch._group_rolling import rolling_mean as _rm
 
         ctx = get_or_create_ctx(
             _ctx,
@@ -553,7 +564,7 @@ class GSRollingSortinoFactor(FactorBase):
         ret = np.asarray(_rpct(ctx.close, ctx.gl, 1), dtype=float)
         mean_ret = _rm(ret, ctx.gl, window, max(1, window // 2))
         down_ret = np.where(ret < 0, ret, 0.0)
-        down_std = np.sqrt(_rm(down_ret ** 2, ctx.gl, window, 2))
+        down_std = np.sqrt(_rm(down_ret**2, ctx.gl, window, 2))
         result = np.where(
             down_std != 0,
             (mean_ret - rf_daily) / down_std * np.sqrt(annualization_factor),

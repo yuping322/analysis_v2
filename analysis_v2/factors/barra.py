@@ -585,17 +585,14 @@ class CumulativeRangeFactor(FactorBase):
         _ctx=None,
         **kwargs,
     ) -> pd.DataFrame:
-        ctx = get_or_create_ctx(
-            _ctx,
-            symbols,
-            end_date,
-            start_date,
-            self.data_source,
-            self.min_history,
-            **kwargs,
-        )
-        result = ctx.cumulative_range(window=252)
-        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+        result = {}
+        for symbol in symbols:
+            series = self.compute(symbol, end_date=end_date, serial=serial, **kwargs)
+            if not series.empty:
+                result[symbol] = series
+        if not result:
+            return pd.DataFrame()
+        return pd.DataFrame(result)
 
 
 # =====================================================================
@@ -659,17 +656,14 @@ class HistoricalSigmaFactor(FactorBase):
         _ctx=None,
         **kwargs,
     ) -> pd.DataFrame:
-        ctx = get_or_create_ctx(
-            _ctx,
-            symbols,
-            end_date,
-            start_date,
-            self.data_source,
-            self.min_history,
-            **kwargs,
-        )
-        result = ctx.historical_sigma(window=252)
-        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+        result = {}
+        for symbol in symbols:
+            series = self.compute(symbol, end_date=end_date, serial=serial, **kwargs)
+            if not series.empty:
+                result[symbol] = series
+        if not result:
+            return pd.DataFrame()
+        return pd.DataFrame(result)
 
 
 # =====================================================================

@@ -701,6 +701,9 @@ def _financial_frame_with_pub(df: pd.DataFrame | None) -> pd.DataFrame | None:
         out = df.copy()
         out["pub_date"] = pd.to_datetime(out["pub_date"], errors="coerce")
         return out
+    idx_name = df.index.name
+    if idx_name is not None and idx_name in df.columns:
+        df = df.rename_axis(index="_idx_renamed")
     work = df.reset_index(drop=False)
     if "report_date" in work.columns:
         dt = pd.to_datetime(work["report_date"], errors="coerce")

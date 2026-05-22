@@ -91,7 +91,7 @@ def _ref_sharpe(grp, w):
     ret = c.pct_change()
     mu = ret.rolling(w, min_periods=1).mean() * 252
     sigma = ret.rolling(w, min_periods=2).std() * np.sqrt(252)
-    return np.where(sigma != 0, (mu - 0.03) / sigma, 0.0).astype(float)
+    return np.where(sigma != 0, (mu - 0.02) / sigma, 0.0).astype(float)
 
 
 _REF_FUNCS = {

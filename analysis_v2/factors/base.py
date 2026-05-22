@@ -533,47 +533,27 @@ class CrossSectionalFactor(FactorBase):
     ) -> pd.DataFrame:
         """通过 factor_store 读取依赖列，应用截面变换。
 
-        从 output_dir 加载当天所有因子 parquet，合并后做截面变换。
+        从 kwargs 接收预加载的 _daily_df（包含 date, symbol, 及各因子列），
+        或 _df_columns + _date_symbols，合并后做截面变换。
         此方法由 _phase_cross_sectional 调用（或直接通过 FactorRegistry）。
         """
-        import glob as _glob
-        import os as _os
-
-        output_dir = kwargs.get("output_dir")
-        if output_dir is None:
-            return pd.DataFrame()
         ds = self.data_source
 
         date_str = end_date or start_date
-        date_dir = _os.path.join(output_dir, date_str[:4], date_str)
-        if not _os.path.isdir(date_dir):
-            return pd.DataFrame()
 
-        df_parts: list[pd.DataFrame] = []
-        for f in sorted(_glob.glob(_os.path.join(date_dir, "*.parquet"))):
-            try:
-                part = pd.read_parquet(f)
-                if not part.empty:
-                    df_parts.append(part)
-            except Exception:
-                continue
-        if not df_parts:
-            return pd.DataFrame()
-
-        daily = df_parts[0]
-        for part in df_parts[1:]:
-            cols = [c for c in part.columns if c not in daily.columns]
-            if "date" in part.columns and "symbol" in part.columns:
-                daily = daily.merge(
-                    part[["date", "symbol"] + cols],
-                    on=["date", "symbol"],
-                    how="outer",
-                )
-
-        df_columns = {
-            c: daily[c].values for c in daily.columns if c not in ("date", "symbol")
-        }
-        date_symbols = list(daily["symbol"].values)
+        daily: pd.DataFrame = kwargs.get("_daily_df")
+        if daily is not None:
+            df_columns = {
+                c: daily[c].values
+                for c in daily.columns
+                if c not in ("date", "symbol")
+            }
+            date_symbols = list(daily["symbol"].values)
+        else:
+            df_columns = kwargs.get("_df_columns")
+            date_symbols = kwargs.get("_date_symbols")
+            if df_columns is None or date_symbols is None:
+                return pd.DataFrame()
 
         if self.cs_transform is None:
             return pd.DataFrame()

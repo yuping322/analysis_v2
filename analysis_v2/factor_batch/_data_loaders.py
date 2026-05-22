@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 
 from analysis_v2.data._error import API_EXCEPTIONS
+from analysis_v2.data.session_cache import SessionDataSource
 
 from .data_cube import (
     FinancialTable,
@@ -88,9 +89,65 @@ def load_financial_columns(
     if daily_ref.empty:
         return {}
 
-    income_map = data_source.get_financial_batch(symbols, "income", period=period)
-    balance_map = data_source.get_financial_batch(symbols, "balance", period=period)
-    cash_map = data_source.get_financial_batch(symbols, "cashflow", period=period)
+    if isinstance(data_source, SessionDataSource):
+        _raw = data_source._raw_cache
+        _ttm = data_source._ttm_cache
+        _table_names = {
+            "income": "financial_income",
+            "balance": "financial_balance",
+            "cashflow": "financial_cashflow",
+        }
+        _flow_cols = {
+            "revenue",
+            "net_profit",
+            "operating_profit",
+            "gross_profit",
+            "operating_revenue",
+            "total_profit",
+            "net_profit_parent",
+            "operating_cost",
+            "sell_expense",
+            "admin_expense",
+            "finance_expense",
+            "cash_from_sale",
+            "cash_from_operate",
+            "invest_loss",
+            "financing_cash",
+        }
+
+        income_map: dict[str, pd.DataFrame] = {}
+        balance_map: dict[str, pd.DataFrame] = {}
+        cash_map: dict[str, pd.DataFrame] = {}
+
+        for sym in symbols:
+            sym_key = str(sym).lower()
+            for target_map, table_name in (
+                (income_map, "income"),
+                (balance_map, "balance"),
+                (cash_map, "cashflow"),
+            ):
+                raw_table = _table_names[table_name]
+                cached = _raw.get(raw_table, {}).get(sym_key)
+                if cached is None or cached.empty:
+                    continue
+                if period == "ttm":
+                    cache_key = f"{table_name}_{sym_key}"
+                    ttm_cached = _ttm.get(cache_key)
+                    if ttm_cached is not None:
+                        target_map[sym] = ttm_cached
+                    else:
+                        df = cached.copy()
+                        for col in df.columns:
+                            if col in _flow_cols:
+                                df[col] = df[col].rolling(4, min_periods=4).sum()
+                        _ttm[cache_key] = df
+                        target_map[sym] = df
+                else:
+                    target_map[sym] = cached
+    else:
+        income_map = data_source.get_financial_batch(symbols, "income", period=period)
+        balance_map = data_source.get_financial_batch(symbols, "balance", period=period)
+        cash_map = data_source.get_financial_batch(symbols, "cashflow", period=period)
 
     traders: dict[FinancialTable, Any] | None = None
     if normalize_tables:
@@ -269,11 +326,34 @@ def load_broadcast_columns(
 
     if include_macro:
         try:
-            macro = data_source.get_macro_series(
-                ["cpi", "ppi", "m2", "shibor"],
-                start_date=start_str,
-                end_date=end_str,
-            )
+            if isinstance(data_source, SessionDataSource):
+                _macro_methods = {
+                    "cpi": "get_cpi_data",
+                    "ppi": "get_ppi_data",
+                    "m2": "get_m2_supply",
+                    "shibor": "get_shibor_rate",
+                }
+                frames: list[pd.DataFrame] = []
+                for ind in ["cpi", "ppi", "m2", "shibor"]:
+                    method = _macro_methods.get(ind)
+                    if method:
+                        df = getattr(data_source, method)(
+                            start_date=start_str, end_date=end_str
+                        )
+                        if df is not None and not getattr(df, "empty", True):
+                            df = df.rename(columns={"value": ind})
+                            if ind in df.columns:
+                                frames.append(df[[ind]])
+                if frames:
+                    macro = pd.concat(frames, axis=1, join="outer").sort_index()
+                else:
+                    macro = pd.DataFrame()
+            else:
+                macro = data_source.get_macro_series(
+                    ["cpi", "ppi", "m2", "shibor"],
+                    start_date=start_str,
+                    end_date=end_str,
+                )
         except API_EXCEPTIONS:
             macro = None
         if macro is not None and not getattr(macro, "empty", True):

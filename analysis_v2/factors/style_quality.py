@@ -1395,7 +1395,9 @@ class AccountsPayableTurnoverRateFactor(FactorBase):
         npay = np.nan_to_num(ctx.fin("notes_payable"), nan=0.0)
         prep = np.nan_to_num(ctx.fin("prepayments"), nan=0.0)
         total_ap = ap + npay + prep
-        avg_ap = rolling_mean(total_ap, ctx.gl, window=4, min_periods=4).to_numpy(dtype=float)
+        avg_ap = rolling_mean(total_ap, ctx.gl, window=4, min_periods=4).to_numpy(
+            dtype=float
+        )
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(np.abs(avg_ap) > 1e-12, cost_ttm / avg_ap, np.nan)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)

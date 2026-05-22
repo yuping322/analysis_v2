@@ -189,8 +189,7 @@ if _NUMBA_AVAILABLE:
                         # Adjusted Fisher-Pearson skewness (pandas default ddof=1)
                         # G1 = n * sqrt(n-1) / (n-2) * S3 / S2^1.5
                         result[i] = (
-                            cnt * np.sqrt(cnt - 1) * m3
-                            / ((cnt - 2) * m2 * np.sqrt(m2))
+                            cnt * np.sqrt(cnt - 1) * m3 / ((cnt - 2) * m2 * np.sqrt(m2))
                         )
             g_start = g_end
         return result
@@ -990,7 +989,7 @@ if _NUMBA_AVAILABLE:
             index=values.index if isinstance(values, pd.Series) else None,
         )
 
-    def rolling_quantile(values, group_labels, window, q, min_periods=1) -> pd.Series:
+    def rolling_quantile(values, group_labels, window, q) -> pd.Series:
         v = _to_float64(values)
         g, ng = _get_group_ids(group_labels)
         return pd.Series(
@@ -1254,12 +1253,12 @@ else:
             lambda x: x.rolling(window, min_periods=min_periods).median()
         )
 
-    def rolling_quantile(values, group_labels, window, q, min_periods=1) -> pd.Series:
+    def rolling_quantile(values, group_labels, window, q) -> pd.Series:
         v = np.asarray(values, dtype=float)
         g = np.asarray(group_labels)
         df = pd.DataFrame({"_v": v, "_g": g})
         return df.groupby("_g")["_v"].transform(
-            lambda x: x.rolling(window, min_periods=min_periods).quantile(q)
+            lambda x: x.rolling(window, min_periods=1).quantile(q)
         )
 
     def rolling_corr(a, b, group_labels, window, min_periods=1) -> pd.Series:

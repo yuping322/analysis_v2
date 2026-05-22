@@ -370,24 +370,28 @@ class TestNormalizeCrossSectional:
         records = []
         for d_idx, date in enumerate(["2024-01-02", "2024-01-03", "2024-01-04"]):
             for s_idx, sym in enumerate(["000001.sz", "000002.sz", "000003.sz"]):
-                records.append({
-                    "date": date,
-                    "symbol": sym,
-                    "momentum": (s_idx + 1) * 10.0 + d_idx * 2,
-                    "raw_daily_close_lag0": 100.0 + s_idx * 10,
-                })
+                records.append(
+                    {
+                        "date": date,
+                        "symbol": sym,
+                        "momentum": (s_idx + 1) * 10.0 + d_idx * 2,
+                        "raw_daily_close_lag0": 100.0 + s_idx * 10,
+                    }
+                )
         return pd.DataFrame(records)
 
     @pytest.fixture
     def single_date_df(self):
         """1 date, 3 symbols — tests within-date cross-section"""
-        return pd.DataFrame({
-            "date": ["2024-01-02"] * 3,
-            "symbol": ["000001.sz", "000002.sz", "000003.sz"],
-            "momentum": [10.0, 20.0, 30.0],
-            "raw_daily_close_lag0": [100.0, 110.0, 120.0],
-            "constant_col": [1.0, 1.0, 1.0],
-        })
+        return pd.DataFrame(
+            {
+                "date": ["2024-01-02"] * 3,
+                "symbol": ["000001.sz", "000002.sz", "000003.sz"],
+                "momentum": [10.0, 20.0, 30.0],
+                "raw_daily_close_lag0": [100.0, 110.0, 120.0],
+                "constant_col": [1.0, 1.0, 1.0],
+            }
+        )
 
     # ── zscore ──
 
@@ -413,9 +417,7 @@ class TestNormalizeCrossSectional:
         """raw_* columns must be completely untouched"""
         original = multi_date_df["raw_daily_close_lag0"].copy()
         result = normalize_factors_cross_sectional(multi_date_df, method="zscore")
-        pd.testing.assert_series_equal(
-            result["raw_daily_close_lag0"], original
-        )
+        pd.testing.assert_series_equal(result["raw_daily_close_lag0"], original)
 
     def test_zscore_single_date(self, single_date_df):
         """Single date: normalize within-date"""
@@ -448,27 +450,29 @@ class TestNormalizeCrossSectional:
     def test_rank_raw_col_unchanged(self, multi_date_df):
         original = multi_date_df["raw_daily_close_lag0"].copy()
         result = normalize_factors_cross_sectional(multi_date_df, method="rank")
-        pd.testing.assert_series_equal(
-            result["raw_daily_close_lag0"], original
-        )
+        pd.testing.assert_series_equal(result["raw_daily_close_lag0"], original)
 
     def test_rank_two_symbols(self):
         """2 symbols → ranks (0, 1)"""
-        df = pd.DataFrame({
-            "date": ["2024-01-02"] * 2,
-            "symbol": ["A", "B"],
-            "val": [5.0, 15.0],
-        })
+        df = pd.DataFrame(
+            {
+                "date": ["2024-01-02"] * 2,
+                "symbol": ["A", "B"],
+                "val": [5.0, 15.0],
+            }
+        )
         result = normalize_factors_cross_sectional(df, method="rank")
         np.testing.assert_allclose(result["val"], [0.0, 1.0], atol=1e-10)
 
     def test_rank_tied_values(self):
         """Tied values → same rank"""
-        df = pd.DataFrame({
-            "date": ["2024-01-02"] * 3,
-            "symbol": ["A", "B", "C"],
-            "val": [10.0, 10.0, 20.0],
-        })
+        df = pd.DataFrame(
+            {
+                "date": ["2024-01-02"] * 3,
+                "symbol": ["A", "B", "C"],
+                "val": [10.0, 10.0, 20.0],
+            }
+        )
         result = normalize_factors_cross_sectional(df, method="rank")
         # ranks: [1.5, 1.5, 3] → norm: [0.25, 0.25, 1.0]
         expected = np.array([0.25, 0.25, 1.0])
@@ -493,21 +497,25 @@ class TestNormalizeCrossSectional:
 
     def test_constant_column_rank(self):
         """Constant across symbols → skip rank (no valid cross-section)"""
-        df = pd.DataFrame({
-            "date": ["2024-01-02"] * 3,
-            "symbol": ["A", "B", "C"],
-            "val": [5.0, 5.0, 5.0],
-        })
+        df = pd.DataFrame(
+            {
+                "date": ["2024-01-02"] * 3,
+                "symbol": ["A", "B", "C"],
+                "val": [5.0, 5.0, 5.0],
+            }
+        )
         result = normalize_factors_cross_sectional(df, method="rank")
         assert (result["val"] == 5.0).all()
 
     def test_single_stock(self):
         """Only 1 symbol per date → no cross-section to normalize against, leave as-is"""
-        df = pd.DataFrame({
-            "date": ["2024-01-02"],
-            "symbol": ["000001.sz"],
-            "momentum": [50.0],
-        })
+        df = pd.DataFrame(
+            {
+                "date": ["2024-01-02"],
+                "symbol": ["000001.sz"],
+                "momentum": [50.0],
+            }
+        )
         result_z = normalize_factors_cross_sectional(df, method="zscore")
         assert result_z["momentum"].iloc[0] == 50.0
 
@@ -516,24 +524,28 @@ class TestNormalizeCrossSectional:
 
     def test_object_column_skipped(self):
         """非数值列不应该参与归一化"""
-        df = pd.DataFrame({
-            "date": ["2024-01-02"] * 3,
-            "symbol": ["A", "B", "C"],
-            "name": ["foo", "bar", "baz"],
-            "momentum": [10.0, 20.0, 30.0],
-        })
+        df = pd.DataFrame(
+            {
+                "date": ["2024-01-02"] * 3,
+                "symbol": ["A", "B", "C"],
+                "name": ["foo", "bar", "baz"],
+                "momentum": [10.0, 20.0, 30.0],
+            }
+        )
         result = normalize_factors_cross_sectional(df, method="zscore")
         assert "name" in result.columns
         assert result["name"].dtype == object
 
     def test_all_nan_column_skipped(self):
         """全 NaN 列不应该参与归一化"""
-        df = pd.DataFrame({
-            "date": ["2024-01-02"] * 3,
-            "symbol": ["A", "B", "C"],
-            "momentum": [10.0, 20.0, 30.0],
-            "all_nan": [np.nan, np.nan, np.nan],
-        })
+        df = pd.DataFrame(
+            {
+                "date": ["2024-01-02"] * 3,
+                "symbol": ["A", "B", "C"],
+                "momentum": [10.0, 20.0, 30.0],
+                "all_nan": [np.nan, np.nan, np.nan],
+            }
+        )
         original = df["all_nan"].copy()
         result = normalize_factors_cross_sectional(df, method="zscore")
         pd.testing.assert_series_equal(result["all_nan"], original)
@@ -562,7 +574,8 @@ class TestNormalizePanelCrossSectional:
         symbols = [f"S{i}" for i in range(5)]
         return pd.DataFrame(
             [[10, 10, 10, 10, 10], [1, 2, 3, 4, 5], [10, 20, 30, 40, 50]],
-            index=dates, columns=symbols,
+            index=dates,
+            columns=symbols,
         )
 
     def test_zscore_mean_zero(self, panel_3x5):
@@ -610,9 +623,9 @@ class TestNormalizePanelCrossSectional:
         pd.testing.assert_frame_equal(result, panel_3x5)
 
     def test_constant_row_zscore(self, panel_constant_row):
-        """Constant row (all values same) → zscore becomes 0"""
+        """Constant row (all values same) → zscore is NaN (undefined)"""
         result = normalize_panel_cross_sectional(panel_constant_row, method="zscore")
-        np.testing.assert_allclose(result.iloc[0].values, [0, 0, 0, 0, 0], atol=1e-10)
+        assert np.all(np.isnan(result.iloc[0].values))
         # non-constant rows should still be normalized
         assert abs(result.iloc[1].mean()) < 1e-10
 
@@ -629,7 +642,7 @@ class TestNormalizePanelCrossSectional:
             columns=["S0"],
         )
         z = normalize_panel_cross_sectional(panel, method="zscore")
-        assert z.iloc[0, 0] == 0.0
+        assert np.isnan(z.iloc[0, 0])
         r = normalize_panel_cross_sectional(panel, method="rank")
         assert r.iloc[0, 0] == 0.5
 

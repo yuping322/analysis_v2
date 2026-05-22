@@ -232,7 +232,9 @@ class PanelContext:
     def gl(self) -> np.ndarray:
         if self._gl is None:
             if "symbol" not in self.daily.columns:
-                raise ValueError("PanelContext.daily must contain 'symbol' column for group operations")
+                raise ValueError(
+                    "PanelContext.daily must contain 'symbol' column for group operations"
+                )
             self._gl = _pd_factorize(self.daily["symbol"].to_numpy())
         return self._gl
 

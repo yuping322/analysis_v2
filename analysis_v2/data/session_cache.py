@@ -879,7 +879,9 @@ class SessionDataSource:
                     df["adjust"] = df["adjust"].apply(
                         lambda x: x if x in ("qfq", "hfq", "none") else "qfq"
                     )
-                df = df.drop_duplicates(subset=["symbol", "date", "adjust"], keep="last")
+                df = df.drop_duplicates(
+                    subset=["symbol", "date", "adjust"], keep="last"
+                )
 
                 for sym, group in df.groupby("symbol", sort=False):
                     sym_key = str(sym).lower()
@@ -1226,10 +1228,10 @@ class SessionDataSource:
             return result
         return pd.DataFrame()
 
-    def _get_full_table_from_cache(self, table_name, start_date=None, end_date=None):
+    def _rebuild_full_table(self, table_name, base_method_name):
         cached = self._full_table_cache.get(table_name)
         if cached is not None:
-            return _slice_by_date(cached, start_date, end_date)
+            return cached
         cache_dict = self._raw_cache.get(table_name, {})
         if cache_dict:
             frames = []
@@ -1241,10 +1243,8 @@ class SessionDataSource:
             if frames:
                 result = pd.concat(frames)
                 self._full_table_cache[table_name] = result
-                return _slice_by_date(result, start_date, end_date)
-        df = self._ds.get_restricted_release(
-            symbol=None, start_date=start_date, end_date=end_date
-        )
+                return result
+        df = getattr(self._ds, base_method_name)(symbol=None)
         if df is not None and not df.empty:
             self._full_table_cache[table_name] = df
         return df
@@ -1361,6 +1361,86 @@ class SessionDataSource:
                 result[sym] = df
         return result
 
+    def get_north_money(self, start_date=None, end_date=None):
+        key = "north_money"
+        cached = self._misc_cache.get(key)
+        if cached is not None:
+            return _slice_by_date(cached, start_date, end_date)
+        df = self._ds.get_north_money(start_date=start_date, end_date=end_date)
+        if df is not None and not df.empty:
+            self._misc_cache[key] = df
+        return df
+
+    def get_industry_classification(self, symbols, level="sw_l1"):
+        key = f"ind_{level}_{len(symbols)}"
+        cached = self._misc_cache.get(key)
+        if cached is not None:
+            return cached
+        df = self._ds.get_industry_classification(symbols, level=level)
+        if df is not None and not df.empty:
+            self._misc_cache[key] = df
+        return df
+
+    def get_restricted_release(
+        self, symbol=None, start_date=None, end_date=None
+    ):
+        if symbol is not None:
+            return self._get_from_raw_cache(
+                "restricted_release", symbol, start_date, end_date
+            )
+        df = self._rebuild_full_table("restricted_release", "get_restricted_release")
+        return _slice_by_date(df, start_date, end_date) if df is not None else df
+
+    def get_news_sentiment_daily(
+        self, symbol=None, start_date=None, end_date=None
+    ):
+        if symbol is not None:
+            return self._get_from_raw_cache(
+                "news_sentiment_daily", symbol, start_date, end_date
+            )
+        df = self._rebuild_full_table(
+            "news_sentiment_daily", "get_news_sentiment_daily"
+        )
+        return _slice_by_date(df, start_date, end_date) if df is not None else df
+
+    def get_shareholder_data(self, symbol, start_date=None, end_date=None):
+        return self._get_from_raw_cache(
+            "shareholder", symbol, start_date, end_date
+        )
+
+    def get_equity_pledge(self, symbol, start_date=None, end_date=None):
+        return self._get_from_raw_cache(
+            "equity_pledge", symbol, start_date, end_date
+        )
+
+    def get_performance_forecast(self, symbol, start_date=None, end_date=None):
+        return self._get_from_raw_cache(
+            "performance_forecast", symbol, start_date, end_date
+        )
+
+    def get_repurchase_data(self, symbol, start_date=None, end_date=None):
+        return self._get_from_raw_cache(
+            "repurchase", symbol, start_date, end_date
+        )
+
+    def get_audit_opinion(self, symbol, start_date=None, end_date=None):
+        return self._get_from_raw_cache(
+            "audit_opinion", symbol, start_date, end_date
+        )
+
+    def get_dividend(self, symbol):
+        return self._get_from_raw_cache("dividend", symbol)
+
+    def get_analyst_forecast(self, symbol, start_date=None, end_date=None):
+        return self._get_from_raw_cache(
+            "analyst_forecast", symbol, start_date, end_date
+        )
+
+    def get_finance_indicators(self, symbol, start_date=None, end_date=None):
+        return self._get_from_raw_cache(
+            "finance_indicators", symbol, start_date, end_date
+        )
+
     def get_stock_industry(self, symbol):
         sym_str = str(symbol).lower()
         cached = self._industry.get(sym_str)
@@ -1446,10 +1526,12 @@ class SessionDataSource:
 
         if name in _KNOWN_MACRO_NO_SYMBOL:
 
-            def _macro_reader(start_date=None, end_date=None, **kwargs):
+            def _macro_reader(*args, **kwargs):
                 df = self._macro_cache.get(name)
                 if df is not None:
                     result = df
+                    end_date = kwargs.get("end_date")
+                    start_date = kwargs.get("start_date")
                     if end_date:
                         if isinstance(result.index, pd.DatetimeIndex):
                             result = result[result.index <= pd.Timestamp(end_date)]
@@ -1461,10 +1543,7 @@ class SessionDataSource:
                         elif "date" in result.columns:
                             result = result[result["date"] >= pd.Timestamp(start_date)]
                     return result
-                logger.warning(
-                    "Session cache: macro cache miss for %s, returning empty", name
-                )
-                return pd.DataFrame()
+                return getattr(self._ds, name)(*args, **kwargs)
 
             return _macro_reader
 

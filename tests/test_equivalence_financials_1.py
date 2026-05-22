@@ -1,4 +1,5 @@
 """Equivalence tests for financials factors (batch 1/4): compute() vs compute_batch()."""
+
 from __future__ import annotations
 
 import os

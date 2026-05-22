@@ -1,4 +1,5 @@
 """Equivalence tests for style_quality factors: compute() vs compute_batch()."""
+
 from __future__ import annotations
 
 import os

@@ -232,7 +232,9 @@ class SuperQuickRatioFactor(FactorBase):
         numerator = cash.copy()
         has_tfa = not np.all(np.isnan(tfa))
         if has_tfa:
-            numerator = np.where(np.isnan(numerator), 0.0, numerator) + np.where(np.isnan(tfa), 0.0, tfa)
+            numerator = np.where(np.isnan(numerator), 0.0, numerator) + np.where(
+                np.isnan(tfa), 0.0, tfa
+            )
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(cl != 0, numerator / cl, np.nan)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
