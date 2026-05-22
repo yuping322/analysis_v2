@@ -188,6 +188,190 @@ class _CurrentRatioFactor(FactorBase):
             return pd.Series(dtype=float)
         return _apply_filter(ratio, end_date, **kwargs)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            **kwargs,
+        )
+        ca = ctx.fin("current_assets")
+        cl = ctx.fin("current_liabilities")
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(cl != 0, ca / cl, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
+
+@FactorRegistry.register(
+    "amt_1m_3m",
+    aliases=["amt_1m_3m"],
+    category="guosheng",
+)
+class _Amt1m3mFactor(FactorBase):
+    """20 日日均成交量 / 60 日日均成交量"""
+
+    name = "amt_1m_3m"
+    category = "guosheng"
+    description = "20 日日均成交量 / 60 日日均成交量"
+    detail = "过去 1 个月日均成交量除以过去 3 个月日均成交量，反映成交活跃度变化。"
+    min_history = 60
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=120)
+        if df is None or df.empty:
+            return pd.Series(dtype=float)
+        from analysis_v2.indicators import ma
+
+        ma20 = ma(df["volume"], 20)
+        ma60 = ma(df["volume"], 60)
+        result = ma20 / ma60
+        return _apply_filter(result, end_date, **kwargs)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+        from analysis_v2.factor_batch._group_rolling import rolling_mean as _rm
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        vol20 = _rm(ctx.volume, ctx.gl, 20, 1).to_numpy(dtype=float)
+        vol60 = _rm(ctx.volume, ctx.gl, 60, 1).to_numpy(dtype=float)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(vol60 != 0, vol20 / vol60, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
+
+@FactorRegistry.register(
+    "ln_volume_mean_1m",
+    aliases=["ln_volume_mean_1m"],
+    category="guosheng",
+)
+class _LnVolumeMean1mFactor(FactorBase):
+    """20 日成交量对数均值"""
+
+    name = "ln_volume_mean_1m"
+    category = "guosheng"
+    description = "20 日成交量对数均值"
+    detail = "过去 20 日成交量的对数均值，反映成交量的对数平均水平。"
+    min_history = 20
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=60)
+        if df is None or df.empty:
+            return pd.Series(dtype=float)
+        from analysis_v2.indicators import ma
+
+        ma20 = ma(df["volume"], 20)
+        result = np.log(ma20.fillna(0).replace(0, np.nan))
+        return _apply_filter(result, end_date, **kwargs)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+        from analysis_v2.factor_batch._group_rolling import rolling_mean as _rm
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        vol20 = _rm(ctx.volume, ctx.gl, 20, 1).to_numpy(dtype=float)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.log(np.maximum(vol20, 1e-10))
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
+
+@FactorRegistry.register(
+    "return_max_1m",
+    aliases=["return_max_1m"],
+    category="guosheng",
+)
+class _ReturnMax1mFactor(FactorBase):
+    """过去 20 日单日最高涨幅"""
+
+    name = "return_max_1m"
+    category = "guosheng"
+    description = "过去 20 日单日最高涨幅"
+    detail = "过去 20 个交易日中单日最高涨幅（保留最近 20 日的序列值）。"
+    min_history = 20
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=60)
+        if df is None or df.empty:
+            return pd.Series(dtype=float)
+        from analysis_v2.indicators import hhv
+
+        ret = df["close"] / df["close"].shift(1) - 1
+        result = hhv(ret.fillna(0), 20)
+        return _apply_filter(result, end_date, **kwargs)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+        from analysis_v2.factor_batch._group_rolling import (
+            pct_change as _rpct,
+            rolling_max as _rmax,
+        )
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        ret = _rpct(ctx.close, ctx.gl, 1).to_numpy(dtype=float)
+        result = _rmax(np.nan_to_num(ret, nan=0.0), ctx.gl, 20, 1).to_numpy(dtype=float)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "debt_asset_ratio",
@@ -593,9 +777,7 @@ class _YoYTotEquityFactor(FactorBase):
 # 单季度 YoY 因子（7 个：_q 后缀）─────────────────────────────────
 
 
-@FactorRegistry.register(
-    "yoy_orps_q", aliases=["yoy_orps_q"], category="guosheng"
-)
+@FactorRegistry.register("yoy_orps_q", aliases=["yoy_orps_q"], category="guosheng")
 class _YoYorpsQFactor(FactorBase):
     """单季度每股营业收入 YoY"""
 
@@ -683,9 +865,7 @@ class _YoYocfpsFactor(FactorBase):
         return _apply_filter(_calc_yoy_growth(ocfps), end_date, **kwargs)
 
 
-@FactorRegistry.register(
-    "yoy_ocfps_q", aliases=["yoy_ocfps_q"], category="guosheng"
-)
+@FactorRegistry.register("yoy_ocfps_q", aliases=["yoy_ocfps_q"], category="guosheng")
 class _YoYocfpsQFactor(FactorBase):
     """单季度每股经营现金流 YoY"""
 
@@ -859,9 +1039,7 @@ class _YoYroeFactor(FactorBase):
 # ─────────────────────────────────────────────────────────────────
 
 
-@FactorRegistry.register(
-    "eps_adjust", aliases=["eps_adjust"], category="guosheng"
-)
+@FactorRegistry.register("eps_adjust", aliases=["eps_adjust"], category="guosheng")
 class _EpsAdjustProxy(_ProxyFactor):
     """扣非净利润 / 总股本（别名指向 adjusted_profit_per_share）"""
 
@@ -889,9 +1067,7 @@ class _GrossMarginRatioProxy(_ProxyFactor):
         )
 
 
-@FactorRegistry.register(
-    "grossprofit", aliases=["grossprofit"], category="guosheng"
-)
+@FactorRegistry.register("grossprofit", aliases=["grossprofit"], category="guosheng")
 class _GrossProfitProxy(_ProxyFactor):
     """(营业收入 - 营业支出) / 营业收入（等价于 gross_profit_margin_pct）"""
 
@@ -1211,7 +1387,11 @@ class _CorrCloseTurnoverFactor(FactorBase):
         # 优先取 turnover_rate（部分数据源有），没有则用 amount/volume 估算换手率
         if "turnover_rate" in df.columns:
             turnover = df["turnover_rate"]
-        elif "amount" in df.columns and "volume" in df.columns and (df["close"] > 0).any():  # noqa: E501
+        elif (
+            "amount" in df.columns
+            and "volume" in df.columns
+            and (df["close"] > 0).any()
+        ):  # noqa: E501
             # 估算：成交额 / 收盘价 ≈ 成交量，再 / 总股本(估算) → 近似换手率
             # 这里简化为直接用 amount / volume 作为代理（相对换手率）
             # 只用相对量也能捕捉 close 与换手行为的相关系数
@@ -1392,9 +1572,7 @@ class _AssetTurnoverProxy(_ProxyFactor):
         )
 
 
-@FactorRegistry.register(
-    "inv_turnover", aliases=["inv_turnover"], category="guosheng"
-)
+@FactorRegistry.register("inv_turnover", aliases=["inv_turnover"], category="guosheng")
 class _InvTurnoverFactor(FactorBase):
     """营业成本 TTM / 平均存货"""
 
@@ -1454,9 +1632,7 @@ class _FinaExpRatioFactor(FactorBase):
         return _apply_filter(ratio, end_date, **kwargs)
 
 
-@FactorRegistry.register(
-    "fix_ratio", aliases=["fix_ratio"], category="guosheng"
-)
+@FactorRegistry.register("fix_ratio", aliases=["fix_ratio"], category="guosheng")
 class _FixRatioFactor(FactorBase):
     """固定资产 / 归属母公司股东权益"""
 
@@ -1574,9 +1750,7 @@ class _Mom1yProxy(_ProxyFactor):
         )
 
 
-@FactorRegistry.register(
-    "reverse_1m", aliases=["reverse_1m"], category="guosheng"
-)
+@FactorRegistry.register("reverse_1m", aliases=["reverse_1m"], category="guosheng")
 class _Reverse1mFactor(FactorBase):
     """20 日收益率（反转因子，负值为反转）"""
 
@@ -1719,9 +1893,7 @@ def _run_ff_regression(
     return results
 
 
-@FactorRegistry.register(
-    "gs_ivol_60", aliases=["gs_ivol_60"], category="guosheng"
-)
+@FactorRegistry.register("gs_ivol_60", aliases=["gs_ivol_60"], category="guosheng")
 class _GsIVolFactor(FactorBase):
     """
     Fama-French 三因子回归残差波动率（60 日窗口）
@@ -1767,9 +1939,7 @@ class _GsIVolFactor(FactorBase):
         ).to_frame(self.name)
 
 
-@FactorRegistry.register(
-    "gs_ivr_60", aliases=["gs_ivr_60"], category="guosheng"
-)
+@FactorRegistry.register("gs_ivr_60", aliases=["gs_ivr_60"], category="guosheng")
 class _GsIVrFactor(FactorBase):
     """
     特异度：1 - R²（FF 三因子回归，60 日窗口）
