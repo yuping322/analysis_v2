@@ -63,7 +63,7 @@ class FactorStore:
         self.base_dir.mkdir(parents=True, exist_ok=True)
         self.duckdb_threads = duckdb_threads
         self.duckdb_memory = duckdb_memory
-        self._local = threading.local()
+        self._connections: dict[int, duckdb.DuckDBPyConnection] = {}
 
     def _date_dir(self, date: str) -> Path:
         """获取日期对应的目录（按年份分层：base_dir/YYYY/YYYY-MM-DD）"""
@@ -906,19 +906,23 @@ class FactorStore:
     # ── 内部方法 ────────────────────────────────────────────────
 
     def _get_connection(self) -> duckdb.DuckDBPyConnection:
-        if not hasattr(self._local, "conn") or self._local.conn is None:
-            self._local.conn = duckdb.connect(database=":memory:")
-            self._local.conn.execute(f"SET threads={self.duckdb_threads}")
-            self._local.conn.execute(f"SET memory_limit='{self.duckdb_memory}'")
-        return self._local.conn
+        tid = threading.get_ident()
+        conn = self._connections.get(tid)
+        if conn is None:
+            conn = duckdb.connect(database=":memory:")
+            conn.execute(f"SET threads={self.duckdb_threads}")
+            conn.execute(f"SET memory_limit='{self.duckdb_memory}'")
+            self._connections[tid] = conn
+        return conn
 
     def _close_connection(self):
-        if hasattr(self._local, "conn") and self._local.conn is not None:
+        tid = threading.get_ident()
+        conn = self._connections.pop(tid, None)
+        if conn is not None:
             try:
-                self._local.conn.close()
+                conn.close()
             except Exception:
                 pass
-            self._local.conn = None
 
     def _get_index_column(
         self, conn: duckdb.DuckDBPyConnection, parquet_path: Path
@@ -939,13 +943,13 @@ class FactorStore:
         return columns[0] if columns else "index"
 
     def close(self):
-        """Close the DuckDB connection for the current thread."""
-        if hasattr(self._local, "conn") and self._local.conn is not None:
+        """Close all DuckDB connections across all threads."""
+        for tid, conn in list(self._connections.items()):
             try:
-                self._local.conn.close()
+                conn.close()
             except Exception as e:
-                logger.debug("close: DuckDB connection close failed: %s", e)
-            self._local.conn = None
+                logger.debug("close: DuckDB connection close failed for thread %s: %s", tid, e)
+        self._connections.clear()
 
     def __del__(self):
         try:

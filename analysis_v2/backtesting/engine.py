@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import warnings
 from datetime import datetime
 from typing import Any
 
@@ -158,8 +159,6 @@ def single_factor_backtest(
     equity = pf.value()
     if isinstance(equity, pd.DataFrame):
         equity = equity.sum(axis=1)
-
-    import warnings
 
     with warnings.catch_warnings():
         warnings.filterwarnings(

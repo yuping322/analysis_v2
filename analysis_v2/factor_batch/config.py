@@ -114,7 +114,6 @@ BACKFILL_CATEGORIES: set[str] = {
     "quality",
     "growth",
     "guosheng",
-    "barra",
 }
 
 _LEGACY_MAP: dict[str, str] = {

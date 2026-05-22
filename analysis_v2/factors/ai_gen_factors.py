@@ -359,10 +359,7 @@ def register_ai_gen_factors():
 
 def unregister_ai_gen_factors():
     for name in FACTOR_MAP:
-        try:
-            FactorRegistry._FactorRegistry__factors.pop(name, None)
-        except Exception:
-            pass
+        FactorRegistry.unregister(name)
     AiGenFactor.clear_cache()
 
 

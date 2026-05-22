@@ -156,6 +156,19 @@ class QlibAlphaFactor(FactorBase):
             if dfs and len(dfs) > 1:
                 try:
                     ohlcv = pd.concat(dfs)
+                    min_rows = max(count // 2, 10)
+                    rows_per_code = ohlcv.groupby("code").size()
+                    insufficient = rows_per_code[rows_per_code < min_rows].index
+                    if len(insufficient) > 0:
+                        logger.warning(
+                            "Skipping %d symbols with insufficient data (<%d rows)",
+                            len(insufficient), min_rows,
+                        )
+                        ohlcv = ohlcv[~ohlcv["code"].isin(insufficient)]
+                    if ohlcv.empty:
+                        raise ValueError(
+                            "No symbols have sufficient data for qlib batch"
+                        )
                     batch = qlib_ind.QlibFactorExtractor.extract_all(
                         ohlcv=ohlcv, factor_set=self.factor_set
                     )

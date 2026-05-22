@@ -44,6 +44,12 @@ FUNCTIONS = {
     "KDJ",
     "WR",
     "WMA",
+    "TS_MEAN",
+    "TS_SUM",
+    "TS_STD",
+    "TS_MAX",
+    "TS_MIN",
+    "TS_RANK",
 }
 
 TOKEN_SPEC = [

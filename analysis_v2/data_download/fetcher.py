@@ -1341,9 +1341,9 @@ class DataFetcher:
                         if not df.empty:
                             rows = self._upsert_write("block_deal_summary", df)
                             total += rows or 0
-                        logger.debug(
-                            "  block_deal_summary [%s]: %d rows", date_str, rows
-                        )
+                            logger.debug(
+                                "  block_deal_summary [%s]: %d rows", date_str, rows
+                            )
                 except Exception as e:
                     logger.warning("  block_deal_summary [%s]: %s", date_str, e)
             return total
@@ -1892,7 +1892,9 @@ class DataFetcher:
             df = self._ds.get_major_contract(start_date=sd, end_date=ed)
             if df is not None and not df.empty:
                 if ctx.is_single_day and "announce_date" in df.columns:
-                    df["announce_date"] = pd.to_datetime(df["announce_date"]).dt.normalize()
+                    df["announce_date"] = pd.to_datetime(
+                        df["announce_date"]
+                    ).dt.normalize()
                     df = df[df["announce_date"] == pd.Timestamp(ctx.end_date.date())]
                 if not df.empty:
                     self._upsert_write("major_contract", df)
@@ -1922,9 +1924,7 @@ class DataFetcher:
     def _fetch_analyst_report(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
             "analyst_report",
-            lambda s, sd, ed: self._ds.get_analyst_report(
-                symbol=s, limit=200
-            ),
+            lambda s, sd, ed: self._ds.get_analyst_report(symbol=s, limit=200),
             ctx.symbols,
         )
 
@@ -1932,9 +1932,7 @@ class DataFetcher:
     def _fetch_stock_announcement(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
             "stock_announcement",
-            lambda s, sd, ed: self._ds.get_stock_announcement(
-                symbol=s, limit=500
-            ),
+            lambda s, sd, ed: self._ds.get_stock_announcement(symbol=s, limit=500),
             ctx.symbols,
         )
 

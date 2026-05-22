@@ -764,7 +764,7 @@ def get_all_factors() -> list[str]:
 
 def get_factors_by_family(family: str) -> list[str]:
     """获取指定家族的因子列表。"""
-    return FACTOR_FAMILY_MAP[family]
+    return FACTOR_FAMILY_MAP.get(family, [])
 
 
 def get_family_names() -> list[str]:
@@ -868,7 +868,6 @@ __all__ = [
     "JK2BT_DATA_LICENSE",
     "LIXINGER_TOKEN",
     "AI_GEN_OUTPUT_DIR",
-    "TUSHARE_TOKEN",
     "TICKFLOW_API_KEY",
     # Mootdx
     "MOOTDX_BESTIP",

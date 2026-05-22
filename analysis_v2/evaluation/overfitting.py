@@ -181,8 +181,9 @@ class OverfittingDetector:
 
         for _window in time_windows:
             # 简化的重要性计算 (实际应该重新训练模型)
+            rng = np.random.RandomState(self.config.get("random_state", 42))
             window_importance = {
-                feature: importance * (0.8 + 0.4 * np.random.random())
+                feature: importance * (0.8 + 0.4 * rng.random())
                 for feature, importance in feature_importance.items()
             }
             importance_series.append(window_importance)

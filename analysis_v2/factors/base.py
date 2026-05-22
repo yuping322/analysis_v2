@@ -663,6 +663,14 @@ class FactorRegistry:
         cls.__aliases[alias_lower] = canonical
 
     @classmethod
+    def _post_register(cls, instance: FactorBase, name: str) -> None:
+        """Post-registration checks (e.g. cycle detection)."""
+        from .compound import CompoundExpressionFactor, _check_dependency_cycles
+
+        if isinstance(instance, CompoundExpressionFactor):
+            _check_dependency_cycles(name)
+
+    @classmethod
     def _register_decorator(cls, name: str, aliases: list[str] | None = None):
         """装饰器模式：注册因子类"""
 
@@ -675,6 +683,7 @@ class FactorRegistry:
                 if name in cls.__factors:
                     logger.debug("Factor '%s' already registered, overwriting", name)
                 cls.__factors[name] = factor
+                cls._post_register(factor, name)
                 if name.lower() != name:
                     cls._register_alias_locked(name.lower(), name)
                 if aliases:
@@ -717,6 +726,7 @@ class FactorRegistry:
             if name in cls.__factors:
                 logger.debug("Factor '%s' already registered, overwriting", name)
             cls.__factors[name] = instance
+            cls._post_register(instance, name)
             if name.lower() != name:
                 cls._register_alias_locked(name.lower(), name)
             if aliases:
@@ -1156,6 +1166,25 @@ class FactorRegistry:
         with cls._lock:
             cls.__factors.clear()
             cls.__aliases.clear()
+
+    @classmethod
+    def unregister(cls, name: str) -> bool:
+        """注销一个因子。
+
+        Args:
+            name: 因子名称
+
+        Returns:
+            True 如果成功注销，False 如果因子不存在
+        """
+        with cls._lock:
+            if name not in cls.__factors:
+                return False
+            cls.__factors.pop(name, None)
+            alias_keys = [k for k, v in cls.__aliases.items() if v == name.lower()]
+            for k in alias_keys:
+                cls.__aliases.pop(k, None)
+            return True
 
 
 def get_dynamic_factors(exclude_categories: list[str] | None = None) -> list:

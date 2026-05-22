@@ -129,13 +129,8 @@ def unregister_champion_factors() -> int:
     """
     count = 0
     for name in list(FactorRegistry.list_factors(category="champion")):
-        try:
-            FactorRegistry._FactorRegistry__factors.pop(name, None)
-            if name.lower() in FactorRegistry._FactorRegistry__aliases:
-                FactorRegistry._FactorRegistry__aliases.pop(name.lower(), None)
+        if FactorRegistry.unregister(name):
             count += 1
-        except Exception:
-            pass
     if count:
         logger.info("Unregistered %d champion factors", count)
     return count

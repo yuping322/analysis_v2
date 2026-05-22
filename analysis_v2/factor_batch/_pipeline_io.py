@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import warnings
 
 import numpy as np
 import pandas as pd
@@ -25,6 +26,11 @@ def write_factors(
     result: BatchResult | None,
     output_dir: str | None = None,
 ) -> None:
+    warnings.warn(
+        "_pipeline_io.write_factors is deprecated. Use pipeline.py's main output format instead.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
     if output_dir is None:
         output_dir = str(FACTOR_CACHE_DIR)
     year = date[:4]

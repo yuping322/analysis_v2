@@ -120,3 +120,13 @@ class BaseStrategy(ABC):
             Weight series summing to 1.0
         """
         ...
+
+    def run(self) -> dict:
+        """Execute the strategy lifecycle and return a summary."""
+        self.on_start(pd.DataFrame())
+        self.on_stop()
+        return {
+            "strategy": self.name,
+            "version": self.version,
+            "status": "completed",
+        }

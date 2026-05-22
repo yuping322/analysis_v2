@@ -216,11 +216,13 @@ class Evaluator:
 
         old_alpha = self._fdr.config.get("alpha")
         self._fdr.config["alpha"] = alpha
-        fdr_result = self._fdr.correct_multiple_testing(p_values)
-        if old_alpha is not None:
-            self._fdr.config["alpha"] = old_alpha
-        else:
-            del self._fdr.config["alpha"]
+        try:
+            fdr_result = self._fdr.correct_multiple_testing(p_values)
+        finally:
+            if old_alpha is not None:
+                self._fdr.config["alpha"] = old_alpha
+            else:
+                del self._fdr.config["alpha"]
 
         updated = list(results)
         from .types import ICResult, QualityGateResult

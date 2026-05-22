@@ -43,9 +43,8 @@ from ...indicators import (
 
 
 def _to_scalar(v: Any) -> Any:
-    """从 Series 中解包标量（兼容多引擎调用约定）。"""
     if isinstance(v, pd.Series):
-        return v.iloc[0] if len(v) > 0 else v
+        return v.iloc[0] if len(v) > 0 else np.nan
     return v
 
 
@@ -217,6 +216,10 @@ def DOWN(series, n: int = 1):
 
 def IF(condition, true_value, false_value=0):
     condition = _ensure_series(condition)
+    if isinstance(true_value, pd.Series) and len(true_value) != len(condition):
+        true_value = true_value.reindex(condition.index)
+    if isinstance(false_value, pd.Series) and len(false_value) != len(condition):
+        false_value = false_value.reindex(condition.index)
     return pd.Series(
         np.where(condition, true_value, false_value), index=condition.index
     )
@@ -345,6 +348,42 @@ def VWMA(close: pd.Series, volume: pd.Series, timeperiod: int = 20) -> pd.Series
     return _ind_vwma(close, volume, window=timeperiod)
 
 
+# ── 时间序列滚动函数 ──
+
+
+def ts_mean(series: pd.Series, window: int) -> pd.Series:
+    window = int(_to_scalar(window))
+    return series.rolling(window=window).mean()
+
+
+def ts_sum(series: pd.Series, window: int) -> pd.Series:
+    window = int(_to_scalar(window))
+    return series.rolling(window=window).sum()
+
+
+def ts_std(series: pd.Series, window: int) -> pd.Series:
+    window = int(_to_scalar(window))
+    return series.rolling(window=window).std()
+
+
+def ts_max(series: pd.Series, window: int) -> pd.Series:
+    window = int(_to_scalar(window))
+    return series.rolling(window=window).max()
+
+
+def ts_min(series: pd.Series, window: int) -> pd.Series:
+    window = int(_to_scalar(window))
+    return series.rolling(window=window).min()
+
+
+def ts_rank(series: pd.Series, window: int) -> pd.Series:
+    window = int(_to_scalar(window))
+    return series.rolling(window).apply(
+        lambda x: pd.Series(x).rank().iloc[-1] / len(x) if len(x) > 0 else np.nan,
+        raw=True,
+    )
+
+
 # ── 函数注册表（供 ExpressionFactor 和 formula/ 使用） ──
 
 EXPRESSION_FUNCS = {
@@ -389,4 +428,16 @@ EXPRESSION_FUNCS = {
     "WR": WR,
     "WMA": WMA,
     "VWMA": VWMA,
+    "ts_mean": ts_mean,
+    "TS_MEAN": ts_mean,
+    "ts_sum": ts_sum,
+    "TS_SUM": ts_sum,
+    "ts_std": ts_std,
+    "TS_STD": ts_std,
+    "ts_max": ts_max,
+    "TS_MAX": ts_max,
+    "ts_min": ts_min,
+    "TS_MIN": ts_min,
+    "ts_rank": ts_rank,
+    "TS_RANK": ts_rank,
 }

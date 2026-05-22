@@ -186,7 +186,7 @@ def normalize_output(df: pd.DataFrame) -> pd.DataFrame:
             try:
                 result[col] = pd.to_numeric(result[col])
             except (ValueError, TypeError):
-                pass
+                logger.warning(f"Column '{col}' could not be converted to numeric, skipping")
 
     # 4. 全空列过滤
     before = result.shape[1]

@@ -1043,6 +1043,23 @@ class SessionDataSource:
             return reloaded
         return pd.DataFrame()
 
+    def _ensure_datetime_index(self, df: pd.DataFrame) -> pd.DataFrame:
+        """确保 DataFrame 索引是 DatetimeIndex（防御性处理）。"""
+        if df.empty or df.index.empty:
+            return df
+        if isinstance(df.index, pd.DatetimeIndex):
+            return df
+        # 尝试转换
+        try:
+            df.index = pd.to_datetime(df.index)
+        except Exception:
+            # 如果转换失败，重置索引并使用 date 列
+            if "date" in df.columns:
+                df = df.reset_index(drop=True)
+                df = df.set_index(pd.to_datetime(df["date"], errors="coerce"))
+                df = df.drop(columns=["date"] if "date" in df.columns else [], errors="ignore")
+        return df
+
     def get_index_daily(self, symbol, start_date=None, end_date=None, count=None):
         sym_str = str(symbol).lower()
         cached = self._index_daily.get(sym_str)
@@ -1051,6 +1068,7 @@ class SessionDataSource:
                 self._reload_index_daily(symbol)
                 reloaded = self._index_daily.get(sym_str)
                 if reloaded is not None and not reloaded.empty:
+                    reloaded = self._ensure_datetime_index(reloaded)
                     if end_date and start_date:
                         mask = (reloaded.index >= pd.Timestamp(start_date)) & (
                             reloaded.index <= pd.Timestamp(end_date)
@@ -1062,6 +1080,7 @@ class SessionDataSource:
                         return reloaded[reloaded.index >= pd.Timestamp(start_date)]
                     return reloaded
                 return pd.DataFrame()
+            cached = self._ensure_datetime_index(cached)
             if end_date and start_date:
                 mask = (cached.index >= pd.Timestamp(start_date)) & (
                     cached.index <= pd.Timestamp(end_date)
@@ -1077,6 +1096,7 @@ class SessionDataSource:
         self._reload_index_daily(symbol)
         reloaded = self._index_daily.get(sym_str)
         if reloaded is not None and not reloaded.empty:
+            reloaded = self._ensure_datetime_index(reloaded)
             if end_date and start_date:
                 mask = (reloaded.index >= pd.Timestamp(start_date)) & (
                     reloaded.index <= pd.Timestamp(end_date)

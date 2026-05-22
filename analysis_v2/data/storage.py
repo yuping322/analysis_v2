@@ -30,7 +30,7 @@ from .abstract_data_source import (
 logger = logging.getLogger(__name__)
 
 
-def _norm_symbol(sym: str) -> str:
+def _norm_symbol(sym: str) -> str | None:
     """Normalize symbol to 6-digit code (remove exchange prefix).
 
     Handles both storage format (sz000001, sh600000, bj920002)

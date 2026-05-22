@@ -99,6 +99,7 @@ def _ffill_bfill_file_group(
     combined = pd.concat(
         [d for d in dfs if not d.empty], ignore_index=True
     )
+    combined = combined.drop_duplicates(subset=["symbol", "date"], keep="last")
     if combined.empty:
         return
 

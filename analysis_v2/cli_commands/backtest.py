@@ -1137,9 +1137,8 @@ def _cmd_strategy(args: argparse.Namespace) -> int:
             symbols = (
                 [s.strip() for s in args.symbols.split(",")] if args.symbols else None
             )
-            strategy = strategy_registry.get(strategy_name)(
-                symbols=symbols, start=args.start, end=args.end
-            )
+            strategy = strategy_registry.get(strategy_name)
+            strategy.on_init({"symbols": symbols, "start": args.start, "end": args.end})
             result = strategy.run()
             if args.json:
                 print(

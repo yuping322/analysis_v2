@@ -7,6 +7,7 @@ import os
 import re
 import threading
 import time as _time
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as _FuturesTimeoutError
 from pathlib import Path
 from typing import Any
 
@@ -20,11 +21,10 @@ logger = logging.getLogger(__name__)
 
 
 def _NORMALIZE_DATE(d: str | None) -> str | None:
-    """Convert YYYYMMDD or YYYY-MM-DD to YYYY-MM-DD for DuckDB compatibility."""
     if d is None:
         return d
     s = str(d)
-    if re.match(r"^\d{8}$", s):
+    if re.match(r"^\d{8}$", s) and 1900 <= int(s[:4]) <= 2099:
         return f"{s[:4]}-{s[4:6]}-{s[6:8]}"
     return s
 
@@ -48,13 +48,13 @@ class DuckDBEngine:
     @staticmethod
     def _resolve_cached(p: Path) -> str:
         key = str(p)
-        cached = DuckDBEngine._path_cache.get(key)
-        if cached is not None:
-            return cached
-        resolved = str(p.resolve())
         with DuckDBEngine._path_cache_lock:
+            cached = DuckDBEngine._path_cache.get(key)
+            if cached is not None:
+                return cached
+            resolved = str(p.resolve())
             DuckDBEngine._path_cache[key] = resolved
-        return resolved
+            return resolved
 
     @staticmethod
     def _clear_path_cache() -> None:
@@ -276,10 +276,6 @@ class DuckDBEngine:
             self._local.conn = duckdb.connect(database=":memory:")
             self._local.conn.execute(f"SET threads={self.threads}")
             self._local.conn.execute(f"SET memory_limit='{self.memory_limit}'")
-            try:
-                self._local.conn.execute("SET statement_timeout=120000")
-            except Exception:
-                pass
         return self._local.conn
 
     def _glob_path(
@@ -417,13 +413,11 @@ class DuckDBEngine:
             try:
                 conn.execute(f"SET threads={self.threads}")
                 conn.execute(f"SET memory_limit='{self.memory_limit}'")
-                try:
-                    conn.execute("SET statement_timeout=120000")
-                except Exception:
-                    pass
-                return conn.execute(sql).fetchdf()
+                return self._execute_with_timeout(conn, sql, timeout=120)
             except Exception as e:
                 last_err = e
+                if isinstance(e, TimeoutError):
+                    self._local.conn = None
                 logger.warning(
                     "Query attempt %d/%d failed: %s", attempt + 1, max_retries, e
                 )
@@ -434,6 +428,23 @@ class DuckDBEngine:
         raise RuntimeError(
             "DuckDB query failed with no captured error (max_retries may be 0)"
         )
+
+    @staticmethod
+    def _execute_with_timeout(
+        conn: duckdb.DuckDBPyConnection,
+        sql: str,
+        timeout: int = 120,
+    ) -> pd.DataFrame:
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            future = pool.submit(lambda: conn.execute(sql).fetchdf())
+            try:
+                return future.result(timeout=timeout)
+            except _FuturesTimeoutError:
+                conn.interrupt()
+                conn.close()
+                raise TimeoutError(
+                    f"DuckDB query timed out after {timeout}s:\n{sql[:300]}"
+                )
 
     def batch_load(
         self,
@@ -508,7 +519,9 @@ class DuckDBEngine:
             sym_list = ", ".join(self._fmt(x) for x in sorted(expanded, key=str))
         else:
             sym_list = (
-                ", ".join(self._fmt(s) for s in symbols if s is not None) if symbols else ""
+                ", ".join(self._fmt(s) for s in symbols if s is not None)
+                if symbols
+                else ""
             )
         cols = ", ".join(columns) if columns else "*"
 
@@ -540,9 +553,14 @@ class DuckDBEngine:
             sql += " WHERE " + " AND ".join(conditions)
         sql += f" ORDER BY {symbol_col}, {date_col}"
 
-        return compat_after_read(
-            self._execute_with_retry(sql, max_retries=max_retries)
-        )
+        return compat_after_read(self._execute_with_retry(sql, max_retries=max_retries))
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        self.close()
+        return False
 
     def close(self):
         if hasattr(self._local, "conn") and self._local.conn is not None:

@@ -196,29 +196,43 @@ class TestFactorReturnTypeConsistency:
         assert return_annotation != inspect.Parameter.empty, (
             "FactorBase.compute must have a return type annotation"
         )
-        # Check that the return type is Union[pd.Series, pd.DataFrame]
-        import typing
+        if isinstance(return_annotation, str):
+            # PEP 563: from __future__ import annotations makes this a string
+            assert "pd.Series" in return_annotation, (
+                f"Expected pd.Series in return type, got {return_annotation}"
+            )
+            assert "pd.DataFrame" in return_annotation, (
+                f"Expected pd.DataFrame in return type, got {return_annotation}"
+            )
+        else:
+            import typing
 
-        origin = typing.get_origin(return_annotation)
-        args = typing.get_args(return_annotation)
-        assert origin is not None, (
-            f"Expected Union type, got {return_annotation}"
-        )
-        assert pd.Series in args, f"Expected pd.Series in return type, got {args}"
-        assert pd.DataFrame in args, f"Expected pd.DataFrame in return type, got {args}"
+            origin = typing.get_origin(return_annotation)
+            args = typing.get_args(return_annotation)
+            assert origin is not None, (
+                f"Expected Union type, got {return_annotation}"
+            )
+            assert pd.Series in args, f"Expected pd.Series in return type, got {args}"
+            assert pd.DataFrame in args, f"Expected pd.DataFrame in return type, got {args}"
 
     def test_expression_factor_compute_return_type(self):
         """Verify ExpressionFactor.compute has consistent return annotation."""
-        import typing
         from analysis_v2.factors.base import ExpressionFactor
 
         sig = inspect.signature(ExpressionFactor.compute)
         return_annotation = sig.return_annotation
-        origin = typing.get_origin(return_annotation)
-        args = typing.get_args(return_annotation)
-        assert pd.Series in args or pd.DataFrame in args, (
-            f"ExpressionFactor.compute should return pd.Series | pd.DataFrame, got {return_annotation}"
-        )
+        if isinstance(return_annotation, str):
+            # PEP 563: from __future__ import annotations makes this a string
+            assert "pd.Series" in return_annotation or "pd.DataFrame" in return_annotation, (
+                f"ExpressionFactor.compute should return pd.Series | pd.DataFrame, got {return_annotation}"
+            )
+        else:
+            import typing
+
+            args = typing.get_args(return_annotation)
+            assert pd.Series in args or pd.DataFrame in args, (
+                f"ExpressionFactor.compute should return pd.Series | pd.DataFrame, got {return_annotation}"
+            )
 
     def test_compute_factor_returns_series_or_dataframe(self):
         """Test that compute_factor returns pd.Series when the underlying factor does."""

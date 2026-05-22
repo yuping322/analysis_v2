@@ -926,7 +926,7 @@ def _merge_results(
         else:
             panel = panel.iloc[-1:]
         # 宽→长：stack columns (symbols) 转 rows，按请求的 symbol 顺序
-        long_df = panel.stack().reset_index()
+        long_df = panel.stack(dropna=False).reset_index()
         long_df.columns = ["date", "symbol", factor_name]
         # 统一 date 列为字符串类型，避免 merge 时 datetime64 vs object 冲突
         long_df["date"] = (
@@ -976,7 +976,7 @@ def _extract_date_from_panels(
             row = panel.loc[idx_str == date_str]
         else:
             row = panel.iloc[-1:]
-        long_df = row.stack().reset_index()
+        long_df = row.stack(dropna=False).reset_index()
         long_df.columns = ["date", "symbol", factor_name]
         long_df["date"] = date_str
         long_df = long_df[long_df["symbol"].isin(symbols)]
@@ -1253,7 +1253,11 @@ def _phase_cross_sectional(
             if deps and not all(d in df_columns for d in deps):
                 continue
             try:
-                result_cols = factor.cs_transform(
+                # Get the underlying function to avoid bound method 'self' being passed
+                transform_fn = factor.cs_transform
+                if hasattr(transform_fn, "__func__"):
+                    transform_fn = transform_fn.__func__
+                result_cols = transform_fn(
                     date, date_symbols, df_columns, data_source=data_source
                 )
                 if result_cols:
@@ -1700,6 +1704,9 @@ def _write_factors(
         df_new["date"] = df_new["date"].astype(str)
 
         merged = existing_df.merge(df_new, on=["date", "symbol"], how="outer")
+        new_cols_in_merged = [c for c in merged.columns if c not in existing_df.columns]
+        for col in new_cols_in_merged:
+            merged[col] = merged[col].fillna(merged[col].median())
         merged = normalize_output(merged)
         merged.to_parquet(file_path, index=False)
         if result:

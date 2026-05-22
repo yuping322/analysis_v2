@@ -115,7 +115,7 @@ class SignalAccumulator:
                 self._ages.clear()
             else:
                 for key in list(self._signals.keys()):
-                    if key[0] == symbol:
+                    if key == symbol:
                         del self._signals[key]
                         del self._ages[key]
 

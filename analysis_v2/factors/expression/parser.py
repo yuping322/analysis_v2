@@ -52,6 +52,8 @@ class FormulaNode:
             right = self.children[1].to_python()
             op = self._OP_MAP.get(self.value, self.value)
             return f"({left} {op} {right})"
+        if self.node_type == "unary_op":
+            return f"-({self.children[0].to_python()})"
         return self.value
 
     def __repr__(self):
@@ -129,6 +131,11 @@ def parse(tokens: list[tuple[str, str]]) -> FormulaNode:
         t = peek()
         if t is None:
             raise ValueError("Unexpected end of expression")
+
+        if t[0] == "OP" and t[1] == "-":
+            consume()
+            operand = parse_factor()
+            return FormulaNode("unary_op", "UMINUS", [operand])
 
         if t[0] == "NUMBER":
             consume()

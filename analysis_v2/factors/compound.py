@@ -95,7 +95,7 @@ _EXTRA_BUILTINS: dict[str, Any] = {
     "ema": lambda s, w=None: _get_expression_func("EMA")(s, w or 20),
     "std": lambda s, w=None: _get_expression_func("STD")(s, w or 20),
     "rank": lambda x: x.rank(pct=True),
-    "zscore": lambda x: (x - x.mean()) / (x.std() + 1e-12),
+    "zscore": lambda x: (x - x.mean(skipna=False)) / (x.std() + 1e-12),
 }
 
 # ── Derived-column pattern resolution ────────────────────────────────────
@@ -202,6 +202,46 @@ def resolve_dependencies(expression: str) -> list[str]:
     return sorted(deps)
 
 
+def _check_dependency_cycles(name: str) -> None:
+    """Check if a newly registered factor creates a circular dependency.
+
+    Re-resolves variable references from every registered CompoundExpressionFactor
+    (including the new one) so that textual cross-references are visible
+    regardless of registration order.
+    """
+    builtins = _all_builtins()
+    all_deps: dict[str, list[str]] = {}
+
+    for fname in FactorRegistry.list_factors():
+        try:
+            factor = FactorRegistry.get(fname)
+        except ValueError:
+            continue
+        if not isinstance(factor, CompoundExpressionFactor):
+            continue
+        vars_in_expr = extract_variable_names(factor.expression)
+        deps = sorted(v for v in vars_in_expr if v not in builtins)
+        all_deps[fname] = deps
+
+    visited: set[str] = set()
+    path: set[str] = set()
+
+    def _visit(node: str) -> None:
+        if node in path:
+            raise ValueError(
+                f"Circular dependency detected: '{node}'"
+            )
+        if node in visited:
+            return
+        visited.add(node)
+        path.add(node)
+        for dep in all_deps.get(node, []):
+            _visit(dep)
+        path.discard(node)
+
+    _visit(name)
+
+
 def register_missing_dependency(name: str) -> bool:
     """Try to auto-register a dependency as an ExpressionFactor.
 
@@ -292,14 +332,20 @@ class CompoundExpressionFactor(ExpressionFactor):
         description: str = "",
         category: str = "compound",
         dependencies: list[str] | None = None,
+        detail: str = "",
     ):
-        super().__init__(name, expression, description, category=category)
+        super().__init__(
+            name, expression, description, category=category, detail=detail
+        )
         self.dependencies = (
             dependencies
             if dependencies is not None
             else resolve_dependencies(expression)
         )
         self._init_ref_resolution(expression)
+        self._compiled_code = compile(
+            ast.parse(expression, mode="eval"), "<expression>", "eval"
+        )
 
     def _init_ref_resolution(self, expression: str) -> None:
         """Pre-compute variable categories for fast runtime resolution."""
@@ -349,8 +395,7 @@ class CompoundExpressionFactor(ExpressionFactor):
         _validate_ast(tree)
         try:
             with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
-                code = compile(tree, "<expression>", "eval")
-                result = eval(code, {"__builtins__": {}}, context)
+                result = eval(self._compiled_code, {"__builtins__": {}}, context)
         except (NameError, KeyError, TypeError, ZeroDivisionError) as e:
             logger.debug(
                 "CompoundExpression '%s' eval failed (%s): %s",
@@ -401,10 +446,17 @@ class CompoundExpressionFactor(ExpressionFactor):
 
         # 2b. Valuation columns (market_cap, pe_ratio, etc. — not in stock_daily)
         valuation_cols = [
-            "market_cap", "circulating_market_cap",
-            "pe_ratio", "pb_ratio", "ps_ratio", "pcf_ratio", "peg_ratio",
-            "dv_ratio", "dv_ttm",
-            "total_shares", "circulating_shares",
+            "market_cap",
+            "circulating_market_cap",
+            "pe_ratio",
+            "pb_ratio",
+            "ps_ratio",
+            "pcf_ratio",
+            "peg_ratio",
+            "dv_ratio",
+            "dv_ttm",
+            "total_shares",
+            "circulating_shares",
         ]
         try:
             val_df = self.data_source.get_valuation(symbol, end_date=end_date)
@@ -417,7 +469,7 @@ class CompoundExpressionFactor(ExpressionFactor):
                     ):
                         context[col] = val_df[col].reindex(df.index)
         except Exception:
-            logger.debug(
+            logger.warning(
                 "get_valuation failed for symbol=%s end_date=%s", symbol, end_date
             )
 

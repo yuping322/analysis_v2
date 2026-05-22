@@ -21,6 +21,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 _bypass_proxy_lock = threading.Lock()
+_warned_lock = threading.Lock()
 
 
 @contextmanager
@@ -333,15 +334,14 @@ def calc_ttm(series: pd.Series) -> pd.Series:
 
     # 检测是否为年报数据（仅12月有值），只警告一次
     report_months = set(series.index.month)
-    if report_months == {12} and not getattr(calc_ttm, "_warned", False):
-        import logging
-
-        logger = logging.getLogger(__name__)
-        logger.warning(
-            "TTM calculation may be incorrect for annual-only data "
-            "(only month=12 found). Use quarterly data (months 3,6,9,12) for proper TTM."
-        )
-        calc_ttm._warned = True
+    if report_months == {12}:
+        with _warned_lock:
+            if not getattr(calc_ttm, "_warned", False):
+                logger.warning(
+                    "TTM calculation may be incorrect for annual-only data "
+                    "(only month=12 found). Use quarterly data (months 3,6,9,12) for proper TTM."
+                )
+                calc_ttm._warned = True
 
     # TTM 是最近 4 个独立季度的和
     return discrete.rolling(window=4, min_periods=4).sum()

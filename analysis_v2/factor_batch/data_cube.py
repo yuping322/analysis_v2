@@ -742,7 +742,8 @@ def build_financial_cube(
         normalize_tables: True 时对 income/balance/cashflow 先走与 ``financials`` 模块
                           一致的 ``_normalize_*``，便于与遗留 ``compute_batch`` 口径对齐。
     """
-    _ = start_date, end_date
+    start_ts = pd.Timestamp(start_date) if start_date else None
+    end_ts = pd.Timestamp(end_date) if end_date else None
     income_map = data_source.get_financial_batch(symbols, "income", period=period)
     balance_map = data_source.get_financial_batch(symbols, "balance", period=period)
     cash_map = data_source.get_financial_batch(symbols, "cashflow", period=period)
@@ -781,6 +782,13 @@ def build_financial_cube(
 
         combined = _merge_financial_tables(sym_data, fields)
         if combined is None or combined.empty:
+            continue
+
+        if start_ts is not None:
+            combined = combined.loc[combined.index >= start_ts]
+        if end_ts is not None:
+            combined = combined.loc[combined.index <= end_ts]
+        if combined.empty:
             continue
 
         union_idx = combined.index.union(trading_idx).sort_values()
