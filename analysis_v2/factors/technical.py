@@ -21,7 +21,6 @@ from .base import FactorBase, FactorRegistry
 from ._vectorize import get_or_create_ctx, vec_to_wide
 
 
-
 def _plrc_slope(close_series, window):
     """Normalized linear regression slope: (close / mean(close)) = beta * t + alpha"""
 
@@ -71,8 +70,17 @@ class MA5Factor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
         return vec_to_wide(ctx.ma(5), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("ma_10", aliases=["MA10", "ma10"])
 class MA10Factor(FactorBase):
@@ -109,8 +117,17 @@ class MA10Factor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
         return vec_to_wide(ctx.ma(10), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("ma_20", aliases=["MA20", "ma20"])
 class MA20Factor(FactorBase):
@@ -147,8 +164,17 @@ class MA20Factor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
         return vec_to_wide(ctx.ma(20), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("ma_60", aliases=["MA60", "ma60"])
 class MA60Factor(FactorBase):
@@ -185,8 +211,17 @@ class MA60Factor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
         return vec_to_wide(ctx.ma(60), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("ma_120", aliases=["MA120", "ma120"])
 class MA120Factor(FactorBase):
@@ -223,8 +258,17 @@ class MA120Factor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
         return vec_to_wide(ctx.ma(120), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("a_ema_5", aliases=["ema_5"])
 class EMA5Factor(FactorBase):
@@ -261,8 +305,17 @@ class EMA5Factor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
         return vec_to_wide(ctx.ema(5), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("ema_12", aliases=["EMA12", "ema12"])
 class EMA12Factor(FactorBase):
@@ -299,8 +352,17 @@ class EMA12Factor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
         return vec_to_wide(ctx.ema(12), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("ema_10", aliases=["EMA10", "ema10"])
 class EMA10Factor(FactorBase):
@@ -337,8 +399,17 @@ class EMA10Factor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
         return vec_to_wide(ctx.ema(10), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("ema_20", aliases=["EMA20", "ema20"])
 class EMA20Factor(FactorBase):
@@ -375,8 +446,17 @@ class EMA20Factor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
         return vec_to_wide(ctx.ema(20), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("ema_26", aliases=["EMA26", "ema26"])
 class EMA26Factor(FactorBase):
@@ -413,8 +493,17 @@ class EMA26Factor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
         return vec_to_wide(ctx.ema(26), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("macd", aliases=["MACD"])
 class MACDFactor(FactorBase):
@@ -702,8 +791,17 @@ class MAC5Factor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
         return vec_to_wide(ctx.mac(5), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("MAC10", aliases=["mac10"])
 class MAC10Factor(FactorBase):
@@ -740,8 +838,17 @@ class MAC10Factor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
         return vec_to_wide(ctx.mac(10), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("MAC20", aliases=["mac20"])
 class MAC20Factor(FactorBase):
@@ -778,8 +885,17 @@ class MAC20Factor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
         return vec_to_wide(ctx.mac(20), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("MAC60", aliases=["mac60"])
 class MAC60Factor(FactorBase):
@@ -816,8 +932,17 @@ class MAC60Factor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
         return vec_to_wide(ctx.mac(60), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("MAC120", aliases=["mac120"])
 class MAC120Factor(FactorBase):
@@ -854,8 +979,17 @@ class MAC120Factor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
         return vec_to_wide(ctx.mac(120), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "average_share_turnover_annual", aliases=["AVERAGE_SHARE_TURNOVER_ANNUAL"]
@@ -1554,8 +1688,17 @@ class EMAC5Factor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
         return vec_to_wide(ctx.emac(5), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("emac_10", aliases=["EMAC10"])
 class EMAC10Factor(FactorBase):
@@ -1592,8 +1735,17 @@ class EMAC10Factor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
         return vec_to_wide(ctx.emac(10), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("emac_12", aliases=["EMAC12"])
 class EMAC12Factor(FactorBase):
@@ -1630,8 +1782,17 @@ class EMAC12Factor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
         return vec_to_wide(ctx.emac(12), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("emac_20", aliases=["EMAC20"])
 class EMAC20Factor(FactorBase):
@@ -1668,8 +1829,17 @@ class EMAC20Factor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
         return vec_to_wide(ctx.emac(20), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("emac_26", aliases=["EMAC26"])
 class EMAC26Factor(FactorBase):
@@ -1706,8 +1876,17 @@ class EMAC26Factor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
         return vec_to_wide(ctx.emac(26), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("emac_120", aliases=["EMAC120"])
 class EMAC120Factor(FactorBase):
@@ -1744,8 +1923,17 @@ class EMAC120Factor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
         return vec_to_wide(ctx.emac(120), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("emac_60", aliases=["EMAC60"])
 class EMAC60Factor(FactorBase):
@@ -1782,8 +1970,17 @@ class EMAC60Factor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
         return vec_to_wide(ctx.emac(60), ctx, symbols, start_date, self.name, **kwargs)
+
 
 # =============================================================================
 # MACDC MACD柱状图变化

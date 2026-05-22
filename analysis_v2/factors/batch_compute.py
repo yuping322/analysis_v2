@@ -171,7 +171,9 @@ def compute_rsi(
         windows = [window] if window else [14]
 
     for w in windows:
-        result[f"rsi_{w}"] = df.groupby("symbol")[price_col].transform(lambda x: rsi(x, w))
+        result[f"rsi_{w}"] = df.groupby("symbol")[price_col].transform(
+            lambda x: rsi(x, w)
+        )
     return result
 
 

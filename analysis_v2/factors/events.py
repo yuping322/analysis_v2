@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 
 from .base import FactorBase, FactorRegistry
@@ -57,13 +58,37 @@ class ShareholderCountChangeFactor(FactorBase):
         if df.empty or "num_shareholders_change" not in df.columns:
             return pd.Series(dtype=float)
 
-        # 取负值：人数减少（筹码集中）为正向因子
         result = -df["num_shareholders_change"] / 100.0
 
         count = kwargs.get("count")
         if count:
             result = result.tail(count)
         return result
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+
+        shareholder_change = ctx.evt("events_shareholder_num_shareholders_change")
+        result = -shareholder_change / 100.0
+
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register(
@@ -91,28 +116,22 @@ class DividendYieldTrailingFactor(FactorBase):
         end_date: str | None = None,
         **kwargs,
     ) -> pd.Series:
-        # 获取分红数据
         div_df = self.data_source.get_dividend(symbol)
         if div_df.empty or "cash_dividend" not in div_df.columns:
             return pd.Series(dtype=float)
 
-        # 获取市值数据
         val_df = self.data_source.get_valuation(symbol, end_date=end_date)
         if val_df.empty or "market_cap" not in val_df.columns:
             return pd.Series(dtype=float)
 
-        # 计算滚动分红额
         cash_div = div_df["cash_dividend"]
-        # Forward-fill the dividend series to handle sparse data, then compute rolling
         cash_div_daily = cash_div.reindex(
             pd.date_range(cash_div.index.min(), cash_div.index.max(), freq="B")
         ).fillna(0)
         trailing_div = cash_div_daily.rolling(window="365D").sum()
 
-        # 对齐市值日期
         common_idx = trailing_div.index.intersection(val_df.index)
         if len(common_idx) == 0:
-            # 如果没有重合日期，尝试向前填充
             trailing_div = trailing_div.reindex(val_df.index, method="ffill")
         else:
             trailing_div = trailing_div.reindex(val_df.index, method="ffill")
@@ -127,6 +146,41 @@ class DividendYieldTrailingFactor(FactorBase):
         if count:
             dy = dy.tail(count)
         return dy
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+
+        cash_div = ctx.evt("events_dividend_cash_dividend")
+        market_cap = ctx.val("market_cap")
+
+        cash_div_filled = np.where(np.isnan(cash_div), 0.0, cash_div)
+
+        window = 252
+        n = len(cash_div_filled)
+        trailing = np.full(n, np.nan, dtype=float)
+        for i in range(window - 1, n):
+            trailing[i] = np.sum(cash_div_filled[i - window + 1 : i + 1])
+
+        result = np.where(market_cap > 0, trailing / market_cap, np.nan)
+
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register("pledge_risk_score", aliases=["PLEDGE_RISK"])
@@ -154,6 +208,31 @@ class PledgeRiskScoreFactor(FactorBase):
             return score.sort_index().astype(float)
         except Exception:
             return pd.Series(dtype=float)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+
+        pledge_ratio = ctx.evt("events_pledge_total_pledge_ratio")
+        score = np.minimum(1.0, np.where(pledge_ratio >= 0, pledge_ratio / 0.5, 0.0))
+
+        return vec_to_wide(score, ctx, symbols, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register("restricted_unlock_impact", aliases=["UNLOCK_IMPACT"])
@@ -189,6 +268,33 @@ class RestrictedUnlockImpactFactor(FactorBase):
         except Exception:
             return pd.Series(dtype=float)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+
+        release_mv = ctx.evt("events_restricted_release_market_value")
+        circ_cap = ctx.val("circulating_market_cap")
+
+        result = np.where(circ_cap > 0, release_mv / circ_cap, np.nan)
+
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("performance_surprise", aliases=["PERF_SURPRISE"])
 class PerformanceSurpriseFactor(FactorBase):
@@ -218,6 +324,32 @@ class PerformanceSurpriseFactor(FactorBase):
             return pd.Series(dtype=float)
         except Exception:
             return pd.Series(dtype=float)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+
+        upper = ctx.evt("events_forecast_change_ratio_upper")
+        lower = ctx.evt("events_forecast_change_ratio_lower")
+        result = (upper + lower) / 2.0
+
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register("repurchase_intensity", aliases=["REPO_INTENSITY"])
@@ -255,6 +387,41 @@ class RepurchaseIntensityFactor(FactorBase):
         except Exception:
             return pd.Series(dtype=float)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+
+        repurchase_amt = ctx.evt("events_repurchase_repurchase_amount")
+        circ_cap = ctx.val("circulating_market_cap")
+
+        repurchase_filled = np.where(np.isnan(repurchase_amt), 0.0, repurchase_amt)
+
+        window = 252
+        n = len(repurchase_filled)
+        trailing = np.full(n, np.nan, dtype=float)
+        for i in range(window - 1, n):
+            trailing[i] = np.sum(repurchase_filled[i - window + 1 : i + 1])
+
+        result = np.where(circ_cap > 0, trailing / circ_cap, np.nan)
+
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("audit_opinion_score", aliases=["AUDIT_OPINION"])
 class AuditOpinionScoreFactor(FactorBase):
@@ -291,3 +458,49 @@ class AuditOpinionScoreFactor(FactorBase):
             return pd.Series(dtype=float)
         except Exception:
             return pd.Series(dtype=float)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+
+        opinion_type = ctx.evt("events_audit_opinion_type")
+
+        opinion_map = {
+            "标准无保留意见": 1.0,
+            "标准无保留": 1.0,
+            "无保留意见": 1.0,
+            "无保留": 1.0,
+            "保留意见": 0.0,
+            "保留": 0.0,
+            "否定意见": -1.0,
+            "否定": -1.0,
+            "无法表示意见": -1.0,
+            "无法表示": -1.0,
+            "拒绝表示": -1.0,
+        }
+
+        result = np.full(len(opinion_type), np.nan, dtype=float)
+        for opinion_str, score_val in opinion_map.items():
+            mask = opinion_type == opinion_str
+            result[mask] = score_val
+
+        nan_mask = np.isnan(opinion_type)
+        result[nan_mask] = 0.0
+
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)

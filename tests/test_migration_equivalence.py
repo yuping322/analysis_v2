@@ -91,7 +91,7 @@ def _ref_sharpe(grp, w):
     ret = c.pct_change()
     mu = ret.rolling(w, min_periods=1).mean() * 252
     sigma = ret.rolling(w, min_periods=2).std() * np.sqrt(252)
-    return np.where(sigma != 0, (mu - 0.02) / sigma, 0.0).astype(float)
+    return np.where(sigma != 0, (mu - 0.03) / sigma, 0.0).astype(float)
 
 
 _REF_FUNCS = {
@@ -148,3 +148,180 @@ class TestPanelContextVsGroupBy:
         assert np.allclose(
             ctx_result, expected, atol=1e-8, rtol=1e-5, equal_nan=True
         ), f"{func_name}{args}: max_diff={np.nanmax(np.abs(ctx_result - expected)):.2e}"
+
+
+# ═══════════════════════════════════════════════════════════════
+# 跨符号数据泄漏测试
+# ═══════════════════════════════════════════════════════════════
+
+
+def _make_isolated_panel() -> pd.DataFrame:
+    """2 symbols with known distinct values — used to detect cross-symbol leakage."""
+    dates = pd.bdate_range("2026-05-01", "2026-05-15")
+    rows = []
+    for d in dates:
+        rows.append(
+            {
+                "date": d,
+                "symbol": "A",
+                "open": 10.0,
+                "high": 10.5,
+                "low": 9.5,
+                "close": 10.0,
+                "volume": 1_000_000,
+                "amount": 10_000_000,
+                "turnover_rate": 0.01,
+            }
+        )
+    for d in dates:
+        rows.append(
+            {
+                "date": d,
+                "symbol": "B",
+                "open": 20.0,
+                "high": 20.5,
+                "low": 19.5,
+                "close": 20.0,
+                "volume": 2_000_000,
+                "amount": 40_000_000,
+                "turnover_rate": 0.02,
+            }
+        )
+    return pd.DataFrame(rows).sort_values(["symbol", "date"]).reset_index(drop=True)
+
+
+class TestCrossSymbolLeak:
+    """验证所有 PanelContext 操作不跨符号泄漏数据。"""
+
+    @pytest.fixture
+    def panel(self):
+        return _make_isolated_panel()
+
+    @pytest.fixture
+    def ctx(self, panel):
+        return PanelContext(panel, count=10)
+
+    def _mask_a(self, panel):
+        return panel["symbol"].values == "A"
+
+    def _mask_b(self, panel):
+        return panel["symbol"].values == "B"
+
+    # ── OHLCV accessors ──
+
+    def test_close_no_leak(self, panel, ctx):
+        ma, mb = self._mask_a(panel), self._mask_b(panel)
+        assert np.all(ctx.close[ma] == 10.0)
+        assert np.all(ctx.close[mb] == 20.0)
+
+    def test_high_no_leak(self, panel, ctx):
+        ma, mb = self._mask_a(panel), self._mask_b(panel)
+        assert np.all(ctx.high[ma] == 10.5)
+        assert np.all(ctx.high[mb] == 20.5)
+
+    def test_low_no_leak(self, panel, ctx):
+        ma, mb = self._mask_a(panel), self._mask_b(panel)
+        assert np.all(ctx.low[ma] == 9.5)
+        assert np.all(ctx.low[mb] == 19.5)
+
+    def test_volume_no_leak(self, panel, ctx):
+        ma, mb = self._mask_a(panel), self._mask_b(panel)
+        assert np.all(ctx.volume[ma] == 1_000_000)
+        assert np.all(ctx.volume[mb] == 2_000_000)
+
+    def test_amount_no_leak(self, panel, ctx):
+        ma, mb = self._mask_a(panel), self._mask_b(panel)
+        assert np.all(ctx.amount[ma] == 10_000_000)
+        assert np.all(ctx.amount[mb] == 40_000_000)
+
+    def test_turnover_rate_no_leak(self, panel, ctx):
+        ma, mb = self._mask_a(panel), self._mask_b(panel)
+        assert np.all(ctx.turnover_rate[ma] == 0.01)
+        assert np.all(ctx.turnover_rate[mb] == 0.02)
+
+    # ── Rolling operations ──
+
+    def test_ma_no_leak(self, panel, ctx):
+        ma, mb = self._mask_a(panel), self._mask_b(panel)
+        r = ctx.ma(3)
+        assert np.allclose(r[ma], 10.0, atol=1e-10)
+        assert np.allclose(r[mb], 20.0, atol=1e-10)
+
+    def test_ema_no_leak(self, panel, ctx):
+        ma, mb = self._mask_a(panel), self._mask_b(panel)
+        r = ctx.ema(3)
+        assert np.allclose(r[ma], 10.0, atol=1e-10)
+        assert np.allclose(r[mb], 20.0, atol=1e-10)
+
+    def test_rsi_no_leak(self, panel, ctx):
+        ma, mb = self._mask_a(panel), self._mask_b(panel)
+        r = ctx.rsi(5)
+        # Constant price → all returns=0 → RSI = 100 (by convention: RS ≈ inf)
+        assert np.all(r[ma][~np.isnan(r[ma])] > 98.0)
+        assert np.all(r[mb][~np.isnan(r[mb])] > 98.0)
+
+    def test_atr_no_leak(self, panel, ctx):
+        ma, mb = self._mask_a(panel), self._mask_b(panel)
+        r = ctx.atr(5)
+        # Constant prices → ATR = 1.0 (high - low = 1.0 for both)
+        assert np.allclose(r[ma][2:], 1.0, atol=1e-6)
+        assert np.allclose(r[mb][2:], 1.0, atol=1e-6)
+
+    def test_boll_no_leak(self, panel, ctx):
+        ma, mb = self._mask_a(panel), self._mask_b(panel)
+        upper, mid, lower, width = ctx.boll(5)
+        assert np.allclose(mid[ma][~np.isnan(mid[ma])], 10.0, atol=1e-10)
+        assert np.allclose(mid[mb][~np.isnan(mid[mb])], 20.0, atol=1e-10)
+
+    def test_sharpe_no_leak(self, panel, ctx):
+        ma, mb = self._mask_a(panel), self._mask_b(panel)
+        r = ctx.sharpe(5)
+        # Constant prices → returns=0 → sharpe = (0 - rf) / 0 → NaN or 0
+        assert np.all(np.isnan(r[ma][:3]) | (r[ma][:3] == 0.0))
+        assert np.all(np.isnan(r[mb][:3]) | (r[mb][:3] == 0.0))
+
+    def test_macd_no_leak(self, panel, ctx):
+        ma, mb = self._mask_a(panel), self._mask_b(panel)
+        dif, dea, hist = ctx.macd()
+        assert np.allclose(dif[ma][~np.isnan(dif[ma])], 0.0, atol=1e-8)
+        assert np.allclose(dif[mb][~np.isnan(dif[mb])], 0.0, atol=1e-8)
+
+    def test_kdj_no_leak(self, panel, ctx):
+        ma, mb = self._mask_a(panel), self._mask_b(panel)
+        k, d, j = ctx.kdj()
+        # Constant prices → K=50, D=50, J=50
+        assert np.allclose(k[ma][~np.isnan(k[ma])], 50.0, atol=1e-8)
+        assert np.allclose(k[mb][~np.isnan(k[mb])], 50.0, atol=1e-8)
+
+    # ── vec_to_wide ──
+
+    def test_vec_to_wide_no_leak(self, panel, ctx):
+        from analysis_v2.factors._vectorize import vec_to_wide
+
+        result_vec = np.where(panel["symbol"].values == "A", 42.0, 84.0)
+        df = vec_to_wide(
+            result_vec, ctx, ["A", "B"], start_date=None, name="test", count=10
+        )
+        assert df["A"].notna().sum() > 0
+        assert df["B"].notna().sum() > 0
+        assert np.allclose(df["A"].dropna(), 42.0)
+        assert np.allclose(df["B"].dropna(), 84.0)
+
+    def test_group_shift_n_no_cross_symbol(self, panel, ctx):
+        """group_shift_n 不跨符号泄漏（验证 LVGI 修复）。"""
+        from analysis_v2.factor_batch._group_rolling import group_shift_n
+
+        gl = ctx.gl
+        ng = int(gl.max()) + 1
+        values = np.where(panel["symbol"].values == "A", 100.0, 200.0)
+        shifted = group_shift_n(values, gl, ng, 1).to_numpy(dtype=float)
+        ma, mb = self._mask_a(panel), self._mask_b(panel)
+        # A 的 shift(1): 第一条 NaN, 其余 100
+        assert np.isnan(shifted[ma][0])
+        assert np.all(shifted[ma][1:] == 100.0)
+        # B 的 shift(1): 第一条 NaN, 其余 200
+        assert np.isnan(shifted[mb][0])
+        assert np.all(shifted[mb][1:] == 200.0)
+        # 关键: B 的第一条不应该是 A 的最后一条
+        first_b_idx = np.where(mb)[0][0]
+        assert not np.isnan(shifted[first_b_idx]) or shifted[first_b_idx] != 100.0

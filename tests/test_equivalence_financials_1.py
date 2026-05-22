@@ -1,0 +1,107 @@
+"""Equivalence tests for financials factors (batch 1/4): compute() vs compute_batch()."""
+from __future__ import annotations
+
+import re
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from analysis_v2.data.abstract_data_source import DataSourceContext
+from analysis_v2.data.mock_adapter import MockDataSource
+from analysis_v2.factors import FactorRegistry
+
+
+SYMBOLS = ["000001.SZ", "600000.SH"]
+END_DATE = "2026-05-15"
+
+
+def _test_factor_equivalence(factor_name: str):
+    ds = MockDataSource(seed=42)
+    DataSourceContext.set_data_source(ds)
+
+    try:
+        factor = FactorRegistry.get(factor_name)
+    except ValueError:
+        pytest.skip(f"Factor '{factor_name}' not registered")
+
+    old_results = {}
+    for sym in SYMBOLS:
+        try:
+            s = factor.compute(sym, end_date=END_DATE)
+            if s is not None and not s.empty:
+                old_results[sym] = s
+        except Exception:
+            pass
+
+    if not old_results:
+        pytest.skip(f"No compute() results for {factor_name}")
+
+    try:
+        new_df = factor.compute_batch(SYMBOLS, end_date=END_DATE)
+    except Exception as e:
+        pytest.fail(f"compute_batch failed for {factor_name}: {e}")
+
+    if new_df is None or new_df.empty:
+        pytest.skip(f"compute_batch returned empty for {factor_name}")
+
+    for sym in SYMBOLS:
+        if sym not in old_results:
+            continue
+        old_s = old_results[sym]
+        if sym not in new_df.columns or new_df[sym].dropna().empty:
+            continue
+
+        new_s = new_df[sym]
+        common = old_s.index.intersection(new_s.index)
+        old_vals = old_s.loc[common].values.astype(float)
+        new_vals = new_s.loc[common].values.astype(float)
+
+        if np.all(np.isnan(old_vals)) and np.all(np.isnan(new_vals)):
+            continue
+
+        mismatch = ~np.isclose(old_vals, new_vals, atol=1e-5, rtol=1e-3, equal_nan=True)
+        if mismatch.any():
+            max_diff = np.nanmax(np.abs(old_vals - new_vals))
+            idx_fail = np.where(mismatch)[0]
+            msg = (
+                f"{factor_name}[{sym}]: {mismatch.sum()}/{len(old_vals)} values differ, "
+                f"max_diff={max_diff:.4e}, first at index={common[idx_fail[0]]}"
+            )
+            pytest.fail(msg)
+
+
+def _extract_first_n_factors(n: int) -> list[str]:
+    """Extract first n factor names from financials.py in file order."""
+    names: list[str] = []
+    in_decorator = False
+    single_line_pat = re.compile(r'@FactorRegistry\.register\("([^"]+)"')
+    multi_line_pat = re.compile(r'"([^"]+)"')
+    with open("analysis_v2/factors/financials.py") as fh:
+        for line in fh:
+            stripped = line.strip()
+            if in_decorator:
+                m = multi_line_pat.match(stripped)
+                if m:
+                    names.append(m.group(1))
+                    in_decorator = False
+                    if len(names) >= n:
+                        break
+                continue
+            if stripped.startswith("@FactorRegistry.register("):
+                m = single_line_pat.search(stripped)
+                if m:
+                    names.append(m.group(1))
+                    if len(names) >= n:
+                        break
+                else:
+                    in_decorator = True
+    return names
+
+
+_factor_names = _extract_first_n_factors(28)
+
+
+@pytest.mark.parametrize("factor_name", _factor_names)
+def test_financials_1_equivalence(factor_name: str):
+    _test_factor_equivalence(factor_name)

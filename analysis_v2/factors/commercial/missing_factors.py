@@ -192,9 +192,9 @@ class IsLimitFactor(FactorBase):
                 limit_down = (pct_change <= -limit_pct + 0.001) & (~pct_change.isna())
                 # 回退只填充未被数据表标记的日期
                 unmatched = result == 0.0
-                result.loc[unmatched & result.index.isin(
-                    close[limit_up | limit_down].index
-                )] = 1.0
+                result.loc[
+                    unmatched & result.index.isin(close[limit_up | limit_down].index)
+                ] = 1.0
             except Exception:
                 pass
 

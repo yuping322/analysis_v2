@@ -97,7 +97,7 @@ def _standardize_daily_frame(df: pd.DataFrame | None) -> pd.DataFrame | None:
     if df is None or getattr(df, "empty", True):
         return None
     if isinstance(df.index, pd.DatetimeIndex):
-        out = df.reset_index()
+        out = df.drop(columns=["date"], errors="ignore").reset_index()
         if len(out.columns) > 0 and out.columns[0] != "date":
             out = out.rename(columns={out.columns[0]: "date"})
     elif "date" in df.columns:

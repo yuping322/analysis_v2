@@ -140,9 +140,17 @@ class PanelContext:
         if include_analyst and symbols is not None and data_source is not None:
             self._load_analyst(symbols, start_dt, end_dt, data_source)
 
+    def _col_or_zeros(self, col: str, dtype=np.float64) -> np.ndarray:
+        if col in self.daily.columns:
+            return self.daily[col].to_numpy(dtype=dtype)
+        return np.zeros(len(self.daily), dtype=dtype)
+
     # ── 非 OHLCV 数据加载 ──
 
     def _load_financial(self, symbols, start_dt, end_dt, data_source):
+        if self.daily.empty:
+            self._fin_cache = {}
+            return
         from ._data_loaders import load_financial_columns  # noqa: PLC0415
 
         result = load_financial_columns(
@@ -160,6 +168,9 @@ class PanelContext:
         self._fin_cache = result
 
     def _load_valuation(self, symbols, start_dt, end_dt, data_source):
+        if self.daily.empty:
+            self._val_cache = {}
+            return
         from ._data_loaders import load_valuation_columns  # noqa: PLC0415
 
         self._val_cache = load_valuation_columns(
@@ -167,6 +178,9 @@ class PanelContext:
         )
 
     def _load_broadcast(self, symbols, start_dt, end_dt, data_source):
+        if self.daily.empty:
+            self._bcast_cache = {}
+            return
         from ._data_loaders import load_broadcast_columns  # noqa: PLC0415
 
         self._bcast_cache = load_broadcast_columns(
@@ -182,6 +196,9 @@ class PanelContext:
         )
 
     def _load_events(self, symbols, start_dt, end_dt, data_source):
+        if self.daily.empty:
+            self._evt_cache = {}
+            return
         from ._data_loaders import load_events_columns  # noqa: PLC0415
 
         self._evt_cache = load_events_columns(
@@ -189,6 +206,9 @@ class PanelContext:
         )
 
     def _load_industry(self, symbols, data_source):
+        if self.daily.empty:
+            self._ind_cache = {}
+            return
         from ._data_loaders import load_industry_columns  # noqa: PLC0415
 
         self._ind_cache = load_industry_columns(
@@ -196,6 +216,9 @@ class PanelContext:
         )
 
     def _load_analyst(self, symbols, start_dt, end_dt, data_source):
+        if self.daily.empty:
+            self._analyst_cache = {}
+            return
         from ._data_loaders import load_analyst_columns  # noqa: PLC0415
 
         self._analyst_cache = load_analyst_columns(
@@ -207,37 +230,40 @@ class PanelContext:
     @property
     def gl(self) -> np.ndarray:
         if self._gl is None:
-            self._gl = _pd_factorize(self.daily["symbol"].to_numpy())
+            if "symbol" not in self.daily.columns:
+                self._gl = np.zeros(len(self.daily), dtype=int)
+            else:
+                self._gl = _pd_factorize(self.daily["symbol"].to_numpy())
         return self._gl
 
     @property
     def close(self) -> np.ndarray:
         if self._close is None:
-            self._close = self.daily["close"].to_numpy(dtype=float)
+            self._close = self._col_or_zeros("close", dtype=float)
         return self._close
 
     @property
     def high(self) -> np.ndarray:
         if self._high is None:
-            self._high = self.daily["high"].to_numpy(dtype=float)
+            self._high = self._col_or_zeros("high", dtype=float)
         return self._high
 
     @property
     def low(self) -> np.ndarray:
         if self._low is None:
-            self._low = self.daily["low"].to_numpy(dtype=float)
+            self._low = self._col_or_zeros("low", dtype=float)
         return self._low
 
     @property
     def open_(self) -> np.ndarray:
         if self._open is None:
-            self._open = self.daily["open"].to_numpy(dtype=float)
+            self._open = self._col_or_zeros("open", dtype=float)
         return self._open
 
     @property
     def volume(self) -> np.ndarray:
         if self._volume is None:
-            self._volume = self.daily["volume"].to_numpy(dtype=float)
+            self._volume = self._col_or_zeros("volume", dtype=float)
         return self._volume
 
     @property
@@ -477,8 +503,8 @@ class PanelContext:
         def _compute():
             ho = self.high - self.open_
             ol = np.maximum(self.open_ - self.low, 0.0001)
-            sum_ho = _rsum(ho, self.gl, window, 1).to_numpy(dtype=float)
-            sum_ol = _rsum(ol, self.gl, window, 1).to_numpy(dtype=float)
+            sum_ho = _rsum(ho, self.gl, window, window).to_numpy(dtype=float)
+            sum_ol = _rsum(ol, self.gl, window, window).to_numpy(dtype=float)
             return np.where(sum_ol != 0, sum_ho / sum_ol * 100.0, 100.0)
 
         return self._lazy(f"ar_{window}", _compute)
@@ -490,8 +516,8 @@ class PanelContext:
             pc = _rshift(self.close, self.gl, 1)
             h_pc = np.maximum(self.high - pc, 0.0)
             pc_l = np.maximum(pc - self.low, 0.0)
-            sum_h = _rsum(h_pc, self.gl, window, 1).to_numpy(dtype=float)
-            sum_l = _rsum(pc_l, self.gl, window, 1).to_numpy(dtype=float)
+            sum_h = _rsum(h_pc, self.gl, window, window).to_numpy(dtype=float)
+            sum_l = _rsum(pc_l, self.gl, window, window).to_numpy(dtype=float)
             return np.where(sum_l != 0, sum_h / sum_l * 100.0, 100.0)
 
         return self._lazy(f"br_{window}", _compute)
@@ -502,7 +528,7 @@ class PanelContext:
         def _compute():
             ret = _rpct(self.close, self.gl, 1)
             up = np.where(ret > 0, 1.0, 0.0)
-            return _rm(up, self.gl, window, 1).to_numpy(dtype=float) * 100.0
+            return _rm(up, self.gl, window, window).to_numpy(dtype=float) * 100.0
 
         return self._lazy(f"psy_{window}", _compute)
 
@@ -510,16 +536,17 @@ class PanelContext:
         """VR 成交量变异率: (AV + 0.5*CV) / (BV + 0.5*CV) * 100"""
 
         def _compute():
-            diff = self.close - self.open_
+            prev_close = _rshift(self.close, self.gl, 1)
+            diff = self.close - prev_close
             av_mask = diff > 0
             bv_mask = diff < 0
             cv_mask = diff == 0
             av = np.where(av_mask, self.volume, 0.0)
             bv = np.where(bv_mask, self.volume, 0.0)
             cv = np.where(cv_mask, self.volume, 0.0)
-            sum_av = _rsum(av, self.gl, window, 1).to_numpy(dtype=float)
-            sum_bv = _rsum(bv, self.gl, window, 1).to_numpy(dtype=float)
-            sum_cv = _rsum(cv, self.gl, window, 1).to_numpy(dtype=float)
+            sum_av = _rsum(av, self.gl, window, window).to_numpy(dtype=float)
+            sum_bv = _rsum(bv, self.gl, window, window).to_numpy(dtype=float)
+            sum_cv = _rsum(cv, self.gl, window, window).to_numpy(dtype=float)
             denom = sum_bv + 0.5 * sum_cv
             return np.where(denom != 0, (sum_av + 0.5 * sum_cv) / denom * 100.0, 100.0)
 
@@ -531,7 +558,7 @@ class PanelContext:
         def _compute():
             denom = np.where(self.high != self.low, self.high - self.low, 1.0)
             wad = (self.close - self.open_) / denom * self.volume
-            return _rsum(wad, self.gl, window, 1).to_numpy(dtype=float)
+            return _rsum(wad, self.gl, window, window).to_numpy(dtype=float)
 
         return self._lazy(f"wvad_{window}", _compute)
 
@@ -564,7 +591,7 @@ class PanelContext:
             lambda: _rpct(self.close, self.gl, 1).to_numpy(dtype=float),
         )
 
-    def sharpe(self, window: int = 20, rf: float = 0.02) -> np.ndarray:
+    def sharpe(self, window: int = 20, rf: float = 0.03) -> np.ndarray:
         """Annualized Sharpe Ratio"""
 
         def _compute():
@@ -622,8 +649,9 @@ class PanelContext:
         """Rolling variance of returns (annualized)"""
         return self._lazy(
             f"rolling_var_{window}",
-            lambda: _rvar(self._returns(), self.gl, window, 2).to_numpy(dtype=float)
-            * 252.0,
+            lambda: (
+                _rvar(self._returns(), self.gl, window, 2).to_numpy(dtype=float) * 252.0
+            ),
         )
 
     def rolling_skew(self, window: int = 60) -> np.ndarray:
@@ -696,6 +724,8 @@ class PanelContext:
         )
 
     def _compute_fin_ttm(self, name):
+        if self.daily.empty:
+            return np.array([], dtype=float)
         val = self.fin(name)
         if not hasattr(self, "_report_months"):
             return np.full(len(self.daily), np.nan, dtype=float)
@@ -710,6 +740,8 @@ class PanelContext:
         )
 
     def _compute_fin_yoy(self, name):
+        if self.daily.empty:
+            return np.array([], dtype=float)
         val = self.fin(name)
         if not hasattr(self, "_report_months"):
             return np.full(len(self.daily), np.nan, dtype=float)
@@ -773,19 +805,14 @@ class PanelContext:
 
 
 def _compute_cumulative_range(
-    high: np.ndarray, low: np.ndarray, close: np.ndarray,
-    gl: np.ndarray, window: int
+    high: np.ndarray, low: np.ndarray, close: np.ndarray, gl: np.ndarray, window: int
 ) -> np.ndarray:
     """Compute cumulative range: mean of (high - low) / shift(close, 1)"""
     # Compute previous close using shift
     prev_close = _rshift(close, gl, 1)
     # Compute daily range ratio
     with np.errstate(divide="ignore", invalid="ignore"):
-        cr = np.where(
-            prev_close != 0,
-            (high - low) / prev_close,
-            np.nan
-        )
+        cr = np.where(prev_close != 0, (high - low) / prev_close, np.nan)
     # Replace inf with nan
     cr = np.where(np.isinf(cr), np.nan, cr)
     # Rolling mean

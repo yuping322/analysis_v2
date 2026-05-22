@@ -739,12 +739,14 @@ class LVGIFactor(FactorBase):
         )
         total_liab = ctx.fin("total_liabilities")
         total_assets = ctx.fin("total_assets")
+        gl = ctx.gl
+        ng = int(gl.max()) + 1 if len(gl) > 0 else 0
+        from analysis_v2.factor_batch._group_rolling import group_shift_n
+
         with np.errstate(divide="ignore", invalid="ignore"):
             dar = np.where(total_assets != 0, total_liab / total_assets, np.nan)
-            dar_prev = np.roll(dar, 4, axis=0)
-            dar_prev = np.where(
-                np.roll(np.ones_like(dar, dtype=bool), 4, axis=0), dar_prev, np.nan
-            )
+            dar_prev = group_shift_n(dar, gl, ng, 4)
+            dar_prev = np.where(np.isnan(dar_prev), np.nan, dar_prev)
             result = np.where(dar_prev != 0, dar / dar_prev, np.nan)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
@@ -983,40 +985,25 @@ class ROAEBITTTMFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from concurrent.futures import ThreadPoolExecutor
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
-        total = len(symbols)
-        results = {}
-        errors = []
-
-        def compute_one(sym):
-            return self.compute(sym, end_date=end_date, **kwargs)
-
-        with ThreadPoolExecutor(max_workers=min(8, total)) as ex:
-            futures = {ex.submit(compute_one, sym): sym for sym in symbols}
-            for fut in futures:
-                sym = futures[fut]
-                try:
-                    results[sym] = fut.result(timeout=60)
-                except Exception as e:
-                    logger.warning("    [%s] '%s' FAILED: %s", self.name, sym, e)
-                    results[sym] = pd.Series(dtype=float)
-                    errors.append({"symbol": sym, "error": str(e)})
-
-        series_list = []
-        for sym, s in results.items():
-            if isinstance(s, pd.Series):
-                series_list.append(s.rename(sym))
-            else:
-                series_list.append(pd.Series(dtype=float).rename(sym))
-        if not series_list:
-            return pd.DataFrame()
-        concatenated = pd.concat(series_list, axis=1, sort=False)
-        if start_date:
-            concatenated = concatenated.loc[
-                concatenated.index >= pd.Timestamp(start_date) :
-            ]
-        return concatenated
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            **kwargs,
+        )
+        total_profit_ttm = ctx.fin_ttm("total_profit")
+        interest_exp_ttm = ctx.fin_ttm("interest_expense")
+        ebit_ttm = total_profit_ttm + interest_exp_ttm
+        avg_assets = ctx.fin_ttm("total_assets") / 4.0
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(np.abs(avg_assets) > 1e-12, ebit_ttm / avg_assets, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 # ============================================================================
@@ -1379,40 +1366,27 @@ class AccountsPayableTurnoverRateFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from concurrent.futures import ThreadPoolExecutor
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
-        total = len(symbols)
-        results = {}
-        errors = []
-
-        def compute_one(sym):
-            return self.compute(sym, end_date=end_date, **kwargs)
-
-        with ThreadPoolExecutor(max_workers=min(8, total)) as ex:
-            futures = {ex.submit(compute_one, sym): sym for sym in symbols}
-            for fut in futures:
-                sym = futures[fut]
-                try:
-                    results[sym] = fut.result(timeout=60)
-                except Exception as e:
-                    logger.warning("    [%s] '%s' FAILED: %s", self.name, sym, e)
-                    results[sym] = pd.Series(dtype=float)
-                    errors.append({"symbol": sym, "error": str(e)})
-
-        series_list = []
-        for sym, s in results.items():
-            if isinstance(s, pd.Series):
-                series_list.append(s.rename(sym))
-            else:
-                series_list.append(pd.Series(dtype=float).rename(sym))
-        if not series_list:
-            return pd.DataFrame()
-        concatenated = pd.concat(series_list, axis=1, sort=False)
-        if start_date:
-            concatenated = concatenated.loc[
-                concatenated.index >= pd.Timestamp(start_date) :
-            ]
-        return concatenated
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            **kwargs,
+        )
+        cost_ttm = ctx.fin_ttm("operating_cost")
+        ap = np.nan_to_num(ctx.fin("accounts_payable"), nan=0.0)
+        npay = np.nan_to_num(ctx.fin("notes_payable"), nan=0.0)
+        prep = np.nan_to_num(ctx.fin("prepayments"), nan=0.0)
+        total_ap = ap + npay + prep
+        avg_ap = total_ap / 4.0
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(np.abs(avg_ap) > 1e-12, cost_ttm / avg_ap, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register(
@@ -4342,6 +4316,8 @@ class NonCurrentAssetRatioFactor(FactorBase):
         _ctx=None,
         **kwargs,
     ) -> pd.DataFrame:
+        import numpy as np
+
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(
@@ -4418,7 +4394,12 @@ class OperatingCostToOperatingRevenueRatioFactor(FactorBase):
         _ctx=None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide  # noqa: F811
+        import numpy as np
+
+        from analysis_v2.factors._vectorize import (
+            get_or_create_ctx,
+            vec_to_wide,
+        )
 
         ctx = get_or_create_ctx(
             _ctx,
@@ -4498,7 +4479,10 @@ class OperatingProfitRatioFactor(FactorBase):
         _ctx=None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide  # noqa: F811
+        from analysis_v2.factors._vectorize import (
+            get_or_create_ctx,
+            vec_to_wide,
+        )
 
         ctx = get_or_create_ctx(
             _ctx,
@@ -4578,7 +4562,12 @@ class OperatingProfitToOperatingRevenueFactor(FactorBase):
         _ctx=None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide  # noqa: F811
+        import numpy as np
+
+        from analysis_v2.factors._vectorize import (
+            get_or_create_ctx,
+            vec_to_wide,
+        )
 
         ctx = get_or_create_ctx(
             _ctx,
@@ -4645,7 +4634,12 @@ class OperatingProfitToTotalProfitFactor(FactorBase):
         _ctx=None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide  # noqa: F811
+        import numpy as np
+
+        from analysis_v2.factors._vectorize import (
+            get_or_create_ctx,
+            vec_to_wide,
+        )
 
         ctx = get_or_create_ctx(
             _ctx,
@@ -4721,7 +4715,10 @@ class OperatingTaxToOperatingRevenueRatioTTMFactor(FactorBase):
         _ctx=None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide  # noqa: F811
+        from analysis_v2.factors._vectorize import (
+            get_or_create_ctx,
+            vec_to_wide,
+        )
 
         ctx = get_or_create_ctx(
             _ctx,
@@ -4799,7 +4796,10 @@ class ProfitMarginTTMFactor(FactorBase):
         _ctx=None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide  # noqa: F811
+        from analysis_v2.factors._vectorize import (
+            get_or_create_ctx,
+            vec_to_wide,
+        )
 
         ctx = get_or_create_ctx(
             _ctx,
@@ -4879,7 +4879,10 @@ class QuickRatioFactor(FactorBase):
         _ctx=None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide  # noqa: F811
+        from analysis_v2.factors._vectorize import (
+            get_or_create_ctx,
+            vec_to_wide,
+        )
 
         ctx = get_or_create_ctx(
             _ctx,
@@ -5008,7 +5011,10 @@ class ROATTMQualityFactor(FactorBase):
         _ctx=None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide  # noqa: F811
+        from analysis_v2.factors._vectorize import (
+            get_or_create_ctx,
+            vec_to_wide,
+        )
 
         ctx = get_or_create_ctx(
             _ctx,
@@ -5502,6 +5508,8 @@ class SaleExpenseToOperatingRevenueFactor(FactorBase):
         _ctx=None,
         **kwargs,
     ) -> pd.DataFrame:
+        import numpy as np
+
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(
@@ -5705,6 +5713,8 @@ class TotalProfitToCostRatioFactor(FactorBase):
         _ctx=None,
         **kwargs,
     ) -> pd.DataFrame:
+        import numpy as np
+
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(

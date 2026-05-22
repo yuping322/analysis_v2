@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """因子验证脚本 — 支持三种运行模式:
 
-  heavy      (default) 重验证: mock + 实际计算 + 完整报告
-  scheduled             定时任务: 无 mock, 简化检查
-  lightweight           轻量: 代码结构分析, 不执行计算
+heavy      (default) 重验证: mock + 实际计算 + 完整报告
+scheduled             定时任务: 无 mock, 简化检查
+lightweight           轻量: 代码结构分析, 不执行计算
 """
 
 from __future__ import annotations
@@ -53,12 +53,14 @@ class _NumbaMock:
     def njit(*a, **kw):
         def deco(f):
             return f
+
         return deco
 
     @staticmethod
     def jit(*a, **kw):
         def deco(f):
             return f
+
         return deco
 
 
@@ -83,7 +85,17 @@ def _install_mocks() -> None:
     # pyarrow — 在 store/parquet.py 和 pandas 中早期导入
     pa_mock = MagicMock()
     pa_mock.__version__ = "15.0.0"
-    for sub in ("parquet", "compute", "types", "util", "feather", "csv", "json", "hdfs", "ipc"):
+    for sub in (
+        "parquet",
+        "compute",
+        "types",
+        "util",
+        "feather",
+        "csv",
+        "json",
+        "hdfs",
+        "ipc",
+    ):
         setattr(pa_mock, sub, MagicMock())
         sys.modules[f"pyarrow.{sub}"] = getattr(pa_mock, sub)
     sys.modules["pyarrow"] = pa_mock
@@ -91,7 +103,17 @@ def _install_mocks() -> None:
     # scipy
     sc = _make_scipy_mock()
     sys.modules["scipy"] = sc
-    for sub in ("stats", "optimize", "ndimage", "signal", "linalg", "spatial", "interpolate", "integrate", "special"):
+    for sub in (
+        "stats",
+        "optimize",
+        "ndimage",
+        "signal",
+        "linalg",
+        "spatial",
+        "interpolate",
+        "integrate",
+        "special",
+    ):
         sys.modules[f"scipy.{sub}"] = getattr(sc, sub)
 
     # numba
@@ -119,14 +141,35 @@ def _install_mocks() -> None:
 
     # 其余缺失模块
     for m in [
-        "akshare", "duckdb", "ta", "openpyxl", "sklearn", "joblib",
-        "psutil", "requests", "redis", "pymongo", "sqlalchemy",
-        "clickhouse_driver", "loguru", "tqdm",
-        "matplotlib", "matplotlib.pyplot", "matplotlib.testing", "matplotlib.testing.conftest",
-        "pyqlib", "qlib", "hypothesis", "osqp",
-        "jupyter_lsp", "jupyter_server",
-        "numpy._core._multiarray_tests", "scipy_doctest",
-        "pytest_run_parallel", "curl_cffi", "IPython",
+        "akshare",
+        "duckdb",
+        "ta",
+        "openpyxl",
+        "sklearn",
+        "joblib",
+        "psutil",
+        "requests",
+        "redis",
+        "pymongo",
+        "sqlalchemy",
+        "clickhouse_driver",
+        "loguru",
+        "tqdm",
+        "matplotlib",
+        "matplotlib.pyplot",
+        "matplotlib.testing",
+        "matplotlib.testing.conftest",
+        "pyqlib",
+        "qlib",
+        "hypothesis",
+        "osqp",
+        "jupyter_lsp",
+        "jupyter_server",
+        "numpy._core._multiarray_tests",
+        "scipy_doctest",
+        "pytest_run_parallel",
+        "curl_cffi",
+        "IPython",
     ]:
         if m not in sys.modules:
             sys.modules[m] = MagicMock()
@@ -139,14 +182,42 @@ def _install_mocks() -> None:
 
 def get_trading_dates(start, end):
     holidays = {
-        "2025-01-01", "2025-01-28", "2025-01-29", "2025-01-30", "2025-01-31",
-        "2025-02-03", "2025-02-04", "2025-04-04", "2025-05-01", "2025-05-02",
-        "2025-05-05", "2025-06-02", "2025-10-01", "2025-10-02", "2025-10-03",
-        "2025-10-06", "2025-10-07", "2025-10-08",
-        "2026-01-01", "2026-01-02", "2026-02-17", "2026-02-18", "2026-02-19",
-        "2026-02-20", "2026-04-06", "2026-04-07", "2026-05-01", "2026-05-04",
-        "2026-05-05", "2026-06-19", "2026-09-25", "2026-10-01", "2026-10-02",
-        "2026-10-05", "2026-10-06", "2026-10-07",
+        "2025-01-01",
+        "2025-01-28",
+        "2025-01-29",
+        "2025-01-30",
+        "2025-01-31",
+        "2025-02-03",
+        "2025-02-04",
+        "2025-04-04",
+        "2025-05-01",
+        "2025-05-02",
+        "2025-05-05",
+        "2025-06-02",
+        "2025-10-01",
+        "2025-10-02",
+        "2025-10-03",
+        "2025-10-06",
+        "2025-10-07",
+        "2025-10-08",
+        "2026-01-01",
+        "2026-01-02",
+        "2026-02-17",
+        "2026-02-18",
+        "2026-02-19",
+        "2026-02-20",
+        "2026-04-06",
+        "2026-04-07",
+        "2026-05-01",
+        "2026-05-04",
+        "2026-05-05",
+        "2026-06-19",
+        "2026-09-25",
+        "2026-10-01",
+        "2026-10-02",
+        "2026-10-05",
+        "2026-10-06",
+        "2026-10-07",
     }
     current = datetime.strptime(start, "%Y-%m-%d")
     end_dt = datetime.strptime(end, "%Y-%m-%d")
@@ -202,6 +273,7 @@ def check_no_exception(factor_name, factor_obj, date, count=MIN_HISTORY):
 
 def check_return_type(result):
     import pandas as pd
+
     if result is None:
         return False, "Returned None"
     if not isinstance(result, (pd.Series, pd.DataFrame)):
@@ -212,6 +284,7 @@ def check_return_type(result):
 def check_numerical(result):
     import numpy as np
     import pandas as pd
+
     issues = []
     if isinstance(result, pd.Series):
         values = result.dropna()
@@ -239,7 +312,10 @@ def check_numerical(result):
 
 def check_time_alignment(result, expected_date):
     import pandas as pd
-    if result is None or (isinstance(result, (pd.Series, pd.DataFrame)) and result.empty):
+
+    if result is None or (
+        isinstance(result, (pd.Series, pd.DataFrame)) and result.empty
+    ):
         return True, "empty_result"
     idx = result.index
     if len(idx) == 0:
@@ -278,10 +354,12 @@ def run_heavy(output_dir: str | None = None) -> tuple[str, list]:
     all_factor_names = sorted(FactorRegistry.list_factors())
     print(f"Total registered factors: {len(all_factor_names)}")
 
-    all_categories = sorted(set(
-        getattr(FactorRegistry.get(n), "category", "unknown")
-        for n in all_factor_names
-    ))
+    all_categories = sorted(
+        set(
+            getattr(FactorRegistry.get(n), "category", "unknown")
+            for n in all_factor_names
+        )
+    )
     preferred = [c for c in all_categories if c not in ("qlib", "alpha101", "alpha191")]
     preferred = preferred + ["qlib", "alpha101", "alpha191"]
 
@@ -291,12 +369,16 @@ def run_heavy(output_dir: str | None = None) -> tuple[str, list]:
     DataSourceContext.set_data_source(ds)
 
     for day in selected_days:
-        factors = select_factors_by_category(all_factor_names, FACTORS_PER_DAY, preferred, FactorRegistry)
+        factors = select_factors_by_category(
+            all_factor_names, FACTORS_PER_DAY, preferred, FactorRegistry
+        )
         print(f"\nDay {day}: {len(factors)} factors selected")
 
         for factor_name in factors:
             factor_obj = FactorRegistry.get(factor_name)
-            category = getattr(factor_obj, "category", "unknown") if factor_obj else "unknown"
+            category = (
+                getattr(factor_obj, "category", "unknown") if factor_obj else "unknown"
+            )
 
             record = {
                 "factor": factor_name,
@@ -328,7 +410,9 @@ def run_heavy(output_dir: str | None = None) -> tuple[str, list]:
 
             if isinstance(result, pd.Series):
                 record["details"]["length"] = len(result)
-                record["details"]["nan_ratio"] = round(float(result.isna().sum()) / max(len(result), 1), 4)
+                record["details"]["nan_ratio"] = round(
+                    float(result.isna().sum()) / max(len(result), 1), 4
+                )
                 non_nan = result.dropna()
                 if len(non_nan) > 0:
                     record["details"]["min"] = round(float(non_nan.min()), 6)
@@ -410,7 +494,9 @@ def run_heavy(output_dir: str | None = None) -> tuple[str, list]:
     for c, s in cat_stats.items():
         rate = s["fail"] / s["total"] * 100 if s["total"] > 0 else 0
         cat_fail_rates[c] = rate
-    problematic_cats = [(c, r) for c, r in sorted(cat_fail_rates.items(), key=lambda x: -x[1]) if r > 50]
+    problematic_cats = [
+        (c, r) for c, r in sorted(cat_fail_rates.items(), key=lambda x: -x[1]) if r > 50
+    ]
 
     error_patterns = defaultdict(list)
     for r in failed_factors:
@@ -425,7 +511,9 @@ def run_heavy(output_dir: str | None = None) -> tuple[str, list]:
         f.write(f"**Execution Time:** {now}\n")
         f.write(f"**Random Seed:** {RANDOM_SEED}\n")
         f.write(f"**Date Range:** {DATE_START} ~ {DATE_END}\n")
-        f.write(f"**Sampling Plan:** {NUM_DAYS} trading days x {FACTORS_PER_DAY} factors/day = {NUM_DAYS * FACTORS_PER_DAY} total\n")
+        f.write(
+            f"**Sampling Plan:** {NUM_DAYS} trading days x {FACTORS_PER_DAY} factors/day = {NUM_DAYS * FACTORS_PER_DAY} total\n"
+        )
         f.write(f"**Test Symbol:** {SYMBOL}\n")
         f.write(f"**History Length:** {MIN_HISTORY} trading days\n")
         f.write("\n---\n\n")
@@ -446,11 +534,15 @@ def run_heavy(output_dir: str | None = None) -> tuple[str, list]:
         f.write("\n")
 
         f.write("### 1.2 Category Pass Rates\n\n")
-        f.write("| Category | Total | Pass | Warn | Fail | Pass Rate |\n|----------|-------|------|------|------|-----------|\n")
+        f.write(
+            "| Category | Total | Pass | Warn | Fail | Pass Rate |\n|----------|-------|------|------|------|-----------|\n"
+        )
         for c in sorted(cat_stats.keys()):
             s = cat_stats[c]
             rate = (s["pass"] + s["warn"]) / s["total"] * 100 if s["total"] > 0 else 0
-            f.write(f"| {c} | {s['total']} | {s['pass']} | {s['warn']} | {s['fail']} | {rate:.1f}% |\n")
+            f.write(
+                f"| {c} | {s['total']} | {s['pass']} | {s['warn']} | {s['fail']} | {rate:.1f}% |\n"
+            )
         f.write("\n")
 
         if error_types:
@@ -508,7 +600,10 @@ def run_heavy(output_dir: str | None = None) -> tuple[str, list]:
                 for w in r["warnings"]:
                     f.write(f"  - `{w}`\n")
                 if r.get("details"):
-                    details_str = json.dumps({k: v for k, v in r["details"].items() if k != "exception"}, default=str)
+                    details_str = json.dumps(
+                        {k: v for k, v in r["details"].items() if k != "exception"},
+                        default=str,
+                    )
                     f.write(f"- **Details:** {details_str}\n")
                 f.write("\n")
 
@@ -516,42 +611,64 @@ def run_heavy(output_dir: str | None = None) -> tuple[str, list]:
         if problematic_cats:
             f.write("### 4.1 Problematic Categories (>50% failure rate)\n\n")
             for c, rate in problematic_cats:
-                f.write(f"- **{c}**: {rate:.0f}% failure rate ({cat_stats[c]['fail']}/{cat_stats[c]['total']})\n")
+                f.write(
+                    f"- **{c}**: {rate:.0f}% failure rate ({cat_stats[c]['fail']}/{cat_stats[c]['total']})\n"
+                )
             f.write("\n")
         if error_patterns:
             f.write("### 4.2 Recurring Error Patterns\n\n")
-            for pattern, factors in sorted(error_patterns.items(), key=lambda x: -len(x[1])):
-                f.write(f"- **{pattern}** ({len(factors)} factors): {', '.join(factors[:5])}{'...' if len(factors) > 5 else ''}\n")
+            for pattern, factors in sorted(
+                error_patterns.items(), key=lambda x: -len(x[1])
+            ):
+                f.write(
+                    f"- **{pattern}** ({len(factors)} factors): {', '.join(factors[:5])}{'...' if len(factors) > 5 else ''}\n"
+                )
             f.write("\n")
 
         f.write("---\n\n## 5. Fix Priority Recommendations\n\n")
         f.write("| Priority | Count | Action |\n|----------|-------|--------|\n")
         p0_count = sev_dist.get("P0", 0)
         if p0_count > 0:
-            f.write(f"| P0 (Critical) | {p0_count} | Fix immediately - crashes block all downstream usage |\n")
+            f.write(
+                f"| P0 (Critical) | {p0_count} | Fix immediately - crashes block all downstream usage |\n"
+            )
         p1_count = sev_dist.get("P1", 0)
         if p1_count > 0:
-            f.write(f"| P1 (High) | {p1_count} | Fix soon - numerical errors produce incorrect signals |\n")
+            f.write(
+                f"| P1 (High) | {p1_count} | Fix soon - numerical errors produce incorrect signals |\n"
+            )
         p2_count = sev_dist.get("P2", 0)
         if p2_count > 0:
-            f.write(f"| P2 (Medium) | {p2_count} | Plan fix - edge case handling improvements |\n")
+            f.write(
+                f"| P2 (Medium) | {p2_count} | Plan fix - edge case handling improvements |\n"
+            )
         f.write("\n### 5.1 Specific Recommendations\n\n")
         rec_num = 1
         if problematic_cats:
             cat_names = ", ".join(c for c, _ in problematic_cats)
-            f.write(f"{rec_num}. **Review {cat_names} modules**: These categories show systematic failures that likely stem from shared implementation issues (missing data handling, incorrect talib calls, etc.)\n\n")
+            f.write(
+                f"{rec_num}. **Review {cat_names} modules**: These categories show systematic failures that likely stem from shared implementation issues (missing data handling, incorrect talib calls, etc.)\n\n"
+            )
             rec_num += 1
         if error_patterns.get("exception"):
-            f.write(f"{rec_num}. **Add try/except guards**: Multiple factors throw unhandled exceptions when computing. Consider adding defensive error handling in the base compute path.\n\n")
+            f.write(
+                f"{rec_num}. **Add try/except guards**: Multiple factors throw unhandled exceptions when computing. Consider adding defensive error handling in the base compute path.\n\n"
+            )
             rec_num += 1
         if error_patterns.get("high_nan"):
-            f.write(f"{rec_num}. **Improve NaN handling**: High NaN ratios suggest lookback window misalignment or division-by-zero scenarios that should be handled gracefully.\n\n")
+            f.write(
+                f"{rec_num}. **Improve NaN handling**: High NaN ratios suggest lookback window misalignment or division-by-zero scenarios that should be handled gracefully.\n\n"
+            )
             rec_num += 1
         if error_patterns.get("time_alignment"):
-            f.write(f"{rec_num}. **Fix date alignment**: Some factors return results with incorrect end dates, indicating data fetch count vs. computation index mismatch.\n\n")
+            f.write(
+                f"{rec_num}. **Fix date alignment**: Some factors return results with incorrect end dates, indicating data fetch count vs. computation index mismatch.\n\n"
+            )
             rec_num += 1
         if not error_patterns and not problematic_cats:
-            f.write(f"{rec_num}. All sampled factors passed validation. Continue monitoring as new factors are added.\n\n")
+            f.write(
+                f"{rec_num}. All sampled factors passed validation. Continue monitoring as new factors are added.\n\n"
+            )
             rec_num += 1
 
         f.write("---\n\n*Report generated automatically by factor validation script*\n")
@@ -609,16 +726,26 @@ def run_scheduled(output_dir: str | None = None) -> str:
             if not isinstance(result, (pd.Series, pd.DataFrame)):
                 valid = False
                 issues_found.append(f"Return type invalid: {type(result)}")
-                issues.append({"priority": "P1", "factor": factor_name, "issue": f"Invalid return type {type(result)}"})
+                issues.append(
+                    {
+                        "priority": "P1",
+                        "factor": factor_name,
+                        "issue": f"Invalid return type {type(result)}",
+                    }
+                )
 
             if isinstance(result, pd.DataFrame) and result.empty:
                 valid = False
                 issues_found.append("Result is empty DataFrame")
-                issues.append({"priority": "P1", "factor": factor_name, "issue": "Empty result"})
+                issues.append(
+                    {"priority": "P1", "factor": factor_name, "issue": "Empty result"}
+                )
             if isinstance(result, pd.Series) and result.empty:
                 valid = False
                 issues_found.append("Result is empty Series")
-                issues.append({"priority": "P1", "factor": factor_name, "issue": "Empty result"})
+                issues.append(
+                    {"priority": "P1", "factor": factor_name, "issue": "Empty result"}
+                )
 
             if valid:
                 if isinstance(result, pd.DataFrame):
@@ -627,23 +754,36 @@ def run_scheduled(output_dir: str | None = None) -> str:
                     nan_ratio = result.isna().mean()
                 if nan_ratio > 0.5:
                     issues_found.append(f"High NaN ratio: {nan_ratio:.2%}")
-                    issues.append({"priority": "P2", "factor": factor_name, "issue": f"High NaN ratio {nan_ratio:.2%}"})
+                    issues.append(
+                        {
+                            "priority": "P2",
+                            "factor": factor_name,
+                            "issue": f"High NaN ratio {nan_ratio:.2%}",
+                        }
+                    )
 
-            results.append({
-                "factor": factor_name,
-                "status": "PASS" if valid else "FAIL",
-                "issues": "; ".join(issues_found),
-                "category": factor_info.get("category", "unknown"),
-            })
+            results.append(
+                {
+                    "factor": factor_name,
+                    "status": "PASS" if valid else "FAIL",
+                    "issues": "; ".join(issues_found),
+                    "category": factor_info.get("category", "unknown"),
+                }
+            )
 
         except Exception as e:
             print(f"Factor {factor_name} failed with exception: {e}")
-            results.append({
-                "factor": factor_name, "status": "FAIL",
-                "issues": f"Exception: {e!s}",
-                "category": factor_info.get("category", "unknown"),
-            })
-            issues.append({"priority": "P0", "factor": factor_name, "issue": f"Exception: {e!s}"})
+            results.append(
+                {
+                    "factor": factor_name,
+                    "status": "FAIL",
+                    "issues": f"Exception: {e!s}",
+                    "category": factor_info.get("category", "unknown"),
+                }
+            )
+            issues.append(
+                {"priority": "P0", "factor": factor_name, "issue": f"Exception: {e!s}"}
+            )
 
     # 生成中文报告
     root = output_dir or _project_root()
@@ -663,7 +803,9 @@ def run_scheduled(output_dir: str | None = None) -> str:
             df_issues = pd.DataFrame(issues)
             priority_order = {"P0": 0, "P1": 1, "P2": 2}
             df_issues["priority_order"] = df_issues["priority"].map(priority_order)
-            df_issues = df_issues.sort_values("priority_order").drop("priority_order", axis=1)
+            df_issues = df_issues.sort_values("priority_order").drop(
+                "priority_order", axis=1
+            )
             f.write(df_issues.to_markdown(index=False))
         else:
             f.write("✅ 未发现问题！\n")
@@ -678,14 +820,17 @@ def run_scheduled(output_dir: str | None = None) -> str:
 
 
 _LIGHTWEIGHT_SELF_EXCLUDE = {
-    "__init__.py", "base.py", "factory.py",
+    "__init__.py",
+    "base.py",
+    "factory.py",
     "run_validation.py",
 }
 
 
 def _list_factor_files(factors_dir: str) -> list[str]:
     return sorted(
-        fn for fn in os.listdir(factors_dir)
+        fn
+        for fn in os.listdir(factors_dir)
         if fn.endswith(".py") and fn not in _LIGHTWEIGHT_SELF_EXCLUDE
     )
 
@@ -738,7 +883,9 @@ def run_lightweight(output_dir: str | None = None) -> str:
         all_results.append(result)
         all_factors.extend((f, result["category"]) for f in result["factors"])
         category_counts[result["category"]] += result["factor_count"]
-        print(f"  {filename}: {result['factor_count']} factors, {result['lines_of_code']} LOC")
+        print(
+            f"  {filename}: {result['factor_count']} factors, {result['lines_of_code']} LOC"
+        )
 
     total_factors = len(all_factors)
     print(f"\nTotal factors found: {total_factors}")
@@ -746,7 +893,11 @@ def run_lightweight(output_dir: str | None = None) -> str:
 
     num_samples = min(20, total_factors)
     print(f"\nSampling {num_samples} factors...")
-    sampled = random.sample(all_factors, num_samples) if total_factors > num_samples else all_factors
+    sampled = (
+        random.sample(all_factors, num_samples)
+        if total_factors > num_samples
+        else all_factors
+    )
 
     with open(report_path, "w", encoding="utf-8") as f:
         f.write("# 因子随机抽样验证报告\n\n")
@@ -755,9 +906,14 @@ def run_lightweight(output_dir: str | None = None) -> str:
         f.write(f"- **因子模块数量:** {len(factor_files)}\n")
         f.write(f"- **总因子数量:** {total_factors}\n\n")
         f.write("## 按分类统计\n\n| 分类 | 因子数量 |\n|------|----------|\n")
-        f.writelines(f"| {cat} | {count} |\n" for cat, count in sorted(category_counts.items(), key=lambda x: -x[1]))
+        f.writelines(
+            f"| {cat} | {count} |\n"
+            for cat, count in sorted(category_counts.items(), key=lambda x: -x[1])
+        )
         f.write("\n## 抽样因子列表\n\n| 因子名称 | 分类 |\n|----------|------|\n")
-        f.writelines(f"| {factor_name} | {cat} |\n" for factor_name, cat in sorted(sampled))
+        f.writelines(
+            f"| {factor_name} | {cat} |\n" for factor_name, cat in sorted(sampled)
+        )
         f.write("\n## 模块详情\n\n")
         for result in sorted(all_results, key=lambda x: -x["factor_count"]):
             f.write(f"### {result['file']}\n\n")
@@ -782,8 +938,12 @@ def run_lightweight(output_dir: str | None = None) -> str:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="因子验证工具")
-    parser.add_argument("--mode", choices=["heavy", "scheduled", "lightweight"], default="heavy")
-    parser.add_argument("--output-dir", help="报告输出目录（默认: data_cache/temp/validation）")
+    parser.add_argument(
+        "--mode", choices=["heavy", "scheduled", "lightweight"], default="heavy"
+    )
+    parser.add_argument(
+        "--output-dir", help="报告输出目录（默认: data_cache/temp/validation）"
+    )
     args = parser.parse_args()
 
     random.seed(RANDOM_SEED)

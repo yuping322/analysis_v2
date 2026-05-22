@@ -86,7 +86,7 @@ COMMERCIAL_ALIASES = {
     "total_operating_cost_ttm": "total_operating_cost_ttm",
     "super_quick_ratio": "super_quick_ratio",
     "relative_strength": "relative_strength",
-    "raw_beta": "raw_beta",
+    "beta_raw": "beta_raw",
     "maximum_margin": "maximum_margin",
     # ── 拼写差异别名 ──
     "arron_up_25": "aroon_up_25",

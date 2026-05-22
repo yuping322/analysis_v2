@@ -18,6 +18,7 @@ from __future__ import annotations
 import logging
 import threading
 from collections import defaultdict
+from typing import TYPE_CHECKING
 
 import pandas as pd
 
@@ -34,6 +35,10 @@ from ..core.fin_cache import (
 from ..core.schemas import TABLES as _TABLES
 from ..core.schemas import build_method_table_map
 from ..core.store import DuckDBEngine
+
+if TYPE_CHECKING:
+    from ..core import FinancialTable, ReportPeriod
+
 from ..factors.financials import (
     _normalize_balance,
     _normalize_cashflow,
@@ -303,7 +308,8 @@ class SessionDataSource:
     # ── 预加载 ────────────────────────────────────────────────────────
 
     def _preload_daily(self, symbols, lookback_start, end_date, max_count):
-        df = self._load_daily_fallback(symbols, lookback_start, end_date, max_count)
+        """Preload stock_daily from DuckDB, loading ALL symbols in one query."""
+        df = self._load_daily_fallback([], lookback_start, end_date, max_count)
 
         # Always seed empty guard entries first — prevents reload loops when
         # symbols are missing from the data shards for this date range.
@@ -417,7 +423,9 @@ class SessionDataSource:
                     )
                     df = _coalesce_vol(df)
                 except Exception as e:
-                    logger.error("Session preload stock_daily failed after retries: %s", e)
+                    logger.error(
+                        "Session preload stock_daily failed after retries: %s", e
+                    )
                     return pd.DataFrame()
                 try:
                     tr_df = self._engine.batch_load(
@@ -456,14 +464,16 @@ class SessionDataSource:
                     df = _coalesce_vol(df)
                     if not df.empty:
                         df["date"] = pd.to_datetime(df["date"], format="mixed")
-                        match_symbols = self._expand_symbols_for_filter(symbols)
-                        mask = (
-                            (df["date"] >= pd.Timestamp(lookback_start))
-                            & (df["date"] <= pd.Timestamp(end_date))
-                            & (df["symbol"].str.lower().isin(
-                                {s.lower() for s in match_symbols}
-                            ))
+                        mask = (df["date"] >= pd.Timestamp(lookback_start)) & (
+                            df["date"] <= pd.Timestamp(end_date)
                         )
+                        if symbols:
+                            match_symbols = self._expand_symbols_for_filter(symbols)
+                            mask = mask & (
+                                df["symbol"]
+                                .str.lower()
+                                .isin({s.lower() for s in match_symbols})
+                            )
                         df = df[mask]
                 # Only mark partition scan as failed when full scan also fails.
                 # If full scan succeeds, let future calls retry partition scan.
@@ -477,10 +487,11 @@ class SessionDataSource:
         return df
 
     def _preload_valuation(self, symbols, lookback_start, end_date):
+        """Preload stock_valuation from DuckDB, loading ALL symbols in one query."""
         try:
             df = self._engine.batch_load(
                 table="daily/stock_valuation",
-                symbols=symbols,
+                symbols=[],
                 date_col="date",
                 date_start=lookback_start,
                 date_end=end_date,
@@ -705,13 +716,13 @@ class SessionDataSource:
 
         uncached = [s for s in self._symbols if s not in cache_dict]
         if not uncached:
-            return _slice_by_date(
-                cache_dict.get(sym_key), start_date, end_date
-            )
+            return _slice_by_date(cache_dict.get(sym_key), start_date, end_date)
 
         logger.info(
             "Batch loading %s: %d uncached symbols (first miss: %s)",
-            raw_table, len(uncached), symbol,
+            raw_table,
+            len(uncached),
+            symbol,
         )
         df = self._engine.batch_load(
             table=table_info["path"],
@@ -743,11 +754,11 @@ class SessionDataSource:
 
         logger.info(
             "Batch-loaded %s: %d/%d symbols cached",
-            raw_table, len(uncached), len(self._symbols),
+            raw_table,
+            len(uncached),
+            len(self._symbols),
         )
-        return _slice_by_date(
-            cache_dict.get(sym_key), start_date, end_date
-        )
+        return _slice_by_date(cache_dict.get(sym_key), start_date, end_date)
 
     # ── 缓存读取 ──────────────────────────────────────────────────────
 
@@ -770,9 +781,7 @@ class SessionDataSource:
             return next(iter(cached_dict.values()))
         return None
 
-    def _find_daily_in_cache(
-        self, sym_str: str, adj_key: str
-    ) -> pd.DataFrame | None:
+    def _find_daily_in_cache(self, sym_str: str, adj_key: str) -> pd.DataFrame | None:
         """Look up cached daily data, trying variant symbol formats.
 
         DuckDB's expand_symbol may store data under bare codes (e.g. "000001")
@@ -827,27 +836,42 @@ class SessionDataSource:
     # ── Lazy-load helpers: cache miss → DuckDB batch load once ──────────
 
     def _reload_daily_for_symbol(self, symbol, lookback_months=60):
-        """Lazy-load stock_daily for a single symbol via DuckDB, populate _daily."""
+        """Lazy-load stock_daily via DuckDB, populate _daily.
+
+        On first miss, loads ALL symbols not yet in _daily in a single
+        batch query (matching the strategy used by _batch_load_table_on_miss).
+        """
         sym_str = str(symbol).lower()
 
-        logger.info("Session cache: lazy-load daily for %s (should happen once)", sym_str)
         lookback_start = (
             pd.Timestamp(self._end_date) - pd.DateOffset(months=lookback_months)
         ).strftime("%Y-%m-%d")
 
         with self._batch_lock:
-            # Double-check: may have been loaded by another thread
             cached = self._find_daily_in_cache(sym_str, "qfq")
             if cached is not None and not cached.empty:
                 return
-            # 抢先占位，阻断其他线程进入 DuckDB 查询
-            if sym_str not in self._daily:
-                self._daily[sym_str] = {"qfq": pd.DataFrame()}
 
-            df = self._load_daily_fallback([sym_str], lookback_start, self._end_date, None)
-
-            if df.empty:
+            uncached = [s for s in self._symbols if s not in self._daily]
+            if not uncached:
                 return
+
+            logger.info(
+                "Session cache: lazy-load daily for %s + %d others (should happen once)",
+                sym_str,
+                len(uncached) - 1,
+            )
+
+            for s in uncached:
+                if s not in self._daily:
+                    self._daily[s] = {"qfq": pd.DataFrame()}
+
+            df = self._load_daily_fallback(
+                uncached, lookback_start, self._end_date, None
+            )
+
+        if df.empty:
+            return
 
         if "ts_code" in df.columns and "symbol" not in df.columns:
             df = df.rename(columns={"ts_code": "symbol"})
@@ -857,33 +881,49 @@ class SessionDataSource:
             )
         df = df.drop_duplicates(subset=["symbol", "date", "adjust"], keep="last")
 
-        self._daily.setdefault(sym_str, {})
-        for adj_type, adj_group in df.groupby("adjust"):
-            sub_df = adj_group.reset_index(drop=True)
-            sub_df = sub_df.drop(columns=["adjust"], errors="ignore")
-            sub_df.index = pd.to_datetime(sub_df["date"], format="mixed")
-            sub_df.index.name = None
-            self._daily[sym_str][str(adj_type).lower()] = sub_df
-
-        if not self._daily[sym_str]:
-            self._daily[sym_str]["qfq"] = pd.DataFrame()
+        for sym, group in df.groupby("symbol", sort=False):
+            sym_key = str(sym).lower()
+            self._daily.setdefault(sym_key, {})
+            for adj_type, adj_group in group.groupby("adjust"):
+                sub_df = adj_group.reset_index(drop=True)
+                sub_df = sub_df.drop(columns=["adjust"], errors="ignore")
+                sub_df.index = pd.to_datetime(sub_df["date"], format="mixed")
+                sub_df.index.name = None
+                self._daily[sym_key][str(adj_type).lower()] = sub_df
+            if not self._daily[sym_key]:
+                self._daily[sym_key]["qfq"] = pd.DataFrame()
 
     def _reload_valuation_for_symbol(self, symbol):
-        """Lazy-load stock_valuation for a single symbol via DuckDB, populate _valuation."""
+        """Lazy-load stock_valuation via DuckDB, populate _valuation.
+
+        On first miss, loads ALL symbols not yet in _valuation in a single
+        batch query.
+        """
         sym_str = str(symbol).lower()
         if sym_str in self._valuation:
             return
 
-        logger.info("Session cache: lazy-load valuation for %s (should happen once)", sym_str)
         with self._batch_lock:
             if sym_str in self._valuation:
                 return
-            # 抢先占位，阻断其他线程进入 DuckDB 查询
-            self._valuation[sym_str] = pd.DataFrame()
+
+            uncached = [s for s in self._symbols if s not in self._valuation]
+            if not uncached:
+                return
+
+            logger.info(
+                "Session cache: lazy-load valuation for %s + %d others (should happen once)",
+                sym_str,
+                len(uncached) - 1,
+            )
+
+            for s in uncached:
+                self._valuation[s] = pd.DataFrame()
+
             try:
                 df = self._engine.batch_load(
                     table="daily/stock_valuation",
-                    symbols=[sym_str],
+                    symbols=uncached,
                     date_col="date",
                     date_start=self._lookback_start,
                     date_end=self._end_date,
@@ -893,7 +933,7 @@ class SessionDataSource:
                     expand_symbol=True,
                 )
             except Exception as e:
-                logger.error("Lazy-load valuation for %s failed: %s", sym_str, e)
+                logger.error("Lazy-load valuation batch failed: %s", e)
                 return
 
         if df is not None and not df.empty:
@@ -901,7 +941,9 @@ class SessionDataSource:
             processed = processed.reset_index(drop=True)
             processed.index = pd.to_datetime(processed["date"])
             processed.index.name = None
-            self._valuation[sym_str] = processed
+            for sym_key, group in processed.groupby("symbol", sort=False):
+                sk = str(sym_key).lower()
+                self._valuation[sk] = group.copy()
 
     def _reload_index_daily(self, symbol):
         """Lazy-load index_daily for a single index via DuckDB, populate _index_daily."""
@@ -909,7 +951,9 @@ class SessionDataSource:
         if sym_str in self._index_daily:
             return
 
-        logger.info("Session cache: lazy-load index daily for %s (should happen once)", sym_str)
+        logger.info(
+            "Session cache: lazy-load index daily for %s (should happen once)", sym_str
+        )
         with self._batch_lock:
             if sym_str in self._index_daily:
                 return
@@ -979,7 +1023,9 @@ class SessionDataSource:
             if cached.empty:
                 return cached
             df = cached
-            effective_end = pd.Timestamp(end_date) if end_date else pd.Timestamp(self._end_date)
+            effective_end = (
+                pd.Timestamp(end_date) if end_date else pd.Timestamp(self._end_date)
+            )
             df = df[df.index <= effective_end]
             if count is not None:
                 if len(df) < count:
@@ -987,7 +1033,9 @@ class SessionDataSource:
                     reloaded = self._find_daily_in_cache(sym_str, adj_key)
                     if reloaded is not None and not reloaded.empty:
                         reloaded = reloaded[reloaded.index <= effective_end]
-                        return reloaded.tail(count) if len(reloaded) >= count else reloaded
+                        return (
+                            reloaded.tail(count) if len(reloaded) >= count else reloaded
+                        )
                     return pd.DataFrame()
                 df = df.tail(count)
             elif start_date:
@@ -996,7 +1044,9 @@ class SessionDataSource:
         self._reload_daily_for_symbol(symbol)
         reloaded = self._find_daily_in_cache(sym_str, adj_key)
         if reloaded is not None and not reloaded.empty:
-            effective_end = pd.Timestamp(end_date) if end_date else pd.Timestamp(self._end_date)
+            effective_end = (
+                pd.Timestamp(end_date) if end_date else pd.Timestamp(self._end_date)
+            )
             df = reloaded[reloaded.index <= effective_end]
             if count is not None:
                 df = df.tail(count)
@@ -1060,7 +1110,9 @@ class SessionDataSource:
             if "date" in df.columns:
                 df = df.reset_index(drop=True)
                 df = df.set_index(pd.to_datetime(df["date"], errors="coerce"))
-                df = df.drop(columns=["date"] if "date" in df.columns else [], errors="ignore")
+                df = df.drop(
+                    columns=["date"] if "date" in df.columns else [], errors="ignore"
+                )
         return df
 
     def get_index_daily(self, symbol, start_date=None, end_date=None, count=None):
@@ -1177,7 +1229,9 @@ class SessionDataSource:
 
         logger.info(
             "Batch loading %s: %d uncached symbols (first miss: %s)",
-            raw_table, len(uncached), symbol_key,
+            raw_table,
+            len(uncached),
+            symbol_key,
         )
         try:
             df = self._engine.batch_load(
@@ -1193,9 +1247,7 @@ class SessionDataSource:
                 expand_symbol=True,
             )
         except Exception as e:
-            logger.warning(
-                "Failed to batch load financial table %s: %s", raw_table, e
-            )
+            logger.warning("Failed to batch load financial table %s: %s", raw_table, e)
             df = None
 
         if df is not None and not df.empty:
@@ -1217,7 +1269,9 @@ class SessionDataSource:
 
         logger.info(
             "Batch-loaded %s: %d/%d symbols cached",
-            raw_table, len(uncached), len(self._symbols),
+            raw_table,
+            len(uncached),
+            len(self._symbols),
         )
         return cache_dict.get(symbol_key)
 
@@ -1250,9 +1304,24 @@ class SessionDataSource:
 
         self._cache_stats["financial"]["miss"] += 1
         logger.warning(
-            "Session cache: get_financial miss table=%s symbol=%s, returning empty", table, symbol_key
+            "Session cache: get_financial miss table=%s symbol=%s, returning empty",
+            table,
+            symbol_key,
         )
         return pd.DataFrame(columns=columns) if columns else pd.DataFrame()
+
+    def get_financial_batch(
+        self,
+        symbols: list[str],
+        table: FinancialTable,
+        period: ReportPeriod = "quarterly",
+    ) -> dict[str, pd.DataFrame]:
+        result = {}
+        for sym in symbols:
+            df = self.get_financial(sym, table=table, period=period)
+            if not df.empty:
+                result[sym] = df
+        return result
 
     def get_stock_industry(self, symbol):
         sym_str = str(symbol).lower()
@@ -1320,14 +1389,16 @@ class SessionDataSource:
                 if symbol is not None:
                     logger.warning(
                         "Session cache: %s miss for %s, returning empty (should not happen)",
-                        name, symbol,
+                        name,
+                        symbol,
                     )
                     return pd.DataFrame()
                 # symbol=None: cross-symbol query, fall back to base DS
                 if name not in self._warned_no_symbol:
                     self._warned_no_symbol.add(name)
                     logger.warning(
-                        "Session cache: %s() called without symbol, falling back to disk", name
+                        "Session cache: %s() called without symbol, falling back to disk",
+                        name,
                     )
                 return getattr(self._ds, name)(
                     start_date=start_date, end_date=end_date, **kwargs
@@ -1352,13 +1423,17 @@ class SessionDataSource:
                         elif "date" in result.columns:
                             result = result[result["date"] >= pd.Timestamp(start_date)]
                     return result
-                logger.warning("Session cache: macro cache miss for %s, returning empty", name)
+                logger.warning(
+                    "Session cache: macro cache miss for %s, returning empty", name
+                )
                 return pd.DataFrame()
 
             return _macro_reader
 
         try:
-            logger.warning("Session cache: %s() not cached, forwarding to base DS", name)
+            logger.warning(
+                "Session cache: %s() not cached, forwarding to base DS", name
+            )
             return getattr(self._ds, name)
         except AttributeError:
             logger.warning(

@@ -692,7 +692,7 @@ FACTOR_FAMILY_MAP: dict[str, list[str]] = {
         "non_linear_size",
         "predicted_earnings_to_price_ratio",
         "price_no_fq",
-        "raw_beta",
+        "beta_raw",
         "residual_volatility",
         "sales_to_price_ratio",
         "share_turnover_monthly",

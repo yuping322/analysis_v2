@@ -335,7 +335,7 @@ class IndexIndustryMixin(ABC):
                 - open: 今开
                 - high: 最高
                 - low: 最低
-                - prev_close: 昨收
+                - pre_close: 昨收
                 - volume: 成交量
                 - amount: 成交额
         """
@@ -803,8 +803,13 @@ class NewsEventMixin(ABC):
 
     # ── 持久化数据 (日频，有缓存) ──
 
-    def get_stock_news(self, symbol: str, start_date: str | None = None,
-                       end_date: str | None = None, limit: int = 100) -> pd.DataFrame:
+    def get_stock_news(
+        self,
+        symbol: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        limit: int = 100,
+    ) -> pd.DataFrame:
         """获取个股新闻
 
         Args:
@@ -818,9 +823,12 @@ class NewsEventMixin(ABC):
         """
         raise NotImplementedError
 
-    def get_news_flash(self, start_date: str | None = None,
-                       end_date: str | None = None,
-                       sources: list[str] | None = None) -> pd.DataFrame:
+    def get_news_flash(
+        self,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        sources: list[str] | None = None,
+    ) -> pd.DataFrame:
         """获取全市场新闻快讯
 
         Args:
@@ -833,10 +841,13 @@ class NewsEventMixin(ABC):
         """
         raise NotImplementedError
 
-    def get_analyst_report(self, symbol: str | None = None,
-                           start_date: str | None = None,
-                           end_date: str | None = None,
-                           limit: int = 100) -> pd.DataFrame:
+    def get_analyst_report(
+        self,
+        symbol: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        limit: int = 100,
+    ) -> pd.DataFrame:
         """获取券商研究报告
 
         Args:
@@ -850,9 +861,12 @@ class NewsEventMixin(ABC):
         """
         raise NotImplementedError
 
-    def get_insider_trade(self, symbol: str | None = None,
-                          start_date: str | None = None,
-                          end_date: str | None = None) -> pd.DataFrame:
+    def get_insider_trade(
+        self,
+        symbol: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
         """获取内部交易数据（董监高增减持）
 
         Args:
@@ -865,8 +879,9 @@ class NewsEventMixin(ABC):
         """
         raise NotImplementedError
 
-    def get_major_contract(self, start_date: str | None = None,
-                           end_date: str | None = None) -> pd.DataFrame:
+    def get_major_contract(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         """获取重大合同数据
 
         Args:
@@ -901,11 +916,14 @@ class NewsEventMixin(ABC):
         """
         raise NotImplementedError
 
-    def get_stock_announcement(self, symbol: str | None = None,
-                               category: str | None = None,
-                               start_date: str | None = None,
-                               end_date: str | None = None,
-                               limit: int = 500) -> pd.DataFrame:
+    def get_stock_announcement(
+        self,
+        symbol: str | None = None,
+        category: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        limit: int = 500,
+    ) -> pd.DataFrame:
         """获取上市公司公告
 
         Args:
@@ -920,8 +938,9 @@ class NewsEventMixin(ABC):
         """
         raise NotImplementedError
 
-    def get_eco_calendar(self, date: str | None = None,
-                         country: str | None = None) -> pd.DataFrame:
+    def get_eco_calendar(
+        self, date: str | None = None, country: str | None = None
+    ) -> pd.DataFrame:
         """获取全球经济日历
 
         Args:
@@ -933,8 +952,9 @@ class NewsEventMixin(ABC):
         """
         raise NotImplementedError
 
-    def get_policy_news(self, start_date: str | None = None,
-                        end_date: str | None = None) -> pd.DataFrame:
+    def get_policy_news(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         """获取政策法规新闻
 
         Args:
@@ -948,9 +968,12 @@ class NewsEventMixin(ABC):
 
     # ── 预计算数据 (从 NEWS_SENTIMENT_DAILY 读取) ──
 
-    def get_news_sentiment_daily(self, symbol: str | None = None,
-                                  start_date: str | None = None,
-                                  end_date: str | None = None) -> pd.DataFrame:
+    def get_news_sentiment_daily(
+        self,
+        symbol: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
         """获取日频新闻情感聚合数据
 
         Args:
@@ -965,8 +988,9 @@ class NewsEventMixin(ABC):
 
     # ── 实时数据 (不走缓存) ──
 
-    def get_realtime_news(self, sources: list[str] | None = None,
-                          limit_per_source: int = 20) -> pd.DataFrame:
+    def get_realtime_news(
+        self, sources: list[str] | None = None, limit_per_source: int = 20
+    ) -> pd.DataFrame:
         """获取实时新闻（从 NewsNow 等源，不缓存）
 
         Args:
@@ -1145,17 +1169,16 @@ class AbstractDataSource(
 
         Returns:
             DataFrame，index 为股票代码 (symbol)，列包括:
-                - name: 股票名称
                 - close: 收盘价
-                - change_pct: 涨跌幅
-                - volume: 成交量
-                - amount: 成交额
+                - change_pct: 涨跌幅（百分比格式，如 5.0 表示 5%）
+                - volume: 成交量，单位为股
+                - amount: 成交额，单位为元
                 - market_cap: 总市值
+                - circulating_market_cap: 流通市值
                 - pe_ratio: 市盈率
                 - pb_ratio: 市净率
-                - turnover_rate: 换手率
+                - turnover_rate: 换手率，小数格式如 0.05 表示 5%
         """
-        ...
 
     # =========================================================================
     # 第二类：估值数据 (4个)
@@ -1205,14 +1228,7 @@ class AbstractDataSource(
             DataFrame，index 为 DatetimeIndex，列包括:
                 - pe: 滚动市盈率(TTM)
                 - pb: 市净率
-                - pe_static: 静态市盈率
-                - pe_static_equal_weight: 等权静态市盈率
-                - pe_static_median: 静态市盈率中位数
-                - pe_ttm_equal_weight: 等权滚动市盈率
-                - pe_ttm_median: 滚动市盈率中位数
-                - pb_equal_weight: 等权市净率
-                - pb_median: 市净率中位数
-                - index_value: 指数点位
+                - dividend_yield: 股息率
         """
         ...
 
@@ -1451,7 +1467,7 @@ class AbstractDataSource(
                 - open: 今开
                 - high: 最高
                 - low: 最低
-                - prev_close: 昨收
+                - pre_close: 昨收
                 - volume: 成交量
                 - amount: 成交额
         """
@@ -1768,10 +1784,10 @@ class AbstractDataSource(
         Returns:
             DataFrame，index 为 DatetimeIndex，列包括:
                 - net_inflow: 净流入总额
-                - net_inflow_small: 小单净流入
-                - net_inflow_medium: 中单净流入
-                - net_inflow_large: 大单净流入
-                - net_inflow_super: 超大单净流入
+                - small_net_inflow: 小单净流入
+                - medium_net_inflow: 中单净流入
+                - large_net_inflow: 大单净流入
+                - super_large_net_inflow: 超大单净流入
         """
         ...
 
@@ -1789,9 +1805,11 @@ class AbstractDataSource(
 
         Returns:
             DataFrame，index 为 DatetimeIndex，列包括:
-                - net_inflow: 净流入额
-                - buy_amount: 买入金额
-                - sell_amount: 卖出金额
+                - net_inflow: 北向资金净流入额
+                - sh_north_net_inflow: 沪股通净流入
+                - sz_north_net_inflow: 深股通净流入
+                - north_net_inflow: 北向资金合计
+                - south_net_inflow: 南向资金合计
         """
         ...
 
@@ -1978,7 +1996,7 @@ class AbstractDataSource(
             DataFrame，包含:
                 - date: 日期
                 - limit_type: 涨停/跌停
-                - limit_count: 连板数
+                - limit_times: 连板数
         """
         ...
 
@@ -2031,11 +2049,10 @@ class AbstractDataSource(
         Returns:
             DataFrame，列包括:
                 - symbol: 股票代码
-                - name: 股票名称
                 - release_date: 解禁日期
                 - release_shares: 解禁股数
                 - release_ratio: 解禁占总股本比例
-                - release_type: 解禁类型（首发原股东限售、定向增发机构配售等）
+                - release_market_value: 解禁市值
         """
         ...
 
@@ -2364,9 +2381,7 @@ class AbstractDataSource(
                           position, change_shares, change_ratio, change_reason
         """
         msg = "Management holdings not supported by this data source"
-        raise NotImplementedError(
-            msg
-        )
+        raise NotImplementedError(msg)
 
     def get_share_structure(
         self,
@@ -2400,9 +2415,7 @@ class AbstractDataSource(
             DataFrame 列: date, symbol, name, close, pb_ratio, change_pct
         """
         msg = "Below net asset stat not supported by this data source"
-        raise NotImplementedError(
-            msg
-        )
+        raise NotImplementedError(msg)
 
     def get_peer_comparison(
         self,
@@ -2481,7 +2494,9 @@ class AbstractDataSource(
     def _empty_df(self) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def _safe_call(self, action: str, fn, *args, default_ret=None, level: str = "error", **kwargs):
+    def _safe_call(
+        self, action: str, fn, *args, default_ret=None, level: str = "error", **kwargs
+    ):
         """执行 API 调用并用统一方式处理错误。
 
         注意:
@@ -2509,9 +2524,7 @@ class AbstractDataSource(
         """检查数据源是否可用，不可用则抛出异常"""
         if not self.is_available():
             msg = f"{type(self).__name__} 数据源未初始化。"
-            raise RuntimeError(
-                msg
-            )
+            raise RuntimeError(msg)
 
     def get_supported_markets(self) -> list[str]:
         """获取数据源支持的市场列表
@@ -2566,7 +2579,9 @@ class DataSourceContext:
     _global_default: AbstractDataSource | None = None
     _global_lock = threading.Lock()
     _local = threading.local()
-    _default_session_factory: Callable[[], tuple[AbstractDataSource, list[str], str]] | None = None
+    _default_session_factory: (
+        Callable[[], tuple[AbstractDataSource, list[str], str]] | None
+    ) = None
 
     @classmethod
     def set_data_source(cls, data_source: AbstractDataSource) -> None:
@@ -2598,8 +2613,11 @@ class DataSourceContext:
         # 懒加载 SessionDataSource（通过工厂自动创建）
         if cls._default_session_factory is not None:
             from .session_cache import SessionDataSource
+
             base_ds, symbols, end_date = cls._default_session_factory()
-            cls._local._data_source = SessionDataSource(base_ds, symbols, end_date=end_date)
+            cls._local._data_source = SessionDataSource(
+                base_ds, symbols, end_date=end_date
+            )
             with cls._global_lock:
                 cls._global_default = cls._local._data_source
             return cls._local._data_source
@@ -2654,15 +2672,11 @@ class DataSourceContext:
             ds = MootdxDataSource(**kwargs)
         else:
             msg = f"数据源 '{source}' 不存在或不支持实时行情。当前仅 'mootdx' 可用"
-            raise RuntimeError(
-                msg
-            )
+            raise RuntimeError(msg)
 
         if not isinstance(ds, RealTimeMixin):
             msg = f"数据源 '{source}' 未实现 RealTimeMixin，无法提供实时行情"
-            raise RuntimeError(
-                msg
-            )
+            raise RuntimeError(msg)
         return ds
 
     @classmethod

@@ -198,6 +198,80 @@ def normalize_output(df: pd.DataFrame) -> pd.DataFrame:
     return result
 
 
+def normalize_factors_cross_sectional(
+    df: pd.DataFrame,
+    method: str = "zscore",
+) -> pd.DataFrame:
+    """横截面因子归一化 — 按日期逐因子做截面变换。
+
+    对非 raw_* 因子列，每个交易日内跨股票做：
+      - zscore: (x - mean) / std，若 std<1e-8 则整列置 0
+      - rank:   百分位排名，映射到 (0, 1]，所有值相同时置 0.5
+
+    Parameters
+    ----------
+    df : pd.DataFrame
+        因子数据，必须包含 date, symbol 列。
+    method : str
+        "zscore" | "rank" | "none"
+
+    Returns
+    -------
+    pd.DataFrame
+        归一化后的因子数据。
+    """
+    if method == "none" or df.empty:
+        return df
+
+    result = df.copy()
+    id_cols = {"date", "symbol"}
+    factor_cols = [c for c in result.columns if c not in id_cols]
+
+    for col in factor_cols:
+        if col.startswith("raw_"):
+            continue
+
+        s = result[col]
+        if s.dtype not in (float, int, np.float64, np.int64, "float64", "int64"):
+            continue
+
+        if s.isna().all():
+            continue
+
+        # detect constant/dummy columns (requires ≥2 distinct non-null values)
+        non_null = s.dropna()
+        unique_vals = non_null.unique()
+        if len(non_null) <= 1 or len(unique_vals) <= 1:
+            continue
+
+        if method == "zscore":
+            grouped = result.groupby("date", group_keys=False)[col]
+            mean = grouped.transform("mean")
+            std = grouped.transform("std", ddof=0)
+
+            with np.errstate(divide="ignore", invalid="ignore"):
+                normalized = np.where(std.abs() > 1e-8, (s - mean) / std, 0.0)
+
+            result[col] = normalized
+
+        elif method == "rank":
+            grouped = result.groupby("date", group_keys=False)[col]
+
+            def _rank_group(g: pd.Series) -> pd.Series:
+                n = g.dropna().shape[0]
+                if n <= 1:
+                    return pd.Series(0.5, index=g.index)
+                ranks = g.rank(method="average", na_option="keep")
+                return (ranks - 1) / (n - 1)
+
+            result[col] = grouped.transform(_rank_group)
+
+    logger.info(
+        "Cross-sectional %s applied to %d factor columns", method, len(factor_cols)
+    )
+    return result
+
+
 def resolve_trading_dates(
     data_dir: str,
     start: str,
@@ -235,3 +309,40 @@ def resolve_trading_dates(
         return [str(row[0]) for row in result]
     finally:
         con.close()
+
+
+def normalize_panel_cross_sectional(
+    panel: pd.DataFrame,
+    method: str = "zscore",
+) -> pd.DataFrame:
+    """对面板格式的因子做每日截面归一化。
+
+    Parameters
+    ----------
+    panel : pd.DataFrame
+        面板数据，index=Date, columns=Symbols。
+    method : str
+        "zscore" | "rank"
+
+    Returns
+    -------
+    pd.DataFrame
+        同规格面板，每行(row)跨列(columns)归一化。
+    """
+    if method == "none" or panel.empty:
+        return panel
+
+    result = panel.copy()
+    with np.errstate(divide="ignore", invalid="ignore"):
+        if method == "zscore":
+            mean = result.mean(axis=1)
+            std = result.std(axis=1, ddof=0)
+            safe_std = std.replace(0, np.nan)
+            result = result.sub(mean, axis=0).div(safe_std, axis=0).fillna(0)
+        elif method == "rank":
+            ranks = result.rank(axis=1, method="average", na_option="keep")
+            n = result.shape[1]
+            result = (ranks - 1) / (n - 1) if n > 1 else ranks * 0.0 + 0.5
+
+    logger.debug("Panel cross-sectional %s applied", method)
+    return result

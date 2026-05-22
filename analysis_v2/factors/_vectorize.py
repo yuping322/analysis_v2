@@ -43,7 +43,11 @@ def get_or_create_ctx(
         start = pd.Timestamp(start_date)
         end = pd.Timestamp(end_date) if end_date else pd.Timestamp.now()
         count = max(int((end - start).days * 0.7), 252) + min_history
-    fetch_count = max((count or 300) + 50, 250)
+    from ..core.config import WARMUP_MARGIN
+
+    fetch_count = (
+        max(count + WARMUP_MARGIN, 250) if count else 250
+    )
 
     raw = data_source.get_stock_daily(
         symbols, end_date=end_date, count=fetch_count, adjust="qfq"

@@ -44,14 +44,22 @@ def compute_formula(expression: str, ohlcv: pd.DataFrame) -> pd.Series:
             df_sym = ohlcv.xs(sym, level=1)
             try:
                 r = evaluate_expression(python_expr, df_sym)
-                r.index = pd.MultiIndex.from_product([[sym], r.index], names=["symbol", "date"])
+                r.index = pd.MultiIndex.from_product(
+                    [[sym], r.index], names=["symbol", "date"]
+                )
                 results.append(r)
             except Exception:
                 logger.warning(
                     "Expression evaluation failed for symbol %s: %s",
-                    sym, expression[:80],
+                    sym,
+                    expression[:80],
                 )
-                empty = pd.Series(index=pd.MultiIndex.from_product([[sym], df_sym.index], names=["symbol", "date"]), dtype=float)
+                empty = pd.Series(
+                    index=pd.MultiIndex.from_product(
+                        [[sym], df_sym.index], names=["symbol", "date"]
+                    ),
+                    dtype=float,
+                )
                 results.append(empty)
         return pd.concat(results)
 

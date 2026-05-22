@@ -128,85 +128,46 @@ class BetaFactor(FactorBase):
         symbols: list[str],
         end_date: str | None = None,
         serial: bool = False,
+        start_date: str | None = None,
+        _ctx=None,
         **kwargs,
     ) -> pd.DataFrame:
-        """向量化批量计算 Beta 因子。
+        """向量化批量计算 Beta 因子（PanelContext 版本）。"""
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        from ..factor_batch._group_rolling import (
+            pct_change as _rpct,
+            rolling_ewm_alpha as _rewm,
+        )
 
-        一次性获取所有股票日线 + 指数日线，用 DataFrame 列运算替代逐标的 for 循环。
-        """
-        # 处理 start_date → count 估算（与基类 compute_batch 一致）
-        start_date_str = kwargs.pop("start_date", None)
-        if start_date_str and "count" not in kwargs:
-            start_dt = pd.Timestamp(start_date_str)
-            end_dt = pd.Timestamp(end_date) if end_date else pd.Timestamp.now()
-            est_days = max(int((end_dt - start_dt).days * 0.7), 252)
-            kwargs["count"] = est_days * 4
-
-        count = kwargs.get("count")
-        window = int(kwargs.get("window", 252))
         halflife = int(kwargs.get("halflife", 63))
-        index_code = kwargs.get("index_code", "000300.SH")
+        alpha = 2.0 / (halflife + 1)
 
-        need_count = (count + window if count else window + 10) + 20
+        stock_ret = _rpct(ctx.close, ctx.gl, 1).to_numpy(dtype=float)
+        market_ret = _rpct(ctx.bcast("index_close"), ctx.gl, 1).to_numpy(dtype=float)
 
-        # 1. 指数日线 — 只获取一次（原逐标的方式要 913 次）
-        market_df = self.data_source.get_index_daily(
-            index_code, end_date=end_date, count=need_count,
-        )
-        if market_df.empty or "close" not in market_df.columns:
-            return pd.DataFrame()
-        market_ret = market_df["close"].astype(float).pct_change(fill_method=None)
+        cov = _rewm(stock_ret * market_ret, ctx.gl, alpha, 1).to_numpy(dtype=float)
+        var = _rewm(market_ret**2, ctx.gl, alpha, 1).to_numpy(dtype=float)
+        result = np.where(var != 0, cov / var, np.nan)
 
-        # 2. 批量获取所有股票日线（返回 dict {symbol: DataFrame}）
-        all_daily = self.data_source.get_stock_daily(
-            symbols, end_date=end_date, count=need_count, adjust="qfq",
-        )
-
-        # 3. 构建收益率 DataFrame（列 = 有足够数据的股票）
-        stock_list = []
-        for sym in symbols:
-            df = all_daily.get(sym)
-            if df is None or df.empty or "close" not in df.columns:
-                continue
-            ret = df["close"].astype(float).pct_change(fill_method=None)
-            common = ret.index.intersection(market_ret.index)
-            if len(common) >= max(window, self.min_data_count):
-                stock_list.append(ret.loc[common].rename(sym))
-
-        if not stock_list:
-            return pd.DataFrame()
-
-        stock_returns = pd.concat(stock_list, axis=1, join="outer")
-        aligned_market = market_ret.reindex(stock_returns.index)
-
-        # 4. 向量化 EWMA beta: cov(r_i, r_m) / var(r_m)
-        covariance = (
-            stock_returns.multiply(aligned_market, axis=0)
-            .ewm(halflife=halflife, ignore_na=True)
-            .mean()
-        )
-        market_variance = (
-            (aligned_market**2)
-            .ewm(halflife=halflife, ignore_na=True)
-            .mean()
-            .replace(0, np.nan)
-        )
-        beta = covariance.div(market_variance, axis=0)
-
-        if count and count > 0:
-            beta = beta.tail(count)
-
-        return beta
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
-@FactorRegistry.register("raw_beta", aliases=["RAW_BETA", "raw_beta"])
+@FactorRegistry.register("beta_raw", aliases=["BETA_RAW", "beta_raw"])
 class RawBetaFactor(FactorBase):
-    """原始贝塔 — 简单OLS回归, 不做EWM衰减, window=252, 对标商业源 raw_beta"""
+    """原始贝塔 — 简单OLS回归, 不做EWM衰减, window=252, 对标商业源 beta_raw"""
 
-    name = "raw_beta"
+    name = "beta_raw"
     category = "barra"
     min_data_count = 252
-    description = "原始贝塔: 252日简单OLS回归β (不EWM衰减, 对标商业源raw_beta)"
+    description = "原始贝塔: 252日简单OLS回归β (不EWM衰减, 对标商业源beta_raw)"
     detail = (
         "数据来源：get_stock_daily（个股日线close），get_index_daily（沪深300指数日线close）\n"
         "构造/计算方法：\n1. 个股日收益率：rᵢ = Closeₜ / Closeₜ₋₁ - 1\n"
@@ -217,7 +178,7 @@ class RawBetaFactor(FactorBase):
         "经济含义：与BetaFactor相同，但使用等权OLS回归，对远端数据敏感度更高\n"
         "符号处理/解读：同BetaFactor，正值表示正向市场暴露\n"
         "缺失处理：数据不足252日或min_periods=20不满足时返回空Series\n"
-        "使用场景/局限：对标商业数据源raw_beta，用于验证和比对；不适用于快速变化的市场环境"
+        "使用场景/局限：对标商业数据源beta_raw，用于验证和比对；不适用于快速变化的市场环境"
     )
 
     def compute(
@@ -261,6 +222,41 @@ class RawBetaFactor(FactorBase):
             raw_beta = raw_beta.tail(count)
 
         return raw_beta
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx=None,
+        index_code: str = "000300.SH",
+        **kwargs,
+    ) -> pd.DataFrame:
+        from ..factor_batch._group_rolling import (
+            pct_change as _rpct,
+            rolling_cov,
+            rolling_var,
+        )
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_broadcast=True,
+            **kwargs,
+        )
+        stock_ret = _rpct(ctx.close, ctx.gl, 1).to_numpy(dtype=float)
+        market_ret = _rpct(ctx.bcast("index_close"), ctx.gl, 1).to_numpy(dtype=float)
+
+        cov = rolling_cov(stock_ret, market_ret, ctx.gl, 252, 20).to_numpy(dtype=float)
+        var = rolling_var(market_ret, ctx.gl, 252, 2).to_numpy(dtype=float)
+        result = np.where(var > 0, cov / var, np.nan)
+
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 # =====================================================================
@@ -320,6 +316,47 @@ class MomentumFactor(FactorBase):
             momentum = momentum.tail(count)
 
         return momentum
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx=None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        """向量化批量计算动量因子（PanelContext 版本）。"""
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        from ..factor_batch._group_rolling import (
+            rolling_ewm_alpha as _rewm,
+            shift as _rshift,
+        )
+
+        window = int(kwargs.get("window", 504))
+        lag = int(kwargs.get("lag", 21))
+        halflife = int(kwargs.get("halflife", 126))
+        alpha = 2.0 / (halflife + 1)
+
+        log_ret = np.log(
+            np.where(
+                ctx.close != 0,
+                ctx.close / _rshift(ctx.close, ctx.gl, 1).astype(float),
+                np.nan,
+            )
+        )
+        lagged = _rshift(log_ret, ctx.gl, lag).astype(float)
+        momentum = _rewm(lagged, ctx.gl, alpha, 1).to_numpy(dtype=float)
+
+        return vec_to_wide(momentum, ctx, symbols, start_date, self.name, **kwargs)
 
 
 # =====================================================================
@@ -422,92 +459,65 @@ class ResidualVolatilityFactor(FactorBase):
         symbols: list[str],
         end_date: str | None = None,
         serial: bool = False,
+        start_date: str | None = None,
+        _ctx=None,
         **kwargs,
     ) -> pd.DataFrame:
-        """向量化批量计算残差波动率因子。
+        """向量化批量计算残差波动率因子（PanelContext 版本）。"""
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_broadcast=True,
+            **kwargs,
+        )
+        from ..factor_batch._group_rolling import (
+            pct_change as _rpct,
+            rolling_mean as _rmean,
+            rolling_std as _rstd,
+            shift as _rshift,
+        )
 
-        一次性获取所有股票日线 + 指数日线，用 DataFrame 列运算替代逐标的 for 循环。
-        """
-        # 处理 start_date → count 估算
-        start_date_str = kwargs.pop("start_date", None)
-        if start_date_str and "count" not in kwargs:
-            start_dt = pd.Timestamp(start_date_str)
-            end_dt = pd.Timestamp(end_date) if end_date else pd.Timestamp.now()
-            est_days = max(int((end_dt - start_dt).days * 0.7), 252)
-            kwargs["count"] = est_days * 4
-
-        count = kwargs.get("count")
         window = int(kwargs.get("window", 252))
-        index_code = kwargs.get("index_code", "000300.SH")
+        index_close = ctx.bcast("index_close")
 
-        need_count = (count + window if count else window + 10) + 20
+        stock_ret = _rpct(ctx.close, ctx.gl, 1).to_numpy(dtype=float)
+        market_ret = _rpct(index_close, ctx.gl, 1).to_numpy(dtype=float)
 
-        # 1. 指数日线 — 只获取一次
-        market_df = self.data_source.get_index_daily(
-            index_code, end_date=end_date, count=need_count,
+        valid_market = ~np.isnan(market_ret)
+        if valid_market.sum() == 0:
+            return pd.DataFrame(index=pd.Index(symbols, name="symbol"))
+
+        aligned_market = np.broadcast_to(market_ret[:, None], stock_ret.shape)
+        aligned_market = np.where(valid_market[:, None], market_ret[:, None], np.nan)
+
+        excess_ret = np.where(
+            ~np.isnan(stock_ret) & ~np.isnan(aligned_market),
+            stock_ret - aligned_market,
+            np.nan,
         )
-        if market_df.empty or "close" not in market_df.columns:
-            return pd.DataFrame()
-        market_ret = market_df["close"].astype(float).pct_change(fill_method=None)
 
-        # 2. 批量获取所有股票日线
-        all_daily = self.data_source.get_stock_daily(
-            symbols, end_date=end_date, count=need_count, adjust="qfq",
-        )
+        daily_std_arr = _rstd(excess_ret, ctx.gl, window, 1).to_numpy(dtype=float)
 
-        # 3. 构建 close/high/low DataFrame（列 = 有足够数据的股票）
-        close_list = []
-        high_list = []
-        low_list = []
-        for sym in symbols:
-            df = all_daily.get(sym)
-            if df is None or df.empty:
-                continue
-            required_cols = {"close", "high", "low"}
-            if not required_cols.issubset(set(df.columns)):
-                continue
-            ret = df["close"].astype(float).pct_change(fill_method=None)
-            common = ret.index.intersection(market_ret.index)
-            if len(common) < max(window, self.min_data_count):
-                continue
-            close_list.append(df["close"].astype(float).loc[common].rename(sym))
-            high_list.append(df["high"].astype(float).loc[common].rename(sym))
-            low_list.append(df["low"].astype(float).loc[common].rename(sym))
+        prev_close = _rshift(ctx.close, ctx.gl, 1).to_numpy(dtype=float)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            range_ratio = np.where(
+                prev_close != 0,
+                (ctx.high - ctx.low) / prev_close,
+                np.nan,
+            )
+        cum_range_arr = _rmean(range_ratio, ctx.gl, window, 1).to_numpy(dtype=float)
 
-        if not close_list:
-            return pd.DataFrame()
-
-        close_df = pd.concat(close_list, axis=1, join="outer")
-        high_df = pd.concat(high_list, axis=1, join="outer")
-        low_df = pd.concat(low_list, axis=1, join="outer")
-        aligned_market = market_ret.reindex(close_df.index)
-
-        # 4. 向量化计算三个组件
-        returns = close_df.pct_change(fill_method=None)
-        excess_returns = returns.sub(aligned_market, axis=0)
-
-        daily_std = excess_returns.rolling(window).std()
-        cumulative_range = (
-            (high_df - low_df).div(close_df.shift(1))
-            .replace([np.inf, -np.inf], np.nan)
-            .rolling(window)
-            .mean()
-        )
-        historical_sigma = returns.rolling(window).std()
+        hist_sigma_arr = _rstd(stock_ret, ctx.gl, window, 1).to_numpy(dtype=float)
 
         residual_vol = (
-            0.74 * daily_std
-            + 0.16 * cumulative_range
-            + 0.10 * historical_sigma
+            0.74 * daily_std_arr + 0.16 * cum_range_arr + 0.10 * hist_sigma_arr
         )
 
-        # 去除前 window-1 个不稳定值
-        residual_vol = residual_vol.iloc[window - 1 :]
-
-        if count and count > 0:
-            residual_vol = residual_vol.tail(count)
-
-        return residual_vol
+        return vec_to_wide(residual_vol, ctx, symbols, start_date, self.name, **kwargs)
 
 
 # =====================================================================
@@ -577,8 +587,13 @@ class CumulativeRangeFactor(FactorBase):
         **kwargs,
     ) -> pd.DataFrame:
         ctx = get_or_create_ctx(
-            _ctx, symbols, end_date, start_date,
-            self.data_source, self.min_history, **kwargs
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
         )
         result = ctx.cumulative_range(window=252)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
@@ -646,8 +661,13 @@ class HistoricalSigmaFactor(FactorBase):
         **kwargs,
     ) -> pd.DataFrame:
         ctx = get_or_create_ctx(
-            _ctx, symbols, end_date, start_date,
-            self.data_source, self.min_history, **kwargs
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
         )
         result = ctx.historical_sigma(window=252)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
@@ -726,8 +746,13 @@ class LiquidityBarraFactor(FactorBase):
         **kwargs,
     ) -> pd.DataFrame:
         ctx = get_or_create_ctx(
-            _ctx, symbols, end_date, start_date,
-            self.data_source, self.min_history, **kwargs
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
         )
         # liquidity_barra = 0.35*ln(ma21) + 0.35*ln(ma63) + 0.30*ln(ma252)
         monthly = ctx.ma(21)
@@ -735,13 +760,16 @@ class LiquidityBarraFactor(FactorBase):
         annual = ctx.ma(252)
         # Use turnover_rate rolling mean via rolling_mean
         from ..factor_batch._group_rolling import rolling_mean as _rm
+
         tr_monthly = _rm(ctx.turnover_rate, ctx.gl, 21, 1).to_numpy()
         tr_quarterly = _rm(ctx.turnover_rate, ctx.gl, 63, 1).to_numpy()
         tr_annual = _rm(ctx.turnover_rate, ctx.gl, 252, 1).to_numpy()
         with np.errstate(divide="ignore", invalid="ignore"):
-            liquidity = (0.35 * np.log(tr_monthly) +
-                        0.35 * np.log(tr_quarterly) +
-                        0.30 * np.log(tr_annual))
+            liquidity = (
+                0.35 * np.log(tr_monthly)
+                + 0.35 * np.log(tr_quarterly)
+                + 0.30 * np.log(tr_annual)
+            )
         return vec_to_wide(liquidity, ctx, symbols, start_date, self.name, **kwargs)
 
 
@@ -816,6 +844,30 @@ class EarningsYieldFactor(FactorBase):
             earnings_yield = earnings_yield.tail(count)
 
         return earnings_yield
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx=None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        """向量化批量计算盈利收益率因子（PanelContext 版本）。"""
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        market_cap = ctx.val("market_cap")
+        np_ttm = ctx.fin_ttm("net_profit")
+        result = np.where(market_cap > 0, np_ttm / market_cap, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 # =====================================================================
@@ -896,6 +948,30 @@ class BookToPriceFactor(FactorBase):
 
         return book_to_price
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx=None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        """向量化批量计算账面市值比因子（PanelContext 版本）。"""
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        market_cap = ctx.val("market_cap")
+        total_equity = ctx.fin("total_equity")
+        result = np.where(market_cap > 0, total_equity / market_cap, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 # =====================================================================
 # Size因子（市值对数）
@@ -945,6 +1021,29 @@ class SizeFactor(FactorBase):
             result = result.tail(count)
 
         return result
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx=None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        """向量化批量计算规模因子（PanelContext 版本）。"""
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        market_cap = ctx.val("market_cap")
+        result = np.where(market_cap > 0, np.log(market_cap), np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 # =====================================================================
@@ -1002,6 +1101,33 @@ class NonLinearSizeFactor(FactorBase):
             non_linear_size = non_linear_size.tail(count)
 
         return non_linear_size
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx=None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        """向量化批量计算非线性市值因子（PanelContext 版本）。
+
+        公式：z = ln(market_cap), non_linear_size = z^3 - 0.5 * z
+        """
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        market_cap = ctx.val("market_cap")
+        size = np.where(market_cap > 0, np.log(market_cap), np.nan)
+        result = size**3 - 0.5 * size
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 # =====================================================================
@@ -1094,6 +1220,33 @@ class ProfitabilityFactor(FactorBase):
 
         return profitability
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx=None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        """向量化批量计算盈利能力因子（PanelContext 版本）。
+
+        profitability = operating_profit / total_equity
+        """
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        op = ctx.fin("operating_profit")
+        equity = ctx.fin("total_equity")
+        result = np.where(equity > 0, op / equity, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 # =====================================================================
 # 成长因子（Barra CNE6）
@@ -1147,6 +1300,31 @@ class GrowthFactor(FactorBase):
             growth = growth.tail(count)
 
         return growth
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx=None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        """向量化批量计算成长因子（PanelContext 版本）。
+
+        growth = fin_yoy("revenue")
+        """
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        result = ctx.fin_yoy("revenue")
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 # =====================================================================
@@ -1204,6 +1382,33 @@ class LeverageFactor(FactorBase):
 
         return leverage
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx=None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        """向量化批量计算杠杆因子（PanelContext 版本）。
+
+        leverage = total_liabilities / total_assets
+        """
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        liabilities = ctx.fin("total_liabilities")
+        assets = ctx.fin("total_assets")
+        result = np.where(assets > 0, liabilities / assets, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "relative_strength",
@@ -1230,6 +1435,27 @@ class RelativeStrengthFactor(FactorBase):
         if momentum_factor is None:
             return pd.Series(dtype=float)
         return momentum_factor.compute(symbol, end_date=end_date, **kwargs)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx=None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        momentum = FactorRegistry.get("momentum")
+        if momentum is None:
+            return pd.DataFrame(dtype=float)
+        return momentum.compute_batch(
+            symbols,
+            end_date=end_date,
+            serial=serial,
+            start_date=start_date,
+            _ctx=_ctx,
+            **kwargs,
+        )
 
 
 __all__ = [

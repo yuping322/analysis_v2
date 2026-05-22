@@ -8,6 +8,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from analysis_v2.factor_batch._panel_context import PanelContext
+
 
 @pytest.fixture
 def two_stock_panel():
@@ -223,3 +225,119 @@ def test_panel_context_fin_with_mocked_cache(two_stock_panel):
     ctx._fin_cache["net_profit"] = np.full(n, 42.0)
     result = ctx.fin("net_profit")
     assert np.allclose(result, 42.0)
+
+
+# ═══════════════════════════════════════════════════════════════
+# 边界条件测试
+# ═══════════════════════════════════════════════════════════════
+
+
+class TestComputeBatchEdgeCases:
+    """compute_batch 的边界条件与参数验证。"""
+
+    @pytest.fixture
+    def panel(self):
+        symbols = ["000001.SZ", "600000.SH"]
+        dates = pd.bdate_range("2026-05-01", "2026-05-15")
+        rows = []
+        for sym in symbols:
+            base = 10.0 if sym == "000001.SZ" else 20.0
+            for d in dates:
+                rows.append(
+                    {
+                        "date": d,
+                        "symbol": sym,
+                        "open": base,
+                        "high": base + 0.5,
+                        "low": base - 0.5,
+                        "close": base,
+                        "volume": 1_000_000,
+                    }
+                )
+        return pd.DataFrame(rows).sort_values(["symbol", "date"]).reset_index(drop=True)
+
+    def test_count_truncation_consistency(self, panel):
+        from analysis_v2.factors._vectorize import vec_to_wide
+
+        symbols = ["000001.SZ", "600000.SH"]
+        ctx = PanelContext(panel, count=20, start_date=None)
+        close = ctx.close
+        batch5 = vec_to_wide(
+            close, ctx, symbols, start_date=None, name="test", count=5
+        )
+        batch20 = vec_to_wide(
+            close, ctx, symbols, start_date=None, name="test", count=20
+        )
+        assert len(batch5) == 5
+        assert len(batch20) == 11  # panel has 11 trading days (2026-05-01 to 2026-05-15)
+        assert batch5.index.equals(batch20.index[-5:])
+
+    def test_single_symbol(self, panel):
+        """单符号返回 1 列 DataFrame。"""
+        ctx = PanelContext(panel, count=10)
+        from analysis_v2.factors._vectorize import vec_to_wide
+
+        df = vec_to_wide(
+            ctx.close, ctx, ["000001.SZ"], start_date=None, name="test", count=10
+        )
+        assert isinstance(df, pd.DataFrame)
+        assert list(df.columns) == ["000001.SZ"]
+
+    def test_empty_symbols(self, panel):
+        """空符号列表返回空 DataFrame。"""
+        ctx = PanelContext(panel, count=10)
+        from analysis_v2.factors._vectorize import vec_to_wide
+
+        df = vec_to_wide(np.array([]), ctx, [], start_date=None, name="test", count=10)
+        assert isinstance(df, pd.DataFrame)
+        assert df.empty
+
+    def test_start_date_filter(self, panel):
+        """start_date 过滤日期 >= start_date 的行。"""
+        ctx = PanelContext(panel, count=20)
+        from analysis_v2.factors._vectorize import vec_to_wide
+
+        start = "2026-05-08"
+        df = vec_to_wide(
+            ctx.close,
+            ctx,
+            ["000001.SZ", "600000.SH"],
+            start_date=start,
+            name="test",
+            count=20,
+        )
+        assert (df.index >= pd.Timestamp(start)).all()
+
+    def test_all_nan_result(self, panel):
+        """全部为 NaN 的结果向量不崩溃。"""
+        ctx = PanelContext(panel, count=10)
+        from analysis_v2.factors._vectorize import vec_to_wide
+
+        nan_vec = np.full(len(panel), np.nan)
+        df = vec_to_wide(
+            nan_vec,
+            ctx,
+            ["000001.SZ", "600000.SH"],
+            start_date=None,
+            name="test",
+            count=10,
+        )
+        assert isinstance(df, pd.DataFrame)
+        assert df.isna().all().all()
+
+    def test_unknown_symbol(self, panel):
+        """不存在于 panel 的符号返回 NaN 列。"""
+        ctx = PanelContext(panel, count=10)
+        from analysis_v2.factors._vectorize import vec_to_wide
+
+        df = vec_to_wide(
+            ctx.close,
+            ctx,
+            ["UNKNOWN.SZ", "000001.SZ"],
+            start_date=None,
+            name="test",
+            count=10,
+        )
+        assert "UNKNOWN.SZ" in df.columns
+        assert df["UNKNOWN.SZ"].isna().all()
+        assert df["000001.SZ"].notna().any()

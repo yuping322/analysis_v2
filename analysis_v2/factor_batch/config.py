@@ -132,7 +132,7 @@ _LEGACY_MAP: dict[str, str] = {
     "champion": "alpha",
     "expression": "alpha",
     "custom": "alpha",
-    "multi_factor": "other",
+    "multi_factor": "alpha",
 }
 
 

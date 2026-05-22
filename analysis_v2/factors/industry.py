@@ -322,7 +322,22 @@ class IndustryDummyFactor(FactorBase):
                 "symbol" not in industry_data.columns
                 or "industry" not in industry_data.columns
             ):
-                if len(industry_data.columns) >= 2:
+                col_map: dict[str, str] = {}
+                SYMBOL_NAMES = {"symbol", "code", "stock_code", "ts_code"}
+                INDUSTRY_NAMES = {
+                    "industry",
+                    "industry_name",
+                    "industry_classification",
+                }
+                for c in industry_data.columns:
+                    if c.lower() in SYMBOL_NAMES:
+                        col_map["symbol"] = c
+                    elif c.lower() in INDUSTRY_NAMES:
+                        col_map["industry"] = c
+                if "symbol" in col_map and "industry" in col_map:
+                    industry_data = industry_data.rename(columns=col_map)
+                    industry_data = industry_data[["symbol", "industry"]]
+                elif len(industry_data.columns) >= 2:
                     industry_data = industry_data.iloc[:, :2].copy()
                     industry_data.columns = ["symbol", "industry"]
                 else:

@@ -19,8 +19,16 @@ from .functions import EXPRESSION_FUNCS
 logger = logging.getLogger(__name__)
 
 _RESERVED = {
-    "context", "df", "np", "result", "self",
-    "eval", "exec", "compile", "globals", "locals",
+    "context",
+    "df",
+    "np",
+    "result",
+    "self",
+    "eval",
+    "exec",
+    "compile",
+    "globals",
+    "locals",
 }
 
 
@@ -309,8 +317,7 @@ def is_safe(expr: str) -> bool:
         if isinstance(node, ast.Call):
             if isinstance(node.func, ast.Attribute):
                 if not (
-                    isinstance(node.func.value, ast.Name)
-                    and node.func.value.id == "np"
+                    isinstance(node.func.value, ast.Name) and node.func.value.id == "np"
                 ):
                     return False
             elif not isinstance(node.func, ast.Name):
@@ -339,22 +346,24 @@ def evaluate_panel_expression(
                     index=panel.index, columns=panel.columns
                 )
 
-    safe_dict.update({
-        "abs": np.abs,
-        "log": lambda x: np.log(np.abs(x).clip(lower=1e-12)),
-        "sqrt": lambda x: np.sqrt(np.clip(x, lower=0)),
-        "rank": lambda x: x.rank(axis=0, pct=True),
-        "zscore": lambda x: (x - x.mean()) / (x.std() + 1e-12),
-        "sma": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).mean(),
-        "ema": lambda x, w: x.ewm(span=w, min_periods=max(1, w // 2)).mean(),
-        "std": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).std(),
-        "mean": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).mean(),
-        "ts_mean": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).mean(),
-        "ts_std": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).std(),
-        "ts_sum": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).sum(),
-        "ts_min": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).min(),
-        "ts_max": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).max(),
-    })
+    safe_dict.update(
+        {
+            "abs": np.abs,
+            "log": lambda x: np.log(np.abs(x).clip(lower=1e-12)),
+            "sqrt": lambda x: np.sqrt(np.clip(x, lower=0)),
+            "rank": lambda x: x.rank(axis=0, pct=True),
+            "zscore": lambda x: (x - x.mean()) / (x.std() + 1e-12),
+            "sma": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).mean(),
+            "ema": lambda x, w: x.ewm(span=w, min_periods=max(1, w // 2)).mean(),
+            "std": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).std(),
+            "mean": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).mean(),
+            "ts_mean": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).mean(),
+            "ts_std": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).std(),
+            "ts_sum": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).sum(),
+            "ts_min": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).min(),
+            "ts_max": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).max(),
+        }
+    )
 
     try:
         result = eval(expression, {"__builtins__": {}}, safe_dict)

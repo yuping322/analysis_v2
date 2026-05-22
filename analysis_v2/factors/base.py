@@ -1023,7 +1023,7 @@ class FactorRegistry:
 
         # Determine which non-OHLCV data types are needed based on factor categories
         category_data_map = {
-            "financials": {"financial", "valuation"},
+            "financial": {"financial", "valuation"},
             "style_quality": {"financial", "valuation"},
             "style_value": {"valuation"},
             "style_growth": {"financial", "valuation"},

@@ -883,10 +883,10 @@ class SharpeRatio20RiskFactor(FactorBase):
         )
         if df.empty:
             return pd.Series(dtype=float)
-        returns = df["close"].pct_change(fill_method=None).dropna()
+        returns = df["close"].pct_change(fill_method=None)
         rf = DEFAULT_RISK_FREE_RATE
-        ann_mean = returns.rolling(window=20).mean() * 252
-        ann_std = returns.rolling(window=20).std() * np.sqrt(252)
+        ann_mean = returns.rolling(window=20, min_periods=20).mean() * 252
+        ann_std = returns.rolling(window=20, min_periods=20).std() * np.sqrt(252)
         ann_std_safe = ann_std.replace(0, np.nan)
         with np.errstate(divide="ignore", invalid="ignore"):
             result = (ann_mean - rf) / ann_std_safe
@@ -903,8 +903,13 @@ class SharpeRatio20RiskFactor(FactorBase):
         **kwargs,
     ) -> pd.DataFrame:
         ctx = get_or_create_ctx(
-            _ctx, symbols, end_date, start_date,
-            self.data_source, self.min_history, **kwargs
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
         )
         result = ctx.sharpe(window=20)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
@@ -936,10 +941,10 @@ class SharpeRatio60RiskFactor(FactorBase):
         )
         if df.empty:
             return pd.Series(dtype=float)
-        returns = df["close"].pct_change(fill_method=None).dropna()
+        returns = df["close"].pct_change(fill_method=None)
         rf = DEFAULT_RISK_FREE_RATE
-        ann_mean = returns.rolling(window=60).mean() * 252
-        ann_std = returns.rolling(window=60).std() * np.sqrt(252)
+        ann_mean = returns.rolling(window=60, min_periods=60).mean() * 252
+        ann_std = returns.rolling(window=60, min_periods=60).std() * np.sqrt(252)
         ann_std_safe = ann_std.replace(0, np.nan)
         with np.errstate(divide="ignore", invalid="ignore"):
             result = (ann_mean - rf) / ann_std_safe
@@ -956,8 +961,13 @@ class SharpeRatio60RiskFactor(FactorBase):
         **kwargs,
     ) -> pd.DataFrame:
         ctx = get_or_create_ctx(
-            _ctx, symbols, end_date, start_date,
-            self.data_source, self.min_history, **kwargs
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
         )
         result = ctx.sharpe(window=60)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
@@ -989,10 +999,10 @@ class SharpeRatio120RiskFactor(FactorBase):
         )
         if df.empty:
             return pd.Series(dtype=float)
-        returns = df["close"].pct_change(fill_method=None).dropna()
+        returns = df["close"].pct_change(fill_method=None)
         rf = DEFAULT_RISK_FREE_RATE
-        ann_mean = returns.rolling(window=120).mean() * 252
-        ann_std = returns.rolling(window=120).std() * np.sqrt(252)
+        ann_mean = returns.rolling(window=120, min_periods=120).mean() * 252
+        ann_std = returns.rolling(window=120, min_periods=120).std() * np.sqrt(252)
         ann_std_safe = ann_std.replace(0, np.nan)
         with np.errstate(divide="ignore", invalid="ignore"):
             result = (ann_mean - rf) / ann_std_safe
@@ -1009,8 +1019,13 @@ class SharpeRatio120RiskFactor(FactorBase):
         **kwargs,
     ) -> pd.DataFrame:
         ctx = get_or_create_ctx(
-            _ctx, symbols, end_date, start_date,
-            self.data_source, self.min_history, **kwargs
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
         )
         result = ctx.sharpe(window=120)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
@@ -1059,8 +1074,13 @@ class Variance20RiskFactor(FactorBase):
         **kwargs,
     ) -> pd.DataFrame:
         ctx = get_or_create_ctx(
-            _ctx, symbols, end_date, start_date,
-            self.data_source, self.min_history, **kwargs
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
         )
         result = ctx.rolling_var(window=20)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
@@ -1106,8 +1126,13 @@ class Variance60RiskFactor(FactorBase):
         **kwargs,
     ) -> pd.DataFrame:
         ctx = get_or_create_ctx(
-            _ctx, symbols, end_date, start_date,
-            self.data_source, self.min_history, **kwargs
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
         )
         result = ctx.rolling_var(window=60)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
@@ -1153,8 +1178,13 @@ class Variance120RiskFactor(FactorBase):
         **kwargs,
     ) -> pd.DataFrame:
         ctx = get_or_create_ctx(
-            _ctx, symbols, end_date, start_date,
-            self.data_source, self.min_history, **kwargs
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
         )
         result = ctx.rolling_var(window=120)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
@@ -1202,8 +1232,13 @@ class Skewness20RiskFactor(FactorBase):
         **kwargs,
     ) -> pd.DataFrame:
         ctx = get_or_create_ctx(
-            _ctx, symbols, end_date, start_date,
-            self.data_source, self.min_history, **kwargs
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
         )
         result = ctx.rolling_skew(window=20)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
@@ -1248,8 +1283,13 @@ class Skewness60RiskFactor(FactorBase):
         **kwargs,
     ) -> pd.DataFrame:
         ctx = get_or_create_ctx(
-            _ctx, symbols, end_date, start_date,
-            self.data_source, self.min_history, **kwargs
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
         )
         result = ctx.rolling_skew(window=60)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
@@ -1294,8 +1334,13 @@ class Skewness120RiskFactor(FactorBase):
         **kwargs,
     ) -> pd.DataFrame:
         ctx = get_or_create_ctx(
-            _ctx, symbols, end_date, start_date,
-            self.data_source, self.min_history, **kwargs
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
         )
         result = ctx.rolling_skew(window=120)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
@@ -1343,8 +1388,13 @@ class Kurtosis20RiskFactor(FactorBase):
         **kwargs,
     ) -> pd.DataFrame:
         ctx = get_or_create_ctx(
-            _ctx, symbols, end_date, start_date,
-            self.data_source, self.min_history, **kwargs
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
         )
         result = ctx.rolling_kurt(window=20)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
@@ -1389,8 +1439,13 @@ class Kurtosis60RiskFactor(FactorBase):
         **kwargs,
     ) -> pd.DataFrame:
         ctx = get_or_create_ctx(
-            _ctx, symbols, end_date, start_date,
-            self.data_source, self.min_history, **kwargs
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
         )
         result = ctx.rolling_kurt(window=60)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
@@ -1435,8 +1490,13 @@ class Kurtosis120RiskFactor(FactorBase):
         **kwargs,
     ) -> pd.DataFrame:
         ctx = get_or_create_ctx(
-            _ctx, symbols, end_date, start_date,
-            self.data_source, self.min_history, **kwargs
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
         )
         result = ctx.rolling_kurt(window=120)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)

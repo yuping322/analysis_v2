@@ -28,5 +28,6 @@ def register_all():
 
     # 6. 商业别名映射 (依赖上述因子先注册)
     from .commercial_aliases import register_commercial_aliases
+
     count = register_commercial_aliases()
     logger.info("All commercial factors registered (%d aliases)", count)

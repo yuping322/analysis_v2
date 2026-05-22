@@ -694,9 +694,7 @@ class Alpha101_011(FactorBase):
         volume = df["volume"].astype(float)
         ret = returns(close)
 
-        result = (
-            ts_rank(volume, 32) * (1 - ts_rank(close, 32)) * (1 - ts_rank(ret, 32))
-        )
+        result = ts_rank(volume, 32) * (1 - ts_rank(close, 32)) * (1 - ts_rank(ret, 32))
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -2569,9 +2567,9 @@ class Alpha101_062(FactorBase):
         result = (
             -1
             * (
-                    abs_val(safe_divide(ts_sum(close, 7), close)).rank(pct=True)
-                    * (1 - ts_rank(volume, 9).rank(pct=True))
-                )
+                abs_val(safe_divide(ts_sum(close, 7), close)).rank(pct=True)
+                * (1 - ts_rank(volume, 9).rank(pct=True))
+            )
             * -1
         )
 

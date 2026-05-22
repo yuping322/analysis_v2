@@ -179,7 +179,7 @@ def get_existing_cols(
             cols = set(pf.schema_arrow.names) - {"date", "symbol"}
             all_cols.update(cols)
         except Exception:
-            bak = parquet_file + ".bak"
+            bak = f"{parquet_file}.bak.{int(datetime.now().timestamp())}"
             try:
                 os.rename(parquet_file, bak)
             except OSError:

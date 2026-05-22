@@ -228,9 +228,7 @@ def _check_dependency_cycles(name: str) -> None:
 
     def _visit(node: str) -> None:
         if node in path:
-            raise ValueError(
-                f"Circular dependency detected: '{node}'"
-            )
+            raise ValueError(f"Circular dependency detected: '{node}'")
         if node in visited:
             return
         visited.add(node)

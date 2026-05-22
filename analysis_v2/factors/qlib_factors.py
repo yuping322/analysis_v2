@@ -162,7 +162,8 @@ class QlibAlphaFactor(FactorBase):
                     if len(insufficient) > 0:
                         logger.warning(
                             "Skipping %d symbols with insufficient data (<%d rows)",
-                            len(insufficient), min_rows,
+                            len(insufficient),
+                            min_rows,
                         )
                         ohlcv = ohlcv[~ohlcv["code"].isin(insufficient)]
                     if ohlcv.empty:
@@ -190,7 +191,9 @@ class QlibAlphaFactor(FactorBase):
                                     ] = sym_df
                                 cached[sym] = sym_df
                 except Exception:
-                    logger.warning("Failed to fetch batch factor data for %s", sym, exc_info=True)
+                    logger.warning(
+                        "Failed to fetch batch factor data for %s", sym, exc_info=True
+                    )
 
             for sym in uncached:
                 if sym in cached:
@@ -203,7 +206,9 @@ class QlibAlphaFactor(FactorBase):
                                 (sym, end_date, count, self.factor_set), pd.DataFrame()
                             )
                 except Exception:
-                    logger.warning("Failed to compute factor for %s", sym, exc_info=True)
+                    logger.warning(
+                        "Failed to compute factor for %s", sym, exc_info=True
+                    )
 
         result = {}
         for sym in symbols:

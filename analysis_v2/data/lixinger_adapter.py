@@ -1589,68 +1589,15 @@ class LixingerDataSource(AbstractDataSource):
             end_date: 结束日期
 
         Returns:
-            DataFrame，包含 cpc(涨跌幅), mm_sha(港股通持仓金额) 等字段
+            DataFrame，包含 a_price, h_price, exchange_rate, premium_rate
         """
-        self._require_available()
-        try:
-            params = {"stockCodes": [symbol]}
-
-            if start_date and end_date:
-                params["startDate"] = start_date
-                params["endDate"] = end_date
-            elif end_date:
-                params["date"] = end_date
-            else:
-                params["date"] = "latest"
-
-            resp = self._query("hk/index/hot/mm_ah", params)
-            if resp.get("code") != 1:
-                return pd.DataFrame()
-
-            data = resp.get("data", [])
-            if not data:
-                return pd.DataFrame()
-
-            df = pd.json_normalize(data)
-
-            col_map = {
-                "stockCode": "symbol",
-                "last_data_date": "date",
-                "cpc": "change_pct",
-                "mm_sha": "mm_sha",
-                "mm_sha_mc_r": "mm_sha_mc_r",
-                "mm_sh_nba_d1": "mm_sh_nba_d1",
-                "mm_sh_nba_d5": "mm_sh_nba_d5",
-                "mm_sh_nba_d20": "mm_sh_nba_d20",
-                "mm_sh_nba_d60": "mm_sh_nba_d60",
-                "mm_sh_nba_d120": "mm_sh_nba_d120",
-                "mm_sh_nba_d240": "mm_sh_nba_d240",
-                "mm_sh_nba_ys": "mm_sh_nba_ys",
-            }
-            df = df.rename(
-                columns={k: v for k, v in col_map.items() if k in df.columns}
-            )
-
-            if "date" not in df.columns:
-                return pd.DataFrame()
-
-            df = self._set_datetime_index(df, "date")
-            numeric_cols = [
-                c
-                for c in col_map.values()
-                if c in df.columns and c != "symbol" and c != "date"
-            ]
-            df = self._to_numeric_cols(df, numeric_cols)
-
-            if start_date:
-                df = df[df.index >= pd.Timestamp(start_date)]
-            if end_date:
-                df = df[df.index <= pd.Timestamp(end_date)]
-
-            return df.sort_index()
-        except Exception as e:
-            logger.error("get_ah_premium failed for %s: %s", symbol, e)
-            return pd.DataFrame()
+        msg = (
+            "Lixinger get_ah_premium is not implemented. "
+            "The lx API hk/index/hot/mm_ah returns mutual market connectivity data, "
+            "not actual AH premium data. "
+            "Use a different data source (e.g. AKShare 'stock_ah_AH' or EastMoney adapter)."
+        )
+        raise NotImplementedError(msg)
 
     def get_dragon_tiger_list(self, date) -> pd.DataFrame:
         """获取指定日期的龙虎榜明细数据

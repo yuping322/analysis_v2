@@ -213,7 +213,8 @@ class EastMoneyDataSource(AbstractDataSource):
             for col in ["open", "close", "high", "low", "volume"]:
                 df[col] = pd.to_numeric(df[col], errors="coerce")
             # 腾讯 API 的成交量单位为手（1手=100股），×100 转换为股后计算成交额(元)
-            df["amount"] = (df["volume"] * 100 * df["close"]).round(2)
+            df["volume"] = df["volume"] * 100
+            df["amount"] = (df["volume"] * df["close"]).round(2)
             df["date"] = pd.to_datetime(df["date"])
             df = df.set_index("date").sort_index()
             if start_date:
@@ -321,6 +322,10 @@ class EastMoneyDataSource(AbstractDataSource):
                 vol_col = get_optional_columns(df, list(VOLUME_ALIASES))
                 if vol_col is not None and vol_col != "volume":
                     df = df.rename(columns={vol_col: "volume"})
+                if "volume" in df.columns:
+                    df["volume"] = df["volume"] * 100
+                if "turnover_rate" in df.columns:
+                    df["turnover_rate"] = df["turnover_rate"] / 100.0
                 df = df.sort_index()
                 self._daily_cache[cache_key] = df
                 self._consecutive_failures = 0
@@ -2029,6 +2034,24 @@ class EastMoneyDataSource(AbstractDataSource):
             df = ak.stock_zt_pool_dtgc_em(date=fmt_date)
             if df is None or df.empty:
                 return pd.DataFrame()
+            col_map = {
+                "代码": "symbol",
+                "名称": "name",
+                "涨跌幅": "change_pct",
+                "最新价": "close",
+                "成交额": "amount",
+                "流通市值": "float_market_cap",
+                "总市值": "total_market_cap",
+                "动态市盈率": "pe_ratio",
+                "换手率": "turnover_rate",
+                "封单资金": "block_fund",
+                "最后封板时间": "limit_time",
+                "板上成交额": "board_amount",
+                "连续跌停": "limit_times",
+                "开板次数": "open_times",
+                "所属行业": "industry",
+            }
+            df = self._normalize_df_columns(df, col_map)
             return df
         except Exception as e:
             log_api_error(f"get_limit_down_pool for {date}", e)
@@ -2174,15 +2197,25 @@ class EastMoneyDataSource(AbstractDataSource):
             df = ak.stock_dzjy_mrtj(start_date=sd, end_date=ed)
             if df is None or df.empty:
                 return pd.DataFrame()
+            col_map = {
+                "交易日期": "date",
+                "证券代码": "symbol",
+                "证券简称": "name",
+                "涨跌幅": "change_pct",
+                "收盘价": "close",
+                "成交价": "price",
+                "折溢率": "premium_rate",
+                "成交笔数": "trade_count",
+                "成交总量": "volume",
+                "成交总额": "amount",
+                "成交总额/流通市值": "amount_to_float_ratio",
+            }
+            df = self._normalize_df_columns(df, col_map)
             if symbol is None:
                 return df
             symbol_code = self._normalize_symbol(symbol)
-            if "证券代码" in df.columns:
-                df = df[df["证券代码"] == symbol_code]
-            elif "代码" in df.columns:
-                df = df[df["代码"] == symbol_code]
-            elif "SECURITY_CODE" in df.columns:
-                df = df[df["SECURITY_CODE"] == symbol_code]
+            if "symbol" in df.columns:
+                df = df[df["symbol"] == symbol_code]
             return df
         except Exception as e:
             log_api_error(f"get_block_deal for {symbol}", e)
@@ -2222,6 +2255,16 @@ class EastMoneyDataSource(AbstractDataSource):
             df = ak.stock_gpzy_individual_pledge_ratio_detail_em(symbol=ak_symbol)
             if df is None or df.empty:
                 return pd.DataFrame()
+            col_map = {
+                "股票代码": "symbol",
+                "股票简称": "name",
+                "质押比例": "pledge_ratio",
+                "质押股数": "pledge_shares",
+                "质押市值": "pledge_value",
+                "质押笔数": "pledge_count",
+                "所属行业": "industry",
+            }
+            df = self._normalize_df_columns(df, col_map)
             return df
         except Exception as e:
             log_api_error(f"get_equity_pledge for {symbol}", e)
@@ -2351,13 +2394,24 @@ class EastMoneyDataSource(AbstractDataSource):
             )
             if df is None or df.empty:
                 return pd.DataFrame()
+            col_map = {
+                "股票代码": "symbol",
+                "股票简称": "name",
+                "预测指标": "forecast_target",
+                "业绩变动": "change_reason",
+                "预测数值": "forecast_value",
+                "业绩变动幅度": "change_ratio",
+                "业绩变动原因": "change_reason_detail",
+                "预告类型": "forecast_type",
+                "上年同期值": "prev_period_value",
+                "公告日期": "announce_date",
+            }
+            df = self._normalize_df_columns(df, col_map)
             if symbol is None:
                 return df
             ak_symbol = self._normalize_symbol(symbol)
-            if "股票代码" in df.columns:
-                df = df[df["股票代码"] == ak_symbol]
-            elif "代码" in df.columns:
-                df = df[df["代码"] == ak_symbol]
+            if "symbol" in df.columns:
+                df = df[df["symbol"] == ak_symbol]
             return df
         except Exception as e:
             log_api_error(f"get_performance_forecast for {symbol}", e)

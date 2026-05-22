@@ -34,7 +34,9 @@ def _register_cross_sectional_factors() -> None:
                 "category": "guosheng",
                 "cs_transform": entry["transform_fn"],
                 "depends_on": entry.get("depends_on", []),
-                "compute": lambda self, symbol, end_date=None, **kwargs: pd.Series(dtype=float),
+                "compute": lambda self, symbol, end_date=None, **kwargs: pd.Series(
+                    dtype=float
+                ),
             },
         )
         FactorRegistry.register(name, category="guosheng")(cls)

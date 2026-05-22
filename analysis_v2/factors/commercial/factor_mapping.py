@@ -1928,7 +1928,7 @@ RISK_FACTORS = [
         "risk",
     ),
     FactorMapping(
-        "raw_beta",
+        "beta_raw",
         "OLSβ no-EWM",
         None,
         "OLSβ window=252",

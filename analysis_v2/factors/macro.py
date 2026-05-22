@@ -705,3 +705,48 @@ class ShiborBetaFactor(FactorBase):
         if count:
             beta = beta.tail(count)
         return beta
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        window: int = 60,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factor_batch._group_rolling import (
+            pct_change as _rpct,
+        )
+        from analysis_v2.factor_batch._group_rolling import (
+            rolling_cov,
+            rolling_var,
+        )
+        from analysis_v2.factor_batch._group_rolling import (
+            shift as _rshift,
+        )
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_broadcast=True,
+            **kwargs,
+        )
+        stock_ret = _rpct(ctx.close, ctx.gl, 1).to_numpy(dtype=float)
+
+        shibor = ctx.bcast("macro_shibor_overnight")
+        shibor_prev = _rshift(shibor, ctx.gl, 1).to_numpy(dtype=float)
+        shibor_change = shibor - shibor_prev
+
+        cov = rolling_cov(stock_ret, shibor_change, ctx.gl, window, window).to_numpy(
+            dtype=float
+        )
+        var_ = rolling_var(shibor_change, ctx.gl, window, window).to_numpy(dtype=float)
+        result = np.where(var_ > 0, cov / var_, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)

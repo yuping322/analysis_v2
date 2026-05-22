@@ -49,6 +49,7 @@ class BatchConfig:
     ohlcv_source: Literal["auto", "parquet", "session"] = "auto"
     skip_batch: bool = False  # True: 跳过 Phase1 向量化（仅路径 B）
     factor_batch_size: int = DEFAULT_FACTOR_BATCH_SIZE  # 因子分批；≤0 不分批
+    normalize_method: Literal["none", "zscore", "rank"] = "none"  # 横截面归一化方法
 
 
 @dataclass

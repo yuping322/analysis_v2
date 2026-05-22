@@ -463,6 +463,18 @@ class TushareDataSource(AbstractDataSource):
                 df = df.set_index("date")
             df.index = pd.DatetimeIndex(df.index)
             df = df.sort_index()
+
+            pct_cols = [
+                "roe",
+                "roa",
+                "gross_profit_margin",
+                "net_profit_margin",
+                "debt_to_asset",
+            ]
+            for col in pct_cols:
+                if col in df.columns:
+                    df[col] = pd.to_numeric(df[col], errors="coerce") / 100.0
+
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
             if end_date:
@@ -813,18 +825,18 @@ class TushareDataSource(AbstractDataSource):
             if df is None or df.empty:
                 return pd.DataFrame()
 
+            # Map distinct source columns to distinct targets to avoid duplicate columns
             col_map = {
                 "trade_date": "date",
-                "ggt_ss_netbuy": "net_inflow",
-                "ggt_sz_netbuy": "net_inflow",
-                "hgt_netbuy": "buy_amount",
-                "sgt_netbuy": "sell_amount",
+                "hgt_netbuy": "sh_north_net_inflow",
+                "sgt_netbuy": "sz_north_net_inflow",
                 "north_netbuy": "net_inflow",
-                "south_netbuy": "net_inflow",
+                "north_money": "north_net_inflow",
+                "south_netbuy": "south_net_inflow",
+                "south_money": "south_net_inflow",
             }
             rename_dict = {k: v for k, v in col_map.items() if k in df.columns}
             df = df.rename(columns=rename_dict)
-
             if "date" in df.columns:
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
@@ -931,27 +943,36 @@ class TushareDataSource(AbstractDataSource):
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
-            # pro.consensus() 需要盈利预测专业版权限
-            # 改用 pro.forecast() 获取业绩预告数据作为替代
             norm_start = self._normalize_date(start_date) if start_date else None
             norm_end = self._normalize_date(end_date) if end_date else None
-            df = self._pro.forecast(
-                ts_code=ts_symbol, start_date=norm_start, end_date=norm_end
+            try:
+                df = self._pro.consensus(
+                    ts_code=ts_symbol, start_date=norm_start, end_date=norm_end
+                )
+                if df is not None and not df.empty:
+                    rename = {}
+                    if "trade_date" in df.columns:
+                        rename["trade_date"] = "date"
+                    if "ann_date" in df.columns:
+                        rename["ann_date"] = "date"
+                    if "end_date" in df.columns:
+                        rename["end_date"] = "report_date"
+                    df = df.rename(columns=rename)
+                    if "date" in df.columns:
+                        df["date"] = pd.to_datetime(df["date"])
+                        df = df.set_index("date")
+                        df.index = pd.DatetimeIndex(df.index)
+                        return df.sort_index()
+            except Exception:
+                pass
+            msg = (
+                "Tushare get_analyst_forecast requires pro license for "
+                "consensus API; forecast() returns 业绩预告 (performance guidance) "
+                "which is semantically different and won't be silently substituted."
             )
-            if df is None or df.empty:
-                return pd.DataFrame()
-            df = df.rename(
-                columns={
-                    "ann_date": "date",
-                    "end_date": "report_date",
-                }
-            )
-            if "date" in df.columns:
-                df["date"] = pd.to_datetime(df["date"])
-                df = df.set_index("date")
-                df.index = pd.DatetimeIndex(df.index)
-                df = df.sort_index()
-            return df
+            raise NotImplementedError(msg)
+        except NotImplementedError:
+            raise
         except Exception as e:
             logger.error(f"get_analyst_forecast for {symbol}: {e}")
             return pd.DataFrame()
@@ -1177,6 +1198,7 @@ class TushareDataSource(AbstractDataSource):
                         "rzmre": "margin_buy",
                         "rqyl": "short_balance",
                         "rqmcl": "short_repay",
+                        "rqmc": "short_sell",
                     }
                 )
                 df["date"] = pd.to_datetime(df["date"])

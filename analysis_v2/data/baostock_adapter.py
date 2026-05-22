@@ -164,6 +164,8 @@ class BaoStockDataSource(AbstractDataSource):
                 df,
                 ["open", "high", "low", "close", "volume", "amount", "turnover_rate"],
             )
+            if "turnover_rate" in df.columns:
+                df["turnover_rate"] = df["turnover_rate"] / 100.0
             if count is not None:
                 df = df.tail(count)
             return df

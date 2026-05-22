@@ -20,6 +20,7 @@ except ImportError:
     def njit(func=None, **_kwargs):
         """Identity decorator when numba unavailable."""
         if func is None:
+
             def decorator(f):
                 return f
 

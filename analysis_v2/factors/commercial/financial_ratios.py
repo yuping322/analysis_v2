@@ -241,6 +241,34 @@ class OperatingProfitToOperatingRevenueFactor(FactorBase):
         result = safe_divide(op.loc[common_idx], rev.loc[common_idx])
         return _apply_filter(result, end_date, **kwargs)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            include_valuation=True,
+            **kwargs,
+        )
+        op = ctx.fin("operating_profit")
+        rev = ctx.fin("total_revenue")
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(rev != 0, op / rev, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 # ============================================================================
 # Factor 2: 营业利润/利润总额
@@ -281,6 +309,34 @@ class OperatingProfitToTotalProfitFactor(FactorBase):
         result = safe_divide(op.loc[common_idx], tp.loc[common_idx])
         return _apply_filter(result, end_date, **kwargs)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            include_valuation=True,
+            **kwargs,
+        )
+        op = ctx.fin("operating_profit")
+        tp = ctx.fin("total_profit")
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(tp != 0, op / tp, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 # ============================================================================
 # Factor 3: 营业总收入/总股本
@@ -320,6 +376,34 @@ class TotalOperatingRevenuePerShareFactor(FactorBase):
 
         result = safe_divide(rev.loc[common_idx], shares.loc[common_idx])
         return _apply_filter(result, end_date, **kwargs)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            include_valuation=True,
+            **kwargs,
+        )
+        rev = ctx.fin("total_revenue")
+        shares = ctx.fin("total_shares")
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(shares != 0, rev / shares, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 # ============================================================================
@@ -362,6 +446,34 @@ class TotalOperatingRevenuePerShareTTMFactor(FactorBase):
         result = safe_divide(rev_ttm.loc[common_idx], shares.loc[common_idx])
         return _apply_filter(result, end_date, **kwargs)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            include_valuation=True,
+            **kwargs,
+        )
+        rev_ttm = ctx.fin_ttm("total_revenue")
+        shares = ctx.fin("total_shares")
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(shares != 0, rev_ttm / shares, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 # ============================================================================
 # Factor 5: 营业总成本TTM
@@ -396,6 +508,31 @@ class TotalOperatingCostTTMFactor(FactorBase):
 
         result = _cached_ttm(cost, "fr")
         return _apply_filter(result, end_date, **kwargs)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            include_valuation=True,
+            **kwargs,
+        )
+        result = ctx.fin_ttm("operating_cost")
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 # ============================================================================
@@ -436,6 +573,34 @@ class OperatingCostToOperatingRevenueRatioFactor(FactorBase):
 
         result = safe_divide(cost.loc[common_idx], rev.loc[common_idx])
         return _apply_filter(result, end_date, **kwargs)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            include_valuation=True,
+            **kwargs,
+        )
+        cost = ctx.fin("operating_cost")
+        rev = ctx.fin("total_revenue")
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(rev != 0, cost / rev, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 # ============================================================================
@@ -479,6 +644,34 @@ class NetProfitToTotalOperateRevenueTTMFactor(FactorBase):
         result = safe_divide(np_ttm.loc[common_idx], rev_ttm.loc[common_idx])
         return _apply_filter(result, end_date, **kwargs)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            include_valuation=True,
+            **kwargs,
+        )
+        np_ttm = ctx.fin_ttm("net_profit")
+        rev_ttm = ctx.fin_ttm("total_revenue")
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(rev_ttm != 0, np_ttm / rev_ttm, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 # ============================================================================
 # Factor 8: 利润总额/营业总成本
@@ -518,6 +711,34 @@ class TotalProfitToCostRatioFactor(FactorBase):
 
         result = safe_divide(tp.loc[common_idx], cost.loc[common_idx])
         return _apply_filter(result, end_date, **kwargs)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            include_valuation=True,
+            **kwargs,
+        )
+        tp = ctx.fin("total_profit")
+        cost = ctx.fin("operating_cost")
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(cost != 0, tp / cost, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 # ============================================================================
@@ -567,6 +788,34 @@ class SalesToPriceRatioFactor(FactorBase):
         result = safe_divide(rev_ttm.loc[common_idx], market_cap.loc[common_idx])
         return _apply_filter(result, end_date, **kwargs)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            include_valuation=True,
+            **kwargs,
+        )
+        rev_ttm = ctx.fin_ttm("total_revenue")
+        mcap = ctx.val("market_cap")
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(mcap != 0, rev_ttm / mcap, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 # ============================================================================
 # Factor 10: 总资产增长率 (同比)
@@ -603,6 +852,31 @@ class TotalAssetGrowthRateFactor(FactorBase):
 
         result = _calc_yoy(ta)
         return _apply_filter(result, end_date, **kwargs)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            include_valuation=True,
+            **kwargs,
+        )
+        result = ctx.fin_yoy("total_assets")
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 # ============================================================================
@@ -641,6 +915,31 @@ class OperatingProfitGrowthRateFactor(FactorBase):
         result = _calc_yoy(op)
         return _apply_filter(result, end_date, **kwargs)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            include_valuation=True,
+            **kwargs,
+        )
+        result = ctx.fin_yoy("operating_profit")
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 # ============================================================================
 # Factor 12: 营收增长率 (同比)
@@ -677,6 +976,31 @@ class SalesGrowthFactor(FactorBase):
 
         result = _calc_yoy(rev)
         return _apply_filter(result, end_date, **kwargs)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            include_valuation=True,
+            **kwargs,
+        )
+        result = ctx.fin_yoy("total_revenue")
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 # ============================================================================
@@ -726,6 +1050,34 @@ class NonCurrentAssetRatioFactor(FactorBase):
         result = safe_divide(nca.loc[common_idx], ta.loc[common_idx])
         return _apply_filter(result, end_date, **kwargs)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            include_valuation=True,
+            **kwargs,
+        )
+        nca = ctx.fin("non_current_assets")
+        ta = ctx.fin("total_assets")
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(ta != 0, nca / ta, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 # ============================================================================
 # Factor 14: 销售费用/营业总收入
@@ -766,6 +1118,34 @@ class SaleExpenseToOperatingRevenueFactor(FactorBase):
         result = safe_divide(se.loc[common_idx], rev.loc[common_idx])
         return _apply_filter(result, end_date, **kwargs)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            include_valuation=True,
+            **kwargs,
+        )
+        se = ctx.fin("sale_expense")
+        rev = ctx.fin("total_revenue")
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(rev != 0, se / rev, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 # ============================================================================
 # Factor 15: 季均换手率 (60日均值)
@@ -805,3 +1185,27 @@ class AverageShareTurnoverQuarterlyFactor(FactorBase):
             df["turnover_rate"].astype(float).rolling(window=60, min_periods=60).mean()
         )
         return _apply_filter(result, end_date, **kwargs)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+        from analysis_v2.factor_batch._group_rolling import rolling_mean as _rm
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        result = _rm(ctx.turnover_rate, ctx.gl, 60, 60).to_numpy(dtype=float)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)

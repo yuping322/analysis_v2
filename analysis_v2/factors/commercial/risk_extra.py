@@ -1,5 +1,5 @@
 """
-风险/动量补充因子 — raw_beta, relative_strength, maximum_margin
+风险/动量补充因子 — beta_raw, relative_strength, maximum_margin
 """
 
 from __future__ import annotations
@@ -31,13 +31,13 @@ def _get_market_returns(data_source, market_index_symbol, end_date, count=500):
     return None
 
 
-@FactorRegistry.register("raw_beta", aliases=["RAW_BETA"])
+@FactorRegistry.register("beta_raw", aliases=["BETA_RAW"])
 class RawBetaFactor(FactorBase):
     """原始贝塔 — 简单OLS回归, 不做EWM衰减, window=252"""
 
-    name = "raw_beta"
+    name = "beta_raw"
     category = "risk_factors"
-    description = "原始贝塔: 252日简单OLS回归β (不EWM衰减)"
+    description = "原始贝塔: 252日简单OLS回归β (不EWM衰减, 对标商业源beta_raw)"
     market_index_symbol = "000300.SH"
     detail = {
         "数据来源": "个股日收益率: get_stock_daily(close); 市场指数日收益率: get_index_daily(000300.SH close)",
