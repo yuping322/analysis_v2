@@ -42,7 +42,7 @@ from ..core.schemas import (
     list_tables,
 )
 from ..core.store import StoreManager
-from ..data.abstract_data_source import DataSourceContext
+from ..data.router import AutoDataSource
 from .config import (
     ADJUST_TYPES,
     BACKFILL_MAX_WORKERS,
@@ -120,8 +120,8 @@ def register_handler(table_name: str):
 class DataFetcher:
     def __init__(self, base_dir: str = DEFAULT_BASE_DIR, merge_mode: bool = False):
         self._manager = StoreManager(base_dir, table_registry=TABLES)
-        self._ds = DataSourceContext.get_data_source()
-        if merge_mode and hasattr(self._ds, "set_merge_mode"):
+        self._ds = AutoDataSource()
+        if merge_mode:
             self._ds.set_merge_mode(enabled=True)
         self._normalizer = DataNormalizer()
 
