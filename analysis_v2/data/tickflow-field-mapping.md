@@ -33,12 +33,22 @@
 
 ## `tf.financials.metrics()` — 财务指标
 
-**对应方法**：`get_valuation`, `get_finance_indicators`
+### `get_valuation`
+
+| TickFlow 字段 | 标准字段 |
+|--------------|----------|
+| `roe_diluted` | `roe_diluted` |
+| `eps_basic` | `eps_basic` |
+
+### `get_finance_indicators`
 
 | TickFlow 字段 | 标准字段 |
 |--------------|----------|
 | `roe` | `roe` |
 | `eps` | `eps` |
+| `debt_to_asset_ratio` | `debt_to_asset_ratio` |
+| `revenue_yoy` | `revenue_yoy` |
+| `net_income_yoy` | `net_income_yoy` |
 
 ## `tf.financials.income()` / `balance_sheet()` / `cash_flow()` — 财务报表
 
@@ -62,9 +72,6 @@
 | `change_pct` | `change_pct` |
 | `volume` | `volume` |
 | `amount` | `amount` |
-| `market_cap` | `market_cap` |
-| `pe_ratio` | `pe_ratio` |
-| `pb_ratio` | `pb_ratio` |
 | `turnover_rate` | `turnover_rate` |
 
 ---

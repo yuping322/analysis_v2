@@ -1204,7 +1204,7 @@ class AccountReceivableTurnoverDaysFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        turnover_rate = FactorRegistry.get("account_receivable_turnover_rate")
+        turnover_rate = FactorRegistry.get("account_receivable_turnover")
         if turnover_rate is None:
             return pd.Series(dtype=float)
         rate = turnover_rate.compute(symbol, end_date=end_date, **kwargs)
@@ -1220,156 +1220,17 @@ class AccountReceivableTurnoverDaysFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        turnover_rate = FactorRegistry.get("account_receivable_turnover_rate")
+        turnover_rate = FactorRegistry.get("account_receivable_turnover")
         if turnover_rate is None:
             return pd.DataFrame()
         df_rate = turnover_rate.compute_batch(
             symbols, end_date=end_date, start_date=start_date, _ctx=_ctx, **kwargs
         )
         with np.errstate(divide="ignore", invalid="ignore"):
-            result = np.where(df_rate != 0, 360 / df_rate, np.nan)
+            result = (360.0 / df_rate).where(df_rate != 0, np.nan)
         if start_date:
             result = result.loc[result.index >= pd.Timestamp(start_date) :]
         return result
-
-
-@FactorRegistry.register(
-    "account_receivable_turnover_rate",
-    aliases=["account_receivable_turnover_rate"],
-)
-class AccountReceivableTurnoverRateFactor(FactorBase):
-    name = "account_receivable_turnover_rate"
-    category = "quality"
-    description = (
-        "应收账款周转率 = TTM(营业收入) / AvgQ(应收账款+应收票据+预收账款, 4, 0)"
-    )
-    detail = (
-        "数据来源：从 self.data_source 获取利润表 (table='income') 和资产负债表 (table='balance') 季度数据\n"
-        "构造/计算方法：\n"
-        "1. 应收总额 = 应收账款 + 应收票据 + 预收账款 + 合同负债\n"
-        "2. TTM营业收入 = Σ最近4个季度营业收入，滚动求和\n"
-        "3. 平均应收 = AvgQ(应收总额) = (ARₜ + ARₜ₋₁ + ARₜ₋₂ + ARₜ₋₃) / 4\n"
-        "4. 应收账款周转率 = TTM营业收入 / 平均应收\n"
-        "公式：AR_Rate = Revenue_TTM / AvgQ(AR_Total, 4)\n"
-        "经济含义：衡量企业应收款项的周转速度，反映销售回款能力\n"
-        "符号处理/解读：值越高表明应收款项回收速度越快，资金使用效率越高\n"
-        "缺失处理：应收/预收相关字段全部缺失时返回空 float Series\n"
-        "使用场景/局限：需结合行业信用政策和客户结构分析\n"
-    )
-
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        balance_raw = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-        income = _normalize_income(income_raw)
-        balance = _normalize_balance(balance_raw)
-
-        if income.empty or balance.empty:
-            return pd.Series(dtype=float)
-
-        revenue = _get_revenue(income)
-        if revenue is None:
-            return pd.Series(dtype=float)
-
-        has_ar = "accounts_receivable" in balance.columns
-        has_nr = "notes_receivable" in balance.columns
-        has_adv = "advance_receipts" in balance.columns
-        has_cl = "contract_liability" in balance.columns
-
-        if not has_ar and not has_nr and not has_adv and not has_cl:
-            logger.debug(
-                "account_receivable_turnover_rate: 无应收/预收相关字段, symbol=%s",
-                symbol,
-            )
-            return pd.Series(dtype=float)
-
-        ar = (
-            balance["accounts_receivable"].astype(float)
-            if has_ar
-            else pd.Series(0.0, index=balance.index)
-        )
-        nr = (
-            balance["notes_receivable"].astype(float)
-            if has_nr
-            else pd.Series(0.0, index=balance.index)
-        )
-        adv = (
-            balance["advance_receipts"].astype(float)
-            if has_adv
-            else pd.Series(0.0, index=balance.index)
-        )
-        cl = (
-            balance["contract_liability"].astype(float)
-            if has_cl
-            else pd.Series(0.0, index=balance.index)
-        )
-
-        total_ar = ar + nr + adv + cl
-
-        if (total_ar == 0).all():
-            logger.debug(
-                "account_receivable_turnover_rate: 应收账款合计全为0, symbol=%s", symbol
-            )
-            return pd.Series(dtype=float)
-
-        common_idx = revenue.index.intersection(total_ar.index)
-        if len(common_idx) < 4:
-            return pd.Series(dtype=float)
-
-        revenue = revenue.loc[common_idx]
-        total_ar = total_ar.loc[common_idx]
-
-        ttm_revenue = _calc_ttm(revenue)
-        avg_ar = _calc_avg_q(total_ar)
-        result = safe_divide(ttm_revenue, avg_ar)
-        return _apply_filter(result, end_date, **kwargs)
-
-    def compute_batch(
-        self,
-        symbols: list[str],
-        end_date: str | None = None,
-        serial: bool = False,
-        start_date: str | None = None,
-        _ctx: object | None = None,
-        **kwargs,
-    ) -> pd.DataFrame:
-        from concurrent.futures import ThreadPoolExecutor
-
-        total = len(symbols)
-        results = {}
-        errors = []
-
-        def compute_one(sym):
-            return self.compute(sym, end_date=end_date, **kwargs)
-
-        with ThreadPoolExecutor(max_workers=min(8, total)) as ex:
-            futures = {ex.submit(compute_one, sym): sym for sym in symbols}
-            for fut in futures:
-                sym = futures[fut]
-                try:
-                    results[sym] = fut.result(timeout=60)
-                except Exception as e:
-                    logger.warning("    [%s] '%s' FAILED: %s", self.name, sym, e)
-                    results[sym] = pd.Series(dtype=float)
-                    errors.append({"symbol": sym, "error": str(e)})
-
-        series_list = []
-        for sym, s in results.items():
-            if isinstance(s, pd.Series):
-                series_list.append(s.rename(sym))
-            else:
-                series_list.append(pd.Series(dtype=float).rename(sym))
-        if not series_list:
-            return pd.DataFrame()
-        concatenated = pd.concat(series_list, axis=1, sort=False)
-        if start_date:
-            concatenated = concatenated.loc[
-                concatenated.index >= pd.Timestamp(start_date) :
-            ]
-        return concatenated
 
 
 @FactorRegistry.register(
@@ -1416,7 +1277,7 @@ class QualityAccountsPayableTurnoverDaysFactor(FactorBase):
             symbols, end_date=end_date, start_date=start_date, _ctx=_ctx, **kwargs
         )
         with np.errstate(divide="ignore", invalid="ignore"):
-            result = np.where(df_rate != 0, 360 / df_rate, np.nan)
+            result = (360.0 / df_rate).where(df_rate != 0, np.nan)
         if start_date:
             result = result.loc[result.index >= pd.Timestamp(start_date) :]
         return result
@@ -4557,6 +4418,8 @@ class OperatingCostToOperatingRevenueRatioFactor(FactorBase):
         _ctx=None,
         **kwargs,
     ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide  # noqa: F811
+
         ctx = get_or_create_ctx(
             _ctx,
             symbols,
@@ -4635,6 +4498,8 @@ class OperatingProfitRatioFactor(FactorBase):
         _ctx=None,
         **kwargs,
     ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide  # noqa: F811
+
         ctx = get_or_create_ctx(
             _ctx,
             symbols,
@@ -4713,6 +4578,8 @@ class OperatingProfitToOperatingRevenueFactor(FactorBase):
         _ctx=None,
         **kwargs,
     ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide  # noqa: F811
+
         ctx = get_or_create_ctx(
             _ctx,
             symbols,
@@ -4778,6 +4645,8 @@ class OperatingProfitToTotalProfitFactor(FactorBase):
         _ctx=None,
         **kwargs,
     ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide  # noqa: F811
+
         ctx = get_or_create_ctx(
             _ctx,
             symbols,
@@ -4852,6 +4721,8 @@ class OperatingTaxToOperatingRevenueRatioTTMFactor(FactorBase):
         _ctx=None,
         **kwargs,
     ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide  # noqa: F811
+
         ctx = get_or_create_ctx(
             _ctx,
             symbols,
@@ -4928,6 +4799,8 @@ class ProfitMarginTTMFactor(FactorBase):
         _ctx=None,
         **kwargs,
     ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide  # noqa: F811
+
         ctx = get_or_create_ctx(
             _ctx,
             symbols,
@@ -5006,6 +4879,8 @@ class QuickRatioFactor(FactorBase):
         _ctx=None,
         **kwargs,
     ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide  # noqa: F811
+
         ctx = get_or_create_ctx(
             _ctx,
             symbols,
@@ -5133,6 +5008,8 @@ class ROATTMQualityFactor(FactorBase):
         _ctx=None,
         **kwargs,
     ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide  # noqa: F811
+
         ctx = get_or_create_ctx(
             _ctx,
             symbols,

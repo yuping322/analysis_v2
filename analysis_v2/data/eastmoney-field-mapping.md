@@ -64,16 +64,13 @@
 | 东方财富中文列 | 标准字段 |
 |---------------|----------|
 | `数据日期` | `date` |
-| `当日收盘价` | `close` |
-| `当日涨跌幅` | `change_pct` |
 | `总市值` | `market_cap` |
 | `流通市值` | `circulating_market_cap` |
 | `总股本` | `total_shares` |
 | `流通股本` | `circulating_shares` |
 | `PE(TTM)` | `pe_ratio` |
-| `PE(静)` | `pe_ratio_static` |
 | `市净率` | `pb_ratio` |
-| `PEG值` | `peg_ratio` |
+| `PEG` | `peg_ratio` |
 | `市现率` | `pcf_ratio` |
 | `市销率` | `ps_ratio` |
 
@@ -280,7 +277,7 @@
 | `涨跌幅` | `change_pct` |
 | `换手率` | `turnover_rate` |
 | `成交额` | `amount` |
-| `龙虎榜净买额` | `net_inflow` |
+| `龙虎榜净买额` | `net_amount` |
 | `龙虎榜买入额` | `buy_amount` |
 | `龙虎榜卖出额` | `sell_amount` |
 | `上榜原因` | `reason` |

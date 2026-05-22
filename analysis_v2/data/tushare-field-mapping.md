@@ -37,7 +37,7 @@
 | `low` | `low` | float | 最低价 |
 | `close` | `close` | float | 收盘价 |
 | `pre_close` | `pre_close` | float | 昨收价 |
-| `vol` | `volume` | float | 成交量（股，×100 后） |
+| `vol` | `volume` | float | 成交量（股，×100 ✅） |
 | `amount` | `amount` | float | 成交额（元，×1000 后） |
 | `pct_chg` | `change_pct` | float | 涨跌幅（小数） |
 | `change` | `change` | float | 涨跌额 |
@@ -63,10 +63,10 @@
 | Tushare 字段 | 标准字段 | 类型 | 说明 |
 |-------------|----------|------|------|
 | `trade_date` | `date` | str | 交易日（指数） |
-| `pe` | `pe_ratio` | float | 市盈率（静态） |
+| `pe` | `pe_ratio_static` | float | 市盈率（静态） |
 | `pe_ttm` | `pe_ratio_ttm` | float | 市盈率（TTM） |
 | `pb` | `pb_ratio` | float | 市净率 |
-| `ps` | `ps_ratio` | float | 市销率 |
+| `ps` | `ps_ratio_static` | float | 市销率 |
 | `ps_ttm` | `ps_ratio_ttm` | float | 市销率（TTM） |
 | `total_mv` | `market_cap` | float | 总市值（元，×10000 后） |
 | `circ_mv` | `circulating_market_cap` | float | 流通市值（元，×10000 后） |
@@ -216,7 +216,7 @@
 | `rzye` | `margin_balance` |
 | `rzmre` | `margin_buy` |
 | `rqyl` | `short_balance` |
-| `rqmcl` | `short_sell` |
+| `rqmcl` | `short_repay` |
 
 ## `pro.top_list()` — 龙虎榜
 
@@ -226,10 +226,7 @@
 |-------------|----------|
 | `trade_date` | `date` |
 | `ts_code` | `symbol` |
-| `name` | `name` |
-| `close` | `close` |
 | `pct_chg` | `change_pct` |
-| `amount` | `amount` |
 | `buy` | `buy_amount` |
 | `sell` | `sell_amount` |
 
@@ -395,3 +392,4 @@
 | 万元 | 元 | 10000 | `get_valuation` (circulating_market_cap) |
 | 手 | 股 | 100 | 所有 volume 字段 |
 | 手 | 股 | 100 | `pro_bar` 返回的 vol 列 |
+| 万元(推测) | 元 | 10000 | `get_money_flow`（启发式修正，仅当列值远小于典型值时触发） |

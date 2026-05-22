@@ -15,7 +15,7 @@
 |-------------------|----------|------|
 | `source_id` | `source_id` | 来源 ID |
 | `name` | `name` | 来源名称 |
-| `category` | `category` | 分类 |
+| `column` | `column` | 分类 |
 | `type` | `type` | 类型 |
 | `interval` | `interval` | 更新频率 |
 | `home` | `home` | 首页链接 |
@@ -37,7 +37,7 @@
 | `id` | `id` | 新闻 ID |
 | `title` | `title` | 新闻标题 |
 | `url` | `url` | 链接 |
-| `mobile_url` | `mobile_url` | 移动端链接 |
+| `mobileUrl` | `mobile_url` | 移动端链接 |
 | `pub_date` | `pub_date` | 发布时间 |
 | `extra` | `extra` | 扩展 JSON 数据 |
 

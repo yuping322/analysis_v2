@@ -108,7 +108,7 @@
 
 # 财务数据
 
-## `ak.stock_financial_report_sina()` — 新浪财报
+## `ak.stock_profit_sheet_by_report_em()`, `ak.stock_balance_sheet_by_report_em()`, `ak.stock_cash_flow_sheet_by_report_em()` — 东方财富三大报表
 
 **对应方法**：`get_financial`
 
@@ -167,15 +167,15 @@
 
 | 新浪中文列 | 标准字段 |
 |-----------|----------|
-| `经营活动产生的现金流量净额` | `net_operating_cf` |
-| `投资活动产生的现金流量净额` | `net_investing_cf` |
-| `筹资活动产生的现金流量净额` | `net_financing_cf` |
+| `经营活动产生的现金流量净额` | `operating_cf` |
+| `投资活动产生的现金流量净额` | `investing_cf` |
+| `筹资活动产生的现金流量净额` | `financing_cf` |
 | `现金及现金等价物净增加额` | `net_increase_cash` |
 | `销售商品、提供劳务收到的现金` | `goods_service_cash` |
 | `支付给职工以及为职工支付的现金` | `employee_cash` |
 | `支付的各项税费` | `tax_cash` |
 
-## `ak.stock_financial_analysis_indicator()` — 东方财富财务指标
+## `ak.stock_financial_analysis_indicator_em()` — 东方财富财务指标
 
 **对应方法**：`get_finance_indicators`
 
@@ -317,19 +317,21 @@
 |---------------|----------|
 | `日期` | `date` |
 | `主力净流入-净额` | `net_inflow` |
-| `主力净流入-净占比` | `net_inflow_ratio` |
-| `小单净流入-净额` | `small_net_inflow` |
-| `小单净流入-净占比` | `small_net_inflow_ratio` |
-| `中单净流入-净额` | `medium_net_inflow` |
-| `中单净流入-净占比` | `medium_net_inflow_ratio` |
-| `大单净流入-净额` | `large_net_inflow` |
-| `大单净流入-净占比` | `large_net_inflow_ratio` |
-| `超大单净流入-净额` | `super_large_net_inflow` |
-| `超大单净流入-净占比` | `super_large_net_inflow_ratio` |
+| `主力净流入-净占比` | `net_inflow_pct` |
+| `小单净流入-净额` | `net_inflow_small` |
+| `小单净流入-净占比` | `net_inflow_small_pct` |
+| `中单净流入-净额` | `net_inflow_medium` |
+| `中单净流入-净占比` | `net_inflow_medium_pct` |
+| `大单净流入-净额` | `net_inflow_large` |
+| `大单净流入-净占比` | `net_inflow_large_pct` |
+| `超大单净流入-净额` | `net_inflow_super` |
+| `超大单净流入-净占比` | `net_inflow_super_pct` |
+
+> ⚠️ 代码仅保留 date、net_inflow、net_inflow_* 字段，丢弃所有 `*_pct`/ratio 列
 
 ## `ak.stock_hsgt_hist_em()` — 沪深港通资金
 
-**对应方法**：`get_north_money`, `get_south_money`
+**对应方法**：`get_north_money`
 
 | AKShare 中文列 | 标准字段 |
 |---------------|----------|
@@ -361,7 +363,7 @@
 
 | AKShare 中文列 | 标准字段 |
 |---------------|----------|
-| `代码` | `symbol` |
+| `代码` | `code` |
 | `名称` | `name` |
 | `最新价` | `close` |
 | `涨跌幅` | `change_pct` |
@@ -417,9 +419,9 @@
 | `股东户数统计截止日` | `date` |
 | `股东户数公告日期` | `announce_date` |
 | `代码` | `symbol` |
-| `股东户数-本次` | `shareholder_count` |
-| `股东户数-上次` | `shareholder_count_prev` |
-| `股东户数-增减比例` | `shareholder_change_pct` |
+| `股东户数-本次` | `num_shareholders` |
+| `股东户数-上次` | `num_shareholders_prev` |
+| `股东户数-增减比例` | `num_shareholders_change_pct` |
 | `户均持股市值` | `avg_hold_value` |
 | `户均持股数量` | `avg_hold_shares` |
 | `总市值` | `market_cap` |
@@ -457,7 +459,6 @@
 | `收盘` | `close` |
 | `成交量` | `volume` |
 | `成交额` | `amount` |
-| `换手率` | `turnover_rate` |
 
 ## `ak.fund_etf_fund_info_em()` — 基金净值
 

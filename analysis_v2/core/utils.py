@@ -84,6 +84,19 @@ def safe_divide(
             b_protected = np.where(np.abs(b_np) > near_zero_threshold, b_np, np.nan)
             result = np.divide(a_np, b_protected)
             result = np.where(np.isfinite(result), result, fill_value)
+        # 涉及 DataFrame（如 compute_batch 返回的 DataFrame 做 scalar/DataFrame 除法）
+        elif isinstance(b, pd.DataFrame) and not isinstance(a, pd.DataFrame):
+            b_protected = b.where(np.abs(b) > near_zero_threshold, np.nan)
+            result = a / b_protected
+            result = result.where(np.isfinite(result), fill_value)
+        elif isinstance(a, pd.DataFrame) and not isinstance(b, pd.DataFrame):
+            a_protected = a.where(np.abs(a) > near_zero_threshold, np.nan)
+            result = a_protected / b
+            result = result.where(np.isfinite(result), fill_value)
+        elif isinstance(a, pd.DataFrame) and isinstance(b, pd.DataFrame):
+            b_protected = b.where(np.abs(b) > near_zero_threshold, np.nan)
+            result = a / b_protected
+            result = result.where(np.isfinite(result), fill_value)
         # 都是标量
         elif np.abs(b) <= near_zero_threshold:
             result = fill_value
@@ -713,9 +726,23 @@ def merge_on_date(
         if date_col in result.columns and date_col in df.columns:
             result = pd.merge(result, df, on=date_col, how=how, suffixes=("", "_drop"))
         elif date_col in result.columns:
-            result = pd.merge(result, df, left_on=date_col, right_index=True, how=how, suffixes=("", "_drop"))
+            result = pd.merge(
+                result,
+                df,
+                left_on=date_col,
+                right_index=True,
+                how=how,
+                suffixes=("", "_drop"),
+            )
         elif date_col in df.columns:
-            result = pd.merge(result, df, left_index=True, right_on=date_col, how=how, suffixes=("", "_drop"))
+            result = pd.merge(
+                result,
+                df,
+                left_index=True,
+                right_on=date_col,
+                how=how,
+                suffixes=("", "_drop"),
+            )
         else:
             result = pd.concat([result, df], axis=1)
     return result

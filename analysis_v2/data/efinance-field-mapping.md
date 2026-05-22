@@ -86,4 +86,8 @@ eFinance 适配器未实现以下方法（均返回 `NotImplementedError`）：
 | `adjust` | `qfq` | `1` (int) |
 | `adjust` | `hfq` | `2` (int) |
 | `adjust` | `none` | `0` (int) |
+| `freq` | `1min` | `1` (int) |
 | `freq` | `5min` | `5` (int) |
+| `freq` | `15min` | `15` (int) |
+| `freq` | `30min` | `30` (int) |
+| `freq` | `60min` | `60` (int) |

@@ -38,6 +38,8 @@
 | `get_convert_bond_list` | `"get_convert_bond_list"` |
 | `get_convert_bond_hist` | `"get_convert_bond_hist"` |
 
+⚠️ `get_stock_daily_batch` 在批量 symbol 时返回空 DataFrame，代码中存在 bug。
+
 ---
 
 # 未实现的方法

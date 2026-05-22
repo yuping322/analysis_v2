@@ -170,7 +170,13 @@ class TushareDataSource(AbstractDataSource):
 
             if df is None or df.empty:
                 return pd.DataFrame()
-            df = df.rename(columns={"trade_date": "date", "vol": "volume"})
+            df = df.rename(
+                columns={
+                    "trade_date": "date",
+                    "vol": "volume",
+                    "pct_chg": "change_pct",
+                }
+            )
             if "date" in df.columns:
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
@@ -182,6 +188,9 @@ class TushareDataSource(AbstractDataSource):
             # Tushare 的 amount 单位为千元，统一转换为元
             if "amount" in df.columns:
                 df["amount"] = df["amount"] * 1000
+            # Tushare 的 vol 单位为手（100股），统一转换为股
+            if "volume" in df.columns:
+                df["volume"] = df["volume"] * 100
             if count is not None:
                 df = df.tail(count)
             return df
@@ -211,7 +220,12 @@ class TushareDataSource(AbstractDataSource):
             )
             if df is None or df.empty:
                 return pd.DataFrame()
-            df = df.rename(columns={"trade_time": "date"})
+            df = df.rename(
+                columns={
+                    "trade_time": "date",
+                    "vol": "volume",
+                }
+            )
             if "date" in df.columns:
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
@@ -259,8 +273,10 @@ class TushareDataSource(AbstractDataSource):
             df = df.rename(
                 columns={
                     "trade_date": "date",
+                    "pe": "pe_ratio_static",
                     "pe_ttm": "pe_ratio",
                     "pb": "pb_ratio",
+                    "ps": "ps_ratio_static",
                     "ps_ttm": "ps_ratio",
                     "total_mv": "market_cap",
                     "circ_mv": "circulating_market_cap",
@@ -884,11 +900,23 @@ class TushareDataSource(AbstractDataSource):
             if df is None or df.empty:
                 return pd.DataFrame()
             if "trade_date" in df.columns:
-                df = df.rename(columns={"trade_date": "date"})
+                df = df.rename(
+                    columns={
+                        "trade_date": "date",
+                        "vol": "hold_shares",
+                        "amount": "hold_amount",
+                    }
+                )
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
             elif "ann_date" in df.columns:
-                df = df.rename(columns={"ann_date": "date"})
+                df = df.rename(
+                    columns={
+                        "ann_date": "date",
+                        "vol": "hold_shares",
+                        "amount": "hold_amount",
+                    }
+                )
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
             df.index = pd.DatetimeIndex(df.index)
@@ -942,7 +970,21 @@ class TushareDataSource(AbstractDataSource):
             if df is None or df.empty:
                 return pd.DataFrame()
             if "trade_date" in df.columns:
-                df = df.rename(columns={"trade_date": "date"})
+                df = df.rename(
+                    columns={
+                        "trade_date": "date",
+                        "holder_num": "shareholder_count",
+                    }
+                )
+                df["date"] = pd.to_datetime(df["date"])
+                df = df.set_index("date")
+            elif "ann_date" in df.columns:
+                df = df.rename(
+                    columns={
+                        "ann_date": "date",
+                        "holder_num": "shareholder_count",
+                    }
+                )
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
             df.index = pd.DatetimeIndex(df.index)
@@ -1128,7 +1170,15 @@ class TushareDataSource(AbstractDataSource):
             if df is None or df.empty:
                 return pd.DataFrame()
             if "trade_date" in df.columns:
-                df = df.rename(columns={"trade_date": "date"})
+                df = df.rename(
+                    columns={
+                        "trade_date": "date",
+                        "rzye": "margin_balance",
+                        "rzmre": "margin_buy",
+                        "rqyl": "short_balance",
+                        "rqmcl": "short_repay",
+                    }
+                )
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
             df.index = pd.DatetimeIndex(df.index)
@@ -1149,7 +1199,15 @@ class TushareDataSource(AbstractDataSource):
             if df is None or df.empty:
                 return pd.DataFrame()
             if "trade_date" in df.columns:
-                df = df.rename(columns={"trade_date": "date"})
+                df = df.rename(
+                    columns={
+                        "trade_date": "date",
+                        "ts_code": "symbol",
+                        "pct_chg": "change_pct",
+                        "buy": "buy_amount",
+                        "sell": "sell_amount",
+                    }
+                )
                 df["date"] = pd.to_datetime(df["date"])
             return df
         except Exception as e:
@@ -1170,7 +1228,15 @@ class TushareDataSource(AbstractDataSource):
             if df is None or df.empty:
                 return pd.DataFrame()
             if "trade_date" in df.columns:
-                df = df.rename(columns={"trade_date": "date"})
+                df = df.rename(
+                    columns={
+                        "trade_date": "date",
+                        "ts_code": "symbol",
+                        "pct_chg": "change_pct",
+                        "buy": "buy_amount",
+                        "sell": "sell_amount",
+                    }
+                )
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date").sort_index()
             return df

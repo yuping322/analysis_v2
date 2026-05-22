@@ -85,7 +85,7 @@ Mock 数据源的字段名**已与项目标准字段一致**（因为本身就�
 
 ## `get_industry_classification()`
 
-返回列：`symbol`, `industry_name`, `industry_code`
+返回列：`symbol`, `industry`, `industry_code`
 
 ---
 

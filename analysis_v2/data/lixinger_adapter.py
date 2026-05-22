@@ -353,6 +353,8 @@ class LixingerDataSource(AbstractDataSource):
                 "close": "close",
                 "volume": "volume",
                 "amount": "amount",
+                "change": "change_pct",
+                "to_r": "turnover_rate",
             }
             df = df.rename(
                 columns={k: v for k, v in col_map.items() if k in df.columns}
@@ -858,16 +860,24 @@ class LixingerDataSource(AbstractDataSource):
 
             col_map = {
                 "date": "date",
+                "content": "content",
                 "dividend": "cash_dividend",
                 "bonusSharesFromProfit": "stock_dividend",
                 "bonusSharesFromCapitalReserve": "stock_split",
+                "dividendAmount": "dividend_total_amount",
+                "annualNetProfit": "annual_net_profit",
+                "annualNetProfitDividendRatio": "dividend_payout_ratio",
+                "registerDate": "register_date",
+                "exDate": "ex_date",
+                "paymentDate": "payment_date",
+                "fsEndDate": "fs_end_date",
             }
             df = df.rename(
                 columns={k: v for k, v in col_map.items() if k in df.columns}
             )
 
-            # 增加 ex_date 别名（与 date 相同）
-            if "date" in df.columns:
+            # 增加 ex_date 别名（当 API 未返回 exDate 时使用 date）
+            if "date" in df.columns and "ex_date" not in df.columns:
                 df["ex_date"] = df["date"]
 
             if "date" not in df.columns:
@@ -929,6 +939,7 @@ class LixingerDataSource(AbstractDataSource):
                 "close": "close",
                 "volume": "volume",
                 "amount": "amount",
+                "change": "change_pct",
             }
             df = df.rename(
                 columns={k: v for k, v in col_map.items() if k in df.columns}

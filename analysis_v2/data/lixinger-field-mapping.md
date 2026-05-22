@@ -80,6 +80,8 @@
 
 ### 估值指标（`get_valuation` 使用的 metricsList 子集）
 
+> ⚠️ 以下字段中仅前 6 个（pe_ttm/pb/ps_ttm/pcf_ttm/mc/cmc）被代码实际请求，其余为 API 可提供但代码未请求的扩展字段。
+
 | 理杏仁字段 | 标准字段 | 类型 | 说明 |
 |------------|----------|------|------|
 | `date` | `date` | Date | 数据日期 |
@@ -108,6 +110,8 @@
 
 ### 融资融券指标（同日频）
 
+> ⚠️ 代码未请求这些字段（get_valuation 仅请求 pe_ttm/pb/ps_ttm/pcf_ttm/mc/cmc）
+
 | 理杏仁字段 | 标准字段 | 类型 | 说明 |
 |------------|----------|------|------|
 | `fpa` | `margin_buy_amount` | float | 融资买入金额（元） |
@@ -120,6 +124,8 @@
 | `sb` | `short_balance` | float | 融券余额（元） |
 
 ### 陆股通指标（同日频）
+
+> ⚠️ 代码未请求这些字段
 
 | 理杏仁字段 | 标准字段 | 类型 | 说明 |
 |------------|----------|------|------|
@@ -373,15 +379,15 @@ cf    t,t_r,    t,t_r,     t,t_r,
 | 理杏仁字段 | 标准字段 | 类型 | 说明 |
 |------------|----------|------|------|
 | `date` | `date` | Date | 日期（指数） |
-| `financingPurchaseAmount` | `margin_buy_amount` | float | 融资买入金额（元） |
-| `financingRepaymentAmount` | `margin_repay_amount` | float | 融资偿还金额（元） |
+| `financingPurchaseAmount` | `margin_buy` | float | 融资买入金额（元） |
+| `financingRepaymentAmount` | `margin_repay` | float | 融资偿还金额（元） |
 | `financingBalance` | `margin_balance` | float | 融资余额（元） |
 | `securitiesSellVolume` | `short_sell_volume` | float | 融券卖出量（股） |
 | `securitiesRepaymentVolume` | `short_repay_volume` | float | 融券偿还量（股） |
 | `securitiesSellAmount` | `short_sell_amount` | float | 融券卖出金额（元） |
 | `securitiesRepaymentAmount` | `short_repay_amount` | float | 融券偿还金额（元） |
 | `securitiesBalance` | `short_balance` | float | 融券余额（元） |
-| `securitiesMargin` | `short_margin_shares` | float | 融券余量（股） |
+| `securitiesMargin` | `short_margin` | float | 融券余量（股） |
 | `financingSecuritiesBalance` | `margin_securities_balance` | float | 融资融券余额（元） |
 
 ---
@@ -408,14 +414,14 @@ cf    t,t_r,    t,t_r,     t,t_r,
 | `date` | `date` | Date | 日期（指数） |
 | `stockCode` | `symbol` | str | 股票代码 |
 | `reasonForDisclosure` | `reason` | str | 上榜原因 |
-| `institutionBuyCount` | `inst_buy_count` | int | 机构买入家数 |
-| `institutionSellCount` | `inst_sell_count` | int | 机构卖出家数 |
-| `institutionBuyAmount` | `inst_buy_amount` | float | 机构买入金额（元） |
-| `institutionSellAmount` | `inst_sell_amount` | float | 机构卖出金额（元） |
+| `institutionBuyCount` | `institution_buy_count` | int | 机构买入家数 |
+| `institutionSellCount` | `institution_sell_count` | int | 机构卖出家数 |
+| `institutionBuyAmount` | `institution_buy_amount` | float | 机构买入金额（元） |
+| `institutionSellAmount` | `institution_sell_amount` | float | 机构卖出金额（元） |
 | `institutionNetPurchaseAmount` | `inst_net_buy_amount` | float | 机构净买入金额（元） |
 | `totalPurchaseAmount` | `total_buy_amount` | float | 总买入金额（元） |
 | `totalSellAmount` | `total_sell_amount` | float | 总卖出金额（元） |
-| `totalNetPurchaseAmount` | `total_net_buy_amount` | float | 总净买入金额（元） |
+| `totalNetPurchaseAmount` | `total_net_purchase_amount` | float | 总净买入金额（元） |
 
 > `buyList` 和 `sellList` 数组字段在 `get_dragon_tiger_list`/`summary` 中不展开，仅返回汇总字段。
 
@@ -549,10 +555,12 @@ cf    t,t_r,    t,t_r,     t,t_r,
 
 ### 估值指标
 
+> ⚠️ 代码仅请求 `pe_ttm.mcw` 和 `pb.mcw` 两个指标，其余为 API 可提供但代码未请求的扩展字段。
+
 | 理杏仁 metricsName | 标准字段 | 说明 |
 |--------------------|----------|------|
-| `pe_ttm` | `pe_ratio` | PE-TTM |
-| `pb` | `pb_ratio` | PB |
+| `pe_ttm` | `pe` | PE-TTM |
+| `pb` | `pb` | PB |
 | `ps_ttm` | `ps_ratio` | PS-TTM |
 | `dyr` | `dividend_yield` | 股息率 |
 
@@ -619,8 +627,8 @@ cf    t,t_r,    t,t_r,     t,t_r,
 | 理杏仁字段 | 标准字段 | 类型 | 说明 |
 |------------|----------|------|------|
 | `date` | `date` | Date | 日期（指数） |
-| `shareholdingsMoney` | `northbound_hold_amount` | float | 港资持股金额（元） |
-| `shareholdingsMoneyToMarketCap` | `northbound_hold_ratio` | float | 港资持股占市值比例（小数） |
+| `shareholdingsMoney` | `net_inflow` | float | 港资持股金额（元） |
+| `shareholdingsMoneyToMarketCap` | `hold_ratio` | float | 港资持股占市值比例（小数） |
 
 ---
 
@@ -690,6 +698,8 @@ cf    t,t_r,    t,t_r,     t,t_r,
 ## `hk/index/hot/mm_ah` — AH 溢价/互联互通
 
 **对应方法**：`get_ah_premium`
+
+> ⚠️ 代码仅重命名前 3 个字段（symbol/date/change_pct），其余 mm_* 字段保持原始 API 名称。
 
 | 理杏仁字段 | 标准字段 | 类型 | 说明 |
 |------------|----------|------|------|

@@ -1313,6 +1313,38 @@ class FinancialAssetsFactor(FactorBase):
 
         return series
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            **kwargs,
+        )
+        result = (
+            np.nan_to_num(ctx.fin("cash_equivalents"), nan=0.0)
+            + np.nan_to_num(ctx.fin("trading_financial_assets"), nan=0.0)
+            + np.nan_to_num(ctx.fin("notes_receivable"), nan=0.0)
+            + np.nan_to_num(ctx.fin("interest_receivable"), nan=0.0)
+            + np.nan_to_num(ctx.fin("dividends_receivable"), nan=0.0)
+            + np.nan_to_num(ctx.fin("available_for_sale_financial_assets"), nan=0.0)
+            + np.nan_to_num(ctx.fin("held_to_maturity_investments"), nan=0.0)
+        )
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "financial_expense_ttm",
@@ -1499,6 +1531,30 @@ class GoodsSaleCashTTMFactor(FactorBase):
 
         return result
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            **kwargs,
+        )
+        result = ctx.fin_ttm("goods_sale_cash")
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "gross_income_ratio",
@@ -1597,6 +1653,37 @@ class GrossProfitMarginPctFactor(FactorBase):
 
         return series
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            **kwargs,
+        )
+        revenue = ctx.fin("total_revenue")
+        if np.all(np.isnan(revenue)):
+            revenue = ctx.fin("operating_revenue")
+        cost = ctx.fin("operating_cost")
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(
+                np.abs(revenue) > 1e-12, (revenue - cost) / revenue * 100, np.nan
+            )
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("gross_profit_ttm", aliases=["毛利TTM"])
 class GrossProfitTTMFactor(FactorBase):
@@ -1638,6 +1725,34 @@ class GrossProfitTTMFactor(FactorBase):
 
         return series
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            **kwargs,
+        )
+        revenue = ctx.fin_ttm("total_revenue")
+        if np.all(np.isnan(revenue)):
+            revenue = ctx.fin_ttm("operating_revenue")
+        cost_ttm = ctx.fin_ttm("operating_cost")
+        result = revenue - cost_ttm
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "inc_net_profit_yoy", aliases=["inc_net_profit_year_on_year", "净利润同比增长%"]
@@ -1678,6 +1793,30 @@ class IncNetProfitYOYFactor(FactorBase):
 
         return series
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            **kwargs,
+        )
+        result = ctx.fin_yoy("net_profit") * 100
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "inc_op_profit_yoy",
@@ -1717,6 +1856,30 @@ class IncOpProfitYOYFactor(FactorBase):
 
         return series
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            **kwargs,
+        )
+        result = ctx.fin_yoy("operating_profit") * 100
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("inc_return", aliases=["inc_return", "ROE变化"])
 class IncReturnFactor(FactorBase):
@@ -1752,6 +1915,48 @@ class IncReturnFactor(FactorBase):
             series = series.tail(count)
 
         return series
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            **kwargs,
+        )
+        np_profit = ctx.fin("net_profit")
+        te = ctx.fin("total_equity")
+        gl = ctx.gl
+        ng = int(gl.max()) + 1 if len(gl) > 0 else 0
+        report_months = ctx._report_months
+        from analysis_v2.factor_batch._group_rolling import (
+            _decumulate_quarterly,
+            group_shift_n,
+        )
+
+        decum_np = _decumulate_quarterly(np_profit, gl, ng, report_months, np.nan)
+        te_lag1 = group_shift_n(te, gl, ng, 1).to_numpy(dtype=float)
+        avg_eq = np.where(np.isnan(te_lag1), te, (te + te_lag1) / 2)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            roe_q = np.where(
+                np.abs(avg_eq) > 1e-12, decum_np / avg_eq * 4 * 100, np.nan
+            )
+        roe_lag4 = group_shift_n(roe_q, gl, ng, 4).to_numpy(dtype=float)
+        result = roe_q - roe_lag4
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register(
@@ -1793,6 +1998,30 @@ class IncRevenueYOYFactor(FactorBase):
 
         return series
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            **kwargs,
+        )
+        result = ctx.fin_yoy("operating_revenue") * 100
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "inc_total_revenue_yoy", aliases=["inc_total_revenue_year_on_year"]
@@ -1832,6 +2061,48 @@ class IncTotalRevenueYOYFactor(FactorBase):
             series = series.tail(count)
 
         return series
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            **kwargs,
+        )
+        revenue = ctx.fin("total_revenue")
+        if np.all(np.isnan(revenue)):
+            revenue = ctx.fin("operating_revenue")
+        gl = ctx.gl
+        ng = int(gl.max()) + 1 if len(gl) > 0 else 0
+        report_months = ctx._report_months
+        from analysis_v2.factor_batch._group_rolling import (
+            _decumulate_quarterly,
+            group_shift_n,
+        )
+
+        decum = _decumulate_quarterly(revenue, gl, ng, report_months, np.nan)
+        lagged = group_shift_n(decum, gl, ng, 4).to_numpy(dtype=float)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(
+                np.abs(lagged) > 1e-12,
+                (decum - lagged) / np.abs(lagged) * 100,
+                np.nan,
+            )
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register("interest_carry_current_liability", aliases=["带息流动负债"])
@@ -1889,6 +2160,41 @@ class InterestCarryCurrentLiabilityFactor(FactorBase):
 
         return series
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            **kwargs,
+        )
+        current_liab = ctx.fin("current_liabilities")
+        ifcl = (
+            ctx.fin("notes_payable")
+            + ctx.fin("accounts_payable")
+            + ctx.fin("advance_receipts")
+            + ctx.fin("contract_liability")
+            + ctx.fin("tax_payable")
+            + ctx.fin("interest_payable")
+            + ctx.fin("other_payable")
+            + ctx.fin("other_current_liability")
+        )
+        result = current_liab - ifcl
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("interest_free_current_liability", aliases=["无息流动负债"])
 class InterestFreeCurrentLiabilityFactor(FactorBase):
@@ -1943,6 +2249,39 @@ class InterestFreeCurrentLiabilityFactor(FactorBase):
             series = series.tail(count)
 
         return series
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            **kwargs,
+        )
+        result = (
+            ctx.fin("notes_payable")
+            + ctx.fin("accounts_payable")
+            + ctx.fin("advance_receipts")
+            + ctx.fin("contract_liability")
+            + ctx.fin("tax_payable")
+            + ctx.fin("interest_payable")
+            + ctx.fin("other_payable")
+            + ctx.fin("other_current_liability")
+        )
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register(
@@ -2001,6 +2340,39 @@ class InventoryTurnoverFactor(FactorBase):
 
         return result
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            **kwargs,
+        )
+        cost = ctx.fin("operating_cost")
+        inventory = ctx.fin("inventory")
+        gl = ctx.gl
+        ng = int(gl.max()) + 1 if len(gl) > 0 else 0
+        from analysis_v2.factor_batch._group_rolling import group_shift_n
+
+        inv_lag1 = group_shift_n(inventory, gl, ng, 1).to_numpy(dtype=float)
+        avg_inv = np.where(np.isnan(inv_lag1), inventory, (inventory + inv_lag1) / 2)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(np.abs(avg_inv) > 1e-12, cost / avg_inv, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "inventory_turnover_days_q",
@@ -2058,6 +2430,40 @@ class InventoryTurnoverDaysFactor(FactorBase):
             result = result.tail(count)
 
         return result
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            **kwargs,
+        )
+        cost = ctx.fin("operating_cost")
+        inventory = ctx.fin("inventory")
+        gl = ctx.gl
+        ng = int(gl.max()) + 1 if len(gl) > 0 else 0
+        from analysis_v2.factor_batch._group_rolling import group_shift_n
+
+        inv_lag1 = group_shift_n(inventory, gl, ng, 1).to_numpy(dtype=float)
+        avg_inv = np.where(np.isnan(inv_lag1), inventory, (inventory + inv_lag1) / 2)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            turnover = np.where(np.abs(avg_inv) > 1e-12, cost / avg_inv, np.nan)
+            result = np.where(np.abs(turnover) > 1e-12, 365 / turnover, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register("net_asset_growth_rate", aliases=["净资产增长率"])

@@ -2660,6 +2660,19 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             df = func(date=nd)
             if df is None or df.empty:
                 return pd.DataFrame()
+            col_map = {
+                "代码": "symbol",
+                "名称": "name",
+                "最新价": "close",
+                "涨跌幅": "change_pct",
+                "连板数": "limit_count",
+                "封板资金": "limit_amount",
+                "首次封板时间": "first_limit_time",
+                "最后封板时间": "last_limit_time",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             return df
         except Exception as e:
             log_api_error(f"get_limit_up_pool for {date}", e)

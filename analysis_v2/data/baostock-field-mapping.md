@@ -201,4 +201,8 @@
 | `adjust` | `qfq` | `"2"` |
 | `adjust` | `hfq` | `"1"` |
 | `adjust` | `none` | `"3"` |
+| `freq` | `1min` | `"1"` |
 | `freq` | `5min` | `"5"` |
+| `freq` | `15min` | `"15"` |
+| `freq` | `30min` | `"30"` |
+| `freq` | `60min` | `"60"` |

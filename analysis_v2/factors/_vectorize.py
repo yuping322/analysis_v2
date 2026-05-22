@@ -68,7 +68,30 @@ def get_or_create_ctx(
     panel = panel.sort_values(["symbol", "date"], kind="mergesort").reset_index(
         drop=True
     )
-    return PanelContext(panel, count=count, start_date=start_date)
+
+    panel_kwargs = {
+        k: kwargs[k]
+        for k in (
+            "include_financial",
+            "include_valuation",
+            "include_broadcast",
+            "include_events",
+            "include_industry",
+            "include_analyst",
+        )
+        if k in kwargs
+    }
+
+    return PanelContext(
+        panel,
+        count=count,
+        start_date=start_date,
+        symbols=symbols,
+        start_dt=pd.Timestamp(start_date) if start_date else None,
+        end_dt=pd.Timestamp(end_date) if end_date else None,
+        data_source=data_source,
+        **panel_kwargs,
+    )
 
 
 def vec_to_wide(

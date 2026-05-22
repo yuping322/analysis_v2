@@ -2000,7 +2000,7 @@ class EastMoneyDataSource(AbstractDataSource):
             if df is None or df.empty:
                 return pd.DataFrame()
             col_map = {
-                "代码": "code",
+                "代码": "symbol",
                 "名称": "name",
                 "最新价": "close",
                 "涨跌幅": "change_pct",
