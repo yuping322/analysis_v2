@@ -326,119 +326,160 @@ def _detailed_profile() -> None:
 # ==================================================================
 
 def _large_profile() -> None:
-    """Large sample test: 100 stocks, 60 days, 10 factors."""
+    """Large sample test: 100 stocks, 60 days, 10 factors.
+
+    Compare:
+    1. Vectorized: panel_utils (all stocks at once, pandas groupby)
+    2. Threaded: per-stock FactorBase.compute_batch (ThreadPoolExecutor)
+    """
     from analysis_v2.factors._panel_ctx import clear_batch_ctx
+    from analysis_v2.factor_batch.panel_utils import (
+        compute_ma_ema_factors, compute_oscillator_factors,
+        compute_trend_factors,
+    )
 
     n_stocks, n_days, n_factors = 100, 60, 10
     syms = SYMBOLS[:n_stocks]
 
-    registered = set(FactorRegistry.list_factors())
-    vec_c = [n for n in VEC if n in registered]
-    thread_c = [n for n in THREAD if n in registered]
-    vec_picked = _pick(vec_c, n_factors)
-    thread_picked = _pick(thread_c, n_factors)
-
     print(f"\n{'='*72}")
     print(f"LARGE SAMPLE PROFILE: S={n_stocks} D={n_days} F={n_factors}")
     print(f"{'='*72}")
-    print(f"  vec:    {vec_picked}")
-    print(f"  thread: {thread_picked}")
     print(f"  cpu_count={os.cpu_count()}")
     print(f"  stock_workers=cpu//4={max(1,(os.cpu_count()or 8)//4)}")
     print()
 
-    # ---- Warm up cache ----
-    print("Warming up cache...")
-    t_warm = time.perf_counter()
-    FactorRegistry.compute_factors_batch(
-        names=["ma_5"], symbols=syms[:10], end_date=END_DATE, count=30)
-    print(f"  Warmup done: {time.perf_counter() - t_warm:.2f}s\n")
-
-    def _run_with_timing(label, names, force_thread=False, serial=True):
-        """Run with detailed I/O vs compute timing."""
-        clear_batch_ctx()
-
-        # Monkey-patch vec factors → FactorBase.compute_batch for "same factors" test
-        saved = {}
-        if force_thread:
-            for vn in names:
-                f = FactorRegistry.get(vn)
-                if f and "compute_batch" in type(f).__dict__:
-                    saved[vn] = type(f).compute_batch
-                    type(f).compute_batch = FactorBase.compute_batch
-
-        # Measure build_panel separately (cold)
-        t_panel = {}
-        with _timer("build_panel_cold", t_panel):
-            ctx = FactorRegistry._build_shared_panel_ctx(
-                syms, None, END_DATE, 0, count=n_days,
-            )
-        build_cold = t_panel["build_panel_cold"]
-
-        # Clear and re-run full compute (warm)
-        clear_batch_ctx()
-
-        t0 = time.perf_counter()
-        results = FactorRegistry.compute_factors_batch(
-            names=names, symbols=syms, end_date=END_DATE,
-            count=n_days, serial=serial,
+    # ---- Build shared panel (cold vs warm) ----
+    print("Building shared panel...")
+    t_panel = {}
+    with _timer("build_panel_cold", t_panel):
+        panel_cold = FactorRegistry._build_shared_panel_ctx(
+            syms, None, END_DATE, 0, count=n_days,
         )
-        total = time.perf_counter() - t0
+    build_cold = t_panel["build_panel_cold"]
+    print(f"  build_panel (cold): {build_cold:.3f}s")
 
-        # Re-measure warm build_panel
-        t_warm_panel = {}
-        with _timer("build_panel_warm", t_warm_panel):
-            _ = FactorRegistry._build_shared_panel_ctx(
-                syms, None, END_DATE, 0, count=n_days,
-            )
-        build_warm = t_warm_panel["build_panel_warm"]
+    # warm measurement
+    clear_batch_ctx()
+    with _timer("build_panel_warm", t_panel):
+        panel_warm = FactorRegistry._build_shared_panel_ctx(
+            syms, None, END_DATE, 0, count=n_days,
+        )
+    build_warm = t_panel["build_panel_warm"]
+    print(f"  build_panel (warm): {build_warm:.3f}s")
 
-        for vn, orig_cb in saved.items():
-            type(FactorRegistry.get(vn)).compute_batch = orig_cb
+    # Get panel DataFrame
+    panel_df = panel_warm.daily
+    if hasattr(panel_df, 'reset_index'):
+        panel_df = panel_df.reset_index(drop=True)
 
-        total_rows = sum(len(df) for df in results.values())
-        total_cells = sum(df.size for df in results.values())
-        compute_time = total - build_warm
+    print(f"  Panel: {len(panel_df)} rows, {panel_df['symbol'].nunique()} symbols\n")
 
-        print(f"  {label}:")
-        print(f"    Total={total:.3f}s  (build_cold={build_cold:.3f}s, build_warm={build_warm:.3f}s, compute={compute_time:.3f}s)")
-        print(f"    rows={total_rows:,}, cells={total_cells:,}")
+    # ---- Prepare same factors for both paths ----
+    # For fair comparison, only keep last `n_days` dates in vec output
+    panel_dates = sorted(panel_df['date'].unique())
+    cutoff_date = panel_dates[-n_days] if len(panel_dates) >= n_days else panel_dates[0]
+    panel_df_filtered = panel_df[panel_df['date'] >= cutoff_date].copy().reset_index(drop=True)
+    print(f"  Filtered panel: {len(panel_df_filtered)} rows (last {n_days} trading days)\n")
 
-        return {
-            "total": total, "label": label, "rows": total_rows, "cells": total_cells,
-            "build_cold": build_cold, "build_warm": build_warm, "compute": compute_time
-        }
+    # RSI factors for both paths
+    rsi_factors = ["rsi_6", "rsi_14"]
 
-    # Serial tests
-    print("## Serial Mode (serial=True)")
+    # MA factors for both paths
+    ma_factors = ["ma_5", "ma_10", "ma_20", "ma_60", "ma_120",
+                  "ema_12", "ema_20", "ema_26", "MAC5", "MAC10"]
+    ma_factors = ma_factors[:n_factors]
+
+    # ---- Test 1: Vectorized (panel_utils) ----
+    print("## Test 1: Vectorized (panel_utils, single call)")
     print("-" * 72)
-    r1 = _run_with_timing("Vec serial", vec_picked)
-    r2 = _run_with_timing("Vec→thread (forced)", vec_picked, force_thread=True)
-    r3 = _run_with_timing("Thread native", thread_picked)
 
-    # Parallel tests
-    print("\n## Parallel Mode (serial=False)")
+    t_vec = {}
+    with _timer("vec_ma", t_vec):
+        df_ma = compute_ma_ema_factors(panel_df_filtered, only_columns=frozenset(ma_factors))
+    t_ma_vec = t_vec["vec_ma"]
+
+    with _timer("vec_rsi", t_vec):
+        df_rsi = compute_oscillator_factors(panel_df_filtered, only_columns=frozenset(rsi_factors))
+    t_rsi_vec = t_vec["vec_rsi"]
+
+    print(f"  vec (ma_ema): {t_ma_vec:.3f}s, output shape: {df_ma.shape}")
+    print(f"  vec (oscillators/rsi): {t_rsi_vec:.3f}s, output shape: {df_rsi.shape}")
+
+    # ---- Test 2: Threaded (per-stock compute_batch) ----
+    print("\n## Test 2: Threaded (per-stock, ThreadPoolExecutor)")
     print("-" * 72)
-    r4 = _run_with_timing("Vec parallel", vec_picked, serial=False)
-    r5 = _run_with_timing("Vec→thread (forced)", vec_picked, force_thread=True, serial=False)
-    r6 = _run_with_timing("Thread native", thread_picked, serial=False)
 
-    # Summary
+    # Warm up cache first
+    clear_batch_ctx()
+    _ = FactorRegistry._build_shared_panel_ctx(syms, None, END_DATE, 0, count=n_days)
+
+    t_thread = {}
+
+    # Threaded MA (using registered factors)
+    with _timer("thread_ma", t_thread):
+        df_thread_ma = FactorRegistry.compute_factors_batch(
+            names=ma_factors, symbols=syms, end_date=END_DATE,
+            count=n_days, serial=False,
+        )
+    t_ma_thread = t_thread["thread_ma"]
+
+    # Threaded RSI
+    with _timer("thread_rsi", t_thread):
+        df_thread_rsi = FactorRegistry.compute_factors_batch(
+            names=rsi_factors, symbols=syms, end_date=END_DATE,
+            count=n_days, serial=False,
+        )
+    t_rsi_thread = t_thread["thread_rsi"]
+
+    thread_ma_shape = df_thread_ma[ma_factors[0]].shape if ma_factors[0] in df_thread_ma else 'N/A'
+    thread_rsi_shape = df_thread_rsi[rsi_factors[0]].shape if rsi_factors[0] in df_thread_rsi else 'N/A'
+    print(f"  thread (ma_ema): {t_ma_thread:.3f}s, output shape: {thread_ma_shape}")
+    print(f"  thread (rsi): {t_rsi_thread:.3f}s, output shape: {thread_rsi_shape}")
+
+    # ---- Test 3: Vectorized all at once ----
+    print("\n## Test 3: Vectorized all factors together")
+    print("-" * 72)
+
+    all_vec_factors = ma_factors + rsi_factors
+    t_all_vec = {}
+
+    with _timer("all_vec", t_all_vec):
+        df_all = compute_ma_ema_factors(panel_df_filtered, only_columns=frozenset(all_vec_factors))
+        df_all2 = compute_oscillator_factors(panel_df_filtered, only_columns=frozenset(all_vec_factors))
+        # Merge
+        df_all_merged = df_all.merge(df_all2, on=['date', 'symbol'], how='outer')
+    t_vec_all = t_all_vec["all_vec"]
+
+    print(f"  vec (all): {t_vec_all:.3f}s, output shape: {df_all_merged.shape}")
+
+    # ---- Summary ----
     print(f"\n{'='*72}")
-    print("## Summary (excluding cold I/O)")
+    print("## Summary")
     print(f"{'='*72}")
-    print(f"| Mode     | Vec (s) | Thread (s) | Thread/Vec | Vec Compute | Thread Compute |")
-    print(f"|----------|---------|------------|------------|-------------|----------------|")
 
     def _sp(v1, v2):
         return f"{v2/v1:.2f}x" if v1 > 0 else "-"
 
-    for vec_r, th_r, vec_star_r, name in [
-        (r1, r3, r2, "Serial"),
-        (r4, r6, r5, "Parallel"),
-    ]:
-        print(f"| {name:8s} | {vec_r['total']:.3f}  | {th_r['total']:.3f}     | {_sp(vec_r['total'], th_r['total']):>9} | "
-              f"{vec_r['compute']:.3f}      | {th_r['compute']:.3f}           |")
+    print(f"\nBuild Panel (I/O):")
+    print(f"  cold: {build_cold:.3f}s")
+    print(f"  warm: {build_warm:.3f}s")
+
+    print(f"\nFactor Computation (same factors, warm cache):")
+    print(f"| Path     | MA/EMA (s) | Speedup | RSI (s)  | Speedup |")
+    print(f"|----------|-----------|---------|----------|---------|")
+    print(f"| Vec      | {t_ma_vec:.3f}     |   -     | {t_rsi_vec:.3f}   |   -     |")
+    print(f"| Thread   | {t_ma_thread:.3f}     | {_sp(t_ma_vec, t_ma_thread):>6} | {t_rsi_thread:.3f}   | {_sp(t_rsi_vec, t_rsi_thread):>6} |")
+
+    print(f"\n## Key Insights")
+    print(f"  1. Vectorized (panel_utils): batch compute ALL stocks at once")
+    print(f"     - Single pandas groupby, no threading overhead")
+    print(f"     - Benefits: O(stocks) operations → O(1) bulk numpy ops")
+    print(f"  2. Threaded (FactorBase.compute_batch): per-stock loop")
+    print(f"     - Each stock: I/O + compute + assembly")
+    print(f"     - Thread pool for parallelism, but GIL limits CPU-bound work")
+    print(f"  3. Same factors comparison:")
+    print(f"     - MA/EMA: vec={t_ma_vec:.3f}s vs thread={t_ma_thread:.3f}s = {_sp(t_ma_vec, t_ma_thread)}")
+    print(f"     - RSI:    vec={t_rsi_vec:.3f}s vs thread={t_rsi_thread:.3f}s = {_sp(t_rsi_vec, t_rsi_thread)}")
 
 
 def main() -> None:

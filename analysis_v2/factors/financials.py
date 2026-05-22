@@ -349,7 +349,9 @@ class _SerialComputeBatchMixin:
                 except FutureTimeoutError:
                     logger.error(
                         "    [%s] '%s' TIMEOUT after %ds",
-                        self.name, sym, self._symbol_timeout,
+                        self.name,
+                        sym,
+                        self._symbol_timeout,
                     )
                     fut.cancel()
                     results[sym] = pd.Series(dtype=float)
@@ -366,7 +368,10 @@ class _SerialComputeBatchMixin:
         if errors and self.error_policy == "tolerant":
             logger.warning(
                 "  [%s] %d/%d errors (tolerant). First: %s",
-                self.name, len(errors), total, errors[:3],
+                self.name,
+                len(errors),
+                total,
+                errors[:3],
             )
 
         series_list = []
@@ -4294,40 +4299,6 @@ class SaleExpenseTTMFactor(FactorBase):
         return series
 
 
-@FactorRegistry.register("sales_to_price_ratio", aliases=["营收市值比"])
-class SalesToPriceRatioFactor(FactorBase):
-    name = "sales_to_price_ratio"
-    category = "financial"
-    description = "营收市值比 = 1 / ps_ratio(ttm)"
-    detail = (
-        "数据来源：估值表 (valuation: ps_ratio)\n"
-        "构造/计算方法：\n1. 营收市值比 = 1 / 市销率(PS, TTM)\n2. 即 营收市值比 = 营业收入(TTM) / 总市值\n"
-        "经济含义：单位市值对应的营业收入，即营收收益率（sales yield）\n"
-        "符号处理/解读：值越高营收相对市价越充裕，估值越有吸引力\n"
-        "缺失处理：PS数据缺失时返回空序列\n"
-        "使用场景/局限：用于营收角度估值，适合成长初期尚未盈利的公司"
-    )
-
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        valuation = self.data_source.get_valuation(symbol, end_date=end_date)
-        if valuation.empty:
-            return pd.Series(dtype=float)
-
-        if "ps_ratio" not in valuation.columns:
-            return pd.Series(dtype=float)
-
-        ps = valuation["ps_ratio"].astype(float)
-        series = safe_divide(1.0, ps)
-
-        if end_date:
-            series = series[series.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            series = series.tail(count)
-
-        return series
-
-
 # ============================================================================
 # 成长因子扩展
 # ============================================================================
@@ -4373,42 +4344,6 @@ class SurplusReserveFundPerShareFactor(FactorBase):
             return pd.Series(dtype=float)
 
         series = safe_divide(surplus.loc[common_idx], total_shares.loc[common_idx])
-
-        if end_date:
-            series = series[series.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            series = series.tail(count)
-
-        return series
-
-
-@FactorRegistry.register("total_asset_growth_rate", aliases=["总资产增长率"])
-class TotalAssetGrowthRateFactor(FactorBase):
-    name = "total_asset_growth_rate"
-    category = "financial"
-    description = "总资产增长率 = 总资产 / 总资产_4季度前 - 1"
-    detail = (
-        "数据来源：资产负债表 (balance: total_assets/资产总计/总资产)\n"
-        "构造/计算方法：\n1. 总资产同比增长率 = (本期总资产 / 4季度前总资产) - 1\n"
-        "经济含义：总资产的年度增长率，衡量企业规模扩张速度\n"
-        "符号处理/解读：正值表示资产规模扩张，负值表示收缩\n"
-        "缺失处理：总资产数据不足时返回空序列\n"
-        "使用场景/局限：用于分析企业规模扩张和并购整合效果"
-    )
-
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-        if balance.empty:
-            return pd.Series(dtype=float)
-
-        total_assets = _get_col(balance, ["total_assets", "资产总计", "总资产"])
-        if total_assets is None:
-            return pd.Series(dtype=float)
-
-        series = safe_divide(total_assets, total_assets.shift(4)) - 1
 
         if end_date:
             series = series[series.index <= pd.Timestamp(end_date)]
@@ -4541,150 +4476,6 @@ class TotalOperatingCostPerShareFactor(FactorBase):
             return pd.Series(dtype=float)
 
         series = safe_divide(total_cost.loc[common_idx], total_shares.loc[common_idx])
-
-        if end_date:
-            series = series[series.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            series = series.tail(count)
-
-        return series
-
-
-@FactorRegistry.register(
-    "total_operating_cost_ttm",
-    aliases=["total_operating_cost_ttm", "营业总成本TTM"],
-)
-class TotalOperatingCostTTMFactor(FactorBase):
-    name = "total_operating_cost_ttm"
-    category = "financial"
-    description = "营业总成本TTM = 最近4个季度营业总成本之和"
-    detail = (
-        "数据来源：利润表 (income: total_operating_cost)，经_normalize_income标准化\n"
-        "构造/计算方法：\n1. TTM营业总成本 = Σ(最近4个季度营业总成本)\n"
-        "经济含义：滚动12个月营业总成本总额\n"
-        "符号处理/解读：正值表示成本支出规模\n"
-        "缺失处理：数据缺失时返回空序列\n"
-        "使用场景/局限：用于成本分析，与营收TTM对比计算利润率"
-    )
-
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income_raw = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        income = _normalize_income(income_raw)
-
-        if income.empty or "total_operating_cost" not in income.columns:
-            return pd.Series(dtype=float)
-
-        cost = income["total_operating_cost"].astype(float)
-        result = _ttm(cost)
-
-        if end_date:
-            result = result[result.index <= pd.Timestamp(end_date)]
-
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            result = result.tail(count)
-
-        return result
-
-
-@FactorRegistry.register(
-    "total_operating_revenue_per_share", aliases=["每股营业总收入"]
-)
-class TotalOperatingRevenuePerShareFactor(FactorBase):
-    name = "total_operating_revenue_per_share"
-    category = "financial"
-    description = "每股营业总收入 = 营业总收入 / 总股本"
-    detail = (
-        "数据来源：利润表 (income: total_revenue/营业总收入，回退到 operating_revenue/营业收入)、资产负债表/利润表 (total_shares)\n"
-        "构造/计算方法：\n1. 每股营业总收入 = 营业总收入 / 总股本\n2. 优先取total_revenue，回退到operating_revenue\n"
-        "经济含义：每股营业总收入\n"
-        "符号处理/解读：值越高每股总营收规模越大\n"
-        "缺失处理：营收或总股本缺失时返回空序列\n"
-        "使用场景/局限：用于按股数评估总营收规模"
-    )
-
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        balance = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-
-        if income.empty:
-            return pd.Series(dtype=float)
-
-        revenue = _get_col(income, ["total_revenue", "营业总收入"])
-        if revenue is None:
-            revenue = _get_col(income, ["operating_revenue", "营业收入"])
-        if revenue is None:
-            return pd.Series(dtype=float)
-
-        total_shares = _get_total_shares(income, balance)
-        if total_shares is None:
-            return pd.Series(dtype=float)
-
-        common_idx = revenue.index.intersection(total_shares.index)
-        if len(common_idx) == 0:
-            return pd.Series(dtype=float)
-
-        series = safe_divide(revenue.loc[common_idx], total_shares.loc[common_idx])
-
-        if end_date:
-            series = series[series.index <= pd.Timestamp(end_date)]
-        count = kwargs.get("count")
-        if count is not None and count > 0:
-            series = series.tail(count)
-
-        return series
-
-
-@FactorRegistry.register(
-    "total_operating_revenue_per_share_ttm", aliases=["每股营业总收入TTM"]
-)
-class TotalOperatingRevenuePerShareTTMFactor(FactorBase):
-    name = "total_operating_revenue_per_share_ttm"
-    category = "financial"
-    description = "每股营业总收入TTM = 营业总收入(TTM) / 总股本"
-    detail = (
-        "数据来源：利润表 (income: total_revenue/营业总收入，回退到 operating_revenue/营业收入)、资产负债表/利润表 (total_shares)\n"
-        "构造/计算方法：\n1. TTM营业总收入 = Σ(最近4个季度营业总收入)\n2. 每股营业总收入TTM = TTM营业总收入 / 总股本\n"
-        "经济含义：每股营业总收入（TTM）\n"
-        "符号处理/解读：值越高每股滚动总营收规模越大\n"
-        "缺失处理：营收或总股本缺失时返回空序列\n"
-        "使用场景/局限：用于按股数评估滚动总营收规模"
-    )
-
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        income = self.data_source.get_financial(
-            symbol, table="income", period="quarterly"
-        )
-        balance = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-
-        if income.empty:
-            return pd.Series(dtype=float)
-
-        revenue = _get_col(income, ["total_revenue", "营业总收入"])
-        if revenue is None:
-            revenue = _get_col(income, ["operating_revenue", "营业收入"])
-        if revenue is None:
-            return pd.Series(dtype=float)
-
-        revenue_ttm = _ttm(revenue)
-        total_shares = _get_total_shares(income, balance)
-        if total_shares is None:
-            return pd.Series(dtype=float)
-
-        common_idx = revenue_ttm.index.intersection(total_shares.index)
-        if len(common_idx) == 0:
-            return pd.Series(dtype=float)
-
-        series = safe_divide(revenue_ttm.loc[common_idx], total_shares.loc[common_idx])
 
         if end_date:
             series = series[series.index <= pd.Timestamp(end_date)]
@@ -4858,7 +4649,6 @@ __all__ = [
     "OperatingRevenueTTMFactor",
     "SaleExpenseTTMFactor",
     "GrossProfitTTMFactor",
-    "TotalOperatingCostTTMFactor",
     "NonOperatingNetProfitTTMFactor",
     "NetInvestCashFlowTTMFactor",
     "FinancialExpenseTTMFactor",
@@ -4887,9 +4677,7 @@ __all__ = [
     "OperatingLiabilityFactor",
     # 估值比率类
     "CashFlowToPriceRatioFactor",
-    "SalesToPriceRatioFactor",
     # 成长因子扩展
-    "TotalAssetGrowthRateFactor",
     "NetOperateCashflowGrowthRateFactor",
     "TotalProfitGrowthRateFactor",
     "FinancingCashGrowthRateFactor",
@@ -4901,13 +4689,11 @@ __all__ = [
     "IncRevenueYOYFactor",
     "IncTotalRevenueYOYFactor",
     # 每股因子扩展
-    "TotalOperatingRevenuePerShareTTMFactor",
     "CashAndEquivalentsPerShareFactor",
     "SurplusReserveFundPerShareFactor",
     "RetainedProfitPerShareFactor",
     "OperatingRevenuePerShareTTMFactor",
     "NetAssetPerShareFactor",
-    "TotalOperatingRevenuePerShareFactor",
     "RetainedEarningsPerShareFactor",
     "OperatingProfitPerShareTTMFactor",
     "EPSTTMFactor",

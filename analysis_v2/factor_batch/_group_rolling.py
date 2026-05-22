@@ -185,13 +185,12 @@ if _NUMBA_AVAILABLE:
                         d = vals[jj] - m
                         m2 += d * d
                         m3 += d * d * d
-                    std = np.sqrt(m2 / (cnt - 1))
-                    if std > 1e-15:
+                    if m2 > 1e-30:
+                        # Adjusted Fisher-Pearson skewness (pandas default ddof=1)
+                        # G1 = n * sqrt(n-1) / (n-2) * S3 / S2^1.5
                         result[i] = (
-                            (m3 / cnt)
-                            / (std * std * std)
-                            * (cnt * (cnt - 1))
-                            / (cnt - 2)
+                            cnt * np.sqrt(cnt - 1) * m3
+                            / ((cnt - 2) * m2 * np.sqrt(m2))
                         )
             g_start = g_end
         return result

@@ -349,7 +349,7 @@ class VRFactor(FactorBase):
 @FactorRegistry.register("wvad", aliases=["WVAD"])
 class WVADFactor(FactorBase):
     name = "wvad"
-    category = "sentiment"
+    category = "volume"
     description = "威廉变异离散量"
     detail = (
         "数据来源：OHLCV 日线行情(前复权)\n"
@@ -379,7 +379,7 @@ class WVADFactor(FactorBase):
 @FactorRegistry.register("mawvad", aliases=["MAWVAD"])
 class MAWVADFactor(FactorBase):
     name = "mawvad"
-    category = "sentiment"
+    category = "volume"
     description = "因子WVAD的6日均值"
     detail = (
         "数据来源：OHLCV 日线行情(前复权)\n"
@@ -410,7 +410,7 @@ class MAWVADFactor(FactorBase):
 @FactorRegistry.register("vdiff", aliases=["VDIFF"])
 class VDIFFFactor(FactorBase):
     name = "vdiff"
-    category = "sentiment"
+    category = "volume"
     description = "VMACD中间变量(成交量快慢线差值)"
     detail = (
         "数据来源：OHLCV 日线行情(前复权)，字段 volume\n"
@@ -438,7 +438,7 @@ class VDIFFFactor(FactorBase):
 @FactorRegistry.register("vdea", aliases=["VDEA"])
 class VDEAFactor(FactorBase):
     name = "vdea"
-    category = "sentiment"
+    category = "volume"
     description = "VMACD中间变量(成交量信号线)"
     detail = (
         "数据来源：OHLCV 日线行情(前复权)，字段 volume\n"
@@ -467,7 +467,7 @@ class VDEAFactor(FactorBase):
 @FactorRegistry.register("vmacd", aliases=["VMACD"])
 class VMACDFactor(FactorBase):
     name = "vmacd"
-    category = "sentiment"
+    category = "volume"
     description = "成交量指数平滑异同移动平均线(柱状线)"
     detail = (
         "数据来源：OHLCV 日线行情(前复权)，字段 volume\n"

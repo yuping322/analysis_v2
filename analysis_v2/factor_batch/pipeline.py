@@ -895,7 +895,7 @@ def _phase_raw(
     对每个日期调用 raw_formatter 展开结构化数据行情/估值/财务等列。
     """
     try:
-        from .raw_formatter import batch_format_raw_data
+        from .raw_formatter import format_raw_data
     except ImportError:
         logger.debug("raw_formatter not available, skipping Phase raw")
         return
@@ -918,22 +918,29 @@ def _phase_raw(
         restore = True
     result.phase_timings["stage2_raw/init_session"] = time.time() - t
 
+    s2raw_format = 0.0
     s2raw_write = 0.0
     try:
-        t = time.time()
-        raw_results = batch_format_raw_data(dates, config.symbols)
-        result.phase_timings["stage2_raw/format"] = time.time() - t
-
-        for date, raw_df in raw_results.items():
-            result.factors_raw += len(raw_df.columns) - 2  # minus date/symbol
+        for i, date in enumerate(dates, 1):
             t = time.time()
-            _write_factors(
-                raw_df, date, "raw", force=False, result=None, output_dir=output_dir
-            )
+            try:
+                raw_df = format_raw_data(date, config.symbols)
+            except Exception as e:
+                logger.warning("Phase raw failed for %s: %s", date, e)
+                continue
+            s2raw_format += time.time() - t
+
+            if raw_df.empty:
+                continue
+
+            result.factors_raw += len(raw_df.columns) - 2
+            t = time.time()
+            _write_factors(raw_df, date, "raw", force=False, result=None, output_dir=output_dir)
             s2raw_write += time.time() - t
     finally:
         if restore:
             DataSourceContext.set_data_source(current_ds)
+    result.phase_timings["stage2_raw/format"] = s2raw_format
     result.phase_timings["stage2_raw/write"] = s2raw_write
 
 

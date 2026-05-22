@@ -23,6 +23,7 @@ import numpy as np
 import pandas as pd
 
 from ..core.utils import safe_divide
+from ._vectorize import get_or_create_ctx, vec_to_wide
 from .base import FactorBase, FactorRegistry
 
 
@@ -566,6 +567,22 @@ class CumulativeRangeFactor(FactorBase):
 
         return result
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx=None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        ctx = get_or_create_ctx(
+            _ctx, symbols, end_date, start_date,
+            self.data_source, self.min_history, **kwargs
+        )
+        result = ctx.cumulative_range(window=252)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 # =====================================================================
 # 历史波动率因子（残差波动率组件）
@@ -618,6 +635,22 @@ class HistoricalSigmaFactor(FactorBase):
             result = result.tail(count)
 
         return result
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx=None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        ctx = get_or_create_ctx(
+            _ctx, symbols, end_date, start_date,
+            self.data_source, self.min_history, **kwargs
+        )
+        result = ctx.historical_sigma(window=252)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 # =====================================================================
@@ -682,6 +715,34 @@ class LiquidityBarraFactor(FactorBase):
             liquidity = liquidity.tail(count)
 
         return liquidity
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx=None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        ctx = get_or_create_ctx(
+            _ctx, symbols, end_date, start_date,
+            self.data_source, self.min_history, **kwargs
+        )
+        # liquidity_barra = 0.35*ln(ma21) + 0.35*ln(ma63) + 0.30*ln(ma252)
+        monthly = ctx.ma(21)
+        quarterly = ctx.ma(63)
+        annual = ctx.ma(252)
+        # Use turnover_rate rolling mean via rolling_mean
+        from ..factor_batch._group_rolling import rolling_mean as _rm
+        tr_monthly = _rm(ctx.turnover_rate, ctx.gl, 21, 1).to_numpy()
+        tr_quarterly = _rm(ctx.turnover_rate, ctx.gl, 63, 1).to_numpy()
+        tr_annual = _rm(ctx.turnover_rate, ctx.gl, 252, 1).to_numpy()
+        with np.errstate(divide="ignore", invalid="ignore"):
+            liquidity = (0.35 * np.log(tr_monthly) +
+                        0.35 * np.log(tr_quarterly) +
+                        0.30 * np.log(tr_annual))
+        return vec_to_wide(liquidity, ctx, symbols, start_date, self.name, **kwargs)
 
 
 # =====================================================================

@@ -42,6 +42,9 @@ from ._group_rolling import (
     rolling_ewm_alpha as _rewm,
 )
 from ._group_rolling import (
+    rolling_kurt as _rkurt,
+)
+from ._group_rolling import (
     rolling_max as _rmax,
 )
 from ._group_rolling import (
@@ -51,6 +54,9 @@ from ._group_rolling import (
     rolling_min as _rmin,
 )
 from ._group_rolling import (
+    rolling_skew as _rskew,
+)
+from ._group_rolling import (
     rolling_slope as _rslope,
 )
 from ._group_rolling import (
@@ -58,6 +64,9 @@ from ._group_rolling import (
 )
 from ._group_rolling import (
     rolling_sum as _rsum,
+)
+from ._group_rolling import (
+    rolling_var as _rvar,
 )
 from ._group_rolling import (
     shift as _rshift,
@@ -590,6 +599,13 @@ class PanelContext:
             ),
         )
 
+    def historical_sigma(self, window: int = 252) -> np.ndarray:
+        """Rolling standard deviation of returns (non-annualized)"""
+        return self._lazy(
+            f"historical_sigma_{window}",
+            lambda: _rstd(self._returns(), self.gl, window, 2).to_numpy(dtype=float),
+        )
+
     def parkinson_vol(self, window: int = 20) -> np.ndarray:
         """Annualized Parkinson volatility (high-low based)"""
 
@@ -601,6 +617,37 @@ class PanelContext:
             return np.sqrt(np.maximum(var, 0.0)) * np.sqrt(252.0)
 
         return self._lazy(f"parkinson_vol_{window}", _compute)
+
+    def rolling_var(self, window: int = 60) -> np.ndarray:
+        """Rolling variance of returns (annualized)"""
+        return self._lazy(
+            f"rolling_var_{window}",
+            lambda: _rvar(self._returns(), self.gl, window, 2).to_numpy(dtype=float)
+            * 252.0,
+        )
+
+    def rolling_skew(self, window: int = 60) -> np.ndarray:
+        """Rolling skewness of returns"""
+        return self._lazy(
+            f"rolling_skew_{window}",
+            lambda: _rskew(self._returns(), self.gl, window, 5).to_numpy(dtype=float),
+        )
+
+    def rolling_kurt(self, window: int = 60) -> np.ndarray:
+        """Rolling kurtosis of returns"""
+        return self._lazy(
+            f"rolling_kurt_{window}",
+            lambda: _rkurt(self._returns(), self.gl, window, 5).to_numpy(dtype=float),
+        )
+
+    def cumulative_range(self, window: int = 252) -> np.ndarray:
+        """Cumulative range = mean of (high - low) / shift(close, 1)"""
+        return self._lazy(
+            f"cumulative_range_{window}",
+            lambda: _compute_cumulative_range(
+                self.high, self.low, self.close, self.gl, window
+            ),
+        )
 
     # ── P3: 价格位置 ──
 
@@ -723,6 +770,26 @@ class PanelContext:
         if name in self._analyst_cache:
             return self._analyst_cache[name]
         return np.full(len(self.daily), np.nan, dtype=float)
+
+
+def _compute_cumulative_range(
+    high: np.ndarray, low: np.ndarray, close: np.ndarray,
+    gl: np.ndarray, window: int
+) -> np.ndarray:
+    """Compute cumulative range: mean of (high - low) / shift(close, 1)"""
+    # Compute previous close using shift
+    prev_close = _rshift(close, gl, 1)
+    # Compute daily range ratio
+    with np.errstate(divide="ignore", invalid="ignore"):
+        cr = np.where(
+            prev_close != 0,
+            (high - low) / prev_close,
+            np.nan
+        )
+    # Replace inf with nan
+    cr = np.where(np.isinf(cr), np.nan, cr)
+    # Rolling mean
+    return _rm(cr, gl, window, 1).to_numpy(dtype=float)
 
 
 # ── 批次共享 context registry ──
