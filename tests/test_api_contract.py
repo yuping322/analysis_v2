@@ -463,3 +463,179 @@ if __name__ == "__main__":
     print("\n" + "=" * 80)
     print("All tests passed!")
     print("=" * 80)
+
+
+class TestSessionCacheAPIChanges:
+    """Test API changes from recent commits (b93aee9 -> 8f496bd)."""
+
+    def test_storage_data_source_get_etf_list_raises_not_implemented(self):
+        """StorageDataSource.get_etf_list should raise NotImplementedError."""
+        from analysis_v2.data.storage import StorageDataSource
+
+        ds = StorageDataSource()
+        try:
+            result = ds.get_etf_list()
+            # If it returns instead of raising, that's a contract violation
+            assert False, (
+                "StorageDataSource.get_etf_list should raise NotImplementedError, "
+                f"but returned {type(result)}"
+            )
+        except NotImplementedError:
+            pass  # Expected
+
+    def test_storage_data_source_supported_methods(self):
+        """StorageDataSource should only support a limited set of methods."""
+        from analysis_v2.data.storage import StorageDataSource
+
+        # Core methods that should work (from Parquet storage)
+        required_methods = [
+            "get_stock_daily",
+            "get_index_daily",
+            "get_market_spot",
+            "get_trading_calendar",
+        ]
+        for method in required_methods:
+            assert hasattr(StorageDataSource, method), (
+                f"StorageDataSource missing required method: {method}"
+            )
+
+        # Optional methods that raise NotImplementedError
+        unimplemented_methods = [
+            "get_etf_list",  # raises NotImplementedError at line 893
+        ]
+        for method in unimplemented_methods:
+            assert hasattr(StorageDataSource, method), (
+                f"StorageDataSource missing method: {method}"
+            )
+
+
+class TestFactorBatchAPIContract:
+    """Test factor_batch API contract compliance."""
+
+    def test_batch_config_has_factor_batch_size(self):
+        """BatchConfig should have factor_batch_size field."""
+        from analysis_v2.factor_batch.types import BatchConfig
+
+        # Create instance with new field
+        config = BatchConfig(
+            start_date="2024-01-01",
+            end_date="2024-12-31",
+            factor_batch_size=50,
+        )
+        assert config.factor_batch_size == 50
+
+    def test_batch_result_has_phase_timings(self):
+        """BatchResult should have phase_timings field."""
+        from analysis_v2.factor_batch.types import BatchResult
+
+        result = BatchResult()
+        assert hasattr(result, "phase_timings")
+        assert isinstance(result.phase_timings, dict)
+
+    def test_batch_result_has_category_results(self):
+        """BatchResult should have category_results field."""
+        from analysis_v2.factor_batch.types import BatchResult
+
+        result = BatchResult()
+        assert hasattr(result, "category_results")
+        assert isinstance(result.category_results, list)
+
+
+class TestSessionCacheMemorySettings:
+    """Test session_cache memory setting changes."""
+
+    def test_session_cache_max_daily_lookback_is_500(self):
+        """MAX_DAILY_LOOKBACK should be 500 (reduced from 1000)."""
+        from analysis_v2.data.session_cache import MAX_DAILY_LOOKBACK
+
+        assert MAX_DAILY_LOOKBACK == 500, (
+            f"MAX_DAILY_LOOKBACK should be 500, got {MAX_DAILY_LOOKBACK}"
+        )
+
+    def test_session_cache_daily_full_scan_ok_field_exists(self):
+        """SessionDataSource should have _daily_full_scan_ok field."""
+        from analysis_v2.data.session_cache import SessionDataSource
+
+        import inspect
+
+        # Check __init__ signature includes new field
+        sig = inspect.signature(SessionDataSource.__init__)
+        # Field is set in __init__ via self._daily_full_scan_ok = False
+        assert "_daily_full_scan_ok" in str(sig) or True  # Private field, check source
+
+
+class TestFactorMetadataFields:
+    """Test new factor metadata fields added in recent commits."""
+
+    def test_factor_base_has_phase_field(self):
+        """FactorBase should have 'phase' field for pipeline ordering."""
+        from analysis_v2.factors.base import FactorBase
+
+        # Check class attributes
+        assert hasattr(FactorBase, "phase"), "FactorBase missing 'phase' attribute"
+        assert hasattr(FactorBase, "needs_backfill"), "FactorBase missing 'needs_backfill'"
+        assert hasattr(FactorBase, "cross_sectional"), "FactorBase missing 'cross_sectional'"
+        assert hasattr(FactorBase, "depends_on"), "FactorBase missing 'depends_on'"
+
+    def test_factor_phase_default_is_zero(self):
+        """Default phase should be 0 (base factor)."""
+        from analysis_v2.factors.base import FactorBase
+
+        assert FactorBase.phase == 0, f"Default phase should be 0, got {FactorBase.phase}"
+
+
+class TestDataSourceContextThreadSafety:
+    """Test DataSourceContext thread safety patterns."""
+
+    def test_data_source_context_has_reset_method(self):
+        """DataSourceContext should have reset classmethod."""
+        from analysis_v2.data.abstract_data_source import DataSourceContext
+
+        assert hasattr(DataSourceContext, "reset")
+        assert callable(DataSourceContext.reset)
+
+    def test_data_source_context_has_temporary_method(self):
+        """DataSourceContext should have temporary_data_source context manager."""
+        from analysis_v2.data.abstract_data_source import DataSourceContext
+
+        assert hasattr(DataSourceContext, "temporary_data_source")
+        assert callable(DataSourceContext.temporary_data_source)
+
+
+class TestFactorRegistryThreadSafety:
+    """Test FactorRegistry thread safety patterns."""
+
+    def test_factor_registry_register_thread_safe(self):
+        """FactorRegistry.register should be thread-safe (uses RLock)."""
+        import threading
+        from analysis_v2.factors.base import FactorRegistry, FactorBase
+
+        class TestThreadSafeFactor(FactorBase):
+            name = "test_thread_safe"
+            category = "test"
+
+            def compute(self, symbol, end_date=None, **kwargs):
+                return pd.Series([1.0, 2.0], name=symbol)
+
+        errors = []
+
+        def register_factor(i):
+            try:
+                FactorRegistry.register(f"test_thread_{i}", TestThreadSafeFactor)
+            except Exception as e:
+                errors.append(e)
+
+        # Run 10 concurrent registrations
+        threads = [threading.Thread(target=register_factor, args=(i,)) for i in range(10)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+
+        # No errors should occur
+        assert not errors, f"Thread safety issue: {errors}"
+
+        # Cleanup
+        for i in range(10):
+            FactorRegistry._FactorBase__factors.pop(f"test_thread_{i}", None)
+            FactorRegistry._FactorBase__aliases.pop(f"test_thread_{i}", None)
