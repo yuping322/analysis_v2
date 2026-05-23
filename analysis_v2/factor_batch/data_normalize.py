@@ -180,13 +180,14 @@ def normalize_output(df: pd.DataFrame) -> pd.DataFrame:
         if col in result.columns:
             result[col] = result[col].astype(str)
     for col in factor_cols:
-        if col in result.columns:
-            try:
-                result[col] = pd.to_numeric(result[col])
-            except (ValueError, TypeError):
-                logger.warning(
-                    f"Column '{col}' could not be converted to numeric, skipping"
-                )
+        if col not in result.columns or col.startswith("raw_"):
+            continue
+        try:
+            result[col] = pd.to_numeric(result[col])
+        except (ValueError, TypeError):
+            logger.warning(
+                f"Column '{col}' could not be converted to numeric, skipping"
+            )
 
     # 4. 全空列过滤
     before = result.shape[1]
@@ -277,12 +278,15 @@ def resolve_trading_dates(
     start: str,
     end: str,
 ) -> list[str]:
-    """用 DuckDB 查询实际交易日列表。
+    """获取实际交易日列表。
+
+    优先使用 DataSourceContext 中数据源的交易日历（内存缓存），
+    不可用时回退到 DuckDB 扫描 parquet 文件。
 
     Parameters
     ----------
     data_dir : str
-        Parquet 数据目录路径。
+        Parquet 数据目录路径（DuckDB 回退时使用）。
     start : str
         起始日期 "YYYY-MM-DD"。
     end : str
@@ -293,6 +297,17 @@ def resolve_trading_dates(
     list[str]
         排序后的交易日列表。
     """
+    from ..data.abstract_data_source import DataSourceContext
+
+    ds = DataSourceContext.get_data_source()
+    if ds is not None:
+        try:
+            cal = ds.get_trading_calendar(start_date=start, end_date=end)
+            if cal is not None and len(cal) > 0:
+                return [str(d.date()) for d in cal]
+        except Exception:
+            pass
+
     import duckdb
 
     con = duckdb.connect(":memory:")

@@ -218,6 +218,7 @@ class StorageDataSource(AbstractDataSource):
             required_cols = [
                 "symbol", "date", "open", "high", "low",
                 "close", "volume", "amount", "adjust",
+                "turnover_rate",
             ]
             where = {"symbol": all_variants, "date": (start, end)}
             df = self._manager.read("stock_daily", where=where, columns=required_cols)

@@ -33,6 +33,7 @@ from .data_normalize import (
     normalize_output,
     resolve_trading_dates,
 )
+from ._pipeline_helpers import filter_valid_symbols, get_write_lock
 from .types import BatchConfig, BatchResult
 
 
@@ -136,7 +137,8 @@ def _write_factor_result(
     if cache is not None:
         cache.put(date, category, df)
         return
-    df.to_parquet(file_path, index=False)
+    normalized = normalize_output(df)
+    normalized.to_parquet(file_path, index=False)
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -158,16 +160,9 @@ class _PipelineCtx:
 
 logger = logging.getLogger(__name__)
 
-# 每文件写入锁（不同文件并发，同一文件串行）
-_write_locks: dict[str, threading.Lock] = {}
-_write_locks_ctl = threading.Lock()
-
 
 def _get_write_lock(file_path: str) -> threading.Lock:
-    with _write_locks_ctl:
-        if file_path not in _write_locks:
-            _write_locks[file_path] = threading.Lock()
-        return _write_locks[file_path]
+    return get_write_lock(file_path)
 
 
 def run(config: BatchConfig) -> BatchResult:
@@ -278,25 +273,24 @@ def _prepare_data(config: BatchConfig, result: BatchResult) -> _PipelineCtx | No
     # 自动探测 — 损坏 parquet / 全 NaN 列
     t = time.time()
     corrupted_count = 0
-    if not config.force:
-        all_nan_cols: set = set()
-        for d in dates:
-            _, nan_cols, is_corrupted = _get_existing_cols(d, output_dir)
-            all_nan_cols.update(nan_cols)
-            if is_corrupted:
-                corrupted_count += 1
-        n_nan = len(all_nan_cols)
-        if corrupted_count:
-            logger.warning(
-                "Stage 1: %d corrupted parquet files renamed, will be recomputed",
-                corrupted_count,
-            )
-        if n_nan:
-            result.dates_nan_refilled = n_nan
-            logger.info(
-                "Stage 1: %d all-NaN columns detected across dates, will be refilled",
-                n_nan,
-            )
+    all_nan_cols: set = set()
+    for d in dates:
+        _, nan_cols, is_corrupted = _get_existing_cols(d, output_dir)
+        all_nan_cols.update(nan_cols)
+        if is_corrupted:
+            corrupted_count += 1
+    n_nan = len(all_nan_cols)
+    if corrupted_count:
+        logger.warning(
+            "Stage 1: %d corrupted parquet files renamed, will be recomputed",
+            corrupted_count,
+        )
+    if n_nan:
+        result.dates_nan_refilled = n_nan
+        logger.info(
+            "Stage 1: %d all-NaN columns detected across dates, will be refilled",
+            n_nan,
+        )
     result.phase_timings["stage1_prepare/detect_corruption"] = time.time() - t
 
     logger.info(
@@ -467,7 +461,7 @@ def _validate_config(config: BatchConfig) -> None:
 
     # Symbol 校验：过滤掉 market_data 中不存在的 symbol
     data_dir = str(config.data_dir or _cfg.DEFAULT_DATA_DIR)
-    valid = _filter_valid_symbols(config.symbols, data_dir)
+    valid = filter_valid_symbols(config.symbols, data_dir)
     if not valid:
         raise ValueError("No valid symbols found in market data cache")
     if len(valid) < len(config.symbols):
@@ -477,33 +471,6 @@ def _validate_config(config: BatchConfig) -> None:
             len(valid),
         )
         config.symbols = list(valid)
-
-
-def _filter_valid_symbols(symbols: list[str], data_dir: str) -> list[str]:
-    """检查哪些 symbol 在 market_data 缓存中存在，过滤无效 symbol。"""
-    import glob
-
-    parquet_files = glob.glob(os.path.join(data_dir, "**/data.parquet"), recursive=True)
-    if not parquet_files:
-        return symbols  # 无法验证时放行
-
-    import duckdb
-
-    con = duckdb.connect(":memory:")
-    try:
-        result = con.execute(
-            f"""
-            SELECT DISTINCT symbol
-            FROM read_parquet({data_dir + "/**/data.parquet"!r}, union_by_name=true, hive_partitioning=true)
-            WHERE symbol IN ({", ".join(repr(s) for s in symbols)})
-            """
-        ).fetchall()
-        valid = {str(row[0]) for row in result}
-        return [s for s in symbols if s in valid]
-    except Exception:
-        return symbols
-    finally:
-        con.close()
 
 
 def _resolve_trading_day(date: str) -> str:
@@ -740,6 +707,7 @@ def _phase2_multi_date(
                     config.symbols,
                     start_date=None,
                     end_date=chunk_end,
+                    factor_workers=config.factor_workers,
                 )
             else:
                 res = FactorRegistry.compute_factors_batch(
@@ -747,6 +715,7 @@ def _phase2_multi_date(
                     config.symbols,
                     start_date=chunk_start,
                     end_date=chunk_end,
+                    factor_workers=config.factor_workers,
                 )
             compute_elapsed = time.time() - t
             s2_compute += compute_elapsed
@@ -833,17 +802,10 @@ def _write_multi_date_slices(
     _log_interval = max(total // 5, 1)
 
     def _slice_one_date(date: str):
-        factors_to_compute = _filter_existing_factors(
-            factors, date, fg_name, output_dir, cache=cache
-        )
-        if not factors_to_compute:
-            logger.info("  [%s] %s skipped (all exist)", fg_name, date)
-            return date, "ok", None
-
         filtered_res = {
             n: p
             for n, p in all_res.items()
-            if n in factors_to_compute and p is not None and not p.empty
+            if p is not None and not p.empty
         }
         if not filtered_res:
             return date, "ok", None
@@ -856,7 +818,6 @@ def _write_multi_date_slices(
             merged,
             date,
             fg_name,
-            config.force,
             result,
             output_dir,
             cache=cache,
@@ -952,7 +913,7 @@ def _merge_results(
         else:
             panel = panel.iloc[-1:]
         # 宽→长：stack columns (symbols) 转 rows，按请求的 symbol 顺序
-        long_df = panel.stack(dropna=False).reset_index()
+        long_df = panel.stack(future_stack=True).reset_index()
         long_df.columns = ["date", "symbol", factor_name]
         # 统一 date 列为字符串类型，避免 merge 时 datetime64 vs object 冲突
         long_df["date"] = (
@@ -1002,7 +963,7 @@ def _extract_date_from_panels(
             row = panel.loc[idx_str == date_str]
         else:
             row = panel.iloc[-1:]
-        long_df = row.stack(dropna=False).reset_index()
+        long_df = row.stack(future_stack=True).reset_index()
         long_df.columns = ["date", "symbol", factor_name]
         long_df["date"] = date_str
         long_df = long_df[long_df["symbol"].isin(symbols)]
@@ -1086,7 +1047,6 @@ def _phase_raw(
                 raw_df,
                 date,
                 "raw",
-                force=False,
                 result=None,
                 output_dir=output_dir,
                 cache=cache,
@@ -1115,15 +1075,22 @@ def _phase4_normalize_write(
     cache: _PhaseResultCache | None = None,
 ) -> None:
     """Phase 4: 从缓存读取 → 归一化 → 写盘（唯一写盘点）。"""
+    if not dates:
+        return
+
     s3_read = 0.0
     s3_normalize = 0.0
     s3_write = 0.0
     s3_nan_detect = 0.0
+    _lock = threading.Lock()
 
-    for i, date in enumerate(dates):
-        t_date = time.time()
+    def _process_one_date(date: str) -> tuple[str, int, float, float, float, float]:
         date_dir = os.path.join(output_dir, date[:4], date)
         file_count = 0
+        _read = 0.0
+        _norm = 0.0
+        _write = 0.0
+        _nan = 0.0
 
         if cache is not None:
             entries: list = list(cache.get_all_for_date(date))
@@ -1131,23 +1098,19 @@ def _phase4_normalize_write(
             import glob
 
             if not os.path.isdir(date_dir):
-                logger.info(
-                    "Phase 4: %s skipped (no dir) [%d/%d]", date, i + 1, len(dates)
-                )
-                continue
+                return date, 0, 0.0, 0.0, 0.0, 0.0
+            t = time.time()
             entries = [
                 (p, pd.read_parquet(p))
                 for p in glob.glob(os.path.join(date_dir, "*.parquet"))
             ]
+            _read = time.time() - t
 
         for path_or_category, df in entries:
             try:
-                t = time.time()
-                s3_read += time.time() - t
                 if "date" not in df.columns or "symbol" not in df.columns:
                     continue
 
-                # 构造写入路径
                 if cache is not None:
                     file_name = (
                         f"factors_{path_or_category}.parquet"
@@ -1161,7 +1124,6 @@ def _phase4_normalize_write(
                 t = time.time()
                 normalized = normalize_output(df)
 
-                # 别名消歧：将大小写/分隔符变体归并为同一列
                 factor_cols = [
                     c for c in normalized.columns if c not in ("date", "symbol")
                 ]
@@ -1174,27 +1136,20 @@ def _phase4_normalize_write(
                     seen_keys.add(key)
                     dedup_cols.append(c)
                 if len(dedup_cols) < len(normalized.columns):
-                    removed = len(normalized.columns) - len(dedup_cols)
                     normalized = normalized.loc[:, dedup_cols]
-                    logger.debug(
-                        "[%s] Deduplicated %d alias columns",
-                        date,
-                        removed,
-                    )
 
-                # 横截面归一化（跳过 raw_* 列、常数列、哑变量）
                 if config.normalize_method != "none":
                     normalized = normalize_factors_cross_sectional(
                         normalized,
                         method=config.normalize_method,
                     )
-                s3_normalize += time.time() - t
+                _norm += time.time() - t
 
                 try:
                     t = time.time()
                     os.makedirs(date_dir, exist_ok=True)
                     normalized.to_parquet(parquet_file, index=False)
-                    s3_write += time.time() - t
+                    _write += time.time() - t
 
                     t = time.time()
                     nan_cols = _detect_nan_columns(
@@ -1202,7 +1157,7 @@ def _phase4_normalize_write(
                         parquet_file,
                         {c for c in normalized.columns if c not in ("date", "symbol")},
                     )
-                    s3_nan_detect += time.time() - t
+                    _nan += time.time() - t
                     if nan_cols:
                         logger.warning(
                             "[%s] %d all-NaN columns remain after compute: %s",
@@ -1220,14 +1175,20 @@ def _phase4_normalize_write(
                     date,
                     e,
                 )
-        logger.info(
-            "Phase 4: %s done (%d files, %.1fs) [%d/%d]",
-            date,
-            file_count,
-            time.time() - t_date,
-            i + 1,
-            len(dates),
-        )
+
+        return date, file_count, _read, _norm, _write, _nan
+
+    workers = min(len(dates), (os.cpu_count() or 4), 8)
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        futures = [ex.submit(_process_one_date, date) for date in dates]
+        for fut in futures:
+            date, file_count, _r, _n, _w, _nan = fut.result()
+            with _lock:
+                s3_read += _r
+                s3_normalize += _n
+                s3_write += _w
+                s3_nan_detect += _nan
+            logger.info("Phase 4: %s done (%d files)", date, file_count)
 
     result.phase_timings["stage3_write/read"] = s3_read
     result.phase_timings["stage3_write/normalize"] = s3_normalize
@@ -1274,7 +1235,6 @@ def _phase_cross_sectional(
     s2cross_write = 0.0
 
     for date in dates:
-
         t = time.time()
         df_parts = []
         if cache is not None:
@@ -1282,9 +1242,7 @@ def _phase_cross_sectional(
                 if not df.empty:
                     df_parts.append(df)
         else:
-            logger.debug(
-                "[%s] No cache for cross-sectional, skipping date", date
-            )
+            logger.debug("[%s] No cache for cross-sectional, skipping date", date)
             continue
         s2cross_read += time.time() - t
 
@@ -1660,101 +1618,7 @@ def _filter_existing_factors(
     return needed
 
 
-def _write_factors_incremental(
-    df: pd.DataFrame,
-    date: str,
-    category: str,
-    force: bool,
-    result: BatchResult | None,
-    output_dir: str | None = None,
-) -> None:
-    """写入因子，支持列级增量：已有列保留，只追加新列。
 
-    用于 Phase 1 向量化计算，避免新增一个 batch 因子时必须 force=True
-    全部重写。
-    """
-    if output_dir is None:
-        from ..core.config import FACTOR_CACHE_DIR
-
-        output_dir = str(FACTOR_CACHE_DIR)
-
-    year = date[:4]
-    date_dir = os.path.join(output_dir, year, date)
-    os.makedirs(date_dir, exist_ok=True)
-
-    file_name = (
-        f"factors_{category}.parquet" if category != "factors" else "factors.parquet"
-    )
-    file_path = os.path.join(date_dir, file_name)
-
-    lock = _get_write_lock(file_path)
-    with lock:
-        if force or not os.path.exists(file_path):
-            normalized = normalize_output(df)
-            normalized.to_parquet(file_path, index=False)
-            if result:
-                result.rows_written += len(normalized)
-            return
-
-        import pyarrow.parquet as pq
-
-        try:
-            existing_cols = set(pq.ParquetFile(file_path).schema.names)
-        except Exception:
-            existing_cols = set()
-
-        existing_cols.discard("date")
-        existing_cols.discard("symbol")
-
-        new_cols = [
-            c
-            for c in df.columns
-            if c not in existing_cols and c not in ("date", "symbol")
-        ]
-        if not new_cols:
-            if result:
-                result.dates_skipped += 1
-            return
-
-        df_new = df[["date", "symbol"] + new_cols].copy()
-        existing_df = pd.read_parquet(file_path)
-
-        # 安全校验: 拒绝 symbol 大幅减少的写入
-        new_symbols = set(df_new["symbol"].dropna().unique())
-        existing_symbols = set(existing_df["symbol"].dropna().unique())
-        if new_symbols and len(new_symbols) < len(existing_symbols) * 0.8:
-            logger.warning(
-                "REJECTED %s: new data has %d symbols vs existing %d. "
-                "Use --force to override.",
-                file_path,
-                len(new_symbols),
-                len(existing_symbols),
-            )
-            if result:
-                result.dates_skipped += 1
-            return
-        if len(df_new) < len(existing_df) * 0.8:
-            logger.warning(
-                "REJECTED %s: new data has %d rows vs existing %d. "
-                "Use --force to override.",
-                file_path,
-                len(df_new),
-                len(existing_df),
-            )
-            if result:
-                result.dates_skipped += 1
-            return
-
-        # 确保 date 列类型一致：pyarrow 可能将 str 日期推断为 datetime64
-        # 而 normalize_output 以 str 写入，合并前统一为 str
-        existing_df["date"] = existing_df["date"].astype(str)
-        df_new["date"] = df_new["date"].astype(str)
-
-        merged = existing_df.merge(df_new, on=["date", "symbol"], how="outer")
-        merged = normalize_output(merged)
-        merged.to_parquet(file_path, index=False)
-        if result:
-            result.rows_written += len(merged)
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -1766,7 +1630,6 @@ def _write_factors(
     df: pd.DataFrame,
     date: str,
     category: str,
-    force: bool,
     result: BatchResult | None,
     output_dir: str | None = None,
     cache: _PhaseResultCache | None = None,
@@ -1774,7 +1637,7 @@ def _write_factors(
     """将因子 DataFrame 写入 parquet 文件或内存缓存。
 
     有 cache 时写入内存（最终由 Stage 3 统一写盘），
-    无 cache 时保持原有写入磁盘行为（兼容旧调用）。
+    无 cache 时直接写盘。
     """
     if output_dir is None:
         from ..core.config import FACTOR_CACHE_DIR
@@ -1792,92 +1655,9 @@ def _write_factors(
 
     lock = _get_write_lock(file_path)
     with lock:
-        has_existing = _has_existing_data(date, category, file_path, cache)
-
-        if force or not has_existing:
-            normalized = normalize_output(df)
-            _write_factor_result(normalized, file_path, cache, date, category)
-            if result:
-                result.rows_written += len(normalized)
-            return
-
-        # ── Incremental: read existing columns ──
-        if cache is not None:
-            cached_df = cache.get(date, category)
-            if cached_df is not None:
-                existing_cols = set(cached_df.columns)
-            else:
-                existing_cols = set()
-        else:
-            import pyarrow.parquet as pq
-
-            try:
-                existing_cols = set(pq.ParquetFile(file_path).schema.names)
-            except Exception:
-                existing_cols = set()
-
-        existing_cols.discard("date")
-        existing_cols.discard("symbol")
-
-        new_cols = [
-            c
-            for c in df.columns
-            if c not in existing_cols and c not in ("date", "symbol")
-        ]
-        if not new_cols:
-            if result:
-                result.dates_skipped += 1
-            return
-
-        df_new = df[["date", "symbol"] + new_cols].copy()
-        existing_df = _read_existing_df(date, category, file_path, cache)
-
-        if existing_df is None:
-            normalized = normalize_output(df)
-            _write_factor_result(normalized, file_path, cache, date, category)
-            if result:
-                result.rows_written += len(normalized)
-            return
-
-        # 安全校验: 拒绝 symbol 大幅减少的写入，防止数据截断
-        new_symbols = set(df_new["symbol"].dropna().unique())
-        existing_symbols = set(existing_df["symbol"].dropna().unique())
-        if new_symbols and len(new_symbols) < len(existing_symbols) * 0.8:
-            logger.warning(
-                "REJECTED %s: new data has %d symbols vs existing %d. "
-                "Use --force to override.",
-                file_path,
-                len(new_symbols),
-                len(existing_symbols),
-            )
-            if result:
-                result.dates_skipped += 1
-            return
-
-        # 安全校验: 拒绝行数大幅减少的写入
-        if len(df_new) < len(existing_df) * 0.8:
-            logger.warning(
-                "REJECTED %s: new data has %d rows vs existing %d. "
-                "Use --force to override.",
-                file_path,
-                len(df_new),
-                len(existing_df),
-            )
-            if result:
-                result.dates_skipped += 1
-            return
-
-        existing_df["date"] = existing_df["date"].astype(str)
-        df_new["date"] = df_new["date"].astype(str)
-
-        merged = existing_df.merge(df_new, on=["date", "symbol"], how="outer")
-        new_cols_in_merged = [c for c in merged.columns if c not in existing_df.columns]
-        for col in new_cols_in_merged:
-            merged[col] = merged[col].fillna(merged[col].median())
-        merged = normalize_output(merged)
-        _write_factor_result(merged, file_path, cache, date, category)
+        _write_factor_result(df, file_path, cache, date, category)
         if result:
-            result.rows_written += len(merged)
+            result.rows_written += len(df)
 
 
 def _phase6_backfill(dates: list[str], output_dir: str) -> None:

@@ -120,6 +120,8 @@ def vec_to_wide(
         DataFrame，index 为日期，columns 为 symbol。
     """
     daily = ctx.daily
+    if daily.empty:
+        return pd.DataFrame()
     dates = pd.to_datetime(daily["date"])
     syms = daily["symbol"].to_numpy()
 

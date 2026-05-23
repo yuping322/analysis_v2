@@ -900,6 +900,7 @@ class EarningsYieldFactor(FactorBase):
             start_date,
             self.data_source,
             self.min_history,
+            include_valuation=True,
             **kwargs,
         )
         market_cap = ctx.val("market_cap")
@@ -1003,6 +1004,7 @@ class BookToPriceFactor(FactorBase):
             start_date,
             self.data_source,
             self.min_history,
+            include_valuation=True,
             **kwargs,
         )
         market_cap = ctx.val("market_cap")
@@ -1077,6 +1079,7 @@ class SizeFactor(FactorBase):
             start_date,
             self.data_source,
             self.min_history,
+            include_valuation=True,
             **kwargs,
         )
         market_cap = ctx.val("market_cap")
@@ -1160,6 +1163,7 @@ class NonLinearSizeFactor(FactorBase):
             start_date,
             self.data_source,
             self.min_history,
+            include_valuation=True,
             **kwargs,
         )
         market_cap = ctx.val("market_cap")

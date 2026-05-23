@@ -12,8 +12,6 @@ import pytest
 from unittest.mock import MagicMock, patch
 
 from analysis_v2.factors.risk import (
-    SharpeRatio20RiskFactor,
-    SharpeRatio60RiskFactor,
     Variance20RiskFactor,
     Variance60RiskFactor,
     Skewness20RiskFactor,
@@ -22,11 +20,10 @@ from analysis_v2.factors.risk import (
     Kurtosis60RiskFactor,
 )
 from analysis_v2.factor_batch._panel_context import PanelContext
+import analysis_v2.factors.risk
 
 
 ALL_RISK_FACTORS = [
-    SharpeRatio20RiskFactor,
-    SharpeRatio60RiskFactor,
     Variance20RiskFactor,
     Variance60RiskFactor,
     Skewness20RiskFactor,
@@ -404,51 +401,6 @@ class TestRiskFactorsEdgeCases:
 class TestRiskFactorsNumericalAccuracy:
     """Numerical accuracy tests for risk factors."""
 
-    def test_sharpe_ratio_numerical_accuracy(self):
-        """Verify Sharpe ratio calculation numerically."""
-        np.random.seed(999)
-        dates = pd.bdate_range("2024-01-01", periods=250)
-
-        close_prices = 100.0 * np.cumprod(1 + np.random.randn(250) * 0.01)
-        df = pd.DataFrame(
-            {
-                "date": dates,
-                "open": close_prices * 1.001,
-                "high": close_prices * 1.02,
-                "low": close_prices * 0.98,
-                "close": close_prices,
-                "volume": 1e7,
-            }
-        ).set_index("date")
-
-        from analysis_v2.data.abstract_data_source import DataSourceContext
-
-        ds = make_mock_data_source({"TEST.SZ": df})
-        panel = panel_to_daily_list({"TEST.SZ": df})
-        ctx = PanelContext(panel, count=100, start_date=None)
-
-        factor = SharpeRatio20RiskFactor()
-
-        with patch.object(DataSourceContext, "get_data_source", return_value=ds):
-            serial = factor.compute("TEST.SZ", end_date=None, count=60)
-            batch = factor.compute_batch(
-                ["TEST.SZ"],
-                end_date=None,
-                start_date=None,
-                _ctx=ctx,
-                count=60,
-            )
-
-        serial_vals = serial.dropna()
-        batch_vals = batch["TEST.SZ"].dropna()
-
-        common_len = min(len(serial_vals), len(batch_vals))
-        if common_len > 0:
-            max_diff = np.abs(
-                serial_vals.values[-common_len:] - batch_vals.values[-common_len:]
-            ).max()
-            assert max_diff < 1e-6, f"Sharpe ratio max_diff = {max_diff}"
-
     def test_variance_numerical_accuracy(self):
         """Verify variance calculation numerically."""
         np.random.seed(888)
@@ -665,44 +617,6 @@ class TestRiskFactorsWithDifferentWindows:
             return False, f"Values differ: max_diff={max_diff:.2e}", max_diff
 
         return True, "OK", max_diff
-
-    def test_sharpe_60_equivalence(
-        self,
-        synthetic_panel: dict[str, pd.DataFrame],
-        mock_ds: MagicMock,
-        panel_context: PanelContext,
-        test_symbols: list[str],
-    ):
-        """Test SharpeRatio60 equivalence."""
-        from analysis_v2.data.abstract_data_source import DataSourceContext
-
-        factor = SharpeRatio60RiskFactor()
-
-        for symbol in test_symbols:
-            with patch.object(
-                DataSourceContext, "get_data_source", return_value=mock_ds
-            ):
-                serial = factor.compute(symbol, end_date=None, count=60)
-            if isinstance(serial, pd.DataFrame):
-                serial = (
-                    serial.iloc[:, 0]
-                    if len(serial.columns) > 0
-                    else pd.Series(dtype=float)
-                )
-
-            with patch.object(
-                DataSourceContext, "get_data_source", return_value=mock_ds
-            ):
-                batch = factor.compute_batch(
-                    test_symbols,
-                    end_date=None,
-                    start_date=None,
-                    _ctx=panel_context,
-                    count=60,
-                )
-
-            is_eq, msg, max_diff = self._compare_results(serial, batch, symbol)
-            assert is_eq, f"SharpeRatio60 {symbol}: {msg} (max_diff={max_diff:.2e})"
 
     def test_variance_60_equivalence(
         self,

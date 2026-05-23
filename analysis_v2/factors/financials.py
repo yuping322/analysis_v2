@@ -2529,13 +2529,12 @@ class IncReturnFactor(FactorBase):
         te = ctx.fin("total_equity")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        report_months = ctx._report_months
         from analysis_v2.factor_batch._group_rolling import (
             _decumulate_quarterly,
             group_shift_n,
         )
 
-        decum_np = _decumulate_quarterly(np_profit, gl, ng, report_months, np.nan)
+        decum_np = _decumulate_quarterly(np_profit, gl, ng, ctx.report_months, np.nan)
         te_lag1 = group_shift_n(te, gl, ng, 1).to_numpy(dtype=float)
         avg_eq = np.where(np.isnan(te_lag1), te, (te + te_lag1) / 2)
         with np.errstate(divide="ignore", invalid="ignore"):
@@ -2676,13 +2675,12 @@ class IncTotalRevenueYOYFactor(FactorBase):
             revenue = ctx.fin("operating_revenue")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        report_months = ctx._report_months
         from analysis_v2.factor_batch._group_rolling import (
             _decumulate_quarterly,
             group_shift_n,
         )
 
-        decum = _decumulate_quarterly(revenue, gl, ng, report_months, np.nan)
+        decum = _decumulate_quarterly(revenue, gl, ng, ctx.report_months, np.nan)
         lagged = group_shift_n(decum, gl, ng, 4).to_numpy(dtype=float)
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(
@@ -3088,47 +3086,6 @@ class NetAssetGrowthRateFactor(FactorBase):
             series = series.tail(count)
 
         return series
-
-    def compute_batch(
-        self,
-        symbols: list[str],
-        end_date: str | None = None,
-        serial: bool = False,
-        start_date: str | None = None,
-        _ctx: object | None = None,
-        **kwargs,
-    ) -> pd.DataFrame:
-        results = {}
-        for sym in symbols:
-            results[sym] = self.compute(sym, end_date=end_date, **kwargs)
-        series_list = []
-        for symbol, series in results.items():
-            if isinstance(series, pd.Series) and not series.empty:
-                s = series.rename(symbol)
-                dups = s.index.duplicated(keep="last")
-                if dups.any():
-                    s = s[~dups]
-                series_list.append(s)
-        if not series_list:
-            return pd.DataFrame()
-        frame = pd.concat(series_list, axis=1, sort=False)
-        dup_idx = frame.index.duplicated(keep="last")
-        if dup_idx.any():
-            frame = frame.loc[~dup_idx]
-        try:
-            frame = frame.sort_index()
-        except TypeError:
-            pass
-        if start_date:
-            try:
-                frame = frame.loc[frame.index >= pd.Timestamp(start_date)]
-            except Exception:
-                pass
-        _count = kwargs.get("count")
-        if _count and not frame.empty:
-            frame = frame.tail(int(_count))
-        return frame
-
 
 @FactorRegistry.register("net_asset_per_share", aliases=["每股净资产_pershare"])
 class NetAssetPerShareFactor(FactorBase):
@@ -4481,13 +4438,14 @@ class NonOperatingNetProfitTTMFactor(FactorBase):
         non_op_combined = np.where(np.isnan(non_op), non_op_calc, non_op)
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        report_months = ctx._report_months
         from analysis_v2.factor_batch._group_rolling import (
             _decumulate_quarterly,
+        )
+        from analysis_v2.factor_batch._group_rolling import (
             rolling_sum as _rsum,
         )
 
-        decum = _decumulate_quarterly(non_op_combined, gl, ng, report_months, np.nan)
+        decum = _decumulate_quarterly(non_op_combined, gl, ng, ctx.report_months, np.nan)
         result = _rsum(decum, gl, 4, 4)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
@@ -6905,25 +6863,6 @@ class TotalOperatingCostPerShareFactor(FactorBase):
             series = series.tail(count)
 
         return series
-
-    def compute_batch(
-        self,
-        symbols: list[str],
-        end_date: str | None = None,
-        serial: bool = False,
-        start_date: str | None = None,
-        _ctx: object | None = None,
-        **kwargs,
-    ) -> pd.DataFrame:
-        result = {}
-        for symbol in symbols:
-            series = self.compute(symbol, end_date=end_date, serial=serial, **kwargs)
-            if not series.empty:
-                result[symbol] = series
-        if not result:
-            return pd.DataFrame()
-        return pd.DataFrame(result)
-
 
 @FactorRegistry.register("total_operating_revenue_ttm", aliases=["营业总收入TTM"])
 class TotalOperatingRevenueTTMFactor(FactorBase):

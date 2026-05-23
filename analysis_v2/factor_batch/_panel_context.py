@@ -148,6 +148,10 @@ class PanelContext:
 
     # ── 非 OHLCV 数据加载 ──
 
+    @property
+    def report_months(self):
+        return getattr(self, "_report_months", np.full(len(self.daily), np.nan))
+
     def _load_financial(self, symbols, start_dt, end_dt, data_source):
         if self.daily.empty:
             self._fin_cache = {}
@@ -283,11 +287,15 @@ class PanelContext:
     def turnover_rate(self) -> np.ndarray:
         if self._turnover_rate is None:
             col = next((c for c in ["turnover_rate", "turn"] if c in self.daily), None)
-            self._turnover_rate = (
-                self.daily[col].to_numpy(dtype=float)
-                if col
-                else np.zeros(len(self.daily))
-            )
+            if col:
+                self._turnover_rate = self.daily[col].to_numpy(dtype=float)
+            elif hasattr(self, "_val_cache") and "turnover_rate" in self._val_cache:
+                self._turnover_rate = self._val_cache["turnover_rate"]
+            else:
+                logger.warning(
+                    "turnover_rate not found in daily or valuation data, filling with NaN"
+                )
+                self._turnover_rate = np.full(len(self.daily), np.nan)
         return self._turnover_rate
 
     # ── 缓存中间量 ──
@@ -767,6 +775,18 @@ class PanelContext:
 
         return qoq_ndarray(val, self.gl, self._report_months)
 
+    def fin_avgq(self, name: str, window: int = 4) -> np.ndarray:
+        """滚动 N 期均值（用于资产负债表项，不做 decumulate）。"""
+        val = self.fin(name)
+        if val is None or len(val) == 0 or np.all(np.isnan(val)):
+            return val
+        from ._group_rolling import group_rolling_sum_n  # noqa: PLC0415
+
+        ng = int(self.gl.max()) + 1 if len(self.gl) > 0 else 0
+        return group_rolling_sum_n(val, self.gl, ng, window, window).to_numpy(
+            dtype=float
+        ) / window
+
     def fin_lag(self, name: str, n: int = 1) -> np.ndarray:
         return self._lazy(
             f"fin_lag{n}_{name}",
@@ -805,8 +825,9 @@ class PanelContext:
         return np.full(len(self.daily), False, dtype=bool)
 
     def analyst(self, name: str) -> np.ndarray:
-        if name in self._analyst_cache:
-            return self._analyst_cache[name]
+        key = f"analyst_{name}"
+        if key in self._analyst_cache:
+            return self._analyst_cache[key]
         return np.full(len(self.daily), np.nan, dtype=float)
 
 

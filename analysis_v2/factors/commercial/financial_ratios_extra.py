@@ -691,8 +691,7 @@ class InventoryTurnoverRateFactor(FactorBase):
         inv = ctx.fin("inventory")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        report_months = ctx._report_months
-        decum_cost = _decumulate_quarterly(cost, gl, ng, report_months, np.nan)
+        decum_cost = _decumulate_quarterly(cost, gl, ng, ctx.report_months, np.nan)
         inv_arr = inv if isinstance(inv, np.ndarray) else np.array(inv)
         inv_lag1 = group_shift_n(inv_arr, gl, ng, 1).to_numpy(dtype=float)
         avg_inv = (inv_arr + inv_lag1) / 2
@@ -776,8 +775,7 @@ class AssetTurnoverTTMFactor(FactorBase):
         ta = ctx.fin("total_assets")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        report_months = ctx._report_months
-        decum_rev = _decumulate_quarterly(revenue, gl, ng, report_months, np.nan)
+        decum_rev = _decumulate_quarterly(revenue, gl, ng, ctx.report_months, np.nan)
         ta_arr = ta if isinstance(ta, np.ndarray) else np.array(ta)
         ta_lag1 = group_shift_n(ta_arr, gl, ng, 1).to_numpy(dtype=float)
         avg_ta = (ta_arr + ta_lag1) / 2

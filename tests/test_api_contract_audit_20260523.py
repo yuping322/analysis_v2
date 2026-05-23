@@ -120,7 +120,7 @@ class TestFactorReturnTypes:
         try:
             FactorRegistry.register("test_audit_factor")(TestFactor)
             # Clean up
-            FactorRegistry._registry.pop("test_audit_factor", None)
+            FactorRegistry._FactorRegistry__factors.pop("test_audit_factor", None)
         except Exception as e:
             pytest.fail(f"FactorRegistry.register failed: {e}")
 

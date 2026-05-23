@@ -208,6 +208,9 @@ class SessionDataSource:
         self._batch_lock = threading.Lock()
         self._daily_partition_scan_failed = False
         self._warned_no_symbol: set[str] = set()
+        self._daily_exhausted: dict[
+            str, pd.Timestamp
+        ] = {}  # symbol -> earliest loaded date known
 
         # 构建表元信息映射，供 batch 加载用
         self._table_info: dict[str, dict] = {}
@@ -250,6 +253,7 @@ class SessionDataSource:
         self._macro_cache.clear()
         self._industry.clear()
         self._ttm_cache.clear()
+        self._daily_exhausted.clear()
         _clear_fin_cache()
 
     def _preload_index_daily(self, lookback_start, end_date):
@@ -837,22 +841,85 @@ class SessionDataSource:
 
     # ── Lazy-load helpers: cache miss → DuckDB batch load once ──────────
 
-    def _reload_daily_for_symbol(self, symbol, lookback_months=60):
+    @staticmethod
+    def _all_variant_keys(sym_str: str) -> list[str]:
+        """生成 symbol 的所有可能 variant key，用于清除缓存。"""
+        keys = [sym_str]
+        if "." in sym_str:
+            bare = sym_str.rsplit(".", 1)[0]
+            keys.append(bare)
+            for prefix in ("sz", "sh", "SZ", "SH"):
+                keys.append(f"{prefix}{bare}")
+        if sym_str.isdigit() and len(sym_str) == 6:
+            for suffix in (".sz", ".sh", ".SZ", ".SH"):
+                keys.append(f"{sym_str}{suffix}")
+        return keys
+
+    def _pop_daily_variants(self, sym_str: str):
+        """从 _daily 移除 symbol 的所有 variant keys."""
+        for k in self._all_variant_keys(sym_str):
+            self._daily.pop(k, None)
+
+    def _reload_daily_for_symbol(
+        self, symbol, lookback_months=60, end_date=None, count=None
+    ):
         """Lazy-load stock_daily via DuckDB, populate _daily.
 
         On first miss, loads ALL symbols not yet in _daily in a single
         batch query (matching the strategy used by _batch_load_table_on_miss).
+
+        Args:
+            symbol: 股票代码
+            lookback_months: 回溯月数
+            end_date: 目标日期（用于计算 lookback_start）。
+                      当请求的历史日期早于 self._end_date - lookback_months
+                      时，传此参数确保数据被正确加载。默认使用 self._end_date。
+            count: 请求的最小行数。设置后同时批量弹出所有数据行数不足的 symbol。
         """
         sym_str = str(symbol).lower()
 
+        ref_date = end_date if end_date is not None else self._end_date
         lookback_start = (
-            pd.Timestamp(self._end_date) - pd.DateOffset(months=lookback_months)
+            pd.Timestamp(ref_date) - pd.DateOffset(months=lookback_months)
         ).strftime("%Y-%m-%d")
 
         with self._batch_lock:
             cached = self._find_daily_in_cache(sym_str, "qfq")
             if cached is not None and not cached.empty:
-                return
+                if end_date is not None:
+                    needed_start = pd.Timestamp(ref_date) - pd.DateOffset(
+                        months=lookback_months
+                    )
+                    if cached.index.min() > needed_start:
+                        best = self._daily_exhausted.get(sym_str)
+                        if best is not None and cached.index.min() >= best:
+                            # Already tried and data doesn't go further back.
+                            return
+                        # Cached data doesn't go back far enough for this request.
+                        # Remove ALL variant keys so the batch reload picks it up.
+                        self._pop_daily_variants(sym_str)
+                        # Double-check: another thread may have loaded data while we held the lock
+                        recheck = self._find_daily_in_cache(sym_str, "qfq")
+                        if recheck is not None and not recheck.empty:
+                            if recheck.index.min() <= needed_start:
+                                return
+                    else:
+                        return
+                else:
+                    return
+
+            # ── Batch pop: all symbols with insufficient row count ──
+            if count is not None and end_date is not None:
+                ref_ts = pd.Timestamp(end_date)
+                for s in self._symbols:
+                    s_low = str(s).lower()
+                    if s_low == sym_str:
+                        continue
+                    s_cached = self._find_daily_in_cache(s_low, "qfq")
+                    if s_cached is not None and not s_cached.empty:
+                        s_df = s_cached[s_cached.index <= ref_ts]
+                        if len(s_df) < count:
+                            self._pop_daily_variants(s_low)
 
             uncached = [s for s in self._symbols if s not in self._daily]
             if not uncached:
@@ -894,6 +961,58 @@ class SessionDataSource:
                         self._daily[sym_key][str(adj_type).lower()] = sub_df
                     if not self._daily[sym_key]:
                         self._daily[sym_key]["qfq"] = pd.DataFrame()
+
+            # Record the earliest known data date for this symbol so
+            # subsequent calls with different end_dates won't trigger futile reloads.
+            if end_date is not None:
+                reloaded = self._find_daily_in_cache(sym_str, "qfq")
+                if reloaded is not None and not reloaded.empty:
+                    earliest = reloaded.index.min()
+                    old = self._daily_exhausted.get(sym_str)
+                    if old is None or earliest < old:
+                        self._daily_exhausted[sym_str] = earliest
+
+    def _precheck_batch_reload(
+        self,
+        symbols: list[str],
+        end_date: str,
+        count: int,
+        adjust: str = "qfq",
+    ):
+        """批量预检：找出数据不足的 symbol，集中 pop 后一次 batch reload。
+
+        替代在 get_stock_daily(list) 循环中逐一触发单个 symbol reload
+        导致的多次 DuckDB 查询。本方法将所有不足 symbol 一次性 pop，
+        然后利用 _reload_daily_for_symbol 的批处理能力统一加载。
+        """
+        if not symbols or end_date is None or count is None:
+            return
+        effective_end = pd.Timestamp(end_date)
+        adj_key = str(adjust).lower()
+
+        need_reload = []
+        for s in symbols:
+            sym_str = str(s).lower()
+            cached = self._find_daily_in_cache(sym_str, adj_key)
+            if cached is not None and not cached.empty:
+                df = cached[cached.index <= effective_end]
+                if len(df) >= count:
+                    continue
+            need_reload.append(sym_str)
+
+        if not need_reload:
+            return
+
+        # Pop all variant keys for all insufficient symbols
+        for sym_str in need_reload:
+            self._pop_daily_variants(sym_str)
+
+        # Trigger one batch reload — _reload_daily_for_symbol loads ALL uncached
+        self._reload_daily_for_symbol(
+            need_reload[0],
+            lookback_months=60,
+            end_date=end_date,
+        )
 
     def _reload_valuation_for_symbol(self, symbol):
         """Lazy-load stock_valuation via DuckDB, populate _valuation.
@@ -1031,7 +1150,9 @@ class SessionDataSource:
             df = df[df.index <= effective_end]
             if count is not None:
                 if len(df) < count:
-                    self._reload_daily_for_symbol(symbol, lookback_months=60)
+                    self._reload_daily_for_symbol(
+                        symbol, lookback_months=60, end_date=effective_end, count=count
+                    )
                     reloaded = self._find_daily_in_cache(sym_str, adj_key)
                     if reloaded is not None and not reloaded.empty:
                         reloaded = reloaded[reloaded.index <= effective_end]
@@ -1075,14 +1196,13 @@ class SessionDataSource:
                 mask = (cached.index >= pd.Timestamp(start_date)) & (
                     cached.index <= pd.Timestamp(end_date)
                 )
-                df = cached[mask]
+                return cached.loc[mask].copy()
             elif end_date:
-                df = cached[cached.index <= pd.Timestamp(end_date)]
+                return cached.loc[cached.index <= pd.Timestamp(end_date)].copy()
             elif start_date:
-                df = cached[cached.index >= pd.Timestamp(start_date)]
+                return cached.loc[cached.index >= pd.Timestamp(start_date)].copy()
             else:
-                df = cached
-            return df
+                return cached.copy()
         self._reload_valuation_for_symbol(symbol)
         reloaded = self._valuation.get(sym_str)
         if reloaded is not None and not reloaded.empty:
@@ -1090,12 +1210,12 @@ class SessionDataSource:
                 mask = (reloaded.index >= pd.Timestamp(start_date)) & (
                     reloaded.index <= pd.Timestamp(end_date)
                 )
-                return reloaded[mask]
+                return reloaded.loc[mask].copy()
             elif end_date:
-                return reloaded[reloaded.index <= pd.Timestamp(end_date)]
+                return reloaded.loc[reloaded.index <= pd.Timestamp(end_date)].copy()
             elif start_date:
-                return reloaded[reloaded.index >= pd.Timestamp(start_date)]
-            return reloaded
+                return reloaded.loc[reloaded.index >= pd.Timestamp(start_date)].copy()
+            return reloaded.copy()
         return pd.DataFrame()
 
     def _ensure_datetime_index(self, df: pd.DataFrame) -> pd.DataFrame:
@@ -1381,9 +1501,7 @@ class SessionDataSource:
             self._misc_cache[key] = df
         return df
 
-    def get_restricted_release(
-        self, symbol=None, start_date=None, end_date=None
-    ):
+    def get_restricted_release(self, symbol=None, start_date=None, end_date=None):
         if symbol is not None:
             return self._get_from_raw_cache(
                 "restricted_release", symbol, start_date, end_date
@@ -1391,9 +1509,7 @@ class SessionDataSource:
         df = self._rebuild_full_table("restricted_release", "get_restricted_release")
         return _slice_by_date(df, start_date, end_date) if df is not None else df
 
-    def get_news_sentiment_daily(
-        self, symbol=None, start_date=None, end_date=None
-    ):
+    def get_news_sentiment_daily(self, symbol=None, start_date=None, end_date=None):
         if symbol is not None:
             return self._get_from_raw_cache(
                 "news_sentiment_daily", symbol, start_date, end_date
@@ -1404,14 +1520,10 @@ class SessionDataSource:
         return _slice_by_date(df, start_date, end_date) if df is not None else df
 
     def get_shareholder_data(self, symbol, start_date=None, end_date=None):
-        return self._get_from_raw_cache(
-            "shareholder", symbol, start_date, end_date
-        )
+        return self._get_from_raw_cache("shareholder", symbol, start_date, end_date)
 
     def get_equity_pledge(self, symbol, start_date=None, end_date=None):
-        return self._get_from_raw_cache(
-            "equity_pledge", symbol, start_date, end_date
-        )
+        return self._get_from_raw_cache("equity_pledge", symbol, start_date, end_date)
 
     def get_performance_forecast(self, symbol, start_date=None, end_date=None):
         return self._get_from_raw_cache(
@@ -1419,14 +1531,10 @@ class SessionDataSource:
         )
 
     def get_repurchase_data(self, symbol, start_date=None, end_date=None):
-        return self._get_from_raw_cache(
-            "repurchase", symbol, start_date, end_date
-        )
+        return self._get_from_raw_cache("repurchase", symbol, start_date, end_date)
 
     def get_audit_opinion(self, symbol, start_date=None, end_date=None):
-        return self._get_from_raw_cache(
-            "audit_opinion", symbol, start_date, end_date
-        )
+        return self._get_from_raw_cache("audit_opinion", symbol, start_date, end_date)
 
     def get_dividend(self, symbol):
         return self._get_from_raw_cache("dividend", symbol)
@@ -1469,6 +1577,14 @@ class SessionDataSource:
         if count is not None:
             cal = cal[-count:]
         return cal
+
+    def get_cached_symbols(self) -> list[str]:
+        """返回当前缓存中有行情数据（非空）的所有 symbol 列表。"""
+        return [
+            sym
+            for sym, cache_dict in self._daily.items()
+            if any(not df.empty for df in cache_dict.values())
+        ]
 
     # ── 其余方法透传 ──────────────────────────────────────────────────
 

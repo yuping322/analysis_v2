@@ -63,6 +63,7 @@ def classify_factors(
 # ── 默认值 ──
 DEFAULT_LOOKBACK_DAYS = LOOKBACK_DAYS
 DEFAULT_WORKERS = 4
+DEFAULT_FACTOR_WORKERS = 8
 DEFAULT_ADJUST = "qfq"
 VOLUME_SCALE_FACTOR = 100
 
@@ -81,7 +82,6 @@ DEFAULT_EXCLUDE_CATEGORIES: tuple[str, ...] = (
 DEFAULT_FACTORS: list[str] | None = None
 
 # 计算行为
-DEFAULT_FORCE: bool = False
 DEFAULT_MODE: str = "full"
 DEFAULT_RETRIES: int = 0
 DEFAULT_CHUNK_DAYS: int = 100

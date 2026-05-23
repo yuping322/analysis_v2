@@ -539,6 +539,7 @@ class TurnoverRatioFactor(FactorBase):
             start_date,
             self.data_source,
             self.min_history,
+            include_valuation=True,
             **kwargs,
         )
         result = ctx.turnover_rate

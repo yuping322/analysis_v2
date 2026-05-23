@@ -9,22 +9,101 @@ and returns ``dict[str, np.ndarray]`` where each array has ``len(daily_ref)`` ro
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 import pandas as pd
 
 from analysis_v2.data._error import API_EXCEPTIONS
-from analysis_v2.data.session_cache import SessionDataSource
 
-from .data_cube import (
-    FinancialTable,
-    IndustryLevel,
-    ReportPeriod,
-    _financial_frame_with_pub,
-    _merge_financial_tables,
-    _standardize_daily_frame,
-)
+FinancialTable = Literal["income", "balance", "cashflow"]
+ReportPeriod = Literal["quarterly", "annual", "ttm"]
+IndustryLevel = Literal["sw_l1", "sw_l2", "sw_l3", "zhongxin_l1"]
+
+
+def _standardize_daily_frame(df: pd.DataFrame | None) -> pd.DataFrame | None:
+    if df is None or getattr(df, "empty", True):
+        return None
+    if isinstance(df.index, pd.DatetimeIndex):
+        out = df.drop(columns=["date"], errors="ignore")
+        idx_name = out.index.name
+        if idx_name and idx_name in out.columns:
+            out = out.drop(columns=[idx_name])
+        out = out.reset_index()
+        if len(out.columns) > 0 and out.columns[0] != "date":
+            out = out.rename(columns={out.columns[0]: "date"})
+    elif "date" in df.columns:
+        out = df.copy()
+    elif "trade_date" in df.columns:
+        out = df.rename(columns={"trade_date": "date"}).copy()
+    elif "monthend" in df.columns:
+        out = df.rename(columns={"monthend": "date"}).copy()
+    else:
+        return None
+    out["date"] = pd.to_datetime(out["date"], errors="coerce")
+    return out.sort_values("date")
+
+
+def _financial_frame_with_pub(df: pd.DataFrame | None) -> pd.DataFrame | None:
+    if df is None or getattr(df, "empty", True):
+        return None
+    if "pub_date" in df.columns:
+        out = df.copy()
+        out["pub_date"] = pd.to_datetime(out["pub_date"], errors="coerce")
+        return out
+    idx_name = df.index.name
+    if idx_name is not None and idx_name in df.columns:
+        df = df.rename_axis(index="_idx_renamed")
+    work = df.reset_index(drop=False)
+    if "report_date" in work.columns:
+        dt = pd.to_datetime(work["report_date"], errors="coerce")
+    elif "date" in work.columns:
+        dt = pd.to_datetime(work["date"], errors="coerce")
+    elif "pub_date" in work.columns:
+        dt = pd.to_datetime(work["pub_date"], errors="coerce")
+    else:
+        cand = work.iloc[:, 0]
+        dt = pd.to_datetime(cand, errors="coerce")
+    bad = getattr(dt, "isna", lambda: ())()
+    try:
+        n_bad = int(bad.sum())  # type: ignore[union-attr]
+    except TypeError:
+        n_bad = int(pd.Series(dt).isna().sum())
+    if n_bad == len(dt):
+        return None
+    out = work.copy()
+    out["pub_date"] = dt
+    return out
+
+
+def _merge_financial_tables(
+    sym_data: dict[FinancialTable, pd.DataFrame],
+    fields: set[str] | None,
+) -> pd.DataFrame | None:
+    prefix_map: dict[FinancialTable, str] = {
+        "income": "income_",
+        "balance": "",
+        "cashflow": "cf_",
+    }
+    all_parts: dict[str, pd.Series] = {}
+    for table_name, df in sym_data.items():
+        framed = _financial_frame_with_pub(df)
+        if framed is None or framed.empty:
+            continue
+        prefix = prefix_map.get(table_name, f"{table_name}_")
+        idx = pd.to_datetime(framed["pub_date"], errors="coerce")
+        for col in framed.columns:
+            if col == "pub_date":
+                continue
+            prefixed = prefix + col
+            if fields is not None and col not in fields and prefixed not in fields:
+                continue
+            key = prefixed
+            all_parts[key] = pd.Series(framed[col].values, index=idx)
+    if not all_parts:
+        return None
+    return pd.DataFrame(all_parts).sort_index()
+
 
 if TYPE_CHECKING:
     from analysis_v2.data.abstract_data_source import AbstractDataSource
@@ -36,6 +115,21 @@ def _date_str(dt: pd.Timestamp | None) -> str | None:
     if dt is None:
         return None
     return str(dt.date())
+
+
+def _align_to_ref(
+    df: pd.DataFrame,
+    sym: str,
+    daily_ref: pd.DataFrame,
+    ref_idx: pd.MultiIndex,
+) -> tuple[pd.DataFrame, pd.MultiIndex]:
+    """Align a date-indexed DataFrame to the daily_ref grid for one symbol."""
+    sym_mask = daily_ref["symbol"] == sym
+    sym_dates = pd.DatetimeIndex(daily_ref.loc[sym_mask, "date"].values)
+    sym_ref_idx = ref_idx[sym_mask.values]
+    union_idx = df.index.union(sym_dates).sort_values()
+    aligned = df.reindex(union_idx).ffill().reindex(sym_dates)
+    return aligned, sym_ref_idx
 
 
 def _broadcast_to_ref(
@@ -89,65 +183,9 @@ def load_financial_columns(
     if daily_ref.empty:
         return {}
 
-    if isinstance(data_source, SessionDataSource):
-        _raw = data_source._raw_cache
-        _ttm = data_source._ttm_cache
-        _table_names = {
-            "income": "financial_income",
-            "balance": "financial_balance",
-            "cashflow": "financial_cashflow",
-        }
-        _flow_cols = {
-            "revenue",
-            "net_profit",
-            "operating_profit",
-            "gross_profit",
-            "operating_revenue",
-            "total_profit",
-            "net_profit_parent",
-            "operating_cost",
-            "sell_expense",
-            "admin_expense",
-            "finance_expense",
-            "cash_from_sale",
-            "cash_from_operate",
-            "invest_loss",
-            "financing_cash",
-        }
-
-        income_map: dict[str, pd.DataFrame] = {}
-        balance_map: dict[str, pd.DataFrame] = {}
-        cash_map: dict[str, pd.DataFrame] = {}
-
-        for sym in symbols:
-            sym_key = str(sym).lower()
-            for target_map, table_name in (
-                (income_map, "income"),
-                (balance_map, "balance"),
-                (cash_map, "cashflow"),
-            ):
-                raw_table = _table_names[table_name]
-                cached = _raw.get(raw_table, {}).get(sym_key)
-                if cached is None or cached.empty:
-                    continue
-                if period == "ttm":
-                    cache_key = f"{table_name}_{sym_key}"
-                    ttm_cached = _ttm.get(cache_key)
-                    if ttm_cached is not None:
-                        target_map[sym] = ttm_cached
-                    else:
-                        df = cached.copy()
-                        for col in df.columns:
-                            if col in _flow_cols:
-                                df[col] = df[col].rolling(4, min_periods=4).sum()
-                        _ttm[cache_key] = df
-                        target_map[sym] = df
-                else:
-                    target_map[sym] = cached
-    else:
-        income_map = data_source.get_financial_batch(symbols, "income", period=period)
-        balance_map = data_source.get_financial_batch(symbols, "balance", period=period)
-        cash_map = data_source.get_financial_batch(symbols, "cashflow", period=period)
+    income_map = data_source.get_financial_batch(symbols, "income", period=period)
+    balance_map = data_source.get_financial_batch(symbols, "balance", period=period)
+    cash_map = data_source.get_financial_batch(symbols, "cashflow", period=period)
 
     traders: dict[FinancialTable, Any] | None = None
     if normalize_tables:
@@ -209,12 +247,7 @@ def load_financial_columns(
         if combined.empty:
             continue
 
-        sym_mask = daily_ref["symbol"] == sym
-        sym_dates = pd.DatetimeIndex(daily_ref.loc[sym_mask, "date"].values)
-        sym_ref_idx = ref_idx[sym_mask.values]
-
-        union_idx = combined.index.union(sym_dates).sort_values()
-        aligned = combined.reindex(union_idx).ffill().reindex(sym_dates)
+        aligned, sym_ref_idx = _align_to_ref(combined, sym, daily_ref, ref_idx)
 
         for col in aligned.columns:
             if col not in all_series:
@@ -224,9 +257,8 @@ def load_financial_columns(
             )
 
         if rm_series is not None:
-            rm_union = rm_series.index.union(sym_dates).sort_values()
-            aligned_rm = rm_series.reindex(rm_union).ffill().reindex(sym_dates)
-            all_rm.append(pd.Series(aligned_rm.values, index=sym_ref_idx))
+            rm_aligned, _ = _align_to_ref(rm_series.to_frame(), sym, daily_ref, ref_idx)
+            all_rm.append(pd.Series(rm_aligned.iloc[:, 0].values, index=sym_ref_idx))
 
     result: dict[str, np.ndarray] = {}
     for col, series_list in all_series.items():
@@ -278,12 +310,7 @@ def load_valuation_columns(
         else:
             continue
 
-        sym_mask = daily_ref["symbol"] == sym
-        sym_dates = pd.DatetimeIndex(daily_ref.loc[sym_mask, "date"].values)
-        sym_ref_idx = ref_idx[sym_mask.values]
-
-        union_idx = df.index.union(sym_dates).sort_values()
-        aligned = df.reindex(union_idx).ffill().reindex(sym_dates)
+        aligned, sym_ref_idx = _align_to_ref(df, sym, daily_ref, ref_idx)
 
         if fields is not None:
             keep = [c for c in aligned.columns if c in fields]
@@ -326,34 +353,11 @@ def load_broadcast_columns(
 
     if include_macro:
         try:
-            if isinstance(data_source, SessionDataSource):
-                _macro_methods = {
-                    "cpi": "get_cpi_data",
-                    "ppi": "get_ppi_data",
-                    "m2": "get_m2_supply",
-                    "shibor": "get_shibor_rate",
-                }
-                frames: list[pd.DataFrame] = []
-                for ind in ["cpi", "ppi", "m2", "shibor"]:
-                    method = _macro_methods.get(ind)
-                    if method:
-                        df = getattr(data_source, method)(
-                            start_date=start_str, end_date=end_str
-                        )
-                        if df is not None and not getattr(df, "empty", True):
-                            df = df.rename(columns={"value": ind})
-                            if ind in df.columns:
-                                frames.append(df[[ind]])
-                if frames:
-                    macro = pd.concat(frames, axis=1, join="outer").sort_index()
-                else:
-                    macro = pd.DataFrame()
-            else:
-                macro = data_source.get_macro_series(
-                    ["cpi", "ppi", "m2", "shibor"],
-                    start_date=start_str,
-                    end_date=end_str,
-                )
+            macro = data_source.get_macro_series(
+                ["cpi", "ppi", "m2", "shibor"],
+                start_date=start_str,
+                end_date=end_str,
+            )
         except API_EXCEPTIONS:
             macro = None
         if macro is not None and not getattr(macro, "empty", True):
@@ -621,17 +625,8 @@ def load_analyst_columns(
         if std is None or std.empty:
             continue
 
-        sym_mask = daily_ref["symbol"] == sym
-        sym_dates = pd.DatetimeIndex(daily_ref.loc[sym_mask, "date"].values)
-        sym_ref_idx = ref_idx[sym_mask.values]
-
-        aligned = std.set_index("date")
-        aligned = (
-            aligned.reindex(
-                aligned.index.union(sym_dates),
-            )
-            .ffill()
-            .reindex(sym_dates)
+        aligned, sym_ref_idx = _align_to_ref(
+            std.set_index("date"), sym, daily_ref, ref_idx
         )
 
         for col in aligned.columns:

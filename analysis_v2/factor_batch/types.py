@@ -12,7 +12,7 @@ from .config import (
     DEFAULT_CHUNK_DAYS,
     DEFAULT_EXCLUDE_CATEGORIES,
     DEFAULT_FACTOR_BATCH_SIZE,
-    DEFAULT_FORCE,
+    DEFAULT_FACTOR_WORKERS,
     DEFAULT_ISOLATE,
     DEFAULT_LOOKBACK_DAYS,
     DEFAULT_MODE,
@@ -38,7 +38,6 @@ class BatchConfig:
     adjust: str = DEFAULT_ADJUST  # 复权类型
     lookback_days: int = DEFAULT_LOOKBACK_DAYS  # 回溯交易日数
     workers: int = DEFAULT_WORKERS  # Path B 并发度
-    force: bool = DEFAULT_FORCE  # 覆盖已有
     mode: str = DEFAULT_MODE  # "full" | "incremental"
     postprocess: dict | None = None  # {"winsorize": True, "neutralize": True, ...}
     retries: int = DEFAULT_RETRIES  # 每日失败重试
@@ -49,6 +48,7 @@ class BatchConfig:
     ohlcv_source: Literal["auto", "parquet", "session"] = "auto"
     skip_batch: bool = False  # True: 跳过 Phase1 向量化（仅路径 B）
     factor_batch_size: int = DEFAULT_FACTOR_BATCH_SIZE  # 因子分批；≤0 不分批
+    factor_workers: int = DEFAULT_FACTOR_WORKERS  # 因子间并行度（compute_factors_batch 的 max_workers）
     normalize_method: Literal["none", "zscore", "rank"] = "none"  # 横截面归一化方法
 
 

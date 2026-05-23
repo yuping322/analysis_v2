@@ -17,8 +17,6 @@ from typing import Any
 
 import pandas as pd
 
-from analysis_v2.data._error import API_EXCEPTIONS
-
 from ..core.config import DEFAULT_COUNT
 from .expression.evaluator import build_context, evaluate_expression
 
@@ -143,7 +141,7 @@ class FactorBase(ABC):
             try:
                 DataSourceContext.set_data_source(_main_ds)
                 return sym, self.compute(sym, end_date=end_date, **kwargs), None
-            except API_EXCEPTIONS as e:
+            except Exception as e:
                 with error_lock:
                     errors.append({"symbol": sym, "error": str(e)})
                 return sym, pd.Series(dtype=float), e
@@ -151,14 +149,24 @@ class FactorBase(ABC):
         if not serial and len(symbols) > 8:
             ds = self.data_source
             if ds is not None:
-                try:
-                    ds.get_stock_daily(
-                        symbols,
-                        end_date=end_date,
-                        count=kwargs.get("count"),
-                    )
-                except (TypeError, ValueError):
-                    pass
+                from ..data.session_cache import SessionDataSource
+
+                _cnt = kwargs.get("count")
+                if (
+                    _cnt is not None
+                    and end_date is not None
+                    and isinstance(ds, SessionDataSource)
+                ):
+                    ds._precheck_batch_reload(symbols, end_date, _cnt)
+                else:
+                    try:
+                        ds.get_stock_daily(
+                            symbols,
+                            end_date=end_date,
+                            count=_cnt,
+                        )
+                    except (TypeError, ValueError):
+                        pass
 
         # 数据量预检：min_data_count > 0 时快速检查缓存，跳过数据不足的 symbol
         min_count = self.min_data_count
@@ -313,6 +321,8 @@ class FactorBase(ABC):
         if is_multi_col:
             frames = []
             for col_name, symbol_dict in results.items():
+                if not isinstance(symbol_dict, dict):
+                    continue
                 df = pd.DataFrame(symbol_dict)
                 dups = df.index.duplicated(keep="last")
                 if dups.any():
@@ -327,6 +337,7 @@ class FactorBase(ABC):
                 frames.append(df)
             result = pd.concat(frames, axis=1)
             return _filter_by_start(result)
+        # keep="last": 容忍上游少量重复日期，保留最新值
         if not results:
             return pd.DataFrame()
 
@@ -352,6 +363,7 @@ class FactorBase(ABC):
 
         concatenated = pd.concat(series_list, axis=1, sort=False)
         dups = concatenated.index.duplicated(keep="last")
+        # keep="last": 容忍上游少量重复日期，保留最新值
         if dups.any():
             logger.warning(
                 "Factor '%s': dropping %d duplicate index entries from concatenated result",
@@ -544,9 +556,7 @@ class CrossSectionalFactor(FactorBase):
         daily: pd.DataFrame = kwargs.get("_daily_df")
         if daily is not None:
             df_columns = {
-                c: daily[c].values
-                for c in daily.columns
-                if c not in ("date", "symbol")
+                c: daily[c].values for c in daily.columns if c not in ("date", "symbol")
             }
             date_symbols = list(daily["symbol"].values)
         else:
@@ -763,6 +773,22 @@ class FactorRegistry:
                 f"Expression syntax error for factor '{name}': {expression}\n{e}"
             )
 
+        with cls._lock:
+            if name in cls.__factors:
+                existing = cls.__factors[name]
+                if not isinstance(existing, ExpressionFactor):
+                    logger.debug(
+                        "Class-based factor '%s' already registered, skipping expression overwrite",
+                        name,
+                    )
+                    if aliases:
+                        for alias in aliases:
+                            cls._register_alias_locked(alias.lower(), name)
+                    return cls.__factors[name]
+                logger.debug(
+                    "Expression factor '%s' already registered, overwriting", name
+                )
+
         factor = ExpressionFactor(
             name=name,
             expression=expression,
@@ -772,10 +798,6 @@ class FactorRegistry:
         )
 
         with cls._lock:
-            if name in cls.__factors:
-                logger.debug(
-                    "Expression factor '%s' already registered, overwriting", name
-                )
             cls.__factors[name] = factor
             if name.lower() != name:
                 cls._register_alias_locked(name.lower(), name)
@@ -897,7 +919,12 @@ class FactorRegistry:
         )
         if not isinstance(raw, dict):
             return PanelContext(
-                pd.DataFrame(),
+                pd.DataFrame(
+                    {
+                        "date": pd.Series(dtype="datetime64[ns]"),
+                        "symbol": pd.Series(dtype=str),
+                    }
+                ),
                 count=count,
                 start_date=start_date,
                 include_financial=include_financial,
@@ -919,7 +946,12 @@ class FactorRegistry:
 
         if not parts:
             return PanelContext(
-                pd.DataFrame(),
+                pd.DataFrame(
+                    {
+                        "date": pd.Series(dtype="datetime64[ns]"),
+                        "symbol": pd.Series(dtype=str),
+                    }
+                ),
                 count=count,
                 start_date=start_date,
                 include_financial=include_financial,
@@ -985,6 +1017,7 @@ class FactorRegistry:
         from ..data.abstract_data_source import DataSourceContext
 
         _main_ds = DataSourceContext.get_data_source()
+        factor_workers = kwargs.pop("factor_workers", None)
 
         # 注册共享 PanelContext builder（延迟构建，首个因子触发时才加载数据）
         max_min_history = 0
@@ -1004,9 +1037,9 @@ class FactorRegistry:
         # Determine which non-OHLCV data types are needed based on factor categories
         category_data_map = {
             "financial": {"financial", "valuation"},
-            "style_quality": {"financial", "valuation"},
-            "style_value": {"valuation"},
-            "style_growth": {"financial", "valuation"},
+            "quality": {"financial", "valuation"},
+            "valuation": {"valuation"},
+            "growth": {"financial", "valuation"},
             "guosheng": {"financial", "valuation"},
             "barra": {"financial", "valuation", "broadcast"},
             "macro": {"broadcast"},
@@ -1131,7 +1164,10 @@ class FactorRegistry:
                 from concurrent.futures import wait as fut_wait
 
                 _factor_timeout = 300
-                nw = min(n, 2, os.cpu_count() or 8)
+                if factor_workers is not None and factor_workers > 0:
+                    nw = min(n, factor_workers)
+                else:
+                    nw = min(n, max(2, os.cpu_count() or 8))
                 with ThreadPoolExecutor(max_workers=nw) as ex:
                     for i, name in enumerate(names, 1):
                         logger.info("  queuing factor [%d/%d] '%s' ...", i, n, name)
@@ -1165,11 +1201,10 @@ class FactorRegistry:
                             slow_threshold,
                         )
 
-                top_n = min(10, len(_timings))
-                top_detail = ", ".join(
-                    f"#{i} {n}={t:.1f}s" for i, (n, t) in enumerate(_timings[:top_n], 1)
-                )
-                logger.info("  top %d slowest: %s", top_n, top_detail)
+                slow_ones = [(n, t) for n, t in _timings if t >= 1.0]
+                if slow_ones:
+                    detail = ", ".join(f"{n}={t:.1f}s" for n, t in slow_ones)
+                    logger.info("  slow factors (>=1s): %s", detail)
 
             if collect_errors:
                 return {"results": results, "errors": errors}

@@ -15,6 +15,7 @@ RETRYABLE_EXCEPTIONS = (
 )
 
 API_EXCEPTIONS = (
+    ArithmeticError,  # ZeroDivisionError, FloatingPointError, OverflowError
     ValueError,
     KeyError,
     TypeError,

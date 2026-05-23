@@ -191,7 +191,7 @@ def lag_ndarray(
 ) -> np.ndarray:
     """Lag N periods of decumulated values.
 
-    n=1: most recent single-quarter value
+    n=1: 1 quarter ago
     n=4: 4 quarters ago
     """
     if values is None or len(values) == 0 or np.all(np.isnan(values)):
@@ -200,4 +200,4 @@ def lag_ndarray(
 
     ng = int(gl.max()) + 1 if len(gl) > 0 else 0
     decum = _decumulate_quarterly(values, gl, ng, report_months, fill_na)
-    return group_shift_n(decum, gl, ng, n - 1).to_numpy(dtype=float)
+    return group_shift_n(decum, gl, ng, n).to_numpy(dtype=float)

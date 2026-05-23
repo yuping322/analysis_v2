@@ -1,19 +1,10 @@
-"""刁钻角度边界测试 - 因子计算的极值边界情况
+"""
+边缘测试用例 - 2026-05-23
 
-测试目标：
-1. 因子计算在空数据/极小数据场景的处理
-2. 数值溢出场景（连续涨跌停后的因子计算）
-3. 除零场景的处理
-
-角度选择：
-- 极小数据集是量化系统的常见边界情况，容易触发未处理的 edge case
-- 连续涨跌停会产生极端数值，测试数值稳定性
-- 除零是数学运算的经典边界情况
-
-发现的 BUG：
-1. BUG-A: 空数据 SMA 返回 RangeIndex 而不是保持 DatetimeIndex
-2. BUG-B: SMA 窗口大于数据行数时直接返回原值而不是 NaN
-3. 某些测试因 ImportError 跳过（FactorCache API 不匹配）
+测试角度:
+1. evaluation/data.py - build_factor_panel MultiIndex columns 边界情况
+2. evaluation/quality_gate.py - quantize_factor zero_aware 极端数据
+3. signals/divergence.py - _find_local_extrema 异常数据处理
 """
 
 from __future__ import annotations
@@ -23,275 +14,386 @@ import pandas as pd
 import pytest
 
 
-# ============================================================================
-# 测试角度 1：空数据/极小数据场景
-# ============================================================================
+# ═══════════════════════════════════════════════════════════════
+# 测试角度 1: evaluation/data.py - build_factor_panel 边界情况
+# ═══════════════════════════════════════════════════════════════
 
-class TestEmptyAndMinimalData:
-    """极小数据集场景测试 - 0行、1行、2行数据"""
 
-    @pytest.fixture
-    def empty_df(self):
-        """空 DataFrame"""
-        return pd.DataFrame({
-            "open": pd.Series(dtype=float),
-            "high": pd.Series(dtype=float),
-            "low": pd.Series(dtype=float),
-            "close": pd.Series(dtype=float),
-            "volume": pd.Series(dtype=float),
-        })
+class TestBuildFactorPanelEdgeCases:
+    """测试 build_factor_panel 对各种异常输入的处理"""
 
-    @pytest.fixture
-    def one_row_df(self):
-        """只有 1 行数据的 DataFrame"""
-        dates = pd.date_range("2024-01-01", periods=1, freq="D")
-        return pd.DataFrame({
-            "open": [100.0],
-            "high": [101.0],
-            "low": [99.0],
-            "close": [100.5],
-            "volume": [1000000],
-        }, index=dates)
-
-    @pytest.fixture
-    def two_row_df(self):
-        """只有 2 行数据的 DataFrame"""
-        dates = pd.date_range("2024-01-01", periods=2, freq="D")
-        return pd.DataFrame({
-            "open": [100.0, 101.0],
-            "high": [101.0, 102.0],
-            "low": [99.0, 100.0],
-            "close": [100.5, 101.5],
-            "volume": [1000000, 1100000],
-        }, index=dates)
-
-    def test_empty_data_sma_should_return_empty_series(self, empty_df):
-        """【BUG TEST】SMA 在空数据时应返回空 Series，保持索引类型
-        
-        当前行为：返回 RangeIndex 而不是保持 DatetimeIndex
-        预期行为：索引类型应保持为 DatetimeIndex
+    def test_empty_dataframe_with_multiindex_columns(self):
         """
-        from analysis_v2.factors.expression.evaluator import evaluate_expression
-
-        result = evaluate_expression("SMA(CLOSE, 5)", empty_df)
-        
-        assert len(result) == 0, f"Expected empty Series, got {len(result)} rows"
-        
-        is_datetime = isinstance(result.index, pd.DatetimeIndex)
-        if not is_datetime:
-            pytest.fail(f"BUG-A: Empty data SMA returns RangeIndex instead of DatetimeIndex. Got {type(result.index)}")
-
-    def test_one_row_data_sma_window_larger_than_data(self, one_row_df):
-        """【BUG TEST】SMA 窗口大于数据行数时的行为
-        
-        当前行为：SMA(5) 在 1 行数据上直接返回原值 [100.5]
-        预期行为：窗口大于数据量时应返回 NaN
+        边界情况: DataFrame 有 MultiIndex columns 但为空
+        预期: 应正确处理空 DataFrame，不应崩溃
         """
-        from analysis_v2.factors.expression.evaluator import evaluate_expression
+        from analysis_v2.evaluation.data import build_factor_panel
 
-        result = evaluate_expression("SMA(CLOSE, 5)", one_row_df)
-        
-        if not result.isna().all() and len(result) != 0:
-            pytest.fail(f"BUG-B: SMA(5) on 1-row data should return NaN, but got {result.values}")
+        # 创建一个有 MultiIndex columns 但为空行为的 DataFrame
+        columns = pd.MultiIndex.from_tuples(
+            [("factor1", "000001.SZ"), ("factor1", "000002.SZ")],
+            names=["factor", "symbol"],
+        )
+        df = pd.DataFrame(columns=columns)
+        df.index.name = "date"
 
-    def test_two_row_data_stddev_calculations(self, two_row_df):
-        """【边界测试】2行数据计算标准差"""
-        from analysis_v2.factors.expression.evaluator import evaluate_expression
+        # 这个测试的目的是让代码在处理空 MultiIndex DataFrame 时可能出错
+        result = build_factor_panel(df, factor_name="factor1")
+        assert isinstance(result, pd.DataFrame)
+        assert result.empty
 
-        result = evaluate_expression("STD(CLOSE, 2)", two_row_df)
-        
-        assert len(result) == 2, f"Expected 2 rows, got {len(result)}"
-        # 第一个值应该是 NaN (no prior data)
-        if not pd.isna(result.iloc[0]):
-            pytest.fail(f"First STD(2) value should be NaN, got {result.iloc[0]}")
+    def test_dict_with_missing_factor_name(self):
+        """
+        边界情况: 传入 dict 但 factor_name 不存在于 dict 中
+        预期: 应抛出 KeyError 而不是其他异常
+        """
+        from analysis_v2.evaluation.data import build_factor_panel
 
-    def test_empty_data_volume_zeros_check(self, empty_df):
-        """【边界测试】空数据的成交量处理"""
-        from analysis_v2.factors.expression.evaluator import evaluate_expression
+        data = {"alpha1": pd.DataFrame({"000001.SZ": [1.0]})}
 
-        result = evaluate_expression("VOLUME", empty_df)
-        assert len(result) == 0
+        with pytest.raises(KeyError) as exc_info:
+            build_factor_panel(data, factor_name="nonexistent_factor")
 
-    def test_one_row_data_division_by_volume(self, one_row_df):
-        """【边界测试】单行数据时除以成交量的表达式"""
-        from analysis_v2.factors.expression.evaluator import evaluate_expression
+        # 确保错误信息清晰指出缺失的因子
+        assert "nonexistent_factor" in str(exc_info.value).lower() or "not found" in str(exc_info.value).lower()
 
-        result = evaluate_expression("CLOSE / VOLUME", one_row_df)
-        assert len(result) == 1
-        assert not np.isinf(result.iloc[0]), "Should not be inf"
+    def test_dataframe_column_levels_unsupported(self):
+        """
+        边界情况: DataFrame column levels 既不是 1 也不是 2
+        预期: 应抛出 ValueError
+        """
+        from analysis_v2.evaluation.data import build_factor_panel
 
+        # 创建一个 3 层 MultiIndex columns 的 DataFrame
+        columns = pd.MultiIndex.from_tuples(
+            [
+                ("level1", "level2", "000001.SZ"),
+                ("level1", "level2", "000002.SZ"),
+            ],
+            names=["a", "b", "c"],
+        )
+        df = pd.DataFrame([[1.0, 2.0]], columns=columns)
 
-# ============================================================================
-# 测试角度 2：数值溢出场景（连续涨跌停）
-# ============================================================================
+        with pytest.raises(ValueError) as exc_info:
+            build_factor_panel(df)
 
-class TestNumericalOverflow:
-    """数值溢出场景测试 - 连续涨跌停后的因子计算"""
+        assert "column" in str(exc_info.value).lower() or "level" in str(exc_info.value).lower()
 
-    @pytest.fixture
-    def limit_up_data(self):
-        """模拟连续涨停 10 天的数据"""
-        dates = pd.date_range("2024-01-01", periods=15, freq="D")
-        prices = [10.0]
-        for i in range(14):
-            if i < 10:
-                prices.append(prices[-1] * 1.1)
-            else:
-                prices.append(prices[-1] * 1.001)
-        return pd.DataFrame({
-            "open": prices,
-            "high": [p * 1.01 for p in prices],
-            "low": [p * 0.99 for p in prices],
-            "close": prices,
-            "volume": [1000000] * 15,
-        }, index=dates)
+    def test_dict_with_none_factor(self):
+        """
+        边界情况: dict 中目标 factor 值为 None
+        预期: 应抛出 KeyError，说明 None 值不等于 KeyError
+        """
+        from analysis_v2.evaluation.data import build_factor_panel
 
-    def test_limit_up_volume_ratio_calculation(self, limit_up_data):
-        """【边界测试】连续涨停后计算 (close - open) / volume"""
-        from analysis_v2.factors.expression.evaluator import evaluate_expression
+        data = {"factor1": None, "factor2": pd.DataFrame({"000001.SZ": [1.0]})}
 
-        result = evaluate_expression("(CLOSE - OPEN) / VOLUME", limit_up_data)
-        
-        has_inf = np.isinf(result).any()
-        if has_inf:
-            pytest.fail(f"BUG: Numerical overflow - inf values: {result[~result.isna()].tail(5).values}")
+        # .get() 返回 None，但 factor_name 存在于 dict 中
+        # build_factor_panel 内部调用 .get()，返回 None 后会触发其他错误
+        # 这个测试检查代码是否正确区分"不存在"和"值为 None"
+        result = data.get("factor1")
+        assert result is None
 
-    def test_zero_volume_division(self):
-        """【BUG TEST】成交为 0 时的除法处理"""
-        dates = pd.date_range("2024-01-01", periods=5, freq="D")
-        df = pd.DataFrame({
-            "open": [100.0, 101.0, 102.0, 103.0, 104.0],
-            "high": [101.0, 102.0, 103.0, 104.0, 105.0],
-            "low": [99.0, 100.0, 101.0, 102.0, 103.0],
-            "close": [100.5, 101.5, 102.5, 103.5, 104.5],
-            "volume": [0, 0, 0, 1000, 1000],
-        }, index=dates)
-
-        from analysis_v2.factors.expression.evaluator import evaluate_expression
-
-        result = evaluate_expression("CLOSE / VOLUME", df)
-        inf_count = np.isinf(result).sum()
-        if inf_count > 0:
-            pytest.fail(f"BUG: Division by zero produced inf values: {result.values}")
-
-    def test_negative_close_price_edge_case(self):
-        """【边界测试】负价格处理"""
-        dates = pd.date_range("2024-01-01", periods=5, freq="D")
-        df = pd.DataFrame({
-            "open": [100.0, -50.0, 50.0, -1.0, 1.0],
-            "high": [101.0, 0.0, 51.0, 0.0, 2.0],
-            "low": [99.0, -51.0, 49.0, -2.0, 0.5],
-            "close": [100.5, -49.0, 50.5, -0.5, 1.5],
-            "volume": [1000, 1000, 1000, 1000, 1000],
-        }, index=dates)
-
-        from analysis_v2.factors.expression.evaluator import evaluate_expression
-
-        result = evaluate_expression("CLOSE", df)
-        assert len(result) == 5
-
-
-# ============================================================================
-# 测试角度 3：数据类型污染
-# ============================================================================
-
-class TestDataTypePollution:
-    """数据类型污染场景测试"""
-
-    def test_string_instead_of_numeric(self):
-        """【边界测试】传入字符串而非数字列"""
-        dates = pd.date_range("2024-01-01", periods=5, freq="D")
-        df = pd.DataFrame({
-            "open": ["100.0", "101.0", "102.0", "103.0", "104.0"],
-            "high": [101.0, 102.0, 103.0, 104.0, 105.0],
-            "low": [99.0, 100.0, 101.0, 102.0, 103.0],
-            "close": [100.5, 101.5, 102.5, 103.5, 104.5],
-            "volume": [1000, 1000, 1000, 1000, 1000],
-        }, index=dates)
-
-        from analysis_v2.factors.expression.evaluator import evaluate_expression
-
+        # 实际上 build_factor_panel 会对 None 调用 .get(factor_name) 并期望得到 DataFrame
+        # 这会引发 AttributeError 而不是 KeyError - 这是潜在的 bug
         try:
-            result = evaluate_expression("CLOSE * 2", df)
-            if not pd.api.types.is_numeric_dtype(result):
-                pytest.fail(f"BUG: String column produced non-numeric result: {result.dtype}")
-        except (TypeError, ValueError):
+            build_factor_panel(data, factor_name="factor1")
+            pytest.fail("Should have raised an error for None value")
+        except (KeyError, AttributeError, TypeError):
+            # 这些都是可接受的错误类型，因为 None 值不是有效的因子数据
             pass
 
-    def test_mixed_boolean_in_calculations(self):
-        """【边界测试】布尔值混入计算"""
-        dates = pd.date_range("2024-01-01", periods=5, freq="D")
-        df = pd.DataFrame({
-            "open": [100.0, 101.0, 102.0, 103.0, 104.0],
-            "high": [101.0, 102.0, 103.0, 104.0, 105.0],
-            "low": [99.0, 100.0, 101.0, 102.0, 103.0],
-            "close": [100.5, 101.5, 102.5, 103.5, 104.5],
-            "volume": [True, False, True, False, True],
-        }, index=dates)
 
-        from analysis_v2.factors.expression.evaluator import evaluate_expression
+# ═══════════════════════════════════════════════════════════════
+# 测试角度 2: evaluation/quality_gate.py - quantize_factor 极端情况
+# ═══════════════════════════════════════════════════════════════
+
+
+class TestQuantizeFactorEdgeCases:
+    """测试 quantize_factor 对极端分位数情况的处理"""
+
+    def test_zero_aware_all_positive_data(self):
+        """
+        边界情况: zero_aware=True 但数据全部为正数
+        预期: 应正确处理，不应崩溃或产生无效分位
+        """
+        from analysis_v2.evaluation.quality_gate import quantize_factor
+
+        # 全部正数数据
+        df = pd.DataFrame(
+            {
+                "000001.SZ": [1.0, 2.0, 3.0, 4.0, 5.0],
+                "000002.SZ": [1.5, 2.5, 3.5, 4.5, 5.5],
+            },
+            index=pd.date_range("2024-01-01", periods=5),
+        )
+
+        result = quantize_factor(df, quantiles=5, zero_aware=True)
+        assert result.shape == df.shape
+        # 所有值都应该是有效的分位数 (1-5)
+        assert result.min().min() >= 1
+        assert result.max().max() <= 5
+
+    def test_zero_aware_all_negative_data(self):
+        """
+        边界情况: zero_aware=True 但数据全部为负数
+        预期: 应正确处理，不应崩溃
+        """
+        from analysis_v2.evaluation.quality_gate import quantize_factor
+
+        # 全部负数数据
+        df = pd.DataFrame(
+            {
+                "000001.SZ": [-5.0, -4.0, -3.0, -2.0, -1.0],
+                "000002.SZ": [-5.5, -4.5, -3.5, -2.5, -1.5],
+            },
+            index=pd.date_range("2024-01-01", periods=5),
+        )
+
+        result = quantize_factor(df, quantiles=5, zero_aware=True)
+        assert result.shape == df.shape
+        # 所有值都应该是有效的分位数 (1-5)
+        assert result.min().min() >= 1
+        assert result.max().max() <= 5
+
+    def test_zero_aware_all_zero_data(self):
+        """
+        边界情况: zero_aware=True 且数据全为 0
+        预期: 可能产生 NaN 或错误，这是正常的边界行为
+        """
+        from analysis_v2.evaluation.quality_gate import quantize_factor
+
+        df = pd.DataFrame(
+            {
+                "000001.SZ": [0.0, 0.0, 0.0, 0.0, 0.0],
+                "000002.SZ": [0.0, 0.0, 0.0, 0.0, 0.0],
+            },
+            index=pd.date_range("2024-01-01", periods=5),
+        )
+
+        result = quantize_factor(df, quantiles=5, zero_aware=True)
+        # 全 0 数据无法进行分位数切分
+        assert isinstance(result, pd.DataFrame)
+
+    def test_quantiles_with_duplicates(self):
+        """
+        边界情况: 数据中有大量重复值导致 qcut 失败
+        预期: 使用 duplicates="drop" 后不应崩溃，但结果可能包含 NaN
+        """
+        from analysis_v2.evaluation.quality_gate import quantize_factor
+
+        df = pd.DataFrame(
+            {
+                "000001.SZ": [1.0, 1.0, 1.0, 1.0, 1.0],  # 全部相同
+                "000002.SZ": [2.0, 2.0, 2.0, 2.0, 2.0],  # 全部相同
+            },
+            index=pd.date_range("2024-01-01", periods=5),
+        )
+
+        result = quantize_factor(df, quantiles=5, zero_aware=False)
+        assert isinstance(result, pd.DataFrame)
+        # 结果可能全为 NaN 或全为同一分位数
+        assert result.shape == df.shape
+
+    def test_quantize_factor_with_nan_values(self):
+        """
+        边界情况: 因子数据包含大量 NaN 值
+        预期: NaN 值应该被保留而不是被替换或引发错误
+        """
+        from analysis_v2.evaluation.quality_gate import quantize_factor
+
+        df = pd.DataFrame(
+            {
+                "000001.SZ": [1.0, np.nan, 3.0, np.nan, 5.0],
+                "000002.SZ": [np.nan, 2.0, np.nan, 4.0, np.nan],
+            },
+            index=pd.date_range("2024-01-01", periods=5),
+        )
+
+        result = quantize_factor(df, quantiles=5, zero_aware=False)
+        # NaN 位置应该保持 NaN
+        assert pd.isna(result.loc["2024-01-02", "000001.SZ"])
+        assert pd.isna(result.loc["2024-01-01", "000002.SZ"])
+
+
+# ═══════════════════════════════════════════════════════════════
+# 测试角度 3: signals/divergence.py - _find_local_extrema 异常处理
+# ═══════════════════════════════════════════════════════════════
+
+
+class TestFindLocalExtremaEdgeCases:
+    """测试 _find_local_extrema 对异常数据的处理"""
+
+    def test_series_with_infinity(self):
+        """
+        边界情况: 数据包含正无穷或负无穷
+        预期: 可能引发 RuntimeWarning 或产生意外结果
+        """
+        from analysis_v2.signals.divergence import _find_local_extrema
+
+        s = pd.Series([1.0, 2.0, np.inf, 3.0, 4.0], name="close")
+
+        # 这个测试检查代码是否正确处理无穷大值
+        # 不使用 pytest.warns，因为我们需要根据实际行为判断
+        try:
+            high, low = _find_local_extrema(s, window=3)
+            # 检查结果是否为 Series
+            assert isinstance(high, pd.Series)
+            assert isinstance(low, pd.Series)
+            assert len(high) == len(s)
+            assert len(low) == len(s)
+        except Exception as e:
+            # 如果代码因为无穷大值而崩溃，这本身就是一个 bug
+            pytest.fail(f"Code crashed with infinity values: {e}")
+
+    def test_series_with_negative_infinity(self):
+        """
+        边界情况: 数据包含负无穷
+        预期: 可能引发 RuntimeWarning 或产生意外结果
+        """
+        from analysis_v2.signals.divergence import _find_local_extrema
+
+        s = pd.Series([1.0, 2.0, -np.inf, 3.0, 4.0], name="close")
 
         try:
-            result = evaluate_expression("CLOSE * VOLUME", df)
-            if result.isna().all():
-                pytest.fail("BUG: Boolean column caused all NaN results")
+            high, low = _find_local_extrema(s, window=3)
+            assert isinstance(high, pd.Series)
+            assert isinstance(low, pd.Series)
         except Exception as e:
-            pytest.fail(f"BUG: Boolean column caused crash: {e}")
+            pytest.fail(f"Code crashed with negative infinity: {e}")
 
+    def test_series_all_nan(self):
+        """
+        边界情况: 序列全部为 NaN
+        预期: 应返回全 False 的 Series，而不是崩溃
+        """
+        from analysis_v2.signals.divergence import _find_local_extrema
 
-# ============================================================================
-# 测试角度 4：索引异常场景
-# ============================================================================
+        s = pd.Series([np.nan, np.nan, np.nan, np.nan, np.nan], name="close")
 
-class TestIndexAnomalies:
-    """索引异常场景测试"""
+        high, low = _find_local_extrema(s, window=3)
+        assert isinstance(high, pd.Series)
+        assert isinstance(low, pd.Series)
+        # 全部 NaN 应该返回全 False
+        assert not high.any()
+        assert not low.any()
 
-    def test_non_datetime_index(self):
-        """【边界测试】使用非日期索引"""
-        df = pd.DataFrame({
-            "open": [100.0, 101.0, 102.0],
-            "high": [101.0, 102.0, 103.0],
-            "low": [99.0, 100.0, 101.0],
-            "close": [100.5, 101.5, 102.5],
-            "volume": [1000, 1000, 1000],
-        }, index=[1, 2, 3])
+    def test_series_with_nan_at_boundaries(self):
+        """
+        边界情况: NaN 值出现在序列开始或结束
+        预期: 应该正确处理边界 NaN
+        """
+        from analysis_v2.signals.divergence import _find_local_extrema
 
-        from analysis_v2.factors.expression.evaluator import evaluate_expression
+        # NaN 在开头
+        s1 = pd.Series([np.nan, 1.0, 2.0, 3.0, 4.0], name="close")
+        high1, low1 = _find_local_extrema(s1, window=3)
+        assert isinstance(high1, pd.Series)
+
+        # NaN 在结尾
+        s2 = pd.Series([1.0, 2.0, 3.0, 4.0, np.nan], name="close")
+        high2, low2 = _find_local_extrema(s2, window=3)
+        assert isinstance(high2, pd.Series)
+
+    def test_window_larger_than_series(self):
+        """
+        边界情况: window 参数大于序列长度
+        预期: 应返回全 False，而不是崩溃
+        """
+        from analysis_v2.signals.divergence import _find_local_extrema
+
+        s = pd.Series([1.0, 2.0, 3.0], name="close")
+
+        high, low = _find_local_extrema(s, window=10)  # window > len(s)
+        assert isinstance(high, pd.Series)
+        assert isinstance(low, pd.Series)
+        # window 过大应该返回全 False
+        assert not high.any()
+        assert not low.any()
+
+    def test_series_constant_values(self):
+        """
+        边界情况: 序列所有值都相同
+        预期: _find_local_extrema 内部已有处理: nunique <= 1
+        """
+        from analysis_v2.signals.divergence import _find_local_extrema
+
+        s = pd.Series([5.0, 5.0, 5.0, 5.0, 5.0], name="close")
+
+        high, low = _find_local_extrema(s, window=3)
+        assert isinstance(high, pd.Series)
+        assert isinstance(low, pd.Series)
+        assert not high.any()
+        assert not low.any()
+
+    def test_series_with_extreme_magnitude(self):
+        """
+        边界情况: 数据值极大或极小（接近浮点数极限）
+        预期: 可能引发数值溢出或精度问题
+        """
+        from analysis_v2.signals.divergence import _find_local_extrema
+
+        s = pd.Series([1e-308, 1e-308, 1e-308, 1e-308, 1e-308], name="close")
 
         try:
-            result = evaluate_expression("CLOSE", df)
+            high, low = _find_local_extrema(s, window=3)
+            assert isinstance(high, pd.Series)
+            assert isinstance(low, pd.Series)
         except Exception as e:
-            pytest.fail(f"BUG: Non-DatetimeIndex caused crash: {e}")
+            pytest.fail(f"Code crashed with extreme small values: {e}")
 
-    def test_duplicate_index(self):
-        """【边界测试】重复的索引值"""
-        dates = pd.date_range("2024-01-01", periods=3, freq="D")
-        df = pd.DataFrame({
-            "open": [100.0, 101.0, 102.0],
-            "high": [101.0, 102.0, 103.0],
-            "low": [99.0, 100.0, 101.0],
-            "close": [100.5, 101.5, 102.5],
-            "volume": [1000, 1000, 1000],
-        }, index=[dates[0], dates[0], dates[1]])
 
-        from analysis_v2.factors.expression.evaluator import evaluate_expression
+# ═══════════════════════════════════════════════════════════════
+# 额外测试: 组合多个边界条件
+# ═══════════════════════════════════════════════════════════════
 
-        result = evaluate_expression("CLOSE", df)
-        assert len(result) == 3
+
+class TestCrossBoundaryConditions:
+    """测试多个边界条件组合的情况"""
+
+    def test_empty_dataframe_quantize(self):
+        """
+        边界情况: 空 DataFrame 进行分位数处理
+        预期: 应返回空 DataFrame，不崩溃
+        """
+        from analysis_v2.evaluation.quality_gate import quantize_factor
+
+        df = pd.DataFrame()
+        result = quantize_factor(df, quantiles=5)
+        assert result.empty
+        assert isinstance(result, pd.DataFrame)
+
+    def test_single_row_single_column(self):
+        """
+        边界情况: 只有 1 行 1 列的 DataFrame
+        预期: 因子处理和分位数计算可能受限
+        """
+        from analysis_v2.evaluation.data import build_factor_panel
+        from analysis_v2.evaluation.quality_gate import quantize_factor
+
+        df = pd.DataFrame({"000001.SZ": [1.0]}, index=[pd.Timestamp("2024-01-01")])
+
+        # build_factor_panel
+        panel = build_factor_panel(df)
+        assert panel.shape == (1, 1)
+
+        # quantize_factor - 只有 1 个数据点，无法分 5 份
+        result = quantize_factor(df, quantiles=5)
+        assert result.shape == df.shape
+
+    def test_duplicate_index_in_factor_panel(self):
+        """
+        边界情况: 因子 panel 有重复的索引
+        预期: 可能导致对齐问题或计算错误
+        """
+        from analysis_v2.evaluation.data import build_factor_panel
+
+        df = pd.DataFrame(
+            {"000001.SZ": [1.0, 2.0], "000002.SZ": [3.0, 4.0]},
+            index=[pd.Timestamp("2024-01-01"), pd.Timestamp("2024-01-01")],  # 重复索引
+        )
+
+        result = build_factor_panel(df)
+        # DataFrame 允许重复索引，但下游计算可能出问题
+        assert result.shape == (2, 2)
         assert result.index[0] == result.index[1]
-
-    def test_misordered_index(self):
-        """【边界测试】乱序索引"""
-        dates = pd.date_range("2024-01-01", periods=5, freq="D")
-        df = pd.DataFrame({
-            "open": [100.0, 101.0, 102.0, 103.0, 104.0],
-            "high": [101.0, 102.0, 103.0, 104.0, 105.0],
-            "low": [99.0, 100.0, 101.0, 102.0, 103.0],
-            "close": [100.5, 101.5, 102.5, 103.5, 104.5],
-            "volume": [1000, 1000, 1000, 1000, 1000],
-        }, index=[dates[2], dates[0], dates[4], dates[1], dates[3]])
-
-        from analysis_v2.factors.expression.evaluator import evaluate_expression
-
-        result = evaluate_expression("CLOSE", df)
-        assert len(result) == 5

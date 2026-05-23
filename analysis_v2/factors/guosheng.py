@@ -124,15 +124,39 @@ class _ProxyFactor(FactorBase):
         self.detail = detail
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        # 直接从 registry 取底层因子对象，避免 proxy 自指导致无限递归
-        # 情形：本 proxy 名为 "foo"，target_name 也为 "foo"，指向同名已有因子
-        # 但若已有因子先于本 proxy 注册，registry.get(name) 会返回本 proxy 自身
+        target = self._resolve_target()
+        if target is None:
+            return pd.Series(dtype=float)
+        return target.compute(symbol, end_date=end_date, **kwargs)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        target = self._resolve_target()
+        if target is None:
+            return pd.DataFrame(dtype=float)
+        return target.compute_batch(
+            symbols,
+            end_date=end_date,
+            serial=serial,
+            start_date=start_date,
+            _ctx=_ctx,
+            **kwargs,
+        )
+
+    def _resolve_target(self) -> FactorBase | None:
+        """直接从 registry 取底层因子对象，避免 proxy 自指导致无限递归。"""
         try:
             target = FactorRegistry.get(self.target_name)
         except ValueError:
             target = None
         if target is None or getattr(target, "name", None) == self.name:
-            # 自指：同名已有因子被本 proxy 覆盖，查找原始实现
             all_cats = FactorRegistry.list_categories()
             for cat in all_cats:
                 for candidate in FactorRegistry.list_factors(category=cat):
@@ -147,9 +171,7 @@ class _ProxyFactor(FactorBase):
                 else:
                     continue
                 break
-        if target is None:
-            return pd.Series(dtype=float)
-        return target.compute(symbol, end_date=end_date, **kwargs)
+        return target
 
 
 # ─────────────────────────────────────────────────────────────────

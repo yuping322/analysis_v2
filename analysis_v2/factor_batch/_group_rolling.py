@@ -1478,7 +1478,7 @@ if _NUMBA_AVAILABLE:
         for i in range(n):
             denom = abs(v2[i])
             if denom == 0.0:
-                result[i] = 0.0
+                result[i] = np.nan
             else:
                 result[i] = (v1[i] - v2[i]) / denom
         return result
@@ -1559,5 +1559,5 @@ else:
         a1 = _to_float64(v1)
         a2 = _to_float64(v2)
         denom = np.abs(a2)
-        result = np.where(denom != 0, (a1 - a2) / denom, 0.0)
+        result = np.where(denom != 0, (a1 - a2) / denom, np.nan)
         return pd.Series(result, index=v1.index if isinstance(v1, pd.Series) else None)

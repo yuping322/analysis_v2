@@ -12,9 +12,8 @@ from datetime import datetime
 
 from ..data._error import API_EXCEPTIONS
 from ..core.config import TEMP_AUDIT_DIR
-from .config import get_file_group_for_category
 from .duckdb_parquet import get_shared_connection, query_distinct_symbols
-from .types import BatchConfig, BatchResult
+from .types import BatchConfig
 
 logger = logging.getLogger(__name__)
 
@@ -51,6 +50,14 @@ def validate_config(config: BatchConfig) -> None:
 
 
 def filter_valid_symbols(symbols: list[str], data_dir: str) -> list[str]:
+    from ..data.abstract_data_source import DataSourceContext
+    from ..data.session_cache import SessionDataSource
+
+    ds = DataSourceContext.get_data_source()
+    if isinstance(ds, SessionDataSource):
+        cached = set(ds.get_cached_symbols())
+        return [s for s in symbols if s.lower() in cached]
+
     import glob
 
     parquet_files = glob.glob(os.path.join(data_dir, "**/data.parquet"), recursive=True)

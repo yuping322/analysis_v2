@@ -164,6 +164,7 @@ class DividendYieldTrailingFactor(FactorBase):
             start_date,
             self.data_source,
             self.min_history,
+            include_valuation=True,
             **kwargs,
         )
 
@@ -286,6 +287,7 @@ class RestrictedUnlockImpactFactor(FactorBase):
             start_date,
             self.data_source,
             self.min_history,
+            include_valuation=True,
             **kwargs,
         )
 
@@ -405,6 +407,7 @@ class RepurchaseIntensityFactor(FactorBase):
             start_date,
             self.data_source,
             self.min_history,
+            include_valuation=True,
             **kwargs,
         )
 

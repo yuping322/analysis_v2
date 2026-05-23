@@ -581,12 +581,13 @@ class DSRIFactor(FactorBase):
         )
         ar = ctx.fin("accounts_receivable")
         revenue = ctx.fin("total_revenue")
+        gl = ctx.gl
+        ng = int(gl.max()) + 1 if len(gl) > 0 else 0
+        from analysis_v2.factor_batch._group_rolling import group_shift_n
+
         with np.errstate(divide="ignore", invalid="ignore"):
             ratio = np.where(revenue != 0, ar / revenue, np.nan)
-            ratio_lag = np.roll(ratio, 4, axis=0)
-            ratio_lag = np.where(
-                np.roll(np.ones_like(ratio, dtype=bool), 4, axis=0), ratio_lag, np.nan
-            )
+            ratio_lag = group_shift_n(ratio, gl, ng, 4)
             result = np.where(ratio_lag != 0, ratio / ratio_lag, np.nan)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
@@ -663,12 +664,13 @@ class GMIFactor(FactorBase):
         )
         revenue = ctx.fin("total_revenue")
         cost = ctx.fin("operating_cost")
+        gl = ctx.gl
+        ng = int(gl.max()) + 1 if len(gl) > 0 else 0
+        from analysis_v2.factor_batch._group_rolling import group_shift_n
+
         with np.errstate(divide="ignore", invalid="ignore"):
             gm = np.where(revenue != 0, (revenue - cost) / revenue, np.nan)
-            gm_prev = np.roll(gm, 4, axis=0)
-            gm_prev = np.where(
-                np.roll(np.ones_like(gm, dtype=bool), 4, axis=0), gm_prev, np.nan
-            )
+            gm_prev = group_shift_n(gm, gl, ng, 4)
             result = np.where(gm != 0, gm_prev / gm, np.nan)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
@@ -796,47 +798,6 @@ class MLEVFactor(FactorBase):
         denominator = non_current_liab + market_cap_aligned
         result = safe_divide(non_current_liab, denominator)
         return _apply_filter(result, end_date, **kwargs)
-
-    def compute_batch(
-        self,
-        symbols: list[str],
-        end_date: str | None = None,
-        serial: bool = False,
-        start_date: str | None = None,
-        _ctx: object | None = None,
-        **kwargs,
-    ) -> pd.DataFrame:
-        results = {}
-        for sym in symbols:
-            results[sym] = self.compute(sym, end_date=end_date, **kwargs)
-        series_list = []
-        for symbol, series in results.items():
-            if isinstance(series, pd.Series) and not series.empty:
-                s = series.rename(symbol)
-                dups = s.index.duplicated(keep="last")
-                if dups.any():
-                    s = s[~dups]
-                series_list.append(s)
-        if not series_list:
-            return pd.DataFrame()
-        frame = pd.concat(series_list, axis=1, sort=False)
-        dup_idx = frame.index.duplicated(keep="last")
-        if dup_idx.any():
-            frame = frame.loc[~dup_idx]
-        try:
-            frame = frame.sort_index()
-        except TypeError:
-            pass
-        if start_date:
-            try:
-                frame = frame.loc[frame.index >= pd.Timestamp(start_date)]
-            except Exception:
-                pass
-        _count = kwargs.get("count")
-        if _count and not frame.empty:
-            frame = frame.tail(int(_count))
-        return frame
-
 
 @FactorRegistry.register("OperatingCycle")
 class OperatingCycleFactor(FactorBase):
@@ -1011,7 +972,7 @@ class ROAEBITTTMFactor(FactorBase):
         total_profit_ttm = ctx.fin_ttm("total_profit")
         interest_exp_ttm = ctx.fin_ttm("interest_expense")
         ebit_ttm = total_profit_ttm + interest_exp_ttm
-        avg_assets = ctx.fin_ttm("total_assets") / 4.0
+        avg_assets = ctx.fin_avgq("total_assets")
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(np.abs(avg_assets) > 1e-12, ebit_ttm / avg_assets, np.nan)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
@@ -1101,13 +1062,14 @@ class SGAIFactor(FactorBase):
         sale_exp = ctx.fin("sale_expense")
         admin_exp = ctx.fin("admin_expense")
         revenue = ctx.fin("total_revenue")
+        gl = ctx.gl
+        ng = int(gl.max()) + 1 if len(gl) > 0 else 0
+        from analysis_v2.factor_batch._group_rolling import group_shift_n
+
         with np.errstate(divide="ignore", invalid="ignore"):
             sga = sale_exp + admin_exp
             ratio = np.where(revenue != 0, sga / revenue, np.nan)
-            ratio_lag = np.roll(ratio, 4, axis=0)
-            ratio_lag = np.where(
-                np.roll(np.ones_like(ratio, dtype=bool), 4, axis=0), ratio_lag, np.nan
-            )
+            ratio_lag = group_shift_n(ratio, gl, ng, 4)
             result = np.where(ratio_lag != 0, ratio / ratio_lag, np.nan)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
@@ -1172,10 +1134,11 @@ class SGIFactor(FactorBase):
             **kwargs,
         )
         revenue = ctx.fin("total_revenue")
-        revenue_lag = np.roll(revenue, 4, axis=0)
-        revenue_lag = np.where(
-            np.roll(np.ones_like(revenue, dtype=bool), 4, axis=0), revenue_lag, np.nan
-        )
+        gl = ctx.gl
+        ng = int(gl.max()) + 1 if len(gl) > 0 else 0
+        from analysis_v2.factor_batch._group_rolling import group_shift_n
+
+        revenue_lag = group_shift_n(revenue, gl, ng, 4)
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(revenue_lag != 0, revenue / revenue_lag, np.nan)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
@@ -1377,7 +1340,9 @@ class AccountsPayableTurnoverRateFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factor_batch._group_rolling import rolling_mean  # noqa: PLC0415
+        from analysis_v2.factor_batch._group_rolling import (
+            rolling_mean,
+        )
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(
@@ -1894,7 +1859,7 @@ class CurrentAssetTurnoverRateFactor(FactorBase):
             **kwargs,
         )
         revenue_ttm = ctx.fin_ttm("total_revenue")
-        avg_ca = ctx.fin_ttm("current_assets") / 4.0
+        avg_ca = ctx.fin_avgq("current_assets")
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(np.abs(avg_ca) > 1e-12, revenue_ttm / avg_ca, np.nan)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
@@ -2758,10 +2723,10 @@ class FixedAssetsTurnoverRateFactor(FactorBase):
             **kwargs,
         )
         revenue_ttm = ctx.fin_ttm("total_revenue")
-        fa_ttm = np.nan_to_num(ctx.fin_ttm("fixed_assets"))
-        em_ttm = np.nan_to_num(ctx.fin_ttm("engineering_materials"))
-        cip_ttm = np.nan_to_num(ctx.fin_ttm("construction_in_progress"))
-        avg_fixed = (fa_ttm + em_ttm + cip_ttm) / 4.0
+        fa_avg = np.nan_to_num(ctx.fin_avgq("fixed_assets"))
+        em_avg = np.nan_to_num(ctx.fin_avgq("engineering_materials"))
+        cip_avg = np.nan_to_num(ctx.fin_avgq("construction_in_progress"))
+        avg_fixed = fa_avg + em_avg + cip_avg
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(
                 np.abs(avg_fixed) > 1e-12, revenue_ttm / avg_fixed, np.nan
@@ -4343,7 +4308,6 @@ class NonCurrentAssetRatioFactor(FactorBase):
         _ctx=None,
         **kwargs,
     ) -> pd.DataFrame:
-        import numpy as np
 
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
@@ -4589,7 +4553,6 @@ class OperatingProfitToOperatingRevenueFactor(FactorBase):
         _ctx=None,
         **kwargs,
     ) -> pd.DataFrame:
-        import numpy as np
 
         from analysis_v2.factors._vectorize import (
             get_or_create_ctx,
@@ -4661,7 +4624,6 @@ class OperatingProfitToTotalProfitFactor(FactorBase):
         _ctx=None,
         **kwargs,
     ) -> pd.DataFrame:
-        import numpy as np
 
         from analysis_v2.factors._vectorize import (
             get_or_create_ctx,

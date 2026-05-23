@@ -78,6 +78,9 @@ class MacroFactorBase(FactorBase):
 
         series = self._forward_fill(series, trading_days)
 
+        if not isinstance(series.index, pd.DatetimeIndex):
+            series.index = pd.to_datetime(series.index)
+
         if end_date:
             series = series[series.index <= pd.Timestamp(end_date)]
 

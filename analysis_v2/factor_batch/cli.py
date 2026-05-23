@@ -48,9 +48,6 @@ def main() -> None:
         default=None,
         help="命名池 HS300/ZZ500/ZZ800/CYBZ/ZXBZ/A/AA/SMALL/SMALL_25",
     )
-    parser.add_argument(
-        "--force", action="store_true", help="强制重算所有因子，覆盖已有缓存"
-    )
     parser.add_argument("--symbols", type=str, default=None, help="股票代码，逗号分隔")
     parser.add_argument("--output-dir", type=str, default=None, help="因子输出目录")
     parser.add_argument(
@@ -105,9 +102,6 @@ def register(subparsers) -> None:
         "--pool",
         default=None,
         help="命名池 HS300/ZZ500/ZZ800/CYBZ/ZXBZ/A/AA/SMALL/SMALL_25",
-    )
-    parser.add_argument(
-        "--force", action="store_true", help="强制重算所有因子，覆盖已有缓存"
     )
     parser.add_argument("--symbols", type=str, default=None, help="股票代码，逗号分隔")
     parser.add_argument("--output-dir", type=str, default=None, help="因子输出目录")
@@ -195,7 +189,6 @@ def _run_cli(args: argparse.Namespace) -> None:
         "start_date": start_date,
         "end_date": end_date,
         "categories": categories,
-        "force": args.force,
         "output_dir": args.output_dir,
     }
     if args.chunk_days is not None:
