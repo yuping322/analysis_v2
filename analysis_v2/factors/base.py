@@ -993,6 +993,7 @@ class FactorRegistry:
         collect_errors: bool = False,
         serial: bool = False,
         start_date: str | None = None,
+        skip_panel_ctx: bool = False,
         **kwargs,
     ) -> dict[str, pd.DataFrame]:
         """
@@ -1005,6 +1006,8 @@ class FactorRegistry:
             collect_errors: 如果为True，返回结果中包含错误报告
             serial: True 时子因子顺序执行，避免嵌套线程池 GIL 竞争
             start_date: 起始日期（可选）
+            skip_panel_ctx: True 时跳过共享 PanelContext 构建，
+                因子回退到逐 symbol 调用 compute()（慢但内存低、易调试）
 
         Returns:
             如果 collect_errors=False: {factor_name: DataFrame}
@@ -1080,7 +1083,7 @@ class FactorRegistry:
 
         from ._panel_ctx import clear_batch_ctx, set_batch_ctx_builder
 
-        if _needs_panel_ctx:
+        if not skip_panel_ctx and _needs_panel_ctx:
             has_data_needs = (
                 need_financial
                 or need_valuation

@@ -66,7 +66,7 @@ def main() -> None:
     parser.add_argument(
         "--skip-batch",
         action="store_true",
-        help="跳过 Phase1 向量化计算，只走逐因子路径（降内存）",
+        help="跳过 PanelContext 向量化，逐 symbol 调用 compute()（慢但内存低、易调试）",
     )
     parser.add_argument(
         "--duckdb-memory",
@@ -121,7 +121,7 @@ def register(subparsers) -> None:
     parser.add_argument(
         "--skip-batch",
         action="store_true",
-        help="跳过 Phase1 向量化计算，只走逐因子路径（降内存）",
+        help="跳过 PanelContext 向量化，逐 symbol 调用 compute()（慢但内存低、易调试）",
     )
     parser.add_argument(
         "--duckdb-memory",

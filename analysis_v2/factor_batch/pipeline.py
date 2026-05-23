@@ -41,23 +41,10 @@ def _write_factor_result(
     df: pd.DataFrame,
     file_path: str,
 ) -> None:
-    if os.path.exists(file_path):
-        existing = pd.read_parquet(file_path)
-        common_cols = [c for c in existing.columns if c not in ("date", "symbol")]
-        new_cols = [
-            c
-            for c in df.columns
-            if c not in common_cols and c not in ("date", "symbol")
-        ]
-        if new_cols:
-            df = existing.merge(
-                df[["date", "symbol"] + new_cols], on=["date", "symbol"], how="left"
-            )
-        else:
-            df = existing
-
     normalized = normalize_output(df)
-    normalized.to_parquet(file_path, index=False)
+    tmp_path = file_path + ".tmp"
+    normalized.to_parquet(tmp_path, index=False)
+    os.replace(tmp_path, file_path)
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -687,6 +674,7 @@ def _phase2_multi_date(
         chunk_start, chunk_end = chunk_dates[0], chunk_dates[-1]
 
         num_batches = (len(fg_factors) + factor_batch_size - 1) // factor_batch_size
+        accumulated: dict[str, pd.DataFrame] = {}
         for sub_start in range(0, len(fg_factors), factor_batch_size):
             sub_factors = fg_factors[sub_start : sub_start + factor_batch_size]
             batch_idx = sub_start // factor_batch_size + 1
@@ -699,6 +687,7 @@ def _phase2_multi_date(
                     start_date=None,
                     end_date=chunk_end,
                     factor_workers=config.factor_workers,
+                    skip_panel_ctx=config.skip_batch,
                 )
             else:
                 res = FactorRegistry.compute_factors_batch(
@@ -707,6 +696,7 @@ def _phase2_multi_date(
                     start_date=chunk_start,
                     end_date=chunk_end,
                     factor_workers=config.factor_workers,
+                    skip_panel_ctx=config.skip_batch,
                 )
             compute_elapsed = time.time() - t
             s2_compute += compute_elapsed
@@ -738,10 +728,15 @@ def _phase2_multi_date(
                         res[name] = panel.ffill()
             s2_fillna += time.time() - t
 
+            accumulated.update(res)
+            del res
+            gc.collect()
+
+        if accumulated:
             t = time.time()
             sub_ok, sub_fail = _write_multi_date_slices(
-                res,
-                sub_factors,
+                accumulated,
+                fg_factors,
                 fg_name,
                 chunk_dates,
                 config,
@@ -752,9 +747,7 @@ def _phase2_multi_date(
             s2_write += time.time() - t
             ok += sub_ok
             fail += sub_fail
-
-            # Free sub-batch results immediately to keep memory low
-            del res
+            del accumulated
             gc.collect()
 
     result.phase_timings["stage2_file_groups/compute"] = (
@@ -1420,9 +1413,7 @@ def _phase_cross_sectional_barra(
         for factor in barra_factors:
             factor_name = factor.name
             try:
-                factor_df = factor.compute_batch(
-                    symbols=symbol_list, end_date=date
-                )
+                factor_df = factor.compute_batch(symbols=symbol_list, end_date=date)
                 if factor_df.empty:
                     continue
                 row_values = factor_df.iloc[0]
