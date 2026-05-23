@@ -88,6 +88,7 @@ class NorthNetInflowFactor(FactorBase):
             start_date,
             self.data_source,
             self.min_history,
+            include_broadcast=True,
             **kwargs,
         )
         from ..factor_batch._group_rolling import shift as _rshift
@@ -165,6 +166,7 @@ class NorthFlowRatioFactor(FactorBase):
             start_date,
             self.data_source,
             self.min_history,
+            include_broadcast=True,
             **kwargs,
         )
         from ..factor_batch._group_rolling import shift as _rshift
@@ -225,6 +227,7 @@ class NorthMomentumFactor(FactorBase):
             start_date,
             self.data_source,
             self.min_history,
+            include_broadcast=True,
             **kwargs,
         )
         from ..factor_batch._group_rolling import shift as _rshift
@@ -280,6 +283,7 @@ class NorthStockFlowFactor(FactorBase):
             start_date,
             self.data_source,
             self.min_history,
+            include_broadcast=True,
             **kwargs,
         )
         from ..factor_batch._group_rolling import shift as _rshift

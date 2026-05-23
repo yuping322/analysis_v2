@@ -11,7 +11,7 @@ from datetime import datetime
 # 设置随机种子
 random.seed(42)
 
-WORKSPACE = "/sessions/bold-friendly-pasteur/mnt/analysis_v2"
+WORKSPACE = "/sessions/charming-bold-mendel/mnt/analysis_v2"
 FACTORS_DIR = os.path.join(WORKSPACE, "analysis_v2", "factors")
 
 def parse_factor_registry():
@@ -293,6 +293,9 @@ def main():
     # 保存报告
     output_dir = os.path.join(WORKSPACE, "docs")
     output_path = os.path.join(output_dir, f"factor-validation-{timestamp}.md")
+
+    # 确保目录存在
+    os.makedirs(output_dir, exist_ok=True)
 
     with open(output_path, 'w', encoding='utf-8') as f:
         f.write(report)

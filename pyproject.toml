@@ -191,5 +191,6 @@ warn_return_any = false
 [dependency-groups]
 dev = [
     "hypothesis>=6.152.6",
+    "pytest-xdist>=3.8.0",
     "tach",
 ]

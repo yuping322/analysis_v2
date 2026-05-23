@@ -171,6 +171,7 @@ class MarketCapFactor(FactorBase):
             start_date,
             self.data_source,
             self.min_history,
+            include_valuation=True,
             **kwargs,
         )
         result = ctx.val("market_cap")
@@ -232,6 +233,7 @@ class CirculatingMarketCapFactor(FactorBase):
             start_date,
             self.data_source,
             self.min_history,
+            include_valuation=True,
             **kwargs,
         )
         result = ctx.val("circulating_market_cap")
@@ -291,6 +293,7 @@ class PERatioFactor(FactorBase):
             start_date,
             self.data_source,
             self.min_history,
+            include_valuation=True,
             **kwargs,
         )
         result = ctx.val("pe_ratio")
@@ -350,6 +353,7 @@ class PBRatioFactor(FactorBase):
             start_date,
             self.data_source,
             self.min_history,
+            include_valuation=True,
             **kwargs,
         )
         result = ctx.val("pb_ratio")
@@ -409,6 +413,7 @@ class PSRatioFactor(FactorBase):
             start_date,
             self.data_source,
             self.min_history,
+            include_valuation=True,
             **kwargs,
         )
         result = ctx.val("ps_ratio")
@@ -468,6 +473,7 @@ class PCFRatioFactor(FactorBase):
             start_date,
             self.data_source,
             self.min_history,
+            include_valuation=True,
             **kwargs,
         )
         result = ctx.val("pcf_ratio")
@@ -814,6 +820,7 @@ class CubeOfSizeFactor(FactorBase):
             start_date,
             self.data_source,
             self.min_history,
+            include_valuation=True,
             **kwargs,
         )
         mc = ctx.val("market_cap")

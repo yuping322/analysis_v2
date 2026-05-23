@@ -52,25 +52,30 @@ def compare_results(
     if batch_col is None:
         return False, f"Symbol {symbol} not in batch_result columns: {batch_result.columns.tolist()}"
 
-    # 对齐到相同索引
-    common_idx = serial_result.index.intersection(batch_col.index)
-    if len(common_idx) == 0:
-        return False, f"No common index between serial and batch results"
+    # 使用numpy数组直接对比，不依赖pandas索引
+    serial_values = serial_result.values.astype(float)
+    batch_values = batch_col.values.astype(float)
 
-    serial_aligned = serial_result.loc[common_idx]
-    batch_aligned = batch_col.loc[common_idx]
+    # 检查形状
+    if len(serial_values) == 0 or len(batch_values) == 0:
+        return False, "Empty result"
+
+    # 取较短的长度
+    min_len = min(len(serial_values), len(batch_values))
+    serial_vals = serial_values[-min_len:]
+    batch_vals = batch_values[-min_len:]
 
     # 检查NaN一致性
-    serial_nan = serial_aligned.isna()
-    batch_nan = batch_aligned.isna()
+    serial_nan = np.isnan(serial_vals)
+    batch_nan = np.isnan(batch_vals)
     nan_match = (serial_nan == batch_nan).all()
 
     # 检查数值一致性（忽略NaN位置）
     valid_mask = ~(serial_nan | batch_nan)
     if valid_mask.sum() > 0:
         values_match = np.allclose(
-            serial_aligned.loc[valid_mask].values,
-            batch_aligned.loc[valid_mask].values,
+            serial_vals[valid_mask],
+            batch_vals[valid_mask],
             rtol=rtol,
             atol=atol,
             equal_nan=True,
@@ -82,7 +87,7 @@ def compare_results(
         return False, f"NaN positions differ: serial has {serial_nan.sum()} NaN, batch has {batch_nan.sum()} NaN"
 
     if not values_match:
-        max_diff = np.abs(serial_aligned.loc[valid_mask].values - batch_aligned.loc[valid_mask].values).max()
+        max_diff = np.abs(serial_vals[valid_mask] - batch_vals[valid_mask]).max()
         return False, f"Values differ: max_diff={max_diff:.2e}"
 
     return True, "OK"

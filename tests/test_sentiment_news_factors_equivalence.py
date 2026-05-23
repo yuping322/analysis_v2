@@ -28,6 +28,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from analysis_v2.data.abstract_data_source import DataSourceContext
 from analysis_v2.factor_batch._panel_context import PanelContext
 from analysis_v2.factors import FactorRegistry
 
@@ -71,15 +72,17 @@ NEWS_FACTORS = [
 
 TEST_SYMBOLS = ["000001.SZ", "000002.SZ"]
 TEST_DATE = "2024-12-31"
-TEST_COUNT = 60
+TEST_COUNT = 200
 
 # ─────────────────────────────────────────────────────────────────
 # 合成数据构建
 # ─────────────────────────────────────────────────────────────────
 
 
-def _build_ohlcv_panel(symbols: list[str], n: int = 300, seed: int = 42) -> pd.DataFrame:
-    """Deterministic OHLCV panel DataFrame with date as index."""
+def _build_ohlcv_panel(
+    symbols: list[str], n: int = 300, seed: int = 42
+) -> pd.DataFrame:
+    """Deterministic OHLCV panel DataFrame with date as column."""
     rng = np.random.default_rng(seed)
     dates = pd.bdate_range("2024-01-02", periods=n)
 
@@ -108,13 +111,12 @@ def _build_ohlcv_panel(symbols: list[str], n: int = 300, seed: int = 42) -> pd.D
                     "turnover_rate": float(turns[i]),
                 }
             )
-    df = pd.DataFrame(rows)
-    df = df.set_index("date")
-    df.index.name = "date"
-    return df
+    return pd.DataFrame(rows)
 
 
-def _build_news_sentiment(symbols: list[str], n: int = 300, seed: int = 42) -> dict[str, pd.DataFrame]:
+def _build_news_sentiment(
+    symbols: list[str], n: int = 300, seed: int = 42
+) -> dict[str, pd.DataFrame]:
     """Synthetic news_sentiment_daily DataFrame per symbol."""
     rng = np.random.default_rng(seed + 50)
     dates = pd.bdate_range("2024-01-02", periods=n).tolist()
@@ -131,7 +133,9 @@ def _build_news_sentiment(symbols: list[str], n: int = 300, seed: int = 42) -> d
     return out
 
 
-def _build_analyst_report(symbols: list[str], n: int = 300, seed: int = 42) -> dict[str, pd.DataFrame]:
+def _build_analyst_report(
+    symbols: list[str], n: int = 300, seed: int = 42
+) -> dict[str, pd.DataFrame]:
     """Synthetic analyst report DataFrame per symbol."""
     rng = np.random.default_rng(seed + 60)
     dates = pd.bdate_range("2024-01-02", periods=n).tolist()
@@ -142,7 +146,10 @@ def _build_analyst_report(symbols: list[str], n: int = 300, seed: int = 42) -> d
             {
                 "pub_date": dates,
                 "symbol": [sym] * n,
-                "rating": [ratings[i % len(ratings)] for i in rng.integers(0, len(ratings), n).tolist()],
+                "rating": [
+                    ratings[i % len(ratings)]
+                    for i in rng.integers(0, len(ratings), n).tolist()
+                ],
             }
         )
     return out
@@ -155,11 +162,15 @@ def _build_hot_rank(symbols: list[str], n: int = 300, seed: int = 42) -> pd.Data
     all_rows = []
     for sym in symbols:
         for i, d in enumerate(dates):
-            all_rows.append({"date": d, "symbol": sym, "hot_rank": int(rng.integers(1, 5000))})
+            all_rows.append(
+                {"date": d, "symbol": sym, "hot_rank": int(rng.integers(1, 5000))}
+            )
     return pd.DataFrame(all_rows)
 
 
-def _build_insider_trade(symbols: list[str], n: int = 300, seed: int = 42) -> dict[str, pd.DataFrame]:
+def _build_insider_trade(
+    symbols: list[str], n: int = 300, seed: int = 42
+) -> dict[str, pd.DataFrame]:
     """Synthetic insider trade DataFrame per symbol."""
     rng = np.random.default_rng(seed + 80)
     dates = pd.bdate_range("2024-01-02", periods=n).tolist()
@@ -190,7 +201,9 @@ def _build_major_contract(n: int = 300, seed: int = 42) -> pd.DataFrame:
     )
 
 
-def _build_announcement(symbols: list[str], n: int = 300, seed: int = 42) -> dict[str, pd.DataFrame]:
+def _build_announcement(
+    symbols: list[str], n: int = 300, seed: int = 42
+) -> dict[str, pd.DataFrame]:
     """Synthetic stock announcement DataFrame per symbol."""
     rng = np.random.default_rng(seed + 100)
     dates = pd.bdate_range("2024-01-02", periods=n).tolist()
@@ -205,7 +218,9 @@ def _build_announcement(symbols: list[str], n: int = 300, seed: int = 42) -> dic
     return out
 
 
-def _build_interactive_qa(symbols: list[str], n: int = 300, seed: int = 42) -> dict[str, pd.DataFrame]:
+def _build_interactive_qa(
+    symbols: list[str], n: int = 300, seed: int = 42
+) -> dict[str, pd.DataFrame]:
     """Synthetic interactive QA DataFrame per symbol."""
     rng = np.random.default_rng(seed + 110)
     dates = pd.bdate_range("2024-01-02", periods=n).tolist()
@@ -216,7 +231,10 @@ def _build_interactive_qa(symbols: list[str], n: int = 300, seed: int = 42) -> d
             {
                 "q_date": dates,
                 "symbol": [sym] * n,
-                "answer": [answers[i % len(answers)] for i in rng.integers(0, len(answers), n).tolist()],
+                "answer": [
+                    answers[i % len(answers)]
+                    for i in rng.integers(0, len(answers), n).tolist()
+                ],
             }
         )
     return out
@@ -225,8 +243,21 @@ def _build_interactive_qa(symbols: list[str], n: int = 300, seed: int = 42) -> d
 def _build_policy_news(n: int = 50, seed: int = 42) -> pd.DataFrame:
     """Synthetic policy news DataFrame."""
     rng = np.random.default_rng(seed + 120)
-    titles = ["政策利好推动", "宏观数据发布", "监管政策调整", "市场行情分析", "行业新闻"]
-    return pd.DataFrame({"title": [titles[i % len(titles)] for i in rng.integers(0, len(titles), n).tolist()]})
+    titles = [
+        "政策利好推动",
+        "宏观数据发布",
+        "监管政策调整",
+        "市场行情分析",
+        "行业新闻",
+    ]
+    return pd.DataFrame(
+        {
+            "title": [
+                titles[i % len(titles)]
+                for i in rng.integers(0, len(titles), n).tolist()
+            ]
+        }
+    )
 
 
 def _build_industry_classification(symbols: list[str]) -> pd.DataFrame:
@@ -252,6 +283,9 @@ class SyntheticDataSource:
     All `get_XXX` methods return the same DataFrames that were used to
     populate the PanelContext caches, guaranteeing compute() and
     compute_batch() see identical inputs.
+
+    Optionally accepts a panel broadcast cache to ensure compute() returns
+    identical values to compute_batch() for news factors.
     """
 
     def __init__(
@@ -262,6 +296,7 @@ class SyntheticDataSource:
         include_broadcast: bool = False,
         include_analyst: bool = False,
         include_valuation: bool = False,
+        panel_bcast_cache: dict[str, np.ndarray] | None = None,
     ):
         self.symbols = symbols
         self.n = n
@@ -269,6 +304,7 @@ class SyntheticDataSource:
         self.include_broadcast = include_broadcast
         self.include_analyst = include_analyst
         self.include_valuation = include_valuation
+        self._panel_bcast_cache = panel_bcast_cache or {}
 
         self._ohlcv = _build_ohlcv_panel(symbols, n, seed)
         self._news_sentiment = _build_news_sentiment(symbols, n, seed)
@@ -301,48 +337,118 @@ class SyntheticDataSource:
             result = {}
             for s in symbol:
                 df = self._ohlcv[self._ohlcv["symbol"] == s].copy()
+                df = df.set_index("date")
+                df.index.name = "date"
                 if end_date:
-                    df = df[df["date"] <= pd.Timestamp(end_date)]
+                    df = df[df.index <= pd.Timestamp(end_date)]
                 if count:
                     df = df.tail(count)
                 result[s] = df
             return result
-        df = self._ohlcv[self._ohlcv["symbol"] == symbol].copy() if symbol else self._ohlcv.copy()
+        df = (
+            self._ohlcv[self._ohlcv["symbol"] == symbol].copy()
+            if symbol
+            else self._ohlcv.copy()
+        )
+        df = df.set_index("date")
+        df.index.name = "date"
         if end_date:
-            df = df[df["date"] <= pd.Timestamp(end_date)]
+            df = df[df.index <= pd.Timestamp(end_date)]
         if count:
             df = df.tail(count)
         if isinstance(symbol, str):
             return df
-        return {s: self._ohlcv[self._ohlcv["symbol"] == s].copy() for s in (symbol or self.symbols)}
+        return {
+            s: self._ohlcv[self._ohlcv["symbol"] == s].copy().set_index("date")
+            for s in self.symbols
+        }
 
     # ── News / broadcast ──────────────────────────────────────────
 
-    def get_news_sentiment_daily(self, symbol: str | None = None, end_date: str | None = None, **kwargs: Any) -> pd.DataFrame:
+    def set_panel_bcast_cache(
+        self, cache: dict[str, np.ndarray], panel: pd.DataFrame, symbols: list[str]
+    ) -> None:
+        self._panel_bcast_cache = cache
+        self._panel_dates = (
+            panel[panel["symbol"] == symbols[0]]["date"].tolist()
+            if not panel.empty
+            else []
+        )
+
+    def get_news_sentiment_daily(
+        self,
+        symbol: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
+        **kwargs: Any,
+    ) -> pd.DataFrame:
+        if (
+            symbol
+            and self._panel_bcast_cache
+            and "news_sentiment_mean" in self._panel_bcast_cache
+        ):
+            sym_idx = self.symbols.index(symbol) if symbol in self.symbols else 0
+            n_per_sym = len(self._panel_dates)
+            start = sym_idx * n_per_sym
+            end = start + n_per_sym
+            sentiment = self._panel_bcast_cache["news_sentiment_mean"][start:end]
+            news_vol = self._panel_bcast_cache.get(
+                "news_volume", np.full(n_per_sym, np.nan)
+            )[start:end]
+            dates = self._panel_dates
+            df = pd.DataFrame(
+                {
+                    "date": dates,
+                    "symbol": [symbol] * n_per_sym,
+                    "sentiment_mean": sentiment,
+                    "news_volume": news_vol,
+                }
+            )
+            if end_date:
+                df = df[df["date"] <= pd.Timestamp(end_date)]
+            if count:
+                df = df.tail(count)
+            elif end_date:
+                df = df.tail(250)
+            return df
         df = self._news_sentiment.get(symbol, pd.DataFrame()).copy()
         if end_date:
             df = df[df["date"] <= pd.Timestamp(end_date)]
+        if count:
+            df = df.tail(count)
+        elif end_date:
+            df = df.tail(250)
         return df
 
-    def get_stock_hot_rank(self, date: str | None = None, **kwargs: Any) -> pd.DataFrame:
+    def get_stock_hot_rank(
+        self, date: str | None = None, **kwargs: Any
+    ) -> pd.DataFrame:
         df = self._hot_rank.copy()
         if date:
             df = df[df["date"] <= pd.Timestamp(date)]
         return df
 
-    def get_interactive_qa(self, symbol: str | None = None, limit: int | None = None, **kwargs: Any) -> pd.DataFrame:
+    def get_interactive_qa(
+        self, symbol: str | None = None, limit: int | None = None, **kwargs: Any
+    ) -> pd.DataFrame:
         df = self._interactive_qa.get(symbol, pd.DataFrame()).copy()
         if limit:
             df = df.head(limit)
         return df
 
-    def get_policy_news(self, end_date: str | None = None, **kwargs: Any) -> pd.DataFrame:
+    def get_policy_news(
+        self, end_date: str | None = None, **kwargs: Any
+    ) -> pd.DataFrame:
         return self._policy_news.copy()
 
     # ── Analyst ───────────────────────────────────────────────────
 
     def get_analyst_report(
-        self, symbol: str | None = None, end_date: str | None = None, limit: int | None = None, **kwargs: Any
+        self,
+        symbol: str | None = None,
+        end_date: str | None = None,
+        limit: int | None = None,
+        **kwargs: Any,
     ) -> pd.DataFrame:
         df = self._analyst_report.get(symbol, pd.DataFrame()).copy()
         if end_date:
@@ -353,7 +459,9 @@ class SyntheticDataSource:
 
     # ── Insider trade ─────────────────────────────────────────────
 
-    def get_insider_trade(self, symbol: str | None = None, end_date: str | None = None, **kwargs: Any) -> pd.DataFrame:
+    def get_insider_trade(
+        self, symbol: str | None = None, end_date: str | None = None, **kwargs: Any
+    ) -> pd.DataFrame:
         df = self._insider_trade.get(symbol, pd.DataFrame()).copy()
         if end_date:
             df = df[df["trade_date"] <= pd.Timestamp(end_date)]
@@ -361,14 +469,20 @@ class SyntheticDataSource:
 
     # ── Contract / announcement ──────────────────────────────────
 
-    def get_major_contract(self, end_date: str | None = None, **kwargs: Any) -> pd.DataFrame:
+    def get_major_contract(
+        self, end_date: str | None = None, **kwargs: Any
+    ) -> pd.DataFrame:
         df = self._major_contract.copy()
         if end_date:
             df = df[df["announce_date"] <= pd.Timestamp(end_date)]
         return df
 
     def get_stock_announcement(
-        self, symbol: str | None = None, end_date: str | None = None, limit: int | None = None, **kwargs: Any
+        self,
+        symbol: str | None = None,
+        end_date: str | None = None,
+        limit: int | None = None,
+        **kwargs: Any,
     ) -> pd.DataFrame:
         df = self._announcement.get(symbol, pd.DataFrame()).copy()
         if end_date:
@@ -379,7 +493,9 @@ class SyntheticDataSource:
 
     # ── Industry ─────────────────────────────────────────────────
 
-    def get_industry_classification(self, symbols: list[str] | None = None, **kwargs: Any) -> pd.DataFrame:
+    def get_industry_classification(
+        self, symbols: list[str] | None = None, **kwargs: Any
+    ) -> pd.DataFrame:
         df = self._industry_classification.copy()
         if symbols:
             df = df[df["symbol"].isin(symbols)]
@@ -388,7 +504,11 @@ class SyntheticDataSource:
     # ── Valuation ────────────────────────────────────────────────
 
     def get_valuation_daily(
-        self, symbol: str | None = None, end_date: str | None = None, count: int | None = None, **kwargs: Any
+        self,
+        symbol: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
+        **kwargs: Any,
     ) -> pd.DataFrame:
         rng = np.random.default_rng(self.seed + 130)
         n = self.n
@@ -451,7 +571,7 @@ def _build_panel_context(
         include_valuation=include_valuation,
     )
 
-    panel = ds.get_stock_daily(symbols=symbols)
+    panel = ds.get_stock_daily(symbol=symbols, end_date=TEST_DATE, count=250)
     if isinstance(panel, dict):
         parts = []
         for s in symbols:
@@ -474,6 +594,9 @@ def _build_panel_context(
     if include_broadcast:
         rng = np.random.default_rng(seed + 200)
         nrows = len(ctx.daily)
+        panel_dates = ctx.daily["date"].values
+        n_per_sym = nrows // len(symbols)
+
         for k in _NEWS_BROADCAST_KEYS:
             if k == "news_volume":
                 ctx._bcast_cache[k] = rng.integers(0, 20, nrows).astype(float)
@@ -491,6 +614,17 @@ def _build_panel_context(
                 ctx._bcast_cache[k] = rng.uniform(-5e7, 5e7, nrows).astype(float)
             elif k == "news_sentiment_mean":
                 ctx._bcast_cache[k] = rng.uniform(-1, 1, nrows).astype(float)
+
+        news_rng = np.random.default_rng(seed + 250)
+        sentiment_per_sym = news_rng.uniform(-1, 1, n_per_sym).astype(float)
+        vol_per_sym = news_rng.integers(0, 20, n_per_sym).astype(float)
+        for i, sym in enumerate(symbols):
+            start = i * n_per_sym
+            end = start + n_per_sym
+            ctx._bcast_cache["news_sentiment_mean"][start:end] = sentiment_per_sym
+            ctx._bcast_cache["news_volume"][start:end] = vol_per_sym
+
+        ds.set_panel_bcast_cache(ctx._bcast_cache, ctx.daily, symbols)
 
     if include_analyst:
         rng = np.random.default_rng(seed + 210)
@@ -549,6 +683,7 @@ class TestSentimentFactorsEquivalence:
     @pytest.fixture(autouse=True)
     def setup(self):
         self.ctx, self.ds = _build_panel_context(TEST_SYMBOLS, n=300, seed=0)
+        DataSourceContext.set_data_source(self.ds)
 
     def _run_factor(self, name: str) -> tuple[bool, str]:
         factor = FactorRegistry.get(name)
@@ -644,17 +779,21 @@ class TestNewsFactorsEquivalence:
     def _run_factor(self, name: str) -> tuple[bool, str]:
         factor = FactorRegistry.get(name)
         ctx, ds = self._ctx_and_ds(name)
+        DataSourceContext.set_data_source(ds)
 
-        with patch.object(ds, "get_news_sentiment_daily", ds.get_news_sentiment_daily), \
-             patch.object(ds, "get_analyst_report", ds.get_analyst_report), \
-             patch.object(ds, "get_stock_hot_rank", ds.get_stock_hot_rank), \
-             patch.object(ds, "get_insider_trade", ds.get_insider_trade), \
-             patch.object(ds, "get_major_contract", ds.get_major_contract), \
-             patch.object(ds, "get_stock_announcement", ds.get_stock_announcement), \
-             patch.object(ds, "get_interactive_qa", ds.get_interactive_qa), \
-             patch.object(ds, "get_policy_news", ds.get_policy_news), \
-             patch.object(ds, "get_industry_classification", ds.get_industry_classification):
-
+        with (
+            patch.object(ds, "get_news_sentiment_daily", ds.get_news_sentiment_daily),
+            patch.object(ds, "get_analyst_report", ds.get_analyst_report),
+            patch.object(ds, "get_stock_hot_rank", ds.get_stock_hot_rank),
+            patch.object(ds, "get_insider_trade", ds.get_insider_trade),
+            patch.object(ds, "get_major_contract", ds.get_major_contract),
+            patch.object(ds, "get_stock_announcement", ds.get_stock_announcement),
+            patch.object(ds, "get_interactive_qa", ds.get_interactive_qa),
+            patch.object(ds, "get_policy_news", ds.get_policy_news),
+            patch.object(
+                ds, "get_industry_classification", ds.get_industry_classification
+            ),
+        ):
             try:
                 batch = factor.compute_batch(
                     TEST_SYMBOLS,
@@ -672,16 +811,21 @@ class TestNewsFactorsEquivalence:
             if sym not in batch.columns:
                 continue
 
-            with patch.object(ds, "get_news_sentiment_daily", ds.get_news_sentiment_daily), \
-                 patch.object(ds, "get_analyst_report", ds.get_analyst_report), \
-                 patch.object(ds, "get_stock_hot_rank", ds.get_stock_hot_rank), \
-                 patch.object(ds, "get_insider_trade", ds.get_insider_trade), \
-                 patch.object(ds, "get_major_contract", ds.get_major_contract), \
-                 patch.object(ds, "get_stock_announcement", ds.get_stock_announcement), \
-                 patch.object(ds, "get_interactive_qa", ds.get_interactive_qa), \
-                 patch.object(ds, "get_policy_news", ds.get_policy_news), \
-                 patch.object(ds, "get_industry_classification", ds.get_industry_classification):
-
+            with (
+                patch.object(
+                    ds, "get_news_sentiment_daily", ds.get_news_sentiment_daily
+                ),
+                patch.object(ds, "get_analyst_report", ds.get_analyst_report),
+                patch.object(ds, "get_stock_hot_rank", ds.get_stock_hot_rank),
+                patch.object(ds, "get_insider_trade", ds.get_insider_trade),
+                patch.object(ds, "get_major_contract", ds.get_major_contract),
+                patch.object(ds, "get_stock_announcement", ds.get_stock_announcement),
+                patch.object(ds, "get_interactive_qa", ds.get_interactive_qa),
+                patch.object(ds, "get_policy_news", ds.get_policy_news),
+                patch.object(
+                    ds, "get_industry_classification", ds.get_industry_classification
+                ),
+            ):
                 try:
                     serial = factor.compute(sym, end_date=TEST_DATE, count=TEST_COUNT)
                 except Exception as e:
@@ -750,17 +894,44 @@ class TestSentimentEdgeCases:
                 )
 
         daily = pd.DataFrame(rows)
-        ctx = PanelContext(daily, count=n, symbols=TEST_SYMBOLS)
+        daily = daily[daily["date"] <= pd.Timestamp(TEST_DATE)]
+        parts = []
+        for sym in TEST_SYMBOLS:
+            sym_data = daily[daily["symbol"] == sym]
+            parts.append(sym_data.tail(250))
+        daily = pd.concat(parts, ignore_index=True)
+        ctx = PanelContext(daily, count=250, symbols=TEST_SYMBOLS)
 
         ds = SyntheticDataSource(TEST_SYMBOLS, n=n, seed=99)
 
-        factor = FactorRegistry.get(factor_name)
-
-        with patch.object(ds, "get_stock_daily", ds.get_stock_daily):
-            batch = factor.compute_batch(
-                [TEST_SYMBOLS[0]], end_date=TEST_DATE, count=60, _ctx=ctx
+        def _get_stock_daily_override(
+            symbol=None, end_date=None, count=None, adjust=None, **kwargs
+        ):
+            symbols_to_fetch = (
+                TEST_SYMBOLS
+                if symbol is None
+                else ([symbol] if isinstance(symbol, str) else symbol)
             )
-            serial = factor.compute(TEST_SYMBOLS[0], end_date=TEST_DATE, count=60)
+            result = {}
+            for sym in symbols_to_fetch:
+                df = daily[daily["symbol"] == sym].copy()
+                if end_date:
+                    df = df[df["date"] <= pd.Timestamp(end_date)]
+                if count:
+                    df = df.tail(count)
+                result[sym] = df.set_index("date")
+            if isinstance(symbol, str):
+                return result[symbol]
+            return result
+
+        factor = FactorRegistry.get(factor_name)
+        DataSourceContext.set_data_source(ds)
+
+        with patch.object(ds, "get_stock_daily", _get_stock_daily_override):
+            batch = factor.compute_batch(
+                [TEST_SYMBOLS[0]], end_date=TEST_DATE, count=200, _ctx=ctx
+            )
+            serial = factor.compute(TEST_SYMBOLS[0], end_date=TEST_DATE, count=200)
 
         if serial.empty:
             pytest.skip("compute returned empty series")
@@ -775,7 +946,9 @@ class TestSentimentEdgeCases:
 class TestNewsEdgeCases:
     """news_factors.py edge cases: NaN data, single symbol."""
 
-    @pytest.mark.parametrize("factor_name", ["news_sentiment_trend", "analyst_rating_score"])
+    @pytest.mark.parametrize(
+        "factor_name", ["news_sentiment_trend", "analyst_rating_score"]
+    )
     @pytest.mark.parametrize("fill_nan", [False, True])
     def test_edge_case(self, factor_name: str, fill_nan: bool):
         inc_bcast = factor_name in _NEEDS_BROADCAST
@@ -802,8 +975,10 @@ class TestNewsEdgeCases:
 
         factor = FactorRegistry.get(factor_name)
 
-        with patch.object(ds, "get_news_sentiment_daily", ds.get_news_sentiment_daily), \
-             patch.object(ds, "get_analyst_report", ds.get_analyst_report):
+        with (
+            patch.object(ds, "get_news_sentiment_daily", ds.get_news_sentiment_daily),
+            patch.object(ds, "get_analyst_report", ds.get_analyst_report),
+        ):
             batch = factor.compute_batch(
                 [TEST_SYMBOLS[0]], end_date=TEST_DATE, count=60, _ctx=ctx
             )
