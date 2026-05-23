@@ -87,7 +87,7 @@ DEFAULT_RETRIES: int = 0
 DEFAULT_CHUNK_DAYS: int = 100
 
 # 因子分批：将同一文件组的因子拆成多批计算，降低峰值内存（对 market 组尤其重要）
-DEFAULT_FACTOR_BATCH_SIZE: int = 15
+DEFAULT_FACTOR_BATCH_SIZE: int = 40
 # 功能开关
 DEFAULT_ISOLATE: bool = False
 DEFAULT_BACKGROUND: bool = False

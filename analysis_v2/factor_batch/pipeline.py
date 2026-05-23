@@ -108,6 +108,24 @@ def _try_release_session_caches() -> None:
         logger.debug("fin_cache clear skipped: %s", e)
 
 
+def _release_daily_caches() -> None:
+    """Release daily/valuation caches from SessionDataSource.
+
+    Keeps raw_cache (financial data) and engine alive so subsequent
+    phases can still access financial data without a full reload.
+    """
+    try:
+        from ..data.abstract_data_source import DataSourceContext
+        from ..data.session_cache import SessionDataSource
+
+        ds = DataSourceContext.get_data_source()
+        if isinstance(ds, SessionDataSource):
+            ds.release_daily_caches()
+            logger.info("Released daily/valuation caches")
+    except Exception as e:
+        logger.debug("Daily cache release skipped: %s", e)
+
+
 def _log_memory(phase: str) -> None:
     """Log current RSS after a pipeline phase."""
     try:
@@ -327,6 +345,11 @@ def _compute_all_factors(ctx: _PipelineCtx, result: BatchResult) -> None:
     logger.info("Phase raw done: %.1fs", phase3_elapsed)
     gc.collect()
     _log_memory("phase_raw")
+
+    # ── Release daily/valuation caches before Phase cross to free peak memory ──
+    _release_daily_caches()
+    gc.collect()
+    _log_memory("after_release_daily_caches")
 
     # ── Phase cross: 横截面变换（通过 CrossSectionalFactor 注册表发现）──
     t_cs = time.time()
@@ -1221,22 +1244,23 @@ def _phase_cross_sectional(
                 continue
             parquet_file = os.path.join(date_dir, p)
             try:
-                df = pd.read_parquet(parquet_file)
+                cols_meta = pd.read_parquet(parquet_file, nrows=0).columns.tolist()
+            except Exception:
+                logger.warning("[%s] Failed to read metadata from %s", date, parquet_file)
+                continue
+            needed = {"date", "symbol"} | required_cols
+            cols_to_keep = [c for c in cols_meta if c in needed]
+            if not any(c in required_cols for c in cols_meta):
+                continue
+            try:
+                df = pd.read_parquet(parquet_file, columns=cols_to_keep)
             except Exception:
                 logger.warning("[%s] Failed to read %s", date, parquet_file)
                 continue
             if df.empty:
                 del df
                 continue
-            cols_to_keep = ["date", "symbol"] + [
-                c for c in df.columns if c in required_cols
-            ]
-            cols_to_keep = [c for c in cols_to_keep if c in df.columns]
-            if not any(c in required_cols for c in df.columns):
-                del df
-                continue
-            dfs.append(df[cols_to_keep])
-            del df
+            dfs.append(df)
         s2cross_read += time.time() - t
 
         if not dfs:
@@ -1250,14 +1274,15 @@ def _phase_cross_sectional(
             if "date" in part.columns and "symbol" in part.columns:
                 right = part[["date", "symbol"] + part_cols].copy()
                 right["date"] = pd.to_datetime(right["date"])
-                daily = daily.merge(right, on=["date", "symbol"], how="outer")
+                daily = daily.merge(right, on=["date", "symbol"], how="inner")
             del part
+        del dfs
 
+        date_symbols = list(daily["symbol"].values)
         df_columns = {
             c: daily[c].values for c in daily.columns if c not in ("date", "symbol")
         }
-        date_symbols = list(daily["symbol"].values)
-        del daily, dfs
+        del daily
         s2cross_merge += time.time() - t
 
         if len(date_symbols) < min_stocks:
@@ -1288,6 +1313,8 @@ def _phase_cross_sectional(
                     "[%s] CrossSectionalFactor %s failed", date, factor.name
                 )
         s2cross_transform += time.time() - t
+
+        gc.collect()
 
         if not new_columns:
             continue

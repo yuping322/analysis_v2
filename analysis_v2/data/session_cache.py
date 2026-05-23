@@ -256,6 +256,18 @@ class SessionDataSource:
         _clear_fin_cache()
         self._engine.close()
 
+    def release_daily_caches(self):
+        """Release daily/valuation caches to free memory.
+
+        Keeps raw_cache (financial data) and engine alive so Phase cross
+        can still access financial data without triggering a full reload.
+        """
+        self._daily.clear()
+        self._valuation.clear()
+        self._index_daily.clear()
+        self._ttm_cache.clear()
+        self._daily_exhausted.clear()
+
     def _preload_index_daily(self, lookback_start, end_date):
         try:
             df = self._engine.batch_load(
