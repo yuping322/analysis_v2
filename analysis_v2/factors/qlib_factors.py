@@ -192,7 +192,8 @@ class QlibAlphaFactor(FactorBase):
                                 cached[sym] = sym_df
                 except Exception:
                     logger.warning(
-                        "Failed to fetch batch factor data for %s", sym, exc_info=True
+                        "Failed to fetch batch factor data, falling back to individual compute",
+                        exc_info=True,
                     )
 
             for sym in uncached:

@@ -346,11 +346,6 @@ def _compute_all_factors(ctx: _PipelineCtx, result: BatchResult) -> None:
     gc.collect()
     _log_memory("phase_raw")
 
-    # ── Release daily/valuation caches before Phase cross to free peak memory ──
-    _release_daily_caches()
-    gc.collect()
-    _log_memory("after_release_daily_caches")
-
     # ── Phase cross: 横截面变换（通过 CrossSectionalFactor 注册表发现）──
     t_cs = time.time()
     _phase_cross_sectional(ctx.config, ctx.dates, result, ctx.output_dir)
@@ -358,6 +353,14 @@ def _compute_all_factors(ctx: _PipelineCtx, result: BatchResult) -> None:
     result.phase_timings["stage2_cross_sectional"] = cs_elapsed
     logger.info("Phase cross done: %.1fs", cs_elapsed)
     _log_memory("phase_cross")
+
+    # ── Phase cross barra: 独立横截面因子（cube_of_size, non_linear_size）──
+    t_cs_barra = time.time()
+    _phase_cross_sectional_barra(ctx.config, ctx.dates, result, ctx.output_dir)
+    cs_barra_elapsed = time.time() - t_cs_barra
+    result.phase_timings["stage2_cross_sectional_barra"] = cs_barra_elapsed
+    logger.info("Phase cross barra done: %.1fs", cs_barra_elapsed)
+    _log_memory("phase_cross_barra")
 
     # ── Phase post: 后处理（winsorize/demean）— 归一化之前 ──
     t5 = time.time()
@@ -1244,23 +1247,20 @@ def _phase_cross_sectional(
                 continue
             parquet_file = os.path.join(date_dir, p)
             try:
-                cols_meta = pd.read_parquet(parquet_file, nrows=0).columns.tolist()
-            except Exception:
-                logger.warning("[%s] Failed to read metadata from %s", date, parquet_file)
-                continue
-            needed = {"date", "symbol"} | required_cols
-            cols_to_keep = [c for c in cols_meta if c in needed]
-            if not any(c in required_cols for c in cols_meta):
-                continue
-            try:
-                df = pd.read_parquet(parquet_file, columns=cols_to_keep)
+                df = pd.read_parquet(parquet_file)
             except Exception:
                 logger.warning("[%s] Failed to read %s", date, parquet_file)
                 continue
             if df.empty:
                 del df
                 continue
-            dfs.append(df)
+            needed = {"date", "symbol", *required_cols}
+            cols_to_keep = [c for c in df.columns if c in needed]
+            if not any(c in required_cols for c in df.columns):
+                del df
+                continue
+            dfs.append(df[cols_to_keep])
+            del df
         s2cross_read += time.time() - t
 
         if not dfs:
@@ -1274,7 +1274,7 @@ def _phase_cross_sectional(
             if "date" in part.columns and "symbol" in part.columns:
                 right = part[["date", "symbol"] + part_cols].copy()
                 right["date"] = pd.to_datetime(right["date"])
-                daily = daily.merge(right, on=["date", "symbol"], how="inner")
+                daily = daily.merge(right, on=["date", "symbol"], how="outer")
             del part
         del dfs
 
@@ -1361,6 +1361,97 @@ def _phase_cross_sectional(
         )
     else:
         logger.info("Phase cross: no transforms applied")
+
+
+def _phase_cross_sectional_barra(
+    config: BatchConfig,
+    dates: list[str],
+    result: BatchResult,
+    output_dir: str,
+) -> None:
+    """横截面因子（非 CrossSectionalFactor）：cube_of_size, non_linear_size 等。
+
+    这些因子设了 cross_sectional=True 但不属于 CrossSectionalFactor，
+    它们有独立的 compute_batch 实现，从底层数据源取数据做全截面计算。
+    """
+    from ..factors import FactorRegistry
+    from ..factors.base import CrossSectionalFactor
+    from ..data.abstract_data_source import DataSourceContext
+
+    barra_factors = []
+    for name in FactorRegistry.list_factors():
+        f = FactorRegistry.get(name)
+        if not isinstance(f, CrossSectionalFactor) and getattr(
+            f, "cross_sectional", False
+        ):
+            barra_factors.append(f)
+
+    if not barra_factors:
+        return
+
+    logger.info(
+        "Phase cross barra: %d factors over %d dates (factors: %s)",
+        len(barra_factors),
+        len(dates),
+        ", ".join(f.name for f in barra_factors),
+    )
+
+    data_source = DataSourceContext.get_data_source()
+    min_stocks = 30
+
+    for date in dates:
+        date_dir = os.path.join(output_dir, date[:4], date)
+        if not os.path.isdir(date_dir):
+            continue
+
+        symbols: set[str] = set()
+        for p in sorted(os.listdir(date_dir)):
+            if not p.endswith(".parquet"):
+                continue
+            try:
+                df = pd.read_parquet(os.path.join(date_dir, p), columns=["symbol"])
+                symbols.update(df["symbol"].dropna().unique())
+            except Exception:
+                continue
+        if len(symbols) < min_stocks:
+            continue
+        symbol_list = sorted(symbols)
+
+        for factor in barra_factors:
+            factor_name = factor.name
+            try:
+                factor_df = factor.compute_batch(
+                    symbols=symbol_list, end_date=date
+                )
+                if factor_df.empty:
+                    continue
+                row_values = factor_df.iloc[0]
+                valid_mask = row_values.notna()
+                if valid_mask.sum() == 0:
+                    continue
+                valid_symbols = row_values.index[valid_mask].tolist()
+                valid_vals = row_values[valid_mask].to_numpy()
+                df_out = pd.DataFrame(
+                    {
+                        "date": date,
+                        "symbol": valid_symbols,
+                        factor_name: valid_vals,
+                    }
+                )
+
+                file_name = (
+                    f"factors_{factor.category}.parquet"
+                    if factor.category != "factors"
+                    else "factors.parquet"
+                )
+                file_path = os.path.join(date_dir, file_name)
+                _write_factor_result(df_out, file_path)
+            except Exception:
+                logger.exception(
+                    "[%s] Standalone cross-sectional factor %s failed",
+                    date,
+                    factor_name,
+                )
 
 
 # ═══════════════════════════════════════════════════════════════
