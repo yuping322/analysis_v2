@@ -37,7 +37,7 @@ class DuckDBEngine:
         self,
         base_dir: str | Path,
         threads: int = 4,
-        memory_limit: str = "256MB",
+        memory_limit: str = "128MB",
     ):
         self.base_dir = Path(base_dir)
         self.threads = threads

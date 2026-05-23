@@ -331,13 +331,13 @@ class _SerialComputeBatchMixin:
         from concurrent.futures import TimeoutError as FutureTimeoutError
 
         total = len(symbols)
-        logger.info("  [%s] serial compute %d symbols [debug mode]", self.name, total)
+        logger.debug("  [%s] serial compute %d symbols [debug mode]", self.name, total)
 
         results = {}
         errors = []
 
         for i, sym in enumerate(symbols, 1):
-            logger.info("    [%s] computing '%s' (%d/%d)", self.name, sym, i, total)
+            logger.debug("    [%s] computing '%s' (%d/%d)", self.name, sym, i, total)
             with ThreadPoolExecutor(max_workers=1) as ex:
                 fut = ex.submit(self.compute, sym, end_date=end_date, **kwargs)
                 try:
@@ -468,7 +468,7 @@ class OperateNetIncomeFactor(_SerialComputeBatchMixin, FactorBase):
 
 
 @FactorRegistry.register("PEG", aliases=["市盈率相对盈利增长比率"])
-class PEGFactor(_SerialComputeBatchMixin, FactorBase):
+class PEGFactor(FactorBase):
     name = "PEG"
     category = "financial"
     description = "市盈率相对盈利增长比率 = PE / (归母公司净利润TTM增长率 * 100)"
@@ -526,7 +526,54 @@ class PEGFactor(_SerialComputeBatchMixin, FactorBase):
 
         return series
 
-    # compute_batch inherited from _SerialComputeBatchMixin
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+        from analysis_v2.factor_batch._group_rolling import group_shift_n
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_valuation=True,
+            include_financial=True,
+            **kwargs,
+        )
+
+        pe = ctx.val("pe_ratio")
+        np_ttm = ctx.fin_ttm("net_profit_parent")
+
+        gl = ctx.gl
+        ng = int(gl.max()) + 1 if len(gl) > 0 else 0
+        np_lag4 = group_shift_n(np_ttm, gl, ng, 4).to_numpy(dtype=float)
+
+        with np.errstate(divide="ignore", invalid="ignore"):
+            growth = np.where(np.abs(np_lag4) > 1e-12, np_ttm / np_lag4 - 1, np.nan)
+
+            valid = (pe > 0) & np.isfinite(growth) & (growth > 0)
+            peg = np.full_like(pe, np.nan, dtype=float)
+            peg[valid] = pe[valid] / (growth[valid] * 100)
+
+            invalid = ~valid & np.isfinite(pe)
+            if np.any(invalid):
+                safe = np.where(
+                    np.isfinite(growth) & (growth > 0),
+                    np.where(np.abs(growth) < 1e-12, 0.001, np.abs(growth)),
+                    0.001,
+                )
+                peg[invalid] = pe[invalid] / (safe[invalid] * 100)
+
+        return vec_to_wide(peg, ctx, symbols, start_date, self.name, **kwargs)
 
 
 # ============================================================================
@@ -3087,6 +3134,7 @@ class NetAssetGrowthRateFactor(FactorBase):
 
         return series
 
+
 @FactorRegistry.register("net_asset_per_share", aliases=["每股净资产_pershare"])
 class NetAssetPerShareFactor(FactorBase):
     name = "net_asset_per_share"
@@ -4445,7 +4493,9 @@ class NonOperatingNetProfitTTMFactor(FactorBase):
             rolling_sum as _rsum,
         )
 
-        decum = _decumulate_quarterly(non_op_combined, gl, ng, ctx.report_months, np.nan)
+        decum = _decumulate_quarterly(
+            non_op_combined, gl, ng, ctx.report_months, np.nan
+        )
         result = _rsum(decum, gl, 4, 4)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
@@ -6863,6 +6913,7 @@ class TotalOperatingCostPerShareFactor(FactorBase):
             series = series.tail(count)
 
         return series
+
 
 @FactorRegistry.register("total_operating_revenue_ttm", aliases=["营业总收入TTM"])
 class TotalOperatingRevenueTTMFactor(FactorBase):

@@ -207,7 +207,7 @@ class FactorBase(ABC):
             workers = max(1, min((os.cpu_count() or 8) // 2, 16))
             _done_count = 0
             _done_lock = threading.Lock()
-            logger.info(
+            logger.debug(
                 "      %s: parallel compute %d symbols (%d workers) ...",
                 self.name,
                 len(symbols),
@@ -1121,7 +1121,7 @@ class FactorRegistry:
                 DataSourceContext.set_data_source(_main_ds)
                 kwargs_ = dict(kwargs)
                 kwargs_["serial"] = serial
-                logger.info(
+                logger.debug(
                     "      factor '%s' starting (%d symbols) ...",
                     name,
                     len(symbols),
@@ -1170,7 +1170,7 @@ class FactorRegistry:
                     nw = min(n, max(2, os.cpu_count() or 8))
                 with ThreadPoolExecutor(max_workers=nw) as ex:
                     for i, name in enumerate(names, 1):
-                        logger.info("  queuing factor [%d/%d] '%s' ...", i, n, name)
+                        logger.debug("  queuing factor [%d/%d] '%s' ...", i, n, name)
                     fs = [ex.submit(_comp, name) for name in names]
                     name_by_future: dict[object, str] = {}
                     for f, name in zip(fs, names, strict=True):
@@ -1188,8 +1188,9 @@ class FactorRegistry:
             if _timings:
                 _timings.sort(key=lambda x: x[1], reverse=True)
                 total = sum(t for _, t in _timings)
-                detail = ", ".join(f"{n}={t:.1f}s" for n, t in _timings)
-                logger.info("  factor timings [total=%.1fs]: %s", total, detail)
+                if total >= 0.1:
+                    detail = ", ".join(f"{n}={t:.1f}s" for n, t in _timings)
+                    logger.info("  factor timings [total=%.1fs]: %s", total, detail)
 
                 slow_threshold = 30.0
                 for name, t in _timings:

@@ -37,106 +37,25 @@ from ._pipeline_helpers import filter_valid_symbols, get_write_lock
 from .types import BatchConfig, BatchResult
 
 
-# ═══════════════════════════════════════════════════════════════
-# 内存结果缓存：消除中间阶段的磁盘读写
-# ═══════════════════════════════════════════════════════════════
-
-
-class _PhaseResultCache:
-    """线程安全的中间结果内存缓存。
-
-    Key = (date: str, category: str), Value = pd.DataFrame。
-    Phase 0/raw/cross/post 间通过此缓存传递数据，仅在 Stage 3 最后一次写盘。
-    """
-
-    def __init__(self, output_dir: str):
-        self._cache: dict[tuple[str, str], pd.DataFrame] = {}
-        self._lock = threading.Lock()
-        self._output_dir = output_dir
-
-    def put(self, date: str, category: str, df: pd.DataFrame) -> None:
-        with self._lock:
-            self._cache[(date, category)] = df
-
-    def get(self, date: str, category: str) -> pd.DataFrame | None:
-        with self._lock:
-            return self._cache.get((date, category))
-
-    def get_all_for_date(self, date: str) -> list[tuple[str, pd.DataFrame]]:
-        with self._lock:
-            return [
-                (k[1], v)
-                for k, v in self._cache.items()
-                if k[0] == date and v is not None and not v.empty
-            ]
-
-    def has(self, date: str, category: str) -> bool:
-        with self._lock:
-            return (date, category) in self._cache
-
-    def pop(self, date: str, category: str) -> pd.DataFrame | None:
-        with self._lock:
-            return self._cache.pop((date, category), None)
-
-    def clear(self) -> None:
-        with self._lock:
-            self._cache.clear()
-
-
-def _preload_cache(cache: _PhaseResultCache, dates: list[str], output_dir: str) -> None:
-    """启动时预加载已有 parquet 数据到内存缓存，支持增量续跑。"""
-    import glob as _glob
-
-    for date in dates:
-        date_dir = os.path.join(output_dir, date[:4], date)
-        if not os.path.isdir(date_dir):
-            continue
-        for parquet_file in sorted(_glob.glob(os.path.join(date_dir, "*.parquet"))):
-            try:
-                fname = os.path.basename(parquet_file)
-                if fname == "factors.parquet":
-                    category = "factors"
-                elif fname.startswith("factors_") and fname.endswith(".parquet"):
-                    category = fname[len("factors_") : -len(".parquet")]
-                else:
-                    continue
-                df = pd.read_parquet(parquet_file)
-                if not df.empty:
-                    cache.put(date, category, df)
-            except Exception:
-                continue
-    count = len(cache._cache) if hasattr(cache, "_cache") else 0
-    logger.info("Preloaded %d date-category entries from disk", count)
-
-
-def _has_existing_data(
-    date: str, category: str, file_path: str, cache: _PhaseResultCache | None
-) -> bool:
-    if cache is not None and cache.has(date, category):
-        return True
-    return os.path.exists(file_path)
-
-
-def _read_existing_df(
-    date: str, category: str, file_path: str, cache: _PhaseResultCache | None
-) -> pd.DataFrame | None:
-    if cache is not None:
-        df = cache.get(date, category)
-        if df is not None:
-            return df
-    return None
-
-
 def _write_factor_result(
     df: pd.DataFrame,
     file_path: str,
-    cache: _PhaseResultCache | None,
-    date: str,
-    category: str,
 ) -> None:
-    if cache is not None:
-        cache.put(date, category, df)
-        return
+    if os.path.exists(file_path):
+        existing = pd.read_parquet(file_path)
+        common_cols = [c for c in existing.columns if c not in ("date", "symbol")]
+        new_cols = [
+            c
+            for c in df.columns
+            if c not in common_cols and c not in ("date", "symbol")
+        ]
+        if new_cols:
+            df = existing.merge(
+                df[["date", "symbol"] + new_cols], on=["date", "symbol"], how="left"
+            )
+        else:
+            df = existing
+
     normalized = normalize_output(df)
     normalized.to_parquet(file_path, index=False)
 
@@ -155,7 +74,51 @@ class _PipelineCtx:
     output_dir: str
     file_groups: dict[str, list[str]]
     processed_dates: set[str] = field(default_factory=set)
-    cache: _PhaseResultCache | None = None
+
+
+def _try_release_session_caches() -> None:
+    """Release SessionDataSource & fin_cache after heavy compute phases.
+
+    Called after Phase post (before Stage 3 write) to free peak memory.
+    The SessionDataSource may be reused for small lookups after this, but
+    its bulk data (daily, raw_cache, etc.) is no longer needed.
+    """
+    try:
+        from ..data.abstract_data_source import DataSourceContext
+        from ..data.session_cache import SessionDataSource
+
+        ds = DataSourceContext.get_data_source()
+        if isinstance(ds, SessionDataSource):
+            # Clear StoreManager DataCache in the underlying StorageDataSource
+            base_ds = getattr(ds, "_ds", None)
+            if base_ds is not None:
+                mgr = getattr(base_ds, "_manager", None)
+                if mgr is not None and hasattr(mgr, "clear_cache"):
+                    mgr.clear_cache()
+            ds.clear()
+            logger.info("Released SessionDataSource caches after compute phases")
+    except Exception as e:
+        logger.debug("SessionDataSource clear skipped: %s", e)
+
+    try:
+        from ..core.fin_cache import clear as _clear_fin_cache
+
+        _clear_fin_cache()
+    except Exception as e:
+        logger.debug("fin_cache clear skipped: %s", e)
+
+
+def _log_memory(phase: str) -> None:
+    """Log current RSS after a pipeline phase."""
+    try:
+        import platform
+        import resource
+
+        rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        mb = rss / (1024 * 1024) if platform.system() == "Darwin" else rss / 1024
+        logger.info("Memory after %s: %.0f MB RSS", phase, mb)
+    except Exception:
+        pass
 
 
 logger = logging.getLogger(__name__)
@@ -338,7 +301,6 @@ def _compute_all_factors(ctx: _PipelineCtx, result: BatchResult) -> None:
     post  | winsorize/demean（归一化之前）
     """
     slow_groups = _get_slow_file_groups()
-    cache = ctx.cache
 
     # ── Phase 0: file_groups 因子（慢组 bfill 合并在写入步骤）──
     t2 = time.time()
@@ -350,35 +312,42 @@ def _compute_all_factors(ctx: _PipelineCtx, result: BatchResult) -> None:
         ctx.output_dir,
         ctx.processed_dates,
         slow_groups=slow_groups,
-        cache=cache,
     )
     phase2_elapsed = time.time() - t2
     result.phase_timings["stage2_file_groups"] = phase2_elapsed
     logger.info("Phase 0 file groups done: %.1fs", phase2_elapsed)
     gc.collect()
+    _log_memory("phase0_file_groups")
 
     # ── Phase raw: raw_ 数据展开 ──
     t3 = time.time()
-    _phase_raw(ctx.config, ctx.dates, result, ctx.output_dir, cache=cache)
+    _phase_raw(ctx.config, ctx.dates, result, ctx.output_dir)
     phase3_elapsed = time.time() - t3
     result.phase_timings["stage2_raw"] = phase3_elapsed
     logger.info("Phase raw done: %.1fs", phase3_elapsed)
     gc.collect()
+    _log_memory("phase_raw")
 
     # ── Phase cross: 横截面变换（通过 CrossSectionalFactor 注册表发现）──
     t_cs = time.time()
-    _phase_cross_sectional(ctx.config, ctx.dates, result, ctx.output_dir, cache=cache)
+    _phase_cross_sectional(ctx.config, ctx.dates, result, ctx.output_dir)
     cs_elapsed = time.time() - t_cs
     result.phase_timings["stage2_cross_sectional"] = cs_elapsed
     logger.info("Phase cross done: %.1fs", cs_elapsed)
+    _log_memory("phase_cross")
 
     # ── Phase post: 后处理（winsorize/demean）— 归一化之前 ──
     t5 = time.time()
     if ctx.config.postprocess:
-        _apply_postprocess(ctx.config, ctx.dates, ctx.output_dir, result, cache=cache)
+        _apply_postprocess(ctx.config, ctx.dates, ctx.output_dir, result)
     phase5_elapsed = time.time() - t5
     result.phase_timings["stage2_postprocess"] = phase5_elapsed
     logger.info("Phase post done: %.1fs", phase5_elapsed)
+
+    # ── Release SessionDataSource & global caches to free peak memory ──
+    gc.collect()
+    _try_release_session_caches()
+    _log_memory("after_caches_released")
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -394,7 +363,6 @@ def _write_output(ctx: _PipelineCtx, result: BatchResult) -> None:
         ctx.dates,
         result,
         ctx.output_dir,
-        cache=ctx.cache,
     )
     phase4_elapsed = time.time() - t4
     result.phase_timings["stage3_write"] = phase4_elapsed
@@ -417,12 +385,6 @@ def _run_impl(
     if ctx is None:
         return
 
-    # 创建内存缓存，预加载已有数据（支持增量续跑）
-    cache = _PhaseResultCache(ctx.output_dir)
-    _preload_cache(cache, ctx.dates, ctx.output_dir)
-    ctx.cache = cache
-
-    # 预加载 AI-Gen 因子 CSV 数据到内存缓存
     try:
         from ..factors.ai_gen_factors import AiGenFactor
 
@@ -430,11 +392,8 @@ def _run_impl(
     except Exception:
         pass
 
-    try:
-        _compute_all_factors(ctx, result)
-        _write_output(ctx, result)
-    finally:
-        cache.clear()
+    _compute_all_factors(ctx, result)
+    _write_output(ctx, result)
 
     result.dates_processed = len(ctx.processed_dates)
     result.peak_memory_mb = _get_peak_memory_mb()
@@ -579,7 +538,6 @@ def _phase2_individual(
     output_dir: str,
     processed_dates: set[str],
     slow_groups: set[str] | None = None,
-    cache: _PhaseResultCache | None = None,
 ) -> None:
     """路径 B：每个文件组一次性多日批量计算，然后按日期切片写入。
 
@@ -604,6 +562,10 @@ def _phase2_individual(
             ordered_fg[fg_name] = fg_factors
 
     total_groups = len(ordered_fg)
+    total_factors = sum(len(fg) for fg in ordered_fg.values())
+    logger.info("Total: %d factors across %d file groups", total_factors, total_groups)
+
+    _overall_done = 0
     for fg_idx, (fg_name, fg_factors) in enumerate(ordered_fg.items(), 1):
         logger.info(
             "[%d/%d] computing file group '%s' (%d factors, %d dates, %d workers)%s",
@@ -628,18 +590,22 @@ def _phase2_individual(
             output_dir,
             processed_dates,
             backfill=is_slow,
-            cache=cache,
         )
 
         elapsed = time.time() - fg_start
+        _overall_done += len(fg_factors)
         logger.info(
-            "[%d/%d] file group '%s' done: %d ok, %d fail, %.1fs",
+            "[%d/%d] file group '%s' done: %d ok, %d fail, %.1fs"
+            " — overall progress: %d/%d factors (%d%%)",
             fg_idx,
             total_groups,
             fg_name,
             fg_ok,
             fg_fail,
             elapsed,
+            _overall_done,
+            total_factors,
+            _overall_done * 100 // total_factors if total_factors else 0,
         )
         result.category_results.append(
             {
@@ -662,7 +628,6 @@ def _phase2_multi_date(
     output_dir: str,
     processed_dates: set[str],
     backfill: bool = False,
-    cache: _PhaseResultCache | None = None,
 ) -> tuple[int, int]:
     """正常模式：按 chunk_days 分块计算，每块独立 compute → ffill → write → free。
 
@@ -720,8 +685,10 @@ def _phase2_multi_date(
             compute_elapsed = time.time() - t
             s2_compute += compute_elapsed
             non_empty = sum(1 for v in res.values() if v is not None and not v.empty)
+            factors_done = sub_start + len(sub_factors)
             logger.info(
-                "  [%s] chunk %d/%d batch %d/%d: %d/%d results, %.1fs (%s – %s)",
+                "  [%s] chunk %d/%d batch %d/%d: %d/%d results, %.1fs"
+                " (factors %d/%d) (%s – %s)",
                 fg_name,
                 chunk_idx // chunk_size + 1,
                 (len(dates) + chunk_size - 1) // chunk_size,
@@ -730,6 +697,8 @@ def _phase2_multi_date(
                 non_empty,
                 len(sub_factors),
                 compute_elapsed,
+                factors_done,
+                len(fg_factors),
                 chunk_start,
                 chunk_end,
             )
@@ -753,7 +722,6 @@ def _phase2_multi_date(
                 result,
                 output_dir,
                 processed_dates,
-                cache=cache,
             )
             s2_write += time.time() - t
             ok += sub_ok
@@ -793,9 +761,8 @@ def _write_multi_date_slices(
     result: BatchResult,
     output_dir: str,
     processed_dates: set[str],
-    cache: _PhaseResultCache | None = None,
 ) -> tuple[int, int]:
-    """从多日面板按日期切片，并发写入 parquet 或内存缓存。"""
+    """从多日面板按日期切片，并发写入 parquet。"""
     ok, fail = 0, 0
     total = len(dates)
     workers = min(config.workers or 4, 8)
@@ -803,9 +770,7 @@ def _write_multi_date_slices(
 
     def _slice_one_date(date: str):
         filtered_res = {
-            n: p
-            for n, p in all_res.items()
-            if p is not None and not p.empty
+            n: p for n, p in all_res.items() if p is not None and not p.empty
         }
         if not filtered_res:
             return date, "ok", None
@@ -820,7 +785,6 @@ def _write_multi_date_slices(
             fg_name,
             result,
             output_dir,
-            cache=cache,
         )
         return date, "ok", None
 
@@ -863,7 +827,7 @@ def _write_multi_date_slices(
                     result.errors.append(f"[Phase 2] {fg_name} {date}: {err}")
                     result.dates_failed += 1
                 if processed % _log_interval == 0 or processed == total:
-                    logger.info(
+                    logger.debug(
                         "  [%s] write progress: %d/%d dates (ok=%d fail=%d)",
                         fg_name,
                         processed,
@@ -958,11 +922,19 @@ def _extract_date_from_panels(
     for factor_name, panel in results.items():
         if panel is None or panel.empty:
             continue
-        idx_str = panel.index.astype(str)
-        if date_str in idx_str.values:
-            row = panel.loc[idx_str == date_str]
+        if isinstance(panel.index, pd.DatetimeIndex):
+            target_dt = pd.to_datetime(date_str)
+            mask = panel.index.normalize() == target_dt.normalize()
+            if mask.any():
+                row = panel.loc[mask]
+            else:
+                row = panel.iloc[-1:]
         else:
-            row = panel.iloc[-1:]
+            idx_str = panel.index.astype(str)
+            if date_str in idx_str.values:
+                row = panel.loc[idx_str == date_str]
+            else:
+                row = panel.iloc[-1:]
         long_df = row.stack(future_stack=True).reset_index()
         long_df.columns = ["date", "symbol", factor_name]
         long_df["date"] = date_str
@@ -996,7 +968,6 @@ def _phase_raw(
     dates: list[str],
     result: BatchResult,
     output_dir: str,
-    cache: _PhaseResultCache | None = None,
 ) -> None:
     """Phase raw: 展开 raw_ 列。
 
@@ -1049,12 +1020,17 @@ def _phase_raw(
                 "raw",
                 result=None,
                 output_dir=output_dir,
-                cache=cache,
             )
             s2raw_write += time.time() - t
     finally:
         if restore:
             DataSourceContext.set_data_source(current_ds)
+            if hasattr(session_ds, "clear"):
+                session_ds.clear()
+            from ..core.fin_cache import clear as _clear_fin_cache
+
+            _clear_fin_cache()
+            del session_ds
     result.phase_timings["stage2_raw/format"] = s2raw_format
     result.phase_timings["stage2_raw/write"] = s2raw_write
 
@@ -1072,9 +1048,8 @@ def _phase4_normalize_write(
     dates: list[str],
     result: BatchResult,
     output_dir: str,
-    cache: _PhaseResultCache | None = None,
 ) -> None:
-    """Phase 4: 从缓存读取 → 归一化 → 写盘（唯一写盘点）。"""
+    """Phase 4: 读盘 → 归一化 → 写盘。"""
     if not dates:
         return
 
@@ -1092,34 +1067,23 @@ def _phase4_normalize_write(
         _write = 0.0
         _nan = 0.0
 
-        if cache is not None:
-            entries: list = list(cache.get_all_for_date(date))
-        else:
-            import glob
+        import glob
 
-            if not os.path.isdir(date_dir):
-                return date, 0, 0.0, 0.0, 0.0, 0.0
-            t = time.time()
-            entries = [
-                (p, pd.read_parquet(p))
-                for p in glob.glob(os.path.join(date_dir, "*.parquet"))
-            ]
-            _read = time.time() - t
+        if not os.path.isdir(date_dir):
+            return date, 0, 0.0, 0.0, 0.0, 0.0
+        t = time.time()
+        entries = [
+            (p, pd.read_parquet(p))
+            for p in glob.glob(os.path.join(date_dir, "*.parquet"))
+        ]
+        _read = time.time() - t
 
         for path_or_category, df in entries:
             try:
                 if "date" not in df.columns or "symbol" not in df.columns:
                     continue
 
-                if cache is not None:
-                    file_name = (
-                        f"factors_{path_or_category}.parquet"
-                        if path_or_category != "factors"
-                        else "factors.parquet"
-                    )
-                    parquet_file = os.path.join(date_dir, file_name)
-                else:
-                    parquet_file = str(path_or_category)
+                parquet_file = str(path_or_category)
 
                 t = time.time()
                 normalized = normalize_output(df)
@@ -1207,7 +1171,6 @@ def _phase_cross_sectional(
     dates: list[str],
     result: BatchResult,
     output_dir: str,
-    cache: _PhaseResultCache | None = None,
 ) -> None:
     """横截面变换：按日期执行 CrossSectionalFactor 截面变换。"""
     from ..factors import FactorRegistry
@@ -1223,11 +1186,23 @@ def _phase_cross_sectional(
         logger.info("Phase cross: no CrossSectionalFactor registered")
         return
 
+    logger.info(
+        "Phase cross: %d factors over %d dates (factors: %s)",
+        len(cross_factors),
+        len(dates),
+        ", ".join(f.name for f in cross_factors),
+    )
+
     from ..data.abstract_data_source import DataSourceContext
 
     data_source = DataSourceContext.get_data_source()
     min_stocks = 30
     transformed_count = 0
+
+    required_cols: set[str] = set()
+    for factor in cross_factors:
+        if factor.depends_on:
+            required_cols.update(factor.depends_on)
 
     s2cross_read = 0.0
     s2cross_merge = 0.0
@@ -1235,37 +1210,54 @@ def _phase_cross_sectional(
     s2cross_write = 0.0
 
     for date in dates:
-        t = time.time()
-        df_parts = []
-        if cache is not None:
-            for _category, df in cache.get_all_for_date(date):
-                if not df.empty:
-                    df_parts.append(df)
-        else:
-            logger.debug("[%s] No cache for cross-sectional, skipping date", date)
+        date_dir = os.path.join(output_dir, date[:4], date)
+        if not os.path.isdir(date_dir):
             continue
+
+        t = time.time()
+        dfs: list[pd.DataFrame] = []
+        for p in sorted(os.listdir(date_dir)):
+            if not p.endswith(".parquet"):
+                continue
+            parquet_file = os.path.join(date_dir, p)
+            try:
+                df = pd.read_parquet(parquet_file)
+            except Exception:
+                logger.warning("[%s] Failed to read %s", date, parquet_file)
+                continue
+            if df.empty:
+                del df
+                continue
+            cols_to_keep = ["date", "symbol"] + [
+                c for c in df.columns if c in required_cols
+            ]
+            cols_to_keep = [c for c in cols_to_keep if c in df.columns]
+            if not any(c in required_cols for c in df.columns):
+                del df
+                continue
+            dfs.append(df[cols_to_keep])
+            del df
         s2cross_read += time.time() - t
 
-        if not df_parts:
+        if not dfs:
             continue
 
         t = time.time()
-        daily = df_parts[0]
+        daily = dfs[0].copy()
         daily["date"] = pd.to_datetime(daily["date"])
-        for part in df_parts[1:]:
+        for part in dfs[1:]:
             part_cols = [c for c in part.columns if c not in daily.columns]
             if "date" in part.columns and "symbol" in part.columns:
-                part["date"] = pd.to_datetime(part["date"])
-                daily = daily.merge(
-                    part[["date", "symbol"] + part_cols],
-                    on=["date", "symbol"],
-                    how="outer",
-                )
+                right = part[["date", "symbol"] + part_cols].copy()
+                right["date"] = pd.to_datetime(right["date"])
+                daily = daily.merge(right, on=["date", "symbol"], how="outer")
+            del part
 
         df_columns = {
             c: daily[c].values for c in daily.columns if c not in ("date", "symbol")
         }
         date_symbols = list(daily["symbol"].values)
+        del daily, dfs
         s2cross_merge += time.time() - t
 
         if len(date_symbols) < min_stocks:
@@ -1273,6 +1265,7 @@ def _phase_cross_sectional(
 
         t = time.time()
         new_columns: dict[str, pd.Series] = {}
+        seen_transforms: set[int] = set()
         for factor in cross_factors:
             deps = factor.depends_on or []
             if deps and not all(d in df_columns for d in deps):
@@ -1281,6 +1274,10 @@ def _phase_cross_sectional(
                 transform_fn = factor.cs_transform
                 if hasattr(transform_fn, "__func__"):
                     transform_fn = transform_fn.__func__
+                transform_key = id(transform_fn)
+                if transform_key in seen_transforms:
+                    continue
+                seen_transforms.add(transform_key)
                 result_cols = transform_fn(
                     date, date_symbols, df_columns, data_source=data_source
                 )
@@ -1300,9 +1297,13 @@ def _phase_cross_sectional(
         for col_name, series in new_columns.items():
             df_new[col_name] = series.values
 
-        if cache is not None:
-            existing = cache.get(date, "cross_sectional")
-            if existing is not None:
+        cross_path = os.path.join(date_dir, "factors_cross_sectional.parquet")
+        if os.path.exists(cross_path):
+            try:
+                existing = pd.read_parquet(cross_path)
+            except Exception:
+                existing = None
+            if existing is not None and not existing.empty:
                 existing["date"] = existing["date"].astype(str)
                 df_new["date"] = df_new["date"].astype(str)
                 merged = existing.merge(
@@ -1313,12 +1314,12 @@ def _phase_cross_sectional(
                     if cs_col in merged.columns:
                         merged[col_name] = merged[cs_col].fillna(merged[col_name])
                         merged = merged.drop(columns=[cs_col])
-                cache.put(date, "cross_sectional", merged)
-            else:
-                cache.put(date, "cross_sectional", df_new)
+                df_new = merged
+        df_new.to_parquet(cross_path, index=False)
         s2cross_write += time.time() - t
 
         transformed_count += len(new_columns)
+        gc.collect()
 
     result.phase_timings["stage2_cross_sectional/read"] = s2cross_read
     result.phase_timings["stage2_cross_sectional/merge"] = s2cross_merge
@@ -1345,7 +1346,6 @@ def _apply_postprocess(
     dates: list[str],
     output_dir: str,
     result: BatchResult,
-    cache: _PhaseResultCache | None = None,
 ) -> None:
     """后处理：winsorize / demean"""
     pp = config.postprocess
@@ -1362,70 +1362,41 @@ def _apply_postprocess(
         t_date = time.time()
         file_count = 0
 
-        if cache is not None:
-            for category, df in cache.get_all_for_date(date):
-                try:
-                    if df.empty:
-                        continue
-                    t = time.time()
-                    s2post_read += time.time() - t
+        import glob as _glob
 
-                    t = time.time()
-                    if pp.get("winsorize"):
-                        for col in factor_cols(df):
-                            lo, hi = df[col].quantile(0.01), df[col].quantile(0.99)
-                            df[col] = df[col].clip(lo, hi)
-                    if pp.get("demean"):
-                        for col in factor_cols(df):
-                            df[col] = df[col] - df[col].mean()
-                    s2post_compute += time.time() - t
+        date_dir = os.path.join(output_dir, date[:4], date)
+        if not os.path.isdir(date_dir):
+            logger.info("Phase 5: %s skipped (no dir) [%d/%d]", date, i + 1, len(dates))
+            continue
+        for parquet_file in _glob.glob(os.path.join(date_dir, "*.parquet")):
+            try:
+                t = time.time()
+                df = pd.read_parquet(parquet_file)
+                s2post_read += time.time() - t
+                if df.empty:
+                    continue
 
-                    t = time.time()
-                    cache.put(date, category, df)
-                    s2post_write += time.time() - t
-                    file_count += 1
-                except Exception as e:
-                    logger.warning(
-                        "Phase 5: %s postprocess failed for %s: %s", date, category, e
-                    )
-        else:
-            import glob as _glob
+                t = time.time()
+                if pp.get("winsorize"):
+                    for col in factor_cols(df):
+                        lo, hi = df[col].quantile(0.01), df[col].quantile(0.99)
+                        df[col] = df[col].clip(lo, hi)
+                if pp.get("demean"):
+                    for col in factor_cols(df):
+                        df[col] = df[col] - df[col].mean()
+                s2post_compute += time.time() - t
 
-            date_dir = os.path.join(output_dir, date[:4], date)
-            if not os.path.isdir(date_dir):
-                logger.info(
-                    "Phase 5: %s skipped (no dir) [%d/%d]", date, i + 1, len(dates)
+                t = time.time()
+                df.to_parquet(parquet_file, index=False)
+                s2post_write += time.time() - t
+                file_count += 1
+            except Exception as e:
+                logger.warning(
+                    "Phase 5: %s postprocess failed for %s: %s",
+                    date,
+                    parquet_file,
+                    e,
                 )
-                continue
-            for parquet_file in _glob.glob(os.path.join(date_dir, "*.parquet")):
-                try:
-                    t = time.time()
-                    df = pd.read_parquet(parquet_file)
-                    s2post_read += time.time() - t
-                    if df.empty:
-                        continue
-
-                    t = time.time()
-                    if pp.get("winsorize"):
-                        for col in factor_cols(df):
-                            lo, hi = df[col].quantile(0.01), df[col].quantile(0.99)
-                            df[col] = df[col].clip(lo, hi)
-                    if pp.get("demean"):
-                        for col in factor_cols(df):
-                            df[col] = df[col] - df[col].mean()
-                    s2post_compute += time.time() - t
-
-                    t = time.time()
-                    df.to_parquet(parquet_file, index=False)
-                    s2post_write += time.time() - t
-                    file_count += 1
-                except Exception as e:
-                    logger.warning(
-                        "Phase 5: %s postprocess failed for %s: %s",
-                        date,
-                        parquet_file,
-                        e,
-                    )
         logger.info(
             "Phase 5: %s done (%d files, %.1fs) [%d/%d]",
             date,
@@ -1586,24 +1557,16 @@ def _filter_existing_factors(
     date: str,
     fg_name: str,
     output_dir: str,
-    cache: _PhaseResultCache | None = None,
 ) -> list[str]:
     """按列级别检查已有数据，只返回尚未计算的因子。
 
-    cache 优先于磁盘检查。文件不存在或读取失败时返回全量因子。
+    文件不存在或读取失败时返回全量因子。
     """
     year = date[:4]
     file_name = (
         f"factors_{fg_name}.parquet" if fg_name != "factors" else "factors.parquet"
     )
     file_path = os.path.join(output_dir, year, date, file_name)
-
-    # Cache mode: check columns from cached DataFrame
-    if cache is not None:
-        cached_df = cache.get(date, fg_name)
-        if cached_df is not None:
-            existing_cols = set(cached_df.columns) - {"date", "symbol"}
-            return [f for f in factors if f not in existing_cols]
 
     try:
         import pyarrow.parquet as pq
@@ -1618,9 +1581,6 @@ def _filter_existing_factors(
     return needed
 
 
-
-
-
 # ═══════════════════════════════════════════════════════════════
 # 写入工具
 # ═══════════════════════════════════════════════════════════════
@@ -1632,13 +1592,8 @@ def _write_factors(
     category: str,
     result: BatchResult | None,
     output_dir: str | None = None,
-    cache: _PhaseResultCache | None = None,
 ) -> None:
-    """将因子 DataFrame 写入 parquet 文件或内存缓存。
-
-    有 cache 时写入内存（最终由 Stage 3 统一写盘），
-    无 cache 时直接写盘。
-    """
+    """将因子 DataFrame 写入 parquet 文件。"""
     if output_dir is None:
         from ..core.config import FACTOR_CACHE_DIR
 
@@ -1655,7 +1610,7 @@ def _write_factors(
 
     lock = _get_write_lock(file_path)
     with lock:
-        _write_factor_result(df, file_path, cache, date, category)
+        _write_factor_result(df, file_path)
         if result:
             result.rows_written += len(df)
 

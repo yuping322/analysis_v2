@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 _shared_conn: duckdb.DuckDBPyConnection | None = None
 _shared_conn_lock = threading.Lock()
 _SHARED_THREADS = max(1, (os.cpu_count() or 4))
-_SHARED_MEMORY = os.getenv("ANALYSIS_DUCKDB_MEMORY", "4GB")
+_SHARED_MEMORY = os.getenv("ANALYSIS_DUCKDB_MEMORY", "1GB")
 
 
 def get_shared_connection() -> duckdb.DuckDBPyConnection:

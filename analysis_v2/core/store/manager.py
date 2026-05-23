@@ -28,7 +28,7 @@ class StoreManager:
         self._partition = PartitionManager(self.base_dir)
         self._writer = AtomicWriter(self.base_dir, strict_level="warn")
         self._engine = DuckDBEngine(self.base_dir)
-        self._cache = DataCache(max_items=2000, ttl_seconds=3600)
+        self._cache = DataCache(max_items=200, ttl_seconds=300)
 
     # ====== Write ======
 
