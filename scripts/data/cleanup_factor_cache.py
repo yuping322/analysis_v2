@@ -92,8 +92,8 @@ def cleanup(dry_run: bool = True):
                                     errors.append(f"FAIL remove dir {date_dir}: {e}")
                             else:
                                 removed_dirs += 1
-                except Exception:
-                    pass  # 读不了的 parquet 跳过
+                except Exception as e:
+                    print(f"  SKIP unreadable: {fp} ({e})")
 
     # 2. stray 根目录文件
     for stray in ["2020_results.json"]:

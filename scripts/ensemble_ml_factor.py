@@ -26,6 +26,9 @@ def load_panel(start: str, end: str) -> tuple[pd.DataFrame, list[str]]:
     files = sorted(FACTORS_DIR.rglob("factors_*.csv"))
     files = [f for f in files if start.replace("-","") <= f.stem.replace("factors_","") <= end.replace("-","") and f.stat().st_size > 1000]
 
+    if not files:
+        raise FileNotFoundError(f"No factor files found in {FACTORS_DIR} for {start} ~ {end}")
+
     # Use first file's columns as standard schema to avoid schema-mismatch pollution
     std_cols = set(pd.read_csv(files[0], nrows=0).columns.tolist())
     factor_cols = [c for c in std_cols if c not in {
@@ -40,8 +43,8 @@ def load_panel(start: str, end: str) -> tuple[pd.DataFrame, list[str]]:
             cols_to_load = list(std_cols & set(pd.read_csv(f, nrows=0).columns.tolist()))
             df = pd.read_csv(f, usecols=cols_to_load, low_memory=False)
             dfs.append(df)
-        except Exception:
-            pass
+        except Exception as e:
+            logger.warning("Skip %s: %s", f.name, e)
 
     panel = pd.concat(dfs, ignore_index=True)
     panel["trade_date"] = pd.to_datetime(panel["trade_date"])

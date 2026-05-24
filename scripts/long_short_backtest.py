@@ -36,11 +36,7 @@ OUTPUT_DIR = BASE_DIR / "temp/backtest/long_short"
 FACTORS = ["vol_20", "factor_momentum"]
 YEARS = [2024, 2025]  # Years with both factors available
 INITIAL_CAPITAL = 1_000_000
-COMMISSION = 0.0003
-SLIPPAGE = 0.0
 SIZE = 0.01  # 1% per leg, 2% total for long-short
-N_QUANTILES = 5  # Top 20% (q=0), Bottom 20% (q=4) with 5 quantiles
-N_QUANTILES_10 = 10  # Top 10% (q=0), Bottom 10% (q=9) with 10 quantiles
 
 
 def load_factor_data(factor_name: str, years: list[int]) -> pd.DataFrame:
@@ -265,9 +261,7 @@ def run_portfolio_backtest(
     long_entries: pd.DataFrame,
     short_entries: pd.DataFrame,
     initial_capital: float = INITIAL_CAPITAL,
-    commission: float = COMMISSION,
     size: float = SIZE,
-    freq: str = "D",
 ) -> dict:
     """
     Run long-short portfolio backtest with manual calculation.
@@ -413,9 +407,7 @@ def calculate_leg_metrics(
     close: pd.DataFrame,
     entries: pd.DataFrame,
     initial_capital: float,
-    commission: float,
     size: float,
-    freq: str = "D",
     is_short: bool = False,
 ) -> dict:
     """Calculate metrics for a single leg (long or short only) using manual calculation."""
@@ -501,12 +493,7 @@ def run_full_backtest(
     close_aligned, factor_aligned = align_close_factor(close_wide, factor_wide)
 
     if is_ensemble:
-        long_entries, short_entries = generate_ensemble_signals(
-            factor_wide,
-            factor_wide,  # Will be overridden with both factors
-            top_pct=top_pct,
-            bottom_pct=bottom_pct,
-        )
+        raise ValueError("Use generate_ensemble_signals directly instead of is_ensemble=True")
     else:
         long_entries, short_entries = generate_long_short_signals(
             factor_aligned,
@@ -541,10 +528,10 @@ def run_full_backtest(
 
     # Calculate individual leg metrics
     long_leg = calculate_leg_metrics(
-        close_aligned, long_entries, INITIAL_CAPITAL, COMMISSION, size, is_short=False
+        close_aligned, long_entries, INITIAL_CAPITAL, 0.0, size, is_short=False
     )
     short_leg = calculate_leg_metrics(
-        close_aligned, short_entries, INITIAL_CAPITAL, COMMISSION, size, is_short=True
+        close_aligned, short_entries, INITIAL_CAPITAL, 0.0, size, is_short=True
     )
 
     result["long_leg"] = long_leg
@@ -741,10 +728,10 @@ def main():
 
         # Leg metrics
         long_leg = calculate_leg_metrics(
-            close_ens, ens_long, INITIAL_CAPITAL, COMMISSION, SIZE, is_short=False
+            close_ens, ens_long, INITIAL_CAPITAL, 0.0, SIZE, is_short=False
         )
         short_leg = calculate_leg_metrics(
-            close_ens, ens_short, INITIAL_CAPITAL, COMMISSION, SIZE, is_short=True
+            close_ens, ens_short, INITIAL_CAPITAL, 0.0, SIZE, is_short=True
         )
         ens_result["long_leg"] = long_leg
         ens_result["short_leg"] = short_leg
@@ -796,10 +783,10 @@ def main():
         bm_metrics = calculate_benchmark_metrics(ens_result_10["returns"], benchmark)
         ens_result_10.update(bm_metrics)
         long_leg = calculate_leg_metrics(
-            close_ens, ens_long_10, INITIAL_CAPITAL, COMMISSION, SIZE, is_short=False
+            close_ens, ens_long_10, INITIAL_CAPITAL, 0.0, SIZE, is_short=False
         )
         short_leg = calculate_leg_metrics(
-            close_ens, ens_short_10, INITIAL_CAPITAL, COMMISSION, SIZE, is_short=True
+            close_ens, ens_short_10, INITIAL_CAPITAL, 0.0, SIZE, is_short=True
         )
         ens_result_10["long_leg"] = long_leg
         ens_result_10["short_leg"] = short_leg

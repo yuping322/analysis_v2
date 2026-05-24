@@ -13,47 +13,23 @@ import random
 import sys
 from collections import defaultdict
 from datetime import datetime
+from pathlib import Path
 
 # ── 路径设置 ──────────────────────────────────────────────────────
-ROOT = "/Users/fengzhi/Downloads/git2/analysis_v2"
+ROOT = str(Path(__file__).resolve().parent.parent)
 sys.path.insert(0, ROOT)
 
 RANDOM_SEED = 42
 TEST_SYMBOL = "000001.XSHE"
 NUM_SAMPLES = 20
-TEST_DATES = ["2020-01-02", "2020-06-01", "2021-01-04"]
 
 EXCLUDE_CATEGORIES = {"qlib", "alpha101", "alpha191"}
 
 
 def get_trading_dates(start: str, end: str) -> list[str]:
-    """生成交易日列表（排除周末和已知节假日）。"""
-    from datetime import datetime, timedelta
-
-    holidays = {
-        "2020-01-01", "2020-01-24", "2020-01-27", "2020-01-28", "2020-01-29",
-        "2020-01-30", "2020-04-06", "2020-05-01", "2020-05-04", "2020-05-05",
-        "2020-06-25", "2020-06-26", "2020-10-01", "2020-10-02", "2020-10-05",
-        "2020-10-06", "2020-10-07", "2020-10-08",
-        "2021-01-01", "2021-02-11", "2021-02-12", "2021-02-15", "2021-02-16",
-        "2021-02-17", "2021-04-05", "2021-05-03", "2021-05-04", "2021-05-05",
-        "2021-06-14", "2021-09-20", "2021-09-21", "2021-10-01", "2021-10-04",
-        "2021-10-05", "2021-10-06",
-        "2022-01-03", "2022-01-31", "2022-02-01", "2022-02-02", "2022-02-03",
-        "2022-02-04", "2022-04-04", "2022-04-05", "2022-05-03", "2022-05-04",
-        "2022-06-03", "2022-09-13", "2022-10-03", "2022-10-04", "2022-10-05",
-        "2022-10-06", "2022-10-07",
-    }
-    dates = []
-    cur = datetime.strptime(start, "%Y-%m-%d")
-    end_dt = datetime.strptime(end, "%Y-%m-%d")
-    while cur <= end_dt:
-        if cur.weekday() < 5:
-            ds = cur.strftime("%Y-%m-%d")
-            if ds not in holidays:
-                dates.append(ds)
-        cur += timedelta(days=1)
-    return dates
+    """通过交易所日历获取交易日列表"""
+    from analysis_v2.core.calendar import get_trading_dates as get_calendar_dates
+    return get_calendar_dates(start, end)
 
 
 def select_factors_by_category(all_factors: list, num: int, factor_registry) -> list[str]:

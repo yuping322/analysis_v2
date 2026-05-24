@@ -133,6 +133,7 @@ class TestIntradayFactorExtremeDataPoints:
         """只有 1 个收益率的已实现方差计算"""
         try:
             from analysis_v2.factors.intraday_volatility import RealizedVarianceFactor
+            from analysis_v2.data.abstract_data_source import DataSourceContext
 
             class MockDataSource:
                 def get_stock_minute(self, symbol, date, freq):
@@ -142,7 +143,8 @@ class TestIntradayFactorExtremeDataPoints:
                         index=times,
                     )
 
-            factor = RealizedVarianceFactor(data_source=MockDataSource())
+            DataSourceContext.set_data_source(MockDataSource())
+            factor = RealizedVarianceFactor()
             result = factor.compute("000001.SZ", end_date="2024-01-15")
             assert result.empty or result.isna().all(), \
                 f"Expected empty/NaN for single return, got {result}"

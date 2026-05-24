@@ -8,7 +8,6 @@
 import logging
 import random
 import sys
-import traceback
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -22,7 +21,7 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 # 添加项目路径
-PROJECT_ROOT = Path(__file__).parent
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT_ROOT))
 
 

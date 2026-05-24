@@ -178,6 +178,10 @@ def main():
             logger.error("Not enough data before %s", a.mid)
             return
 
+        # Accumulate feature importances across folds
+        fi_accum = np.zeros(len(features), dtype=float)
+        fi_folds = 0
+
         while train_end_idx < len(all_dates) - 20:
             train_dates = all_dates[:train_end_idx]
             val_start = train_end_idx
@@ -198,6 +202,11 @@ def main():
             model = make_model()
             model.fit(X_tr, y_tr)
             y_pred = model.predict(X_val)
+
+            # Accumulate feature importance
+            if hasattr(model, "feature_importances_"):
+                fi_accum += np.array(model.feature_importances_, dtype=float)
+                fi_folds += 1
 
             # Store OOS predictions
             val_pred = val_df[["trade_date", "instrument", "label"]].copy()
@@ -336,16 +345,18 @@ def main():
     }]).to_csv(out / "summary.csv", index=False)
     logger.info("Saved to %s/", out)
 
-    # Top 20 feature importance
-    if a.walk_forward:
+    # Top 20 feature importance (averaged across all folds)
+    if a.walk_forward and fi_folds > 0:
         try:
-            fi = pd.DataFrame({"feature": features, "importance": model.feature_importances_})
+            fi_avg = fi_accum / fi_folds
+            fi = pd.DataFrame({"feature": features, "importance": fi_avg})
             fi = fi.sort_values("importance", ascending=False).head(20)
             fi.to_csv(out / "feature_importance.csv", index=False)
-            logger.info("\nTop 20 features:")
+            logger.info("\nTop 20 features (avg across %d folds):", fi_folds)
             for _, r in fi.iterrows():
                 logger.info("  %s: %.0f", r["feature"], r["importance"])
-        except: pass
+        except Exception as e:
+            logger.warning("Feature importance failed: %s", e)
 
     print(f"\nTime: {time.time()-t0:.1f}s")
 

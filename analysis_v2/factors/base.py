@@ -50,8 +50,7 @@ class FactorBase(ABC):
     detail: str = ""
     aliases: list[str] | None = None
 
-    def __init__(self, data_source=None, **kwargs):
-        self._data_source = data_source
+    def __init__(self, **kwargs):
         super().__init__()
 
     # 最小数据行数：compute_batch 预检过滤，行数不足的 symbol 直接跳过不派发到线程池
@@ -401,8 +400,6 @@ class FactorBase(ABC):
     @property
     def data_source(self):
         """获取数据源"""
-        if self._data_source is not None:
-            return self._data_source
         from ..data.abstract_data_source import DataSourceContext
 
         return DataSourceContext.get_data_source()
