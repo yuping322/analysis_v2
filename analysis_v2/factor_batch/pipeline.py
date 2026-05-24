@@ -649,7 +649,10 @@ def _phase2_multi_date(
     from ..factors import FactorRegistry
 
     chunk_size = max(config.chunk_days or 20, 1)
-    factor_batch_size = max(config.factor_batch_size or 10, 1)
+    if backfill:
+        factor_batch_size = len(fg_factors)
+    else:
+        factor_batch_size = max(config.factor_batch_size or 10, 1)
 
     logger.info(
         "  [%s] computing %d factors over %d dates (%s – %s) in chunks of %d"
