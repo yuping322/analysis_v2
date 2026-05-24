@@ -864,6 +864,33 @@ class FactorRegistry:
         raise ValueError(f"Unknown factor: {name}")
 
     @classmethod
+    def get_meta(cls, name: str) -> dict | None:
+        """快速获取因子元信息（category, cross_sectional），避免完整实例化。
+
+        相比 get() 的优点是：
+        - 只读取 __factors 字典中已有的因子，不触发额外计算/副作用
+        - 返回 dict 而非 FactorBase 对象，适合批量遍历
+
+        Returns:
+            {"category": str, "cross_sectional": bool} | None
+        """
+        name_lower = name.lower()
+        with cls._lock:
+            canonical = cls.__aliases.get(name_lower, name_lower)
+            factor = cls.__factors.get(canonical)
+        if factor is None and cls._lazy_loader is not None:
+            if cls._lazy_loader(name_lower):
+                with cls._lock:
+                    canonical = cls.__aliases.get(name_lower, name_lower)
+                    factor = cls.__factors.get(canonical)
+        if factor is None:
+            return None
+        return {
+            "category": factor.category,
+            "cross_sectional": getattr(factor, "cross_sectional", False),
+        }
+
+    @classmethod
     def compute_batch(
         cls,
         name: str,
@@ -1084,8 +1111,11 @@ class FactorRegistry:
             except ValueError:
                 continue
 
-        from ._panel_ctx import clear_batch_ctx, set_batch_ctx_builder
+        # 构建局部 LazyPanelCtx（闭包捕获，每个 compute_factors_batch 调用独立），
+        # 避免模块级全局 _batch_ctx 在多线程并行时发生竞态覆盖/清空。
+        from ..factor_batch._panel_context import LazyPanelCtx
 
+        _local_batch_ctx: LazyPanelCtx | None = None
         if not skip_panel_ctx and _needs_panel_ctx:
             has_data_needs = (
                 need_financial
@@ -1096,7 +1126,7 @@ class FactorRegistry:
                 or need_analyst
             )
             if has_data_needs:
-                set_batch_ctx_builder(
+                _local_batch_ctx = LazyPanelCtx(
                     lambda: cls._build_shared_panel_ctx(
                         symbols,
                         start_date,
@@ -1112,7 +1142,7 @@ class FactorRegistry:
                     )
                 )
             else:
-                set_batch_ctx_builder(
+                _local_batch_ctx = LazyPanelCtx(
                     lambda: cls._build_shared_panel_ctx(
                         symbols,
                         start_date,
@@ -1127,6 +1157,9 @@ class FactorRegistry:
                 DataSourceContext.set_data_source(_main_ds)
                 kwargs_ = dict(kwargs)
                 kwargs_["serial"] = serial
+                # 显式传入 _ctx，避免依赖全局 get_batch_ctx()（并行安全）
+                if _local_batch_ctx is not None:
+                    kwargs_["_ctx"] = _local_batch_ctx
                 logger.debug(
                     "      factor '%s' starting (%d symbols) ...",
                     name,
@@ -1217,7 +1250,7 @@ class FactorRegistry:
                 return {"results": results, "errors": errors}
             return results
         finally:
-            clear_batch_ctx()
+            _local_batch_ctx = None
 
     @classmethod
     def _ensure_loaded(cls) -> None:

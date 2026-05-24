@@ -31,16 +31,15 @@ def classify_factors(
     unknown_cats: set[str] = set()
 
     for name in factor_names:
-        try:
-            f = FactorRegistry.get(name)
-        except ValueError:
+        meta = FactorRegistry.get_meta(name)
+        if meta is None:
             continue
 
         # 横截面变换因子由 _phase_cross_sectional 处理，跳过常规计算路径
-        if getattr(f, "cross_sectional", False):
+        if meta["cross_sectional"]:
             continue
 
-        cat = f.category
+        cat = meta["category"]
         if not cat:
             continue
 
@@ -143,11 +142,10 @@ def is_vectorizable_factor(factor_name: str) -> bool:
     """
     from ..factors import FactorRegistry
 
-    try:
-        fac = FactorRegistry.get(factor_name)
-    except (ValueError, KeyError):
+    meta = FactorRegistry.get_meta(factor_name)
+    if meta is None:
         return False
-    return fac.category in BATCH_CATEGORIES
+    return meta["category"] in BATCH_CATEGORIES
 
 
 def get_file_group_for_category(category: str) -> str:
@@ -165,8 +163,7 @@ def needs_backfill(factor_name: str) -> bool:
     """
     from ..factors import FactorRegistry
 
-    try:
-        fac = FactorRegistry.get(factor_name)
-    except (ValueError, KeyError):
+    meta = FactorRegistry.get_meta(factor_name)
+    if meta is None:
         return False
-    return fac.category in BACKFILL_CATEGORIES
+    return meta["category"] in BACKFILL_CATEGORIES

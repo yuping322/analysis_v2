@@ -63,6 +63,7 @@ def main() -> int:
     else:
         setup_logging(run_id=ctx.run_id, level=level)
 
+    logger.info("CMD: %s", " ".join(sys.argv))
     logger.info("run_id=%s domain=%s command=%s log_dir=%s",
                  ctx.run_id, domain, command, ctx.log_dir)
 

@@ -223,16 +223,16 @@ def _run_cli(args: argparse.Namespace) -> None:
     cli_setup_total = sum(cli_timings.values())
     pipeline_elapsed = result.elapsed_seconds
     unaccounted = total_wall - cli_setup_total - pipeline_elapsed
-    print("\n═══ Wall Clock ═══")
-    print(f"  {'CLI setup':30s} {cli_setup_total:6.1f}s")
+    logger.info("═══ Wall Clock ═══")
+    logger.info("  %-30s %6.1fs", "CLI setup", cli_setup_total)
     for k, v in cli_timings.items():
         label = k.replace("cli/", "    └─ ")
-        print(f"  {label:30s} {v:6.1f}s")
-    print(f"  {'Pipeline':30s} {pipeline_elapsed:6.1f}s")
+        logger.info("  %-30s %6.1fs", label, v)
+    logger.info("  %-30s %6.1fs", "Pipeline", pipeline_elapsed)
     if abs(unaccounted) > 0.05:
-        print(f"  {'Unaccounted':30s} {unaccounted:6.1f}s")
-    print(f"  {'─' * 30}")
-    print(f"  {'TOTAL':30s} {total_wall:6.1f}s")
+        logger.info("  %-30s %6.1fs", "Unaccounted", unaccounted)
+    logger.info("  %s", "─" * 30)
+    logger.info("  %-30s %6.1fs", "TOTAL", total_wall)
 
 
 def _resolve_symbols(args: argparse.Namespace, date: str) -> list[str]:
@@ -324,21 +324,26 @@ def _generate_task_name(args: argparse.Namespace) -> str:
 
 def _print_result(result) -> None:
     """打印 BatchResult 摘要。"""
-    print(f"Status: {result.status}")
-    print(
-        f"Dates: {result.dates_processed}/{result.dates_total} "
-        f"(skipped={result.dates_skipped}, failed={result.dates_failed})"
+    logger.info("Status: %s", result.status)
+    logger.info(
+        "Dates: %s/%s (skipped=%s, failed=%s)",
+        result.dates_processed,
+        result.dates_total,
+        result.dates_skipped,
+        result.dates_failed,
     )
-    print(
-        f"Factors: {result.factors_total} "
-        f"(batch={result.factors_batch}, individual={result.factors_individual})"
+    logger.info(
+        "Factors: %s (batch=%s, individual=%s)",
+        result.factors_total,
+        result.factors_batch,
+        result.factors_individual,
     )
-    print(f"Rows written: {result.rows_written}")
-    print(f"Elapsed: {result.elapsed_seconds:.1f}s")
+    logger.info("Rows written: %s", result.rows_written)
+    logger.info("Elapsed: %.1fs", result.elapsed_seconds)
     if result.errors:
-        print(f"Errors ({len(result.errors)}):")
+        logger.info("Errors (%s):", len(result.errors))
         for err in result.errors[:5]:
-            print(f"  - {err}")
+            logger.info("  - %s", err)
 
     # Phase timings
     if result.phase_timings:
@@ -357,18 +362,18 @@ def _print_result(result) -> None:
                 parent, child = k.split("/", 1)
                 children.setdefault(parent, {})[child] = v
 
-        print("\nPhase timings:")
+        logger.info("Phase timings:")
         for stage in TOP_LEVEL_STAGES:
             total = result.phase_timings.get(stage)
             if total is None:
                 continue
-            print(f"  {stage:35s} {total:6.1f}s")
+            logger.info("  %-35s %6.1fs", stage, total)
             for child, elapsed in sorted(children.get(stage, {}).items()):
-                print(f"    \u2514\u2500 {child:31s} {elapsed:6.1f}s")
+                logger.info("    \u2514\u2500 %-31s %6.1fs", child, elapsed)
 
         total_phases = sum(result.phase_timings.get(s, 0.0) for s in TOP_LEVEL_STAGES)
-        print(f"  {'─' * 35}")
-        print(f"  {'TOTAL':35s} {total_phases:6.1f}s")
+        logger.info("  %s", "─" * 35)
+        logger.info("  %-35s %6.1fs", "TOTAL", total_phases)
 
         # I/O vs Compute breakdown
         read_ops = {
@@ -407,23 +412,23 @@ def _print_result(result) -> None:
         )
         other = total_phases - read_io - write_io - compute
 
-        print(f"  {'─' * 35}")
-        print(f"  {'Read I/O':35s} ~{read_io:6.1f}s")
-        print(f"  {'Write I/O':35s} ~{write_io:6.1f}s")
-        print(f"  {'Compute':35s} ~{compute:6.1f}s")
+        logger.info("  %s", "─" * 35)
+        logger.info("  %-35s ~%6.1fs", "Read I/O", read_io)
+        logger.info("  %-35s ~%6.1fs", "Write I/O", write_io)
+        logger.info("  %-35s ~%6.1fs", "Compute", compute)
         if other > 0.1:
-            print(f"  {'Other':35s} ~{other:6.1f}s")
+            logger.info("  %-35s ~%6.1fs", "Other", other)
 
     # Phase 2 category timings
     if result.category_results:
         sorted_cats = sorted(
             result.category_results, key=lambda x: -x.get("elapsed", 0)
         )
-        print("\nPhase 2 category timings:")
+        logger.info("Phase 2 category timings:")
         for cr in sorted_cats:
             ok = cr.get("ok", 0)
             dates_n = cr.get("dates", 0)
             fail = cr.get("fail", 0)
             elapsed = cr.get("elapsed", 0)
             category = cr.get("category", "?")
-            print(f"  {category:20s} {elapsed:6.1f}s (ok={ok}/{dates_n}, fail={fail})")
+            logger.info("  %-20s %6.1fs (ok=%s/%s, fail=%s)", category, elapsed, ok, dates_n, fail)

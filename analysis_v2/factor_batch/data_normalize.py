@@ -141,7 +141,7 @@ def _fix_turnover_rate(df: pd.DataFrame) -> None:
 
 
 def normalize_output(df: pd.DataFrame) -> pd.DataFrame:
-    """写入 parquet 前统一格式。
+    """写入 parquet 前统一格式。精简版：跳过不必要的 copy 和类型转换。
 
     Parameters
     ----------
@@ -152,49 +152,44 @@ def normalize_output(df: pd.DataFrame) -> pd.DataFrame:
     -------
     pd.DataFrame
         归一化后的 DataFrame。
-
-    Notes
-    -----
-    1. 列顺序: [date, symbol] + sorted(factor_cols)
-    2. dtype 强制: date → str, symbol → str, factor → float64
-    3. 去重列
-    4. 全空列过滤
     """
     if df.empty:
         return df
 
-    result = df.copy()
+    result = df
 
-    # 3. 去重列
-    result = result.loc[:, ~result.columns.duplicated(keep="last")]
+    # 列去重（惰性检查，多数场景无重复列）
+    if result.columns.duplicated().any():
+        result = result.loc[:, ~result.columns.duplicated(keep="last")]
 
-    # 1+2. 列顺序 & dtype 强制
+    # 列顺序 [date, symbol] + sorted(factor_cols)
     id_cols = ["date", "symbol"]
-    factor_cols = sorted([c for c in result.columns if c not in id_cols], key=str.lower)
-    ordered = id_cols + factor_cols
-    ordered = [c for c in ordered if c in result.columns]
-    result = result[ordered]
+    factor_cols = sorted(
+        [c for c in result.columns if c not in id_cols], key=str.lower
+    )
+    ordered = [c for c in (id_cols + factor_cols) if c in result.columns]
+    if list(result.columns) != ordered:
+        result = result[ordered]
 
-    # dtype 强制
+    # 条件类型转换：只在类型不匹配时转换
     for col in id_cols:
-        if col in result.columns:
+        if col in result.columns and not pd.api.types.is_string_dtype(result[col]):
             result[col] = result[col].astype(str)
     for col in factor_cols:
         if col not in result.columns or col.startswith("raw_"):
             continue
-        try:
-            result[col] = pd.to_numeric(result[col])
-        except (ValueError, TypeError):
-            logger.warning(
-                f"Column '{col}' could not be converted to numeric, skipping"
-            )
+        if not pd.api.types.is_numeric_dtype(result[col]):
+            try:
+                result[col] = pd.to_numeric(result[col], errors="coerce")
+            except (ValueError, TypeError):
+                logger.warning(
+                    f"Column '{col}' could not be converted to numeric, skipping"
+                )
 
-    # 4. 全空列过滤
-    before = result.shape[1]
-    result = result.dropna(axis=1, how="all")
-    after = result.shape[1]
-    if before - after > 0:
-        logger.debug("Dropped %d all-NaN columns", before - after)
+    # 全空列过滤：isnull().all() 比 dropna(axis=1) 快（不创建中间 DF）
+    null_cols = result.columns[result.isnull().all(axis=0)]
+    if len(null_cols) > 0:
+        result = result.drop(columns=null_cols)
 
     return result
 

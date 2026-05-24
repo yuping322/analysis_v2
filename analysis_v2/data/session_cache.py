@@ -223,12 +223,30 @@ class SessionDataSource:
                     "extra_where": t.session_cache_extra_where,
                 }
 
-        self._preload_daily(symbols, lookback_start, end_date, max_daily_count)
-        self._preload_valuation(symbols, lookback_start, end_date)
-        self._preload_index_daily(lookback_start, end_date)
-        self._preload_raw_data(symbols, end_date, fin_lookback_start)
-        self._preload_macro_data()
+        # ── 并行预加载：daily / valuation / index / raw / macro 互不依赖 ──
+        from concurrent.futures import ThreadPoolExecutor
 
+        with ThreadPoolExecutor(max_workers=4) as _pool:
+            _futs = []
+            _futs.append(
+                _pool.submit(self._preload_daily, symbols, lookback_start, end_date, max_daily_count)
+            )
+            _futs.append(
+                _pool.submit(self._preload_valuation, symbols, lookback_start, end_date)
+            )
+            _futs.append(
+                _pool.submit(self._preload_index_daily, lookback_start, end_date)
+            )
+            _futs.append(
+                _pool.submit(self._preload_raw_data, symbols, end_date, fin_lookback_start)
+            )
+            _futs.append(
+                _pool.submit(self._preload_macro_data)
+            )
+            for _f in _futs:
+                _f.result()  # 传播异常
+
+        # Step 6: 财务归一化（依赖 preload_raw_data 结果）
         self._pre_normalize_financial()
 
         self._raw_method_map = {m: t.name for m, t in build_method_table_map().items()}

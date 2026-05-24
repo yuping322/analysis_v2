@@ -565,71 +565,76 @@ def _phase2_individual(
     if slow_groups is None:
         slow_groups = set()
 
-    # 按 慢组优先 排序（慢组无依赖关系，仅为保持行为稳定）
-    ordered_fg: dict[str, list[str]] = {}
-    for fg_name in sorted(slow_groups):
-        if fg_name in file_groups:
-            ordered_fg[fg_name] = file_groups[fg_name]
-    for fg_name, fg_factors in file_groups.items():
-        if fg_name not in slow_groups:
-            ordered_fg[fg_name] = fg_factors
+    # 分离慢组（backfill）和快组，慢组串行（依赖日期连续性），快组并行
+    slow_items = [(k, v) for k, v in file_groups.items() if k in slow_groups]
+    fast_items = [(k, v) for k, v in file_groups.items() if k not in slow_groups]
 
-    total_groups = len(ordered_fg)
-    total_factors = sum(len(fg) for fg in ordered_fg.values())
-    logger.info("Total: %d factors across %d file groups", total_factors, total_groups)
+    total_groups = len(slow_items) + len(fast_items)
+    total_factors = sum(len(v) for _, v in file_groups.items())
+    logger.info("Total: %d factors across %d file groups (%d slow + %d fast)",
+                total_factors, total_groups, len(slow_items), len(fast_items))
 
     _overall_done = 0
-    for fg_idx, (fg_name, fg_factors) in enumerate(ordered_fg.items(), 1):
+    result_lock = threading.Lock()
+
+    def _run_one_group(fg_name: str, fg_factors: list[str], backfill: bool) -> tuple:
+        """运行一个文件组，返回 (fg_name, fg_ok, fg_fail, elapsed, fg_count)."""
         logger.info(
-            "[%d/%d] computing file group '%s' (%d factors, %d dates, %d workers)%s",
-            fg_idx,
-            total_groups,
-            fg_name,
-            len(fg_factors),
-            len(dates),
-            config.workers,
-            " [backfill]" if fg_name in slow_groups else "",
+            "computing file group '%s' (%d factors, %d dates, %d workers)%s",
+            fg_name, len(fg_factors), len(dates), config.workers,
+            " [backfill]" if backfill else "",
         )
         fg_start = time.time()
-
-        is_slow = fg_name in slow_groups
-
         fg_ok, fg_fail = _phase2_multi_date(
-            config,
-            fg_factors,
-            fg_name,
-            dates,
-            result,
-            output_dir,
-            processed_dates,
-            backfill=is_slow,
+            config, fg_factors, fg_name, dates, result, output_dir,
+            processed_dates, backfill=backfill, _result_lock=result_lock,
         )
-
         elapsed = time.time() - fg_start
-        _overall_done += len(fg_factors)
+        return fg_name, fg_ok, fg_fail, elapsed, len(fg_factors)
+
+    def _log_result(fg_name: str, fg_ok: int, fg_fail: int, elapsed: float, fg_count: int):
+        nonlocal _overall_done
+        _overall_done += fg_count
+        pct = _overall_done * 100 // total_factors if total_factors else 0
         logger.info(
-            "[%d/%d] file group '%s' done: %d ok, %d fail, %.1fs"
+            "file group '%s' done: %d ok, %d fail, %.1fs"
             " — overall progress: %d/%d factors (%d%%)",
-            fg_idx,
-            total_groups,
-            fg_name,
-            fg_ok,
-            fg_fail,
-            elapsed,
-            _overall_done,
-            total_factors,
-            _overall_done * 100 // total_factors if total_factors else 0,
+            fg_name, fg_ok, fg_fail, elapsed,
+            _overall_done, total_factors, pct,
         )
-        result.category_results.append(
-            {
+        with result_lock:
+            result.category_results.append({
                 "category": fg_name,
                 "dates": len(dates),
                 "ok": fg_ok,
                 "fail": fg_fail,
                 "elapsed": round(elapsed, 1),
-            }
-        )
+            })
+
+    # 慢组串行（backfill 需要顺序写入 + 跨日期 ffill/bfill）
+    for fg_name, fg_factors in slow_items:
+        name, ok_, fail_, elapsed, cnt = _run_one_group(fg_name, fg_factors, backfill=True)
+        _log_result(name, ok_, fail_, elapsed, cnt)
         gc.collect()
+
+    # 快组并行
+    if fast_items:
+        max_workers = min(len(fast_items), max(1, (config.workers or 4)))
+        from concurrent.futures import as_completed
+        with ThreadPoolExecutor(max_workers=max_workers) as ex:
+            fut_map = {
+                ex.submit(_run_one_group, fg_name, fg_factors, False): (fg_name, len(fg_factors))
+                for fg_name, fg_factors in fast_items
+            }
+            for fut in as_completed(fut_map):
+                fg_name, fg_count = fut_map[fut]
+                try:
+                    _, ok_, fail_, elapsed, _ = fut.result()
+                except Exception as e:
+                    logger.exception("[%s] failed: %s", fg_name, e)
+                    ok_, fail_, elapsed = 0, len(dates), 0.0
+                _log_result(fg_name, ok_, fail_, elapsed, fg_count)
+                gc.collect()
 
 
 def _phase2_multi_date(
@@ -641,6 +646,7 @@ def _phase2_multi_date(
     output_dir: str,
     processed_dates: set[str],
     backfill: bool = False,
+    _result_lock: threading.Lock | None = None,
 ) -> tuple[int, int]:
     """正常模式：按 chunk_days 分块计算，每块独立 compute → ffill → write → free。
 
@@ -753,15 +759,27 @@ def _phase2_multi_date(
             del accumulated
             gc.collect()
 
-    result.phase_timings["stage2_file_groups/compute"] = (
-        result.phase_timings.get("stage2_file_groups/compute", 0.0) + s2_compute
-    )
-    result.phase_timings["stage2_file_groups/fillna"] = (
-        result.phase_timings.get("stage2_file_groups/fillna", 0.0) + s2_fillna
-    )
-    result.phase_timings["stage2_file_groups/write"] = (
-        result.phase_timings.get("stage2_file_groups/write", 0.0) + s2_write
-    )
+    if _result_lock:
+        with _result_lock:
+            result.phase_timings["stage2_file_groups/compute"] = (
+                result.phase_timings.get("stage2_file_groups/compute", 0.0) + s2_compute
+            )
+            result.phase_timings["stage2_file_groups/fillna"] = (
+                result.phase_timings.get("stage2_file_groups/fillna", 0.0) + s2_fillna
+            )
+            result.phase_timings["stage2_file_groups/write"] = (
+                result.phase_timings.get("stage2_file_groups/write", 0.0) + s2_write
+            )
+    else:
+        result.phase_timings["stage2_file_groups/compute"] = (
+            result.phase_timings.get("stage2_file_groups/compute", 0.0) + s2_compute
+        )
+        result.phase_timings["stage2_file_groups/fillna"] = (
+            result.phase_timings.get("stage2_file_groups/fillna", 0.0) + s2_fillna
+        )
+        result.phase_timings["stage2_file_groups/write"] = (
+            result.phase_timings.get("stage2_file_groups/write", 0.0) + s2_write
+        )
 
     elapsed = time.time() - t0
     logger.info(
@@ -887,52 +905,44 @@ def _merge_results(
 
     输入: {factor_name: DataFrame(index=Date, columns=Symbols)}
     输出: DataFrame(date, symbol, factor1, factor2, ...)
+
+    使用 concat + groupby 代替逐步 merge，减少 O(N) 次哈希 join。
     """
-    frames: list[pd.DataFrame] = []
+    chunks: list[pd.DataFrame] = []
+    symbol_set = set(symbols)
+    date_str = str(date)
+
     for factor_name, panel in results.items():
         if panel is None or panel.empty:
             continue
-        # panel: index=Date, columns=Symbols
         panel = panel.ffill()
-        date_str = str(date)
         idx_str = panel.index.astype(str)
         if date_str in idx_str.values:
-            panel = panel.loc[idx_str == date_str]
+            row = panel.loc[idx_str == date_str]
         elif _is_backfill_category(factor_name):
-            # 慢变因子：目标日期不在季报索引 → NaN，由 Phase 6 backfill 回填
-            panel = pd.DataFrame(index=[date_str], columns=panel.columns)
+            row = pd.DataFrame(index=[date_str], columns=panel.columns)
         else:
-            panel = panel.iloc[-1:]
-        # 宽→长：stack columns (symbols) 转 rows，按请求的 symbol 顺序
-        long_df = panel.stack(future_stack=True).reset_index()
-        long_df.columns = ["date", "symbol", factor_name]
-        # 统一 date 列为字符串类型，避免 merge 时 datetime64 vs object 冲突
-        long_df["date"] = (
-            pd.to_datetime(long_df["date"], errors="coerce")
-            .dt.strftime("%Y-%m-%d")
-            .fillna(date_str)
-        )
-        # 只保留请求的 symbol
-        long_df = long_df[long_df["symbol"].isin(symbols)]
-        # 去重：某些因子（如 regime）在 index.astype(str) 匹配时可能产生
-        # 重复的 (date, symbol) 对，outer merge 会指数级膨胀行数
-        long_df = long_df.drop_duplicates(subset=["date", "symbol"])
-        if long_df.empty:
-            continue
-        frames.append(long_df)
+            row = panel.iloc[-1:]
 
-    if not frames:
+        long_df = row.stack(future_stack=True).reset_index()
+        long_df.columns = ["date", "symbol", factor_name]
+        long_df["date"] = date_str
+        long_df = long_df[long_df["symbol"].isin(symbol_set)]
+        long_df = long_df.drop_duplicates(subset=["date", "symbol"])
+        if not long_df.empty:
+            chunks.append(long_df)
+
+    if not chunks:
         if symbols:
-            return pd.DataFrame({"date": [date] * len(symbols), "symbol": symbols})
+            return pd.DataFrame({"date": [date_str] * len(symbols), "symbol": symbols})
         return pd.DataFrame()
 
-    if len(frames) == 1:
-        result_df = frames[0]
-    else:
-        result_df = frames[0]
-        for f in frames[1:]:
-            result_df = result_df.merge(f, on=["date", "symbol"], how="outer")
-    return result_df
+    if len(chunks) == 1:
+        return chunks[0]
+
+    # concat + groupby.first() 代替逐步 merge
+    all_data = pd.concat(chunks, ignore_index=True)
+    return all_data.groupby(["date", "symbol"], sort=False).first().reset_index()
 
 
 def _extract_date_from_panels(
@@ -940,12 +950,16 @@ def _extract_date_from_panels(
     date_str: str,
     symbols: list[str],
 ) -> pd.DataFrame:
-    """从已 ffill/bfill 的多日面板提取单日期，merge 为长格式 DataFrame。
+    """从已 ffill/bfill 的多日面板提取单日期，concat+groupby 为长格式 DataFrame。
 
     输入: {factor_name: DataFrame(index=Date, columns=Symbols)} (已 ffill/bfill)
     输出: DataFrame(date, symbol, factor1, factor2, ...)
+
+    使用 concat + groupby.first() 代替逐步 merge 以减少 O(N) 次哈希 join。
     """
-    frames: list[pd.DataFrame] = []
+    chunks: list[pd.DataFrame] = []
+    symbol_set = set(symbols)
+
     for factor_name, panel in results.items():
         if panel is None or panel.empty:
             continue
@@ -962,27 +976,41 @@ def _extract_date_from_panels(
                 row = panel.loc[idx_str == date_str]
             else:
                 row = panel.iloc[-1:]
+
         long_df = row.stack(future_stack=True).reset_index()
         long_df.columns = ["date", "symbol", factor_name]
         long_df["date"] = date_str
-        long_df = long_df[long_df["symbol"].isin(symbols)]
-        # 去重：多行匹配同一日期时产生重复 (date, symbol) 对
+        long_df = long_df[long_df["symbol"].isin(symbol_set)]
         long_df = long_df.drop_duplicates(subset=["date", "symbol"])
-        if long_df.empty:
-            continue
-        frames.append(long_df)
+        if not long_df.empty:
+            chunks.append(long_df)
 
-    if not frames:
+    if not chunks:
         if symbols:
             return pd.DataFrame({"date": [date_str] * len(symbols), "symbol": symbols})
         return pd.DataFrame()
 
-    if len(frames) == 1:
-        return frames[0]
-    result_df = frames[0]
-    for f in frames[1:]:
-        result_df = result_df.merge(f, on=["date", "symbol"], how="outer")
-    return result_df
+    if len(chunks) == 1:
+        return chunks[0]
+
+    # 快速路径：所有 chunks 的 index 一致 → 列拼接，零 merge
+    base_idx = chunks[0].set_index(["date", "symbol"]).index
+    all_aligned = True
+    for c in chunks[1:]:
+        if not c.set_index(["date", "symbol"]).index.equals(base_idx):
+            all_aligned = False
+            break
+
+    if all_aligned:
+        aligned = [c.set_index(["date", "symbol"]) for c in chunks]
+        result = pd.concat(aligned, axis=1).reset_index()
+        # 修复可能的列名冲突（同名因子不同别名）
+        result = result.loc[:, ~result.columns.duplicated(keep="last")]
+        return result
+
+    # 通用路径：concat + groupby.first()
+    all_data = pd.concat(chunks, ignore_index=True)
+    return all_data.groupby(["date", "symbol"], sort=False).first().reset_index()
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -1111,13 +1139,15 @@ def _phase4_normalize_write(
                     continue
 
                 parquet_file = str(path_or_category)
+                factor_cols = [
+                    c for c in df.columns if c not in ("date", "symbol")
+                ]
+                if not factor_cols:
+                    continue
 
                 t = time.time()
-                normalized = normalize_output(df)
 
-                factor_cols = [
-                    c for c in normalized.columns if c not in ("date", "symbol")
-                ]
+                # 列消歧：data_normalize 已做基础归一化，此处只做别名去重
                 seen_keys: set = set()
                 dedup_cols: list[str] = ["date", "symbol"]
                 for c in sorted(factor_cols):
@@ -1126,27 +1156,31 @@ def _phase4_normalize_write(
                         continue
                     seen_keys.add(key)
                     dedup_cols.append(c)
-                if len(dedup_cols) < len(normalized.columns):
-                    normalized = normalized.loc[:, dedup_cols]
+
+                processed = df
+                if len(dedup_cols) < len(processed.columns):
+                    processed = processed.loc[:, dedup_cols]
 
                 if config.normalize_method != "none":
-                    normalized = normalize_factors_cross_sectional(
-                        normalized,
+                    processed = normalize_factors_cross_sectional(
+                        processed,
                         method=config.normalize_method,
                     )
                 _norm += time.time() - t
 
                 try:
                     t = time.time()
-                    os.makedirs(date_dir, exist_ok=True)
-                    normalized.to_parquet(parquet_file, index=False)
+                    # 原子写：先写 .tmp 再 rename，避免写过程中崩溃损坏 parquet
+                    tmp_path = parquet_file + ".tmp"
+                    processed.to_parquet(tmp_path, index=False)
+                    os.replace(tmp_path, parquet_file)
                     _write += time.time() - t
 
                     t = time.time()
                     nan_cols = _detect_nan_columns(
                         date,
                         parquet_file,
-                        {c for c in normalized.columns if c not in ("date", "symbol")},
+                        {c for c in processed.columns if c not in ("date", "symbol")},
                     )
                     _nan += time.time() - t
                     if nan_cols:
