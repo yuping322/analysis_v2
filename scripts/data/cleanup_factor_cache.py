@@ -109,7 +109,7 @@ def cleanup(dry_run: bool = True):
             else:
                 removed_files += 1
 
-    print(f"\n{'='*50}")
+    print(f"\n{'=' * 50}")
     print(f"Summary: {removed_files} files, {removed_dirs} dirs to remove")
     if dry_run:
         print("Use --no-dry-run to execute")

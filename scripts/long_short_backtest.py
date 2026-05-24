@@ -92,7 +92,11 @@ def load_stock_close(years: list[int]) -> pd.DataFrame:
             for pq in date_dir.glob("*.parquet"):
                 try:
                     df = pd.read_parquet(pq)
-                    if "close" in df.columns and "date" in df.columns and "symbol" in df.columns:
+                    if (
+                        "close" in df.columns
+                        and "date" in df.columns
+                        and "symbol" in df.columns
+                    ):
                         dfs.append(df[["date", "symbol", "close"]].copy())
                 except Exception as e:
                     logger.debug(f"Skipping {pq}: {e}")
@@ -127,7 +131,9 @@ def load_benchmark(years: list[int]) -> pd.Series:
                 try:
                     df = pd.read_parquet(pq)
                     # CSI 300 code format: 000300.SH or 399300.SZ
-                    mask = df["index_code"].str.contains("000300|399300", na=False, regex=True)
+                    mask = df["index_code"].str.contains(
+                        "000300|399300", na=False, regex=True
+                    )
                     if mask.any():
                         dfs.append(df[mask][["date", "close"]].copy())
                 except Exception as e:
@@ -283,8 +289,12 @@ def run_portfolio_backtest(
     common_cols = close.columns
 
     close = close.loc[common_index, common_cols]
-    long_entries = long_entries.reindex(index=common_index, columns=common_cols, fill_value=0.0).astype(float)
-    short_entries = short_entries.reindex(index=common_index, columns=common_cols, fill_value=0.0).astype(float)
+    long_entries = long_entries.reindex(
+        index=common_index, columns=common_cols, fill_value=0.0
+    ).astype(float)
+    short_entries = short_entries.reindex(
+        index=common_index, columns=common_cols, fill_value=0.0
+    ).astype(float)
 
     # T+1 signal: hold the position if we were in the quantile yesterday
     long_holding = long_entries.shift(1, fill_value=0.0)
@@ -412,7 +422,9 @@ def calculate_leg_metrics(
 ) -> dict:
     """Calculate metrics for a single leg (long or short only) using manual calculation."""
     # Reindex entries to match close
-    entries = entries.reindex(index=close.index, columns=close.columns, fill_value=0.0).astype(float)
+    entries = entries.reindex(
+        index=close.index, columns=close.columns, fill_value=0.0
+    ).astype(float)
 
     # T+1 signal: hold the position if we were in the quantile yesterday
     holding = entries.shift(1, fill_value=0.0)
@@ -482,15 +494,17 @@ def run_full_backtest(
 ) -> dict:
     """Run complete long-short backtest with all metrics."""
     logger.info(
-        f"\n{'='*60}\n"
+        f"\n{'=' * 60}\n"
         f"Running backtest: {factor_name} "
-        f"(top={top_pct*100:.0f}%, bottom={bottom_pct*100:.0f}%, "
+        f"(top={top_pct * 100:.0f}%, bottom={bottom_pct * 100:.0f}%, "
         f"{'ensemble' if is_ensemble else 'single factor'})\n"
-        f"{'='*60}"
+        f"{'=' * 60}"
     )
 
     if is_ensemble:
-        raise ValueError("Use generate_ensemble_signals directly instead of is_ensemble=True")
+        raise ValueError(
+            "Use generate_ensemble_signals directly instead of is_ensemble=True"
+        )
 
     # Align close and factor
     close_aligned, factor_aligned = align_close_factor(close_wide, factor_wide)
@@ -546,45 +560,49 @@ def format_results(result: dict, name: str) -> str:
         return f"\n{name}: No results\n"
 
     lines = [
-        f"\n{'='*60}",
+        f"\n{'=' * 60}",
         f"{name}",
-        f"{'='*60}",
-        f"Total Return:   {result['total_return']*100:.2f}%",
-        f"Annual Return: {result['annual_return']*100:.2f}%",
+        f"{'=' * 60}",
+        f"Total Return:   {result['total_return'] * 100:.2f}%",
+        f"Annual Return: {result['annual_return'] * 100:.2f}%",
         f"Sharpe Ratio:  {result['sharpe_ratio']:.3f}",
-        f"Max Drawdown:  {result['max_drawdown']*100:.2f}%",
-        f"Win Rate:      {result['win_rate']*100:.2f}%",
+        f"Max Drawdown:  {result['max_drawdown'] * 100:.2f}%",
+        f"Win Rate:      {result['win_rate'] * 100:.2f}%",
         f"Trades:        {result['trades']:,}",
         "",
         "Benchmark Metrics:",
-        f"  Alpha:           {result.get('alpha', 0)*100:.2f}%/year",
+        f"  Alpha:           {result.get('alpha', 0) * 100:.2f}%/year",
         f"  Beta:            {result.get('beta', 0):.3f}",
         f"  Info Ratio:     {result.get('information_ratio', 0):.3f}",
-        f"  Tracking Error: {result.get('tracking_error', 0)*100:.2f}%",
+        f"  Tracking Error: {result.get('tracking_error', 0) * 100:.2f}%",
     ]
 
     if result.get("long_leg"):
         lr = result["long_leg"]
-        lines.extend([
-            "",
-            "Long Leg:",
-            f"  Return: {lr.get('total_return', 0)*100:.2f}%",
-            f"  Sharpe: {lr.get('sharpe_ratio', 0):.3f}",
-        ])
+        lines.extend(
+            [
+                "",
+                "Long Leg:",
+                f"  Return: {lr.get('total_return', 0) * 100:.2f}%",
+                f"  Sharpe: {lr.get('sharpe_ratio', 0):.3f}",
+            ]
+        )
 
     if result.get("short_leg"):
         sr = result["short_leg"]
-        lines.extend([
-            "",
-            "Short Leg:",
-            f"  Return: {sr.get('total_return', 0)*100:.2f}%",
-            f"  Sharpe: {sr.get('sharpe_ratio', 0):.3f}",
-        ])
+        lines.extend(
+            [
+                "",
+                "Short Leg:",
+                f"  Return: {sr.get('total_return', 0) * 100:.2f}%",
+                f"  Sharpe: {sr.get('sharpe_ratio', 0):.3f}",
+            ]
+        )
 
         # Spread = Long - Short (should be the main signal)
         if lr and sr:
             spread = lr.get("total_return", 0) - sr.get("total_return", 0)
-            lines.append(f"  Spread: {spread*100:.2f}%")
+            lines.append(f"  Spread: {spread * 100:.2f}%")
 
     return "\n".join(lines)
 
@@ -706,7 +724,9 @@ def main():
     common_symbols = vol20_wide.columns.intersection(momentum_wide.columns)
 
     rank1 = vol20_wide.loc[common_dates, common_symbols].rank(ascending=False, axis=1)
-    rank2 = momentum_wide.loc[common_dates, common_symbols].rank(ascending=False, axis=1)
+    rank2 = momentum_wide.loc[common_dates, common_symbols].rank(
+        ascending=False, axis=1
+    )
     ensemble_rank = (rank1 + rank2) / 2
 
     close_ens, ens_factor = align_close_factor(close_wide, ensemble_rank)
@@ -719,9 +739,7 @@ def main():
         f"{ens_short.sum().sum():,} short entries"
     )
 
-    ens_result = run_portfolio_backtest(
-        close_ens, ens_long, ens_short, size=SIZE
-    )
+    ens_result = run_portfolio_backtest(close_ens, ens_long, ens_short, size=SIZE)
     if ens_result:
         bm_metrics = calculate_benchmark_metrics(ens_result["returns"], benchmark)
         ens_result.update(bm_metrics)
@@ -809,11 +827,11 @@ def main():
         if res:
             print(
                 f"{name:<35} "
-                f"{res.get('total_return', 0)*100:>7.2f}% "
-                f"{res.get('annual_return', 0)*100:>7.2f}% "
+                f"{res.get('total_return', 0) * 100:>7.2f}% "
+                f"{res.get('annual_return', 0) * 100:>7.2f}% "
                 f"{res.get('sharpe_ratio', 0):>7.3f} "
-                f"{res.get('max_drawdown', 0)*100:>7.2f}% "
-                f"{res.get('alpha', 0)*100:>7.2f}% "
+                f"{res.get('max_drawdown', 0) * 100:>7.2f}% "
+                f"{res.get('alpha', 0) * 100:>7.2f}% "
                 f"{res.get('beta', 0):>6.3f} "
                 f"{res.get('information_ratio', 0):>7.3f}"
             )
@@ -822,22 +840,24 @@ def main():
     all_summaries = []
     for name, res in results.items():
         if res:
-            all_summaries.append({
-                "strategy": name,
-                "total_return": res.get("total_return", 0),
-                "annual_return": res.get("annual_return", 0),
-                "sharpe_ratio": res.get("sharpe_ratio", 0),
-                "max_drawdown": res.get("max_drawdown", 0),
-                "win_rate": res.get("win_rate", 0),
-                "trades": res.get("trades", 0),
-                "alpha": res.get("alpha", 0),
-                "beta": res.get("beta", 0),
-                "information_ratio": res.get("information_ratio", 0),
-                "long_leg_return": res.get("long_leg", {}).get("total_return", 0),
-                "short_leg_return": res.get("short_leg", {}).get("total_return", 0),
-                "spread": res.get("long_leg", {}).get("total_return", 0)
-                - res.get("short_leg", {}).get("total_return", 0),
-            })
+            all_summaries.append(
+                {
+                    "strategy": name,
+                    "total_return": res.get("total_return", 0),
+                    "annual_return": res.get("annual_return", 0),
+                    "sharpe_ratio": res.get("sharpe_ratio", 0),
+                    "max_drawdown": res.get("max_drawdown", 0),
+                    "win_rate": res.get("win_rate", 0),
+                    "trades": res.get("trades", 0),
+                    "alpha": res.get("alpha", 0),
+                    "beta": res.get("beta", 0),
+                    "information_ratio": res.get("information_ratio", 0),
+                    "long_leg_return": res.get("long_leg", {}).get("total_return", 0),
+                    "short_leg_return": res.get("short_leg", {}).get("total_return", 0),
+                    "spread": res.get("long_leg", {}).get("total_return", 0)
+                    - res.get("short_leg", {}).get("total_return", 0),
+                }
+            )
 
     summary_table = pd.DataFrame(all_summaries)
     summary_table.to_csv(OUTPUT_DIR / "all_summaries.csv", index=False)

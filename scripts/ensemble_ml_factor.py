@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Ensemble LightGBM + XGBoost + optimized long-short weighting"""
+
 from __future__ import annotations
 
 import logging
@@ -12,7 +13,11 @@ import numpy as np
 import pandas as pd
 
 warnings.filterwarnings("ignore")
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s", handlers=[logging.StreamHandler(sys.stdout)])
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s",
+    handlers=[logging.StreamHandler(sys.stdout)],
+)
 logger = logging.getLogger(__name__)
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -24,23 +29,52 @@ FACTORS_DIR = ML_DATA_DIR / "factors"
 
 def load_panel(start: str, end: str) -> tuple[pd.DataFrame, list[str]]:
     files = sorted(FACTORS_DIR.rglob("factors_*.csv"))
-    files = [f for f in files if start.replace("-","") <= f.stem.replace("factors_","") <= end.replace("-","") and f.stat().st_size > 1000]
+    files = [
+        f
+        for f in files
+        if start.replace("-", "")
+        <= f.stem.replace("factors_", "")
+        <= end.replace("-", "")
+        and f.stat().st_size > 1000
+    ]
 
     if not files:
-        raise FileNotFoundError(f"No factor files found in {FACTORS_DIR} for {start} ~ {end}")
+        raise FileNotFoundError(
+            f"No factor files found in {FACTORS_DIR} for {start} ~ {end}"
+        )
 
     # Use first file's columns as standard schema to avoid schema-mismatch pollution
     std_cols = set(pd.read_csv(files[0], nrows=0).columns.tolist())
-    factor_cols = [c for c in std_cols if c not in {
-        "instrument","trade_date","close","volume","is_suspended","is_st","is_limit","risk_flag",
-        "future_return_1d","future_return_3d","future_return_5d","future_return_10d",
-        "open","high","low","amount"
-    }]
+    factor_cols = [
+        c
+        for c in std_cols
+        if c
+        not in {
+            "instrument",
+            "trade_date",
+            "close",
+            "volume",
+            "is_suspended",
+            "is_st",
+            "is_limit",
+            "risk_flag",
+            "future_return_1d",
+            "future_return_3d",
+            "future_return_5d",
+            "future_return_10d",
+            "open",
+            "high",
+            "low",
+            "amount",
+        }
+    ]
 
     dfs = []
     for f in files:
         try:
-            cols_to_load = list(std_cols & set(pd.read_csv(f, nrows=0).columns.tolist()))
+            cols_to_load = list(
+                std_cols & set(pd.read_csv(f, nrows=0).columns.tolist())
+            )
             df = pd.read_csv(f, usecols=cols_to_load, low_memory=False)
             dfs.append(df)
         except Exception as e:
@@ -48,7 +82,7 @@ def load_panel(start: str, end: str) -> tuple[pd.DataFrame, list[str]]:
 
     panel = pd.concat(dfs, ignore_index=True)
     panel["trade_date"] = pd.to_datetime(panel["trade_date"])
-    panel = panel.sort_values(["trade_date","instrument"]).reset_index(drop=True)
+    panel = panel.sort_values(["trade_date", "instrument"]).reset_index(drop=True)
     logger.info("Panel: %s, %d factor cols", panel.shape, len(factor_cols))
     return panel, factor_cols
 
@@ -58,8 +92,12 @@ def preprocess(df: pd.DataFrame, factor_cols: list[str]) -> pd.DataFrame:
     df = df[mask].copy()
     for col in factor_cols:
         if col in df.columns:
-            df[col] = df.groupby("trade_date")[col].transform(lambda s: s.fillna(s.median()).rank(pct=True) - 0.5)
-    df["label"] = df.groupby("trade_date")["future_return_1d"].transform(lambda s: s.rank(pct=True) - 0.5)
+            df[col] = df.groupby("trade_date")[col].transform(
+                lambda s: s.fillna(s.median()).rank(pct=True) - 0.5
+            )
+    df["label"] = df.groupby("trade_date")["future_return_1d"].transform(
+        lambda s: s.rank(pct=True) - 0.5
+    )
     return df.dropna(subset=["label"])
 
 
@@ -101,19 +139,36 @@ def walk_forward_predict(clean, features, make_model, max_val_days=63):
 def compute_metrics(oos_all, clean):
     """Backtest with multiple weighting schemes"""
     # Merge actual returns
-    rt = clean[["trade_date", "instrument", "future_return_1d"]].rename(columns={"future_return_1d": "ret"})
-    m = oos_all.merge(rt, on=["trade_date", "instrument"], how="left").dropna(subset=["y_pred", "ret"])
+    rt = clean[["trade_date", "instrument", "future_return_1d"]].rename(
+        columns={"future_return_1d": "ret"}
+    )
+    m = oos_all.merge(rt, on=["trade_date", "instrument"], how="left").dropna(
+        subset=["y_pred", "ret"]
+    )
 
     results = {}
 
     for name, group_fn in [
-        ("top30_bottom30_ew", lambda g: (g.iloc[:n].mean() - g.iloc[-n:].mean()) / 2
-            if (n := max(1, int(len(g) * 0.3))) > 0 else 0),
-        ("top10_bottom10_ew", lambda g: (g.iloc[:n].mean() - g.iloc[-n:].mean()) / 2
-            if (n := max(1, int(len(g) * 0.1))) > 0 else 0),
-        ("rank_weighted_ls", lambda g: (
-            ((w := np.linspace(1, 0, len(g))) * g.values).sum() / w.sum() * 0.5
-        ) if len(g) > 1 else 0),
+        (
+            "top30_bottom30_ew",
+            lambda g: (g.iloc[:n].mean() - g.iloc[-n:].mean()) / 2
+            if (n := max(1, int(len(g) * 0.3))) > 0
+            else 0,
+        ),
+        (
+            "top10_bottom10_ew",
+            lambda g: (g.iloc[:n].mean() - g.iloc[-n:].mean()) / 2
+            if (n := max(1, int(len(g) * 0.1))) > 0
+            else 0,
+        ),
+        (
+            "rank_weighted_ls",
+            lambda g: (
+                ((w := np.linspace(1, 0, len(g))) * g.values).sum() / w.sum() * 0.5
+            )
+            if len(g) > 1
+            else 0,
+        ),
     ]:
         daily_pnl = []
         for date, grp in m.groupby("trade_date", sort=True):
@@ -124,7 +179,8 @@ def compute_metrics(oos_all, clean):
 
         bt = pd.DataFrame(daily_pnl)
         bt = bt.dropna(subset=["pnl"])
-        if len(bt) < 10: continue
+        if len(bt) < 10:
+            continue
 
         pl = bt["pnl"].values
         total = float(pl.sum())
@@ -135,11 +191,20 @@ def compute_metrics(oos_all, clean):
         win = float((pl > 0).mean())
 
         results[name] = {"ann": ann, "sharpe": sharpe, "dd": dd, "win": win, "n": n}
-        logger.info("  %s: Ann=%+.2f%% Sharpe=%.2f DD=%.2f%% Win=%.0f%% (n=%d)",
-                    name, ann*100, sharpe, dd*100, win*100, n)
+        logger.info(
+            "  %s: Ann=%+.2f%% Sharpe=%.2f DD=%.2f%% Win=%.0f%% (n=%d)",
+            name,
+            ann * 100,
+            sharpe,
+            dd * 100,
+            win * 100,
+            n,
+        )
 
     # Daily IC
-    ic_s = cross_sectional_ic_long(m, factor_col="y_pred", label_col="ret", date_col="trade_date", min_stocks=5).dropna()
+    ic_s = cross_sectional_ic_long(
+        m, factor_col="y_pred", label_col="ret", date_col="trade_date", min_stocks=5
+    ).dropna()
     if len(ic_s) > 5:
         ic_mean = float(ic_s.mean())
         ic_ir = float(ic_s.mean() / (ic_s.std() + 1e-8))
@@ -168,22 +233,51 @@ def main():
 
     # Model 1: LightGBM
     import lightgbm as lgb
-    preds_lgb = walk_forward_predict(clean, features, lambda: lgb.LGBMRegressor(
-        n_estimators=500, learning_rate=0.03, max_depth=5,
-        num_leaves=32, min_child_samples=20, subsample=0.8,
-        colsample_bytree=0.8, reg_alpha=0.1, reg_lambda=1.0,
-        random_state=42, verbose=-1, n_jobs=-1
-    ))
-    logger.info("LightGBM OOS: %s", preds_lgb.shape if preds_lgb is not None else "FAILED")
+
+    preds_lgb = walk_forward_predict(
+        clean,
+        features,
+        lambda: lgb.LGBMRegressor(
+            n_estimators=500,
+            learning_rate=0.03,
+            max_depth=5,
+            num_leaves=32,
+            min_child_samples=20,
+            subsample=0.8,
+            colsample_bytree=0.8,
+            reg_alpha=0.1,
+            reg_lambda=1.0,
+            random_state=42,
+            verbose=-1,
+            n_jobs=-1,
+        ),
+    )
+    logger.info(
+        "LightGBM OOS: %s", preds_lgb.shape if preds_lgb is not None else "FAILED"
+    )
 
     # Model 2: XGBoost
     import xgboost as xgb
-    preds_xgb = walk_forward_predict(clean, features, lambda: xgb.XGBRegressor(
-        n_estimators=500, learning_rate=0.03, max_depth=5,
-        subsample=0.8, colsample_bytree=0.8, reg_alpha=0.1, reg_lambda=1.0,
-        random_state=42, verbosity=0, n_jobs=-1
-    ))
-    logger.info("XGBoost OOS: %s", preds_xgb.shape if preds_xgb is not None else "FAILED")
+
+    preds_xgb = walk_forward_predict(
+        clean,
+        features,
+        lambda: xgb.XGBRegressor(
+            n_estimators=500,
+            learning_rate=0.03,
+            max_depth=5,
+            subsample=0.8,
+            colsample_bytree=0.8,
+            reg_alpha=0.1,
+            reg_lambda=1.0,
+            random_state=42,
+            verbosity=0,
+            n_jobs=-1,
+        ),
+    )
+    logger.info(
+        "XGBoost OOS: %s", preds_xgb.shape if preds_xgb is not None else "FAILED"
+    )
 
     # 4. Ensemble
     logger.info("\n=== Ensemble Results ===")
@@ -212,34 +306,52 @@ def main():
     print("\n" + "=" * 100)
     print("SUMMARY — ALL MODELS & WEIGHTING SCHEMES")
     print("=" * 100)
-    header = f"{'Model':<20} {'Scheme':<30} {'Ann%':>8} {'Sharpe':>8} {'DD%':>8} {'Win':>6}"
+    header = (
+        f"{'Model':<20} {'Scheme':<30} {'Ann%':>8} {'Sharpe':>8} {'DD%':>8} {'Win':>6}"
+    )
     print(header)
     print("-" * 100)
     for model_name, res in all_results.items():
-        for scheme_key in ["top30_bottom30_ew", "top10_bottom10_ew", "rank_weighted_ls"]:
+        for scheme_key in [
+            "top30_bottom30_ew",
+            "top10_bottom10_ew",
+            "rank_weighted_ls",
+        ]:
             if scheme_key in res:
                 r = res[scheme_key]
-                print(f"{model_name:<20} {scheme_key:<30} {r['ann']*100:>+7.2f}% {r['sharpe']:>7.2f} {r['dd']*100:>7.1f}% {r['win']*100:>5.0f}%")
+                print(
+                    f"{model_name:<20} {scheme_key:<30} {r['ann'] * 100:>+7.2f}% {r['sharpe']:>7.2f} {r['dd'] * 100:>7.1f}% {r['win'] * 100:>5.0f}%"
+                )
         if "ic" in res:
-            print(f"{model_name:<20} {'Daily IC':<30} {res['ic']['ic_mean']:>+7.4f}   ICIR={res['ic']['ic_ir']:.4f}")
+            print(
+                f"{model_name:<20} {'Daily IC':<30} {res['ic']['ic_mean']:>+7.4f}   ICIR={res['ic']['ic_ir']:.4f}"
+            )
     print("-" * 100)
 
     # Save best daily PnL
     out = Path("data_cache/temp/ml_ensemble")
     out.mkdir(parents=True, exist_ok=True)
     for name, bt in all_bts.items():
-        bt.to_csv(out / f"pnl_{name.lower().replace(' ','_')}.csv", index=False)
-    pd.DataFrame([{
-        "model": k,
-        "scheme": sk,
-        "ann_return": res[sk]["ann"],
-        "sharpe": res[sk]["sharpe"],
-        "max_dd": res[sk]["dd"],
-        "win_rate": res[sk]["win"],
-    } for k, res in all_results.items() for sk in ["top30_bottom30_ew", "top10_bottom10_ew", "rank_weighted_ls"] if sk in res]).to_csv(out / "summary.csv", index=False)
+        bt.to_csv(out / f"pnl_{name.lower().replace(' ', '_')}.csv", index=False)
+    pd.DataFrame(
+        [
+            {
+                "model": k,
+                "scheme": sk,
+                "ann_return": res[sk]["ann"],
+                "sharpe": res[sk]["sharpe"],
+                "max_dd": res[sk]["dd"],
+                "win_rate": res[sk]["win"],
+            }
+            for k, res in all_results.items()
+            for sk in ["top30_bottom30_ew", "top10_bottom10_ew", "rank_weighted_ls"]
+            if sk in res
+        ]
+    ).to_csv(out / "summary.csv", index=False)
 
     logger.info("Saved to %s/", out)
-    print(f"\nTime: {time.time()-t0:.1f}s")
+    print(f"\nTime: {time.time() - t0:.1f}s")
+
 
 if __name__ == "__main__":
     sys.exit(main())

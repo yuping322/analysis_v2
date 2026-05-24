@@ -30,11 +30,13 @@ def get_trading_dates(start: str, end: str) -> list[str]:
     """通过交易所日历获取交易日列表"""
     try:
         import exchange_calendars as ec
+
         cal = ec.get_calendar("XSHG")
         return [d.strftime("%Y-%m-%d") for d in cal.schedule.loc[start:end].index]
     except Exception:
         # Fallback: 只排除周末
         from datetime import timedelta
+
         dates = []
         cur = datetime.strptime(start, "%Y-%m-%d")
         end_dt = datetime.strptime(end, "%Y-%m-%d")
@@ -45,7 +47,9 @@ def get_trading_dates(start: str, end: str) -> list[str]:
         return dates
 
 
-def select_factors_by_category(all_factors: list, num: int, factor_registry) -> list[str]:
+def select_factors_by_category(
+    all_factors: list, num: int, factor_registry
+) -> list[str]:
     """按类别分层抽样，确保覆盖多个类别。"""
     by_cat = defaultdict(list)
     for name in all_factors:
@@ -105,6 +109,7 @@ def check_factor(factor_name: str, factor_obj, date: str) -> dict:
 
     # 类型检查
     import pandas as pd
+
     if result is None:
         record["status"] = "FAIL"
         record["severity"] = "P1"
@@ -226,8 +231,8 @@ def run_validation() -> tuple[str, list]:
     print(f"\n{'=' * 60}")
     print(f"验证完成:")
     print(f"  总测试: {total}")
-    print(f"  通过: {passed} ({passed/total*100:.1f}%)" if total else "")
-    print(f"  失败: {failed} ({failed/total*100:.1f}%)" if total else "")
+    print(f"  通过: {passed} ({passed / total * 100:.1f}%)" if total else "")
+    print(f"  失败: {failed} ({failed / total * 100:.1f}%)" if total else "")
     print(f"  P0 (崩溃): {len(p0_issues)}")
     print(f"  P1 (数值错误): {len(p1_issues)}")
     print(f"  P2 (边界问题): {len(p2_issues)}")
@@ -279,8 +284,16 @@ def run_validation() -> tuple[str, list]:
         f.write("## 2. 验证结果统计\n\n")
         f.write("| 指标 | 数量 | 比例 |\n|------|------|------|\n")
         f.write(f"| 总测试数 | {total} | 100% |\n")
-        f.write(f"| 通过 (PASS) | {passed} | {passed/total*100:.1f}% |\n" if total else "")
-        f.write(f"| 失败 (FAIL) | {failed} | {failed/total*100:.1f}% |\n\n" if total else "")
+        f.write(
+            f"| 通过 (PASS) | {passed} | {passed / total * 100:.1f}% |\n"
+            if total
+            else ""
+        )
+        f.write(
+            f"| 失败 (FAIL) | {failed} | {failed / total * 100:.1f}% |\n\n"
+            if total
+            else ""
+        )
 
         f.write("### 2.1 优先级分布\n\n")
         f.write("| 优先级 | 含义 | 数量 |\n|-------|------|------|\n")
@@ -337,7 +350,7 @@ def run_validation() -> tuple[str, list]:
 
         covered_cats = set(sampled_cats.values())
         f.write(f"- **覆盖类别数:** {len(covered_cats)} / {len(cat_counts)}\n")
-        f.write(f"- **覆盖率:** {len(covered_cats)/len(cat_counts)*100:.1f}%\n\n")
+        f.write(f"- **覆盖率:** {len(covered_cats) / len(cat_counts) * 100:.1f}%\n\n")
 
         f.write("---\n\n")
         f.write("*报告自动生成 - 定时任务模式*\n")

@@ -54,7 +54,9 @@ def compute_guosheng_factors(
     store = FactorStore(output_dir)
 
     # 按批次处理股票
-    sym_batches = [symbols[i:i + batch_size] for i in range(0, len(symbols), batch_size)]
+    sym_batches = [
+        symbols[i : i + batch_size] for i in range(0, len(symbols), batch_size)
+    ]
     logger.info(f"分成 {len(sym_batches)} 批处理，每批 {batch_size} 支股票")
 
     total_start = time.time()
@@ -81,7 +83,9 @@ def compute_guosheng_factors(
                         batch_results[factor_name] = latest
                     elapsed = time.time() - t0
                     if (fi + 1) % 10 == 0:
-                        logger.info(f"  [{fi + 1}/{len(guosheng_factors)}] {factor_name}: {df.shape} ({elapsed:.1f}s)")
+                        logger.info(
+                            f"  [{fi + 1}/{len(guosheng_factors)}] {factor_name}: {df.shape} ({elapsed:.1f}s)"
+                        )
             except Exception as e:
                 logger.warning(f"  {factor_name} failed: {e}")
 
@@ -90,7 +94,9 @@ def compute_guosheng_factors(
             df_out = pd.DataFrame(batch_results).T
             df_out.index.name = "factor"
             df_out = df_out.reset_index()
-            df_long = df_out.melt(id_vars="factor", var_name="symbol", value_name="value").dropna()
+            df_long = df_out.melt(
+                id_vars="factor", var_name="symbol", value_name="value"
+            ).dropna()
             df_long["date"] = end_date
             df_pivot = df_long.pivot_table(
                 index=["date", "symbol"], columns="factor", values="value"
@@ -107,7 +113,9 @@ def compute_guosheng_factors(
         gc.collect()
 
     total_time = time.time() - total_start
-    logger.info(f"全部完成: {processed_batches} 批，耗时 {total_time:.1f}s ({total_time/60:.1f}分钟)")
+    logger.info(
+        f"全部完成: {processed_batches} 批，耗时 {total_time:.1f}s ({total_time / 60:.1f}分钟)"
+    )
 
     # 输出文件统计
     output_files = list(output_dir.rglob("factors.parquet"))

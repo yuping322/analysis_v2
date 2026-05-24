@@ -34,6 +34,7 @@ def setup_environment():
     # 尝试加载配置
     try:
         from analysis_v2.core.config import load_env_config
+
         load_env_config()
     except Exception:
         pass
@@ -208,7 +209,12 @@ def generate_report(
         for factor_name, cat in sampled_factors:
             if r["factor"] == factor_name:
                 if cat not in category_stats:
-                    category_stats[cat] = {"total": 0, "ok": 0, "error": 0, "high_nan": 0}
+                    category_stats[cat] = {
+                        "total": 0,
+                        "ok": 0,
+                        "error": 0,
+                        "high_nan": 0,
+                    }
                 status = r["status"]
                 if status == "ok":
                     category_stats[cat]["ok"] += 1
@@ -223,14 +229,16 @@ def generate_report(
     for r in results:
         if r["status"] in ("error", "high_nan", "constant", "all_nan", "empty"):
             info = factors_info.get(r["factor"], {})
-            issues.append({
-                "factor": r["factor"],
-                "category": info.get("category", "unknown"),
-                "status": r["status"],
-                "error": r["error"],
-                "nan_ratio": r["nan_ratio"],
-                "value_range": r["value_range"],
-            })
+            issues.append(
+                {
+                    "factor": r["factor"],
+                    "category": info.get("category", "unknown"),
+                    "status": r["status"],
+                    "error": r["error"],
+                    "nan_ratio": r["nan_ratio"],
+                    "value_range": r["value_range"],
+                }
+            )
 
     # 排序：P0 > P1 > P2
     def priority(issue):
@@ -251,7 +259,7 @@ def generate_report(
 
 **执行时间**: {timestamp}
 **测试标的**: 000001.XSHE
-**测试日期**: {', '.join(test_dates)}
+**测试日期**: {", ".join(test_dates)}
 **随机种子**: 42
 
 ## 抽样计划
@@ -266,11 +274,11 @@ def generate_report(
 
 | 状态 | 数量 | 占比 |
 |------|------|------|
-| ✅ 正常 (ok) | {ok} | {ok/total*100:.1f}% |
-| ❌ 错误 (error) | {error} | {error/total*100:.1f}% |
-| ⚠️ 高NaN (high_nan) | {high_nan} | {high_nan/total*100:.1f}% |
-| 📭 空结果 (empty) | {empty} | {empty/total*100:.1f}% |
-| 🔸 其他 (other) | {other} | {other/total*100:.1f}% |
+| ✅ 正常 (ok) | {ok} | {ok / total * 100:.1f}% |
+| ❌ 错误 (error) | {error} | {error / total * 100:.1f}% |
+| ⚠️ 高NaN (high_nan) | {high_nan} | {high_nan / total * 100:.1f}% |
+| 📭 空结果 (empty) | {empty} | {empty / total * 100:.1f}% |
+| 🔸 其他 (other) | {other} | {other / total * 100:.1f}% |
 | **总计** | **{total}** | **100%** |
 
 ## 按类别统计
@@ -294,9 +302,9 @@ def generate_report(
     else:
         for issue in p0_issues:
             report += f"""
-**因子**: `{issue['factor']}`
-- 类别: {issue['category']}
-- 错误: `{issue['error']}`
+**因子**: `{issue["factor"]}`
+- 类别: {issue["category"]}
+- 错误: `{issue["error"]}`
 """
 
     report += f"""
@@ -309,10 +317,10 @@ def generate_report(
     else:
         for issue in p1_issues:
             report += f"""
-**因子**: `{issue['factor']}`
-- 类别: {issue['category']}
-- 状态: {issue['status']}
-- 值域: {issue['value_range']}
+**因子**: `{issue["factor"]}`
+- 类别: {issue["category"]}
+- 状态: {issue["status"]}
+- 值域: {issue["value_range"]}
 """
 
     report += f"""
@@ -325,9 +333,9 @@ def generate_report(
     else:
         for issue in p2_issues:
             report += f"""
-**因子**: `{issue['factor']}`
-- 类别: {issue['category']}
-- NaN比例: {issue['nan_ratio']:.1%} (阈值: 50%)
+**因子**: `{issue["factor"]}`
+- 类别: {issue["category"]}
+- NaN比例: {issue["nan_ratio"]:.1%} (阈值: 50%)
 """
 
     report += f"""
@@ -341,7 +349,11 @@ def generate_report(
         info = factors_info.get(r["factor"], {})
         cat = info.get("category", "unknown")
         nan_str = f"{r['nan_ratio']:.1%}" if r["nan_ratio"] is not None else "-"
-        range_str = f"[{r['value_range'][0]:.2f}, {r['value_range'][1]:.2f}]" if r["value_range"] else "-"
+        range_str = (
+            f"[{r['value_range'][0]:.2f}, {r['value_range'][1]:.2f}]"
+            if r["value_range"]
+            else "-"
+        )
         report += f"| {r['factor']} | {cat} | {r['status']} | {nan_str} | {r['index_type'] or '-'} | {range_str} |\n"
 
     report += f"""
@@ -412,10 +424,12 @@ def main():
     # 打印摘要
     ok_count = sum(1 for r in results if r["status"] == "ok")
     error_count = sum(1 for r in results if r["status"] == "error")
-    print(f"\n{'='*50}")
-    print(f"验证完成: {ok_count}/{len(results)} 正常, {error_count}/{len(results)} 错误")
+    print(f"\n{'=' * 50}")
+    print(
+        f"验证完成: {ok_count}/{len(results)} 正常, {error_count}/{len(results)} 错误"
+    )
     print(f"报告: {output_file}")
-    print(f"{'='*50}")
+    print(f"{'=' * 50}")
 
     return 0 if error_count == 0 else 1
 

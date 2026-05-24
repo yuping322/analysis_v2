@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """日频 LightGBM 因子 — walk-forward 训练 + OOS 多空回测"""
+
 from __future__ import annotations
 
 import argparse
@@ -13,7 +14,11 @@ import numpy as np
 import pandas as pd
 
 warnings.filterwarnings("ignore")
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s", handlers=[logging.StreamHandler(sys.stdout)])
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s",
+    handlers=[logging.StreamHandler(sys.stdout)],
+)
 logger = logging.getLogger(__name__)
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -24,22 +29,46 @@ FACTORS_DIR = ML_DATA_DIR / "factors"
 
 # ── 数据加载 ──
 
+
 def load_panel(start: str, end: str) -> pd.DataFrame:
     """加载日频因子面板"""
     start_c, end_c = start.replace("-", ""), end.replace("-", "")
     files = sorted(FACTORS_DIR.rglob("factors_*.csv"))
-    files = [f for f in files if start_c <= f.stem.replace("factors_", "") <= end_c and f.stat().st_size > 1000]
+    files = [
+        f
+        for f in files
+        if start_c <= f.stem.replace("factors_", "") <= end_c
+        and f.stat().st_size > 1000
+    ]
 
     if not files:
         raise FileNotFoundError(f"No daily files found in {FACTORS_DIR}")
 
     # 先读一个文件确定列
     header = pd.read_csv(files[0], nrows=0).columns.tolist()
-    factor_cols = [c for c in header if c not in (
-        "instrument","trade_date","close","volume","is_suspended","is_st","is_limit","risk_flag",
-        "future_return_1d","future_return_3d","future_return_5d","future_return_10d",
-        "open","high","low","amount"
-    )]
+    factor_cols = [
+        c
+        for c in header
+        if c
+        not in (
+            "instrument",
+            "trade_date",
+            "close",
+            "volume",
+            "is_suspended",
+            "is_st",
+            "is_limit",
+            "risk_flag",
+            "future_return_1d",
+            "future_return_3d",
+            "future_return_5d",
+            "future_return_10d",
+            "open",
+            "high",
+            "low",
+            "amount",
+        )
+    ]
     logger.info("Found %d factor columns in daily data", len(factor_cols))
 
     dfs = []
@@ -52,9 +81,13 @@ def load_panel(start: str, end: str) -> pd.DataFrame:
 
     panel = pd.concat(dfs, ignore_index=True)
     panel["trade_date"] = pd.to_datetime(panel["trade_date"])
-    panel = panel.sort_values(["trade_date","instrument"]).reset_index(drop=True)
-    logger.info("Panel: %s, %d trading days, %d stocks",
-                panel.shape, panel["trade_date"].nunique(), panel["instrument"].nunique())
+    panel = panel.sort_values(["trade_date", "instrument"]).reset_index(drop=True)
+    logger.info(
+        "Panel: %s, %d trading days, %d stocks",
+        panel.shape,
+        panel["trade_date"].nunique(),
+        panel["instrument"].nunique(),
+    )
     return panel, factor_cols
 
 
@@ -80,14 +113,22 @@ def preprocess(df: pd.DataFrame, factor_cols: list[str]):
 def long_short_bt(pl: pd.Series, name: str = "strategy"):
     """Compute long-short metrics from PnL series"""
     pl = pl.dropna()
-    if len(pl) < 10: return None
+    if len(pl) < 10:
+        return None
     total = float(pl.sum())
     n = len(pl)
     ann = float((1 + total) ** (252 / n) - 1) if n > 0 else 0
     sharpe = float(pl.mean() / pl.std() * np.sqrt(252)) if pl.std() > 0 else 0
     dd = float((pl.cumsum() - pl.cumsum().cummax()).min())
     win = float((pl > 0).mean())
-    return {"name": name, "ann_return": ann, "sharpe": sharpe, "max_dd": dd, "win_rate": win, "trades": n}
+    return {
+        "name": name,
+        "ann_return": ann,
+        "sharpe": sharpe,
+        "max_dd": dd,
+        "win_rate": win,
+        "trades": n,
+    }
 
 
 def main():
@@ -99,8 +140,12 @@ def main():
     p.add_argument("--n-estimators", type=int, default=300)
     p.add_argument("--max-depth", type=int, default=5)
     p.add_argument("--lr", type=float, default=0.03)
-    p.add_argument("--walk-forward", action="store_true", default=True,
-                   help="Use walk-forward instead of single train/test split")
+    p.add_argument(
+        "--walk-forward",
+        action="store_true",
+        default=True,
+        help="Use walk-forward instead of single train/test split",
+    )
     p.add_argument("--output", default="data_cache/temp/ml_factor_daily")
     a = p.parse_args()
     t0 = time.time()
@@ -112,13 +157,30 @@ def main():
     # 2. Preprocess
     logger.info("Preprocessing (filter + rank standardize)...")
     clean = preprocess(panel, factor_cols)
-    logger.info("Clean panel: %s, tradable days=%d",
-                clean.shape, clean["trade_date"].nunique())
+    logger.info(
+        "Clean panel: %s, tradable days=%d", clean.shape, clean["trade_date"].nunique()
+    )
 
     # Drop cols not needed for training
-    drop_cols = {"instrument","trade_date","close","volume","is_suspended","is_st","is_limit",
-                 "risk_flag","future_return_1d","future_return_3d","future_return_5d",
-                 "future_return_10d","open","high","low","amount","label"}
+    drop_cols = {
+        "instrument",
+        "trade_date",
+        "close",
+        "volume",
+        "is_suspended",
+        "is_st",
+        "is_limit",
+        "risk_flag",
+        "future_return_1d",
+        "future_return_3d",
+        "future_return_5d",
+        "future_return_10d",
+        "open",
+        "high",
+        "low",
+        "amount",
+        "label",
+    }
     features = [c for c in factor_cols if c in clean.columns]
     logger.info("Training features: %d", len(features))
 
@@ -132,26 +194,49 @@ def main():
         def make_model():
             if a.model == "xgboost":
                 import xgboost as xgb
+
                 return xgb.XGBRegressor(
-                    n_estimators=a.n_estimators, learning_rate=a.lr, max_depth=a.max_depth,
-                    subsample=0.8, colsample_bytree=0.8, reg_alpha=0.1, reg_lambda=1.0,
-                    random_state=42, verbosity=0, n_jobs=-1
+                    n_estimators=a.n_estimators,
+                    learning_rate=a.lr,
+                    max_depth=a.max_depth,
+                    subsample=0.8,
+                    colsample_bytree=0.8,
+                    reg_alpha=0.1,
+                    reg_lambda=1.0,
+                    random_state=42,
+                    verbosity=0,
+                    n_jobs=-1,
                 )
             try:
                 import lightgbm as lgb
+
                 return lgb.LGBMRegressor(
-                    n_estimators=a.n_estimators, learning_rate=a.lr, max_depth=a.max_depth,
-                    num_leaves=min(2**a.max_depth, 64), min_child_samples=20, subsample=0.8,
-                    colsample_bytree=0.8, reg_alpha=0.1, reg_lambda=1.0,
-                    random_state=42, verbose=-1, n_jobs=-1
+                    n_estimators=a.n_estimators,
+                    learning_rate=a.lr,
+                    max_depth=a.max_depth,
+                    num_leaves=min(2**a.max_depth, 64),
+                    min_child_samples=20,
+                    subsample=0.8,
+                    colsample_bytree=0.8,
+                    reg_alpha=0.1,
+                    reg_lambda=1.0,
+                    random_state=42,
+                    verbose=-1,
+                    n_jobs=-1,
                 )
             except ImportError:
                 return GradientBoostingRegressor(
-                    n_estimators=min(a.n_estimators, 200), learning_rate=a.lr,
-                    max_depth=a.max_depth, min_samples_leaf=20, subsample=0.8, random_state=42
+                    n_estimators=min(a.n_estimators, 200),
+                    learning_rate=a.lr,
+                    max_depth=a.max_depth,
+                    min_samples_leaf=20,
+                    subsample=0.8,
+                    random_state=42,
                 )
 
-        model_name = {"xgboost": "XGBoost", "lightgbm": "LightGBM"}.get(a.model, "LightGBM")
+        model_name = {"xgboost": "XGBoost", "lightgbm": "LightGBM"}.get(
+            a.model, "LightGBM"
+        )
         logger.info("=== Walk-Forward Training (%s) ===", model_name)
     else:
         # Single train/test split
@@ -165,7 +250,7 @@ def main():
         train_months = 12
         step_months = 3
         min_train_days = 200  # ~9 months of trading days
-        max_val_days = 63     # ~3 months of trading days
+        max_val_days = 63  # ~3 months of trading days
 
         fold = 0
         train_end_idx = None
@@ -215,15 +300,25 @@ def main():
 
             # Per-fold IC
             daily_ic = cross_sectional_ic_long(
-                val_pred, factor_col="y_pred", label_col="label",
-                date_col="trade_date", min_stocks=5
+                val_pred,
+                factor_col="y_pred",
+                label_col="label",
+                date_col="trade_date",
+                min_stocks=5,
             )
             ic = float(daily_ic.dropna().mean()) if len(daily_ic.dropna()) > 0 else 0
 
-            logger.info("  Fold %d: IC=%.4f train=%s~%s(%dd) val=%s~%s(%dd)",
-                       fold, ic,
-                       train_dates[0].date(), train_dates[-1].date(), len(train_dates),
-                       val_dates[0].date(), val_dates[-1].date(), len(val_dates))
+            logger.info(
+                "  Fold %d: IC=%.4f train=%s~%s(%dd) val=%s~%s(%dd)",
+                fold,
+                ic,
+                train_dates[0].date(),
+                train_dates[-1].date(),
+                len(train_dates),
+                val_dates[0].date(),
+                val_dates[-1].date(),
+                len(val_dates),
+            )
 
             train_end_idx = val_end
             fold += 1
@@ -232,6 +327,7 @@ def main():
     else:
         # Simple Ridge baseline
         from sklearn.linear_model import Ridge
+
         train_dates = [d for d in all_dates if d < mid_date]
         test_dates = [d for d in all_dates if d >= mid_date]
 
@@ -247,10 +343,16 @@ def main():
         oos_preds.append(test_pred)
 
     # 4. Combine all OOS predictions
-    oos_all = pd.concat(oos_preds, ignore_index=True).sort_values(["trade_date", "instrument"])
-    logger.info("\nOOS predictions: %s (%s ~ %s, %d days)",
-                oos_all.shape, oos_all["trade_date"].min().date(),
-                oos_all["trade_date"].max().date(), oos_all["trade_date"].nunique())
+    oos_all = pd.concat(oos_preds, ignore_index=True).sort_values(
+        ["trade_date", "instrument"]
+    )
+    logger.info(
+        "\nOOS predictions: %s (%s ~ %s, %d days)",
+        oos_all.shape,
+        oos_all["trade_date"].min().date(),
+        oos_all["trade_date"].max().date(),
+        oos_all["trade_date"].nunique(),
+    )
 
     # 5. Long-short backtest on OOS predictions
     logger.info("\n=== Long-Short Backtest (OOS) ===")
@@ -265,7 +367,8 @@ def main():
     daily_pnl = []
     for date, grp in oos_bt.groupby("trade_date"):
         grp = grp.dropna(subset=["y_pred", "ret"])
-        if len(grp) < 20: continue
+        if len(grp) < 20:
+            continue
         grp = grp.sort_values("y_pred", ascending=False)
         n = len(grp)
         n_long = max(1, int(n * 0.3))
@@ -283,7 +386,11 @@ def main():
     total = float(bt_df["pnl"].sum())
     n = len(bt_df)
     ann = float((1 + total) ** (252 / n) - 1) if n > 0 else 0
-    sharpe = float(bt_df["pnl"].mean() / bt_df["pnl"].std() * np.sqrt(252)) if bt_df["pnl"].std() > 0 else 0
+    sharpe = (
+        float(bt_df["pnl"].mean() / bt_df["pnl"].std() * np.sqrt(252))
+        if bt_df["pnl"].std() > 0
+        else 0
+    )
     dd = float((cumsum - cumsum.cummax()).min())
     win = float((bt_df["pnl"] > 0).mean())
 
@@ -297,8 +404,10 @@ def main():
     # Also compute daily IC
     daily_ic_all = cross_sectional_ic_long(
         oos_bt.dropna(subset=["y_pred", "ret"]),
-        factor_col="y_pred", label_col="ret",
-        date_col="trade_date", min_stocks=5
+        factor_col="y_pred",
+        label_col="ret",
+        date_col="trade_date",
+        min_stocks=5,
     )
     ic_mean = float(daily_ic_all.mean())
     ic_ir = float(ic_mean / (daily_ic_all.std() + 1e-8))
@@ -308,8 +417,12 @@ def main():
     # 6. Monthly aggregation (easier to read)
     bt_df["month"] = bt_df["date"].dt.to_period("M")
     monthly = bt_df.groupby("month")["pnl"].sum()
-    m_ann = float((1 + monthly.sum()) ** (12 / len(monthly)) - 1) if len(monthly) > 0 else 0
-    m_sharpe = float(monthly.mean() / monthly.std() * np.sqrt(12)) if monthly.std() > 0 else 0
+    m_ann = (
+        float((1 + monthly.sum()) ** (12 / len(monthly)) - 1) if len(monthly) > 0 else 0
+    )
+    m_sharpe = (
+        float(monthly.mean() / monthly.std() * np.sqrt(12)) if monthly.std() > 0 else 0
+    )
     m_win = float((monthly > 0).mean())
 
     logger.info("\n  Monthly aggregation:")
@@ -321,28 +434,44 @@ def main():
     print("\n" + "=" * 80)
     print(f"DAILY {model_name} FACTOR — WALK-FORWARD OOS RESULTS")
     print("=" * 80)
-    print(f"  Model:       {model_name} (n_est={a.n_estimators}, depth={a.max_depth}, lr={a.lr})")
-    print(f"  Period:      {oos_all['trade_date'].min().date()} ~ {oos_all['trade_date'].max().date()}")
+    print(
+        f"  Model:       {model_name} (n_est={a.n_estimators}, depth={a.max_depth}, lr={a.lr})"
+    )
+    print(
+        f"  Period:      {oos_all['trade_date'].min().date()} ~ {oos_all['trade_date'].max().date()}"
+    )
     print(f"  Features:    {len(features)}")
     print(f"  Folds:       {len(oos_preds)}")
     print(f"  Daily IC:    {ic_mean:+.4f} (ICIR={ic_ir:.4f})")
-    print(f"  Ann Return:  {ann*100:+.2f}%")
+    print(f"  Ann Return:  {ann * 100:+.2f}%")
     print(f"  Sharpe:      {sharpe:.2f}")
-    print(f"  Max DD:      {dd*100:.1f}%")
-    print(f"  Win Rate:    {win*100:.0f}%")
-    print(f"  Monthly Win: {m_win*100:.0f}%")
+    print(f"  Max DD:      {dd * 100:.1f}%")
+    print(f"  Win Rate:    {win * 100:.0f}%")
+    print(f"  Monthly Win: {m_win * 100:.0f}%")
 
     # 8. Save
     out = Path(a.output)
     out.mkdir(parents=True, exist_ok=True)
     oos_all.to_parquet(out / "oos_predictions.parquet")
     bt_df.to_csv(out / "daily_pnl.csv", index=False)
-    pd.DataFrame([{
-        "model": model_name, "n_estimators": a.n_estimators, "max_depth": a.max_depth,
-        "n_features": len(features), "n_folds": len(oos_preds),
-        "ann_return": ann, "sharpe": sharpe, "max_dd": dd, "win_rate": win,
-        "daily_ic": ic_mean, "daily_icir": ic_ir, "monthly_win": m_win
-    }]).to_csv(out / "summary.csv", index=False)
+    pd.DataFrame(
+        [
+            {
+                "model": model_name,
+                "n_estimators": a.n_estimators,
+                "max_depth": a.max_depth,
+                "n_features": len(features),
+                "n_folds": len(oos_preds),
+                "ann_return": ann,
+                "sharpe": sharpe,
+                "max_dd": dd,
+                "win_rate": win,
+                "daily_ic": ic_mean,
+                "daily_icir": ic_ir,
+                "monthly_win": m_win,
+            }
+        ]
+    ).to_csv(out / "summary.csv", index=False)
     logger.info("Saved to %s/", out)
 
     # Top 20 feature importance (averaged across all folds)
@@ -358,7 +487,8 @@ def main():
         except Exception as e:
             logger.warning("Feature importance failed: %s", e)
 
-    print(f"\nTime: {time.time()-t0:.1f}s")
+    print(f"\nTime: {time.time() - t0:.1f}s")
+
 
 if __name__ == "__main__":
     sys.exit(main())
