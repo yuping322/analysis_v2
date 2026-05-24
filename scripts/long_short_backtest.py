@@ -489,18 +489,18 @@ def run_full_backtest(
         f"{'='*60}"
     )
 
+    if is_ensemble:
+        raise ValueError("Use generate_ensemble_signals directly instead of is_ensemble=True")
+
     # Align close and factor
     close_aligned, factor_aligned = align_close_factor(close_wide, factor_wide)
 
-    if is_ensemble:
-        raise ValueError("Use generate_ensemble_signals directly instead of is_ensemble=True")
-    else:
-        long_entries, short_entries = generate_long_short_signals(
-            factor_aligned,
-            top_pct=top_pct,
-            bottom_pct=bottom_pct,
-            ascending=ascending,
-        )
+    long_entries, short_entries = generate_long_short_signals(
+        factor_aligned,
+        top_pct=top_pct,
+        bottom_pct=bottom_pct,
+        ascending=ascending,
+    )
 
     # Check entry counts
     n_long = long_entries.sum().sum()

@@ -1984,12 +1984,15 @@ def compute_talib_factors(
         (talib.TYPPRICE, [], "talib_TYPPRICE", _HC),
         (talib.WCLPRICE, [], "talib_WCLPRICE", _HC),
         (talib.MEDPRICE, [], "talib_MEDPRICE", _HL),
-        (talib.AVGPRICE, [], "talib_AVGPRICE", _OC4),
+        (talib.AVGPRICE, [], "talib_AVGPRICE", _OC4) if open_ is not None else None,
         (talib.OBV, [], "talib_OBV", _OC),
         (talib.AD, [], "talib_AD", _HCV),
     ]
 
-    for fn, windows, prefix, input_cols in _TP_SPECS:
+    for spec in _TP_SPECS:
+        if spec is None:
+            continue
+        fn, windows, prefix, input_cols = spec
         if not windows:
             col_name = prefix
             if _engine_wants(_BW, col_name):

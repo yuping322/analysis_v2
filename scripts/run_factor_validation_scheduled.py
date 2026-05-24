@@ -28,8 +28,21 @@ EXCLUDE_CATEGORIES = {"qlib", "alpha101", "alpha191"}
 
 def get_trading_dates(start: str, end: str) -> list[str]:
     """通过交易所日历获取交易日列表"""
-    from analysis_v2.core.calendar import get_trading_dates as get_calendar_dates
-    return get_calendar_dates(start, end)
+    try:
+        import exchange_calendars as ec
+        cal = ec.get_calendar("XSHG")
+        return [d.strftime("%Y-%m-%d") for d in cal.schedule.loc[start:end].index]
+    except Exception:
+        # Fallback: 只排除周末
+        from datetime import timedelta
+        dates = []
+        cur = datetime.strptime(start, "%Y-%m-%d")
+        end_dt = datetime.strptime(end, "%Y-%m-%d")
+        while cur <= end_dt:
+            if cur.weekday() < 5:
+                dates.append(cur.strftime("%Y-%m-%d"))
+            cur += timedelta(days=1)
+        return dates
 
 
 def select_factors_by_category(all_factors: list, num: int, factor_registry) -> list[str]:

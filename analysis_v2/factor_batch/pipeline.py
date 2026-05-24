@@ -797,6 +797,11 @@ def _write_multi_date_slices(
         if not filtered_res:
             return date, "ok", None
 
+        needed = _filter_existing_factors(list(filtered_res.keys()), date, fg_name, output_dir)
+        if not needed:
+            return date, "ok", None
+        filtered_res = {n: filtered_res[n] for n in needed}
+
         merged = _extract_date_from_panels(filtered_res, str(date), config.symbols)
         if merged.empty:
             return date, "ok", None

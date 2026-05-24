@@ -155,6 +155,7 @@ class TestIntradayFactorExtremeDataPoints:
         """刚好 3 根 K 线的双幂变差计算"""
         try:
             from analysis_v2.factors.intraday_volatility import BiPowerVariationFactor
+            from analysis_v2.data.abstract_data_source import DataSourceContext
 
             class MockDataSource:
                 def get_stock_minute(self, symbol, date, freq):
@@ -164,7 +165,8 @@ class TestIntradayFactorExtremeDataPoints:
                         index=times,
                     )
 
-            factor = BiPowerVariationFactor(data_source=MockDataSource())
+            DataSourceContext.set_data_source(MockDataSource())
+            factor = BiPowerVariationFactor()
             result = factor.compute("000001.SZ", end_date="2024-01-15")
             assert result.empty or result.isna().all(), \
                 f"Expected empty for 2 returns, got {result}"

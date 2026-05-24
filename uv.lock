@@ -339,7 +339,7 @@ requires-dist = [
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.0.0" },
     { name = "numpy", specifier = ">=1.23.0" },
     { name = "oss2", marker = "extra == 'oss'", specifier = ">=2.19.1" },
-    { name = "pandas", specifier = ">=1.5.0" },
+    { name = "pandas", specifier = ">=2.0.0" },
     { name = "plotly", marker = "extra == 'viz'", specifier = ">=5.0.0" },
     { name = "pre-commit", marker = "extra == 'dev'", specifier = ">=3.0.0" },
     { name = "pyarrow", specifier = ">=14.0.0" },
