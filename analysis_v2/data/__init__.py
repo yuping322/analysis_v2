@@ -333,13 +333,29 @@ _API_METHODS = [
 ]
 
 
+_GETTING_ATTR = False
+_GETTING_ATTR_LOCK = threading.Lock()
+
+
 def __getattr__(name: str):
     """Lazy binding: route API calls + lazy adapter imports."""
+    global _GETTING_ATTR
     if name in _API_METHODS:
-        _ensure_initialized()
-        ds = DataSourceContext.get_data_source()
-        if ds is not None and hasattr(ds, name):
-            return getattr(ds, name)
+        with _GETTING_ATTR_LOCK:
+            if _GETTING_ATTR:
+                raise AttributeError(
+                    f"module '{__name__}' has no attribute '{name}' (recursive __getattr__ detected)"
+                )
+            _GETTING_ATTR = True
+        try:
+            _ensure_initialized()
+            ds = DataSourceContext.get_data_source()
+            if ds is not None and hasattr(ds, name):
+                return getattr(ds, name)
+        finally:
+            with _GETTING_ATTR_LOCK:
+                _GETTING_ATTR = False
+        raise AttributeError(f"module '{__name__}' has no attribute '{name}'")
     if name in _ADAPTER_CLASSES:
         import importlib
 

@@ -20,11 +20,11 @@ import logging
 import numpy as np
 import pandas as pd
 
-logger = logging.getLogger(__name__)
-
-from ..core.config import FACTOR_FALLBACK_COUNT
+from ..core.config import FACTOR_FALLBACK_COUNT, WARMUP_MARGIN
 from ..core.utils import safe_divide, trim_result
 from .base import FactorBase, FactorRegistry
+
+logger = logging.getLogger(__name__)
 
 
 def _compute_rolling_beta(
@@ -245,7 +245,11 @@ class ScoreFactor(FactorBase):
 
         count = kwargs.get("count")
         # 需要更多历史数据用于Z-Score标准化
-        fetch_count = count if count is not None and count > 0 else 500
+        fetch_count = (
+            count
+            if count is not None and count > 0
+            else FACTOR_FALLBACK_COUNT + WARMUP_MARGIN
+        )
 
         score: pd.Series | None = None
 

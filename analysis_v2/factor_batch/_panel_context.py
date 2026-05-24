@@ -91,7 +91,7 @@ class PanelContext:
 
     def __init__(
         self,
-        daily: pd.DataFrame,
+        daily: pd.DataFrame | None = None,
         count: int | None = None,
         start_date: str | None = None,
         # ── 非 OHLCV 数据 ──
@@ -141,19 +141,23 @@ class PanelContext:
             self._load_analyst(symbols, start_dt, end_dt, data_source)
 
     def _col_or_zeros(self, col: str, dtype=np.float64) -> np.ndarray:
-        if col in self.daily.columns:
+        if self.daily is not None and col in self.daily.columns:
             return self.daily[col].to_numpy(dtype=dtype)
         logger.warning("Column '%s' not found in daily data, filling with zeros", col)
-        return np.zeros(len(self.daily), dtype=dtype)
+        n = len(self.daily) if self.daily is not None else 0
+        return np.zeros(n, dtype=dtype)
 
     # ── 非 OHLCV 数据加载 ──
 
     @property
     def report_months(self):
-        return getattr(self, "_report_months", np.full(len(self.daily), np.nan))
+        if "_report_months" in self.__dict__:
+            return self._report_months
+        n = len(self.daily) if self.daily is not None else 0
+        return np.full(n, np.nan)
 
     def _load_financial(self, symbols, start_dt, end_dt, data_source):
-        if self.daily.empty:
+        if self.daily is None or self.daily.empty:
             self._fin_cache = {}
             return
         from ._data_loaders import load_financial_columns  # noqa: PLC0415
@@ -173,7 +177,7 @@ class PanelContext:
         self._fin_cache = result
 
     def _load_valuation(self, symbols, start_dt, end_dt, data_source):
-        if self.daily.empty:
+        if self.daily is None or self.daily.empty:
             self._val_cache = {}
             return
         from ._data_loaders import load_valuation_columns  # noqa: PLC0415
@@ -183,7 +187,7 @@ class PanelContext:
         )
 
     def _load_broadcast(self, symbols, start_dt, end_dt, data_source):
-        if self.daily.empty:
+        if self.daily is None or self.daily.empty:
             self._bcast_cache = {}
             return
         from ._data_loaders import load_broadcast_columns  # noqa: PLC0415
@@ -201,7 +205,7 @@ class PanelContext:
         )
 
     def _load_events(self, symbols, start_dt, end_dt, data_source):
-        if self.daily.empty:
+        if self.daily is None or self.daily.empty:
             self._evt_cache = {}
             return
         from ._data_loaders import load_events_columns  # noqa: PLC0415
@@ -211,7 +215,7 @@ class PanelContext:
         )
 
     def _load_industry(self, symbols, data_source):
-        if self.daily.empty:
+        if self.daily is None or self.daily.empty:
             self._ind_cache = {}
             return
         from ._data_loaders import load_industry_columns  # noqa: PLC0415
@@ -221,7 +225,7 @@ class PanelContext:
         )
 
     def _load_analyst(self, symbols, start_dt, end_dt, data_source):
-        if self.daily.empty:
+        if self.daily is None or self.daily.empty:
             self._analyst_cache = {}
             return
         from ._data_loaders import load_analyst_columns  # noqa: PLC0415
@@ -734,7 +738,7 @@ class PanelContext:
         )
 
     def _compute_fin_ttm(self, name):
-        if self.daily.empty:
+        if self.daily is None or self.daily.empty:
             return self.fin(name)
         val = self.fin(name)
         if not hasattr(self, "_report_months"):
@@ -750,7 +754,7 @@ class PanelContext:
         )
 
     def _compute_fin_yoy(self, name):
-        if self.daily.empty:
+        if self.daily is None or self.daily.empty:
             return self.fin(name)
         val = self.fin(name)
         if not hasattr(self, "_report_months"):
@@ -766,7 +770,7 @@ class PanelContext:
         )
 
     def _compute_fin_qoq(self, name):
-        if self.daily.empty:
+        if self.daily is None or self.daily.empty:
             return np.array([], dtype=float)
         val = self.fin(name)
         if not hasattr(self, "_report_months"):
@@ -794,7 +798,7 @@ class PanelContext:
         )
 
     def _compute_fin_lag(self, name, n):
-        if self.daily.empty:
+        if self.daily is None or self.daily.empty:
             return np.array([], dtype=float)
         val = self.fin(name)
         if not hasattr(self, "_report_months"):

@@ -115,8 +115,9 @@ def compute_daily_ic(factor_vals: pd.Series, returns: pd.Series) -> pd.Series:
 
 def rolling_ic_ir(ic_series: pd.Series, window: int = 60) -> pd.Series:
     rm = ic_series.rolling(window, min_periods=window // 2).mean()
-    rs = ic_series.rolling(window, min_periods=window // 2).std().clip(lower=1e-10)
-    return rm / rs * np.sqrt(window)
+    rs = ic_series.rolling(window, min_periods=window // 2).std()
+    icir = rm / rs.replace(0, np.nan) * np.sqrt(window)
+    return icir.clip(lower=-1e6, upper=1e6)
 
 
 def run_ic_stability_analysis(

@@ -161,6 +161,10 @@ def parse(tokens: list[tuple[str, str]]) -> FormulaNode:
             node = parse_expr()
             if peek() and peek()[0] == "RPAREN":
                 consume()
+            else:
+                raise ValueError(
+                    f"Missing closing parenthesis at token position {pos[0]}"
+                )
             return node
 
         raise ValueError(f"Unexpected token: {t}")

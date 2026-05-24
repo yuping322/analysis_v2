@@ -18,8 +18,9 @@ import pandas as pd
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("demo.factor_eval_expr")
 
-DATA_CACHE = Path(__file__).resolve().parent.parent / "data_cache"
-MARKET_DIR = DATA_CACHE / "market_data" / "daily" / "stock_daily"
+from analysis_v2.core.config import MARKET_DATA_DIR
+
+MARKET_DIR = MARKET_DATA_DIR / "daily" / "stock_daily"
 
 
 def load_market_panel(start: str, end: str) -> tuple[pd.DataFrame, dict[str, pd.DataFrame]]:

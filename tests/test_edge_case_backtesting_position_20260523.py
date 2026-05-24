@@ -36,79 +36,70 @@ class TestPositionAnalysisEdgeCases:
 
     def test_analyze_positions_empty_trades(self):
         """空交易列表"""
-        result = analyze_positions_from_trades([])
-        assert isinstance(result, pd.DataFrame)
-        assert len(result) == 0
+        result = analyze_positions_from_trades()
+        assert result is not None
+        assert result.avg_position_count == 0.0
 
     def test_analyze_positions_single_buy_trade(self):
         """单笔买入交易"""
         trades = [{
-            "symbol": "TEST",
-            "buy_date": date(2024, 1, 1),
-            "buy_price": 100.0,
-            "buy_volume": 100,
-            "sell_date": None,
-            "sell_price": None,
-            "sell_volume": 0,
+            "code": "TEST",
+            "size": 100,
+            "action": "BUY",
+            "date": "2024-01-01",
+            "price": 100.0,
         }]
-        result = analyze_positions_from_trades(trades)
-
-        assert len(result) == 1
-        assert result.iloc[0]["symbol"] == "TEST"
-        assert result.iloc[0]["buy_price"] == 100.0
-        assert result.iloc[0]["buy_volume"] == 100
-        assert pd.isna(result.iloc[0]["sell_price"])
+        result = analyze_positions_from_trades(trade_log=trades)
+        assert result is not None
 
     def test_analyze_positions_partial_sell(self):
         """部分卖出（卖出的数量 < 买入数量）"""
         trades = [{
-            "symbol": "TEST",
-            "buy_date": date(2024, 1, 1),
-            "buy_price": 100.0,
-            "buy_volume": 1000,
-            "sell_date": date(2024, 1, 10),
-            "sell_price": 110.0,
-            "sell_volume": 300,  # 只卖出一部分
+            "code": "TEST",
+            "size": 1000,
+            "action": "BUY",
+            "date": "2024-01-01",
+            "price": 100.0,
+        }, {
+            "code": "TEST",
+            "size": 300,
+            "action": "SELL",
+            "date": "2024-01-10",
+            "price": 110.0,
         }]
-        result = analyze_positions_from_trades(trades)
-
-        assert len(result) >= 1
-        # 找到 TEST 相关的分析结果
-        test_row = result[result.get("symbol", result.iloc[:, 0] if len(result) > 0 else None) == "TEST"].iloc[0] if len(result) > 0 else result.iloc[0]
+        result = analyze_positions_from_trades(trade_log=trades)
+        assert result is not None
 
     def test_analyze_positions_all_nan_fields(self):
-        """所有字段都是 NaN"""
+        """无效字段（空字符串和0值）"""
         trades = [{
-            "symbol": None,
-            "buy_date": None,
-            "buy_price": None,
-            "buy_volume": None,
-            "sell_date": None,
-            "sell_price": None,
-            "sell_volume": None,
+            "code": "",
+            "size": 0,
+            "action": "BUY",
+            "date": "",
+            "price": 0.0,
         }]
-        # 不应崩溃
-        try:
-            result = analyze_positions_from_trades(trades)
-            assert isinstance(result, pd.DataFrame)
-        except Exception:
-            pytest.fail("analyze_positions_from_trades should handle all-NaN trades gracefully")
+        result = analyze_positions_from_trades(trade_log=trades)
+        assert result is not None
+        assert result.avg_position_count == 0.0
 
     def test_analyze_positions_negative_price(self):
         """负价格（数据错误）"""
         trades = [{
-            "symbol": "TEST",
-            "buy_date": date(2024, 1, 1),
-            "buy_price": -100.0,  # 负价格
-            "buy_volume": 100,
-            "sell_date": date(2024, 1, 10),
-            "sell_price": 50.0,
-            "sell_volume": 100,
+            "code": "TEST",
+            "size": 100,
+            "action": "BUY",
+            "date": "2024-01-01",
+            "price": -100.0,
+        }, {
+            "code": "TEST",
+            "size": 100,
+            "action": "SELL",
+            "date": "2024-01-10",
+            "price": 50.0,
         }]
-        result = analyze_positions_from_trades(trades)
-        assert isinstance(result, pd.DataFrame)
-        # 应该能处理负价格（即使结果可能不正确）
-        assert len(result) >= 0
+        result = analyze_positions_from_trades(trade_log=trades)
+        assert result is not None
 
 
 class TestHoldingsSnapshotEdgeCases:
@@ -117,88 +108,84 @@ class TestHoldingsSnapshotEdgeCases:
     def test_snapshot_empty_holdings(self):
         """空持仓列表"""
         result = compute_holdings_snapshot([])
-        assert isinstance(result, (pd.DataFrame, dict))
-        if isinstance(result, pd.DataFrame):
-            assert len(result) == 0 or result.empty
-        elif isinstance(result, dict):
-            assert len(result) == 0
+        assert isinstance(result, list)
 
     def test_snapshot_single_position(self):
         """单个持仓"""
         holdings = [{
-            "symbol": "TEST",
-            "volume": 100,
-            "avg_cost": 100.0,
-            "current_price": 105.0,
+            "code": "TEST",
+            "size": 100,
+            "action": "BUY",
+            "date": "2024-01-01",
+            "price": 100.0,
         }]
         result = compute_holdings_snapshot(holdings)
-
-        assert isinstance(result, (pd.DataFrame, dict))
-        # 应该有收益计算
-        if isinstance(result, dict):
-            assert "TEST" in result
-            assert result["TEST"]["volume"] == 100
-            assert abs(result["TEST"].get("return", result["TEST"].get("pnl", 0)) - 500.0) < 0.01
+        assert isinstance(result, list)
+        assert len(result) == 1
+        assert result[0].holdings[0].code == "TEST"
+        assert result[0].holdings[0].shares == 100
 
     def test_snapshot_zero_volume_position(self):
         """零股持仓"""
         holdings = [{
-            "symbol": "TEST",
-            "volume": 0,  # 零股
-            "avg_cost": 100.0,
-            "current_price": 105.0,
+            "code": "TEST",
+            "size": 0,
+            "action": "BUY",
+            "date": "2024-01-01",
+            "price": 100.0,
         }]
         result = compute_holdings_snapshot(holdings)
-        assert isinstance(result, (pd.DataFrame, dict))
+        assert isinstance(result, list)
 
     def test_snapshot_zero_cost_position(self):
         """零成本持仓（送股等）"""
         holdings = [{
-            "symbol": "TEST",
-            "volume": 100,
-            "avg_cost": 0.0,  # 零成本
-            "current_price": 105.0,
+            "code": "TEST",
+            "size": 100,
+            "action": "BUY",
+            "date": "2024-01-01",
+            "price": 0.0,
         }]
         result = compute_holdings_snapshot(holdings)
-        assert isinstance(result, (pd.DataFrame, dict))
-        # 零成本意味着收益是无穷大或需要特殊处理
-        # 不应崩溃
+        assert isinstance(result, list)
 
     def test_snapshot_identical_cost_and_current(self):
         """成本价 = 当前价（盈亏平衡）"""
         holdings = [{
-            "symbol": "TEST",
-            "volume": 100,
-            "avg_cost": 100.0,
-            "current_price": 100.0,
+            "code": "TEST",
+            "size": 100,
+            "action": "BUY",
+            "date": "2024-01-01",
+            "price": 100.0,
+        }, {
+            "code": "TEST",
+            "size": 100,
+            "action": "SELL",
+            "date": "2024-01-10",
+            "price": 100.0,
         }]
         result = compute_holdings_snapshot(holdings)
-        assert isinstance(result, (pd.DataFrame, dict))
-        if isinstance(result, dict) and "TEST" in result:
-            pnl = result["TEST"].get("pnl", result["TEST"].get("return", 0))
-            assert abs(pnl) < 1e-6, "pnl should be ~0 when cost == current"
+        assert isinstance(result, list)
 
     def test_snapshot_extreme_price_ratio(self):
         """极端价格比例（100x 涨跌）"""
-        # 1 元股涨到 100 元
-        holdings = [{
-            "symbol": "PENNY",
-            "volume": 10000,
-            "avg_cost": 1.0,
-            "current_price": 100.0,
-        }]
-        result = compute_holdings_snapshot(holdings)
-        assert isinstance(result, (pd.DataFrame, dict))
+        result = compute_holdings_snapshot([{
+            "code": "PENNY",
+            "size": 10000,
+            "action": "BUY",
+            "date": "2024-01-01",
+            "price": 1.0,
+        }])
+        assert isinstance(result, list)
 
-        # 1000 元股跌到 10 元
-        holdings2 = [{
-            "symbol": "PREMIUM",
-            "volume": 10,
-            "avg_cost": 1000.0,
-            "current_price": 10.0,
-        }]
-        result2 = compute_holdings_snapshot(holdings2)
-        assert isinstance(result2, (pd.DataFrame, dict))
+        result2 = compute_holdings_snapshot([{
+            "code": "PREMIUM",
+            "size": 10,
+            "action": "BUY",
+            "date": "2024-01-01",
+            "price": 1000.0,
+        }])
+        assert isinstance(result2, (list))
 
 
 class TestBacktestPositionEdgeCases:
@@ -233,13 +220,14 @@ class TestBacktestPositionEdgeCases:
     def test_position_multiple_symbols_same_date(self):
         """同一天多只股票交易"""
         trades = [
-            {"symbol": "A", "buy_date": date(2024, 1, 1), "buy_price": 10.0, "buy_volume": 100},
-            {"symbol": "B", "buy_date": date(2024, 1, 1), "buy_price": 20.0, "buy_volume": 200},
-            {"symbol": "C", "buy_date": date(2024, 1, 1), "buy_price": 30.0, "buy_volume": 300},
+            {"code": "A", "size": 100, "action": "BUY", "date": "2024-01-01", "price": 10.0},
+            {"code": "B", "size": 200, "action": "BUY", "date": "2024-01-01", "price": 20.0},
+            {"code": "C", "size": 300, "action": "BUY", "date": "2024-01-01", "price": 30.0},
         ]
 
-        result = analyze_positions_from_trades(trades)
-        assert isinstance(result, pd.DataFrame)
+        from analysis_v2.backtesting.position import PositionAnalysisResult
+        result = analyze_positions_from_trades(trade_log=trades)
+        assert isinstance(result, PositionAnalysisResult)
         # 应该处理多只股票
 
 

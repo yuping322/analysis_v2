@@ -47,7 +47,8 @@ def calculate_metrics(
         )
         return m
 
-    total_return = float((1 + returns).prod() - 1)
+    log_returns = np.log1p(returns.clip(lower=-1.0 + 1e-10))
+    total_return = float(np.exp(np.sum(log_returns)) - 1)
     n_days = len(returns)
     annual_return = (
         (1 + total_return) ** (annual_trading_days / n_days) - 1 if n_days > 0 else 0.0

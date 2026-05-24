@@ -28,7 +28,9 @@ os.environ["PYTHONWARNINGS"] = "ignore"
 logging.basicConfig(level=logging.WARNING)
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-OUTPUT = Path("output/example_pipeline")
+from analysis_v2.core.config import TEMP_PIPELINE_DIR
+
+OUTPUT = TEMP_PIPELINE_DIR / "factor_discovery"
 OUTPUT.mkdir(parents=True, exist_ok=True)
 PERIOD = ("2023-05-01", "2026-04-30")
 N_SYMBOLS = 500
@@ -599,10 +601,10 @@ def main():
             panel[c] = vals
 
     # Cross-sectional winsorize + standardize
-    from analysis_v2.mining.factor_panel import _standardize_panel, _winsorize_panel
+    from analysis_v2.factors.preprocess import winsorize_panel, standardize_panel
 
-    _winsorize_panel(panel, tech_cols)
-    _standardize_panel(panel, tech_cols)
+    winsorize_panel(panel, tech_cols)
+    standardize_panel(panel, tech_cols)
 
     base_factors = [c for c in CACHE_FACTORS if c in panel.columns] + tech_cols
     panel = panel.dropna(subset=base_factors, how="all")

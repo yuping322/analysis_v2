@@ -121,6 +121,10 @@ class SignalBase(ABC):
             self._data_source = DataSourceContext.get_data_source()
         return self._data_source
 
+    @data_source.setter
+    def data_source(self, ds: AbstractDataSource | None) -> None:
+        self._data_source = ds
+
 
 class SignalDetector:
     """

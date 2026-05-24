@@ -45,11 +45,26 @@ class _BatchCollector:
 
     def __setitem__(self, key: str, value):
         if isinstance(value, pd.Series):
+            if not value.index.equals(self._idx):
+                value = value.reindex(self._idx)
             self._data[key] = value.to_numpy(copy=False)
         elif isinstance(value, np.ndarray):
+            if len(value) != len(self._idx):
+                raise ValueError(
+                    f"Length of values ({len(value)}) does not match "
+                    f"length of index ({len(self._idx)})"
+                )
             self._data[key] = value
         else:
-            self._data[key] = np.asarray(value)
+            arr = np.asarray(value)
+            if arr.ndim == 0:
+                arr = np.full(len(self._idx), arr.item())
+            elif len(arr) != len(self._idx):
+                raise ValueError(
+                    f"Length of values ({len(arr)}) does not match "
+                    f"length of index ({len(self._idx)})"
+                )
+            self._data[key] = arr
 
     def get(self, key: str, default=None):
         if key in self._data:

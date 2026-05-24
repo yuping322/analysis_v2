@@ -30,28 +30,23 @@ class TestCacheConcurrencyEdgeCases:
         预期: 缓存应该能处理非日期索引，不应崩溃
         """
         import tempfile
-        from analysis_v2.core.cache_manager import CacheManager
+        from analysis_v2.core.cache import FactorCacheManager
 
         with tempfile.TemporaryDirectory() as tmpdir:
-            cache_mgr = CacheManager(cache_dir=tmpdir)
+            cache_mgr = FactorCacheManager(base_dir=tmpdir)
 
-            symbol = "000001.SZ"
-            factor_name = "zero_index_factor"
-
-            # 创建索引为 0 的 DataFrame（边界情况）
             panel = pd.DataFrame({
                 "close": [10.0, 11.0, 12.0],
                 "volume": [1000.0, 1100.0, 1200.0],
-            }, index=[0, 0, 0])  # 重复索引 0
+            }, index=[0, 0, 0])
 
             try:
-                cache_mgr.save_factor(symbol, factor_name, panel)
-                loaded = cache_mgr.load_factor(symbol, factor_name)
+                cache_mgr.put("2024-01-01", "test", panel)
+                loaded = cache_mgr.get("2024-01-01", "test")
 
                 assert loaded is not None, "Cache should handle zero index"
                 assert len(loaded) == 3, "Loaded data should have 3 rows"
             except Exception as e:
-                # 这个边界情况可能不被处理，记录下来
                 pytest.fail(f"Cache failed to handle zero-index DataFrame: {e}")
 
     def test_concurrent_factor_cache_operations(self):
@@ -60,26 +55,22 @@ class TestCacheConcurrencyEdgeCases:
         预期: 缓存操作应该是线程安全的
         """
         import tempfile
-        from analysis_v2.core.cache_manager import CacheManager
+        from analysis_v2.core.cache import FactorCacheManager
 
         with tempfile.TemporaryDirectory() as tmpdir:
-            cache_mgr = CacheManager(cache_dir=tmpdir)
+            cache_mgr = FactorCacheManager(base_dir=tmpdir)
 
-            symbol = "000001.SZ"
-            factor_name = "concurrent_test"
-
-            # 第一次写入
             panel1 = pd.DataFrame({
                 "close": [10.0, 11.0],
             })
-            cache_mgr.save_factor(symbol, factor_name, panel1)
+            cache_mgr.put("2024-01-01", "concurrent_test", panel1)
 
             # 在一个线程读取时，另一个线程写入相同 key
             results = {"read": None, "write": None, "errors": []}
 
             def read_cache():
                 try:
-                    results["read"] = cache_mgr.load_factor(symbol, factor_name)
+                    results["read"] = cache_mgr.get("2024-01-01", "concurrent_test")
                 except Exception as e:
                     results["errors"].append(str(e))
 
@@ -88,7 +79,7 @@ class TestCacheConcurrencyEdgeCases:
                     panel2 = pd.DataFrame({
                         "close": [20.0, 21.0],
                     })
-                    cache_mgr.save_factor(symbol, factor_name, panel2)
+                    cache_mgr.put("2024-01-01", "concurrent_test", panel2)
                     results["write"] = "success"
                 except Exception as e:
                     results["errors"].append(str(e))
@@ -228,6 +219,9 @@ class TestExtremeMarketConditions:
             prices.append(new_price)
 
         df = pd.DataFrame({
+            "open": prices,
+            "high": [p * 1.01 for p in prices],
+            "low": [p * 0.99 for p in prices],
             "close": prices,
             "volume": [1000000.0] * 20,
         })
@@ -251,6 +245,9 @@ class TestExtremeMarketConditions:
         预期: 某些计算可能产生 inf 或 nan
         """
         df = pd.DataFrame({
+            "open": [1e308, 1e308, 1e308],
+            "high": [1e308, 1e308, 1e308],
+            "low": [1e308, 1e308, 1e308],
             "close": [1e308, 1e308, 1e308],
             "volume": [1000.0, 1000.0, 1000.0],
         })
@@ -275,6 +272,9 @@ class TestExtremeMarketConditions:
         预期: 基于成交量的因子应该返回 NaN
         """
         df = pd.DataFrame({
+            "open": [10.0, 10.0, 10.0],
+            "high": [10.0, 10.0, 10.0],
+            "low": [10.0, 10.0, 10.0],
             "close": [10.0, 10.0, 10.0],
             "volume": [0.0, 0.0, 0.0],  # 零成交量
             "amount": [0.0, 0.0, 0.0],  # 零成交额
@@ -295,6 +295,9 @@ class TestExtremeMarketConditions:
         预期: 计算精度可能丢失
         """
         df = pd.DataFrame({
+            "open": [10.123456, 10.234567, 10.345678],
+            "high": [10.123456, 10.234567, 10.345678],
+            "low": [10.123456, 10.234567, 10.345678],
             "close": [10.123456, 10.234567, 10.345678],
             "volume": [1000.0, 1100.0, 1200.0],
         })
@@ -317,6 +320,9 @@ class TestExtremeMarketConditions:
         预期: 计算应该产生 NaN 或抛出明确错误
         """
         df = pd.DataFrame({
+            "open": [-10.0, 10.0, 20.0],
+            "high": [-10.0, 10.0, 20.0],
+            "low": [-10.0, 10.0, 20.0],
             "close": [-10.0, 10.0, 20.0],  # 负价格
             "volume": [1000.0, 1100.0, 1200.0],
         })
@@ -338,7 +344,11 @@ class TestExtremeMarketConditions:
         预期: 对数收益率计算可能溢出
         """
         df = pd.DataFrame({
+            "open": [1.0, 1000.0, 1.0],
+            "high": [1.0, 1000.0, 1.0],
+            "low": [1.0, 1000.0, 1.0],
             "close": [1.0, 1000.0, 1.0],  # 极端波动
+            "volume": [1e6, 1e6, 1e6],
         })
 
         from analysis_v2.factors.expression.evaluator import evaluate_expression

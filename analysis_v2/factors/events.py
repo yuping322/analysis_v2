@@ -505,7 +505,7 @@ class AuditOpinionScoreFactor(FactorBase):
             mask = opinion_type == opinion_str
             result[mask] = score_val
 
-        nan_mask = np.isnan(opinion_type)
+        nan_mask = np.isnan(result)
         result[nan_mask] = 0.0
 
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)

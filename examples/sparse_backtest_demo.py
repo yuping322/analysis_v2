@@ -76,7 +76,7 @@ for i, sym in enumerate(stocks):
 if not all_ohlcv:
     raise RuntimeError("无法从本地缓存加载 OHLCV 数据")
 
-ohlcv = pd.concat(all_ohlcv, ignore_index=True)
+ohlcv = pd.concat([df.reset_index() for df in all_ohlcv], ignore_index=True)
 ohlcv["date"] = pd.to_datetime(ohlcv["date"])
 ohlcv = ohlcv.set_index(["date", "symbol"])
 
@@ -86,7 +86,7 @@ print(f"  OHLCV: {len(ohlcv)} rows, {len(dates)} trading days")
 # ── 3. 信号频率分析 ──────────────────────────────
 print()
 print("=" * 60)
-print("  Step 1: Reading strategy C signals (smallcap10)")
+print("  Step 3: Signal frequency analysis")
 print("=" * 60)
 
 signal_mask = pd.DataFrame(False, index=dates, columns=["signal"])

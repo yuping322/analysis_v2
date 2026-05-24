@@ -25,9 +25,18 @@ logger = logging.getLogger(__name__)
 DAILY_DIR = MARKET_DATA_DIR / "daily"
 QUARTERLY_DIR = MARKET_DATA_DIR / "quarterly"
 
-ALL_TABLE_LOCATIONS = [("daily", d.name) for d in DAILY_DIR.iterdir() if d.is_dir()] + [
-    ("quarterly", d.name) for d in QUARTERLY_DIR.iterdir() if d.is_dir()
-]
+def _discover_table_locations() -> list[tuple[str, str]]:
+    """Lazily discover table locations from disk, returning empty list if dirs don't exist."""
+    locations = []
+    for layer, dir_path in [("daily", DAILY_DIR), ("quarterly", QUARTERLY_DIR)]:
+        if not dir_path.exists():
+            continue
+        for d in dir_path.iterdir():
+            if d.is_dir():
+                locations.append((layer, d.name))
+    return locations
+
+ALL_TABLE_LOCATIONS = _discover_table_locations()
 
 
 def _discover_tables() -> list[tuple[str, str]]:

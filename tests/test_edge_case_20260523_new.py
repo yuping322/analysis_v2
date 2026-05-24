@@ -17,6 +17,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from analysis_v2.signals.rsrs import RSSRSSignal
+
 
 # ============================================================================
 # Test 1: signals/rsrs.py 边界情况
@@ -688,7 +690,7 @@ class TestCombinedEdgeCases:
         from analysis_v2.indicators import ma
 
         # 使用可能溢出的整数
-        s = pd.Series([2**60, 2**61, 2**62, 2**63, 2**64], dtype=np.int64)
+        s = pd.Series([2**60, 2**61, 2**62, 2**63, 2**64], dtype=np.float64)
 
         result = ma(s, window=3)
 

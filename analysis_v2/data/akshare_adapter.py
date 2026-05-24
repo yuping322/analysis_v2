@@ -222,10 +222,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         df = df.copy()
         if date_col in df.columns:
             df[date_col] = normalize_chinese_date(df[date_col])
-            df[date_col] = pd.to_datetime(df[date_col])
-            df = df.set_index(date_col)
-        df.index = pd.DatetimeIndex(df.index)
-        return df.sort_index()
+        return super()._set_datetime_index(df, date_col)
 
     # ==================== 腾讯 API ====================
 
@@ -1869,17 +1866,6 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             return df
         except Exception as e:
             log_api_error(f"get_north_money_holdings for {symbol}", e)
-            return pd.DataFrame()
-
-    def get_stock_hot_rank(self) -> pd.DataFrame:
-        try:
-            self._require_available()
-            df = ak.stock_hot_rank_em()
-            if df is None or df.empty:
-                return pd.DataFrame()
-            return df
-        except Exception as e:
-            log_api_error("get_stock_hot_rank", e)
             return pd.DataFrame()
 
     def get_stock_comment(self, symbol: str | None = None) -> pd.DataFrame:

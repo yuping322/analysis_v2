@@ -68,10 +68,15 @@ class TestExpressionEngineEdgeCases:
         from analysis_v2.factors.expression.evaluator import evaluate_expression
 
         dates = pd.date_range("2024-01-01", periods=30)
+        prices = np.random.randn(30).cumsum() + 100
         df = pd.DataFrame(
             {
-                "close": np.random.randn(30).cumsum() + 100,
-                "tiny_value": np.array([1e-11, 1e-12, 1e-13, 1e-14] * 7 + [1e-11]),
+                "open": prices,
+                "high": prices * 1.01,
+                "low": prices * 0.99,
+                "close": prices,
+                "volume": np.abs(np.random.randn(30)) * 1e6,
+                "tiny_value": np.array([1e-11, 1e-12, 1e-13, 1e-14] * 7 + [1e-11, 1e-11]),
                 "normal": np.ones(30) * 100,
             },
             index=dates,
@@ -96,9 +101,14 @@ class TestExpressionEngineEdgeCases:
         from analysis_v2.factors.expression.evaluator import evaluate_expression
 
         dates = pd.date_range("2024-01-01", periods=5)
+        prices = np.array([100.0, 101.0, 102.0, 103.0, 104.0])
         df = pd.DataFrame(
             {
-                "close": np.array([100.0, 101.0, 102.0, 103.0, 104.0]),
+                "open": prices,
+                "high": prices * 1.01,
+                "low": prices * 0.99,
+                "close": prices,
+                "volume": np.ones(5) * 1e6,
             },
             index=dates,
         )
@@ -161,25 +171,29 @@ class TestIntradayFactorExtremeDataPoints:
 
     def test_intraday_kurtosis_insufficient_data(self):
         """峰度计算数据不足的边界"""
+        from analysis_v2.data.abstract_data_source import DataSourceContext
+
+        class MockDataSource:
+            def __init__(self, n_bars):
+                self.n_bars = n_bars
+
+            def get_stock_minute(self, symbol, date, freq):
+                times = pd.date_range("2024-01-15 09:30:00", periods=self.n_bars, freq="5min")
+                prices = np.array([100.0, 100.1, 100.3, 100.2, 100.5, 100.4, 100.6, 100.8, 100.7, 101.0])
+                return pd.DataFrame(
+                    {"close": prices[:self.n_bars]},
+                    index=times,
+                )
+
         try:
             from analysis_v2.factors.intraday_distribution import IntradayKurtosisFactor
 
-            class MockDataSource:
-                def __init__(self, n_bars):
-                    self.n_bars = n_bars
-
-                def get_stock_minute(self, symbol, date, freq):
-                    times = pd.date_range("2024-01-15 09:30:00", periods=self.n_bars, freq="5min")
-                    prices = np.array([100.0, 100.1, 100.3, 100.2, 100.5, 100.4, 100.6, 100.8, 100.7, 101.0])
-                    return pd.DataFrame(
-                        {"close": prices[:self.n_bars]},
-                        index=times,
-                    )
-
-            factor = IntradayKurtosisFactor(data_source=MockDataSource(3))
+            DataSourceContext.set_data_source(MockDataSource(3))
+            factor = IntradayKurtosisFactor()
             result_3 = factor.compute("000001.SZ", end_date="2024-01-15")
 
-            factor = IntradayKurtosisFactor(data_source=MockDataSource(5))
+            DataSourceContext.set_data_source(MockDataSource(5))
+            factor = IntradayKurtosisFactor()
             result_5 = factor.compute("000001.SZ", end_date="2024-01-15")
 
             assert result_3.empty or result_3.isna().all(), \
@@ -259,9 +273,10 @@ class TestDivergenceEdgeCases:
         from analysis_v2.signals.divergence import RSIDivergenceSignal
 
         class MockDataSource:
-            def get_stock_daily(self, symbol, end_date, count, adjust):
-                dates = pd.date_range("2024-01-01", periods=count)
-                prices = np.linspace(100, 150, count)
+            def get_stock_daily(self, symbol, end_date=None, count=None, adjust=None):
+                n = count if count is not None else 60
+                dates = pd.date_range("2024-01-01", periods=n)
+                prices = np.linspace(100, 150, n)
                 return pd.DataFrame(
                     {"close": prices, "open": prices, "high": prices, "low": prices, "volume": 1e6},
                     index=dates,

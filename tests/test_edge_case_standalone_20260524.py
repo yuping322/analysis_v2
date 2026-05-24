@@ -241,8 +241,8 @@ class TestDataFrameAlignmentEdgeCases:
         
         result = df1.merge(df2, on="key", how="outer")
         print(f"Merge with duplicates result shape: {result.shape}")
-        # A 有 2x2=4 行，B 有 1x2=2 行，总共 6 行
-        assert result.shape[0] == 6, f"Expected 6 rows, got {result.shape[0]}"
+        # A: 2x1=2, B: 1x2=2, total=4
+        assert result.shape[0] == 4, f"Expected 4 rows, got {result.shape[0]}"
         print("✓ Duplicate keys produce Cartesian product")
 
     def test_concat_with_mismatched_columns(self):

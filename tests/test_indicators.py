@@ -25,6 +25,7 @@ from analysis_v2.indicators.indicators import (
     highest,
     kdj,
     llv,
+    log_return,
     lowest,
     ma,
     macd,
@@ -35,6 +36,8 @@ from analysis_v2.indicators.indicators import (
     rsi,
     sar,
     sma,
+    sortino_ratio,
+    var_95,
     volatility,
     vwma,
     wma,
@@ -421,3 +424,170 @@ class TestIntegration:
         dif, dea, hist = macd(closes)
         crossover = cross_up(dif, dea)
         assert crossover.any()
+
+
+# ============================================================================
+# LOG_RETURN — 数值稳定性修复验证
+# ============================================================================
+
+
+class TestLogReturn:
+    def test_normal_data(self):
+        closes = _prices(30)
+        result = log_return(closes)
+        assert len(result) == 30
+        assert np.isnan(result.iloc[0])
+        assert np.isfinite(result.iloc[1:]).all()
+
+    def test_constant_prices(self):
+        closes = _series([100.0] * 30)
+        result = log_return(closes)
+        assert np.isnan(result.iloc[0])
+        assert np.nanmin(np.abs(result.iloc[1:])) == 0.0
+
+    def test_zero_prices(self):
+        """Fix 1: zero prices should produce NaN, not inf"""
+        closes = _series([0.0] * 30)
+        result = log_return(closes)
+        assert np.all(np.isnan(result))
+
+    def test_negative_prices(self):
+        """Fix 1: negative prices with sign flip should produce NaN"""
+        closes = _series([10.0, 10.0, -10.0, -10.0] * 10)
+        result = log_return(closes)
+        assert not np.any(np.isinf(result))
+
+    def test_inf_prices(self):
+        """Fix 1: inf input should not crash, propagate NaN"""
+        closes = _series([100.0, np.inf, 100.0] * 10)
+        result = log_return(closes)
+        assert not np.any(np.isinf(result))
+
+
+# ============================================================================
+# SORTINO_RATIO — 数值稳定性修复验证
+# ============================================================================
+
+
+class TestSortinoRatio:
+    def test_normal_data(self):
+        """Mixed returns produce finite Sortino."""
+        closes = _prices(50)
+        result = sortino_ratio(closes)
+        valid = result.dropna()
+        assert len(valid) > 0
+        assert np.isfinite(valid).all()
+
+    def test_all_positive_no_inf(self):
+        """Fix 2: all-positive returns produce NO inf values."""
+        closes = _series([100 + i for i in range(60)])
+        result = sortino_ratio(closes)
+        assert not np.any(np.isinf(result)), "all positive should not produce inf"
+
+    def test_all_negative(self):
+        """All-negative returns produce negative Sortino."""
+        closes = _series([100 - i for i in range(60)])
+        result = sortino_ratio(closes)
+        valid = result.dropna()
+        assert (valid <= 0).all()
+
+    def test_with_nan(self):
+        """Fix 2: NaN input should not produce inf."""
+        closes = _series([100.0] * 10 + [np.nan] * 5 + [100.0] * 45)
+        result = sortino_ratio(closes)
+        assert not np.any(np.isinf(result)), "NaN input should not produce inf"
+
+    def test_constant_prices(self):
+        """Flat prices: no movement, no downside → Sortino = 0 (no inf)."""
+        closes = _series([100.0] * 60)
+        result = sortino_ratio(closes)
+        assert not np.any(np.isinf(result))
+        assert not np.any(np.isnan(result))
+
+
+# ============================================================================
+# VOLATILITY — 数值稳定性修复验证
+# ============================================================================
+
+
+class TestVolatilityEdge:
+    def test_inf_input(self):
+        """Fix 3: inf in input should not crash, no inf output."""
+        closes = _series([100.0, np.inf, 100.0] * 20)
+        result = volatility(closes, window=20)
+        assert not np.any(np.isinf(result))
+
+    def test_nan_input(self):
+        """NaN input propagates NaN without inf."""
+        closes = _series([100.0] * 5 + [np.nan] * 5 + [100.0] * 20)
+        result = volatility(closes, window=10)
+        assert not np.any(np.isinf(result))
+
+    def test_neg_inf_input(self):
+        """-inf in input should not crash, no inf output."""
+        closes = _series([100.0, -np.inf, 100.0] * 20)
+        result = volatility(closes, window=20)
+        assert not np.any(np.isinf(result))
+
+
+# ============================================================================
+# VAR_95 — 数值稳定性修复验证
+# ============================================================================
+
+
+class TestVar95:
+    def test_normal_data(self):
+        closes = _prices(50)
+        result = var_95(closes)
+        assert len(result) == 50
+
+    def test_constant_prices(self):
+        """Constant prices → all returns zero → VaR = 0.0."""
+        closes = _series([100.0] * 50)
+        result = var_95(closes)
+        minp = 20  # min_periods=window
+        assert not np.any(np.isnan(result[minp:])), "after min_periods, VaR should be 0.0 for constant returns"
+        assert np.allclose(result[minp:], 0.0)
+
+    def test_zero_then_normal_no_inf(self):
+        """Fix 4: zero prices followed by normal should not produce inf."""
+        closes = _series([0.0] * 10 + [100 + i for i in range(40)])
+        result = var_95(closes)
+        assert not np.any(np.isinf(result)), "zero then normal should not produce inf"
+
+    def test_inf_input(self):
+        """Fix 4: inf input should not produce inf."""
+        closes = _series([100.0, np.inf, 100.0] * 20)
+        result = var_95(closes)
+        assert not np.any(np.isinf(result))
+
+
+# ============================================================================
+# ROC — 数值稳定性修复验证
+# ============================================================================
+
+
+class TestROCEdge:
+    def test_inf_input(self):
+        """Fix 5: inf in input should not produce inf output."""
+        closes = _series([100.0, np.inf, 100.0] * 10)
+        result = roc(closes)
+        assert not np.any(np.isinf(result))
+
+    def test_neg_inf_input(self):
+        """-inf in input should not produce inf output."""
+        closes = _series([100.0, -np.inf, 100.0] * 10)
+        result = roc(closes)
+        assert not np.any(np.isinf(result))
+
+    def test_mixed_inf_input(self):
+        """Mixed inf values should be handled gracefully."""
+        closes = _series([np.inf, 100.0, -np.inf, 100.0, np.inf])
+        result = roc(closes)
+        assert not np.any(np.isinf(result))
+
+    def test_zero_prices(self):
+        """Zero shifted prices produce NaN (not inf)."""
+        closes = _series([100.0, 0.0, 100.0, 0.0] * 10)
+        result = roc(closes, window=1)
+        assert not np.any(np.isinf(result))

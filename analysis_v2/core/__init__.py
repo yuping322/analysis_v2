@@ -93,6 +93,9 @@ from .types import (
     VoteThresholds,
 )
 
+# cache_manager 兼容别名
+from .cache.manager import FactorCacheManager as CacheManager
+
 # 工具函数
 from .utils import (
     compute_returns,

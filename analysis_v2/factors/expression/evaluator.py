@@ -31,6 +31,25 @@ _RESERVED = {
     "locals",
 }
 
+_UNSAFE_FUNC_NAMES: frozenset[str] = frozenset(
+    {
+        "eval",
+        "exec",
+        "compile",
+        "open",
+        "file",
+        "__import__",
+        "globals",
+        "locals",
+        "vars",
+        "getattr",
+        "setattr",
+        "delattr",
+        "breakpoint",
+        "input",
+    }
+)
+
 
 class _SafeNumpyNamespace:
     log = staticmethod(np.log)
@@ -99,6 +118,7 @@ def build_context(
         "np_minimum": np.minimum,
         "np_exp": np.exp,
         "np_sign": np.sign,
+        "log": _safe_np.log,
         "np_clip": np.clip,
         "np_mean": np.mean,
         "np_std": np.std,
@@ -179,6 +199,10 @@ def _validate_ast(tree: ast.AST) -> None:
             if node.attr.startswith("_"):
                 raise ValueError(f"表达式访问私有属性: {node.attr}")
 
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            if node.func.id in _UNSAFE_FUNC_NAMES:
+                raise ValueError(f"表达式包含不安全的函数调用: {node.func.id}()")
+
 
 def evaluate_expression(
     expression: str,
@@ -220,6 +244,9 @@ def evaluate_expression(
             result = pd.Series([float(result)] * len(df), index=df.index)
         elif not isinstance(result, pd.Series):
             result = pd.Series(result)
+
+        if isinstance(result, pd.Series) and len(result) == len(df):
+            result.index = df.index
 
         result = result.replace([np.inf, -np.inf], np.nan)
         result = result.clip(lower=-1e15, upper=1e15)
@@ -320,7 +347,10 @@ def is_safe(expr: str) -> bool:
                     isinstance(node.func.value, ast.Name) and node.func.value.id == "np"
                 ):
                     return False
-            elif not isinstance(node.func, ast.Name):
+            elif isinstance(node.func, ast.Name):
+                if node.func.id in _UNSAFE_FUNC_NAMES:
+                    return False
+            else:
                 return False
     return True
 

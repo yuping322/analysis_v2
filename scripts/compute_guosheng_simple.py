@@ -4,6 +4,7 @@
 简化版本，直接计算并存储
 """
 
+import gc
 import logging
 import time
 from datetime import datetime, timedelta
@@ -67,29 +68,35 @@ def compute_guosheng_factors(
         session = SessionDataSource(base_ds, syms, end_date=end_date)
         DataSourceContext.set_data_source(session)
 
-        # 计算每个因子
+        # 计算每个因子并收集结果
+        batch_results = {}
         for fi, factor_name in enumerate(sorted(guosheng_factors)):
             t0 = time.time()
             try:
                 factor = FactorRegistry.get(factor_name)
                 df = factor.compute_batch(syms, end_date=end_date)
                 if df is not None and not df.empty:
+                    latest = df.iloc[-1] if hasattr(df, "iloc") else None
+                    if latest is not None:
+                        batch_results[factor_name] = latest
                     elapsed = time.time() - t0
                     if (fi + 1) % 10 == 0:
                         logger.info(f"  [{fi + 1}/{len(guosheng_factors)}] {factor_name}: {df.shape} ({elapsed:.1f}s)")
             except Exception as e:
                 logger.warning(f"  {factor_name} failed: {e}")
 
-        # 收集并存储当日数据
-        date_dir = output_dir / end_date[:4] / end_date
-        date_dir.mkdir(parents=True, exist_ok=True)
-        out_file = date_dir / "factors.parquet"
-
-        # 读取现有数据或创建新的
-        if out_file.exists():
-            existing_df = pd.read_parquet(out_file)
-        else:
-            existing_df = None
+        # 存储本批次结果
+        if batch_results:
+            df_out = pd.DataFrame(batch_results).T
+            df_out.index.name = "factor"
+            df_out = df_out.reset_index()
+            df_long = df_out.melt(id_vars="factor", var_name="symbol", value_name="value").dropna()
+            df_long["date"] = end_date
+            df_pivot = df_long.pivot_table(
+                index=["date", "symbol"], columns="factor", values="value"
+            ).reset_index()
+            merged, _ = store.merge_and_write(end_date, df_pivot, force=True)
+            logger.info(f"  批次 {bi + 1} 存储完成: {merged.shape}")
 
         batch_time = time.time() - batch_start
         logger.info(f"批次 {bi + 1} 完成，耗时 {batch_time:.1f}s")
@@ -97,7 +104,6 @@ def compute_guosheng_factors(
 
         # 清理内存
         DataSourceContext.set_data_source(base_ds)
-        import gc
         gc.collect()
 
     total_time = time.time() - total_start

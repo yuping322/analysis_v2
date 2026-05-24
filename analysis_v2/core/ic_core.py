@@ -92,7 +92,9 @@ def ic_ir(ic_series: pd.Series) -> float:
         return 0.0
     m = valid.mean()
     s = valid.std()
-    return m / s if s > 0 else 0.0
+    if s < 1e-15:
+        return 0.0 if m == 0 else np.inf * (1 if m > 0 else -1)
+    return m / s
 
 
 def ic_positive_ratio(ic_series: pd.Series) -> float:
@@ -288,3 +290,6 @@ def multi_period_ic(
         if len(valid) >= min_periods:
             result[period] = float(valid.mean())
     return result
+
+
+cross_sectional_rank_ic = cross_sectional_ic

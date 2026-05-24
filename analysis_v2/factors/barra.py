@@ -344,7 +344,8 @@ class MomentumFactor(FactorBase):
             start_date,
             self.data_source,
             self.min_history,
-            **kwargs, **_provided,
+            **kwargs,
+            **_provided,
         )
         if _provided:
             ctx.count = None
@@ -356,12 +357,21 @@ class MomentumFactor(FactorBase):
         lagged = _rshift(log_ret, ctx.gl, lag).to_numpy(dtype=float)
         _halflife = kwargs.get("halflife", 126)
         df = pd.DataFrame({"_v": lagged, "_g": np.asarray(ctx.gl)})
-        momentum = df.groupby("_g")["_v"].transform(
-            lambda x: x.ewm(halflife=_halflife, adjust=True).mean()
-        ).to_numpy(dtype=float)
+        momentum = (
+            df.groupby("_g")["_v"]
+            .transform(lambda x: x.ewm(halflife=_halflife, adjust=True).mean())
+            .to_numpy(dtype=float)
+        )
         return vec_to_wide(
-            momentum, ctx, symbols, start_date, self.name,
-            window=window, lag=lag, halflife=halflife, **kwargs,
+            momentum,
+            ctx,
+            symbols,
+            start_date,
+            self.name,
+            window=window,
+            lag=lag,
+            halflife=halflife,
+            **kwargs,
         )
 
 
@@ -440,14 +450,16 @@ class ResidualVolatilityFactor(FactorBase):
 
         excess_returns = returns - market_returns
 
-        daily_std = excess_returns.rolling(window).std()
+        daily_std = excess_returns.rolling(window, min_periods=min(20, window)).std()
 
         cumulative_range = safe_divide(
             high_aligned - low_aligned, close_aligned.shift(1)
         )
-        cumulative_range = cumulative_range.rolling(window).mean()
+        cumulative_range = cumulative_range.rolling(
+            window, min_periods=min(20, window)
+        ).mean()
 
-        historical_sigma = returns.rolling(window).std()
+        historical_sigma = returns.rolling(window, min_periods=min(20, window)).std()
 
         residual_vol = (
             0.74 * daily_std + 0.16 * cumulative_range + 0.10 * historical_sigma
@@ -572,9 +584,8 @@ class CumulativeRangeFactor(FactorBase):
         high = df["high"].astype(float)
         low = df["low"].astype(float)
 
-        cr = (high - low) / close.shift(1)
-        cr = cr.replace([np.inf, -np.inf], np.nan)
-        result = cr.rolling(window).mean()
+        cr = safe_divide(high - low, close.shift(1))
+        result = cr.rolling(window, min_periods=min(20, window)).mean()
 
         result = result.iloc[window - 1 :]
 
@@ -611,7 +622,8 @@ class CumulativeRangeFactor(FactorBase):
             start_date,
             self.data_source,
             self.min_history,
-            **kwargs, **_provided,
+            **kwargs,
+            **_provided,
         )
         if _provided:
             ctx.count = None
@@ -619,7 +631,9 @@ class CumulativeRangeFactor(FactorBase):
         cr = np.where(prev_close != 0, (ctx.high - ctx.low) / prev_close, np.nan)
         cr = np.where(np.isinf(cr), np.nan, cr)
         result = _rm(cr, ctx.gl, window, window).to_numpy(dtype=float)
-        return vec_to_wide(result, ctx, symbols, start_date, self.name, window=window, **kwargs)
+        return vec_to_wide(
+            result, ctx, symbols, start_date, self.name, window=window, **kwargs
+        )
 
 
 # =====================================================================
@@ -665,7 +679,7 @@ class HistoricalSigmaFactor(FactorBase):
 
         close = df["close"].astype(float)
         returns = close.pct_change(fill_method=None)
-        result = returns.rolling(window).std()
+        result = returns.rolling(window, min_periods=min(20, window)).std()
 
         result = result.iloc[window - 1 :]
 
@@ -702,13 +716,16 @@ class HistoricalSigmaFactor(FactorBase):
             start_date,
             self.data_source,
             self.min_history,
-            **kwargs, **_provided,
+            **kwargs,
+            **_provided,
         )
         if _provided:
             ctx.count = None
         ret = _rpct(ctx.close, ctx.gl, 1).to_numpy(dtype=float)
         result = _rstd(ret, ctx.gl, window, window).to_numpy(dtype=float)
-        return vec_to_wide(result, ctx, symbols, start_date, self.name, window=window, **kwargs)
+        return vec_to_wide(
+            result, ctx, symbols, start_date, self.name, window=window, **kwargs
+        )
 
 
 # =====================================================================
@@ -755,9 +772,9 @@ class LiquidityBarraFactor(FactorBase):
 
         turnover = df["turnover_rate"].astype(float)
 
-        monthly_turnover = turnover.rolling(21).mean()
-        quarterly_turnover = turnover.rolling(63).mean()
-        annual_turnover = turnover.rolling(252).mean()
+        monthly_turnover = turnover.rolling(21, min_periods=5).mean()
+        quarterly_turnover = turnover.rolling(63, min_periods=20).mean()
+        annual_turnover = turnover.rolling(252, min_periods=20).mean()
 
         with np.errstate(divide="ignore", invalid="ignore"):
             monthly_log = np.log(monthly_turnover)

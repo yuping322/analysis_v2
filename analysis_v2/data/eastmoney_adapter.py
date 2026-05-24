@@ -137,10 +137,7 @@ class EastMoneyDataSource(AbstractDataSource):
         df = df.copy()
         if date_col in df.columns:
             df[date_col] = normalize_chinese_date(df[date_col])
-            df[date_col] = pd.to_datetime(df[date_col])
-            df = df.set_index(date_col)
-        df.index = pd.DatetimeIndex(df.index)
-        return df.sort_index()
+        return super()._set_datetime_index(df, date_col)
 
     def _estimate_start_date(self, count: int) -> str | None:
         end_date = pd.Timestamp.today().strftime("%Y-%m-%d")

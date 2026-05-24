@@ -41,11 +41,22 @@ from analysis_v2.mining._expr_utils import count_nodes, expr_depth
 logger = logging.getLogger(__name__)
 
 
-_ALLOWED_NODES = frozenset({
-    ast.Expression, ast.BinOp, ast.UnaryOp,
-    ast.Add, ast.Sub, ast.Mult, ast.Div, ast.USub,
-    ast.Name, ast.Constant, ast.Load, ast.Call,
-})
+_ALLOWED_NODES = frozenset(
+    {
+        ast.Expression,
+        ast.BinOp,
+        ast.UnaryOp,
+        ast.Add,
+        ast.Sub,
+        ast.Mult,
+        ast.Div,
+        ast.USub,
+        ast.Name,
+        ast.Constant,
+        ast.Load,
+        ast.Call,
+    }
+)
 
 try:
     from deap import base, creator, tools
@@ -58,8 +69,19 @@ except ImportError:
 WINDOW_OPTIONS = [3, 5, 10, 20, 30, 60, 120, 240]
 UNARY_OPS = ["log", "sqrt", "abs", "rank", "zscore", "sign", "neg", "inv"]
 ROLLING_OPS = [
-    "sma", "ema", "std", "rsi", "macd", "momentum", "roc",
-    "skew", "kurt", "min", "max", "delta", "boll",
+    "sma",
+    "ema",
+    "std",
+    "rsi",
+    "macd",
+    "momentum",
+    "roc",
+    "skew",
+    "kurt",
+    "min",
+    "max",
+    "delta",
+    "boll",
 ]
 BINARY_OPS = ["+", "-", "*", "/"]
 COMPOSITE_WEIGHTS = {
@@ -70,7 +92,6 @@ COMPOSITE_WEIGHTS = {
 }
 IC_ROLLING_WINDOW = 20
 MAX_NODES_PENALTY = 50
-
 
 
 class GeneticMiner:
@@ -206,29 +227,31 @@ class GeneticMiner:
         safe_dict: dict[str, Any] = {}
         for col in data.columns:
             safe_dict[col] = data[col]
-        safe_dict.update({
-            "log": _safe_log,
-            "sqrt": _safe_sqrt,
-            "abs": np.abs,
-            "rank": _safe_rank,
-            "zscore": _safe_zscore,
-            "sign": _safe_sign,
-            "neg": _safe_negate,
-            "inv": _safe_inverse,
-            "sma": _safe_sma,
-            "ema": _safe_ema,
-            "std": _safe_std,
-            "rsi": _safe_rsi,
-            "macd": _safe_macd,
-            "momentum": _safe_momentum,
-            "roc": _safe_roc,
-            "skew": _safe_skew,
-            "kurt": _safe_kurt,
-            "min": _safe_min,
-            "max": _safe_max,
-            "delta": _safe_delta,
-            "boll": _safe_boll,
-        })
+        safe_dict.update(
+            {
+                "log": _safe_log,
+                "sqrt": _safe_sqrt,
+                "abs": np.abs,
+                "rank": _safe_rank,
+                "zscore": _safe_zscore,
+                "sign": _safe_sign,
+                "neg": _safe_negate,
+                "inv": _safe_inverse,
+                "sma": _safe_sma,
+                "ema": _safe_ema,
+                "std": _safe_std,
+                "rsi": _safe_rsi,
+                "macd": _safe_macd,
+                "momentum": _safe_momentum,
+                "roc": _safe_roc,
+                "skew": _safe_skew,
+                "kurt": _safe_kurt,
+                "min": _safe_min,
+                "max": _safe_max,
+                "delta": _safe_delta,
+                "boll": _safe_boll,
+            }
+        )
 
         if not safe_dict:
             return None
@@ -245,7 +268,9 @@ class GeneticMiner:
                 return None
 
         try:
-            result = eval(compile(tree, "<expr>", "eval"), {"__builtins__": {}}, safe_dict)  # noqa: S307
+            result = eval(
+                compile(tree, "<expr>", "eval"), {"__builtins__": {}}, safe_dict
+            )  # noqa: S307
             if isinstance(result, pd.Series):
                 return result.replace([np.inf, -np.inf], np.nan)
             if isinstance(result, (int, float, np.number)):
@@ -336,9 +361,11 @@ class GeneticMiner:
         ic_pos_ratio: float,
         complexity_penalty: float,
     ) -> float:
+        clipped_ir = min(abs(ic_ir_val), 10.0)
+        clipped_ic = min(abs(ic_mean_val), 1.0)
         score = (
-            COMPOSITE_WEIGHTS["ic_ir"] * abs(ic_ir_val)
-            + COMPOSITE_WEIGHTS["ic_mean"] * abs(ic_mean_val)
+            COMPOSITE_WEIGHTS["ic_ir"] * clipped_ir
+            + COMPOSITE_WEIGHTS["ic_mean"] * clipped_ic
             + COMPOSITE_WEIGHTS["ic_pos_ratio"] * ic_pos_ratio
             + COMPOSITE_WEIGHTS["complexity"] * (1.0 - complexity_penalty)
         )
@@ -481,12 +508,12 @@ class GeneticMiner:
 
         for w in WINDOW_OPTIONS:
             sw = str(w)
-            if re.search(rf'\b{sw}\b', expr):
+            if re.search(rf"\b{sw}\b", expr):
                 if random.random() < indpb:
                     others = [x for x in WINDOW_OPTIONS if x != w]
                     if others:
                         new_w = str(random.choice(others))
-                        expr = re.sub(rf'\b{sw}\b', new_w, expr, count=1)
+                        expr = re.sub(rf"\b{sw}\b", new_w, expr, count=1)
                     break
 
         if random.random() < 0.3:
@@ -499,11 +526,14 @@ class GeneticMiner:
 
         if random.random() < 0.3 and var_names:
             for var in var_names:
-                if re.search(rf'\b{re.escape(var)}\b', expr) and random.random() < indpb:
+                if (
+                    re.search(rf"\b{re.escape(var)}\b", expr)
+                    and random.random() < indpb
+                ):
                     others = [v for v in var_names if v != var]
                     if others:
                         new_var = random.choice(others)
-                        expr = re.sub(rf'\b{re.escape(var)}\b', new_var, expr, count=1)
+                        expr = re.sub(rf"\b{re.escape(var)}\b", new_var, expr, count=1)
                     break
 
         return (creator.Individual([expr]),)

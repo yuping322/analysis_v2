@@ -16,6 +16,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from ..core.utils import safe_divide
 from .base import FactorBase, FactorRegistry
 
 
@@ -160,9 +161,9 @@ class NewsBurstIntensityFactor(FactorBase):
             if "date" in df.columns:
                 df = df.set_index("date")
             vol = df["news_volume"].sort_index().astype(float)
-            ma20 = vol.rolling(20, min_periods=5).mean().replace(0, np.nan)
-            ratio = vol / ma20
-            return ratio.fillna(1.0)
+            ma20 = vol.rolling(20, min_periods=5).mean()
+            ratio = safe_divide(vol, ma20, fill_value=1.0)
+            return ratio
         except Exception:
             return pd.Series(dtype=float)
 

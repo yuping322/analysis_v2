@@ -54,9 +54,7 @@ if _NUMBA_AVAILABLE:
 def _check_numeric(series: pd.Series, func_name: str) -> None:
     """验证输入序列为数值类型，防止静默类型强制转换。"""
     if not pd.api.types.is_numeric_dtype(series):
-        raise TypeError(
-            f"{func_name}() requires numeric dtype, got {series.dtype}"
-        )
+        raise TypeError(f"{func_name}() requires numeric dtype, got {series.dtype}")
 
 
 def ma(series: pd.Series, window: int) -> pd.Series:
@@ -70,6 +68,8 @@ def ma(series: pd.Series, window: int) -> pd.Series:
     Returns:
         移动平均序列
     """
+    if window < 1:
+        raise ValueError(f"ma: window must be >= 1, got {window}")
     _check_numeric(series, "ma")
     return series.rolling(window=window).mean()
 
@@ -85,6 +85,8 @@ def ema(series: pd.Series, span: int) -> pd.Series:
     Returns:
         EMA序列
     """
+    if span < 1:
+        raise ValueError(f"ema: span must be >= 1, got {span}")
     _check_numeric(series, "ema")
     return series.ewm(span=span, adjust=False).mean()
 
@@ -411,6 +413,7 @@ def volatility(
     Returns:
         波动率序列
     """
+    close = close.replace([np.inf, -np.inf], np.nan)
     returns = close.pct_change(fill_method=None)
     if clip is not None:
         returns = returns.clip(-clip, clip)
@@ -602,7 +605,9 @@ def roc(close: pd.Series, window: int = 12) -> pd.Series:
     close_shifted = close.shift(window)
     with np.errstate(divide="ignore", invalid="ignore"):
         roc_value = np.where(
-            close_shifted == 0, np.nan, (close - close_shifted) / close_shifted * 100
+            (close_shifted == 0) | np.isinf(close_shifted) | np.isinf(close),
+            np.nan,
+            (close - close_shifted) / close_shifted * 100,
         )
     return pd.Series(roc_value, index=close.index)
 
@@ -830,12 +835,11 @@ def var_95(close: pd.Series, window: int = 20) -> pd.Series:
         window: 窗口大小
 
     Returns:
-        VaR序列（正值表示损失）
+        VaR序列（负值表示损失，正值表示收益）
     """
     returns = np.log(close / close.shift(1).replace(0, np.nan))
-    result = returns.rolling(window=window, min_periods=window).quantile(0.05)
-    rolling_std = returns.rolling(window=window, min_periods=window).std()
-    return result.where(rolling_std > 0)
+    returns = returns.replace([np.inf, -np.inf], np.nan)
+    return returns.rolling(window=window, min_periods=window).quantile(0.05)
 
 
 def efficiency_ratio(close: pd.Series, window: int = 20) -> pd.Series:
@@ -909,6 +913,7 @@ def sortino_ratio(
         np.where(mean_ret > 0, np.inf, 0.0), index=mean_ret.index, dtype=float
     )
     ratio = ratio.where(neg_count > 0, fill_no_downside)
+    ratio = ratio.replace([np.inf, -np.inf], np.nan)
     if annualize:
         ratio = ratio * np.sqrt(252)
     return ratio
@@ -1130,7 +1135,10 @@ def volume_ma_ratio(volume: pd.Series, window: int = 20) -> pd.Series:
 
 def log_return(close: pd.Series, window: int = 1) -> pd.Series:
     """对数收益率"""
-    return np.log(close / close.shift(window))
+    shifted = close.shift(window).replace(0, np.nan)
+    ratio = close / shifted
+    ratio = ratio.clip(lower=1e-10, upper=1e10)
+    return np.log(ratio)
 
 
 def price_change(close: pd.Series, window: int = 1) -> pd.Series:

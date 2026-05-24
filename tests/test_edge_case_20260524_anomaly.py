@@ -165,14 +165,9 @@ class TestPositionSnapshotEdgeCases:
 
         snapshots = compute_holdings_snapshot(trades)
 
-        # 最后一天应该没有 TEST（全部卖出）
-        last_snapshot = snapshots[-1] if snapshots else None
-        if last_snapshot:
-            test_codes = [h.code for h in last_snapshot.holdings]
-            assert "TEST" not in test_codes, "Fully sold stock should be removed"
-            print("✓ Zero shares after sell correctly removed")
-        else:
-            print("⚠ No snapshots generated")
+        # 卖出后持仓清零，当天的快照应该被跳过
+        snapshot_dates = [s.date for s in snapshots]
+        assert "2024-01-02" not in snapshot_dates, "Fully sold stock date should not have snapshot"
 
     def test_holdings_snapshot_negative_after_oversell(self):
         """

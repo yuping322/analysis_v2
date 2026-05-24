@@ -7,6 +7,7 @@ from pathlib import Path
 import pandas as pd
 
 from analysis_v2.backtesting import BacktestFramework
+from analysis_v2.core.config import TEMP_BACKTEST_DIR
 
 
 def load_ohlcv_cached(cache_dir: Path) -> pd.DataFrame:
@@ -51,7 +52,7 @@ def main():
     ROOT = Path(__file__).parent.parent
     signal_dir = ROOT / "data_cache" / "repurchase" / "30d"
     cache_dir = ROOT / "data_cache" / "repurchase" / "ohlcv_cache"
-    output_dir = ROOT / "examples" / "backtest_output"
+    output_dir = TEMP_BACKTEST_DIR / "repurchase_demo"
 
     print(f"\n信号目录: {signal_dir}")
     print(f"数据缓存: {cache_dir}")

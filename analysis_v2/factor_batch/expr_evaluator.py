@@ -307,6 +307,10 @@ class ExprEvaluator:
         for kw in node.keywords:
             params[kw.arg] = self._eval_node(kw.value)
 
+        if op_type == OpType.TIME_SERIES and "window" in params:
+            if "min_periods" not in params:
+                params["min_periods"] = params["window"]
+
         if op_type == OpType.ELEMENTWISE:
             return self._apply_elementwise(kernel, arg, **params)
         if op_type == OpType.TIME_SERIES:

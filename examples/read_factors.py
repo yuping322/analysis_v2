@@ -5,19 +5,19 @@
 
 Usage:
     # 从缓存读取指定日期的因子
-    python example/read_factors.py --date 2026-04-25
+    python examples/read_factors.py --date 2026-04-25
 
     # 从缓存读取指定日期范围
-    python example/read_factors.py --start 2026-04-01 --end 2026-04-25
+    python examples/read_factors.py --start 2026-04-01 --end 2026-04-25
 
     # 列出所有可用因子
-    python example/read_factors.py --list
+    python examples/read_factors.py --list
 
     # 通过 FactorAPI 实时查询
-    python example/read_factors.py --api --symbols 000001.SZ,000002.SZ
+    python examples/read_factors.py --api --symbols 000001.SZ,000002.SZ
 
     # 读取单个因子
-    python example/read_factors.py --factor ma_5 --symbol 000001.SZ --end 2026-04-25
+    python examples/read_factors.py --factor ma_5 --symbol 000001.SZ --end 2026-04-25
 
     # 作为模块使用
     from example.read_factors import (
@@ -56,9 +56,10 @@ logger = logging.getLogger("example.factor_reader")
 def _init() -> None:
     """初始化数据源"""
     try:
-        from analysis_v2.data import init_data_source
+        from analysis_v2.data.abstract_data_source import DataSourceContext
+        from analysis_v2.data.router import AutoDataSource
 
-        init_data_source()
+        DataSourceContext.set_data_source(AutoDataSource())
         logger.info("Data source initialized")
     except Exception as e:
         logger.warning("Failed to init data source: %s", e)
@@ -306,14 +307,14 @@ def main() -> int:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
-  python example/read_factors.py --list
-  python example/read_factors.py --list --category technical
-  python example/read_factors.py --date 2026-04-25
-  python example/read_factors.py --date 2026-04-25 --symbols 000001.SZ,000002.SZ
-  python example/read_factors.py --start 2026-04-01 --end 2026-04-25
-  python example/read_factors.py --api --symbols 000001.SZ --factors ma_5,rsi_14 --end 2026-04-25
-  python example/read_factors.py --factor pe_ratio --symbol 000001.SZ --end 2026-04-25
-  python example/read_factors.py --factor ma_5 --symbol 000001.SZ --end 2026-04-25 --count 60
+  python examples/read_factors.py --list
+  python examples/read_factors.py --list --category technical
+  python examples/read_factors.py --date 2026-04-25
+  python examples/read_factors.py --date 2026-04-25 --symbols 000001.SZ,000002.SZ
+  python examples/read_factors.py --start 2026-04-01 --end 2026-04-25
+  python examples/read_factors.py --api --symbols 000001.SZ --factors ma_5,rsi_14 --end 2026-04-25
+  python examples/read_factors.py --factor pe_ratio --symbol 000001.SZ --end 2026-04-25
+  python examples/read_factors.py --factor ma_5 --symbol 000001.SZ --end 2026-04-25 --count 60
         """,
     )
     parser.add_argument("--date", type=str, help="读取缓存日期 YYYY-MM-DD")

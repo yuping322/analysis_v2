@@ -13,7 +13,7 @@ import time
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any
+from typing import Any, Literal
 
 import pandas as pd
 
@@ -49,6 +49,10 @@ class FactorBase(ABC):
     # 详细说明：经济含义、数据口径、符号约定、缺失与局限等（用于展示/文档化；description 保持简短不变）
     detail: str = ""
     aliases: list[str] | None = None
+
+    def __init__(self, data_source=None, **kwargs):
+        self._data_source = data_source
+        super().__init__()
 
     # 最小数据行数：compute_batch 预检过滤，行数不足的 symbol 直接跳过不派发到线程池
     # 0 表示不检查（默认）。设置此值可避免大量 symbol 空跑线程池的开销。
@@ -397,6 +401,8 @@ class FactorBase(ABC):
     @property
     def data_source(self):
         """获取数据源"""
+        if self._data_source is not None:
+            return self._data_source
         from ..data.abstract_data_source import DataSourceContext
 
         return DataSourceContext.get_data_source()
@@ -1323,7 +1329,7 @@ def get_dynamic_factors(exclude_categories: list[str] | None = None) -> list:
 
 def compute_factor(
     factor_name: str, symbol: str, end_date: str | None = None, **kwargs
-) -> pd.Series:
+) -> pd.Series | pd.DataFrame:
     """
     计算单个因子
 
@@ -1345,7 +1351,10 @@ def compute_factor(
 
 
 def compute_factors(
-    factor_names: list[str], symbol: str, end_date: str | None = None
+    factor_names: list[str],
+    symbol: str,
+    end_date: str | None = None,
+    error_policy: Literal["strict", "tolerant"] = "tolerant",
 ) -> pd.DataFrame:
     """
     计算多个因子
@@ -1354,6 +1363,8 @@ def compute_factors(
         factor_names: 因子名称列表
         symbol: 股票代码
         end_date: 结束日期
+        error_policy: "strict" 时任意因子失败即抛出异常；
+                      "tolerant" 时记入日志并返回空 Series (默认)
 
     Returns:
         DataFrame，每列为一个因子
@@ -1372,6 +1383,8 @@ def compute_factors(
             else:
                 result[name] = computed
         except Exception as e:
+            if error_policy == "strict":
+                raise
             logger.warning(
                 "compute_factors: factor '%s' compute failed for %s: %s",
                 name,

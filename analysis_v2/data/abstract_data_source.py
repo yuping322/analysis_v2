@@ -232,11 +232,6 @@ class FinancialMixin(ABC):
     ) -> pd.DataFrame: ...
     @abstractmethod
     def get_dividend(self, symbol: str) -> pd.DataFrame: ...
-    def get_dividend_plan(
-        self, symbol: str | None = None, year: str | None = None
-    ) -> pd.DataFrame:
-        raise NotImplementedError
-
     def get_revenue_composition(
         self, symbol: str, report_date: str | None = None
     ) -> pd.DataFrame:
@@ -2495,7 +2490,7 @@ class AbstractDataSource(
         return pd.DataFrame()
 
     def _safe_call(
-        self, action: str, fn, *args, default_ret=None, level: str = "error", **kwargs
+        self, action: str, fn, *args, default_ret=None, level: Literal["error", "warning"] = "error", **kwargs
     ):
         """执行 API 调用并用统一方式处理错误。
 
@@ -2590,6 +2585,19 @@ class DataSourceContext:
         if threading.current_thread() is threading.main_thread():
             with cls._global_lock:
                 cls._global_default = data_source
+
+    @classmethod
+    def is_initialized(cls) -> bool:
+        """检查数据源是否已显式初始化。
+
+        Returns:
+            True 如果当前线程已设置数据源或全局默认值已配置
+        """
+        ds = getattr(cls._local, "_data_source", None)
+        if ds is not None:
+            return True
+        with cls._global_lock:
+            return cls._global_default is not None
 
     @classmethod
     def get_data_source(cls) -> AbstractDataSource:
