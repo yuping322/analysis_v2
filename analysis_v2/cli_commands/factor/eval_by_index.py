@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from analysis_v2.core.field_mapping import normalize_symbol
 from analysis_v2.core.ic_core import cross_sectional_ic, ic_summary
 from analysis_v2.core.symbols import STOCK_POOL_CONFIG, get_stock_pool
 
@@ -48,6 +49,7 @@ def load_factors_csv(
 
     df = pd.read_csv(csv_path)
     df["trade_date"] = pd.to_datetime(df["trade_date"])
+    df["instrument"] = df["instrument"].apply(normalize_symbol)
 
     if pool_symbols:
         # 过滤到指定股票池

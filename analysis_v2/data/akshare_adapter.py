@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import time
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError, as_completed
 from datetime import datetime
 
 import akshare as ak
@@ -281,16 +282,23 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
     def _daily_by_em(
         self, symbol: str, start_date: str, end_date: str, adjust: str
     ) -> pd.DataFrame:
-        """东方财富 stock_zh_a_hist"""
+        """东方财富 stock_zh_a_hist（5s 超时，超时后快速 fallback）"""
         ak_symbol = self._normalize_symbol(symbol)
         adj = "" if adjust == "none" else adjust
-        df = ak.stock_zh_a_hist(
-            symbol=ak_symbol,
-            period="daily",
-            start_date=start_date or "19900101",
-            end_date=end_date or "20500101",
-            adjust=adj,
-        )
+        with ThreadPoolExecutor(max_workers=1) as ex:
+            future = ex.submit(
+                ak.stock_zh_a_hist,
+                symbol=ak_symbol,
+                period="daily",
+                start_date=start_date or "19900101",
+                end_date=end_date or "20500101",
+                adjust=adj,
+            )
+            try:
+                df = future.result(timeout=5.0)
+            except FutureTimeoutError:
+                logger.warning("EM API timeout for %s (>5s)", symbol)
+                return pd.DataFrame()
         if df is None or df.empty:
             return pd.DataFrame()
         col_map = {
@@ -330,7 +338,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         prefix = self._get_market_code(symbol)
         adj_map = {"qfq": "qfq", "hfq": "hfq", "none": ""}
         df = ak.stock_zh_a_hist_tx(
-            symbol=f"{prefix}{code}",
+            symbol=f"{prefix}{code}".lower(),
             start_date=start_date or "19900101",
             end_date=end_date or "20500101",
             adjust=adj_map.get(adjust, ""),
@@ -387,7 +395,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         )
         return df
 
-    _DAILY_FALLBACKS = [_daily_by_em, _daily_by_tencent, _daily_by_sina]
+    _DAILY_FALLBACKS = [_daily_by_tencent, _daily_by_sina, _daily_by_em]
 
     def get_stock_daily(
         self,
@@ -405,15 +413,22 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         self._require_available()
         if isinstance(symbol, list):
             result = {}
-            for s in symbol:
-                try:
-                    result[s] = self.get_stock_daily(
-                        s, start_date, end_date, count, adjust
-                    )
-                    time.sleep(0.1)
-                except Exception as e:
-                    log_api_error(f"get_stock_daily_batch for {s}", e)
-                    result[s] = pd.DataFrame()
+            with ThreadPoolExecutor(
+                max_workers=min(len(symbol), 8), thread_name_prefix="ak_stock_daily"
+            ) as ex:
+                fut_to_sym = {
+                    ex.submit(
+                        self.get_stock_daily, s, start_date, end_date, count, adjust
+                    ): s
+                    for s in symbol
+                }
+                for future in as_completed(fut_to_sym):
+                    s = fut_to_sym[future]
+                    try:
+                        result[s] = future.result()
+                    except Exception as e:
+                        log_api_error(f"get_stock_daily_batch for {s}", e)
+                        result[s] = pd.DataFrame()
             return result
 
         if count is not None and start_date is None and end_date is None:

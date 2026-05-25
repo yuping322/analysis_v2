@@ -5,6 +5,10 @@ v2/v3 共用 OSS 因子数据下载器
 同时输出日级（v3）和周级（v2）格式。
 
 用法：
+    # 自动模式（推荐）：自动同步行情 + 补最近3个月因子
+    python3 -m analysis_v2.ml.shared.downloader daily --all-market
+
+    # 传统模式：指定起止日期
     python3 -m analysis_v2.ml.shared.downloader daily  2024-01-01 2024-12-31
     python3 -m analysis_v2.ml.shared.downloader weekly 2024-01-01 2026-04-30
     python3 -m analysis_v2.ml.shared.downloader daily  2024-01-01 2024-12-31 --overwrite
@@ -24,7 +28,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from analysis_v2.core.config import CACHE_DIR
+from analysis_v2.core.config import CACHE_DIR, ALL_SYMBOLS_FILE
 from analysis_v2.ml.v2.data_download.download_oss import download_file
 from analysis_v2.ml.v3.data.local_market_store import LocalMarketStore
 
@@ -429,6 +433,157 @@ def _add_future_returns(start: str, end: str, out_dir: str) -> None:
     logger.info("future_return_1d 补充完成: %d 个文件", updated)
 
 
+# ── 自动检测日期范围 ──────────────────────────────────────────────────────────
+
+
+def _auto_detect_range(out_dir: str) -> tuple[str, str]:
+    """自动检测日期范围：从已有因子文件推算，至少覆盖最近90天。"""
+    today = datetime.now().strftime("%Y-%m-%d")
+    min_start = (datetime.now() - timedelta(days=90)).strftime("%Y-%m-%d")
+
+    out_path = Path(out_dir)
+    latest_dt: datetime | None = None
+    for f in sorted(out_path.rglob("factors_*.csv")):
+        if f.stat().st_size > 1000:
+            date_str = f.stem.replace("factors_", "")
+            try:
+                dt = datetime.strptime(date_str, "%Y%m%d")
+                if latest_dt is None or dt > latest_dt:
+                    latest_dt = dt
+            except ValueError:
+                continue
+
+    if latest_dt:
+        next_day = latest_dt + timedelta(days=1)
+        start = next_day.strftime("%Y-%m-%d")
+        start = max(start, min_start)
+    else:
+        start = min_start
+
+    return (start, today)
+
+
+def _sync_stock_daily(start_date: str, end_date: str) -> None:
+    """同步 stock_daily 行情数据（直接使用 akshare Tencent API，绕过 router）。"""
+    start_dt = datetime.strptime(start_date, "%Y-%m-%d")
+    end_dt = datetime.strptime(end_date, "%Y-%m-%d")
+
+    # 检测需要同步的日期（跳过已有有效数据的日期）
+    market_data_dir = Path(MARKET_DATA_DIR)
+    dates_to_sync: list[str] = []
+    d = start_dt
+    while d <= end_dt:
+        date_str = d.strftime("%Y-%m-%d")
+        parquet_path = market_data_dir / f"date={date_str}" / "data.parquet"
+        if parquet_path.exists():
+            try:
+                row_count = len(pd.read_parquet(parquet_path, columns=["symbol"]))
+                if row_count >= 100:
+                    logger.debug("  [%s] 已有有效行情 (%d 行), 跳过", date_str, row_count)
+                    d += timedelta(days=1)
+                    continue
+            except Exception:
+                pass
+        dates_to_sync.append(date_str)
+        d += timedelta(days=1)
+
+    if not dates_to_sync:
+        logger.info("所有日期已有有效行情数据, 跳过同步")
+        return
+
+    logger.info(
+        "同步 stock_daily 行情: %s ~ %s (%d 天待同步)",
+        dates_to_sync[0], dates_to_sync[-1], len(dates_to_sync),
+    )
+
+    # 抑制 akshare tqdm 进度条（多线程下大量终端输出会导致显著变慢）
+    import os
+    os.environ["TQDM_DISABLE"] = "1"
+
+    # 获取全市场 A 股列表（akshare 不依赖 EM API）
+    import akshare as ak
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    stock_list = ak.stock_info_a_code_name()  # DataFrame: code, name
+    codes: list[tuple[str, str]] = []          # (code, market_prefix)
+    for code in stock_list["code"].tolist():
+        code_str = str(code).zfill(6)
+        if code_str.startswith("6"):
+            codes.append((code_str, "sh"))
+        elif code_str.startswith(("0", "3")):
+            codes.append((code_str, "sz"))
+        else:
+            logger.debug("  跳过不支持的市场: %s", code_str)
+    logger.info(
+        "全市场 A 股: %d 支 (SZ=%d, SH=%d, 跳过=%d)",
+        len(stock_list), sum(1 for _, m in codes if m == "sz"),
+        sum(1 for _, m in codes if m == "sh"),
+        len(stock_list) - len(codes),
+    )
+
+    fetch_start = (start_dt - timedelta(days=5)).strftime("%Y%m%d")
+    fetch_end = end_date.replace("-", "")
+
+    def _fetch_one(code: str, market: str) -> pd.DataFrame | None:
+        try:
+            df = ak.stock_zh_a_hist_tx(
+                symbol=f"{market}{code}",
+                start_date=fetch_start,
+                end_date=fetch_end,
+                adjust="qfq",
+            )
+            if df is None or df.empty:
+                return None
+            df = df.rename(columns={"amount": "volume"})
+            df["symbol"] = f"{code}.{market.upper()}"
+            df["adjust"] = "qfq"
+            return df
+        except Exception:
+            return None
+
+    all_dfs: list[pd.DataFrame] = []
+    with ThreadPoolExecutor(max_workers=30) as ex:
+        fut_map = {ex.submit(_fetch_one, c, m): (c, m) for c, m in codes}
+        for fut in as_completed(fut_map):
+            result = fut.result()
+            if result is not None:
+                all_dfs.append(result)
+
+    if not all_dfs:
+        logger.error("所有股票 Tencent API 均失败")
+        return
+
+    combined = pd.concat(all_dfs, ignore_index=True)
+    combined["date"] = pd.to_datetime(combined["date"])
+    combined = combined.sort_values(["symbol", "date"])
+
+    # 计算衍生字段
+    combined["amount"] = (combined["volume"] * combined["close"]).round(2)
+    combined["pre_close"] = combined.groupby("symbol")["close"].shift(1)
+    combined["change"] = (combined["close"] - combined["pre_close"]).round(4)
+    combined["pct_change"] = (combined["change"] / combined["pre_close"] * 100).round(4)
+
+    cols = [
+        "symbol", "date", "open", "high", "low", "close",
+        "pre_close", "change", "pct_change", "volume", "amount", "adjust",
+    ]
+
+    written = 0
+    for date_str in dates_to_sync:
+        day_data = combined[combined["date"].dt.strftime("%Y-%m-%d") == date_str]
+        if day_data.empty:
+            logger.debug("  [%s] Tencent 无该日期数据, 跳过", date_str)
+            continue
+
+        out_dir = market_data_dir / f"date={date_str}"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        day_data[cols].to_parquet(out_dir / "data.parquet", index=False)
+        logger.info("  [%s] 写入 %d 行", date_str, len(day_data))
+        written += 1
+
+    logger.info("stock_daily 同步完成: %d 天", written)
+
+
 # ── CLI ───────────────────────────────────────────────────────────────────────
 
 
@@ -438,39 +593,48 @@ def main():
         format="%(asctime)s [%(levelname)s] %(message)s",
     )
 
-    if len(sys.argv) < 4:
-        print(__doc__)
-        return
-
-    mode = sys.argv[1]
-    start = sys.argv[2]
-    end = sys.argv[3]
     overwrite = "--overwrite" in sys.argv
     all_market = "--all-market" in sys.argv
 
-    t0 = time.time()
+    if len(sys.argv) < 4:
+        # 自动模式：不指定日期，自动推算 + 同步行情
+        mode = sys.argv[1] if len(sys.argv) > 1 else "daily"
+        out_dir = OUTPUT_DIR_DAILY_ALL if all_market else OUTPUT_DIR_DAILY
+        oss_prefix = OSS_PREFIX_ALL if all_market else OSS_PREFIX
 
-    if mode == "daily":
-        if all_market:
-            stats = download_daily(
-                start, end, overwrite,
-                oss_prefix=OSS_PREFIX_ALL,
-                out_dir=OUTPUT_DIR_DAILY_ALL,
-            )
+        logger.info("自动模式: 未指定日期范围，自动检测")
+        start, end = _auto_detect_range(out_dir)
+        logger.info("检测到日期范围: %s ~ %s", start, end)
+
+        _sync_stock_daily(start, end)
+
+        t0 = time.time()
+        if mode == "daily":
+            stats = download_daily(start, end, overwrite, oss_prefix=oss_prefix, out_dir=out_dir)
+        elif mode == "weekly":
+            stats = download_weekly(start, end, overwrite, oss_prefix=oss_prefix, out_dir=out_dir)
         else:
-            stats = download_daily(start, end, overwrite)
-    elif mode == "weekly":
-        if all_market:
-            stats = download_weekly(
-                start, end, overwrite,
-                oss_prefix=OSS_PREFIX_ALL,
-                out_dir=OUTPUT_DIR_WEEKLY_ALL,
-            )
-        else:
-            stats = download_weekly(start, end, overwrite)
+            print(f"未知模式: {mode}，可用: daily, weekly")
+            return
     else:
-        print(f"未知模式: {mode}，可用: daily, weekly")
-        return
+        mode = sys.argv[1]
+        start = sys.argv[2]
+        end = sys.argv[3]
+
+        t0 = time.time()
+        if mode == "daily":
+            if all_market:
+                stats = download_daily(start, end, overwrite, oss_prefix=OSS_PREFIX_ALL, out_dir=OUTPUT_DIR_DAILY_ALL)
+            else:
+                stats = download_daily(start, end, overwrite)
+        elif mode == "weekly":
+            if all_market:
+                stats = download_weekly(start, end, overwrite, oss_prefix=OSS_PREFIX_ALL, out_dir=OUTPUT_DIR_WEEKLY_ALL)
+            else:
+                stats = download_weekly(start, end, overwrite)
+        else:
+            print(f"未知模式: {mode}，可用: daily, weekly")
+            return
 
     elapsed = time.time() - t0
     print(f"\n{'=' * 60}")

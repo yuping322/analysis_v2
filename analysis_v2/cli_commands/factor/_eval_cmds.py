@@ -557,6 +557,7 @@ def _run_eval_impl(
     factor_dir: str | None = None,
     workers: int = 4,
     chunk_days: int = 0,
+    quick: bool = False,
 ) -> int:
     """Factor evaluation pipeline.
 
@@ -565,6 +566,12 @@ def _run_eval_impl(
     Both cached factors and ad-hoc expressions go through the same pipeline.
     """
     eval_date = date or datetime.date.today().isoformat()
+
+    if start is None and end is None:
+        end = datetime.date.today().isoformat()
+        start = (datetime.date.today() - datetime.timedelta(days=90)).isoformat()
+    elif start is not None and end is None:
+        end = datetime.date.today().isoformat()
 
     tmp_factor_dir: str | None = None
     try:
@@ -594,7 +601,7 @@ def _run_eval_impl(
             output_dir=output,
             start=start,
             end=end,
-            quick=False,
+            quick=quick,
             top=None,
             config=None,
             factor_dir=effective_factor_dir,
@@ -710,6 +717,7 @@ def _cmd_eval(args: argparse.Namespace) -> int:
                 "factor_dir",
                 "workers",
                 "chunk_days",
+                "quick",
             )
         }
         submit_callable(
@@ -738,6 +746,7 @@ def _cmd_eval(args: argparse.Namespace) -> int:
         factor_dir=getattr(args, "factor_dir", None),
         workers=getattr(args, "workers", 1),
         chunk_days=getattr(args, "chunk_days", 0),
+        quick=getattr(args, "quick", False),
     )
 
 
@@ -752,8 +761,8 @@ def register(sub: argparse._SubParsersAction) -> None:
     pe.add_argument(
         "--date", type=str, default=None, help="评估日期 YYYY-MM-DD（默认今天）"
     )
-    pe.add_argument("--start", type=str, default=None, help="日期范围起始")
-    pe.add_argument("--end", type=str, default=None, help="日期范围结束")
+    pe.add_argument("--start", type=str, default=None, help="日期范围起始（默认最近3个月）")
+    pe.add_argument("--end", type=str, default=None, help="日期范围结束（默认今天）")
 
     pe.add_argument(
         "--full", action="store_true", help="完整评估（含稳定性 + 商业对比 + 相关性）"
@@ -769,6 +778,9 @@ def register(sub: argparse._SubParsersAction) -> None:
     pe.add_argument("--expr-file", type=str, default=None, help="表达式文件路径")
     pe.add_argument("--expr", type=str, default=None, help="逗号分隔的表达式列表")
 
+    pe.add_argument(
+        "--quick", action="store_true", help="快速评估模式（仅 IC + 分组收益，跳过详细评分）"
+    )
     pe.add_argument(
         "--factor-dir",
         type=str,
