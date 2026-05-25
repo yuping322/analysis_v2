@@ -814,7 +814,7 @@ def register(sub: argparse._SubParsersAction) -> None:
 
 
 def _cmd_eval_by_index(args: argparse.Namespace) -> int:
-    """按指数分组评估因子"""
+    """按指数分组全面评估因子"""
     from pathlib import Path
 
     from analysis_v2.cli_commands.factor.eval_by_index import evaluate_index
@@ -832,11 +832,17 @@ def _cmd_eval_by_index(args: argparse.Namespace) -> int:
     factor_names = (
         [f.strip() for f in factor_names_str.split(",")] if factor_names_str else None
     )
+    periods_str = getattr(args, "periods", "1,5,10,20")
+    periods = [int(p.strip()) for p in periods_str.split(",")]
 
     run_id = get_run_context().run_id
 
-    output_dir = getattr(args, "output", None)
-    output_path = Path(output_dir) if output_dir else CACHE_DIR / "temp" / "evaluation" / "by_index"
+    base_dir = getattr(args, "output", None)
+    if base_dir:
+        output_path = Path(base_dir)
+    else:
+        base_dir = CACHE_DIR / "temp" / "evaluation" / "by_index"
+        output_path = base_dir / run_id
 
     all_results = []
     for idx in index_list:
@@ -847,26 +853,28 @@ def _cmd_eval_by_index(args: argparse.Namespace) -> int:
             end_date=end,
             factor_names=factor_names,
             output_dir=output_path,
-            run_id=run_id,
+            periods=periods,
         )
         if not result.empty:
             all_results.append(result)
-            print(f"\nTop 5 by IC_IR:")
+            sort_col = "total_score" if "total_score" in result.columns else "ic_ir"
+            print(f"\nTop 5 by {sort_col}:")
             print(result.head(5).to_string(index=False))
         else:
             print(f"No results for {idx}")
 
     if all_results:
         combined = pd.concat(all_results, ignore_index=True)
-        pivot = combined.pivot_table(
-            index="factor",
-            columns="pool",
-            values="ic_ir",
-            aggfunc="mean",
-        )
-        matrix_path = output_path / f"{run_id}_ic_ir_matrix_{start}_{end}.csv"
-        pivot.to_csv(matrix_path)
-        print(f"\nSaved IC_IR matrix to {matrix_path}")
+        if "ic_ir" in combined.columns:
+            pivot = combined.pivot_table(
+                index="factor",
+                columns="pool",
+                values="ic_ir",
+                aggfunc="mean",
+            )
+            matrix_path = output_path / "ic_ir_matrix.csv"
+            pivot.to_csv(matrix_path)
+            print(f"\nSaved IC_IR matrix to {matrix_path}")
 
     return 0
 
@@ -889,6 +897,9 @@ def register_eval_by_index(sub: argparse._SubParsersAction) -> None:
     pe.add_argument("--end", type=str, default="2026-05-15", help="截止日期 YYYY-MM-DD")
     pe.add_argument(
         "--factors", type=str, default=None, help="逗号分隔的因子名（默认全部）"
+    )
+    pe.add_argument(
+        "--periods", type=str, default="1,5,10,20", help="远期收益周期（逗号分隔）"
     )
     pe.add_argument("--output", type=str, default=None, help="输出目录")
     pe.set_defaults(handler=_cmd_eval_by_index)
