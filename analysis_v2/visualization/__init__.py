@@ -31,6 +31,7 @@ from analysis_v2.visualization.plotly_charts import (
     plot_ic_autocorrelation,
     plot_ic_cumulative,
     plot_ic_heatmap,
+    plot_ic_monthly_heatmap,
     plot_ic_qq,
     plot_ic_stats_heatmap,
     plot_ic_timeseries,  # noqa: F811 — overrides charts.py version

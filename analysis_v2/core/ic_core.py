@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import pandas as pd
 from numpy.random import default_rng
@@ -40,6 +42,7 @@ def cross_sectional_ic(
 
     common_dates = factor_panel.index.intersection(returns_panel.index)
     common_symbols = factor_panel.columns.intersection(returns_panel.columns)
+    common_symbols = common_symbols.unique()
 
     if len(common_dates) == 0 or len(common_symbols) == 0:
         return pd.Series(dtype=float)
@@ -57,7 +60,11 @@ def cross_sectional_ic(
         rv = rv[common_idx]
         if len(fv) > min_stocks:
             try:
-                corr = corr_func(fv, rv)[0]
+                with warnings.catch_warnings():
+                    warnings.filterwarnings(
+                        "ignore", message="An input array is constant"
+                    )
+                    corr = corr_func(fv, rv)[0]
             except Exception:
                 corr = np.nan
             if np.isnan(corr):

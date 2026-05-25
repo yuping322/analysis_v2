@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 import os
 import time
+from datetime import datetime
 
 import pandas as pd
 
@@ -2345,14 +2346,19 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_adj_factor for {symbol}: {e}", exc_info=True)
             return pd.DataFrame()
 
-    def get_index_weight(self, index_symbol: str, date: str) -> pd.DataFrame:
+    def get_index_weight(self, index_symbol: str, date: str | None = None) -> pd.DataFrame:
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(index_symbol)
+            if date and date > "2000-01-01":
+                start = end = self._normalize_date(date)
+            else:
+                start = "20000101"
+                end = self._normalize_date(datetime.now().strftime("%Y-%m-%d"))
             df = self._pro.index_weight(
                 index_code=ts_symbol,
-                start_date=self._normalize_date(date) if date else None,
-                end_date=self._normalize_date(date) if date else None,
+                start_date=start,
+                end_date=end,
             )
             if df is None or df.empty:
                 return pd.DataFrame()

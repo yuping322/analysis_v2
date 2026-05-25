@@ -799,6 +799,7 @@ class MLEVFactor(FactorBase):
         result = safe_divide(non_current_liab, denominator)
         return _apply_filter(result, end_date, **kwargs)
 
+
 @FactorRegistry.register("OperatingCycle")
 class OperatingCycleFactor(FactorBase):
     name = "OperatingCycle"
@@ -4308,7 +4309,6 @@ class NonCurrentAssetRatioFactor(FactorBase):
         _ctx=None,
         **kwargs,
     ) -> pd.DataFrame:
-
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(
@@ -4553,7 +4553,6 @@ class OperatingProfitToOperatingRevenueFactor(FactorBase):
         _ctx=None,
         **kwargs,
     ) -> pd.DataFrame:
-
         from analysis_v2.factors._vectorize import (
             get_or_create_ctx,
             vec_to_wide,
@@ -4624,7 +4623,6 @@ class OperatingProfitToTotalProfitFactor(FactorBase):
         _ctx=None,
         **kwargs,
     ) -> pd.DataFrame:
-
         from analysis_v2.factors._vectorize import (
             get_or_create_ctx,
             vec_to_wide,
@@ -5116,13 +5114,13 @@ class ROATTM8YFactor(FactorBase):
 
 
 @FactorRegistry.register(
-    "roe_ttm",
-    aliases=["roe_ttm", "权益回报率TTM"],
+    "roe_ttm_ni",
+    aliases=["roe_ttm_ni", "净利口径ROE_TTM"],
 )
-class ROETTMQualityFactor(FactorBase):
-    name = "roe_ttm"
+class ROETTMNIFactor(FactorBase):
+    name = "roe_ttm_ni"
     category = "quality"
-    description = "权益回报率TTM = 净利润(TTM) / 平均股东权益"
+    description = "权益回报率TTM(净利口径) = 净利润(TTM) / 平均股东权益"
     detail = (
         "数据来源：从 self.data_source 获取利润表 (table='income') 和资产负债表 (table='balance') 季度数据\n"
         "构造/计算方法：\n"
@@ -5175,7 +5173,7 @@ class ROETTMQualityFactor(FactorBase):
         _ctx=None,
         **kwargs,
     ) -> pd.DataFrame:
-        roe_factor = FactorRegistry.get("roe_ttm")
+        roe_factor = FactorRegistry.get("roe_ttm_ni")
         if roe_factor is None:
             return pd.DataFrame()
         results = {}
@@ -5225,7 +5223,7 @@ class ROETTM8YFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        roe_factor = FactorRegistry.get("roe_ttm")
+        roe_factor = FactorRegistry.get("roe_ttm_ni")
         if roe_factor is None:
             return pd.Series(dtype=float)
 
@@ -5256,7 +5254,7 @@ class ROETTM8YFactor(FactorBase):
         _ctx=None,
         **kwargs,
     ) -> pd.DataFrame:
-        roe_factor = FactorRegistry.get("roe_ttm")
+        roe_factor = FactorRegistry.get("roe_ttm_ni")
         if roe_factor is None:
             return pd.DataFrame()
         kwargs_internal = kwargs.copy()
@@ -5753,7 +5751,7 @@ __all__ = [
     "ProfitMarginTTMFactor",
     # 回报率类
     "ROATTMQualityFactor",
-    "ROETTMQualityFactor",
+    "ROETTMNIFactor",
     "ROICTTMQualityFactor",
     "ROAEBITTTMFactor",
     # 现金流类

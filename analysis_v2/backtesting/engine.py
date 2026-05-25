@@ -49,7 +49,9 @@ try:
     import vectorbt as vbt
 
     VECTORBT_AVAILABLE = True
-    _SIZETYPE_PERCENT = "percent"  # vbt 1.0.0 uses string enum instead of SizeType.Percent
+    _SIZETYPE_PERCENT = (
+        "percent"  # vbt 1.0.0 uses string enum instead of SizeType.Percent
+    )
 except ImportError:
     VECTORBT_AVAILABLE = False
 
@@ -113,7 +115,9 @@ def single_factor_backtest(
 
     if enforce_t_plus_1:
         # Save pre-shift entries to derive exits: exit whenever rank drops below threshold
-        _entries_raw = long_entries.copy() if hasattr(long_entries, "copy") else long_entries
+        _entries_raw = (
+            long_entries.copy() if hasattr(long_entries, "copy") else long_entries
+        )
         long_entries = long_entries.shift(1, fill_value=False)
         # Exit when NOT in top quantile (with t+1), so every rank drop triggers a full exit.
         # This replaces the crossover-only exit from QuantileSignalGenerator which misses
@@ -187,9 +191,7 @@ def single_factor_backtest(
         rf_daily = (1 + risk_free_rate) ** (1 / 252) - 1
         excess = ret_clean - rf_daily
         if excess.std() > 1e-12:
-            core_metrics["sharpe"] = float(
-                excess.mean() / excess.std() * np.sqrt(252)
-            )
+            core_metrics["sharpe"] = float(excess.mean() / excess.std() * np.sqrt(252))
         else:
             core_metrics["sharpe"] = 0.0
     trade_analysis_result = _compute_trade_analysis(
@@ -278,6 +280,19 @@ def single_factor_backtest(
     result.annual_return_ci_upper = sig.annual_return_ci[1] if sig else 0.0
     result.return_t_stat = sig.return_t_stat if sig else 0.0
     result.return_p_value = sig.return_p_value if sig else 0.0
+
+    # Daily return series
+    result.daily_returns = returns.tolist()
+    result.daily_return_dates = [
+        str(d.date()) if hasattr(d, "date") else str(d) for d in returns.index
+    ]
+    # Daily holdings count from portfolio
+    pf_value = pf.value()
+    if isinstance(pf_value, pd.DataFrame):
+        result.daily_holdings_count = (pf_value > 0).sum(axis=1).tolist()
+    else:
+        result.daily_holdings_count = [int(v > 0) for v in pf_value.tolist()]
+
     return result
 
 

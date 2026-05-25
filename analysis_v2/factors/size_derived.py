@@ -71,9 +71,11 @@ def _compute_panel(
     return panel.reindex(columns=symbols)
 
 
-@FactorRegistry.register("cube_of_size", category="barra")
-class CubeOfSizeFactor(FactorBase):
-    name = "cube_of_size"
+@FactorRegistry.register(
+    "cube_of_size_barra", category="barra", aliases=["cube_of_size_barra"]
+)
+class CubeOfSizeBarraFactor(FactorBase):
+    name = "cube_of_size_barra"
     category = "barra"
     phase = 1
     cross_sectional = True
@@ -95,13 +97,15 @@ class CubeOfSizeFactor(FactorBase):
             start_date,
             end_date or start_date or str(pd.Timestamp.now().date()),
             self.data_source,
-            "cube_of_size",
+            "cube_of_size_barra",
         )
 
 
-@FactorRegistry.register("non_linear_size", category="barra")
-class NonLinearSizeFactor(FactorBase):
-    name = "non_linear_size"
+@FactorRegistry.register(
+    "non_linear_size_cs", category="barra", aliases=["non_linear_size_cs"]
+)
+class NonLinearSizeCSFactor(FactorBase):
+    name = "non_linear_size_cs"
     category = "barra"
     phase = 1
     cross_sectional = True
@@ -123,5 +127,5 @@ class NonLinearSizeFactor(FactorBase):
             start_date,
             end_date or start_date or str(pd.Timestamp.now().date()),
             self.data_source,
-            "non_linear_size",
+            "non_linear_size_cs",
         )

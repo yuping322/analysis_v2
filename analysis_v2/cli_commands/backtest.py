@@ -425,6 +425,16 @@ def _run_backtest_single_impl(
         report.save(str(out_dir / "report.md"))
         logger.info("results saved to %s/ | elapsed=%.1fs", out_dir, time.time() - t0)
 
+        # 6. 图表生成
+        from analysis_v2.backtesting.chart_utils import generate_single_charts
+
+        chart_paths = generate_single_charts(result, factor, out_dir)
+        if chart_paths:
+            report.add_charts_section(
+                [str(p.relative_to(out_dir)) for p in chart_paths]
+            )
+            report.save(str(out_dir / "report.md"))
+
         logger.info("total elapsed: %.1fs", time.time() - t_start)
         if json_output:
             print(json.dumps(result.to_dict(), indent=2))
@@ -457,9 +467,10 @@ def _run_backtest_single_impl(
             print(f"\n[{run_id}] 结果已保存到 {out_dir}/")
             print(f"  summary.json      核心指标")
             print(f"  result.json       完整结果")
-            print(f"  report.md         详细报告")
+            print(f"  report.md         详细报告（含图）")
             print(f"  data/             时序数据 (equity/returns/trades)")
             print(f"  analysis/         分析结果 (sizing/summary)")
+            print(f"  charts/           图表 ({len(chart_paths)}张)")
         return 0
     except Exception as e:
         logger.error("Backtest failed: %s", e, exc_info=True)
@@ -525,9 +536,15 @@ def _run_backtest_batch_impl(
     end: str | None = None,
     n_quantiles: int = 5,
     direction: str = "long",
+    benchmark: str = "000300.SH",
+    output_dir: str | None = None,
     json_output: bool = False,
 ) -> int:
-    """Run batch backtest (extracted for --background support)."""
+    """Run batch backtest (extracted for --background support).
+
+    Each factor is saved individually under ``{out_dir}/{factor}/result.json``.
+    Comparison charts for all factors are saved under ``{out_dir}/charts/``.
+    """
     from analysis_v2.backtesting import single_factor_backtest
     from analysis_v2.data import get_stock_daily
     from analysis_v2.factors import FactorAPI
@@ -540,14 +557,27 @@ def _run_backtest_batch_impl(
     log_dir = proj_root / "logs" / "backtest" / run_id
     setup_logging(log_dir=str(log_dir), level="INFO")
 
+    if output_dir:
+        out_dir = Path(output_dir)
+        if not out_dir.is_absolute():
+            out_dir = proj_root / out_dir
+        out_dir = out_dir / run_id
+    elif has_run_context():
+        ctx = get_run_context()
+        out_dir = ctx.output_dir(TEMP_BACKTEST_DIR) / run_id
+    else:
+        out_dir = TEMP_BACKTEST_DIR / run_id
+    out_dir.mkdir(parents=True, exist_ok=True)
+
     logger.info(
-        "batch backtest start | factors=%s n_factors=%d symbols=%s pool=%s start=%s end=%s",
+        "batch backtest start | factors=%s n_factors=%d symbols=%s pool=%s start=%s end=%s out=%s",
         factors,
         len(factors_list),
         symbols,
         pool,
         start,
         end,
+        out_dir,
     )
 
     today = datetime.now()
@@ -625,12 +655,72 @@ def _run_backtest_batch_impl(
             len(results),
             time.time() - t_start,
         )
+
+        # ── 保存结果 ──
+        for name, r in results.items():
+            factor_dir = out_dir / name
+            factor_dir.mkdir(parents=True, exist_ok=True)
+            r.save(str(factor_dir / "result.json"))
+
+        # 核心指标汇总
+        summary = {}
+        for name, r in results.items():
+            summary[name] = {
+                "total_return": r.total_return,
+                "annual_return": r.annual_return,
+                "sharpe_ratio": r.sharpe_ratio,
+                "max_drawdown": r.max_drawdown,
+                "volatility": r.volatility,
+                "win_rate": r.win_rate,
+                "calmar_ratio": r.calmar_ratio,
+                "trades": r.trades,
+            }
+        (out_dir / "summary.json").write_text(
+            json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8"
+        )
+
+        # ── 比较图表 ──
+        from analysis_v2.backtesting.chart_utils import generate_comparison_charts
+
+        chart_paths = generate_comparison_charts(results, out_dir)
+
+        # ── Markdown 汇总报告 ──
+        from analysis_v2.visualization.markdown_report import MarkdownReportGenerator
+
+        report_lines = [f"# Batch Backtest Report\n\n**Batch ID:** {run_id}\n"]
+        for name, r in results.items():
+            report_lines.append(f"## {name}\n")
+            report_lines.append(
+                f"| Metric | Value |\n|--------|-------|\n"
+                f"| Total Return | {r.total_return:.2%} |\n"
+                f"| Annual Return | {r.annual_return:.2%} |\n"
+                f"| Sharpe Ratio | {r.sharpe_ratio:.3f} |\n"
+                f"| Max Drawdown | {r.max_drawdown:.2%} |\n"
+                f"| Win Rate | {r.win_rate:.2%} |\n"
+                f"| Volatility | {r.volatility:.2%} |\n"
+                f"| Calmar Ratio | {r.calmar_ratio:.3f} |\n"
+                f"| Trades | {r.trades} |\n"
+            )
+        if chart_paths:
+            report_lines.append("## Charts\n")
+            for p in chart_paths:
+                rel = str(p.relative_to(out_dir))
+                name = p.stem.replace("_", " ").title()
+                report_lines.append(f"![{name}]({rel})\n")
+        (out_dir / "report.md").write_text("\n".join(report_lines), encoding="utf-8")
+
+        logger.info("batch results saved to %s/", out_dir)
         if json_output:
             print(json.dumps({k: v.to_dict() for k, v in results.items()}, indent=2))
         else:
+            print(f"\nBatch results saved to {out_dir}/")
+            print(f"  Factors: {', '.join(results.keys())}")
+            print(f"  summary.json     汇总指标")
+            print(f"  report.md        汇总报告（含图）")
+            print(f"  charts/          对比图 ({len(chart_paths)}张)")
             for name, r in results.items():
                 print(
-                    f"\n=== {name} ===  Return: {r.total_return:.2%}  Sharpe: {r.sharpe_ratio:.3f}  DD: {r.max_drawdown:.2%}"
+                    f"    {name}: Return={r.total_return:.2%}  Sharpe={r.sharpe_ratio:.3f}  DD={r.max_drawdown:.2%}"
                 )
         return 0
     except Exception as e:
@@ -651,6 +741,8 @@ def _cmd_backtest_batch(args: argparse.Namespace) -> int:
             "end": args.end,
             "n_quantiles": args.n_quantiles,
             "direction": args.direction,
+            "benchmark": args.benchmark,
+            "output_dir": args.output_dir,
             "json_output": getattr(args, "json", False),
         }
         task_id = submit_callable(
@@ -670,36 +762,59 @@ def _cmd_backtest_batch(args: argparse.Namespace) -> int:
         end=args.end,
         n_quantiles=args.n_quantiles,
         direction=args.direction,
+        benchmark=args.benchmark,
+        output_dir=args.output_dir,
         json_output=getattr(args, "json", False),
     )
 
 
 def _run_backtest_compare_impl(**kwargs) -> int:
-    """Run backtest compare from kwargs (for --background support)."""
+    """Run backtest compare from kwargs (for --background support).
+
+    Results + comparison charts are saved under ``TEMP_BACKTEST_DIR`` or
+    ``kwargs["output_dir"]``.
+    """
     from analysis_v2.backtesting import compare_strategies, strategies_to_dataframe
     from analysis_v2.data import get_stock_daily
     from analysis_v2.factors import FactorAPI
 
     t_start = time.time()
-    symbols = (
-        [s.strip() for s in kwargs["symbols"].split(",")]
-        if kwargs.get("symbols")
-        else None
-    )
-    factor_names = [kwargs["factor1"], kwargs["factor2"]]
-
+    pool = kwargs.get("pool")
     proj_root = Path(__file__).parent.parent.parent
+    if kwargs.get("symbols"):
+        symbols = [s.strip() for s in kwargs["symbols"].split(",")]
+    elif pool:
+        end_dt = kwargs.get("end") or datetime.now().strftime("%Y-%m-%d")
+        symbols = _load_symbols_from_source(pool, proj_root, date=end_dt)
+    else:
+        symbols = None
+    factor_names = [kwargs["factor1"], kwargs["factor2"]]
     run_id = f"compare_{factor_names[0]}_vs_{factor_names[1]}_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
     log_dir = proj_root / "logs" / "backtest" / run_id
     setup_logging(log_dir=str(log_dir), level="INFO")
 
+    # 输出目录
+    output_dir = kwargs.get("output_dir")
+    if output_dir:
+        out_dir = Path(output_dir)
+        if not out_dir.is_absolute():
+            out_dir = proj_root / out_dir
+        out_dir = out_dir / run_id
+    elif has_run_context():
+        ctx = get_run_context()
+        out_dir = ctx.output_dir(TEMP_BACKTEST_DIR) / run_id
+    else:
+        out_dir = TEMP_BACKTEST_DIR / run_id
+    out_dir.mkdir(parents=True, exist_ok=True)
+
     logger.info(
-        "compare backtest start | factor1=%s factor2=%s symbols=%s start=%s end=%s",
+        "compare backtest start | factor1=%s factor2=%s symbols=%s start=%s end=%s out=%s",
         kwargs.get("factor1"),
         kwargs.get("factor2"),
         kwargs.get("symbols"),
         kwargs.get("start"),
         kwargs.get("end"),
+        out_dir,
     )
 
     import pandas as pd
@@ -761,11 +876,63 @@ def _run_backtest_compare_impl(**kwargs) -> int:
             time.time() - t_start,
         )
 
+        # 保存结果
+        for name, r in results.items():
+            factor_dir = out_dir / name
+            factor_dir.mkdir(parents=True, exist_ok=True)
+            r.save(str(factor_dir / "result.json"))
+        (out_dir / "summary.json").write_text(
+            json.dumps(
+                {
+                    n: {
+                        "total_return": r.total_return,
+                        "annual_return": r.annual_return,
+                        "sharpe_ratio": r.sharpe_ratio,
+                        "max_drawdown": r.max_drawdown,
+                        "win_rate": r.win_rate,
+                    }
+                    for n, r in results.items()
+                },
+                indent=2,
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+
+        # 比较图表
+        from analysis_v2.backtesting.chart_utils import generate_comparison_charts
+
+        chart_paths = generate_comparison_charts(results, out_dir)
+
+        # Markdown 报告
+        report_lines = ["# Compare Backtest Report\n"]
+        report_lines.append(
+            f"**Compare:** {factor_names[0]} vs {factor_names[1]}  \n"
+            f"**Run ID:** {run_id}\n"
+        )
+        report_lines.append("\n## Metrics\n\n")
+        report_lines.append(
+            df.to_markdown(index=False)
+            if hasattr(df, "to_markdown")
+            else df.to_string()
+        )
+        report_lines.append("\n")
+        if chart_paths:
+            report_lines.append("\n## Charts\n")
+            for p in chart_paths:
+                rel = str(p.relative_to(out_dir))
+                name = p.stem.replace("_", " ").title()
+                report_lines.append(f"![{name}]({rel})\n")
+        (out_dir / "report.md").write_text("\n".join(report_lines), encoding="utf-8")
+
+        logger.info("compare results saved to %s/", out_dir)
         if kwargs.get("json", False):
             print(df.to_json(orient="records", indent=2))
         else:
-            print("\n=== Comparison ===")
+            print(f"\nCompare results saved to {out_dir}/")
+            print(f"  Factors: {factor_names[0]} vs {factor_names[1]}")
             _print_table(df)
+            print(f"  charts/          对比图 ({len(chart_paths)}张)")
         return 0
     except Exception as e:
         logger.error("Compare backtest failed: %s", e, exc_info=True)
@@ -777,36 +944,57 @@ def _cmd_backtest_compare(args: argparse.Namespace) -> int:
     if getattr(args, "background", False):
         from .pipeline import submit_callable
 
+        kwargs = {
+            "factor1": args.factor1,
+            "factor2": args.factor2,
+            "symbols": args.symbols,
+            "pool": args.pool,
+            "start": args.start,
+            "end": args.end,
+            "output_dir": args.output_dir,
+            "json": getattr(args, "json", False),
+        }
         task_id = submit_callable(
             name="backtest:compare",
             fn=_run_backtest_compare_impl,
-            kwargs={
-                "factor1": args.factor1,
-                "factor2": args.factor2,
-                "symbols": args.symbols,
-                "start": args.start,
-                "end": args.end,
-                "json": getattr(args, "json", False),
-            },
+            kwargs=kwargs,
             timeout=getattr(args, "timeout", 7200),
         )
         print(f"Task submitted: {task_id}")
         return 0
+
     from analysis_v2.backtesting import compare_strategies, strategies_to_dataframe
     from analysis_v2.core.field_mapping import normalize_symbol
     from analysis_v2.data import get_stock_daily
     from analysis_v2.factors import FactorAPI
 
-    symbols = (
-        [normalize_symbol(s.strip()) for s in args.symbols.split(",")]
-        if args.symbols
-        else None
-    )
-    factor_names = [args.factor1, args.factor2]
     today = datetime.now()
+    end_dt = args.end or today.strftime("%Y-%m-%d")
+    proj_root = Path(__file__).parent.parent.parent
+    if args.symbols:
+        symbols = [normalize_symbol(s.strip()) for s in args.symbols.split(",")]
+    elif args.pool:
+        symbols = _load_symbols_from_source(args.pool, proj_root, date=end_dt)
+    else:
+        symbols = None
+    factor_names = [args.factor1, args.factor2]
     start = args.start or (today - timedelta(days=90)).strftime("%Y-%m-%d")
     end = args.end or today.strftime("%Y-%m-%d")
+    run_id = f"compare_{factor_names[0]}_vs_{factor_names[1]}_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
+    if args.output_dir:
+        out_dir = Path(args.output_dir)
+        out_dir = (
+            proj_root / out_dir if not out_dir.is_absolute() else out_dir
+        ) / run_id
+    elif has_run_context():
+        ctx = get_run_context()
+        out_dir = ctx.output_dir(TEMP_BACKTEST_DIR) / run_id
+    else:
+        out_dir = TEMP_BACKTEST_DIR / run_id
+    out_dir.mkdir(parents=True, exist_ok=True)
+
     try:
+        t0 = time.time()
         api = FactorAPI()
         result = api.get_factors(
             securities=symbols, factors=factor_names, start_date=start, end_date=end
@@ -834,11 +1022,66 @@ def _cmd_backtest_compare(args: argparse.Namespace) -> int:
             bootstrap_samples=100,
         )
         df = strategies_to_dataframe(results)
+        logger.info(
+            "compare completed | %d strategies elapsed=%.1fs",
+            len(results),
+            time.time() - t0,
+        )
+
+        # 保存结果 + 图表
+        for name, r in results.items():
+            factor_dir = out_dir / name
+            factor_dir.mkdir(parents=True, exist_ok=True)
+            r.save(str(factor_dir / "result.json"))
+        (out_dir / "summary.json").write_text(
+            json.dumps(
+                {
+                    n: {
+                        "total_return": r.total_return,
+                        "annual_return": r.annual_return,
+                        "sharpe_ratio": r.sharpe_ratio,
+                        "max_drawdown": r.max_drawdown,
+                        "win_rate": r.win_rate,
+                    }
+                    for n, r in results.items()
+                },
+                indent=2,
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+        from analysis_v2.backtesting.chart_utils import generate_comparison_charts
+
+        chart_paths = generate_comparison_charts(results, out_dir)
+
+        report_lines = ["# Compare Backtest Report\n"]
+        report_lines.append(
+            f"**Compare:** {factor_names[0]} vs {factor_names[1]}  \n"
+            f"**Run ID:** {run_id}\n"
+        )
+        report_lines.append("\n## Metrics\n\n")
+        report_lines.append(
+            df.to_markdown(index=False)
+            if hasattr(df, "to_markdown")
+            else df.to_string()
+        )
+        report_lines.append("\n")
+        if chart_paths:
+            report_lines.append("\n## Charts\n")
+            for p in chart_paths:
+                rel = str(p.relative_to(out_dir))
+                name = p.stem.replace("_", " ").title()
+                report_lines.append(f"![{name}]({rel})\n")
+        (out_dir / "report.md").write_text("\n".join(report_lines), encoding="utf-8")
+
+        logger.info("compare results saved to %s/", out_dir)
         if args.json:
             print(df.to_json(orient="records", indent=2))
         else:
-            print("\n=== Comparison ===")
+            print(f"\nCompare results saved to {out_dir}/")
+            print(f"  Factors: {factor_names[0]} vs {factor_names[1]}")
             _print_table(df)
+            print(f"  charts/          对比图 ({len(chart_paths)}张)")
         return 0
     except Exception as e:
         logger.error("Compare backtest failed: %s", e, exc_info=True)

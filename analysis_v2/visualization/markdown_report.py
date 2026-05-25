@@ -113,6 +113,23 @@ class MarkdownReportGenerator:
 """)
         return self
 
+    def add_charts_section(self, chart_rel_paths: list[str]) -> MarkdownReportGenerator:
+        """Embed chart images at the end of the report.
+
+        Parameters
+        ----------
+        chart_rel_paths : list[str]
+            Relative paths from the report's location to the chart PNG files.
+        """
+        if not chart_rel_paths:
+            return self
+        lines = ["\n## Charts\n"]
+        for f in chart_rel_paths:
+            name = Path(f).stem.replace("_", " ").title()
+            lines.append(f"\n![{name}]({f})\n")
+        self._sections.extend(lines)
+        return self
+
     def generate(self) -> str:
         header = f"# Backtest Report\n\n**Backtest ID:** {self._r.backtest_id}  \n**Timestamp:** {self._r.timestamp}\n"
         return header + "\n".join(self._sections)

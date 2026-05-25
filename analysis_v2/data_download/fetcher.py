@@ -1797,6 +1797,23 @@ class DataFetcher:
                     total += len(normalized)
         return total
 
+    @register_handler("index_weight")
+    def _fetch_index_weight(self, ctx: FetchContext) -> int:
+        if self._should_skip("index_weight", ctx):
+            return 0
+        total = 0
+        for idx in INDEX_VALUATION_CODES:
+            try:
+                df = self._ds.get_index_weight(idx, "2000-01-01")
+                if df is not None and not df.empty:
+                    df["index_code"] = idx
+                    normalized = self._normalizer.normalize("index_weight", df)
+                    self._upsert_write("index_weight", normalized)
+                    total += len(normalized)
+            except Exception as e:
+                logger.debug("index_weight %s: %s", idx, e)
+        return total
+
     @register_handler("shareholder_changes")
     def _fetch_shareholder_changes(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(

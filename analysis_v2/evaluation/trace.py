@@ -242,7 +242,12 @@ def _collect_trace_data(  # noqa: PLR0913
     n_quantiles: int,
     position: str,
     holding_period: int,
-) -> tuple[dict[int, list[float]], set[int], dict[int, list[tuple[str, float]]], dict[int, pd.Series] | None]:
+) -> tuple[
+    dict[int, list[float]],
+    set[int],
+    dict[int, list[tuple[str, float]]],
+    dict[int, pd.Series] | None,
+]:
     """Collect quantile returns, bins, top holdings, and rebalance weights across the window."""
     quantile_returns_data: dict[int, list[float]] = {}
     all_bins_set: set[int] = set()
@@ -288,12 +293,16 @@ def _build_quantile_returns_df(
     """Build quantile returns DataFrame from collected data."""
     qr_dict: dict[str, list[float]] = {}
     for b in all_bins:
-        qr_dict[f"Q{b}"] = quantile_returns_data.get(b, [])
+        vals = quantile_returns_data.get(b, [])
+        qr_dict[f"Q{b}"] = vals
     max_len = max(len(v) for v in qr_dict.values()) if qr_dict else 0
-    qr_index = [
-        str(d.date()) if hasattr(d, "date") else str(d) for d in window_dates
-    ]
-    return pd.DataFrame(qr_dict, index=qr_index[:max_len] if max_len else [])
+    qr_index = [str(d.date()) if hasattr(d, "date") else str(d) for d in window_dates]
+    qr_index = qr_index[:max_len] if max_len else []
+    # Pad all lists to same length to avoid "Length of values does not match length of index"
+    for k, v in qr_dict.items():
+        if len(v) < len(qr_index):
+            qr_dict[k] = v + [float("nan")] * (len(qr_index) - len(v))
+    return pd.DataFrame(qr_dict, index=qr_index or None)
 
 
 def _build_subplot_figure(  # noqa: PLR0913
@@ -384,8 +393,13 @@ def trace_snapshot(  # noqa: PLR0913
     window_dates = all_dates[start_loc:end_loc]
 
     qr_data, bins_set, top_holdings, rebalance_weights = _collect_trace_data(
-        factor_panel, price_panel, window_dates, str(date),
-        n_quantiles, position, holding_period,
+        factor_panel,
+        price_panel,
+        window_dates,
+        str(date),
+        n_quantiles,
+        position,
+        holding_period,
     )
 
     if not bins_set:
@@ -398,8 +412,14 @@ def trace_snapshot(  # noqa: PLR0913
     all_bins = sorted(bins_set)
     quantile_returns_df = _build_quantile_returns_df(qr_data, all_bins, window_dates)
     fig = _build_subplot_figure(
-        all_bins, factor_panel, price_panel, str(date),
-        n_quantiles, position, holding_period, rebalance_weights,
+        all_bins,
+        factor_panel,
+        price_panel,
+        str(date),
+        n_quantiles,
+        position,
+        holding_period,
+        rebalance_weights,
     )
 
     return TraceResult(

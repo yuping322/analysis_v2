@@ -395,6 +395,7 @@ class DataNormalizer:
             "ts_code": "symbol",
             "trade_date": "date",
             "sec_code": "symbol",
+            "con_code": "symbol",
             # 量价
             "vol": "volume",
             "pct_chg": "change_pct",

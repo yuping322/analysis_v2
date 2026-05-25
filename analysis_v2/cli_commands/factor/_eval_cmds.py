@@ -11,6 +11,10 @@ from typing import TYPE_CHECKING, NamedTuple
 
 import pandas as pd
 
+# ═══ cluster subcommand lives in stock_cluster.py ═══════════
+from analysis_v2.cli_commands.factor.stock_cluster import (
+    register_cli as register_eval_cluster,
+)
 from analysis_v2.core.config import TEMP_EVALUATION_DIR
 from analysis_v2.core.run_context import get_run_context, has_run_context
 
@@ -808,6 +812,7 @@ def register(sub: argparse._SubParsersAction) -> None:
     pe.set_defaults(handler=_cmd_eval)
 
     register_eval_by_index(sub)
+    register_eval_cluster(sub)
 
 
 # ═══ eval-by-index ════════════════════════════════════════════

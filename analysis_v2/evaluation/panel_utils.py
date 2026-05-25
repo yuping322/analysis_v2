@@ -116,7 +116,7 @@ def align_panels(
             rp = returns_panel[p]
             fp_index, rp_index = align_datetime_index(factor_panel.index, rp.index)
             cd = fp_index.intersection(rp_index)
-            cs = factor_panel.columns.intersection(rp.columns)
+            cs = factor_panel.columns.intersection(rp.columns).unique()
             fp = factor_panel.loc[cd, cs].copy()
             rp_aligned = rp.loc[cd, cs].copy()
             valid_dates = (fp.notna().sum(axis=1) >= min_stocks) & (
@@ -141,7 +141,7 @@ def align_panels(
 
     fp_index, rp_index = align_datetime_index(factor_panel.index, returns_panel.index)
     cd = fp_index.intersection(rp_index)
-    cs = factor_panel.columns.intersection(returns_panel.columns)
+    cs = factor_panel.columns.intersection(returns_panel.columns).unique()
     fp = factor_panel.loc[cd, cs].copy()
     rp = returns_panel.loc[cd, cs].copy()
     if fp.empty or rp.empty:

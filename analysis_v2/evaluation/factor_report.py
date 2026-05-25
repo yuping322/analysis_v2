@@ -9,8 +9,8 @@ Usage:
         factor_name="momentum_20d",
     )
     report.run()
-    report.create_full_sheet()
     report.to_html("report.html")
+    report.export_data("output_dir/")
 """
 
 from __future__ import annotations
@@ -22,7 +22,6 @@ from pathlib import Path
 from typing import Any
 
 import pandas as pd
-import plotly.graph_objects as go
 
 from analysis_v2.backtesting.runner import BacktestRunner as _BacktestRunner
 from analysis_v2.backtesting.types import (
@@ -42,12 +41,6 @@ from analysis_v2.evaluation.types import (
     FactorScore,
     QualityGateResult,
 )
-from analysis_v2.visualization.plotly_charts import (
-    make_single_col_layout,
-    plot_cumulative_returns,
-    plot_equity_drawdown,
-    plot_ic_timeseries,
-)
 
 
 @dataclass
@@ -60,10 +53,6 @@ class FactorReportResult:
     backtest: UnifiedBacktestResult | None
     quality_gate: QualityGateResult | None
     score: FactorScore | None
-    full_sheet: go.Figure | None = None
-    ic_sheet: go.Figure | None = None
-    return_sheet: go.Figure | None = None
-    backtest_sheet: go.Figure | None = None
     trace_snapshot: TraceResult | None = None
 
     def summary(self) -> pd.DataFrame:
@@ -88,12 +77,9 @@ class FactorReportResult:
 
     def to_dict(self) -> dict:
         """序列化为 dict（不含 Figure 对象）。"""
-        return {
-            "factor_name": self.factor_name,
-            "factor_id": self.factor_id,
-            "total_score": self.score.total_score if self.score else None,
-            "grade": self.score.grade if self.score else None,
-        }
+        from analysis_v2.evaluation.report_builder import export_metrics_json
+
+        return export_metrics_json(self)
 
 
 class FactorReport:
@@ -237,7 +223,7 @@ class FactorReport:
 
     def _build_returns_panel(self) -> pd.DataFrame:
         """从 price_data 构建收益面板。"""
-        return self.price_data.pct_change().fillna(0)
+        return self.price_data.pct_change(fill_method=None).fillna(0)
 
     def _build_ohlcv(self) -> pd.DataFrame:
         """从 price_data 构建数据（单列 close）。"""
@@ -245,100 +231,37 @@ class FactorReport:
 
     # ========== 报告生成 ==========
 
-    def create_full_sheet(self) -> go.Figure:
-        """生成完整 3 面板报告。"""
+    def create_full_sheet(self) -> str:
+        """生成完整 HTML 报告。"""
         if self._result is None:
             msg = "Must call run() before create_full_sheet()"
             raise RuntimeError(msg)
+        from analysis_v2.evaluation.report_builder import build_full_html
 
-        ic_fig = self.create_ic_sheet()
-        ret_fig = self.create_return_sheet()
-        bt_fig = self.create_backtest_sheet()
+        return build_full_html(self._result)
 
-        fig = make_single_col_layout(
-            n_rows=3,
-            title=f"Factor Report — {self.factor_name}",
-            subplot_titles=["IC Analysis", "Returns Analysis", "Backtest"],
-        )
+    def to_html(self, path: str) -> None:
+        """导出完整报告为 HTML。"""
+        html = self.create_full_sheet()
+        Path(path).write_text(html, encoding="utf-8")
 
-        if ic_fig:
-            for trace in ic_fig.data:
-                fig.add_trace(trace, row=1, col=1)
-
-        if ret_fig:
-            for trace in ret_fig.data:
-                fig.add_trace(trace, row=2, col=1)
-
-        if bt_fig:
-            for trace in bt_fig.data:
-                fig.add_trace(trace, row=3, col=1)
-
+    def to_json(self, path: str) -> None:
+        """导出结果为 JSON。"""
         if self._result:
-            self._result.full_sheet = fig
-        return fig
+            from analysis_v2.evaluation.report_builder import export_metrics_json
 
-    def create_ic_sheet(self) -> go.Figure | None:
-        """生成 IC 分析面板。"""
-        if self._result is None or self._result.quality_gate is None:
-            return None
-
-        qg = self._result.quality_gate
-
-        if qg.ic_analysis and qg.ic_analysis.rolling_ic is not None:
-            ic_df = qg.ic_analysis.rolling_ic.to_frame(name="IC")
-            fig = plot_ic_timeseries(ic_df)
-        else:
-            fig = plot_ic_timeseries(pd.DataFrame())
-
-        if self._result:
-            self._result.ic_sheet = fig
-        return fig
-
-    def create_return_sheet(self) -> go.Figure | None:
-        """生成长短收益分析面板。"""
-        if self._result is None or self._result.quality_gate is None:
-            return None
-
-        qg = self._result.quality_gate
-        subplots = []
-
-        if qg.group_analysis and qg.group_analysis.cumulative_returns is not None:
-            subplots.append(
-                plot_cumulative_returns(
-                    qg.group_analysis.cumulative_returns,
-                )
+            Path(path).write_text(
+                json.dumps(export_metrics_json(self._result), indent=2, default=str)
             )
 
-        if subplots:
-            fig = make_single_col_layout(
-                n_rows=len(subplots),
-                title=f"Returns — {self.factor_name}",
-            )
-            for i, sf in enumerate(subplots):
-                for trace in sf.data:
-                    fig.add_trace(trace, row=i + 1, col=1)
-        else:
-            fig = go.Figure()
-            fig.add_annotation(
-                text="No return data available", showarrow=False, x=0.5, y=0.5
-            )
+    def export_data(self, output_dir: str) -> list[str]:
+        """导出时序数据为 CSV。"""
+        if self._result is None:
+            msg = "Must call run() before export_data()"
+            raise RuntimeError(msg)
+        from analysis_v2.evaluation.report_builder import export_data_csvs
 
-        if self._result:
-            self._result.return_sheet = fig
-        return fig
-
-    def create_backtest_sheet(self) -> go.Figure | None:
-        """生成回测分析面板。"""
-        if self._result is None or self._result.backtest is None:
-            return None
-
-        bt = self._result.backtest
-        equity = bt.equity_curve if not bt.equity_curve.empty else pd.Series([1.0])
-        fig = plot_equity_drawdown(equity=equity)
-
-        if self._result:
-            self._result.backtest_sheet = fig
-        return fig
+        return export_data_csvs(self._result, output_dir)
 
     def trace(
         self,
@@ -361,15 +284,3 @@ class FactorReport:
         if self._result:
             self._result.trace_snapshot = result
         return result
-
-    def to_html(self, path: str) -> None:
-        """导出完整报告为 HTML。"""
-        fig = self.create_full_sheet()
-        fig.write_html(path)
-
-    def to_json(self, path: str) -> None:
-        """导出结果为 JSON。"""
-        if self._result:
-            Path(path).write_text(
-                json.dumps(self._result.to_dict(), indent=2, default=str)
-            )

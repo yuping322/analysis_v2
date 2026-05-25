@@ -182,60 +182,20 @@ class _ProxyFactor(FactorBase):
 
 
 @FactorRegistry.register(
-    "current_ratio",
-    aliases=["流动比率"],
+    "current_ratio_gs",
+    aliases=["流动比率_gs"],
     category="guosheng",
 )
-class _CurrentRatioFactor(FactorBase):
-    """流动资产 / 流动负债（guosheng 杠杆因子）"""
+class _CurrentRatioProxy(_ProxyFactor):
+    """流动比率（别名指向 current_ratio，style_quality 版）"""
 
-    name = "current_ratio"
-    category = "guosheng"
-    description = "流动资产 / 流动负债（guosheng 杠杆因子）"
-
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
+    def __init__(self):
+        super().__init__(
+            name="current_ratio_gs",
+            target_name="current_ratio",
+            category="guosheng",
+            description="流动比率（guosheng 版，别名指向 style_quality:CurrentRatioFactor）",
         )
-        if balance.empty:
-            return pd.Series(dtype=float)
-
-        ca = _col(balance, ["current_assets", "流动资产合计", "流动资产"])
-        cl = _col(balance, ["current_liabilities", "流动负债合计", "流动负债"])
-        if ca is None or cl is None:
-            return pd.Series(dtype=float)
-
-        ratio = _safe_ratio(ca, cl)
-        if ratio is None:
-            return pd.Series(dtype=float)
-        return _apply_filter(ratio, end_date, **kwargs)
-
-    def compute_batch(
-        self,
-        symbols: list[str],
-        end_date: str | None = None,
-        serial: bool = False,
-        start_date: str | None = None,
-        _ctx: object | None = None,
-        **kwargs,
-    ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
-
-        ctx = get_or_create_ctx(
-            _ctx,
-            symbols,
-            end_date,
-            start_date,
-            self.data_source,
-            self.min_history,
-            include_financial=True,
-            **kwargs,
-        )
-        ca = ctx.fin("current_assets")
-        cl = ctx.fin("current_liabilities")
-        with np.errstate(divide="ignore", invalid="ignore"):
-            result = np.where(cl != 0, ca / cl, np.nan)
-        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register(
@@ -1474,16 +1434,18 @@ class _CorrCloseTurnoverFactor(FactorBase):
         else:
             return pd.DataFrame()
 
-        df = pd.DataFrame({
-            "symbol": daily["symbol"],
-            "date": pd.to_datetime(daily["date"]),
-            "close": close,
-            "turnover": turnover,
-        })
+        df = pd.DataFrame(
+            {
+                "symbol": daily["symbol"],
+                "date": pd.to_datetime(daily["date"]),
+                "close": close,
+                "turnover": turnover,
+            }
+        )
 
         def _rolling_corr(group: pd.DataFrame) -> pd.Series:
-            return group["close"].rolling(window=_WINDOW_REVERSAL).corr(
-                group["turnover"]
+            return (
+                group["close"].rolling(window=_WINDOW_REVERSAL).corr(group["turnover"])
             )
 
         df["corr"] = df.groupby("symbol", group_keys=False).apply(_rolling_corr)
