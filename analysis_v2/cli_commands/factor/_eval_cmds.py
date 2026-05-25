@@ -212,7 +212,7 @@ def _cmd_evaluate_expr(
     else:
         eval_periods = [1, 5, 10, 20]
 
-    from analysis_v2.evaluation.data import build_returns_panel
+    from analysis_v2.evaluation.panel_utils import build_returns_panel
 
     returns_dict = build_returns_panel(close_panel, periods=eval_periods)
 
@@ -404,7 +404,7 @@ def _load_panels(
     """
     from analysis_v2.evaluation.cli.discovery import FactorDiscovery
     from analysis_v2.evaluation.cli.loader import DataLoader
-    from analysis_v2.evaluation.data import build_returns_panel
+    from analysis_v2.evaluation.panel_utils import build_returns_panel
 
     fdir = factor_dir or str(
         Path(__file__).resolve().parents[3] / "data_cache" / "factors"
@@ -825,7 +825,11 @@ def _cmd_eval_by_index(args: argparse.Namespace) -> int:
     if not indices:
         return 1
 
+    from analysis_v2.core.symbols import get_known_pools
+
     index_list = [i.strip().upper() for i in indices.split(",")]
+    if "ALL" in index_list:
+        index_list = get_known_pools()
     start = getattr(args, "start", None) or "2026-02-01"
     end = getattr(args, "end", None) or "2026-05-15"
     factor_names_str = getattr(args, "factors", None)
@@ -889,7 +893,7 @@ def register_eval_by_index(sub: argparse._SubParsersAction) -> None:
         "--indices",
         type=str,
         required=True,
-        help="逗号分隔的指数名称（如 HS300,ZZ500,ZZ1000）",
+        help="逗号分隔的指数名称（如 HS300,ZZ500,ZZ1000），或 all（全部）",
     )
     pe.add_argument(
         "--start", type=str, default="2026-02-01", help="起始日期 YYYY-MM-DD"

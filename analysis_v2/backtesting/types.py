@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from typing import Protocol, runtime_checkable
 
@@ -113,3 +113,137 @@ class QuantileSignalGenerator:
             exits = position_days >= 5
             exits = exits & entries.shift(1, fill_value=False)
         return entries, exits, None, None
+
+
+@dataclass
+class BacktestConfig:
+    """回测配置"""
+
+    initial_capital: float = 1_000_000.0
+    commission: float = 0.0003
+    slippage: float = 0.0003
+    stamp_tax: float = 0.001
+    stamp_tax_direction: str = "sell"
+    t_plus_1: bool = True
+    rebalance_freq: str = "M"
+    annual_trading_days: int = 252
+    risk_free_rate: float = 0.03
+
+
+@dataclass
+class BenchmarkComparison:
+    """基准比较结果"""
+
+    alpha: float = 0.0
+    beta: float = 0.0
+    information_ratio: float = 0.0
+    tracking_error: float = 0.0
+    up_capture: float = 0.0
+    down_capture: float = 0.0
+    treynor_ratio: float = 0.0
+    relative_drawdown: float = 0.0
+    rolling_beta: pd.Series | None = None
+
+
+@dataclass
+class TradeAnalysis:
+    """交易分析结果"""
+
+    total_trades: int = 0
+    win_count: int = 0
+    loss_count: int = 0
+    win_rate: float = 0.0
+    avg_win_pnl_pct: float = 0.0
+    avg_loss_pnl_pct: float = 0.0
+    payoff_ratio: float = 0.0
+    expectancy: float = 0.0
+    avg_holding_days: float = 0.0
+    max_consecutive_wins: int = 0
+    max_consecutive_losses: int = 0
+    commission_ratio: float = 0.0
+
+
+@dataclass
+class PeriodBreakdown:
+    """周期分解结果"""
+
+    monthly_returns: pd.DataFrame | None = None
+    yearly_returns: pd.Series | None = None
+    monthly_win_rate: float = 0.0
+    best_month: str = ""
+    worst_month: str = ""
+
+
+@dataclass
+class RollingMetrics:
+    """滚动指标"""
+
+    rolling_sharpe: pd.Series | None = None
+    rolling_volatility: pd.Series | None = None
+    rolling_drawdown: pd.Series | None = None
+    rolling_win_rate: pd.Series | None = None
+    window: int = 60
+
+
+@dataclass
+class UnifiedBacktestResult:
+    """
+    回测统一结果类型。
+
+    语义约定:
+    - win_rate = 组合日收益率 > 0 的比例
+    - round-trip 胜率在 TradeAnalysis.win_rate
+    - max_drawdown 为负数
+    """
+
+    equity_curve: pd.Series = field(default_factory=lambda: pd.Series([], dtype=float))
+    daily_returns: pd.Series = field(default_factory=lambda: pd.Series([], dtype=float))
+    total_return: float = 0.0
+    annual_return: float = 0.0
+    volatility: float = 0.0
+
+    # 风险调整
+    sharpe_ratio: float = 0.0
+    sortino_ratio: float = 0.0
+    calmar_ratio: float = 0.0
+
+    # 风险
+    max_drawdown: float = 0.0
+    var_95: float = 0.0
+    cvar_95: float = 0.0
+
+    # 交易
+    win_rate: float = 0.0
+    profit_factor: float = 0.0
+    turnover: float = 0.0
+
+    # 扩展 (可选)
+    benchmark: BenchmarkComparison | None = None
+    trade_analysis: TradeAnalysis | None = None
+    period_breakdown: PeriodBreakdown | None = None
+    rolling: RollingMetrics | None = None
+
+    # 元数据
+    config: BacktestConfig | None = None
+    n_dates: int = 0
+    n_stocks: int = 0
+
+    def summary(self) -> pd.DataFrame:
+        """返回一行关键指标 DataFrame"""
+        data = {
+            "total_return": self.total_return,
+            "annual_return": self.annual_return,
+            "volatility": self.volatility,
+            "sharpe_ratio": self.sharpe_ratio,
+            "sortino_ratio": self.sortino_ratio,
+            "calmar_ratio": self.calmar_ratio,
+            "max_drawdown": self.max_drawdown,
+            "win_rate": self.win_rate,
+            "profit_factor": self.profit_factor,
+            "turnover": self.turnover,
+        }
+        return pd.DataFrame([data])
+
+    def to_dict(self) -> dict:
+        """序列化为 dict"""
+        return asdict(self)

@@ -19,6 +19,8 @@ import importlib as _importlib
 
 # 集中式配置
 from . import config
+from . import config_base
+from . import eval_config
 
 # IC计算核心模块 — 懒加载（scipy.stats 导入慢，按需加载）
 _LAZY_MODULES = {"ic_core"}
@@ -119,6 +121,8 @@ def __getattr__(name):
 __all__ = [
     # 配置模块
     "config",
+    "config_base",
+    "eval_config",
     # 接口
     "DataSource",
     "AbstractDataSource",

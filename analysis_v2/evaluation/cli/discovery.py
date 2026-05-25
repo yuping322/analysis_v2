@@ -14,16 +14,9 @@ from typing import Any
 
 import pandas as pd
 
+from analysis_v2.evaluation._constants import CSV_NON_FACTOR_COLUMNS, META_COLUMNS
+
 logger = logging.getLogger(__name__)
-
-# 已知的元数据列（非因子列）
-META_COLUMNS = frozenset({"date", "symbol"})
-
-# CSV 文件中非因子列（含元数据、行情、标志位）
-CSV_NON_FACTOR_COLUMNS = frozenset({
-    "instrument", "trade_date", "close", "open", "high", "low", "volume", "amount",
-    "is_suspended", "is_st", "risk_flag", "is_limit", "future_return_1d", "price_no_fq",
-})
 
 
 class FactorDiscovery:

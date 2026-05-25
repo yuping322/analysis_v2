@@ -54,19 +54,12 @@ from .capacity_analysis import (
     estimate_trade_capacity_from_factor,
     strategy_concentration_risk,
 )
+from .core import Evaluator
 from .factor_comparison.commercial_compare import (
     compute_batch_factors,
     get_all_symbols,
     get_parquet_files,
     run_compute_and_compare,
-)
-from .core import Evaluator
-from .data import (
-    align_panels,
-    build_factor_panel,
-    build_returns_panel,
-    multiindex_to_panel,
-    panel_to_multiindex,
 )
 from .factor_correlation import (
     FactorCorrelationResult,
@@ -98,15 +91,27 @@ from .family_map import (
     merge_family_maps,
     validate_family_map,
 )
+from .fast_batch_evaluator import fast_ic_eval, load_raw_data, run_factor_pool
 from .fdr import FDRController
 from .ic_stability import run_stability_audit
 from .monitoring import FactorMonitor
 from .overfitting import OverfittingDetector
-from .fast_batch_evaluator import fast_ic_eval, load_raw_data, run_factor_pool
+from .panel_utils import (
+    align_panels,
+    build_factor_panel,
+    build_returns_panel,
+    multiindex_to_panel,
+    panel_to_multiindex,
+)
 from .quality_gate import QualityGate, quantize_factor
 from .registry import FactorRegistry
 from .reporting import create_summary_table, create_tear_sheet, plot_ic_timeseries
 from .scoring import FactorScorer, FactorSelector, compute_ic_weight, rank_factors
+
+try:
+    from .trace import TraceResult, trace_snapshot
+except ImportError:
+    pass
 from .types import (
     AlertSeverity,
     CapacityResult,
@@ -163,6 +168,7 @@ __all__ = [
     "QualityGateResult",
     "RollingMonitorResult",
     "StabilityResult",
+    "TraceResult",
     "align_panels",
     "analyze_cap_stratification",
     "build_auto_family_map",
@@ -170,12 +176,12 @@ __all__ = [
     "build_returns_panel",
     "check_parquet_status",
     "classify_column",
+    "composite_mod",
     "compute_batch_factors",
     "compute_factor_correlation",
     "compute_factor_orthogonality",
     "compute_factor_returns",
     "compute_ic_weight",
-    "composite_mod",
     "create_summary_table",
     "create_tear_sheet",
     "cross_sectional_ic",
@@ -209,13 +215,14 @@ __all__ = [
     "run_audit",
     "run_basic_validation",
     "run_comprehensive_validation",
-    "run_factor_cleaning_verification",
     "run_compute_and_compare",
     "run_correlation_report",
+    "run_factor_cleaning_verification",
     "run_factor_pool",
     "run_multi_date_comparison",
     "run_stability_audit",
     "strategy_concentration_risk",
+    "trace_snapshot",
     "validate_family_map",
     "verify_factors_registered",
 ]

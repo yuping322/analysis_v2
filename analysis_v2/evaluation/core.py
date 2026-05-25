@@ -10,7 +10,7 @@ import logging
 import pathlib
 from typing import TYPE_CHECKING, Any
 
-from .data import build_factor_panel, build_returns_panel
+from .panel_utils import build_factor_panel, build_returns_panel
 from .fdr import FDRController
 from .monitoring import FactorMonitor
 from .overfitting import OverfittingDetector

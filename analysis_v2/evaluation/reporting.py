@@ -2,12 +2,13 @@
 可视化报告模块 (Tear Sheet)
 
 基于 alphalens-reloaded plotting.py 的关键图表函数 (matplotlib)。
+
+# deprecated: use FactorReport from factor_report.py
 """
 
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
 
 import matplotlib
 import matplotlib.pyplot as plt
@@ -15,8 +16,7 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-if TYPE_CHECKING:
-    from .types import QualityGateResult
+from .types import EvaluationResult, QualityGateResult
 
 logger = logging.getLogger(__name__)
 
@@ -393,31 +393,17 @@ def create_tear_sheet(
     return fig
 
 
-def create_summary_table(qg_result: QualityGateResult) -> pd.DataFrame:
-    """
-    生成一行关键指标摘要表。
-    """
-    ic = qg_result.ic_analysis
-    grp = qg_result.group_analysis
-    stb = qg_result.stability_analysis
-    cap = qg_result.capacity_analysis
-
-    return pd.DataFrame(
-        [
-            {
-                "status": qg_result.status,
-                "ic_mean": round(ic.ic_mean, 4),
-                "ic_std": round(ic.ic_std, 4),
-                "ic_ir": round(ic.ic_ir, 4),
-                "ic_positive": round(ic.ic_positive_ratio, 4),
-                "ic_half_life": round(ic.ic_half_life, 1),
-                "spread": round(grp.spread_return, 6),
-                "spread_ann": round(grp.annualized_spread, 4),
-                "monotonicity": round(grp.monotonicity, 4),
-                "max_drawdown": round(grp.max_drawdown, 6),
-                "roll_ic_mean": round(stb.rolling_ic_mean, 4),
-                "turnover": round(stb.turnover_ratio, 4),
-                "coverage": round(cap.coverage_ratio, 4),
-            }
-        ]
-    )
+def create_summary_table(
+    result: EvaluationResult | QualityGateResult,
+    factor_name: str = "factor",
+) -> pd.DataFrame:
+    # Forward to EvaluationResult.summary() to eliminate duplicate extraction code
+    if isinstance(result, QualityGateResult):
+        # Wrap in minimal EvaluationResult for uniformity
+        er = EvaluationResult(
+            factor_name=factor_name,
+            factor_id=factor_name,
+            quality_gate=result,
+        )
+        return er.summary()
+    return result.summary()

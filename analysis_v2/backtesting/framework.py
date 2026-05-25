@@ -1,4 +1,7 @@
-"""High-level backtest framework combining signal loading, execution, and reporting."""
+"""High-level backtest framework combining signal loading, execution, and reporting.
+
+deprecated: use BacktestRunner from runner.py for new backtest code
+"""
 
 from __future__ import annotations
 
@@ -291,49 +294,30 @@ class BacktestFramework:
         return rets
 
     def _extract_metrics(self, result) -> dict:
-        eq = np.array(result.equity_curve, dtype=float)
-        eq = np.maximum(eq, 1e-6)
+        from analysis_v2.backtesting.metrics import calculate_metrics
+
         daily_rets = self._compute_daily_rets(result.equity_curve, result.equity_dates)
-        n_days = max(len(daily_rets), 1)
+        if isinstance(daily_rets, np.ndarray):
+            daily_rets_series = pd.Series(daily_rets)
+        else:
+            daily_rets_series = daily_rets
 
-        total_return = float((eq[-1] / eq[0]) - 1)
-        annual_return = (
-            (1 + total_return) ** (252 / n_days) - 1 if total_return > -1 else -1.0
-        )
-        sharpe = (
-            float(np.sqrt(252) * daily_rets.mean() / daily_rets.std())
-            if daily_rets.std() > 0
-            else 0.0
-        )
-
-        cummax = np.maximum.accumulate(eq)
-        dd = eq / cummax - 1
-        max_dd = float(dd.min())
-        calmar = (
-            annual_return / abs(max_dd)
-            if abs(max_dd) > 1e-10
-            else (1000.0 if annual_return > 0 else 0.0)
-        )
-        volatility = float(daily_rets.std() * np.sqrt(252))
-
-        downside = daily_rets[daily_rets < 0]
-        sortino = (
-            float(np.sqrt(252) * daily_rets.mean() / downside.std())
-            if len(downside) > 1 and downside.std() > 0
-            else 0.0
+        metrics = calculate_metrics(
+            returns=daily_rets_series,
+            risk_free_rate=0.03,
         )
 
         return {
-            "total_return": total_return,
-            "annual_return": annual_return,
-            "sharpe": sharpe,
-            "sortino": sortino,
-            "max_drawdown": max_dd,
-            "volatility": volatility,
-            "calmar": calmar,
+            "total_return": metrics.total_return,
+            "annual_return": metrics.annual_return,
+            "sharpe": metrics.sharpe_ratio,
+            "sortino": metrics.sortino_ratio,
+            "max_drawdown": metrics.max_drawdown,
+            "volatility": metrics.volatility,
+            "calmar": metrics.calmar_ratio,
             "win_rate": result.win_rate,
             "trades": result.trades,
-            "profit_factor": 0.0,
+            "profit_factor": metrics.profit_factor,
             "beta": getattr(result, "beta", 0.0),
             "alpha": getattr(result, "alpha", 0.0),
             "info_ratio": getattr(result, "information_ratio", 0.0),

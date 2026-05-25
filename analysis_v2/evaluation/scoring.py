@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -18,55 +19,23 @@ from .types import FactorScore, QualityGateResult
 
 logger = logging.getLogger(__name__)
 
+# ── DYNAMIC_THRESHOLDS (lazy-loaded from ScoringConfig) ──────────────
+# Lazily loaded on first access to avoid circular import:
+#   evaluation.core → scoring → cli.config → cli.__init__ → ... → evaluation
+_DYNAMIC_THRESHOLDS: dict[int, dict[str, float]] | None = None
 
-# ── 动态阈值表 (sbt factor_old/factor.py) ──────────────────────────
-# 不同持有期的评分阈值 (period_days → 各指标阈值)
-DYNAMIC_THRESHOLDS = {
-    1: {
-        "ic": 0.03,
-        "ir": 0.8,
-        "ret": 0.15,
-        "mono": 0.85,
-        "turn": 0.60,
-        "tau": 8,
-        "sharpe": 1.0,
-        "net_ir": 0.2,
-        "cap": 3,
-    },
-    5: {
-        "ic": 0.05,
-        "ir": 1.0,
-        "ret": 0.12,
-        "mono": 0.85,
-        "turn": 0.40,
-        "tau": 10,
-        "sharpe": 0.8,
-        "net_ir": 0.3,
-        "cap": 5,
-    },
-    10: {
-        "ic": 0.05,
-        "ir": 1.0,
-        "ret": 0.10,
-        "mono": 0.80,
-        "turn": 0.30,
-        "tau": 12,
-        "sharpe": 0.8,
-        "net_ir": 0.3,
-        "cap": 5,
-    },
-    20: {
-        "ic": 0.04,
-        "ir": 0.8,
-        "ret": 0.08,
-        "mono": 0.75,
-        "turn": 0.25,
-        "tau": 15,
-        "sharpe": 0.7,
-        "net_ir": 0.3,
-        "cap": 5,
-    },
-}
+def _ensure_thresholds() -> dict[int, dict[str, float]]:
+    global _DYNAMIC_THRESHOLDS
+    if _DYNAMIC_THRESHOLDS is None:
+        from analysis_v2.evaluation.cli.config import ScoringConfig
+        _DYNAMIC_THRESHOLDS = ScoringConfig().thresholds
+    return _DYNAMIC_THRESHOLDS
+
+def __getattr__(name: str) -> Any:
+    if name == "DYNAMIC_THRESHOLDS":
+        return _ensure_thresholds()
+    msg = f"module {__name__!r} has no attribute {name!r}"
+    raise AttributeError(msg)
 
 DEFAULT_WEIGHTS = {
     "ic": 0.25,
@@ -114,7 +83,7 @@ class FactorScorer:
         thresholds: dict[int, dict[str, float]] | None = None,
     ):
         self.weights = weights or DEFAULT_WEIGHTS.copy()
-        self.thresholds = thresholds or DYNAMIC_THRESHOLDS
+        self.thresholds = thresholds or _ensure_thresholds()
 
     def score(
         self,

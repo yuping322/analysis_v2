@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+# deprecated: use BacktestRunner from runner.py for new backtest code
 import re
 import threading
 from dataclasses import dataclass, field

@@ -539,7 +539,7 @@ class QualityGate:
 
         # 月度季节性
         monthly_means = (
-            factor_panel.groupby(factor_panel.index.month).mean().mean(axis=1)
+            factor_panel.groupby(pd.DatetimeIndex(factor_panel.index).month).mean().mean(axis=1)
         )
         return (
             monthly_means.std() / monthly_means.abs().mean()

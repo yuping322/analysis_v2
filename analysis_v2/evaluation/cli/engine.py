@@ -19,7 +19,7 @@ import pandas as pd
 from tqdm import tqdm
 
 from analysis_v2.evaluation import Evaluator
-from analysis_v2.evaluation.data import build_returns_panel
+from analysis_v2.evaluation.panel_utils import build_returns_panel
 
 from .config import EvaluationConfig
 from .loader import DataLoader

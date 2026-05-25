@@ -274,9 +274,8 @@ class EvaluationResult:
 
     def summary(self) -> pd.DataFrame:
         """一行摘要"""
-        data = {
+        data: dict[str, str | float] = {
             "factor_name": self.factor_name,
-            "factor_id": self.factor_id,
         }
         if self.quality_gate:
             ic = self.quality_gate.ic_analysis
@@ -288,11 +287,9 @@ class EvaluationResult:
                     "ic_mean": ic.ic_mean,
                     "ic_ir": ic.ic_ir,
                     "ic_positive_ratio": ic.ic_positive_ratio,
-                    "ic_half_life": ic.ic_half_life,
                     "spread_return": grp.spread_return,
                     "annualized_spread": grp.annualized_spread,
                     "monotonicity": grp.monotonicity,
-                    "max_drawdown": grp.max_drawdown,
                     "rolling_ic_mean": stb.rolling_ic_mean,
                     "turnover_ratio": stb.turnover_ratio,
                     "coverage_ratio": cap.coverage_ratio,

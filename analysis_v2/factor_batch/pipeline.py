@@ -35,6 +35,7 @@ from .data_normalize import (
 )
 from ._pipeline_helpers import filter_valid_symbols, get_write_lock
 from .types import BatchConfig, BatchResult
+from ..core.config import CACHE_DIR, FACTOR_CACHE_DIR, TEMP_AUDIT_DIR
 
 
 def _write_factor_result(
@@ -571,8 +572,13 @@ def _phase2_individual(
 
     total_groups = len(slow_items) + len(fast_items)
     total_factors = sum(len(v) for _, v in file_groups.items())
-    logger.info("Total: %d factors across %d file groups (%d slow + %d fast)",
-                total_factors, total_groups, len(slow_items), len(fast_items))
+    logger.info(
+        "Total: %d factors across %d file groups (%d slow + %d fast)",
+        total_factors,
+        total_groups,
+        len(slow_items),
+        len(fast_items),
+    )
 
     _overall_done = 0
     result_lock = threading.Lock()
@@ -581,39 +587,66 @@ def _phase2_individual(
         """运行一个文件组，返回 (fg_name, fg_ok, fg_fail, elapsed, fg_count)."""
         logger.info(
             "computing file group '%s' (%d factors, %d dates, %d workers)%s",
-            fg_name, len(fg_factors), len(dates), config.workers,
+            fg_name,
+            len(fg_factors),
+            len(dates),
+            config.workers,
             " [backfill]" if backfill else "",
         )
         fg_start = time.time()
         fg_ok, fg_fail = _phase2_multi_date(
-            config, fg_factors, fg_name, dates, result, output_dir,
-            processed_dates, backfill=backfill, _result_lock=result_lock,
+            config,
+            fg_factors,
+            fg_name,
+            dates,
+            result,
+            output_dir,
+            processed_dates,
+            backfill=backfill,
+            _result_lock=result_lock,
         )
         elapsed = time.time() - fg_start
         return fg_name, fg_ok, fg_fail, elapsed, len(fg_factors)
 
-    def _log_result(fg_name: str, fg_ok: int, fg_fail: int, elapsed: float, fg_count: int):
+    def _log_result(
+        fg_name: str,
+        fg_ok: int,
+        fg_fail: int,
+        elapsed: float,
+        fg_count: int,
+    ):
         nonlocal _overall_done
         _overall_done += fg_count
         pct = _overall_done * 100 // total_factors if total_factors else 0
         logger.info(
             "file group '%s' done: %d ok, %d fail, %.1fs"
             " — overall progress: %d/%d factors (%d%%)",
-            fg_name, fg_ok, fg_fail, elapsed,
-            _overall_done, total_factors, pct,
+            fg_name,
+            fg_ok,
+            fg_fail,
+            elapsed,
+            _overall_done,
+            total_factors,
+            pct,
         )
         with result_lock:
-            result.category_results.append({
-                "category": fg_name,
-                "dates": len(dates),
-                "ok": fg_ok,
-                "fail": fg_fail,
-                "elapsed": round(elapsed, 1),
-            })
+            result.category_results.append(
+                {
+                    "category": fg_name,
+                    "dates": len(dates),
+                    "ok": fg_ok,
+                    "fail": fg_fail,
+                    "elapsed": round(elapsed, 1),
+                }
+            )
 
     # 慢组串行（backfill 需要顺序写入 + 跨日期 ffill/bfill）
     for fg_name, fg_factors in slow_items:
-        name, ok_, fail_, elapsed, cnt = _run_one_group(fg_name, fg_factors, backfill=True)
+        name, ok_, fail_, elapsed, cnt = _run_one_group(
+            fg_name,
+            fg_factors,
+            backfill=True,
+        )
         _log_result(name, ok_, fail_, elapsed, cnt)
         gc.collect()
 
@@ -621,9 +654,13 @@ def _phase2_individual(
     if fast_items:
         max_workers = min(len(fast_items), max(1, (config.workers or 4)))
         from concurrent.futures import as_completed
+
         with ThreadPoolExecutor(max_workers=max_workers) as ex:
             fut_map = {
-                ex.submit(_run_one_group, fg_name, fg_factors, False): (fg_name, len(fg_factors))
+                ex.submit(_run_one_group, fg_name, fg_factors, False): (
+                    fg_name,
+                    len(fg_factors),
+                )
                 for fg_name, fg_factors in fast_items
             }
             for fut in as_completed(fut_map):
@@ -815,7 +852,12 @@ def _write_multi_date_slices(
         if not filtered_res:
             return date, "ok", None
 
-        needed = _filter_existing_factors(list(filtered_res.keys()), date, fg_name, output_dir)
+        needed = _filter_existing_factors(
+            list(filtered_res.keys()),
+            date,
+            fg_name,
+            output_dir,
+        )
         if not needed:
             return date, "ok", None
         filtered_res = {n: filtered_res[n] for n in needed}
@@ -1139,9 +1181,7 @@ def _phase4_normalize_write(
                     continue
 
                 parquet_file = str(path_or_category)
-                factor_cols = [
-                    c for c in df.columns if c not in ("date", "symbol")
-                ]
+                factor_cols = [c for c in df.columns if c not in ("date", "symbol")]
                 if not factor_cols:
                     continue
 
@@ -1347,9 +1387,8 @@ def _phase_cross_sectional(
                 logger.exception(
                     "[%s] CrossSectionalFactor %s failed", date, factor.name
                 )
-        s2cross_transform += time.time() - t
-
         gc.collect()
+        s2cross_transform += time.time() - t
 
         if not new_columns:
             continue
@@ -1378,10 +1417,10 @@ def _phase_cross_sectional(
                         merged = merged.drop(columns=[cs_col])
                 df_new = merged
         df_new.to_parquet(cross_path, index=False)
+        gc.collect()
         s2cross_write += time.time() - t
 
         transformed_count += len(new_columns)
-        gc.collect()
 
     result.phase_timings["stage2_cross_sectional/read"] = s2cross_read
     result.phase_timings["stage2_cross_sectional/merge"] = s2cross_merge
@@ -1411,7 +1450,6 @@ def _phase_cross_sectional_barra(
     """
     from ..factors import FactorRegistry
     from ..factors.base import CrossSectionalFactor
-    from ..data.abstract_data_source import DataSourceContext
 
     barra_factors = []
     for name in FactorRegistry.list_factors():
@@ -1431,7 +1469,6 @@ def _phase_cross_sectional_barra(
         ", ".join(f.name for f in barra_factors),
     )
 
-    data_source = DataSourceContext.get_data_source()
     min_stocks = 30
 
     for date in dates:
@@ -1503,7 +1540,8 @@ def _apply_postprocess(
     if not pp:
         return
 
-    factor_cols = lambda df: [c for c in df.columns if c not in ("date", "symbol")]
+    def factor_cols(df):
+        return [c for c in df.columns if c not in ("date", "symbol")]
 
     s2post_read = 0.0
     s2post_compute = 0.0
@@ -1777,8 +1815,6 @@ def _phase6_backfill(dates: list[str], output_dir: str) -> None:
 
     backfill_slow_factors(dates, output_dir)
 
-
-from ..core.config import CACHE_DIR, FACTOR_CACHE_DIR, TEMP_AUDIT_DIR
 
 # 实际数据是 Hive 分区格式：daily/stock_daily/date=YYYY-MM-DD/data.parquet
 _cfg.DEFAULT_DATA_DIR = str(CACHE_DIR / "market_data" / "daily" / "stock_daily")

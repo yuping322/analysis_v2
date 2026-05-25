@@ -16,30 +16,10 @@ if TYPE_CHECKING:
 
 import pandas as pd
 
-from analysis_v2.evaluation.data import align_panels as _data_align
+from analysis_v2.evaluation.panel_utils import align_panels as _data_align
+from analysis_v2.evaluation._constants import META_COLUMNS, CSV_NON_FACTOR_COLUMNS  # noqa: F401
 
 logger = logging.getLogger(__name__)
-
-META_COLUMNS = frozenset({"date", "symbol"})
-
-CSV_NON_FACTOR_COLUMNS = frozenset(
-    {
-        "instrument",
-        "trade_date",
-        "close",
-        "open",
-        "high",
-        "low",
-        "volume",
-        "amount",
-        "is_suspended",
-        "is_st",
-        "risk_flag",
-        "is_limit",
-        "future_return_1d",
-        "price_no_fq",
-    }
-)
 
 
 class DataLoader:

@@ -39,6 +39,7 @@ from analysis_v2.backtesting.execution import (
     check_volume_feasibility,
     identify_stock_type,
 )
+from analysis_v2.backtesting.runner import BacktestRunner
 from analysis_v2.backtesting.framework import BacktestFramework
 from analysis_v2.backtesting.market_impact import (
     estimate_market_impact,
@@ -46,8 +47,6 @@ from analysis_v2.backtesting.market_impact import (
 )
 from analysis_v2.backtesting.metrics import (
     BacktestMetrics,
-    PeriodBreakdown,
-    RollingMetrics,
     calculate_metrics,
     calculate_period_breakdown,
     calculate_rolling_metrics,
@@ -76,7 +75,6 @@ from analysis_v2.backtesting.rebalancing import (
     threshold_rebalance,
 )
 from analysis_v2.backtesting.risk_benchmark import (
-    BenchmarkComparison,
     calculate_alpha_beta,
     calculate_benchmark_comparison,
     calculate_capture_ratios,
@@ -110,6 +108,25 @@ from analysis_v2.backtesting.risk_volatility import (
     compute_volatility_from_prices,
     compute_volatility_summary,
 )
+
+# Runner types (unified backtest result types for BacktestRunner)
+from analysis_v2.backtesting.types import (
+    BacktestConfig,
+    BenchmarkComparison,
+    PeriodBreakdown,
+    RollingMetrics,
+    TradeAnalysis,
+    UnifiedBacktestResult,
+)
+
+# Strategy parameter search
+from analysis_v2.backtesting.search_strategy import (
+    SearchConfig,
+    SearchResult,
+    enumerate_templates,
+    forward_selection,
+    random_search,
+)
 from analysis_v2.backtesting.signal_loader import (
     SignalLoader,
     SignalLoaderWithFilter,
@@ -140,26 +157,7 @@ from analysis_v2.backtesting.statistical_tests import (
     calculate_significance,
     sensitivity_analysis,
 )
-from analysis_v2.backtesting.structure_evolution import (
-    StructureEvolution,
-    calculate_hhi_time_series,
-    calculate_structure_evolution,
-)
-from analysis_v2.backtesting.trade_analyzer import (
-    RoundTrip,
-    TradeAnalysisResult,
-    analyze_trades,
-    rebuild_round_trips,
-)
 
-# Strategy parameter search
-from analysis_v2.backtesting.search_strategy import (
-    SearchConfig,
-    SearchResult,
-    enumerate_templates,
-    forward_selection,
-    random_search,
-)
 # Strategy templates and registry
 from analysis_v2.backtesting.strategies import (
     BaseStrategy,
@@ -178,6 +176,18 @@ from analysis_v2.backtesting.strategies import (
     profile_to_strategy,
     strategy_registry,
 )
+from analysis_v2.backtesting.structure_evolution import (
+    StructureEvolution,
+    calculate_hhi_time_series,
+    calculate_structure_evolution,
+)
+from analysis_v2.backtesting.trade_analyzer import (
+    RoundTrip,
+    TradeAnalysisResult,
+    analyze_trades,
+    rebuild_round_trips,
+)
+
 # New exports from refactored modules
 from analysis_v2.backtesting.types import (
     HoldingEntry,
@@ -209,171 +219,176 @@ from analysis_v2.core.types import (
 )
 
 __all__ = [
-    # Backtesting engine
-    "single_factor_backtest",
-    "multi_factor_backtest",
-    "BacktestResult",
-    # Metrics
-    "calculate_metrics",
-    "BacktestMetrics",
-    "PeriodBreakdown",
-    "RollingMetrics",
-    "calculate_period_breakdown",
-    "calculate_rolling_metrics",
-    # Comparison
-    "compare_strategies",
-    "strategies_to_dataframe",
-    "run_batch_backtest",
-    "BatchResult",
-    # Trade analysis
-    "RoundTrip",
-    "TradeAnalysisResult",
-    "rebuild_round_trips",
-    "analyze_trades",
-    # Statistical tests
-    "SignificanceResult",
-    "bootstrap_sharpe_ci",
-    "bootstrap_annual_return_ci",
-    "calculate_significance",
-    "sensitivity_analysis",
-    # Validation
-    "BacktestValidator",
-    "ValidationError",
-    # Position
-    "PositionAnalysisResult",
-    "analyze_positions_from_trades",
-    "compute_holdings_snapshot",
-    # Portfolio analysis
-    "calculate_industry_exposure",
-    "calculate_factor_exposure",
-    "optimize_weights",
-    "calculate_concentration",
-    "calculate_shannon_entropy",
-    "calculate_gini_coefficient",
-    "calculate_industry_rotation",
-    "calculate_diversification_metrics",
-    "StructureEvolution",
-    "calculate_hhi_time_series",
-    "calculate_structure_evolution",
-    "OptimizationConstraints",
-    "OptimizationResult",
-    "mean_variance_optimization",
-    "risk_parity_optimization",
-    "black_litterman_optimization",
-    "compute_efficient_frontier",
-    "ledoit_wolf_shrinkage",
-    # Attribution
-    "BrinsonAttribution",
-    "FactorAttribution",
-    "brinson_attribution",
-    "factor_attribution",
-    "compute_sector_weights_from_holdings",
-    # Execution
-    "ExecutionConfig",
-    "check_price_limit",
-    "check_volume_feasibility",
-    "identify_stock_type",
-    # Market impact
-    "estimate_market_impact",
-    "estimate_market_impact_series",
-    # Walk-forward
-    "WalkForwardConfig",
-    "WalkForwardResult",
-    "walk_forward_backtest",
-    "walk_forward_validation_report",
-    "PurgedWalkForwardConfig",
-    "PurgedWalkForwardResult",
-    "purged_walk_forward_backtest",
-    "purged_walk_forward_validation_report",
-    # Shared types
-    "FactorQualitySummary",
-    "SharedAnalysisConfig",
-    "RebalancingConfig",
-    "RebalancingTrade",
-    "RebalancingResult",
-    "calculate_rebalancing_trades",
-    "apply_rebalancing_schedule",
-    "threshold_rebalance",
-    "RiskDecomposition",
-    "StressTestResult",
-    "decompose_risk",
-    "factor_risk_decomposition",
-    "run_stress_test",
-    "monte_carlo_var",
-    "equal_weights",
-    "normalize_weight_scores",
-    "inverse_volatility_weights",
-    "inverse_covariance_weights",
-    # Risk management
-    "compute_volatility_summary",
-    "compute_volatility_adjusted_position",
-    "calculate_tail_ratio",
-    "calculate_downside_deviation",
-    "compute_drawdown",
-    "compute_max_drawdown",
-    "compute_recovery_time",
-    "compute_absolute_drawdown",
-    "compute_max_absolute_drawdown",
-    "calculate_ulcer_index",
-    "calculate_ulcer_index_series",
-    "kelly_criterion",
-    "risk_parity_position",
-    "BenchmarkComparison",
-    "calculate_benchmark_comparison",
-    "calculate_alpha_beta",
-    "calculate_information_ratio",
-    "calculate_capture_ratios",
-    "calculate_rolling_beta",
-    # New types
-    "TradeRecord",
-    "HoldingEntry",
-    "HoldingSnapshot",
-    "QuantileSignalGenerator",
-    "prepare_close",
-    "prepare_factor_wide",
-    "extract_close_from_ohlcv",
-    "align_data",
-    # Sparse signal backtesting
-    "SparseSignalGenerator",
-    "run_sparse_backtest",
-    "csv_signal_backtest",
-    "DirectSignalGenerator",
-    "read_strategy_csvs",
-    "convert_stock_code",
-    "daily_hold_backtest",
-    "EqualWeightAllocator",
-    "HoldingRecord",
-    "PortfolioState",
-    "analyze_signal_frequency",
-    "compare_signal_days_ic",
-    "decompose_signal_timing",
-    "analyze_sparse_backtest",
-    "SparseBacktestAnalysis",
-    # Signal loading
-    "SignalLoader",
-    "SignalLoaderWithFilter",
+    # Runner types
+    "BacktestConfig",
+    "BacktestRunner",
     # High-level framework
     "BacktestFramework",
-    # Strategy parameter search
-    "SearchConfig",
-    "SearchResult",
-    "enumerate_templates",
-    "forward_selection",
-    "random_search",
+    "BacktestMetrics",
+    "BacktestResult",
+    # Validation
+    "BacktestValidator",
     # Strategy templates and registry
     "BaseStrategy",
+    "BatchResult",
+    "BenchmarkComparison",
+    # Attribution
+    "BrinsonAttribution",
+    "DirectSignalGenerator",
+    "EqualWeightAllocator",
     "EqualWeightStrategy",
+    # Execution
+    "ExecutionConfig",
+    "FactorAttribution",
     "FactorProfile",
+    # Shared types
+    "FactorQualitySummary",
+    "HoldingEntry",
+    "HoldingRecord",
+    "HoldingSnapshot",
     "MarketCapWeightStrategy",
     "MeanReversionStrategy",
     "MomentumStrategy",
     "MultiFactorLayeredStrategy",
+    "OptimizationConstraints",
+    "OptimizationResult",
+    "PeriodBreakdown",
+    "PortfolioState",
+    # Position
+    "PositionAnalysisResult",
     "ProfileManager",
+    "PurgedWalkForwardConfig",
+    "PurgedWalkForwardResult",
+    "QuantileSignalGenerator",
+    "RebalancingConfig",
+    "RebalancingResult",
+    "RebalancingTrade",
     "RegimeAwareStrategy",
+    "RiskDecomposition",
+    "RollingMetrics",
+    # Trade analysis
+    "RoundTrip",
+    # Strategy parameter search
+    "SearchConfig",
+    "SearchResult",
+    "SharedAnalysisConfig",
+    # Signal loading
+    "SignalLoader",
+    "SignalLoaderWithFilter",
     "SignalTimingStrategy",
+    # Statistical tests
+    "SignificanceResult",
+    "SparseBacktestAnalysis",
+    # Sparse signal backtesting
+    "SparseSignalGenerator",
     "StrategyMetadata",
     "StrategyRegistry",
+    "StressTestResult",
+    "StructureEvolution",
     "TopKRankStrategy",
+    "TradeAnalysis",
+    "TradeAnalysisResult",
+    # New types
+    "TradeRecord",
+    "UnifiedBacktestResult",
+    "ValidationError",
+    # Walk-forward
+    "WalkForwardConfig",
+    "WalkForwardResult",
+    "align_data",
+    "analyze_positions_from_trades",
+    "analyze_signal_frequency",
+    "analyze_sparse_backtest",
+    "analyze_trades",
+    "apply_rebalancing_schedule",
+    "black_litterman_optimization",
+    "bootstrap_annual_return_ci",
+    "bootstrap_sharpe_ci",
+    "brinson_attribution",
+    "calculate_alpha_beta",
+    "calculate_benchmark_comparison",
+    "calculate_capture_ratios",
+    "calculate_concentration",
+    "calculate_diversification_metrics",
+    "calculate_downside_deviation",
+    "calculate_factor_exposure",
+    "calculate_gini_coefficient",
+    "calculate_hhi_time_series",
+    # Portfolio analysis
+    "calculate_industry_exposure",
+    "calculate_industry_rotation",
+    "calculate_information_ratio",
+    # Metrics
+    "calculate_metrics",
+    "calculate_period_breakdown",
+    "calculate_rebalancing_trades",
+    "calculate_rolling_beta",
+    "calculate_rolling_metrics",
+    "calculate_shannon_entropy",
+    "calculate_significance",
+    "calculate_structure_evolution",
+    "calculate_tail_ratio",
+    "calculate_ulcer_index",
+    "calculate_ulcer_index_series",
+    "check_price_limit",
+    "check_volume_feasibility",
+    "compare_signal_days_ic",
+    # Comparison
+    "compare_strategies",
+    "compute_absolute_drawdown",
+    "compute_drawdown",
+    "compute_efficient_frontier",
+    "compute_holdings_snapshot",
+    "compute_max_absolute_drawdown",
+    "compute_max_drawdown",
+    "compute_recovery_time",
+    "compute_sector_weights_from_holdings",
+    "compute_volatility_adjusted_position",
+    # Risk management
+    "compute_volatility_summary",
+    "convert_stock_code",
+    "csv_signal_backtest",
+    "daily_hold_backtest",
+    "decompose_risk",
+    "decompose_signal_timing",
+    "enumerate_templates",
+    "equal_weights",
+    # Market impact
+    "estimate_market_impact",
+    "estimate_market_impact_series",
+    "extract_close_from_ohlcv",
+    "factor_attribution",
+    "factor_risk_decomposition",
+    "forward_selection",
+    "identify_stock_type",
+    "inverse_covariance_weights",
+    "inverse_volatility_weights",
+    "kelly_criterion",
+    "ledoit_wolf_shrinkage",
+    "mean_variance_optimization",
+    "monte_carlo_var",
+    "multi_factor_backtest",
+    "normalize_weight_scores",
+    "optimize_weights",
+    "prepare_close",
+    "prepare_factor_wide",
     "profile_to_strategy",
+    "purged_walk_forward_backtest",
+    "purged_walk_forward_validation_report",
+    "random_search",
+    "read_strategy_csvs",
+    "rebuild_round_trips",
+    "risk_parity_optimization",
+    "risk_parity_position",
+    "run_batch_backtest",
+    "run_sparse_backtest",
+    "run_stress_test",
+    "sensitivity_analysis",
+    # Backtesting engine
+    "single_factor_backtest",
+    "strategies_to_dataframe",
     "strategy_registry",
+    "threshold_rebalance",
+    "walk_forward_backtest",
+    "walk_forward_validation_report",
 ]
