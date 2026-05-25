@@ -223,7 +223,7 @@ class FactorReport:
 
     def _build_returns_panel(self) -> pd.DataFrame:
         """从 price_data 构建收益面板。"""
-        return self.price_data.pct_change(fill_method=None).fillna(0)
+        return self.price_data.pct_change(fill_method=None)
 
     def _build_ohlcv(self) -> pd.DataFrame:
         """从 price_data 构建数据（单列 close）。"""

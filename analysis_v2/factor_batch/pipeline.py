@@ -850,9 +850,7 @@ def _write_multi_date_slices(
 
     for i, d in enumerate(dates):
         try:
-            row_data: dict[str, np.ndarray] = {}
-            syms: np.ndarray | None = None
-            valid_idx: np.ndarray | None = None
+            row_data: dict[str, tuple[np.ndarray, np.ndarray]] = {}
 
             for factor_name, panel in all_res.items():
                 if panel is None or panel.empty:
@@ -875,14 +873,10 @@ def _write_multi_date_slices(
                 vals = row.values.flatten()
                 cols = row.columns.values
 
-                if syms is None:
-                    valid_idx = np.array([c in symbol_set for c in cols])
-                    syms = cols[valid_idx]
-                if valid_idx is not None and len(valid_idx) == len(vals):
-                    vals = vals[valid_idx]
-                row_data[factor_name] = vals
+                valid = np.array([c in symbol_set for c in cols])
+                row_data[factor_name] = (vals[valid], cols[valid])
 
-            if not row_data or syms is None:
+            if not row_data:
                 ok += 1
                 processed_dates.add(d)
                 continue
@@ -895,9 +889,22 @@ def _write_multi_date_slices(
                 processed_dates.add(d)
                 continue
 
-            data: dict[str, object] = {"date": d, "symbol": syms}
+            # Intersect symbol sets across all needed factors
+            sym_sets = [set(row_data[fn][1]) for fn in needed if fn in row_data]
+            common_set = set.intersection(*sym_sets) if sym_sets else set()
+            if not common_set:
+                ok += 1
+                processed_dates.add(d)
+                continue
+            common_syms = np.array(sorted(common_set))
+
+            data: dict[str, object] = {"date": d, "symbol": common_syms}
             for fn in needed:
-                data[fn] = row_data[fn]
+                vals, syms = row_data[fn]
+                sym_to_val = dict(zip(syms, vals))
+                data[fn] = np.array(
+                    [sym_to_val.get(s, np.nan) for s in common_syms]
+                )
             df = pd.DataFrame(data)
 
             _write_factors_merge(df, d, fg_name, result, output_dir)
@@ -943,9 +950,7 @@ def _merge_results(
     """
     symbol_set = set(symbols)
     date_str = str(date)
-    factor_vals: dict[str, np.ndarray] = {}
-    syms: np.ndarray | None = None
-    valid_idx: np.ndarray | None = None
+    row_data: dict[str, tuple[np.ndarray, np.ndarray]] = {}
 
     for factor_name, panel in results.items():
         if panel is None or panel.empty:
@@ -964,19 +969,20 @@ def _merge_results(
         vals = row.values.flatten()
         cols = row.columns.values
 
-        if syms is None:
-            valid_idx = np.array([c in symbol_set for c in cols])
-            syms = cols[valid_idx]
+        valid = np.array([c in symbol_set for c in cols])
+        row_data[factor_name] = (vals[valid], cols[valid])
 
-        if valid_idx is not None and len(valid_idx) == len(vals):
-            vals = vals[valid_idx]
-        factor_vals[factor_name] = vals
-
-    if not factor_vals or syms is None:
+    if not row_data:
         return pd.DataFrame({"date": [date_str] * len(symbols), "symbol": symbols})
 
-    data: dict[str, object] = {"date": date_str, "symbol": syms}
-    data.update(factor_vals)
+    sym_sets = [set(syms) for _, syms in row_data.values()]
+    common_set = set.intersection(*sym_sets) if sym_sets else set()
+    common_syms = np.array(sorted(common_set))
+
+    data: dict[str, object] = {"date": date_str, "symbol": common_syms}
+    for fn, (vals, syms) in row_data.items():
+        sym_to_val = dict(zip(syms, vals))
+        data[fn] = np.array([sym_to_val.get(s, np.nan) for s in common_syms])
     return pd.DataFrame(data)
 
 
@@ -992,9 +998,7 @@ def _extract_date_from_panels(
     """
     symbol_set = set(symbols)
     date_str = str(date_str)
-    factor_vals: dict[str, np.ndarray] = {}
-    syms: np.ndarray | None = None
-    valid_idx: np.ndarray | None = None
+    row_data: dict[str, tuple[np.ndarray, np.ndarray]] = {}
 
     for factor_name, panel in results.items():
         if panel is None or panel.empty:
@@ -1021,19 +1025,20 @@ def _extract_date_from_panels(
         vals = row.values.flatten()
         cols = row.columns.values
 
-        if syms is None:
-            valid_idx = np.array([c in symbol_set for c in cols])
-            syms = cols[valid_idx]
+        valid = np.array([c in symbol_set for c in cols])
+        row_data[factor_name] = (vals[valid], cols[valid])
 
-        if valid_idx is not None and len(valid_idx) == len(vals):
-            vals = vals[valid_idx]
-        factor_vals[factor_name] = vals
-
-    if not factor_vals or syms is None:
+    if not row_data:
         return pd.DataFrame({"date": [date_str] * len(symbols), "symbol": symbols})
 
-    data: dict[str, object] = {"date": date_str, "symbol": syms}
-    data.update(factor_vals)
+    sym_sets = [set(syms) for _, syms in row_data.values()]
+    common_set = set.intersection(*sym_sets) if sym_sets else set()
+    common_syms = np.array(sorted(common_set))
+
+    data: dict[str, object] = {"date": date_str, "symbol": common_syms}
+    for fn, (vals, syms) in row_data.items():
+        sym_to_val = dict(zip(syms, vals))
+        data[fn] = np.array([sym_to_val.get(s, np.nan) for s in common_syms])
     return pd.DataFrame(data)
 
 

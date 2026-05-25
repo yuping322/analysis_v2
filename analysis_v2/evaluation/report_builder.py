@@ -18,7 +18,7 @@ from analysis_v2.visualization.plotly_charts import (
     plot_equity_drawdown,
     plot_ic_decay,
     plot_ic_distribution,
-    plot_ic_monthly_heatmap,
+    plot_ic_heatmap,
     plot_ic_timeseries,
     plot_monthly_returns_heatmap,
     plot_quantile_returns_bar,
@@ -161,6 +161,10 @@ def _figure_to_html(fig: go.Figure) -> str:
     return fig.to_html(full_html=False, include_plotlyjs=False)
 
 
+def _empty_chart(msg: str = "Insufficient data") -> str:
+    return f'<div class="chart-box" style="text-align:center;padding:40px;color:#999;font-size:14px;">{msg}</div>'
+
+
 # ── Section builders ──────────────────────────────────────────────
 
 
@@ -223,14 +227,39 @@ def _build_ic_section(result: FactorReportResult) -> str:
     metrics = _build_metrics_table(rows)
 
     charts = ""
-    if ic.rolling_ic is not None and not ic.rolling_ic.empty:
+    has_any = False
+    if (
+        ic.rolling_ic is not None
+        and not ic.rolling_ic.empty
+        and ic.rolling_ic.dropna().nunique() > 1
+    ):
         charts += f'<div class="chart-box">{_figure_to_html(plot_ic_timeseries(ic.rolling_ic.to_frame(name="IC")))}</div>'
-    if ic.rolling_ic is not None and not ic.rolling_ic.empty:
+        has_any = True
+    if (
+        ic.rolling_ic is not None
+        and not ic.rolling_ic.empty
+        and ic.rolling_ic.dropna().nunique() > 1
+    ):
         charts += f'<div class="chart-box">{_figure_to_html(plot_ic_distribution(ic.rolling_ic))}</div>'
+        has_any = True
     if ic.ic_by_period:
         charts += f'<div class="chart-box">{_figure_to_html(plot_ic_decay(ic.ic_by_period))}</div>'
+        has_any = True
     if ic.rolling_ic is not None and len(ic.rolling_ic.dropna()) > 40:
-        charts += f'<div class="chart-box">{_figure_to_html(plot_ic_monthly_heatmap(ic.rolling_ic))}</div>'
+        df = pd.DataFrame({"ic": ic.rolling_ic.dropna()})
+        df["year"] = df.index.year
+        df["month"] = df.index.month
+        piv = df.pivot_table(values="ic", index="year", columns="month", aggfunc="mean")
+        if not piv.empty:
+            charts += (
+                f'<div class="chart-box">{_figure_to_html(plot_ic_heatmap(piv))}</div>'
+            )
+            has_any = True
+        has_any = True
+    if not has_any:
+        charts = _empty_chart(
+            "IC data is constant or insufficient — no charts to display"
+        )
 
     return f"""<div class="section">
     <div class="section-title">§1 IC Analysis</div>

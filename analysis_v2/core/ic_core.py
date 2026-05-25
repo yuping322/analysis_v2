@@ -33,7 +33,7 @@ def cross_sectional_ic(
     factor_panel: pd.DataFrame,
     returns_panel: pd.DataFrame,
     method: str = "rank",
-    min_stocks: int = 10,
+    min_stocks: int = 5,
 ) -> pd.Series:
     """计算截面IC序列，返回每个日期的IC值（缺失日期为NaN）"""
     factor_panel.index, returns_panel.index = align_datetime_index(
@@ -59,6 +59,9 @@ def cross_sectional_ic(
         fv = fv[common_idx]
         rv = rv[common_idx]
         if len(fv) > min_stocks:
+            if np.std(fv.to_numpy()) < 1e-15 or np.std(rv.to_numpy()) < 1e-15:
+                ic_values.append(np.nan)
+                continue
             try:
                 with warnings.catch_warnings():
                     warnings.filterwarnings(
