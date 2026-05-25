@@ -63,7 +63,7 @@ DAILY_PLAN = DownloadPlan(
         ),
         # Stage 2: 指数数据
         DownloadStage(
-            tables=["index_daily", "index_spot"],
+            tables=["index_daily", "index_spot", "index_valuation"],
             symbols="indices",
             start_date="2020-01-01",
             workers=2,
@@ -105,9 +105,9 @@ BULK_PLAN = DownloadPlan(
     name="bulk",
     description="批量数据：财务报告、估值、宏观数据、股东结构等",
     stages=[
-        # Stage 1: 财务数据
+        # Stage 1: 财务数据 + 行业分类
         DownloadStage(
-            tables=["financial", "dividend", "valuation"],
+            tables=["financial", "dividend", "valuation", "industry"],
             symbols="all",
             start_date="2018-01-01",
             workers=2,

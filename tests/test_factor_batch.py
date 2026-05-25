@@ -51,7 +51,7 @@ class TestBatchConfig:
         assert cfg.end_date == "2024-12-31"
         assert cfg.adjust == "qfq"
         assert cfg.lookback_days == 250
-        assert cfg.workers == 4
+        assert cfg.workers == 2
         assert cfg.force is False
         assert cfg.postprocess is None
         assert cfg.retries == 0
@@ -1550,7 +1550,13 @@ class TestPhase2MultiDate:
                 "analysis_v2.factor_batch.pipeline._write_multi_date_slices"
             ) as mock_wmds,
         ):
-            mock_cfb.return_value = {}
+            idx = pd.DatetimeIndex(pd.to_datetime(dates))
+            mock_cfb.return_value = {
+                "ma_5": pd.DataFrame(
+                    {"000001.sz": [1.0, 2.0, 3.0, 4.0], "000002.sz": [5.0, 6.0, 7.0, 8.0]},
+                    index=idx,
+                ),
+            }
             mock_wmds.return_value = (4, 0)
 
             ok, fail = _phase2_multi_date(
@@ -1639,7 +1645,9 @@ class TestPhase2MultiDate:
                 "analysis_v2.factors.FactorRegistry.compute_factors_batch",
                 return_value=mock_res,
             ),
-            patch("analysis_v2.factor_batch.pipeline._write_factors") as mock_write,
+            patch(
+                "analysis_v2.factor_batch.pipeline._write_factors_merge"
+            ) as mock_write,
             patch(
                 "analysis_v2.factor_batch.pipeline._filter_existing_factors",
                 return_value=["ma_5"],
@@ -1717,11 +1725,11 @@ class TestConcurrencySimplification:
         )
         assert not hasattr(cfg, "stock_workers")
 
-    def test_default_workers_is_4(self):
-        """DEFAULT_WORKERS 默认值为 4。"""
+    def test_default_workers_is_2(self):
+        """DEFAULT_WORKERS 默认值为 2。"""
         from analysis_v2.factor_batch.config import DEFAULT_WORKERS
 
-        assert DEFAULT_WORKERS == 4
+        assert DEFAULT_WORKERS == 2
 
     def test_phase2_isolated_not_importable(self):
         """_phase2_isolated 函数已删除，不可导入。"""

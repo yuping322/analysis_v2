@@ -642,20 +642,17 @@ class StorageDataSource(AbstractDataSource):
         df = self._manager.read("industry")
         if df.empty:
             return df
-        col = {
-            "sw_l1": "industry_l1",
-            "sw_l2": "industry_l2",
-            "sw_l3": "industry_l3",
-        }.get(level, "industry_l1")
         # Collect all symbol variants
         all_variants = []
         for sym in symbols:
             all_variants.extend(_symbol_variants(sym))
-        return (
-            df[df["symbol"].isin(all_variants)][["symbol", col]]
-            .copy()
-            .rename(columns={col: "industry"})
-        )
+        matched = df[df["symbol"].isin(all_variants)].copy()
+        if matched.empty:
+            return matched
+        # Return all industry columns for the requested level plus metadata
+        cols = ["symbol", "industry_l1", "industry_l2", "industry_l3", "source"]
+        available = [c for c in cols if c in matched.columns]
+        return matched[available]
 
     def get_bond_yield(
         self, start_date: str | None = None, end_date: str | None = None

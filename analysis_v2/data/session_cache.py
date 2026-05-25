@@ -1062,16 +1062,27 @@ class SessionDataSource:
         if not need_reload:
             return
 
-        # Pop all variant keys for all insufficient symbols
-        for sym_str in need_reload:
-            self._pop_daily_variants(sym_str)
+        with self._batch_lock:
+            still_need = []
+            for sym_str in need_reload:
+                cached = self._find_daily_in_cache(sym_str, adj_key)
+                if cached is not None and not cached.empty:
+                    df = cached[cached.index <= effective_end]
+                    if len(df) >= count:
+                        continue
+                still_need.append(sym_str)
 
-        # Trigger one batch reload — _reload_daily_for_symbol loads ALL uncached
-        self._reload_daily_for_symbol(
-            need_reload[0],
-            lookback_months=60,
-            end_date=end_date,
-        )
+            if not still_need:
+                return
+
+            for sym_str in still_need:
+                self._pop_daily_variants(sym_str)
+
+            self._reload_daily_for_symbol(
+                still_need[0],
+                lookback_months=60,
+                end_date=end_date,
+            )
 
     def _reload_valuation_for_symbol(self, symbol):
         """Lazy-load stock_valuation via DuckDB, populate _valuation.

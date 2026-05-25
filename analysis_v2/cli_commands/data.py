@@ -263,7 +263,7 @@ def _cmd_fetch_auto(args: argparse.Namespace) -> int:
             start_date=start_date,
             end_date=end_date,
             tables=[table_name],
-            force=False,
+            force=True,
         )
 
         return 0 if success else 1

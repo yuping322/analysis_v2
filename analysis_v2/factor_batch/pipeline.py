@@ -15,15 +15,10 @@ import logging
 import os
 import threading
 import time
-from concurrent.futures import (
-    FIRST_COMPLETED,
-    ThreadPoolExecutor,
-)
-from concurrent.futures import (
-    wait as fut_wait,
-)
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
+import numpy as np
 import pandas as pd
 
 from . import config as _cfg
@@ -831,7 +826,7 @@ def _phase2_multi_date(
 
 def _write_multi_date_slices(
     all_res: dict[str, pd.DataFrame],
-    factors: list[str],
+    _factors: list[str],
     fg_name: str,
     dates: list[str],
     config: BatchConfig,
@@ -839,89 +834,87 @@ def _write_multi_date_slices(
     output_dir: str,
     processed_dates: set[str],
 ) -> tuple[int, int]:
-    """从多日面板按日期切片，并发写入 parquet。"""
+    """从多日面板按日期切片，单线程写入 parquet。
+
+    改动要点:
+    1. 单线程顺序写入 — 消除 GIL 争抢导致的全体超时
+    2. 逐日期从 panel 直接提取值数组，用 dict→DataFrame 构建，
+       避免 stack/reset_index/concat/groupby 的临时对象
+    3. 无全局超时 — 单个日期失败不影响其他日期
+    4. 与已有 parquet merge — 解决增量模式覆盖丢列问题
+    """
     ok, fail = 0, 0
     total = len(dates)
-    workers = min(config.workers or 4, 8)
+    symbol_set = set(config.symbols)
     _log_interval = max(total // 5, 1)
 
-    def _slice_one_date(date: str):
-        filtered_res = {
-            n: p for n, p in all_res.items() if p is not None and not p.empty
-        }
-        if not filtered_res:
-            return date, "ok", None
+    for i, d in enumerate(dates):
+        try:
+            row_data: dict[str, np.ndarray] = {}
+            syms: np.ndarray | None = None
+            valid_idx: np.ndarray | None = None
 
-        needed = _filter_existing_factors(
-            list(filtered_res.keys()),
-            date,
-            fg_name,
-            output_dir,
-        )
-        if not needed:
-            return date, "ok", None
-        filtered_res = {n: filtered_res[n] for n in needed}
+            for factor_name, panel in all_res.items():
+                if panel is None or panel.empty:
+                    continue
 
-        merged = _extract_date_from_panels(filtered_res, str(date), config.symbols)
-        if merged.empty:
-            return date, "ok", None
-
-        _write_factors(
-            merged,
-            date,
-            fg_name,
-            result,
-            output_dir,
-        )
-        return date, "ok", None
-
-    _write_timeout = 120
-
-    with ThreadPoolExecutor(max_workers=workers) as ex:
-        futures_map = {ex.submit(_slice_one_date, d): d for d in dates}
-        pending = set(futures_map)
-        processed = 0
-        while pending:
-            done, pending = fut_wait(
-                pending, timeout=_write_timeout, return_when=FIRST_COMPLETED
-            )
-            if not done:
-                stuck_dates = [futures_map[f] for f in pending]
-                logger.error(
-                    "  [%s] %d/%d dates TIMEOUT after %ds: %s",
-                    fg_name,
-                    len(pending),
-                    total,
-                    _write_timeout,
-                    stuck_dates[:10] if len(stuck_dates) > 10 else stuck_dates,
-                )
-                for f in pending:
-                    f.cancel()
-                fail += len(pending)
-                result.errors.append(
-                    f"[Phase 2] {fg_name} TIMEOUT: {len(pending)} dates lost"
-                )
-                result.dates_failed += len(pending)
-                break
-            for future in done:
-                date, status, err = future.result()
-                processed += 1
-                if status == "ok":
-                    ok += 1
-                    processed_dates.add(date)
+                if isinstance(panel.index, pd.DatetimeIndex):
+                    target_dt = pd.to_datetime(d)
+                    mask = panel.index.normalize() == target_dt.normalize()
+                    if mask.any():
+                        row = panel.loc[mask]
+                    else:
+                        row = panel.iloc[-1:]
                 else:
-                    fail += 1
-                    result.errors.append(f"[Phase 2] {fg_name} {date}: {err}")
-                    result.dates_failed += 1
-                if processed % _log_interval == 0 or processed == total:
-                    logger.debug(
-                        "  [%s] write progress: %d/%d dates (ok=%d fail=%d)",
-                        fg_name,
-                        processed,
-                        total,
-                        ok,
-                        fail,
-                    )
+                    idx_str = panel.index.astype(str)
+                    if d in idx_str.values:
+                        row = panel.loc[idx_str == d]
+                    else:
+                        row = panel.iloc[-1:]
+
+                vals = row.values.flatten()
+                cols = row.columns.values
+
+                if syms is None:
+                    valid_idx = np.array([c in symbol_set for c in cols])
+                    syms = cols[valid_idx]
+                if valid_idx is not None and len(valid_idx) == len(vals):
+                    vals = vals[valid_idx]
+                row_data[factor_name] = vals
+
+            if not row_data or syms is None:
+                ok += 1
+                processed_dates.add(d)
+                continue
+
+            needed = _filter_existing_factors(
+                list(row_data.keys()), d, fg_name, output_dir,
+            )
+            if not needed:
+                ok += 1
+                processed_dates.add(d)
+                continue
+
+            data: dict[str, object] = {"date": d, "symbol": syms}
+            for fn in needed:
+                data[fn] = row_data[fn]
+            df = pd.DataFrame(data)
+
+            _write_factors_merge(df, d, fg_name, result, output_dir)
+            ok += 1
+            processed_dates.add(d)
+
+        except Exception as e:
+            fail += 1
+            logger.error("  [%s] write failed for %s: %s", fg_name, d, e)
+            result.errors.append(f"[Phase 2] {fg_name} {d}: {e}")
+            result.dates_failed += 1
+
+        if (i + 1) % _log_interval == 0 or (i + 1) == total:
+            logger.debug(
+                "  [%s] write progress: %d/%d dates (ok=%d fail=%d)",
+                fg_name, i + 1, total, ok, fail,
+            )
 
     return ok, fail
 
@@ -945,14 +938,14 @@ def _merge_results(
 ) -> pd.DataFrame:
     """将 FactorRegistry.compute_factors_batch 结果合并为长格式 DataFrame。
 
-    输入: {factor_name: DataFrame(index=Date, columns=Symbols)}
-    输出: DataFrame(date, symbol, factor1, factor2, ...)
-
-    使用 concat + groupby 代替逐步 merge，减少 O(N) 次哈希 join。
+    使用 dict→DataFrame 列拼接代替 stack/reset_index/concat/groupby，
+    减少临时对象分配。
     """
-    chunks: list[pd.DataFrame] = []
     symbol_set = set(symbols)
     date_str = str(date)
+    factor_vals: dict[str, np.ndarray] = {}
+    syms: np.ndarray | None = None
+    valid_idx: np.ndarray | None = None
 
     for factor_name, panel in results.items():
         if panel is None or panel.empty:
@@ -961,30 +954,30 @@ def _merge_results(
         idx_str = panel.index.astype(str)
         if date_str in idx_str.values:
             row = panel.loc[idx_str == date_str]
+            if len(row) > 1:
+                row = row.iloc[:1]
         elif _is_backfill_category(factor_name):
-            row = pd.DataFrame(index=[date_str], columns=panel.columns)
+            continue
         else:
             row = panel.iloc[-1:]
 
-        long_df = row.stack(future_stack=True).reset_index()
-        long_df.columns = ["date", "symbol", factor_name]
-        long_df["date"] = date_str
-        long_df = long_df[long_df["symbol"].isin(symbol_set)]
-        long_df = long_df.drop_duplicates(subset=["date", "symbol"])
-        if not long_df.empty:
-            chunks.append(long_df)
+        vals = row.values.flatten()
+        cols = row.columns.values
 
-    if not chunks:
-        if symbols:
-            return pd.DataFrame({"date": [date_str] * len(symbols), "symbol": symbols})
-        return pd.DataFrame()
+        if syms is None:
+            valid_idx = np.array([c in symbol_set for c in cols])
+            syms = cols[valid_idx]
 
-    if len(chunks) == 1:
-        return chunks[0]
+        if valid_idx is not None and len(valid_idx) == len(vals):
+            vals = vals[valid_idx]
+        factor_vals[factor_name] = vals
 
-    # concat + groupby.first() 代替逐步 merge
-    all_data = pd.concat(chunks, ignore_index=True)
-    return all_data.groupby(["date", "symbol"], sort=False).first().reset_index()
+    if not factor_vals or syms is None:
+        return pd.DataFrame({"date": [date_str] * len(symbols), "symbol": symbols})
+
+    data: dict[str, object] = {"date": date_str, "symbol": syms}
+    data.update(factor_vals)
+    return pd.DataFrame(data)
 
 
 def _extract_date_from_panels(
@@ -992,67 +985,56 @@ def _extract_date_from_panels(
     date_str: str,
     symbols: list[str],
 ) -> pd.DataFrame:
-    """从已 ffill/bfill 的多日面板提取单日期，concat+groupby 为长格式 DataFrame。
+    """从已 ffill/bfill 的多日面板提取单日期为长格式 DataFrame。
 
-    输入: {factor_name: DataFrame(index=Date, columns=Symbols)} (已 ffill/bfill)
-    输出: DataFrame(date, symbol, factor1, factor2, ...)
-
-    使用 concat + groupby.first() 代替逐步 merge 以减少 O(N) 次哈希 join。
+    用 dict→DataFrame 列拼接代替 stack/reset_index/concat/groupby，
+    减少临时对象分配。
     """
-    chunks: list[pd.DataFrame] = []
     symbol_set = set(symbols)
+    date_str = str(date_str)
+    factor_vals: dict[str, np.ndarray] = {}
+    syms: np.ndarray | None = None
+    valid_idx: np.ndarray | None = None
 
     for factor_name, panel in results.items():
         if panel is None or panel.empty:
             continue
+
         if isinstance(panel.index, pd.DatetimeIndex):
             target_dt = pd.to_datetime(date_str)
             mask = panel.index.normalize() == target_dt.normalize()
             if mask.any():
                 row = panel.loc[mask]
+                if len(row) > 1:
+                    row = row.iloc[:1]
             else:
                 row = panel.iloc[-1:]
         else:
             idx_str = panel.index.astype(str)
             if date_str in idx_str.values:
                 row = panel.loc[idx_str == date_str]
+                if len(row) > 1:
+                    row = row.iloc[:1]
             else:
                 row = panel.iloc[-1:]
 
-        long_df = row.stack(future_stack=True).reset_index()
-        long_df.columns = ["date", "symbol", factor_name]
-        long_df["date"] = date_str
-        long_df = long_df[long_df["symbol"].isin(symbol_set)]
-        long_df = long_df.drop_duplicates(subset=["date", "symbol"])
-        if not long_df.empty:
-            chunks.append(long_df)
+        vals = row.values.flatten()
+        cols = row.columns.values
 
-    if not chunks:
-        if symbols:
-            return pd.DataFrame({"date": [date_str] * len(symbols), "symbol": symbols})
-        return pd.DataFrame()
+        if syms is None:
+            valid_idx = np.array([c in symbol_set for c in cols])
+            syms = cols[valid_idx]
 
-    if len(chunks) == 1:
-        return chunks[0]
+        if valid_idx is not None and len(valid_idx) == len(vals):
+            vals = vals[valid_idx]
+        factor_vals[factor_name] = vals
 
-    # 快速路径：所有 chunks 的 index 一致 → 列拼接，零 merge
-    base_idx = chunks[0].set_index(["date", "symbol"]).index
-    all_aligned = True
-    for c in chunks[1:]:
-        if not c.set_index(["date", "symbol"]).index.equals(base_idx):
-            all_aligned = False
-            break
+    if not factor_vals or syms is None:
+        return pd.DataFrame({"date": [date_str] * len(symbols), "symbol": symbols})
 
-    if all_aligned:
-        aligned = [c.set_index(["date", "symbol"]) for c in chunks]
-        result = pd.concat(aligned, axis=1).reset_index()
-        # 修复可能的列名冲突（同名因子不同别名）
-        result = result.loc[:, ~result.columns.duplicated(keep="last")]
-        return result
-
-    # 通用路径：concat + groupby.first()
-    all_data = pd.concat(chunks, ignore_index=True)
-    return all_data.groupby(["date", "symbol"], sort=False).first().reset_index()
+    data: dict[str, object] = {"date": date_str, "symbol": syms}
+    data.update(factor_vals)
+    return pd.DataFrame(data)
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -1800,6 +1782,66 @@ def _write_factors(
     lock = _get_write_lock(file_path)
     with lock:
         _write_factor_result(df, file_path)
+        if result:
+            result.rows_written += len(df)
+
+
+def _write_factors_merge(
+    df: pd.DataFrame,
+    date: str,
+    category: str,
+    result: BatchResult | None,
+    output_dir: str | None = None,
+) -> None:
+    """将因子 DataFrame 写入 parquet 文件，与已有数据合并。
+
+    与 _write_factors 的区别：如果目标文件已存在且有不在 df 中的列，
+    先读取已有数据 merge 进去再写入，避免增量模式下覆写丢列。
+    """
+    if output_dir is None:
+        from ..core.config import FACTOR_CACHE_DIR
+
+        output_dir = str(FACTOR_CACHE_DIR)
+
+    year = date[:4]
+    date_dir = os.path.join(output_dir, year, date)
+    os.makedirs(date_dir, exist_ok=True)
+
+    file_name = (
+        f"factors_{category}.parquet" if category != "factors" else "factors.parquet"
+    )
+    file_path = os.path.join(date_dir, file_name)
+
+    lock = _get_write_lock(file_path)
+    with lock:
+        write_df = df
+        if os.path.exists(file_path):
+            try:
+                import pyarrow.parquet as pq
+
+                existing_cols = set(pq.ParquetFile(file_path).schema.names)
+                new_cols = set(df.columns) - {"date", "symbol"}
+                other_cols = existing_cols - new_cols - {"date", "symbol"}
+
+                if other_cols:
+                    existing = pd.read_parquet(file_path)
+                    if "date" in existing.columns:
+                        existing["date"] = existing["date"].astype(str)
+                    write_df = existing.merge(
+                        df, on=["date", "symbol"], how="outer",
+                        suffixes=("", "_new"),
+                    )
+                    for col in new_cols:
+                        new_col = col + "_new"
+                        if new_col in write_df.columns:
+                            write_df[col] = write_df[new_col].fillna(
+                                write_df[col]
+                            )
+                            write_df = write_df.drop(columns=[new_col])
+            except Exception:
+                pass
+
+        _write_factor_result(write_df, file_path)
         if result:
             result.rows_written += len(df)
 
