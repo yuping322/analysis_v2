@@ -3,7 +3,7 @@
 提供 `register(subparsers)` 函数供主 CLI 集成。
 
 完整流程:
-  1. 确保市场数据 (OHLCV) 缓存存在，不存在则自动下载
+   1. 确保市场数据 (OHLCV) 缓存存在，不存在则报错退出
   2. 调用 pipeline.run() 计算因子 (Phase 0-5)
   3. 自动回填慢变因子 (Phase 6)
 """
@@ -68,12 +68,6 @@ def main() -> None:
         action="store_true",
         help="跳过 PanelContext 向量化，逐 symbol 调用 compute()（慢但内存低、易调试）",
     )
-    parser.add_argument(
-        "--duckdb-memory",
-        type=str,
-        default=None,
-        help="DuckDB 内存上限，如 1GB / 512MB（默认 4GB）",
-    )
     args = parser.parse_args()
     _run_cli(args)
 
@@ -123,12 +117,6 @@ def register(subparsers) -> None:
         action="store_true",
         help="跳过 PanelContext 向量化，逐 symbol 调用 compute()（慢但内存低、易调试）",
     )
-    parser.add_argument(
-        "--duckdb-memory",
-        type=str,
-        default=None,
-        help="DuckDB 内存上限，如 1GB / 512MB（默认 4GB）",
-    )
 
 
 def _expand_categories(categories: list[str] | None) -> list[str] | None:
@@ -150,14 +138,6 @@ def _run_cli(args: argparse.Namespace) -> None:
     end_date = args.end_date or today
     start_date = args.start_date or today
 
-    # ── DuckDB 内存限制 ──
-    # 必须在 get_shared_connection() 首次调用前设置，否则连接已用默认值创建
-    if args.duckdb_memory:
-        os.environ["ANALYSIS_DUCKDB_MEMORY"] = args.duckdb_memory
-        from . import duckdb_parquet as _dp  # noqa: PLC0415
-
-        _dp._SHARED_MEMORY = args.duckdb_memory
-
     # ── 日志设置 ──
     task_name = _generate_task_name(args)
     if has_run_context():
@@ -177,9 +157,15 @@ def _run_cli(args: argparse.Namespace) -> None:
     cli_timings["cli/resolve_symbols"] = time.time() - t
 
     # ── Step 1: 确保市场数据缓存存在 ──
-    t = time.time()
-    _ensure_market_data(start_date, end_date, symbols)
-    cli_timings["cli/ensure_market_data"] = time.time() - t
+    from ..core.config import CACHE_DIR
+
+    data_path = os.path.join(CACHE_DIR, "market_data", "daily", "stock_daily")
+    if not os.path.isdir(data_path) or not os.listdir(data_path):
+        logger.error(
+            "Market data not found at %s. Run 'analysis-v2 data sync' first.",
+            data_path,
+        )
+        raise SystemExit(1)
 
     # ── 构建 BatchConfig ──
     categories = _expand_categories(args.categories)
@@ -264,47 +250,6 @@ def _load_default_symbols() -> list[str]:
             return [line.strip() for line in f if line.strip()]
     except Exception:
         return ["000001.SZ", "002415.SZ", "002594.SZ"]
-
-
-def _ensure_market_data(start_date: str, end_date: str, symbols: list[str]) -> None:
-    """确保 OHLCV 原始行情数据存在，不存在则自动下载。
-
-    通过快速扫描 parquet 分区检测数据是否存在。
-    缺失时调用 DataFetcher 补拉 stock_daily 表。
-    """
-    import glob
-    import os
-
-    from ..core.config import CACHE_DIR
-
-    data_path = os.path.join(CACHE_DIR, "market_data", "daily", "stock_daily")
-    parquet_files = glob.glob(
-        os.path.join(data_path, "**/data.parquet"), recursive=True
-    )
-    if parquet_files:
-        logger.debug("Market data cache found: %d parquet files", len(parquet_files))
-        return
-
-    logger.info("Market data cache empty, auto-downloading stock_daily...")
-    try:
-        from ..data_download.fetcher import DataFetcher
-
-        fetcher = DataFetcher()
-        fetcher.fetch(
-            symbols=symbols,
-            start_date=start_date,
-            end_date=end_date,
-            tables=["stock_daily"],
-            force=False,
-        )
-        logger.info("Market data download complete")
-    except ImportError:
-        logger.warning(
-            "data_download module not available, "
-            "skipping auto-download. Run 'analysis-v2 data sync' manually."
-        )
-    except Exception as e:
-        logger.warning("Auto-download failed: %s", e)
 
 
 def _generate_task_name(args: argparse.Namespace) -> str:

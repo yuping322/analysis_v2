@@ -9,6 +9,10 @@ from __future__ import annotations
 import glob
 import logging
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Generator
 
 import pandas as pd
 
@@ -18,10 +22,24 @@ logger = logging.getLogger(__name__)
 
 META_COLUMNS = frozenset({"date", "symbol"})
 
-CSV_NON_FACTOR_COLUMNS = frozenset({
-    "instrument", "trade_date", "close", "open", "high", "low", "volume", "amount",
-    "is_suspended", "is_st", "risk_flag", "is_limit", "future_return_1d", "price_no_fq",
-})
+CSV_NON_FACTOR_COLUMNS = frozenset(
+    {
+        "instrument",
+        "trade_date",
+        "close",
+        "open",
+        "high",
+        "low",
+        "volume",
+        "amount",
+        "is_suspended",
+        "is_st",
+        "risk_flag",
+        "is_limit",
+        "future_return_1d",
+        "price_no_fq",
+    }
+)
 
 
 class DataLoader:
@@ -72,7 +90,9 @@ class DataLoader:
                 df = pd.read_parquet(fp)
                 if "close" not in df.columns or df.empty:
                     continue
-                close_series[date_str] = df.drop_duplicates(subset="symbol").set_index("symbol")["close"]
+                close_series[date_str] = df.drop_duplicates(subset="symbol").set_index(
+                    "symbol"
+                )["close"]
             except Exception as e:
                 logger.debug("Failed to read %s: %s", fp, e)
                 continue
@@ -117,7 +137,15 @@ class DataLoader:
             pd.DataFrame: index=date, columns=symbol, values=close (main panel for eval)
             Side-effect: sets self._raw_columns dict for eval_on_panel access
         """
-        default_cols = ["close", "open", "high", "low", "volume", "amount", "turnover_rate"]
+        default_cols = [
+            "close",
+            "open",
+            "high",
+            "low",
+            "volume",
+            "amount",
+            "turnover_rate",
+        ]
         columns = columns or default_cols
 
         pattern = str(self.market_dir / "date=*" / "data*.parquet")
@@ -160,7 +188,9 @@ class DataLoader:
         close_data: dict[str, pd.Series] = {}
         vol_data: dict[str, pd.Series] = {}
         for date_str, df in per_date.items():
-            close_data[date_str] = df["close"] if "close" in df.columns else pd.Series(dtype=float)
+            close_data[date_str] = (
+                df["close"] if "close" in df.columns else pd.Series(dtype=float)
+            )
             if "volume" in df.columns:
                 vol_data[date_str] = df["volume"]
 
@@ -181,7 +211,9 @@ class DataLoader:
                     col_data[date_str] = pd.Series(dtype=float)
             self._raw_columns[col] = pd.DataFrame(col_data).T
             self._raw_columns[col].index = pd.to_datetime(self._raw_columns[col].index)
-            self._raw_columns[col] = self._raw_columns[col].sort_index().sort_index(axis=1)
+            self._raw_columns[col] = (
+                self._raw_columns[col].sort_index().sort_index(axis=1)
+            )
 
         logger.info(
             "Extended panel loaded: %s (dates=%d, stocks=%d, cols=%s)",
@@ -226,15 +258,250 @@ class DataLoader:
             return panels
 
         # ── 回退到 CSV ──
-        panels = self._load_factor_panels_from_csv(
-            factor_names, start_date, end_date
-        )
+        panels = self._load_factor_panels_from_csv(factor_names, start_date, end_date)
         if panels:
             logger.info(
                 "Loaded %d factor panels from CSV (%d requested)",
-                len(panels), len(factor_names),
+                len(panels),
+                len(factor_names),
             )
         return panels
+
+    # ── 日期分块 ─────────────────────────────────────────────
+
+    @staticmethod
+    def _get_date_windows(
+        files: list[str],
+        chunk_days: int,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> Generator[list[str], None, None]:
+        """将文件列表按日期排序后分成 chunk_days 一组。"""
+        filtered: list[tuple[str, str]] = []
+        for fp in files:
+            try:
+                date_str = DataLoader._extract_hive_date(fp)
+            except (ValueError, IndexError):
+                try:
+                    date_str = DataLoader._extract_date_from_path(fp)
+                except Exception:
+                    logger.debug("Cannot extract date from %s, skipping", fp)
+                    continue
+            if start_date and date_str < start_date:
+                continue
+            if end_date and date_str > end_date:
+                continue
+            filtered.append((date_str, fp))
+
+        filtered.sort(key=lambda x: x[0])
+        for i in range(0, len(filtered), chunk_days):
+            yield [fp for _, fp in filtered[i : i + chunk_days]]
+
+    # ── 收盘价面板（分块版）──────────────────────────────────
+
+    def load_close_panel_chunked(
+        self,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        chunk_days: int = 100,
+    ) -> Generator[pd.DataFrame, None, None]:
+        """分块加载收盘价面板，每块 yield 一个 date×symbol 的 DataFrame。
+
+        Args:
+            start_date: 起始日期 (含)
+            end_date: 截止日期 (含)
+            chunk_days: 每块最多包含的天数，默认 100
+
+        Yields:
+            每块一个 date×symbol 的收盘价 DataFrame
+        """
+        pattern = str(self.market_dir / "date=*" / "data*.parquet")
+        all_files = sorted(glob.glob(pattern))
+
+        for file_window in self._get_date_windows(
+            all_files, chunk_days, start_date, end_date
+        ):
+            if not file_window:
+                continue
+            panel = self._build_close_panel(file_window)
+            if panel is not None:
+                yield panel
+
+    def _build_close_panel(self, file_window: list[str]) -> pd.DataFrame | None:
+        """从一组 parquet 文件构建收盘价面板。"""
+        close_series: dict[str, pd.Series] = {}
+        for fp in file_window:
+            try:
+                df = pd.read_parquet(fp)
+                if "close" not in df.columns or df.empty:
+                    continue
+                date_str = self._extract_hive_date(fp)
+                close_series[date_str] = df.drop_duplicates(subset="symbol").set_index(
+                    "symbol"
+                )["close"]
+            except Exception as e:
+                logger.debug("Failed to read %s: %s", fp, e)
+                continue
+
+        if not close_series:
+            return None
+        panel = pd.DataFrame(close_series).T
+        panel.index = pd.to_datetime(panel.index)
+        panel.index.name = "date"
+        panel.columns = panel.columns.astype(str)
+        return panel.sort_index().sort_index(axis=1)
+
+    # ── 扩展面板（分块版）────────────────────────────────────
+
+    def load_extended_panel_chunked(
+        self,
+        columns: list[str] | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        chunk_days: int = 100,
+    ) -> Generator[tuple[pd.DataFrame, dict[str, pd.DataFrame]], None, None]:
+        """分块加载扩展面板，每块 yield (close_chunk, raw_columns_chunk)。
+
+        Args:
+            columns: 要加载的列列表
+            start_date: 起始日期 (含)
+            end_date: 截止日期 (含)
+            chunk_days: 每块最多包含的天数，默认 100
+
+        Yields:
+            (close_chunk, raw_columns_chunk) 元组
+        """
+        default_cols = [
+            "close",
+            "open",
+            "high",
+            "low",
+            "volume",
+            "amount",
+            "turnover_rate",
+        ]
+        columns = columns or default_cols
+
+        pattern = str(self.market_dir / "date=*" / "data*.parquet")
+        all_files = sorted(glob.glob(pattern))
+
+        for file_window in self._get_date_windows(
+            all_files, chunk_days, start_date, end_date
+        ):
+            if not file_window:
+                continue
+            result = self._build_extended_panel(file_window, columns)
+            if result is not None:
+                yield result
+
+    def _build_extended_panel(
+        self, file_window: list[str], columns: list[str]
+    ) -> tuple[pd.DataFrame, dict[str, pd.DataFrame]] | None:
+        """从一组 parquet 文件构建扩展面板。"""
+        per_date: dict[str, pd.DataFrame] = {}
+        for fp in file_window:
+            try:
+                df = pd.read_parquet(fp)
+                date_str = self._extract_hive_date(fp)
+                cols = ["symbol"] + [c for c in columns if c in df.columns]
+                if len(cols) <= 1:
+                    continue
+                chunk = df[cols].drop_duplicates(subset=["symbol"], keep="first")
+                per_date[date_str] = chunk.set_index("symbol")
+            except Exception as e:
+                logger.debug("Failed to read %s: %s", fp, e)
+                continue
+
+        if not per_date:
+            return None
+
+        close_data = {
+            d: df["close"] if "close" in df.columns else pd.Series(dtype=float)
+            for d, df in per_date.items()
+        }
+        panel = pd.DataFrame(close_data).T
+        panel.index = pd.to_datetime(panel.index)
+        panel.index.name = "date"
+        panel.columns = panel.columns.astype(str)
+        panel = panel.sort_index().sort_index(axis=1)
+
+        raw_columns: dict[str, pd.DataFrame] = {}
+        for col in columns:
+            col_data = {
+                d: df[col] if col in df.columns else pd.Series(dtype=float)
+                for d, df in per_date.items()
+            }
+            rc = pd.DataFrame(col_data).T
+            rc.index = pd.to_datetime(rc.index)
+            raw_columns[col] = rc.sort_index().sort_index(axis=1)
+
+        return panel, raw_columns
+
+    # ── 因子面板（分块版）────────────────────────────────────
+
+    def load_factor_panels_chunked(
+        self,
+        factor_names: list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+        chunk_days: int = 100,
+    ) -> Generator[dict[str, pd.DataFrame], None, None]:
+        """分块加载因子面板，每块 yield {factor_name: DataFrame(date×symbol)}。
+
+        Args:
+            factor_names: 要加载的因子名列表
+            start_date: 起始日期 (含)
+            end_date: 截止日期 (含)
+            chunk_days: 每块最多包含的天数，默认 100
+
+        Yields:
+            每块一个 dict，key=因子名，value=该块日期的 date×symbol 面板
+        """
+
+        parquet_files = sorted(
+            glob.glob(str(self.factor_dir / "*" / "*" / "factors.parquet"))
+        )
+        if not parquet_files or not factor_names:
+            return
+
+        for file_window in self._get_date_windows(
+            parquet_files, chunk_days, start_date, end_date
+        ):
+            if not file_window:
+                continue
+            result = self._build_factor_panels(file_window, factor_names)
+            if result:
+                yield result
+
+    def _build_factor_panels(
+        self, file_window: list[str], factor_names: list[str]
+    ) -> dict[str, pd.DataFrame]:
+        """从一组 parquet 文件构建因子面板 dict。"""
+        import pyarrow.parquet as pq
+
+        raw: dict[str, dict[str, pd.Series]] = {}
+        for fp in file_window:
+            try:
+                date_str = self._extract_date_from_path(fp)
+                if fp not in self._schema_cache:
+                    self._schema_cache[fp] = set(pq.read_schema(fp).names)
+                existing = self._schema_cache[fp]
+                cols = ["date", "symbol"] + [f for f in factor_names if f in existing]
+                if len(cols) <= 2:
+                    continue
+                df = pd.read_parquet(fp, columns=cols)
+                if df.empty:
+                    continue
+                df = df.drop_duplicates(subset=["symbol"], keep="first")
+                idx = df.set_index("symbol")
+                raw[date_str] = {
+                    f: idx[f].dropna() for f in factor_names if f in idx.columns
+                }
+            except Exception as e:
+                logger.debug("Failed to read %s: %s", fp, e)
+                continue
+
+        return self._build_panels_from_raw(raw, factor_names)
 
     def _load_factor_panels_from_parquet(
         self,
@@ -352,8 +619,8 @@ class DataLoader:
             panel = pd.DataFrame(
                 {
                     k: v.reindex(
-                            sorted(set().union(*[v.index for v in clean.values()]))
-                        )
+                        sorted(set().union(*[v.index for v in clean.values()]))
+                    )
                     for k, v in clean.items()
                 }
             ).T

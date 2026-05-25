@@ -172,6 +172,22 @@ def normalize_output(df: pd.DataFrame) -> pd.DataFrame:
         result = result[ordered]
 
     # 条件类型转换：只在类型不匹配时转换
+    # 需要修改时确保 result 拥有数据所有权，避免 SettingWithCopyWarning
+    _needs_mod = False
+    for col in id_cols:
+        if col in result.columns and not pd.api.types.is_string_dtype(result[col]):
+            _needs_mod = True
+            break
+    if not _needs_mod:
+        for col in factor_cols:
+            if col not in result.columns or col.startswith("raw_"):
+                continue
+            if not pd.api.types.is_numeric_dtype(result[col]):
+                _needs_mod = True
+                break
+    if _needs_mod:
+        result = result.copy()
+
     for col in id_cols:
         if col in result.columns and not pd.api.types.is_string_dtype(result[col]):
             result[col] = result[col].astype(str)

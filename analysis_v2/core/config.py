@@ -276,7 +276,7 @@ API_BATCH_SIZE = int(get_env("API_BATCH_SIZE", "50"))
 # =====================================================================
 
 DUCKDB_THREADS = int(get_env("DUCKDB_THREADS", "4"))
-DUCKDB_MEMORY = get_env("DUCKDB_MEMORY", "4GB")
+DUCKDB_MEMORY = get_env("DUCKDB_MEMORY", "1GB")
 DUCKDB_DATABASE_MODE = get_env("DUCKDB_DATABASE_MODE", ":memory:")
 
 # =====================================================================
