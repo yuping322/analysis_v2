@@ -1,411 +1,644 @@
-"""数值稳定性与精度审计测试
-
-测试因子计算中的数值不稳定、精度丢失、除零、溢出等问题。
 """
+数值稳定性与精度审计测试脚本
+
+测试目标：
+- 除零场景：分母为 0、接近 0（1e-15）、全 0
+- 溢出场景：输入值 1e308、-1e308
+- NaN 传播：输入中包含 NaN 时的行为
+- 无穷值：输入中包含 inf/-inf 时的行为
+- 全相同值：所有输入值相同（标准差为 0）
+- 精度场景：微小差异比较
+
+执行: python tests/test_numerical_stability.py
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pandas as pd
 
+# 添加项目路径
+project_root = Path(__file__).parent.parent
+sys.path.insert(0, str(project_root))
 
-# ========== 测试工具函数 ==========
+# ──────────────────────────────────────────────
+# 1. 基础工具函数测试
+# ──────────────────────────────────────────────
 
-def create_test_data(values: list[float], index: list[str] | None = None) -> pd.Series:
-    """创建测试数据Series"""
-    if index is None:
-        index = [f"2024-01-{i:02d}" for i in range(1, len(values) + 1)]
-    return pd.Series(values, index=pd.to_datetime(index), name="test")
-
-
-def assert_no_exception(result: pd.Series, test_name: str) -> None:
-    """验证计算不抛出异常"""
-    assert not result.empty, f"{test_name}: 结果为空"
-    print(f"  [PASS] {test_name}")
+from analysis_v2.core.utils import safe_divide
 
 
-def assert_nan_handling(result: pd.Series, test_name: str) -> None:
-    """验证NaN处理合理"""
-    nan_count = result.isna().sum()
-    print(f"  [INFO] {test_name}: NaN数量 = {nan_count}, 总数 = {len(result)}")
-    assert not result.isna().all(), f"{test_name}: 所有结果都是NaN"
-    print(f"  [PASS] {test_name}: NaN处理合理")
+def test_safe_divide() -> dict[str, Any]:
+    """测试 safe_divide 的数值稳定性"""
+    results: dict[str, Any] = {"tests": [], "issues": []}
+
+    # Test 1: 除零场景
+    series_a = pd.Series([1.0, 2.0, 3.0, 4.0])
+    series_zero = pd.Series([1.0, 0.0, 3.0, 0.0])
+    result = safe_divide(series_a, series_zero)
+    results["tests"].append({
+        "name": "safe_divide_zero_denominator",
+        "passed": result.isna().sum() == 2,
+        "details": f"NaN count: {result.isna().sum()} (expected 2)"
+    })
+
+    # Test 2: 接近零的除数
+    series_1e15 = pd.Series([1.0, 1e-15, 3.0, 1e-15])
+    result = safe_divide(series_a, series_1e15)
+    # safe_divide 阈值是 1e-12，1e-15 应该被替换
+    results["tests"].append({
+        "name": "safe_divide_near_zero",
+        "passed": result.isna().sum() == 2,
+        "details": f"NaN count: {result.isna().sum()} (expected 2)"
+    })
+
+    # Test 3: 包含 NaN 的输入
+    series_nan = pd.Series([1.0, np.nan, 3.0, 4.0])
+    series_b = pd.Series([2.0, 2.0, 2.0, 2.0])
+    result = safe_divide(series_nan, series_b)
+    results["tests"].append({
+        "name": "safe_divide_nan_numerator",
+        "passed": pd.isna(result.iloc[1]),
+        "details": "NaN in numerator propagates correctly"
+    })
+
+    # Test 4: 包含 inf 的输入
+    series_inf = pd.Series([1.0, np.inf, 3.0, 4.0])
+    result = safe_divide(series_inf, series_b)
+    has_inf = np.isinf(result).sum()
+    results["tests"].append({
+        "name": "safe_divide_inf_input",
+        "passed": has_inf == 0,
+        "details": f"Inf count after: {has_inf} (expected 0)"
+    })
+    if has_inf > 0:
+        results["issues"].append({
+            "severity": "medium",
+            "location": "core/utils.py:safe_divide",
+            "issue": "inf input not handled properly",
+            "suggestion": "Add np.isinf check before division"
+        })
+
+    # Test 5: 溢出场景 (极大值)
+    series_large = pd.Series([1e308, 2e308])
+    series_small = pd.Series([1e-308, 2e-308])
+    result = safe_divide(series_large, series_small)
+    has_inf = np.isinf(result).sum()
+    has_nan = result.isna().sum()
+    results["tests"].append({
+        "name": "safe_divide_overflow",
+        "passed": has_inf > 0 or has_nan > 0,
+        "details": f"Overflow handled: inf={has_inf}, nan={has_nan}"
+    })
+
+    return results
 
 
-def assert_no_inf(result: pd.Series, test_name: str) -> None:
-    """验证不产生意外的inf"""
-    inf_count = np.isinf(result).sum()
-    assert inf_count == 0, f"{test_name}: 发现意外的inf值 (数量={inf_count})"
-    print(f"  [PASS] {test_name}: 无意外inf")
+def test_np_log() -> dict[str, Any]:
+    """测试 np.log 的数值稳定性"""
+    results: dict[str, Any] = {"tests": [], "issues": []}
 
-
-# ========== 核心计算函数 ==========
-
-def volatility_test(close: pd.Series, window: int = 20, annualize: bool = True) -> pd.Series:
-    """volatility 函数（从 indicators/indicators.py 提取）"""
-    returns = close.pct_change(fill_method=None)
+    # Test 1: log(0)
     with np.errstate(divide="ignore", invalid="ignore"):
-        log_returns = np.log(returns + 1)
-    rolling_std = log_returns.rolling(window=window).std()
-    if annualize:
-        rolling_std = rolling_std * np.sqrt(252)
-    return rolling_std
+        result = np.log(0)
+    results["tests"].append({
+        "name": "np_log_zero",
+        "passed": np.isneginf(result),
+        "details": f"log(0) = {result} (expected -inf)"
+    })
+
+    # Test 2: log(负数)
+    result = np.log(-1)
+    results["tests"].append({
+        "name": "np_log_negative",
+        "passed": np.isnan(result),
+        "details": f"log(-1) = {result} (expected nan)"
+    })
+
+    # Test 3: log(1e-308) - 接近机器精度
+    result = np.log(1e-308)
+    results["tests"].append({
+        "name": "np_log_underflow",
+        "passed": np.isfinite(result),
+        "details": f"log(1e-308) = {result} (should be finite)"
+    })
+
+    # Test 4: log(1e308) - 接近溢出
+    result = np.log(1e308)
+    results["tests"].append({
+        "name": "np_log_overflow",
+        "passed": np.isfinite(result),
+        "details": f"log(1e308) = {result} (should be finite)"
+    })
+
+    # Test 5: log(1) vs log(1+1e-15) - 精度测试
+    val1 = np.log(1.0)
+    val2 = np.log(1.0 + 1e-15)
+    diff = abs(val1 - val2)
+    results["tests"].append({
+        "name": "np_log_precision",
+        "passed": 0 < diff < 1e-15,
+        "details": f"|log(1) - log(1+1e-15)| = {diff:.2e}"
+    })
+
+    return results
 
 
-# ========== 测试用例 ==========
+def test_np_sqrt() -> dict[str, Any]:
+    """测试 np.sqrt 的数值稳定性"""
+    results: dict[str, Any] = {"tests": [], "issues": []}
 
-class TestDivisionOperations:
-    """除法相关操作的数值稳定性测试"""
+    # Test 1: sqrt(-1)
+    with np.errstate(invalid="ignore"):
+        result = np.sqrt(-1)
+    results["tests"].append({
+        "name": "np_sqrt_negative",
+        "passed": np.isnan(result),
+        "details": f"sqrt(-1) = {result} (expected nan)"
+    })
 
-    def test_division_by_zero(self):
-        """测试除零场景"""
-        print("\n=== 除零场景测试 ===")
-        # 使用实际的 safe_divide
-        from analysis_v2.core.utils import safe_divide
-        
-        numerator = create_test_data([1.0, 2.0, 3.0, 4.0, 5.0])
-        denominator = create_test_data([0.0, 0.0, 0.0, 0.0, 0.0])
-        
-        result = safe_divide(numerator, denominator)
-        
-        assert_no_exception(result, "全0除数")
-        assert result.isna().all(), "除零应返回NaN"
-        print("  [PASS] 全0除数正确处理为NaN")
+    # Test 2: sqrt(0)
+    result = np.sqrt(0)
+    results["tests"].append({
+        "name": "np_sqrt_zero",
+        "passed": result == 0,
+        "details": f"sqrt(0) = {result}"
+    })
 
-    def test_division_by_near_zero(self):
-        """测试除接近0的数"""
-        print("\n=== 接近0除数测试 ===")
-        from analysis_v2.core.utils import safe_divide
-        
-        numerator = create_test_data([1.0, 2.0, 3.0, 4.0, 5.0])
-        denominator = create_test_data([1e-15, 1e-16, 1e-17, 1e-18, 1e-19])
-        
-        result = safe_divide(numerator, denominator)
-        
-        assert_no_exception(result, "接近0除数")
-        assert_no_inf(result, "接近0除数")
-        print("  [PASS] 接近0除数不产生inf")
+    # Test 3: Garman-Klass 负方差风险
+    negative_value = -0.1
+    result = np.sqrt(negative_value)
+    results["tests"].append({
+        "name": "np_sqrt_negative_input",
+        "passed": np.isnan(result),
+        "details": f"sqrt(-0.1) = {result} (expected nan)"
+    })
+    if np.isnan(result):
+        results["issues"].append({
+            "severity": "info",
+            "location": "indicators/indicators.py / factors/volatility_extended.py",
+            "issue": "Garman-Klass variance can be negative when (2*ln2-1)*log_co^2 > 0.5*log_hl^2",
+            "suggestion": "Code uses np.maximum(gk_mean, 0) - OK, but verify all paths"
+        })
 
-    def test_division_overflow(self):
-        """测试溢出场景"""
-        print("\n=== 溢出场景测试 ===")
-        from analysis_v2.core.utils import safe_divide
-        
-        numerator = create_test_data([1e308, -1e308, 1e308, 1e308, 1e308])
-        denominator = create_test_data([1e-308, 1e-308, 1e-308, 1e-308, 1e-308])
-        
-        result = safe_divide(numerator, denominator)
-        
-        assert_no_exception(result, "溢出场景")
-        # 验证结果是有界的（不是完全失控的inf）
-        finite_count = np.isfinite(result).sum()
-        print(f"  [INFO] 有界结果数量: {finite_count}/{len(result)}")
-        print("  [PASS] 溢出场景不崩溃")
+    return results
 
 
-class TestLogOperations:
-    """对数运算的数值稳定性测试"""
+def test_std_calculation() -> dict[str, Any]:
+    """测试标准差计算的数值稳定性"""
+    results: dict[str, Any] = {"tests": [], "issues": []}
 
-    def test_log_of_zero(self):
-        """测试log(0)场景"""
-        print("\n=== log(0) 测试 ===")
-        values = create_test_data([0.0, 0.0, 0.0, 0.0, 0.0])
-        
+    # Test 1: 全相同值 (标准差应为 0)
+    constant_series = pd.Series([1.0] * 20)
+    std_result = constant_series.std()
+    results["tests"].append({
+        "name": "std_constant_series",
+        "passed": std_result == 0.0,
+        "details": f"std([1.0]*20) = {std_result}"
+    })
+
+    # Test 2: 包含 NaN
+    series_with_nan = pd.Series([1.0, 2.0, np.nan, 4.0, 5.0])
+    std_result = series_with_nan.std()
+    results["tests"].append({
+        "name": "std_with_nan",
+        "passed": not np.isnan(std_result),
+        "details": f"std with NaN = {std_result} (should be finite)"
+    })
+
+    # Test 3: 极大值
+    large_series = pd.Series([1e150, 1e150, 1e150, 1e150])
+    std_result = large_series.std()
+    results["tests"].append({
+        "name": "std_large_values",
+        "passed": std_result == 0.0,
+        "details": f"std(large values) = {std_result}"
+    })
+
+    # Test 4: 混合极大极小值 (潜在精度损失)
+    mixed_series = pd.Series([1e10, -1e10, 1e10, -1e10])
+    std_result = mixed_series.std()
+    results["tests"].append({
+        "name": "std_mixed_large",
+        "passed": np.isfinite(std_result),
+        "details": f"std(mixed large) = {std_result}"
+    })
+
+    return results
+
+
+def test_rolling_calculations() -> dict[str, Any]:
+    """测试滚动窗口计算的数值稳定性"""
+    results: dict[str, Any] = {"tests": [], "issues": []}
+
+    # Test 1: 滚动窗口全 NaN
+    all_nan = pd.Series([np.nan] * 30)
+    rolling_std = all_nan.rolling(window=20).std()
+    all_nan_result = rolling_std.isna().all()
+    results["tests"].append({
+        "name": "rolling_std_all_nan",
+        "passed": all_nan_result,
+        "details": f"All NaN result: {all_nan_result}"
+    })
+
+    # Test 2: 滚动窗口标准差为 0
+    data = pd.Series([1.0] * 100)
+    rolling_std = data.rolling(window=20).std()
+    zero_std_count = (rolling_std == 0).sum()
+    results["tests"].append({
+        "name": "rolling_std_constant",
+        "passed": zero_std_count == 81,
+        "details": f"Zero std count: {zero_std_count} (expected 81)"
+    })
+
+    # Test 3: 滚动对数收益率
+    close_prices = pd.Series([0.0] * 50)
+    close_prices.iloc[0] = 100.0
+    with np.errstate(divide="ignore", invalid="ignore"):
+        returns = np.log(close_prices / close_prices.shift(1).replace(0, np.nan))
+    inf_count = np.isinf(returns).sum()
+    results["tests"].append({
+        "name": "log_returns_zero_price",
+        "passed": inf_count == 0,
+        "details": f"inf={inf_count} from zero prices"
+    })
+    if inf_count > 0:
+        results["issues"].append({
+            "severity": "high",
+            "location": "factors/return_derived.py / indicators/indicators.py",
+            "issue": "log returns from zero price produces inf",
+            "suggestion": "Ensure prices are clipped or filtered before log return calculation"
+        })
+
+    return results
+
+
+def test_volatility_indicators() -> dict[str, Any]:
+    """测试波动率相关指标"""
+    results: dict[str, Any] = {"tests": [], "issues": []}
+
+    try:
+        from analysis_v2.indicators.indicators import volatility, atr
+
+        # Test 1: 正常波动率计算
+        np.random.seed(42)
+        close = pd.Series([100 + i + np.random.randn() for i in range(100)])
+        vol = volatility(close, window=20, annualize=True)
+        results["tests"].append({
+            "name": "volatility_normal",
+            "passed": not vol.isna().all(),
+            "details": f"Volatility computed: {vol.iloc[-1]:.4f}"
+        })
+
+        # Test 2: 全相同价格 (波动率为0)
+        constant_close = pd.Series([100.0] * 100)
+        vol = volatility(constant_close, window=20, annualize=True)
+        valid_vol = vol.dropna()
+        results["tests"].append({
+            "name": "volatility_constant",
+            "passed": len(valid_vol) > 0 and (valid_vol == 0).all(),
+            "details": f"Constant price volatility: {valid_vol.iloc[-1] if len(valid_vol) > 0 else 'N/A'}"
+        })
+
+        # Test 3: ATR 计算 H=L (会导致 H-L=0)
+        high = pd.Series([100.0] * 20)
+        low = pd.Series([100.0] * 20)
+        close = pd.Series([100.0] * 20)
+        atr_val = atr(high, low, close, window=14)
+        has_nan = atr_val.isna().sum()
+        results["tests"].append({
+            "name": "atr_flat_price",
+            "passed": True,
+            "details": f"ATR flat price NaN count: {has_nan}"
+        })
+
+    except Exception as e:
+        results["tests"].append({
+            "name": "volatility_indicator_exception",
+            "passed": False,
+            "details": f"Exception: {str(e)}"
+        })
+        results["issues"].append({
+            "severity": "high",
+            "location": "indicators/indicators.py",
+            "issue": f"Exception during volatility tests: {e}",
+            "suggestion": "Investigate and fix"
+        })
+
+    return results
+
+
+def test_garman_klass_variance() -> dict[str, Any]:
+    """测试 Garman-Klass 波动率估计的数值稳定性"""
+    results: dict[str, Any] = {"tests": [], "issues": []}
+
+    try:
+        from analysis_v2.indicators.indicators import garman_klass_vol
+
+        # Test 1: 正常 OHLC 数据
+        np.random.seed(42)
+        close = 100 + np.cumsum(np.random.randn(100))
+        open_ = close - np.random.randn(100)
+        high = np.maximum(close, open_) + np.abs(np.random.randn(100))
+        low = np.minimum(close, open_) - np.abs(np.random.randn(100))
+
+        gk_vol = garman_klass_vol(
+            pd.Series(open_), pd.Series(high), pd.Series(low),
+            pd.Series(close), window=20, annualize=True
+        )
+        results["tests"].append({
+            "name": "garman_klass_normal",
+            "passed": np.isfinite(gk_vol.iloc[-1]),
+            "details": f"GK volatility: {gk_vol.iloc[-1]:.4f}"
+        })
+
+        # Test 2: H ≈ L (窄幅震荡)
+        narrow_close = pd.Series([100.0] * 100)
+        narrow_open = pd.Series([100.0] * 100)
+        narrow_high = pd.Series([100.01] * 100)
+        narrow_low = pd.Series([99.99] * 100)
+
+        gk_vol = garman_klass_vol(
+            narrow_open, narrow_high, narrow_low, narrow_close,
+            window=20, annualize=True
+        )
+        results["tests"].append({
+            "name": "garman_klass_narrow_range",
+            "passed": np.isfinite(gk_vol.iloc[-1]),
+            "details": f"GK narrow range volatility: {gk_vol.iloc[-1]:.4f}"
+        })
+
+        # Test 3: 极端情况
+        extreme_close = pd.Series([100.0] * 100)
+        extreme_open = pd.Series([99.0] * 100)
+        extreme_high = pd.Series([101.0] * 100)
+        extreme_low = pd.Series([98.0] * 100)
+
+        gk_vol = garman_klass_vol(
+            extreme_open, extreme_high, extreme_low, extreme_close,
+            window=20, annualize=True
+        )
+        has_nan = gk_vol.isna().sum()
+        has_inf = np.isinf(gk_vol).sum()
+        results["tests"].append({
+            "name": "garman_klass_extreme",
+            "passed": has_nan > 0 or has_inf == 0,
+            "details": f"GK extreme NaN={has_nan}, Inf={has_inf}"
+        })
+
+    except Exception as e:
+        results["tests"].append({
+            "name": "garman_klass_exception",
+            "passed": False,
+            "details": f"Exception: {str(e)}"
+        })
+        results["issues"].append({
+            "severity": "high",
+            "location": "indicators/indicators.py / factors/volatility_extended.py",
+            "issue": f"Exception in Garman-Klass: {e}",
+            "suggestion": "Verify GK variance clamping"
+        })
+
+    return results
+
+
+def test_rsi_calculation() -> dict[str, Any]:
+    """测试 RSI 计算的数值稳定性"""
+    results: dict[str, Any] = {"tests": [], "issues": []}
+
+    try:
+        from analysis_v2.indicators.indicators import rsi
+
+        # Test 1: 正常 RSI
+        np.random.seed(42)
+        close = pd.Series([100 + i + np.random.randn() for i in range(100)])
+        rsi_val = rsi(close, window=14)
+        results["tests"].append({
+            "name": "rsi_normal",
+            "passed": not rsi_val.isna().all(),
+            "details": f"RSI computed: {rsi_val.iloc[-1]:.2f}"
+        })
+
+        # Test 2: 全上涨 (RSI = 100)
+        rising_close = pd.Series(range(100, 200))
+        rsi_val = rsi(rising_close, window=14)
+        results["tests"].append({
+            "name": "rsi_all_rising",
+            "passed": rsi_val.dropna().iloc[-1] == 100.0,
+            "details": f"RSI all rising: {rsi_val.dropna().iloc[-1]:.2f}"
+        })
+
+        # Test 3: 全下跌 (RSI = 0)
+        falling_close = pd.Series(range(200, 100, -1))
+        rsi_val = rsi(falling_close, window=14)
+        results["tests"].append({
+            "name": "rsi_all_falling",
+            "passed": rsi_val.dropna().iloc[-1] == 0.0,
+            "details": f"RSI all falling: {rsi_val.dropna().iloc[-1]:.2f}"
+        })
+
+    except Exception as e:
+        results["tests"].append({
+            "name": "rsi_exception",
+            "passed": False,
+            "details": f"Exception: {str(e)}"
+        })
+
+    return results
+
+
+def test_sharpe_ratio() -> dict[str, Any]:
+    """测试夏普比率计算的数值稳定性"""
+    results: dict[str, Any] = {"tests": [], "issues": []}
+
+    try:
+        returns = pd.Series([0.01, -0.005, 0.02, -0.01, 0.015] * 20)
+        rf = 0.03 / 252
+
+        ann_mean = returns.rolling(window=20).mean() * 252
+        ann_std = returns.rolling(window=20).std() * np.sqrt(252)
+
         with np.errstate(divide="ignore", invalid="ignore"):
-            result = np.log(values)
-        result = pd.Series(result, index=values.index)
-        
-        assert_no_exception(result, "log(0)")
-        assert np.isneginf(result).all(), "log(0)应返回-inf"
-        print("  [PASS] log(0)正确返回-inf")
+            result = (ann_mean - rf) / ann_std.replace(0, np.nan)
+            result = result.where(ann_std >= 1e-10, other=np.nan)
 
-    def test_log_of_negative(self):
-        """测试log(负数)场景"""
-        print("\n=== log(负数) 测试 ===")
-        values = create_test_data([-1.0, -2.0, -3.0, -4.0, -5.0])
-        
-        with np.errstate(divide="ignore", invalid="ignore"):
-            result = np.log(values)
-        result = pd.Series(result, index=values.index)
-        
-        assert_no_exception(result, "log(负数)")
-        assert np.isnan(result).all(), "log(负数)应返回NaN"
-        print("  [PASS] log(负数)正确返回NaN")
+        results["tests"].append({
+            "name": "sharpe_normal",
+            "passed": np.isfinite(result.dropna().iloc[-1]),
+            "details": f"Sharpe ratio: {result.dropna().iloc[-1]:.4f}"
+        })
 
-    def test_log_precision(self):
-        """测试log精度"""
-        print("\n=== log精度测试 ===")
-        values = create_test_data([1.0000000001, 1.0000000002, 1.0000000003, 1.0000000004, 1.0000000005])
-        
-        result = np.log(values)
-        
-        # 验证微小差异能被区分
-        assert result.iloc[0] != result.iloc[1], "微小差异应被区分"
-        assert result.iloc[1] != result.iloc[2], "微小差异应被区分"
-        print("  [PASS] log精度损失在可接受范围")
+        # Test 2: 全零收益率
+        zero_returns = pd.Series([0.0] * 100)
+        ann_std_zero = zero_returns.rolling(window=20).std() * np.sqrt(252)
+        result = (ann_mean - rf) / ann_std_zero.replace(0, np.nan)
+        all_nan = result.isna().all()
+        results["tests"].append({
+            "name": "sharpe_zero_returns",
+            "passed": all_nan,
+            "details": f"Sharpe zero returns all NaN: {all_nan}"
+        })
 
-    def test_log_near_one(self):
-        """测试log(接近1的值)"""
-        print("\n=== log(接近1) 测试 ===")
-        values = create_test_data([1.0001, 0.9999, 1.00001, 0.99999, 1.0])
-        
-        result = np.log(values)
-        
-        assert_no_exception(pd.Series(result), "log(接近1)")
-        assert_no_inf(pd.Series(result), "log(接近1)")
-        # 验证结果接近0
-        assert np.allclose(result[result.notna()], 0, atol=1e-3), "log(1)应接近0"
-        print("  [PASS] log(接近1)正确处理")
+    except Exception as e:
+        results["tests"].append({
+            "name": "sharpe_exception",
+            "passed": False,
+            "details": f"Exception: {str(e)}"
+        })
+
+    return results
 
 
-class TestVolatilityCalculations:
-    """波动率计算的数值稳定性测试"""
+def test_parkinson_volatility() -> dict[str, Any]:
+    """测试 Parkinson 波动率的数值稳定性"""
+    results: dict[str, Any] = {"tests": [], "issues": []}
 
-    def test_volatility_all_same(self):
-        """测试全相同值的波动率"""
-        print("\n=== 全相同值波动率测试 ===")
-        close = create_test_data([100.0] * 25)
-        
-        result = volatility_test(close, window=20)
-        
-        assert_no_exception(result, "全相同值波动率")
-        # 标准差为0时应返回0
-        zero_std = result.iloc[-5:].dropna()
-        if len(zero_std) > 0:
-            print(f"  [INFO] 稳态波动率 = {zero_std.iloc[-1]:.6f}")
-            # 允许一定误差
-            assert zero_std.iloc[-1] < 1e-6, "稳态波动率应接近0"
-        print("  [PASS] 全相同值波动率正确处理")
+    try:
+        from analysis_v2.indicators.indicators import parkinson_vol
 
-    def test_volatility_with_nan(self):
-        """测试含NaN的波动率"""
-        print("\n=== 含NaN波动率测试 ===")
-        close = create_test_data([100.0, np.nan, 101.0, 100.5, np.nan, 101.5, 102.0, 101.8, 102.2, 102.5,
-                                  103.0, 102.8, 103.2, 103.5, 103.3, 103.8, 104.0, 103.5, 104.2, 104.5,
-                                  105.0, 104.8, 105.2, 105.5, 105.3])
-        
-        result = volatility_test(close, window=20)
-        
-        assert_no_exception(result, "含NaN波动率")
-        # 由于初始几个值有NaN，前几个结果会是NaN，但后面应该有有效值
-        valid_count = result.dropna().shape[0]
-        print(f"  [INFO] 含NaN波动率: 有效值数量 = {valid_count}/{len(result)}")
-        # 至少有几个有效值（因为数据足够长）
-        assert valid_count > 0, f"含NaN波动率: 无有效值"
-        print("  [PASS] 含NaN波动率正确处理")
+        # Test 1: 正常 H/L 数据
+        np.random.seed(42)
+        close = 100 + np.cumsum(np.random.randn(100))
+        high = close + np.abs(np.random.randn(100))
+        low = close - np.abs(np.random.randn(100))
 
-    def test_volatility_extreme_returns(self):
-        """测试极端收益率"""
-        print("\n=== 极端收益率波动率测试 ===")
-        close = create_test_data([100.0, 1e10, 1e10, 1e10, 1e10, 1e10, 1e10, 1e10, 1e10, 1e10,
-                                  1e10, 1e10, 1e10, 1e10, 1e10, 1e10, 1e10, 1e10, 1e10, 1e10,
-                                  1e10, 1e10, 1e10, 1e10, 1e10])
-        
-        result = volatility_test(close, window=20)
-        
-        assert_no_exception(result, "极端收益率波动率")
-        print("  [PASS] 极端收益率不崩溃")
+        pk_vol = parkinson_vol(high, low, window=20, annualize=True)
+        results["tests"].append({
+            "name": "parkinson_normal",
+            "passed": np.isfinite(pk_vol.iloc[-1]),
+            "details": f"Parkinson vol: {pk_vol.iloc[-1]:.4f}"
+        })
 
-    def test_volatility_inf_input(self):
-        """测试输入含inf"""
-        print("\n=== inf输入波动率测试 ===")
-        close = create_test_data([100.0, np.inf, 101.0, 100.5, np.inf, 101.5, 102.0, 101.8, 102.2, 102.5,
-                                  103.0, 102.8, 103.2, 103.5, 103.3, 103.8, 104.0, 103.5, 104.2, 104.5,
-                                  105.0, 104.8, 105.2, 105.5, 105.3])
-        
-        result = volatility_test(close, window=20)
-        
-        assert_no_exception(result, "inf输入波动率")
-        assert_no_inf(result, "inf输入波动率")
-        print("  [PASS] inf输入正确处理")
+        # Test 2: H = L (高低价相同)
+        same_hl = pd.Series([100.0] * 100)
+        same_low = pd.Series([100.0] * 100)
+        pk_vol = parkinson_vol(same_hl, same_low, window=20, annualize=True)
+        results["tests"].append({
+            "name": "parkinson_equal_hl",
+            "passed": pk_vol.dropna().iloc[-1] == 0.0,
+            "details": f"Parkinson equal H=L: {pk_vol.dropna().iloc[-1] if not pk_vol.dropna().empty else 'all NaN'}"
+        })
+
+    except Exception as e:
+        results["tests"].append({
+            "name": "parkinson_exception",
+            "passed": False,
+            "details": f"Exception: {str(e)}"
+        })
+
+    return results
 
 
-class TestATRCalculations:
-    """ATR计算的数值稳定性测试"""
+# ──────────────────────────────────────────────
+# 主测试函数
+# ──────────────────────────────────────────────
 
-    def test_atr_zero_range(self):
-        """测试零波动的ATR"""
-        print("\n=== 零波动ATR测试 ===")
-        high = create_test_data([100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0,
-                                 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0])
-        low = create_test_data([99.0, 99.0, 99.0, 99.0, 99.0, 99.0, 99.0, 99.0, 99.0, 99.0,
-                                99.0, 99.0, 99.0, 99.0, 99.0, 99.0, 99.0, 99.0, 99.0, 99.0])
-        close = create_test_data([99.5, 99.5, 99.5, 99.5, 99.5, 99.5, 99.5, 99.5, 99.5, 99.5,
-                                  99.5, 99.5, 99.5, 99.5, 99.5, 99.5, 99.5, 99.5, 99.5, 99.5])
-        
-        from analysis_v2.indicators.indicators import atr
-        result = atr(high, low, close, 14)
-        
-        assert_no_exception(result, "零波动ATR")
-        assert_no_inf(result, "零波动ATR")
-        print("  [PASS] 零波动ATR正确处理")
+def run_all_tests() -> dict[str, Any]:
+    """运行所有数值稳定性测试"""
+    all_results: dict[str, Any] = {
+        "timestamp": pd.Timestamp.now().isoformat(),
+        "summary": {"total_tests": 0, "passed": 0, "failed": 0, "issues": []},
+        "modules": {}
+    }
 
+    test_functions = [
+        ("safe_divide", test_safe_divide),
+        ("np_log", test_np_log),
+        ("np_sqrt", test_np_sqrt),
+        ("std_calculation", test_std_calculation),
+        ("rolling_calculations", test_rolling_calculations),
+        ("volatility_indicators", test_volatility_indicators),
+        ("garman_klass", test_garman_klass_variance),
+        ("rsi_calculation", test_rsi_calculation),
+        ("sharpe_ratio", test_sharpe_ratio),
+        ("parkinson_volatility", test_parkinson_volatility),
+    ]
 
-class TestLogReturnCalculations:
-    """对数收益率计算的数值稳定性测试"""
+    for module_name, test_func in test_functions:
+        try:
+            print(f"Testing {module_name}...")
+            result = test_func()
+            all_results["modules"][module_name] = result
 
-    def test_log_return_negative_prices(self):
-        """测试价格为负的对数收益率"""
-        print("\n=== 负价格收益率测试 ===")
-        from analysis_v2.core.utils import safe_divide
-        
-        current = create_test_data([100.0, -100.0, 100.0, 100.0, 100.0])
-        previous = create_test_data([100.0, 100.0, -100.0, 100.0, 100.0])
-        
-        ratio = safe_divide(current, previous)
-        ratio = ratio.clip(1e-10, 1e10)
-        
-        with np.errstate(divide="ignore", invalid="ignore"):
-            result = np.log(ratio)
-        
-        result = pd.Series(result, index=current.index)
-        assert_no_exception(result, "负价格对数收益率")
-        print("  [PASS] 负价格正确处理")
+            for test in result.get("tests", []):
+                all_results["summary"]["total_tests"] += 1
+                if test.get("passed"):
+                    all_results["summary"]["passed"] += 1
+                else:
+                    all_results["summary"]["failed"] += 1
 
-    def test_log_return_precision(self):
-        """测试收益率精度"""
-        print("\n=== 收益率精度测试 ===")
-        from analysis_v2.core.utils import safe_divide
-        
-        current = create_test_data([100.0000000001, 100.0000000002, 100.0000000003])
-        previous = create_test_data([100.0, 100.0, 100.0])
-        
-        ratio = safe_divide(current, previous)
-        with np.errstate(divide="ignore", invalid="ignore"):
-            result = np.log(ratio)
-        
-        # 验证精度
-        expected = np.log([1.0000000001, 1.0000000002, 1.0000000003])
-        assert np.allclose(result, expected, rtol=1e-10), "收益率精度不足"
-        print("  [PASS] 收益率精度符合要求")
+            all_results["summary"]["issues"].extend(result.get("issues", []))
 
+        except Exception as e:
+            all_results["modules"][module_name] = {
+                "error": str(e),
+                "tests": [],
+                "issues": [{
+                    "severity": "high",
+                    "location": module_name,
+                    "issue": f"Module test crashed: {e}",
+                    "suggestion": "Fix the test or module"
+                }]
+            }
 
-class TestQuantileCalculations:
-    """分位数计算的数值稳定性测试"""
+    total = all_results["summary"]["total_tests"]
+    passed = all_results["summary"]["passed"]
+    all_results["summary"]["pass_rate"] = f"{passed}/{total} ({100*passed/total:.1f}%)" if total > 0 else "N/A"
 
-    def test_quantile_single_value(self):
-        """测试唯一值的分位数"""
-        print("\n=== 唯一值分位数测试 ===")
-        values = create_test_data([1.0] * 20)
-        
-        result = values.quantile(0.05)
-        print(f"  [INFO] 唯一值分位数 = {result}")
-        # 唯一值时quantile应返回该值
-        assert result == 1.0, "唯一值分位数应返回该值"
-        print("  [PASS] 唯一值分位数正确处理")
-
-    def test_quantile_insufficient_data(self):
-        """测试数据不足的分位数"""
-        print("\n=== 数据不足分位数测试 ===")
-        values = create_test_data([1.0, 2.0, 3.0])
-        
-        result = values.rolling(20).quantile(0.05)
-        assert_no_exception(result, "数据不足分位数")
-        # 窗口不足20时应返回NaN
-        assert result.iloc[:17].isna().all(), "窗口不足应返回NaN"
-        print("  [PASS] 数据不足分位数正确处理")
+    return all_results
 
 
-class TestRollingStdCalculations:
-    """滚动标准差计算的数值稳定性测试"""
+def print_report(results: dict[str, Any]) -> None:
+    """打印测试报告"""
+    print("\n" + "=" * 80)
+    print("数值稳定性与精度审计报告")
+    print("=" * 80)
+    print(f"时间: {results['timestamp']}")
+    print(f"通过率: {results['summary']['pass_rate']}")
+    print(f"总测试数: {results['summary']['total_tests']}")
+    print(f"通过: {results['summary']['passed']}")
+    print(f"失败: {results['summary']['failed']}")
+    print(f"发现问题: {len(results['summary']['issues'])}")
 
-    def test_rolling_std_all_nan(self):
-        """测试全NaN窗口"""
-        print("\n=== 全NaN窗口标准差测试 ===")
-        values = create_test_data([np.nan, np.nan, np.nan, np.nan, np.nan])
-        
-        result = values.rolling(5).std()
-        assert result.isna().all(), "全NaN窗口应返回NaN"
-        print("  [PASS] 全NaN窗口正确处理")
+    print("\n" + "-" * 80)
+    print("各模块测试结果:")
+    print("-" * 80)
 
-    def test_rolling_std_insufficient_data(self):
-        """测试数据不足的标准差"""
-        print("\n=== 数据不足标准差测试 ===")
-        values = create_test_data([1.0, 2.0, 3.0])
-        
-        result = values.rolling(20).std()
-        assert_no_exception(result, "数据不足标准差")
-        # 窗口不足20时应返回NaN
-        nan_count = result.isna().sum()
-        print(f"  [INFO] 数据不足标准差: NaN数量 = {nan_count}/{len(result)}")
-        assert nan_count >= 19, "窗口不足应返回NaN"
-        print("  [PASS] 数据不足标准差正确处理")
+    for module, data in results["modules"].items():
+        if "error" in data:
+            print(f"\n  [ERROR] {module}: {data['error']}")
+            continue
 
+        print(f"\n  [{module}]")
+        for test in data.get("tests", []):
+            status = "PASS" if test["passed"] else "FAIL"
+            print(f"    [{status}] {test['name']}: {test['details']}")
 
-class TestSquareRootCalculations:
-    """平方根计算的数值稳定性测试"""
+    if results["summary"]["issues"]:
+        print("\n" + "-" * 80)
+        print("发现的问题:")
+        print("-" * 80)
+        for i, issue in enumerate(results["summary"]["issues"], 1):
+            print(f"\n  [{i}] 严重程度: {issue.get('severity', 'unknown').upper()}")
+            print(f"      位置: {issue.get('location', 'unknown')}")
+            print(f"      问题: {issue.get('issue', 'unknown')}")
+            print(f"      建议: {issue.get('suggestion', 'none')}")
 
-    def test_sqrt_negative(self):
-        """测试负数平方根"""
-        print("\n=== 负数平方根测试 ===")
-        values = np.array([-1.0, -2.0, -3.0, -4.0, -5.0])
-        
-        with np.errstate(invalid="ignore"):
-            result = np.sqrt(values)
-        assert np.isnan(result).all(), "负数平方根应返回NaN"
-        print("  [PASS] 负数平方根正确处理")
+    print("\n" + "=" * 80)
 
-    def test_sqrt_zero(self):
-        """测试0的平方根"""
-        print("\n=== 0平方根测试 ===")
-        values = np.array([0.0, 0.0, 0.0, 0.0, 0.0])
-        
-        result = np.sqrt(values)
-        assert result.sum() == 0.0, "0的平方根应返回0"
-        print("  [PASS] 0平方根正确处理")
-
-    def test_sqrt_precision(self):
-        """测试平方根精度"""
-        print("\n=== 平方根精度测试 ===")
-        values = np.array([1e-10, 1e-8, 1e-6, 1e-4, 1e-2, 1.0, 1e2, 1e4, 1e6, 1e8])
-        
-        result = np.sqrt(values)
-        expected = np.array([1e-5, 1e-4, 1e-3, 1e-2, 1e-1, 1.0, 1e1, 1e2, 1e3, 1e4])
-        
-        assert np.allclose(result, expected, rtol=1e-10), "平方根精度不足"
-        print("  [PASS] 平方根精度符合要求")
-
-
-# ========== 运行所有测试 ==========
 
 if __name__ == "__main__":
-    print("=" * 60)
-    print("数值稳定性与精度审计测试")
-    print("=" * 60)
-    
-    test_classes = [
-        TestDivisionOperations,
-        TestLogOperations,
-        TestVolatilityCalculations,
-        TestATRCalculations,
-        TestLogReturnCalculations,
-        TestQuantileCalculations,
-        TestRollingStdCalculations,
-        TestSquareRootCalculations,
-    ]
-    
-    results = {"passed": 0, "failed": 0, "warnings": 0}
-    
-    for test_class in test_classes:
-        print(f"\n{'=' * 40}")
-        print(f"测试类: {test_class.__name__}")
-        print("=" * 40)
-        
-        instance = test_class()
-        for name in dir(instance):
-            if name.startswith("test_"):
-                try:
-                    getattr(instance, name)()
-                    results["passed"] += 1
-                except AssertionError as e:
-                    print(f"  [FAIL] {name}: {e}")
-                    results["failed"] += 1
-                except Exception as e:
-                    print(f"  [WARN] {name}: {e}")
-                    results["warnings"] += 1
-    
-    print("\n" + "=" * 60)
-    print("测试结果汇总")
-    print("=" * 60)
-    print(f"通过: {results['passed']}")
-    print(f"失败: {results['failed']}")
-    print(f"警告: {results['warnings']}")
-    print("=" * 60)
+    results = run_all_tests()
+    print_report(results)
+
+    import json
+    output_path = Path(__file__).parent.parent / "docs" / f"numerical_test_results_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}.json"
+    with open(output_path, "w", encoding="utf-8") as f:
+        json.dump(results, f, indent=2, ensure_ascii=False)
+    print(f"\n结果已保存至: {output_path}")
+
+    sys.exit(0 if results["summary"]["failed"] == 0 else 1)

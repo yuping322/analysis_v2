@@ -889,14 +889,8 @@ def _write_multi_date_slices(
                 processed_dates.add(d)
                 continue
 
-            # Intersect symbol sets across all needed factors
             sym_sets = [set(row_data[fn][1]) for fn in needed if fn in row_data]
-            common_set = set.intersection(*sym_sets) if sym_sets else set()
-            if not common_set:
-                ok += 1
-                processed_dates.add(d)
-                continue
-            common_syms = np.array(sorted(common_set))
+            common_syms = np.array(sorted(set.union(*sym_sets))) if sym_sets else np.array([], dtype=str)
 
             data: dict[str, object] = {"date": d, "symbol": common_syms}
             for fn in needed:
@@ -976,8 +970,7 @@ def _merge_results(
         return pd.DataFrame({"date": [date_str] * len(symbols), "symbol": symbols})
 
     sym_sets = [set(syms) for _, syms in row_data.values()]
-    common_set = set.intersection(*sym_sets) if sym_sets else set()
-    common_syms = np.array(sorted(common_set))
+    common_syms = np.array(sorted(set.union(*sym_sets))) if sym_sets else np.array([], dtype=str)
 
     data: dict[str, object] = {"date": date_str, "symbol": common_syms}
     for fn, (vals, syms) in row_data.items():
@@ -1032,8 +1025,7 @@ def _extract_date_from_panels(
         return pd.DataFrame({"date": [date_str] * len(symbols), "symbol": symbols})
 
     sym_sets = [set(syms) for _, syms in row_data.values()]
-    common_set = set.intersection(*sym_sets) if sym_sets else set()
-    common_syms = np.array(sorted(common_set))
+    common_syms = np.array(sorted(set.union(*sym_sets))) if sym_sets else np.array([], dtype=str)
 
     data: dict[str, object] = {"date": date_str, "symbol": common_syms}
     for fn, (vals, syms) in row_data.items():

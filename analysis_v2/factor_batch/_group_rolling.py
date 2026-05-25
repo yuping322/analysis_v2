@@ -1265,31 +1265,23 @@ else:
         arr_a = np.asarray(a, dtype=float)
         arr_b = np.asarray(b, dtype=float)
         g = np.asarray(group_labels)
+        out = np.full(len(arr_a), np.nan, dtype=float)
         df = pd.DataFrame({"_a": arr_a, "_b": arr_b, "_g": g})
-
-        def _corr_series(x, w=window, mp=min_periods):
-            return x["_a"].rolling(w, min_periods=mp).corr(x["_b"])
-
-        result = df.groupby("_g").apply(_corr_series)
-        return pd.Series(
-            result.values,
-            index=a.index if isinstance(a, pd.Series) else None,
-        )
+        for _, grp in df.groupby("_g"):
+            idx = grp.index
+            out[idx] = grp["_a"].rolling(window, min_periods=min_periods).corr(grp["_b"])
+        return pd.Series(out, index=a.index if isinstance(a, pd.Series) else None)
 
     def rolling_cov(a, b, group_labels, window, min_periods=1) -> pd.Series:
         arr_a = np.asarray(a, dtype=float)
         arr_b = np.asarray(b, dtype=float)
         g = np.asarray(group_labels)
+        out = np.full(len(arr_a), np.nan, dtype=float)
         df = pd.DataFrame({"_a": arr_a, "_b": arr_b, "_g": g})
-
-        def _cov_series(x, w=window, mp=min_periods):
-            return x["_a"].rolling(w, min_periods=mp).cov(x["_b"])
-
-        result = df.groupby("_g").apply(_cov_series)
-        return pd.Series(
-            result.values,
-            index=a.index if isinstance(a, pd.Series) else None,
-        )
+        for _, grp in df.groupby("_g"):
+            idx = grp.index
+            out[idx] = grp["_a"].rolling(window, min_periods=min_periods).cov(grp["_b"])
+        return pd.Series(out, index=a.index if isinstance(a, pd.Series) else None)
 
     def rolling_decay_linear(values, group_labels, window) -> pd.Series:
         v = np.asarray(values, dtype=float)

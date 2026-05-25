@@ -75,6 +75,7 @@ class KAMARatio20Factor(FactorBase):
     name = "kama_ratio_20"
     category = "technical"
     error_policy = "tolerant"
+    min_data_count = 20
     description = "价格相对KAMA的偏离度"
     detail = (
         "数据来源：get_stock_daily（个股日线close，前复权）\n"

@@ -1,0 +1,122 @@
+[
+  {
+    "factor": "non_linear_size",
+    "category": "barra",
+    "status": "PASS",
+    "has_compute": true
+  },
+  {
+    "factor": "upper_shadow_ratio",
+    "category": "candlestick",
+    "status": "PASS",
+    "has_compute": true
+  },
+  {
+    "factor": "combined_factor",
+    "category": "custom",
+    "status": "PASS",
+    "has_compute": true
+  },
+  {
+    "factor": "pledge_risk_score",
+    "category": "events",
+    "status": "PASS",
+    "has_compute": true
+  },
+  {
+    "factor": "sale_expense_ttm",
+    "category": "financials",
+    "status": "PASS",
+    "has_compute": true
+  },
+  {
+    "factor": "gs_rolling_sortino",
+    "category": "gs_quant_factors",
+    "status": "PASS",
+    "has_compute": true
+  },
+  {
+    "factor": "fcffp",
+    "category": "guosheng",
+    "status": "PASS",
+    "has_compute": true
+  },
+  {
+    "factor": "intraday_skewness",
+    "category": "intraday",
+    "status": "PASS",
+    "has_compute": true
+  },
+  {
+    "factor": "volatility_clustering",
+    "category": "intraday_autocorr",
+    "status": "PASS",
+    "has_compute": true
+  },
+  {
+    "factor": "tail_ratio",
+    "category": "intraday_distribution",
+    "status": "PASS",
+    "has_compute": true
+  },
+  {
+    "factor": "closing_return",
+    "category": "intraday_pattern",
+    "status": "PASS",
+    "has_compute": true
+  },
+  {
+    "factor": "volume_skewness",
+    "category": "intraday_price_volume",
+    "status": "PASS",
+    "has_compute": true
+  },
+  {
+    "factor": "jump_indicator",
+    "category": "intraday_volatility",
+    "status": "PASS",
+    "has_compute": true
+  },
+  {
+    "factor": "growth_regime",
+    "category": "macro",
+    "status": "PASS",
+    "has_compute": true
+  },
+  {
+    "factor": "oil_beta",
+    "category": "macro_beta",
+    "status": "PASS",
+    "has_compute": true
+  },
+  {
+    "factor": "cr_20",
+    "category": "momentum",
+    "status": "P2",
+    "error": "not_implemented"
+  },
+  {
+    "factor": "price_vwma_ratio",
+    "category": "money_flow",
+    "status": "PASS",
+    "has_compute": true
+  },
+  {
+    "factor": "news_heat_rank",
+    "category": "news_factors",
+    "status": "PASS",
+    "has_compute": true
+  },
+  {
+    "factor": "news_sentiment_raw",
+    "category": "news_sentiment_factor",
+    "status": "PASS",
+    "has_compute": true
+  },
+  {
+    "factor": "north_momentum",
+    "category": "northbound",
+    "status": "PASS",
+    "has_compute": true
+  }
+]
