@@ -815,7 +815,11 @@ def register(sub: argparse._SubParsersAction) -> None:
 
 def _cmd_eval_by_index(args: argparse.Namespace) -> int:
     """按指数分组评估因子"""
+    from pathlib import Path
+
     from analysis_v2.cli_commands.factor.eval_by_index import evaluate_index
+    from analysis_v2.core.config import CACHE_DIR
+    from analysis_v2.core.run_context import get_run_context
 
     indices = getattr(args, "indices", None)
     if not indices:
@@ -829,10 +833,10 @@ def _cmd_eval_by_index(args: argparse.Namespace) -> int:
         [f.strip() for f in factor_names_str.split(",")] if factor_names_str else None
     )
 
-    output_dir = getattr(args, "output", None)
-    from pathlib import Path
+    run_id = get_run_context().run_id
 
-    output_path = Path(output_dir) if output_dir else None
+    output_dir = getattr(args, "output", None)
+    output_path = Path(output_dir) if output_dir else CACHE_DIR / "temp" / "evaluation" / "by_index"
 
     all_results = []
     for idx in index_list:
@@ -843,6 +847,7 @@ def _cmd_eval_by_index(args: argparse.Namespace) -> int:
             end_date=end,
             factor_names=factor_names,
             output_dir=output_path,
+            run_id=run_id,
         )
         if not result.empty:
             all_results.append(result)
@@ -853,15 +858,15 @@ def _cmd_eval_by_index(args: argparse.Namespace) -> int:
 
     if all_results:
         combined = pd.concat(all_results, ignore_index=True)
-        if output_path:
-            pivot = combined.pivot_table(
-                index="factor",
-                columns="pool",
-                values="ic_ir",
-                aggfunc="mean",
-            )
-            pivot.to_csv(output_path / f"ic_ir_matrix_{start}_{end}.csv")
-            print(f"\nSaved IC_IR matrix to {output_path}")
+        pivot = combined.pivot_table(
+            index="factor",
+            columns="pool",
+            values="ic_ir",
+            aggfunc="mean",
+        )
+        matrix_path = output_path / f"{run_id}_ic_ir_matrix_{start}_{end}.csv"
+        pivot.to_csv(matrix_path)
+        print(f"\nSaved IC_IR matrix to {matrix_path}")
 
     return 0
 

@@ -496,12 +496,32 @@ def _sync_stock_daily(start_date: str, end_date: str) -> None:
         dates_to_sync[0], dates_to_sync[-1], len(dates_to_sync),
     )
 
-    # 抑制 akshare tqdm 进度条（多线程下大量终端输出会导致显著变慢）
+    # 快速探测：检查 Tencent 在待同步日期范围内是否有数据
+    import akshare as ak
+    test_df = ak.stock_zh_a_hist_tx(
+        symbol="sz000001",
+        start_date=dates_to_sync[0].replace("-", ""),
+        end_date=dates_to_sync[-1].replace("-", ""),
+        adjust="qfq",
+    )
+    if test_df is None or test_df.empty:
+        logger.info("Tencent 在 %s~%s 范围内无数据, 跳过同步", dates_to_sync[0], dates_to_sync[-1])
+        return
+    # 确定实际有数据的日期
+    available_dates: set[str] = set()
+    for d_str in pd.to_datetime(test_df["date"]).strftime("%Y-%m-%d"):
+        available_dates.add(d_str)
+    dates_to_sync = [d for d in dates_to_sync if d in available_dates]
+    if not dates_to_sync:
+        logger.info("待同步日期均无 Tencent 数据, 跳过同步")
+        return
+    logger.info("实际有数据的日期: %d 天", len(dates_to_sync))
+
+    # 抑制 akshare tqdm 进度条
     import os
     os.environ["TQDM_DISABLE"] = "1"
 
-    # 获取全市场 A 股列表（akshare 不依赖 EM API）
-    import akshare as ak
+    # 获取全市场 A 股列表
     from concurrent.futures import ThreadPoolExecutor, as_completed
 
     stock_list = ak.stock_info_a_code_name()  # DataFrame: code, name

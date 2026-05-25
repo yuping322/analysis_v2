@@ -145,6 +145,7 @@ def evaluate_index(
     end_date: str,
     factor_names: list[str] | None = None,
     output_dir: Path | None = None,
+    run_id: str | None = None,
 ) -> pd.DataFrame:
     """评估指定指数内所有因子的 IC/IR 表现。
 
@@ -154,6 +155,7 @@ def evaluate_index(
         end_date: 截止日期
         factor_names: 可选，指定因子列表
         output_dir: 可选，输出目录
+        run_id: 可选，运行ID，用于文件命名
 
     Returns:
         DataFrame with columns: factor, ic_mean, ic_std, ic_ir,
@@ -225,7 +227,8 @@ def evaluate_index(
     # 保存结果
     if output_dir:
         output_dir.mkdir(parents=True, exist_ok=True)
-        out_path = output_dir / f"{pool_name.lower()}_{start_date}_{end_date}.csv"
+        prefix = f"{run_id}_" if run_id else ""
+        out_path = output_dir / f"{prefix}{pool_name.lower()}_{start_date}_{end_date}.csv"
         result_df.to_csv(out_path, index=False)
         logger.info("Saved to %s", out_path)
 
@@ -238,6 +241,7 @@ def evaluate_all_indices(
     indices: list[str] | None = None,
     factor_names: list[str] | None = None,
     output_dir: Path | None = None,
+    run_id: str | None = None,
 ) -> pd.DataFrame:
     """评估所有指定指数的因子表现。
 
@@ -247,6 +251,7 @@ def evaluate_all_indices(
         indices: 指数名称列表，默认全部
         factor_names: 可选，指定因子列表
         output_dir: 可选，输出目录
+        run_id: 可选，运行ID，用于文件命名
 
     Returns:
         DataFrame with columns: factor, pool, ic_mean, ic_std, ic_ir, ...
@@ -269,6 +274,7 @@ def evaluate_all_indices(
             end_date=end_date,
             factor_names=factor_names,
             output_dir=output_dir,
+            run_id=run_id,
         )
 
         if not df.empty:
@@ -281,7 +287,8 @@ def evaluate_all_indices(
 
     # 保存汇总
     if output_dir:
-        summary_path = output_dir / f"all_indices_{start_date}_{end_date}.csv"
+        prefix = f"{run_id}_" if run_id else ""
+        summary_path = output_dir / f"{prefix}all_indices_{start_date}_{end_date}.csv"
         combined.to_csv(summary_path, index=False)
         logger.info("Saved combined results to %s", summary_path)
 
@@ -292,7 +299,7 @@ def evaluate_all_indices(
             values="ic_ir",
             aggfunc="mean",
         )
-        pivot_path = output_dir / f"ic_ir_matrix_{start_date}_{end_date}.csv"
+        pivot_path = output_dir / f"{prefix}ic_ir_matrix_{start_date}_{end_date}.csv"
         pivot.to_csv(pivot_path)
         logger.info("Saved IC IR matrix to %s", pivot_path)
 
