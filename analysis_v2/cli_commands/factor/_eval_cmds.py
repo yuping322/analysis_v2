@@ -104,6 +104,7 @@ def _run_ic_impl(
     top: int | None = None,
     config: str | None = None,
     factor_dir: str | None = None,
+    chunk_days: int = 0,
 ) -> int:
     """Regular factor IC evaluation."""
     factors_list = [f.strip() for f in factors.split(",")] if factors else None
@@ -125,6 +126,7 @@ def _run_ic_impl(
         top=top,
         config=config,
         factor_dir=factor_dir,
+        chunk_days=chunk_days,
     )
     return cmd_evaluate(ns)
 
@@ -181,7 +183,6 @@ def _cmd_evaluate_expr(
     if not parsed:
         return 1
 
-
     try:
         import importlib
 
@@ -204,7 +205,6 @@ def _cmd_evaluate_expr(
 
     if close_panel.empty:
         return 1
-
 
     periods_raw = getattr(args, "periods", None)
     if periods_raw:
@@ -264,7 +264,6 @@ def _cmd_evaluate_expr(
 
     df = pd.DataFrame(rows)
     df = df.sort_values("ic_mean", ascending=False).reset_index(drop=True)
-
 
     output_dir = getattr(args, "output_dir", None)
     if output_dir:
@@ -420,9 +419,7 @@ def _load_panels(
 
     discovery = FactorDiscovery(fdir)
     if factors_filter:
-        names = discovery.filter_by_name(
-            [f.strip() for f in factors_filter.split(",")]
-        )
+        names = discovery.filter_by_name([f.strip() for f in factors_filter.split(",")])
     else:
         names = discovery.get_all_factor_names()
         if len(names) > max_factors:
@@ -559,6 +556,7 @@ def _run_eval_impl(
     skip_returns: bool = False,
     factor_dir: str | None = None,
     workers: int = 4,
+    chunk_days: int = 0,
 ) -> int:
     """Factor evaluation pipeline.
 
@@ -579,14 +577,11 @@ def _run_eval_impl(
         # CLI-supplied factor_dir beats default; temp dir beats CLI dir
         effective_factor_dir = tmp_factor_dir or factor_dir or None
 
-
         # Phase 1: Validate
         try:
             from analysis_v2.evaluation.factor_quality import run_basic_validation
 
-            run_basic_validation(
-                random_count=20, date_count=3, date=eval_date
-            )
+            run_basic_validation(random_count=20, date_count=3, date=eval_date)
         except ImportError:
             pass
 
@@ -603,6 +598,7 @@ def _run_eval_impl(
             top=None,
             config=None,
             factor_dir=effective_factor_dir,
+            chunk_days=chunk_days,
         )
 
         # Phase 2b: Factor Returns
@@ -616,7 +612,8 @@ def _run_eval_impl(
             )
             if factor_panels:
                 factor_panels = {
-                    k: v for k, v in factor_panels.items()
+                    k: v
+                    for k, v in factor_panels.items()
                     if not v.empty and not v.isna().all().all()
                 }
             if factor_panels and returns_panel is not None:
@@ -663,7 +660,8 @@ def _run_eval_impl(
                 )
                 if factor_panels:
                     factor_panels = {
-                        k: v for k, v in factor_panels.items()
+                        k: v
+                        for k, v in factor_panels.items()
                         if not v.empty and not v.isna().all().all()
                     }
             if factor_panels and len(factor_panels) >= 2:
@@ -711,6 +709,7 @@ def _cmd_eval(args: argparse.Namespace) -> int:
                 "skip_returns",
                 "factor_dir",
                 "workers",
+                "chunk_days",
             )
         }
         submit_callable(
@@ -738,6 +737,7 @@ def _cmd_eval(args: argparse.Namespace) -> int:
         skip_returns=getattr(args, "skip_returns", False),
         factor_dir=getattr(args, "factor_dir", None),
         workers=getattr(args, "workers", 1),
+        chunk_days=getattr(args, "chunk_days", 0),
     )
 
 
@@ -745,30 +745,47 @@ def _cmd_eval(args: argparse.Namespace) -> int:
 
 
 def register(sub: argparse._SubParsersAction) -> None:
-    pe = sub.add_parser("eval", help="因子全面评估：校验 + IC + 多空收益 + 稳定性 + 商业对比 + 相关性")
+    pe = sub.add_parser(
+        "eval", help="因子全面评估：校验 + IC + 多空收益 + 稳定性 + 商业对比 + 相关性"
+    )
 
-    pe.add_argument("--date", type=str, default=None,
-                    help="评估日期 YYYY-MM-DD（默认今天）")
+    pe.add_argument(
+        "--date", type=str, default=None, help="评估日期 YYYY-MM-DD（默认今天）"
+    )
     pe.add_argument("--start", type=str, default=None, help="日期范围起始")
     pe.add_argument("--end", type=str, default=None, help="日期范围结束")
 
-    pe.add_argument("--full", action="store_true",
-                    help="完整评估（含稳定性 + 商业对比 + 相关性）")
-    pe.add_argument("--stability", action="store_true",
-                    help="包含多年滚动IC_IR稳定性分析")
+    pe.add_argument(
+        "--full", action="store_true", help="完整评估（含稳定性 + 商业对比 + 相关性）"
+    )
+    pe.add_argument(
+        "--stability", action="store_true", help="包含多年滚动IC_IR稳定性分析"
+    )
     pe.add_argument("--compare", action="store_true", help="包含商业数据对比")
     pe.add_argument("--correlation", action="store_true", help="包含因子间相关性分析")
 
-    pe.add_argument("--skip-returns", action="store_true",
-                    help="跳过多空收益分析")
+    pe.add_argument("--skip-returns", action="store_true", help="跳过多空收益分析")
 
     pe.add_argument("--expr-file", type=str, default=None, help="表达式文件路径")
     pe.add_argument("--expr", type=str, default=None, help="逗号分隔的表达式列表")
 
-    pe.add_argument("--factor-dir", type=str, default=None, help="因子数据目录（默认 data_cache/factors）")
+    pe.add_argument(
+        "--factor-dir",
+        type=str,
+        default=None,
+        help="因子数据目录（默认 data_cache/factors）",
+    )
     pe.add_argument("--factors", type=str, help="逗号分隔因子名")
     pe.add_argument("--periods", type=str, default="1,5,10,20", help="远期收益周期")
-    pe.add_argument("--workers", type=int, default=4, help="并行 worker 数（默认 4，设为 1 则串行）")
+    pe.add_argument(
+        "--workers", type=int, default=4, help="并行 worker 数（默认 4，设为 1 则串行）"
+    )
+    pe.add_argument(
+        "--chunk-days",
+        type=int,
+        default=0,
+        help="按日期分块评估（0=不分块，建议值 100-200）",
+    )
 
     pe.add_argument("--tolerance", type=float, default=0.01, help="商业数据比对容差")
     pe.add_argument("--output", type=str, help="输出目录")
@@ -796,15 +813,18 @@ def _cmd_eval_by_index(args: argparse.Namespace) -> int:
     start = getattr(args, "start", None) or "2026-02-01"
     end = getattr(args, "end", None) or "2026-05-15"
     factor_names_str = getattr(args, "factors", None)
-    factor_names = [f.strip() for f in factor_names_str.split(",")] if factor_names_str else None
+    factor_names = (
+        [f.strip() for f in factor_names_str.split(",")] if factor_names_str else None
+    )
 
     output_dir = getattr(args, "output", None)
     from pathlib import Path
+
     output_path = Path(output_dir) if output_dir else None
 
     all_results = []
     for idx in index_list:
-        print(f"\n{'='*60}\nEvaluating: {idx}\n{'='*60}")
+        print(f"\n{'=' * 60}\nEvaluating: {idx}\n{'=' * 60}")
         result = evaluate_index(
             pool_name=idx,
             start_date=start,
@@ -840,14 +860,18 @@ def register_eval_by_index(sub: argparse._SubParsersAction) -> None:
         "eval-by-index",
         help="按指数分组评估因子（支持 HS300, ZZ500, ZZ1000 等）",
     )
-    pe.add_argument("--indices", type=str, required=True,
-                    help="逗号分隔的指数名称（如 HS300,ZZ500,ZZ1000）")
-    pe.add_argument("--start", type=str, default="2026-02-01",
-                    help="起始日期 YYYY-MM-DD")
-    pe.add_argument("--end", type=str, default="2026-05-15",
-                    help="截止日期 YYYY-MM-DD")
-    pe.add_argument("--factors", type=str, default=None,
-                    help="逗号分隔的因子名（默认全部）")
-    pe.add_argument("--output", type=str, default=None,
-                    help="输出目录")
+    pe.add_argument(
+        "--indices",
+        type=str,
+        required=True,
+        help="逗号分隔的指数名称（如 HS300,ZZ500,ZZ1000）",
+    )
+    pe.add_argument(
+        "--start", type=str, default="2026-02-01", help="起始日期 YYYY-MM-DD"
+    )
+    pe.add_argument("--end", type=str, default="2026-05-15", help="截止日期 YYYY-MM-DD")
+    pe.add_argument(
+        "--factors", type=str, default=None, help="逗号分隔的因子名（默认全部）"
+    )
+    pe.add_argument("--output", type=str, default=None, help="输出目录")
     pe.set_defaults(handler=_cmd_eval_by_index)

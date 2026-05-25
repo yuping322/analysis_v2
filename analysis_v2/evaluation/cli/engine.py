@@ -7,6 +7,7 @@ EvaluationEngine — 评估引擎
 from __future__ import annotations
 
 import contextlib
+import gc
 import logging
 import os
 import tempfile
@@ -313,6 +314,106 @@ class EvaluationEngine:
             return df
         if "ann_spread" in df.columns:
             df = df.sort_values("ann_spread", ascending=False).reset_index(drop=True)
+        return df
+
+    def run_chunked(
+        self,
+        factor_names: list[str] | None = None,
+        chunk_days: int = 100,
+    ) -> pd.DataFrame:
+        """按日期分块评估，每块最多 chunk_days 天，依次评估后合并结果。
+
+        Args:
+            factor_names: 要评估的因子名列表。None = 从 data_cache 自动发现。
+            chunk_days: 每块最多包含的天数，默认 100
+
+        Returns:
+            按 total_score 降序排列的评估结果 DataFrame
+        """
+        # 1. 发现因子
+        if factor_names is None:
+            from .discovery import FactorDiscovery
+
+            discovery = FactorDiscovery(self.config.data.factor_dir)
+            factor_names = discovery.get_all_factor_names()
+            logger.info("Discovered %d factors", len(factor_names))
+
+        if not factor_names:
+            return pd.DataFrame()
+
+        t_start = time.time()
+        start = getattr(self.config.data, "start_date", None)
+        end = getattr(self.config.data, "end_date", None)
+
+        # 2. 分块加载评估
+        all_rows: list[dict[str, Any]] = []
+        window_idx = 0
+
+        for factor_chunk in self.loader.load_factor_panels_chunked(
+            factor_names,
+            start_date=start,
+            end_date=end,
+            chunk_days=chunk_days,
+        ):
+            if not factor_chunk:
+                continue
+
+            # 从因子面板提取当前窗口的日期范围
+            sample = next(iter(factor_chunk.values()))
+            ws = str(sample.index.min().date())
+            we = str(sample.index.max().date())
+            window_idx += 1
+
+            # 加载对应日期范围的收盘价
+            close_chunk = self.loader.load_close_panel(start_date=ws, end_date=we)
+            if close_chunk.empty:
+                logger.warning(
+                    "[Chunk %d] No close data for %s ~ %s, skipping", window_idx, ws, we
+                )
+                continue
+
+            # 评估当前窗口内的因子
+            valid = [f for f in factor_names if f in factor_chunk]
+            logger.info(
+                "[Chunk %d/%d] %s ~ %s: %d dates, %d factors",
+                window_idx,
+                None,
+                ws,
+                we,
+                len(close_chunk),
+                len(valid),
+            )
+
+            for fname in valid:
+                fp = factor_chunk.get(fname)
+                if fp is None or fp.empty:
+                    continue
+                row = _evaluate_single(fp, close_chunk, fname, self.config)
+                if row is not None:
+                    row["chunk_start"] = ws
+                    row["chunk_end"] = we
+                    all_rows.append(row)
+
+            # 释放内存
+            del close_chunk, factor_chunk
+            gc.collect()
+
+        if not all_rows:
+            logger.warning("No factors produced valid results across all windows")
+            return pd.DataFrame()
+
+        df = pd.DataFrame(all_rows)
+        if "total_score" in df.columns:
+            df = df.sort_values("total_score", ascending=False).reset_index(drop=True)
+
+        elapsed = time.time() - t_start
+        logger.info(
+            "Chunked evaluation complete: %d rows from %d factors in %.0fs (windows=%d)",
+            len(df),
+            len(factor_names),
+            elapsed,
+            window_idx,
+        )
         return df
 
     def _run_sequential(

@@ -44,6 +44,7 @@ class EvalConfig(BaseModel):
     factors: list[str] | None = None
     quick: bool = False
     top_n: int | None = None
+    chunk_days: int = 0
 
 
 class ScoringConfig(BaseModel):
@@ -167,6 +168,8 @@ class EvaluationConfig(BaseModel):
             overrides.setdefault("evaluation", {})["quick"] = True
         if getattr(args, "top", None):
             overrides.setdefault("evaluation", {})["top_n"] = args.top
+        if getattr(args, "chunk_days", None) is not None:
+            overrides.setdefault("evaluation", {})["chunk_days"] = args.chunk_days
 
         self._deep_merge(d, overrides)
         return EvaluationConfig(**d)

@@ -70,6 +70,14 @@ def cmd_evaluate(args: argparse.Namespace) -> int:
     if is_quick:
         logger.info("Quick evaluation mode (IC + spread only)")
         results_df = engine.run_quick(factor_names=factor_names)
+    elif config.evaluation.chunk_days > 0:
+        logger.info(
+            "Chunked evaluation mode (chunk_days=%d)", config.evaluation.chunk_days
+        )
+        results_df = engine.run_chunked(
+            factor_names=factor_names,
+            chunk_days=config.evaluation.chunk_days,
+        )
     else:
         results_df = engine.run(factor_names=factor_names)
 

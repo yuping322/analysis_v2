@@ -171,10 +171,11 @@ _init_lock = threading.Lock()
 
 def _ensure_initialized() -> None:
     global _initialized
-    if _initialized:
+    if _initialized or DataSourceContext.is_initialized():
         return
     with _init_lock:
-        if _initialized:
+        if _initialized or DataSourceContext.is_initialized():
+            _initialized = True
             return
 
         from ..core.config import DEFAULT_DATA_SOURCE

@@ -80,20 +80,14 @@ class TestGetDateWindows:
         assert len(windows[0]) == 2
 
     def test_exact_boundary(self):
-        files = [
-            f"date=2020-01-0{i}/data.parquet"
-            for i in range(1, 11)
-        ]
+        files = [f"date=2020-01-0{i}/data.parquet" for i in range(1, 11)]
         windows = list(DataLoader._get_date_windows(files, 5))
         assert len(windows) == 2
         assert len(windows[0]) == 5
         assert len(windows[1]) == 5
 
     def test_partial_last_window(self):
-        files = [
-            f"date=2020-01-0{i}/data.parquet"
-            for i in range(1, 8)
-        ]
+        files = [f"date=2020-01-0{i}/data.parquet" for i in range(1, 8)]
         windows = list(DataLoader._get_date_windows(files, 3))
         assert len(windows) == 3
         assert len(windows[0]) == 3
