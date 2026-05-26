@@ -512,3 +512,82 @@ class TestLoadIndustryColumns:
             daily_ref,
         )
         assert result == {}
+
+    def test_industry_l1_column_found_by_name(self, daily_ref):
+        """storage.py 风格：列名 industry_l1/industry_l2/...，无 industry 列."""
+        ds = MagicMock()
+        ds.get_industry_classification.return_value = pd.DataFrame(
+            {
+                "symbol": ["000001.SZ", "600000.SH"],
+                "industry_l1": ["银行", "非银金融"],
+                "industry_l2": ["股份制银行", "券商"],
+                "industry_l3": ["全国性银行", "综合券商"],
+                "source": ["em", "em"],
+            }
+        )
+
+        result = load_industry_columns(
+            ["000001.SZ", "600000.SH"],
+            ds,
+            daily_ref,
+        )
+        assert "industry_name" in result
+        assert result["industry_name"][0] == "银行"
+        assert result["industry_name"][10] == "非银金融"
+
+    def test_industry_prefix_column_found(self, daily_ref):
+        """列名包含 industry 前缀（如 industry_code），也能匹配."""
+        ds = MagicMock()
+        ds.get_industry_classification.return_value = pd.DataFrame(
+            {
+                "symbol": ["000001.SZ", "600000.SH"],
+                "industry_code": ["银行", "非银金融"],
+                "name": ["平安银行", "中信证券"],
+            }
+        )
+
+        result = load_industry_columns(
+            ["000001.SZ", "600000.SH"],
+            ds,
+            daily_ref,
+        )
+        assert "industry_name" in result
+        assert result["industry_name"][0] == "银行"
+
+    def test_no_industry_column_fallback_iloc(self, daily_ref):
+        """无 industry 相关列名时，fallback 到前两列."""
+        ds = MagicMock()
+        ds.get_industry_classification.return_value = pd.DataFrame(
+            {
+                "symbol": ["000001.SZ", "600000.SH"],
+                "category": ["银行", "非银金融"],
+            }
+        )
+
+        result = load_industry_columns(
+            ["000001.SZ", "600000.SH"],
+            ds,
+            daily_ref,
+        )
+        assert "industry_name" in result
+        assert result["industry_name"][0] == "银行"
+        assert result["industry_name"][10] == "非银金融"
+
+    def test_industry_column_already_present(self, daily_ref):
+        """已有 industry 列名（标准路径），不做任何改写."""
+        ds = MagicMock()
+        ds.get_industry_classification.return_value = pd.DataFrame(
+            {
+                "symbol": ["000001.SZ", "600000.SH"],
+                "industry": ["银行", "房地产"],
+            }
+        )
+
+        result = load_industry_columns(
+            ["000001.SZ", "600000.SH"],
+            ds,
+            daily_ref,
+        )
+        assert "industry_name" in result
+        assert result["industry_name"][0] == "银行"
+        assert result["industry_name"][10] == "房地产"

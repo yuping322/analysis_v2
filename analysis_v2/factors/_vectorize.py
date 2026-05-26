@@ -118,7 +118,7 @@ def vec_to_wide(
         DataFrame，index 为日期，columns 为 symbol。
     """
     daily = ctx.daily
-    if daily.empty:
+    if daily.empty or not symbols:
         return pd.DataFrame()
 
     arr = np.asarray(result_vec, dtype=float)

@@ -555,9 +555,16 @@ def load_industry_columns(
         return {}
 
     if "industry" not in raw.columns and len(raw.columns) >= 2:
-        tmp = raw.copy()
-        tmp.columns = ["symbol", "industry"]
-        raw = tmp
+        sym_col = "symbol" if "symbol" in raw.columns else raw.columns[0]
+        ind_cols = [c for c in raw.columns if "industry" in str(c).lower()]
+        if ind_cols:
+            raw = raw[[sym_col, ind_cols[0]]].copy()
+            raw.columns = ["symbol", "industry"]
+        else:
+            tmp = raw.iloc[:, :2].copy()
+            if len(tmp.columns) == 2:
+                tmp.columns = ["symbol", "industry"]
+                raw = tmp
 
     industry_map = dict(
         zip(raw["symbol"].astype(str), raw["industry"].astype(str), strict=False),

@@ -15,22 +15,23 @@ import logging
 import os
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor
+from concurrent.futures import wait as fut_wait
 from dataclasses import dataclass, field
 
 import numpy as np
 import pandas as pd
 
+from ..core.config import CACHE_DIR, FACTOR_CACHE_DIR, TEMP_AUDIT_DIR
 from . import config as _cfg
+from ._pipeline_helpers import filter_valid_symbols, get_write_lock
 from .config import classify_factors
 from .data_normalize import (
     normalize_factors_cross_sectional,
     normalize_output,
     resolve_trading_dates,
 )
-from ._pipeline_helpers import filter_valid_symbols, get_write_lock
 from .types import BatchConfig, BatchResult
-from ..core.config import CACHE_DIR, FACTOR_CACHE_DIR, TEMP_AUDIT_DIR
 
 
 def _write_factor_result(
@@ -648,9 +649,10 @@ def _phase2_individual(
     # 快组并行
     if fast_items:
         max_workers = min(len(fast_items), max(1, (config.workers or 4)))
-        from concurrent.futures import as_completed
+        _file_group_timeout = 3600
 
-        with ThreadPoolExecutor(max_workers=max_workers) as ex:
+        ex = ThreadPoolExecutor(max_workers=max_workers)
+        try:
             fut_map = {
                 ex.submit(_run_one_group, fg_name, fg_factors, False): (
                     fg_name,
@@ -658,15 +660,40 @@ def _phase2_individual(
                 )
                 for fg_name, fg_factors in fast_items
             }
-            for fut in as_completed(fut_map):
-                fg_name, fg_count = fut_map[fut]
-                try:
-                    _, ok_, fail_, elapsed, _ = fut.result()
-                except Exception as e:
-                    logger.exception("[%s] failed: %s", fg_name, e)
-                    ok_, fail_, elapsed = 0, len(dates), 0.0
-                _log_result(fg_name, ok_, fail_, elapsed, fg_count)
-                gc.collect()
+            pending = set(fut_map)
+            while pending:
+                done, pending = fut_wait(
+                    pending,
+                    timeout=_file_group_timeout,
+                    return_when=FIRST_COMPLETED,
+                )
+                if not done:
+                    stuck_names = [fut_map[f][0] for f in list(pending)[:10]]
+                    logger.error(
+                        "file groups TIMEOUT after %ds, cancelling remaining: %s",
+                        _file_group_timeout,
+                        stuck_names,
+                    )
+                    for f in pending:
+                        f.cancel()
+                    break
+                for fut in done:
+                    fg_name, fg_count = fut_map[fut]
+                    try:
+                        _, ok_, fail_, elapsed, _ = fut.result()
+                    except Exception as e:
+                        logger.exception("[%s] failed: %s", fg_name, e)
+                        ok_, fail_, elapsed = 0, len(dates), 0.0
+                    _log_result(fg_name, ok_, fail_, elapsed, fg_count)
+                    gc.collect()
+        except KeyboardInterrupt:
+            logger.warning("KeyboardInterrupt: cancelling file group tasks...")
+            for f in list(pending):
+                f.cancel()
+            ex.shutdown(wait=False, cancel_futures=True)
+            raise
+        finally:
+            ex.shutdown(wait=False, cancel_futures=True)
 
 
 def _phase2_multi_date(
@@ -882,7 +909,10 @@ def _write_multi_date_slices(
                 continue
 
             needed = _filter_existing_factors(
-                list(row_data.keys()), d, fg_name, output_dir,
+                list(row_data.keys()),
+                d,
+                fg_name,
+                output_dir,
             )
             if not needed:
                 ok += 1
@@ -890,15 +920,17 @@ def _write_multi_date_slices(
                 continue
 
             sym_sets = [set(row_data[fn][1]) for fn in needed if fn in row_data]
-            common_syms = np.array(sorted(set.union(*sym_sets))) if sym_sets else np.array([], dtype=str)
+            common_syms = (
+                np.array(sorted(set.union(*sym_sets)))
+                if sym_sets
+                else np.array([], dtype=str)
+            )
 
             data: dict[str, object] = {"date": d, "symbol": common_syms}
             for fn in needed:
                 vals, syms = row_data[fn]
                 sym_to_val = dict(zip(syms, vals))
-                data[fn] = np.array(
-                    [sym_to_val.get(s, np.nan) for s in common_syms]
-                )
+                data[fn] = np.array([sym_to_val.get(s, np.nan) for s in common_syms])
             df = pd.DataFrame(data)
 
             _write_factors_merge(df, d, fg_name, result, output_dir)
@@ -914,7 +946,11 @@ def _write_multi_date_slices(
         if (i + 1) % _log_interval == 0 or (i + 1) == total:
             logger.debug(
                 "  [%s] write progress: %d/%d dates (ok=%d fail=%d)",
-                fg_name, i + 1, total, ok, fail,
+                fg_name,
+                i + 1,
+                total,
+                ok,
+                fail,
             )
 
     return ok, fail
@@ -970,7 +1006,9 @@ def _merge_results(
         return pd.DataFrame({"date": [date_str] * len(symbols), "symbol": symbols})
 
     sym_sets = [set(syms) for _, syms in row_data.values()]
-    common_syms = np.array(sorted(set.union(*sym_sets))) if sym_sets else np.array([], dtype=str)
+    common_syms = (
+        np.array(sorted(set.union(*sym_sets))) if sym_sets else np.array([], dtype=str)
+    )
 
     data: dict[str, object] = {"date": date_str, "symbol": common_syms}
     for fn, (vals, syms) in row_data.items():
@@ -1025,7 +1063,9 @@ def _extract_date_from_panels(
         return pd.DataFrame({"date": [date_str] * len(symbols), "symbol": symbols})
 
     sym_sets = [set(syms) for _, syms in row_data.values()]
-    common_syms = np.array(sorted(set.union(*sym_sets))) if sym_sets else np.array([], dtype=str)
+    common_syms = (
+        np.array(sorted(set.union(*sym_sets))) if sym_sets else np.array([], dtype=str)
+    )
 
     data: dict[str, object] = {"date": date_str, "symbol": common_syms}
     for fn, (vals, syms) in row_data.items():
@@ -1825,15 +1865,15 @@ def _write_factors_merge(
                     if "date" in existing.columns:
                         existing["date"] = existing["date"].astype(str)
                     write_df = existing.merge(
-                        df, on=["date", "symbol"], how="outer",
+                        df,
+                        on=["date", "symbol"],
+                        how="outer",
                         suffixes=("", "_new"),
                     )
                     for col in new_cols:
                         new_col = col + "_new"
                         if new_col in write_df.columns:
-                            write_df[col] = write_df[new_col].fillna(
-                                write_df[col]
-                            )
+                            write_df[col] = write_df[new_col].fillna(write_df[col])
                             write_df = write_df.drop(columns=[new_col])
             except Exception:
                 pass

@@ -221,7 +221,8 @@ class FactorBase(ABC):
 
             _symbol_timeout = 60
 
-            with ThreadPoolExecutor(max_workers=workers) as ex:
+            ex = ThreadPoolExecutor(max_workers=workers)
+            try:
                 futures_map = {ex.submit(_compute_one, s): s for s in symbols}
                 pending = set(futures_map)
                 while pending:
@@ -255,6 +256,8 @@ class FactorBase(ABC):
                                     len(symbols),
                                     _done_count / len(symbols) * 100,
                                 )
+            finally:
+                ex.shutdown(wait=False, cancel_futures=True)
 
         if self.error_policy == "strict" and errors:
             raise FactorComputeError(
@@ -681,13 +684,18 @@ class FactorRegistry:
             with cls._lock:
                 if name in cls.__factors:
                     existing = cls.__factors[name]
-                    existing_has_batch = type(existing).compute_batch is not FactorBase.compute_batch
-                    new_has_batch = type(factor).compute_batch is not FactorBase.compute_batch
+                    existing_has_batch = (
+                        type(existing).compute_batch is not FactorBase.compute_batch
+                    )
+                    new_has_batch = (
+                        type(factor).compute_batch is not FactorBase.compute_batch
+                    )
                     if existing_has_batch and not new_has_batch:
                         logger.debug(
                             "Factor '%s' keeps existing (has compute_batch), "
                             "skips non-batch overwrite from %s",
-                            name, factor_class.__name__,
+                            name,
+                            factor_class.__name__,
                         )
                         if aliases:
                             for alias in aliases:
@@ -737,13 +745,18 @@ class FactorRegistry:
         with cls._lock:
             if name in cls.__factors:
                 existing = cls.__factors[name]
-                existing_has_batch = type(existing).compute_batch is not FactorBase.compute_batch
-                new_has_batch = type(instance).compute_batch is not FactorBase.compute_batch
+                existing_has_batch = (
+                    type(existing).compute_batch is not FactorBase.compute_batch
+                )
+                new_has_batch = (
+                    type(instance).compute_batch is not FactorBase.compute_batch
+                )
                 if existing_has_batch and not new_has_batch:
                     logger.debug(
                         "Factor '%s' keeps existing (has compute_batch), "
                         "skips non-batch overwrite from %s",
-                        name, type(instance).__name__,
+                        name,
+                        type(instance).__name__,
                     )
                     if aliases:
                         for alias in aliases:
@@ -1290,7 +1303,8 @@ class FactorRegistry:
                     nw = min(n, factor_workers)
                 else:
                     nw = min(n, max(2, os.cpu_count() or 8))
-                with ThreadPoolExecutor(max_workers=nw) as ex:
+                ex = ThreadPoolExecutor(max_workers=nw)
+                try:
                     for i, name in enumerate(names, 1):
                         logger.debug("  queuing factor [%d/%d] '%s' ...", i, n, name)
                     fs = [ex.submit(_comp, name) for name in names]
@@ -1322,6 +1336,8 @@ class FactorRegistry:
                             break
                         for f in done:
                             _ = f.result()
+                finally:
+                    ex.shutdown(wait=False, cancel_futures=True)
 
             if _timings:
                 _timings.sort(key=lambda x: x[1], reverse=True)

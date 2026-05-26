@@ -345,7 +345,7 @@ class SessionDataSource:
                 pd.to_datetime(grp["date"], format="mixed")
             )
             processed.index.name = None
-            self._index_daily[str(sym)] = processed
+            self._index_daily[str(sym).lower()] = processed
 
     # ── 预加载 ────────────────────────────────────────────────────────
 
@@ -1148,12 +1148,14 @@ class SessionDataSource:
         if sym_str in self._index_daily:
             return
 
-        logger.info(
-            "Session cache: lazy-load index daily for %s (should happen once)", sym_str
-        )
         with self._batch_lock:
             if sym_str in self._index_daily:
                 return
+
+            logger.info(
+                "Session cache: lazy-load index daily for %s (should happen once)", sym_str
+            )
+
             # 抢先占位，阻断其他线程进入 DuckDB 查询
             self._index_daily[sym_str] = pd.DataFrame()
             try:
@@ -1170,7 +1172,7 @@ class SessionDataSource:
                 )
             except Exception as e:
                 logger.warning("Lazy-load index daily for %s failed: %s", sym_str, e)
-                self._index_daily.pop(sym_str, None)
+                # 保留空 DataFrame 占位，防止后续重复加载
                 return
 
         if not df.empty:
@@ -1180,9 +1182,8 @@ class SessionDataSource:
                     pd.to_datetime(grp["date"], format="mixed")
                 )
                 processed.index.name = None
-                self._index_daily[str(sym)] = processed
-        else:
-            self._index_daily.pop(sym_str, None)
+                self._index_daily[str(sym).lower()] = processed
+        # else: 保留空 DataFrame 占位，防止后续重复加载
 
     def get_daily(
         self,
@@ -1285,12 +1286,11 @@ class SessionDataSource:
                     cached.index <= pd.Timestamp(end_date)
                 )
                 return cached.loc[mask].copy()
-            elif end_date:
+            if end_date:
                 return cached.loc[cached.index <= pd.Timestamp(end_date)].copy()
-            elif start_date:
+            if start_date:
                 return cached.loc[cached.index >= pd.Timestamp(start_date)].copy()
-            else:
-                return cached.copy()
+            return cached.copy()
         self._reload_valuation_for_symbol(symbol)
         reloaded = self._valuation.get(sym_str)
         if reloaded is not None and not reloaded.empty:
@@ -1299,9 +1299,9 @@ class SessionDataSource:
                     reloaded.index <= pd.Timestamp(end_date)
                 )
                 return reloaded.loc[mask].copy()
-            elif end_date:
+            if end_date:
                 return reloaded.loc[reloaded.index <= pd.Timestamp(end_date)].copy()
-            elif start_date:
+            if start_date:
                 return reloaded.loc[reloaded.index >= pd.Timestamp(start_date)].copy()
             return reloaded.copy()
         return pd.DataFrame()
@@ -1339,9 +1339,9 @@ class SessionDataSource:
                             reloaded.index <= pd.Timestamp(end_date)
                         )
                         return reloaded[mask]
-                    elif end_date:
+                    if end_date:
                         return reloaded[reloaded.index <= pd.Timestamp(end_date)]
-                    elif start_date:
+                    if start_date:
                         return reloaded[reloaded.index >= pd.Timestamp(start_date)]
                     return reloaded
                 return pd.DataFrame()
@@ -1367,9 +1367,9 @@ class SessionDataSource:
                     reloaded.index <= pd.Timestamp(end_date)
                 )
                 return reloaded[mask]
-            elif end_date:
+            if end_date:
                 return reloaded[reloaded.index <= pd.Timestamp(end_date)]
-            elif start_date:
+            if start_date:
                 return reloaded[reloaded.index >= pd.Timestamp(start_date)]
             return reloaded
         return pd.DataFrame()
@@ -1653,7 +1653,7 @@ class SessionDataSource:
         start_date: str | None = None,
         end_date: str | None = None,
         count: int | None = None,
-    ) -> "pd.DatetimeIndex":
+    ) -> pd.DatetimeIndex:
         """Return cached trading calendar, lazy-loaded from base DS on first call."""
         if self._trading_calendar is None:
             self._trading_calendar = self._ds.get_trading_calendar()
