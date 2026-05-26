@@ -38,6 +38,8 @@ from ..core.ic_core import (
 )
 from . import composite as composite_mod
 from . import data_quality as data_quality_mod
+from .adversarial import AdversarialValidator
+from .anti_overfit import AntiOverfitDetector
 from .audit import (
     check_parquet_status,
     run_audit,
@@ -113,7 +115,11 @@ try:
 except ImportError:
     pass
 from .types import (
+    AdversarialResult,
+    AdvTestResult,
     AlertSeverity,
+    AntiOverfitStatsResult,
+    AntiOverfitTestResult,
     CapacityResult,
     DataMiningResult,
     EconomicRobustness,
@@ -139,7 +145,13 @@ __all__ = [
     "FACTOR_TO_FAMILY",
     "FAMILY_DECAY_SPEED",
     "FAMILY_MAP",
+    "AdvTestResult",
+    "AdversarialResult",
+    "AdversarialValidator",
     "AlertSeverity",
+    "AntiOverfitDetector",
+    "AntiOverfitStatsResult",
+    "AntiOverfitTestResult",
     "CapacityAnalysis",
     "CapacityResult",
     "DataMiningResult",

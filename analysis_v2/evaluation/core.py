@@ -1,7 +1,8 @@
 """
 Evaluator 统一入口
 
-整合 quality_gate, fdr, overfitting, monitoring, scoring 模块
+整合 quality_gate, fdr, overfitting, adversarial, anti_overfit,
+monitoring, scoring 模块
 """
 
 from __future__ import annotations
@@ -10,10 +11,12 @@ import logging
 import pathlib
 from typing import TYPE_CHECKING, Any
 
-from .panel_utils import build_factor_panel, build_returns_panel
+from .adversarial import AdversarialValidator
+from .anti_overfit import AntiOverfitDetector
 from .fdr import FDRController
 from .monitoring import FactorMonitor
 from .overfitting import OverfittingDetector
+from .panel_utils import build_factor_panel, build_returns_panel
 from .quality_gate import QualityGate
 from .scoring import FactorScorer
 from .types import (
@@ -77,6 +80,9 @@ class Evaluator:
         close_data: pd.DataFrame,
         factor_name: str = "factor",
         periods: tuple[int, ...] = (1, 5, 10, 20),
+        *,
+        do_adversarial: bool = True,
+        do_anti_overfit: bool = True,
     ) -> EvaluationResult:
         """
         完整因子评估流程。
@@ -86,6 +92,8 @@ class Evaluator:
             close_data: 收盘价 DataFrame (date x symbol)
             factor_name: 因子名称
             periods: 持有期列表
+            do_adversarial: 是否执行对抗验证
+            do_anti_overfit: 是否执行统计稳健性检验
 
         Returns:
             EvaluationResult
@@ -95,6 +103,7 @@ class Evaluator:
 
         result = EvaluationResult(factor_name=factor_name)
 
+        # Phase 1: 现有评估链
         quality = self._quality_gate.validate_factor(
             fp,
             rp,
@@ -110,6 +119,22 @@ class Evaluator:
 
         monitor_result = self._rolling_check(quality)
         result.rolling_monitor = monitor_result
+
+        # Phase 2: 对抗验证
+        if do_adversarial:
+            try:
+                validator = AdversarialValidator(fp, rp[periods[0]])
+                result.adversarial = validator.run_all()
+            except Exception as e:
+                logger.warning("Adversarial validation failed: %s", e)
+
+        # Phase 3: 统计稳健性
+        if do_anti_overfit:
+            try:
+                detector = AntiOverfitDetector(fp, rp)
+                result.anti_overfit_stats = detector.run_all()
+            except Exception as e:
+                logger.warning("Anti-overfit detection failed: %s", e)
 
         return result
 

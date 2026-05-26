@@ -235,6 +235,68 @@ class FactorMetadata:
         return cls(**data)
 
 
+# ── Adversarial Validation Dataclasses ───────────────────────────────
+
+
+@dataclass
+class AdvTestResult:
+    name: str
+    passed: bool
+    details: dict = field(default_factory=dict)
+
+
+@dataclass
+class AdversarialResult:
+    score: float
+    recommendation: str
+    tests: list[AdvTestResult] = field(default_factory=list)
+    passed_count: int = 0
+    total_count: int = 4
+
+    def to_dict(self) -> dict:
+        return {
+            "score": self.score,
+            "recommendation": self.recommendation,
+            "tests": [
+                {"name": t.name, "passed": t.passed, "details": t.details}
+                for t in self.tests
+            ],
+            "passed_count": self.passed_count,
+            "total_count": self.total_count,
+        }
+
+
+# ── Anti-Overfit Dataclasses ─────────────────────────────────────────
+
+
+@dataclass
+class AntiOverfitTestResult:
+    name: str
+    passed: bool
+    details: dict = field(default_factory=dict)
+
+
+@dataclass
+class AntiOverfitStatsResult:
+    score: float
+    recommendation: str
+    tests: list[AntiOverfitTestResult] = field(default_factory=list)
+    passed_count: int = 0
+    total_count: int = 4
+
+    def to_dict(self) -> dict:
+        return {
+            "score": self.score,
+            "recommendation": self.recommendation,
+            "tests": [
+                {"name": t.name, "passed": t.passed, "details": t.details}
+                for t in self.tests
+            ],
+            "passed_count": self.passed_count,
+            "total_count": self.total_count,
+        }
+
+
 # ── Scoring Dataclasses ──────────────────────────────────────────────
 
 
@@ -271,6 +333,8 @@ class EvaluationResult:
     alerts: list[MonitoringAlert] = field(default_factory=list)
     score: FactorScore | None = None
     rolling_monitor: RollingMonitorResult | None = None
+    adversarial: AdversarialResult | None = None
+    anti_overfit_stats: AntiOverfitStatsResult | None = None
 
     def summary(self) -> pd.DataFrame:
         """一行摘要"""
@@ -299,6 +363,12 @@ class EvaluationResult:
         if self.score:
             data["total_score"] = self.score.total_score
             data["grade"] = self.score.grade
+        if self.adversarial:
+            data["adv_score"] = self.adversarial.score
+            data["adv_recommendation"] = self.adversarial.recommendation
+        if self.anti_overfit_stats:
+            data["ao_score"] = self.anti_overfit_stats.score
+            data["ao_recommendation"] = self.anti_overfit_stats.recommendation
         return pd.DataFrame([data])
 
     def to_dict(self) -> dict[str, Any]:
