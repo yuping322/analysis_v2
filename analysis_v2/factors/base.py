@@ -1253,9 +1253,11 @@ class FactorRegistry:
                 DataSourceContext.set_data_source(_main_ds)
                 kwargs_ = dict(kwargs)
                 kwargs_["serial"] = serial
-                # 显式传入 _ctx，避免依赖全局 get_batch_ctx()（并行安全）
+                # 显式传入 _ctx，仅对声明了 _ctx 参数的因子传递（并行安全）
                 if _local_batch_ctx is not None:
-                    kwargs_["_ctx"] = _local_batch_ctx
+                    factor = cls.get(name)
+                    if "_ctx" in inspect.signature(factor.compute_batch).parameters:
+                        kwargs_["_ctx"] = _local_batch_ctx
                 logger.debug(
                     "      factor '%s' starting (%d symbols) ...",
                     name,

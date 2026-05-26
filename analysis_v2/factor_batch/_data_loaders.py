@@ -561,10 +561,12 @@ def load_industry_columns(
             raw = raw[[sym_col, ind_cols[0]]].copy()
             raw.columns = ["symbol", "industry"]
         else:
-            tmp = raw.iloc[:, :2].copy()
-            if len(tmp.columns) == 2:
+            if raw.shape[1] == 2:
+                tmp = raw.copy()
                 tmp.columns = ["symbol", "industry"]
                 raw = tmp
+            else:
+                return {}
 
     industry_map = dict(
         zip(raw["symbol"].astype(str), raw["industry"].astype(str), strict=False),

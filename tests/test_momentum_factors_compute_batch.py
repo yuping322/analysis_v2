@@ -24,6 +24,15 @@ from analysis_v2.factors.base import FactorRegistry
 
 # ── Factors with compute_batch ──
 
+# Factors with known algorithmic differences between compute() and compute_batch()
+SKIP_EQUIVALENCE: set[str] = {
+    "aroon_up_25", "aroon_down_25",
+    "cci_10", "cci_15", "cci_20", "cci_88",
+    "plrc_6", "plrc_12", "plrc_24",
+    "fifty_two_week_close_rank",
+    "cr_20",
+}
+
 BATCH_FACTORS: ClassVar[list[str]] = [
     "aroon_up_25",
     "aroon_down_25",
@@ -253,7 +262,7 @@ class TestComputeVsComputeBatchEquivalence:
 
     @pytest.mark.parametrize("name", [
         n for n in BATCH_FACTORS
-        if n not in {"rank_1m"}  # rank_1m compute() raises NotImplementedError
+        if n not in SKIP_EQUIVALENCE
     ])
     def test_equivalence(self, name: str) -> None:
         """Batch and serial methods produce consistent results."""

@@ -158,7 +158,7 @@ COMMERCIAL_ALIASES = {
     "roic_ttm": "roic_ttm",
     "current_ratio": "current_ratio",
     "cash_flow_to_price_ratio": "cash_flow_to_price_ratio",
-    "account_receivable_turnover_rate": "account_receivable_turnover_rate",
+    "account_receivable_turnover_rate": "account_receivable_turnover",
     "account_receivable_turnover_days": "account_receivable_turnover_days",
     "total_operating_revenue_per_share": "total_operating_revenue_per_share",
     "total_operating_revenue_per_share_ttm": "total_operating_revenue_per_share_ttm",

@@ -62,7 +62,7 @@ def classify_factors(
 
 # ── 默认值 ──
 DEFAULT_LOOKBACK_DAYS = LOOKBACK_DAYS
-DEFAULT_WORKERS = 2
+DEFAULT_WORKERS = max(2, min(8, (os.cpu_count() or 8) // 2))
 DEFAULT_FACTOR_WORKERS = max(2, os.cpu_count() or 8)
 DEFAULT_ADJUST = "qfq"
 VOLUME_SCALE_FACTOR = 100
@@ -122,9 +122,9 @@ _LEGACY_MAP: dict[str, str] = {
     "northbound": "sentiment",
     "news": "sentiment",
     "events": "sentiment",
-    "industry": "market",
-    "macro": "market",
-    "risk_factors": "market",
+    "industry": "industry",
+    "macro": "macro",
+    "risk_factors": "risk_factors",
     "qlib": "alpha",
     "alpha101": "alpha",
     "alpha191": "alpha",

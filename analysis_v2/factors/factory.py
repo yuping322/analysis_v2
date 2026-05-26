@@ -30,6 +30,7 @@ import inspect
 from collections.abc import Callable
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
 from ..core.config import DEFAULT_COUNT
@@ -144,6 +145,131 @@ class IndicatorFactor(FactorBase):
                 df_result = df_result.tail(target_count)
             return df_result
         return pd.Series(result, index=df.index, name=self._output_names[0])
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        """批量计算：使用共享 PanelContext 避免逐只 get_stock_daily。"""
+        if _ctx is None:
+            return super().compute_batch(
+                symbols,
+                end_date=end_date,
+                serial=serial,
+                start_date=start_date,
+                **kwargs,
+            )
+        return self._compute_batch_from_panel(
+            _ctx, symbols, end_date, start_date, **kwargs
+        )
+
+    def _compute_batch_from_panel(
+        self,
+        _lazy_ctx: object,
+        symbols: list[str],
+        end_date: str | None,
+        start_date: str | None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        """
+        利用共享 PanelContext 的数据逐组计算因子值。
+        talib 单输出因子走纯 numpy 路径（快）；多输出/非 talib 回退到逐只 compute。
+        """
+        from analysis_v2.factor_batch.panel_utils import _get_group_labels
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        # 只透传 get_or_create_ctx 实际需要的 kwarg，避免内部参数
+        # （如 data_source）与位置参数产生冲突
+        _ctx_kwargs = {}
+        for _k in (
+            "count",
+            "include_financial",
+            "include_valuation",
+            "include_broadcast",
+            "include_events",
+            "include_industry",
+            "include_analyst",
+        ):
+            if _k in kwargs:
+                _ctx_kwargs[_k] = kwargs[_k]
+        ctx = get_or_create_ctx(
+            _lazy_ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **_ctx_kwargs,
+        )
+        panel = ctx.daily
+        if panel.empty:
+            return pd.DataFrame()
+
+        # ── 多输出因子回退（MACD / BBANDS / STOCH 等）──
+        if len(self._output_names) > 1:
+            return super().compute_batch(
+                symbols, end_date=end_date, serial=True, start_date=start_date, **kwargs
+            )
+
+        # ── 非 talib 因子回退 ──
+        raw_fn = getattr(self._func, "__wrapped__", None)
+        if raw_fn is None or "talib" not in getattr(raw_fn, "__module__", ""):
+            return super().compute_batch(
+                symbols, end_date=end_date, serial=True, start_date=start_date, **kwargs
+            )
+
+        # ── talib 单输出：纯 numpy > talib.abstract.Function ──
+        col_map: dict[str, np.ndarray] = {}
+        for c in ("close", "open", "high", "low", "volume", "amount"):
+            if c in panel.columns:
+                col_map[c] = panel[c].values
+
+        gl = _get_group_labels(panel)
+        ng = int(gl.max()) + 1 if len(gl) > 0 else 0
+        nan_arr = np.full(len(panel), np.nan)
+
+        params = dict(self._params)
+        for k, v in kwargs.items():
+            if k not in (
+                "serial",
+                "count",
+                "end_date",
+                "start_date",
+                "_ctx",
+                "factor_workers",
+                "skip_panel_ctx",
+                "collect_errors",
+                "_daily_df",
+                "_df_columns",
+                "_date_symbols",
+                "data_source",
+            ):
+                params[k] = v
+
+        input_cols = [c for c in self._inputs if c in col_map] or ["close"]
+        result_arr = nan_arr.copy()
+
+        for g in range(ng):
+            mask = gl == g
+            g_arrs = [col_map[c][mask] for c in input_cols]
+            tp = params.get("timeperiod", 0)
+            if len(g_arrs[0]) < max(tp + 1, 2):
+                continue
+            try:
+                gr = raw_fn(*g_arrs, **params)
+            except Exception:
+                continue
+            if gr is not None:
+                if isinstance(gr, tuple):
+                    gr = gr[0]
+                result_arr[mask] = gr
+
+        return vec_to_wide(result_arr, ctx, symbols, start_date, self.name, **kwargs)
 
 
 # ── 注册装饰器 / 函数 ──────────────────────────────────────────

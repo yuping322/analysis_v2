@@ -883,25 +883,39 @@ def _write_multi_date_slices(
                 if panel is None or panel.empty:
                     continue
 
-                if isinstance(panel.index, pd.DatetimeIndex):
-                    target_dt = pd.to_datetime(d)
-                    mask = panel.index.normalize() == target_dt.normalize()
-                    if mask.any():
-                        row = panel.loc[mask]
+                try:
+                    if isinstance(panel.index, pd.DatetimeIndex):
+                        target_dt = pd.to_datetime(d)
+                        mask = panel.index.normalize() == target_dt.normalize()
+                        if mask.any():
+                            row = panel.loc[mask]
+                        else:
+                            row = panel.iloc[-1:]
                     else:
-                        row = panel.iloc[-1:]
-                else:
-                    idx_str = panel.index.astype(str)
-                    if d in idx_str.values:
-                        row = panel.loc[idx_str == d]
-                    else:
-                        row = panel.iloc[-1:]
+                        idx_str = panel.index.astype(str)
+                        if d in idx_str.values:
+                            row = panel.loc[idx_str == d]
+                        else:
+                            row = panel.iloc[-1:]
 
-                vals = row.values.flatten()
-                cols = row.columns.values
+                    if isinstance(row, pd.Series):
+                        row = row.to_frame()
+                    elif isinstance(row, pd.DataFrame) and len(row) > 1:
+                        row = row.iloc[-1:]
 
-                valid = np.array([c in symbol_set for c in cols])
-                row_data[factor_name] = (vals[valid], cols[valid])
+                    vals = row.values.flatten()
+                    cols = row.columns.values
+
+                    valid = np.array([c in symbol_set for c in cols])
+                    row_data[factor_name] = (vals[valid], cols[valid])
+                except Exception as e:
+                    logger.warning(
+                        "  [%s] skip factor '%s' for %s: %s",
+                        fg_name,
+                        factor_name,
+                        d,
+                        e,
+                    )
 
             if not row_data:
                 ok += 1
@@ -939,7 +953,7 @@ def _write_multi_date_slices(
 
         except Exception as e:
             fail += 1
-            logger.error("  [%s] write failed for %s: %s", fg_name, d, e)
+            logger.exception("  [%s] write failed for %s", fg_name, d)
             result.errors.append(f"[Phase 2] {fg_name} {d}: {e}")
             result.dates_failed += 1
 
@@ -989,12 +1003,15 @@ def _merge_results(
         idx_str = panel.index.astype(str)
         if date_str in idx_str.values:
             row = panel.loc[idx_str == date_str]
-            if len(row) > 1:
-                row = row.iloc[:1]
         elif _is_backfill_category(factor_name):
             continue
         else:
             row = panel.iloc[-1:]
+
+        if isinstance(row, pd.Series):
+            row = row.to_frame()
+        elif isinstance(row, pd.DataFrame) and len(row) > 1:
+            row = row.iloc[:1]
 
         vals = row.values.flatten()
         cols = row.columns.values
@@ -1040,18 +1057,19 @@ def _extract_date_from_panels(
             mask = panel.index.normalize() == target_dt.normalize()
             if mask.any():
                 row = panel.loc[mask]
-                if len(row) > 1:
-                    row = row.iloc[:1]
             else:
                 row = panel.iloc[-1:]
         else:
             idx_str = panel.index.astype(str)
             if date_str in idx_str.values:
                 row = panel.loc[idx_str == date_str]
-                if len(row) > 1:
-                    row = row.iloc[:1]
             else:
                 row = panel.iloc[-1:]
+
+        if isinstance(row, pd.Series):
+            row = row.to_frame()
+        elif isinstance(row, pd.DataFrame) and len(row) > 1:
+            row = row.iloc[:1]
 
         vals = row.values.flatten()
         cols = row.columns.values
@@ -1864,16 +1882,23 @@ def _write_factors_merge(
                     existing = pd.read_parquet(file_path)
                     if "date" in existing.columns:
                         existing["date"] = existing["date"].astype(str)
-                    write_df = existing.merge(
+                    merged = existing.merge(
                         df,
                         on=["date", "symbol"],
                         how="outer",
                         suffixes=("", "_new"),
                     )
+                    if isinstance(merged, pd.Series):
+                        merged = merged.to_frame().T
+                    merged = merged.drop_duplicates(
+                        subset=["date", "symbol"], keep="last"
+                    ).reset_index(drop=True)
+                    write_df = merged
                     for col in new_cols:
                         new_col = col + "_new"
-                        if new_col in write_df.columns:
-                            write_df[col] = write_df[new_col].fillna(write_df[col])
+                        if new_col in write_df.columns and col in write_df.columns:
+                            mask = write_df[new_col].notna()
+                            write_df.loc[mask, col] = write_df.loc[mask, new_col]
                             write_df = write_df.drop(columns=[new_col])
             except Exception:
                 pass

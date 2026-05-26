@@ -116,7 +116,6 @@ def _cmd_full_report(args: argparse.Namespace) -> int:
     end = args.end
     factor_dir = Path(args.factor_dir) if args.factor_dir else _default_factor_dir()
     market_dir = Path(args.market_dir) if args.market_dir else _default_market_dir()
-    output_dir = Path(args.output) if args.output else _resolve_output_dir()
     n_quantiles = args.n_quantiles
     run_backtest = not args.no_backtest
     run_trace = not args.no_trace
@@ -141,10 +140,6 @@ def _cmd_full_report(args: argparse.Namespace) -> int:
     if args.pool:
         raw_pools = [p.strip() for p in args.pool.split(",") if p.strip()]
         pool_names = _resolve_known_pools(raw_pools)
-
-    # Create output directory
-    output_dir.mkdir(parents=True, exist_ok=True)
-    logger.info("Output directory: %s", output_dir)
 
     # ── Phase 1: Load price data ──
     loader = DataLoader(factor_dir=str(factor_dir), market_dir=str(market_dir))
@@ -235,6 +230,11 @@ def _cmd_full_report(args: argparse.Namespace) -> int:
         logger.error("No factor data could be loaded or computed")
         return 1
 
+    # Create output directory (deferred until after all validation passes)
+    output_dir = Path(args.output) if args.output else _compute_output_dir()
+    output_dir.mkdir(parents=True, exist_ok=True)
+    logger.info("Output directory: %s", output_dir)
+
     # If a list of pools is requested, run each pool separately
     if pool_names:
         return _run_with_pools(
@@ -261,12 +261,17 @@ def _cmd_full_report(args: argparse.Namespace) -> int:
     )
 
 
-def _resolve_output_dir() -> Path:
+def _compute_output_dir() -> Path:
+    """计算输出目录路径（不创建目录）。"""
     if has_run_context():
         ctx = get_run_context()
-        return ctx.output_dir(TEMP_REPORTS_DIR)
-    run_id = _generate_run_id()
-    d = TEMP_REPORTS_DIR / run_id
+        return TEMP_REPORTS_DIR / ctx.run_id
+    return TEMP_REPORTS_DIR / _generate_run_id()
+
+
+def _resolve_output_dir() -> Path:
+    """计算并创建输出目录。"""
+    d = _compute_output_dir()
     d.mkdir(parents=True, exist_ok=True)
     return d
 
@@ -284,11 +289,7 @@ def _run_with_pools(
     all_summaries: list[dict[str, Any]] = []
     first_date_str = str(close_panel.index[0].date())
     for pool_name in pool_names:
-        pool_dir = output_dir / pool_name.lower()
-        pool_dir.mkdir(parents=True, exist_ok=True)
-        logger.info("Evaluating pool: %s", pool_name)
-
-        # Filter close panel
+        # Filter close panel first (before creating directory)
         pool_symbols = set(get_stock_pool(pool_name, end or first_date_str))
         pool_close = close_panel[[c for c in close_panel.columns if c in pool_symbols]]
         if pool_close.empty or pool_close.shape[1] < 10:
@@ -298,6 +299,10 @@ def _run_with_pools(
                 pool_close.shape[1],
             )
             continue
+
+        pool_dir = output_dir / pool_name.lower()
+        pool_dir.mkdir(parents=True, exist_ok=True)
+        logger.info("Evaluating pool: %s", pool_name)
 
         # Filter factor data for this pool
         pool_factor_data = {
@@ -336,6 +341,8 @@ def _run_factors(
     pool_name: str | None,
 ) -> list[dict[str, Any]]:
     all_summaries: list[dict[str, Any]] = []
+    skipped_count = 0
+    failed_count = 0
 
     qg_config = QualityGateConfig()
     qg_config.group.n_quantiles = n_quantiles  # type: ignore[attr-defined]
@@ -347,6 +354,7 @@ def _run_factors(
         # Check for data gaps
         if factor_df.empty:
             logger.warning("Factor '%s' has no data — skipping", factor_name)
+            skipped_count += 1
             continue
 
         actual_start = factor_df.index.min()
@@ -358,11 +366,13 @@ def _run_factors(
             logger.warning(
                 "Factor '%s' only has %d dates (<10) — skipping", factor_name, n_dates
             )
+            skipped_count += 1
             continue
         if n_stocks < 5:
             logger.warning(
                 "Factor '%s' only has %d stocks (<5) — skipping", factor_name, n_stocks
             )
+            skipped_count += 1
             continue
 
         # Align with close panel
@@ -373,6 +383,7 @@ def _run_factors(
             logger.warning(
                 "Factor '%s' insufficient aligned data — skipping", factor_name
             )
+            skipped_count += 1
             continue
         aligned_factor, aligned_close = aligned
 
@@ -396,6 +407,7 @@ def _run_factors(
             )
         except Exception:
             logger.exception("Factor '%s' evaluation failed", factor_name)
+            failed_count += 1
             continue
 
         # Save HTML report
@@ -456,6 +468,12 @@ def _run_factors(
         df = pd.DataFrame(all_summaries)
         df.to_csv(output_dir / "summary.csv", index=False)
         logger.info("Summary saved: %s/summary.csv", output_dir)
+
+    # Report failures and skips
+    if failed_count:
+        logger.error("%d factor(s) failed during evaluation", failed_count)
+    if skipped_count:
+        logger.warning("%d factor(s) skipped (insufficient data)", skipped_count)
 
     return all_summaries
 

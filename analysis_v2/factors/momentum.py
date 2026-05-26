@@ -96,6 +96,8 @@ class AroonUp25Factor(FactorBase):
         ctx = get_or_create_ctx(
             _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
         )
+        if ctx.daily.empty:
+            return pd.DataFrame()
         aroon_up, _ = ctx.aroon(25)
         return vec_to_wide(aroon_up, ctx, symbols, start_date, self.name, **kwargs)
 
@@ -153,6 +155,8 @@ class AroonDown25Factor(FactorBase):
         ctx = get_or_create_ctx(
             _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
         )
+        if ctx.daily.empty:
+            return pd.DataFrame()
         _, aroon_down = ctx.aroon(25)
         return vec_to_wide(aroon_down, ctx, symbols, start_date, self.name, **kwargs)
 
@@ -211,6 +215,8 @@ class MASSFactor(FactorBase):
         ctx = get_or_create_ctx(
             _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
         )
+        if ctx.daily.empty:
+            return pd.DataFrame()
         result = ctx.mass(25, 9)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
@@ -332,6 +338,8 @@ class CCI10Factor(FactorBase):
         ctx = get_or_create_ctx(
             _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
         )
+        if ctx.daily.empty:
+            return pd.DataFrame()
         result = ctx.cci(10)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
@@ -380,6 +388,8 @@ class CCI15Factor(FactorBase):
         ctx = get_or_create_ctx(
             _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
         )
+        if ctx.daily.empty:
+            return pd.DataFrame()
         result = ctx.cci(15)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
@@ -428,6 +438,8 @@ class CCI20Factor(FactorBase):
         ctx = get_or_create_ctx(
             _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
         )
+        if ctx.daily.empty:
+            return pd.DataFrame()
         result = ctx.cci(20)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
@@ -476,6 +488,8 @@ class CCI88Factor(FactorBase):
         ctx = get_or_create_ctx(
             _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
         )
+        if ctx.daily.empty:
+            return pd.DataFrame()
         result = ctx.cci(88)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
@@ -540,6 +554,8 @@ class CR20Factor(FactorBase):
         ctx = get_or_create_ctx(
             _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
         )
+        if ctx.daily.empty:
+            return pd.DataFrame()
         n = 20
         hl = ctx.high + ctx.low
         prev_mid = _rshift(hl, ctx.gl, 1).to_numpy(dtype=float) / 2
@@ -608,6 +624,8 @@ class BBICFactor(FactorBase):
         ctx = get_or_create_ctx(
             _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
         )
+        if ctx.daily.empty:
+            return pd.DataFrame()
         bbi = (ctx.ma(3) + ctx.ma(6) + ctx.ma(12) + ctx.ma(24)) / 4.0
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(ctx.close != 0, bbi / ctx.close, np.nan)
@@ -664,6 +682,8 @@ class BearPowerFactor(FactorBase):
         ctx = get_or_create_ctx(
             _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
         )
+        if ctx.daily.empty:
+            return pd.DataFrame()
         ema13 = ctx.ema(13)
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(ctx.close != 0, (ctx.low - ema13) / ctx.close, np.nan)
@@ -714,6 +734,8 @@ class BullPowerFactor(FactorBase):
         ctx = get_or_create_ctx(
             _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
         )
+        if ctx.daily.empty:
+            return pd.DataFrame()
         ema13 = ctx.ema(13)
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(ctx.close != 0, (ctx.high - ema13) / ctx.close, np.nan)
@@ -780,6 +802,8 @@ class FiftyTwoWeekCloseRankFactor(FactorBase):
         ctx = get_or_create_ctx(
             _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
         )
+        if ctx.daily.empty:
+            return pd.DataFrame()
         # rolling_rank returns percentile (0-1), scale to 0-100
         result = _rrank(ctx.close, ctx.gl, 250, 1).to_numpy(dtype=float) * 100.0
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
@@ -830,6 +854,8 @@ class Price1mFactor(FactorBase):
         ctx = get_or_create_ctx(
             _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
         )
+        if ctx.daily.empty:
+            return pd.DataFrame()
         ma_21 = ctx.ma(21)
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(ma_21 != 0, ctx.close / ma_21 - 1.0, np.nan)
@@ -881,6 +907,8 @@ class Price3mFactor(FactorBase):
         ctx = get_or_create_ctx(
             _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
         )
+        if ctx.daily.empty:
+            return pd.DataFrame()
         ma_61 = ctx.ma(61)
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(ma_61 != 0, ctx.close / ma_61 - 1.0, np.nan)
@@ -933,6 +961,8 @@ class Price1yFactor(FactorBase):
         ctx = get_or_create_ctx(
             _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
         )
+        if ctx.daily.empty:
+            return pd.DataFrame()
         ma_250 = ctx.ma(250)
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(ma_250 != 0, ctx.close / ma_250 - 1.0, np.nan)
@@ -995,6 +1025,8 @@ class Plrc6Factor(FactorBase):
         ctx = get_or_create_ctx(
             _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
         )
+        if ctx.daily.empty:
+            return pd.DataFrame()
         result = ctx.plrc(6)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
@@ -1055,6 +1087,8 @@ class Plrc12Factor(FactorBase):
         ctx = get_or_create_ctx(
             _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
         )
+        if ctx.daily.empty:
+            return pd.DataFrame()
         result = ctx.plrc(12)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
@@ -1115,6 +1149,8 @@ class Plrc24Factor(FactorBase):
         ctx = get_or_create_ctx(
             _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
         )
+        if ctx.daily.empty:
+            return pd.DataFrame()
         result = ctx.plrc(24)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
@@ -1167,6 +1203,8 @@ class SingleDayVPTFactor(FactorBase):
         ctx = get_or_create_ctx(
             _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
         )
+        if ctx.daily.empty:
+            return pd.DataFrame()
         ret = _rpct(ctx.close, ctx.gl, 1).to_numpy(dtype=float)
         result = ret * ctx.volume
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
@@ -1218,6 +1256,8 @@ class SingleDayVPT6Factor(FactorBase):
         ctx = get_or_create_ctx(
             _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
         )
+        if ctx.daily.empty:
+            return pd.DataFrame()
         ret = _rpct(ctx.close, ctx.gl, 1).to_numpy(dtype=float)
         vpt = ret * ctx.volume
         result = _rm(vpt, ctx.gl, 6, 1).to_numpy(dtype=float)
@@ -1270,6 +1310,8 @@ class SingleDayVPT12Factor(FactorBase):
         ctx = get_or_create_ctx(
             _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
         )
+        if ctx.daily.empty:
+            return pd.DataFrame()
         ret = _rpct(ctx.close, ctx.gl, 1).to_numpy(dtype=float)
         vpt = ret * ctx.volume
         result = _rm(vpt, ctx.gl, 12, 1).to_numpy(dtype=float)
@@ -1329,6 +1371,8 @@ class Volume1MFactor(FactorBase):
         ctx = get_or_create_ctx(
             _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
         )
+        if ctx.daily.empty:
+            return pd.DataFrame()
         vol_ma20 = _rm(ctx.volume, ctx.gl, 20, 1).to_numpy(dtype=float)
         ret = _rpct(ctx.close, ctx.gl, 1).to_numpy(dtype=float)
         ret_ma = _rm(ret, ctx.gl, 20, 1).to_numpy(dtype=float)
@@ -1395,6 +1439,8 @@ class TRIX5Factor(FactorBase):
         ctx = get_or_create_ctx(
             _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
         )
+        if ctx.daily.empty:
+            return pd.DataFrame()
         result = ctx.trix(5)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
@@ -1452,6 +1498,8 @@ class TRIX10Factor(FactorBase):
         ctx = get_or_create_ctx(
             _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
         )
+        if ctx.daily.empty:
+            return pd.DataFrame()
         result = ctx.trix(10)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 

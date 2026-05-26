@@ -64,6 +64,12 @@ def main() -> None:
     )
 
     parser.add_argument(
+        "--workers",
+        type=int,
+        default=None,
+        help="文件组并行度，默认 max(4, cpu_count/2)，加大可提速",
+    )
+    parser.add_argument(
         "--skip-batch",
         action="store_true",
         help="跳过 PanelContext 向量化，逐 symbol 调用 compute()（慢但内存低、易调试）",
@@ -112,6 +118,12 @@ def register(subparsers) -> None:
         help="回溯交易日数，调小降内存（默认 250）",
     )
 
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=None,
+        help="文件组并行度，默认 max(4, cpu_count/2)，加大可提速",
+    )
     parser.add_argument(
         "--skip-batch",
         action="store_true",
@@ -183,6 +195,8 @@ def _run_cli(args: argparse.Namespace) -> None:
         config_kwargs["lookback_days"] = args.lookback_days
     if args.skip_batch:
         config_kwargs["skip_batch"] = True
+    if args.workers is not None:
+        config_kwargs["workers"] = args.workers
     config = BatchConfig(**config_kwargs)
 
     from ..data.abstract_data_source import DataSourceContext

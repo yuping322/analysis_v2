@@ -505,6 +505,9 @@ class ResidualVolatilityFactor(FactorBase):
         stock_ret = _rpct(ctx.close, ctx.gl, 1).to_numpy(dtype=float)
         market_ret = _rpct(index_close, ctx.gl, 1).to_numpy(dtype=float)
 
+        if stock_ret.ndim == 1:
+            stock_ret = stock_ret[:, None]
+
         valid_market = ~np.isnan(market_ret)
         if valid_market.sum() == 0:
             return pd.DataFrame(index=pd.Index(symbols, name="symbol"))

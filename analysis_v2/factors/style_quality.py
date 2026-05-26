@@ -509,7 +509,7 @@ class DEGM8YFactor(FactorBase):
             has_enough = (window - nan_cnt) >= min_periods
             prods = np.nanprod(windows, axis=2)
             prods = np.where(has_enough, prods, np.nan)
-            result_vals[window - 1:] = prods ** (1.0 / window) - 1
+            result_vals[window - 1 :] = prods ** (1.0 / window) - 1
 
         result = type(degm)(result_vals, index=degm.index, columns=degm.columns)
         if start_date:
@@ -5142,6 +5142,8 @@ class ROATTM8YFactor(FactorBase):
             s = series.rename(sym)
             series_list.append(s)
         concatenated = pd.concat(series_list, axis=1, sort=False)
+        if not isinstance(concatenated.index, pd.DatetimeIndex):
+            return pd.DataFrame()
         if start_date:
             concatenated = concatenated.loc[
                 concatenated.index >= pd.Timestamp(start_date)
@@ -5320,6 +5322,8 @@ class ROETTM8YFactor(FactorBase):
             s = series.rename(sym)
             series_list.append(s)
         concatenated = pd.concat(series_list, axis=1, sort=False)
+        if not isinstance(concatenated.index, pd.DatetimeIndex):
+            return pd.DataFrame()
         if start_date:
             concatenated = concatenated.loc[
                 concatenated.index >= pd.Timestamp(start_date)
