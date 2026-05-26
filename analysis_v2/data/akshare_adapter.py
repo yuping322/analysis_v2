@@ -7,15 +7,14 @@
 from __future__ import annotations
 
 import logging
+import socket
 import time
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError, as_completed
+from contextlib import contextmanager
 from datetime import datetime
 
 import akshare as ak
 import pandas as pd
-import requests as requests_module
-from requests.adapters import HTTPAdapter
-from urllib3.util.retry import Retry
 
 from ..core.field_mapping import VOLUME_ALIASES, get_optional_columns, require_columns
 from ..core.utils import normalize_chinese_date
@@ -33,43 +32,23 @@ from ._error import RETRYABLE_EXCEPTIONS, log_api_error, call_with_timeout
 
 logger = logging.getLogger(__name__)
 
-# ── Custom requests session for East Money APIs ──────────────────────────
+# ── Socket-level timeout for akshare EM API calls ─────────────────────
 # AKShare's stock_*_sheet_by_report_em functions call requests.get() without
 # timeouts on inner paged data requests. Under concurrent load this causes
-# HTTP hangs, which trigger the router's 10s timeout, fill the call pool
-# with zombie threads, and blow the circuit breaker — making ALL subsequent
-# symbols return empty instantly ("all sources exhausted").
-#
-# The fix: a dedicated Session with connection pooling + HTTP retries +
-# default (connect, read) timeouts, installed as a transparent wrapper
-# around requests.get at module load time.
-_EM_SESSION = requests_module.Session()
-_EM_RETRY = Retry(
-    total=3,
-    connect=3,
-    read=3,
-    backoff_factor=1.0,
-    status_forcelist=[429, 500, 502, 503, 504],
-    allowed_methods=["GET"],
-)
-_EM_ADAPTER = HTTPAdapter(
-    max_retries=_EM_RETRY,
-    pool_connections=32,
-    pool_maxsize=32,
-)
-_EM_SESSION.mount("https://", _EM_ADAPTER)
-_EM_SESSION.mount("http://", _EM_ADAPTER)
+# HTTP hangs. We use a socket timeout wrapper instead of monkey-patching
+# requests.get globally (which breaks other akshare APIs like stock_zh_a_spot).
 
-_original_requests_get = requests_module.get
+_NETWORK_TIMEOUT = 30
 
 
-def _patched_requests_get(url, **kwargs):
-    kwargs.setdefault("timeout", (5, 30))
-    return _EM_SESSION.get(url, **kwargs)
-
-
-requests_module.get = _patched_requests_get
-# ── End session patch ────────────────────────────────────────────────────
+@contextmanager
+def _network_timeout(seconds: float = _NETWORK_TIMEOUT):
+    old = socket.getdefaulttimeout()
+    socket.setdefaulttimeout(seconds)
+    try:
+        yield
+    finally:
+        socket.setdefaulttimeout(old)
 
 
 class AKShareDataSource(AbstractDataSource, ESGMixin):
@@ -144,10 +123,20 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         now = time.time()
         if self._probe_ok is not None and (now - self._probe_last_time) < self._probe_ttl:
             return self._probe_ok
+        # L2 探头：直接调东财 API，不经过 akshare（避免 akshare 自身兼容性问题）
         try:
-            import akshare as ak
-            df = ak.stock_zh_a_spot()
-            self._probe_ok = df is not None and not df.empty
+            import requests
+
+            r = requests.get(
+                "https://push2.eastmoney.com/api/qt/clist/get",
+                params={
+                    "pn": "1", "pz": "1", "po": "0", "np": "1",
+                    "fltt": "2", "fid": "f3", "fs": "m:0+t:6",
+                    "fields": "f2",
+                },
+                timeout=10,
+            )
+            self._probe_ok = r.status_code == 200 and "data" in r.json()
         except Exception:
             self._probe_ok = False
         self._probe_last_time = now
@@ -790,7 +779,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             df = None
             for attempt in range(3):
                 try:
-                    with bypass_proxy():
+                    with bypass_proxy(), _network_timeout(30):
                         df = fn(symbol=em_symbol)
                     break
                 except RETRYABLE_EXCEPTIONS as e:

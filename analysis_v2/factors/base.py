@@ -140,6 +140,7 @@ class FactorBase(ABC):
         from ..data.abstract_data_source import DataSourceContext
 
         _main_ds = DataSourceContext.get_data_source()
+        from ..data.session_cache import SessionDataSource as _SDS
 
         def _compute_one(sym: str):
             try:
@@ -153,13 +154,11 @@ class FactorBase(ABC):
         if not _skip_precheck and not serial and len(symbols) > 8:
             ds = self.data_source
             if ds is not None:
-                from ..data.session_cache import SessionDataSource
-
                 _cnt = kwargs.get("count")
                 if (
                     _cnt is not None
                     and end_date is not None
-                    and isinstance(ds, SessionDataSource)
+                    and isinstance(ds, _SDS)
                 ):
                     ds._precheck_batch_reload(symbols, end_date, _cnt)
                 else:
@@ -177,7 +176,7 @@ class FactorBase(ABC):
         if min_count > 0:
             sufficient = []
             _ds = self.data_source
-            if isinstance(_ds, SessionDataSource) and end_date is not None:
+            if isinstance(_ds, _SDS) and end_date is not None:
                 _effective_end = pd.Timestamp(end_date)
                 for sym in symbols:
                     _cached = _ds._find_daily_in_cache(str(sym).lower(), "qfq")
@@ -1314,7 +1313,7 @@ class FactorRegistry:
 
         # ── Batch-level precheck: call _precheck_batch_reload once for all factors ──
         if (
-            isinstance(_main_ds, SessionDataSource)
+            "SessionDataSource" in type(_main_ds).__name__
             and end_date is not None
             and len(symbols) > 8
         ):
