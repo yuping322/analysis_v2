@@ -189,7 +189,7 @@ class SessionDataSource:
         else:
             self._base_dir = str(CACHE_DIR / "market_data")
 
-        self._engine = DuckDBEngine(self._base_dir, memory_limit="128MB")
+        self._engine = DuckDBEngine(self._base_dir, memory_limit="512MB")
 
         lookback_start = (pd.Timestamp(end_date) - pd.DateOffset(months=24)).strftime(
             "%Y-%m-%d"
