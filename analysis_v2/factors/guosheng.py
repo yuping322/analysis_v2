@@ -1434,22 +1434,35 @@ class _CorrCloseTurnoverFactor(FactorBase):
         else:
             return pd.DataFrame()
 
-        df = pd.DataFrame(
-            {
-                "symbol": daily["symbol"],
-                "date": pd.to_datetime(daily["date"]),
-                "close": close,
-                "turnover": turnover,
-            }
-        )
+        syms = daily["symbol"].to_numpy()
+        window = _WINDOW_REVERSAL
+        result_vec = np.full(len(daily), np.nan, dtype=float)
 
-        def _rolling_corr(group: pd.DataFrame) -> pd.Series:
-            return (
-                group["close"].rolling(window=_WINDOW_REVERSAL).corr(group["turnover"])
-            )
+        for sym in symbols:
+            mask = syms == sym
+            idxs = np.where(mask)[0]
+            c = close[mask]
+            t = turnover[mask]
+            n = len(c)
+            if n < window:
+                continue
 
-        df["corr"] = df.groupby("symbol", group_keys=False).apply(_rolling_corr)
-        result_vec = df["corr"].to_numpy()
+            c_wins = np.lib.stride_tricks.sliding_window_view(c, window)
+            t_wins = np.lib.stride_tricks.sliding_window_view(t, window)
+
+            c_means = np.mean(c_wins, axis=1, keepdims=True)
+            t_means = np.mean(t_wins, axis=1, keepdims=True)
+            c_centered = c_wins - c_means
+            t_centered = t_wins - t_means
+
+            cov = np.sum(c_centered * t_centered, axis=1) / (window - 1)
+            c_std = np.std(c_wins, axis=1, ddof=1)
+            t_std = np.std(t_wins, axis=1, ddof=1)
+
+            valid = (c_std > 1e-10) & (t_std > 1e-10)
+            corr = np.where(valid, cov / (c_std * t_std), np.nan)
+
+            result_vec[idxs[window - 1:]] = corr
 
         return vec_to_wide(result_vec, ctx, symbols, start_date, self.name, **kwargs)
 

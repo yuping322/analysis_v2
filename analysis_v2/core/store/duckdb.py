@@ -435,16 +435,22 @@ class DuckDBEngine:
         sql: str,
         timeout: int = 120,
     ) -> pd.DataFrame:
-        with ThreadPoolExecutor(max_workers=1) as pool:
+        pool = ThreadPoolExecutor(max_workers=1)
+        try:
             future = pool.submit(lambda: conn.execute(sql).fetchdf())
             try:
                 return future.result(timeout=timeout)
             except _FuturesTimeoutError:
                 conn.interrupt()
-                conn.close()
+                try:
+                    conn.close()
+                except Exception:
+                    pass
                 raise TimeoutError(
                     f"DuckDB query timed out after {timeout}s:\n{sql[:300]}"
                 )
+        finally:
+            pool.shutdown(wait=False)
 
     def batch_load(
         self,

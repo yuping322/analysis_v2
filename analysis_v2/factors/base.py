@@ -615,6 +615,11 @@ class FactorRegistry:
     _lazy_loader: Callable[[str], bool] | None = None
     _fully_loaded: bool = False
 
+    # PanelContext 跨调用缓存（避免重复加载/对齐财务/估值/分析师数据）
+    _panel_ctx_cache: dict = {}
+    _panel_ctx_cache_lock = threading.RLock()
+    _MAX_PANEL_CTX_CACHE_SIZE = 2
+
     @classmethod
     def register(
         cls,
@@ -675,6 +680,19 @@ class FactorRegistry:
                 factor.aliases = []
             with cls._lock:
                 if name in cls.__factors:
+                    existing = cls.__factors[name]
+                    existing_has_batch = type(existing).compute_batch is not FactorBase.compute_batch
+                    new_has_batch = type(factor).compute_batch is not FactorBase.compute_batch
+                    if existing_has_batch and not new_has_batch:
+                        logger.debug(
+                            "Factor '%s' keeps existing (has compute_batch), "
+                            "skips non-batch overwrite from %s",
+                            name, factor_class.__name__,
+                        )
+                        if aliases:
+                            for alias in aliases:
+                                cls._register_alias_locked(alias.lower(), name)
+                        return factor_class
                     logger.debug("Factor '%s' already registered, overwriting", name)
                 cls.__factors[name] = factor
                 cls._post_register(factor, name)
@@ -718,6 +736,19 @@ class FactorRegistry:
 
         with cls._lock:
             if name in cls.__factors:
+                existing = cls.__factors[name]
+                existing_has_batch = type(existing).compute_batch is not FactorBase.compute_batch
+                new_has_batch = type(instance).compute_batch is not FactorBase.compute_batch
+                if existing_has_batch and not new_has_batch:
+                    logger.debug(
+                        "Factor '%s' keeps existing (has compute_batch), "
+                        "skips non-batch overwrite from %s",
+                        name, type(instance).__name__,
+                    )
+                    if aliases:
+                        for alias in aliases:
+                            cls._register_alias_locked(alias.lower(), name)
+                    return existing
                 logger.debug("Factor '%s' already registered, overwriting", name)
             cls.__factors[name] = instance
             cls._post_register(instance, name)
@@ -1015,6 +1046,58 @@ class FactorRegistry:
         )
 
     @classmethod
+    def _build_shared_panel_ctx_cached(
+        cls,
+        symbols: list[str],
+        start_date: str | None,
+        end_date: str | None,
+        max_min_history: int,
+        count: int | None = None,
+        include_financial: bool = False,
+        include_valuation: bool = False,
+        include_broadcast: bool = False,
+        include_events: bool = False,
+        include_industry: bool = False,
+        include_analyst: bool = False,
+    ):
+        """_build_shared_panel_ctx 的缓存版本。"""
+        cache_key = (
+            tuple(sorted(symbols)),
+            start_date,
+            end_date,
+            count,
+            include_financial,
+            include_valuation,
+            include_broadcast,
+            include_events,
+            include_industry,
+            include_analyst,
+        )
+        with cls._panel_ctx_cache_lock:
+            if cache_key in cls._panel_ctx_cache:
+                return cls._panel_ctx_cache[cache_key]
+
+        ctx = cls._build_shared_panel_ctx(
+            symbols,
+            start_date,
+            end_date,
+            max_min_history,
+            count=count,
+            include_financial=include_financial,
+            include_valuation=include_valuation,
+            include_broadcast=include_broadcast,
+            include_events=include_events,
+            include_industry=include_industry,
+            include_analyst=include_analyst,
+        )
+
+        with cls._panel_ctx_cache_lock:
+            if len(cls._panel_ctx_cache) >= cls._MAX_PANEL_CTX_CACHE_SIZE:
+                cls._panel_ctx_cache.pop(next(iter(cls._panel_ctx_cache)))
+            cls._panel_ctx_cache[cache_key] = ctx
+        return ctx
+
+    @classmethod
     def compute_factors_batch(
         cls,
         names: list[str],
@@ -1127,7 +1210,7 @@ class FactorRegistry:
             )
             if has_data_needs:
                 _local_batch_ctx = LazyPanelCtx(
-                    lambda: cls._build_shared_panel_ctx(
+                    lambda: cls._build_shared_panel_ctx_cached(
                         symbols,
                         start_date,
                         end_date,
@@ -1143,7 +1226,7 @@ class FactorRegistry:
                 )
             else:
                 _local_batch_ctx = LazyPanelCtx(
-                    lambda: cls._build_shared_panel_ctx(
+                    lambda: cls._build_shared_panel_ctx_cached(
                         symbols,
                         start_date,
                         end_date,
@@ -1221,6 +1304,22 @@ class FactorRegistry:
                             timeout=_factor_timeout,
                             return_when=FIRST_COMPLETED,
                         )
+                        if not done:
+                            stuck = len(pending)
+                            stuck_names = [
+                                name_by_future[f] for f in list(pending)[:10]
+                            ]
+                            logger.error(
+                                "%d/%d factors TIMEOUT after %ds, "
+                                "skipping remaining: %s",
+                                stuck,
+                                len(fs),
+                                _factor_timeout,
+                                stuck_names,
+                            )
+                            for f in pending:
+                                f.cancel()
+                            break
                         for f in done:
                             _ = f.result()
 

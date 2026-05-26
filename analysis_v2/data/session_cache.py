@@ -204,7 +204,7 @@ class SessionDataSource:
         self._lookback_start = lookback_start
 
         self._empty_tables: set[str] = set()
-        self._batch_lock = threading.Lock()
+        self._batch_lock = threading.RLock()
         self._daily_partition_scan_failed = False
         self._warned_no_symbol: set[str] = set()
         self._daily_exhausted: dict[

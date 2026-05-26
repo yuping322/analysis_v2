@@ -495,11 +495,23 @@ class DEGM8YFactor(FactorBase):
         )
         if degm.empty:
             return pd.DataFrame()
-        one_plus_degm = 1 + degm
-        cumulative_product = one_plus_degm.rolling(window=8, min_periods=4).apply(
-            lambda x: np.prod(x), raw=True
-        )
-        result = cumulative_product ** (1.0 / 8) - 1
+
+        window = 8
+        min_periods = 4
+        vals = (1 + degm.values).astype(float)
+        result_vals = np.full_like(vals, np.nan)
+
+        if vals.shape[0] >= window:
+            from numpy.lib.stride_tricks import sliding_window_view
+
+            windows = sliding_window_view(vals, window, axis=0)
+            nan_cnt = np.sum(np.isnan(windows), axis=2)
+            has_enough = (window - nan_cnt) >= min_periods
+            prods = np.nanprod(windows, axis=2)
+            prods = np.where(has_enough, prods, np.nan)
+            result_vals[window - 1:] = prods ** (1.0 / window) - 1
+
+        result = type(degm)(result_vals, index=degm.index, columns=degm.columns)
         if start_date:
             result = result.loc[result.index >= pd.Timestamp(start_date) :]
         return result
@@ -798,6 +810,34 @@ class MLEVFactor(FactorBase):
         denominator = non_current_liab + market_cap_aligned
         result = safe_divide(non_current_liab, denominator)
         return _apply_filter(result, end_date, **kwargs)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            include_valuation=True,
+            **kwargs,
+        )
+        ncl = ctx.fin("non_current_liabilities")
+        mc = ctx.val("market_cap")
+        denom = ncl + np.abs(mc)
+        result = np.where(np.abs(denom) > 1e-10, ncl / denom, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register("OperatingCycle")
