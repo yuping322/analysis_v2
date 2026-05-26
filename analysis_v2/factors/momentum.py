@@ -82,6 +82,23 @@ class AroonUp25Factor(FactorBase):
         )
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
+        )
+        aroon_up, _ = ctx.aroon(25)
+        return vec_to_wide(aroon_up, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("aroon_down_25", aliases=["AROON_DOWN_25", "aroon_down_25"])
 class AroonDown25Factor(FactorBase):
@@ -121,6 +138,23 @@ class AroonDown25Factor(FactorBase):
             * 100
         )
         return _trim_result(result, count)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
+        )
+        _, aroon_down = ctx.aroon(25)
+        return vec_to_wide(aroon_down, ctx, symbols, start_date, self.name, **kwargs)
 
 
 # =============================================================================
@@ -162,6 +196,23 @@ class MASSFactor(FactorBase):
         ratio = safe_divide(ema1, ema2, fill_value=0)
         result = ratio.rolling(window=m).sum()
         return _trim_result(result, count)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
+        )
+        result = ctx.mass(25, 9)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 # =============================================================================
@@ -267,6 +318,23 @@ class CCI10Factor(FactorBase):
         result = _cci(df["high"], df["low"], df["close"], 10)
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
+        )
+        result = ctx.cci(10)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("cci_15", aliases=["CCI15"])
 class CCI15Factor(FactorBase):
@@ -297,6 +365,23 @@ class CCI15Factor(FactorBase):
             return pd.Series(dtype=float)
         result = _cci(df["high"], df["low"], df["close"], 15)
         return _trim_result(result, count)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
+        )
+        result = ctx.cci(15)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register("cci_20", aliases=["CCI20"])
@@ -329,6 +414,23 @@ class CCI20Factor(FactorBase):
         result = _cci(df["high"], df["low"], df["close"], 20)
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
+        )
+        result = ctx.cci(20)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("cci_88", aliases=["CCI88"])
 class CCI88Factor(FactorBase):
@@ -359,6 +461,23 @@ class CCI88Factor(FactorBase):
             return pd.Series(dtype=float)
         result = _cci(df["high"], df["low"], df["close"], 88)
         return _trim_result(result, count)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
+        )
+        result = ctx.cci(88)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 # =============================================================================
@@ -405,6 +524,33 @@ class CR20Factor(FactorBase):
         result = pd.Series(result, index=df.index)
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factor_batch._group_rolling import shift as _rshift
+        from analysis_v2.factor_batch._group_rolling import rolling_sum as _rsum
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
+        )
+        n = 20
+        hl = ctx.high + ctx.low
+        prev_mid = _rshift(hl, ctx.gl, 1).to_numpy(dtype=float) / 2
+        rise = np.clip(ctx.high - prev_mid, 0, None)
+        fall = np.clip(prev_mid - ctx.low, 0, None)
+        rise_sum = _rsum(rise, ctx.gl, n, 1).to_numpy(dtype=float)
+        fall_sum = _rsum(fall, ctx.gl, n, 1).to_numpy(dtype=float)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(fall_sum == 0, 100.0, rise_sum / fall_sum * 100.0)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 # =============================================================================
 # BBI动量
@@ -448,6 +594,26 @@ class BBICFactor(FactorBase):
         result = safe_divide(bbi, df["close"]).clip(lower=-20, upper=20)
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
+        )
+        bbi = (ctx.ma(3) + ctx.ma(6) + ctx.ma(12) + ctx.ma(24)) / 4.0
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(ctx.close != 0, bbi / ctx.close, np.nan)
+            result = np.clip(result, -20.0, 20.0)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 # =============================================================================
 # 力道指标
@@ -484,6 +650,25 @@ class BearPowerFactor(FactorBase):
         result = result.replace([np.inf, -np.inf], np.nan)
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
+        )
+        ema13 = ctx.ema(13)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(ctx.close != 0, (ctx.low - ema13) / ctx.close, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("bull_power", aliases=["BULL_POWER"])
 class BullPowerFactor(FactorBase):
@@ -514,6 +699,25 @@ class BullPowerFactor(FactorBase):
         result = (df["high"] - ema13) / df["close"].replace(0, np.nan)
         result = result.replace([np.inf, -np.inf], np.nan)
         return _trim_result(result, count)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
+        )
+        ema13 = ctx.ema(13)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(ctx.close != 0, (ctx.high - ema13) / ctx.close, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 # =============================================================================
@@ -561,6 +765,25 @@ class FiftyTwoWeekCloseRankFactor(FactorBase):
         result = df["close"].rolling(window=250).apply(_percentile_rank, raw=True)
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factor_batch._group_rolling import rolling_rank as _rrank
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
+        )
+        # rolling_rank returns percentile (0-1), scale to 0-100
+        result = _rrank(ctx.close, ctx.gl, 250, 1).to_numpy(dtype=float) * 100.0
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("price_1m", aliases=["PRICE_1M"])
 class Price1mFactor(FactorBase):
@@ -592,6 +815,25 @@ class Price1mFactor(FactorBase):
         ma_21 = df["close"].rolling(window=21).mean()
         result = safe_divide(df["close"], ma_21) - 1
         return _trim_result(result, count)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
+        )
+        ma_21 = ctx.ma(21)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(ma_21 != 0, ctx.close / ma_21 - 1.0, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register("price_3m", aliases=["PRICE_3M"])
@@ -625,6 +867,25 @@ class Price3mFactor(FactorBase):
         result = safe_divide(df["close"], ma_61) - 1
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
+        )
+        ma_61 = ctx.ma(61)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(ma_61 != 0, ctx.close / ma_61 - 1.0, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("price_1y", aliases=["PRICE_1Y"])
 class Price1yFactor(FactorBase):
@@ -657,6 +918,25 @@ class Price1yFactor(FactorBase):
         ma_250 = df["close"].rolling(window=250).mean()
         result = safe_divide(df["close"], ma_250) - 1
         return _trim_result(result, count)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
+        )
+        ma_250 = ctx.ma(250)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(ma_250 != 0, ctx.close / ma_250 - 1.0, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register("plrc_6", aliases=["PLRC6"])
@@ -701,6 +981,23 @@ class Plrc6Factor(FactorBase):
         result = df["close"].rolling(window=6).apply(_slope, raw=True)
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
+        )
+        result = ctx.plrc(6)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("plrc_12", aliases=["PLRC12"])
 class Plrc12Factor(FactorBase):
@@ -743,6 +1040,23 @@ class Plrc12Factor(FactorBase):
 
         result = df["close"].rolling(window=12).apply(_slope, raw=True)
         return _trim_result(result, count)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
+        )
+        result = ctx.plrc(12)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register("plrc_24", aliases=["PLRC24"])
@@ -787,6 +1101,23 @@ class Plrc24Factor(FactorBase):
         result = df["close"].rolling(window=24).apply(_slope, raw=True)
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
+        )
+        result = ctx.plrc(24)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 # =============================================================================
 # 价量趋势 VPT
@@ -821,6 +1152,25 @@ class SingleDayVPTFactor(FactorBase):
         result = df["close"].pct_change(fill_method=None) * df["volume"]
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factor_batch._group_rolling import pct_change as _rpct
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
+        )
+        ret = _rpct(ctx.close, ctx.gl, 1).to_numpy(dtype=float)
+        result = ret * ctx.volume
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("single_day_vpt_6", aliases=["VPT6"])
 class SingleDayVPT6Factor(FactorBase):
@@ -852,6 +1202,27 @@ class SingleDayVPT6Factor(FactorBase):
         result = vpt.rolling(window=6).mean()
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factor_batch._group_rolling import pct_change as _rpct
+        from analysis_v2.factor_batch._group_rolling import rolling_mean as _rm
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
+        )
+        ret = _rpct(ctx.close, ctx.gl, 1).to_numpy(dtype=float)
+        vpt = ret * ctx.volume
+        result = _rm(vpt, ctx.gl, 6, 1).to_numpy(dtype=float)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("single_day_vpt_12", aliases=["VPT12"])
 class SingleDayVPT12Factor(FactorBase):
@@ -882,6 +1253,27 @@ class SingleDayVPT12Factor(FactorBase):
         vpt = df["close"].pct_change(fill_method=None) * df["volume"]
         result = vpt.rolling(window=12).mean()
         return _trim_result(result, count)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factor_batch._group_rolling import pct_change as _rpct
+        from analysis_v2.factor_batch._group_rolling import rolling_mean as _rm
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
+        )
+        ret = _rpct(ctx.close, ctx.gl, 1).to_numpy(dtype=float)
+        vpt = ret * ctx.volume
+        result = _rm(vpt, ctx.gl, 12, 1).to_numpy(dtype=float)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 # =============================================================================
@@ -920,6 +1312,29 @@ class Volume1MFactor(FactorBase):
         ret_ma = df["close"].pct_change(fill_method=None).rolling(window=20).mean()
         result = safe_divide(df["volume"], vol_ma) * ret_ma
         return _trim_result(result, count)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factor_batch._group_rolling import pct_change as _rpct
+        from analysis_v2.factor_batch._group_rolling import rolling_mean as _rm
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
+        )
+        vol_ma20 = _rm(ctx.volume, ctx.gl, 20, 1).to_numpy(dtype=float)
+        ret = _rpct(ctx.close, ctx.gl, 1).to_numpy(dtype=float)
+        ret_ma = _rm(ret, ctx.gl, 20, 1).to_numpy(dtype=float)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(vol_ma20 != 0, ctx.volume / vol_ma20 * ret_ma, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 # =============================================================================
@@ -966,6 +1381,23 @@ class TRIX5Factor(FactorBase):
         result = pd.Series(result, index=df.index)
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
+        )
+        result = ctx.trix(5)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("trix_10", aliases=["TRIX10"])
 class TRIX10Factor(FactorBase):
@@ -983,7 +1415,7 @@ class TRIX10Factor(FactorBase):
         "经济含义：三重指数平滑消除短期噪声，衡量趋势加速度\n"
         "符号处理/解读：正值表示趋势加速向上，负值表示趋势加速向下\n"
         "缺失处理：分母接近零时返回NaN，数据不足返回空 float Series\n"
-        "使用场景/局限：信号滞后但方向判断准确，适合趋势跟踪策略\n"
+        "使用场景/局限：信号滞后但方向确定准确，适合趋势跟踪策略\n"
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -1005,6 +1437,23 @@ class TRIX10Factor(FactorBase):
         )
         result = pd.Series(result, index=df.index)
         return _trim_result(result, count)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
+        )
+        result = ctx.trix(10)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 __all__ = [

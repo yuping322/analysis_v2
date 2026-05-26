@@ -134,7 +134,15 @@ def vec_to_wide(
     result[date_idx, sym_idx] = arr
 
     frame = pd.DataFrame(result, index=unique_dates, columns=unique_syms)
-    frame = frame.reindex(columns=symbols)
+
+    present = set(unique_syms)
+    kept = [s for s in symbols if s in present]
+    missing = [s for s in symbols if s not in present]
+
+    out: dict[str, pd.Series] = {c: frame[c] for c in kept}
+    for c in missing:
+        out[c] = pd.Series(dtype=float)
+    frame = pd.DataFrame(out)
 
     _start = start_date or (ctx.start_date if hasattr(ctx, "start_date") else None)
     if _start and not frame.empty:
