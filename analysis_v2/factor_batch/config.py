@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 
 from ..core.config import LOOKBACK_DAYS
 
@@ -62,7 +63,7 @@ def classify_factors(
 # ── 默认值 ──
 DEFAULT_LOOKBACK_DAYS = LOOKBACK_DAYS
 DEFAULT_WORKERS = 2
-DEFAULT_FACTOR_WORKERS = 2
+DEFAULT_FACTOR_WORKERS = max(2, os.cpu_count() or 8)
 DEFAULT_ADJUST = "qfq"
 VOLUME_SCALE_FACTOR = 100
 

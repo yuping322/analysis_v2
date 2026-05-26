@@ -39,6 +39,22 @@ from __future__ import annotations
 
 import importlib
 import logging
+import os
+
+# ── 日内因子跳过 ────────────────────────────────────────────────
+# 环境变量 ANALYSIS_SKIP_INTRADAY=0 可恢复日内因子加载
+SKIP_INTRADAY_FACTORS = os.environ.get("ANALYSIS_SKIP_INTRADAY", "1") != "0"
+
+_INTRADAY_MODULE_NAMES = frozenset(
+    {
+        "intraday",
+        "intraday_autocorr",
+        "intraday_distribution",
+        "intraday_pattern",
+        "intraday_price_volume",
+        "intraday_volatility",
+    }
+)
 
 # ── 惰性因子模块加载 ─────────────────────────────────────────────
 # 因子子模块（import 时触发 @FactorRegistry.register 装饰器）
@@ -135,6 +151,9 @@ def _lazy_load_factor(_name: str) -> bool:
     while _pending_loads:
         mod_name = _pending_loads.pop(0)
         if mod_name not in _loaded_modules:
+            if SKIP_INTRADAY_FACTORS and mod_name in _INTRADAY_MODULE_NAMES:
+                _loaded_modules.add(mod_name)
+                continue
             _import_factor_module(mod_name)
             any_loaded = True
     # trend_efficiency 不在 _LAZY_FACTOR_MODULES 中，单独处理

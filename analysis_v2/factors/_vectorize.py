@@ -45,9 +45,7 @@ def get_or_create_ctx(
         count = max(int((end - start).days * 0.7), 252) + min_history
     from ..core.config import WARMUP_MARGIN
 
-    fetch_count = (
-        max(count + WARMUP_MARGIN, 250) if count else 250
-    )
+    fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
 
     raw = data_source.get_stock_daily(
         symbols, end_date=end_date, count=fetch_count, adjust="qfq"
@@ -103,7 +101,7 @@ def vec_to_wide(
     ctx: Any,
     symbols: list[str],
     start_date: str | None,
-    name: str,
+    name: str,  # noqa: ARG001  kept for API compat
     **kwargs: Any,
 ) -> pd.DataFrame:
     """将向量化结果转为 wide DataFrame（index=date, columns=symbols）。
@@ -113,7 +111,7 @@ def vec_to_wide(
         ctx: PanelContext 实例。
         symbols: 股票代码列表。
         start_date: 起始日期过滤。
-        name: 因子名称（仅用于 Series name）。
+        name: 因子名称（保留参数，兼容旧接口）。
         **kwargs: count 等参数。
 
     Returns:
@@ -122,22 +120,21 @@ def vec_to_wide(
     daily = ctx.daily
     if daily.empty:
         return pd.DataFrame()
-    dates = pd.to_datetime(daily["date"])
+
+    arr = np.asarray(result_vec, dtype=float)
+    dates_arr = pd.to_datetime(daily["date"].values)
     syms = daily["symbol"].to_numpy()
 
-    out: dict[str, pd.Series] = {}
-    for sym in symbols:
-        mask = syms == sym
-        if mask.any():
-            out[sym] = pd.Series(
-                np.asarray(result_vec)[mask],
-                index=dates[mask],
-                name=name,
-            )
-        else:
-            out[sym] = pd.Series(dtype=float)
+    unique_dates, date_idx = np.unique(dates_arr, return_inverse=True)
+    unique_syms, sym_idx = np.unique(syms, return_inverse=True)
+    n_dates = len(unique_dates)
+    n_syms = len(unique_syms)
 
-    frame = pd.DataFrame(out)
+    result = np.full((n_dates, n_syms), np.nan, dtype=float)
+    result[date_idx, sym_idx] = arr
+
+    frame = pd.DataFrame(result, index=unique_dates, columns=unique_syms)
+    frame = frame.reindex(columns=symbols)
 
     _start = start_date or (ctx.start_date if hasattr(ctx, "start_date") else None)
     if _start and not frame.empty:

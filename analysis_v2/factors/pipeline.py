@@ -82,6 +82,7 @@ class FactorPipeline:
         postprocess: list[PostProcessStep] | None = None,
         start_date: str | None = None,
         forward_fill: bool = False,
+        exclude_categories: tuple[str, ...] = ("intraday",),
     ) -> dict[str, pd.DataFrame]:
         """
         执行完整的因子计算管道
@@ -94,10 +95,24 @@ class FactorPipeline:
             start_date: 起始日期（用于中性化数据准备）
             forward_fill: 是否将结果 forward-fill 到交易日历，
                           确保非交易日的查询也有值
+            exclude_categories: 排除的因子类别，默认跳过日内因子
 
         Returns:
             {factor_name: DataFrame(index=Date, columns=Symbols)}
         """
+        # 0. 按类别过滤
+        if exclude_categories:
+            exc_set = set(exclude_categories)
+            filtered = []
+            for f in factors:
+                try:
+                    inst = FactorRegistry.get(f)
+                    if inst.category not in exc_set:
+                        filtered.append(f)
+                except (ValueError, AttributeError):
+                    filtered.append(f)
+            factors = filtered
+
         # 1. 批量计算因子（时序）
         results = self._compute_factors(factors, symbols, end_date, start_date)
 

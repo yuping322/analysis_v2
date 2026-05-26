@@ -1333,7 +1333,9 @@ class FactorRegistry:
             return True
 
 
-def get_dynamic_factors(exclude_categories: list[str] | None = None) -> list:
+def get_dynamic_factors(
+    exclude_categories: tuple[str, ...] | None = ("intraday",),
+) -> list:
     """运行时动态获取所有因子（包括 import 后注册的冠军因子）。
 
     与静态列表（import 时快照）不同，此函数每次调用都会重新查询

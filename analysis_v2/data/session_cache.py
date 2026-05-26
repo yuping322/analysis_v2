@@ -71,7 +71,7 @@ VALUATION_COLS = [
 ]
 
 # 预加载的最大历史天数（覆盖 Vol250 / 52Week 等大窗口因子 + 余量）
-MAX_DAILY_LOOKBACK = 200
+MAX_DAILY_LOOKBACK = 400
 
 # 懒缓存写回的大小阈值（超过此大小的结果不写回 _raw_cache，避免内存泄漏）
 _MAX_LAZY_CACHE_BYTES = 50 * 1024 * 1024  # 50MB
@@ -229,7 +229,13 @@ class SessionDataSource:
         with ThreadPoolExecutor(max_workers=4) as _pool:
             _futs = []
             _futs.append(
-                _pool.submit(self._preload_daily, symbols, lookback_start, end_date, max_daily_count)
+                _pool.submit(
+                    self._preload_daily,
+                    symbols,
+                    lookback_start,
+                    end_date,
+                    max_daily_count,
+                )
             )
             _futs.append(
                 _pool.submit(self._preload_valuation, symbols, lookback_start, end_date)
@@ -238,11 +244,11 @@ class SessionDataSource:
                 _pool.submit(self._preload_index_daily, lookback_start, end_date)
             )
             _futs.append(
-                _pool.submit(self._preload_raw_data, symbols, end_date, fin_lookback_start)
+                _pool.submit(
+                    self._preload_raw_data, symbols, end_date, fin_lookback_start
+                )
             )
-            _futs.append(
-                _pool.submit(self._preload_macro_data)
-            )
+            _futs.append(_pool.submit(self._preload_macro_data))
             for _f in _futs:
                 _f.result()  # 传播异常
 
@@ -1720,6 +1726,7 @@ class SessionDataSource:
                     start_date=start_date, end_date=end_date, **kwargs
                 )
 
+            object.__setattr__(self, name, _reader)
             return _reader
 
         if name in _KNOWN_MACRO_NO_SYMBOL:
@@ -1743,13 +1750,16 @@ class SessionDataSource:
                     return result
                 return getattr(self._ds, name)(*args, **kwargs)
 
+            object.__setattr__(self, name, _macro_reader)
             return _macro_reader
 
         try:
             logger.warning(
                 "Session cache: %s() not cached, forwarding to base DS", name
             )
-            return getattr(self._ds, name)
+            result = getattr(self._ds, name)
+            object.__setattr__(self, name, result)
+            return result
         except AttributeError:
             logger.warning(
                 "Session cache: unknown attribute '%s', returning empty",
