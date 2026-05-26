@@ -5142,16 +5142,19 @@ class ROATTM8YFactor(FactorBase):
             s = series.rename(sym)
             series_list.append(s)
         concatenated = pd.concat(series_list, axis=1, sort=False)
+        try:
+            if start_date:
+                concatenated = concatenated.loc[
+                    concatenated.index >= pd.Timestamp(start_date)
+                ]
+            if end_date:
+                concatenated = concatenated.loc[
+                    concatenated.index <= pd.Timestamp(end_date)
+                ]
+        except (TypeError, ValueError):
+            return pd.DataFrame()
         if not isinstance(concatenated.index, pd.DatetimeIndex):
             return pd.DataFrame()
-        if start_date:
-            concatenated = concatenated.loc[
-                concatenated.index >= pd.Timestamp(start_date)
-            ]
-        if end_date:
-            concatenated = concatenated.loc[
-                concatenated.index <= pd.Timestamp(end_date)
-            ]
         return concatenated
 
 
@@ -5228,14 +5231,19 @@ class ROETTMNIFactor(FactorBase):
             s = series.rename(sym)
             series_list.append(s)
         concatenated = pd.concat(series_list, axis=1, sort=False)
-        if start_date:
-            concatenated = concatenated.loc[
-                concatenated.index >= pd.Timestamp(start_date)
-            ]
-        if end_date:
-            concatenated = concatenated.loc[
-                concatenated.index <= pd.Timestamp(end_date)
-            ]
+        try:
+            if start_date:
+                concatenated = concatenated.loc[
+                    concatenated.index >= pd.Timestamp(start_date)
+                ]
+            if end_date:
+                concatenated = concatenated.loc[
+                    concatenated.index <= pd.Timestamp(end_date)
+                ]
+        except (TypeError, ValueError):
+            return pd.DataFrame()
+        if not isinstance(concatenated.index, pd.DatetimeIndex):
+            return pd.DataFrame()
         return concatenated
 
 
@@ -5322,16 +5330,19 @@ class ROETTM8YFactor(FactorBase):
             s = series.rename(sym)
             series_list.append(s)
         concatenated = pd.concat(series_list, axis=1, sort=False)
+        try:
+            if start_date:
+                concatenated = concatenated.loc[
+                    concatenated.index >= pd.Timestamp(start_date)
+                ]
+            if end_date:
+                concatenated = concatenated.loc[
+                    concatenated.index <= pd.Timestamp(end_date)
+                ]
+        except (TypeError, ValueError):
+            return pd.DataFrame()
         if not isinstance(concatenated.index, pd.DatetimeIndex):
             return pd.DataFrame()
-        if start_date:
-            concatenated = concatenated.loc[
-                concatenated.index >= pd.Timestamp(start_date)
-            ]
-        if end_date:
-            concatenated = concatenated.loc[
-                concatenated.index <= pd.Timestamp(end_date)
-            ]
         return concatenated
 
 

@@ -254,9 +254,14 @@ class IndicatorFactor(FactorBase):
         input_cols = [c for c in self._inputs if c in col_map] or ["close"]
         result_arr = nan_arr.copy()
 
+        # P4: use contiguous group boundaries (O(N)) instead of boolean mask (O(N*G))
+        change = np.where(np.diff(gl) != 0)[0] + 1
+        bounds = (
+            np.concatenate([[0], change, [len(gl)]]) if ng > 0 else np.array([0, 0])
+        )
         for g in range(ng):
-            mask = gl == g
-            g_arrs = [col_map[c][mask] for c in input_cols]
+            s, e = bounds[g], bounds[g + 1]
+            g_arrs = [col_map[c][s:e] for c in input_cols]
             tp = params.get("timeperiod", 0)
             if len(g_arrs[0]) < max(tp + 1, 2):
                 continue
@@ -267,7 +272,7 @@ class IndicatorFactor(FactorBase):
             if gr is not None:
                 if isinstance(gr, tuple):
                     gr = gr[0]
-                result_arr[mask] = gr
+                result_arr[s:e] = gr
 
         return vec_to_wide(result_arr, ctx, symbols, start_date, self.name, **kwargs)
 

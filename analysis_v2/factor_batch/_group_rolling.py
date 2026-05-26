@@ -832,6 +832,8 @@ if _NUMBA_AVAILABLE:
 
     def rolling_std(values, group_labels, window, min_periods=2) -> pd.Series:
         v = _to_float64(values)
+        if v.ndim > 1:
+            v = v.ravel()
         g, ng = _get_group_ids(group_labels)
         return pd.Series(
             _rolling_std(v, g, ng, window, min_periods),
@@ -1269,7 +1271,9 @@ else:
         df = pd.DataFrame({"_a": arr_a, "_b": arr_b, "_g": g})
         for _, grp in df.groupby("_g"):
             idx = grp.index
-            out[idx] = grp["_a"].rolling(window, min_periods=min_periods).corr(grp["_b"])
+            out[idx] = (
+                grp["_a"].rolling(window, min_periods=min_periods).corr(grp["_b"])
+            )
         return pd.Series(out, index=a.index if isinstance(a, pd.Series) else None)
 
     def rolling_cov(a, b, group_labels, window, min_periods=1) -> pd.Series:

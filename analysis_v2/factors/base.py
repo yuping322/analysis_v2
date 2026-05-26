@@ -207,7 +207,7 @@ class FactorBase(ABC):
                         (i + 1) / len(symbols) * 100,
                     )
         else:
-            workers = max(1, min((os.cpu_count() or 8) // 2, 16))
+            workers = max(1, (os.cpu_count() or 8) // 4)
             _done_count = 0
             _done_lock = threading.Lock()
             logger.debug(
@@ -1011,12 +1011,23 @@ class FactorRegistry:
                 data_source=ds,
             )
 
-        parts: list[pd.DataFrame] = []
-        for sym in symbols:
-            df = raw.get(sym)
-            if df is None or df.empty:
-                continue
-            parts.append(FactorBase._standardize_daily(df, sym))
+        # P1: parallelize standardize_daily (mostly I/O-bound, good for threads)
+        _std_inputs = [(sym, raw.get(sym)) for sym in symbols]
+        _std_inputs = [
+            (s, df) for s, df in _std_inputs if df is not None and not df.empty
+        ]
+        if len(_std_inputs) > 100:
+            from concurrent.futures import ThreadPoolExecutor
+
+            with ThreadPoolExecutor(max_workers=8) as _pool:
+                parts = list(
+                    _pool.map(
+                        lambda args: FactorBase._standardize_daily(args[1], args[0]),
+                        _std_inputs,
+                    )
+                )
+        else:
+            parts = [FactorBase._standardize_daily(df, sym) for sym, df in _std_inputs]
 
         if not parts:
             return PanelContext(
@@ -1148,6 +1159,27 @@ class FactorRegistry:
         _main_ds = DataSourceContext.get_data_source()
         factor_workers = kwargs.pop("factor_workers", None)
 
+        # ── P0: Auto-wrap in SessionDataSource for large symbol sets ──
+        _own_session = False
+        if (
+            len(symbols) > 50
+            and end_date is not None
+            and "SessionDataSource" not in type(_main_ds).__name__
+        ):
+            try:
+                from ..data.session_cache import SessionDataSource
+
+                _main_ds = SessionDataSource(_main_ds, symbols, end_date)
+                DataSourceContext.set_data_source(_main_ds)
+                _own_session = True
+                logger.info(
+                    "  Auto-wrapped SessionDataSource (%d symbols, end=%s)",
+                    len(symbols),
+                    end_date,
+                )
+            except Exception:
+                logger.warning("  Failed to wrap SessionDataSource", exc_info=True)
+
         # 注册共享 PanelContext builder（延迟构建，首个因子触发时才加载数据）
         max_min_history = 0
         _needs_panel_ctx = False
@@ -1248,6 +1280,11 @@ class FactorRegistry:
                     )
                 )
 
+        n = len(names)
+        # P3: when using factor-level thread pool, force serial per-factor
+        # to avoid nested ThreadPoolExecutor contention
+        _use_parallel = n > 4
+
         def _comp(name):
             try:
                 DataSourceContext.set_data_source(_main_ds)
@@ -1292,8 +1329,7 @@ class FactorRegistry:
                         )
 
         try:
-            n = len(names)
-            if n <= 4:
+            if not _use_parallel:
                 for name in names:
                     _comp(name)
             else:
@@ -1304,7 +1340,7 @@ class FactorRegistry:
                 if factor_workers is not None and factor_workers > 0:
                     nw = min(n, factor_workers)
                 else:
-                    nw = min(n, max(2, os.cpu_count() or 8))
+                    nw = min(n, 2, os.cpu_count() or 8)
                 ex = ThreadPoolExecutor(max_workers=nw)
                 try:
                     for i, name in enumerate(names, 1):
@@ -1368,6 +1404,11 @@ class FactorRegistry:
             return results
         finally:
             _local_batch_ctx = None
+            if _own_session:
+                try:
+                    _main_ds.clear()
+                except Exception:
+                    pass
 
     @classmethod
     def _ensure_loaded(cls) -> None:

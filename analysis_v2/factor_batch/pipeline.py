@@ -944,7 +944,12 @@ def _write_multi_date_slices(
             for fn in needed:
                 vals, syms = row_data[fn]
                 sym_to_val = dict(zip(syms, vals))
-                data[fn] = np.array([sym_to_val.get(s, np.nan) for s in common_syms])
+                arr = np.array([sym_to_val.get(s, np.nan) for s in common_syms])
+                if len(arr) != len(common_syms):
+                    continue
+                data[fn] = arr
+            if len(data) <= 2:
+                continue
             df = pd.DataFrame(data)
 
             _write_factors_merge(df, d, fg_name, result, output_dir)
@@ -1888,18 +1893,24 @@ def _write_factors_merge(
                         how="outer",
                         suffixes=("", "_new"),
                     )
-                    if isinstance(merged, pd.Series):
-                        merged = merged.to_frame().T
-                    merged = merged.drop_duplicates(
-                        subset=["date", "symbol"], keep="last"
-                    ).reset_index(drop=True)
-                    write_df = merged
-                    for col in new_cols:
-                        new_col = col + "_new"
-                        if new_col in write_df.columns and col in write_df.columns:
-                            mask = write_df[new_col].notna()
-                            write_df.loc[mask, col] = write_df.loc[mask, new_col]
-                            write_df = write_df.drop(columns=[new_col])
+                    if not isinstance(merged, pd.DataFrame):
+                        try:
+                            merged = merged.to_frame().T
+                        except (AttributeError, ValueError):
+                            pass
+
+                    if isinstance(merged, pd.DataFrame):
+                        merged = merged.drop_duplicates(
+                            subset=["date", "symbol"], keep="last"
+                        ).reset_index(drop=True)
+                        write_df = merged
+                        for col in new_cols:
+                            new_col = col + "_new"
+                            if new_col in write_df.columns and col in write_df.columns:
+                                mask = write_df[new_col].notna()
+                                mask = mask.reindex(write_df.index, fill_value=False)
+                                write_df.loc[mask, col] = write_df.loc[mask, new_col]
+                                write_df = write_df.drop(columns=[new_col])
             except Exception:
                 pass
 

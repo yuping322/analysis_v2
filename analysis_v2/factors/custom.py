@@ -614,7 +614,9 @@ class FactorMomentumFactor(FactorBase):
 
             return trim_result(result, count)
         except Exception as e:
-            logger.debug("FactorMomentumFactor: compute failed: %s", e)
+            logger.warning(
+                "FactorMomentumFactor: compute failed for symbol=%s: %s", symbol, e
+            )
             return pd.Series(dtype=float)
 
 
