@@ -198,7 +198,9 @@ class TestRankEdgeCases:
 
         expr = "rank(close)"
         try:
-            result = evaluate_panel_expression(expr, panel)
+            result = evaluate_panel_expression(
+                expr, panel, raw_columns={"close": panel}
+            )
             assert isinstance(result, (pd.Series, pd.DataFrame))
             # 所有相等的值应该有相同的 rank
             if isinstance(result, pd.Series):
@@ -235,7 +237,9 @@ class TestRankEdgeCases:
 
         expr = "rank(close)"
         try:
-            result = evaluate_panel_expression(expr, panel)
+            result = evaluate_panel_expression(
+                expr, panel, raw_columns={"close": panel}
+            )
             assert isinstance(result, (pd.Series, pd.DataFrame))
         except Exception as e:
             pytest.fail(f"Rank with grouped identical values crashed: {e}")
@@ -261,7 +265,9 @@ class TestRankEdgeCases:
 
         expr = "rank(close)"
         try:
-            result = evaluate_panel_expression(expr, panel)
+            result = evaluate_panel_expression(
+                expr, panel, raw_columns={"close": panel}
+            )
             assert isinstance(result, (pd.Series, pd.DataFrame))
             # inf 应该被转换为 NaN
             if isinstance(result, pd.Series):
@@ -287,7 +293,9 @@ class TestRankEdgeCases:
 
         expr = "zscore(close)"
         try:
-            result = evaluate_panel_expression(expr, panel)
+            result = evaluate_panel_expression(
+                expr, panel, raw_columns={"close": panel}
+            )
             assert isinstance(result, (pd.Series, pd.DataFrame))
         except Exception as e:
             pytest.fail(f"Zscore with constant column crashed: {e}")

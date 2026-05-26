@@ -154,6 +154,36 @@ def build_context(
     if extra_funcs:
         context.update(extra_funcs)
 
+    # QuantGPT 风格特殊变量
+    if "amount" in df.columns and "volume" in df.columns:
+        vwap = df["amount"] / df["volume"].replace(0, np.nan)
+    else:
+        vwap = df["close"]
+    cap = df["market_cap"] if "market_cap" in df.columns else (
+        df["close"] * df["total_shares"] if "total_shares" in df.columns else df["close"]
+    )
+    idx = df.index
+    if hasattr(idx, "day"):
+        day_vals = idx.day
+        weekday_vals = idx.weekday
+        month_vals = idx.month
+    else:
+        day_vals = weekday_vals = 0
+        month_vals = 1
+    context.update(
+        {
+            "vwap": vwap,
+            "VWAP": vwap,
+            "returns": df["close"].pct_change(),
+            "RETURNS": df["close"].pct_change(),
+            "cap": cap,
+            "CAP": cap,
+            "day": pd.Series(day_vals, index=df.index, dtype=float),
+            "weekday": pd.Series(weekday_vals, index=df.index, dtype=float),
+            "month": pd.Series(month_vals, index=df.index, dtype=float),
+        }
+    )
+
     # Inject extra dataframe columns (for compound expressions referencing other factors)
     for col in df.columns:
         if col not in context and col not in _RESERVED:
@@ -376,22 +406,65 @@ def evaluate_panel_expression(
                     index=panel.index, columns=panel.columns
                 )
 
+    def _panel_roll_min(w: int) -> int:
+        return max(1, w // 2)
+
+    def _sanitize_panel(x: pd.DataFrame) -> pd.DataFrame:
+        return x.replace([np.inf, -np.inf], np.nan)
+
+    def _panel_zscore(x: pd.DataFrame) -> pd.DataFrame:
+        sx = _sanitize_panel(x)
+        return (sx - sx.mean()) / (sx.std() + 1e-12)
+
+    def _panel_decay_linear(x: pd.DataFrame, w: int) -> pd.DataFrame:
+        def _decay(arr: np.ndarray) -> float:
+            n = len(arr)
+            if n == 0:
+                return np.nan
+            weights = np.arange(1, n + 1, dtype=float)
+            return float(np.dot(arr, weights) / weights.sum())
+
+        return x.rolling(w, min_periods=_panel_roll_min(w)).apply(_decay, raw=True)
+
     safe_dict.update(
         {
             "abs": np.abs,
             "log": lambda x: np.log(np.abs(x).clip(lower=1e-12)),
             "sqrt": lambda x: np.sqrt(np.clip(x, lower=0)),
-            "rank": lambda x: x.rank(axis=0, pct=True),
-            "zscore": lambda x: (x - x.mean()) / (x.std() + 1e-12),
-            "sma": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).mean(),
-            "ema": lambda x, w: x.ewm(span=w, min_periods=max(1, w // 2)).mean(),
-            "std": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).std(),
-            "mean": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).mean(),
-            "ts_mean": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).mean(),
-            "ts_std": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).std(),
-            "ts_sum": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).sum(),
-            "ts_min": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).min(),
-            "ts_max": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).max(),
+            "rank": lambda x: _sanitize_panel(x).rank(axis=0, pct=True),
+            "zscore": _panel_zscore,
+            "sma": lambda x, w: x.rolling(w, min_periods=_panel_roll_min(w)).mean(),
+            "ema": lambda x, w: x.ewm(span=w, min_periods=_panel_roll_min(w)).mean(),
+            "std": lambda x, w: x.rolling(w, min_periods=_panel_roll_min(w)).std(),
+            "mean": lambda x, w: x.rolling(w, min_periods=_panel_roll_min(w)).mean(),
+            "ts_mean": lambda x, w: x.rolling(w, min_periods=_panel_roll_min(w)).mean(),
+            "ts_std": lambda x, w: x.rolling(w, min_periods=_panel_roll_min(w)).std(),
+            "ts_sum": lambda x, w: x.rolling(w, min_periods=_panel_roll_min(w)).sum(),
+            "ts_min": lambda x, w: x.rolling(w, min_periods=_panel_roll_min(w)).min(),
+            "ts_max": lambda x, w: x.rolling(w, min_periods=_panel_roll_min(w)).max(),
+            "ts_delta": lambda x, w: x - x.shift(w),
+            "ts_shift": lambda x, w: x.shift(w),
+            "decay_linear": _panel_decay_linear,
+            "ts_zscore": lambda x, w: (
+                (x - x.rolling(w, min_periods=1).mean())
+                / (x.rolling(w, min_periods=1).std() + 1e-10)
+            ),
+            "exp": lambda x: np.exp(x.clip(-500, 500)),
+            "sign": np.sign,
+            "tanh": np.tanh,
+            "sigmoid": lambda x: 1.0 / (1.0 + np.exp(-x.clip(-500, 500))),
+            "scale": lambda x: (x - x.min()) / (x.max() - x.min() + 1e-10),
+            "sign_power": lambda x, p: np.sign(x) * (np.abs(x) ** p),
+            "clip": lambda x, lo, hi: x.clip(lower=lo, upper=hi),
+            "boll_upper": lambda x, w, n=2: (
+                x.rolling(w, min_periods=1).mean()
+                + n * x.rolling(w, min_periods=1).std()
+            ),
+            "boll_lower": lambda x, w, n=2: (
+                x.rolling(w, min_periods=1).mean()
+                - n * x.rolling(w, min_periods=1).std()
+            ),
+            "boll_mid": lambda x, w: x.rolling(w, min_periods=1).mean(),
         }
     )
 

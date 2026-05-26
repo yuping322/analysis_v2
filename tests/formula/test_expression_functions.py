@@ -173,3 +173,161 @@ class TestExpressionFactorWithTsMean:
         result = factor._evaluate_expression(df)
         assert result is not None
         assert len(result) == len(df)
+
+
+class TestNewOperators:
+    """QuantGPT 算子集成测试。"""
+
+    def test_elementwise_ops(self):
+        from analysis_v2.factors.expression.functions import (
+            scale,
+            sign,
+            sigmoid,
+        )
+
+        s = pd.Series([-2, -1, 0, 1, 2], dtype=float)
+        assert (sign(s) == pd.Series([-1, -1, 0, 1, 1])).all()
+        assert sigmoid(s).between(0, 1).all()
+        assert scale(s).max() <= 1.0
+        assert scale(s).min() >= 0.0
+
+    def test_ts_ops(self):
+        from analysis_v2.factors.expression.functions import decay_linear, ts_zscore
+
+        s = pd.Series(range(20), dtype=float)
+        assert not decay_linear(s, 5).isna().all()
+        z = ts_zscore(s, 5)
+        assert len(z) == len(s)
+
+    def test_cross_sectional_ops(self):
+        from analysis_v2.factors.expression.functions import rank, zscore
+
+        s = pd.Series([1, 2, 3, 4, 5], dtype=float)
+        r = rank(s)
+        assert r.iloc[-1] == 1.0
+        assert r.iloc[0] == 0.2
+        z = zscore(s)
+        assert abs(z.mean()) < 1e-6
+
+    def test_boll_shortcuts(self):
+        from analysis_v2.factors.expression.functions import boll_lower, boll_upper
+
+        s = pd.Series(range(30), dtype=float)
+        assert boll_upper(s, 10).iloc[-1] >= boll_lower(s, 10).iloc[-1]
+
+    def test_sign_power(self):
+        from analysis_v2.factors.expression.functions import sign_power
+
+        s = pd.Series([-4, -1, 0, 1, 4], dtype=float)
+        result = sign_power(s, 0.5)
+        assert result.iloc[0] == -2.0
+
+    def test_trade_when(self):
+        from analysis_v2.factors.expression.functions import trade_when
+
+        cond = pd.Series([True, False, True, False, False])
+        alpha = pd.Series([1.0, 2.0, 3.0, 4.0, 5.0])
+        result = trade_when(cond, alpha, 0.0)
+        expected = pd.Series([1.0, 1.0, 3.0, 3.0, 3.0])
+        pd.testing.assert_series_equal(result, expected)
+
+    def test_ts_corr(self):
+        from analysis_v2.factors.expression.functions import ts_corr
+
+        s1 = pd.Series(range(20), dtype=float)
+        s2 = pd.Series(range(20, 40), dtype=float)
+        c = ts_corr(s1, s2, 5)
+        assert not c.iloc[-1:].isna().all()
+
+    def test_new_operators_registered(self):
+        required = [
+            "DECAY_LINEAR",
+            "TS_ZSCORE",
+            "SIGN_POWER",
+            "RANK",
+            "TRADE_WHEN",
+            "BOLL_UPPER",
+            "ADV",
+        ]
+        for name in required:
+            assert name in EXPRESSION_FUNCS, f"{name} not in EXPRESSION_FUNCS"
+
+    def test_decay_linear_via_formula(self):
+        dates = pd.date_range("2026-01-01", periods=30, freq="D")
+        df = pd.DataFrame(
+            {
+                "open": [100.0] * 30,
+                "high": [105.0] * 30,
+                "low": [95.0] * 30,
+                "close": [100.0 + i for i in range(30)],
+                "volume": [1_000_000.0] * 30,
+            },
+            index=dates,
+        )
+        result = compute_formula("DECAY_LINEAR(CLOSE, 5)", df)
+        assert result is not None
+        assert not pd.isna(result.iloc[-1])
+
+    def test_special_variables_in_context(self):
+        from analysis_v2.factors.expression.evaluator import build_context
+
+        dates = pd.date_range("2026-01-01", periods=10, freq="D")
+        df = pd.DataFrame(
+            {
+                "open": [100.0] * 10,
+                "high": [105.0] * 10,
+                "low": [95.0] * 10,
+                "close": [100.0 + i for i in range(10)],
+                "volume": [1_000_000.0] * 10,
+                "amount": [100_000_000.0] * 10,
+            },
+            index=dates,
+        )
+        ctx = build_context(df)
+        assert "vwap" in ctx
+        assert "returns" in ctx
+        assert len(ctx["returns"]) == 10
+
+
+class TestPanelOperators:
+    """Panel 模式新算子测试。"""
+
+    def test_panel_rank_cross_sectional(self):
+        import numpy as np
+
+        from analysis_v2.factors.expression.evaluator import evaluate_panel_expression
+
+        dates = pd.date_range("2026-01-01", periods=5, freq="D")
+        symbols = ["A", "B", "C"]
+        close_panel = pd.DataFrame(
+            np.random.default_rng(42).random((len(dates), len(symbols))),
+            index=dates,
+            columns=symbols,
+        )
+        result = evaluate_panel_expression(
+            "rank(close)", close_panel, raw_columns={"close": close_panel}
+        )
+        assert isinstance(result, pd.Series)
+        assert not result.isna().all()
+
+    def test_panel_decay_linear(self):
+        import numpy as np
+
+        from analysis_v2.factors.expression.evaluator import evaluate_panel_expression
+
+        dates = pd.date_range("2026-01-01", periods=20, freq="D")
+        symbols = ["A", "B"]
+        close_panel = pd.DataFrame(
+            np.arange(len(dates) * len(symbols), dtype=float).reshape(
+                len(dates), len(symbols)
+            ),
+            index=dates,
+            columns=symbols,
+        )
+        result = evaluate_panel_expression(
+            "decay_linear(close, 5)",
+            close_panel,
+            raw_columns={"close": close_panel},
+        )
+        assert isinstance(result, pd.Series)
+        assert not result.isna().all()

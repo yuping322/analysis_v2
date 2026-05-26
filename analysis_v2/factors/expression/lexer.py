@@ -50,6 +50,38 @@ FUNCTIONS = {
     "TS_MAX",
     "TS_MIN",
     "TS_RANK",
+    # 扩展时序
+    "TS_SHIFT",
+    "TS_DELTA",
+    "TS_PRODUCT",
+    "PRODUCT",
+    "DECAY_LINEAR",
+    "TS_AV_DIFF",
+    "TS_ZSCORE",
+    "TS_ARGMAX",
+    "TS_ARGMIN",
+    "TS_CORR",
+    "TS_COV",
+    # 截面
+    "RANK",
+    "ZSCORE",
+    # 元素
+    "SIGN",
+    "EXP",
+    "TANH",
+    "SIGMOID",
+    "SCALE",
+    # 二元 / 特殊
+    "SIGN_POWER",
+    "CLIP",
+    "WHERE",
+    "TRADE_WHEN",
+    # Bollinger 快捷
+    "BOLL_UPPER",
+    "BOLL_LOWER",
+    "BOLL_MID",
+    # 特殊变量
+    "ADV",
 }
 
 TOKEN_SPEC = [

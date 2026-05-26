@@ -384,6 +384,198 @@ def ts_rank(series: pd.Series, window: int) -> pd.Series:
     )
 
 
+# ── 元素级单参数算子 ──
+
+
+def sign(series: pd.Series) -> pd.Series:
+    series = _ensure_series(series)
+    return np.sign(series)
+
+
+def exp(series: pd.Series) -> pd.Series:
+    series = _ensure_series(series)
+    return np.exp(series.clip(upper=500))
+
+
+def tanh(series: pd.Series) -> pd.Series:
+    series = _ensure_series(series)
+    return np.tanh(series)
+
+
+def sigmoid(series: pd.Series) -> pd.Series:
+    series = _ensure_series(series)
+    return 1.0 / (1.0 + np.exp(-series.clip(-500, 500)))
+
+
+def scale(series: pd.Series) -> pd.Series:
+    """Min-max normalize to [0, 1]."""
+    series = _ensure_series(series)
+    s_min, s_max = series.min(), series.max()
+    return (series - s_min) / (s_max - s_min + 1e-10)
+
+
+# ── 扩展时序算子 ──
+
+
+def ts_shift(series: pd.Series, window: int) -> pd.Series:
+    return REF(series, window)
+
+
+def ts_delta(series: pd.Series, window: int) -> pd.Series:
+    window = int(_to_scalar(window))
+    series = _ensure_series(series)
+    return series - series.shift(window)
+
+
+def decay_linear(series: pd.Series, window: int) -> pd.Series:
+    """Linear decay weighted average: weights = [1, 2, ..., N]."""
+    window = int(_to_scalar(window))
+
+    def _decay(x: np.ndarray) -> float:
+        n = len(x)
+        if n == 0:
+            return np.nan
+        w = np.arange(1, n + 1, dtype=float)
+        return float(np.dot(x, w) / w.sum())
+
+    return series.rolling(window, min_periods=1).apply(_decay, raw=True)
+
+
+def ts_product(series: pd.Series, window: int) -> pd.Series:
+    window = int(_to_scalar(window))
+    return series.rolling(window, min_periods=1).apply(np.prod, raw=True)
+
+
+def product(series: pd.Series, window: int) -> pd.Series:
+    return ts_product(series, window)
+
+
+def ts_av_diff(series: pd.Series, window: int) -> pd.Series:
+    """Deviation from rolling mean: x - ts_mean(x, N)."""
+    window = int(_to_scalar(window))
+    return series - series.rolling(window, min_periods=1).mean()
+
+
+def ts_zscore(series: pd.Series, window: int) -> pd.Series:
+    """Rolling z-score over N periods."""
+    window = int(_to_scalar(window))
+    m = series.rolling(window, min_periods=1).mean()
+    s = series.rolling(window, min_periods=1).std()
+    return (series - m) / (s + 1e-10)
+
+
+def ts_argmax(series: pd.Series, window: int) -> pd.Series:
+    window = int(_to_scalar(window))
+    return series.rolling(window, min_periods=1).apply(
+        lambda x: float(np.argmax(x)), raw=True
+    )
+
+
+def ts_argmin(series: pd.Series, window: int) -> pd.Series:
+    window = int(_to_scalar(window))
+    return series.rolling(window, min_periods=1).apply(
+        lambda x: float(np.argmin(x)), raw=True
+    )
+
+
+def ts_corr(series1: pd.Series, series2: pd.Series, window: int) -> pd.Series:
+    window = int(_to_scalar(window))
+    return series1.rolling(window, min_periods=1).corr(series2)
+
+
+def ts_cov(series1: pd.Series, series2: pd.Series, window: int) -> pd.Series:
+    window = int(_to_scalar(window))
+    return series1.rolling(window, min_periods=1).cov(series2)
+
+
+# ── 二元 / 三元算子 ──
+
+
+def sign_power(base: pd.Series, exp_val: float | pd.Series) -> pd.Series:
+    """sign(x) * |x|^exp — preserves sign through power."""
+    base = _ensure_series(base)
+    return np.sign(base) * (np.abs(base) ** exp_val)
+
+
+def power(base: pd.Series, exp_val: float | pd.Series) -> pd.Series:
+    return POW(base, exp_val)
+
+
+def clip(x: pd.Series, lower: float, upper: float) -> pd.Series:
+    x = _ensure_series(x)
+    return x.clip(lower=float(_to_scalar(lower)), upper=float(_to_scalar(upper)))
+
+
+def where(condition, true_val, false_val=0.0) -> pd.Series:
+    """Conditional selection: where(cond, t, f)."""
+    return IF(condition, true_val, false_val)
+
+
+# ── 截面算子（单票模式：Series 内排名） ──
+
+
+def rank(series: pd.Series) -> pd.Series:
+    """Percentile rank within the series (single-stock context)."""
+    series = _ensure_series(series)
+    return series.rank(pct=True)
+
+
+def zscore(series: pd.Series) -> pd.Series:
+    """Z-score within the series (single-stock context)."""
+    series = _ensure_series(series)
+    m = series.mean()
+    s = series.std()
+    return (series - m) / (s + 1e-10)
+
+
+# ── 特殊算子 ──
+
+
+def trade_when(condition, alpha, hold_value: float = 0.0) -> pd.Series:
+    """When condition is True, use alpha; otherwise hold previous value."""
+    condition = _ensure_series(condition).astype(bool)
+    alpha = _ensure_series(alpha)
+    hold_value = float(_to_scalar(hold_value))
+    result = pd.Series(np.nan, index=condition.index)
+    prev = hold_value
+    for i in condition.index:
+        if condition.loc[i]:
+            prev = alpha.loc[i]
+        result.loc[i] = prev
+    return result
+
+
+def boll_upper(
+    series: pd.Series, window: int = 20, num_std: float = 2.0
+) -> pd.Series:
+    window = int(_to_scalar(window))
+    num_std = float(_to_scalar(num_std))
+    m = series.rolling(window, min_periods=1).mean()
+    s = series.rolling(window, min_periods=1).std()
+    return m + num_std * s
+
+
+def boll_lower(
+    series: pd.Series, window: int = 20, num_std: float = 2.0
+) -> pd.Series:
+    window = int(_to_scalar(window))
+    num_std = float(_to_scalar(num_std))
+    m = series.rolling(window, min_periods=1).mean()
+    s = series.rolling(window, min_periods=1).std()
+    return m - num_std * s
+
+
+def boll_mid(series: pd.Series, window: int = 20) -> pd.Series:
+    window = int(_to_scalar(window))
+    return series.rolling(window, min_periods=1).mean()
+
+
+def adv(series: pd.Series, window: int = 20) -> pd.Series:
+    """N-day average daily volume."""
+    window = int(_to_scalar(window))
+    return series.rolling(window=window, min_periods=1).mean()
+
+
 # ── 函数注册表（供 ExpressionFactor 和 formula/ 使用） ──
 
 EXPRESSION_FUNCS = {
@@ -440,4 +632,66 @@ EXPRESSION_FUNCS = {
     "TS_MIN": ts_min,
     "ts_rank": ts_rank,
     "TS_RANK": ts_rank,
+    # 元素级
+    "sign": sign,
+    "SIGN": sign,
+    "exp": exp,
+    "EXP": exp,
+    "tanh": tanh,
+    "TANH": tanh,
+    "sigmoid": sigmoid,
+    "SIGMOID": sigmoid,
+    "scale": scale,
+    "SCALE": scale,
+    # 扩展时序
+    "ts_shift": ts_shift,
+    "TS_SHIFT": ts_shift,
+    "ts_delta": ts_delta,
+    "TS_DELTA": ts_delta,
+    "decay_linear": decay_linear,
+    "DECAY_LINEAR": decay_linear,
+    "ts_product": ts_product,
+    "TS_PRODUCT": ts_product,
+    "product": product,
+    "PRODUCT": product,
+    "ts_av_diff": ts_av_diff,
+    "TS_AV_DIFF": ts_av_diff,
+    "ts_zscore": ts_zscore,
+    "TS_ZSCORE": ts_zscore,
+    "ts_argmax": ts_argmax,
+    "TS_ARGMAX": ts_argmax,
+    "ts_argmin": ts_argmin,
+    "TS_ARGMIN": ts_argmin,
+    "ts_corr": ts_corr,
+    "TS_CORR": ts_corr,
+    "ts_cov": ts_cov,
+    "TS_COV": ts_cov,
+    # 二元 / 三元
+    "sign_power": sign_power,
+    "SIGN_POWER": sign_power,
+    "power": power,
+    "POWER": power,
+    "clip": clip,
+    "CLIP": clip,
+    "where": where,
+    "WHERE": where,
+    # 截面（单票降级）
+    "rank": rank,
+    "RANK": rank,
+    "zscore": zscore,
+    "ZSCORE": zscore,
+    # 特殊
+    "trade_when": trade_when,
+    "TRADE_WHEN": trade_when,
+    "boll_upper": boll_upper,
+    "BOLL_UPPER": boll_upper,
+    "boll_lower": boll_lower,
+    "BOLL_LOWER": boll_lower,
+    "boll_mid": boll_mid,
+    "BOLL_MID": boll_mid,
+    "adv": adv,
+    "ADV": adv,
+    # 小写别名（QuantGPT 风格）
+    "max": MAX,
+    "min": MIN,
 }
