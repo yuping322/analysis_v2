@@ -121,17 +121,27 @@ class EastMoneyDataSource(AbstractDataSource):
             return self._probe_ok
         try:
             from .utils import bypass_proxy
-            with bypass_proxy():
-                r = requests.get(
-                    "https://push2.eastmoney.com/api/qt/clist/get",
-                    params={
-                        "pn": "1", "pz": "1", "po": "0", "np": "1",
-                        "fltt": "2", "fid": "f3", "fs": "m:0+t:6",
-                        "fields": "f2",
-                    },
-                    timeout=5,
-                )
-                self._probe_ok = r.status_code == 200 and "data" in r.json()
+
+            _urls = [
+                ("https://push2ex.eastmoney.com/getStockFenShi",
+                 {"pagesize": "1", "page": "1", "code": "000001"}),
+                ("https://push2.eastmoney.com/api/qt/clist/get",
+                 {"pn": "1", "pz": "1", "fs": "m:0+t:6", "fields": "f2"}),
+            ]
+            self._probe_ok = False
+            for url, params in _urls:
+                try:
+                    with bypass_proxy():
+                        r = requests.get(
+                            url, params=params,
+                            headers={"User-Agent": "Mozilla/5.0"},
+                            timeout=5,
+                        )
+                        if r.status_code == 200 and "data" in r.json():
+                            self._probe_ok = True
+                            break
+                except Exception:
+                    continue
         except Exception:
             self._probe_ok = False
         self._probe_last_time = now

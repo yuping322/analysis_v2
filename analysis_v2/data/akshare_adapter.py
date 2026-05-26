@@ -123,20 +123,29 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         now = time.time()
         if self._probe_ok is not None and (now - self._probe_last_time) < self._probe_ttl:
             return self._probe_ok
-        # L2 探头：直接调东财 API，不经过 akshare（避免 akshare 自身兼容性问题）
+        # L2 探头：尝试多个东财 API 端点
         try:
             import requests
 
-            r = requests.get(
-                "https://push2.eastmoney.com/api/qt/clist/get",
-                params={
-                    "pn": "1", "pz": "1", "po": "0", "np": "1",
-                    "fltt": "2", "fid": "f3", "fs": "m:0+t:6",
-                    "fields": "f2",
-                },
-                timeout=10,
-            )
-            self._probe_ok = r.status_code == 200 and "data" in r.json()
+            _urls = [
+                ("https://push2ex.eastmoney.com/getStockFenShi",
+                 {"pagesize": "1", "page": "1", "code": "000001"}),
+                ("https://push2.eastmoney.com/api/qt/clist/get",
+                 {"pn": "1", "pz": "1", "fs": "m:0+t:6", "fields": "f2"}),
+            ]
+            self._probe_ok = False
+            for url, params in _urls:
+                try:
+                    r = requests.get(
+                        url, params=params,
+                        headers={"User-Agent": "Mozilla/5.0"},
+                        timeout=5,
+                    )
+                    if r.status_code == 200 and "data" in r.json():
+                        self._probe_ok = True
+                        break
+                except Exception:
+                    continue
         except Exception:
             self._probe_ok = False
         self._probe_last_time = now
