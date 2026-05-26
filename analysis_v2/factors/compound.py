@@ -112,6 +112,7 @@ _ROLLING_MAP: dict[str, str] = {
 
 _DERIVED_RE = re.compile(r"^(.+)_([a-z]+)_(\d+)$")
 _INDICATOR_RE = re.compile(r"^([a-z]+)_(\d+)$")
+_ADV_RE = re.compile(r"^adv(\d+)$", re.IGNORECASE)
 
 
 def _try_derive_from_df(name: str, df: pd.DataFrame) -> pd.Series | None:
@@ -128,6 +129,21 @@ def _try_derive_from_df(name: str, df: pd.DataFrame) -> pd.Series | None:
         return None
     try:
         r = expr_func(df[base], int(win_str))
+        return r if isinstance(r, pd.Series) else None
+    except Exception:
+        return None
+
+
+def _try_adv_pattern(name: str, df: pd.DataFrame) -> pd.Series | None:
+    """Pattern ``adv{N}`` → ADV(volume, N), e.g. adv20."""
+    m = _ADV_RE.match(name)
+    if not m:
+        return None
+    adv_func = _get_expression_func("ADV")
+    if adv_func is None or "volume" not in df.columns:
+        return None
+    try:
+        r = adv_func(df["volume"], int(m.group(1)))
         return r if isinstance(r, pd.Series) else None
     except Exception:
         return None
@@ -508,6 +524,9 @@ class CompoundExpressionFactor(ExpressionFactor):
             # Try: {indicator}_{window} (e.g. cci_160)
             if resolved is None:
                 resolved = _try_derive_indicator(ref, df)
+            # Try: adv{N} (e.g. adv20)
+            if resolved is None:
+                resolved = _try_adv_pattern(ref, df)
             if resolved is not None:
                 context[ref] = resolved
             else:

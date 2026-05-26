@@ -49,6 +49,9 @@ class BigQuantDataSource(JsCliAdapterMixin, AbstractDataSource):
 
     def __init__(self):
         self._available = self._check_cli_available()
+        self._probe_ok: bool | None = None
+        self._probe_last_time: float = 0.0
+        self._probe_ttl: float = 30.0
         self.available_sources: dict = {}
 
     def _inject_env(self, env: dict) -> None:

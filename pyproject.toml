@@ -48,6 +48,7 @@ ml = [
     "scikit-learn>=1.5",
 ]
 mining = ["deap>=1.4.4"]
+performance = ["numba>=0.58.0"]
 
 # --- Backtesting ---
 backtesting = ["vectorbt>=0.25.0"]

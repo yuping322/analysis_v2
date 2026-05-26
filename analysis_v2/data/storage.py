@@ -1144,7 +1144,11 @@ class StorageDataSource(AbstractDataSource):
         return pd.DataFrame()
 
     def is_available(self) -> bool:
-        return True
+        base = self._manager.base_dir
+        if not base.exists():
+            return False
+        parquet_files = list(base.rglob("*.parquet"))
+        return len(parquet_files) > 0
 
     def get_below_net_asset_stat(self) -> pd.DataFrame:
         return pd.DataFrame()

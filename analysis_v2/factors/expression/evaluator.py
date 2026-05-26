@@ -15,6 +15,26 @@ import numpy as np
 import pandas as pd
 
 from .functions import EXPRESSION_FUNCS
+from .panel_phase2 import (
+    panel_apply_per_column,
+    panel_bucket,
+    panel_group_neutralize,
+    panel_group_rank,
+    panel_group_zscore,
+    panel_normalize,
+    panel_pasteurize,
+    panel_trade_when,
+    panel_ts_regression,
+)
+from .phase2_ops import (
+    days_from_last_change,
+    humpdecay,
+    last_diff_value,
+    ts_backfill,
+    ts_ir,
+    ts_kurtosis,
+    ts_skewness,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -159,9 +179,12 @@ def build_context(
         vwap = df["amount"] / df["volume"].replace(0, np.nan)
     else:
         vwap = df["close"]
-    cap = df["market_cap"] if "market_cap" in df.columns else (
-        df["close"] * df["total_shares"] if "total_shares" in df.columns else df["close"]
-    )
+    if "market_cap" in df.columns:
+        cap = df["market_cap"]
+    elif "total_shares" in df.columns:
+        cap = df["close"] * df["total_shares"]
+    else:
+        cap = df["close"] * 1.0
     idx = df.index
     if hasattr(idx, "day"):
         day_vals = idx.day
@@ -179,8 +202,11 @@ def build_context(
             "cap": cap,
             "CAP": cap,
             "day": pd.Series(day_vals, index=df.index, dtype=float),
+            "DAY": pd.Series(day_vals, index=df.index, dtype=float),
             "weekday": pd.Series(weekday_vals, index=df.index, dtype=float),
+            "WEEKDAY": pd.Series(weekday_vals, index=df.index, dtype=float),
             "month": pd.Series(month_vals, index=df.index, dtype=float),
+            "MONTH": pd.Series(month_vals, index=df.index, dtype=float),
         }
     )
 
@@ -424,7 +450,32 @@ def evaluate_panel_expression(
             weights = np.arange(1, n + 1, dtype=float)
             return float(np.dot(arr, weights) / weights.sum())
 
-        return x.rolling(w, min_periods=_panel_roll_min(w)).apply(_decay, raw=True)
+        return x.rolling(w, min_periods=1).apply(_decay, raw=True)
+
+    def _panel_ts_corr(x: pd.DataFrame, y: pd.DataFrame, w: int) -> pd.DataFrame:
+        y = y.reindex(index=x.index, columns=x.columns)
+        out = pd.DataFrame(index=x.index, columns=x.columns, dtype=float)
+        for col in x.columns:
+            if col in y.columns:
+                out[col] = x[col].rolling(w, min_periods=1).corr(y[col])
+        return out
+
+    def _panel_ts_cov(x: pd.DataFrame, y: pd.DataFrame, w: int) -> pd.DataFrame:
+        y = y.reindex(index=x.index, columns=x.columns)
+        out = pd.DataFrame(index=x.index, columns=x.columns, dtype=float)
+        for col in x.columns:
+            if col in y.columns:
+                out[col] = x[col].rolling(w, min_periods=1).cov(y[col])
+        return out
+
+    def _panel_where(
+        cond: pd.DataFrame, true_val: pd.DataFrame, false_val: pd.DataFrame | float = 0.0
+    ) -> pd.DataFrame:
+        if isinstance(false_val, (int, float)):
+            false_val = pd.DataFrame(false_val, index=cond.index, columns=cond.columns)
+        true_val = true_val.reindex(index=cond.index, columns=cond.columns)
+        false_val = false_val.reindex(index=cond.index, columns=cond.columns)
+        return true_val.where(cond.astype(bool), false_val)
 
     safe_dict.update(
         {
@@ -465,8 +516,54 @@ def evaluate_panel_expression(
                 - n * x.rolling(w, min_periods=1).std()
             ),
             "boll_mid": lambda x, w: x.rolling(w, min_periods=1).mean(),
+            "ts_product": lambda x, w: x.rolling(w, min_periods=1).apply(
+                np.prod, raw=True
+            ),
+            "ts_av_diff": lambda x, w: x - x.rolling(w, min_periods=1).mean(),
+            "adv": lambda x, w: x.rolling(w, min_periods=1).mean(),
+            "where": _panel_where,
+            "ts_corr": _panel_ts_corr,
+            "ts_cov": _panel_ts_cov,
+            "trade_when": panel_trade_when,
+            "ts_skewness": lambda x, w: x.rolling(
+                w, min_periods=max(2, w // 2)
+            ).skew(),
+            "ts_kurtosis": lambda x, w: x.rolling(
+                w, min_periods=max(4, w // 2)
+            ).kurt(),
+            "ts_ir": lambda x, w: panel_apply_per_column(ts_ir, x, w),
+            "ts_backfill": lambda x, w: panel_apply_per_column(ts_backfill, x, w),
+            "ts_regression": panel_ts_regression,
+            "normalize": panel_normalize,
+            "pasteurize": panel_pasteurize,
+            "bucket": panel_bucket,
+            "days_from_last_change": lambda x: panel_apply_per_column(
+                days_from_last_change, x
+            ),
+            "last_diff_value": lambda x, w: panel_apply_per_column(
+                last_diff_value, x, w
+            ),
+            "humpdecay": lambda x, h=0.01: panel_apply_per_column(humpdecay, x, h),
+            "quantile": lambda x, q, w: x.rolling(int(w), min_periods=1).quantile(
+                float(q)
+            ),
+            "group_rank": panel_group_rank,
+            "group_zscore": panel_group_zscore,
+            "group_neutralize": panel_group_neutralize,
+            "indneutralize": panel_group_neutralize,
         }
     )
+
+    def _panel_group_mean(x: pd.DataFrame, g: pd.DataFrame) -> pd.DataFrame:
+        g = g.reindex(index=x.index, columns=x.columns)
+        out = pd.DataFrame(index=x.index, columns=x.columns, dtype=float)
+        for date in x.index:
+            row = x.loc[date]
+            grp = g.loc[date]
+            out.loc[date] = row.groupby(grp).transform("mean")
+        return out
+
+    safe_dict["group_mean"] = _panel_group_mean
 
     try:
         result = eval(expression, {"__builtins__": {}}, safe_dict)

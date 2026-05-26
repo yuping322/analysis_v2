@@ -204,7 +204,10 @@ class SessionDataSource:
         self._lookback_start = lookback_start
 
         self._empty_tables: set[str] = set()
-        self._batch_lock = threading.RLock()
+        self._daily_lock = threading.RLock()
+        self._valuation_lock = threading.RLock()
+        self._index_lock = threading.RLock()
+        self._batch_lock = self._daily_lock
         self._daily_partition_scan_failed = False
         self._warned_no_symbol: set[str] = set()
         self._daily_exhausted: dict[
@@ -944,7 +947,7 @@ class SessionDataSource:
             pd.Timestamp(ref_date) - pd.DateOffset(months=lookback_months)
         ).strftime("%Y-%m-%d")
 
-        with self._batch_lock:
+        with self._daily_lock:
             cached = self._find_daily_in_cache(sym_str, "qfq")
             if cached is not None and not cached.empty:
                 if end_date is not None:
@@ -1068,7 +1071,7 @@ class SessionDataSource:
         if not need_reload:
             return
 
-        with self._batch_lock:
+        with self._daily_lock:
             still_need = []
             for sym_str in need_reload:
                 cached = self._find_daily_in_cache(sym_str, adj_key)
@@ -1100,7 +1103,7 @@ class SessionDataSource:
         if sym_str in self._valuation:
             return
 
-        with self._batch_lock:
+        with self._valuation_lock:
             if sym_str in self._valuation:
                 return
 
@@ -1148,7 +1151,7 @@ class SessionDataSource:
         if sym_str in self._index_daily:
             return
 
-        with self._batch_lock:
+        with self._index_lock:
             if sym_str in self._index_daily:
                 return
 

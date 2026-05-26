@@ -65,6 +65,8 @@ FUNCTIONS = {
     # 截面
     "RANK",
     "ZSCORE",
+    "GROUP_RANK",
+    "GROUP_ZSCORE",
     # 元素
     "SIGN",
     "EXP",
@@ -82,6 +84,28 @@ FUNCTIONS = {
     "BOLL_MID",
     # 特殊变量
     "ADV",
+    # Phase 2+
+    "TS_SKEWNESS",
+    "TS_KURTOSIS",
+    "TS_IR",
+    "TS_BACKFILL",
+    "TS_REGRESSION",
+    "NORMALIZE",
+    "QUANTILE",
+    "PASTEURIZE",
+    "BUCKET",
+    "DAYS_FROM_LAST_CHANGE",
+    "LAST_DIFF_VALUE",
+    "HUMPDECAY",
+    "VECTOR_NEUT",
+    "GROUP_NEUTRALIZE",
+    "GROUP_MEAN",
+    "INDNEUTRALIZE",
+    "VEC_AVG",
+    "VEC_SUM",
+    "VEC_MIN",
+    "VEC_MAX",
+    "GROUP_VECTOR_NEUT",
 }
 
 TOKEN_SPEC = [

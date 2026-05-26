@@ -394,7 +394,7 @@ def sign(series: pd.Series) -> pd.Series:
 
 def exp(series: pd.Series) -> pd.Series:
     series = _ensure_series(series)
-    return np.exp(series.clip(upper=500))
+    return np.exp(series.clip(-500, 500))
 
 
 def tanh(series: pd.Series) -> pd.Series:
@@ -422,14 +422,24 @@ def ts_shift(series: pd.Series, window: int) -> pd.Series:
 
 
 def ts_delta(series: pd.Series, window: int) -> pd.Series:
-    window = int(_to_scalar(window))
-    series = _ensure_series(series)
-    return series - series.shift(window)
+    return DIFF(series, window)
 
 
 def decay_linear(series: pd.Series, window: int) -> pd.Series:
     """Linear decay weighted average: weights = [1, 2, ..., N]."""
     window = int(_to_scalar(window))
+    series = _ensure_series(series)
+
+    try:
+        from . import _numba_kernels as _nk
+
+        if _nk.HAS_NUMBA:
+            return pd.Series(
+                _nk.decay_linear_roll(series.to_numpy(dtype=float), window),
+                index=series.index,
+            )
+    except Exception:
+        pass
 
     def _decay(x: np.ndarray) -> float:
         n = len(x)
@@ -507,25 +517,56 @@ def clip(x: pd.Series, lower: float, upper: float) -> pd.Series:
 
 
 def where(condition, true_val, false_val=0.0) -> pd.Series:
-    """Conditional selection: where(cond, t, f)."""
-    return IF(condition, true_val, false_val)
+    """Conditional selection: where(cond, t, f). Uses Series.where semantics."""
+    condition = _ensure_series(condition)
+    if isinstance(true_val, (int, float)):
+        true_val = pd.Series(true_val, index=condition.index)
+    else:
+        true_val = _ensure_series(true_val)
+    if isinstance(false_val, (int, float)):
+        false_val = pd.Series(false_val, index=condition.index)
+    else:
+        false_val = _ensure_series(false_val)
+    return true_val.where(condition.astype(bool), false_val)
 
 
 # ── 截面算子（单票模式：Series 内排名） ──
 
 
 def rank(series: pd.Series) -> pd.Series:
-    """Percentile rank within the series (single-stock context)."""
+    """Percentile rank within the series (single-stock / time-series context).
+
+    For cross-sectional rank across symbols, use
+    ``evaluate_panel_expression('rank(close)', panel, raw_columns=...)``.
+    """
     series = _ensure_series(series)
     return series.rank(pct=True)
 
 
 def zscore(series: pd.Series) -> pd.Series:
-    """Z-score within the series (single-stock context)."""
+    """Z-score within the series (single-stock / time-series context).
+
+    For cross-sectional z-score across symbols, use
+    ``evaluate_panel_expression('zscore(close)', panel, raw_columns=...)``.
+    """
     series = _ensure_series(series)
     m = series.mean()
     s = series.std()
     return (series - m) / (s + 1e-10)
+
+
+def group_rank(series: pd.Series, group: Any = None) -> pd.Series:
+    """无 group 时等同 rank；有 group 标签时组内 pct rank。"""
+    from .phase2_ops import group_rank_cs
+
+    return group_rank_cs(series, group)
+
+
+def group_zscore(series: pd.Series, group: Any = None) -> pd.Series:
+    """无 group 时等同 zscore；有 group 标签时组内 zscore。"""
+    from .phase2_ops import group_zscore_cs
+
+    return group_zscore_cs(series, group)
 
 
 # ── 特殊算子 ──
@@ -680,6 +721,10 @@ EXPRESSION_FUNCS = {
     "RANK": rank,
     "zscore": zscore,
     "ZSCORE": zscore,
+    "group_rank": group_rank,
+    "GROUP_RANK": group_rank,
+    "group_zscore": group_zscore,
+    "GROUP_ZSCORE": group_zscore,
     # 特殊
     "trade_when": trade_when,
     "TRADE_WHEN": trade_when,
@@ -695,3 +740,8 @@ EXPRESSION_FUNCS = {
     "max": MAX,
     "min": MIN,
 }
+
+# Phase 2+ 算子（延迟合并避免循环 import）
+from .phase2_ops import PHASE2_FUNCS  # noqa: E402
+
+EXPRESSION_FUNCS.update(PHASE2_FUNCS)

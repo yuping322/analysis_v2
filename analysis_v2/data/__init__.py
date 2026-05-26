@@ -261,6 +261,7 @@ def _ensure_initialized() -> None:
 
 # 暴露的便捷 API 方法（懒加载绑定到当前数据源）
 _API_METHODS = [
+    "is_available",
     "get_stock_daily",
     "get_stock_minute",
     "get_call_auction",

@@ -83,4 +83,7 @@ def validate_formula(
 
 
 def get_available_functions() -> set[str]:
-    return FUNCTIONS
+    from .functions import EXPRESSION_FUNCS
+
+    upper_from_registry = {k for k in EXPRESSION_FUNCS if k.isupper() and k.isascii()}
+    return FUNCTIONS | upper_from_registry

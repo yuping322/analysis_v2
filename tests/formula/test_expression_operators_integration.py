@@ -24,6 +24,8 @@ from analysis_v2.factors.expression.compiler import validate_formula
 
 # ── 设计文档 4.x 节新增算子（MyLanguage 大写名） ──
 
+GROUP_OPERATOR_NAMES_UPPER = ["GROUP_RANK", "GROUP_ZSCORE"]
+
 NEW_OPERATOR_NAMES_UPPER = [
     # 元素
     "SIGN",
@@ -87,6 +89,15 @@ NEW_OPERATOR_FORMULAS: list[tuple[str, str]] = [
     ("TRADE_WHEN(CLOSE > OPEN, CLOSE, 0)", "trade_when"),
 ]
 
+PANEL_EXTRA_EXPRESSIONS = [
+    "ts_product(close, 3)",
+    "ts_av_diff(close, 5)",
+    "adv(volume, 5)",
+    "where(close > open, close, open)",
+    "ts_corr(close, volume, 10)",
+    "ts_cov(close, volume, 10)",
+]
+
 PANEL_SAFE_EXPRESSIONS = [
     "rank(close)",
     "zscore(close)",
@@ -102,6 +113,7 @@ PANEL_SAFE_EXPRESSIONS = [
     "boll_upper(close, 5)",
     "boll_lower(close, 5)",
     "boll_mid(close, 5)",
+    *PANEL_EXTRA_EXPRESSIONS,
 ]
 
 
@@ -267,13 +279,13 @@ class TestBinaryAndConditionalOperators:
             out, pd.Series([10.0, 50.0, 90.0]), check_names=False
         )
 
-    def test_where_matches_if(self, single_stock_ohlcv: pd.DataFrame) -> None:
-        from analysis_v2.factors.expression.functions import IF, where
+    def test_where_boolean_branch(self, single_stock_ohlcv: pd.DataFrame) -> None:
+        from analysis_v2.factors.expression.functions import where
 
         cond = single_stock_ohlcv["close"] > single_stock_ohlcv["open"]
         w = where(cond, single_stock_ohlcv["close"], single_stock_ohlcv["open"])
-        i = IF(cond, single_stock_ohlcv["close"], single_stock_ohlcv["open"])
-        pd.testing.assert_series_equal(w, i)
+        assert (w[cond] == single_stock_ohlcv["close"][cond]).all()
+        assert (w[~cond] == single_stock_ohlcv["open"][~cond]).all()
 
     def test_power_matches_pow(self) -> None:
         from analysis_v2.factors.expression.functions import POW, power
@@ -476,9 +488,14 @@ class TestPanelOperators:
 
     @staticmethod
     def _eval_panel(expr: str, panel: pd.DataFrame) -> pd.Series:
-        return evaluate_panel_expression(
-            expr, panel, raw_columns={"close": panel}
-        )
+        raw = {
+            "close": panel,
+            "open": panel * 0.99,
+            "high": panel * 1.01,
+            "low": panel * 0.98,
+            "volume": panel * 1000.0,
+        }
+        return evaluate_panel_expression(expr, panel, raw_columns=raw)
 
     @pytest.mark.parametrize("expr", PANEL_SAFE_EXPRESSIONS)
     def test_panel_exprs_not_all_nan(
@@ -510,28 +527,207 @@ class TestPanelOperators:
         result = self._eval_panel("decay_linear(close, 3)", close_panel)
         assert not result.isna().all()
 
+    def test_panel_rank_sanitizes_inf(self) -> None:
+        dates = pd.date_range("2026-01-01", periods=5, freq="D")
+        panel = pd.DataFrame(
+            [[1.0, 2.0], [np.inf, 3.0], [4.0, 5.0], [6.0, 7.0], [8.0, 9.0]],
+            index=dates,
+            columns=["A", "B"],
+        )
+        result = self._eval_panel("rank(close)", panel)
+        assert not result.isna().all()
+        assert np.isfinite(result.dropna()).all()
+
 
 class TestPanelExcludedOperators:
     """不应在 Panel 白名单工作的算子。"""
 
-    def test_trade_when_not_in_panel_safe_dict(
-        self, close_panel: pd.DataFrame
-    ) -> None:
-        # is_safe 可能为 True，但 safe_dict 无 trade_when → 全 NaN
+    def test_trade_when_in_panel(self, close_panel: pd.DataFrame) -> None:
+        raw = {
+            "close": close_panel,
+            "open": close_panel * 0.99,
+        }
         result = evaluate_panel_expression(
-            "trade_when(close > 50, close, 0)",
+            "trade_when(close > open, close, 0)",
             close_panel,
-            raw_columns={"close": close_panel},
+            raw_columns=raw,
         )
-        assert result.isna().all()
+        assert not result.isna().all()
 
-    def test_ts_corr_not_in_panel(self, close_panel: pd.DataFrame) -> None:
+    def test_ts_corr_in_panel(self, close_panel: pd.DataFrame) -> None:
+        raw = {
+            "close": close_panel,
+            "volume": close_panel * 1000.0,
+        }
         result = evaluate_panel_expression(
-            "ts_corr(close, close, 5)",
+            "ts_corr(close, volume, 5)",
             close_panel,
-            raw_columns={"close": close_panel},
+            raw_columns=raw,
         )
-        assert result.isna().all()
+        assert not result.isna().all()
+
+
+class TestSprint1Alignments:
+    """Sprint 1 文档对齐项。"""
+
+    @pytest.mark.parametrize("name", GROUP_OPERATOR_NAMES_UPPER)
+    def test_group_ops_registered(self, name: str) -> None:
+        assert name in EXPRESSION_FUNCS
+
+    def test_group_rank_equals_rank(self) -> None:
+        from analysis_v2.factors.expression.functions import group_rank, rank
+
+        s = pd.Series([3.0, 1.0, 4.0, 2.0, 5.0])
+        pd.testing.assert_series_equal(group_rank(s), rank(s))
+
+    def test_group_zscore_equals_zscore(self) -> None:
+        from analysis_v2.factors.expression.functions import group_zscore, zscore
+
+        s = pd.Series([1.0, 2.0, 3.0, 4.0, 5.0])
+        pd.testing.assert_series_equal(group_zscore(s), zscore(s))
+
+    def test_ts_delta_equals_diff(self) -> None:
+        from analysis_v2.factors.expression.functions import DIFF, ts_delta
+
+        s = pd.Series([10.0, 20.0, 30.0, 40.0, 50.0])
+        pd.testing.assert_series_equal(ts_delta(s, 2), DIFF(s, 2))
+
+    def test_exp_bilateral_clip(self) -> None:
+        from analysis_v2.factors.expression.functions import exp
+
+        out = exp(pd.Series([-600.0, 600.0]))
+        assert np.isfinite(out).all()
+
+    def test_cap_fallback_close_only(self) -> None:
+        dates = pd.date_range("2026-01-01", periods=5, freq="D")
+        df = pd.DataFrame(
+            {
+                "open": [1.0] * 5,
+                "high": [1.0] * 5,
+                "low": [1.0] * 5,
+                "close": [10.0, 20.0, 30.0, 40.0, 50.0],
+                "volume": [100.0] * 5,
+            },
+            index=dates,
+        )
+        ctx = build_context(df)
+        pd.testing.assert_series_equal(ctx["cap"], df["close"], check_names=False)
+
+    def test_cap_prefers_market_cap(self, single_stock_ohlcv_extended: pd.DataFrame) -> None:
+        ctx = build_context(single_stock_ohlcv_extended)
+        pd.testing.assert_series_equal(
+            ctx["cap"],
+            single_stock_ohlcv_extended["market_cap"],
+            check_names=False,
+        )
+
+    def test_cap_close_times_shares(self) -> None:
+        dates = pd.date_range("2026-01-01", periods=5, freq="D")
+        df = pd.DataFrame(
+            {
+                "open": [1.0] * 5,
+                "high": [1.0] * 5,
+                "low": [1.0] * 5,
+                "close": [10.0, 20.0, 30.0, 40.0, 50.0],
+                "volume": [100.0] * 5,
+                "total_shares": [1e6] * 5,
+            },
+            index=dates,
+        )
+        ctx = build_context(df)
+        pd.testing.assert_series_equal(
+            ctx["cap"], df["close"] * df["total_shares"], check_names=False
+        )
+
+    def test_calendar_uppercase_aliases(self, single_stock_ohlcv: pd.DataFrame) -> None:
+        ctx = build_context(single_stock_ohlcv)
+        pd.testing.assert_series_equal(ctx["day"], ctx["DAY"], check_names=False)
+        pd.testing.assert_series_equal(ctx["weekday"], ctx["WEEKDAY"], check_names=False)
+        pd.testing.assert_series_equal(ctx["month"], ctx["MONTH"], check_names=False)
+
+    def test_group_rank_formula(self, single_stock_ohlcv: pd.DataFrame) -> None:
+        r1 = compute_formula("RANK(CLOSE)", single_stock_ohlcv)
+        r2 = compute_formula("GROUP_RANK(CLOSE)", single_stock_ohlcv)
+        pd.testing.assert_series_equal(r1, r2)
+
+
+class TestFactorRegistryExpression:
+    """FactorRegistry.register_expression 全链路。"""
+
+    def test_register_and_compute_decay_linear(
+        self, single_stock_ohlcv: pd.DataFrame, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from analysis_v2.data.abstract_data_source import DataSourceContext
+        from analysis_v2.factors.base import FactorRegistry
+
+        name = "_pytest_decay_linear_tmp"
+        FactorRegistry.unregister(name)
+
+        class _FakeDS:
+            def get_stock_daily(self, symbol, end_date=None, count=252, **kwargs):
+                del symbol, end_date, count, kwargs
+                return single_stock_ohlcv.copy()
+
+        fake = _FakeDS()
+        monkeypatch.setattr(
+            DataSourceContext,
+            "get_data_source",
+            classmethod(lambda cls: fake),
+        )
+
+        FactorRegistry.register_expression(
+            name=name,
+            expression="decay_linear(close, 5)",
+            description="pytest",
+        )
+        factor = FactorRegistry.get(name)
+        result = factor.compute("000001.SZ")
+        FactorRegistry.unregister(name)
+
+        assert isinstance(result, pd.Series)
+        assert len(result) == len(single_stock_ohlcv)
+        assert not result.iloc[-1:].isna().all()
+
+
+class TestCompoundAdvPattern:
+    """adv20 → adv(volume, 20) 模式解析。"""
+
+    def test_try_adv_pattern(self, single_stock_ohlcv: pd.DataFrame) -> None:
+        from analysis_v2.factors.compound import _try_adv_pattern
+        from analysis_v2.factors.expression.functions import adv
+
+        resolved = _try_adv_pattern("adv20", single_stock_ohlcv)
+        expected = adv(single_stock_ohlcv["volume"], 20)
+        assert resolved is not None
+        pd.testing.assert_series_equal(resolved, expected, check_names=False)
+
+
+class TestCompilerAvailableFunctions:
+    def test_includes_new_group_ops(self) -> None:
+        from analysis_v2.factors.expression.compiler import get_available_functions
+
+        funcs = get_available_functions()
+        assert "GROUP_RANK" in funcs
+        assert "DECAY_LINEAR" in funcs
+
+
+class TestPanelExtendedOperators:
+    @staticmethod
+    def _raw(close_panel: pd.DataFrame) -> dict[str, pd.DataFrame]:
+        return {
+            "close": close_panel,
+            "open": close_panel * 0.99,
+            "volume": close_panel * 1000.0,
+        }
+
+    @pytest.mark.parametrize("expr", PANEL_EXTRA_EXPRESSIONS)
+    def test_panel_extra_exprs(
+        self, close_panel: pd.DataFrame, expr: str
+    ) -> None:
+        raw = self._raw(close_panel)
+        result = evaluate_panel_expression(expr, close_panel, raw_columns=raw)
+        assert isinstance(result, pd.Series)
+        assert not result.isna().all(), f"{expr} all NaN"
 
 
 class TestBackwardCompatibility:

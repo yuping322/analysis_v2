@@ -119,12 +119,13 @@ class FactorBase(ABC):
             start_date: 起始日期（可选）。传入后返回 [start_date, end_date] 区间的因子值
             end_date: 结束日期
             serial: True 时顺序执行（避免嵌套线程池 GIL 竞争）
-            **kwargs: 其他参数（如 count）
+            **kwargs: 其他参数（如 count, _skip_precheck）
 
         Returns:
             因子值矩阵 (index=Date, columns=Symbols)
             如果因子返回 DataFrame（如 macd, kdj, boll, adx），会展开为多列
         """
+        _skip_precheck = kwargs.pop("_skip_precheck", False)
         # 兼容旧调用方式（start_date 仍在 kwargs 中）
         start_date = start_date or kwargs.pop("start_date", None)
         if start_date and "count" not in kwargs:
@@ -149,7 +150,7 @@ class FactorBase(ABC):
                     errors.append({"symbol": sym, "error": str(e)})
                 return sym, pd.Series(dtype=float), e
 
-        if not serial and len(symbols) > 8:
+        if not _skip_precheck and not serial and len(symbols) > 8:
             ds = self.data_source
             if ds is not None:
                 from ..data.session_cache import SessionDataSource
@@ -176,12 +177,27 @@ class FactorBase(ABC):
         if min_count > 0:
             sufficient = []
             _ds = self.data_source
-            for sym in symbols:
-                df = _ds.get_stock_daily(sym, end_date=end_date)
-                if df is not None and not df.empty and len(df) >= min_count:
-                    sufficient.append(sym)
-                else:
-                    computed[sym] = pd.Series(dtype=float)
+            if isinstance(_ds, SessionDataSource) and end_date is not None:
+                _effective_end = pd.Timestamp(end_date)
+                for sym in symbols:
+                    _cached = _ds._find_daily_in_cache(str(sym).lower(), "qfq")
+                    if _cached is None:
+                        sufficient.append(sym)
+                    elif _cached.empty:
+                        computed[sym] = pd.Series(dtype=float)
+                    else:
+                        _df = _cached[_cached.index <= _effective_end]
+                        if len(_df) >= min_count:
+                            sufficient.append(sym)
+                        else:
+                            computed[sym] = pd.Series(dtype=float)
+            else:
+                for sym in symbols:
+                    df = _ds.get_stock_daily(sym, end_date=end_date)
+                    if df is not None and not df.empty and len(df) >= min_count:
+                        sufficient.append(sym)
+                    else:
+                        computed[sym] = pd.Series(dtype=float)
             if len(sufficient) < len(symbols):
                 logger.info(
                     "      %s: pre-filter %d→%d symbols (need ≥%d rows)",
@@ -219,7 +235,7 @@ class FactorBase(ABC):
             from concurrent.futures import FIRST_COMPLETED
             from concurrent.futures import wait as fut_wait
 
-            _symbol_timeout = 60
+            _symbol_timeout = max(120, len(symbols) // 50)
 
             ex = ThreadPoolExecutor(max_workers=workers)
             try:
@@ -417,6 +433,21 @@ class ExpressionFactor(FactorBase):
     2. 技术指标: SMA, EMA, RSI, MACD, ATR, BBANDS, OBV, CCI, ADX 等
     3. 麦语言函数: REF, HHV, LLV, SUM, COUNT, CROSS, EVERY, EXIST, UP, DOWN, IF, BARSLAST 等
     4. 数学函数: np.log, np.abs, np.sqrt, np.power, np.maximum, np.minimum
+    5. QuantGPT 风格算子 (单票 Series 级):
+       - 元素: sign, exp, tanh, sigmoid, scale
+       - 时序: ts_shift, ts_delta, decay_linear, ts_product, ts_av_diff,
+         ts_zscore, ts_argmax, ts_argmin, ts_corr, ts_cov
+       - 截面(降级): rank, zscore, group_rank, group_zscore
+       - 特殊: trade_when, boll_upper/lower/mid, adv
+       - Phase2: ts_skewness, ts_kurtosis, ts_ir, ts_backfill, ts_regression,
+         normalize, quantile, pasteurize, bucket, days_from_last_change,
+         vector_neut, group_neutralize, vec_avg/sum/min/max
+       - 变量: vwap, returns, cap, day, weekday, month
+
+    注意:
+    - rank/zscore/group_rank/group_zscore 在单票模式为该股历史序列内变换，非全市场截面
+    - 全市场截面请用 evaluate_panel_expression("rank(close)", panel, raw_columns=...)
+    - trade_when 仅支持单票，不支持 Panel 批量表达式
 
     使用示例:
         # 注册表达式因子
@@ -947,6 +978,7 @@ class FactorRegistry:
         """
         批量计算指定因子
         """
+        kwargs.pop("_skip_precheck", None)
         factor = cls.get(name)
         return factor.compute_batch(
             symbols,
@@ -1280,6 +1312,23 @@ class FactorRegistry:
                     )
                 )
 
+        # ── Batch-level precheck: call _precheck_batch_reload once for all factors ──
+        if (
+            isinstance(_main_ds, SessionDataSource)
+            and end_date is not None
+            and len(symbols) > 8
+        ):
+            try:
+                _cnt = kwargs.get("count")
+                if _cnt is None and start_date:
+                    _start = pd.Timestamp(start_date)
+                    _end = pd.Timestamp(end_date) if end_date else pd.Timestamp.now()
+                    _cnt = max(int((_end - _start).days * 0.7), 252) + max_min_history
+                if _cnt is not None:
+                    _main_ds._precheck_batch_reload(symbols, end_date, _cnt)
+            except Exception:
+                pass
+
         n = len(names)
         # P3: when using factor-level thread pool, force serial per-factor
         # to avoid nested ThreadPoolExecutor contention
@@ -1290,6 +1339,7 @@ class FactorRegistry:
                 DataSourceContext.set_data_source(_main_ds)
                 kwargs_ = dict(kwargs)
                 kwargs_["serial"] = serial
+                kwargs_["_skip_precheck"] = True
                 # 显式传入 _ctx，仅对声明了 _ctx 参数的因子传递（并行安全）
                 if _local_batch_ctx is not None:
                     factor = cls.get(name)

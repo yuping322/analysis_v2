@@ -92,11 +92,50 @@ class EastMoneyDataSource(AbstractDataSource):
     _szse_unavailable = False
 
     def __init__(self):
-        self._available = True
+        self._available = self._check_import()
         self._daily_cache: dict[str, pd.DataFrame] = {}
         self._circuit_open_until: float = 0.0
         self._consecutive_failures: int = 0
+        self._probe_ok: bool | None = None
+        self._probe_last_time: float = 0.0
+        self._probe_ttl: float = 30.0
         socket.setdefaulttimeout(_NETWORK_TIMEOUT)
+
+    @staticmethod
+    def _check_import() -> bool:
+        try:
+            import akshare  # noqa: F401
+            return True
+        except ImportError:
+            return False
+
+    def is_available(self) -> bool:
+        if not self._available:
+            return False
+        if self._consecutive_failures >= _CIRCUIT_THRESHOLD:
+            remaining = self._circuit_open_until - time.time()
+            if remaining > 0:
+                return False
+        now = time.time()
+        if self._probe_ok is not None and (now - self._probe_last_time) < self._probe_ttl:
+            return self._probe_ok
+        try:
+            from .utils import bypass_proxy
+            with bypass_proxy():
+                r = requests.get(
+                    "https://push2.eastmoney.com/api/qt/clist/get",
+                    params={
+                        "pn": "1", "pz": "1", "po": "0", "np": "1",
+                        "fltt": "2", "fid": "f3", "fs": "m:0+t:6",
+                        "fields": "f2",
+                    },
+                    timeout=5,
+                )
+                self._probe_ok = r.status_code == 200 and "data" in r.json()
+        except Exception:
+            self._probe_ok = False
+        self._probe_last_time = now
+        return self._probe_ok
 
     def _safe_ak_call(fn, *args, **kwargs):
         with _network_timeout():

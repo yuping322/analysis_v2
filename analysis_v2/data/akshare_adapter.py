@@ -125,7 +125,33 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
     def __init__(self):
         """初始化适配器"""
-        self._available = True
+        self._available = self._check_import()
+        self._probe_ok: bool | None = None
+        self._probe_last_time: float = 0.0
+        self._probe_ttl: float = 30.0
+
+    @staticmethod
+    def _check_import() -> bool:
+        try:
+            import akshare  # noqa: F401
+            return True
+        except ImportError:
+            return False
+
+    def is_available(self) -> bool:
+        if not self._available:
+            return False
+        now = time.time()
+        if self._probe_ok is not None and (now - self._probe_last_time) < self._probe_ttl:
+            return self._probe_ok
+        try:
+            import akshare as ak
+            df = ak.stock_zh_a_spot()
+            self._probe_ok = df is not None and not df.empty
+        except Exception:
+            self._probe_ok = False
+        self._probe_last_time = now
+        return self._probe_ok
 
     def _require_available(self):
         """检查数据源是否可用，不可用则抛出异常"""

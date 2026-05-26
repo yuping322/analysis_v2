@@ -305,6 +305,9 @@ ml = [
 oss = [
     { name = "oss2" },
 ]
+performance = [
+    { name = "numba" },
+]
 prod = [
     { name = "ta" },
 ]
@@ -340,6 +343,7 @@ requires-dist = [
     { name = "lightgbm", marker = "extra == 'ml'", specifier = ">=4.0" },
     { name = "matplotlib", marker = "extra == 'viz'", specifier = ">=3.6.0" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.0.0" },
+    { name = "numba", marker = "extra == 'performance'", specifier = ">=0.58.0" },
     { name = "numpy", specifier = ">=1.23.0" },
     { name = "oss2", marker = "extra == 'oss'", specifier = ">=2.19.1" },
     { name = "pandas", specifier = ">=2.0.0" },
@@ -364,7 +368,7 @@ requires-dist = [
     { name = "vectorbt", marker = "extra == 'backtesting'", specifier = ">=0.25.0" },
     { name = "xgboost", marker = "extra == 'ml'", specifier = ">=2.0" },
 ]
-provides-extras = ["akshare", "tushare", "efinance", "oss", "talib", "prod", "pyqlib", "ml", "mining", "backtesting", "viz", "dev", "all"]
+provides-extras = ["akshare", "tushare", "efinance", "oss", "talib", "prod", "pyqlib", "ml", "mining", "performance", "backtesting", "viz", "dev", "all"]
 
 [package.metadata.requires-dev]
 dev = [

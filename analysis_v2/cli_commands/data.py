@@ -680,6 +680,27 @@ def _cmd_inventory(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_availability_impl(**kwargs) -> int:
+    """Run availability check from kwargs."""
+    from analysis_v2.evaluation.data_quality.source_check import check_availability, to_table
+
+    result = check_availability()
+    print(to_table(result))
+    return 0 if all(r["available"] for r in result.values()) else 1
+
+
+def _cmd_availability(args: argparse.Namespace) -> int:
+    """Check all data source availability."""
+    from analysis_v2.evaluation.data_quality.source_check import check_availability, to_table
+
+    result = check_availability()
+    if getattr(args, "json", False):
+        print(json.dumps(result, indent=2, ensure_ascii=False, default=str))
+    else:
+        print(to_table(result))
+    return 0 if all(r["available"] for r in result.values()) else 1
+
+
 def _cmd_sync_internal(args: argparse.Namespace) -> int:
     """同步数据（shared impl for sync and background paths）"""
     try:
@@ -1412,6 +1433,12 @@ def register(subparsers: argparse._SubParsersAction) -> None:
 
         sections = [
             (
+                "availability",
+                "Data source availability check",
+                _run_availability_impl,
+                {},
+            ),
+            (
                 "quality",
                 "Five-dimension quality scorecard",
                 _run_quality_impl,
@@ -1648,6 +1675,13 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         help="写入文件 (默认 stdout)",
     )
     p_inventory.set_defaults(handler=_cmd_inventory)
+
+    # ── availability ──────────────────────────────────────────────
+    p_avail = pq_sub.add_parser(
+        "availability", help="检查所有数据源可用性（is_available）"
+    )
+    p_avail.add_argument("--json", action="store_true", help="输出 JSON 格式")
+    p_avail.set_defaults(handler=_cmd_availability)
 
     # ── backfill ─────────────────────────────────────────────────
     pb = sub.add_parser("backfill", help="回填因子 parquet 的缺失列")

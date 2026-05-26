@@ -13,6 +13,19 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from analysis_v2.factors.expression.evaluator import evaluate_panel_expression
+from analysis_v2.factors.expression.phase2_ops import (
+    days_from_last_change,
+    humpdecay,
+    last_diff_value,
+    normalize,
+    pasteurize,
+    ts_backfill,
+    ts_ir,
+    ts_kurtosis,
+    ts_regression,
+    ts_skewness,
+)
 from analysis_v2.core.transform import (
     safe_boll,
     safe_delta,
@@ -46,6 +59,17 @@ SAFE: dict[str, Any] = {
     "macd": safe_macd, "momentum": safe_momentum, "roc": safe_roc,
     "skew": safe_skew, "kurt": safe_kurt, "min": safe_min, "max": safe_max,
     "delta": safe_delta, "boll": safe_boll,
+    # 与 factors.expression 对齐的 Phase2 别名
+    "ts_skewness": ts_skewness,
+    "ts_kurtosis": ts_kurtosis,
+    "ts_ir": ts_ir,
+    "ts_backfill": ts_backfill,
+    "ts_regression": ts_regression,
+    "normalize": normalize,
+    "pasteurize": pasteurize,
+    "days_from_last_change": days_from_last_change,
+    "last_diff_value": last_diff_value,
+    "humpdecay": humpdecay,
 }
 
 _ALLOWED_AST = {
@@ -55,8 +79,21 @@ _ALLOWED_AST = {
 }
 
 
-def safe_eval(expr: str, panel: pd.DataFrame) -> pd.Series | None:
-    """安全的表达式求值（AST 白名单）"""
+def safe_eval(
+    expr: str,
+    panel: pd.DataFrame,
+    raw_columns: dict[str, pd.DataFrame] | None = None,
+) -> pd.Series | None:
+    """安全的表达式求值（AST 白名单）。
+
+    若 panel 列为 OHLCV 字段名且提供 raw_columns，则委托 evaluate_panel_expression。
+    """
+    if raw_columns is not None:
+        try:
+            return evaluate_panel_expression(expr, panel, raw_columns)
+        except Exception:
+            pass
+
     try:
         tree = ast.parse(expr, mode="eval")
     except SyntaxError:
