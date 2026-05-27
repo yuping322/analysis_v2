@@ -155,11 +155,7 @@ class FactorBase(ABC):
             ds = self.data_source
             if ds is not None:
                 _cnt = kwargs.get("count")
-                if (
-                    _cnt is not None
-                    and end_date is not None
-                    and isinstance(ds, _SDS)
-                ):
+                if _cnt is not None and end_date is not None and isinstance(ds, _SDS):
                     ds._precheck_batch_reload(symbols, end_date, _cnt)
                 else:
                     try:
@@ -407,7 +403,7 @@ class FactorBase(ABC):
             df = df.reset_index()
             if df.columns[0] not in ("date", "symbol"):
                 df = df.rename(columns={df.columns[0]: "date"})
-        df["date"] = pd.to_datetime(df["date"])
+        df["date"] = pd.to_datetime(df["date"], format="mixed")
         df["symbol"] = symbol
         return df
 
@@ -1456,7 +1452,7 @@ class FactorRegistry:
             _local_batch_ctx = None
             if _own_session:
                 try:
-                    _main_ds.clear()
+                    _main_ds.close()
                 except Exception:
                     pass
 

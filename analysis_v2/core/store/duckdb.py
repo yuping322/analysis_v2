@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import atexit
 import logging
 import os
 import re
@@ -19,6 +20,19 @@ from .normalize import compat_after_read
 from .parquet import PartitionManager
 
 logger = logging.getLogger(__name__)
+
+# Shared executor for DuckDB queries with timeout.
+# Avoids creating a new ThreadPoolExecutor per query, which is wasteful and
+# can fail with "cannot schedule new futures after interpreter shutdown" when
+# the DuckDB engine is closed while queries are still in-flight.
+_QUERY_EXECUTOR = ThreadPoolExecutor(max_workers=4, thread_name_prefix="duckdb_query")
+
+
+def _shutdown_query_executor() -> None:
+    _QUERY_EXECUTOR.shutdown(wait=True)
+
+
+atexit.register(_shutdown_query_executor)
 
 
 def _NORMALIZE_DATE(d: str | None) -> str | None:
@@ -419,6 +433,14 @@ class DuckDBEngine:
                 last_err = e
                 if isinstance(e, TimeoutError):
                     self._local.conn = None
+                # Fatal: DuckDB interpreter has been shut down, retrying is pointless
+                if "interpreter shutdown" in str(e).lower():
+                    logger.error(
+                        "DuckDB interpreter shutdown on attempt %d/%d, aborting",
+                        attempt + 1,
+                        max_retries,
+                    )
+                    raise
                 logger.warning(
                     "Query attempt %d/%d failed: %s", attempt + 1, max_retries, e
                 )
@@ -436,22 +458,16 @@ class DuckDBEngine:
         sql: str,
         timeout: int = 120,
     ) -> pd.DataFrame:
-        pool = ThreadPoolExecutor(max_workers=1)
+        future = _QUERY_EXECUTOR.submit(lambda: conn.execute(sql).fetchdf())
         try:
-            future = pool.submit(lambda: conn.execute(sql).fetchdf())
+            return future.result(timeout=timeout)
+        except _FuturesTimeoutError:
+            conn.interrupt()
             try:
-                return future.result(timeout=timeout)
-            except _FuturesTimeoutError:
-                conn.interrupt()
-                try:
-                    conn.close()
-                except Exception:
-                    pass
-                raise TimeoutError(
-                    f"DuckDB query timed out after {timeout}s:\n{sql[:300]}"
-                )
-        finally:
-            pool.shutdown(wait=False)
+                conn.close()
+            except Exception:
+                pass
+            raise TimeoutError(f"DuckDB query timed out after {timeout}s:\n{sql[:300]}")
 
     def batch_load(
         self,

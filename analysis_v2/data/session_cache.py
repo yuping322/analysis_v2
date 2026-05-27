@@ -271,7 +271,13 @@ class SessionDataSource:
                 self._empty_tables.add(table_name)
 
     def clear(self):
-        """Release all cached data to free memory."""
+        """Release all cached data to free memory.
+
+        Does NOT close the DuckDB engine so subsequent phases in the pipeline
+        can continue to use the same SessionDataSource without triggering a
+        "cannot schedule new futures after interpreter shutdown" error.
+        Call :meth:`close` to also release the DuckDB engine.
+        """
         self._daily.clear()
         self._valuation.clear()
         self._index_daily.clear()
@@ -281,7 +287,20 @@ class SessionDataSource:
         self._ttm_cache.clear()
         self._daily_exhausted.clear()
         _clear_fin_cache()
-        self._engine.close()
+
+    def close(self):
+        """Release all cached data *and* close the DuckDB engine."""
+        self.clear()
+        try:
+            self._engine.close()
+        except Exception:
+            pass
+
+    def __del__(self):
+        try:
+            self._engine.close()
+        except Exception:
+            pass
 
     def release_daily_caches(self):
         """Release daily/valuation caches to free memory.
@@ -1156,7 +1175,8 @@ class SessionDataSource:
                 return
 
             logger.info(
-                "Session cache: lazy-load index daily for %s (should happen once)", sym_str
+                "Session cache: lazy-load index daily for %s (should happen once)",
+                sym_str,
             )
 
             # 抢先占位，阻断其他线程进入 DuckDB 查询

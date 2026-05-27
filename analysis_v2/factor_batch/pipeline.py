@@ -79,7 +79,7 @@ def _try_release_session_caches() -> None:
                 mgr = getattr(base_ds, "_manager", None)
                 if mgr is not None and hasattr(mgr, "clear_cache"):
                     mgr.clear_cache()
-            ds.clear()
+            ds.close()
             logger.info("Released SessionDataSource caches after compute phases")
     except Exception as e:
         logger.debug("SessionDataSource clear skipped: %s", e)
@@ -1166,6 +1166,8 @@ def _phase_raw(
             DataSourceContext.set_data_source(current_ds)
             if hasattr(session_ds, "clear"):
                 session_ds.clear()
+            if hasattr(session_ds, "close"):
+                session_ds.close()
             from ..core.fin_cache import clear as _clear_fin_cache
 
             _clear_fin_cache()
