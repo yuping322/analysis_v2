@@ -407,6 +407,7 @@ class FactorBase(ABC):
             df = df.reset_index()
             if df.columns[0] not in ("date", "symbol"):
                 df = df.rename(columns={df.columns[0]: "date"})
+        df["date"] = pd.to_datetime(df["date"])
         df["symbol"] = symbol
         return df
 

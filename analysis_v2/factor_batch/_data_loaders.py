@@ -146,14 +146,14 @@ def _broadcast_to_ref(
     ]
     if not numeric_cols:
         return {}
-    ref_dates = pd.DatetimeIndex(sorted(pd.to_datetime(daily_ref["date"].unique())))
+    ref_dates = pd.DatetimeIndex(sorted(pd.to_datetime(daily_ref["date"].unique(), format="mixed")))
     feat = (
         std.drop_duplicates(subset=["date"])
         .set_index("date")[numeric_cols]
         .sort_index()
     )
     feat = feat.reindex(ref_dates.union(feat.index)).ffill().reindex(ref_dates)
-    daily_ref_dt = pd.to_datetime(daily_ref["date"].values)
+    daily_ref_dt = pd.to_datetime(daily_ref["date"].values, format="mixed")
     result: dict[str, np.ndarray] = {}
     for col in numeric_cols:
         prefixed = f"{prefix}{col}"
@@ -433,7 +433,7 @@ def load_events_columns(
         return {}
 
     ref_idx = pd.MultiIndex.from_frame(daily_ref[["date", "symbol"]])
-    trading_dates_set = set(pd.to_datetime(daily_ref["date"].unique()))
+    trading_dates_set = set(pd.to_datetime(daily_ref["date"].unique(), format="mixed"))
     all_series: dict[str, pd.Series] = {}
 
     def _process(
