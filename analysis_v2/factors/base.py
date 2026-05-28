@@ -231,6 +231,7 @@ class FactorBase(ABC):
             from concurrent.futures import wait as fut_wait
 
             _symbol_timeout = max(120, len(symbols) // 50)
+            _pool_poisoned = False
 
             ex = ThreadPoolExecutor(max_workers=workers)
             try:
@@ -267,8 +268,39 @@ class FactorBase(ABC):
                                     len(symbols),
                                     _done_count / len(symbols) * 100,
                                 )
+            except RuntimeError as e:
+                if "interpreter shutdown" in str(e):
+                    logger.warning(
+                        "      %s: ThreadPool poisoned, "
+                        "falling back to serial for %d symbols",
+                        self.name,
+                        len(symbols),
+                    )
+                    _pool_poisoned = True
+                else:
+                    raise
             finally:
                 ex.shutdown(wait=False, cancel_futures=True)
+
+            if _pool_poisoned:
+                remaining = [s for s in symbols if s not in computed]
+                if remaining:
+                    logger.info(
+                        "      %s: serial fallback for %d symbols ...",
+                        self.name,
+                        len(remaining),
+                    )
+                for i, s in enumerate(remaining):
+                    sym, result, _err = _compute_one(s)
+                    computed[sym] = result
+                    if (i + 1) % 100 == 0:
+                        logger.info(
+                            "      %s: %d/%d symbols done (serial, %.0f%%)",
+                            self.name,
+                            i + 1,
+                            len(remaining),
+                            (i + 1) / len(remaining) * 100,
+                        )
 
         if self.error_policy == "strict" and errors:
             raise FactorComputeError(

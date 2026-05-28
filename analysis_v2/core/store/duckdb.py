@@ -420,7 +420,7 @@ class DuckDBEngine:
         return parts
 
     def _execute_with_retry(
-        self, sql: str, max_retries: int = 1, delay: float = 1.0
+        self, sql: str, max_retries: int = 1, delay: float = 1.0, timeout: int = 300
     ) -> pd.DataFrame:
         last_err = None
         for attempt in range(max_retries):
@@ -428,7 +428,7 @@ class DuckDBEngine:
             try:
                 conn.execute(f"SET threads={self.threads}")
                 conn.execute(f"SET memory_limit='{self.memory_limit}'")
-                return self._execute_with_timeout(conn, sql, timeout=120)
+                return self._execute_with_timeout(conn, sql, timeout=timeout)
             except Exception as e:
                 last_err = e
                 if isinstance(e, TimeoutError):
@@ -456,17 +456,13 @@ class DuckDBEngine:
     def _execute_with_timeout(
         conn: duckdb.DuckDBPyConnection,
         sql: str,
-        timeout: int = 120,
+        timeout: int = 300,
     ) -> pd.DataFrame:
         future = _QUERY_EXECUTOR.submit(lambda: conn.execute(sql).fetchdf())
         try:
             return future.result(timeout=timeout)
         except _FuturesTimeoutError:
             conn.interrupt()
-            try:
-                conn.close()
-            except Exception:
-                pass
             raise TimeoutError(f"DuckDB query timed out after {timeout}s:\n{sql[:300]}")
 
     def batch_load(
@@ -486,6 +482,7 @@ class DuckDBEngine:
         flat_file: bool = False,
         symbol_col: str = "symbol",
         expand_symbol: bool = False,
+        timeout: int = 300,
     ) -> pd.DataFrame:
         table_path: Path
         if flat_file:
@@ -576,7 +573,9 @@ class DuckDBEngine:
             sql += " WHERE " + " AND ".join(conditions)
         sql += f" ORDER BY {symbol_col}, {date_col}"
 
-        return compat_after_read(self._execute_with_retry(sql, max_retries=max_retries))
+        return compat_after_read(
+            self._execute_with_retry(sql, max_retries=max_retries, timeout=timeout)
+        )
 
     def __enter__(self):
         return self
