@@ -1229,7 +1229,8 @@ class FactorRegistry:
             try:
                 from ..data.session_cache import SessionDataSource
 
-                _main_ds = SessionDataSource(_main_ds, symbols, end_date)
+                _original_ds = _main_ds
+                _main_ds = SessionDataSource(_original_ds, symbols, end_date)
                 DataSourceContext.set_data_source(_main_ds)
                 _own_session = True
                 logger.info(
@@ -1483,6 +1484,10 @@ class FactorRegistry:
         finally:
             _local_batch_ctx = None
             if _own_session:
+                try:
+                    DataSourceContext.set_data_source(_original_ds)
+                except Exception:
+                    pass
                 try:
                     _main_ds.close()
                 except Exception:
