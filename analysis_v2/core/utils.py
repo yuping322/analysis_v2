@@ -7,17 +7,58 @@ from __future__ import annotations
 import logging
 import os
 import threading
-from collections.abc import Generator, Iterable
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 import pandas as pd
 
+if TYPE_CHECKING:
+    from collections.abc import Generator, Iterable
+
 logger = logging.getLogger(__name__)
 
 _bypass_proxy_lock = threading.Lock()
+_warned_lock = threading.Lock()
+
+_CHINESE_HOLIDAYS: set[str] = {
+    "20240101",
+    "20240210","20240211","20240212","20240213","20240214","20240215","20240216","20240217","20240218",
+    "20240404","20240405","20240406",
+    "20240501","20240502","20240503","20240504","20240505",
+    "20240608","20240609","20240610",
+    "20240915","20240916","20240917",
+    "20241001","20241002","20241003","20241004","20241005","20241006","20241007",
+    "20250101",
+    "20250128","20250129","20250130","20250131","20250201","20250202","20250203","20250204",
+    "20250404","20250405","20250406",
+    "20250501","20250502","20250503","20250504","20250505",
+    "20250531","20250601","20250602",
+    "20251001","20251002","20251003","20251004","20251005","20251006","20251007","20251008",
+    "20260101",
+    "20260218","20260219","20260220","20260221","20260222","20260223","20260224",
+    "20260405","20260406","20260407",
+    "20260501","20260502","20260503","20260504","20260505",
+    "20260619","20260620","20260621","20260622",
+    "20270101",
+    "20270206","20270207","20270208","20270209","20270210","20270211","20270212","20270213","20270214",
+    "20270405","20270406","20270407",
+    "20270501","20270502","20270503","20270504","20270505",
+    "20270527","20270528","20270529","20270530","20270531",
+    "20271001","20271002","20271003","20271004","20271005","20271006","20271007",
+    "20280101",
+    "20280126","20280127","20280128","20280129","20280130","20280131","20280201","20280202",
+    "20280404","20280405","20280406",
+    "20280501","20280502","20280503","20280504","20280505",
+    "20281001","20281002","20281003","20281004","20281005","20281006","20281007",
+    "20290101",
+    "20290213","20290214","20290215","20290216","20290217","20290218","20290219","20290220",
+    "20290404","20290405","20290406",
+    "20290501","20290502","20290503","20290504","20290505",
+    "20291001","20291002","20291003","20291004","20291005","20291006","20291007",
+}
 
 
 @contextmanager
@@ -80,6 +121,20 @@ def safe_divide(
             b_protected = np.where(np.abs(b_np) > near_zero_threshold, b_np, np.nan)
             result = np.divide(a_np, b_protected)
             result = np.where(np.isfinite(result), result, fill_value)
+        # 涉及 DataFrame（如 compute_batch 返回的 DataFrame 做 scalar/DataFrame 除法）
+        elif isinstance(b, pd.DataFrame) and not isinstance(a, pd.DataFrame):
+            b_protected = b.where(np.abs(b) > near_zero_threshold, np.nan)
+            result = a / b_protected
+            result = result.where(np.isfinite(result), fill_value)
+        elif isinstance(a, pd.DataFrame) and not isinstance(b, pd.DataFrame):
+            if np.abs(b) <= near_zero_threshold:
+                return pd.DataFrame(fill_value, index=a.index, columns=a.columns)
+            result = a / b
+            result = result.where(np.isfinite(result), fill_value)
+        elif isinstance(a, pd.DataFrame) and isinstance(b, pd.DataFrame):
+            b_protected = b.where(np.abs(b) > near_zero_threshold, np.nan)
+            result = a / b_protected
+            result = result.where(np.isfinite(result), fill_value)
         # 都是标量
         elif np.abs(b) <= near_zero_threshold:
             result = fill_value
@@ -103,7 +158,7 @@ def validate_ohlcv(df: pd.DataFrame) -> bool:
     if df.empty:
         return False
     required_cols = {"open", "high", "low", "close", "volume"}
-    df_cols = set(col.lower() for col in df.columns)
+    df_cols = {col.lower() for col in df.columns}
     return required_cols.issubset(df_cols)
 
 
@@ -148,7 +203,7 @@ def normalize_date(date: str | pd.Timestamp | datetime | None) -> pd.Timestamp |
         raise ValueError(msg) from e
 
 
-def normalize_date_str(date: str | pd.Timestamp | datetime | None) -> str:
+def normalize_date_str(date: str | pd.Timestamp | datetime | None) -> str | None:
     """
     统一日期格式为 YYYY-MM-DD 字符串
 
@@ -209,19 +264,23 @@ def normalize_chinese_date(
         patterns = [
             (
                 r"^(\d{4})年第(\d)季度$",
-                lambda m: f"{m.group(1)}-{int(m.group(2)) * 3:02d}",
+                lambda m: f"{m.group(1)}-{int(m.group(2)) * 3:02d}"
+                if 1 <= int(m.group(2)) <= 4 else m.group(0),
             ),
             (
                 r"^(\d{4})年第(\d+)季度$",
-                lambda m: f"{m.group(1)}-{int(m.group(2)) * 3:02d}",
+                lambda m: f"{m.group(1)}-{int(m.group(2)) * 3:02d}"
+                if 1 <= int(m.group(2)) <= 4 else m.group(0),
             ),
             (
                 r"^(\d{4})年(\d{1,2})月份?$",
-                lambda m: f"{m.group(1)}-{int(m.group(2)):02d}",
+                lambda m: f"{m.group(1)}-{int(m.group(2)):02d}"
+                if 1 <= int(m.group(2)) <= 12 else m.group(0),
             ),
             (
                 r"^(\d{4})年(\d{1,2})月$",
-                lambda m: f"{m.group(1)}-{int(m.group(2)):02d}",
+                lambda m: f"{m.group(1)}-{int(m.group(2)):02d}"
+                if 1 <= int(m.group(2)) <= 12 else m.group(0),
             ),
         ]
 
@@ -316,6 +375,9 @@ def calc_ttm(series: pd.Series) -> pd.Series:
     if series is None or series.empty:
         return series
 
+    if len(series) < 4:
+        logger.warning("calc_ttm: only %d data points, need >= 4", len(series))
+
     # 确保索引是日期
     series = series.copy()
     series.index = pd.to_datetime(series.index)
@@ -330,18 +392,46 @@ def calc_ttm(series: pd.Series) -> pd.Series:
 
     # 检测是否为年报数据（仅12月有值），只警告一次
     report_months = set(series.index.month)
-    if report_months == {12} and not calc_ttm._warned:
-        import logging
-
-        logger = logging.getLogger(__name__)
-        logger.warning(
-            "TTM calculation may be incorrect for annual-only data "
-            "(only month=12 found). Use quarterly data (months 3,6,9,12) for proper TTM."
-        )
-        calc_ttm._warned = True
+    if report_months == {12}:
+        with _warned_lock:
+            if not getattr(calc_ttm, "_warned", False):
+                logger.warning(
+                    "TTM calculation may be incorrect for annual-only data "
+                    "(only month=12 found). Use quarterly data (months 3,6,9,12) for proper TTM."
+                )
+                calc_ttm._warned = True
 
     # TTM 是最近 4 个独立季度的和
     return discrete.rolling(window=4, min_periods=4).sum()
+
+
+def calc_ttm_batch(
+    series_dict: dict[str, pd.Series],
+) -> dict[str, pd.Series]:
+    """
+    批量计算 TTM (Trailing Twelve Months)。
+
+    对多个财务指标Series批量计算TTM，避免逐个调用 calc_ttm 的开销。
+
+    Args:
+        series_dict: dict[str, pd.Series]，key为指标名，value为财务报表序列
+
+    Returns:
+        dict[str, pd.Series]，TTM计算后的结果
+    """
+    result = {}
+    for name, series in series_dict.items():
+        if series is None or series.empty:
+            result[name] = series
+            continue
+        s = series.copy()
+        s.index = pd.to_datetime(s.index)
+        s = s.sort_index()
+        is_q1 = s.index.month == 3
+        discrete = s.diff()
+        discrete[is_q1] = s[is_q1]
+        result[name] = discrete.rolling(window=4, min_periods=4).sum()
+    return result
 
 
 def trim_result(result, count):
@@ -460,9 +550,7 @@ def ensure_datetime_index(
     df = df.copy()
     if date_col in df.columns:
         df[date_col] = pd.to_datetime(df[date_col])
-        df = df.set_index(date_col)
-        if drop_col and date_col in df.columns:
-            df = df.drop(columns=[date_col], errors="ignore")
+        df = df.set_index(date_col, drop=drop_col)
     df.index = pd.DatetimeIndex(df.index)
     return df.sort_index()
 
@@ -546,9 +634,12 @@ def trading_days(start: str, end: str) -> list[str]:
     days: list[str] = []
     cur = datetime.strptime(start, "%Y%m%d")
     deadline = datetime.strptime(end, "%Y%m%d")
+    if cur > deadline:
+        raise ValueError(f"start ({start}) must be <= end ({end})")
     while cur <= deadline:
-        if cur.weekday() < 5:
-            days.append(cur.strftime("%Y%m%d"))
+        date_str = cur.strftime("%Y%m%d")
+        if cur.weekday() < 5 and date_str not in _CHINESE_HOLIDAYS:
+            days.append(date_str)
         cur += timedelta(days=1)
     return days
 
@@ -683,9 +774,23 @@ def merge_on_date(
         if date_col in result.columns and date_col in df.columns:
             result = pd.merge(result, df, on=date_col, how=how, suffixes=("", "_drop"))
         elif date_col in result.columns:
-            result = pd.merge(result, df, left_on=date_col, right_index=True, how=how, suffixes=("", "_drop"))
+            result = pd.merge(
+                result,
+                df,
+                left_on=date_col,
+                right_index=True,
+                how=how,
+                suffixes=("", "_drop"),
+            )
         elif date_col in df.columns:
-            result = pd.merge(result, df, left_index=True, right_on=date_col, how=how, suffixes=("", "_drop"))
+            result = pd.merge(
+                result,
+                df,
+                left_index=True,
+                right_on=date_col,
+                how=how,
+                suffixes=("", "_drop"),
+            )
         else:
             result = pd.concat([result, df], axis=1)
     return result

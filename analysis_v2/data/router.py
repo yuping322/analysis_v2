@@ -26,6 +26,7 @@ from typing import Any
 import pandas as pd
 
 from ..core.cache.memory import DataCache, make_cache_key
+from ._error import RETRYABLE_EXCEPTIONS
 from .abstract_data_source import (
     AbstractDataSource,
     DataSourceContext,
@@ -70,7 +71,6 @@ class ErrorType(Enum):
     FATAL = "fatal"
 
 
-RETRYABLE_EXCEPTIONS = (ConnectionError, TimeoutError, OSError)
 API_ERROR_EXCEPTIONS = (KeyError, ValueError, TypeError, IndexError)
 
 
@@ -211,7 +211,7 @@ _METHOD_PRIORITY = {
     "get_financial": ["joinquant", "akshare", "eastmoney", "baostock"],
     "get_finance_indicators": ["eastmoney", "akshare", "baostock"],
     "get_north_money": ["eastmoney"],
-    "get_money_flow": ["eastmoney"],
+    "get_money_flow": ["eastmoney", "tushare"],
     "get_name_history": ["akshare", "eastmoney"],
     "get_margin_trading": ["akshare", "eastmoney"],
     "get_trading_calendar": ["eastmoney"],
@@ -219,7 +219,9 @@ _METHOD_PRIORITY = {
     "get_index_components": ["eastmoney", "akshare", "tushare", "baostock", "efinance"],
     "get_industry_daily": ["eastmoney"],
     "get_industry_list": ["eastmoney"],
-    "get_industry_classification": ["eastmoney"],
+    "get_index_valuation": ["akshare", "eastmoney", "joinquant"],
+    "get_index_weight": ["tushare"],
+    "get_industry_classification": ["tushare", "akshare"],
     "get_dragon_tiger_list": ["eastmoney"],
     "get_dragon_tiger_summary": ["akshare", "eastmoney"],
     "get_limit_list": ["eastmoney", "akshare"],
@@ -238,7 +240,6 @@ _METHOD_PRIORITY = {
     "get_below_net_asset_stat": ["akshare"],
     "get_market_anomalies": ["akshare"],
     "get_esg_rating": ["akshare"],
-    "get_stock_hot_rank": ["akshare"],
     "get_stock_comment": ["akshare"],
     "get_technical_ranking": ["akshare"],
     "get_news_data": ["newsnow"],
@@ -310,7 +311,7 @@ _METHOD_SOURCE_STRATEGY: dict[str, dict] = {
     },
     "get_money_flow": {
         "primary": ["eastmoney"],
-        "backup": [],
+        "backup": ["tushare"],
         "degrade_gracefully": True,
     },
     "get_analyst_forecast": {
@@ -392,11 +393,12 @@ _ROUTER_CATEGORY: dict[str, tuple] = {
     "get_finance_indicators": ("financials", {}),
     "get_dividend": ("financials", {}),
     "get_index_daily": ("daily_ohlcv", {}),
-    "get_index_components": ("auxiliary", {}),
+    "get_index_components": ("auxiliary", {"_result_type": list}),
     "get_index_spot": ("auxiliary", {}),
     "get_index_minute": ("daily_ohlcv", {}),
+    "get_index_weight": ("auxiliary", {}),
     "get_industry_daily": ("industry", {}),
-    "get_industry_list": ("industry", {}),
+    "get_industry_list": ("industry", {"_result_type": list}),
     "get_industry_classification": ("industry", {}),
     "get_bond_yield": ("macro", {}),
     "get_market_spot": ("auxiliary", {}),
@@ -406,7 +408,7 @@ _ROUTER_CATEGORY: dict[str, tuple] = {
     "get_analyst_forecast": ("financials", {}),
     "get_shareholder_data": ("auxiliary", {}),
     "get_macro_indicator": ("macro", {}),
-    "get_trading_calendar": ("auxiliary", {}),
+    "get_trading_calendar": ("auxiliary", {"_result_type": pd.DatetimeIndex}),
     "get_stock_info": ("auxiliary", {"_result_type": dict}),
     "get_ah_premium": ("auxiliary", {}),
     "get_margin_trading": ("auxiliary", {}),
@@ -586,14 +588,6 @@ class AutoDataSource(AbstractDataSource):
                       "cross_validate" 等价于每次调用传入 merge="strict"。
         """
         self._merge_mode = enabled
-
-    def set_merge_strategy(self, strategy: str) -> None:
-        """设置交叉验证阈值级别（运行时生效）。
-
-        Args:
-            strategy: "normal"（1%阈值）或 "strict"（0.1%阈值）
-        """
-        self._merge_strategy_override = strategy
 
     def warm(self, entries: dict[str, Any]) -> None:
         """批量预热缓存
@@ -1279,19 +1273,6 @@ class AutoDataSource(AbstractDataSource):
                 ind_key = make_cache_key(func_name, sym, *args[1:], **kwargs)
                 self._cache.put(ind_key, group.copy())
 
-    def __getattr__(self, name):
-        if name not in _ROUTER_CATEGORY:
-            raise AttributeError(name)
-        cat, extra = _ROUTER_CATEGORY[name]
-
-        def _dispatch(*args, **kwargs):
-            merged = {**extra, **kwargs}
-            if merged.get("merge") in ("field", "strict") or self._merge_mode:
-                return self._try_sources_field_merge(cat, name, *args, **merged)
-            return self._try_sources(cat, name, *args, **merged)
-
-        return _dispatch
-
 
 def _auto_generate_router_methods():
     for method_name, (cat, extra) in _ROUTER_CATEGORY.items():
@@ -1300,9 +1281,10 @@ def _auto_generate_router_methods():
             def _dispatch(self, *args, **kwargs):
                 merged = {**extra_kwargs, **kwargs}
                 if merged.get("merge") in ("field", "strict") or self._merge_mode:
-                    return self._try_sources_field_merge(
-                        category, name, *args, **merged
-                    )
+                    if extra_kwargs.get("_result_type", pd.DataFrame) is pd.DataFrame:
+                        return self._try_sources_field_merge(
+                            category, name, *args, **merged
+                        )
                 return self._try_sources(category, name, *args, **merged)
 
             return _dispatch

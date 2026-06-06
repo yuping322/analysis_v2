@@ -108,6 +108,30 @@ class NpParentGrowthFactor(FactorBase):
 
         return growth
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            **kwargs,
+        )
+        result = ctx.fin_yoy("net_profit_parent")
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "revenue_growth",
@@ -157,6 +181,30 @@ class RevenueGrowthFactor(FactorBase):
 
         return growth
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            **kwargs,
+        )
+        result = ctx.fin_yoy("operating_revenue")
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "earnings_growth",
@@ -182,6 +230,22 @@ class EarningsGrowthFactor(FactorBase):
         if factor is None:
             return pd.Series(dtype=float)
         return factor.compute(symbol, end_date=end_date, **kwargs)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        factor = FactorRegistry.get("np_parent_growth")
+        if factor is None:
+            return pd.DataFrame()
+        return factor.compute_batch(
+            symbols, end_date=end_date, start_date=start_date, _ctx=_ctx, **kwargs
+        )
 
 
 __all__ = [

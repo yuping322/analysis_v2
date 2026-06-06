@@ -189,7 +189,7 @@ class BreakoutStrength20Factor(FactorBase):
 @FactorRegistry.register("max_drawdown_20", aliases=["MAX_DRAWDOWN_20"])
 class MaxDrawdown20Factor(FactorBase):
     name = "max_drawdown_20"
-    category = "technical"
+    category = "risk_factors"
     description = "20日最大回撤"
     detail = (
         "数据来源：get_stock_daily（个股日线close，前复权）\n"

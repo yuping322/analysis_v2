@@ -153,6 +153,30 @@ class MarketCapFactor(FactorBase):
 
         return series
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_valuation=True,
+            **kwargs,
+        )
+        result = ctx.val("market_cap")
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "circulating_market_cap", aliases=["circulating_market_cap", "CMCAP", "流通市值"]
@@ -191,6 +215,30 @@ class CirculatingMarketCapFactor(FactorBase):
 
         return series
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_valuation=True,
+            **kwargs,
+        )
+        result = ctx.val("circulating_market_cap")
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("pe_ratio", aliases=["pe_ratio", "PE", "市盈率"])
 class PERatioFactor(FactorBase):
@@ -226,6 +274,30 @@ class PERatioFactor(FactorBase):
             series = series.tail(count)
 
         return series
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_valuation=True,
+            **kwargs,
+        )
+        result = ctx.val("pe_ratio")
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register("pb_ratio", aliases=["pb_ratio", "PB", "市净率"])
@@ -263,6 +335,30 @@ class PBRatioFactor(FactorBase):
 
         return series
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_valuation=True,
+            **kwargs,
+        )
+        result = ctx.val("pb_ratio")
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("ps_ratio", aliases=["ps_ratio", "PS", "市销率"])
 class PSRatioFactor(FactorBase):
@@ -299,6 +395,30 @@ class PSRatioFactor(FactorBase):
 
         return series
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_valuation=True,
+            **kwargs,
+        )
+        result = ctx.val("ps_ratio")
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("pcf_ratio", aliases=["pcf_ratio", "PCF", "市现率"])
 class PCFRatioFactor(FactorBase):
@@ -334,6 +454,30 @@ class PCFRatioFactor(FactorBase):
             series = series.tail(count)
 
         return series
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_valuation=True,
+            **kwargs,
+        )
+        result = ctx.val("pcf_ratio")
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register(
@@ -376,6 +520,30 @@ class TurnoverRatioFactor(FactorBase):
             series = series.tail(count)
 
         return series
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_valuation=True,
+            **kwargs,
+        )
+        result = ctx.turnover_rate
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register("capitalization", aliases=["capitalization", "总股本"])
@@ -431,6 +599,32 @@ class CapitalizationFactor(FactorBase):
             cap = cap.tail(count)
 
         return cap
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_valuation=True,
+            **kwargs,
+        )
+        mc = ctx.val("market_cap")
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(ctx.close != 0, mc / ctx.close, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register("circulating_cap", aliases=["circulating_cap", "流通股本"])
@@ -490,6 +684,32 @@ class CirculatingCapFactor(FactorBase):
 
         return cap
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_valuation=True,
+            **kwargs,
+        )
+        cmc = ctx.val("circulating_market_cap")
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(ctx.close != 0, cmc / ctx.close, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "natural_log_of_market_cap",
@@ -513,6 +733,31 @@ class NaturalLogOfMarketCapFactor(FactorBase):
         if size_factor is None:
             return pd.Series(dtype=float)
         return size_factor.compute(symbol, end_date=end_date, **kwargs)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_valuation=True,
+            **kwargs,
+        )
+        mc = ctx.val("market_cap")
+        result = np.where(mc > 0, np.log(mc), np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register("cube_of_size", aliases=["cube_of_size", "规模立方"])
@@ -557,6 +802,34 @@ class CubeOfSizeFactor(FactorBase):
             result = result.tail(count)
 
         return result
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_valuation=True,
+            **kwargs,
+        )
+        mc = ctx.val("market_cap")
+        valid = mc > 0
+        result = np.full_like(mc, np.nan, dtype=float)
+        ln_mc = np.log(mc[valid])
+        result[valid] = ln_mc**3
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 __all__ = [

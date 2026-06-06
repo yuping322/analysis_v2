@@ -58,6 +58,34 @@ else:
     init_instance_by_config = None
     QLIB_AVAILABLE = False
 
+if QLIB_AVAILABLE:
+    # Monkey-patch Corr._load_internal to handle empty feature series.
+    # qlib's Corr masks NaN where rolling stddev ≈ 0, but crashes when
+    # one feature returns an empty series (broadcast error (N,) | (0,)).
+    from qlib.data.ops import Corr
+
+    _ORIG_CORR_LOAD = Corr._load_internal
+
+    def _safe_corr_load(self, instrument, start_index, end_index, *args):
+        res = super(Corr, self)._load_internal(
+            instrument, start_index, end_index, *args
+        )
+        try:
+            left = self.feature_left.load(instrument, start_index, end_index, *args)
+            right = self.feature_right.load(instrument, start_index, end_index, *args)
+            if len(left) > 0 and len(right) > 0:
+                mask = np.isclose(
+                    left.rolling(self.N, min_periods=1).std(), 0, atol=2e-05
+                ) | np.isclose(
+                    right.rolling(self.N, min_periods=1).std(), 0, atol=2e-05
+                )
+                res.loc[mask] = np.nan
+        except Exception:
+            logger.exception("Corr masking failed for %s", instrument)
+        return res
+
+    Corr._load_internal = _safe_corr_load
+
 
 FIELDS = ["open", "high", "low", "close", "vwap", "volume"]
 
@@ -152,8 +180,11 @@ def _extract_factors(
     """
     import multiprocessing
 
+    warnings.filterwarnings("ignore", category=UserWarning, module="resource_tracker")
     warnings.filterwarnings(
-        "ignore", category=UserWarning, module="multiprocessing.resource_tracker"
+        "ignore",
+        category=UserWarning,
+        module="joblib.externals.loky.backend.resource_tracker",
     )
 
     qlib.init(provider_uri=str(qlib_data_dir), region="cn")

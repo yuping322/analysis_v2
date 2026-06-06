@@ -9,10 +9,11 @@ from __future__ import annotations
 
 import logging
 
+import numpy as np
 import pandas as pd
 
 from ..indicators import gs_quant as gs
-from .factory import FactorRegistry
+from .base import FactorBase, FactorRegistry
 
 logger = logging.getLogger(__name__)
 
@@ -415,6 +416,163 @@ FactorRegistry.register(
         "使用场景/局限：用于分析策略下行风险调整收益的时序稳定性\n"
     ),
 )
+
+
+@FactorRegistry.register("gs_rolling_sharpe", aliases=[])
+class GSRollingSharpeFactor(FactorBase):
+    name = "gs_rolling_sharpe"
+    category = "gs_quant"
+    description = "滚动 Sharpe"
+    detail = (
+        "数据来源：从 self.data_source 获取日线行情数据\n"
+        "构造/计算方法：\n"
+        "1. 收益率：r = Close/Close.shift(1) - 1\n"
+        "2. 滚动窗口内：Sharpe = mean(r[t-window:t]) / std(r[t-window:t]) × sqrt(252)\n"
+        "3. 每个时点计算对应窗口期内的夏普比率\n"
+        "经济含义：观察夏普比率随时间变化的情况\n"
+        "符号处理/解读：正值表示正超额收益，越大越好\n"
+        "缺失处理：窗口内数据不足时返回NaN\n"
+        "使用场景/局限：用于分析策略风险调整收益的时序稳定性\n"
+    )
+    min_history = 60
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        from analysis_v2.core.config import WARMUP_MARGIN
+
+        count = kwargs.get("count")
+        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
+        if df.empty:
+            return pd.Series(dtype=float)
+        params = {"window": 60, "risk_free_rate": 0.02, "annualization_factor": 252}
+        params.update({k: v for k, v in kwargs.items() if k in params})
+        return gs_rolling_sharpe_wrapper(df["close"], **params)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factor_batch._group_rolling import (
+            pct_change as _rpct,
+        )
+        from analysis_v2.factor_batch._group_rolling import (
+            rolling_mean as _rm,
+        )
+        from analysis_v2.factor_batch._group_rolling import (
+            rolling_std as _rs,
+        )
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+
+        window = kwargs.get("window", 60)
+        risk_free_rate = kwargs.get("risk_free_rate", 0.02)
+        annualization_factor = kwargs.get("annualization_factor", 252)
+        rf_daily = risk_free_rate / annualization_factor
+
+        ret = np.asarray(_rpct(ctx.close, ctx.gl, 1), dtype=float)
+        mean_ret = _rm(ret, ctx.gl, window, max(1, window // 2))
+        std_ret = _rs(ret, ctx.gl, window, 2)
+        result = np.where(
+            std_ret != 0,
+            (mean_ret - rf_daily) / std_ret * np.sqrt(annualization_factor),
+            0.0,
+        )
+
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
+
+@FactorRegistry.register("gs_rolling_sortino", aliases=[])
+class GSRollingSortinoFactor(FactorBase):
+    name = "gs_rolling_sortino"
+    category = "gs_quant"
+    description = "滚动 Sortino"
+    detail = (
+        "数据来源：从 self.data_source 获取日线行情数据\n"
+        "构造/计算方法：\n"
+        "1. 收益率：r = Close/Close.shift(1) - 1\n"
+        "2. 滚动窗口内下行偏差 = sqrt(mean(min(r - threshold, 0)^2))\n"
+        "3. Sortino = mean(r) / 下行偏差 × sqrt(252)\n"
+        "经济含义：观察下行风险调整收益随时间的变化\n"
+        "符号处理/解读：正值表示正超额收益\n"
+        "缺失处理：窗口内数据不足时返回NaN\n"
+        "使用场景/局限：用于分析策略下行风险调整收益的时序稳定性\n"
+    )
+    min_history = 60
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        from analysis_v2.core.config import WARMUP_MARGIN
+
+        count = kwargs.get("count")
+        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
+        if df.empty:
+            return pd.Series(dtype=float)
+        params = {"window": 60, "risk_free_rate": 0.02, "annualization_factor": 252}
+        params.update({k: v for k, v in kwargs.items() if k in params})
+        return gs_rolling_sortino_wrapper(df["close"], **params)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factor_batch._group_rolling import (
+            pct_change as _rpct,
+        )
+        from analysis_v2.factor_batch._group_rolling import (
+            rolling_mean as _rm,
+        )
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+
+        window = kwargs.get("window", 60)
+        risk_free_rate = kwargs.get("risk_free_rate", 0.02)
+        annualization_factor = kwargs.get("annualization_factor", 252)
+        rf_daily = risk_free_rate / annualization_factor
+
+        ret = np.asarray(_rpct(ctx.close, ctx.gl, 1), dtype=float)
+        mean_ret = _rm(ret, ctx.gl, window, max(1, window // 2))
+        down_ret = np.where(ret < 0, ret, 0.0)
+        down_std = np.sqrt(_rm(down_ret**2, ctx.gl, window, 2))
+        result = np.where(
+            down_std != 0,
+            (mean_ret - rf_daily) / down_std * np.sqrt(annualization_factor),
+            0.0,
+        )
+
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 # ── 回撤分析 ────────────────────────────────────────────────────
 

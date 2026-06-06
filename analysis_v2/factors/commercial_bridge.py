@@ -15,13 +15,14 @@ logger = logging.getLogger(__name__)
 def _register_all():
     from ..indicators.talib_wrapper import _TALIB_AVAILABLE
     from .base import ExpressionFactor, FactorRegistry
+    from .compound import CompoundExpressionFactor
 
     if _TALIB_AVAILABLE:
         _register_talib(FactorRegistry)
 
     _register_moving_avg_bridge(FactorRegistry, ExpressionFactor)
     _register_tech_bridge(FactorRegistry, ExpressionFactor)
-    _register_stats_bridge(FactorRegistry, ExpressionFactor)
+    _register_stats_bridge(FactorRegistry, CompoundExpressionFactor)
     _register_data_bridge(FactorRegistry, ExpressionFactor)
 
 
@@ -242,9 +243,11 @@ def _register_talib(FactorRegistry):
 
 def _r(FactorRegistry, name, func, inputs, params, detail=""):
     try:
-        # 如已有 FactorBase 实现则跳过，避免覆盖正确计算
-        if name.lower() in FactorRegistry._FactorRegistry__aliases or name.lower() in FactorRegistry._FactorRegistry__factors:
+        try:
+            FactorRegistry.get(name)
             return
+        except ValueError:
+            pass
         FactorRegistry.register(
             name,
             func,
@@ -254,8 +257,8 @@ def _r(FactorRegistry, name, func, inputs, params, detail=""):
             description=f"Bridge: {name}",
             detail=detail,
         )
-    except ValueError:
-        pass
+    except Exception:
+        logger.warning("Failed to register factor '%s'", name, exc_info=True)
 
 
 # ================================================================
@@ -430,7 +433,7 @@ def _register_moving_avg_bridge(FactorRegistry, ExpressionFactor):
             },
         },
         "WVAD": {
-            "expr": "(close - open) / (high - low) * volume where high != low",
+            "expr": "(close - open) / (high - low).replace(0, np.nan) * volume",
             "detail": {
                 "data_source": "行情数据 close/open/high/low/volume，通过表达式计算",
                 "formula": "WVAD = (close - open) / (high - low) * volume（high != low）",
@@ -441,7 +444,7 @@ def _register_moving_avg_bridge(FactorRegistry, ExpressionFactor):
             },
         },
         "MAWVAD": {
-            "expr": "ts_mean((close - open) / (high - low) * volume, 14) where high != low",
+            "expr": "ts_mean((close - open) / (high - low).replace(0, np.nan) * volume, 14)",
             "detail": {
                 "data_source": "行情数据 close/open/high/low/volume，通过表达式计算",
                 "formula": "MAWVAD = MA(WVAD, 14)",
@@ -487,8 +490,11 @@ def _register_moving_avg_bridge(FactorRegistry, ExpressionFactor):
     }
 
     for name, data in expressions.items():
-        if name.lower() in FactorRegistry._FactorRegistry__aliases or name.lower() in FactorRegistry._FactorRegistry__factors:
+        try:
+            FactorRegistry.get(name)
             continue
+        except ValueError:
+            pass
         expr = data["expr"]
         detail = data["detail"]
         try:
@@ -579,7 +585,7 @@ def _register_tech_bridge(FactorRegistry, ExpressionFactor):
             },
         },
         "money_flow_20": {
-            "expr": "ts_sum(((close - low) - (high - close)) / (high - low) * volume, 20) / ts_sum(volume, 20)",
+            "expr": "((close - low) - (high - close)) / (high - low).replace(0, np.nan) * volume / ts_sum(volume, 20) * 20",
             "detail": {
                 "data_source": "行情数据 close/high/low/volume，通过表达式计算",
                 "formula": "CMF = SUM(MF * V, 20) / SUM(V, 20), MF = ((close - low) - (high - close)) / (high - low)",
@@ -614,8 +620,11 @@ def _register_tech_bridge(FactorRegistry, ExpressionFactor):
     }
 
     for name, data in expressions.items():
-        if name.lower() in FactorRegistry._FactorRegistry__aliases or name.lower() in FactorRegistry._FactorRegistry__factors:
+        try:
+            FactorRegistry.get(name)
             continue
+        except ValueError:
+            pass
         expr = data["expr"]
         detail = data["detail"]
         try:
@@ -634,7 +643,7 @@ def _register_tech_bridge(FactorRegistry, ExpressionFactor):
 # ================================================================
 # 统计量类 (kurtosis, skewness, variance, sharpe)
 # ================================================================
-def _register_stats_bridge(FactorRegistry, ExpressionFactor):
+def _register_stats_bridge(FactorRegistry, CompoundExpressionFactor):
     """Kurtosis/Skewness/Variance/Sharpe 不同窗口
 
     NOTE: Skewness20/60/120, Kurtosis20/60/120, sharpe_ratio_20/60/120
@@ -660,12 +669,29 @@ def _register_stats_bridge(FactorRegistry, ExpressionFactor):
         }
 
     for name, data in expressions.items():
-        if name.lower() in FactorRegistry._FactorRegistry__aliases or name.lower() in FactorRegistry._FactorRegistry__factors:
+        try:
+            FactorRegistry.get(name)
             continue
+        except ValueError:
+            pass
         expr = data["expr"]
         detail = data["detail"]
+        # Extract dependency from expression (e.g. "volatility_20 ** 2" -> ["volatility_20"])
+        import re
+
+        deps = [
+            m.group(1)
+            for m in re.finditer(r"([a-zA-Z_][a-zA-Z0-9_]*)", expr)
+            if not m.group(1).isdigit()
+        ]
+        # Filter to only known factors
+        from ..factors.compound import resolve_dependencies
+
+        deps = resolve_dependencies(expr)
         try:
-            inst = ExpressionFactor(name=name, expression=expr, detail=detail)
+            inst = CompoundExpressionFactor(
+                name=name, expression=expr, dependencies=deps, detail=detail
+            )
             FactorRegistry.register(
                 name,
                 inst,
@@ -763,7 +789,7 @@ def _register_data_bridge(FactorRegistry, ExpressionFactor):
             },
         },
         "fifty_two_week_close_rank": {
-            "expr": "(close - ts_min(close, 250)) / (ts_max(close, 250) - ts_min(close, 250))",
+            "expr": "(close - ts_min(close, 250)) / (ts_max(close, 250) - ts_min(close, 250)).replace(0, np.nan)",
             "detail": {
                 "data_source": "行情数据 close，通过表达式计算",
                 "formula": "rank = (close - MIN(close, 250)) / (MAX(close, 250) - MIN(close, 250))",
@@ -820,8 +846,11 @@ def _register_data_bridge(FactorRegistry, ExpressionFactor):
     }
 
     for name, data in {**raw, **derived}.items():
-        if name.lower() in FactorRegistry._FactorRegistry__aliases or name.lower() in FactorRegistry._FactorRegistry__factors:
+        try:
+            FactorRegistry.get(name)
             continue
+        except ValueError:
+            pass
         expr = data["expr"]
         detail = data["detail"]
         try:

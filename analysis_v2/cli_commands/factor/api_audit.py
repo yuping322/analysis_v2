@@ -6,6 +6,7 @@ Extracted from analysis_v2.evaluation.monitoring
 import logging
 import random
 import time
+
 import pandas as pd
 
 logger = logging.getLogger(__name__)
@@ -17,8 +18,8 @@ def run_api_monitoring_check() -> str:
     data completeness, and value sanity.
     """
     from analysis_v2.data import _ensure_initialized
-    from analysis_v2.factors.base import get_dynamic_factors
     from analysis_v2.factors import FactorAPI
+    from analysis_v2.factors.base import get_dynamic_factors
 
     _ensure_initialized()
 

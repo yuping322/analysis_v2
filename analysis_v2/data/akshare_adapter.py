@@ -7,17 +7,19 @@
 from __future__ import annotations
 
 import logging
+import socket
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import TimeoutError as FutureTimeoutError
+from contextlib import contextmanager
 from datetime import datetime
 
 import akshare as ak
 import pandas as pd
-import requests as requests_module
-from requests.adapters import HTTPAdapter
-from urllib3.util.retry import Retry
 
 from ..core.field_mapping import VOLUME_ALIASES, get_optional_columns, require_columns
 from ..core.utils import normalize_chinese_date
+from ._error import RETRYABLE_EXCEPTIONS, call_with_timeout, log_api_error
 from .abstract_data_source import (
     AbstractDataSource,
     AdjustType,
@@ -28,47 +30,26 @@ from .abstract_data_source import (
     ReportPeriod,
 )
 from .utils import bypass_proxy
-from ._error import RETRYABLE_EXCEPTIONS, log_api_error, call_with_timeout
 
 logger = logging.getLogger(__name__)
 
-# ── Custom requests session for East Money APIs ──────────────────────────
+# ── Socket-level timeout for akshare EM API calls ─────────────────────
 # AKShare's stock_*_sheet_by_report_em functions call requests.get() without
 # timeouts on inner paged data requests. Under concurrent load this causes
-# HTTP hangs, which trigger the router's 10s timeout, fill the call pool
-# with zombie threads, and blow the circuit breaker — making ALL subsequent
-# symbols return empty instantly ("all sources exhausted").
-#
-# The fix: a dedicated Session with connection pooling + HTTP retries +
-# default (connect, read) timeouts, installed as a transparent wrapper
-# around requests.get at module load time.
-_EM_SESSION = requests_module.Session()
-_EM_RETRY = Retry(
-    total=3,
-    connect=3,
-    read=3,
-    backoff_factor=1.0,
-    status_forcelist=[429, 500, 502, 503, 504],
-    allowed_methods=["GET"],
-)
-_EM_ADAPTER = HTTPAdapter(
-    max_retries=_EM_RETRY,
-    pool_connections=32,
-    pool_maxsize=32,
-)
-_EM_SESSION.mount("https://", _EM_ADAPTER)
-_EM_SESSION.mount("http://", _EM_ADAPTER)
+# HTTP hangs. We use a socket timeout wrapper instead of monkey-patching
+# requests.get globally (which breaks other akshare APIs like stock_zh_a_spot).
 
-_original_requests_get = requests_module.get
+_NETWORK_TIMEOUT = 30
 
 
-def _patched_requests_get(url, **kwargs):
-    kwargs.setdefault("timeout", (5, 30))
-    return _EM_SESSION.get(url, **kwargs)
-
-
-requests_module.get = _patched_requests_get
-# ── End session patch ────────────────────────────────────────────────────
+@contextmanager
+def _network_timeout(seconds: float = _NETWORK_TIMEOUT):
+    old = socket.getdefaulttimeout()
+    socket.setdefaulttimeout(seconds)
+    try:
+        yield
+    finally:
+        socket.setdefaulttimeout(old)
 
 
 class AKShareDataSource(AbstractDataSource, ESGMixin):
@@ -124,7 +105,52 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
     def __init__(self):
         """初始化适配器"""
-        self._available = True
+        self._available = self._check_import()
+        self._probe_ok: bool | None = None
+        self._probe_last_time: float = 0.0
+        self._probe_ttl: float = 30.0
+
+    @staticmethod
+    def _check_import() -> bool:
+        try:
+            import akshare  # noqa: F401
+            return True
+        except ImportError:
+            return False
+
+    def is_available(self) -> bool:
+        if not self._available:
+            return False
+        now = time.time()
+        if self._probe_ok is not None and (now - self._probe_last_time) < self._probe_ttl:
+            return self._probe_ok
+        # L2 探头：尝试多个东财 API 端点
+        try:
+            import requests
+
+            _urls = [
+                ("https://push2ex.eastmoney.com/getStockFenShi",
+                 {"pagesize": "1", "page": "1", "code": "000001"}),
+                ("https://push2.eastmoney.com/api/qt/clist/get",
+                 {"pn": "1", "pz": "1", "fs": "m:0+t:6", "fields": "f2"}),
+            ]
+            self._probe_ok = False
+            for url, params in _urls:
+                try:
+                    r = requests.get(
+                        url, params=params,
+                        headers={"User-Agent": "Mozilla/5.0"},
+                        timeout=5,
+                    )
+                    if r.status_code == 200 and "data" in r.json():
+                        self._probe_ok = True
+                        break
+                except Exception:
+                    continue
+        except Exception:
+            self._probe_ok = False
+        self._probe_last_time = now
+        return self._probe_ok
 
     def _require_available(self):
         """检查数据源是否可用，不可用则抛出异常"""
@@ -222,10 +248,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         df = df.copy()
         if date_col in df.columns:
             df[date_col] = normalize_chinese_date(df[date_col])
-            df[date_col] = pd.to_datetime(df[date_col])
-            df = df.set_index(date_col)
-        df.index = pd.DatetimeIndex(df.index)
-        return df.sort_index()
+        return super()._set_datetime_index(df, date_col)
 
     # ==================== 腾讯 API ====================
 
@@ -284,16 +307,23 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
     def _daily_by_em(
         self, symbol: str, start_date: str, end_date: str, adjust: str
     ) -> pd.DataFrame:
-        """东方财富 stock_zh_a_hist"""
+        """东方财富 stock_zh_a_hist（5s 超时，超时后快速 fallback）"""
         ak_symbol = self._normalize_symbol(symbol)
         adj = "" if adjust == "none" else adjust
-        df = ak.stock_zh_a_hist(
-            symbol=ak_symbol,
-            period="daily",
-            start_date=start_date or "19900101",
-            end_date=end_date or "20500101",
-            adjust=adj,
-        )
+        with ThreadPoolExecutor(max_workers=1) as ex:
+            future = ex.submit(
+                ak.stock_zh_a_hist,
+                symbol=ak_symbol,
+                period="daily",
+                start_date=start_date or "19900101",
+                end_date=end_date or "20500101",
+                adjust=adj,
+            )
+            try:
+                df = future.result(timeout=5.0)
+            except FutureTimeoutError:
+                logger.warning("EM API timeout for %s (>5s)", symbol)
+                return pd.DataFrame()
         if df is None or df.empty:
             return pd.DataFrame()
         col_map = {
@@ -315,6 +345,10 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         vol_col = get_optional_columns(df, list(VOLUME_ALIASES))
         if vol_col is not None and vol_col != "volume":
             df = df.rename(columns={vol_col: "volume"})
+        if "volume" in df.columns:
+            df["volume"] = df["volume"] * 100
+        if "turnover_rate" in df.columns:
+            df["turnover_rate"] = df["turnover_rate"] / 100.0
         return df
 
     def _daily_by_tencent(
@@ -329,7 +363,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         prefix = self._get_market_code(symbol)
         adj_map = {"qfq": "qfq", "hfq": "hfq", "none": ""}
         df = ak.stock_zh_a_hist_tx(
-            symbol=f"{prefix}{code}",
+            symbol=f"{prefix}{code}".lower(),
             start_date=start_date or "19900101",
             end_date=end_date or "20500101",
             adjust=adj_map.get(adjust, ""),
@@ -350,8 +384,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         df = self._set_datetime_index(df, "date")
         df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume"])
         if "volume" in df.columns:
-            # 成交量（手）× 100 股/手 × 收盘价 = 成交额（元）
-            df["amount"] = (df["volume"] * 100 * df["close"]).round(2)
+            df["volume"] = df["volume"] * 100
+            df["amount"] = (df["volume"] * df["close"]).round(2)
         require_columns(df, "open", "high", "low", "close", "amount")
         return df
 
@@ -386,7 +420,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         )
         return df
 
-    _DAILY_FALLBACKS = [_daily_by_em, _daily_by_tencent, _daily_by_sina]
+    _DAILY_FALLBACKS = [_daily_by_tencent, _daily_by_sina, _daily_by_em]
 
     def get_stock_daily(
         self,
@@ -404,15 +438,22 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         self._require_available()
         if isinstance(symbol, list):
             result = {}
-            for s in symbol:
-                try:
-                    result[s] = self.get_stock_daily(
-                        s, start_date, end_date, count, adjust
-                    )
-                    time.sleep(0.1)
-                except Exception as e:
-                    log_api_error(f"get_stock_daily_batch for {s}", e)
-                    result[s] = pd.DataFrame()
+            with ThreadPoolExecutor(
+                max_workers=min(len(symbol), 8), thread_name_prefix="ak_stock_daily"
+            ) as ex:
+                fut_to_sym = {
+                    ex.submit(
+                        self.get_stock_daily, s, start_date, end_date, count, adjust
+                    ): s
+                    for s in symbol
+                }
+                for future in as_completed(fut_to_sym):
+                    s = fut_to_sym[future]
+                    try:
+                        result[s] = future.result()
+                    except Exception as e:
+                        log_api_error(f"get_stock_daily_batch for {s}", e)
+                        result[s] = pd.DataFrame()
             return result
 
         if count is not None and start_date is None and end_date is None:
@@ -748,7 +789,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             df = None
             for attempt in range(3):
                 try:
-                    with bypass_proxy():
+                    with bypass_proxy(), _network_timeout(30):
                         df = fn(symbol=em_symbol)
                     break
                 except RETRYABLE_EXCEPTIONS as e:
@@ -1727,38 +1768,38 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 "日期": "date",
                 "主力净流入-净额": "net_inflow",
                 "主力净流入-净占比": "net_inflow_pct",
-                "小单净流入-净额": "net_inflow_small",
-                "小单净流入-净占比": "net_inflow_small_pct",
-                "中单净流入-净额": "net_inflow_medium",
-                "中单净流入-净占比": "net_inflow_medium_pct",
-                "大单净流入-净额": "net_inflow_large",
-                "大单净流入-净占比": "net_inflow_large_pct",
-                "超大单净流入-净额": "net_inflow_super",
-                "超大单净流入-净占比": "net_inflow_super_pct",
+                "小单净流入-净额": "small_net_inflow",
+                "小单净流入-净占比": "small_net_inflow_pct",
+                "中单净流入-净额": "medium_net_inflow",
+                "中单净流入-净占比": "medium_net_inflow_pct",
+                "大单净流入-净额": "large_net_inflow",
+                "大单净流入-净占比": "large_net_inflow_pct",
+                "超大单净流入-净额": "super_large_net_inflow",
+                "超大单净流入-净占比": "super_large_net_inflow_pct",
             }
 
             df = self._normalize_df_columns(df, col_map)
             standard_cols = [
                 "date",
                 "net_inflow",
-                "net_inflow_small",
-                "net_inflow_medium",
-                "net_inflow_large",
-                "net_inflow_super",
+                "small_net_inflow",
+                "medium_net_inflow",
+                "large_net_inflow",
+                "super_large_net_inflow",
             ]
             df = df[[c for c in standard_cols if c in df.columns]]
             df = self._set_datetime_index(df, "date")
             numeric_cols = [
                 "net_inflow",
                 "net_inflow_pct",
-                "net_inflow_small",
-                "net_inflow_small_pct",
-                "net_inflow_medium",
-                "net_inflow_medium_pct",
-                "net_inflow_large",
-                "net_inflow_large_pct",
-                "net_inflow_super",
-                "net_inflow_super_pct",
+                "small_net_inflow",
+                "small_net_inflow_pct",
+                "medium_net_inflow",
+                "medium_net_inflow_pct",
+                "large_net_inflow",
+                "large_net_inflow_pct",
+                "super_large_net_inflow",
+                "super_large_net_inflow_pct",
             ]
             df = self._to_numeric_cols(df, [c for c in numeric_cols if c in df.columns])
 
@@ -1865,17 +1906,6 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             return df
         except Exception as e:
             log_api_error(f"get_north_money_holdings for {symbol}", e)
-            return pd.DataFrame()
-
-    def get_stock_hot_rank(self) -> pd.DataFrame:
-        try:
-            self._require_available()
-            df = ak.stock_hot_rank_em()
-            if df is None or df.empty:
-                return pd.DataFrame()
-            return df
-        except Exception as e:
-            log_api_error("get_stock_hot_rank", e)
             return pd.DataFrame()
 
     def get_stock_comment(self, symbol: str | None = None) -> pd.DataFrame:
@@ -2660,6 +2690,19 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             df = func(date=nd)
             if df is None or df.empty:
                 return pd.DataFrame()
+            col_map = {
+                "代码": "symbol",
+                "名称": "name",
+                "最新价": "close",
+                "涨跌幅": "change_pct",
+                "连板数": "limit_count",
+                "封板资金": "limit_amount",
+                "首次封板时间": "first_limit_time",
+                "最后封板时间": "last_limit_time",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             return df
         except Exception as e:
             log_api_error(f"get_limit_up_pool for {date}", e)
@@ -3361,9 +3404,11 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             df["prev_cumulative"] = df.groupby("year")["cumulative_gdp"].shift(1)
             # Q1: 直接用单季值; Q2-Q4: 当期累积 - 上期累积
             df["gdp"] = df.apply(
-                lambda r: r["cumulative_gdp"]
-                if r["q_end"] == 1
-                else r["cumulative_gdp"] - (r["prev_cumulative"] or 0),
+                lambda r: (
+                    r["cumulative_gdp"]
+                    if r["q_end"] == 1
+                    else r["cumulative_gdp"] - (r["prev_cumulative"] or 0)
+                ),
                 axis=1,
             )
 
@@ -3377,10 +3422,10 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             # 设置日期为季度末
             month_map = {1: 3, 2: 6, 3: 9, 4: 12}
             df["date"] = df.apply(
-                lambda r: pd.Timestamp(
-                    year=r["year"], month=month_map[r["q_end"]], day=1
-                )
-                + pd.offsets.MonthEnd(0),
+                lambda r: (
+                    pd.Timestamp(year=r["year"], month=month_map[r["q_end"]], day=1)
+                    + pd.offsets.MonthEnd(0)
+                ),
                 axis=1,
             )
             df = df.set_index("date").sort_index()
@@ -3615,10 +3660,9 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             # 解析"2026年04月份" → 2026-04-01
             if "date" in df.columns:
                 df["date"] = df["date"].apply(
-                    lambda x: str(x)
-                    .replace("年", "-")
-                    .replace("月份", "")
-                    .replace("月", "")
+                    lambda x: (
+                        str(x).replace("年", "-").replace("月份", "").replace("月", "")
+                    )
                 )
                 df["date"] = pd.to_datetime(df["date"] + "-01", errors="coerce")
                 df = df.set_index("date")
@@ -3977,23 +4021,32 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         "ths": lambda: ak.stock_info_global_ths(),
     }
 
-    def get_stock_news(self, symbol: str, start_date: str | None = None,
-                       end_date: str | None = None, limit: int = 100) -> pd.DataFrame:
+    def get_stock_news(
+        self,
+        symbol: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        limit: int = 100,
+    ) -> pd.DataFrame:
         try:
             self._require_available()
             sym = self._normalize_symbol(symbol)
             df = ak.stock_news_em(symbol=sym)
             if df is None or df.empty:
                 return pd.DataFrame()
-            df = df.rename(columns={
-                "发布时间": "pub_date",
-                "新闻标题": "title",
-                "新闻内容": "content",
-                "文章来源": "source",
-                "新闻链接": "url",
-            })
+            df = df.rename(
+                columns={
+                    "发布时间": "pub_date",
+                    "新闻标题": "title",
+                    "新闻内容": "content",
+                    "文章来源": "source",
+                    "新闻链接": "url",
+                }
+            )
             df["symbol"] = sym
-            df["pub_date"] = pd.to_datetime(df["pub_date"], errors="coerce").dt.normalize()
+            df["pub_date"] = pd.to_datetime(
+                df["pub_date"], errors="coerce"
+            ).dt.normalize()
             df = df.dropna(subset=["pub_date"])
             if start_date:
                 df = df[df["pub_date"] >= pd.Timestamp(start_date)]
@@ -4006,9 +4059,12 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             log_api_error(f"get_stock_news for {symbol}", e)
             return pd.DataFrame()
 
-    def get_news_flash(self, start_date: str | None = None,
-                       end_date: str | None = None,
-                       sources: list[str] | None = None) -> pd.DataFrame:
+    def get_news_flash(
+        self,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        sources: list[str] | None = None,
+    ) -> pd.DataFrame:
         try:
             self._require_available()
             source_keys = sources or list(self._NEWSFLASH_SOURCES.keys())
@@ -4024,14 +4080,33 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 if df is None or df.empty:
                     continue
                 if key == "cls":
-                    df = df.rename(columns={"发布日期": "pub_date", "发布时间": "pub_time", "标题": "title", "内容": "content"})
+                    df = df.rename(
+                        columns={
+                            "发布日期": "pub_date",
+                            "发布时间": "pub_time",
+                            "标题": "title",
+                            "内容": "content",
+                        }
+                    )
                 elif key == "sina":
                     df = df.rename(columns={"时间": "pub_time", "内容": "content"})
                     df["title"] = df["content"]
                 else:
-                    df = df.rename(columns={"发布时间": "pub_date", "标题": "title", "摘要": "content"})
+                    df = df.rename(
+                        columns={
+                            "发布时间": "pub_date",
+                            "标题": "title",
+                            "摘要": "content",
+                        }
+                    )
                 df["source_id"] = key
-                df["source"] = {"cls": "财联社", "em": "东方财富", "sina": "新浪财经", "futu": "富途牛牛", "ths": "同花顺"}.get(key, key)
+                df["source"] = {
+                    "cls": "财联社",
+                    "em": "东方财富",
+                    "sina": "新浪财经",
+                    "futu": "富途牛牛",
+                    "ths": "同花顺",
+                }.get(key, key)
                 frames.append(df)
             if not frames:
                 return pd.DataFrame()
@@ -4050,10 +4125,13 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             log_api_error("get_news_flash", e)
             return pd.DataFrame()
 
-    def get_analyst_report(self, symbol: str | None = None,
-                           start_date: str | None = None,
-                           end_date: str | None = None,
-                           limit: int = 100) -> pd.DataFrame:
+    def get_analyst_report(
+        self,
+        symbol: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        limit: int = 100,
+    ) -> pd.DataFrame:
         try:
             self._require_available()
             sym = self._normalize_symbol(symbol) if symbol else "000001"
@@ -4071,7 +4149,9 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             }
             existing = {k: v for k, v in col_map.items() if k in df.columns}
             df = df.rename(columns=existing)
-            df["pub_date"] = pd.to_datetime(df["pub_date"], errors="coerce").dt.normalize()
+            df["pub_date"] = pd.to_datetime(
+                df["pub_date"], errors="coerce"
+            ).dt.normalize()
             if start_date:
                 df = df[df["pub_date"] >= pd.Timestamp(start_date)]
             if end_date:
@@ -4083,9 +4163,12 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             log_api_error(f"get_analyst_report for {symbol}", e)
             return pd.DataFrame()
 
-    def get_insider_trade(self, symbol: str | None = None,
-                          start_date: str | None = None,
-                          end_date: str | None = None) -> pd.DataFrame:
+    def get_insider_trade(
+        self,
+        symbol: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
         try:
             self._require_available()
             df = ak.stock_inner_trade_xq()
@@ -4103,7 +4186,9 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             }
             existing = {k: v for k, v in col_map.items() if k in df.columns}
             df = df.rename(columns=existing)
-            df["trade_date"] = pd.to_datetime(df["trade_date"], errors="coerce").dt.normalize()
+            df["trade_date"] = pd.to_datetime(
+                df["trade_date"], errors="coerce"
+            ).dt.normalize()
             for col in ["change_shares", "change_price", "hold_shares_after"]:
                 if col in df.columns:
                     df[col] = pd.to_numeric(df[col], errors="coerce")
@@ -4114,14 +4199,17 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 df = df[df["trade_date"] >= pd.Timestamp(start_date)]
             if end_date:
                 df = df[df["trade_date"] <= pd.Timestamp(end_date)]
-            df["change_type"] = df["change_shares"].apply(lambda x: "增持" if x > 0 else "减持" if x < 0 else "不变")
+            df["change_type"] = df["change_shares"].apply(
+                lambda x: "增持" if x > 0 else "减持" if x < 0 else "不变"
+            )
             return df
         except Exception as e:
             log_api_error(f"get_insider_trade for {symbol}", e)
             return pd.DataFrame()
 
-    def get_major_contract(self, start_date: str | None = None,
-                           end_date: str | None = None) -> pd.DataFrame:
+    def get_major_contract(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._require_available()
             sd = (start_date or "20180101").replace("-", "")
@@ -4129,7 +4217,11 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             df = ak.stock_zdhtmx_em(start_date=sd, end_date=ed)
             if df is None or df.empty:
                 return pd.DataFrame()
-            date_col = "公告日期" if "公告日期" in df.columns else ("签署日期" if "签署日期" in df.columns else None)
+            date_col = (
+                "公告日期"
+                if "公告日期" in df.columns
+                else ("签署日期" if "签署日期" in df.columns else None)
+            )
             col_map = {
                 "股票代码": "symbol",
                 "股票简称": "name",
@@ -4144,7 +4236,9 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             existing = {k: v for k, v in col_map.items() if k in df.columns}
             df = df.rename(columns=existing)
             if date_col:
-                df["announce_date"] = pd.to_datetime(df["announce_date"], errors="coerce").dt.normalize()
+                df["announce_date"] = pd.to_datetime(
+                    df["announce_date"], errors="coerce"
+                ).dt.normalize()
             for col in ["contract_amount", "revenue_ratio"]:
                 if col in df.columns:
                     df[col] = pd.to_numeric(df[col], errors="coerce")
@@ -4165,10 +4259,14 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             try:
                 df_irm = ak.stock_irm_cninfo(symbol=sym)
                 if df_irm is not None and not df_irm.empty:
-                    df_irm = df_irm.rename(columns={
-                        "问题": "question", "回答内容": "answer",
-                        "提问时间": "q_date", "股票代码": "symbol",
-                    })
+                    df_irm = df_irm.rename(
+                        columns={
+                            "问题": "question",
+                            "回答内容": "answer",
+                            "提问时间": "q_date",
+                            "股票代码": "symbol",
+                        }
+                    )
                     df_irm["source"] = "irm"
                     frames.append(df_irm)
             except Exception:
@@ -4176,10 +4274,14 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             try:
                 df_sse = ak.stock_sns_sseinfo(symbol=sym)
                 if df_sse is not None and not df_sse.empty:
-                    df_sse = df_sse.rename(columns={
-                        "问题": "question", "回答": "answer",
-                        "问题时间": "q_date", "股票代码": "symbol",
-                    })
+                    df_sse = df_sse.rename(
+                        columns={
+                            "问题": "question",
+                            "回答": "answer",
+                            "问题时间": "q_date",
+                            "股票代码": "symbol",
+                        }
+                    )
                     df_sse["source"] = "sse"
                     frames.append(df_sse)
             except Exception:
@@ -4187,7 +4289,9 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             if not frames:
                 return pd.DataFrame()
             result = pd.concat(frames, ignore_index=True)
-            result["q_date"] = pd.to_datetime(result["q_date"], errors="coerce").dt.normalize()
+            result["q_date"] = pd.to_datetime(
+                result["q_date"], errors="coerce"
+            ).dt.normalize()
             result = result.dropna(subset=["question"])
             return result.head(limit)
         except Exception as e:
@@ -4202,7 +4306,9 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             if df is None or df.empty:
                 return pd.DataFrame()
             col_map = {"时间": "date", "排名": "hot_rank"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" in df.columns:
                 df["date"] = pd.to_datetime(df["date"], errors="coerce").dt.normalize()
             if date and "date" in df.columns:
@@ -4212,30 +4318,41 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             log_api_error("get_stock_hot_rank", e)
             return pd.DataFrame()
 
-    def get_stock_announcement(self, symbol: str | None = None,
-                               category: str | None = None,
-                               start_date: str | None = None,
-                               end_date: str | None = None,
-                               limit: int = 500) -> pd.DataFrame:
+    def get_stock_announcement(
+        self,
+        symbol: str | None = None,
+        category: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        limit: int = 500,
+    ) -> pd.DataFrame:
         try:
             self._require_available()
             cat = category or "全部"
             if symbol:
                 sym = self._normalize_symbol(symbol)
-                df = ak.stock_individual_notice_report(symbol=sym, start_date=start_date or "", end_date=end_date or "")
+                df = ak.stock_individual_notice_report(
+                    symbol=sym, start_date=start_date or "", end_date=end_date or ""
+                )
             else:
                 date_str = (end_date or start_date or "20250101")[:10].replace("-", "")
                 df = ak.stock_notice_report(symbol=cat, date=date_str)
             if df is None or df.empty:
                 return pd.DataFrame()
             col_map = {
-                "代码": "symbol", "名称": "name", "公告标题": "title",
-                "公告类型": "category", "公告日期": "announce_date", "网址": "url",
+                "代码": "symbol",
+                "名称": "name",
+                "公告标题": "title",
+                "公告类型": "category",
+                "公告日期": "announce_date",
+                "网址": "url",
             }
             existing = {k: v for k, v in col_map.items() if k in df.columns}
             df = df.rename(columns=existing)
             if "announce_date" in df.columns:
-                df["announce_date"] = pd.to_datetime(df["announce_date"], errors="coerce").dt.normalize()
+                df["announce_date"] = pd.to_datetime(
+                    df["announce_date"], errors="coerce"
+                ).dt.normalize()
             if category and "category" in df.columns:
                 df = df[df["category"] == category]
             if start_date and "announce_date" in df.columns:
@@ -4247,27 +4364,36 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             log_api_error(f"get_stock_announcement for {symbol}", e)
             return pd.DataFrame()
 
-    def get_eco_calendar(self, date: str | None = None,
-                         country: str | None = None) -> pd.DataFrame:
+    def get_eco_calendar(
+        self, date: str | None = None, country: str | None = None
+    ) -> pd.DataFrame:
         logger.warning("get_eco_calendar not available in AKShare; use Tushare")
         return pd.DataFrame()
 
-    def get_policy_news(self, start_date: str | None = None,
-                        end_date: str | None = None) -> pd.DataFrame:
+    def get_policy_news(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
         logger.warning("get_policy_news not available in AKShare; use Tushare")
         return pd.DataFrame()
 
-    def get_news_sentiment_daily(self, symbol: str | None = None,
-                                  start_date: str | None = None,
-                                  end_date: str | None = None) -> pd.DataFrame:
-        logger.warning("get_news_sentiment_daily not available in AKShare; read from parquet")
+    def get_news_sentiment_daily(
+        self,
+        symbol: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
+        logger.warning(
+            "get_news_sentiment_daily not available in AKShare; read from parquet"
+        )
         return pd.DataFrame()
 
-    def get_realtime_news(self, sources: list[str] | None = None,
-                          limit_per_source: int = 20) -> pd.DataFrame:
+    def get_realtime_news(
+        self, sources: list[str] | None = None, limit_per_source: int = 20
+    ) -> pd.DataFrame:
         try:
             self._require_available()
             from .news.news_sentiment_pipeline import NewsSentimentPipeline
+
             pipeline = NewsSentimentPipeline()
             df = pipeline.fetch_and_link(limit_per_source=limit_per_source)
             return df if df is not None else pd.DataFrame()
@@ -4283,7 +4409,9 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             if df is None or df.empty:
                 return pd.DataFrame()
             col_map = {"时间": "date", "排名": "hot_rank"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             return df
         except Exception as e:
             log_api_error("get_realtime_hot", e)

@@ -18,7 +18,7 @@ from __future__ import annotations
 import importlib as _importlib
 
 # 集中式配置
-from . import config
+from . import config, config_base, eval_config
 
 # IC计算核心模块 — 懒加载（scipy.stats 导入慢，按需加载）
 _LAZY_MODULES = {"ic_core"}
@@ -36,6 +36,9 @@ from ..data.abstract_data_source import (
 from ..data.abstract_data_source import (
     AbstractDataSource as DataSource,
 )
+
+# cache_manager 兼容别名
+from .cache.manager import FactorCacheManager as CacheManager
 from .field_mapping import (
     FIELD_TYPES,
     FIELD_UNITS,
@@ -116,6 +119,8 @@ def __getattr__(name):
 __all__ = [
     # 配置模块
     "config",
+    "config_base",
+    "eval_config",
     # 接口
     "DataSource",
     "AbstractDataSource",

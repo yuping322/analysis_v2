@@ -480,7 +480,9 @@ class CachedQueryBuilder:
         frames = []
         for date in dates:
             try:
-                df = self._api.store.read_multi(date, priority=FACTOR_READ_ORDER, symbols=symbols)
+                df = self._api.store.read_multi(
+                    date, priority=FACTOR_READ_ORDER, symbols=symbols
+                )
                 if not df.empty:
                     frames.append(df)
             except Exception as e:

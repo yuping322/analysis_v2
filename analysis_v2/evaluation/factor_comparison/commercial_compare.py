@@ -662,7 +662,7 @@ def compare_factors(
         result_df = result_df.sort_values(
             "rel_diff", ascending=False, na_position="last"
         )
-        print(f"\n  Top differences:")
+        print("\n  Top differences:")
         print(
             result_df.head(20).to_string(
                 index=False,
@@ -748,11 +748,11 @@ def run_compute_and_compare(
 
     t_start = time.time()
 
-    print(f"\n[1/3] Loading parquet files ...")
+    print("\n[1/3] Loading parquet files ...")
     all_files = get_parquet_files(lookback_start, date)
     print(f"  Found {len(all_files)} parquet files")
 
-    print(f"\n[2/3] Computing factors ...")
+    print("\n[2/3] Computing factors ...")
     result = compute_batch_factors(
         all_files,
         date,
@@ -772,7 +772,7 @@ def run_compute_and_compare(
         print(f"  Factors saved: {save_path}")
 
     if compare:
-        print(f"\n[3/3] Loading commercial CSV and comparing ...")
+        print("\n[3/3] Loading commercial CSV and comparing ...")
         commercial = _load_commercial_csv(comm_dir, date)
         if commercial.empty:
             print(f"  Warning: No commercial CSV for {date}")
@@ -786,7 +786,7 @@ def run_compute_and_compare(
             )
             metrics = comp_result["metrics"]
     else:
-        print(f"\n[3/3] Skipping comparison (--no-compare)")
+        print("\n[3/3] Skipping comparison (--no-compare)")
         metrics = {
             "date": date,
             "symbols": n_syms,

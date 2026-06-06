@@ -25,6 +25,9 @@
 from __future__ import annotations
 
 from .manager import FactorCacheManager
+
+# 兼容别名：部分测试/代码引用 CacheManager 而非 FactorCacheManager
+CacheManager = FactorCacheManager
 from .memory import (
     DataCache,
     cached_fetch,
@@ -34,6 +37,7 @@ from .memory import (
 from .store import FactorStore, FileLock
 
 __all__ = [
+    "CacheManager",
     "DataCache",
     "FactorCacheManager",
     "FactorStore",

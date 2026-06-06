@@ -3,25 +3,23 @@ from __future__ import annotations
 import os
 import time
 from collections import defaultdict
-from datetime import date, datetime
+from datetime import datetime
 from pathlib import Path
 from typing import Any
-
-import numpy as np
-import pandas as pd
 
 PROJECT_ROOT = str(Path(__file__).resolve().parent.parent.parent.parent)
 DEFAULT_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "validation")
 
-from analysis_v2.core.schemas import get_table_schema
 
-from .comparator import ALL_CONFIGS, compare_sources
-from .source_registry import registry
-from .sources import fetch_from_sources
-from .symbols import get_random_symbols
 
-from .scoring_utils import _color, _KNOWN_STALE, _score_bar
-from .scoring_rules import score_completeness, score_accuracy, score_freshness, score_consistency, score_availability
+from .scoring_rules import (
+    score_accuracy,
+    score_availability,
+    score_completeness,
+    score_consistency,
+    score_freshness,
+)
+from .scoring_utils import _KNOWN_STALE, _color, _score_bar
 
 # ---------------------------------------------------------------------------
 # Public API

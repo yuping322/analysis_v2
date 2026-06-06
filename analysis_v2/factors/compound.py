@@ -19,10 +19,9 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from .expression.evaluator import _validate_ast
-
 from ..core.config import DEFAULT_COUNT
 from .base import ExpressionFactor, FactorRegistry
+from .expression.evaluator import _validate_ast
 
 logger = logging.getLogger(__name__)
 
@@ -95,7 +94,7 @@ _EXTRA_BUILTINS: dict[str, Any] = {
     "ema": lambda s, w=None: _get_expression_func("EMA")(s, w or 20),
     "std": lambda s, w=None: _get_expression_func("STD")(s, w or 20),
     "rank": lambda x: x.rank(pct=True),
-    "zscore": lambda x: (x - x.mean()) / (x.std() + 1e-12),
+    "zscore": lambda x: (x - x.mean(skipna=False)) / (x.std() + 1e-12),
 }
 
 # ── Derived-column pattern resolution ────────────────────────────────────
@@ -112,6 +111,7 @@ _ROLLING_MAP: dict[str, str] = {
 
 _DERIVED_RE = re.compile(r"^(.+)_([a-z]+)_(\d+)$")
 _INDICATOR_RE = re.compile(r"^([a-z]+)_(\d+)$")
+_ADV_RE = re.compile(r"^adv(\d+)$", re.IGNORECASE)
 
 
 def _try_derive_from_df(name: str, df: pd.DataFrame) -> pd.Series | None:
@@ -128,6 +128,21 @@ def _try_derive_from_df(name: str, df: pd.DataFrame) -> pd.Series | None:
         return None
     try:
         r = expr_func(df[base], int(win_str))
+        return r if isinstance(r, pd.Series) else None
+    except Exception:
+        return None
+
+
+def _try_adv_pattern(name: str, df: pd.DataFrame) -> pd.Series | None:
+    """Pattern ``adv{N}`` → ADV(volume, N), e.g. adv20."""
+    m = _ADV_RE.match(name)
+    if not m:
+        return None
+    adv_func = _get_expression_func("ADV")
+    if adv_func is None or "volume" not in df.columns:
+        return None
+    try:
+        r = adv_func(df["volume"], int(m.group(1)))
         return r if isinstance(r, pd.Series) else None
     except Exception:
         return None
@@ -200,6 +215,44 @@ def resolve_dependencies(expression: str) -> list[str]:
         except ValueError:
             continue
     return sorted(deps)
+
+
+def _check_dependency_cycles(name: str) -> None:
+    """Check if a newly registered factor creates a circular dependency.
+
+    Re-resolves variable references from every registered CompoundExpressionFactor
+    (including the new one) so that textual cross-references are visible
+    regardless of registration order.
+    """
+    builtins = _all_builtins()
+    all_deps: dict[str, list[str]] = {}
+
+    for fname in FactorRegistry.list_factors():
+        try:
+            factor = FactorRegistry.get(fname)
+        except ValueError:
+            continue
+        if not isinstance(factor, CompoundExpressionFactor):
+            continue
+        vars_in_expr = extract_variable_names(factor.expression)
+        deps = sorted(v for v in vars_in_expr if v not in builtins)
+        all_deps[fname] = deps
+
+    visited: set[str] = set()
+    path: set[str] = set()
+
+    def _visit(node: str) -> None:
+        if node in path:
+            raise ValueError(f"Circular dependency detected: '{node}'")
+        if node in visited:
+            return
+        visited.add(node)
+        path.add(node)
+        for dep in all_deps.get(node, []):
+            _visit(dep)
+        path.discard(node)
+
+    _visit(name)
 
 
 def register_missing_dependency(name: str) -> bool:
@@ -292,14 +345,20 @@ class CompoundExpressionFactor(ExpressionFactor):
         description: str = "",
         category: str = "compound",
         dependencies: list[str] | None = None,
+        detail: str = "",
     ):
-        super().__init__(name, expression, description, category=category)
+        super().__init__(
+            name, expression, description, category=category, detail=detail
+        )
         self.dependencies = (
             dependencies
             if dependencies is not None
             else resolve_dependencies(expression)
         )
         self._init_ref_resolution(expression)
+        self._compiled_code = compile(
+            ast.parse(expression, mode="eval"), "<expression>", "eval"
+        )
 
     def _init_ref_resolution(self, expression: str) -> None:
         """Pre-compute variable categories for fast runtime resolution."""
@@ -349,8 +408,7 @@ class CompoundExpressionFactor(ExpressionFactor):
         _validate_ast(tree)
         try:
             with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
-                code = compile(tree, "<expression>", "eval")
-                result = eval(code, {"__builtins__": {}}, context)
+                result = eval(self._compiled_code, {"__builtins__": {}}, context)
         except (NameError, KeyError, TypeError, ZeroDivisionError) as e:
             logger.debug(
                 "CompoundExpression '%s' eval failed (%s): %s",
@@ -371,7 +429,9 @@ class CompoundExpressionFactor(ExpressionFactor):
             result = result.iloc[:, 0]
         elif isinstance(result, (int, float, np.number)):
             result = pd.Series([float(result)] * len(df), index=df.index)
-        elif not isinstance(result, (pd.Series, np.ndarray)):
+        elif isinstance(result, np.ndarray):
+            result = pd.Series(result, index=df.index)
+        elif not isinstance(result, pd.Series):
             result = pd.Series(result)
 
         result = result.replace([np.inf, -np.inf], np.nan)
@@ -401,10 +461,17 @@ class CompoundExpressionFactor(ExpressionFactor):
 
         # 2b. Valuation columns (market_cap, pe_ratio, etc. — not in stock_daily)
         valuation_cols = [
-            "market_cap", "circulating_market_cap",
-            "pe_ratio", "pb_ratio", "ps_ratio", "pcf_ratio", "peg_ratio",
-            "dv_ratio", "dv_ttm",
-            "total_shares", "circulating_shares",
+            "market_cap",
+            "circulating_market_cap",
+            "pe_ratio",
+            "pb_ratio",
+            "ps_ratio",
+            "pcf_ratio",
+            "peg_ratio",
+            "dv_ratio",
+            "dv_ttm",
+            "total_shares",
+            "circulating_shares",
         ]
         try:
             val_df = self.data_source.get_valuation(symbol, end_date=end_date)
@@ -417,7 +484,7 @@ class CompoundExpressionFactor(ExpressionFactor):
                     ):
                         context[col] = val_df[col].reindex(df.index)
         except Exception:
-            logger.debug(
+            logger.warning(
                 "get_valuation failed for symbol=%s end_date=%s", symbol, end_date
             )
 
@@ -458,6 +525,9 @@ class CompoundExpressionFactor(ExpressionFactor):
             # Try: {indicator}_{window} (e.g. cci_160)
             if resolved is None:
                 resolved = _try_derive_indicator(ref, df)
+            # Try: adv{N} (e.g. adv20)
+            if resolved is None:
+                resolved = _try_adv_pattern(ref, df)
             if resolved is not None:
                 context[ref] = resolved
             else:

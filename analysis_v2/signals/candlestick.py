@@ -441,7 +441,7 @@ class EngulfingSignal(SignalBase):
                         else 0.0,
                         "metadata": {
                             "prev_open": prev_open,
-                            "prev_close": prev_close,
+                            "pre_close": prev_close,
                             "curr_open": curr_open,
                             "curr_close": curr_close,
                         },
@@ -463,7 +463,7 @@ class EngulfingSignal(SignalBase):
                         else 0.0,
                         "metadata": {
                             "prev_open": prev_open,
-                            "prev_close": prev_close,
+                            "pre_close": prev_close,
                             "curr_open": curr_open,
                             "curr_close": curr_close,
                         },
@@ -526,7 +526,7 @@ class HaramiSignal(SignalBase):
                         "strength": 0.6,
                         "metadata": {
                             "prev_open": prev_open,
-                            "prev_close": prev_close,
+                            "pre_close": prev_close,
                             "curr_open": curr_open,
                             "curr_close": curr_close,
                         },
@@ -541,7 +541,7 @@ class HaramiSignal(SignalBase):
                         "strength": 0.6,
                         "metadata": {
                             "prev_open": prev_open,
-                            "prev_close": prev_close,
+                            "pre_close": prev_close,
                             "curr_open": curr_open,
                             "curr_close": curr_close,
                         },

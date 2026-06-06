@@ -354,7 +354,7 @@ def generate_report(
     lines.append("\n---\n\n## 风险因子分析\n\n")
     lines.append("| Factor | Status | N | Match% | RelDiff |\n")
     lines.append("|---|---|---|---|---|\n")
-    for f in ["raw_beta", "relative_strength", "maximum_margin", "beta", "momentum"]:
+    for f in ["beta_raw", "relative_strength", "maximum_margin", "beta", "momentum"]:
         if f in results:
             r = results[f]
             lines.append(

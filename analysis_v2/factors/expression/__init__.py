@@ -7,7 +7,13 @@ from __future__ import annotations
 
 from .compiler import compile_formula, get_available_functions, validate_formula
 from .compute import compute_formula
-from .evaluator import build_context, evaluate_expression, evaluate_formula, evaluate_panel_expression, is_safe
+from .evaluator import (
+    build_context,
+    evaluate_expression,
+    evaluate_formula,
+    evaluate_panel_expression,
+    is_safe,
+)
 from .functions import EXPRESSION_FUNCS
 from .lexer import FUNCTIONS, tokenize
 from .parser import FormulaNode, parse

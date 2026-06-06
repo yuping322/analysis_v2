@@ -164,6 +164,8 @@ class BaoStockDataSource(AbstractDataSource):
                 df,
                 ["open", "high", "low", "close", "volume", "amount", "turnover_rate"],
             )
+            if "turnover_rate" in df.columns:
+                df["turnover_rate"] = df["turnover_rate"] / 100.0
             if count is not None:
                 df = df.tail(count)
             return df
@@ -875,7 +877,7 @@ class BaoStockDataSource(AbstractDataSource):
     ) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_limit_up_pool(self, date: str) -> pd.DataFrame:
+    def get_limit_up_pool(self, date: str, pool_type: str = "today") -> pd.DataFrame:
         return pd.DataFrame()
 
     def get_limit_down_pool(self, date: str) -> pd.DataFrame:

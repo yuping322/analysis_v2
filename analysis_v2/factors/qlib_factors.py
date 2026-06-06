@@ -156,6 +156,20 @@ class QlibAlphaFactor(FactorBase):
             if dfs and len(dfs) > 1:
                 try:
                     ohlcv = pd.concat(dfs)
+                    min_rows = max(count // 2, 10)
+                    rows_per_code = ohlcv.groupby("code").size()
+                    insufficient = rows_per_code[rows_per_code < min_rows].index
+                    if len(insufficient) > 0:
+                        logger.warning(
+                            "Skipping %d symbols with insufficient data (<%d rows)",
+                            len(insufficient),
+                            min_rows,
+                        )
+                        ohlcv = ohlcv[~ohlcv["code"].isin(insufficient)]
+                    if ohlcv.empty:
+                        raise ValueError(
+                            "No symbols have sufficient data for qlib batch"
+                        )
                     batch = qlib_ind.QlibFactorExtractor.extract_all(
                         ohlcv=ohlcv, factor_set=self.factor_set
                     )
@@ -177,7 +191,10 @@ class QlibAlphaFactor(FactorBase):
                                     ] = sym_df
                                 cached[sym] = sym_df
                 except Exception:
-                    logger.warning("Failed to fetch batch factor data for %s", sym, exc_info=True)
+                    logger.warning(
+                        "Failed to fetch batch factor data, falling back to individual compute",
+                        exc_info=True,
+                    )
 
             for sym in uncached:
                 if sym in cached:
@@ -190,7 +207,9 @@ class QlibAlphaFactor(FactorBase):
                                 (sym, end_date, count, self.factor_set), pd.DataFrame()
                             )
                 except Exception:
-                    logger.warning("Failed to compute factor for %s", sym, exc_info=True)
+                    logger.warning(
+                        "Failed to compute factor for %s", sym, exc_info=True
+                    )
 
         result = {}
         for sym in symbols:

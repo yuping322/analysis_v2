@@ -5,21 +5,19 @@
 from __future__ import annotations
 
 import ast
+import inspect
 import logging
 import os
-import re
 import threading
 import time
 from abc import ABC, abstractmethod
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import Any, Callable
-from unittest.mock import MagicMock
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any, Literal
 
-import numpy as np
 import pandas as pd
 
 from ..core.config import DEFAULT_COUNT
-from ..indicators import talib_wrapper
 from .expression.evaluator import build_context, evaluate_expression
 
 logger = logging.getLogger(__name__)
@@ -52,12 +50,31 @@ class FactorBase(ABC):
     detail: str = ""
     aliases: list[str] | None = None
 
+    def __init__(self, **kwargs):
+        super().__init__()
+
     # 最小数据行数：compute_batch 预检过滤，行数不足的 symbol 直接跳过不派发到线程池
     # 0 表示不检查（默认）。设置此值可避免大量 symbol 空跑线程池的开销。
     min_data_count: int = 0
 
+    # 因子需要的最小历史天数（含 warmup）。
+    # PanelStore 会取全量因子 max(min_history) + WARMUP_MARGIN 来加载面板。
+    # 各因子覆盖此值 = 实际需要的 rolling 窗口。
+    # 例如 MA20 -> 20, Vol250 -> 250, Sharpe60 -> 60, 52Week -> 250
+    min_history: int = 0
+
     # 统一错误处理策略: "strict" 严格模式, "tolerant" 容错模式(默认)
     error_policy: str = "strict"
+
+    # ── 管道编排元数据 ──
+    # 计算相位：数字越小越先执行。0=基础因子, 1=截面衍生, 2=截面变换
+    phase: int = 0
+    # 是否需要跨日期回填（季报/年报驱动型因子在写入时做 ffill+bfill）
+    needs_backfill: bool = False
+    # 是否为截面因子（compute_batch 内需读取全市场截面数据）
+    cross_sectional: bool = False
+    # 截面因子依赖的输入列名列表
+    depends_on: list[str] | None = None
 
     @abstractmethod
     def compute(
@@ -86,6 +103,7 @@ class FactorBase(ABC):
         symbols: list[str],
         end_date: str | None = None,
         serial: bool = False,
+        start_date: str | None = None,
         **kwargs,
     ) -> pd.DataFrame:
         """
@@ -98,20 +116,32 @@ class FactorBase(ABC):
 
         Args:
             symbols: 股票代码列表
+            start_date: 起始日期（可选）。传入后返回 [start_date, end_date] 区间的因子值
             end_date: 结束日期
             serial: True 时顺序执行（避免嵌套线程池 GIL 竞争）
-            **kwargs: 其他参数
+            **kwargs: 其他参数（如 count, _skip_precheck）
 
         Returns:
             因子值矩阵 (index=Date, columns=Symbols)
             如果因子返回 DataFrame（如 macd, kdj, boll, adx），会展开为多列
         """
-        start_date_str = kwargs.pop("start_date", None)
-        if start_date_str and "count" not in kwargs:
-            start = pd.Timestamp(start_date_str)
+        _skip_precheck = kwargs.pop("_skip_precheck", False)
+        # 兼容旧调用方式（start_date 仍在 kwargs 中）
+        kw_start = kwargs.pop("start_date", None)
+        if kw_start is not None:
+            if start_date is not None and start_date != kw_start:
+                logger.warning(
+                    "compute_batch received start_date both as positional arg (%s) "
+                    "and in **kwargs (%s). Using positional value.",
+                    start_date, kw_start,
+                )
+            else:
+                start_date = kw_start
+        if start_date and "count" not in kwargs:
+            start = pd.Timestamp(start_date)
             end = pd.Timestamp(end_date) if end_date else pd.Timestamp.now()
             estimated_trading_days = max(int((end - start).days * 0.7), 252)
-            kwargs["count"] = estimated_trading_days * 4
+            kwargs["count"] = estimated_trading_days + self.min_history
 
         computed = {}
         errors = []
@@ -119,6 +149,7 @@ class FactorBase(ABC):
         from ..data.abstract_data_source import DataSourceContext
 
         _main_ds = DataSourceContext.get_data_source()
+        from ..data.session_cache import SessionDataSource as _SDS
 
         def _compute_one(sym: str):
             try:
@@ -129,27 +160,48 @@ class FactorBase(ABC):
                     errors.append({"symbol": sym, "error": str(e)})
                 return sym, pd.Series(dtype=float), e
 
-        if not serial and len(symbols) > 8:
-            try:
-                self.data_source.get_stock_daily(
-                    symbols,
-                    end_date=end_date,
-                    count=kwargs.get("count"),
-                )
-            except (TypeError, ValueError):
-                pass
+        if not _skip_precheck and not serial and len(symbols) > 8:
+            ds = self.data_source
+            if ds is not None:
+                _cnt = kwargs.get("count")
+                if _cnt is not None and end_date is not None and isinstance(ds, _SDS):
+                    ds._precheck_batch_reload(symbols, end_date, _cnt)
+                else:
+                    try:
+                        ds.get_stock_daily(
+                            symbols,
+                            end_date=end_date,
+                            count=_cnt,
+                        )
+                    except (TypeError, ValueError):
+                        pass
 
         # 数据量预检：min_data_count > 0 时快速检查缓存，跳过数据不足的 symbol
         min_count = self.min_data_count
         if min_count > 0:
             sufficient = []
             _ds = self.data_source
-            for sym in symbols:
-                df = _ds.get_stock_daily(sym, end_date=end_date)
-                if df is not None and not df.empty and len(df) >= min_count:
-                    sufficient.append(sym)
-                else:
-                    computed[sym] = pd.Series(dtype=float)
+            if isinstance(_ds, _SDS) and end_date is not None:
+                _effective_end = pd.Timestamp(end_date)
+                for sym in symbols:
+                    _cached = _ds._find_daily_in_cache(str(sym).lower(), "qfq")
+                    if _cached is None:
+                        sufficient.append(sym)
+                    elif _cached.empty:
+                        computed[sym] = pd.Series(dtype=float)
+                    else:
+                        _df = _cached[_cached.index <= _effective_end]
+                        if len(_df) >= min_count:
+                            sufficient.append(sym)
+                        else:
+                            computed[sym] = pd.Series(dtype=float)
+            else:
+                for sym in symbols:
+                    df = _ds.get_stock_daily(sym, end_date=end_date)
+                    if df is not None and not df.empty and len(df) >= min_count:
+                        sufficient.append(sym)
+                    else:
+                        computed[sym] = pd.Series(dtype=float)
             if len(sufficient) < len(symbols):
                 logger.info(
                     "      %s: pre-filter %d→%d symbols (need ≥%d rows)",
@@ -175,24 +227,94 @@ class FactorBase(ABC):
                         (i + 1) / len(symbols) * 100,
                     )
         else:
-            workers = max(1, (os.cpu_count() or 8) // 4)
+            _DFLT_WORKERS = int(
+                os.getenv(
+                    "ANALYSIS_FACTOR_WORKERS", str(max(1, (os.cpu_count() or 8) // 2))
+                )
+            )
+            workers = _DFLT_WORKERS
             _done_count = 0
             _done_lock = threading.Lock()
-            with ThreadPoolExecutor(max_workers=workers) as ex:
-                futures = {ex.submit(_compute_one, s): s for s in symbols}
-                for fut in as_completed(futures):
-                    sym, result, err = fut.result()
+            logger.debug(
+                "      %s: parallel compute %d symbols (%d workers) ...",
+                self.name,
+                len(symbols),
+                workers,
+            )
+            from concurrent.futures import FIRST_COMPLETED
+            from concurrent.futures import wait as fut_wait
+
+            _symbol_timeout = max(120, len(symbols) // 50)
+            _pool_poisoned = False
+
+            ex = ThreadPoolExecutor(max_workers=workers)
+            try:
+                futures_map = {ex.submit(_compute_one, s): s for s in symbols}
+                pending = set(futures_map)
+                while pending:
+                    done, pending = fut_wait(
+                        pending, timeout=_symbol_timeout, return_when=FIRST_COMPLETED
+                    )
+                    if not done:
+                        stuck = len(pending)
+                        logger.error(
+                            "      %s: %d/%d symbols TIMEOUT after %ds, "
+                            "skipping remaining: %s",
+                            self.name,
+                            stuck,
+                            len(symbols),
+                            _symbol_timeout,
+                            [futures_map[f] for f in pending][:10],
+                        )
+                        for f in pending:
+                            f.cancel()
+                        break
+                    for fut in done:
+                        sym, result, _err = fut.result()
+                        computed[sym] = result
+                        with _done_lock:
+                            _done_count += 1
+                            if _done_count % 100 == 0:
+                                logger.info(
+                                    "      %s: %d/%d symbols done (%.0f%%)",
+                                    self.name,
+                                    _done_count,
+                                    len(symbols),
+                                    _done_count / len(symbols) * 100,
+                                )
+            except RuntimeError as e:
+                if "interpreter shutdown" in str(e):
+                    logger.warning(
+                        "      %s: ThreadPool poisoned, "
+                        "falling back to serial for %d symbols",
+                        self.name,
+                        len(symbols),
+                    )
+                    _pool_poisoned = True
+                else:
+                    raise
+            finally:
+                ex.shutdown(wait=False, cancel_futures=True)
+
+            if _pool_poisoned:
+                remaining = [s for s in symbols if s not in computed]
+                if remaining:
+                    logger.info(
+                        "      %s: serial fallback for %d symbols ...",
+                        self.name,
+                        len(remaining),
+                    )
+                for i, s in enumerate(remaining):
+                    sym, result, _err = _compute_one(s)
                     computed[sym] = result
-                    with _done_lock:
-                        _done_count += 1
-                        if _done_count % 100 == 0:
-                            logger.info(
-                                "      %s: %d/%d symbols done (%.0f%%)",
-                                self.name,
-                                _done_count,
-                                len(symbols),
-                                _done_count / len(symbols) * 100,
-                            )
+                    if (i + 1) % 100 == 0:
+                        logger.info(
+                            "      %s: %d/%d symbols done (serial, %.0f%%)",
+                            self.name,
+                            i + 1,
+                            len(remaining),
+                            (i + 1) / len(remaining) * 100,
+                        )
 
         if self.error_policy == "strict" and errors:
             raise FactorComputeError(
@@ -249,11 +371,11 @@ class FactorBase(ABC):
                 )
 
         def _filter_by_start(df: pd.DataFrame) -> pd.DataFrame:
-            if start_date_str and not df.empty:
+            if start_date and not df.empty:
                 try:
                     if df.index.inferred_type != "datetime64":
                         df.index = pd.to_datetime(df.index, errors="coerce")
-                    start_ts = pd.Timestamp(start_date_str)
+                    start_ts = pd.Timestamp(start_date)
                     df = df.loc[df.index >= start_ts]
                 except Exception:
                     pass
@@ -262,6 +384,8 @@ class FactorBase(ABC):
         if is_multi_col:
             frames = []
             for col_name, symbol_dict in results.items():
+                if not isinstance(symbol_dict, dict):
+                    continue
                 df = pd.DataFrame(symbol_dict)
                 dups = df.index.duplicated(keep="last")
                 if dups.any():
@@ -276,6 +400,7 @@ class FactorBase(ABC):
                 frames.append(df)
             result = pd.concat(frames, axis=1)
             return _filter_by_start(result)
+        # keep="last": 容忍上游少量重复日期，保留最新值
         if not results:
             return pd.DataFrame()
 
@@ -301,6 +426,7 @@ class FactorBase(ABC):
 
         concatenated = pd.concat(series_list, axis=1, sort=False)
         dups = concatenated.index.duplicated(keep="last")
+        # keep="last": 容忍上游少量重复日期，保留最新值
         if dups.any():
             logger.warning(
                 "Factor '%s': dropping %d duplicate index entries from concatenated result",
@@ -313,6 +439,19 @@ class FactorBase(ABC):
         except TypeError:
             pass
         return _filter_by_start(concatenated)
+
+    @staticmethod
+    def _standardize_daily(df: pd.DataFrame, symbol: str) -> pd.DataFrame:
+        """统一单只股票日线 DataFrame 格式：整数索引、确保 date 列、设置 symbol。"""
+        if "date" in df.columns:
+            df = df.reset_index(drop=True)
+        else:
+            df = df.reset_index()
+            if df.columns[0] not in ("date", "symbol"):
+                df = df.rename(columns={df.columns[0]: "date"})
+        df["date"] = pd.to_datetime(df["date"], format="mixed")
+        df["symbol"] = symbol
+        return df
 
     @property
     def params(self) -> dict[str, Any]:
@@ -336,6 +475,21 @@ class ExpressionFactor(FactorBase):
     2. 技术指标: SMA, EMA, RSI, MACD, ATR, BBANDS, OBV, CCI, ADX 等
     3. 麦语言函数: REF, HHV, LLV, SUM, COUNT, CROSS, EVERY, EXIST, UP, DOWN, IF, BARSLAST 等
     4. 数学函数: np.log, np.abs, np.sqrt, np.power, np.maximum, np.minimum
+    5. QuantGPT 风格算子 (单票 Series 级):
+       - 元素: sign, exp, tanh, sigmoid, scale
+       - 时序: ts_shift, ts_delta, decay_linear, ts_product, ts_av_diff,
+         ts_zscore, ts_argmax, ts_argmin, ts_corr, ts_cov
+       - 截面(降级): rank, zscore, group_rank, group_zscore
+       - 特殊: trade_when, boll_upper/lower/mid, adv
+       - Phase2: ts_skewness, ts_kurtosis, ts_ir, ts_backfill, ts_regression,
+         normalize, quantile, pasteurize, bucket, days_from_last_change,
+         vector_neut, group_neutralize, vec_avg/sum/min/max
+       - 变量: vwap, returns, cap, day, weekday, month
+
+    注意:
+    - rank/zscore/group_rank/group_zscore 在单票模式为该股历史序列内变换，非全市场截面
+    - 全市场截面请用 evaluate_panel_expression("rank(close)", panel, raw_columns=...)
+    - trade_when 仅支持单票，不支持 Panel 批量表达式
 
     使用示例:
         # 注册表达式因子
@@ -439,6 +593,73 @@ class ExpressionFactor(FactorBase):
 ExpressionFactor.register_default_funcs()
 
 
+class CrossSectionalFactor(FactorBase):
+    """横截面变换因子 — 依赖全市场截面数据。
+
+    这种因子不按个股独立 compute，而是读取已有因子列的截面值，
+    做截面运算（rank / zscore / OLS 残差 / FF3 回归）后输出新列。
+
+    子类需设置:
+    - cs_transform: 变换函数 (date, symbols, df_columns, data_source)
+    - depends_on: 依赖的因子列名列表
+    """
+
+    name: str = ""
+    category: str = "guosheng"
+    cross_sectional: bool = True
+    phase: int = 2
+    description: str = ""
+
+    # 变换函数签名: (date, symbols, df_columns, data_source=None) -> {col: Series}
+    cs_transform = None
+    depends_on: list[str] | None = None
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        """通过 factor_store 读取依赖列，应用截面变换。
+
+        从 kwargs 接收预加载的 _daily_df（包含 date, symbol, 及各因子列），
+        或 _df_columns + _date_symbols，合并后做截面变换。
+        此方法由 _phase_cross_sectional 调用（或直接通过 FactorRegistry）。
+        """
+        ds = self.data_source
+
+        date_str = end_date or start_date
+
+        daily: pd.DataFrame = kwargs.get("_daily_df")
+        if daily is not None:
+            df_columns = {
+                c: daily[c].values for c in daily.columns if c not in ("date", "symbol")
+            }
+            date_symbols = list(daily["symbol"].values)
+        else:
+            df_columns = kwargs.get("_df_columns")
+            date_symbols = kwargs.get("_date_symbols")
+            if df_columns is None or date_symbols is None:
+                return pd.DataFrame()
+
+        if self.cs_transform is None:
+            return pd.DataFrame()
+        transform_fn = self.cs_transform
+        if hasattr(transform_fn, "__func__"):
+            transform_fn = transform_fn.__func__
+        result_cols = transform_fn(date_str, date_symbols, df_columns, data_source=ds)
+        if not result_cols:
+            return pd.DataFrame()
+
+        result = pd.DataFrame({"date": date_str, "symbol": date_symbols})
+        for col_name, series in result_cols.items():
+            result[col_name] = series.values
+        result = result[result["symbol"].isin(symbols)]
+        return result
+
+
 class FactorRegistry:
     """
     因子注册表（线程安全）
@@ -467,6 +688,13 @@ class FactorRegistry:
     __factors: dict[str, FactorBase] = {}
     __aliases: dict[str, str] = {}
     _lock = threading.RLock()
+    _lazy_loader: Callable[[str], bool] | None = None
+    _fully_loaded: bool = False
+
+    # PanelContext 跨调用缓存（避免重复加载/对齐财务/估值/分析师数据）
+    _panel_ctx_cache: dict = {}
+    _panel_ctx_cache_lock = threading.RLock()
+    _MAX_PANEL_CTX_CACHE_SIZE = 2
 
     @classmethod
     def register(
@@ -501,13 +729,21 @@ class FactorRegistry:
             return  # 自我引用（别名键与因子名完全相同），避免冗余
         existing = cls.__aliases.get(alias_lower)
         if existing is not None and existing != canonical:
-            logger.debug(
+            logger.warning(
                 "Alias conflict: '%s' was mapped to '%s', now overwritten by '%s'",
                 alias_lower,
                 existing,
                 canonical,
             )
         cls.__aliases[alias_lower] = canonical
+
+    @classmethod
+    def _post_register(cls, instance: FactorBase, name: str) -> None:
+        """Post-registration checks (e.g. cycle detection)."""
+        from .compound import CompoundExpressionFactor, _check_dependency_cycles
+
+        if isinstance(instance, CompoundExpressionFactor):
+            _check_dependency_cycles(name)
 
     @classmethod
     def _register_decorator(cls, name: str, aliases: list[str] | None = None):
@@ -520,8 +756,27 @@ class FactorRegistry:
                 factor.aliases = []
             with cls._lock:
                 if name in cls.__factors:
+                    existing = cls.__factors[name]
+                    existing_has_batch = (
+                        type(existing).compute_batch is not FactorBase.compute_batch
+                    )
+                    new_has_batch = (
+                        type(factor).compute_batch is not FactorBase.compute_batch
+                    )
+                    if existing_has_batch and not new_has_batch:
+                        logger.debug(
+                            "Factor '%s' keeps existing (has compute_batch), "
+                            "skips non-batch overwrite from %s",
+                            name,
+                            factor_class.__name__,
+                        )
+                        if aliases:
+                            for alias in aliases:
+                                cls._register_alias_locked(alias.lower(), name)
+                        return factor_class
                     logger.debug("Factor '%s' already registered, overwriting", name)
                 cls.__factors[name] = factor
+                cls._post_register(factor, name)
                 if name.lower() != name:
                     cls._register_alias_locked(name.lower(), name)
                 if aliases:
@@ -562,8 +817,27 @@ class FactorRegistry:
 
         with cls._lock:
             if name in cls.__factors:
+                existing = cls.__factors[name]
+                existing_has_batch = (
+                    type(existing).compute_batch is not FactorBase.compute_batch
+                )
+                new_has_batch = (
+                    type(instance).compute_batch is not FactorBase.compute_batch
+                )
+                if existing_has_batch and not new_has_batch:
+                    logger.debug(
+                        "Factor '%s' keeps existing (has compute_batch), "
+                        "skips non-batch overwrite from %s",
+                        name,
+                        type(instance).__name__,
+                    )
+                    if aliases:
+                        for alias in aliases:
+                            cls._register_alias_locked(alias.lower(), name)
+                    return existing
                 logger.debug("Factor '%s' already registered, overwriting", name)
             cls.__factors[name] = instance
+            cls._post_register(instance, name)
             if name.lower() != name:
                 cls._register_alias_locked(name.lower(), name)
             if aliases:
@@ -619,6 +893,22 @@ class FactorRegistry:
                 f"Expression syntax error for factor '{name}': {expression}\n{e}"
             )
 
+        with cls._lock:
+            if name in cls.__factors:
+                existing = cls.__factors[name]
+                if not isinstance(existing, ExpressionFactor):
+                    logger.debug(
+                        "Class-based factor '%s' already registered, skipping expression overwrite",
+                        name,
+                    )
+                    if aliases:
+                        for alias in aliases:
+                            cls._register_alias_locked(alias.lower(), name)
+                    return cls.__factors[name]
+                logger.debug(
+                    "Expression factor '%s' already registered, overwriting", name
+                )
+
         factor = ExpressionFactor(
             name=name,
             expression=expression,
@@ -628,10 +918,6 @@ class FactorRegistry:
         )
 
         with cls._lock:
-            if name in cls.__factors:
-                logger.debug(
-                    "Expression factor '%s' already registered, overwriting", name
-                )
             cls.__factors[name] = factor
             if name.lower() != name:
                 cls._register_alias_locked(name.lower(), name)
@@ -660,6 +946,15 @@ class FactorRegistry:
         ExpressionFactor.register_func(name, func)
 
     @classmethod
+    def set_lazy_loader(cls, loader: Callable[[str], bool]) -> None:
+        """设置惰性加载回调。
+
+        FactorRegistry.get() 在因子不存在时会调用此回调尝试加载更多模块。
+        回调接收因子名（小写），返回 True 表示有新的模块被加载（应重试查找）。
+        """
+        cls._lazy_loader = loader
+
+    @classmethod
     def get(cls, name: str) -> FactorBase:
         """
         获取因子
@@ -673,13 +968,44 @@ class FactorRegistry:
         Raises:
             ValueError: 如果因子不存在
         """
+        name_lower = name.lower()
+        while True:
+            with cls._lock:
+                canonical = cls.__aliases.get(name_lower, name_lower)
+                factor = cls.__factors.get(canonical)
+            if factor is not None:
+                return factor
+            if cls._lazy_loader is not None and cls._lazy_loader(name_lower):
+                continue
+            break
+        raise ValueError(f"Unknown factor: {name}")
+
+    @classmethod
+    def get_meta(cls, name: str) -> dict | None:
+        """快速获取因子元信息（category, cross_sectional），避免完整实例化。
+
+        相比 get() 的优点是：
+        - 只读取 __factors 字典中已有的因子，不触发额外计算/副作用
+        - 返回 dict 而非 FactorBase 对象，适合批量遍历
+
+        Returns:
+            {"category": str, "cross_sectional": bool} | None
+        """
+        name_lower = name.lower()
         with cls._lock:
-            name_lower = name.lower()
-            name = cls.__aliases.get(name_lower, name_lower)
-            factor = cls.__factors.get(name)
-            if factor is None:
-                raise ValueError(f"Unknown factor: {name}")
-            return factor
+            canonical = cls.__aliases.get(name_lower, name_lower)
+            factor = cls.__factors.get(canonical)
+        if factor is None and cls._lazy_loader is not None:
+            if cls._lazy_loader(name_lower):
+                with cls._lock:
+                    canonical = cls.__aliases.get(name_lower, name_lower)
+                    factor = cls.__factors.get(canonical)
+        if factor is None:
+            return None
+        return {
+            "category": factor.category,
+            "cross_sectional": getattr(factor, "cross_sectional", False),
+        }
 
     @classmethod
     def compute_batch(
@@ -688,15 +1014,186 @@ class FactorRegistry:
         symbols: list[str],
         end_date: str | None = None,
         serial: bool = False,
+        start_date: str | None = None,
         **kwargs,
     ) -> pd.DataFrame:
         """
         批量计算指定因子
         """
+        kwargs.pop("_skip_precheck", None)
         factor = cls.get(name)
-        if factor is None:
-            raise ValueError(f"Unknown factor: {name}")
-        return factor.compute_batch(symbols, end_date=end_date, serial=serial, **kwargs)
+        return factor.compute_batch(
+            symbols,
+            end_date=end_date,
+            serial=serial,
+            start_date=start_date,
+            **kwargs,
+        )
+
+    @classmethod
+    def _build_shared_panel_ctx(
+        cls,
+        symbols: list[str],
+        start_date: str | None,
+        end_date: str | None,
+        max_min_history: int,
+        count: int | None = None,
+        # ── 新增 ──
+        include_financial: bool = False,
+        include_valuation: bool = False,
+        include_broadcast: bool = False,
+        include_events: bool = False,
+        include_industry: bool = False,
+        include_analyst: bool = False,
+    ):
+        """构建共享 PanelContext，供 compute_factors_batch 中所有因子复用。
+
+        一次性加载全量 OHLCV 面板数据（按 symbol/date 排序），
+        所有因子通过 _ctx 参数共享，避免重复 I/O 和中间量重复计算。
+        """
+        from ..data.abstract_data_source import DataSourceContext
+        from ._panel_ctx import PanelContext
+
+        ds = DataSourceContext.get_data_source()
+
+        if start_date and not count:
+            start = pd.Timestamp(start_date)
+            end = pd.Timestamp(end_date) if end_date else pd.Timestamp.now()
+            count = max(int((end - start).days * 0.7), 252) + max_min_history
+        fetch_count = max((count or 300) + 50, 250)
+
+        raw = ds.get_stock_daily(
+            symbols, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
+        if not isinstance(raw, dict):
+            return PanelContext(
+                pd.DataFrame(
+                    {
+                        "date": pd.Series(dtype="datetime64[ns]"),
+                        "symbol": pd.Series(dtype=str),
+                    }
+                ),
+                count=count,
+                start_date=start_date,
+                include_financial=include_financial,
+                include_valuation=include_valuation,
+                include_broadcast=include_broadcast,
+                include_events=include_events,
+                include_industry=include_industry,
+                include_analyst=include_analyst,
+                symbols=symbols,
+                data_source=ds,
+            )
+
+        # P1: parallelize standardize_daily (mostly I/O-bound, good for threads)
+        _std_inputs = [(sym, raw.get(sym)) for sym in symbols]
+        _std_inputs = [
+            (s, df) for s, df in _std_inputs if df is not None and not df.empty
+        ]
+        if len(_std_inputs) > 100:
+            from concurrent.futures import ThreadPoolExecutor
+
+            with ThreadPoolExecutor(max_workers=8) as _pool:
+                parts = list(
+                    _pool.map(
+                        lambda args: FactorBase._standardize_daily(args[1], args[0]),
+                        _std_inputs,
+                    )
+                )
+        else:
+            parts = [FactorBase._standardize_daily(df, sym) for sym, df in _std_inputs]
+
+        if not parts:
+            return PanelContext(
+                pd.DataFrame(
+                    {
+                        "date": pd.Series(dtype="datetime64[ns]"),
+                        "symbol": pd.Series(dtype=str),
+                    }
+                ),
+                count=count,
+                start_date=start_date,
+                include_financial=include_financial,
+                include_valuation=include_valuation,
+                include_broadcast=include_broadcast,
+                include_events=include_events,
+                include_industry=include_industry,
+                include_analyst=include_analyst,
+                symbols=symbols,
+                data_source=ds,
+            )
+
+        panel = pd.concat(parts, ignore_index=True)
+        panel = panel.sort_values(["symbol", "date"], kind="mergesort").reset_index(
+            drop=True
+        )
+        return PanelContext(
+            panel,
+            count=count,
+            start_date=start_date,
+            include_financial=include_financial,
+            include_valuation=include_valuation,
+            include_broadcast=include_broadcast,
+            include_events=include_events,
+            include_industry=include_industry,
+            include_analyst=include_analyst,
+            symbols=symbols,
+            start_dt=pd.Timestamp(start_date) if start_date else None,
+            end_dt=pd.Timestamp(end_date) if end_date else None,
+            data_source=ds,
+        )
+
+    @classmethod
+    def _build_shared_panel_ctx_cached(
+        cls,
+        symbols: list[str],
+        start_date: str | None,
+        end_date: str | None,
+        max_min_history: int,
+        count: int | None = None,
+        include_financial: bool = False,
+        include_valuation: bool = False,
+        include_broadcast: bool = False,
+        include_events: bool = False,
+        include_industry: bool = False,
+        include_analyst: bool = False,
+    ):
+        """_build_shared_panel_ctx 的缓存版本。"""
+        cache_key = (
+            tuple(sorted(symbols)),
+            start_date,
+            end_date,
+            count,
+            include_financial,
+            include_valuation,
+            include_broadcast,
+            include_events,
+            include_industry,
+            include_analyst,
+        )
+        with cls._panel_ctx_cache_lock:
+            if cache_key in cls._panel_ctx_cache:
+                return cls._panel_ctx_cache[cache_key]
+
+        ctx = cls._build_shared_panel_ctx(
+            symbols,
+            start_date,
+            end_date,
+            max_min_history,
+            count=count,
+            include_financial=include_financial,
+            include_valuation=include_valuation,
+            include_broadcast=include_broadcast,
+            include_events=include_events,
+            include_industry=include_industry,
+            include_analyst=include_analyst,
+        )
+
+        with cls._panel_ctx_cache_lock:
+            if len(cls._panel_ctx_cache) >= cls._MAX_PANEL_CTX_CACHE_SIZE:
+                cls._panel_ctx_cache.pop(next(iter(cls._panel_ctx_cache)))
+            cls._panel_ctx_cache[cache_key] = ctx
+        return ctx
 
     @classmethod
     def compute_factors_batch(
@@ -706,6 +1203,8 @@ class FactorRegistry:
         end_date: str | None = None,
         collect_errors: bool = False,
         serial: bool = False,
+        start_date: str | None = None,
+        skip_panel_ctx: bool = False,
         **kwargs,
     ) -> dict[str, pd.DataFrame]:
         """
@@ -717,6 +1216,9 @@ class FactorRegistry:
             end_date: 结束日期
             collect_errors: 如果为True，返回结果中包含错误报告
             serial: True 时子因子顺序执行，避免嵌套线程池 GIL 竞争
+            start_date: 起始日期（可选）
+            skip_panel_ctx: True 时跳过共享 PanelContext 构建，
+                因子回退到逐 symbol 调用 compute()（慢但内存低、易调试）
 
         Returns:
             如果 collect_errors=False: {factor_name: DataFrame}
@@ -729,19 +1231,176 @@ class FactorRegistry:
         from ..data.abstract_data_source import DataSourceContext
 
         _main_ds = DataSourceContext.get_data_source()
+        factor_workers = kwargs.pop("factor_workers", None)
+
+        # ── P0: Auto-wrap in SessionDataSource for large symbol sets ──
+        _own_session = False
+        if (
+            len(symbols) > 50
+            and end_date is not None
+            and "SessionDataSource" not in type(_main_ds).__name__
+        ):
+            try:
+                from ..data.session_cache import SessionDataSource
+
+                _original_ds = _main_ds
+                _main_ds = SessionDataSource(_original_ds, symbols, end_date)
+                DataSourceContext.set_data_source(_main_ds)
+                _own_session = True
+                logger.info(
+                    "  Auto-wrapped SessionDataSource (%d symbols, end=%s)",
+                    len(symbols),
+                    end_date,
+                )
+            except Exception:
+                logger.warning("  Failed to wrap SessionDataSource", exc_info=True)
+
+        # 注册共享 PanelContext builder（延迟构建，首个因子触发时才加载数据）
+        max_min_history = 0
+        _needs_panel_ctx = False
+        for name in names:
+            try:
+                factor = cls.get(name)
+                max_min_history = max(max_min_history, factor.min_history)
+                if (
+                    not _needs_panel_ctx
+                    and "_ctx" in inspect.signature(factor.compute_batch).parameters
+                ):
+                    _needs_panel_ctx = True
+            except ValueError:
+                continue
+
+        # Determine which non-OHLCV data types are needed based on factor categories
+        category_data_map = {
+            "financial": {"financial", "valuation"},
+            "quality": {"financial", "valuation"},
+            "valuation": {"valuation"},
+            "growth": {"financial", "valuation"},
+            "guosheng": {"financial", "valuation"},
+            "barra": {"financial", "valuation", "broadcast"},
+            "macro": {"broadcast"},
+            "sentiment": {"broadcast"},
+            "news": {"broadcast"},
+            "events": {"events"},
+            "northbound": {"events", "broadcast"},
+            "industry": {"industry"},
+            "analyst": {"analyst"},
+        }
+
+        need_financial = False
+        need_valuation = False
+        need_broadcast = False
+        need_events = False
+        need_industry = False
+        need_analyst = False
+
+        for name in names:
+            try:
+                factor = cls.get(name)
+                cat = factor.category or ""
+                needed = category_data_map.get(cat, set())
+                if "financial" in needed:
+                    need_financial = True
+                if "valuation" in needed:
+                    need_valuation = True
+                if "broadcast" in needed:
+                    need_broadcast = True
+                if "events" in needed:
+                    need_events = True
+                if "industry" in needed:
+                    need_industry = True
+                if "analyst" in needed:
+                    need_analyst = True
+            except ValueError:
+                continue
+
+        # 构建局部 LazyPanelCtx（闭包捕获，每个 compute_factors_batch 调用独立），
+        # 避免模块级全局 _batch_ctx 在多线程并行时发生竞态覆盖/清空。
+        from ..factor_batch._panel_context import LazyPanelCtx
+
+        _local_batch_ctx: LazyPanelCtx | None = None
+        if not skip_panel_ctx and _needs_panel_ctx:
+            has_data_needs = (
+                need_financial
+                or need_valuation
+                or need_broadcast
+                or need_events
+                or need_industry
+                or need_analyst
+            )
+            if has_data_needs:
+                _local_batch_ctx = LazyPanelCtx(
+                    lambda: cls._build_shared_panel_ctx_cached(
+                        symbols,
+                        start_date,
+                        end_date,
+                        max_min_history,
+                        count=kwargs.get("count"),
+                        include_financial=need_financial,
+                        include_valuation=need_valuation,
+                        include_broadcast=need_broadcast,
+                        include_events=need_events,
+                        include_industry=need_industry,
+                        include_analyst=need_analyst,
+                    )
+                )
+            else:
+                _local_batch_ctx = LazyPanelCtx(
+                    lambda: cls._build_shared_panel_ctx_cached(
+                        symbols,
+                        start_date,
+                        end_date,
+                        max_min_history,
+                        count=kwargs.get("count"),
+                    )
+                )
+
+        # ── Batch-level precheck: call _precheck_batch_reload once for all factors ──
+        if (
+            "SessionDataSource" in type(_main_ds).__name__
+            and end_date is not None
+            and len(symbols) > 8
+        ):
+            try:
+                _cnt = kwargs.get("count")
+                if _cnt is None and start_date:
+                    _start = pd.Timestamp(start_date)
+                    _end = pd.Timestamp(end_date) if end_date else pd.Timestamp.now()
+                    _cnt = max(int((_end - _start).days * 0.7), 252) + max_min_history
+                if _cnt is not None:
+                    _main_ds._precheck_batch_reload(symbols, end_date, _cnt)
+            except Exception:
+                pass
+
+        n = len(names)
+        # P3: when using factor-level thread pool, force serial per-factor
+        # to avoid nested ThreadPoolExecutor contention
+        _use_parallel = n > 4
 
         def _comp(name):
             try:
                 DataSourceContext.set_data_source(_main_ds)
                 kwargs_ = dict(kwargs)
                 kwargs_["serial"] = serial
-                logger.info(
+                kwargs_["_skip_precheck"] = True
+                # 显式传入 _ctx，仅对声明了 _ctx 参数的因子传递（并行安全）
+                if _local_batch_ctx is not None:
+                    factor = cls.get(name)
+                    if "_ctx" in inspect.signature(factor.compute_batch).parameters:
+                        kwargs_["_ctx"] = _local_batch_ctx
+                logger.debug(
                     "      factor '%s' starting (%d symbols) ...",
                     name,
                     len(symbols),
                 )
                 t0 = time.perf_counter()
-                df = cls.compute_batch(name, symbols, end_date=end_date, **kwargs_)
+                df = cls.compute_batch(
+                    name,
+                    symbols,
+                    end_date=end_date,
+                    start_date=start_date,
+                    **kwargs_,
+                )
                 elapsed = time.perf_counter() - t0
                 logger.info(
                     "    factor '%s' took %.1fs (%d symbols)",
@@ -762,28 +1421,98 @@ class FactorRegistry:
                             {"factor": name, "symbol": "ALL", "error": str(e)}
                         )
 
-        n = len(names)
-        if n <= 4:
-            for name in names:
-                _comp(name)
-        else:
-            from concurrent.futures import ThreadPoolExecutor, as_completed
+        try:
+            if not _use_parallel:
+                for name in names:
+                    _comp(name)
+            else:
+                from concurrent.futures import FIRST_COMPLETED
+                from concurrent.futures import wait as fut_wait
 
-            nw = min(n, 4, os.cpu_count() or 8)
-            with ThreadPoolExecutor(max_workers=nw) as ex:
-                fs = [ex.submit(_comp, name) for name in names]
-                for f in as_completed(fs):
-                    f.result()
+                _factor_timeout = 300
+                if factor_workers is not None and factor_workers > 0:
+                    nw = min(n, factor_workers)
+                else:
+                    nw = min(n, max(2, (os.cpu_count() or 8) // 4))
+                ex = ThreadPoolExecutor(max_workers=nw)
+                try:
+                    for i, name in enumerate(names, 1):
+                        logger.debug("  queuing factor [%d/%d] '%s' ...", i, n, name)
+                    fs = [ex.submit(_comp, name) for name in names]
+                    name_by_future: dict[object, str] = {}
+                    for f, name in zip(fs, names, strict=True):
+                        name_by_future[f] = name
+                    pending = set(fs)
+                    while pending:
+                        done, pending = fut_wait(
+                            pending,
+                            timeout=_factor_timeout,
+                            return_when=FIRST_COMPLETED,
+                        )
+                        if not done:
+                            stuck = len(pending)
+                            stuck_names = [
+                                name_by_future[f] for f in list(pending)[:10]
+                            ]
+                            logger.error(
+                                "%d/%d factors TIMEOUT after %ds, "
+                                "skipping remaining: %s",
+                                stuck,
+                                len(fs),
+                                _factor_timeout,
+                                stuck_names,
+                            )
+                            for f in pending:
+                                f.cancel()
+                            break
+                        for f in done:
+                            _ = f.result()
+                finally:
+                    ex.shutdown(wait=False, cancel_futures=True)
 
-        if _timings:
-            _timings.sort(key=lambda x: x[1], reverse=True)
-            total = sum(t for _, t in _timings)
-            detail = ", ".join(f"{n}={t:.1f}s" for n, t in _timings)
-            logger.info("  factor timings [total=%.1fs]: %s", total, detail)
+            if _timings:
+                _timings.sort(key=lambda x: x[1], reverse=True)
+                total = sum(t for _, t in _timings)
+                if total >= 0.1:
+                    detail = ", ".join(f"{n}={t:.1f}s" for n, t in _timings)
+                    logger.info("  factor timings [total=%.1fs]: %s", total, detail)
 
-        if collect_errors:
-            return {"results": results, "errors": errors}
-        return results
+                slow_threshold = 30.0
+                for name, t in _timings:
+                    if t >= slow_threshold:
+                        logger.warning(
+                            "  SLOW factor '%s' took %.1fs (≥%.0fs threshold)",
+                            name,
+                            t,
+                            slow_threshold,
+                        )
+
+                slow_ones = [(n, t) for n, t in _timings if t >= 1.0]
+                if slow_ones:
+                    detail = ", ".join(f"{n}={t:.1f}s" for n, t in slow_ones)
+                    logger.info("  slow factors (>=1s): %s", detail)
+
+            if collect_errors:
+                return {"results": results, "errors": errors}
+            return results
+        finally:
+            _local_batch_ctx = None
+            if _own_session:
+                try:
+                    DataSourceContext.set_data_source(_original_ds)
+                except Exception:
+                    pass
+                try:
+                    _main_ds.close()
+                except Exception:
+                    pass
+
+    @classmethod
+    def _ensure_loaded(cls) -> None:
+        """触发惰性加载，确保所有因子模块已导入。"""
+        if not cls._fully_loaded and cls._lazy_loader is not None:
+            cls._lazy_loader("")
+            cls._fully_loaded = True
 
     @classmethod
     def list_factors(cls, category: str | None = None) -> list[str]:
@@ -796,6 +1525,7 @@ class FactorRegistry:
         Returns:
             因子名称列表
         """
+        cls._ensure_loaded()
         with cls._lock:
             factors = list(cls.__factors.keys())
             if category:
@@ -805,6 +1535,7 @@ class FactorRegistry:
     @classmethod
     def list_categories(cls) -> list[str]:
         """列出所有类别"""
+        cls._ensure_loaded()
         with cls._lock:
             categories = set()
             for factor in cls.__factors.values():
@@ -837,8 +1568,29 @@ class FactorRegistry:
             cls.__factors.clear()
             cls.__aliases.clear()
 
+    @classmethod
+    def unregister(cls, name: str) -> bool:
+        """注销一个因子。
 
-def get_dynamic_factors(exclude_categories: list[str] | None = None) -> list:
+        Args:
+            name: 因子名称
+
+        Returns:
+            True 如果成功注销，False 如果因子不存在
+        """
+        with cls._lock:
+            if name not in cls.__factors:
+                return False
+            cls.__factors.pop(name, None)
+            alias_keys = [k for k, v in cls.__aliases.items() if v == name.lower()]
+            for k in alias_keys:
+                cls.__aliases.pop(k, None)
+            return True
+
+
+def get_dynamic_factors(
+    exclude_categories: tuple[str, ...] | None = ("intraday",),
+) -> list:
     """运行时动态获取所有因子（包括 import 后注册的冠军因子）。
 
     与静态列表（import 时快照）不同，此函数每次调用都会重新查询
@@ -864,7 +1616,7 @@ def get_dynamic_factors(exclude_categories: list[str] | None = None) -> list:
 
 def compute_factor(
     factor_name: str, symbol: str, end_date: str | None = None, **kwargs
-) -> pd.Series:
+) -> pd.Series | pd.DataFrame:
     """
     计算单个因子
 
@@ -882,13 +1634,14 @@ def compute_factor(
         pe = compute_factor("PE", "000001.SZ")  # 使用别名
     """
     factor = FactorRegistry.get(factor_name)
-    if factor is None:
-        raise ValueError(f"Unknown factor: {factor_name}")
     return factor.compute(symbol, end_date, **kwargs)
 
 
 def compute_factors(
-    factor_names: list[str], symbol: str, end_date: str | None = None
+    factor_names: list[str],
+    symbol: str,
+    end_date: str | None = None,
+    error_policy: Literal["strict", "tolerant"] = "tolerant",
 ) -> pd.DataFrame:
     """
     计算多个因子
@@ -897,6 +1650,8 @@ def compute_factors(
         factor_names: 因子名称列表
         symbol: 股票代码
         end_date: 结束日期
+        error_policy: "strict" 时任意因子失败即抛出异常；
+                      "tolerant" 时记入日志并返回空 Series (默认)
 
     Returns:
         DataFrame，每列为一个因子
@@ -908,16 +1663,15 @@ def compute_factors(
     for name in factor_names:
         try:
             factor = FactorRegistry.get(name)
-            if factor is None:
-                result[name] = pd.Series(dtype=float)
+            computed = factor.compute(symbol, end_date)
+            if isinstance(computed, pd.DataFrame):
+                for col in computed.columns:
+                    result[f"{name}_{col}"] = computed[col]
             else:
-                computed = factor.compute(symbol, end_date)
-                if isinstance(computed, pd.DataFrame):
-                    for col in computed.columns:
-                        result[f"{name}_{col}"] = computed[col]
-                else:
-                    result[name] = computed
+                result[name] = computed
         except Exception as e:
+            if error_policy == "strict":
+                raise
             logger.warning(
                 "compute_factors: factor '%s' compute failed for %s: %s",
                 name,

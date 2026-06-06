@@ -61,10 +61,10 @@ def init_run_context(
 
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
     uid = uuid.uuid4().hex[:6]
-    safe_cmd = command.replace(" ", "-")
+    safe_cmd = command.replace(" ", "-").replace("_", "-")
     run_id = f"{domain}_{safe_cmd}_{ts}_{uid}"
 
-    log_dir = Path(log_dir_override) if log_dir_override else LOG_DIR / run_id
+    log_dir = Path(log_dir_override) if log_dir_override else LOG_DIR / domain / run_id
 
     _RUN_CONTEXT = RunContext(
         run_id=run_id,

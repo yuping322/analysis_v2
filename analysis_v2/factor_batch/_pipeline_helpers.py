@@ -1,0 +1,242 @@
+"""pipeline 工具函数：验证、检测、过滤、记录"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import platform
+import resource
+import threading
+from collections import OrderedDict
+from datetime import datetime
+
+from ..core.config import TEMP_AUDIT_DIR
+from ..data._error import API_EXCEPTIONS
+from .duckdb_parquet import get_shared_connection, query_distinct_symbols
+from .types import BatchConfig
+
+logger = logging.getLogger(__name__)
+
+# 每文件写入锁（不同文件并发，同一文件串行）
+# 使用 OrderedDict + LRU 上限防止无限增长
+_MAX_WRITE_LOCKS = 2000
+_write_locks: dict[str, threading.Lock] = OrderedDict()
+_write_locks_ctl = threading.Lock()
+
+
+def get_write_lock(file_path: str) -> threading.Lock:
+    with _write_locks_ctl:
+        if file_path not in _write_locks:
+            if len(_write_locks) >= _MAX_WRITE_LOCKS:
+                _write_locks.popitem(last=False)
+            _write_locks[file_path] = threading.Lock()
+        else:
+            _write_locks.move_to_end(file_path)
+        return _write_locks[file_path]
+
+
+def validate_config(config: BatchConfig) -> None:
+    if not config.symbols:
+        raise ValueError("symbols must not be empty")
+    if not config.start_date or not config.end_date:
+        raise ValueError("start_date and end_date are required")
+    if config.start_date > config.end_date:
+        raise ValueError(f"start_date {config.start_date} > end_date {config.end_date}")
+    data_dir = str(config.data_dir or _cfg.DEFAULT_DATA_DIR)
+    valid = filter_valid_symbols(config.symbols, data_dir)
+    if not valid:
+        raise ValueError("No valid symbols found in market data cache")
+    if len(valid) < len(config.symbols):
+        logger.info(
+            "Filtered %d invalid symbols: %d remain",
+            len(config.symbols) - len(valid),
+            len(valid),
+        )
+        config.symbols[:] = valid
+
+
+def filter_valid_symbols(symbols: list[str], data_dir: str) -> list[str]:
+    from ..data.abstract_data_source import DataSourceContext
+    from ..data.session_cache import SessionDataSource
+
+    ds = DataSourceContext.get_data_source()
+    if isinstance(ds, SessionDataSource):
+        cached = set(ds.get_cached_symbols())
+        return [s for s in symbols if s.lower() in cached]
+
+    import glob
+
+    parquet_files = glob.glob(os.path.join(data_dir, "**/data.parquet"), recursive=True)
+    if not parquet_files:
+        return symbols
+    con = get_shared_connection()
+    try:
+        found = query_distinct_symbols(con, data_dir + "/**/data.parquet", symbols)
+        valid = {str(s) for s in found}
+        return [s for s in symbols if s in valid]
+    except API_EXCEPTIONS:
+        return symbols
+
+
+def resolve_trading_day(date: str) -> str:
+    try:
+        from ..data.abstract_data_source import DataSourceContext
+
+        ds = DataSourceContext.get_data_source()
+        if ds is None:
+            return date
+        cal = ds.get_trading_calendar(end_date=date, count=1)
+        if cal is not None and len(cal) > 0:
+            last = str(cal[-1].date())
+            if last != date:
+                logger.debug("%s !=> %s", date, last)
+            return last
+    except API_EXCEPTIONS:
+        pass
+    return date
+
+
+def resolve_factors(config: BatchConfig) -> list[str]:
+    from ..factors import FactorRegistry
+
+    factors = list(config.factors) if config.factors else FactorRegistry.list_factors()
+    exclude = set(config.exclude_categories or ())
+    if config.categories:
+        exclude -= set(config.categories)
+    factors = [f for f in factors if get_category(f) not in exclude]
+    if config.categories:
+        cat_set = set(config.categories)
+        factors = [f for f in factors if get_category(f) in cat_set]
+    return factors
+
+
+def get_category(name: str) -> str | None:
+    try:
+        from ..factors import FactorRegistry
+
+        return FactorRegistry.get(name).category
+    except API_EXCEPTIONS:
+        return None
+
+
+def check_unknown_categories(file_groups: dict[str, list[str]]) -> None:
+    other = file_groups.get("other", [])
+    if len(other) > 5:
+        logger.warning(
+            "%d factors in 'other' file group",
+            len(other),
+        )
+
+
+def get_peak_memory_mb() -> float:
+    rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return rss / (1024 * 1024) if platform.system() == "Darwin" else rss / 1024
+
+
+def write_audit_log(event_type: str, data: dict) -> None:
+    try:
+        _audit_dir = TEMP_AUDIT_DIR
+        _audit_dir.mkdir(parents=True, exist_ok=True)
+        log_file = _audit_dir / f"pipeline_{datetime.now().strftime('%Y%m%d')}.jsonl"
+        record = {"ts": datetime.now().isoformat(), "event": event_type, **data}
+        with open(log_file, "a") as f:
+            f.write(json.dumps(record, ensure_ascii=False) + "\n")
+    except API_EXCEPTIONS:
+        pass
+
+
+def detect_nan_columns(date: str, parquet_file: str, cols: set) -> set:
+    import pyarrow.parquet as pq
+
+    try:
+        pf = pq.ParquetFile(str(parquet_file))
+        total_rows = pf.metadata.num_rows
+        if total_rows == 0:
+            return set()
+        col_to_idx = {c: i for i, c in enumerate(pf.schema_arrow.names)}
+        nan_cols: set = set()
+        for c in cols:
+            idx = col_to_idx.get(c)
+            if idx is None:
+                continue
+            all_nan = True
+            for rg in range(pf.metadata.num_row_groups):
+                col_meta = pf.metadata.row_group(rg).column(idx)
+                if col_meta.statistics is None:
+                    continue
+                if col_meta.statistics.null_count < col_meta.num_values:
+                    all_nan = False
+                    break
+            if all_nan:
+                nan_cols.add(c)
+        return nan_cols
+    except API_EXCEPTIONS:
+        return set()
+
+
+def get_existing_cols(
+    date: str, output_dir: str, exclude_nan: bool = True
+) -> tuple[set, set, bool]:
+    import glob as _glob
+
+    import pyarrow.parquet as pq
+
+    date_dir = os.path.join(output_dir, date[:4], date)
+    if not os.path.isdir(date_dir):
+        return set(), set(), False
+    seen_corrupted = False
+    all_cols: set = set()
+    all_nan: set = set()
+    for parquet_file in _glob.glob(os.path.join(date_dir, "*.parquet")):
+        try:
+            pf = pq.ParquetFile(str(parquet_file))
+            cols = set(pf.schema_arrow.names) - {"date", "symbol"}
+            all_cols.update(cols)
+        except Exception:
+            bak = f"{parquet_file}.bak.{int(datetime.now().timestamp())}"
+            try:
+                os.rename(parquet_file, bak)
+            except OSError:
+                pass
+            seen_corrupted = True
+            continue
+
+        if exclude_nan and cols:
+            nan_cols = detect_nan_columns(date, parquet_file, cols)
+            all_cols.update(c for c in cols if c not in nan_cols)
+            all_nan.update(nan_cols)
+        else:
+            all_cols.update(cols)
+
+    return all_cols, all_nan, seen_corrupted
+
+
+def filter_existing_factors(
+    factors: list[str],
+    date: str,
+    fg_name: str,
+    output_dir: str,
+) -> list[str]:
+    import pyarrow.parquet as pq
+
+    year = date[:4]
+    file_name = (
+        f"factors_{fg_name}.parquet" if fg_name != "factors" else "factors.parquet"
+    )
+    file_path = os.path.join(output_dir, year, date, file_name)
+    try:
+        existing_cols = set(pq.ParquetFile(file_path).schema.names)
+    except API_EXCEPTIONS:
+        return factors
+    existing_cols.discard("date")
+    existing_cols.discard("symbol")
+    return [f for f in factors if f not in existing_cols]
+
+
+def needs_recompute(date: str, factor_names: list[str], output_dir: str) -> list[str]:
+    existing, nan_cols, _ = get_existing_cols(date, output_dir)
+    return [f for f in factor_names if f not in existing or f in nan_cols]
+
+
+from . import config as _cfg

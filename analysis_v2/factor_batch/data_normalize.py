@@ -141,7 +141,7 @@ def _fix_turnover_rate(df: pd.DataFrame) -> None:
 
 
 def normalize_output(df: pd.DataFrame) -> pd.DataFrame:
-    """写入 parquet 前统一格式。
+    """写入 parquet 前统一格式。精简版：跳过不必要的 copy 和类型转换。
 
     Parameters
     ----------
@@ -152,46 +152,139 @@ def normalize_output(df: pd.DataFrame) -> pd.DataFrame:
     -------
     pd.DataFrame
         归一化后的 DataFrame。
-
-    Notes
-    -----
-    1. 列顺序: [date, symbol] + sorted(factor_cols)
-    2. dtype 强制: date → str, symbol → str, factor → float64
-    3. 去重列
-    4. 全空列过滤
     """
     if df.empty:
         return df
 
-    result = df.copy()
+    result = df
 
-    # 3. 去重列
-    result = result.loc[:, ~result.columns.duplicated(keep="last")]
+    # 列去重（惰性检查，多数场景无重复列）
+    if result.columns.duplicated().any():
+        dupes = result.columns[result.columns.duplicated()].tolist()
+        logger.warning(
+            "Duplicate columns dropped (keeping last): %s", dupes
+        )
+        result = result.loc[:, ~result.columns.duplicated(keep="last")]
 
-    # 1+2. 列顺序 & dtype 强制
+    # 列顺序 [date, symbol] + sorted(factor_cols)
     id_cols = ["date", "symbol"]
     factor_cols = sorted(
         [c for c in result.columns if c not in id_cols], key=str.lower
     )
-    ordered = id_cols + factor_cols
-    ordered = [c for c in ordered if c in result.columns]
-    result = result[ordered]
+    ordered = [c for c in (id_cols + factor_cols) if c in result.columns]
+    if list(result.columns) != ordered:
+        result = result[ordered]
 
-    # dtype 强制
+    # 条件类型转换：只在类型不匹配时转换
+    # 需要修改时确保 result 拥有数据所有权，避免 SettingWithCopyWarning
+    _needs_mod = False
     for col in id_cols:
-        if col in result.columns:
+        if col in result.columns and not pd.api.types.is_string_dtype(result[col]):
+            _needs_mod = True
+            break
+    if not _needs_mod:
+        for col in factor_cols:
+            if col not in result.columns or col.startswith("raw_"):
+                continue
+            if not pd.api.types.is_numeric_dtype(result[col]):
+                _needs_mod = True
+                break
+    if _needs_mod:
+        result = result.copy()
+
+    for col in id_cols:
+        if col in result.columns and not pd.api.types.is_string_dtype(result[col]):
             result[col] = result[col].astype(str)
     for col in factor_cols:
-        if col in result.columns:
-            result[col] = pd.to_numeric(result[col], errors="coerce")
+        if col not in result.columns or col.startswith("raw_"):
+            continue
+        if not pd.api.types.is_numeric_dtype(result[col]):
+            try:
+                result[col] = pd.to_numeric(result[col], errors="coerce")
+            except (ValueError, TypeError):
+                logger.warning(
+                    f"Column '{col}' could not be converted to numeric, skipping"
+                )
 
-    # 4. 全空列过滤
-    before = result.shape[1]
-    result = result.dropna(axis=1, how="all")
-    after = result.shape[1]
-    if before - after > 0:
-        logger.debug("Dropped %d all-NaN columns", before - after)
+    # 全空列过滤：isnull().all() 比 dropna(axis=1) 快（不创建中间 DF）
+    null_cols = result.columns[result.isnull().all(axis=0)]
+    if len(null_cols) > 0:
+        result = result.drop(columns=null_cols)
 
+    return result
+
+
+def normalize_factors_cross_sectional(
+    df: pd.DataFrame,
+    method: str = "zscore",
+) -> pd.DataFrame:
+    """横截面因子归一化 — 按日期逐因子做截面变换。
+
+    对非 raw_* 因子列，每个交易日内跨股票做：
+      - zscore: (x - mean) / std，若 std<1e-8 则整列置 0
+      - rank:   百分位排名，映射到 (0, 1]，所有值相同时置 0.5
+
+    Parameters
+    ----------
+    df : pd.DataFrame
+        因子数据，必须包含 date, symbol 列。
+    method : str
+        "zscore" | "rank" | "none"
+
+    Returns
+    -------
+    pd.DataFrame
+        归一化后的因子数据。
+    """
+    if method == "none" or df.empty:
+        return df
+
+    result = df.copy()
+    id_cols = {"date", "symbol"}
+    factor_cols = [c for c in result.columns if c not in id_cols]
+
+    for col in factor_cols:
+        if col.startswith("raw_"):
+            continue
+
+        s = result[col]
+        if not np.issubdtype(s.dtype, np.number):
+            continue
+
+        if s.isna().all():
+            continue
+
+        # detect constant/dummy columns (requires ≥2 distinct non-null values)
+        non_null = s.dropna()
+        unique_vals = non_null.unique()
+        if len(non_null) <= 1 or len(unique_vals) <= 1:
+            continue
+
+        if method == "zscore":
+            grouped = result.groupby("date", group_keys=False)[col]
+            mean = grouped.transform("mean")
+            std = grouped.transform("std", ddof=0)
+
+            with np.errstate(divide="ignore", invalid="ignore"):
+                normalized = np.where(std.abs() > 1e-8, (s - mean) / std, 0.0)
+
+            result[col] = normalized
+
+        elif method == "rank":
+            grouped = result.groupby("date", group_keys=False)[col]
+
+            def _rank_group(g: pd.Series) -> pd.Series:
+                n = g.dropna().shape[0]
+                if n <= 1:
+                    return pd.Series(0.5, index=g.index)
+                ranks = g.rank(method="average", na_option="keep")
+                return (ranks - 1) / (n - 1)
+
+            result[col] = grouped.transform(_rank_group)
+
+    logger.info(
+        "Cross-sectional %s applied to %d factor columns", method, len(factor_cols)
+    )
     return result
 
 
@@ -200,12 +293,15 @@ def resolve_trading_dates(
     start: str,
     end: str,
 ) -> list[str]:
-    """用 DuckDB 查询实际交易日列表。
+    """获取实际交易日列表。
+
+    优先使用 DataSourceContext 中数据源的交易日历（内存缓存），
+    不可用时回退到 DuckDB 扫描 parquet 文件。
 
     Parameters
     ----------
     data_dir : str
-        Parquet 数据目录路径。
+        Parquet 数据目录路径（DuckDB 回退时使用）。
     start : str
         起始日期 "YYYY-MM-DD"。
     end : str
@@ -216,6 +312,17 @@ def resolve_trading_dates(
     list[str]
         排序后的交易日列表。
     """
+    from ..data.abstract_data_source import DataSourceContext
+
+    ds = DataSourceContext.get_data_source()
+    if ds is not None:
+        try:
+            cal = ds.get_trading_calendar(start_date=start, end_date=end)
+            if cal is not None and len(cal) > 0:
+                return [str(d.date()) for d in cal]
+        except Exception:
+            pass
+
     import duckdb
 
     con = duckdb.connect(":memory:")
@@ -232,3 +339,48 @@ def resolve_trading_dates(
         return [str(row[0]) for row in result]
     finally:
         con.close()
+
+
+def normalize_panel_cross_sectional(
+    panel: pd.DataFrame,
+    method: str = "zscore",
+) -> pd.DataFrame:
+    """对面板格式的因子做每日截面归一化。
+
+    Parameters
+    ----------
+    panel : pd.DataFrame
+        面板数据，index=Date, columns=Symbols。
+    method : str
+        "zscore" | "rank"
+
+    Returns
+    -------
+    pd.DataFrame
+        同规格面板，每行(row)跨列(columns)归一化。
+    """
+    if method == "none" or panel.empty:
+        return panel
+
+    result = panel.copy()
+    with np.errstate(divide="ignore", invalid="ignore"):
+        if method == "zscore":
+            mean = result.mean(axis=1)
+            std = result.std(axis=1, ddof=0)
+            safe_std = std.replace(0, np.nan)
+            result = result.sub(mean, axis=0).div(safe_std, axis=0)
+        elif method == "rank":
+            ranks = result.rank(axis=1, method="average", na_option="keep")
+            n = ranks.notna().sum(axis=1)
+            result = pd.DataFrame(
+                np.where(
+                    n.values[:, None] > 1,
+                    (ranks - 1).div(n - 1, axis=0),
+                    0.5,
+                ),
+                index=result.index,
+                columns=result.columns,
+            )
+
+    logger.debug("Panel cross-sectional %s applied", method)
+    return result

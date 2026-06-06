@@ -9,9 +9,15 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
+
 import pandas as pd
 
+from analysis_v2.data.abstract_data_source import DataSourceContext
+
 from .base import FactorBase, FactorRegistry
+
+_INDUSTRY_MIN_WIDE_COLS = 2
 
 # 申万一级行业分类 - 官方28个行业
 # 数据来源：jk2bt.data.market.industry_sw.SW_LEVEL1_CODES 或聚宽接口
@@ -228,6 +234,26 @@ def get_industry_factor_names() -> list[str]:
     return list(SHENWAN_L1_INDUSTRIES.values())
 
 
+@lru_cache(maxsize=128)
+def _industry_symbol_raw_map(
+    symbols_key: tuple[str, ...],
+) -> tuple[tuple[str, str], ...]:
+    """按 symbol 元组缓存行业原始分类（tuple 便于 lru_cache）。"""
+    ds = DataSourceContext.get_data_source()
+    out = dict.fromkeys(symbols_key, "Unknown")
+    df = ds.get_industry_classification(list(symbols_key))
+    if df is not None and not df.empty:
+        if "symbol" in df.columns and "industry" in df.columns:
+            for _, row in df.iterrows():
+                out[str(row["symbol"])] = str(row.get("industry", "Unknown"))
+        elif len(df.columns) >= _INDUSTRY_MIN_WIDE_COLS:
+            tmp = df.iloc[:, :2].copy()
+            tmp.columns = ["symbol", "industry"]
+            for _, row in tmp.iterrows():
+                out[str(row["symbol"])] = str(row["industry"])
+    return tuple(sorted(out.items()))
+
+
 class IndustryDummyFactor(FactorBase):
     """
     申万一级行业虚拟变量因子基类
@@ -294,7 +320,22 @@ class IndustryDummyFactor(FactorBase):
                 "symbol" not in industry_data.columns
                 or "industry" not in industry_data.columns
             ):
-                if len(industry_data.columns) >= 2:
+                col_map: dict[str, str] = {}
+                SYMBOL_NAMES = {"symbol", "code", "stock_code", "ts_code"}
+                INDUSTRY_NAMES = {
+                    "industry",
+                    "industry_name",
+                    "industry_classification",
+                }
+                for c in industry_data.columns:
+                    if c.lower() in SYMBOL_NAMES:
+                        col_map["symbol"] = c
+                    elif c.lower() in INDUSTRY_NAMES:
+                        col_map["industry"] = c
+                if "symbol" in col_map and "industry" in col_map:
+                    industry_data = industry_data.rename(columns=col_map)
+                    industry_data = industry_data[["symbol", "industry"]]
+                elif len(industry_data.columns) >= 2:
                     industry_data = industry_data.iloc[:, :2].copy()
                     industry_data.columns = ["symbol", "industry"]
                 else:

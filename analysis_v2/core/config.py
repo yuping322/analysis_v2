@@ -80,10 +80,13 @@ FACTOR_CATEGORY_FILE_MAP: dict[str, str] = {
 }
 
 
-def _update_read_order():
+FACTOR_READ_ORDER: list[str] = []
+
+
+def _update_read_order() -> None:
     global FACTOR_READ_ORDER
     extra = sorted({f"{v}.parquet" for v in FACTOR_CATEGORY_FILE_MAP.values()})
-    FACTOR_READ_ORDER = ["macro_factors.parquet"] + extra + [_FACTOR_BASE_FILE]
+    FACTOR_READ_ORDER = [*extra, _FACTOR_BASE_FILE]
 
 
 _update_read_order()
@@ -142,6 +145,16 @@ TEMP_PROFILES_DIR = TEMP_DIR / "profiles"
 # 稳定数据目录（正式数据）
 ML_DATA_DIR = CACHE_DIR / "ml_data"
 ML_MODELS_DIR = CACHE_DIR / "ml_models"
+
+# Alpha Lab 目录（非 ML A+ 因子挖掘 + 评估）
+TEMP_ALPHA_LAB_DIR = TEMP_DIR / "alpha_lab"
+TEMP_ALPHA_LAB_CHAMPIONS_DIR = TEMP_ALPHA_LAB_DIR / "champions"
+TEMP_ALPHA_LAB_REPORTS_DIR = TEMP_ALPHA_LAB_DIR / "reports"
+TEMP_ALPHA_LAB_LOGS_DIR = TEMP_ALPHA_LAB_DIR / "logs"
+TEMP_ALPHA_LAB_CACHE_DIR = TEMP_ALPHA_LAB_DIR / "cache"
+
+# factors_all 路径（273列商业因子 CSV）
+ML_FACTORS_ALL_DIR = ML_DATA_DIR / "factors_all"
 CALIBRATION_DIR = CACHE_DIR / "calibration"
 
 # 通用输出目录
@@ -180,6 +193,14 @@ INDICES = [
     "399001.SZ",  # 深证成指
     "000688.SH",  # 科创50
     "399673.SZ",  # 创业板50
+    "000906.SH",  # 中证800
+    "000985.SH",  # 中证全指
+    "000002.SH",  # 上证A指
+    "399107.SZ",  # 深证A指
+    "399005.SZ",  # 中小板指
+    "399101.SZ",  # 中小板综
+    "399102.SZ",  # 创业板综
+    "399303.SZ",  # 国证2000
 ]
 
 # 指数代码映射（universe -> index code）
@@ -195,6 +216,8 @@ INDEX_MAP = {
     "cyb50": "399673.SZ",
     "szcz": "399001.SZ",
     "szzs": "000001.SH",
+    "cybz_all": "399102.SZ",
+    "gz2000": "399303.SZ",
 }
 
 # 指数中文名称映射（用于 stock_index_pe_lg / stock_index_pb_lg 等需要中文名的 API）
@@ -216,14 +239,19 @@ INDEX_NAME_MAP = {
     "000009": "上证380",
     "000010": "上证180",
     "000015": "红利指数",
+    "000002": "上证A指",
+    "399107": "深证A指",
+    "399101": "中小板综",
+    "399102": "创业板综",
+    "399303": "国证2000",
 }
 
 # =====================================================================
 # 4. 数据源
 # =====================================================================
 
-# 默认数据源: "akshare" | "eastmoney" | "baostock" | "tushare" | "efinance" | "jk2bt" | "lixinger" | "joinquant" | "storage" | "auto"
-DEFAULT_DATA_SOURCE = get_env("DEFAULT_DATA_SOURCE", "storage")
+# 默认数据源: "akshare" | "eastmoney" | "baostock" | "tushare" | "efinance" | "jk2bt" | "lixinger" | "joinquant" | "storage" | "session" | "auto"
+DEFAULT_DATA_SOURCE = get_env("DEFAULT_DATA_SOURCE", "session")
 
 # 默认复权类型
 DEFAULT_ADJUST_TYPE = "qfq"
@@ -258,7 +286,7 @@ API_BATCH_SIZE = int(get_env("API_BATCH_SIZE", "50"))
 # =====================================================================
 
 DUCKDB_THREADS = int(get_env("DUCKDB_THREADS", "4"))
-DUCKDB_MEMORY = get_env("DUCKDB_MEMORY", "4GB")
+DUCKDB_MEMORY = get_env("DUCKDB_MEMORY", "1GB")
 DUCKDB_DATABASE_MODE = get_env("DUCKDB_DATABASE_MODE", ":memory:")
 
 # =====================================================================
@@ -323,14 +351,12 @@ LIXINGER_TOKEN = get_env("LIXINGER_TOKEN", "")
 
 # AI-Gen 插件因子输出目录
 # 环境变量: ANALYSIS_AI_GEN_DIR
-# 默认: PROJECT_ROOT/../lixinger-openapi/output/daily (回退: tests/mock_ai_gen_output)
+# 默认: (回退: 空字符串)
 AI_GEN_OUTPUT_DIR = get_env("AI_GEN_DIR", "")
 
 # =====================================================================
 # 11c. Tushare 数据源配置
 # =====================================================================
-
-TUSHARE_TOKEN = get_env("TUSHARE_TOKEN", "")
 
 # =====================================================================
 # 11d. TickFlow 数据源配置
@@ -630,10 +656,13 @@ FACTOR_FAMILY_MAP: dict[str, list[str]] = {
         "profit_margin_ttm",
         "quick_ratio",
         "rnoa_ttm",
+        "roa_parent_ttm",
         "roa_ttm",
         "roa_ttm_8y",
         "roe_ttm",
+        "roe_ttm_ni",
         "roe_ttm_8y",
+        "roic_operating_ttm",
         "roic_ttm",
         "ROAEBITTTM",
         "sale_expense_to_operating_revenue",
@@ -666,6 +695,7 @@ FACTOR_FAMILY_MAP: dict[str, list[str]] = {
         "cash_earnings_to_price_ratio",
         "cash_flow_to_price_ratio",
         "cube_of_size",
+        "cube_of_size_barra",
         "daily_standard_deviation",
         "earnings_to_price_ratio",
         "earnings_yield",
@@ -674,9 +704,10 @@ FACTOR_FAMILY_MAP: dict[str, list[str]] = {
         "liquidity",
         "natural_log_of_market_cap",
         "non_linear_size",
+        "non_linear_size_cs",
         "predicted_earnings_to_price_ratio",
         "price_no_fq",
-        "raw_beta",
+        "beta_raw",
         "residual_volatility",
         "sales_to_price_ratio",
         "share_turnover_monthly",
@@ -748,7 +779,7 @@ def get_all_factors() -> list[str]:
 
 def get_factors_by_family(family: str) -> list[str]:
     """获取指定家族的因子列表。"""
-    return FACTOR_FAMILY_MAP[family]
+    return FACTOR_FAMILY_MAP.get(family, [])
 
 
 def get_family_names() -> list[str]:
@@ -800,6 +831,12 @@ __all__ = [
     "TEMP_ML_FACTOR_DAILY_DIR",
     "TEMP_MINING_RESULTS_V5_DIR",
     "TEMP_PROFILES_DIR",
+    "TEMP_ALPHA_LAB_DIR",
+    "TEMP_ALPHA_LAB_CHAMPIONS_DIR",
+    "TEMP_ALPHA_LAB_REPORTS_DIR",
+    "TEMP_ALPHA_LAB_LOGS_DIR",
+    "TEMP_ALPHA_LAB_CACHE_DIR",
+    "ML_FACTORS_ALL_DIR",
     "OUTPUT_DIR",
     "EVALUATION_DIR",
     "ALL_SYMBOLS_FILE",
@@ -852,7 +889,6 @@ __all__ = [
     "JK2BT_DATA_LICENSE",
     "LIXINGER_TOKEN",
     "AI_GEN_OUTPUT_DIR",
-    "TUSHARE_TOKEN",
     "TICKFLOW_API_KEY",
     # Mootdx
     "MOOTDX_BESTIP",

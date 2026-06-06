@@ -17,21 +17,13 @@ Provides:
 from __future__ import annotations
 
 import glob
-import itertools
 import logging
 import os
 import pickle
-import sys
-import time
-from collections.abc import Sequence
-from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 import pandas as pd
-from scipy import cluster, stats
-from scipy.spatial.distance import squareform
 
 logger = logging.getLogger(__name__)
 
@@ -49,10 +41,9 @@ ALL_IC_CSV = os.path.join(_OUT_DIR, "all_factors_ic.csv")
 
 
 
-from .clustering import compute_correlation, cluster_factors
 from .builder import load_panels
+from .clustering import cluster_factors, compute_correlation
 from .evaluation import run_enumeration
-
 
 
 def run_composite_research(

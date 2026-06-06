@@ -19,7 +19,10 @@ from __future__ import annotations
 import logging
 from abc import abstractmethod
 
+import numpy as np
 import pandas as pd
+
+from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
 from .base import FactorRegistry
 from .macro_base import MacroFactorBase
@@ -95,6 +98,46 @@ class MacroSensitivityBase(MacroFactorBase):
             beta = beta.tail(count)
         return beta
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        ctx = get_or_create_ctx(
+            _ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs
+        )
+        if ctx.daily.empty:
+            return vec_to_wide(np.array([]), ctx, symbols, start_date, self.name, **kwargs)
+
+        window = kwargs.get("window", 60)
+
+        macro = self._get_macro_series(end_date=end_date, **kwargs)
+        if macro.empty:
+            return vec_to_wide(
+                np.full(len(ctx.daily), np.nan), ctx, symbols, start_date, self.name, **kwargs
+            )
+
+        macro_arr = macro.reindex(ctx.daily["date"]).fillna(0).to_numpy()
+
+        df = ctx.daily.copy()
+        df["macro"] = macro_arr
+        df["log_ret"] = df.groupby("symbol", sort=False)["close"].transform(
+            lambda x: np.log(x) - np.log(x.shift(1))
+        )
+
+        beta_list = []
+        for _sym, g in df.groupby("symbol", sort=False):
+            cov = g["log_ret"].rolling(window).cov(g["macro"])
+            var = g["macro"].rolling(window).var()
+            beta_list.append(cov / var)
+        beta = pd.concat(beta_list).reindex(df.index).to_numpy()
+
+        return vec_to_wide(beta, ctx, symbols, start_date, self.name, **kwargs)
+
     def _get_daily_price(
         self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
@@ -110,7 +153,7 @@ class MacroSensitivityBase(MacroFactorBase):
             )
             if df is not None and not df.empty and "close" in df.columns:
                 return df["close"]
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.debug("get_daily_price: stock failed for %s", symbol)
 
         # 2. 试指数
@@ -120,7 +163,7 @@ class MacroSensitivityBase(MacroFactorBase):
             )
             if df is not None and not df.empty and "close" in df.columns:
                 return df["close"]
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.debug("get_daily_price: index failed for %s", symbol)
 
         # 3. 试 ETF
@@ -128,7 +171,7 @@ class MacroSensitivityBase(MacroFactorBase):
             df = self.data_source.get_etf_hist(symbol, end_date=end_date)
             if df is not None and not df.empty and "close" in df.columns:
                 return df["close"]
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.debug("get_daily_price: etf failed for %s", symbol)
 
         logger.debug(
@@ -155,7 +198,7 @@ class RateBetaFactor(MacroSensitivityBase):
         "使用场景/局限：用于跨资产的利率风险暴露分析。"
     )
 
-    def _get_macro_series(self, end_date=None, **kwargs) -> pd.Series:  # noqa: ARG002
+    def _get_macro_series(self, end_date=None, **kwargs) -> pd.Series:
         df = self.data_source.get_bond_yield()
         series = _read_col(df, "yield_10y")
         if series.empty:
@@ -186,7 +229,7 @@ class GoldBetaFactor(MacroSensitivityBase):
         "使用场景/局限：用于识别资产的避险/风险属性。"
     )
 
-    def _get_macro_series(self, end_date=None, **kwargs) -> pd.Series:  # noqa: ARG002
+    def _get_macro_series(self, end_date=None, **kwargs) -> pd.Series:
         df = self.data_source.get_gold_price()
         if df.empty or "gold_change_pct" not in df.columns:
             return pd.Series(dtype=float)
@@ -216,7 +259,7 @@ class OilBetaFactor(MacroSensitivityBase):
         "使用场景/局限：用于识别资产的能源价格暴露。"
     )
 
-    def _get_macro_series(self, end_date=None, **kwargs) -> pd.Series:  # noqa: ARG002
+    def _get_macro_series(self, end_date=None, **kwargs) -> pd.Series:
         df = self.data_source.get_crude_oil()
         series = _read_col(df, "crude_oil_change_pct")
         return series
@@ -243,7 +286,7 @@ class FxBetaFactor(MacroSensitivityBase):
         "使用场景/局限：用于识别资产的汇率风险暴露。"
     )
 
-    def _get_macro_series(self, end_date=None, **kwargs) -> pd.Series:  # noqa: ARG002
+    def _get_macro_series(self, end_date=None, **kwargs) -> pd.Series:
         df = self.data_source.get_currency_exchange_rate()
         series = _read_col(df, "usd_cny")
         return series.diff() if not series.empty else series
@@ -270,7 +313,7 @@ class LiquidityBetaFactor(MacroSensitivityBase):
         "使用场景/局限：用于识别资产的流动性风险暴露。"
     )
 
-    def _get_macro_series(self, end_date=None, **kwargs) -> pd.Series:  # noqa: ARG002
+    def _get_macro_series(self, end_date=None, **kwargs) -> pd.Series:
         df = self.data_source.get_shibor_rate()
         series = _read_col(df, "shibor_overnight")
         return series.diff() if not series.empty else series

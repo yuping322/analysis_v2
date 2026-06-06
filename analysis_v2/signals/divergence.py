@@ -33,15 +33,15 @@ def _find_local_extrema(
     rolling_max = series.rolling(window=window, min_periods=window).max()
     rolling_min = series.rolling(window=window, min_periods=window).min()
 
-    # For a point to be a local high, it must equal rolling_max AND be strictly greater than neighbors
-    # Using shift to compare with neighbors ensures monotonic series don't get false positives
     local_high = (
         (series == rolling_max)
         & (series > series.shift(1))
+        & (series > series.shift(-1))
     )
     local_low = (
         (series == rolling_min)
         & (series < series.shift(1))
+        & (series < series.shift(-1))
     )
 
     local_high.iloc[:window] = False
@@ -269,14 +269,65 @@ class MACDDivergenceSignal(SignalBase):
                         "direction": "buy",
                         "strength": _strength,
                         "metadata": {
-                            "hist_1": hist.loc[prev_low_idx],
-                            "hist_2": hist.loc[last_low_idx],
-                        },
-                    }
-                )
+                    "hist_1": hist.loc[prev_low_idx],
+                    "hist_2": hist.loc[last_low_idx],
+                },
+            })
 
         if signals:
             return pd.DataFrame(signals)
         return pd.DataFrame(
             columns=["date", "type", "direction", "strength", "metadata"]
         )
+
+
+def detect_divergence(
+    price: pd.Series,
+    indicator: pd.Series,
+    direction: str = "both",
+    window: int = 5,
+) -> pd.Series:
+    """检测价格与指标之间的背离，返回强度序列。
+
+    Args:
+        price: 价格序列
+        indicator: 指标序列
+        direction: "bull" (底背离), "bear" (顶背离), 或 "both"
+        window: 局部极值判断窗口
+
+    Returns:
+        pd.Series 背离强度（正=看涨背离，负=看跌背离，0=无背离）
+    """
+    price_sorted = price.sort_index()
+    indicator_sorted = indicator.reindex(price_sorted.index).sort_index()
+    common = price_sorted.dropna().align(indicator_sorted.dropna(), join="inner")
+    if len(common[0]) < window * 2:
+        return pd.Series(0.0, index=common[0].index)
+
+    price_high, price_low = _find_local_extrema(common[0], window)
+
+    result = pd.Series(0.0, index=common[0].index)
+
+    if direction in ("bear", "both"):
+        high_idx = price_high[price_high].index
+        if len(high_idx) >= 2:
+            last, prev = high_idx[-1], high_idx[-2]
+            if (
+                common[0].loc[last] > common[0].loc[prev]
+                and common[1].loc[last] < common[1].loc[prev]
+            ):
+                strength = min(abs(common[0].loc[last] / common[0].loc[prev] - 1) * 5, 1.0)
+                result.loc[last] = -strength
+
+    if direction in ("bull", "both"):
+        low_idx = price_low[price_low].index
+        if len(low_idx) >= 2:
+            last, prev = low_idx[-1], low_idx[-2]
+            if (
+                common[0].loc[last] < common[0].loc[prev]
+                and common[1].loc[last] > common[1].loc[prev]
+            ):
+                strength = min(abs(common[0].loc[last] / common[0].loc[prev] - 1) * 5, 1.0)
+                result.loc[last] = strength
+
+    return result

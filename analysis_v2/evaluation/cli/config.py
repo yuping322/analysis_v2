@@ -44,6 +44,7 @@ class EvalConfig(BaseModel):
     factors: list[str] | None = None
     quick: bool = False
     top_n: int | None = None
+    chunk_days: int = 0
 
 
 class ScoringConfig(BaseModel):
@@ -59,10 +60,10 @@ class ScoringConfig(BaseModel):
     )
     thresholds: dict[int, dict[str, float]] = Field(
         default_factory=lambda: {
-            1: {"ic": 0.03, "ir": 0.8, "ret": 0.15, "mono": 0.85, "turn": 0.60},
-            5: {"ic": 0.05, "ir": 1.0, "ret": 0.12, "mono": 0.85, "turn": 0.40},
-            10: {"ic": 0.05, "ir": 1.0, "ret": 0.10, "mono": 0.80, "turn": 0.30},
-            20: {"ic": 0.04, "ir": 0.8, "ret": 0.08, "mono": 0.75, "turn": 0.25},
+            1: {"ic": 0.03, "ir": 0.8, "ret": 0.15, "mono": 0.85, "turn": 0.60, "tau": 8, "sharpe": 1.0, "net_ir": 0.2, "cap": 3},
+            5: {"ic": 0.05, "ir": 1.0, "ret": 0.12, "mono": 0.85, "turn": 0.40, "tau": 10, "sharpe": 0.8, "net_ir": 0.3, "cap": 5},
+            10: {"ic": 0.05, "ir": 1.0, "ret": 0.10, "mono": 0.80, "turn": 0.30, "tau": 12, "sharpe": 0.8, "net_ir": 0.3, "cap": 5},
+            20: {"ic": 0.04, "ir": 0.8, "ret": 0.08, "mono": 0.75, "turn": 0.25, "tau": 15, "sharpe": 0.7, "net_ir": 0.3, "cap": 5},
         }
     )
 
@@ -167,6 +168,8 @@ class EvaluationConfig(BaseModel):
             overrides.setdefault("evaluation", {})["quick"] = True
         if getattr(args, "top", None):
             overrides.setdefault("evaluation", {})["top_n"] = args.top
+        if getattr(args, "chunk_days", None) is not None:
+            overrides.setdefault("evaluation", {})["chunk_days"] = args.chunk_days
 
         self._deep_merge(d, overrides)
         return EvaluationConfig(**d)

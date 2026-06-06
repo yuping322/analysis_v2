@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 
 from analysis_v2.core.fin_cache import get_ttm as _cached_ttm
@@ -19,53 +20,26 @@ from analysis_v2.core.utils import safe_divide
 from analysis_v2.factors.base import FactorBase, FactorRegistry
 from analysis_v2.factors.commercial._commercial_utils import _apply_filter, _col
 
-
 # ============================================================================
 #  1. 长期负债 / 总资产
 # ============================================================================
-@FactorRegistry.register("long_debt_to_asset_ratio", aliases=["长期负债与总资产比"])
-class LongDebtToAssetRatioFactor(FactorBase):
-    name = "long_debt_to_asset_ratio"
-    category = "financial"
-    description = "长期负债/总资产 = long_term_debt / total_assets"
-    detail = {
-        "数据来源": "资产负债表: long_term_debt(长期借款), total_assets(资产总计)",
-        "构造/计算方法": "长期负债 / 总资产 = long_term_debt / total_assets",
-        "经济含义": "衡量企业长期资本结构中债务占比，反映长期偿债压力和财务杠杆水平",
-        "符号处理/解读": "比值越高表示长期负债越多，财务杠杆越高；通常介于0-1之间；行业间差异较大",
-        "缺失处理": "若长期负债或总资产字段缺失，返回空Series",
-        "使用场景/局限": "适用于资本结构分析和偿债能力评估；重资产行业通常该比率较高；需结合行业特点解读",
-    }
-
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-        if balance.empty:
-            return pd.Series(dtype=float)
-
-        ltd = _col(balance, ["long_term_debt", "长期借款"])
-        ta = _col(balance, ["total_assets", "资产总计"])
-        if ltd is None or ta is None:
-            return pd.Series(dtype=float)
-
-        common = ltd.index.intersection(ta.index)
-        if len(common) == 0:
-            return pd.Series(dtype=float)
-
-        result = safe_divide(ltd.loc[common], ta.loc[common])
-
-        return _apply_filter(result, end_date, **kwargs)
+# ============================================================================
+#  long_debt_to_asset_ratio / current_ratio / quick_ratio
+#  已移除：与 style_quality.py 中的因子公式完全相同，保留 style_quality 版本。
+#  long_debt_to_asset_ratio   → style_quality.py:LongDebtToAssetRatioFactor
+#  current_ratio              → style_quality.py:CurrentRatioFactor
+#  quick_ratio                → style_quality.py:QuickRatioFactor
+# ============================================================================
 
 
 # ============================================================================
 #  2. 长期负债 / 营运资本
 # ============================================================================
 @FactorRegistry.register(
-    "long_debt_to_working_capital_ratio", aliases=["长期负债与营运资本比"]
+    "lt_debt_to_working_capital_ratio", aliases=["长期借款与营运资本比"]
 )
-class LongDebtToWorkingCapitalRatioFactor(FactorBase):
-    name = "long_debt_to_working_capital_ratio"
+class LTDebtToWorkingCapitalRatioFactor(FactorBase):
+    name = "lt_debt_to_working_capital_ratio"
     category = "financial"
     description = (
         "长期负债/营运资本 = long_term_debt / (current_assets - current_liabilities)"
@@ -100,6 +74,36 @@ class LongDebtToWorkingCapitalRatioFactor(FactorBase):
         result = safe_divide(ltd.loc[common], working_capital)
 
         return _apply_filter(result, end_date, **kwargs)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            include_valuation=True,
+            **kwargs,
+        )
+        ltd = ctx.fin("long_term_debt")
+        ca = ctx.fin("current_assets")
+        cl = ctx.fin("current_liabilities")
+        working_capital = ca - cl
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(working_capital != 0, ltd / working_capital, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 # ============================================================================
@@ -144,6 +148,41 @@ class SuperQuickRatioFactor(FactorBase):
         result = safe_divide(numerator, cl.loc[common])
 
         return _apply_filter(result, end_date, **kwargs)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            include_valuation=True,
+            **kwargs,
+        )
+        cash = ctx.fin("cash_equivalents")
+        tfa = ctx.fin("trading_financial_assets")
+        cl = ctx.fin("current_liabilities")
+        numerator = cash.copy()
+        has_tfa = not np.all(np.isnan(tfa))
+        if has_tfa:
+            numerator = np.where(np.isnan(numerator), 0.0, numerator) + np.where(
+                np.isnan(tfa), 0.0, tfa
+            )
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(cl != 0, numerator / cl, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 # ============================================================================
@@ -190,6 +229,34 @@ class CashEarningsToPriceRatioFactor(FactorBase):
         result = safe_divide(ocf.loc[common], mcap_ye.loc[common])
 
         return _apply_filter(result, end_date, **kwargs)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            include_valuation=True,
+            **kwargs,
+        )
+        ocf = ctx.fin("operating_cash_flow")
+        mcap = ctx.val("market_cap")
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(mcap != 0, ocf / mcap, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 # ============================================================================
@@ -238,6 +305,34 @@ class NetOperateCashFlowToTotalLiabilityFactor(FactorBase):
 
         return _apply_filter(result, end_date, **kwargs)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            include_valuation=True,
+            **kwargs,
+        )
+        ocf = ctx.fin("operating_cash_flow")
+        tl = ctx.fin("total_liabilities")
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(tl != 0, ocf / tl, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 # ============================================================================
 #  6. 经营CF TTM / 流动负债
@@ -284,6 +379,34 @@ class NetOperateCashFlowToTotalCurrentLiabilityFactor(FactorBase):
         result = safe_divide(ocf.loc[common], cl.loc[common])
 
         return _apply_filter(result, end_date, **kwargs)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            include_valuation=True,
+            **kwargs,
+        )
+        ocf = ctx.fin("operating_cash_flow")
+        cl = ctx.fin("current_liabilities")
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(cl != 0, ocf / cl, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 # ============================================================================
@@ -334,6 +457,36 @@ class NetOperateCashFlowToNetDebtFactor(FactorBase):
 
         return _apply_filter(result, end_date, **kwargs)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            include_valuation=True,
+            **kwargs,
+        )
+        ocf = ctx.fin("operating_cash_flow")
+        tl = ctx.fin("total_liabilities")
+        cash = ctx.fin("cash_equivalents")
+        net_debt = tl - cash
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(net_debt != 0, ocf / net_debt, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 # ============================================================================
 #  8. 经营CF / 总负债 (coverage)
@@ -381,13 +534,41 @@ class NetOperatingCashFlowCoverageFactor(FactorBase):
 
         return _apply_filter(result, end_date, **kwargs)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            include_valuation=True,
+            **kwargs,
+        )
+        ocf = ctx.fin("operating_cash_flow")
+        tl = ctx.fin("total_liabilities")
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(tl != 0, ocf / tl, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 # ============================================================================
 #  9. 存货周转率 = 营业成本 / 平均存货
 # ============================================================================
-@FactorRegistry.register("inventory_turnover_rate", aliases=["存货周转率"])
-class InventoryTurnoverRateFactor(FactorBase):
-    name = "inventory_turnover_rate"
+@FactorRegistry.register("inventory_turnover_rate_q", aliases=["存货周转率_单季"])
+class InventoryTurnoverRateQFactor(FactorBase):
+    name = "inventory_turnover_rate_q"
     category = "financial"
     description = "存货周转率 = 营业成本 / 平均存货"
     detail = {
@@ -425,6 +606,44 @@ class InventoryTurnoverRateFactor(FactorBase):
 
         return _apply_filter(result, end_date, **kwargs)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factor_batch._group_rolling import (
+            _decumulate_quarterly,
+            group_shift_n,
+        )
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            include_valuation=True,
+            **kwargs,
+        )
+        cost = ctx.fin("operating_cost")
+        inv = ctx.fin("inventory")
+        gl = ctx.gl
+        ng = int(gl.max()) + 1 if len(gl) > 0 else 0
+        decum_cost = _decumulate_quarterly(cost, gl, ng, ctx.report_months, np.nan)
+        inv_arr = inv if isinstance(inv, np.ndarray) else np.array(inv)
+        inv_lag1 = group_shift_n(inv_arr, gl, ng, 1).to_numpy(dtype=float)
+        avg_inv = (inv_arr + inv_lag1) / 2
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(avg_inv != 0, decum_cost / avg_inv, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 # ============================================================================
 #  10. 总资产周转率TTM = 营收TTM / 平均总资产
@@ -436,7 +655,7 @@ class AssetTurnoverTTMFactor(FactorBase):
     description = "总资产周转率TTM = 营业收入 / 平均总资产"
     detail = {
         "数据来源": "利润表: operating_revenue(营业收入); 资产负债表: total_assets(资产总计)",
-        "构造/计算方法": "营业收入 / 平均总资产 = operating_revenue / ((total_assets + total_assets.shift(1)) / 2)",
+        "构造/计算方法": "营业收入(单季) / 平均总资产 = operating_revenue / ((total_assets + total_assets.shift(1)) / 2)，注意：此因子使用单季营收而非TTM",
         "经济含义": "衡量总资产的周转效率，反映企业利用全部资产产生收入的运营能力",
         "符号处理/解读": "比值越高表示资产利用效率越高，运营能力越强；不同行业差异显著",
         "缺失处理": "若营业收入或总资产字段缺失，返回空Series",
@@ -471,83 +690,64 @@ class AssetTurnoverTTMFactor(FactorBase):
 
         return _apply_filter(result, end_date, **kwargs)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factor_batch._group_rolling import (
+            _decumulate_quarterly,
+            group_shift_n,
+        )
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            include_valuation=True,
+            **kwargs,
+        )
+        revenue = ctx.fin("total_revenue")
+        ta = ctx.fin("total_assets")
+        gl = ctx.gl
+        ng = int(gl.max()) + 1 if len(gl) > 0 else 0
+        decum_rev = _decumulate_quarterly(revenue, gl, ng, ctx.report_months, np.nan)
+        ta_arr = ta if isinstance(ta, np.ndarray) else np.array(ta)
+        ta_lag1 = group_shift_n(ta_arr, gl, ng, 1).to_numpy(dtype=float)
+        avg_ta = (ta_arr + ta_lag1) / 2
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(avg_ta != 0, decum_rev / avg_ta, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 # ============================================================================
 #  11. 流动比率 = 流动资产 / 流动负债
 # ============================================================================
-@FactorRegistry.register("current_ratio", aliases=["流动比率"])
-class CurrentRatioFactor(FactorBase):
-    name = "current_ratio"
-    category = "financial"
-    description = "流动比率 = 流动资产 / 流动负债"
-    detail = {
-        "数据来源": "资产负债表: current_assets(流动资产合计), current_liabilities(流动负债合计)",
-        "构造/计算方法": "流动资产 / 流动负债",
-        "经济含义": "衡量短期偿债能力的基本指标，反映企业用流动资产偿付流动负债的能力",
-        "符号处理/解读": "通常要求大于1，表示流动资产足以覆盖流动负债；1.5-2较为理想；过低则短期偿债风险高",
-        "缺失处理": "若流动资产或流动负债字段缺失，返回空Series",
-        "使用场景/局限": "适用于短期流动性风险评估；历史数据适合趋势分析；需注意季节性波动和行业特性",
-    }
-
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-        if balance.empty:
-            return pd.Series(dtype=float)
-
-        ca = _col(balance, ["current_assets", "流动资产合计", "流动资产"])
-        cl = _col(balance, ["current_liabilities", "流动负债合计", "流动负债"])
-        if ca is None or cl is None:
-            return pd.Series(dtype=float)
-
-        common = ca.index.intersection(cl.index)
-        if len(common) == 0:
-            return pd.Series(dtype=float)
-
-        result = safe_divide(ca.loc[common], cl.loc[common])
-
-        return _apply_filter(result, end_date, **kwargs)
+# ============================================================================
+#  current_ratio / quick_ratio / long_debt_to_asset_ratio
+#  已移除：与 style_quality.py 中的因子公式完全相同，保留 style_quality 版本。
+#  current_ratio → style_quality.py:CurrentRatioFactor
+#  quick_ratio → style_quality.py:QuickRatioFactor
+#  long_debt_to_asset_ratio → style_quality.py:LongDebtToAssetRatioFactor
+# ============================================================================
 
 
 # ============================================================================
-#  12. 速动比率 = (流动资产 - 存货) / 流动负债
+#  current_ratio / quick_ratio / long_debt_to_asset_ratio
+#  已移除：与 style_quality.py 中的因子公式完全相同，保留 style_quality 版本。
+#  current_ratio → style_quality.py:CurrentRatioFactor
+#  quick_ratio → style_quality.py:QuickRatioFactor
+#  long_debt_to_asset_ratio → style_quality.py:LongDebtToAssetRatioFactor
 # ============================================================================
-@FactorRegistry.register("quick_ratio", aliases=["速动比率"])
-class QuickRatioFactor(FactorBase):
-    name = "quick_ratio"
-    category = "financial"
-    description = "速动比率 = (流动资产 - 存货) / 流动负债"
-    detail = {
-        "数据来源": "资产负债表: current_assets(流动资产合计), inventory(存货), current_liabilities(流动负债合计)",
-        "构造/计算方法": "(流动资产 - 存货) / 流动负债",
-        "经济含义": "比流动比率更严格的短期偿债能力指标，排除存货(流动性较差)后的偿债保障程度",
-        "符号处理/解读": "通常要求大于1；该指标消除了存货对流动性的影响；接近或高于1表示良好流动性",
-        "缺失处理": "若流动资产、存货或流动负债任一字段缺失，返回空Series",
-        "使用场景/局限": "适用于保守流动性分析；零售等存货密集型行业尤为重要；需与流动比率结合解读",
-    }
-
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        balance = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-        if balance.empty:
-            return pd.Series(dtype=float)
-
-        ca = _col(balance, ["current_assets", "流动资产合计", "流动资产"])
-        inv = _col(balance, ["inventory", "存货"])
-        cl = _col(balance, ["current_liabilities", "流动负债合计", "流动负债"])
-        if any(x is None for x in [ca, inv, cl]):
-            return pd.Series(dtype=float)
-
-        common = ca.index.intersection(inv.index).intersection(cl.index)
-        if len(common) == 0:
-            return pd.Series(dtype=float)
-
-        quick_assets = ca.loc[common] - inv.loc[common]
-        result = safe_divide(quick_assets, cl.loc[common])
-
-        return _apply_filter(result, end_date, **kwargs)
 
 
 # ============================================================================
@@ -597,13 +797,47 @@ class RoeTTMFactor(FactorBase):
 
         return _apply_filter(result, end_date, **kwargs)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factor_batch._group_rolling import group_shift_n
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            include_valuation=True,
+            **kwargs,
+        )
+        np_ttm = ctx.fin_ttm("net_profit_parent")
+        te = ctx.fin("total_equity")
+        gl = ctx.gl
+        ng = int(gl.max()) + 1 if len(gl) > 0 else 0
+        te_arr = te if isinstance(te, np.ndarray) else np.array(te)
+        te_lag1 = group_shift_n(te_arr, gl, ng, 1).to_numpy(dtype=float)
+        avg_te = (te_arr + te_lag1) / 2
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(np.abs(avg_te) > 1e-12, np_ttm / avg_te, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 # ============================================================================
 #  14. ROA TTM = 净利润TTM / 平均总资产
 # ============================================================================
-@FactorRegistry.register("roa_ttm", aliases=["总资产收益率TTM"])
-class RoaTTMFactor(FactorBase):
-    name = "roa_ttm"
+@FactorRegistry.register("roa_parent_ttm", aliases=["总资产收益率TTM_归母"])
+class RoaParentTTMFactor(FactorBase):
+    name = "roa_parent_ttm"
     category = "financial"
     description = "ROA TTM = 净利润TTM / 平均总资产"
     detail = {
@@ -645,13 +879,47 @@ class RoaTTMFactor(FactorBase):
 
         return _apply_filter(result, end_date, **kwargs)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factor_batch._group_rolling import group_shift_n
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            include_valuation=True,
+            **kwargs,
+        )
+        np_ttm = ctx.fin_ttm("net_profit_parent")
+        ta = ctx.fin("total_assets")
+        gl = ctx.gl
+        ng = int(gl.max()) + 1 if len(gl) > 0 else 0
+        ta_arr = ta if isinstance(ta, np.ndarray) else np.array(ta)
+        ta_lag1 = group_shift_n(ta_arr, gl, ng, 1).to_numpy(dtype=float)
+        avg_ta = (ta_arr + ta_lag1) / 2
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(np.abs(avg_ta) > 1e-12, np_ttm / avg_ta, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 # ============================================================================
 #  15. ROIC TTM = 营业利润*(1-0.25) / (净债务 + 净资产)
 # ============================================================================
-@FactorRegistry.register("roic_ttm", aliases=["投入资本回报率TTM"])
-class RoicTTMFactor(FactorBase):
-    name = "roic_ttm"
+@FactorRegistry.register("roic_operating_ttm", aliases=["投入资本回报率TTM_营业"])
+class RoicOperatingTTMFactor(FactorBase):
+    name = "roic_operating_ttm"
     category = "financial"
     description = "ROIC TTM = 营业利润*(1-0.25) / (净债务+净资产)"
     detail = {
@@ -699,3 +967,38 @@ class RoicTTMFactor(FactorBase):
         result = safe_divide(numerator, invested_capital)
 
         return _apply_filter(result, end_date, **kwargs)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            include_valuation=True,
+            **kwargs,
+        )
+        op_ttm = ctx.fin_ttm("operating_profit")
+        tl = ctx.fin("total_liabilities")
+        cash = ctx.fin("cash_equivalents")
+        te = ctx.fin("total_equity")
+        net_debt = tl - cash
+        invested_capital = net_debt + te
+        numerator = op_ttm * 0.75
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(
+                np.abs(invested_capital) > 1e-12, numerator / invested_capital, np.nan
+            )
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)

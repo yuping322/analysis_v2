@@ -20,6 +20,7 @@ except ImportError:
     def njit(func=None, **_kwargs):
         """Identity decorator when numba unavailable."""
         if func is None:
+
             def decorator(f):
                 return f
 
@@ -73,6 +74,8 @@ class EfficiencyRatio20Factor(FactorBase):
 class KAMARatio20Factor(FactorBase):
     name = "kama_ratio_20"
     category = "technical"
+    error_policy = "tolerant"
+    min_data_count = 20
     description = "价格相对KAMA的偏离度"
     detail = (
         "数据来源：get_stock_daily（个股日线close，前复权）\n"
@@ -96,7 +99,7 @@ class KAMARatio20Factor(FactorBase):
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=fetch_count, adjust="qfq"
         )
-        if df.empty:
+        if df.empty or len(df) < 20:
             return pd.Series(dtype=float)
 
         kama = _kama(df["close"], 20)
@@ -151,6 +154,8 @@ class MAMultiAlignFactor(FactorBase):
 def _kama_numba(close_arr: np.ndarray, period: int) -> np.ndarray:
     n = len(close_arr)
     kama = np.full(n, np.nan)
+    if n < period:
+        return kama
 
     change = np.abs(close_arr[period:] - close_arr[: n - period])
 
@@ -200,6 +205,8 @@ def _kama_python(close: np.ndarray, period: int) -> np.ndarray:
     """
     n = len(close)
     kama = np.full(n, np.nan)
+    if n < period:
+        return kama
 
     change = np.abs(close[period:] - close[: n - period])
 

@@ -17,6 +17,7 @@ import numpy as np
 import pandas as pd
 
 from analysis_v2.core.utils import safe_divide
+from analysis_v2.factor_batch.panel_utils import _get_group_labels
 from analysis_v2.factors.base import FactorBase, FactorRegistry
 
 
@@ -154,6 +155,65 @@ class IsLimitFactor(FactorBase):
         # 主板默认 10%
         return 0.10
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        """批量计算涨跌停标记，利用共享 PanelContext 实现纯向量化。"""
+        if _ctx is None:
+            return super().compute_batch(
+                symbols,
+                end_date=end_date,
+                serial=serial,
+                start_date=start_date,
+                **kwargs,
+            )
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            0,
+            **kwargs,
+        )
+        panel = ctx.daily
+        if panel.empty:
+            return pd.DataFrame()
+
+        close = panel["close"].values.astype(float, copy=False)
+        gl = _get_group_labels(panel)
+        ng = int(gl.max()) + 1 if len(gl) > 0 else 0
+        result_arr = np.full(len(panel), np.nan, dtype=float)
+        sym_arr = panel["symbol"].values
+
+        # group boundaries (sorted by symbol, so groups are contiguous)
+        change = np.where(np.diff(gl) != 0)[0] + 1
+        bounds = np.concatenate([[0], change, [len(gl)]])
+
+        for g in range(ng):
+            s, e = bounds[g], bounds[g + 1]
+            g_close = close[s:e]
+            if len(g_close) < 2:
+                continue
+            prev = np.roll(g_close, 1)
+            prev[0] = np.nan
+            denom = np.where(prev == 0, np.nan, prev)
+            pct = (g_close - prev) / denom
+            sym = sym_arr[s]
+            limit_pct = self._get_limit_pct(sym)
+            is_limit = (np.abs(pct) >= limit_pct - 0.001) & (~np.isnan(pct))
+            result_arr[s:e] = is_limit.astype(float)
+
+        return vec_to_wide(result_arr, ctx, symbols, start_date, self.name, **kwargs)
+
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         try:
             count = kwargs.get("count", 60)
@@ -166,6 +226,7 @@ class IsLimitFactor(FactorBase):
 
             dates = pd.to_datetime(df["date"])
             close = pd.to_numeric(df["close"], errors="coerce")
+            close.index = dates
             result = pd.Series(0.0, index=dates, dtype=float)
             if len(result) == 0:
                 return pd.Series(dtype=float)
@@ -191,9 +252,9 @@ class IsLimitFactor(FactorBase):
                 limit_down = (pct_change <= -limit_pct + 0.001) & (~pct_change.isna())
                 # 回退只填充未被数据表标记的日期
                 unmatched = result == 0.0
-                result.loc[unmatched & result.index.isin(
-                    close[limit_up | limit_down].index
-                )] = 1.0
+                result.loc[
+                    unmatched & result.index.isin(close[limit_up | limit_down].index)
+                ] = 1.0
             except Exception:
                 pass
 

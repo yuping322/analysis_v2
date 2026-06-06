@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import atexit
 import logging
 import os
 import re
 import threading
 import time as _time
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as _FuturesTimeoutError
 from pathlib import Path
 from typing import Any
 
@@ -18,13 +21,25 @@ from .parquet import PartitionManager
 
 logger = logging.getLogger(__name__)
 
+# Shared executor for DuckDB queries with timeout.
+# Avoids creating a new ThreadPoolExecutor per query, which is wasteful and
+# can fail with "cannot schedule new futures after interpreter shutdown" when
+# the DuckDB engine is closed while queries are still in-flight.
+_QUERY_EXECUTOR = ThreadPoolExecutor(max_workers=4, thread_name_prefix="duckdb_query")
+
+
+def _shutdown_query_executor() -> None:
+    _QUERY_EXECUTOR.shutdown(wait=False)
+
+
+atexit.register(_shutdown_query_executor)
+
 
 def _NORMALIZE_DATE(d: str | None) -> str | None:
-    """Convert YYYYMMDD or YYYY-MM-DD to YYYY-MM-DD for DuckDB compatibility."""
     if d is None:
         return d
     s = str(d)
-    if re.match(r"^\d{8}$", s):
+    if re.match(r"^\d{8}$", s) and 1900 <= int(s[:4]) <= 2099:
         return f"{s[:4]}-{s[4:6]}-{s[6:8]}"
     return s
 
@@ -37,7 +52,7 @@ class DuckDBEngine:
         self,
         base_dir: str | Path,
         threads: int = 4,
-        memory_limit: str = "4GB",
+        memory_limit: str = "128MB",
     ):
         self.base_dir = Path(base_dir)
         self.threads = threads
@@ -48,13 +63,13 @@ class DuckDBEngine:
     @staticmethod
     def _resolve_cached(p: Path) -> str:
         key = str(p)
-        cached = DuckDBEngine._path_cache.get(key)
-        if cached is not None:
-            return cached
-        resolved = str(p.resolve())
         with DuckDBEngine._path_cache_lock:
+            cached = DuckDBEngine._path_cache.get(key)
+            if cached is not None:
+                return cached
+            resolved = str(p.resolve())
             DuckDBEngine._path_cache[key] = resolved
-        return resolved
+            return resolved
 
     @staticmethod
     def _clear_path_cache() -> None:
@@ -253,10 +268,10 @@ class DuckDBEngine:
             return sorted(result[column].dropna().unique().tolist())
         return []
 
-    def _execute(self, sql: str) -> pd.DataFrame:
+    def _execute(self, sql: str, timeout: int = 300) -> pd.DataFrame:
         conn = self._get_connection()
         try:
-            return conn.execute(sql).fetchdf()
+            return self._execute_with_timeout(conn, sql, timeout=timeout)
         except duckdb.IOException as e:
             logger.error("DuckDB I/O error (likely corrupted parquet file): %s", e)
             raise
@@ -405,7 +420,7 @@ class DuckDBEngine:
         return parts
 
     def _execute_with_retry(
-        self, sql: str, max_retries: int = 1, delay: float = 1.0
+        self, sql: str, max_retries: int = 1, delay: float = 1.0, timeout: int = 300
     ) -> pd.DataFrame:
         last_err = None
         for attempt in range(max_retries):
@@ -413,9 +428,19 @@ class DuckDBEngine:
             try:
                 conn.execute(f"SET threads={self.threads}")
                 conn.execute(f"SET memory_limit='{self.memory_limit}'")
-                return conn.execute(sql).fetchdf()
+                return self._execute_with_timeout(conn, sql, timeout=timeout)
             except Exception as e:
                 last_err = e
+                if isinstance(e, TimeoutError):
+                    self._local.conn = None
+                # Fatal: DuckDB interpreter has been shut down, retrying is pointless
+                if "interpreter shutdown" in str(e).lower():
+                    logger.error(
+                        "DuckDB interpreter shutdown on attempt %d/%d, aborting",
+                        attempt + 1,
+                        max_retries,
+                    )
+                    raise
                 logger.warning(
                     "Query attempt %d/%d failed: %s", attempt + 1, max_retries, e
                 )
@@ -426,6 +451,19 @@ class DuckDBEngine:
         raise RuntimeError(
             "DuckDB query failed with no captured error (max_retries may be 0)"
         )
+
+    @staticmethod
+    def _execute_with_timeout(
+        conn: duckdb.DuckDBPyConnection,
+        sql: str,
+        timeout: int = 300,
+    ) -> pd.DataFrame:
+        future = _QUERY_EXECUTOR.submit(lambda: conn.execute(sql).fetchdf())
+        try:
+            return future.result(timeout=timeout)
+        except _FuturesTimeoutError:
+            conn.interrupt()
+            raise TimeoutError(f"DuckDB query timed out after {timeout}s:\n{sql[:300]}")
 
     def batch_load(
         self,
@@ -444,6 +482,7 @@ class DuckDBEngine:
         flat_file: bool = False,
         symbol_col: str = "symbol",
         expand_symbol: bool = False,
+        timeout: int = 300,
     ) -> pd.DataFrame:
         table_path: Path
         if flat_file:
@@ -490,14 +529,19 @@ class DuckDBEngine:
                     expanded.add(f"sz{code}")
                     expanded.add(f"sh{code}")
                     expanded.add(f"{code}.{suffix.upper()}")
+                    expanded.add(f"{code}.{suffix.lower()}")
                 elif len(s) <= 6:
                     expanded.add(s.lower())
                     expanded.add(f"sz{s}")
                     expanded.add(f"sh{s}")
+                    expanded.add(f"{s}.sz")
+                    expanded.add(f"{s}.sh")
             sym_list = ", ".join(self._fmt(x) for x in sorted(expanded, key=str))
         else:
             sym_list = (
-                ", ".join(self._fmt(s) for s in symbols if s is not None) if symbols else ""
+                ", ".join(self._fmt(s) for s in symbols if s is not None)
+                if symbols
+                else ""
             )
         cols = ", ".join(columns) if columns else "*"
 
@@ -530,8 +574,15 @@ class DuckDBEngine:
         sql += f" ORDER BY {symbol_col}, {date_col}"
 
         return compat_after_read(
-            self._execute_with_retry(sql, max_retries=max_retries)
+            self._execute_with_retry(sql, max_retries=max_retries, timeout=timeout)
         )
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        self.close()
+        return False
 
     def close(self):
         if hasattr(self._local, "conn") and self._local.conn is not None:

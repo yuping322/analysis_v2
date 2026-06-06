@@ -163,7 +163,7 @@ class SourceRegistry:
         """获取源的建议超时秒数。"""
         return self.SOURCES.get(name, SourceMeta(name)).default_timeout
 
-    def check_warnings(self, sources: list[str], method: str = "") -> list[str]:  # noqa: ARG002
+    def check_warnings(self, sources: list[str], method: str = "") -> list[str]:
         """检查源列表的已知客观问题，返回警告字符串列表。
 
         只报告客观元数据问题（hanging / missing token），不包含主观可靠性评分。

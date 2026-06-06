@@ -48,13 +48,21 @@ def _quantile_row(
     if len(x) < quantiles:
         return pd.Series(index=row.index, dtype=float)
     if zero_aware:
-        pos = (
-            pd.qcut(x[x >= 0], quantiles // 2, labels=False, duplicates="drop")
-            + quantiles // 2
-            + 1
-        )
-        neg = pd.qcut(x[x < 0], quantiles // 2, labels=False, duplicates="drop") + 1
-        q = pd.concat([pos, neg]).sort_index()
+        pos_count = (x >= 0).sum()
+        neg_count = (x < 0).sum()
+        if pos_count == 0 or neg_count == 0:
+            q = pd.Series(
+                pd.qcut(x, quantiles, labels=False, duplicates="drop") + 1,
+                index=x.index,
+            )
+        else:
+            pos = (
+                pd.qcut(x[x >= 0], quantiles // 2, labels=False, duplicates="drop")
+                + quantiles // 2
+                + 1
+            )
+            neg = pd.qcut(x[x < 0], quantiles // 2, labels=False, duplicates="drop") + 1
+            q = pd.concat([pos, neg]).sort_index()
     else:
         q = pd.Series(
             pd.qcut(x, quantiles, labels=False, duplicates="drop") + 1, index=x.index
@@ -84,8 +92,8 @@ def quantize_factor(
         )
     # 向量化实现，避免逐行 Python 循环 O(n²)
     ranks = factor_data.rank(axis=1, pct=True)
-    result = (ranks * quantiles).clip(0, quantiles - 1e-10).astype(int) + 1
-    result[factor_data.isna()] = pd.NA
+    result = (ranks * quantiles).clip(0, quantiles - 1e-10)
+    result = result.where(result.notna(), pd.NA).astype("Int64") + 1
     return result
 
 
@@ -110,7 +118,7 @@ def quantile_turnover(
     new_names = pd.Series(
         [
             a - b if isinstance(a, set) and isinstance(b, set) else set()
-            for a, b in zip(quant_names, name_shifted, strict=False)
+            for a, b in zip(quant_names, name_shifted)
         ],
         index=quant_names.index,
     ).dropna()
@@ -144,13 +152,17 @@ def compute_mean_returns_spread(
     """
     计算分位数收益多空利差。
     """
-    mean_return_difference = (
-        mean_returns.loc[upper_quant] - mean_returns.loc[lower_quant]
-    )
+    upper = mean_returns.get(upper_quant)
+    lower = mean_returns.get(lower_quant)
+    if upper is None or lower is None:
+        return pd.Series(dtype=float, index=mean_returns.columns), None
+    mean_return_difference = upper - lower
     if std_err is None:
         return mean_return_difference, None
-    std1 = std_err.loc[upper_quant]
-    std2 = std_err.loc[lower_quant]
+    std1 = std_err.get(upper_quant)
+    std2 = std_err.get(lower_quant)
+    if std1 is None or std2 is None:
+        return mean_return_difference, None
     joint_std_err = np.sqrt(std1**2 + std2**2)
     return mean_return_difference, joint_std_err
 
@@ -204,18 +216,16 @@ class QualityGate:
         if not isinstance(factor_panel, pd.DataFrame):
             msg = f"factor_panel must be a pd.DataFrame, got {type(factor_panel).__name__}"
             raise TypeError(msg)
-        if not isinstance(returns_panel, dict):
-            msg = f"returns_panel must be a dict[int, pd.DataFrame], got {type(returns_panel).__name__}"
+        if isinstance(returns_panel, pd.DataFrame):
+            returns_panel = {1: returns_panel}
+        elif not isinstance(returns_panel, dict):
+            msg = f"returns_panel must be a dict[int, pd.DataFrame] or pd.DataFrame, got {type(returns_panel).__name__}"
             raise TypeError(msg)
         warnings: list[str] = []
         recommendations: list[str] = []
 
         periods = self.config.get("periods", [1])
-        primary_returns = (
-            returns_panel[periods[0]]
-            if isinstance(returns_panel, dict)
-            else returns_panel
-        )
+        primary_returns = returns_panel[periods[0]]
 
         ic_result = self._analyze_ic(factor_panel, primary_returns, returns_panel)
         group_result = self._analyze_group_returns(factor_panel, primary_returns)
@@ -493,6 +503,35 @@ class QualityGate:
             value_distribution=value_dist,
         )
 
+    def _calculate_score(
+        self,
+        ic_result: ICResult,
+        group_result: GroupReturnResult,
+        stability_result: StabilityResult,
+        capacity_result: CapacityResult,
+    ) -> float:
+        """合成 0–100 质量分（单元测试与诊断用）。"""
+        ic_part = 50.0 + 50.0 * float(np.tanh(ic_result.ic_mean * 15.0))
+        grp_part = 50.0 + 50.0 * float(np.tanh(group_result.spread_return * 80.0))
+        stb_part = 50.0 + 50.0 * float(
+            np.tanh((0.0 if pd.isna(stability_result.rolling_ic_mean) else stability_result.rolling_ic_mean) * 15.0)
+        )
+        cap_part = float(
+            np.clip(
+                40.0
+                + 30.0
+                * float(
+                    np.tanh(
+                        np.log1p(max(capacity_result.dollar_capacity, 0.0) / 1e8)
+                    )
+                ),
+                0.0,
+                100.0,
+            )
+        )
+        score = (ic_part + grp_part + stb_part + cap_part) / 4.0
+        return float(np.clip(score, 0.0, 100.0))
+
     def _calculate_seasonality_score(self, factor_panel: pd.DataFrame) -> float:
         """计算季节性得分"""
         if factor_panel.empty:
@@ -500,7 +539,7 @@ class QualityGate:
 
         # 月度季节性
         monthly_means = (
-            factor_panel.groupby(factor_panel.index.month).mean().mean(axis=1)
+            factor_panel.groupby(pd.DatetimeIndex(factor_panel.index).month).mean().mean(axis=1)
         )
         return (
             monthly_means.std() / monthly_means.abs().mean()

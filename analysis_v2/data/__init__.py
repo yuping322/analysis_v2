@@ -171,10 +171,11 @@ _init_lock = threading.Lock()
 
 def _ensure_initialized() -> None:
     global _initialized
-    if _initialized:
+    if _initialized or DataSourceContext.is_initialized():
         return
     with _init_lock:
-        if _initialized:
+        if _initialized or DataSourceContext.is_initialized():
+            _initialized = True
             return
 
         from ..core.config import DEFAULT_DATA_SOURCE
@@ -229,6 +230,24 @@ def _ensure_initialized() -> None:
             from .storage import StorageDataSource
 
             _init_and_register("storage", StorageDataSource(table_registry=TABLES))
+        elif DEFAULT_DATA_SOURCE == "session":
+            from datetime import date
+
+            from ..core.config import LOOKBACK_DAYS
+            from ..core.schemas import TABLES
+            from ..core.symbols import _read_all_symbols_txt
+            from .session_cache import SessionDataSource
+            from .storage import StorageDataSource
+
+            base_ds = StorageDataSource(table_registry=TABLES)
+            symbols = _read_all_symbols_txt()
+            end_date = date.today().strftime("%Y-%m-%d")
+            _init_and_register(
+                "session",
+                SessionDataSource(
+                    base_ds, symbols, end_date, max_daily_count=LOOKBACK_DAYS
+                ),
+            )
         elif DEFAULT_DATA_SOURCE == "auto":
             try:
                 from .router import AutoDataSource
@@ -242,6 +261,7 @@ def _ensure_initialized() -> None:
 
 # 暴露的便捷 API 方法（懒加载绑定到当前数据源）
 _API_METHODS = [
+    "is_available",
     "get_stock_daily",
     "get_stock_minute",
     "get_call_auction",
@@ -312,16 +332,58 @@ _API_METHODS = [
     "get_shareholder_changes",
     "get_news_data",
     "get_news_sources",
+    "get_index_spot",
+    "get_index_minute",
+    "get_index_weight",
+    "get_dividend_plan",
+    "get_peer_comparison",
+    "get_management_holdings",
+    "get_share_structure",
+    "get_new_high_low_stat",
+    "get_below_net_asset_stat",
+    "get_market_anomalies",
+    "get_esg_rating",
+    "get_stock_comment",
+    "get_technical_ranking",
+    "get_stock_news",
+    "get_news_flash",
+    "get_analyst_report",
+    "get_insider_trade",
+    "get_major_contract",
+    "get_interactive_qa",
+    "get_stock_hot_rank",
+    "get_stock_announcement",
+    "get_eco_calendar",
+    "get_policy_news",
+    "get_news_sentiment_daily",
+    "get_realtime_news",
+    "get_realtime_hot",
 ]
+
+
+_GETTING_ATTR = False
+_GETTING_ATTR_LOCK = threading.Lock()
 
 
 def __getattr__(name: str):
     """Lazy binding: route API calls + lazy adapter imports."""
+    global _GETTING_ATTR
     if name in _API_METHODS:
-        _ensure_initialized()
-        ds = DataSourceContext.get_data_source()
-        if ds is not None and hasattr(ds, name):
-            return getattr(ds, name)
+        with _GETTING_ATTR_LOCK:
+            if _GETTING_ATTR:
+                raise AttributeError(
+                    f"module '{__name__}' has no attribute '{name}' (recursive __getattr__ detected)"
+                )
+            _GETTING_ATTR = True
+        try:
+            _ensure_initialized()
+            ds = DataSourceContext.get_data_source()
+            if ds is not None and hasattr(ds, name):
+                return getattr(ds, name)
+        finally:
+            with _GETTING_ATTR_LOCK:
+                _GETTING_ATTR = False
+        raise AttributeError(f"module '{__name__}' has no attribute '{name}'")
     if name in _ADAPTER_CLASSES:
         import importlib
 

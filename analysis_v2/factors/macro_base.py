@@ -60,7 +60,7 @@ class MacroFactorBase(FactorBase):
 
     def compute(
         self,
-        symbol: str,  # noqa: ARG002
+        symbol: str,
         end_date: str | None = None,
         **kwargs,
     ) -> pd.Series:
@@ -77,6 +77,9 @@ class MacroFactorBase(FactorBase):
             return series
 
         series = self._forward_fill(series, trading_days)
+
+        if not isinstance(series.index, pd.DatetimeIndex):
+            series.index = pd.to_datetime(series.index)
 
         if end_date:
             series = series[series.index <= pd.Timestamp(end_date)]
@@ -122,7 +125,7 @@ class MacroFactorBase(FactorBase):
             return cal
         try:
             cal = self.data_source.get_trading_calendar()
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.warning("Failed to get trading calendar, using empty index")
             return pd.DatetimeIndex([])
         if len(cal) > 0:

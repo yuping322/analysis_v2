@@ -180,7 +180,7 @@ class DividendExDateSignal(SignalBase):
                             "direction": "buy",
                             "strength": min(1.0, diff_pct / 0.03),
                             "metadata": {
-                                "prev_close": float(close_before),
+                                "pre_close": float(close_before),
                                 "expected_open": float(expected_open),
                                 "actual_close": float(on_ex_close),
                             },
@@ -194,7 +194,7 @@ class DividendExDateSignal(SignalBase):
                             "direction": "sell",
                             "strength": min(1.0, abs(diff_pct) / 0.03),
                             "metadata": {
-                                "prev_close": float(close_before),
+                                "pre_close": float(close_before),
                                 "expected_open": float(expected_open),
                                 "actual_close": float(on_ex_close),
                             },

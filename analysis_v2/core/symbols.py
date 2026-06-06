@@ -35,10 +35,30 @@ STOCK_POOL_CONFIG: dict[str, dict] = {
         "index_codes": ["000906.SH"],
         "desc": "中证800",
     },
+    "SZ50": {
+        "type": "index",
+        "index_codes": ["000016.SH"],
+        "desc": "上证50",
+    },
+    "ZZ1000": {
+        "type": "index",
+        "index_codes": ["000852.SH"],
+        "desc": "中证1000",
+    },
+    "KC50": {
+        "type": "index",
+        "index_codes": ["000688.SH"],
+        "desc": "科创50",
+    },
     "CYBZ": {
         "type": "index",
         "index_codes": ["399006.SZ"],
         "desc": "创业板指",
+    },
+    "CYBZ_ALL": {
+        "type": "index",
+        "index_codes": ["399102.SZ"],
+        "desc": "创业板综",
     },
     "ZXBZ": {
         "type": "index",
@@ -63,13 +83,10 @@ STOCK_POOL_CONFIG: dict[str, dict] = {
         "exclude_prefixes": ["68", "4", "8"],
         "desc": "中小盘（中小板综指，剔除科创板/三板/北交所）",
     },
-    "SMALL_25": {
-        "type": "market_cap",
-        "index_codes": ["000002.SH", "399107.SZ"],
-        "exclude_prefixes": ["68", "4", "8"],
-        "max_market_cap": 2_500_000_000,  # 25亿
-        "top_n": 50,
-        "desc": "全A市值<25亿，流通市值最小前50",
+    "GZ2000": {
+        "type": "index",
+        "index_codes": ["399303.SZ"],
+        "desc": "国证2000",
     },
 }
 
@@ -194,7 +211,7 @@ def _filter_by_market_cap(
         )
         rows = con.execute(sql, [*symbols, max_cap, top_n]).fetchall()
         return [r[0] for r in rows]
-    except Exception:  # noqa: BLE001
+    except Exception:
         logger.warning("Failed to query market-cap data for %s", date)
         return symbols
     finally:
@@ -301,3 +318,13 @@ def resolve_symbol_scope(scope: str) -> list[str]:
 
     logger.warning("Unknown scope '%s', falling back to commercial", scope)
     return get_commercial_symbols()
+
+
+def normalize_stock_symbol(raw: str) -> str:
+    """标准化股票代码为 ``000001.SZ`` / ``600000.SH`` 格式（与股票池后缀一致）。"""
+    from .field_mapping import normalize_symbol
+
+    s = str(raw).strip()
+    if s.isdigit() and len(s) < 6:
+        s = s.zfill(6)
+    return normalize_symbol(s)

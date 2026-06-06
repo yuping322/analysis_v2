@@ -4,56 +4,14 @@ from __future__ import annotations
 
 import logging
 
-from ..core.config import LOOKBACK_DAYS, MAX_WORKERS
-from ..factors import FactorRegistry
+from ..core.config import LOOKBACK_DAYS
 
 logger = logging.getLogger(__name__)
-
-# ── 路径 A: 向量化 (纯 OHLCV 派生) 的 category ──
-BATCH_CATEGORIES: set[str] = {
-    "technical",
-    "momentum",
-    "volatility",
-    "return_derived",
-    "talib",
-    "gs_quant",
-}
-
-# ── 路径 B: category → 文件组映射 ──
-CATEGORY_TO_FILE_GROUP: dict[str, str] = {
-    # financial: 基本面
-    "financial": "financial",
-    "quality": "financial",
-    "growth": "financial",
-    "guosheng": "financial",
-    "valuation": "financial",
-    "barra": "financial",
-    # sentiment: 情绪/事件
-    "sentiment": "sentiment",
-    "signal": "sentiment",
-    "northbound": "sentiment",
-    "news": "sentiment",
-    "events": "sentiment",
-    # market: 市场环境
-    "industry": "market",
-    "macro": "market",
-    "risk_factors": "market",
-    # alpha: 量化/衍生
-    "qlib": "alpha",
-    "alpha101": "alpha",
-    "alpha191": "alpha",
-    "ai_gen": "alpha",
-    "champion": "alpha",
-    "expression": "alpha",
-    "custom": "alpha",
-    # 其他映射
-    "multi_factor": "other",
-}
 
 
 def classify_factors(
     factor_names: list[str],
-) -> tuple[list[str], dict[str, list[str]]]:
+) -> dict[str, list[str]]:
     """一次分类，复用全程。
 
     Parameters
@@ -63,62 +21,48 @@ def classify_factors(
 
     Returns
     -------
-    batch_factors : list[str]
-        路径 A 因子列表（走向量化 batch）。
-    file_groups : dict[str, list[str]]
-        路径 B {文件组名: [因子名]}。
-
-    Notes
-    -----
-    未被 BATCH_CATEGORIES 或 CATEGORY_TO_FILE_GROUP 覆盖的 category
-    会落入 "other" 文件组，并触发 warning 日志。
+    dict[str, list[str]]
+        {文件组名: [因子名]}。所有因子都按文件组归类，
+        不再区分 batch/individual 路径。
     """
-    batch: list[str] = []
+    from ..factors import FactorRegistry
+
     groups: dict[str, list[str]] = {}
     unknown_cats: set[str] = set()
 
     for name in factor_names:
-        try:
-            f = FactorRegistry.get(name)
-        except ValueError:
+        meta = FactorRegistry.get_meta(name)
+        if meta is None:
             continue
-        cat = f.category
+
+        # 横截面变换因子由 _phase_cross_sectional 处理，跳过常规计算路径
+        if meta["cross_sectional"]:
+            continue
+
+        cat = meta["category"]
         if not cat:
             continue
 
-        if cat in BATCH_CATEGORIES:
-            batch.append(name)
-        else:
-            fg = CATEGORY_TO_FILE_GROUP.get(cat, "other")
-            groups.setdefault(fg, []).append(name)
-            if fg == "other" and cat not in CATEGORY_TO_FILE_GROUP:
-                unknown_cats.add(cat)
+        fg = get_file_group_for_category(cat)
+        groups.setdefault(fg, []).append(name)
+        if cat not in _LEGACY_MAP:
+            unknown_cats.add(cat)
 
     other_factors = groups.get("other", [])
     if unknown_cats and len(other_factors) > 5:
         logger.warning(
-            "Unknown categories %s (%d factors) in 'other' — update CATEGORY_TO_FILE_GROUP",
+            "Unknown categories %s (%d factors) — update _LEGACY_MAP in get_file_group_for_category()",
             unknown_cats,
             len(other_factors),
         )
 
-    return batch, groups
+    return groups
 
-
-# ── 自动回填: 慢变因子分类（季报/年报驱动，发布前需回填）──
-# 这些分类全部映射到 CATEGORY_TO_FILE_GROUP 的 "financial" 文件组
-# 管线末尾自动执行跨日期值传播（ffill + bfill）
-BACKFILL_CATEGORIES: set[str] = {
-    "financial",  # 纯财报: ROE, ROA, EPS, 资产负债, 现金流等  (~122 因子)
-    "quality",    # 财报衍生: ACCA, DSRI, GMI, 周转率, 质量打分等 (~73 因子)
-    "growth",     # 财报同比: 营收/利润增长率 (~5 因子)
-    "guosheng",   # 国盛金工: yoy_bps, yoy_eps, yoy_roe, 杠杆等 (~59 因子, 含 ~13 日频)
-    "barra",      # Barra 风险: earnings_yield, book_to_price 等 (~15 因子, 含 ~10 日频)
-}
 
 # ── 默认值 ──
 DEFAULT_LOOKBACK_DAYS = LOOKBACK_DAYS
-DEFAULT_WORKERS = 1
+DEFAULT_WORKERS = 2
+DEFAULT_FACTOR_WORKERS = 2
 DEFAULT_ADJUST = "qfq"
 VOLUME_SCALE_FACTOR = 100
 
@@ -126,13 +70,100 @@ VOLUME_SCALE_FACTOR = 100
 DEFAULT_SYMBOLS: list[str] | None = None
 
 # 因子过滤
-DEFAULT_EXCLUDE_CATEGORIES: tuple[str, ...] = ("intraday","ai_gen","champion","expression","custom","qlib","alpha101","alpha191","northbound")
+DEFAULT_EXCLUDE_CATEGORIES: tuple[str, ...] = (
+    "ai_gen",
+    "champion",
+    "intraday",
+    "qlib",
+    "alpha101",
+    "alpha191",
+)
 DEFAULT_FACTORS: list[str] | None = None
 
 # 计算行为
-DEFAULT_FORCE: bool = False
+DEFAULT_MODE: str = "full"
 DEFAULT_RETRIES: int = 0
+DEFAULT_CHUNK_DAYS: int = 100
 
+# 因子分批：将同一文件组的因子拆成多批计算，降低峰值内存（对 market 组尤其重要）
+DEFAULT_FACTOR_BATCH_SIZE: int = 40
 # 功能开关
 DEFAULT_ISOLATE: bool = False
 DEFAULT_BACKGROUND: bool = False
+
+# ── 自动检测 ──
+
+# 路径 A: 可向量化的 category（batch 批量计算）
+BATCH_CATEGORIES: set[str] = {
+    "technical",
+    "momentum",
+    "volatility",
+    "return_derived",
+    "talib",
+    "gs_quant",
+}
+
+# 自动回填: 慢变因子分类（季报/年报驱动）
+BACKFILL_CATEGORIES: set[str] = {
+    "financial",
+    "quality",
+    "growth",
+    "guosheng",
+}
+
+_LEGACY_MAP: dict[str, str] = {
+    "quality": "financial",
+    "growth": "financial",
+    "guosheng": "financial",
+    "valuation": "financial",
+    "barra": "financial",
+    "signal": "sentiment",
+    "northbound": "sentiment",
+    "news": "sentiment",
+    "events": "sentiment",
+    "industry": "industry",
+    "macro": "macro",
+    "risk_factors": "risk_factors",
+    "qlib": "alpha",
+    "alpha101": "alpha",
+    "alpha191": "alpha",
+    "ai_gen": "alpha",
+    "champion": "alpha",
+    "expression": "alpha",
+    "custom": "alpha",
+    "multi_factor": "alpha",
+}
+
+
+def is_vectorizable_factor(factor_name: str) -> bool:
+    """自动判定因子是否可向量化（替代 BATCH_CATEGORIES）。
+
+    规则：根据因子的 category 判定。
+    """
+    from ..factors import FactorRegistry
+
+    meta = FactorRegistry.get_meta(factor_name)
+    if meta is None:
+        return False
+    return meta["category"] in BATCH_CATEGORIES
+
+
+def get_file_group_for_category(category: str) -> str:
+    """自动判定 category 应归入哪个文件组（替代 CATEGORY_TO_FILE_GROUP）。
+
+    规则：category 直接作为文件组名。特殊映射仅保留少数。
+    """
+    return _LEGACY_MAP.get(category, category)
+
+
+def needs_backfill(factor_name: str) -> bool:
+    """自动判定因子是否需要慢因子回填（替代 BACKFILL_CATEGORIES）。
+
+    规则：根据因子的 category 判定。
+    """
+    from ..factors import FactorRegistry
+
+    meta = FactorRegistry.get_meta(factor_name)
+    if meta is None:
+        return False
+    return meta["category"] in BACKFILL_CATEGORIES

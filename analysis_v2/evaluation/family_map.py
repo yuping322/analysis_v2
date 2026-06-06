@@ -43,7 +43,7 @@ _CONFIG_PATH = os.path.join(os.path.dirname(__file__), "family_map.json")
 
 def _load_family_config() -> dict:
     try:
-        with open(_CONFIG_PATH, "r", encoding="utf-8") as f:
+        with open(_CONFIG_PATH, encoding="utf-8") as f:
             return json.load(f)
     except Exception as e:
         logger.error(f"Failed to load family_map.json: {e}")

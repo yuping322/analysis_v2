@@ -20,11 +20,11 @@ import logging
 import numpy as np
 import pandas as pd
 
-logger = logging.getLogger(__name__)
-
-from ..core.config import FACTOR_FALLBACK_COUNT
+from ..core.config import FACTOR_FALLBACK_COUNT, WARMUP_MARGIN
 from ..core.utils import safe_divide, trim_result
 from .base import FactorBase, FactorRegistry
+
+logger = logging.getLogger(__name__)
 
 
 def _compute_rolling_beta(
@@ -245,13 +245,18 @@ class ScoreFactor(FactorBase):
 
         count = kwargs.get("count")
         # 需要更多历史数据用于Z-Score标准化
-        fetch_count = count if count is not None and count > 0 else 500
+        fetch_count = (
+            count
+            if count is not None and count > 0
+            else FACTOR_FALLBACK_COUNT + WARMUP_MARGIN
+        )
 
         score: pd.Series | None = None
 
         for factor_name, weight in zip(factors, weights):
-            factor = FactorRegistry.get(factor_name)
-            if factor is None:
+            try:
+                factor = FactorRegistry.get(factor_name)
+            except ValueError:
                 continue
 
             try:
@@ -320,6 +325,108 @@ class ScoreFactor(FactorBase):
 
         return score
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        factors = kwargs.get("factors")
+        weights = kwargs.get("weights")
+        if factors is None:
+            factors = ["pe_ratio", "pb_ratio", "roe", "inc_revenue_year_on_year"]
+            weights = [0.25, 0.25, 0.25, 0.25]
+
+        if weights is None:
+            weights = [1.0 / len(factors)] * len(factors)
+
+        if len(factors) != len(weights):
+            weights = [1.0 / len(factors)] * len(factors)
+
+        score_df: pd.DataFrame | None = None
+
+        for factor_name, weight in zip(factors, weights, strict=False):
+            try:
+                factor = FactorRegistry.get(factor_name)
+            except ValueError:
+                continue
+
+            try:
+                if hasattr(factor, "compute_batch"):
+                    factor_df = factor.compute_batch(
+                        symbols,
+                        end_date=end_date,
+                        start_date=start_date,
+                        _ctx=_ctx,
+                        **kwargs,
+                    )
+                else:
+                    factor_df = get_single_factor_list(
+                        factor_name, symbols, end_date=end_date, **kwargs
+                    )
+            except Exception as e:
+                logger.debug(
+                    "ScoreFactor: factor '%s' compute_batch failed: %s",
+                    factor_name,
+                    e,
+                )
+                continue
+
+            if factor_df is None or factor_df.empty:
+                continue
+
+            # Forward fill for low-frequency factors
+            if len(factor_df) < 100:
+                factor_df = factor_df.reindex(
+                    pd.date_range(
+                        factor_df.index.min(), factor_df.index.max(), freq="B"
+                    )
+                ).ffill()
+
+            # Per-symbol expanding Z-score
+            mean_vals = factor_df.apply(
+                lambda col: col.expanding(min_periods=1).mean().shift(1)
+            )
+            std_vals = factor_df.apply(
+                lambda col: col.expanding(min_periods=2).std().shift(1)
+            )
+
+            rolling_mean = factor_df.apply(
+                lambda col: col.rolling(window=20, min_periods=5).mean().shift(1)
+            )
+            rolling_std = factor_df.apply(
+                lambda col: col.rolling(window=20, min_periods=5).std().shift(1)
+            )
+
+            mean_vals = mean_vals.fillna(rolling_mean)
+            std_vals = std_vals.fillna(rolling_std)
+
+            normalized = safe_divide(
+                factor_df - mean_vals,
+                std_vals,
+                fill_value=0.0,
+                near_zero_threshold=1e-12,
+            )
+
+            if factor_name in self._valuation_factors:
+                normalized = -normalized
+
+            if score_df is None:
+                score_df = normalized * weight
+            else:
+                score_df = score_df + normalized * weight
+
+        if score_df is None:
+            return pd.DataFrame()
+
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            score_df = score_df.tail(count)
+
+        return score_df.dropna(how="all")
+
 
 def get_single_factor_list(
     factor_name: str,
@@ -345,8 +452,9 @@ def get_single_factor_list(
     if symbols is None:
         return pd.DataFrame()
 
-    factor = FactorRegistry.get(factor_name)
-    if factor is None:
+    try:
+        factor = FactorRegistry.get(factor_name)
+    except ValueError:
         return pd.DataFrame()
 
     result = {}
@@ -408,14 +516,16 @@ class CombinedFactor(FactorBase):
 
         factor_values = {}
         for factor_name in factors:
-            factor = FactorRegistry.get(factor_name)
-            if factor is not None:
-                try:
-                    value = factor.compute(symbol, end_date, **kwargs)
-                    if isinstance(value, pd.Series) and not value.empty:
-                        factor_values[factor_name] = value
-                except Exception as e:
-                    logger.warning(f"CombinedFactor: {factor_name} failed: {e}")
+            try:
+                factor = FactorRegistry.get(factor_name)
+            except ValueError:
+                continue
+            try:
+                value = factor.compute(symbol, end_date, **kwargs)
+                if isinstance(value, pd.Series) and not value.empty:
+                    factor_values[factor_name] = value
+            except Exception as e:
+                logger.warning(f"CombinedFactor: {factor_name} failed: {e}")
 
         if not factor_values:
             return pd.Series(dtype=float)
@@ -479,8 +589,9 @@ class FactorMomentumFactor(FactorBase):
     ) -> pd.Series:
         from .base import FactorRegistry
 
-        factor = FactorRegistry.get(factor_name)
-        if factor is None:
+        try:
+            factor = FactorRegistry.get(factor_name)
+        except ValueError:
             return pd.Series(dtype=float)
 
         try:
@@ -503,7 +614,9 @@ class FactorMomentumFactor(FactorBase):
 
             return trim_result(result, count)
         except Exception as e:
-            logger.debug("FactorMomentumFactor: compute failed: %s", e)
+            logger.warning(
+                "FactorMomentumFactor: compute failed for symbol=%s: %s", symbol, e
+            )
             return pd.Series(dtype=float)
 
 

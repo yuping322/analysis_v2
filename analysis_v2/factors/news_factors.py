@@ -16,6 +16,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from ..core.utils import safe_divide
 from .base import FactorBase, FactorRegistry
 
 
@@ -24,6 +25,7 @@ def _ensure_date_col(df: pd.DataFrame, date_col: str = "date") -> pd.DataFrame:
     if date_col not in df.columns and df.index.name == date_col:
         df = df.reset_index()
     return df
+
 
 # ═══════════════════════════════════════════════════════════════
 # 新闻情感因子 (依赖 news_sentiment_daily 缓存表)
@@ -42,7 +44,9 @@ class NewsSentimentTrendFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         try:
-            df = self.data_source.get_news_sentiment_daily(symbol=symbol, end_date=end_date)
+            df = self.data_source.get_news_sentiment_daily(
+                symbol=symbol, end_date=end_date
+            )
             if df is None or df.empty or "sentiment_mean" not in df.columns:
                 return pd.Series(dtype=float)
 
@@ -55,10 +59,40 @@ class NewsSentimentTrendFactor(FactorBase):
         except Exception:
             return pd.Series(dtype=float)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        from ..factor_batch._group_rolling import rolling_mean as _rm
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        sentiment = ctx.bcast("news_sentiment_mean")
+        ma5 = _rm(sentiment, ctx.gl, 5, 3).to_numpy(dtype=float)
+        ma20 = _rm(sentiment, ctx.gl, 20, 5).to_numpy(dtype=float)
+        result = ma5 - ma20
+        result = np.where(np.isnan(result), 0.0, result)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 # ═══════════════════════════════════════════════════════════════
 # 新闻热度因子
 # ═══════════════════════════════════════════════════════════════
+
 
 @FactorRegistry.register("news_volume", aliases=["NEWS_VOLUME"])
 class NewsVolumeFactor(FactorBase):
@@ -70,14 +104,43 @@ class NewsVolumeFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         try:
-            df = self.data_source.get_news_sentiment_daily(symbol=symbol, end_date=end_date)
+            df = self.data_source.get_news_sentiment_daily(
+                symbol=symbol, end_date=end_date
+            )
             if df is None or df.empty or "news_volume" not in df.columns:
                 return pd.Series(dtype=float)
 
-            series = df.set_index("date")["news_volume"] if "date" in df.columns else df["news_volume"]
+            series = (
+                df.set_index("date")["news_volume"]
+                if "date" in df.columns
+                else df["news_volume"]
+            )
             return series.sort_index().astype(float)
         except Exception:
             return pd.Series(dtype=float)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        result = ctx.bcast("news_volume")
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register("news_burst_intensity", aliases=["NEWS_BURST"])
@@ -90,18 +153,49 @@ class NewsBurstIntensityFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         try:
-            df = self.data_source.get_news_sentiment_daily(symbol=symbol, end_date=end_date)
+            df = self.data_source.get_news_sentiment_daily(
+                symbol=symbol, end_date=end_date
+            )
             if df is None or df.empty or "news_volume" not in df.columns:
                 return pd.Series(dtype=float)
 
             if "date" in df.columns:
                 df = df.set_index("date")
             vol = df["news_volume"].sort_index().astype(float)
-            ma20 = vol.rolling(20, min_periods=5).mean().replace(0, np.nan)
-            ratio = vol / ma20
-            return ratio.fillna(1.0)
+            ma20 = vol.rolling(20, min_periods=5).mean()
+            ratio = safe_divide(vol, ma20, fill_value=1.0)
+            return ratio
         except Exception:
             return pd.Series(dtype=float)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        from ..factor_batch._group_rolling import rolling_mean as _rm
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        vol = ctx.bcast("news_volume")
+        ma20 = _rm(vol, ctx.gl, 20, 5).to_numpy(dtype=float)
+        ma20 = np.where(ma20 == 0, np.nan, ma20)
+        ratio = np.where(ma20 != 0, vol / ma20, 1.0)
+        ratio = np.where(np.isnan(ma20), 1.0, ratio)
+        return vec_to_wide(ratio, ctx, symbols, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register("news_heat_rank", aliases=["NEWS_HEAT"])
@@ -121,9 +215,38 @@ class NewsHeatRankFactor(FactorBase):
             row = df[df["symbol"] == sym]
             if row.empty:
                 return pd.Series(dtype=float)
-            return pd.Series({pd.Timestamp(end_date or pd.Timestamp.today().strftime("%Y-%m-%d")): float(row["hot_rank"].iloc[0])})
+            return pd.Series(
+                {
+                    pd.Timestamp(
+                        end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
+                    ): float(row["hot_rank"].iloc[0])
+                }
+            )
         except Exception:
             return pd.Series(dtype=float)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        result = ctx.bcast("stock_hot_rank")
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -131,11 +254,21 @@ class NewsHeatRankFactor(FactorBase):
 # ═══════════════════════════════════════════════════════════════
 
 _RATING_MAP = {
-    "买入": 1.0, "买": 1.0, "强烈推荐": 1.0, "推荐": 1.0,
-    "增持": 0.5, "优于大市": 0.5, "跑赢行业": 0.5,
-    "中性": 0.0, "持有": 0.0, "同步大市": 0.0,
-    "减持": -0.5, "弱于大市": -0.5,
-    "卖出": -1.0, "卖": -1.0, "回避": -1.0,
+    "买入": 1.0,
+    "买": 1.0,
+    "强烈推荐": 1.0,
+    "推荐": 1.0,
+    "增持": 0.5,
+    "优于大市": 0.5,
+    "跑赢行业": 0.5,
+    "中性": 0.0,
+    "持有": 0.0,
+    "同步大市": 0.0,
+    "减持": -0.5,
+    "弱于大市": -0.5,
+    "卖出": -1.0,
+    "卖": -1.0,
+    "回避": -1.0,
 }
 
 
@@ -153,7 +286,9 @@ class AnalystRatingScoreFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         try:
-            df = self.data_source.get_analyst_report(symbol=symbol, end_date=end_date, limit=500)
+            df = self.data_source.get_analyst_report(
+                symbol=symbol, end_date=end_date, limit=500
+            )
             if df is None or df.empty or "rating" not in df.columns:
                 return pd.Series(dtype=float)
             df = _ensure_date_col(df, "pub_date")
@@ -164,6 +299,29 @@ class AnalystRatingScoreFactor(FactorBase):
             return pd.Series(dtype=float)
         except Exception:
             return pd.Series(dtype=float)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        result = ctx.analyst("rating_score")
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register("analyst_rating_change", aliases=["ANALYST_RATING_CHG"])
@@ -176,7 +334,9 @@ class AnalystRatingChangeFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         try:
-            df = self.data_source.get_analyst_report(symbol=symbol, end_date=end_date, limit=500)
+            df = self.data_source.get_analyst_report(
+                symbol=symbol, end_date=end_date, limit=500
+            )
             if df is None or df.empty or "rating" not in df.columns:
                 return pd.Series(dtype=float)
             df = _ensure_date_col(df, "pub_date")
@@ -190,6 +350,33 @@ class AnalystRatingChangeFactor(FactorBase):
         except Exception:
             return pd.Series(dtype=float)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        from ..factor_batch._group_rolling import shift as _rshift
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        rating = ctx.analyst("rating_score")
+        prev_rating = _rshift(rating, ctx.gl, 1)
+        result = rating - prev_rating
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("analyst_attention", aliases=["ANALYST_ATTENTION"])
 class AnalystAttentionFactor(FactorBase):
@@ -201,7 +388,9 @@ class AnalystAttentionFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         try:
-            df = self.data_source.get_analyst_report(symbol=symbol, end_date=end_date, limit=500)
+            df = self.data_source.get_analyst_report(
+                symbol=symbol, end_date=end_date, limit=500
+            )
             if df is None or df.empty:
                 return pd.Series(dtype=float)
             df = _ensure_date_col(df, "pub_date")
@@ -215,10 +404,37 @@ class AnalystAttentionFactor(FactorBase):
         except Exception:
             return pd.Series(dtype=float)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        from ..factor_batch._group_rolling import rolling_sum as _rsum
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        count = ctx.analyst("report_count")
+        result = _rsum(count, ctx.gl, 30, 1).to_numpy(dtype=float)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 # ═══════════════════════════════════════════════════════════════
 # 内部交易因子
 # ═══════════════════════════════════════════════════════════════
+
 
 @FactorRegistry.register("insider_buy_intensity", aliases=["INSIDER_BUY"])
 class InsiderBuyIntensityFactor(FactorBase):
@@ -240,12 +456,39 @@ class InsiderBuyIntensityFactor(FactorBase):
             if "change_price" in buys.columns and "change_shares" in buys.columns:
                 buys["_amount"] = buys["change_shares"] * buys["change_price"].fillna(0)
                 if "trade_date" in buys.columns:
-                    buys["trade_date"] = pd.to_datetime(buys["trade_date"]).dt.normalize()
+                    buys["trade_date"] = pd.to_datetime(
+                        buys["trade_date"]
+                    ).dt.normalize()
                     daily = buys.groupby("trade_date")["_amount"].sum()
                     return daily.sort_index()
             return pd.Series(dtype=float)
         except Exception:
             return pd.Series(dtype=float)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        buy_amount = ctx.bcast("insider_buy_amount")
+        circ_mcap = ctx.val("circulating_market_cap")
+        result = np.where(circ_mcap != 0, buy_amount / circ_mcap, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register("insider_sell_intensity", aliases=["INSIDER_SELL"])
@@ -266,14 +509,43 @@ class InsiderSellIntensityFactor(FactorBase):
             if sells.empty:
                 return pd.Series(dtype=float)
             if "change_price" in sells.columns and "change_shares" in sells.columns:
-                sells["_amount"] = sells["change_shares"].abs() * sells["change_price"].fillna(0)
+                sells["_amount"] = sells["change_shares"].abs() * sells[
+                    "change_price"
+                ].fillna(0)
                 if "trade_date" in sells.columns:
-                    sells["trade_date"] = pd.to_datetime(sells["trade_date"]).dt.normalize()
+                    sells["trade_date"] = pd.to_datetime(
+                        sells["trade_date"]
+                    ).dt.normalize()
                     daily = sells.groupby("trade_date")["_amount"].sum()
                     return daily.sort_index()
             return pd.Series(dtype=float)
         except Exception:
             return pd.Series(dtype=float)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        sell_amount = ctx.bcast("insider_sell_amount")
+        circ_mcap = ctx.val("circulating_market_cap")
+        result = np.where(circ_mcap != 0, sell_amount / circ_mcap, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register("insider_net_ratio", aliases=["INSIDER_NET"])
@@ -305,10 +577,39 @@ class InsiderNetRatioFactor(FactorBase):
         except Exception:
             return pd.Series(dtype=float)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        net_amount = ctx.bcast("insider_net_amount")
+        buy = np.clip(net_amount, 0, None)
+        sell = np.clip(net_amount, None, 0)
+        sell = np.abs(sell)
+        denom = buy + sell
+        result = np.where(denom != 0, (buy - sell) / denom, 0.0)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 # ═══════════════════════════════════════════════════════════════
 # 合同/公告因子
 # ═══════════════════════════════════════════════════════════════
+
 
 @FactorRegistry.register("contract_amount_impact", aliases=["CONTRACT_IMPACT"])
 class ContractAmountImpactFactor(FactorBase):
@@ -338,6 +639,30 @@ class ContractAmountImpactFactor(FactorBase):
         except Exception:
             return pd.Series(dtype=float)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        result = ctx.bcast("contract_revenue_ratio")
+        result = np.where(result > 1, result / 100.0, result)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("announcement_count", aliases=["ANNOUNCE_CNT"])
 class AnnouncementCountFactor(FactorBase):
@@ -365,10 +690,37 @@ class AnnouncementCountFactor(FactorBase):
         except Exception:
             return pd.Series(dtype=float)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        from ..factor_batch._group_rolling import rolling_sum as _rsum
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        count = ctx.bcast("announcement_count")
+        result = _rsum(count, ctx.gl, 30, 1).to_numpy(dtype=float)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 # ═══════════════════════════════════════════════════════════════
 # 互动问答因子
 # ═══════════════════════════════════════════════════════════════
+
 
 @FactorRegistry.register("qa_sentiment", aliases=["QA_SENTIMENT"])
 class QASentimentFactor(FactorBase):
@@ -384,6 +736,7 @@ class QASentimentFactor(FactorBase):
             if df is None or df.empty or "answer" not in df.columns:
                 return pd.Series(dtype=float)
             from ..data.news.sentiment_scorer import score_sentiment
+
             df["_score"] = df["answer"].fillna("").apply(score_sentiment)
             if "q_date" in df.columns:
                 df["q_date"] = pd.to_datetime(df["q_date"]).dt.normalize()
@@ -393,10 +746,34 @@ class QASentimentFactor(FactorBase):
         except Exception:
             return pd.Series(dtype=float)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        result = ctx.bcast("qa_sentiment")
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 # ═══════════════════════════════════════════════════════════════
 # 政策因子
 # ═══════════════════════════════════════════════════════════════
+
 
 @FactorRegistry.register("policy_exposure", aliases=["POLICY_EXPOSE"])
 class PolicyExposureFactor(FactorBase):
@@ -412,6 +789,7 @@ class PolicyExposureFactor(FactorBase):
             if df is None or df.empty:
                 return pd.Series(dtype=float)
             from ..data.news.classifier import classify_news
+
             try:
                 industry_df = self.data_source.get_industry_classification([symbol])
                 industries: set[str] = set()
@@ -436,10 +814,37 @@ class PolicyExposureFactor(FactorBase):
                         if ind and len(ind) >= 2 and ind in title:
                             hits += 1
                             break
-            date_val = pd.Timestamp(end_date or pd.Timestamp.today().strftime("%Y-%m-%d"))
+            date_val = pd.Timestamp(
+                end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
+            )
             return pd.Series({date_val: min(1.0, hits / 10.0)})
         except Exception:
             return pd.Series(dtype=float)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        keyword_hit = ctx.bcast("policy_keyword_hit")
+        result = keyword_hit
+        result = np.minimum(result, 1.0)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 # ═══════════════════════════════════════════════════════════════

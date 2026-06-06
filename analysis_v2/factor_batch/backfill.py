@@ -15,7 +15,12 @@ import os
 
 import pandas as pd
 
-from .config import BACKFILL_CATEGORIES, CATEGORY_TO_FILE_GROUP
+from .config import (
+    BACKFILL_CATEGORIES as _BACKFILL_CATEGORIES,
+)
+from .config import (
+    get_file_group_for_category,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -36,17 +41,17 @@ def backfill_slow_factors(
     output_dir : str
         因子缓存根目录（如 data_cache/factors）。
     categories : set[str] | None
-        要回填的分类，None 使用 config.BACKFILL_CATEGORIES。
+        要回填的分类，None 使用默认集合。
     """
     if categories is None:
-        categories = BACKFILL_CATEGORIES
+        categories = _BACKFILL_CATEGORIES
 
     if not categories:
         return
 
     groups: dict[str, list[str]] = {}
     for cat in categories:
-        fg = CATEGORY_TO_FILE_GROUP.get(cat, cat)
+        fg = get_file_group_for_category(cat)
         groups.setdefault(fg, []).append(cat)
 
     logger.info(
@@ -96,9 +101,8 @@ def _ffill_bfill_file_group(
     if len(dfs) <= 1:
         return
 
-    combined = pd.concat(
-        [d for d in dfs if not d.empty], ignore_index=True
-    )
+    combined = pd.concat([d for d in dfs if not d.empty], ignore_index=True)
+    combined = combined.drop_duplicates(subset=["symbol", "date"], keep="last")
     if combined.empty:
         return
 
@@ -111,9 +115,8 @@ def _ffill_bfill_file_group(
     combined = combined.sort_values(["symbol", "date"])
 
     for col in factor_cols:
-        combined[col] = (
-            combined.groupby("symbol")[col]
-            .transform(lambda x: x.ffill().bfill())
+        combined[col] = combined.groupby("symbol")[col].transform(
+            lambda x: x.ffill().bfill()
         )
 
     n_after = combined[factor_cols].isna().sum().sum()

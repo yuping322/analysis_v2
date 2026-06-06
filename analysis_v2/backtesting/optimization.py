@@ -23,6 +23,8 @@ def ledoit_wolf_shrinkage(
     sample_cov = returns.cov().values
 
     var_vector = np.diag(sample_cov)
+    if np.max(var_vector) < 1e-12:
+        return sample_cov, 0.0
     std_vector = np.sqrt(var_vector)
     correlation = sample_cov / np.outer(std_vector, std_vector)
 

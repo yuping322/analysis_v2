@@ -6,12 +6,12 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from analysis_v2.cli_commands.pipeline import Stage, Step
 from analysis_v2.core.config import (
     TEMP_AUDIT_DIR,
     TEMP_BACKTEST_DIR,
     TEMP_CALIBRATION_DIR,
 )
-from analysis_v2.cli_commands.pipeline import Stage, Step
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent.parent
 DEFAULT_WORKERS = 10

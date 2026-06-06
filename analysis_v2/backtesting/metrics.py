@@ -47,7 +47,8 @@ def calculate_metrics(
         )
         return m
 
-    total_return = float((1 + returns).prod() - 1)
+    log_returns = np.log1p(returns.clip(lower=-1.0 + 1e-10))
+    total_return = float(np.exp(np.sum(log_returns)) - 1)
     n_days = len(returns)
     annual_return = (
         (1 + total_return) ** (annual_trading_days / n_days) - 1 if n_days > 0 else 0.0
@@ -178,25 +179,7 @@ def calculate_holding_period(trades: list) -> float:
     return float(np.mean(holding_days)) if holding_days else 0.0
 
 
-@dataclass
-class PeriodBreakdown:
-    monthly_returns: pd.DataFrame
-    yearly_returns: pd.Series
-    monthly_win_rate: float
-    yearly_win_rate: float
-    best_month: tuple[str, float]
-    worst_month: tuple[str, float]
-    best_year: tuple[str, float]
-    worst_year: tuple[str, float]
-
-
-@dataclass
-class RollingMetrics:
-    rolling_sharpe: pd.Series
-    rolling_volatility: pd.Series
-    rolling_drawdown: pd.Series
-    rolling_win_rate: pd.Series
-    window: int = 60
+from ..backtesting.types import PeriodBreakdown, RollingMetrics
 
 
 def calculate_period_breakdown(

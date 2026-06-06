@@ -975,6 +975,7 @@ class JoinQuantDataSource(AbstractDataSource):
     def get_limit_up_pool(
         self,
         date: str,
+        pool_type: str = "today",
     ) -> pd.DataFrame:
         self._require_available()
         try:
@@ -1361,6 +1362,7 @@ class JoinQuantDataSource(AbstractDataSource):
         symbol: str,
         start_date: str | None = None,
         end_date: str | None = None,
+        count: int | None = None,
     ) -> pd.DataFrame:
         return self.get_index_daily(symbol, start_date, end_date)
 

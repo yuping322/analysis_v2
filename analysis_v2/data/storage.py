@@ -15,8 +15,9 @@ import os
 
 import pandas as pd
 
-from ..core.config import CACHE_DIR
-from ..core.store import StoreManager
+from analysis_v2.core.config import CACHE_DIR
+from analysis_v2.core.store import StoreManager
+
 from .abstract_data_source import (
     AbstractDataSource,
     AdjustType,
@@ -29,7 +30,7 @@ from .abstract_data_source import (
 logger = logging.getLogger(__name__)
 
 
-def _norm_symbol(sym: str) -> str:
+def _norm_symbol(sym: str) -> str | None:
     """Normalize symbol to 6-digit code (remove exchange prefix).
 
     Handles both storage format (sz000001, sh600000, bj920002)
@@ -85,14 +86,13 @@ def _symbol_variants(sym: str) -> list[str]:
     if "." in sym:
         code, suffix = sym.split(".", maxsplit=1)
         suffix_upper = suffix.upper()
-        # Lowercase prefix variants
+        suffix_lower = suffix.lower()
         variants.extend([f"sz{code}", f"sh{code}", code])
-        # Uppercase suffix variants (most common in stored data)
         variants.extend([f"SZ{code}", f"SH{code}", f"{code}.{suffix_upper}"])
+        variants.extend([f"{code}.{suffix_lower}"])
     elif sym.isdigit() and len(sym) == 6:
-        # Pure 6-digit: add both exchange suffixes
         variants.extend([f"sz{sym}", f"sh{sym}", f"SZ{sym}", f"SH{sym}"])
-        variants.extend([f"{sym}.SZ", f"{sym}.SH"])
+        variants.extend([f"{sym}.SZ", f"{sym}.SH", f"{sym}.sz", f"{sym}.sh"])
     # Remove duplicates while preserving order
     seen = set()
     result = []
@@ -151,7 +151,8 @@ class StorageDataSource(AbstractDataSource):
     def __init__(self, base_dir: str | None = None, table_registry=None):
         base_dir = base_dir or str(CACHE_DIR / "market_data")
         if table_registry is None:
-            from ..core.schemas import TABLES as _T
+            from analysis_v2.core.schemas import TABLES as _T
+
             table_registry = _T
         self._manager = StoreManager(base_dir, table_registry=table_registry)
         self._hot_update = False
@@ -206,6 +207,54 @@ class StorageDataSource(AbstractDataSource):
         single = isinstance(symbol, str)
         symbols = [symbol] if single else symbol
 
+        if not single:
+            all_variants = []
+            for sym in symbols:
+                all_variants.extend(_symbol_variants(sym))
+            all_variants = list(dict.fromkeys(all_variants))
+
+            start = start_date or "1900-01-01"
+            end = end_date or "2099-12-31"
+
+            required_cols = [
+                "symbol",
+                "date",
+                "open",
+                "high",
+                "low",
+                "close",
+                "volume",
+                "amount",
+                "adjust",
+                "turnover_rate",
+            ]
+            where = {"symbol": all_variants, "date": (start, end)}
+            df = self._manager.read("stock_daily", where=where, columns=required_cols)
+            if df.empty:
+                return {s: pd.DataFrame() for s in symbols}
+
+            if "adjust" in df.columns:
+                df = df[df["adjust"].fillna("").str.lower() == adjust.lower()]
+            if df.empty:
+                return {s: pd.DataFrame() for s in symbols}
+
+            df["date"] = pd.to_datetime(df["date"])
+            df = df.sort_values(["symbol", "date"])
+
+            if count:
+                last_idx = df.groupby("symbol", sort=False).tail(count).index
+                df = df.loc[last_idx].reset_index(drop=True)
+
+            results: dict[str, pd.DataFrame] = {}
+            for sym in symbols:
+                sym_mask = df["symbol"].isin(_symbol_variants(sym))
+                sym_df = df[sym_mask].copy()
+                if sym_df.empty:
+                    results[sym] = pd.DataFrame()
+                else:
+                    results[sym] = _set_date_index(sym_df)
+            return results
+
         base = self._stock_daily_base_dir()
         sym_col = "symbol"
 
@@ -224,7 +273,6 @@ class StorageDataSource(AbstractDataSource):
         start = start_date or "1900-01-01"
 
         def _list_date_partitions() -> list[str]:
-            """List all date= partitions sorted, filtered by date range."""
             all_dirs = sorted(glob.glob(os.path.join(base, "date=*")))
             out = []
             prefix = "date="
@@ -243,7 +291,6 @@ class StorageDataSource(AbstractDataSource):
             parq = sorted(glob.glob(os.path.join(part_dir, "*.parquet")))
             if not parq:
                 return []
-            # Prefer data.parquet first, then data_*.parquet
             data_parquet = os.path.join(part_dir, "data.parquet")
             if data_parquet in parq:
                 parq.sort(key=lambda p: (os.path.basename(p) != "data.parquet", p))
@@ -258,7 +305,6 @@ class StorageDataSource(AbstractDataSource):
                 "amount",
                 "adjust",
             ]
-            # 字段别名映射（与 _FIELD_ALIASES 一致，避免循环导入）
             _alias_map = {
                 "ts_code": "symbol",
                 "trade_date": "date",
@@ -278,7 +324,6 @@ class StorageDataSource(AbstractDataSource):
                         seg = pd.read_parquet(pf)
                     except Exception:
                         continue
-                    # 处理 schema 漂移：列名别名映射
                     seg.columns = seg.columns.str.lower().str.strip()
                     for _src, _tgt in _alias_map.items():
                         if _src not in seg.columns:
@@ -323,10 +368,49 @@ class StorageDataSource(AbstractDataSource):
     def get_stock_minute(
         self, symbol: str, date: str, freq: MinuteFreq = "5min"
     ) -> pd.DataFrame:
-        raise NotImplementedError("Minute data not stored in market_data")
+        import glob as _glob
+
+        base = os.path.join(self._manager.base_dir, "daily", "stock_minute")
+        date_dir = os.path.join(base, f"date={date}")
+        if not os.path.isdir(date_dir):
+            return pd.DataFrame()
+
+        parq = sorted(_glob.glob(os.path.join(date_dir, "*.parquet")))
+        if not parq:
+            return pd.DataFrame()
+        data_parquet = os.path.join(date_dir, "data.parquet")
+        if data_parquet in parq:
+            parq.sort(key=lambda p: (os.path.basename(p) != "data.parquet", p))
+
+        segs = []
+        for pf in parq:
+            try:
+                seg = pd.read_parquet(pf)
+            except Exception:
+                continue
+            if seg.empty:
+                continue
+            if "date" in seg.columns:
+                seg["date"] = pd.to_datetime(seg["date"])
+            seg.columns = seg.columns.str.lower().str.strip()
+            if "ts_code" in seg.columns:
+                seg = seg.rename(columns={"ts_code": "symbol"})
+            if "symbol" in seg.columns:
+                seg["symbol"] = seg["symbol"].str.lower().str.strip()
+                valid_syms = {symbol.lower().strip(), symbol.upper().strip()}
+                seg = seg[seg["symbol"].isin(valid_syms)]
+            if "freq" in seg.columns:
+                seg = seg[seg["freq"] == freq]
+            segs.append(seg)
+
+        if not segs:
+            return pd.DataFrame()
+        result = pd.concat(segs, ignore_index=True)
+        return result
 
     def get_call_auction(self, symbol: str, date: str) -> pd.DataFrame:
-        raise NotImplementedError("Call auction data not stored in market_data")
+        msg = "Call auction data not stored in market_data"
+        raise NotImplementedError(msg)
 
     def get_valuation(
         self,
@@ -384,13 +468,46 @@ class StorageDataSource(AbstractDataSource):
             )
         return _set_date_index(df, "report_date")
 
+    def get_financial_batch(
+        self,
+        symbols: list[str],
+        table: FinancialTable,
+        period: ReportPeriod = "quarterly",
+    ) -> dict[str, pd.DataFrame]:
+        tbl_name = f"financial_{table}"
+        all_variants = []
+        for sym in symbols:
+            all_variants.extend(_symbol_variants(sym))
+        where = {"symbol": list(dict.fromkeys(all_variants))}
+        if period != "ttm":
+            where["report_type"] = period
+        df = self._manager.read(tbl_name, where=where, order_by=["report_date DESC"])
+        if df.empty and period != "ttm":
+            del where["report_type"]
+            df = self._manager.read(
+                tbl_name, where=where, order_by=["report_date DESC"]
+            )
+        if df.empty:
+            return {}
+        result = {}
+        for sym in symbols:
+            sym_df = df[df["symbol"].isin(_symbol_variants(sym))]
+            if sym_df.empty:
+                continue
+            sym_df = sym_df.sort_values("report_date").drop_duplicates(
+                subset="report_date", keep="last"
+            )
+            result[sym] = sym_df.set_index(pd.to_datetime(sym_df["report_date"])).drop(
+                columns=["symbol", "report_date"], errors="ignore"
+            )
+        return result
+
     def get_index_daily(
         self,
         symbol: str,
         start_date: str | None = None,
         end_date: str | None = None,
         count: int | None = None,
-        **kwargs,
     ) -> pd.DataFrame:
         import datetime as dt
 
@@ -430,7 +547,7 @@ class StorageDataSource(AbstractDataSource):
         if not date_parts:
             return pd.DataFrame()
 
-        for code in index_codes:
+        for _code in index_codes:
             frames = []
             for dt_str in date_parts:
                 part_dir = os.path.join(base, f"date={dt_str}")
@@ -473,12 +590,32 @@ class StorageDataSource(AbstractDataSource):
         if "." not in index_symbol:
             index_codes.append(f"{index_symbol}.SH")
             index_codes.append(f"{index_symbol}.SZ")
-        for code in index_codes:
-            df = self._manager.read(
-                "index_components", where={"index_code": code, "date": date}
+
+        def _read_for_date(query_date: str) -> list[str]:
+            for code in index_codes:
+                df = self._manager.read(
+                    "index_components", where={"index_code": code, "date": query_date}
+                )
+                if not df.empty:
+                    return df["symbol"].tolist()
+            return []
+
+        # 如果日期为空或查询结果为空，回退到最新有数据的日期
+        if date:
+            result = _read_for_date(date)
+            if result:
+                return result
+
+        latest_date = self._manager.latest_partition_value("index_components")
+        if latest_date and latest_date != date:
+            logger.warning(
+                "No index_components for %s on %s, falling back to %s",
+                index_symbol,
+                date or "(empty)",
+                latest_date,
             )
-            if not df.empty:
-                return df["symbol"].tolist()
+            return _read_for_date(latest_date)
+
         return []
 
     def get_industry_daily(
@@ -513,20 +650,17 @@ class StorageDataSource(AbstractDataSource):
         df = self._manager.read("industry")
         if df.empty:
             return df
-        col = {
-            "sw_l1": "industry_l1",
-            "sw_l2": "industry_l2",
-            "sw_l3": "industry_l3",
-        }.get(level, "industry_l1")
         # Collect all symbol variants
         all_variants = []
         for sym in symbols:
             all_variants.extend(_symbol_variants(sym))
-        return (
-            df[df["symbol"].isin(all_variants)][["symbol", col]]
-            .copy()
-            .rename(columns={col: "industry"})
-        )
+        matched = df[df["symbol"].isin(all_variants)].copy()
+        if matched.empty:
+            return matched
+        # Return all industry columns for the requested level plus metadata
+        cols = ["symbol", "industry_l1", "industry_l2", "industry_l3", "source"]
+        available = [c for c in cols if c in matched.columns]
+        return matched[available]
 
     def get_bond_yield(
         self, start_date: str | None = None, end_date: str | None = None
@@ -659,7 +793,7 @@ class StorageDataSource(AbstractDataSource):
     def get_dragon_tiger_list(self, date: str) -> pd.DataFrame:
         return self._manager.read("dragon_tiger", where={"date": date})
 
-    def get_limit_up_pool(self, date: str) -> pd.DataFrame:
+    def get_limit_up_pool(self, date: str, pool_type: str = "today") -> pd.DataFrame:
         return self._manager.read(
             "limit_data", where={"date": date, "limit_type": "up"}
         )
@@ -761,7 +895,8 @@ class StorageDataSource(AbstractDataSource):
         return df[df["is_st"]]["symbol"].unique().tolist()
 
     def get_etf_list(self) -> pd.DataFrame:
-        raise NotImplementedError("ETF data not stored yet")
+        msg = "ETF data not stored yet"
+        raise NotImplementedError(msg)
 
     def get_etf_hist(
         self,
@@ -801,14 +936,14 @@ class StorageDataSource(AbstractDataSource):
         prefix = "date="
         for d in all_dirs:
             dn = os.path.basename(d)
-            dt_str = dn[len(prefix):]
+            dt_str = dn[len(prefix) :]
             if len(dt_str) == 10 and start <= dt_str <= end:
                 date_parts.append(dt_str)
 
         if not date_parts:
             return pd.DataFrame()
 
-        for code in etf_codes:
+        for _code in etf_codes:
             frames = []
             for dt_str in date_parts:
                 part_dir = os.path.join(base, f"date={dt_str}")
@@ -852,10 +987,12 @@ class StorageDataSource(AbstractDataSource):
         start_date: str | None = None,
         end_date: str | None = None,
     ) -> pd.DataFrame:
-        raise NotImplementedError("Fund nav data not stored yet")
+        msg = "Fund nav data not stored yet"
+        raise NotImplementedError(msg)
 
     def get_convert_bond_list(self) -> pd.DataFrame:
-        raise NotImplementedError("Convertible bond data not stored yet")
+        msg = "Convertible bond data not stored yet"
+        raise NotImplementedError(msg)
 
     def get_convert_bond_hist(
         self,
@@ -863,13 +1000,16 @@ class StorageDataSource(AbstractDataSource):
         start_date: str | None = None,
         end_date: str | None = None,
     ) -> pd.DataFrame:
-        raise NotImplementedError("Convertible bond data not stored yet")
+        msg = "Convertible bond data not stored yet"
+        raise NotImplementedError(msg)
 
     def get_fund_portfolio(self, fund_code: str) -> pd.DataFrame:
-        raise NotImplementedError("Fund portfolio data not stored yet")
+        msg = "Fund portfolio data not stored yet"
+        raise NotImplementedError(msg)
 
     def get_lof_list(self) -> pd.DataFrame:
-        raise NotImplementedError("LOF data not stored yet")
+        msg = "LOF data not stored yet"
+        raise NotImplementedError(msg)
 
     def get_cpi_data(
         self, start_date: str | None = None, end_date: str | None = None
@@ -1012,18 +1152,22 @@ class StorageDataSource(AbstractDataSource):
         return pd.DataFrame()
 
     def is_available(self) -> bool:
-        return True
+        base = self._manager.base_dir
+        if not base.exists():
+            return False
+        parquet_files = list(base.rglob("*.parquet"))
+        return len(parquet_files) > 0
 
     def get_below_net_asset_stat(self) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_dividend_plan(self, symbol=None, year=None) -> pd.DataFrame:
+    def get_dividend_plan(self, symbol: str | None = None, year: str | None = None) -> pd.DataFrame:
         return pd.DataFrame()
 
     def get_esg_rating(self, source: str = "sina") -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_management_holdings(self, symbol) -> pd.DataFrame:
+    def get_management_holdings(self, symbol: str) -> pd.DataFrame:
         return pd.DataFrame()
 
     def get_market_anomalies(self) -> pd.DataFrame:
@@ -1032,19 +1176,19 @@ class StorageDataSource(AbstractDataSource):
     def get_new_high_low_stat(self) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_peer_comparison(self, symbol, comparison_type="growth") -> pd.DataFrame:
+    def get_peer_comparison(self, symbol: str, comparison_type: str = "growth") -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_share_structure(self, symbol) -> pd.DataFrame:
+    def get_share_structure(self, symbol: str) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_stock_comment(self, symbol) -> pd.DataFrame:
+    def get_stock_comment(self, symbol: str | None = None) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_stock_hot_rank(self) -> pd.DataFrame:
+    def get_stock_hot_rank(self, date: str | None = None) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_technical_ranking(self, symbol) -> pd.DataFrame:
+    def get_technical_ranking(self, ranking_type: str = "cxg") -> pd.DataFrame:
         return pd.DataFrame()
 
 
@@ -1073,10 +1217,10 @@ def _make_storage_reader(table):
 
 
 def _auto_generate_storage_readers():
-    from ..core.schemas import TABLES as _T
+    from analysis_v2.core.schemas import TABLES as _T
 
     # Force import of news_event so its tables are registered before auto-generation
-    from ..core.schemas import news_event  # noqa: F401
+    from analysis_v2.core.schemas import news_event  # noqa: F401
 
     auto_methods = set()
     for _table in _T.list_all().values():

@@ -22,7 +22,13 @@ import sys
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-from .config import LOG_BACKUP_COUNT, LOG_DATE_FORMAT, LOG_DIR, LOG_FORMAT, LOG_MAX_BYTES
+from .config import (
+    LOG_BACKUP_COUNT,
+    LOG_DATE_FORMAT,
+    LOG_DIR,
+    LOG_FORMAT,
+    LOG_MAX_BYTES,
+)
 
 _LOG_FORMAT_FILE = LOG_FORMAT
 _LOG_FORMAT_CONSOLE = "%(asctime)s [%(levelname)-5s] %(name)s: %(message)s"
@@ -91,9 +97,7 @@ def _suppress_noise() -> None:
     logging.getLogger("botocore").setLevel(logging.WARNING)
 
     # 3. raw_formatter "no data" 是预期行为 → DEBUG（非 ERROR 场景不进文件）
-    logging.getLogger("analysis_v2.factor_batch.raw_formatter").setLevel(
-        logging.DEBUG
-    )
+    logging.getLogger("analysis_v2.factor_batch.raw_formatter").setLevel(logging.DEBUG)
 
 
 def _add_console_handler(root: logging.Logger, level: str) -> None:
@@ -133,6 +137,19 @@ def _add_single_file_handler(
         )
     )
     root.addHandler(fh)
+
+    # .error.log handler — 仅 ERROR 级别
+    base_name = single_file.rsplit(".", 1)[0]
+    error_file = log_path / f"{base_name}.error.log"
+    eh = logging.FileHandler(str(error_file), encoding="utf-8")
+    eh.setLevel(logging.ERROR)
+    eh.setFormatter(
+        logging.Formatter(
+            fmt=_LOG_FORMAT_FILE,
+            datefmt=_LOG_DATE_FORMAT,
+        )
+    )
+    root.addHandler(eh)
 
 
 def _add_file_handlers(root: logging.Logger, log_dir: str | Path, level: str) -> None:

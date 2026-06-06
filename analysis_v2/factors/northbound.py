@@ -65,12 +65,37 @@ class NorthNetInflowFactor(FactorBase):
 
         _check_data_freshness(df, "north_net_inflow")
 
-        # NOTE: This diff-based approach cannot distinguish between actual flows
-        # and corporate actions (stock splits, bonus shares, etc.).
         result = df["hold_shares"].astype(float).diff()
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
         return _trim_result(result, count)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_broadcast=True,
+            **kwargs,
+        )
+        from ..factor_batch._group_rolling import shift as _rshift
+
+        hold_shares = ctx.bcast("north_hold_shares")
+        result = hold_shares - _rshift(hold_shares, ctx.gl, 1)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register("north_flow_ratio", aliases=["NORTH_FLOW_RATIO"])
@@ -123,6 +148,38 @@ class NorthFlowRatioFactor(FactorBase):
             result = result[result.index <= pd.Timestamp(end_date)]
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_broadcast=True,
+            **kwargs,
+        )
+        from ..factor_batch._group_rolling import shift as _rshift
+
+        hold_shares = ctx.bcast("north_hold_shares")
+        hold_amount = ctx.bcast("north_hold_amount")
+        hold_shares_diff = hold_shares - _rshift(hold_shares, ctx.gl, 1)
+        net_buy_estimate = hold_shares_diff * ctx.close
+        denominator = np.abs(hold_amount) + np.abs(net_buy_estimate)
+        denominator = np.where(denominator == 0, np.nan, denominator)
+        result = np.where(denominator != 0, net_buy_estimate / denominator, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("north_momentum", aliases=["NORTH_MOMENTUM"])
 class NorthMomentumFactor(FactorBase):
@@ -152,6 +209,34 @@ class NorthMomentumFactor(FactorBase):
             result = result[result.index <= pd.Timestamp(end_date)]
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_broadcast=True,
+            **kwargs,
+        )
+        from ..factor_batch._group_rolling import shift as _rshift
+
+        hold_shares = ctx.bcast("north_hold_shares")
+        prev_hold = _rshift(hold_shares, ctx.gl, 20)
+        result = np.where(prev_hold != 0, hold_shares / prev_hold - 1, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("north_stock_flow", aliases=["NORTH_STOCK_FLOW"])
 class NorthStockFlowFactor(FactorBase):
@@ -179,3 +264,30 @@ class NorthStockFlowFactor(FactorBase):
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
         return _trim_result(result, count)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_broadcast=True,
+            **kwargs,
+        )
+        from ..factor_batch._group_rolling import shift as _rshift
+
+        hold_amount = ctx.bcast("north_hold_amount")
+        result = hold_amount - _rshift(hold_amount, ctx.gl, 1)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)

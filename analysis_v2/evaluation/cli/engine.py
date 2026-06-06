@@ -6,6 +6,8 @@ EvaluationEngine — 评估引擎
 
 from __future__ import annotations
 
+import contextlib
+import gc
 import logging
 import os
 import tempfile
@@ -17,7 +19,7 @@ import pandas as pd
 from tqdm import tqdm
 
 from analysis_v2.evaluation import Evaluator
-from analysis_v2.evaluation.data import build_returns_panel
+from analysis_v2.evaluation.panel_utils import build_returns_panel
 
 from .config import EvaluationConfig
 from .loader import DataLoader
@@ -70,7 +72,6 @@ def _evaluate_single(
 
     这是核心评估函数，被串行和并行两种模式共用。
     """
-    from analysis_v2.evaluation import Evaluator
 
     # 对齐数据
     common_dates = factor_panel.index.intersection(close_panel.index)
@@ -86,30 +87,25 @@ def _evaluate_single(
     cp_aligned = close_panel.loc[common_dates, common_stocks]
 
     try:
-        evaluator = Evaluator(config=config.get_evaluator_config())
-        result = evaluator.evaluate(
-            fp_aligned,
-            cp_aligned,
-            factor_name=factor_name,
-            periods=list(config.evaluation.periods),
-        )
+        from analysis_v2.evaluation.quality_gate import QualityGate
+        from analysis_v2.evaluation.scoring import FactorScorer
+
+        cfg = config.evaluation
+        rp_dict = build_returns_panel(cp_aligned, periods=list(cfg.periods))
+        qg = QualityGate({"periods": list(cfg.periods)})
+        quality = qg.validate_factor(fp_aligned, rp_dict, factor_name=factor_name)
     except Exception as e:
-        logger.error("%s evaluation failed: %s", factor_name, e)
+        logger.exception("%s evaluation failed: %s", factor_name, e)
         return None
 
-    # 提取结果
-    qg = result.quality_gate
-    if qg is None:
-        return None
-
-    ic = qg.ic_analysis
-    grp = qg.group_analysis
-    stb = qg.stability_analysis
-    cap = qg.capacity_analysis
+    ic = quality.ic_analysis
+    grp = quality.group_analysis
+    stb = quality.stability_analysis
+    cap = quality.capacity_analysis
 
     row: dict[str, Any] = {
         "factor": factor_name,
-        "status": qg.status,
+        "status": quality.status,
         "n_dates": len(fp_aligned),
         "n_stocks_avg": int(fp_aligned.notna().sum(axis=1).mean()),
         "ic_mean": ic.ic_mean,
@@ -134,25 +130,19 @@ def _evaluate_single(
         "avg_stocks": cap.avg_effective_stocks,
     }
 
-    if result.score:
-        row["total_score"] = result.score.total_score
-        row["grade"] = result.score.grade
-        dims = result.score.dimension_scores
+    try:
+        scorer = FactorScorer(weights=config.scoring.weights)
+        score = scorer.score(quality, period=cfg.periods[0], factor_name=factor_name)
+        row["total_score"] = score.total_score
+        row["grade"] = score.grade
+        dims = score.dimension_scores
         row["score_ic"] = dims.get("ic", 0)
         row["score_ir"] = dims.get("ir", 0)
         row["score_spread"] = dims.get("spread", 0)
         row["score_stability"] = dims.get("stability", 0)
         row["score_capacity"] = dims.get("capacity", 0)
-
-    if result.overfitting:
-        of = result.overfitting
-        pc = of.performance_comparison
-        row["is_overfitted"] = of.is_overfitted
-        row["oof_conf"] = of.confidence_level
-        row["is_ic"] = pc.is_performance
-        row["oos_ic"] = pc.oos_performance
-        row["perf_ratio"] = pc.performance_ratio
-        row["degradation"] = pc.degradation
+    except Exception:
+        pass
 
     return row
 
@@ -326,6 +316,106 @@ class EvaluationEngine:
             df = df.sort_values("ann_spread", ascending=False).reset_index(drop=True)
         return df
 
+    def run_chunked(
+        self,
+        factor_names: list[str] | None = None,
+        chunk_days: int = 100,
+    ) -> pd.DataFrame:
+        """按日期分块评估，每块最多 chunk_days 天，依次评估后合并结果。
+
+        Args:
+            factor_names: 要评估的因子名列表。None = 从 data_cache 自动发现。
+            chunk_days: 每块最多包含的天数，默认 100
+
+        Returns:
+            按 total_score 降序排列的评估结果 DataFrame
+        """
+        # 1. 发现因子
+        if factor_names is None:
+            from .discovery import FactorDiscovery
+
+            discovery = FactorDiscovery(self.config.data.factor_dir)
+            factor_names = discovery.get_all_factor_names()
+            logger.info("Discovered %d factors", len(factor_names))
+
+        if not factor_names:
+            return pd.DataFrame()
+
+        t_start = time.time()
+        start = getattr(self.config.data, "start_date", None)
+        end = getattr(self.config.data, "end_date", None)
+
+        # 2. 分块加载评估
+        all_rows: list[dict[str, Any]] = []
+        window_idx = 0
+
+        for factor_chunk in self.loader.load_factor_panels_chunked(
+            factor_names,
+            start_date=start,
+            end_date=end,
+            chunk_days=chunk_days,
+        ):
+            if not factor_chunk:
+                continue
+
+            # 从因子面板提取当前窗口的日期范围
+            sample = next(iter(factor_chunk.values()))
+            ws = str(sample.index.min().date())
+            we = str(sample.index.max().date())
+            window_idx += 1
+
+            # 加载对应日期范围的收盘价
+            close_chunk = self.loader.load_close_panel(start_date=ws, end_date=we)
+            if close_chunk.empty:
+                logger.warning(
+                    "[Chunk %d] No close data for %s ~ %s, skipping", window_idx, ws, we
+                )
+                continue
+
+            # 评估当前窗口内的因子
+            valid = [f for f in factor_names if f in factor_chunk]
+            logger.info(
+                "[Chunk %d/%d] %s ~ %s: %d dates, %d factors",
+                window_idx,
+                None,
+                ws,
+                we,
+                len(close_chunk),
+                len(valid),
+            )
+
+            for fname in valid:
+                fp = factor_chunk.get(fname)
+                if fp is None or fp.empty:
+                    continue
+                row = _evaluate_single(fp, close_chunk, fname, self.config)
+                if row is not None:
+                    row["chunk_start"] = ws
+                    row["chunk_end"] = we
+                    all_rows.append(row)
+
+            # 释放内存
+            del close_chunk, factor_chunk
+            gc.collect()
+
+        if not all_rows:
+            logger.warning("No factors produced valid results across all windows")
+            return pd.DataFrame()
+
+        df = pd.DataFrame(all_rows)
+        if "total_score" in df.columns:
+            df = df.sort_values("total_score", ascending=False).reset_index(drop=True)
+
+        elapsed = time.time() - t_start
+        logger.info(
+            "Chunked evaluation complete: %d rows from %d factors in %.0fs (windows=%d)",
+            len(df),
+            len(factor_names),
+            elapsed,
+            window_idx,
+        )
+        return df
+
     def _run_sequential(
         self,
         factor_panels: dict[str, pd.DataFrame],
@@ -366,7 +456,5 @@ class EvaluationEngine:
             ) as pool:
                 return pool.map(_evaluate_worker, factor_names)
         finally:
-            try:
+            with contextlib.suppress(OSError):
                 os.unlink(close_path)
-            except OSError:
-                pass

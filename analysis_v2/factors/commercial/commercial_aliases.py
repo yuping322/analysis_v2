@@ -86,7 +86,7 @@ COMMERCIAL_ALIASES = {
     "total_operating_cost_ttm": "total_operating_cost_ttm",
     "super_quick_ratio": "super_quick_ratio",
     "relative_strength": "relative_strength",
-    "raw_beta": "raw_beta",
+    "beta_raw": "beta_raw",
     "maximum_margin": "maximum_margin",
     # ── 拼写差异别名 ──
     "arron_up_25": "aroon_up_25",
@@ -158,7 +158,7 @@ COMMERCIAL_ALIASES = {
     "roic_ttm": "roic_ttm",
     "current_ratio": "current_ratio",
     "cash_flow_to_price_ratio": "cash_flow_to_price_ratio",
-    "account_receivable_turnover_rate": "account_receivable_turnover_rate",
+    "account_receivable_turnover_rate": "account_receivable_turnover",
     "account_receivable_turnover_days": "account_receivable_turnover_days",
     "total_operating_revenue_per_share": "total_operating_revenue_per_share",
     "total_operating_revenue_per_share_ttm": "total_operating_revenue_per_share_ttm",

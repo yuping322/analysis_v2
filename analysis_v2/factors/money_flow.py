@@ -29,7 +29,7 @@ from .base import FactorBase, FactorRegistry
 @FactorRegistry.register("cmf_20", aliases=["CMF_20", "cmf"])
 class CMF20Factor(FactorBase):
     name = "cmf_20"
-    category = "technical"
+    category = "volume"
     description = "Chaikin Money Flow（20日资金流向）"
     detail = (
         "数据来源：OHLCV 日线行情(前复权)\n"
@@ -63,7 +63,7 @@ class CMF20Factor(FactorBase):
 @FactorRegistry.register("force_index", aliases=["FORCE_INDEX"])
 class ForceIndexFactor(FactorBase):
     name = "force_index"
-    category = "technical"
+    category = "volume"
     description = "强力指数（价格变化方向与成交量的结合）"
     detail = (
         "数据来源：OHLCV 日线行情(前复权)\n"
@@ -90,7 +90,7 @@ class ForceIndexFactor(FactorBase):
 @FactorRegistry.register("force_index_ma", aliases=["FORCE_INDEX_MA"])
 class ForceIndexMAFactor(FactorBase):
     name = "force_index_ma"
-    category = "technical"
+    category = "volume"
     description = "强力指数均线（13日EMA平滑）"
     detail = (
         "数据来源：OHLCV 日线行情(前复权)\n"
@@ -118,7 +118,7 @@ class ForceIndexMAFactor(FactorBase):
 @FactorRegistry.register("vwma_20", aliases=["VWMA_20"])
 class VWMA20Factor(FactorBase):
     name = "vwma_20"
-    category = "technical"
+    category = "volume"
     description = "20日成交量加权移动平均"
     detail = (
         "数据来源：OHLCV 日线行情(前复权)\n"
@@ -147,7 +147,7 @@ class VWMA20Factor(FactorBase):
 @FactorRegistry.register("price_vwma_ratio", aliases=["PRICE_VWMA_RATIO"])
 class PriceVWMARatioFactor(FactorBase):
     name = "price_vwma_ratio"
-    category = "technical"
+    category = "volume"
     description = "价格相对VWMA的偏离度"
     detail = (
         "数据来源：OHLCV 日线行情(前复权)\n"
@@ -177,7 +177,7 @@ class PriceVWMARatioFactor(FactorBase):
 @FactorRegistry.register("obv_slope", aliases=["OBV_SLOPE"])
 class OBVSlopeFactor(FactorBase):
     name = "obv_slope"
-    category = "technical"
+    category = "volume"
     description = "OBV近5日斜率（变化量）"
     detail = (
         "数据来源：OHLCV 日线行情(前复权)\n"

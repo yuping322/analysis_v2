@@ -30,6 +30,8 @@ RESTRICTED_RELEASE = CacheTable(
     partition_by="release_date",
     ttl_hours=720,
     session_cache_enabled=True,
+    flatten_enabled=True,
+    flatten_fields=["release_shares", "release_ratio", "release_market_value"],
     schema={
         "symbol": "string",
         "release_date": "date",
@@ -68,6 +70,8 @@ PERFORMANCE_FORECAST = CacheTable(
     partition_by="announce_date",
     ttl_hours=720,
     session_cache_enabled=True,
+    flatten_enabled=True,
+    flatten_fields=["net_profit_lower", "net_profit_upper", "change_ratio_lower", "change_ratio_upper"],
     schema={
         "symbol": "string",
         "announce_date": "date",
@@ -177,6 +181,8 @@ AUDIT_OPINION = CacheTable(
     partition_by="report_date",
     ttl_hours=720,
     session_cache_enabled=True,
+    flatten_enabled=True,
+    flatten_fields=["opinion_type"],
     schema={
         "symbol": "string",
         "report_date": "date",

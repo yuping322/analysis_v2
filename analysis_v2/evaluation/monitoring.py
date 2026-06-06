@@ -8,8 +8,6 @@ drift monitoring, and automated alerts.
 from __future__ import annotations
 
 import logging
-import random
-import time
 from collections.abc import Callable
 from datetime import datetime
 from typing import Any
@@ -33,6 +31,13 @@ def calculate_transition_matrix(
     来源: FactorHub factor_monitoring_service.py
     """
     ts = time_series.dropna()
+    if len(ts) < n_bins:
+        return {
+            "transition_matrix": np.array([[]]),
+            "bins": n_bins,
+            "effective_bins": 0,
+            "stationary_distribution": np.array([]),
+        }
     quantiles = np.linspace(0, 1, n_bins + 1)
     bin_edges = [ts.quantile(q) for q in quantiles]
     bin_labels = [f"Q{i + 1}" for i in range(n_bins)]

@@ -6,6 +6,7 @@ Resistance Support Relative Strength (阻力支撑相对强度)
 
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 from scipy import stats
 
@@ -76,6 +77,11 @@ class RSSRSSignal(SignalBase):
         for i in range(self.window, len(df)):
             high_window = high.iloc[i - self.window : i].values
             low_window = low.iloc[i - self.window : i].values
+
+            if np.std(high_window) < 1e-10 or np.std(low_window) < 1e-10:
+                betas.append(np.nan)
+                rsquared.append(0.0)
+                continue
 
             slope, intercept, r_value, p_value, std_err = stats.linregress(
                 low_window, high_window

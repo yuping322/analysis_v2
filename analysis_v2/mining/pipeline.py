@@ -121,13 +121,13 @@ def _dedup_by_ic_correlation(
 def _compute_ic_series(miner: GeneticMiner, expression: str) -> pd.Series | None:
     """Compute IC time series for a given factor expression."""
     try:
-        factor_values = miner._compute_expr(expression)  # noqa: SLF001
+        factor_values = miner._compute_expr(expression)
         if factor_values is None or factor_values.dropna().shape[0] < 10:
             return None
     except Exception:
         return None
 
-    if miner._is_multi_stock():  # noqa: SLF001
+    if miner._is_multi_stock():
         try:
             factor_panel = factor_values.unstack()
             returns_panel = miner.data[miner.return_column].unstack()
@@ -261,9 +261,9 @@ def mine_with_walk_forward(
         expr = factor_entry.get("expression", "")
         train_ic_ir = abs(factor_entry.get("ic_ir", 0))
 
-        val_individual = val_miner._random_individual()  # noqa: SLF001
+        val_individual = val_miner._random_individual()
         val_individual[0] = expr
-        val_fitness = val_miner._evaluate_fitness(val_individual)  # noqa: SLF001
+        val_fitness = val_miner._evaluate_fitness(val_individual)
         val_ic_ir = abs(getattr(val_individual, "ic_ir", 0))
 
         if train_ic_ir > 1e-6:
@@ -288,9 +288,9 @@ def mine_with_walk_forward(
         )
         for entry in validated_factors:
             expr = entry.get("expression", "")
-            test_ind = test_miner._random_individual()  # noqa: SLF001
+            test_ind = test_miner._random_individual()
             test_ind[0] = expr
-            test_miner._evaluate_fitness(test_ind)  # noqa: SLF001
+            test_miner._evaluate_fitness(test_ind)
             entry["test_ic_ir"] = abs(getattr(test_ind, "ic_ir", 0))
             entry["test_ic_mean"] = float(getattr(test_ind, "ic_mean", 0))
 

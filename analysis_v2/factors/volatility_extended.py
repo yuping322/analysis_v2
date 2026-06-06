@@ -194,6 +194,7 @@ class VaR95_20Factor(FactorBase):
         "缺失处理：窗口内有效值<2或唯一值≤1时返回NaN；需满20个min_periods才计算；返回时截断至请求长度\n"
         "使用场景/局限：风险限额设定、组合风险监控；历史模拟法假设历史分布可重复，极端行情下VaR可能低估尾部风险"
     )
+    min_history = 20
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
@@ -221,6 +222,35 @@ class VaR95_20Factor(FactorBase):
             _safe_quantile, raw=False
         )
         return _trim_result(result, count)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factor_batch._group_rolling import rolling_quantile, shift
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+
+        shifted = shift(ctx.close, ctx.gl, 1)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            log_returns = np.log(np.where(shifted != 0, ctx.close / shifted, np.nan))
+        result = rolling_quantile(log_returns, ctx.gl, 20, 0.05)
+
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register("volatility_20", aliases=["VOLATILITY_20"])

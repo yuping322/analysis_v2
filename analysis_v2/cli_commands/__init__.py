@@ -51,7 +51,9 @@ except ImportError as e:
 
 # CLI test domain — pipeline/_cli_test/ (Layer 3)
 try:
-    from analysis_v2.cli_commands.pipeline._cli_test.cli import register as _cli_test_register
+    from analysis_v2.cli_commands.pipeline._cli_test.cli import (
+        register as _cli_test_register,
+    )
 
     class _CliTestModule:
         def register(self, subparsers):
@@ -61,6 +63,19 @@ try:
     DOMAINS.append(cli_test)
 except ImportError as e:
     logger.warning("Failed to load cli-test domain: %s", e)
+
+# alpha_lab domain — non-ML A+ factor mining (Layer 3)
+try:
+    from analysis_v2.cli_commands.alpha_lab import register as _alpha_lab_register
+
+    class _AlphaLabModule:
+        def register(self, subparsers):
+            _alpha_lab_register(subparsers)
+
+    alpha_lab = _AlphaLabModule()
+    DOMAINS.append(alpha_lab)
+except ImportError as e:
+    logger.warning("Failed to load alpha_lab domain: %s", e)
 
 for _name in _domain_names:
     try:
@@ -85,8 +100,9 @@ for _name in _domain_names:
 
 __all__ = [
     "DOMAINS",
-    "cli_test",
+    "alpha_lab",
     "backtest",
+    "cli_test",
     "data",
     "factor",
     "factor_batch",

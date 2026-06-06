@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import pandas as pd
 from numpy.random import default_rng
@@ -31,7 +33,7 @@ def cross_sectional_ic(
     factor_panel: pd.DataFrame,
     returns_panel: pd.DataFrame,
     method: str = "rank",
-    min_stocks: int = 10,
+    min_stocks: int = 5,
 ) -> pd.Series:
     """计算截面IC序列，返回每个日期的IC值（缺失日期为NaN）"""
     factor_panel.index, returns_panel.index = align_datetime_index(
@@ -40,6 +42,7 @@ def cross_sectional_ic(
 
     common_dates = factor_panel.index.intersection(returns_panel.index)
     common_symbols = factor_panel.columns.intersection(returns_panel.columns)
+    common_symbols = common_symbols.unique()
 
     if len(common_dates) == 0 or len(common_symbols) == 0:
         return pd.Series(dtype=float)
@@ -56,8 +59,15 @@ def cross_sectional_ic(
         fv = fv[common_idx]
         rv = rv[common_idx]
         if len(fv) > min_stocks:
+            if np.std(fv.to_numpy()) < 1e-15 or np.std(rv.to_numpy()) < 1e-15:
+                ic_values.append(np.nan)
+                continue
             try:
-                corr = corr_func(fv, rv)[0]
+                with warnings.catch_warnings():
+                    warnings.filterwarnings(
+                        "ignore", message="An input array is constant"
+                    )
+                    corr = corr_func(fv, rv)[0]
             except Exception:
                 corr = np.nan
             if np.isnan(corr):
@@ -92,7 +102,9 @@ def ic_ir(ic_series: pd.Series) -> float:
         return 0.0
     m = valid.mean()
     s = valid.std()
-    return m / s if s > 0 else 0.0
+    if s < 1e-15:
+        return 0.0 if m == 0 else np.inf * (1 if m > 0 else -1)
+    return m / s
 
 
 def ic_positive_ratio(ic_series: pd.Series) -> float:
@@ -288,3 +300,6 @@ def multi_period_ic(
         if len(valid) >= min_periods:
             result[period] = float(valid.mean())
     return result
+
+
+cross_sectional_rank_ic = cross_sectional_ic

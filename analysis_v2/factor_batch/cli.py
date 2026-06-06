@@ -3,7 +3,7 @@
 提供 `register(subparsers)` 函数供主 CLI 集成。
 
 完整流程:
-  1. 确保市场数据 (OHLCV) 缓存存在，不存在则自动下载
+   1. 确保市场数据 (OHLCV) 缓存存在，不存在则报错退出
   2. 调用 pipeline.run() 计算因子 (Phase 0-5)
   3. 自动回填慢变因子 (Phase 6)
 """
@@ -12,7 +12,8 @@ from __future__ import annotations
 
 import argparse
 import logging
-import sys
+import os
+import time
 from datetime import datetime
 
 from analysis_v2.core.logging_config import setup_logging
@@ -47,11 +48,31 @@ def main() -> None:
         default=None,
         help="命名池 HS300/ZZ500/ZZ800/CYBZ/ZXBZ/A/AA/SMALL/SMALL_25",
     )
+    parser.add_argument("--symbols", type=str, default=None, help="股票代码，逗号分隔")
+    parser.add_argument("--output-dir", type=str, default=None, help="因子输出目录")
     parser.add_argument(
-        "--force", action="store_true", help="强制重算所有因子，覆盖已有缓存"
+        "--chunk-days",
+        type=int,
+        default=None,
+        help="Phase1 OHLCV 分块窗口（交易日），调小降内存（默认 100）",
     )
     parser.add_argument(
-        "--symbols", type=str, default=None, help="股票代码，逗号分隔"
+        "--lookback-days",
+        type=int,
+        default=None,
+        help="回溯交易日数，调小降内存（默认 250）",
+    )
+
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=None,
+        help="文件组并行度，默认 max(4, cpu_count/2)，加大可提速",
+    )
+    parser.add_argument(
+        "--skip-batch",
+        action="store_true",
+        help="跳过 PanelContext 向量化，逐 symbol 调用 compute()（慢但内存低、易调试）",
     )
     args = parser.parse_args()
     _run_cli(args)
@@ -82,11 +103,31 @@ def register(subparsers) -> None:
         default=None,
         help="命名池 HS300/ZZ500/ZZ800/CYBZ/ZXBZ/A/AA/SMALL/SMALL_25",
     )
+    parser.add_argument("--symbols", type=str, default=None, help="股票代码，逗号分隔")
+    parser.add_argument("--output-dir", type=str, default=None, help="因子输出目录")
     parser.add_argument(
-        "--force", action="store_true", help="强制重算所有因子，覆盖已有缓存"
+        "--chunk-days",
+        type=int,
+        default=None,
+        help="Phase1 OHLCV 分块窗口（交易日），调小降内存（默认 100）",
     )
     parser.add_argument(
-        "--symbols", type=str, default=None, help="股票代码，逗号分隔"
+        "--lookback-days",
+        type=int,
+        default=None,
+        help="回溯交易日数，调小降内存（默认 250）",
+    )
+
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=None,
+        help="文件组并行度，默认 max(4, cpu_count/2)，加大可提速",
+    )
+    parser.add_argument(
+        "--skip-batch",
+        action="store_true",
+        help="跳过 PanelContext 向量化，逐 symbol 调用 compute()（慢但内存低、易调试）",
     )
 
 
@@ -102,6 +143,9 @@ def _expand_categories(categories: list[str] | None) -> list[str] | None:
 
 def _run_cli(args: argparse.Namespace) -> None:
     """CLI 入口。"""
+    t_wall_start = time.time()
+    cli_timings: dict[str, float] = {}
+
     today = datetime.now().strftime("%Y-%m-%d")
     end_date = args.end_date or today
     start_date = args.start_date or today
@@ -120,32 +164,75 @@ def _run_cli(args: argparse.Namespace) -> None:
         logger.info("Task: %s | Log: %s", task_name, log_filename)
 
     # ── 解析 symbols ──
+    t = time.time()
     symbols = _resolve_symbols(args, end_date)
+    cli_timings["cli/resolve_symbols"] = time.time() - t
 
     # ── Step 1: 确保市场数据缓存存在 ──
-    _ensure_market_data(start_date, end_date, symbols)
+    from ..core.config import CACHE_DIR
+
+    data_path = os.path.join(CACHE_DIR, "market_data", "daily", "stock_daily")
+    if not os.path.isdir(data_path) or not os.listdir(data_path):
+        logger.error(
+            "Market data not found at %s. Run 'analysis-v2 data sync' first.",
+            data_path,
+        )
+        raise SystemExit(1)
 
     # ── 构建 BatchConfig ──
     categories = _expand_categories(args.categories)
 
-    config = BatchConfig(
-        symbols=symbols,
-        start_date=start_date,
-        end_date=end_date,
-        categories=categories,
-        force=args.force,
-    )
+    config_kwargs: dict = {
+        "symbols": symbols,
+        "start_date": start_date,
+        "end_date": end_date,
+        "categories": categories,
+        "output_dir": args.output_dir,
+    }
+    if args.chunk_days is not None:
+        config_kwargs["chunk_days"] = args.chunk_days
+    if args.lookback_days is not None:
+        config_kwargs["lookback_days"] = args.lookback_days
+    if args.skip_batch:
+        config_kwargs["skip_batch"] = True
+    if args.workers is not None:
+        config_kwargs["workers"] = args.workers
+    config = BatchConfig(**config_kwargs)
 
     from ..data.abstract_data_source import DataSourceContext
     from ..data.session_cache import SessionDataSource
     from ..data.storage import StorageDataSource
 
+    t = time.time()
     base_ds = StorageDataSource()
     session_ds = SessionDataSource(base_ds, config.symbols, config.end_date)
     DataSourceContext.set_data_source(session_ds)
+    cli_timings["cli/setup_datasource"] = time.time() - t
 
     result = run(config)
+
+    # Merge CLI timings into result for unified phase_timings
+    result.phase_timings.update(cli_timings)
+
+    t_print_start = time.time()
     _print_result(result)
+    cli_timings["cli/print_result"] = time.time() - t_print_start
+
+    # ── Wall-clock summary ──
+    total_wall = time.time() - t_wall_start
+    cli_setup_total = sum(cli_timings.values())
+    pipeline_elapsed = result.elapsed_seconds
+    unaccounted = total_wall - cli_setup_total - pipeline_elapsed
+    logger.info("═══ Wall Clock ═══")
+    logger.info("  %-30s %6.1fs", "CLI setup", cli_setup_total)
+    for k, v in cli_timings.items():
+        label = k.replace("cli/", "    └─ ")
+        logger.info("  %-30s %6.1fs", label, v)
+    logger.info("  %-30s %6.1fs", "Pipeline", pipeline_elapsed)
+    if abs(unaccounted) > 0.05:
+        logger.info("  %-30s %6.1fs", "Unaccounted", unaccounted)
+    logger.info("  %s", "─" * 30)
+    logger.info("  %-30s %6.1fs", "TOTAL", total_wall)
 
 
 def _resolve_symbols(args: argparse.Namespace, date: str) -> list[str]:
@@ -179,49 +266,6 @@ def _load_default_symbols() -> list[str]:
         return ["000001.SZ", "002415.SZ", "002594.SZ"]
 
 
-def _ensure_market_data(
-    start_date: str, end_date: str, symbols: list[str]
-) -> None:
-    """确保 OHLCV 原始行情数据存在，不存在则自动下载。
-
-    通过快速扫描 parquet 分区检测数据是否存在。
-    缺失时调用 DataFetcher 补拉 stock_daily 表。
-    """
-    import glob
-    import os
-
-    from ..core.config import CACHE_DIR
-
-    data_path = os.path.join(CACHE_DIR, "market_data", "daily", "stock_daily")
-    parquet_files = glob.glob(
-        os.path.join(data_path, "**/data.parquet"), recursive=True
-    )
-    if parquet_files:
-        logger.debug("Market data cache found: %d parquet files", len(parquet_files))
-        return
-
-    logger.info("Market data cache empty, auto-downloading stock_daily...")
-    try:
-        from ..data_download.fetcher import DataFetcher
-
-        fetcher = DataFetcher()
-        fetcher.fetch(
-            symbols=symbols,
-            start_date=start_date,
-            end_date=end_date,
-            tables=["stock_daily"],
-            force=False,
-        )
-        logger.info("Market data download complete")
-    except ImportError:
-        logger.warning(
-            "data_download module not available, "
-            "skipping auto-download. Run 'analysis-v2 data sync' manually."
-        )
-    except Exception as e:
-        logger.warning("Auto-download failed: %s", e)
-
-
 def _generate_task_name(args: argparse.Namespace) -> str:
     """根据 CLI 参数生成任务名（用于日志文件名）。
 
@@ -239,18 +283,111 @@ def _generate_task_name(args: argparse.Namespace) -> str:
 
 def _print_result(result) -> None:
     """打印 BatchResult 摘要。"""
-    print(f"Status: {result.status}")
-    print(
-        f"Dates: {result.dates_processed}/{result.dates_total} "
-        f"(skipped={result.dates_skipped}, failed={result.dates_failed})"
+    logger.info("Status: %s", result.status)
+    logger.info(
+        "Dates: %s/%s (skipped=%s, failed=%s)",
+        result.dates_processed,
+        result.dates_total,
+        result.dates_skipped,
+        result.dates_failed,
     )
-    print(
-        f"Factors: {result.factors_total} "
-        f"(batch={result.factors_batch}, individual={result.factors_individual})"
+    logger.info(
+        "Factors: %s (batch=%s, individual=%s)",
+        result.factors_total,
+        result.factors_batch,
+        result.factors_individual,
     )
-    print(f"Rows written: {result.rows_written}")
-    print(f"Elapsed: {result.elapsed_seconds:.1f}s")
+    logger.info("Rows written: %s", result.rows_written)
+    logger.info("Elapsed: %.1fs", result.elapsed_seconds)
     if result.errors:
-        print(f"Errors ({len(result.errors)}):")
+        logger.info("Errors (%s):", len(result.errors))
         for err in result.errors[:5]:
-            print(f"  - {err}")
+            logger.info("  - %s", err)
+
+    # Phase timings
+    if result.phase_timings:
+        TOP_LEVEL_STAGES = [
+            "stage1_prepare",
+            "stage2_file_groups",
+            "stage2_raw",
+            "stage2_cross_sectional",
+            "stage2_postprocess",
+            "stage3_write",
+        ]
+
+        children: dict[str, dict[str, float]] = {}
+        for k, v in result.phase_timings.items():
+            if "/" in k:
+                parent, child = k.split("/", 1)
+                children.setdefault(parent, {})[child] = v
+
+        logger.info("Phase timings:")
+        for stage in TOP_LEVEL_STAGES:
+            total = result.phase_timings.get(stage)
+            if total is None:
+                continue
+            logger.info("  %-35s %6.1fs", stage, total)
+            for child, elapsed in sorted(children.get(stage, {}).items()):
+                logger.info("    \u2514\u2500 %-31s %6.1fs", child, elapsed)
+
+        total_phases = sum(result.phase_timings.get(s, 0.0) for s in TOP_LEVEL_STAGES)
+        logger.info("  %s", "─" * 35)
+        logger.info("  %-35s %6.1fs", "TOTAL", total_phases)
+
+        # I/O vs Compute breakdown
+        read_ops = {
+            "detect_corruption",
+            "resolve_dates",
+            "init_session",
+            "read",
+            "nan_detect",
+        }
+        write_ops = {"write"}
+        compute_ops = {
+            "validate_config",
+            "classify_factors",
+            "compute",
+            "fillna",
+            "format",
+            "merge",
+            "transform",
+            "normalize",
+        }
+
+        read_io = sum(
+            v
+            for k, v in result.phase_timings.items()
+            if "/" in k and k.split("/", 1)[1] in read_ops
+        )
+        write_io = sum(
+            v
+            for k, v in result.phase_timings.items()
+            if "/" in k and k.split("/", 1)[1] in write_ops
+        )
+        compute = sum(
+            v
+            for k, v in result.phase_timings.items()
+            if "/" in k and k.split("/", 1)[1] in compute_ops
+        )
+        other = total_phases - read_io - write_io - compute
+
+        logger.info("  %s", "─" * 35)
+        logger.info("  %-35s ~%6.1fs", "Read I/O", read_io)
+        logger.info("  %-35s ~%6.1fs", "Write I/O", write_io)
+        logger.info("  %-35s ~%6.1fs", "Compute", compute)
+        if other > 0.1:
+            logger.info("  %-35s ~%6.1fs", "Other", other)
+
+    # Phase 2 category timings
+    if result.category_results:
+        sorted_cats = sorted(
+            result.category_results, key=lambda x: -x.get("elapsed", 0)
+        )
+        logger.info("Phase 2 category timings:")
+        for cr in sorted_cats:
+            ok = cr.get("ok", 0)
+            dates_n = cr.get("dates", 0)
+            fail = cr.get("fail", 0)
+            elapsed = cr.get("elapsed", 0)
+            category = cr.get("category", "?")
+            logger.info("  %-20s %6.1fs (ok=%s/%s, fail=%s)", category, elapsed, ok, dates_n, fail)

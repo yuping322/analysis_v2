@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import subprocess
+import time
 from abc import abstractmethod
 from pathlib import Path
 
@@ -95,7 +96,7 @@ class JsCliAdapterMixin:
         except subprocess.TimeoutExpired:
             timeout_msg = f"CLI timeout ({timeout}s)"
             return {"error": timeout_msg, "function": function_name}
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             return {"error": str(e), "function": function_name}
 
     def _parse_result(self, result: dict, index_col: str = "date") -> pd.DataFrame:
@@ -117,11 +118,34 @@ class JsCliAdapterMixin:
     def _check_cli_available(self) -> bool:
         try:
             return self._get_cli_path().exists()
-        except Exception:  # noqa: BLE001
+        except Exception:
+            return False
+
+    def _probe(self) -> bool:
+        """L2 探头：实际调一次 CLI 验证连通性"""
+        try:
+            result = self._run_cli(
+                "get_trading_calendar",
+                {"count": 1},
+                timeout=10,
+            )
+            return "error" not in result and result.get("data") is not None
+        except Exception:
             return False
 
     def is_available(self) -> bool:
-        return getattr(self, "_available", False)
+        if not getattr(self, "_available", False):
+            return False
+        _probe_ok = getattr(self, "_probe_ok", None)
+        _probe_last_time = getattr(self, "_probe_last_time", 0.0)
+        _probe_ttl = getattr(self, "_probe_ttl", 30.0)
+        now = time.time()
+        if _probe_ok is not None and (now - _probe_last_time) < _probe_ttl:
+            return _probe_ok
+        ok = self._probe()
+        self._probe_ok = ok
+        self._probe_last_time = now
+        return ok
 
     def _require_available(self):
         if not self.is_available():

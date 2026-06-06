@@ -213,6 +213,8 @@ class CombinedStrategy:
 
         # 取 top_k
         top_n = min(self.config.top_k, len(candidates))
+        if top_n <= 0:
+            return pd.DataFrame()
         selected = candidates.nlargest(top_n, "combined_score").copy()
         selected["rank"] = range(1, len(selected) + 1)
 

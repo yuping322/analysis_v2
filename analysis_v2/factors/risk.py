@@ -27,6 +27,7 @@ from analysis_v2.data.abstract_data_source import AbstractDataSource, DataSource
 from ..core.config import WARMUP_MARGIN
 from ..core.utils import safe_divide
 from ..core.utils import trim_result as _trim_result
+from ._vectorize import get_or_create_ctx, vec_to_wide
 from .base import FactorBase, FactorRegistry
 
 # 默认无风险利率（年化）
@@ -882,15 +883,36 @@ class SharpeRatio20RiskFactor(FactorBase):
         )
         if df.empty:
             return pd.Series(dtype=float)
-        returns = df["close"].pct_change(fill_method=None).dropna()
+        returns = df["close"].pct_change(fill_method=None)
         rf = DEFAULT_RISK_FREE_RATE
-        ann_mean = returns.rolling(window=20).mean() * 252
-        ann_std = returns.rolling(window=20).std() * np.sqrt(252)
+        ann_mean = returns.rolling(window=20, min_periods=20).mean() * 252
+        ann_std = returns.rolling(window=20, min_periods=20).std() * np.sqrt(252)
         ann_std_safe = ann_std.replace(0, np.nan)
         with np.errstate(divide="ignore", invalid="ignore"):
             result = (ann_mean - rf) / ann_std_safe
             result = result.where(ann_std_safe >= 1e-10, other=np.nan)
         return _trim_result(result, count)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx=None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        result = ctx.sharpe(window=20)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register("sharpe_ratio_60", aliases=["SHARPE_RATIO_60"])
@@ -919,15 +941,36 @@ class SharpeRatio60RiskFactor(FactorBase):
         )
         if df.empty:
             return pd.Series(dtype=float)
-        returns = df["close"].pct_change(fill_method=None).dropna()
+        returns = df["close"].pct_change(fill_method=None)
         rf = DEFAULT_RISK_FREE_RATE
-        ann_mean = returns.rolling(window=60).mean() * 252
-        ann_std = returns.rolling(window=60).std() * np.sqrt(252)
+        ann_mean = returns.rolling(window=60, min_periods=60).mean() * 252
+        ann_std = returns.rolling(window=60, min_periods=60).std() * np.sqrt(252)
         ann_std_safe = ann_std.replace(0, np.nan)
         with np.errstate(divide="ignore", invalid="ignore"):
             result = (ann_mean - rf) / ann_std_safe
             result = result.where(ann_std_safe >= 1e-10, other=np.nan)
         return _trim_result(result, count)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx=None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        result = ctx.sharpe(window=60)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register("sharpe_ratio_120", aliases=["SHARPE_RATIO_120"])
@@ -956,15 +999,36 @@ class SharpeRatio120RiskFactor(FactorBase):
         )
         if df.empty:
             return pd.Series(dtype=float)
-        returns = df["close"].pct_change(fill_method=None).dropna()
+        returns = df["close"].pct_change(fill_method=None)
         rf = DEFAULT_RISK_FREE_RATE
-        ann_mean = returns.rolling(window=120).mean() * 252
-        ann_std = returns.rolling(window=120).std() * np.sqrt(252)
+        ann_mean = returns.rolling(window=120, min_periods=120).mean() * 252
+        ann_std = returns.rolling(window=120, min_periods=120).std() * np.sqrt(252)
         ann_std_safe = ann_std.replace(0, np.nan)
         with np.errstate(divide="ignore", invalid="ignore"):
             result = (ann_mean - rf) / ann_std_safe
             result = result.where(ann_std_safe >= 1e-10, other=np.nan)
         return _trim_result(result, count)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx=None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        result = ctx.sharpe(window=120)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 # ── Variance 方差 ────────────────────────────────────────────────────
@@ -1000,6 +1064,27 @@ class Variance20RiskFactor(FactorBase):
         result = returns.rolling(window=20).var() * 252
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx=None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        result = ctx.rolling_var(window=20)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("variance_60", aliases=["VARIANCE_60"])
 class Variance60RiskFactor(FactorBase):
@@ -1031,6 +1116,27 @@ class Variance60RiskFactor(FactorBase):
         result = returns.rolling(window=60).var() * 252
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx=None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        result = ctx.rolling_var(window=60)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("variance_120", aliases=["VARIANCE_120"])
 class Variance120RiskFactor(FactorBase):
@@ -1061,6 +1167,27 @@ class Variance120RiskFactor(FactorBase):
         returns = df["close"].pct_change(fill_method=None)
         result = returns.rolling(window=120).var() * 252
         return _trim_result(result, count)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx=None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        result = ctx.rolling_var(window=120)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 # ── Skewness 偏度 ────────────────────────────────────────────────────
@@ -1095,6 +1222,27 @@ class Skewness20RiskFactor(FactorBase):
         result = returns.rolling(window=20).skew()
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx=None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        result = ctx.rolling_skew(window=20)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("skewness_60", aliases=["SKEWNESS_60"])
 class Skewness60RiskFactor(FactorBase):
@@ -1124,6 +1272,27 @@ class Skewness60RiskFactor(FactorBase):
         returns = df["close"].pct_change(fill_method=None)
         result = returns.rolling(window=60).skew()
         return _trim_result(result, count)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx=None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        result = ctx.rolling_skew(window=60)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register("skewness_120", aliases=["SKEWNESS_120"])
@@ -1155,6 +1324,27 @@ class Skewness120RiskFactor(FactorBase):
         result = returns.rolling(window=120).skew()
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx=None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        result = ctx.rolling_skew(window=120)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 # ── Kurtosis 峰度 ────────────────────────────────────────────────────
 
@@ -1163,6 +1353,7 @@ class Skewness120RiskFactor(FactorBase):
 class Kurtosis20RiskFactor(FactorBase):
     name = "kurtosis_20"
     category = "risk_factors"
+    min_history = 50
     description = "个股收益的20日峰度"
     detail = (
         "数据来源：日线行情 (stock_daily: close)\n"
@@ -1187,6 +1378,27 @@ class Kurtosis20RiskFactor(FactorBase):
         returns = df["close"].pct_change(fill_method=None)
         result = returns.rolling(window=20).kurt()
         return _trim_result(result, count)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx=None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        result = ctx.rolling_kurt(window=20)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register("kurtosis_60", aliases=["KURTOSIS_60"])
@@ -1218,6 +1430,27 @@ class Kurtosis60RiskFactor(FactorBase):
         result = returns.rolling(window=60).kurt()
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx=None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        result = ctx.rolling_kurt(window=60)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("kurtosis_120", aliases=["KURTOSIS_120"])
 class Kurtosis120RiskFactor(FactorBase):
@@ -1247,6 +1480,27 @@ class Kurtosis120RiskFactor(FactorBase):
         returns = df["close"].pct_change(fill_method=None)
         result = returns.rolling(window=120).kurt()
         return _trim_result(result, count)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx=None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        result = ctx.rolling_kurt(window=120)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 __all__ = [

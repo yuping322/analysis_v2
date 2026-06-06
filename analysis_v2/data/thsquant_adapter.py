@@ -23,6 +23,8 @@ import json
 import logging
 import os
 import subprocess
+import time
+from pathlib import Path
 from typing import Any
 
 import pandas as pd
@@ -139,6 +141,9 @@ class THSQuantDataSource(AbstractDataSource):
         """
         self._executor_path = executor_path or _get_executor_path()
         self._session_file = session_file or _get_session_file()
+        self._probe_ok: bool | None = None
+        self._probe_last_time: float = 0.0
+        self._probe_ttl: float = 30.0
 
         # 检查 session 是否有效
         info = self.get_session_info()
@@ -148,8 +153,6 @@ class THSQuantDataSource(AbstractDataSource):
     def is_available(self) -> bool:
         """检查 THSQuant 是否可用"""
         try:
-            import subprocess
-
             result = subprocess.run(
                 ["node", "--version"],
                 check=False,
@@ -157,9 +160,22 @@ class THSQuantDataSource(AbstractDataSource):
                 text=True,
                 timeout=5,
             )
-            return result.returncode == 0
+            if result.returncode != 0:
+                return False
         except Exception:
             return False
+        if not Path(self._executor_path).exists():
+            return False
+        now = time.time()
+        if self._probe_ok is not None and (now - self._probe_last_time) < self._probe_ttl:
+            return self._probe_ok
+        try:
+            info = self.get_session_info()
+            self._probe_ok = bool(info.get("hasCookies"))
+        except Exception:
+            self._probe_ok = False
+        self._probe_last_time = now
+        return self._probe_ok
 
     def _call_api(self, func_name: str, params: list[Any] | None = None) -> dict:
         """内部调用 API"""
@@ -542,7 +558,7 @@ class THSQuantDataSource(AbstractDataSource):
         """THSQuant 不支持龙虎榜汇总"""
         return pd.DataFrame()
 
-    def get_limit_up_pool(self, date: str) -> pd.DataFrame:
+    def get_limit_up_pool(self, date: str, pool_type: str = "today") -> pd.DataFrame:
         """THSQuant 不支持涨停股池"""
         return pd.DataFrame()
 
@@ -672,6 +688,7 @@ class THSQuantDataSource(AbstractDataSource):
         symbol: str,
         start_date: str | None = None,
         end_date: str | None = None,
+        count: int | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持 ETF 历史行情"""
         return pd.DataFrame()

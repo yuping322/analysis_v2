@@ -54,6 +54,28 @@ class ARFactor(FactorBase):
         result = ho.rolling(window=window).sum() / ol.rolling(window=window).sum() * 100
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        return vec_to_wide(ctx.ar(26), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("a_arbr", aliases=["ARBR"])
 class ARBRFactor(FactorBase):
@@ -91,6 +113,29 @@ class ARBRFactor(FactorBase):
         result = ar - br
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        result = ctx.ar(26) - ctx.br(26)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "average_turnover_120d", aliases=["AVERAGE_TURNOVER_120D", "avg_turnover_120d"]
@@ -120,6 +165,30 @@ class AverageTurnover120dFactor(FactorBase):
             return pd.Series(dtype=float)
         result = df["turnover_rate"].rolling(window=120).mean()
         return _trim_result(result, count)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factor_batch._group_rolling import rolling_mean as _rm
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        result = _rm(ctx.turnover_rate, ctx.gl, 120, 120).to_numpy(dtype=float)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register(
@@ -151,6 +220,30 @@ class AverageTurnover20dFactor(FactorBase):
         result = df["turnover_rate"].rolling(window=20).mean()
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factor_batch._group_rolling import rolling_mean as _rm
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        result = _rm(ctx.turnover_rate, ctx.gl, 20, 20).to_numpy(dtype=float)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "average_turnover_60d", aliases=["AVERAGE_TURNOVER_60D", "avg_turnover_60d"]
@@ -180,6 +273,30 @@ class AverageTurnover60dFactor(FactorBase):
             return pd.Series(dtype=float)
         result = df["turnover_rate"].rolling(window=60).mean()
         return _trim_result(result, count)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factor_batch._group_rolling import rolling_mean as _rm
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        result = _rm(ctx.turnover_rate, ctx.gl, 60, 60).to_numpy(dtype=float)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register("br", aliases=["BR", "br_indicator"])
@@ -216,42 +333,27 @@ class BRFactor(FactorBase):
         )
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
-# (已删除) share_turnover_20d 与 average_turnover_20d 完全重复，统一使用 average_turnover_20d
-# @FactorRegistry.register("share_turnover_20d", aliases=["SHARE_TURNOVER_20D"])
-# class ShareTurnover20dFactor(FactorBase):
-#     name = "share_turnover_20d"
-#     category = "sentiment"
-#     description = "20日股份换手率"
-#
-#     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-#         count = kwargs.get("count")
-#         fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-#         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
-#         if df.empty:
-#             return pd.Series(dtype=float)
-#         if 'turnover_rate' not in df.columns:
-#             return pd.Series(dtype=float)
-#         result = df['turnover_rate'].rolling(window=20).mean()
-#         return _trim_result(result, count)
-
-# (已删除) share_turnover_60d 与 average_turnover_60d 完全重复，统一使用 average_turnover_60d
-# @FactorRegistry.register("share_turnover_60d", aliases=["SHARE_TURNOVER_60D"])
-# class ShareTurnover60dFactor(FactorBase):
-#     name = "share_turnover_60d"
-#     category = "sentiment"
-#     description = "60日股份换手率"
-#
-#     def compute(self, symbol: str, end_date: Optional[str] = None, **kwargs) -> pd.Series:
-#         count = kwargs.get("count")
-#         fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-#         df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
-#         if df.empty:
-#             return pd.Series(dtype=float)
-#         if 'turnover_rate' not in df.columns:
-#             return pd.Series(dtype=float)
-#         result = df['turnover_rate'].rolling(window=60).mean()
-#         return _trim_result(result, count)
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        return vec_to_wide(ctx.br(26), ctx, symbols, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register("turnover_volatility", aliases=["TURNOVER_VOLATILITY"])
@@ -281,6 +383,30 @@ class TurnoverVolatilityFactor(FactorBase):
         result = df["turnover_rate"].rolling(window=20).std()
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factor_batch._group_rolling import rolling_std as _rstd
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        result = _rstd(ctx.turnover_rate, ctx.gl, 20, 20).to_numpy(dtype=float)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("psy", aliases=["PSY", "psy_indicator"])
 class PSYFactor(FactorBase):
@@ -307,6 +433,28 @@ class PSYFactor(FactorBase):
         up_days = (df["close"] > df["close"].shift(1)).astype(int)
         result = up_days.rolling(window=12).sum() / 12 * 100
         return _trim_result(result, count)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        return vec_to_wide(ctx.psy(12), ctx, symbols, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register("vr", aliases=["VR", "volume_ratio"])
@@ -345,11 +493,33 @@ class VRFactor(FactorBase):
         result = (numerator / denominator.replace(0, np.nan)) * 100
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        return vec_to_wide(ctx.vr(26), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("wvad", aliases=["WVAD"])
 class WVADFactor(FactorBase):
     name = "wvad"
-    category = "sentiment"
+    category = "volume"
     description = "威廉变异离散量"
     detail = (
         "数据来源：OHLCV 日线行情(前复权)\n"
@@ -375,11 +545,33 @@ class WVADFactor(FactorBase):
         result = co_vol.rolling(window=window).sum()
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        return vec_to_wide(ctx.wvad(6), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("mawvad", aliases=["MAWVAD"])
 class MAWVADFactor(FactorBase):
     name = "mawvad"
-    category = "sentiment"
+    category = "volume"
     description = "因子WVAD的6日均值"
     detail = (
         "数据来源：OHLCV 日线行情(前复权)\n"
@@ -406,11 +598,36 @@ class MAWVADFactor(FactorBase):
         result = wvad.rolling(window=6).mean()
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factor_batch._group_rolling import rolling_mean as _rm
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        wvad6 = ctx.wvad(6)
+        result = _rm(wvad6, ctx.gl, 6, 6).to_numpy(dtype=float)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("vdiff", aliases=["VDIFF"])
 class VDIFFFactor(FactorBase):
     name = "vdiff"
-    category = "sentiment"
+    category = "volume"
     description = "VMACD中间变量(成交量快慢线差值)"
     detail = (
         "数据来源：OHLCV 日线行情(前复权)，字段 volume\n"
@@ -434,11 +651,38 @@ class VDIFFFactor(FactorBase):
         result = vema12 - vema26
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factor_batch._group_rolling import rolling_ewm_alpha as _rewm
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        vema12 = _rewm(ctx.volume, ctx.gl, 2.0 / 13.0, 1).to_numpy(dtype=float)
+        vema26 = _rewm(ctx.volume, ctx.gl, 2.0 / 27.0, 1).to_numpy(dtype=float)
+        return vec_to_wide(
+            vema12 - vema26, ctx, symbols, start_date, self.name, **kwargs
+        )
+
 
 @FactorRegistry.register("vdea", aliases=["VDEA"])
 class VDEAFactor(FactorBase):
     name = "vdea"
-    category = "sentiment"
+    category = "volume"
     description = "VMACD中间变量(成交量信号线)"
     detail = (
         "数据来源：OHLCV 日线行情(前复权)，字段 volume\n"
@@ -463,11 +707,38 @@ class VDEAFactor(FactorBase):
         result = vdiff.ewm(span=9, adjust=False).mean()
         return _trim_result(result, count)
 
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factor_batch._group_rolling import rolling_ewm_alpha as _rewm
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        vema12 = _rewm(ctx.volume, ctx.gl, 2.0 / 13.0, 1).to_numpy(dtype=float)
+        vema26 = _rewm(ctx.volume, ctx.gl, 2.0 / 27.0, 1).to_numpy(dtype=float)
+        vdiff = vema12 - vema26
+        vdea = _rewm(vdiff, ctx.gl, 2.0 / 10.0, 1).to_numpy(dtype=float)
+        return vec_to_wide(vdea, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("vmacd", aliases=["VMACD"])
 class VMACDFactor(FactorBase):
     name = "vmacd"
-    category = "sentiment"
+    category = "volume"
     description = "成交量指数平滑异同移动平均线(柱状线)"
     detail = (
         "数据来源：OHLCV 日线行情(前复权)，字段 volume\n"
@@ -492,6 +763,33 @@ class VMACDFactor(FactorBase):
         vdea = vdiff.ewm(span=9, adjust=False).mean()
         result = vdiff - vdea
         return _trim_result(result, count)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factor_batch._group_rolling import rolling_ewm_alpha as _rewm
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        vema12 = _rewm(ctx.volume, ctx.gl, 2.0 / 13.0, 1).to_numpy(dtype=float)
+        vema26 = _rewm(ctx.volume, ctx.gl, 2.0 / 27.0, 1).to_numpy(dtype=float)
+        vdiff = vema12 - vema26
+        vdea = _rewm(vdiff, ctx.gl, 2.0 / 10.0, 1).to_numpy(dtype=float)
+        return vec_to_wide(vdiff - vdea, ctx, symbols, start_date, self.name, **kwargs)
 
 
 __all__ = [

@@ -684,7 +684,7 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
     ) -> pd.DataFrame:
         raise NotImplementedError("mootdx does not support dragon tiger summary")
 
-    def get_limit_up_pool(self, date) -> pd.DataFrame:
+    def get_limit_up_pool(self, date: str, pool_type: str = "today") -> pd.DataFrame:
         raise NotImplementedError("mootdx does not support limit up pool")
 
     def get_limit_down_pool(self, date) -> pd.DataFrame:

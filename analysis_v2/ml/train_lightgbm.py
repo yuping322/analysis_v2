@@ -326,7 +326,8 @@ def train_lightgbm_model(
     }
 
     results_path = os.path.join(OUT_DIR, "ml_results.json")
-    json.dump(results, open(results_path, "w"), indent=2, default=str)
+    with open(results_path, "w") as f:
+        json.dump(results, f, indent=2, default=str)
     print(f"    Results: {results_path}")
 
     print("\n" + "=" * 70)

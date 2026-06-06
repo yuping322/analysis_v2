@@ -611,7 +611,7 @@ class IntradayOpeningGapSignal(SignalBase):
                 "metadata": {
                     "gap_pct": float(gap_pct),
                     "first_open": float(first_open),
-                    "prev_close": float(prev_close),
+                    "pre_close": float(prev_close),
                     "confirmed": True,
                 },
             }

@@ -105,6 +105,10 @@ class SignalAccumulator:
                     )
                 )
 
+            if not self._signals[symbol]:
+                del self._signals[symbol]
+                del self._ages[symbol]
+
         return result
 
     def clear(self, symbol: str | None = None) -> None:
@@ -115,16 +119,20 @@ class SignalAccumulator:
                 self._ages.clear()
             else:
                 for key in list(self._signals.keys()):
-                    if key[0] == symbol:
+                    if key == symbol:
                         del self._signals[key]
                         del self._ages[key]
 
     @property
     def size(self) -> int:
-        return len(self._signals)
+        """返回所有活跃信号的总数。"""
+        with self._lock:
+            return sum(len(v) for v in self._signals.values())
 
     def __repr__(self) -> str:
+        with self._lock:
+            n_sig = sum(len(v) for v in self._signals.values())
         return (
             f"SignalAccumulator(window={self._window}, decay={self._decay}, "
-            f"expire_strength={self._expire_strength}, active={len(self._signals)})"
+            f"expire_strength={self._expire_strength}, active={n_sig})"
         )

@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 import os
 import time
+from datetime import datetime
 
 import pandas as pd
 
@@ -170,7 +171,13 @@ class TushareDataSource(AbstractDataSource):
 
             if df is None or df.empty:
                 return pd.DataFrame()
-            df = df.rename(columns={"trade_date": "date", "vol": "volume"})
+            df = df.rename(
+                columns={
+                    "trade_date": "date",
+                    "vol": "volume",
+                    "pct_chg": "change_pct",
+                }
+            )
             if "date" in df.columns:
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
@@ -182,6 +189,9 @@ class TushareDataSource(AbstractDataSource):
             # Tushare 的 amount 单位为千元，统一转换为元
             if "amount" in df.columns:
                 df["amount"] = df["amount"] * 1000
+            # Tushare 的 vol 单位为手（100股），统一转换为股
+            if "volume" in df.columns:
+                df["volume"] = df["volume"] * 100
             if count is not None:
                 df = df.tail(count)
             return df
@@ -211,7 +221,12 @@ class TushareDataSource(AbstractDataSource):
             )
             if df is None or df.empty:
                 return pd.DataFrame()
-            df = df.rename(columns={"trade_time": "date"})
+            df = df.rename(
+                columns={
+                    "trade_time": "date",
+                    "vol": "volume",
+                }
+            )
             if "date" in df.columns:
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
@@ -259,8 +274,10 @@ class TushareDataSource(AbstractDataSource):
             df = df.rename(
                 columns={
                     "trade_date": "date",
+                    "pe": "pe_ratio_static",
                     "pe_ttm": "pe_ratio",
                     "pb": "pb_ratio",
+                    "ps": "ps_ratio_static",
                     "ps_ttm": "ps_ratio",
                     "total_mv": "market_cap",
                     "circ_mv": "circulating_market_cap",
@@ -447,6 +464,18 @@ class TushareDataSource(AbstractDataSource):
                 df = df.set_index("date")
             df.index = pd.DatetimeIndex(df.index)
             df = df.sort_index()
+
+            pct_cols = [
+                "roe",
+                "roa",
+                "gross_profit_margin",
+                "net_profit_margin",
+                "debt_to_asset",
+            ]
+            for col in pct_cols:
+                if col in df.columns:
+                    df[col] = pd.to_numeric(df[col], errors="coerce") / 100.0
+
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
             if end_date:
@@ -797,18 +826,18 @@ class TushareDataSource(AbstractDataSource):
             if df is None or df.empty:
                 return pd.DataFrame()
 
+            # Map distinct source columns to distinct targets to avoid duplicate columns
             col_map = {
                 "trade_date": "date",
-                "ggt_ss_netbuy": "net_inflow",
-                "ggt_sz_netbuy": "net_inflow",
-                "hgt_netbuy": "buy_amount",
-                "sgt_netbuy": "sell_amount",
+                "hgt_netbuy": "sh_north_net_inflow",
+                "sgt_netbuy": "sz_north_net_inflow",
                 "north_netbuy": "net_inflow",
-                "south_netbuy": "net_inflow",
+                "north_money": "north_net_inflow",
+                "south_netbuy": "south_net_inflow",
+                "south_money": "south_net_inflow",
             }
             rename_dict = {k: v for k, v in col_map.items() if k in df.columns}
             df = df.rename(columns=rename_dict)
-
             if "date" in df.columns:
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
@@ -884,11 +913,23 @@ class TushareDataSource(AbstractDataSource):
             if df is None or df.empty:
                 return pd.DataFrame()
             if "trade_date" in df.columns:
-                df = df.rename(columns={"trade_date": "date"})
+                df = df.rename(
+                    columns={
+                        "trade_date": "date",
+                        "vol": "hold_shares",
+                        "amount": "hold_amount",
+                    }
+                )
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
             elif "ann_date" in df.columns:
-                df = df.rename(columns={"ann_date": "date"})
+                df = df.rename(
+                    columns={
+                        "ann_date": "date",
+                        "vol": "hold_shares",
+                        "amount": "hold_amount",
+                    }
+                )
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
             df.index = pd.DatetimeIndex(df.index)
@@ -903,27 +944,36 @@ class TushareDataSource(AbstractDataSource):
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
-            # pro.consensus() 需要盈利预测专业版权限
-            # 改用 pro.forecast() 获取业绩预告数据作为替代
             norm_start = self._normalize_date(start_date) if start_date else None
             norm_end = self._normalize_date(end_date) if end_date else None
-            df = self._pro.forecast(
-                ts_code=ts_symbol, start_date=norm_start, end_date=norm_end
+            try:
+                df = self._pro.consensus(
+                    ts_code=ts_symbol, start_date=norm_start, end_date=norm_end
+                )
+                if df is not None and not df.empty:
+                    rename = {}
+                    if "trade_date" in df.columns:
+                        rename["trade_date"] = "date"
+                    if "ann_date" in df.columns:
+                        rename["ann_date"] = "date"
+                    if "end_date" in df.columns:
+                        rename["end_date"] = "report_date"
+                    df = df.rename(columns=rename)
+                    if "date" in df.columns:
+                        df["date"] = pd.to_datetime(df["date"])
+                        df = df.set_index("date")
+                        df.index = pd.DatetimeIndex(df.index)
+                        return df.sort_index()
+            except Exception:
+                pass
+            msg = (
+                "Tushare get_analyst_forecast requires pro license for "
+                "consensus API; forecast() returns 业绩预告 (performance guidance) "
+                "which is semantically different and won't be silently substituted."
             )
-            if df is None or df.empty:
-                return pd.DataFrame()
-            df = df.rename(
-                columns={
-                    "ann_date": "date",
-                    "end_date": "report_date",
-                }
-            )
-            if "date" in df.columns:
-                df["date"] = pd.to_datetime(df["date"])
-                df = df.set_index("date")
-                df.index = pd.DatetimeIndex(df.index)
-                df = df.sort_index()
-            return df
+            raise NotImplementedError(msg)
+        except NotImplementedError:
+            raise
         except Exception as e:
             logger.error(f"get_analyst_forecast for {symbol}: {e}")
             return pd.DataFrame()
@@ -942,7 +992,21 @@ class TushareDataSource(AbstractDataSource):
             if df is None or df.empty:
                 return pd.DataFrame()
             if "trade_date" in df.columns:
-                df = df.rename(columns={"trade_date": "date"})
+                df = df.rename(
+                    columns={
+                        "trade_date": "date",
+                        "holder_num": "shareholder_count",
+                    }
+                )
+                df["date"] = pd.to_datetime(df["date"])
+                df = df.set_index("date")
+            elif "ann_date" in df.columns:
+                df = df.rename(
+                    columns={
+                        "ann_date": "date",
+                        "holder_num": "shareholder_count",
+                    }
+                )
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
             df.index = pd.DatetimeIndex(df.index)
@@ -1128,7 +1192,16 @@ class TushareDataSource(AbstractDataSource):
             if df is None or df.empty:
                 return pd.DataFrame()
             if "trade_date" in df.columns:
-                df = df.rename(columns={"trade_date": "date"})
+                df = df.rename(
+                    columns={
+                        "trade_date": "date",
+                        "rzye": "margin_balance",
+                        "rzmre": "margin_buy",
+                        "rqyl": "short_balance",
+                        "rqmcl": "short_repay",
+                        "rqmc": "short_sell",
+                    }
+                )
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
             df.index = pd.DatetimeIndex(df.index)
@@ -1149,7 +1222,15 @@ class TushareDataSource(AbstractDataSource):
             if df is None or df.empty:
                 return pd.DataFrame()
             if "trade_date" in df.columns:
-                df = df.rename(columns={"trade_date": "date"})
+                df = df.rename(
+                    columns={
+                        "trade_date": "date",
+                        "ts_code": "symbol",
+                        "pct_chg": "change_pct",
+                        "buy": "buy_amount",
+                        "sell": "sell_amount",
+                    }
+                )
                 df["date"] = pd.to_datetime(df["date"])
             return df
         except Exception as e:
@@ -1170,7 +1251,15 @@ class TushareDataSource(AbstractDataSource):
             if df is None or df.empty:
                 return pd.DataFrame()
             if "trade_date" in df.columns:
-                df = df.rename(columns={"trade_date": "date"})
+                df = df.rename(
+                    columns={
+                        "trade_date": "date",
+                        "ts_code": "symbol",
+                        "pct_chg": "change_pct",
+                        "buy": "buy_amount",
+                        "sell": "sell_amount",
+                    }
+                )
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date").sort_index()
             return df
@@ -1253,9 +1342,6 @@ class TushareDataSource(AbstractDataSource):
     def get_block_deal(
         self, symbol: str, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
-        return pd.DataFrame()
-
-    def get_block_deal_summary(self, date: str) -> pd.DataFrame:
         return pd.DataFrame()
 
     def get_equity_pledge(
@@ -2257,14 +2343,19 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_adj_factor for {symbol}: {e}", exc_info=True)
             return pd.DataFrame()
 
-    def get_index_weight(self, index_symbol: str, date: str) -> pd.DataFrame:
+    def get_index_weight(self, index_symbol: str, date: str | None = None) -> pd.DataFrame:
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(index_symbol)
+            if date and date > "2000-01-01":
+                start = end = self._normalize_date(date)
+            else:
+                start = "20000101"
+                end = self._normalize_date(datetime.now().strftime("%Y-%m-%d"))
             df = self._pro.index_weight(
                 index_code=ts_symbol,
-                start_date=self._normalize_date(date) if date else None,
-                end_date=self._normalize_date(date) if date else None,
+                start_date=start,
+                end_date=end,
             )
             if df is None or df.empty:
                 return pd.DataFrame()
@@ -2448,12 +2539,6 @@ class TushareDataSource(AbstractDataSource):
         logger.warning("get_below_net_asset_stat not available in Tushare Pro")
         return pd.DataFrame()
 
-    def get_stock_hot_rank(
-        self, start_date: str | None = None, end_date: str | None = None
-    ) -> pd.DataFrame:
-        logger.warning("get_stock_hot_rank not available in Tushare Pro")
-        return pd.DataFrame()
-
     def get_stock_comment(
         self, symbol: str | None = None, date: str | None = None
     ) -> pd.DataFrame:
@@ -2461,7 +2546,7 @@ class TushareDataSource(AbstractDataSource):
         return pd.DataFrame()
 
     def get_technical_ranking(
-        self, start_date: str | None = None, end_date: str | None = None
+        self, ranking_type: str = "cxg"
     ) -> pd.DataFrame:
         logger.warning("get_technical_ranking not available in Tushare Pro")
         return pd.DataFrame()
@@ -2472,7 +2557,7 @@ class TushareDataSource(AbstractDataSource):
         logger.warning("get_peer_comparison not available in Tushare Pro")
         return pd.DataFrame()
 
-    def get_esg_rating(self, symbol: str | None = None) -> pd.DataFrame:
+    def get_esg_rating(self, source: str = "sina", symbol: str | None = None) -> pd.DataFrame:
         logger.warning("get_esg_rating not available in Tushare Pro")
         return pd.DataFrame()
 

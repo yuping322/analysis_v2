@@ -807,6 +807,7 @@ LIMIT_UP_POOL = CacheTable(
     storage_layer="daily",
     frequency="daily",
     provider_method="get_limit_up_pool",
+    custom_storage=True,
 )
 
 LIMIT_DOWN_POOL = CacheTable(
@@ -825,6 +826,7 @@ LIMIT_DOWN_POOL = CacheTable(
     storage_layer="daily",
     frequency="daily",
     provider_method="get_limit_down_pool",
+    custom_storage=True,
 )
 
 LIMIT_STATS = CacheTable(

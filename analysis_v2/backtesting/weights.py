@@ -38,7 +38,14 @@ def inverse_volatility_weights(volatilities: dict[str, float]) -> dict[str, floa
     Returns:
         Dict of key -> weight
     """
-    scores = {k: 1.0 / v if v > 0 else 1.0 for k, v in volatilities.items()}
+    scores = {}
+    for k, v in volatilities.items():
+        if v > 0:
+            scores[k] = 1.0 / v
+        elif v == 0:
+            raise ValueError(f"inverse_volatility_weights: zero volatility for {k}")
+        else:
+            raise ValueError(f"inverse_volatility_weights: negative volatility for {k}")
     return normalize_weight_scores(scores)
 
 
@@ -57,5 +64,9 @@ def inverse_covariance_weights(cov_matrix: pd.DataFrame) -> dict[str, float]:
     assets = list(cov_matrix.columns)
     inv_cov = np.linalg.pinv(cov_matrix.values)
     ones = np.ones(n)
-    w = inv_cov @ ones / (ones @ inv_cov @ ones)
+    w = inv_cov @ ones
+    denom = ones @ w
+    if np.abs(denom) < 1e-12:
+        return dict.fromkeys(assets, 1.0 / n)
+    w = w / denom
     return {a: float(w[i]) for i, a in enumerate(assets)}

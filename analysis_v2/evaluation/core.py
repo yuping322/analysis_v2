@@ -1,7 +1,8 @@
 """
 Evaluator 统一入口
 
-整合 quality_gate, fdr, overfitting, monitoring, scoring 模块
+整合 quality_gate, fdr, overfitting, adversarial, anti_overfit,
+monitoring, scoring 模块
 """
 
 from __future__ import annotations
@@ -10,10 +11,12 @@ import logging
 import pathlib
 from typing import TYPE_CHECKING, Any
 
-from .data import build_factor_panel, build_returns_panel
+from .adversarial import AdversarialValidator
+from .anti_overfit import AntiOverfitDetector
 from .fdr import FDRController
 from .monitoring import FactorMonitor
 from .overfitting import OverfittingDetector
+from .panel_utils import build_factor_panel, build_returns_panel
 from .quality_gate import QualityGate
 from .scoring import FactorScorer
 from .types import (
@@ -77,6 +80,9 @@ class Evaluator:
         close_data: pd.DataFrame,
         factor_name: str = "factor",
         periods: tuple[int, ...] = (1, 5, 10, 20),
+        *,
+        do_adversarial: bool = True,
+        do_anti_overfit: bool = True,
     ) -> EvaluationResult:
         """
         完整因子评估流程。
@@ -86,6 +92,8 @@ class Evaluator:
             close_data: 收盘价 DataFrame (date x symbol)
             factor_name: 因子名称
             periods: 持有期列表
+            do_adversarial: 是否执行对抗验证
+            do_anti_overfit: 是否执行统计稳健性检验
 
         Returns:
             EvaluationResult
@@ -95,6 +103,7 @@ class Evaluator:
 
         result = EvaluationResult(factor_name=factor_name)
 
+        # Phase 1: 现有评估链
         quality = self._quality_gate.validate_factor(
             fp,
             rp,
@@ -110,6 +119,22 @@ class Evaluator:
 
         monitor_result = self._rolling_check(quality)
         result.rolling_monitor = monitor_result
+
+        # Phase 2: 对抗验证
+        if do_adversarial:
+            try:
+                validator = AdversarialValidator(fp, rp[periods[0]])
+                result.adversarial = validator.run_all()
+            except Exception as e:
+                logger.warning("Adversarial validation failed: %s", e)
+
+        # Phase 3: 统计稳健性
+        if do_anti_overfit:
+            try:
+                detector = AntiOverfitDetector(fp, rp)
+                result.anti_overfit_stats = detector.run_all()
+            except Exception as e:
+                logger.warning("Anti-overfit detection failed: %s", e)
 
         return result
 
@@ -137,7 +162,7 @@ class Evaluator:
                 results[name] = r
             except Exception as e:
                 logger.exception(f"Factor '{name}' evaluation failed: {e}")
-                err_result = EvaluationResult(factor_name=name)
+                err_result = EvaluationResult(factor_name=name, error=str(e))
                 err_result.quality_gate = None
                 results[name] = err_result
         return results
@@ -147,7 +172,7 @@ class Evaluator:
         factor_data: Any,
         close_data: pd.DataFrame,
         factor_name: str = "factor",
-    ) -> dict[str, float]:
+    ) -> dict[str, str | float]:
         """
         快速评分（只算 IC + 分组收益，适合大量因子初步筛选）。
         """
@@ -216,15 +241,17 @@ class Evaluator:
 
         old_alpha = self._fdr.config.get("alpha")
         self._fdr.config["alpha"] = alpha
-        fdr_result = self._fdr.correct_multiple_testing(p_values)
-        if old_alpha is not None:
-            self._fdr.config["alpha"] = old_alpha
-        else:
-            del self._fdr.config["alpha"]
+        try:
+            fdr_result = self._fdr.correct_multiple_testing(p_values)
+        finally:
+            if old_alpha is not None:
+                self._fdr.config["alpha"] = old_alpha
+            else:
+                del self._fdr.config["alpha"]
 
         updated = list(results)
         from .types import ICResult, QualityGateResult
-        for idx, rej, fdr_p in zip(valid_indices, fdr_result.rejected, fdr_result.corrected_pvalues, strict=False):
+        for idx, rej, fdr_p in zip(valid_indices, fdr_result.rejected, fdr_result.corrected_pvalues):
             result = updated[idx]
             ic = result.ic_analysis
             updated_ic = ICResult(

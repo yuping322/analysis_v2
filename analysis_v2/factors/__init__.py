@@ -37,92 +37,180 @@ Factors 模块 - 因子计算
 
 from __future__ import annotations
 
-# 内部导入：触发因子注册，但不对外暴露
-from . import (
-    barra,
-    candlestick,
-    custom,
-    financials,
-    momentum,
-    money_flow,
-    northbound,
-    price_position,
-    qlib_alpha,
-    risk,
-    sentiment,
-    style_growth,
-    style_quality,
-    style_value,
-    technical,
-    technical_talib,
-    volatility_extended,
-    volume,
-    volume_extended,
+import importlib
+import logging
+import os
+
+# ── 日内因子跳过 ────────────────────────────────────────────────
+# 环境变量 ANALYSIS_SKIP_INTRADAY=0 可恢复日内因子加载
+SKIP_INTRADAY_FACTORS = os.environ.get("ANALYSIS_SKIP_INTRADAY", "1") != "0"
+
+_INTRADAY_MODULE_NAMES = frozenset(
+    {
+        "intraday",
+        "intraday_autocorr",
+        "intraday_distribution",
+        "intraday_pattern",
+        "intraday_price_volume",
+        "intraday_volatility",
+    }
 )
+
+# ── 惰性因子模块加载 ─────────────────────────────────────────────
+# 因子子模块（import 时触发 @FactorRegistry.register 装饰器）
+# 不在 import 时加载，而是在首次 FactorRegistry.get() 查找因子时按需导入
+
+_LAZY_FACTOR_MODULES: dict[str, str] = {
+    # Block 1 - 基础因子
+    "barra": ".barra",
+    "candlestick": ".candlestick",
+    "custom": ".custom",
+    "financials": ".financials",
+    "momentum": ".momentum",
+    "money_flow": ".money_flow",
+    "northbound": ".northbound",
+    "price_position": ".price_position",
+    "qlib_alpha": ".qlib_alpha",
+    "risk": ".risk",
+    "sentiment": ".sentiment",
+    "style_growth": ".style_growth",
+    "style_quality": ".style_quality",
+    "style_value": ".style_value",
+    "technical": ".technical",
+    "technical_talib": ".technical_talib",
+    "volatility_extended": ".volatility_extended",
+    "volume": ".volume",
+    "volume_extended": ".volume_extended",
+    # Block 2 - 扩展因子
+    "ai_gen_factors": ".ai_gen_factors",
+    "analyst": ".analyst",
+    "champion_factors": ".champion_factors",
+    "commercial": ".commercial",
+    "commercial_bridge": ".commercial_bridge",
+    "compound": ".compound",
+    "events": ".events",
+    "gs_quant_factors": ".gs_quant_factors",
+    "industry": ".industry",
+    "intraday": ".intraday",
+    "intraday_autocorr": ".intraday_autocorr",
+    "intraday_distribution": ".intraday_distribution",
+    "intraday_pattern": ".intraday_pattern",
+    "intraday_price_volume": ".intraday_price_volume",
+    "intraday_volatility": ".intraday_volatility",
+    "macro": ".macro",
+    "macro_beta": ".macro_beta",
+    "news_factors": ".news_factors",
+    "news_sentiment_factor": ".news_sentiment_factor",
+    "qlib_factors": ".qlib_factors",
+    "return_derived": ".return_derived",
+    "signal_factors": ".signal_factors",
+    # Block 3 - 有顺序依赖的因子（guosheng 必须在 commercial.register_all() 之后）
+    "guosheng": ".guosheng",
+    "size_derived": ".size_derived",
+    "cross_sectional": ".cross_sectional",
+}
+
+_loaded_modules: set[str] = set()
+_pending_loads: list[str] = list(_LAZY_FACTOR_MODULES)
+_commercial_registered = False
+
+
+def _import_factor_module(name: str) -> None:
+    """导入单个因子子模块，处理顺序依赖和 commercial.register_all()。"""
+    global _commercial_registered
+
+    path = _LAZY_FACTOR_MODULES[name]
+
+    # 顺序依赖：guosheng 必须在 commercial.register_all() 之后
+    if name == "guosheng" and not _commercial_registered:
+        _import_factor_module("commercial")
+
+    try:
+        importlib.import_module(path, __package__)
+    except ModuleNotFoundError:
+        if name != "trend_efficiency":
+            raise
+        logging.getLogger(__name__).debug(
+            "numba not installed, trend_efficiency factors disabled"
+        )
+
+    _loaded_modules.add(name)
+
+    if name == "commercial":
+        globals()["commercial"].register_all()
+        _commercial_registered = True
+
+
+def _lazy_load_factor(_name: str) -> bool:
+    """FactorRegistry.get() 的 miss 回调。
+
+    首次调用时批量导入所有尚未加载的因子模块。
+    返回 True 表示有新的模块被加载（FactorRegistry 应重试查找）。
+    """
+    any_loaded = False
+    while _pending_loads:
+        mod_name = _pending_loads.pop(0)
+        if mod_name not in _loaded_modules:
+            if SKIP_INTRADAY_FACTORS and mod_name in _INTRADAY_MODULE_NAMES:
+                _loaded_modules.add(mod_name)
+                continue
+            _import_factor_module(mod_name)
+            any_loaded = True
+    # trend_efficiency 不在 _LAZY_FACTOR_MODULES 中，单独处理
+    if "trend_efficiency" not in _loaded_modules:
+        _loaded_modules.add("trend_efficiency")
+        try:
+            importlib.import_module(".trend_efficiency", __package__)
+            any_loaded = True
+        except ModuleNotFoundError:
+            logging.getLogger(__name__).debug(
+                "numba not installed, trend_efficiency factors disabled"
+            )
+    return any_loaded
+
+
+def __getattr__(name: str):
+    """惰性导入因子子模块（PEP 562）。"""
+    if name in _LAZY_FACTOR_MODULES:
+        if name not in _loaded_modules:
+            _import_factor_module(name)
+        return globals().get(name)
+    if name == "trend_efficiency":
+        if "trend_efficiency" not in _loaded_modules:
+            _loaded_modules.add("trend_efficiency")
+            try:
+                mod = importlib.import_module(".trend_efficiency", __package__)
+                globals()["trend_efficiency"] = mod
+            except ModuleNotFoundError:
+                logging.getLogger(__name__).debug(
+                    "numba not installed, trend_efficiency factors disabled"
+                )
+                globals()["trend_efficiency"] = None
+        return globals().get("trend_efficiency")
+    raise AttributeError(name)
+
+
+# ── 急加载（无因子注册副作用）──────────────────────────────────
 
 # 统一对外 API
 from .api import CachedFactorAPI, CachedQueryBuilder, FactorAPI, FactorResult
 
-try:
-    from . import trend_efficiency
-except ModuleNotFoundError:
-    import logging
-
-    logging.getLogger(__name__).debug(
-        "numba not installed, trend_efficiency factors disabled"
-    )
-# 商业源因子桥接（商业源命名 -> 现有因子映射）
-# 商业源对齐新增因子（财报比率、风险因子等走 individual 路径）
-# 信号强度因子（桥接 signals → factors）
-# AI-Gen 插件因子（从 CSV 读取预计算值）
-# 复合表达式因子（支持引用其他因子）
-# 冠军因子桥接（GA 挖掘因子自动注册到 FactorRegistry）
-from . import (
-    ai_gen_factors,
-    analyst,
-    champion_factors,
-    commercial,
-    commercial_bridge,
-    compound,
-    events,
-    gs_quant_factors,
-    industry,
-    intraday,
-    intraday_autocorr,
-    intraday_distribution,
-    intraday_pattern,
-    intraday_price_volume,
-    intraday_volatility,
-    macro,
-    macro_base,
-    macro_beta,
-    news_factors,
-    news_sentiment_factor,
-    qlib_factors,
-    return_derived,
-    signal_factors,
-)
-
-commercial.register_all()
-
-# 国盛因子库（必须在 register_all() 之后导入，确保 guosheng_* 分类不被覆盖）
-from . import guosheng
-
-# 基类（对外暴露）
+# 基类与注册表
 from .base import FactorBase, FactorRegistry
 
-# 工厂模块（对外暴露）
-from .factory import (
-    IndicatorFactor,
-    create_factor,
-    register_all_talib,
-)
+# 注册惰性加载回调（必须在模块导入完成前设置）
+FactorRegistry.set_lazy_loader(_lazy_load_factor)
+
+# 工厂模块
+from .factory import IndicatorFactor, create_factor, register_all_talib
+
+# 基类
 from .macro_base import MacroFactorBase
 
-# 管道（对外暴露）
+# 管道
 from .pipeline import FactorPipeline, PostProcessStep
 
-# 预处理模块（对外暴露）
+# 预处理
 from .preprocess import Preprocessor
 
 __all__ = [

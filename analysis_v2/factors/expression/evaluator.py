@@ -15,13 +15,58 @@ import numpy as np
 import pandas as pd
 
 from .functions import EXPRESSION_FUNCS
+from .panel_phase2 import (
+    panel_apply_per_column,
+    panel_bucket,
+    panel_group_neutralize,
+    panel_group_rank,
+    panel_group_zscore,
+    panel_normalize,
+    panel_pasteurize,
+    panel_trade_when,
+    panel_ts_regression,
+)
+from .phase2_ops import (
+    days_from_last_change,
+    humpdecay,
+    last_diff_value,
+    ts_backfill,
+    ts_ir,
+)
 
 logger = logging.getLogger(__name__)
 
 _RESERVED = {
-    "context", "df", "np", "result", "self",
-    "eval", "exec", "compile", "globals", "locals",
+    "context",
+    "df",
+    "np",
+    "result",
+    "self",
+    "eval",
+    "exec",
+    "compile",
+    "globals",
+    "locals",
 }
+
+_UNSAFE_FUNC_NAMES: frozenset[str] = frozenset(
+    {
+        "eval",
+        "exec",
+        "compile",
+        "open",
+        "file",
+        "__import__",
+        "globals",
+        "locals",
+        "vars",
+        "getattr",
+        "setattr",
+        "delattr",
+        "breakpoint",
+        "input",
+    }
+)
 
 
 class _SafeNumpyNamespace:
@@ -61,23 +106,27 @@ def build_context(
     Returns:
         上下文字典
     """
+    # 部分数据源不提供 high/low，fallback 到 close
+    _high = df["high"] if "high" in df.columns else df["close"]
+    _low = df["low"] if "low" in df.columns else df["close"]
+
     context: dict[str, Any] = {
         "df": df,
-        "open": df["open"],
-        "high": df["high"],
-        "low": df["low"],
+        "open": df.get("open", df["close"]),
+        "high": _high,
+        "low": _low,
         "close": df["close"],
-        "volume": df["volume"],
-        "O": df["open"],
-        "H": df["high"],
-        "L": df["low"],
+        "volume": df.get("volume", pd.Series(np.nan, index=df.index)),
+        "O": df.get("open", df["close"]),
+        "H": _high,
+        "L": _low,
         "C": df["close"],
-        "V": df["volume"],
-        "OPEN": df["open"],
-        "HIGH": df["high"],
-        "LOW": df["low"],
+        "V": df.get("volume", pd.Series(np.nan, index=df.index)),
+        "OPEN": df.get("open", df["close"]),
+        "HIGH": _high,
+        "LOW": _low,
         "CLOSE": df["close"],
-        "VOLUME": df["volume"],
+        "VOLUME": df.get("volume", pd.Series(np.nan, index=df.index)),
         "np": _safe_np,
         "np_log": np.log,
         "np_sqrt": np.sqrt,
@@ -87,6 +136,7 @@ def build_context(
         "np_minimum": np.minimum,
         "np_exp": np.exp,
         "np_sign": np.sign,
+        "log": _safe_np.log,
         "np_clip": np.clip,
         "np_mean": np.mean,
         "np_std": np.std,
@@ -121,6 +171,42 @@ def build_context(
     context.update(EXPRESSION_FUNCS)
     if extra_funcs:
         context.update(extra_funcs)
+
+    # QuantGPT 风格特殊变量
+    if "amount" in df.columns and "volume" in df.columns:
+        vwap = df["amount"] / df["volume"].replace(0, np.nan)
+    else:
+        vwap = df["close"]
+    if "market_cap" in df.columns:
+        cap = df["market_cap"]
+    elif "total_shares" in df.columns:
+        cap = df["close"] * df["total_shares"]
+    else:
+        cap = df["close"] * 1.0
+    idx = df.index
+    if hasattr(idx, "day"):
+        day_vals = idx.day
+        weekday_vals = idx.weekday
+        month_vals = idx.month
+    else:
+        day_vals = weekday_vals = 0
+        month_vals = 1
+    context.update(
+        {
+            "vwap": vwap,
+            "VWAP": vwap,
+            "returns": df["close"].pct_change(),
+            "RETURNS": df["close"].pct_change(),
+            "cap": cap,
+            "CAP": cap,
+            "day": pd.Series(day_vals, index=df.index, dtype=float),
+            "DAY": pd.Series(day_vals, index=df.index, dtype=float),
+            "weekday": pd.Series(weekday_vals, index=df.index, dtype=float),
+            "WEEKDAY": pd.Series(weekday_vals, index=df.index, dtype=float),
+            "month": pd.Series(month_vals, index=df.index, dtype=float),
+            "MONTH": pd.Series(month_vals, index=df.index, dtype=float),
+        }
+    )
 
     # Inject extra dataframe columns (for compound expressions referencing other factors)
     for col in df.columns:
@@ -167,6 +253,10 @@ def _validate_ast(tree: ast.AST) -> None:
             if node.attr.startswith("_"):
                 raise ValueError(f"表达式访问私有属性: {node.attr}")
 
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            if node.func.id in _UNSAFE_FUNC_NAMES:
+                raise ValueError(f"表达式包含不安全的函数调用: {node.func.id}()")
+
 
 def evaluate_expression(
     expression: str,
@@ -208,6 +298,9 @@ def evaluate_expression(
             result = pd.Series([float(result)] * len(df), index=df.index)
         elif not isinstance(result, pd.Series):
             result = pd.Series(result)
+
+        if isinstance(result, pd.Series) and len(result) == len(df):
+            result.index = df.index
 
         result = result.replace([np.inf, -np.inf], np.nan)
         result = result.clip(lower=-1e15, upper=1e15)
@@ -289,8 +382,6 @@ _PANEL_ALLOWED_NODES: set[type] = {
     ast.Tuple,
     ast.List,
 }
-if hasattr(ast, "Index"):
-    _PANEL_ALLOWED_NODES.add(ast.Index)
 
 
 def is_safe(expr: str) -> bool:
@@ -305,11 +396,13 @@ def is_safe(expr: str) -> bool:
         if isinstance(node, ast.Call):
             if isinstance(node.func, ast.Attribute):
                 if not (
-                    isinstance(node.func.value, ast.Name)
-                    and node.func.value.id == "np"
+                    isinstance(node.func.value, ast.Name) and node.func.value.id == "np"
                 ):
                     return False
-            elif not isinstance(node.func, ast.Name):
+            elif isinstance(node.func, ast.Name):
+                if node.func.id in _UNSAFE_FUNC_NAMES:
+                    return False
+            else:
                 return False
     return True
 
@@ -335,17 +428,136 @@ def evaluate_panel_expression(
                     index=panel.index, columns=panel.columns
                 )
 
-    safe_dict.update({
-        "abs": np.abs,
-        "log": lambda x: np.log(np.abs(x).clip(lower=1e-12)),
-        "sqrt": lambda x: np.sqrt(np.clip(x, lower=0)),
-        "rank": lambda x: x.rank(axis=0, pct=True),
-        "zscore": lambda x: (x - x.mean()) / (x.std() + 1e-12),
-        "sma": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).mean(),
-        "ema": lambda x, w: x.ewm(span=w, min_periods=max(1, w // 2)).mean(),
-        "std": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).std(),
-        "mean": lambda x, w: x.rolling(w, min_periods=max(1, w // 2)).mean(),
-    })
+    def _panel_roll_min(w: int) -> int:
+        if w <= 2:
+            return w
+        return max(2, w // 2)
+
+    def _sanitize_panel(x: pd.DataFrame) -> pd.DataFrame:
+        return x.replace([np.inf, -np.inf], np.nan)
+
+    def _panel_zscore(x: pd.DataFrame) -> pd.DataFrame:
+        sx = _sanitize_panel(x)
+        return (sx - sx.mean()) / (sx.std() + 1e-12)
+
+    def _panel_decay_linear(x: pd.DataFrame, w: int) -> pd.DataFrame:
+        def _decay(arr: np.ndarray) -> float:
+            n = len(arr)
+            if n == 0:
+                return np.nan
+            weights = np.arange(1, n + 1, dtype=float)
+            return float(np.dot(arr, weights) / weights.sum())
+
+        return x.rolling(w, min_periods=1).apply(_decay, raw=True)
+
+    def _panel_ts_corr(x: pd.DataFrame, y: pd.DataFrame, w: int) -> pd.DataFrame:
+        y = y.reindex(index=x.index, columns=x.columns)
+        out = pd.DataFrame(index=x.index, columns=x.columns, dtype=float)
+        for col in x.columns:
+            if col in y.columns:
+                out[col] = x[col].rolling(w, min_periods=1).corr(y[col])
+        return out
+
+    def _panel_ts_cov(x: pd.DataFrame, y: pd.DataFrame, w: int) -> pd.DataFrame:
+        y = y.reindex(index=x.index, columns=x.columns)
+        out = pd.DataFrame(index=x.index, columns=x.columns, dtype=float)
+        for col in x.columns:
+            if col in y.columns:
+                out[col] = x[col].rolling(w, min_periods=1).cov(y[col])
+        return out
+
+    def _panel_where(
+        cond: pd.DataFrame,
+        true_val: pd.DataFrame,
+        false_val: pd.DataFrame | float = 0.0,
+    ) -> pd.DataFrame:
+        if isinstance(false_val, (int, float)):
+            false_val = pd.DataFrame(false_val, index=cond.index, columns=cond.columns)
+        true_val = true_val.reindex(index=cond.index, columns=cond.columns)
+        false_val = false_val.reindex(index=cond.index, columns=cond.columns)
+        return true_val.where(cond.astype(bool), false_val)
+
+    safe_dict.update(
+        {
+            "abs": np.abs,
+            "log": lambda x: np.log(np.abs(x).clip(lower=1e-12)),
+            "sqrt": lambda x: np.sqrt(np.clip(x, lower=0)),
+            "rank": lambda x: _sanitize_panel(x).rank(axis=0, pct=True),
+            "zscore": _panel_zscore,
+            "sma": lambda x, w: x.rolling(w, min_periods=_panel_roll_min(w)).mean(),
+            "ema": lambda x, w: x.ewm(span=w, min_periods=_panel_roll_min(w)).mean(),
+            "std": lambda x, w: x.rolling(w, min_periods=_panel_roll_min(w)).std(),
+            "mean": lambda x, w: x.rolling(w, min_periods=_panel_roll_min(w)).mean(),
+            "ts_mean": lambda x, w: x.rolling(w, min_periods=_panel_roll_min(w)).mean(),
+            "ts_std": lambda x, w: x.rolling(w, min_periods=_panel_roll_min(w)).std(),
+            "ts_sum": lambda x, w: x.rolling(w, min_periods=_panel_roll_min(w)).sum(),
+            "ts_min": lambda x, w: x.rolling(w, min_periods=_panel_roll_min(w)).min(),
+            "ts_max": lambda x, w: x.rolling(w, min_periods=_panel_roll_min(w)).max(),
+            "ts_delta": lambda x, w: x - x.shift(w),
+            "ts_shift": lambda x, w: x.shift(w),
+            "decay_linear": _panel_decay_linear,
+            "ts_zscore": lambda x, w: (
+                (x - x.rolling(w, min_periods=1).mean())
+                / (x.rolling(w, min_periods=1).std() + 1e-10)
+            ),
+            "exp": lambda x: np.exp(x.clip(-500, 500)),
+            "sign": np.sign,
+            "tanh": np.tanh,
+            "sigmoid": lambda x: 1.0 / (1.0 + np.exp(-x.clip(-500, 500))),
+            "scale": lambda x: (x - x.min()) / (x.max() - x.min() + 1e-10),
+            "sign_power": lambda x, p: np.sign(x) * (np.abs(x) ** p),
+            "clip": lambda x, lo, hi: x.clip(lower=lo, upper=hi),
+            "boll_upper": lambda x, w, n=2: (
+                x.rolling(w, min_periods=1).mean()
+                + n * x.rolling(w, min_periods=1).std()
+            ),
+            "boll_lower": lambda x, w, n=2: (
+                x.rolling(w, min_periods=1).mean()
+                - n * x.rolling(w, min_periods=1).std()
+            ),
+            "boll_mid": lambda x, w: x.rolling(w, min_periods=1).mean(),
+            "ts_product": lambda x, w: x.rolling(w, min_periods=1).apply(
+                np.prod, raw=True
+            ),
+            "ts_av_diff": lambda x, w: x - x.rolling(w, min_periods=1).mean(),
+            "adv": lambda x, w: x.rolling(w, min_periods=1).mean(),
+            "where": _panel_where,
+            "ts_corr": _panel_ts_corr,
+            "ts_cov": _panel_ts_cov,
+            "trade_when": panel_trade_when,
+            "ts_skewness": lambda x, w: x.rolling(w, min_periods=max(2, w // 2)).skew(),
+            "ts_kurtosis": lambda x, w: x.rolling(w, min_periods=max(4, w // 2)).kurt(),
+            "ts_ir": lambda x, w: panel_apply_per_column(ts_ir, x, w),
+            "ts_backfill": lambda x, w: panel_apply_per_column(ts_backfill, x, w),
+            "ts_regression": panel_ts_regression,
+            "normalize": panel_normalize,
+            "pasteurize": panel_pasteurize,
+            "bucket": panel_bucket,
+            "days_from_last_change": lambda x: panel_apply_per_column(
+                days_from_last_change, x
+            ),
+            "last_diff_value": lambda x, w: panel_apply_per_column(
+                last_diff_value, x, w
+            ),
+            "humpdecay": lambda x, h=0.01: panel_apply_per_column(humpdecay, x, h),
+            "quantile": lambda x, q, w: x.rolling(int(w), min_periods=1).quantile(
+                float(q)
+            ),
+            "group_rank": panel_group_rank,
+            "group_zscore": panel_group_zscore,
+            "group_neutralize": panel_group_neutralize,
+            "indneutralize": panel_group_neutralize,
+        }
+    )
+
+    def _panel_group_mean(x: pd.DataFrame, g: pd.DataFrame) -> pd.DataFrame:
+        g = g.reindex(index=x.index, columns=x.columns)
+        xs = x.stack(dropna=False)
+        gs = g.stack(dropna=False)
+        result = xs.groupby([gs.index.get_level_values(0), gs]).transform("mean")
+        return result.unstack()
+
+    safe_dict["group_mean"] = _panel_group_mean
 
     try:
         result = eval(expression, {"__builtins__": {}}, safe_dict)

@@ -7,6 +7,9 @@ from datetime import datetime
 from typing import Any
 
 from analysis_v2.core.config import ALL_SYMBOLS_FILE, INDICES
+from analysis_v2.data_download.compute_index_valuation import (
+    run as compute_index_valuation,
+)
 from analysis_v2.data_download.fetcher import DataFetcher
 from analysis_v2.data_download.plans import PLANS, get_plan
 
@@ -148,6 +151,13 @@ class DataDownloader:
 
         logger.info("=" * 60)
         logger.info("Download complete: %d ok, %d fail", total_ok, total_fail)
+
+        if plan.name == "daily":
+            logger.info("Post-processing: computing index valuation...")
+            try:
+                compute_index_valuation(end=today)
+            except Exception:
+                logger.exception("Index valuation computation failed")
 
         return {
             "plan": plan.name,

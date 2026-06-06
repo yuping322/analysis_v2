@@ -442,6 +442,7 @@ class BacktestResult:
     # Daily return series
     daily_returns: list[float] = field(default_factory=list)
     daily_return_dates: list[str] = field(default_factory=list)
+    daily_holdings_count: list[int] = field(default_factory=list)
     factor_quality: FactorQualitySummary | None = None
 
     # Layer 2 — drawdown detail (from compute_max_drawdown / calculate_ulcer_index)
@@ -687,6 +688,9 @@ class BacktestResult:
             "equity_dates": self.equity_dates,
             "run_config": self.run_config,
             "monitoring_alerts": self.monitoring_alerts,
+            "daily_returns": self.daily_returns,
+            "daily_return_dates": self.daily_return_dates,
+            "daily_holdings_count": self.daily_holdings_count,
             "benchmark_returns": self.benchmark.benchmark_returns,
             "alpha": self.benchmark.alpha,
             "beta": self.benchmark.beta,
@@ -746,6 +750,9 @@ class BacktestResult:
             "equity_dates",
             "run_config",
             "monitoring_alerts",
+            "daily_returns",
+            "daily_return_dates",
+            "daily_holdings_count",
         }
         core_fields = {k: v for k, v in data.items() if k in core_keys}
 
@@ -922,10 +929,10 @@ class MonitorProtocol(Protocol):
         self,
         factor_id: str,
         pnl_series: pd.Series,
-    ) -> list[dict]: ...
+    ) -> Any: ...
 
     def monitor_turnover(
         self,
         factor_id: str,
         turnover_series: pd.Series,
-    ) -> list[dict]: ...
+    ) -> Any: ...

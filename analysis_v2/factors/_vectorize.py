@@ -1,0 +1,155 @@
+"""向量化批计算工具函数
+
+get_or_create_ctx — 获取或创建 PanelContext
+vec_to_wide    — 向量化结果 → wide DataFrame
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+logger = logging.getLogger(__name__)
+
+
+def get_or_create_ctx(
+    ctx: object | None,
+    symbols: list[str],
+    end_date: str | None,
+    start_date: str | None,
+    data_source: Any,
+    min_history: int = 0,
+    **kwargs: Any,
+):
+    """获取或创建 PanelContext。
+
+    若调用方通过 ctx 传入共享上下文，直接复用（数据只加载一次）；
+    否则从 data_source 批量取数并创建新的 PanelContext。
+    """
+    if ctx is not None:
+        return ctx
+
+    from ._panel_ctx import PanelContext, get_batch_ctx
+
+    batch_ctx = get_batch_ctx()
+    if batch_ctx is not None:
+        return batch_ctx
+
+    count = kwargs.get("count")
+    if start_date and not count:
+        start = pd.Timestamp(start_date)
+        end = pd.Timestamp(end_date) if end_date else pd.Timestamp.now()
+        count = max(int((end - start).days * 0.7), 252) + min_history
+    from ..core.config import WARMUP_MARGIN
+
+    fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
+
+    raw = data_source.get_stock_daily(
+        symbols, end_date=end_date, count=fetch_count, adjust="qfq"
+    )
+    if not isinstance(raw, dict):
+        logger.warning(
+            "get_stock_daily returned %s, expected dict — returning empty context",
+            type(raw).__name__,
+        )
+        return PanelContext(pd.DataFrame(), count=count, start_date=start_date)
+    parts: list[pd.DataFrame] = []
+    for sym in symbols:
+        df = raw.get(sym)
+        if df is None or df.empty:
+            continue
+        from .base import FactorBase
+
+        parts.append(FactorBase._standardize_daily(df, sym))
+    if not parts:
+        return PanelContext(pd.DataFrame(), count=count, start_date=start_date)
+    panel = pd.concat(parts, ignore_index=True)
+    panel = panel.sort_values(["symbol", "date"], kind="mergesort").reset_index(
+        drop=True
+    )
+
+    panel_kwargs = {
+        k: kwargs[k]
+        for k in (
+            "include_financial",
+            "include_valuation",
+            "include_broadcast",
+            "include_events",
+            "include_industry",
+            "include_analyst",
+        )
+        if k in kwargs
+    }
+
+    return PanelContext(
+        panel,
+        count=count,
+        start_date=start_date,
+        symbols=symbols,
+        start_dt=pd.Timestamp(start_date) if start_date else None,
+        end_dt=pd.Timestamp(end_date) if end_date else None,
+        data_source=data_source,
+        **panel_kwargs,
+    )
+
+
+def vec_to_wide(
+    result_vec: np.ndarray,
+    ctx: Any,
+    symbols: list[str],
+    start_date: str | None,
+    name: str,  # noqa: ARG001  kept for API compat
+    **kwargs: Any,
+) -> pd.DataFrame:
+    """将向量化结果转为 wide DataFrame（index=date, columns=symbols）。
+
+    Args:
+        result_vec: 与 ctx.daily 行数对齐的计算结果数组。
+        ctx: PanelContext 实例。
+        symbols: 股票代码列表。
+        start_date: 起始日期过滤。
+        name: 因子名称（保留参数，兼容旧接口）。
+        **kwargs: count 等参数。
+
+    Returns:
+        DataFrame，index 为日期，columns 为 symbol。
+    """
+    daily = ctx.daily
+    if daily.empty or not symbols:
+        return pd.DataFrame()
+
+    arr = np.asarray(result_vec, dtype=float)
+    dates_arr = pd.to_datetime(daily["date"].values)
+    syms = daily["symbol"].to_numpy()
+
+    unique_dates, date_idx = np.unique(dates_arr, return_inverse=True)
+    unique_syms, sym_idx = np.unique(syms, return_inverse=True)
+    n_dates = len(unique_dates)
+    n_syms = len(unique_syms)
+
+    result = np.full((n_dates, n_syms), np.nan, dtype=float)
+    result[date_idx, sym_idx] = arr
+
+    frame = pd.DataFrame(result, index=unique_dates, columns=unique_syms)
+
+    present = set(unique_syms)
+    kept = [s for s in symbols if s in present]
+    missing = [s for s in symbols if s not in present]
+
+    out: dict[str, pd.Series] = {c: frame[c] for c in kept}
+    for c in missing:
+        out[c] = pd.Series(dtype=float)
+    frame = pd.DataFrame(out)
+
+    _start = start_date or (ctx.start_date if hasattr(ctx, "start_date") else None)
+    if _start and not frame.empty:
+        frame = frame.loc[frame.index >= pd.Timestamp(_start)]
+
+    _count = kwargs.get("count") or (ctx.count if hasattr(ctx, "count") else None)
+    if _count and not frame.empty:
+        frame = frame.tail(int(_count))
+
+    return frame

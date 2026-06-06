@@ -34,7 +34,7 @@ from typing import Any
 
 import pandas as pd
 
-from ..core.config import INDICES
+from ..core.config import ALL_SYMBOLS_FILE, INDICES
 from ..core.schemas import (
     TABLES,
     get_provider_method,
@@ -42,7 +42,7 @@ from ..core.schemas import (
     list_tables,
 )
 from ..core.store import StoreManager
-from ..data.abstract_data_source import DataSourceContext
+from ..data.router import AutoDataSource
 from .config import (
     ADJUST_TYPES,
     BACKFILL_MAX_WORKERS,
@@ -120,8 +120,8 @@ def register_handler(table_name: str):
 class DataFetcher:
     def __init__(self, base_dir: str = DEFAULT_BASE_DIR, merge_mode: bool = False):
         self._manager = StoreManager(base_dir, table_registry=TABLES)
-        self._ds = DataSourceContext.get_data_source()
-        if merge_mode and hasattr(self._ds, "set_merge_mode"):
+        self._ds = AutoDataSource()
+        if merge_mode:
             self._ds.set_merge_mode(enabled=True)
         self._normalizer = DataNormalizer()
 
@@ -501,28 +501,22 @@ class DataFetcher:
     def _fetch_stock_valuation(self, ctx: FetchContext) -> int:
         if self._should_skip("stock_valuation", ctx):
             return 0
-        raw = self._ds.get_valuation(ctx.symbols, end_date=ctx.end_date_str)
-        if raw is None:
-            return 0
-        if isinstance(raw, dict):
-            if not raw:
+        if ctx.symbols is None:
+            symbols_file = ALL_SYMBOLS_FILE
+            if symbols_file.exists():
+                symbols = symbols_file.read_text().strip().splitlines()
+            else:
+                logger.warning("No symbols file found at %s", symbols_file)
                 return 0
-            normalized = self._flatten_symbol_dict(raw, "stock_valuation")
         else:
-            normalized = self._normalizer.normalize("stock_valuation", raw)
-        if ctx.is_single_day:
-            target_date = pd.Timestamp(ctx.end_date.date())
-            filtered = (
-                normalized[normalized["date"] == target_date]
-                if "date" in normalized.columns
-                else normalized
-            )
-            if not filtered.empty:
-                self._upsert_write("stock_valuation", filtered)
-                return len(filtered)
-            return 0
-        self._upsert_write("stock_valuation", normalized)
-        return len(normalized)
+            symbols = ctx.symbols
+        return self._fetch_and_store(
+            "stock_valuation",
+            lambda s, sd, ed: self._ds.get_valuation(s, end_date=ed),
+            symbols,
+            start_date=ctx.start_date,
+            end_date=ctx.end_date,
+        )
 
     @register_handler("index_daily")
     def _fetch_index_daily(self, ctx: FetchContext) -> int:
@@ -1341,9 +1335,9 @@ class DataFetcher:
                         if not df.empty:
                             rows = self._upsert_write("block_deal_summary", df)
                             total += rows or 0
-                        logger.debug(
-                            "  block_deal_summary [%s]: %d rows", date_str, rows
-                        )
+                            logger.debug(
+                                "  block_deal_summary [%s]: %d rows", date_str, rows
+                            )
                 except Exception as e:
                     logger.warning("  block_deal_summary [%s]: %s", date_str, e)
             return total
@@ -1797,6 +1791,23 @@ class DataFetcher:
                     total += len(normalized)
         return total
 
+    @register_handler("index_weight")
+    def _fetch_index_weight(self, ctx: FetchContext) -> int:
+        if self._should_skip("index_weight", ctx):
+            return 0
+        total = 0
+        for idx in INDEX_VALUATION_CODES:
+            try:
+                df = self._ds.get_index_weight(idx, "2000-01-01")
+                if df is not None and not df.empty:
+                    df["index_code"] = idx
+                    normalized = self._normalizer.normalize("index_weight", df)
+                    self._upsert_write("index_weight", normalized)
+                    total += len(normalized)
+            except Exception as e:
+                logger.debug("index_weight %s: %s", idx, e)
+        return total
+
     @register_handler("shareholder_changes")
     def _fetch_shareholder_changes(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
@@ -1892,7 +1903,9 @@ class DataFetcher:
             df = self._ds.get_major_contract(start_date=sd, end_date=ed)
             if df is not None and not df.empty:
                 if ctx.is_single_day and "announce_date" in df.columns:
-                    df["announce_date"] = pd.to_datetime(df["announce_date"]).dt.normalize()
+                    df["announce_date"] = pd.to_datetime(
+                        df["announce_date"]
+                    ).dt.normalize()
                     df = df[df["announce_date"] == pd.Timestamp(ctx.end_date.date())]
                 if not df.empty:
                     self._upsert_write("major_contract", df)
@@ -1922,9 +1935,7 @@ class DataFetcher:
     def _fetch_analyst_report(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
             "analyst_report",
-            lambda s, sd, ed: self._ds.get_analyst_report(
-                symbol=s, limit=200
-            ),
+            lambda s, sd, ed: self._ds.get_analyst_report(symbol=s, limit=200),
             ctx.symbols,
         )
 
@@ -1932,9 +1943,7 @@ class DataFetcher:
     def _fetch_stock_announcement(self, ctx: FetchContext) -> int:
         return self._fetch_and_store(
             "stock_announcement",
-            lambda s, sd, ed: self._ds.get_stock_announcement(
-                symbol=s, limit=500
-            ),
+            lambda s, sd, ed: self._ds.get_stock_announcement(symbol=s, limit=500),
             ctx.symbols,
         )
 

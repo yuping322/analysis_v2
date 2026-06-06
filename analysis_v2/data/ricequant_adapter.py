@@ -48,6 +48,9 @@ class RiceQuantDataSource(JsCliAdapterMixin, AbstractDataSource):
 
     def __init__(self):
         self._available = self._check_cli_available()
+        self._probe_ok: bool | None = None
+        self._probe_last_time: float = 0.0
+        self._probe_ttl: float = 30.0
 
     def _inject_env(self, env: dict) -> None:
         notebook_url = os.getenv("ANALYSIS_RICEQUANT_NOTEBOOK_URL", "")
@@ -434,6 +437,7 @@ class RiceQuantDataSource(JsCliAdapterMixin, AbstractDataSource):
     def get_limit_up_pool(
         self,
         date: str,
+        pool_type: str = "today",
     ) -> pd.DataFrame:
         self._require_available()
         result = self._run_cli("get_limit_up_pool", {"date": date})
@@ -594,6 +598,7 @@ class RiceQuantDataSource(JsCliAdapterMixin, AbstractDataSource):
         symbol: str,
         start_date: str | None = None,
         end_date: str | None = None,
+        count: int | None = None,
     ) -> pd.DataFrame:
         return self.get_index_daily(symbol, start_date, end_date)
 

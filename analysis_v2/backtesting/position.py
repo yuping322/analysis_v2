@@ -146,10 +146,17 @@ def compute_top_n_concentration(
     dates = []
     conc = []
     for s in holdings_snapshots:
-        sorted_holdings = sorted(s.holdings, key=lambda h: h.weight, reverse=True)
-        top_n_weight = sum(h.weight for h in sorted_holdings[:n])
+        if not s.holdings:
+            continue
+        total_weight = sum(abs(h.weight) for h in s.holdings)
+        if total_weight < 1e-10:
+            continue
+        sorted_holdings = sorted(s.holdings, key=lambda h: abs(h.weight), reverse=True)
+        top_n_weight = sum(abs(h.weight) / total_weight for h in sorted_holdings[:n])
         dates.append(s.date)
         conc.append(top_n_weight)
+    if not dates:
+        return pd.Series(dtype=float, name=f"top{n}_concentration")
     return pd.Series(conc, index=pd.to_datetime(dates), name=f"top{n}_concentration")
 
 
@@ -217,11 +224,13 @@ def analyze_positions_from_snapshots(
 
 
 def analyze_positions_from_trades(
-    round_trips: list[RoundTrip],
-    trade_log: list[dict] | list[TradeRecord],
+    round_trips: list[RoundTrip] | None = None,
+    trade_log: list[dict] | list[TradeRecord] | None = None,
     portfolio_values: pd.Series | None = None,
     sector_map: dict[str, str] | None = None,
 ) -> PositionAnalysisResult:
+    round_trips = round_trips or []
+    trade_log = trade_log or []
     snapshots = compute_holdings_snapshot(trade_log)
     result = analyze_positions_from_snapshots(snapshots, sector_map=sector_map)
 

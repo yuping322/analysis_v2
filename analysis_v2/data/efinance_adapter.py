@@ -28,7 +28,18 @@ class EFinanceDataSource(AbstractDataSource):
 
     def __init__(self):
         self._efinance = None
-        self._available = True
+        self._available = self._check_import()
+        self._probe_ok: bool | None = None
+        self._probe_last_time: float = 0.0
+        self._probe_ttl: float = 30.0
+
+    @staticmethod
+    def _check_import() -> bool:
+        try:
+            import efinance  # noqa: F401
+            return True
+        except ImportError:
+            return False
 
     def _ensure_efinance(self):
         if self._efinance is not None:
@@ -43,12 +54,19 @@ class EFinanceDataSource(AbstractDataSource):
 
     def is_available(self) -> bool:
         """检查 eFinance 是否可用"""
-        try:
-            import efinance
-
-            return True
-        except ImportError:
+        if not self._available:
             return False
+        now = time.time()
+        if self._probe_ok is not None and (now - self._probe_last_time) < self._probe_ttl:
+            return self._probe_ok
+        try:
+            import efinance as ef
+            df = ef.stock.get_realtime_quotes(["000001"])
+            self._probe_ok = df is not None and not df.empty
+        except Exception:
+            self._probe_ok = False
+        self._probe_last_time = now
+        return self._probe_ok
 
     # ==================== 1. 行情数据 ====================
 
@@ -405,7 +423,7 @@ class EFinanceDataSource(AbstractDataSource):
     ) -> pd.DataFrame:
         raise NotImplementedError("eFinance does not support get_dragon_tiger_summary")
 
-    def get_limit_up_pool(self, date: str) -> pd.DataFrame:
+    def get_limit_up_pool(self, date: str, pool_type: str = "today") -> pd.DataFrame:
         raise NotImplementedError("eFinance does not support get_limit_up_pool")
 
     def get_limit_down_pool(self, date: str) -> pd.DataFrame:
