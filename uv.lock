@@ -240,6 +240,7 @@ source = { editable = "." }
 dependencies = [
     { name = "duckdb" },
     { name = "jqdatasdk" },
+    { name = "matplotlib" },
     { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "numpy", version = "2.4.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
     { name = "pandas" },
@@ -341,6 +342,7 @@ requires-dist = [
     { name = "efinance", marker = "extra == 'efinance'", specifier = ">=0.5.0" },
     { name = "jqdatasdk", specifier = ">=1.9.8" },
     { name = "lightgbm", marker = "extra == 'ml'", specifier = ">=4.0" },
+    { name = "matplotlib" },
     { name = "matplotlib", marker = "extra == 'viz'", specifier = ">=3.6.0" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.0.0" },
     { name = "numba", marker = "extra == 'performance'", specifier = ">=0.58.0" },

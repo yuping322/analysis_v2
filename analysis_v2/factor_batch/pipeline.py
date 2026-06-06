@@ -1794,33 +1794,11 @@ def _filter_existing_factors(
 ) -> list[str]:
     """按列级别检查已有数据，只返回尚未计算的因子。
 
-<<<<<<< HEAD
-    文件不存在或读取失败时返回全量因子。
-    """
-    year = date[:4]
-    file_name = (
-        f"factors_{fg_name}.parquet" if fg_name != "factors" else "factors.parquet"
-    )
-    file_path = os.path.join(output_dir, year, date, file_name)
-
-    try:
-        import pyarrow.parquet as pq
-
-        existing_cols = set(pq.ParquetFile(file_path).schema.names)
-    except Exception:
-        return factors  # 文件不存在或读取失败 → 全量计算
-
-    existing_cols.discard("date")
-    existing_cols.discard("symbol")
-    needed = [f for f in factors if f not in existing_cols]
-    return needed
-=======
     委托 _get_existing_cols（基于 Parquet metadata statistics），
     避免重读数据采样导致的脆弱 NaN 检测和文件损坏时跳过全量计算的风险。
     """
     existing_cols, _, _ = _get_existing_cols(date, output_dir, exclude_nan=True)
     return [f for f in factors if f not in existing_cols]
->>>>>>> merge-factor-validation
 
 
 # ═══════════════════════════════════════════════════════════════

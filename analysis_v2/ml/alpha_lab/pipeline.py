@@ -178,6 +178,11 @@ def run(
     logger.info("alpha_lab run started: %s", run_id)
     logger.info("Output dir: %s", out_root)
     logger.info("Years: %s, OOS year: %d", cfg.years, cfg.oos_year)
+    logger.info("Criteria preset: %s", cfg.criteria_preset)
+    logger.info("A+ thresholds: score>=%.0f |IR|>=%.1f AO>=%.0f HL>%.0f pools>=%d",
+                cfg.a_plus.min_total_score, cfg.a_plus.min_ir_per_year,
+                cfg.a_plus.min_anti_overfit_score, cfg.a_plus.min_ic_half_life,
+                cfg.a_plus.min_pools_passed)
     logger.info("=" * 80)
 
     # ── Step 1: Load factor panel ─────────────────────────────────────
@@ -280,6 +285,7 @@ def run(
                 years=cfg.years,
                 pools=cfg.pools,
                 panel_for_universe=full_fp,
+                criteria=cfg.a_plus,
             )
             score_dict = score.to_dict()
             score_dict["ga_rank"] = c.get("rank", 0)
@@ -302,6 +308,23 @@ def run(
 
     result.n_a_plus = len(result.a_plus_factors)
     logger.info("Found %d A+ factors out of %d evaluated", result.n_a_plus, len(scores))
+
+    if scores:
+        grade_counts: dict[str, int] = {}
+        for s in scores:
+            grade_counts[s.grade] = grade_counts.get(s.grade, 0) + 1
+        logger.info("Grade distribution: %s", grade_counts)
+
+        top_score = max(scores, key=lambda s: s.total_score)
+        logger.info("Top candidate: score=%.1f grade=%s irs=%s pools=%d/%d ao=%.0f hl=%.1f",
+                    top_score.total_score, top_score.grade,
+                    {p: f"{st.ic_ir:.2f}" for p, st in top_score.period_stats.items()},
+                    sum(1 for ps in top_score.pool_scores.values() if ps.passed),
+                    len(top_score.pool_scores),
+                    top_score.anti_overfit.score if top_score.anti_overfit else 0,
+                    top_score.ic_half_life)
+        if top_score.reasons_fail:
+            logger.info("Top candidate failures: %s", top_score.reasons_fail)
 
     # ── Step 5: Register to ALChampionRegistry ────────────────────────
     logger.info("Step 5: Registering to ALChampionRegistry")

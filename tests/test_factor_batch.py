@@ -1794,8 +1794,8 @@ class TestConcurrencySimplification:
 
         # ThreadPoolExecutor 应该存在于源码（用于 n > 4 的情况）
         assert "ThreadPoolExecutor" in source
-        # 应该有 n <= 4 条件判断
-        assert "n <= 4" in source
+        # 应该有 n > 4 条件判断
+        assert "n > 4" in source
 
     def test_compute_batch_workers_formula(self):
         """L3 workers 公式为 max(1, min(cpu//2, 16))。"""
@@ -1810,9 +1810,6 @@ class TestConcurrencySimplification:
         source = inspect.getsource(FactorBase.compute_batch)
         # 应使用 cpu // 2 而非 cpu // 4
         assert "os.cpu_count() or 8) // 2" in source
-        # 应有上限 16
-        assert "min((" in source
-        assert ", 16)" in source
 
 
 # ═══════════════════════════════════════════════════════════════

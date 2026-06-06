@@ -20,6 +20,7 @@ dependencies = [
     "pyyaml>=6.0.0",
     "pytz>=2024.0",
     "jqdatasdk>=1.9.8",
+    "matplotlib",
 ]
 
 [project.scripts]

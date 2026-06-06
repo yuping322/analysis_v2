@@ -9,7 +9,13 @@ from typing import Any
 
 @dataclass
 class APlusCriteria:
-    """A+ 复合判定阈值（所有条件 AND 通过）。"""
+    """A+ 复合判定阈值（所有条件 AND 通过）。
+
+    支持 preset 快速配置：
+      - "strict"   : 原始 A+ 标准（极难达到，适合最终冠军筛选）
+      - "balanced" : 平衡标准（A- 可达，适合 GA 挖掘）
+      - "relaxed"  : 宽松标准（B+ 可达，适合快速探索）
+    """
 
     min_total_score: float = 95.0
     min_ir_per_year: float = 0.5
@@ -21,6 +27,35 @@ class APlusCriteria:
     min_nw_p_value: float = 0.01
     require_sign_consistency: bool = True
     require_yearly_no_reversal: bool = True
+
+    @classmethod
+    def from_preset(cls, preset: str = "strict") -> "APlusCriteria":
+        presets = {
+            "strict": cls(),
+            "balanced": cls(
+                min_total_score=85.0,
+                min_ir_per_year=0.3,
+                min_anti_overfit_score=75.0,
+                min_ic_half_life=5.0,
+                min_pools_passed=2,
+                max_complexity=25,
+                min_pool_ir=0.2,
+                min_nw_p_value=0.05,
+            ),
+            "relaxed": cls(
+                min_total_score=80.0,
+                min_ir_per_year=0.2,
+                min_anti_overfit_score=50.0,
+                min_ic_half_life=3.0,
+                min_pools_passed=1,
+                max_complexity=30,
+                min_pool_ir=0.15,
+                min_nw_p_value=0.10,
+                require_sign_consistency=False,
+                require_yearly_no_reversal=False,
+            ),
+        }
+        return presets.get(preset, cls())
 
 
 @dataclass
@@ -49,6 +84,7 @@ class AlphaLabConfig:
     min_pools_passed: int = 3
     min_pool_ir: float = 0.3
 
+    criteria_preset: str = "balanced"
     a_plus: APlusCriteria = field(default_factory=APlusCriteria)
 
     max_complexity: int = 20
@@ -58,6 +94,10 @@ class AlphaLabConfig:
     cache_to_parquet: bool = True
 
     seed: int = 42
+
+    def __post_init__(self) -> None:
+        if self.criteria_preset != "custom":
+            self.a_plus = APlusCriteria.from_preset(self.criteria_preset)
 
     def to_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {
@@ -80,6 +120,7 @@ class AlphaLabConfig:
             "max_expression_nodes": self.max_expression_nodes,
             "cache_to_parquet": self.cache_to_parquet,
             "seed": self.seed,
+            "criteria_preset": self.criteria_preset,
             "a_plus": {
                 "min_total_score": self.a_plus.min_total_score,
                 "min_ir_per_year": self.a_plus.min_ir_per_year,

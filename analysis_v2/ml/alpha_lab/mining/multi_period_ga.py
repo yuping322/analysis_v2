@@ -169,7 +169,7 @@ def run_multi_period_ga(
 
         fh = result.fitness_history
         gen_stats = result.generation_stats
-        n_gens_run = int(getattr(result, "n_generations_run", 0) or 0)
+        n_gens_run = int(gen_stats.get("n_generations", 0) if gen_stats else 0)
         early = bool(getattr(result, "early_stopped", False))
 
         return MultiPeriodGAResult(

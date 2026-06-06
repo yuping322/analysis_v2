@@ -29,6 +29,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         corr_threshold=args.corr_threshold,
         n_workers=args.workers,
         pools=args.pools.split(",") if args.pools else ["HS300", "ZZ500", "ZZ1000", "ALL"],
+        criteria_preset=args.criteria_preset,
     )
     result = run(cfg, output_dir=Path(args.output_dir) if args.output_dir else None)
 
@@ -77,6 +78,9 @@ def cmd_eval(args: argparse.Namespace) -> int:
     years = tuple(int(y) for y in args.years.split(","))
     fp, rp, _ = load_factor_panel(years=years, min_coverage=0.5, cache_to_parquet=True)
 
+    from analysis_v2.ml.alpha_lab.config import APlusCriteria
+    criteria = APlusCriteria.from_preset(args.criteria_preset)
+
     out_rows: list[dict[str, Any]] = []
     for i, expr in enumerate(exprs):
         score = grade_a_plus(
@@ -88,6 +92,7 @@ def cmd_eval(args: argparse.Namespace) -> int:
             years=years,
             pools=args.pools.split(",") if args.pools else ["HS300", "ZZ500", "ZZ1000", "ALL"],
             panel_for_universe=fp,
+            criteria=criteria,
         )
         out_rows.append(score.to_dict())
         print(
@@ -235,6 +240,7 @@ def register_subparsers(subparsers: Any) -> None:
     run_p.add_argument("--corr-threshold", type=float, default=0.7, help="IC 相关性去重阈值")
     run_p.add_argument("--workers", type=int, default=4, help="并行 workers")
     run_p.add_argument("--pools", default="HS300,ZZ500,ZZ1000,ALL", help="股票池")
+    run_p.add_argument("--criteria-preset", default="balanced", choices=["strict", "balanced", "relaxed"], help="评级标准预设")
     run_p.add_argument("--output-dir", default=None, help="输出目录")
     run_p.add_argument("--report", action="store_true", help="生成 markdown 报告")
     run_p.add_argument("--json", action="store_true", help="输出 result.json")
@@ -245,6 +251,7 @@ def register_subparsers(subparsers: Any) -> None:
     eval_p.add_argument("--factor-file", required=True, help="表达式文件 (每行一个)")
     eval_p.add_argument("--years", default="2024,2025,2026")
     eval_p.add_argument("--pools", default="HS300,ZZ500,ZZ1000,ALL")
+    eval_p.add_argument("--criteria-preset", default="balanced", choices=["strict", "balanced", "relaxed"], help="评级标准预设")
     eval_p.add_argument("--output", default=None, help="输出 JSON")
     eval_p.set_defaults(handler=cmd_eval)
 

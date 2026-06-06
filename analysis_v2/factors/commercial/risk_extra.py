@@ -131,3 +131,7 @@ class MaximumMarginFactor(FactorBase):
         ret = df["close"].pct_change()
         max_margin = ret.rolling(20, min_periods=5).max()
         return max_margin
+
+
+# Backward-compatible alias
+RawBetaFactor = RawBetaExtraFactor

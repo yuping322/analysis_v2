@@ -40,7 +40,6 @@ from analysis_v2.factor_batch._group_rolling import (
     rolling_sum,
     rolling_var,
 )
-)
 
 logger = logging.getLogger(__name__)
 
