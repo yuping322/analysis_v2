@@ -19,11 +19,10 @@ from analysis_v2.cli_commands._shared import (
     list_categories,
     read_cached_factors,
     read_cached_range,
-    read_single_factor,
     read_factors_by_api,
+    read_single_factor,
 )
-from analysis_v2.data._error import API_EXCEPTIONS, _MUST_RERAISE
-
+from analysis_v2.data._error import API_EXCEPTIONS
 
 # ═══ list ══════════════════════════════════════════════════
 

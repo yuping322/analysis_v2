@@ -49,6 +49,8 @@ def bootstrap_sharpe_ci(
     excess = samples - daily_rf
     mu = excess.mean(axis=1) * annual_trading_days
     sigma = samples.std(axis=1, ddof=1) * np.sqrt(annual_trading_days)
+    if (sigma == 0).all():
+        return (np.nan, np.nan)
     sharpe_values = np.divide(mu, sigma, out=np.zeros_like(mu), where=sigma > 0)
 
     alpha = 1 - confidence_level

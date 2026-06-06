@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 from abc import ABC, abstractmethod
 
 import pandas as pd
@@ -27,34 +28,39 @@ class SignalRegistry:
     """
 
     _registry: dict[str, type[SignalBase]] = {}
+    _lock = threading.Lock()
 
     @classmethod
     def register(cls, signal_cls: type[SignalBase]) -> type[SignalBase]:
         name = getattr(signal_cls, "name", None)
         if name:
-            cls._registry[name] = signal_cls
+            with cls._lock:
+                cls._registry[name] = signal_cls
         return signal_cls
 
     @classmethod
     def get(cls, name: str) -> type[SignalBase]:
-        if name not in cls._registry:
-            raise KeyError(
-                f"Signal '{name}' not registered. "
-                f"Available: {', '.join(sorted(cls._registry.keys()))}"
-            )
-        return cls._registry[name]
+        with cls._lock:
+            if name not in cls._registry:
+                raise KeyError(
+                    f"Signal '{name}' not registered. "
+                    f"Available: {', '.join(sorted(cls._registry.keys()))}"
+                )
+            return cls._registry[name]
 
     @classmethod
     def list_all(cls) -> list[str]:
-        return sorted(cls._registry.keys())
+        with cls._lock:
+            return sorted(cls._registry.keys())
 
     @classmethod
     def list_by_type(cls, signal_type: str) -> list[str]:
-        return sorted(
-            n
-            for n, c in cls._registry.items()
-            if getattr(c, "signal_type", "") == signal_type
-        )
+        with cls._lock:
+            return sorted(
+                n
+                for n, c in cls._registry.items()
+                if getattr(c, "signal_type", "") == signal_type
+            )
 
     @classmethod
     def list_by_timeframe(cls, timeframe: str) -> list[str]:

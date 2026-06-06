@@ -34,7 +34,7 @@ from typing import Any
 
 import pandas as pd
 
-from ..core.config import INDICES
+from ..core.config import ALL_SYMBOLS_FILE, INDICES
 from ..core.schemas import (
     TABLES,
     get_provider_method,
@@ -501,28 +501,22 @@ class DataFetcher:
     def _fetch_stock_valuation(self, ctx: FetchContext) -> int:
         if self._should_skip("stock_valuation", ctx):
             return 0
-        raw = self._ds.get_valuation(ctx.symbols, end_date=ctx.end_date_str)
-        if raw is None:
-            return 0
-        if isinstance(raw, dict):
-            if not raw:
+        if ctx.symbols is None:
+            symbols_file = ALL_SYMBOLS_FILE
+            if symbols_file.exists():
+                symbols = symbols_file.read_text().strip().splitlines()
+            else:
+                logger.warning("No symbols file found at %s", symbols_file)
                 return 0
-            normalized = self._flatten_symbol_dict(raw, "stock_valuation")
         else:
-            normalized = self._normalizer.normalize("stock_valuation", raw)
-        if ctx.is_single_day:
-            target_date = pd.Timestamp(ctx.end_date.date())
-            filtered = (
-                normalized[normalized["date"] == target_date]
-                if "date" in normalized.columns
-                else normalized
-            )
-            if not filtered.empty:
-                self._upsert_write("stock_valuation", filtered)
-                return len(filtered)
-            return 0
-        self._upsert_write("stock_valuation", normalized)
-        return len(normalized)
+            symbols = ctx.symbols
+        return self._fetch_and_store(
+            "stock_valuation",
+            lambda s, sd, ed: self._ds.get_valuation(s, end_date=ed),
+            symbols,
+            start_date=ctx.start_date,
+            end_date=ctx.end_date,
+        )
 
     @register_handler("index_daily")
     def _fetch_index_daily(self, ctx: FetchContext) -> int:

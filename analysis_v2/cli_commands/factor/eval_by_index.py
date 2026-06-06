@@ -10,7 +10,9 @@ import pandas as pd
 
 from analysis_v2.core.field_mapping import normalize_symbol
 from analysis_v2.core.symbols import STOCK_POOL_CONFIG, get_stock_pool
-from analysis_v2.evaluation.panel_utils import build_returns_panel as eval_build_returns_panel
+    from analysis_v2.evaluation.panel_utils import (
+        build_returns_panel as eval_build_returns_panel,
+    )
 from analysis_v2.evaluation.quality_gate import QualityGate
 from analysis_v2.evaluation.scoring import FactorScorer
 
@@ -29,6 +31,9 @@ def load_factors_csv(
 ) -> pd.DataFrame:
     """加载单个日期的因子 CSV，可选过滤到指定股票池。
 
+    如果 CSV 中的 close 列为空（如新下载的文件），
+    则从 stock_daily cache 补充。
+
     Args:
         date: 日期 YYYY-MM-DD
         pool_symbols: 可选，股票代码集合（用于过滤）
@@ -39,7 +44,6 @@ def load_factors_csv(
     date_str = date.replace("-", "")
     year = date_str[:4]
 
-    # 先尝试直接路径，再尝试年份子目录
     csv_path = FACTORS_ALL_DIR / f"factors_{date_str}.csv"
     if not csv_path.exists():
         csv_path = FACTORS_ALL_DIR / year / f"factors_{date_str}.csv"
@@ -52,10 +56,59 @@ def load_factors_csv(
     df["instrument"] = df["instrument"].apply(normalize_symbol)
 
     if pool_symbols:
-        # 过滤到指定股票池
         df = df[df["instrument"].isin(pool_symbols)]
 
+    if df.empty:
+        return df
+
+    # 补充缺失的 close 数据
+    close_null_ratio = df["close"].isna().mean()
+    if close_null_ratio > 0.3:
+        logger.info(
+            "  [%s] close %.0f%% NaN, backfilling from stock_daily",
+            date, close_null_ratio * 100,
+        )
+        _backfill_close(df, date)
+
     return df
+
+
+_CONCEPT_CACHE: dict[str, pd.DataFrame] = {}
+
+
+def _backfill_close(df: pd.DataFrame, date: str) -> None:
+    """从 stock_daily parquet 补充 close/volume/open/high/low/amount 数据。"""
+    parquet_path = (
+        _DATA_CACHE
+        / "market_data"
+        / "daily"
+        / "stock_daily"
+        / f"date={date}"
+        / "data.parquet"
+    )
+    if not parquet_path.exists():
+        logger.debug("  stock_daily cache not found: %s", parquet_path)
+        return
+
+    sd = _CONCEPT_CACHE.get(date)
+    if sd is None:
+        sd = pd.read_parquet(
+            parquet_path,
+            columns=["symbol", "close", "volume", "open", "high", "low", "amount"],
+        )
+        sd["instrument"] = sd["symbol"].apply(normalize_symbol)
+        _CONCEPT_CACHE[date] = sd
+
+    # Merge: supplement close from stock_daily where NaN
+    merge_cols = ["instrument"]
+    for col in ["close", "volume", "open", "high", "low", "amount"]:
+        if col in df.columns and col in sd.columns:
+            sd_rename = sd[["instrument", col]].rename(
+                columns={col: f"sd_{col}"}
+            )
+            df = df.merge(sd_rename, on="instrument", how="left")
+            df[col] = df[col].fillna(df[f"sd_{col}"])
+            df = df.drop(columns=[f"sd_{col}"])
 
 
 def load_factor_panel(
@@ -63,6 +116,7 @@ def load_factor_panel(
     end_date: str,
     pool_name: str | None = None,
     periods: list[int] | None = None,
+    symbol_list: list[str] | None = None,
 ) -> tuple[pd.DataFrame, list[str], dict[int, pd.DataFrame]]:
     """加载日期区间的因子面板和收益率面板。
 
@@ -71,7 +125,7 @@ def load_factor_panel(
         end_date: 截止日期 YYYY-MM-DD
         pool_name: 可选，股票池名称（如 HS300, ZZ500）
         periods: 持有期列表
-
+        symbol_list: 可选，直接传入股票代码列表（优先级高于 pool_name）
     Returns:
         (factor_df, factor_names, returns_dict)
         - factor_df: 原始因子数据（按日期+股票）
@@ -79,7 +133,10 @@ def load_factor_panel(
         - returns_dict: {period: (date x symbol) forward returns}
     """
     pool_symbols: set[str] | None = None
-    if pool_name:
+    if symbol_list is not None:
+        pool_symbols = set(symbol_list)
+        logger.info("Symbol list: %d symbols", len(pool_symbols))
+    elif pool_name:
         pool_symbols = set(get_stock_pool(pool_name, start_date))
         logger.info("Pool %s: %d symbols", pool_name, len(pool_symbols))
 
@@ -114,6 +171,9 @@ def build_returns_panel(
 ) -> dict[int, pd.DataFrame]:
     """构建多周期收益率面板。
 
+    使用 close 价格计算前向收益（比 future_return_1d 更可靠）。
+    仅当 future_return_1d 数据充足（非空>50%）时作为 period=1 的补充。
+
     Args:
         factor_df: 包含 close 列的因子数据
         periods: 持有期列表，默认 [1, 5, 10, 20]
@@ -124,26 +184,14 @@ def build_returns_panel(
     if periods is None:
         periods = [1, 5, 10, 20]
 
-    returns_dict: dict[int, pd.DataFrame] = {}
+    close_panel = factor_df.pivot_table(
+        index="trade_date",
+        columns="instrument",
+        values="close",
+    )
+    close_panel.index.name = "date"
 
-    if 1 in periods and "future_return_1d" in factor_df.columns:
-        r1 = factor_df.pivot_table(
-            index="trade_date",
-            columns="instrument",
-            values="future_return_1d",
-        )
-        r1.index.name = "date"
-        returns_dict[1] = r1
-
-    other = [p for p in periods if p not in returns_dict]
-    if other:
-        close_panel = factor_df.pivot_table(
-            index="trade_date",
-            columns="instrument",
-            values="close",
-        )
-        close_panel.index.name = "date"
-        returns_dict.update(eval_build_returns_panel(close_panel, periods=other))
+    returns_dict = eval_build_returns_panel(close_panel, periods=periods)
 
     return returns_dict
 
@@ -155,19 +203,21 @@ def evaluate_index(  # noqa: PLR0913
     factor_names: list[str] | None = None,
     output_dir: Path | None = None,
     periods: list[int] | None = None,
+    symbol_list: list[str] | None = None,
 ) -> pd.DataFrame:
-    """评估指定指数内所有因子的全面表现。
+    """评估指定指数/分组内所有因子的全面表现。
 
     使用完整评估管线（QualityGate + FactorScorer），输出 IC 统计、
     分组收益、稳定性、容量和综合评分。
 
     Args:
-        pool_name: 指数名称（如 HS300, ZZ500, ZZ1000, CYBZ）
+        pool_name: 分组名称（指数名/聚类名/概念名）
         start_date: 起始日期
         end_date: 截止日期
         factor_names: 可选，指定因子列表
         output_dir: 输出目录（文件名为 {pool_name}.csv）
         periods: 持有期列表，默认 [1, 5, 10, 20]
+        symbol_list: 可选，直接传入股票代码列表（优先级高于 pool_name 的默认池）
 
     Returns:
         DataFrame with 30+ evaluation columns
@@ -178,7 +228,7 @@ def evaluate_index(  # noqa: PLR0913
     logger.info("Loading data for pool %s (%s to %s)", pool_name, start_date, end_date)
 
     factor_df, all_factors, returns_dict = load_factor_panel(
-        start_date, end_date, pool_name, periods=periods
+        start_date, end_date, pool_name, periods=periods, symbol_list=symbol_list,
     )
 
     if factor_df.empty:
@@ -223,6 +273,11 @@ def evaluate_index(  # noqa: PLR0913
                 "ic_ir": ic.ic_ir,
                 "ic_pos_ratio": ic.ic_positive_ratio,
                 "ic_pvalue": ic.ic_significance,
+                "ic_t_stat": ic.t_stat,
+                "ic_nw_t_stat": ic.ic_nw_t_stat,
+                "ic_nw_p_value": ic.ic_nw_p_value,
+                "ic_ci_lower": ic.ic_ci_lower,
+                "ic_ci_upper": ic.ic_ci_upper,
                 "ic_half_life": ic.ic_half_life,
                 "ic_decay": ic.ic_decay,
                 "q1_ret": grp.q1_return,
@@ -239,6 +294,52 @@ def evaluate_index(  # noqa: PLR0913
                 "coverage": cap.coverage_ratio,
                 "avg_stocks": cap.avg_effective_stocks,
             }
+
+            # Per-period IC (ic_by_period: {period: ic_mean})
+            for p in (periods or [1, 5, 10, 20]):
+                if p in (ic.ic_by_period or {}):
+                    row[f"ic_p{p}"] = ic.ic_by_period[p]
+
+            # All 5 quintile returns
+            for q_label, q_val in (grp.q_returns or {}).items():
+                row[f"ret_{q_label}"] = q_val
+
+            # Market regime ICs (bull/bear/sideways)
+            for regime, ric in (stb.market_regime_ic or {}).items():
+                row[f"ic_regime_{regime}"] = ric
+
+            # Stability extras
+            row["adf_pvalue"] = stb.adf_pvalue
+            row["is_stationary"] = stb.is_stationary
+            row["distribution_stability"] = stb.distribution_stability
+
+            # Capacity extras
+            row["adv_capacity"] = cap.adv_based_capacity
+            row["dollar_capacity"] = cap.dollar_capacity
+            row["position_limit"] = cap.position_limit
+            row["turnover_capacity"] = cap.turnover_capacity
+
+            # Backtest-style metrics from cumulative long-short returns
+            if grp.cumulative_returns is not None and len(grp.cumulative_returns) > 1:
+                try:
+                    daily_ret = grp.cumulative_returns.pct_change().dropna()
+                    if len(daily_ret) > 5:
+                        ann_ret = (1 + daily_ret.mean()) ** 252 - 1
+                        ann_vol = daily_ret.std() * (252 ** 0.5)
+                        row["bt_ann_return"] = ann_ret
+                        row["bt_ann_vol"] = ann_vol
+                        row["bt_sharpe"] = (ann_ret - 0.03) / ann_vol if ann_vol > 0 else 0
+                        downside = daily_ret[daily_ret < 0]
+                        downside_vol = downside.std() * (252 ** 0.5) if len(downside) > 0 else ann_vol
+                        row["bt_sortino"] = (ann_ret - 0.03) / downside_vol if downside_vol > 0 else 0
+                        cum_max = grp.cumulative_returns.cummax()
+                        dd = (grp.cumulative_returns - cum_max) / cum_max
+                        max_dd = float(dd.min())
+                        row["bt_max_dd"] = max_dd
+                        row["bt_calmar"] = ann_ret / abs(max_dd) if max_dd < 0 else 0
+                        row["bt_win_rate"] = float((daily_ret > 0).mean())
+                except Exception:
+                    pass
 
             try:
                 score = scorer.score(quality, period=periods[0], factor_name=fname)

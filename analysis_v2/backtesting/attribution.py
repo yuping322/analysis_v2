@@ -114,16 +114,8 @@ def brinson_attribution(
     daily_selection = selection.sum(axis=1).mean()
     daily_interaction = interaction.sum(axis=1).mean()
 
-    port_total_ret = (
-        portfolio_returns.loc[common_dates, common_sectors].sum(axis=1).mean()
-        if not portfolio_returns.empty
-        else 0.0
-    )
-    bench_total_ret = (
-        benchmark_returns.loc[common_dates, common_sectors].sum(axis=1).mean()
-        if not benchmark_returns.empty
-        else 0.0
-    )
+    port_total_ret = (pw * pr).sum(axis=1).mean()
+    bench_total_ret = (bw * br).sum(axis=1).mean()
 
     allocation_detail = allocation.mean().to_frame("allocation_effect")
     selection_detail = selection.mean().to_frame("selection_effect")
@@ -222,7 +214,7 @@ def factor_attribution(
             r_squared=float(model.rsquared),
             residual_volatility=residual_vol,
         )
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         logger.warning("Factor attribution OLS failed: %s", e)
         return FactorAttribution(
             alpha_annualized=0.0,

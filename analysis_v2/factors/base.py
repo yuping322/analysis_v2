@@ -127,7 +127,16 @@ class FactorBase(ABC):
         """
         _skip_precheck = kwargs.pop("_skip_precheck", False)
         # 兼容旧调用方式（start_date 仍在 kwargs 中）
-        start_date = start_date or kwargs.pop("start_date", None)
+        kw_start = kwargs.pop("start_date", None)
+        if kw_start is not None:
+            if start_date is not None and start_date != kw_start:
+                logger.warning(
+                    "compute_batch received start_date both as positional arg (%s) "
+                    "and in **kwargs (%s). Using positional value.",
+                    start_date, kw_start,
+                )
+            else:
+                start_date = kw_start
         if start_date and "count" not in kwargs:
             start = pd.Timestamp(start_date)
             end = pd.Timestamp(end_date) if end_date else pd.Timestamp.now()
@@ -218,7 +227,12 @@ class FactorBase(ABC):
                         (i + 1) / len(symbols) * 100,
                     )
         else:
-            workers = max(1, (os.cpu_count() or 8) // 4)
+            _DFLT_WORKERS = int(
+                os.getenv(
+                    "ANALYSIS_FACTOR_WORKERS", str(max(1, (os.cpu_count() or 8) // 2))
+                )
+            )
+            workers = _DFLT_WORKERS
             _done_count = 0
             _done_lock = threading.Lock()
             logger.debug(
@@ -715,7 +729,7 @@ class FactorRegistry:
             return  # 自我引用（别名键与因子名完全相同），避免冗余
         existing = cls.__aliases.get(alias_lower)
         if existing is not None and existing != canonical:
-            logger.debug(
+            logger.warning(
                 "Alias conflict: '%s' was mapped to '%s', now overwritten by '%s'",
                 alias_lower,
                 existing,
@@ -1419,7 +1433,7 @@ class FactorRegistry:
                 if factor_workers is not None and factor_workers > 0:
                     nw = min(n, factor_workers)
                 else:
-                    nw = min(n, 2, os.cpu_count() or 8)
+                    nw = min(n, max(2, (os.cpu_count() or 8) // 4))
                 ex = ThreadPoolExecutor(max_workers=nw)
                 try:
                     for i, name in enumerate(names, 1):

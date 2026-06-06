@@ -436,6 +436,8 @@ def obv(close: pd.Series, volume: pd.Series) -> pd.Series:
     """
     if close.isna().all() or volume.isna().all():
         return pd.Series(np.nan, index=close.index)
+    if (volume < 0).any():
+        raise ValueError("obv: volume contains negative values")
     direction = np.sign(close.diff())
     direction.iloc[0] = 0 if pd.notna(close.iloc[0]) else np.nan
     return (volume * direction).cumsum()
@@ -521,7 +523,7 @@ def cross_up(series1: pd.Series, series2: pd.Series) -> pd.Series:
     Returns:
         布尔序列，True表示上穿
     """
-    return (series1 > series2) & (series1.shift(1) <= series2.shift(1))
+    return ((series1 > series2) & (series1.shift(1) <= series2.shift(1))).fillna(False)
 
 
 def cross_down(series1: pd.Series, series2: pd.Series) -> pd.Series:
@@ -535,7 +537,7 @@ def cross_down(series1: pd.Series, series2: pd.Series) -> pd.Series:
     Returns:
         布尔序列，True表示下穿
     """
-    return (series1 < series2) & (series1.shift(1) >= series2.shift(1))
+    return ((series1 < series2) & (series1.shift(1) >= series2.shift(1))).fillna(False)
 
 
 def highest(series: pd.Series, window: int) -> pd.Series:
@@ -549,6 +551,8 @@ def highest(series: pd.Series, window: int) -> pd.Series:
     Returns:
         滚动最高值
     """
+    if window < 1:
+        raise ValueError(f"highest: window must be >= 1, got {window}")
     return series.rolling(window=window).max()
 
 
@@ -563,6 +567,8 @@ def lowest(series: pd.Series, window: int) -> pd.Series:
     Returns:
         滚动最低值
     """
+    if window < 1:
+        raise ValueError(f"lowest: window must be >= 1, got {window}")
     return series.rolling(window=window).min()
 
 
@@ -732,6 +738,8 @@ def parkinson_volatility(
     Returns:
         Parkinson波动率序列
     """
+    if (high < low).any():
+        raise ValueError("parkinson_volatility: high < low detected, invalid OHLC data")
     hl_ratio = high / low.replace(0, np.nan)
     hl_ratio = hl_ratio.clip(lower=1e-10)
     log_hl = np.log(hl_ratio) ** 2
@@ -763,6 +771,8 @@ def garman_klass_volatility(
     Returns:
         Garman-Klass波动率序列
     """
+    if (high < low).any():
+        raise ValueError("garman_klass_volatility: high < low detected, invalid OHLC data")
     hl_ratio = high / low.replace(0, np.nan)
     hl_ratio = hl_ratio.clip(lower=1e-10)
     co_ratio = close / open_.replace(0, np.nan)
@@ -800,6 +810,8 @@ def rogers_satchell_volatility(
     Returns:
         Rogers-Satchell波动率序列
     """
+    if (high < low).any():
+        raise ValueError("rogers_satchell_volatility: high < low detected, invalid OHLC data")
     safe = 1e-12
     h_div_c = (high / close.replace(0, np.nan)).clip(lower=safe)
     h_div_o = (high / open_.replace(0, np.nan)).clip(lower=safe)
@@ -881,6 +893,7 @@ def cmf(
     hl = high - low
     hl_safe = hl.replace(0, np.nan)
     mfm = ((close - low) - (high - close)) / hl_safe
+    mfm = mfm.clip(-1.0, 1.0)
     mfv = mfm * volume
     vol_sum = volume.rolling(window=window).sum()
     vol_sum_safe = vol_sum.replace(0, np.nan)
@@ -901,6 +914,8 @@ def sortino_ratio(
     Returns:
         Sortino比率序列
     """
+    if window < 2:
+        raise ValueError(f"sortino_ratio: window must be >= 2, got {window}")
     returns = close.pct_change()
     mean_ret = returns.rolling(window=window, min_periods=window).mean()
     downside = returns.clip(upper=0)
@@ -977,6 +992,8 @@ def kama(close: pd.Series, window: int = 20) -> pd.Series:
 
 def parkinson_vol(high: pd.Series, low: pd.Series, window: int = 20) -> pd.Series:
     """Parkinson波动率估计"""
+    if (high < low).any():
+        raise ValueError("parkinson_vol: high < low detected, invalid OHLC data")
     log_hl = np.log(high / low.replace(0, np.nan))
     return (
         np.sqrt(1 / (4 * np.log(2)))
@@ -993,6 +1010,8 @@ def garman_klass_vol(
     window: int = 20,
 ) -> pd.Series:
     """Garman-Klass波动率估计"""
+    if (high < low).any():
+        raise ValueError("garman_klass_vol: high < low detected, invalid OHLC data")
     log_hl = np.log(high / low.replace(0, np.nan))
     log_ho = np.log(high / open_.replace(0, np.nan))
     log_lo = np.log(low / open_.replace(0, np.nan))
@@ -1072,7 +1091,13 @@ def ma_multi_align(
 
 def force_index(close: pd.Series, volume: pd.Series) -> pd.Series:
     """力量指数: (close - close_prev) * volume"""
-    return (close - close.shift(1)) * volume
+    if (volume < 0).any():
+        raise ValueError("force_index: volume contains negative values")
+    if close.isna().all() or volume.isna().all():
+        return pd.Series(np.nan, index=close.index)
+    diff = close - close.shift(1)
+    diff = diff.replace([np.inf, -np.inf], np.nan)
+    return (diff * volume).fillna(0)
 
 
 def cmf_20(
@@ -1092,7 +1117,10 @@ def percentile_rank(close: pd.Series, window: int = 20) -> pd.Series:
     def _pr(x):
         if len(x) < 2:
             return np.nan
-        return ((x[:-1] <= x[-1]).sum() / (len(x) - 1)) * 100
+        x_clean = x[~np.isnan(x)]
+        if len(x_clean) < 2:
+            return np.nan
+        return (x_clean[:-1] <= x_clean[-1]).sum() / (len(x_clean) - 1) * 100
 
     return close.rolling(window, min_periods=1).apply(_pr, raw=True)
 
@@ -1111,6 +1139,8 @@ def distance_to_low(close: pd.Series, window: int = 20) -> pd.Series:
 
 def breakout_strength(close: pd.Series, window: int = 20) -> pd.Series:
     """突破强度: close / highest(close[1:window-1])"""
+    if window < 2:
+        raise ValueError(f"breakout_strength: window must be >= 2, got {window}")
     rolling_high = close.shift(1).rolling(window - 1, min_periods=1).max()
     return close / rolling_high.replace(0, np.nan)
 

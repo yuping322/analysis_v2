@@ -19,10 +19,9 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from .expression.evaluator import _validate_ast
-
 from ..core.config import DEFAULT_COUNT
 from .base import ExpressionFactor, FactorRegistry
+from .expression.evaluator import _validate_ast
 
 logger = logging.getLogger(__name__)
 
@@ -430,7 +429,9 @@ class CompoundExpressionFactor(ExpressionFactor):
             result = result.iloc[:, 0]
         elif isinstance(result, (int, float, np.number)):
             result = pd.Series([float(result)] * len(df), index=df.index)
-        elif not isinstance(result, (pd.Series, np.ndarray)):
+        elif isinstance(result, np.ndarray):
+            result = pd.Series(result, index=df.index)
+        elif not isinstance(result, pd.Series):
             result = pd.Series(result)
 
         result = result.replace([np.inf, -np.inf], np.nan)

@@ -139,7 +139,7 @@ def transform_value_residual(
                     total_liab_arr[i] = float(tl.iloc[-1])
                 if np_ is not None and len(np_) > 0:
                     net_profit_arr[i] = float(np_.iloc[-1])
-            except Exception:  # noqa: BLE001, S112, PERF203
+            except Exception:  # noqa: S112, PERF203
                 continue
 
     # 过滤无效值
@@ -259,7 +259,7 @@ def _run_ff_regression(
                 ivr = 1 - float(model.rsquared)
                 if not np.isnan(ivr):
                     results[sym] = ivr
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.debug("FF regression failed for %s", sym)
             continue
     return results

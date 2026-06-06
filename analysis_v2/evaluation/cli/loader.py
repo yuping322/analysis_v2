@@ -16,8 +16,11 @@ if TYPE_CHECKING:
 
 import pandas as pd
 
+from analysis_v2.evaluation._constants import (  # noqa: F401
+    CSV_NON_FACTOR_COLUMNS,
+    META_COLUMNS,
+)
 from analysis_v2.evaluation.panel_utils import align_panels as _data_align
-from analysis_v2.evaluation._constants import META_COLUMNS, CSV_NON_FACTOR_COLUMNS  # noqa: F401
 
 logger = logging.getLogger(__name__)
 

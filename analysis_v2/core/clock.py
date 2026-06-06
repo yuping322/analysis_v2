@@ -13,7 +13,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 _TZ_CN = ZoneInfo("Asia/Shanghai")
@@ -34,4 +34,4 @@ def now_cn_iso() -> str:
     return datetime.now(_TZ_CN).isoformat()
 
 
-__all__ = ["now_cn", "today_cn", "now_cn_iso"]
+__all__ = ["now_cn", "now_cn_iso", "today_cn"]

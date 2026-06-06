@@ -83,13 +83,13 @@ class FactorCacheManager:
 
     # ── 存在性检查 ────────────────────────────────────────────────
 
-    def exists(self, date: str, category: str) -> bool:
+    def exists(self, date: str, category: str = "factors") -> bool:
         return self.store.exists(date, category)
 
     def is_complete(self, date: str, categories: list[str]) -> bool:
         return self.store.is_complete(date, categories)
 
-    def is_ready(self, date: str, category: str) -> bool:
+    def is_ready(self, date: str, category: str = "factors") -> bool:
         """检查是否可读取（文件存在且元数据完整）"""
         if not self.exists(date, category):
             return False
@@ -124,40 +124,7 @@ class FactorCacheManager:
 
     def invalidate(self, date: str, category: str | None = None) -> int:
         """删除指定日期/类别的缓存"""
-        date_dir = self.store.get_date_dir(date)
-        if not date_dir.exists():
-            return 0
-
-        deleted = 0
-        if category:
-            for f in date_dir.glob(f"{category}.parquet"):
-                f.unlink()
-                deleted += 1
-            for f in date_dir.glob(f"_tmp_*_{category}*"):
-                f.unlink()
-                deleted += 1
-            for f in date_dir.glob(f"_done_*_{category}"):
-                f.unlink()
-                deleted += 1
-        else:
-            for f in date_dir.glob("*.parquet"):
-                f.unlink()
-                deleted += 1
-            for f in date_dir.glob("_tmp_*"):
-                f.unlink()
-                deleted += 1
-            for f in date_dir.glob("_done_*"):
-                f.unlink()
-                deleted += 1
-            meta = date_dir / "_meta.json"
-            if meta.exists():
-                meta.unlink()
-                deleted += 1
-
-        logger.info(
-            "Invalidated %d files for date=%s category=%s", deleted, date, category
-        )
-        return deleted
+        return self.store.invalidate(date, category)
 
     # ── Delegated store methods ──────────────────────────────────────
 

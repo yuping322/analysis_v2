@@ -217,7 +217,8 @@ class RawBetaFactor(FactorBase):
         market_ret = market_ret.loc[common_idx]
 
         rolling_cov = stock_ret.rolling(252, min_periods=20).cov(market_ret)
-        rolling_var = market_ret.rolling(252, min_periods=20).var().replace(0, np.nan)
+        var = market_ret.rolling(252, min_periods=20).var()
+        rolling_var = np.where(var != 0, var, np.nan)
         raw_beta = safe_divide(rolling_cov, rolling_var)
 
         if count and count > 0:

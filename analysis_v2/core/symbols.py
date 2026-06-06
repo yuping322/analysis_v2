@@ -211,7 +211,7 @@ def _filter_by_market_cap(
         )
         rows = con.execute(sql, [*symbols, max_cap, top_n]).fetchall()
         return [r[0] for r in rows]
-    except Exception:  # noqa: BLE001
+    except Exception:
         logger.warning("Failed to query market-cap data for %s", date)
         return symbols
     finally:

@@ -60,6 +60,8 @@ class FDRController:
             FDR校正结果
         """
         pvals = np.array(pvalues)
+        if len(pvals) > 0 and ((pvals < 0).any() or (pvals > 1).any()):
+            raise ValueError("FDRController: p-values must be in [0, 1]")
         if len(pvals) < self.config["min_tests"]:
             logger.warning("检验次数过少，可能导致不准确的校正")
             return FDRResult(
@@ -256,7 +258,7 @@ class FDRController:
 
         # p-hacking特征：过多边界显著结果 (p≈0.05)
         boundary_sig = np.sum((np.array(pvalues) >= 0.04) & (np.array(pvalues) <= 0.06))
-        boundary_ratio = boundary_sig / len(pvalues)
+        boundary_ratio = boundary_sig / total_tests
 
         # 相对于总检验次数的异常显著结果
         expected_boundary = 0.02  # 期望边界比例

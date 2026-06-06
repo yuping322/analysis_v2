@@ -275,6 +275,7 @@ class OverfittingDetector:
         if len(common_cols_all) == 0:
             return {"mean_oos_ratio": 0, "std_oos_ratio": 0, "walk_forward_tests": 0}
 
+        skipped_count = 0
         for i in range(window_size, n_periods, window_size // 2):
             train_end = i
             test_end = min(i + window_size // 2, n_periods)
@@ -298,11 +299,14 @@ class OverfittingDetector:
 
             if train_ic != 0:
                 oos_performances.append(test_ic / train_ic)
+            else:
+                skipped_count += 1
 
         return {
             "mean_oos_ratio": np.mean(oos_performances) if oos_performances else 0,
             "std_oos_ratio": np.std(oos_performances) if oos_performances else 0,
             "walk_forward_tests": len(oos_performances),
+            "n_skipped": skipped_count,
         }
 
     def _bootstrap_test(
@@ -320,6 +324,7 @@ class OverfittingDetector:
             }
 
         bootstrap_ratios = []
+        skipped_bootstrap = 0
         rng = np.random.RandomState(self.config.get("random_state"))
 
         for _ in range(n_samples):
@@ -327,6 +332,7 @@ class OverfittingDetector:
             oos_indices = np.setdiff1d(np.arange(n_periods), sample_indices)
 
             if len(oos_indices) < 5:
+                skipped_bootstrap += 1
                 continue
 
             is_panel = factor_panel.iloc[sample_indices]
@@ -345,6 +351,8 @@ class OverfittingDetector:
 
             if is_ic != 0:
                 bootstrap_ratios.append(oos_ic / is_ic)
+            else:
+                skipped_bootstrap += 1
 
         return {
             "bootstrap_mean_ratio": np.mean(bootstrap_ratios)
@@ -352,6 +360,7 @@ class OverfittingDetector:
             else 0,
             "bootstrap_std_ratio": np.std(bootstrap_ratios) if bootstrap_ratios else 0,
             "bootstrap_samples": len(bootstrap_ratios),
+            "n_skipped": skipped_bootstrap,
         }
 
     def _assess_overfitting(

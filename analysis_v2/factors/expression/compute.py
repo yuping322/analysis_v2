@@ -37,6 +37,8 @@ def compute_formula(expression: str, ohlcv: pd.DataFrame) -> pd.Series:
 
     if isinstance(ohlcv.index, pd.MultiIndex):
         symbols = ohlcv.index.get_level_values(1).unique()
+        if len(symbols) == 0:
+            return pd.Series(dtype=float)
         if len(symbols) == 1:
             return evaluate_expression(python_expr, ohlcv.droplevel(1))
         results = []
@@ -45,7 +47,7 @@ def compute_formula(expression: str, ohlcv: pd.DataFrame) -> pd.Series:
             try:
                 r = evaluate_expression(python_expr, df_sym)
                 r.index = pd.MultiIndex.from_product(
-                    [[sym], r.index], names=["symbol", "date"]
+                    [r.index, [sym]], names=["date", "symbol"]
                 )
                 results.append(r)
             except Exception:
@@ -56,7 +58,7 @@ def compute_formula(expression: str, ohlcv: pd.DataFrame) -> pd.Series:
                 )
                 empty = pd.Series(
                     index=pd.MultiIndex.from_product(
-                        [[sym], df_sym.index], names=["symbol", "date"]
+                        [df_sym.index, [sym]], names=["date", "symbol"]
                     ),
                     dtype=float,
                 )

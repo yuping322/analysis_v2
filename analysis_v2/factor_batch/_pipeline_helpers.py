@@ -8,24 +8,31 @@ import os
 import platform
 import resource
 import threading
+from collections import OrderedDict
 from datetime import datetime
 
-from ..data._error import API_EXCEPTIONS
 from ..core.config import TEMP_AUDIT_DIR
+from ..data._error import API_EXCEPTIONS
 from .duckdb_parquet import get_shared_connection, query_distinct_symbols
 from .types import BatchConfig
 
 logger = logging.getLogger(__name__)
 
 # 每文件写入锁（不同文件并发，同一文件串行）
-_write_locks: dict[str, threading.Lock] = {}
+# 使用 OrderedDict + LRU 上限防止无限增长
+_MAX_WRITE_LOCKS = 2000
+_write_locks: dict[str, threading.Lock] = OrderedDict()
 _write_locks_ctl = threading.Lock()
 
 
 def get_write_lock(file_path: str) -> threading.Lock:
     with _write_locks_ctl:
         if file_path not in _write_locks:
+            if len(_write_locks) >= _MAX_WRITE_LOCKS:
+                _write_locks.popitem(last=False)
             _write_locks[file_path] = threading.Lock()
+        else:
+            _write_locks.move_to_end(file_path)
         return _write_locks[file_path]
 
 
@@ -172,6 +179,7 @@ def get_existing_cols(
     date: str, output_dir: str, exclude_nan: bool = True
 ) -> tuple[set, set, bool]:
     import glob as _glob
+
     import pyarrow.parquet as pq
 
     date_dir = os.path.join(output_dir, date[:4], date)

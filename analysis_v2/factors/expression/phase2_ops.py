@@ -23,16 +23,16 @@ def _roll_window(window: int) -> int:
 
 def ts_skewness(series: pd.Series, window: int) -> pd.Series:
     window = _roll_window(window)
-    return _ensure_series(series).rolling(
-        window, min_periods=max(2, window // 2)
-    ).skew()
+    return (
+        _ensure_series(series).rolling(window, min_periods=max(2, window // 2)).skew()
+    )
 
 
 def ts_kurtosis(series: pd.Series, window: int) -> pd.Series:
     window = _roll_window(window)
-    return _ensure_series(series).rolling(
-        window, min_periods=max(4, window // 2)
-    ).kurt()
+    return (
+        _ensure_series(series).rolling(window, min_periods=max(4, window // 2)).kurt()
+    )
 
 
 def ts_ir(series: pd.Series, window: int) -> pd.Series:
@@ -54,14 +54,17 @@ def ts_backfill(series: pd.Series, window: int) -> pd.Series:
     return series.rolling(window, min_periods=1).apply(_bf, raw=True)
 
 
-def _fit_ols_1d(
-    y: np.ndarray, x: np.ndarray, rettype: int
-) -> float:
+def _fit_ols_1d(y: np.ndarray, x: np.ndarray, rettype: int) -> float:
     mask = np.isfinite(y) & np.isfinite(x)
     if mask.sum() < 2:
         return np.nan
     xv, yv = x[mask], y[mask]
-    slope, intercept = np.polyfit(xv, yv, 1)
+    if np.std(xv) < 1e-12 or np.std(yv) < 1e-12:
+        return np.nan
+    try:
+        slope, intercept = np.polyfit(xv, yv, 1)
+    except np.linalg.LinAlgError:
+        return np.nan
     y_hat = slope * xv + intercept
     resid = yv - y_hat
     if rettype == 0:
@@ -92,14 +95,16 @@ def ts_regression(
     x = _ensure_series(x)
     if lag:
         x = x.shift(lag)
-    out = np.full(len(y), np.nan)
-    for i in range(len(y)):
+    y_vals = y.to_numpy(dtype=float)
+    x_vals = x.to_numpy(dtype=float)
+    out = np.full(len(y_vals), np.nan)
+    for i in range(len(y_vals)):
         start = max(0, i - window + 1)
-        out[i] = _fit_ols_1d(
-            y.iloc[start : i + 1].to_numpy(dtype=float),
-            x.iloc[start : i + 1].to_numpy(dtype=float),
-            rettype,
-        )
+        yi = y_vals[start : i + 1]
+        xi = x_vals[start : i + 1]
+        if len(yi) < 2 or np.all(np.isnan(xi)):
+            continue
+        out[i] = _fit_ols_1d(yi, xi, rettype)
     return pd.Series(out, index=y.index)
 
 
@@ -136,9 +141,7 @@ def bucket(series: pd.Series, n_buckets: int = 5) -> pd.Series:
     series = _ensure_series(series)
     n_buckets = int(_to_scalar(n_buckets))
     ranked = series.rank(method="first")
-    return (ranked * n_buckets / (len(series) + 1)).astype(int).clip(
-        0, n_buckets - 1
-    )
+    return (ranked * n_buckets / (len(series) + 1)).astype(int).clip(0, n_buckets - 1)
 
 
 def days_from_last_change(series: pd.Series) -> pd.Series:
@@ -252,9 +255,7 @@ def group_zscore_cs(series: pd.Series, group: Any = None) -> pd.Series:
     if group is None:
         return zscore(series)
     group = _ensure_series(group)
-    return series.groupby(group).transform(
-        lambda s: (s - s.mean()) / (s.std() + 1e-10)
-    )
+    return series.groupby(group).transform(lambda s: (s - s.mean()) / (s.std() + 1e-10))
 
 
 PHASE2_FUNCS: dict[str, Any] = {

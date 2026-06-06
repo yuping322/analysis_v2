@@ -335,6 +335,7 @@ class EvaluationResult:
     rolling_monitor: RollingMonitorResult | None = None
     adversarial: AdversarialResult | None = None
     anti_overfit_stats: AntiOverfitStatsResult | None = None
+    error: str | None = None
 
     def summary(self) -> pd.DataFrame:
         """一行摘要"""
@@ -369,6 +370,8 @@ class EvaluationResult:
         if self.anti_overfit_stats:
             data["ao_score"] = self.anti_overfit_stats.score
             data["ao_recommendation"] = self.anti_overfit_stats.recommendation
+        if self.error:
+            data["error"] = self.error
         return pd.DataFrame([data])
 
     def to_dict(self) -> dict[str, Any]:

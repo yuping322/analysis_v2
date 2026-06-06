@@ -6,6 +6,8 @@
 from __future__ import annotations
 
 from .data import has_data, init_data_source
+from .expr_evaluator import ExprEvaluator
+from .panel_store import PanelStore
 from .pipeline import run
 from .raw_formatter import batch_format_raw_data, format_raw_data
 from .store import get_factor_store

@@ -17,6 +17,7 @@ from ..core.config import WARMUP_MARGIN
 from ..core.utils import safe_divide
 from ..core.utils import trim_result as _trim_result
 from ..indicators import atr, boll, boll_width, ema, kdj, ma, macd, momentum, roc, rsi
+from ._vectorize import get_or_create_ctx, vec_to_wide
 from .base import FactorBase, FactorRegistry
 from ._vectorize import get_or_create_ctx, vec_to_wide
 

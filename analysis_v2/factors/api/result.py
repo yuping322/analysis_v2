@@ -95,7 +95,7 @@ class FactorResult:
             if df is not None and not df.empty:
                 df = df.copy()
                 df.columns = pd.MultiIndex.from_product(
-                    [[factor], df.columns], names=["factor", "security"]
+                    [[factor], df.columns], names=["factor", "symbol"]
                 )
                 frames.append(df)
 
@@ -127,15 +127,15 @@ class FactorResult:
             stacked = df.stack()
             stacked.name = "value"
             long = stacked.reset_index()
-            long.columns = ["date", "security", "value"]
+            long.columns = ["date", "symbol", "value"]
             long["factor"] = factor
             frames.append(long)
 
         if not frames:
-            return pd.DataFrame(columns=["date", "security", "factor", "value"])
+            return pd.DataFrame(columns=["date", "symbol", "factor", "value"])
 
         result = pd.concat(frames, ignore_index=True)
-        result = result[["date", "security", "factor", "value"]]
+        result = result[["date", "symbol", "factor", "value"]]
         if not result.empty:
             result["date"] = pd.to_datetime(result["date"])
         return result
@@ -157,7 +157,7 @@ class FactorResult:
                     records.append(
                         {
                             "date": date,
-                            "security": security,
+                            "symbol": security,
                             factor: df.loc[date, security],
                         }
                     )
@@ -168,7 +168,7 @@ class FactorResult:
         result = pd.DataFrame(records)
         if not result.empty:
             result["date"] = pd.to_datetime(result["date"])
-            result = result.set_index(["date", "security"])
+            result = result.set_index(["date", "symbol"])
         return result
 
     def summary(self) -> pd.DataFrame:

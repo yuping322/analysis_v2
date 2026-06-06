@@ -31,11 +31,11 @@ def _get_market_returns(data_source, market_index_symbol, end_date, count=500):
     return None
 
 
-@FactorRegistry.register("beta_raw", aliases=["BETA_RAW"])
-class RawBetaFactor(FactorBase):
+@FactorRegistry.register("beta_raw_extra", aliases=["BETA_RAW_EXTRA"])
+class RawBetaExtraFactor(FactorBase):
     """原始贝塔 — 简单OLS回归, 不做EWM衰减, window=252"""
 
-    name = "beta_raw"
+    name = "beta_raw_extra"
     category = "risk_factors"
     description = "原始贝塔: 252日简单OLS回归β (不EWM衰减, 对标商业源beta_raw)"
     market_index_symbol = "000300.SH"

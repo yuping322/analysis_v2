@@ -9,6 +9,7 @@ from collections.abc import Callable
 import numpy as np
 import pandas as pd
 
+from analysis_v2.data._error import API_EXCEPTIONS
 from analysis_v2.indicators.indicators import (
     atr_norm as _ind_atr_norm,
 )
@@ -88,7 +89,7 @@ from ._group_rolling import (
 from ._group_rolling import (
     shift as _rshift,
 )
-from analysis_v2.data._error import API_EXCEPTIONS, _MUST_RERAISE
+
 
 logger = logging.getLogger(__name__)
 
@@ -1150,10 +1151,7 @@ def compute_volume_price_factors(
 def _turnover_rate(daily: pd.DataFrame, gl: np.ndarray) -> np.ndarray | None:
     if "turnover_rate" in daily.columns:
         return daily["turnover_rate"].values
-    if "amount" in daily.columns and "volume" in daily.columns:
-        # BUG: volume/amount = 1/avg_price, not turnover rate
-        # Correct: volume / outstanding_shares
-        return daily["volume"].values / daily["amount"].values
+
     return None
 
 

@@ -302,6 +302,7 @@ def _cmd_fetch(args: argparse.Namespace) -> int:
 
     if getattr(args, "background", False):
         from analysis_v2.core.field_mapping import normalize_symbol
+
         from .pipeline import submit_callable
 
         _sym = (
@@ -391,7 +392,9 @@ def _cmd_test_common(args: argparse.Namespace) -> int:
 def _run_quality_impl(**kwargs) -> int:
     """Run quality report from kwargs (for --background support)."""
     try:
-        from analysis_v2.evaluation.data_quality.scoring_core import generate_quality_report
+        from analysis_v2.evaluation.data_quality.scoring_core import (
+            generate_quality_report,
+        )
 
         report = generate_quality_report(
             samples=kwargs.get("samples", 10),
@@ -682,7 +685,10 @@ def _cmd_inventory(args: argparse.Namespace) -> int:
 
 def _run_availability_impl(**kwargs) -> int:
     """Run availability check from kwargs."""
-    from analysis_v2.evaluation.data_quality.source_check import check_availability, to_table
+    from analysis_v2.evaluation.data_quality.source_check import (
+        check_availability,
+        to_table,
+    )
 
     result = check_availability()
     print(to_table(result))
@@ -691,7 +697,10 @@ def _run_availability_impl(**kwargs) -> int:
 
 def _cmd_availability(args: argparse.Namespace) -> int:
     """Check all data source availability."""
-    from analysis_v2.evaluation.data_quality.source_check import check_availability, to_table
+    from analysis_v2.evaluation.data_quality.source_check import (
+        check_availability,
+        to_table,
+    )
 
     result = check_availability()
     if getattr(args, "json", False):

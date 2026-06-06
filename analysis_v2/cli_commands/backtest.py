@@ -11,7 +11,6 @@ import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 from analysis_v2.core.cli_utils import _print_table
@@ -465,11 +464,11 @@ def _run_backtest_single_impl(
             print("\n".join(lines))
         if not json_output:
             print(f"\n[{run_id}] 结果已保存到 {out_dir}/")
-            print(f"  summary.json      核心指标")
-            print(f"  result.json       完整结果")
-            print(f"  report.md         详细报告（含图）")
-            print(f"  data/             时序数据 (equity/returns/trades)")
-            print(f"  analysis/         分析结果 (sizing/summary)")
+            print("  summary.json      核心指标")
+            print("  result.json       完整结果")
+            print("  report.md         详细报告（含图）")
+            print("  data/             时序数据 (equity/returns/trades)")
+            print("  analysis/         分析结果 (sizing/summary)")
             print(f"  charts/           图表 ({len(chart_paths)}张)")
         return 0
     except Exception as e:
@@ -685,7 +684,6 @@ def _run_backtest_batch_impl(
         chart_paths = generate_comparison_charts(results, out_dir)
 
         # ── Markdown 汇总报告 ──
-        from analysis_v2.visualization.markdown_report import MarkdownReportGenerator
 
         report_lines = [f"# Batch Backtest Report\n\n**Batch ID:** {run_id}\n"]
         for name, r in results.items():
@@ -715,8 +713,8 @@ def _run_backtest_batch_impl(
         else:
             print(f"\nBatch results saved to {out_dir}/")
             print(f"  Factors: {', '.join(results.keys())}")
-            print(f"  summary.json     汇总指标")
-            print(f"  report.md        汇总报告（含图）")
+            print("  summary.json     汇总指标")
+            print("  report.md        汇总报告（含图）")
             print(f"  charts/          对比图 ({len(chart_paths)}张)")
             for name, r in results.items():
                 print(

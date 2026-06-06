@@ -152,6 +152,7 @@ class StorageDataSource(AbstractDataSource):
         base_dir = base_dir or str(CACHE_DIR / "market_data")
         if table_registry is None:
             from analysis_v2.core.schemas import TABLES as _T
+
             table_registry = _T
         self._manager = StoreManager(base_dir, table_registry=table_registry)
         self._hot_update = False
@@ -216,8 +217,15 @@ class StorageDataSource(AbstractDataSource):
             end = end_date or "2099-12-31"
 
             required_cols = [
-                "symbol", "date", "open", "high", "low",
-                "close", "volume", "amount", "adjust",
+                "symbol",
+                "date",
+                "open",
+                "high",
+                "low",
+                "close",
+                "volume",
+                "amount",
+                "adjust",
                 "turnover_rate",
             ]
             where = {"symbol": all_variants, "date": (start, end)}
@@ -362,7 +370,7 @@ class StorageDataSource(AbstractDataSource):
     ) -> pd.DataFrame:
         import glob as _glob
 
-        base = os.path.join(CACHE_DIR, "market_data", "daily", "stock_minute")
+        base = os.path.join(self._manager.base_dir, "daily", "stock_minute")
         date_dir = os.path.join(base, f"date={date}")
         if not os.path.isdir(date_dir):
             return pd.DataFrame()
@@ -398,8 +406,7 @@ class StorageDataSource(AbstractDataSource):
         if not segs:
             return pd.DataFrame()
         result = pd.concat(segs, ignore_index=True)
-        rows = (result["symbol"] != "").sum() if "symbol" in result.columns else len(result)
-        return result[:rows] if isinstance(rows, int) and rows > 0 else result
+        return result
 
     def get_call_auction(self, symbol: str, date: str) -> pd.DataFrame:
         msg = "Call auction data not stored in market_data"
@@ -490,9 +497,9 @@ class StorageDataSource(AbstractDataSource):
             sym_df = sym_df.sort_values("report_date").drop_duplicates(
                 subset="report_date", keep="last"
             )
-            result[sym] = sym_df.set_index(
-                pd.to_datetime(sym_df["report_date"])
-            ).drop(columns=["symbol", "report_date"], errors="ignore")
+            result[sym] = sym_df.set_index(pd.to_datetime(sym_df["report_date"])).drop(
+                columns=["symbol", "report_date"], errors="ignore"
+            )
         return result
 
     def get_index_daily(
@@ -501,7 +508,6 @@ class StorageDataSource(AbstractDataSource):
         start_date: str | None = None,
         end_date: str | None = None,
         count: int | None = None,
-        **kwargs,
     ) -> pd.DataFrame:
         import datetime as dt
 
@@ -604,7 +610,9 @@ class StorageDataSource(AbstractDataSource):
         if latest_date and latest_date != date:
             logger.warning(
                 "No index_components for %s on %s, falling back to %s",
-                index_symbol, date or "(empty)", latest_date,
+                index_symbol,
+                date or "(empty)",
+                latest_date,
             )
             return _read_for_date(latest_date)
 
@@ -785,7 +793,7 @@ class StorageDataSource(AbstractDataSource):
     def get_dragon_tiger_list(self, date: str) -> pd.DataFrame:
         return self._manager.read("dragon_tiger", where={"date": date})
 
-    def get_limit_up_pool(self, date: str) -> pd.DataFrame:
+    def get_limit_up_pool(self, date: str, pool_type: str = "today") -> pd.DataFrame:
         return self._manager.read(
             "limit_data", where={"date": date, "limit_type": "up"}
         )
@@ -928,7 +936,7 @@ class StorageDataSource(AbstractDataSource):
         prefix = "date="
         for d in all_dirs:
             dn = os.path.basename(d)
-            dt_str = dn[len(prefix):]
+            dt_str = dn[len(prefix) :]
             if len(dt_str) == 10 and start <= dt_str <= end:
                 date_parts.append(dt_str)
 
@@ -1153,13 +1161,13 @@ class StorageDataSource(AbstractDataSource):
     def get_below_net_asset_stat(self) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_dividend_plan(self, symbol=None, year=None) -> pd.DataFrame:
+    def get_dividend_plan(self, symbol: str | None = None, year: str | None = None) -> pd.DataFrame:
         return pd.DataFrame()
 
     def get_esg_rating(self, source: str = "sina") -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_management_holdings(self, symbol) -> pd.DataFrame:
+    def get_management_holdings(self, symbol: str) -> pd.DataFrame:
         return pd.DataFrame()
 
     def get_market_anomalies(self) -> pd.DataFrame:
@@ -1168,19 +1176,19 @@ class StorageDataSource(AbstractDataSource):
     def get_new_high_low_stat(self) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_peer_comparison(self, symbol, comparison_type="growth") -> pd.DataFrame:
+    def get_peer_comparison(self, symbol: str, comparison_type: str = "growth") -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_share_structure(self, symbol) -> pd.DataFrame:
+    def get_share_structure(self, symbol: str) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_stock_comment(self, symbol) -> pd.DataFrame:
+    def get_stock_comment(self, symbol: str | None = None) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_stock_hot_rank(self) -> pd.DataFrame:
+    def get_stock_hot_rank(self, date: str | None = None) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_technical_ranking(self, symbol) -> pd.DataFrame:
+    def get_technical_ranking(self, ranking_type: str = "cxg") -> pd.DataFrame:
         return pd.DataFrame()
 
 

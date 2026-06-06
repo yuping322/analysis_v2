@@ -851,7 +851,7 @@ class TickFlowDataSource(AbstractDataSource):
                 "open": "open",
                 "high": "high",
                 "low": "low",
-                "prev_close": "prev_close",
+                "prev_close": "pre_close",
                 "volume": "volume",
                 "amount": "amount",
             }
@@ -1075,7 +1075,7 @@ class TickFlowDataSource(AbstractDataSource):
         logger.warning("TickFlow does not support dragon tiger summary")
         return pd.DataFrame()
 
-    def get_limit_up_pool(self, date: str) -> pd.DataFrame:
+    def get_limit_up_pool(self, date: str, pool_type: str = "today") -> pd.DataFrame:
         logger.warning("TickFlow does not support limit up pool")
         return pd.DataFrame()
 

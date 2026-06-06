@@ -779,7 +779,8 @@ class SessionDataSource:
         分批加载（每批 max 500 symbols）防止单一查询返回巨量 DataFrame 撑爆内存。
         """
         sym_key = str(symbol).lower()
-        cache_dict = self._raw_cache.setdefault(raw_table, {})
+        # 快速路径检查（无锁，读操作可接受竞态）
+        cache_dict = self._raw_cache.get(raw_table, {})
         cached = cache_dict.get(sym_key)
         if cached is not None:
             return _slice_by_date(cached, start_date, end_date)
@@ -800,7 +801,7 @@ class SessionDataSource:
         )
 
         _BATCH_SIZE = 500
-        # 限制定期表加载窗口：季度表保留 3 年，日频表降到 600 日历天
+
         freq = table_info["freq"]
         if freq == "QE":
             date_start = self._fin_lookback
@@ -810,7 +811,7 @@ class SessionDataSource:
                 - pd.DateOffset(days=MAX_DAILY_LOOKBACK * 2)
             ).strftime("%Y-%m-%d")
             date_start = max(self._fin_lookback, capped)
-
+        all_processed: dict[str, pd.DataFrame] = {}
         for batch_start in range(0, len(uncached), _BATCH_SIZE):
             batch = uncached[batch_start : batch_start + _BATCH_SIZE]
             df = self._engine.batch_load(
@@ -835,11 +836,15 @@ class SessionDataSource:
                         pd.to_datetime(g[table_info["date_col"]], format="mixed")
                     )
                     if _should_lazy_cache(processed):
-                        cache_dict[str(sym).lower()] = processed
+                        all_processed[str(sym).lower()] = processed
 
-        for s in uncached:
-            if s not in cache_dict:
-                cache_dict[s] = pd.DataFrame()
+        # 加锁写回缓存
+        with self._batch_lock:
+            cache_dict_w = self._raw_cache.setdefault(raw_table, {})
+            for k, v in all_processed.items():
+                cache_dict_w[k] = v
+            for s in uncached:
+                cache_dict_w.setdefault(s, pd.DataFrame())
 
         logger.info(
             "Batch-loaded %s: %d/%d symbols cached",
@@ -1544,8 +1549,9 @@ class SessionDataSource:
         )
         return cache_dict.get(symbol_key)
 
-    def get_financial(self, symbol, table=None, period="quarterly", columns=None):
+    def get_financial(self, symbol, table, period="quarterly", **kwargs):
         symbol_key = str(symbol).lower()
+        columns = kwargs.pop("columns", None)
         raw_table_map = {
             "income": "financial_income",
             "balance": "financial_balance",

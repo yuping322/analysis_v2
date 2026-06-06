@@ -29,7 +29,7 @@ _QUERY_EXECUTOR = ThreadPoolExecutor(max_workers=4, thread_name_prefix="duckdb_q
 
 
 def _shutdown_query_executor() -> None:
-    _QUERY_EXECUTOR.shutdown(wait=True)
+    _QUERY_EXECUTOR.shutdown(wait=False)
 
 
 atexit.register(_shutdown_query_executor)
@@ -268,10 +268,10 @@ class DuckDBEngine:
             return sorted(result[column].dropna().unique().tolist())
         return []
 
-    def _execute(self, sql: str) -> pd.DataFrame:
+    def _execute(self, sql: str, timeout: int = 300) -> pd.DataFrame:
         conn = self._get_connection()
         try:
-            return conn.execute(sql).fetchdf()
+            return self._execute_with_timeout(conn, sql, timeout=timeout)
         except duckdb.IOException as e:
             logger.error("DuckDB I/O error (likely corrupted parquet file): %s", e)
             raise

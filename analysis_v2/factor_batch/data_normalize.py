@@ -160,6 +160,10 @@ def normalize_output(df: pd.DataFrame) -> pd.DataFrame:
 
     # 列去重（惰性检查，多数场景无重复列）
     if result.columns.duplicated().any():
+        dupes = result.columns[result.columns.duplicated()].tolist()
+        logger.warning(
+            "Duplicate columns dropped (keeping last): %s", dupes
+        )
         result = result.loc[:, ~result.columns.duplicated(keep="last")]
 
     # 列顺序 [date, symbol] + sorted(factor_cols)

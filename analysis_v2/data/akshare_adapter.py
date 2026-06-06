@@ -9,7 +9,8 @@ from __future__ import annotations
 import logging
 import socket
 import time
-from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError, as_completed
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import TimeoutError as FutureTimeoutError
 from contextlib import contextmanager
 from datetime import datetime
 
@@ -18,6 +19,7 @@ import pandas as pd
 
 from ..core.field_mapping import VOLUME_ALIASES, get_optional_columns, require_columns
 from ..core.utils import normalize_chinese_date
+from ._error import RETRYABLE_EXCEPTIONS, call_with_timeout, log_api_error
 from .abstract_data_source import (
     AbstractDataSource,
     AdjustType,
@@ -28,7 +30,6 @@ from .abstract_data_source import (
     ReportPeriod,
 )
 from .utils import bypass_proxy
-from ._error import RETRYABLE_EXCEPTIONS, log_api_error, call_with_timeout
 
 logger = logging.getLogger(__name__)
 

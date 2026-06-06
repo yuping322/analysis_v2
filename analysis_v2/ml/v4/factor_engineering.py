@@ -31,6 +31,7 @@ V3_FACTORS_DIR = BASE_DIR / "data_cache" / "ml_data" / "factors"
 
 def _symbol_to_instrument(code: str) -> str:
     """000001.SZ → 000001.XSHE, 600000.SH → 600000.XSHG"""
+    code = code.upper()
     return code.replace(".SH", ".XSHG").replace(".SZ", ".XSHE")
 
 

@@ -535,8 +535,8 @@ class PEGFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
         from analysis_v2.factor_batch._group_rolling import group_shift_n
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(
             _ctx,

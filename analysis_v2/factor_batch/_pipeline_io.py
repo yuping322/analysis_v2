@@ -6,11 +6,10 @@ import logging
 import os
 import warnings
 
-import numpy as np
 import pandas as pd
 
+from ..core.config import FACTOR_CACHE_DIR
 from ..data._error import API_EXCEPTIONS
-from ..core.config import CACHE_DIR, FACTOR_CACHE_DIR
 from .data_normalize import normalize_output
 from .duckdb_parquet import get_shared_connection
 from .types import BatchResult
@@ -213,12 +212,13 @@ def _load_ohlcv_duckdb(
     if not parquet_files:
         raise FileNotFoundError(f"No data.parquet files under {data_dir}")
     con = get_shared_connection()
-    sym_list = ", ".join(repr(str(s).lower()) for s in symbols)
+    placeholders = ", ".join("?" for _ in symbols)
     sql = f"""
         SELECT * FROM read_parquet({os.path.join(data_dir, "**", "data.parquet")!r},
                                   union_by_name=true)
-        WHERE lower(symbol) IN ({sym_list})
-          AND date >= '{start}' AND date <= '{end}'
+        WHERE lower(symbol) IN ({placeholders})
+          AND date >= ? AND date <= ?
         ORDER BY symbol, date
     """
-    return con.execute(sql).df()
+    params = [str(s).lower() for s in symbols] + [start, end]
+    return con.execute(sql, params).df()

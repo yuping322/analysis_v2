@@ -30,7 +30,14 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 import pandas as pd
-from sklearn.linear_model import LinearRegression
+
+logger = logging.getLogger(__name__)
+
+try:
+    from sklearn.linear_model import LinearRegression
+except ImportError:
+    LinearRegression = None  # type: ignore[assignment]
+    logger.warning("sklearn not available, LinearRegression factors disabled")
 
 from analysis_v2.core.utils import calc_ttm, safe_divide
 from analysis_v2.factors.base import FactorBase, FactorRegistry
@@ -38,8 +45,6 @@ from analysis_v2.factors.base import FactorBase, FactorRegistry
 if TYPE_CHECKING:
     import statsmodels.api as sm  # noqa: F401
     from statsmodels import regression  # noqa: F401
-
-logger = logging.getLogger(__name__)
 
 # 最小股票数量要求（用于截面回归）
 _MIN_STOCKS = 10
@@ -232,8 +237,8 @@ class _Amt1m3mFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
         from analysis_v2.factor_batch._group_rolling import rolling_mean as _rm
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(
             _ctx,
@@ -284,8 +289,8 @@ class _LnVolumeMean1mFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
         from analysis_v2.factor_batch._group_rolling import rolling_mean as _rm
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(
             _ctx,
@@ -335,11 +340,13 @@ class _ReturnMax1mFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
         from analysis_v2.factor_batch._group_rolling import (
             pct_change as _rpct,
+        )
+        from analysis_v2.factor_batch._group_rolling import (
             rolling_max as _rmax,
         )
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(
             _ctx,
@@ -1239,15 +1246,15 @@ class _ValueResidualFactor(FactorBase):
         "残差 = log(总市值) - 预测值，反映剔除价值基本面后的市场定价偏差"
     )
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:  # noqa: ARG002
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         return pd.Series(dtype=float)
 
     def compute_batch(
         self,
         symbols: list[str],
         end_date: str | None = None,
-        serial: bool = False,  # noqa: ARG002, FBT001, FBT002
-        **kwargs,  # noqa: ARG002
+        serial: bool = False,  # noqa: FBT001, FBT002
+        **kwargs,
     ) -> pd.DataFrame:
         """批量计算：对 symbols 群体做截面回归"""
         if end_date is None:
@@ -1303,6 +1310,8 @@ class _ValueResidualFactor(FactorBase):
         log_np = np.log(np.array([net_profit_dict[s] for s in valid_syms]))
 
         x = np.column_stack([log_ta, log_tl, log_np])
+        if LinearRegression is None:
+            raise RuntimeError("scikit-learn is required for expected_market_cap_factor")
         model = LinearRegression().fit(x, log_mc)
         residuals = log_mc - model.predict(x)
 
@@ -1373,7 +1382,7 @@ class _CorrCloseTurnoverFactor(FactorBase):
             "amount" in df.columns
             and "volume" in df.columns
             and (df["close"] > 0).any()
-        ):  # noqa: E501
+        ):
             # 估算：成交额 / 收盘价 ≈ 成交量，再 / 总股本(估算) → 近似换手率
             # 这里简化为直接用 amount / volume 作为代理（相对换手率）
             # 只用相对量也能捕捉 close 与换手行为的相关系数
@@ -1986,15 +1995,15 @@ class _GsIVolFactor(FactorBase):
         "4. 取残差 std 作为 ivol\n"
     )
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:  # noqa: ARG002
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         return pd.Series(dtype=float)
 
     def compute_batch(
         self,
         symbols: list[str],
         end_date: str | None = None,
-        serial: bool = False,  # noqa: ARG002, FBT001, FBT002
-        **kwargs,  # noqa: ARG002
+        serial: bool = False,  # noqa: FBT001, FBT002
+        **kwargs,
     ) -> pd.DataFrame:
         if end_date is None or len(symbols) < _MIN_STOCKS:
             return pd.DataFrame(index=pd.Index(symbols, name="symbol"))
@@ -2024,15 +2033,15 @@ class _GsIVrFactor(FactorBase):
     category = "guosheng"
     description = "特异度：1 - R²（FF 三因子回归，60 日，guosheng 波动性因子）"
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:  # noqa: ARG002
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         return pd.Series(dtype=float)
 
     def compute_batch(
         self,
         symbols: list[str],
         end_date: str | None = None,
-        serial: bool = False,  # noqa: ARG002, FBT001, FBT002
-        **kwargs,  # noqa: ARG002
+        serial: bool = False,  # noqa: FBT001, FBT002
+        **kwargs,
     ) -> pd.DataFrame:
         if end_date is None or len(symbols) < _MIN_STOCKS:
             return pd.DataFrame(index=pd.Index(symbols, name="symbol"))

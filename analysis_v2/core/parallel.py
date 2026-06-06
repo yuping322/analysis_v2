@@ -65,13 +65,15 @@ def _shutdown_all() -> None:
 
 def shutdown_thread_pool(wait: bool = True) -> None:
     global _thread_pool
-    if _thread_pool is not None:
-        _thread_pool.shutdown(wait=wait)
-        _thread_pool = None
+    with _lock:
+        if _thread_pool is not None:
+            _thread_pool.shutdown(wait=wait)
+            _thread_pool = None
 
 
 def shutdown_process_pool(wait: bool = True) -> None:
     global _process_pool
-    if _process_pool is not None:
-        _process_pool.shutdown(wait=wait)
-        _process_pool = None
+    with _lock:
+        if _process_pool is not None:
+            _process_pool.shutdown(wait=wait)
+            _process_pool = None

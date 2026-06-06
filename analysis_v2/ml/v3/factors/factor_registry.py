@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
@@ -26,18 +27,22 @@ class FactorRegistry:
 
     def __init__(self) -> None:
         self._registry: dict[str, FactorMeta] = {}
+        self._lock = threading.Lock()
 
     def register(self, meta: FactorMeta) -> None:
-        self._registry[meta.name] = meta
-        logger.debug("注册因子：%s [%s]", meta.name, meta.family)
+        with self._lock:
+            self._registry[meta.name] = meta
+            logger.debug("注册因子：%s [%s]", meta.name, meta.family)
 
     def get(self, name: str) -> FactorMeta | None:
-        return self._registry.get(name)
+        with self._lock:
+            return self._registry.get(name)
 
     def list_factors(self, family: str | None = None) -> list[str]:
-        if family is None:
-            return list(self._registry.keys())
-        return [n for n, m in self._registry.items() if m.family == family]
+        with self._lock:
+            if family is None:
+                return list(self._registry.keys())
+            return [n for n, m in self._registry.items() if m.family == family]
 
     def compute_all(
         self,

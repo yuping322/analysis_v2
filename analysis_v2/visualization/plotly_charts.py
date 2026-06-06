@@ -54,7 +54,8 @@ def _apply_layout(
 
 def plot_ic_timeseries(
     ic_df: pd.DataFrame, rolling_window: int = 20, rank_ic: bool = True
-) -> go.Figure:  # noqa: FBT001, FBT002
+) -> go.Figure:
+
     if ic_df is None or ic_df.empty:
         return _empty_figure()
 
@@ -282,7 +283,8 @@ def plot_ic_stats_heatmap(ic_stats: pd.DataFrame) -> go.Figure:
 
 def plot_cumulative_returns(
     cum_returns: pd.DataFrame | pd.Series, cost_adjusted: bool = True
-) -> go.Figure:  # noqa: FBT001, FBT002
+) -> go.Figure:
+
     if cum_returns is None:
         return _empty_figure()
     if isinstance(cum_returns, (pd.DataFrame, pd.Series)) and cum_returns.empty:
@@ -327,7 +329,8 @@ def plot_cumulative_returns(
 
 def plot_turnover_scatter(
     turnover_series: pd.Series, mean_line: bool = True
-) -> go.Figure:  # noqa: FBT001, FBT002
+) -> go.Figure:
+
     if turnover_series is None or turnover_series.empty:
         return _empty_figure()
 

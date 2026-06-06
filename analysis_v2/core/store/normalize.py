@@ -271,14 +271,13 @@ def _normalize_symbol_column(df: pd.DataFrame) -> pd.DataFrame:
     for col in _SYMBOL_COLUMN_NAMES:
         if col not in df.columns:
             continue
-        if df[col].dtype == object or pd.api.types.is_string_dtype(df[col]):
-            with contextlib.suppress(Exception):
-                df[col] = df[col].apply(
-                    lambda x: _norm_symbol(x) if isinstance(x, str) else x
-                )
-                # 统一为小写，保证所有写入的 symbol 格式一致。
-                # 读取端 (storage.py / batch_load) 已通过 expand_symbol 兼容大小写。
-                df[col] = df[col].str.lower()
+        if not (df[col].dtype == object or pd.api.types.is_string_dtype(df[col])):
+            df[col] = df[col].astype(str)
+        with contextlib.suppress(Exception):
+            df[col] = df[col].apply(
+                lambda x: _norm_symbol(x) if isinstance(x, str) else x
+            )
+            df[col] = df[col].str.lower()
         break
     return df
 

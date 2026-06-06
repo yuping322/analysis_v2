@@ -41,5 +41,19 @@ class V4Config:
         default_factory=lambda: str(PROJECT_ROOT / "output" / "v4")
     )
 
+    def __post_init__(self):
+        if not 0 <= self.v2_percentile <= 1:
+            raise ValueError(f"v2_percentile must be in [0,1], got {self.v2_percentile}")
+        if not 0 <= self.v3_percentile <= 1:
+            raise ValueError(f"v3_percentile must be in [0,1], got {self.v3_percentile}")
+        if self.top_k < 1:
+            raise ValueError(f"top_k must be >= 1, got {self.top_k}")
+        if self.execution_lag < 0:
+            raise ValueError(f"execution_lag must be >= 0, got {self.execution_lag}")
+        if self.weighting not in ("equal", "score_weighted"):
+            raise ValueError(
+                f"weighting must be 'equal' or 'score_weighted', got {self.weighting}"
+            )
+
 
 DEFAULT_V4_CONFIG = V4Config()

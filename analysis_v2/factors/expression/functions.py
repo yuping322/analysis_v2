@@ -94,26 +94,36 @@ def DMA(series: pd.Series, alpha: float | pd.Series) -> pd.Series:
 
 def SUM(series: pd.Series, n: int = 5) -> pd.Series:
     n = int(_to_scalar(n))
+    if n < 1:
+        raise ValueError(f"SUM: n must be >= 1, got {n}")
     return series.rolling(window=n, min_periods=1).sum()
 
 
 def STD(series: pd.Series, n: int = 5) -> pd.Series:
     n = int(_to_scalar(n))
+    if n < 1:
+        raise ValueError(f"STD: n must be >= 1, got {n}")
     return series.rolling(window=n, min_periods=1).std()
 
 
 def AVE(series: pd.Series, n: int = 5) -> pd.Series:
     n = int(_to_scalar(n))
+    if n < 1:
+        raise ValueError(f"AVE: n must be >= 1, got {n}")
     return series.rolling(window=n, min_periods=1).mean()
 
 
 def HHV(series: pd.Series, n: int = 5) -> pd.Series:
     n = int(_to_scalar(n))
+    if n < 1:
+        raise ValueError(f"HHV: n must be >= 1, got {n}")
     return series.rolling(window=n, min_periods=1).max()
 
 
 def LLV(series: pd.Series, n: int = 5) -> pd.Series:
     n = int(_to_scalar(n))
+    if n < 1:
+        raise ValueError(f"LLV: n must be >= 1, got {n}")
     return series.rolling(window=n, min_periods=1).min()
 
 
@@ -156,7 +166,7 @@ def EVERY(condition, n: int = 5):
     n = int(_to_scalar(n))
     condition = _ensure_series(condition)
     return condition.rolling(window=n, min_periods=1).apply(
-        lambda x: np.all(x), raw=True
+        lambda x: np.nan if np.isnan(x).any() else np.all(x), raw=True
     )
 
 
@@ -164,7 +174,7 @@ def EXIST(condition, n: int = 5):
     n = int(_to_scalar(n))
     condition = _ensure_series(condition)
     return condition.rolling(window=n, min_periods=1).apply(
-        lambda x: np.any(x), raw=True
+        lambda x: np.nan if np.isnan(x).any() else np.any(x), raw=True
     )
 
 
@@ -182,7 +192,10 @@ def BARSLASTCOUNT(condition):
     result = np.zeros(len(condition), dtype=int)
     count = 0
     for i in range(len(condition)):
-        if condition.iloc[i]:
+        if pd.isna(condition.iloc[i]):
+            count = 0
+            result[i] = 0
+        elif condition.iloc[i]:
             count += 1
             result[i] = count
         else:
@@ -196,7 +209,9 @@ def BARSLASTCOUNT(condition):
 
 def CROSS(x, y):
     x, y = _ensure_series(x), _ensure_series(y)
-    return (x > y) & (x.shift(1) <= y.shift(1))
+    result = (x > y) & (x.shift(1) <= y.shift(1))
+    result[(x.shift(1).isna() | y.shift(1).isna())] = np.nan
+    return result
 
 
 def UP(series, n: int = 1):
@@ -378,10 +393,19 @@ def ts_min(series: pd.Series, window: int) -> pd.Series:
 
 def ts_rank(series: pd.Series, window: int) -> pd.Series:
     window = int(_to_scalar(window))
-    return series.rolling(window).apply(
-        lambda x: pd.Series(x).rank().iloc[-1] / len(x) if len(x) > 0 else np.nan,
-        raw=True,
-    )
+    return series.rolling(window).apply(_ts_rank_apply, raw=True)
+
+
+def _ts_rank_apply(x: np.ndarray) -> float:
+    if len(x) < 2 or np.isnan(x[-1]):
+        return np.nan
+    valid = x[~np.isnan(x)]
+    if len(valid) < 2:
+        return np.nan
+    last_val = x[-1]
+    rank_low = np.count_nonzero(valid < last_val) + 1
+    rank_high = np.count_nonzero(valid <= last_val)
+    return float((rank_low + rank_high) / 2.0 / len(x))
 
 
 # ── 元素级单参数算子 ──

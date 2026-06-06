@@ -558,7 +558,7 @@ class THSQuantDataSource(AbstractDataSource):
         """THSQuant 不支持龙虎榜汇总"""
         return pd.DataFrame()
 
-    def get_limit_up_pool(self, date: str) -> pd.DataFrame:
+    def get_limit_up_pool(self, date: str, pool_type: str = "today") -> pd.DataFrame:
         """THSQuant 不支持涨停股池"""
         return pd.DataFrame()
 
@@ -688,6 +688,7 @@ class THSQuantDataSource(AbstractDataSource):
         symbol: str,
         start_date: str | None = None,
         end_date: str | None = None,
+        count: int | None = None,
     ) -> pd.DataFrame:
         """THSQuant 不支持 ETF 历史行情"""
         return pd.DataFrame()

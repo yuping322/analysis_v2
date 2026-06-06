@@ -509,7 +509,7 @@ def _sync_stock_daily(start_date: str, end_date: str) -> None:
         return
     # 确定实际有数据的日期
     available_dates: set[str] = set()
-    for d_str in pd.to_datetime(test_df["date"]).strftime("%Y-%m-%d"):
+    for d_str in pd.to_datetime(test_df["date"]).dt.strftime("%Y-%m-%d"):
         available_dates.add(d_str)
     dates_to_sync = [d for d in dates_to_sync if d in available_dates]
     if not dates_to_sync:

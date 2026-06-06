@@ -14,7 +14,11 @@ from analysis_v2.core.fin_cache import (
     _norm_balance_cache,
     _norm_cashflow_cache,
     _norm_income_cache,
+)
+from analysis_v2.core.fin_cache import (
     get_col as _cached_col,
+)
+from analysis_v2.core.fin_cache import (
     get_ttm as _cached_ttm,
 )
 from analysis_v2.core.utils import safe_divide
@@ -1196,8 +1200,8 @@ class AverageShareTurnoverQuarterlyFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
         from analysis_v2.factor_batch._group_rolling import rolling_mean as _rm
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(
             _ctx,

@@ -175,8 +175,8 @@ class AverageTurnover120dFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
         from analysis_v2.factor_batch._group_rolling import rolling_mean as _rm
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(
             _ctx,
@@ -229,8 +229,8 @@ class AverageTurnover20dFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
         from analysis_v2.factor_batch._group_rolling import rolling_mean as _rm
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(
             _ctx,
@@ -283,8 +283,8 @@ class AverageTurnover60dFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
         from analysis_v2.factor_batch._group_rolling import rolling_mean as _rm
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(
             _ctx,
@@ -392,8 +392,8 @@ class TurnoverVolatilityFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
         from analysis_v2.factor_batch._group_rolling import rolling_std as _rstd
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(
             _ctx,
@@ -607,8 +607,8 @@ class MAWVADFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
         from analysis_v2.factor_batch._group_rolling import rolling_mean as _rm
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(
             _ctx,
@@ -660,8 +660,8 @@ class VDIFFFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
         from analysis_v2.factor_batch._group_rolling import rolling_ewm_alpha as _rewm
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(
             _ctx,
@@ -716,8 +716,8 @@ class VDEAFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
         from analysis_v2.factor_batch._group_rolling import rolling_ewm_alpha as _rewm
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(
             _ctx,
@@ -773,8 +773,8 @@ class VMACDFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
         from analysis_v2.factor_batch._group_rolling import rolling_ewm_alpha as _rewm
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(
             _ctx,

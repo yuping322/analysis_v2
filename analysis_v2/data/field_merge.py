@@ -270,7 +270,7 @@ class FieldMergeEngine:
                 # reindex 到 base 的 index 顺序
                 aligned_df = aligned_df.reindex(base_pks.index)
                 aligned[src] = aligned_df.reset_index()
-            except Exception:  # noqa: BLE001
+            except Exception:
                 aligned[src] = df  # 降级：不进行 index 对齐
 
         return aligned

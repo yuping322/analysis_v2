@@ -107,9 +107,9 @@ def normalize_symbol(s: str) -> str:
         code = s[:6]
         if code.startswith(("6", "5")):
             return code + ".SH"
-        elif code.startswith(("0", "3", "2")):
+        if code.startswith(("0", "3", "2")):
             return code + ".SZ"
-        elif code.startswith(("8", "4")):
+        if code.startswith(("8", "4")):
             return code + ".BJ"
     raise ValueError(
         f"无法解析 symbol 格式: {s!r}。期望格式: 600000.SH / 000001.SZ 或 6位数字代码"
@@ -118,6 +118,11 @@ def normalize_symbol(s: str) -> str:
 
 def normalize_symbols(symbols: list[str] | set[str]) -> set[str]:
     """标准化 symbol 列表，返回标准格式的集合"""
+    for s in symbols:
+        if not isinstance(s, str):
+            raise TypeError(
+                f"normalize_symbols: expected str, got {type(s).__name__}: {s!r}"
+            )
     return {normalize_symbol(s) for s in symbols}
 
 

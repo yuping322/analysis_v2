@@ -210,18 +210,17 @@ class JoinQuantCLIAdapter(JsCliAdapterMixin, AbstractDataSource):
         index_symbol: str,
         start_date: str | None = None,
         end_date: str | None = None,
+        count: int | None = None,
     ) -> pd.DataFrame:
         kwargs = {
             "index_symbol": index_symbol,
             "start_date": start_date,
             "end_date": end_date,
+            "count": count,
         }
+
         result = self._run_cli("get_index_valuation", kwargs)
         return self._parse_result(result)
-
-    # ═══════════════════════════════════════════════════════
-    # 第三类：财务数据
-    # ═══════════════════════════════════════════════════════
 
     def get_financial(
         self,
@@ -238,8 +237,14 @@ class JoinQuantCLIAdapter(JsCliAdapterMixin, AbstractDataSource):
         symbol: str,
         start_date: str | None = None,
         end_date: str | None = None,
+        count: int | None = None,
     ) -> pd.DataFrame:
-        kwargs = {"symbol": symbol, "start_date": start_date, "end_date": end_date}
+        kwargs = {
+            "symbol": symbol,
+            "start_date": start_date,
+            "end_date": end_date,
+            "count": count,
+        }
         result = self._run_cli("get_finance_indicators", kwargs)
         return self._parse_result(result)
 
@@ -455,6 +460,7 @@ class JoinQuantCLIAdapter(JsCliAdapterMixin, AbstractDataSource):
     def get_limit_up_pool(
         self,
         date: str,
+        pool_type: str = "today",
     ) -> pd.DataFrame:
         kwargs = {"date": date}
         result = self._run_cli("get_limit_up_pool", kwargs)

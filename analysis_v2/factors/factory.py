@@ -263,7 +263,8 @@ class IndicatorFactor(FactorBase):
             s, e = bounds[g], bounds[g + 1]
             g_arrs = [col_map[c][s:e] for c in input_cols]
             tp = params.get("timeperiod", 0)
-            if len(g_arrs[0]) < max(tp + 1, 2):
+            min_required = tp + 1 if tp > 0 else 2
+            if len(g_arrs[0]) < min_required:
                 continue
             try:
                 gr = raw_fn(*g_arrs, **params)

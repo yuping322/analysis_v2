@@ -50,7 +50,7 @@ def log_api_error(action: str, e: Exception, level: str = "error") -> None:
             log_fn("%s failed (timeout): %s", action, e)
         else:
             log_fn("%s failed (unknown, %s): %s", action, type(e).__name__, e)
-    except Exception:  # noqa: BLE001
+    except Exception:
         log_fn("%s failed (unknown, %s): %s", action, type(e).__name__, e)
 
 

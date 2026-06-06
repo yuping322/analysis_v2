@@ -12,21 +12,30 @@ import sys
 import time
 from pathlib import Path
 
+from .exceptions import CacheError, LockTimeoutError
+
 logger = logging.getLogger(__name__)
-
-
-class LockTimeoutError(Exception):
-    """Raised when file lock acquisition times out."""
 
 
 class FileLock:
     """跨进程文件锁，基于 .lock 文件"""
 
-    def __init__(self, lock_path: str | Path, timeout: float = 30.0):
-        self.lock_path = Path(lock_path)
+    def __init__(
+        self,
+        lock_path: str | Path,
+        timeout: float = 30.0,
+        allowed_base: Path | None = None,
+    ):
+        self.lock_path = Path(lock_path).resolve()
         self.timeout = timeout
         self._lock_file = None
         self._is_windows = sys.platform == "win32"
+        if allowed_base is not None:
+            resolved_base = Path(allowed_base).resolve()
+            if resolved_base not in self.lock_path.parents and self.lock_path != resolved_base:
+                raise ValueError(
+                    f"Lock path {self.lock_path} is outside allowed directory {resolved_base}"
+                )
 
     def acquire(self) -> bool:
         self.lock_path.parent.mkdir(parents=True, exist_ok=True)

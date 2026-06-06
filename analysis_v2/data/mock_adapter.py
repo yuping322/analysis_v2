@@ -3369,7 +3369,7 @@ class MockDataSource(AbstractDataSource):
     def get_stock_comment(self, symbol: str | None = None) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_stock_hot_rank(self) -> pd.DataFrame:
+    def get_stock_hot_rank(self, date: str | None = None) -> pd.DataFrame:
         return pd.DataFrame()
 
     def get_technical_ranking(self, ranking_type: str = "cxg") -> pd.DataFrame:

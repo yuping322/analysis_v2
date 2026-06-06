@@ -15,7 +15,6 @@ from ._console import err, out
 
 from analysis_v2.core.config import DEFAULT_COUNT, FACTOR_CACHE_DIR
 
-
 def _ensure_str(v: Any) -> str:
     if isinstance(v, str):
         return v

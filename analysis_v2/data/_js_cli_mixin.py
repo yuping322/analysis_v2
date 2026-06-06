@@ -96,7 +96,7 @@ class JsCliAdapterMixin:
         except subprocess.TimeoutExpired:
             timeout_msg = f"CLI timeout ({timeout}s)"
             return {"error": timeout_msg, "function": function_name}
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             return {"error": str(e), "function": function_name}
 
     def _parse_result(self, result: dict, index_col: str = "date") -> pd.DataFrame:
@@ -118,7 +118,19 @@ class JsCliAdapterMixin:
     def _check_cli_available(self) -> bool:
         try:
             return self._get_cli_path().exists()
-        except Exception:  # noqa: BLE001
+        except Exception:
+            return False
+
+    def _probe(self) -> bool:
+        """L2 探头：实际调一次 CLI 验证连通性"""
+        try:
+            result = self._run_cli(
+                "get_trading_calendar",
+                {"count": 1},
+                timeout=10,
+            )
+            return "error" not in result and result.get("data") is not None
+        except Exception:
             return False
 
     def _probe(self) -> bool:

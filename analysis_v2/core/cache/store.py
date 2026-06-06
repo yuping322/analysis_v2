@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import threading
 import time
 import uuid
@@ -65,10 +66,22 @@ class FactorStore:
         self.duckdb_memory = duckdb_memory
         self._connections: dict[int, duckdb.DuckDBPyConnection] = {}
 
+    _DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+    def _validate_date(self, date: str) -> None:
+        if not self._DATE_PATTERN.match(date):
+            raise ValueError(
+                f"Invalid date format: {date!r}, expected YYYY-MM-DD"
+            )
+
     def _date_dir(self, date: str) -> Path:
         """获取日期对应的目录（按年份分层：base_dir/YYYY/YYYY-MM-DD）"""
+        self._validate_date(date)
         year = date[:4]
-        return self.base_dir / year / date
+        path = (self.base_dir / year / date).resolve()
+        if self.base_dir.resolve() not in path.parents:
+            raise ValueError(f"Date path traversal detected: {date}")
+        return path
 
     def get_date_dir(self, date: str) -> Path:
         """公共方法：获取日期对应的目录"""
@@ -80,6 +93,8 @@ class FactorStore:
         self, date: str, category: str, data: pd.DataFrame, pid: int | None = None
     ) -> Path:
         """写入临时 parquet 文件（每个进程独立调用）"""
+        if not isinstance(data, pd.DataFrame):
+            raise TypeError(f"Expected pd.DataFrame, got {type(data).__name__}")
         data = normalize_for_storage(data)
         if data.empty:
             logger.warning(
@@ -198,7 +213,7 @@ class FactorStore:
         bak_path = date_dir / f"{category}.parquet.bak"
         lock_path = date_dir / f"_merge_{category}.lock"
 
-        with FileLock(lock_path, timeout=MERGE_LOCK_TIMEOUT):
+        with FileLock(lock_path, timeout=MERGE_LOCK_TIMEOUT, allowed_base=self.base_dir):
             # ─ 备份已有文件（在锁内，防止并发 merge 竞态）─
             if target_path.exists():
                 os.replace(str(target_path), str(bak_path))
@@ -294,6 +309,8 @@ class FactorStore:
         Returns:
             (merged_df, file_path)
         """
+        if not isinstance(new_data, pd.DataFrame):
+            raise TypeError(f"Expected pd.DataFrame, got {type(new_data).__name__}")
         if on is None:
             on = ["date", "symbol"]
         if preserve_old is None:
@@ -308,7 +325,7 @@ class FactorStore:
 
         for attempt in range(max_retries):
             try:
-                with FileLock(lock_path, timeout=FILE_LOCK_TIMEOUT):
+                with FileLock(lock_path, timeout=FILE_LOCK_TIMEOUT, allowed_base=self.base_dir):
                     self._merge_write_inner(
                         date_dir, date, category, new_data, meta, on,
                         preserve_old, force,
@@ -459,7 +476,7 @@ class FactorStore:
         self, date_dir: Path, date: str, data: pd.DataFrame, meta: dict | None = None
     ) -> Path:
         lock_path = date_dir / "_write_factors.lock"
-        with FileLock(lock_path, timeout=FILE_LOCK_TIMEOUT):
+        with FileLock(lock_path, timeout=FILE_LOCK_TIMEOUT, allowed_base=self.base_dir):
             target = date_dir / "factors.parquet"
 
             tmp = date_dir / f"factors.{uuid.uuid4().hex}.parquet.tmp"
@@ -510,11 +527,13 @@ class FactorStore:
         self, date: str, category: str, data: pd.DataFrame, meta: dict | None = None
     ) -> Path:
         """直接写入（带 category，原子写入 + 文件锁）"""
+        if not isinstance(data, pd.DataFrame):
+            raise TypeError(f"Expected pd.DataFrame, got {type(data).__name__}")
         date_dir = self._date_dir(date)
         date_dir.mkdir(parents=True, exist_ok=True)
 
         lock_path = date_dir / f"_write_{category}.lock"
-        with FileLock(lock_path, timeout=FILE_LOCK_TIMEOUT):
+        with FileLock(lock_path, timeout=FILE_LOCK_TIMEOUT, allowed_base=self.base_dir):
             target_path = date_dir / f"{category}.parquet"
             tmp = date_dir / f"{category}.{uuid.uuid4().hex}.parquet.tmp"
             data = normalize_for_storage(data)

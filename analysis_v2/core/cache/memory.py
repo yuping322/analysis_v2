@@ -53,7 +53,7 @@ class DataCache:
     def invalidate(self, key: str | None = None) -> int:
         with self._lock:
             if key:
-                return self._cache.pop(key, None) is not None
+                return 1 if self._cache.pop(key, None) is not None else 0
             count = len(self._cache)
             self._cache.clear()
             return count

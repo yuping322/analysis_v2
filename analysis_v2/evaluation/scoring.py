@@ -46,6 +46,7 @@ DEFAULT_WEIGHTS = {
 }
 
 GRADE_THRESHOLDS = [
+    (95, "A+"),
     (90, "A"),
     (80, "A-"),
     (70, "B+"),

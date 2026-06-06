@@ -8,6 +8,7 @@ import threading
 from typing import TYPE_CHECKING
 
 import pandas as pd
+
 from analysis_v2.core.config import DUCKDB_MEMORY
 from analysis_v2.data._error import API_EXCEPTIONS
 

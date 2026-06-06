@@ -14,28 +14,65 @@ import pandas as pd
 from analysis_v2.core.ic_core import cross_sectional_ic
 from analysis_v2.core.transform import (
     safe_boll as _safe_boll,
+)
+from analysis_v2.core.transform import (
     safe_delta as _safe_delta,
+)
+from analysis_v2.core.transform import (
     safe_ema as _safe_ema,
-    safe_kurt as _safe_kurt,
-    safe_log as _safe_log,
-    safe_macd as _safe_macd,
-    safe_max as _safe_max,
-    safe_min as _safe_min,
-    safe_momentum as _safe_momentum,
-    safe_negate as _safe_negate,
+)
+from analysis_v2.core.transform import (
     safe_inverse as _safe_inverse,
+)
+from analysis_v2.core.transform import (
+    safe_kurt as _safe_kurt,
+)
+from analysis_v2.core.transform import (
+    safe_log as _safe_log,
+)
+from analysis_v2.core.transform import (
+    safe_macd as _safe_macd,
+)
+from analysis_v2.core.transform import (
+    safe_max as _safe_max,
+)
+from analysis_v2.core.transform import (
+    safe_min as _safe_min,
+)
+from analysis_v2.core.transform import (
+    safe_momentum as _safe_momentum,
+)
+from analysis_v2.core.transform import (
+    safe_negate as _safe_negate,
+)
+from analysis_v2.core.transform import (
     safe_rank as _safe_rank,
+)
+from analysis_v2.core.transform import (
     safe_roc as _safe_roc,
+)
+from analysis_v2.core.transform import (
     safe_rsi as _safe_rsi,
+)
+from analysis_v2.core.transform import (
     safe_sign as _safe_sign,
+)
+from analysis_v2.core.transform import (
     safe_skew as _safe_skew,
+)
+from analysis_v2.core.transform import (
     safe_sma as _safe_sma,
+)
+from analysis_v2.core.transform import (
     safe_sqrt as _safe_sqrt,
+)
+from analysis_v2.core.transform import (
     safe_std as _safe_std,
+)
+from analysis_v2.core.transform import (
     safe_zscore as _safe_zscore,
 )
 from analysis_v2.core.types import MiningResult
-
 from analysis_v2.mining._expr_utils import count_nodes, expr_depth
 
 logger = logging.getLogger(__name__)
@@ -270,7 +307,7 @@ class GeneticMiner:
         try:
             result = eval(
                 compile(tree, "<expr>", "eval"), {"__builtins__": {}}, safe_dict
-            )  # noqa: S307
+            )
             if isinstance(result, pd.Series):
                 return result.replace([np.inf, -np.inf], np.nan)
             if isinstance(result, (int, float, np.number)):

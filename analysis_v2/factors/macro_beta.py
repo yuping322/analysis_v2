@@ -153,7 +153,7 @@ class MacroSensitivityBase(MacroFactorBase):
             )
             if df is not None and not df.empty and "close" in df.columns:
                 return df["close"]
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.debug("get_daily_price: stock failed for %s", symbol)
 
         # 2. 试指数
@@ -163,7 +163,7 @@ class MacroSensitivityBase(MacroFactorBase):
             )
             if df is not None and not df.empty and "close" in df.columns:
                 return df["close"]
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.debug("get_daily_price: index failed for %s", symbol)
 
         # 3. 试 ETF
@@ -171,7 +171,7 @@ class MacroSensitivityBase(MacroFactorBase):
             df = self.data_source.get_etf_hist(symbol, end_date=end_date)
             if df is not None and not df.empty and "close" in df.columns:
                 return df["close"]
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.debug("get_daily_price: etf failed for %s", symbol)
 
         logger.debug(
@@ -198,7 +198,7 @@ class RateBetaFactor(MacroSensitivityBase):
         "使用场景/局限：用于跨资产的利率风险暴露分析。"
     )
 
-    def _get_macro_series(self, end_date=None, **kwargs) -> pd.Series:  # noqa: ARG002
+    def _get_macro_series(self, end_date=None, **kwargs) -> pd.Series:
         df = self.data_source.get_bond_yield()
         series = _read_col(df, "yield_10y")
         if series.empty:
@@ -229,7 +229,7 @@ class GoldBetaFactor(MacroSensitivityBase):
         "使用场景/局限：用于识别资产的避险/风险属性。"
     )
 
-    def _get_macro_series(self, end_date=None, **kwargs) -> pd.Series:  # noqa: ARG002
+    def _get_macro_series(self, end_date=None, **kwargs) -> pd.Series:
         df = self.data_source.get_gold_price()
         if df.empty or "gold_change_pct" not in df.columns:
             return pd.Series(dtype=float)
@@ -259,7 +259,7 @@ class OilBetaFactor(MacroSensitivityBase):
         "使用场景/局限：用于识别资产的能源价格暴露。"
     )
 
-    def _get_macro_series(self, end_date=None, **kwargs) -> pd.Series:  # noqa: ARG002
+    def _get_macro_series(self, end_date=None, **kwargs) -> pd.Series:
         df = self.data_source.get_crude_oil()
         series = _read_col(df, "crude_oil_change_pct")
         return series
@@ -286,7 +286,7 @@ class FxBetaFactor(MacroSensitivityBase):
         "使用场景/局限：用于识别资产的汇率风险暴露。"
     )
 
-    def _get_macro_series(self, end_date=None, **kwargs) -> pd.Series:  # noqa: ARG002
+    def _get_macro_series(self, end_date=None, **kwargs) -> pd.Series:
         df = self.data_source.get_currency_exchange_rate()
         series = _read_col(df, "usd_cny")
         return series.diff() if not series.empty else series
@@ -313,7 +313,7 @@ class LiquidityBetaFactor(MacroSensitivityBase):
         "使用场景/局限：用于识别资产的流动性风险暴露。"
     )
 
-    def _get_macro_series(self, end_date=None, **kwargs) -> pd.Series:  # noqa: ARG002
+    def _get_macro_series(self, end_date=None, **kwargs) -> pd.Series:
         df = self.data_source.get_shibor_rate()
         series = _read_col(df, "shibor_overnight")
         return series.diff() if not series.empty else series

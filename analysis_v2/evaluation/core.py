@@ -162,7 +162,7 @@ class Evaluator:
                 results[name] = r
             except Exception as e:
                 logger.exception(f"Factor '{name}' evaluation failed: {e}")
-                err_result = EvaluationResult(factor_name=name)
+                err_result = EvaluationResult(factor_name=name, error=str(e))
                 err_result.quality_gate = None
                 results[name] = err_result
         return results
@@ -172,7 +172,7 @@ class Evaluator:
         factor_data: Any,
         close_data: pd.DataFrame,
         factor_name: str = "factor",
-    ) -> dict[str, float]:
+    ) -> dict[str, str | float]:
         """
         快速评分（只算 IC + 分组收益，适合大量因子初步筛选）。
         """

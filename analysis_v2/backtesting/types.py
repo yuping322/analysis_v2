@@ -92,7 +92,7 @@ class QuantileSignalGenerator:
         factor_wide: pd.DataFrame,
         n_quantiles: int,
         direction: str,
-    ) -> tuple[pd.DataFrame, pd.DataFrame | None]:
+    ) -> tuple[pd.DataFrame, pd.DataFrame | None, pd.DataFrame | None, pd.DataFrame | None]:
         returned = factor_wide.rank(axis=1, pct=True)
         if direction == "both":
             long_entries = returned >= (n_quantiles - 1) / n_quantiles
@@ -167,21 +167,24 @@ class TradeAnalysis:
 class PeriodBreakdown:
     """周期分解结果"""
 
-    monthly_returns: pd.DataFrame | None = None
-    yearly_returns: pd.Series | None = None
+    monthly_returns: pd.DataFrame = field(default_factory=lambda: pd.DataFrame())
+    yearly_returns: pd.Series = field(default_factory=lambda: pd.Series(dtype=float))
     monthly_win_rate: float = 0.0
-    best_month: str = ""
-    worst_month: str = ""
+    yearly_win_rate: float = 0.0
+    best_month: tuple[str, float] = ("", 0.0)
+    worst_month: tuple[str, float] = ("", 0.0)
+    best_year: tuple[str, float] = ("", 0.0)
+    worst_year: tuple[str, float] = ("", 0.0)
 
 
 @dataclass
 class RollingMetrics:
     """滚动指标"""
 
-    rolling_sharpe: pd.Series | None = None
-    rolling_volatility: pd.Series | None = None
-    rolling_drawdown: pd.Series | None = None
-    rolling_win_rate: pd.Series | None = None
+    rolling_sharpe: pd.Series = field(default_factory=lambda: pd.Series(dtype=float))
+    rolling_volatility: pd.Series = field(default_factory=lambda: pd.Series(dtype=float))
+    rolling_drawdown: pd.Series = field(default_factory=lambda: pd.Series(dtype=float))
+    rolling_win_rate: pd.Series = field(default_factory=lambda: pd.Series(dtype=float))
     window: int = 60
 
 

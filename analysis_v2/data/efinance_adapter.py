@@ -423,7 +423,7 @@ class EFinanceDataSource(AbstractDataSource):
     ) -> pd.DataFrame:
         raise NotImplementedError("eFinance does not support get_dragon_tiger_summary")
 
-    def get_limit_up_pool(self, date: str) -> pd.DataFrame:
+    def get_limit_up_pool(self, date: str, pool_type: str = "today") -> pd.DataFrame:
         raise NotImplementedError("eFinance does not support get_limit_up_pool")
 
     def get_limit_down_pool(self, date: str) -> pd.DataFrame:

@@ -1353,6 +1353,7 @@ class Skewness120RiskFactor(FactorBase):
 class Kurtosis20RiskFactor(FactorBase):
     name = "kurtosis_20"
     category = "risk_factors"
+    min_history = 50
     description = "个股收益的20日峰度"
     detail = (
         "数据来源：日线行情 (stock_daily: close)\n"

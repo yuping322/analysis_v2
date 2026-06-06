@@ -45,7 +45,7 @@ class StoreManager:
 
         lock_key = f"{table}_{partition_value or 'all'}"
         lock_path = self._partition.lock_path(lock_key)
-        with FileLock(lock_path, timeout=FILE_LOCK_TIMEOUT):
+        with FileLock(lock_path, timeout=FILE_LOCK_TIMEOUT, allowed_base=self.base_dir):
             file_path = self._writer.write(
                 table=table,
                 storage_layer=schema_def.storage_layer,
@@ -90,7 +90,7 @@ class StoreManager:
         schema_def = self._get_table_meta(table)
         lock_key = f"{table}_meta"
         lock_path = self._partition.lock_path(lock_key)
-        with FileLock(lock_path, timeout=FILE_LOCK_TIMEOUT):
+        with FileLock(lock_path, timeout=FILE_LOCK_TIMEOUT, allowed_base=self.base_dir):
             file_path = self._writer.write_meta(
                 table=table,
                 data=data,
@@ -121,7 +121,7 @@ class StoreManager:
         lock_key = f"{table}_{partition_value}"
         lock_path = self._partition.lock_path(lock_key)
         total = 0
-        with FileLock(lock_path, timeout=FILE_LOCK_TIMEOUT):
+        with FileLock(lock_path, timeout=FILE_LOCK_TIMEOUT, allowed_base=self.base_dir):
             existing = self.read(table, where={partition_col: partition_value})
             for col in schema_def.schema:
                 if col not in existing.columns:
@@ -208,7 +208,7 @@ class StoreManager:
 
         lock_key = f"{table}_meta"
         lock_path = self._partition.lock_path(lock_key)
-        with FileLock(lock_path, timeout=FILE_LOCK_TIMEOUT):
+        with FileLock(lock_path, timeout=FILE_LOCK_TIMEOUT, allowed_base=self.base_dir):
             existing = self.read(table)
             for col in schema_def.schema:
                 if col not in data.columns:

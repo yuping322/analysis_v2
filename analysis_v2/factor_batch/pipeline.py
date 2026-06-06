@@ -82,14 +82,14 @@ def _try_release_session_caches() -> None:
             ds.close()
             logger.info("Released SessionDataSource caches after compute phases")
     except Exception as e:
-        logger.debug("SessionDataSource clear skipped: %s", e)
+        logger.warning("SessionDataSource clear skipped: %s", e)
 
     try:
         from ..core.fin_cache import clear as _clear_fin_cache
 
         _clear_fin_cache()
     except Exception as e:
-        logger.debug("fin_cache clear skipped: %s", e)
+        logger.warning("fin_cache clear skipped: %s", e)
 
 
 def _release_daily_caches() -> None:
@@ -485,7 +485,8 @@ def _resolve_trading_days_batch(dates: list[str]) -> list[str]:
             logger.debug("%s 非交易日 → %s", d, prev)
             resolved.append(prev)
         return resolved
-    except Exception:
+    except Exception as e:
+        logger.warning("resolve_trading_days_batch failed: %s, using raw dates", e)
         return dates
 
 
@@ -690,10 +691,10 @@ def _phase2_individual(
             logger.warning("KeyboardInterrupt: cancelling file group tasks...")
             for f in list(pending):
                 f.cancel()
-            ex.shutdown(wait=False, cancel_futures=True)
+            ex.shutdown(wait=True, cancel_futures=True)
             raise
         finally:
-            ex.shutdown(wait=False, cancel_futures=True)
+            ex.shutdown(wait=True, cancel_futures=True)
 
 
 def _phase2_multi_date(
@@ -1793,6 +1794,7 @@ def _filter_existing_factors(
 ) -> list[str]:
     """按列级别检查已有数据，只返回尚未计算的因子。
 
+<<<<<<< HEAD
     文件不存在或读取失败时返回全量因子。
     """
     year = date[:4]
@@ -1812,6 +1814,13 @@ def _filter_existing_factors(
     existing_cols.discard("symbol")
     needed = [f for f in factors if f not in existing_cols]
     return needed
+=======
+    委托 _get_existing_cols（基于 Parquet metadata statistics），
+    避免重读数据采样导致的脆弱 NaN 检测和文件损坏时跳过全量计算的风险。
+    """
+    existing_cols, _, _ = _get_existing_cols(date, output_dir, exclude_nan=True)
+    return [f for f in factors if f not in existing_cols]
+>>>>>>> merge-factor-validation
 
 
 # ═══════════════════════════════════════════════════════════════

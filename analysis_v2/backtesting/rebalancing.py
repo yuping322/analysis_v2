@@ -57,6 +57,10 @@ def calculate_rebalancing_trades(
         RebalancingResult with all trades and cost summary
     """
     all_assets = set(current_weights) | set(target_weights)
+    if pd.isna(portfolio_value) or portfolio_value <= 0:
+        raise ValueError(
+            f"calculate_rebalancing_trades: invalid portfolio_value={portfolio_value}"
+        )
     trades: list[RebalancingTrade] = []
     total_turnover = 0.0
     total_cost = 0.0
@@ -66,7 +70,7 @@ def calculate_rebalancing_trades(
         tw = target_weights.get(asset, 0.0)
         diff = tw - cw
 
-        if abs(diff) < config.min_trade_size:
+        if abs(diff) <= config.min_trade_size:
             continue
 
         trade_value = abs(diff) * portfolio_value
@@ -92,9 +96,7 @@ def calculate_rebalancing_trades(
         total_cost=total_cost,
         turnover=total_turnover,
         n_trades=len(trades),
-        cost_as_pct_of_portfolio=total_cost / portfolio_value
-        if portfolio_value > 0
-        else 0.0,
+        cost_as_pct_of_portfolio=total_cost / portfolio_value,
     )
 
 

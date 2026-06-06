@@ -55,7 +55,9 @@ def safe_rsi(x: pd.Series, w: int) -> pd.Series:
     d = x.diff()
     g = d.clip(lower=0).rolling(w, min_periods=max(1, w // 2)).mean()
     l = (-d.clip(upper=0)).rolling(w, min_periods=max(1, w // 2)).mean()
-    return 100 - 100 / (1 + g / (l + 1e-12))
+    result = 100 - 100 / (1 + g / (l + 1e-12))
+    result[(g == 0) & (l == 0)] = np.nan
+    return result
 
 
 def safe_macd(x: pd.Series, w: int) -> pd.Series:

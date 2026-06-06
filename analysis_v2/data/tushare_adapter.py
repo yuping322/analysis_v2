@@ -1344,9 +1344,6 @@ class TushareDataSource(AbstractDataSource):
     ) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_block_deal_summary(self, date: str) -> pd.DataFrame:
-        return pd.DataFrame()
-
     def get_equity_pledge(
         self, symbol: str, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
@@ -2542,12 +2539,6 @@ class TushareDataSource(AbstractDataSource):
         logger.warning("get_below_net_asset_stat not available in Tushare Pro")
         return pd.DataFrame()
 
-    def get_stock_hot_rank(
-        self, start_date: str | None = None, end_date: str | None = None
-    ) -> pd.DataFrame:
-        logger.warning("get_stock_hot_rank not available in Tushare Pro")
-        return pd.DataFrame()
-
     def get_stock_comment(
         self, symbol: str | None = None, date: str | None = None
     ) -> pd.DataFrame:
@@ -2555,7 +2546,7 @@ class TushareDataSource(AbstractDataSource):
         return pd.DataFrame()
 
     def get_technical_ranking(
-        self, start_date: str | None = None, end_date: str | None = None
+        self, ranking_type: str = "cxg"
     ) -> pd.DataFrame:
         logger.warning("get_technical_ranking not available in Tushare Pro")
         return pd.DataFrame()
@@ -2566,7 +2557,7 @@ class TushareDataSource(AbstractDataSource):
         logger.warning("get_peer_comparison not available in Tushare Pro")
         return pd.DataFrame()
 
-    def get_esg_rating(self, symbol: str | None = None) -> pd.DataFrame:
+    def get_esg_rating(self, source: str = "sina", symbol: str | None = None) -> pd.DataFrame:
         logger.warning("get_esg_rating not available in Tushare Pro")
         return pd.DataFrame()
 

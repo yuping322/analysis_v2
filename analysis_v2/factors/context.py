@@ -32,7 +32,7 @@ class DataContext:
     def n_groups(self) -> int:
         if self.mode == "single":
             return 1
-        return int(len(np.unique(self.group_labels)))
+        return len(np.unique(self.group_labels))
 
     def __getattr__(self, name: str) -> np.ndarray:
         if name.startswith("_"):

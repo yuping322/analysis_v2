@@ -46,6 +46,19 @@ class _BatchCollector:
     def __setitem__(self, key: str, value):
         if isinstance(value, pd.Series):
             if not value.index.equals(self._idx):
+                n_incoming = len(value.index)
+                n_target = len(self._idx)
+                n_common = len(value.index.intersection(self._idx))
+                if n_common == 0:
+                    raise ValueError(
+                        f"_BatchCollector reindexing '{key}': "
+                        f"no rows in common ({n_incoming} incoming vs {n_target} target)"
+                    )
+                logger.warning(
+                    "_BatchCollector reindexing '%s': "
+                    "%d/%d incoming rows aligned to %d target rows",
+                    key, n_incoming, n_target, n_common
+                )
                 value = value.reindex(self._idx)
             self._data[key] = value.to_numpy(copy=False)
         elif isinstance(value, np.ndarray):

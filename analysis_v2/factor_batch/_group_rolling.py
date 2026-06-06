@@ -800,13 +800,14 @@ else:
 
 def _get_group_ids(group_labels) -> tuple[np.ndarray, int]:
     """将 group labels 转为连续组号。
+
     Args:
-        group_labels: 已排序的标签数组 (pd.Series 或 numpy array)
+        group_labels: 标签数组 (pd.Series 或 numpy array)
+
     Returns:
         (group_ids, n_groups): 每个位置所属的组号, 组数
     """
     labels = np.asarray(group_labels)
-    # 编码为 int64 (numba 不能处理 object/string 数组)
     cats, _ = pd.factorize(labels, sort=True)
     cats = cats.astype(np.int64)
     gids = _group_ids(cats)

@@ -32,8 +32,7 @@ from .phase2_ops import (
     last_diff_value,
     ts_backfill,
     ts_ir,
-    ts_kurtosis,
-    ts_skewness,
+
 )
 
 logger = logging.getLogger(__name__)
@@ -114,21 +113,21 @@ def build_context(
 
     context: dict[str, Any] = {
         "df": df,
-        "open": df["open"],
+        "open": df.get("open", df["close"]),
         "high": _high,
         "low": _low,
         "close": df["close"],
-        "volume": df["volume"],
-        "O": df["open"],
+        "volume": df.get("volume", pd.Series(np.nan, index=df.index)),
+        "O": df.get("open", df["close"]),
         "H": _high,
         "L": _low,
         "C": df["close"],
-        "V": df["volume"],
-        "OPEN": df["open"],
+        "V": df.get("volume", pd.Series(np.nan, index=df.index)),
+        "OPEN": df.get("open", df["close"]),
         "HIGH": _high,
         "LOW": _low,
         "CLOSE": df["close"],
-        "VOLUME": df["volume"],
+        "VOLUME": df.get("volume", pd.Series(np.nan, index=df.index)),
         "np": _safe_np,
         "np_log": np.log,
         "np_sqrt": np.sqrt,
@@ -384,8 +383,6 @@ _PANEL_ALLOWED_NODES: set[type] = {
     ast.Tuple,
     ast.List,
 }
-if hasattr(ast, "Index"):
-    _PANEL_ALLOWED_NODES.add(ast.Index)
 
 
 def is_safe(expr: str) -> bool:
@@ -433,7 +430,9 @@ def evaluate_panel_expression(
                 )
 
     def _panel_roll_min(w: int) -> int:
-        return max(1, w // 2)
+        if w <= 2:
+            return w
+        return max(2, w // 2)
 
     def _sanitize_panel(x: pd.DataFrame) -> pd.DataFrame:
         return x.replace([np.inf, -np.inf], np.nan)
@@ -469,7 +468,9 @@ def evaluate_panel_expression(
         return out
 
     def _panel_where(
-        cond: pd.DataFrame, true_val: pd.DataFrame, false_val: pd.DataFrame | float = 0.0
+        cond: pd.DataFrame,
+        true_val: pd.DataFrame,
+        false_val: pd.DataFrame | float = 0.0,
     ) -> pd.DataFrame:
         if isinstance(false_val, (int, float)):
             false_val = pd.DataFrame(false_val, index=cond.index, columns=cond.columns)
@@ -525,12 +526,8 @@ def evaluate_panel_expression(
             "ts_corr": _panel_ts_corr,
             "ts_cov": _panel_ts_cov,
             "trade_when": panel_trade_when,
-            "ts_skewness": lambda x, w: x.rolling(
-                w, min_periods=max(2, w // 2)
-            ).skew(),
-            "ts_kurtosis": lambda x, w: x.rolling(
-                w, min_periods=max(4, w // 2)
-            ).kurt(),
+            "ts_skewness": lambda x, w: x.rolling(w, min_periods=max(2, w // 2)).skew(),
+            "ts_kurtosis": lambda x, w: x.rolling(w, min_periods=max(4, w // 2)).kurt(),
             "ts_ir": lambda x, w: panel_apply_per_column(ts_ir, x, w),
             "ts_backfill": lambda x, w: panel_apply_per_column(ts_backfill, x, w),
             "ts_regression": panel_ts_regression,
@@ -556,12 +553,10 @@ def evaluate_panel_expression(
 
     def _panel_group_mean(x: pd.DataFrame, g: pd.DataFrame) -> pd.DataFrame:
         g = g.reindex(index=x.index, columns=x.columns)
-        out = pd.DataFrame(index=x.index, columns=x.columns, dtype=float)
-        for date in x.index:
-            row = x.loc[date]
-            grp = g.loc[date]
-            out.loc[date] = row.groupby(grp).transform("mean")
-        return out
+        xs = x.stack(dropna=False)
+        gs = g.stack(dropna=False)
+        result = xs.groupby([gs.index.get_level_values(0), gs]).transform("mean")
+        return result.unstack()
 
     safe_dict["group_mean"] = _panel_group_mean
 

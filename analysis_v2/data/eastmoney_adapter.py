@@ -19,6 +19,7 @@ import requests
 
 from ..core.field_mapping import VOLUME_ALIASES, get_optional_columns, require_columns
 from ..core.utils import normalize_chinese_date
+from ._error import call_with_timeout, log_api_error
 from .abstract_data_source import (
     AbstractDataSource,
     AdjustType,
@@ -28,7 +29,6 @@ from .abstract_data_source import (
     ReportPeriod,
 )
 from .utils import bypass_proxy
-from ._error import log_api_error, call_with_timeout
 
 logger = logging.getLogger(__name__)
 
@@ -2037,7 +2037,7 @@ class EastMoneyDataSource(AbstractDataSource):
             log_api_error(f"get_dragon_tiger_summary for {symbol}", e)
             return pd.DataFrame()
 
-    def get_limit_up_pool(self, date: str) -> pd.DataFrame:
+    def get_limit_up_pool(self, date: str, pool_type: str = "today") -> pd.DataFrame:
         """涨停股池
 
         东方财富页面: https://quote.eastmoney.com/ztb/detail#type=ztgc

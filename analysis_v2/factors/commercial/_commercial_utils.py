@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import pandas as pd
 
-from analysis_v2.core.fin_cache import get_col as _cached_col, get_ttm as _cached_ttm
+from analysis_v2.core.fin_cache import get_col as _cached_col
+from analysis_v2.core.fin_cache import get_ttm as _cached_ttm
 
 
 def _col(df: pd.DataFrame, candidates: list[str]) -> pd.Series | None:

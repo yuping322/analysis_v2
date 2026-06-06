@@ -381,6 +381,7 @@ class BigQuantDataSource(JsCliAdapterMixin, AbstractDataSource):
     def get_limit_up_pool(
         self,
         date: str,
+        pool_type: str = "today",
     ) -> pd.DataFrame:
         result = self._run_cli("get_limit_up_pool", {"date": date})
         return self._parse_result(result)
@@ -526,6 +527,7 @@ class BigQuantDataSource(JsCliAdapterMixin, AbstractDataSource):
         symbol: str,
         start_date: str | None = None,
         end_date: str | None = None,
+        count: int | None = None,
     ) -> pd.DataFrame:
         return self.get_index_daily(symbol, start_date, end_date)
 

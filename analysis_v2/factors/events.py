@@ -13,10 +13,15 @@
 
 from __future__ import annotations
 
+import logging
+
+
 import numpy as np
 import pandas as pd
 
 from .base import FactorBase, FactorRegistry
+
+logger = logging.getLogger(__name__)
 
 __all__ = [
     "AuditOpinionScoreFactor",
@@ -55,7 +60,7 @@ class ShareholderCountChangeFactor(FactorBase):
         **kwargs,
     ) -> pd.Series:
         df = self.data_source.get_shareholder_data(symbol, end_date=end_date)
-        if df.empty or "num_shareholders_change" not in df.columns:
+        if df is None or df.empty or "num_shareholders_change" not in df.columns:
             return pd.Series(dtype=float)
 
         result = -df["num_shareholders_change"] / 100.0
@@ -117,11 +122,11 @@ class DividendYieldTrailingFactor(FactorBase):
         **kwargs,
     ) -> pd.Series:
         div_df = self.data_source.get_dividend(symbol)
-        if div_df.empty or "cash_dividend" not in div_df.columns:
+        if div_df is None or div_df.empty or "cash_dividend" not in div_df.columns:
             return pd.Series(dtype=float)
 
         val_df = self.data_source.get_valuation(symbol, end_date=end_date)
-        if val_df.empty or "market_cap" not in val_df.columns:
+        if val_df is None or val_df.empty or "market_cap" not in val_df.columns:
             return pd.Series(dtype=float)
 
         cash_div = div_df["cash_dividend"]
@@ -325,7 +330,8 @@ class PerformanceSurpriseFactor(FactorBase):
                     result = df.set_index("announce_date")["_surprise"]
                     return result.sort_index().astype(float)
             return pd.Series(dtype=float)
-        except Exception:
+        except Exception as e:
+            logger.debug("pledge_risk_score: compute failed: %s", e)
             return pd.Series(dtype=float)
 
     def compute_batch(
@@ -383,11 +389,12 @@ class RepurchaseIntensityFactor(FactorBase):
                         circ_cap = val_df["circulating_market_cap"].iloc[-1]
                         if circ_cap > 0:
                             amount = amount / circ_cap
-                except Exception:
-                    pass
+                except Exception as e:
+                    logger.debug("repurchase_intensity: valuation fetch failed: %s", e)
                 return amount.sort_index().astype(float)
             return pd.Series(dtype=float)
-        except Exception:
+        except Exception as e:
+            logger.debug("repurchase_intensity: compute failed: %s", e)
             return pd.Series(dtype=float)
 
     def compute_batch(
@@ -459,9 +466,12 @@ class AuditOpinionScoreFactor(FactorBase):
             df["_score"] = df["opinion_type"].map(self._OPINION_MAP).fillna(0.0)
             if "report_date" in df.columns:
                 result = df.set_index("report_date")["_score"]
+                if end_date:
+                    result = result[result.index <= pd.Timestamp(end_date)]
                 return result.sort_index().astype(float)
             return pd.Series(dtype=float)
-        except Exception:
+        except Exception as e:
+            logger.debug("audit_opinion_score: compute failed: %s", e)
             return pd.Series(dtype=float)
 
     def compute_batch(

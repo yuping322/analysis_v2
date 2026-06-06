@@ -86,7 +86,7 @@ def _expand_via_cache(rows: list[dict], ds, date: str) -> None:
         t0 = _time.time()
         fn(*args)
         elapsed = _time.time() - t0
-        if elapsed > 0.5:  # noqa: PLR2004
+        if elapsed > 0.5:
             logger.info("  cache extract %s took %.1fs", name, elapsed)
 
 

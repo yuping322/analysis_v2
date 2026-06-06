@@ -7,7 +7,9 @@ from datetime import datetime
 from typing import Any
 
 from analysis_v2.core.config import ALL_SYMBOLS_FILE, INDICES
-from analysis_v2.data_download.compute_index_valuation import run as compute_index_valuation
+from analysis_v2.data_download.compute_index_valuation import (
+    run as compute_index_valuation,
+)
 from analysis_v2.data_download.fetcher import DataFetcher
 from analysis_v2.data_download.plans import PLANS, get_plan
 

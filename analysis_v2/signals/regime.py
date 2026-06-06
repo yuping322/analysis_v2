@@ -37,6 +37,10 @@ class RegimeVolatilitySignal(SignalBase):
         data_source=None,
     ):
         super().__init__(data_source)
+        if threshold <= 0 or threshold == 1.0:
+            raise ValueError(
+                f"RegimeVolatilitySignal: threshold must be >0 and !=1.0, got {threshold}"
+            )
         self.short_window = short_window
         self.long_window = long_window
         self.threshold = threshold

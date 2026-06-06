@@ -1798,7 +1798,7 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_dragon_tiger_summary failed for %s: %s", symbol, e)
             return pd.DataFrame()
 
-    def get_limit_up_pool(self, date) -> pd.DataFrame:
+    def get_limit_up_pool(self, date: str, pool_type: str = "today") -> pd.DataFrame:
         """获取指定日期的涨停股池
 
         注意：理杏仁API不支持批量获取全市场股票数据，

@@ -20,7 +20,6 @@ from analysis_v2.core.utils import safe_divide
 from analysis_v2.factors.base import FactorBase, FactorRegistry
 from analysis_v2.factors.commercial._commercial_utils import _apply_filter, _col
 
-
 # ============================================================================
 #  1. 长期负债 / 总资产
 # ============================================================================
@@ -616,11 +615,11 @@ class InventoryTurnoverRateQFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
         from analysis_v2.factor_batch._group_rolling import (
             _decumulate_quarterly,
             group_shift_n,
         )
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(
             _ctx,
@@ -700,11 +699,11 @@ class AssetTurnoverTTMFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
         from analysis_v2.factor_batch._group_rolling import (
             _decumulate_quarterly,
             group_shift_n,
         )
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(
             _ctx,
@@ -807,8 +806,8 @@ class RoeTTMFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
         from analysis_v2.factor_batch._group_rolling import group_shift_n
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(
             _ctx,
@@ -889,8 +888,8 @@ class RoaParentTTMFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
         from analysis_v2.factor_batch._group_rolling import group_shift_n
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(
             _ctx,
@@ -979,7 +978,6 @@ class RoicOperatingTTMFactor(FactorBase):
         **kwargs,
     ) -> pd.DataFrame:
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
-        from analysis_v2.factor_batch._group_rolling import _decumulate_quarterly
 
         ctx = get_or_create_ctx(
             _ctx,

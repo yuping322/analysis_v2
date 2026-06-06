@@ -2296,8 +2296,7 @@ class AbstractDataSource(
             DataFrame 列: symbol, name, esg_score, esg_rating, env_score,
                           social_score, gov_score, source
         """
-        msg = "ESG rating not supported by this data source"
-        raise NotImplementedError(msg)
+        return pd.DataFrame()
 
     def get_stock_hot_rank(self, date: str | None = None) -> pd.DataFrame:
         """获取个股热度排行
@@ -2519,7 +2518,8 @@ class AbstractDataSource(
         """检查数据源是否可用，不可用则抛出异常"""
         if not self.is_available():
             msg = f"{type(self).__name__} 数据源未初始化。"
-            raise RuntimeError(msg)
+            from analysis_v2.core.exceptions import DataSourceUnavailableError
+            raise DataSourceUnavailableError(msg)
 
     def get_supported_markets(self) -> list[str]:
         """获取数据源支持的市场列表
@@ -2679,12 +2679,14 @@ class DataSourceContext:
 
             ds = MootdxDataSource(**kwargs)
         else:
+            from analysis_v2.core.exceptions import DataSourceUnavailableError
             msg = f"数据源 '{source}' 不存在或不支持实时行情。当前仅 'mootdx' 可用"
-            raise RuntimeError(msg)
+            raise DataSourceUnavailableError(msg)
 
         if not isinstance(ds, RealTimeMixin):
+            from analysis_v2.core.exceptions import DataSourceUnavailableError
             msg = f"数据源 '{source}' 未实现 RealTimeMixin，无法提供实时行情"
-            raise RuntimeError(msg)
+            raise DataSourceUnavailableError(msg)
         return ds
 
     @classmethod

@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import contextvars
 import logging
+from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import TYPE_CHECKING, Iterator
+from typing import TYPE_CHECKING
 
 import pandas as pd
-from analysis_v2.data._error import API_EXCEPTIONS, _MUST_RERAISE
+
+from analysis_v2.data._error import API_EXCEPTIONS
 
 if TYPE_CHECKING:
     from ..data.abstract_data_source import AbstractDataSource
@@ -30,12 +32,12 @@ class Phase2Cache:
     """单次 Phase2 日期 × 文件组 计算上下文。"""
 
     __slots__ = (
-        "symbols",
-        "end_date",
         "adjust",
+        "end_date",
         "fetch_count",
         "returns_df",
         "shibor_change",
+        "symbols",
     )
 
     def __init__(

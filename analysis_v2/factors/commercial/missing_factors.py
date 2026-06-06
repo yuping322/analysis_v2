@@ -17,6 +17,7 @@ import numpy as np
 import pandas as pd
 
 from analysis_v2.core.utils import safe_divide
+from analysis_v2.factor_batch.panel_utils import _get_group_labels
 from analysis_v2.factors.base import FactorBase, FactorRegistry
 from analysis_v2.factor_batch.panel_utils import _get_group_labels
 

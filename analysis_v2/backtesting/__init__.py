@@ -188,12 +188,20 @@ from analysis_v2.backtesting.trade_analyzer import (
     rebuild_round_trips,
 )
 
+
+# Runner types (unified backtest result types for BacktestRunner)
 # New exports from refactored modules
 from analysis_v2.backtesting.types import (
+    BacktestConfig,
+    BenchmarkComparison,
     HoldingEntry,
     HoldingSnapshot,
+    PeriodBreakdown,
     QuantileSignalGenerator,
+    RollingMetrics,
+    TradeAnalysis,
     TradeRecord,
+    UnifiedBacktestResult,
 )
 from analysis_v2.backtesting.validation import BacktestValidator, ValidationError
 from analysis_v2.backtesting.walk_forward import (

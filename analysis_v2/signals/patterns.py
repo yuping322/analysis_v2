@@ -258,6 +258,8 @@ class GapDownSignal(SignalBase):
         for i in range(1, len(df)):
             date = df.index[i] if "date" not in df.columns else df["date"].iloc[i]
             if gap_down.iloc[i]:
+                if prev_low.iloc[i] == 0:
+                    continue
                 gap_pct = (prev_low.iloc[i] - df["high"].iloc[i]) / prev_low.iloc[i]
                 strength = min(gap_pct / 0.02, 1.0)
                 if pd.isna(strength):
