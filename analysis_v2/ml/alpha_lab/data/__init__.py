@@ -6,7 +6,6 @@ from analysis_v2.ml.alpha_lab.data.panel_loader import (
     load_factor_panel,
 )
 from analysis_v2.ml.alpha_lab.data.universe import (
-    POOL_SYMBOLS,
     get_pool_symbols,
     list_pools,
 )
@@ -17,7 +16,6 @@ from analysis_v2.ml.alpha_lab.data.wide_panel import (
 
 __all__ = [
     "META_COLS",
-    "POOL_SYMBOLS",
     "build_wide_panel",
     "get_pool_symbols",
     "list_available_factors",

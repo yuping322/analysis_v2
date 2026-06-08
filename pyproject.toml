@@ -21,6 +21,7 @@ dependencies = [
     "pytz>=2024.0",
     "jqdatasdk>=1.9.8",
     "matplotlib",
+    "deap>=1.4.4",
 ]
 
 [project.scripts]

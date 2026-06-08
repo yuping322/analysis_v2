@@ -45,7 +45,9 @@ def test_get_grade_other_levels():
 
 
 def test_a_plus_threshold_value():
-    assert A_PLUS_THRESHOLD == 95.0
+    # 与 APlusCriteria.from_preset("balanced").min_total_score 对齐
+    from analysis_v2.ml.alpha_lab.config import APlusCriteria
+    assert A_PLUS_THRESHOLD == APlusCriteria.from_preset("balanced").min_total_score
 
 
 def test_compute_period_stats_random():

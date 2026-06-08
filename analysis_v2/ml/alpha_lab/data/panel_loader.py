@@ -172,7 +172,7 @@ def load_factor_panel(
         )
 
     raw = raw[["trade_date", "instrument"] + selected]
-    raw = raw.set_index(["trade_date", "symbol" if "symbol" in raw.columns else "instrument"])
+    raw = raw.set_index(["trade_date", "instrument"])
     raw = raw.rename_axis(index={"trade_date": "date"})
     raw = raw.sort_index()
 
@@ -191,6 +191,9 @@ def load_factor_panel(
     factor_panel = raw.drop(columns=drop_cols)
 
     factor_panel = factor_panel.dropna(how="all")
+    returns_panel = returns_panel.reindex(factor_panel.index)
+    if close_panel is not None:
+        close_panel = close_panel.reindex(factor_panel.index)
     logger.info(
         "Final panel: %s, %d dates, %d symbols, %d factors",
         factor_panel.shape,

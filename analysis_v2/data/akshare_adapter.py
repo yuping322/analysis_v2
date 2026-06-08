@@ -4132,6 +4132,9 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         end_date: str | None = None,
         limit: int = 100,
     ) -> pd.DataFrame:
+        # akshare only supports per-symbol; batch not available
+        if symbol is None:
+            return pd.DataFrame()
         try:
             self._require_available()
             sym = self._normalize_symbol(symbol) if symbol else "000001"

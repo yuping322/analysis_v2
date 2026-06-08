@@ -252,6 +252,7 @@ class RobustGeneticMiner:
 
         # Core metrics: avg of |IC_IR| across periods
         avg_abs_ic_ir = float(np.mean([abs(p[1]) for p in valid_periods]))
+        avg_signed_ic_ir = float(np.mean([p[1] for p in valid_periods]))
         avg_ic = float(np.mean([abs(p[0]) for p in valid_periods]))
         avg_ic_pr = float(np.mean([p[2] for p in valid_periods]))
 
@@ -280,7 +281,8 @@ class RobustGeneticMiner:
         )
 
         individual.ic_mean = avg_ic
-        individual.ic_ir = avg_abs_ic_ir
+        individual.ic_ir = avg_signed_ic_ir  # 统一为有符号 IR,下游用 abs() 处理
+        individual.ic_ir_abs = avg_abs_ic_ir
         individual.ic_positive_ratio = avg_ic_pr
         individual.complexity = n_nodes
         individual.depth = depth
@@ -428,6 +430,7 @@ class RobustGeneticMiner:
             for attr in [
                 "ic_mean",
                 "ic_ir",
+                "ic_ir_abs",
                 "ic_positive_ratio",
                 "complexity",
                 "depth",

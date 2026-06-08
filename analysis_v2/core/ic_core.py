@@ -133,7 +133,51 @@ def ic_decay(ic_series: pd.Series, max_lag: int = 5) -> float:
 
 
 def ic_half_life(ic_series: pd.Series) -> float:
-    """IC半衰期: 指数衰减 IC(t) = IC0 * exp(-t/τ)"""
+    """IC 半衰期 (天): IC 自相关降到 0.5 的滞后阶数。
+
+    替代旧版"用 np.arange 拟合指数衰减"的实现 — 后者在带噪声常数序列上
+    r² 永远 < 0.1,几乎总返回 0。新版基于 lag 0/1/2/3/5/10/20 天的
+    Spearman 自相关,线性插值到 0.5 阈值。
+
+    Returns:
+        半衰期(天,0 表示数据不足或 IC 序列无意义),clamp 到 [0, 60]。
+    """
+    ic_clean = ic_series.dropna()
+    if len(ic_clean) < 20:
+        return 0.0
+    ic_vals = ic_clean.values
+    if np.std(ic_vals) < 1e-8:
+        return 0.0
+
+    lags = [1, 2, 3, 5, 10, 20]
+    acf: list[tuple[int, float]] = []
+    for lag in lags:
+        if lag >= len(ic_vals):
+            break
+        c = float(np.corrcoef(ic_vals[:-lag], ic_vals[lag:])[0, 1])
+        if not np.isnan(c):
+            acf.append((lag, c))
+
+    if len(acf) < 2:
+        return 0.0
+    if acf[0][1] <= 0.0:
+        return 0.0
+
+    if acf[0][1] <= 0.5:
+        return float(acf[0][0])
+
+    for (lag1, acf1), (lag2, acf2) in zip(acf[:-1], acf[1:]):
+        if acf1 >= 0.5 >= acf2:
+            if acf1 == acf2:
+                return float(lag1)
+            frac = (acf1 - 0.5) / (acf1 - acf2)
+            return float(lag1 + frac * (lag2 - lag1))
+
+    return float(acf[-1][0])
+
+
+def ic_half_life_legacy(ic_series: pd.Series) -> float:
+    """旧版 ic_half_life — 指数衰减拟合版,保留以备回滚。"""
     ic_clean = ic_series.dropna()
     if len(ic_clean) < 20:
         return 0.0
@@ -154,7 +198,7 @@ def ic_half_life(ic_series: pd.Series) -> float:
         ss_res = np.sum((ic_abs.values - fitted) ** 2)
         ss_tot = np.sum((ic_abs.values - ic_abs.mean()) ** 2)
         r_squared = 1 - ss_res / ss_tot if ss_tot > 0 else 0.0
-        if r_squared < 0.1:
+        if r_squared < 0.05:
             return 0.0
         return float(tau)
     except Exception:

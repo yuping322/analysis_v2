@@ -33,25 +33,6 @@ def test_complexity_basic():
     assert expr_depth("a + b * c") == 0  # no parens
 
 
-def test_expression_bank():
-    from analysis_v2.ml.alpha_lab.mining.expression_bank import (
-        ALLOWED_WINDOWS,
-        BINARY_OPS,
-        ROLLING_OPS,
-        UNARY_OPS,
-        seed_expressions,
-    )
-
-    assert len(UNARY_OPS) >= 5
-    assert len(ROLLING_OPS) >= 10
-    assert len(BINARY_OPS) == 4
-    assert 3 in ALLOWED_WINDOWS
-    assert 240 in ALLOWED_WINDOWS
-    seeds = seed_expressions()
-    assert len(seeds) >= 10
-    assert all(isinstance(s, str) for s in seeds)
-
-
 def test_ga_runner_minimal():
     """Minimal GA run with 1 generation to ensure pipeline works."""
     import numpy as np

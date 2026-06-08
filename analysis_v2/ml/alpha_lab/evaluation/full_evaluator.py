@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class FactorEvalResult:
-    """单因子评估结果（精简版）。"""
+    """单因子评估结果(精简版)。"""
 
     name: str
     expression: str
@@ -36,7 +36,7 @@ class FactorEvalResult:
     ic_half_life: float = 0.0
     yearly_means: dict[str, float] = field(default_factory=dict)
     n_yearly_reversals: int = 0
-    spread_top_bottom: float = 0.0
+    regime_spread: float = 0.0
     annualized_spread: float = 0.0
     max_drawdown: float = 0.0
     monotonicity: float = 0.0
@@ -48,7 +48,9 @@ class FactorEvalResult:
     error: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        d = asdict(self)
+        d["spread_top_bottom"] = d.pop("regime_spread")
+        return d
 
 
 def _yearly_means(ic_series: pd.Series) -> tuple[dict[str, float], int]:
@@ -187,6 +189,8 @@ def evaluate_factor(
         else:
             t5 = b5 = 0.0
 
+        regime_spread = t5 - b5  # 高/低 IC 日的 market-wide 平均收益差,非 quintile spread
+
         ic_total = (
             0.30 * min(100.0, abs(ir) * 50.0)
             + 0.25 * min(100.0, abs(ic_m) * 1000.0)
@@ -211,7 +215,7 @@ def evaluate_factor(
             ic_half_life=hl,
             yearly_means=yearly,
             n_yearly_reversals=n_rev,
-            spread_top_bottom=t5 - b5,
+            regime_spread=regime_spread,
             annualized_spread=ann_spread,
             monotonicity=mono,
             coverage=coverage,

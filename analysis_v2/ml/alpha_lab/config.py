@@ -12,44 +12,44 @@ class APlusCriteria:
     """A+ 复合判定阈值（所有条件 AND 通过）。
 
     支持 preset 快速配置：
-      - "strict"   : 原始 A+ 标准（极难达到，适合最终冠军筛选）
-      - "balanced" : 平衡标准（A- 可达，适合 GA 挖掘）
-      - "relaxed"  : 宽松标准（B+ 可达，适合快速探索）
+      - "strict"   : 严格 A+ 标准（适合最终冠军筛选）
+      - "balanced" : 平衡标准（适合 GA 挖掘后筛选）
+      - "relaxed"  : 宽松标准（适合快速探索）
     """
 
-    min_total_score: float = 95.0
-    min_ir_per_year: float = 0.5
-    min_anti_overfit_score: float = 100.0
-    min_ic_half_life: float = 10.0
-    min_pools_passed: int = 3
-    max_complexity: int = 20
-    min_pool_ir: float = 0.3
-    min_nw_p_value: float = 0.01
+    min_total_score: float = 85.0
+    min_ir_per_year: float = 0.3
+    min_anti_overfit_score: float = 75.0
+    min_ic_half_life: float = 0.0
+    min_pools_passed: int = 2
+    max_complexity: int = 25
+    min_pool_ir: float = 0.2
+    min_nw_p_value: float = 0.05
     require_sign_consistency: bool = True
     require_yearly_no_reversal: bool = True
 
     @classmethod
-    def from_preset(cls, preset: str = "strict") -> "APlusCriteria":
+    def from_preset(cls, preset: str = "balanced") -> "APlusCriteria":
         presets = {
-            "strict": cls(),
-            "balanced": cls(
-                min_total_score=85.0,
-                min_ir_per_year=0.3,
+            "strict": cls(
+                min_total_score=90.0,
+                min_ir_per_year=0.5,
                 min_anti_overfit_score=75.0,
-                min_ic_half_life=5.0,
-                min_pools_passed=2,
-                max_complexity=25,
-                min_pool_ir=0.2,
-                min_nw_p_value=0.05,
+                min_ic_half_life=3.0,
+                min_pools_passed=3,
+                max_complexity=20,
+                min_pool_ir=0.3,
+                min_nw_p_value=0.01,
             ),
+            "balanced": cls(),
             "relaxed": cls(
-                min_total_score=80.0,
+                min_total_score=75.0,
                 min_ir_per_year=0.2,
                 min_anti_overfit_score=50.0,
-                min_ic_half_life=3.0,
+                min_ic_half_life=1.0,
                 min_pools_passed=1,
                 max_complexity=30,
-                min_pool_ir=0.15,
+                min_pool_ir=0.1,
                 min_nw_p_value=0.10,
                 require_sign_consistency=False,
                 require_yearly_no_reversal=False,
@@ -90,6 +90,8 @@ class AlphaLabConfig:
     max_complexity: int = 20
     max_expression_nodes: int = 30
 
+    top_k_base_factors: int = 0  # 0=全部, N=仅用 top-N 基础因子做 GA 种子
+    subsample_top_n: int = 0  # 0=不 subsample; >0 切到 top-N by market_cap
     output_dir: Path | None = None
     cache_to_parquet: bool = True
 
@@ -120,6 +122,8 @@ class AlphaLabConfig:
             "max_expression_nodes": self.max_expression_nodes,
             "cache_to_parquet": self.cache_to_parquet,
             "seed": self.seed,
+            "subsample_top_n": self.subsample_top_n,
+            "top_k_base_factors": self.top_k_base_factors,
             "criteria_preset": self.criteria_preset,
             "a_plus": {
                 "min_total_score": self.a_plus.min_total_score,

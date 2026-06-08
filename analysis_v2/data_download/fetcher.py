@@ -142,7 +142,7 @@ class DataFetcher:
         for pv in data[partition_col].unique():
             if pd.isna(pv):
                 continue
-            str_pv = str(pv)
+            str_pv = pv.strftime("%Y-%m-%d") if isinstance(pv, pd.Timestamp) else str(pv)
             new_part = data[data[partition_col] == pv]
             self._manager.upsert_write(table_name, new_part, partition_value=str_pv)
 
@@ -1143,7 +1143,255 @@ class DataFetcher:
                 return len(df)
         except Exception as e:
             logger.debug("  limit_data %s failed: %s", date_str, e)
-        return 0
+        n = self._compute_limit_data_single(date_str)
+        if n:
+            logger.debug("  limit_data %s: computed from stock_daily (%d rows)", date_str, n)
+        return n
+
+    @staticmethod
+    def _limit_ratio(symbol: str) -> float:
+        """根据股票代码判断涨跌停幅度。
+
+        沪市主板 (6XXXXX.SH): 10%
+        深市主板/中小板 (0XXXXX.SZ): 10%
+        创业板 (300/301XXX.SZ): 20%
+        科创板 (688/689XXX.SH): 20%
+        北交所 (8XXXXXX.BJ / 4XXXXX.BJ / 920XXX.BJ): 30%
+        """
+        s = symbol.upper()
+        if s.endswith(".BJ"):
+            return 0.30
+        if s.startswith(("300", "301")) and s.endswith(".SZ"):
+            return 0.20
+        if s.startswith(("688", "689")) and s.endswith(".SH"):
+            return 0.20
+        return 0.10
+
+    def _compute_limit_data_single(self, date_str: str) -> int:
+        """自算 limit_data：从 stock_daily 派生涨跌停状态。
+
+        逻辑：基于 pre_close × (1 ± limit_ratio) 计算涨跌停价，
+        再判断当日 close 是否触达。limit_type: "up" / "down"。
+        若 pre_close 为空，fallback 用前一日 close。
+        """
+        try:
+            daily_df = self._manager.read("stock_daily", where={"date": date_str})
+            if daily_df is None or daily_df.empty:
+                return 0
+            daily_df = daily_df[daily_df["adjust"] == "none"] if "adjust" in daily_df.columns else daily_df
+            if daily_df.empty:
+                return 0
+            daily_df = daily_df.drop_duplicates("symbol", keep="last") if "symbol" in daily_df.columns else daily_df
+            daily_df = daily_df.set_index("symbol") if "symbol" in daily_df.columns else daily_df
+            if daily_df.empty:
+                return 0
+
+            pre_close_map = self._prev_close_map(date_str)
+
+            rows = []
+            for sym, r in daily_df.iterrows():
+                close = r.get("close")
+                if close is None or pd.isna(close):
+                    continue
+                pre_close = r.get("pre_close")
+                if pre_close is None or pd.isna(pre_close) or pre_close <= 0:
+                    pre_close = pre_close_map.get(sym)
+                if pre_close is None or pre_close <= 0:
+                    continue
+                ratio = self._limit_ratio(sym)
+                high_limit = round(pre_close * (1 + ratio), 2)
+                low_limit = round(pre_close * (1 - ratio), 2)
+                if close >= high_limit - 0.005:
+                    rows.append(
+                        {
+                            "date": pd.Timestamp(date_str),
+                            "symbol": sym,
+                            "limit_type": "up",
+                            "limit_times": 0,
+                            "first_time": None,
+                            "last_time": None,
+                            "open_times": 0,
+                            "turnover_rate": r.get("turnover_rate"),
+                            "float_mkt_cap": None,
+                            "_source": "computed:stock_daily",
+                        }
+                    )
+                elif close <= low_limit + 0.005:
+                    rows.append(
+                        {
+                            "date": pd.Timestamp(date_str),
+                            "symbol": sym,
+                            "limit_type": "down",
+                            "limit_times": 0,
+                            "first_time": None,
+                            "last_time": None,
+                            "open_times": 0,
+                            "turnover_rate": r.get("turnover_rate"),
+                            "float_mkt_cap": None,
+                            "_source": "computed:stock_daily",
+                        }
+                    )
+
+            if not rows:
+                return 0
+            df = pd.DataFrame(rows)
+            self._upsert_write("limit_data", df)
+            return len(df)
+        except Exception as e:
+            logger.debug("  _compute_limit_data %s failed: %s", date_str, e)
+            return 0
+
+    def _prev_close_map(self, date_str: str) -> dict[str, float]:
+        """返回 {symbol: close} 来自前一个交易日的 stock_daily（adjust=none）。"""
+        try:
+            from .plans import get_plan
+
+            cal_df = self._ds.get_trading_calendar()
+            if cal_df is None or cal_df.empty:
+                return {}
+            target = pd.Timestamp(date_str)
+            prior = [d for d in pd.DatetimeIndex(cal_df) if d < target]
+            if not prior:
+                return {}
+            prev_date = max(prior).strftime("%Y-%m-%d")
+            df = self._manager.read("stock_daily", where={"date": prev_date})
+            if df is None or df.empty:
+                return {}
+            df = df[df["adjust"] == "none"] if "adjust" in df.columns else df
+            if df.empty or "close" not in df.columns or "symbol" not in df.columns:
+                return {}
+            df = df.dropna(subset=["close", "symbol"])
+            return dict(zip(df["symbol"], df["close"]))
+        except Exception as e:
+            logger.debug("  _prev_close_map for %s failed: %s", date_str, e)
+            return {}
+
+    def _compute_limit_up_pool_single(self, date_str: str) -> int:
+        """自算 limit_up_pool：从 stock_daily 派生涨停股票池。"""
+        try:
+            daily_df = self._manager.read("stock_daily", where={"date": date_str})
+            if daily_df is None or daily_df.empty:
+                return 0
+            daily_df = (
+                daily_df[daily_df["adjust"] == "none"]
+                if "adjust" in daily_df.columns
+                else daily_df
+            )
+            if daily_df.empty:
+                return 0
+            daily_df = (
+                daily_df.drop_duplicates("symbol", keep="last")
+                if "symbol" in daily_df.columns
+                else daily_df
+            )
+            daily_df = (
+                daily_df.set_index("symbol")
+                if "symbol" in daily_df.columns
+                else daily_df
+            )
+            if daily_df.empty:
+                return 0
+
+            pre_close_map = self._prev_close_map(date_str)
+
+            rows = []
+            for sym, r in daily_df.iterrows():
+                close = r.get("close")
+                if close is None or pd.isna(close):
+                    continue
+                pre_close = r.get("pre_close")
+                if pre_close is None or pd.isna(pre_close) or pre_close <= 0:
+                    pre_close = pre_close_map.get(sym)
+                if pre_close is None or pre_close <= 0:
+                    continue
+                ratio = self._limit_ratio(sym)
+                high_limit = round(pre_close * (1 + ratio), 2)
+                if close >= high_limit - 0.005:
+                    rows.append(
+                        {
+                            "date": pd.Timestamp(date_str),
+                            "symbol": sym,
+                            "name": None,
+                            "limit_times": 0,
+                            "first_limit_time": None,
+                            "last_limit_time": None,
+                            "open_times": 0,
+                            "limit_reason": None,
+                            "turnover_rate": r.get("turnover_rate"),
+                            "float_mkt_cap": None,
+                            "pool_type": "limit_up",
+                            "_source": "computed:stock_daily",
+                        }
+                    )
+            if not rows:
+                return 0
+            df = pd.DataFrame(rows)
+            self._upsert_write("limit_up_pool", df)
+            return len(df)
+        except Exception as e:
+            logger.debug("  _compute_limit_up_pool %s failed: %s", date_str, e)
+            return 0
+
+    def _compute_limit_down_pool_single(self, date_str: str) -> int:
+        """自算 limit_down_pool：从 stock_daily 派生跌停股票池。"""
+        try:
+            daily_df = self._manager.read("stock_daily", where={"date": date_str})
+            if daily_df is None or daily_df.empty:
+                return 0
+            daily_df = (
+                daily_df[daily_df["adjust"] == "none"]
+                if "adjust" in daily_df.columns
+                else daily_df
+            )
+            if daily_df.empty:
+                return 0
+            daily_df = (
+                daily_df.drop_duplicates("symbol", keep="last")
+                if "symbol" in daily_df.columns
+                else daily_df
+            )
+            daily_df = (
+                daily_df.set_index("symbol")
+                if "symbol" in daily_df.columns
+                else daily_df
+            )
+            if daily_df.empty:
+                return 0
+
+            pre_close_map = self._prev_close_map(date_str)
+
+            rows = []
+            for sym, r in daily_df.iterrows():
+                close = r.get("close")
+                if close is None or pd.isna(close):
+                    continue
+                pre_close = r.get("pre_close")
+                if pre_close is None or pd.isna(pre_close) or pre_close <= 0:
+                    pre_close = pre_close_map.get(sym)
+                if pre_close is None or pre_close <= 0:
+                    continue
+                ratio = self._limit_ratio(sym)
+                low_limit = round(pre_close * (1 - ratio), 2)
+                if close <= low_limit + 0.005:
+                    rows.append(
+                        {
+                            "date": pd.Timestamp(date_str),
+                            "symbol": sym,
+                            "name": None,
+                            "limit_time": None,
+                            "limit_reason": None,
+                            "turnover_rate": r.get("turnover_rate"),
+                            "_source": "computed:stock_daily",
+                        }
+                    )
+            if not rows:
+                return 0
+            df = pd.DataFrame(rows)
+            self._upsert_write("limit_down_pool", df)
+            return len(df)
+        except Exception as e:
+            logger.debug("  _compute_limit_down_pool %s failed: %s", date_str, e)
+            return 0
 
     @register_handler("limit_up_pool")
     def _fetch_limit_up_pool(self, ctx: FetchContext) -> int:
@@ -1165,14 +1413,20 @@ class DataFetcher:
             total = 0
             for dt in dates:
                 date_str = dt.strftime("%Y-%m-%d")
+                fetched = False
                 try:
                     raw = self._ds.get_limit_up_pool(date_str)
                     if raw is not None and not raw.empty:
                         df = self._normalizer.normalize("limit_up_pool", raw)
                         self._upsert_write("limit_up_pool", df)
                         total += len(df)
+                        fetched = True
                 except Exception as e:
                     logger.debug("  limit_up_pool %s: %s", date_str, e)
+                if not fetched:
+                    n = self._compute_limit_up_pool_single(date_str)
+                    if n:
+                        total += n
             if total:
                 logger.info(
                     "  limit_up_pool: stored %d rows (%d dates)", total, len(dates)
@@ -1202,14 +1456,20 @@ class DataFetcher:
             total = 0
             for dt in dates:
                 date_str = dt.strftime("%Y-%m-%d")
+                fetched = False
                 try:
                     raw = self._ds.get_limit_down_pool(date_str)
                     if raw is not None and not raw.empty:
                         df = self._normalizer.normalize("limit_down_pool", raw)
                         self._upsert_write("limit_down_pool", df)
                         total += len(df)
+                        fetched = True
                 except Exception as e:
                     logger.debug("  limit_down_pool %s: %s", date_str, e)
+                if not fetched:
+                    n = self._compute_limit_down_pool_single(date_str)
+                    if n:
+                        total += n
             if total:
                 logger.info(
                     "  limit_down_pool: stored %d rows (%d dates)", total, len(dates)
@@ -1933,6 +2193,19 @@ class DataFetcher:
 
     @register_handler("analyst_report")
     def _fetch_analyst_report(self, ctx: FetchContext) -> int:
+        # Batch fetch by date (tushare supports symbol=None → all reports)
+        n = self._fetch_and_store(
+            "analyst_report",
+            lambda s, sd, ed: self._ds.get_analyst_report(
+                symbol=s, start_date=sd, end_date=ed, limit=50000
+            ),
+            symbols=None,
+            start_date=ctx.start_date,
+            end_date=ctx.end_date,
+        )
+        if n > 0 or not ctx.symbols:
+            return n
+        # Fallback: per-symbol (akshare etc.)
         return self._fetch_and_store(
             "analyst_report",
             lambda s, sd, ed: self._ds.get_analyst_report(symbol=s, limit=200),
@@ -2187,6 +2460,7 @@ class DataFetcher:
         symbols: list[str] | None = None,
         force: bool = False,
         max_workers: int = FETCH_MAX_WORKERS,
+        daily_only: bool = False,
     ) -> bool:
         """自动增量更新：探测缺失数据，只下载新增部分。
 
@@ -2194,6 +2468,7 @@ class DataFetcher:
         - 日频分区表 → 对比交易日历，补缺失日期
         - 非分区表 (meta/quarterly) → 检查 TTL，过期则重拉
         - 事件分区表 → 检查最新分区 TTL，过期则补新增
+        - daily_only=True → 跳过 Pass 2/3（event/meta 表），只补日频表
         """
         from ..core.config import ALL_SYMBOLS_FILE
 
@@ -2241,6 +2516,13 @@ class DataFetcher:
             and get_table_schema(t).partition_by is not None
             and get_table_schema(t).frequency == "daily"
         ]
+
+        # daily_only 模式跳过 event 表（ttl_hours>0 需 per-symbol 迭代）
+        if daily_only:
+            daily_partitioned = [
+                t for t in daily_partitioned
+                if get_table_schema(t).ttl_hours == 0
+            ]
 
         for table in daily_partitioned:
             schema = get_table_schema(table)
@@ -2318,6 +2600,8 @@ class DataFetcher:
                         )
 
         # ─── Pass 2: 非分区表 → 检查 TTL ──────────────────
+        if daily_only:
+            return overall_ok
         non_partitioned = [
             t
             for t in all_tables

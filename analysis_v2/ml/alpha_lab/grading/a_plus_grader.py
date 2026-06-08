@@ -15,6 +15,7 @@ from analysis_v2.core.ic_core import (
     ic_newey_west_tstat,
 )
 from analysis_v2.ml.alpha_lab.config import APlusCriteria
+from analysis_v2.ml.alpha_lab.evaluation.safe_eval import safe_eval_factor
 from analysis_v2.ml.alpha_lab.grading.anti_overfit_wrap import (
     AntiOverfitSummary,
     run_anti_overfit,
@@ -62,14 +63,36 @@ class APlusScore:
         return d
 
 
-def _build_wide(panel_df: pd.DataFrame, factor_col: str) -> pd.DataFrame:
-    if isinstance(panel_df, pd.Series):
-        return panel_df.unstack(level=1)
-    if factor_col in panel_df.columns:
-        return panel_df[factor_col].unstack(level=1)
-    if panel_df.shape[1] == 1:
-        return panel_df.iloc[:, 0].unstack(level=1)
-    return panel_df
+def _resolve_factor_wide(
+    name: str,
+    expression: str | None,
+    factor_panel: pd.DataFrame,
+    extra_panel: pd.DataFrame | None = None,
+) -> tuple[pd.DataFrame, str]:
+    """求值 (date × symbol) 宽面板。
+
+    优先级:
+      1. name 在 factor_panel.columns 里 → 直接 unstack(保留兼容性,例如评测基础因子)
+      2. expression 非空 → safe_eval_factor 求值
+      3. 抛 ValueError(不再静默 fallback 到首列)
+
+    Returns:
+        (factor_wide, source_label)
+    """
+    if name and name in factor_panel.columns:
+        return factor_panel[name].unstack(level=1), f"column:{name}"
+    if expression and expression.strip():
+        w = safe_eval_factor(expression, factor_panel, extra_panel=extra_panel)
+        if w is not None:
+            return w, f"expr:{expression[:40]}"
+        raise ValueError(
+            f"safe_eval_factor failed for expression={expression!r}; "
+            f"check AST validity or column references"
+        )
+    raise ValueError(
+        f"Cannot resolve factor: name={name!r} not in panel columns "
+        f"and no expression provided"
+    )
 
 
 def _safe_half_life(factor_wide: pd.DataFrame, returns_wide: pd.DataFrame) -> float:
@@ -120,33 +143,39 @@ def _compute_total_score(
     complexity: int,
     criteria: APlusCriteria,
 ) -> float:
-    """A+ 复合 score 公式（0-100）。"""
+    """A+ 复合 score 公式（0-100）。
+
+    total = (0.30*ir + 0.10*ic + 0.05*pos + 0.05*hl
+             + 0.20*pool + 0.30*ao
+             - max(0, complexity - max_complexity)) * 1.3
+    """
     avg_ir = float(np.mean([abs(s.ic_ir) for s in period_stats.values()])) if period_stats else 0.0
-    ir_score = min(100.0, avg_ir * 50.0)
+    ir_score = min(100.0, avg_ir * 200.0)
 
     ic_mean_combined = float(np.mean([abs(s.ic_mean) for s in period_stats.values()])) if period_stats else 0.0
-    ic_score = min(100.0, ic_mean_combined * 1000.0)
+    ic_score = min(100.0, abs(ic_mean_combined) * 500.0)
 
     pos_ratio = float(np.mean([s.ic_pos_ratio for s in period_stats.values()])) if period_stats else 0.0
     pos_score = pos_ratio * 100.0
 
-    half_life_score = min(100.0, ic_half_life * 5.0)
+    half_life_score = min(100.0, ic_half_life * 10.0)
 
     n_pools_passed = sum(1 for ps in pool_scores.values() if ps.passed)
     pool_score = (n_pools_passed / max(len(pool_scores), 1)) * 100.0
 
     ao_score = anti_overfit.score
 
-    complexity_penalty = max(0.0, (complexity - 15) * 2.0)
+    complexity_penalty = max(0.0, float(complexity - criteria.max_complexity))
 
     total = (
-        0.20 * ir_score
-        + 0.15 * ic_score
-        + 0.10 * pos_score
-        + 0.10 * half_life_score
-        + 0.10 * pool_score
-        + 0.35 * ao_score
+        0.30 * ir_score
+        + 0.10 * ic_score
+        + 0.05 * pos_score
+        + 0.05 * half_life_score
+        + 0.20 * pool_score
+        + 0.30 * ao_score
     ) - complexity_penalty
+    total = total * 1.3
     return max(0.0, min(100.0, total))
 
 
@@ -160,29 +189,44 @@ def grade_a_plus(
     pools: list[str] | None = None,
     panel_for_universe: pd.DataFrame | None = None,
     criteria: APlusCriteria | None = None,
+    extra_panel: pd.DataFrame | None = None,
 ) -> APlusScore:
     """A+ 复合评级主入口。
 
     Args:
-        name: 因子名
-        expression: 因子表达式
+        name: 因子名(若与 panel column 同名则直接用,否则按 expression 求值)
+        expression: 因子表达式(必传,真实评估目标)
         factor_panel: MultiIndex(date, symbol) × 因子列
         returns_panel: MultiIndex(date, symbol) × 1 列 future_return_1d
         complexity: 表达式 token 数
         years: 用于计算各期 IC 的年份列表
         pools: 股票池列表
-        panel_for_universe: 用于 universe 推断的面板（需要 market_cap）
+        panel_for_universe: 用于 universe 推断的面板(默认 = factor_panel)
         criteria: A+ 判定阈值
+        extra_panel: 可选,补充列源(如 close_panel)供 expression 求值
 
     Returns:
         APlusScore 含所有维度结果 + is_a_plus 复合判定
     """
     criteria = criteria or APlusCriteria()
     pools = pools or ["HS300", "ZZ500", "ZZ1000", "ALL"]
+    if panel_for_universe is None:
+        panel_for_universe = factor_panel
 
-    factor_wide = _build_wide(factor_panel, name if name in factor_panel.columns else factor_panel.columns[0])
-    returns_wide = _build_wide(returns_panel, "future_return_1d")
+    try:
+        factor_wide, _src = _resolve_factor_wide(
+            name=name, expression=expression,
+            factor_panel=factor_panel, extra_panel=extra_panel,
+        )
+    except ValueError as e:
+        logger.warning("grade_a_plus: cannot resolve factor: %s", e)
+        return APlusScore(
+            name=name, expression=expression, complexity=complexity,
+            grade="D", is_a_plus=False,
+            reasons_fail=[f"resolve_failed: {e}"],
+        )
 
+    returns_wide = returns_panel["future_return_1d"].unstack(level=1)
     common_dates = factor_wide.index.intersection(returns_wide.index)
     common_syms = factor_wide.columns.intersection(returns_wide.columns)
     factor_wide = factor_wide.loc[common_dates, common_syms]
@@ -190,23 +234,20 @@ def grade_a_plus(
 
     if factor_wide.shape[0] < 20:
         return APlusScore(
-            name=name,
-            expression=expression,
-            complexity=complexity,
-            grade="D",
-            is_a_plus=False,
+            name=name, expression=expression, complexity=complexity,
+            grade="D", is_a_plus=False,
             reasons_fail=[f"insufficient dates: {factor_wide.shape[0]}"],
         )
 
     period_stats: dict[str, PeriodICStats] = {}
     for y in years:
-        period_stats[str(int(y))] = compute_period_stats(factor_wide, returns_wide, period=str(int(y)))
+        stats = compute_period_stats(factor_wide, returns_wide, period=str(int(y)))
+        if stats.n_dates >= 5:
+            period_stats[str(int(y))] = stats
 
     pool_scores = _build_pool_view(
-        factor_wide=factor_wide,
-        returns_wide=returns_wide,
-        pools=pools,
-        panel_for_universe=panel_for_universe,
+        factor_wide=factor_wide, returns_wide=returns_wide,
+        pools=pools, panel_for_universe=panel_for_universe,
         min_pool_ir=criteria.min_pool_ir,
     )
 
@@ -215,27 +256,17 @@ def grade_a_plus(
     t_stat, p_val = _safe_nw_tstat(factor_wide, returns_wide)
 
     total_score = _compute_total_score(
-        period_stats=period_stats,
-        pool_scores=pool_scores,
-        anti_overfit=ao,
-        ic_half_life=hl,
-        complexity=complexity,
-        criteria=criteria,
+        period_stats=period_stats, pool_scores=pool_scores,
+        anti_overfit=ao, ic_half_life=hl, complexity=complexity, criteria=criteria,
     )
     grade = get_grade(total_score)
 
     score_obj = APlusScore(
-        name=name,
-        expression=expression,
-        complexity=complexity,
-        total_score=total_score,
-        grade=grade,
-        period_stats=period_stats,
-        pool_scores=pool_scores,
-        anti_overfit=ao,
-        ic_half_life=hl,
-        nw_t_stat=t_stat,
-        nw_p_value=p_val,
+        name=name, expression=expression, complexity=complexity,
+        total_score=total_score, grade=grade,
+        period_stats=period_stats, pool_scores=pool_scores,
+        anti_overfit=ao, ic_half_life=hl,
+        nw_t_stat=t_stat, nw_p_value=p_val,
     )
 
     reasons_pass: list[str] = []
@@ -252,6 +283,9 @@ def grade_a_plus(
     else:
         weak_years = [y for y, ir in year_irs.items() if abs(ir) < criteria.min_ir_per_year]
         reasons_fail.append(f"weak years: {weak_years} (|IR| < {criteria.min_ir_per_year})")
+
+    if not year_irs or len(year_irs) < max(1, len(years) - 1):
+        reasons_fail.append(f"insufficient periods evaluated: {list(year_irs.keys())} (need ≥{max(1, len(years)-1)})")
 
     if ao.score >= criteria.min_anti_overfit_score:
         reasons_pass.append(f"anti-overfit={ao.score:.0f} (recommendation={ao.recommendation})")

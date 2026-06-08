@@ -1,4 +1,9 @@
-"""walk_forward — 包装 mining.walk_forward_eval 适配表达式列表。"""
+"""walk_forward — alpha_lab 风格 walk-forward 评估(sliding-window 内置实现)。
+
+注:仓库 ``mining.walk_forward_eval`` 期望长格式 + 内部 unstack,与 alpha_lab
+已就绪的 wide 格式接口不一致。保留 alpha_lab 原生 sliding-window 实现,
+后续如需统一可改用 ``evaluation.overfitting._walk_forward_test``。
+"""
 
 from __future__ import annotations
 
@@ -46,7 +51,7 @@ def walk_forward_eval(
     min_ic_ir: float = 0.3,
     consistency_threshold: float = 0.5,
 ) -> WalkForwardSummary:
-    """对单因子跑 walk-forward 评估。
+    """对单因子跑 walk-forward 评估(sliding-window)。
 
     Args:
         name: 因子名
@@ -71,14 +76,9 @@ def walk_forward_eval(
         ic_series = cross_sectional_ic(f_w, r_w)
         if len(ic_series) < 60:
             return WalkForwardSummary(
-                factor_name=name,
-                expression=expression,
-                n_splits=0,
-                avg_train_ic_ir=0.0,
-                avg_val_ic_ir=0.0,
-                overall_ic_ir=0.0,
-                consistency_score=0.0,
-                passed=False,
+                factor_name=name, expression=expression,
+                n_splits=0, avg_train_ic_ir=0.0, avg_val_ic_ir=0.0,
+                overall_ic_ir=0.0, consistency_score=0.0, passed=False,
                 error=f"insufficient IC series ({len(ic_series)} days)",
             )
 
@@ -134,14 +134,9 @@ def walk_forward_eval(
 
         if not train_results:
             return WalkForwardSummary(
-                factor_name=name,
-                expression=expression,
-                n_splits=0,
-                avg_train_ic_ir=0.0,
-                avg_val_ic_ir=0.0,
-                overall_ic_ir=0.0,
-                consistency_score=0.0,
-                passed=False,
+                factor_name=name, expression=expression,
+                n_splits=0, avg_train_ic_ir=0.0, avg_val_ic_ir=0.0,
+                overall_ic_ir=0.0, consistency_score=0.0, passed=False,
                 error="no valid splits",
             )
 
@@ -157,8 +152,7 @@ def walk_forward_eval(
         consistency = n_passed / len(train_results)
 
         return WalkForwardSummary(
-            factor_name=name,
-            expression=expression,
+            factor_name=name, expression=expression,
             n_splits=len(train_results),
             avg_train_ic_ir=avg_tr,
             avg_val_ic_ir=avg_va,
@@ -172,14 +166,9 @@ def walk_forward_eval(
     except Exception as e:
         logger.exception("walk_forward_eval %s failed: %s", name, e)
         return WalkForwardSummary(
-            factor_name=name,
-            expression=expression,
-            n_splits=0,
-            avg_train_ic_ir=0.0,
-            avg_val_ic_ir=0.0,
-            overall_ic_ir=0.0,
-            consistency_score=0.0,
-            passed=False,
+            factor_name=name, expression=expression,
+            n_splits=0, avg_train_ic_ir=0.0, avg_val_ic_ir=0.0,
+            overall_ic_ir=0.0, consistency_score=0.0, passed=False,
             error=str(e),
         )
 

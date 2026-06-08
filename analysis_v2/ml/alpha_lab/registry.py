@@ -1,4 +1,4 @@
-"""registry — alpha_lab A+ 冠军注册表（继承 ChampionRegistry）。"""
+"""registry — alpha_lab A+ 冠军注册表(继承 ChampionRegistry)。"""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class APlusChampionFactor(ChampionFactor):
-    """A+ 冠军因子（含 alpha_lab 评分字段）。"""
+    """A+ 冠军因子(含 alpha_lab 评分字段)。"""
 
     a_plus_score: float = 0.0
     a_plus: bool = False
@@ -36,45 +36,75 @@ class ALChampionRegistry(ChampionRegistry):
         score: Any,
         generation: int = 0,
         parent_names: list[str] | None = None,
-    ) -> ChampionFactor:
+    ) -> APlusChampionFactor:
         """注册 APlusScore 到 registry。
 
-        Args:
-            name: 因子名
-            expression: 表达式
-            score: APlusScore 或类似含 to_dict() 的对象
-            generation: GA 代数
-            parent_names: 父因子名
-
-        Returns:
-            ChampionFactor
+        返回 ``APlusChampionFactor``(已实例化,字段从 score 提取)。
+        ``metrics`` 仍写入 base ``ChampionFactor.metrics`` dict 用于序列化/查询。
         """
-        metrics: dict[str, Any] = {
-            "a_plus_score": float(getattr(score, "total_score", 0.0)),
-            "a_plus": bool(getattr(score, "is_a_plus", False)),
-            "is_grade": str(getattr(score, "grade", "D")),
-            "anti_overfit_score": float(
-                getattr(getattr(score, "anti_overfit", None), "score", 0.0)
-            ),
-            "ic_half_life": float(getattr(score, "ic_half_life", 0.0)),
-            "complexity": int(getattr(score, "complexity", 0)),
-        }
+        a_plus_score = float(getattr(score, "total_score", 0.0))
+        is_a_plus = bool(getattr(score, "is_a_plus", False))
+        grade = str(getattr(score, "grade", "D"))
+        ao_score = float(getattr(getattr(score, "anti_overfit", None), "score", 0.0))
+        ic_hl = float(getattr(score, "ic_half_life", 0.0))
+        complexity = int(getattr(score, "complexity", 0))
+
         period_stats = getattr(score, "period_stats", {}) or {}
+        periods_evaluated = list(period_stats.keys())
+        pool_scores = getattr(score, "pool_scores", {}) or {}
+        pools_evaluated = list(pool_scores.keys())
+
+        metrics: dict[str, Any] = {
+            "a_plus_score": a_plus_score,
+            "a_plus": is_a_plus,
+            "is_grade": grade,
+            "anti_overfit_score": ao_score,
+            "ic_half_life": ic_hl,
+            "complexity": complexity,
+            "periods_evaluated": periods_evaluated,
+            "pools_evaluated": pools_evaluated,
+        }
         for pname, pstat in period_stats.items():
             metrics[f"ir_{pname}"] = float(getattr(pstat, "ic_ir", 0.0))
             metrics[f"ic_mean_{pname}"] = float(getattr(pstat, "ic_mean", 0.0))
-        pool_scores = getattr(score, "pool_scores", {}) or {}
         for pool_name, ps in pool_scores.items():
             metrics[f"pool_ir_{pool_name}"] = float(getattr(ps, "ic_ir", 0.0))
             metrics[f"pool_passed_{pool_name}"] = bool(getattr(ps, "passed", False))
 
-        return self.register(
+        base = self.register(
             name=name,
             expression=expression,
             metrics=metrics,
             generation=generation,
             parent_names=parent_names,
         )
+
+        try:
+            champ = APlusChampionFactor(
+                name=base.name,
+                expression=base.expression,
+                version=base.version,
+                created_at=base.created_at,
+                updated_at=base.updated_at,
+                metrics=base.metrics,
+                status=base.status,
+                generation=base.generation,
+                parent_names=list(base.parent_names),
+                a_plus_score=a_plus_score,
+                a_plus=is_a_plus,
+                is_grade=grade,
+                periods_evaluated=periods_evaluated,
+                pools_evaluated=pools_evaluated,
+                anti_overfit_score=ao_score,
+            )
+            with self._lock:
+                self._champions[champ.name] = champ
+                self._dirty = True
+                self._save()
+            return champ
+        except Exception as e:
+            logger.warning("APlusChampionFactor construction failed for %s: %s", name, e)
+            return base  # type: ignore[return-value]
 
     def list_a_plus(self) -> list[ChampionFactor]:
         return [c for c in self.list_all() if c.metrics.get("a_plus", False)]

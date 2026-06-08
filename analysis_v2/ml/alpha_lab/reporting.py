@@ -87,15 +87,18 @@ def generate_report(result: Any, output_path: Path | str) -> Path:
         lines.append("| Name | Expression | Score | Grade | IR (per year) | Pools | AO | HL |")
         lines.append("| --- | --- | --- | --- | --- | --- | --- | --- |")
         for s in a_plus:
+            if s is None:
+                continue
             expr = s.get("expression", "")[:60]
             irs = []
-            for k, v in s.get("period_stats", {}).items():
+            for k, v in (s.get("period_stats") or {}).items():
                 irs.append(f"{k}={v.get('ic_ir', 0):.2f}")
             pools = []
-            for k, v in s.get("pool_scores", {}).items():
+            for k, v in (s.get("pool_scores") or {}).items():
                 if v.get("passed"):
                     pools.append(k)
-            ao = s.get("anti_overfit", {}).get("score", 0)
+            ao_obj = s.get("anti_overfit") or {}
+            ao = ao_obj.get("score", 0) if isinstance(ao_obj, dict) else 0
             hl = s.get("ic_half_life", 0)
             lines.append(
                 f"| `{s.get('name', '?')}` | `{expr}` | {s.get('total_score', 0):.1f} | {s.get('grade', '?')} | {', '.join(irs)} | {', '.join(pools)} | {ao} | {hl:.1f} |"
@@ -108,8 +111,11 @@ def generate_report(result: Any, output_path: Path | str) -> Path:
         lines.append("| Rank | Name | Expression | Score | Grade | IC IR | AO |")
         lines.append("| --- | --- | --- | --- | --- | --- | --- |")
         for i, s in enumerate(top[:20]):
+            if s is None:
+                continue
             expr = s.get("expression", "")[:50]
-            ao = s.get("anti_overfit", {}).get("score", 0)
+            ao_obj = s.get("anti_overfit") or {}
+            ao = ao_obj.get("score", 0) if isinstance(ao_obj, dict) else 0
             lines.append(
                 f"| {i + 1} | `{s.get('name', '?')}` | `{expr}` | {s.get('total_score', 0):.1f} | {s.get('grade', '?')} | {s.get('ga_ic_ir', 0):.3f} | {ao} |"
             )

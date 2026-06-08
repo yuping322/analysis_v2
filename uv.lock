@@ -238,6 +238,7 @@ name = "analysis-v2"
 version = "2.0.0"
 source = { editable = "." }
 dependencies = [
+    { name = "deap" },
     { name = "duckdb" },
     { name = "jqdatasdk" },
     { name = "matplotlib" },
@@ -337,6 +338,7 @@ dev = [
 requires-dist = [
     { name = "akshare", marker = "extra == 'akshare'", specifier = ">=1.18.60" },
     { name = "analysis-v2", extras = ["akshare", "tushare", "efinance", "oss", "talib", "prod", "pyqlib", "ml", "mining", "backtesting", "viz", "dev"], marker = "extra == 'all'" },
+    { name = "deap", specifier = ">=1.4.4" },
     { name = "deap", marker = "extra == 'mining'", specifier = ">=1.4.4" },
     { name = "duckdb", specifier = ">=1.5.2" },
     { name = "efinance", marker = "extra == 'efinance'", specifier = ">=0.5.0" },

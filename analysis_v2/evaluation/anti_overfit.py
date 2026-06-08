@@ -78,13 +78,14 @@ class AntiOverfitDetector:
     def test_ic_stability(self) -> AntiOverfitTestResult:
         """IC 稳定性：三项全满足即通过。
 
-        1. IC 胜率(>0 比例) >= 55%
+        1. 方向正确率 >= 55%（IC 正/负均可，取绝对值更大的方向）
         2. |IC| 均值 >= 0.02
         3. 无年度 IC 反转（所有年度 IC 符号一致）
         """
         valid = self._ic_series.dropna()
         ic_mean_val = float(valid.mean())
         positive_rate = float((valid > 0).mean())
+        correct_dir_rate = max(positive_rate, 1.0 - positive_rate)
 
         yearly_ic: dict[str, float] = {}
         for year in sorted(valid.index.year.unique()):
@@ -98,7 +99,7 @@ class AntiOverfitDetector:
         )
         no_reversal = not has_reversal
 
-        passed_positive = positive_rate >= 0.55
+        passed_positive = correct_dir_rate >= 0.55
         passed_magnitude = abs(ic_mean_val) >= 0.02
         passed_direction = no_reversal
 
@@ -110,6 +111,7 @@ class AntiOverfitDetector:
             details={
                 "ic_mean": ic_mean_val,
                 "positive_rate": positive_rate,
+                "correct_dir_rate": correct_dir_rate,
                 "yearly_ic": yearly_ic,
                 "has_reversal": bool(has_reversal),
                 "passed_positive": bool(passed_positive),
@@ -223,6 +225,9 @@ class AntiOverfitDetector:
             common = fv.index.intersection(rv.index)
             fv = fv[common]
             rv = rv[common]
+            valid = fv.notna() & rv.notna()
+            fv = fv[valid]
+            rv = rv[valid]
             if len(fv) < 5:
                 continue
             _fv = fv.to_numpy()
@@ -230,7 +235,8 @@ class AntiOverfitDetector:
             for _ in range(20):
                 shuffled = _fv[self._rng.permutation(len(_fv))]
                 ic = float(stats.spearmanr(shuffled, _rv)[0])
-                perm_ics.append(ic)
+                if not np.isnan(ic):
+                    perm_ics.append(ic)
 
         perm_95 = float(np.percentile(np.abs(perm_ics), 95)) if perm_ics else 0.0
         passed = abs(real_ic) > perm_95

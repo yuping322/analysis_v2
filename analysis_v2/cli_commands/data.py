@@ -1262,6 +1262,51 @@ def _cmd_backfill(args: argparse.Namespace) -> int:
     return _cmd_backfill_internal(args)
 
 
+def _cmd_auto_update_internal(args: argparse.Namespace) -> int:
+    """Smart incremental update: only fill missing dates per table."""
+    try:
+        from analysis_v2.data_download.fetcher import DataFetcher
+    except ImportError as e:
+        print(f"Error: data_download module not available: {e}")
+        return 1
+
+    fetcher = DataFetcher()
+    daily_only = getattr(args, "daily_only", False)
+    ok = fetcher.auto_update(
+        symbols=None,
+        force=False,
+        max_workers=getattr(args, "workers", 4),
+        daily_only=daily_only,
+    )
+    return 0 if ok else 1
+
+
+def _run_auto_update_impl(**kwargs) -> int:
+    import argparse
+
+    ns = argparse.Namespace(**kwargs)
+    return _cmd_auto_update_internal(ns)
+
+
+def _cmd_auto_update(args: argparse.Namespace) -> int:
+    """Smart incremental update: detect missing dates per table and only fetch those."""
+    if getattr(args, "background", False):
+        from .pipeline import submit_callable
+
+        task_id = submit_callable(
+            name="data:auto_update",
+            fn=_run_auto_update_impl,
+            kwargs={
+                "workers": getattr(args, "workers", 4),
+                "daily_only": getattr(args, "daily_only", False),
+            },
+            timeout=getattr(args, "timeout", 7200),
+        )
+        print(f"Task submitted: {task_id}")
+        return 0
+    return _cmd_auto_update_internal(args)
+
+
 def register(subparsers: argparse._SubParsersAction) -> None:
     p = subparsers.add_parser(
         "data",
@@ -1719,3 +1764,24 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
     )
     pb.set_defaults(handler=_cmd_backfill)
+
+    # ── auto-update (smart incremental) ───────────────────────────
+    pa = sub.add_parser(
+        "auto-update",
+        help="智能增量更新：只补缺失日期（比 sync 快很多）",
+    )
+    pa.add_argument(
+        "--workers", type=int, default=4, help="并发数（默认 4）"
+    )
+    pa.add_argument(
+        "--daily-only",
+        action="store_true",
+        help="只处理日频表（跳过 event/news 表，更快完成）",
+    )
+    pa.add_argument(
+        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
+    )
+    pa.add_argument(
+        "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
+    )
+    pa.set_defaults(handler=_cmd_auto_update)
