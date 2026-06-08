@@ -9,9 +9,7 @@ import pandas as pd
 
 from analysis_v2.core.ic_core import cross_sectional_ic, ic_ir, ic_mean, ic_std
 from analysis_v2.ml.alpha_lab.data.universe import (
-    _denormalize_for_panel as _denorm,
-)
-from analysis_v2.ml.alpha_lab.data.universe import (
+    _denormalize_to_factorall,
     get_pool_symbols,
 )
 
@@ -47,7 +45,7 @@ def _match_pool_to_factor_columns(
     """把 pool symbols 映射到 factor_wide.columns 的格式。
 
     factor_columns 可能是 .XSHG/.XSHE (factors_all),pool 内部 .SH/.SZ
-    (core.symbols)。两者通过 ``_denormalize_for_panel`` 桥接。
+    (core.symbols)。两者通过 ``_denormalize_to_factorall`` 桥接。
     """
     if not pool_symbols:
         return []
@@ -55,7 +53,7 @@ def _match_pool_to_factor_columns(
     out: list[str] = []
     for sym in pool_symbols:
         candidate_a = sym
-        candidate_b = _denorm_to_factorall(sym)
+        candidate_b = _denormalize_to_factorall(sym)
         if str(candidate_a).upper() in cols_upper:
             for c in factor_columns:
                 if str(c).upper() == str(candidate_a).upper():
@@ -74,18 +72,6 @@ def _match_pool_to_factor_columns(
             seen.add(str(c).upper())
             out_unique.append(c)
     return out_unique
-
-
-def _denorm_to_factorall(s: str) -> str:
-    """core.symbols .SH/.SZ → factors_all .XSHG/.XSHE。"""
-    if not isinstance(s, str):
-        return s
-    base = s.split(".", 1)[0]
-    if s.upper().endswith(".SH"):
-        return f"{base}.XSHG"
-    if s.upper().endswith(".SZ"):
-        return f"{base}.XSHE"
-    return s
 
 
 def evaluate_pools(

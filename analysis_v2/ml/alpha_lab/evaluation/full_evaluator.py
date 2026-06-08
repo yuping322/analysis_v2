@@ -24,7 +24,13 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class FactorEvalResult:
-    """单因子评估结果(精简版)。"""
+    """单因子评估结果(精简版)。
+
+    字段含义说明:
+      - ``regime_spread``: 高/低 IC 日的 market-wide 平均收益差(IC regime 指标),
+        **不是** quintile spread。quintile spread 指标请使用 ``annualized_spread``。
+      - ``annualized_spread``: 因子 quintile 1 vs quintile 5 的日均收益差 × 252(年化)。
+    """
 
     name: str
     expression: str
@@ -48,9 +54,7 @@ class FactorEvalResult:
     error: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        d = asdict(self)
-        d["spread_top_bottom"] = d.pop("regime_spread")
-        return d
+        return asdict(self)
 
 
 def _yearly_means(ic_series: pd.Series) -> tuple[dict[str, float], int]:

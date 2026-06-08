@@ -115,6 +115,133 @@ class TestLimitRatio:
 
 
 # ─────────────────────────────────────────────────────────────────────────
+# Fix 5: ST/*ST 股 5% 涨跌停处理
+# ─────────────────────────────────────────────────────────────────────────
+
+
+class TestStStockLimitHandling:
+    """验证 ST/*ST 股按 5% 涨跌停处理,普通股票保持原行为。"""
+
+    def test_st_cache_initially_none(self, fetcher: DataFetcher):
+        """初始缓存为 None,触发懒加载。"""
+        assert fetcher._st_set_cache is None
+
+    def test_st_cache_reused(self, fetcher: DataFetcher):
+        """缓存命中: 第二次调用复用,不再访问 ds。"""
+        # 模拟已缓存
+        fetcher._st_set_cache = {"600000.SH", "300750.SZ"}
+        assert fetcher._is_st("600000.SH") is True
+        assert fetcher._is_st("300750.SZ") is True
+        assert fetcher._is_st("000001.SZ") is False
+
+    def test_is_st_case_insensitive(self, fetcher: DataFetcher):
+        """_is_st 大小写不敏感。"""
+        fetcher._st_set_cache = {"600000.SH"}
+        assert fetcher._is_st("600000.sh") is True
+        assert fetcher._is_st("600000.Sh") is True
+
+    def test_limit_ratio_with_st_overrides(self, fetcher: DataFetcher):
+        """ST 状态优先于代码判断 → 5%。"""
+        fetcher._st_set_cache = {"600000.SH"}
+        # 600000.SH 主板应该是 10%,但 ST 状态覆盖为 5%
+        assert fetcher._limit_ratio_with_st("600000.SH") == 0.05
+        # 300750.SZ 创业板应该是 20%,ST 时为 5%
+        fetcher._st_set_cache = {"300750.SZ"}
+        assert fetcher._limit_ratio_with_st("300750.SZ") == 0.05
+        # 688981.SH 科创板 20%,ST 时为 5%
+        fetcher._st_set_cache = {"688981.SH"}
+        assert fetcher._limit_ratio_with_st("688981.SH") == 0.05
+
+    def test_limit_ratio_with_st_non_st_falls_back(self, fetcher: DataFetcher):
+        """非 ST 股票走 _limit_ratio 原逻辑。"""
+        fetcher._st_set_cache = set()  # 无 ST
+        assert fetcher._limit_ratio_with_st("600000.SH") == 0.10  # 主板
+        assert fetcher._limit_ratio_with_st("300750.SZ") == 0.20  # 创业板
+        assert fetcher._limit_ratio_with_st("688981.SH") == 0.20  # 科创板
+        assert fetcher._limit_ratio_with_st("830799.BJ") == 0.30  # 北交所
+
+    def test_get_st_set_handles_missing_getter(self, fetcher: DataFetcher):
+        """_get_st_set 在 ds.get_st_stocks 缺失时回退到 st_history 或空集。"""
+        # 模拟 _ds.get_st_stocks 抛异常
+        with patch.object(fetcher._ds, "get_st_stocks", side_effect=Exception("fail")):
+            # 模拟 st_history 也读不到(空结果)
+            with patch.object(fetcher._manager, "read", return_value=None):
+                result = fetcher._get_st_set()
+                assert result == set()
+                assert fetcher._st_set_cache == set()
+
+    def test_get_st_set_uses_getter(self, fetcher: DataFetcher):
+        """_get_st_set 优先 ds.get_st_stocks。"""
+        with patch.object(
+            fetcher._ds, "get_st_stocks", return_value=["600000.SH", "300750.SZ"]
+        ):
+            result = fetcher._get_st_set()
+            assert result == {"600000.SH", "300750.SZ"}
+
+    def test_get_st_set_caches_result(self, fetcher: DataFetcher):
+        """_get_st_set 第二次调用复用缓存,不再调 ds.get_st_stocks。"""
+        with patch.object(
+            fetcher._ds, "get_st_stocks", return_value=["600000.SH"]
+        ) as mock:
+            fetcher._get_st_set()
+            fetcher._get_st_set()  # 第二次
+            assert mock.call_count == 1, "应只调用一次 getter"
+
+    def test_compute_limit_data_st_stock(self, fetcher: DataFetcher, temp_store_dir: Path):
+        """ST 股票 5% 涨幅应识别为涨停(普通逻辑会漏掉)。"""
+        # 把 600000.SH 标记为 ST
+        fetcher._st_set_cache = {"600000.SH"}
+
+        daily = _make_stock_daily(
+            [
+                # 主板股票 5% 涨幅(非 ST 不会触发,ST 触发)
+                {"symbol": "600000.SH", "close": 10.50, "pre_close": 10.00},
+            ]
+        )
+        fetcher._manager.write("stock_daily", daily, partition_value="2026-06-05")
+
+        n = fetcher._compute_limit_data_single("2026-06-05")
+        assert n == 1
+        result = fetcher._manager.read("limit_data", where={"date": "2026-06-05"})
+        assert result.iloc[0]["limit_type"] == "up"
+
+    def test_compute_limit_data_st_stock_5pct_not_limit(self, fetcher: DataFetcher, temp_store_dir: Path):
+        """非 ST 主板 5% 涨幅不应识别为涨停(只有 10% 才算)。"""
+        fetcher._st_set_cache = set()  # 600000 非 ST
+
+        daily = _make_stock_daily(
+            [
+                {"symbol": "600000.SH", "close": 10.50, "pre_close": 10.00},  # +5%
+            ]
+        )
+        fetcher._manager.write("stock_daily", daily, partition_value="2026-06-05")
+
+        n = fetcher._compute_limit_data_single("2026-06-05")
+        assert n == 0, "非 ST 主板 5% 涨幅不应被识别为涨跌停"
+
+    def test_compute_limit_data_mixed_st_and_normal(self, fetcher: DataFetcher, temp_store_dir: Path):
+        """混合场景: ST 5% 涨停 + 主板 10% 涨停 + 主板 5% 非涨停。"""
+        fetcher._st_set_cache = {"000001.SZ"}  # 000001 是 ST
+
+        daily = _make_stock_daily(
+            [
+                {"symbol": "000001.SZ", "close": 10.50, "pre_close": 10.00},  # ST +5% → 涨停
+                {"symbol": "600000.SH", "close": 11.00, "pre_close": 10.00},  # 主板 +10% → 涨停
+                {"symbol": "600001.SH", "close": 10.50, "pre_close": 10.00},  # 主板 +5% → 非涨停
+            ]
+        )
+        fetcher._manager.write("stock_daily", daily, partition_value="2026-06-05")
+
+        n = fetcher._compute_limit_data_single("2026-06-05")
+        assert n == 2
+        result = fetcher._manager.read("limit_data", where={"date": "2026-06-05"})
+        symbols = set(result["symbol"].str.upper())
+        assert symbols == {"000001.SZ", "600000.SH"}
+        for _, row in result.iterrows():
+            assert row["limit_type"] == "up"
+
+
+# ─────────────────────────────────────────────────────────────────────────
 # Test: _compute_limit_data_single — 从 stock_daily 派生涨跌停
 # ─────────────────────────────────────────────────────────────────────────
 

@@ -30,6 +30,20 @@ from analysis_v2.ml.alpha_lab.registry import ALChampionRegistry
 logger = logging.getLogger(__name__)
 
 
+def _compute_avg_ic(period_stats: dict) -> float:
+    """从 period_stats 计算平均 IC。
+
+    缺失 ``ic_mean`` 字段的 period 会被跳过(不会被当成 0 计入均值,
+    避免错误翻转方向判断)。空集返回 0.0。
+    """
+    ic_values = [
+        s["ic_mean"]
+        for s in period_stats.values()
+        if s.get("ic_mean") is not None
+    ]
+    return float(np.mean(ic_values)) if ic_values else 0.0
+
+
 @dataclass
 class AlphaLabResult:
     """alpha_lab run 的总体结果。"""
@@ -389,7 +403,7 @@ def run(
                 f_w = f_w.loc[common_dates, common_syms]
                 c_w = c_w.loc[common_dates, common_syms]
                 period_stats = score_dict.get("period_stats", {})
-                avg_ic = float(np.mean([s.get("ic_mean", 0) for s in period_stats.values()])) if period_stats else 0.0
+                avg_ic = _compute_avg_ic(period_stats)
                 if avg_ic < 0:
                     f_w = -f_w
                 bt = run_backtest(name, expr, f_w, c_w, n_quantiles=5, direction="long")

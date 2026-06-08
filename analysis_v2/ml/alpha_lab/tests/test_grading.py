@@ -107,5 +107,91 @@ def test_run_anti_overfit_handles_edge():
     assert summary is not None
 
 
+# ─────────────────────────────────────────────────────────────────────────
+# Fix 4: pool_grader 重复实现 + 死 import 已清理
+# ─────────────────────────────────────────────────────────────────────────
+
+
+class TestPoolGraderRefactor:
+    """验证 Fix 4: pool_grader 不再有重复的 _denorm_to_factorall 和死 import _denorm。"""
+
+    def test_no_duplicate_denorm_function(self):
+        """pool_grader 不应再定义 _denorm_to_factorall(universe.py 已有)。"""
+        from analysis_v2.ml.alpha_lab.grading import pool_grader
+
+        assert not hasattr(pool_grader, "_denorm_to_factorall"), (
+            "pool_grader 不应再重复实现 _denorm_to_factorall(universe.py 已有 _denormalize_to_factorall)"
+        )
+
+    def test_no_dead_import(self):
+        """pool_grader 不应再有 ``_denormalize_for_panel as _denorm`` 的死 import。"""
+        import inspect
+
+        from analysis_v2.ml.alpha_lab.grading import pool_grader
+
+        src = inspect.getsource(pool_grader)
+        assert "_denormalize_for_panel as _denorm" not in src, (
+            "死 import 仍未清理"
+        )
+        # 实际导入应是 _denormalize_to_factorall
+        assert "_denormalize_to_factorall" in src, (
+            "应从 universe.py 导入 _denormalize_to_factorall"
+        )
+
+    def test_match_pool_to_factor_columns_basic(self):
+        """_match_pool_to_factor_columns: .SH/.SZ → .XSHG/.XSHE 桥接。"""
+        from analysis_v2.ml.alpha_lab.grading.pool_grader import (
+            _match_pool_to_factor_columns,
+        )
+
+        factor_cols = pd.Index(
+            ["000001.XSHE", "600000.XSHG", "300750.XSHE"]
+        )
+        # pool 内部 .SH/.SZ 格式
+        pool_syms = {"000001.SZ", "600000.SH", "300750.SZ"}
+        matched = _match_pool_to_factor_columns(pool_syms, factor_cols)
+        assert set(matched) == {
+            "000001.XSHE",
+            "600000.XSHG",
+            "300750.XSHE",
+        }
+
+    def test_match_pool_to_factor_columns_no_duplicates(self):
+        """同一 symbol 的两个候选格式不应重复匹配。"""
+        from analysis_v2.ml.alpha_lab.grading.pool_grader import (
+            _match_pool_to_factor_columns,
+        )
+
+        factor_cols = pd.Index(["000001.XSHE"])
+        # 同一个 000001 同时给 .SZ 和 .XSHE → 不应重复
+        pool_syms = {"000001.SZ", "000001.XSHE"}
+        matched = _match_pool_to_factor_columns(pool_syms, factor_cols)
+        assert len(matched) == 1
+        assert matched[0] == "000001.XSHE"
+
+    def test_match_pool_to_factor_columns_no_match(self):
+        """无交集时返回空。"""
+        from analysis_v2.ml.alpha_lab.grading.pool_grader import (
+            _match_pool_to_factor_columns,
+        )
+
+        factor_cols = pd.Index(["000001.XSHE", "600000.XSHG"])
+        pool_syms = {"999999.SZ", "888888.SH"}  # 都不在 factor_cols
+        matched = _match_pool_to_factor_columns(pool_syms, factor_cols)
+        assert matched == []
+
+    def test_match_pool_to_factor_columns_case_insensitive(self):
+        """大小写不敏感匹配。"""
+        from analysis_v2.ml.alpha_lab.grading.pool_grader import (
+            _match_pool_to_factor_columns,
+        )
+
+        factor_cols = pd.Index(["000001.XSHE"])
+        # 故意大小写错乱
+        pool_syms = {"000001.sz", "000001.SZ"}
+        matched = _match_pool_to_factor_columns(pool_syms, factor_cols)
+        assert len(matched) == 1
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

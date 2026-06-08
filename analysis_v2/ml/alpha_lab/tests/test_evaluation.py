@@ -82,5 +82,86 @@ def test_backtest_runner_random():
     assert isinstance(res.max_drawdown, float)
 
 
+# ─────────────────────────────────────────────────────────────────────────
+# Fix 3: FactorEvalResult.to_dict() 不再 pop/改名 regime_spread
+# ─────────────────────────────────────────────────────────────────────────
+
+
+class TestFactorEvalResultDictContract:
+    """验证 ``FactorEvalResult.to_dict()`` 不再把 ``regime_spread`` 改为 ``spread_top_bottom``。
+
+    旧版 ``to_dict``:
+        d = asdict(self)
+        d["spread_top_bottom"] = d.pop("regime_spread")  # ← 误导:含义是 IC regime
+        return d
+    新版: 直接返回 asdict(self),键名如实反映字段名。
+    """
+
+    def test_field_name_uses_regime_spread(self):
+        from analysis_v2.ml.alpha_lab.evaluation.full_evaluator import FactorEvalResult
+
+        r = FactorEvalResult(name="x", expression="x", n_dates=100)
+        assert hasattr(r, "regime_spread"), "regime_spread 字段应存在"
+        # 旧名应不存在
+        assert not hasattr(r, "spread_top_bottom"), (
+            "spread_top_bottom 字段名应已被移除(避免字段含义混淆)"
+        )
+
+    def test_to_dict_emits_regime_spread(self):
+        from analysis_v2.ml.alpha_lab.evaluation.full_evaluator import FactorEvalResult
+
+        r = FactorEvalResult(
+            name="x", expression="x", n_dates=100, regime_spread=0.0123
+        )
+        d = r.to_dict()
+        assert "regime_spread" in d, "to_dict 应输出 regime_spread 键"
+        assert d["regime_spread"] == 0.0123
+
+    def test_to_dict_does_not_emit_old_key(self):
+        from analysis_v2.ml.alpha_lab.evaluation.full_evaluator import FactorEvalResult
+
+        r = FactorEvalResult(
+            name="x", expression="x", n_dates=100, regime_spread=0.5
+        )
+        d = r.to_dict()
+        assert "spread_top_bottom" not in d, (
+            "to_dict 不应再输出 spread_top_bottom 键(语义错误,实际是 IC regime 差)"
+        )
+
+    def test_to_dict_returns_dataclass_asdict(self):
+        """to_dict 应等价于 dataclasses.asdict,无任何 rename。"""
+        from dataclasses import asdict
+
+        from analysis_v2.ml.alpha_lab.evaluation.full_evaluator import FactorEvalResult
+
+        r = FactorEvalResult(
+            name="x",
+            expression="x",
+            n_dates=100,
+            regime_spread=0.1,
+            annualized_spread=0.2,
+            monotonicity=0.3,
+        )
+        d = r.to_dict()
+        expected = asdict(r)
+        assert d == expected, "to_dict 输出与 asdict 应完全一致"
+
+    def test_annualized_spread_distinct_from_regime_spread(self):
+        """字段语义清晰区分: annualized_spread 是 quintile spread, regime_spread 是 IC regime 差。"""
+        from analysis_v2.ml.alpha_lab.evaluation.full_evaluator import FactorEvalResult
+
+        r = FactorEvalResult(
+            name="x",
+            expression="x",
+            n_dates=100,
+            regime_spread=0.005,        # IC regime 差(小)
+            annualized_spread=0.15,     # quintile annualized spread(大)
+        )
+        assert r.annualized_spread != r.regime_spread
+        d = r.to_dict()
+        assert d["annualized_spread"] == 0.15
+        assert d["regime_spread"] == 0.005
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

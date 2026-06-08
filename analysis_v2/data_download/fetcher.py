@@ -124,6 +124,45 @@ class DataFetcher:
         if merge_mode:
             self._ds.set_merge_mode(enabled=True)
         self._normalizer = DataNormalizer()
+        self._st_set_cache: set[str] | None = None
+
+    def _get_st_set(self) -> set[str]:
+        """懒加载 ST/*ST 股票集合,按代码大写返回。
+
+        优先级:
+          1. 尝试 ``core.symbols`` / adapter 的 ST 列表(如 Lixinger ``get_st_stocks``)
+          2. 退化到 ``st_history`` 表的当日 is_st 标志
+          3. 全部失败时返回空集(等同于无 ST,涨跌停按 10% 计算)
+        """
+        if self._st_set_cache is not None:
+            return self._st_set_cache
+        result: set[str] = set()
+        # 路径 1: 通过 ds.get_st_stocks 获取
+        try:
+            getter = getattr(self._ds, "get_st_stocks", None)
+            if callable(getter):
+                st_list = getter() or []
+                result = {str(s).upper() for s in st_list}
+        except Exception as e:
+            logger.debug("get_st_stocks failed: %s", e)
+        # 路径 2: 退化到 st_history 表
+        if not result:
+            try:
+                from datetime import datetime as _dt
+                today = _dt.now().strftime("%Y-%m-%d")
+                st_df = self._manager.read(
+                    "st_history", where={"date": today}, columns=["symbol", "is_st"]
+                )
+                if st_df is not None and not st_df.empty:
+                    result = {
+                        str(s).upper()
+                        for s, is_st in zip(st_df["symbol"], st_df["is_st"])
+                        if bool(is_st)
+                    }
+            except Exception as e:
+                logger.debug("st_history fallback failed: %s", e)
+        self._st_set_cache = result
+        return result
 
     def _upsert_write(self, table_name: str, data: pd.DataFrame) -> None:
         if data is None or data.empty:
@@ -1150,7 +1189,7 @@ class DataFetcher:
 
     @staticmethod
     def _limit_ratio(symbol: str) -> float:
-        """根据股票代码判断涨跌停幅度。
+        """根据股票代码判断涨跌停幅度(忽略 ST 状态)。
 
         沪市主板 (6XXXXX.SH): 10%
         深市主板/中小板 (0XXXXX.SZ): 10%
@@ -1166,6 +1205,15 @@ class DataFetcher:
         if s.startswith(("688", "689")) and s.endswith(".SH"):
             return 0.20
         return 0.10
+
+    def _is_st(self, symbol: str) -> bool:
+        return str(symbol).upper() in self._get_st_set()
+
+    def _limit_ratio_with_st(self, symbol: str) -> float:
+        """ST/*ST 股 5%,否则按代码判断。"""
+        if self._is_st(symbol):
+            return 0.05
+        return self._limit_ratio(symbol)
 
     def _compute_limit_data_single(self, date_str: str) -> int:
         """自算 limit_data：从 stock_daily 派生涨跌停状态。
@@ -1198,7 +1246,7 @@ class DataFetcher:
                     pre_close = pre_close_map.get(sym)
                 if pre_close is None or pre_close <= 0:
                     continue
-                ratio = self._limit_ratio(sym)
+                ratio = self._limit_ratio_with_st(sym)
                 high_limit = round(pre_close * (1 + ratio), 2)
                 low_limit = round(pre_close * (1 - ratio), 2)
                 if close >= high_limit - 0.005:
@@ -1304,7 +1352,7 @@ class DataFetcher:
                     pre_close = pre_close_map.get(sym)
                 if pre_close is None or pre_close <= 0:
                     continue
-                ratio = self._limit_ratio(sym)
+                ratio = self._limit_ratio_with_st(sym)
                 high_limit = round(pre_close * (1 + ratio), 2)
                 if close >= high_limit - 0.005:
                     rows.append(
@@ -1370,7 +1418,7 @@ class DataFetcher:
                     pre_close = pre_close_map.get(sym)
                 if pre_close is None or pre_close <= 0:
                     continue
-                ratio = self._limit_ratio(sym)
+                ratio = self._limit_ratio_with_st(sym)
                 low_limit = round(pre_close * (1 - ratio), 2)
                 if close <= low_limit + 0.005:
                     rows.append(

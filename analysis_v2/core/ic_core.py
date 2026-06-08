@@ -140,7 +140,8 @@ def ic_half_life(ic_series: pd.Series) -> float:
     Spearman 自相关,线性插值到 0.5 阈值。
 
     Returns:
-        半衰期(天,0 表示数据不足或 IC 序列无意义),clamp 到 [0, 60]。
+        半衰期(天),0 表示数据不足、IC 序列无意义、或自相关过弱/过强
+        不可在已知 lag 范围内可靠估计。最长可估计半衰期为 20 天(最大 lag)。
     """
     ic_clean = ic_series.dropna()
     if len(ic_clean) < 20:
@@ -163,17 +164,20 @@ def ic_half_life(ic_series: pd.Series) -> float:
     if acf[0][1] <= 0.0:
         return 0.0
 
+    # lag=1 处 ACF 已 ≤ 0.5 → 自相关衰减极快,半衰期 < 1 天,不可估
     if acf[0][1] <= 0.5:
-        return float(acf[0][0])
+        return 0.0
 
     for (lag1, acf1), (lag2, acf2) in zip(acf[:-1], acf[1:]):
         if acf1 >= 0.5 >= acf2:
             if acf1 == acf2:
                 return float(lag1)
             frac = (acf1 - 0.5) / (acf1 - acf2)
-            return float(lag1 + frac * (lag2 - lag1))
+            half_life = lag1 + frac * (lag2 - lag1)
+            return float(half_life)
 
-    return float(acf[-1][0])
+    # 所有 lag 处 ACF 都 > 0.5 → 半衰期超过已知 lag 上界 (20 天),不可估
+    return 0.0
 
 
 def ic_half_life_legacy(ic_series: pd.Series) -> float:
