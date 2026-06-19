@@ -1,0 +1,61 @@
+{
+  "data_source": "/Users/fengzhi/Downloads/git2/QuantGPT/output/v2_factors_weekly",
+  "n_stocks": 851,
+  "n_dates_total": 470,
+  "n_factors_raw": 30,
+  "n_factors_selected": 27,
+  "n_wf_folds": 31,
+  "oof_rank_ic_mean": 0.021403,
+  "oof_rank_ic_std": 0.11574,
+  "baseline_vs_refined": "refined = factor selection + portfolio optimization",
+  "top50_eq": {
+    "ann_ret%": 20.87,
+    "ann_std%": 20.28,
+    "sharpe": 1.03,
+    "sortino": 1.49,
+    "mdd%": -19.32,
+    "calmar": 1.08,
+    "win_rate%": 58.7,
+    "cum": 1.6842
+  },
+  "top50_qp": {
+    "ann_ret%": 15.78,
+    "ann_std%": 19.31,
+    "sharpe": 0.82,
+    "sortino": 1.35,
+    "mdd%": -17.03,
+    "calmar": 0.93,
+    "win_rate%": 54.1,
+    "cum": 1.5174
+  },
+  "top20_eq": {
+    "ann_ret%": 22.07,
+    "ann_std%": 22.41,
+    "sharpe": 0.98,
+    "sortino": 1.53,
+    "mdd%": -18.83,
+    "calmar": 1.17,
+    "win_rate%": 57.3,
+    "cum": 1.7304
+  },
+  "top20_qp": {
+    "ann_ret%": 16.78,
+    "ann_std%": 19.51,
+    "sharpe": 0.86,
+    "sortino": 1.4,
+    "mdd%": -17.51,
+    "calmar": 0.96,
+    "win_rate%": 54.7,
+    "cum": 1.5549
+  },
+  "baseline": {
+    "ann_ret%": -11.38,
+    "ann_std%": 27.06,
+    "sharpe": -0.42,
+    "sortino": -0.4,
+    "mdd%": -67.18,
+    "calmar": -0.17,
+    "win_rate%": 49.5,
+    "cum": 0.4021
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "min_train": 200,
+  "ic": 0.029,
+  "ic_weeks": 90,
+  "last_ic_date": "2026-06-05 00:00:00",
+  "n_factors": 30,
+  "top50": {
+    "ann_ret%": 48.98,
+    "sharpe": 2.12,
+    "sortino": 2.92,
+    "mdd%": -8.6,
+    "calmar": 5.69,
+    "win_rate%": 63.3,
+    "cum": 1.9936,
+    "month_win%": 72.7
+  },
+  "top20": {
+    "ann_ret%": 50.29,
+    "sharpe": 2.01,
+    "sortino": 2.89,
+    "mdd%": -9.4,
+    "calmar": 5.35,
+    "win_rate%": 63.3,
+    "cum": 2.0241,
+    "month_win%": 68.2
+  },
+  "baseline": {
+    "ann_ret%": 8.35,
+    "sharpe": 0.47,
+    "sortino": 0.9,
+    "mdd%": -26.86,
+    "calmar": 0.31,
+    "win_rate%": 52.9,
+    "cum": 1.5661,
+    "month_win%": 57.1
+  }
+}
