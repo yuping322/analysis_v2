@@ -63,11 +63,26 @@ class Evaluator:
         self.output_dir = pathlib.Path(output_dir) if output_dir else TEMP_DIR / "evaluation"
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
-        self._quality_gate = QualityGate(self.config.get("quality_gate"))
-        self._fdr = FDRController(self.config.get("fdr"))
-        self._overfitting = OverfittingDetector(self.config.get("overfitting"))
+        # Ensure sub-configs are never None — pass empty dict so components
+        # fall back to their own defaults
+        qg_cfg = self.config.get("quality_gate")
+        if qg_cfg is None:
+            qg_cfg = {}
+        self._quality_gate = QualityGate(qg_cfg)
+
+        fdr_cfg = self.config.get("fdr")
+        if fdr_cfg is None:
+            fdr_cfg = {}
+        self._fdr = FDRController(fdr_cfg)
+
+        of_cfg = self.config.get("overfitting")
+        if of_cfg is None:
+            of_cfg = {}
+        self._overfitting = OverfittingDetector(of_cfg)
+
+        monitor_cfg = self.config.get("monitoring")
         self._monitor = FactorMonitor(
-            alert_thresholds=self.config.get("monitoring"),
+            alert_thresholds=monitor_cfg,
             lookback_window=self.config.get("lookback_window", 63),
         )
         self._scorer = FactorScorer(

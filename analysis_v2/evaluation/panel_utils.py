@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 
+import numpy as np
 import pandas as pd
 
 from ..core.ic_core import align_datetime_index
@@ -17,15 +18,16 @@ logger = logging.getLogger(__name__)
 
 
 def build_factor_panel(
-    factor_data: dict[str, pd.DataFrame] | pd.DataFrame,
+    factor_data: dict[str, pd.DataFrame] | pd.DataFrame | pd.Series,
     factor_name: str | None = None,
 ) -> pd.DataFrame:
     """
     从因子计算结果构建评估面板。
 
-    支持两种输入格式:
+    支持三种输入格式:
     1. Dict[str, pd.DataFrame] — {factor_name: DataFrame(date x symbol)}
     2. pd.DataFrame — MultiIndex columns (factor, symbol) 或 单因子(date x symbol)
+    3. pd.Series — MultiIndex (date, symbol)，自动 unstack 为 DataFrame(date x symbol)
 
     Args:
         factor_data: 因子数据
@@ -43,6 +45,10 @@ def build_factor_panel(
             msg = f"Factor '{factor_name}' not found in dict. Available: {list(factor_data.keys())}"
             raise KeyError(msg)
         return df
+
+    if isinstance(factor_data, pd.Series):
+        # MultiIndex (date, symbol) → unstack to DataFrame(date x symbol)
+        return factor_data.unstack()
 
     if isinstance(factor_data, pd.DataFrame):
         if factor_data.columns.nlevels == 1:
@@ -77,11 +83,18 @@ def build_returns_panel(
         Dict[int, pd.DataFrame]: {period: DataFrame(date x symbol)}
     """
     close = close_data.copy()
+    # Ensure index is a proper DatetimeIndex (not DatetimeArray from pyarrow)
+    if hasattr(close.index, 'dtype') and hasattr(close.index.dtype, 'kind') and close.index.dtype.kind == 'M':
+        close.index = pd.DatetimeIndex(close.index)
     returns: dict[int, pd.DataFrame] = {}
     for p in sorted(periods):
-        r = close.pct_change(p, fill_method=None).shift(-p)
+        shifted = close.shift(-p)
+        r = shifted / close.values - 1
+        if isinstance(r, pd.DataFrame):
+            r.index = close.index
+            r.columns = close.columns
         r = r.iloc[:-p] if p > 0 else r
-        returns[p] = r.dropna(how="all")
+        returns[p] = r.replace([np.inf, -np.inf], np.nan).dropna(how="all")
     return returns
 
 

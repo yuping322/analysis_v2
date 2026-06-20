@@ -84,6 +84,10 @@ _ATTR_MAP: dict[str, tuple[str, bool]] = {
     # ── evaluation ──
     "Evaluator": (".evaluation", False),
     "EvaluationResult": (".evaluation", False),
+    "UnifiedEvaluator": (".evaluation", False),
+    "FactorSpec": (".evaluation", False),
+    "FactorCertificate": (".evaluation", False),
+    "UnifiedConfig": (".evaluation", False),
     "QualityGate": (".evaluation", False),
     "FDRController": (".evaluation", False),
     "OverfittingDetector": (".evaluation", False),

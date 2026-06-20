@@ -176,7 +176,12 @@ def ic_half_life(ic_series: pd.Series) -> float:
             half_life = lag1 + frac * (lag2 - lag1)
             return float(half_life)
 
-    # 所有 lag 处 ACF 都 > 0.5 → 半衰期超过已知 lag 上界 (20 天),不可估
+    # 所有 lag 处 ACF 都 > 0.5 → 半衰期超过已知 lag 上界 (20 天)
+    # 降级到 legacy 指数衰减拟合,以处理纯指数衰减或高信噪比序列
+    # (ACF 法在纯指数衰减上永远返回 1.0,因为函数完全单调)
+    legacy = ic_half_life_legacy(ic_series)
+    if legacy > 0:
+        return legacy
     return 0.0
 
 

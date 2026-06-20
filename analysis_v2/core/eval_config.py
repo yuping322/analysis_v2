@@ -33,6 +33,30 @@ class QualityGateConfig(BaseModel):
     stability: StabilityConfig = Field(default_factory=StabilityConfig)
     capacity: CapacityConfig = Field(default_factory=CapacityConfig)
 
+    def to_quality_gate_dict(self) -> dict:
+        """Convert this pydantic QualityGateConfig to the flat dict format
+        expected by QualityGate.__init__().
+
+        The QualityGate class uses a flat dict config (see _get_default_config),
+        while QualityGateConfig uses a nested pydantic model. This method
+        bridges the two.
+        """
+        return {
+            "periods": list(self.ic.return_horizons),
+            "groups": self.group.n_quantiles,
+            "min_periods": self.ic.min_periods,
+            "rolling_window": self.stability.rolling_window,
+            "ic_threshold": 0.05,
+            "ic_ir_threshold": 0.3,
+            "spread_threshold": 0.02,
+            "spread_t_threshold": 2.0,
+            "capacity_buffer": 0.1,
+            "avg_adv": 1_000_000,
+            "capacity_min": 100_000,
+            "seasonality_max": 0.5,
+            "turnover_max": 1.0,
+        }
+
 
 class BacktestConfig(BaseModel):
     initial_capital: float = 1_000_000.0

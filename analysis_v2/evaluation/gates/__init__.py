@@ -1,0 +1,48 @@
+"""
+可插拔 Gate 集合。
+
+每个 Gate 继承自 Gate ABC, 在模块加载时自动注册。
+
+内置 Gate:
+  - quality_gate    ← 已有 QualityGate 封装
+  - oos             ← 已有 OOS certificate 封装
+  - fdr             ← FDR 多重比较校正
+  - regime          ← 市场体制分段评估
+  - calendar        ← 日历效应评估
+  - cross_pool      ← 跨股票池验证
+  - cross_asset     ← 跨资产验证
+  - wq              ← WQ Brain 桥接
+  - calibration     ← Local→Cloud 校准
+"""
+
+from __future__ import annotations
+
+from .base import Gate, GateRegistry, register_gate
+
+# ── 内置 wrapper ──
+from .quality_gate import QualityGateWrapper as _QGW
+from .oos_gate import OOSGateWrapper as _OOSW
+from .fdr_gate import FDRGate as _FDR
+from .regime_gate import RegimeGate as _REGIME
+from .calendar_gate import CalendarGate as _CAL
+from .cross_pool_gate import CrossPoolGate as _CPOOL
+from .cross_asset_gate import CrossAssetGate as _CASSET
+from .wq_gate import WQGate as _WQ
+from .calibration_gate import CalibrationGate as _CALIB
+
+# 全部注册
+register_gate(_QGW)
+register_gate(_OOSW)
+register_gate(_FDR)
+register_gate(_REGIME)
+register_gate(_CAL)
+register_gate(_CPOOL)
+register_gate(_CASSET)
+register_gate(_WQ)
+register_gate(_CALIB)
+
+__all__ = [
+    "Gate",
+    "GateRegistry",
+    "register_gate",
+]

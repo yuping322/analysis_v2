@@ -1,0 +1,79 @@
+"""
+QualityGate — 封装已有的 QualityGate + FactorScorer。
+"""
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+import numpy as np
+
+from analysis_v2.evaluation.gates.base import Gate
+from analysis_v2.evaluation.quality_gate import QualityGate
+from analysis_v2.evaluation.scoring import FactorScorer
+
+if TYPE_CHECKING:
+    from analysis_v2.evaluation.unified_types import GateContext, GateResult
+
+
+class QualityGateWrapper(Gate):
+    """对已有 QualityGate 的 Gate 封装。"""
+
+    def __init__(self, **config: Any):
+        self._config = config
+
+    @property
+    def name(self) -> str:
+        return "quality_gate"
+
+    def evaluate(self, ctx: GateContext) -> GateResult:
+        try:
+            cached = ctx.cache.get("quality_gate_result")
+            if cached is not None:
+                return cached
+
+            from analysis_v2.evaluation.unified_types import GateResult as GR
+
+            qg = QualityGate(config=self._config)
+            qg_result = qg.validate_factor(
+                ctx.factor_panel,
+                ctx.returns_panel,
+            )
+
+            scorer = FactorScorer()
+            score_result = scorer.score(
+                qg_result,
+                period=ctx.config.get("horizon", 5),
+            )
+
+            ic_mean = float(qg_result.ic_analysis.ic_mean) if qg_result.ic_analysis else 0.0
+            ic_ir = float(qg_result.ic_analysis.ic_ir) if qg_result.ic_analysis else 0.0
+            spread_return = float(qg_result.group_analysis.spread_return) if qg_result.group_analysis else 0.0
+
+            result = GR(
+                gate_name=self.name,
+                passed=qg_result.status == "PASSED",
+                score=float(score_result.total_score),
+                evidence={
+                    "ic_mean": ic_mean,
+                    "ic_ir": ic_ir,
+                    "spread_return": spread_return,
+                    "grade": score_result.grade,
+                    "status": qg_result.status,
+                    "dimension_scores": score_result.dimension_scores,
+                },
+                warnings=list(qg_result.warnings),
+                recommendations=list(qg_result.recommendations),
+            )
+
+            ctx.cache["quality_gate_result"] = result
+            return result
+
+        except Exception as e:
+            from analysis_v2.evaluation.unified_types import GateResult as GR
+            return GR(
+                gate_name=self.name,
+                passed=False,
+                score=0.0,
+                evidence={},
+                warnings=[str(e)],
+            )

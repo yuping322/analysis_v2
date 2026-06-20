@@ -33,6 +33,11 @@ from analysis_v2.backtesting.data_prep import (
     prepare_factor_wide,
 )
 from analysis_v2.backtesting.engine import single_factor_backtest
+from analysis_v2.backtesting.factor_strategy import (
+    FactorStrategyBacktest,
+    FactorStrategyConfig,
+    run_factor_strategy_backtest,
+)
 from analysis_v2.backtesting.execution import (
     ExecutionConfig,
     check_price_limit,
@@ -249,6 +254,8 @@ __all__ = [
     "ExecutionConfig",
     "FactorAttribution",
     "FactorProfile",
+    "FactorStrategyBacktest",
+    "FactorStrategyConfig",
     # Shared types
     "FactorQualitySummary",
     "HoldingEntry",
@@ -389,6 +396,7 @@ __all__ = [
     "risk_parity_optimization",
     "risk_parity_position",
     "run_batch_backtest",
+    "run_factor_strategy_backtest",
     "run_sparse_backtest",
     "run_stress_test",
     "sensitivity_analysis",
