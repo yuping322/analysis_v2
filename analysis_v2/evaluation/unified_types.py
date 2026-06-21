@@ -50,6 +50,25 @@ class FactorSpec:
             from quantgpt.data.provider import DataProvider
             dp = DataProvider()
             df = dp.load_price_data(self.universe, "2018-01-01", "2026-06-11")
+            df = dp.load_fundamental_data(df)
+            # Resolve merge-suffix conflicts (moneyflow vs factor-cache overlap)
+            for _col in ["margin_balance", "margin_buy_amount", "margin_repay_amount"]:
+                if _col not in df.columns:
+                    for _sfx in ["_y", "_x"]:
+                        _c = _col + _sfx
+                        if _c in df.columns:
+                            df[_col] = df[_c]
+                            break
+            # Column aliases for expression compatibility
+            _COL_ALIASES = {
+                "rzye": "margin_balance",
+            }
+            for alias, target in _COL_ALIASES.items():
+                if target in df.columns and alias not in df.columns:
+                    df[alias] = df[target]
+            # Compute market_cap if missing: close × outstanding shares
+            if "market_cap" not in df.columns and "close" in df.columns and "outstanding_share" in df.columns:
+                df["market_cap"] = df["close"] * df["outstanding_share"]
             result = evaluate_expression(self.expression, df)
             # Convert Series (flat index) to DataFrame panel (date × symbol)
             if isinstance(result, pd.Series) and "trade_date" in df.columns and "stock_code" in df.columns:
@@ -64,6 +83,7 @@ class FactorSpec:
             from quantgpt.data.provider import DataProvider
             dp = DataProvider()
             df = dp.load_price_data(self.universe, "2018-01-01", "2026-06-11")
+            df = dp.load_fundamental_data(df)
             return compute_factor(self.strategy_config, df)
         msg = "FactorSpec must have one of: expression, panel, strategy_config"
         raise ValueError(msg)

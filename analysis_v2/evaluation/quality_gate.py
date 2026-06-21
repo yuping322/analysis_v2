@@ -349,7 +349,9 @@ class QualityGate:
         if merged.empty:
             return GroupReturnResult(0, 0, 0, 0, 0, 0)
 
-        if merged.index.names == [None, None]:
+        if merged.index.names[0] is None and merged.index.names[1] is None:
+            merged.index = merged.index.set_names(["date", "symbol"])
+        elif merged.index.names[0] != "date" or merged.index.names[1] != "symbol":
             merged.index = merged.index.set_names(["date", "symbol"])
 
         def assign_quantiles(x):
