@@ -169,7 +169,7 @@ def main():
     print("═" * 100)
 
     results = []
-    with ThreadPoolExecutor(max_workers=10) as pool:
+    with ThreadPoolExecutor(max_workers=3) as pool:
         fut_map = {}
         for args in FACTORS:
             fut = pool.submit(evaluate_factor, *args)

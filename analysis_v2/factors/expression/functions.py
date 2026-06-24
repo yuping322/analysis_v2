@@ -678,6 +678,7 @@ EXPRESSION_FUNCS = {
     "MACD": MACD,
     "ATR": ATR,
     "OBV": OBV,
+    "obv": OBV,
     "BBANDS": BBANDS,
     "CCI": CCI,
     "ADX": ADX,

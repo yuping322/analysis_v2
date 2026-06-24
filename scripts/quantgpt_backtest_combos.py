@@ -49,7 +49,8 @@ print(f'Zscores in {time.time()-t0:.1f}s')
 # ── Backtest combos ──
 market_df = full[['trade_date','stock_code','close','open','high','low','volume','amount']].copy()
 # Need daily_ret for backtest (computed from close)
-market_df['daily_ret'] = market_df.groupby('stock_code')['close'].pct_change()
+# Pass as pandas Series aligned by index so backtest can reindex after amount filtering
+full_index = full.index
 
 print(f'\nBacktesting combos k=2..5 from {len(pool)} factors...')
 results = []
@@ -59,9 +60,10 @@ for k in [2, 3, 4, 5]:
         comp = np.zeros(len(full))
         for n in combo: comp += zs[n]
         comp /= k
+        comp_series = pd.Series(comp, index=full_index)
 
         try:
-            bt = _run_backtest_precomputed_in_process(market_df, 5, 5, 0.003, comp)
+            bt = _run_backtest_precomputed_in_process(market_df, 5, 5, 0.003, comp_series)
         except Exception as e:
             continue
 
