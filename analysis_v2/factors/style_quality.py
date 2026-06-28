@@ -5779,6 +5779,865 @@ class TotalProfitToCostRatioFactor(FactorBase):
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
+@FactorRegistry.register(
+    "ROA1",
+    aliases=["ROA1", "资产回报率_FScore"],
+)
+class ROA1Factor(FactorBase):
+    name = "ROA1"
+    category = "quality"
+    description = "资产回报率_FScore = ROA > 0 得1分，否则0分"
+    detail = (
+        "数据来源：依赖 FactorRegistry 中的 roa_ttm 因子\n"
+        "构造/计算方法：\n"
+        "1. 获取 ROA = 净利润(TTM) / 总资产\n"
+        "2. F-Score 布尔化评分：ROA > 0 → 1, ROA <= 0 → 0\n"
+        "公式：ROA1 = 1 if ROA_TTM > 0 else 0\n"
+        "经济含义：Piotroski F-Score 的盈利维度指标，衡量企业是否盈利\n"
+        "符号处理/解读：1表示资产回报率为正，0表示亏损\n"
+        "缺失处理：上游因子返回空时返回空 float Series\n"
+        "使用场景/局限：F-Score 评分体系的组成部分，需结合其他指标使用\n"
+    )
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        roa_factor = FactorRegistry.get("roa_ttm")
+        if roa_factor is None:
+            return pd.Series(dtype=float)
+        result = roa_factor.compute(symbol, end_date=end_date, **kwargs)
+        if result.empty:
+            return pd.Series(dtype=float)
+        binary = result.where(result > 0, 0).where(result <= 0, 1)
+        return _apply_filter(binary, end_date, **kwargs)
+
+
+@FactorRegistry.register(
+    "ROA2",
+    aliases=["ROA2", "调整资产回报率_FScore"],
+)
+class ROA2Factor(FactorBase):
+    name = "ROA2"
+    category = "quality"
+    description = "调整资产回报率_FScore = 经营活动现金流/总资产 > 0 得1分，否则0分"
+    detail = (
+        "数据来源：依赖 FactorRegistry 中的 net_operate_cash_flow_to_asset 因子\n"
+        "构造/计算方法：\n"
+        "1. 获取CFO/A = 经营活动现金流量净额(TTM) / 总资产\n"
+        "2. F-Score 布尔化评分：CFO/A > 0 → 1, CFO/A <= 0 → 0\n"
+        "公式：ROA2 = 1 if CFO/A > 0 else 0\n"
+        "经济含义：Piotroski F-Score 的盈利维度指标，衡量企业经营现金流是否为正\n"
+        "符号处理/解读：1表示经营现金流资产回报率为正，0表示为负\n"
+        "缺失处理：上游因子返回空时返回空 float Series\n"
+        "使用场景/局限：F-Score 评分体系的组成部分，与 ROA1 互补\n"
+    )
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        cfo_to_asset = FactorRegistry.get("net_operate_cash_flow_to_asset")
+        if cfo_to_asset is None:
+            return pd.Series(dtype=float)
+        result = cfo_to_asset.compute(symbol, end_date=end_date, **kwargs)
+        if result.empty:
+            return pd.Series(dtype=float)
+        binary = result.where(result > 0, 0).where(result <= 0, 1)
+        return _apply_filter(binary, end_date, **kwargs)
+
+
+@FactorRegistry.register(
+    "DELTA_MARGIN",
+    aliases=["DELTA_MARGIN", "毛利率变化_FScore"],
+)
+class DeltaMarginFactor(FactorBase):
+    name = "DELTA_MARGIN"
+    category = "quality"
+    description = (
+        "毛利率变化_FScore = 当前毛利率 - 4季度前毛利率，提升→1，下降→0"
+    )
+    detail = (
+        "数据来源：从 self.data_source 获取利润表季度数据 (table='income', period='quarterly')\n"
+        "构造/计算方法：\n"
+        "1. 毛利率 = (营业收入 - 营业成本) / 营业收入\n"
+        "2. 毛利率变化 = 毛利率ₜ - 毛利率ₜ₋₄\n"
+        "3. F-Score 布尔化评分：毛利率变化 > 0 → 1, 毛利率变化 <= 0 → 0\n"
+        "公式：DELTA_MARGIN = 1 if GMₜ - GMₜ₋₄ > 0 else 0\n"
+        "经济含义：Piotroski F-Score 的盈利维度指标，衡量毛利率是否同比提升\n"
+        "符号处理/解读：1表示毛利率同比提升，0表示毛利率持平或下降\n"
+        "缺失处理：数据不足时返回空 float Series\n"
+        "使用场景/局限：F-Score 评分体系的组成部分，用于评估企业盈利能力变化\n"
+    )
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
+        income = _normalize_income(income_raw)
+
+        if income.empty:
+            return pd.Series(dtype=float)
+
+        revenue = _get_revenue(income)
+        if revenue is None or "operating_cost" not in income.columns:
+            return pd.Series(dtype=float)
+
+        cost = income["operating_cost"].astype(float)
+        common_idx = revenue.index.intersection(cost.index)
+        if len(common_idx) == 0:
+            return pd.Series(dtype=float)
+
+        revenue = revenue.loc[common_idx]
+        cost = cost.loc[common_idx]
+
+        gross_margin = safe_divide(revenue - cost, revenue)
+        diff = gross_margin - gross_margin.shift(4)
+        binary = diff.where(diff > 0, 0).where(diff <= 0, 1)
+        return _apply_filter(binary, end_date, **kwargs)
+
+
+@FactorRegistry.register(
+    "EQ_OFFSER",
+    aliases=["EQ_OFFSER", "股权融资变化_FScore"],
+)
+class EqOffserFactor(FactorBase):
+    name = "EQ_OFFSER"
+    category = "quality"
+    description = (
+        "股权融资变化_FScore = 总股本未增加→1(无稀释)，总股本增加→0(有稀释)"
+    )
+    detail = (
+        "数据来源：从 self.data_source 获取利润表 (table='income') 或资产负债表 (table='balance') 季度数据\n"
+        "构造/计算方法：\n"
+        "1. 获取总股本（优先从利润表 total_shares 获取，其次从资产负债表 total_shares）\n"
+        "2. 股本变化 = total_sharesₜ - total_sharesₜ₋₄\n"
+        "3. F-Score 反向评分：股本变化 <= 0 → 1(无稀释), 股本变化 > 0 → 0(有稀释)\n"
+        "公式：EQ_OFFSER = 1 if ΔShares <= 0 else 0\n"
+        "经济含义：Piotroski F-Score 的杠杆/流动性维度指标，衡量企业是否增发股票稀释股权\n"
+        "符号处理/解读：1表示未增发(无稀释)，0表示增发了股票(稀释了现有股东权益)\n"
+        "缺失处理：数据不足或总股本字段缺失时返回空 float Series\n"
+        "使用场景/局限：F-Score 评分体系的组成部分，用于检测股权融资行为\n"
+    )
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
+        income = _normalize_income(income_raw)
+
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
+        balance = _normalize_balance(balance_raw)
+
+        total_shares = None
+        if not income.empty and "total_shares" in income.columns:
+            total_shares = income["total_shares"].astype(float)
+        if total_shares is None and not balance.empty and "total_shares" in balance.columns:
+            total_shares = balance["total_shares"].astype(float)
+
+        if total_shares is None or total_shares.empty:
+            return pd.Series(dtype=float)
+
+        diff = total_shares - total_shares.shift(4)
+        binary = diff.where(diff <= 0, 0).where(diff > 0, 1)
+        return _apply_filter(binary, end_date, **kwargs)
+
+
+@FactorRegistry.register(
+    "DELTA_CATURN",
+    aliases=["DELTA_CATURN", "流动资产周转率变化_FScore"],
+)
+class DeltaCATurnFactor(FactorBase):
+    name = "DELTA_CATURN"
+    category = "quality"
+    description = (
+        "流动资产周转率变化_FScore = 当前流动资产周转率 - 4季度前，提升→1，下降→0"
+    )
+    detail = (
+        "数据来源：从 self.data_source 获取利润表 (table='income') 和资产负债表 (table='balance') 季度数据\n"
+        "构造/计算方法：\n"
+        "1. 流动资产周转率 = 营业收入 / 流动资产合计\n"
+        "2. 流动资产周转率变化 = 周转率ₜ - 周转率ₜ₋₄\n"
+        "3. F-Score 布尔化评分：周转率变化 > 0 → 1, 周转率变化 <= 0 → 0\n"
+        "公式：DELTA_CATURN = 1 if CA_Turnoverₜ - CA_Turnoverₜ₋₄ > 0 else 0\n"
+        "经济含义：Piotroski F-Score 的运营效率维度指标，衡量流动资产运营效率是否提升\n"
+        "符号处理/解读：1表示流动资产周转率同比提升，0表示下降或持平\n"
+        "缺失处理：数据不足或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：F-Score 评分体系的组成部分，用于评估企业运营效率变化\n"
+    )
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
+        income = _normalize_income(income_raw)
+        balance = _normalize_balance(balance_raw)
+
+        if income.empty or balance.empty:
+            return pd.Series(dtype=float)
+
+        revenue = _get_revenue(income)
+        if revenue is None or "current_assets" not in balance.columns:
+            return pd.Series(dtype=float)
+
+        current_assets = balance["current_assets"].astype(float)
+        common_idx = revenue.index.intersection(current_assets.index)
+        if len(common_idx) == 0:
+            return pd.Series(dtype=float)
+
+        revenue = revenue.loc[common_idx]
+        current_assets = current_assets.loc[common_idx]
+
+        turnover = safe_divide(revenue, current_assets)
+        diff = turnover - turnover.shift(4)
+        binary = diff.where(diff > 0, 0).where(diff <= 0, 1)
+        return _apply_filter(binary, end_date, **kwargs)
+
+
+@FactorRegistry.register(
+    "DELTA_TURN",
+    aliases=["DELTA_TURN", "总资产周转率变化_FScore"],
+)
+class DeltaTurnFactor(FactorBase):
+    name = "DELTA_TURN"
+    category = "quality"
+    description = (
+        "总资产周转率变化_FScore = 当前总资产周转率 - 4季度前，提升→1，下降→0"
+    )
+    detail = (
+        "数据来源：从 self.data_source 获取利润表 (table='income') 和资产负债表 (table='balance') 季度数据\n"
+        "构造/计算方法：\n"
+        "1. 总资产周转率 = 营业收入 / 总资产\n"
+        "2. 总资产周转率变化 = 周转率ₜ - 周转率ₜ₋₄\n"
+        "3. F-Score 布尔化评分：周转率变化 > 0 → 1, 周转率变化 <= 0 → 0\n"
+        "公式：DELTA_TURN = 1 if Turnoverₜ - Turnoverₜ₋₄ > 0 else 0\n"
+        "经济含义：Piotroski F-Score 的运营效率维度指标，衡量总资产运营效率是否提升\n"
+        "符号处理/解读：1表示总资产周转率同比提升，0表示下降或持平\n"
+        "缺失处理：数据不足或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：F-Score 评分体系的组成部分，用于评估企业整体资产运营效率变化\n"
+    )
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
+        income = _normalize_income(income_raw)
+        balance = _normalize_balance(balance_raw)
+
+        if income.empty or balance.empty:
+            return pd.Series(dtype=float)
+
+        revenue = _get_revenue(income)
+        if revenue is None or "total_assets" not in balance.columns:
+            return pd.Series(dtype=float)
+
+        total_assets = balance["total_assets"].astype(float)
+        common_idx = revenue.index.intersection(total_assets.index)
+        if len(common_idx) == 0:
+            return pd.Series(dtype=float)
+
+        revenue = revenue.loc[common_idx]
+        total_assets = total_assets.loc[common_idx]
+
+        turnover = safe_divide(revenue, total_assets)
+        diff = turnover - turnover.shift(4)
+        binary = diff.where(diff > 0, 0).where(diff <= 0, 1)
+        return _apply_filter(binary, end_date, **kwargs)
+
+
+@FactorRegistry.register(
+    "ACCRUAL",
+    aliases=["ACCRUAL", "应计项目_FScore"],
+)
+class AccrualFactor(FactorBase):
+    name = "ACCRUAL"
+    category = "quality"
+    description = "应计项目(ACCRUAL) = 净利润TTM - 经营活动现金流TTM (F-Score: 应计低=1, 应计高=0)"
+    detail = (
+        "数据来源：通过 FactorRegistry 调用 net_profit_ttm 和 net_operate_cash_flow_ttm 因子\n"
+        "构造/计算方法：\n"
+        "1. ACCRUAL = 净利润TTM - 经营活动现金流TTM\n"
+        "2. Binary: 1 if ACCRUAL <= 0 else 0\n"
+        "经济含义：应计项目越低说明利润的现金实现程度越高，盈利质量越好\n"
+        "符号处理/解读：返回0或1的binary值\n"
+        "缺失处理：任一因子缺失时返回空 float Series\n"
+        "使用场景/局限：F-Score体系的组成部分，衡量盈余质量\n"
+    )
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        net_profit = FactorRegistry.get("net_profit_ttm")
+        net_operate_cf = FactorRegistry.get("net_operate_cash_flow_ttm")
+
+        if net_profit is None or net_operate_cf is None:
+            return pd.Series(dtype=float)
+
+        np_series = net_profit.compute(symbol, end_date=end_date, **kwargs)
+        cf_series = net_operate_cf.compute(symbol, end_date=end_date, **kwargs)
+
+        common_idx = np_series.index.intersection(cf_series.index)
+        if len(common_idx) == 0:
+            return pd.Series(dtype=float)
+
+        accrual = np_series.loc[common_idx] - cf_series.loc[common_idx]
+        result = pd.Series(0, index=accrual.index, dtype=float)
+        result[accrual <= 0] = 1.0
+        return _apply_filter(result, end_date, **kwargs)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        net_profit = FactorRegistry.get("net_profit_ttm")
+        net_operate_cf = FactorRegistry.get("net_operate_cash_flow_ttm")
+        if net_profit is None or net_operate_cf is None:
+            return pd.DataFrame()
+        df_np = net_profit.compute_batch(
+            symbols, end_date=end_date, start_date=start_date, _ctx=_ctx, **kwargs
+        )
+        df_cf = net_operate_cf.compute_batch(
+            symbols, end_date=end_date, start_date=start_date, _ctx=_ctx, **kwargs
+        )
+        common_cols = df_np.columns.intersection(df_cf.columns)
+        if len(common_cols) == 0:
+            return pd.DataFrame()
+        accrual = df_np[common_cols] - df_cf[common_cols]
+        result = pd.DataFrame(0, index=accrual.index, columns=accrual.columns, dtype=float)
+        result[accrual <= 0] = 1.0
+        if start_date:
+            result = result.loc[result.index >= pd.Timestamp(start_date):]
+        return result
+
+
+@FactorRegistry.register(
+    "DELTA_LEVER",
+    aliases=["DELTA_LEVER", "杠杆变化_FScore"],
+)
+class DeltaLeverFactor(FactorBase):
+    name = "DELTA_LEVER"
+    category = "quality"
+    description = "杠杆变化 = 当期资产负债率 - 4季度前资产负债率 (F-Score: 杠杆下降=1, 杠杆上升=0)"
+    detail = (
+        "数据来源：从 self.data_source 获取资产负债表季度数据 (table='balance', period='quarterly')\n"
+        "构造/计算方法：\n"
+        "1. 资产负债率(D/A) = 总负债 / 总资产\n"
+        "2. DELTA_LEVER = D/Aₜ - D/Aₜ₋₄\n"
+        "3. Binary: 1 if DELTA_LEVER < 0 else 0\n"
+        "经济含义：衡量企业财务杠杆的变化方向，杠杆下降为积极信号\n"
+        "符号处理/解读：返回0或1的binary值\n"
+        "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：F-Score体系的组成部分\n"
+    )
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
+        balance = _normalize_balance(balance_raw)
+
+        if balance.empty:
+            return pd.Series(dtype=float)
+        if (
+            "total_liabilities" not in balance.columns
+            or "total_assets" not in balance.columns
+        ):
+            return pd.Series(dtype=float)
+
+        total_liab = balance["total_liabilities"].astype(float)
+        total_assets = balance["total_assets"].astype(float)
+
+        dar = safe_divide(total_liab, total_assets)
+        dar_prev = dar.shift(4)
+        delta = dar - dar_prev
+        result = pd.Series(0, index=delta.index, dtype=float)
+        result[delta < 0] = 1.0
+        return _apply_filter(result, end_date, **kwargs)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            **kwargs,
+        )
+        total_liab = ctx.fin("total_liabilities")
+        total_assets = ctx.fin("total_assets")
+        gl = ctx.gl
+        ng = int(gl.max()) + 1 if len(gl) > 0 else 0
+        from analysis_v2.factor_batch._group_rolling import group_shift_n
+
+        with np.errstate(divide="ignore", invalid="ignore"):
+            dar = np.where(total_assets != 0, total_liab / total_assets, np.nan)
+            dar_prev = group_shift_n(dar, gl, ng, 4)
+            delta = dar - dar_prev
+            result = np.where(delta < 0, 1.0, 0.0)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
+
+@FactorRegistry.register(
+    "DLTA_LIQUID",
+    aliases=["DLTA_LIQUID", "流动性变化_FScore"],
+)
+class DeltaLiquidFactor(FactorBase):
+    name = "DLTA_LIQUID"
+    category = "quality"
+    description = "流动性变化 = 当期流动比率 - 4季度前流动比率 (F-Score: 流动性提升=1, 下降=0)"
+    detail = (
+        "数据来源：从 self.data_source 获取资产负债表季度数据 (table='balance', period='quarterly')\n"
+        "构造/计算方法：\n"
+        "1. 流动比率 = 流动资产 / 流动负债\n"
+        "2. DLTA_LIQUID = 流动比率ₜ - 流动比率ₜ₋₄\n"
+        "3. Binary: 1 if DLTA_LIQUID > 0 else 0\n"
+        "经济含义：衡量企业短期偿债能力的变化方向，流动性提升为积极信号\n"
+        "符号处理/解读：返回0或1的binary值\n"
+        "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：F-Score体系的组成部分\n"
+    )
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
+        balance = _normalize_balance(balance_raw)
+
+        if balance.empty:
+            return pd.Series(dtype=float)
+        if (
+            "current_assets" not in balance.columns
+            or "current_liabilities" not in balance.columns
+        ):
+            return pd.Series(dtype=float)
+
+        ca = balance["current_assets"].astype(float)
+        cl = balance["current_liabilities"].astype(float)
+
+        cr = safe_divide(ca, cl)
+        cr_prev = cr.shift(4)
+        delta = cr - cr_prev
+        result = pd.Series(0, index=delta.index, dtype=float)
+        result[delta > 0] = 1.0
+        return _apply_filter(result, end_date, **kwargs)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            **kwargs,
+        )
+        ca = ctx.fin("current_assets")
+        cl = ctx.fin("current_liabilities")
+        gl = ctx.gl
+        ng = int(gl.max()) + 1 if len(gl) > 0 else 0
+        from analysis_v2.factor_batch._group_rolling import group_shift_n
+
+        with np.errstate(divide="ignore", invalid="ignore"):
+            cr = np.where(cl != 0, ca / cl, np.nan)
+            cr_prev = group_shift_n(cr, gl, ng, 4)
+            delta = cr - cr_prev
+            result = np.where(delta > 0, 1.0, 0.0)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
+
+@FactorRegistry.register(
+    "DELTA_ROE",
+    aliases=["DELTA_ROE", "ROE变化_FScore"],
+)
+class DeltaROEFactor(FactorBase):
+    name = "DELTA_ROE"
+    category = "quality"
+    description = "ROE变化_FScore = (本期ROE - 上期ROE) ≥ 0 得1分，否则0分"
+    detail = (
+        "数据来源：依赖 FactorRegistry 中的 roe_ttm 因子\n"
+        "构造/计算方法：\n"
+        "1. 获取 ROE_TTM\n"
+        "2. ΔROE = ROE_TTM - ROE_TTM.shift(4)\n"
+        "3. F-Score 布尔化评分：ΔROE ≥ 0 → 1, ΔROE < 0 → 0\n"
+        "公式：DELTA_ROE = 1 if ROE_TTM - ROE_TTM(4季度前) >= 0 else 0\n"
+        "经济含义：Piotroski F-Score 的盈利维度指标，衡量企业盈利能力是否改善\n"
+        "符号处理/解读：1表示ROE同比改善，0表示ROE同比下滑\n"
+        "缺失处理：上游因子返回空时返回空 float Series\n"
+        "使用场景/局限：F-Score 评分体系的组成部分，反映盈利趋势变化\n"
+    )
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        roe_factor = FactorRegistry.get("roe_ttm")
+        if roe_factor is None:
+            return pd.Series(dtype=float)
+        s = roe_factor.compute(symbol, end_date=end_date, **kwargs)
+        if s.empty:
+            return pd.Series(dtype=float)
+        delta = s - s.shift(4)
+        binary = delta.where(delta >= 0, 0).where(delta < 0, 1)
+        return _apply_filter(binary, end_date, **kwargs)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        roe_factor = FactorRegistry.get("roe_ttm")
+        if roe_factor is None:
+            return pd.DataFrame()
+        df = roe_factor.compute_batch(
+            symbols, end_date=end_date, start_date=start_date, _ctx=_ctx, **kwargs
+        )
+        if df.empty:
+            return pd.DataFrame()
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        gl = ctx.gl
+        ng = int(gl.max()) + 1 if len(gl) > 0 else 0
+        from analysis_v2.factor_batch._group_rolling import group_shift_n
+
+        vals = df.values.astype(float)
+        vals_lag = group_shift_n(vals, gl, ng, 4)
+        delta = vals - vals_lag
+        binary = np.where(delta >= 0, 1, 0)
+        result = type(df)(binary, index=df.index, columns=df.columns)
+        if start_date:
+            result = result.loc[result.index >= pd.Timestamp(start_date) :]
+        return result
+
+
+@FactorRegistry.register(
+    "DELTA_ROA1",
+    aliases=["DELTA_ROA1", "资产回报率变化_FScore"],
+)
+class DeltaROA1Factor(FactorBase):
+    name = "DELTA_ROA1"
+    category = "quality"
+    description = "资产回报率变化_FScore = (本期ROA - 上期ROA) ≥ 0 得1分，否则0分"
+    detail = (
+        "数据来源：依赖 FactorRegistry 中的 roa_ttm 因子\n"
+        "构造/计算方法：\n"
+        "1. 获取 ROA_TTM\n"
+        "2. ΔROA1 = ROA_TTM - ROA_TTM.shift(4)\n"
+        "3. F-Score 布尔化评分：ΔROA1 ≥ 0 → 1, ΔROA1 < 0 → 0\n"
+        "公式：DELTA_ROA1 = 1 if ROA_TTM - ROA_TTM(4季度前) >= 0 else 0\n"
+        "经济含义：Piotroski F-Score 的盈利维度指标，衡量资产回报率是否改善\n"
+        "符号处理/解读：1表示ROA同比改善，0表示ROA同比下滑\n"
+        "缺失处理：上游因子返回空时返回空 float Series\n"
+        "使用场景/局限：F-Score 评分体系的组成部分，反映盈利趋势变化\n"
+    )
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        roa_factor = FactorRegistry.get("roa_ttm")
+        if roa_factor is None:
+            return pd.Series(dtype=float)
+        s = roa_factor.compute(symbol, end_date=end_date, **kwargs)
+        if s.empty:
+            return pd.Series(dtype=float)
+        delta = s - s.shift(4)
+        binary = delta.where(delta >= 0, 0).where(delta < 0, 1)
+        return _apply_filter(binary, end_date, **kwargs)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        roa_factor = FactorRegistry.get("roa_ttm")
+        if roa_factor is None:
+            return pd.DataFrame()
+        df = roa_factor.compute_batch(
+            symbols, end_date=end_date, start_date=start_date, _ctx=_ctx, **kwargs
+        )
+        if df.empty:
+            return pd.DataFrame()
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        gl = ctx.gl
+        ng = int(gl.max()) + 1 if len(gl) > 0 else 0
+        from analysis_v2.factor_batch._group_rolling import group_shift_n
+
+        vals = df.values.astype(float)
+        vals_lag = group_shift_n(vals, gl, ng, 4)
+        delta = vals - vals_lag
+        binary = np.where(delta >= 0, 1, 0)
+        result = type(df)(binary, index=df.index, columns=df.columns)
+        if start_date:
+            result = result.loc[result.index >= pd.Timestamp(start_date) :]
+        return result
+
+
+@FactorRegistry.register(
+    "DELTA_ROA2",
+    aliases=["DELTA_ROA2", "调整资产回报率变化_FScore"],
+)
+class DeltaROA2Factor(FactorBase):
+    name = "DELTA_ROA2"
+    category = "quality"
+    description = "调整资产回报率变化_FScore = (本期CFO/A - 上期CFO/A) ≥ 0 得1分，否则0分"
+    detail = (
+        "数据来源：依赖 FactorRegistry 中的 net_operate_cash_flow_to_asset 因子\n"
+        "构造/计算方法：\n"
+        "1. 获取 CFO/A = 经营活动现金流量净额(TTM) / 总资产\n"
+        "2. ΔROA2 = CFO/A - CFO/A.shift(4)\n"
+        "3. F-Score 布尔化评分：ΔROA2 ≥ 0 → 1, ΔROA2 < 0 → 0\n"
+        "公式：DELTA_ROA2 = 1 if CFO/A - CFO/A(4季度前) >= 0 else 0\n"
+        "经济含义：Piotroski F-Score 的盈利维度指标，衡量现金流资产回报率是否改善\n"
+        "符号处理/解读：1表示CFO/A同比改善，0表示CFO/A同比下滑\n"
+        "缺失处理：上游因子返回空时返回空 float Series\n"
+        "使用场景/局限：F-Score 评分体系的组成部分，反映现金流盈利趋势变化\n"
+    )
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        cfo_factor = FactorRegistry.get("net_operate_cash_flow_to_asset")
+        if cfo_factor is None:
+            return pd.Series(dtype=float)
+        s = cfo_factor.compute(symbol, end_date=end_date, **kwargs)
+        if s.empty:
+            return pd.Series(dtype=float)
+        delta = s - s.shift(4)
+        binary = delta.where(delta >= 0, 0).where(delta < 0, 1)
+        return _apply_filter(binary, end_date, **kwargs)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        cfo_factor = FactorRegistry.get("net_operate_cash_flow_to_asset")
+        if cfo_factor is None:
+            return pd.DataFrame()
+        df = cfo_factor.compute_batch(
+            symbols, end_date=end_date, start_date=start_date, _ctx=_ctx, **kwargs
+        )
+        if df.empty:
+            return pd.DataFrame()
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        gl = ctx.gl
+        ng = int(gl.max()) + 1 if len(gl) > 0 else 0
+        from analysis_v2.factor_batch._group_rolling import group_shift_n
+
+        vals = df.values.astype(float)
+        vals_lag = group_shift_n(vals, gl, ng, 4)
+        delta = vals - vals_lag
+        binary = np.where(delta >= 0, 1, 0)
+        result = type(df)(binary, index=df.index, columns=df.columns)
+        if start_date:
+            result = result.loc[result.index >= pd.Timestamp(start_date) :]
+        return result
+
+
+@FactorRegistry.register(
+    "PBRATIO",
+    aliases=["PBRATIO", "市净率_FScore"],
+)
+class PBRatioFScoreFactor(FactorBase):
+    name = "PBRATIO"
+    category = "quality"
+    description = "市净率_FScore = PB < 1 得1分(破净可能低估)，否则0分"
+    detail = (
+        "数据来源：从 self.data_source.get_valuation() 获取 pb_ratio 列\n"
+        "构造/计算方法：\n"
+        "1. 获取 pb_ratio（市净率）\n"
+        "2. F-Score 布尔化评分：PB < 1 → 1, PB >= 1 → 0\n"
+        "公式：PB_RATIO = 1 if pb_ratio < 1 else 0\n"
+        "经济含义：Piotroski F-Score 的估值维度指标，PB<1表示破净可能被低估\n"
+        "符号处理/解读：1表示PB<1(破净估值)，0表示PB>=1\n"
+        "缺失处理：估值数据缺失时返回空 float Series\n"
+        "使用场景/局限：F-Score 评分体系的组成部分，适用于重资产行业估值判断\n"
+    )
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        df = self.data_source.get_valuation(symbol, end_date=end_date)
+        if df.empty or "pb_ratio" not in df.columns:
+            return pd.Series(dtype=float)
+        series = df["pb_ratio"].astype(float)
+        if end_date:
+            series = series[series.index <= pd.Timestamp(end_date)]
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            series = series.tail(count)
+        binary = series.where(series < 1, 0).where(series >= 1, 1)
+        return binary
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+        ctx = get_or_create_ctx(
+            _ctx, symbols, end_date, start_date, self.data_source,
+            self.min_history, include_valuation=True, **kwargs,
+        )
+        vals = ctx.val("pb_ratio")
+        result = np.where(vals < 1, 1.0, 0.0)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
+
+@FactorRegistry.register(
+    "F_SCORE",
+    aliases=["F_SCORE", "FScore", "Piotroski_FScore"],
+)
+class FScoreCompositeFactor(FactorBase):
+    name = "F_SCORE"
+    category = "quality"
+    description = "Piotroski F-Score (0-13)"
+    detail = (
+        "数据来源：从 FactorRegistry 获取 13 个 F-Score 子因子\n"
+        "构造/计算方法：\n"
+        "1. 获取13个F-Score子因子（均为binary 0/1）：\n"
+        "   ROA1, ROA2, DELTA_ROE, DELTA_ROA1, DELTA_ROA2, ACCRUAL,\n"
+        "   DELTA_LEVER, DLTA_LIQUID, DELTA_MARGIN, EQ_OFFSER,\n"
+        "   DELTA_CATURN, DELTA_TURN, PBRATIO\n"
+        "2. F_Score = Σ 所有子因子得分\n"
+        "3. 使用 pd.concat 对齐索引后求和\n"
+        "公式：F_Score = ROA1 + ROA2 + DELTA_ROE + DELTA_ROA1 + DELTA_ROA2\n"
+        "         + ACCRUAL + DELTA_LEVER + DLTA_LIQUID + DELTA_MARGIN\n"
+        "         + EQ_OFFSER + DELTA_CATURN + DELTA_TURN + PBRATIO\n"
+        "经济含义：Piotroski F-Score 综合评分，衡量企业基本面质量\n"
+        "符号处理/解读：取值范围0-13，越高表示基本面越好\n"
+        "缺失处理：任一子因子缺失时该时间点置为NaN\n"
+        "使用场景/局限：用于价值投资选股，过滤基本面薄弱股票。通常 F_Score >= 7 为合格\n"
+    )
+
+    _SUB_FACTOR_KEYS = [
+        "ROA1",
+        "ROA2",
+        "DELTA_ROE",
+        "DELTA_ROA1",
+        "DELTA_ROA2",
+        "ACCRUAL",
+        "DELTA_LEVER",
+        "DLTA_LIQUID",
+        "DELTA_MARGIN",
+        "EQ_OFFSER",
+        "DELTA_CATURN",
+        "DELTA_TURN",
+        "PBRATIO",
+    ]
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        series_list = []
+        for key in self._SUB_FACTOR_KEYS:
+            factor = FactorRegistry.get(key)
+            if factor is None:
+                logger.warning("FScoreCompositeFactor: sub-factor %s not found in registry", key)
+                continue
+            s = factor.compute(symbol, end_date=end_date, **kwargs)
+            if s.empty:
+                continue
+            series_list.append(s)
+
+        if not series_list:
+            return pd.Series(dtype=float)
+
+        result = pd.concat(series_list, axis=1).sum(axis=1, min_count=1)
+        return _apply_filter(result, end_date, **kwargs)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        df_list = []
+        for key in self._SUB_FACTOR_KEYS:
+            factor = FactorRegistry.get(key)
+            if factor is None:
+                logger.warning("FScoreCompositeFactor: sub-factor %s not found in registry", key)
+                continue
+            df = factor.compute_batch(
+                symbols, end_date=end_date, start_date=start_date, _ctx=_ctx, **kwargs
+            )
+            if df.empty:
+                continue
+            df_list.append(df)
+
+        if not df_list:
+            return pd.DataFrame()
+
+        result = pd.concat(df_list).groupby(level=0).sum(min_count=1)
+        if start_date:
+            result = result.loc[result.index >= pd.Timestamp(start_date):]
+        return result
+
+
 __all__ = [
     # 周转率类
     "QualityAccountsPayableTurnoverDaysFactor",
@@ -5855,4 +6714,19 @@ __all__ = [
     "ROATTM8YFactor",
     "DEGM8YFactor",
     "MaximumMarginFactor",
+    # F-Score 体系
+    "ROA1Factor",
+    "ROA2Factor",
+    "DeltaROEFactor",
+    "DeltaROA1Factor",
+    "DeltaROA2Factor",
+    "AccrualFactor",
+    "DeltaLeverFactor",
+    "DeltaLiquidFactor",
+    "DeltaMarginFactor",
+    "EqOffserFactor",
+    "DeltaCATurnFactor",
+    "DeltaTurnFactor",
+    "PBRatioFScoreFactor",
+    "FScoreCompositeFactor",
 ]

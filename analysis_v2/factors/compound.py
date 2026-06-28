@@ -20,7 +20,8 @@ import numpy as np
 import pandas as pd
 
 from ..core.config import DEFAULT_COUNT
-from .base import ExpressionFactor, FactorRegistry
+from ..core.utils import safe_divide
+from .base import ExpressionFactor, FactorBase, FactorRegistry
 from .expression.evaluator import _validate_ast
 
 logger = logging.getLogger(__name__)
@@ -564,3 +565,132 @@ class CompoundExpressionFactor(ExpressionFactor):
         **kwargs,
     ) -> pd.DataFrame:
         return super().compute_batch(symbols, end_date=end_date, **kwargs)
+
+
+# ── Registered compound factors ──────────────────────────────────────────
+
+
+@FactorRegistry.register("G_PER", aliases=["G_PER", "G/PE", "成长估值比"])
+class GPERFactor(FactorBase):
+    name = "G_PER"
+    category = "compound"
+    description = "成长估值比 G/PE = 归母净利润增长率 / 市盈率"
+    detail = (
+        "数据来源：通过 FactorRegistry 获取 np_parent_growth（归母净利润增长率）和 pe_ratio（市盈率）因子\n"
+        "构造/计算方法：G/PE = np_parent_growth / pe_ratio，使用 safe_divide 防止除零\n"
+        "经济含义：衡量每单位市盈率对应的盈利增长水平，数值越高表示成长性相对估值越有吸引力\n"
+        "符号处理/解读：正值越高说明成长性相对估值越好；负值表示盈利同比下降\n"
+        "缺失处理：任一依赖因子缺失或计算失败时返回空 Series\n"
+        "使用场景/局限：结合成长与估值维度筛选，适用于成长-价值综合选股策略"
+    )
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        growth_factor = FactorRegistry.get("np_parent_growth")
+        pe_factor = FactorRegistry.get("pe_ratio")
+        if growth_factor is None or pe_factor is None:
+            return pd.Series(dtype=float)
+
+        g = growth_factor.compute(symbol, end_date=end_date, **kwargs)
+        p = pe_factor.compute(symbol, end_date=end_date, **kwargs)
+
+        common = g.index.intersection(p.index)
+        if len(common) == 0:
+            return pd.Series(dtype=float)
+
+        result = safe_divide(g.loc[common], p.loc[common])
+        result = result.replace([np.inf, -np.inf], np.nan)
+        return result
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        growth_factor = FactorRegistry.get("np_parent_growth")
+        pe_factor = FactorRegistry.get("pe_ratio")
+        if growth_factor is None or pe_factor is None:
+            return pd.DataFrame()
+
+        g_df = growth_factor.compute_batch(
+            symbols, end_date=end_date, start_date=start_date, _ctx=_ctx, **kwargs
+        )
+        p_df = pe_factor.compute_batch(
+            symbols, end_date=end_date, start_date=start_date, _ctx=_ctx, **kwargs
+        )
+
+        common_cols = g_df.columns.intersection(p_df.columns)
+        if len(common_cols) == 0:
+            return pd.DataFrame()
+
+        result = safe_divide(g_df[common_cols], p_df[common_cols])
+        result = result.replace([np.inf, -np.inf], np.nan)
+        if start_date:
+            result = result.loc[result.index >= pd.Timestamp(start_date):]
+        return result
+
+
+@FactorRegistry.register("PB_ROE", aliases=["PB_ROE", "PB-ROE", "估值盈利比"])
+class PBRoeFactor(FactorBase):
+    name = "PB_ROE"
+    category = "compound"
+    description = "估值盈利比 PB-ROE = 市净率 / 净资产收益率TTM"
+    detail = (
+        "数据来源：通过 FactorRegistry 获取 pb_ratio（市净率）和 roe_ttm（净资产收益率TTM）因子\n"
+        "构造/计算方法：PB-ROE = pb_ratio / roe_ttm，使用 safe_divide 防止除零\n"
+        "经济含义：衡量每单位净资产收益率对应的市净率水平，数值越低表示盈利能力相对估值越便宜\n"
+        "符号处理/解读：正值越低说明估值相对于盈利能力越合理；负值表示公司亏损\n"
+        "缺失处理：任一依赖因子缺失或计算失败时返回空 Series\n"
+        "使用场景/局限：经典的 PB-ROE 估值框架，适用于价值选股策略"
+    )
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        pb_factor = FactorRegistry.get("pb_ratio")
+        roe_factor = FactorRegistry.get("roe_ttm")
+        if pb_factor is None or roe_factor is None:
+            return pd.Series(dtype=float)
+
+        p = pb_factor.compute(symbol, end_date=end_date, **kwargs)
+        r = roe_factor.compute(symbol, end_date=end_date, **kwargs)
+
+        common = p.index.intersection(r.index)
+        if len(common) == 0:
+            return pd.Series(dtype=float)
+
+        result = safe_divide(p.loc[common], r.loc[common])
+        result = result.replace([np.inf, -np.inf], np.nan)
+        return result
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        pb_factor = FactorRegistry.get("pb_ratio")
+        roe_factor = FactorRegistry.get("roe_ttm")
+        if pb_factor is None or roe_factor is None:
+            return pd.DataFrame()
+
+        p_df = pb_factor.compute_batch(
+            symbols, end_date=end_date, start_date=start_date, _ctx=_ctx, **kwargs
+        )
+        r_df = roe_factor.compute_batch(
+            symbols, end_date=end_date, start_date=start_date, _ctx=_ctx, **kwargs
+        )
+
+        common_cols = p_df.columns.intersection(r_df.columns)
+        if len(common_cols) == 0:
+            return pd.DataFrame()
+
+        result = safe_divide(p_df[common_cols], r_df[common_cols])
+        result = result.replace([np.inf, -np.inf], np.nan)
+        if start_date:
+            result = result.loc[result.index >= pd.Timestamp(start_date):]
+        return result

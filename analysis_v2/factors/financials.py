@@ -6491,6 +6491,218 @@ class ROEPctFactor(FactorBase):
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
+@FactorRegistry.register("roe_q", aliases=["roe_q", "ROE_Q", "季度ROE"])
+class ROEQFactor(FactorBase):
+    name = "roe_q"
+    category = "financial"
+    description = "季度ROE（年化）= 单季归母净利润 * 4 / 平均净资产"
+    detail = (
+        "数据来源：利润表 (income: net_profit_parent)、资产负债表 (balance: total_equity/equity_parent)\n"
+        "构造/计算方法：\n"
+        "1. 单季归母净利润 = 去累计化处理（Q1直接取值，Q2/Q3/Q4 = 当期累计值 - 上期累计值）\n"
+        "2. 平均净资产 = (本期净资产 + 上期净资产) / 2\n"
+        "3. ROE_Q = 单季归母净利润 × 4 / 平均净资产（年化）\n"
+        "经济含义：季度净资产收益率（年化），反映单季度股东权益回报水平\n"
+        "缺失处理：数据不足时返回空序列\n"
+        "使用场景：用于分析季度盈利波动，较TTM指标更灵敏"
+    )
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
+
+        income = _normalize_income(income_raw)
+        balance = _normalize_balance(balance_raw)
+
+        if income.empty or balance.empty:
+            return pd.Series(dtype=float)
+
+        net_profit = _get_col(
+            income,
+            ["net_profit_parent", "归属于母公司股东的净利润", "归母净利润", "net_profit", "净利润"],
+        )
+        if net_profit is None:
+            return pd.Series(dtype=float)
+
+        equity = _get_col(
+            balance, ["total_equity", "equity_parent", "归属于母公司股东的权益"]
+        )
+        if equity is None:
+            return pd.Series(dtype=float)
+
+        common_idx = net_profit.index.intersection(equity.index)
+        if len(common_idx) < 1:
+            return pd.Series(dtype=float)
+
+        net_profit = net_profit.loc[common_idx]
+        equity = equity.loc[common_idx]
+
+        is_q1 = net_profit.index.month == 3
+        single_q_np = net_profit.diff()
+        single_q_np[is_q1] = net_profit[is_q1]
+
+        avg_equity = (equity + equity.shift(1)) / 2
+        result = safe_divide(single_q_np, avg_equity) * 4
+
+        if end_date:
+            result = result[result.index <= pd.Timestamp(end_date)]
+
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            result = result.tail(count)
+
+        return result
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            **kwargs,
+        )
+        np_profit = ctx.fin("net_profit_parent")
+        te = ctx.fin("total_equity")
+        gl = ctx.gl
+        ng = int(gl.max()) + 1 if len(gl) > 0 else 0
+        from analysis_v2.factor_batch._group_rolling import (
+            _decumulate_quarterly,
+            group_shift_n,
+        )
+
+        decum_np = _decumulate_quarterly(np_profit, gl, ng, ctx.report_months, np.nan)
+        te_lag1 = group_shift_n(te, gl, ng, 1).to_numpy(dtype=float)
+        avg_eq = np.where(np.isnan(te_lag1), te, (te + te_lag1) / 2)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(
+                np.abs(avg_eq) > 1e-12, decum_np / avg_eq * 4, np.nan
+            )
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
+
+@FactorRegistry.register("roa_q", aliases=["roa_q", "ROA_Q", "季度ROA"])
+class ROAQFactor(FactorBase):
+    name = "roa_q"
+    category = "financial"
+    description = "季度ROA（年化）= 单季净利润 * 4 / 平均总资产"
+    detail = (
+        "数据来源：利润表 (income: net_profit)、资产负债表 (balance: total_assets)\n"
+        "构造/计算方法：\n"
+        "1. 单季净利润 = 去累计化处理（Q1直接取值，Q2/Q3/Q4 = 当期累计值 - 上期累计值）\n"
+        "2. 平均总资产 = (本期总资产 + 上期总资产) / 2\n"
+        "3. ROA_Q = 单季净利润 × 4 / 平均总资产（年化）\n"
+        "经济含义：季度总资产收益率（年化），反映单季度资产回报水平\n"
+        "缺失处理：数据不足时返回空序列\n"
+        "使用场景：用于分析季度盈利波动，较TTM指标更灵敏"
+    )
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
+
+        income = _normalize_income(income_raw)
+        balance = _normalize_balance(balance_raw)
+
+        if income.empty or balance.empty:
+            return pd.Series(dtype=float)
+
+        net_profit = _get_col(
+            income,
+            ["net_profit", "净利润", "net_profit_parent", "归属于母公司股东的净利润"],
+        )
+        if net_profit is None:
+            return pd.Series(dtype=float)
+
+        total_assets = _get_col(
+            balance, ["total_assets", "资产总计", "总资产"]
+        )
+        if total_assets is None:
+            return pd.Series(dtype=float)
+
+        common_idx = net_profit.index.intersection(total_assets.index)
+        if len(common_idx) < 1:
+            return pd.Series(dtype=float)
+
+        net_profit = net_profit.loc[common_idx]
+        total_assets = total_assets.loc[common_idx]
+
+        is_q1 = net_profit.index.month == 3
+        single_q_np = net_profit.diff()
+        single_q_np[is_q1] = net_profit[is_q1]
+
+        avg_assets = (total_assets + total_assets.shift(1)) / 2
+        result = safe_divide(single_q_np, avg_assets) * 4
+
+        if end_date:
+            result = result[result.index <= pd.Timestamp(end_date)]
+
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            result = result.tail(count)
+
+        return result
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            **kwargs,
+        )
+        np_profit = ctx.fin("net_profit")
+        ta = ctx.fin("total_assets")
+        gl = ctx.gl
+        ng = int(gl.max()) + 1 if len(gl) > 0 else 0
+        from analysis_v2.factor_batch._group_rolling import (
+            _decumulate_quarterly,
+            group_shift_n,
+        )
+
+        decum_np = _decumulate_quarterly(np_profit, gl, ng, ctx.report_months, np.nan)
+        ta_lag1 = group_shift_n(ta, gl, ng, 1).to_numpy(dtype=float)
+        avg_ta = np.where(np.isnan(ta_lag1), ta, (ta + ta_lag1) / 2)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(
+                np.abs(avg_ta) > 1e-12, decum_np / avg_ta * 4, np.nan
+            )
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
+
 @FactorRegistry.register(
     "roic_ttm",
     aliases=["roic_ttm", "ROIC", "投入资本回报率"],
@@ -6659,6 +6871,69 @@ class SaleExpenseTTMFactor(FactorBase):
             **kwargs,
         )
         result = ctx.fin_ttm("sale_expense")
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
+
+@FactorRegistry.register(
+    "development_expenditure",
+    aliases=["development_expenditure", "研发支出"],
+)
+class DevelopmentExpenditureTTMFactor(FactorBase):
+    name = "development_expenditure"
+    category = "financial"
+    description = "研发支出TTM = 最近4个季度研发支出之和"
+    detail = (
+        "数据来源：利润表 (income: research_expense/研发费用/rd_expense/开发支出)\n"
+        "构造/计算方法：\n1. TTM研发支出 = Σ(最近4个季度研发支出)\n"
+        "经济含义：滚动12个月研发支出总额，反映企业研发投入规模\n"
+        "符号处理/解读：正值表示研发支出，值越高研发投入越大\n"
+        "缺失处理：数据缺失时返回空序列\n"
+        "使用场景/局限：用于费用分析和研发投入评估"
+    )
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        income = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
+        if income.empty:
+            return pd.Series(dtype=float)
+
+        expense = _get_col(income, ["research_expense", "研发费用", "rd_expense", "开发支出"])
+        if expense is None:
+            return pd.Series(dtype=float)
+
+        series = _ttm(expense)
+
+        if end_date:
+            series = series[series.index <= pd.Timestamp(end_date)]
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            series = series.tail(count)
+
+        return series
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            **kwargs,
+        )
+        result = ctx.fin_ttm("research_expense")
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
@@ -7196,6 +7471,7 @@ __all__ = [
     "NetOperateCashFlowTTMFactor",
     "OperatingRevenueTTMFactor",
     "SaleExpenseTTMFactor",
+    "DevelopmentExpenditureTTMFactor",
     "GrossProfitTTMFactor",
     "NonOperatingNetProfitTTMFactor",
     "NetInvestCashFlowTTMFactor",
@@ -7274,6 +7550,8 @@ __all__ = [
     "ROAEBITTTMFactor",
     "ROICTTMFactor",
     "RNOATTMFactor",
+    "ROEQFactor",
+    "ROAQFactor",
     # 现金流比率
     "OCFTOOpProfitFactor",
     "OCFTORevenueFactor",

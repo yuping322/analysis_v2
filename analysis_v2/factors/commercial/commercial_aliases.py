@@ -92,6 +92,7 @@ COMMERCIAL_ALIASES = {
     "arron_up_25": "aroon_up_25",
     "arron_down_25": "aroon_down_25",
     # ── 新增: 之前缺失的别名 ──
+    "NCFP": "ocfp",
     "PEG": "PEG",
     "MLEV": "MLEV",
     "liquidity": "liquidity_barra",
@@ -163,6 +164,22 @@ COMMERCIAL_ALIASES = {
     "total_operating_revenue_per_share": "total_operating_revenue_per_share",
     "total_operating_revenue_per_share_ttm": "total_operating_revenue_per_share_ttm",
     "operating_cost_to_operating_revenue_ratio": "operating_cost_to_operating_revenue_ratio",
+    # ── 补充：策略集命名差异映射 ──
+    "inc_net_profit_yoy": "earnings_growth",
+    "inc_revenue_yoy": "revenue_growth",
+    "inc_total_revenue_yoy": "revenue_growth",
+    "inc_operation_profit_yoy": "inc_op_profit_yoy",
+    "gross_profit_margin_pct": "gross_income_ratio",
+    "net_profit_margin_pct": "profit_margin_ttm",
+    "net_assets_per_share": "net_asset_per_share",
+    "moneycap_assets": "cash_to_current_liability",
+    "fina_exp_ratio": "financial_expense_rate",
+    "networkcap_assets": "non_current_asset_ratio",
+    "total_asset_turnover": "total_asset_turnover_rate",
+    "peg_ratio": "PEG",
+    "natural_log_market_cap": "natural_log_of_market_cap",
+    "residual_vol": "residual_volatility",
+    "share_turnover_monthly": "average_share_turnover_annual",
 }
 
 

@@ -1,5 +1,11 @@
 """Pytest configuration and fixtures."""
 
+import os
+
+# Enable intraday factor loading for tests (default is skipped for performance).
+# Must be set before any import of analysis_v2.factors.
+os.environ.setdefault("ANALYSIS_SKIP_INTRADAY", "0")
+
 import sys
 from pathlib import Path
 from typing import Any
