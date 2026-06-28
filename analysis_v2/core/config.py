@@ -59,6 +59,10 @@ CACHE_DIR = PROJECT_ROOT / "data_cache"
 FACTOR_CACHE_DIR = CACHE_DIR / "factors"
 MARKET_DATA_DIR = CACHE_DIR / "market_data"
 
+# 外部因子默认导入路径（由 register_external_factors 在模块加载时自动读取）
+# 可通过环境变量 ANALYSIS_EXTERNAL_FACTORS_PATH 覆盖
+EXTERNAL_FACTORS_DEFAULT_PATH = get_env("EXTERNAL_FACTORS_PATH", "")
+
 # 因子读取优先级：低 → 高，列表中的后续文件覆盖前文件的同名列
 # e.g. ["other.parquet", "qlib.parquet", "factors.parquet"]
 #      表示 other/qlib 的列被 factors 的同名列覆盖

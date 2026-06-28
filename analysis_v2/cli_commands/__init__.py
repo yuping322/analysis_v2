@@ -22,6 +22,7 @@ _domain_names = ("data", "pool", "signal", "backtest", "timing", "research", "vi
 data = signal = backtest = timing = research = viz = cli_test = factor_batch = factor = (
     None
 )
+external = None
 
 # Factor batch domain — batch engine in factor_batch/cli/ (Layer 1)
 try:
@@ -103,6 +104,19 @@ try:
 except ImportError as e:
     logger.warning("Failed to load unified domain: %s", e)
 
+# external domain — 外部因子导入 (expression/panel/stored)
+try:
+    from analysis_v2.cli_commands.external import register as _external_register
+
+    class _ExternalModule:
+        def register(self, subparsers):
+            _external_register(subparsers)
+
+    external = _ExternalModule()
+    DOMAINS.append(external)
+except ImportError as e:
+    logger.warning("Failed to load external domain: %s", e)
+
 for _name in _domain_names:
     try:
         mod = importlib.import_module(f".{_name}", __package__)
@@ -130,6 +144,8 @@ __all__ = [
     "backtest",
     "cli_test",
     "data",
+    "evaluation",
+    "external",
     "factor",
     "factor_batch",
     "research",

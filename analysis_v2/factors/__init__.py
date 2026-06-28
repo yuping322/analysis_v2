@@ -108,6 +108,8 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
     "guosheng": ".guosheng",
     "size_derived": ".size_derived",
     "cross_sectional": ".cross_sectional",
+    # Block 4 - 外部因子导入（三种类型：expression/panel/stored）
+    "external": ".external",
 }
 
 _loaded_modules: set[str] = set()
