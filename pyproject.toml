@@ -24,6 +24,7 @@ dependencies = [
     "deap>=1.4.4",
     "plotly>=6.7.0",
     "scikit-learn>=1.7.2",
+    "tushare",
 ]
 
 [project.scripts]

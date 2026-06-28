@@ -553,7 +553,145 @@ def standardize_factors(
 
 
 # ---------------------------------------------------------------------------
-# 4. Neutralization (task 2.4)
+# 4. Temporal feature engineering
+# ---------------------------------------------------------------------------
+
+
+def _rolling_slope(s: pd.Series, window: int) -> pd.Series:
+    """Linear regression slope over a rolling window (no lookahead).
+
+    For each point t, uses values from t-window+1 to t (inclusive).
+    Uses OLS slope formula for efficiency.
+
+    Parameters
+    ----------
+    s : pd.Series
+        Time series for a single stock, sorted by date.
+    window : int
+        Rolling window size.
+
+    Returns
+    -------
+    pd.Series
+        Rolling slope series, aligned with input.
+    """
+
+    def _slope(vals: np.ndarray) -> float:
+        n = len(vals)
+        x = np.arange(n, dtype=float)
+        x_mean = (n - 1) / 2.0
+        y_mean = float(vals.mean())
+        denom = np.sum((x - x_mean) ** 2)
+        if denom <= 1e-12:
+            return 0.0
+        num = np.sum((x - x_mean) * (vals - y_mean))
+        return float(num / denom)
+
+    return s.rolling(window=window, min_periods=2).apply(_slope, raw=True)
+
+
+def add_temporal_features(
+    df: pd.DataFrame,
+    factor_cols: list[str],
+    suffixes: list[str] | None = None,
+) -> tuple[pd.DataFrame, list[str]]:
+    """Add time-series-derived features for each factor per stock.
+
+    This recovers the temporal dimension that is discarded by pure cross-sectional
+    rank-standardization. For each factor, per-stock trajectories are summarized
+    by rolling statistics. All computations use only current and past values,
+    satisfying the no-lookahead constraint.
+
+    Default suffixes:
+      - ma4   : 4-week moving average (short-term level)
+      - ma13  : 13-week moving average (quarterly level)
+      - slope4 : 4-week linear regression slope (short-term direction)
+      - slope13: 13-week linear regression slope (medium-term direction)
+      - zscore : (current value - 26-week historical mean) / historical std
+
+    Parameters
+    ----------
+    df : pd.DataFrame
+        Panel data with ``date`` and ``stock_id`` columns, already winsorized
+        and imputed.
+    factor_cols : list[str]
+        Original factor columns to augment.
+    suffixes : list[str] | None
+        Temporal feature suffixes to generate. If None, uses the default set above.
+
+    Returns
+    -------
+    tuple[pd.DataFrame, list[str]]
+        - Augmented DataFrame (original columns + temporal features).
+        - List of newly created temporal column names.
+    """
+    suffixes = suffixes or ["ma4", "ma13", "slope4", "slope13", "zscore"]
+    if not factor_cols:
+        return df.copy(), []
+
+    missing_required = [c for c in ["date", "stock_id"] if c not in df.columns]
+    if missing_required:
+        raise ValueError(f"DataFrame 缺少以下必要列：{missing_required}")
+
+    # Filter to numeric columns that actually exist
+    valid_factor_cols = [
+        c for c in factor_cols if c in df.columns and pd.api.types.is_numeric_dtype(df[c])
+    ]
+    if not valid_factor_cols:
+        return df.copy(), []
+
+    # Sort by stock_id, date so rolling operations are correct per stock.
+    df_sorted = df.sort_values(["stock_id", "date"]).copy()
+    new_cols: list[str] = []
+    new_frames: list[pd.DataFrame] = []
+
+    # 1. Moving averages: vectorized across all factors
+    for window, suffix in [(4, "ma4"), (13, "ma13")]:
+        ma = df_sorted.groupby("stock_id", sort=False)[valid_factor_cols].transform(
+            lambda x, w=window: x.rolling(w, min_periods=1).mean()
+        )
+        ma.columns = [f"{c}_{suffix}" for c in ma.columns]
+        new_cols.extend(ma.columns.tolist())
+        new_frames.append(ma)
+
+    # 2. Slopes: per-factor because rolling slope is custom
+    slope_features: dict[str, pd.Series] = {}
+    for col in valid_factor_cols:
+        grp_col = df_sorted.groupby("stock_id", sort=False)[col]
+        slope_features[f"{col}_slope4"] = grp_col.transform(
+            lambda s: _rolling_slope(s, 4)
+        )
+        slope_features[f"{col}_slope13"] = grp_col.transform(
+            lambda s: _rolling_slope(s, 13)
+        )
+    slope_df = pd.DataFrame(slope_features)
+    new_cols.extend(slope_df.columns.tolist())
+    new_frames.append(slope_df)
+
+    # 3. Z-score: vectorized across all factors
+    grp_all = df_sorted.groupby("stock_id", sort=False)[valid_factor_cols]
+    hist_mean = grp_all.transform(
+        lambda x: x.shift(1).rolling(26, min_periods=1).mean()
+    )
+    hist_std = grp_all.transform(
+        lambda x: x.shift(1).rolling(26, min_periods=1).std()
+    )
+    zscore = (df_sorted[valid_factor_cols] - hist_mean) / (hist_std + 1e-8)
+    zscore.columns = [f"{c}_zscore" for c in zscore.columns]
+    new_cols.extend(zscore.columns.tolist())
+    new_frames.append(zscore)
+
+    if new_frames:
+        df_sorted = pd.concat([df_sorted] + new_frames, axis=1)
+
+    # Restore panel order expected by downstream stages.
+    df_sorted = df_sorted.sort_values(["date", "stock_id"]).reset_index(drop=True)
+
+    return df_sorted, new_cols
+
+
+# ---------------------------------------------------------------------------
+# 5. Neutralization (task 2.4)
 # ---------------------------------------------------------------------------
 
 

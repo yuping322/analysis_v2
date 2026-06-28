@@ -257,6 +257,7 @@ dependencies = [
     { name = "scipy", version = "1.15.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
     { name = "statsmodels" },
+    { name = "tushare" },
 ]
 
 [package.optional-dependencies]
@@ -373,6 +374,7 @@ requires-dist = [
     { name = "statsmodels", specifier = ">=0.14.0" },
     { name = "ta", marker = "extra == 'prod'", specifier = ">=0.10.0" },
     { name = "ta-lib", marker = "extra == 'talib'", specifier = ">=0.4.24" },
+    { name = "tushare" },
     { name = "tushare", marker = "extra == 'tushare'", specifier = ">=1.4.29" },
     { name = "vectorbt", marker = "extra == 'backtesting'", specifier = ">=0.25.0" },
     { name = "xgboost", marker = "extra == 'ml'", specifier = ">=2.0" },
