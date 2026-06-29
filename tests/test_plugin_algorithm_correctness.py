@@ -230,3 +230,86 @@ def test_plugin_runs_and_produces_nontrivial_factor(plugin_name, small_panel):
     assert np.quantile(finite, 0.99) - np.quantile(finite, 0.01) > 1e-6, (
         f"{plugin_name} 输出太集中（IQR < 1e-6）"
     )
+
+
+# ═════════════════════════════════════════════════════════════════════
+# Test 4: 不同 plugin 在相同 panel 上给出不同横截面排名 (算法多样性)
+# ═════════════════════════════════════════════════════════════════════
+
+
+# 选 5 个异质算法 plugin (覆盖时序/NLP/图模型/优化器/拓扑)
+DIVERSITY_PLUGINS = [
+    "ts_ema_macd_combo",       # 时序 (SARIMAX)
+    "nlp_news_tfidf_proxy",    # NLP (TF-IDF)
+    "gnn_industry_neighbor",   # 图模型 (NetworkX)
+    "opt_mean_cvar_proxy",     # 优化器 (scipy.minimize)
+    "tda_volatility_persistence",  # 拓扑 (scipy.signal.argrelmin)
+]
+
+
+def test_algorithm_diversity_top5_differs_across_plugins():
+    """不同 plugin 给出不同横截面 top-5 — 算法真实性的硬证据。
+
+    如果两个 plugin 的 top-5 完全相同，说明其中之一可能只是 proxy。
+    """
+    from analysis_v2.mining.controllib import panel as make_panel
+    from analysis_v2.mining.plugin import (
+        auto_discover, run_plugin, reset_plugins,
+    )
+
+    reset_plugins()
+    auto_discover(str(PLUGINS_DIR))
+
+    # 更大的 panel, 让 plugin 有充分输出
+    df = _make_small_synthetic(200, 15, 42)
+    pv = make_panel(daily=df)
+
+    top5_per_plugin: dict[str, set[str]] = {}
+    for name in DIVERSITY_PLUGINS:
+        kwargs = SLOW_PLUGIN_PARAMS.get(name, {})
+        f = run_plugin(name, pv, **kwargs)
+        if f is None or f.empty:
+            # 跳过不能跑的 plugin
+            continue
+        # 取最后一行的横截面 top-5
+        last_row = f.dropna(how="all").iloc[-1]
+        top5 = set(last_row.nlargest(5).index.tolist())
+        if len(top5) == 5:
+            top5_per_plugin[name] = top5
+
+    assert len(top5_per_plugin) >= 3, (
+        f"至少需要 3 个 plugin 跑出 top-5, 实际: {list(top5_per_plugin.keys())}"
+    )
+
+    # 两两比较: 没有任何两个 plugin 的 top-5 完全相同
+    names = list(top5_per_plugin.keys())
+    pairs = [
+        (names[i], names[j])
+        for i in range(len(names))
+        for j in range(i+1, len(names))
+    ]
+    identical = []
+    for a, b in pairs:
+        if top5_per_plugin[a] == top5_per_plugin[b]:
+            identical.append((a, b))
+
+    assert not identical, (
+        f"算法多样性失败: 以下 plugin 对给出完全相同的 top-5 (说明算法退化/是 proxy):\n"
+        + "\n".join(f"  {a} == {b}: {sorted(top5_per_plugin[a])}"
+                    for a, b in identical)
+    )
+
+    # 同时检查: 平均 Jaccard 相似度 < 0.6 (允许部分重合, 但不应是同一排序)
+    jaccards = []
+    for a, b in pairs:
+        s1, s2 = top5_per_plugin[a], top5_per_plugin[b]
+        jac = len(s1 & s2) / len(s1 | s2) if (s1 | s2) else 0
+        jaccards.append(jac)
+    avg_jac = sum(jaccards) / len(jaccards)
+    assert avg_jac < 0.6, (
+        f"算法多样性弱: 平均 Jaccard={avg_jac:.2f} >= 0.6, "
+        f"说明这些 plugin 在 top-5 上过于相似"
+    )
+
+    print(f"\n  [diversity] {len(top5_per_plugin)} plugins, "
+          f"avg Jaccard={avg_jac:.2f}, all distinct")

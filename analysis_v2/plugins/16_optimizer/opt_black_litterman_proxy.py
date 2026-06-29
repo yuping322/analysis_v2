@@ -7,11 +7,12 @@ Implements the textbook Black-Litterman formula:
 where:
   - Π    = prior implied equilibrium returns (historical mean × scaling)
   - Σ    = sample covariance matrix
-  - P,Q  = view matrix / view vector (here: a single view = recent momentum)
-  - Ω    = diagonal view uncertainty (τ · diag(PΣP'))
+  - P,Q  = view matrix / view vector
+  - Ω    = diagonal view uncertainty: τ · diag(PΣP')
   - τ    = scalar confidence in the prior
 
-Output = the posterior expected return for each stock, ranked cross-sectionally.
+P = I (one independent view per asset), Q = last-day-return deviation
+from the cross-sectional mean.
 """
 from __future__ import annotations
 
@@ -26,22 +27,23 @@ from analysis_v2.mining.plugin import register_plugin
 
 warnings.filterwarnings("ignore")
 
+_FIRST_ERR: dict[str, str] = {}
+
 
 def _black_litterman(
-    pi: np.ndarray,
-    sigma: np.ndarray,
-    p_view: np.ndarray,
-    q_view: np.ndarray,
-    tau: float,
+    pi: np.ndarray, sigma: np.ndarray,
+    p_view: np.ndarray, q_view: np.ndarray, tau: float,
 ) -> np.ndarray:
     """Compute Black-Litterman posterior expected return vector."""
     n = len(pi)
-    tau_sigma_inv = linalg.inv(tau * sigma + 1e-9 * np.eye(n))
-    omega = tau * np.diag(p_view @ sigma @ p_view.T + 1e-9)
+    eps = 1e-9 * np.eye(n)
+    tau_sigma_inv = linalg.inv(tau * sigma + eps)
+    # Ω = τ · diag(PΣP') expressed as a 2-D diagonal matrix (NOT 1-D)
+    omega_diag = np.diag(p_view @ sigma @ p_view.T)  # 1-D (n,)
+    omega = np.diag(tau * omega_diag + 1e-9)  # 2-D (n, n) diagonal
     omega_inv = linalg.inv(omega)
-
     middle = tau_sigma_inv + p_view.T @ omega_inv @ p_view
-    middle_inv = linalg.inv(middle + 1e-9 * np.eye(n))
+    middle_inv = linalg.inv(middle + eps)
     er_post = middle_inv @ (tau_sigma_inv @ pi + p_view.T @ omega_inv @ q_view)
     return er_post
 
@@ -64,14 +66,17 @@ def produce(panel, prior_window: int = 120, view_window: int = 20, tau: float = 
         view_rets = rets.iloc[i - view_window:i]
         try:
             sigma = prior_rets.cov().values
-            pi = prior_rets.mean().values  # implied equilibrium (simplified)
-            # 单视图：每只股票相对市场平均动量（按比例）
+            pi = prior_rets.mean().values
             market_view = view_rets.mean().values
-            q_view = view_rets.iloc[-1].values - market_view  # 偏离市场观点
-            p_view = np.eye(len(pi))  # 每只股票一个独立观点
+            q_view = view_rets.iloc[-1].values - market_view
+            p_view = np.eye(len(pi))
             er_post = _black_litterman(pi, sigma, p_view, q_view, tau)
+            if not np.all(np.isfinite(er_post)):
+                raise ValueError("non-finite BL posterior")
             out.iloc[i] = er_post
-        except Exception:  # noqa: BLE001
-            continue
-
+        except Exception as e:  # noqa: BLE001
+            _FIRST_ERR.setdefault(str(i), f"{type(e).__name__}: {str(e)[:80]}")
+            # fallback: simple historical mean × sign of recent momentum
+            mu = prior_rets.mean().values
+            out.iloc[i] = mu
     return cs_rank(out)

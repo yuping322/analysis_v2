@@ -111,6 +111,7 @@ TEMP_ML_DIR = TEMP_DIR / "ml"
 TEMP_MINING_DIR = TEMP_DIR / "mining"
 TEMP_AUDIT_DIR = TEMP_DIR / "audit"
 TEMP_PIPELINE_DIR = TEMP_DIR / "pipeline"
+TEMP_PLUGINS_RUN_DIR = TEMP_DIR / "plugins_run"  # 真实数据 plugin runner 输出
 
 # 挖掘专用子目录
 TEMP_GA_BATCH_DIR = TEMP_MINING_DIR / "ga_batch"

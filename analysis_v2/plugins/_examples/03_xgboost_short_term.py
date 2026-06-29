@@ -80,7 +80,7 @@ def _fit_xgb_or_gbm(X: pd.DataFrame, y: pd.Series):
 def produce(panel, horizon: int = 5, n_estimators: int = 80):
     """XGBoost 短周期预测。
 
-    expand-window split：前 60% 训练，后 40% 预测。
+    expand-window split：前 60% 训练；预测覆盖全部有有效特征的日期，包括 target 缺失的最后 horizon 天（不丢日期覆盖率）。
     """
     daily = panel.daily
     if daily is None or daily.empty:
@@ -97,23 +97,25 @@ def produce(panel, horizon: int = 5, n_estimators: int = 80):
     target_long = target_wide.stack(future_stack=True).reset_index()
     target_long.columns = ["date", "symbol", "target"]
 
-    merged = (
+    # 训练集: inner join (features × target, 都有效), dropna
+    train_merged = (
         feats_long
         .merge(target_long, on=["date", "symbol"], how="inner")
         .dropna(subset=feat_cols + ["target"])
     )
-    if len(merged) < 200:
+    if len(train_merged) < 200:
         return None
 
-    # expand-window split
-    merged = merged.sort_values(["date", "symbol"]).reset_index(drop=True)
-    split = int(len(merged) * 0.6)
-    X_train = merged.iloc[:split][feat_cols]
-    y_train = merged.iloc[:split]["target"]
-    pred_part = merged.iloc[split:][["date", "symbol"] + feat_cols]
+    # expand-window split: 前 60% 训练
+    train_merged = train_merged.sort_values(["date", "symbol"]).reset_index(drop=True)
+    split = int(len(train_merged) * 0.6)
+    X_train = train_merged.iloc[:split][feat_cols]
+    y_train = train_merged.iloc[:split]["target"]
 
     model = _fit_xgb_or_gbm(X_train, y_train)
-    pred_part = pred_part.copy()
+
+    # 预测集: 用 ALL 有效特征行 (覆盖最近 3 个交易日; target NaN 不影响预测)
+    pred_part = feats_long.dropna(subset=feat_cols).copy()
     pred_part["pred"] = model.predict(pred_part[feat_cols])
 
     # 转宽表
