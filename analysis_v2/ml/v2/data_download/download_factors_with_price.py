@@ -38,13 +38,13 @@ def convert_stock_code(jq_code: str) -> str:
     if not jq_code or "." not in jq_code:
         return jq_code
 
-    code, exchange = jq_code.split(".")
+    code, exchange = jq_code.split(".", 1)
 
-    if exchange == "XSHG":  # 上海
+    if exchange.upper() == "XSHG":  # 上海
         return f"sh{code}"
-    if exchange == "XSHE":  # 深圳
+    if exchange.upper() == "XSHE":  # 深圳
         return f"sz{code}"
-    if exchange == "XBSE":  # 北京
+    if exchange.upper() == "XBSE":  # 北京
         return f"bj{code}"
     return jq_code
 

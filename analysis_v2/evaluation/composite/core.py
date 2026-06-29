@@ -122,7 +122,6 @@ def run_composite_research(
         return (
             dfx.subtract(dfx.mean(axis=1), axis=0)
             .div(dfx.std(axis=1).replace(0, np.nan), axis=0)
-            .fillna(0)
         )
 
     base2 = Path(cache_dir) / "market_data" / "daily"
@@ -133,13 +132,15 @@ def run_composite_research(
         for fname in ("data_0.parquet", "data.parquet"):
             fp3 = os.path.join(d, fname)
             if os.path.exists(fp3):
-                _df = pd.read_parquet(fp3, columns=["symbol", "close"])
+                _df = pd.read_parquet(fp3, columns=["symbol", "close", "adjust"])
                 _df["date"] = d.split("date=")[1]
                 dfs.append(_df)
                 break
     c_panel = (
         pd.concat(dfs, ignore_index=True)
-        .pivot_table(index="date", columns="symbol", values="close")
+        .query('adjust == "hfq"')  # single adjust type
+        .drop_duplicates(subset=["date", "symbol"])
+        .pivot(index="date", columns="symbol", values="close")
         .sort_index()
         .astype(float)
         if dfs
@@ -151,15 +152,17 @@ def run_composite_research(
         )
         return None, sel_df
     rets1 = c_panel.pct_change().shift(-1)
-    avg_c = c_panel.mean().sort_values(ascending=False)
-    rets1 = rets1[avg_c.head(400).index.intersection(rets1.columns)]
+    # PIT universe: keep symbols with sufficient trading history
+    trading_mask = c_panel.notna().rolling(60, min_periods=20).mean() >= 0.5
+    eligible_symbols = list(c_panel.columns[trading_mask.any(axis=0)])
+    rets1 = rets1[[s for s in eligible_symbols if s in rets1.columns]]
 
     zscore_panels = {}
     for name in selected:
         fp2 = panel_subset[name]
         if name in invert_set:
             fp2 = -fp2
-        zs = xz(fp2).reindex(index=c_panel.index, columns=c_panel.columns).fillna(0)
+        zs = xz(fp2).reindex(index=c_panel.index, columns=c_panel.columns)
         zscore_panels[name] = zs[rets1.columns]
 
     weights = {}

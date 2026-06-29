@@ -38,9 +38,7 @@ class Dimension:
     def total_weight(self, direction: Direction | None = None) -> float:
         if direction is None:
             return sum(sf.weight for sf in self.sub_factors)
-        return sum(
-            sf.weight for sf in self.sub_factors if sf.direction == direction
-        )
+        return sum(sf.weight for sf in self.sub_factors if sf.direction == direction)
 
     def sub_factor_names(self) -> list[str]:
         return [sf.name for sf in self.sub_factors]

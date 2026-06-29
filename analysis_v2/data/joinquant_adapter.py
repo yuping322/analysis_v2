@@ -168,23 +168,25 @@ class JoinQuantDataSource(AbstractDataSource):
             return f"{symbol}.XSHE"
 
         # 带后缀的格式转换
-        if symbol.endswith(".SZ"):
-            return symbol.replace(".SZ", ".XSHE")
-        if symbol.endswith(".SH"):
-            return symbol.replace(".SH", ".XSHG")
-        if symbol.endswith(".BJ"):
-            return symbol.replace(".BJ", ".BJSE")
+        upper = symbol.upper()
+        if upper.endswith(".SZ"):
+            return symbol[:-3] + ".XSHE"
+        if upper.endswith(".SH"):
+            return symbol[:-3] + ".XSHG"
+        if upper.endswith(".BJ"):
+            return symbol[:-3] + ".BJSE"
         return symbol  # 已经是 XSHE/XSHG/BJSE 格式
 
     @staticmethod
     def _from_jq_symbol(jq_symbol: str) -> str:
         """从聚宽格式转回标准格式"""
-        if jq_symbol.endswith(".XSHE"):
-            return jq_symbol.replace(".XSHE", ".SZ")
-        if jq_symbol.endswith(".XSHG"):
-            return jq_symbol.replace(".XSHG", ".SH")
-        if jq_symbol.endswith(".BJSE"):
-            return jq_symbol.replace(".BJSE", ".BJ")
+        upper = jq_symbol.upper()
+        if upper.endswith(".XSHE"):
+            return jq_symbol[:-5] + ".SZ"
+        if upper.endswith(".XSHG"):
+            return jq_symbol[:-5] + ".SH"
+        if upper.endswith(".BJSE"):
+            return jq_symbol[:-5] + ".BJ"
         return jq_symbol
 
     def _to_jq_symbols(self, symbols: list[str]) -> list[str]:

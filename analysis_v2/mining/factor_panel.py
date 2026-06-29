@@ -250,7 +250,8 @@ def _add_forward_returns(
         )
         close_df = conn.execute(
             f"SELECT symbol, date, close FROM read_parquet([{path_list}], union_by_name=true) "
-            f"WHERE close IS NOT NULL ORDER BY symbol, date"
+            f"WHERE close IS NOT NULL AND adjust = 'hfq' "
+            f"ORDER BY symbol, date"
         ).fetchdf()
         conn.close()
 
@@ -260,11 +261,25 @@ def _add_forward_returns(
             return panel
 
         close_df["date"] = pd.to_datetime(close_df["date"])
+        # Ensure (symbol, date) uniqueness after adjust filter
+        dedup_count = close_df.duplicated(subset=["symbol", "date"]).sum()
+        if dedup_count:
+            logger.warning(
+                "Found %d duplicate (symbol, date) rows after adjust filter; dropping duplicates.",
+                dedup_count,
+            )
+            close_df = close_df.drop_duplicates(subset=["symbol", "date"])
 
         close_df.sort_values(["symbol", "date"], inplace=True)
+        # Forward returns with halt detection
+        close_df["date_fwd"] = close_df.groupby("symbol")["date"].shift(-horizon)
         close_df["close_fwd"] = close_df.groupby("symbol")["close"].shift(-horizon)
+        close_df["gap_days"] = (close_df["date_fwd"] - close_df["date"]).dt.days
         close_df["returns"] = close_df["close_fwd"] / close_df["close"] - 1.0
         close_df.replace([np.inf, -np.inf], np.nan, inplace=True)
+        # NaN out returns that span trading halts longer than 3x horizon
+        close_df.loc[close_df["gap_days"] > horizon * 3, "returns"] = np.nan
+        close_df.drop(columns=["close_fwd", "date_fwd", "gap_days"], inplace=True)
 
         panel = panel.merge(
             close_df[["symbol", "date", "returns"]],

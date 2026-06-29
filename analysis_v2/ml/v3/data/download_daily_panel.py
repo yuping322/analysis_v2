@@ -50,7 +50,7 @@ def jq_to_db(code: str) -> str:
     if "." not in code:
         return code
     c, ex = code.split(".", 1)
-    return {"XSHG": f"sh{c}", "XSHE": f"sz{c}", "XBSE": f"bj{c}"}.get(ex, code)
+    return {"XSHG": f"sh{c}", "XSHE": f"sz{c}", "XBSE": f"bj{c}"}.get(ex.upper(), code)
 
 
 # ── DuckDB 行情缓存（按日期批量读取，避免每天单独连接）────────────────────────

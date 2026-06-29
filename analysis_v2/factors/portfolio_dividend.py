@@ -30,10 +30,10 @@ from .base import FactorBase, FactorRegistry
 logger = logging.getLogger(__name__)
 
 __all__ = [
-    "DividendPayoutRatioFactor",
     "DividendConsistency3yFactor",
-    "DividendGrowth3yFactor",
     "DividendCoverageFactor",
+    "DividendGrowth3yFactor",
+    "DividendPayoutRatioFactor",
 ]
 
 
@@ -61,9 +61,7 @@ def _trailing_12m_dps(div_df: pd.DataFrame, daily_index: pd.DatetimeIndex) -> pd
 # ── dividend_payout_ratio ─────────────────────────────────────────
 
 
-@FactorRegistry.register(
-    "dividend_payout_ratio", aliases=["分红比例", "dpr"]
-)
+@FactorRegistry.register("dividend_payout_ratio", aliases=["分红比例", "dpr"])
 class DividendPayoutRatioFactor(FactorBase):
     """分红比例：最近 12 月现金分红总额 / 归母净利润 TTM。"""
 
@@ -142,7 +140,7 @@ class DividendPayoutRatioFactor(FactorBase):
                 s = self.compute(sym, end_date=end_date, **kwargs)
                 if s is not None and not s.empty:
                     cols[sym] = s
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 logger.debug("dividend_payout_ratio %s: %s", sym, exc)
                 continue
         if not cols:
@@ -156,9 +154,7 @@ class DividendPayoutRatioFactor(FactorBase):
 # ── dividend_consistency_3y ───────────────────────────────────────
 
 
-@FactorRegistry.register(
-    "dividend_consistency_3y", aliases=["分红连续性3年", "dcon3y"]
-)
+@FactorRegistry.register("dividend_consistency_3y", aliases=["分红连续性3年", "dcon3y"])
 class DividendConsistency3yFactor(FactorBase):
     """过去 3 年中实际有现金分红的自然年数 / 3。"""
 
@@ -227,7 +223,7 @@ class DividendConsistency3yFactor(FactorBase):
                 s = self.compute(sym, end_date=end_date, **kwargs)
                 if s is not None and not s.empty:
                     cols[sym] = s
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 logger.debug("dividend_consistency_3y %s: %s", sym, exc)
                 continue
         if not cols:
@@ -241,9 +237,7 @@ class DividendConsistency3yFactor(FactorBase):
 # ── dividend_growth_3y ────────────────────────────────────────────
 
 
-@FactorRegistry.register(
-    "dividend_growth_3y", aliases=["分红增长率3年", "dgr3y"]
-)
+@FactorRegistry.register("dividend_growth_3y", aliases=["分红增长率3年", "dgr3y"])
 class DividendGrowth3yFactor(FactorBase):
     """3 年每股分红增长率：(DPS_now / DPS_(t-3y) - 1)。"""
 
@@ -315,7 +309,7 @@ class DividendGrowth3yFactor(FactorBase):
                 s = self.compute(sym, end_date=end_date, **kwargs)
                 if s is not None and not s.empty:
                     cols[sym] = s
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 logger.debug("dividend_growth_3y %s: %s", sym, exc)
                 continue
         if not cols:
@@ -329,9 +323,7 @@ class DividendGrowth3yFactor(FactorBase):
 # ── dividend_coverage ─────────────────────────────────────────────
 
 
-@FactorRegistry.register(
-    "dividend_coverage", aliases=["分红覆盖率", "dcoverage"]
-)
+@FactorRegistry.register("dividend_coverage", aliases=["分红覆盖率", "dcoverage"])
 class DividendCoverageFactor(FactorBase):
     """分红覆盖率：最近 12 月现金分红 / 经营性现金流 TTM。"""
 
@@ -410,7 +402,7 @@ class DividendCoverageFactor(FactorBase):
                 s = self.compute(sym, end_date=end_date, **kwargs)
                 if s is not None and not s.empty:
                     cols[sym] = s
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 logger.debug("dividend_coverage %s: %s", sym, exc)
                 continue
         if not cols:

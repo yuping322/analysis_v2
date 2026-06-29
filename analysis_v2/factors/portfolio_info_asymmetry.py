@@ -23,16 +23,18 @@ from .base import FactorBase, FactorRegistry
 logger = logging.getLogger(__name__)
 
 __all__ = [
+    "OrderFlowImbalance20Factor",
     "Pin20Factor",
     "Vpin20Factor",
-    "OrderFlowImbalance20Factor",
 ]
 
 
 # ── 工具 ───────────────────────────────────────────────────────────
 
 
-def _money_flow_df(symbol: str, end_date: str | None, count: int) -> pd.DataFrame | None:
+def _money_flow_df(
+    symbol: str, end_date: str | None, count: int
+) -> pd.DataFrame | None:
     from analysis_v2.data.abstract_data_source import DataSourceContext
 
     ds = DataSourceContext.get_data_source()
@@ -40,7 +42,7 @@ def _money_flow_df(symbol: str, end_date: str | None, count: int) -> pd.DataFram
         return None
     try:
         return ds.get_money_flow(symbol, end_date=end_date)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         logger.debug("get_money_flow %s: %s", symbol, exc)
         return None
 
@@ -56,9 +58,7 @@ def _pin_like(buy: pd.Series, sell: pd.Series) -> pd.Series:
 # ── pin_20 ─────────────────────────────────────────────────────────
 
 
-@FactorRegistry.register(
-    "pin_20", aliases=["PIN20日", "pin20"]
-)
+@FactorRegistry.register("pin_20", aliases=["PIN20日", "pin20"])
 class Pin20Factor(FactorBase):
     """Easley-O'Hara PIN 的 20 日滚动近似。"""
 
@@ -91,11 +91,19 @@ class Pin20Factor(FactorBase):
         if df is None or df.empty:
             return pd.Series(dtype=float)
         buy_col = next(
-            (c for c in ("buy_amount", "buy_amt", "super_buy_amount") if c in df.columns),
+            (
+                c
+                for c in ("buy_amount", "buy_amt", "super_buy_amount")
+                if c in df.columns
+            ),
             None,
         )
         sell_col = next(
-            (c for c in ("sell_amount", "sell_amt", "super_sell_amount") if c in df.columns),
+            (
+                c
+                for c in ("sell_amount", "sell_amt", "super_sell_amount")
+                if c in df.columns
+            ),
             None,
         )
         if not buy_col or not sell_col:
@@ -119,7 +127,7 @@ class Pin20Factor(FactorBase):
                 s = self.compute(sym, end_date=end_date, **kwargs)
                 if s is not None and not s.empty:
                     cols[sym] = s
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 logger.debug("pin_20 %s: %s", sym, exc)
                 continue
         if not cols:
@@ -133,9 +141,7 @@ class Pin20Factor(FactorBase):
 # ── vpin_20 ────────────────────────────────────────────────────────
 
 
-@FactorRegistry.register(
-    "vpin_20", aliases=["VPIN20日", "vpin20"]
-)
+@FactorRegistry.register("vpin_20", aliases=["VPIN20日", "vpin20"])
 class Vpin20Factor(FactorBase):
     """Volume-Synchronized PIN（VPIN），20 日滚动窗口。"""
 
@@ -200,7 +206,7 @@ class Vpin20Factor(FactorBase):
                 s = self.compute(sym, end_date=end_date, **kwargs)
                 if s is not None and not s.empty:
                     cols[sym] = s
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 logger.debug("vpin_20 %s: %s", sym, exc)
                 continue
         if not cols:
@@ -211,7 +217,9 @@ class Vpin20Factor(FactorBase):
         return df
 
     @staticmethod
-    def _daily_imbalance(stock_df: pd.DataFrame, mf: pd.DataFrame | None) -> pd.Series | None:
+    def _daily_imbalance(
+        stock_df: pd.DataFrame, mf: pd.DataFrame | None
+    ) -> pd.Series | None:
         """按日合成单日 imbalanced 比例（0~1）。"""
         if mf is not None and not mf.empty:
             buy_col = next(
@@ -270,9 +278,7 @@ class OrderFlowImbalance20Factor(FactorBase):
         mf = _money_flow_df(symbol, end_date, count)
         if mf is None or mf.empty:
             return pd.Series(dtype=float)
-        buy_col = next(
-            (c for c in ("buy_amount", "buy_amt") if c in mf.columns), None
-        )
+        buy_col = next((c for c in ("buy_amount", "buy_amt") if c in mf.columns), None)
         sell_col = next(
             (c for c in ("sell_amount", "sell_amt") if c in mf.columns), None
         )
@@ -302,7 +308,7 @@ class OrderFlowImbalance20Factor(FactorBase):
                 s = self.compute(sym, end_date=end_date, **kwargs)
                 if s is not None and not s.empty:
                     cols[sym] = s
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 logger.debug("order_flow_imbalance_20 %s: %s", sym, exc)
                 continue
         if not cols:

@@ -92,7 +92,6 @@ COMMERCIAL_ALIASES = {
     "arron_up_25": "aroon_up_25",
     "arron_down_25": "aroon_down_25",
     # ── 新增: 之前缺失的别名 ──
-    "NCFP": "ocfp",
     "PEG": "PEG",
     "MLEV": "MLEV",
     "liquidity": "liquidity_barra",

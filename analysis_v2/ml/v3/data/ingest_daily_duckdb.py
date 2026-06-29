@@ -43,7 +43,7 @@ def jq_to_duckdb(jq_code: str) -> str:
         return jq_code
     code, exchange = jq_code.split(".", 1)
     mapping = {"XSHG": "sh", "XSHE": "sz", "XBSE": "bj"}
-    prefix = mapping.get(exchange, "")
+    prefix = mapping.get(exchange.upper(), "")
     return f"{prefix}{code}" if prefix else jq_code
 
 

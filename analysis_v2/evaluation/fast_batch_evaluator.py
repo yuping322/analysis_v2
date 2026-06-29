@@ -39,6 +39,7 @@ def load_raw_data(cache_dir, start, end):
                         "close",
                         "volume",
                         "amount",
+                        "adjust",
                     ],
                 )
                 df["date"] = date_str
@@ -46,6 +47,16 @@ def load_raw_data(cache_dir, start, end):
                 break
     ohlcv = pd.concat(dfs, ignore_index=True) if dfs else None
     if ohlcv is not None:
+        # Filter to one adjust type (hfq for correct return computation)
+        if "adjust" in ohlcv.columns:
+            before = len(ohlcv)
+            ohlcv = ohlcv[ohlcv["adjust"] == "hfq"]
+            logger.info(f"Filtered stock_daily to adjust=hfq: {len(ohlcv)}/{before} rows")
+        # Drop any residual duplicates before pivot
+        dedup = ohlcv.duplicated(subset=["date", "symbol"]).sum()
+        if dedup:
+            logger.warning(f"Dropping {dedup} duplicate (date, symbol) rows")
+            ohlcv = ohlcv.drop_duplicates(subset=["date", "symbol"])
         logger.info(
             f"OHLCV: {len(ohlcv)} rows, {ohlcv['symbol'].nunique()} syms, {ohlcv['date'].nunique()} days ({time.time() - t0:.1f}s)"
         )
@@ -82,7 +93,7 @@ def load_raw_data(cache_dir, start, end):
 
     def pivot(df, col):
         return (
-            df.pivot_table(index="date", columns="symbol", values=col)
+            df.pivot(index="date", columns="symbol", values=col)
             .sort_index()
             .astype(float)
         )
@@ -94,16 +105,12 @@ def load_raw_data(cache_dir, start, end):
     v = pivot(ohlcv, "volume")
     a = pivot(ohlcv, "amount")
 
-    avg_close = c.mean().sort_values(ascending=False)
-    top = (
-        avg_close.head(800)
-        .index.intersection(o.columns)
-        .intersection(h.columns)
-        .intersection(l.columns)
-        .intersection(v.columns)
-        .intersection(a.columns)
-    )
-    c, o, h, l, v, a = [x[x.columns.intersection(top)] for x in [c, o, h, l, v, a]]
+    # PIT universe: per-date top 800 by rolling 60d ADV; union across dates
+    adv = a.rolling(60, min_periods=20).mean()
+    top_mask = adv.rank(axis=1, ascending=False) <= 800
+    trading_symbols = top_mask.any(axis=0)
+    trading_symbols = set(trading_symbols[trading_symbols].index) & set(c.columns) & set(o.columns) & set(h.columns) & set(l.columns) & set(v.columns) & set(a.columns)
+    c, o, h, l, v, a = [x[sorted(trading_symbols & set(x.columns))] for x in [c, o, h, l, v, a]]
 
     rets = c.pct_change().shift(-1)
 
@@ -142,34 +149,34 @@ def make_factors(c, o, h, l, v, a, pe, mc):
             return
         if not isinstance(panel, pd.DataFrame):
             panel = panel.to_frame()
-        panel = panel.reindex(index=c.index, columns=c.columns).fillna(0)
+        panel = panel.reindex(index=c.index, columns=c.columns)
         panels[name] = panel
 
     def safe_div(a, b):
-        return a.div(b.replace(0, np.nan)).fillna(0)
+        return a.div(b.replace(0, np.nan))
 
     if mc is not None:
-        reg("size", np.log(mc.replace(0, np.nan)).fillna(0))
-    reg("vwap_rat", (c / safe_div(a, v) - 1).fillna(0))
-    reg("ma20_bias", (c / c.rolling(20).mean() - 1).fillna(0))
-    reg("vol_20", rets.rolling(20, min_periods=10).std().fillna(0))
-    reg("skew_60", rets.rolling(60, min_periods=20).skew().fillna(0))
-    reg("kurt_60", rets.rolling(60, min_periods=20).kurt().fillna(0))
-    reg("dvol_20", (a / a.rolling(20, min_periods=10).mean()).fillna(0))
-    reg("vma_20", (v / v.rolling(20, min_periods=10).mean()).fillna(0))
-    reg("mom_20", c.pct_change(20).fillna(0))
+        reg("size", np.log(mc.replace(0, np.nan)))
+    reg("vwap_rat", (c / safe_div(a, v) - 1))
+    reg("ma20_bias", (c / c.rolling(20).mean() - 1))
+    reg("vol_20", rets.rolling(20, min_periods=10).std())
+    reg("skew_60", rets.rolling(60, min_periods=20).skew())
+    reg("kurt_60", rets.rolling(60, min_periods=20).kurt())
+    reg("dvol_20", (a / a.rolling(20, min_periods=10).mean()))
+    reg("vma_20", (v / v.rolling(20, min_periods=10).mean()))
+    reg("mom_20", c.pct_change(20))
     gain14 = rets.where(rets > 0, 0).rolling(14).mean()
     loss14 = (-rets.where(rets < 0, 0)).rolling(14).mean().replace(0, np.nan)
     reg("rsi_14", (100 - 100 / (1 + safe_div(gain14, loss14))).fillna(50))
     reg("body", safe_div(abs(c - o), (h - l)))
     if pe is not None:
-        reg("ep", (1.0 / pe.replace([np.inf, -np.inf, 0], np.nan)).fillna(0))
-    reg("mf_net", (-rets * v).fillna(0))
+        reg("ep", (1.0 / pe.replace([np.inf, -np.inf, 0], np.nan)))
+    reg("mf_net", (-rets * v))
 
     for w in [5, 10, 20, 60, 120]:
         ma = c.rolling(w).mean()
         reg(f"ma_{w}", ma)
-        reg(f"bias_{w}", (c / ma - 1).fillna(0))
+        reg(f"bias_{w}", (c / ma - 1))
         reg(f"ema_{w}", c.ewm(span=w, adjust=False).mean())
         reg(f"vol_ma_{w}", v.rolling(w).mean())
         reg(f"amount_ma_{w}", a.rolling(w).mean())
@@ -177,7 +184,7 @@ def make_factors(c, o, h, l, v, a, pe, mc):
     for w in [5, 10, 20, 60, 120]:
         reg(
             f"volatility_{w}",
-            rets.rolling(w, min_periods=max(5, w // 4)).std().fillna(0),
+            rets.rolling(w, min_periods=max(5, w // 4)).std(),
         )
     tr1 = h.values - l.values
     tr2 = np.abs(h.values - c.shift(1).values)
@@ -185,13 +192,13 @@ def make_factors(c, o, h, l, v, a, pe, mc):
     tr = pd.DataFrame(
         np.maximum(np.maximum(tr1, tr2), tr3), index=h.index, columns=h.columns
     )
-    reg("atr_14", tr.ewm(alpha=1 / 14, adjust=False).mean().fillna(0))
-    reg("atr_6", tr.ewm(alpha=1 / 6, adjust=False).mean().fillna(0))
+    reg("atr_14", tr.ewm(alpha=1 / 14, adjust=False).mean())
+    reg("atr_6", tr.ewm(alpha=1 / 6, adjust=False).mean())
 
     for w in [3, 5, 10, 20, 60, 120]:
-        reg(f"momentum_{w}", c.pct_change(w).fillna(0))
+        reg(f"momentum_{w}", c.pct_change(w))
     for w in [6, 12, 20, 60]:
-        reg(f"roc_{w}", c.pct_change(w).fillna(0))
+        reg(f"roc_{w}", c.pct_change(w))
 
     for w in [6, 14, 20]:
         g = rets.where(rets > 0, 0).rolling(w).mean()
@@ -237,8 +244,7 @@ def make_factors(c, o, h, l, v, a, pe, mc):
         ((tp - tp.rolling(20).mean()) * v)
         .rolling(20)
         .sum()
-        .div(v.rolling(20).sum().replace(0, np.nan))
-        .fillna(0),
+        .div(v.rolling(20).sum().replace(0, np.nan)),
     )
 
     obv = (v * np.sign(rets.fillna(0))).cumsum()
@@ -297,7 +303,7 @@ def make_factors(c, o, h, l, v, a, pe, mc):
         au, ad = aroon(c, c, w)
         reg(f"aroon_up_{w}", au)
         reg(f"aroon_down_{w}", ad)
-        reg(f"aroon_osc_{w}", (au - ad).fillna(0))
+        reg(f"aroon_osc_{w}", (au - ad))
 
     t1 = c.ewm(span=12).mean()
     t2 = t1.ewm(span=12).mean()
@@ -320,8 +326,8 @@ def make_factors(c, o, h, l, v, a, pe, mc):
     reg("turnover_ratio", safe_div(v, v.rolling(252).mean()))
 
     if pe is not None:
-        reg("pe_inv", (1.0 / pe.replace([np.inf, -np.inf, 0], np.nan)).fillna(0))
-        reg("pe_log", np.log(pe.replace(0, np.nan).clip(lower=1)).fillna(0))
+        reg("pe_inv", (1.0 / pe.replace([np.inf, -np.inf, 0], np.nan)))
+        reg("pe_log", np.log(pe.replace(0, np.nan).clip(lower=1)))
 
     logger.info(f"Built {len(panels)} factor panels ({time.time() - t0:.1f}s)")
     return panels
@@ -507,9 +513,9 @@ def _load_cached_factors(cache_dir, c, panels, start_date=None, end_date=None):
         cached_cols = [c for c in fdf.columns if c not in raw_cols]
         for col in cached_cols:
             if col not in panels:
-                pivot = fdf.pivot_table(index="date", columns="symbol", values=col)
+                pivot = fdf.pivot(index="date", columns="symbol", values=col)
                 pivot.index = pd.to_datetime(pivot.index)
-                pivot = pivot.reindex(index=c.index, columns=c.columns).fillna(0)
+                pivot = pivot.reindex(index=c.index, columns=c.columns)
                 panels[col] = pivot
         logger.info(f"Added {len(cached_cols)} cached factors ({len(panels)} total)")
     return panels

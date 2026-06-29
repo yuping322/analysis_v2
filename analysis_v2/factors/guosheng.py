@@ -1104,6 +1104,9 @@ class _GrossProfitAssetsFactor(FactorBase):
         return _apply_filter(ratio, end_date, **kwargs)
 
 
+# NCFP → ocfp alias（原在 commercial_aliases.py，
+# 移到此处确保 ocfp 已注册）
+
 # ─────────────────────────────────────────────────────────────────
 # ── P3: 杠杆新增 1 个
 # ─────────────────────────────────────────────────────────────────
@@ -1197,7 +1200,7 @@ class _FCFFPFactor(FactorBase):
         return _apply_filter(fcffp, end_date, **kwargs)
 
 
-@FactorRegistry.register("ocfp", aliases=["ocfp"], category="guosheng")
+@FactorRegistry.register("ocfp", aliases=["ocfp", "NCFP"], category="guosheng")
 class _OCFPFactor(FactorBase):
     """(营业利润 + 利息支出) / 总市值"""
 

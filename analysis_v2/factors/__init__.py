@@ -110,14 +110,13 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
     "size_derived": ".size_derived",
     "cross_sectional": ".cross_sectional",
     # Block 4 - 外部因子导入（三种类型：expression/panel/stored）
-    "external": ".external",
+"external": ".external",
+    # Block 5 - 组合因子（防御底仓/进攻alpha/短线题材）
+    "portfolio_dividend": ".portfolio_dividend",
+    "portfolio_industry_momentum": ".portfolio_industry_momentum",
+    "portfolio_info_asymmetry": ".portfolio_info_asymmetry",
+    "portfolio_theme": ".portfolio_theme",
 }
-    # Block 5 - 四维度组合所需的子因子（外围补全）
-    'portfolio_dividend': '.portfolio_dividend',
-    'portfolio_industry_momentum': '.portfolio_industry_momentum',
-    'portfolio_info_asymmetry': '.portfolio_info_asymmetry',
-    'portfolio_theme': '.portfolio_theme',
-
 
 _loaded_modules: set[str] = set()
 _pending_loads: list[str] = list(_LAZY_FACTOR_MODULES)

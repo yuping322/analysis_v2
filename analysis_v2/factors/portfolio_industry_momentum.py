@@ -69,7 +69,7 @@ def _industry_classification_map(level: str = "sw_l1") -> dict[str, str]:
             str(row[col]): normalize_industry_name(str(row["industry"]))
             for _, row in df.iterrows()
         }
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         logger.debug("_industry_classification_map failed: %s", exc)
         return {}
 
@@ -88,14 +88,15 @@ def _get_industry_for_symbol(symbol: str) -> str:
         df = ds.get_industry_classification([symbol])
         if df is None or df.empty or "industry" not in df.columns:
             return ""
-        col = "symbol" if "symbol" in df.columns else df.columns[0]
         return normalize_industry_name(str(df.iloc[0]["industry"]))
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         logger.debug("_get_industry_for_symbol %s: %s", symbol, exc)
         return ""
 
 
-def _industry_return(industry: str, lookback: int, end_date: str | None) -> pd.Series | None:
+def _industry_return(
+    industry: str, lookback: int, end_date: str | None
+) -> pd.Series | None:
     """取行业 N 日收益（按 close pct_change(N)），返回日级序列。"""
     from analysis_v2.data.abstract_data_source import DataSourceContext
 
@@ -104,7 +105,7 @@ def _industry_return(industry: str, lookback: int, end_date: str | None) -> pd.S
         return None
     try:
         df = ds.get_industry_daily(industry, end_date=end_date)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         logger.debug("get_industry_daily %s: %s", industry, exc)
         return None
     if df is None or df.empty or "close" not in df.columns or len(df) < lookback + 1:
@@ -161,7 +162,7 @@ class IndustryRelativeMomentum20Factor(FactorBase):
                 s = self._compute_relative(sym, 20, end_date, **kwargs)
                 if s is not None and not s.empty:
                     cols[sym] = s
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 logger.debug("industry_relative_momentum_20 %s: %s", sym, exc)
                 continue
         if not cols:
@@ -181,7 +182,9 @@ class IndustryRelativeMomentum20Factor(FactorBase):
         if ds is None:
             return pd.Series(dtype=float)
         count = kwargs.get("count") or max(lookback * 3, 252)
-        stock_df = ds.get_stock_daily(symbol, end_date=end_date, count=count, adjust="qfq")
+        stock_df = ds.get_stock_daily(
+            symbol, end_date=end_date, count=count, adjust="qfq"
+        )
         if stock_df is None or stock_df.empty or "close" not in stock_df.columns:
             return pd.Series(dtype=float)
 
@@ -244,7 +247,7 @@ class IndustryRelativeMomentum60Factor(IndustryRelativeMomentum20Factor):
                 s = self._compute_relative(sym, 60, end_date, **kwargs)
                 if s is not None and not s.empty:
                     cols[sym] = s
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 logger.debug("industry_relative_momentum_60 %s: %s", sym, exc)
                 continue
         if not cols:
@@ -258,9 +261,7 @@ class IndustryRelativeMomentum60Factor(IndustryRelativeMomentum20Factor):
 # ── industry_rotation_score ───────────────────────────────────────
 
 
-@FactorRegistry.register(
-    "industry_rotation_score", aliases=["行业轮动分位", "irs"]
-)
+@FactorRegistry.register("industry_rotation_score", aliases=["行业轮动分位", "irs"])
 class IndustryRotationScoreFactor(FactorBase):
     """个股所属行业 20 日收益在 31 个申万一级行业中的截面分位数。"""
 
@@ -320,7 +321,9 @@ class IndustryRotationScoreFactor(FactorBase):
         return df
 
     @staticmethod
-    def _rotation_series(industry: str, lookback: int, end_date: str | None) -> pd.Series:
+    def _rotation_series(
+        industry: str, lookback: int, end_date: str | None
+    ) -> pd.Series:
         mat = IndustryRotationScoreFactor._industry_return_matrix(lookback, end_date)
         if mat is None or mat.empty or industry not in mat.columns:
             return pd.Series(dtype=float)
@@ -328,7 +331,9 @@ class IndustryRotationScoreFactor(FactorBase):
         return rank_mat[industry]
 
     @staticmethod
-    def _industry_return_matrix(lookback: int, end_date: str | None) -> pd.DataFrame | None:
+    def _industry_return_matrix(
+        lookback: int, end_date: str | None
+    ) -> pd.DataFrame | None:
         """所有申万一级行业的 N 日收益矩阵（行业 × 日期 → 转置为日期 × 行业）。"""
         from analysis_v2.data.abstract_data_source import DataSourceContext
 
@@ -339,10 +344,15 @@ class IndustryRotationScoreFactor(FactorBase):
         for ind in SHENWAN_L1_INDUSTRIES:
             try:
                 df = ds.get_industry_daily(ind, end_date=end_date)
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 logger.debug("get_industry_daily %s: %s", ind, exc)
                 continue
-            if df is None or df.empty or "close" not in df.columns or len(df) < lookback + 1:
+            if (
+                df is None
+                or df.empty
+                or "close" not in df.columns
+                or len(df) < lookback + 1
+            ):
                 continue
             cols[ind] = df["close"].pct_change(lookback)
         if not cols:

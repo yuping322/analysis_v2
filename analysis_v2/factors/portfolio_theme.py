@@ -28,9 +28,9 @@ from .industry import SHENWAN_L1_INDUSTRIES, normalize_industry_name
 logger = logging.getLogger(__name__)
 
 __all__ = [
-    "ThemePersistence20Factor",
-    "SectorRelativeStrength20Factor",
     "BakerWurglerSentimentFactor",
+    "SectorRelativeStrength20Factor",
+    "ThemePersistence20Factor",
 ]
 
 
@@ -49,7 +49,7 @@ def _industry_amount_panel(end_date: str | None) -> pd.DataFrame | None:
     for ind in SHENWAN_L1_INDUSTRIES:
         try:
             df = ds.get_industry_daily(ind, end_date=end_date)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.debug("get_industry_daily %s: %s", ind, exc)
             continue
         if df is None or df.empty or "amount" not in df.columns:
@@ -86,7 +86,7 @@ def _industry_classification_map(level: str = "sw_l1") -> dict[str, str]:
             str(row[col]): normalize_industry_name(str(row["industry"]))
             for _, row in df.iterrows()
         }
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         logger.debug("_industry_classification_map: %s", exc)
         return {}
 
@@ -105,7 +105,7 @@ def _get_industry(symbol: str) -> str:
         if df is None or df.empty or "industry" not in df.columns:
             return ""
         return normalize_industry_name(str(df.iloc[0]["industry"]))
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         logger.debug("_get_industry %s: %s", symbol, exc)
         return ""
 
@@ -113,9 +113,7 @@ def _get_industry(symbol: str) -> str:
 # ── theme_persistence_20 ──────────────────────────────────────────
 
 
-@FactorRegistry.register(
-    "theme_persistence_20", aliases=["题材持续性20", "tpers_20"]
-)
+@FactorRegistry.register("theme_persistence_20", aliases=["题材持续性20", "tpers_20"])
 class ThemePersistence20Factor(FactorBase):
     """所属行业 20 日日均成交额 / 全市场日均成交额。"""
 
@@ -203,7 +201,7 @@ class SectorRelativeStrength20Factor(FactorBase):
         "2. 截面 rank pct：srs = rank(industry_ret_20) / N_industries\n"
         "3. 个股取所属行业的 srs\n"
         "经济含义：行业相对强度 = 该股所在行业当下是不是热点。短线题材子维度"
-        "的"板块动量"分量。\n"
+        "的“板块动量”分量。\n"
         "符号处理：取值 [0, 1]，1 代表所在行业最强。\n"
         "缺失：行业映射缺失 / 行业指数数据不足时返回空 Series。\n"
         "使用场景/局限：与 theme_persistence 一起识别「强势 + 资金扎堆」的最热板块；"
@@ -249,14 +247,18 @@ class SectorRelativeStrength20Factor(FactorBase):
 
     @staticmethod
     def _srs_series(industry: str, lookback: int, end_date: str | None) -> pd.Series:
-        ret_mat = SectorRelativeStrength20Factor._industry_return_matrix(lookback, end_date)
+        ret_mat = SectorRelativeStrength20Factor._industry_return_matrix(
+            lookback, end_date
+        )
         if ret_mat is None or ret_mat.empty or industry not in ret_mat.columns:
             return pd.Series(dtype=float)
         rank_mat = ret_mat.rank(axis=1, pct=True)
         return rank_mat[industry]
 
     @staticmethod
-    def _industry_return_matrix(lookback: int, end_date: str | None) -> pd.DataFrame | None:
+    def _industry_return_matrix(
+        lookback: int, end_date: str | None
+    ) -> pd.DataFrame | None:
         from analysis_v2.data.abstract_data_source import DataSourceContext
 
         ds = DataSourceContext.get_data_source()
@@ -266,10 +268,15 @@ class SectorRelativeStrength20Factor(FactorBase):
         for ind in SHENWAN_L1_INDUSTRIES:
             try:
                 df = ds.get_industry_daily(ind, end_date=end_date)
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 logger.debug("get_industry_daily %s: %s", ind, exc)
                 continue
-            if df is None or df.empty or "close" not in df.columns or len(df) < lookback + 1:
+            if (
+                df is None
+                or df.empty
+                or "close" not in df.columns
+                or len(df) < lookback + 1
+            ):
                 continue
             cols[ind] = df["close"].pct_change(lookback)
         if not cols:
@@ -280,9 +287,7 @@ class SectorRelativeStrength20Factor(FactorBase):
 # ── baker_wurgler_sentiment ───────────────────────────────────────
 
 
-@FactorRegistry.register(
-    "baker_wurgler_sentiment", aliases=["散户情绪综合", "bw_sent"]
-)
+@FactorRegistry.register("baker_wurgler_sentiment", aliases=["散户情绪综合", "bw_sent"])
 class BakerWurglerSentimentFactor(FactorBase):
     """Baker-Wurgler 风格综合情绪指数。
 
@@ -352,10 +357,13 @@ class BakerWurglerSentimentFactor(FactorBase):
                 end_date=end_date,
                 count=count,
             )
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.debug("bw turnover fetch: %s", exc)
             return pd.DataFrame()
-        if not hasattr(turnover_res, "data") or "turnover_ratio" not in turnover_res.data:
+        if (
+            not hasattr(turnover_res, "data")
+            or "turnover_ratio" not in turnover_res.data
+        ):
             return pd.DataFrame()
         turnover_pct = turnover_res.data["turnover_ratio"].rank(axis=1, pct=True)
 
@@ -418,7 +426,9 @@ class BakerWurglerSentimentFactor(FactorBase):
         )
         if stock_df is None or stock_df.empty:
             return pd.Series(dtype=float)
-        turnover = stock_df["volume"] / stock_df["volume"].rolling(20, min_periods=10).mean()
+        turnover = (
+            stock_df["volume"] / stock_df["volume"].rolling(20, min_periods=10).mean()
+        )
         turnover_pct = turnover.rank(pct=True)
 
         amt_panel = _industry_amount_panel(end_date)
@@ -429,10 +439,18 @@ class BakerWurglerSentimentFactor(FactorBase):
         conc = safe_divide(industry_20, market_20)
 
         nh_nl_panel = BakerWurglerSentimentFactor._industry_nh_nl(end_date, count)
-        nh_nl = nh_nl_panel[industry] if industry in nh_nl_panel.columns else pd.Series(np.nan, index=stock_df.index)
+        nh_nl = (
+            nh_nl_panel[industry]
+            if industry in nh_nl_panel.columns
+            else pd.Series(np.nan, index=stock_df.index)
+        )
 
         lu_panel = BakerWurglerSentimentFactor._limit_up_ratio(end_date, count)
-        lu = lu_panel[industry] if industry in lu_panel.columns else pd.Series(np.nan, index=stock_df.index)
+        lu = (
+            lu_panel[industry]
+            if industry in lu_panel.columns
+            else pd.Series(np.nan, index=stock_df.index)
+        )
 
         parts = pd.concat(
             [
@@ -462,7 +480,9 @@ class BakerWurglerSentimentFactor(FactorBase):
             symbols = list(sym_to_ind.keys())[:3000]  # 上限保护
             closes: dict[str, pd.Series] = {}
             for sym in symbols:
-                df = ds.get_stock_daily(sym, end_date=end_date, count=max(count, 60), adjust="qfq")
+                df = ds.get_stock_daily(
+                    sym, end_date=end_date, count=max(count, 60), adjust="qfq"
+                )
                 if df is None or df.empty or "close" not in df.columns:
                     continue
                 closes[sym] = df["close"]
@@ -471,8 +491,8 @@ class BakerWurglerSentimentFactor(FactorBase):
             close_df = pd.DataFrame(closes).sort_index()
             hh = close_df.rolling(20, min_periods=10).max()
             ll = close_df.rolling(20, min_periods=10).min()
-            nh_mask = (close_df >= hh)
-            nl_mask = (close_df <= ll)
+            nh_mask = close_df >= hh
+            nl_mask = close_df <= ll
             ind_map = pd.Series(sym_to_ind)
             # 按行业聚合
             nh_by_ind = nh_mask.groupby(ind_map, axis=1).sum()
@@ -481,7 +501,7 @@ class BakerWurglerSentimentFactor(FactorBase):
             nh_pct = nh_by_ind.div(cnt_by_ind.replace(0, np.nan))
             nl_pct = nl_by_ind.div(cnt_by_ind.replace(0, np.nan))
             return (nh_pct - nl_pct).sort_index()
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.debug("_industry_nh_nl: %s", exc)
             return pd.DataFrame()
 
@@ -510,7 +530,11 @@ class BakerWurglerSentimentFactor(FactorBase):
                     continue
                 # limit_list 的 "limit" 列或 "is_limit_up" 列 0/1
                 col = next(
-                    (c for c in ("is_limit_up", "limit_up", "upper_limit") if c in df.columns),
+                    (
+                        c
+                        for c in ("is_limit_up", "limit_up", "upper_limit")
+                        if c in df.columns
+                    ),
                     None,
                 )
                 if not col:
@@ -526,6 +550,6 @@ class BakerWurglerSentimentFactor(FactorBase):
                 denom = max(ind_size.get(ind, 1), 1)
                 out[ind] = s / denom
             return pd.DataFrame(out).sort_index()
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.debug("_limit_up_ratio: %s", exc)
             return pd.DataFrame()

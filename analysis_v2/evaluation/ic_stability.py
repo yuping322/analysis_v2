@@ -44,10 +44,7 @@ CORE_FACTORS = [
 TRANSFORMS: list[tuple[str | None, str]] = [
     (None, "raw"),
     ("abs", "abs"),
-    ("log", "log"),
-    ("sqrt", "sqrt"),
     ("rank", "rank"),
-    ("zscore", "zscore"),
 ]
 
 
@@ -66,26 +63,36 @@ from analysis_v2.factors.expression.evaluator import is_safe
 
 
 def compute_transform(expr: str, panel: pd.DataFrame) -> pd.Series:
+    """Apply transform to a factor column using named dispatch (no eval)."""
     if not is_safe(expr):
         return pd.Series(np.nan, index=panel.index)
 
-    safe = {c: panel[c] for c in panel.columns}
-    safe.update(
-        {
-            "log": lambda x: np.log(x.abs().clip(lower=1e-12)),
-            "sqrt": lambda x: np.sqrt(x.clip(lower=0)),
-            "abs": np.abs,
-            "rank": lambda x: x.rank(pct=True),
-            "zscore": lambda x: (x - x.mean()) / (x.std() + 1e-12),
-        }
-    )
+    expr = expr.strip()
     try:
-        r = eval(expr, {"__builtins__": {}}, safe)
-        return (
-            r.replace([np.inf, -np.inf], np.nan)
-            if isinstance(r, pd.Series)
-            else pd.Series(r, index=panel.index)
-        )
+        # raw: (col_name)
+        if expr.startswith("(") and expr.endswith(")"):
+            col = expr[1:-1].strip()
+            if col in panel.columns:
+                return panel[col]
+            return pd.Series(np.nan, index=panel.index)
+
+        # abs(col_name)
+        if expr.startswith("abs(") and expr.endswith(")"):
+            col = expr[4:-1].strip()
+            if col in panel.columns:
+                return panel[col].abs()
+            return pd.Series(np.nan, index=panel.index)
+
+        # rank(col_name)
+        if expr.startswith("rank(") and expr.endswith(")"):
+            col = expr[5:-1].strip()
+            if col in panel.columns:
+                return panel[col].rank(pct=True)
+            return pd.Series(np.nan, index=panel.index)
+
+        # Unknown transform
+        logger.warning("Unknown transform expression: %s", expr)
+        return pd.Series(np.nan, index=panel.index)
     except Exception:
         return pd.Series(np.nan, index=panel.index)
 
