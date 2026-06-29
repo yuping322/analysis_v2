@@ -533,6 +533,9 @@ class EFinanceDataSource(AbstractDataSource):
     def get_lof_list(self) -> pd.DataFrame:
         raise NotImplementedError("eFinance does not support get_lof_list")
 
+    def get_fund_list(self) -> pd.DataFrame:
+        raise NotImplementedError("eFinance does not support get_fund_list")
+
     def get_cpi_data(
         self, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:

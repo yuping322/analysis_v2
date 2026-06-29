@@ -57,6 +57,13 @@ class TestTushareBasicData:
         if not df.empty:
             print(f"基金持仓: {len(df)} 条记录, 列: {list(df.columns)[:5]}")
 
+    def test_fund_list(self, tushare_ds):
+        """全量公募基金列表"""
+        df = tushare_ds.get_fund_list()
+        assert isinstance(df, pd.DataFrame), "get_fund_list() 应返回DataFrame"
+        assert not df.empty, "get_fund_list() 不应为空"
+        assert any(col in df.columns for col in ["ts_code", "fund_code"])
+
     def test_option_list(self, tushare_ds):
         """期权列表"""
         df = tushare_ds.get_option_list("SSE")

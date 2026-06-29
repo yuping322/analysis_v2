@@ -38,6 +38,10 @@ from typing import Any, Callable, Iterable
 
 logger = logging.getLogger("analysis_v2.plugin")
 
+# Phase 2 桥接: 同时进入 FactorRegistry, 完整迁移后会删除
+from analysis_v2.factors.base import FactorRegistry  # noqa: E402
+from analysis_v2.factors.panel_base import PanelFactorBase  # noqa: E402
+
 
 class _PluginEntry:
     """插件条目，存储函数 + 元数据。"""
@@ -98,6 +102,36 @@ def register_plugin(
         )
         _PLUGINS[name] = entry
         fn._plugin_entry = entry  # 保留 metadata
+
+        # ── Phase 2 桥接: 动态构造 PanelFactorBase 子类并注册到 FactorRegistry ──
+        # category 从 direction 解析: "01_time_series" -> "time_series"
+        if "_" in direction:
+            category = direction.split("_", 1)[-1]
+        elif direction:
+            category = direction
+        else:
+            category = "legacy_plugin"
+
+        def _produce(self, panel, **kwargs):
+            merged = {**default_params, **kwargs}
+            return fn(panel, **merged)
+
+        legacy_cls = type(
+            f"{name}_LegacyPlugin",
+            (PanelFactorBase,),
+            {
+                "name": name,
+                "category": category,
+                "description": description,
+                "group": direction,
+                "produce": _produce,
+            },
+        )
+        try:
+            FactorRegistry.register(name, legacy_cls, aliases=None)
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("FactorRegistry.register(%s) skipped: %s", name, exc)
+
         logger.debug("Registered plugin '%s' (direction=%s)", name, direction)
         return fn
     return deco
@@ -146,7 +180,17 @@ def list_plugin_entries(direction: str | None = None) -> list[_PluginEntry]:
 
 
 def run_plugin(name: str, panel, **overrides: Any) -> Any:
-    """运行一个 plugin。"""
+    """运行一个 plugin。
+
+    Phase 2 桥接: 优先走 FactorRegistry (PanelFactorBase.compute_batch(panel_view=...)),
+    若未注册 (ValueError) 则 fallback 到 _PLUGINS 旧路径。
+    """
+    try:
+        factor = FactorRegistry.get(name)
+        if isinstance(factor, PanelFactorBase):
+            return factor.compute_batch(panel_view=panel, **overrides)
+    except ValueError:
+        pass
     entry = get_plugin_entry(name)
     params = {**entry.params, **overrides}
     return entry.fn(panel, **params)

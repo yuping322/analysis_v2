@@ -3100,6 +3100,27 @@ class MockDataSource(AbstractDataSource):
             )
         return pd.DataFrame(data)
 
+    def get_fund_list(self) -> pd.DataFrame:
+        """全量公募基金列表（Mock）
+
+        生成模拟的公募基金列表数据。
+        """
+        rng = self._get_symbol_rng("global", "fund_list")
+        n = rng.randint(200, 500)
+        data = []
+        for i in range(n):
+            code = f"{rng.choice(['00', '16', '50'])}{rng.randint(1000, 9999)}"
+            name = f"基金{i + 1:03d}"
+            data.append(
+                {
+                    "基金代码": code,
+                    "基金简称": name,
+                    "基金类型": rng.choice(["股票型", "混合型", "债券型", "货币型", "指数型"]),
+                    "成立日期": f"20{rng.randint(10, 24)}-{rng.randint(1, 12):02d}-{rng.randint(1, 28):02d}",
+                }
+            )
+        return pd.DataFrame(data)
+
     def get_cpi_data(
         self, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:

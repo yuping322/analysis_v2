@@ -49,5 +49,10 @@ NEWS_EVENT_TABLES = frozenset({
     "stock_announcement", "eco_calendar", "policy_news",
 })
 
+# 情感聚合表（板块级 + 概念级, 计算产出）
+SENTIMENT_TABLES = frozenset({
+    "industry_news_sentiment", "concept_sentiment",
+})
+
 # 财务数据回溯年限（用于够8年rolling窗口的因子）
 FINANCIAL_LOOKBACK_YEARS = 10

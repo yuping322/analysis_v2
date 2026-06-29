@@ -13,6 +13,7 @@ News 新闻数据模块
 from __future__ import annotations
 
 from .classifier import NEWS_CATEGORIES, classify_news, extract_event_info
+from .concept_extractor import compute_concept_heat, discover_concepts, load_concepts
 from .entity_linking import (
     link_news_to_stocks,
     load_stock_dict_from_cache,
@@ -20,17 +21,22 @@ from .entity_linking import (
     stock_name_to_code,
 )
 from .news_sentiment_pipeline import NewsSentimentPipeline, get_daily_news_sentiment
+from .sector_aggregator import aggregate_industry_sentiment
 from .sentiment_scorer import aggregate_daily_sentiment, batch_score, score_sentiment
 
 __all__ = [
     "NEWS_CATEGORIES",
     "NewsSentimentPipeline",
     "aggregate_daily_sentiment",
+    "aggregate_industry_sentiment",
     "batch_score",
     "classify_news",
+    "compute_concept_heat",
+    "discover_concepts",
     "extract_event_info",
     "get_daily_news_sentiment",
     "link_news_to_stocks",
+    "load_concepts",
     "load_stock_dict_from_cache",
     "name_to_code_direct",
     "score_sentiment",

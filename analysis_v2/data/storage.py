@@ -898,6 +898,10 @@ class StorageDataSource(AbstractDataSource):
         msg = "ETF data not stored yet"
         raise NotImplementedError(msg)
 
+    def get_fund_list(self) -> pd.DataFrame:
+        msg = "Fund list not stored yet"
+        raise NotImplementedError(msg)
+
     def get_etf_hist(
         self,
         symbol: str,

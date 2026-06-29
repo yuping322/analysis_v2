@@ -293,6 +293,28 @@ LOF_LIST = CacheTable(
     custom_storage=True,
 )
 
+FUND_LIST = CacheTable(
+    name="fund_list",
+    partition_by="fetch_date",
+    ttl_hours=720,
+    schema={
+        "fund_code": "string",
+        "name": "string",
+        "fund_type": "string",
+        "management": "string",
+        "custodian": "string",
+        "issue_date": "date",
+        "found_date": "date",
+        "invest_type": "string",
+        "fetch_date": "date",
+    },
+    primary_key=["fund_code", "fetch_date"],
+    storage_layer="meta",
+    frequency="none",
+    provider_method="get_fund_list",
+    custom_storage=True,
+)
+
 NEWS_SOURCES = CacheTable(
     name="news_sources",
     partition_by="fetch_date",
@@ -316,5 +338,6 @@ TABLES.register(CONVERT_BOND_LIST)
 TABLES.register(CONVERT_BOND_HIST)
 TABLES.register(FUND_PORTFOLIO)
 TABLES.register(LOF_LIST)
+TABLES.register(FUND_LIST)
 TABLES.register(NEWS_SOURCES)
 # news_data 已废弃（无数据源），被 stock_news/nwes_flash 替代

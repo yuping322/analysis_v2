@@ -1591,6 +1591,54 @@ class DataFetcher:
             logger.warning("  lof_list: %s", e)
         return 0
 
+    @register_handler("fund_list")
+    def _fetch_fund_list(self, ctx: FetchContext) -> int:
+        """获取全量公募基金列表"""
+        try:
+            raw = self._ds.get_fund_list()
+            if raw is not None and not raw.empty:
+                df = self._normalizer.normalize("fund_list", raw)
+                self._upsert_write("fund_list", df)
+                logger.info("  fund_list: stored %d funds", len(df))
+                return len(df)
+        except Exception as e:
+            logger.warning("  fund_list: %s", e)
+        return 0
+
+    @register_handler("fund_nav")
+    def _fetch_fund_nav(self, ctx: FetchContext) -> int:
+        """基金净值"""
+        return self._fetch_and_store(
+            "fund_nav",
+            lambda s, sd, ed: self._ds.get_fund_nav(symbol=s, start_date=sd, end_date=ed),
+            ctx.symbols,
+            context_key="fund_code",
+            start_date=ctx.start_date_str,
+            end_date=ctx.end_date_str,
+        )
+
+    @register_handler("etf_hist")
+    def _fetch_etf_hist(self, ctx: FetchContext) -> int:
+        """ETF日线行情"""
+        return self._fetch_and_store(
+            "etf_hist",
+            lambda s, sd, ed: self._ds.get_etf_hist(symbol=s, start_date=sd, end_date=ed),
+            ctx.symbols,
+            context_key="etf_code",
+            start_date=ctx.start_date_str,
+            end_date=ctx.end_date_str,
+        )
+
+    @register_handler("fund_portfolio")
+    def _fetch_fund_portfolio(self, ctx: FetchContext) -> int:
+        """基金持仓"""
+        return self._fetch_and_store(
+            "fund_portfolio",
+            lambda s, sd, ed: self._ds.get_fund_portfolio(fund_code=s),
+            ctx.symbols,
+            context_key="fund_code",
+        )
+
     @register_handler("convert_bond_list")
     def _fetch_convert_bond_list(self, ctx: FetchContext) -> int:
         try:
@@ -2296,6 +2344,40 @@ class DataFetcher:
                 return len(df)
         except Exception as e:
             logger.warning("  policy_news: %s", e)
+        return 0
+
+    @register_handler("industry_news_sentiment")
+    def _fetch_industry_news_sentiment(self, ctx: FetchContext) -> int:
+        if self._should_skip("industry_news_sentiment", ctx):
+            return 0
+        try:
+            from ..data.news.sector_aggregator import aggregate_industry_sentiment
+
+            date_str = ctx.end_date_str
+            for level in ("sw_l1", "sw_l2"):
+                df = aggregate_industry_sentiment(date=date_str, level=level)
+                if df is not None and not df.empty:
+                    df["level"] = level
+                    self._upsert_write("industry_news_sentiment", df)
+            return 1
+        except Exception as e:
+            logger.warning("  industry_news_sentiment: %s", e)
+        return 0
+
+    @register_handler("concept_sentiment")
+    def _fetch_concept_sentiment(self, ctx: FetchContext) -> int:
+        if self._should_skip("concept_sentiment", ctx):
+            return 0
+        try:
+            from ..data.news.concept_extractor import compute_concept_heat
+
+            date_str = ctx.end_date_str
+            df = compute_concept_heat(date=date_str)
+            if df is not None and not df.empty:
+                self._upsert_write("concept_sentiment", df)
+                return len(df)
+        except Exception as e:
+            logger.warning("  concept_sentiment: %s", e)
         return 0
 
     @register_handler("news_sentiment_daily")

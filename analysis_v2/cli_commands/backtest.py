@@ -17,7 +17,6 @@ from analysis_v2.core.cli_utils import _print_table
 from analysis_v2.core.config import TEMP_BACKTEST_DIR
 from analysis_v2.core.logging_config import setup_logging
 from analysis_v2.core.run_context import get_run_context, has_run_context
-from analysis_v2.data import get_index_components
 
 logger = logging.getLogger(__name__)
 
@@ -88,6 +87,7 @@ def _load_symbols_from_source(
     # Index code (e.g. 000300.SH, 000905.SH) — try to fetch constituents
     elif _INDEX_CODE_RE.match(source):
         try:
+            from analysis_v2.data import get_index_components
             raw = get_index_components(source, date or "")  # type: ignore[name-defined]
             if raw:
                 symbols = [normalize_symbol(sym) for sym in raw]

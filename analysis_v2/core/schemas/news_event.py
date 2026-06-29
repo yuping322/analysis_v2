@@ -210,6 +210,50 @@ NEWS_SENTIMENT_DAILY = CacheTable(
     provider_method="get_news_sentiment_daily",
 )
 
+INDUSTRY_NEWS_SENTIMENT = CacheTable(
+    name="industry_news_sentiment",
+    partition_by="date",
+    ttl_hours=72,
+    schema={
+        "industry": "string",
+        "date": "date",
+        "stock_count": "int64",
+        "coverage_ratio": "float64",
+        "sentiment_mean": "float64",
+        "sentiment_std": "float64",
+        "news_volume_total": "int64",
+        "positive_ratio": "float64",
+        "sentiment_zscore_mean": "float64",
+        "top_stocks": "string",
+        "bottom_stocks": "string",
+    },
+    primary_key=["industry", "date"],
+    priority="P2",
+    storage_layer="daily",
+    frequency="daily",
+    provider_method=None,
+)
+
+CONCEPT_SENTIMENT = CacheTable(
+    name="concept_sentiment",
+    partition_by="date",
+    ttl_hours=72,
+    schema={
+        "concept": "string",
+        "date": "date",
+        "mention_count": "int64",
+        "heat_ratio": "float64",
+        "related_stocks": "string",
+        "stock_count": "int64",
+        "sentiment_mean": "float64",
+    },
+    primary_key=["concept", "date"],
+    priority="P2",
+    storage_layer="daily",
+    frequency="daily",
+    provider_method=None,
+)
+
 TABLES.register(STOCK_NEWS)
 TABLES.register(NEWS_FLASH)
 TABLES.register(ANALYST_REPORT)
@@ -220,3 +264,5 @@ TABLES.register(STOCK_ANNOUNCEMENT)
 TABLES.register(ECO_CALENDAR)
 TABLES.register(POLICY_NEWS)
 TABLES.register(NEWS_SENTIMENT_DAILY)
+TABLES.register(INDUSTRY_NEWS_SENTIMENT)
+TABLES.register(CONCEPT_SENTIMENT)

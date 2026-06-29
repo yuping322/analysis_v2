@@ -630,6 +630,8 @@ class FundMixin(ABC):
     def get_fund_portfolio(self, fund_code: str) -> pd.DataFrame: ...
     @abstractmethod
     def get_lof_list(self) -> pd.DataFrame: ...
+    @abstractmethod
+    def get_fund_list(self) -> pd.DataFrame: ...
 
 
 class ShareholderMixin(ABC):
@@ -2213,6 +2215,22 @@ class AbstractDataSource(
     ) -> pd.DataFrame:
         """获取LOF基金列表"""
         ...
+
+    def get_fund_list(self) -> pd.DataFrame:
+        """获取全量公募基金列表（含场外基金）
+
+        返回包含以下列：
+        - fund_code: 基金代码
+        - name: 基金名称
+        - fund_type: 基金类型（股票型、混合型、债券型等）
+        - management: 基金管理人
+        - custodian: 基金托管人
+        - issue_date: 发行日期
+        - found_date: 成立日期
+        - invest_type: 投资类型
+        - fetch_date: 获取日期
+        """
+        return self._delegate().get_fund_list()
 
     # =========================================================================
     # 第十二类：股东深度 (5个)

@@ -502,6 +502,40 @@ class DataNormalizer:
                 "st_name": "stock_name",
                 "list_date": "listing_date",
             }
+        elif table_name == "fund_nav":
+            _ts_col_map = {
+                "symbol": "fund_code",
+                "unit_nav": "nav",
+                "accum_nav": "acc_nav",
+                "adj_nav": "nav",
+                "nav_date": "date",
+            }
+        elif table_name == "fund_list":
+            _ts_col_map = {
+                "symbol": "fund_code",
+                "fund_code": "fund_code",
+                "name": "name",
+                "fund_type": "fund_type",
+                "management": "management",
+                "custodian": "custodian",
+                "issue_date": "issue_date",
+                "found_date": "found_date",
+                "invest_type": "invest_type",
+            }
+        elif table_name == "fund_portfolio":
+            _ts_col_map = {
+                "ts_code": "fund_code",
+                "share": "shares",
+                "mkv": "market_value",
+                "ratio": "weight",
+                "holding_shares": "shares",
+                "holding_ratio": "weight",
+                "hold_amount": "market_value",
+            }
+        elif table_name == "etf_hist":
+            _ts_col_map = {
+                "symbol": "etf_code",
+            }
         elif table_name == "name_history":
             _ts_col_map = {"change_date": "effective_date"}
         elif table_name == "top10_float_shareholders":
@@ -519,6 +553,7 @@ class DataNormalizer:
         fetch_date_cols = (
             "etf_list",
             "lof_list",
+            "fund_list",
             "convert_bond_list",
             "concept_list",
             "concept_member",

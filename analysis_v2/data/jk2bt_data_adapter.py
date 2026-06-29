@@ -1210,6 +1210,9 @@ class Jk2btDataAdapter(AbstractDataSource):
     def get_lof_list(self) -> pd.DataFrame:
         return pd.DataFrame()
 
+    def get_fund_list(self) -> pd.DataFrame:
+        return pd.DataFrame()
+
     def get_cpi_data(
         self, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:

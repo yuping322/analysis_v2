@@ -1664,15 +1664,15 @@ class TushareDataSource(AbstractDataSource):
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
-            df = self._pro.fund_nav(
+            df = self._pro.fund_daily(
                 ts_code=ts_symbol,
                 start_date=self._normalize_date(start_date),
                 end_date=self._normalize_date(end_date),
             )
             if df is None or df.empty:
                 return pd.DataFrame()
-            if "nav_date" in df.columns:
-                df = df.rename(columns={"nav_date": "date"})
+            if "trade_date" in df.columns:
+                df = df.rename(columns={"trade_date": "date"})
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
                 df.index = pd.DatetimeIndex(df.index)
@@ -1803,6 +1803,17 @@ class TushareDataSource(AbstractDataSource):
             return df
         except Exception as e:
             logger.error(f"get_lof_list: {e}")
+            return pd.DataFrame()
+
+    def get_fund_list(self) -> pd.DataFrame:
+        try:
+            self._ensure_pro()
+            df = self._pro.fund_basic()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            logger.error(f"get_fund_list: {e}")
             return pd.DataFrame()
 
     def get_cpi_data(

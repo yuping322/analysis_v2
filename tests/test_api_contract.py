@@ -518,6 +518,7 @@ class TestSessionCacheAPIChanges:
         # Optional methods that raise NotImplementedError
         unimplemented_methods = [
             "get_etf_list",  # raises NotImplementedError at line 893
+            "get_fund_list",
         ]
         for method in unimplemented_methods:
             assert hasattr(StorageDataSource, method), (

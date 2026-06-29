@@ -1201,6 +1201,10 @@ class TickFlowDataSource(AbstractDataSource):
         logger.warning("TickFlow does not support LOF list")
         return pd.DataFrame()
 
+    def get_fund_list(self) -> pd.DataFrame:
+        logger.warning("TickFlow does not support fund list")
+        return pd.DataFrame()
+
     # =========================================================================
     # 11. 宏观扩展
     # =========================================================================

@@ -785,6 +785,9 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
     def get_lof_list(self) -> pd.DataFrame:
         raise NotImplementedError("mootdx does not support LOF list")
 
+    def get_fund_list(self) -> pd.DataFrame:
+        raise NotImplementedError("mootdx does not support fund list")
+
     # =====================================================================
     # 12. 股东数据 (ShareholderMixin) - 不支持
     # =====================================================================

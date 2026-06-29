@@ -2814,6 +2814,32 @@ class LixingerDataSource(AbstractDataSource):
             logger.error("get_lof_list failed: %s", e)
             return pd.DataFrame()
 
+    def get_fund_list(self) -> pd.DataFrame:
+        """全量公募基金列表 - 使用 cn/fund API"""
+        self._require_available()
+        try:
+            resp = self._query("cn/fund", {"pageIndex": 0})
+            if resp.get("code") != 1:
+                return pd.DataFrame()
+            data = resp.get("data", [])
+            if not data:
+                return pd.DataFrame()
+            df = pd.json_normalize(data)
+            col_map = {
+                "stockCode": "symbol",
+                "name": "name",
+                "fundSecondLevel": "fund_type",
+                "exchange": "exchange",
+                "inceptionDate": "inception_date",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
+            return df
+        except Exception as e:
+            logger.error("get_fund_list failed: %s", e)
+            return pd.DataFrame()
+
     def get_cpi_data(self, start_date=None, end_date=None) -> pd.DataFrame:
         self._require_available()
         try:

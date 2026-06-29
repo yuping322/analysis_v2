@@ -6,7 +6,9 @@ import logging
 from datetime import datetime
 from typing import Any
 
-from analysis_v2.core.config import ALL_SYMBOLS_FILE, INDICES
+import pandas as pd
+
+from analysis_v2.core.config import ALL_SYMBOLS_FILE, INDICES, MARKET_DATA_DIR
 from analysis_v2.data_download.compute_index_valuation import (
     run as compute_index_valuation,
 )
@@ -23,11 +25,28 @@ class DataDownloader:
         self._fetcher = DataFetcher()
         self._symbols: list[str] | None = None
 
+    def _get_fund_codes(self) -> list[str]:
+        fund_list_dir = MARKET_DATA_DIR / "meta" / "fund_list"
+        etf_list_dir = MARKET_DATA_DIR / "meta" / "etf_list"
+        for d, code_col in ((fund_list_dir, "fund_code"), (etf_list_dir, "etf_code")):
+            if d.exists():
+                parquet_files = list(d.rglob("*.parquet"))
+                if parquet_files:
+                    df = pd.concat([pd.read_parquet(p) for p in parquet_files], ignore_index=True)
+                    if code_col in df.columns:
+                        symbols = sorted(df[code_col].dropna().unique().tolist())
+                    elif "ts_code" in df.columns:
+                        symbols = sorted(df["ts_code"].dropna().unique().tolist())
+                    else:
+                        continue
+                    logger.info("Loaded %d fund codes from %s", len(symbols), d)
+                    return symbols
+        logger.warning("No fund list found at %s or %s", fund_list_dir, etf_list_dir)
+        return []
+
     def _get_symbols(self, symbol_filter: str | list[str] | None) -> list[str]:
-        """根据 filter 获取股票列表"""
         if isinstance(symbol_filter, list):
             return symbol_filter
-
         if self._symbols is None:
             if ALL_SYMBOLS_FILE.exists():
                 self._symbols = [
@@ -38,14 +57,14 @@ class DataDownloader:
             else:
                 self._symbols = []
             logger.info("Loaded %d symbols from ALL_SYMBOLS_FILE", len(self._symbols))
-
-        if symbol_filter == "all":
+        if symbol_filter == "all" or symbol_filter is None:
             return self._symbols
         if symbol_filter == "indices":
             return INDICES
         if symbol_filter == "etf_only":
-            # ETF 代码范围
-            return self._symbols  # TODO: 过滤出 ETF
+            return self._symbols
+        if symbol_filter == "fund_only":
+            return self._get_fund_codes()
         return self._symbols
 
     def _stage_to_fetch_kwargs(
@@ -100,7 +119,8 @@ class DataDownloader:
         symbols_map = {
             "all": all_syms,
             "indices": INDICES,
-            "etf_only": all_syms,  # TODO: 过滤 ETF
+            "etf_only": all_syms,
+            "fund_only": self._get_fund_codes(),
         }
 
         logger.info("=" * 60)

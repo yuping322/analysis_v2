@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 
@@ -68,33 +68,48 @@ DAILY_PLAN = DownloadPlan(
             start_date="2020-01-01",
             workers=2,
         ),
-        # Stage 3: ETF/基金净值
+        # Stage 3: 全量基金列表（一次性，handler 忽略 symbols）
         DownloadStage(
-            tables=["etf_hist", "fund_nav", "fund_portfolio"],
-            symbols="etf_only",
-            start_date="2024-01-01",
+            tables=["fund_list", "etf_list", "lof_list"],
+            symbols="all",
+            start_date=datetime.now().strftime("%Y-%m-%d"),
+            workers=1,
+        ),
+        # Stage 4: 基金净值/持仓/ETF行情（使用 fund_only 符号列表）
+        DownloadStage(
+            tables=["fund_nav", "fund_portfolio", "etf_hist"],
+            symbols="fund_only",
+            start_date=(datetime.now() - timedelta(days=60)).strftime("%Y-%m-%d"),
             workers=2,
         ),
-        # Stage 4: 限售股解冻（大宗交易）
+        # Stage 5: 限售股解冻（大宗交易）
         DownloadStage(
             tables=["block_deal_summary"],
             symbols="all",
             start_date="2026-01-01",
             workers=1,
         ),
-        # Stage 5: 涨跌停池
+        # Stage 6: 涨跌停池
         DownloadStage(
             tables=["limit_up_pool", "limit_down_pool"],
             symbols="all",
             start_date="2026-01-01",
             workers=1,
         ),
-        # Stage 6: 集合竞价
+        # Stage 7: 集合竞价
         DownloadStage(
             tables=["call_auction"],
             symbols="all",
             start_date="2026-04-01",
             workers=1,
+        ),
+        # Stage 8: 新闻情感聚合 (板块+概念)
+        DownloadStage(
+            tables=["industry_news_sentiment", "concept_sentiment"],
+            symbols=None,
+            start_date="2026-01-01",
+            workers=1,
+            force=True,
         ),
     ],
 )

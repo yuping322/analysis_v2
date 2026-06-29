@@ -17,7 +17,7 @@ import logging
 logger = logging.getLogger(__name__)
 
 DOMAINS = []
-_domain_names = ("data", "pool", "signal", "backtest", "timing", "research", "viz")
+_domain_names = ("data", "pool", "signal", "backtest", "timing", "research", "viz", "news")
 
 data = signal = backtest = timing = research = viz = cli_test = factor_batch = factor = (
     None

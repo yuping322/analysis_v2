@@ -723,6 +723,10 @@ class THSQuantDataSource(AbstractDataSource):
         """THSQuant 不支持 LOF 基金列表"""
         return pd.DataFrame()
 
+    def get_fund_list(self) -> pd.DataFrame:
+        """THSQuant 不支持全量公募基金列表"""
+        return pd.DataFrame()
+
     def get_cpi_data(
         self,
         start_date: str | None = None,

@@ -946,6 +946,37 @@ class FactorRegistry:
         ExpressionFactor.register_func(name, func)
 
     @classmethod
+    def auto_discover(cls, directory: str | Path | None = None) -> int:
+        """扫描目录树, 触发 @FactorRegistry.register 与 @register_plugin.
+
+        Phase 1: 复用 mining.plugin.auto_discover 的扫描逻辑.
+        Phase 3+ 迁移完成后, 同时也能直接发现 factors/ 目录下用 @FactorRegistry.register
+        装饰的 PanelFactorBase 子类 — 不需要 _PLUGINS.
+
+        Returns:
+            新加载的 plugin / factor 数量.
+        """
+        from ..mining.plugin import auto_discover as _plugin_autodiscover
+        from ..mining.plugin import plugin_count as _plugin_count
+
+        if directory is None:
+            # 默认扫描 analysis_v2/plugins/（向后兼容）
+            directory = str(Path(__file__).resolve().parents[1] / "plugins")
+
+        n_before = _plugin_count()
+        _plugin_autodiscover(directory)
+        n_after = _plugin_count()
+        n_new = max(0, n_after - n_before)
+
+        # 同时返回本轮新进入 FactorRegistry 的数量 (含传统 factor)
+        # 注意: plugin 的 @register_plugin 已 Phase 2 改造, 会同时注册到 FactorRegistry
+        logger.info(
+            "FactorRegistry.auto_discover(%s): loaded %d new plugins (total %d in _PLUGINS)",
+            directory, n_new, n_after,
+        )
+        return n_new
+
+    @classmethod
     def set_lazy_loader(cls, loader: Callable[[str], bool]) -> None:
         """设置惰性加载回调。
 

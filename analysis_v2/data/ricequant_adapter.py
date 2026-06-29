@@ -636,6 +636,11 @@ class RiceQuantDataSource(JsCliAdapterMixin, AbstractDataSource):
     ) -> pd.DataFrame:
         raise NotImplementedError("RiceQuant 不支持LOF列表")
 
+    def get_fund_list(
+        self,
+    ) -> pd.DataFrame:
+        raise NotImplementedError("RiceQuant 不支持基金列表")
+
     # ═══════════════════════════════════════════════════════
     # 第十一类：宏观扩展
     # ═══════════════════════════════════════════════════════

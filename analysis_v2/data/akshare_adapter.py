@@ -3292,6 +3292,14 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             log_api_error("get_lof_list", e)
             return pd.DataFrame()
 
+    def get_fund_list(self) -> pd.DataFrame:
+        """全量公募基金列表（暂不支持）
+
+        AKShare 没有全量公募基金 API 支持。
+        """
+        logger.warning("AKShare does not support get_fund_list (no public fund list API)")
+        return pd.DataFrame()
+
     # ==================== 11. 宏观扩展 ====================
 
     def get_cpi_data(

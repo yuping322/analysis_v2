@@ -1445,6 +1445,20 @@ class JoinQuantDataSource(AbstractDataSource):
             logger.error("get_lof_list failed: %s", e)
             return pd.DataFrame()
 
+    def get_fund_list(
+        self,
+    ) -> pd.DataFrame:
+        self._require_available()
+        try:
+            df = self._call_jq("get_all_securities", types=["fund"])
+            if df is None or df.empty:
+                return pd.DataFrame()
+            df = df.reset_index().rename(columns={"index": "symbol"})
+            return df
+        except Exception as e:
+            logger.error("get_fund_list failed: %s", e)
+            return pd.DataFrame()
+
     # ═══════════════════════════════════════════════════════
     # 第十一类：宏观扩展 (JoinQuant 不支持)
     # ═══════════════════════════════════════════════════════
