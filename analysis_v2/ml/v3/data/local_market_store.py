@@ -35,21 +35,21 @@ TRADING_CALENDAR_PATH = (
 
 
 def local_to_jq(code: str) -> str:
-    """000529.SZ → 000529.XSHE"""
+    """000529.SZ or 000529.sz → 000529.XSHE"""
     if code is None or "." not in code:
         return code
     sym, ex = code.split(".", 1)
     ex_map = {"SZ": "XSHE", "SH": "XSHG", "BJ": "XBSE"}
-    return f"{sym}.{ex_map.get(ex, ex)}"
+    return f"{sym}.{ex_map.get(ex.upper(), ex)}"
 
 
 def local_to_db(code: str) -> str:
-    """000529.SZ → sz000529"""
+    """000529.SZ or 000529.sz → sz000529"""
     if "." not in code:
         return code
     sym, ex = code.split(".", 1)
     prefix_map = {"SZ": "sz", "SH": "sh", "BJ": "bj"}
-    return f"{prefix_map.get(ex, '')}{sym}"
+    return f"{prefix_map.get(ex.upper(), '')}{sym}"
 
 
 # ── 交易日历 ──────────────────────────────────────────────────────────────────
@@ -138,6 +138,12 @@ class LocalMarketStore:
         if "symbol" in result.columns and "instrument" not in result.columns:
             result = result.rename(columns={"symbol": "instrument"})
         result["instrument"] = result["instrument"].apply(local_to_jq)
+        # 优先使用前复权(qfq)，避免 adjust 多类型导致的重复
+        if "adjust" in result.columns:
+            preferred = result[result["adjust"] == "qfq"]
+            if not preferred.empty:
+                result = preferred
+            result = result.drop(columns=["adjust"])
         return result
 
     @property

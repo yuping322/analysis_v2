@@ -101,6 +101,7 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
     "macro_beta": ".macro_beta",
     "news_factors": ".news_factors",
     "news_sentiment_factor": ".news_sentiment_factor",
+    "sector_news_factors": ".sector_news_factors",
     "qlib_factors": ".qlib_factors",
     "return_derived": ".return_derived",
     "signal_factors": ".signal_factors",
@@ -111,6 +112,12 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
     # Block 4 - 外部因子导入（三种类型：expression/panel/stored）
     "external": ".external",
 }
+    # Block 5 - 四维度组合所需的子因子（外围补全）
+    'portfolio_dividend': '.portfolio_dividend',
+    'portfolio_industry_momentum': '.portfolio_industry_momentum',
+    'portfolio_info_asymmetry': '.portfolio_info_asymmetry',
+    'portfolio_theme': '.portfolio_theme',
+
 
 _loaded_modules: set[str] = set()
 _pending_loads: list[str] = list(_LAZY_FACTOR_MODULES)

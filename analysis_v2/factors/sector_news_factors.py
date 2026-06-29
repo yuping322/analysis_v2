@@ -38,6 +38,14 @@ def _get_industry_df(date: str, level: str = "sw_l1") -> pd.DataFrame:
     return _INDUSTRY_CACHE.get(key, pd.DataFrame())
 
 
+def _sym_to_vec(sym_to_val: dict[str, float], ctx, symbols, end_date, start_date, name, **kwargs) -> pd.DataFrame:
+    from analysis_v2.factors._vectorize import vec_to_wide
+    if ctx is None or not hasattr(ctx, 'daily') or ctx.daily is None or ctx.daily.empty:
+        return pd.DataFrame()
+    result_vec = np.array([sym_to_val.get(s, np.nan) for s in ctx.daily["symbol"]], dtype=float)
+    return vec_to_wide(result_vec, ctx, symbols, start_date, name, **kwargs)
+
+
 @FactorRegistry.register("industry_sentiment_mean", aliases=["IND_SENT_MEAN"])
 class IndustrySentimentMean(FactorBase):
     name = "industry_sentiment_mean"
@@ -52,22 +60,20 @@ class IndustrySentimentMean(FactorBase):
     def compute_batch(
         self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
-        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
         if end_date is None:
             return pd.DataFrame()
         df = _get_industry_df(end_date, level="sw_l1")
         if df.empty or "sentiment_mean" not in df.columns:
             return pd.DataFrame()
-        ind_map = _get_symbol_industry_map(ctx)
-        vals = np.full(len(symbols), np.nan)
-        for i, sym in enumerate(symbols):
+        ind_map = _get_symbol_industry_map(_ctx)
+        sym_to_val: dict[str, float] = {}
+        for sym in symbols:
             ind = ind_map.get(sym)
             if ind is not None:
                 row = df[df["industry"] == ind]
                 if not row.empty:
-                    vals[i] = row["sentiment_mean"].iloc[0]
-        return vec_to_wide(vals, ctx, symbols, start_date, self.name, **kwargs)
+                    sym_to_val[sym] = row["sentiment_mean"].iloc[0]
+        return _sym_to_vec(sym_to_val, _ctx, symbols, end_date, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register("industry_news_coverage", aliases=["IND_COVERAGE"])
@@ -84,22 +90,20 @@ class IndustryNewsCoverage(FactorBase):
     def compute_batch(
         self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
-        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
         if end_date is None:
             return pd.DataFrame()
         df = _get_industry_df(end_date, level="sw_l1")
         if df.empty or "coverage_ratio" not in df.columns:
             return pd.DataFrame()
-        ind_map = _get_symbol_industry_map(ctx)
-        vals = np.full(len(symbols), np.nan)
-        for i, sym in enumerate(symbols):
+        ind_map = _get_symbol_industry_map(_ctx)
+        sym_to_val: dict[str, float] = {}
+        for sym in symbols:
             ind = ind_map.get(sym)
             if ind is not None:
                 row = df[df["industry"] == ind]
                 if not row.empty:
-                    vals[i] = row["coverage_ratio"].iloc[0]
-        return vec_to_wide(vals, ctx, symbols, start_date, self.name, **kwargs)
+                    sym_to_val[sym] = row["coverage_ratio"].iloc[0]
+        return _sym_to_vec(sym_to_val, _ctx, symbols, end_date, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register("industry_news_breadth", aliases=["IND_BREADTH"])
@@ -116,22 +120,20 @@ class IndustryNewsBreadth(FactorBase):
     def compute_batch(
         self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
-        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
         if end_date is None:
             return pd.DataFrame()
         df = _get_industry_df(end_date, level="sw_l1")
         if df.empty or "positive_ratio" not in df.columns:
             return pd.DataFrame()
-        ind_map = _get_symbol_industry_map(ctx)
-        vals = np.full(len(symbols), np.nan)
-        for i, sym in enumerate(symbols):
+        ind_map = _get_symbol_industry_map(_ctx)
+        sym_to_val: dict[str, float] = {}
+        for sym in symbols:
             ind = ind_map.get(sym)
             if ind is not None:
                 row = df[df["industry"] == ind]
                 if not row.empty:
-                    vals[i] = row["positive_ratio"].iloc[0]
-        return vec_to_wide(vals, ctx, symbols, start_date, self.name, **kwargs)
+                    sym_to_val[sym] = row["positive_ratio"].iloc[0]
+        return _sym_to_vec(sym_to_val, _ctx, symbols, end_date, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register("industry_news_momentum", aliases=["IND_MOMENTUM"])
@@ -148,16 +150,14 @@ class IndustryNewsMomentum(FactorBase):
     def compute_batch(
         self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
-        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
         if end_date is None or start_date is None:
             return pd.DataFrame()
 
         dates = pd.bdate_rng(start_date, end_date)[-20:]
-        ind_map = _get_symbol_industry_map(ctx)
-        vals = np.full(len(symbols), np.nan)
+        ind_map = _get_symbol_industry_map(_ctx)
+        sym_to_val: dict[str, float] = {}
 
-        for i, sym in enumerate(symbols):
+        for sym in symbols:
             ind = ind_map.get(sym)
             if ind is None:
                 continue
@@ -172,8 +172,8 @@ class IndustryNewsMomentum(FactorBase):
             if len(sentiments) >= 20:
                 ma5 = np.mean(sentiments[-5:])
                 ma20 = np.mean(sentiments)
-                vals[i] = ma5 - ma20
-        return vec_to_wide(vals, ctx, symbols, start_date, self.name, **kwargs)
+                sym_to_val[sym] = ma5 - ma20
+        return _sym_to_vec(sym_to_val, _ctx, symbols, end_date, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register("industry_composite_score", aliases=["IND_COMPOSITE"])
@@ -190,30 +190,25 @@ class IndustryCompositeScore(FactorBase):
     def compute_batch(
         self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
-        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
         if end_date is None:
             return pd.DataFrame()
-
         df = _get_industry_df(end_date, level="sw_l1")
         if df.empty:
             return pd.DataFrame()
-
-        ind_map = _get_symbol_industry_map(ctx)
-        vals = np.full(len(symbols), np.nan)
-
-        for i, sym in enumerate(symbols):
+        ind_map = _get_symbol_industry_map(_ctx)
+        sym_to_val: dict[str, float] = {}
+        for sym in symbols:
             ind = ind_map.get(sym)
             if ind is not None:
                 row = df[df["industry"] == ind]
                 if not row.empty:
                     r = row.iloc[0]
-                    vals[i] = (
+                    sym_to_val[sym] = (
                         r.get("sentiment_zscore_mean", 0) * 0.4
                         + r.get("coverage_ratio", 0) * 0.25
                         + r.get("positive_ratio", 0) * 0.25
                     )
-        return vec_to_wide(vals, ctx, symbols, start_date, self.name, **kwargs)
+        return _sym_to_vec(sym_to_val, _ctx, symbols, end_date, start_date, self.name, **kwargs)
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -243,11 +238,9 @@ class ConceptHeat(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         return pd.Series(dtype=float)
 
-    def compute_batch(
+def compute_batch(
         self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
-        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
         if end_date is None:
             return pd.DataFrame()
         df = _get_concept_df(end_date)
@@ -255,15 +248,17 @@ class ConceptHeat(FactorBase):
             return pd.DataFrame()
         concepts = load_concepts()
         stk_map = _build_concept_stock_map(df, concepts)
-        vals = np.full(len(symbols), np.nan)
-        for i, sym in enumerate(symbols):
+        sym_to_val: dict[str, float] = {}
+        for sym in symbols:
+            v = np.nan
             for concept, stocks in stk_map.items():
                 if sym in stocks:
                     row = df[df["concept"] == concept]
                     if not row.empty:
-                        v = vals[i]
-                        vals[i] = row["mention_count"].iloc[0] if pd.isna(v) else v + row["mention_count"].iloc[0]
-        return vec_to_wide(vals, ctx, symbols, start_date, self.name, **kwargs)
+                        v = row["mention_count"].iloc[0] if pd.isna(v) else v + row["mention_count"].iloc[0]
+            if not pd.isna(v):
+                sym_to_val[sym] = v
+        return _sym_to_vec(sym_to_val, _ctx, symbols, end_date, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register("concept_sentiment", aliases=["CONCEPT_SENT"])
@@ -280,8 +275,41 @@ class ConceptSentiment(FactorBase):
     def compute_batch(
         self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
-        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        if end_date is None:
+            return pd.DataFrame()
+        df = _get_concept_df(end_date)
+        if df.empty:
+            return pd.DataFrame()
+        concepts = load_concepts()
+        stk_map = _build_concept_stock_map(df, concepts)
+        sym_to_val: dict[str, float] = {}
+        for sym in symbols:
+            v = np.nan
+            for concept, stocks in stk_map.items():
+                if sym in stocks:
+                    row = df[df["concept"] == concept]
+                    if not row.empty:
+                        sent = row["sentiment_mean"].iloc[0]
+                        v = sent if pd.isna(v) else (v + sent) / 2
+            if not pd.isna(v):
+                sym_to_val[sym] = v
+        return _sym_to_vec(sym_to_val, _ctx, symbols, end_date, start_date, self.name, **kwargs)
+
+
+@FactorRegistry.register("concept_sentiment", aliases=["CONCEPT_SENT"])
+class ConceptSentiment(FactorBase):
+    name = "concept_sentiment"
+    category = "news"
+    description = "概念情感均值"
+    detail = "涉及该概念的新闻情感平均分"
+    error_policy = "tolerant"
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        return pd.Series(dtype=float)
+
+    def compute_batch(
+        self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs
+    ) -> pd.DataFrame:
         if end_date is None:
             return pd.DataFrame()
         df = _get_concept_df(end_date)
@@ -289,17 +317,17 @@ class ConceptSentiment(FactorBase):
             return pd.DataFrame()
         concepts = load_concepts()
         stk_map = _build_concept_stock_map(df, concepts)
-        vals = np.full(len(symbols), np.nan)
-        for i, sym in enumerate(symbols):
-            sents = []
+        sym_to_val: dict[str, float] = {}
+        for sym in symbols:
+            sents: list[float] = []
             for concept, stocks in stk_map.items():
                 if sym in stocks:
                     row = df[df["concept"] == concept]
                     if not row.empty:
                         sents.append(row["sentiment_mean"].iloc[0])
             if sents:
-                vals[i] = np.mean(sents)
-        return vec_to_wide(vals, ctx, symbols, start_date, self.name, **kwargs)
+                sym_to_val[sym] = np.mean(sents)
+        return _sym_to_vec(sym_to_val, _ctx, symbols, end_date, start_date, self.name, **kwargs)
 
 
 def _get_symbol_industry_map(ctx) -> dict[str, str]:
@@ -307,16 +335,24 @@ def _get_symbol_industry_map(ctx) -> dict[str, str]:
     try:
         df = ctx.val("industry_l1")
         if isinstance(df, pd.DataFrame) and "symbol" in df.columns and "industry_l1" in df.columns:
-            return dict(zip(df["symbol"], df["industry_l1"]))
+            result = dict(zip(df["symbol"], df["industry_l1"]))
+            return result
     except Exception:
         pass
     try:
-        from ...data import get_industry_classification
-        result = get_industry_classification(symbols=None, level="sw_l1")
+        from analysis_v2.data import get_industry_classification
+        syms = ctx.daily["symbol"].unique().tolist() if ctx is not None and hasattr(ctx, "daily") and ctx.daily is not None else []
+        if not syms:
+            print(f'DEBUG _get_symbol_industry_map: no symbols from ctx')
+            return {}
+        result = get_industry_classification(symbols=syms, level="sw_l1")
         if result is not None and not result.empty:
-            return dict(zip(result["symbol"], result["industry_l1"]))
-    except Exception:
-        pass
+            mapping = dict(zip(result["symbol"], result["industry_l1"]))
+            return mapping
+        else:
+            print(f'DEBUG _get_symbol_industry_map: get_industry_classification returned empty for {len(syms)} symbols')
+    except Exception as e:
+        print(f'DEBUG _get_symbol_industry_map error: {e}')
     return {}
 
 

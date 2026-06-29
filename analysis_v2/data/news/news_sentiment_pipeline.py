@@ -105,9 +105,12 @@ class NewsSentimentPipeline:
 
     @staticmethod
     def _normalize_date(ts):
-        """将 pub_date 标准化为日期（去除时间部分），修复毫秒级别误解析。"""
+        """将 pub_date 标准化为日期（去除时间部分），修复毫秒级别误解析。
+
+        无有效日期时兜底到今天（新闻是最新拉取的）。
+        """
         if pd.isna(ts):
-            return pd.NaT
+            return pd.Timestamp.today().normalize()
         if isinstance(ts, (int, float)):
             ts = pd.to_datetime(ts, unit="s")
         if hasattr(ts, "year") and ts.year > 2100:
@@ -219,7 +222,7 @@ class NewsSentimentPipeline:
         if linked.empty:
             return pd.DataFrame()
         target = pd.Timestamp(date).normalize()
-        linked["_date_filter"] = pd.to_datetime(linked["pub_date"]).dt.normalize()
+        linked["_date_filter"] = linked["pub_date"].apply(self._normalize_date)
         linked = linked[linked["_date_filter"] == target]
         if linked.empty:
             return pd.DataFrame()

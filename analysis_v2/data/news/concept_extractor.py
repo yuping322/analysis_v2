@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import datetime
 
 import pandas as pd
 
@@ -211,6 +211,7 @@ def _fetch_daily_news(date: str) -> pd.DataFrame:
         if df is not None and not df.empty:
             target = pd.Timestamp(date).normalize()
             df["_d"] = pd.to_datetime(df["pub_date"], errors="coerce").dt.normalize()
+            df.loc[df["_d"].isna(), "_d"] = target
             df = df[df["_d"] == target]
             if not df.empty and "sentiment_score" not in df.columns:
                 from .sentiment_scorer import batch_score
