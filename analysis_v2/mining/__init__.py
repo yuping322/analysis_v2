@@ -51,3 +51,39 @@ __all__ = [
     "run_mining_pipeline",
     "search_and_promote",
 ]
+
+# Plugin pipeline（controllib 门面 + plugin 注册器）
+from analysis_v2.mining.controllib import (  # noqa: E402, F401
+    panel as panel,
+    PanelContext as PanelContext,
+    PanelContextView as PanelContextView,
+    get_batch_ctx as get_batch_ctx,
+    ic as ic,
+    metrics as metrics,
+    gate as gate,
+    register as register,
+    list_champions as list_champions,
+    get_champion as get_champion,
+    long_to_wide as long_to_wide,
+    build_forward_returns as build_forward_returns,
+    walk_forward as walk_forward,
+    log as log,
+    ema as ema,
+    sma as sma,
+    rsi as rsi,
+    macd as macd,
+    rank as rank,
+    zscore as zscore,
+    momentum as momentum,
+    neutralize as neutralize,
+    winsorize as winsorize,
+    standardize as standardize,
+)
+from analysis_v2.mining.plugin import (  # noqa: E402, F401
+    register_plugin as register_plugin,
+    get_plugin as get_plugin,
+    list_plugins as list_plugins,
+    list_plugin_directions as list_plugin_directions,
+    run_plugin as run_plugin,
+    auto_discover as auto_discover,
+)

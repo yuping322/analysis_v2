@@ -506,6 +506,7 @@ def evaluate_panel_expression(
             "tanh": np.tanh,
             "sigmoid": lambda x: 1.0 / (1.0 + np.exp(-x.clip(-500, 500))),
             "scale": lambda x: (x - x.min()) / (x.max() - x.min() + 1e-10),
+            "negate": lambda x: -x,
             "sign_power": lambda x, p: np.sign(x) * (np.abs(x) ** p),
             "clip": lambda x, lo, hi: x.clip(lower=lo, upper=hi),
             "boll_upper": lambda x, w, n=2: (
@@ -548,6 +549,14 @@ def evaluate_panel_expression(
             "group_zscore": panel_group_zscore,
             "group_neutralize": panel_group_neutralize,
             "indneutralize": panel_group_neutralize,
+            # QuantGPT 兼容
+            "skew": lambda x, w: x.rolling(w, min_periods=max(2, w // 2)).skew(),
+            "autocorr": lambda x, w: x.rolling(w, min_periods=max(3, w // 2)).apply(
+                lambda col: col.autocorr() if len(col.dropna()) > 3 else np.nan, raw=False
+            ),
+            "ts_quantile": lambda x, w, q: x.rolling(
+                window=int(w), min_periods=1
+            ).quantile(float(q)),
         }
     )
 

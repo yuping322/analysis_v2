@@ -746,6 +746,9 @@ EXPRESSION_FUNCS = {
     "RANK": rank,
     "zscore": zscore,
     "ZSCORE": zscore,
+    # QuantGPT 兼容
+    "negate": lambda x: -x,
+    "NEGATE": lambda x: -x,
     "group_rank": group_rank,
     "GROUP_RANK": group_rank,
     "group_zscore": group_zscore,
@@ -770,3 +773,21 @@ EXPRESSION_FUNCS = {
 from .phase2_ops import PHASE2_FUNCS  # noqa: E402
 
 EXPRESSION_FUNCS.update(PHASE2_FUNCS)
+
+# ── QuantGPT 兼容别名 ────────────────────────────────────────
+# Import phase2 functions by name for QuantGPT aliases
+from .phase2_ops import ts_skewness as _ts_skewness  # noqa: E402, F811
+
+EXPRESSION_FUNCS.update({
+    "skew": _ts_skewness,
+    "autocorr": lambda series, w: series.rolling(
+        window=int(_to_scalar(w)), min_periods=max(3, int(_to_scalar(w)) // 2)
+    ).apply(lambda x: pd.Series(x).autocorr(), raw=False),
+    "ts_autocorr": lambda series, w: series.rolling(
+        window=int(_to_scalar(w)), min_periods=max(3, int(_to_scalar(w)) // 2)
+    ).apply(lambda x: pd.Series(x).autocorr(), raw=False),
+    # ts_quantile: QuantGPT 参数顺序 (series, window, q) vs analysis_v2 的 (series, q, window)
+    "ts_quantile": lambda series, w, q: series.rolling(
+        window=int(_to_scalar(w)), min_periods=1
+    ).quantile(float(_to_scalar(q))),
+})

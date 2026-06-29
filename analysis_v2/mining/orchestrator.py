@@ -40,6 +40,18 @@ def _default_config() -> dict[str, Any]:
         "evaluation_enabled": True,
         "min_ic": 0.02,
         "min_ic_ir": 0.3,
+        # ── Plugin pipeline 选项 ─────────────────────────────────────
+        "pipeline_type": "ga",          # "ga" | "plugin"
+        "plugin_names": [],             # 显式指定要跑的 plugin 列表
+        "plugin_dir": None,             # auto_discover 目录（None = 不自动加载）
+        "plugin_kwargs": {},            # 传给每个 plugin 的额外 kwargs
+        "panel_factory": None,          # 可调用 (config) -> PanelContextView
+        "return_horizon": 5,            # plugin 默认前瞻期
+        "min_abs_ic": 0.02,             # gate 阈值
+        "min_ic_ir": 0.3,
+        "min_pos_ratio": 0.52,
+        "min_n_periods": 60,
+        "plugin_storage_path": None,    # champion 存储路径
     }
 
 
@@ -70,6 +82,12 @@ def run_mining_pipeline(config: dict[str, Any]) -> dict[str, Any]:
     corr_threshold: float = cfg["correlation_threshold"]
     fdr_alpha: float = cfg["fdr_alpha"]
     storage_path: str = cfg["storage_path"]
+
+    # ── Plugin pipeline 分支（与 GA 并行）— 提前到此，绕开 GA-only 检查 ──
+    if cfg.get("pipeline_type") == "plugin":
+        if data is None and cfg.get("panel_factory") is None:
+            raise ValueError("Pipeline requires stock data (config['data']) or panel_factory")
+        return _run_plugin_pipeline(cfg)
 
     if not base_factors:
         logger.warning("No base factors provided, using panel columns")
@@ -409,3 +427,206 @@ def _find_best_match(
             best = ex
 
     return best
+
+
+
+# ════════════════════════════════════════════════════════════════════════════
+# Plugin pipeline（与 GA 路径并行）
+# ════════════════════════════════════════════════════════════════════════════
+
+def _resolve_panel(cfg: dict[str, Any]):
+    """根据 config 构造 / 取 PanelContextView。
+
+    panel_factory 接受以下任一签名：
+      - factory()                        : 无参
+      - factory(cfg)                     : 整个 cfg
+      - factory(securities, end_date, count) : 3 个位置参数
+      - factory(**kwargs)                : 关键字参数
+    """
+    from analysis_v2.mining.controllib import panel, PanelContextView, get_batch_ctx
+    factory = cfg.get("panel_factory")
+    if callable(factory):
+        # 优先用关键字参数调用（最灵活）
+        try:
+            return factory(
+                securities=cfg.get("securities"),
+                end_date=cfg.get("end_date"),
+                count=cfg.get("count", 500),
+                cfg=cfg,
+            )
+        except TypeError:
+            pass
+        # fallback: 用 cfg 作为位置参数
+        try:
+            return factory(cfg)
+        except TypeError:
+            pass
+        # fallback: 无参
+        return factory()
+    if get_batch_ctx() is not None:
+        from analysis_v2.mining.controllib import PanelContextView
+        return PanelContextView(get_batch_ctx())
+    data = cfg.get("data")
+    if isinstance(data, pd.DataFrame) and not data.empty:
+        return panel(daily=data, count=len(data))
+    raise ValueError(
+        "Plugin pipeline needs data (DataFrame) or panel_factory callable"
+    )
+
+
+def _build_returns_wide(panel_view, cfg: dict[str, Any]) -> pd.DataFrame:
+    """从 panel_view 构造前瞻收益宽表。"""
+    from analysis_v2.mining.controllib import build_forward_returns
+    horizon = int(cfg.get("return_horizon", 5))
+    close = panel_view.column_wide("close")
+    if close is None or close.empty:
+        return pd.DataFrame()
+    return build_forward_returns(close, horizon=horizon)
+
+
+def _run_plugin_pipeline(cfg: dict[str, Any]) -> dict[str, Any]:
+    """Plugin pipeline — 逐个跑 plugin，自动 gate + 注册 champion。
+
+    流程：
+      1. auto_discover(plugin_dir) 加载 plugin 模块
+      2. 用 panel_factory / data 构造 PanelContextView
+      3. 对每个 plugin_name：
+         - build returns_wide
+         - run_plugin(name, panel, **kwargs) → factor_wide
+         - gate(factor, returns_wide) → (passed, m)
+         - register(name, factor, m, source)
+      4. 汇总结果
+    """
+    from analysis_v2.mining.plugin import (
+        auto_discover, list_plugins, run_plugin, plugin_count,
+    )
+    from analysis_v2.mining.controllib import (
+        gate, register, ic, metrics, logger as plog,
+    )
+
+    result: dict[str, Any] = {
+        "status": "running",
+        "started_at": datetime.now(timezone.utc).isoformat(),
+        "pipeline_type": "plugin",
+        "config": {k: v for k, v in cfg.items() if k != "data"},
+        "steps": {},
+    }
+
+    # ── Step 1: 加载 plugins ──────────────────────────────────────
+    plugin_dir = cfg.get("plugin_dir")
+    discovered = 0
+    if plugin_dir:
+        discovered = auto_discover(plugin_dir)
+    n_total = plugin_count()
+    result["steps"]["discover"] = {"discovered": discovered, "total": n_total}
+    logger.info("[plugin-pipeline] %d plugins registered (discovered %d)", n_total, discovered)
+
+    # ── Step 2: 解析 plugin 列表 ─────────────────────────────────
+    names = list(cfg.get("plugin_names") or [])
+    if not names:
+        # 默认跑所有 registered
+        names = list_plugins()
+    result["steps"]["plugins"] = {"requested": names, "count": len(names)}
+    if not names:
+        result["status"] = "no_plugins"
+        result["finished_at"] = datetime.now(timezone.utc).isoformat()
+        logger.warning("[plugin-pipeline] no plugins to run")
+        return result
+
+    # ── Step 3: 构造 panel + 收益宽表 ─────────────────────────────
+    try:
+        panel_view = _resolve_panel(cfg)
+    except Exception as exc:
+        result["status"] = "error"
+        result["error"] = f"panel resolve failed: {exc}"
+        result["finished_at"] = datetime.now(timezone.utc).isoformat()
+        return result
+
+    returns_wide = _build_returns_wide(panel_view, cfg)
+    if returns_wide is None or returns_wide.empty:
+        result["status"] = "error"
+        result["error"] = "failed to build returns wide table (panel has no 'close' column)"
+        result["finished_at"] = datetime.now(timezone.utc).isoformat()
+        return result
+    result["steps"]["panel"] = {
+        "symbols": len(panel_view.symbols),
+        "dates": len(panel_view.dates),
+    }
+
+    # ── Step 4: 逐个跑 plugin ────────────────────────────────────
+    min_abs_ic = float(cfg.get("min_abs_ic", 0.02))
+    min_ic_ir = float(cfg.get("min_ic_ir", 0.3))
+    min_pos_ratio = float(cfg.get("min_pos_ratio", 0.52))
+    min_n = int(cfg.get("min_n_periods", 60))
+    extra_kwargs = dict(cfg.get("plugin_kwargs") or {})
+
+    per_plugin: list[dict[str, Any]] = []
+    for name in names:
+        item: dict[str, Any] = {"name": name, "status": "pending"}
+        try:
+            factor = run_plugin(name, panel_view, **extra_kwargs)
+        except Exception as exc:
+            item["status"] = "exception"
+            item["error"] = f"{type(exc).__name__}: {exc}"
+            per_plugin.append(item)
+            continue
+        if factor is None:
+            item["status"] = "no_output"
+            per_plugin.append(item)
+            continue
+        if not isinstance(factor, pd.DataFrame):
+            item["status"] = "bad_type"
+            item["error"] = f"expected DataFrame, got {type(factor).__name__}"
+            per_plugin.append(item)
+            continue
+        # gate
+        try:
+            passed, m = gate(
+                factor, returns_wide,
+                min_abs_ic=min_abs_ic, min_ic_ir=min_ic_ir,
+                min_pos_ratio=min_pos_ratio, min_n_periods=min_n,
+            )
+        except Exception as exc:
+            item["status"] = "gate_error"
+            item["error"] = f"{type(exc).__name__}: {exc}"
+            per_plugin.append(item)
+            continue
+        item["metrics"] = m
+        item["gate_passed"] = bool(passed)
+        if not passed:
+            item["status"] = "rejected"
+            per_plugin.append(item)
+            continue
+        # 注册
+        try:
+            champ = register(
+                name=name,
+                factor=factor,
+                metrics_dict=m,
+                source=f"plugin/{cfg.get('source_namespace', name)}",
+                storage_path=cfg.get("plugin_storage_path"),
+            )
+            item["registered"] = True
+            item["champion_version"] = champ.version if champ else None
+        except Exception as exc:
+            item["registered"] = False
+            item["register_error"] = f"{type(exc).__name__}: {exc}"
+        item["status"] = "registered" if item.get("registered") else "register_failed"
+        per_plugin.append(item)
+
+    # ── Step 5: 汇总 ─────────────────────────────────────────────
+    n_pass = sum(1 for it in per_plugin if it.get("gate_passed"))
+    n_reg = sum(1 for it in per_plugin if it.get("registered"))
+    result["steps"]["runs"] = per_plugin
+    result["steps"]["summary"] = {
+        "total": len(per_plugin),
+        "passed_gate": n_pass,
+        "registered": n_reg,
+    }
+    result["status"] = "completed" if n_reg > 0 else "no_factors_passed"
+    result["finished_at"] = datetime.now(timezone.utc).isoformat()
+    logger.info(
+        "[plugin-pipeline] %s — %d/%d passed gate, %d registered",
+        result["status"], n_pass, len(per_plugin), n_reg,
+    )
+    return result
