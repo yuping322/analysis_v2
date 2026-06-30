@@ -553,7 +553,7 @@ class DataFetcher:
             "stock_valuation",
             lambda s, sd, ed: self._ds.get_valuation(s, end_date=ed),
             symbols,
-            start_date=ctx.start_date,
+            start_date=ctx.start_date_str,
             end_date=ctx.end_date,
         )
 

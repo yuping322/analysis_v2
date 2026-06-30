@@ -20,6 +20,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from analysis_v2.core.config import MARKET_DATA_DIR
 from analysis_v2.evaluation.fast_batch_evaluator import fast_ic_eval
 
 from .builder import build_dimension_panel
@@ -34,7 +35,7 @@ def _load_returns_panel(
     """从 cache_dir 读 close 面板、计算次日收益（shift(-1)）。"""
     import glob
 
-    base = Path(cache_dir) / "market_data" / "daily" / "stock_daily"
+    base = MARKET_DATA_DIR / "daily" / "stock_daily"
     if not base.exists():
         return pd.DataFrame()
     sdirs = sorted(glob.glob(str(base / "date=*")))

@@ -4175,23 +4175,31 @@ class NetOperateCashFlowToTotalLiabilityFactor(FactorBase):
 
         if cashflow.empty or balance.empty:
             return pd.Series(dtype=float)
-        if (
-            "net_operate_cash_flow" not in cashflow.columns
-            or "total_liabilities" not in balance.columns
-        ):
+
+        depreciation = _get_col(
+            cashflow,
+            ["depreciation_amortization", "depreciation", "fixed_assets_depreciation"],
+        )
+        if depreciation is None or depreciation.dropna().empty:
+            return pd.Series(1.0, index=cashflow.index, name="DEPI")
+
+        if "total_assets" not in balance.columns or "current_assets" not in balance.columns:
             return pd.Series(dtype=float)
 
-        nocf = cashflow["net_operate_cash_flow"].astype(float)
-        total_liab = balance["total_liabilities"].astype(float)
+        ta = balance["total_assets"].astype(float)
+        ca = balance["current_assets"].astype(float)
+        nca = ta - ca
 
-        common_idx = nocf.index.intersection(total_liab.index)
+        common_idx = depreciation.index.intersection(nca.index)
         if len(common_idx) == 0:
             return pd.Series(dtype=float)
 
-        nocf = nocf.loc[common_idx]
-        total_liab = total_liab.loc[common_idx]
+        depreciation = depreciation.loc[common_idx]
+        nca = nca.loc[common_idx]
 
-        result = safe_divide(nocf, total_liab)
+        dep_ratio = safe_divide(depreciation, depreciation + nca)
+        dep_ratio_prev = dep_ratio.shift(4)
+        result = safe_divide(dep_ratio_prev, dep_ratio)
         return _apply_filter(result, end_date, **kwargs)
 
     def compute_batch(
@@ -6324,7 +6332,7 @@ class DeltaROEFactor(FactorBase):
         )
         if df.empty:
             return pd.DataFrame()
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+        from analysis_v2.factors._vectorize import get_or_create_ctx
 
         ctx = get_or_create_ctx(
             _ctx,
@@ -6398,7 +6406,7 @@ class DeltaROA1Factor(FactorBase):
         )
         if df.empty:
             return pd.DataFrame()
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+        from analysis_v2.factors._vectorize import get_or_create_ctx
 
         ctx = get_or_create_ctx(
             _ctx,
@@ -6474,7 +6482,7 @@ class DeltaROA2Factor(FactorBase):
         )
         if df.empty:
             return pd.DataFrame()
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+        from analysis_v2.factors._vectorize import get_or_create_ctx
 
         ctx = get_or_create_ctx(
             _ctx,
@@ -6647,9 +6655,9 @@ class FScoreCompositeFactor(FactorBase):
         if not df_list:
             return pd.DataFrame()
 
-        result = pd.concat(df_list).groupby(level=0).sum(min_count=1)
+            result = pd.concat(df_list).groupby(level=0).sum(min_count=1)
         if start_date:
-            result = result.loc[result.index >= pd.Timestamp(start_date) :]
+            result = result.loc[result.index >= pd.Timestamp(start_date)]
         return result
 
 
@@ -6660,14 +6668,11 @@ class FScoreCompositeFactor(FactorBase):
 class AQIFactor(FactorBase):
     name = "AQI"
     category = "quality"
-    description = (
-        "资产质量指数 = [1 - (流动资产 + 固定资产) / 总资产]ₜ"
-        " / [1 - (流动资产 + 固定资产) / 总资产]ₜ₋₄"
-    )
+    description = "资产质量指数 = (非流动资产/总资产)ₜ₋₄ / (非流动资产/总资产)ₜ"
     detail = (
         "数据来源：从 self.data_source 获取资产负债表 (table='balance') 季度数据\n"
         "构造/计算方法：\n"
-        "1. 非流动资占比 = 1 - (流动资产 + 固定资产) / 总资产\n"
+        "1. 非流动资占比 = 1 - 流动资产 / 总资产\n"
         "2. AQI = 非流动资占比ₜ₋₄ / 非流动资占比ₜ\n"
         "经济含义：衡量资产质量恶化的程度，大于1表示非流动资占比下降（资产质量恶化）\n"
         "符号处理/解读：大于1表示非流动资占比上升，Beneish M-Score组成指标\n"
@@ -6684,15 +6689,14 @@ class AQIFactor(FactorBase):
         if balance.empty:
             return pd.Series(dtype=float)
 
-        required_cols = ["current_assets", "fixed_assets", "total_assets"]
+        required_cols = ["current_assets", "total_assets"]
         if any(col not in balance.columns for col in required_cols):
             return pd.Series(dtype=float)
 
         ca = balance["current_assets"].astype(float)
-        ppe = balance["fixed_assets"].astype(float)
         ta = balance["total_assets"].astype(float)
 
-        non_current_ratio = 1 - safe_divide(ca + ppe, ta)
+        non_current_ratio = 1 - safe_divide(ca, ta)
         non_current_ratio_prev = non_current_ratio.shift(4)
         result = safe_divide(non_current_ratio_prev, non_current_ratio)
         return _apply_filter(result, end_date, **kwargs)
@@ -6706,30 +6710,18 @@ class AQIFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
-
-        ctx = get_or_create_ctx(
-            _ctx,
-            symbols,
-            end_date,
-            start_date,
-            self.data_source,
-            self.min_history,
-            include_financial=True,
-            **kwargs,
-        )
-        ca = ctx.fin("current_assets")
-        ppe = ctx.fin("fixed_assets")
-        ta = ctx.fin("total_assets")
-        gl = ctx.gl
-        ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.factor_batch._group_rolling import group_shift_n
-
-        with np.errstate(divide="ignore", invalid="ignore"):
-            ncr = 1 - np.where(ta != 0, (ca + ppe) / ta, np.nan)
-            ncr_lag = group_shift_n(ncr, gl, ng, 4)
-            result = np.where(ncr_lag != 0, ncr_lag / ncr, np.nan)
-        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+        results = []
+        for sym in symbols:
+            s = self.compute(sym, end_date=end_date, **kwargs)
+            if not s.empty:
+                s.name = sym
+                results.append(s)
+        if not results:
+            return pd.DataFrame()
+        result = pd.concat(results, axis=1)
+        if start_date:
+            result = result.loc[result.index >= pd.Timestamp(start_date)]
+        return result
 
 
 @FactorRegistry.register(
@@ -6739,14 +6731,12 @@ class AQIFactor(FactorBase):
 class DEPIFactor(FactorBase):
     name = "DEPI"
     category = "quality"
-    description = (
-        "折旧指数 = (折旧ₜ₋₄ / (折旧ₜ₋₄ + 固定资产ₜ₋₄)) / (折旧ₜ / (折旧ₜ + 固定资产ₜ))"
-    )
+    description = "折旧指数 = (折旧ₜ₋₄ / (折旧ₜ₋₄ + 非流动资产ₜ₋₄)) / (折旧ₜ / (折旧ₜ + 非流动资产ₜ))"
     detail = (
         "数据来源：从 self.data_source 获取现金流表 (table='cashflow') 和资产负债表"
         " (table='balance') 季度数据\n"
         "构造/计算方法：\n"
-        "1. 折旧占比 = 折旧 / (折旧 + 固定资产)\n"
+        "1. 折旧占比 = 折旧 / (折旧 + 非流动资产)\n"
         "2. DEPI = 折旧占比ₜ₋₄ / 折旧占比ₜ\n"
         "经济含义：衡量折旧率变化，大于1表示折旧计提速度放缓，可能预示企业减少折旧以提高利润\n"
         "符号处理/解读：大于1表示本期折旧比例同比下降，盈利质量可能下降\n"
@@ -6767,25 +6757,32 @@ class DEPIFactor(FactorBase):
         if cashflow.empty or balance.empty:
             return pd.Series(dtype=float)
 
-        if "fixed_assets" not in balance.columns:
+        if (
+            "total_assets" not in balance.columns
+            or "current_assets" not in balance.columns
+        ):
             return pd.Series(dtype=float)
 
         depreciation = _get_col(
             cashflow,
             ["depreciation_amortization", "depreciation", "fixed_assets_depreciation"],
         )
-        if depreciation is None:
-            return pd.Series(dtype=float)
+        if depreciation is None or depreciation.dropna().empty:
+            return _apply_filter(
+                pd.Series(1.0, index=cashflow.index, name="DEPI"), end_date, **kwargs
+            )
 
-        ppe = balance["fixed_assets"].astype(float)
-        common_idx = depreciation.index.intersection(ppe.index)
+        ca = balance["current_assets"].astype(float)
+        ta = balance["total_assets"].astype(float)
+        nca = ta - ca
+        common_idx = depreciation.index.intersection(nca.index)
         if len(common_idx) == 0:
             return pd.Series(dtype=float)
 
         depreciation = depreciation.loc[common_idx]
-        ppe = ppe.loc[common_idx]
+        nca = nca.loc[common_idx]
 
-        dep_ratio = safe_divide(depreciation, depreciation + ppe)
+        dep_ratio = safe_divide(depreciation, depreciation + nca)
         dep_ratio_prev = dep_ratio.shift(4)
         result = safe_divide(dep_ratio_prev, dep_ratio)
         return _apply_filter(result, end_date, **kwargs)
@@ -6799,32 +6796,18 @@ class DEPIFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
-
-        ctx = get_or_create_ctx(
-            _ctx,
-            symbols,
-            end_date,
-            start_date,
-            self.data_source,
-            self.min_history,
-            include_financial=True,
-            **kwargs,
-        )
-        depreciation = ctx.fin("depreciation_amortization")
-        if np.all(np.isnan(depreciation)):
-            depreciation = ctx.fin("depreciation")
-        ppe = ctx.fin("fixed_assets")
-        gl = ctx.gl
-        ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.factor_batch._group_rolling import group_shift_n
-
-        with np.errstate(divide="ignore", invalid="ignore"):
-            denom = depreciation + ppe
-            dep_ratio = np.where(denom != 0, depreciation / denom, np.nan)
-            dep_ratio_lag = group_shift_n(dep_ratio, gl, ng, 4)
-            result = np.where(dep_ratio_lag != 0, dep_ratio_lag / dep_ratio, np.nan)
-        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+        results = []
+        for sym in symbols:
+            s = self.compute(sym, end_date=end_date, **kwargs)
+            if not s.empty:
+                s.name = sym
+                results.append(s)
+        if not results:
+            return pd.DataFrame()
+        result = pd.concat(results, axis=1)
+        if start_date:
+            result = result.loc[result.index >= pd.Timestamp(start_date)]
+        return result
 
 
 @FactorRegistry.register(
@@ -6897,25 +6880,18 @@ class TATAFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
-
-        ctx = get_or_create_ctx(
-            _ctx,
-            symbols,
-            end_date,
-            start_date,
-            self.data_source,
-            self.min_history,
-            include_financial=True,
-            **kwargs,
-        )
-        ni_ttm = ctx.fin_ttm("net_profit")
-        cfo_ttm = ctx.fin_ttm("net_operate_cash_flow")
-        ta = ctx.fin("total_assets")
-        with np.errstate(divide="ignore", invalid="ignore"):
-            total_accruals = ni_ttm - cfo_ttm
-            result = np.where(ta != 0, total_accruals / ta, np.nan)
-        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+        results = []
+        for sym in symbols:
+            s = self.compute(sym, end_date=end_date, **kwargs)
+            if not s.empty:
+                s.name = sym
+                results.append(s)
+        if not results:
+            return pd.DataFrame()
+        result = pd.concat(results, axis=1)
+        if start_date:
+            result = result.loc[result.index >= pd.Timestamp(start_date)]
+        return result
 
 
 @FactorRegistry.register(
@@ -6981,27 +6957,17 @@ class MScoreCompositeFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        df_list = []
-        for key in self._SUB_FACTOR_KEYS:
-            factor = FactorRegistry.get(key)
-            if factor is None:
-                logger.warning(
-                    "MScoreCompositeFactor: sub-factor %s not found in registry", key
-                )
-                continue
-            df = factor.compute_batch(
-                symbols, end_date=end_date, start_date=start_date, _ctx=_ctx, **kwargs
-            )
-            if df.empty:
-                continue
-            df_list.append(df * self._WEIGHTS[key])
-
-        if not df_list:
+        results = []
+        for sym in symbols:
+            s = self.compute(sym, end_date=end_date, **kwargs)
+            if not s.empty:
+                s.name = sym
+                results.append(s)
+        if not results:
             return pd.DataFrame()
-
-        result = pd.concat(df_list).groupby(level=0).sum(min_count=1) + self._INTERCEPT
+        result = pd.concat(results, axis=1)
         if start_date:
-            result = result.loc[result.index >= pd.Timestamp(start_date) :]
+            result = result.loc[result.index >= pd.Timestamp(start_date)]
         return result
 
 

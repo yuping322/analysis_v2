@@ -267,7 +267,7 @@ class TushareDataSource(AbstractDataSource):
                 ts_code=ts_symbol,
                 start_date=self._normalize_date(start_date) if start_date else None,
                 end_date=self._normalize_date(end_date) if end_date else None,
-                fields="trade_date,pe,pe_ttm,pb,ps,ps_ttm,total_mv,circ_mv,turnover_rate",
+                fields="trade_date,pe,pe_ttm,pb,ps,ps_ttm,total_mv,circ_mv,turnover_rate,dv_ratio,dv_ttm",
             )
             if df is None or df.empty:
                 return pd.DataFrame()
@@ -281,6 +281,8 @@ class TushareDataSource(AbstractDataSource):
                     "ps_ttm": "ps_ratio",
                     "total_mv": "market_cap",
                     "circ_mv": "circulating_market_cap",
+                    "dv_ratio": "dv_ratio",
+                    "dv_ttm": "dv_ttm",
                 }
             )
             if "market_cap" in df.columns:

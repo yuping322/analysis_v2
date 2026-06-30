@@ -14,40 +14,34 @@ from .base import FactorBase, FactorRegistry
 logger = logging.getLogger(__name__)
 
 DEFAULT_PCA_FACTORS = [
-    "beta",
-    "ln_market_cap",
-    "bp",
-    "momentum_6m",
-    "volatility_60",
+    "boll_pct_b",
+    "bias_20",
+    "roc_12",
     "turnover_20",
-    "roa_ttm",
-    "lev",
+    "volatility_60",
+    "bbic",
+    "reversal_1y",
+    "sue",
 ]
 
 
 def _compute_pca_on_date(
     factor_df: pd.DataFrame, n_components: int = 5
 ) -> pd.DataFrame:
-    valid = factor_df.dropna(axis=0, how="any")
-    if valid.shape[0] < n_components + 5 or valid.shape[1] < 2:
-        cols = [f"pc_{i + 1}" for i in range(n_components)]
+    cols = [f"pc_{i + 1}" for i in range(n_components)]
+    valid_cols = factor_df.columns[factor_df.notna().any()]
+    keep = factor_df[valid_cols].dropna(axis=0, how="any")
+    if keep.shape[0] < n_components + 5 or keep.shape[1] < 2:
         return pd.DataFrame(np.nan, index=factor_df.index, columns=cols)
-
-    x = valid.values
+    x = keep.values
     x = (x - x.mean(axis=0)) / np.maximum(x.std(axis=0, ddof=1), 1e-12)
-
     cov = np.cov(x, rowvar=False)
     eigenvalues, eigenvectors = np.linalg.eigh(cov)
     idx = np.argsort(eigenvalues)[::-1]
     eigenvectors = eigenvectors[:, idx]
-
     scores = x @ eigenvectors[:, :n_components]
-    result = pd.DataFrame(
-        np.nan,
-        index=factor_df.index,
-        columns=[f"pc_{i + 1}" for i in range(n_components)],
-    )
-    result.loc[valid.index] = scores
+    result = pd.DataFrame(np.nan, index=factor_df.index, columns=cols)
+    result.loc[keep.index] = scores
     return result
 
 
@@ -114,6 +108,7 @@ class PC1Factor(PCAFactorBase):
         min_valid = max(6, self._N_COMPONENTS + 5)
 
         for dt in common_dates:
+            logger.debug("Computing PCA for %d symbols on %s", len(symbols), dt)
             cross = pd.DataFrame(
                 {
                     name: factor_data[name].loc[dt]

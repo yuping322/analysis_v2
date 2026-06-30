@@ -1572,15 +1572,18 @@ class BABFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        beta_factor = FactorRegistry.get("beta")
-        if beta_factor is None:
+        results = []
+        for sym in symbols:
+            s = self.compute(sym, end_date=end_date, **kwargs)
+            if not s.empty:
+                s.name = sym
+                results.append(s)
+        if not results:
             return pd.DataFrame()
-        df = beta_factor.compute_batch(
-            symbols, end_date=end_date, start_date=start_date, _ctx=_ctx, **kwargs
-        )
-        if df.empty:
-            return pd.DataFrame()
-        return -df
+        result = pd.concat(results, axis=1)
+        if start_date:
+            result = result.loc[result.index >= pd.Timestamp(start_date)]
+        return result
 
 
 __all__ = [

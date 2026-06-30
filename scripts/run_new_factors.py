@@ -15,8 +15,8 @@ logger = logging.getLogger(__name__)
 
 FACTOR_NAMES = [
     "boll_pct_b",
-    "reversal_3y",
-    "reversal_5y",
+    "reversal_1y",
+    "reversal_2y",
     "AQI",
     "DEPI",
     "TATA",
@@ -32,16 +32,22 @@ START_DATE = "2026-04-01"
 
 
 def get_symbols(max_stocks: int = 500) -> list[str]:
+    import random
+    random.seed(42)
     con = duckdb.connect(":memory:")
     r = con.execute(f"""
         SELECT DISTINCT symbol
         FROM read_parquet('data_cache/market_data/daily/stock_daily/date={END_DATE}/*.parquet', hive_partitioning=false)
-        ORDER BY random()
-        LIMIT {max_stocks}
     """).fetchall()
     con.close()
-    return [x[0] for x in r]
+    all_symbols = [x[0] for x in r]
+    random.shuffle(all_symbols)
+    return all_symbols[:max_stocks]
 
+
+# Financial factors produce quarterly dates - use wider range
+FINANCIAL_FACTORS = {"AQI", "DEPI", "TATA", "M_SCORE", "altman_z", "sue"}
+FIN_START_DATE = "2025-01-01"
 
 def compute_one_factor(name: str, symbols: list[str]) -> dict:
     t0 = time.perf_counter()
@@ -49,7 +55,10 @@ def compute_one_factor(name: str, symbols: list[str]) -> dict:
         factor = FactorRegistry.get(name)
         if factor is None:
             return {"name": name, "status": "factor_not_found", "elapsed": 0, "rows": 0, "cols": 0}
-        df = factor.compute_batch(symbols, end_date=END_DATE, start_date=START_DATE)
+        if name in FINANCIAL_FACTORS:
+            df = factor.compute_batch(symbols, end_date=END_DATE, start_date=FIN_START_DATE)
+        else:
+            df = factor.compute_batch(symbols, end_date=END_DATE, start_date=START_DATE)
         elapsed = time.perf_counter() - t0
         if df is None or df.empty:
             return {"name": name, "status": "empty", "elapsed": round(elapsed, 2), "rows": 0, "cols": 0}

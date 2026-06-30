@@ -364,7 +364,7 @@ def main():
     ).fetchdf()
     conn.close()
     close_df["date"] = pd.to_datetime(close_df["date"])
-    close_df = close_df.drop_duplicates(subset=["symbol", "date"], keep="last")
+    close_df = close_df.drop_duplicates(subset=["symbol", "date"], keep="first")
     close_wide = close_df.pivot_table(index="date", columns="symbol", values="close")
     close_wide.index = pd.DatetimeIndex(close_wide.index).sort_values()
     print(f"Close wide: {close_wide.shape}")

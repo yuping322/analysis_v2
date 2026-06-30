@@ -135,8 +135,8 @@ class NorthFlowRatioFactor(FactorBase):
             if ohlcv_df.empty:
                 return pd.Series(dtype=float)
 
-            # Use bfill to fill earlier dates with later prices
-            close = ohlcv_df["close"].reindex(north_df.index, method="bfill")
+            # Use ffill to carry forward the most recent known close price
+            close = ohlcv_df["close"].reindex(north_df.index, method="ffill")
             net_buy_estimate = hold_shares.diff() * close
             denominator = hold_amount.abs() + net_buy_estimate.abs()
             denominator = denominator.replace(0, np.nan)

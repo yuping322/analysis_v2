@@ -88,26 +88,3 @@ def compute_risk_score(
         return md * 0.20 + vs * 0.40 + cs * 0.30 + vr * 0.10
     else:
         return md * 0.35 + cs * 0.25 + vs * 0.25 + vr * 0.15
-    """计算风险综合分
-
-    Args:
-        row: 包含 mdd_pct, ann_vol_pct, calmar, var_pct 等字段
-        is_bond: 是否为债券类
-
-    Returns:
-        0-100 分数
-    """
-    mdd = row.get("mdd_pct")
-    vol = row.get("ann_vol_pct")
-    cal = row.get("calmar")
-    var = row.get("var_pct")
-
-    md = mdd_score(mdd) if mdd is not None else 50
-    vs = vol_score(vol) if vol is not None else 50
-    cs = calmar_score(cal) if cal is not None else 50
-    vr = var_score(var) if var is not None else 50
-
-    if is_bond:
-        return md * 0.20 + vs * 0.40 + cs * 0.30 + vr * 0.10
-    else:
-        return md * 0.35 + cs * 0.25 + vs * 0.25 + vr * 0.15

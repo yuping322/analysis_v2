@@ -64,8 +64,11 @@ def load_raw_data(cache_dir, start, end):
         # Filter to one adjust type (hfq for correct return computation)
         if "adjust" in ohlcv.columns:
             before = len(ohlcv)
-            ohlcv = ohlcv[ohlcv["adjust"] == "hfq"]
-            logger.info(f"Filtered stock_daily to adjust=hfq: {len(ohlcv)}/{before} rows")
+            # Keep hfq or qfq; prefer hfq when both exist for same (date, symbol)
+            ohlcv = ohlcv[ohlcv["adjust"].isin(["hfq", "qfq"])]
+            ohlcv = ohlcv.sort_values("adjust", ascending=False)  # hfq > qfq
+            ohlcv = ohlcv.drop_duplicates(subset=["date", "symbol"])
+            logger.info(f"Filtered stock_daily to hfq/qfq: {len(ohlcv)}/{before} rows")
         # Drop any residual duplicates before pivot
         dedup = ohlcv.duplicated(subset=["date", "symbol"]).sum()
         if dedup:
@@ -354,6 +357,10 @@ def fast_ic_eval(panels, rets, min_dates=20, min_stocks=50):
 
     for idx, name in enumerate(names):
         fp = panels[name]
+        # Defensive: composite factors (e.g. defense_composite) are Series.
+        # Promote to 1-column DataFrame so downstream .columns / .shape[1] work.
+        if isinstance(fp, pd.Series):
+            fp = fp.to_frame(name)
         common_d = fp.index.intersection(rets.index)
         common_s = fp.columns.intersection(rets.columns)
         if len(common_d) < min_dates or len(common_s) < min_stocks:
@@ -361,7 +368,37 @@ def fast_ic_eval(panels, rets, min_dates=20, min_stocks=50):
         f = fp.loc[common_d, common_s]
         r = rets.loc[common_d, common_s]
 
-        rank_ic = f.rank(axis=1).corrwith(r.rank(axis=1), axis=1).dropna()
+        # Market-level detection: per-row std ~ 0 means every stock carries
+        # the same value on a given date (sector rotation strength, fund
+        # flow aggregate, etc.). For these we evaluate against the equal-
+        # weight market return instead of per-stock rank-IC.
+        per_row_std = f.std(axis=1)
+        per_row_mean = f.abs().mean(axis=1).replace(0, np.nan)
+        is_market_level = bool(
+            per_row_mean.notna().any() and
+            (per_row_std / per_row_mean).fillna(0).median() < 1e-6
+        )
+        level = "market" if is_market_level else "stock"
+
+        if is_market_level:
+            f_daily = f.mean(axis=1)
+            market_ret = r.mean(axis=1)
+            f_daily, market_ret = f_daily.align(market_ret, join="inner")
+            valid = f_daily.notna() & market_ret.notna()
+            f_daily = f_daily[valid]
+            market_ret = market_ret[valid]
+            if len(f_daily) < 60:
+                continue
+            win = 60
+            rank_ic = pd.Series([
+                f_daily.iloc[i - win:i].rank().corr(
+                    market_ret.iloc[i - win:i].rank())
+                for i in range(win, len(f_daily) + 1)
+            ], index=f_daily.index[win - 1:])
+            rank_ic = rank_ic.dropna()
+        else:
+            rank_ic = f.rank(axis=1).corrwith(r.rank(axis=1), axis=1).dropna()
+
         if len(rank_ic) < min_dates:
             continue
 

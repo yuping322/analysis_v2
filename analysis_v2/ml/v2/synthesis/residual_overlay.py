@@ -134,10 +134,11 @@ class ResidualGBDTOverlay:
             return self
 
         r_residual = y_train.loc[common_idx] - alpha_linear_train.loc[common_idx]
-        X_aligned = X_train.reindex(common_idx).fillna(0)
-        valid_mask = np.isfinite(r_residual.values) & np.isfinite(X_aligned.values).all(
+        X_raw = X_train.reindex(common_idx)
+        valid_mask = np.isfinite(r_residual.values) & np.isfinite(X_raw.values).all(
             axis=1
         )
+        X_aligned = X_raw.fillna(0)
 
         if valid_mask.sum() < 50:
             logger.warning(

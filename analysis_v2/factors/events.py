@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import logging
 
-
 import numpy as np
 import pandas as pd
 
@@ -30,8 +29,8 @@ __all__ = [
     "PledgeRiskScoreFactor",
     "RepurchaseIntensityFactor",
     "RestrictedUnlockImpactFactor",
-    "ShareholderCountChangeFactor",
     "SUEFactor",
+    "ShareholderCountChangeFactor",
 ]
 
 
@@ -545,7 +544,7 @@ class SUEFactor(FactorBase):
         if eps_factor is None:
             return pd.Series(dtype=float)
         eps_series = eps_factor.compute(symbol, end_date=end_date, **kwargs)
-        if eps_series.empty or len(eps_series) < 16:
+        if eps_series.empty or len(eps_series) < 8:
             return pd.Series(dtype=float)
 
         seasonal_diff = eps_series.diff(4)
@@ -567,42 +566,15 @@ class SUEFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        eps_factor = FactorRegistry.get("eps")
-        if eps_factor is None:
+        results = []
+        for sym in symbols:
+            s = self.compute(sym, end_date=end_date, **kwargs)
+            if not s.empty:
+                s.name = sym
+                results.append(s)
+        if not results:
             return pd.DataFrame()
-        eps_df = eps_factor.compute_batch(
-            symbols, end_date=end_date, start_date=start_date, _ctx=_ctx, **kwargs
-        )
-        if eps_df.empty:
-            return pd.DataFrame()
-
-        eps_vals = eps_df.values
-        if eps_vals.shape[1] < 16:
-            return pd.DataFrame()
-
-        seasonal_diff = np.diff(
-            eps_vals, n=4, axis=1, prepend=np.nan * np.ones((eps_vals.shape[0], 4))
-        )
-        drift = (
-            pd.DataFrame(seasonal_diff).rolling(8, min_periods=4, axis=1).mean().values
-        )
-        sigma = (
-            pd.DataFrame(seasonal_diff)
-            .rolling(8, min_periods=4, axis=1)
-            .std(ddof=1)
-            .values
-        )
-        expected = np.roll(eps_vals, 4, axis=1) + drift
-        expected[:, :4] = np.nan
-
-        with np.errstate(divide="ignore", invalid="ignore"):
-            result = np.where(
-                np.abs(sigma) > 1e-12, (eps_vals - expected) / sigma, np.nan
-            )
-        result[:, :8] = np.nan
-
-        return pd.DataFrame(
-            result,
-            index=eps_df.index,
-            columns=eps_df.columns,
-        ).dropna(how="all")
+        result = pd.concat(results, axis=1)
+        if start_date:
+            result = result.loc[result.index >= pd.Timestamp(start_date)]
+        return result

@@ -1,11 +1,11 @@
-"""慢变因子自动回填 — 跨日期值传播。
+"""慢变因子自动回填 — 跨日期前向传播。
 
 季报/年报驱动型因子在报告发布前为空值。本模块在管线末尾自动执行：
   1. 合并所有日期的 parquet 为一个 DataFrame
-  2. 按 symbol + date 排序，对每个因子列做 groupby(symbol).ffill().bfill()
+  2. 按 symbol + date 排序，对每个因子列做 groupby(symbol).ffill()
   3. 按日期切片写回各 parquet 文件
 
-这样新季报发布后，值会自动传播到历史空白日期。
+注意：仅做 ffill，不做 bfill，避免用未来财报值回填历史空白。
 """
 
 from __future__ import annotations
@@ -68,13 +68,15 @@ def _ffill_bfill_file_group(
     output_dir: str,
     fg_name: str,
 ) -> None:
-    """对一个文件组的所有日期 parquet 做 ffill + bfill。
+    """对一个文件组的所有日期 parquet 做 ffill。
 
     步骤：
     1. 读取所有日期 parquet → concat
     2. sort by (symbol, date)
-    3. 每个因子列 groupby(symbol).transform(ffill + bfill)
+    3. 每个因子列 groupby(symbol).transform(ffill)
     4. 按日期切片写回
+
+    注意：仅做 ffill，不做 bfill，避免未来函数。
     """
     file_name = (
         f"factors_{fg_name}.parquet" if fg_name != "factors" else "factors.parquet"
@@ -114,7 +116,7 @@ def _ffill_bfill_file_group(
 
     for col in factor_cols:
         combined[col] = combined.groupby("symbol")[col].transform(
-            lambda x: x.ffill().bfill()
+            lambda x: x.ffill()
         )
 
     n_after = combined[factor_cols].isna().sum().sum()

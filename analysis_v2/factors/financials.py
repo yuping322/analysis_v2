@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import logging
+from typing import ClassVar
 
 import numpy as np
 import pandas as pd
@@ -17,8 +18,6 @@ from ..core.fin_cache import (
     _norm_income_cache,
     _ttm_cache,
 )
-from typing import ClassVar
-
 from ..core.utils import calc_ttm, safe_divide
 from ..data._error import API_EXCEPTIONS
 from .base import FactorBase, FactorComputeError, FactorRegistry
@@ -7490,13 +7489,16 @@ class AltmanZFactor(FactorBase):
         "retained_earnings",
         "ebit",
     ]
-    _WEIGHTS: ClassVar[dict[str, float]] = {
-        "net_working_capital": 1.2,
-        "retained_earnings": 1.4,
-        "ebit": 3.3,
-    }
-
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
+        balance = _normalize_balance(balance_raw) if not balance_raw.empty else pd.DataFrame()
+        if balance.empty or "total_assets" not in balance.columns:
+            return pd.Series(dtype=float)
+        ta = balance["total_assets"].astype(float)
+
+        weights = {"net_working_capital": 1.2, "retained_earnings": 1.4, "ebit": 3.3}
         series_list = []
         for key in self._SUB_FACTOR_KEYS:
             factor = FactorRegistry.get(key)
@@ -7505,44 +7507,33 @@ class AltmanZFactor(FactorBase):
             s = factor.compute(symbol, end_date=end_date, **kwargs)
             if s.empty:
                 continue
-            s = s * self._WEIGHTS[key]
-            series_list.append(s)
+            common = s.index.intersection(ta.index)
+            if len(common) == 0:
+                continue
+            ratio = safe_divide(s.loc[common], ta.loc[common])
+            series_list.append(ratio * weights[key])
 
         if not series_list:
             return pd.Series(dtype=float)
 
         result = pd.concat(series_list, axis=1).sum(axis=1, min_count=1)
+        tl = balance.get("total_liabilities")
+        if tl is not None and not tl.empty:
+            tl = tl.astype(float)
+            val_df = self.data_source.get_valuation(symbol, end_date=end_date)
+            if val_df is not None and not val_df.empty and "market_cap" in val_df.columns:
+                mc = val_df["market_cap"]
+                common = mc.index.intersection(tl.index)
+                d_ratio = safe_divide(mc.loc[common], tl.loc[common]) * 0.6
+                result = result.add(d_ratio, fill_value=0)
 
-        balance_raw = self.data_source.get_financial(
-            symbol, table="balance", period="quarterly"
-        )
-        if not balance_raw.empty:
-            balance = _normalize_balance(balance_raw)
-            if (
-                "total_liabilities" in balance.columns
-                and "total_assets" in balance.columns
-            ):
-                tl = balance["total_liabilities"].astype(float)
-                ta = balance["total_assets"].astype(float)
-
-                val_df = self.data_source.get_valuation(symbol, end_date=end_date)
-                if (
-                    val_df is not None
-                    and not val_df.empty
-                    and "market_cap" in val_df.columns
-                ):
-                    mc = val_df["market_cap"]
-                    common = mc.index.intersection(tl.index)
-                    d_ratio = safe_divide(mc.loc[common], tl.loc[common]) * 0.6
-                    result = result.add(d_ratio, fill_value=0)
-
-                rev_factor = FactorRegistry.get("total_operating_revenue_ttm")
-                if rev_factor is not None:
-                    rev = rev_factor.compute(symbol, end_date=end_date, **kwargs)
-                    if not rev.empty:
-                        common = rev.index.intersection(ta.index)
-                        e_ratio = safe_divide(rev.loc[common], ta.loc[common]) * 0.999
-                        result = result.add(e_ratio, fill_value=0)
+            rev_factor = FactorRegistry.get("total_operating_revenue_ttm")
+            if rev_factor is not None:
+                rev = rev_factor.compute(symbol, end_date=end_date, **kwargs)
+                if not rev.empty:
+                    common = rev.index.intersection(ta.index)
+                    e_ratio = safe_divide(rev.loc[common], ta.loc[common]) * 0.999
+                    result = result.add(e_ratio, fill_value=0)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -7561,61 +7552,17 @@ class AltmanZFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        df_list = []
-        for key in self._SUB_FACTOR_KEYS:
-            factor = FactorRegistry.get(key)
-            if factor is None:
-                continue
-            df = factor.compute_batch(
-                symbols, end_date=end_date, start_date=start_date, _ctx=_ctx, **kwargs
-            )
-            if df.empty:
-                continue
-            df = df * self._WEIGHTS[key]
-            df_list.append(df)
-
-        if not df_list:
+        results = []
+        for sym in symbols:
+            s = self.compute(sym, end_date=end_date, **kwargs)
+            if not s.empty:
+                s.name = sym
+                results.append(s)
+        if not results:
             return pd.DataFrame()
-
-        result = pd.concat(df_list).groupby(level=0).sum(min_count=1)
-
-        try:
-            from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
-
-            ctx = get_or_create_ctx(
-                _ctx,
-                symbols,
-                end_date,
-                start_date,
-                self.data_source,
-                self.min_history,
-                include_financial=True,
-                include_valuation=True,
-                **kwargs,
-            )
-
-            if ctx.daily is not None and not ctx.daily.empty:
-                mc = ctx.val("market_cap")
-                tl = ctx.fin("total_liabilities")
-                ta = ctx.fin("total_assets")
-                rev = ctx.fin("total_revenue")
-
-                if mc is not None and tl is not None:
-                    d_part = safe_divide(mc, tl) * 0.6
-                    d_df = vec_to_wide(d_part, ctx, symbols, start_date, "_d_component")
-                    if d_df is not None and not d_df.empty:
-                        result = result.add(d_df, fill_value=0)
-
-                if rev is not None and ta is not None:
-                    e_part = safe_divide(rev, ta) * 0.999
-                    e_df = vec_to_wide(e_part, ctx, symbols, start_date, "_e_component")
-                    if e_df is not None and not e_df.empty:
-                        result = result.add(e_df, fill_value=0)
-        except Exception:
-            pass
-
+        result = pd.concat(results, axis=1)
         if start_date:
-            result = result.loc[result.index >= pd.Timestamp(start_date) :]
+            result = result.loc[result.index >= pd.Timestamp(start_date)]
         return result
 
 

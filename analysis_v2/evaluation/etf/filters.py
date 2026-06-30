@@ -1,74 +1,84 @@
-"""
-硬性过滤规则 — 参考 docs/etf_fund_evaluation_framework.md 第4.3节
-"""
-from typing import Dict, Optional
+"""硬性过滤 — 流动性 / 存续期 / 数据完整度 / 异常检测"""
+from __future__ import annotations
+from datetime import datetime, timedelta
+from typing import Optional
 
-# ── 流动性过滤门槛 (万元/日) ──
-LIQUIDITY_THRESHOLDS: Dict[str, float] = {
-    "宽基-沪深300": 200,
-    "宽基-中证500": 200,
-    "宽基-中证1000": 200,
-    "宽基-科创板": 200,
-    "宽基-创业板": 200,
-    "宽基-A500": 200,
-    "宽基-A50": 200,
-    "宽基-上证50": 200,
-    "宽基-其他": 200,
-    "策略-红利": 200,
-    "策略-SmartBeta": 200,
-    "主题-科技": 200,
-    "主题-宏观": 200,
-    "跨境-港股": 100,
-    "跨境-美股": 100,
-    "跨境-其他": 100,
-    "利率债ETF": 100,
-    "信用债ETF": 50,
-    "公司债ETF": 50,
-    "科创债ETF": 50,
-    "可转债ETF": 100,
-    "短融ETF": 100,
-    "货币ETF": 500,
-    "商品ETF": 100,
-    "REITs": 10,
-    "增强型ETF": 100,
-    "其他ETF": 50,
-}
-
-# ── 规模过滤门槛 (万元) ──
-SIZE_THRESHOLDS: Dict[str, float] = {
-    "DEFAULT": 5000,  # 默认 < 5000万 有清盘风险
-}
-
-# ── 存续期过滤 (年) ──
-MIN_AGE_YEARS: float = 0.5  # 至少6个月
+from .config import MIN_TRADING_DAYS, MIN_FUND_SIZE, LIQUIDITY_PARAMS
+from .categories import classify_etf
 
 
-def check_size(size_yuan: float, category: str = "DEFAULT") -> tuple:
-    """检查规模是否达标。返回 (pass, reason)"""
-    threshold = SIZE_THRESHOLDS.get(category, SIZE_THRESHOLDS["DEFAULT"])
-    if size_yuan < threshold * 10000:
-        return False, f"规模{size_yuan/10000:.0f}万 < {threshold}万"
+def liquidity_filter(adv_20d: float, category: str) -> tuple[bool, str]:
+    """
+    流动性过滤。
+    Returns: (pass, reason_if_failed)
+    """
+    thresholds = LIQUIDITY_PARAMS["filters"]
+    threshold = thresholds.get(category, 100)  # default 100万/日
+    if adv_20d < threshold:
+        return False, f"日均成交{adv_20d:.0f}万 < {threshold}万门槛"
     return True, ""
 
 
-def check_liquidity(avg_daily_turnover_wan: float, category: str) -> tuple:
-    """检查流动性是否达标"""
-    threshold = LIQUIDITY_THRESHOLDS.get(category, 50)
-    if avg_daily_turnover_wan < threshold:
-        return False, f"日均成交{avg_daily_turnover_wan:.0f}万 < {threshold}万"
+def size_filter(fund_size: float, category: str) -> tuple[bool, str]:
+    """规模过滤（亿）"""
+    min_size = 0.5  # 5000万
+    if fund_size < min_size:
+        return False, f"规模{fund_size:.2f}亿 < {min_size:.2f}亿"
     return True, ""
 
 
-def check_age(age_years: float) -> tuple:
-    """检查成立年限"""
-    if age_years < MIN_AGE_YEARS:
-        return False, f"成立仅{age_years:.1f}年 < {MIN_AGE_YEARS}年"
+def age_filter(listing_date: Optional[str]) -> tuple[bool, str]:
+    """存续期过滤"""
+    if listing_date is None:
+        return False, "无成立日期"
+    try:
+        dt = datetime.strptime(listing_date[:10], "%Y-%m-%d")
+        age_days = (datetime.today() - dt).days
+        if age_days < 180:
+            return False, f"成立不满半年({age_days}天)"
+    except:
+        return False, "成立日期格式错误"
     return True, ""
 
 
-def check_data_completeness(n_days: int, category: str) -> tuple:
-    """检查数据完整度"""
-    min_days = 20
-    if n_days < min_days:
-        return False, f"仅{n_days}个交易日 < {min_days}"
+def data_integrity_filter(n_trading_days: int, n_periods: int) -> tuple[bool, str]:
+    """数据完整度过滤"""
+    if n_trading_days < MIN_TRADING_DAYS and n_periods < 3:
+        return False, f"仅{n_trading_days}个交易日+{n_periods}个周期，数据不足"
     return True, ""
+
+
+def hard_filters(code: str, name: str, category: str,
+                 n_trading_days: int = 0, adv_20d: float = 0,
+                 fund_size: float = 0,
+                 listing_date: Optional[str] = None,
+                 n_achievement_periods: int = 0,
+                 is_active_fund: bool = False) -> tuple[bool, list[str]]:
+    """
+    执行所有硬性过滤。
+    Returns: (pass, failure_reasons)
+    """
+    failures = []
+
+    if not is_active_fund:
+        # 流动性过滤（ETF特有）
+        passed, reason = liquidity_filter(adv_20d, category)
+        if not passed:
+            failures.append(reason)
+
+        # 规模过滤
+        passed, reason = size_filter(fund_size, category)
+        if not passed:
+            failures.append(reason)
+
+    # 存续期
+    passed, reason = age_filter(listing_date)
+    if not passed:
+        failures.append(reason)
+
+    # 数据完整度
+    passed, reason = data_integrity_filter(n_trading_days, n_achievement_periods)
+    if not passed:
+        failures.append(reason)
+
+    return len(failures) == 0, failures

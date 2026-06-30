@@ -368,7 +368,7 @@ def impute_factors(
             result_sorted[batch_micro] = micro_arr
             del micro_arr
 
-        result = result_sorted.loc[original_index]
+        result = result_sorted.reindex(original_index)
         del result_sorted
 
     # ------------------------------------------------------------------

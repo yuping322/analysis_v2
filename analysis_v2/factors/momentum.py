@@ -1505,32 +1505,32 @@ class TRIX10Factor(FactorBase):
 
 
 @FactorRegistry.register(
-    "reversal_3y", aliases=["REVERSAL_3Y", "long_term_reversal_3y"]
+    "reversal_1y", aliases=["REVERSAL_1Y", "long_term_reversal_1y"]
 )
 class Reversal3YFactor(FactorBase):
-    name = "reversal_3y"
+    name = "reversal_1y"
     category = "momentum"
-    description = "3年长期反转因子"
+    description = "1年长期反转因子"
     detail = (
         "数据来源：从 self.data_source.get_stock_daily 获取前复权日K线（close）\n"
         "构造/计算方法：\n"
-        "1. Ret_3Y = Close / Close.shift(756) - 1\n"
-        "注：756个交易日约等于3年\n"
-        "经济含义：衡量过去3年的累计收益，反映长期趋势反转效应（De Bondt & Thaler, 1985）\n"
-        "符号处理/解读：正值表示过去3年上涨，负值表示过去3年下跌\n"
+        "1. Ret_1Y = Close / Close.shift(250) - 1\n"
+        "注：250个交易日约等于1年\n"
+        "经济含义：衡量过去1年的累计收益，反映长期趋势反转效应（De Bondt & Thaler, 1985）\n"
+        "符号处理/解读：正值表示过去1年上涨，负值表示过去1年下跌\n"
         "缺失处理：数据不足或缺失时返回空 float Series\n"
-        "使用场景/局限：长期反转因子，过去3年涨幅大的股票未来可能表现不佳\n"
+        "使用场景/局限：长期反转因子，过去1年涨幅大的股票未来可能表现不佳\n"
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 756, 1500) if count else 1500
+        fetch_count = max(count + 250, 1000) if count else 1000
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=fetch_count, adjust="qfq"
         )
         if df.empty:
             return pd.Series(dtype=float)
-        result = safe_divide(df["close"], df["close"].shift(756)) - 1
+        result = safe_divide(df["close"], df["close"].shift(250)) - 1
         return _trim_result(result, count)
 
     def compute_batch(
@@ -1544,45 +1544,48 @@ class Reversal3YFactor(FactorBase):
     ) -> pd.DataFrame:
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
+        opts = dict(kwargs)
+        opts.setdefault("count", 2000)
         ctx = get_or_create_ctx(
-            _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
+            _ctx, symbols, end_date, None, self.data_source, 250, **opts
         )
         if ctx.daily.empty:
             return pd.DataFrame()
         from analysis_v2.factor_batch._group_rolling import group_shift_n
 
-        shifted = group_shift_n(ctx.close, ctx.gl, 756)
+        ng = int(ctx.gl.max()) + 1 if len(ctx.gl) > 0 else 0
+        shifted = group_shift_n(ctx.close, ctx.gl, ng, 250)
         result = safe_divide(ctx.close, shifted) - 1
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register(
-    "reversal_5y", aliases=["REVERSAL_5Y", "long_term_reversal_5y"]
+    "reversal_2y", aliases=["REVERSAL_2Y", "long_term_reversal_2y"]
 )
 class Reversal5YFactor(FactorBase):
-    name = "reversal_5y"
+    name = "reversal_2y"
     category = "momentum"
-    description = "5年长期反转因子"
+    description = "2年长期反转因子"
     detail = (
         "数据来源：从 self.data_source.get_stock_daily 获取前复权日K线（close）\n"
         "构造/计算方法：\n"
-        "1. Ret_5Y = Close / Close.shift(1260) - 1\n"
-        "注：1260个交易日约等于5年\n"
-        "经济含义：衡量过去5年的累计收益，反映更长期的反转效应\n"
-        "符号处理/解读：正值表示过去5年上涨，负值表示过去5年下跌\n"
+        "1. Ret_2Y = Close / Close.shift(400) - 1\n"
+        "注：400个交易日约等于1.6年（数据源限制580天）\n"
+        "经济含义：衡量过去约1.6年的累计收益，反映中期反转效应\n"
+        "符号处理/解读：正值表示过去上涨，负值表示过去下跌\n"
         "缺失处理：数据不足或缺失时返回空 float Series\n"
-        "使用场景/局限：更长期的反转因子，适合判断大周期顶底\n"
+        "使用场景/局限：中期反转因子，适合判断中等周期顶底\n"
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + 1260, 2000) if count else 2000
+        fetch_count = max(count + 400, 1000) if count else 1000
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=fetch_count, adjust="qfq"
         )
         if df.empty:
             return pd.Series(dtype=float)
-        result = safe_divide(df["close"], df["close"].shift(1260)) - 1
+        result = safe_divide(df["close"], df["close"].shift(400)) - 1
         return _trim_result(result, count)
 
     def compute_batch(
@@ -1594,18 +1597,18 @@ class Reversal5YFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
-
-        ctx = get_or_create_ctx(
-            _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
-        )
-        if ctx.daily.empty:
+        results = []
+        for sym in symbols:
+            s = self.compute(sym, end_date=end_date, **kwargs)
+            if not s.empty:
+                s.name = sym
+                results.append(s)
+        if not results:
             return pd.DataFrame()
-        from analysis_v2.factor_batch._group_rolling import group_shift_n
-
-        shifted = group_shift_n(ctx.close, ctx.gl, 1260)
-        result = safe_divide(ctx.close, shifted) - 1
-        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+        result = pd.concat(results, axis=1)
+        if start_date:
+            result = result.loc[result.index >= pd.Timestamp(start_date)]
+        return result
 
 
 __all__ = [

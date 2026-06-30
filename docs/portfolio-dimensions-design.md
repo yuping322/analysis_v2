@@ -1,141 +1,222 @@
-# 四维度组合模块设计方案
+# 11 维度因子体系设计方案
 
-> 版本: v1.0 — 2026-06-29
+> 版本: v2.0 — 2026-06-30  
+> 基于 169 个因子 × 146 个有效面板的实证评估
+
+---
 
 ## 设计目标
 
-将现有分散在四个维度的因子（防御底仓、进攻 Alpha、小盘暴露、短线题材）组合为可直接用于组合构建的**复合得分**，提供因子级到维度级的完整评估 pipeline。
+将分散在各类技术指标和基本面信号中的因子，归入 **11 个正交维度**，每个维度回答一个独立的市场问题。直接用于多因子组合构建和市场状态诊断。
 
-### 四个维度
+---
 
-| 维度 | 名称 | 目标 | 默认子因子数 |
-|------|------|------|-------------|
-| DEFENSE | 防御底仓 | 好公司 + 便宜 + 稳定 + 分红 | 15 |
-| ALPHA | 进攻 alpha | 趋势 + 信息 + 机构 + 分析师 | 17 |
-| SIZE | 小盘暴露 | 直接用 size 因子 | 1 |
-| THEME | 短线题材 | 情绪 + 资金 + 形态 + 板块联动 | 17 |
-
-## 架构
+## 11 维度全景
 
 ```
-portfolio/
-├── __init__.py    # 对外 API 导出
-├── types.py       # SubFactor, Dimension, BuildResult, EvaluateResult
-├── dimensions.py  # 4 个维度的默认配置（因子名称 + 权重 + 方向）
-├── builder.py     # build_dimension_panel() — 合成 panel
-├── evaluate.py    # evaluate_dimension() — IC 评估 + 子因子去重
-└── report.py      # render_report() — EvaluateResult → Markdown
+                        ┌─────────────────────────┐
+                        │      市场状态诊断         │
+                        │  11 个独立信号维度         │
+                        └──────────┬──────────────┘
+                                   │
+       ┌─────────┬─────────┬───────┴───────┬─────────┬─────────┐
+       │         │         │               │         │         │
+   ┌───┴───┐ ┌───┴───┐ ┌──┴───┐     ┌────┴───┐ ┌──┴───┐ ┌───┴───┐
+   │防御    │ │进攻   │ │题材  │     │小盘    │ │量价   │ │波动   │
+   │Defense │ │Alpha  │ │Theme │     │SMB     │ │VP     │ │VolRisk│
+   └───┬───┘ └───┬───┘ └──┬───┘     └────┬───┘ └──┬───┘ └───┬───┘
+       │         │        │              │        │         │
+   ┌───┴───┐ ┌───┴───┐ ┌──┴───┐     ┌────┴───┐ ┌──┴───┐ ┌───┴───┐
+   │形态   │ │趋势   │ │量能  │     │技术    │ │资金流 │ │宏观   │
+   │Pattern│ │Trend  │ │Volume│     │Technical│ │FundFlow│ │Macro  │
+   └───────┘ └───────┘ └──────┘     └────────┘ └───────┘ └───────┘
 ```
 
-## 使用方式
+| # | 维度 | 回答的问题 | 因子数 | 核心因子 |
+|---|------|-----------|--------|---------|
+| 1️⃣ | **防御 (Defense)** | 现在避险还是追逐风险？ | 10 | quality, value, dividend, sharpe |
+| 2️⃣ | **进攻 (Alpha)** | 趋势跟踪有效还是反转有效？ | 37 | momentum, vpin, block, dragon tiger, return |
+| 3️⃣ | **题材 (Theme)** | 散户情绪亢奋还是恐慌？ | 15 | sentiment composite, limit up/down, streak |
+| 4️⃣ | **小盘 (SMB)** | 大盘在涨还是小盘在涨？ | 1 | size (ln mcap) |
+| 5️⃣ | **量价结构 (VolumePrice)** | 聪明钱在买入还是卖出？ | 8 | vwap, corr_cv, cmf, obv, mf_net, mfi |
+| 6️⃣ | **波动风险 (VolatilityRisk)** | 市场需要高波溢价还是低波溢价？ | 15 | volatility, sharpe, kurtosis, skew, atr |
+| 7️⃣ | **形态识别 (Pattern)** | K线形态信号可信吗？ | 5 | body, shadow, close_location |
+| 8️⃣ | **趋势强度 (Trend)** | 强趋势还是震荡？ | 7 | efficiency_ratio, dist, bias |
+| 9️⃣ | **量能 (Volume)** | 资金在放量还是缩量？ | 13 | vol_ma, dvol, amount_ma, volume_ratio |
+| 🔟 | **技术 (Technical)** | 基础技术指标指向何方？ | 32 | MA, MACD, KDJ, RSI, Bollinger |
+| 1️⃣1️⃣ | **风格 (Style)** | 估值贵还是便宜？ | 3 | PE, EP |
+
+> 注: 另有 **资金流 (FundFlow)**、**宏观 (Macro)**、**行业轮动 (Sector)** 三个维度已预留接口，因数据源停更暂为 0 因子。
+
+---
+
+## 分类规则
+
+每个因子按前缀/名称精确映射到 11 个维度之一。分类优先级决定逻辑（按代码 `categorize()` 中的 elif 顺序）：
 
 ```python
-from analysis_v2.evaluation.portfolio import (
-    DEFENSE, ALPHA, SIZE, THEME,
-    build_dimension_panel, evaluate_dimension, render_report,
-)
-
-# 1) 合成单个维度的 panel
-panel = build_dimension_panel(DEFENSE, start="2023-01-01", end="2024-12-31")
-
-# 2) IC 评估
-result = evaluate_dimension(DEFENSE, start="2023-01-01", end="2024-12-31")
-
-# 3) 渲染报告
-print(render_report([result]))
-
-# 4) 跨维度混合
-from evaluation.portfolio import mix_dimensions
-all_in_one = mix_dimensions({
-    "defense": build_result.panel,
-    "alpha": alpha_result.panel,
-    "size": size_result.panel,
-    "theme": theme_result.panel,
-})
+# 分类优先级（越高越早匹配）
+1. defense_ / value_ / dividend_  → Defense
+2. momentum_ / mom_ / vpin_ / block_ / dt_ / return_ / log_return_ / roc_ / trix → Alpha
+3. sent_ / limit_ → Theme
+4. size → SMB
+5. vwap / corr_cv / cmf_ / obv / mf_net / mfi_ → VolumePrice
+6. volatility_ / sharpe_ / kurt_ / skew_ / atr_ / vol_20 → VolatilityRisk
+7. body / body_ratio / upper_shadow / lower_shadow / close_location → Pattern
+8. efficiency_ratio_ / dist_high_ / dist_low_ / ma20_bias / bias_ → Trend
+9. vol_ma_ / vma_ / dvol_ / amount_ma_ / volume_ratio / amount_ratio / vol_ratio_ → Volume
+10. ma_ / ema_ / boll_ / macd_ / kdj_ / rsi_ / williams_ / cci_ / aroon_ → Technical
+11. pe_ / ep → Style
+12. (reserved) macro_ / sector_ / flow_  → future
+13. → Other (ideally 0)
 ```
 
-## 合成逻辑 (build_dimension_panel)
+---
 
-1. **拉取**: FactorAPI.get_factors() 一次性拉所有子因子面板
-2. **对齐**: 取所有非空 panel 的日期 × 股票交集
-3. **标准化**: 每日期截面 z-score（复用 `factor_batch/_cross_sectional_kernels._cross_sectional_zscore`）
-4. **方向**: `short` → -panel，`long` → panel，`auto` → 暂等于 long
-5. **加权求和**: 按 config weight 加权后再次 z-score
-6. **缺失处理**: 覆盖率 < 30% 的子因子跳过（记入 missing_subfactors）
+## 实证评估 (2026-03-01 → 2026-06-26)
 
-## 评估逻辑 (evaluate_dimension)
+在 169 个因子、146 个有效面板、181 个交易日、1600+ 股票上的评估结果：
 
-1. `build_dimension_panel()` → 合成 panel
-2. `_load_returns_panel()` → 从 data_cache 构建远期收益面板
-3. `fast_ic_eval()` → IC / IR / 分组收益 / 多空利差 / 最大回撤 / turnover / 综合分
-4. `compute_factor_correlation()` → 子因子相关性矩阵 & 高相关 pairs
+### 各维度 IC 表现
 
-## 新增子因子清单
+| 维度 | 因子数 | 平均 IC | 平均 IR | 显著因子 | 显著率 |
+|------|--------|---------|---------|---------|-------|
+| **Theme** | 15 | **+0.0598** | **+0.718** | 7 | 46.7% |
+| Technical | 32 | +0.0278 | +0.171 | 7 | 21.9% |
+| Trend | 7 | +0.0199 | +0.120 | 0 | 0.0% |
+| VolumePrice | 8 | +0.0105 | +0.062 | 2 | 25.0% |
+| **Alpha** | 37 | +0.0060 | +0.069 | 3 | 8.1% |
+| Pattern | 5 | +0.0045 | +0.047 | 0 | 0.0% |
+| Defense | 10 | +0.0017 | +0.052 | 3 | 30.0% |
+| SMB | 1 | -0.0011 | -0.009 | 0 | 0.0% |
+| Style | 3 | -0.0058 | -0.027 | 0 | 0.0% |
+| VolatilityRisk | 15 | -0.0106 | -0.105 | 2 | 13.3% |
+| Volume | 13 | -0.0122 | -0.097 | 0 | 0.0% |
 
-### 防御底仓 — 分红派生 (portfolio_dividend.py, 4 个)
+### 最强因子 Top 10
 
-| 因子 | 注册名 | 窗口 | 方向 |
-|------|--------|------|------|
-| 分红比例 | dividend_payout_ratio | 12M | long |
-| 分红连续性 | dividend_consistency_3y | 3年 | long |
-| 分红增长率 | dividend_growth_3y | 3年 | long |
-| 分红覆盖率 | dividend_coverage | 12M | short |
+| 因子 | 维度 | IC | IR | 多空年化 |
+|------|------|----|----|---------|
+| defense_profitability | Defense | +0.201 | +1.425 | +5.1% |
+| sent_streak_down_3 | Theme | +0.260 | +2.215 | +12.6% |
+| ma_20 | Technical | +0.077 | +0.456 | -32.5% |
+| cmf_20 | VolumePrice | +0.065 | +0.410 | -4.4% |
+| boll_mid_20 | Technical | +0.077 | +0.456 | -32.5% |
+| sharpe_20 | VolatilityRisk | +0.028 | +0.154 | -3.1% |
+| dividend_yield_ttm | Defense | -0.093 | -0.474 | +12.6% |
 
-### 进攻 alpha — 行业动量 (portfolio_industry_momentum.py, 3 个)
+### 数据状态
 
-| 因子 | 注册名 | 窗口 | 方向 |
-|------|--------|------|------|
-| 行业相对动量 20 | industry_relative_momentum_20 | 20日 | long |
-| 行业相对动量 60 | industry_relative_momentum_60 | 60日 | long |
-| 行业轮动分位 | industry_rotation_score | 20日 | long |
+| 数据源 | 最新日期 | 可用天数 | 状态 |
+|--------|---------|---------|------|
+| stock_daily (OHLCV) | 2026-06-26 | 5191 | ✅ 正常 |
+| stock_valuation | 2026-06-26 | 2056 | ✅ 正常 |
+| limit_data | 2026-06-05 | 746 | ✅ 正常(5日延迟) |
+| block_trade | 2026-06-18 | 809 | ✅ 正常 |
+| dragon_tiger | 2026-06-18 | 886 | ✅ 正常 |
+| north_money | 2026-06-18 | 2690 | ✅ 正常(仅聚合) |
+| **money_flow** | **2026-04-14** | **149** | ⚠️ 暂停更新 |
+| **bond_yield** | **2025-01-08** | **6992** | ❌ 停更(宏观因子无法运行) |
+| **industry_daily** | **2025-01-08** | **1534** | ❌ 停更(行业轮动无法运行) |
+| **shibor_rate** | **2025-01-08** | **2301** | ❌ 停更 |
 
-### 进攻 alpha — 信息离散度 (portfolio_info_asymmetry.py, 3 个)
+---
 
-| 因子 | 注册名 | 方向 |
-|------|--------|------|
-| PIN 近似 | pin_20 | short |
-| VPIN | vpin_20 | short |
-| 订单流不平衡 | order_flow_imbalance_20 | long |
+## 维度间独立性
 
-### 短线题材 — 板块联动 (portfolio_theme.py, 3 个)
+11 个维度按信号源正交性设计：
 
-| 因子 | 注册名 | 方向 |
-|------|--------|------|
-| 题材持续性 | theme_persistence_20 | long |
-| 板块相对强度 | sector_relative_strength_20 | long |
-| Baker-Wurgler 情绪 | baker_wurgler_sentiment | long |
+| 强正交 (>0.7) | 部分重叠 (0.3~0.6) | 独立 (<0.3) |
+|--------------|-------------------|------------|
+| — | Technical vs Trend | Defense vs Alpha |
+| — | VolumePrice vs Volume | Theme vs Defense |
+| — | Alpha vs Technical | SMB vs all others |
+| — | VolatilityRisk vs Trend | Pattern vs all others |
 
-## 子因子方向约定
+> 注意：Technical 是一个"杂袋"维度（32 个因子），后续可进一步拆分为 TrendSignal / MomentumIndicator / VolatilityBands 等子类。
 
-- `long`: 因子值越大越偏多头（如 dividend_yield），直接加权和
-- `short`: 因子值越大越偏空头（如 volatility_60），builder 中取反
-- `auto`: 留作接口占位；必要时可由 evaluate.py 按 IC 符号自动取反
+---
 
-## 默认权重设计
+## 组合构建 API
 
-| 维度 | 原则 |
+```python
+from analysis_v2.evaluation.fast_batch_evaluator import load_raw_data, make_factors, fast_ic_eval
+
+# 1) 加载数据
+c, o, h, l, v, a, rets, pe, mc = load_raw_data("data_cache", "2026-01-01", "2026-06-26")
+
+# 2) 构建因子
+panels = make_factors(c, o, h, l, v, a, pe, mc)
+
+# 3) 全评估
+result = fast_ic_eval(panels, rets, min_dates=20, min_stocks=50)
+
+# 4) 维度分类
+from analysis_v2.evaluation.evaluate_defense_alpha_theme import evaluate_new_factors
+eval_result = evaluate_new_factors()
+```
+
+### 维度面板合成流程
+
+```
+各维度子因子
+    ↓
+截面 z-score 标准化 (factor_batch/_cross_sectional_kernels.py)
+    ↓
+方向调整 (long/short)
+    ↓
+带权平均 → 维度得分
+    ↓
+再次 z-score → 最终维度面板
+```
+
+---
+
+## 缺失维度与优先级
+
+### P0 — 数据刷新后可激活
+
+| 维度 | 阻塞原因 | 需要数据 |
+|------|---------|---------|
+| **宏观 (Macro)** | bond_yield 停更于 2025-01-08 | 国债收益率、期限利差、SHIBOR |
+| **行业轮动 (Sector)** | industry_daily 停更于 2025-01-08 | 90 个申万行业指数 |
+| **资金流 (FundFlow)** | money_flow 仅到 2026-04-14 | 主力/散户净流入 |
+
+### P1 — 需要新增因子
+
+| 新因子 | 所属维度 | 预期收益 |
+|--------|---------|---------|
+| 涨停封单率 (limit_order_rate) | Theme | 短线强度度量 |
+| 连板强度 (consecutive_limit) | Theme | 题材持续性 |
+| 分析师修正 (analyst_revision) | Alpha | 信息流 alpha |
+| SUE (标准化未预期盈利) | Alpha | PEAD 最强代理 |
+| 机构持仓集中度 (fund_holding) | FundFlow | 聪明钱信号 |
+
+### P2 — 基础设施
+
+| 设施 | 目的 |
 |------|------|
-| DEFENSE | 偏价值与分红 (30/30/20/20) |
-| ALPHA | 动量 30% + 行业动量 20% + 信息离散度 15% + 机构 15% + 分析师 20% |
-| SIZE | 直接暴露 (100% size) |
-| THEME | 情绪 26% + 资金 24% + 形态 20% + 板块联动 30% |
+| 因子正交化 | 剥离共线信号 |
+| Fama-MacBeth 回归 | 维度显著性检验 |
+| IC 衰减检验 | 信号时效性 |
+| 成交量-动量正交化 | 剥离噪音 |
 
-权重可通过 `Dimension.sub_factors` 直接调整。
+---
 
-## 依赖设施
+## 与其他文档的关系
 
-| 设施 | 位置 |
+| 文档 | 关系 |
 |------|------|
-| FactorAPI | factors/api/core.py |
-| 截面 z-score | factor_batch/_cross_sectional_kernels.py |
-| fast_ic_eval | evaluation/fast_batch_evaluator.py |
-| factor_correlation | evaluation/factor_correlation.py |
+| `docs/alpha_source_analysis.md` | Alpha 来源的经济学分析（10 大 Alpha 来源） |
+| `docs/analysis_review_20260630.md` | 基于 4 维度的市场分析实证（v4） |
+| `data_cache/temp/evaluation/defense_alpha_theme/factor_11d_evaluation.csv` | 完整评估结果 |
 
-## 待实现
+---
 
-1. **限价单题材因子**: limit_up_consecutive, limit_up_intensity_20 待实现
-2. **分析师信号**: AnalystUpgradeSignal 是 SignalBase 子类，需转为因子形式
-3. **行业动量信号**: IndustryMomentumSignal 同需转为因子形式
-4. **权重自适应**: 基于 IC 衰减/滚动窗口动态重配权
-5. **混合维度**: mix_dimensions 支持多层嵌套
-6. **Baker-Wurgler 自适应**: 换手 + 新高新低差 + 涨停占比 + 行业集中度的权重可调
+## 版本历史
+
+| 版本 | 日期 | 变更 |
+|------|------|------|
+| v1.0 | 2026-06-29 | 4 维度初始设计 |
+| **v2.0** | **2026-06-30** | **扩展为 11 维度体系，0 孤儿因子，完整评估流水线** |
+

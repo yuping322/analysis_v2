@@ -194,7 +194,7 @@ class IndustryNewsMomentum(FactorBase):
         ctx = _get_ctx(self, _ctx, symbols, end_date, start_date)
 
         dates = pd.bdate_rng(start_date, end_date)[-20:]
-        ind_map = _get_symbol_industry_map(None, symbols)
+        ind_map = _get_symbol_industry_map(ctx, symbols)
         sym_to_val: dict[str, float] = {}
 
         for sym in symbols:
@@ -236,7 +236,7 @@ class IndustryCompositeScore(FactorBase):
         df = _get_industry_df(end_date, level="sw_l1")
         if df.empty:
             return pd.DataFrame()
-        ind_map = _get_symbol_industry_map(None, symbols)
+        ind_map = _get_symbol_industry_map(ctx, symbols)
         sym_to_val: dict[str, float] = {}
         for sym in symbols:
             ind = ind_map.get(sym)
@@ -248,6 +248,7 @@ class IndustryCompositeScore(FactorBase):
                         r.get("sentiment_zscore_mean", 0) * 0.4
                         + r.get("coverage_ratio", 0) * 0.25
                         + r.get("positive_ratio", 0) * 0.25
+                        + r.get("sentiment_mean", 0) * 0.10
                     )
         return _sym_to_vec(sym_to_val, ctx, symbols, end_date, start_date, self.name, data_source=self.data_source, min_history=self.min_history, **kwargs)
 
@@ -279,41 +280,6 @@ class ConceptHeat(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         return pd.Series(dtype=float)
 
-def compute_batch(
-        self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs
-    ) -> pd.DataFrame:
-        if end_date is None:
-            return pd.DataFrame()
-        ctx = _get_ctx(self, _ctx, symbols, end_date, start_date)
-        df = _get_concept_df(end_date)
-        if df.empty:
-            return pd.DataFrame()
-        concepts = load_concepts()
-        stk_map = _build_concept_stock_map(df, concepts)
-        sym_to_val: dict[str, float] = {}
-        for sym in symbols:
-            v = np.nan
-            for concept, stocks in stk_map.items():
-                if sym in stocks:
-                    row = df[df["concept"] == concept]
-                    if not row.empty:
-                        v = row["mention_count"].iloc[0] if pd.isna(v) else v + row["mention_count"].iloc[0]
-            if not pd.isna(v):
-                sym_to_val[sym] = v
-        return _sym_to_vec(sym_to_val, ctx, symbols, end_date, start_date, self.name, data_source=self.data_source, min_history=self.min_history, **kwargs)
-
-
-@FactorRegistry.register("concept_sentiment", aliases=["CONCEPT_SENT"])
-class ConceptSentiment(FactorBase):
-    name = "concept_sentiment"
-    category = "news"
-    description = "概念情感均值"
-    detail = "涉及该概念的新闻情感平均分"
-    error_policy = "tolerant"
-
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        return pd.Series(dtype=float)
-
     def compute_batch(
         self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs
     ) -> pd.DataFrame:
@@ -332,8 +298,7 @@ class ConceptSentiment(FactorBase):
                 if sym in stocks:
                     row = df[df["concept"] == concept]
                     if not row.empty:
-                        sent = row["sentiment_mean"].iloc[0]
-                        v = sent if pd.isna(v) else (v + sent) / 2
+                        v = row["mention_count"].iloc[0] if pd.isna(v) else v + row["mention_count"].iloc[0]
             if not pd.isna(v):
                 sym_to_val[sym] = v
         return _sym_to_vec(sym_to_val, ctx, symbols, end_date, start_date, self.name, data_source=self.data_source, min_history=self.min_history, **kwargs)

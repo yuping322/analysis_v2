@@ -197,11 +197,13 @@ class DividendConsistency3yFactor(FactorBase):
         if cash.empty:
             return pd.Series(0.0, index=daily_df.index)
 
+        div_years = set(cash.index.year)
+
         end_ts = pd.Timestamp(end_date) if end_date else daily_df.index[-1]
         result = pd.Series(index=daily_df.index, dtype=float)
         for d in daily_df.index:
             window_years = [d.year, d.year - 1, d.year - 2]
-            hits = sum(1 for y in window_years if (cash.index.year == y).any())
+            hits = sum(1 for y in window_years if y in div_years)
             result.loc[d] = hits / 3.0
             if d > end_ts:
                 break
@@ -287,7 +289,7 @@ class DividendGrowth3yFactor(FactorBase):
 
         aligned_now = trailing.reindex(daily_df.index, method="ffill")
         # 3 年前同期窗口：把 trailing 向前平移 3 年的交易日数
-        shift_n = int(365 * 5 / 7)  # ≈ 3 年的交易日数
+        shift_n = int(252 * 3)  # ≈ 3 年的交易日数
         aligned_3y = trailing.shift(shift_n).reindex(daily_df.index, method="ffill")
 
         result = safe_divide(aligned_now, aligned_3y) - 1.0
