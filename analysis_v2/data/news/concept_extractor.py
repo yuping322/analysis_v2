@@ -210,7 +210,7 @@ def _fetch_daily_news(date: str) -> pd.DataFrame:
         df = pipe._fetch_sources(limit_per_source=20)
         if df is not None and not df.empty:
             target = pd.Timestamp(date).normalize()
-            df["_d"] = pd.to_datetime(df["pub_date"], errors="coerce").dt.normalize()
+            df["_d"] = pd.to_datetime(df["pub_date"], errors="coerce").dt.tz_localize(None).dt.normalize()
             df.loc[df["_d"].isna(), "_d"] = target
             df = df[df["_d"] == target]
             if not df.empty and "sentiment_score" not in df.columns:

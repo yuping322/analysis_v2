@@ -29,19 +29,33 @@ def load_raw_data(cache_dir, start, end):
             f = os.path.join(d, fname)
             if os.path.exists(f):
                 date_str = d.split("date=")[1]
-                df = pd.read_parquet(
-                    f,
-                    columns=[
-                        "symbol",
-                        "open",
-                        "high",
-                        "low",
-                        "close",
-                        "volume",
-                        "amount",
-                        "adjust",
-                    ],
-                )
+                try:
+                    df = pd.read_parquet(
+                        f,
+                        columns=[
+                            "symbol",
+                            "open",
+                            "high",
+                            "low",
+                            "close",
+                            "volume",
+                            "amount",
+                            "adjust",
+                        ],
+                    )
+                except Exception:
+                    df = pd.read_parquet(
+                        f,
+                        columns=[
+                            "symbol",
+                            "open",
+                            "high",
+                            "low",
+                            "close",
+                            "volume",
+                            "amount",
+                        ],
+                    )
                 df["date"] = date_str
                 dfs.append(df)
                 break

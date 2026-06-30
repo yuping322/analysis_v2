@@ -272,6 +272,7 @@ def compute_batch(
     ) -> pd.DataFrame:
         if end_date is None:
             return pd.DataFrame()
+        ctx = _get_ctx(self, _ctx, symbols, end_date, start_date)
         df = _get_concept_df(end_date)
         if df.empty:
             return pd.DataFrame()
@@ -306,6 +307,7 @@ class ConceptSentiment(FactorBase):
     ) -> pd.DataFrame:
         if end_date is None:
             return pd.DataFrame()
+        ctx = _get_ctx(self, _ctx, symbols, end_date, start_date)
         df = _get_concept_df(end_date)
         if df.empty:
             return pd.DataFrame()
@@ -341,6 +343,7 @@ class ConceptSentiment(FactorBase):
     ) -> pd.DataFrame:
         if end_date is None:
             return pd.DataFrame()
+        ctx = _get_ctx(self, _ctx, symbols, end_date, start_date)
         df = _get_concept_df(end_date)
         if df.empty or "sentiment_mean" not in df.columns:
             return pd.DataFrame()
