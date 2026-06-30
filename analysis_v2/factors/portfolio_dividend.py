@@ -29,7 +29,8 @@ from .base import FactorBase, FactorRegistry
 
 logger = logging.getLogger(__name__)
 
-__all__ = [
+__all__ = [  # noqa: E501
+    "build_dividend_ttm_panel",
     "DividendConsistency3yFactor",
     "DividendCoverageFactor",
     "DividendGrowth3yFactor",
@@ -413,3 +414,70 @@ class DividendCoverageFactor(FactorBase):
         if start_date:
             df = df.loc[df.index >= pd.Timestamp(start_date)]
         return df
+
+# ── Panel-level TTM construction (for evaluation) ──────────────
+
+
+def build_dividend_ttm_panel(
+    cache_dir: str = "data_cache",
+    close: pd.DataFrame | None = None,
+    start_date: str = "2020-01-01",
+    end_date: str | None = None,
+) -> pd.DataFrame:
+    """从 meta/dividend/ 重建完整的分红 TTM 收益率面板。
+
+    不依赖 stock_valuation.dv_ttm（仅34天的瓶颈字段）。
+    分红 TTM = trailing 12-month 每股现金分红 / 收盘价
+    """
+    from pathlib import Path
+    import glob
+
+    base = Path(cache_dir) / "market_data" / "meta" / "dividend"
+    if not base.exists():
+        logger.warning("[DividendTTM] meta/dividend not found at %s", base)
+        return pd.DataFrame()
+
+    # ── 1. 加载所有分红事件 ──
+    files = sorted(glob.glob(str(base / "ex_date=*" / "data.parquet")))
+    if not files:
+        logger.warning("[DividendTTM] No dividend event files found")
+        return pd.DataFrame()
+
+    div_parts = [pd.read_parquet(f) for f in files]
+    all_div = pd.concat(div_parts, ignore_index=True)
+    all_div["ex_date"] = pd.to_datetime(all_div["ex_date"])
+    all_div = all_div.dropna(subset=["cash_dividend"])
+    all_div = all_div[all_div["cash_dividend"] > 0]
+    logger.info("[DividendTTM] Loaded %d events for %d symbols (%s ~ %s)",
+                len(all_div), all_div["symbol"].nunique(),
+                all_div["ex_date"].min().strftime("%Y-%m-%d"),
+                all_div["ex_date"].max().strftime("%Y-%m-%d"))
+
+    # ── 2. 构建逐 stock 的 TTM 序列并组装面板 ──
+    ttm_dict = {}
+    symbols = all_div["symbol"].unique()
+    for sym in symbols:
+        sdf = all_div[all_div["symbol"] == sym][["ex_date", "cash_dividend"]]
+        sdf = sdf.set_index("ex_date").sort_index()
+        sdf = sdf.resample("B").asfreq().fillna(0.0)
+        ttm = sdf["cash_dividend"].rolling(window=252, min_periods=60).sum()
+        ttm_dict[sym] = ttm
+
+    # ── 3. 合成为面板并除权 ──
+    panel = pd.DataFrame(ttm_dict)
+    panel.index = panel.index.tz_localize(None) if panel.index.tz is not None else panel.index
+    logger.info("[DividendTTM] Panel shape before division: %s", panel.shape)
+    logger.info("[DividendTTM] Non-NaN cells: %.1f%%", panel.notna().sum().sum() / panel.size * 100)
+
+    if close is not None:
+        close_idx = close.index if hasattr(close, "index") else panel.index
+        close_cols = close.columns if hasattr(close, "columns") else panel.columns
+        panel_adj = panel.reindex(index=close_idx, columns=close_cols)
+        aligned_close = close.reindex(index=panel_adj.index, columns=panel_adj.columns)
+        dv_ttm = panel_adj / aligned_close.replace(0, np.nan)
+        dv_ttm = dv_ttm.where(np.isfinite(dv_ttm), np.nan)
+        logger.info("[DividendTTM] Final panel shape: %s, %.1f%% non-NaN",
+                    dv_ttm.shape, dv_ttm.notna().sum().sum() / dv_ttm.size * 100)
+        return dv_ttm
+
+    return panel

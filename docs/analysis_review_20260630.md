@@ -414,3 +414,170 @@ python3 -c "from analysis_v2.evaluation.evaluate_defense_alpha_theme import eval
 - **Alpha + Technical**: r ~ 0.35 (动量与技术指标有一定重叠)
 - **Theme + Volume**: r ~ 0.22 (情绪与量能弱相关)
 - **VolatilityRisk + Trend**: r ~ 0.18 (波动率与趋势强度独立)
+
+---
+
+## 十、系统升级：11D → 15D 因子体系（回答"4 类够吗？")
+
+### 10.1 核心结论
+
+> **4 类别（防御 / 进攻 / 小盘 / 题材）卡不住当前 A 股市场分析。**  
+> 升级到 **15D**（新增 Liquidity / Macro / Sector / Flow，拆分 Dividend）后，**Sector 维度**提供了 4D / 11D 完全看不到的"窄领导 regime 信号"——正是 2026 年 4-6 月这段"科技牛 + 小票普跌"行情的诊断标签。
+
+### 10.2 升级内容
+
+| 项目 | 11D (v2.0) | **15D (v3.0)** |
+|------|-----------|-----------------|
+| 维度数 | 11 | **15** |
+| 因子数 | 169 | **202** |
+| 评估样本 | 181 天 × 1600 股票 | 同上 |
+| 多出的 4 个维度 | — | Liquidity, Macro, Sector, Flow |
+| Dividend 维度 | 并在 Defense | **独立维度**（v3 数据源阻塞，0 因子） |
+| Sector 维度评估口径 | 与其他一样（每只股票一个值）| **市场级 IC 分支**（每行 std≈0 时切换到对等权市场回报滚动 60d IC）|
+
+### 10.3 15D 实证评估结果
+
+按维度平均 IR 排序（2025-09-01 → 2026-06-26）：
+
+| 维度 | n | mean_IC | mean_IR | pos% | v3 角色 |
+|------|---:|--------:|--------:|-----:|---------|
+| **Theme** | 18 | +0.142 | **+2.50** 🔥 | 70.4% | 散户情绪主导（核心 alpha） |
+| Defense | 9 | +0.024 | +0.19 | 56.9% | profitability 单点撑着 |
+| Alpha | 43 | -0.000 | +0.06 | 50.7% | 龙虎榜 / 涨停 / 知情交易胜出 |
+| Flow | 9 | +0.003 | +0.03 🔥 | 50.6% | 主力净流入有微弱边际 |
+| Style | 3 | +0.005 | +0.03 | 49.7% | PE/PB 接近 0 |
+| Liquidity | 10 | +0.002 | +0.02 🔥 | 50.1% | amihud 是其中最稳的 |
+| Pattern | 5 | -0.001 | +0.01 | 50.3% | K线弱 |
+| SMB | 1 | -0.001 | -0.02 | 46.4% | size 单独 |
+| Technical | 36 | -0.002 | -0.02 | 49.5% | 杂袋 |
+| Trend | 11 | -0.009 | -0.05 | 47.6% | dist_low/bias 短期反转 |
+| Macro | 8 | -0.010 | -0.07 🔥 | 46.8% | shibor_beta 在压 |
+| VolatilityRisk | 16 | -0.021 | -0.16 | 44.9% | 低波跑赢 |
+| VolumePrice | 9 | -0.018 | -0.17 | 43.5% | 量价背离 |
+| Volume | 15 | -0.024 | -0.20 | 40.7% | 量能中性偏弱 |
+| **Sector** | 9 | -0.097 | **-1.06** 🔻 | 20.0% | **窄领导 regime 信号** |
+| Dividend | 0 | — | — | — | 数据源阻塞 🟡 |
+
+> 🔥 = v3 新增维度（v2.0 中为 0 因子），🔻 = 市场级 IC（不是通常含义的"负 IR = 失效"）
+
+### 10.4 Sector 维度为什么是 regime 信号
+
+Sector 维度的 9 个因子（sector_rotation_ma20、sector_mom_spread_20/60 等）每天给所有股票同一个值——它们是市场级信号。在 `fast_batch_evaluator.py` 里通过 `(per_row_std / per_row_mean).median() < 1e-6` 检测出它们是 market-level，切换到滚动 60d rank-IC vs 等权市场回报。
+
+直接解读：
+
+- `sector_rotation_ma20` IR = **-2.14**（最强信号），pos% = 2.4%
+- `sector_mom_spread_60` IR = -1.99，pos% = **0.0%**
+- `sector_mom_spread_20` IR = -1.31，pos% = 13.4%
+
+含义：**行业轮动强度（截面动量极差）越大，第二日等权市场回报越低**。  
+这正是 "科技牛 + 全 A 普跌" 的 15D 化语言——市场只涨一个或几个板块，其他板块齐跌 → 等权下跌、轮动强度高、信号强。
+
+4D 体系里既没有 sector，也没有 industry-level IC 的概念——这是它卡不住的根因。
+
+### 10.5 最近一周的 15D 视角（2026-06-17 ~ 2026-06-26）
+
+最近 5 个交易日的 11D 基础因子日均 IC（从 `last_5d_factor_ic.csv`）：
+
+**正 IC 因子（多空跑赢）**
+
+| 因子 | mean_IC | 维度 |
+|------|--------:|------|
+| defense_profitability | +0.2496 | Defense |
+| dist_low_20 | +0.2357 | Trend |
+| dist_low_60 | +0.2272 | Trend |
+| bias_60 | +0.2270 | Trend |
+| log_return_20 | +0.2264 | Alpha |
+| cci_20 | +0.2149 | Technical |
+| aroon_down_14 | +0.1951 | Technical |
+| amount_ma_5 | +0.1949 | Volume |
+
+**负 IC 因子（多空跑输）**
+
+| 因子 | mean_IC | 维度 |
+|------|--------:|------|
+| dividend_yield_ttm | -0.1115 | Defense (≈ Dividend in 15D) |
+| value_ps_inv | -0.1202 | Defense |
+| dist_high_20 | -0.1210 | Trend |
+| value_book_to_price | -0.1300 | Defense |
+| aroon_up_25 | -0.1314 | Technical |
+| dist_high_60 | -0.1379 | Trend |
+| aroon_osc_14 | -0.1723 | Technical |
+| aroon_osc_25 | -0.1764 | Technical |
+
+最近一周的 15D 版本模式：
+
+1. **靠近 60 日均线下方 + 远离 60 日新高** → 赢家
+2. **低市值 + 高动量反转** → 赢家
+3. **高 PB/PS + 高股息** → 输家
+
+这与 "小票普跌 / 蓝筹靠拢均线反弹" 的市场叙事一致——同时**完美命中 4D 想回答而答不出的问题**：是窄领导还是分散？→ 是窄领导（来自 Sector IR=-1.06 + dist_high/bias 信号）。
+
+### 10.6 如何获取 15D 评估
+
+```bash
+# 主评估入口（~30s，输出到 factor_15d_evaluation.csv）
+uv run python -m analysis_v2.evaluation.evaluate_defense_alpha_theme
+
+# 最近窗口视角（消费 factor_15d_evaluation.csv + last_5d_factor_ic.csv）
+uv run python scripts/debug/market_view_15d.py
+```
+
+### 10.7 仍未解决：Dividend 维度
+
+v3.0 中 Dividend 维度是 v2.0 已存在但只有 1 个 DividendYieldTrailing 因子、未激活的状态。v3 把它独立成维度，发现数据源全是 NaN：
+
+```
+stock_valuation.dv_ttm / dv_ratio：100% NaN
+financial_balance.dividend_payable：100% NaN
+financial_cashflow.dividend_interest_cash：100% NaN
+```
+
+如要激活，需要从 cninfo 或 tushare 拉分红派现数据。
+
+### 10.8 经验法则：加哪几个维度能卡住什么
+
+| 问题域 | 至少需要的维度 |
+|--------|---------------|
+| "现在避险还是追风险？" | Defense |
+| "趋势还是反转？" | Alpha + Trend |
+| "大盘股还是小盘股？" | SMB |
+| "散户情绪亢奋还是恐慌？" | Theme |
+| "市场是不是窄领导？" | Sector 🔺 |
+| "流动性收紧还是宽松？" | Liquidity 🔺 |
+| "利率是否在压估值？" | Macro 🔺 |
+| "主力在加还是减？" | Flow 🔺 |
+| "公司是否愿意回报股东？" | Dividend（待激活）|
+
+**结论**：4 类别覆盖了"主要风险源 + 风格选择"，但**不够看 regime**。  
+当问题超过 4 个独立维度（防御+进攻+风格+情绪）时，至少加入 Sector 和 Liquidity 这两个维度才能卡住；如果还关心利率链，加 Macro；关心机构意图，加 Flow；关心分红本身，加 Dividend（待数据源修复）。
+
+### 10.9 完整数据流图
+
+```
+stock_daily (5191 交易日)
+    │
+    ├─→ 15D 因子面板 (make_factors + add_*_factors × 11)
+    │     │
+    │     └─→ fast_ic_eval
+    │           │
+    │           ├─→ Stock-level branch  (1600 stocks × 因子值, IC vs 单股次日收益)
+    │           └─→ Market-level branch (per_row_std/mean<1e-6 检测, IC vs 等权市场回报)
+    │
+    └─→ market_view_15d.py
+          │
+          ├─→ factor_15d_evaluation.csv (202 × 15D)
+          └─→ last_5d_factor_ic.csv (127 11D × 5 days)
+                │
+                └─→ 多窗口视角合并 → 维度是否处在"in regime" / "out regime"
+```
+
+### 10.10 验证与回归
+
+- 15D 主评估：`factor_15d_evaluation.csv` (202 行) ✅
+- 最近窗口脚本：`market_view_15d.csv` (因子 × regime 标签) ✅
+- 设计文档升级：`docs/portfolio-dimensions-design.md` v2.0 → v3.0 ✅
+- 评估入口模块：`analysis_v2/evaluation/evaluate_defense_alpha_theme.py` (Liquidity / Macro / Sector / Flow 全部激活，Dividend 跳过) ✅
+- 修复的口径分支：`fast_batch_evaluator.py` 市场级 IC 分支 + `is_market_level` 检测 ✅
+- 数据源阻塞项：`dividend_payable` (financial_balance) 等 100% NaN ⚠️
+

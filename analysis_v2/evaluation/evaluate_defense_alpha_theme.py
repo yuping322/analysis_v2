@@ -25,6 +25,7 @@ from .fast_batch_evaluator import (
 )
 
 logger = logging.getLogger("factor_pool_ext")
+from ..factors.portfolio_dividend import build_dividend_ttm_panel
 
 
 def safe_div(a: pd.DataFrame, b: pd.DataFrame) -> pd.DataFrame:
@@ -1097,6 +1098,51 @@ def evaluate_new_factors(
     logger.info(f"  Valuation: PE={pe is not None}, PB={pb is not None}, "
                 f"dv_ttm={dv_ttm is not None}")
 
+    # ── Also load turnover_rate from stock_daily (stock_valuation has all NaN) ──
+    turnover_rate_stock_daily = None
+    daily_base = Path(cache_dir) / "market_data" / "daily" / "stock_daily"
+    if daily_base.exists():
+        tr_dirs = sorted(
+            [d for d in daily_base.glob("date=*")
+             if start_date <= d.name.split("=")[1] <= end_date]
+        )
+        tr_dfs = []
+        for d in tr_dirs:
+            date_str = d.name.split("=")[1]
+            for fname in ("data_0.parquet", "data.parquet"):
+                fpath = d / fname
+                if fpath.exists():
+                    try:
+                        df = pd.read_parquet(fpath, columns=["symbol", "turnover_rate"])
+                        df["date"] = date_str
+                        tr_dfs.append(df)
+                    except Exception:
+                        pass
+                    break
+        if tr_dfs:
+            tr_all = pd.concat(tr_dfs, ignore_index=True)
+            tr_all["symbol"] = tr_all["symbol"].str.lower()
+            tr_pivot = tr_all.pivot_table(
+                index="date", columns="symbol", values="turnover_rate", aggfunc="first"
+            ).sort_index().astype(float)
+            turnover_rate_stock_daily = tr_pivot.reindex(
+                index=rets.index, columns=rets.columns)
+            logger.info(f"  stock_daily turnover_rate loaded: {turnover_rate_stock_daily.shape}")
+            # Override the NaN-filled valuation version
+            turnover_ratio = turnover_rate_stock_daily
+            logger.info(f"  Using stock_daily turnover_rate for liquidity ({turnover_rate_stock_daily.notna().sum().sum() / turnover_rate_stock_daily.size * 100:.1f}% non-NaN)")
+
+    # ── Replace dv_ttm/dv_ratio with reconstructed panel from dividend events ──
+    logger.info("[DividendTTM] Reconstructing dv_ttm from meta/dividend event stream...")
+    new_dv_ttm = build_dividend_ttm_panel(cache_dir, close=c, start_date=start_date, end_date=end_date)
+    if new_dv_ttm is not None and not new_dv_ttm.empty:
+        dv_ratio_new = new_dv_ttm.reindex(index=rets.index, columns=rets.columns)
+        logger.info(f"[DividendTTM] dv_ttm dates: old={dv_ttm.shape[0] if dv_ttm is not None else 0}, new={dv_ratio_new.shape[0]}")
+        dv_ttm = dv_ratio_new
+        dv_ratio = dv_ratio_new
+    else:
+        logger.warning("[DividendTTM] Build failed, keeping original dv_ttm from stock_valuation")
+
     # ── Step 2: Build base factors ──
     logger.info("[2/4] Building base factor panels...")
     panels = make_factors(c, o, h, l, v, a_amt, pe, mc)
@@ -1236,7 +1282,7 @@ def evaluate_new_factors(
             return "Flow"
 
         # 15 Liquidity: turnover ratio (separated from Volume dimension)
-        if name == "turnover_ratio" or name.startswith(("turnover_", "amihud_", "illiq_")):
+        if name.startswith(("liquidity_", "turnover_", "amihud_", "illiq_")):
             return "Liquidity"
 
         return "Other"
