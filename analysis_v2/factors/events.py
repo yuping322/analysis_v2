@@ -31,6 +31,7 @@ __all__ = [
     "RepurchaseIntensityFactor",
     "RestrictedUnlockImpactFactor",
     "ShareholderCountChangeFactor",
+    "SUEFactor",
 ]
 
 
@@ -519,3 +520,89 @@ class AuditOpinionScoreFactor(FactorBase):
         result[nan_mask] = 0.0
 
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
+
+@FactorRegistry.register("sue", aliases=["SUE", "standardized_unexpected_earnings"])
+class SUEFactor(FactorBase):
+    name = "sue"
+    category = "financial"
+    description = "标准意外盈余 (Standardized Unexpected Earnings, 季节性随机游走)"
+    detail = (
+        "数据来源：通过 FactorRegistry 代理到 eps 因子（每股收益季度数据）\n"
+        "构造/计算方法：\n"
+        "1. 季节性随机游走模型：E[EPSₜ] = EPSₜ₋₄ + drift\n"
+        "2. drift = rolling mean of (EPSₜ - EPSₜ₋₄) over 8 quarters\n"
+        "3. sigma = rolling std of (EPSₜ - EPSₜ₋₄) over 8 quarters\n"
+        "4. SUE = (EPSₜ - E[EPSₜ]) / sigma\n"
+        "经济含义：SUE 衡量实际盈余相对于季节性随机游走预期的偏离程度\n"
+        "符号处理/解读：正值表示正向意外（超预期），负值表示负向意外（不及预期）\n"
+        "缺失处理：EPS 数据不足 12 个季度时返回空 float Series\n"
+        "使用场景/局限：经典盈余公告后漂移(PEAD)因子，A股市场 3-6 个月有效\n"
+    )
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        eps_factor = FactorRegistry.get("eps")
+        if eps_factor is None:
+            return pd.Series(dtype=float)
+        eps_series = eps_factor.compute(symbol, end_date=end_date, **kwargs)
+        if eps_series.empty or len(eps_series) < 16:
+            return pd.Series(dtype=float)
+
+        seasonal_diff = eps_series.diff(4)
+        drift = seasonal_diff.rolling(8, min_periods=4).mean()
+        sigma = seasonal_diff.rolling(8, min_periods=4).std(ddof=1)
+        expected = eps_series.shift(4) + drift
+
+        from ..core.utils import safe_divide
+
+        result = safe_divide(eps_series - expected, sigma)
+        return result.dropna()
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        eps_factor = FactorRegistry.get("eps")
+        if eps_factor is None:
+            return pd.DataFrame()
+        eps_df = eps_factor.compute_batch(
+            symbols, end_date=end_date, start_date=start_date, _ctx=_ctx, **kwargs
+        )
+        if eps_df.empty:
+            return pd.DataFrame()
+
+        eps_vals = eps_df.values
+        if eps_vals.shape[1] < 16:
+            return pd.DataFrame()
+
+        seasonal_diff = np.diff(
+            eps_vals, n=4, axis=1, prepend=np.nan * np.ones((eps_vals.shape[0], 4))
+        )
+        drift = (
+            pd.DataFrame(seasonal_diff).rolling(8, min_periods=4, axis=1).mean().values
+        )
+        sigma = (
+            pd.DataFrame(seasonal_diff)
+            .rolling(8, min_periods=4, axis=1)
+            .std(ddof=1)
+            .values
+        )
+        expected = np.roll(eps_vals, 4, axis=1) + drift
+        expected[:, :4] = np.nan
+
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(
+                np.abs(sigma) > 1e-12, (eps_vals - expected) / sigma, np.nan
+            )
+        result[:, :8] = np.nan
+
+        return pd.DataFrame(
+            result,
+            index=eps_df.index,
+            columns=eps_df.columns,
+        ).dropna(how="all")

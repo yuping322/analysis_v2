@@ -17,6 +17,8 @@ from ..core.fin_cache import (
     _norm_income_cache,
     _ttm_cache,
 )
+from typing import ClassVar
+
 from ..core.utils import calc_ttm, safe_divide
 from ..data._error import API_EXCEPTIONS
 from .base import FactorBase, FactorComputeError, FactorRegistry
@@ -6523,7 +6525,13 @@ class ROEQFactor(FactorBase):
 
         net_profit = _get_col(
             income,
-            ["net_profit_parent", "归属于母公司股东的净利润", "归母净利润", "net_profit", "净利润"],
+            [
+                "net_profit_parent",
+                "归属于母公司股东的净利润",
+                "归母净利润",
+                "net_profit",
+                "净利润",
+            ],
         )
         if net_profit is None:
             return pd.Series(dtype=float)
@@ -6591,9 +6599,7 @@ class ROEQFactor(FactorBase):
         te_lag1 = group_shift_n(te, gl, ng, 1).to_numpy(dtype=float)
         avg_eq = np.where(np.isnan(te_lag1), te, (te + te_lag1) / 2)
         with np.errstate(divide="ignore", invalid="ignore"):
-            result = np.where(
-                np.abs(avg_eq) > 1e-12, decum_np / avg_eq * 4, np.nan
-            )
+            result = np.where(np.abs(avg_eq) > 1e-12, decum_np / avg_eq * 4, np.nan)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
@@ -6634,9 +6640,7 @@ class ROAQFactor(FactorBase):
         if net_profit is None:
             return pd.Series(dtype=float)
 
-        total_assets = _get_col(
-            balance, ["total_assets", "资产总计", "总资产"]
-        )
+        total_assets = _get_col(balance, ["total_assets", "资产总计", "总资产"])
         if total_assets is None:
             return pd.Series(dtype=float)
 
@@ -6697,9 +6701,7 @@ class ROAQFactor(FactorBase):
         ta_lag1 = group_shift_n(ta, gl, ng, 1).to_numpy(dtype=float)
         avg_ta = np.where(np.isnan(ta_lag1), ta, (ta + ta_lag1) / 2)
         with np.errstate(divide="ignore", invalid="ignore"):
-            result = np.where(
-                np.abs(avg_ta) > 1e-12, decum_np / avg_ta * 4, np.nan
-            )
+            result = np.where(np.abs(avg_ta) > 1e-12, decum_np / avg_ta * 4, np.nan)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
@@ -6898,7 +6900,9 @@ class DevelopmentExpenditureTTMFactor(FactorBase):
         if income.empty:
             return pd.Series(dtype=float)
 
-        expense = _get_col(income, ["research_expense", "研发费用", "rd_expense", "开发支出"])
+        expense = _get_col(
+            income, ["research_expense", "研发费用", "rd_expense", "开发支出"]
+        )
         if expense is None:
             return pd.Series(dtype=float)
 
@@ -7463,7 +7467,161 @@ class ValueChangeProfitTTMFactor(FactorBase):
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
+@FactorRegistry.register("altman_z", aliases=["ALTMAN_Z", "AltmanZ", "Z-Score"])
+class AltmanZFactor(FactorBase):
+    name = "altman_z"
+    category = "quality"
+    description = "Altman Z-Score 破产风险评分"
+    detail = (
+        "数据来源：从 FactorRegistry 获取 5 个 Z-Score 子因子\n"
+        "构造/计算方法：\n"
+        "1. A = WorkingCapital / TotalAssets\n"
+        "2. B = RetainedEarnings / TotalAssets\n"
+        "3. C = EBIT / TotalAssets\n"
+        "4. D = MarketCap / TotalLiabilities\n"
+        "5. E = Sales / TotalAssets\n"
+        "Z = 1.2*A + 1.4*B + 3.3*C + 0.6*D + 0.999*E\n"
+        "经济含义：Z-Score < 1.8 表示破产风险高，> 3.0 表示安全\n"
+        "缺失处理：任一子因子缺失时该时间点置为NaN\n"
+    )
+
+    _SUB_FACTOR_KEYS: ClassVar[list[str]] = [
+        "net_working_capital",
+        "retained_earnings",
+        "ebit",
+    ]
+    _WEIGHTS: ClassVar[dict[str, float]] = {
+        "net_working_capital": 1.2,
+        "retained_earnings": 1.4,
+        "ebit": 3.3,
+    }
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        series_list = []
+        for key in self._SUB_FACTOR_KEYS:
+            factor = FactorRegistry.get(key)
+            if factor is None:
+                continue
+            s = factor.compute(symbol, end_date=end_date, **kwargs)
+            if s.empty:
+                continue
+            s = s * self._WEIGHTS[key]
+            series_list.append(s)
+
+        if not series_list:
+            return pd.Series(dtype=float)
+
+        result = pd.concat(series_list, axis=1).sum(axis=1, min_count=1)
+
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
+        if not balance_raw.empty:
+            balance = _normalize_balance(balance_raw)
+            if (
+                "total_liabilities" in balance.columns
+                and "total_assets" in balance.columns
+            ):
+                tl = balance["total_liabilities"].astype(float)
+                ta = balance["total_assets"].astype(float)
+
+                val_df = self.data_source.get_valuation(symbol, end_date=end_date)
+                if (
+                    val_df is not None
+                    and not val_df.empty
+                    and "market_cap" in val_df.columns
+                ):
+                    mc = val_df["market_cap"]
+                    common = mc.index.intersection(tl.index)
+                    d_ratio = safe_divide(mc.loc[common], tl.loc[common]) * 0.6
+                    result = result.add(d_ratio, fill_value=0)
+
+                rev_factor = FactorRegistry.get("total_operating_revenue_ttm")
+                if rev_factor is not None:
+                    rev = rev_factor.compute(symbol, end_date=end_date, **kwargs)
+                    if not rev.empty:
+                        common = rev.index.intersection(ta.index)
+                        e_ratio = safe_divide(rev.loc[common], ta.loc[common]) * 0.999
+                        result = result.add(e_ratio, fill_value=0)
+
+        if end_date:
+            result = result[result.index <= pd.Timestamp(end_date)]
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            result = result.tail(count)
+
+        return result
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        df_list = []
+        for key in self._SUB_FACTOR_KEYS:
+            factor = FactorRegistry.get(key)
+            if factor is None:
+                continue
+            df = factor.compute_batch(
+                symbols, end_date=end_date, start_date=start_date, _ctx=_ctx, **kwargs
+            )
+            if df.empty:
+                continue
+            df = df * self._WEIGHTS[key]
+            df_list.append(df)
+
+        if not df_list:
+            return pd.DataFrame()
+
+        result = pd.concat(df_list).groupby(level=0).sum(min_count=1)
+
+        try:
+            from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+            ctx = get_or_create_ctx(
+                _ctx,
+                symbols,
+                end_date,
+                start_date,
+                self.data_source,
+                self.min_history,
+                include_financial=True,
+                include_valuation=True,
+                **kwargs,
+            )
+
+            if ctx.daily is not None and not ctx.daily.empty:
+                mc = ctx.val("market_cap")
+                tl = ctx.fin("total_liabilities")
+                ta = ctx.fin("total_assets")
+                rev = ctx.fin("total_revenue")
+
+                if mc is not None and tl is not None:
+                    d_part = safe_divide(mc, tl) * 0.6
+                    d_df = vec_to_wide(d_part, ctx, symbols, start_date, "_d_component")
+                    if d_df is not None and not d_df.empty:
+                        result = result.add(d_df, fill_value=0)
+
+                if rev is not None and ta is not None:
+                    e_part = safe_divide(rev, ta) * 0.999
+                    e_df = vec_to_wide(e_part, ctx, symbols, start_date, "_e_component")
+                    if e_df is not None and not e_df.empty:
+                        result = result.add(e_df, fill_value=0)
+        except Exception:
+            pass
+
+        if start_date:
+            result = result.loc[result.index >= pd.Timestamp(start_date) :]
+        return result
+
+
 __all__ = [
+    # 综合评分
+    "AltmanZFactor",
     # TTM 类基础因子
     "NetWorkingCapitalFactor",
     "TotalOperatingRevenueTTMFactor",

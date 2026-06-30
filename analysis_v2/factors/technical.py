@@ -2017,3 +2017,57 @@ class MACDCFactor(FactorBase):
         dif, dea, hist = macd(df["close"])
         result = safe_divide(hist, df["close"])
         return _trim_result(result, count)
+
+
+@FactorRegistry.register("boll_pct_b", aliases=["BOLL_PCT_B", "percent_b", "pct_b"])
+class BollPctBFactor(FactorBase):
+    name = "boll_pct_b"
+    category = "technical"
+    description = "布林带 %B 指标 = (收盘价 - 下轨) / (上轨 - 下轨)"
+    detail = (
+        "数据来源：通过 boll 因子获取布林带上下轨。\n"
+        "构造/计算方法：\n"
+        "1. 获取布林带上轨（boll_upper）和下轨（boll_lower）\n"
+        "2. %B = (Close - Lower) / (Upper - Lower)\n"
+        "公式：%B = (Cₜ - Boll_Lowerₜ) / (Boll_Upperₜ - Boll_Lowerₜ)\n"
+        "经济含义：%B 表示收盘价在布林带中的位置，%B=0 在下轨，%B=0.5 在中轨，%B=1 在上轨\n"
+        "符号处理/解读：%B > 1 表示价格突破上轨，%B < 0 表示价格跌破下轨\n"
+        "缺失处理：依赖 boll 因子，boll 因子缺失时返回空 float Series\n"
+        "使用场景/局限：用于识别超买超卖区域和趋势强度\n"
+    )
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        try:
+            boll_factor = FactorRegistry.get("boll")
+        except ValueError:
+            return pd.Series(dtype=float)
+        if boll_factor is None:
+            return pd.Series(dtype=float)
+        result_df = boll_factor.compute(symbol, end_date=end_date, **kwargs)
+        if (
+            result_df.empty
+            or "boll_upper" not in result_df.columns
+            or "boll_lower" not in result_df.columns
+        ):
+            return pd.Series(dtype=float)
+        upper = result_df["boll_upper"]
+        lower = result_df["boll_lower"]
+        close = self._get_close(symbol, end_date, result_df.index)
+        if close is None:
+            return pd.Series(dtype=float)
+        common_idx = close.index.intersection(upper.index)
+        if len(common_idx) == 0:
+            return pd.Series(dtype=float)
+        return safe_divide(
+            close.loc[common_idx] - lower.loc[common_idx],
+            upper.loc[common_idx] - lower.loc[common_idx],
+        )
+
+    def _get_close(self, symbol: str, end_date: str | None, index) -> pd.Series | None:
+        count = len(index) + 50
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=count, adjust="qfq"
+        )
+        if df.empty:
+            return None
+        return df["close"].reindex(index)

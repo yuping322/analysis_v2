@@ -1537,7 +1537,54 @@ class RelativeStrengthFactor(FactorBase):
         )
 
 
+@FactorRegistry.register("bab", aliases=["BAB", "betting_against_beta"])
+class BABFactor(FactorBase):
+    name = "bab"
+    category = "risk"
+    description = "Betting Against Beta = -beta (negated)"
+    detail = (
+        "数据来源：通过 FactorRegistry 代理到 beta 因子\n"
+        "构造/计算方法：\n"
+        "1. 获取 Beta 因子值\n"
+        "2. BAB = -Beta\n"
+        "公式：BABₜ = -Betaₜ\n"
+        "经济含义：BAB 做多低 Beta 股票、做空高 Beta 股票，利用 Beta 异象获取超额收益\n"
+        "符号处理/解读：正值表示低 Beta（防御性），负值表示高 Beta（进攻性）\n"
+        "缺失处理：Beta 因子缺失时返回空 float Series\n"
+        "使用场景/局限：用于构建 BAB 投资组合，需配合横截面排名使用\n"
+    )
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        beta_factor = FactorRegistry.get("beta")
+        if beta_factor is None:
+            return pd.Series(dtype=float)
+        beta_series = beta_factor.compute(symbol, end_date=end_date, **kwargs)
+        if beta_series.empty:
+            return pd.Series(dtype=float)
+        return -beta_series
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        beta_factor = FactorRegistry.get("beta")
+        if beta_factor is None:
+            return pd.DataFrame()
+        df = beta_factor.compute_batch(
+            symbols, end_date=end_date, start_date=start_date, _ctx=_ctx, **kwargs
+        )
+        if df.empty:
+            return pd.DataFrame()
+        return -df
+
+
 __all__ = [
+    "BABFactor",
     "BetaFactor",
     "BookToPriceFactor",
     "EarningsYieldFactor",

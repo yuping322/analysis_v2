@@ -109,8 +109,9 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
     "guosheng": ".guosheng",
     "size_derived": ".size_derived",
     "cross_sectional": ".cross_sectional",
+    "pca_factors": ".pca_factors",
     # Block 4 - 外部因子导入（三种类型：expression/panel/stored）
-"external": ".external",
+    "external": ".external",
     # Block 5 - 组合因子（防御底仓/进攻alpha/短线题材）
     "portfolio_dividend": ".portfolio_dividend",
     "portfolio_industry_momentum": ".portfolio_industry_momentum",

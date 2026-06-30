@@ -1504,6 +1504,110 @@ class TRIX10Factor(FactorBase):
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
+@FactorRegistry.register(
+    "reversal_3y", aliases=["REVERSAL_3Y", "long_term_reversal_3y"]
+)
+class Reversal3YFactor(FactorBase):
+    name = "reversal_3y"
+    category = "momentum"
+    description = "3年长期反转因子"
+    detail = (
+        "数据来源：从 self.data_source.get_stock_daily 获取前复权日K线（close）\n"
+        "构造/计算方法：\n"
+        "1. Ret_3Y = Close / Close.shift(756) - 1\n"
+        "注：756个交易日约等于3年\n"
+        "经济含义：衡量过去3年的累计收益，反映长期趋势反转效应（De Bondt & Thaler, 1985）\n"
+        "符号处理/解读：正值表示过去3年上涨，负值表示过去3年下跌\n"
+        "缺失处理：数据不足或缺失时返回空 float Series\n"
+        "使用场景/局限：长期反转因子，过去3年涨幅大的股票未来可能表现不佳\n"
+    )
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        count = kwargs.get("count")
+        fetch_count = max(count + 756, 1500) if count else 1500
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
+        if df.empty:
+            return pd.Series(dtype=float)
+        result = safe_divide(df["close"], df["close"].shift(756)) - 1
+        return _trim_result(result, count)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
+        )
+        if ctx.daily.empty:
+            return pd.DataFrame()
+        from analysis_v2.factor_batch._group_rolling import group_shift_n
+
+        shifted = group_shift_n(ctx.close, ctx.gl, 756)
+        result = safe_divide(ctx.close, shifted) - 1
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
+
+@FactorRegistry.register(
+    "reversal_5y", aliases=["REVERSAL_5Y", "long_term_reversal_5y"]
+)
+class Reversal5YFactor(FactorBase):
+    name = "reversal_5y"
+    category = "momentum"
+    description = "5年长期反转因子"
+    detail = (
+        "数据来源：从 self.data_source.get_stock_daily 获取前复权日K线（close）\n"
+        "构造/计算方法：\n"
+        "1. Ret_5Y = Close / Close.shift(1260) - 1\n"
+        "注：1260个交易日约等于5年\n"
+        "经济含义：衡量过去5年的累计收益，反映更长期的反转效应\n"
+        "符号处理/解读：正值表示过去5年上涨，负值表示过去5年下跌\n"
+        "缺失处理：数据不足或缺失时返回空 float Series\n"
+        "使用场景/局限：更长期的反转因子，适合判断大周期顶底\n"
+    )
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        count = kwargs.get("count")
+        fetch_count = max(count + 1260, 2000) if count else 2000
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
+        if df.empty:
+            return pd.Series(dtype=float)
+        result = safe_divide(df["close"], df["close"].shift(1260)) - 1
+        return _trim_result(result, count)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
+        )
+        if ctx.daily.empty:
+            return pd.DataFrame()
+        from analysis_v2.factor_batch._group_rolling import group_shift_n
+
+        shifted = group_shift_n(ctx.close, ctx.gl, 1260)
+        result = safe_divide(ctx.close, shifted) - 1
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
+
 __all__ = [
     "AroonDown25Factor",
     "AroonUp25Factor",
@@ -1512,6 +1616,8 @@ __all__ = [
     "BullPowerFactor",
     "MASSFactor",
     "Rank1mFactor",
+    "Reversal3YFactor",
+    "Reversal5YFactor",
     "TRIX5Factor",
     "TRIX10Factor",
 ]

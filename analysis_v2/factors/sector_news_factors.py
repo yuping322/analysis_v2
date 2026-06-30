@@ -34,9 +34,8 @@ def _get_industry_df(date: str, level: str = "sw_l1") -> pd.DataFrame:
     key = f"{date}_{level}"
     if key in _INDUSTRY_CACHE:
         return _INDUSTRY_CACHE[key]
-    today = _dt.now().strftime("%Y-%m-%d")
-    fallback_keys = [date, today]
-    for d in fallback_keys:
+    candidates = [date, _dt.now().strftime("%Y-%m-%d")]
+    for d in candidates:
         k = f"{d}_{level}"
         if k in _INDUSTRY_CACHE:
             return _INDUSTRY_CACHE[k]
@@ -44,6 +43,19 @@ def _get_industry_df(date: str, level: str = "sw_l1") -> pd.DataFrame:
         if df is not None and not df.empty:
             _INDUSTRY_CACHE[k] = df
             return df
+    # Final fallback: scan parquet directory for latest date
+    from pathlib import Path
+    base = Path("data_cache/market_data/daily/news_sentiment_daily")
+    if base.exists():
+        dates = sorted([p.name.replace("date=", "") for p in base.iterdir() if p.is_dir()])
+        for d in reversed(dates):
+            k = f"{d}_{level}"
+            if k in _INDUSTRY_CACHE:
+                return _INDUSTRY_CACHE[k]
+            df = aggregate_industry_sentiment(d, level=level)
+            if df is not None and not df.empty:
+                _INDUSTRY_CACHE[k] = df
+                return df
     return pd.DataFrame()
 
 
@@ -399,6 +411,37 @@ def _build_concept_stock_map(
     return result
 
 
+@FactorRegistry.register("industry_rank", aliases=["IND_RANK"])
+class IndustryRank(FactorBase):
+    name = "industry_rank"
+    category = "news"
+    description = "板块综合评分排名 (1=最佳)"
+    detail = "按 industry_composite_score 降序排名, 值越小板块越好, 每只股票取所在板块的排名"
+    error_policy = "tolerant"
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        return pd.Series(dtype=float)
+
+    def compute_batch(
+        self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs
+    ) -> pd.DataFrame:
+        if end_date is None:
+            return pd.DataFrame()
+        ctx = _get_ctx(self, _ctx, symbols, end_date, start_date)
+        df = _get_industry_df(end_date, level="sw_l1")
+        if df.empty or "sentiment_zscore_mean" not in df.columns:
+            return pd.DataFrame()
+        ind_map = _get_symbol_industry_map(ctx, symbols)
+        score_series = df.set_index("industry")["sentiment_zscore_mean"]
+        ranks = score_series.rank(ascending=False, method="min")
+        sym_to_val: dict[str, float] = {}
+        for sym in symbols:
+            ind = ind_map.get(sym)
+            if ind is not None and ind in ranks.index:
+                sym_to_val[sym] = float(ranks[ind])
+        return _sym_to_vec(sym_to_val, ctx, symbols, end_date, start_date, self.name, data_source=self.data_source, min_history=self.min_history, **kwargs)
+
+
 __all__ = [
     "ConceptHeat",
     "ConceptSentiment",
@@ -406,5 +449,6 @@ __all__ = [
     "IndustryNewsBreadth",
     "IndustryNewsCoverage",
     "IndustryNewsMomentum",
+    "IndustryRank",
     "IndustrySentimentMean",
 ]

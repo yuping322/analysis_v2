@@ -251,16 +251,25 @@ def rank_ic_eval(panel, rets, min_dates=15, min_stocks=30):
     ic_ir = ic_mean / ic_std if ic_std > 1e-10 else 0.0
     ic_pos = float((rank_ic > 0).mean())
     
+    # Quintile returns
+    q1_ret = None
+    q5_ret = None
+    spread_val = 0.0
     cum_ret = (1 + r.tail(5)).prod() - 1
     q = f.tail(5).rank(axis=1, pct=True)
-    q_avg = q.mean()
-    q_bins = pd.qcut(q_avg.rank(method="first"), 5, labels=["Q1", "Q2", "Q3", "Q4", "Q5"], duplicates="drop")
-    q_ret = cum_ret.groupby(q_bins).mean()
+    q_avg = q.mean().dropna()
     
-    if len(q_ret) >= 5:
-        spread = q_ret.iloc[-1] - q_ret.iloc[0]
-    else:
-        spread = 0.0
+    if len(q_avg) >= 10:
+        try:
+            q_bins = pd.qcut(q_avg.rank(method="first"), 5, labels=["Q1", "Q2", "Q3", "Q4", "Q5"], duplicates="drop")
+            if len(q_bins.unique()) >= 3:
+                q_ret = cum_ret.reindex(q_avg.index).groupby(q_bins).mean()
+                if len(q_ret) >= 5:
+                    q1_ret = round(float(q_ret.iloc[0])*100, 2)
+                    q5_ret = round(float(q_ret.iloc[-1])*100, 2)
+                    spread_val = round(float(q_ret.iloc[-1] - q_ret.iloc[0])*100, 2)
+        except ValueError:
+            pass
     
     return {
         "ic_mean": round(ic_mean, 4),
@@ -269,9 +278,9 @@ def rank_ic_eval(panel, rets, min_dates=15, min_stocks=30):
         "ic_pos_ratio": round(ic_pos, 3),
         "n_dates": len(rank_ic),
         "n_stocks": f.shape[1],
-        "q1_ret": q1_ret_val,
-        "q5_ret": q5_ret_val,
-        "spread_5d": spread,
+        "q1_ret": q1_ret,
+        "q5_ret": q5_ret,
+        "spread_5d": spread_val,
     }
 
 def evaluate_all(panels, rets, min_dates=15, min_stocks=30):

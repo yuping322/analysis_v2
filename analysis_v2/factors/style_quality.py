@@ -5848,9 +5848,7 @@ class ROA2Factor(FactorBase):
 class DeltaMarginFactor(FactorBase):
     name = "DELTA_MARGIN"
     category = "quality"
-    description = (
-        "毛利率变化_FScore = 当前毛利率 - 4季度前毛利率，提升→1，下降→0"
-    )
+    description = "毛利率变化_FScore = 当前毛利率 - 4季度前毛利率，提升→1，下降→0"
     detail = (
         "数据来源：从 self.data_source 获取利润表季度数据 (table='income', period='quarterly')\n"
         "构造/计算方法：\n"
@@ -5898,9 +5896,7 @@ class DeltaMarginFactor(FactorBase):
 class EqOffserFactor(FactorBase):
     name = "EQ_OFFSER"
     category = "quality"
-    description = (
-        "股权融资变化_FScore = 总股本未增加→1(无稀释)，总股本增加→0(有稀释)"
-    )
+    description = "股权融资变化_FScore = 总股本未增加→1(无稀释)，总股本增加→0(有稀释)"
     detail = (
         "数据来源：从 self.data_source 获取利润表 (table='income') 或资产负债表 (table='balance') 季度数据\n"
         "构造/计算方法：\n"
@@ -5928,7 +5924,11 @@ class EqOffserFactor(FactorBase):
         total_shares = None
         if not income.empty and "total_shares" in income.columns:
             total_shares = income["total_shares"].astype(float)
-        if total_shares is None and not balance.empty and "total_shares" in balance.columns:
+        if (
+            total_shares is None
+            and not balance.empty
+            and "total_shares" in balance.columns
+        ):
             total_shares = balance["total_shares"].astype(float)
 
         if total_shares is None or total_shares.empty:
@@ -6000,9 +6000,7 @@ class DeltaCATurnFactor(FactorBase):
 class DeltaTurnFactor(FactorBase):
     name = "DELTA_TURN"
     category = "quality"
-    description = (
-        "总资产周转率变化_FScore = 当前总资产周转率 - 4季度前，提升→1，下降→0"
-    )
+    description = "总资产周转率变化_FScore = 当前总资产周转率 - 4季度前，提升→1，下降→0"
     detail = (
         "数据来源：从 self.data_source 获取利润表 (table='income') 和资产负债表 (table='balance') 季度数据\n"
         "构造/计算方法：\n"
@@ -6108,10 +6106,12 @@ class AccrualFactor(FactorBase):
         if len(common_cols) == 0:
             return pd.DataFrame()
         accrual = df_np[common_cols] - df_cf[common_cols]
-        result = pd.DataFrame(0, index=accrual.index, columns=accrual.columns, dtype=float)
+        result = pd.DataFrame(
+            0, index=accrual.index, columns=accrual.columns, dtype=float
+        )
         result[accrual <= 0] = 1.0
         if start_date:
-            result = result.loc[result.index >= pd.Timestamp(start_date):]
+            result = result.loc[result.index >= pd.Timestamp(start_date) :]
         return result
 
 
@@ -6201,7 +6201,9 @@ class DeltaLeverFactor(FactorBase):
 class DeltaLiquidFactor(FactorBase):
     name = "DLTA_LIQUID"
     category = "quality"
-    description = "流动性变化 = 当期流动比率 - 4季度前流动比率 (F-Score: 流动性提升=1, 下降=0)"
+    description = (
+        "流动性变化 = 当期流动比率 - 4季度前流动比率 (F-Score: 流动性提升=1, 下降=0)"
+    )
     detail = (
         "数据来源：从 self.data_source 获取资产负债表季度数据 (table='balance', period='quarterly')\n"
         "构造/计算方法：\n"
@@ -6428,7 +6430,9 @@ class DeltaROA1Factor(FactorBase):
 class DeltaROA2Factor(FactorBase):
     name = "DELTA_ROA2"
     category = "quality"
-    description = "调整资产回报率变化_FScore = (本期CFO/A - 上期CFO/A) ≥ 0 得1分，否则0分"
+    description = (
+        "调整资产回报率变化_FScore = (本期CFO/A - 上期CFO/A) ≥ 0 得1分，否则0分"
+    )
     detail = (
         "数据来源：依赖 FactorRegistry 中的 net_operate_cash_flow_to_asset 因子\n"
         "构造/计算方法：\n"
@@ -6538,9 +6542,16 @@ class PBRatioFScoreFactor(FactorBase):
         **kwargs,
     ) -> pd.DataFrame:
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
         ctx = get_or_create_ctx(
-            _ctx, symbols, end_date, start_date, self.data_source,
-            self.min_history, include_valuation=True, **kwargs,
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_valuation=True,
+            **kwargs,
         )
         vals = ctx.val("pb_ratio")
         result = np.where(vals < 1, 1.0, 0.0)
@@ -6594,7 +6605,9 @@ class FScoreCompositeFactor(FactorBase):
         for key in self._SUB_FACTOR_KEYS:
             factor = FactorRegistry.get(key)
             if factor is None:
-                logger.warning("FScoreCompositeFactor: sub-factor %s not found in registry", key)
+                logger.warning(
+                    "FScoreCompositeFactor: sub-factor %s not found in registry", key
+                )
                 continue
             s = factor.compute(symbol, end_date=end_date, **kwargs)
             if s.empty:
@@ -6620,7 +6633,9 @@ class FScoreCompositeFactor(FactorBase):
         for key in self._SUB_FACTOR_KEYS:
             factor = FactorRegistry.get(key)
             if factor is None:
-                logger.warning("FScoreCompositeFactor: sub-factor %s not found in registry", key)
+                logger.warning(
+                    "FScoreCompositeFactor: sub-factor %s not found in registry", key
+                )
                 continue
             df = factor.compute_batch(
                 symbols, end_date=end_date, start_date=start_date, _ctx=_ctx, **kwargs
@@ -6634,7 +6649,359 @@ class FScoreCompositeFactor(FactorBase):
 
         result = pd.concat(df_list).groupby(level=0).sum(min_count=1)
         if start_date:
-            result = result.loc[result.index >= pd.Timestamp(start_date):]
+            result = result.loc[result.index >= pd.Timestamp(start_date) :]
+        return result
+
+
+@FactorRegistry.register(
+    "AQI",
+    aliases=["AQI", "资产质量指数"],
+)
+class AQIFactor(FactorBase):
+    name = "AQI"
+    category = "quality"
+    description = (
+        "资产质量指数 = [1 - (流动资产 + 固定资产) / 总资产]ₜ"
+        " / [1 - (流动资产 + 固定资产) / 总资产]ₜ₋₄"
+    )
+    detail = (
+        "数据来源：从 self.data_source 获取资产负债表 (table='balance') 季度数据\n"
+        "构造/计算方法：\n"
+        "1. 非流动资占比 = 1 - (流动资产 + 固定资产) / 总资产\n"
+        "2. AQI = 非流动资占比ₜ₋₄ / 非流动资占比ₜ\n"
+        "经济含义：衡量资产质量恶化的程度，大于1表示非流动资占比下降（资产质量恶化）\n"
+        "符号处理/解读：大于1表示非流动资占比上升，Beneish M-Score组成指标\n"
+        "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：用于盈余操纵检测，需结合行业特征判断\n"
+    )
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
+        balance = _normalize_balance(balance_raw)
+
+        if balance.empty:
+            return pd.Series(dtype=float)
+
+        required_cols = ["current_assets", "fixed_assets", "total_assets"]
+        if any(col not in balance.columns for col in required_cols):
+            return pd.Series(dtype=float)
+
+        ca = balance["current_assets"].astype(float)
+        ppe = balance["fixed_assets"].astype(float)
+        ta = balance["total_assets"].astype(float)
+
+        non_current_ratio = 1 - safe_divide(ca + ppe, ta)
+        non_current_ratio_prev = non_current_ratio.shift(4)
+        result = safe_divide(non_current_ratio_prev, non_current_ratio)
+        return _apply_filter(result, end_date, **kwargs)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            **kwargs,
+        )
+        ca = ctx.fin("current_assets")
+        ppe = ctx.fin("fixed_assets")
+        ta = ctx.fin("total_assets")
+        gl = ctx.gl
+        ng = int(gl.max()) + 1 if len(gl) > 0 else 0
+        from analysis_v2.factor_batch._group_rolling import group_shift_n
+
+        with np.errstate(divide="ignore", invalid="ignore"):
+            ncr = 1 - np.where(ta != 0, (ca + ppe) / ta, np.nan)
+            ncr_lag = group_shift_n(ncr, gl, ng, 4)
+            result = np.where(ncr_lag != 0, ncr_lag / ncr, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
+
+@FactorRegistry.register(
+    "DEPI",
+    aliases=["DEPI", "折旧指数"],
+)
+class DEPIFactor(FactorBase):
+    name = "DEPI"
+    category = "quality"
+    description = (
+        "折旧指数 = (折旧ₜ₋₄ / (折旧ₜ₋₄ + 固定资产ₜ₋₄)) / (折旧ₜ / (折旧ₜ + 固定资产ₜ))"
+    )
+    detail = (
+        "数据来源：从 self.data_source 获取现金流表 (table='cashflow') 和资产负债表"
+        " (table='balance') 季度数据\n"
+        "构造/计算方法：\n"
+        "1. 折旧占比 = 折旧 / (折旧 + 固定资产)\n"
+        "2. DEPI = 折旧占比ₜ₋₄ / 折旧占比ₜ\n"
+        "经济含义：衡量折旧率变化，大于1表示折旧计提速度放缓，可能预示企业减少折旧以提高利润\n"
+        "符号处理/解读：大于1表示本期折旧比例同比下降，盈利质量可能下降\n"
+        "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：Beneish M-Score的组成指标，用于盈余操纵检测\n"
+    )
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        cashflow_raw = self.data_source.get_financial(
+            symbol, table="cashflow", period="quarterly"
+        )
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
+        cashflow = _normalize_cashflow(cashflow_raw)
+        balance = _normalize_balance(balance_raw)
+
+        if cashflow.empty or balance.empty:
+            return pd.Series(dtype=float)
+
+        if "fixed_assets" not in balance.columns:
+            return pd.Series(dtype=float)
+
+        depreciation = _get_col(
+            cashflow,
+            ["depreciation_amortization", "depreciation", "fixed_assets_depreciation"],
+        )
+        if depreciation is None:
+            return pd.Series(dtype=float)
+
+        ppe = balance["fixed_assets"].astype(float)
+        common_idx = depreciation.index.intersection(ppe.index)
+        if len(common_idx) == 0:
+            return pd.Series(dtype=float)
+
+        depreciation = depreciation.loc[common_idx]
+        ppe = ppe.loc[common_idx]
+
+        dep_ratio = safe_divide(depreciation, depreciation + ppe)
+        dep_ratio_prev = dep_ratio.shift(4)
+        result = safe_divide(dep_ratio_prev, dep_ratio)
+        return _apply_filter(result, end_date, **kwargs)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            **kwargs,
+        )
+        depreciation = ctx.fin("depreciation_amortization")
+        if np.all(np.isnan(depreciation)):
+            depreciation = ctx.fin("depreciation")
+        ppe = ctx.fin("fixed_assets")
+        gl = ctx.gl
+        ng = int(gl.max()) + 1 if len(gl) > 0 else 0
+        from analysis_v2.factor_batch._group_rolling import group_shift_n
+
+        with np.errstate(divide="ignore", invalid="ignore"):
+            denom = depreciation + ppe
+            dep_ratio = np.where(denom != 0, depreciation / denom, np.nan)
+            dep_ratio_lag = group_shift_n(dep_ratio, gl, ng, 4)
+            result = np.where(dep_ratio_lag != 0, dep_ratio_lag / dep_ratio, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
+
+@FactorRegistry.register(
+    "TATA",
+    aliases=["TATA", "总应计利润/总资产"],
+)
+class TATAFactor(FactorBase):
+    name = "TATA"
+    category = "quality"
+    description = "总应计利润/总资产 = (净利润 - 经营活动现金流量净额) / 总资产"
+    detail = (
+        "数据来源：从 self.data_source 获取利润表 (table='income')、现金流量表"
+        " (table='cashflow') 和资产负债表 (table='balance') 季度数据\n"
+        "构造/计算方法：\n"
+        "1. 总应计利润 = 净利润(TTM) - 经营活动现金流量净额(TTM)\n"
+        "2. TATA = 总应计利润 / 总资产\n"
+        "经济含义：衡量应计利润占总资产的比例，反映利润的现金实现程度\n"
+        "符号处理/解读：正值表示净利润高于经营现金流，盈利质量可能不佳；绝对值越大风险越高\n"
+        "缺失处理：数据缺失或财务字段不足时返回空 float Series\n"
+        "使用场景/局限：Beneish M-Score的组成指标，用于盈余操纵检测\n"
+    )
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
+        cashflow_raw = self.data_source.get_financial(
+            symbol, table="cashflow", period="quarterly"
+        )
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
+        income = _normalize_income(income_raw)
+        cashflow = _normalize_cashflow(cashflow_raw)
+        balance = _normalize_balance(balance_raw)
+
+        if income.empty or cashflow.empty or balance.empty:
+            return pd.Series(dtype=float)
+
+        if "net_profit" not in income.columns or "total_assets" not in balance.columns:
+            return pd.Series(dtype=float)
+
+        ni = income["net_profit"].astype(float)
+        cfo = cashflow.get("net_operate_cash_flow", pd.Series(dtype=float))
+        ta = balance["total_assets"].astype(float)
+
+        if cfo.empty:
+            return pd.Series(dtype=float)
+
+        common_idx = ni.index.intersection(cfo.index).intersection(ta.index)
+        if len(common_idx) < 4:
+            return pd.Series(dtype=float)
+
+        ni = ni.loc[common_idx]
+        cfo = cfo.loc[common_idx]
+        ta = ta.loc[common_idx]
+
+        ttm_ni = _calc_ttm(ni)
+        ttm_cfo = _calc_ttm(cfo)
+        total_accruals = ttm_ni - ttm_cfo
+        result = safe_divide(total_accruals, ta)
+        return _apply_filter(result, end_date, **kwargs)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            **kwargs,
+        )
+        ni_ttm = ctx.fin_ttm("net_profit")
+        cfo_ttm = ctx.fin_ttm("net_operate_cash_flow")
+        ta = ctx.fin("total_assets")
+        with np.errstate(divide="ignore", invalid="ignore"):
+            total_accruals = ni_ttm - cfo_ttm
+            result = np.where(ta != 0, total_accruals / ta, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
+
+@FactorRegistry.register(
+    "M_SCORE",
+    aliases=["M_SCORE", "Beneish_MScore", "BeneishMScore"],
+)
+class MScoreCompositeFactor(FactorBase):
+    name = "M_SCORE"
+    category = "quality"
+    description = "Beneish M-Score 盈余操纵检测综合指标"
+    detail = (
+        "数据来源：从 FactorRegistry 获取 8 个 Beneish M-Score 子因子\n"
+        "构造/计算方法：\n"
+        "1. 获取8个子因子：DSRI, GMI, AQI, SGI, DEPI, SGAI, TATA, LVGI\n"
+        "2. M-Score = -4.84 + 0.92*DSRI + 0.528*GMI + 0.404*AQI + 0.892*SGI\n"
+        "            + 0.115*DEPI - 0.172*SGAI + 4.679*TATA - 0.327*LVGI\n"
+        "经济含义：Beneish M-Score 综合评分，衡量企业盈余操纵概率\n"
+        "符号处理/解读：M-Score < -2.22 表示企业不太可能是操纵者；> -2.22 表示有可能\n"
+        "缺失处理：任一子因子缺失时该时间点置为NaN\n"
+        "使用场景/局限：用于检测财务报告操纵风险，阈值-2.22为经验值\n"
+    )
+
+    _SUB_FACTOR_KEYS = ["DSRI", "GMI", "AQI", "SGI", "DEPI", "SGAI", "TATA", "LVGI"]
+    _WEIGHTS = {
+        "DSRI": 0.92,
+        "GMI": 0.528,
+        "AQI": 0.404,
+        "SGI": 0.892,
+        "DEPI": 0.115,
+        "SGAI": -0.172,
+        "TATA": 4.679,
+        "LVGI": -0.327,
+    }
+    _INTERCEPT = -4.84
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        series_dict = {}
+        for key in self._SUB_FACTOR_KEYS:
+            factor = FactorRegistry.get(key)
+            if factor is None:
+                logger.warning(
+                    "MScoreCompositeFactor: sub-factor %s not found in registry", key
+                )
+                continue
+            s = factor.compute(symbol, end_date=end_date, **kwargs)
+            if s.empty:
+                continue
+            series_dict[key] = s
+
+        if not series_dict:
+            return pd.Series(dtype=float)
+
+        weighted = [s * self._WEIGHTS[k] for k, s in series_dict.items()]
+        result = pd.concat(weighted, axis=1).sum(axis=1, min_count=1) + self._INTERCEPT
+        return _apply_filter(result, end_date, **kwargs)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        df_list = []
+        for key in self._SUB_FACTOR_KEYS:
+            factor = FactorRegistry.get(key)
+            if factor is None:
+                logger.warning(
+                    "MScoreCompositeFactor: sub-factor %s not found in registry", key
+                )
+                continue
+            df = factor.compute_batch(
+                symbols, end_date=end_date, start_date=start_date, _ctx=_ctx, **kwargs
+            )
+            if df.empty:
+                continue
+            df_list.append(df * self._WEIGHTS[key])
+
+        if not df_list:
+            return pd.DataFrame()
+
+        result = pd.concat(df_list).groupby(level=0).sum(min_count=1) + self._INTERCEPT
+        if start_date:
+            result = result.loc[result.index >= pd.Timestamp(start_date) :]
         return result
 
 
@@ -6729,4 +7096,9 @@ __all__ = [
     "DeltaTurnFactor",
     "PBRatioFScoreFactor",
     "FScoreCompositeFactor",
+    # Beneish M-Score 体系
+    "AQIFactor",
+    "DEPIFactor",
+    "TATAFactor",
+    "MScoreCompositeFactor",
 ]
