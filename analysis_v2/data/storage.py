@@ -614,7 +614,28 @@ class StorageDataSource(AbstractDataSource):
                 date or "(empty)",
                 latest_date,
             )
-            return _read_for_date(latest_date)
+            result = _read_for_date(latest_date)
+            if result:
+                return result
+
+        # Fallback: try all partitions in reverse order
+        # (handles case where latest partition is incomplete, e.g. only HS300)
+        try:
+            all_parts = self._manager._partition.list_all_partitions(
+                "index_components", "snapshot", "date"
+            )
+            for pd in reversed(all_parts):
+                if pd in (date, latest_date):
+                    continue
+                result = _read_for_date(pd)
+                if result:
+                    logger.info(
+                        "Found %s components in older partition %s (requested date=%s)",
+                        index_symbol, pd, date or "(none)",
+                    )
+                    return result
+        except Exception as exc:
+            logger.debug("Failed to search partitions for %s: %s", index_symbol, exc)
 
         return []
 

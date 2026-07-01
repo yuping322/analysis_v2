@@ -581,3 +581,89 @@ stock_daily (5191 交易日)
 - 修复的口径分支：`fast_batch_evaluator.py` 市场级 IC 分支 + `is_market_level` 检测 ✅
 - 数据源阻塞项：`dividend_payable` (financial_balance) 等 100% NaN ⚠️
 
+
+## 十一、系统升级：15D → 20D 候选维度调研（回答"15D 是天花板吗"）
+
+### 11.1 核心结论
+
+**15D 不是天花板，但 8 个候选里有 7 个暂时不可用**。唯一可激活的下一维度是 **Growth**（评分 0.696，32/53 因子有真实信号），但它需要先把 `factors_financial.parquet` 写入路径修好（每日填充而非只在 12-31 写一次均值快照）。
+
+### 11.2 评分方法
+
+```
+score = 0.30 * panel_presence      # 在面板中的因子比例
+      + 0.35 * data_freshness      # 0..1，30 天内 = 0.85
+      + 0.35 * real_signal_ratio   # 有真实信号的因子 / 在面板里的因子
+```
+
+阈值：`>= 0.60` STRONG | `>= 0.40` consider | `>= 0.20` weak | `< 0.20` skip。
+
+### 11.3 候选维度评分表
+
+| 候选 | 已注册 | 在面板 | 真实信号 | 占位符 | 新鲜 | 评分 | 建议 |
+|------|--------|--------|---------|--------|------|------|------|
+| **Growth**  | 53 | 45 | **32** | 10 | 2026-05-15 | **0.696** | ✅ STRONG |
+| **Events**  | 8  | 3  | 0 | 3  | 2026-06-01 | 0.410 | ⚠️ 先修数据 |
+| Info_Asym   | 3  | 0  | 0 | 0  | 2026-04-14 | 0.193 | ❌ 缺分钟线 |
+| News        | 24 | 2  | 0 | 2  | none       | 0.060 | ❌ 修占位符 |
+| Intraday    | 28 | 0  | 0 | 0  | ?          | 0.035 | ❌ 缺分钟线 |
+| SmartMoney  | 0  | –  | – | –  | current    | 0.000 | ❌ 信号-因子桥 |
+| Calendar    | 0  | –  | – | –  | current    | 0.000 | ❌ 信号-因子桥 |
+| Sent_Comp   | 0  | –  | – | –  | computed   | 0.000 | 🔨 自行构造 |
+
+### 11.4 与 4D / 15D 的关系
+
+| 体系   | 维度数 | 实证评级 | 备注 |
+|--------|--------|----------|------|
+| 4D     | 4      | Theme IR +2.5，其余 ≥ 0 | 风格选择有效，但盲区大 |
+| 15D    | 15     | 4D + Liquidity/IR 0.017, Macro -0.072, Flow 0.033, Sector -1.06 | Sector 提供 regime 信号 = 4D 看不到的轴 |
+| **20D** | 20    | 15D + Growth（即将） | Growth 是当前唯一可激活增量 |
+
+### 11.5 关键发现（深入）
+
+1. **Growth = 32 个 yoy_* 因子本来有真信号**：
+   - 注册在 `analysis_v2/factors/guosheng.py`，19 个 yoy_* 因子 + 14 个财务比率。
+   - 在 2026-05-15 横截面面板里，`yoy_eps` 894 个唯一值 / 913 行、`yoy_tot_equity` 912 个唯一值 / 913 行。
+   - **但 2026-05-20 ~ 2026-05-29 的每日面板里这些列都没出现**——意味着 backfill pipeline 在这中间断了。
+
+2. **Events 占位符**：`audit_opinion_score`（5504 行同值 0）、`pledge_risk_score`（同）、`news_burst_intensity`（同值 1）三个事件类因子全部是常量 → 这三个不是"信号弱"，而是"根本没算出来"。检查 `events.py` / `news_factors.py` 的异常吞噬路径。
+
+3. **12-31 那个 1 行 snapshot 是伪造的"最新值"**：`shareholder_count_change = -0.1042` 这种数字其实是一个 universe 的聚合伪值，不能拿来当当前市场视角用。真正的 market_view 应该走 `last_5d_factor_ic.csv` 这种基于日度面板的窗口。
+
+4. **新认知——维度不是越多越好**：
+   - 15D 已经能从 Sector 维度抓到 regime 信号。
+   - 再加 News / Intraday 不会带来 alpha，因为它们的真实 IC 还没有。
+   - 加 5 个不能用的维度只会让框架噪声升高、调试难度上升。
+
+### 11.6 行动清单
+
+| 优先级 | 行动 | 谁做 |
+|--------|------|------|
+| 🔥 P0 | 修 `factors_financial.parquet` 写入：每日填充 yoy_* 列 | backfill pipeline |
+| 🔥 P0 | 修 events 计算逻辑，去掉 audit_opinion_score / pledge_risk_score 的常量占位 | events.py |
+| 🟡 P1 | 修 newsnow / news_sentiment 接入，让 news_factors 跑出真值 | data pipeline |
+| 🟢 P2 | 把 SmartMoney / Calendar signals 转成 FactorBase，注册到统一面板 | signals factors/ |
+| ⚪ P3 | 构造 Baker-Wurgler 综合情绪指数（换手 + IPO + 分红溢价 + 封闭基金折价）| custom factor |
+| ⚪ P4 | 接入 5 分钟 K 线，激活 Intraday 28 因子 | stock_minute pipeline |
+
+### 11.7 完整数据流图（v4.0 待修）
+
+```
+                  ┌──────── data pipeline ────────┐
+event/* parquets ─┤                               │
+guosheng yoy_*  ──┤                               │
+newsnow / news   ─┤──> factors_*.parquet (DAILY) ─┼─> panel = {15D + Growth}
+stock_minute     ─┤   audit_opinion_score FIX    │     (after fixes)
+trading_calendar ─┤                               │
+                  └───────────────────────────────┘
+
+If data pipeline breaks → placeholder columns → 评分=0 → 跳过该 dim
+```
+
+### 11.8 验证与回归
+
+- **脚本**：`scripts/debug/survey_v20_dimensions.py`（已运行）
+- **报告**：`data_cache/temp/evaluation/defense_alpha_theme/survey_v20_dimensions.txt`（278 行）
+- **CSV**：`data_cache/temp/evaluation/defense_alpha_theme/survey_v20_dimensions.csv`（120 行）
+- **复现**：`uv run python scripts/debug/survey_v20_dimensions.py`
+- **重跑条件**：每修一个数据 bug 就重跑一次，看评分变化。

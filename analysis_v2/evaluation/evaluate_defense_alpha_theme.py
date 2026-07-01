@@ -32,6 +32,28 @@ def safe_div(a: pd.DataFrame, b: pd.DataFrame) -> pd.DataFrame:
     return a.div(b.replace(0, np.nan))
 
 
+KNOWN_BAD_DATES = ['2026-06-08', '2026-06-09', '2026-06-10', '2026-06-11', '2026-06-12', '2026-06-15', '2026-06-16', '2026-06-17', '2026-06-18', '2026-06-22']
+
+
+def drop_bad_dates(
+    bad_dates: list[str],
+    *panels: pd.DataFrame | pd.Series | None,
+) -> list[pd.DataFrame | pd.Series | None]:
+    """Remove bad/known-corrupted dates from all provided panels."""
+    if not bad_dates:
+        return list(panels)
+    out = []
+    for p in panels:
+        if p is None:
+            out.append(None)
+        elif isinstance(p, pd.DataFrame):
+            out.append(p.drop(bad_dates, errors="ignore"))
+        elif isinstance(p, pd.Series):
+            out.append(p.drop(bad_dates, errors="ignore"))
+        else:
+            out.append(p)
+    return out
+
 
 def _load_event_panel(
     cache_dir: str, subdir: str, start_date: str, end_date: str,
@@ -102,7 +124,7 @@ def add_defense_quality(panels: dict, c: pd.DataFrame, o: pd.DataFrame,
     )
 
     # Accruals proxy: 价格趋势 vs 成交量趋势的背离
-    mom_20 = c.pct_change(20)
+    mom_20 = c.pct_change(20, fill_method=None)
     vol_ma20 = v.rolling(20).mean()
     panels[f"{_N}_accrual_proxy"] = (
         mom_20.rank(axis=1, pct=True) -
@@ -186,8 +208,8 @@ def add_vpin_factors(panels: dict, c: pd.DataFrame, o: pd.DataFrame,
 
     for bucket_days in [5, 10, 20]:
         # 累计 signed volume 和 total volume
-        cum_signed = signed_vol.rolling(bucket_days).sum()
-        cum_vol = v.rolling(bucket_days).sum()
+        cum_signed = signed_vol.rolling(bucket_days, min_periods=5).sum()
+        cum_vol = v.rolling(bucket_days, min_periods=5).sum()
         # VPIN = |cum_signed| / cum_vol (越高越可能知情交易)
         panels[f"{_N}_vpin_{bucket_days}"] = safe_div(
             cum_signed.abs(), cum_vol)
@@ -195,12 +217,12 @@ def add_vpin_factors(panels: dict, c: pd.DataFrame, o: pd.DataFrame,
     # ── Order Imbalance（日内订单不平衡 proxy）──
     for w in [5, 10, 20]:
         panels[f"{_N}_order_imbalance_{w}"] = (
-            signed_vol.rolling(w).sum() /
+            signed_vol.rolling(w, min_periods=3).sum() /
             v.rolling(w).sum().replace(0, np.nan)
         )
 
     # ── Amihud Illiquidity（非流动性因子）──
-    ret_pct = c.pct_change()
+    ret_pct = c.pct_change(fill_method=None)
     for w in [20, 60]:
         amihud = (ret_pct.abs() / a.replace(0, np.nan))
         panels[f"{_N}_amihud_illiq_{w}"] = -amihud.rolling(
@@ -318,7 +340,7 @@ def add_sentiment_composite(panels: dict, c: pd.DataFrame, o: pd.DataFrame,
         panels[f"{_N}_streak_down_{w}"] = streak_down
 
     # 涨停接近度（连板 proxy）
-    limit_up_dist = (0.1 - c.pct_change().abs())  # 越接近涨停越小
+    limit_up_dist = (0.1 - c.pct_change(fill_method=None).abs())  # 越接近涨停越小
     panels[f"{_N}_limit_proximity"] = limit_up_dist
 
     return panels
@@ -443,7 +465,10 @@ def add_defense_composite(panels: dict) -> dict:
                 aligned.append(df)
             else:
                 aligned.append(s.reindex(index=template.index, columns=template.columns))
-        composite = sum(aligned) / len(aligned)
+        # Use np.nanmean so that any sub-dimension with all-NaN on a given
+        # date doesn't collapse the entire composite to NaN.
+        arr = np.stack([df.values for df in aligned], axis=-1)
+        composite = pd.DataFrame(np.nanmean(arr, axis=-1), index=template.index, columns=template.columns)
         panels["defense_composite"] = composite
         # Per-date z-score across stocks
         c_mean = composite.mean(axis=1)
@@ -651,7 +676,7 @@ def add_liquidity_factors(panels: dict,
         panels[f"{_N}_turnover_rank"] = turnover_ratio.rank(axis=1, pct=True)
         n_added += 1
         # 换手率与价格变化的相关性（量价背离 proxy）
-        ret_5 = c.pct_change(5)
+        ret_5 = c.pct_change(5, fill_method=None)
         turnover_lag5 = turnover_ratio.shift(5)
         corr = ret_5.rolling(20, min_periods=8).corr(turnover_lag5)
         panels[f"{_N}_turnover_price_corr"] = corr
@@ -687,11 +712,11 @@ def add_liquidity_factors(panels: dict,
     # D. 流动性 beta（市场流动性 vs 个股流动性的敏感度）
     if v is not None and not v.empty:
         market_vol = v.sum(axis=1)
-        market_vol_pct = market_vol.pct_change()
+        market_vol_pct = market_vol.pct_change(fill_method=None)
         # Cross-sectional mean 换手率
         if turnover_ratio is not None and not turnover_ratio.empty:
             tr = turnover_ratio.replace(0, np.nan)
-            liq_change = tr.pct_change()
+            liq_change = tr.pct_change(fill_method=None)
             for w in [60, 120]:
                 # cov(stock_liq_change, market_liq_change) / var(market_liq_change)
                 cov = liq_change.rolling(w, min_periods=30).cov(market_vol_pct)
@@ -895,7 +920,7 @@ def add_sector_rotation_factors(panels, cache_dir, start_date, end_date, rets):
     if len(common) < 20:
         return panels
     ind_c = ind_close.loc[common]
-    ind_rets = ind_c.pct_change().replace([np.inf, -np.inf], np.nan)
+    ind_rets = ind_c.pct_change(fill_method=None).replace([np.inf, -np.inf], np.nan)
 
     # A. 行业动量离散度（轮动强度）
     rot_strength = ind_rets.std(axis=1)
@@ -910,7 +935,7 @@ def add_sector_rotation_factors(panels, cache_dir, start_date, end_date, rets):
 
     # B. 行业动量幅度（top - bottom decile）
     for w in [5, 20, 60]:
-        ind_mom = ind_c.pct_change(w)
+        ind_mom = ind_c.pct_change(w, fill_method=None)
         top = ind_mom.quantile(0.9, axis=1)
         bot = ind_mom.quantile(0.1, axis=1)
         spread = (top - bot)
@@ -921,7 +946,7 @@ def add_sector_rotation_factors(panels, cache_dir, start_date, end_date, rets):
 
     # C. 行业动量广度（%正收益行业）
     for w in [20, 60]:
-        ind_mom = ind_c.pct_change(w)
+        ind_mom = ind_c.pct_change(w, fill_method=None)
         breadth = (ind_mom > 0).sum(axis=1) / ind_mom.shape[1]
         panels[f"sector_breadth_{w}"] = pd.DataFrame(
             np.broadcast_to(breadth.values[:, None],
@@ -930,7 +955,7 @@ def add_sector_rotation_factors(panels, cache_dir, start_date, end_date, rets):
 
     # D. 行业集中度（HHI）
     for w in [20, 60]:
-        ind_mom = ind_c.pct_change(w)
+        ind_mom = ind_c.pct_change(w, fill_method=None)
         weights = ind_mom.abs().div(ind_mom.abs().sum(axis=1), axis=0)
         hhi = (weights ** 2).sum(axis=1)
         panels[f"sector_hhi_{w}"] = pd.DataFrame(
@@ -997,11 +1022,252 @@ def add_fund_flow_factors(panels, cache_dir, start_date, end_date, rets, v, c):
     n_added = len([k for k in panels if k.startswith("flow_")])
     logger.info(f"[FundFlow] Added {n_added} fund flow panels")
     return panels
+def add_sector_industry_factors(panels, cache_dir, c, rets, start_date="2026-01-01", warmup_days=120):
+    """基于 industry_meta 的板块行业因子（替代过期的 industry_daily）
+
+    Factors computed:
+    - ind_momentum_5/20/60 : Industry equal-weighted median momentum
+    - ind_adjusted_mom_5/20/60 : Stock return minus industry median return
+    - ind_breadth_20/60 : %% of stocks in industry with positive momentum
+    - ind_rotation_5/20 : Change in industry rank
+    """
+    import time
+    t0 = time.time()
+    
+    logger.info("[Industry] Adding industry factors from industry_meta...")
+
+    meta_path = Path(cache_dir) / "market_data" / "meta" / "industry"
+    if not meta_path.exists():
+        logger.warning("[Industry] industry_meta directory not found")
+        return panels
+
+    meta_dirs = sorted([d for d in meta_path.glob("fetch_date=*")])
+    if not meta_dirs:
+        logger.warning("[Industry] No industry_meta snapshots found")
+        return panels
+
+    latest = meta_dirs[-1]
+    meta = pd.read_parquet(str(latest / "data.parquet"))
+    if meta is None or meta.empty:
+        return panels
+
+    ind_map = meta.set_index("symbol")["industry_l1"].to_dict()
+
+    sym_inds = pd.Series({sym: ind_map.get(sym) for sym in c.columns}).dropna()
+    if len(sym_inds) < 50:
+        logger.warning(f"[Industry] Only {len(sym_inds)} symbols mapped, skipping")
+        return panels
+
+    logger.info(f"[Industry] Mapped {len(sym_inds)}/{len(c.columns)} symbols to {sym_inds.nunique()} industries")
+
+    # Save industry-median data for proper industry-level rotation computation
+    ind_mom_data = {}
+
+    for w in [5, 20, 60]:
+        stock_mom = c.pct_change(w, fill_method=None)
+        long_mom = stock_mom.stack().reset_index()
+        long_mom.columns = ["date", "symbol", "momentum"]
+        long_mom["industry"] = long_mom["symbol"].map(ind_map)
+        long_mom = long_mom.dropna(subset=["industry"])
+
+        ind_mom = long_mom.groupby(["date", "industry"])["momentum"].median()
+        ind_mom = ind_mom.reset_index(name=f"ind_momentum_{w}")
+        if w in [5, 20]:
+            ind_mom_data[w] = ind_mom.copy()
+
+        merged = long_mom[["date", "symbol", "industry", "momentum"]].merge(
+            ind_mom, on=["date", "industry"], how="left"
+        )
+        merged[f"ind_adjusted_mom_{w}"] = merged["momentum"] - merged[f"ind_momentum_{w}"]
+
+        for col in [f"ind_momentum_{w}", f"ind_adjusted_mom_{w}"]:
+            panel = merged.pivot(index="date", columns="symbol", values=col)
+            if not panel.empty:
+                panel.index = pd.to_datetime(panel.index)
+                panel = panel.reindex(index=c.index, columns=c.columns)
+                panels[col] = panel
+
+        if w in [20, 60]:
+            breadth = long_mom.groupby(["date", "industry"])["momentum"].apply(
+                lambda x: (x > 0).mean()
+            ).reset_index(name=f"ind_breadth_{w}")
+            merged_b = long_mom[["date", "symbol", "industry", "momentum"]].merge(
+                breadth, on=["date", "industry"], how="left"
+            )
+            panel_b = merged_b.pivot(index="date", columns="symbol", values=f"ind_breadth_{w}")
+            if not panel_b.empty:
+                panel_b.index = pd.to_datetime(panel_b.index)
+                panel_b = panel_b.reindex(index=c.index, columns=c.columns)
+                panels[f"ind_breadth_{w}"] = panel_b
+
+    # Fix: compute industry-level rank change (NOT stock-level rank change)
+    for w in [5, 20]:
+        if w not in ind_mom_data:
+            continue
+        df = ind_mom_data[w].copy()
+        df["date"] = df["date"].astype(str)
+        df = df.sort_values(["industry", "date"])
+        df["ind_rank"] = df.groupby("date")[f"ind_momentum_{w}"].rank(ascending=False)
+        df["rank_change"] = df.groupby("industry")["ind_rank"].diff()
+
+        # Map back to stock-level panel (each stock gets its industry"s rank change)
+        long_syms = c.stack().reset_index()[["date", "symbol"]]
+        long_syms.columns = ["date", "symbol"]
+        long_syms["date"] = long_syms["date"].astype(str)
+        long_syms["industry"] = long_syms["symbol"].map(ind_map)
+        merged = long_syms[["date", "symbol", "industry"]].merge(
+            df[["date", "industry", "rank_change"]], on=["date", "industry"], how="left"
+        )
+        rotation = merged.pivot(index="date", columns="symbol", values="rank_change")
+        if not rotation.empty:
+            rotation.index = pd.to_datetime(rotation.index)
+            rotation = rotation.reindex(index=c.index, columns=c.columns)
+            panels[f"ind_rotation_{w}"] = rotation
+
+    n_added = len([k for k in panels if k.startswith("ind_")])
+    elapsed = time.time() - t0
+    logger.info(f"[Industry] Added {n_added} industry factors ({elapsed:.1f}s)")
+    return panels
+
+
+
+def build_sector_report(
+    c: pd.DataFrame,
+    rets: pd.DataFrame,
+    panels: dict,
+    cache_dir: str,
+    start_date: str,
+    end_date: str,
+    output_path: str | None = None,
+) -> pd.DataFrame | None:
+    """Build per-industry report with momentum, breadth, and factor composite scores.
+
+    Returns DataFrame with columns:
+        date, industry, n_stocks, return_*d, momentum_*d, breadth_*d,
+        defense_score, value_score, alpha_score
+    """
+    from pathlib import Path
+
+    meta_path = Path(cache_dir) / "market_data" / "meta" / "industry"
+    if not meta_path.exists():
+        logger.warning("[SectorReport] industry_meta directory not found")
+        return None
+
+    meta_dirs = sorted([d for d in meta_path.glob("fetch_date=*")])
+    if not meta_dirs:
+        logger.warning("[SectorReport] No industry_meta snapshots found")
+        return None
+
+    latest = meta_dirs[-1]
+    meta = pd.read_parquet(str(latest / "data.parquet"))
+    if meta is None or meta.empty:
+        return None
+
+    ind_map = meta.set_index("symbol")["industry_l1"].to_dict()
+    symbols = list(c.columns)
+    sym_inds = {sym: ind_map.get(sym) for sym in symbols}
+    valid_syms = {k: v for k, v in sym_inds.items() if v is not None}
+
+    if len(valid_syms) < 30:
+        logger.warning(f"[SectorReport] Only {len(valid_syms)} symbols mapped, skipping")
+        return None
+
+    ind_to_syms: dict[str, list[str]] = {}
+    for sym, ind in valid_syms.items():
+        ind_to_syms.setdefault(ind, []).append(sym)
+
+    # Ensure index is datetime
+    if not isinstance(rets.index, pd.DatetimeIndex):
+        rets.index = pd.to_datetime(rets.index)
+    
+    window_end = pd.to_datetime(rets.index[-1])
+    window_start = window_end - pd.Timedelta(days=30)
+    dates_mask = pd.to_datetime(rets.index) >= window_start
+    dates = rets.index[dates_mask]
+    
+    rows = []
+    for d_idx, d in enumerate(dates):
+        d_str = str(d)[:10]
+        for ind, syms_in_ind in ind_to_syms.items():
+            n_stocks = len(syms_in_ind)
+            if n_stocks < 3:
+                continue
+
+            syms_present = [s for s in syms_in_ind if s in rets.columns]
+            if len(syms_present) < 3:
+                continue
+
+            r = rets.loc[d, syms_present] if d in rets.index else pd.Series(dtype=float)
+            avg_ret = r.mean()
+
+            # Return over windows
+            ret_wins = {}
+            for w in [1, 5, 20, 60]:
+                if len(rets.loc[:d]) >= w:
+                    window_data = rets.loc[:d].iloc[-w:]
+                    cum_ret = (1 + window_data[syms_present]).prod() - 1
+                    ret_wins[w] = cum_ret.mean() if len(cum_ret.dropna()) > 0 else None
+                else:
+                    ret_wins[w] = None
+                
+
+            row = {"date": d_str, "industry": ind, "n_stocks": n_stocks, "avg_return": avg_ret}
+            for w_ret, val in ret_wins.items():
+                row[f"return_{w_ret}d"] = val
+
+            # Momentum from panels
+            for w_mom in [5, 20, 60]:
+                col = f"ind_momentum_{w_mom}"
+                if col in panels and d in panels[col].index:
+                    vals = panels[col].loc[d, syms_present].dropna()
+                    row[f"momentum_{w_mom}d"] = vals.median() if len(vals) > 0 else None
+                col_a = f"ind_adjusted_mom_{w_mom}"
+                if col_a in panels and d in panels[col_a].index:
+                    vals = panels[col_a].loc[d, syms_present].dropna()
+                    row[f"adjusted_mom_{w_mom}d"] = vals.median() if len(vals) > 0 else None
+
+            # Breadth
+            for w_b in [20, 60]:
+                col = f"ind_breadth_{w_b}"
+                if col in panels and d in panels[col].index:
+                    vals = panels[col].loc[d, syms_present].dropna()
+                    row[f"breadth_{w_b}d"] = vals.median() if len(vals) > 0 else None
+
+            # Rotation
+            for w_r in [5, 20]:
+                col = f"ind_rotation_{w_r}"
+                if col in panels and d in panels[col].index:
+                    vals = panels[col].loc[d, syms_present].dropna()
+                    row[f"rotation_{w_r}d"] = vals.median() if len(vals) > 0 else None
+
+            # Defense composite (if available)
+            for comp_name in ["defense_composite", "value_composite", "quality_composite",
+                              "stable_composite", "div_yield", "dividend_composite"]:
+                if comp_name in panels and d in panels[comp_name].index:
+                    vals = panels[comp_name].loc[d, syms_present].dropna()
+                    row[comp_name] = vals.median() if len(vals) > 0 else None
+
+            rows.append(row)
+
+    if not rows:
+        logger.warning("[SectorReport] No rows generated")
+        return None
+
+    report = pd.DataFrame(rows)
+    report = report.sort_values(["date", "industry"])
+
+    if output_path:
+        report.to_csv(output_path, index=False)
+        logger.info(f"[SectorReport] Saved to {output_path}")
+
+    return report
+
 
 def evaluate_new_factors(
     cache_dir: str = "data_cache",
-    start_date: str = "2025-09-01",
-    end_date: str = "2026-06-26",
+    start_date: str = "2026-01-01",
+    end_date: str = "2026-06-30",
+    warmup_days: int = 120,
     min_dates: int = 15,
     min_stocks: int = 30,
     output_dir: str | None = None,
@@ -1015,19 +1281,30 @@ def evaluate_new_factors(
     out_dir.mkdir(parents=True, exist_ok=True)
 
     t0 = time.time()
+    
+    # Compute warmup start for rolling window initialization
+    from pandas import Timestamp
+    eval_start_ts = Timestamp(start_date)
+    load_start_ts = eval_start_ts - pd.Timedelta(days=int(warmup_days * 1.5))
+    load_start = load_start_ts.strftime('%Y-%m-%d')
+    logger.info(f'  Warmup: loading data from {load_start} (eval starts at {start_date})')
     logger.info("=" * 60)
-    logger.info("15D Factor System Evaluation (Defense+Alpha+Theme+SMB+VolPrice+VolRisk+Pattern+Trend+Volume+Technical+Style+Dividend+Macro+Sector+Flow+Liquidity)")
+    logger.info("18D Factor System Evaluation (Defense+Alpha+Theme+SMB+VolPrice+VolRisk+Pattern+Trend+Volume+Technical+Style+Dividend+Macro+Sector+Flow+Liquidity)")
     logger.info("=" * 60)
 
     # ── Step 1: Load raw data ──
     logger.info("[1/4] Loading raw market + valuation data...")
     c, o, h, l, v, a_amt, rets, pe, mc = load_raw_data(
-        cache_dir, start_date, end_date)
+        cache_dir, load_start, end_date)
+
+    # Drop known bad/corrupted dates from raw data
+    c, o, h, l, v, a_amt, rets, pe, mc = drop_bad_dates(
+        KNOWN_BAD_DATES, c, o, h, l, v, a_amt, rets, pe, mc)
 
     # Also load valuation data
     base = Path(cache_dir) / "market_data" / "daily" / "stock_valuation"
     vdirs = sorted(
-        [d for d in base.glob("date=*") if start_date <= d.name.split("=")[1] <= end_date]
+        [d for d in base.glob("date=*") if load_start <= d.name.split("=")[1] <= end_date]
     ) if base.exists() else []
 
     val_dfs = []
@@ -1071,6 +1348,9 @@ def evaluate_new_factors(
             index="date", columns="symbol", values="pcf_ratio", aggfunc="first"
         ).sort_index().astype(float)
         pcf = pcf.reindex(index=rets.index, columns=rets.columns)
+        if pcf is not None and pcf.notna().sum().sum() == 0:
+            logger.warning("  PCF ratio is 100% NaN — setting to None")
+            pcf = None
 
         dv_ratio = val_all.pivot_table(
             index="date", columns="symbol", values="dv_ratio", aggfunc="first"
@@ -1094,6 +1374,10 @@ def evaluate_new_factors(
         total_shares = total_shares.reindex(
             index=rets.index, columns=rets.columns)
 
+    # Drop bad dates from valuation panels too
+    pb, ps, pcf, dv_ratio, dv_ttm, turnover_ratio, total_shares = drop_bad_dates(
+        KNOWN_BAD_DATES, pb, ps, pcf, dv_ratio, dv_ttm, turnover_ratio, total_shares)
+
     logger.info(f"  Data shapes: c={c.shape}, rets={rets.shape}")
     logger.info(f"  Valuation: PE={pe is not None}, PB={pb is not None}, "
                 f"dv_ttm={dv_ttm is not None}")
@@ -1104,7 +1388,7 @@ def evaluate_new_factors(
     if daily_base.exists():
         tr_dirs = sorted(
             [d for d in daily_base.glob("date=*")
-             if start_date <= d.name.split("=")[1] <= end_date]
+             if load_start <= d.name.split("=")[1] <= end_date]
         )
         tr_dfs = []
         for d in tr_dirs:
@@ -1134,7 +1418,7 @@ def evaluate_new_factors(
 
     # ── Replace dv_ttm/dv_ratio with reconstructed panel from dividend events ──
     logger.info("[DividendTTM] Reconstructing dv_ttm from meta/dividend event stream...")
-    new_dv_ttm = build_dividend_ttm_panel(cache_dir, close=c, start_date=start_date, end_date=end_date)
+    new_dv_ttm = build_dividend_ttm_panel(cache_dir, close=c, start_date=load_start, end_date=end_date)
     if new_dv_ttm is not None and not new_dv_ttm.empty:
         dv_ratio_new = new_dv_ttm.reindex(index=rets.index, columns=rets.columns)
         logger.info(f"[DividendTTM] dv_ttm dates: old={dv_ttm.shape[0] if dv_ttm is not None else 0}, new={dv_ratio_new.shape[0]}")
@@ -1142,12 +1426,45 @@ def evaluate_new_factors(
         dv_ratio = dv_ratio_new
     else:
         logger.warning("[DividendTTM] Build failed, keeping original dv_ttm from stock_valuation")
+    # ── Forward-fill valuation data to extend coverage to latest stock_daily dates ──
+    # PE/PB/MC are reasonably stable day-to-day; forward-fill bridges weekend/holiday gaps
+    val_panels = {
+        'pe': pe, 'pb': pb, 'ps': ps, 'pcf': pcf,
+        'dv_ratio': dv_ratio, 'dv_ttm': dv_ttm,
+        'turnover_ratio': turnover_ratio, 'total_shares': total_shares,
+    }
+    for val_name, val_panel in val_panels.items():
+        if val_panel is not None and isinstance(val_panel, pd.DataFrame) and not val_panel.empty:
+            n_before = val_panel.notna().sum().sum()
+            val_panel = val_panel.reindex(index=rets.index, columns=rets.columns)
+            val_panel = val_panel.ffill()
+            n_after = val_panel.notna().sum().sum()
+            logger.info(f"  [FFill] {val_name}: {n_before:,} → {n_after:,} non-NaN (+{(n_after-n_before)/max(n_before,1)*100:.1f}%)")
+            # Update panel variable in current scope
+            if val_name == 'pe': pe = val_panel
+            elif val_name == 'pb': pb = val_panel
+            elif val_name == 'ps': ps = val_panel
+            elif val_name == 'pcf': pcf = val_panel
+            elif val_name == 'dv_ratio': dv_ratio = val_panel
+            elif val_name == 'dv_ttm': dv_ttm = val_panel
+            elif val_name == 'turnover_ratio': turnover_ratio = val_panel
+            elif val_name == 'total_shares': total_shares = val_panel
+
 
     # ── Step 2: Build base factors ──
     logger.info("[2/4] Building base factor panels...")
     panels = make_factors(c, o, h, l, v, a_amt, pe, mc)
 
-    # ── Step 3: Add new factor categories ──
+    # ── Step 2b: Load cached factors from factors.parquet ──
+    # (1398 pre-computed columns: raw_*, gs_*, ai_*, talib_*, yoy_*, etc.)
+    # NOTE: _load_cached_factors was imported but NOT called — this was the
+    #       root cause of Growth dimension (yoy_*) being absent from eval.
+    n_before = len(panels)
+    panels = _load_cached_factors(cache_dir, c, panels, load_start, end_date)
+    n_added = len(panels) - n_before
+    logger.info(f"  Loaded {n_added} cached factor panels (total {len(panels)})")
+
+    # ── Step 3: Add extension factor categories ──
     logger.info("[3/4] Adding extension factors...")
 
     # 3a: Defense quality + value + dividend
@@ -1169,33 +1486,95 @@ def evaluate_new_factors(
         panels, c, o, h, l, v, a_amt, rets, turnover_ratio, mc)
 
     # 3d: BlockTrade factors (zero additional download)
-    panels = add_blocktrade_factors(panels, cache_dir, start_date, end_date, c, v)
+    panels = add_blocktrade_factors(panels, cache_dir, load_start, end_date, c, v)
 
     # 3e: DragonTiger factors (zero additional download)
-    panels = add_dragontiger_factors(panels, cache_dir, start_date, end_date, c)
+    panels = add_dragontiger_factors(panels, cache_dir, load_start, end_date, c)
 
     # 3f: LimitUp factors (zero additional download)
-    panels = add_limitup_factors(panels, cache_dir, start_date, end_date, c, rets)
+    panels = add_limitup_factors(panels, cache_dir, load_start, end_date, c, rets)
 
     # 3f-L: Liquidity factors (turnover + Amihud + share-adjusted)
     panels = add_liquidity_factors(
         panels, c, v, a_amt, rets, turnover_ratio, total_shares)
 
     # 3g: Macro Sensitivity factors (P0)
-    panels = add_macro_factors(panels, cache_dir, start_date, end_date, rets)
+    panels = add_macro_factors(panels, cache_dir, load_start, end_date, rets)
 
     # 3h: Sector Rotation factors (P0)
-    panels = add_sector_rotation_factors(panels, cache_dir, start_date, end_date, rets)
+    panels = add_sector_rotation_factors(panels, cache_dir, load_start, end_date, rets)
+    panels = add_sector_industry_factors(panels, cache_dir, c, rets, start_date)
 
     # 3i: Fund Flow factors (P0)
-    panels = add_fund_flow_factors(panels, cache_dir, start_date, end_date, rets, v, c)
+    panels = add_fund_flow_factors(panels, cache_dir, load_start, end_date, rets, v, c)
+
+    # -- 3j: 8-Dimension composites --
+    from .eight_dimensions import add_eight_dim_composites, evaluate_eight_dimensions
+    panels = add_eight_dim_composites(panels)
+    _8d_result = evaluate_eight_dimensions(panels, rets, min_stocks=min_stocks)
+    if _8d_result["report"]:
+        print(_8d_result["report"])
 
 
     logger.info(f"  Total panels to evaluate: {len(panels)}")
 
+    # Drop known bad dates from all factor panels
+    if not panels:
+        logger.warning("  No panels to evaluate!")
+        return pd.DataFrame()
+    bad_in_index = [d for d in KNOWN_BAD_DATES if d in panels[list(panels.keys())[0]].index]
+    if bad_in_index:
+        logger.info(f"  Dropping {len(bad_in_index)} bad dates from all factor panels: {bad_in_index}")
+        panels = {k: v.drop(bad_in_index, errors="ignore")
+                  if isinstance(v, (pd.DataFrame, pd.Series))
+                  else v for k, v in panels.items()}
+        # Also drop from raw data
+        rets = rets.drop(bad_in_index, errors="ignore")
+
+    # Build sector report before slicing
+    try:
+        sector_report = build_sector_report(
+            c, rets, panels, cache_dir, start_date, end_date,
+            output_path=str(out_dir / "sector_report.csv"),
+        )
+        if sector_report is not None:
+            latest_date = sector_report["date"].max()
+            latest = sector_report[sector_report["date"] == latest_date].sort_values("return_20d", ascending=False)
+            print(f"\n{'='*70}")
+            print(f"  SECTOR REPORT — Latest ({latest_date})")
+            print(f"{'='*70}")
+            for col in ["return_5d", "return_20d", "momentum_5d", "momentum_20d", "breadth_20d", "defense_composite", "value_composite"]:
+                if col in latest.columns:
+                    top5 = latest.dropna(subset=[col]).nlargest(5, col)
+                    bot5 = latest.dropna(subset=[col]).nsmallest(5, col)
+                    if len(top5) > 0:
+                        print(f"\n  [Top] {col}:")
+                        for _, r in top5.iterrows():
+                            print(f"    {r['industry']:<25} {r[col]:>8.4f}  (n={r['n_stocks']:.0f})")
+                    if len(bot5) > 0:
+                        print(f"  [Bot] {col}:")
+                        for _, r in bot5.iterrows():
+                            print(f"    {r['industry']:<25} {r[col]:>8.4f}  (n={r['n_stocks']:.0f})")
+
+    except Exception as e:
+        logger.warning(f"  Sector report failed (non-fatal): {e}")
+        sector_report = None
+
     # ── Step 4: Evaluate ──
     logger.info("[4/4] Running IC evaluation...")
-    result = fast_ic_eval(panels, rets, min_dates, min_stocks)
+    # Slice to evaluation period only (skip warmup dates)
+    rets_eval = rets.loc[rets.index >= start_date].copy()
+    panels_eval = {}
+    for k, v in panels.items():
+        if isinstance(v, pd.DataFrame) and len(v) > 0:
+            try:
+                panels_eval[k] = v.loc[v.index >= start_date].copy()
+            except Exception:
+                panels_eval[k] = v
+        else:
+            panels_eval[k] = v
+    logger.info(f"  Sliced to eval period: rets {rets_eval.shape}, {len(panels_eval)} panels")
+    result = fast_ic_eval(panels_eval, rets_eval, min_dates, min_stocks)
 
     # Add category labels
     def categorize(name: str) -> str:
@@ -1215,14 +1594,19 @@ def evaluate_new_factors(
                              because dividend_* is currently a NEGATIVE IR signal in
                              the 2026-06 low-rate, growth-stock market; bundling it
                              with Quality+Value was diluting the defense composite)
-        12 Macro          -- Interest-rate / liquidity / inflation sensitivity beta
-        13 Sector         -- Industry rotation strength / dispersion / breadth / HHI
-        14 Flow           -- Money-flow net inflow, retail vs institutional dominance
-        15 Liquidity      -- Turnover ratio (separated from Volume for clarity)
+        12 Growth         -- Fundamental growth: YoY EPS/ROE/NP/OpsRev/OCFPS (yoy_*)
+        13 Macro          -- Interest-rate / liquidity / inflation sensitivity beta
+        14 Sector         -- Industry rotation strength / dispersion / breadth / HHI
+        15 Flow           -- Money-flow net inflow, retail vs institutional dominance
+        16 Liquidity      -- Turnover ratio (separated from Volume for clarity)
         """
         # 1  Defense: Quality + Value (D dividend SPLIT out to 11)
         if name.startswith(("defense_", "value_")):
             return "Defense"
+
+        # 16 Growth: fundamental growth (yoy_*)
+        if name.startswith(("yoy_", "growth_", "grossprofit_")):
+            return "Growth"
 
         # 2  Alpha: Momentum + VPIN + BlockTrade + DragonTiger + Returns/ROC
         if name.startswith(("momentum_", "mom_", "vpin_", "block_", "dt_",
@@ -1274,6 +1658,8 @@ def evaluate_new_factors(
             return "Dividend"
 
         # 12 Macro / 13 Sector / 14 Flow: market-level dimensions
+        if name.startswith("ind_"):
+            return "Sector"
         if name.startswith("macro_"):
             return "Macro"
         if name.startswith("sector_"):
@@ -1290,7 +1676,7 @@ def evaluate_new_factors(
     result["category"] = result["factor"].apply(categorize)
 
     # Save
-    out_path = out_dir / "factor_15d_evaluation.csv"
+    out_path = out_dir / "factor_18d_evaluation.csv"
     result.to_csv(out_path, index=False)
     logger.info(f"  Saved to {out_path}")
 
@@ -1299,7 +1685,7 @@ def evaluate_new_factors(
     logger.info(f"Total time: {elapsed:.1f}s")
 
     print(f"\n{'='*70}")
-    print(f"  15D FACTOR SYSTEM EVALUATION SUMMARY")
+    print(f"  18D FACTOR SYSTEM EVALUATION SUMMARY")
     print(f"  Period: {start_date} → {end_date}")
     print(f"  Total factors evaluated: {len(result)}")
     print(f"  Categories: {result['category'].value_counts().to_dict()}")

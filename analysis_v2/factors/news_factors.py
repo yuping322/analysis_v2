@@ -85,7 +85,7 @@ class NewsSentimentTrendFactor(FactorBase):
         ma5 = _rm(sentiment, ctx.gl, 5, 3).to_numpy(dtype=float)
         ma20 = _rm(sentiment, ctx.gl, 20, 5).to_numpy(dtype=float)
         result = ma5 - ma20
-        result = np.where(np.isnan(result), 0.0, result)
+        # result stays as-is, nan represents missing
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
@@ -194,7 +194,7 @@ class NewsBurstIntensityFactor(FactorBase):
         ma20 = _rm(vol, ctx.gl, 20, 5).to_numpy(dtype=float)
         ma20 = np.where(ma20 == 0, np.nan, ma20)
         ratio = np.where(ma20 != 0, vol / ma20, 1.0)
-        ratio = np.where(np.isnan(ma20), 1.0, ratio)
+        # ratio stays as-is, nan represents missing
         return vec_to_wide(ratio, ctx, symbols, start_date, self.name, **kwargs)
 
 

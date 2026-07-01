@@ -237,7 +237,7 @@ class PledgeRiskScoreFactor(FactorBase):
         )
 
         pledge_ratio = ctx.evt("events_pledge_total_pledge_ratio")
-        score = np.minimum(1.0, np.where(pledge_ratio >= 0, pledge_ratio / 0.5, 0.0))
+        score = np.minimum(1.0, np.where(pledge_ratio >= 0, pledge_ratio / 0.5, np.nan))
 
         return vec_to_wide(score, ctx, symbols, start_date, self.name, **kwargs)
 
@@ -515,8 +515,7 @@ class AuditOpinionScoreFactor(FactorBase):
             mask = opinion_type == opinion_str
             result[mask] = score_val
 
-        nan_mask = np.isnan(result)
-        result[nan_mask] = 0.0
+        # nan already represents missing data, no fill needed
 
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 

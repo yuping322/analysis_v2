@@ -55,7 +55,10 @@ def load_factors_csv(
     df["trade_date"] = pd.to_datetime(df["trade_date"])
     df["instrument"] = df["instrument"].apply(normalize_symbol)
 
-    if pool_symbols:
+    if pool_symbols is not None:
+        if not pool_symbols:
+            logger.warning("Empty pool_symbols for date %s, skipping", date)
+            return pd.DataFrame()
         df = df[df["instrument"].isin(pool_symbols)]
 
     if df.empty:

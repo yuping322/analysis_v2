@@ -117,6 +117,8 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
     "portfolio_industry_momentum": ".portfolio_industry_momentum",
     "portfolio_info_asymmetry": ".portfolio_info_asymmetry",
     "portfolio_theme": ".portfolio_theme",
+    # Block 6 - 复合因子
+    "portfolio_composite": ".portfolio_composite",
 }
 
 _loaded_modules: set[str] = set()

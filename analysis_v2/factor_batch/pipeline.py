@@ -404,6 +404,7 @@ def _run_impl(
 
     _compute_all_factors(ctx, result)
     _write_output(ctx, result)
+    _phase6_backfill(ctx.dates, ctx.output_dir)
 
     result.dates_processed = len(ctx.processed_dates)
     result.peak_memory_mb = _get_peak_memory_mb()

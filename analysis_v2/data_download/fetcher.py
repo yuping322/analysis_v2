@@ -201,7 +201,7 @@ class DataFetcher:
         # 范围模式：检查范围内所有日期分区是否都存在
         if ctx.start_date is None:
             return False
-        existing = set(self._manager.list_partition_values(table_name))
+        existing = set(self._manager.list_partitions(table_name))
         expected = pd.date_range(ctx.start_date, ctx.end_date, freq="D")
         expected_str = {d.strftime("%Y-%m-%d") for d in expected}
         if expected_str.issubset(existing):

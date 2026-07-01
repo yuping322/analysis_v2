@@ -11,7 +11,10 @@ from analysis_v2.failure_kb.schema import FAILURE_KB_SCHEMA, FAILURE_SUMMARY_VIE
 
 
 class FailureKB:
-    def __init__(self, db_path: str = "data/failure_kb.db"):
+    def __init__(self, db_path: str | None = None):
+        if db_path is None:
+            from analysis_v2.core.config import TEMP_FAILURE_KB_DIR
+            db_path = str(TEMP_FAILURE_KB_DIR / "kb.db")
         self.db_path = db_path
         os.makedirs(os.path.dirname(db_path), exist_ok=True)
         self._conn = sqlite3.connect(db_path, check_same_thread=False)

@@ -399,6 +399,15 @@ class StoreManager:
             "size_mb": round(total_size / (1024 * 1024), 2),
         }
 
+    def list_partitions(self, table: str) -> list[str]:
+        """Return all partition values for a partitioned table."""
+        schema_def = self._get_table_meta(table)
+        if schema_def is None or schema_def.partition_by is None:
+            return []
+        return self._partition.list_all_partitions(
+            table, schema_def.storage_layer, schema_def.partition_by
+        )
+
     def list_tables(self) -> list[str]:
         if self._table_registry:
             return sorted(self._table_registry.list_all().keys())

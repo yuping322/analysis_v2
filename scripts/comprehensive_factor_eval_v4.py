@@ -33,7 +33,7 @@ OUTPUT_DIR = pathlib.Path("output/temp/evaluation/four_dimensions")
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 START_DATE = "2025-09-01"
-END_DATE = "2026-06-26"
+END_DATE = "2026-06-30"
 
 
 def load_ohlcv():
@@ -132,6 +132,8 @@ def load_limit_data():
 
 def build_dividend_event_ttm(close_panel):
     div_dirs = sorted(glob.glob(f"{META}/dividend/ex_date=*/data.parquet"))
+    div_dirs = [fp for fp in div_dirs if START_DATE <= fp.split("ex_date=")[1].split("/")[0] <= END_DATE]
+
     print(f"  Dividend events: {len(div_dirs)} ex_date dirs", flush=True)
 
     div_records = []
@@ -178,15 +180,15 @@ def build_dividend_event_ttm(close_panel):
     return out.astype(np.float64)
 
 
-def make_eval_panel(fwd_rets_dict):
+def make_eval_panel(fwd_rets_dict, min_stocks=30, min_dates=20):
     def eval_panel(fp):
-        if fp is None or fp.empty or fp.shape[1] < 30:
+        if fp is None or fp.empty or fp.shape[1] < min_stocks:
             return None
         result = {"n_stocks": fp.shape[1]}
         for period in [1, 5, 10, 20]:
             fr = fwd_rets_dict[period]
             common_d = fp.index.intersection(fr.index)
-            if len(common_d) < 20:
+            if len(common_d) < min_dates:
                 continue
             fp_a = fp.loc[common_d]
             fr_a = fr.loc[common_d]

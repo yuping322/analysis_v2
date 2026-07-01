@@ -110,6 +110,7 @@ TEMP_REPORTS_DIR = TEMP_DIR / "reports"
 TEMP_ML_DIR = TEMP_DIR / "ml"
 TEMP_MINING_DIR = TEMP_DIR / "mining"
 TEMP_AUDIT_DIR = TEMP_DIR / "audit"
+TEMP_FAILURE_KB_DIR = TEMP_DIR / "failure_kb"
 TEMP_PIPELINE_DIR = TEMP_DIR / "pipeline"
 TEMP_PLUGINS_RUN_DIR = TEMP_DIR / "plugins_run"  # 真实数据 plugin runner 输出
 
@@ -815,6 +816,7 @@ __all__ = [
     "TEMP_ML_DIR",
     "TEMP_MINING_DIR",
     "TEMP_AUDIT_DIR",
+    "TEMP_FAILURE_KB_DIR",
     "TEMP_PIPELINE_DIR",
     "TEMP_GA_BATCH_DIR",
     "TEMP_GA_OUTPUT_DIR",

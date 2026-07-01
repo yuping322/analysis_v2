@@ -1,6 +1,6 @@
 # 15 维度因子体系设计方案
 
-> 版本: v3.0 — 2026-06-30
+> 版本: v4.0 — 2026-07-01
 > 基于 202 个因子 × 15 个有效维度的实证评估
 
 ---
@@ -277,4 +277,171 @@ from scripts.debug.market_view_15d import ...  # 见 docs/analysis_review_202606
 |------|------|------|
 | v1.0 | 2026-06-29 | 4 维度初始设计 |
 | v2.0 | 2026-06-30 | 扩展为 11 维度 |
+| **v4.0** | **2026-07-01** | **15D -> 20D 候选维度调研（survey_v20_dimensions.py）：Growth = STRONG (0.696, 32/53 real)，Events 占位符，News/Info_Asym/Intraday 待数据修复；15D 不是天花板，但 8 候选里 7 个暂时不可用** |
 | **v3.0** | **2026-06-30** | **扩展为 15 维度（+Liquidity / Macro / Sector / Flow；拆分 Dividend）；新增市场级 IC 分支；Sector 维度证明 regime 信号可见性 ↑** |
+
+---
+
+## v4.0 候选维度 (15D 之后还有哪些)
+
+用 `scripts/debug/survey_v20_dimensions.py` 对 8 个候选维度做了系统调研。结果是：**15D 也不是天花板，但 8 个候选里有 7 个暂时不能用**。
+
+### 候选维度评分
+
+| 候选 | 已注册因子 | 在面板中 | 有真实信号 | 占位符 | 数据新鲜 | 评分 | 建议 |
+|------|-----------|---------|-----------|--------|----------|------|------|
+| **Growth** | 53 | 45 | **32** | 10 | 2026-05-15 | **0.696** | ✅ **STRONG 激活** |
+| **Events** | 8 | 3 | 0 | 3 | 2026-06-01 | 0.410 | ⚠️ 先修数据再激活 |
+| Info_Asym | 3 | 0 | 0 | 0 | 2026-04-14 | 0.193 | ❌ 缺分钟线 |
+| News | 24 | 2 | 0 | 2 | none | 0.060 | ❌ 修占位符再说 |
+| Intraday | 28 | 0 | 0 | 0 | ? | 0.035 | ❌ 缺分钟线 |
+| SmartMoney | 0 (signals only) | – | – | – | current | 0.000 | ❌ 要先转 FactorBase |
+| Calendar | 0 (signals only) | – | – | – | current | 0.000 | ❌ 要先转 FactorBase |
+| Sent_Comp | 0 (composite) | – | – | – | computed | 0.000 | 🔨 自行构造 |
+
+### 关键发现
+
+1. **Growth 是唯一可激活的下一维度**：
+   - 19 个 `yoy_*` 因子（注册在 `analysis_v2/factors/guosheng.py`）已经在 `2026-05-15` 横截面面板里有真实信号（894~912 个唯一值 / 913 行）。
+   - 但 2026-05-20 起日度面板丢了这些列（只剩 12-31 的 1 行均值快照），所以**激活 Growth 的前提是修复 `factors_financial.parquet` 的写入路径**，让它每天都被填充。
+
+2. **Events 看着有数据，但其实全是占位符**：
+   - `audit_opinion_score`（最近事件 2025-12-31）、`pledge_risk_score`、`shareholder_count_change` 都是常量（5504 个非空值 = 同 1 个值）。
+   - 这意味着 `events.py` 的 factor 计算逻辑没跑通，要么 source 表是空表、要么异常被吞了。
+
+3. **News 同病**：24 个注册的里只有 `news_burst_intensity` 和 `news_sentiment_trend` 进了面板，但它们是 5504 行同 1 个值的占位符（=1.0 和 =0.0）。需要先把 newsnow/news_sentiment 表打通。
+
+4. **Info_Asym + Intraday + SmartMoney + Calendar 全部受限于分钟线 / 信号-因子桥**：暂时无解，等基础设施准备好再回来。
+
+### v4.0 行动清单
+
+| 步骤 | 内容 | 谁做 |
+|------|------|------|
+| 1 | 修复 `factors_financial.parquet` 写入：每天都有 yoy_* 列 | backfill pipeline |
+| 2 | 修复 events.py 的 audit_opinion_score / pledge_risk_score 占位符 | events 计算逻辑 |
+| 3 | 修复 newsnow / news_sentiment 表，并让 news_factors 跑出真实值 | data pipeline |
+| 4 | 重新跑 survey，确认 Growth 已落地、News 已激活 | scripts/debug/survey_v20_dimensions.py |
+
+### 评分公式
+
+```
+score = 0.30 * panel_presence      # 在面板中的因子比例
+      + 0.35 * data_freshness      # 0..1，30 天内 = 0.85
+      + 0.35 * real_signal_ratio   # 有真实信号的因子 / 在面板里的因子
+```
+
+阈值：`>= 0.60` STRONG | `>= 0.40` consider | `>= 0.20` weak | `< 0.20` skip。
+
+
+---
+
+## v4.1 Update — 2026-07-01 Composite Factor Fix
+
+### Bug Fixes
+
+| Bug | Symptom | Fix |
+|-----|---------|-----|
+| `pd.read_parquet(fp, nrows=0)` | All composite factors returned 0 stocks | Replaced with `pq.read_schema(fp).names` |
+| SUB_FACTORS reference non-existent columns | Composite factors referenced `profitability`/`earnings_yield`/`volatility_60`/`dividend_yield_trailing` etc. | Remapped to actual cache columns |
+| `get_cache_dir` import missing | ImportError in `compute_batch()` | Replaced with `FACTOR_CACHE_DIR` from core.config |
+
+### Fixed Sub-factor Mapping
+
+| Composite | Sub-factors (from actual cache) |
+|-----------|-------------------------------|
+| **defense_score** | sharpe_ratio_60 (Q), gs_sharpe_ratio (Q), pe_ratio_lag0 (V,inv), pb_ratio_lag0 (V,inv), variance_60 (LV,inv), variance_20 (LV,inv), gs_sortino_ratio (Q) |
+| **alpha_composite_score** | price_1m, price_3m, trix_10, raw_money_flow_net_inflow_lag0, bbic, plrc_6 |
+| **theme_temp_composite** | psy, vr, ar, br, cmf_20, close_location_value, body_ratio |
+| **smb_composite_score** | raw_valuation_market_cap_lag0 (inv) |
+
+### v4 → v4.1 Factor Counts
+
+| Category | Registered | Real Signal | Composite |
+|----------|-----------|-------------|-----------|
+| Defense | 17+7s=24 | 22 real | 1 defense_score |
+| Alpha | 10+6s=16 | 12 real | 1 alpha_composite_score |
+| SMB | 1 | 1 | 1 smb_composite_score |
+| Theme | 12+7s=19 | 17 real | 1 theme_temp_composite |
+| **Total (4 pillars)** | **60** | **52** | **4 composites** |
+
+> s: composite sub-factors included in count
+
+### Current Data Freshness
+
+| Data Source | Coverage | Latest Date |
+|------------|----------|-------------|
+| Stock daily prices | 5533 stocks × 39 days | 2026-06-30 |
+| Factor parquet (15 files) | ~1035 columns × 5779 stocks | 2026-05-29 |
+| Raw financial (PE/PB/PS/PCF) | 3768-4280 stocks | 2026-05-29 |
+| Market cap | 4285 stocks | 2026-05-29 |
+| Sentiment (PSY/VR/AR/BR) | 5151 stocks | 2026-05-29 |
+| Volume (CMF/force_index/OBV) | 5006-5496 stocks | 2026-05-29 |
+| Index data | 6 indices × 21 days | 2026-06-30 |
+
+| **v5.0** | **2026-07-01** | **16D 体系：激活 Growth 维度；新增 growth_composite_score 复合因子；categorize() 新增 yoy_* → Growth 路由；更新 FOUR_DIMENSION_EVAL.md v7；Growth 数据窗口：2026-05-06 ~ 2026-05-12（pipeline 缺口导致 5-12 后无更新） |
+
+### v5.0 — Growth 维度激活
+
+#### 变更详情
+
+1. **categorize() 新增路由**: `yoy_*`, `growth_*`, `grossprofit_*` → **Growth** 维度
+2. **新复合因子**: `growth_composite_score` — 5 个成长因子等权合成（yoy_eps, yoy_roe, yoy_np_q, yoy_orps, yoy_ocfps）
+3. **15D → 16D**: 新增 Growth (#12) 后，Macro→13, Sector→14, Flow→15, Liquidity→16
+
+#### 数据限制
+
+Growth 因子仅存在于 `factors.parquet`，数据范围为 2026-05-06 到 2026-05-12（仅 5 个交易日，913 只股票）。
+pipeline 在 5 月 13 日后停止写入 `factors.parquet`，导致 Growth 因子在最新仓位因子中不可用。
+
+**完全激活 Growth 的前提**：
+- 修复 `factor_batch` 管线的写入逻辑，确保 `factors.parquet` 每日写入 yoy_* 列
+- 或直接从 `raw_financial_*` 原始列重新计算 yoy_* 因子并加入缓存
+
+#### 16D 体系全景
+
+```
+                       ┌─────────────────────────────┐
+                       │       市场状态诊断 (16D)        │
+                       └──────────┬──────────────────┘
+                                  │
+       ┌──────────┬──────────┬───┴────┬──────────┬──────────┐
+       │          │          │        │          │          │
+   ┌───┴──┐  ┌────┴──┐  ┌────┴──┐ ┌──┴───┐ ┌────┴──┐ ┌────┴───┐
+   │防御  │  │进攻   │  │题材   │ │小盘   │ │成长   │ │量价     │
+   │Defense│ │Alpha  │  │Theme  │ │SMB    │ │Growth │ │Vol-Price│
+   └───┬──┘  └────┬──┘  └────┬──┘ └──┬───┘ └───┬───┘ └────┬───┘
+       │          │          │       │          │          │
+   ┌───┴──┐  ┌────┴──┐  ┌────┴──┐ ┌──┴───┐ ┌────┴──┐ ┌────┴───┐
+   │形态  │  │趋势   │  │量能   │ │技术   │ │资金流 │ │宏观    │
+   │Pattern│ │Trend  │  │Volume │ │Tech  │ │Flow   │ │Macro   │
+   └──────┘  └───────┘  └───────┘ └──────┘ └───────┘ └───────┘
+   ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐
+   │ 流动性   │  │ 行业轮动  │  │ 波动风险  │  │ 分红     │
+   │Liquidity │  │ Sector   │  │VolRisk   │  │Dividend  │
+   └──────────┘  └──────────┘  └──────────┘  └──────────┘
+   v5 新增: Growth
+```
+
+#### 维度计数
+
+| # | 维度 | 核心因子 | 数据状态 |
+|---|------|---------|---------|
+| 1 | Defense | profitability, accrual, value_pb/pe/ps | ✅ |
+| 2 | Alpha | price_momentum, vpin, block_trade, dt | ✅ |
+| 3 | Theme | AR/BR/PSY/VR/CMF, limit_up/down | ✅ |
+| 4 | SMB | raw_valuation_market_cap_lag0 | ✅ |
+| **5** | **Growth** | **yoy_eps, yoy_roe, yoy_np_q, yoy_orps, yoy_ocfps** | ⚠️ **Limited** |
+| 6 | VolumePrice | vwap, obv, cmf, mf_net | ✅ |
+| 7 | VolatilityRisk | volatility, sharpe, kurtosis | ✅ |
+| 8 | Pattern | body_ratio, shadow_ratio, close_location | ✅ |
+| 9 | Trend | efficiency_ratio, bias | ✅ |
+| 10 | Volume | vol_ma, dvol, volume_ratio | ✅ |
+| 11 | Technical | MA, MACD, KDJ, RSI, Bollinger | ✅ |
+| 12 | Style | pe_inv, ep | ✅ |
+| 13 | Dividend | dividend_yield (partial) | 🟡 |
+| 14 | Macro | shibor_beta, spread_beta | ✅ |
+| 15 | Sector | rotation_ma20, mom_spread | ✅ |
+| 16 | Flow | flow_net_mom | ✅ |
+| 7 | Liquidity | amihud, turnover | ✅ |
+
+> Growth 激活后 16D 体系第一次包含"盈利增长"这个主流 alpha 维度。这是从技术/情绪/估值信号向基本面信号的跨越。
