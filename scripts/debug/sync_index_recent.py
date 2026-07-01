@@ -31,7 +31,7 @@ for idx_code, tx_sym, name in INDEX_LIST:
     try:
         df = ak.stock_zh_index_daily(symbol=tx_sym)
         df['date'] = pd.to_datetime(df['date']).dt.strftime('%Y-%m-%d')
-        df = df[(df['date'] >= '2026-06-23') & (df['date'] <= '2026-06-30')].copy()
+        df = df[(df['date'] >= '2026-06-23') & (df['date'] <= '2026-07-01')].copy()
         df['index_code'] = idx_code
         df['_source'] = None
         all_idx.append(df)

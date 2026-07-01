@@ -377,12 +377,51 @@ class Volatility250Factor(FactorBase):
         return _trim_result(result, count)
 
 
+@FactorRegistry.register("vol_expand_ratio", aliases=["VOL_EXPAND"])
+class VolExpandRatioFactor(FactorBase):
+    name = "vol_expand_ratio"
+    category = "volatility"
+    description = "波动率扩张比: min(vol(5)/vol(60)/2.0, 1.0)"
+    detail = (
+        "数据来源：日线行情 (stock_daily: close)\n"
+        "构造/计算方法：\n"
+        "1. 计算每日对数收益率：rᵢ = ln(Closeᵢ / Closeᵢ₋₁)\n"
+        "2. 取5日滚动标准差：vol_s = std(r, 5)\n"
+        "3. 取60日滚动标准差：vol_l = std(r, 60)\n"
+        "4. 扩张比 = min(vol_s / (vol_l + 1e-12) / 2.0, 1.0)\n"
+        "注：除以2.0使典型扩张比落在(0,1)区间，clip至[0,1]\n"
+        "经济含义：短期波动率相对长期波动率的比值，衡量波动率是否在剧烈放大。\n"
+        "值越接近1表示短期波动相对长期波动在急剧扩张（通常伴随价格异动）\n"
+        "符号处理/解读：取值[0,1]，>0.5表示短期波动已显著放大，<0.2表示波动率收缩\n"
+        "缺失处理：至少需要前60笔数据计算首个有效值，不足时返回NaN\n"
+        "使用场景/局限：用于检测波动率突变（volatility breakout），配合横盘因子\n"
+        "使用效果更佳；在长期波动率极低时可能产生异常高值"
+    )
+    min_data_count = 60
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        count = kwargs.get("count")
+        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
+        if df.empty:
+            return pd.Series(dtype=float)
+
+        ret = df["close"].pct_change(fill_method=None)
+        vol_short = ret.rolling(5).std(ddof=0)
+        vol_long = ret.rolling(60).std(ddof=0)
+        result = (vol_short / (vol_long + 1e-12)) / 2.0
+        return _trim_result(result.clip(upper=1.0), count)
+
+
 __all__ = [
     "ATRNormFactor",
     "DownsideRiskFactor",
     "GarmanKlassVol20Factor",
     "ParkinsonVol20Factor",
     "VaR95_20Factor",
+    "VolExpandRatioFactor",
     "Volatility20Factor",
     "Volatility60Factor",
     "Volatility120Factor",

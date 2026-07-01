@@ -79,6 +79,7 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
     "technical": ".technical",
     "technical_talib": ".technical_talib",
     "volatility_extended": ".volatility_extended",
+    "consolidation": ".consolidation",
     "volume": ".volume",
     "volume_extended": ".volume_extended",
     # Block 2 - 扩展因子

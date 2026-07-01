@@ -2071,3 +2071,41 @@ class BollPctBFactor(FactorBase):
         if df.empty:
             return None
         return df["close"].reindex(index)
+
+
+@FactorRegistry.register("distance_to_high_60", aliases=["DTH_60"])
+class DistanceToHigh60Factor(FactorBase):
+    name = "distance_to_high_60"
+    category = "technical"
+    description = "距60日高点的归一化距离: 1 - (hhv(60)-close)/hhv(60)"
+    detail = (
+        "数据来源：日线行情 (stock_daily: high, close)\n"
+        "构造/计算方法：\n"
+        "1. 计算60日最高价：hhv = rolling_max(high, 60)\n"
+        "2. 计算距高点距离：dist = 1 - (hhv - close) / (hhv + 1e-12)\n"
+        "注：分母加1e-12防止除零\n"
+        "经济含义：衡量当前收盘价距60日最高点的相对位置。\n"
+        "值越接近1表示价格越接近60日高点（突破在即），\n"
+        "值越小表示价格离高点越远（仍在低位蓄力）\n"
+        "符号处理/解读：取值(0, 1]，>0.85视为接近突破区间（距高点<15%），\n"
+        "<0.70表示距离较远\n"
+        "缺失处理：至少需要前60笔数据才能计算首个有效值，不足时返回NaN\n"
+        "使用场景/局限：用于突破类策略的过滤条件，\n"
+        "确保入场信号发生在价格接近区间高点的位置"
+    )
+    min_data_count = 60
+
+    def compute(
+        self, symbol: str, end_date: str | None = None, **kwargs
+    ) -> pd.Series:
+        count = kwargs.get("count")
+        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
+        if df.empty:
+            return pd.Series(dtype=float)
+
+        hhv = df["high"].rolling(60).max()
+        result = 1.0 - (hhv - df["close"]) / (hhv + 1e-12)
+        return _trim_result(result, count)

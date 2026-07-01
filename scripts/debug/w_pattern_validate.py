@@ -1363,6 +1363,232 @@ def cmd_factor_run(args: argparse.Namespace) -> int:
     return 0
 
 
+
+# ============================================================================
+# Factor filter: rolling walk-forward + signal quality ranking + top K
+# ============================================================================
+
+def cmd_factor_filter(args: argparse.Namespace) -> int:
+    """滚动窗口 + 信号评分 + Top K (walk-forward).
+
+    对每个测试窗口:
+    1) 用此前全部历史数据检测 W 底信号
+    2) 对每个信号计算因子评分 (横盘+vol+er+动量+量比)
+    3) 只取评分最高的 top_k 个信号做交易
+    4) 评估前向收益
+    """
+    params = _params_from_args(args)
+    pool = args.pool
+    start, end = args.start, args.end
+    train_months = args.train_months
+    step_months = args.step_months
+    top_k = args.top_k
+    
+    symbols = resolve_pool(pool, end)
+    t0 = time.time()
+
+    from analysis_v2.indicators.indicators import efficiency_ratio
+
+    # 构建滚动窗口: 从最早月起, 每 step_months 个月一个测试窗口
+    # 训练 = start ~ test_start-1; 测试 = test_start ~ test_start+step_months-1
+    all_months = list(pd.period_range(start=start, end=end, freq="M"))
+    min_bars = train_months * 21  # 约 N 个月交易日
+    
+    windows = []
+    for i in range(train_months, len(all_months), step_months):
+        test_start_m = all_months[i]
+        test_end_m = all_months[min(i + step_months - 1, len(all_months) - 1)]
+        windows.append({
+            "idx": len(windows),
+            "test_start": str(test_start_m.start_time.date()),
+            "test_end": str(test_end_m.end_time.date()),
+            "train_end": str((test_start_m - 1).end_time.date()),
+        })
+
+    print(f"[*] factor-filter | pool={pool} | {len(windows)} windows | "
+          f"train={train_months}m step={step_months}m top_k={top_k} | "
+          f"{start}~{end}", file=sys.stderr)
+
+    # 批量拉数据
+    print(f"  fetching data for {len(symbols)} symbols...", file=sys.stderr)
+    api = _data_api()
+    df_dict = api["stock"](symbols, start_date=start, end_date=end)
+
+    # ST list
+    st_symbols: set = set()
+    try:
+        from analysis_v2.data import DataSourceContext
+        st_raw = DataSourceContext.get_data_source().get_st_stocks()
+        for sc in st_raw:
+            st_symbols.add(sc + ".SH")
+            st_symbols.add(sc + ".SZ")
+    except Exception:
+        pass
+
+    all_window_trades: list[pd.DataFrame] = []
+    summary_rows: list[dict] = []
+
+    for w in windows:
+        print(f"  [{w['idx']+1}/{len(windows)}] test={w['test_start']}~{w['test_end']} "
+              f"train_end={w['train_end']} ({time.time()-t0:.0f}s)", file=sys.stderr)
+
+        all_scores: list[dict] = []
+
+        # Phase 1: Score all signals in training + test period
+        for sym in symbols:
+            try:
+                df = df_dict.get(sym, pd.DataFrame())
+            except Exception:
+                continue
+            if df.empty or len(df) < min_bars:
+                continue
+            if sym in st_symbols:
+                continue
+
+            df = df.sort_index()
+            # Clip to just the needed range
+            df_clip = df.loc[start:w["test_end"]].copy()
+            if df_clip.empty or len(df_clip) < min_bars:
+                continue
+
+            df_clip.attrs["symbol"] = sym
+            df_clip.attrs["st_symbols"] = st_symbols
+            sigs = detect_w_pattern(df_clip, params)
+            if sigs.empty:
+                continue
+
+            close = df_clip["close"]
+            high = df_clip["high"]
+            low = df_clip["low"]
+            volume = df_clip.get("volume")
+
+            for _, sig in sigs.iterrows():
+                i = df_clip.index.get_loc(sig["date"])
+                if isinstance(i, slice):
+                    i = i.stop - 1
+
+                # Factor scoring
+                win = params.consolidation_window
+                if i >= win:
+                    range_factor = 1.0 - min((high.iloc[i-win+1:i+1].max() - low.iloc[i-win+1:i+1].min()) / max(close.iloc[i-win+1:i+1].median(), 1e-10), 1.0)
+                else:
+                    range_factor = 0.5
+
+                ret = close.pct_change(fill_method=None)
+                vs = ret.iloc[i-4:i+1].std() if i >= 4 else 0.01
+                vl = ret.iloc[i-59:i+1].std() if i >= 59 else 0.01
+                vratio = vs / max(vl, 1e-10)
+                vol_factor = min(vratio / 2.0, 1.0)
+
+                er = float(efficiency_ratio(close, 20).iloc[i]) if i >= 20 else 0.5
+                er = max(0.0, min(er, 1.0))
+
+                ret_10 = float(ret.iloc[i-9:i+1].sum()) if i >= 9 else 0.0
+                momentum = max(0.0, min(ret_10 / 0.15, 1.0))
+
+                vol_conf = 1.0
+                if volume is not None and i >= 20:
+                    vol_ma = volume.iloc[i-19:i+1].mean()
+                    vr = volume.iloc[i] / max(vol_ma, 1)
+                    vol_conf = min(vr / 2.0, 1.0)
+
+                score = (0.25 * range_factor + 0.20 * vol_factor + 0.15 * er + 0.20 * momentum + 0.20 * vol_conf)
+
+                sig_date_str = str(sig["date"].date()) if hasattr(sig["date"], "date") else str(sig["date"])[:10]
+                all_scores.append({
+                    "symbol": sym,
+                    "signal_date": sig["date"],
+                    "signal_date_str": sig_date_str,
+                    "score": score,
+                    "is_test": w["test_start"] <= sig_date_str <= w["test_end"],
+                })
+
+        if not all_scores:
+            summary_rows.append({"window": w["idx"], "test_range": f"{w['test_start']}~{w['test_end']}", "trades": 0, "mean_fwd20": 0, "win_rate": 0})
+            continue
+
+        # Phase 2: Find score threshold from training+test period, applied to test signals
+        scores_df = pd.DataFrame(all_scores)
+        test_scores = scores_df[scores_df["is_test"]]
+        if test_scores.empty:
+            summary_rows.append({"window": w["idx"], "test_range": f"{w['test_start']}~{w['test_end']}", "trades": 0, "mean_fwd20": 0, "win_rate": 0})
+            continue
+
+        # Use quantile: find threshold that gives us top_k signals
+        test_sorted = test_scores.sort_values("score", ascending=False).reset_index(drop=True)
+        top_signals = test_sorted.head(min(top_k, len(test_sorted)))
+
+        # Phase 3: Compute trade returns for top signals
+        window_trades = []
+        for _, row in top_signals.iterrows():
+            sym = row["symbol"]
+            try:
+                df = df_dict.get(sym, pd.DataFrame())
+            except Exception:
+                continue
+            if df.empty:
+                continue
+            df = df.sort_index()
+
+            # Re-run detection on full df to get the signal row
+            df2 = df.loc[:w["test_end"]].copy()
+            df2.attrs["symbol"] = sym
+            df2.attrs["st_symbols"] = st_symbols
+            sigs = detect_w_pattern(df2, params)
+            if sigs.empty:
+                continue
+            # Find matching signal
+            target = row["signal_date"]
+            match = sigs[sigs["date"] == target]
+            if match.empty:
+                continue
+            
+            trade = compute_trade(df2, match.iloc[0], params)
+            if trade is None:
+                continue
+            trade["symbol"] = sym
+            trade["signal_date"] = target
+            trade["score"] = float(row["score"])
+            window_trades.append(trade)
+
+        if not window_trades:
+            summary_rows.append({"window": w["idx"], "test_range": f"{w['test_start']}~{w['test_end']}", "trades": 0, "mean_fwd20": 0, "win_rate": 0})
+            continue
+
+        tw = pd.DataFrame(window_trades)
+        m = float(tw["fwd_20"].mean())
+        wr = float((tw["fwd_20"] > 0).mean())
+        print(f"    {len(tw)} trades (from {len(top_signals)} sigs), fwd20={m:+.2%}, wr={wr:.1%}", file=sys.stderr)
+        summary_rows.append({
+            "window": w["idx"],
+            "test_range": f"{w['test_start']}~{w['test_end']}",
+            "trades": len(tw),
+            "mean_fwd20": m,
+            "win_rate": wr,
+        })
+        all_window_trades.append(tw)
+
+    out_dir = _output_root(args) / new_run_id("factor_filter")
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    if summary_rows:
+        summary = pd.DataFrame(summary_rows)
+        summary.to_csv(out_dir / "window_summary.csv", index=False)
+        print(summary.to_string(index=False))
+
+    if all_window_trades:
+        all_t = pd.concat(all_window_trades, ignore_index=True)
+        all_t.to_parquet(out_dir / "trades.parquet", index=False)
+        overall_m = all_t["fwd_20"].mean()
+        overall_wr = (all_t["fwd_20"] > 0).mean()
+        print(f"\n[+] OVERALL: {len(all_t)} trades, fwd20={overall_m:+.2%}, wr={overall_wr:.1%}", file=sys.stderr)
+    else:
+        print("\n[+] No trades across all windows", file=sys.stderr)
+
+    print(f"[+] saved to {out_dir}", file=sys.stderr)
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="W底反转事件研究脚本")
     sub = ap.add_subparsers(dest="action", required=True)
@@ -1371,28 +1597,16 @@ def main() -> int:
     pr = sub.add_parser("run", help="跑一组配置")
     _add_common(pr)
     _add_threshold_args(pr)
-    pr.add_argument(
-        "--entry-mode",
-        choices=["breakout", "wave2_confirm", "pullback"],
-        default=None,
-    )
-    pr.add_argument(
-        "--exit-mode", choices=["fixed", "atr_stop", "wave2_stop"], default=None
-    )
+    pr.add_argument("--entry-mode", choices=["breakout", "wave2_confirm", "pullback"], default=None)
+    pr.add_argument("--exit-mode", choices=["fixed", "atr_stop", "wave2_stop"], default=None)
     pr.set_defaults(handler=cmd_run)
 
     # ab-entry / ab-exit
     pab = argparse.ArgumentParser(add_help=False)
     _add_common(pab)
     _add_threshold_args(pab)
-    pab.add_argument(
-        "--entry-mode",
-        choices=["breakout", "wave2_confirm", "pullback"],
-        default=None,
-    )
-    pab.add_argument(
-        "--exit-mode", choices=["fixed", "atr_stop", "wave2_stop"], default=None
-    )
+    pab.add_argument("--entry-mode", choices=["breakout", "wave2_confirm", "pullback"], default=None)
+    pab.add_argument("--exit-mode", choices=["fixed", "atr_stop", "wave2_stop"], default=None)
     for vary in ("entry", "exit"):
         pa = sub.add_parser(f"ab-{vary}", parents=[pab], help=f"{vary} 模式 A/B/C")
         pa.add_argument("--vary", default=vary, choices=["entry", "exit"])
@@ -1415,6 +1629,16 @@ def main() -> int:
     pf.add_argument("--w-er", type=float, default=0.20, help="效率比因子权重")
     pf.add_argument("--w-momentum", type=float, default=0.20, help="动量因子权重")
     pf.set_defaults(handler=cmd_factor_run)
+
+    # factor-filter
+    pff = sub.add_parser("factor-filter", help="滚动窗口 + 信号评分 + Top K (walk-forward)")
+    _add_common(pff)
+    _add_threshold_args(pff)
+    pff.add_argument("--train-months", type=int, default=24, help="训练月数")
+    pff.add_argument("--step-months", type=int, default=6, help="步进月数")
+    pff.add_argument("--top-k", type=int, default=5, help="每窗口选 Top K 信号")
+    pff.set_defaults(handler=cmd_factor_filter)
+
     pd_.add_argument("symbol", help="如 000001.SZ")
     pd_.add_argument("--start", default="2020-01-01")
     pd_.add_argument("--end", default="2024-12-31")
@@ -1432,15 +1656,9 @@ def main() -> int:
     pd_.add_argument("--wave2-stop-tol", type=float, default=None)
     pd_.add_argument("--max-hold", type=int, default=None)
     pd_.add_argument("--hold", default=None)
-    pd_.add_argument(
-        "--entry-mode",
-        choices=["breakout", "wave2_confirm", "pullback"],
-        default=None,
-    )
-    pd_.add_argument(
-        "--exit-mode", choices=["fixed", "atr_stop", "wave2_stop", "ath_trail"], default=None
-    )
-    pd_.add_argument("--max-waves", type=int, default=None, choices=[2,3,4,5])
+    pd_.add_argument("--entry-mode", choices=["breakout", "wave2_confirm", "pullback"], default=None)
+    pd_.add_argument("--exit-mode", choices=["fixed", "atr_stop", "wave2_stop", "ath_trail"], default=None)
+    pd_.add_argument("--max-waves", type=int, default=None, choices=[2, 3, 4, 5])
     pd_.add_argument("--no-vol-expand", action="store_true")
     pd_.add_argument("--dynamic-vol-quantile", type=float, default=None)
     pd_.add_argument("--min-efficiency-ratio", type=float, default=None)
@@ -1460,3 +1678,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+

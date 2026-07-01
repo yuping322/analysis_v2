@@ -145,6 +145,7 @@ from .patterns import (
     ThreeFallingCandlesSignal,
     ThreeRisingCandlesSignal,
 )
+from .w_pattern import WPatternSignal
 from .regime import RegimeTrendSignal, RegimeVolatilitySignal
 from .rsrs import RSSRSIndexSignal, RSSRSSignal
 from .sentiment import (
@@ -254,6 +255,7 @@ __all__ = [
     "ThreeRisingCandlesSignal",
     "ThreeFallingCandlesSignal",
     "BullishCandleSignal",
+    "WPatternSignal",
     # Regime 信号
     "RegimeVolatilitySignal",
     "RegimeTrendSignal",
