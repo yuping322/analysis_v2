@@ -22,6 +22,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+import warnings
 
 logger = logging.getLogger("eight_dim")
 
@@ -159,6 +160,7 @@ def _avg_rank(
     panels: dict[str, pd.DataFrame | pd.Series],
     factor_names: list[str],
     invert_names: list[str] | None = None,
+    ffill: bool = True,
 ) -> pd.DataFrame | None:
     """平均 percentile rank (per-stock, per-date) 得到复合得分."""
     invert = set(invert_names or [])
@@ -177,9 +179,28 @@ def _avg_rank(
         return None
     ref = max(parts, key=lambda p: p.shape[0] * p.shape[1])
     aligned = [p.reindex(index=ref.index, columns=ref.columns) for p in parts]
-    arr = np.stack([df.values for df in aligned], axis=-1)
-    avg = np.nanmean(arr, axis=-1)
-    return pd.DataFrame(avg, index=ref.index, columns=ref.columns)
+    # Forward-fill fundamental factors (e.g. yoy_*) that are sparse.
+    # We MUST fill BEFORE reindex: reindex sets non-overlapping dates to NaN,
+    # so ffill after reindex would have nothing to propagate.
+    if ffill:
+        ffilled = []
+        for df in aligned:
+            # Extend index backward so ffill can propagate values
+            combined_idx = ref.index.union(df.index).sort_values()
+            ffilled.append(
+                df.reindex(index=combined_idx)
+                .ffill()
+                .reindex(index=ref.index)
+            )
+        aligned = ffilled
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', RuntimeWarning)
+        arr = np.stack([df.values for df in aligned], axis=-1)
+        avg = np.nanmean(arr, axis=-1)
+    result = pd.DataFrame(avg, index=ref.index, columns=ref.columns)
+    if ffill:
+        result = result.ffill()
+    return result
 
 
 def _per_date_rank_ic(
@@ -219,7 +240,9 @@ def add_eight_dim_composites(panels: dict) -> dict:
             # Also store z-scored version
             c_mean = composite.mean(axis=1)
             c_std = composite.std(axis=1).replace(0, np.nan)
-            panels[f"{key}_z"] = composite.sub(c_mean, axis=0).div(c_std, axis=0)
+            with warnings.catch_warnings():
+                warnings.simplefilter('ignore', RuntimeWarning)
+                panels[f"{key}_z"] = composite.sub(c_mean, axis=0).div(c_std, axis=0)
             logger.info(
                 f"  [8Dim] {dim_name}: composite from "
                 f"{len(available)}/{len(dim_cfg['factors'])} factors"
@@ -385,6 +408,7 @@ def format_8d_report(
     ic_summary: pd.DataFrame,
     regime_result: pd.DataFrame | None = None,
     orthogonality: pd.DataFrame | None = None,
+    factor_availability: dict[str, int] | None = None,
 ) -> str:
     """生成 8 维度评估报告的 Markdown 字符串."""
     lines = ["# 8-Dimension Alpha Evaluation Report\n"]
@@ -455,9 +479,10 @@ def format_8d_report(
     )
     lines.append("|-----------|-------|------|-------------|")
     for dim, cfg in EIGHT_DIMENSIONS.items():
+        avail = factor_availability.get(dim, 0) if factor_availability else 0
         lines.append(
             f"| {dim:<18} | {cfg['label']:<6} | "
-            f"{'-':>6}/{len(cfg['factors']):<4} | {cfg['description']} |"
+            f"{avail:>3d}/{len(cfg['factors']):<4} | {cfg['description']} |"
         )
 
     return "\n".join(lines)
@@ -505,8 +530,19 @@ def evaluate_eight_dimensions(
     logger.info("[4/4] Computing orthogonality...")
     orthogonality = compute_orthogonality(panels, lookback=lookback_ortho)
 
+    # Track factor availability for report
+    factor_availability = {}
+    for dim_name, dim_cfg in EIGHT_DIMENSIONS.items():
+        key = f"dim_{dim_name.lower()}"
+        if key in panels:
+            factor_availability[dim_name] = sum(
+                1 for n in dim_cfg["factors"] if n in panels
+            )
     # Format report
-    report = format_8d_report(ic_summary, regime_result, orthogonality)
+    report = format_8d_report(
+        ic_summary, regime_result, orthogonality,
+        factor_availability=factor_availability,
+    )
 
     elapsed = time.time() - t0
     logger.info(f"8D evaluation complete ({elapsed:.1f}s)")

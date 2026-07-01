@@ -1,109 +1,179 @@
-# 4-Dimension Market Assessment — Updated 2026-07-01
+# 6-Dimension Market Assessment: 4D → 6D Expansion
+> 2026-07-01 Design Document
 
-## Bug Fix Applied
+## 1. 4D System Gap Analysis
 
-| Bug | Fix | Status |
-|-----|-----|--------|
-| `add_defense_composite()` used `sum(aligned)/len(aligned)` → all NaN when dividend sub-score was all-NaN | Replaced with `np.nanmean(arr, axis=-1)` | ✅ FIXED |
+### Current 4 Dimensions (防御底仓 + 进攻Alpha + 小盘暴露 + 短线题材)
 
-**Result**: defense_composite now **98.5% non-NaN** (was 90.8% NaN).
+```
+┌─────────────────────────────────────────────────────┐
+│                 4D PORTFOLIO SYSTEM                 │
+├──────────┬──────────┬──────────┬────────────────────┤
+│ DEFENSE  │  ALPHA   │   SIZE   │      THEME         │
+│ Quality  │ Momentum │ Ln(MCap) │ Sentiment          │
+│ Value    │ VPIN     │          │ Capital Flow       │
+│ LowVol   │ BlockTr  │          │ K-line Pattern     │
+│ Dividend │ DragonT  │          │ LimitUp/Streak     │
+│          │ Analyst  │          │ Sector Linkage     │
+└──────────┴──────────┴──────────┴────────────────────┘
+```
 
----
+### Gap #1: Growth (成长) — Completely Absent from Portfolio System
 
-## Last Week Factor Values (2026-06-24 → 2026-06-30)
+**Impact**: Fama-French profitability + investment factors are foundational. The 8D system
+(`eight_dimensions.py`) already defines Growth with `yoy_eps`, `yoy_roe`, `yoy_np`, `yoy_or`,
+`yoy_ocfps`, `yoy_bps`, `yoy_np_q`, `yoy_or_q`. But the portfolio system (`portfolio/dimensions.py`)
+does NOT include Growth.
 
-### Defense (Defense Composite = Quality + Value + LowVol + Dividend)
+**Market blind spot**: Growth outperforms in bull markets, tech rallies, and low-rate environments.
+Example: 2026H1 tech rally — Growth factor worked, but the 4D system had no way to capture it
+as a separate source of return. It was buried inside DEFENSE's Quality sub-score (diluting it).
 
-| Factor | p50 (last) | Trend (week) | Interpretation |
-|--------|-----------|-------------|---------------|
-| **defense_composite** | **0.0126** | 0.165 → 0.013 **↓** | Near-neutral, dropped sharply after 06-26 |
-| defense_quality_raw | -0.0316 | -0.022 → -0.032 **↓** | Quality stocks underperforming |
-| value_earnings_yield | 0.0154 | 0.015 → 0.015 **→** | Stable cheap-stock availability |
+### Gap #2: Macro (宏观) — Only Computed, Not a Portfolio Dimension
 
-**Signal**: Defense composite near neutral (50th percentile). Quality factor weakening — market rewarding growth, not safety.
+**Impact**: `add_macro_factors()` computes `macro_rate_beta_{60,120}`, `macro_spread_beta_{60,120}`,
+`macro_shibor_beta_{60,120}`, `macro_defensive_composite`. But none of these are available
+as a portfolio dimension — they live only in the evaluate_defense_alpha_theme.py evaluation.
 
-### Alpha (Momentum + VPIN + BlockTrade + DragonTiger)
+**Market blind spot**: Macro regimes drive 30-50% of cross-sectional return variation.
+Without a Macro dimension, the system cannot differentiate between:
+- Rate-sensitive stocks (banks, insurance, utilities) vs rate-insensitive
+- Inflation beneficiaries (commodity, consumer staples) vs inflation losers
+- Credit spread sensitive (high-yield, distressed) vs credit-insensitive
 
-| Factor | p50 (last) | Trend | Interpretation |
-|--------|-----------|-------|---------------|
-| **trix** | **-0.0028** | -0.001 → -0.003 **↓** | Slightly negative momentum, weakening |
-| **momentum_20** | **-0.1122** | -0.096 → -0.112 **↓** | Median stock -11.2% over 20d = bearish |
-| **vpin_vpin_10** | **0.2826** | 0.231 → 0.283 **↑** | VPIN rising = increasing informed trading |
-| vpin_amihud_illiq_20 | -0.0000 | flat | Liquidity stable |
+### Gap #3: Sector/Flow (行业/资金) — Exists but Fragmented
 
-**Signal**: Momentum failing (consistent with narrow tech-led market). VPIN rising indicates increasing informed trading activity.
+**Impact**: `add_sector_rotation_factors()` computes `sector_rotation_strength`, `sector_breadth_*`,
+`sector_hhi_*`. `add_fund_flow_factors()` computes `flow_net`, `flow_super_ratio`, `flow_composite`.
+But these are not organized as coherent portfolio dimensions.
 
-### SMB (Size)
-
-| Factor | p50 (last) | Trend | Interpretation |
-|--------|-----------|-------|---------------|
-| **size** | **23.62** | 23.63 → 23.62 **→** | Ln(mcap) ≈ median $18B market cap |
-
-**Signal**: Stable. Size factor not differentiating strongly.
-
-### Theme (Sentiment + LimitUp)
-
-| Factor | p50 (last) | Trend | Interpretation |
-|--------|-----------|-------|---------------|
-| **sent_composite** | **0.4956** | 0.505 → 0.496 **↓** | Sentiment drifting from slightly bullish → neutral |
-| **sent_vol_abnormality** | **0.5255σ** | -0.77 → +0.53 **↑↑** | Volume spiking from negative to positive abnormality |
-| **sent_amount_trend** | **0.9455** | 0.928 → 0.946 **↑** | Slight uptrend in trading amount |
-| **limit_up_20d_count** | **0.0000** | flat | Almost no limit-up activity |
-
-**Signal**: Sentiment near neutral, volume abnormality shooting positive (breakout from negative to positive), limit-up activity near zero — retail speculation subdued.
+**Market blind spot**: In a regime-driven market (2026H1), sector rotation and fund flow signals
+precede price moves by 3-20 days. Without them, the system reacts to returns rather than anticipating.
 
 ---
 
-## Data Coverage
+## 2. Proposed 6D Portfolio System
 
-| Source | Last Available | Gap | Status |
-|--------|---------------|-----|--------|
-| stock_daily | 2026-06-30 | 0d | ✅ Current |
-| stock_valuation | 2026-06-26 | 4d | ✅ Small gap |
-| block_trade | 2026-06-18 | 12d | ⚠️ Needs sync |
-| dragon_tiger | 2026-06-18 | 12d | ⚠️ Needs sync |
-| limit_up_pool | 2026-06-09 | 21d | ⚠️ Needs sync |
-| **money_flow** | **2026-05-08** | **53d** | **❌ Critical — needs sync** |
+```
+┌─────────────────────────────────────────────────────────────────────┐
+│                       6D PORTFOLIO SYSTEM                           │
+├──────────┬──────────┬──────────┬──────────┬──────────┬─────────────┤
+│ DEFENSE  │  ALPHA   │   SMB    │  THEME   │  GROWTH  │    MACRO    │
+├──────────┼──────────┼──────────┼──────────┼──────────┼─────────────┤
+│ Quality  │ Momentum │ Ln(MCap) │ Sentimnt │ yoy_eps  │ Rate Beta   │
+│ Value    │ VPIN     │          │ Capital  │ yoy_roe  │ Spread Beta │
+│ LowVol   │ BlockTr  │          │ Pattern  │ yoy_np   │ Shibor Beta │
+│ Dividend │ DragonT  │          │ LimitUp  │ yoy_or   │ Defensive   │
+│          │ Analyst  │          │ Sector   │ yoy_ocfps│ Composite   │
+├──────────┴──────────┴──────────┴──────────┴──────────┴─────────────┤
+│ Covered scenarios: Defensive + Offensive + SmallCap + Sentiment +  │
+│                    Fundamental Growth + Macro Regime Awareness     │
+└─────────────────────────────────────────────────────────────────────┘
+```
+
+### Coverage Matrix (vs Fama-French 5 + Carhart + Pastor-Stambaugh)
+
+| Factor | FF5 | Carhart | PS | 4D System | 6D System |
+|--------|-----|---------|----|-----------|-----------|
+| Market β | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Size (SMB) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Value (HML) | ✅ | ✅ | ✅ | ✅ DEFENSE | ✅ DEFENSE |
+| Profitability (RMW) | ✅ | ❌ | ✅ | ⚠️ Quality | ✅ DEFENSE |
+| Investment (CMA) | ✅ | ❌ | ✅ | ❌ | ✅ GROWTH |
+| Momentum (WML) | ❌ | ✅ | ✅ | ✅ ALPHA | ✅ ALPHA |
+| Short-term Reversal | ❌ | ❌ | ✅ | ❌ | ⚠️ THEME |
+| Liquidity | ❌ | ❌ | ✅ | ❌ | ⚠️ Liquidity |
+| Sentiment | ❌ | ❌ | ❌ | ✅ THEME | ✅ THEME |
+| Macro Sensitivity | ❌ | ❌ | ❌ | ❌ | ✅ MACRO |
+
+**6D covers 8/10 factors** (gaps: Market β by design, ST reversal partial via THEME).
+
+### Data Flow
+
+```
+stock_daily ──┐
+valuation  ──┤→ make_factors() → panels{150+} → fast_ic_eval() → IC/IR/Spread
+factors.parquet┘                                    │
+                                                     ↓
+                                            categorize() → 18D categories
+                                                     ↓
+                                            add_eight_dim_composites()
+                                                     ↓
+                                            8D IC/IR + Orthogonality Report
+                                                     ↓
+                                            portfolio/builder.py → 6D panels
+                                                     ↓
+                                            portfolio/evaluate.py → 6D IC
+```
 
 ---
 
-## Original Gaps Status (All Addressed)
+## 3. Implementation Status
 
-| # | Gap | 2026-06-30 Status | Details |
-|---|-----|-------------------|---------|
-| 1 | **Defense Composite** | ✅ **FIXED** | 98.5% non-NaN, 4 dimensions (quality+value+lowvol+dividend) |
-| 2 | **Sentiment Composite** | ✅ BUILT | Baker-Wurgler style (vol_abnormality + amount_trend + adv_ratio + vol_deviation) |
-| 3 | **VPIN Factors** | ✅ BUILT | vpin_5/10/20 + order_imbalance + amihud_illiq + dvol + price_impact |
-| 4 | **Industry Momentum** | ✅ BUILT | ind_momentum_5/20/60 + ind_adjusted_mom + ind_breadth + ind_rotation |
-| 5 | **Dividend Stability** | ✅ BUILT | dividend_stability (-CV of dv_ttm over 20d) |
-| 6 | **Dividend Growth TTM** | ✅ BUILT | dividend_growth_ttm (pct_change of dv_ttm) |
-| 7 | **BlockTrade** | ✅ BUILT | block_signal + block_premium_rate + block_volume_ratio |
-| 8 | **DragonTiger** | ✅ BUILT | dt_buy_sell_ratio + dt_strength + dt_appearances_20d |
-| 9 | **LimitUp Streak** | ✅ BUILT | limit_up_times + limit_up_flag + limit_up_20d_count |
+### GROWTH Dimension
+
+| Component | Factor Name | Status | Data Source |
+|-----------|------------|--------|-------------|
+| EPS YoY | `yoy_eps` | ✅ Computed (cached) | `factors.parquet` |
+| ROE YoY | `yoy_roe` | ✅ Computed (cached) | `factors.parquet` |
+| Net Profit YoY | `yoy_np` | ✅ Computed (cached) | `factors.parquet` |
+| Ops Revenue YoY | `yoy_or` | ✅ Computed (cached) | `factors.parquet` |
+| OCFPS YoY | `yoy_ocfps` | ✅ Computed (cached) | `factors.parquet` |
+| BPS YoY | `yoy_bps` | ✅ Computed (cached) | `factors.parquet` |
+| QoQ NP | `yoy_np_q` | ✅ Computed (cached) | `factors.parquet` |
+| QoQ OR | `yoy_or_q` | ✅ Computed (cached) | `factors.parquet` |
+
+**Build**: `add_eight_dim_composites()` already builds `dim_growth` from all 8 yoy_* factors.
+**Missing from portfolio**: `portfolio/dimensions.py` has no GROWTH dimension.
+**Fix**: Add GROWTH dimension with equal-weighted yoy_* factors.
+
+### MACRO Dimension
+
+| Component | Factor Name | Status | Data Source |
+|-----------|------------|--------|-------------|
+| Rate Beta 60d | `macro_rate_beta_60` | ✅ Computed | `bond_yield` |
+| Rate Beta 120d | `macro_rate_beta_120` | ✅ Computed | `bond_yield` |
+| Spread Beta 60d | `macro_spread_beta_60` | ✅ Computed | `bond_yield` |
+| Spread Beta 120d | `macro_spread_beta_120` | ✅ Computed | `bond_yield` |
+| Shibor Beta 60d | `macro_shibor_beta_60` | ✅ Computed | `shibor_rate` |
+| Shibor Beta 120d | `macro_shibor_beta_120` | ✅ Computed | `shibor_rate` |
+| Defensive Composite | `macro_defensive_composite` | ✅ Computed | Rate betas |
+
+**Build**: `add_macro_factors()` computes all 7 panels.
+**Missing from portfolio**: `portfolio/dimensions.py` has no MACRO dimension.
+**Fix**: Add MACRO dimension with inverted rate-spread betas + defensive composite.
+
+### SECTOR + FLOW (7D-8D Candidates)
+
+| Component | Factor Name | Status | Data Source |
+|-----------|------------|--------|-------------|
+| Rotation Strength | `sector_rotation_strength` | ✅ Computed | `industry_daily` |
+| Momentum Spread | `sector_mom_spread_*` | ✅ Computed | `industry_daily` |
+| Breadth | `sector_breadth_*` | ✅ Computed | `industry_daily` |
+| HHI | `sector_hhi_*` | ✅ Computed | `industry_daily` |
+| Fund Flow Net | `flow_net` | ✅ Computed | `money_flow` |
+| Retail Dominance | `flow_retail_dominance` | ✅ Computed | `money_flow` |
+| Flow Composite | `flow_composite` | ✅ Computed | `money_flow` |
+
+**Recommendation**: Add as 7th/8th dimensions after 6D is validated.
 
 ---
 
-## Remaining Issues
-
-1. **Money Flow data stale (53d)** — fund flow factors (flow_net, flow_retail_dominance, flow_composite) cannot produce meaningful signals for the last 2 months
-2. **LimitUp data stale (21d)** — limit_up_times/streak factors unable to detect recent 连板 activity
-3. **VPIN high NaN on last dates** — intermittent NaN in volume data causes rolling(10).sum() to be NaN for ~30% of stocks
-4. **Dividend factors sparse** — only ~15% of stocks have meaningful dividend yield, stability/growth even sparser
-
----
-
-## Recommended Data Sync Priority
+## 4. Script Usage
 
 ```bash
-# P0: Catch up money flow (53d gap)
-uv run analysis-v2 data sync daily --tables money_flow
+# Run 6D market evaluation
+uv run python -c "
+from analysis_v2.evaluation.evaluate_defense_alpha_theme import evaluate_new_factors
+r = evaluate_new_factors(start_date='2026-06-01', end_date='2026-06-30')
+print(r.head(10))
+"
 
-# P1: Catch up block_trade, dragon_tiger (12d gap)
-uv run analysis-v2 data sync daily --tables block_trade,dragon_tiger
-
-# P2: Catch up limit_up_pool, limit_down_pool (21d gap)
-uv run analysis-v2 data sync daily --tables limit_up_pool,limit_down_pool
-
-# P3: Stock valuation (small 4d gap)
-uv run analysis-v2 data sync daily --tables stock_valuation
+# Run portfolio 6D evaluation
+uv run python -c "
+from analysis_v2.evaluation.portfolio.evaluate import evaluate_all
+results = evaluate_all(start='2026-01-01', end='2026-06-30')
+for r in results:
+    print(f'{r.dimension}: IC={r.ic_mean:.4f} IR={r.ic_ir:.4f} score={r.score:.1f}')
+"
 ```

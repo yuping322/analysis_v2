@@ -137,7 +137,56 @@ THEME = Dimension(
 )
 
 
-# ── 全部 4 个维度的快速访问 ────────────────────────────────────────
+# ── GROWTH 成长 ──────────────────────────────────────────────────
+
+
+GROWTH = Dimension(
+    name="growth",
+    display_name="成长",
+    description=(
+        "YoY EPS/ROE/NP/Revenue/OCFPS 基本面增长的复合维度。"
+        "作为 Fama-French CMA（保守减激进投资）和 RMW（稳健减弱盈利能力）"
+        "的代理指数，成长维度在牛市/低利率环境中通常跑赢。"
+        "默认等权分配各 YoY 因子。"
+    ),
+    sub_factors=(
+        SubFactor("yoy_eps", 0.15, "long", "eps_growth"),
+        SubFactor("yoy_roe", 0.15, "long", "roe_growth"),
+        SubFactor("yoy_np", 0.15, "long", "profit_growth"),
+        SubFactor("yoy_or", 0.15, "long", "revenue_growth"),
+        SubFactor("yoy_ocfps", 0.10, "long", "cashflow_growth"),
+        SubFactor("yoy_bps", 0.10, "long", "book_growth"),
+        SubFactor("yoy_np_q", 0.10, "long", "profit_momentum"),
+        SubFactor("yoy_or_q", 0.10, "long", "revenue_momentum"),
+    ),
+)
+
+
+# ── MACRO 宏观 ──────────────────────────────────────────────────
+
+
+MACRO = Dimension(
+    name="macro",
+    display_name="宏观",
+    description=(
+        "利率敏感度 beta + 信用利差 beta + 流动性敏感度 beta。"
+        "对宏观因子敏感度低的股票（低 beta 组合）在不确定性时期通常表现更好。"
+        "默认对利率/利差 beta 取反（short 方向：低敏感 = 防御性好）。"
+    ),
+    sub_factors=(
+        SubFactor("macro_rate_beta_60", 0.15, "short", "rate_sensitivity"),
+        SubFactor("macro_rate_beta_120", 0.15, "short", "rate_sensitivity"),
+        SubFactor("macro_rate_beta_60_defensive", 0.10, "long", "rate_defensive"),
+        SubFactor("macro_spread_beta_60", 0.15, "short", "credit_sensitivity"),
+        SubFactor("macro_spread_beta_120", 0.15, "short", "credit_sensitivity"),
+        SubFactor("macro_shibor_beta_60", 0.075, "short", "liquidity_sensitivity"),
+        SubFactor("macro_shibor_beta_120", 0.075, "short", "liquidity_sensitivity"),
+        SubFactor("macro_defensive_composite", 0.15, "long", "macro_defensive"),
+    ),
+)
+
+
+# ── 全部 6 个维度的快速访问 ────────────────────────────────────────
 
 
 ALL_DIMENSIONS: dict[str, Dimension] = {
@@ -145,6 +194,8 @@ ALL_DIMENSIONS: dict[str, Dimension] = {
     "alpha": ALPHA,
     "size": SIZE,
     "theme": THEME,
+    "growth": GROWTH,
+    "macro": MACRO,
 }
 
 

@@ -61,6 +61,7 @@ def load_raw_data(cache_dir, start, end):
                 break
     ohlcv = pd.concat(dfs, ignore_index=True) if dfs else None
     if ohlcv is not None:
+        ohlcv["symbol"] = ohlcv["symbol"].str.lower()
         # Filter to one adjust type (hfq for correct return computation)
         if "adjust" in ohlcv.columns:
             before = len(ohlcv)
@@ -109,12 +110,13 @@ def load_raw_data(cache_dir, start, end):
     logger.info(f"Valuation: {len(val) if val is not None else 0} rows")
 
     def pivot(df, col):
-        return (
+        result = (
             df.pivot(index="date", columns="symbol", values=col)
             .sort_index()
             .astype(float)
         )
-
+        result.index = pd.to_datetime(result.index)
+        return result
     c = pivot(ohlcv, "close")
     o = pivot(ohlcv, "open")
     h = pivot(ohlcv, "high")
@@ -357,6 +359,9 @@ def fast_ic_eval(panels, rets, min_dates=20, min_stocks=50):
 
     for idx, name in enumerate(names):
         fp = panels[name]
+        # Skip non-DataFrame values (e.g. internal tracking flags like __growth_rebuilt)
+        if not isinstance(fp, (pd.DataFrame, pd.Series)):
+            continue
         # Defensive: composite factors (e.g. defense_composite) are Series.
         # Promote to 1-column DataFrame so downstream .columns / .shape[1] work.
         if isinstance(fp, pd.Series):
@@ -367,6 +372,13 @@ def fast_ic_eval(panels, rets, min_dates=20, min_stocks=50):
             continue
         f = fp.loc[common_d, common_s]
         r = rets.loc[common_d, common_s]
+
+        # Skip if all-NaN (common with cached factors that do not align with eval period)
+        if f.isna().all().all():
+            continue
+        if f.notna().sum().sum() < min_stocks:
+            continue
+
 
         # Market-level detection: per-row std ~ 0 means every stock carries
         # the same value on a given date (sector rotation strength, fund
@@ -416,6 +428,12 @@ def fast_ic_eval(panels, rets, min_dates=20, min_stocks=50):
             q1_ret = (r * q1_mask).sum(axis=1) / q1_mask.sum(axis=1)
             q5_ret = (r * q5_mask).sum(axis=1) / q5_mask.sum(axis=1)
             spread = (q5_ret - q1_ret).dropna()
+            if len(spread) == 0:
+                spr_mean = 0.0
+                spr_ann = 0.0
+                spr_t = 0.0
+                max_dd = 0.0
+                raise ValueError("empty spread")
             spr_mean = float(spread.mean())
             spr_ann = spr_mean * 252
             spr_t = (
@@ -442,14 +460,16 @@ def fast_ic_eval(panels, rets, min_dates=20, min_stocks=50):
             else 0.0
         )
 
+        # Guard against NaN propagation (streak/event factors -> empty spread)
+        _spr = 0.0 if np.isnan(spr_mean) else abs(spr_mean) * 10000 * 0.20
+        _ic = 0.0 if np.isnan(ic_mean) else abs(ic_mean) * 200 * 0.35
+        _ir = 0.0 if np.isnan(ic_ir) else abs(ic_ir) / 0.3 * 100 * 0.30
+        _ri = 0.0 if np.isnan(roll_ic_std) else max(0, 100 - roll_ic_std * 200) * 0.15
         score = min(
             100,
             max(
                 0,
-                abs(ic_mean) * 200 * 0.35
-                + abs(ic_ir) / 0.3 * 100 * 0.30
-                + abs(spr_mean) * 10000 * 0.20
-                + max(0, 100 - roll_ic_std * 200) * 0.15,
+                _ic + _ir + _spr + _ri,
             ),
         )
 
@@ -491,6 +511,7 @@ def _load_cached_factors(cache_dir, c, panels, start_date=None, end_date=None):
         return panels
 
     all_fp = sorted(glob.glob(str(base / "**/factors.parquet"), recursive=True))
+    all_fp += sorted(glob.glob(str(base / "**/factors_*.parquet"), recursive=True))
 
     if start_date and end_date:
         s_dt = pd.to_datetime(start_date)
@@ -519,6 +540,9 @@ def _load_cached_factors(cache_dir, c, panels, start_date=None, end_date=None):
         fdf = pd.concat(fdfs, ignore_index=True).drop_duplicates(
             subset=["date", "symbol"]
         )
+        # Normalize symbol case to lowercase before pivoting (avoids case mismatch
+        # where both 000001.SZ and 000001.sz exist as separate columns)
+        fdf["symbol"] = fdf["symbol"].str.lower()
         if start_date and end_date:
             fdf["date"] = pd.to_datetime(fdf["date"])
             fdf = fdf[
@@ -564,7 +588,7 @@ def _load_cached_factors(cache_dir, c, panels, start_date=None, end_date=None):
         cached_cols = [c for c in fdf.columns if c not in raw_cols]
         for col in cached_cols:
             if col not in panels:
-                pivot = fdf.pivot(index="date", columns="symbol", values=col)
+                pivot = fdf.pivot_table(index="date", columns="symbol", values=col, aggfunc="first")
                 pivot.index = pd.to_datetime(pivot.index)
                 pivot = pivot.reindex(index=c.index, columns=c.columns)
                 panels[col] = pivot

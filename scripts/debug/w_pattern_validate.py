@@ -113,6 +113,14 @@ class WPatternParams:
     ath_retreat_atr: float = 0.0  # >0 时启用 ATH回落ATR追踪止损
     # 动态vol阈值 (按个股历史百分位数)
     dynamic_vol_quantile: float = 0.0  # >0 时替代 vol_ratio, 取个股历史分位数
+    # ===== v2 filters =====
+    min_listing_days: int = 0
+    skip_limit_up: bool = False
+    index_code: str = ""
+    index_days: int = 10
+    index_ret_min: float = -0.10
+    show_industry: bool = False
+
 
     def short_label(self) -> str:
         prefix = "n" if self.no_vol_expand else "w"
@@ -123,6 +131,9 @@ class WPatternParams:
             f"lt{self.wave2_low_tolerance:.3f}-"
             f"m{self.max_waves}-"
             f"e{self.entry_mode}-x{self.exit_mode}"
+            + (f"-ld{self.min_listing_days}" if self.min_listing_days else "")
+            + ("-nl" if self.skip_limit_up else "")
+            + (f"-ix{self.index_ret_min:.0f}" if self.index_code else "")
         )
 
 
@@ -186,7 +197,7 @@ def fetch_industry(symbols: list[str]) -> dict[str, str]:
         return {}
     code_col = "code" if "code" in df.columns else df.columns[0]
     name_col = None
-    for cand in ("industryName", "industry_name", "industry"):
+    for cand in ("industry_l1", "industryName", "industry_name", "industry"):
         if cand in df.columns:
             name_col = cand
             break
@@ -227,8 +238,14 @@ def detect_w_pattern(df: pd.DataFrame, p: WPatternParams) -> pd.DataFrame:
     min_bars = p.consolidation_window + 30
     if p.vol_long and not p.no_vol_expand:
         min_bars += p.vol_long
+    if p.min_listing_days > 0:
+        min_bars = max(min_bars, p.min_listing_days)
     if n < min_bars:
         return pd.DataFrame()
+    pct_chg = close.pct_change(fill_method=None) * 100
+    st_symbols: set = df.attrs.get("st_symbols", set())
+    sym = df.attrs.get("symbol", "")
+    first_date = df.index[0]
 
     # ① 横盘: consolidation_window 的 (high-low)/close_median
     win = p.consolidation_window
@@ -370,6 +387,19 @@ def detect_w_pattern(df: pd.DataFrame, p: WPatternParams) -> pd.DataFrame:
         else:
             trigger = False
         if not trigger:
+            continue
+
+        # ==== v2 filters (listing-age / limit-up / ST) ====
+        if p.min_listing_days > 0:
+            if (df.index[i] - first_date).days < p.min_listing_days * 0.7:
+                continue
+        if p.skip_limit_up:
+            pc = pct_chg.iat[i]
+            if pd.notna(pc) and pc > 9.0:
+                o, h, c = float(df["open"].iat[i]), float(df["high"].iat[i]), float(df["close"].iat[i])
+                if h > 0 and c > 0 and abs(c - h) / h < 0.005:
+                    continue
+        if st_symbols and sym in st_symbols:
             continue
 
         # 去重: 同一波突破只发一次
@@ -553,7 +583,32 @@ def run_universe(
     t0 = time.time()
     n_sym = len(symbols)
 
-    # 批量拉一次 (get_stock_daily 支持 list, 返回 dict[symbol->df])
+    # ST set
+    st_symbols: set[str] = set()
+    try:
+        from analysis_v2.data import DataSourceContext
+        st_raw = DataSourceContext.get_data_source().get_st_stocks()
+        for sc in st_raw:
+            st_symbols.add(sc + ".SH")
+            st_symbols.add(sc + ".SZ")
+    except Exception:
+        pass
+
+    # index ret map
+    index_ret_map: dict[str, float] = {}
+    if p.index_code:
+        try:
+            idx_df = fetch_one(p.index_code, start, end, adjust="none")
+            if not idx_df.empty:
+                idx_df = idx_df.sort_index()
+                idx_ret = idx_df["close"].pct_change(p.index_days, fill_method=None)
+                for dt, ret in idx_ret.items():
+                    index_ret_map[str(dt.date())] = float(ret) if pd.notna(ret) else 0.0
+        except Exception as e:
+            if progress:
+                print(f"  ! index fetch failed: {e}", file=sys.stderr)
+
+    # batch fetch
     api = _data_api()
     df_dict = api["stock"](symbols, start_date=start, end_date=end)
     if not isinstance(df_dict, dict):
@@ -570,11 +625,28 @@ def run_universe(
         if df.empty or len(df) < p.consolidation_window + p.vol_long + 60:
             skipped += 1
             continue
-        signals = detect_w_pattern(df, p)
-        if signals.empty:
-            continue
-        for _, sig in signals.iterrows():
-            trade = compute_trade(df, sig, p)
+        df2 = df.copy()
+        df2.attrs["symbol"] = sym
+        df2.attrs["st_symbols"] = st_symbols
+        if p.index_code:
+            sigs_raw = detect_w_pattern(df2, p)
+            if sigs_raw.empty:
+                continue
+            sig_ok = []
+            for _, sr in sigs_raw.iterrows():
+                sd = sr["date"]
+                sd_str = str(sd.date()) if hasattr(sd, "date") else str(sd)[:10]
+                ire = index_ret_map.get(sd_str, 0.0)
+                sig_ok.append(ire >= p.index_ret_min)
+            sigs = sigs_raw[pd.Series(sig_ok, index=sigs_raw.index)]
+            if sigs.empty:
+                continue
+        else:
+            sigs = detect_w_pattern(df2, p)
+            if sigs.empty:
+                continue
+        for _, sig in sigs.iterrows():
+            trade = compute_trade(df2, sig, p)
             if trade is None:
                 continue
             trade["symbol"] = sym
@@ -909,6 +981,12 @@ def _add_threshold_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--min-entry-volume-ratio", type=float, default=None, help="最小入场量比, 1.0~2.0")
     p.add_argument("--max-distance-to-high-60", type=float, default=None, help="距60日高点最大距离比例, 0.05~0.20")
     p.add_argument("--ath-retreat-atr", type=float, default=None, help="ATH回落ATR追踪止损倍数, 1.0~3.0")
+    p.add_argument("--min-listing-days", type=int, default=None, help="上市至少 N 个交易日 (252=1年)")
+    p.add_argument("--skip-limit-up", action="store_true", help="跳过封涨停突破信号")
+    p.add_argument("--index-code", default=None, help="大盘过滤器指数代码, 如 000905.SH")
+    p.add_argument("--index-days", type=int, default=None, help="大盘回看天数")
+    p.add_argument("--index-ret-min", type=float, default=None, help="大盘 N 日最小涨幅")
+    p.add_argument("--show-industry", action="store_true", help="报告中输出行业分片")
 
 
 def _params_from_args(args: argparse.Namespace) -> WPatternParams:
@@ -935,12 +1013,20 @@ def _params_from_args(args: argparse.Namespace) -> WPatternParams:
         "max_distance_to_high_60",
         "dynamic_vol_quantile",
         "ath_retreat_atr",
+        "min_listing_days",
+        "index_code",
+        "index_days",
+        "index_ret_min",
     ):
         v = getattr(args, k, None)
         if v is not None:
             setattr(p, k, v)
     if getattr(args, "no_vol_expand", False):
         p.no_vol_expand = True
+    if getattr(args, "skip_limit_up", False):
+        p.skip_limit_up = True
+    if getattr(args, "show_industry", False):
+        p.show_industry = True
     if getattr(args, "hold", None):
         p.hold_days = [int(x) for x in str(args.hold).split(",") if x.strip()]
     return p
@@ -966,7 +1052,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     )
     trades = run_universe(symbols, start, end, params, max_symbols=args.max_symbols)
     ind_map: dict[str, str] = {}
-    if not args.no_industry and not trades.empty:
+    if (not args.no_industry or params.show_industry) and not trades.empty:
         uniq_syms = sorted(trades["symbol"].unique().tolist())
         ind_map = fetch_industry(uniq_syms)
     rid = new_run_id(f"run_{params.short_label()}")
@@ -1153,6 +1239,130 @@ def cmd_debug_symbol(args: argparse.Namespace) -> int:
     return 0
 
 
+
+# ============================================================================
+# Factor combo analysis
+# ============================================================================
+
+def cmd_factor_run(args: argparse.Namespace) -> int:
+    """Linear factor combination: score = w1*consolidation + w2*vol_expand + w3*rebound + w4*efficiency"""
+    params = _params_from_args(args)
+    pool = args.pool
+    start, end = args.start, args.end
+    symbols = resolve_pool(pool, end)
+    pct = args.factor_top_pct
+    out_dir = _output_root(args) / new_run_id(f"factor_combo")
+
+    print(
+        f"[*] factor-combo | pool={pool} | {len(symbols)} symbols | "
+        f"{start}~{end} | top={pct:.0%} | hold=20d",
+        file=sys.stderr,
+    )
+
+    # Batch fetch data
+    api = _data_api()
+    df_dict = api["stock"](symbols, start_date=start, end_date=end)
+    if not isinstance(df_dict, dict):
+        df_dict = {}
+
+    # Get ST list
+    st_symbols: set = set()
+    try:
+        from analysis_v2.data import DataSourceContext
+        st_raw = DataSourceContext.get_data_source().get_st_stocks()
+        for sc in st_raw:
+            st_symbols.add(sc + ".SH")
+            st_symbols.add(sc + ".SZ")
+    except Exception:
+        pass
+
+    from analysis_v2.indicators.indicators import efficiency_ratio
+
+    rows: list[dict] = []
+    t0 = time.time()
+    for k, (sym, df) in enumerate(df_dict.items(), 1):
+        if df.empty or len(df) < 180:
+            continue
+        if sym in st_symbols:
+            continue
+        df = df.sort_index().copy()
+        close = df["close"]
+        high, low = df["high"], df["low"]
+        n = len(df)
+
+        # Compute factors on the last bar
+        i = n - 1
+
+        # 1) Consolidation factor: (high_low_range)/close_median over 60d
+        win = params.consolidation_window
+        hh = high.iloc[i - win + 1:i + 1].max() if i >= win else high.iloc[:i + 1].max()
+        ll = low.iloc[i - win + 1:i + 1].min() if i >= win else low.iloc[:i + 1].min()
+        med = close.iloc[i - win + 1:i + 1].median() if i >= win else close.iloc[:i + 1].median()
+        range_factor = 1.0 - min((hh - ll) / med, 1.0) if med > 0 else 0.0  # 0-1, higher=more consolidated
+
+        # 2) Volatility expansion factor
+        ret = close.pct_change(fill_method=None)
+        vol_s = ret.iloc[i - params.vol_short + 1:i + 1].std() if i >= params.vol_short else ret.iloc[:i + 1].std()
+        vol_l = ret.iloc[i - params.vol_long + 1:i + 1].std() if i >= params.vol_long else ret.iloc[:i + 1].std()
+        vol_ratio = vol_s / vol_l if vol_l > 0 else 1.0
+        vol_factor = min(vol_ratio / 2.0, 1.0)  # cap at 2x, normalize to 0-1
+
+        # 3) Efficiency ratio
+        er = float(efficiency_ratio(close, 20).iloc[-1]) if len(close) >= 20 else 0.0
+        er = max(0.0, min(er, 1.0))
+
+        # 4) Recent return: positive momentum over 10d
+        ret_10d = float(ret.iloc[i - 10:i + 1].sum()) if i >= 10 else 0.0
+        momentum = max(0.0, min(ret_10d / 0.15, 1.0))  # normalize, 15% = max
+
+        # Composite score
+        score = (
+            args.w_consolidation * range_factor
+            + args.w_vol * vol_factor
+            + args.w_er * er
+            + args.w_momentum * momentum
+        )
+
+        rows.append({
+            "symbol": sym,
+            "score": score,
+            "range_factor": range_factor,
+            "vol_factor": vol_factor,
+            "efficiency_ratio": er,
+            "momentum": momentum,
+            "date": df.index[-1],
+            "close": float(close.iloc[-1]),
+        })
+
+        if k % 100 == 0:
+            print(f"  .. {k}/{len(df_dict)} symbols", file=sys.stderr)
+
+    if not rows:
+        print("! No factors computed", file=sys.stderr)
+        return 1
+
+    result = pd.DataFrame(rows)
+    result = result.sort_values("score", ascending=False).reset_index(drop=True)
+    result["rank"] = range(1, len(result) + 1)
+    result["top_pct"] = result["rank"] / len(result)
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    result.to_parquet(out_dir / "factor_scores.parquet", index=False)
+
+    # Summary stats
+    n_top = max(1, int(len(result) * pct))
+    top_scores = result.head(n_top)
+
+    print(f"  Top {pct:.0%} mean score: {top_scores['score'].mean():.4f}", file=sys.stderr)
+    print(f"  Top factor drivers (mean):", file=sys.stderr)
+    for col in ["range_factor", "vol_factor", "efficiency_ratio", "momentum"]:
+        print(f"    {col}: {top_scores[col].mean():.4f}", file=sys.stderr)
+
+    print(f"[+] factor scores saved to {out_dir}")
+    print(f"    symbols: {len(result)}, top {pct:.0%}: {n_top}")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="W底反转事件研究脚本")
     sub = ap.add_subparsers(dest="action", required=True)
@@ -1195,6 +1405,16 @@ def main() -> int:
 
     # debug-symbol
     pd_ = sub.add_parser("debug-symbol", help="单股票逐信号输出")
+
+    # factor-combo
+    pf = sub.add_parser("factor-combo", help="线性因子组合 (consolidation+vol+er+momentum)")
+    _add_common(pf)
+    pf.add_argument("--factor-top-pct", type=float, default=0.10, help="筛选 N% 最佳股票, 默认 0.10")
+    pf.add_argument("--w-consolidation", type=float, default=0.30, help="横盘因子权重")
+    pf.add_argument("--w-vol", type=float, default=0.30, help="波动率因子权重")
+    pf.add_argument("--w-er", type=float, default=0.20, help="效率比因子权重")
+    pf.add_argument("--w-momentum", type=float, default=0.20, help="动量因子权重")
+    pf.set_defaults(handler=cmd_factor_run)
     pd_.add_argument("symbol", help="如 000001.SZ")
     pd_.add_argument("--start", default="2020-01-01")
     pd_.add_argument("--end", default="2024-12-31")
@@ -1227,6 +1447,11 @@ def main() -> int:
     pd_.add_argument("--min-entry-volume-ratio", type=float, default=None)
     pd_.add_argument("--max-distance-to-high-60", type=float, default=None)
     pd_.add_argument("--ath-retreat-atr", type=float, default=None)
+    pd_.add_argument("--min-listing-days", type=int, default=None)
+    pd_.add_argument("--skip-limit-up", action="store_true")
+    pd_.add_argument("--index-code", default=None)
+    pd_.add_argument("--index-days", type=int, default=None)
+    pd_.add_argument("--index-ret-min", type=float, default=None)
     pd_.set_defaults(handler=cmd_debug_symbol)
 
     args = ap.parse_args()
