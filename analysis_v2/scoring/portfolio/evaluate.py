@@ -21,7 +21,7 @@ from pathlib import Path
 import pandas as pd
 
 from analysis_v2.core.config import MARKET_DATA_DIR
-from analysis_v2.evaluation.statistics.fast_batch_evaluator import fast_ic_eval
+from analysis_v2.evaluation import fast_ic_eval
 
 from .builder import build_dimension_panel
 from .types import Dimension, EvaluateResult
@@ -197,7 +197,7 @@ def _factor_correlation_safe(
     if not sub_panels:
         return None
     try:
-        from analysis_v2.evaluation.statistics.factor_correlation import compute_factor_correlation
+        from analysis_v2.evaluation import compute_factor_correlation
     except ImportError as exc:
         logger.debug("compute_factor_correlation unavailable: %s", exc)
         return None

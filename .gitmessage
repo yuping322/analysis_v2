@@ -1,0 +1,28 @@
+
+# <type>(<scope>): <brief description>
+#
+# Types:
+#   feat     — new feature
+#   fix      — bug fix
+#   refactor — code restructuring (no behavior change)
+#   test     — test addition/fix
+#   docs     — documentation only
+#   chore    — build/config/CI/tooling
+#   perf     — performance improvement
+#
+# Scopes (evaluation):
+#   evaluation/gates       — Gate framework
+#   evaluation/statistics  — IC/FDR/DSR/overfitting/stats
+#   evaluation/reporting   — reports/certificates
+#   scoring                — ETF/fund/portfolio scoring
+#   backtesting            — backtesting engine
+#   core                   — config/types/ic_core
+#   cli                    — CLI commands
+#   ml                     — machine learning
+#
+# Keep title ≤ 72 chars. Body optional, wrap at 72.
+#
+# Bad:   "er" / "dr" / "eee" / "fix bug"
+# Good:  "refactor(evaluation): converge CLI imports to UnifiedEvaluator"
+# Good:  "fix(backtesting): handle empty universe in factor strategy"
+# Good:  "feat(gates): add PBO gate for probability of backtest overfitting"
