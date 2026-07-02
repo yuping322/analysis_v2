@@ -137,6 +137,7 @@ def load_raw_data(cache_dir, start, end):
     c, o, h, l, v, a = [x[sorted(trading_symbols & set(x.columns))] for x in [c, o, h, l, v, a]]
 
     rets = c.pct_change().shift(-1)
+    concurrent_rets = c.pct_change()  # clean (no look-ahead) for factor construction
 
     pe = None
     mc = None
@@ -159,7 +160,7 @@ def load_raw_data(cache_dir, start, end):
     logger.info(
         f"Aligned: {len(c)} days x{c.shape[1]} stocks ({time.time() - t0:.1f}s)"
     )
-    return c, o, h, l, v, a, rets, pe, mc
+    return c, o, h, l, v, a, rets, concurrent_rets, pe, mc
 
 
 def make_factors(c, o, h, l, v, a, pe, mc):

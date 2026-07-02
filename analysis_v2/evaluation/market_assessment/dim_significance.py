@@ -25,14 +25,17 @@ from . import DIMENSION_8, DIMENSION_13, DIMENSION_DEPRECATED, INPUT_DIR, create
 logger = logging.getLogger(__name__)
 
 ALPHA_FILE = INPUT_DIR / "merged_daily_alpha.csv"
-TECH = ["Defense", "Alpha", "Theme", "Activity", "Oscillator"]
+# Active tech columns (subset that exists in data)
+_TECH_ALL = ["Defense", "Alpha", "Theme", "Activity", "Oscillator"]
+
 
 
 def load_alpha() -> pd.DataFrame:
     """Load and clean merged daily alpha."""
     df = pd.read_csv(ALPHA_FILE, parse_dates=["date"]).set_index("date")
     # Remove bad days (5+ dims identical due to NaN placeholder bug)
-    bad = df[TECH].apply(lambda r: r.nunique() == 1, axis=1)
+    _tech_cols = [c for c in _TECH_ALL if c in df.columns]
+    bad = df[_tech_cols].apply(lambda r: r.nunique() == 1, axis=1) if _tech_cols else pd.Series(False, index=df.index)
     clean = df[~bad]
     logger.info("alpha: %d days cleaned from %d (removed %d bad days)", len(clean), len(df), bad.sum())
     return clean

@@ -2404,3 +2404,44 @@ combined = combined.dropna(subset=["change_pct"])
 | Analyst 更名 | ✅ 已确认 | 数据源是东方财富业绩预告，不是分析师一致预期。建议更名为"业绩预告维度"。当前 merged_daily_alpha.csv 未覆盖，需下次重跑落地。 |
 | fillna(0.0) 根因 | ✅ 已给出修复代码 | stock_daily_dim_alpha.py 第 145 行 fillna(0.0)→dropna()。待 Phase 1 重跑数据前落地。 |
 
+
+---
+
+### Phase 3 — 代码落地 (2026-07-02)
+
+**文件变更清单：**
+
+| 文件 | 改动 | 状态 |
+|:---|:----|:----:|
+| `analysis_v2/evaluation/regime/market_state.py` | ① 输出路径统一到 `evaluation/market_analysis/`；② 状态逻辑砍回纯 2 维 v0 规则（SMB_20d + industry_dispersion_z） | ✅ |
+| `analysis_v2/evaluation/market_assessment/__init__.py` | ① DIMENSION_DEPRECATED 移除 Growth；② 新增 DIMENSION_DEPRECATED_REASONS dict；③ DIMENSION_8 保留列表并加注释说明 | ✅ |
+| `analysis_v2/evaluation/market_assessment/run_all.py` | 加入第 [6/6] 步：market_state 全量验证 | ✅ |
+
+**状态机核心逻辑（v0 pure-2D，冻结在代码中）：**
+
+```
+SMB_20d > 0 且 分散度 ≤ z_low(20%)          → CLUSTER_UPSIDE（抱团上行）
+SMB_20d < 0.5×阈值 且 分散度 ≥ z_high(80%)  → ROTATION_SPECULATIVE（轮动/妖股）
+SMB_20d < 阈值 且 分散度 ≥ z_high×0.7       → RISK_OFF_DEFENSIVE（普跌避险）
+其余                                         → CALM（平静）
+```
+
+阈值在 2020-2023 数据上定死（252 日滚动窗口训练期），2024-2026 OOS 只跑一遍不调参。
+
+**遗留问题（待下次重跑数据前落地）：**
+
+| 问题 | 位置 | 优先级 |
+|:---|:----|:-----:|
+| fillna(0) → dropna() | `scripts/stock_daily_dim_alpha.py:145` | P1 |
+| Analyst → PerformanceForecast 列名更新 | `merged_daily_alpha.csv` | P2 |
+| 持续性改善（切换 60d 均值） | 待 Phase 1 数据落地后再改 | P2 |
+
+**使用方式：**
+
+```bash
+# 跑全量市场评估（含状态识别）
+python3 -c "from analysis_v2.evaluation.market_assessment.run_all import run; run()"
+
+# 单独跑市场状态
+python3 -m analysis_v2.evaluation.regime.market_state
+```

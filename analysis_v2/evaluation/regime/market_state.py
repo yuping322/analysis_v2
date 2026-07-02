@@ -146,6 +146,21 @@ def classify_market_state(
         states.append({"date": row["date"], "state": state.value, "reason": reason})
         prev_state = state
 
+    # — return DataFrame with optional short-run smoothing —
+    states_df = pd.DataFrame(states)
+    if cfg.min_state_days > 1 and len(states_df) > cfg.min_state_days:
+        states_df["_state_orig"] = states_df["state"]
+        states_df["_run_id"] = (states_df["state"] != states_df["state"].shift(1)).cumsum()
+        _run_sizes = states_df.groupby("_run_id").size()
+        _short = _run_sizes[_run_sizes < cfg.min_state_days].index
+        for rid in _short:
+            mask = states_df["_run_id"] == rid
+            prev_run = states_df.loc[states_df["_run_id"] == rid - 1, "state"]
+            if not prev_run.empty:
+                states_df.loc[mask, "state"] = prev_run.iloc[-1]
+        states_df = states_df.drop(columns=["_state_orig", "_run_id"])
+    return states_df
+
 def compute_state_conditional_alpha(
     states: pd.DataFrame,
     alpha: pd.DataFrame,

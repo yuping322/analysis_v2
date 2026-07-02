@@ -631,7 +631,9 @@ class StorageDataSource(AbstractDataSource):
                 if result:
                     logger.info(
                         "Found %s components in older partition %s (requested date=%s)",
-                        index_symbol, pd, date or "(none)",
+                        index_symbol,
+                        pd,
+                        date or "(none)",
                     )
                     return result
         except Exception as exc:
@@ -1186,7 +1188,9 @@ class StorageDataSource(AbstractDataSource):
     def get_below_net_asset_stat(self) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_dividend_plan(self, symbol: str | None = None, year: str | None = None) -> pd.DataFrame:
+    def get_dividend_plan(
+        self, symbol: str | None = None, year: str | None = None
+    ) -> pd.DataFrame:
         return pd.DataFrame()
 
     def get_esg_rating(self, source: str = "sina") -> pd.DataFrame:
@@ -1196,12 +1200,70 @@ class StorageDataSource(AbstractDataSource):
         return pd.DataFrame()
 
     def get_market_anomalies(self) -> pd.DataFrame:
+        import os
+
+        snapshot_path = os.path.join(
+            str(self._manager.base_dir), "snapshot", "market_anomalies.parquet"
+        )
+        if os.path.exists(snapshot_path):
+            try:
+                return pd.read_parquet(snapshot_path)
+            except Exception:
+                pass
+        try:
+            from .akshare_adapter import AKShareDataSource
+
+            return AKShareDataSource().get_market_anomalies()
+        except Exception:
+            pass
         return pd.DataFrame()
 
     def get_new_high_low_stat(self) -> pd.DataFrame:
+        import os
+
+        snapshot_path = os.path.join(
+            str(self._manager.base_dir), "snapshot", "new_high_low_stat.parquet"
+        )
+        if os.path.exists(snapshot_path):
+            try:
+                return pd.read_parquet(snapshot_path)
+            except Exception:
+                pass
+        try:
+            from .akshare_adapter import AKShareDataSource
+
+            return AKShareDataSource().get_new_high_low_stat()
+        except Exception:
+            pass
         return pd.DataFrame()
 
-    def get_peer_comparison(self, symbol: str, comparison_type: str = "growth") -> pd.DataFrame:
+    def get_revenue_composition(
+        self, symbol: str, report_date: str | None = None
+    ) -> pd.DataFrame:
+        import os
+
+        snapshot_path = os.path.join(
+            str(self._manager.base_dir), "snapshot", "revenue_composition.parquet"
+        )
+        if os.path.exists(snapshot_path):
+            try:
+                df = pd.read_parquet(snapshot_path)
+                if symbol in df["symbol"].values:
+                    return df[df["symbol"] == symbol]
+            except Exception:
+                pass
+        where = {"symbol": symbol}
+        if report_date:
+            where["report_date"] = report_date
+        try:
+            return self._manager.read("revenue_composition", where=where)
+        except Exception:
+            pass
+        return pd.DataFrame()
+
+    def get_peer_comparison(
+        self, symbol: str, comparison_type: str = "growth"
+    ) -> pd.DataFrame:
         return pd.DataFrame()
 
     def get_share_structure(self, symbol: str) -> pd.DataFrame:

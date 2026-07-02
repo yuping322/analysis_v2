@@ -439,6 +439,134 @@ def _build_evaluation_certificate(
     )
 
 
+
+# ══════════════════════════════════════════════════════════════════
+# eval submit — 正式提交
+# ══════════════════════════════════════════════════════════════════
+
+def _cmd_submit(args: argparse.Namespace) -> int:
+    """正式提交因子评估——跑 UnifiedEvaluator + 写账本 + 出证书。"""
+    from analysis_v2.evaluation.unified import UnifiedEvaluator
+    from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
+    from analysis_v2.evaluation.ledger import Ledger
+
+    spec = FactorSpec(name=args.factor, universe=args.pool)
+    config = UnifiedConfig(start_date=args.start, end_date=args.end)
+    evaluator = UnifiedEvaluator(config=config)
+    cert = evaluator.evaluate(spec)
+
+    # 写账本
+    ledger = Ledger()
+    ch = ledger.append(
+        factor=args.factor,
+        cert=cert.level.value if hasattr(cert.level, 'value') else str(cert.level),
+        pool=args.pool,
+        score=getattr(cert, 'score', None),
+    )
+    cert_hash = ch[:12]
+
+    if getattr(args, 'json', None):
+        import json as _json
+        out = {"factor": args.factor, "cert": str(cert.level), "ledger_hash": cert_hash}
+        print(_json.dumps(out, ensure_ascii=False))
+    else:
+        print(f"Factor: {args.factor}")
+        print(f"Level:  {cert.level}")
+        print(f"Ledger: {cert_hash}")
+    return 0
+
+
+# ══════════════════════════════════════════════════════════════════
+# eval ledger — 查账本
+# ══════════════════════════════════════════════════════════════════
+
+def _cmd_ledger(args: argparse.Namespace) -> int:
+    """查看评估账本。"""
+    from analysis_v2.evaluation.ledger import Ledger
+    ledger = Ledger()
+
+    if getattr(args, 'verify', None):
+        ok = ledger.verify_chain()
+        print(f"Chain verification: {'PASS' if ok else 'FAIL'}")
+        print(f"Total entries: {ledger.count()}")
+        return 0 if ok else 1
+
+    factor = getattr(args, 'factor', None)
+    n = getattr(args, 'tail', 10)
+
+    if factor:
+        entries = ledger.entries_by_factor(factor)
+        print(f"Ledger entries for factor '{factor}': {len(entries)}")
+        for e in entries[-n:]:
+            print(f"  {e['timestamp'][:19]} | {e['cert']:5s} | hash={e['content_hash'][:12]}...")
+    else:
+        entries = ledger.tail(n)
+        print(f"Ledger (last {len(entries)} of {ledger.count()}):")
+        for e in reversed(entries):
+            print(f"  {e['timestamp'][:19]} | {e['factor']:20s} | {e['cert']:5s} | {e['content_hash'][:12]}...")
+    return 0
+
+
+# ══════════════════════════════════════════════════════════════════
+# eval baseline — 跑 BASELINE-1
+# ══════════════════════════════════════════════════════════════════
+
+def _cmd_baseline(args: argparse.Namespace) -> int:
+    """运行 BASELINE-1 端到端评估，输出报告。"""
+    from analysis_v2.evaluation.unified import UnifiedEvaluator
+    from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
+
+    print("Running BASELINE-1: low_vol + quality + ind_mom (equal-weight rank sum)")
+    print("Universe: ZZ800 (PIT) | Neutralize: [log_market_cap, sw_industry_l1]")
+    print("Rebalance: monthly | Portfolio: Top 50 equal-weight long-only")
+    print("Benchmark: 中证800全收益 | Cost: v1 protocol")
+    print("")
+
+    # 构建三个因子规格
+    baseline_spec = FactorSpec(
+        name="BASELINE-1",
+        universe="ZZ800",
+        factors=["-rank(volatility_60)", "rank(roe_ttm) + rank(-ACCA)", "rank(industry_momentum_3m)"],
+    )
+    config = UnifiedConfig(start_date="2015-01-01")
+    evaluator = UnifiedEvaluator(config=config)
+    cert = evaluator.evaluate(baseline_spec)
+
+    # 展示 BASELINE-1 四数
+    print("")
+    print(f"BASELINE-1 Certificate: {cert.level}")
+    print(f"  Annualized Excess: {getattr(cert, 'annualized_excess', 'N/A'):>8s}")
+    print(f"  IR:                {getattr(cert, 'ir', 'N/A'):>8s}")
+    print(f"  Max Drawdown:      {getattr(cert, 'max_drawdown', 'N/A'):>8s}")
+    print(f"  Turnover:          {getattr(cert, 'turnover', 'N/A'):>8s}")
+    return 0
+
+
+# ══════════════════════════════════════════════════════════════════
+# eval scan — 快速粗筛（不写账本）
+# ══════════════════════════════════════════════════════════════════
+
+def _cmd_scan(args: argparse.Namespace) -> int:
+    """快速粗筛因子——不写账本，结果不具证据效力。"""
+    from analysis_v2.evaluation.unified import UnifiedEvaluator
+    from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
+
+    spec = FactorSpec(name=args.factor, universe=args.pool)
+    config = UnifiedConfig(start_date=args.start, end_date=args.end)
+    evaluator = UnifiedEvaluator(config=config)
+    cert = evaluator.evaluate(spec)
+
+    if getattr(args, 'json', None):
+        import json as _json
+        out = {"factor": args.factor, "cert": str(cert.level), "scan": True, "disclaimer": "scan only, no evidentiary weight"}
+        print(_json.dumps(out, ensure_ascii=False))
+    else:
+        print(f"[SCAN] Factor: {args.factor}")
+        print(f"[SCAN] Level:  {cert.level}")
+        print("[SCAN] ⚠ 结果不具证据效力（scan mode，未写账本）")
+    return 0
+
+
 def register(subparsers: argparse._SubParsersAction) -> None:
     p = subparsers.add_parser("evaluation", help="因子评估认证：批量评估、证书管理")
     sub = p.add_subparsers(dest="action", required=True)
@@ -480,3 +608,33 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pl = sub.add_parser("list", help="查看评估目录中所有批次状态")
     pl.add_argument("--eval-root", type=str, default=".", help="共享评估目录根路径")
     pl.set_defaults(handler=_cmd_preview)
+    # ── eval submit — 正式提交因子评估 ──────────────────────────
+    es = sub.add_parser("submit", help="正式提交因子评估（写账本+出证书）")
+    es.add_argument("--factor", "-f", type=str, required=True, help="因子名")
+    es.add_argument("--pool", type=str, default="ZZ800", help="股票池")
+    es.add_argument("--start", type=str, default="2015-01-01", help="起始日期")
+    es.add_argument("--end", type=str, default=None, help="终止日期")
+    es.add_argument("--json", action="store_true", help="输出 JSON 到 stdout")
+    es.set_defaults(handler=_cmd_submit)
+
+    # ── eval ledger — 查账本 ─────────────────────────────────
+    el = sub.add_parser("ledger", help="查看评估账本")
+    el.add_argument("--tail", type=int, default=10, help="显示最后 N 条")
+    el.add_argument("--factor", type=str, default=None, help="按因子过滤")
+    el.add_argument("--verify", action="store_true", help="验证哈希链完整性")
+    el.set_defaults(handler=_cmd_ledger)
+
+    # ── eval baseline — 跑基线 ───────────────────────────────
+    eb = sub.add_parser("baseline", help="运行 BASELINE-1 端到端评估")
+    eb.add_argument("--json", action="store_true", help="输出 JSON 到 stdout")
+    eb.set_defaults(handler=_cmd_baseline)
+
+    # ── eval scan — 粗筛（不写账本）──────────────────────────
+    esc = sub.add_parser("scan", help="快速粗筛（不写账本，结果不具证据效力）")
+    esc.add_argument("--factor", "-f", type=str, required=True, help="因子名")
+    esc.add_argument("--pool", type=str, default="ZZ800", help="股票池")
+    esc.add_argument("--start", type=str, default="2015-01-01", help="起始日期")
+    esc.add_argument("--end", type=str, default=None, help="终止日期")
+    esc.add_argument("--json", action="store_true", help="输出 JSON 到 stdout")
+    esc.set_defaults(handler=_cmd_scan)
+
