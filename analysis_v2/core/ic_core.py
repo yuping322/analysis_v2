@@ -112,12 +112,29 @@ def ic_positive_ratio(ic_series: pd.Series) -> float:
     return float((valid > 0).mean()) if len(valid) > 0 else 0.0
 
 
-def ic_significance(ic_series: pd.Series) -> float:
-    """IC显著性检验 p-value（t-test: H0: mean=0）"""
+def ic_significance(
+    ic_series: pd.Series,
+    return_t_stat: bool = False,
+) -> float | tuple[float, float]:
+    """IC显著性检验（t-test: H0: mean=0）
+
+    Args:
+        ic_series: IC 序列
+        return_t_stat: 是否同时返回 t 统计量。默认 False 只返回 p-value。
+
+    Returns:
+        return_t_stat=False: p-value
+        return_t_stat=True: (t_stat, p_value) 元组
+    """
     valid = ic_series.dropna()
     if len(valid) <= 1:
+        if return_t_stat:
+            return 0.0, 1.0
         return 1.0
-    return float(stats.ttest_1samp(valid, 0)[1])
+    t_stat, p_val = stats.ttest_1samp(valid, 0)
+    if return_t_stat:
+        return float(t_stat), float(p_val)
+    return float(p_val)
 
 
 def ic_decay(ic_series: pd.Series, max_lag: int = 5) -> float:

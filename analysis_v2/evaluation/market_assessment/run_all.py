@@ -91,6 +91,39 @@ def run(out_dir: Path | None = None) -> dict:
     logger.info("Output: %s", out_dir)
     logger.info("%s", "=" * 70)
 
+    # 7. Factor-based market assessment (4d preset)
+    t0 = time.time()
+    logger.info("\n[7/6] Factor-Based Market Assessment (4D)...")
+    try:
+        from .four_dim_report import assess_market
+        ma_result = assess_market(
+            preset="4d",
+            start_date="2026-01-01",
+            end_date="2026-06-30",
+            out_dir=str(out_dir / "factor_assessment"),
+        )
+        results["factor_market_assessment"] = ma_result
+        logger.info("  done in %.1fs", time.time() - t0)
+    except Exception as e:
+        logger.error("  factor_market_assessment failed: %s", e)
+        results["factor_market_assessment"] = {"error": str(e)}
+
+    # 8. Factor availability summary
+    t0 = time.time()
+    logger.info("\n[8/6] Factor Availability Summary...")
+    try:
+        from .factor_loader import summarize_availability, get_preset
+        summ = summarize_availability(
+            get_preset("4d"),
+            start_date="2026-05-01",
+            end_date="2026-05-30",
+        )
+        results["factor_availability"] = summ
+        logger.info("  done in %.1fs", time.time() - t0)
+    except Exception as e:
+        logger.error("  factor_availability failed: %s", e)
+        results["factor_availability"] = {"error": str(e)}
+
     # ── 运行后自检 ──
     results["_output_check"] = verify_run_output(out_dir)
     n_created = sum(1 for v in results["_output_check"].values() if v["exists"])

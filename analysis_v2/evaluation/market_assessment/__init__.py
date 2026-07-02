@@ -1,13 +1,14 @@
 """
 analysis_v2.evaluation.market_assessment — 市场评估标准化程序
 
-DIMENSION 常量版本：v2 (2026-07-02)
-依据：docs/market_dimension_analysis.md 权威结论总表
+DIMENSION 常量版本：v3 (2026-07-02)
+依据：FOUR_DIM_ASSESS_PLAN.md + factor_loader.DIMENSION_FACTOR_MAP
 
 变更历史：
-- v2: DIMENSION_DEPRECATED 移除 Growth (滚动窗口显著保留),
-      DIMENSION_8 保留列表但标记"不建议单独使用",
-      新增 DIMENSION_DEPRECATED_REASONS dict 标注原因
+- v3: 新增 PRESET_4D / PRESET_8D / PRESET_15D 预设维度集,
+      新增 factor_loader / dim_scorer / four_dim_report 模块,
+      新增 DIMENSION_PRESETS 字典, 新增 PRESET_DIMENSIONS 映射
+- v2: DIMENSION_DEPRECATED 移除 Growth, DIMENSION_8 保留但标记不建议
 - v1: 初始版本
 """
 from __future__ import annotations
@@ -80,6 +81,47 @@ DIMENSION_DEPRECATED_REASONS: dict[str, str] = {
     "Accounting": "与CashFlow高度相关(r=0.74), 冗余",
     "Analyst": "数据仅286天(N不足), 已替换为PerformanceForecast(业绩预告)",
 }
+# ── 预设维度集（用于 factor_loader 模块） ──
+# 依据: evaluation/market_assessment/FOUR_DIM_ASSESS_PLAN.md §3.1
+# 兼容 DIMENSION_8 / DIMENSION_13 但推荐使用新预设
+PRESET_4D: list[str] = ["Defense", "Alpha", "SMB", "Theme"]
+PRESET_8D: list[str] = [
+    "Defense", "Alpha", "SMB", "Theme",
+    "CashFlow", "Leverage", "Efficiency", "Liquidity",
+]
+PRESET_15D: list[str] = [
+    "Defense", "Alpha", "SMB", "Theme",
+    "VolumePrice", "VolatilityRisk", "Pattern", "Trend",
+    "Dividend", "Growth", "Macro", "Sector", "Flow", "Liquidity",
+]
+
+# 预设名称映射（用于 report 模块）
+PRESET_NAMES: dict[str, str] = {
+    "4d": "四维度核心",
+    "8d": "八维度精简",
+    "15d": "十五维度全量",
+}
+
+# 预设名称 → 维度列表映射
+DIMENSION_PRESETS: dict[str, list[str]] = {
+    "4d": PRESET_4D,
+    "8d": PRESET_8D,
+    "15d": PRESET_15D,
+}
+
+
+def get_preset_dimensions(preset_name: str) -> list[str]:
+    """按预设名获取维度列表。"""
+    name = preset_name.lower().strip()
+    if name in DIMENSION_PRESETS:
+        return list(DIMENSION_PRESETS[name])
+    raise ValueError(f"Unknown preset: {preset_name}. Valid: {list(DIMENSION_PRESETS.keys())}")
+
+
+def list_presets() -> dict[str, str]:
+    """返回 {预设名: 说明} 字典。"""
+    return dict(PRESET_NAMES)
+
 # 注意: Growth 滚动窗口显著(熊市防御+1.5bp), 不再归入废弃
 #       Leverage/Liquidity 虽与 Defense/Efficiency 有重叠但保留
 
@@ -112,6 +154,9 @@ def get_latest_output_dir(domain: str = "market_analysis") -> Path:
 __all__ = [
     "DIMENSION_8", "DIMENSION_13", "DIMENSION_DEPRECATED",
     "DIMENSION_DEPRECATED_REASONS",
+    "PRESET_4D", "PRESET_8D", "PRESET_15D",
+    "PRESET_NAMES", "DIMENSION_PRESETS",
+    "get_preset_dimensions", "list_presets",
     "INPUT_DIR", "STABLE_EVALUATION_DIR",
     "create_output_dir", "get_latest_output_dir",
     "discover_inputs", "verify_run_output",

@@ -1249,17 +1249,36 @@ class StorageDataSource(AbstractDataSource):
             try:
                 df = pd.read_parquet(snapshot_path)
                 if symbol in df["symbol"].values:
-                    return df[df["symbol"] == symbol]
+                    return self._norm_rev_comp(df[df["symbol"] == symbol])
             except Exception:
                 pass
         where = {"symbol": symbol}
         if report_date:
             where["report_date"] = report_date
         try:
-            return self._manager.read("revenue_composition", where=where)
+            df = self._manager.read("revenue_composition", where=where)
+            if df.empty:
+                return df
+            return self._norm_rev_comp(df)
         except Exception:
             pass
         return pd.DataFrame()
+
+    @staticmethod
+    def _norm_rev_comp(df: pd.DataFrame) -> pd.DataFrame:
+        df = df.copy()
+        if "date" not in df.columns:
+            if "report_date" in df.columns:
+                df["date"] = pd.to_datetime(df["report_date"])
+            elif df.index.name == "report_date":
+                df["date"] = pd.to_datetime(df.index)
+            elif "date" in df.index.names:
+                df["date"] = pd.to_datetime(df.index.get_level_values("date"))
+        if "total_revenue" not in df.columns:
+            grp = df.groupby("date", group_keys=False) if "date" in df.columns else df.groupby(df.index.name)
+            df["total_revenue"] = grp["revenue"].transform("sum")
+        df = df.set_index("date").sort_index()
+        return df
 
     def get_peer_comparison(
         self, symbol: str, comparison_type: str = "growth"

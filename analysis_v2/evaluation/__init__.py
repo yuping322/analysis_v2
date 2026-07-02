@@ -21,7 +21,7 @@ analysis_v2.evaluation — 因子评估与分析模块
 
 from __future__ import annotations
 
-from ..core.ic_core import (
+from analysis_v2.core.ic_core import (
     cross_sectional_ic,
     cross_sectional_ic_long,
     ic_decay,
@@ -33,6 +33,7 @@ from ..core.ic_core import (
     ic_std,
     ic_summary,
 )
+
 from . import composite as composite_mod
 from . import data_quality as data_quality_mod
 from .adversarial import AdversarialValidator
@@ -43,12 +44,12 @@ from .audit import (
     verify_factors_registered,
 )
 from .batch_audit import BatchAuditResult, run_batch_audit
+from .candidate import FactorCandidate
 from .cap_stratification import (
     analyze_cap_stratification,
     bt_cap_split,
     load_market_cap_from_cache,
 )
-from .candidate import FactorCandidate
 from .capacity_analysis import (
     CapacityAnalysis,
     estimate_strategy_capacity,
@@ -56,6 +57,7 @@ from .capacity_analysis import (
     strategy_concentration_risk,
 )
 from .certificate import BatchEvaluationReport, FactorEvaluationCertificate
+from .eval_directory import BatchState, EvalDirectory
 from .factor_comparison.commercial_compare import (
     compute_batch_factors,
     get_all_symbols,
@@ -93,21 +95,29 @@ from .family_map import (
     validate_family_map,
 )
 from .fast_batch_evaluator import fast_ic_eval, load_raw_data, run_factor_pool
-from .eval_directory import BatchState, EvalDirectory
 from .fdr import FDRController
+from .gates import Gate, GateRegistry, register_gate
 from .ic_stability import run_stability_audit
 from .monitoring import FactorMonitor
 from .neutralized_ic import NeutralizedICResult, compute_neutralized_ic
-from .oos_certificate import OOSCertificate, OOSGateConfig, OOSValidationConfig, generate_oos_certificate
-from .orthogonality import OrthogonalityResult, compute_orthogonality, compute_orthogonality_single
-from .pit_audit import PITAuditResult, run_pit_audit
+from .oos_certificate import (
+    OOSCertificate,
+    OOSGateConfig,
+    OOSValidationConfig,
+    generate_oos_certificate,
+)
+from .orthogonality import (
+    OrthogonalityResult,
+    compute_orthogonality,
+    compute_orthogonality_single,
+)
+from .overfitting import OverfittingDetector
 from .package_protocol import (
     CandidatePackage,
     CandidatePackageManifest,
     CertificatePackage,
     PackageIO,
 )
-from .overfitting import OverfittingDetector
 from .panel_utils import (
     align_panels,
     build_factor_panel,
@@ -115,19 +125,11 @@ from .panel_utils import (
     multiindex_to_panel,
     panel_to_multiindex,
 )
+from .pit_audit import PITAuditResult, run_pit_audit
 from .quality_gate import QualityGate, quantize_factor
 from .registry import FactorRegistry
 from .reporting import create_summary_table, create_tear_sheet, plot_ic_timeseries
 from .scoring import FactorScorer, FactorSelector, compute_ic_weight, rank_factors
-from .gates import Gate, GateRegistry, register_gate
-from .unified import UnifiedEvaluator
-from .unified_types import (
-    FactorCertificate,
-    FactorSpec,
-    GateContext,
-    GateResult,
-    UnifiedConfig,
-)
 from .types import (
     AdversarialResult,
     AdvTestResult,
@@ -153,6 +155,14 @@ from .types import (
     RollingMonitorResult,
     StabilityResult,
 )
+from .unified import UnifiedEvaluator
+from .unified_types import (
+    FactorCertificate,
+    FactorSpec,
+    GateContext,
+    GateResult,
+    UnifiedConfig,
+)
 
 __all__ = [
     "ALL_FACTORS",
@@ -169,27 +179,27 @@ __all__ = [
     "BatchAuditResult",
     "BatchEvaluationReport",
     "BatchState",
-    "CapacityAnalysis",
-    "CapacityResult",
     "CandidatePackage",
     "CandidatePackageManifest",
+    "CapacityAnalysis",
+    "CapacityResult",
     "CertificatePackage",
     "DataMiningResult",
     "EconomicRobustness",
     "EvalDirectory",
     "EvaluationResult",
-    "FactorCandidate",
-    "FactorEvaluationCertificate",
     "FDRController",
     "FDRResult",
+    "FactorCandidate",
+    "FactorCertificate",
     "FactorCorrelationResult",
+    "FactorEvaluationCertificate",
     "FactorMetadata",
     "FactorMonitor",
     "FactorRegistry",
     "FactorScore",
     "FactorScorer",
     "FactorSelector",
-    "FactorCertificate",
     "FactorSpec",
     "FeatureStability",
     "Gate",
@@ -202,17 +212,21 @@ __all__ = [
     "MonitoringAlert",
     "NeutralizedICResult",
     "OOSCertificate",
-    "OrthogonalityResult",
     "OOSGateConfig",
     "OOSValidationConfig",
+    "OrthogonalityResult",
     "OutOfSampleResult",
     "OverfittingDetector",
     "OverfittingResult",
+    "PITAuditResult",
+    "PackageIO",
     "PerformanceComparison",
     "QualityGate",
     "QualityGateResult",
     "RollingMonitorResult",
     "StabilityResult",
+    "UnifiedConfig",
+    "UnifiedEvaluator",
     "align_panels",
     "analyze_cap_stratification",
     "build_auto_family_map",
@@ -222,13 +236,13 @@ __all__ = [
     "classify_column",
     "composite_mod",
     "compute_batch_factors",
-    "compute_neutralized_ic",
-    "compute_orthogonality",
-    "compute_orthogonality_single",
     "compute_factor_correlation",
     "compute_factor_orthogonality",
     "compute_factor_returns",
     "compute_ic_weight",
+    "compute_neutralized_ic",
+    "compute_orthogonality",
+    "compute_orthogonality_single",
     "create_summary_table",
     "create_tear_sheet",
     "cross_sectional_ic",
@@ -238,10 +252,10 @@ __all__ = [
     "estimate_strategy_capacity",
     "estimate_trade_capacity_from_factor",
     "fast_ic_eval",
+    "generate_oos_certificate",
     "get_all_symbols",
     "get_factor_family",
     "get_family_factors",
-    "generate_oos_certificate",
     "get_parquet_files",
     "ic_decay",
     "ic_half_life",
@@ -255,17 +269,15 @@ __all__ = [
     "load_raw_data",
     "merge_family_maps",
     "multiindex_to_panel",
-    "PackageIO",
     "panel_to_multiindex",
     "partial_ic",
-    "PITAuditResult",
     "plot_ic_timeseries",
     "print_returns_report",
     "rank_factors",
     "register_gate",
     "run_audit",
-    "run_batch_audit",
     "run_basic_validation",
+    "run_batch_audit",
     "run_comprehensive_validation",
     "run_compute_and_compare",
     "run_correlation_report",
@@ -276,8 +288,6 @@ __all__ = [
     "run_stability_audit",
     "strategy_concentration_risk",
     "trace_snapshot",
-    "UnifiedConfig",
-    "UnifiedEvaluator",
     "validate_family_map",
     "verify_factors_registered",
 ]
@@ -328,6 +338,12 @@ _lazy_reexport = [
     "CertificatePackage",
     "PackageIO",
 ]
-for _name in _lazy_reexport:
-    if _name not in __all__:
-        __all__.append(_name)
+# These re-exports are needed for backward compatibility (added via deprecation)
+__all__ += [
+    'CandidatePackage',
+    'CandidatePackageManifest',
+    'CertificatePackage',
+    'PackageIO',
+    'TraceResult',
+    'trace_snapshot',
+]

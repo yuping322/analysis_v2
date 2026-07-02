@@ -15,7 +15,8 @@ import matplotlib
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from scipy import stats
+from scipy import stats as scipy_stats
+from ..core import ic_core
 
 from .types import EvaluationResult, QualityGateResult
 
@@ -115,7 +116,7 @@ def plot_ic_distribution(
     ic_clean = ic_series.replace([np.nan, np.inf, -np.inf], 0.0)
     ax.hist(ic_clean, bins=50, density=True, alpha=0.6, color="steelblue", label="IC")
     kde_x = np.linspace(ic_clean.min(), ic_clean.max(), 200)
-    kde = stats.gaussian_kde(ic_clean)
+    kde = scipy_stats.gaussian_kde(ic_clean)
     ax.plot(kde_x, kde(kde_x), color="darkred", lw=2, label="KDE")
 
     ax.set_title(title)
@@ -144,7 +145,7 @@ def plot_ic_qq(
         _, ax = plt.subplots(1, 1, figsize=(14, 4))
 
     ic_clean = ic_series.replace([np.nan, np.inf, -np.inf], 0.0).values
-    stats.probplot(ic_clean, dist=stats.norm, plot=ax)
+    scipy_stats.probplot(ic_clean, dist=scipy_stats.norm, plot=ax)
     ax.set_title(title)
     ax.set_ylabel("Observed Quantile")
     ax.set_xlabel("Normal Distribution Quantile")
@@ -285,11 +286,11 @@ def plot_information_table(
             "Risk-Adjusted IC (IR)": [ic_t["IC"].mean() / ic_t["IC"].std()],
         }
     )
-    t_stat, p_val = stats.ttest_1samp(ic_t["IC"], 0)
+    t_stat, p_val = ic_core.ic_significance(ic_t["IC"], return_t_stat=True)
     summary["t-stat(IC)"] = t_stat
     summary["p-value(IC)"] = p_val
-    summary["IC Skew"] = stats.skew(ic_t["IC"])
-    summary["IC Kurtosis"] = stats.kurtosis(ic_t["IC"])
+    summary["IC Skew"] = scipy_stats.skew(ic_t["IC"])
+    summary["IC Kurtosis"] = scipy_stats.kurtosis(ic_t["IC"])
     return summary if return_df else None
 
 
