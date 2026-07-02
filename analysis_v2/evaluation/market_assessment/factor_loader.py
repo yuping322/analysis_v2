@@ -94,7 +94,7 @@ DIMENSION_FACTOR_MAP: dict[str, dict[str, Any]] = {
             "cube_of_size",
             "non_linear_size_cs",
         ],
-        "invert": [],
+        "invert": ["size", "natural_log_of_market_cap", "non_linear_size", "cube_of_size", "non_linear_size_cs"],
         "min_factors": 1,
     },
     "Theme": {
@@ -479,13 +479,6 @@ def _load_factor_panels(
         logger.info("After clone removal: %d dates remaining", len(panels[next(iter(panels))]) if panels else 0)
     return panels
 
-    panels = _build_factor_panels(raw)
-    logger.info("Built %d factor panels (%.1fs)", len(panels), time.time() - t0)
-    
-    # 3b. Check for clone dates in the built panels
-    clone_dates_after = _find_clone_dates_in_panels(panels)
-    if clone_dates_after:
-        logger.warning("Clone dates detected in final panels: %s", clone_dates_after)
 
 
 def _detect_flat_dates_raw(
