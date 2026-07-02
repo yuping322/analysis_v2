@@ -717,11 +717,7 @@ class IndustryNewHighLowSignal(SignalBase):
                         }
                     )
 
-            if symbol and (
-                symbol.endswith(".SH")
-                or symbol.endswith(".SZ")
-                or symbol.endswith(".BJ")
-            ):
+            if symbol and symbol.endswith((".SH", ".SZ", ".BJ")):
                 try:
                     components = self.data_source.get_index_components(
                         symbol, date=end_date

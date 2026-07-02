@@ -331,14 +331,14 @@ class PanelContext:
         """MA(window) / close"""
         return self._lazy(
             f"mac_{window}",
-            lambda: np.where(self.close != 0, self.ma(window) / self.close, 0.0),
+            lambda: np.where(self.close != 0, self.ma(window) / self.close, np.nan),
         )
 
     def emac(self, span: int) -> np.ndarray:
         """EMA(span) / close"""
         return self._lazy(
             f"emac_{span}",
-            lambda: np.where(self.close != 0, self.ema(span) / self.close, 0.0),
+            lambda: np.where(self.close != 0, self.ema(span) / self.close, np.nan),
         )
 
     # ── 复合指标（多输出） ──
@@ -386,7 +386,7 @@ class PanelContext:
             loss = np.where(ret < 0, -ret, 0.0)
             avg_gain = _rewm(gain, self.gl, 1.0 / window, 1)
             avg_loss = _rewm(loss, self.gl, 1.0 / window, 1)
-            rs = np.where(avg_loss == 0, 100.0, avg_gain / avg_loss)
+            rs = np.where(avg_loss == 0, np.where(avg_gain == 0, 1.0, np.inf), avg_gain / avg_loss)
             return 100.0 - 100.0 / (1.0 + rs)
 
         return self._lazy(f"rsi_{window}", _compute)
@@ -407,7 +407,7 @@ class PanelContext:
         """Rate of Change: pct_change(close, periods)"""
         return self._lazy(
             f"roc_{periods}",
-            lambda: _rpct(self.close, self.gl, periods).to_numpy(dtype=float),
+            lambda: _rpct(self.close, self.gl, periods).to_numpy(dtype=float) * 100.0,
         )
 
     def bias(self, window: int) -> np.ndarray:
@@ -415,9 +415,9 @@ class PanelContext:
         return self._lazy(
             f"bias_{window}",
             lambda: np.where(
-                self.ma(window) != 0,
+                ~np.isnan(self.ma(window)) & (self.ma(window) != 0),
                 (self.close - self.ma(window)) / self.ma(window) * 100.0,
-                0.0,
+                np.nan,
             ),
         )
 
@@ -431,7 +431,7 @@ class PanelContext:
             std = _rstd(self.close, self.gl, window, 2).to_numpy(dtype=float)
             upper = mid + num_std * std
             lower = mid - num_std * std
-            width = np.where(mid != 0, (upper - lower) / mid, 0.0)
+            width = np.where(mid != 0, (upper - lower) / mid, np.nan)
             return upper, mid, lower, width
 
         return self._lazy(f"boll_{window}_{num_std}", _compute)

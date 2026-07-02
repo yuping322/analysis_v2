@@ -159,6 +159,7 @@ cython_debug/
 
 # Local data cache
 data_cache/
+data_cache.tar.gz
 
 # Scratch files
 scratch/

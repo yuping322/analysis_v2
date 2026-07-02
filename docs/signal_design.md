@@ -1,7 +1,7 @@
 # 信号体系设计开发文档
 
 > 范围：仅信号模块（`analysis_v2/signals/`），不动架构、不动 base 类、不动 registry。
-> 现状：154 个已注册信号（日级 139 + 分钟级 15）+ 12 个待实现事件信号 + 4 个待实现 K 线模式。
+> 现状：158 个已注册信号（日级 143 + 分钟级 15）+ 12 个待实现事件信号 + 4 个待实现 K 线模式。
 > 目的：把"哪些信号要实现、怎么实现、谁来测"沉淀到一份文档，新人按文档就能开干。
 
 ---
@@ -382,7 +382,7 @@ uv run pytest tests/test_signals_direction_consistency.py -v
 | ✅ | `rsrs` | `RSSRSSignal` | `window=18, upper=0.7, lower=-0.7` | RSRS 标准化 β |
 | ✅ | `rsrs_index` | `RSSRSIndexSignal` | `window=18, upper=0.7, lower=-0.7` | 同上，在指数上计算 |
 
-### 3.11 日级 截面（5 ✅）
+### 3.11 日级 截面（6 ✅）
 
 | 状态 | 信号 | 类 | 关键参数 | 触发条件 |
 |---|---|---|---|---|
@@ -391,6 +391,7 @@ uv run pytest tests/test_signals_direction_consistency.py -v
 | ✅ | `limit_up_down` | `LimitUpDownSignal` | — | 涨停/跌停 |
 | ✅ | `north_flow` | `NorthFlowSignal` | `window=5` | 北向资金净流入/出异常 |
 | ✅ | `institutional_flow` | `InstitutionalFlowSignal` | `window=20` | 机构调研密集 |
+| ✅ | `concept_rotation` | `ConceptRotationSignal` | `window=5, top_n=5` | 概念板块轮动强度排名突变 |
 
 ### 3.12 日级 多周期（4 ✅）
 
@@ -401,9 +402,9 @@ uv run pytest tests/test_signals_direction_consistency.py -v
 | ✅ | `mtf_macd` | `MTFMACDSignal` | `12,26,9` | 日+周 MACD 共振 |
 | ✅ | `mtf_boll` | `MTFBollingerSignal` | `window=20, num_std=2` | 日+周布林带共振 |
 
-### 3.13 日级 事件驱动（6 ✅ + 4 🆕）
+### 3.13 日级 事件驱动（7 ✅ + 4 ✅）
 
-**已实现 6：**
+**已实现 11：**
 
 | 状态 | 信号 | 类 | 关键参数 | 触发条件 |
 |---|---|---|---|---|
@@ -413,19 +414,15 @@ uv run pytest tests/test_signals_direction_consistency.py -v
 | ✅ | `share_repurchase` | `ShareRepurchaseSignal` | `threshold_pct=0.03` | 股票回购公告 |
 | ✅ | `high_pledge` | `EquityPledgeSignal` | `pledge_pct=0.5, warning_drop=0.3` | 股权质押强平风险 |
 | ✅ | `corp_action` | `CorpActionSignal` | — | ST/摘帽/改名 |
+| ✅ | `management_holdings_change` | `ManagementHoldingsChangeSignal` | `threshold_pct=0.001, window=20` | 管理层净增持集群 |
+| ✅ | `dividend_plan_high_ratio` | `DividendPlanHighRatioSignal` | `dividend_threshold=0.05` | 高分红率预案 |
+| ✅ | `performance_express_surprise` | `PerformanceExpressSurpriseSignal` | `growth_threshold=0.2` | 业绩超预期 |
+| ✅ | `shareholder_concentration_change` | `ShareholderConcentrationChangeSignal` | `pct_threshold=0.05` | 股东集中度突变 |
+| ✅ | `market_anomaly` | `MarketAnomalySignal` | `window=5` | 市场异动检测 |
 
-**🆕 待实现 4（数据已就绪）：**
+### 3.14 日级 基本面（11 ✅）
 
-| 状态 | 信号 | 数据源 | 触发条件 | 实现要点 |
-|---|---|---|---|---|
-| 🆕 | `management_holdings_change` | `get_management_holdings` (4208 文件) | 管理层净增持集群 | 取窗口内多日叠加 + threshold=净增持 > 0.1% 总股本 |
-| 🆕 | `dividend_plan_high_ratio` | `get_dividend_plan` (849 文件) | 高分红率预案 | dividend_ratio > 5% 且首次预告 |
-| 🆕 | `performance_express_surprise` | `get_performance_express` (134 文件) | 业绩超预期 | 净利同比 > 阈值 + 同比加速 |
-| 🆕 | `shareholder_concentration_change` | `get_shareholder_changes` (11 文件) | 股东集中度突变 | top10 持股比例 Δ > 5% |
-
-### 3.14 日级 基本面（7 ✅ + 3 🆕）
-
-**已实现 7：**
+**已实现 11：**
 
 | 状态 | 信号 | 类 | 关键参数 | 触发条件 |
 |---|---|---|---|---|
@@ -436,14 +433,10 @@ uv run pytest tests/test_signals_direction_consistency.py -v
 | ✅ | `earnings_surprise` | `EarningsSurpriseSignal` | `std_mult=1.5` | 财报超预期 |
 | ✅ | `cf_quality` | `CashFlowQualitySignal` | — | 现金流质量评分 |
 | ✅ | `fin_health` | `FinancialHealthSignal` | — | Altman Z 综合评分 |
-
-**🆕 待实现 3（数据已就绪）：**
-
-| 状态 | 信号 | 数据源 | 触发条件 | 实现要点 |
-|---|---|---|---|---|
-| 🆕 | `performance_forecast_surprise` | `get_performance_forecast` | 预增/预减公告 | 同比增速 vs 一致预期 |
-| 🆕 | `analyst_upgrade_cluster` | `get_analyst_forecast` | 评级上调集群 | 30 日内 ≥ 3 家上调 |
-| 🆕 | `audit_opinion_warning` | `get_audit_opinion` (4 文件) | 非标意见 | 含 "保留" / "无法表示" |
+| ✅ | `revenue_composition_change` | `RevenueCompositionChangeSignal` | `threshold_pct=0.1, window=4` | 收入构成品类/区域结构突变 |
+| ✅ | `performance_forecast_surprise` | `PerformanceForecastSurpriseSignal` | `std_mult=1.5` | 预增/预减公告 |
+| ✅ | `analyst_upgrade_cluster` | `AnalystUpgradeClusterSignal` | `window=30, min_upgrades=3` | 评级上调集群 |
+| ✅ | `audit_opinion_warning` | `AuditOpinionWarningSignal` | — | 非标审计意见 |
 
 ### 3.15 日级 聪明钱（6 ✅）
 
@@ -520,7 +513,7 @@ uv run pytest tests/test_signals_direction_consistency.py -v
 | ✅ | `risk_budget` | `RiskBudgetSignal` | — | 风险预算分配 |
 | ✅ | `ensemble` | `EnsembleSignal` | — | 集成信号 |
 
-### 3.21 日级 市场广度（6 ✅）
+### 3.21 日级 市场广度（7 ✅）
 
 | 状态 | 信号 | 类 | 关键参数 | 触发条件 |
 |---|---|---|---|---|
@@ -530,6 +523,7 @@ uv run pytest tests/test_signals_direction_consistency.py -v
 | ✅ | `new_high_low` | `NewHighLowRatioSignal` | — | 新高/新低比 |
 | ✅ | `breadth_thrust` | `MarketBreadthThrust` | `lookback=10` | 广度推力 |
 | ✅ | `trin_arms` | `TRINSignal` | `lookback=20` | TRIN/Arms |
+| ✅ | `industry_new_high_low` | `IndustryNewHighLowSignal` | `window=20` | 行业层面新高/新低计数比 |
 
 ### 3.22 日级 模式（1 ✅ + 4 🚧）
 
@@ -601,21 +595,10 @@ uv run pytest tests/test_signals_direction_consistency.py -v
 | `get_performance_forecast` | — | — | 🆕 `performance_forecast_surprise` |
 | `get_audit_opinion` | 4 | — | 🆕 `audit_opinion_warning` |
 | `get_shareholder_changes` | 11 | — | 🆕 `shareholder_concentration_change` |
-| `get_revenue_composition` | 40 | — | (可补：收入结构突变) |
-| `get_concept_list` | — | — | (可补：概念板块轮动) |
-| `get_new_high_low_stat` | — | — | (可补：行业新高/新低) |
-| `get_dragon_tiger_list` | — | dragon_tiger | — |
-| `get_block_deal` | — | block_deal | — |
-| `get_margin_trading` | — | margin_balance | — |
-| `get_north_money` | — | north_flow | — |
-| `get_equity_pledge` | — | high_pledge | — |
-| `get_restricted_release` | — | restricted_unlock | — |
-| `get_repurchase_data` | — | share_repurchase | — |
-| `get_finance_indicators` | — | peg_signal / roe / pe / pb / cf / fin_health | — |
-| `get_valuation` | — | pe_percentile / pb_percentile | — |
-| `get_financial` | — | earnings_drift / earnings_surprise | — |
-| `get_daily_basic` | — | (无独立信号，作为辅助使用) | — |
-| `get_market_anomalies` | — | — | (可补：异常股筛选) |
+| `get_revenue_composition` | 40 | ✅ `revenue_composition_change` | — |
+| `get_concept_list` | — | ✅ `concept_rotation` | — |
+| `get_new_high_low_stat` | — | ✅ `industry_new_high_low` | — |
+| `get_market_anomalies` | — | ✅ `market_anomaly` | — |
 | `get_st_stocks` | — | corp_action | — |
 | `get_name_history` | — | corp_action | — |
 | `get_policy_news` | — | policy_benefit / policy_risk | — |
@@ -652,14 +635,16 @@ uv run pytest tests/test_signals_direction_consistency.py -v
 | 5 | `head_shoulders_bottom` | 300 | 同上，反向 |
 | 6 | `triangle_breakout` | 350 | 高点下移 + 低点抬升 |
 
-### 6.4 P3 — 冷门 / 边缘信号（4 个，回报不明确）
+### 6.4 P3 — 冷门 / 边缘信号（4 个，✅ 已实现）
 
-- `island_reversal` 岛形反转（罕见）
-- `revenue_composition` 收入构成突变（数据稀疏）
-- `concept_list` 概念板块轮动（已有截面信号可替代）
-- `new_high_low_stat` 行业新高/新低（与 `new_high_ratio` 部分重叠）
+| 状态 | 信号 | 实现文件 | 说明 |
+|---|---|---|---|
+| ✅ | `revenue_composition_change` | `fundamental.py` | 收入构成结构突变信号 |
+| ✅ | `concept_rotation` | `cross_sectional.py` | 概念板块轮动强度信号 |
+| ✅ | `industry_new_high_low` | `market_breadth.py` | 行业新高/新低计数信号 |
+| ✅ | `market_anomaly` | `events.py` | 市场异常检测信号 |
 
-**建议**：P3 暂缓，做完 P0/P1/P2 后看是否仍有 ROI 再决定。
+**注意**：`island_reversal` 仍为 🚧 待实现，见 §3.22。
 
 ---
 
@@ -784,14 +769,15 @@ patterns.py 中新增：
   - IslandReversalSignal
 ```
 
-### 9.3 4 个数据稀疏可选项
+### 9.3 4 个 P3 冷门信号（✅ 已实现）
 
 ```
-events.py 中可补（数据稀疏，P3 暂缓）：
-  - RevenueCompositionChangeSignal
-  - ConceptRotationSignal
-  - IndustryNewHighLowSignal
-  - MarketAnomalySignal
+P3 冷门信号（原"数据稀疏可选项"）已实现：
+
+  ✅ RevenueCompositionChangeSignal  → signals/fundamental.py
+  ✅ ConceptRotationSignal            → signals/cross_sectional.py
+  ✅ IndustryNewHighLowSignal         → signals/market_breadth.py
+  ✅ MarketAnomalySignal              → signals/events.py
 ```
 
 ### 9.4 文档变更记录

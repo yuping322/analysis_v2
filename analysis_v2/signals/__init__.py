@@ -49,6 +49,7 @@ from .cross import (
     VMACDCrossSignal,
 )
 from .cross_sectional import (
+    ConceptRotationSignal,
     IndustryMomentumSignal,
     InstitutionalFlowSignal,
     LimitUpDownSignal,
@@ -63,6 +64,7 @@ from .events import (
     EarningsCalendarSignal,
     EquityPledgeSignal,
     ManagementHoldingsChangeSignal,
+    MarketAnomalySignal,
     PerformanceExpressSurpriseSignal,
     RestrictedUnlockSignal,
     ShareRepurchaseSignal,
@@ -79,6 +81,7 @@ from .fundamental import (
     PEGSignal,
     PERatioSignal,
     PerformanceForecastSurpriseSignal,
+    RevenueCompositionChangeSignal,
     ROEExtremeSignal,
 )
 from .hedging import (
@@ -104,6 +107,7 @@ from .intraday_signals import (
 )
 from .market_breadth import (
     AdvanceDeclineSignal,
+    IndustryNewHighLowSignal,
     MarketBreadthThrust,
     McClellanOscSignal,
     NewHighLowRatioSignal,
@@ -324,6 +328,7 @@ __all__ = [
     "PERatioSignal",
     "PBRatioSignal",
     "ROEExtremeSignal",
+    "RevenueCompositionChangeSignal",
     "EarningsSurpriseSignal",
     "CashFlowQualitySignal",
     "FinancialHealthSignal",
@@ -339,6 +344,7 @@ __all__ = [
     "EquityPledgeSignal",
     "CorpActionSignal",
     "ManagementHoldingsChangeSignal",
+    "MarketAnomalySignal",
     "PerformanceExpressSurpriseSignal",
     "ShareholderConcentrationChangeSignal",
     # 新闻/事件信号
@@ -361,6 +367,7 @@ __all__ = [
     "SentimentReversalSignal",
     "SentimentSurgeSignal",
     # 截面信号
+    "ConceptRotationSignal",
     "IndustryMomentumSignal",
     "SectorRelativeSignal",
     "LimitUpDownSignal",
@@ -375,6 +382,7 @@ __all__ = [
     "InsiderTradeSignal",
     # 市场广度信号
     "AdvanceDeclineSignal",
+    "IndustryNewHighLowSignal",
     "McClellanOscSignal",
     "StocksAboveMASignal",
     "NewHighLowRatioSignal",

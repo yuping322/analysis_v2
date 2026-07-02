@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import warnings
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -12,7 +13,8 @@ from analysis_v2.evaluation.certificate import (
     BatchEvaluationReport,
     FactorEvaluationCertificate,
 )
-from analysis_v2.evaluation.core import Evaluator
+from analysis_v2.evaluation.unified import UnifiedEvaluator
+from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
 from analysis_v2.evaluation.neutralized_ic import compute_neutralized_ic
 from analysis_v2.evaluation.oos_certificate import (
     OOSGateConfig,
@@ -58,7 +60,17 @@ class FullEvaluationConfig:
 class FullFactorEvaluator:
     def __init__(self, config: FullEvaluationConfig | None = None):
         self.config = config or FullEvaluationConfig()
-        self.evaluator = Evaluator(config=self.config.evaluator_config)
+        unified_cfg = UnifiedConfig(
+            periods=self.config.periods,
+            do_backtest=False,
+            enabled_gates=["quality_gate"],
+        )
+        self._unified = UnifiedEvaluator(config=unified_cfg)
+        warnings.warn(
+            "FullFactorEvaluator is deprecated — use UnifiedEvaluator from evaluation.unified instead. "
+            "This class will be removed in v2.0.",
+            DeprecationWarning, stacklevel=2,
+        )
 
     def evaluate_candidate(
         self,
@@ -72,15 +84,14 @@ class FullFactorEvaluator:
         try:
             factor_panel = build_factor_panel(factor_data, cand.name)
             factor_panel = factor_panel * cand.direction
-            quality_result = self.evaluator.evaluate(
-                factor_panel,
-                close_data,
-                factor_name=cand.name,
-                periods=self.config.periods,
-                do_adversarial=False,
-                do_anti_overfit=False,
+            spec = FactorSpec(
+                name=cand.name, panel=factor_panel, horizon=int(cand.horizon or 1)
             )
-            from analysis_v2.backtesting.factor_strategy import FactorStrategyConfig, run_factor_strategy_backtest
+            cert = self._unified.evaluate(spec, close_data=close_data)
+            from analysis_v2.backtesting.factor_strategy import (
+                FactorStrategyConfig,
+                run_factor_strategy_backtest,
+            )
             strategy_config = FactorStrategyConfig(
                 top_k=self.config.top_k,
                 rebalance=self.config.rebalance,  # type: ignore[arg-type]
@@ -127,7 +138,7 @@ class FullFactorEvaluator:
                 except Exception:
                     logger.debug("Neutralized IC failed", exc_info=True)
 
-            return self._build_certificate(cand, quality_result, strategy_bt, oos, pit_result=pit_result, neutralized_ic=neutralized_ic)
+            return self._build_certificate(cand, cert, strategy_bt, oos, pit_result=pit_result, neutralized_ic=neutralized_ic)
         except Exception as exc:
             return FactorEvaluationCertificate(
                 factor_id=cand.factor_id,
@@ -195,7 +206,10 @@ class FullFactorEvaluator:
         return BatchEvaluationReport.from_certificates(certificates, metadata=batch_metadata)
 
     def _oos_backtest_fn(self, close: pd.DataFrame, factor: pd.DataFrame, **_: Any) -> Any:
-        from analysis_v2.backtesting.factor_strategy import FactorStrategyConfig, run_factor_strategy_backtest
+        from analysis_v2.backtesting.factor_strategy import (
+            FactorStrategyConfig,
+            run_factor_strategy_backtest,
+        )
         return run_factor_strategy_backtest(
             close,
             factor,
@@ -213,19 +227,19 @@ class FullFactorEvaluator:
     def _build_certificate(
         self,
         candidate: FactorCandidate,
-        evaluation: Any,
+        cert: Any,
         strategy_bt: Any,
         oos: Any,
         *,
         pit_result: Any = None,
         neutralized_ic: Any = None,
     ) -> FactorEvaluationCertificate:
-        qg = evaluation.quality_gate
+        qg = cert.quality_gate_result
         bt = strategy_bt.result
         coverage = qg.capacity_analysis.coverage_ratio if qg else 0.0
-        failure_reasons = self._failure_reasons(evaluation, bt, oos, strategy_bt.diagnostics)
+        failure_reasons = self._failure_reasons(cert, bt, oos, strategy_bt.diagnostics)
         recommendations = self._recommendations(oos, strategy_bt.diagnostics)
-        final_score = self._final_score(evaluation, bt, oos, strategy_bt.diagnostics)
+        final_score = self._final_score(cert, bt, oos, strategy_bt.diagnostics)
         if failure_reasons:
             status = "fail"
         elif final_score >= 70 and oos.pass_gate:
@@ -238,7 +252,7 @@ class FullFactorEvaluator:
             factor_name=candidate.name,
             status=status,
             grade=grade,
-            ic=self._ic_dict(evaluation),
+            ic=self._ic_dict(cert),
             oos=oos.to_dict(),
             backtest={
                 "total_return": bt.total_return,
@@ -254,8 +268,8 @@ class FullFactorEvaluator:
                 "max_single_weight": strategy_bt.diagnostics.get("max_single_weight", 0.0),
                 "cost_bps_per_day": strategy_bt.diagnostics.get("cost_bps_per_day", 0.0),
                 "coverage_ratio": coverage,
-            },
-            robustness=self._robustness_dict(evaluation),
+           },
+            robustness=self._robustness_dict(cert),
             pit_audit=pit_result.to_dict() if pit_result else {"status": "not_run", "leakage_score": 0.0},
             neutralized_ic=neutralized_ic.to_dict() if neutralized_ic else {},
             qsearch_metrics=candidate.qsearch_metrics,
@@ -265,8 +279,8 @@ class FullFactorEvaluator:
             metadata=candidate.metadata | {"source": candidate.source, "expr": candidate.expr, "universe": candidate.universe, "horizon": candidate.horizon},
         )
 
-    def _failure_reasons(self, evaluation: Any, bt: Any, oos: Any, diagnostics: dict[str, Any]) -> list[str]:
-        qg = evaluation.quality_gate
+    def _failure_reasons(self, cert: Any, bt: Any, oos: Any, diagnostics: dict[str, Any]) -> list[str]:
+        qg = cert.quality_gate_result
         coverage = qg.capacity_analysis.coverage_ratio if qg else 0.0
         failures = []
         if qg and qg.status.lower() in {"failed", "fail"}:
@@ -291,8 +305,8 @@ class FullFactorEvaluator:
             recommendations.append("turnover high; test lower rebalance frequency")
         return recommendations
 
-    def _final_score(self, evaluation: Any, bt: Any, oos: Any, diagnostics: dict[str, Any]) -> float:
-        qg = evaluation.quality_gate
+    def _final_score(self, cert: Any, bt: Any, oos: Any, diagnostics: dict[str, Any]) -> float:
+        qg = cert.quality_gate_result
         ic_score = _clip_score(abs(qg.ic_analysis.ic_ir if qg else 0.0), 0.0, 1.0)
         oos_score = _clip_score(oos.oos_sharpe, 0.0, 1.5)
         dd_score = _clip_score(1.0 + bt.max_drawdown, 0.5, 1.0)
@@ -302,8 +316,8 @@ class FullFactorEvaluator:
         turnover_score = _clip_score(1.0 - min(turnover, 1.0), 0.0, 1.0)
         return float(100.0 * (0.25 * ic_score + 0.25 * oos_score + 0.15 * dd_score + 0.15 * consistency_score + 0.1 * coverage_score + 0.1 * turnover_score))
 
-    def _ic_dict(self, evaluation: Any) -> dict[str, Any]:
-        qg = evaluation.quality_gate
+    def _ic_dict(self, cert: Any) -> dict[str, Any]:
+        qg = cert.quality_gate_result
         if not qg:
             return {}
         ic = qg.ic_analysis
@@ -320,14 +334,14 @@ class FullFactorEvaluator:
             "quality_status": qg.status,
         }
 
-    def _robustness_dict(self, evaluation: Any) -> dict[str, Any]:
+    def _robustness_dict(self, cert: Any) -> dict[str, Any]:
         data = {}
-        if evaluation.adversarial:
-            data["adversarial_score"] = evaluation.adversarial.score
-            data["adversarial_recommendation"] = evaluation.adversarial.recommendation
-        if evaluation.anti_overfit_stats:
-            data["anti_overfit_score"] = evaluation.anti_overfit_stats.score
-            data["anti_overfit_recommendation"] = evaluation.anti_overfit_stats.recommendation
+        if cert.adversarial_result:
+            data["adversarial_score"] = cert.adversarial_result.score
+            data["adversarial_recommendation"] = cert.adversarial_result.recommendation
+        if cert.anti_overfit_result:
+            data["anti_overfit_score"] = cert.anti_overfit_result.score
+            data["anti_overfit_recommendation"] = cert.anti_overfit_result.recommendation
         return data
 
     @staticmethod

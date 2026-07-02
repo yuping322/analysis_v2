@@ -74,9 +74,6 @@ DEFAULT_EXCLUDE_CATEGORIES: tuple[str, ...] = (
     "ai_gen",
     "champion",
     "intraday",
-    "qlib",
-    "alpha101",
-    "alpha191",
 )
 DEFAULT_FACTORS: list[str] | None = None
 

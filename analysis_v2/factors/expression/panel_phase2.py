@@ -156,7 +156,7 @@ def panel_vec_sum(*frames: pd.DataFrame) -> pd.DataFrame:
 
 
 def _stack_apply(*frames: pd.DataFrame, reducer) -> pd.DataFrame:
-    """Apply a numpy reducer (np.nanmin / np.nanmax / np.nansum / np.nanmean) element-wise."""
+    """Apply a numpy reducer (np.nanmin / np.nanmax / np.nansum / np.nanmean)."""
     aligned = _stack_frames(*frames)
     if not aligned:
         return pd.DataFrame()

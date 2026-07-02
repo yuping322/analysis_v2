@@ -98,26 +98,11 @@ def compute_transform(expr: str, panel: pd.DataFrame) -> pd.Series:
 
 
 def compute_daily_ic(factor_vals: pd.Series, returns: pd.Series) -> pd.Series:
-    from scipy.stats import spearmanr
-
-    df = pd.DataFrame({"f": factor_vals, "r": returns}).dropna()
-    by_date = df.groupby(level="date")
-    ics = {}
-    for date, grp in by_date:
-        if len(grp) < 30:
-            continue
-        fv = grp["f"].values
-        rv = grp["r"].values
-        if np.all(fv == fv[0]) or np.all(rv == rv[0]):
-            continue
-        try:
-            ic, _ = spearmanr(fv, rv)
-            ics[date] = ic if not np.isnan(ic) else None
-        except Exception:
-            continue
-    s = pd.Series(ics).dropna().sort_index()
-    s.index = pd.DatetimeIndex(s.index)
-    return s
+    from analysis_v2.core.ic_core import cross_sectional_ic
+    # Convert multiindexed Series (date, symbol) to date×symbol DataFrames
+    f_panel = factor_vals.unstack("symbol")
+    r_panel = returns.unstack("symbol")
+    return cross_sectional_ic(f_panel, r_panel, method="rank", min_stocks=30)
 
 
 def rolling_ic_ir(ic_series: pd.Series, window: int = 60) -> pd.Series:

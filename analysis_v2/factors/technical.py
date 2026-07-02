@@ -19,7 +19,6 @@ from ..core.utils import trim_result as _trim_result
 from ..indicators import atr, boll, boll_width, ema, kdj, ma, macd, momentum, roc, rsi
 from ._vectorize import get_or_create_ctx, vec_to_wide
 from .base import FactorBase, FactorRegistry
-from ._vectorize import get_or_create_ctx, vec_to_wide
 
 
 def _plrc_slope(close_series, window):
@@ -612,13 +611,13 @@ class KDJFactor(FactorBase):
         "构造/计算方法：\n"
         "1. 计算未成熟随机值 RSV = 100 × (Close - Lowₙ) / (Highₙ - Lowₙ)\n"
         "   其中 Lowₙ = 最近 n=9 日最低价，Highₙ = 最近 n=9 日最高价\n"
-        "2. K = 2/3 × K₋₁ + 1/3 × RSV（初始值 K₀ = 50）\n"
-        "3. D = 2/3 × D₋₁ + 1/3 × K（初始值 D₀ = 50）\n"
+        "2. K = EWMA(RSV, α=1/3)，即 K = 2/3 × K₋₁ + 1/3 × RSV，K₀ = RSV₀\n"
+        "3. D = EWMA(K, α=1/3)，即 D = 2/3 × D₋₁ + 1/3 × K，D₀ = K₀\n"
         "4. J = 3 × K - 2 × D\n"
         "公式：\n"
         "- RSV(n) = 100 × (C - Lₙ) / (Hₙ - Lₙ)\n"
-        "- K = 2/3 × K₋₁ + 1/3 × RSV\n"
-        "- D = 2/3 × D₋₁ + 1/3 × K\n"
+        "- K = 2/3 × K₋₁ + 1/3 × RSV (K₀ = RSV₀)\n"
+        "- D = 2/3 × D₋₁ + 1/3 × K (D₀ = K₀)\n"
         "- J = 3K - 2D\n"
         "注：本实现调用 indicators.kdj(df['high'], df['low'], df['close'])"
     )

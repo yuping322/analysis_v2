@@ -1,0 +1,37 @@
+# SMA Cross Strategy — demo scenario
+meta:
+  name: sma_cross_demo
+  description: "Simple SMA crossover strategy with volatility filter"
+  version: "0.1.0"
+
+panels:
+  market_data:
+    description: "OHLCV data with MultiIndex (instrument, datetime)"
+    instrument_col: "instrument"
+    time_col: "datetime"
+    frequency: "1d"
+    required: true
+
+components:
+  - name: sma_20
+    class_path: "analysis_v2.ml.platform.scenarios.demo_components.SMA20"
+  - name: sma_50
+    class_path: "analysis_v2.ml.platform.scenarios.demo_components.SMA50"
+  - name: cross_signal
+    class_path: "analysis_v2.ml.platform.scenarios.demo_components.CrossSignal"
+  - name: vol_filter
+    class_path: "analysis_v2.ml.platform.scenarios.demo_components.VolFilter"
+    lifecycle: "EXPERIMENTAL"
+  - name: daily_report
+    class_path: "analysis_v2.ml.platform.scenarios.demo_components.DailyReport"
+    lifecycle: "PERIPHERY"
+
+pipeline:
+  - name: sma_20
+  - name: sma_50
+  - name: cross_signal
+    depends_on: [sma_20, sma_50]
+  - name: vol_filter
+    depends_on: [sma_20, sma_50]
+  - name: daily_report
+    depends_on: [cross_signal]

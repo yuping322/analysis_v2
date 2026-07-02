@@ -34,12 +34,12 @@ def safe_div(a: pd.DataFrame, b: pd.DataFrame) -> pd.DataFrame:
 
 
 KNOWN_BAD_DATES = [
-    # 2026-05-25 to 2026-06-05: sparse data (1046 -> 196 symbols), hfq-level prices
-    '2026-05-25', '2026-05-26', '2026-05-27', '2026-05-28', '2026-05-29',
-    '2026-06-01', '2026-06-02', '2026-06-03', '2026-06-04', '2026-06-05',
-    # 2026-06-08 to 2026-06-22: hfq -> qfq price transition (close jumps)
-    '2026-06-08', '2026-06-09', '2026-06-10', '2026-06-11', '2026-06-12',
-    '2026-06-15', '2026-06-16', '2026-06-17', '2026-06-18', '2026-06-22',
+    # 2026-06-23~2026-06-26: tushare data has only ~5192 symbols (vs 5527+ normal).
+    # Missing ~300 stocks (delisted/suspended names). Insufficient for
+    # full cross-sectional factor computation.
+    # NOTE: 2026-07-01 was previously excluded for volume/amount scaling issues;
+    # those have been fixed (volume x100, amount x1000).
+    "2026-06-23", "2026-06-24", "2026-06-25", "2026-06-26",
 ]
 
 
@@ -340,12 +340,13 @@ def add_sentiment_composite(panels: dict, c: pd.DataFrame, o: pd.DataFrame,
         panels[f"{_N}_composite"] = composite
 
     # ── 6. 题材动量（Theme Momentum）——连板/题材持续性 proxy──
-    # 连续上涨/下跌强度
+    # 连续上涨/下跌强度 (use concurrent returns, not forward returns)
+    _conc_rets_local = c.pct_change()
     for w in [3, 5, 10]:
-        streak_up = rets.rolling(w).apply(
+        streak_up = _conc_rets_local.rolling(w).apply(
             lambda x: (x > 0).all() * x.sum() if len(x) == w else np.nan,
             raw=True)
-        streak_down = rets.rolling(w).apply(
+        streak_down = _conc_rets_local.rolling(w).apply(
             lambda x: (x < 0).all() * x.sum() if len(x) == w else np.nan,
             raw=True)
         panels[f"{_N}_streak_up_{w}"] = streak_up
@@ -1005,7 +1006,7 @@ def add_growth_composite(panels: dict) -> dict:
             return panels
         fdf["symbol"] = fdf["symbol"].str.lower()
         for col in yoy_check:
-            if col in panels:
+            if col in panels and panels[col].notna().sum().sum() > 0:
                 continue
             try:
                 sub = fdf[["date", "symbol", col]].dropna(subset=[col])
@@ -1401,17 +1402,21 @@ def build_sector_report(
             if n_stocks < 3:
                 continue
 
-            syms_present = [s for s in syms_in_ind if s in rets.columns]
+            # Check syms present in rets (forward returns) and rets_conc (concurrent)
+            syms_in_rets = [s for s in syms_in_ind if s in rets.columns]
+            syms_in_conc = [s for s in syms_in_ind if rets_conc is not None and s in rets_conc.columns]
+            # Use whichever has more symbols available, preferring rets
+            syms_present = syms_in_rets if len(syms_in_rets) >= 3 else syms_in_conc
             if len(syms_present) < 3:
                 continue
 
             r = rets.loc[d, syms_present] if d in rets.index else pd.Series(dtype=float)
             # Use concurrent returns for daily avg (not forward returns)
             if rets_conc is not None and d in rets_conc.index:
-                r_conc = rets_conc.loc[d, syms_present]
-                avg_ret = r_conc.mean()
+                r_conc = rets_conc.loc[d, [s for s in syms_present if s in rets_conc.columns]]
+                avg_ret = r_conc.mean() if len(r_conc) > 0 else None
             else:
-                r = rets.loc[d, syms_present] if d in rets.index else pd.Series(dtype=float)
+                r = rets.loc[d, [s for s in syms_present if s in rets.columns]] if d in rets.index else pd.Series(dtype=float)
                 avg_ret = r.mean()
 
             # Return over windows
@@ -1423,7 +1428,7 @@ def build_sector_report(
                         window_data = rets_conc.loc[:d].iloc[-w:]
                     else:
                         window_data = rets.loc[:d].iloc[-w:]
-                    cum_ret = (1 + window_data[syms_present]).prod() - 1
+                    cum_ret = (1 + window_data[[s for s in syms_present if s in window_data.columns]]).prod() - 1
                     ret_wins[w] = cum_ret.mean() if len(cum_ret.dropna()) > 0 else None
                 else:
                     ret_wins[w] = None
@@ -1437,32 +1442,41 @@ def build_sector_report(
             for w_mom in [5, 20, 60]:
                 col = f"ind_momentum_{w_mom}"
                 if col in panels and d in panels[col].index:
-                    vals = panels[col].loc[d, syms_present].dropna()
+                    # Only select symbols that exist in this panel's columns
+                    panel_syms = [s for s in syms_present if s in panels[col].columns]
+                    if len(panel_syms) >= 3:
+                        vals = panels[col].loc[d, panel_syms].dropna()
+                    else:
+                        vals = pd.Series(dtype=float)
                     row[f"momentum_{w_mom}d"] = vals.median() if len(vals) > 0 else None
                 col_a = f"ind_adjusted_mom_{w_mom}"
                 if col_a in panels and d in panels[col_a].index:
-                    vals = panels[col_a].loc[d, syms_present].dropna()
+                    panel_syms = [s for s in syms_present if s in panels[col_a].columns]
+                    vals = panels[col_a].loc[d, panel_syms].dropna() if panel_syms else pd.Series(dtype=float)
                     row[f"adjusted_mom_{w_mom}d"] = vals.median() if len(vals) > 0 else None
 
             # Breadth
             for w_b in [20, 60]:
                 col = f"ind_breadth_{w_b}"
                 if col in panels and d in panels[col].index:
-                    vals = panels[col].loc[d, syms_present].dropna()
+                    panel_syms = [s for s in syms_present if s in panels[col].columns]
+                    vals = panels[col].loc[d, panel_syms].dropna() if panel_syms else pd.Series(dtype=float)
                     row[f"breadth_{w_b}d"] = vals.median() if len(vals) > 0 else None
 
             # Rotation
             for w_r in [5, 20]:
                 col = f"ind_rotation_{w_r}"
                 if col in panels and d in panels[col].index:
-                    vals = panels[col].loc[d, syms_present].dropna()
+                    panel_syms = [s for s in syms_present if s in panels[col].columns]
+                    vals = panels[col].loc[d, panel_syms].dropna() if panel_syms else pd.Series(dtype=float)
                     row[f"rotation_{w_r}d"] = vals.median() if len(vals) > 0 else None
 
             # Defense composite (if available)
             for comp_name in ["defense_composite", "value_composite", "quality_composite",
                               "stable_composite", "div_yield", "dividend_composite"]:
                 if comp_name in panels and d in panels[comp_name].index:
-                    vals = panels[comp_name].loc[d, syms_present].dropna()
+                    comp_syms = [s for s in syms_present if s in panels[comp_name].columns]
+                    vals = panels[comp_name].loc[d, comp_syms].dropna() if comp_syms else pd.Series(dtype=float)
                     row[comp_name] = vals.median() if len(vals) > 0 else None
 
             rows.append(row)
@@ -1764,8 +1778,9 @@ def evaluate_new_factors(
             print(f"{'='*70}")
             for col in ["return_5d", "return_20d", "momentum_5d", "momentum_20d", "breadth_20d", "defense_composite", "value_composite"]:
                 if col in latest.columns:
-                    top5 = latest.dropna(subset=[col]).nlargest(5, col)
-                    bot5 = latest.dropna(subset=[col]).nsmallest(5, col)
+                    safe_col = pd.to_numeric(latest[col], errors="coerce")
+                    top5 = latest.assign(**{col: safe_col}).dropna(subset=[col]).nlargest(5, col)
+                    bot5 = latest.assign(**{col: safe_col}).dropna(subset=[col]).nsmallest(5, col)
                     if len(top5) > 0:
                         print(f"\n  [Top] {col}:")
                         for _, r in top5.iterrows():

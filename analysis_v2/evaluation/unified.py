@@ -26,7 +26,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from analysis_v2.evaluation.panel_utils import build_factor_panel, build_returns_panel
+from analysis_v2.evaluation.panel_utils import build_returns_panel
 from analysis_v2.evaluation.unified_types import (
     FactorCertificate,
     FactorSpec,
@@ -84,14 +84,6 @@ class UnifiedEvaluator:
         self._backtest_runner: Any = None
 
     # ── 内部懒加载 ──────────────────────────────────────────────
-
-    def _get_evaluator(self) -> Any:
-        if self._evaluator is None:
-            from analysis_v2.evaluation.core import Evaluator
-            self._evaluator = Evaluator(
-                config=self.config.quality_gate_cfg,
-            )
-        return self._evaluator
 
     def _get_scorer(self) -> Any:
         if self._scorer is None:
@@ -157,72 +149,61 @@ class UnifiedEvaluator:
                 },
             )
 
-            # ── Step 2: QualityGate (always on) ──
-            logger.info("Step 2: Running QualityGate...")
-            evaluator = self._get_evaluator()
-            result = evaluator.evaluate(
-                factor_panel,
-                close_data,
-                factor_name=spec.name,
-                periods=self.config.periods,
-                do_adversarial=False,
-                do_anti_overfit=False,
-            )
-            cert.evaluation_result = result
-            cert.quality_gate_result = result.quality_gate
-
-            # FactorScorer
-            scorer = self._get_scorer()
-            score = scorer.score(
-                result.quality_gate,
-                period=self.config.periods[0],
-                factor_name=spec.name,
-            )
-            cert.score_result = score
-            cert.score = score.total_score
-            cert.grade = score.grade
-
-            # ── Step 3: OOS Gate ──
-            if self.config.enabled_gates is not None and len(self.config.enabled_gates) > 0 and "oos" not in self.config.enabled_gates:
-                pass
-            else:
-                logger.info("Step 3: Running OOS validation...")
-            self._run_oos(cert, factor_panel, close_data, spec)
-
-            # ── Step 4: Pluggable Gates ──
-            logger.info("Step 4: Running %d pluggable gates...", len(self._gates))
+            # ── Step 2: 统一运行所有 Gates（quality_gate, oos, adversarial, anti_overfit, plus 外置 Gate）──
+            logger.info("Step 2: Running %d gates uniformly...", len(self._gates))
             for gate in self._gates:
-                gate_name = gate.name
-                # 跳过内置已经跑过的 gate
-                if gate_name in ("quality_gate", "oos"):
-                    continue
                 try:
                     gate_result: GateResult = gate.evaluate(ctx)
-                    cert.gates[gate_name] = gate_result
+                    cert.gates[gate.name] = gate_result
                 except Exception as e:
-                    logger.warning("Gate '%s' failed: %s", gate_name, e)
-                    cert.gates[gate_name] = GateResult(
-                        gate_name=gate_name,
+                    logger.warning("Gate '%s' failed: %s", gate.name, e)
+                    cert.gates[gate.name] = GateResult(
+                        gate_name=gate.name,
                         passed=False,
                         score=0.0,
                         warnings=[str(e)],
                     )
 
-            # ── Step 5: Adversarial + AntiOverfit ──
-            logger.info("Step 5: Running adversarial + anti-overfit...")
-            self._run_adversarial(cert, factor_panel, result, spec)
+            # ── Step 3: 从 ctx.cache 提取原始结果填充证书字段 ──
+            # QualityGate → cert.quality_gate_result + cert.score/grade
+            if "quality_gate_raw_result" in ctx.cache:
+                qg_raw = ctx.cache["quality_gate_raw_result"]
+                cert.quality_gate_result = qg_raw
+                if "quality_gate_score_result" in ctx.cache:
+                    _score = ctx.cache["quality_gate_score_result"]
+                    cert.score_result = _score
+                    cert.score = _score.total_score
+                    cert.grade = _score.grade
+                else:
+                    _scorer = self._get_scorer()
+                    _score = _scorer.score(qg_raw, period=self.config.periods[0], factor_name=spec.name)
+                    cert.score_result = _score
+                    cert.score = _score.total_score
+                    cert.grade = _score.grade
 
-            # ── Step 6: Backtest ──
+            # OOS → cert.oos_certificate
+            if "oos_raw_result" in ctx.cache:
+                cert.oos_certificate = ctx.cache["oos_raw_result"]
+
+            # Adversarial → cert.adversarial_result
+            if "adversarial_result" in ctx.cache:
+                cert.adversarial_result = ctx.cache["adversarial_result"]
+
+            # AntiOverfit → cert.anti_overfit_result
+            if "anti_overfit_result" in ctx.cache:
+                cert.anti_overfit_result = ctx.cache["anti_overfit_result"]
+
+            # ── Step 4: Backtest ──
             if self.config.do_backtest:
-                logger.info("Step 6: Running backtest...")
+                logger.info("Step 4: Running backtest...")
                 self._run_backtest(cert, factor_panel, close_data, spec, benchmark)
 
-            # ── Step 7: Consolidation ──
-            logger.info("Step 7: Consolidating results...")
+            # ── Step 5: Consolidation ──
+            logger.info("Step 5: Consolidating results...")
             self._consolidate(cert, spec)
 
-            # ── Step 8: Report ──
-            logger.info("Step 8: Generating report...")
+            # ── Step 6: Report ──
+            logger.info("Step 6: Generating report...")
             self._generate_report(cert, spec)
 
         except Exception as e:
@@ -272,21 +253,29 @@ class UnifiedEvaluator:
         name: str = "quick_factor",
     ) -> dict[str, Any]:
         """快速扫描：只跑 IC + 分组收益，适合探索阶段。"""
+        from analysis_v2.evaluation.quality_gate import QualityGate
+        from analysis_v2.evaluation.scoring import FactorScorer
+
         spec = FactorSpec(name=name, expression=expression, universe=universe)
         close_data = self._load_close(universe)
-        from analysis_v2.evaluation.core import Evaluator
-        eval_ = Evaluator()
         factor_panel = spec.resolve()
-        result = eval_.evaluate(factor_panel, close_data, factor_name=name)
+        returns_panel = build_returns_panel(close_data, periods=[1])
+
+        qg = QualityGate()
+        result = qg.validate_factor(factor_panel, returns_panel, factor_name=name)
+
+        scorer = FactorScorer()
+        score = scorer.score(result, period=1, factor_name=name)
+
         return {
             "factor_name": name,
             "universe": universe,
-            "ic_mean": result.quality_gate.ic_analysis.ic_mean,
-            "ic_ir": result.quality_gate.ic_analysis.ic_ir,
-            "ic_positive_ratio": result.quality_gate.ic_analysis.ic_positive_ratio,
-            "spread_return": result.quality_gate.group_analysis.spread_return,
-            "grade": result.score.grade if result.score else "",
-            "score": result.score.total_score if result.score else 0.0,
+            "ic_mean": result.ic_analysis.ic_mean,
+            "ic_ir": result.ic_analysis.ic_ir,
+            "ic_positive_ratio": result.ic_analysis.ic_positive_ratio,
+            "spread_return": result.group_analysis.spread_return,
+            "grade": score.grade,
+            "score": score.total_score,
         }
 
     # ── 内部方法 ────────────────────────────────────────────────
@@ -311,82 +300,6 @@ class UnifiedEvaluator:
             logger.warning("_load_close failed for universe=%s: %s", universe, e)
         logger.warning("Cannot load close data for universe=%s, using empty DataFrame", universe)
         return pd.DataFrame()
-
-    def _run_oos(
-        self,
-        cert: FactorCertificate,
-        factor_panel: Any,
-        close_data: Any,
-        spec: FactorSpec,
-    ) -> None:
-        """运行 OOS walk-forward 验证。"""
-        try:
-            from analysis_v2.evaluation.oos_certificate import (
-                OOSGateConfig,
-                OOSValidationConfig,
-                generate_oos_certificate,
-            )
-            oos_cfg = self.config.oos_cfg or {}
-            oos = generate_oos_certificate(
-                factor_panel,
-                close_data,
-                config=OOSValidationConfig(
-                    horizon=max(int(spec.horizon), 1),
-                    gate_config=OOSGateConfig(
-                        min_windows=oos_cfg.get("min_windows", 3),
-                        min_oos_sharpe=oos_cfg.get("min_oos_sharpe", 0.3),
-                        max_decay=oos_cfg.get("max_decay", 0.7),
-                        min_direction_consistency=oos_cfg.get("min_direction_consistency", 0.6),
-                    ),
-                ),
-            )
-            cert.oos_certificate = oos
-            cert.gates["oos"] = GateResult(
-                gate_name="oos",
-                passed=oos.pass_gate,
-                score=oos.oos_sharpe,
-                evidence={
-                    "oos_sharpe": oos.oos_sharpe,
-                    "oos_return": oos.oos_return,
-                    "is_sharpe": oos.is_sharpe,
-                    "sharpe_decay_rate": oos.sharpe_decay_rate,
-                    "n_windows": oos.n_windows,
-                    "ic_decay_rate": oos.ic_decay_rate,
-                },
-            )
-        except Exception as e:
-            logger.warning("OOS validation failed: %s", e)
-            cert.gates["oos"] = GateResult(
-                gate_name="oos", passed=False, score=0.0, warnings=[str(e)]
-            )
-
-    def _run_adversarial(
-        self,
-        cert: FactorCertificate,
-        factor_panel: Any,
-        eval_result: Any,
-        spec: FactorSpec,
-    ) -> None:
-        """运行 Adversarial + AntiOverfit。"""
-        if self.config.do_adversarial:
-            try:
-                from analysis_v2.evaluation.adversarial import AdversarialValidator
-                returns_panel = eval_result.returns if eval_result and hasattr(eval_result, 'returns') else None
-                if returns_panel is not None:
-                    validator = AdversarialValidator(factor_panel, returns_panel)
-                    cert.adversarial_result = validator.run_all()
-            except Exception as e:
-                logger.warning("Adversarial failed: %s", e)
-
-        if self.config.do_anti_overfit:
-            try:
-                from analysis_v2.evaluation.anti_overfit import AntiOverfitDetector
-                returns_panel = eval_result.returns if eval_result and hasattr(eval_result, 'returns') else None
-                if returns_panel is not None:
-                    detector = AntiOverfitDetector(factor_panel, returns_panel)
-                    cert.anti_overfit_result = detector.run_all()
-            except Exception as e:
-                logger.warning("Anti-overfit failed: %s", e)
 
     def _run_backtest(
         self,

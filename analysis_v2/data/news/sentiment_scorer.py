@@ -8,7 +8,6 @@
 from __future__ import annotations
 
 import math
-import re
 from abc import ABC, abstractmethod
 
 import pandas as pd

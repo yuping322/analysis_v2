@@ -1194,7 +1194,8 @@ def _cmd_mine_eval_internal(args: argparse.Namespace) -> int:
     from pathlib import Path
 
     from analysis_v2.backtesting.engine import single_factor_backtest
-    from analysis_v2.evaluation.core import Evaluator
+    from analysis_v2.evaluation.unified import UnifiedEvaluator
+    from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
 
     PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
     FACTOR_CACHE = PROJECT_ROOT / "data_cache" / "factors"
@@ -1371,28 +1372,18 @@ def _cmd_mine_eval_internal(args: argparse.Namespace) -> int:
             return None
 
     def cross_sectional_ic(factor_s, ret_s):
-        aligned = pd.DataFrame({"factor": factor_s, "ret": ret_s}).dropna()
-        if aligned.empty:
+        from analysis_v2.core.ic_core import cross_sectional_ic as _core_ic
+        f_panel = factor_s.unstack("symbol")
+        r_panel = ret_s.unstack("symbol")
+        ic_series = _core_ic(f_panel, r_panel, method="rank", min_stocks=20)
+        if ic_series.empty:
             return 0.0, 0.0, 0.0, pd.Series(dtype=float)
-        ic_series = []
-        for dt, grp in aligned.groupby(level="date"):
-            if len(grp) < 20:
-                continue
-            try:
-                ic = grp["factor"].corr(grp["ret"])
-                if not pd.isna(ic):
-                    ic_series.append((dt, ic))
-            except Exception:
-                continue
-        if not ic_series:
-            return 0.0, 0.0, 0.0, pd.Series(dtype=float)
-        dates, ic_vals = zip(*ic_series)
-        arr = np.array(ic_vals)
+        arr = ic_series.values
         return (
             float(arr.mean()),
             float(arr.mean() / (arr.std() + 1e-12)),
             float((arr > 0).mean()),
-            pd.Series(arr, index=pd.DatetimeIndex(dates)),
+            ic_series,
         )
 
     # 计算 forward returns
@@ -1412,7 +1403,11 @@ def _cmd_mine_eval_internal(args: argparse.Namespace) -> int:
     )
     print(f"{'─' * 65}")
 
-    evaluator = Evaluator(output_dir=args.output)
+    evaluator = UnifiedEvaluator(config=UnifiedConfig(
+        do_backtest=False,
+        report_dir=str(args.output),
+        enabled_gates=["quality_gate"],
+    ))
     eval_results = []
     ic_results = []
 
@@ -1458,11 +1453,9 @@ def _cmd_mine_eval_internal(args: argparse.Namespace) -> int:
             factor_wide.index = pd.DatetimeIndex(factor_wide.index)
             close_wide = close_wide.reindex(factor_wide.index).sort_index()
 
-            eval_result = evaluator.evaluate(
-                factor_data=factor_wide,
+            cert = evaluator.evaluate(
+                FactorSpec(name=factor_name, panel=factor_wide),
                 close_data=close_wide,
-                factor_name=factor_name,
-                periods=[1, 5, 10, 20],
             )
             eval_results.append(
                 {
@@ -1470,11 +1463,11 @@ def _cmd_mine_eval_internal(args: argparse.Namespace) -> int:
                     "expression": expr,
                     "ic_mean": ic_mean,
                     "ic_ir": ic_ir,
-                    "score": eval_result.score.total_score if eval_result.score else None,
-                    "grade": eval_result.score.grade if eval_result.score else None,
+                    "score": cert.score if cert.score else None,
+                    "grade": cert.grade if cert.grade else None,
                     "quality_gate": (
-                        eval_result.quality_gate.to_dict()
-                        if eval_result.quality_gate and hasattr(eval_result.quality_gate, "to_dict")
+                        cert.quality_gate_result.to_dict()
+                        if cert.quality_gate_result and hasattr(cert.quality_gate_result, "to_dict")
                         else None
                     ),
                 }
@@ -2685,22 +2678,13 @@ def _cmd_ga_explore_backtest_internal(args: argparse.Namespace) -> int:
             return None
 
     def cross_sectional_ic(factor_s, ret_s):
-        aligned = pd.DataFrame({"factor": factor_s, "ret": ret_s}).dropna()
-        if aligned.empty:
+        from analysis_v2.core.ic_core import cross_sectional_ic as _core_ic
+        f_panel = factor_s.unstack("symbol")
+        r_panel = ret_s.unstack("symbol")
+        ic_series = _core_ic(f_panel, r_panel, method="rank", min_stocks=20)
+        if ic_series.empty:
             return 0.0, 0.0, 0.0
-        ic_vals = []
-        for dt, grp in aligned.groupby(level="date"):
-            if len(grp) < 20:
-                continue
-            try:
-                ic = grp["factor"].corr(grp["ret"])
-                if not pd.isna(ic):
-                    ic_vals.append(ic)
-            except Exception:
-                continue
-        if not ic_vals:
-            return 0.0, 0.0, 0.0
-        arr = np.array(ic_vals)
+        arr = ic_series.values
         return (
             float(arr.mean()),
             float(arr.mean() / (arr.std() + 1e-12)),
@@ -3169,6 +3153,232 @@ def _cmd_ga_explore_vectorbt_internal(args: argparse.Namespace) -> int:
 
 
 # ═══ Register ═══════════════════════════════════════════
+
+def _cmd_strategy_a(args: argparse.Namespace) -> int:
+    """Strategy A: 质量多因子组合 — 每日选股/回测/评估
+    
+    4因子复合 (Rank-normalized):
+      - defense_profitability (40%)  — 盈利能力
+      - dim_quality (30%)            — 质量合成
+      - liquidity_amihud (15%)       — 非流动性溢价
+      - flow_net_mom_20 (15%)        — 资金净流入动量
+    """
+    import json as _json
+    import time
+    import logging
+    import warnings
+    from pathlib import Path as _Path
+    
+    from analysis_v2.evaluation.fast_batch_evaluator import load_raw_data
+    from analysis_v2.evaluation.evaluate_defense_alpha_theme import (
+        drop_bad_dates, KNOWN_BAD_DATES, make_factors, _load_cached_factors,
+        add_defense_quality, add_liquidity_factors, add_fund_flow_factors,
+        add_defense_composite, add_dividend_factors, add_vpin_factors,
+        add_sentiment_composite, add_blocktrade_factors, add_dragontiger_factors,
+        add_limitup_factors, add_macro_factors, add_sector_rotation_factors,
+        add_sector_industry_factors, add_growth_composite, build_dividend_ttm_panel,
+    )
+    from analysis_v2.evaluation.eight_dimensions import add_eight_dim_composites
+    from analysis_v2.backtesting.factor_strategy import run_factor_strategy_backtest, FactorStrategyConfig
+    
+    warnings.filterwarnings("ignore")
+    logger = logging.getLogger(__name__)
+    market_dir = "data_cache/market_data/daily"
+    
+    action = args.action or "picks"
+    start_date = args.start or "2026-01-01"
+    end_date = args.end or "2026-06-30"
+    # For picks, use latest available date
+    pick_date = args.date or end_date
+    
+    # Warmup for rolling computations
+    warmup_start = "2025-09-01"
+    
+    print(f"[Strategy A] action={action} period={start_date}~{end_date}")
+    
+    # Step 1: Load raw data
+    print("  Loading market data...", end=" ", flush=True)
+    t0 = time.time()
+    c, o, h, l, v, a_amt, rets, pe, mc = load_raw_data("data_cache", warmup_start, end_date)
+    c, o, h, l, v, a_amt, rets, pe, mc = drop_bad_dates(KNOWN_BAD_DATES, c, o, h, l, v, a_amt, rets, pe, mc)
+    print(f"{c.shape}, {time.time()-t0:.0f}s")
+    
+    # Step 2: Load valuation data
+    base = _Path(market_dir) / "stock_valuation"
+    vdirs = sorted([d for d in base.glob("date=*") if warmup_start <= d.name.split("=")[1] <= end_date])
+    val_dfs = []
+    for vd in vdirs:
+        for fn in ("data.parquet", "part_0000.parquet", "data_0.parquet"):
+            fp = vd / fn
+            if fp.exists():
+                try:
+                    df = pd.read_parquet(fp)
+                    df["date"] = vd.name.split("=")[1]
+                    val_dfs.append(df)
+                    break
+                except Exception:
+                    continue
+    val_all = pd.concat(val_dfs, ignore_index=True)
+    val_all["symbol"] = val_all["symbol"].str.lower()
+    
+    def _vp(col):
+        return (val_all.pivot_table(index="date", columns="symbol", values=col, aggfunc="first")
+                .sort_index().astype(float).pipe(lambda x: x.set_index(pd.to_datetime(x.index))))
+    
+    pb = _vp("pb_ratio").reindex(index=rets.index, columns=rets.columns)
+    ps = _vp("ps_ratio").reindex(index=rets.index, columns=rets.columns)
+    pcf = _vp("pcf_ratio").reindex(index=rets.index, columns=rets.columns)
+    dv_ratio = _vp("dv_ratio").reindex(index=rets.index, columns=rets.columns)
+    dv_ttm = _vp("dv_ttm").reindex(index=rets.index, columns=rets.columns)
+    turnover_ratio = _vp("turnover_ratio").reindex(index=rets.index, columns=rets.columns)
+    
+    # Dividend TTM reconstruction
+    new_dv = build_dividend_ttm_panel("data_cache", close=c, start_date=warmup_start, end_date=end_date)
+    if new_dv is not None and not new_dv.empty:
+        dv_ttm = new_dv.reindex(index=rets.index, columns=rets.columns)
+        dv_ratio = dv_ttm
+    for p in [pb, ps, pcf, dv_ratio, dv_ttm, turnover_ratio]:
+        if isinstance(p, pd.DataFrame) and not p.empty:
+            p = p.reindex(index=rets.index, columns=rets.columns).ffill()
+    
+    # Step 3: Build factor panels
+    print("  Building factor panels...", end=" ", flush=True)
+    panels = make_factors(c, o, h, l, v, a_amt, pe, mc)
+    panels = _load_cached_factors("data_cache", c, panels, warmup_start, end_date)
+    panels = add_defense_quality(panels, c, o, h, l, v, a_amt, pe, mc, pb, ps, pcf, dv_ratio, dv_ttm, turnover_ratio, None, rets)
+    panels = add_dividend_factors(panels, dv_ttm, dv_ratio, rets)
+    panels = add_defense_composite(panels)
+    panels = add_vpin_factors(panels, c, o, h, l, v, a_amt, rets)
+    panels = add_sentiment_composite(panels, c, o, h, l, v, a_amt, rets, turnover_ratio, mc)
+    panels = add_blocktrade_factors(panels, "data_cache", warmup_start, end_date, c, v)
+    panels = add_dragontiger_factors(panels, "data_cache", warmup_start, end_date, c)
+    panels = add_limitup_factors(panels, "data_cache", warmup_start, end_date, c, rets)
+    panels = add_liquidity_factors(panels, c, v, a_amt, rets, turnover_ratio, None)
+    panels = add_macro_factors(panels, "data_cache", warmup_start, end_date, rets)
+    panels = add_sector_rotation_factors(panels, "data_cache", warmup_start, end_date, rets)
+    panels = add_sector_industry_factors(panels, "data_cache", c, rets, start_date)
+    panels = add_fund_flow_factors(panels, "data_cache", warmup_start, end_date, rets, v, c)
+    panels = add_growth_composite(panels)
+    panels = add_eight_dim_composites(panels)
+    print(f"{len(panels)} panels, {time.time()-t0:.0f}s")
+    
+    # Required factor names
+    weight_map = {
+        "defense_profitability": 0.40,
+        "dim_quality": 0.30,
+        "liquidity_amihud": 0.15,
+        "flow_net_mom_20": 0.15,
+    }
+    missing = [n for n in weight_map if n not in panels]
+    if missing:
+        print(f"  ERROR: Missing factors: {missing}")
+        return 1
+    
+    # Build composite score
+    existing = {n: panels[n] for n in weight_map}
+    ref = next(iter(existing.values()))
+    comp = pd.DataFrame(0.5, index=ref.index, columns=ref.columns)
+    for name, w in weight_map.items():
+        fp = existing[name]
+        rk = fp.rank(axis=1, pct=True)
+        comp += (rk.reindex(index=comp.index, columns=comp.columns).fillna(0.5) - 0.5) * w
+    
+    c_eval = c.loc[start_date:end_date]
+    
+    if action == "picks":
+        # Find latest available date in composite
+        pick_dates = [d for d in comp.index if d <= pd.Timestamp(pick_date)]
+        if not pick_dates:
+            print(f"  No data available for {pick_date}")
+            return 1
+        latest_date = pick_dates[-1]
+        scores = comp.loc[latest_date].dropna().sort_values(ascending=False)
+        top_k = min(args.top_k or 30, len(scores))
+        picks = scores.head(top_k)
+        
+        print(f"\n{'='*70}")
+        print(f"  Strategy A — Top {top_k} Picks ({latest_date.date()})")
+        print(f"{'='*70}")
+        print(f"  {'Rank':<6} {'Symbol':<12} {'Score':>8}")
+        print(f"  {'-'*26}")
+        for i, (sym, score) in enumerate(picks.items(), 1):
+            print(f"  {i:<6} {sym:<12} {score:>8.4f}")
+        
+        if args.json:
+            import json
+            buy_list = [{"rank": i+1, "symbol": sym, "score": round(score, 4)}
+                       for i, (sym, score) in enumerate(picks.items())]
+            print(json.dumps({"date": str(latest_date.date()), "picks": buy_list}, indent=2))
+    
+    elif action == "backtest":
+        print(f"\n  Running backtest {start_date}~{end_date}...")
+        cfg = FactorStrategyConfig(
+            top_k=args.top_k or 30,
+            rebalance=args.rebalance or "weekly",
+            direction=args.direction or "long",
+        )
+        # CSI300 benchmark
+        idx_dir = _Path(market_dir) / "index_daily"
+        idx_dirs = sorted([d for d in idx_dir.glob("date=*") 
+                          if d.name.split("=")[1] >= "2020-01-01"])
+        idx_dfs = []
+        for id_ in idx_dirs:
+            try:
+                df = pd.read_parquet(id_ / "data.parquet")
+                df["date"] = id_.name.split("=")[1]
+                idx_dfs.append(df)
+            except Exception:
+                continue
+        benchmark = None
+        if idx_dfs:
+            idx_all = pd.concat(idx_dfs, ignore_index=True)
+            csi = idx_all[idx_all["index_code"] == "000300.SH"].copy()
+            if len(csi) > 0:
+                csi = csi.drop_duplicates("date").set_index("date").sort_index()
+                csi.index = pd.to_datetime(csi.index)
+                csi_r = csi["close"].pct_change(fill_method=None).fillna(0)
+                benchmark = csi_r.loc[start_date:end_date]
+        
+        result = run_factor_strategy_backtest(c_eval, comp.loc[start_date:end_date], config=cfg, benchmark=benchmark)
+        r = result.result
+        
+        print(f"\n{'='*70}")
+        print(f"  Strategy A Backtest Results")
+        print(f"{'='*70}")
+        print(f"  Total Return:  {r.total_return*100:>+8.2f}%")
+        print(f"  Ann Return:    {r.annual_return*100:>+8.2f}%")
+        print(f"  Volatility:    {r.volatility*100:>8.2f}%")
+        print(f"  Sharpe:        {r.sharpe_ratio:>8.2f}")
+        print(f"  Max DD:        {r.max_drawdown*100:>8.2f}%")
+        print(f"  Calmar:        {r.calmar_ratio:>8.2f}")
+        print(f"  Win Rate:      {r.win_rate*100:>8.1f}%")
+        if r.information_ratio is not None:
+            print(f"  Info Ratio:    {r.information_ratio:>8.2f} (vs CSI300)")
+        print(f"  Avg Names:     {result.diagnostics.get('avg_names', 'N/A'):>8}")
+        print(f"  Cost bps/day:  {result.diagnostics.get('cost_bps_per_day', 0):>8.1f}")
+    
+    elif action == "evaluate":
+        print(f"\n  Evaluating factor IC {start_date}~{end_date}...")
+        from analysis_v2.evaluation.fast_batch_evaluator import fast_ic_eval
+        rets_eval = rets.loc[start_date:end_date]
+        panels_eval = {k: v.loc[start_date:end_date] for k, v in panels.items() 
+                      if isinstance(v, pd.DataFrame) and len(v.loc[start_date:end_date]) > 20}
+        result = fast_ic_eval(panels_eval, rets_eval, min_dates=15, min_stocks=30)
+        
+        # Filter to strategy factors
+        factor_names = list(weight_map.keys()) + ["dim_size", "dim_lowvol", "dim_momentum", "dim_sector"]
+        sub = result[result["factor"].isin(factor_names)].sort_values("ic_ir", ascending=False)
+        print(f"\n  {'Factor':<30} {'IC':>8} {'IR':>8} {'PosRate':>8}")
+        print(f"  {'-'*54}")
+        for _, r in sub.iterrows():
+            print(f"  {r['factor']:<30} {r['ic_mean']:>8.4f} {r['ic_ir']:>8.3f} {r['ic_pos_ratio']:>8.2%}")
+        
+        if args.json:
+            import json
+            print(json.dumps(sub[["factor","ic_mean","ic_ir","ic_pos_ratio"]].to_dict(orient="records"), indent=2))
+    
+    return 0
+
 
 
 def register(subparsers: argparse._SubParsersAction) -> None:
@@ -3645,3 +3855,24 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pfull.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
     pfull.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
     pfull.set_defaults(handler=_cmd_full_run)
+
+    # strategy-a: 质量多因子组合 (defense_profitability + dim_quality + liquidity_amihud + flow_net_mom_20)
+    psa = sub.add_parser(
+        "strategy-a", parents=[_base],
+        help="Strategy A: 质量多因子组合 — 每日选股/回测",
+    )
+    psa.add_argument("--action", choices=["picks", "backtest", "evaluate"], default="picks",
+                     help="picks=输出Top30选股, backtest=回测, evaluate=评估因子IC (默认picks)")
+    psa.add_argument("--date", type=str, default=None,
+                     help="选股日期 (默认最新交易日)")
+    psa.add_argument("--start", type=str, default="2026-01-01",
+                     help="回测/评估起始日期")
+    psa.add_argument("--end", type=str, default="2026-06-30",
+                     help="回测/评估结束日期")
+    psa.add_argument("--top-k", type=int, default=30,
+                     help="选股数量 (默认30)")
+    psa.add_argument("--rebalance", choices=["daily", "weekly", "monthly"], default="weekly",
+                     help="调仓频率 (默认weekly)")
+    psa.add_argument("--direction", choices=["long", "short", "long_short"], default="long",
+                     help="方向 (默认long)")
+    psa.set_defaults(handler=_cmd_strategy_a)

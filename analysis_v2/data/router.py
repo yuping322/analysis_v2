@@ -200,11 +200,11 @@ _DEFAULT_PRIORITY = {
 
 _METHOD_PRIORITY = {
     "get_stock_daily": [
+        "tushare",
         "akshare",
         "tickflow",
         "efinance",
         "eastmoney",
-        "tushare",
         "mootdx",
     ],
     "get_stock_minute": ["eastmoney", "baostock"],

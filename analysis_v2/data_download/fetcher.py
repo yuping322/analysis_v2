@@ -81,6 +81,14 @@ def _rate_limit():
 _ALL_TABLES = frozenset(list_tables())
 
 
+
+def _normalize_date(d):
+    """将 datetime/str/None 统一为 str (YYYY-MM-DD) 或 None。"""
+    if d is None:
+        return None
+    return d.strftime("%Y-%m-%d") if hasattr(d, "strftime") else str(d)
+
+
 @dataclass
 class FetchContext:
     """统一的 fetch 上下文参数。"""
@@ -883,6 +891,8 @@ class DataFetcher:
 
         当 max_workers > 1 时，采用并发下载 + 统一收集后批量写入策略。
         """
+        start_date = _normalize_date(start_date)
+        end_date = _normalize_date(end_date)
         schema_def = get_table_schema(table_name)
         if max_workers == 0:
             max_workers = (
@@ -952,6 +962,8 @@ class DataFetcher:
         batch_size: int,
     ) -> int:
         """并发 symbol 下载 + 统一收集后批量写入。"""
+        start_date = _normalize_date(start_date)
+        end_date = _normalize_date(end_date)
         schema_def = get_table_schema(table_name)
         t0 = time.time()
         all_rows: list[pd.DataFrame] = []

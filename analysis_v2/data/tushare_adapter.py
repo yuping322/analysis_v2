@@ -102,10 +102,23 @@ class TushareDataSource(AbstractDataSource):
         adjust: AdjustType = "qfq",
     ) -> pd.DataFrame | dict[str, pd.DataFrame]:
         if isinstance(symbol, list):
+            # 使用 pro.daily(trade_date=...) 批量获取（一个 API 调用返回全部股票）
+            if start_date and start_date == end_date:
+                try:
+                    self._ensure_pro()
+                    ts_date = self._normalize_date(start_date)
+                    batch = self._pro.daily(trade_date=ts_date)
+                    if batch is not None and not batch.empty:
+                        return self._process_batch_daily(
+                            batch, symbol, start_date, adjust, count
+                        )
+                except Exception:
+                    logger.debug("Batch download failed, falling back to per-symbol")
+            # 回退：逐个股票获取（较慢）
             result = {}
             for s in symbol:
                 result[s] = self.get_stock_daily(s, start_date, end_date, count, adjust)
-                time.sleep(2.0)
+                time.sleep(0.5)
             return result
         try:
             self._ensure_pro()
@@ -198,6 +211,68 @@ class TushareDataSource(AbstractDataSource):
         except Exception as e:
             logger.error(f"get_stock_daily for {symbol}: {e}")
             return pd.DataFrame()
+
+    def _process_batch_daily(
+        self,
+        batch_df: pd.DataFrame,
+        symbols: list[str],
+        date: str,
+        adjust: AdjustType = "qfq",
+        count: int | None = None,
+    ) -> dict[str, pd.DataFrame]:
+        """批量下载结果处理：将 pro.daily(trade_date=...) 结果拆分为每股票一个 DataFrame"""
+        import pandas as pd
+        _pd = pd
+        # 列映射
+        col_map = {"trade_date": "date", "vol": "volume", "pct_chg": "change_pct"}
+        batch_df = batch_df.rename(columns={k: v for k, v in col_map.items() if k in batch_df.columns})
+        batch_df["date"] = _pd.to_datetime(batch_df["date"])
+        # ts_code -> symbol: 000001.SZ -> 000001.sz
+        batch_df["symbol"] = batch_df["ts_code"].apply(
+            lambda x: f"{x.split('.')[0].lower()}.{x.split('.')[1].lower()}"
+        )
+        # 复权处理
+        if adjust in ("qfq", "hfq"):
+            try:
+                adj_df = self._pro.adj_factor(trade_date=self._normalize_date(date))
+                if adj_df is not None and not adj_df.empty:
+                    batch_df = batch_df.merge(
+                        adj_df[["ts_code", "adj_factor"]], on="ts_code", how="left"
+                    )
+                    batch_df["adj_factor"] = batch_df["adj_factor"].astype(float)
+                    if adjust == "qfq":
+                        for col in ["open", "high", "low", "close"]:
+                            batch_df[col] = batch_df[col].astype(float)
+                            batch_df[col] = batch_df[col] * batch_df["adj_factor"] / batch_df["adj_factor"].max()
+                    else:
+                        for col in ["open", "high", "low", "close"]:
+                            batch_df[col] = batch_df[col].astype(float) * batch_df["adj_factor"]
+                    batch_df = batch_df.drop(columns=["adj_factor"])
+            except Exception as e:
+                logger.debug("batch adj_factor failed: %s", e)
+        # 数值列类型转换
+        for col in ["open", "high", "low", "close", "volume", "amount"]:
+            if col in batch_df.columns:
+                batch_df[col] = _pd.to_numeric(batch_df[col], errors="coerce")
+        # 单位转换
+        if "amount" in batch_df.columns:
+            batch_df["amount"] = batch_df["amount"] * 1000
+        if "volume" in batch_df.columns:
+            batch_df["volume"] = batch_df["volume"] * 100
+        # 拆分为每股票一个 DataFrame
+        result = {}
+        for s in symbols:
+            s_df = batch_df[batch_df["symbol"] == s].copy()
+            if s_df.empty:
+                continue
+            s_df = s_df.set_index("date")
+            s_df.index = _pd.DatetimeIndex(s_df.index)
+            s_df = s_df.sort_index()
+            s_df = s_df.drop(columns=["ts_code", "symbol"], errors="ignore")
+            if count is not None and len(s_df) > count:
+                s_df = s_df.tail(count)
+            result[s] = s_df
+        return result
 
     def get_stock_minute(
         self, symbol: str, date: str, freq: MinuteFreq = "5min"

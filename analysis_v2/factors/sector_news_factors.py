@@ -193,7 +193,7 @@ class IndustryNewsMomentum(FactorBase):
             return pd.DataFrame()
         ctx = _get_ctx(self, _ctx, symbols, end_date, start_date)
 
-        dates = pd.bdate_rng(start_date, end_date)[-20:]
+        dates = pd.bdate_range(start_date, end_date)[-20:]
         ind_map = _get_symbol_industry_map(ctx, symbols)
         sym_to_val: dict[str, float] = {}
 

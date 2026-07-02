@@ -170,8 +170,6 @@ class FactorCertificate:
     recommendations: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
 
-    # 原始评估结果（来自 Evaluator）
-    evaluation_result: Any = None     # EvaluationResult
 
     # 失败原因（status=FAIL 时）
     failure_reasons: list[str] = field(default_factory=list)
@@ -226,8 +224,6 @@ class FactorCertificate:
 class UnifiedConfig:
     """UnifiedEvaluator 运行时配置。"""
     periods: tuple[int, ...] = (1, 5, 10, 20)
-    do_adversarial: bool = True
-    do_anti_overfit: bool = True
     do_backtest: bool = True
     report_dir: str | None = None
     export_json: bool = True

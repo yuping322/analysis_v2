@@ -140,9 +140,11 @@ def compute_consecutive_limit_up(df: pd.DataFrame) -> pd.Series:
 # 报告 §11.3 共性条件链: 反包确认需要 current > prev_close*1.05 + 现价 > 开盘 + 未封板。
 # 注: 分歧识别里的 count_limit_num(stock, context) 是跨截面函数,这里只取价量条件。
 # 分歧类型:
-#   首阴分歧 (龙头首阴战法) : close < high * 0.976 且 close >= prev_close 且 open == high
+#   首阴分歧 (龙头首阴战法) : close < high * 0.976 且 close >= prev_close
+#                              且 open == high
 #   缩量分歧               : latest_vol < prev_vol * 0.75
-#   反包确认 (分歧转一致)   : current > prev_close * 1.05 且 > day_open 且 < high_limit
+#   反包确认 (分歧转一致)   : current > prev_close * 1.05 且 > day_open
+#                              且 < high_limit
 
 
 def compute_first_negative_divergence(df: pd.DataFrame) -> pd.Series:
@@ -573,7 +575,9 @@ _EVENT_FACTORS: list[FactorMeta] = [
     FactorMeta(
         name="auction_open_change",
         family="event",
-        description="竞价涨幅 = (auction_open - prev_close) / prev_close（缺失列时 NaN）",
+        description=(
+            "竞价涨幅 = (auction_open - prev_close) / prev_close（缺失列时 NaN）"
+        ),
         compute_fn=compute_auction_open_change,
         higher_is_better=True,
         requires_cols=["auction_open", "prev_close"],
@@ -581,7 +585,9 @@ _EVENT_FACTORS: list[FactorMeta] = [
     FactorMeta(
         name="bottom_reversal_pattern",
         family="event",
-        description="底分型突破 (T-3 涨停 + T-2 十字星 + T-1 高开突破 7%, 报告 §11.3.3)",
+        description=(
+            "底分型突破 (T-3 涨停 + T-2 十字星 + T-1 高开突破 7%, 报告 §11.3.3)"
+        ),
         compute_fn=compute_bottom_reversal_pattern,
         higher_is_better=True,
         requires_cols=["open", "high", "low", "close", "prev_close", "instrument"],

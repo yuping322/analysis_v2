@@ -65,11 +65,15 @@ def load_raw_data(cache_dir, start, end):
         # Filter to one adjust type (hfq for correct return computation)
         if "adjust" in ohlcv.columns:
             before = len(ohlcv)
-            # Keep hfq or qfq; prefer hfq when both exist for same (date, symbol)
-            ohlcv = ohlcv[ohlcv["adjust"].isin(["hfq", "qfq"])]
-            ohlcv = ohlcv.sort_values("adjust", ascending=False)  # hfq > qfq
-            ohlcv = ohlcv.drop_duplicates(subset=["date", "symbol"])
-            logger.info(f"Filtered stock_daily to hfq/qfq: {len(ohlcv)}/{before} rows")
+            # Use ONLY qfq (forward-adjusted) consistently across all dates.
+            # Previously we mixed hfq+qfq preferring hfq, but hfq is only
+            # available for some symbols on some dates (e.g. 000001.sz on
+            # 2026-06-22 has hfq close=2131 vs qfq close=10 on 6/30),
+            # causing price-level jumps that break pct_change() and all
+            # downstream factor computations. Both hfq and qfq produce
+            # identical daily percentage returns, so qfq alone suffices.
+            ohlcv = ohlcv[ohlcv["adjust"] == "qfq"]
+            logger.info(f"Filtered stock_daily to qfq: {len(ohlcv)}/{before} rows")
         # Drop any residual duplicates before pivot
         dedup = ohlcv.duplicated(subset=["date", "symbol"]).sum()
         if dedup:
@@ -587,7 +591,10 @@ def _load_cached_factors(cache_dir, c, panels, start_date=None, end_date=None):
         }
         cached_cols = [c for c in fdf.columns if c not in raw_cols]
         for col in cached_cols:
-            if col not in panels:
+            if col not in panels or (isinstance(panels.get(col), pd.DataFrame) and panels[col].notna().sum().sum() == 0):
+                # Overwrite if panel missing or entirely NaN (stale cached panel)
+                # This ensures yoy_* factors from financials get rebuilt when cached
+                # NaN-only panels exist from a previous partial run
                 pivot = fdf.pivot_table(index="date", columns="symbol", values=col, aggfunc="first")
                 pivot.index = pd.to_datetime(pivot.index)
                 pivot = pivot.reindex(index=c.index, columns=c.columns)

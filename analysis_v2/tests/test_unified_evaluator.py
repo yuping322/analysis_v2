@@ -56,14 +56,11 @@ def fast_evaluator() -> UnifiedEvaluator:
     return UnifiedEvaluator(
         config=UnifiedConfig(
             enabled_gates=[],
-            do_adversarial=False,
-            do_anti_overfit=False,
             do_backtest=False,
         )
     )
 
 
-def _noop(*args, **kwargs):
     return None
 
 
@@ -148,8 +145,6 @@ def test_unified_evaluator_quick_scan(
     evaluator = UnifiedEvaluator(
         config=UnifiedConfig(
             enabled_gates=[],
-            do_adversarial=False,
-            do_anti_overfit=False,
             do_backtest=False,
         )
     )
@@ -177,12 +172,9 @@ def test_unified_evaluator_evaluate(
     evaluator = UnifiedEvaluator(
         config=UnifiedConfig(
             enabled_gates=[],
-            do_adversarial=False,
-            do_anti_overfit=False,
             do_backtest=False,
         )
     )
-    monkeypatch.setattr(evaluator, "_run_oos", _noop)
     cert = evaluator.evaluate(spec, close_data=sample_close_data)
     assert isinstance(cert, FactorCertificate)
     assert cert.status in ("PASS", "WATCH", "FAIL")
@@ -199,12 +191,9 @@ def test_unified_evaluator_evaluate_with_all_gates(
     evaluator = UnifiedEvaluator(
         config=UnifiedConfig(
             enabled_gates=[],
-            do_adversarial=True,
-            do_anti_overfit=True,
             do_backtest=False,
         )
     )
-    monkeypatch.setattr(evaluator, "_run_oos", _noop)
     cert = evaluator.evaluate(spec, close_data=sample_close_data)
     assert isinstance(cert, FactorCertificate)
     assert cert.status in ("PASS", "WATCH", "FAIL")
@@ -227,12 +216,9 @@ def test_unified_evaluator_evaluate_batch(
     evaluator = UnifiedEvaluator(
         config=UnifiedConfig(
             enabled_gates=[],
-            do_adversarial=False,
-            do_anti_overfit=False,
             do_backtest=False,
         )
     )
-    monkeypatch.setattr(evaluator, "_run_oos", _noop)
     certs = evaluator.evaluate_batch(specs, close_data=sample_close_data)
     assert isinstance(certs, list)
     assert len(certs) == 2
@@ -250,15 +236,12 @@ def test_unified_evaluator_report_generation(
         evaluator = UnifiedEvaluator(
             config=UnifiedConfig(
                 enabled_gates=[],
-                do_adversarial=False,
-                do_anti_overfit=False,
                 do_backtest=False,
                 report_dir=tmpdir,
                 export_json=True,
                 export_html=True,
             )
         )
-        monkeypatch.setattr(evaluator, "_run_oos", _noop)
         cert = evaluator.evaluate(spec, close_data=sample_close_data)
         report_dir = Path(tmpdir)
         json_files = list(report_dir.glob("*.json"))

@@ -6,7 +6,6 @@ from typing import Any
 import numpy as np
 import pandas as pd
 from scipy import stats
-from scipy.stats import spearmanr
 
 
 @dataclass
@@ -50,13 +49,13 @@ def compute_neutralized_ic(
         )
 
     factor, returns, industry, mcap = aligned
-    raw_ic = _cross_sectional_ic_series(factor, returns)
+    raw_ic = cross_sectional_ic(factor, returns, method="rank", min_stocks=10)
     if industry is not None:
         factor = _neutralize_industry(factor, industry)
     if mcap is not None:
         factor = _neutralize_market_cap(factor, mcap)
 
-    neutral_ic = _cross_sectional_ic_series(factor, returns)
+    neutral_ic = cross_sectional_ic(factor, returns, method="rank", min_stocks=10)
 
     if raw_ic.empty or neutral_ic.empty:
         return NeutralizedICResult(
@@ -165,19 +164,3 @@ def _neutralize_market_cap(factor: pd.DataFrame, mcap: pd.DataFrame) -> pd.DataF
         residuals = f_vals - (slope * mc_vals + intercept)
         result.loc[date, valid] = residuals
     return result
-
-
-def _cross_sectional_ic_series(factor: pd.DataFrame, returns: pd.DataFrame) -> pd.Series:
-    ics = []
-    dates = []
-    for date in factor.index:
-        f_vals = factor.loc[date]
-        r_vals = returns.loc[date]
-        valid = f_vals.notna() & r_vals.notna()
-        if valid.sum() < 10:
-            continue
-        corr, _ = spearmanr(f_vals[valid], r_vals[valid])
-        if np.isfinite(corr):
-            ics.append(float(corr))
-            dates.append(date)
-    return pd.Series(ics, index=pd.DatetimeIndex(dates))

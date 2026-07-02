@@ -40,6 +40,7 @@ class OOSGateWrapper(Gate):
                 close_panel=ctx.close_data,
                 config=oos_config,
             )
+            ctx.cache["oos_raw_result"] = oos_result
 
             result = GR(
                 gate_name=self.name,

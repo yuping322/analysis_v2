@@ -628,8 +628,16 @@ class GPERFactor(FactorBase):
 
         result = safe_divide(g_df[common_cols], p_df[common_cols])
         result = result.replace([np.inf, -np.inf], np.nan)
-        if start_date:
-            result = result.loc[result.index >= pd.Timestamp(start_date):]
+        if start_date is not None:
+            # start_date may arrive as array when pipeline vectorizes calls
+            if isinstance(start_date, (pd.Series, np.ndarray)):
+                start_date = str(start_date[0]) if len(start_date) > 0 else None
+            elif isinstance(start_date, list):
+                start_date = str(start_date[0]) if start_date else None
+            else:
+                start_date = str(start_date)
+            if start_date:
+                result = result.loc[result.index >= pd.Timestamp(start_date)]
         return result
 
 
@@ -691,6 +699,14 @@ class PBRoeFactor(FactorBase):
 
         result = safe_divide(p_df[common_cols], r_df[common_cols])
         result = result.replace([np.inf, -np.inf], np.nan)
-        if start_date:
-            result = result.loc[result.index >= pd.Timestamp(start_date):]
+        if start_date is not None:
+            # start_date may arrive as array when pipeline vectorizes calls
+            if isinstance(start_date, (pd.Series, np.ndarray)):
+                start_date = str(start_date[0]) if len(start_date) > 0 else None
+            elif isinstance(start_date, list):
+                start_date = str(start_date[0]) if start_date else None
+            else:
+                start_date = str(start_date)
+            if start_date:
+                result = result.loc[result.index >= pd.Timestamp(start_date)]
         return result

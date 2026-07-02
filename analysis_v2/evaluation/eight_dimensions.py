@@ -209,13 +209,8 @@ def _per_date_rank_ic(
     min_stocks: int = 30,
 ) -> pd.Series:
     """Per-date Spearman rank-IC between factor and forward return."""
-    common_d = factor.index.intersection(forward_ret.index)
-    common_s = factor.columns.intersection(forward_ret.columns)
-    if len(common_d) < 5 or len(common_s) < min_stocks:
-        return pd.Series(dtype=float)
-    f = factor.loc[common_d, common_s]
-    r = forward_ret.loc[common_d, common_s]
-    return f.rank(axis=1).corrwith(r.rank(axis=1), axis=1).dropna()
+    from analysis_v2.core.ic_core import cross_sectional_ic
+    return cross_sectional_ic(factor, forward_ret, method="rank", min_stocks=min_stocks)
 
 
 # ─────────────────────────────────────────────
@@ -382,7 +377,8 @@ def compute_orthogonality(
 ) -> pd.DataFrame:
     """计算 8 个维度复合得分之间的 Spearman 相关矩阵.
 
-    Returns: correlation matrix (dimension × dimension), averaged over last `lookback` days
+    Returns: correlation matrix (dimension × dimension), averaged over last `lookback` days.
+             Returns empty DataFrame if <2 valid dimensions have data.
     """
     dims = dim_names or list(EIGHT_DIMENSIONS.keys())
     scores: dict[str, pd.Series] = {}
@@ -395,7 +391,15 @@ def compute_orthogonality(
         scores[dim] = composite.iloc[-lookback:].median(axis=1)
     if len(scores) < 2:
         return pd.DataFrame()
-    df = pd.DataFrame(scores).dropna(how="any")
+    df = pd.DataFrame(scores)
+    # Drop dimensions that are entirely NaN (e.g. Growth with no yoy data)
+    df = df.dropna(axis=1, how="all")
+    # Also drop constant columns (zero variance, e.g. forward-filled from 1 date)
+    df = df.loc[:, df.std() > 0]
+    # Drop dates where any dimension is NaN (after dropping NaN/constant dims)
+    df = df.dropna(how="any")
+    if len(df.columns) < 2 or len(df) < 2:
+        return pd.DataFrame()
     return df.corr(method="spearman")
 
 
@@ -447,12 +451,15 @@ def format_8d_report(
             )
 
     # ── Orthogonality ──
-    if orthogonality is not None and len(orthogonality) > 1:
+    if orthogonality is not None and isinstance(orthogonality, pd.DataFrame) and len(orthogonality) > 1:
         lines.append("\n## 3. Dimension Orthogonality (Spearman Correlation)\n")
         lines.append("| | " + " | ".join(orthogonality.columns) + " |")
         lines.append("|" + "|".join(["---"] * (len(orthogonality.columns) + 1)) + "|")
+        def _safe_fmt(v: float) -> str:
+            """Format float, return "  nan  " for NaN."""
+            return f"{v:>7.4f}" if not pd.isna(v) else "   nan "
         for idx in orthogonality.index:
-            row_vals = [f"{orthogonality.loc[idx, c]:>7.4f}" for c in orthogonality.columns]
+            row_vals = [_safe_fmt(orthogonality.loc[idx, c]) for c in orthogonality.columns]
             lines.append(f"| {idx:<10} | {' | '.join(row_vals)} |")
 
         # Avg absolute correlation (excl. diagonal)
@@ -461,7 +468,9 @@ def format_8d_report(
         for i, c1 in enumerate(orthogonality.columns):
             for j, c2 in enumerate(orthogonality.columns):
                 if i < j:
-                    off_diag.append(abs(orthogonality.loc[c1, c2]))
+                    v = orthogonality.loc[c1, c2]
+                    if not pd.isna(v) and not np.isnan(v):
+                        off_diag.append(abs(v))
         if off_diag:
             lines.append(
                 f"\n- **Average absolute off-diagonal correlation**: "
@@ -553,7 +562,8 @@ def evaluate_eight_dimensions(
         print(f"  8-DIMENSION ALPHA EVALUATION SUMMARY")
         print(f"{'='*70}")
         for _, row in ic_summary.iterrows():
-            bar = "■" * max(0, min(50, int(row["ic_mean"] * 100 + 50)))
+            ic_val = row["ic_mean"] if not pd.isna(row["ic_mean"]) else 0.0
+            bar = "■" * max(0, min(50, int(ic_val * 100 + 50)))
             print(
                 f"  {row['dimension']:<12} IC={row['ic_mean']:>7.4f}  "
                 f"IR={row['ic_ir']:>6.4f}  WR={row['win_rate']:>6.2%}  "

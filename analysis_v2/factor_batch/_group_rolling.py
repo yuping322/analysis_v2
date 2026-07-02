@@ -512,8 +512,15 @@ if _NUMBA_AVAILABLE:
                 if cnt >= minp:
                     avg_gain = gain_sum / cnt
                     avg_loss = loss_sum / cnt
-                    rs = avg_gain / (avg_loss + 1e-12)
+                    if avg_loss == 0:
+                        rs = 1e10 if avg_gain > 0 else 1.0
+                    else:
+                        rs = avg_gain / avg_loss
                     result[i] = 100.0 - 100.0 / (1.0 + rs)
+                    if result[i] < 0:
+                        result[i] = 0.0
+                    elif result[i] > 100:
+                        result[i] = 100.0
             g_start = g_end
         return result
 
@@ -1219,7 +1226,9 @@ else:
         d = x.diff()
         gain = d.clip(lower=0).rolling(w, min_periods=mp).mean()
         loss = (-d.clip(upper=0)).rolling(w, min_periods=mp).mean()
-        return 100.0 - 100.0 / (1.0 + gain / (loss + 1e-12))
+        rs = np.where(loss == 0, np.where(gain == 0, 1.0, np.inf), gain / loss)
+        rsi = 100.0 - 100.0 / (1.0 + rs)
+        return rsi.clip(0, 100)
 
     def rolling_rsi(values, group_labels, window, min_periods=None) -> pd.Series:
         if min_periods is None:

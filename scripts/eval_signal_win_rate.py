@@ -22,26 +22,31 @@ logger = logging.getLogger(__name__)
 
 
 def _get_symbol_pool(size=100) -> list[str]:
-    from analysis_v2.data.storage import StorageDataSource
-    ds = StorageDataSource()
-    pool = ds.get_stock_daily("000001.SZ", count=2)
-    try:
-        import glob
-        files = glob.glob("data_cache/market_data/daily/stock_daily/date=2026-06-2*/*.parquet")
-        if files:
-            pdf = pd.read_parquet(files[0])
-            all_symbols = sorted(pdf["symbol"].unique().tolist())
-            rng = np.random.RandomState(42)
-            chosen = rng.choice(all_symbols, min(size, len(all_symbols)), replace=False).tolist()
-            # Convert to format signal expects
-            result = []
-            for s in chosen:
-                code, exch = s.split(".")
-                result.append(f"{code}.{exch.upper()}")
-            return result
-    except Exception as e:
-        logger.warning("Symbol pool fallback: %s", e)
-    return ["000001.SZ", "000002.SZ", "000858.SZ", "002415.SZ", "600519.SH"]
+    import glob
+    pdf = None
+    candidates = sorted(glob.glob("data_cache/market_data/daily/stock_daily/date=*-*-*"))
+    if candidates:
+        for d in reversed(candidates):
+            fn = os.path.join(d, "data.parquet")
+            try:
+                pdf = pd.read_parquet(fn)
+                if len(pdf) > 1000:
+                    break
+            except Exception:
+                continue
+        if pdf is None or len(pdf) == 0:
+            pdf = pd.read_parquet(os.path.join(candidates[0], "data.parquet"))
+    if pdf is None or pdf.empty or "symbol" not in pdf.columns:
+        logger.warning("Symbol pool fallback: no valid parquet found")
+        return ["000001.SZ", "000002.SZ", "000858.SZ", "002415.SZ", "600519.SH"]
+    all_symbols = sorted(pdf["symbol"].unique().tolist())
+    rng = np.random.RandomState(42)
+    chosen = rng.choice(all_symbols, min(size, len(all_symbols)), replace=False).tolist()
+    result = []
+    for s in chosen:
+        code, exch = s.split(".")
+        result.append(f"{code}.{exch.upper()}")
+    return result
 
 
 def _get_forward_returns(symbol: str, dates: list[str], ds, fwd_days: list[int]) -> dict:

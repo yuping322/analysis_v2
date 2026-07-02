@@ -93,81 +93,69 @@ class ConceptRotationSignal(SignalBase):
         super().__init__(data_source)
         self.window = window
 
+    def _find_concept(self, concept_list, symbol, end_date):
+        for _, row in concept_list.iterrows():
+            components = self.data_source.get_index_components(
+                row["code"], date=end_date
+            )
+            if symbol in components:
+                return row["concept_name"]
+        return None
+
+    def _build_rotation_signal(self, ret, date_str, concept_name):
+        if ret > 0.05:
+            return [
+                {
+                    "date": date_str,
+                    "type": "concept_rotation_buy",
+                    "direction": "buy",
+                    "strength": min(ret / 0.2, 1.0),
+                    "metadata": {"concept_name": concept_name, "return": float(ret)},
+                }
+            ]
+        if ret < -0.05:
+            return [
+                {
+                    "date": date_str,
+                    "type": "concept_rotation_sell",
+                    "direction": "sell",
+                    "strength": min(abs(ret) / 0.2, 1.0),
+                    "metadata": {"concept_name": concept_name, "return": float(ret)},
+                }
+            ]
+        return []
+
     def detect(self, symbol, end_date=None):
+        _empty = pd.DataFrame(
+            columns=["date", "type", "direction", "strength", "metadata"]
+        )
         try:
             concept_list = self.data_source.get_concept_list()
             if concept_list.empty:
-                return pd.DataFrame(
-                    columns=["date", "type", "direction", "strength", "metadata"]
-                )
+                return _empty
             if (
                 "concept_name" not in concept_list.columns
                 or "code" not in concept_list.columns
             ):
-                return pd.DataFrame(
-                    columns=["date", "type", "direction", "strength", "metadata"]
-                )
-            concept_name = None
-            for _, row in concept_list.iterrows():
-                components = self.data_source.get_index_components(
-                    row["code"], date=end_date
-                )
-                if symbol in components:
-                    concept_name = row["concept_name"]
-                    break
+                return _empty
+            concept_name = self._find_concept(concept_list, symbol, end_date)
             if concept_name is None:
-                return pd.DataFrame(
-                    columns=["date", "type", "direction", "strength", "metadata"]
-                )
+                return _empty
             daily = self.data_source.get_stock_daily(
                 symbol, end_date=end_date, count=self.window + 5
             )
             if daily is None or daily.empty or len(daily) < self.window:
-                return pd.DataFrame(
-                    columns=["date", "type", "direction", "strength", "metadata"]
-                )
+                return _empty
             close = daily["close"].values
             ret = close[-1] / close[0] - 1
             if hasattr(daily, "index") and not isinstance(daily.index, pd.RangeIndex):
                 date_str = str(end_date or daily.index[-1])[:10]
             else:
                 date_str = str(end_date or "")[:10]
-            signals = []
-            if ret > 0.05:
-                signals.append(
-                    {
-                        "date": date_str,
-                        "type": "concept_rotation_buy",
-                        "direction": "buy",
-                        "strength": min(ret / 0.2, 1.0),
-                        "metadata": {
-                            "concept_name": concept_name,
-                            "return": float(ret),
-                        },
-                    }
-                )
-            elif ret < -0.05:
-                signals.append(
-                    {
-                        "date": date_str,
-                        "type": "concept_rotation_sell",
-                        "direction": "sell",
-                        "strength": min(abs(ret) / 0.2, 1.0),
-                        "metadata": {
-                            "concept_name": concept_name,
-                            "return": float(ret),
-                        },
-                    }
-                )
-            if signals:
-                return pd.DataFrame(signals)
-            return pd.DataFrame(
-                columns=["date", "type", "direction", "strength", "metadata"]
-            )
+            signals = self._build_rotation_signal(ret, date_str, concept_name)
+            return pd.DataFrame(signals) if signals else _empty
         except Exception:
-            return pd.DataFrame(
-                columns=["date", "type", "direction", "strength", "metadata"]
-            )
+            return _empty
 
 
 class IndustryNewHighLowSignal(SignalBase):

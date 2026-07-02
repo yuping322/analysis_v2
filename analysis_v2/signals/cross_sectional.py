@@ -14,7 +14,6 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timedelta
 
-import numpy as np
 import pandas as pd
 
 from ..core.utils import normalize_date_str, safe_divide

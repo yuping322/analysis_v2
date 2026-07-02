@@ -38,12 +38,14 @@ class QualityGateWrapper(Gate):
                 ctx.factor_panel,
                 ctx.returns_panel,
             )
+            ctx.cache["quality_gate_raw_result"] = qg_result
 
             scorer = FactorScorer()
             score_result = scorer.score(
                 qg_result,
                 period=ctx.config.get("horizon", 5),
             )
+            ctx.cache["quality_gate_score_result"] = score_result
 
             ic_mean = float(qg_result.ic_analysis.ic_mean) if qg_result.ic_analysis else 0.0
             ic_ir = float(qg_result.ic_analysis.ic_ir) if qg_result.ic_analysis else 0.0

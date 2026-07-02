@@ -18,7 +18,7 @@ from typing import Any
 import pandas as pd
 from tqdm import tqdm
 
-from analysis_v2.evaluation import Evaluator
+from analysis_v2.evaluation.quality_gate import QualityGate
 from analysis_v2.evaluation.panel_utils import build_returns_panel
 
 from .config import EvaluationConfig

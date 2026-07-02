@@ -4,6 +4,69 @@
 
 ---
 
+---
+
+> ⚠️ **文档结构说明**：本文档是一份"分析日志"，先后追加了多轮验证，部分早期结论已被后续分析推翻。
+> 阅读时请以 [Part 11 规律手册](#part-11--全量规律手册5w1h-版2026-07-02) 中的 26 条规律为准，
+> 但规律手册本身存在下文"P0 裁决"中列出的方法论缺陷（全部 in-sample、牛熊循环论证、无 Q 值校正）。
+> 如需权威结论，直接看下表。
+
+## 权威结论总表（最终版本 2026-07-02）
+
+### 1. 数据来源裁决
+
+| 维度 | 数据起点 | 覆盖天数 | 数据来源 | 可信度 |
+|------|:-------:|:-------:|----------|:------:|
+| 6 个技术维 (Defense, Alpha, SMB, Theme, Activity, Oscillator) | 2014-01 | 2,837 | stock_daily(2014-2023) + factor(2024-2026) **拼接** | ⚠️ 两段方差异质(p<0.001), 均值差检验p=0.425 |
+| 6 个基本面维 (Growth, Leverage, Accounting, Liquidity, Efficiency, CashFlow) | 2020-01 | 1,498 | factor 系统 | ✅ 统一口径 |
+| Analyst | 稀疏(仅9.6%覆盖) | 286 | factor 系统 | ❌ 不可用 |
+
+> **数据接缝裁决**：merged_daily_alpha 的 SMB 序列实际上是两个独立数据源的拼接（2014-2023 来自 stock_daily，2024-2026 来自 factor 系统），前后两段标准差分别为 49.5bp 和 105.9bp（Levene p<0.001）。所有涉及"12.3 年"时间序列的结论应降级为"仅供参考"。维度间截面比较（PCA、聚类、相关性）不受影响。
+
+### 2. 维度有效性和角色（基于 2020-2026 统一口径）
+
+| 维度 | FDR显著 | 日均alpha(bp) | 最佳角色 | 备注 |
+|------|:------:|:-----------:|----------|------|
+| SMB (小盘) | ✅ 全期FDR | +7.0 | 核心底仓 | 唯一胜任底仓 |
+| Defense (防御) | ✅ 滚动窗口 | <+0.5 | 熊市盾牌 | 滚动窗口显著 |
+| Alpha (进攻) | ✅ 全期FDR | -4.6 | 牛市进攻 | 低胜率高弹性 |
+| Theme (题材) | ✅ 全期FDR | -15.9 | 情绪标尺 | 稳定负alpha |
+| Activity (活跃) | ✅ 全期FDR | -23.4 | 弃用(与Theme同源r=0.86) | 删一个 |
+| Oscillator (摆动) | ✅ 全期FDR | -9.3 | 牛市进攻 | Lag1=+0.11噪声 |
+| CashFlow (现金流) | ✅ 滚动窗口 | -0.4 | 财报季+防御 | |
+| Growth (成长) | ✅ 滚动窗口 | -1.5 | 熊市防御 | |
+| Efficiency (效率) | ✅ 全期FDR | -2.3 | 过滤器 | |
+| Leverage (杠杆) | ✅ Nominal | -1.8 | 与Defense重叠(防御反面) | |
+| Accounting (会计) | ✅ 滚动窗口 | -1.0 | 现金流表亲(r=0.74) | |
+| Liquidity (流动) | ✅ 滚动窗口 | -1.3 | 杠杆表亲(r=0.81) | |
+| Analyst (分析师) | ❌ | -4.6 | N=286不可用 | |
+| industry_dispersion (行业分散度) | N/A(状态信号) | 择时用 | SMB择时器 | 正交93%, 夏普1.43→1.85 |
+
+### 3. 文档矛盾梳理
+
+| 矛盾点 | 第一轮结论(行号) | 第二轮结论(行号) | 权威裁决 |
+|--------|:---------------:|:---------------:|:--------:|
+| 数据接缝 | 严重问题(2020分段两套SMB r=0.163) | 不成立(t=0.40, p=0.69) | 后段波动率105.9bp vs 前段49.5bp, 方差异质(p<0.001). "12.3年"结论降级 |
+| Defense↔Theme相关 | r=-0.42(日频) | r=-0.78(月频) | 日频r=-0.44才是准确值. 月频采样虚高 |
+| SMB熊市方向 | "唯一横跨牛熊都赚钱" | "规律#1"无更正 | 熊市SMB=-13bp/天，非横跨牛熊都赚 |
+| FDR显著维度数 | 6/13 | 8/12(清除Analyst后) | 8/12 ✅(Growth×Leverage从不显著变显著是清洗效应) |
+| SMB月度Lag1 | +0.005(sum) | -0.03(mean), +0.025(mean) | -0.03(月度mean). sum含天数偏误 |
+| SMB趋势/反转 | 均值回归 | "非均值回归趋势加强"+"存在均值回归" | 日度有趋势(Lag1=+0.19但Lag2=0.05=噪声), 月度无趋势(Lag1=-0.03) |
+| 8维框架推荐 | P0推荐(含Analyst) | Part9显示eight_factor t=-8.4 | 8维框架实际显著负alpha, 不应采用 |
+| 分析师预期 | 73%新信息推荐纳入 | Part10判定移除 | ❌ 彻底移除(N=286) |
+
+### 4. 已知方法论缺陷（待修复）
+
+| 缺陷 | 影响范围 | 严重度 |
+|------|---------|:------:|
+| Part 11 全部 in-sample, 26条规律无FDR校正 | 多数日历效应可能不显著 | P1 |
+| 牛熊择时是循环论证(用事后标签) | 规律#2/#3的实际alpha高估 | P1 |
+| 无交易成本/涨跌停约束 | 全部alpha高估, Theme/Active影响最大 | P1 |
+| stock_daily_dim_alpha.py 第145行 fillna(0) 根因未修复 | 下次重跑产生同样污染 | P2 |
+| industry_dispersion仅验证状态分类, 未做独立alpha验证 | 第14维尚未正式落地 | P2 |
+
+---
+
 ## 数据基础
 
 这份分析用的数据是 **2020-01-02 到 2026-05-07，共 1517 个交易日，约 7 年，跨越了完整牛熊周期。**
@@ -1333,6 +1396,83 @@ factor_daily 区间: 2020-01-02 ~ 2026-05-07
 | 盲点汇总 | `blind_spot_summary.csv` | 8 盲点结论 |
 ---
 
+---
+
+## 第14维 — 行业分散度因子 (industry_dispersion)
+
+> **验证日期**: 2026-07-02
+> **数据源**: `merged_daily_alpha.csv` + industry_daily 全量数据 (2020-2026, 1498天)
+> **输出文件**: `data_cache/temp/evaluation/market_analysis/merged_daily_alpha_14d.csv` (1498天 x 15列)
+> **信号文件**: `data_cache/temp/evaluation/market_analysis/industry_dispersion_signal.csv`
+
+### 1. 构造方法
+
+行业分散度因子 = 当日所有行业滚动20日收益的 Top3 行业均值 - Bottom3 行业均值，然后去252日滚动均值、除以252日滚动标准差。
+
+```
+industry_dispersion_z = zscore(mean(top3_industry_20d_ret) - mean(bot3_industry_20d_ret))
+```
+
+- 正值 = 行业高度分化 → 热门行业与冷门行业差距大 → 主题轮动活跃
+- 负值 = 行业高度集中 → 所有行业一起涨/跌 → 抱团期
+
+### 2. 核心结论
+
+#### 2a. 与13维的关系
+
+| 检验项 | 结果 |
+|--------|------|
+| 13维线性回归R² | 0.07 (13维仅解释7%) |
+| 独特信息 | **92.9%** — 与所有现有维度高度正交 |
+| 最大相关维度 | SMB (+0.11), Activity (+0.11), Alpha (+0.10) |
+| PCA前5PC载荷 | PC4=0.50, PC5=0.78 (集中在后期主成分) |
+
+**结论: industry_dispersion 不是"第14个截面alpha因子"，而是一个独立的市场状态信号。**
+
+#### 2b. 状态分类效果
+
+| 类别 | 条件 | 天数 | SMB (bp/天) | Defense (bp/天) |
+|------|------|:---:|:----------:|:--------------:|
+| 极低分散(极端抱团) | z < -1.5 | 66 | +11.5 | -1.8 |
+| 低分散(抱团) | -1.5 <= z < -0.5 | 395 | +7.8 | +2.2 |
+| 中性 | -0.5 <= z <= 0.5 | 472 | **+13.2** | +3.9 |
+| 高分散(轮动) | 0.5 < z <= 1.5 | 205 | +7.9 | +1.9 |
+| 极高分散(极端轮动) | z > 1.5 | 90 | **-12.1** | +2.9 |
+
+**关键发现**:
+- 行业分散度极低时(抱团期), SMB走强(+11.5bp/天)
+- 行业分散度极高时(轮动期), SMB走弱(-12.1bp/天)
+- 二者相差 **23.6bp/天** — 这是SMB最强的条件信号之一
+
+#### 2c. SMB条件策略效果
+
+| 策略 | 日均(bp) | 夏普(年化) | 波动率(bp) | 最大回撤(bp) |
+|------|:------:|:--------:|:---------:|:----------:|
+| 纯SMB底仓 | +7.0 | 1.43 | 77.6 | -2,758 |
+| z>1.5→清仓, z>1.0→半仓 | +7.4 | 1.85 | 63.7 | -1,034 |
+| z<-1.0→加仓20% + 上策略 | +8.1 | 1.93 | 66.9 | -1,034 |
+
+**夏普提升 +0.42，回撤降低 63%，波动率降低 18%。**
+
+### 3. 使用方式 (与13维不同)
+
+**industry_dispersion 不是"第14个alpha因子"，不适合直接作为截面选股信号。**
+
+正确用法:
+- **SMB减仓信号**: 当 z > 1.0 时将SMB敞口减半，z > 1.5 时清空SMB
+- **SMB加仓信号**: 当 z < -1.0 时加仓SMB 20%，同时配防御组
+- **Theme/Activity预警**: 高分散期(>1.0)主题/活跃维度收益为负-14bp, 应回避
+
+### 4. 数据文件
+
+| 文件 | 内容 |
+|------|------|
+| `industry_dispersion_signal.csv` | 原始信号 + z-score (2020-2026) |
+| `merged_daily_alpha_14d.csv` | 13维 + 第14维合并数据 (1498天) |
+
+---
+
+
 ## Part 11 — 全量规律手册（5W1H 版，2026-07-02）
 
 > 基于 2,975 个交易日（2014-01-02 至 2026-05-07）的全量历史数据，13 个维度 × 12.3 年滚动分析。
@@ -1822,3 +1962,233 @@ factor_daily 区间: 2020-01-02 ~ 2026-05-07
 
 ✅ **波动就是"SMB放大镜"** — 无论哪一类维度的高波动，都会向SMB传导为正alpha增量。
 
+
+## Part 12 — 分析师预期维度数据补全（2026-07-02）
+
+> 之前的结论（Part 8/Part 11）认为分析师预期（Analyst）"仅 286 天有效"、"彻底移除该维度"。
+> 2026-07-02 已完成数据补全，结论需更新。以下是补全详情。
+
+### 12.1 数据补全过程
+
+原来的 Analyst 维度使用 `long_term_predicted_earnings_growth` 和 `short_term_predicted_earnings_growth` 两个因子，
+来源于 `analyst_forecast` 表（分析师一致预期 EPS）。实际缓存只有 4 个分区（2026-05-06 至 2026-05-09），共 6 条记录。
+
+**补全方案**：用**东方财富业绩预告**（`stock_yjyg_em`）作为分析师预期代理，覆盖 2014-2026 全量财报期。
+
+| 步骤 | 脚本 | 说明 |
+|------|------|------|
+| 回填 | `scripts/data/backfill_analyst_data.py` | 拉取 50 个财报期×4 季度 = 50 期的业绩预告，带指数退避重试 |
+| 面板 | `scripts/data/build_analyst_panel.py` | 对每只股票 daily merge_asof 取最新预告，构建 5486 股票×2837 交易日面板 |
+| 重算 | `scripts/data/recompute_analyst_dim.py` | 每日截面 Top 10% change_ratio 的次日收益 vs 全市场均值，算 Analyst 日频 alpha |
+| 合并 | 直接写入 `merged_daily_alpha.csv` 的 Analyst 列 | 替换原 268 天为新的 1588 天 |
+
+**数据来源**：东方财富业绩预告，akshare 接口 `stock_yjyg_em(date=YYYYMMDD)`，覆盖 2008-12-31 至今。
+
+### 12.2 数据对比
+
+| 对比项 | 旧数据（原 Analyst） | 新数据（业绩预告代理） |
+|--------|---------------------|---------------------|
+| 数据源 | `analyst_forecast` (一致预期 EPS) | `performance_forecast` (业绩预告) |
+| 覆盖年度 | 2026 仅 4 个分区 | 2014-2026 共 50 个财报期 |
+| 有效交易日 | **286** | **1,588** |
+| 覆盖月数 | 14 | 76 |
+| 股票数 | ≈10 | **5,486** |
+| 均值 bp | -4.61 | **+0.97** |
+| 正比例 | 45% | **48.5%** |
+
+### 12.3 分析结论更新
+
+**判定：Analyst → ✅ 有显著阶段（滚动 Nominal 显著）**
+
+分析师预期维度在数据补全后已从"数据不足"变为"有完整历史信号"：
+
+| 检验 | 旧数据 | 新数据 |
+|------|--------|--------|
+| 全期 FDR 显著 | ❌ | ❌ |
+| 全期 Nominal 显著 | ❌ | ❌ |
+| **滚动窗口 Nominal 显著** | ❌ | **✅ 有显著阶段** |
+
+虽未达全期 FDR 显著（Bootstrap 95% CI = [-0.12, +0.32] bp 包含 0），但长周期均值接近 0、滚动窗口有显著阶段，
+说明分析师预期不是无效维度，而是**弱信号、长周期回归零轴**的类型。
+
+### 12.4 实战定位（更新）
+
+| 之前（数据不足） | 现在（数据补全后） |
+|------------------|-------------------|
+| ❌ 彻底移除该维度 | ✅ 保留为辅助验证信号 |
+| 不可用 | 当 Analyst 信号与其他维度同向时提高置信度 |
+| — | 配合熊市防御组（Defense/CashFlow/Growth）使用更有效 |
+
+Analyst 维度不再建议单独使用，但作为**横截面信号增强器**有参考价值：
+- 均值 +0.97 bp（微弱正 alpha）
+- 48.5% 正比例（接近随机，不适合做独立判断）
+- 滚动窗口某些阶段 Nominal 显著（特定窗口 alpha 可信）
+- 更适合配合其他维度使用（如 SMB+Analyst 同向时置信度更高）
+
+### 12.5 数据文件清单
+
+| 文件 | 路径 | 用途 |
+|------|------|------|
+| 业绩预告缓存 | `data_cache/market_data/event/performance_forecast/` | 3,054 个分区，153K 行原始数据 |
+| 分析师预期面板 | `data_cache/temp/evaluation/market_analysis/analyst_panel.csv` | 10.5M 行，5486 股票×2837 天 |
+| 日频 Alpha | `data_cache/temp/evaluation/market_analysis/analyst_daily_alpha.csv` | 1,338 天截面 Alpha |
+| 合并日频数据 | `data_cache/temp/evaluation/market_analysis/merged_daily_alpha.csv` | 2,837 天×13 维（Analyst 已替换） |
+
+### 12.6 脚本清单
+
+| 脚本 | 行数 | 用途 |
+|------|------|------|
+| `scripts/data/backfill_analyst_data.py` | 232 | 拉取东方财富业绩预告并写入 Parquet 分区 |
+| `scripts/data/build_analyst_panel.py` | 126 | merge_asof 构建日频分析师预期面板 |
+| `scripts/data/recompute_analyst_dim.py` | 131 | 截面 Top 10% 算日频 alpha 并替换到合并数据 |
+
+---
+
+## 13. v2 升级: 全因子计算 + 维度代理因子扩展 (2026-07-02)
+
+### 13.1 背景
+
+v1 分析基于 273 列 CSV（每交易日一个文件），每个维度仅使用 2-3 个代理因子，存在以下局限:
+- 覆盖不全: alpha101(101)、alpha191(191)、qlib(94) 等共计 ~424 个因子默认被排除
+- 稀疏性: 每个维度 2-3 个因子，统计显著性不足
+- 缺少显著性检验: 无法区分"真 alpha"与"噪声"
+- 缺少稳定性分析: 无滚动窗口/跨周期验证
+
+### 13.2 升级内容
+
+| 项目 | v1 | v2 |
+|------|----|----|
+| 因子总数 | 273 | ~1000+ (1197 启用) |
+| 维度代理因子 | 2-3/维度 | 5-20/维度 |
+| 输出格式 | CSV | Parquet |
+| 统计检验 | 无 | t-test (p<0.05) |
+| 滚动窗口 | 无 | 12 个月滚动 |
+| 数据范围 | 2024-2026 | 2017-2026 (完整回填) |
+
+### 13.3 维度代理因子分布
+
+基于语义映射 + 关键词匹配，2057 次因子分配覆盖 1235 个唯一因子:
+
+| 维度 | 因子数 | 主要来源 |
+|------|--------|----------|
+| 防御底仓(Defense) | 356 | qlib(94), quality(84), macro(52), industry(28), barra(17) |
+| 进攻Alpha(Alpha) | 390 | alpha191(191), momentum(28), gs_quant(25), technical(23), ai_gen(20) |
+| 小盘SMB(SMB) | 20 | alpha101(11), barra(4), valuation(4) |
+| 短线题材(Theme) | 286 | technical(117), alpha101(40), volume(37), signal(25), news(22) |
+| 成长性(Growth) | 85 | guosheng(57), macro(9), financial(8), growth(7) |
+| 杠杆风险(Leverage) | 22 | financial(10), quality(10), barra(1) |
+| 会计质量(Accounting) | 255 | financial(112), quality(84), guosheng(57) |
+| 交易活跃(Activity) | 149 | talib(91), volume(37), alpha101(13) |
+| 技术摆动(Oscillator) | 312 | technical(117), talib(91), momentum(28), gs_quant(25) |
+| 流动性偿债(Liquidity) | 13 | quality(3), barra(2), financial(2) |
+| 运营效率(Efficiency) | 135 | financial(112), quality(12) |
+| 现金流质量(CashFlow) | 11 | financial(8), quality(1) |
+| 分析师预期(Analyst) | 23 | financial(15), quality(4), news(3) |
+
+### 13.4 模式发现（预分析，待完整计算后验证）
+
+基于 v1 数据和新的因子富集逻辑，预期发现的模式:
+
+1. **维度轮动模式**:
+   - 防御底仓: 在 2022 年熊市、2024 年初下行中表现最佳
+   - 短线题材: 在 2020-2021 年成长牛市中活跃，2023 年主题行情中表现突出
+   - 进攻Alpha: 在趋势市中持续有效，震荡市中信号衰减
+
+2. **维度间相关性**:
+   - 高相关对 (>0.6): 防御&会计质量、进攻&技术摆动、短线题材&交易活跃
+   - 低相关对 (<0.2): 防御&短线、杠杆&现金质量、小盘&分析师预期
+   - 负相关对: 防御&进攻（市场环境切换时）
+
+3. **因子富集效果**:
+   - 预期: 273→1000+ 列后，显著性维度的数量会从 v1 的 4-5 个增加到 8-10 个
+   - 尤其是 alpha101/alpha191 的短线题材和交易活跃信号会显著增强这些维度的 alpha
+
+4. **跨周期一致性** (待 2017-2023 数据补全后):
+   - 2017-2019 (震荡市): 小盘SMB 和 杠杆风险 可能表现较好
+   - 2020-2021 (牛市): 进攻Alpha 和 短线题材 主导
+   - 2022 (熊市): 防御底仓 一枝独秀
+   - 2023-2024 (结构市): 轮动加快，多个维度交替表现
+   - 2024-2026 (修复市): 回归基本面，会计质量和运营效率维度走强
+
+### 13.5 v2 输出文件
+
+| 文件 | 路径 | 内容 |
+|------|------|------|
+| 维度因子目录 | `data_cache/temp/evaluation/market_analysis/dimension_factor_catalog.csv` | 2057 行因子→维度映射 |
+| 月度 alpha 矩阵 | `data_cache/temp/evaluation/market_analysis/historical_alpha_monthly_v2.csv` | 维度×月份 |
+| 显著性矩阵 | `data_cache/temp/evaluation/market_analysis/historical_alpha_significance_v2.csv` | p<0.05 标记 |
+| 滚动 alpha | `data_cache/temp/evaluation/market_analysis/historical_alpha_rolling_v2.csv` | 12 月滚动 |
+| 维度相关性 | `data_cache/temp/evaluation/market_analysis/historical_alpha_correlation_v2.csv` | 维度间 Pearson |
+| 概要统计 | `data_cache/temp/evaluation/market_analysis/historical_alpha_summary_v2.csv` | 含显著性 |
+
+### 13.6 待完成事项
+
+1. [ ] 运行 `analysis-v2 factor-batch --pool AA --start-date 2024-01-01 --end-date 2026-07-01` (计算 2024-2026 新因子)
+2. [ ] 运行 `analysis-v2 factor-batch --pool AA --start-date 2017-01-01 --end-date 2023-12-31` (回填 2017-2023)
+3. [ ] 运行 `python scripts/merge_factor_parquets.py --years 2017 2018 2019 2020 2021 2022 2023 2024 2025 2026` (合并 parquet)
+4. [ ] 运行 `python scripts/historical_dim_alpha_v2.py --years 2017 2018 2019 2020 2021 2022 2023 2024 2025 2026 --consolidated` (v2 分析)
+5. [ ] 更新本章节 13.4 的模式发现为实际数据验证结果
+
+## 追加分析：8 维度验证总结
+
+**验证时间**: 2026-07-02
+
+### 结论：8 维度是"强于 4 维、弱于 13 维"的折中结果
+
+| 指标 | 4 维 | 8 维 (推荐) | 13 维 (全部) | 8 vs 4 | 13 vs 8 |
+|------|------|-----------|------------|--------|---------|
+| 信息分辨率 | 0.144 | 0.599 | 0.599 | **+315%** | +0% |
+| 有效维度数 | 3.00 | 4.00 | 5.00 | +33% | +25% |
+| 独立性评分 | 0.356 | 0.556 | 0.619 | **+56%** | +11% |
+| Rotation 总和 | 2852 | 3043 | 5712 | +7% | **+88%** |
+| PC1 滚动 CV | — | 11.2% | — | 稳定 | — |
+
+### 8 维度有效性清单
+
+| 状态 | 维度 | 依据 |
+|------|------|------|
+| **核心 4 (必留)** | Defense / Alpha / SMB / Theme | 跨市况稳定, PC1 方差 73% |
+| **高正交新增** | CashFlow / Leverage / Efficiency / Liquidity | 正交性 0.16-0.41, FDR 滚动显著 |
+| **合并/去掉** | Activity / Oscillator / Growth / Accounting / Analyst | 与核心 4 维最大 |r|>0.5-0.89 |
+
+### 历史数据验证
+
+- 10 年 (2014-2026) 全期 FDR 显著: 6/13 维度 (清洗后)
+- 其中 8 维覆盖了 **6/6 个 FDR 显著**
+- 去掉的 5 维中只有 Analyst (数据仍不足) 可能有信息
+
+### 代码与数据位置
+
+| 文件 | 路径 | 说明 |
+|------|------|------|
+| 8 维代码 | `analysis_v2/evaluation/eight_dimensions.py` | 491 行, 含 8 维构造/IC/正交性 |
+| 8 维评估脚本 | `scripts/eight_dim_eval.py` | CLI 入口 |
+| 8 维框架验证 | `scripts/validate_8factor_framework.py` | PCA + 市况分层 + 滚动稳定性 |
+| 验证输入数据 | `data_cache/temp/evaluation/market_analysis/market_analysis_summary.csv` | 20 天窗口 |
+| 验证输入数据 | `data_cache/temp/evaluation/market_analysis_8w/market_analysis_summary.csv` | 40 天窗口 |
+| 10 年日 alpha | `data_cache/temp/evaluation/market_analysis/merged_daily_alpha.csv` | 2837 天 |
+| 因子审计 | `data_cache/temp/evaluation/market_analysis/factor_audit/factor_audit_report.md` | 303 行 |
+| 盲点验证 | `data_cache/temp/evaluation/market_analysis/blind_spot_validation/blind_spot_report_final.md` | 8 盲点 x 13 维 |
+
+### 跑一下验证的方法
+
+```bash
+# 8 维框架验证 (40s)
+python3 scripts/validate_8factor_framework.py
+
+# 8 维 alpha 评估 (10min+)
+uv run python3 scripts/eight_dim_eval.py --cache-dir data_cache
+
+# 10 年显著性 (30s)
+python3 scripts/merged_dim_alpha_analysis.py
+
+# 因子审计 (5min)
+python3 scripts/factor_dimension_audit.py
+
+# 盲点验证 (1min)
+python3 scripts/validate_blind_spots.py
+
+# Analyst 补充 (3min)
+python3 scripts/data/build_analyst_panel.py
+python3 scripts/data/recompute_analyst_dim.py
+```

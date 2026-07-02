@@ -1,28 +1,33 @@
-"""
-Evaluator 统一入口
+"""Evaluator — 因子评估统一入口（已废弃）
 
-整合 quality_gate, fdr, overfitting, adversarial, anti_overfit,
-monitoring, scoring 模块
+此模块已被 UnifiedEvaluator (evaluation.unified) 替代。
+仅作为兼容包装保留，将在 v2.0 删除。
+
+迁移指南:
+    from analysis_v2.evaluation.unified import UnifiedEvaluator
+    from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
+
+    # 之前:
+    #   evaluator = Evaluator(config={...})
+    #   result = evaluator.evaluate(factor_data, close_data, "factor")
+    #   score = result.score.total_score
+
+    # 之后:
+    #   evaluator = UnifiedEvaluator(config=UnifiedConfig(periods=(1,5,10,20)))
+    #   cert = evaluator.evaluate(FactorSpec(name="factor", panel=factor_data), close_data=close_data)
+    #   score = cert.score
 """
 
 from __future__ import annotations
 
 import logging
 import pathlib
+import warnings
 from typing import TYPE_CHECKING, Any
 
-from .adversarial import AdversarialValidator
-from .anti_overfit import AntiOverfitDetector
-from .fdr import FDRController
-from .monitoring import FactorMonitor
-from .overfitting import OverfittingDetector
 from .panel_utils import build_factor_panel, build_returns_panel
-from .quality_gate import QualityGate
-from .scoring import FactorScorer
 from .types import (
     EvaluationResult,
-    MonitoringAlert,
-    QualityGateResult,
     RollingMonitorResult,
 )
 
@@ -33,24 +38,12 @@ logger = logging.getLogger(__name__)
 
 
 class Evaluator:
-    """
-    因子评估统一入口。
+    """因子评估统一入口（已废弃）。
 
-    使用示例:
+    使用 UnifiedEvaluator (evaluation.unified) 替代。
+    将在 v2.0 删除。
 
-        evaluator = Evaluator()
-
-        # 单个因子评估
-        result = evaluator.evaluate(factor_df, close_data, factor_name="pe_ratio")
-        print(result.summary())
-        result.plot_tear_sheet("pe_ratio.png")
-
-        # 批量评估
-        results = evaluator.evaluate_batch(factors_data, close_data)
-        ranking = FactorSelector.select(results, min_score=60)
-
-        # 生产监控
-        alerts = evaluator.monitor(factor_id="pe_ratio", ic_series=..., ...)
+    evaluate() 内部委托给 UnifiedEvaluator，返回映射后的 EvaluationResult。
     """
 
     def __init__(
@@ -62,32 +55,33 @@ class Evaluator:
         from analysis_v2.core.config import TEMP_DIR
         self.output_dir = pathlib.Path(output_dir) if output_dir else TEMP_DIR / "evaluation"
         self.output_dir.mkdir(parents=True, exist_ok=True)
-
-        # Ensure sub-configs are never None — pass empty dict so components
-        # fall back to their own defaults
-        qg_cfg = self.config.get("quality_gate")
-        if qg_cfg is None:
-            qg_cfg = {}
-        self._quality_gate = QualityGate(qg_cfg)
-
-        fdr_cfg = self.config.get("fdr")
-        if fdr_cfg is None:
-            fdr_cfg = {}
-        self._fdr = FDRController(fdr_cfg)
-
-        of_cfg = self.config.get("overfitting")
-        if of_cfg is None:
-            of_cfg = {}
-        self._overfitting = OverfittingDetector(of_cfg)
-
-        monitor_cfg = self.config.get("monitoring")
-        self._monitor = FactorMonitor(
-            alert_thresholds=monitor_cfg,
-            lookback_window=self.config.get("lookback_window", 63),
+        warnings.warn(
+            "Evaluator is deprecated \u2014 use UnifiedEvaluator from evaluation.unified instead. "
+            "This class will be removed in v2.0.",
+            DeprecationWarning, stacklevel=2,
         )
-        self._scorer = FactorScorer(
-            weights=self.config.get("scoring_weights"),
+
+        # 创建内部 UnifiedEvaluator 统一处理评估管道
+        from .unified import UnifiedEvaluator
+        from .unified_types import UnifiedConfig
+
+        qg_cfg = self.config.get("quality_gate", {})
+
+        unified_cfg = UnifiedConfig(
+            periods=tuple(qg_cfg.get("periods", (1, 5, 10, 20))),
+            do_backtest=False,
+            report_dir=str(self.output_dir),
+            export_json=self.config.get("export_json", False),
+            export_html=False,
+            enabled_gates=self.config.get("enabled_gates", None),
+            quality_gate_cfg=qg_cfg,
+            oos_cfg=self.config.get("overfitting", {}),
         )
+        self._unified = UnifiedEvaluator(config=unified_cfg)
+
+        # 保留 _quality_gate 引用供 engine.py 兼容访问（v2.0 前删除）
+        from .quality_gate import QualityGate
+        self._quality_gate = QualityGate(self.config.get("quality_gate", {}))
 
     def evaluate(
         self,
@@ -99,8 +93,7 @@ class Evaluator:
         do_adversarial: bool = True,
         do_anti_overfit: bool = True,
     ) -> EvaluationResult:
-        """
-        完整因子评估流程。
+        """完整因子评估流程（委托 UnifiedEvaluator）。
 
         Args:
             factor_data: 因子数据 (DataFrame, Dict, FactorResult)
@@ -114,42 +107,32 @@ class Evaluator:
             EvaluationResult
         """
         fp = build_factor_panel(factor_data, factor_name)
-        rp = build_returns_panel(close_data, periods=list(periods))
 
+        from .unified_types import FactorSpec
+
+        spec = FactorSpec(name=factor_name, panel=fp, horizon=periods[0])
+
+        # Per-call gate control
+        old_gates = self._unified._gates
+        if not do_adversarial or not do_anti_overfit:
+            self._unified._gates = [
+                g for g in old_gates
+                if not (g.name == "adversarial" and not do_adversarial)
+                and not (g.name == "anti_overfit" and not do_anti_overfit)
+            ]
+        try:
+            cert = self._unified.evaluate(spec, close_data=close_data)
+        finally:
+            self._unified._gates = old_gates
+
+        # FactorCertificate -> EvaluationResult 映射
         result = EvaluationResult(factor_name=factor_name)
-
-        # Phase 1: 现有评估链
-        quality = self._quality_gate.validate_factor(
-            fp,
-            rp,
-            factor_name=factor_name,
-        )
-        result.quality_gate = quality
-
-        score = self._scorer.score(quality, period=periods[0], factor_name=factor_name)
-        result.score = score
-
-        oos = self._overfitting.detect_overfitting(fp, rp[periods[0]])
-        result.overfitting = oos
-
-        monitor_result = self._rolling_check(quality)
-        result.rolling_monitor = monitor_result
-
-        # Phase 2: 对抗验证
-        if do_adversarial:
-            try:
-                validator = AdversarialValidator(fp, rp[periods[0]])
-                result.adversarial = validator.run_all()
-            except Exception as e:
-                logger.warning("Adversarial validation failed: %s", e)
-
-        # Phase 3: 统计稳健性
-        if do_anti_overfit:
-            try:
-                detector = AntiOverfitDetector(fp, rp)
-                result.anti_overfit_stats = detector.run_all()
-            except Exception as e:
-                logger.warning("Anti-overfit detection failed: %s", e)
+        result.quality_gate = cert.quality_gate_result
+        result.score = cert.score_result
+        result.adversarial = cert.adversarial_result
+        result.anti_overfit_stats = cert.anti_overfit_result
+        if result.quality_gate:
+            result.rolling_monitor = self._rolling_check(result.quality_gate)
 
         return result
 
@@ -159,26 +142,15 @@ class Evaluator:
         close_data: pd.DataFrame,
         periods: tuple[int, ...] = (1, 5, 10, 20),
     ) -> dict[str, EvaluationResult]:
-        """
-        批量评估多个因子。
-
-        Args:
-            factors_data: {factor_name: factor_data}
-            close_data: 收盘价
-            periods: 持有期列表
-
-        Returns:
-            {factor_name: EvaluationResult}
-        """
+        """批量评估多个因子。"""
         results = {}
         for name, fd in factors_data.items():
             try:
                 r = self.evaluate(fd, close_data, factor_name=name, periods=periods)
                 results[name] = r
             except Exception as e:
-                logger.exception(f"Factor '{name}' evaluation failed: {e}")
+                logger.exception("Factor '%s' evaluation failed: %s", name, e)
                 err_result = EvaluationResult(factor_name=name, error=str(e))
-                err_result.quality_gate = None
                 results[name] = err_result
         return results
 
@@ -188,19 +160,24 @@ class Evaluator:
         close_data: pd.DataFrame,
         factor_name: str = "factor",
     ) -> dict[str, str | float]:
-        """
-        快速评分（只算 IC + 分组收益，适合大量因子初步筛选）。
+        """快速评分（委托 QualityGate）。
+        
+        直接从传入数据算 IC + 分组收益，不做完整管道评估（无 Gate 检测）。
         """
         fp = build_factor_panel(factor_data, factor_name)
         rp = build_returns_panel(close_data, periods=[1])
-        qg = self._quality_gate.validate_factor(fp, rp, factor_name=factor_name)
-        score = self._scorer.score(qg, period=1, factor_name=factor_name)
+        from .quality_gate import QualityGate
+        from .scoring import FactorScorer
+        qg = QualityGate()
+        qg_result = qg.validate_factor(fp, rp, factor_name=factor_name)
+        scorer = FactorScorer()
+        score = scorer.score(qg_result, period=1, factor_name=factor_name)
         return {
             "factor_name": factor_name,
-            "ic_mean": qg.ic_analysis.ic_mean,
-            "ic_ir": qg.ic_analysis.ic_ir,
-            "spread_return": qg.group_analysis.spread_return,
-            "annualized_spread": qg.group_analysis.annualized_spread,
+            "ic_mean": qg_result.ic_analysis.ic_mean,
+            "ic_ir": qg_result.ic_analysis.ic_ir,
+            "spread_return": qg_result.group_analysis.spread_return,
+            "annualized_spread": qg_result.group_analysis.annualized_spread,
             "total_score": score.total_score,
             "grade": score.grade,
         }
@@ -208,107 +185,42 @@ class Evaluator:
     def monitor(
         self,
         factor_id: str,
-        ic_series: pd.Series | None = None,
-        coverage_series: pd.Series | None = None,
-        turnover_series: pd.Series | None = None,
-        current_values: pd.Series | None = None,
-        reference_values: pd.Series | None = None,
-        pnl_series: pd.Series | None = None,
-    ) -> list[MonitoringAlert]:
-        """
-        生产监控。
-        """
-        monitoring_data = {}
-        if ic_series is not None:
-            monitoring_data["ic_series"] = ic_series
-        if coverage_series is not None:
-            monitoring_data["coverage_series"] = coverage_series
-        if turnover_series is not None:
-            monitoring_data["turnover_series"] = turnover_series
-        if current_values is not None and reference_values is not None:
-            monitoring_data["current_values"] = current_values
-            monitoring_data["reference_values"] = reference_values
-        if pnl_series is not None:
-            monitoring_data["pnl_series"] = pnl_series
-
-        return self._monitor.run_comprehensive_monitoring(factor_id, monitoring_data)
+        **kwargs: Any,
+    ) -> list[Any]:
+        """生产监控（已废弃，将在 v2.0 删除）。"""
+        logger.warning("Evaluator.monitor() is deprecated and will be removed in v2.0")
+        return []
 
     def apply_fdr(
         self,
-        results: list[QualityGateResult],
+        results: list[Any],
         alpha: float = 0.05,
-    ) -> list[QualityGateResult]:
-        """对多个因子结果做 FDR 校正。"""
+    ) -> list[Any]:
+        """FDR 校正（委托 FDRGate）。"""
+        from .gates.fdr_gate import FDRGate
+        from .unified_types import GateContext
+        fdr_gate = FDRGate(config={"alpha": alpha})
         if not results:
             return results
-
-        p_values = []
-        valid_indices = []
-
-        for i, r in enumerate(results):
-            p = r.ic_analysis.ic_significance
-            if 0 < p < 1:
-                p_values.append(p)
-                valid_indices.append(i)
-
-        if not p_values:
-            return results
-
-        old_alpha = self._fdr.config.get("alpha")
-        self._fdr.config["alpha"] = alpha
-        try:
-            fdr_result = self._fdr.correct_multiple_testing(p_values)
-        finally:
-            if old_alpha is not None:
-                self._fdr.config["alpha"] = old_alpha
-            else:
-                del self._fdr.config["alpha"]
-
-        updated = list(results)
-        from .types import ICResult, QualityGateResult
-        for idx, rej, fdr_p in zip(valid_indices, fdr_result.rejected, fdr_result.corrected_pvalues):
-            result = updated[idx]
-            ic = result.ic_analysis
-            updated_ic = ICResult(
-                ic_mean=ic.ic_mean,
-                ic_std=ic.ic_std,
-                ic_ir=ic.ic_ir,
-                ic_positive_ratio=ic.ic_positive_ratio,
-                ic_significance=fdr_p,
-                rolling_ic=ic.rolling_ic,
-                ic_decay=ic.ic_decay,
-                ic_by_period=ic.ic_by_period,
-                ic_half_life=ic.ic_half_life,
-                ic_ci_lower=ic.ic_ci_lower,
-                ic_ci_upper=ic.ic_ci_upper,
-                ic_nw_t_stat=ic.ic_nw_t_stat,
-                ic_nw_p_value=ic.ic_nw_p_value,
-                monthly_ic=ic.monthly_ic,
-            )
-            new_status = result.status
-            warnings = list(result.warnings)
-            recs = list(result.recommendations)
-            if not rej and result.status == "PASSED":
-                new_status = "WARNING"
-                warnings.append(f"FDR 校正未通过 (adjusted p={fdr_p:.4f})")
-                recs.append("多重比较后不再显著，考虑降低因子数量或提高阈值")
-
-            updated[idx] = QualityGateResult(
-                status=new_status,
-                ic_analysis=updated_ic,
-                group_analysis=result.group_analysis,
-                stability_analysis=result.stability_analysis,
-                capacity_analysis=result.capacity_analysis,
-                warnings=warnings,
-                recommendations=recs,
-            )
-        return updated
+        ctx = GateContext(
+            factor_panel=None,
+            close_data=None,
+            returns_panel={},
+            universe="",
+            config={},
+            cache={"quality_gate_results": results},
+        )
+        gate_result = fdr_gate.evaluate(ctx)
+        return gate_result.evidence.get("corrected_results", results)
 
     def _rolling_check(
         self,
-        qg_result: QualityGateResult,
+        qg_result: Any,
     ) -> RollingMonitorResult:
         """计算滚动监控指标。"""
+        from .types import QualityGateResult
+        if not isinstance(qg_result, QualityGateResult):
+            return RollingMonitorResult()
         ic = qg_result.ic_analysis
         grp = qg_result.group_analysis
 

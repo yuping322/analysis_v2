@@ -23,6 +23,8 @@ from .base import Gate, GateRegistry, register_gate
 from .quality_gate import QualityGateWrapper as _QGW
 from .oos_gate import OOSGateWrapper as _OOSW
 from .fdr_gate import FDRGate as _FDR
+from .adversarial_gate import AdversarialGate as _ADV
+from .anti_overfit_gate import AntiOverfitGate as _ANTIOF
 from .regime_gate import RegimeGate as _REGIME
 from .calendar_gate import CalendarGate as _CAL
 from .cross_pool_gate import CrossPoolGate as _CPOOL
