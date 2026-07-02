@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 
 from analysis_v2.evaluation.market_assessment import DIMENSION_8, DIMENSION_13, INPUT_DIR, create_output_dir
+from analysis_v2.evaluation.market_assessment.dimension_charts import generate_dimension_charts
 from analysis_v2.evaluation.market_assessment.dim_significance import load_alpha, run_significance
 from analysis_v2.evaluation.market_assessment.dim_framework import validate as validate_framework
 from analysis_v2.evaluation.market_assessment.factor_audit import audit
@@ -276,7 +277,13 @@ def run(args: argparse.Namespace) -> None:
         for s in saved:
             rel = Path(s).relative_to(PROJECT_ROOT.parent)
             print(f"  ✅ {rel}")
-        print()
+    # 维度图表 (6 张: dim_alpha_heatmap / dim_alpha_cumulative / dim_alpha_windows
+    #              dim_composite_plot / dim_multi_window / dim_ts)
+    saved_dim = generate_dimension_charts(_OUT_DIR)
+    for s in saved_dim:
+        rel = Path(s).relative_to(PROJECT_ROOT.parent)
+        print(f"  ✅ {rel}")
+    print()
 
     # ── Summary ──
     print()
@@ -299,7 +306,7 @@ def run(args: argparse.Namespace) -> None:
     print("─── 文件输出 ───")
     sig_csv = _OUT_DIR / "significance_summary.csv"
     print(f"  ✅ {sig_csv.relative_to(PROJECT_ROOT.parent)}" if sig_csv.exists() else f"  ❌ {sig_csv.relative_to(sig_csv.parent)} not saved")
-    for p in _OUT_DIR.glob("chart_*.png"):
+    for p in _OUT_DIR.glob("*.png"):
         print(f"  ✅ {p.relative_to(PROJECT_ROOT.parent)}")
     print()
     print(f"  输出目录: {_OUT_DIR}")

@@ -1,0 +1,16 @@
+{
+  "total_return": 0.6574799756235543,
+  "annual_return": 2.767486996707108,
+  "volatility": 0.337325430075243,
+  "sharpe_ratio": 4.108391015579348,
+  "max_drawdown": -0.1100700821499131,
+  "calmar_ratio": 25.142953858595742,
+  "win_rate": 0.625,
+  "avg_names": 28.75,
+  "avg_turnover": 0.2604166666666667,
+  "cost_bps_per_day": 3.3854166666666665,
+  "benchmark_total_return": 0.0754854274569432,
+  "benchmark_annual_return": 0.17127296006186254,
+  "excess_annual_return": 129.36632776108434,
+  "information_ratio": 4.699674250484903
+}

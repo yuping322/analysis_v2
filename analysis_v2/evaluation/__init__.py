@@ -2,7 +2,7 @@
 analysis_v2.evaluation — 因子评估与分析模块
 
 核心 API:
-    Evaluator             - 因子评估统一入口
+    Evaluator             - 因子评估统一入口（已废弃，使用 UnifiedEvaluator）
     EvaluationResult      - 评估结果
     FactorScorer          - 综合评分器
     FactorSelector        - 因子筛选器
@@ -62,7 +62,6 @@ from .capacity_analysis import (
     strategy_concentration_risk,
 )
 from .certificate import BatchEvaluationReport, FactorEvaluationCertificate
-from .core import Evaluator
 from .factor_comparison.commercial_compare import (
     compute_batch_factors,
     get_all_symbols,
@@ -185,7 +184,6 @@ __all__ = [
     "EconomicRobustness",
     "EvalDirectory",
     "EvaluationResult",
-    "Evaluator",
     "FactorCandidate",
     "FactorEvaluationCertificate",
     "FDRController",
@@ -295,6 +293,7 @@ __all__ = [
 def __getattr__(name: str):
     """Lazy-load heavy/optional submodules to avoid vectorbt/numba import crash."""
     _lazy = {
+        "Evaluator": ".core",
         "FullEvaluationConfig": ".full_evaluator",
         "FullFactorEvaluator": ".full_evaluator",
         "TraceResult": ".trace",

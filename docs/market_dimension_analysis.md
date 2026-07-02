@@ -19,7 +19,7 @@
 |------|:-------:|:-------:|----------|:------:|
 | 6 个技术维 (Defense, Alpha, SMB, Theme, Activity, Oscillator) | 2014-01 | 2,837 | stock_daily(2014-2023) + factor(2024-2026) **拼接** | ⚠️ 两段方差异质(p<0.001), 均值差检验p=0.425 |
 | 6 个基本面维 (Growth, Leverage, Accounting, Liquidity, Efficiency, CashFlow) | 2020-01 | 1,498 | factor 系统 | ✅ 统一口径 |
-| Analyst | 稀疏(仅9.6%覆盖) | 286 | factor 系统 | ❌ 不可用 |
+| Analyst → PerformanceForecast | 原286天(仅分析师一致预期), 补全后1588天(业绩预告) | 286→1,588 | factor 系统 + stock_yjyg_em | ⚠️ 数据源已切换: Analyst(分析师一致预期)已弃用, 换为 PerformanceForecast(业绩预告)。详见 Part 12。 |
 
 > **数据接缝裁决**：merged_daily_alpha 的 SMB 序列实际上是两个独立数据源的拼接（2014-2023 来自 stock_daily，2024-2026 来自 factor 系统），前后两段标准差分别为 49.5bp 和 105.9bp（Levene p<0.001）。所有涉及"12.3 年"时间序列的结论应降级为"仅供参考"。维度间截面比较（PCA、聚类、相关性）不受影响。
 
@@ -1963,24 +1963,28 @@ industry_dispersion_z = zscore(mean(top3_industry_20d_ret) - mean(bot3_industry_
 ✅ **波动就是"SMB放大镜"** — 无论哪一类维度的高波动，都会向SMB传导为正alpha增量。
 
 
-## Part 12 — 分析师预期维度数据补全（2026-07-02）
+## Part 12 — 业绩预告维度数据补全（2026-07-02）
 
-> 之前的结论（Part 8/Part 11）认为分析师预期（Analyst）"仅 286 天有效"、"彻底移除该维度"。
+> **⚠️ 维度命名说明**：该维度此前名为"分析师预期(Analyst)"，但原始数据来源于分析师一致预期 EPS（`analyst_forecast`），覆盖仅 286 天。本次补全实际使用了**东方财富业绩预告**（`stock_yjyg_em`）—— 这是上市公司自行发布的业绩预告，并非分析师预期，是两个不同的信号。因此该维度应更名为**业绩预告(PerformanceForecast)**。
+>
+> 之前的结论（Part 8/Part 11）认为原 Analyst 维度"仅 286 天有效"、"彻底移除该维度"。
 > 2026-07-02 已完成数据补全，结论需更新。以下是补全详情。
 
 ### 12.1 数据补全过程
 
 原来的 Analyst 维度使用 `long_term_predicted_earnings_growth` 和 `short_term_predicted_earnings_growth` 两个因子，
-来源于 `analyst_forecast` 表（分析师一致预期 EPS）。实际缓存只有 4 个分区（2026-05-06 至 2026-05-09），共 6 条记录。
+来源于 `analyst_forecast` 表（分析师一致预期 EPS）。实际缓存只有 4 个分区（2026-05-06 至 2026-05-09），共 6 条记录，
+数据不足，已彻底弃用。
 
-**补全方案**：用**东方财富业绩预告**（`stock_yjyg_em`）作为分析师预期代理，覆盖 2014-2026 全量财报期。
+**补全方案**：用**东方财富业绩预告**（`stock_yjyg_em`）作为替代数据源，覆盖 2014-2026 全量财报期。
+维度名称由 `Analyst（分析师预期）` 更新为 `PerformanceForecast（业绩预告）`。
 
 | 步骤 | 脚本 | 说明 |
 |------|------|------|
 | 回填 | `scripts/data/backfill_analyst_data.py` | 拉取 50 个财报期×4 季度 = 50 期的业绩预告，带指数退避重试 |
 | 面板 | `scripts/data/build_analyst_panel.py` | 对每只股票 daily merge_asof 取最新预告，构建 5486 股票×2837 交易日面板 |
-| 重算 | `scripts/data/recompute_analyst_dim.py` | 每日截面 Top 10% change_ratio 的次日收益 vs 全市场均值，算 Analyst 日频 alpha |
-| 合并 | 直接写入 `merged_daily_alpha.csv` 的 Analyst 列 | 替换原 268 天为新的 1588 天 |
+| 重算 | `scripts/data/recompute_analyst_dim.py` | 每日截面 Top 10% change_ratio 的次日收益 vs 全市场均值，算 PerformanceForecast 日频 alpha |
+| 合并 | 写入 `merged_daily_alpha.csv` 的 PerformanceForecast 列 | 替换原 268 天 Analyst 列，**原文件应先备份为 `merged_daily_alpha_analyst_legacy.csv`** |
 
 **数据来源**：东方财富业绩预告，akshare 接口 `stock_yjyg_em(date=YYYYMMDD)`，覆盖 2008-12-31 至今。
 
@@ -1998,26 +2002,28 @@ industry_dispersion_z = zscore(mean(top3_industry_20d_ret) - mean(bot3_industry_
 
 ### 12.3 分析结论更新
 
-**判定：Analyst → ✅ 有显著阶段（滚动 Nominal 显著）**
+**判定：PerformanceForecast → ✅ 有显著阶段（滚动 Nominal 显著）**
 
-分析师预期维度在数据补全后已从"数据不足"变为"有完整历史信号"：
+业绩预告维度在数据补全后已从"数据不足"变为"有完整历史信号"：
 
-| 检验 | 旧数据 | 新数据 |
+| 检验 | 旧数据 (Analyst) | 新数据 (PerformanceForecast) |
 |------|--------|--------|
 | 全期 FDR 显著 | ❌ | ❌ |
 | 全期 Nominal 显著 | ❌ | ❌ |
 | **滚动窗口 Nominal 显著** | ❌ | **✅ 有显著阶段** |
 
 虽未达全期 FDR 显著（Bootstrap 95% CI = [-0.12, +0.32] bp 包含 0），但长周期均值接近 0、滚动窗口有显著阶段，
-说明分析师预期不是无效维度，而是**弱信号、长周期回归零轴**的类型。
+说明业绩预告不是无效维度，而是**弱信号、长周期回归零轴**的类型。
 
 ### 12.4 实战定位（更新）
 
-| 之前（数据不足） | 现在（数据补全后） |
+| 之前（旧 Analyst 数据不足） | 现在（PerformanceForecast 数据补全后） |
 |------------------|-------------------|
 | ❌ 彻底移除该维度 | ✅ 保留为辅助验证信号 |
-| 不可用 | 当 Analyst 信号与其他维度同向时提高置信度 |
-| — | 配合熊市防御组（Defense/CashFlow/Growth）使用更有效 |
+| 不可用 | 当业绩预告信号与其他维度同向时提高置信度 |
+
+**数据备份说明**：合并脚本直接覆写了 `merged_daily_alpha.csv` 的 Analyst 列。如需保留旧版 Analyst 数据，
+应在运行前手动备份：`cp merged_daily_alpha.csv merged_daily_alpha_analyst_legacy.csv`。
 
 Analyst 维度不再建议单独使用，但作为**横截面信号增强器**有参考价值：
 - 均值 +0.97 bp（微弱正 alpha）
@@ -2086,6 +2092,9 @@ v1 分析基于 273 列 CSV（每交易日一个文件），每个维度仅使�
 | 分析师预期(Analyst) | 23 | financial(15), quality(4), news(3) |
 
 ### 13.4 模式发现（预分析，待完整计算后验证）
+
+> **⚠️ 占位标记**：本节内容是基于 v1 数据规律推测的模式预期，**尚未经过 v2 全量数据验证**。
+> 以下所有结论均为"待验证"状态，格式等同于真结论但实质为假设。待 v2 数据跑完后需要逐条核实更新。
 
 基于 v1 数据和新的因子富集逻辑，预期发现的模式:
 
@@ -2245,7 +2254,7 @@ python3 scripts/data/recompute_analyst_dim.py
 **涨跌停限制模拟 (极端日截断±10%)**：
 - 截断后 SMB 日均: +7.4bp
 - 截断+50bp后 SMB 日均: -42.6bp
-- 结论: SMB 即使在最悲观假设下 (±10%截断+50bp双边) 仍为正 alpha
+- 结论: 日频截断+50bp后 SMB 日均 -42.6bp, 已为**显著负值**。"50bp 仍为正 alpha"结论仅适用于**每月调仓 1 次**的场景（见 § SMB 第 9 条验证, 月净 +48bp）。两个结论不矛盾——月频和日频的成本累积效应差约 21 倍。实战中 SMB 调仓频率须明确标注。
 
 **修正建议**:
 1. SMB 底仓策略的双边成本上限约 30bp (单边), 超过则 alpha 归零

@@ -10,6 +10,7 @@ GateContext → Gate 运行时上下文
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pydantic import BaseModel, Field
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -220,8 +221,7 @@ class FactorCertificate:
 # ═══════════════════════════════════════════════════════════════
 
 
-@dataclass
-class UnifiedConfig:
+class UnifiedConfig(BaseModel):
     """UnifiedEvaluator 运行时配置。"""
     periods: tuple[int, ...] = (1, 5, 10, 20)
     do_backtest: bool = True
@@ -233,8 +233,8 @@ class UnifiedConfig:
     enabled_gates: list[str] | None = None  # None = 全部启用
 
     # QualityGate 配置覆盖
-    quality_gate_cfg: dict[str, Any] = field(default_factory=dict)
+    quality_gate_cfg: dict[str, Any] = Field(default_factory=dict)
     # OOS 配置覆盖
-    oos_cfg: dict[str, Any] = field(default_factory=dict)
+    oos_cfg: dict[str, Any] = Field(default_factory=dict)
     # 回测配置覆盖
-    backtest_cfg: dict[str, Any] = field(default_factory=dict)
+    backtest_cfg: dict[str, Any] = Field(default_factory=dict)

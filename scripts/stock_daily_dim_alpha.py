@@ -142,7 +142,7 @@ def load_stock_daily_for_year(year: int) -> pd.DataFrame:
     # Compute change_pct from close if column is all-NaN or missing
     if "change_pct" not in combined.columns or combined["change_pct"].isna().all():
         combined = combined.sort_values(["symbol", "date"]).reset_index(drop=True)
-        combined["change_pct"] = combined.groupby("symbol")["close"].pct_change().fillna(0.0)
+        combined["change_pct"] = combined.groupby("symbol")["close"].pct_change().ffill()
 
     combined["date"] = pd.to_datetime(combined["date"])
     combined = combined.sort_values(["symbol", "date"]).reset_index(drop=True)

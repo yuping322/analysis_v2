@@ -1,5 +1,14 @@
 """
-因子评估模块类型定义
+因子评估模块内部类型定义 — QualityGate 内部契约
+
+本模块定义 QualityGate、FDR、Overfitting、Monitoring 等内部子系统的
+输出类型（ICResult、GroupReturnResult、QualityGateResult 等）。
+
+公共 API 类型请使用 unified_types.py:
+    from analysis_v2.evaluation.unified_types import FactorSpec, FactorCertificate
+
+FactorCertificate 是统一对外输出契约，ICResult 等是 QualityGate 内部类型。
+新代码应优先使用 FactorCertificate 而非 ICResult。
 
 合并自:
 - quality_gate: ICResult, GroupReturnResult, StabilityResult, CapacityResult, QualityGateResult, ICType

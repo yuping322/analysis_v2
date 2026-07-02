@@ -51,7 +51,6 @@ ALL_IC_CSV = os.path.join(_OUT_DIR, "all_factors_ic.csv")
 def fast_ic_eval_single(
     panel: pd.DataFrame,
     returns: pd.DataFrame,
-    ranked_rets: pd.DataFrame | None = None,
     name_str: str = "",
     k: int = 0,
     scheme: str = "",
@@ -71,11 +70,7 @@ def fast_ic_eval_single(
     if len(f) < min_dates or f.shape[1] < min_stocks:
         return None
 
-    if ranked_rets is not None:
-        rr = ranked_rets.loc[common_d, common_s]
-        rank_ic = f.rank(axis=1).corrwith(rr, axis=1).dropna()
-    else:
-        rank_ic = cross_sectional_ic(f, r, method="rank", min_stocks=10).dropna()
+    rank_ic = cross_sectional_ic(f, r, method="rank", min_stocks=10).dropna()
 
     if len(rank_ic) < min_dates:
         return None
@@ -151,21 +146,18 @@ def fast_ic_eval_single(
 _worker_zs = None
 _worker_w = None
 _worker_rets = None
-_worker_rr = None
 
-
-def _init_worker(zs, w, rets, rr):
-    global _worker_zs, _worker_w, _worker_rets, _worker_rr
+def _init_worker(zs, w, rets):
+    global _worker_zs, _worker_w, _worker_rets
     _worker_zs = zs
     _worker_w = w
     _worker_rets = rets
-    _worker_rr = rr
 
 
 def _eval_worker(args):
     combo, scheme, k = args
-    global _worker_zs, _worker_w, _worker_rets, _worker_rr
-    zs, w, rets, rr = _worker_zs, _worker_w, _worker_rets, _worker_rr
+    global _worker_zs, _worker_w, _worker_rets
+    zs, w, rets = _worker_zs, _worker_w, _worker_rets
     name_str = "+".join(combo)
     try:
         ws = [w[n][scheme] for n in combo]
@@ -175,7 +167,7 @@ def _eval_worker(args):
             z = zs[name] * wx
             cp = z.copy() if cp is None else cp + z
         cp = cp / tw
-        return fast_ic_eval_single(cp, rets, rr, name_str, k, scheme)
+        return fast_ic_eval_single(cp, rets, name_str=name_str, k=k, scheme=scheme)
     except Exception:
         return None
 
@@ -205,9 +197,6 @@ def run_enumeration(
     Returns:
         DataFrame sorted by score descending
     """
-    logger.info("Pre-ranking returns...")
-    ranked_rets = returns.rank(axis=1)
-
     tasks = []
     for k in range(min_k, max_k + 1):
         for combo in itertools.combinations(selected_factors, k):
@@ -231,7 +220,7 @@ def run_enumeration(
 
     if n_workers == 1:
         # Single-threaded fallback for macOS
-        _init_worker(zscore_panels, weights, returns, ranked_rets)
+        _init_worker(zscore_panels, weights, returns)
         for i, t in enumerate(tasks, 1):
             r = _eval_worker(t)
             if r:
@@ -246,7 +235,7 @@ def run_enumeration(
         with ProcessPoolExecutor(
             max_workers=n_workers,
             initializer=_init_worker,
-            initargs=(zscore_panels, weights, returns, ranked_rets),
+            initargs=(zscore_panels, weights, returns),
         ) as ex:
             fut_map = {ex.submit(_eval_worker, t): t for t in tasks}
             for i, fut in enumerate(as_completed(fut_map), 1):
