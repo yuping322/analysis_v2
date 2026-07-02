@@ -1,189 +1,123 @@
-# 数据获取与因子开发方案 v2
+# 数据获取与因子开发方案
+> 面向四维度因子系统（防御/进攻/题材/小盘）的数据补齐
 
-## 概述
+## 一、现状调研结果
 
-基于对 AKShare / Tushare 数据源的调研，以及全量数据新鲜度扫描，规划四维度因子（防御底仓、进攻 Alpha、小盘暴露、短线题材）缺失数据的获取路径和因子开发顺序。
+### 1.1 已有数据（可直接使用）
 
----
+| 类别 | 表名 | 关键字段 | 覆盖情况 |
+|------|------|---------|----------|
+| 行情 | stock_daily | OHLCV, volume, amount, turnover_rate | ✅ 2020~今 |
+| 估值 | stock_valuation | PE/PB/PS/PCF/PEG, mv, dv_ratio, dv_ttm | ✅ 全量，PCF 73% NaN |
+| 资金流 | money_flow | net_inflow, super_large, large, small | ✅ 2026~今 |
+| 龙虎榜 | dragon_tiger | buy/sell/net_amount | ✅ 2026~今 |
+| 大宗交易 | block_trade | premium_rate, volume, amount | ✅ 2026~今 |
+| 涨跌停 | limit_up/down_pool | limit_times, turnover_rate | ✅ 2026~今 |
+| 行业分类 | industry(meta) | L1/L2/L3 行业映射 | ✅ 实时快照 |
+| 行业日线 | industry_daily | 行业指数 OHLCV | ✅ 2020~今 |
+| 分红事件 | dividend(meta) | cash_dividend, stock_dividend | ✅ 1990~今 |
+| 财务指标 | finance_indicators | roe, roa, eps, eps_yoy, revenue | ✅ 1996~今季频 |
+| 现金流量 | financial_cashflow | operating_cf, free_cash_flow, capex | ✅ 2001~今季频 |
+| 分析师 | analyst_forecast | eps_mean, num_analysts | ✅ 2018~今 |
+| 概念板块 | concept_list(meta) | 概念代码、名称 | ✅ 实时快照 |
+| ETF/基金 | fund_nav, etf_hist | 净值、持仓 | ✅ 2018~今 |
+| 宏观 | bond_yield, shibor, cpi, m2, ... | 宏观时间序列 | ✅ 2000~今 |
 
-## 一、数据现状（2026-06-30 扫描）
+### 1.2 数据缺口
 
-### ✅ 已缓存 + 可用
+| 缺失数据 | 影响因子 | 根因分析 |
+|---------|---------|---------|
+| fina_indicator 未下载 | PCF 73% NaN | free_cash_flow 等字段 schema 已定义但磁盘无数据 |
+| concept_member 未下载 | 题材板块轮动 | 概念成分股映射未下载 |
+| IPO 新股数据 | Baker-Wurgler 情绪 | 无此数据源 |
+| 封闭基金折价率 | Baker-Wurgler 情绪 | 基金列表中未标记封闭式 |
+| 1年动量不完整 | mom_1y=100% NaN | 需要2024-07之前的价格 |
 
-| 数据集 | 覆盖范围 | 最新日期 | 说明 |
-|--------|----------|---------|------|
-| `stock_daily` | 5191 天 × 5193 股 | **2026-06-26** | OHLCV + amount + volume，主力数据源 |
-| `stock_valuation` | 2056 天 | **2026-06-26** | PE/PB/PS/PCF/PEG/MCap/DV_ratio/DV_ttm |
-| `block_trade` | 809 天 × 912 股 | **2026-06-18** | 大宗交易（premium_rate, amount_to_float_ratio） |
-| `dragon_tiger` | 886 天 | **2026-06-18** | 龙虎榜（buy_amount, sell_amount, net_amount） |
-| `north_money` | 2690 天 | **2026-06-18** | 北向资金总额（**总量级别，非个股**） |
-| `index_daily` | 各指数日线 | **2026-06-26** | 用于基准收益 |
+### 1.3 已有但实现有问题的因子
 
-### ⚠️ 可用但需更新
+| 因子 | 问题 | 修复 |
+|------|------|------|
+| defense_composite | 90.8% NaN — sum/len 非 nanmean | 用 np.nanmean 替代标准除法 |
+| sent_adv_ratio 尾日 | 最后一天 rets=NaN 导致 0 | 仅展示问题，评估正常 |
+| dt_buy_sell_ratio | 非事件日 0/0=NaN | 事件天然稀疏 |
 
-| 数据集 | 覆盖范围 | 最新日期 | 落后天数 | 说明 |
-|--------|----------|---------|:-------:|------|
-| `limit_up_pool` | 85 天 | **2026-06-09** | 21 天 | 涨停池（limit_times, turnover_rate） |
-| `limit_down_pool` | 95 天 | **2026-06-09** | 21 天 | 跌停池 |
-| `industry_daily` | 1534 天 × 90 行业 | **2026-05-07** | 54 天 | 行业指数日线 |
-| `north_holdings` | 2024 天 × 707 股 | **2026-03-31** | 91 天 | 北向持仓明细（个股级别） |
-| `money_flow` | 149 天 | **2026-05-08** | 53 天 | 资金流向（超大单/大单/中单/小单） |
-| `limit_stats` | 64 天 | **2026-05-08** | 53 天 | 涨停跌停统计 |
+## 二、数据获取方案
 
-### ❌ 缺失数据
+### Phase 1: 补下载已有 Schema 但无数据的表（P0）
 
-| 缺失数据 | 影响因子数量 | 用于哪个维度 | 状态 |
-|----------|:-----------:|-------------|:----:|
-| **Industry stock mapping** | 12+ | Alpha（行业动量）、题材 | **仅 3 只股票，需重下** |
-| Concept 概念板块映射 | 5+ | 短线题材（题材联动） | 未下载 |
-| 分析师预测 | 8 | Alpha（分析师预期） | 未下载 |
-| 财务季报数据 | 216 | 防御底仓（质量因子） | 未下载 |
+#### 1.1 fina_indicator
+- **源**: Tushare `fina_indicator` API
+- **关键字段**: `free_cash_flow`, `ocf_to_or`, `or_yoy`, `op_yoy`, `netprofit_yoy`, `equity_yoy`
+- **用途**: 
+  - `free_cash_flow` → PCF ratio（73% NaN ⇒ ~15%）
+  - `ocf_to_or` → 盈利质量
+  - `or_yoy` → 增长因子
+- **操作**: `uv run analysis-v2 data sync bulk --tables fina_indicator`
 
-### ⚠️ 已有数据但未写成因子
+#### 1.2 concept_member
+- **源**: Tushare/AkShare 概念板块成分股
+- **关键字段**: concept_code, symbol, include_date
+- **用途**: 概念板块等权收益率 → 题材动量轮动
+- **操作**: 触发 concept_member 下载
 
-| 数据 | 天数 | 待开发因子 | 优先级 |
-|------|:----:|-----------|:------:|
-| `block_trade` | 809 | 折价率、大宗成交比、大宗交易信号 | P0 |
-| `dragon_tiger` | 886 | 龙虎榜净额因子、买卖比、综合强度 | P0 |
-| `dv_ttm / dv_ratio` | 2056 | 分红稳定性、分红增长 | P0 |
-| `limit_up_pool` | 85 | 连板强度、封板率 proxy | P1 |
+### Phase 2: 新增数据源（P0-P1）
 
-### 🐛 已知数据问题
+#### 2.1 IPO 新股数据（P0）
+- **源**: Tushare `new_share`
+- **用途**: 月度IPO数量 → Baker-Wurgler 情绪分量
+- **实现**: 新建 `download_ipo.py`，按月汇总
 
-| 问题 | 影响 | 发生日期 | 修复方案 |
-|------|------|---------|---------|
-| `adjust` 列从 hfq → 缺失/qfq | 跨窗口 rolling 因子 | 2026-06-18 | `fast_batch_evaluator.py` 已修复 |
-| amount 量级突变 ~100-300x | 成交额/量相关因子 | 2026-06-18 | 数据源切换，待排查 |
-| `stock_daily` 两个 schema 变体 | 加载兼容问题 | 持续 | 已修复 |
+#### 2.2 概念板块行情（P0）
+- **方案**: 利用 concept_member + stock_daily 成分股等权合成
+- **用途**: 题材动量强度、板块联动
 
----
+### Phase 3: 数据质量修复（P1）
 
-## 二、AKShare API 调研结果
+#### 3.1 PCF ratio 补齐
+- **方案**: `free_cash_flow_ttm / total_shares` → pcf
+- **输入**: `financial_cashflow.free_cash_flow` + `stock_valuation.total_shares`
 
-### 2.1 Industry 行业板块映射 ← P0
+#### 3.2 财务数据展期到日频
+- **方案**: finance_indicators forward-fill 到日频使 eps_yoy, roe 参与因子计算
 
-```
-API: ak.stock_board_industry_name_em()  → 496 行业 (东财分类)
-API: ak.stock_board_industry_cons_em(board_name) → 每行业成分股
-```
-- 496 行业 × ~2s = **~17 分钟**（单线程）/ **~2 分钟**（8 线程并行）
-- 覆盖 ~5000 只股票
-- 输出: `data_cache/market_data/meta/industry/`
+## 三、因子开发路线图
 
-### 2.2 Concept 概念板块映射 ← P1
+### Phase 1: 修复已有因子
 
-```
-API: ak.stock_board_concept_name_em()  → 494 概念
-API: ak.stock_board_concept_cons_em(board_name) → 每概念成分股
-```
-- 494 概念 × ~2s = **~16 分钟**（单线程）
-- 用于题材联动因子
+| 因子 | 修复 | 效果 |
+|------|------|------|
+| defense_composite | np.nanmean ⇒ 90.8%⇒<10% NaN | 防御底仓可用 |
+| value_pcf_inv | free_cash_flow ⇒ 73%⇒~15% NaN | 估值维度完整 |
+| mom_1y | 补价格窗口 ⇒ 100%⇒~15% NaN | 长周期动量可用 |
 
-### 2.3 Financial 财务数据 ← P2
+### Phase 2: 复合因子
 
-```
-API: ak.stock_financial_analysis_indicator(symbol, start_year) → 86 指标/股
-```
-- 每只股票 ~6s，5000 只 → **8.3 小时**（太慢）
-- **优化**: 只下载 top 500 活跃股 → ~50 分钟
-- 可用 Tushare 批量接口替代（faster）
+| 维度 | 复合因子 | 成分 | 方式 |
+|------|---------|------|------|
+| 防御底仓 | defense_composite | Quality+Value+LowVol+Dividend | 四子维 nanmean |
+| 进攻 Alpha | alpha_composite | Momentum+VPIN+Block+DT | 四子维 nanmean |
+| 题材情绪 | sent_composite | Sentiment+LimitUp+Streak | 已实现 |
+| 小盘暴露 | size | ln(market_cap) | 已实现 |
 
-### 2.4 Analyst 分析师预测 ← P1
+### Phase 3: 高级因子
 
-```
-API: ak.stock_profit_forecast_em()  → 2765 只股票，~4 秒
-```
-- 包含：研报数、买入/增持评级、2025-2028 预测 EPS
-- 输出: `data_cache/market_data/daily/analyst_forecast/`
+| 因子 | 维度 | 数据需求 |
+|------|------|---------|
+| 概念板块动量 | Theme | concept_member + stock_daily |
+| IPO 情绪 | Theme | 新股数据 |
+| VPIN 增强 | Alpha | volume + return（已实现） |
+| 行业轮动强度 | Sector | industry_daily（已实现） |
 
-### 2.5 Industry 行业日线
+## 四、优先级排期
 
-已有 90 行业日线（至 2026-05-07），需补充 406 行业：
-```
-API: ak.stock_board_industry_hist_em(board_name)
-```
-
----
-
-## 三、Tushare 替代调研
-
-Tushare Pro（token: 4b3396...）：
-
-| 接口 | 用途 | 速度 |
-|------|------|:----:|
-| `income` | 利润表 | 批量 |
-| `balancesheet` | 资产负债表 | 批量 |
-| `cashflow` | 现金流量表 | 批量 |
-| `financial_indicator` | 财务指标 | 批量 |
-| `forecast` | 业绩预告 | 批量 |
-
-**建议**: Tushare 作为 AKShare 的 fallback，主要用于财务数据批量获取。
-
----
-
-## 四、数据获取方案
-
-### Phase 0: 零数据成本因子（已有缓存 → 因子，无需新下载）
-
-| 因子名 | 维度 | 数据源 | 开发状态 |
-|--------|------|--------|:-------:|
-| `dividend_stability` | 防御底仓 | dv_ttm 60d CV | ❌ 待开发 |
-| `dividend_growth_ttm` | 防御底仓 | dv_ttm 年同比 | ❌ 待开发 |
-| `block_premium_rate` | 进攻 Alpha | block_trade.premium_rate | ❌ 待开发 |
-| `block_volume_ratio` | 进攻 Alpha | block_trade.volume / daily_volume | ❌ 待开发 |
-| `block_signal` | 进攻 Alpha | 折价率 + 成交量信号 | ❌ 待开发 |
-| `dt_net_amount` | 进攻 Alpha | dragon_tiger.net_amount | ❌ 待开发 |
-| `dt_buy_sell_ratio` | 进攻 Alpha | dragon_tiger.buy/sell ratio | ❌ 待开发 |
-| `dt_strength` | 进攻 Alpha | net_amount / total_turnover | ❌ 待开发 |
-| `limit_up_times` | 短线题材 | limit_up_pool.limit_times | ❌ 待开发 |
-| `defense_composite_score` | 防御底仓 | Quality+Value+LowVol+Dividend 合成 | ❌ 待开发 |
-| `sentiment_composite_bw` | 短线题材 | 换手率+波动率+活跃度+AD比率 | ✅ 已有 |
-
-### Phase 1: 一次下载 → 因子（需数据下载）
-
-| 任务 | 时间预估 | 生成因子 | 优先级 |
-|------|:-------:|---------|:------:|
-| 下载行业映射 (496 板块 × 成分股) | ~17min 单线程 / ~2min 并行 | industry_momentum, industry_exposure | P0 |
-| 下载分析师预测 | ~10s | analyst_eps_growth, analyst_upgrade | P1 |
-| 下载概念板块映射 (494 概念) | ~16min | concept_momentum, concept_exposure | P1 |
-| 更新涨停池(limit_up_pool) | ~10s | 连板强度、封板信号 | P1 |
-| 更新行业日线(496 行业) | ~17min | industry_relative_strength | P1 |
-
-### Phase 2: 财务数据（慢，需分阶段）
-
-| 任务 | 时间预估 | 生成因子 |
-|------|:-------:|---------|
-| 下载 top 500 股票财务指标 | ~50min | quality_ROE, quality_ROA |
-| 下载三大报表（Tushare 批量） | ~30min | quality_ACCA, quality_DSRI, altman_z |
-| 全量财务指标 | ~8h | quality_GMI, M_SCORE |
-
----
-
-## 五、因子开发顺序
-
-```
-Phase 0 ──── 零数据成本（BlockTrade/DragonTiger/分红/防御复合）
-    │
-    ▼
-Phase 1 ──── 下载行业映射 + 分析师预测 → 行业动量 + 分析师因子
-    │
-    ▼
-Phase 2 ──── 下载财务数据 → 质量因子套件（ROE/ACCA/DSRI/AltmanZ）
-    │
-    ▼
-Phase 3 ──── 复合因子（Defense Score / Alpha Score / Sentiment Composite）
-```
-
----
-
-## 六、评估方案
-
-使用现有 `analysis_v2/evaluation/` 框架逐轮评估：
-
-```
-Round 0: evaluate_defense_alpha_theme.py — 已有 153 因子基线 ✅
-Round 1: Phase 0 新因子（BlockTrade/DragonTiger/Dividend）→ IC/IR
-Round 2: Phase 1 新因子（行业动量/分析师）→ IC/IR
-Round 3: Phase 2 新因子（质量财务）→ IC/IR
-Round 4: 复合因子 vs 单因子对比
-```
+| 优先级 | 任务 | 工时 | 依赖 |
+|--------|------|------|------|
+| **P0** | 修复 defense_composite NaN bug | 0.5h | 无 |
+| **P0** | 补下载 fina_indicator | 5min | Tushare token |
+| **P0** | 用 free_cash_flow 计算 PCF | 1h | fina_indicator |
+| **P0** | 补下载 concept_member | 5min | 现有接口 |
+| **P1** | 概念板块收益合成 | 2h | concept_member |
+| **P1** | IPO 数据源新增 | 1h | Tushare new_share |
+| **P1** | Baker-Wurgler v2 | 2h | IPO + 封闭基金 |
+| **P2** | 1年动量补足 | 0.5h | 已有价格 |
+| **P2** | 利润 TTM 变化因子 | 1h | finance_indicators |

@@ -88,7 +88,7 @@ analysis-v2 backtest run \
 
 ### 后台长任务（>30 分钟）
 
-加 `--background` 参数，命令会立即返回 `task_id`，可用 `analysis-v2 task status <task_id>` 查询进度。
+加 `--background` 参数在后台运行（注意 `task` 域不存在，进度查看需查看日志输出）。
 
 ## 预期输出
 
@@ -113,9 +113,9 @@ analysis-v2 backtest run \
 ## 失败处理（按错误类型）
 
 ### 数据缺失
-- **"FactorNotFoundError"**：因子不在 `data_cache/factors/` → 提示用户跑 `analysis-v2 factor compute <因子>`
-- **"NoDataError"**：行情未同步 → 跑 `analysis-v2 data sync daily --date <end_date>`
-- **"PoolEmptyError"**：股票池为空 → 检查 `--pool` 参数或 `data_cache/market_data/`
+- **因子不存在**：因子不在 `data_cache/factors/` → 提示用户跑 `analysis-v2 factor compute pool --name <因子>`
+- **行情数据缺失**：行情未同步 → 跑 `analysis-v2 data sync daily --end-date <end_date>`
+- **股票池为空**：检查 `--pool` 参数或 `data_cache/market_data/`
 
 ### 配置错误
 - **"InvalidDateRangeError"**：起始 > 结束 → 提示用户检查日期

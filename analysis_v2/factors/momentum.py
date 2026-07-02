@@ -547,8 +547,8 @@ class CR20Factor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factor_batch._group_rolling import rolling_sum as _rsum
-        from analysis_v2.factor_batch._group_rolling import shift as _rshift
+        from analysis_v2.indicators.kernels.group_rolling import rolling_sum as _rsum
+        from analysis_v2.indicators.kernels.group_rolling import shift as _rshift
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(
@@ -796,7 +796,7 @@ class FiftyTwoWeekCloseRankFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factor_batch._group_rolling import rolling_rank as _rrank
+        from analysis_v2.indicators.kernels.group_rolling import rolling_rank as _rrank
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(
@@ -1197,7 +1197,7 @@ class SingleDayVPTFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factor_batch._group_rolling import pct_change as _rpct
+        from analysis_v2.indicators.kernels.group_rolling import pct_change as _rpct
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(
@@ -1249,8 +1249,8 @@ class SingleDayVPT6Factor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factor_batch._group_rolling import pct_change as _rpct
-        from analysis_v2.factor_batch._group_rolling import rolling_mean as _rm
+        from analysis_v2.indicators.kernels.group_rolling import pct_change as _rpct
+        from analysis_v2.indicators.kernels.group_rolling import rolling_mean as _rm
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(
@@ -1303,8 +1303,8 @@ class SingleDayVPT12Factor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factor_batch._group_rolling import pct_change as _rpct
-        from analysis_v2.factor_batch._group_rolling import rolling_mean as _rm
+        from analysis_v2.indicators.kernels.group_rolling import pct_change as _rpct
+        from analysis_v2.indicators.kernels.group_rolling import rolling_mean as _rm
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(
@@ -1364,8 +1364,8 @@ class Volume1MFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factor_batch._group_rolling import pct_change as _rpct
-        from analysis_v2.factor_batch._group_rolling import rolling_mean as _rm
+        from analysis_v2.indicators.kernels.group_rolling import pct_change as _rpct
+        from analysis_v2.indicators.kernels.group_rolling import rolling_mean as _rm
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(
@@ -1551,7 +1551,7 @@ class Reversal3YFactor(FactorBase):
         )
         if ctx.daily.empty:
             return pd.DataFrame()
-        from analysis_v2.factor_batch._group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
 
         ng = int(ctx.gl.max()) + 1 if len(ctx.gl) > 0 else 0
         shifted = group_shift_n(ctx.close, ctx.gl, ng, 250)

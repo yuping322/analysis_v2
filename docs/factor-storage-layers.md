@@ -51,11 +51,11 @@ FACTOR_READ_ORDER = [
 ]
 ```
 
-> 注意：`macro_factors.parquet` 在列表中出现两次（硬编码前缀 + set 去重后仍在），但不影响功能——`read_multi()` 已做列去重。
+
 
 ### 读取逻辑
 
-读取时按优先级**从低到高**遍历，高优先级文件的列先入字典（first-write-wins），低优先级文件的同名列被自动忽略。
+读取时按优先级**从高到低**遍历，高优先级文件的列先入字典（first-write-wins），低优先级文件的同名列被自动忽略。
 
 ```
 遍历顺序（reversed）：factors → qlib → other → macro_factors
@@ -186,7 +186,7 @@ result = api.get_factors(
 
 ```python
 def read_multi(self, date, priority=None, symbols=None) -> pd.DataFrame:
-    priority = priority or FACTOR_READ_ORDER  # 低→高
+    priority = priority or FACTOR_READ_ORDER  # 低→高（遍历时 reversed）
     all_cols: dict[str, pd.DataFrame] = {}
     base_frames: list[pd.DataFrame] = []
     global_frames: list[pd.DataFrame] = []  # 无 symbol 列的全局文件
@@ -316,7 +316,7 @@ df = store.read("2026-01-05", "factors", factors=["ma_5", "volume_ratio"])
 
 ### P1 — 优先级调整
 
-当前 `_update_read_order()` 将 `macro_factors.parquet` 硬编码在最前且在集合去重中重复出现，应简化：
+当前 `_update_read_order()` 自动生成文件列表，可进一步简化：
 
 ```python
 def _update_read_order():
@@ -373,7 +373,7 @@ FACTOR_CATEGORY_FILE_MAP: dict[str, str] = {
 
 ### P4 — 可观测性
 
-- `FACTOR_READ_ORDER` 重复 `macro_factors.parquet` 的 bug 修复
+- `FACTOR_READ_ORDER` 优先级顺序的可观测性（已修复重复 bug）
 - `list_categories(date)` 返回所有 `.parquet` 文件（不含 `_` 前缀），已实现
 - 增加 `list_files(date)` 方法返回各文件的行数/列数/大小，便于调优
 

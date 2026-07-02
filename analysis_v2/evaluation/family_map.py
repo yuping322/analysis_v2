@@ -37,9 +37,10 @@ import logging
 logger = logging.getLogger(__name__)
 
 import json
-import os
 
-_CONFIG_PATH = os.path.join(os.path.dirname(__file__), "family_map.json")
+from analysis_v2.core.config import FAMILY_MAP_PATH as _FAMILY_MAP_PATH
+
+_CONFIG_PATH = str(_FAMILY_MAP_PATH)
 
 def _load_family_config() -> dict:
     try:

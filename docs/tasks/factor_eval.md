@@ -102,7 +102,7 @@ analysis-v2 research ml \
 
 ### 后台长任务
 
-加 `--background` 参数，命令立即返回 `task_id`，用 `analysis-v2 task status <task_id>` 查询进度。
+加 `--background` 参数后台运行（`task` 域不存在，查看日志输出）。
 
 ## 预期输出
 
@@ -134,9 +134,9 @@ analysis-v2 research ml \
 ## 失败处理
 
 ### 数据缺失
-- **"FactorNotFoundError"**：因子名拼错或没算 → 跑 `analysis-v2 factor list` 看可用，跑 `analysis-v2 factor compute <名>` 算
+- **因子不存在**：因子名拼错或没算 → 跑 `analysis-v2 factor list` 看可用，跑 `analysis-v2 factor compute pool --name <名>` 算
 - **"NoReturnsError"**：收益率数据缺失 → 跑 `analysis-v2 data sync daily --table stock_daily`
-- **"InsufficientDataError"**：数据长度不够评估（<60 期）→ 缩短 `--horizon` 或延长日期范围
+- **数据不足**：数据长度不够评估（<60 期）→ 缩短 `--horizon` 或延长日期范围
 
 ### 配置错误
 - **"InvalidFactorName"**：含非法字符 → 检查 `analysis-v2 factor list --json | jq '.[] | .name'`

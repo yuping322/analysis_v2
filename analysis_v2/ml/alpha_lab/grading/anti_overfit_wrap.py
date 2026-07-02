@@ -9,7 +9,7 @@ from typing import Any
 import pandas as pd
 
 from analysis_v2.evaluation.anti_overfit import AntiOverfitDetector
-from analysis_v2.evaluation.types import AntiOverfitStatsResult
+from analysis_v2.evaluation.unified_types import AntiOverfitStatsResult
 
 logger = logging.getLogger(__name__)
 

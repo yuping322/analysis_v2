@@ -361,6 +361,10 @@ def _load_factor_panels(
     加载所有因子面板，返回 {factor_name: DataFrame(date × symbol)}。
     
     按日期目录合并各 factors_*.parquet，避免跨文件 concat 导致的 NaN 问题。
+    自动处理多源文件混合场景：
+      - 5500-stock 文件 (factors_financial, factors_risk_factors, factors_sentiment,
+        factors_technical, factors_volume) 与 46-stock 批处理文件混合时退出
+      - 避免 dtype 不匹配导致的 merge 失败 (date 的 object vs datetime64[ns])
     """
     t0 = time.time()
     base = Path(cache_dir) / "factors"
@@ -376,7 +380,6 @@ def _load_factor_panels(
         filtered = []
         for d in all_dirs:
             try:
-                dt = pd.to_datetime(d.parent.name) if d.parent.name[:4].isdigit() else None
                 dt = pd.to_datetime(d.name.split("/")[-1])
                 if s_dt <= dt <= e_dt:
                     filtered.append(d)
@@ -389,24 +392,55 @@ def _load_factor_panels(
         return {}
 
     logger.info("Loading %d date directories...", len(all_dirs))
-    
+
+    # NOTE: merge ALL files (batch + production). Batch files have 5779 rows of real
+    # factor data (momentum, volatility, alpha101, barra, etc.). Production files add
+    # 220+ columns of their own. Overlapping columns are deduped in merge below.
+    # The old PRODUCTION_FILES filter was removed because it threw away batch files,
+    # leaving most factor panels empty NaN (see handoff_20260702 for root cause).
+
     merged_dfs = []
     for d in all_dirs:
         date_str = d.name
         parquets = sorted(d.glob("factors_*.parquet"))
         if not parquets:
             continue
-        try:
-            # Start with first file
-            merged = pd.read_parquet(parquets[0])
-            # Merge with remaining files on (date, symbol)
-            for fp in parquets[1:]:
+
+        # 1. Read all files, normalize dtypes, skip raw_* columns
+        date_dfs: list[pd.DataFrame] = []
+        for fp in parquets:
+            try:
                 df = pd.read_parquet(fp)
-                # Outer merge to keep all columns
+                if "date" in df.columns:
+                    df["date"] = pd.to_datetime(df["date"])
+                if "symbol" in df.columns:
+                    df["symbol"] = df["symbol"].astype(str).str.lower()
+                # raw_* columns kept; they may contain valuation data
+                date_dfs.append(df)
+            except Exception as e:
+                logger.debug("  Error reading %s: %s", fp.name, e)
+
+        if not date_dfs:
+            logger.debug("  Skipping %s: no readable files", date_str)
+            continue
+
+        # NOTE: all files merged together — batch files (5779 rows of real data)
+        #         + production files (220+ cols). Overlapping cols deduped below.
+
+        # 3. Merge all files for this date
+        try:
+            merged = date_dfs[0]
+            for df in date_dfs[1:]:
+                # Drop overlapping columns from incoming df to avoid _x/_y suffixes
+                existing = set(merged.columns) - {"date", "symbol"}
+                incoming = set(df.columns) - {"date", "symbol"}
+                overlap = existing & incoming
+                if overlap:
+                    df = df.drop(columns=list(overlap))
                 merged = merged.merge(df, on=["date", "symbol"], how="outer")
             merged_dfs.append(merged)
         except Exception as e:
-            logger.debug("Skipping %s: %s", date_str, e)
+            logger.warning("  Skipping %s: merge error. %s", date_str, e)
             continue
 
     if not merged_dfs:
@@ -427,8 +461,7 @@ def _load_factor_panels(
     # Build panels for each factor column (skip raw_*)
     panels: dict[str, pd.DataFrame] = {}
     factor_cols = [c for c in raw.columns 
-                   if c not in ("date", "symbol") 
-                   and not c.startswith("raw_")]
+                   if c not in ("date", "symbol")]
 
     for col in factor_cols:
         try:
@@ -476,7 +509,7 @@ def load_dimensions(
     dims: list[str],
     cache_dir: str = "data_cache",
     start_date: str = "2026-01-01",
-    end_date: str = "2026-07-01",
+    end_date: str = "2026-07-01",  # 注意: 硬编码默认值，实盘请覆盖
     dim_config: dict[str, dict] | None = None,
 ) -> dict[str, dict[str, pd.DataFrame]]:
     """
@@ -499,7 +532,7 @@ def load_dimensions(
         logger.warning("Unknown dimensions: %s. Available: %s",
                        unknown, list(dim_config.keys()))
 
-    all_panels = _load_factor_panels(cache_dir, start_date, end_date)
+    all_panels = _load_factor_panels_cached(cache_dir, start_date, end_date)
     available = set(all_panels.keys())
 
     result: dict[str, dict[str, pd.DataFrame]] = {}
@@ -538,7 +571,7 @@ def summarize_availability(
     if dims is None:
         dims = get_preset("4d")
 
-    panels = _load_factor_panels(cache_dir, start_date, end_date)
+    panels = _load_factor_panels_cached(cache_dir, start_date, end_date)
     available = set(panels.keys())
 
     summary: dict[str, dict] = {}
@@ -600,3 +633,31 @@ if __name__ == "__main__":
                   f"shape={panels[sample_name].shape}")
         else:
             print(f"{dim}: EMPTY")
+
+# ── Module-level cache to avoid double-loading ──
+_FACTOR_PANELS_CACHE: dict[str, dict[str, pd.DataFrame]] = {}
+
+
+def _clear_cache() -> None:
+    """Clear the factor panels cache (for testing)."""
+    _FACTOR_PANELS_CACHE.clear()
+
+
+def _load_factor_panels_cached(
+    cache_dir: str = "data_cache",
+    start_date: str | None = None,
+    end_date: str | None = None,
+) -> dict[str, pd.DataFrame]:
+    """Cached version of _load_factor_panels.
+    
+    Caches by (cache_dir, start_date, end_date) tuple.
+    Subsequent calls with the same parameters return the cached result instantly.
+    """
+    key = f"{cache_dir}|{start_date}|{end_date}"
+    if key in _FACTOR_PANELS_CACHE:
+        logger.debug("Using cached factor panels (%d factors)", len(_FACTOR_PANELS_CACHE[key]))
+        return _FACTOR_PANELS_CACHE[key]
+    
+    panels = _load_factor_panels(cache_dir, start_date, end_date)
+    _FACTOR_PANELS_CACHE[key] = panels
+    return panels

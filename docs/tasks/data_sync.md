@@ -50,13 +50,13 @@ analysis-v2 data sync all
 ```bash
 analysis-v2 data sync all --background --timeout 7200
 # 返回 task_id，查询：
-analysis-v2 task status <task_id>
+# 注意: task 域不存在，同步进度查看 data cache 目录
 ```
 
 ### 场景 F：补全某个日期 / 某张表
 
 ```bash
-analysis-v2 data sync daily --date 2026-05-13 --table block_trade
+analysis-v2 data sync daily --start-date 2026-05-13 --end-date 2026-05-13 --table block_trade
 ```
 
 支持的 `--table`：参见 `analysis-v2 data meta list-providers`。
@@ -142,7 +142,7 @@ analysis-v2 data qa validate --mode daily
 
 - 主命令：`analysis_v2/cli_commands/data.py:1377` (sync)
 - 数据源路由：`analysis_v2/data/router.py`
-- 多源回退：`analysis_v2/data/auto_source.py`
-- Circuit Breaker：`analysis_v2/data/circuit_breaker.py`
+- 多源回退：`analysis_v2/data/router.py`（AutoDataSource）
+- 熔断逻辑：`analysis_v2/data/router.py`（内置熔断）
 - 数据字典：`docs/数据源字段血缘完整文档.md`
 - v2 计划：`docs/task_automation_plan_20260701.md`

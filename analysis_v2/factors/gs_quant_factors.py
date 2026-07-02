@@ -459,13 +459,13 @@ class GSRollingSharpeFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factor_batch._group_rolling import (
+        from analysis_v2.indicators.kernels.group_rolling import (
             pct_change as _rpct,
         )
-        from analysis_v2.factor_batch._group_rolling import (
+        from analysis_v2.indicators.kernels.group_rolling import (
             rolling_mean as _rm,
         )
-        from analysis_v2.factor_batch._group_rolling import (
+        from analysis_v2.indicators.kernels.group_rolling import (
             rolling_std as _rs,
         )
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
@@ -538,10 +538,10 @@ class GSRollingSortinoFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factor_batch._group_rolling import (
+        from analysis_v2.indicators.kernels.group_rolling import (
             pct_change as _rpct,
         )
-        from analysis_v2.factor_batch._group_rolling import (
+        from analysis_v2.indicators.kernels.group_rolling import (
             rolling_mean as _rm,
         )
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide

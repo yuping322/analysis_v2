@@ -716,14 +716,14 @@ class ShiborBetaFactor(FactorBase):
         window: int = 60,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factor_batch._group_rolling import (
+        from analysis_v2.indicators.kernels.group_rolling import (
             pct_change as _rpct,
         )
-        from analysis_v2.factor_batch._group_rolling import (
+        from analysis_v2.indicators.kernels.group_rolling import (
             rolling_cov,
             rolling_var,
         )
-        from analysis_v2.factor_batch._group_rolling import (
+        from analysis_v2.indicators.kernels.group_rolling import (
             shift as _rshift,
         )
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide

@@ -1,10 +1,22 @@
-
 """
-市场评估报告 — 端到端流水线: 加载因子 → 合成得分 → 报告生成。
+four_dim_report.py — 端到端市场评估报告
 
-核心 API:
-- assess_market(): 完整流水线，支持 4d / 15d 双模式
-- report_to_markdown(): 格式化为 Markdown 报告
+流水线:
+  factor_loader.load_dimensions()
+    → dim_metrics.compute_dim_daily_alpha()
+    → dim_metrics.compute_significance()
+    → report 输出 (report.md + result.json + manifest.json)
+
+支持预设维度集:
+  - "4d":  四维度核心 (Defense, Alpha, SMB, Theme)
+  - "8d":  八维度精简
+  - "15d": 十五维度全量
+  - 任意自定义维度列表
+
+与 dim_report.py 的关系:
+  dim_report.py 从预处理好的 merged_daily_alpha.csv 生成报告 (旧流水线)。
+  four_dim_report.py 直接从 Parquet 因子缓存启动计算 (新流水线)。
+  两者输出格式兼容，但 four_dim_report 是端到端。
 """
 
 from __future__ import annotations
@@ -24,419 +36,337 @@ logger = logging.getLogger(__name__)
 
 
 def assess_market(
-    preset: str = "4d",
-    cache_dir: str = "data_cache",
-    start_date: str = "2026-01-01",
-    end_date: str = "2026-06-30",
-    out_dir: str | None = None,
-    use_rank: bool = False,
+    preset: str | list[str] = "4d",
+    start_date: str = "2026-05-01",
+    end_date: str = "2026-07-01",
+    out_dir: Path | None = None,
+    verbose: bool = True,
 ) -> dict[str, Any]:
     """
-    完整流水线: 加载因子 → 合成得分 → 快照 → 趋势 → 报告。
-
+    完整流水线: 加载因子 → 合成维度日收益 → 显著性检验 → 报告输出。
+    
     Args:
-        preset: "4d" 或 "15d"
-        cache_dir: 数据缓存根目录
+        preset: 预设名称 ("4d", "8d", "15d") 或自定义维度名列表
         start_date, end_date: 日期范围
-        out_dir: 输出目录，None 则自动生成
-        use_rank: 是否使用百分位排名代替 z-score
-
+        out_dir: 输出目录，None 则自动创建
+        verbose: 是否打印进度
+    
     Returns:
-        dict with keys: scores, latest, trends, percentiles, report_md, ...
+        dict with keys: dim_alpha, significance, availability, report_md, etc.
     """
-    from .factor_loader import load_dimensions, get_preset, DIMENSION_FACTOR_MAP
-    from .dim_scorer import (
-        compute_dim_scores,
-        get_latest_scores,
-        get_dim_trend,
-        compute_score_percentile,
-        get_dim_interpretation,
-    )
+    from . import create_output_dir, verify_run_output
+    from .factor_loader import load_dimensions, summarize_availability, DIMENSION_FACTOR_MAP
+    from .dim_metrics import compute_dim_daily_alpha, compute_significance
 
-    t0 = time.time()
-
-    # 1. Load factors
-    dims = get_preset(preset)
-    logger.info("Market assessment [%s]: %s", preset, dims)
-
-    factors = load_dimensions(
-        dims, cache_dir=cache_dir,
-        start_date=start_date, end_date=end_date,
-    )
-
-    # 2. Compute scores
-    scores = compute_dim_scores(factors, use_rank=use_rank)
-    if scores.empty:
-        logger.error("No scores computed — check data availability")
-        return {"error": "No scores computed", "status": "failed"}
-
-    # 3. Latest snapshot
-    latest = get_latest_scores(scores, n_days=5)
-
-    # 4. Trends
-    trends = get_dim_trend(scores, windows=[5, 20, 60])
-
-    # 5. Percentiles
-    percentiles = compute_score_percentile(scores)
-
-    # 6. Data quality stats
-    last_good_date = scores.index[-1] if len(scores) > 0 else None
-    n_dates = len(scores)
-    n_dims = len(scores.columns)
-
-    # Check for data gaps (single-row dates)
-    dates_with_data = pd.to_datetime(scores.index)
-    if n_dates > 1:
-        date_range = (dates_with_data[-1] - dates_with_data[0]).days
-        coverage_pct = n_dates / max(date_range, 1) * 100
+    if isinstance(preset, str):
+        from .factor_loader import get_preset
+        dims = get_preset(preset)
+        preset_name = preset
     else:
-        coverage_pct = 0.0
+        dims = list(preset)
+        preset_name = "custom"
 
-    # 7. Interpretations
-    interpretations: dict[str, str] = {}
-    for dim in scores.columns:
-        last_val = float(latest[dim].iloc[-1]) if dim in latest.columns else 0.0
-        last_pct = float(percentiles[dim].iloc[-1]) if dim in percentiles.columns else 0.5
-        trend_5d = float(trends.loc[5, dim]) if 5 in trends.index and dim in trends.columns else 0.0
-        interpretations[dim] = get_dim_interpretation(
-            last_val, last_pct, trend_5d, dim
-        )
+    if out_dir is None:
+        out_dir = create_output_dir("market_analysis")
+    out_dir.mkdir(parents=True, exist_ok=True)
 
-    # 8. Generate report
-    report_md = report_to_markdown(
-        scores=scores,
-        latest=latest,
-        trends=trends,
-        percentiles=percentiles,
-        interpretations=interpretations,
-        factors=factors,
-        preset=preset,
-        data_quality={
-            "n_dates": n_dates,
-            "n_dims": n_dims,
-            "last_good_date": str(last_good_date.date()) if last_good_date is not None else "N/A",
-            "coverage_pct": round(coverage_pct, 1),
-        },
+    t_start = time.time()
+    results: dict[str, Any] = {}
+
+    if verbose:
+        logger.info("=" * 60)
+        logger.info("4-Dimension Market Assessment")
+        logger.info("  Preset: %s (%d dims)", preset_name, len(dims))
+        logger.info("  Period: %s → %s", start_date, end_date)
+        logger.info("  Output: %s", out_dir)
+        logger.info("=" * 60)
+
+    # ── Step 1: 因子可用性总结 ──
+    t0 = time.time()
+    if verbose:
+        logger.info("\n[Step 1/4] Factor Availability...")
+    availability = summarize_availability(
+        dims, start_date=start_date, end_date=end_date,
     )
-
-    # 9. Save outputs
-    if out_dir is not None:
-        out_path = Path(out_dir)
-        out_path.mkdir(parents=True, exist_ok=True)
-
-        scores.to_csv(out_path / f"dim_scores_{preset}.csv")
-        latest.T.to_csv(out_path / f"dim_scores_latest_{preset}.csv")
-        trends.to_csv(out_path / f"dim_trends_{preset}.csv")
-        percentiles.tail(20).to_csv(out_path / f"dim_percentiles_{preset}.csv")
-
-        with open(out_path / f"report_{preset}.md", "w") as f:
-            f.write(report_md)
-
-        manifest = {
-            "preset": preset,
-            "start_date": start_date,
-            "end_date": end_date,
-            "n_dates": n_dates,
-            "n_dims": n_dims,
-            "elapsed_seconds": round(time.time() - t0, 1),
-            "timestamp": datetime.now().isoformat(),
-            "run_id": uuid.uuid4().hex[:8],
+    results["availability"] = {}
+    for dim, info in availability.items():
+        if verbose:
+            matched = info["matched_factors"]
+            missing = info["missing_factors"]
+            logger.info("  %s: %d/%d factors matched",
+                        dim, info["matched"], info["wanted"])
+            if missing:
+                logger.info("    Missing: %s", missing[:6])
+                if len(missing) > 6:
+                    logger.info("      ... and %d more", len(missing) - 6)
+        results["availability"][dim] = {
+            "matched": info["matched"],
+            "wanted": info["wanted"],
+            "missing_factors": info["missing_factors"],
         }
-        with open(out_path / "manifest.json", "w") as f:
-            json.dump(manifest, f, indent=2, ensure_ascii=False)
+    if verbose:
+        logger.info("  done in %.1fs", time.time() - t0)
 
-        logger.info("Output saved to %s", out_path)
+    # ── Step 2: 加载因子面板 ──
+    t0 = time.time()
+    if verbose:
+        logger.info("\n[Step 2/4] Loading Factor Panels...")
+    dim_factors = load_dimensions(
+        dims, start_date=start_date, end_date=end_date,
+    )
+    if verbose:
+        for dim, panels in dim_factors.items():
+            logger.info("  %s: %d factor panels loaded", dim, len(panels))
+        logger.info("  done in %.1fs", time.time() - t0)
 
-    elapsed = time.time() - t0
-    logger.info("Market assessment complete in %.1fs", elapsed)
+    # ── Step 3: 计算维度日收益 ──
+    t0 = time.time()
+    if verbose:
+        logger.info("\n[Step 3/4] Computing Dimension Daily Alpha...")
+    dim_alpha = compute_dim_daily_alpha(dim_factors)
+    if dim_alpha.empty:
+        logger.error("No dimension returns computed — check factor availability")
+        results["error"] = "empty dim_alpha"
+        return results
 
-    return {
-        "scores": scores,
-        "latest": latest,
-        "trends": trends,
-        "percentiles": percentiles,
-        "interpretations": interpretations,
-        "report_md": report_md,
-        "data_quality": {
-            "n_dates": n_dates,
-            "n_dims": n_dims,
-            "last_good_date": str(last_good_date.date()) if last_good_date is not None else "N/A",
-            "coverage_pct": round(coverage_pct, 1),
-        },
-        "elapsed_seconds": round(elapsed, 1),
-        "out_dir": str(out_path) if out_dir is not None else None,
-        "status": "success",
+    if verbose:
+        logger.info("  Dim panel: %d dates × %d dims", *dim_alpha.shape)
+        for d in dim_alpha.columns:
+            mean_bp = dim_alpha[d].mean() * 10000
+            logger.info("    %-12s  mean=%.4f z", d, mean_bp)
+        logger.info("  done in %.1fs", time.time() - t0)
+
+    results["dim_alpha_shape"] = list(dim_alpha.shape)
+    results["dim_alpha_mean_bp"] = {
+        d: round(float(dim_alpha[d].mean() * 10000), 2)
+        for d in dim_alpha.columns
     }
 
+    # ── Step 4: 显著性检验 ──
+    t0 = time.time()
+    if verbose:
+        logger.info("\n[Step 4/4] Significance Testing...")
+    sig_df = compute_significance(dim_alpha)
+    if not sig_df.empty:
+        sig_path = out_dir / "significance_summary.csv"
+        sig_df.to_csv(sig_path, index=False)
+        if verbose:
+            for _, r in sig_df.iterrows():
+                sig_mark = "✅" if r.get("fdr_sig") else "❌"
+                logger.info("  %-12s  mean=%+.2fbp  t=%+.3f  %s",
+                            r["dim"], r["mean"] * 10000, r["t"], sig_mark)
+        results["significance"] = {
+            r["dim"]: {
+                "mean_bp": round(float(r["mean"]) * 10000, 2),
+                "t": round(float(r["t"]), 3),
+                "p": round(float(r["p"]), 4),
+                "fdr_sig": bool(r.get("fdr_sig", False)),
+                "nom_sig": bool(r.get("nom_sig", False)),
+            }
+            for _, r in sig_df.iterrows()
+        }
+    if verbose:
+        logger.info("  done in %.1fs", time.time() - t0)
 
-def report_to_markdown(
-    scores: pd.DataFrame,
-    latest: pd.DataFrame,
-    trends: pd.DataFrame,
-    percentiles: pd.DataFrame,
-    interpretations: dict[str, str],
-    factors: dict[str, dict[str, pd.DataFrame]] | None = None,
-    preset: str = "4d",
-    data_quality: dict | None = None,
+    # ── 生成报告 ──
+    report_md = _build_markdown_report(
+        results, dim_alpha, sig_df, preset_name, start_date, end_date,
+    )
+    report_path = out_dir / "report.md"
+    report_path.write_text(report_md)
+
+    # ── 保存维度收益 CSV ──
+    dim_alpha.to_csv(out_dir / "dim_daily_alpha.csv")
+    if "dim_alpha" in dim_alpha.columns:
+        dim_alpha.T.to_csv(out_dir / "dim_scales_latest.csv")
+
+    # ── result.json ──
+    with open(out_dir / "result.json", "w") as f:
+        json.dump(results, f, indent=2, ensure_ascii=False, default=str)
+
+    # ── manifest.json ──
+    manifest = {
+        "command": "assess_market",
+        "params": {
+            "preset": preset_name,
+            "start_date": start_date,
+            "end_date": end_date,
+            "out_dir": str(out_dir),
+        },
+        "elapsed_seconds": round(time.time() - t_start, 1),
+        "timestamp": datetime.now().isoformat(),
+        "run_id": uuid.uuid4().hex[:8],
+        "exit_code": 0,
+    }
+    with open(out_dir / "manifest.json", "w") as f:
+        json.dump(manifest, f, indent=2, ensure_ascii=False)
+
+    elapsed = time.time() - t_start
+    if verbose:
+        logger.info("\n" + "=" * 60)
+        logger.info("Assessment complete in %.1fs", elapsed)
+        logger.info("  report.md  → %s", report_path)
+        logger.info("  result.json → %s", out_dir / "result.json")
+        logger.info("=" * 60)
+
+    results["_output_check"] = verify_run_output(out_dir)
+    results["elapsed_seconds"] = elapsed
+    results["output_dir"] = str(out_dir)
+    return results
+
+
+def _build_markdown_report(
+    results: dict,
+    dim_alpha: pd.DataFrame,
+    sig_df: pd.DataFrame,
+    preset_name: str,
+    start_date: str,
+    end_date: str,
 ) -> str:
-    """
-    将评估结果格式化为 Markdown 报告。
-    """
-    lines = []
-    now = datetime.now().strftime("%Y-%m-%d %H:%M")
-    preset_label = {"4d": "四维度", "15d": "十五维度"}.get(preset, preset)
+    """构建 Markdown 报告。"""
+    lines = [
+        f"# {'四维度' if preset_name == '4d' else preset_name.upper()} 市场评估报告",
+        f"> 生成时间: {datetime.now().strftime('%Y-%m-%d %H:%M')}",
+        f"> 分析区间: {start_date} → {end_date}",
+        f"> 维度集: {preset_name}",
+        "",
+    ]
 
-    # Header
-    lines.append(f"# {preset_label}市场评估报告")
-    lines.append(f"")
-    lines.append(f"生成时间: {now}")
-
-    # Data quality banner
-    if data_quality:
-        dq = data_quality
-        lines.append(f"")
-        lines.append(f"> **数据质量**: {dq['n_dates']} 个交易日 | {dq['n_dims']} 个维度 | "
-                      f"最后可用日期: {dq['last_good_date']} | "
-                      f"覆盖度: {dq['coverage_pct']}%")
-
-    # 1. Core snapshot
-    lines.append(f"")
-    lines.append(f"## 1. 核心维度快照 (最近交易日)")
-    lines.append(f"")
-    lines.append(f"| 维度 | 当前值 | 5d变动 | 20d变动 | 历史% | 解读 |")
-    lines.append(f"|------|--------|--------|---------|-------|------|")
-
-    for dim in scores.columns:
-        if dim not in latest.columns:
-            continue
-        last_val = latest[dim].iloc[-1] if len(latest) > 0 else 0.0
-        trend_5d = trends.loc[5, dim] if 5 in trends.index and dim in trends.columns else 0.0
-        trend_20d = trends.loc[20, dim] if 20 in trends.index and dim in trends.columns else 0.0
-        pct_val = percentiles[dim].iloc[-1] if dim in percentiles.columns else 0.5
-        interp = interpretations.get(dim, "")
-
+    # 1. 维度收益快照
+    lines.extend([
+        "## 1. 核心维度收益 (全期均值)",
+        "",
+        "| 维度 | 均值(z) | t值 | p值 | FDR显著 | 因子可用 |",
+        "|------|:----------:|:---:|:---:|:-------:|:-------:|",
+    ])
+    for _, r in sig_df.iterrows():
+        av = results.get("availability", {}).get(r["dim"], {})
+        avail_str = f"{av.get('matched', '?')}/{av.get('wanted', '?')}"
         lines.append(
-            f"| {dim} | {last_val:+.3f} | {trend_5d:+.3f} | "
-            f"{trend_20d:+.3f} | {pct_val:.0%} | {interp} |"
+            f"| {r['dim']} | {r['mean']:+.4f} | {r['t']:+.3f} | "
+            f"{r['p']:.4f} | {'✅' if r.get('fdr_sig') else '❌'} | {avail_str} |"
         )
 
-    # 2. Time series summary
-    lines.append(f"")
-    lines.append(f"## 2. 维度得分趋势")
-    lines.append(f"")
-    lines.append(f"| 日期 | " + " | ".join(scores.columns) + " |")
-    lines.append(f"|------|" + "|".join([":---:"] * len(scores.columns)) + "|")
-
-    for date, row in latest.iterrows():
-        date_str = pd.to_datetime(date).strftime("%m-%d")
-        vals = " | ".join(f"{row[c]:+.3f}" for c in scores.columns)
-        lines.append(f"| {date_str} | {vals} |")
-
-    # 3. Trends detail
-    lines.append(f"")
-    lines.append(f"## 3. 维度趋势 (窗口均值变化)")
-    lines.append(f"")
-    lines.append(f"| 维度 | 5d趋势 | 20d趋势 | 60d趋势 | 方向 |")
-    lines.append(f"|------|--------|---------|---------|------|")
-
-    for dim in scores.columns:
-        t5 = trends.loc[5].get(dim, 0) if 5 in trends.index else 0
-        t20 = trends.loc[20].get(dim, 0) if 20 in trends.index else 0
-        t60 = trends.loc[60].get(dim, 0) if 60 in trends.index else 0
-        direction = "↑" if t20 > 0.01 else ("↓" if t20 < -0.01 else "→")
+    # 2. 因子可用性
+    lines.extend([
+        "",
+        "## 2. 因子可用性",
+        "",
+        "| 维度 | 可用/需求 | 缺失因子 |",
+        "|------|:---------:|----------|",
+    ])
+    for dim, info in results.get("availability", {}).items():
+        missing = info.get("missing_factors", [])
+        missing_str = ", ".join(missing[:5])
+        if len(missing) > 5:
+            missing_str += f"... (共 {len(missing)} 个)"
         lines.append(
-            f"| {dim} | {t5:+.3f} | {t20:+.3f} | {t60:+.3f} | {direction} |"
+            f"| {dim} | {info['matched']}/{info['wanted']} | {missing_str or '—'} |"
         )
 
-    # 4. Market assessment
-    lines.append(f"")
-    lines.append(f"## 4. 市场状态判断")
-    lines.append(f"")
-    lines.extend(_generate_market_judgment(scores, latest, interpretations))
+    # 3. 每日维度收益时间序列 (最近20天)
+    if len(dim_alpha) >= 20:
+        lines.extend([
+            "",
+            "## 3. 最近20日维度收益",
+            "",
+            "| 日期 | " + " | ".join(dim_alpha.columns) + " |",
+            "| " + "|".join([":---"] * (len(dim_alpha.columns) + 1)) + " |",
+        ])
+        tail = dim_alpha.tail(20)
+        for dt in tail.index:
+            vals = [f"{tail.loc[dt, c]:+.4f}" for c in dim_alpha.columns]
+            lines.append("| " + dt.strftime("%m-%d") + " | " + " | ".join(vals) + " |")
 
-    # 5. Factor availability (if 4d)
-    if factors and preset == "4d":
-        lines.append(f"")
-        lines.append(f"## 5. 子因子状态")
-        lines.append(f"")
-        lines.append(f"| 维度 | 有效/总因子数 | 因子列表 |")
-        lines.append(f"|------|--------------|----------|")
-        for dim, panels in factors.items():
-            if panels:
-                fnames = ", ".join(sorted(panels.keys()))
-                lines.append(f"| {dim} | {len(panels)} | {fnames} |")
+    # 4. 趋势
+    if len(dim_alpha) >= 10:
+        lines.extend([
+            "",
+            "## 4. 趋势方向 (近5d均值变动)",
+            "",
+        ])
+        recent_5 = dim_alpha.tail(5).mean()
+        prior_5 = dim_alpha.tail(10).head(5).mean()
+        trend = recent_5 - prior_5
+        for d in dim_alpha.columns:
+            direction = "↑" if trend[d] > 0 else ("↓" if trend[d] < 0 else "→")
+            lines.append(f"- **{d}**: {direction} {trend[d]:+.4f} z (近5d vs 前5d)")
+
+    # 5. 市场状态快照 (最近一天)
+    if len(dim_alpha) >= 10:
+        latest = dim_alpha.iloc[-1]
+        hist = dim_alpha.tail(60) if len(dim_alpha) >= 60 else dim_alpha
+        percentiles = hist.rank(pct=True).iloc[-1]
+
+        lines.extend([
+            "",
+            "## 5. 当前市场快照",
+            "",
+            f"- **最近日期**: {dim_alpha.index[-1].date()}",
+            "",
+            "| 维度 | 当日收益(bp) | 60日百分位 | 状态 |",
+            "|------|:-----------:|:---------:|:----:|",
+        ])
+        for d in dim_alpha.columns:
+            val_z = latest[d]
+            pct = percentiles[d]
+            if val_z > 3 and pct > 0.75:
+                status = "强势 🔥"
+            elif val_z < -3 and pct < 0.25:
+                status = "弱势 ❄️"
             else:
-                lines.append(f"| {dim} | **0** (无数据) | — |")
+                status = "中性"
+            lines.append(f"| {d} | {val_z:+.4f} | {pct:.0%} | {status} |")
 
-    # 6. Configuration suggestion
-    lines.append(f"")
-    lines.append(f"## 6. 配置建议")
-    lines.append(f"")
-    lines.extend(_generate_config_suggestion(scores, latest, trends))
+    # 6. 市场状态判断
+    smb_val = latest.get("SMB", 0) if "SMB" in dim_alpha.columns else 0
+    def_val = latest.get("Defense", 0) if "Defense" in dim_alpha.columns else 0
+    theme_val = latest.get("Theme", 0) if "Theme" in dim_alpha.columns else 0
+    alpha_val = latest.get("Alpha", 0) if "Alpha" in dim_alpha.columns else 0
+
+    lines.extend([
+        "",
+        "## 6. 市场状态判断",
+        "",
+    ])
+
+    if def_val > 0.5 and smb_val < 1.0:
+        lines.append("- **防御模式**: 大盘低波占优，小盘承压")
+    elif theme_val > 1.5 and alpha_val > 2.0:
+        lines.append("- **进攻模式**: 题材活跃 + 动量有效")
+    elif smb_val > 2.0:
+        lines.append("- **小盘行情**: SMB 显著为正")
+    elif def_val < 0.5 and alpha_val < 0.5:
+        lines.append("- **全面承压**: 防御和进攻维度均走弱")
+    elif def_val > 1.0 and alpha_val < 0.5:
+        lines.append("- **防御切换**: 资金从进攻转向防御")
+    else:
+        lines.append("- **震荡格局**: 各维度无明显倾向")
+
+    lines.extend([
+        "",
+        "---",
+        f"> 报告版本: v1 | 流水线: factor_loader → dim_metrics → four_dim_report",
+    ])
 
     return "\n".join(lines)
 
 
-def _generate_market_judgment(
-    scores: pd.DataFrame,
-    latest: pd.DataFrame,
-    interpretations: dict[str, str],
-) -> list[str]:
-    """生成市场状态判断。"""
-    lines = []
-
-    if len(latest) == 0 or len(scores.columns) == 0:
-        lines.append("数据不足，无法判断市场状态。")
-        return lines
-
-    # Defense score
-    defense = float(latest["Defense"].iloc[-1]) if "Defense" in latest.columns else 0.0
-    alpha = float(latest["Alpha"].iloc[-1]) if "Alpha" in latest.columns else 0.0
-    smb = float(latest["SMB"].iloc[-1]) if "SMB" in latest.columns else 0.0
-    theme = float(latest["Theme"].iloc[-1]) if "Theme" in latest.columns else 0.0
-
-    # Regime classification based on relative positioning
-    if defense > 0.3 and alpha < -0.2:
-        regime = "**防御模式** — 资金偏好低波+高分红，进攻因子走弱"
-        suggestion = "建议降低仓位，增加高股息+低波动配置"
-    elif alpha > 0.3 and theme > 0.3:
-        regime = "**进攻模式** — 动量+题材双强，风险偏好高"
-        suggestion = "可适度加仓，聚焦趋势+题材"
-    elif alpha > 0.3 and smb > 0.2:
-        regime = "**小盘成长模式** — 小盘+动量共振"
-        suggestion = "可关注小盘成长风格"
-    elif defense > 0.2 and smb < -0.2:
-        regime = "**大盘防御模式** — 大盘低波+分红走强，小盘受压制"
-        suggestion = "抱团大盘蓝筹，回避小盘"
-    elif defense < -0.2 and alpha < -0.2 and smb < -0.2 and theme < -0.2:
-        regime = "**普跌模式** — 所有维度同步走弱"
-        suggestion = "现金为王，等待信号反转"
-    elif theme > 0.3 and smb < -0.2:
-        regime = "**题材分化模式** — 题材活跃但小盘承压"
-        suggestion = "短线参与题材，注意快进快出"
-    else:
-        regime = "**均衡模式** — 各维度无显著偏离"
-        suggestion = "维持中性配置，均衡暴露"
-
-    lines.append(f"- **市场状态**: {regime}")
-    lines.append(f"- **配置方向**: {suggestion}")
-    lines.append(f"- **核心观测**: Defense={defense:+.2f}, Alpha={alpha:+.2f}, "
-                 f"SMB={smb:+.2f}, Theme={theme:+.2f}")
-
-    return lines
-
-
-def _generate_config_suggestion(
-    scores: pd.DataFrame,
-    latest: pd.DataFrame,
-    trends: pd.DataFrame,
-) -> list[str]:
-    """基于当前维度位置和趋势给出建议。"""
-    lines = []
-
-    dim_strengths: dict[str, float] = {}
-    for dim in scores.columns:
-        if dim not in latest.columns:
-            continue
-        last_val = float(latest[dim].iloc[-1])
-        trend_5 = float(trends.loc[5].get(dim, 0)) if 5 in trends.index else 0.0
-        dim_strengths[dim] = last_val * 0.6 + trend_5 * 0.4  # blended score
-
-    sorted_dims = sorted(dim_strengths.items(), key=lambda x: x[1], reverse=True)
-
-    lines.append("**维度强度排序 (综合当前值+趋势):**")
-    for dim, val in sorted_dims:
-        direction = "↑" if val > 0.05 else ("↓" if val < -0.05 else "→")
-        weight = "超配" if val > 0.15 else ("标配" if val > -0.15 else "低配")
-        lines.append(f"- {dim}: {val:+.3f} {direction} → {weight}")
-
-    return lines
-
-
-def plot_dim_scores(
-    scores: pd.DataFrame,
-    out_dir: str | Path,
-    title: str = "维度得分时间序列",
-) -> list[str]:
-    """
-    生成维度得分时间序列图。
-    返回保存的文件路径列表。
-    """
-    try:
-        import matplotlib
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
-        import matplotlib.dates as mdates
-    except ImportError:
-        logger.warning("matplotlib not available, skipping charts")
-        return []
-
-    out_path = Path(out_dir)
-    out_path.mkdir(parents=True, exist_ok=True)
-
-    saved: list[str] = []
-
-    # 1. Line chart
-    fig, ax = plt.subplots(figsize=(12, 6))
-    for col in scores.columns:
-        ax.plot(scores.index, scores[col], label=col, linewidth=1.5)
-
-    ax.axhline(y=0, color="gray", linestyle="--", alpha=0.5)
-    ax.set_title(title, fontsize=14)
-    ax.set_ylabel("Z-score")
-    ax.legend(loc="best")
-    ax.grid(True, alpha=0.3)
-    fig.tight_layout()
-
-    line_path = out_path / "dim_score_timeline.png"
-    fig.savefig(line_path, dpi=150)
-    plt.close(fig)
-    saved.append(str(line_path))
-
-    # 2. Heatmap (if multiple dimensions)
-    if len(scores.columns) >= 4:
-        try:
-            import seaborn as sns
-
-            # Use last 20 days
-            recent = scores.tail(20).T
-            fig, ax = plt.subplots(figsize=(10, max(4, len(recent) * 0.5)))
-            sns.heatmap(
-                recent, annot=True, fmt=".2f", cmap="RdYlGn",
-                center=0, ax=ax, cbar_kws={"label": "Z-score"},
-            )
-            ax.set_title(f"{title} — 热力图 (最近{len(recent.columns)}天)")
-            fig.tight_layout()
-
-            heat_path = out_path / "dim_score_heatmap.png"
-            fig.savefig(heat_path, dpi=150)
-            plt.close(fig)
-            saved.append(str(heat_path))
-        except ImportError:
-            logger.warning("seaborn not available, skipping heatmap")
-
-    return saved
+def main(
+    preset: str = "4d",
+    start_date: str = "2026-05-01",
+    end_date: str = "2026-07-01",
+) -> dict:
+    """CLI 入口。"""
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s [%(name)s] %(levelname)s: %(message)s",
+    )
+    return assess_market(preset=preset, start_date=start_date, end_date=end_date)
 
 
 if __name__ == "__main__":
     import sys
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s [%(name)s] %(levelname)s: %(message)s",
-        stream=sys.stdout,
-    )
-
-    import tempfile
-
-    with tempfile.TemporaryDirectory() as tmpdir:
-        result = assess_market(
-            preset="4d",
-            start_date="2026-05-01",
-            end_date="2026-05-30",
-            out_dir=tmpdir,
-        )
-
-        if result.get("status") == "success":
-            print(result["report_md"])
-        else:
-            print("Error:", result.get("error", "Unknown"))
+    args = sys.argv[1:]
+    preset = args[0] if args else "4d"
+    main(preset=preset)

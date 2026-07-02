@@ -13,7 +13,7 @@ from scipy import stats
 from .base import SignalBase
 
 
-class RSSRSSignal(SignalBase):
+class RSRSSignal(SignalBase):
     """
     RSRS择时信号
 
@@ -26,7 +26,7 @@ class RSSRSSignal(SignalBase):
     - β小表示阻力强于支撑（看跌）
 
     使用示例:
-        signal = RSSRSSignal(window=18, threshold=0.8)
+        signal = RSRSSignal(window=18, threshold=0.8)
         result = signal.detect("000001.SZ")
     """
 
@@ -153,14 +153,14 @@ class RSSRSSignal(SignalBase):
         return pd.DataFrame(signals)
 
 
-class RSSRSIndexSignal(SignalBase):
+class RSRSIndexSignal(SignalBase):
     """
     RSRS指数择时信号
 
     使用指数数据而非个股数据，更适合判断大盘趋势
 
     使用示例:
-        signal = RSSRSIndexSignal(index_symbol="000300.SH")
+        signal = RSRSIndexSignal(index_symbol="000300.SH")
         result = signal.detect("000300.SH")
     """
 
@@ -251,3 +251,8 @@ class RSSRSIndexSignal(SignalBase):
                 )
 
         return pd.DataFrame(signals)
+
+
+# Backward compatibility aliases (will be removed in a future version)
+RSSRSSignal = RSRSSignal
+RSSRSIndexSignal = RSRSIndexSignal

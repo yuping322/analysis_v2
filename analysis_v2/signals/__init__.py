@@ -163,7 +163,7 @@ from .patterns import (
 from .w_pattern import WPatternSignal
 from .market_event_density import MarketEventDensitySignal
 from .regime import RegimeTrendSignal, RegimeVolatilitySignal
-from .rsrs import RSSRSIndexSignal, RSSRSSignal
+from .rsrs import RSRSIndexSignal, RSRSSignal
 from .sentiment import (
     BelowNetRatioSignal,
     CrowdingRatioSignal,
@@ -247,8 +247,8 @@ __all__ = [
     "WRSignal",
     "CCISignal",
     # RSRS 信号
-    "RSSRSSignal",
-    "RSSRSIndexSignal",
+    "RSRSSignal",
+    "RSRSIndexSignal",
     # 市场情绪信号
     "CrowdingRatioSignal",
     "GISISignal",

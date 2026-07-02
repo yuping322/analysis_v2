@@ -26,7 +26,7 @@ import warnings
 from typing import TYPE_CHECKING, Any
 
 from .panel_utils import build_factor_panel, build_returns_panel
-from .types import (
+from .unified_types import (
     EvaluationResult,
     RollingMonitorResult,
 )
@@ -206,7 +206,7 @@ class Evaluator:
         qg_result: Any,
     ) -> RollingMonitorResult:
         """计算滚动监控指标。"""
-        from .types import QualityGateResult
+        from .unified_types import QualityGateResult
         if not isinstance(qg_result, QualityGateResult):
             return RollingMonitorResult()
         ic = qg_result.ic_analysis

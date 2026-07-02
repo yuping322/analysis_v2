@@ -205,7 +205,19 @@ def _run_cli(args: argparse.Namespace) -> None:
 
     t = time.time()
     base_ds = StorageDataSource()
-    session_ds = SessionDataSource(base_ds, config.symbols, config.end_date)
+    # backfill 时需要覆盖默认的 24 个月 lookback_start
+    # 因为 session_cache 默认为 end_date - 24 个月，无法获取 start_date 之前的数据
+    from datetime import timedelta as _timedelta
+    from datetime import datetime as _datetime
+    lookback_days_val = args.lookback_days if args.lookback_days is not None else 120
+    lb_start = (_datetime.strptime(start_date, "%Y-%m-%d") - _timedelta(days=lookback_days_val * 2)).strftime("%Y-%m-%d")
+    # max_daily_count 放大到足够覆盖整个 backfill 范围
+    total_days = (_datetime.strptime(end_date, "%Y-%m-%d") - _datetime.strptime(lb_start, "%Y-%m-%d")).days
+    session_ds = SessionDataSource(
+        base_ds, config.symbols, config.end_date,
+        max_daily_count=total_days + 100,
+        lookback_start=lb_start,
+    )
     DataSourceContext.set_data_source(session_ds)
     cli_timings["cli/setup_datasource"] = time.time() - t
 

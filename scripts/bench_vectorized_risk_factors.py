@@ -24,7 +24,7 @@ import numpy as np
 import pandas as pd
 
 from analysis_v2.factor_batch._panel_context import PanelContext
-from analysis_v2.factor_batch._group_rolling import rolling_mean as _rm
+from analysis_v2.indicators.kernels.group_rolling import rolling_mean as _rm
 
 # ── 配置 ──
 

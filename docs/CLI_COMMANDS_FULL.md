@@ -1,4 +1,8 @@
 # Analysis V2 CLI 命令完整参考
+> ⚠️ **本文档已过时** — 记录的是 2026-05-11 之前的 CLI 结构.  
+> 当前实际命令行在 7 月已有较大变更，请以 `analysis-v2 --help` 和各子命令的 `--help` 输出为准。  
+> 如需浏览最新完整命令树，请运行 `analysis-v2 --help` 或查阅 `docs/CLI_COMMANDS_BACKTEST.md`（基本准确）。
+
 
 > 生成时间: 2026-05-11
 > 框架版本: analysis-v2 (4层架构量化研究框架)

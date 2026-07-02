@@ -38,7 +38,7 @@ analysis-v2 research tear-sheet \
 ### 场景 C：周度研究管道（数据 + 评估 + 报告一条龙）
 
 ```bash
-analysis-v2 research weekly-pipeline \
+analysis-v2 research weekly \
     --pool <HS300> \
     --end <YYYY-MM-DD>
 ```
@@ -96,17 +96,17 @@ ls -lt data_cache/temp/ml/ | head -5
 ```
 
 ### 数据未同步到结束日
-- 跑 `analysis-v2 data sync daily --date <end_date>`
+- 跑 `analysis-v2 data sync daily --end-date <end_date>`
 - 详见 `docs/tasks/data_sync.md`
 
 ### 图表生成失败（matplotlib 字体 / 后端）
 - 检查 `MPLBACKEND` 环境变量
 - 报告**仍会输出**，只是没有图
-- 中文字体：跑 `analysis-v2 viz font-check`
+- 中文字体：`analysis-v2 viz chart` 支持中文显示
 
 ### 中文乱码
-- 项目已有字体配置（`analysis_v2/core/chinese_font.py`）
-- 若仍乱码：跑 `analysis-v2 viz font-check`
+- 项目已有字体配置（`analysis_v2/viz/font_config.py`）
+- 若仍乱码：检查系统字体安装，viz chart 内置中文支持
 
 ## 下一步建议
 

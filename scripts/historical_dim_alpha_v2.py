@@ -108,7 +108,7 @@ DIMENSION_KEYWORDS: dict[str, list[str]] = {
         "pe_ratio", "pb_ratio", "ps_ratio", "pcf_ratio", "book_to_price",
         "dividend", "yield", "volatility", "atr_", "var_", "downside",
         "garman", "parkinson", "beta", "residual_volatility",
-        "ep_", "bp_", "sp_", "cfp", "roe", "roa",
+        "ep_", "bp_", "sp_", "cfp", "roe", "roa", "zscore", "score", "quality",
     ],
     "进攻Alpha(Alpha)": [
         "momentum", "roc_", "rsi", "macd", "bias", "trend", "chg",
@@ -124,12 +124,12 @@ DIMENSION_KEYWORDS: dict[str, list[str]] = {
         "concept", "limit_up", "dragon",
     ],
     "成长性(Growth)": [
-        "growth", "revenue_growth", "earnings_growth", "sales_growth",
+        "growth", "momentum", "mom_", "revenue_growth", "earnings_growth", "sales_growth",
         "yoy", "profit_growth", "operating_growth", "net_profit_growth",
         "degm", "sue", "roe_growth",
     ],
     "杠杆风险(Leverage)": [
-        "leverage", "debt_to_asset", "debt_to_equity", "debt_to_tangible",
+        "delta", "lever", "debt_to_asset", "debt_to_equity", "debt_to_tangible",
         "liability_ratio", "financial_leverage", "interest_coverage",
     ],
     "会计质量(Accounting)": [
@@ -146,7 +146,7 @@ DIMENSION_KEYWORDS: dict[str, list[str]] = {
         "roc_", "rsi", "macd", "stoch", "slowk", "slowd",
     ],
     "流动性偿债(Liquidity)": [
-        "current_ratio", "quick_ratio", "cash_ratio", "cash_to_current",
+        "liquid", "current_ratio", "quick_ratio", "cash_ratio", "cash_to_current",
         "operating_cash_flow_to_current", "coverage",
     ],
     "运营效率(Efficiency)": [
@@ -158,7 +158,7 @@ DIMENSION_KEYWORDS: dict[str, list[str]] = {
         "cash_to_asset", "cash_to_liability", "cash_coverage",
     ],
     "分析师预期(Analyst)": [
-        "analyst", "predicted_earnings", "rating", "recommend",
+        "forecast", "analyst", "predicted", "rating", "recommend",
         "target_price", "long_term_predicted", "short_term_predicted",
     ],
 }
@@ -183,7 +183,7 @@ def get_dimension_factors(
             factor_catalog["dimension"] == dim_name
         ]["factor"].tolist()
         avail = [c for c in catalog_factors if c in df.columns]
-        if len(avail) >= 5:
+        if len(avail) >= 1:
             return avail
 
     candidate_keywords = DIMENSION_KEYWORDS.get(dim_name, [])
@@ -197,7 +197,7 @@ def get_dimension_factors(
                 matched.append(col)
                 break
 
-    if len(matched) >= 3:
+    if len(matched) >= 1:
         return matched
 
     # Fallback: return all numeric columns (excluding metadata)

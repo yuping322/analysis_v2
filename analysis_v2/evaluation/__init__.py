@@ -14,7 +14,7 @@ analysis_v2.evaluation — 因子评估与分析模块
     evaluation.cli           - CLI 工具
     evaluation.family_map    - 因子家族映射与自动分类
 
-顶层模块(analysis_v2.scoring):
+应用层(analysis_v2.scoring — L3, 与 evaluation 评估完全独立):
     scoring.etf/             - ETF 产品评分
     scoring.fund/            - 基金产品评分
     scoring.portfolio/       - 组合评分
@@ -61,7 +61,6 @@ from .capacity_analysis import (
     strategy_concentration_risk,
 )
 from .certificate import BatchEvaluationReport, FactorEvaluationCertificate
-from .eval_directory import BatchState, EvalDirectory
 from .factor_comparison.commercial_compare import (
     compute_batch_factors,
     get_all_symbols,
@@ -116,12 +115,6 @@ from .orthogonality import (
     compute_orthogonality_single,
 )
 from .overfitting import OverfittingDetector
-from .package_protocol import (
-    CandidatePackage,
-    CandidatePackageManifest,
-    CertificatePackage,
-    PackageIO,
-)
 from .panel_utils import (
     align_panels,
     build_factor_panel,
@@ -132,7 +125,7 @@ from .panel_utils import (
 from .pit_audit import PITAuditResult, run_pit_audit
 from .quality_gate import QualityGate, quantize_factor
 from .scoring import FactorScorer, FactorSelector, compute_ic_weight, rank_factors
-from .types import (
+from .unified_types import (
     AdversarialResult,
     AdvTestResult,
     AlertSeverity,
@@ -142,10 +135,14 @@ from .types import (
     DataMiningResult,
     EconomicRobustness,
     EvaluationResult,
+    FactorCertificate,
     FactorMetadata,
     FactorScore,
+    FactorSpec,
     FDRResult,
     FeatureStability,
+    GateContext,
+    GateResult,
     GroupReturnResult,
     ICResult,
     ICType,
@@ -156,15 +153,9 @@ from .types import (
     QualityGateResult,
     RollingMonitorResult,
     StabilityResult,
-)
-from .unified import UnifiedEvaluator
-from .unified_types import (
-    FactorCertificate,
-    FactorSpec,
-    GateContext,
-    GateResult,
     UnifiedConfig,
 )
+from .unified import UnifiedEvaluator
 
 __all__ = [
     "ALL_FACTORS",
@@ -313,12 +304,16 @@ def __getattr__(name: str):
         "create_tear_sheet": ".reporting",   # deprecated
         "create_summary_table": ".reporting", # deprecated
         "Evaluator": ".core",   # deprecated
+        "FullFactorEvaluator": ".full_evaluator",   # deprecated
+        "FullEvaluationConfig": ".full_evaluator",  # deprecated
     }
     _deprecated = frozenset({
         "BatchState", "EvalDirectory",
         "create_tear_sheet",
         "create_summary_table",
         "Evaluator",
+        "FullFactorEvaluator",
+        "FullEvaluationConfig",
     })
     if name in _lazy:
         import importlib

@@ -125,10 +125,10 @@ Certificate 必须包含：protocol 版本、代码 git hash、配置 hash、
    并在文件头写明改动理由；旧 certificate 永远标注其 protocol 版本。
 2. **唯一入口**：CLI 只保留一个正式评审命令：
    ```bash
-   analysis-v2 eval submit --kind factor --name sue_saw          # 因子评审
-   analysis-v2 eval submit --kind strategy --config s1.yaml      # 策略评审
-   analysis-v2 eval ledger --tail 20                             # 查账本
-   analysis-v2 eval baseline                                     # 跑基线并更新尺子
+   analysis-v2 evaluation submit --factor sue_saw          # 因子评审
+   analysis-v2 evaluation submit --pool s1.yaml      # 策略评审
+   analysis-v2 evaluation ledger --tail 20                             # 查账本
+   analysis-v2 evaluation baseline                                     # 跑基线并更新尺子
    ```
    实现挂在 `cli_commands/evaluation.py`，内部编排 `UnifiedEvaluator`。
 3. **评估器收敛**（做减法）：
@@ -174,7 +174,7 @@ benchmark: 中证800全收益
 
 ### A4.3 交付验收标准
 
-1. `analysis-v2 eval baseline` 一条命令端到端跑通（数据→因子→组合→费后净值→certificate）
+1. `analysis-v2 evaluation baseline` 一条命令端到端跑通（数据→因子→组合→费后净值→certificate）
 2. 分年度报告覆盖 2015-2026，无任何年份数据缺失
 3. 用两个已知答案自检：
    - 把 `low_vol` 换成随机数因子 → 超额应≈0 且 FDR 不通过（阴性对照）
@@ -350,7 +350,7 @@ research ──eval submit PASS──▶ candidate ──paper 3-6个月──�
 1. 三配料因子在 factor_batch 引擎跑通 2015-2026 全量
 2. 中性化 + 月频组合 + 费后回测 + certificate
 3. 出第一份基线报告（分年度）
-   - 验收：`analysis-v2 eval baseline` 单命令端到端 < 30 分钟；
+   - 验收：`analysis-v2 evaluation baseline` 单命令端到端 < 30 分钟；
      结果落在 A4.2 预期区间，或偏离原因被定位
 
 ## M4（第 6-8 周）：核心策略实盘化

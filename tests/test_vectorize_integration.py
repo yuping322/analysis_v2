@@ -197,7 +197,7 @@ def test_load_financial_columns_with_mock(two_stock_panel):
 
 def test_financial_ops_ttm_ndarray():
     """Test ttm_ndarray with synthetic cumulative quarterly ndarray data."""
-    from analysis_v2.factor_batch._financial_ops import ttm_ndarray
+    from analysis_v2.indicators.kernels.financial_ops import ttm_ndarray
 
     values = np.array([10.0, 25.0, 45.0, 80.0])
     gl = np.array([0, 0, 0, 0], dtype=np.int64)

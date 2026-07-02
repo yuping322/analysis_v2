@@ -176,7 +176,7 @@ class DividendYieldTrailingFactor(FactorBase):
         cash_div = ctx.evt("events_dividend_cash_dividend")
         market_cap = ctx.val("market_cap")
 
-        from analysis_v2.factor_batch._group_rolling import rolling_sum  # noqa: PLC0415
+        from analysis_v2.indicators.kernels.group_rolling import rolling_sum  # noqa: PLC0415
 
         cash_div_filled = np.where(np.isnan(cash_div), 0.0, cash_div)
 
@@ -421,7 +421,7 @@ class RepurchaseIntensityFactor(FactorBase):
         repurchase_amt = ctx.evt("events_repurchase_repurchase_amount")
         circ_cap = ctx.val("circulating_market_cap")
 
-        from analysis_v2.factor_batch._group_rolling import rolling_sum  # noqa: PLC0415
+        from analysis_v2.indicators.kernels.group_rolling import rolling_sum  # noqa: PLC0415
 
         repurchase_filled = np.where(np.isnan(repurchase_amt), 0.0, repurchase_amt)
 

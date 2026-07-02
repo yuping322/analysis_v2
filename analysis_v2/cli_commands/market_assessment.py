@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 
 from analysis_v2.evaluation.market_assessment import DIMENSION_8, DIMENSION_13, INPUT_DIR, create_output_dir
-from analysis_v2.evaluation.market_assessment.dimension_charts import generate_dimension_charts
+from analysis_v2.evaluation.market_assessment.charts import generate_all_charts
 from analysis_v2.evaluation.market_assessment.dim_significance import load_alpha, run_significance
 from analysis_v2.evaluation.market_assessment.dim_framework import validate as validate_framework
 from analysis_v2.evaluation.market_assessment.factor_audit import audit
@@ -300,7 +300,7 @@ def run(args: argparse.Namespace) -> None:
             print(f"  ✅ {rel}")
     # 维度图表 (6 张: dim_alpha_heatmap / dim_alpha_cumulative / dim_alpha_windows
     #              dim_composite_plot / dim_multi_window / dim_ts)
-    saved_dim = generate_dimension_charts(_OUT_DIR)
+    saved_dim = generate_all_charts(_OUT_DIR, INPUT_DIR)
     for s in saved_dim:
         rel = Path(s).relative_to(PROJECT_ROOT.parent)
         print(f"  ✅ {rel}")

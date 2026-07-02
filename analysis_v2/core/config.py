@@ -58,6 +58,7 @@ if not TRUST_ENV:
 CACHE_DIR = PROJECT_ROOT / "data_cache"
 FACTOR_CACHE_DIR = CACHE_DIR / "factors"
 MARKET_DATA_DIR = CACHE_DIR / "market_data"
+FAMILY_MAP_PATH = CACHE_DIR / "config" / "family_map.json"
 
 # 外部因子默认导入路径（由 register_external_factors 在模块加载时自动读取）
 # 可通过环境变量 ANALYSIS_EXTERNAL_FACTORS_PATH 覆盖

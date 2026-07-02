@@ -15,7 +15,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from .types import FactorScore, QualityGateResult
+from .unified_types import FactorScore, QualityGateResult
 
 logger = logging.getLogger(__name__)
 

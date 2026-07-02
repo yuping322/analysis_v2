@@ -278,7 +278,7 @@ class TestCrossSectionalKernelEdgeCases:
         当前行为：cnt < 2 时跳过，不返回任何值
         预期行为：应该为单一值分配 rank=0.5 或 NaN
         """
-        from analysis_v2.factor_batch._cross_sectional_kernels import _cross_sectional_rank
+        from analysis_v2.indicators.kernels.cross_sectional import _cross_sectional_rank
 
         # 3 个股票，其中 2 个 NaN，只有 1 个有效值
         matrix = np.array([
@@ -301,7 +301,7 @@ class TestCrossSectionalKernelEdgeCases:
         当前行为：除零可能产生 inf 或 nan
         预期行为：应该使用 eps 防止除零，或返回全 0
         """
-        from analysis_v2.factor_batch._cross_sectional_kernels import _cross_sectional_zscore
+        from analysis_v2.indicators.kernels.cross_sectional import _cross_sectional_zscore
 
         # 所有股票价格相同
         matrix = np.array([
@@ -336,7 +336,7 @@ class TestCrossSectionalKernelEdgeCases:
         当前行为：可能对 NaN 值进行 zscore 计算
         预期行为：NaN 应该传播，不影响有效值的 zscore
         """
-        from analysis_v2.factor_batch._cross_sectional_kernels import _cross_sectional_zscore
+        from analysis_v2.indicators.kernels.cross_sectional import _cross_sectional_zscore
 
         # 第 0 列: 2 个 NaN, 1 个常数
         # 第 1 列: 全是常数
@@ -364,7 +364,7 @@ class TestCrossSectionalKernelEdgeCases:
         当前行为：可能产生错误的 rank 分配
         预期行为：少于 2 个有效值时应该跳过
         """
-        from analysis_v2.factor_batch._cross_sectional_kernels import _cross_sectional_rank
+        from analysis_v2.indicators.kernels.cross_sectional import _cross_sectional_rank
 
         # 100 个股票，其中 99 个 NaN，只有 1 个有效值
         n_sym = 100

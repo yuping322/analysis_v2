@@ -1,0 +1,20 @@
+{
+  "total_picks": 632,
+  "rebal_dates": 23,
+  "amount_p50": 570146667.5,
+  "amount_p10": 91724238.9,
+  "amount_p90": 2774873514.0999994,
+  "pct_below_50m": 0.08386075949367089,
+  "pct_below_100m": 0.11234177215189874,
+  "pct_below_300m": 0.3037974683544304,
+  "pct_below_1b": 0.689873417721519,
+  "impact_100w_median_bp": 0.2094000153727245,
+  "impact_500w_median_bp": 0.468232668862913,
+  "impact_1000w_median_bp": 0.6621809906520819,
+  "impact_100w_p90_bp": 0.5220690480679425,
+  "impact_500w_p90_bp": 1.1673818804285248,
+  "impact_1000w_p90_bp": 1.6509272877706263,
+  "weekly_survival_avg": 0.5257575757575756,
+  "weekly_survival_min": 0.26666666666666666,
+  "weekly_survival_max": 0.8333333333333334
+}

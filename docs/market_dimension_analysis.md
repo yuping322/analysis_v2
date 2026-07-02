@@ -2445,3 +2445,49 @@ python3 -c "from analysis_v2.evaluation.market_assessment.run_all import run; ru
 # 单独跑市场状态
 python3 -m analysis_v2.evaluation.regime.market_state
 ```
+
+---
+
+### Phase 4 — 代码重构：三层评估引擎 (2026-07-02)
+
+**背景**：`dim_scorer.py` → `four_dim_report.py` 这条流水线有一个结构性错误——横截面 z-score 后取全市场均值在数学上恒等于 0，算出来的维度得分不能反映任何市场状态。错误根源是"横截面标准化减去均值"和"取全市场均值"互为逆操作。删除该流水线，用正确口径重写。
+
+**新架构：**
+
+```
+Layer 2  报表层     dim_report.py         → report_one_shot(out_dir) + report_daily_view()
+Layer 1  度量层     dim_metrics.py         → compute_dim_daily_alpha() + rolling_dim_scores() + dim_daily_view()
+Layer 0  数据层     factor_loader.py       → 因子面板加载（修复 4 个 bug）
+```
+
+**核心变更：**
+
+| 旧文件 | 新文件 | 改动 |
+|:-------|:-------|:-----|
+| `dim_scorer.py` | **已删除** | 横截面 z-score → 全市场均值为错误口径 |
+| `four_dim_report.py` | **已删除** | 被 `dim_report.py` 替代 |
+| `dimension_charts.py` | **已删除** | 7 行封装层，直接调 `charts.generate_all_charts` |
+| — | `dim_metrics.py` (新建) | 统一维度收益计算（多空分位价差口径） |
+| — | `dim_report.py` (新建) | 统一报表层（一次性 + 持续监控） |
+| `run_all.py` | **精简** | 退化为 `dim_report.report_one_shot` 的别名入口 |
+
+**度量口径修正：**
+
+```
+旧口径（错误）：每日截面 z-score → 对全市场股票求均值 → 作为"市场维度得分"
+  → 横截面标准化减去均值后，全市场均值在数学上恒为 0（±截断残余 1e-3 噪声）
+
+新口径（正确）：每日截面按因子值排序 → 前 10% 做多 - 后 10% 做空 → 等权聚合到维度
+  → 度量的是"这个风格今天是否被市场奖励"（多空组合收益差）
+```
+
+**持续监控入口：**
+
+```python
+from analysis_v2.evaluation.market_assessment.dim_metrics import dim_daily_view
+
+# 返回当前维度快照（可直接序列化为 JSON 推送看板）
+snapshot = dim_daily_view(dim_alpha)
+# -> {"date": "2026-05-07", "market_regime": "calm",
+#     "dims": {"SMB": {"value_bp": +6.57, "percentile_60d": 0.53, ...}}}
+```

@@ -309,7 +309,7 @@ class TestCrossSymbolLeak:
 
     def test_group_shift_n_no_cross_symbol(self, panel, ctx):
         """group_shift_n 不跨符号泄漏（验证 LVGI 修复）。"""
-        from analysis_v2.factor_batch._group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
 
         gl = ctx.gl
         ng = int(gl.max()) + 1

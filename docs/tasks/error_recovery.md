@@ -20,7 +20,7 @@
 
 ## 一、数据缺失类
 
-### `FactorNotFoundError: factor 'xxx' not found`
+### 因子不存在（`FactorError` / 因子未计算）
 
 **诊断**：
 ```bash
@@ -29,23 +29,23 @@ analysis-v2 factor list --json | jq '.[] | select(.name | contains("xxx"))'
 
 **修复**：
 - 拼写错：纠正名字
-- 因子没算：`analysis-v2 factor compute <name> --pool <pool> --start <start> --end <end>`
+- 因子没算：`analysis-v2 factor compute pool --name <name> --pool <pool> --start <start> --end <end>`
 - 因子在外部源：检查 `data_cache/factors/*.parquet` 文件名映射
 
-### `NoDataError: no market data for <date>`
+### 行情数据缺失（`DataSourceError` / 行情未同步）
 
 **修复**：
 ```bash
-analysis-v2 data sync daily --date <missing-date>
+analysis-v2 data sync daily --start-date <date> --end-date <date>
 ```
 
 若是节假日数据缺失（正常），跳过该日期。
 
-### `PoolEmptyError: pool <name> has 0 stocks`
+### 股票池为空（`CacheError` / 池中无股票）
 
 **诊断**：
 ```bash
-analysis-v2 pool list   # 看可用命名池
+# 看可用命名池：pool 子命令直接接池名位置参数
 ```
 
 **修复**：
@@ -53,7 +53,7 @@ analysis-v2 pool list   # 看可用命名池
 - 指数代码错：用 `000300.SH` / `000905.SH` 等
 - 文件路径错：检查文件存在且格式对（一行一个代码）
 
-### `InsufficientDataError: need 60+ periods, got 30`
+### 数据不足（`CacheError` / 缺少足够历史期数）
 
 **修复**：
 - 延长日期范围（最少 60 个交易日）
@@ -103,7 +103,7 @@ df -h data_cache/
 ### TimeoutError (>7200s)
 
 **修复**：
-- 加 `--background`，拿到 `task_id`，跑 `analysis-v2 task status <id>`
+- 加 `--background`，但注意 `task` 域不存在；建议在终端前台运行或使用 nohup 后台执行
 - 长任务本来就应该用后台模式
 
 ### 数据源 API 错误（`AKShareError` / `TushareError`）
@@ -143,7 +143,7 @@ analysis-v2 data meta   # 看数据源状态
 
 **修复**：
 - 缩短样本期，看哪一段开始衰减
-- 检查是否因子有 regime 依赖（`analysis-v2 research eval --regime`）
+- 检查是否因子有 regime 依赖（`analysis-v2 factor eval --full` 含 regime 分析）
 
 ## 五、Claude Code 应当上报给用户的信号
 

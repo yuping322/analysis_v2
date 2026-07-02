@@ -3,6 +3,12 @@
 领域边界：ETF/基金/组合/拥挤度的评分逻辑。
 与 analysis_v2.evaluation（因子/信号统计评估）完全独立。
 
+Architecture constraint:
+    This package must NOT import from analysis_v2.evaluation internal submodules
+    (e.g., evaluation.fast_batch_evaluator). Only the public API
+    (from analysis_v2.evaluation import X) is permitted.
+    See tests/test_architecture.py for automated check.
+
 子包:
     scoring.etf/         - ETF 产品评分（8 维度）
     scoring.fund/        - 主动基金评价

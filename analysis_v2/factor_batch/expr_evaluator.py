@@ -18,13 +18,13 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from analysis_v2.factor_batch._cross_sectional_kernels import (
+from analysis_v2.indicators.kernels.cross_sectional import (
     _cross_sectional_rank,
     _cross_sectional_zscore,
     matrix_to_panel,
     panel_to_matrix,
 )
-from analysis_v2.factor_batch._group_rolling import (
+from analysis_v2.indicators.kernels.group_rolling import (
     _get_group_ids,
     rolling_ewm,
     rolling_kurt,

@@ -147,7 +147,7 @@ class TestGroupRollingEdgeCases:
 
     def test_group_rolling_single_row_per_group(self):
         """Group rolling with only 1 row per group should not crash."""
-        from analysis_v2.factor_batch._group_rolling import group_rolling_sum_n
+        from analysis_v2.indicators.kernels.group_rolling import group_rolling_sum_n
 
         n_groups = 5
         values = np.random.randn(n_groups).astype(float)
@@ -161,7 +161,7 @@ class TestGroupRollingEdgeCases:
 
     def test_group_rolling_all_same_group(self):
         """Group rolling where all rows belong to same group."""
-        from analysis_v2.factor_batch._group_rolling import group_rolling_sum_n
+        from analysis_v2.indicators.kernels.group_rolling import group_rolling_sum_n
 
         n = 100
         values = np.random.randn(n).astype(float)
@@ -177,7 +177,7 @@ class TestGroupRollingEdgeCases:
 
     def test_group_rolling_constant_values(self):
         """Group rolling with constant values within each group."""
-        from analysis_v2.factor_batch._group_rolling import group_rolling_sum_n
+        from analysis_v2.indicators.kernels.group_rolling import group_rolling_sum_n
 
         n = 50
         values = np.ones(n, dtype=float)  # All constant = 1.0
@@ -191,7 +191,7 @@ class TestGroupRollingEdgeCases:
 
     def test_group_rolling_window_larger_than_group(self):
         """Group rolling with window larger than group size."""
-        from analysis_v2.factor_batch._group_rolling import group_rolling_sum_n
+        from analysis_v2.indicators.kernels.group_rolling import group_rolling_sum_n
 
         n = 10
         values = np.random.randn(n).astype(float)
@@ -204,7 +204,7 @@ class TestGroupRollingEdgeCases:
 
     def test_group_rolling_with_nan_values(self):
         """Group rolling with NaN values in input."""
-        from analysis_v2.factor_batch._group_rolling import group_rolling_sum_n
+        from analysis_v2.indicators.kernels.group_rolling import group_rolling_sum_n
 
         n = 30
         values = np.random.randn(n).astype(float)

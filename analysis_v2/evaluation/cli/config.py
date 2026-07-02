@@ -182,17 +182,35 @@ class EvaluationConfig(BaseModel):
             else:
                 base[k] = v
 
-    def get_unified_config(self) -> "UnifiedConfig":
-        """构建 UnifiedEvaluator 配置"""
+    def to_unified_config(self) -> 'UnifiedConfig':
+        """从 EvaluationConfig 构建 UnifiedConfig（用于 UnifiedEvaluator）。
+
+        UnifiedConfig 是 UnifiedEvaluator 的运行时配置，EvaluationConfig 是 CLI 层配置。
+        此方法做字段映射，避免两套配置手动同步。
+
+        当前只启用 quality_gate，因为 evaluate 子命令目前仅用到
+        IC/分组/评分结果。其他 Gate (DSR, regime, calendar 等)
+        在需要时通过扩展 enabled_gates 启用。
+        """
         from analysis_v2.evaluation.unified_types import UnifiedConfig
+
+        period = self.evaluation.periods[0] if self.evaluation.periods else 5
+        thresholds = self.scoring.thresholds.get(
+            period, self.scoring.thresholds[5]
+        )
         return UnifiedConfig(
             periods=tuple(self.evaluation.periods),
-            do_backtest=True,
+            do_backtest=False,
             report_dir=str(self.output.directory),
             export_json="json" in self.output.formats,
-            export_html="html" in self.output.formats,
-            quality_gate_cfg=self.scoring.thresholds.get(1, {}),
+            export_html=False,
+            enabled_gates=["quality_gate"],
+            quality_gate_cfg={
+                "periods": self.evaluation.periods,
+                **thresholds,
+            },
         )
+
 
     def get_output_dir(self) -> Path:
         p = Path(self.output.directory)

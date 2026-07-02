@@ -65,7 +65,7 @@ analysis-v2 research ml --drift-check
 
 ### 后台长任务（训练 >30 分钟）
 
-加 `--background`，返回 `task_id`，用 `analysis-v2 task status <task_id>` 查进度。
+加 `--background` 后台运行（`task` 域不存在，查看日志输出）。
 
 ## 预期输出
 
@@ -114,7 +114,7 @@ analysis-v2 research ml --drift-check
 
 训练成功后：
 
-1. **预测信号**：`analysis-v2 signal generate --model <run_id>`
+1. **预测信号**：`analysis-v2 signal scan --model <run_id>`
 2. **回测**：走 `docs/tasks/backtest.md` 场景 A（用 ML 因子作输入）
 3. **校准**：`analysis-v2 research ml --calibrate --run-id <run_id>`
 4. **归档**：模型默认存 `data_cache/ml_models/`（稳定数据层）
@@ -122,7 +122,7 @@ analysis-v2 research ml --drift-check
 ## 权限要求
 
 - `Bash(analysis-v2 research *)`（v2 broad 已含）
-- `Bash(analysis-v2 task status *)`
+- `# 查看 ML 训练输出: ls -lt data_cache/temp/ml/v3/`
 - 写 `data_cache/ml_models/`（稳定数据层）
 - 写 `data_cache/temp/ml/`（临时层）
 - 读 `data_cache/factors/`
@@ -131,6 +131,6 @@ analysis-v2 research ml --drift-check
 
 - 主命令：`analysis_v2/cli_commands/research.py:3439` (ml)
 - ML 框架：`analysis_v2/ml/`
-- 标签定义：`analysis_v2/core/label_registry.py`
+- 标签定义：`analysis_v2/ml/label_registry.py`（替代：`analysis_v2/core/label.py`）
 - 校准与漂移：`docs/QuantGPT_v2_ML方案总结.md`
 - v2 计划：`docs/task_automation_plan_20260701.md`

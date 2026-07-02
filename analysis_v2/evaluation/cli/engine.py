@@ -21,6 +21,8 @@ from tqdm import tqdm
 from analysis_v2.evaluation.panel_utils import build_returns_panel
 from analysis_v2.evaluation.quality_gate import QualityGate
 from analysis_v2.evaluation.scoring import FactorScorer
+from analysis_v2.evaluation.unified import UnifiedEvaluator
+from analysis_v2.evaluation.unified_types import FactorSpec
 
 from .config import EvaluationConfig
 from .loader import DataLoader
@@ -88,10 +90,14 @@ def _evaluate_single(
     cp_aligned = close_panel.loc[common_dates, common_stocks]
 
     try:
-        cfg = config.evaluation
-        rp_dict = build_returns_panel(cp_aligned, periods=list(cfg.periods))
-        qg = QualityGate({"periods": list(cfg.periods)})
-        quality = qg.validate_factor(fp_aligned, rp_dict, factor_name=factor_name)
+        unified_config = config.to_unified_config()
+        evaluator = UnifiedEvaluator(config=unified_config)
+        spec = FactorSpec(name=factor_name, panel=fp_aligned)
+        cert = evaluator.evaluate(spec, close_data=cp_aligned)
+        quality = cert.quality_gate_result
+        if quality is None:
+            logger.warning("%s: quality_gate result missing", factor_name)
+            return None
     except Exception as e:
         logger.exception("%s evaluation failed: %s", factor_name, e)
         return None
@@ -130,7 +136,7 @@ def _evaluate_single(
 
     try:
         scorer = FactorScorer(weights=config.scoring.weights)
-        score = scorer.score(quality, period=cfg.periods[0], factor_name=factor_name)
+        score = scorer.score(quality, period=config.evaluation.periods[0], factor_name=factor_name)
         row["total_score"] = score.total_score
         row["grade"] = score.grade
         dims = score.dimension_scores
