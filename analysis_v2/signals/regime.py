@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 
 from ..indicators import ma
-from .base import SignalBase
+from .base import SignalBase, SignalRegistry
 
 
 class RegimeVolatilitySignal(SignalBase):
@@ -214,3 +214,130 @@ class RegimeTrendSignal(SignalBase):
                 )
 
         return pd.DataFrame(signals)
+
+# ═══════════════════════════════════════════════════════════════
+# Sentiment Cycle — Regime Classification Signal
+# ═══════════════════════════════════════════════════════════════
+
+@SignalRegistry.register
+class SentimentCycleRegimeSignal(SignalBase):
+    """情绪周期状态分类信号.
+
+    基于 limit_count(涨停家数) + premium_rate(溢价率)的63日滚动z-score,
+    将市场情绪分为5个状态: ice / cold / neutral / hot / overheat.
+    
+    用法:
+        signal = SentimentCycleRegimeSignal()
+        result = signal.detect()
+    """
+
+    name = "sentiment_cycle_regime"
+    signal_type = "regime"
+    timeframe = "daily"
+    description = "情绪周期状态 — 基于涨停家数+溢价率双维度"
+    tags = ["sentiment_cycle", "regime", "state_machine"]
+
+    def __init__(
+        self,
+        window: int = 63,
+        ice_threshold: float = -1.0,
+        cold_threshold: float = -0.3,
+        hot_threshold: float = 0.3,
+        overheat_threshold: float = 1.0,
+        data_source=None,
+    ):
+        super().__init__(data_source)
+        self.window = window
+        self.ice_threshold = ice_threshold
+        self.cold_threshold = cold_threshold
+        self.hot_threshold = hot_threshold
+        self.overheat_threshold = overheat_threshold
+
+    def _classify(self, z_limit: float, z_prem: float) -> str:
+        if pd.isna(z_limit) or pd.isna(z_prem):
+            return "unknown"
+        avg = (z_limit + z_prem) / 2
+        if avg <= self.ice_threshold:
+            return "ice"
+        elif avg <= self.cold_threshold:
+            return "cold"
+        elif avg <= self.hot_threshold:
+            return "neutral"
+        elif avg <= self.overheat_threshold:
+            return "hot"
+        else:
+            return "overheat"
+
+    def detect(self, symbol: str = "", end_date: str | None = None) -> pd.DataFrame:
+        import duckdb
+        con = duckdb.connect()
+        df = con.execute("""
+            WITH deduped AS (
+                SELECT symbol, date,
+                       LEAST(GREATEST(change_pct, -11.0), 11.0) as change_pct
+                FROM read_parquet('data_cache/market_data/daily/stock_daily/*/data.parquet',
+                                  union_by_name=True)
+                WHERE change_pct IS NOT NULL
+                  AND date <= COALESCE(?::DATE, CURRENT_DATE)
+            ),
+            premium AS (
+                SELECT next_date as date,
+                       AVG(next_return) as premium_rate,
+                       COUNT(*) as n_stocks
+                FROM (
+                    SELECT symbol, date, change_pct,
+                           LEAD(date) OVER (PARTITION BY symbol ORDER BY date) as next_date,
+                           LEAD(change_pct) OVER (PARTITION BY symbol ORDER BY date) as next_return
+                    FROM deduped
+                )
+                WHERE change_pct >= 9.5 AND next_return IS NOT NULL
+                GROUP BY next_date
+            ),
+            limit_counts AS (
+                SELECT date, COUNT(*) as limit_count
+                FROM deduped
+                WHERE change_pct >= 9.5
+                GROUP BY date
+            )
+            SELECT p.date, p.premium_rate, l.limit_count, p.n_stocks
+            FROM premium p
+            LEFT JOIN limit_counts l ON p.date = l.date
+            WHERE p.n_stocks >= 10
+            ORDER BY p.date
+        """, [end_date]).fetchdf()
+
+        if df.empty:
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+
+        # Compute z-scores
+        w = self.window
+        df["limit_z"] = (df["limit_count"] - df["limit_count"].rolling(w).mean()
+                         ) / df["limit_count"].rolling(w).std()
+        df["prem_z"] = (df["premium_rate"] - df["premium_rate"].rolling(w).mean()
+                        ) / df["premium_rate"].rolling(w).std()
+
+        signals = []
+        for _, row in df.iterrows():
+            regime = self._classify(row["limit_z"], row["prem_z"])
+            direction_map = {"ice": "buy", "cold": "buy", "neutral": "hold",
+                             "hot": "sell", "overheat": "sell", "unknown": "hold"}
+            strength_map = {"ice": 1.0, "cold": 0.6, "neutral": 0.0,
+                            "hot": 0.6, "overheat": 1.0, "unknown": 0.0}
+
+            signals.append({
+                "date": str(row["date"])[:10],
+                "type": self.name,
+                "direction": direction_map.get(regime, "hold"),
+                "strength": strength_map.get(regime, 0.0),
+                "metadata": {
+                    "regime": regime,
+                    "premium_rate": round(float(row["premium_rate"]), 4),
+                    "limit_count": int(row["limit_count"]),
+                    "limit_z": round(float(row["limit_z"]) if pd.notna(row["limit_z"]) else 0, 4),
+                    "prem_z": round(float(row["prem_z"]) if pd.notna(row["prem_z"]) else 0, 4),
+                },
+            })
+
+        return pd.DataFrame(signals)
+
+

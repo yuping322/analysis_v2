@@ -372,26 +372,33 @@ def _load_factor_panels(
         logger.warning("Factor cache not found at %s", base)
         return {}
 
-    # Collect date directories
-    all_dirs = sorted(base.glob("*/20*/"))
-    if start_date and end_date:
-        s_dt = pd.to_datetime(start_date)
-        e_dt = pd.to_datetime(end_date)
-        filtered = []
-        for d in all_dirs:
+    # Collect date directories — only scan relevant years
+    s_dt = pd.to_datetime(start_date) if start_date else pd.Timestamp("2000-01-01")
+    e_dt = pd.to_datetime(end_date) if end_date else pd.Timestamp("2030-12-31")
+    target_years = list(range(s_dt.year, e_dt.year + 1))
+
+    all_dirs: list[Path] = []
+    for yr in target_years:
+        year_dir = base / str(yr)
+        if not year_dir.is_dir():
+            continue
+        for subdir in sorted(year_dir.iterdir()):
+            if not subdir.is_dir():
+                continue
             try:
-                dt = pd.to_datetime(d.name.split("/")[-1])
+                dt = pd.to_datetime(subdir.name)
                 if s_dt <= dt <= e_dt:
-                    filtered.append(d)
-            except:
+                    all_dirs.append(subdir)
+            except Exception:
                 pass
-        all_dirs = filtered
 
     if not all_dirs:
-        logger.warning("No factor date dirs found")
+        logger.warning("No factor date dirs found in years %s for %s → %s",
+                       target_years, start_date, end_date)
         return {}
 
-    logger.info("Loading %d date directories...", len(all_dirs))
+    logger.info("Loading %d date directories from %d year(s) (%s → %s)...",
+                len(all_dirs), len(target_years), start_date, end_date)
 
     # NOTE: merge ALL files (batch + production). Batch files have 5779 rows of real
     # factor data (momentum, volatility, alpha101, barra, etc.). Production files add

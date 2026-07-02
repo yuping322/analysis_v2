@@ -102,7 +102,7 @@ class FactorReport:
         report.to_html("report.html")
 
     内部编排:
-        Phase 1: QualityGate.validate_factor() → IC/分组/稳定性/容量
+        Phase 1: UnifiedEvaluator.evaluate() → IC/分组/稳定性/Gate 全链路
         Phase 2: BacktestRunner.run() → 回测结果
         Phase 3: trace snapshot → cross-sectional 诊断 (可选)
     """
@@ -216,7 +216,7 @@ class FactorReport:
             self._result = cached
             return cached
 
-        # Phase 1: 因子评估 (QualityGate)
+        # Phase 1: 因子评估 (UnifiedEvaluator)
         evaluation = self._eval_phase()
 
         # Phase 2: 回测
@@ -256,61 +256,37 @@ class FactorReport:
         return self._result
 
     def _eval_phase(self) -> EvaluationResult | None:
-        """Phase 1: 因子评估 — IC/分组/稳定性/容量 + FDR + 过拟合检测。"""
-        returns_panel = self._build_returns_panel()
+        """Phase 1: 因子评估 — 委托 UnifiedEvaluator 统一管道。"""
         logger.info("Starting evaluation phase for '%s'", self.factor_name)
 
         try:
-            # Convert pydantic config to flat dict for QualityGate
-            qg_config = self.config.to_quality_gate_dict()
-            qg = QualityGate(config=qg_config)
-            qg_result = qg.validate_factor(
-                factor_panel=self.factor_data,
-                returns_panel=returns_panel,
-                factor_name=self.factor_name,
+            uconfig = UnifiedConfig(
+                do_backtest=False,
+                quality_gate_cfg=self.config.to_quality_gate_dict(),
+            )
+            evaluator = UnifiedEvaluator(config=uconfig)
+
+            spec = FactorSpec(
+                name=self.factor_name,
+                panel=self.factor_data,
+            )
+            cert = evaluator.evaluate(
+                spec,
+                close_data=self.price_data,
             )
 
-            # FDR correction (only meaningful with multiple factors, but
-            # we still compute the single-factor p-value adjustment)
-            fdr_result = None
-            try:
-                ic_pvalue = qg_result.ic_analysis.ic_significance
-                if 0 < ic_pvalue < 1:
-                    # Single p-value: FDR is meaningless, store raw p-value
-                    import numpy as np
-                    fdr_result = FDRResult(
-                        original_pvalues=np.array([ic_pvalue]),
-                        corrected_pvalues=np.array([ic_pvalue]),
-                        rejected=np.array([ic_pvalue < 0.05]),
-                        method="none",
-                        alpha=0.05,
-                        num_rejected=int(ic_pvalue < 0.05),
-                    )
-            except Exception as exc:
-                warnings.warn(f"FDR phase failed: {exc}", stacklevel=2)
-
-            # Overfitting detection (IS vs OOS comparison)
-            of_result = None
-            try:
-                of = OverfittingDetector()
-                of_result = of.detect_overfitting(
-                    factor_panel=self.factor_data,
-                    returns_panel=returns_panel[list(returns_panel.keys())[0]]
-                    if isinstance(returns_panel, dict)
-                    else returns_panel,
-                )
-            except Exception as exc:
-                warnings.warn(f"Overfitting phase failed: {exc}", stacklevel=2)
-
             logger.info("Evaluation phase complete for '%s'", self.factor_name)
+
             return EvaluationResult(
                 factor_name=self.factor_name,
                 factor_id=self.factor_id,
-                quality_gate=qg_result,
-                fdr=fdr_result,
-                overfitting=of_result,
+                quality_gate=cert.quality_gate_result,
+                score=cert.score_result,
+                adversarial=cert.adversarial_result,
+                anti_overfit_stats=cert.anti_overfit_result,
+                fdr=None,
+                overfitting=None,
                 alerts=[],
-                score=None,
             )
         except Exception as e:
             logger.error("Evaluation phase failed for '%s': %s", self.factor_name, e)

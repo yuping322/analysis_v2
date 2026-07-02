@@ -853,7 +853,247 @@ class NewHighRatioSignal(SignalBase):
         return pd.DataFrame(signals)
 
 
+
+# ═══════════════════════════════════════════════════════════════
+# Sentiment Cycle — S1 Premium Timing Signal
+# ═══════════════════════════════════════════════════════════════
+
+@SignalRegistry.register
+class PremiumTimingSignal(SignalBase):
+    """S1: 溢价率择时信号 — 基于涨停家数阈值.
+
+    核心逻辑: 涨停家数过多(拥挤) → 次日溢价率下降;
+              涨停家数过少(冷清) → 次日溢价率回升.
+    信号: +1买入(冷清), -1卖出(拥挤), 0持有(中性).
+    """
+
+    name = "premium_timing"
+    signal_type = "sentiment_cycle"
+    timeframe = "daily"
+    description = "S1 溢价率择时信号 — 涨停家数阈值"
+    tags = ["sentiment_cycle", "crowding", "mean_reversion"]
+
+    def __init__(
+        self,
+        low_quantile: float = 0.25,
+        high_quantile: float = 0.75,
+        min_limit_count: int = 10,
+        data_source=None,
+    ):
+        super().__init__(data_source)
+        self.low_quantile = low_quantile
+        self.high_quantile = high_quantile
+        self.min_limit_count = min_limit_count
+
+    def detect(self, symbol: str = "", end_date: str | None = None) -> pd.DataFrame:
+        import duckdb
+        con = duckdb.connect()
+        df = con.execute("""
+            WITH deduped AS (
+                SELECT symbol, date,
+                       LEAST(GREATEST(change_pct, -11.0), 11.0) as change_pct
+                FROM read_parquet('data_cache/market_data/daily/stock_daily/*/data.parquet',
+                                  union_by_name=True)
+                WHERE change_pct IS NOT NULL
+                  AND date <= COALESCE(?::DATE, CURRENT_DATE)
+            )
+            SELECT date, COUNT(*) as limit_count
+            FROM deduped
+            WHERE change_pct >= 9.5
+            GROUP BY date
+            ORDER BY date
+        """, [end_date]).fetchdf()
+
+        if df.empty:
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+
+        lq = df["limit_count"].quantile(self.low_quantile)
+        uq = df["limit_count"].quantile(self.high_quantile)
+
+        signals = []
+        for _, row in df.iterrows():
+            if row["limit_count"] <= lq:
+                direction = "buy"
+                strength = 1.0 - row["limit_count"] / lq if lq > 0 else 1.0
+            elif row["limit_count"] >= uq:
+                direction = "sell"
+                strength = min((row["limit_count"] - uq) / uq, 1.0) if uq > 0 else 1.0
+            else:
+                direction = "hold"
+                strength = (uq - row["limit_count"]) / (uq - lq) if uq > lq else 0.5
+
+            signals.append({
+                "date": str(row["date"])[:10],
+                "type": self.name,
+                "direction": direction,
+                "strength": round(float(strength), 4),
+                "metadata": {"limit_count": int(row["limit_count"]),
+                              "threshold_low": round(float(lq), 1),
+                              "threshold_high": round(float(uq), 1)},
+            })
+
+        return pd.DataFrame(signals)
+
+
+# ═══════════════════════════════════════════════════════════════
+# Sentiment Cycle — S2 Seal Quality Signal
+# ═══════════════════════════════════════════════════════════════
+
+@SignalRegistry.register
+class SealQualitySignal(SignalBase):
+    """S2: 封板质量截面信号 — 基于change_pct代理.
+
+    核心逻辑: 封板强度(change_pct)区分次日溢价率.
+    强封(change >= 9.96%) → 次日溢价高; 弱封(9.5-9.96%) → 次日溢价低.
+    截面多头: 买强封卖弱封.
+    """
+
+    name = "seal_quality"
+    signal_type = "sentiment_cycle"
+    timeframe = "daily"
+    description = "S2 封板质量截面信号 — change_pct代理"
+    tags = ["sentiment_cycle", "cross_sectional", "quality"]
+
+    def __init__(
+        self,
+        strong_threshold: float = 9.96,
+        weak_threshold: float = 9.5,
+        min_stocks: int = 10,
+        data_source=None,
+    ):
+        super().__init__(data_source)
+        self.strong_threshold = strong_threshold
+        self.weak_threshold = weak_threshold
+        self.min_stocks = min_stocks
+
+    def detect(self, symbol: str = "", end_date: str | None = None) -> pd.DataFrame:
+        import duckdb
+        con = duckdb.connect()
+        df = con.execute("""
+            WITH deduped AS (
+                SELECT symbol, date,
+                       LEAST(GREATEST(change_pct, -11.0), 11.0) as change_pct
+                FROM read_parquet('data_cache/market_data/daily/stock_daily/*/data.parquet',
+                                  union_by_name=True)
+                WHERE change_pct IS NOT NULL
+                  AND date <= COALESCE(?::DATE, CURRENT_DATE)
+                QUALIFY ROW_NUMBER() OVER (PARTITION BY symbol, date
+                    ORDER BY CASE WHEN adjust='qfq' THEN 0 WHEN adjust='hfq' THEN 1 ELSE 2 END) = 1
+            )
+            SELECT date,
+                   AVG(CASE WHEN change_pct >= ? THEN next_return END) as strong_prem,
+                   AVG(CASE WHEN change_pct >= ? AND change_pct < ? THEN next_return END) as weak_prem,
+                   COUNT(CASE WHEN change_pct >= ? THEN 1 END) as strong_count,
+                   COUNT(CASE WHEN change_pct >= ? AND change_pct < ? THEN 1 END) as weak_count
+            FROM (
+                SELECT symbol, date, change_pct,
+                       LEAD(change_pct) OVER (PARTITION BY symbol ORDER BY date) as next_return
+                FROM deduped
+                WHERE change_pct >= ?
+            )
+            WHERE next_return IS NOT NULL
+            GROUP BY date
+            HAVING strong_count >= 3 AND weak_count >= 3
+            ORDER BY date
+        """, [end_date, self.strong_threshold, self.weak_threshold,
+                self.strong_threshold, self.strong_threshold, self.weak_threshold,
+                self.weak_threshold]).fetchdf()
+
+        if df.empty:
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+
+        signals = []
+        for _, row in df.iterrows():
+            spread = row["strong_prem"] - row["weak_prem"]
+            direction = "long" if spread > 0 else "short"
+            strength = min(abs(spread) / 2.0, 1.0)
+            signals.append({
+                "date": str(row["date"])[:10],
+                "type": self.name,
+                "direction": direction,
+                "strength": round(float(strength), 4),
+                "metadata": {
+                    "spread_pct": round(float(spread), 4),
+                    "strong_prem": round(float(row["strong_prem"]), 4),
+                    "weak_prem": round(float(row["weak_prem"]), 4),
+                    "n_strong": int(row["strong_count"]),
+                    "n_weak": int(row["weak_count"]),
+                },
+            })
+
+        return pd.DataFrame(signals)
+
+
+# ═══════════════════════════════════════════════════════════════
+# Sentiment Cycle — S4 Dragon Tiger Sentiment Signal
+# ═══════════════════════════════════════════════════════════════
+
+@SignalRegistry.register
+class DragonTigerSentimentSignal(SignalBase):
+    """S4: 龙虎榜情绪信号 — 涨停相关龙虎榜净买入.
+
+    核心逻辑: 涨停相关(涨幅/涨停原因)的龙虎榜净买入高 → 市场情绪热.
+    """
+
+    name = "dragon_tiger_sentiment"
+    signal_type = "sentiment_cycle"
+    timeframe = "daily"
+    description = "S4 龙虎榜情绪 — 涨停相关净买入"
+    tags = ["sentiment_cycle", "smart_money", "dragon_tiger"]
+
+    def __init__(self, min_net_amount: float = 1e6, data_source=None):
+        super().__init__(data_source)
+        self.min_net_amount = min_net_amount
+
+    def detect(self, symbol: str = "", end_date: str | None = None) -> pd.DataFrame:
+        import duckdb
+        con = duckdb.connect()
+        df = con.execute("""
+            SELECT date::DATE as date,
+                   SUM(net_amount) as total_net,
+                   COUNT(*) as n_records,
+                   SUM(CASE WHEN net_amount > 0 THEN 1 ELSE 0 END) as n_positive
+            FROM read_parquet('data_cache/market_data/daily/dragon_tiger/*/data.parquet',
+                              union_by_name=True)
+            WHERE (reason LIKE '%%涨幅%%' OR reason LIKE '%%涨停%%')
+              AND date <= COALESCE(?::DATE, CURRENT_DATE)
+            GROUP BY date
+            ORDER BY date
+        """, [end_date]).fetchdf()
+
+        if df.empty:
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+
+        signals = []
+        for _, row in df.iterrows():
+            net = row["total_net"]
+            if net > self.min_net_amount:
+                direction = "bullish"
+            elif net < -self.min_net_amount:
+                direction = "bearish"
+            else:
+                direction = "neutral"
+            max_abs = max(abs(net), abs(self.min_net_amount))
+            strength = min(abs(net) / max_abs, 1.0) if max_abs > 0 else 0.5
+            signals.append({
+                "date": str(row["date"])[:10],
+                "type": self.name,
+                "direction": direction,
+                "strength": round(float(strength), 4),
+                "metadata": {
+                    "total_net_yuan": round(float(net), 2),
+                    "n_records": int(row["n_records"]),
+                    "positive_ratio": round(float(row["n_positive"] / max(row["n_records"], 1)), 4),
+                },
+            })
+        return pd.DataFrame(signals)
+
+
+
 __all__ = [
+    "PremiumTimingSignal",
+    "SealQualitySignal",
+    "DragonTigerSentimentSignal",
     "BelowNetRatioSignal",
     "CrowdingRatioSignal",
     "FedModelSignal",

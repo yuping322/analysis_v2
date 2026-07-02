@@ -50,14 +50,23 @@ def load_factor_panel(factor_root: str, date: str) -> pd.DataFrame | None:
     if not dfs:
         return None
 
+    # Normalize key column types before merging (handle object vs datetime conflicts)
+    KEY_COLS = {"instrument", "symbol", "date"}
+
     # Merge all on instrument & date if multiple file-groups share keys
     merged = dfs[0]
     for df in dfs[1:]:
         # Identify common index/key columns
         common = set(merged.columns) & set(df.columns)
-        key_cols = {"instrument", "symbol", "date"}
+        key_cols = KEY_COLS
         keys = [c for c in key_cols if c in common]
         if keys:
+            # Coerce key columns to string to avoid object vs datetime merge conflicts
+            for k in keys:
+                if k in merged.columns and k in df.columns:
+                    if merged[k].dtype != df[k].dtype:
+                        merged[k] = merged[k].astype(str)
+                        df[k] = df[k].astype(str)
             merged = merged.merge(df, on=keys, how="outer")
         else:
             # No overlapping keys - concat columns
