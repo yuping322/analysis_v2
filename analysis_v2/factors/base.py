@@ -1347,7 +1347,7 @@ class FactorRegistry:
 
         # 构建局部 LazyPanelCtx（闭包捕获，每个 compute_factors_batch 调用独立），
         # 避免模块级全局 _batch_ctx 在多线程并行时发生竞态覆盖/清空。
-        from ..factor_batch._panel_context import LazyPanelCtx
+        from ._panel_ctx import LazyPanelCtx
 
         _local_batch_ctx: LazyPanelCtx | None = None
         if not skip_panel_ctx and _needs_panel_ctx:

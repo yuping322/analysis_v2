@@ -18,7 +18,7 @@ import pytest
 
 
 
-from analysis_v2.factor_batch._data_loaders import (
+from analysis_v2.factors._data_loaders import (
     _align_to_ref,
     _financial_frame_with_pub,
     _merge_financial_tables,

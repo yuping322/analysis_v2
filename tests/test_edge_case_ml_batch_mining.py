@@ -407,7 +407,7 @@ class TestCrossSectionalAlignmentEdgeCases:
         NOT raise error about insufficient data.
         """
         try:
-            from analysis_v2.factor_batch.cross_sectional import rank_within_date
+            from analysis_v2.factors.cross_sectional_transforms import rank_within_date
 
             # Only one symbol on this date
             single_df = pd.DataFrame(

@@ -29,7 +29,7 @@ import pandas as pd
 import pytest
 
 from analysis_v2.data.abstract_data_source import DataSourceContext
-from analysis_v2.factor_batch._panel_context import PanelContext
+from analysis_v2.factors._panel_ctx import PanelContext
 from analysis_v2.factors import FactorRegistry
 import analysis_v2.factors.sentiment
 import analysis_v2.factors.news_factors

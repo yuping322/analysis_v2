@@ -170,7 +170,7 @@ class TestPanelContextMemoryEdgeCases:
         边界情况: 不同日期但相同的缓存键
         预期: 不同日期应使用不同的缓存条目
         """
-        from analysis_v2.factor_batch._panel_context import PanelContext
+        from analysis_v2.factors._panel_ctx import PanelContext
 
         ctx = PanelContext()
 
@@ -195,7 +195,7 @@ class TestPanelContextMemoryEdgeCases:
         边界情况: 缓存大量数据后的内存增长
         预期: 缓存应限制大小或提供清理机制
         """
-        from analysis_v2.factor_batch._panel_context import PanelContext
+        from analysis_v2.factors._panel_ctx import PanelContext
 
         ctx = PanelContext()
 
@@ -232,7 +232,7 @@ class TestPanelContextMemoryEdgeCases:
         边界情况: 并发清空缓存
         预期: 应线程安全，不应崩溃或产生异常状态
         """
-        from analysis_v2.factor_batch._panel_context import PanelContext
+        from analysis_v2.factors._panel_ctx import PanelContext
 
         ctx = PanelContext()
 
@@ -263,7 +263,7 @@ class TestPanelContextMemoryEdgeCases:
         边界情况: 多线程同时写入相同缓存键
         预期: 应线程安全，最终状态应一致
         """
-        from analysis_v2.factor_batch._panel_context import PanelContext
+        from analysis_v2.factors._panel_ctx import PanelContext
 
         ctx = PanelContext()
         results = []
@@ -424,7 +424,7 @@ class TestConcurrentFactorAccess:
         边界情况: 多线程同时请求计算同一因子
         预期: 应线程安全，不应产生竞态条件
         """
-        from analysis_v2.factor_batch._panel_context import PanelContext
+        from analysis_v2.factors._panel_ctx import PanelContext
 
         ctx = PanelContext()
 
@@ -462,7 +462,7 @@ class TestConcurrentFactorAccess:
         边界情况: 一边读取一边清空缓存
         预期: 应线程安全
         """
-        from analysis_v2.factor_batch._panel_context import PanelContext
+        from analysis_v2.factors._panel_ctx import PanelContext
 
         ctx = PanelContext()
 

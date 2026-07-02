@@ -4,6 +4,17 @@
 > 范围：`factors` / `factor_batch` / `signals` / `mining` / `evaluation` / `backtesting` / `scoring` / `plugins` / 顶层散文件
 > 明确排除：`ml/v2`、`ml/v3`、`ml/v4` 的版本收敛（坑太大，另行规划）
 
+## 实施状态（2026-07-02 更新）
+
+| 阶段 | 状态 | 说明 |
+|------|------|------|
+| P1 分层倒挂 | ✅ 完成 | 主干先下沉了 `indicators/kernels/`；本分支补齐尾巴：`_panel_context` → `factors/_panel_ctx.py`、`_data_loaders` → `factors/_data_loaders.py`、`cross_sectional` → `factors/cross_sectional_transforms.py`、`get_group_labels` 收入 `_panel_ctx`，并清掉 barra/batch_compute/northbound/news_factors 的 27 处相对导入倒挂。原路径均留 DeprecationWarning shim 一个迭代 |
+| P2 表达式收敛 | ✅ 基本完成 | `factors/expression/` 为唯一前端；`ExprEvaluator` 已移出公开导出（numba 后端迁移待 benchmark）；`mining/backtest.py` shim 已删除；`test_unified_evaluator` 的错误 monkeypatch 已修正 |
+| P3 评估收敛 | ✅ 完成（主干） | 产物文件已出包；`UnifiedEvaluator` 为公开入口 |
+| P4 策略主线 | ✅ 完成 | `backtesting/README.md` 补"因子 → 策略 标准路径"一节 |
+| P5 影子模块 | ✅ 完成 | 顶层散文件已 shim 化（主干）；`evaluation` 不再 import `scoring`（主干）；CLAUDE.md 架构图补 `scoring`（L3）；`plugins/_overview.md` 补插件契约 |
+| 防回退 | ⏳ 部分 | 主干新增 `tests/test_architecture.py`（scoring→evaluation 公开 API 约束）；import-linter 全量分层契约待引入 |
+
 ## 目标
 
 让代码结构与研究主线一一对应，每个概念有**唯一入口**：

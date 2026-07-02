@@ -2027,7 +2027,7 @@ class TestBatchContextConcurrency:
         
         P0 修复的关键验证：全局 _batch_ctx 不受 pipeline 影响。
         """
-        from analysis_v2.factor_batch._panel_context import (
+        from analysis_v2.factors._panel_ctx import (
             get_batch_ctx,
             clear_batch_ctx,
         )

@@ -38,7 +38,7 @@ logger = logging.getLogger("analysis_v2.plugin")
 # A. 数据访问（复用 PanelContext）
 # ════════════════════════════════════════════════════════════════════════════
 
-from analysis_v2.factor_batch._panel_context import (
+from analysis_v2.factors._panel_ctx import (
     PanelContext,
     get_batch_ctx,
 )

@@ -78,15 +78,33 @@ def require_deps():
 def test_factor_spec_expression(monkeypatch, sample_factor_panel):
     require_deps()
 
-    import analysis_v2.factor_batch.expr_evaluator as expr_mod
+    import sys
+    import types
 
-    def mock_evaluate_expression(expression, universe):
+    import analysis_v2.factors.expression.evaluator as expr_mod
+
+    def mock_evaluate_expression(expression, df):
         return sample_factor_panel
 
-    expr_mod.evaluate_expression = mock_evaluate_expression
-    monkeypatch.setattr(
-        expr_mod, "evaluate_expression", mock_evaluate_expression, raising=False
-    )
+    monkeypatch.setattr(expr_mod, "evaluate_expression", mock_evaluate_expression)
+
+    # FactorSpec.resolve 内部依赖外部 quantgpt 数据源，注入桩模块隔离
+    class _FakeDataProvider:
+        def load_price_data(self, universe, start, end):
+            return pd.DataFrame({"close": [1.0], "symbol": ["stock_0000"]})
+
+        def load_fundamental_data(self, df):
+            return df
+
+    fake_provider = types.ModuleType("quantgpt.data.provider")
+    fake_provider.DataProvider = _FakeDataProvider
+    fake_data = types.ModuleType("quantgpt.data")
+    fake_data.provider = fake_provider
+    fake_root = types.ModuleType("quantgpt")
+    fake_root.data = fake_data
+    monkeypatch.setitem(sys.modules, "quantgpt", fake_root)
+    monkeypatch.setitem(sys.modules, "quantgpt.data", fake_data)
+    monkeypatch.setitem(sys.modules, "quantgpt.data.provider", fake_provider)
 
     spec = FactorSpec(
         name="test_expr",

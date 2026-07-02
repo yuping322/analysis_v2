@@ -81,3 +81,22 @@ HTE:          OLS 交互项系数的滚动估计
 | 频域分析 | 15 | 可用信号处理包（但表达式无 FFT 原语） |
 
 这些插件覆盖了**表达式引擎的语义盲区**：时间序列模型、图结构学习、强化学习、自监督表征、组合优化、因果推断。每一个都需要**控制流（循环/条件/fallback）+ 第三方库（statsmodels/networkx/scipy.optimize/sklearn）**的组合能力，这是纯表达式 DSL 不可能实现的。
+
+## 插件契约（Plugin Contract）
+
+`plugins/` 是**因子插件目录**，不是随意实验区。`FactorRegistry.auto_discover()`
+（`factors/base.py`）默认扫描本目录树，通过 `mining/plugin.py` 的扫描逻辑加载。
+
+一个合法插件必须满足：
+
+1. **注册装饰器**：用 `@register_plugin(name, direction=..., description=..., **default_params)`
+   （来自 `analysis_v2.mining.plugin`）装饰一个产出函数。`name` 全局唯一，
+   `direction` 建议使用所在编号目录名（如 `"01_time_series"`）。
+2. **产出函数签名**：`fn(panel, **params) -> pd.DataFrame | None`。
+   - `panel` 提供 `column_wide(col)` 等访问接口（date × symbol 宽表）；
+   - 返回 date × symbol 的因子值宽表；数据不足时返回 `None`（不要抛异常）。
+3. **无副作用**：不写文件、不改全局状态；数据只从 `panel` 参数获取。
+4. **依赖自包含**：第三方库 import 放在函数内部或做好 ImportError 降级，
+   缺依赖时插件跳过而不是让 auto_discover 崩溃。
+
+不满足契约的实验代码请放 `plugins/_examples/` 或移出本目录。
