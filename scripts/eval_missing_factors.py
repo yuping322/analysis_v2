@@ -8,6 +8,7 @@
 import pandas as pd, numpy as np, os, warnings, sys, json
 from pathlib import Path
 from datetime import datetime
+from analysis_v2.core.ic_core import cross_sectional_ic
 warnings.filterwarnings("ignore")
 
 CACHE = "data_cache/market_data/daily"
@@ -247,7 +248,7 @@ def rank_ic_eval(panel, rets, min_dates=15, min_stocks=30):
     r = rets.loc[common_d, common_s]
     
     # Rank IC
-    rank_ic = f.rank(axis=1).corrwith(r.rank(axis=1), axis=1).dropna()
+    rank_ic = cross_sectional_ic(f, r, method="rank", min_stocks=10).dropna()
     if len(rank_ic) < min_dates:
         return None
     

@@ -46,6 +46,27 @@ def _generate_charts() -> list[str]:
 
     alpha = load_alpha()
 
+    # ── Matplotlib 中文字体 ──
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        import matplotlib.font_manager as fm
+        import matplotlib.colors as mcolors
+
+        _font_candidates = ["PingFang SC", "PingFang HK", "Heiti TC", "STHeiti",
+                            "Kaiti SC", "Arial Unicode MS", "SimHei", "Noto Sans CJK SC"]
+        _font_available = {f.name for f in fm.fontManager.ttflist}
+        for _f in _font_candidates:
+            if _f in _font_available:
+                plt.rcParams['font.sans-serif'] = [_f, 'DejaVu Sans']
+                break
+        else:
+            plt.rcParams['font.sans-serif'] = ['DejaVu Sans']
+        plt.rcParams['axes.unicode_minus'] = False
+    except Exception:
+        pass
+
     # ── Chart 1: Significance heatmap (dim x 6-month windows) ──
     logger.info("  Chart 1: 显著性热力图...")
     try:

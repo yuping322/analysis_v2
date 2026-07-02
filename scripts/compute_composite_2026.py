@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
 import time
+from analysis_v2.core.ic_core import cross_sectional_ic
 
 FACTOR_DIR = Path("data_cache/factors")
 
@@ -206,7 +207,7 @@ def main():
         f, r = composite.loc[cd, cs], fwd_ret.loc[cd, cs]
         if f.size == 0:
             return {}
-        ic_s = f.rank(axis=1).corrwith(r.rank(axis=1), axis=1).dropna()
+        ic_s = cross_sectional_ic(f, r, method="rank", min_stocks=10).dropna()
         if len(ic_s) < 3:
             return {"ic": 0, "ir": 0, "score": 0, "n": 0}
         ic, std = float(ic_s.mean()), float(ic_s.std())

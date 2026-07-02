@@ -260,25 +260,36 @@ def chart_composite_plot(scores: pd.DataFrame, out_dir: Path) -> str:
     df["date"] = pd.to_datetime(df["date"])
     dates = df["date"]
 
+    has_composite = any(c.endswith("_raw") for c in df.columns)
+
     n_rows = 5
     n_cols = 3
     fig, axes = plt.subplots(n_rows, n_cols, figsize=(20, n_rows * 3))
     axes = axes.flatten()
 
-    methods = ["_raw", "_ew", "_pca", "_robust"]
-    method_colors = ["black", "blue", "red", "green"]
-    method_labels = ["raw (原中位数)", "ew (等权)", "pca (PC1)", "robust (截尾)"]
+    if has_composite:
+        methods = ["_raw", "_ew", "_pca", "_robust"]
+        method_colors = ["black", "blue", "red", "green"]
+        method_labels = ["raw (原中位数)", "ew (等权)", "pca (PC1)", "robust (截尾)"]
 
-    for idx, dim in enumerate(ALL_DIMS):
-        ax = axes[idx]
-        for m, c, lbl in zip(methods, method_colors, method_labels):
-            col = dim + m
-            if col in df.columns:
-                ax.plot(dates, df[col], label=lbl, color=c, linewidth=0.5, alpha=0.7)
-        ax.axhline(y=0, color="gray", linestyle="--", linewidth=0.3)
-        cn = CN_LONG.get(dim, dim)
-        ax.set_title(f"{cn} — 4 种合成方法", fontsize=8)
-        ax.legend(loc="upper left", fontsize=5)
+        for idx, dim in enumerate(ALL_DIMS):
+            ax = axes[idx]
+            for m, c, lbl in zip(methods, method_colors, method_labels):
+                col = dim + m
+                if col in df.columns:
+                    ax.plot(dates, df[col], label=lbl, color=c, linewidth=0.5, alpha=0.7)
+            ax.axhline(y=0, color="gray", linestyle="--", linewidth=0.3)
+            cn = CN_LONG.get(dim, dim)
+            ax.set_title(f"{cn} — 4 种合成方法", fontsize=8)
+            ax.legend(loc="upper left", fontsize=5)
+    else:
+        for idx, dim in enumerate(ALL_DIMS):
+            ax = axes[idx]
+            if dim in df.columns:
+                ax.plot(dates, df[dim], color="steelblue", linewidth=0.6)
+            ax.axhline(y=0, color="gray", linestyle="--", linewidth=0.3)
+            cn = CN_LONG.get(dim, dim)
+            ax.set_title(f"{cn} — z-score", fontsize=8)
 
     if len(ALL_DIMS) < len(axes):
         ax = axes[len(ALL_DIMS)]
@@ -295,8 +306,8 @@ def chart_composite_plot(scores: pd.DataFrame, out_dir: Path) -> str:
     for j in range(len(ALL_DIMS) + 1, len(axes)):
         axes[j].axis("off")
 
-    fig.suptitle("每个维度: 4 种合成方法对比 (raw=原中位数, ew=等权, pca=PC1, robust=截尾)",
-                 fontsize=12, y=1.01)
+    subtitle = "4 种合成方法对比 (raw/ew/pca/robust)" if has_composite else "原始 z-score (无合成数据)"
+    fig.suptitle(f"每个维度: {subtitle}", fontsize=12, y=1.01)
     plt.tight_layout()
     path = out_dir / "dim_composite_plot.png"
     fig.savefig(path, dpi=150, bbox_inches="tight")

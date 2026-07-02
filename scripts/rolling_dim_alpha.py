@@ -42,8 +42,12 @@ def main():
     windows = [20, 60]
     panels = []
     for w in windows:
-        roll = df[DIM_NAMES].rolling(w).mean().dropna()
-        roll = roll.rename(columns={c: f"{c}_{w}d" for c in roll.columns})
+        # Compute rolling mean column-by-column so NaN in one dim doesn't cascade
+        roll = pd.DataFrame(index=df.index)
+        for col in DIM_NAMES:
+            if col in df.columns:
+                rolled = df[col].rolling(w, min_periods=w // 2).mean()
+                roll[f"{col}_{w}d"] = rolled
         panels.append(roll)
 
     combined = pd.concat(panels, axis=1).reset_index().dropna(how="all")
@@ -53,7 +57,7 @@ def main():
 
     relevant = [c for c in combined.columns if any(d in c for d in KEY_DIMS)]
     for c in relevant:
-        series = combined[c].dropna()
+        series = combined[c].dropna() * 10000
         period = c.split("_")[-1]
         log.info(f"  {c}: mean={series.mean():+.2f} bp, std={series.std():.2f}, "
                  f"min={series.min():+.2f}, max={series.max():+.2f}")

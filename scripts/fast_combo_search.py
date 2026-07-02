@@ -5,6 +5,7 @@ from itertools import combinations
 
 sys.path.insert(0, '/Users/fengzhi/Downloads/git2/QuantGPT')
 from quantgpt.strategy._grading import grade_aplus
+from analysis_v2.core.ic_core import cross_sectional_ic
 
 DATA = Path('/Users/fengzhi/Downloads/git2/analysis_v2/data_cache/ml_data/factors_all')
 META = ['instrument','trade_date','close','open','high','low','volume','amount',
@@ -59,7 +60,7 @@ def fast_ic(panel, fwd):
     cd = panel.index.intersection(fwd.index)
     cs = panel.columns.intersection(fwd.columns)
     f = panel.loc[cd, cs]; r = fwd.loc[cd, cs]
-    ic_s = f.rank(axis=1).corrwith(r.rank(axis=1), axis=1).dropna()
+    ic_s = cross_sectional_ic(f, r, method="rank", min_stocks=10).dropna()
     if len(ic_s) < 5: return 0.0, 0.0
     m = float(ic_s.mean()); s = float(ic_s.std())
     return m, m / s if s > 0 else 0.0

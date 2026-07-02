@@ -9,6 +9,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from analysis_v2.core.ic_core import cross_sectional_ic
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -102,7 +103,7 @@ def evaluate(composite, fwd_ret):
     f, r = composite.loc[cd, cs], fwd_ret.loc[cd, cs]
     if f.size == 0:
         return {}
-    ic_s = f.rank(axis=1).corrwith(r.rank(axis=1), axis=1).dropna()
+    ic_s = cross_sectional_ic(f, r, method="rank", min_stocks=10).dropna()
     if len(ic_s) < 5:
         return {}
     ic, std = float(ic_s.mean()), float(ic_s.std())

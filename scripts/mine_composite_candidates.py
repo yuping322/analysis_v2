@@ -11,6 +11,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from analysis_v2.core.ic_core import cross_sectional_ic
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -151,7 +152,7 @@ def evaluate_composite(composite: pd.DataFrame, fwd_ret: pd.DataFrame) -> dict:
     if f.size == 0 or r.size == 0:
         return {k: 0.0 for k in ["ic_mean","ic_ir","ic_pos_ratio","monotonicity","coverage","score","n_dates","n_stocks"]}
 
-    ic_series = f.rank(axis=1).corrwith(r.rank(axis=1), axis=1).dropna()
+    ic_series = cross_sectional_ic(f, r, method="rank", min_stocks=10).dropna()
     if len(ic_series) < 5:
         return {k: 0.0 for k in ["ic_mean","ic_ir","ic_pos_ratio","monotonicity","coverage","score","n_dates","n_stocks"]}
 

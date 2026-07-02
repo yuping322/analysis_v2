@@ -189,6 +189,18 @@ class EvaluationConfig(BaseModel):
             "quality_gate": {"periods": list(self.evaluation.periods)},
         }
 
+    def get_unified_config(self) -> "UnifiedConfig":
+        """构建 UnifiedEvaluator 配置"""
+        from analysis_v2.evaluation.unified_types import UnifiedConfig
+        return UnifiedConfig(
+            periods=tuple(self.evaluation.periods),
+            do_backtest=True,
+            report_dir=str(self.output.directory),
+            export_json="json" in self.output.formats,
+            export_html="html" in self.output.formats,
+            quality_gate_cfg=self.scoring.thresholds.get(1, {}),
+        )
+
     def get_output_dir(self) -> Path:
         p = Path(self.output.directory)
         p.mkdir(parents=True, exist_ok=True)

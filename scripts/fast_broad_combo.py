@@ -7,6 +7,7 @@ from itertools import combinations
 sys.path.insert(0, '/Users/fengzhi/Downloads/git2/QuantGPT')
 from quantgpt.strategy._grading import grade_aplus
 from analysis_v2.evaluation.enhanced_metrics import compute_enhanced_metrics
+from analysis_v2.core.ic_core import cross_sectional_ic
 
 DATA = Path('/Users/fengzhi/Downloads/git2/analysis_v2/data_cache/ml_data/factors_all')
 OUT = Path('/Users/fengzhi/Downloads/git2/analysis_v2/output/composite_factor')
@@ -43,7 +44,7 @@ def fast_ic(panel, cp):
     if len(cd) < 10 or len(cs) < 30: return 0, 0
     f = panel.loc[cd, cs]; c = cp.loc[cd, cs]
     r = c.shift(-1) / c - 1; r = r.iloc[:-1]
-    ic = f.rank(axis=1).corrwith(r.rank(axis=1), axis=1).dropna()
+    ic = cross_sectional_ic(f, r, method="rank", min_stocks=10).dropna()
     if len(ic) < 5: return 0, 0
     m = float(ic.mean()); s = float(ic.std())
     return m, m/s if s > 0 else 0
@@ -139,7 +140,7 @@ for k in [2, 3, 4, 5]:
         cs = comp.columns.intersection(cp.columns)
         f = comp.loc[cd, cs]; c = cp.loc[cd, cs]
         r = c.shift(-1) / c - 1; r = r.iloc[:-1]
-        ic = f.rank(axis=1).corrwith(r.rank(axis=1), axis=1).dropna()
+        ic = cross_sectional_ic(f, r, method="rank", min_stocks=10).dropna()
         if len(ic) < 10: continue
         ic_m = float(ic.mean()); ic_s = float(ic.std())
         ic_ir = ic_m / ic_s if ic_s > 0 else 0

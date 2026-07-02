@@ -1,14 +1,15 @@
 """
-因子评估模块内部类型定义 — QualityGate 内部契约
+因子评估模块内部类型定义 — 仅供旧评估路径内部使用（质量检验门、FDR、过拟合）
 
-本模块定义 QualityGate、FDR、Overfitting、Monitoring 等内部子系统的
-输出类型（ICResult、GroupReturnResult、QualityGateResult 等）。
+此模块将被淘汰。新代码和重构请使用 unified_types.py。
 
-公共 API 类型请使用 unified_types.py:
-    from analysis_v2.evaluation.unified_types import FactorSpec, FactorCertificate
+公共 API 类型（唯一对外契约）:
+    from analysis_v2.evaluation.unified_types import (
+        FactorSpec, FactorCertificate, GateContext, GateResult, UnifiedConfig,
+    )
 
-FactorCertificate 是统一对外输出契约，ICResult 等是 QualityGate 内部类型。
-新代码应优先使用 FactorCertificate 而非 ICResult。
+ICResult / GroupReturnResult / QualityGateResult 等是本模块的内部类型，
+仅供 QualityGate/旧评估路径使用，不应出现在新代码或公共接口中。
 
 合并自:
 - quality_gate: ICResult, GroupReturnResult, StabilityResult, CapacityResult, QualityGateResult, ICType
@@ -19,6 +20,9 @@ FactorCertificate 是统一对外输出契约，ICResult 等是 QualityGate 内�
 """
 
 from __future__ import annotations
+
+# 重新导出 unified_types 的公共 API，方便旧代码逐步迁移
+from .unified_types import FactorCertificate, FactorSpec, GateContext, GateResult, UnifiedConfig  # noqa: F401
 
 from dataclasses import dataclass, field
 from datetime import datetime
