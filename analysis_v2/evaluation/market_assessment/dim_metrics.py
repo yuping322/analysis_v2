@@ -135,9 +135,10 @@ def _compute_factor_return_inverted(
 
 def compute_factor_long_short_return(
     panel: pd.DataFrame,
-    ret_panel: pd.Series | None = None,
+    ret_panel: pd.DataFrame | None = None,
     top_frac: float = _TOP_FRAC,
     bottom_frac: float = _BOTTOM_FRAC,
+    invert: bool = False,
 ) -> pd.Series:
     """
     从单因子面板计算真正的多空组合收益率。
@@ -147,6 +148,13 @@ def compute_factor_long_short_return(
       2. 计算多空组合的下一日收益率均值差
          return_t = avg_return(top_portfolio at t) - avg_return(bottom_portfolio at t)
       3. 结果单位为实际收益率（如 0.01 = 1%），非 σ
+      4. 如果 invert=True，交换多空：return = avg(bottom) - avg(top)
+         适用于值越高越差的因子（如波动率），此时做多的实际是低值组。
+
+    Args:
+        panel: 因子面板 DataFrame(date × symbol)
+        ret_panel: 日收益率 DataFrame(date × symbol)，与 panel 同日期索引
+        invert: 是否反向（True 时交换多空组合）
 
     注意：
       - ret_panel 必须是同一天收率的 Panel（与 panel 同 DateIndex）
@@ -180,7 +188,10 @@ def compute_factor_long_short_return(
             top_rets = ret_row.reindex(top_symbols).dropna().values.astype(float)
             bot_rets = ret_row.reindex(bot_symbols).dropna().values.astype(float)
             if len(top_rets) >= 3 and len(bot_rets) >= 3:
-                returns[date_idx] = float(np.nanmean(top_rets)) - float(np.nanmean(bot_rets))
+                if invert:
+                    returns[date_idx] = float(np.nanmean(bot_rets)) - float(np.nanmean(top_rets))
+                else:
+                    returns[date_idx] = float(np.nanmean(top_rets)) - float(np.nanmean(bot_rets))
                 continue
 
         # Fallback: use z-score spread
@@ -209,7 +220,7 @@ def compute_dim_daily_alpha(
     从维度因子面板计算维度日收益。
     
     对每个维度的每个因子算 z-score 多空分位价差 → 等权聚合到维度。
-    结果单位为 σ（标准差），跨维度可比。
+    结果单位为 %/天（当使用 ret_panel 时，为实际多空组合收益率），跨维度可比。
 
     Args:
         dim_factors: {维度名: {因子名: DataFrame(date × symbol)}}
@@ -221,7 +232,7 @@ def compute_dim_daily_alpha(
                     不传则使用 z-score spread
     
     Returns:
-        DataFrame(index=date, columns=dim_names, values=z-score spread in σ)
+        DataFrame(index=date, columns=dim_names)  ret_panel 有值时为 %/天，否则为 σ
     """
     from .factor_loader import DIMENSION_FACTOR_MAP
     if dim_config is None:
@@ -246,13 +257,13 @@ def compute_dim_daily_alpha(
             # If ret_panel available, use long-short portfolio return
             if ret_panel is not None:
                 fr = compute_factor_long_short_return(
-                    panel, ret_panel,
+                    panel, ret_panel, invert=(fname in invert_set),
                 )
                 if not fr.empty:
                     factor_returns.append(fr)
                 continue
 
-            if fname in invert_set:
+            if fname in invert_set and ret_panel is None:
                 fr = _compute_factor_return_inverted(panel)
             else:
                 fr = _compute_factor_return(panel)

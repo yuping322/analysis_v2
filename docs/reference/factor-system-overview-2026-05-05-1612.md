@@ -1,4 +1,5 @@
 # Factor System Overview Report
+> **状态**: 活跃 | **类别**: 分析报告 | **更新**: 2026-07-02
 
 **Generated:** 2026-05-05 16:12:26
 

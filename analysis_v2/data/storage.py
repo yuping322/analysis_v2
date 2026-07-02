@@ -1616,9 +1616,12 @@ def _pd_read(table_name: str, date_col: str, where: dict) -> pd.DataFrame:
                 col = pd.to_datetime(col, errors="coerce")
         # Normalize filter values to match column dtype
         if isinstance(value, (list, tuple)):
+            _was_list = isinstance(value, list)
             value = tuple(
                 _norm_filter_value(col, v) for v in value
             )
+            if _was_list:
+                value = list(value)
         elif isinstance(value, str):
             value = _norm_filter_value(col, value)
         if isinstance(value, list):

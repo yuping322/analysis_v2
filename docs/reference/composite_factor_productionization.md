@@ -1,4 +1,5 @@
 # Composite Factor 实盘化方案
+> **状态**: 活跃 | **类别**: 分析报告 | **更新**: 2026-07-02
 
 > **目的**: 将 `composite_factor_mining_report.md` 产出的 `ens_equal` 策略
 > 从实验脚本转化为可日频运行的生产信号。

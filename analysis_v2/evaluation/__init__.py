@@ -60,7 +60,6 @@ from .capacity_analysis import (
     estimate_trade_capacity_from_factor,
     strategy_concentration_risk,
 )
-from .certificate import BatchEvaluationReport, FactorEvaluationCertificate
 from .factor_comparison.commercial_compare import (
     compute_batch_factors,
     get_all_symbols,
@@ -97,7 +96,6 @@ from .family_map import (
     merge_family_maps,
     validate_family_map,
 )
-from .fast_batch_evaluator import fast_ic_eval, load_raw_data, run_factor_pool
 from .fdr import FDRController
 from .gates import Gate, GateRegistry, register_gate
 from .ic_stability import run_stability_audit
@@ -170,7 +168,6 @@ __all__ = [
     "AntiOverfitStatsResult",
     "AntiOverfitTestResult",
     "BatchAuditResult",
-    "BatchEvaluationReport",
     "BatchState",
     "CandidatePackage",
     "CandidatePackageManifest",
@@ -186,7 +183,6 @@ __all__ = [
     "FactorCandidate",
     "FactorCertificate",
     "FactorCorrelationResult",
-    "FactorEvaluationCertificate",
     "FactorMetadata",
     "FactorMonitor",
     "FactorScore",
@@ -301,12 +297,27 @@ def __getattr__(name: str):
         "create_tear_sheet": ".reporting",   # deprecated
         "create_summary_table": ".reporting", # deprecated
         "Evaluator": ".core",   # deprecated
+        # fast_batch_evaluator exports — internal functions, not public API.
+        # New code should use UnifiedEvaluator:
+        #   cert = UnifiedEvaluator().evaluate(FactorSpec(name=..., panel=...))
+        # These remain as internal fast-path, not exposed as public API.
+        "fast_ic_eval": ".fast_batch_evaluator",
+        "load_raw_data": ".fast_batch_evaluator",
+        "run_factor_pool": ".fast_batch_evaluator",
+        # certificate types — use FactorCertificate from unified_types instead
+        "FactorEvaluationCertificate": ".certificate",
+        "BatchEvaluationReport": ".certificate",
     }
     _deprecated = frozenset({
         "BatchState", "EvalDirectory",
         "create_tear_sheet",
         "create_summary_table",
         "Evaluator",
+        "FactorEvaluationCertificate",
+        "BatchEvaluationReport",
+    })
+    _fast_batch = frozenset({
+        "fast_ic_eval", "load_raw_data", "run_factor_pool",
     })
     if name in _lazy:
         import importlib
@@ -315,6 +326,14 @@ def __getattr__(name: str):
                 f"{name} is deprecated — use UnifiedEvaluator from "
                 "analysis_v2.evaluation.unified instead. "
                 "This will be removed in v2.0.",
+                DeprecationWarning, stacklevel=2,
+            )
+        if name in _fast_batch:
+            warnings.warn(
+                f"{name} is an internal fast-path function — "
+                "use UnifiedEvaluator instead. "
+                "This export is for backward compatibility only "
+                "and will be removed in v2.0.",
                 DeprecationWarning, stacklevel=2,
             )
         mod = importlib.import_module(_lazy[name], __package__)

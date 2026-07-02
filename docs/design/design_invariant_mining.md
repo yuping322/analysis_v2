@@ -1,4 +1,5 @@
 # Data-Invariant Relationships & Factor Mining Methodology
+> **状态**: 活跃 | **类别**: 领域设计 | **更新**: 2026-07-02
 
 ## PART 1: Data-Invariant Relationships
 

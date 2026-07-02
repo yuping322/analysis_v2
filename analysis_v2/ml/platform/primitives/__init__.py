@@ -1,6 +1,11 @@
 """Platform primitives — pure-function building blocks."""
 
 from analysis_v2.ml.platform.primitives.ma import ema, sma, wma
+from analysis_v2.ml.platform.primitives.expression import (
+    safe_eval_factor,
+    safe_eval_series,
+    safe_eval_wide,
+)
 from analysis_v2.ml.platform.primitives.percentile import (
     cross_sectional_rank,
     rolling_rank,
@@ -20,6 +25,9 @@ from analysis_v2.ml.platform.primitives.rolling_stats import (
 )
 
 __all__ = [
+    "safe_eval_factor",
+    "safe_eval_series",
+    "safe_eval_wide",
     "cross_sectional_rank",
     "ema",
     "log_return",

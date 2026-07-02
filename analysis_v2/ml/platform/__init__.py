@@ -1,6 +1,12 @@
 """Platform — composable strategy component framework."""
 
 from analysis_v2.ml.platform.adapters import ParquetAdapter, parquet_reader
+from analysis_v2.ml.platform.alpha_lab import (
+    APlusGradingComponent,
+    GAMiningComponent,
+    SafeEvalComponent,
+    WalkForwardComponent,
+)
 from analysis_v2.ml.platform.bridge import PipelineBacktest, backtest
 from analysis_v2.ml.platform.ml import LabelBuilder, MLPipeline, TrainScorePipeline
 from analysis_v2.ml.platform.pipeline import (
@@ -29,6 +35,10 @@ from analysis_v2.ml.platform.registry import ComponentRegistry, RegistryError, r
 from analysis_v2.ml.platform.scenarios import ScenarioError, ScenarioLoader, loader
 
 __all__ = [
+    "APlusGradingComponent",
+    "GAMiningComponent",
+    "SafeEvalComponent",
+    "WalkForwardComponent",
     "CalendarProtocol",
     "Component",
     "ComponentBase",

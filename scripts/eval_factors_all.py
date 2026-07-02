@@ -231,9 +231,10 @@ def phase4_deep_eval(
     else:
         top_factors = list(factor_panels.keys())[:top_n]
 
-    from analysis_v2.evaluation.core import Evaluator
+    from analysis_v2.evaluation.unified import UnifiedEvaluator
+    from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
 
-    evaluator = Evaluator()
+    evaluator = UnifiedEvaluator(config=UnifiedConfig(do_backtest=False, export_json=False, export_html=False))
     results = []
 
     for i, fname in enumerate(top_factors):
@@ -242,15 +243,8 @@ def phase4_deep_eval(
         logger.info("[%d/%d] Deep evaluating: %s", i + 1, len(top_factors), fname)
         try:
             fp = factor_panels[fname]
-            result = evaluator.evaluate(
-                factor_data=fp,
-                close_data=close_panel,
-                factor_name=fname,
-                periods=(1, 5, 10, 20),
-                do_adversarial=True,
-                do_anti_overfit=True,
-            )
-            qg = result.quality_gate
+            cert = evaluator.evaluate(FactorSpec(name=fname, panel=fp), close_data=close_panel)
+            qg = cert.quality_gate_result
             info = {
                 "factor": fname,
                 "status": qg.status if qg else "ERROR",
@@ -269,16 +263,16 @@ def phase4_deep_eval(
                     qg.capacity_analysis.coverage_ratio
                     if qg and qg.capacity_analysis else None
                 ),
-                "score": result.score.total_score if result.score else None,
-                "grade": result.score.grade if result.score else None,
+                "score": cert.score if cert.score_result else None,
+                "grade": cert.grade if cert.score_result else None,
                 "overfitting_confidence": (
-                    result.overfitting.confidence_level if result.overfitting else None
+                    cert.overfitting_result.score if cert.overfitting_result else None
                 ),
                 "adversarial_score": (
-                    result.adversarial.score if result.adversarial else None
+                    cert.adversarial_result.score if cert.adversarial_result else None
                 ),
                 "anti_overfit_score": (
-                    result.anti_overfit_stats.score if result.anti_overfit_stats else None
+                    cert.anti_overfit_result.score if cert.anti_overfit_result else None
                 ),
                 "warnings": qg.warnings if qg else [],
                 "recommendations": qg.recommendations if qg else [],

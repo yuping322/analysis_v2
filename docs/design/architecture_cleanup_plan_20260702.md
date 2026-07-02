@@ -1,4 +1,5 @@
 # 架构清理修复方案（不含 ml/v2/v3/v4）
+> **状态**: 活跃 | **类别**: 架构 | **更新**: 2026-07-02
 
 > 日期：2026-07-02
 > 范围：`factors` / `factor_batch` / `signals` / `mining` / `evaluation` / `backtesting` / `scoring` / `plugins` / 顶层散文件

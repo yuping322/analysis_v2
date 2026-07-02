@@ -1,4 +1,5 @@
 # 4 维度因子评估 v4 总结
+> **状态**: 活跃 | **类别**: 分析报告 | **更新**: 2026-07-02
 
 > 生成: 2026-07-01
 > 输入: `output/temp/evaluation/four_dimensions/comprehensive_eval_v4.csv` + `scored_eval_v4.csv`

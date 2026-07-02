@@ -15,24 +15,22 @@ Usage:
 
 from __future__ import annotations
 
-import logging
 import hashlib
 import json
+import logging
 import warnings
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
-from typing import TYPE_CHECKING
 from analysis_v2.evaluation.data_validation import (
-    DataValidationResult,
     print_validation_report,
     validate_factor_data,
 )
-from analysis_v2.evaluation.unified import UnifiedEvaluator
 from analysis_v2.evaluation.trace import TraceResult, trace_snapshot
+from analysis_v2.evaluation.unified import UnifiedEvaluator
 from analysis_v2.evaluation.unified_types import (
     EvaluationResult,
     FactorScore,
@@ -121,6 +119,7 @@ class FactorReport:
         self.config = config or UnifiedConfig()
         if backtest_config is None:
             from analysis_v2.backtesting.types import BacktestConfig
+
             backtest_config = BacktestConfig()
         self.backtest_config = backtest_config
         self._result: FactorReportResult | None = None
@@ -141,7 +140,9 @@ class FactorReport:
         data_hash = hashlib.md5(
             pd.util.hash_pandas_object(self.factor_data).values.tobytes()
         ).hexdigest()[:12]
-        config_str = json.dumps(self.config.quality_gate.to_quality_gate_dict(), sort_keys=True)
+        config_str = json.dumps(
+            self.config.quality_gate.to_quality_gate_dict(), sort_keys=True
+        )
         return f"{self.factor_name}_{data_hash}_{hashlib.md5(config_str.encode()).hexdigest()[:8]}"
 
     def _load_from_cache(self) -> FactorReportResult | None:
@@ -152,6 +153,7 @@ class FactorReport:
         if cache_path.exists():
             try:
                 import pickle
+
                 with open(cache_path, "rb") as f:
                     return pickle.load(f)
             except Exception:
@@ -164,6 +166,7 @@ class FactorReport:
             return
         try:
             import pickle
+
             cache_path = self._cache_dir / f"{self._cache_key()}.pkl"
             with open(cache_path, "wb") as f:
                 pickle.dump(result, f)
@@ -292,8 +295,8 @@ class FactorReport:
     def _backtest_phase(self, **kwargs: Any) -> "UnifiedBacktestResult":
         """Phase 2: 回测。"""
         logger.info("Starting backtest phase for '%s'", self.factor_name)
-        from analysis_v2.backtesting.types import UnifiedBacktestResult
         from analysis_v2.backtesting.runner import BacktestRunner as _BacktestRunner
+
         runner = _BacktestRunner(config=self.backtest_config)
         return runner.run(
             ohlcv=self._build_ohlcv(),

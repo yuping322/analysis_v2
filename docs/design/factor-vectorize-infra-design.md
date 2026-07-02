@@ -1,4 +1,5 @@
 # 因子向量化 — 完整基础设施设计文档（简化版 v2）
+> **状态**: 活跃 | **类别**: 架构 | **更新**: 2026-07-02
 
 > 从 `compute()` 逐 symbol 串行 → `compute_batch()` 面板向量化，覆盖全部因子类型。
 >
@@ -628,3 +629,10 @@ def compute_batch(self, symbols, end_date=None, _ctx=None, **kwargs):
 | 代码量 | ~900 行新增 | ~990 行新增（含工具函数独立文件） |
 | 改动文件 | _panel_context, _group_rolling, _financial_ops, base | 同上 + _data_loaders（新）, data_cube（deprecated） |
 | 数据加载复用 | builder 函数绑在 DataCubeRegistry 上 | loader 函数是纯函数，无副作用 |
+
+---
+## 关联文档
+
+- **迁移方案**（已归档）: `docs/archive/factor-vectorize-migration-plan.md`
+- **并行执行方案**（已归档）: `docs/archive/factor-vectorize-parallel-migration-plan.md`
+- **合并说明**: 上述两份文档的实质内容已分散到各 git commit 中自动落地，不再维护独立版本。

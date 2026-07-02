@@ -1,4 +1,5 @@
 # Pipeline 性能优化方案
+> **状态**: 活跃 | **类别**: 架构 | **更新**: 2026-07-02
 
 > 基于 2026-05-23 运行数据分析：19 dates × 717 factors × ~5500 symbols = 208164 rows
 > 总耗时 2211s，其中 Write I/O 52% (1149s), Compute 46% (1016s)
@@ -846,3 +847,8 @@ Phase 3（高风险，需内存监控）：
 | `SessionDataSource.__init__` | `session_cache.py` | 144 | 数据源初始化（P1 优化目标） |
 | `load_valuation_columns` | `_data_loaders.py` | 292 | 逐 symbol 估值加载 |
 | `compute_factors_batch` | `factors/base.py` | 991 | 因子批量计算入口 |
+---
+## 关联文档
+
+- **流式写盘子方案**（已归档）: `docs/archive/pipeline-memory-streaming-write-design.md`
+- **合并说明**: 该子方案是本文 §3.2 和 §9 的具体实现，独立文档不再维护。

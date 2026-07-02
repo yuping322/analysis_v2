@@ -16,7 +16,7 @@ class GroupReturnConfig(BaseModel):
 
 
 class StabilityConfig(BaseModel):
-    rolling_window: int = 63
+    rolling_window: int = 60
     min_periods: int = 20
     regime_test: bool = True
 
@@ -35,11 +35,13 @@ class QualityGateConfig(BaseModel):
 
     def to_quality_gate_dict(self) -> dict:
         """Convert this pydantic QualityGateConfig to the flat dict format
-        expected by QualityGate.__init__().
+        expected by QualityGate.__init__() when a QualityGateConfig object
+        is passed directly.
 
-        The QualityGate class uses a flat dict config (see _get_default_config),
-        while QualityGateConfig uses a nested pydantic model. This method
-        bridges the two.
+        QualityGateConfig is the single source of truth for quality-gate
+        configuration. This bridge produces the flat dict the downstream
+        QualityGate class consumes internally. The legacy _get_default_config()
+        has been removed — all defaults come from this model.
         """
         return {
             "periods": list(self.ic.return_horizons),

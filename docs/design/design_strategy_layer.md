@@ -1,4 +1,5 @@
 # Strategy Layer Design — 补全 analysis_v2 的策略级分析盲区
+> **状态**: 活跃 | **类别**: 领域设计 | **更新**: 2026-07-02
 
 **来源**: QuantGPT `output/strategy_map_analysis/` 的 10 份报告
 **目标**: 将 QuantGPT 的策略级分析能力移植到 analysis_v2，不重复已有功能

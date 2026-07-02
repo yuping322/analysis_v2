@@ -702,8 +702,13 @@ def main() -> pd.DataFrame:
     # Evaluator 模块
     print("\n[Evaluator] 评估模块综合评分...", flush=True)
     try:
-        from analysis_v2.evaluation import Evaluator
-        ev = Evaluator(output_dir=str(OUTPUT_DIR/"evaluator_v6"))
+        from analysis_v2.evaluation.unified import UnifiedEvaluator
+        from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
+        from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
+        ev = UnifiedEvaluator(config=UnifiedConfig(
+            report_dir=str(OUTPUT_DIR/"evaluator_v6"),
+            do_backtest=False, export_json=False, export_html=False,
+        ))
         top3 = {}
         for cat in ["1_防御底仓","2_进攻Alpha","3_小盘暴露","4_短线题材"]:
             sub = results_df[results_df["category"]==cat].sort_values("score",ascending=False)
@@ -717,25 +722,32 @@ def main() -> pd.DataFrame:
                         all_p[f] = d[f]
                         break
         if all_p:
-            ev_res = ev.evaluate_batch(all_p, c, periods=(1,5,10,20))
+            ev_res = {}
+            for name, panel in all_p.items():
+                try:
+                    cert = ev.evaluate(FactorSpec(name=name, panel=panel), close_data=c)
+                    ev_res[name] = cert
+                except Exception as exc:
+                    print(f'    Factor "{name}" evaluation failed: {exc}')
+                    ev_res[name] = None
             ev_rows = []
-            for name, r in ev_res.items():
-                if r is None or r.quality_gate is None:
+            for name, cert in ev_res.items():
+                if cert is None or cert.quality_gate_result is None:
                     continue
-                qg = r.quality_gate
+                qg = cert.quality_gate_result
                 row = {"factor": name,
                        "ic_mean": getattr(qg.ic_analysis,"ic_mean",np.nan),
                        "ic_ir": getattr(qg.ic_analysis,"ic_ir",np.nan),
                        "ic_positive_ratio": getattr(qg.ic_analysis,"ic_positive_ratio",np.nan),
                        "spread_return": getattr(qg.group_analysis,"spread_return",np.nan),
                        "annualized_spread": getattr(qg.group_analysis,"annualized_spread",np.nan),
-                       "total_score": r.score.total_score if r.score else np.nan,
-                       "grade": r.score.grade if r.score else "N/A"}
+                       "total_score": cert.score_result.total_score if cert.score_result else np.nan,
+                       "grade": cert.score_result.grade if cert.score_result else "N/A"}
                 if qg.ic_analysis:
                     row["ic_5d"] = qg.ic_analysis.ic_by_period.get(5,np.nan)
                     row["ic_10d"] = qg.ic_analysis.ic_by_period.get(10,np.nan)
-                if r.score and r.score.dimension_scores:
-                    for dim, sc in r.score.dimension_scores.items():
+                if cert.score_result and cert.score_result.dimension_scores:
+                    for dim, sc in cert.score_result.dimension_scores.items():
                         row[f"dim_{dim}"] = sc
                 ev_rows.append(row)
             if ev_rows:

@@ -144,12 +144,12 @@ def assess_market(
         logger.info("  Dim panel: %d dates × %d dims", *dim_alpha.shape)
         for d in dim_alpha.columns:
             mean_sigma = dim_alpha[d].mean()
-            logger.info("    %-12s  mean=%.4fσ", d, mean_sigma)
+            logger.info("    %-12s  mean=%.4f%%/天", d, mean_sigma)
         logger.info("  done in %.1fs", time.time() - t0)
 
     results["dim_alpha_shape"] = list(dim_alpha.shape)
-    results["dim_alpha_mean_sigma"] = {
-        d: round(float(dim_alpha[d].mean() * 10000), 2)
+    results["dim_alpha_mean_pct"] = {
+        d: round(float(dim_alpha[d].mean()), 4)
         for d in dim_alpha.columns
     }
 
@@ -164,11 +164,11 @@ def assess_market(
         if verbose:
             for _, r in sig_df.iterrows():
                 sig_mark = "✅" if r.get("fdr_sig") else "❌"
-                logger.info("  %-12s  mean=%+.4fσ  t=%+.3f  %s",
+                logger.info("  %-12s  mean=%+.4f%%/天  t=%+.3f  %s",
                             r["dim"], r["mean"], r["t"], sig_mark)
         results["significance"] = {
             r["dim"]: {
-                "mean_sigma": round(float(r["mean"]), 4),
+                "mean_pct": round(float(r["mean"]), 4),
                 "t": round(float(r["t"]), 3),
                 "p": round(float(r["p"]), 4),
                 "fdr_sig": bool(r.get("fdr_sig", False)),
@@ -247,7 +247,7 @@ def _build_markdown_report(
     lines.extend([
         "## 1. 核心维度收益 (全期均值)",
         "",
-        "| 维度 | 均值(z) | t值 | p值 | FDR显著 | 因子可用 |",
+        '| 维度 | 均值(%/天) | t值 | p值 | FDR显著 | 因子可用 |',
         "|------|:----------:|:---:|:---:|:-------:|:-------:|",
     ])
     for _, r in sig_df.iterrows():
@@ -293,22 +293,22 @@ def _build_markdown_report(
             f"| {d} | {valid_dates}/{n_dates} | {coverage:.0f}% | — |"
         )
 
-    # 3. 每日维度收益时间序列 (最近20天)
-    if len(dim_alpha) >= 20:
-        lines.extend([
-            "",
-            "## 3. 最近20日维度收益",
-            "",
-            "| 日期 | " + " | ".join(dim_alpha.columns) + " |",
-            "| " + "|".join([":---"] * (len(dim_alpha.columns) + 1)) + " |",
-        ])
-        tail = dim_alpha.tail(20)
-        for dt in tail.index:
-            vals = [f"{tail.loc[dt, c]:+.4f}" for c in dim_alpha.columns]
-            lines.append("| " + dt.strftime("%m-%d") + " | " + " | ".join(vals) + " |")
+    # 3. 每日维度收益时间序列 (最近 n_show 天)
+    n_show = min(len(dim_alpha), 20)
+    lines.extend([
+        "",
+        f"## 3. 最近{n_show}日维度收益",
+        "",
+        "| 日期 | " + " | ".join(dim_alpha.columns) + " |",
+        "| " + "|".join([":---"] * (len(dim_alpha.columns) + 1)) + " |",
+    ])
+    tail = dim_alpha.tail(n_show)
+    for dt in tail.index:
+        vals = [f"{tail.loc[dt, c]:+.4f}" for c in dim_alpha.columns]
+        lines.append("| " + dt.strftime("%m-%d") + " | " + " | ".join(vals) + " |")
 
     # 4. 趋势
-    if len(dim_alpha) >= 10:
+    if len(dim_alpha) >= 5:
         lines.extend([
             "",
             "## 4. 趋势方向 (近5d均值变动)",
@@ -319,10 +319,10 @@ def _build_markdown_report(
         trend = recent_5 - prior_5
         for d in dim_alpha.columns:
             direction = "↑" if trend[d] > 0 else ("↓" if trend[d] < 0 else "→")
-            lines.append(f"- **{d}**: {direction} {trend[d]:+.4f} z (近5d vs 前5d)")
+            lines.append(f"- **{d}**: {direction} {trend[d]:+.4f}%/天 (近5d vs 前5d)")
 
     # 5. 市场状态快照 (最近一天)
-    if len(dim_alpha) >= 10:
+    if len(dim_alpha) >= 3:
         latest = dim_alpha.iloc[-1]
         hist = dim_alpha.tail(60) if len(dim_alpha) >= 60 else dim_alpha
         percentiles = hist.rank(pct=True).iloc[-1]
@@ -333,7 +333,7 @@ def _build_markdown_report(
             "",
             f"- **最近日期**: {dim_alpha.index[-1].date()}",
             "",
-            "| 维度 | 当日收益(bp) | 60日百分位 | 状态 |",
+            "| 维度 | 当日收益(%/天) | 60日百分位 | 状态 |",
             "|------|:-----------:|:---------:|:----:|",
         ])
         for d in dim_alpha.columns:
@@ -345,7 +345,7 @@ def _build_markdown_report(
                 status = "弱势 ❄️"
             else:
                 status = "中性"
-            lines.append(f"| {d} | {val_z:+.4f}σ | {pct:.0%} | {status} |")
+            lines.append(f"| {d} | {val_z:+.4f} | {pct:.0%} | {status} |")
 
     # 6. 市场状态判断
     smb_val = latest.get("SMB", 0) if "SMB" in dim_alpha.columns else 0
@@ -376,7 +376,7 @@ def _build_markdown_report(
 
     # Judgment logic using both value AND percentile
     if spread > 1.0 and top_dim:
-        lines.append(f"- **单维主导**: {top_dim} 领先 (Δ={spread:+.2f}σ vs {second_dim})")
+        lines.append(f"- **单维主导**: {top_dim} 领先 (Δ={spread:+.2f}%/天 vs {second_dim})")
         if top_dim == "Alpha" and dims_pct.get("Alpha", 0.5) > 0.7:
             lines.append("  → **进攻行情**: 趋势动量占优，仓位积极")
         elif top_dim == "Defense" and dims_pct.get("Defense", 0.5) > 0.65:

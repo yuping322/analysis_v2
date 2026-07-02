@@ -17,114 +17,71 @@ import logging
 logger = logging.getLogger(__name__)
 
 DOMAINS = []
-_domain_names = ("data", "pool", "signal", "backtest", "timing", "research", "viz", "news", "market_assessment", "market_state")
+_domain_names = ("data", "pool", "signal", "backtest", "timing", "research", "viz", "news", "market_assessment", "market_state", "market_4d")
 
-data = signal = backtest = timing = research = viz = cli_test = factor_batch = factor = (
-    None
-)
-external = None
-
-# Factor batch domain — batch engine in factor_batch/cli/ (Layer 1)
-try:
-    from analysis_v2.factor_batch.cli import register as _factor_batch_register
-
-    class _FactorBatchModule:
-        def register(self, subparsers):
-            _factor_batch_register(subparsers)
-
-    factor_batch = _FactorBatchModule()
-    DOMAINS.append(factor_batch)
-except ImportError as e:
-    logger.warning("Failed to load factor_batch domain: %s", e)
-
-# Factor domain — cli_commands/factor/ (精简版, 无 factor_compute 依赖)
-try:
-    from analysis_v2.cli_commands.factor.adapter import register as _factor_register
-
-    class _FactorModule:
-        def register(self, subparsers):
-            _factor_register(subparsers)
-
-    factor = _FactorModule()
-    DOMAINS.append(factor)
-except ImportError as e:
-    logger.warning("Failed to load factor domain: %s", e)
-
-# CLI test domain — pipeline/_cli_test/ (Layer 3)
-try:
-    from analysis_v2.cli_commands.pipeline._cli_test.cli import (
-        register as _cli_test_register,
-    )
-
-    class _CliTestModule:
-        def register(self, subparsers):
-            _cli_test_register(subparsers)
-
-    cli_test = _CliTestModule()
-    DOMAINS.append(cli_test)
-except ImportError as e:
-    logger.warning("Failed to load cli-test domain: %s", e)
-
-# alpha_lab domain — non-ML A+ factor mining (Layer 3)
-try:
-    from analysis_v2.cli_commands.alpha_lab import register as _alpha_lab_register
-
-    class _AlphaLabModule:
-        def register(self, subparsers):
-            _alpha_lab_register(subparsers)
-
-    alpha_lab = _AlphaLabModule()
-    DOMAINS.append(alpha_lab)
-except ImportError as e:
-    logger.warning("Failed to load alpha_lab domain: %s", e)
-
-# evaluation domain — factor certification pipeline (Layer 2/3)
-try:
-    from analysis_v2.cli_commands.evaluation import register as _eval_register
-
-    class _EvalModule:
-        def register(self, subparsers):
-            _eval_register(subparsers)
-
-    evaluation = _EvalModule()
-    DOMAINS.append(evaluation)
-except ImportError as e:
-    logger.warning("Failed to load evaluation domain: %s", e)
+_PACKAGE = __package__
 
 
-# external domain — 外部因子导入 (expression/panel/stored)
-try:
-    from analysis_v2.cli_commands.external import register as _external_register
+class _LazyDomain:
+    """Defers importlib.import_module until register() is called."""
 
-    class _ExternalModule:
-        def register(self, subparsers):
-            _external_register(subparsers)
+    def __init__(self, name: str) -> None:
+        self._name = name
+        self._mod = None
 
-    external = _ExternalModule()
-    DOMAINS.append(external)
-except ImportError as e:
-    logger.warning("Failed to load external domain: %s", e)
+    def register(self, subparsers) -> None:
+        if self._mod is None:
+            self._mod = importlib.import_module(f".{self._name}", _PACKAGE)
+        self._mod.register(subparsers)
+
 
 for _name in _domain_names:
-    try:
-        mod = importlib.import_module(f".{_name}", __package__)
-        DOMAINS.append(mod)
-        if _name == "data":
-            data = mod
-        elif _name == "signal":
-            signal = mod
-        elif _name == "backtest":
-            backtest = mod
-        elif _name == "timing":
-            timing = mod
-        elif _name == "research":
-            research = mod
-        elif _name == "viz":
-            viz = mod
-    except ImportError as e:
-        logger.warning("Failed to load domain '%s': %s", _name, e)
-    except Exception as e:
-        logger.error("Unexpected error loading domain '%s': %s", _name, e)
+    DOMAINS.append(_LazyDomain(_name))
+
+
+# ── Lazy module-level attributes ──
+# These are imported on demand via __getattr__ to keep `import cli_commands` fast.
+_LAZY_ATTRS = {
+    "factor_batch": ("analysis_v2.factor_batch.cli", "register"),
+    "factor": ("analysis_v2.cli_commands.factor.adapter", "register"),
+    "cli_test": ("analysis_v2.cli_commands.pipeline._cli_test.cli", "register"),
+    "alpha_lab": ("analysis_v2.cli_commands.alpha_lab", "register"),
+    "evaluation": ("analysis_v2.cli_commands.evaluation", "register"),
+    "external": ("analysis_v2.cli_commands.external", "register"),
+}
+
+
+def __getattr__(name: str):
+    """Lazy-load modules and domains on first attribute access."""
+    # Domain modules (e.g. `from cli_commands import research`)
+    if name in _domain_names:
+        try:
+            mod = importlib.import_module(f".{name}", _PACKAGE)
+            globals()[name] = mod
+            return mod
+        except ImportError as e:
+            raise AttributeError(str(e)) from e
+    # Lazy attributes (factor_batch, factor, cli_test, alpha_lab, evaluation, external)
+    if name in _LAZY_ATTRS:
+        import_path, register_func = _LAZY_ATTRS[name]
+        try:
+            register_fn = importlib.import_module(import_path)
+            if register_func:
+                register_fn = getattr(register_fn, register_func)
+
+            class _LazyModule:
+                def register(self, subparsers):
+                    register_fn(subparsers)
+
+            mod = _LazyModule()
+            globals()[name] = mod
+            DOMAINS.append(mod)
+            return mod
+        except ImportError as e:
+            logger.warning("Failed to load %s: %s", name, e)
+            raise AttributeError(str(e)) from e
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 __all__ = [
     "DOMAINS",

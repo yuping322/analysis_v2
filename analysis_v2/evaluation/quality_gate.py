@@ -16,8 +16,9 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-from ..core import ic_core
 from analysis_v2.core.eval_config import QualityGateConfig
+
+from ..core import ic_core
 from .unified_types import (
     CapacityResult,
     GroupReturnResult,
@@ -172,26 +173,9 @@ class QualityGate:
         if isinstance(config, QualityGateConfig):
             self.config = config.to_quality_gate_dict()
         else:
-            defaults = self._get_default_config()
+            defaults = QualityGateConfig().to_quality_gate_dict()
             defaults.update(config or {})
             self.config = defaults
-
-    def _get_default_config(self) -> dict[str, Any]:
-        return {
-            "ic_threshold": 0.05,
-            "ic_ir_threshold": 0.3,
-            "spread_threshold": 0.02,
-            "spread_t_threshold": 2.0,
-            "capacity_buffer": 0.1,
-            "rolling_window": 60,
-            "groups": 5,
-            "min_periods": 30,
-            "periods": [1, 5, 10, 20],
-            "avg_adv": 1000000,
-            "capacity_min": 100000,
-            "seasonality_max": 0.5,
-            "turnover_max": 1.0,
-        }
 
     def validate_factor(
         self,
@@ -277,7 +261,11 @@ class QualityGate:
         ic_positive_ratio = ic_core.ic_positive_ratio(valid_ic)
         ic_significance = ic_core.ic_significance(valid_ic)
         n_valid = len(valid_ic)
-        t_stat = ic_mean / (ic_std / max(np.sqrt(n_valid), 1e-15)) if ic_std > 0 and n_valid > 0 else 0.0
+        t_stat = (
+            ic_mean / (ic_std / max(np.sqrt(n_valid), 1e-15))
+            if ic_std > 0 and n_valid > 0
+            else 0.0
+        )
 
         ic_decay_val = ic_core.ic_decay(valid_ic)
         hl = ic_core.ic_half_life(valid_ic)
@@ -515,16 +503,21 @@ class QualityGate:
         ic_part = 50.0 + 50.0 * float(np.tanh(ic_result.ic_mean * 15.0))
         grp_part = 50.0 + 50.0 * float(np.tanh(group_result.spread_return * 80.0))
         stb_part = 50.0 + 50.0 * float(
-            np.tanh((0.0 if pd.isna(stability_result.rolling_ic_mean) else stability_result.rolling_ic_mean) * 15.0)
+            np.tanh(
+                (
+                    0.0
+                    if pd.isna(stability_result.rolling_ic_mean)
+                    else stability_result.rolling_ic_mean
+                )
+                * 15.0
+            )
         )
         cap_part = float(
             np.clip(
                 40.0
                 + 30.0
                 * float(
-                    np.tanh(
-                        np.log1p(max(capacity_result.dollar_capacity, 0.0) / 1e8)
-                    )
+                    np.tanh(np.log1p(max(capacity_result.dollar_capacity, 0.0) / 1e8))
                 ),
                 0.0,
                 100.0,
@@ -540,7 +533,9 @@ class QualityGate:
 
         # 月度季节性
         monthly_means = (
-            factor_panel.groupby(pd.DatetimeIndex(factor_panel.index).month).mean().mean(axis=1)
+            factor_panel.groupby(pd.DatetimeIndex(factor_panel.index).month)
+            .mean()
+            .mean(axis=1)
         )
         return (
             monthly_means.std() / monthly_means.abs().mean()
@@ -603,4 +598,3 @@ class QualityGate:
 
         avg_value = factor_panel.abs().mean().mean()
         return avg_change / avg_value if avg_value > 0 else 0
-

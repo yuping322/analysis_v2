@@ -1,4 +1,5 @@
 # Trend/Momentum Factor Analysis
+> **状态**: 活跃 | **类别**: 分析报告 | **更新**: 2026-07-02
 
 ## 1. Factors Inventory
 

@@ -109,28 +109,63 @@ DIMENSION_FACTOR_MAP: dict[str, dict[str, Any]] = {
     # ═══ 扩展维度（8D/15D 补充） ═══
     "CashFlow": {
         "factors": [
-            "close_open_ratio",
+            "cfp",
+            "cash_flow_to_price_ratio",
+            "ocfp",
+            "cash_and_equivalents_per_share",
+            "cash_to_current_liability",
         ],
         "invert": [],
-        "min_factors": 1,
+        "min_factors": 2,
     },
     "Leverage": {
-        "factors": [],
-        "invert": [],
-        "min_factors": 1,
+        "factors": [
+            "debt_to_equity_ratio",
+            "debt_asset_ratio",
+            "leverage",
+            "market_leverage",
+            "long_term_debt_ratio",
+            "MLEV",
+        ],
+        "invert": [
+            "debt_to_equity_ratio", "debt_asset_ratio",
+            "leverage", "market_leverage",
+            "long_term_debt_ratio", "MLEV",
+        ],
+        "min_factors": 2,
     },
     "Efficiency": {
-        "factors": [],
-        "invert": [],
-        "min_factors": 1,
+        "factors": [
+            "inv_turnover",
+            "adm_exp_ratio",
+            "fina_exp_ratio",
+            "safexp_operrev",
+            "total_operating_cost_per_share",
+        ],
+        "invert": [
+            "adm_exp_ratio", "fina_exp_ratio",
+            "safexp_operrev", "total_operating_cost_per_share",
+        ],
+        "min_factors": 2,
     },
     "Liquidity": {
-        "factors": [],
+        "factors": [
+            "turnover_mean_1m",
+            "ln_volume_mean_1m",
+            "liquidity_barra",
+            "average_share_turnover_quarterly",
+            "corr_close_turnover",
+        ],
         "invert": [],
         "min_factors": 2,
     },
     "VolumePrice": {
-        "factors": [],
+        "factors": [
+            "close_open_ratio",
+            "high_low_ratio",
+            "cumulative_range",
+            "gs_ret_std_20",
+        ],
         "invert": [],
         "min_factors": 2,
     },
@@ -146,8 +181,19 @@ DIMENSION_FACTOR_MAP: dict[str, dict[str, Any]] = {
         "min_factors": 3,
     },
     "Trend": {
-        "factors": [],
-        "invert": [],
+        "factors": [
+            "bbic",
+            "bull_power",
+            "bear_power",
+            "cci_20",
+            "cr_20",
+            "aroon_up_25",
+            "factor_momentum",
+            "trix_10",
+        ],
+        "invert": [
+            "bear_power",
+        ],
         "min_factors": 3,
     },
     "Pattern": {
@@ -167,14 +213,25 @@ DIMENSION_FACTOR_MAP: dict[str, dict[str, Any]] = {
         "min_factors": 1,
     },
     "Growth": {
-        "factors": [],
+        "factors": [
+            "yoy_eps", "yoy_np_q",
+            "yoy_ocf", "yoy_or_q",
+            "yoy_roe", "yoy_orps",
+            "net_asset_growth_rate",
+            "total_asset_growth_rate",
+        ],
         "invert": [],
-        "min_factors": 1,
+        "min_factors": 2,
     },
     "Macro": {
-        "factors": [],
+        "factors": [
+            "bond_yield_10y",
+            "bond_yield_1y",
+            "rate_beta",
+            "yield_spread_10y_1y",
+        ],
         "invert": [],
-        "min_factors": 1,
+        "min_factors": 2,
     },
     "Sector": {
         "factors": [
@@ -221,7 +278,8 @@ PRESETS: dict[str, list[str]] = {
 }
 
 # 已废弃的维度
-DEPRECATED_DIMS = {"CashFlow", "Leverage", "Efficiency"}
+# 不再废弃 — 已填充可用因子
+DEPRECATED_DIMS: set[str] = set()
 
 
 def get_preset(name: str = "4d") -> list[str]:

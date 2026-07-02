@@ -1,4 +1,5 @@
 # 数据字典
+> **状态**: 活跃 | **类别**: 分析报告 | **更新**: 2026-07-02
 
 > 自动从 schema 定义生成，共 101 张表。
 > 运行 `python scripts/export_data_dictionary.py` 重新生成。

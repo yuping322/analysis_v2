@@ -22,7 +22,7 @@ from scipy import stats
 logger = logging.getLogger(__name__)
 
 from ..core.utils import normalize_date_str, safe_divide
-from .base import SignalBase
+from .base import SignalBase, SignalRegistry
 
 
 def compute_crowding_ratio(

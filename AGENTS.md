@@ -57,7 +57,7 @@ data_cache/
 │   ├── ml_models/        # 已训练的模型
 │   └── calibration/      # 校准结果
 │
-├── [临时数据层]           # 实验性/临时输出
+├── temp/                # 实验性/临时输出（TEMP_DIR = CACHE_DIR / "temp"）
 │   ├── backtest/         # 回测输出
 │   ├── evaluation/       # 评估结果
 │   ├── reports/          # 报告输出
