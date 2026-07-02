@@ -162,9 +162,12 @@ def build_full_metrics_from_duckdb() -> pd.DataFrame:
     df["premium_momentum"] = df["premium_rate"] - df["premium_rate"].shift(1)
     
     # Z-scores
-    for col in ["limit_count", "premium_rate"]:
-        z = (df[col] - df[col].rolling(63).mean()) / df[col].rolling(63).std()
-        df[f"{col[:5]}_z"] = z
+    # Z-scores with explicit column name mapping
+    z_cols = {"limit_count": "limit_z", "premium_rate": "prem_z"}
+    for col, z_name in z_cols.items():
+        mean = df[col].rolling(63).mean()
+        std = df[col].rolling(63).std()
+        df[z_name] = (df[col] - mean) / std
     
     # Dual regime
     def classify_dual(z_limit, z_prem):
@@ -909,9 +912,12 @@ def main() -> int:
     
     # Compute derived features
     df["premium_momentum"] = df["premium_rate"] - df["premium_rate"].shift(1)
-    for col in ["limit_count", "premium_rate"]:
-        z = (df[col] - df[col].rolling(63).mean()) / df[col].rolling(63).std()
-        df[f"{col[:5]}_z"] = z
+    # Z-scores with explicit column name mapping
+    z_cols = {"limit_count": "limit_z", "premium_rate": "prem_z"}
+    for col, z_name in z_cols.items():
+        mean = df[col].rolling(63).mean()
+        std = df[col].rolling(63).std()
+        df[z_name] = (df[col] - mean) / std
     
     def classify_dual(z_limit, z_prem):
         if pd.isna(z_limit) or pd.isna(z_prem): return "unknown"

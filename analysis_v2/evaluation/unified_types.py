@@ -12,8 +12,11 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pydantic import BaseModel, Field
 from typing import TYPE_CHECKING, Any
+from analysis_v2.core.eval_config import QualityGateConfig
+
 
 if TYPE_CHECKING:
+
     import pandas as pd
 
 
