@@ -11,6 +11,8 @@ Provides:
 - run_enumeration: parallel composite factor enumeration
 - build_composite: weighted composite panel construction
 - load_panels: load factor panels from cache
+from analysis_v2.core.ic_core import cross_sectional_ic
+
 - run_composite_research: end-to-end composite factor research workflow
 """
 
