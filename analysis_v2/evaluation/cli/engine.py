@@ -18,8 +18,8 @@ from typing import Any
 import pandas as pd
 from tqdm import tqdm
 
-from analysis_v2.evaluation.quality_gate import QualityGate
 from analysis_v2.evaluation.panel_utils import build_returns_panel
+from analysis_v2.evaluation.quality_gate import QualityGate
 from analysis_v2.evaluation.scoring import FactorScorer
 
 from .config import EvaluationConfig
@@ -88,7 +88,6 @@ def _evaluate_single(
     cp_aligned = close_panel.loc[common_dates, common_stocks]
 
     try:
-
         cfg = config.evaluation
         rp_dict = build_returns_panel(cp_aligned, periods=list(cfg.periods))
         qg = QualityGate({"periods": list(cfg.periods)})

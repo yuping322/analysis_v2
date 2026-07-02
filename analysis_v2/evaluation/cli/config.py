@@ -182,13 +182,6 @@ class EvaluationConfig(BaseModel):
             else:
                 base[k] = v
 
-    def get_evaluator_config(self) -> dict[str, Any]:
-        """构建 Evaluator 初始化参数"""
-        return {
-            "scoring_weights": dict(self.scoring.weights),
-            "quality_gate": {"periods": list(self.evaluation.periods)},
-        }
-
     def get_unified_config(self) -> "UnifiedConfig":
         """构建 UnifiedEvaluator 配置"""
         from analysis_v2.evaluation.unified_types import UnifiedConfig

@@ -79,9 +79,6 @@ class Evaluator:
         )
         self._unified = UnifiedEvaluator(config=unified_cfg)
 
-        # 保留 _quality_gate 引用供 engine.py 兼容访问（v2.0 前删除）
-        from .quality_gate import QualityGate
-        self._quality_gate = QualityGate(self.config.get("quality_gate", {}))
 
     def evaluate(
         self,
@@ -181,15 +178,6 @@ class Evaluator:
             "total_score": score.total_score,
             "grade": score.grade,
         }
-
-    def monitor(
-        self,
-        factor_id: str,
-        **kwargs: Any,
-    ) -> list[Any]:
-        """生产监控（已废弃，将在 v2.0 删除）。"""
-        logger.warning("Evaluator.monitor() is deprecated and will be removed in v2.0")
-        return []
 
     def apply_fdr(
         self,

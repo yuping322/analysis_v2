@@ -450,28 +450,35 @@ def _cmd_submit(args: argparse.Namespace) -> int:
     from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
     from analysis_v2.evaluation.ledger import Ledger
 
-    spec = FactorSpec(name=args.factor, universe=args.pool)
+    spec = FactorSpec(
+        name=args.factor,
+        universe=args.pool,
+        expression=args.factor,  # 按因子名传递给表达式引擎
+    )
     config = UnifiedConfig(start_date=args.start, end_date=args.end)
     evaluator = UnifiedEvaluator(config=config)
     cert = evaluator.evaluate(spec)
 
     # 写账本
     ledger = Ledger()
+    cert_status = getattr(cert, 'status', 'FAIL')
+    cert_score = getattr(cert, 'score', None)
     ch = ledger.append(
         factor=args.factor,
-        cert=cert.level.value if hasattr(cert.level, 'value') else str(cert.level),
+        cert=cert_status,
         pool=args.pool,
-        score=getattr(cert, 'score', None),
+        score=cert_score,
     )
     cert_hash = ch[:12]
 
     if getattr(args, 'json', None):
         import json as _json
-        out = {"factor": args.factor, "cert": str(cert.level), "ledger_hash": cert_hash}
+        out = {"factor": args.factor, "cert": cert_status, "score": cert_score, "ledger_hash": cert_hash}
         print(_json.dumps(out, ensure_ascii=False))
     else:
         print(f"Factor: {args.factor}")
-        print(f"Level:  {cert.level}")
+        print(f"Status: {cert_status}")
+        print(f"Score:  {cert_score}")
         print(f"Ledger: {cert_hash}")
     return 0
 
@@ -526,7 +533,7 @@ def _cmd_baseline(args: argparse.Namespace) -> int:
     baseline_spec = FactorSpec(
         name="BASELINE-1",
         universe="ZZ800",
-        factors=["-rank(volatility_60)", "rank(roe_ttm) + rank(-ACCA)", "rank(industry_momentum_3m)"],
+        expression="rank_sum(-rank(volatility_60), rank(roe_ttm) + rank(-ACCA), rank(industry_momentum_3m))",
     )
     config = UnifiedConfig(start_date="2015-01-01")
     evaluator = UnifiedEvaluator(config=config)
@@ -534,7 +541,7 @@ def _cmd_baseline(args: argparse.Namespace) -> int:
 
     # 展示 BASELINE-1 四数
     print("")
-    print(f"BASELINE-1 Certificate: {cert.level}")
+    print(f"BASELINE-1 Certificate: {getattr(cert, 'status', '?')}")
     print(f"  Annualized Excess: {getattr(cert, 'annualized_excess', 'N/A'):>8s}")
     print(f"  IR:                {getattr(cert, 'ir', 'N/A'):>8s}")
     print(f"  Max Drawdown:      {getattr(cert, 'max_drawdown', 'N/A'):>8s}")
@@ -551,18 +558,24 @@ def _cmd_scan(args: argparse.Namespace) -> int:
     from analysis_v2.evaluation.unified import UnifiedEvaluator
     from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
 
-    spec = FactorSpec(name=args.factor, universe=args.pool)
+    spec = FactorSpec(
+        name=args.factor,
+        universe=args.pool,
+        expression=args.factor,
+    )
     config = UnifiedConfig(start_date=args.start, end_date=args.end)
     evaluator = UnifiedEvaluator(config=config)
     cert = evaluator.evaluate(spec)
 
+    cert_status = getattr(cert, 'status', 'FAIL')
+
     if getattr(args, 'json', None):
         import json as _json
-        out = {"factor": args.factor, "cert": str(cert.level), "scan": True, "disclaimer": "scan only, no evidentiary weight"}
+        out = {"factor": args.factor, "cert": cert_status, "scan": True, "disclaimer": "scan only, no evidentiary weight"}
         print(_json.dumps(out, ensure_ascii=False))
     else:
         print(f"[SCAN] Factor: {args.factor}")
-        print(f"[SCAN] Level:  {cert.level}")
+        print(f"[SCAN] Status: {cert_status}")
         print("[SCAN] ⚠ 结果不具证据效力（scan mode，未写账本）")
     return 0
 

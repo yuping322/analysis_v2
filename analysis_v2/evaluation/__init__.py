@@ -36,6 +36,8 @@ from analysis_v2.core.ic_core import (
     ic_summary,
 )
 
+from analysis_v2.visualization.charts.factor_ic import plot_ic_timeseries
+
 from . import composite as composite_mod
 from . import data_quality as data_quality_mod
 from .adversarial import AdversarialValidator
@@ -129,7 +131,6 @@ from .panel_utils import (
 )
 from .pit_audit import PITAuditResult, run_pit_audit
 from .quality_gate import QualityGate, quantize_factor
-from .reporting import create_summary_table, create_tear_sheet, plot_ic_timeseries
 from .scoring import FactorScorer, FactorSelector, compute_ic_weight, rank_factors
 from .types import (
     AdversarialResult,
@@ -309,9 +310,15 @@ def __getattr__(name: str):
         "CandidatePackageManifest": ".package_protocol",
         "CertificatePackage": ".package_protocol",
         "PackageIO": ".package_protocol",
+        "create_tear_sheet": ".reporting",   # deprecated
+        "create_summary_table": ".reporting", # deprecated
+        "Evaluator": ".core",   # deprecated
     }
     _deprecated = frozenset({
         "BatchState", "EvalDirectory",
+        "create_tear_sheet",
+        "create_summary_table",
+        "Evaluator",
     })
     if name in _lazy:
         import importlib

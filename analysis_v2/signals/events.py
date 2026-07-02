@@ -731,7 +731,9 @@ class MarketAnomalySignal(SignalBase):
             code_col = "code" if "code" in anomalies.columns else ("symbol" if "symbol" in anomalies.columns else None)
             if code_col is None:
                 return _EMPTY
-            symbol_anomalies = anomalies[anomalies[code_col] == symbol]
+            anomalies[code_col] = anomalies[code_col].astype(str)
+            symbol_code = symbol.split(".")[0] if "." in symbol else symbol
+            symbol_anomalies = anomalies[anomalies[code_col] == symbol_code]
             if symbol_anomalies.empty:
                 return _EMPTY
 

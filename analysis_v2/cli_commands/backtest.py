@@ -1404,6 +1404,238 @@ def _cmd_strategy(args: argparse.Namespace) -> int:
         return 1
 
 
+
+def _cmd_regime_timing(args: argparse.Namespace) -> int:
+    """Run the premium-rate regime timing backtest on CSI 500.
+
+    This standalone entry point directly calls run_regime_backtest()
+    without importing the strategy registry or _ensure_initialized,
+    avoiding the DuckDB TProtocolException.
+
+    Strategy overview
+    -----------------
+    Uses pre-computed premium+regime data to time the CSI 500 position:
+    - **High regime** → 100% invested
+    - **Mid regime** → 50% invested
+    - **Low regime** → 0% invested (cash)
+
+    Costs (commission 3bp + stamp tax 10bp on sell) are applied on regime
+    transitions.
+
+    Data source
+    -----------
+    The premium+regime parquet must exist at the default cache path
+    (data_cache/market_data/daily/premium/premium_regime.parquet)
+    or be provided via --cache-path.
+    """
+    from analysis_v2.backtesting.regime_timing import run_regime_backtest
+
+    proj_root = Path(__file__).resolve().parent.parent.parent
+    run_id = (
+        f"regime_timing_{datetime.now().strftime('%Y%m%d_%H%M%S')}_"
+        f"{uuid.uuid4().hex[:6]}"
+    )
+    t_start = time.time()
+
+    # Output directory
+    if getattr(args, "output_dir", None):
+        out_dir = Path(args.output_dir)
+        if not out_dir.is_absolute():
+            out_dir = proj_root / out_dir
+        out_dir = out_dir / run_id
+    elif has_run_context():
+        ctx = get_run_context()
+        out_dir = ctx.output_dir(TEMP_BACKTEST_DIR) / run_id
+    else:
+        out_dir = TEMP_BACKTEST_DIR / run_id
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    if not has_run_context():
+        setup_logging(level="INFO")
+
+    logger.info(
+        "regime timing backtest start | start=%s end=%s",
+        args.start, args.end,
+    )
+    logger.info("output dir: %s", out_dir)
+
+    try:
+        cache_path = getattr(args, "cache_path", None)
+        result = run_regime_backtest(
+            cache_path=cache_path,
+            start_date=getattr(args, "start", None),
+            end_date=getattr(args, "end", None),
+        )
+
+        if result is None:
+            msg = (
+                "Premium regime data not available. "
+                "Run experiment_final.py first to generate cached data."
+            )
+            logger.warning(msg)
+            print(f"Error: {msg}")
+            return 1
+
+        elapsed = time.time() - t_start
+        metrics = result.metrics
+
+        # Write artifacts
+        result.save(str(out_dir / "result.json"))
+
+        # summary.json
+        summary = {
+            "task_id": run_id,
+            "type": "regime_timing",
+            "total_return_pct": metrics["total_return_pct"],
+            "annual_return_pct": metrics["annual_return_pct"],
+            "sharpe_ratio": metrics["sharpe_ratio"],
+            "max_drawdown_pct": metrics["max_drawdown_pct"],
+            "volatility_pct": metrics["volatility_pct"],
+            "win_rate_pct": metrics["win_rate_pct"],
+            "n_trading_days": metrics["n_trading_days"],
+            "total_cost_bps": metrics["total_cost_bps"],
+            "benchmark_total_return_pct": metrics["benchmark_total_return_pct"],
+            "benchmark_annual_return_pct": metrics["benchmark_annual_return_pct"],
+            "benchmark_volatility_pct": metrics["benchmark_volatility_pct"],
+            "benchmark_sharpe": metrics["benchmark_sharpe"],
+        }
+        (out_dir / "summary.json").write_text(
+            json.dumps(summary, indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )
+
+        # report.md
+        _write_regime_timing_report(out_dir, run_id, metrics)
+
+        # manifest.json
+        try:
+            import subprocess
+
+            git_sha = subprocess.check_output(
+                ["git", "rev-parse", "HEAD"],
+                cwd=proj_root,
+                stderr=subprocess.DEVNULL,
+            ).decode().strip()
+        except Exception:
+            git_sha = "unknown"
+        manifest = {
+            "run_id": run_id,
+            "command": "backtest run --mode regime-timing",
+            "args": {
+                "start": args.start,
+                "end": args.end,
+            },
+            "exit_code": 0,
+            "timestamp": datetime.now().isoformat(),
+            "elapsed_seconds": round(elapsed, 1),
+            "git_sha": git_sha,
+        }
+        (out_dir / "manifest.json").write_text(
+            json.dumps(manifest, indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )
+
+        logger.info(
+            "regime timing complete | Ret=%.1f%% Sharpe=%.2f DD=%.1f%% "
+            "elapsed=%.1fs output=%s",
+            metrics["total_return_pct"],
+            metrics["sharpe_ratio"],
+            metrics["max_drawdown_pct"],
+            elapsed,
+            out_dir,
+        )
+
+        if getattr(args, "json", False):
+            print(json.dumps(result.to_dict(), indent=2))
+        else:
+            print(f"\n=== Regime Timing Backtest ===")
+            print(f"  Return: {metrics['total_return_pct']:.2f}%  "
+                  f"Sharpe: {metrics['sharpe_ratio']:.2f}  "
+                  f"DD: {metrics['max_drawdown_pct']:.2f}%")
+            print(f"  Volatility: {metrics['volatility_pct']:.2f}%  "
+                  f"BH Sharpe: {metrics['benchmark_sharpe']:.2f}")
+            print(f"  Total Cost: {metrics['total_cost_bps']:.0f} bps")
+            print(f"  Regime dist: {metrics.get('regime_distribution', {})}")
+            print(f"  Output: {out_dir}/")
+            print(f"\n[{run_id}] 结果已保存到 {out_dir}/")
+
+        return 0
+
+    except Exception as e:
+        logger.error("Regime timing backtest failed: %s", e, exc_info=True)
+        print(f"Error: {e}")
+        return 1
+
+
+def _write_regime_timing_report(
+    out_dir: Path,
+    run_id: str,
+    metrics: dict[str, float | dict],
+) -> None:
+    """Write the regime timing report.md."""
+    regime_dist = metrics.get("regime_distribution", {})
+    regime_perf = metrics.get("regime_performance", {})
+
+    lines = [
+        "# Regime Timing Backtest Report",
+        "",
+        f"**Run ID**: {run_id}",
+        f"**生成**: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
+        "",
+        "## Summary",
+        "",
+        "| Metric | Strategy | Buy & Hold |",
+        "|---|---|---|",
+        f"| Total Return | {metrics['total_return_pct']:.2f}% | {metrics['benchmark_total_return_pct']:.2f}% |",
+        f"| Annual Return | {metrics['annual_return_pct']:.2f}% | {metrics['benchmark_annual_return_pct']:.2f}% |",
+        f"| Volatility | {metrics['volatility_pct']:.2f}% | {metrics['benchmark_volatility_pct']:.2f}% |",
+        f"| Sharpe | {metrics['sharpe_ratio']:.2f} | {metrics['benchmark_sharpe']:.2f} |",
+        f"| Max Drawdown | {metrics['max_drawdown_pct']:.2f}% | — |",
+        f"| Calmar | {metrics['calmar_ratio']:.2f} | — |",
+        f"| Win Rate | {metrics['win_rate_pct']:.1f}% | — |",
+        f"| Total Cost | {metrics['total_cost_bps']:.0f} bps | — |",
+        f"| Trading Days | {metrics['n_trading_days']} | {metrics['n_trading_days']} |",
+        "",
+        "## Regime Distribution",
+        "",
+    ]
+    for r in sorted(regime_dist.keys()):
+        cnt = regime_dist[r]
+        pct = 100.0 * cnt / max(metrics.get("n_trading_days", 1), 1)
+        lines.append(f"- **{r}**: {cnt}d ({pct:.0f}%)")
+
+    lines.extend(
+        [
+            "",
+            "### Regime Performance Breakdown",
+            "",
+            "| Regime | Days | Market Mean (bps) | Strategy Mean (bps) | Strategy Win Rate |",
+            "|---|---|---|---|---|",
+        ]
+    )
+    for r in sorted(regime_perf.keys()):
+        p = regime_perf[r]
+        lines.append(
+            f"| {r} | {p['n_days']} | {p['market_mean_bps']:.1f} | "
+            f"{p['strategy_mean_bps']:.1f} | {p['win_rate']:.0%} |"
+        )
+
+    lines.extend(
+        [
+            "",
+            "## Configuration",
+            "",
+            "- **Position map**: High → 100%, Mid → 50%, Low → 0% (cash)",
+            "- **Commission**: 3bp",
+            "- **Stamp tax**: 10bp (on sell)",
+            "- **Instrument**: CSI 500 (000905.SH)",
+            "",
+        ]
+    )
+
+    (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
+
+
 # ═══ Unified run dispatch ═══════════════════════════════════════
 
 
@@ -1419,6 +1651,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
         return _cmd_backtest_walk_forward(args)
     if mode == "strategy":
         return _cmd_strategy(args)
+    if mode == "regime-timing":
+        return _cmd_regime_timing(args)
     return 1
 
 
@@ -1451,7 +1685,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pr = sub.add_parser("run", help="回测运行（单因子/批量/对比/步进/策略）")
     pr.add_argument(
         "--mode",
-        choices=["single", "batch", "compare", "walkforward", "strategy"],
+        choices=["single", "batch", "compare", "walkforward", "strategy", "regime-timing"],
         default="single",
     )
 
@@ -1503,6 +1737,9 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     # Mode: strategy
     pr.add_argument("--list", action="store_true")
     pr.add_argument("--strategy-name", type=str)
+
+    # Mode: regime-timing
+    pr.add_argument("--cache-path", type=str, default=None, help="Path to premium+regime parquet file")
 
     pr.set_defaults(handler=_cmd_run)
 
